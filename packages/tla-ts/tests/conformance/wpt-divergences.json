@@ -12663,5 +12663,190 @@
     "test": "html/syntax/charset/xhr.html",
     "subtest": "Check ncr.html",
     "reason": "XMLHttpRequest prescans 1,024 octets, finds a meta tag in raw text and doesn't decode references."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-computed.html",
+    "subtest": "Property flex value '1'",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-computed.html",
+    "subtest": "Property flex value '2 3'",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-computed.html",
+    "subtest": "Property flex value '2'",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-computed.html",
+    "subtest": "Property flex value '0'",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-computed.html",
+    "subtest": "Property flex value '1.5'",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-computed.html",
+    "subtest": "Property flex value '1 0'",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-computed.html",
+    "subtest": "Property flex value '0 0'",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-computed.html",
+    "subtest": "Property flex value '0 1'",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-shorthand.html",
+    "subtest": "e.style['flex'] = \"1\" should set flex-basis",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-shorthand.html",
+    "subtest": "e.style['flex'] = \"2 3\" should set flex-basis",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-shorthand.html",
+    "subtest": "e.style['flex'] = \"2\" should set flex-basis",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-shorthand.html",
+    "subtest": "e.style['flex'] = \"2 2\" should set flex-basis",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-valid.html",
+    "subtest": "e.style['flex'] = \"1\" should set the property value",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-valid.html",
+    "subtest": "e.style['flex'] = \"2 3\" should set the property value",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-valid.html",
+    "subtest": "e.style['flex'] = \"2\" should set the property value",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-valid.html",
+    "subtest": "e.style['flex'] = \"0\" should set the property value",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-valid.html",
+    "subtest": "e.style['flex'] = \"1.5\" should set the property value",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-valid.html",
+    "subtest": "e.style['flex'] = \"1 0\" should set the property value",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-valid.html",
+    "subtest": "e.style['flex'] = \"0 0\" should set the property value",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-flexbox/parsing/flex-valid.html",
+    "subtest": "e.style['flex'] = \"0 1\" should set the property value",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0%."
+  },
+  {
+    "test": "css/css-grid/grid-layout-properties.html",
+    "subtest": "grid-template.<line-names>",
+    "reason": "CSS Grid 2: the resolved value of the rows and columns is their used value, which the shorthand then shows."
+  },
+  {
+    "test": "css/css-grid/grid-layout-properties.html",
+    "subtest": "grid-template.<string>+",
+    "reason": "CSS Grid 2: the resolved value of the rows and columns is their used value, which the shorthand then shows."
+  },
+  {
+    "test": "css/css-grid/grid-layout-properties.html",
+    "subtest": "grid-template.<string><track-size>+",
+    "reason": "CSS Grid 2: the resolved value of the rows and columns is their used value, which the shorthand then shows."
+  },
+  {
+    "test": "css/css-grid/layout-algorithm/grid-minmax-spanning-items-columns-001.html",
+    "subtest": ".grid 13",
+    "reason": "CSS Grid 2 distributes space to non-affected tracks before it goes beyond the limits."
+  },
+  {
+    "test": "css/css-grid/layout-algorithm/grid-minmax-spanning-items-columns-001.html",
+    "subtest": ".grid 14",
+    "reason": "CSS Grid 2 distributes space to non-affected tracks before it goes beyond the limits."
+  },
+  {
+    "test": "css/css-grid/alignment/grid-self-baseline-not-applied-if-sizing-cyclic-dependency-003.html",
+    "subtest": ".grid 2",
+    "reason": "CSS Grid 2: an item with a percentage of an intrinsically sized track, or of a flexible one in an indefinite grid, doesn't align by its baseline."
+  },
+  {
+    "test": "css/css-grid/alignment/grid-self-baseline-not-applied-if-sizing-cyclic-dependency-003.html",
+    "subtest": ".grid 3",
+    "reason": "CSS Grid 2: an item with a percentage of an intrinsically sized track, or of a flexible one in an indefinite grid, doesn't align by its baseline."
+  },
+  {
+    "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-two-dimensional.html",
+    "subtest": ".grid 2",
+    "reason": "No standard has -webkit-text-orientation."
+  },
+  {
+    "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-two-dimensional.html",
+    "subtest": ".grid 3",
+    "reason": "No standard has -webkit-text-orientation."
+  },
+  {
+    "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-two-dimensional.html",
+    "subtest": ".grid 4",
+    "reason": "No standard has -webkit-text-orientation."
+  },
+  {
+    "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-two-dimensional.html",
+    "subtest": ".grid 5",
+    "reason": "No standard has -webkit-text-orientation."
+  },
+  {
+    "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-two-dimensional.html",
+    "subtest": ".grid 6",
+    "reason": "No standard has -webkit-text-orientation."
+  },
+  {
+    "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-two-dimensional.html",
+    "subtest": ".grid 7",
+    "reason": "No standard has -webkit-text-orientation."
+  },
+  {
+    "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-two-dimensional.html",
+    "subtest": ".grid 8",
+    "reason": "No standard has -webkit-text-orientation."
+  },
+  {
+    "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-two-dimensional.html",
+    "subtest": ".grid 9",
+    "reason": "No standard has -webkit-text-orientation."
+  },
+  {
+    "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-two-dimensional.html",
+    "subtest": ".grid 11",
+    "reason": "No standard has -webkit-text-orientation."
+  },
+  {
+    "test": "css/css-grid/alignment/self-baseline/grid-self-baseline-two-dimensional.html",
+    "subtest": ".grid 12",
+    "reason": "No standard has -webkit-text-orientation."
   }
 ]

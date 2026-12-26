@@ -62,13 +62,13 @@ CssJoinGot(got, k) == IF k > Len(got) THEN <<>> ELSE (IF got[k] = Absent THEN <<
 \* The types that prose defines.
 CssBases ==
   [unit \in WebLengthUnits |-> "length"] @@ [unit \in {N("deg"), N("grad"), N("rad"), N("turn")} |-> "angle"] @@ [unit \in {N("s"), N("ms")} |-> "time"]
-  @@ [unit \in {N("hz"), N("khz")} |-> "frequency"] @@ [unit \in {N("dpi"), N("dpcm"), N("dppx"), <<120>>} |-> "resolution"] @@ (N("fr") :> "flex") @@ (CssSizeUnit :> "length") @@ (<<>> :> "number") @@ (<<37>> :> "percentage")
+  @@ [unit \in {N("hz"), N("khz")} |-> "frequency"] @@ [unit \in {N("dpi"), N("dpcm"), N("dppx"), <<120>>} |-> "resolution"] @@ (N("fr") :> "flex") @@ (CssSizeUnit :> "length") @@ (<<>> :> "number") @@ (<<37>> :> "percentage") @@ (CssShareUnit :> "percentage")
 CssNumericTypes ==
   [length |-> {"length"}, percentage |-> {"percentage"}, number |-> {"number"}, integer |-> {"number"}, angle |-> {"angle"}, time |-> {"time"}, frequency |-> {"frequency"},
    resolution |-> {"resolution"}, flex |-> {"flex"}] @@ ("length-percentage" :> {"length", "percentage"}) @@ ("angle-percentage" :> {"angle", "percentage"}) @@ ("number-token" :> {"number"})
 CssMathNames ==
   {N("calc"), N("min"), N("max"), N("clamp"), N("round"), N("mod"), N("rem"), N("sin"), N("cos"), N("tan"), N("asin"), N("acos"), N("atan"), N("atan2"), N("pow"), N("sqrt"),
-   N("hypot"), N("log"), N("exp"), N("abs"), N("sign"), N("progress"), N("random"), N("-webkit-calc"), N("sibling-index"), N("sibling-count")}
+   N("hypot"), N("log"), N("exp"), N("abs"), N("sign"), N("progress"), N("random"), N("-webkit-calc"), N("sibling-index"), N("sibling-count"), N("calc-mix")}
 CssInBounds(n, g) ==
   (g.name # "resolution" \/ ~NumLess(n, PosZero)) /\ (g.least = Absent \/ ~NumLess(n, CssBoundOf(g.least))) /\ (g.most = Absent \/ ~NumLess(CssBoundOf(g.most), n))
 CssBoundOf(text) == LET token == CssTokensOf(text)[1] IN IF "raw" \in DOMAIN token THEN StrToNum(token.raw) ELSE StrToNum(text)
@@ -253,6 +253,45 @@ CssRandomOf(node, units) ==
       isSame == (\A i \in DOMAIN args : CssIsNum(args[i])) /\ Cardinality({args[i].unit : i \in DOMAIN args}) = 1
       isResolved == isSame /\ args[1].unit \in {<<>>, N("px"), N("deg"), N("s"), N("hz"), N("dppx")}
   IN IF isShare /\ isResolved THEN CssNum(CssRandomAt(CssShare(drawn[1].n), args[1].n, args[2].n, IF Len(args) = 3 THEN args[3].n ELSE Absent), args[1].unit) ELSE made
+\* The percentage of a calc-mix() item, which is never one of a length (CSS Values 5 §3.4).
+CssShareUnit == <<0, 37>>
+CssShareOf(ts, hint) ==
+  LET tree == CssMathOf(ts[1], "percentage")
+      n == StrToNum(ts[1].raw)
+  IN CASE ts = <<>> -> CssNum(OneNum, Absent)
+       [] Len(ts) # 1 -> Absent
+       [] ts[1].t = "percentage" -> IF CssIsShare(n) THEN CssNum(n, CssShareUnit) ELSE Absent
+       [] ts[1].t = "function" -> IF WebLower(ts[1].v) \notin CssMathNames THEN Absent ELSE IF tree = Absent THEN Absent ELSE IF CssMathBase(tree, "percentage") # "percentage" THEN Absent ELSE CssSimplified(tree, <<37>> :> <<OneNum, CssShareUnit>>)
+       [] OTHER -> Absent
+CssIsShare(n) == ~NumLess(n, PosZero) /\ ~NumLess(NumFromInt(100), n)
+CssMixOf(parts, hint) ==
+  LET Pair(ts) ==
+        LET got == CssSumAt(ts, 1, hint) IN
+        IF ts = <<>> THEN <<Absent>> ELSE IF got.v = Absent THEN <<Absent>> ELSE <<got.v, CssShareOf(CssTrim(SubSeq(ts, got.i, Len(ts))), hint)>>
+      items == ConcatMap(parts, Pair)
+  IN IF \E i \in DOMAIN items : items[i] = Absent THEN Absent ELSE [k |-> "call", name |-> N("calc-mix"), items |-> items, way |-> N("nearest")]
+\* A calc-mix() whose arguments are simplified, with its percentages normalized. Only a computed value clamps them.
+CssMixed(node, units) ==
+  LET values == [i \in 1..(Len(node.items) \div 2) |-> node.items[2 * i - 1]]
+      given == [i \in DOMAIN values |-> node.items[2 * i]]
+      whole == NumFromInt(100)
+      isKnown == \A i \in DOMAIN given : given[i].k = "num" /\ (IF given[i].k = "num" THEN given[i].unit = Absent \/ CssIsShare(given[i].n) \/ CssShareUnit \in DOMAIN units ELSE FALSE)
+      Sum(list) == WebFold(NumAdd, PosZero, list)
+      isLeft == [i \in DOMAIN given |-> given[i].unit = Absent]
+      count == Cardinality({i \in DOMAIN given : isLeft[i]})
+      own == [i \in DOMAIN given |-> IF isLeft[i] THEN PosZero ELSE GeometryMost(PosZero, GeometryLeast(given[i].n, whole))]
+      rest == IF count = 0 THEN PosZero ELSE NumDiv(NumSub(whole, GeometryLeast(Sum(own), whole)), NumFromInt(count))
+      filled == [i \in DOMAIN own |-> IF isLeft[i] THEN rest ELSE own[i]]
+      total == Sum(filled)
+      shares == IF NumLess(whole, total) THEN [i \in DOMAIN filled |-> NumDiv(NumMul(filled[i], whole), total)] ELSE filled
+      used == SelectSeq([i \in DOMAIN shares |-> i], LAMBDA i : ~NumIsZero(shares[i]))
+      isAlike == \A i \in DOMAIN used : values[used[i]].k = "num" /\ (IF values[used[i]].k = "num" /\ values[used[1]].k = "num" THEN values[used[i]].unit = values[used[1]].unit ELSE FALSE)
+      zero == (CssTreeUnits(values[1]) \cap DOMAIN CssBases) \ {<<>>, CssShareUnit}
+      Weighed(i) == NumDiv(NumMul(values[i].n, shares[i]), whole)
+  IN IF ~isKnown THEN node
+     ELSE IF used = <<>> THEN CssNum(PosZero, IF zero = {} THEN <<>> ELSE CHOOSE unit \in zero : TRUE)
+     ELSE IF isAlike THEN CssNum(Sum([i \in DOMAIN used |-> Weighed(used[i])]), values[used[1]].unit)
+     ELSE [node EXCEPT !.items = ConcatMap(used, LAMBDA i : <<values[i], CssNum(shares[i], CssShareUnit)>>)]
 CssMathOf(token, hint) ==
   LET name == WebLower(token.v)
       parts == CssSplit(token.args, 1, 1, <<>>)
@@ -269,6 +308,7 @@ CssMathOf(token, hint) ==
       most == CASE name \in {N("min"), N("max"), N("hypot")} -> 1000 [] name \in {N("clamp"), N("progress")} -> 3 [] name \in {N("round"), N("mod"), N("rem"), N("atan2"), N("pow"), N("log")} -> 2 [] OTHER -> 1
       least == IF name \in {N("clamp"), N("progress"), N("mod"), N("rem"), N("atan2"), N("pow")} THEN most ELSE 1
   IN IF name \in {N("sibling-index"), N("sibling-count")} THEN IF CssNoSpace(token.args) = <<>> THEN [k |-> "channel", v |-> name \o N("()")] ELSE Absent
+     ELSE IF name = N("calc-mix") THEN CssMixOf(parts, hint)
      ELSE IF isRandom THEN IF key = Absent THEN Absent ELSE IF Len(parts) \notin {3, 4} \/ \E i \in DOMAIN items : items[i] = Absent THEN Absent ELSE [k |-> "call", name |-> name, items |-> items, way |-> key.way]
      ELSE IF count < least \/ count > most \/ \E i \in DOMAIN items : items[i] = Absent THEN Absent
      ELSE IF name \in {N("calc"), N("-webkit-calc")} THEN items[1]
@@ -319,6 +359,7 @@ CssTypeOf(node, hint) ==
        [] node.k = "invert" -> IF inner = Absent THEN Absent ELSE [d \in CssDimensions |-> 0 - inner[d]]
        [] node.k = "product" -> IF \E i \in DOMAIN types : types[i] = Absent THEN Absent ELSE [d \in CssDimensions |-> WebFold(LAMBDA sum, type : sum + type[d], 0, types)]
        [] node.k = "sum" -> IF isSame THEN known[1] ELSE Absent
+       [] node.name = N("calc-mix") -> CssTypeOf([node EXCEPT !.name = N("max"), !.items = [i \in 1..(Len(@) \div 2) |-> @[2 * i - 1]]], hint)
        [] isAngular -> Only({CssPure, CssPower("angle", 1)}, CssPure)
        [] node.name \in {N("asin"), N("acos"), N("atan")} -> Only({CssPure}, CssPower("angle", 1))
        [] node.name = N("atan2") -> IF isPlain THEN CssPower("angle", 1) ELSE Absent
@@ -358,6 +399,7 @@ CssSimplified(node, units) ==
        [] node.k = "sum" -> CssSummed(items)
        [] node.k = "product" -> CssMultiplied(items)
        [] node.name = N("random") -> CssRandomOf([node EXCEPT !.items = items], units)
+       [] node.name = N("calc-mix") -> CssMixed([node EXCEPT !.items = items], units)
        [] OTHER -> CssCalled([node EXCEPT !.items = items])
 CssNegated(node) ==
   CASE node.k = "num" -> [node EXCEPT !.n = NumNeg(node.n)] [] node.k = "negate" -> node.item
@@ -397,14 +439,16 @@ CssCalled(node) ==
       units == {items[i].unit : i \in {j \in DOMAIN items : items[j].k # "num" \/ items[j].unit # Absent}}
       isKnown == (\A i \in DOMAIN items : CssIsNum(items[i])) /\ Cardinality(units) = 1
       unit == CHOOSE unit \in units : TRUE
-      isResolved == isKnown /\ (unit \in {<<>>, N("px"), N("deg"), N("s"), N("hz"), N("dppx")} \/ (name = N("progress") /\ unit = <<37>>))
+      isResolved == isKnown /\ (unit \in {<<>>, N("px"), N("deg"), N("s"), N("hz"), N("dppx"), CssShareUnit} \/ (name = N("progress") /\ unit = <<37>>))
       Radians == IF unit = N("deg") THEN MatrixRadians(n[1]) ELSE n[1]
       Degrees(x) == CssNum(NumDiv(NumMul(x, NumFromInt(180)), MatrixPi), N("deg"))
       Pure(x) == CssNum(x, <<>>)
       Same(x) == CssNum(x, unit)
       step == IF Len(n) = 1 THEN OneNum ELSE n[2]
       merged == CssMerged(items, name)
+      isOpen == [i \in DOMAIN items |-> IF items[i].k = "num" THEN items[i].unit = Absent ELSE FALSE]
   IN CASE name \in {N("min"), N("max")} -> IF Len(merged) = 1 THEN merged[1] ELSE [node EXCEPT !.items = merged]
+       [] name = N("clamp") /\ (isOpen[1] \/ isOpen[3]) -> IF isOpen[1] /\ isOpen[3] THEN items[2] ELSE CssCalled([node EXCEPT !.name = IF isOpen[1] THEN N("min") ELSE N("max"), !.items = IF isOpen[1] THEN Tail(items) ELSE SubSeq(items, 1, 2)])
        [] ~isResolved -> node
        [] name = N("clamp") -> Same(GeometryMost(n[1], GeometryLeast(n[2], n[3])))
        [] name = N("round") -> Same(CssRounded(n[1], step, node.way))
@@ -539,6 +583,7 @@ CssUnitOf(base) ==
 CssNumText(node) ==
   LET word == IF NumIsNaN(node.n) THEN N("NaN") ELSE IF NumLess(node.n, PosZero) THEN N("-infinity") ELSE N("infinity") IN
   IF node.unit = CssSizeUnit THEN IF node.n = OneNum THEN N("size") ELSE <<40>> \o CssNumText(CssNum(node.n, <<>>)) \o N(" * size)")
+  ELSE IF node.unit = CssShareUnit THEN CssNumText(CssNum(node.n, <<37>>))
   ELSE IF NumIsFinite(node.n) THEN CssNumberText(node.n) \o node.unit ELSE IF node.unit = Absent THEN N("none") ELSE IF node.unit = <<>> THEN word ELSE word \o N(" * 1") \o node.unit
 CssIsUnitBefore(a, b) ==
   LET rank == [node \in {a, b} |-> IF node.k # "num" THEN 3 ELSE IF node.unit = CssSizeUnit THEN 3 ELSE IF node.unit = <<>> THEN 0 ELSE IF node.unit = <<37>> THEN 1 ELSE 2] IN
@@ -566,5 +611,9 @@ CssCallText(node) ==
       way == IF isFixed THEN <<>> ELSE IF node.name = N("random") \/ (node.name = N("round") /\ node.way # N("nearest")) THEN node.way \o N(", ") ELSE IF node.way = N("no-clamp") THEN node.way \o <<32>> ELSE <<>>
       Text(i) == IF i = 1 /\ isFixed THEN N("fixed ") \o (IF node.way = N("fixed") THEN CssNumText(node.items[1]) ELSE CssMathText(node.items[1], "number")) ELSE CssBare(CssTreeText(node.items[i]))
       texts == [i \in DOMAIN node.items |-> Text(i)]
-  IN node.name \o <<40>> \o way \o SvgJoin(texts, N(", ")) \o <<41>>
+      Share(item) ==
+        CASE item.k # "num" -> <<32>> \o CssMathText(item, "percentage") [] item.unit = Absent -> <<>>
+          [] OTHER -> <<32>> \o (IF CssIsShare(item.n) THEN CssNumText(item) ELSE N("calc(") \o CssNumText(item) \o <<41>>)
+      mixed == [i \in 1..(Len(node.items) \div 2) |-> Text(2 * i - 1) \o Share(node.items[2 * i])]
+  IN IF node.name = N("calc-mix") THEN N("calc-mix(") \o SvgJoin(mixed, N(", ")) \o <<41>> ELSE node.name \o <<40>> \o way \o SvgJoin(texts, N(", ")) \o <<41>>
 CssMathText(tree, base) == IF tree.k = "call" THEN CssCallText(tree) ELSE IF tree.k = "channel" /\ tree.v[Len(tree.v)] = 41 THEN tree.v ELSE N("calc(") \o CssBare(CssTreeText(tree)) \o <<41>>

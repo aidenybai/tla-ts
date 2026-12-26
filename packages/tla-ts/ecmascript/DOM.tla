@@ -3403,6 +3403,10 @@ RECURSIVE CssDraw(_, _)
 RECURSIVE CssShare(_)
 RECURSIVE CssRandomAt(_, _, _, _)
 RECURSIVE CssRandomOf(_, _)
+RECURSIVE CssShareOf(_, _)
+RECURSIVE CssIsShare(_)
+RECURSIVE CssMixOf(_, _)
+RECURSIVE CssMixed(_, _)
 RECURSIVE CssMathOf(_, _)
 RECURSIVE CssValueAt(_, _, _)
 RECURSIVE CssProductAt(_, _, _)
@@ -3577,6 +3581,8 @@ RECURSIVE CssAreaCells(_, _, _)
 RECURSIVE CssAreasForm(_)
 RECURSIVE CssAreBadAreas(_)
 RECURSIVE CssTracksForm(_)
+RECURSIVE CssFillsTwice(_)
+RECURSIVE CssRatioForm(_)
 RECURSIVE CssGridLineForm(_)
 RECURSIVE CssCountersForm(_, _)
 RECURSIVE CssEmphasisForm(_)
@@ -5128,6 +5134,7 @@ RECURSIVE CssSchemeOf(_, _, _)
 RECURSIVE CssPartsComputed(_, _, _, _, _, _)
 RECURSIVE CssIsLength(_)
 RECURSIVE CssFarthest(_)
+RECURSIVE CssUnmixed(_)
 RECURSIVE CssEachComputed(_, _, _, _)
 RECURSIVE CssTagsSorted(_)
 RECURSIVE CssCornerOf(_)
@@ -36686,15 +36693,16 @@ WebLengthUnits ==
    N("lvb"), N("dvb"), N("vmin"), N("svmin"), N("lvmin"), N("dvmin"), N("vmax"), N("svmax"), N("lvmax"), N("dvmax"), N("cm"), N("mm"),
    N("q"), N("in"), N("pt"), N("pc"), N("cqw"), N("cqh"), N("cqi"), N("cqb"), N("cqmin"), N("cqmax")}
 CssSizeUnit == <<0>> \o N("size")
+CssShareUnit == <<0, 37>>
 CssBases ==
   [unit \in WebLengthUnits |-> "length"] @@ [unit \in {N("deg"), N("grad"), N("rad"), N("turn")} |-> "angle"] @@ [unit \in {N("s"), N("ms")} |-> "time"]
-  @@ [unit \in {N("hz"), N("khz")} |-> "frequency"] @@ [unit \in {N("dpi"), N("dpcm"), N("dppx"), <<120>>} |-> "resolution"] @@ (N("fr") :> "flex") @@ (CssSizeUnit :> "length") @@ (<<>> :> "number") @@ (<<37>> :> "percentage")
+  @@ [unit \in {N("hz"), N("khz")} |-> "frequency"] @@ [unit \in {N("dpi"), N("dpcm"), N("dppx"), <<120>>} |-> "resolution"] @@ (N("fr") :> "flex") @@ (CssSizeUnit :> "length") @@ (<<>> :> "number") @@ (<<37>> :> "percentage") @@ (CssShareUnit :> "percentage")
 CssNumericTypes ==
   [length |-> {"length"}, percentage |-> {"percentage"}, number |-> {"number"}, integer |-> {"number"}, angle |-> {"angle"}, time |-> {"time"}, frequency |-> {"frequency"},
    resolution |-> {"resolution"}, flex |-> {"flex"}] @@ ("length-percentage" :> {"length", "percentage"}) @@ ("angle-percentage" :> {"angle", "percentage"}) @@ ("number-token" :> {"number"})
 CssMathNames ==
   {N("calc"), N("min"), N("max"), N("clamp"), N("round"), N("mod"), N("rem"), N("sin"), N("cos"), N("tan"), N("asin"), N("acos"), N("atan"), N("atan2"), N("pow"), N("sqrt"),
-   N("hypot"), N("log"), N("exp"), N("abs"), N("sign"), N("progress"), N("random"), N("-webkit-calc"), N("sibling-index"), N("sibling-count")}
+   N("hypot"), N("log"), N("exp"), N("abs"), N("sign"), N("progress"), N("random"), N("-webkit-calc"), N("sibling-index"), N("sibling-count"), N("calc-mix")}
 MatrixPi == StrToNum(N("3.141592653589793"))
 CssConstants == (<<101>> :> StrToNum(N("2.718281828459045"))) @@ (N("pi") :> MatrixPi) @@ (N("infinity") :> PosInf) @@ (N("-infinity") :> NumNeg(PosInf)) @@ (N("nan") :> NaN)
 CssDimensions == {"length", "angle", "time", "frequency", "resolution", "flex", "percentage"}
@@ -58700,6 +58708,42 @@ CssRandomOf(node, units) ==
       isSame == (\A i \in DOMAIN args : CssIsNum(args[i])) /\ Cardinality({args[i].unit : i \in DOMAIN args}) = 1
       isResolved == isSame /\ args[1].unit \in {<<>>, N("px"), N("deg"), N("s"), N("hz"), N("dppx")}
   IN IF isShare /\ isResolved THEN CssNum(CssRandomAt(CssShare(drawn[1].n), args[1].n, args[2].n, IF Len(args) = 3 THEN args[3].n ELSE Absent), args[1].unit) ELSE made
+CssShareOf(ts, hint) ==
+  LET tree == CssMathOf(ts[1], "percentage")
+      n == StrToNum(ts[1].raw)
+  IN CASE ts = <<>> -> CssNum(OneNum, Absent)
+       [] Len(ts) # 1 -> Absent
+       [] ts[1].t = "percentage" -> IF CssIsShare(n) THEN CssNum(n, CssShareUnit) ELSE Absent
+       [] ts[1].t = "function" -> IF WebLower(ts[1].v) \notin CssMathNames THEN Absent ELSE IF tree = Absent THEN Absent ELSE IF CssMathBase(tree, "percentage") # "percentage" THEN Absent ELSE CssSimplified(tree, <<37>> :> <<OneNum, CssShareUnit>>)
+       [] OTHER -> Absent
+CssIsShare(n) == ~NumLess(n, PosZero) /\ ~NumLess(NumFromInt(100), n)
+CssMixOf(parts, hint) ==
+  LET Pair(ts) ==
+        LET got == CssSumAt(ts, 1, hint) IN
+        IF ts = <<>> THEN <<Absent>> ELSE IF got.v = Absent THEN <<Absent>> ELSE <<got.v, CssShareOf(CssTrim(SubSeq(ts, got.i, Len(ts))), hint)>>
+      items == ConcatMap(parts, Pair)
+  IN IF \E i \in DOMAIN items : items[i] = Absent THEN Absent ELSE [k |-> "call", name |-> N("calc-mix"), items |-> items, way |-> N("nearest")]
+CssMixed(node, units) ==
+  LET values == [i \in 1..(Len(node.items) \div 2) |-> node.items[2 * i - 1]]
+      given == [i \in DOMAIN values |-> node.items[2 * i]]
+      whole == NumFromInt(100)
+      isKnown == \A i \in DOMAIN given : given[i].k = "num" /\ (IF given[i].k = "num" THEN given[i].unit = Absent \/ CssIsShare(given[i].n) \/ CssShareUnit \in DOMAIN units ELSE FALSE)
+      Sum(list) == WebFold(NumAdd, PosZero, list)
+      isLeft == [i \in DOMAIN given |-> given[i].unit = Absent]
+      count == Cardinality({i \in DOMAIN given : isLeft[i]})
+      own == [i \in DOMAIN given |-> IF isLeft[i] THEN PosZero ELSE GeometryMost(PosZero, GeometryLeast(given[i].n, whole))]
+      rest == IF count = 0 THEN PosZero ELSE NumDiv(NumSub(whole, GeometryLeast(Sum(own), whole)), NumFromInt(count))
+      filled == [i \in DOMAIN own |-> IF isLeft[i] THEN rest ELSE own[i]]
+      total == Sum(filled)
+      shares == IF NumLess(whole, total) THEN [i \in DOMAIN filled |-> NumDiv(NumMul(filled[i], whole), total)] ELSE filled
+      used == SelectSeq([i \in DOMAIN shares |-> i], LAMBDA i : ~NumIsZero(shares[i]))
+      isAlike == \A i \in DOMAIN used : values[used[i]].k = "num" /\ (IF values[used[i]].k = "num" /\ values[used[1]].k = "num" THEN values[used[i]].unit = values[used[1]].unit ELSE FALSE)
+      zero == (CssTreeUnits(values[1]) \cap DOMAIN CssBases) \ {<<>>, CssShareUnit}
+      Weighed(i) == NumDiv(NumMul(values[i].n, shares[i]), whole)
+  IN IF ~isKnown THEN node
+     ELSE IF used = <<>> THEN CssNum(PosZero, IF zero = {} THEN <<>> ELSE CHOOSE unit \in zero : TRUE)
+     ELSE IF isAlike THEN CssNum(Sum([i \in DOMAIN used |-> Weighed(used[i])]), values[used[1]].unit)
+     ELSE [node EXCEPT !.items = ConcatMap(used, LAMBDA i : <<values[i], CssNum(shares[i], CssShareUnit)>>)]
 CssMathOf(token, hint) ==
   LET name == WebLower(token.v)
       parts == CssSplit(token.args, 1, 1, <<>>)
@@ -58716,6 +58760,7 @@ CssMathOf(token, hint) ==
       most == CASE name \in {N("min"), N("max"), N("hypot")} -> 1000 [] name \in {N("clamp"), N("progress")} -> 3 [] name \in {N("round"), N("mod"), N("rem"), N("atan2"), N("pow"), N("log")} -> 2 [] OTHER -> 1
       least == IF name \in {N("clamp"), N("progress"), N("mod"), N("rem"), N("atan2"), N("pow")} THEN most ELSE 1
   IN IF name \in {N("sibling-index"), N("sibling-count")} THEN IF CssNoSpace(token.args) = <<>> THEN [k |-> "channel", v |-> name \o N("()")] ELSE Absent
+     ELSE IF name = N("calc-mix") THEN CssMixOf(parts, hint)
      ELSE IF isRandom THEN IF key = Absent THEN Absent ELSE IF Len(parts) \notin {3, 4} \/ \E i \in DOMAIN items : items[i] = Absent THEN Absent ELSE [k |-> "call", name |-> name, items |-> items, way |-> key.way]
      ELSE IF count < least \/ count > most \/ \E i \in DOMAIN items : items[i] = Absent THEN Absent
      ELSE IF name \in {N("calc"), N("-webkit-calc")} THEN items[1]
@@ -58763,6 +58808,7 @@ CssTypeOf(node, hint) ==
        [] node.k = "invert" -> IF inner = Absent THEN Absent ELSE [d \in CssDimensions |-> 0 - inner[d]]
        [] node.k = "product" -> IF \E i \in DOMAIN types : types[i] = Absent THEN Absent ELSE [d \in CssDimensions |-> WebFold(LAMBDA sum, type : sum + type[d], 0, types)]
        [] node.k = "sum" -> IF isSame THEN known[1] ELSE Absent
+       [] node.name = N("calc-mix") -> CssTypeOf([node EXCEPT !.name = N("max"), !.items = [i \in 1..(Len(@) \div 2) |-> @[2 * i - 1]]], hint)
        [] isAngular -> Only({CssPure, CssPower("angle", 1)}, CssPure)
        [] node.name \in {N("asin"), N("acos"), N("atan")} -> Only({CssPure}, CssPower("angle", 1))
        [] node.name = N("atan2") -> IF isPlain THEN CssPower("angle", 1) ELSE Absent
@@ -58794,6 +58840,7 @@ CssSimplified(node, units) ==
        [] node.k = "sum" -> CssSummed(items)
        [] node.k = "product" -> CssMultiplied(items)
        [] node.name = N("random") -> CssRandomOf([node EXCEPT !.items = items], units)
+       [] node.name = N("calc-mix") -> CssMixed([node EXCEPT !.items = items], units)
        [] OTHER -> CssCalled([node EXCEPT !.items = items])
 CssNegated(node) ==
   CASE node.k = "num" -> [node EXCEPT !.n = NumNeg(node.n)] [] node.k = "negate" -> node.item
@@ -58833,14 +58880,16 @@ CssCalled(node) ==
       units == {items[i].unit : i \in {j \in DOMAIN items : items[j].k # "num" \/ items[j].unit # Absent}}
       isKnown == (\A i \in DOMAIN items : CssIsNum(items[i])) /\ Cardinality(units) = 1
       unit == CHOOSE unit \in units : TRUE
-      isResolved == isKnown /\ (unit \in {<<>>, N("px"), N("deg"), N("s"), N("hz"), N("dppx")} \/ (name = N("progress") /\ unit = <<37>>))
+      isResolved == isKnown /\ (unit \in {<<>>, N("px"), N("deg"), N("s"), N("hz"), N("dppx"), CssShareUnit} \/ (name = N("progress") /\ unit = <<37>>))
       Radians == IF unit = N("deg") THEN MatrixRadians(n[1]) ELSE n[1]
       Degrees(x) == CssNum(NumDiv(NumMul(x, NumFromInt(180)), MatrixPi), N("deg"))
       Pure(x) == CssNum(x, <<>>)
       Same(x) == CssNum(x, unit)
       step == IF Len(n) = 1 THEN OneNum ELSE n[2]
       merged == CssMerged(items, name)
+      isOpen == [i \in DOMAIN items |-> IF items[i].k = "num" THEN items[i].unit = Absent ELSE FALSE]
   IN CASE name \in {N("min"), N("max")} -> IF Len(merged) = 1 THEN merged[1] ELSE [node EXCEPT !.items = merged]
+       [] name = N("clamp") /\ (isOpen[1] \/ isOpen[3]) -> IF isOpen[1] /\ isOpen[3] THEN items[2] ELSE CssCalled([node EXCEPT !.name = IF isOpen[1] THEN N("min") ELSE N("max"), !.items = IF isOpen[1] THEN Tail(items) ELSE SubSeq(items, 1, 2)])
        [] ~isResolved -> node
        [] name = N("clamp") -> Same(GeometryMost(n[1], GeometryLeast(n[2], n[3])))
        [] name = N("round") -> Same(CssRounded(n[1], step, node.way))
@@ -58966,6 +59015,7 @@ CssUnitOf(base) ==
 CssNumText(node) ==
   LET word == IF NumIsNaN(node.n) THEN N("NaN") ELSE IF NumLess(node.n, PosZero) THEN N("-infinity") ELSE N("infinity") IN
   IF node.unit = CssSizeUnit THEN IF node.n = OneNum THEN N("size") ELSE <<40>> \o CssNumText(CssNum(node.n, <<>>)) \o N(" * size)")
+  ELSE IF node.unit = CssShareUnit THEN CssNumText(CssNum(node.n, <<37>>))
   ELSE IF NumIsFinite(node.n) THEN CssNumberText(node.n) \o node.unit ELSE IF node.unit = Absent THEN N("none") ELSE IF node.unit = <<>> THEN word ELSE word \o N(" * 1") \o node.unit
 CssIsUnitBefore(a, b) ==
   LET rank == [node \in {a, b} |-> IF node.k # "num" THEN 3 ELSE IF node.unit = CssSizeUnit THEN 3 ELSE IF node.unit = <<>> THEN 0 ELSE IF node.unit = <<37>> THEN 1 ELSE 2] IN
@@ -58993,7 +59043,11 @@ CssCallText(node) ==
       way == IF isFixed THEN <<>> ELSE IF node.name = N("random") \/ (node.name = N("round") /\ node.way # N("nearest")) THEN node.way \o N(", ") ELSE IF node.way = N("no-clamp") THEN node.way \o <<32>> ELSE <<>>
       Text(i) == IF i = 1 /\ isFixed THEN N("fixed ") \o (IF node.way = N("fixed") THEN CssNumText(node.items[1]) ELSE CssMathText(node.items[1], "number")) ELSE CssBare(CssTreeText(node.items[i]))
       texts == [i \in DOMAIN node.items |-> Text(i)]
-  IN node.name \o <<40>> \o way \o SvgJoin(texts, N(", ")) \o <<41>>
+      Share(item) ==
+        CASE item.k # "num" -> <<32>> \o CssMathText(item, "percentage") [] item.unit = Absent -> <<>>
+          [] OTHER -> <<32>> \o (IF CssIsShare(item.n) THEN CssNumText(item) ELSE N("calc(") \o CssNumText(item) \o <<41>>)
+      mixed == [i \in 1..(Len(node.items) \div 2) |-> Text(2 * i - 1) \o Share(node.items[2 * i])]
+  IN IF node.name = N("calc-mix") THEN N("calc-mix(") \o SvgJoin(mixed, N(", ")) \o <<41>> ELSE node.name \o <<40>> \o way \o SvgJoin(texts, N(", ")) \o <<41>>
 CssMathText(tree, base) == IF tree.k = "call" THEN CssCallText(tree) ELSE IF tree.k = "channel" /\ tree.v[Len(tree.v)] = 41 THEN tree.v ELSE N("calc(") \o CssBare(CssTreeText(tree)) \o <<41>>
 WebHasAttr(s, element, local) == WebAttrAt(s, element, Null, local) # 0
 WebStripSpaces(units) == LET words == WebSplit(units, 1, 1, <<>>) IN WebJoined(words)
@@ -59434,6 +59488,7 @@ CssIsMisfit(name, parts) ==
       IsOne(i) == (i = 1 \/ parts[i - 1] = CssChar(44)) /\ (i = Len(parts) \/ parts[i + 1] = CssChar(44))
   IN IF name = N("font-family") THEN \E i \in DOMAIN parts : IsGeneric(i) /\ (i = 1 \/ parts[i - 1] = CssChar(44)) /\ ~IsOne(i)
      ELSE IF name = N("grid-template-areas") THEN CssAreBadAreas(parts)
+     ELSE IF name \in {N("grid-template-rows"), N("grid-template-columns")} THEN CssFillsTwice(parts)
      ELSE IF Len(parts) = 1 /\ (IF Len(parts) = 1 THEN CssIsSizeCall(parts[1]) ELSE FALSE) THEN CssIsWrongSize(name, parts[1])
      ELSE name \in CssGridLines \cup CssTagged \cup {N("font-language-override"), N("animation-name"), N("column-width")} /\ \E i \in DOMAIN parts : IsBad(parts[i])
 CssPartLayers(parts) ==
@@ -59486,7 +59541,8 @@ CssShortest(name, parts) ==
        [] name = N("scale") -> CssScaleForm(parts)
        [] name = N("translate") -> CssTranslateForm(parts)
        [] name = N("grid-template-areas") -> CssAreasForm(parts)
-       [] name \in {N("grid-template-rows"), N("grid-template-columns")} -> CssTracksForm(parts)
+       [] name \in {N("grid-template-rows"), N("grid-template-columns")} -> IF Is(N("subgrid")) THEN parts ELSE CssTracksForm(parts)
+       [] name = N("aspect-ratio") -> CssRatioForm(parts)
        [] name \in CssGridLines -> CssGridLineForm(parts)
        [] name \in {N("counter-increment"), N("counter-reset"), N("counter-set")} -> CssCountersForm(name, parts)
        [] name = N("text-emphasis-style") -> CssEmphasisForm(parts)
@@ -59708,6 +59764,9 @@ CssAreBadAreas(parts) ==
 CssTracksForm(parts) ==
   LET Of(part) == IF part.t = "block" /\ part.args = <<>> THEN <<>> ELSE IF part.t = "function" THEN <<[part EXCEPT !.args = ConcatMap(@, LAMBDA one : IF one.t = "block" /\ (IF one.t = "block" THEN one.args = <<>> ELSE FALSE) THEN <<>> ELSE <<one>>)]>> ELSE <<part>>
   IN ConcatMap(parts, Of)
+CssFillsTwice(parts) ==
+  parts[1] = CssWord(N("subgrid")) /\ Cardinality({i \in DOMAIN parts : parts[i].t = "function" /\ (IF parts[i].t = "function" THEN parts[i].args[1] = CssWord(N("auto-fill")) ELSE FALSE)}) > 1
+CssRatioForm(parts) == IF \E i \in DOMAIN parts : parts[i] = CssChar(47) THEN parts ELSE ConcatMap(parts, LAMBDA part : IF part.t = "word" THEN <<part>> ELSE <<part, CssChar(47), CssNumberOf(OneNum, <<>>)>>)
 CssGridLineForm(parts) == IF Len(parts) = 3 /\ parts[1] = CssWord(N("span")) /\ parts[2] = CssNumberOf(OneNum, <<>>) THEN <<parts[1], parts[3]>> ELSE parts
 CssCountersForm(name, parts) ==
   LET usual == CssNumberOf(IF name = N("counter-increment") THEN OneNum ELSE PosZero, <<>>)
@@ -60242,7 +60301,7 @@ CssGrid(name, ts, slashes) ==
       hasStrings == \E i \in DOMAIN slashes[1] : slashes[1][i].t = "string"
       areas == SelectSeq(slashes[1], LAMBDA token : token.t = "string")
       FlowAt(i) == \E k \in DOMAIN slashes[i] : CssIsWord(slashes[i], k, N("auto-flow"))
-      flow(i) == LET dense == \E k \in DOMAIN slashes[i] : CssIsWord(slashes[i], k, N("dense")) IN (IF i = 1 THEN N("row") ELSE N("column")) \o (IF dense THEN N(" dense") ELSE <<>>)
+      flow(i) == LET dense == \E k \in DOMAIN slashes[i] : CssIsWord(slashes[i], k, N("dense")) IN IF i = 1 THEN IF dense THEN N("dense") ELSE N("row") ELSE N("column") \o (IF dense THEN N(" dense") ELSE <<>>)
       left(i) == SelectSeq(slashes[i], LAMBDA token : ~(token.t = "ident" /\ WebLower(token.v) \in {N("auto-flow"), N("dense")}))
       auto(i) == IF left(i) = <<>> THEN N("auto") ELSE CssOnlyProperty(IF i = 1 THEN N("grid-auto-rows") ELSE N("grid-auto-columns"), left(i))
       Two(a, b) == [i \in 1..2 |-> IF i = 1 THEN a ELSE b]
@@ -60267,7 +60326,10 @@ CssAreaRows(ts, i, isStart, acc) ==
   IN CASE i > Len(ts) -> acc
        [] ts[i].t = "string" -> CssAreaRows(ts, IF hasSize THEN i + 2 ELSE i + 1, FALSE, Append(acc, IF hasSize THEN ts[i + 1] ELSE auto))
        [] ts[i].t = "block" ->
-            LET isJoined == acc # <<>> /\ (IF acc # <<>> THEN acc[Len(acc)].t = "block" ELSE FALSE) IN CssAreaRows(ts, i + 1, FALSE, IF isJoined THEN [acc EXCEPT ![Len(acc)].args = @ \o ts[i].args] ELSE Append(acc, ts[i]))
+            \* Names that end a row can stand beside those that start the next one.
+            LET isJoined == acc # <<>> /\ (IF acc # <<>> THEN acc[Len(acc)].t = "block" ELSE FALSE)
+                isBetween == i > 2 /\ i < Len(ts) /\ (IF i > 2 /\ i < Len(ts) THEN ts[i + 1].t = "string" ELSE FALSE)
+            IN IF isJoined /\ ~isBetween THEN Absent ELSE CssAreaRows(ts, i + 1, FALSE, IF isJoined THEN [acc EXCEPT ![Len(acc)].args = @ \o ts[i].args] ELSE Append(acc, ts[i]))
        [] OTHER -> Absent
 WebStyleName(name) == LET lower == WebLower(name) IN
   IF WebIsCustomStyle(name) THEN name ELSE IF lower \in DOMAIN WebStyles THEN IF WebStyles[lower].alias # <<>> THEN WebStyles[lower].alias ELSE lower ELSE lower
@@ -65930,13 +65992,17 @@ CssPartsComputed(s, cx, target, name, parts, base) ==
       parent == CssParentOf(s, target)
       up == IF parent = Absent THEN CssNamedColors[N("canvastext")] ELSE CssColorOfText(CssComputed(s, cx, parent, name), CssAbsolute)
       colored == IF ~hasColor \/ name = N("color-scheme") THEN <<>> ELSE IF name = N("color") THEN (CssChannelKey(N("currentcolor")) :> up) @@ scheme ELSE scheme
-      units == [unit \in used |-> <<CssUnitSize(s, cx, target, name, unit), N("px")>>] @@ colored @@ counts @@ (IF CssChannelKey(N("random")) \in all THEN CssChannelKey(N("random")) :> CssSeed(cx, target) ELSE <<>>) @@ CssAbsolute
+      units == [unit \in used |-> <<CssUnitSize(s, cx, target, name, unit), N("px")>>] @@ colored @@ counts @@ (IF CssChannelKey(N("random")) \in all THEN CssChannelKey(N("random")) :> CssSeed(cx, target) ELSE <<>>) @@ (IF CssShareUnit \in all THEN CssShareUnit :> <<OneNum, CssShareUnit>> ELSE <<>>) @@ CssAbsolute
   IN CssEachComputed(parts, units, base, name \in {N("appearance"), N("-webkit-appearance")})
 CssIsLength(unit) == unit \in WebLengthUnits
 CssFarthest(unit) == IF unit = N("deg") THEN NumFromInt(33554160) ELSE IF unit = <<37>> THEN NumMul(NumFromInt(33554400), NumFromInt(100)) ELSE NumFromInt(33554400)
+CssUnmixed(tree) ==
+  LET IsNum(i, isShare) == tree.items[i].k = "num" /\ (IF tree.items[i].k = "num" THEN (tree.items[i].unit = <<37>>) = isShare ELSE FALSE)
+      i == IF IsNum(1, TRUE) THEN 1 ELSE 2
+  IN IF tree.k # "sum" THEN tree ELSE IF Len(tree.items) # 2 THEN tree ELSE IF ~IsNum(i, TRUE) \/ ~IsNum(3 - i, FALSE) THEN tree ELSE IF NumIsZero(tree.items[3 - i].n) THEN tree.items[i] ELSE tree
 CssEachComputed(parts, units, base, isPlain) ==
   LET Each(part) ==
-        LET tree == IF part.base = "percentage" THEN CssPercented(part.tree, units) ELSE CssWorkedOut(CssSimplified(part.tree, units))
+        LET tree == CssUnmixed(IF part.base = "percentage" THEN CssPercented(part.tree, units) ELSE CssWorkedOut(CssSimplified(part.tree, units)))
             value == CssNum(part.n, part.unit)
             size == CssCanonical(units, part.n, part.unit)
             whole == IF part.isWhole THEN MathFloor(NumAdd(tree.n, NumDiv(OneNum, NumFromInt(2)))) ELSE tree.n
@@ -68117,7 +68183,9 @@ GridAccommodate(tracks, state, items, gap, mode, isFlexed) ==
       first == GridDistribute(tracks, state, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"auto", "min", "max"}), LAMBDA item : IF mode = "definite" THEN Least(item) ELSE Limited(item, item.low), IsLoose)
       second == GridDistribute(tracks, first, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"min", "max"}), LAMBDA item : item.low, IsLoose)
       IsMost(i) == tracks[i].most.k \in {"auto", "max", "fit"}
-      third == IF mode # "max" THEN second ELSE GridDistribute(tracks, second, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"auto", "max"}), LAMBDA item : Limited(item, item.high), IsMost)
+      \* An item in one track gives an automatic minimum its least content's size only.
+      isAlone == items[1].first = items[1].last /\ ~isFlexed
+      third == IF mode # "max" \/ isAlone THEN second ELSE GridDistribute(tracks, second, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"auto", "max"}), LAMBDA item : Limited(item, item.high), IsMost)
       fourth == GridDistribute(tracks, third, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"max"}), LAMBDA item : item.high, IsMost)
       raised == [i \in DOMAIN fourth |-> Raised(fourth[i])] \o <<>>
       Grows(i) == tracks[i].most.k # "fit"

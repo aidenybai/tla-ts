@@ -14,6 +14,7 @@ CssIsMisfit(name, parts) ==
       IsOne(i) == (i = 1 \/ parts[i - 1] = CssChar(44)) /\ (i = Len(parts) \/ parts[i + 1] = CssChar(44))
   IN IF name = N("font-family") THEN \E i \in DOMAIN parts : IsGeneric(i) /\ (i = 1 \/ parts[i - 1] = CssChar(44)) /\ ~IsOne(i)
      ELSE IF name = N("grid-template-areas") THEN CssAreBadAreas(parts)
+     ELSE IF name \in {N("grid-template-rows"), N("grid-template-columns")} THEN CssFillsTwice(parts)
      ELSE IF Len(parts) = 1 /\ (IF Len(parts) = 1 THEN CssIsSizeCall(parts[1]) ELSE FALSE) THEN CssIsWrongSize(name, parts[1])
      ELSE name \in CssGridLines \cup CssTagged \cup {N("font-language-override"), N("animation-name"), N("column-width")} /\ \E i \in DOMAIN parts : IsBad(parts[i])
 CssPartLayers(parts) ==
@@ -73,7 +74,8 @@ CssShortest(name, parts) ==
        [] name = N("scale") -> CssScaleForm(parts)
        [] name = N("translate") -> CssTranslateForm(parts)
        [] name = N("grid-template-areas") -> CssAreasForm(parts)
-       [] name \in {N("grid-template-rows"), N("grid-template-columns")} -> CssTracksForm(parts)
+       [] name \in {N("grid-template-rows"), N("grid-template-columns")} -> IF Is(N("subgrid")) THEN parts ELSE CssTracksForm(parts)
+       [] name = N("aspect-ratio") -> CssRatioForm(parts)
        [] name \in CssGridLines -> CssGridLineForm(parts)
        [] name \in {N("counter-increment"), N("counter-reset"), N("counter-set")} -> CssCountersForm(name, parts)
        [] name = N("text-emphasis-style") -> CssEmphasisForm(parts)

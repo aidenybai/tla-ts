@@ -693,14 +693,19 @@ CssPartsComputed(s, cx, target, name, parts, base) ==
       parent == CssParentOf(s, target)
       up == IF parent = Absent THEN CssNamedColors[N("canvastext")] ELSE CssColorOfText(CssComputed(s, cx, parent, name), CssAbsolute)
       colored == IF ~hasColor \/ name = N("color-scheme") THEN <<>> ELSE IF name = N("color") THEN (CssChannelKey(N("currentcolor")) :> up) @@ scheme ELSE scheme
-      units == [unit \in used |-> <<CssUnitSize(s, cx, target, name, unit), N("px")>>] @@ colored @@ counts @@ (IF CssChannelKey(N("random")) \in all THEN CssChannelKey(N("random")) :> CssSeed(cx, target) ELSE <<>>) @@ CssAbsolute
+      units == [unit \in used |-> <<CssUnitSize(s, cx, target, name, unit), N("px")>>] @@ colored @@ counts @@ (IF CssChannelKey(N("random")) \in all THEN CssChannelKey(N("random")) :> CssSeed(cx, target) ELSE <<>>) @@ (IF CssShareUnit \in all THEN CssShareUnit :> <<OneNum, CssShareUnit>> ELSE <<>>) @@ CssAbsolute
   IN CssEachComputed(parts, units, base, name \in {N("appearance"), N("-webkit-appearance")})
 CssIsLength(unit) == unit \in WebLengthUnits
 \* What an infinite calculation is clamped to, which is whole turns for an angle (CSS Values 4 §7.1).
 CssFarthest(unit) == IF unit = N("deg") THEN NumFromInt(33554160) ELSE IF unit = <<37>> THEN NumMul(NumFromInt(33554400), NumFromInt(100)) ELSE NumFromInt(33554400)
+\* A percentage and a dimension of zero compute to the percentage (CSS Values 4 §5.7.1).
+CssUnmixed(tree) ==
+  LET IsNum(i, isShare) == tree.items[i].k = "num" /\ (IF tree.items[i].k = "num" THEN (tree.items[i].unit = <<37>>) = isShare ELSE FALSE)
+      i == IF IsNum(1, TRUE) THEN 1 ELSE 2
+  IN IF tree.k # "sum" THEN tree ELSE IF Len(tree.items) # 2 THEN tree ELSE IF ~IsNum(i, TRUE) \/ ~IsNum(3 - i, FALSE) THEN tree ELSE IF NumIsZero(tree.items[3 - i].n) THEN tree.items[i] ELSE tree
 CssEachComputed(parts, units, base, isPlain) ==
   LET Each(part) ==
-        LET tree == IF part.base = "percentage" THEN CssPercented(part.tree, units) ELSE CssWorkedOut(CssSimplified(part.tree, units))
+        LET tree == CssUnmixed(IF part.base = "percentage" THEN CssPercented(part.tree, units) ELSE CssWorkedOut(CssSimplified(part.tree, units)))
             value == CssNum(part.n, part.unit)
             size == CssCanonical(units, part.n, part.unit)
             whole == IF part.isWhole THEN MathFloor(NumAdd(tree.n, NumDiv(OneNum, NumFromInt(2)))) ELSE tree.n

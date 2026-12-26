@@ -248,7 +248,9 @@ GridAccommodate(tracks, state, items, gap, mode, isFlexed) ==
       first == GridDistribute(tracks, state, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"auto", "min", "max"}), LAMBDA item : IF mode = "definite" THEN Least(item) ELSE Limited(item, item.low), IsLoose)
       second == GridDistribute(tracks, first, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"min", "max"}), LAMBDA item : item.low, IsLoose)
       IsMost(i) == tracks[i].most.k \in {"auto", "max", "fit"}
-      third == IF mode # "max" THEN second ELSE GridDistribute(tracks, second, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"auto", "max"}), LAMBDA item : Limited(item, item.high), IsMost)
+      \* An item in one track gives an automatic minimum its least content's size only.
+      isAlone == items[1].first = items[1].last /\ ~isFlexed
+      third == IF mode # "max" \/ isAlone THEN second ELSE GridDistribute(tracks, second, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"auto", "max"}), LAMBDA item : Limited(item, item.high), IsMost)
       fourth == GridDistribute(tracks, third, items, gap, FALSE, isFlexed, LAMBDA i : IsLeast(i, {"max"}), LAMBDA item : item.high, IsMost)
       raised == [i \in DOMAIN fourth |-> Raised(fourth[i])] \o <<>>
       Grows(i) == tracks[i].most.k # "fit"

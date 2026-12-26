@@ -336,7 +336,7 @@ CssGrid(name, ts, slashes) ==
       hasStrings == \E i \in DOMAIN slashes[1] : slashes[1][i].t = "string"
       areas == SelectSeq(slashes[1], LAMBDA token : token.t = "string")
       FlowAt(i) == \E k \in DOMAIN slashes[i] : CssIsWord(slashes[i], k, N("auto-flow"))
-      flow(i) == LET dense == \E k \in DOMAIN slashes[i] : CssIsWord(slashes[i], k, N("dense")) IN (IF i = 1 THEN N("row") ELSE N("column")) \o (IF dense THEN N(" dense") ELSE <<>>)
+      flow(i) == LET dense == \E k \in DOMAIN slashes[i] : CssIsWord(slashes[i], k, N("dense")) IN IF i = 1 THEN IF dense THEN N("dense") ELSE N("row") ELSE N("column") \o (IF dense THEN N(" dense") ELSE <<>>)
       left(i) == SelectSeq(slashes[i], LAMBDA token : ~(token.t = "ident" /\ WebLower(token.v) \in {N("auto-flow"), N("dense")}))
       auto(i) == IF left(i) = <<>> THEN N("auto") ELSE CssOnlyProperty(IF i = 1 THEN N("grid-auto-rows") ELSE N("grid-auto-columns"), left(i))
       Two(a, b) == [i \in 1..2 |-> IF i = 1 THEN a ELSE b]
@@ -362,7 +362,10 @@ CssAreaRows(ts, i, isStart, acc) ==
   IN CASE i > Len(ts) -> acc
        [] ts[i].t = "string" -> CssAreaRows(ts, IF hasSize THEN i + 2 ELSE i + 1, FALSE, Append(acc, IF hasSize THEN ts[i + 1] ELSE auto))
        [] ts[i].t = "block" ->
-            LET isJoined == acc # <<>> /\ (IF acc # <<>> THEN acc[Len(acc)].t = "block" ELSE FALSE) IN CssAreaRows(ts, i + 1, FALSE, IF isJoined THEN [acc EXCEPT ![Len(acc)].args = @ \o ts[i].args] ELSE Append(acc, ts[i]))
+            \* Names that end a row can stand beside those that start the next one.
+            LET isJoined == acc # <<>> /\ (IF acc # <<>> THEN acc[Len(acc)].t = "block" ELSE FALSE)
+                isBetween == i > 2 /\ i < Len(ts) /\ (IF i > 2 /\ i < Len(ts) THEN ts[i + 1].t = "string" ELSE FALSE)
+            IN IF isJoined /\ ~isBetween THEN Absent ELSE CssAreaRows(ts, i + 1, FALSE, IF isJoined THEN [acc EXCEPT ![Len(acc)].args = @ \o ts[i].args] ELSE Append(acc, ts[i]))
        [] OTHER -> Absent
 
 WebStyleName(name) == LET lower == WebLower(name) IN
