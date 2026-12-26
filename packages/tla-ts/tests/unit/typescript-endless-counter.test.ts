@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vite-plus/test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 import {
   type CheckSettings,
   createStepEngineHarness,
@@ -165,6 +168,14 @@ describe("finds the same fault as a search without a proof", () => {
       `${STORE}${ADD}export const isSmall = () => store.count < 5;\n`,
     ],
     [
+      "a number at which an invariant throws",
+      `${STORE}${ADD}export const isFine = () => {
+  if (store.count === 12) throw new Error("twelve");
+  return true;
+};
+`,
+    ],
+    [
       "a counter that ends, beside a fault that doesn't read it",
       `class Store {
   count = 0;
@@ -302,6 +313,45 @@ export const watch = () => {
     expect(expected.locations.length).toBeGreaterThan(0);
     expect(result.locations).toEqual(expected.locations);
     expect(result.rankedCount).toBe(expected.rankedCount);
+  });
+});
+
+describe("finds the same fault in a check that reaches the counter only through an import", () => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-counter-"));
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+  writeFileSync(
+    join(directory, "store.ts"),
+    `${STORE}${ADD}export const isSmall = () => store.count < 12;
+export const read = () => {
+  if (store.count === 12) throw new Error("twelve");
+  return 0;
+};
+`,
+  );
+
+  it.each([
+    ["is false", "isSmall"],
+    ["throws", "read"],
+  ])("that %s", async (_title, check) => {
+    const source = `import { add, ${check} } from "./store";
+let isOn = false;
+export const turn = () => {
+  isOn = !isOn;
+};
+export const step = () => {
+  add();
+};
+export const check = () => ${check}();
+`;
+    const fileName = join(directory, "main.ts");
+    const expected = await late.checkModel(source, "default", fileName);
+    expect(expected.trace).toHaveLength(13);
+    const result = await early.checkModel(source, "default", fileName, undefined, {
+      maxStoredValues: MOST_VALUES,
+    });
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
+    expect(result.message).toBe(expected.message);
   });
 });
 
@@ -526,6 +576,7 @@ const READS = [
   "[1, 2, 3].at(store.count - 10) === 1",
   "new Response(null, { status: store.count + 200 }).status === 210",
   "structuredClone(store).count === 10",
+  "((value: number): value is 10 => value === 10)(store.count)",
   "((value: number) => { switch (value) { case 10: return true; default: return false; } })(store.count)",
   '(Object.defineProperty(() => 0, "length", { value: store.count }).bind(null) as () => 0).length === 10',
   '(() => { try { return Reflect.set(new Proxy(Object.freeze({ id: 10 }), { set: () => true }), "id", store.count); } catch { return false; } })()',
