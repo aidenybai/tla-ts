@@ -491,18 +491,6 @@ const RELATIONAL_OPERATORS = new Map([
 
 const SCHEDULER_PATH = /\/node_modules\/scheduler\/(?!.*\/node_modules\/)/;
 
-const CLOCK_READ = /\b(?:Date|performance)\.now\b|\bnew Date\b/;
-
-const TIMELESS_KINDS = new Set([
-  SK.StringLiteral,
-  SK.NoSubstitutionTemplateLiteral,
-  SK.TemplateExpression,
-  SK.BigIntLiteral,
-  SK.TrueKeyword,
-  SK.FalseKeyword,
-  SK.NullKeyword,
-]);
-
 const EQUALITY_OPERATORS = new Map([
   [SK.EqualsEqualsEqualsToken, "==="],
   [SK.ExclamationEqualsEqualsToken, "!=="],
@@ -1519,6 +1507,7 @@ const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
 interface SpecializeOptions {
   hasFrameLocals: boolean;
   isNamed: boolean;
+  isSwitchTimed: boolean;
   getNativePath: (path: string) => string;
   typeChecks: ProgramTypeChecks | undefined;
   scriptOffset: number;
@@ -1859,7 +1848,10 @@ export const specialize = (
     .map((_id, index) => index)
     .toSorted((left, right) => fileIds[left] - fileIds[right]);
   const unitsEnabled =
-    options.typeChecks === undefined && areModuleUnitsEnabled() && !options.isNamed;
+    options.typeChecks === undefined &&
+    areModuleUnitsEnabled() &&
+    !options.isNamed &&
+    !options.isSwitchTimed;
   const globalsHash = unitsEnabled ? getGlobalsHash(globals) : "";
   const nodeEnv = unitsEnabled ? (getEnvironmentVariable("NODE_ENV") ?? "") : "";
   const unitKeys: (string | undefined)[] = new Array(files.length).fill(undefined);
@@ -2438,7 +2430,6 @@ export const specialize = (
   const definitions: CodeNode[] = [];
   const definitionFiles: number[] = [];
   let currentFile = 0;
-  let isClockFile = false;
   let currentSourceFile: ts.SourceFile | undefined;
   let currentSourceFileNumber = 0;
   let currentFilePositions: FileNodePositions | undefined;
@@ -2455,7 +2446,6 @@ export const specialize = (
       currentCommonJsWrapperOffset = 0;
       return;
     }
-    isClockFile = CLOCK_READ.test(sourceFile.text);
     const fileNumber = fileNumbers.get(sourceFile) ?? 0;
     currentSourceFileNumber = fileNumber;
     currentFilePositions = filePositions.get(sourceFile);
@@ -6731,12 +6721,13 @@ export const specialize = (
       const selector = value(clause.expression, scope);
       const rest = define("CaseSearch", ["s", "ctx", "input"], search);
       const selected = selector("s", "ctx");
-      const isTimed = isClockFile && !TIMELESS_KINDS.has(clause.expression.kind);
       search = checked(
         "r",
-        isTimed ? apply("EqualityRightThen", ["input", string("==="), selected]) : selected,
+        options.isSwitchTimed
+          ? apply("EqualityRightThen", ["input", string("==="), selected])
+          : selected,
         ifThen(
-          isTimed
+          options.isSwitchTimed
             ? apply("ToBooleanValue", [applyStatic1(TEXT_VAL, "r")])
             : apply("IsStrictlyEqual", ["input", applyStatic1(TEXT_VAL, "r")]),
           apply(runs[index], ["r.s", "ctx", "Undefined"]),

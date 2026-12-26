@@ -8,6 +8,9 @@ import {
 
 export const CLOCK_STOP = `Assert(FALSE, "tla-ts can't read the host's clock, whose time each run reads anew")`;
 
+export const CLOCK_EQUALITY_STOP =
+  "tla-ts can't tell here whether a time the host's clock gives equals another value";
+
 export const CLOCK_FORK_STOP =
   "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step or a load, which alone take each way";
 

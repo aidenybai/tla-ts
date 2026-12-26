@@ -296,7 +296,7 @@ const LOOKUPS = [
   ],
   [
     "Object.is",
-    'o += Object.is(t0, 0) ? "1" : "0";\no += Object.is(-0, t0) ? "1" : "0";\no += Object.is(t1 - t0, 0) ? "1" : "0";\no += Object.is(t1 - t0, -0) ? "1" : "0";\no += Object.is(t0, NaN) || Object.is("0", t0) ? "1" : "0";\no += Object.is(t0, t1) ? "1" : "0";\no += t0 === 0 ? "1" : "0";',
+    'o += Object.is(t0, 0) ? "1" : "0";\no += Object.is(-0, t0) ? "1" : "0";\no += Object.is(t1 - t0, 0) ? "1" : "0";\no += Object.is(t1 - t0, -0) ? "1" : "0";\no += Object.is(0 - t0, -0) ? "1" : "0";\no += Object.is(-(t0 - t0), -0) ? "1" : "0";\no += Object.is(t0, NaN) || Object.is("0", t0) ? "1" : "0";\no += Object.is(t0, t1) ? "1" : "0";\no += t0 === 0 ? "1" : "0";',
   ],
   [
     "a Map",
@@ -323,12 +323,15 @@ describe("forks a check where a lookup compares the host's clock's times", () =>
   });
 });
 
-it("stops where a time is taken from -0, whose sign Object.is reads", async () => {
-  const outcome = await checkBranches(
-    'const t0 = performance.now();\nthrow Object.is(-0 - t0, -0) ? "1" : "0";',
-  );
-  expect(outcome.message).toContain("can't read the host's clock");
-});
+it.each(["-0 - t0", "0 * -t0", "Math.round(-t0)", "-t0 % 1", "-t0"])(
+  "stops at %s, whose sign Object.is reads where the time is 0",
+  async (expression) => {
+    const outcome = await checkBranches(
+      `const t0 = performance.now();\nthrow Object.is(${expression}, -0) ? "1" : "0";`,
+    );
+    expect(outcome.message).toContain("can't read the host's clock");
+  },
+);
 
 const getSumProgram = (reads: number, body: string): Program => ({
   clock: "perf",
