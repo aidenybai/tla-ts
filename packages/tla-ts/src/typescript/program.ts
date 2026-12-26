@@ -1870,7 +1870,12 @@ interface ReusableProgram {
 let lastReusableProgram: ReusableProgram | undefined;
 const sourceFileJsDocModes = new WeakMap<ts.SourceFile, ts.JSDocParsingMode>();
 
-interface RunProject {
+interface TypeLoading {
+  /** Whether to load each package in the project's types, though the names in the files resolve without them. */
+  isLoadingTypes?: boolean;
+}
+
+interface RunProject extends TypeLoading {
   program: ts.Program;
 }
 
@@ -2070,6 +2075,7 @@ const createRootsProgram = (
   library: Library,
   system: ProgramSystem,
   source?: ProgramText,
+  loading: TypeLoading = {},
 ) => {
   const libraries = library.texts;
   const options = project === undefined ? COMPILER_OPTIONS : getProjectOptions(project.options);
@@ -2344,6 +2350,7 @@ const createRootsProgram = (
   if (
     libraries === undefined &&
     roots.length === 1 &&
+    loading.isLoadingTypes !== true &&
     (options.types === undefined || options.types.length > 0)
   ) {
     const withoutTypes = ts.createProgram({
@@ -2413,15 +2420,24 @@ const createRootsProgram = (
   return created;
 };
 
-export const getRunProgram = (fileName: string) => {
+export const getRunProgram = (fileName: string, loading: TypeLoading = {}) => {
   if (runProjects === undefined) return undefined;
   const path = fileName.replaceAll("\\", "/");
   const run = runProjects.get(path);
-  if (run !== undefined) return run.program;
+  if (run !== undefined && (loading.isLoadingTypes !== true || run.isLoadingTypes === true)) {
+    return run.program;
+  }
   const system = getHostSystem();
-  const program = createRootsProgram([path], getProject(path, system), getDefaultLibrary(), system);
+  const program = createRootsProgram(
+    [path],
+    getProject(path, system),
+    getDefaultLibrary(),
+    system,
+    undefined,
+    loading,
+  );
   runProjects.clear();
-  runProjects.set(path, { program });
+  runProjects.set(path, { program, ...loading });
   return program;
 };
 
@@ -2460,8 +2476,10 @@ export const createProgram = (
   path: string,
   library: Library = getDefaultLibrary(),
   system = getHostSystem(),
+  loading: TypeLoading = {},
 ) => {
-  const run = library === defaultLibrary && system.isHost ? getRunProgram(path) : undefined;
+  const run =
+    library === defaultLibrary && system.isHost ? getRunProgram(path, loading) : undefined;
   const runFile = run?.getSourceFile(path);
   const program =
     run !== undefined && runFile?.fileName === path && runFile.text === source
@@ -2472,6 +2490,7 @@ export const createProgram = (
           library,
           system,
           { path, text: source },
+          loading,
         );
   const checker = program.getTypeChecker();
   const sourceFile = program.getSourceFile(path);

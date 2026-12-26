@@ -641,6 +641,53 @@ describe("the CLI with TypeScript files", () => {
       });
     });
 
+    describe("of the names in process.env, in the order that Node lists them", () => {
+      const getEnvironment = (check: string) =>
+        `const { env } = process;\nconst { PATH, ...rest } = env;\nconst names = Object.keys(env);\nconst getText = (values) => JSON.stringify(values.map((value) => value.length));\nconst facts = [getText(names), getText(Object.values({ ...env })), Object.entries(env).every(([name, value]) => env[name] === value), Reflect.ownKeys(env).join() === names.join(), Object.keys(JSON.parse(JSON.stringify(env))).length === names.length, names.length - Object.keys(rest).length, Object.keys(Object.getOwnPropertyDescriptor(env, "PATH")).join(), Object.values(Object.getOwnPropertyDescriptor(env, "PATH")).slice(1).join(), Object.getOwnPropertyDescriptor(env, "TLA_TS_ABSENT"), Object.getOwnPropertyDescriptor(env, Symbol.iterator), Object.hasOwn(env, "PATH"), Object.hasOwn(env, "toString"), delete env.TLA_TS_ABSENT, Reflect.deleteProperty(env, "toString")].map(String).join("|");\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("environment.cjs", getEnvironment, false);
+        expect(runNode(directory, "environment.cjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["environment.cjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("environment.cjs", getEnvironment, true);
+        const result = runCli(directory, ["environment.cjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "environment.cjs")));
+        expect(result.status).toBe(1);
+      });
+
+      it("lists the main thread's names, not a worker's copy of them", () => {
+        const directory = copyFixtures("passing");
+        const environment = { ZED: "", HOME: directory, A: "", PATH: process.env.PATH, MODE: "" };
+        const order = "ZED,HOME,A,PATH,MODE";
+        writeFileSync(
+          join(directory, "environment.cjs"),
+          `const names = Object.keys(process.env).join();\nif (names !== "${order}") throw new Error(names);\n`,
+        );
+        const run = (args: string[]) =>
+          spawnSync(process.execPath, args, { cwd: directory, encoding: "utf8", env: environment });
+        expect(run(["environment.cjs"]).status).toBe(0);
+        expect(getExit(run([DIST_CLI, "environment.cjs"]))).toEqual([0, ""]);
+      });
+
+      it.each([
+        ["a write", "process.env.TLA_TS_ABSENT = 1;"],
+        ["a delete of a variable that is set", "delete process.env.PATH;"],
+        ["a for-in loop", "for (const name in process.env) globalThis.name = name;"],
+      ])("stops at %s", (_name, source) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "environment.cjs"), `${source}\n`);
+        expect(runNode(directory, "environment.cjs").status).toBe(0);
+        const result = runCli(directory, ["environment.cjs"]);
+        expect([0, 1]).not.toContain(result.status);
+        expect(result.stdout).toContain(
+          "tla-ts can't run the host's process.env, which JS.tla leaves out",
+        );
+      });
+    });
+
     describe("of process.stdin, which Node gives a program whose standard input isn't a terminal", () => {
       const getStdin = (check: string) =>
         `import { stdin } from "node:process";\nconst facts = [stdin === process.stdin, process.stdin.isTTY, process.stdin.columns].map(String).join("|");\n${check}\n`;
@@ -991,6 +1038,35 @@ describe("the CLI with TypeScript files", () => {
       const result = runCli(wrong, ["modules.mjs"]);
       expect(getExit(result)).toEqual(getExit(runNode(wrong, "modules.mjs")));
       expect(result.status).toBe(1);
+    });
+
+    describe("answers isatty for the standard streams", () => {
+      const getTerminals = (check: string) =>
+        `const tty = require("tty");\nconst facts = [0, 1, 2, NaN, -1, 1.5, "1", undefined, 2 ** 31, -0].map(tty.isatty).concat(tty.isatty.name, tty.isatty.length, process.stdin.fd, process.stdout.fd, process.stderr.fd).join();\n${check}\n`;
+
+      it("agrees with Node", () => {
+        const directory = writeFacts("terminals.cjs", getTerminals, false);
+        expect(runNode(directory, "terminals.cjs").status).toBe(0);
+        expect(getExit(runCli(directory, ["terminals.cjs"]))).toEqual([0, ""]);
+      });
+
+      it("rejects another result", () => {
+        const directory = writeFacts("terminals.cjs", getTerminals, true);
+        const result = runCli(directory, ["terminals.cjs"]);
+        expect(getExit(result)).toEqual(getExit(runNode(directory, "terminals.cjs")));
+        expect(result.status).toBe(1);
+      });
+
+      it("stops at another descriptor", () => {
+        const directory = copyFixtures("passing");
+        writeFileSync(join(directory, "terminals.cjs"), 'require("tty").isatty(3);\n');
+        expect(runNode(directory, "terminals.cjs").status).toBe(0);
+        const result = runCli(directory, ["terminals.cjs"]);
+        expect([0, 1]).not.toContain(result.status);
+        expect(result.stdout).toContain(
+          "tla-ts can't run Node's tty.isatty, which reads or changes the host",
+        );
+      });
     });
 
     it("imports node:v8, node:url and node:zlib, as Node does", () => {
