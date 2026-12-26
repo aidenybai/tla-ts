@@ -453,9 +453,11 @@ export const getCallBuiltin = (
   name: string,
   families: readonly Family[],
   stoppedMethods: readonly string[],
+  added: readonly string[] = [],
 ) =>
   [
     `${name}(s, f, id, this, args, nt) ==`,
+    ...added,
     `  IF (HostValueIn(args) \\/ HostValueIn(<<this>>)) /\\ ~RandomBuiltinAllowed(id, this, args) THEN RandomReadStop(<<this>> \\o args) ELSE`,
     `  IF id[2] \\in {${stoppedMethods.map((method) => `"${method}"`).join(", ")}} /\\ id[1] \\notin {${families
       .filter((family) => family.group === "89")
