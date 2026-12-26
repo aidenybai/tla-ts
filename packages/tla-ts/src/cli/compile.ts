@@ -43,7 +43,7 @@ export const runCompile = (args: string[]) => {
   const directory = fileSystem.mkdtempSync(join(tmpdir(), "tla-compile-"));
   try {
     const units = record(checkArgs, directory);
-    const status = buildNative({ bun, buildId: BUILD_ID, outfile, units });
+    const status = buildNative({ bun, buildId: BUILD_ID, outfile, units, isModelCompiled: true });
     if (status !== 0) throw new TlaTypeScriptError(`bun build exited with ${status}`);
     console.log(`Wrote ${outfile}. Check with ${outfile} ${checkArgs.join(" ")}`);
     return EXIT_STATUS.success;

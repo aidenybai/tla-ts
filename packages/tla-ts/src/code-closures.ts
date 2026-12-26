@@ -5,7 +5,7 @@ import {
   type RuleExpression,
   type RuleStatement,
 } from "./rule-syntax";
-import type { FunctionValue } from "./values";
+import { isEqualLikeTlc, type FunctionValue } from "./values";
 
 type Frame = unknown[];
 type Run = (frame: Frame) => unknown;
@@ -112,6 +112,8 @@ class Variable {
   uses = 0;
   writes = 0;
   isCaptured = false;
+  /** Whether `??=` reads it before anything writes it. */
+  isLazy = false;
   isDeclared = false;
 
   constructor(name: string, owner: Scope) {
@@ -286,6 +288,7 @@ class Resolver {
         const variable = this.getVariable(expression.target.name, scopes, scope);
         if (variable === undefined) throw new UnsupportedRule(expression.target.name);
         variable.writes++;
+        if (expression.operator === "??") variable.isLazy = true;
         return { kind: "assign", variable, scope, operator: expression.operator, value };
       }
       case "member":
@@ -435,12 +438,17 @@ const NEXT = new Signal();
 const BREAK = new Signal();
 const CONTINUE = new Signal();
 
+// The slot of a captured variable holds nothing else, and `instanceof` calls a helper.
+const isCell = (value: unknown): value is Cell => value !== undefined;
+
 const isCallable = (value: unknown): value is Callable => typeof value === "function";
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   (typeof value === "object" && value !== null) || typeof value === "function";
 
 const isList = (value: unknown): value is unknown[] => Array.isArray(value);
+
+const isSlots = (value: unknown): value is number[] => Array.isArray(value);
 
 const isShaped = (value: unknown): value is FunctionValue =>
   typeof value === "object" && value !== null;
@@ -486,6 +494,14 @@ interface ContextHolder {
 
 const isContextHolder = (value: unknown): value is ContextHolder =>
   isObject(value) && "context" in value;
+
+const CHECKS = new Set(["condition", "caseCondition", "junct", "body"]);
+
+const isCheck = (callee: Code) =>
+  callee.kind === "member" &&
+  callee.object.kind === "input" &&
+  callee.object.name === "H" &&
+  CHECKS.has(callee.property);
 
 const NOTHING: Run = () => undefined;
 
@@ -542,7 +558,7 @@ class Linker {
     if (!variable.isCell()) return (frame) => frame[slot];
     return (frame) => {
       const cell = frame[slot];
-      return cell instanceof Cell ? cell.value : undefined;
+      return isCell(cell) ? cell.value : undefined;
     };
   }
 
@@ -605,6 +621,53 @@ class Linker {
     }
   }
 
+  isBoolean(code: Code): boolean {
+    if (isOperator(code, "&&") || isOperator(code, "||")) {
+      return this.isBoolean(code.left) && this.isBoolean(code.right);
+    }
+    if (code.kind === "unary") return code.operator === "!";
+    return (
+      code.kind === "call" && (isCheck(code.callee) || this.getEqualityTest(code) !== undefined)
+    );
+  }
+
+  /** Reads a call that only checks that a value is a boolean. */
+  getCheckedTest(code: Code & { kind: "call" }): ((frame: Frame) => boolean) | undefined {
+    if (!isCheck(code.callee)) return undefined;
+    const [input] = code.inputs;
+    if (this.isBoolean(input)) return this.getTest(input);
+    const check = getCallable(this.getConstant(code.callee)?.[0]);
+    const value = this.getRun(input);
+    const second = this.getConstant(code.inputs[1])?.[0];
+    const third = code.inputs.length === 3 ? this.getConstant(code.inputs[2])?.[0] : undefined;
+    return (frame) => {
+      const result = value(frame);
+      return typeof result === "boolean" ? result : isTrue(check(result, second, third));
+    };
+  }
+
+  getOperation(callee: Code): unknown {
+    if (callee.kind !== "member" || callee.property !== "evaluateBinary") {
+      return this.getConstant(callee)?.[0];
+    }
+    const holder = this.getConstant(callee.object)?.[0];
+    return isEvaluateBinary(holder) ? holder.evaluateBinary : undefined;
+  }
+
+  /** Reads a call of the operator = with a string on the right. */
+  getEqualityTest(code: Code & { kind: "call" }): ((frame: Frame) => boolean) | undefined {
+    const { callee, inputs } = code;
+    const compare = this.getOperation(callee);
+    if (inputs.length !== 2 || compare !== isEqualLikeTlc || !isCallable(compare)) return undefined;
+    const right = this.getConstant(inputs[1])?.[0];
+    if (typeof right !== "string") return undefined;
+    const left = this.getRun(inputs[0]);
+    return (frame) => {
+      const value = left(frame);
+      return typeof value === "string" ? value === right : isTrue(compare(value, right));
+    };
+  }
+
   /** Runs code for whether its value is true. */
   getTest(code: Code): (frame: Frame) => boolean {
     if (code.kind === "unary" && code.operator === "!") {
@@ -620,6 +683,10 @@ class Linker {
       const left = this.getTest(code.left);
       const right = this.getTest(code.right);
       return (frame) => left(frame) || right(frame);
+    }
+    if (code.kind === "call") {
+      const checked = this.getCheckedTest(code) ?? this.getEqualityTest(code);
+      if (checked !== undefined) return checked;
     }
     const run = this.getRun(code);
     return (frame) => isTrue(run(frame));
@@ -669,17 +736,24 @@ class Linker {
   getAssignRun(code: Code & { kind: "assign" }): Run {
     const slot = code.scope.getSlot(code.variable);
     const value = this.getRun(code.value);
-    const isCell = code.variable.isCell();
+    const isShared = code.variable.isCell();
     const write = (frame: Frame, next: unknown) => {
-      const cell = isCell ? frame[slot] : undefined;
-      if (cell instanceof Cell) cell.value = next;
+      const cell = isShared ? frame[slot] : undefined;
+      if (isCell(cell)) cell.value = next;
       else frame[slot] = next;
       return next;
     };
     const read = this.getSlotRun(code.variable, code.scope);
     switch (code.operator) {
       case "":
-        if (isCell) return (frame) => write(frame, value(frame));
+        if (isShared) {
+          return (frame) => {
+            const cell = frame[slot];
+            const next = value(frame);
+            if (isCell(cell)) cell.value = next;
+            return next;
+          };
+        }
         return (frame) => (frame[slot] = value(frame));
       case "??":
         return (frame) => read(frame) ?? write(frame, value(frame));
@@ -715,11 +789,22 @@ class Linker {
     const record = this.getRun(code.record);
     const slots = this.getConstant(code.slots)?.[0];
     const select = this.getConstant(code.select)?.[0];
-    if (!isList(slots) || !isCallable(select)) throw new UnsupportedRule("a field");
+    if (!isSlots(slots) || !isCallable(select)) throw new UnsupportedRule("a field");
+    if (code.record.kind === "variable" && !code.record.variable.isCell()) {
+      const local = code.record.scope.getSlot(code.record.variable);
+      return (frame) => {
+        const value = frame[local];
+        if (isShaped(value) && value.shape > 0) {
+          const slot = slots[value.shape];
+          if (slot >= 0) return value.range[slot];
+        }
+        return select(value);
+      };
+    }
     return (frame) => {
       const value = record(frame);
       if (isShaped(value) && value.shape > 0) {
-        const slot = Number(slots[value.shape]);
+        const slot = slots[value.shape];
         if (slot >= 0) return value.range[slot];
       }
       return select(value);
@@ -728,6 +813,8 @@ class Linker {
 
   getCallRun(code: Code & { kind: "call" }): Run {
     const { callee, inputs } = code;
+    const checked = this.getCheckedTest(code) ?? this.getEqualityTest(code);
+    if (checked !== undefined) return checked;
     if (callee.kind === "member" && this.getConstant(callee) === undefined) {
       return this.getMethodRun(callee, inputs);
     }
@@ -922,12 +1009,10 @@ class Linker {
         rest = this.getChoice(test, pass, fail, rest, isEnding(step.pass));
         continue;
       }
+      if (step.kind === "declare" && isDropped(step.variable, step.value)) continue;
       if (step.kind === "declare" || step.kind === "evaluate") {
         const run = this.getStep(step);
         const after = rest;
-        if (step.kind === "declare" && step.variable.uses + step.variable.writes === 0) {
-          if (step.value === undefined || isIdle(step.value)) continue;
-        }
         rest =
           after === undefined
             ? run
@@ -1078,3 +1163,9 @@ export const createClosures = (unit: GeneratedUnit): Callable => {
     return linker.getBody(resolved.body)(frame);
   };
 };
+
+/** Whether a declaration does nothing: the generated code writes a plain variable without a first value before it reads it. */
+const isDropped = (variable: Variable, value: Code | undefined) =>
+  value === undefined
+    ? !variable.isCell() && !variable.isLazy
+    : variable.uses + variable.writes === 0 && isIdle(value);

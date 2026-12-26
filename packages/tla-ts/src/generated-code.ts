@@ -50,8 +50,6 @@ const evaluateUnit = (unit: GeneratedUnit): GeneratedFactory => {
   );
 };
 
-export const hasCompiledUnits = () => compiledUnits.size > 0;
-
 export const isUnitCompiled = (unit: GeneratedUnit) => compiledUnits.has(getUnitKey(unit));
 
 export const createGenerated = <Inputs extends unknown[], Result>(

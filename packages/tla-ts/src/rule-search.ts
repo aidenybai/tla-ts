@@ -1,5 +1,6 @@
 import { isCompiledBinary } from "./compiled-binary";
-import { hasCompiledUnits, isUnitCompiled, type GeneratedUnit } from "./generated-code";
+import { isModelCompiled } from "./compiled-units";
+import { isUnitCompiled, type GeneratedUnit } from "./generated-code";
 import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
 import { createPlanFingerprinter } from "./state-fingerprint";
 import { createCodec, hashStateWords, type CodecPlan } from "./state-codec";
@@ -55,7 +56,7 @@ export const areRulesUsed = (unit: GeneratedUnit) =>
 
 /** Whether every unit runs in the rule engine, so that a plan can replace one before it is written. */
 export const areAllUnitsRules = () =>
-  OVERRIDE === undefined ? isCompiledBinary() && !hasCompiledUnits() : OVERRIDE === "1";
+  OVERRIDE === undefined ? isCompiledBinary() && !isModelCompiled : OVERRIDE === "1";
 
 export const FINGERPRINT_BODY = " return (s/*: Plain[]*/) => {";
 const RULE_BODY = toRule(FINGERPRINT_BODY);

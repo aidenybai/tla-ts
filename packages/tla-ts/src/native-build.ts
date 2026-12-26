@@ -32,7 +32,9 @@ export interface NativeBuildOptions {
   bun: string;
   buildId: string;
   outfile: string;
-  units: ReadonlyMap<string, GeneratedUnit> | undefined;
+  units: ReadonlyMap<string, GeneratedUnit>;
+  /** Whether the units are all that one model needs. */
+  isModelCompiled: boolean;
 }
 
 export const readUnits = (path: string): Map<string, GeneratedUnit> => {
@@ -43,7 +45,7 @@ export const readUnits = (path: string): Map<string, GeneratedUnit> => {
 
 const uncommentTypes = (code: string) => code.replace(/\/\*((?:\??:| as) [^*]+)\*\//g, "$1");
 
-const getUnitsModule = (units: ReadonlyMap<string, GeneratedUnit>) => {
+const getUnitsModule = ({ units, isModelCompiled }: NativeBuildOptions) => {
   const entries = [...units.values()].map(
     (unit) =>
       `  [${JSON.stringify(getUnitKey(unit))}, (${uncommentTypes(unit.parameters)}) => {\n${uncommentTypes(unit.source)}\n}],`,
@@ -54,10 +56,11 @@ export type GeneratedFactory = InstanceType<FunctionConstructor>;
 export const compiledUnits: ReadonlyMap<string, GeneratedFactory> = new Map<string, GeneratedFactory>([
 ${entries.join("\n")}
 ]);
+export const isModelCompiled: boolean = ${isModelCompiled};
 `;
 };
 
-const writeStage = (directory: string, units: NativeBuildOptions["units"]) => {
+const writeStage = (directory: string, options: NativeBuildOptions) => {
   const source = join(directory, "src");
   const typescriptPath = typescript.sys.getExecutingFilePath();
   const typescriptDirectory = dirname(typescriptPath);
@@ -101,9 +104,7 @@ export type { Node, SourceFile, ThrowStatement } from ${JSON.stringify(typescrip
       },
     }),
   );
-  if (units !== undefined) {
-    fileSystem.writeFileSync(join(source, "compiled-units.ts"), getUnitsModule(units));
-  }
+  fileSystem.writeFileSync(join(source, "compiled-units.ts"), getUnitsModule(options));
   return source;
 };
 
@@ -150,7 +151,7 @@ export const buildNative = (options: NativeBuildOptions): number => {
         `--outfile=${resolve(options.outfile)}`,
         ...ENTRIES.map((entry) => `./${entry}.ts`),
       ],
-      { cwd: writeStage(directory, options.units), stdio: "inherit" },
+      { cwd: writeStage(directory, options), stdio: "inherit" },
     );
     return build.status ?? 1;
   } finally {
