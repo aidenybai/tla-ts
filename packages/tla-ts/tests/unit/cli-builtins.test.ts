@@ -34,3 +34,31 @@ describe("the Node modules a TLA+ check loads", () => {
     ).toEqual([]);
   });
 });
+
+describe("Node's buffer module in a TypeScript check", () => {
+  it("runs a source that reads the BigInt primordial, as Node reads it before 26.15.1", () => {
+    writeFileSync(
+      join(DIRECTORY, "bigint.mjs"),
+      `const natives = process.binding("natives");
+const source = natives["internal/buffer"].replace("const {", "const {\\n  BigInt,");
+process.binding = () => ({ ...natives, "internal/buffer": source });
+`,
+    );
+    writeFileSync(
+      join(DIRECTORY, "encode.ts"),
+      `let text = "";
+export const encode = () => {
+  text = Buffer.from("hi").toString("hex");
+};
+export const isEncoded = () => text === "" || text === "6869";
+`,
+    );
+    const result = spawnSync(
+      process.execPath,
+      ["--no-deprecation", "--import", "./bigint.mjs", DIST_CLI, "encode.ts"],
+      { cwd: DIRECTORY, encoding: "utf8" },
+    );
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    expect(result.status).toBe(0);
+  });
+});
