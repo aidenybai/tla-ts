@@ -1115,7 +1115,7 @@ describe("the CLI with TypeScript files", () => {
       });
     });
 
-    describe("loads the port of crypto's hashes only for a program that hashes", () => {
+    describe("loads the ports of crypto and zlib only for a program that uses them", () => {
       const run = (digest: string) => {
         const directory = copyFixtures("passing");
         writeFileSync(
@@ -1127,7 +1127,8 @@ import { registerHooks } from "node:module";
 registerHooks({
   load: (url, context, nextLoad) => {
     const loaded = nextLoad(url, context);
-    if (String(loaded.source).includes("const SHA2_HIGH")) writeSync(2, "port");
+    if (String(loaded.source).includes("const SHA2_HIGH")) writeSync(2, "crypto");
+    if (String(loaded.source).includes("altered version of zlib")) writeSync(2, "zlib");
     return loaded;
   },
 });`;
@@ -1139,14 +1140,22 @@ registerHooks({
         return [result.status, result.stderr];
       };
 
-      it("loads it to hash", () => {
+      it("loads zlib to compress", () => {
+        expect(
+          run(
+            'require("zlib").inflateSync(require("zlib").deflateSync("900150983cd24fb0d6963f7d28e17f72")).toString()',
+          ),
+        ).toEqual([0, "zlib"]);
+      });
+
+      it("loads crypto to hash", () => {
         expect(run('require("crypto").createHash("md5").update("abc").digest("hex")')).toEqual([
           0,
-          "port",
+          "crypto",
         ]);
       });
 
-      it("leaves it out of a program without crypto", () => {
+      it("loads neither for a program without them", () => {
         expect(run('"900150983cd24fb0d6963f7d28e17f72"')).toEqual([0, ""]);
       });
     });
