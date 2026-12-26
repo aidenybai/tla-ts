@@ -34,6 +34,36 @@ describe("the CLI with TypeScript files", () => {
   );
 
   it.each([
+    ["-invlevel", "3", 12, /Error: Invariant __DebuggerExpr__\d+ is violated\./, 3],
+    ["-inv", 'TLCGet("level") < 5', 0, "No error has been found.", 4],
+    ["-inv", "Init", 12, "Error: Invariant Init is violated.", 2],
+    ["-inv", "isSmall", 0, "No error has been found.", 4],
+  ])("checks %s %s on a TypeScript file", (flag, value, status, message, states) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "count.ts"),
+      `let count = 0;
+export const add = () => {
+  if (count < 3) count++;
+};
+export const isSmall = () => count < 9;
+`,
+    );
+    const result = runCli(directory, [flag, value, "count.ts"]);
+    expect(result.stdout).toMatch(message);
+    expect(result.stdout).toContain(`${states} distinct states found`);
+    expect(result.status).toBe(status);
+  });
+
+  it("reports an -inv that doesn't parse on a TypeScript file as TLC does", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "count.ts"), "export const add = () => 1;\n");
+    const result = runCli(directory, ["-inv", "x <", "count.ts"]);
+    expect(result.stdout).toContain('Syntax error while parsing breakpoint expression "x <"');
+    expect(result.status).toBe(150);
+  });
+
+  it.each([
     [
       "an instance that a fault stops",
       14,
