@@ -6229,6 +6229,7 @@ const openProductParts = (stream: ProductStream | ChargedProductStream) => {
   if (isOverriddenSet(value.domain)) {
     throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
   }
+  markSortedSet(value.domain);
   stream.domain =
     stream.kind === "ChargedProduct"
       ? getChargedDomain(value.domain)
