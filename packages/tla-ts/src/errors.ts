@@ -141,6 +141,8 @@ export class TlaConfigError extends TlaError {
 }
 
 export class TlaEvaluationError extends TlaError {
+  declare unsortedSet?: object;
+
   constructor(message: string | (() => string), cause?: unknown) {
     super(typeof message === "string" ? message : "", cause);
     this.name = "TlaEvaluationError";
@@ -338,6 +340,15 @@ export class TlaAssertionError extends TlaModuleError {
   constructor(message: string, isStringMessage: boolean) {
     super(message, EXIT_STATUS.assertViolation);
     this.isStringMessage = isStringMessage;
+  }
+}
+
+export class TlaCounterProofError extends TlaError {
+  constructor() {
+    super(
+      "tla-ts found a fault with a counter unknown that no real state has. Please report this program at https://github.com/aidenybai/tla-ts/issues",
+    );
+    this.name = "TlaCounterProofError";
   }
 }
 

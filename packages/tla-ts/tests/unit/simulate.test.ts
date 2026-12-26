@@ -864,6 +864,59 @@ it.each([
   },
 );
 
+it.each([
+  [
+    "a tuple",
+    "x' \\in ({1, 2} \\X {1}) /\\ x' # [e \\in {3} |-> e]",
+    ["5", "|5:10", "||5", "||5", "5", "|5", "|5:5", "||5", "||5:10"],
+  ],
+  [
+    "a record",
+    "x' \\in [a : {1, 2}, b : {1}] /\\ [e \\in {\"c\"} |-> e] # x'",
+    ["5", "|5:10", "||5", "||5", "5", "|5:5", "||5", "||5:10", "|5"],
+  ],
+  [
+    "a bound tuple",
+    "x = x /\\ \\E e \\in {1, 2} \\X {1} : e # [f \\in {3} |-> f] /\\ x' = e",
+    ["10", "|5", "|5", "10", "|5", "|5:5", "||5", "||5:10", "5", "5:10", "|5", "|5"],
+  ],
+  [
+    "a random tuple",
+    "x' \\in RandomSubset(1, {1, 2} \\X {1}) /\\ x' # [e \\in {3} |-> e]",
+    ["5", "|5", "||5:15", "|||5", "|||5", "5", "|5", "|5:5", "||5", "||5:10"],
+  ],
+])(
+  "charges the set %s was drawn from in -generate when TLC's toFcnRcd converts it",
+  (_title, next, costs) => {
+    const reports: string[][] = [];
+    simulate({
+      source: `---- MODULE M ----\nEXTENDS Integers, Randomization\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      seed: 4n,
+      traceDepth: 5,
+      traceCount: 1n,
+      aril: 0n,
+      isGenerating: true,
+      scheduler: "random",
+      coverage: 1,
+      onSimulation: (output) => {
+        if (output.kind !== "coverage") return;
+        reports.push(
+          output.coverage.relations
+            .filter((relation) => relation.label.startsWith("Next "))
+            .flatMap((relation) =>
+              relation.expressions.map(
+                (expression) =>
+                  `${"|".repeat(expression.depth)}${expression.count}${expression.cost > 0 ? `:${expression.cost}` : ""}`,
+              ),
+            ),
+        );
+      },
+    });
+    expect(reports.at(-1)).toEqual(costs);
+  },
+);
+
 describe.each([undefined, 1])("with coverage %s", (coverage) => {
   it.each([
     ["Printed", ["{}", "{1}"]],

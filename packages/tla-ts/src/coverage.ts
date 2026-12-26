@@ -247,6 +247,8 @@ export const getCoverageEnvironment = (
     const isDrawnMember = isChargedMember(coverage, element, set);
     if (isDrawnMember !== undefined) return isDrawnMember;
     const isSubset = set.kind === "Subset";
+    const sets = setTrace.sets;
+    sets?.push(set);
     const drawn = shareSubsetBase(isSubset ? element : set.base, coverage);
     const visit = (item: Value, inner: Value) => {
       count++;
@@ -258,6 +260,7 @@ export const getCoverageEnvironment = (
       isElement = isSubset
         ? isElementOfWith(drawn, set, visit)
         : isElementOfWith(element, drawn === set.base ? set : { ...set, base: drawn }, visit);
+      sets?.pop();
       return isElement;
     } finally {
       const depth = setTrace.sets?.length ?? 0;
@@ -1422,7 +1425,9 @@ const EMPTY_RANGE_SIZES: readonly number[] = [0];
 
 const getComponentSizes = (set: CartesianProduct, size: number | undefined) => {
   // TLC's function set enumerator stops at the first empty range, whatever the domain size.
-  if (set.kind === "FunctionSet" && size === 0) return EMPTY_RANGE_SIZES;
+  if (set.kind === "FunctionSet" && (size === 0 || getStreamedSize(set) === 0)) {
+    return EMPTY_RANGE_SIZES;
+  }
   const width =
     set.kind === "FunctionSet"
       ? getEnumeratedDomainSize(set)
@@ -1549,8 +1554,8 @@ const getKnownSize = (set: Value): number | undefined => {
       // TLC's SetOfFcnsValue#size and its enumerators never read the range when the domain is empty.
       if (domainSize === 0) return 1;
       const draws = domainSize === undefined ? undefined : getComponentDrawCount(set.range);
-      return draws === undefined
-        ? undefined
+      return draws === undefined || draws === 0
+        ? draws
         : draws ** convertArgumentSet(set.domain).elements.length;
     }
     case "RecordSet":
@@ -1637,6 +1642,7 @@ const createUnionEnumerator = (
   size: number | undefined,
 ): ChargedEnumerator | undefined => {
   if (set.cost?.isConverted !== false) return undefined;
+  if (!isTlcEnumerable(set.left) || !isTlcEnumerable(set.right)) return undefined;
   const node = set.cost.node;
   const knownLeft = getComponentDrawCount(set.left);
   const knownRight = getComponentDrawCount(set.right);
@@ -1940,6 +1946,14 @@ const chargeIsEmpty = (coverage: ChargeTable, set: Value) => {
 
 // TLC's UnionValue#isFinite enumerates the sets it unites, and the set of functions, records, tuples or sequences asks isEmpty of each component it finds finite.
 export const chargeIsFinite = (coverage: Coverage, set: Value): boolean => {
+  const sets = setTrace.sets;
+  sets?.push(set);
+  const isFinite = chargeFiniteCheck(coverage, set);
+  sets?.pop();
+  return isFinite;
+};
+
+const chargeFiniteCheck = (coverage: Coverage, set: Value): boolean => {
   if (typeof set !== "object") return isFiniteSet(set);
   switch (set.kind) {
     case "Union": {
@@ -2055,7 +2069,10 @@ export const getChargedElements = <Elements>(
     const depth = setTrace.sets?.length ?? 0;
     const isBounded = error instanceof TlaSetBoundError;
     try {
-      if (!isBounded) chargeNormalizingDraws(coverage, set);
+      // TLC's toSetEnum charges every element it lists before the sort that fails here.
+      if (!isBounded && typeof set === "object" && isCartesianProduct(set)) {
+        chargeSetEnumeration(coverage, set);
+      }
       const enumerator =
         typeof set !== "object"
           ? undefined

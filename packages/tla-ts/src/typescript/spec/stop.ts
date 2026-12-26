@@ -1,4 +1,6 @@
 import { CLOCK_FORK_STOP, SCHEDULER_FORK_STOP } from "./clock";
+import type { LearnedLibrary } from "../system";
+import { isReferenceNode } from "./realm";
 
 export const TLA_ESCAPES = new Map([
   ['"', '\\"'],
@@ -24,6 +26,22 @@ export const getAssertText = (message: string) => {
 export const UNNAMED_STOP = "tla-ts can't call a function that its script names nowhere else";
 
 export const isUnnamedStop = (message: string) => getAssertText(message) === UNNAMED_STOP;
+
+const LIBRARY_STOPS: readonly (readonly [LearnedLibrary, RegExp])[] = [
+  [
+    "util",
+    /^tla-ts can't run (?:the host's util, which JS\.tla leaves out|Node's util\.\w+, which it doesn't model yet)$/,
+  ],
+  [
+    "stream",
+    /^tla-ts can't run Node's stream(?:\/promises)?(?:\.\w+)?, which it doesn't model yet$/,
+  ],
+];
+
+export const getStoppedLibrary = (message: string) => {
+  const text = isReferenceNode() ? getAssertText(message) : undefined;
+  return text === undefined ? undefined : LIBRARY_STOPS.find((stop) => stop[1].test(text))?.[0];
+};
 
 export const isLoweredStop = (message: string) => {
   const text = getAssertText(message);

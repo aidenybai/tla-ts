@@ -111,6 +111,7 @@ export const checkWithClock = async (
   const startedAt = clock.now();
   const print = options.onPrint ?? console.log;
   let printedCount = 0;
+  const learnedLibraries = new Set<string>();
   const getKey = (progress: CheckProgress) =>
     [
       progress.kind,
@@ -285,6 +286,7 @@ export const checkWithClock = async (
           ? effectiveOptions
           : {
               ...effectiveOptions,
+              hostKeys,
               natives: {
                 ...natives,
                 getOverrides: (name, callReplaced, definitionNames) =>
@@ -298,15 +300,19 @@ export const checkWithClock = async (
       );
       if (hostKeys.length === 0) {
         const stopMessage = result.failure?.message ?? result.violation?.message;
-        if (
-          natives !== undefined &&
-          stopMessage !== undefined &&
-          (await import("./typescript/spec/stop")).isUnnamedStop(stopMessage)
-        ) {
-          return checkLearning({
-            ...attemptOptions,
-            ...(await learnKeys([createRecord([["goal", "names"]])])),
-          });
+        if (natives !== undefined && stopMessage !== undefined) {
+          const { getStoppedLibrary, isUnnamedStop } = await import("./typescript/spec/stop");
+          if (isUnnamedStop(stopMessage)) {
+            return checkLearning({
+              ...attemptOptions,
+              ...(await learnKeys([createRecord([["goal", "names"]])])),
+            });
+          }
+          const library = isSourceEdited ? undefined : getStoppedLibrary(stopMessage);
+          if (library !== undefined && !learnedLibraries.has(library)) {
+            learnedLibraries.add(library);
+            return checkRecompiled([createRecord([["goal", library]])]);
+          }
         }
         const recompiled =
           stopMessage === undefined || isSourceEdited || isReplaced
