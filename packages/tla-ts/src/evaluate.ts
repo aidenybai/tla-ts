@@ -408,6 +408,16 @@ export class DeferredStartupTable {
   }
 }
 
+export interface PushedArray {
+  name: string;
+  slot: number | undefined;
+}
+
+export interface PushingLoop {
+  place: string;
+  arrays: readonly PushedArray[];
+}
+
 export type PreparedValues = Pick<ReadonlyMap<Definition, Value>, "get">;
 
 export interface Environment {
@@ -436,6 +446,7 @@ export interface Environment {
   narrowDefinitions: Pick<ReadonlySet<Definition>, "has"> & {
     readonly hasModule?: (moduleName: string) => boolean;
   };
+  pushingLoops: ReadonlyMap<number, PushingLoop> | undefined;
   startupValues: (Value | undefined)[];
   preparedStartup: (PreparedValues | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
