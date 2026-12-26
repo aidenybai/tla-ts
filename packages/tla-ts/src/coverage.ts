@@ -247,7 +247,10 @@ export const getCoverageEnvironment = (
     const isDrawnMember = isChargedMember(coverage, element, set);
     if (isDrawnMember !== undefined) return isDrawnMember;
     const isSubset = set.kind === "Subset";
+    const sets = setTrace.sets;
+    sets?.push(set);
     const drawn = shareSubsetBase(isSubset ? element : set.base, coverage);
+    sets?.pop();
     const visit = (item: Value, inner: Value) => {
       count++;
       return isMember(item, inner);
