@@ -10086,6 +10086,24 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("frames only the product whose sort fails as TLC prints it, as SetOfTuplesValue#toString does", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x\' = 0 /\\ 1 \\in ({1} \\X [{1} -> {{4, "u"}}] \\X {1, 2})\n====',
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare string "u" with non-string:\n4',
+      [
+        "Line 5, column 9 to line 5, column 62 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 62 in M",
+        "Line 5, column 26 to line 5, column 61 in M",
+        "Line 5, column 42 to line 5, column 49 in M",
+      ],
+    ]);
+  });
+
   it.each<[string, string[]]>([
     [
       "({<<1>>} \\cap UNION SUBSET (1..2)) # {}",
