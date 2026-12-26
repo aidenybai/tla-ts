@@ -427,6 +427,7 @@ const MAXIMUM_TABLE = 1024;
 const MAXIMUM_OPENED_TUPLE = 1024;
 const MINIMUM_ZERO_RUN = 8;
 const MAXIMUM_ZERO_RUN = 256;
+const WORD_BITS = 32;
 const FIXED_TERM_BITS = 8;
 const MAXIMUM_JOINT_VALUES = 4096;
 const MAXIMUM_JOINT_KEYS = 6;
@@ -1117,7 +1118,7 @@ const getFnPack = (type: Type, plains: Plains): FnPack | undefined => {
   }
   if (range.kind === "Int" || range.kind === "Str") {
     if (len > 15) return undefined;
-    const bits = Math.min(8, Math.floor(MASK_BITS / len));
+    const bits = Math.min(8, Math.floor(WORD_BITS / len));
     if (bits < 2) return undefined;
     return { len, bits, mask: (1 << bits) - 1, isBool: false };
   }

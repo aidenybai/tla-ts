@@ -1149,6 +1149,30 @@ Next ==
     expect(typed.fingerprintDistance).toBe(interpreted.fingerprintDistance);
   });
 
+  it("checks functions that fill a 32-bit word as the interpreter does", async () => {
+    const model = {
+      source: String.raw`---- MODULE FullWords ----
+EXTENDS Naturals, FiniteSets
+VARIABLES bytes, nibbles
+Init == bytes = [key \in 1..4 |-> 0] /\ nibbles = [key \in 1..8 |-> 15]
+Next ==
+  \/ \E key \in 1..4, step \in {85, 170} : bytes[key] + step < 256
+      /\ bytes' = [bytes EXCEPT ![key] = @ + step] /\ UNCHANGED nibbles
+  \/ \E key \in 1..8 : (\A earlier \in 1..key : nibbles[earlier] = 15 <=> earlier = key)
+      /\ nibbles' = [nibbles EXCEPT ![key] = key] /\ UNCHANGED bytes
+Inv == \/ Cardinality({key \in 1..8 : nibbles[key] = 15}) > 0
+       \/ \E key \in 1..4 : bytes[key] # 255
+====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    };
+    const [typed, interpreted] = await Promise.all([
+      check(model),
+      check({ ...model, maxSetSize: INTERPRETED_SET_SIZE }),
+    ]);
+    expect(typed.violation?.trace.length).toBe(17);
+    expect(typed).toEqual(interpreted);
+  });
+
   it("finds the fingerprint distance TLC reports when it compares symmetric sets of records as packed numbers", async () => {
     const result = await checkFixture("PackedImages", false);
     expect([result.generatedStates, result.distinctStates]).toEqual([133645, 22274]);
