@@ -7403,21 +7403,6 @@ export const specialize = (
   };
 
   const entry = files[0];
-  if (entry.kind === "script" && files.length > 1) {
-    addDefinition(
-      defineOperator(
-        `ModuleNode${moduleKeys[0]}`,
-        [],
-        recordOf([
-          ["file", numeral(fileIds[0])],
-          ["kind", string("script")],
-          ["targets", getTargets(entry)],
-          ["names", getNames(entry)],
-          ["failures", getFailures(entry)],
-        ]),
-      ),
-    );
-  }
   // A JSON file's node: its text without a byte order mark, which Node strips, where it's valid.
   const jsonCode = (file: ProgramFile, number: number) => {
     addDefinition(
@@ -8106,6 +8091,22 @@ export const specialize = (
         seenFullPrefixKeys.add(fullUnitKey);
       }
     }
+  }
+  if (entry.kind === "script" && files.length > 1) {
+    addDefinition(
+      defineOperator(
+        `ModuleNode${moduleKeys[0]}`,
+        [],
+        recordOf([
+          ["file", numeral(fileIds[0])],
+          ["kind", string("script")],
+          ["targets", getTargets(entry)],
+          ["names", getNames(entry)],
+          ["failures", getFailures(entry)],
+        ]),
+      ),
+      0,
+    );
   }
   for (let pos = startOrderPos; pos < blitOrder.length; pos++) {
     const idx = blitOrder[pos];
