@@ -3441,6 +3441,50 @@ ASSUME TLCFP(a) = -887695703
     ]);
   });
 
+  it.each([
+    [
+      '{{2, "s"}} \\X {1, 2}',
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 55 of module M: 2",
+        "|line 5, col 28 to line 5, col 47 of module M: 2:12",
+        "||line 5, col 28 to line 5, col 37 of module M: 2:4",
+        "|||line 5, col 29 to line 5, col 36 of module M: 2",
+        "||line 5, col 42 to line 5, col 47 of module M: 2:8",
+      ],
+    ],
+    [
+      '[g : {{2, "s"}}, h : {1, 2}]',
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 63 of module M: 2",
+        "|line 5, col 28 to line 5, col 55 of module M: 2:12",
+        "||line 5, col 33 to line 5, col 42 of module M: 2:4",
+        "|||line 5, col 34 to line 5, col 41 of module M: 2",
+        "||line 5, col 45 to line 5, col 54 of module M: 2:8",
+      ],
+    ],
+    [
+      '[{{2, "s"}} -> {1, 2}]',
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 57 of module M: 2",
+        "|line 5, col 28 to line 5, col 49 of module M: 2:8",
+        "||line 5, col 29 to line 5, col 38 of module M: 2",
+        "||line 5, col 43 to line 5, col 48 of module M: 2:6",
+      ],
+    ],
+  ])(
+    "counts every element a quantifier lists before its sort fails, as TLC's toSetEnum does: %s",
+    async (set, expected) => {
+      const lines = await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ \\E e \\in ${set} : e = e\n====`,
+        "INIT Init\nNEXT Next",
+      );
+      expect(lines?.[1]).toEqual(expected);
+    },
+  );
+
   it("counts the tuple of a selector with two arguments in an EXCEPT that fails, as TLC's Tool#evalAppl does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE f\nG[n \\in {1, 2}] == f[n, n] + 1\nInit == f = [p \\in {1, 2} \\X {1, 2} |-> 0]\nNext == \\E a \\in {1, 2} : a > 0 /\\ f' = [f EXCEPT ![1, 1] = 2, ![a, G] = 1]\n====",

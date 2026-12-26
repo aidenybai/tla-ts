@@ -2068,7 +2068,10 @@ export const getChargedElements = <Elements>(
     const depth = setTrace.sets?.length ?? 0;
     const isBounded = error instanceof TlaSetBoundError;
     try {
-      if (!isBounded) chargeNormalizingDraws(coverage, set);
+      // TLC's toSetEnum charges every element it lists before the sort that fails here.
+      if (!isBounded && typeof set === "object" && isCartesianProduct(set)) {
+        chargeSetEnumeration(coverage, set);
+      }
       const enumerator =
         typeof set !== "object"
           ? undefined
