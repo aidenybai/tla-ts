@@ -1,0 +1,2 @@
+// Deviation from TLC: it binds @ to the value of f[d], so @' reads the current state, not (f[d])' (tlaplus/tlaplus#1521).
+// Deviation from TLC: it keys an edge by the XOR of its fingerprints, which merges distinct edges.

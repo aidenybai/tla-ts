@@ -1,0 +1,11 @@
+private deleteNode(expr: number) {
+  this.numLive--;
+  this.freeIds.push(this.ids[expr]);
+  this.ids[expr] = -1;
+}
+
+private registerNode(expr: number) {
+  this.ids[expr] = this.freeIds.pop() ?? this.nextId++;
+  this.numLive++;
+  // …
+}

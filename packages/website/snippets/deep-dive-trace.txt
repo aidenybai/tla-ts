@@ -1,0 +1,23 @@
+Error: Invariant countsEveryDeposit is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\ balance = 0
+/\ deposits = 0
+/\ reads = <<>>
+
+State 2: <deposit line 722, col 12 to line 722, col 45 of module ProgramCode>
+/\ balance = 0
+/\ deposits = 0
+/\ reads = <<[resolve |-> [function |-> ""], isDone |-> FALSE, balance |-> 0]>>
+
+State 3: <deposit line 722, col 12 to line 722, col 45 of module ProgramCode>
+/\ balance = 0
+/\ deposits = 0
+
+State 4: <respond(0) line 728, col 19 to line 728, col 59 of module ProgramCode>
+/\ balance = 1
+/\ deposits = 1
+
+State 5: <respond(1) line 728, col 19 to line 728, col 59 of module ProgramCode>
+/\ balance = 1
+/\ deposits = 2

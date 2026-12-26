@@ -837,7 +837,7 @@ const logoFiles = (): Plugin => ({
 });
 
 const SHELL_ROUTES = [DOCS_ROUTE, BUGS_ROUTE];
-const ROUTES = ["/playground", "/blog", "/blog/cyber", ...SHELL_ROUTES];
+const ROUTES = ["/playground", "/blog", "/blog/cyber", "/blog/deep-dive", ...SHELL_ROUTES];
 const CHAPTER_ROUTES = [
   ...DOCS_SLUGS.slice(1).map(getDocsRoute),
   ...BUG_SLUGS.map((slug) => `${BUGS_ROUTE}/${slug}`),

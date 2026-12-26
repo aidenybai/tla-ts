@@ -34,6 +34,10 @@
       "destination": "/blog/cyber.html"
     },
     {
+      "source": "/blog/deep-dive",
+      "destination": "/blog/deep-dive.html"
+    },
+    {
       "source": "/docs",
       "has": [
         {
