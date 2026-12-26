@@ -1,0 +1,43 @@
+name: tlapm verify
+on:
+  push:
+    branches: [bun-tlapm-verify]
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TESTS: test/tlapm/imported/soundness_tests/new_bound_time_stest.tla test/tlapm/obligations/time/new_bound_state_now.tla
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build
+        with:
+          aot: "true"
+      - uses: ./.github/actions/solvers
+      - name: tla-ts against the committed recordings
+        run: cd packages/conformance && bun scripts/conformance.ts $TESTS; cat .results/tla-ts.json | grep -o '"verdict": "[^"]*"'
+      - name: pinned tlapm against the committed recordings
+        run: |
+          cd packages/conformance
+          .oracles/tlapm/bin/tlapm --version
+          bun scripts/record.ts $TESTS
+          git diff --exit-code -- test && echo "PINNED SAME"
+      - uses: actions/cache/restore@v4
+        id: fixed
+        with:
+          path: packages/conformance/.oracles/tlapm
+          key: tlapm-fixed-b91fb6c
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.5.2"
+          opam-disable-sandboxing: true
+      - name: fixed tlapm against the committed corrections
+        env:
+          OPAMSWITCH: ${{ github.workspace }}
+        run: |
+          rm -rf packages/conformance/.oracles/tlapm
+          cd packages/conformance
+          bun scripts/fetch-tlapm-fixed.ts > /tmp/fetch.txt 2>&1 || { tail -40 /tmp/fetch.txt; exit 1; }
+          tail -1 /tmp/fetch.txt
+          bun scripts/record.ts $TESTS
+          bun -e 'const { findTests, getCorrection, getRecording } = await import("./scripts/test-file.ts"); for (const t of findTests(process.argv.slice(1))) { const same = getCorrection(t, "all").transcript === getRecording(t, "all").transcript && getCorrection(t, "all").exit === getRecording(t, "all").exit; console.log("FIXED", same ? "SAME" : "DIFFERENT", t.id); if (!same) process.exitCode = 1; }' $TESTS
