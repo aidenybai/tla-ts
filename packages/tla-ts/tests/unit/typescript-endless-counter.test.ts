@@ -10,6 +10,7 @@ import {
 } from "./step-engine-harness";
 
 const early = createStepEngineHarness(1);
+const crossing = createStepEngineHarness(2);
 const late = createStepEngineHarness();
 
 const MOST_VALUES = 200_000;
@@ -32,6 +33,14 @@ const store = new Store();
 `;
 const ADD = `export const add = () => {
   store.count++;
+};
+`;
+const getStart = (start: string, step: string) => `class Store {
+  count = ${start};
+}
+const store = new Store();
+export const add = () => {
+  store.count${step};
 };
 `;
 const getTimer = (
@@ -85,6 +94,39 @@ describe("proves that nothing reads a counter", () => {
       counter: { name: "store.count", isCountingUp },
     });
     expect(result.queued).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["1073741823", "++", true],
+    ["2147483640", "++", true],
+    ["2147483647", "++", true],
+    ["3000000000", "++", true],
+    ["0.5", "++", true],
+    ["9007199254240988", "++", true],
+    ["-1073741823", "--", false],
+    ["-3000000000", "--", false],
+    ["-3000000000", "++", true],
+  ])("of a number that starts at %s and takes %s", async (start, step, isCountingUp) => {
+    expect(await checkEarly(getStart(start, step))).toMatchObject({
+      status: "success",
+      queued: 1,
+      counter: { name: "store.count", isCountingUp },
+    });
+  });
+
+  it("of a number that has passed 2^31 when the proof starts", async () => {
+    const source = `import process from "node:process";
+${getStart("2147483640", "++; turns = Math.min(turns + 1, 12)")}let turns = 0;
+export const wait = () => {
+  if (turns < 12) process.exit();
+};
+`;
+    const result = await crossing.checkModel(source, "default");
+    expect(result).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+    expect(result.distinct).toBeGreaterThan(12);
   });
 
   it("beside a read that doesn't depend on its value", async () => {
@@ -765,6 +807,22 @@ export const drop = () => {
 );
 
 describe("doesn't start or finish a proof", () => {
+  it.each([
+    ["9007199254740989", 4],
+    ["9007199254740992", 1],
+  ])("where ++ from %s stops changing the number", async (start, distinct) => {
+    expect(await checkEarly(getStart(start, "++"))).toMatchObject({
+      status: "success",
+      distinct,
+      queued: 0,
+      counter: undefined,
+    });
+  });
+
+  it("where a number comes within 500,000 of 2^53", async () => {
+    expect(await checkEarly(getStart("9007199254240990", "++"))).toMatchObject(OVER_LIMIT);
+  });
+
   it.each([
     ["store.count.toString()", "string"],
     ["`#${store.count}`", "string"],

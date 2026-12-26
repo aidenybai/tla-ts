@@ -7,6 +7,7 @@ import {
   type SeenFingerprints,
   writeStateFingerprint,
 } from "./fingerprints";
+import { numberFromRecord } from "./step-engine/native-values";
 import type { Successor } from "./successors";
 import {
   createRecord,
@@ -21,6 +22,7 @@ import {
 
 export const COUNTED_SUCCESSORS = 10_000;
 export const COUNTED_STATES = 500_000;
+const MOST_COUNTED = Number.MAX_SAFE_INTEGER - COUNTED_STATES;
 const MOST_UNKNOWN_STATES = 8;
 const HEAP_PAGE_SIZE = 256;
 
@@ -46,10 +48,10 @@ const getField = (value: Value | undefined, name: string) => {
   return position === -1 ? undefined : value.range[position];
 };
 
-const getInteger = (value: Value) => {
+const getNumber = (value: Value) => {
   if (getField(value, "type") !== "number") return undefined;
-  const integer = getField(getField(value, "value"), "i");
-  return typeof integer === "number" ? integer : undefined;
+  const number = getField(value, "value");
+  return number === undefined ? undefined : numberFromRecord(number);
 };
 
 const getOffset = (value: Value) => {
@@ -79,9 +81,12 @@ export const findCounter = (before: Value[], after: Value[]): Counter | undefine
   let right = after[variable];
   const path: Value[] = [];
   for (;;) {
-    const start = getInteger(left);
-    const end = getInteger(right);
-    if (start !== undefined && end !== undefined) return { variable, path, step: end - start };
+    const start = getNumber(left);
+    const end = getNumber(right);
+    if (start !== undefined && end !== undefined) {
+      const isEndless = Math.max(Math.abs(start), Math.abs(end)) < MOST_COUNTED;
+      return isEndless ? { variable, path, step: end - start } : undefined;
+    }
     if (!isFunction(left) || !isFunction(right)) return undefined;
     const domain = left.domain;
     if (domain.length !== right.domain.length) return undefined;
@@ -183,7 +188,7 @@ const getUnknownState = (state: Value[], counter: Counter): Value[] => {
   if (counted === undefined) throw UNPROVED;
   const counterOffset = getOffset(counted);
   if (counterOffset === undefined) {
-    if (copies.length > 0 || getInteger(counted) === undefined) throw UNPROVED;
+    if (copies.length > 0 || getNumber(counted) === undefined) throw UNPROVED;
     return replaceAt(state, counter.variable, counter.path, createCount(0));
   }
   if (counterOffset === 0) return state;
