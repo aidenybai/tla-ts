@@ -1125,6 +1125,7 @@ RECURSIVE WebStop(_)
 RECURSIVE WebText(_)
 RECURSIVE WebStopWhere(_)
 RECURSIVE WebException(_, _, _)
+RECURSIVE WebTraceAt(_, _)
 RECURSIVE WebThrow(_, _)
 RECURSIVE DOMException_new(_, _, _)
 RECURSIVE DOMException_get_name(_, _)
@@ -1541,6 +1542,7 @@ RECURSIVE WebRunTasksFrom(_, _)
 RECURSIVE WebBottomFrames(_, _, _, _)
 RECURSIVE WebWalkUnshown(_, _, _, _)
 RECURSIVE WebUnknownStackName(_)
+RECURSIVE WebUnknownLocation(_)
 RECURSIVE WebStackHeader(_, _, _)
 RECURSIVE WebCustomState(_, _)
 RECURSIVE WebIsValue(_, _)
@@ -3825,6 +3827,7 @@ RECURSIVE WebSerializeView(_, _, _)
 RECURSIVE WebSerializeMap(_, _, _, _, _)
 RECURSIVE WebSerializeSet(_, _, _, _, _)
 RECURSIVE WebSerializeError(_, _)
+RECURSIVE WebSerializeCause(_, _, _)
 RECURSIVE WebSerializeOwn(_, _, _)
 RECURSIVE WebSerializeKeys(_, _, _, _, _, _)
 RECURSIVE WebSerializePlatform(_, _, _)
@@ -9179,6 +9182,49 @@ RECURSIVE NavCopy(_, _)
 RECURSIVE NavForeignOwn(_, _, _)
 RECURSIVE NavUnreadable(_, _)
 RECURSIVE NavForeign(_, _, _, _)
+RECURSIVE PickKey(_)
+RECURSIVE PickState(_, _, _)
+RECURSIVE PickTop(_, _)
+RECURSIVE PickRequest(_, _, _)
+RECURSIVE PickIsNear(_)
+RECURSIVE FileSystemHandle_queryPermission(_, _, _)
+RECURSIVE FileSystemHandle_requestPermission(_, _, _)
+RECURSIVE PickDropped(_, _)
+RECURSIVE DataTransferItem_getAsFileSystemHandle(_, _, _)
+RECURSIVE PickIsSuffix(_)
+RECURSIVE PickIsAccepted(_)
+RECURSIVE PickIsWell(_)
+RECURSIVE PickShow(_, _, _, _)
+RECURSIVE PickGot(_, _)
+RECURSIVE PickChoose(_, _, _, _)
+RECURSIVE PickType(_)
+RECURSIVE Window_showOpenFilePicker(_, _, _)
+RECURSIVE Window_showSaveFilePicker(_, _, _)
+RECURSIVE Window_showDirectoryPicker(_, _, _)
+RECURSIVE TroveSize(_)
+RECURSIVE TroveDigest(_, _)
+RECURSIVE TroveTop(_, _)
+RECURSIVE TroveIsFit(_)
+RECURSIVE TroveMay(_, _)
+RECURSIVE TroveCeiling(_)
+RECURSIVE TroveCeilingAt(_, _)
+RECURSIVE TroveUnder(_, _)
+RECURSIVE TroveRecord(_, _, _)
+RECURSIVE TroveWith(_, _, _)
+RECURSIVE TroveAt(_, _, _)
+RECURSIVE TroveUsed(_, _, _)
+RECURSIVE TrovePut(_, _)
+RECURSIVE TrovePayer(_)
+RECURSIVE TroveIsRead(_, _)
+RECURSIVE TroveLook(_, _, _)
+RECURSIVE TroveAsked(_)
+RECURSIVE TroveHandle(_, _)
+RECURSIVE TroveOpen(_, _, _)
+RECURSIVE TroveIsAsking(_)
+RECURSIVE TroveSave(_, _)
+RECURSIVE TroveDo(_, _)
+RECURSIVE NavigatorCrossOriginStorage_get_crossOriginStorage(_, _)
+RECURSIVE CrossOriginStorageManager_getFileHandle(_, _, _)
 RECURSIVE CacheNames(_, _)
 RECURSIVE SetCacheNames(_, _, _)
 RECURSIVE CacheKey(_, _)
@@ -34962,12 +35008,13 @@ WebExceptionNames ==
    OptOutError |-> N("OptOutError"), QuotaExceededError |-> N("QuotaExceededError")]
 WebStringKinds == {"DOMString", "USVString", "ByteString", "enum"}
 WebNumericKinds == {"integer", "float"}
+TroveStart == [entries |-> <<>>, lookups |-> <<>>, writes |-> <<>>]
 ClipStart == [items |-> <<>>, count |-> 0]
 IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty |-> FALSE]
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
+  [trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
@@ -34983,7 +35030,7 @@ NetPolicyStart == N("strict-origin-when-cross-origin")
 SoundStart == [type |-> N("auto"), applied |-> N("auto"), state |-> N("inactive"), isApplying |-> FALSE, count |-> 0, object |-> Null]
 CaptureStart == [canSeeCamera |-> FALSE, canSeeMicrophone |-> FALSE, outputs |-> {}, groups |-> <<>>, sources |-> <<>>, guests |-> <<>>, handle |-> Absent, actions |-> <<>>, hasActions |-> FALSE, controllers |-> <<>>]
 WebPageStart ==
-  [served |-> WebServedStart, preloads |-> <<>>, passage |-> PassageStart, hasAccess |-> FALSE, creases |-> <<>>, embedder |-> SealNone, severing |-> SealNone, shadow |-> 0, initial |-> Absent, maker |-> Absent, isSealed |-> FALSE, isIsolated |-> FALSE, nonce |-> <<>>, fitting |-> "unset", icb |-> Absent, fitted |-> Absent, portalled |-> "none", porter |-> Null, dock |-> Null, isDocked |-> FALSE, lent |-> <<>>, gates |-> <<>>, isInstalling |-> FALSE, isProfiled |-> FALSE, delegated |-> <<>>, paying |-> Null, asking |-> {}, isClipDue |-> FALSE, group |-> 0, isKeyed |-> FALSE, arrived |-> Absent, ancestors |-> <<>>, focusedAt |-> 0, declared |-> [told |-> <<>>, noted |-> <<>>], statuses |-> <<>>, isDropping |-> FALSE, presenting |-> Absent, turned |-> Absent, locking |-> Absent, orienting |-> {}, sensed |-> <<>>, usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
+  [served |-> WebServedStart, ceiling |-> <<>>, payer |-> Absent, preloads |-> <<>>, passage |-> PassageStart, hasAccess |-> FALSE, creases |-> <<>>, embedder |-> SealNone, severing |-> SealNone, shadow |-> 0, initial |-> Absent, maker |-> Absent, isSealed |-> FALSE, isIsolated |-> FALSE, nonce |-> <<>>, fitting |-> "unset", icb |-> Absent, fitted |-> Absent, portalled |-> "none", porter |-> Null, dock |-> Null, isDocked |-> FALSE, lent |-> <<>>, gates |-> <<>>, isInstalling |-> FALSE, isProfiled |-> FALSE, delegated |-> <<>>, paying |-> Null, asking |-> {}, isClipDue |-> FALSE, group |-> 0, isKeyed |-> FALSE, arrived |-> Absent, ancestors |-> <<>>, focusedAt |-> 0, declared |-> [told |-> <<>>, noted |-> <<>>], statuses |-> <<>>, isDropping |-> FALSE, presenting |-> Absent, turned |-> Absent, locking |-> Absent, orienting |-> {}, sensed |-> <<>>, usedAt |-> Absent, hasActed |-> FALSE, hasHistoryUse |-> FALSE, watchers |-> <<>>, watchLimit |-> 1, mayWatchMore |-> TRUE, didUnlock |-> FALSE, startAt |-> Null, autofocus |-> <<>>, isAutofocused |-> FALSE,
    worker |-> Absent, handles |-> <<>>, nextHandle |-> 1, currentEvent |-> Undefined, document |-> Null, selected |-> Null, composed |-> Null, hasSelectionTask |-> FALSE, focused |-> Null, name |-> EmptyStr,
    fontSets |-> <<>>, drawn |-> {}, pictures |-> <<>>, sights |-> SightStart, deeds |-> DeedStart, shifts |-> ShiftStart, loaf |-> Absent, regions |-> RegionStart, trails |-> TrailStart, delays |-> {}, deferred |-> <<>>, ordered |-> <<>>, modules |-> <<>>, importMap |-> [imports |-> <<>>, scopes |-> <<>>, integrity |-> <<>>], resolved |-> {}, currentScript |-> Null, container |-> Null, opener |-> Null, isInitial |-> TRUE, isClosed |-> FALSE, entries |-> <<>>, entry |-> 1, shownState |-> Null, iteratorPrototypes |-> <<>>, born |-> 0, steps |-> [start |-> PosZero], resources |-> <<>>, idle |-> <<>>, nextIdle |-> 1, created |-> Absent, rejected |-> <<>>, outstanding |-> <<>>,
    run |-> 0, redirects |-> 0, activated |-> Absent, was |-> Null, step |-> 0, first |-> 0, lost |-> {}, navigation |-> 0, isLoaded |-> FALSE, isShowing |-> FALSE, isUnloading |-> FALSE, isClosing |-> FALSE,
@@ -35497,7 +35544,7 @@ FetchRequestStart ==
 PolicyOpen == {N("attribution-reporting"), N("ch-ua-high-entropy-values"), N("deferred-fetch-minimal"), N("gamepad"), N("picture-in-picture"), N("private-state-token-issuance"), N("private-state-token-redemption"), N("storage-access"), N("sync-xhr")}
 PolicyFeatures ==
   <<N("accelerometer"), N("ambient-light-sensor"), N("attribution-reporting"), N("autoplay"), N("battery"), N("bluetooth"), N("camera"), N("captured-surface-control"), N("ch-ua-high-entropy-values"), N("clipboard-read"),
-    N("clipboard-write"), N("compute-pressure"), N("cross-origin-isolated"), N("deferred-fetch"), N("deferred-fetch-minimal"), N("digital-credentials-create"), N("digital-credentials-get"), N("display-capture"),
+    N("clipboard-write"), N("compute-pressure"), N("cross-origin-isolated"), N("cross-origin-storage"), N("deferred-fetch"), N("deferred-fetch-minimal"), N("digital-credentials-create"), N("digital-credentials-get"), N("display-capture"),
     N("encrypted-media"), N("focus-without-user-activation"), N("fullscreen"), N("gamepad"), N("geolocation"), N("gyroscope"), N("hid"), N("identity-credentials-get"), N("idle-detection"), N("keyboard-map"),
     N("language-detector"), N("language-model"), N("local-fonts"), N("local-network"), N("local-network-access"), N("loopback-network"), N("magnetometer"), N("microphone"), N("midi"), N("navigation-override"), N("on-device-speech-recognition"), N("otp-credentials"), N("payment"), N("picture-in-picture"), N("private-state-token-issuance"),
     N("private-state-token-redemption"), N("proofreader"), N("publickey-credentials-create"), N("publickey-credentials-get"), N("rewriter"), N("screen-wake-lock"), N("serial"), N("speaker-selection"), N("storage-access"),
@@ -37743,6 +37790,11 @@ NavFlagsAll == {"navigation", "auxiliary", "topNavigation", "activeNavigation", 
 NavError == [kind |-> "error", type |-> N("text/html"), charset |-> N("utf-8"), text |-> <<>>]
 WebHistoryIn(s, this, Run(_)) == LET page == O(s, this).slots.page IN IF WebPageAt(s, page).isClosed THEN WebThrow(s, "SecurityError") ELSE WebInPage(s, page, Run)
 NavQuietNames == <<SV("then"), SymToStringTag, SymHasInstance, SymIsConcatSpreadable>>
+PickSuffixUnits == WebAsciiAlpha \cup WebAsciiDigits \cup {43, 46}
+TroveNames == {"SHA-256", "SHA-384", "SHA-512", "SHA3-256", "SHA3-384", "SHA3-512"}
+TroveMost == 16
+TroveWeek == 604800000
+TroveRoom == 1073741824
 CacheRequestSlots == {"url", "method", "referrer", "referrerPolicy", "mode", "credentials", "cache", "redirect", "integrity", "keepalive", "destination"}
 CacheResponseSlots == {"kind", "url", "isRedirected", "status", "statusText"}
 CacheExact == [isAnySearch |-> FALSE, isAnyVary |-> FALSE]
@@ -40698,6 +40750,7 @@ WebCropTargetBuiltin(s, f, m, this, args, nt) ==
     [] OTHER -> WebStop(<<"CropTarget", m>>)
 WebCrossOriginStorageManagerBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
+    [] m = "getFileHandle" -> WebPromise(LET r == WebOperation(s, "CrossOriginStorageManager", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "CrossOriginStorageGetFileHandleHash"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "CrossOriginStorageGetFileHandleOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE CrossOriginStorageManager_getFileHandle(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"CrossOriginStorageManager", m>>)
 WebCryptoBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -40986,6 +41039,7 @@ WebDataTransferItemBuiltin(s, f, m, this, args, nt) ==
     [] m = "getAsString" -> LET r == WebOperation(s, "DataTransferItem", FALSE, this, args, <<<<[t |-> [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> FALSE]], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE DataTransferItem_getAsString(r.s, Val(r).this, Val(r).args)
     [] m = "getAsFile" -> LET r == WebOperation(s, "DataTransferItem", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE DataTransferItem_getAsFile(r.s, Val(r).this, Val(r).args)
     [] m = "webkitGetAsEntry" -> LET r == WebOperation(s, "DataTransferItem", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE DataTransferItem_webkitGetAsEntry(r.s, Val(r).this, Val(r).args)
+    [] m = "getAsFileSystemHandle" -> WebPromise(LET r == WebOperation(s, "DataTransferItem", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE DataTransferItem_getAsFileSystemHandle(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"DataTransferItem", m>>)
 WebDataTransferItemListBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -42083,6 +42137,8 @@ WebFileSystemHandleBuiltin(s, f, m, this, args, nt) ==
     [] m = "get kind" -> IF ~WebIs(s, this, "FileSystemHandle") THEN ThrowTypeError(s) ELSE FileSystemHandle_get_kind(s, this)
     [] m = "get name" -> IF ~WebIs(s, this, "FileSystemHandle") THEN ThrowTypeError(s) ELSE FileSystemHandle_get_name(s, this)
     [] m = "isSameEntry" -> WebPromise(LET r == WebOperation(s, "FileSystemHandle", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "FileSystemHandle"], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemHandle_isSameEntry(r.s, Val(r).this, Val(r).args))
+    [] m = "queryPermission" -> WebPromise(LET r == WebOperation(s, "FileSystemHandle", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "FileSystemHandlePermissionDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemHandle_queryPermission(r.s, Val(r).this, Val(r).args))
+    [] m = "requestPermission" -> WebPromise(LET r == WebOperation(s, "FileSystemHandle", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "FileSystemHandlePermissionDescriptor"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE FileSystemHandle_requestPermission(r.s, Val(r).this, Val(r).args))
     [] OTHER -> WebStop(<<"FileSystemHandle", m>>)
 WebFileSystemDirectoryHandleBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> ThrowTypeError(s)
@@ -49475,6 +49531,9 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "getComputedStyle" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "interface", name |-> "Element"], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "nullable", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE]], opt |-> TRUE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getComputedStyle(r.s, Val(r).this, Val(r).args)
     [] m = "getDigitalGoodsService" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], opt |-> FALSE, rest |-> FALSE, default |-> Absent]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_getDigitalGoodsService(r.s, Val(r).this, Val(r).args))
     [] m = "fetchLater" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "union", ts |-> <<[k |-> "interface", name |-> "Request"], [k |-> "USVString", isNullEmpty |-> FALSE]>>], opt |-> FALSE, rest |-> FALSE, default |-> Absent], [t |-> [k |-> "dictionary", name |-> "DeferredRequestInit"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_fetchLater(r.s, Val(r).this, Val(r).args)
+    [] m = "showOpenFilePicker" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "OpenFilePickerOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_showOpenFilePicker(r.s, Val(r).this, Val(r).args))
+    [] m = "showSaveFilePicker" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "SaveFilePickerOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_showSaveFilePicker(r.s, Val(r).this, Val(r).args))
+    [] m = "showDirectoryPicker" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "DirectoryPickerOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_showDirectoryPicker(r.s, Val(r).this, Val(r).args))
     [] m = "captureEvents" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_captureEvents(r.s, Val(r).this, Val(r).args)
     [] m = "releaseEvents" -> LET r == WebOperation(s, "Window", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_releaseEvents(r.s, Val(r).this, Val(r).args)
     [] m = "queryLocalFonts" -> WebPromise(LET r == WebOperation(s, "Window", FALSE, this, args, <<<<[t |-> [k |-> "dictionary", name |-> "QueryOptions"], opt |-> TRUE, rest |-> FALSE, default |-> Undefined]>>>>) IN IF IsAbrupt(r) THEN r ELSE Window_queryLocalFonts(r.s, Val(r).this, Val(r).args))
@@ -49860,10 +49919,11 @@ WebStop(id) == Assert(FALSE, "tla-ts can't run the browser's " \o id[1] \o "." \
 WebText(units) == IF units = <<>> THEN "" ELSE (CHOOSE c \in DOMAIN CharacterUnits : CharacterUnits[c] = Head(units)) \o WebText(Tail(units))
 WebStopWhere(what) == Assert(FALSE, "tla-ts can't run " \o what \o " yet")
 WebException(s, name, message) ==
-  WebAlloc(s, "DOMException", [name |-> WebExceptionNames[name], message |-> message])
+  WebAlloc(s, "DOMException", [name |-> WebExceptionNames[name], message |-> message, trace |-> WebTraceAt(s, <<>>)])
+WebTraceAt(s, pos) == Absent
 WebThrow(s, name) == LET e == WebException(s, name, WebExceptionNames[name]) IN ThrowValue(e.s, e.v)
 DOMException_new(s, this, a) ==
-  Ok(SetSlots(s, this, [message |-> a[1].value, name |-> a[2].value]), this)
+  Ok(SetSlots(s, this, [message |-> a[1].value, name |-> a[2].value, trace |-> WebTraceAt(s, <<>>)]), this)
 DOMException_get_name(s, this) == Ok(s, Str(Slots(s, this).name))
 DOMException_get_message(s, this) == Ok(s, Str(Slots(s, this).message))
 DOMException_get_code(s, this) ==
@@ -50319,7 +50379,10 @@ WebRealm(s, scope) ==
                                                    !.slots = [iface |-> interface, page |-> s.realmId, listeners |-> <<>>, handlers |-> <<>>] @@ @])
       made == WebHideNames(WebInheritOwn(AddWebProperties(AddWebGlobals(s1, interfaces, 1, Len(interfaces)), members, 1, Len(members)), WebHeirs, 1), WebHiddenNames[scope])
       own == O(made, Intrinsic(made, "WebOwn" \o interface))
-  IN SetO(made, global, WebPutProps(O(made, global), own, own.keys, 1))
+      errors == Intrinsic(made, "ErrorPrototype")
+      stack == O(made, errors).slots
+      s2 == IF "stackGet" \notin DOMAIN stack THEN made ELSE SetO(made, errors, PutProp(O(made, errors), SV("stack"), AccessorDesc(stack.stackGet, stack.stackSet, FALSE, TRUE)))
+  IN SetO(s2, global, WebPutProps(O(s2, global), own, own.keys, 1))
 WebInheritOwn(s, heirs, i) ==
   IF i > Len(heirs) THEN s ELSE
   LET own == Intrinsic(s, heirs[i][1])
@@ -51679,6 +51742,7 @@ WebRunTasksFrom(s, mark) ==
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
 WebUnknownStackName(message) == <<>>
+WebUnknownLocation(message) == N("<anonymous>")
 WebStackHeader(s, error, t) ==
   LET Write(there) ==
         LET prepare == Get(there, Intrinsic(there, "Error"), SV("prepareStackTrace")) IN
@@ -55759,7 +55823,8 @@ UserActivated(s, id) ==
       Note(acc, one) ==
         LET page == WebPageAt(acc, one) IN
         NoteWebPageAt(acc, one, [usedAt |-> WebState(acc).time, hasActed |-> TRUE, hasHistoryUse |-> TRUE, watchLimit |-> page.watchLimit + (IF page.mayWatchMore THEN 1 ELSE 0), mayWatchMore |-> FALSE])
-  IN WebFold(Note, s, WebUnique(UserPagesAbove(s, id) \o inner \o DockActs(s, id), 1, <<>>))
+      top == WebTopPage(s, id)
+  IN NoteWebPageAt(WebFold(Note, s, WebUnique(UserPagesAbove(s, id) \o inner \o DockActs(s, id), 1, <<>>)), top, [payer |-> StorageSite(NavOriginAt(s, top))])
 UserIsActive(s, id) == LET at == WebPageAt(s, id).usedAt IN at # Absent /\ (IF at = Absent THEN FALSE ELSE at >= 0 /\ WebState(s).time - at < UserLasts)
 UserMay(s, id, feature) == UserIsActive(s, id) \/ (LET list == WebPageAt(s, id).delegated IN \E i \in DOMAIN list : list[i][1] = feature /\ WebState(s).time - list[i][2] < UserLasts)
 UserWithout(s, id, feature) == SelectSeq(WebPageAt(s, id).delegated, LAMBDA one : one[1] # feature)
@@ -59084,7 +59149,7 @@ WebRunPage(s, url, markup) ==
       severing == SealOpener(list, NetIsSafeOrigin(address))
       sealed == SetWebState(s, [sealed |-> IF severing.value = SealPlus THEN {0} ELSE {}])
       keyed == NavKeyed(sealed, 0, IF "origin" \in flags THEN NavOpaque(0) ELSE address, NetIsSafeOrigin(address) /\ NavAsksKeyed(list))
-      s1 == SetWebPage(SetSlots(IF WebIsTimed THEN SightsTimed(keyed.s) ELSE keyed.s, doc, [url |-> IF given = address THEN url ELSE WebWriteUrl(address)]), [passage |-> PassageFirst(cut.directive, PolicyIsSet(list, N("force-load-at-top"))), markup |-> markup.text, isKeyed |-> keyed.isKeyed, csp |-> csp, referring |-> NetListPolicy(list, NetPolicyStart), isProfiled |-> ProfIsAllowed(list), embedder |-> SealEmbedder(list, NetIsSafeOrigin(address)), severing |-> severing, endpoints |-> ReportEndpoints(list, address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
+      s1 == SetWebPage(SetSlots(IF WebIsTimed THEN SightsTimed(keyed.s) ELSE keyed.s, doc, [url |-> IF given = address THEN url ELSE WebWriteUrl(address)]), [passage |-> PassageFirst(cut.directive, PolicyIsSet(list, N("force-load-at-top"))), markup |-> markup.text, isKeyed |-> keyed.isKeyed, csp |-> csp, referring |-> NetListPolicy(list, NetPolicyStart), isProfiled |-> ProfIsAllowed(list), embedder |-> SealEmbedder(list, NetIsSafeOrigin(address)), severing |-> severing, endpoints |-> ReportEndpoints(list, address), ceiling |-> TroveCeiling(list), payer |-> StorageSite(address), declared |-> PolicyDeclared(list), flags |-> flags, origin |-> IF "origin" \in flags THEN NavOpaque(0) ELSE Absent, isInitial |-> FALSE, created |-> url, isSecure |-> NetIsSafeOrigin(address)])
       cookied == WebFold(LAMBDA t, x : IF WebLower(x[1]) = N("set-cookie") THEN WebPutCookie(t, address, x[2], TRUE, TRUE) ELSE t, s1, list)
       begun == LoafTaskBegun(UserGiven(SetWebState(PrimeSent(RefreshSent(SealGated(SealBuffers(IF WebIsSecure(s1) THEN cookied ELSE WebHideSecure(cookied))), doc, list), list), [floor |-> [doc |-> doc, mark |-> HeapMark(s1)]])), timer)
       s2 == WebRunTasks(PerfWatch(LoafTaskEnded(WebCheckpoint(WebParsePage(begun, doc, markup)), timer), WebState(begun).time))
@@ -60929,7 +60994,11 @@ WebSerializeError(r, v) ==
   LET hasMessage == Val(desc) # Absent /\ IsDataDescriptor(Val(desc))
       message == IF hasMessage THEN ToStr(desc.s, Val(desc).value) ELSE Ok(desc.s, Undefined)
   IN IF IsAbrupt(message) THEN WebCloneWith(r, message)
-     ELSE WebCloneAdd([r EXCEPT !.s = message.s], v, [kind |-> "error", name |-> IF known = {} THEN "Error" ELSE CHOOSE one \in known : TRUE, message |-> Val(message)])
+     ELSE WebSerializeCause(WebCloneAdd([r EXCEPT !.s = message.s], v, [kind |-> "error", name |-> IF known = {} THEN "Error" ELSE CHOOSE one \in known : TRUE, message |-> Val(message), entries |-> <<>>, stackOf |-> v]), Len(r.records) + 1, v)
+WebSerializeCause(r, n, v) ==
+  LET desc == GetOwnProperty(r.s, v, SV("cause")) IN
+  IF IsAbrupt(desc) THEN WebCloneWith(r, desc) ELSE IF Val(desc) = Absent THEN r ELSE IF ~IsDataDescriptor(Val(desc)) THEN r ELSE
+  LET cause == WebSerialize([r EXCEPT !.s = desc.s], Val(desc).value) IN IF IsAbrupt(cause) THEN cause ELSE WebCloneEntries(cause, n, <<<<SV("cause"), Val(cause)>>>>)
 WebSerializeOwn(r, n, v) ==
   LET keys == EnumerableOwnProperties(r.s, v, "key") IN
   IF IsAbrupt(keys) THEN WebCloneWith(r, keys) ELSE WebSerializeKeys([r EXCEPT !.s = keys.s], n, v, Val(keys), 1, <<>>)
@@ -60976,10 +61045,12 @@ WebDeserialize(d, v) ==
                      proto == IF record.kind = "dataView" THEN "DataViewPrototype" ELSE record.slots.name \o "Prototype"
                  IN WebMade(buffer.d, v.at, Alloc(buffer.d.s, MakeObject(Intrinsic(s, proto), record.kind, IF record.kind = "dataView" THEN [record.slots EXCEPT !.buffer = buffer.v] ELSE SealViewSlots(buffer.d.s, record.slots, buffer.v))))
             [] record.kind = "error" ->
-                 LET made == Alloc(s, MakeObject(Intrinsic(s, record.name \o "Prototype"), "error", [data |-> Empty]))
-                     o == O(made.s, made.v)
-                 IN WebMade(d, v.at, [made EXCEPT !.s = IF record.message = Undefined THEN @
-                                                        ELSE SetO(@, made.v, PutProp(o, SV("message"), DataDesc(record.message, TRUE, FALSE, TRUE)))])
+                 LET made == Alloc(s, MakeObject(Intrinsic(s, record.name \o "Prototype"), "error", [data |-> Empty, stackOf |-> record.stackOf]))
+                     told == WebMade(d, v.at, [made EXCEPT !.s = IF record.message = Undefined THEN @
+                                                                 ELSE SetO(@, made.v, PutProp(O(@, made.v), SV("message"), DataDesc(record.message, TRUE, FALSE, TRUE)))])
+                     cause == WebDeserialize(told.d, record.entries[1][2])
+                 IN IF record.entries = <<>> THEN told
+                    ELSE [told EXCEPT !.d = [cause.d EXCEPT !.s = SetO(@, told.v, PutProp(O(@, told.v), record.entries[1][1], DataDesc(cause.v, TRUE, FALSE, TRUE)))]]
             [] record.kind = "map" -> WebDeserializeMap(Make("MapPrototype", "map", [mapData |-> <<>>]), record.entries, 1, <<>>)
             [] record.kind = "set" -> WebDeserializeSet(Make("SetPrototype", "set", [setData |-> <<>>]), record.entries)
             [] record.kind = "array" -> 
@@ -76489,6 +76560,7 @@ DeviceRunTask(s, task) ==
   CASE task.step = "fire" -> WebFire(s, task.target, task.type).s
     [] task.step = "wake" -> WebInPage(s, task.page, LAMBDA t : [s |-> WakeGot(t, task)]).s
     [] task.step = "measure" -> SealMeasured(s, task.promise)
+    [] task.step = "pick" -> PickGot(s, task)
     [] task.step = "refill" -> RefillRun(s, task)
     [] task.step = "voucher" -> VoucherAnswer(s, task)
     [] task.step = "portalGo" -> PortalActivated(s, task)
@@ -77591,7 +77663,8 @@ XmlBuildWith(s, parents, events, isPage) ==
             given == SelectSeq(event.attributes, LAMBDA attr : attr.name = N("is"))
             element == WebCreateElement(acc.s, O(acc.s, top).slots.doc, XmlOrNull(event.element.ns), XmlOrNull(event.element.prefix), event.element.local, IF given = <<>> THEN Absent ELSE given[1].value, FALSE, Absent)
             OwnScript(state, node) == isPage /\ WebIsScript(state, node)
-            marked == IF OwnScript(element.s, element.v) THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE]) ELSE element.s
+            marked == IF OwnScript(element.s, element.v) THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE])
+                      ELSE IF isPage /\ WebIsHtml(element.s, element.v, {N("link"), N("style")}) THEN SetSlots(element.s, element.v, [madeBy |-> doc]) ELSE element.s
             named == WebFold(LAMBDA state, attr : WebAppendAttr(state, element.v, WebAttr(XmlOrNull(attr.ns), XmlOrNull(attr.prefix), attr.local, attr.value)), marked, event.attributes)
             node == CASE event.k = "text" -> WebNewText(acc.s, doc, event.text)
                       [] event.k = "comment" -> WebNewNode(acc.s, "Comment", doc, [data |-> event.text])
@@ -80816,6 +80889,7 @@ HostAct(s, id, key, name, state, data) ==
             IF ~isPress \/ source = Absent \/ state \notin {N("nominal"), N("fair"), N("serious"), N("critical")} THEN ThrowTypeError(s)
             ELSE LET s1 == SetWebState(s, [pressure |-> [source EXCEPT !.state = state]]) IN Ok(WebFold(PressureTake, s1, WebState(s1).pressing), Undefined)
        [] key = N("removePressure") -> IF ~isPress \/ source = Absent THEN ThrowTypeError(s) ELSE Ok(SetWebState(s, [pressure |-> Absent]), Undefined)
+       [] key = N("pick") -> Ok(IF name = <<>> THEN SetWebState(s, [pick |-> [names |-> <<>>]]) ELSE PickChoose(s, id, name, state), Undefined)
        [] key = N("payment") -> Ok(SetWebState(s, [till |-> [WebState(s).till EXCEPT !.mode = state]]), Undefined)
        [] key = N("access") -> Ok(SetWebState(s, [isGuarded |-> state = N("blocked")]), Undefined)
        [] key = N("provider") -> IdpDrive(s, name, state)
@@ -82911,7 +82985,7 @@ StoragePartition(s) ==
     [] OTHER -> <<32>> \o StorageSite(WebOriginUrl(EnterRealm(s, StorageTop(s, s.realmId))))
 StorageSite(origin) ==
   LET labels == WebSplitOn(WebUrlPart(origin.host), 46) IN
-  IF origin.scheme = N("opaque") THEN WebWriteUrl(origin) ELSE origin.scheme \o <<58>> \o JoinUnits(SubSeq(labels, IF Len(labels) < 2 THEN 1 ELSE Len(labels) - 1, Len(labels)), <<46>>)
+  IF origin.scheme = N("opaque") THEN WebWriteUrl(origin) ELSE IF LanOfAddress(WebUrlPart(origin.host)) # Absent THEN origin.scheme \o <<58>> \o WebUrlPart(origin.host) ELSE origin.scheme \o <<58>> \o JoinUnits(SubSeq(labels, IF Len(labels) < 2 THEN 1 ELSE Len(labels) - 1, Len(labels)), <<46>>)
 StorageIsNear(s, id) ==
   LET container == WebPageAt(s, id).container IN
   IF container = Null THEN TRUE ELSE LET parent == WebPageOfNode(s, container) IN WebSameSite(WebOriginUrl(s), WebOriginUrl(EnterRealm(s, parent))) /\ StorageIsNear(s, parent)
@@ -82981,14 +83055,14 @@ StorageEvent_initStorageEvent(s, this, a) ==
   Ok(IF O(s, this).slots.isDispatched THEN s
      ELSE WebInitEvent(s, this, a[1].value, a[2], a[3], [key |-> a[4], oldValue |-> a[5], newValue |-> a[6], url |-> a[7], storageArea |-> a[8]]), Undefined)
 WebThrowQuota(s, quota, requested) ==
-  LET made == WebAlloc(s, "QuotaExceededError", [name |-> N("QuotaExceededError"), message |-> N("The quota has been exceeded."), quota |-> quota, requested |-> requested]) IN ThrowValue(made.s, made.v)
+  LET made == WebAlloc(s, "QuotaExceededError", [name |-> N("QuotaExceededError"), message |-> N("The quota has been exceeded."), quota |-> quota, requested |-> requested, trace |-> WebTraceAt(s, <<>>)]) IN ThrowValue(made.s, made.v)
 QuotaExceededError_new(s, this, a) ==
   LET Given(key) == IF key \in DOMAIN a[2] THEN a[2][key] ELSE Null
       quota == Given("quota")
       requested == Given("requested")
       IsBelow(v, least) == IF v = Null \/ least = Null THEN FALSE ELSE NumLess(v.value, least.value)
   IN IF IsBelow(quota, IntV(0)) \/ IsBelow(requested, IntV(0)) \/ IsBelow(requested, quota) THEN ThrowError(s, "RangeError")
-     ELSE Ok(SetSlots(s, this, [name |-> N("QuotaExceededError"), message |-> a[1].value, quota |-> quota, requested |-> requested]), this)
+     ELSE Ok(SetSlots(s, this, [name |-> N("QuotaExceededError"), message |-> a[1].value, quota |-> quota, requested |-> requested, trace |-> WebTraceAt(s, <<>>)]), this)
 QuotaExceededError_get_quota(s, this) == Ok(s, O(s, this).slots.quota)
 QuotaExceededError_get_requested(s, this) == Ok(s, O(s, this).slots.requested)
 NavigatorStorage_get_storage(s, this) == WebSame(s, this, "storage", "StorageManager", <<>>)
@@ -83042,7 +83116,7 @@ SetFsDisk(s, disk) == SetWebState(s, [disk |-> disk])
 FsNode(s, id) == FsDisk(s).nodes[id]
 SetFsNode(s, id, node) == SetFsDisk(s, [FsDisk(s) EXCEPT !.nodes[id] = node])
 FsNew(s, isDirectory) ==
-  [isDirectory |-> isDirectory, names |-> <<>>, ids |-> <<>>, bytes |-> <<>>, modified |-> SystemTime(s), version |-> 0, isGone |-> FALSE, lock |-> "open", holders |-> <<>>]
+  [isDirectory |-> isDirectory, names |-> <<>>, ids |-> <<>>, bytes |-> <<>>, modified |-> SystemTime(s), version |-> 0, isGone |-> FALSE, grant |-> N("prompt"), lock |-> "open", holders |-> <<>>]
 FsAdd(s, node) == LET disk == FsDisk(s) IN [s |-> SetFsDisk(s, [disk EXCEPT !.nodes = Append(@, node)]), v |-> Len(disk.nodes) + 1]
 FsRoot(s, key) ==
   LET made == FsAdd(s, FsNew(s, TRUE)) IN IF key \in DOMAIN FsDisk(s).roots THEN s ELSE SetFsDisk(made.s, [FsDisk(made.s) EXCEPT !.roots = (key :> made.v) @@ @])
@@ -83068,7 +83142,7 @@ FsRelease(s, id) ==
   LET node == FsNode(s, id)
       at == CHOOSE i \in DOMAIN node.holders : node.holders[i] = s.realmId
       rest == SubSeq(node.holders, 1, at - 1) \o SubSeq(node.holders, at + 1, Len(node.holders))
-  IN SetFsNode(s, id, [node EXCEPT !.holders = rest])
+  IN IF id = 0 THEN s ELSE SetFsNode(s, id, [node EXCEPT !.holders = rest])
 FsSave(s, id, bytes) == SetFsNode(s, id, [FsNode(s, id) EXCEPT !.bytes = bytes, !.modified = SystemTime(s), !.version = @ + 1])
 FsBelow(s, id) == <<id>> \o ConcatMap(FsNode(s, id).ids, LAMBDA inner : FsBelow(s, inner))
 FsErase(s, id) == SetFsNode(s, id, [FsNode(s, id) EXCEPT !.isGone = TRUE, !.names = <<>>, !.ids = <<>>, !.bytes = <<>>])
@@ -83077,9 +83151,9 @@ FsUsage(s, key) ==
       roots == FsDisk(s).roots
   IN CacheUsage(s, key) + IdbUsage(s, key) + (IF key \notin DOMAIN roots THEN 0 ELSE WebFold(LAMBDA sum, id : sum + Size(id), 0, FsBelow(s, roots[key])))
 FsHasRoom(s, key, size, from) ==
-  LET bucket == IF key[2] = 0 THEN Absent ELSE WebState(s).buckets[key[2]]
+  LET bucket == IF key[2] <= 0 THEN Absent ELSE WebState(s).buckets[key[2]]
       quota == IF bucket = Absent THEN FsQuota ELSE IF bucket.quota = Absent THEN FsQuota ELSE MathMin2(bucket.quota, FsQuota)
-  IN IF NumLess(NumAdd(size, NumFromInt(FsUsage(s, key) - from)), quota) THEN IF NumLess(NumFromInt(FsMost), size) THEN WebStopWhere("a file over 64 MB") ELSE TRUE ELSE FALSE
+  IN IF key[2] < 0 \/ NumLess(NumAdd(size, NumFromInt(FsUsage(s, key) - from)), quota) THEN IF NumLess(NumFromInt(FsMost), size) THEN WebStopWhere("a file over 64 MB") ELSE TRUE ELSE FALSE
 FsWritten(old, at, bytes) ==
   LET end == at + Len(bytes) IN
   IF at >= Len(old) THEN old \o RepeatUnits(<<0>>, at - Len(old)) \o bytes ELSE SubSeq(old, 1, at) \o bytes \o SubSeq(old, end + 1, Len(old))
@@ -83099,7 +83173,7 @@ FsDo(s, task) ==
       Child(state, name, isDirectory) == LET made == FsHandle(state, slots.key, Append(slots.path, name), isDirectory) IN Ok(made.s, made.v)
       id == FsLocate(s, this)
       node == FsNode(s, id)
-      file == WebAlloc(s, "File", [bytes |-> node.bytes, mime |-> <<>>, name |-> Str(slots.path[Len(slots.path)]), modified |-> Num(node.modified), disk |-> <<id, node.version>>])
+      file == WebAlloc(s, "File", [bytes |-> node.bytes, mime |-> IF slots.key[2] = -2 THEN PickType(slots.path[Len(slots.path)]) ELSE <<>>, name |-> Str(slots.path[Len(slots.path)]), modified |-> Num(node.modified), disk |-> <<id, node.version>>])
       lock == FsTake(s, id, IF task.step = "stream" THEN "shared" ELSE "exclusive")
       stream == FsStream(lock, id, slots.key, IF task.step = "stream" /\ task.isKept THEN node.bytes ELSE <<>>)
       access == WebAlloc(lock, "FileSystemSyncAccessHandle", [file |-> id, key |-> slots.key, at |-> 0, isOpen |-> TRUE])
@@ -83111,13 +83185,20 @@ FsDo(s, task) ==
       base == Slots(s, task.from).path
       isInside == Slots(s, task.from).key = slots.key /\ Len(base) <= Len(slots.path) /\ SubSeq(slots.path, 1, IntegerMin(Len(base), Len(slots.path))) = base
       rest == CreateArrayFromList(s, [i \in 1..(Len(slots.path) - Len(base)) |-> Str(slots.path[Len(base) + i])])
-  IN CASE task.step = "same" -> Ok(s, Bool(FsIsSame(s, this, task.other)))
+      isLocked == slots.key[2] = -2 /\ (task.step \in {"stream", "remove"} \/ (IF task.step = "get" THEN task.isMade ELSE FALSE)) /\ PickState(s, this, N("readwrite")) # N("granted")
+      asked == PickRequest(s, this, N("readwrite"))
+  IN CASE task.step = "query" -> Ok(s, Str(PickState(s, this, task.mode)))
+       [] task.step = "request" -> PickRequest(s, this, task.mode)
+       [] "trove" \in DOMAIN slots /\ task.step # "write" -> TroveDo(s, task)
+       [] task.step = "same" -> Ok(s, Bool(FsIsSame(s, this, task.other)))
        [] task.step = "resolve" -> IF isInside THEN rest ELSE Ok(s, Null)
+       [] isLocked -> IF IsAbrupt(asked) THEN asked ELSE WebThrow(asked.s, "NotAllowedError")
        [] task.step = "write" -> FsWriteChunk(s, this, task.chunk)
        [] task.step = "close" -> Ok(FsRelease(FsSave(s, slots.file, slots.buffer), slots.file), Undefined)
        [] task.step \in {"get", "remove"} /\ ~FsIsName(name) -> ThrowTypeError(s)
        [] id = 0 -> WebThrow(s, "NotFoundError")
        [] task.step = "file" -> Ok(file.s, file.v)
+       [] task.step = "access" /\ slots.key[2] < 0 -> WebThrow(s, "InvalidStateError")
        [] task.step \in {"stream", "access"} /\ lock = Empty -> WebThrow(s, "NoModificationAllowedError")
        [] task.step = "stream" -> Ok(stream.s, stream.v)
        [] task.step = "access" -> Ok(access.s, access.v)
@@ -83338,7 +83419,7 @@ NavGo(s, id, given, how) ==
      ELSE IF page.isDocked THEN DockShut(fired.s, id) ELSE NavStart(DockLeave(fired.s, id), id, url, going)
 NavTry(s, id, url, how) == IF NavMay(s, id) THEN Ok(NavGo(s, id, url, how), Undefined) ELSE WebThrow(s, "SecurityError")
 NavFrom(s, policy) ==
-  [isActed |-> UserIsActive(s, s.realmId), csp |-> WebPage(s).csp, embedder |-> WebPage(s).embedder, isProfiled |-> WebPage(s).isProfiled, referring |-> WebPage(s).referring, client |-> s.realmId, origin |-> WebOriginUrl(s), tuple |-> WebPage(s).tuple, source |-> NetSource(s), base |-> WebBaseUrl(s, WebPage(s).document), policy |-> IF policy = <<>> THEN WebPage(s).referring ELSE policy]
+  [isActed |-> UserIsActive(s, s.realmId), payer |-> TrovePayer(s), csp |-> WebPage(s).csp, embedder |-> WebPage(s).embedder, isProfiled |-> WebPage(s).isProfiled, referring |-> WebPage(s).referring, client |-> s.realmId, origin |-> WebOriginUrl(s), tuple |-> WebPage(s).tuple, source |-> NetSource(s), base |-> WebBaseUrl(s, WebPage(s).document), policy |-> IF policy = <<>> THEN WebPage(s).referring ELSE policy]
 NavStart(s, id, url, how) ==
   LET order == WebNextId(s)
       container == WebPageAt(s, id).container
@@ -83560,7 +83641,7 @@ NavShow(state, task, url, source) ==
       steps == [respond |-> WebClockSince(s, task.began)] @@ (IF redirects > 0 THEN [redirect |-> PosZero] ELSE [unredirected |-> PosZero])
                @@ (IF wasNear THEN [unloadStart |-> NumSub(WebPage(left).unloaded[1], NumFromInt(task.began)), unloadEnd |-> NumSub(WebPage(left).unloaded[2], NumFromInt(task.began))] ELSE [unredirected |-> PosZero])
       keyed == NavKeyed(s1, WebPage(s1).group, origin, isSecure /\ ~isAbout /\ NavAsksKeyed(WebFieldOr(task.r, "list", <<>>)))
-      s2 == SetWebPage(keyed.s, [isInitial |-> FALSE, nonce |-> task.aim.nonce, embedder |-> embedder, severing |-> enforced.v.policy, demand |-> demand, hasAccess |-> AccessIsKept(s, task, there, urls), tuple |-> IF "tuple" \in DOMAIN task THEN task.tuple ELSE IF isAbout /\ origin.scheme # N("opaque") THEN WebFieldOr(how.from, "tuple", unique.v) ELSE unique.v, isKeyed |-> IF isReused THEN page.isKeyed ELSE keyed.isKeyed, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, referring |-> referring, isProfiled |-> IF isAbout \/ url.scheme \in {N("data"), N("blob")} THEN WebFieldOr(how.from, "isProfiled", FALSE) ELSE ProfIsAllowed(WebFieldOr(task.r, "list", <<>>)), status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
+      s2 == SetWebPage(keyed.s, [isInitial |-> FALSE, nonce |-> task.aim.nonce, embedder |-> embedder, severing |-> enforced.v.policy, demand |-> demand, hasAccess |-> AccessIsKept(s, task, there, urls), tuple |-> IF "tuple" \in DOMAIN task THEN task.tuple ELSE IF isAbout /\ origin.scheme # N("opaque") THEN WebFieldOr(how.from, "tuple", unique.v) ELSE unique.v, isKeyed |-> IF isReused THEN page.isKeyed ELSE keyed.isKeyed, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, referring |-> referring, isProfiled |-> IF isAbout \/ url.scheme \in {N("data"), N("blob")} THEN WebFieldOr(how.from, "isProfiled", FALSE) ELSE ProfIsAllowed(WebFieldOr(task.r, "list", <<>>)), status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), ceiling |-> TroveCeiling(WebFieldOr(task.r, "list", <<>>)), payer |-> IF WebFieldOr(how.from, "isActed", TRUE) THEN StorageSite(origin) ELSE WebFieldOr(how.from, "payer", Absent), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
                             created |-> IF isAbout THEN Absent ELSE units, ancestors |-> WebAncestorsOf(s, page.container, task.aim.policy, origin), arrived |-> WebFieldOr(task.r, "timing", Absent), served |-> NavServedBy(s, task, isReused, isAbout \/ url.scheme = N("blob"), origin.scheme = N("opaque"))] @@ (IF isAway THEN [name |-> EmptyStr] ELSE <<>>))
       entry == [url |-> units, state |-> Absent, doc |-> doc.v, step |-> 0, how |-> [how EXCEPT !.demand = demand, !.tracker = 0, !.isFar = @ \/ isFar], key |-> 0, id |-> 0, saved |-> how.saved, origin |-> origin, place |-> <<>>, mode |-> SV("auto")]
       gated == SealGated(s2)
@@ -83728,7 +83809,12 @@ NavChoose(s, name, isAlone) ==
   LET word == WebLower(name)
       here == s.realmId
       flags == WebPage(s).flags
-      named == {id \in DOMAIN s.realms : ~WebPageAt(s, id).isClosed /\ ~WebPageAt(s, id).isClosing /\ WebPageAt(s, id).name = Str(name) /\ NavKnows(s, id)}
+      named == {id \in DOMAIN s.realms : ~WebPageAt(s, id).isClosed /\ ~WebPageAt(s, id).isClosing /\ WebPageAt(s, id).name = Str(name)}
+      top == WebTopPage(s, here)
+      below == {id \in named : id = here \/ NavIsAbove(s, here, id)}
+      beside == {id \in named : WebTopPage(s, id) = top}
+      around == {id \in named \ beside : WebPageAt(s, WebTopPage(s, id)).group = WebPageAt(s, top).group /\ NavKnows(s, id)}
+      found == IF below # {} THEN below ELSE IF beside # {} THEN beside ELSE around
       isCut == SealCuts(s) \/ WebPage(s).nonce # <<>>
       opened == WebOpenPage(s, Null, IF isAlone \/ isCut THEN Null ELSE WebProxy(s, here), IF isCut \/ word = N("_blank") THEN EmptyStr ELSE Str(name))
       copied == IF isAlone \/ isCut THEN opened.s ELSE StorageCopy(opened.s, here, opened.v)
@@ -83736,14 +83822,15 @@ NavChoose(s, name, isAlone) ==
   IN CASE word \in {<<>>, N("_self")} -> Found(here)
        [] word = N("_parent") -> Found(WebParentPage(s, here))
        [] word = N("_top") -> Found(WebTopPage(s, here))
-       [] word # N("_blank") /\ named # {} -> Found(CHOOSE id \in named : \A other \in named : id <= other)
+       [] word # N("_blank") /\ found # {} -> Found(CHOOSE id \in found : \A other \in found : id <= other)
        [] "auxiliary" \in flags \/ WebState(s).leaving > 0 -> Found(0)
        [] OTHER -> [s |-> copied, v |-> opened.v, isNew |-> TRUE, isCut |-> isCut]
 NavKnows(s, id) ==
-  LET opener == WebPageAt(s, id).opener IN
-  \/ NavIsNear(s, s.realmId, id) \/ WebTopPage(s, id) = s.realmId
-  \/ (opener # Null /\ (IF opener = Null THEN FALSE ELSE WebPageOf(s, opener) = s.realmId \/ NavIsNear(s, s.realmId, WebPageOf(s, opener))))
-  \/ \E above \in {x \in Range([i \in DOMAIN s.realms |-> i]) : NavIsAbove(s, x, id)} : NavIsNear(s, s.realmId, above)
+  LET opener == WebPageAt(s, id).opener
+      IsLike(other) == NavSameOrigin(NavOriginAt(s, s.realmId), NavOriginAt(s, other))
+  IN \/ IsLike(id) \/ WebTopPage(s, s.realmId) = id
+     \/ (IF opener = Null THEN FALSE ELSE IF WebPageOf(s, opener) = 0 THEN FALSE ELSE NavKnows(s, WebPageOf(s, opener)))
+     \/ \E above \in 1..Len(s.realms) : IF WebPageAt(s, above).isClosed THEN FALSE ELSE NavIsAbove(s, above, id) /\ IsLike(above)
 WebIsSeparator(c) == c \in {9, 10, 12, 13, 32, 44, 61}
 WebFeatures(units, i, acc) ==
   LET from == WebSkip(units, i, {9, 10, 12, 13, 32, 44, 61})
@@ -83943,6 +84030,192 @@ NavForeign(given, m, this, args) ==
             ELSE IF Val(own) = Absent THEN Ok(s, True) ELSE IF Val(own).configurable = False THEN Ok(s, False) ELSE Ok(SetO(s, this, DropProp(O(s, this), args[1])), True)
        [] m = "keys" -> Ok(s, (IF isWindow THEN indices ELSE <<>>) \o (IF isNear THEN OwnKeysOf(O(s, this)) ELSE opened))
        [] OTHER -> Ok(s, IF isNear THEN O(s, this).proto ELSE Null)
+PickKey(origin) == <<WebWriteOrigin(origin), -2>>
+PickState(s, handle, mode) ==
+  LET slots == Slots(s, handle)
+      trove == WebSlotOr(s, handle, "trove", Absent)
+      id == PickTop(s, handle)
+  IN CASE trove # Absent -> IF mode = N("read") \/ trove.isMade THEN N("granted") ELSE N("denied")
+       [] slots.key[2] # -2 \/ mode = N("read") -> N("granted")
+       [] OTHER -> IF id = 0 THEN N("prompt") ELSE FsNode(s, id).grant
+PickTop(s, handle) == LET slots == Slots(s, handle) IN FsWalk(s, FsDisk(s).roots[slots.key], SubSeq(slots.path, 2, 3))
+PickRequest(s, handle, mode) ==
+  LET state == PickState(s, handle, mode)
+      id == PickTop(s, handle)
+      asked == IF id = 0 THEN s ELSE SetFsNode(s, id, [FsNode(s, id) EXCEPT !.grant = N("denied")])
+  IN IF state # N("prompt") THEN Ok(s, Str(state)) ELSE IF WebPage(s).worker # Absent THEN WebThrow(s, "SecurityError")
+     ELSE IF ~UserIsActive(s, s.realmId) \/ ~PickIsNear(s) THEN WebThrow(s, "SecurityError") ELSE Ok(asked, SV("denied"))
+PickIsNear(s) == NavSameOrigin(WebOriginUrl(s), NavOriginAt(s, WebTopPage(s, s.realmId)))
+FileSystemHandle_queryPermission(s, this, a) == FsAsk(s, this, [step |-> "query", mode |-> a[1]["mode"].value])
+FileSystemHandle_requestPermission(s, this, a) == FsAsk(s, this, [step |-> "request", mode |-> a[1]["mode"].value])
+PickDropped(s, file) ==
+  LET key == PickKey(WebOriginUrl(s))
+      name == Slots(s, file).name.value
+      rooted == FsRoot(s, key)
+      root == FsDisk(rooted).roots[key]
+      place == IntUnits(Len(FsDisk(rooted).nodes) + 1)
+      parent == FsPut(rooted, root, place, FsNew(rooted, TRUE))
+      node == [FsNew(s, FALSE) EXCEPT !.bytes = Slots(s, file).bytes, !.modified = NumToInt(MathFloor(Slots(s, file).modified.value))]
+      put == SetSlots(FsPut(parent, Len(FsDisk(parent).nodes), name, node), file, [dropped |-> place])
+      known == WebSlotOr(s, file, "dropped", Absent)
+  IN IF known = Absent THEN FsHandle(put, key, <<<<>>, place, name>>, FALSE) ELSE FsHandle(s, key, <<<<>>, known, name>>, FALSE)
+DataTransferItem_getAsFileSystemHandle(s, this, a) ==
+  LET found == WebDragRead(s, this)
+      made == PickDropped(s, found[1].data)
+  IN IF found = <<>> THEN Ok(s, Null) ELSE IF found[1].kind # "file" THEN Ok(s, Null) ELSE Ok(made.s, made.v)
+PickIsSuffix(units) == Len(units) \in 1..16 /\ (IF units = <<>> THEN FALSE ELSE units[1] = 46 /\ units[Len(units)] # 46) /\ Range(units) \subseteq PickSuffixUnits
+PickIsAccepted(pair) ==
+  LET mime == MimeParse(pair[1].value)
+      suffixes == IF "type" \notin DOMAIN pair[2] THEN pair[2] ELSE IF pair[2].type = "sequence" THEN pair[2].items ELSE <<pair[2]>>
+  IN (IF mime = Absent THEN FALSE ELSE mime.parameters = <<>>) /\ \A i \in DOMAIN suffixes : PickIsSuffix(suffixes[i].value)
+PickIsWell(options) ==
+  LET types == WebFieldOr(options, "types", <<>>)
+      IsFit(type) == \A i \in DOMAIN type["accept"] : PickIsAccepted(type["accept"][i])
+  IN (types # <<>> \/ options["excludeAcceptAllOption"] # True) /\ \A i \in DOMAIN types : IF "accept" \in DOMAIN types[i] THEN IsFit(types[i]) ELSE TRUE
+PickShow(s, options, isWell, act) ==
+  LET id == IF "id" \in DOMAIN options THEN options["id"].value ELSE <<>>
+      isNamed == Len(id) <= 32 /\ Range(id) \subseteq WebAsciiAlpha \cup WebAsciiDigits \cup {45, 95}
+      promise == StreamNewPromise(s)
+  IN IF ~isWell \/ ~isNamed THEN ThrowTypeError(s)
+     ELSE IF WebOriginUrl(s).scheme = N("opaque") \/ ~PickIsNear(s) \/ ~UserIsActive(s, s.realmId) THEN WebThrow(s, "SecurityError")
+     ELSE IF WebPage(s).isClosed THEN WebThrow(s, "AbortError")
+     ELSE Ok(WebAddTimer(promise.s, NumFromInt(0), [kind |-> "device", step |-> "pick", act |-> act, options |-> options, promise |-> promise.v]).s, promise.v)
+PickGot(s, task) ==
+  LET pick == WebState(s).pick
+      key == PickKey(WebOriginUrl(s))
+      isWhole == IF task.act = "open" THEN task.options["multiple"] = True ELSE FALSE
+      names == IF isWhole \/ pick.names = <<>> THEN pick.names ELSE <<pick.names[1]>>
+      At(state, name) == FsWalk(state, FsDisk(state).roots[key], <<N("disk"), name>>)
+      isFit == names # <<>> /\ \A i \in DOMAIN names : FsNode(s, At(s, names[i])).isDirectory = (task.act = "directory")
+      isGranted == IF task.act = "directory" THEN task.options["mode"] = SV("readwrite") ELSE task.act = "save"
+      Give(acc, name) ==
+        LET id == At(acc.s, name)
+            node == FsNode(acc.s, id)
+            put == SetFsNode(acc.s, id, [node EXCEPT !.bytes = IF task.act = "save" THEN <<>> ELSE @, !.grant = IF isGranted THEN N("granted") ELSE @])
+            made == FsHandle(put, key, <<<<>>, N("disk"), name>>, node.isDirectory)
+        IN [s |-> made.s, v |-> Append(acc.v, made.v)]
+      given == WebFold(Give, [s |-> UserActivated(s, s.realmId), v |-> <<>>], names)
+      list == CreateArrayFromList(given.s, given.v)
+  IN IF ~isFit THEN DeviceRefusal(s, task.promise, "AbortError") ELSE IF task.act = "open" THEN StreamResolve(list.s, task.promise, Val(list)) ELSE StreamResolve(given.s, task.promise, given.v[1])
+PickChoose(s, id, path, bytes) ==
+  LET key == PickKey(NavOriginAt(s, id))
+      rooted == FsRoot(s, key)
+      parts == <<N("disk")>> \o WebSplitOn(path, 47)
+      Step(acc, i) ==
+        LET at == FsAt(FsNode(acc.s, acc.id), parts[i])
+            isLast == i = Len(parts)
+            put == FsPut(acc.s, acc.id, parts[i], FsNew(acc.s, ~isLast))
+        IN IF at = 0 THEN [s |-> put, id |-> Len(FsDisk(put).nodes)] ELSE [s |-> acc.s, id |-> FsNode(acc.s, acc.id).ids[at]]
+      last == WebFold(Step, [s |-> rooted, id |-> FsDisk(rooted).roots[key]], [i \in DOMAIN parts |-> i])
+      names == WebState(s).pick.names
+  IN SetWebState(FsSave(last.s, last.id, bytes), [pick |-> [names |-> IF parts[2] \in Range(names) THEN names ELSE Append(names, parts[2])]])
+PickType(name) ==
+  LET parts == WebSplitOn(WebLower(name), 46)
+      last == parts[Len(parts)]
+  IN CASE Len(parts) = 1 -> <<>> [] last \in {N("txt"), N("text")} -> N("text/plain") [] last \in {N("html"), N("htm")} -> N("text/html") [] last = N("css") -> N("text/css") [] last = N("js") -> N("text/javascript")
+       [] last = N("json") -> N("application/json") [] last = N("png") -> N("image/png") [] last \in {N("jpg"), N("jpeg")} -> N("image/jpeg") [] last = N("gif") -> N("image/gif") [] last = N("svg") -> N("image/svg+xml") [] OTHER -> <<>>
+Window_showOpenFilePicker(s, this, a) == PickShow(s, a[1], PickIsWell(a[1]), "open")
+Window_showSaveFilePicker(s, this, a) == PickShow(s, a[1], PickIsWell(a[1]), "save")
+Window_showDirectoryPicker(s, this, a) == PickShow(s, a[1], TRUE, "directory")
+TroveSize(name) == IF name \in {"SHA-256", "SHA3-256"} THEN 32 ELSE IF name \in {"SHA-384", "SHA3-384"} THEN 48 ELSE 64
+TroveDigest(name, bytes) == IF name \in CryptoSponges THEN SpongeOf(name, bytes, TroveSize(name)) ELSE DigestOf(name, bytes)
+TroveTop(s, id) == LET worker == WebPageAt(s, id).worker IN IF worker = Absent THEN WebTopPage(s, id) ELSE IF worker.owners = {} THEN id ELSE TroveTop(s, CHOOSE owner \in worker.owners : TRUE)
+TroveIsFit(origin) == NetIsHttp(origin) /\ NetIsSafeOrigin(origin)
+TroveMay(s, id) ==
+  LET worker == WebPageAt(s, id).worker IN
+  IF worker = Absent THEN ~WebPageAt(s, id).isClosed /\ PolicyAllows(s, id, N("cross-origin-storage"))
+  ELSE worker.kind = "DedicatedWorker" /\ worker.owners # {} /\ \A owner \in worker.owners : TroveMay(s, owner)
+TroveCeiling(list) ==
+  LET units == FetchGet(list, N("cross-origin-storage-allow-origin"))
+      parts == IF units = Absent THEN <<>> ELSE SelectSeq(WebSplitOn(units, 44), LAMBDA part : WebStripSpaces(part) # <<>>)
+      urls == [i \in DOMAIN parts |-> WebParseUrl(WebStripSpaces(parts[i]), Empty)]
+  IN IF \A i \in DOMAIN urls : IF urls[i].ok THEN TroveIsFit(urls[i].url) ELSE FALSE THEN [i \in DOMAIN urls |-> WebWriteOrigin(urls[i].url)] ELSE <<>>
+TroveCeilingAt(s, id) ==
+  LET page == WebPageAt(s, id) IN
+  IF page.worker = Absent THEN page.ceiling ELSE IF page.worker.owners = {} THEN <<>> ELSE TroveCeilingAt(s, CHOOSE owner \in page.worker.owners : TRUE)
+TroveUnder(s, asked) == LET ceiling == Range(TroveCeilingAt(s, s.realmId)) IN SelectSeq(asked, LAMBDA one : one.origin \in ceiling)
+TroveRecord(s, origin, own) ==
+  LET site == StorageSite(NavOriginAt(s, TroveTop(s, s.realmId))) IN [origin |-> origin, own |-> own, site |-> site, isFirst |-> StorageSite(WebOriginUrl(s)) = site]
+TroveWith(records, record, most) ==
+  LET at == WebFirstOf([i \in DOMAIN records |-> <<records[i].origin, records[i].site>>], {<<record.origin, record.site>>}, 1) IN
+  IF at <= Len(records) THEN [records EXCEPT ![at].isFirst = @ \/ record.isFirst] ELSE IF Len(records) >= most THEN records ELSE Append(records, record)
+TroveAt(s, name, value) == LET entries == WebState(s).trove.entries IN WebFirstOf([i \in DOMAIN entries |-> <<entries[i].name, entries[i].value>>], {<<name, value>>}, 1)
+TroveUsed(s, table, site) ==
+  LET now == WebState(s).time
+      used == IF site \in DOMAIN table THEN table[site] ELSE [since |-> now, count |-> 0, size |-> 0]
+  IN IF now - used.since >= TroveWeek THEN [since |-> now, count |-> 0, size |-> 0] ELSE used
+TrovePut(s, fields) == SetWebState(s, [trove |-> fields @@ WebState(s).trove])
+TrovePayer(s) == WebPageAt(s, TroveTop(s, s.realmId)).payer
+TroveIsRead(entry, self) ==
+  LET Has1(records, isWide) == \E i \in DOMAIN records : records[i].own = self.own /\ (records[i].site = self.site \/ (isWide /\ records[i].isFirst /\ self.isFirst))
+  IN [isNear |-> Has1(entry.holders, FALSE) \/ Has1(entry.readers, FALSE), isGiven |-> Has1(entry.holders, FALSE) \/ Has1(entry.readers, TRUE)]
+TroveLook(s, name, value) ==
+  LET trove == WebState(s).trove
+      at == TroveAt(s, name, value)
+      origin == WebOriginUrl(s)
+      read == IF at > Len(trove.entries) THEN [isNear |-> FALSE, isGiven |-> FALSE] ELSE TroveIsRead(trove.entries[at], TroveRecord(s, WebWriteOrigin(origin), StorageSite(origin)))
+      payer == TrovePayer(s)
+      used == TroveUsed(s, trove.lookups, payer)
+      paid == TrovePut(s, [lookups |-> (payer :> [used EXCEPT !.count = @ + 1]) @@ trove.lookups])
+  IN IF read.isNear THEN [s |-> s, isGiven |-> TRUE] ELSE IF payer = Absent THEN [s |-> s, isGiven |-> FALSE] ELSE IF used.count >= TroveMost THEN [s |-> s, isGiven |-> FALSE] ELSE [s |-> paid, isGiven |-> read.isGiven]
+TroveAsked(options) ==
+  LET given == IF "origins" \in DOMAIN options THEN options["origins"] ELSE [type |-> "sequence", items |-> <<>>]
+      list == IF given.type = "sequence" THEN given.items ELSE <<given>>
+      urls == [i \in DOMAIN list |-> WebParseUrl(list[i].value, Empty)]
+      isWell == Len(list) <= TroveMost /\ \A i \in DOMAIN urls : IF urls[i].ok THEN TroveIsFit(urls[i].url) ELSE FALSE
+  IN IF given = SV("*") THEN [ok |-> TRUE, asked |-> <<>>] ELSE IF ~isWell THEN [ok |-> FALSE, asked |-> <<>>]
+     ELSE [ok |-> TRUE, asked |-> WebUnique([i \in DOMAIN urls |-> [origin |-> WebWriteOrigin(urls[i].url), own |-> StorageSite(urls[i].url)]], 1, <<>>)]
+TroveHandle(s, given) == WebAlloc(s, "FileSystemFileHandle", [key |-> <<WebWriteOrigin(WebOriginUrl(s)), -1>>, path |-> <<given.value>>, isDirectory |-> FALSE, trove |-> given])
+TroveOpen(s, hash, options) ==
+  LET names == {name \in TroveNames : CryptoText[name] = WebUpper(hash["algorithm"].value)}
+      name == CHOOSE one \in names : TRUE
+      value == hash["value"].value
+      isWell == IF names = {} THEN FALSE ELSE Len(value) = 2 * TroveSize(name) /\ Range(value) \subseteq WebAsciiDigits \cup (97..102)
+      asked == TroveAsked(options)
+      isMade == options["create"] = True
+      found == TroveLook(s, name, value)
+      made == TroveHandle(IF isMade THEN s ELSE found.s, [name |-> name, value |-> value, isMade |-> isMade, isRead |-> ~isMade, asked |-> IF isMade THEN TroveUnder(s, asked.asked) ELSE <<>>])
+  IN IF ~isWell \/ ~asked.ok THEN ThrowTypeError(s) ELSE IF ~isMade /\ ~found.isGiven THEN WebThrow(found.s, "NotFoundError") ELSE Ok(made.s, made.v)
+TroveIsAsking(s) == TroveIsFit(WebOriginUrl(s)) /\ TroveIsFit(NavOriginAt(s, TroveTop(s, s.realmId)))
+TroveSave(s, stream) ==
+  LET slots == Slots(s, stream)
+      given == Slots(s, slots.trove).trove
+      bytes == slots.buffer
+      origin == WebOriginUrl(s)
+      self == TroveRecord(s, WebWriteOrigin(origin), StorageSite(origin))
+      digest == TroveDigest(given.name, bytes)
+      trove == WebState(s).trove
+      at == TroveAt(s, given.name, given.value)
+      isNew == at > Len(trove.entries)
+      old == IF isNew THEN [name |-> given.name, value |-> given.value, bytes |-> bytes, readers |-> <<>>, holders |-> <<>>] ELSE trove.entries[at]
+      IsHeld(entry) == \E i \in DOMAIN entry.holders : entry.holders[i].origin = self.origin
+      isKept == \E i \in DOMAIN old.holders : old.holders[i].origin = self.origin /\ old.holders[i].site = self.site
+      held == WebFold(LAMBDA sum, entry : IF IsHeld(entry) THEN sum + Len(entry.bytes) ELSE sum, 0, trove.entries)
+      used == TroveUsed(s, trove.writes, self.site)
+      isOver == (~IsHeld(old) /\ held > TroveRoom - Len(bytes)) \/ (~isKept /\ (used.count >= 4 * TroveMost \/ used.size > TroveRoom - Len(bytes)))
+      entry == [old EXCEPT !.holders = TroveWith(@, self, Len(@) + 1), !.readers = WebFold(LAMBDA acc, one : TroveWith(acc, one @@ self, TroveMost), @, TroveUnder(s, given.asked))]
+      entries == IF isNew THEN Append(trove.entries, entry) ELSE [trove.entries EXCEPT ![at] = entry]
+      s1 == TrovePut(s, [entries |-> entries, writes |-> IF isKept THEN trove.writes ELSE (self.site :> [used EXCEPT !.count = @ + 1, !.size = @ + Len(bytes)]) @@ trove.writes])
+  IN CASE ~TroveIsAsking(s) -> WebThrow(s, "SecurityError")
+       [] ~TroveMay(s, s.realmId) -> WebThrow(s, "NotAllowedError")
+       [] ConcatMap(digest, LAMBDA octet : <<HexDigits[(octet \div 16) + 1], HexDigits[(octet % 16) + 1]>>) # given.value -> WebThrow(s, "DataError")
+       [] isOver -> WebThrowQuota(s, Null, Null)
+       [] OTHER -> Ok(SetSlots(s1, slots.trove, [trove |-> [given EXCEPT !.isRead = TRUE]]), Undefined)
+TroveDo(s, task) ==
+  LET given == Slots(s, task.this).trove
+      bytes == WebState(s).trove.entries[TroveAt(s, given.name, given.value)].bytes
+      file == WebAlloc(s, "File", [bytes |-> bytes, mime |-> <<>>, name |-> Str(given.value), modified |-> Num(SystemTime(s))])
+      stream == FsStream(s, 0, Slots(s, task.this).key, <<>>)
+      other == WebSlotOr(s, task.other, "trove", Absent)
+  IN CASE task.step = "open" -> IF ~TroveIsAsking(s) THEN WebThrow(s, "SecurityError") ELSE IF ~TroveMay(s, s.realmId) THEN WebThrow(s, "NotAllowedError") ELSE TroveOpen(s, task.hash, task.options)
+       [] task.step = "close" -> TroveSave(s, task.this)
+       [] task.step = "same" -> IF other = Absent THEN WebThrow(s, "NotAllowedError") ELSE Ok(s, Bool(given.name = other.name /\ given.value = other.value))
+       [] task.step = "file" -> IF given.isRead THEN Ok(file.s, file.v) ELSE WebThrow(s, "NotAllowedError")
+       [] task.step = "stream" -> IF given.isMade THEN Ok(SetSlots(stream.s, stream.v, [trove |-> task.this]), stream.v) ELSE WebThrow(s, "NotAllowedError")
+       [] OTHER -> WebThrow(s, "InvalidStateError")
+NavigatorCrossOriginStorage_get_crossOriginStorage(s, this) == WebSame(s, this, "crossOriginStorage", "CrossOriginStorageManager", [trove |-> Absent])
+CrossOriginStorageManager_getFileHandle(s, this, a) ==
+  IF WebPageAt(s, WebHomeOf(s, this)).isClosed THEN WebThrow(s, "NotAllowedError") ELSE FsAsk(s, this, [step |-> "open", hash |-> a[1], options |-> a[2]])
 CacheNames(s, key) == LET names == WebState(s).cacheNames IN IF key \in DOMAIN names THEN names[key] ELSE <<>>
 SetCacheNames(s, key, names) == SetWebState(s, [cacheNames |-> (key :> names) @@ WebState(s).cacheNames])
 CacheKey(s, this) == <<LockOrigin(s, this), Slots(s, this).bucket>>
@@ -86038,7 +86311,7 @@ TrustScript(s, element) ==
       own == WebSlotOr(s, element, "scriptText", <<>>)
       home == WebHomeOf(s, O(s, element).slots.doc)
       got == TrustString(s, home, "TrustedScript", Str(text), IF WebIs(s, element, "HTMLScriptElement") THEN N("HTMLScriptElement text") ELSE N("SVGScriptElement text"))
-  IN IF own = text THEN Ok(s, Str(text)) ELSE IF ~TrustIsOn(s, home) THEN Ok(IF own = <<>> THEN s ELSE SetSlots(s, element, [scriptText |-> text]), Str(text))
+  IN IF own = text THEN Ok(s, Str(text)) ELSE IF ~TrustIsOn(s, home) THEN Ok(IF "scriptText" \notin DOMAIN O(s, element).slots THEN s ELSE SetSlots(s, element, [scriptText |-> text]), Str(text))
      ELSE IF IsAbrupt(got) THEN got ELSE Ok(SetSlots(got.s, element, [scriptText |-> Val(got).value]), Val(got))
 TrustCode(s, v) == IF TrustIs(s, v, "TrustedScript") THEN Str(O(s, v).slots.data) ELSE v
 TrustCompile(s, units, sink, isTrusted) ==

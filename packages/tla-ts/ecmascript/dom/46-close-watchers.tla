@@ -6,7 +6,8 @@ UserActivated(s, id) ==
       Note(acc, one) ==
         LET page == WebPageAt(acc, one) IN
         NoteWebPageAt(acc, one, [usedAt |-> WebState(acc).time, hasActed |-> TRUE, hasHistoryUse |-> TRUE, watchLimit |-> page.watchLimit + (IF page.mayWatchMore THEN 1 ELSE 0), mayWatchMore |-> FALSE])
-  IN WebFold(Note, s, WebUnique(UserPagesAbove(s, id) \o inner \o DockActs(s, id), 1, <<>>))
+      top == WebTopPage(s, id)
+  IN NoteWebPageAt(WebFold(Note, s, WebUnique(UserPagesAbove(s, id) \o inner \o DockActs(s, id), 1, <<>>)), top, [payer |-> StorageSite(NavOriginAt(s, top))])
 UserLasts == 5000
 UserIsActive(s, id) == LET at == WebPageAt(s, id).usedAt IN at # Absent /\ (IF at = Absent THEN FALSE ELSE at >= 0 /\ WebState(s).time - at < UserLasts)
 \* Capability Delegation. A page's delegated has what others passed on to it, each <<feature, when>>.

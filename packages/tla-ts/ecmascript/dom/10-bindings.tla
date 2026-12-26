@@ -59,11 +59,13 @@ WebExceptionNames ==
    OptOutError |-> N("OptOutError"), QuotaExceededError |-> N("QuotaExceededError")]
 \* A new DOMException of a name, and one thrown.
 WebException(s, name, message) ==
-  WebAlloc(s, "DOMException", [name |-> WebExceptionNames[name], message |-> message])
+  WebAlloc(s, "DOMException", [name |-> WebExceptionNames[name], message |-> message, trace |-> WebTraceAt(s, <<>>)])
+\* The host's record of the calls that made an exception, which an error's stack tells.
+WebTraceAt(s, pos) == Absent
 WebThrow(s, name) == LET e == WebException(s, name, WebExceptionNames[name]) IN ThrowValue(e.s, e.v)
 
 DOMException_new(s, this, a) ==
-  Ok(SetSlots(s, this, [message |-> a[1].value, name |-> a[2].value]), this)
+  Ok(SetSlots(s, this, [message |-> a[1].value, name |-> a[2].value, trace |-> WebTraceAt(s, <<>>)]), this)
 DOMException_get_name(s, this) == Ok(s, Str(Slots(s, this).name))
 DOMException_get_message(s, this) == Ok(s, Str(Slots(s, this).message))
 DOMException_get_code(s, this) ==

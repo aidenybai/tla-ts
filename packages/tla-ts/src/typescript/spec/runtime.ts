@@ -219,7 +219,10 @@ const DEFINITIONS = [
   LET agent == Obj(s.realms[1].intrinsics["WebAgent"])
       page == O(s, agent).slots
   IN SetSlots(s, agent, IF page.tenths = 9 THEN [time |-> page.time + 1, tenths |-> 0] ELSE [tenths |-> page.tenths + 1])`,
+  // A page has the error stack proposal's accessor on Error.prototype instead of V8's property of each error.
+  `HasSharedStack(s) == "WebAgent" \\in DOMAIN s.realm`,
   `InstallStack(s, o) ==
+  IF HasSharedStack(s) THEN s ELSE
   LET fns == O(s, Intrinsic(s, "ErrorPrototype")).slots
   IN SetO(s, o, PutProp(O(s, o), SV("stack"), AccessorDesc(fns.stackGet, fns.stackSet, FALSE, TRUE)))`,
   `StatementResult(r, last) ==
@@ -1521,10 +1524,11 @@ const STACK_DEFINITIONS = [
   ELSE reaction.capability # Empty /\\ MayHaveAsyncFrames(s, reaction.capability.promise)`,
   `ThrowMessageAt(s, kind, units, pos) ==
   IF pos = <<>> THEN ThrowMessage(s, kind, units) ELSE
-  LET trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId, at |-> pos]
-      a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind, trace |-> trace]))
+  LET a == Alloc(s, MakeObject(Obj(s.realm[kind \\o "Prototype"]), "error", [data |-> Empty, engine |-> kind, trace |-> TraceAt(s, pos)]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(units))
   IN ThrowValue(m.s, a.v)`,
+  `TraceAt(s, pos) == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId, at |-> pos]`,
+  `HasStack(s, v) == IsObject(v) /\\ (O(s, v).class = "error" \\/ "trace" \\in DOMAIN O(s, v).slots)`,
   `FormatStack(s, error, t) ==
   LET header == StackHeader(s, error, t) IN IF IsAbrupt(header) THEN header ELSE
   Ok(header.s, Str(Val(header).value \\o JoinFrames(WalkFrames(header.s, t, t.callers, TraceTop(t), TraceFrames(t, TRUE)).lines)))`,
@@ -1606,10 +1610,11 @@ const STACK_DEFINITIONS = [
     [] OTHER -> CallText(s, frame, Location(frame.pos))`,
   // Where a frame is, as Node gives its file and V8 its line and column.
   `Location(pos) ==
-  IF pos = <<>> THEN Assert(FALSE, "tla-ts can't tell the position V8 gives this frame") ELSE
-  IF HostFileLocation(PositionFile(pos)) = Empty THEN Assert(FALSE, "tla-ts can't tell the location Node gives this file") ELSE
+  IF pos = <<>> THEN UnknownLocation("tla-ts can't tell the position V8 gives this frame") ELSE
+  IF HostFileLocation(PositionFile(pos)) = Empty THEN UnknownLocation("tla-ts can't tell the location Node gives this file") ELSE
   HostFileLocation(PositionFile(pos)) \\o <<58>> \\o NumToString(NumFromInt(pos[3])) \\o <<58>> \\o NumToString(NumFromInt(pos[4]))`,
   `PositionFile(pos) == pos[1] * 65536 + pos[2]`,
+  `UnknownLocation(message) == Assert(FALSE, message)`,
   `UnknownStackName(message) == Assert(FALSE, message)`,
   `CallText(s, frame, location) ==
   LET name == FunctionName(s, frame.f) IN
@@ -2136,15 +2141,20 @@ const HOST_PATCHES = [
          ELSE LET r == SetterThatIgnoresPrototypeProperties(s, this, Intrinsic(s, "ErrorPrototype"), SV("stack"), Arg(args, 1)) IN
               IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)`,
     to: `    [] m = "getStack" ->
-         IF ~IsObject(this) \\/ O(s, this).class # "error" THEN Ok(s, Undefined)
+         IF ~HasStack(s, this) THEN IF HasSharedStack(s) /\\ ~IsObject(this) THEN ThrowTypeError(s) ELSE Ok(s, Undefined)
          ELSE IF "stack" \\in DOMAIN O(s, this).slots THEN Ok(s, O(s, this).slots.stack)
+         ELSE IF "stackOf" \\in DOMAIN O(s, this).slots THEN ErrorBuiltin(s, f, m, O(s, this).slots.stackOf, args, nt)
          ELSE IF "trace" \\notin DOMAIN O(s, this).slots THEN IF PageAgent(s).hostMessage # Absent THEN Ok(s, Str(PageAgent(s).hostMessage)) ELSE Assert(FALSE, "tla-ts can't read an error's stack as Node writes it")
          ELSE IF "dropped" \\in DOMAIN O(s, this).slots.trace THEN Assert(FALSE, "tla-ts can't read the stack of an error that a model's earlier step made")
          ELSE IF O(s, this).slots.trace.limit < 0 THEN Ok(s, Undefined)
          ELSE LET text == FormatStack(s, this, O(s, this).slots.trace) IN
               IF IsAbrupt(text) THEN text ELSE Ok(SetO(text.s, this, [O(text.s, this) EXCEPT !.slots = [stack |-> Val(text)] @@ @]), Val(text))
     [] m = "setStack" ->
-         IF ~IsObject(this) \\/ O(s, this).class # "error" THEN Ok(s, Undefined)
+         IF HasSharedStack(s) THEN
+           IF ~IsObject(this) \\/ ~IsString(Arg(args, 1)) THEN ThrowTypeError(s)
+           ELSE LET r == SetterThatIgnoresPrototypeProperties(s, this, Intrinsic(s, "ErrorPrototype"), SV("stack"), Arg(args, 1)) IN
+                IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
+         ELSE IF ~HasStack(s, this) THEN Ok(s, Undefined)
          ELSE Ok(SetO(s, this, [O(s, this) EXCEPT !.slots = [stack |-> Arg(args, 1)] @@ @]), Undefined)`,
   },
   {

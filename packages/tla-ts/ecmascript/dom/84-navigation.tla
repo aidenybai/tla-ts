@@ -67,7 +67,7 @@ NavGo(s, id, given, how) ==
 NavTry(s, id, url, how) == IF NavMay(s, id) THEN Ok(NavGo(s, id, url, how), Undefined) ELSE WebThrow(s, "SecurityError")
 \* What a navigation takes from the page that asks for it.
 NavFrom(s, policy) ==
-  [isActed |-> UserIsActive(s, s.realmId), csp |-> WebPage(s).csp, embedder |-> WebPage(s).embedder, isProfiled |-> WebPage(s).isProfiled, referring |-> WebPage(s).referring, client |-> s.realmId, origin |-> WebOriginUrl(s), tuple |-> WebPage(s).tuple, source |-> NetSource(s), base |-> WebBaseUrl(s, WebPage(s).document), policy |-> IF policy = <<>> THEN WebPage(s).referring ELSE policy]
+  [isActed |-> UserIsActive(s, s.realmId), payer |-> TrovePayer(s), csp |-> WebPage(s).csp, embedder |-> WebPage(s).embedder, isProfiled |-> WebPage(s).isProfiled, referring |-> WebPage(s).referring, client |-> s.realmId, origin |-> WebOriginUrl(s), tuple |-> WebPage(s).tuple, source |-> NetSource(s), base |-> WebBaseUrl(s, WebPage(s).document), policy |-> IF policy = <<>> THEN WebPage(s).referring ELSE policy]
 NavStart(s, id, url, how) ==
   LET order == WebNextId(s)
       container == WebPageAt(s, id).container
@@ -309,7 +309,7 @@ NavShow(state, task, url, source) ==
       steps == [respond |-> WebClockSince(s, task.began)] @@ (IF redirects > 0 THEN [redirect |-> PosZero] ELSE [unredirected |-> PosZero])
                @@ (IF wasNear THEN [unloadStart |-> NumSub(WebPage(left).unloaded[1], NumFromInt(task.began)), unloadEnd |-> NumSub(WebPage(left).unloaded[2], NumFromInt(task.began))] ELSE [unredirected |-> PosZero])
       keyed == NavKeyed(s1, WebPage(s1).group, origin, isSecure /\ ~isAbout /\ NavAsksKeyed(WebFieldOr(task.r, "list", <<>>)))
-      s2 == SetWebPage(keyed.s, [isInitial |-> FALSE, nonce |-> task.aim.nonce, embedder |-> embedder, severing |-> enforced.v.policy, demand |-> demand, hasAccess |-> AccessIsKept(s, task, there, urls), tuple |-> IF "tuple" \in DOMAIN task THEN task.tuple ELSE IF isAbout /\ origin.scheme # N("opaque") THEN WebFieldOr(how.from, "tuple", unique.v) ELSE unique.v, isKeyed |-> IF isReused THEN page.isKeyed ELSE keyed.isKeyed, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, referring |-> referring, isProfiled |-> IF isAbout \/ url.scheme \in {N("data"), N("blob")} THEN WebFieldOr(how.from, "isProfiled", FALSE) ELSE ProfIsAllowed(WebFieldOr(task.r, "list", <<>>)), status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
+      s2 == SetWebPage(keyed.s, [isInitial |-> FALSE, nonce |-> task.aim.nonce, embedder |-> embedder, severing |-> enforced.v.policy, demand |-> demand, hasAccess |-> AccessIsKept(s, task, there, urls), tuple |-> IF "tuple" \in DOMAIN task THEN task.tuple ELSE IF isAbout /\ origin.scheme # N("opaque") THEN WebFieldOr(how.from, "tuple", unique.v) ELSE unique.v, isKeyed |-> IF isReused THEN page.isKeyed ELSE keyed.isKeyed, redirects |-> redirects, hasActed |-> isActed, isLoaded |-> FALSE, isShowing |-> FALSE, activated |-> [from |-> IF page.isInitial THEN Absent ELSE NavEntry(s), type |-> type], flags |-> flags, policy |-> PolicyFrom(s, page.container, url), declared |-> PolicyDeclared(WebFieldOr(task.r, "list", <<>>)), csp |-> csp, referring |-> referring, isProfiled |-> IF isAbout \/ url.scheme \in {N("data"), N("blob")} THEN WebFieldOr(how.from, "isProfiled", FALSE) ELSE ProfIsAllowed(WebFieldOr(task.r, "list", <<>>)), status |-> WebFieldOr(task.r, "status", 200), endpoints |-> ReportEndpoints(WebFieldOr(task.r, "list", <<>>), url), ceiling |-> TroveCeiling(WebFieldOr(task.r, "list", <<>>)), payer |-> IF WebFieldOr(how.from, "isActed", TRUE) THEN StorageSite(origin) ELSE WebFieldOr(how.from, "payer", Absent), origin |-> IF origin = url THEN Absent ELSE origin, born |-> task.began, steps |-> steps,
                             created |-> IF isAbout THEN Absent ELSE units, ancestors |-> WebAncestorsOf(s, page.container, task.aim.policy, origin), arrived |-> WebFieldOr(task.r, "timing", Absent), served |-> NavServedBy(s, task, isReused, isAbout \/ url.scheme = N("blob"), origin.scheme = N("opaque"))] @@ (IF isAway THEN [name |-> EmptyStr] ELSE <<>>))
       entry == [url |-> units, state |-> Absent, doc |-> doc.v, step |-> 0, how |-> [how EXCEPT !.demand = demand, !.tracker = 0, !.isFar = @ \/ isFar], key |-> 0, id |-> 0, saved |-> how.saved, origin |-> origin, place |-> <<>>, mode |-> SV("auto")]
       gated == SealGated(s2)
@@ -498,7 +498,12 @@ NavChoose(s, name, isAlone) ==
   LET word == WebLower(name)
       here == s.realmId
       flags == WebPage(s).flags
-      named == {id \in DOMAIN s.realms : ~WebPageAt(s, id).isClosed /\ ~WebPageAt(s, id).isClosing /\ WebPageAt(s, id).name = Str(name) /\ NavKnows(s, id)}
+      named == {id \in DOMAIN s.realms : ~WebPageAt(s, id).isClosed /\ ~WebPageAt(s, id).isClosing /\ WebPageAt(s, id).name = Str(name)}
+      top == WebTopPage(s, here)
+      below == {id \in named : id = here \/ NavIsAbove(s, here, id)}
+      beside == {id \in named : WebTopPage(s, id) = top}
+      around == {id \in named \ beside : WebPageAt(s, WebTopPage(s, id)).group = WebPageAt(s, top).group /\ NavKnows(s, id)}
+      found == IF below # {} THEN below ELSE IF beside # {} THEN beside ELSE around
       isCut == SealCuts(s) \/ WebPage(s).nonce # <<>>
       opened == WebOpenPage(s, Null, IF isAlone \/ isCut THEN Null ELSE WebProxy(s, here), IF isCut \/ word = N("_blank") THEN EmptyStr ELSE Str(name))
       copied == IF isAlone \/ isCut THEN opened.s ELSE StorageCopy(opened.s, here, opened.v)
@@ -506,15 +511,16 @@ NavChoose(s, name, isAlone) ==
   IN CASE word \in {<<>>, N("_self")} -> Found(here)
        [] word = N("_parent") -> Found(WebParentPage(s, here))
        [] word = N("_top") -> Found(WebTopPage(s, here))
-       [] word # N("_blank") /\ named # {} -> Found(CHOOSE id \in named : \A other \in named : id <= other)
+       [] word # N("_blank") /\ found # {} -> Found(CHOOSE id \in found : \A other \in found : id <= other)
        [] "auxiliary" \in flags \/ WebState(s).leaving > 0 -> Found(0)
        [] OTHER -> [s |-> copied, v |-> opened.v, isNew |-> TRUE, isCut |-> isCut]
 \* Whether the current page is familiar with another (§7.3.1.6).
 NavKnows(s, id) ==
-  LET opener == WebPageAt(s, id).opener IN
-  \/ NavIsNear(s, s.realmId, id) \/ WebTopPage(s, id) = s.realmId
-  \/ (opener # Null /\ (IF opener = Null THEN FALSE ELSE WebPageOf(s, opener) = s.realmId \/ NavIsNear(s, s.realmId, WebPageOf(s, opener))))
-  \/ \E above \in {x \in Range([i \in DOMAIN s.realms |-> i]) : NavIsAbove(s, x, id)} : NavIsNear(s, s.realmId, above)
+  LET opener == WebPageAt(s, id).opener
+      IsLike(other) == NavSameOrigin(NavOriginAt(s, s.realmId), NavOriginAt(s, other))
+  IN \/ IsLike(id) \/ WebTopPage(s, s.realmId) = id
+     \/ (IF opener = Null THEN FALSE ELSE IF WebPageOf(s, opener) = 0 THEN FALSE ELSE NavKnows(s, WebPageOf(s, opener)))
+     \/ \E above \in 1..Len(s.realms) : IF WebPageAt(s, above).isClosed THEN FALSE ELSE NavIsAbove(s, above, id) /\ IsLike(above)
 
 \* The window open steps (§7.2.2.1). A window's features are a sequence of <<name, value>>.
 WebIsSeparator(c) == c \in {9, 10, 12, 13, 32, 44, 61}

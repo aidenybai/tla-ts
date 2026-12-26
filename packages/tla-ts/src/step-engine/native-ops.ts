@@ -10771,19 +10771,21 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (getField(task, FIELDS.kind) === "reaction") return NONE;
     const empty = registers.constants.empty;
     const id = heap().allocObject(prototype.value, "error", createRecord([["data", empty]]));
-    const stack = heap().getSlots(intrinsic("ErrorPrototype").id);
-    heap().putOwn(
-      id,
-      "stack",
-      new NDesc(
-        ABSENT,
-        ABSENT,
-        fromTla(getFieldOf(stack, FIELDS.stackGet)),
-        fromTla(getFieldOf(stack, FIELDS.stackSet)),
-        false,
-        true,
-      ),
-    );
+    if (lookup(heap().getField(FIELDS.realm), "WebAgent") === undefined) {
+      const stack = heap().getSlots(intrinsic("ErrorPrototype").id);
+      heap().putOwn(
+        id,
+        "stack",
+        new NDesc(
+          ABSENT,
+          ABSENT,
+          fromTla(getFieldOf(stack, FIELDS.stackGet)),
+          fromTla(getFieldOf(stack, FIELDS.stackSet)),
+          false,
+          true,
+        ),
+      );
+    }
     if (message !== undefined)
       heap().putOwn(id, "message", dataDesc(String(message), true, false, true));
     if (ownCause !== undefined)

@@ -162,7 +162,7 @@ TrustScript(s, element) ==
       own == WebSlotOr(s, element, "scriptText", <<>>)
       home == WebHomeOf(s, O(s, element).slots.doc)
       got == TrustString(s, home, "TrustedScript", Str(text), IF WebIs(s, element, "HTMLScriptElement") THEN N("HTMLScriptElement text") ELSE N("SVGScriptElement text"))
-  IN IF own = text THEN Ok(s, Str(text)) ELSE IF ~TrustIsOn(s, home) THEN Ok(IF own = <<>> THEN s ELSE SetSlots(s, element, [scriptText |-> text]), Str(text))
+  IN IF own = text THEN Ok(s, Str(text)) ELSE IF ~TrustIsOn(s, home) THEN Ok(IF "scriptText" \notin DOMAIN O(s, element).slots THEN s ELSE SetSlots(s, element, [scriptText |-> text]), Str(text))
      ELSE IF IsAbrupt(got) THEN got ELSE Ok(SetSlots(got.s, element, [scriptText |-> Val(got).value]), Val(got))
 TrustSetText(s, this, v, sink, Run(_, _)) == TrustThen(s, WebHomeOf(s, this), "TrustedScript", v, sink, LAMBDA t, text : Run(SetSlots(t, this, [scriptText |-> text.value]), text))
 

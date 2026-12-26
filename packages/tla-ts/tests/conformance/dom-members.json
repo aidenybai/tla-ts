@@ -621,11 +621,8 @@
   },
   "cross-origin-storage": {
     "members": 2,
-    "implemented": 0,
-    "missing": [
-      "CrossOriginStorageManager.getFileHandle",
-      "NavigatorCrossOriginStorage.crossOriginStorage"
-    ],
+    "implemented": 2,
+    "missing": [],
     "unreachable": []
   },
   "csp-embedded-enforcement": {
@@ -1091,15 +1088,8 @@
   },
   "file-system-access": {
     "members": 6,
-    "implemented": 0,
-    "missing": [
-      "FileSystemHandle.queryPermission",
-      "FileSystemHandle.requestPermission",
-      "Window.showOpenFilePicker",
-      "Window.showSaveFilePicker",
-      "Window.showDirectoryPicker",
-      "DataTransferItem.getAsFileSystemHandle"
-    ],
+    "implemented": 6,
+    "missing": [],
     "unreachable": []
   },
   "filter-effects": {

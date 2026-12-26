@@ -300,6 +300,7 @@ WebCallDepth == 8000
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
 WebUnknownStackName(message) == <<>>
+WebUnknownLocation(message) == N("<anonymous>")
 \* The first line of a stack, which the realm that made the error writes.
 WebStackHeader(s, error, t) ==
   LET Write(there) ==

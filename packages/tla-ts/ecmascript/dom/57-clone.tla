@@ -60,7 +60,12 @@ WebSerializeError(r, v) ==
   LET hasMessage == Val(desc) # Absent /\ IsDataDescriptor(Val(desc))
       message == IF hasMessage THEN ToStr(desc.s, Val(desc).value) ELSE Ok(desc.s, Undefined)
   IN IF IsAbrupt(message) THEN WebCloneWith(r, message)
-     ELSE WebCloneAdd([r EXCEPT !.s = message.s], v, [kind |-> "error", name |-> IF known = {} THEN "Error" ELSE CHOOSE one \in known : TRUE, message |-> Val(message)])
+     ELSE WebSerializeCause(WebCloneAdd([r EXCEPT !.s = message.s], v, [kind |-> "error", name |-> IF known = {} THEN "Error" ELSE CHOOSE one \in known : TRUE, message |-> Val(message), entries |-> <<>>, stackOf |-> v]), Len(r.records) + 1, v)
+\* Browsers attach an error's cause, where it is a plain property.
+WebSerializeCause(r, n, v) ==
+  LET desc == GetOwnProperty(r.s, v, SV("cause")) IN
+  IF IsAbrupt(desc) THEN WebCloneWith(r, desc) ELSE IF Val(desc) = Absent THEN r ELSE IF ~IsDataDescriptor(Val(desc)) THEN r ELSE
+  LET cause == WebSerialize([r EXCEPT !.s = desc.s], Val(desc).value) IN IF IsAbrupt(cause) THEN cause ELSE WebCloneEntries(cause, n, <<<<SV("cause"), Val(cause)>>>>)
 WebSerializeOwn(r, n, v) ==
   LET keys == EnumerableOwnProperties(r.s, v, "key") IN
   IF IsAbrupt(keys) THEN WebCloneWith(r, keys) ELSE WebSerializeKeys([r EXCEPT !.s = keys.s], n, v, Val(keys), 1, <<>>)
@@ -116,10 +121,12 @@ WebDeserialize(d, v) ==
                      proto == IF record.kind = "dataView" THEN "DataViewPrototype" ELSE record.slots.name \o "Prototype"
                  IN WebMade(buffer.d, v.at, Alloc(buffer.d.s, MakeObject(Intrinsic(s, proto), record.kind, IF record.kind = "dataView" THEN [record.slots EXCEPT !.buffer = buffer.v] ELSE SealViewSlots(buffer.d.s, record.slots, buffer.v))))
             [] record.kind = "error" ->
-                 LET made == Alloc(s, MakeObject(Intrinsic(s, record.name \o "Prototype"), "error", [data |-> Empty]))
-                     o == O(made.s, made.v)
-                 IN WebMade(d, v.at, [made EXCEPT !.s = IF record.message = Undefined THEN @
-                                                        ELSE SetO(@, made.v, PutProp(o, SV("message"), DataDesc(record.message, TRUE, FALSE, TRUE)))])
+                 LET made == Alloc(s, MakeObject(Intrinsic(s, record.name \o "Prototype"), "error", [data |-> Empty, stackOf |-> record.stackOf]))
+                     told == WebMade(d, v.at, [made EXCEPT !.s = IF record.message = Undefined THEN @
+                                                                 ELSE SetO(@, made.v, PutProp(O(@, made.v), SV("message"), DataDesc(record.message, TRUE, FALSE, TRUE)))])
+                     cause == WebDeserialize(told.d, record.entries[1][2])
+                 IN IF record.entries = <<>> THEN told
+                    ELSE [told EXCEPT !.d = [cause.d EXCEPT !.s = SetO(@, told.v, PutProp(O(@, told.v), record.entries[1][1], DataDesc(cause.v, TRUE, FALSE, TRUE)))]]
             [] record.kind = "map" -> WebDeserializeMap(Make("MapPrototype", "map", [mapData |-> <<>>]), record.entries, 1, <<>>)
             [] record.kind = "set" -> WebDeserializeSet(Make("SetPrototype", "set", [setData |-> <<>>]), record.entries)
             [] record.kind = "array" -> 

@@ -1,14 +1,14 @@
 \* The File System Standard (https://fs.spec.whatwg.org/) for the file systems of an origin's storage buckets, and the Storage Buckets
 \* API (https://wicg.github.io/storage-buckets/). The agent's disk is [nodes, roots]: every entry ever made, and the entry at the root of each bucket. A
 \* bucket's key is [origin, bucket], where bucket is 0 for the default one. An entry is [isDirectory, names, ids, bytes, modified,
-\* version, isGone, lock, holders]: a directory's names and entries in order, or a file's bytes, the time and the count of its changes,
-\* and the kind and pages of its locks.
+\* version, isGone, grant, lock, holders]: a directory's names and entries in order, or a file's bytes, the time and the count of its changes,
+\* and the kind and pages of its locks. The buckets -1 and -2 are Cross-Origin Storage and the user's own disk.
 FsDisk(s) == WebState(s).disk
 SetFsDisk(s, disk) == SetWebState(s, [disk |-> disk])
 FsNode(s, id) == FsDisk(s).nodes[id]
 SetFsNode(s, id, node) == SetFsDisk(s, [FsDisk(s) EXCEPT !.nodes[id] = node])
 FsNew(s, isDirectory) ==
-  [isDirectory |-> isDirectory, names |-> <<>>, ids |-> <<>>, bytes |-> <<>>, modified |-> SystemTime(s), version |-> 0, isGone |-> FALSE, lock |-> "open", holders |-> <<>>]
+  [isDirectory |-> isDirectory, names |-> <<>>, ids |-> <<>>, bytes |-> <<>>, modified |-> SystemTime(s), version |-> 0, isGone |-> FALSE, grant |-> N("prompt"), lock |-> "open", holders |-> <<>>]
 FsAdd(s, node) == LET disk == FsDisk(s) IN [s |-> SetFsDisk(s, [disk EXCEPT !.nodes = Append(@, node)]), v |-> Len(disk.nodes) + 1]
 FsRoot(s, key) ==
   LET made == FsAdd(s, FsNew(s, TRUE)) IN IF key \in DOMAIN FsDisk(s).roots THEN s ELSE SetFsDisk(made.s, [FsDisk(made.s) EXCEPT !.roots = (key :> made.v) @@ @])
@@ -36,7 +36,7 @@ FsRelease(s, id) ==
   LET node == FsNode(s, id)
       at == CHOOSE i \in DOMAIN node.holders : node.holders[i] = s.realmId
       rest == SubSeq(node.holders, 1, at - 1) \o SubSeq(node.holders, at + 1, Len(node.holders))
-  IN SetFsNode(s, id, [node EXCEPT !.holders = rest])
+  IN IF id = 0 THEN s ELSE SetFsNode(s, id, [node EXCEPT !.holders = rest])
 FsSave(s, id, bytes) == SetFsNode(s, id, [FsNode(s, id) EXCEPT !.bytes = bytes, !.modified = SystemTime(s), !.version = @ + 1])
 \* An entry and all below it.
 FsBelow(s, id) == <<id>> \o ConcatMap(FsNode(s, id).ids, LAMBDA inner : FsBelow(s, inner))
@@ -50,9 +50,9 @@ FsQuota == StrToNum(N("10737418240"))
 FsMost == 67108864
 \* Whether a file may grow to a size, a Number, from one that counts already.
 FsHasRoom(s, key, size, from) ==
-  LET bucket == IF key[2] = 0 THEN Absent ELSE WebState(s).buckets[key[2]]
+  LET bucket == IF key[2] <= 0 THEN Absent ELSE WebState(s).buckets[key[2]]
       quota == IF bucket = Absent THEN FsQuota ELSE IF bucket.quota = Absent THEN FsQuota ELSE MathMin2(bucket.quota, FsQuota)
-  IN IF NumLess(NumAdd(size, NumFromInt(FsUsage(s, key) - from)), quota) THEN IF NumLess(NumFromInt(FsMost), size) THEN WebStopWhere("a file over 64 MB") ELSE TRUE ELSE FALSE
+  IN IF key[2] < 0 \/ NumLess(NumAdd(size, NumFromInt(FsUsage(s, key) - from)), quota) THEN IF NumLess(NumFromInt(FsMost), size) THEN WebStopWhere("a file over 64 MB") ELSE TRUE ELSE FALSE
 \* The bytes of a file with others written at a position, which zeros reach.
 FsWritten(old, at, bytes) ==
   LET end == at + Len(bytes) IN
@@ -76,7 +76,7 @@ FsDo(s, task) ==
       Child(state, name, isDirectory) == LET made == FsHandle(state, slots.key, Append(slots.path, name), isDirectory) IN Ok(made.s, made.v)
       id == FsLocate(s, this)
       node == FsNode(s, id)
-      file == WebAlloc(s, "File", [bytes |-> node.bytes, mime |-> <<>>, name |-> Str(slots.path[Len(slots.path)]), modified |-> Num(node.modified), disk |-> <<id, node.version>>])
+      file == WebAlloc(s, "File", [bytes |-> node.bytes, mime |-> IF slots.key[2] = -2 THEN PickType(slots.path[Len(slots.path)]) ELSE <<>>, name |-> Str(slots.path[Len(slots.path)]), modified |-> Num(node.modified), disk |-> <<id, node.version>>])
       lock == FsTake(s, id, IF task.step = "stream" THEN "shared" ELSE "exclusive")
       stream == FsStream(lock, id, slots.key, IF task.step = "stream" /\ task.isKept THEN node.bytes ELSE <<>>)
       access == WebAlloc(lock, "FileSystemSyncAccessHandle", [file |-> id, key |-> slots.key, at |-> 0, isOpen |-> TRUE])
@@ -88,13 +88,20 @@ FsDo(s, task) ==
       base == Slots(s, task.from).path
       isInside == Slots(s, task.from).key = slots.key /\ Len(base) <= Len(slots.path) /\ SubSeq(slots.path, 1, IntegerMin(Len(base), Len(slots.path))) = base
       rest == CreateArrayFromList(s, [i \in 1..(Len(slots.path) - Len(base)) |-> Str(slots.path[Len(base) + i])])
-  IN CASE task.step = "same" -> Ok(s, Bool(FsIsSame(s, this, task.other)))
+      isLocked == slots.key[2] = -2 /\ (task.step \in {"stream", "remove"} \/ (IF task.step = "get" THEN task.isMade ELSE FALSE)) /\ PickState(s, this, N("readwrite")) # N("granted")
+      asked == PickRequest(s, this, N("readwrite"))
+  IN CASE task.step = "query" -> Ok(s, Str(PickState(s, this, task.mode)))
+       [] task.step = "request" -> PickRequest(s, this, task.mode)
+       [] "trove" \in DOMAIN slots /\ task.step # "write" -> TroveDo(s, task)
+       [] task.step = "same" -> Ok(s, Bool(FsIsSame(s, this, task.other)))
        [] task.step = "resolve" -> IF isInside THEN rest ELSE Ok(s, Null)
+       [] isLocked -> IF IsAbrupt(asked) THEN asked ELSE WebThrow(asked.s, "NotAllowedError")
        [] task.step = "write" -> FsWriteChunk(s, this, task.chunk)
        [] task.step = "close" -> Ok(FsRelease(FsSave(s, slots.file, slots.buffer), slots.file), Undefined)
        [] task.step \in {"get", "remove"} /\ ~FsIsName(name) -> ThrowTypeError(s)
        [] id = 0 -> WebThrow(s, "NotFoundError")
        [] task.step = "file" -> Ok(file.s, file.v)
+       [] task.step = "access" /\ slots.key[2] < 0 -> WebThrow(s, "InvalidStateError")
        [] task.step \in {"stream", "access"} /\ lock = Empty -> WebThrow(s, "NoModificationAllowedError")
        [] task.step = "stream" -> Ok(stream.s, stream.v)
        [] task.step = "access" -> Ok(access.s, access.v)

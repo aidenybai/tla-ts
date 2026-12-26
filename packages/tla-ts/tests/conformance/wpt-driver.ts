@@ -60,6 +60,10 @@ interface TurnGiven {
   screenOrientation?: { natural: string; type: string } | null;
 }
 
+interface PickerGiven {
+  fileDialogBehavior: { type: string; paths?: string[] } | null;
+}
+
 interface TestDriverInternal {
   in_automation: boolean;
   click: (element: Element, point: UserPoint) => Promise<void>;
@@ -128,6 +132,7 @@ interface TestDriverInternal {
   ) => Promise<unknown>;
   bidi: {
     permissions: { set_permission: (given: PermissionGiven) => Promise<unknown> };
+    browser: { set_file_dialog_behavior: (given: PickerGiven) => Promise<unknown> };
     emulation: {
       set_geolocation_override: (given: PlaceGiven) => Promise<unknown>;
       set_screen_orientation_override: (given: TurnGiven) => Promise<unknown>;
@@ -274,6 +279,21 @@ declare const test_driver_internal: TestDriverInternal;
     setHost(context, "permission", given.descriptor.name, { state: given.state });
   test_driver_internal.bidi.permissions.set_permission = (given) =>
     test_driver_internal.set_permission(given, null);
+  test_driver_internal.bidi.browser.set_file_dialog_behavior = async (given) => {
+    await setHost(null, "pick", "", {});
+    for (const path of given.fileDialogBehavior?.paths ?? []) {
+      const [place, names] = path.split("?");
+      const root = place.slice(0, place.lastIndexOf("/") + 1);
+      const files =
+        names === undefined ? [place] : names.split("|").map((name) => `${place}/${name}`);
+      for (const file of files) {
+        const bytes = new Uint8Array(await (await fetch(file)).arrayBuffer());
+        await setHost(null, "pick", file.slice(root.length), {
+          state: String.fromCharCode(...bytes),
+        });
+      }
+    }
+  };
   test_driver_internal.bidi.emulation.set_geolocation_override = (given) =>
     setHost(null, "place", given.error?.type ?? (given.coordinates ? "position" : "none"), {
       data: given.coordinates ?? {},

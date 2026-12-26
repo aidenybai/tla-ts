@@ -2,7 +2,7 @@ import { execFileSync, fork } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { isUtf8 } from "node:buffer";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import { basename, dirname, extname, join, relative } from "node:path";
 import { domainToASCII } from "node:url";
@@ -168,6 +168,14 @@ const getSubstitution = (expression: string, url: URL | undefined, path: string,
       .update(`${path} ${variable[1] ?? variable[2] ?? ""}${bound > 1 ? ` ${bound}` : ""}`)
       .digest("hex");
     return digest.replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*$/, "$1-$2-4$3-8$4-$5");
+  }
+  const named = /^fs_path\((.+)\)$/.exec(expression)?.[1];
+  if (named !== undefined) {
+    const file = named.startsWith("/") ? named.slice(1) : join(dirname(path), named);
+    const names = statSync(join(root, file)).isDirectory()
+      ? `?${readdirSync(join(root, file)).join("|")}`
+      : "";
+    return `/${file}${names}`;
   }
   const [name] = expression.split("[");
   const keys = [...expression.matchAll(/\[([^\]]*)\]/g)].map((match) => match[1]);

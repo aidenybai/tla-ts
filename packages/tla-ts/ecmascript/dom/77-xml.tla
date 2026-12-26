@@ -215,7 +215,8 @@ XmlBuildWith(s, parents, events, isPage) ==
             given == SelectSeq(event.attributes, LAMBDA attr : attr.name = N("is"))
             element == WebCreateElement(acc.s, O(acc.s, top).slots.doc, XmlOrNull(event.element.ns), XmlOrNull(event.element.prefix), event.element.local, IF given = <<>> THEN Absent ELSE given[1].value, FALSE, Absent)
             OwnScript(state, node) == isPage /\ WebIsScript(state, node)
-            marked == IF OwnScript(element.s, element.v) THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE]) ELSE element.s
+            marked == IF OwnScript(element.s, element.v) THEN SetSlots(element.s, element.v, [isParserInserted |-> TRUE])
+                      ELSE IF isPage /\ WebIsHtml(element.s, element.v, {N("link"), N("style")}) THEN SetSlots(element.s, element.v, [madeBy |-> doc]) ELSE element.s
             named == WebFold(LAMBDA state, attr : WebAppendAttr(state, element.v, WebAttr(XmlOrNull(attr.ns), XmlOrNull(attr.prefix), attr.local, attr.value)), marked, event.attributes)
             node == CASE event.k = "text" -> WebNewText(acc.s, doc, event.text)
                       [] event.k = "comment" -> WebNewNode(acc.s, "Comment", doc, [data |-> event.text])

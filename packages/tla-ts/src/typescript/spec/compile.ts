@@ -7605,6 +7605,8 @@ export const compileToJsTla = (
           "CONSTANT BottomFrames <- WebBottomFrames",
           ...(viewed.has("CallDepthLimit") ? ["CONSTANT CallDepthLimit <- WebCallDepth"] : []),
           "CONSTANT WalkUnshown <- WebWalkUnshown",
+          "CONSTANT UnknownLocation <- WebUnknownLocation",
+          ...(viewed.has("TraceAt") ? ["CONSTANT WebTraceAt <- TraceAt"] : []),
           "CONSTANT UnknownStackName <- WebUnknownStackName",
           ...(viewed.has("StackHeader") ? ["CONSTANT StackHeader <- WebStackHeader"] : []),
         ]

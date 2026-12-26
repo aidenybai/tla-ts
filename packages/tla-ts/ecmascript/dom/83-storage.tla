@@ -17,7 +17,7 @@ StoragePartition(s) ==
 \* The site of an origin (HTML §7.1.1), as code units.
 StorageSite(origin) ==
   LET labels == WebSplitOn(WebUrlPart(origin.host), 46) IN
-  IF origin.scheme = N("opaque") THEN WebWriteUrl(origin) ELSE origin.scheme \o <<58>> \o JoinUnits(SubSeq(labels, IF Len(labels) < 2 THEN 1 ELSE Len(labels) - 1, Len(labels)), <<46>>)
+  IF origin.scheme = N("opaque") THEN WebWriteUrl(origin) ELSE IF LanOfAddress(WebUrlPart(origin.host)) # Absent THEN origin.scheme \o <<58>> \o WebUrlPart(origin.host) ELSE origin.scheme \o <<58>> \o JoinUnits(SubSeq(labels, IF Len(labels) < 2 THEN 1 ELSE Len(labels) - 1, Len(labels)), <<46>>)
 StorageIsNear(s, id) ==
   LET container == WebPageAt(s, id).container IN
   IF container = Null THEN TRUE ELSE LET parent == WebPageOfNode(s, container) IN WebSameSite(WebOriginUrl(s), WebOriginUrl(EnterRealm(s, parent))) /\ StorageIsNear(s, parent)
@@ -93,14 +93,14 @@ StorageEvent_initStorageEvent(s, this, a) ==
 
 \* QuotaExceededError (Web IDL §2.8.2).
 WebThrowQuota(s, quota, requested) ==
-  LET made == WebAlloc(s, "QuotaExceededError", [name |-> N("QuotaExceededError"), message |-> N("The quota has been exceeded."), quota |-> quota, requested |-> requested]) IN ThrowValue(made.s, made.v)
+  LET made == WebAlloc(s, "QuotaExceededError", [name |-> N("QuotaExceededError"), message |-> N("The quota has been exceeded."), quota |-> quota, requested |-> requested, trace |-> WebTraceAt(s, <<>>)]) IN ThrowValue(made.s, made.v)
 QuotaExceededError_new(s, this, a) ==
   LET Given(key) == IF key \in DOMAIN a[2] THEN a[2][key] ELSE Null
       quota == Given("quota")
       requested == Given("requested")
       IsBelow(v, least) == IF v = Null \/ least = Null THEN FALSE ELSE NumLess(v.value, least.value)
   IN IF IsBelow(quota, IntV(0)) \/ IsBelow(requested, IntV(0)) \/ IsBelow(requested, quota) THEN ThrowError(s, "RangeError")
-     ELSE Ok(SetSlots(s, this, [name |-> N("QuotaExceededError"), message |-> a[1].value, quota |-> quota, requested |-> requested]), this)
+     ELSE Ok(SetSlots(s, this, [name |-> N("QuotaExceededError"), message |-> a[1].value, quota |-> quota, requested |-> requested, trace |-> WebTraceAt(s, <<>>)]), this)
 QuotaExceededError_get_quota(s, this) == Ok(s, O(s, this).slots.quota)
 QuotaExceededError_get_requested(s, this) == Ok(s, O(s, this).slots.requested)
 
