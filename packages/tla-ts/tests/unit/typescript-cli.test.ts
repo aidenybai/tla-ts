@@ -1595,7 +1595,9 @@ export const right = (size: 1 | 2): Right => ({ left: size, size }) as unknown a
       expect(result.stdout).toContain(
         '"right returns an object whose left is 1, outside its declared return type Right"',
       );
-      expect(result.stdout).not.toContain("left returns");
+      expect(result.stdout).toContain(
+        '"left returns an object whose right.left.right is 1, outside its declared return type Left"',
+      );
     });
 
     it("checks a type predicate next to a state variable named TypeTerm", () => {
