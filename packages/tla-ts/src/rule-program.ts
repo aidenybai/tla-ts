@@ -665,6 +665,7 @@ class RuleCompiler {
   moved: Set<number>;
   isTrusting: boolean;
   isUncertain: boolean;
+  isIncomplete: boolean;
   isReachable: boolean;
   placed: number;
   named: Set<number>;
@@ -700,6 +701,7 @@ class RuleCompiler {
     this.moved = new Set();
     this.isTrusting = false;
     this.isUncertain = false;
+    this.isIncomplete = false;
     this.isReachable = true;
     this.placed = -1;
     this.named = new Set();
@@ -712,6 +714,7 @@ class RuleCompiler {
         this.start();
         this.compileStatements(this.statements);
         this.add(Operation.Return, this.getWord(1));
+        if (this.isIncomplete) continue;
         return {
           code: simplifyJumps(this.code),
           registers: this.registers,
@@ -725,7 +728,8 @@ class RuleCompiler {
           hashTables: this.scope.hashTables,
         };
       } catch (error) {
-        if (!(error instanceof Restart)) throw error;
+        const isRetried = this.isIncomplete && error instanceof UnsupportedRule;
+        if (!(error instanceof Restart) && !isRetried) throw error;
       }
     }
     throw new UnsupportedRule("restarts");
@@ -760,6 +764,7 @@ class RuleCompiler {
     this.moved = new Set();
     this.isTrusting = false;
     this.isUncertain = false;
+    this.isIncomplete = false;
     this.isReachable = true;
     this.placed = -1;
     this.named = new Set();
@@ -777,13 +782,25 @@ class RuleCompiler {
     this.scopes = [names, new Map([["t", this.declare(this.statements)]])];
   }
 
-  restartWith(node: object): never {
-    if (this.dynamic.has(node)) throw new UnsupportedRule("path");
+  addDynamic(node: object) {
+    if (this.dynamic.has(node) && !this.isIncomplete) throw new UnsupportedRule("path");
     this.dynamic.add(node);
-    throw new Restart();
+    this.isIncomplete = true;
+  }
+
+  makeDynamic(variable: Variable) {
+    this.addDynamic(variable.node);
+    const value = variable.isStale ? undefined : variable.value;
+    variable.register = this.getNamedRegister();
+    variable.reference = this.getReference();
+    variable.value = undefined;
+    variable.isStale = false;
+    if (this.boxed.has(variable.node)) variable.shape = MIXED;
+    if (value !== undefined) this.write(variable, value);
   }
 
   restartBoxed(node: object): never {
+    if (this.isIncomplete) throw new Restart();
     if (this.boxed.has(node)) throw new UnsupportedRule("mixed values");
     this.boxed.add(node);
     throw new Restart();
@@ -946,7 +963,10 @@ class RuleCompiler {
       };
     }
     if (variable.isLazy) throw new UnsupportedRule("lazy value");
-    if (variable.isStale) this.restartWith(variable.node);
+    if (variable.isStale) {
+      this.makeDynamic(variable);
+      return this.read(name);
+    }
     return variable.value ?? { kind: "constant", value: undefined };
   }
 
@@ -1213,10 +1233,19 @@ class RuleCompiler {
   unroll(statement: RuleStatement & { kind: "for" }) {
     const exit = this.createLabel();
     for (let turn = 0; ; turn++) {
-      if (turn > MAXIMUM_TURNS) this.restartWith(statement);
+      if (turn > MAXIMUM_TURNS) {
+        this.addDynamic(statement);
+        this.compileLoop(statement);
+        return;
+      }
       if (statement.test !== undefined) {
         const test = this.getTest(statement.test);
-        if (!test.isKnown) this.restartWith(statement);
+        if (!test.isKnown) {
+          this.addDynamic(statement);
+          this.place(test.pass);
+          this.compileLoop(statement);
+          return;
+        }
         this.place(test.pass);
         if (!this.isReachable) {
           this.place(test.fail);
@@ -1254,7 +1283,7 @@ class RuleCompiler {
   compileLoop(statement: RuleStatement & { kind: "for" }) {
     for (const name of getAssigned(statement.test, statement.step, statement.body)) {
       const variable = this.scopes.findLast((scope) => scope.has(name))?.get(name);
-      if (variable !== undefined && variable.register === -1) this.restartWith(variable.node);
+      if (variable !== undefined && variable.register === -1) this.makeDynamic(variable);
     }
     const bitLoop = getBitLoop(statement);
     if (bitLoop !== undefined) {
@@ -1450,7 +1479,7 @@ class RuleCompiler {
     this.scopes = value.scopes;
     for (const name of getAssigned(definition.body)) {
       const variable = this.scopes.findLast((scope) => scope.has(name))?.get(name);
-      if (variable !== undefined && variable.register === -1) this.restartWith(variable.node);
+      if (variable !== undefined && variable.register === -1) this.makeDynamic(variable);
     }
     const nodes = this.recursive.get(definition)?.parameters ?? [];
     const exit: Exit = {
@@ -2655,7 +2684,7 @@ class RuleCompiler {
 
   getPinned(name: string) {
     const variable = this.find(name);
-    if (variable.register === -1) this.restartWith(variable.node);
+    if (variable.register === -1) this.makeDynamic(variable);
     return variable.register;
   }
 
