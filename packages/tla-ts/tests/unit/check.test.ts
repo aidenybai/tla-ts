@@ -16540,6 +16540,71 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ]);
   });
 
+  it.each<[string, string[]]>([
+    [
+      "[{1} -> {q \\in SUBSET (x..1) : q # {7}}]",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 28 to line 5, col 67 of module M: 1:13",
+        "|line 5, col 29 to line 5, col 31 of module M: 1",
+        "|line 5, col 36 to line 5, col 66 of module M: 1:5",
+        "||line 5, col 59 to line 5, col 65 of module M: 5",
+        "||line 5, col 43 to line 5, col 55 of module M: 1",
+        "line 5, col 72 to line 5, col 116 of module M: 1",
+        "|line 5, col 72 to line 5, col 79 of module M: 1",
+        "|line 5, col 84 to line 5, col 116 of module M: 1",
+        "||line 5, col 84 to line 5, col 112 of module M: 1",
+        "|||line 5, col 96 to line 5, col 111 of module M: 1:8",
+        "||||line 5, col 107 to line 5, col 110 of module M: 4",
+        "||||line 5, col 103 to line 5, col 103 of module M: 1",
+      ],
+    ],
+    [
+      "[a : {q \\in SUBSET (x..1) : q # {7}}]",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 28 to line 5, col 64 of module M: 1:13",
+        "|line 5, col 33 to line 5, col 63 of module M: 1:5",
+        "||line 5, col 56 to line 5, col 62 of module M: 5",
+        "||line 5, col 40 to line 5, col 52 of module M: 1",
+        "line 5, col 69 to line 5, col 113 of module M: 1",
+        "|line 5, col 69 to line 5, col 76 of module M: 1",
+        "|line 5, col 81 to line 5, col 113 of module M: 1",
+        "||line 5, col 81 to line 5, col 109 of module M: 1",
+        "|||line 5, col 93 to line 5, col 108 of module M: 1:8",
+        "||||line 5, col 104 to line 5, col 107 of module M: 4",
+        "||||line 5, col 100 to line 5, col 100 of module M: 1",
+      ],
+    ],
+    [
+      "{1} \\X {q \\in SUBSET (x..1) : q # {7}}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 28 to line 5, col 65 of module M: 1:17",
+        "|line 5, col 28 to line 5, col 30 of module M: 1:2",
+        "|line 5, col 35 to line 5, col 65 of module M: 1:6",
+        "||line 5, col 58 to line 5, col 64 of module M: 6",
+        "||line 5, col 42 to line 5, col 54 of module M: 1",
+        "line 5, col 70 to line 5, col 114 of module M: 1",
+        "|line 5, col 70 to line 5, col 77 of module M: 1",
+        "|line 5, col 82 to line 5, col 114 of module M: 1",
+        "||line 5, col 82 to line 5, col 110 of module M: 1",
+        "|||line 5, col 94 to line 5, col 109 of module M: 1:8",
+        "||||line 5, col 105 to line 5, col 108 of module M: 4",
+        "||||line 5, col 101 to line 5, col 101 of module M: 1",
+      ],
+    ],
+  ])(
+    "filters the kept elements of %s without testing its inner filter again",
+    async (set, lines) => {
+      expect(
+        await getNextCoverageLines(
+          `x' = 0 /\\ LET S == ${set} IN S # {77} /\\ Cardinality({w \\in S : TRUE}) = 4`,
+        ),
+      ).toEqual(lines);
+    },
+  );
+
   it("charges the conversion of a lazy function's EXCEPT copy in the replay, since the copy keeps the cost model that TLC's FcnLambdaValue#takeExcept drops", async () => {
     expect(
       await getNextCoverageLines(

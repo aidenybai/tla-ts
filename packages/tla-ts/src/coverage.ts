@@ -1516,7 +1516,11 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
       ? undefined
       : createProductSetEnumerator(coverage, set, undefined);
   }
-  return createListEnumerator(coverage, node, getCardinality(set));
+  return createListEnumerator(
+    coverage,
+    node,
+    set.enumerated?.elements.length ?? getCardinality(set),
+  );
 };
 
 const getKnownSize = (set: Value): number | undefined => {
