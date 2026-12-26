@@ -3284,8 +3284,7 @@ export const read = (box: Box): number => {
 
     it("marks the values of a required parameter where an optional one takes values that it can't list", () => {
       const checks = runModel(
-        `interface Log { write(text: string): void }
-export const read = (value: [] | { a?: 1 }, log?: Log): number => {
+        `export const read = (value: [] | { a?: 1 }, ratio?: 0.5): number => {
   if (!Array.isArray(value)) throw new Error("read");
   return 0;
 };
@@ -3297,7 +3296,7 @@ export const read = (value: [] | { a?: 1 }, log?: Log): number => {
       expect(checks.result.status).toBe(10);
       expect(checks.result.stdout).toContain('"read throws: read"');
       expect(checks.result.stdout).toContain(
-        "tla-ts calls read without log: its parameter log is an object with methods, whose values tla-ts can't list\n",
+        "tla-ts calls read without ratio: its parameter ratio takes values it can't list: 0.5 isn't an integer, and tla-ts lists only integers\n",
       );
     });
 
