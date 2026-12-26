@@ -284,15 +284,12 @@ describe("-checkTypes", () => {
     });
   });
 
-  it.each(
-    [
-      ["right", "wrong"],
-      ["wrong", "right"],
-    ].flatMap(([first, second]) => [
-      ["async ", first, second],
-      ["", first, second],
-    ]),
-  )(
+  it.each([
+    ["async ", "right", "wrong"],
+    ["async ", "wrong", "right"],
+    ["", "right", "wrong"],
+    ["", "wrong", "right"],
+  ])(
     "checks two %sfunctions that return one pending promise, the %s one and then the %s one",
     (keyword, first, second) => {
       const directory = writeModel(
