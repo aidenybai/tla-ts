@@ -916,7 +916,14 @@ LayoutKept(s, doc) ==
      ELSE [s |-> SetWebState(made.s, [layouts |-> (doc :> laid) @@ WebState(made.s).layouts])] @@ laid
 \* Styles in a container can depend on its size, which doesn't depend on them. So a page with containers is laid out once for each depth
 \* that they're nested, with the ones whose size isn't known yet empty.
-LayoutOf(s, doc) == LayoutRound(MotionStyled(s, doc), doc, <<>>)
+LayoutOf(s, doc) ==
+  LET laid == LayoutRound(MotionStyled(s, doc), doc, <<>>)
+      settled == SnapSettle(laid, doc)
+      done == IF settled.isMoved THEN LayoutRound(MotionStyled(settled.s, doc), doc, <<>>) ELSE [laid EXCEPT !.s = settled.s]
+      stood == IF StandIsNew(done.s, doc) THEN StandNote(done, doc) ELSE done.s
+      kept == [done EXCEPT !.s = stood]
+  IN IF doc \in WebState(done.s).styled /\ doc \notin WebState(stood).styled THEN LayoutRound(MotionStyled(stood, doc), doc, <<>>)
+     ELSE IF (doc \notin WebState(stood).snaps /\ ~WebState(stood).hasSnaps) \/ doc \in WebState(stood).settled THEN kept ELSE [kept EXCEPT !.s = SetWebState(@, [settled |-> WebState(@).settled \cup {doc}])]
 LayoutRound(s, doc, sizes) ==
   LET laid == LayoutSized(s, doc, sizes)
       open == IF laid.cx = Absent THEN {} ELSE laid.cx.open

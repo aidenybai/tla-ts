@@ -33,6 +33,14 @@ WebIsFocusable(s, element) ==
                     [] OTHER -> WebIsEditingHost(s, element)
   IN (isIndexed \/ isNative) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebIsRendered(s, element)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
 FocusIsVisible(s, element) == LET ready == CssReady(s, element) IN CssComputed(ready.s, ready.cx, LayoutTarget(element), N("visibility")) = N("visible")
+\* Whether an element has a region that a user can scroll, which only a script or a driver focuses (§6.6.2).
+FocusScrolls(s, element) ==
+  LET ready == CssReady(s, element)
+      Asks(name) == CssComputed(ready.s, ready.cx, LayoutTarget(element), name) \in {N("auto"), N("scroll")}
+      got == ViewOf(s, element)
+      own == SelectSeq(got.own, LAMBDA one : one.k = "box")
+  IN IF ~WebIsRendered(s, element) \/ WebIsInert(s, element) THEN FALSE ELSE IF ~(Asks(N("overflow-x")) \/ Asks(N("overflow-y"))) THEN FALSE
+     ELSE IF own = <<>> THEN FALSE ELSE own[1].range[1] # own[1].range[3] \/ own[1].range[2] # own[1].range[4]
 \* The focusable area of an element (§6.6.4), which a shadow host may delegate, or Null.
 WebDelegates(s, element) == LET shadow == WebShadowOf(s, element) IN shadow # Null /\ O(s, shadow).slots.delegates = True
 WebFocusArea(s, element) ==
@@ -118,13 +126,13 @@ FocusMay(s, id) == id = 0 \/ (IF id = 0 THEN TRUE ELSE UserIsActive(s, id) \/ Po
 HTMLOrSVGOrMathMLElement_focus(s, this, a) ==
   IF FocusMay(s, WebPageOfNode(s, this)) THEN WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, this, a)) ELSE Ok(s, Undefined)
 WebFocusOn(s, this, a) ==
-  LET area == IF WebIsActive(s, WebRootHost(s, this)) THEN WebFocusArea(s, this) ELSE Null
+  LET area == IF WebIsActive(s, WebRootHost(s, this)) THEN IF WebFocusArea(s, this) # Null \/ WebDelegates(s, this) THEN WebFocusArea(s, this) ELSE IF FocusScrolls(s, this) THEN this ELSE Null ELSE Null
       now == WebPage(s).focused
       isShown == IF "focusVisible" \in DOMAIN a[1] THEN a[1]["focusVisible"] # False ELSE now = Null \/ WebState(s).isFocusShown \/ EditIsText(s, area) \/ WebIsEditingHost(s, area)
       frame == IF area = Null THEN 0 ELSE WebFrameOf(s, area)
       noted == SetWebPage(SetWebState(s, [isFocusShown |-> isShown]), [startAt |-> area])
       isStill == IF "preventScroll" \in DOMAIN a[1] THEN a[1]["preventScroll"] = True ELSE FALSE
-      Shown(state) == IF isStill \/ WebPage(state).focused # area THEN state ELSE ViewShow(state, area, [block |-> "nearest", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s
+      Shown(state) == IF isStill \/ WebPage(state).focused # area THEN state ELSE ViewShow(state, area, [block |-> "center", inline |-> "center", behavior |-> N("auto"), isNearest |-> FALSE]).s
   IN Ok(IF area = Null THEN s ELSE IF area = now /\ frame = 0 THEN Shown(s) ELSE IF frame # 0 THEN WebInPage(noted, frame, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE WebFocusSelects(Shown(WebMoveFocus(noted, area)), area), Undefined)
 \* Where the selection goes as a script focuses what takes text: before a text control, or to the start of an editing host's text.
 WebFocusSelects(s, area) ==
@@ -153,7 +161,7 @@ Document_hasFocus(s, this, a) ==
   LET id == WebPageOf(s, this) IN Ok(s, Bool(id # 0 /\ WebIsActive(s, this) /\ (\E entry \in Range(FocusNow(s, WebState(s).front)) : entry.id = id)))
 \* What focus fixes up in a frame: a page whose focused element can't have the focus any longer loses it, which no event tells of (HTML §6.6.4).
 FocusFixed(s) ==
-  LET IsLost(id) == LET page == WebPageAt(s, id) IN IF page.isClosed \/ page.focused = Null THEN FALSE ELSE ~WebIsFocusable(s, page.focused) /\ ~FocusIsSummed(s, page.focused)
+  LET IsLost(id) == LET page == WebPageAt(s, id) IN IF page.isClosed \/ page.focused = Null THEN FALSE ELSE ~WebIsFocusable(s, page.focused) /\ ~FocusIsSummed(s, page.focused) /\ ~FocusScrolls(s, page.focused)
       lost == SelectSeq([id \in DOMAIN s.realms |-> id] \o <<>>, IsLost)
   IN IF WebState(s).isFocusing THEN WebFold(LAMBDA acc, id : SetWebPageAt(acc, id, [focused |-> Null]), s, lost) ELSE s
 \* The focus of a page whose focused element left it, which no event tells of.

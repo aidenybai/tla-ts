@@ -9,7 +9,7 @@ HeldSave(s, isGoing) ==
       nodes == IF isGoing THEN <<doc>> ELSE HeldNodes(s, doc)
       place == SelectSeq([i \in DOMAIN nodes |-> <<IF nodes[i] = doc THEN Null ELSE nodes[i], WebSlotOr(s, nodes[i], "scroll", <<0, 0>>)>>] \o <<>>, LAMBDA one : one[2] # <<0, 0>>)
   IN IF WebPage(s).isInitial \/ entries[at].place = place \/ (place = <<>> /\ ~WebPage(s).isLoaded) THEN s ELSE NoteWebPage(s, [entries |-> [entries EXCEPT ![at].place = place], entry |-> at])
-HeldTo(s, node, position) == ViewScroll(s, node, LAMBDA now : position[1], LAMBDA now : position[2], N("instant")).s
+HeldTo(s, node, position) == ViewScroll(s, node, LAMBDA now : position[1], LAMBDA now : position[2], N("instant"), "end").s
 HeldRestore(s) ==
   LET doc == WebPage(s).document
       place == IF NavEntry(s).place = Absent THEN <<>> ELSE NavEntry(s).place

@@ -16,7 +16,8 @@ FocusFlat(s, elements) ==
   LET index == [i \in DOMAIN elements |-> NumToInt(WebTabIndex(s, elements[i]))] \o <<>>
       above == SortNumbers({index[i] : i \in {k \in DOMAIN index : index[k] > 0}})
       Of(n) == ConcatMap([i \in DOMAIN elements |-> i] \o <<>>, LAMBDA i : IF index[i] = n THEN <<elements[i]>> ELSE <<>>)
-      IsArea(element) == ~WebDelegates(s, element) /\ (WebIsFocusable(s, element) \/ FocusIsSummed(s, element))
+      IsMuted(element) == WebIsHtml(s, element, {N("dialog")}) /\ WebAttrOrAbsent(s, element, N("tabindex")) = Absent /\ ~WebIsEditingHost(s, element)
+      IsArea(element) == ~WebDelegates(s, element) /\ ~IsMuted(element) /\ (WebIsFocusable(s, element) \/ FocusIsSummed(s, element))
   IN ConcatMap(ConcatMap(above, Of) \o Of(0), LAMBDA element : (IF IsArea(element) THEN <<element>> ELSE <<>>) \o FocusInner(s, element))
 FocusOrder(s, doc) == FocusFlat(s, FocusWalk(s, WebChildren(s, doc)))
 \* The first or the last area after a start, or that of the whole document where the start is Null. It is [id, area], whose area is Null where

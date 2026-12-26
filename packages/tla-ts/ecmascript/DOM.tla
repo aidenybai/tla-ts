@@ -3757,6 +3757,7 @@ RECURSIVE WebIsInertUnder(_, _, _)
 RECURSIVE WebIsEditingHost(_, _)
 RECURSIVE WebIsFocusable(_, _)
 RECURSIVE FocusIsVisible(_, _)
+RECURSIVE FocusScrolls(_, _)
 RECURSIVE WebDelegates(_, _)
 RECURSIVE WebFocusArea(_, _)
 RECURSIVE WebFocusDelegate(_, _)
@@ -6338,9 +6339,10 @@ RECURSIVE ViewResult(_, _)
 RECURSIVE ViewAnswer(_)
 RECURSIVE ViewScrolled(_)
 RECURSIVE ViewHalt(_, _)
-RECURSIVE ViewMove(_, _, _, _, _, _)
+RECURSIVE ViewGlides(_, _, _, _)
+RECURSIVE ViewMove(_, _, _, _, _, _, _, _)
 RECURSIVE ViewFrameOf(_, _)
-RECURSIVE ViewTell(_, _, _, _, _)
+RECURSIVE ViewTell(_, _, _, _)
 RECURSIVE ViewRunTask(_, _)
 RECURSIVE ViewGlide(_, _, _)
 RECURSIVE ViewTargetOf(_, _)
@@ -6373,6 +6375,44 @@ RECURSIVE ViewRevealFrame(_, _, _, _)
 RECURSIVE Element_scrollIntoView(_, _, _)
 RECURSIVE ViewShow(_, _, _)
 RECURSIVE ViewShowWithin(_, _, _, _)
+RECURSIVE SnapIsTall(_)
+RECURSIVE SnapIsBack(_, _)
+RECURSIVE SnapWords(_, _)
+RECURSIVE SnapIsMarked(_, _)
+RECURSIVE SnapHolder(_, _, _)
+RECURSIVE SnapWithin(_, _, _)
+RECURSIVE SnapRect(_, _, _)
+RECURSIVE SnapPort(_, _)
+RECURSIVE SnapNear(_, _)
+RECURSIVE SnapPortOf(_, _, _)
+RECURSIVE SnapMarks(_)
+RECURSIVE SnapIsSeen(_, _, _, _)
+RECURSIVE SnapFar(_, _)
+RECURSIVE SnapIsWithin(_, _, _)
+RECURSIVE SnapChoices(_, _, _)
+RECURSIVE SnapNearest(_, _)
+RECURSIVE SnapPick(_, _, _, _, _)
+RECURSIVE SnapAim(_, _, _)
+RECURSIVE SnapAligned(_, _)
+RECURSIVE SnapIsBefore(_, _, _)
+RECURSIVE SnapTargets(_, _, _)
+RECURSIVE SnapAgain(_, _, _, _)
+RECURSIVE SnapNoted(_, _, _, _, _, _)
+RECURSIVE SnapEventFields(_, _, _, _)
+RECURSIVE SnapStart(_, _)
+RECURSIVE SnapSettle(_, _)
+RECURSIVE SnapWatch(_, _)
+RECURSIVE SnapNoticed(_, _)
+RECURSIVE SnapLook(_)
+RECURSIVE SnapTo(_, _, _, _, _)
+RECURSIVE StandWords(_, _)
+RECURSIVE StandSides(_, _)
+RECURSIVE StandFacts(_, _)
+RECURSIVE StandNote(_, _)
+RECURSIVE StandIsNew(_, _)
+RECURSIVE StandLook(_)
+RECURSIVE StandHeaded(_, _, _, _)
+RECURSIVE StandQuery(_, _, _, _)
 RECURSIVE TextPut(_, _)
 RECURSIVE TextFlush(_)
 RECURSIVE TextLines(_, _)
@@ -6441,6 +6481,7 @@ RECURSIVE ViewSticksTo(_, _)
 RECURSIVE ViewUsed(_, _, _, _)
 RECURSIVE ViewOffsetParent(_, _, _)
 RECURSIVE HTMLElement_get_offsetParent(_, _)
+RECURSIVE ViewScrolledBy(_, _, _, _)
 RECURSIVE ViewOffset(_, _, _)
 RECURSIVE HTMLElement_get_offsetLeft(_, _)
 RECURSIVE HTMLElement_get_offsetTop(_, _)
@@ -6843,6 +6884,7 @@ RECURSIVE UserCaret(_, _, _)
 RECURSIVE UserIsUnselectable(_, _, _)
 RECURSIVE UserWheel(_, _, _)
 RECURSIVE UserScroll(_, _, _, _)
+RECURSIVE UserLifted(_, _, _)
 RECURSIVE UserPanned(_)
 RECURSIVE UserScrollBy(_, _, _, _, _)
 RECURSIVE EditIsText(_, _)
@@ -17058,8 +17100,8 @@ DomRealmMembers ==
      WebG("WebDocumentPrototype", SV("onoverscrollchanging"), "WebDocument", "get onoverscrollchanging", "set onoverscrollchanging", TRUE),
      WebG("WebDocumentPrototype", SV("onoverscrollend"), "WebDocument", "get onoverscrollend", "set onoverscrollend", TRUE),
      WebG("WebDocumentPrototype", SV("onoverscrollcancel"), "WebDocument", "get onoverscrollcancel", "set onoverscrollcancel", TRUE),
-     WebG("WebDocumentPrototype", SV("onsnapchanged"), "WebDocument", "get onsnapchanged", "set onsnapchanged", TRUE),
-     WebG("WebDocumentPrototype", SV("onsnapchanging"), "WebDocument", "get onsnapchanging", "set onsnapchanging", TRUE),
+     WebG("WebDocumentPrototype", SV("onscrollsnapchange"), "WebDocument", "get onscrollsnapchange", "set onscrollsnapchange", TRUE),
+     WebG("WebDocumentPrototype", SV("onscrollsnapchanging"), "WebDocument", "get onscrollsnapchanging", "set onscrollsnapchanging", TRUE),
      WebG("WebDocumentPrototype", SV("ontransitionrun"), "WebDocument", "get ontransitionrun", "set ontransitionrun", TRUE),
      WebG("WebDocumentPrototype", SV("ontransitionstart"), "WebDocument", "get ontransitionstart", "set ontransitionstart", TRUE),
      WebG("WebDocumentPrototype", SV("ontransitionend"), "WebDocument", "get ontransitionend", "set ontransitionend", TRUE),
@@ -18161,8 +18203,8 @@ DomRealmMembers ==
      WebG("WebHTMLElementPrototype", SV("onoverscrollchanging"), "WebHTMLElement", "get onoverscrollchanging", "set onoverscrollchanging", TRUE),
      WebG("WebHTMLElementPrototype", SV("onoverscrollend"), "WebHTMLElement", "get onoverscrollend", "set onoverscrollend", TRUE),
      WebG("WebHTMLElementPrototype", SV("onoverscrollcancel"), "WebHTMLElement", "get onoverscrollcancel", "set onoverscrollcancel", TRUE),
-     WebG("WebHTMLElementPrototype", SV("onsnapchanged"), "WebHTMLElement", "get onsnapchanged", "set onsnapchanged", TRUE),
-     WebG("WebHTMLElementPrototype", SV("onsnapchanging"), "WebHTMLElement", "get onsnapchanging", "set onsnapchanging", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onscrollsnapchange"), "WebHTMLElement", "get onscrollsnapchange", "set onscrollsnapchange", TRUE),
+     WebG("WebHTMLElementPrototype", SV("onscrollsnapchanging"), "WebHTMLElement", "get onscrollsnapchanging", "set onscrollsnapchanging", TRUE),
      WebG("WebHTMLElementPrototype", SV("ontransitionrun"), "WebHTMLElement", "get ontransitionrun", "set ontransitionrun", TRUE),
      WebG("WebHTMLElementPrototype", SV("ontransitionstart"), "WebHTMLElement", "get ontransitionstart", "set ontransitionstart", TRUE),
      WebG("WebHTMLElementPrototype", SV("ontransitionend"), "WebHTMLElement", "get ontransitionend", "set ontransitionend", TRUE),
@@ -19564,8 +19606,8 @@ DomRealmMembers ==
      WebG("WebMathMLElementPrototype", SV("onoverscrollchanging"), "WebMathMLElement", "get onoverscrollchanging", "set onoverscrollchanging", TRUE),
      WebG("WebMathMLElementPrototype", SV("onoverscrollend"), "WebMathMLElement", "get onoverscrollend", "set onoverscrollend", TRUE),
      WebG("WebMathMLElementPrototype", SV("onoverscrollcancel"), "WebMathMLElement", "get onoverscrollcancel", "set onoverscrollcancel", TRUE),
-     WebG("WebMathMLElementPrototype", SV("onsnapchanged"), "WebMathMLElement", "get onsnapchanged", "set onsnapchanged", TRUE),
-     WebG("WebMathMLElementPrototype", SV("onsnapchanging"), "WebMathMLElement", "get onsnapchanging", "set onsnapchanging", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onscrollsnapchange"), "WebMathMLElement", "get onscrollsnapchange", "set onscrollsnapchange", TRUE),
+     WebG("WebMathMLElementPrototype", SV("onscrollsnapchanging"), "WebMathMLElement", "get onscrollsnapchanging", "set onscrollsnapchanging", TRUE),
      WebG("WebMathMLElementPrototype", SV("ontransitionrun"), "WebMathMLElement", "get ontransitionrun", "set ontransitionrun", TRUE),
      WebG("WebMathMLElementPrototype", SV("ontransitionstart"), "WebMathMLElement", "get ontransitionstart", "set ontransitionstart", TRUE),
      WebG("WebMathMLElementPrototype", SV("ontransitionend"), "WebMathMLElement", "get ontransitionend", "set ontransitionend", TRUE),
@@ -20925,8 +20967,8 @@ DomRealmMembers ==
      WebG("WebSVGElementPrototype", SV("onoverscrollchanging"), "WebSVGElement", "get onoverscrollchanging", "set onoverscrollchanging", TRUE),
      WebG("WebSVGElementPrototype", SV("onoverscrollend"), "WebSVGElement", "get onoverscrollend", "set onoverscrollend", TRUE),
      WebG("WebSVGElementPrototype", SV("onoverscrollcancel"), "WebSVGElement", "get onoverscrollcancel", "set onoverscrollcancel", TRUE),
-     WebG("WebSVGElementPrototype", SV("onsnapchanged"), "WebSVGElement", "get onsnapchanged", "set onsnapchanged", TRUE),
-     WebG("WebSVGElementPrototype", SV("onsnapchanging"), "WebSVGElement", "get onsnapchanging", "set onsnapchanging", TRUE),
+     WebG("WebSVGElementPrototype", SV("onscrollsnapchange"), "WebSVGElement", "get onscrollsnapchange", "set onscrollsnapchange", TRUE),
+     WebG("WebSVGElementPrototype", SV("onscrollsnapchanging"), "WebSVGElement", "get onscrollsnapchanging", "set onscrollsnapchanging", TRUE),
      WebG("WebSVGElementPrototype", SV("ontransitionrun"), "WebSVGElement", "get ontransitionrun", "set ontransitionrun", TRUE),
      WebG("WebSVGElementPrototype", SV("ontransitionstart"), "WebSVGElement", "get ontransitionstart", "set ontransitionstart", TRUE),
      WebG("WebSVGElementPrototype", SV("ontransitionend"), "WebSVGElement", "get ontransitionend", "set ontransitionend", TRUE),
@@ -25070,8 +25112,8 @@ DomRealmMembers ==
      WebG("GlobalObject", SV("onoverscrollchanging"), "WebWindow", "get onoverscrollchanging", "set onoverscrollchanging", TRUE),
      WebG("GlobalObject", SV("onoverscrollend"), "WebWindow", "get onoverscrollend", "set onoverscrollend", TRUE),
      WebG("GlobalObject", SV("onoverscrollcancel"), "WebWindow", "get onoverscrollcancel", "set onoverscrollcancel", TRUE),
-     WebG("GlobalObject", SV("onsnapchanged"), "WebWindow", "get onsnapchanged", "set onsnapchanged", TRUE),
-     WebG("GlobalObject", SV("onsnapchanging"), "WebWindow", "get onsnapchanging", "set onsnapchanging", TRUE),
+     WebG("GlobalObject", SV("onscrollsnapchange"), "WebWindow", "get onscrollsnapchange", "set onscrollsnapchange", TRUE),
+     WebG("GlobalObject", SV("onscrollsnapchanging"), "WebWindow", "get onscrollsnapchanging", "set onscrollsnapchanging", TRUE),
      WebG("GlobalObject", SV("ontransitionrun"), "WebWindow", "get ontransitionrun", "set ontransitionrun", TRUE),
      WebG("GlobalObject", SV("ontransitionstart"), "WebWindow", "get ontransitionstart", "set ontransitionstart", TRUE),
      WebG("GlobalObject", SV("ontransitionend"), "WebWindow", "get ontransitionend", "set ontransitionend", TRUE),
@@ -30048,7 +30090,7 @@ WebEventInits ==
    PushSubscriptionChangeEvent |-> "PushSubscriptionChangeEventInit",
    SyncEvent |-> "SyncEventInit"]
 WebHandlerNames ==
-  {N("animationstart"), N("animationiteration"), N("animationend"), N("animationcancel"), N("overscrollstart"), N("overscrollchanging"), N("overscrollend"), N("overscrollcancel"), N("snapchanged"), N("snapchanging"), N("transitionrun"), N("transitionstart"), N("transitionend"), N("transitioncancel"), N("fencedtreeclick"), N("abort"), N("auxclick"), N("beforeinput"), N("beforematch"), N("beforetoggle"), N("blur"), N("cancel"), N("canplay"), N("canplaythrough"), N("change"), N("click"), N("close"), N("command"), N("contextlost"), N("contextmenu"), N("contextrestored"), N("copy"), N("cuechange"), N("cut"), N("dblclick"), N("drag"), N("dragend"), N("dragenter"), N("dragleave"), N("dragover"), N("dragstart"), N("drop"), N("durationchange"), N("emptied"), N("ended"), N("error"), N("focus"), N("formdata"), N("input"), N("invalid"), N("keydown"), N("keypress"), N("keyup"), N("load"), N("loadeddata"), N("loadedmetadata"), N("loadstart"), N("mousedown"), N("mouseenter"), N("mouseleave"), N("mousemove"), N("mouseout"), N("mouseover"), N("mouseup"), N("paste"), N("pause"), N("play"), N("playing"), N("progress"), N("ratechange"), N("reset"), N("resize"), N("scroll"), N("scrollend"), N("securitypolicyviolation"), N("seeked"), N("seeking"), N("select"), N("slotchange"), N("stalled"), N("submit"), N("suspend"), N("timeupdate"), N("toggle"), N("volumechange"), N("waiting"), N("webkitanimationend"), N("webkitanimationiteration"), N("webkitanimationstart"), N("webkittransitionend"), N("wheel"), N("installresult"), N("pointerover"), N("pointerenter"), N("pointerdown"), N("pointermove"), N("pointerrawupdate"), N("pointerup"), N("pointercancel"), N("pointerout"), N("pointerleave"), N("gotpointercapture"), N("lostpointercapture"), N("selectstart"), N("selectionchange"), N("touchstart"), N("touchend"), N("touchmove"), N("touchcancel"), N("beforexrselect"), N("gamepadconnected"), N("gamepaddisconnected"), N("afterprint"), N("beforeprint"), N("beforeunload"), N("hashchange"), N("languagechange"), N("message"), N("messageerror"), N("offline"), N("online"), N("pagehide"), N("pagereveal"), N("pageshow"), N("pageswap"), N("popstate"), N("rejectionhandled"), N("storage"), N("unhandledrejection"), N("unload"), N("portalactivate")}
+  {N("animationstart"), N("animationiteration"), N("animationend"), N("animationcancel"), N("overscrollstart"), N("overscrollchanging"), N("overscrollend"), N("overscrollcancel"), N("scrollsnapchange"), N("scrollsnapchanging"), N("transitionrun"), N("transitionstart"), N("transitionend"), N("transitioncancel"), N("fencedtreeclick"), N("abort"), N("auxclick"), N("beforeinput"), N("beforematch"), N("beforetoggle"), N("blur"), N("cancel"), N("canplay"), N("canplaythrough"), N("change"), N("click"), N("close"), N("command"), N("contextlost"), N("contextmenu"), N("contextrestored"), N("copy"), N("cuechange"), N("cut"), N("dblclick"), N("drag"), N("dragend"), N("dragenter"), N("dragleave"), N("dragover"), N("dragstart"), N("drop"), N("durationchange"), N("emptied"), N("ended"), N("error"), N("focus"), N("formdata"), N("input"), N("invalid"), N("keydown"), N("keypress"), N("keyup"), N("load"), N("loadeddata"), N("loadedmetadata"), N("loadstart"), N("mousedown"), N("mouseenter"), N("mouseleave"), N("mousemove"), N("mouseout"), N("mouseover"), N("mouseup"), N("paste"), N("pause"), N("play"), N("playing"), N("progress"), N("ratechange"), N("reset"), N("resize"), N("scroll"), N("scrollend"), N("securitypolicyviolation"), N("seeked"), N("seeking"), N("select"), N("slotchange"), N("stalled"), N("submit"), N("suspend"), N("timeupdate"), N("toggle"), N("volumechange"), N("waiting"), N("webkitanimationend"), N("webkitanimationiteration"), N("webkitanimationstart"), N("webkittransitionend"), N("wheel"), N("installresult"), N("pointerover"), N("pointerenter"), N("pointerdown"), N("pointermove"), N("pointerrawupdate"), N("pointerup"), N("pointercancel"), N("pointerout"), N("pointerleave"), N("gotpointercapture"), N("lostpointercapture"), N("selectstart"), N("selectionchange"), N("touchstart"), N("touchend"), N("touchmove"), N("touchcancel"), N("beforexrselect"), N("gamepadconnected"), N("gamepaddisconnected"), N("afterprint"), N("beforeprint"), N("beforeunload"), N("hashchange"), N("languagechange"), N("message"), N("messageerror"), N("offline"), N("online"), N("pagehide"), N("pagereveal"), N("pageshow"), N("pageswap"), N("popstate"), N("rejectionhandled"), N("storage"), N("unhandledrejection"), N("unload"), N("portalactivate")}
 WebEnums ==
   [SecurityPolicyViolationEventDisposition |-> {N("enforce"), N("report")},
    EndingType |-> {N("transparent"), N("native")},
@@ -35119,7 +35161,7 @@ IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
+  [trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
@@ -37398,7 +37440,7 @@ LayoutNames ==
    N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
    N("isolation"), N("mix-blend-mode"), N("clip-path"), N("list-style-type"), N("list-style-image"), N("list-style-position"), N("aspect-ratio"), N("scroll-behavior"), N("transform-style"), N("text-transform"),
    N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left"), N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left"),
-   N("container-type"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
+   N("scroll-snap-type"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-initial-target"), N("container-type"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
    N("grid-auto-rows"), N("grid-auto-flow"), N("grid-column-start"), N("grid-column-end"), N("grid-row-start"), N("grid-row-end"), N("justify-items"), N("justify-self")}
 LayoutTangled == {N("display")}
 LayoutPairs == (N("overflow-x") :> N("overflow-y")) @@ (N("overflow-y") :> N("overflow-x"))
@@ -37500,12 +37542,23 @@ TypedPairs ==
   {N("margin-block"), N("margin-inline"), N("padding-block"), N("padding-inline"), N("inset-block"), N("inset-inline"), N("border-inline-color"), N("border-inline-style"),
    N("border-inline-width"), N("border-inline"), N("border-inline-start"), N("border-inline-end"), N("overflow-clip-margin"), N("text-decoration-skip")}
 MaxOrder == 2147483647
-ViewScroll(s, this, X(_), Y(_), behavior) ==
+ViewScroll(s, this, X(_), Y(_), behavior, kind) ==
   LET got == ViewOf(s, this)
       target == ViewTargetOf(got, this)
       now == IF target = got.doc THEN got.scroll ELSE got.own[1].scroll
-  IN IF target = Absent THEN ViewScrolled(got.s) ELSE ViewMove(got.s, got, target, X([got |-> got, at |-> now[1]]), Y([got |-> got, at |-> now[2]]), behavior)
-ViewSetPosition(s, this, X(_), Y(_)) == Ok(ViewScroll(s, this, X, Y, N("auto")).s, Undefined)
+      x == X([got |-> got, at |-> now[1]])
+      y == Y([got |-> got, at |-> now[2]])
+  IN IF target = Absent THEN ViewScrolled(got.s) ELSE ViewMove(IF kind = "way" THEN StandHeaded(got, target, LayoutOr(x, now[1]) - now[1], LayoutOr(y, now[2]) - now[2]) ELSE got.s, got, target, x, y, behavior, kind, Null)
+ViewSetPosition(s, this, X(_), Y(_)) == Ok(ViewScroll(s, this, X, Y, N("auto"), "end").s, Undefined)
+SnapPool(c, i, to, from, way, Fits(_)) ==
+  LET all == SelectSeq(SnapChoices(c, i, to), Fits)
+      good == SelectSeq(all, LAMBDA one : c.isForced \/ 3 * SnapFar(one.at, to) <= c.room[i])
+      ahead == SelectSeq(good, LAMBDA one : IF way > 0 THEN one.at > from ELSE one.at < from)
+      found == SnapNearest(ahead, to)
+      stops == SelectSeq(all, LAMBDA one : one.isExact /\ one.area.isStop /\ (IF way > 0 THEN one.at > from /\ one.at < (IF found = Absent THEN to ELSE found.at) ELSE one.at < from /\ one.at > (IF found = Absent THEN to ELSE found.at)))
+  IN IF ~c.isOn[i] THEN <<>> ELSE IF way = 0 THEN good ELSE IF stops # <<>> THEN <<SnapNearest(stops, from)>> ELSE IF ahead = <<>> THEN good ELSE ahead
+SnapNames == {N("scroll-snap-type"), N("scroll-initial-target")}
+StandNone == [stuck |-> Absent, snapped |-> {N("none")}, scrollable |-> Absent, scrolled |-> Absent]
 TextUndrawn == {N("defs"), N("title"), N("desc"), N("metadata"), N("style"), N("script"), N("symbol"), N("pattern"), N("mask"), N("clipPath"), N("marker"), N("linearGradient"), N("radialGradient")}
 ViewFirst(s, node, Test(_)) == LET fits == SelectSeq(LayoutUps(s, LayoutUp(s, node)), Test) IN IF fits = <<>> THEN Null ELSE fits[1]
 ViewVisual(s, this, Pick(_)) == LET doc == Slots(s, this).doc IN IF ~WebIsActive(s, doc) THEN Ok(s, IntV(0)) ELSE LET got == ViewOf(s, doc) IN Ok(got.s, Num(LayoutNum(Pick(got))))
@@ -41336,10 +41389,10 @@ WebDocumentBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onoverscrollend" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("overscrollend"), Val(r))
     [] m = "get onoverscrollcancel" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("overscrollcancel"))
     [] m = "set onoverscrollcancel" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("overscrollcancel"), Val(r))
-    [] m = "get onsnapchanged" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("snapchanged"))
-    [] m = "set onsnapchanged" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("snapchanged"), Val(r))
-    [] m = "get onsnapchanging" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("snapchanging"))
-    [] m = "set onsnapchanging" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("snapchanging"), Val(r))
+    [] m = "get onscrollsnapchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("scrollsnapchange"))
+    [] m = "set onscrollsnapchange" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("scrollsnapchange"), Val(r))
+    [] m = "get onscrollsnapchanging" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("scrollsnapchanging"))
+    [] m = "set onscrollsnapchanging" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("scrollsnapchanging"), Val(r))
     [] m = "get ontransitionrun" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionrun"))
     [] m = "set ontransitionrun" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionrun"), Val(r))
     [] m = "get ontransitionstart" -> IF ~WebIs(s, this, "Document") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionstart"))
@@ -42695,10 +42748,10 @@ WebHTMLElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onoverscrollend" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("overscrollend"), Val(r))
     [] m = "get onoverscrollcancel" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("overscrollcancel"))
     [] m = "set onoverscrollcancel" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("overscrollcancel"), Val(r))
-    [] m = "get onsnapchanged" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("snapchanged"))
-    [] m = "set onsnapchanged" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("snapchanged"), Val(r))
-    [] m = "get onsnapchanging" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("snapchanging"))
-    [] m = "set onsnapchanging" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("snapchanging"), Val(r))
+    [] m = "get onscrollsnapchange" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("scrollsnapchange"))
+    [] m = "set onscrollsnapchange" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("scrollsnapchange"), Val(r))
+    [] m = "get onscrollsnapchanging" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("scrollsnapchanging"))
+    [] m = "set onscrollsnapchanging" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("scrollsnapchanging"), Val(r))
     [] m = "get ontransitionrun" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionrun"))
     [] m = "set ontransitionrun" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionrun"), Val(r))
     [] m = "get ontransitionstart" -> IF ~WebIs(s, this, "HTMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionstart"))
@@ -45018,10 +45071,10 @@ WebMathMLElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onoverscrollend" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("overscrollend"), Val(r))
     [] m = "get onoverscrollcancel" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("overscrollcancel"))
     [] m = "set onoverscrollcancel" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("overscrollcancel"), Val(r))
-    [] m = "get onsnapchanged" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("snapchanged"))
-    [] m = "set onsnapchanged" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("snapchanged"), Val(r))
-    [] m = "get onsnapchanging" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("snapchanging"))
-    [] m = "set onsnapchanging" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("snapchanging"), Val(r))
+    [] m = "get onscrollsnapchange" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("scrollsnapchange"))
+    [] m = "set onscrollsnapchange" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("scrollsnapchange"), Val(r))
+    [] m = "get onscrollsnapchanging" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("scrollsnapchanging"))
+    [] m = "set onscrollsnapchanging" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("scrollsnapchanging"), Val(r))
     [] m = "get ontransitionrun" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionrun"))
     [] m = "set ontransitionrun" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionrun"), Val(r))
     [] m = "get ontransitionstart" -> IF ~WebIs(s, this, "MathMLElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionstart"))
@@ -46910,10 +46963,10 @@ WebSVGElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onoverscrollend" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("overscrollend"), Val(r))
     [] m = "get onoverscrollcancel" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("overscrollcancel"))
     [] m = "set onoverscrollcancel" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("overscrollcancel"), Val(r))
-    [] m = "get onsnapchanged" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("snapchanged"))
-    [] m = "set onsnapchanged" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("snapchanged"), Val(r))
-    [] m = "get onsnapchanging" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("snapchanging"))
-    [] m = "set onsnapchanging" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("snapchanging"), Val(r))
+    [] m = "get onscrollsnapchange" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("scrollsnapchange"))
+    [] m = "set onscrollsnapchange" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("scrollsnapchange"), Val(r))
+    [] m = "get onscrollsnapchanging" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("scrollsnapchanging"))
+    [] m = "set onscrollsnapchanging" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("scrollsnapchanging"), Val(r))
     [] m = "get ontransitionrun" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionrun"))
     [] m = "set ontransitionrun" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, this, N("transitionrun"), Val(r))
     [] m = "get ontransitionstart" -> IF ~WebIs(s, this, "SVGElement") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, this, N("transitionstart"))
@@ -49360,10 +49413,10 @@ WebWindowBuiltin(s, f, m, this, args, nt) ==
     [] m = "set onoverscrollend" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("overscrollend"), Val(r))
     [] m = "get onoverscrollcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("overscrollcancel"))
     [] m = "set onoverscrollcancel" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("overscrollcancel"), Val(r))
-    [] m = "get onsnapchanged" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("snapchanged"))
-    [] m = "set onsnapchanged" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("snapchanged"), Val(r))
-    [] m = "get onsnapchanging" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("snapchanging"))
-    [] m = "set onsnapchanging" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("snapchanging"), Val(r))
+    [] m = "get onscrollsnapchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("scrollsnapchange"))
+    [] m = "set onscrollsnapchange" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("scrollsnapchange"), Val(r))
+    [] m = "get onscrollsnapchanging" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("scrollsnapchanging"))
+    [] m = "set onscrollsnapchanging" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("scrollsnapchanging"), Val(r))
     [] m = "get ontransitionrun" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("transitionrun"))
     [] m = "set ontransitionrun" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "nullable", t |-> [k |-> "callback", isObjectAllowed |-> TRUE]]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebHandlerSet(r.s, self, N("transitionrun"), Val(r))
     [] m = "get ontransitionstart" -> LET self == WebGlobalThis(s, this) IN IF ~WebIs(s, self, "Window") THEN ThrowTypeError(s) ELSE WebHandlerGet(s, self, N("transitionstart"))
@@ -50518,8 +50571,8 @@ WebPlaces(file) == Absent
 WebAgent(s) == Obj(s.realms[1].intrinsics["WebAgent"])
 WebState(s) == O(s, WebAgent(s)).slots
 SetWebState(s, slots) == SetO(s, WebAgent(s), [O(s, WebAgent(s)) EXCEPT !.slots = slots @@ @])
-WebUnlaid(s) == IF WebState(s).layouts = <<>> /\ WebState(s).styled = {} THEN s ELSE SetWebState(s, [layouts |-> <<>>, styled |-> {}, touched |-> {}, laids |-> <<>>])
-WebUnplaced(s) == IF WebState(s).layouts = <<>> /\ WebState(s).styled = {} THEN s ELSE WebUnsized(SetWebState(s, [layouts |-> <<>>]))
+WebUnlaid(s) == IF WebState(s).layouts = <<>> /\ WebState(s).styled = {} THEN s ELSE SetWebState(s, [layouts |-> <<>>, settled |-> {}, styled |-> {}, touched |-> {}, laids |-> <<>>])
+WebUnplaced(s) == IF WebState(s).layouts = <<>> /\ WebState(s).styled = {} THEN s ELSE WebUnsized(SetWebState(s, [layouts |-> <<>>, settled |-> {}]))
 WebUnsized(s) ==
   LET state == WebState(s)
       left == {doc \in state.styled : IF doc \in DOMAIN state.laids THEN ~state.laids[doc].isSized ELSE TRUE}
@@ -50527,7 +50580,7 @@ WebUnsized(s) ==
 WebRestyled(before, after, element) ==
   LET was == WebState(before) IN
   IF was.styled = {} \/ was.hasFrames THEN WebUnlaid(after)
-  ELSE SetWebState(after, [layouts |-> <<>>, styled |-> was.styled, laids |-> was.laids, touched |-> was.touched \cup {element}])
+  ELSE SetWebState(after, [layouts |-> <<>>, settled |-> {}, styled |-> was.styled, laids |-> was.laids, touched |-> was.touched \cup {element}])
 WebRemember(s, v, slots) == SetO(s, v, [O(s, v) EXCEPT !.slots = slots @@ @])
 WebIsUnseen(slots) == "iface" \notin DOMAIN slots \/ "isDispatched" \in DOMAIN slots \/ (IF "iface" \in DOMAIN slots THEN slots.iface \in WebUnseenIfaces ELSE TRUE)
 WebIsMover(slots) == slots.iface \in {"Animation", "CSSAnimation", "CSSTransition", "KeyframeEffect", "DocumentTimeline", "ScrollTimeline", "ViewTimeline", "PointerTimeline"}
@@ -51320,7 +51373,8 @@ WebAddListener(s, target, listener) ==
       isKnown == \E i \in DOMAIN known : known[i].type = listener.type /\ known[i].callback = listener.callback
                                          /\ known[i].capture = listener.capture
       s1 == IF isKnown THEN id.s ELSE SetSlots(id.s, target, [listeners |-> Append(known, added)])
-      s2 == IF listener.type = N("resize") THEN ViewWatch(s1) ELSE IF listener.type = N("pagereveal") THEN SwapAwait(s1) ELSE IF listener.type \in OrientNames THEN OrientSoon(s1, WebHomeOf(s1, target), listener.type) ELSE s1
+      s2 == IF listener.type = N("resize") THEN ViewWatch(s1) ELSE IF listener.type = N("pagereveal") THEN SwapAwait(s1) ELSE IF listener.type \in OrientNames THEN OrientSoon(s1, WebHomeOf(s1, target), listener.type)
+            ELSE IF listener.type \in {N("scroll"), N("scrollend"), N("scrollsnapchange"), N("scrollsnapchanging")} /\ WebPageOfTarget(s1, target) # 0 THEN SnapWatch(s1, WebPageAt(s1, WebPageOfTarget(s1, target)).document) ELSE s1
   IN [s |-> IF listener.signal = Null THEN s2 ELSE WebAddAbort(s2, listener.signal, [kind |-> "listener", target |-> target, id |-> id.v]),
       v |-> id.v]
 WebRemoveListener(s, target, id) ==
@@ -51773,11 +51827,11 @@ WebRunFrameTask(s) ==
       told == FullRun(MotionFrame(IF isWatching THEN ViewResized(begun) ELSE begun))
       shot == ShotsRun(told)
       called == WebRunFrames(shot, WebState(shot).nextFrame)
-      ran == MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))
-      s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF isWatching THEN GateLook(ViewObserved(ran)) ELSE ran))))
+      ran == StandLook(SnapLook(MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))))
+      s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF WebState(ran).isWatching THEN GateLook(ViewObserved(ran)) ELSE ran))))
       s2 == MotionShownNow(s1)
       s3 == LET painted == PaintsRun(ImagesWatched(EmbedWatched(s2))) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
-  IN IF WebState(s3).frames = <<>> /\ ~ShotsAreDue(s3) /\ ~(isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
+  IN IF WebState(s3).frames = <<>> /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
 WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id)
 WebLoadLater(s, task) ==
   LET IsWait(timer) == timer.task.kind = "load" /\ WebIsHeld(s, timer.page)
@@ -60777,7 +60831,8 @@ FocusFlat(s, elements) ==
   LET index == [i \in DOMAIN elements |-> NumToInt(WebTabIndex(s, elements[i]))] \o <<>>
       above == SortNumbers({index[i] : i \in {k \in DOMAIN index : index[k] > 0}})
       Of(n) == ConcatMap([i \in DOMAIN elements |-> i] \o <<>>, LAMBDA i : IF index[i] = n THEN <<elements[i]>> ELSE <<>>)
-      IsArea(element) == ~WebDelegates(s, element) /\ (WebIsFocusable(s, element) \/ FocusIsSummed(s, element))
+      IsMuted(element) == WebIsHtml(s, element, {N("dialog")}) /\ WebAttrOrAbsent(s, element, N("tabindex")) = Absent /\ ~WebIsEditingHost(s, element)
+      IsArea(element) == ~WebDelegates(s, element) /\ ~IsMuted(element) /\ (WebIsFocusable(s, element) \/ FocusIsSummed(s, element))
   IN ConcatMap(ConcatMap(above, Of) \o Of(0), LAMBDA element : (IF IsArea(element) THEN <<element>> ELSE <<>>) \o FocusInner(s, element))
 FocusOrder(s, doc) == FocusFlat(s, FocusWalk(s, WebChildren(s, doc)))
 FocusSearch(s, id, start, isForward) ==
@@ -60865,6 +60920,13 @@ WebIsFocusable(s, element) ==
                     [] OTHER -> WebIsEditingHost(s, element)
   IN (isIndexed \/ isNative) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebIsRendered(s, element)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
 FocusIsVisible(s, element) == LET ready == CssReady(s, element) IN CssComputed(ready.s, ready.cx, LayoutTarget(element), N("visibility")) = N("visible")
+FocusScrolls(s, element) ==
+  LET ready == CssReady(s, element)
+      Asks(name) == CssComputed(ready.s, ready.cx, LayoutTarget(element), name) \in {N("auto"), N("scroll")}
+      got == ViewOf(s, element)
+      own == SelectSeq(got.own, LAMBDA one : one.k = "box")
+  IN IF ~WebIsRendered(s, element) \/ WebIsInert(s, element) THEN FALSE ELSE IF ~(Asks(N("overflow-x")) \/ Asks(N("overflow-y"))) THEN FALSE
+     ELSE IF own = <<>> THEN FALSE ELSE own[1].range[1] # own[1].range[3] \/ own[1].range[2] # own[1].range[4]
 WebDelegates(s, element) == LET shadow == WebShadowOf(s, element) IN shadow # Null /\ O(s, shadow).slots.delegates = True
 WebFocusArea(s, element) ==
   LET shadow == WebShadowOf(s, element) IN
@@ -60941,13 +61003,13 @@ FocusMay(s, id) == id = 0 \/ (IF id = 0 THEN TRUE ELSE UserIsActive(s, id) \/ Po
 HTMLOrSVGOrMathMLElement_focus(s, this, a) ==
   IF FocusMay(s, WebPageOfNode(s, this)) THEN WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, this, a)) ELSE Ok(s, Undefined)
 WebFocusOn(s, this, a) ==
-  LET area == IF WebIsActive(s, WebRootHost(s, this)) THEN WebFocusArea(s, this) ELSE Null
+  LET area == IF WebIsActive(s, WebRootHost(s, this)) THEN IF WebFocusArea(s, this) # Null \/ WebDelegates(s, this) THEN WebFocusArea(s, this) ELSE IF FocusScrolls(s, this) THEN this ELSE Null ELSE Null
       now == WebPage(s).focused
       isShown == IF "focusVisible" \in DOMAIN a[1] THEN a[1]["focusVisible"] # False ELSE now = Null \/ WebState(s).isFocusShown \/ EditIsText(s, area) \/ WebIsEditingHost(s, area)
       frame == IF area = Null THEN 0 ELSE WebFrameOf(s, area)
       noted == SetWebPage(SetWebState(s, [isFocusShown |-> isShown]), [startAt |-> area])
       isStill == IF "preventScroll" \in DOMAIN a[1] THEN a[1]["preventScroll"] = True ELSE FALSE
-      Shown(state) == IF isStill \/ WebPage(state).focused # area THEN state ELSE ViewShow(state, area, [block |-> "nearest", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s
+      Shown(state) == IF isStill \/ WebPage(state).focused # area THEN state ELSE ViewShow(state, area, [block |-> "center", inline |-> "center", behavior |-> N("auto"), isNearest |-> FALSE]).s
   IN Ok(IF area = Null THEN s ELSE IF area = now /\ frame = 0 THEN Shown(s) ELSE IF frame # 0 THEN WebInPage(noted, frame, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE WebFocusSelects(Shown(WebMoveFocus(noted, area)), area), Undefined)
 WebFocusSelects(s, area) ==
   LET doc == O(s, area).slots.doc
@@ -60974,7 +61036,7 @@ Window_blur(s, this, a) == Ok(s, Undefined)
 Document_hasFocus(s, this, a) ==
   LET id == WebPageOf(s, this) IN Ok(s, Bool(id # 0 /\ WebIsActive(s, this) /\ (\E entry \in Range(FocusNow(s, WebState(s).front)) : entry.id = id)))
 FocusFixed(s) ==
-  LET IsLost(id) == LET page == WebPageAt(s, id) IN IF page.isClosed \/ page.focused = Null THEN FALSE ELSE ~WebIsFocusable(s, page.focused) /\ ~FocusIsSummed(s, page.focused)
+  LET IsLost(id) == LET page == WebPageAt(s, id) IN IF page.isClosed \/ page.focused = Null THEN FALSE ELSE ~WebIsFocusable(s, page.focused) /\ ~FocusIsSummed(s, page.focused) /\ ~FocusScrolls(s, page.focused)
       lost == SelectSeq([id \in DOMAIN s.realms |-> id] \o <<>>, IsLost)
   IN IF WebState(s).isFocusing THEN WebFold(LAMBDA acc, id : SetWebPageAt(acc, id, [focused |-> Null]), s, lost) ELSE s
 WebFocusRemoved(s, node) ==
@@ -65016,7 +65078,8 @@ CssNested(list, outer, isRelative) ==
         IN [k \in DOMAIN full |-> [comb |-> full[k].comb, simple |-> [j \in DOMAIN full[k].simple |-> Simple(full[k].simple[j])]]]
   IN [i \in DOMAIN list |-> Each(list[i])]
 CssMake(s, sheet, parent, rule) ==
-  LET made == WebAlloc(IF rule.k = "font-face" THEN SetWebState(s, [hasFaces |-> TRUE]) ELSE IF rule.k \in {"custom-media", "supports-condition"} THEN SetWebState(s, [hasAliases |-> TRUE]) ELSE DrawnBlock(s, rule.block), CssInterfaces[rule.k], [rule EXCEPT !.rules = <<>>] @@ [sheet |-> sheet, parentRule |-> parent, imported |-> Null])
+  LET made == WebAlloc(IF rule.k = "font-face" THEN SetWebState(s, [hasFaces |-> TRUE]) ELSE IF rule.k \in {"custom-media", "supports-condition"} THEN SetWebState(s, [hasAliases |-> TRUE])
+                        ELSE IF (IF rule.k = "container" THEN \E i \in DOMAIN rule.conditions : CssNeedsScroll \in rule.conditions[i].needs ELSE FALSE) THEN SetWebState(s, [hasStands |-> TRUE]) ELSE DrawnBlock(s, rule.block), CssInterfaces[rule.k], [rule EXCEPT !.rules = <<>>] @@ [sheet |-> sheet, parentRule |-> parent, imported |-> Null])
       inner == CssMakeAll(made.s, sheet, made.v, rule.rules, <<>>)
       done == IF rule.rules = <<>> THEN made.s ELSE SetSlots(inner.s, made.v, [rules |-> inner.v])
   IN IF rule.k = "import" THEN [s |-> CssImported(done, sheet, made.v, rule), v |-> made.v] ELSE [s |-> done, v |-> made.v]
@@ -65575,7 +65638,9 @@ CssFactsOf(laid) ==
       sorted == WebFold(Insert, <<>>, laid.facts)
   IN IF \A i \in DOMAIN laid.facts : laid.facts[i].within = <<>> THEN laid.facts ELSE [i \in DOMAIN sorted |-> sorted[i].fact] \o <<>>
 CssReady(s, node) ==
-  LET ready == CssReadyFor(MotionStyled(s, O(s, node).slots.doc), node, {})
+  LET doc == O(s, node).slots.doc
+      begun == CssReadyFor(MotionStyled(s, doc), node, {})
+      ready == IF StandIsNew(begun.s, doc) THEN CssReadyFor(MotionStyled(LayoutFor(begun.s, doc).s, doc), node, {}) ELSE begun
       laid == LayoutFor(ready.s, ready.cx.doc)
       isAsking == ready.cx.isSized /\ WebIsActive(s, ready.cx.doc)
   IN IF isAsking THEN [s |-> laid.s, cx |-> [ready.cx EXCEPT !.sizes = laid.sizes]] ELSE ready
@@ -66380,7 +66445,7 @@ CssIsRange(ts) ==
 CssScrollNeeds(ts) ==
   LET name == WebLower(ts[1].v)
       isWord == ts # <<>> /\ (IF ts = <<>> THEN FALSE ELSE ts[1].t = "ident" /\ name \in DOMAIN CssScrollStates)
-      isGiven == Len(ts) = 3 /\ CssIsChar(ts, 2, 58) /\ (IF Len(ts) = 3 THEN ts[3].t = "ident" /\ WebLower(ts[3].v) \in CssScrollStates[name] ELSE FALSE)
+      isGiven == Len(ts) = 3 /\ CssIsChar(ts, 2, 58) /\ (IF Len(ts) = 3 THEN (ts[3].t = "ident" /\ WebLower(ts[3].v) \in CssScrollStates[name]) \/ (ts[3].t = "function" /\ WebLower(ts[3].v) \in CssSubstitutions) ELSE FALSE)
       Of(token) == IF token.t = "ident" THEN {} ELSE IF token.t = "block" /\ token.v = 40 THEN CssScrollNeeds(CssNoSpace(token.args)) ELSE {CssNeedsUnknown}
   IN IF ts = <<>> THEN {CssNeedsUnknown} ELSE IF isWord /\ (Len(ts) = 1 \/ (IF Len(ts) = 1 THEN FALSE ELSE isGiven)) THEN {CssNeedsScroll}
      ELSE IF CssIsCondition(ts) THEN UNION {Of(ts[i]) : i \in DOMAIN ts} ELSE {CssNeedsUnknown}
@@ -66567,7 +66632,8 @@ CssStyleQuery(s, cx, target, tokens) ==
 CssContainerTest(s, cx, target, ts) ==
   CssCondition(ts, LAMBDA token :
     LET inner == CssNoSpace(token.args) IN
-    CASE token.t = "function" -> CssStyleQuery(s, cx, target, token.args)
+    CASE token.t = "function" /\ WebLower(token.v) = N("scroll-state") -> StandQuery(s, cx, target, token.args)
+      [] token.t = "function" -> CssStyleQuery(s, cx, target, token.args)
       [] CssIsCondition(inner) -> CssContainerTest(s, cx, target, inner)
       [] OTHER -> CssSizeQuery(s, cx, target, token.args))
 CssContainerMet(s, cx, rule, node) == \E i \in DOMAIN rule.conditions : CssContainerHolds(s, IF cx.naming = Absent /\ cx.asker = Absent /\ cx.tree = Absent THEN cx ELSE [cx EXCEPT !.naming = Absent, !.asker = Absent, !.tree = Absent], rule.conditions[i], node)
@@ -66578,11 +66644,11 @@ CssContainerHolds(s, cx, one, node) ==
       sized == one.needs \cap CssSizeFeatures
       Axis(name) == CASE name = N("width") -> {1} [] name = N("height") -> {2} [] name = N("inline-size") -> {IF isTall THEN 2 ELSE 1} [] name = N("block-size") -> {IF isTall THEN 1 ELSE 2} [] OTHER -> {1, 2}
       isNamed == one.name = <<>> \/ CssIdentText(one.name) \in names
+      isStated == CssNeedsScroll \notin one.needs \/ N("scroll-state") \in Range(WebSplit(CssComputed(s, cx, target, N("container-type")), 1, 1, <<>>))
       isAble == sized = {} \/ UNION {Axis(name) : name \in sized} \subseteq CssContainerAxes(s, cx, target)
       next == CssContainerHolds(s, cx, one, WebFlatParent(s, node))
   IN CASE node = Null \/ CssNeedsUnknown \in one.needs -> FALSE
-       [] CssNeedsScroll \in one.needs -> WebStopWhere("a container query about a scroll state")
-       [] ~WebIs(s, node, "Element") \/ ~isNamed \/ ~isAble -> next
+       [] ~WebIs(s, node, "Element") \/ ~isNamed \/ ~isAble \/ ~isStated -> next
        [] OTHER -> one.query = <<>> \/ CssContainerTest(s, cx, target, one.query) = TRUE
 CSSContainerRule_get_containerName(s, this) == LET list == O(s, this).slots.conditions IN Ok(s, Str(IF Len(list) # 1 THEN <<>> ELSE IF list[1].name = <<>> THEN <<>> ELSE CssIdentText(list[1].name)))
 CSSContainerRule_get_containerQuery(s, this) == LET list == O(s, this).slots.conditions IN Ok(s, Str(IF Len(list) # 1 THEN <<>> ELSE list[1].text))
@@ -70016,7 +70082,14 @@ LayoutKept(s, doc) ==
       laid == [name \in DOMAIN made \ {"s"} |-> made[name]]
   IN IF doc \in DOMAIN kept THEN [s |-> s] @@ kept[doc]
      ELSE [s |-> SetWebState(made.s, [layouts |-> (doc :> laid) @@ WebState(made.s).layouts])] @@ laid
-LayoutOf(s, doc) == LayoutRound(MotionStyled(s, doc), doc, <<>>)
+LayoutOf(s, doc) ==
+  LET laid == LayoutRound(MotionStyled(s, doc), doc, <<>>)
+      settled == SnapSettle(laid, doc)
+      done == IF settled.isMoved THEN LayoutRound(MotionStyled(settled.s, doc), doc, <<>>) ELSE [laid EXCEPT !.s = settled.s]
+      stood == IF StandIsNew(done.s, doc) THEN StandNote(done, doc) ELSE done.s
+      kept == [done EXCEPT !.s = stood]
+  IN IF doc \in WebState(done.s).styled /\ doc \notin WebState(stood).styled THEN LayoutRound(MotionStyled(stood, doc), doc, <<>>)
+     ELSE IF (doc \notin WebState(stood).snaps /\ ~WebState(stood).hasSnaps) \/ doc \in WebState(stood).settled THEN kept ELSE [kept EXCEPT !.s = SetWebState(@, [settled |-> WebState(@).settled \cup {doc}])]
 LayoutRound(s, doc, sizes) ==
   LET laid == LayoutSized(s, doc, sizes)
       open == IF laid.cx = Absent THEN {} ELSE laid.cx.open
@@ -71755,7 +71828,7 @@ ViewResizing(s, page, depth) ==
         IN ViewCall(Note(made.s, gather), gather.one, made.list)
       message == SV("ResizeObserver loop completed with undelivered notifications.")
       failed == WebInPage(s, page, LAMBDA t : [s |-> WebReportFields(t, message, [message |-> message])]).s
-  IN IF ~isLeft THEN s ELSE IF active = <<>> THEN WebFrameLater(failed) ELSE ViewResizing(WebFold(Tell, s, active), page, CHOOSE deep \in depths : \A other \in depths : deep <= other)
+  IN IF ~isLeft THEN s ELSE IF active = <<>> THEN WebFrameLater(failed) ELSE ViewResizing(StandLook(WebFold(Tell, s, active)), page, CHOOSE deep \in depths : \A other \in depths : deep <= other)
 
 \* Intersection Observer. A target is [node, index, isIn, isSeen, at], whose last four are what was last found and when.
 ViewMargin(units) ==
@@ -71941,38 +72014,58 @@ ViewHalt(s, target) ==
   LET glide == WebSlotOr(s, target, "glide", Absent)
       made == ViewResult(DropSlot(s, target, "glide"), TRUE)
   IN IF glide = Absent THEN s ELSE StreamResolve(made.s, glide.promise, made.v)
-ViewMove(s, got, target, x, y, behavior) ==
+ViewGlides(s, doc, target, next) ==
+  LET promise == StreamNewPromise(s) IN
+  Ok(WebAddTimer(SetSlots(promise.s, target, [glide |-> [to |-> next, promise |-> promise.v, isHalf |-> FALSE]]), NumFromInt(16), [kind |-> "scroll", doc |-> doc, glide |-> target]).s, promise.v)
+ViewMove(s, got, target, x, y, behavior, kind, area) ==
   LET isView == target = got.doc
       own == IF isView THEN got ELSE ViewFrameOf(got, target)
-      next == LayoutWithin(<<LayoutOr(x, own.scroll[1]), LayoutOr(y, own.scroll[2])>>, own.range)
+      aim == SnapTo(got, target, <<LayoutOr(x, own.scroll[1]), LayoutOr(y, own.scroll[2])>>, kind, area)
+      next == aim.at
       root == WebDocumentElement(s, got.doc)
-      isSmooth == behavior = N("smooth") \/ (behavior = N("auto") /\ LayoutValues(got, IF isView THEN root ELSE target)[N("scroll-behavior")] = N("smooth"))
-      halted == ViewHalt(s, target)
-      promise == StreamNewPromise(halted)
-      waiting == WebAddTimer(SetSlots(promise.s, target, [glide |-> [to |-> next, promise |-> promise.v, isHalf |-> FALSE]]), NumFromInt(16), [kind |-> "scroll", doc |-> got.doc, glide |-> target]).s
-      \* A position that the range no longer reaches is let go of.
-      settled == IF WebSlotOr(halted, target, "scroll", next) = next THEN halted ELSE SetSlots(halted, target, [scroll |-> next])
-  IN IF next = own.scroll THEN ViewScrolled(settled) ELSE IF isSmooth THEN Ok(waiting, promise.v) ELSE ViewScrolled(ViewTell(SetSlots(halted, target, [scroll |-> next]), got.doc, target, behavior # N("pan"), TRUE))
+      \* A user sees how a container goes on to where it snaps.
+      isDrawn == behavior = N("keys") /\ kind # "none" /\ area = Null /\ next # LayoutWithin(<<LayoutOr(x, own.scroll[1]), LayoutOr(y, own.scroll[2])>>, own.range)
+      isSmooth == isDrawn \/ behavior = N("smooth") \/ (behavior = N("auto") /\ LayoutValues(got, IF isView THEN root ELSE target)[N("scroll-behavior")] = N("smooth"))
+      freed == ViewHalt(s, target)
+      halted == IF "isInitial" \in DOMAIN O(freed, target).slots THEN DropSlot(freed, target, "isInitial") ELSE freed
+      isStill == next = own.scroll
+      isGliding == isSmooth /\ ~isStill
+      \* A finger that still scrolls tells what its container would snap to.
+      isPanned == behavior = N("pan")
+      noted == SnapNoted(halted, got, aim.port, IF isPanned THEN SnapTo(got, target, next, "end", Null).at ELSE next, <<<<>>, <<>>>>, ~isGliding /\ ~isPanned)
+      told == [isEnd |-> ~isPanned /\ ~isStill, isMoved |-> ~isStill, isChanging |-> noted.isChanging, isChanged |-> noted.isChanged]
+      hinted == IF noted.isChanging THEN ViewTell(noted.s, got.doc, target, [told EXCEPT !.isEnd = FALSE, !.isMoved = FALSE]) ELSE noted.s
+      put == IF WebSlotOr(noted.s, target, "scroll", Absent) = next THEN noted.s ELSE SetSlots(noted.s, target, [scroll |-> next])
+  IN IF isGliding THEN ViewGlides(SnapWatch(hinted, got.doc), got.doc, target, next) ELSE ViewScrolled(IF isStill /\ ~noted.isChanging /\ ~noted.isChanged THEN put ELSE ViewTell(SnapWatch(put, got.doc), got.doc, target, told))
 ViewFrameOf(got, node) == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k = "box")[1]
-ViewTell(s, doc, target, isEnd, isMoved) ==
+ViewTell(s, doc, target, told) ==
   LET waiting == WebSlotOr(s, doc, "scrolled", <<>>)
-      at == {i \in DOMAIN waiting : waiting[i][1] = target}
-      next == IF at = {} THEN Append(waiting, <<target, isEnd, isMoved>>) ELSE [i \in DOMAIN waiting |-> IF i \in at THEN <<target, isEnd \/ waiting[i][2], isMoved \/ waiting[i][3]>> ELSE waiting[i]] \o <<>>
+      at == {i \in DOMAIN waiting : waiting[i].node = target}
+      Join(was) == [was EXCEPT !.isEnd = @ \/ told.isEnd, !.isMoved = @ \/ told.isMoved, !.isChanging = @ \/ told.isChanging, !.isChanged = @ \/ told.isChanged]
+      next == IF at = {} THEN Append(waiting, [node |-> target] @@ told) ELSE [i \in DOMAIN waiting |-> IF i \in at THEN Join(waiting[i]) ELSE waiting[i]] \o <<>>
       set == SetSlots(s, doc, [scrolled |-> next])
   IN IF waiting # <<>> THEN set ELSE WebAddTimer(set, PosZero, [kind |-> "scroll", doc |-> doc, glide |-> Absent]).s
 ViewRunTask(s, task) ==
   LET targets == WebSlotOr(s, task.doc, "scrolled", <<>>)
       Tell(acc, target, type) == WebFireWith(acc, target, "Event", type, [bubbles |-> Bool(WebIs(acc, target, "Document"))]).s
+      Snap(acc, target, type, slot) == WebFireWith(acc, target, "SnapEvent", type, SnapEventFields(acc, task.doc, target, slot)).s
       begun == SetSlots(s, task.doc, [scrolled |-> <<>>])
-      moved == WebFold(LAMBDA acc, one : IF one[3] THEN Tell(acc, one[1], N("scroll")) ELSE acc, IF targets = <<>> THEN begun ELSE SightsOver(begun), targets)
-  IN IF task.glide # Absent THEN ViewGlide(s, task.doc, task.glide) ELSE WebFold(LAMBDA acc, one : IF one[2] THEN Tell(acc, one[1], N("scrollend")) ELSE acc, moved, targets)
+      Shown(acc, one) == IF one.isChanging THEN Snap(acc, one.node, N("scrollsnapchanging"), "snapping") ELSE acc
+      Moved(acc, one) == IF one.isMoved THEN Tell(acc, one.node, N("scroll")) ELSE acc
+      Changed(acc, one) == IF one.isChanged THEN Snap(acc, one.node, N("scrollsnapchange"), "snapped") ELSE acc
+      Ended(acc, one) == IF one.isEnd THEN Tell(acc, one.node, N("scrollend")) ELSE acc
+      moved == WebFold(Moved, WebFold(Shown, IF targets = <<>> THEN begun ELSE SightsOver(begun), targets), targets)
+  IN IF task.glide # Absent THEN ViewGlide(s, task.doc, task.glide) ELSE WebFold(Ended, WebFold(Changed, moved, targets), targets)
 ViewGlide(s, doc, target) ==
   LET glide == WebSlotOr(s, target, "glide", Absent)
       now == WebSlotOr(s, target, "scroll", <<0, 0>>)
       half == <<(now[1] + glide.to[1]) \div 2, (now[2] + glide.to[2]) \div 2>>
       later == WebAddTimer(SetSlots(s, target, [scroll |-> half, glide |-> [glide EXCEPT !.isHalf = TRUE]]), NumFromInt(16), [kind |-> "scroll", doc |-> doc, glide |-> target]).s
-      made == ViewResult(DropSlot(SetSlots(s, target, [scroll |-> glide.to]), target, "glide"), FALSE)
-  IN IF glide = Absent THEN s ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, FALSE, TRUE) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, TRUE, TRUE)
+      told == [isEnd |-> FALSE, isMoved |-> TRUE, isChanging |-> FALSE, isChanged |-> FALSE]
+      targets == WebSlotOr(s, target, "snapping", <<Null, Null>>)
+      isChanged == targets # WebSlotOr(s, target, "snapped", <<Null, Null>>)
+      made == ViewResult(DropSlot(SetSlots(s, target, [scroll |-> glide.to] @@ (IF isChanged THEN [snapped |-> targets] ELSE <<>>)), target, "glide"), FALSE)
+  IN IF glide = Absent THEN s ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, told) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, [told EXCEPT !.isEnd = TRUE, !.isChanged = isChanged])
 ViewTargetOf(got, this) ==
   LET isView == IF WebIs(got.s, this, "Document") THEN TRUE ELSE ViewStandsFor(got.s, got, this) IN
   IF got.cx = Absent THEN Absent ELSE IF isView THEN got.doc ELSE IF ViewIsIdleRoot(got.s, got, this) \/ ~ViewIsBlock(got) THEN Absent ELSE IF ViewHides(got, this) THEN this ELSE Absent
@@ -71981,7 +72074,7 @@ ViewScrollArgs(s, this, a, isBy) ==
       left == IF Len(a) = 1 THEN WebFieldOr(options, "left", Absent) ELSE a[1]
       top == IF Len(a) = 1 THEN WebFieldOr(options, "top", Absent) ELSE a[2]
       Side(v, now) == LET given == ViewGiven(now.got, this, v) IN IF given = Absent THEN Absent ELSE IF isBy THEN now.at + given ELSE given
-  IN ViewAnswer(ViewScroll(s, this, LAMBDA now : Side(left, now), LAMBDA now : Side(top, now), IF Len(a) = 1 THEN WebFieldOr(options, "behavior", SV("auto")).value ELSE N("auto")))
+  IN ViewAnswer(ViewScroll(s, this, LAMBDA now : Side(left, now), LAMBDA now : Side(top, now), IF Len(a) = 1 THEN WebFieldOr(options, "behavior", SV("auto")).value ELSE N("auto"), IF isBy THEN "way" ELSE "end"))
 Element_scroll(s, this, a) == ViewScrollArgs(s, this, a, FALSE)
 Element_scrollTo(s, this, a) == ViewScrollArgs(s, this, a, FALSE)
 Element_scrollBy(s, this, a) == ViewScrollArgs(s, this, a, TRUE)
@@ -72022,7 +72115,7 @@ ViewToPart(s, doc) ==
       noted == IF WebFlag(s, doc, "isIndicating") = (target # Null) THEN s ELSE SetSlots(s, doc, [isIndicating |-> target # Null])
       revealed == WebReveal(noted, target)
   IN IF target # Null THEN FocusMarked(ViewShow(revealed, target, [block |-> "start", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s, target)
-     ELSE IF isTop THEN ViewScroll(s, doc, LAMBDA now : 0, LAMBDA now : 0, N("auto")).s ELSE noted
+     ELSE IF isTop THEN ViewScroll(s, doc, LAMBDA now : 0, LAMBDA now : 0, N("auto"), "end").s ELSE noted
 ViewAligned(mode, start, size, from, room) ==
   LET end == start + size
       isPast == start < from
@@ -72050,12 +72143,16 @@ ViewRevealIn(state, got, holder, rect, how) ==
       modes == ViewModes(LayoutValues(got, IF holder = Null THEN WebDocumentElement(got.s, got.doc) ELSE holder), how)
       x == own.scroll[1] + ViewAligned(modes[1], rect[1], rect[3] - rect[1], port[1], port[3] - port[1])
       y == own.scroll[2] + ViewAligned(modes[2], rect[2], rect[4] - rect[2], port[2], port[4] - port[2])
-      to == LayoutWithin(<<x, y>>, own.range)
-      moved == ViewMove(state.s, got, IF holder = Null THEN got.doc ELSE holder, x, y, how.behavior)
+      target == IF holder = Null THEN got.doc ELSE holder
+      area == WebFieldOr(how, "area", Null)
+      to == SnapTo(got, target, <<x, y>>, "end", area).at
+      moved == ViewMove(state.s, got, target, x, y, how.behavior, "end", area)
       dx == own.scroll[1] - to[1]
       dy == own.scroll[2] - to[2]
       shifted == <<rect[1] + dx, rect[2] + dy, rect[3] + dx, rect[4] + dy>>
-      clipped == <<LayoutMax(shifted[1], port[1]), LayoutMax(shifted[2], port[2]), LayoutMin(shifted[3], port[3]), LayoutMin(shifted[4], port[4])>>
+      \* What the port hides of the target counts no more further out, but its scroll margins do.
+      edges == WebFieldOr(how, "margins", <<0, 0, 0, 0>>)
+      clipped == <<LayoutMax(shifted[1] + edges[4], port[1]) - edges[4], LayoutMax(shifted[2] + edges[1], port[2]) - edges[1], LayoutMin(shifted[3] - edges[2], port[3]) + edges[2], LayoutMin(shifted[4] - edges[3], port[4]) + edges[3]>>
       next == IF holder = Null \/ clipped[1] >= clipped[3] \/ clipped[2] >= clipped[4] THEN shifted ELSE clipped
       after == [s |-> moved.s, promises |-> Append(state.promises, Val(moved))]
   IN IF ~isScroller THEN ViewReveal(state, got, holder, rect, how)
@@ -72082,13 +72179,339 @@ ViewShow(s, this, how) ==
       around == ViewBounds(ViewBoxes(got, got.own))
       margins == ViewInsets(LayoutValues(got, this), N("scroll-margin-"), 0, 0)
       rect == <<LayoutUnits(around[1]) - margins[4], LayoutUnits(around[2]) - margins[1], LayoutUnits(around[3]) + margins[2], LayoutUnits(around[4]) + margins[3]>>
-      done == ViewReveal([s |-> got.s, promises |-> <<>>], got, this, rect, how)
+      done == ViewReveal([s |-> got.s, promises |-> <<>>], got, this, rect, [area |-> this, margins |-> margins] @@ how)
       waits == SelectSeq(done.promises, LAMBDA v : IsPromise(done.s, v))
   IN IF got.own = <<>> THEN ViewScrolled(got.s) ELSE IF waits = <<>> THEN ViewScrolled(done.s) ELSE Ok(done.s, waits[Len(waits)])
 ViewShowWithin(got, element, box, how) ==
   LET rect == [i \in 1..4 |-> LayoutUnits(box[i])] \o <<>>
       start == [s |-> got.s, promises |-> <<>>]
   IN IF LayoutValues(got, element)[N("display")] \in {N("inline"), N("contents")} THEN ViewReveal(start, got, element, rect, how) ELSE ViewRevealIn(start, got, element, rect, how)
+SnapIsTall(v) == v[N("writing-mode")] # N("horizontal-tb")
+SnapIsBack(v, i) ==
+  LET mode == v[N("writing-mode")]
+      isRight == v[N("direction")] = N("rtl")
+  IN IF ~SnapIsTall(v) THEN i = 1 /\ isRight ELSE IF i = 1 THEN mode \in {N("vertical-rl"), N("sideways-rl")} ELSE isRight # (mode = N("sideways-lr"))
+SnapWords(v, name) == WebSplit(v[name], 1, 1, <<>>)
+SnapIsMarked(got, one) ==
+  IF one.k \notin {"box", "inline"} \/ one.node = Null THEN FALSE
+  ELSE IF LayoutTarget(one.node) \notin DOMAIN got.cx.known THEN FALSE
+  ELSE LET v == LayoutValues(got, one.node) IN v[N("scroll-snap-align")] # N("none") \/ v[N("scroll-initial-target")] # N("none")
+SnapHolder(got, node, i) ==
+  LET holder == ViewHolder(got.s, got, node) IN
+  IF ViewIsPinned(got.s, got, node) THEN Absent ELSE IF holder = Null THEN Null
+  ELSE IF ViewIsScroller(got, holder) /\ LayoutScrollsOn(LayoutValues(got, holder), i) THEN holder ELSE SnapHolder(got, holder, i)
+SnapWithin(n, low, high) == LayoutMax(low, LayoutMin(n, high))
+SnapRect(got, node, holder) ==
+  LET own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
+      around == ViewBounds([i \in DOMAIN own |-> LayoutBounds(LayoutTurnOf(got, got.frags, node, holder), LayoutCorners(Absent, own[i]))] \o <<>>)
+      margins == ViewInsets(LayoutValues(got, node), N("scroll-margin-"), 0, 0)
+  IN <<LayoutUnits(around[1]) - margins[4], LayoutUnits(around[2]) - margins[1], LayoutUnits(around[3]) + margins[2], LayoutUnits(around[4]) + margins[3]>>
+SnapPort(got, node) == SnapPortOf(got, node, FALSE)
+SnapNear(got, node) ==
+  LET holder == ViewHolder(got.s, got, node) IN IF ViewIsPinned(got.s, got, node) \/ holder = Null THEN Null ELSE IF ViewIsScroller(got, holder) THEN holder ELSE SnapNear(got, holder)
+SnapPortOf(got, node, isAll) ==
+  LET v == LayoutValues(got, IF node = Null THEN WebDocumentElement(got.s, got.doc) ELSE node)
+      words == SnapWords(v, N("scroll-snap-type"))
+      isTall == SnapIsTall(v)
+      own == IF node = Null THEN got ELSE ViewFrameOf(got, node)
+      port == ViewPort(got, node)
+      Scrolls(i) == IF node = Null THEN TRUE ELSE LayoutScrollsOn(v, i)
+      isBoth == words[1] \in {N("both"), N("pair")}
+      isOn == <<(isBoth \/ words[1] = N("x") \/ words[1] = (IF isTall THEN N("block") ELSE N("inline"))) /\ Scrolls(1), (isBoth \/ words[1] = N("y") \/ words[1] = (IF isTall THEN N("inline") ELSE N("block"))) /\ Scrolls(2)>>
+      room == <<port[3] - port[1], port[4] - port[2]>>
+      Area(area) ==
+        LET style == LayoutValues(got, area)
+            align == SnapWords(style, N("scroll-snap-align"))
+            near == SnapNear(got, area)
+            isAcross == SnapIsTall(LayoutValues(got, IF near = Null THEN WebDocumentElement(got.s, got.doc) ELSE near))
+            rect == SnapRect(got, area, node)
+            Mode(i) == IF (i = 1) = isAcross THEN align[1] ELSE align[Len(align)]
+            From(i) == rect[i] - port[i] + own.scroll[i]
+            To(i) == rect[i + 2] - port[i] + own.scroll[i]
+            isWide == [i \in 1..2 |-> To(i) - From(i) > room[i]]
+            At(i) ==
+              LET isEnd == (Mode(i) = N("end")) # SnapIsBack(IF isWide[i] THEN style ELSE v, i) IN
+              IF Mode(i) = N("none") \/ ~(isOn[i] \/ (isAll /\ Scrolls(i))) THEN Absent ELSE IF SnapHolder(got, area, i) # node THEN Absent
+              ELSE SnapWithin(IF Mode(i) = N("center") THEN From(i) + (To(i) - From(i) - room[i]) \div 2 ELSE IF isEnd THEN To(i) - room[i] ELSE From(i), own.range[i], own.range[i + 2])
+            Edge(i, n) == SnapWithin(n, own.range[i], own.range[i + 2])
+            at == <<At(1), At(2)>>
+        IN [node |-> area, at |-> IF words[1] = N("pair") /\ Absent \in {at[1], at[2]} THEN <<Absent, Absent>> ELSE at, isWide |-> isWide, low |-> <<Edge(1, From(1)), Edge(2, From(2))>>, high |-> <<Edge(1, To(1) - room[1]), Edge(2, To(2) - room[2])>>,
+            from |-> <<From(1), From(2)>>, to |-> <<To(1), To(2)>>, isStop |-> style[N("scroll-snap-stop")] = N("always")]
+      marked == WebUnique([i \in DOMAIN got.marks |-> got.marks[i].node] \o <<>>, 1, <<>>)
+      areas == IF isOn = <<FALSE, FALSE>> /\ ~isAll THEN <<>> ELSE [i \in DOMAIN marked |-> Area(marked[i])] \o <<>>
+  IN [node |-> node, target |-> IF node = Null THEN got.doc ELSE node, v |-> v, isOn |-> isOn, isPair |-> words[1] = N("pair"), isForced |-> words[Len(words)] = N("mandatory"), room |-> room, range |-> own.range, now |-> own.scroll,
+      areas |-> SelectSeq(areas, LAMBDA one : one.at # <<Absent, Absent>>)]
+SnapMarks(got) == IF got.cx = Absent THEN <<>> ELSE SelectSeq(got.frags, LAMBDA one : SnapIsMarked(got, one))
+SnapIsSeen(c, area, i, at) ==
+  LET size == area.to[i] - area.from[i] IN IF size = 0 THEN area.from[i] >= at /\ area.from[i] <= at + c.room[i] ELSE area.from[i] < at + c.room[i] /\ area.to[i] > at
+SnapFar(one, other) == IF one < other THEN other - one ELSE one - other
+SnapIsWithin(area, other, i) == other.from[i] <= area.from[i] /\ area.to[i] <= other.to[i]
+SnapChoices(c, i, to) ==
+  LET own == SelectSeq(c.areas, LAMBDA area : area.at[i] # Absent)
+      \* A larger area can be anywhere within its port where the positions around are further apart than the port is large (§5.2.2).
+      IsFree(area, at) ==
+        LET before == SelectSeq(own, LAMBDA one : one.at[i] <= at)
+            after == SelectSeq(own, LAMBDA one : one.at[i] >= at)
+            last == WebFold(LAMBDA acc, one : LayoutMax(acc, one.at[i]), -(2 ^ 29), before)
+            next == WebFold(LAMBDA acc, one : LayoutMin(acc, one.at[i]), 2 ^ 29, after)
+        IN next - last > c.room[i]
+      \* It stops where an area that isn't around it comes in, as in the section's figure.
+      Of(area) ==
+        LET at == SnapWithin(to, area.low[i], area.high[i])
+            exact == [at |-> area.at[i], area |-> area, isExact |-> TRUE]
+            others == SelectSeq(own, LAMBDA one : ~SnapIsWithin(area, one, i))
+            low == WebFold(LAMBDA acc, one : IF one.at[i] <= at THEN LayoutMax(acc, one.to[i]) ELSE acc, area.low[i], others)
+            high == WebFold(LAMBDA acc, one : IF one.at[i] > at THEN LayoutMin(acc, one.from[i] - c.room[i]) ELSE acc, area.high[i], others)
+        IN IF ~area.isWide[i] THEN <<exact>> ELSE IF low > area.high[i] \/ ~IsFree(area, at) THEN <<exact>> ELSE <<exact, [at |-> LayoutMax(low, LayoutMin(at, high)), area |-> area, isExact |-> FALSE]>>
+  IN ConcatMap(own, Of)
+SnapNearest(choices, to) ==
+  LET Nearer(acc, one) == IF acc = Absent THEN one ELSE LET far == SnapFar(one.at, to)
+                                                           best == SnapFar(acc.at, to)
+                                                       IN IF far < best \/ (far = best /\ one.at < acc.at) THEN one ELSE acc
+  IN WebFold(Nearer, Absent, choices)
+SnapPick(c, i, to, across, area) == SnapNearest(SnapPool(c, i, to, to, 0, LAMBDA one : SnapIsSeen(c, one.area, 3 - i, across) /\ SnapIsSeen(c, area, i, one.at)), to)
+SnapAim(c, given, way) ==
+  LET to == LayoutWithin(given, c.range)
+      isBoth == c.isOn = <<TRUE, TRUE>>
+      Pool(i) == SnapPool(c, i, to[i], c.now[i], way[i], LAMBDA one : isBoth \/ SnapIsSeen(c, one.area, 3 - i, to[3 - i]))
+      across == Pool(1)
+      down == Pool(2)
+      x == SnapNearest(across, to[1])
+      y == SnapNearest(down, to[2])
+      Fits(one, two) == SnapIsSeen(c, one.area, 2, two.at) /\ SnapIsSeen(c, two.area, 1, one.at)
+      Square(n) == NumMul(NumFromInt(n), NumFromInt(n))
+      Far(at) == NumAdd(Square(at[1] - to[1]), Square(at[2] - to[2]))
+      \* Each position on one axis goes with the nearest one that keeps both areas in view.
+      Join(acc, one) ==
+        LET two == SnapNearest(SelectSeq(down, LAMBDA other : Fits(one, other)), to[2])
+            at == <<one.at, two.at>>
+        IN IF two = Absent THEN acc ELSE IF acc = Absent THEN [at |-> at, far |-> Far(at)] ELSE IF NumLess(Far(at), acc.far) THEN [at |-> at, far |-> Far(at)] ELSE acc
+      joined == IF x = Absent \/ y = Absent THEN Absent ELSE IF Fits(x, y) THEN [at |-> <<x.at, y.at>>] ELSE WebFold(Join, Absent, across)
+      Alone(pool, i) == SnapNearest(SelectSeq(pool, LAMBDA one : SnapIsSeen(c, one.area, 3 - i, to[3 - i])), to[i])
+      left == Alone(across, 1)
+      top == Alone(down, 2)
+      isLeft == IF left = Absent THEN FALSE ELSE IF top = Absent THEN TRUE ELSE SnapFar(left.at, to[1]) <= SnapFar(top.at, to[2])
+      Side(area, i) == SnapNearest(SnapChoices([c EXCEPT !.areas = <<area>>], i, to[i]), to[i]).at
+      \* Of areas in a diagonal direction, the one that is most in line with it.
+      isSlanted == way[1] # 0 /\ way[2] # 0
+      Pairs(acc, area) ==
+        LET at == <<Side(area, 1), Side(area, 2)>>
+            by == <<at[1] - c.now[1], at[2] - c.now[2]>>
+            onto == NumAdd(NumMul(NumFromInt(by[1]), NumFromInt(way[1])), NumMul(NumFromInt(by[2]), NumFromInt(way[2])))
+            far == IF isSlanted THEN NumNeg(NumDiv(NumMul(onto, onto), NumAdd(Square(by[1]), Square(by[2])))) ELSE Far(at)
+            isNear == c.isForced \/ (3 * SnapFar(at[1], to[1]) <= c.room[1] /\ 3 * SnapFar(at[2], to[2]) <= c.room[2])
+            isAhead == IF isSlanted THEN NumLess(PosZero, onto) ELSE \A i \in 1..2 : way[i] = 0 \/ (way[i] > 0 /\ at[i] > c.now[i]) \/ (way[i] < 0 /\ at[i] < c.now[i])
+        IN IF ~isNear \/ ~isAhead THEN acc ELSE IF acc = Absent THEN [at |-> at, far |-> far] ELSE IF NumLess(far, acc.far) THEN [at |-> at, far |-> far] ELSE acc
+      paired == WebFold(Pairs, Absent, c.areas)
+      again == IF way = <<0, 0>> THEN to ELSE SnapAim(c, given, <<0, 0>>)
+  IN IF c.areas = <<>> THEN to ELSE IF c.isPair THEN IF paired = Absent THEN again ELSE paired.at
+     ELSE IF ~isBoth THEN <<IF x = Absent THEN to[1] ELSE x.at, IF y = Absent THEN to[2] ELSE y.at>>
+     ELSE IF joined # Absent THEN joined.at ELSE IF left = Absent /\ top = Absent THEN again ELSE IF isLeft THEN <<left.at, to[2]>> ELSE <<to[1], top.at>>
+SnapAligned(c, at) ==
+  LET Is(one, i) == one.at = at[i] /\ SnapIsSeen(c, one.area, 1, at[1]) /\ SnapIsSeen(c, one.area, 2, at[2])
+      Of(i) == LET own == SelectSeq(SnapChoices(c, i, at[i]), LAMBDA one : Is(one, i)) IN WebUnique([k \in DOMAIN own |-> own[k].area.node] \o <<>>, 1, <<>>)
+  IN <<Of(1), Of(2)>>
+SnapIsBefore(s, one, other) ==
+  LET ups == Reverse(LayoutUps(s, one))
+      others == Reverse(LayoutUps(s, other))
+      least == IntegerMin(Len(ups), Len(others))
+      apart == {i \in 1..least : ups[i] # others[i]}
+      at == CHOOSE i \in apart : \A k \in apart : i <= k
+      kids == LayoutKids(s, ups[at - 1])
+      Rank(node) == IF node.type # "pseudo" THEN WebFirstOf(kids, {node}, 1) ELSE IF node.name = N("::after") THEN Len(kids) + 2 ELSE 0
+  IN IF apart = {} THEN Len(ups) < Len(others) ELSE IF at = 1 THEN FALSE ELSE Rank(ups[at]) < Rank(others[at])
+SnapTargets(s, doc, lists) ==
+  LET focused == WebFocusedOf(s, doc)
+      pointed == IF WebIsActive(s, doc) THEN WebTarget(s, doc) ELSE Null
+      Holds(node, inner) == inner # Null /\ node \in Range(LayoutUps(s, inner))
+      Narrow(list) ==
+        LET held == SelectSeq(list, LAMBDA node : Holds(node, focused))
+            aimed == SelectSeq(list, LAMBDA node : Holds(node, pointed))
+            kept == IF held # <<>> THEN held ELSE IF aimed # <<>> THEN aimed ELSE list
+        IN SelectSeq(kept, LAMBDA node : \A i \in DOMAIN kept : kept[i] = node \/ node \notin Range(LayoutUps(s, kept[i])))
+      narrow == <<Narrow(lists[1]), Narrow(lists[2])>>
+      common == SelectSeq(narrow[1], LAMBDA node : node \in Range(narrow[2]))
+      First(list) == WebFold(LAMBDA acc, node : IF SnapIsBefore(s, node, acc) THEN node ELSE acc, list[1], list)
+      Pick(list) == IF common # <<>> THEN First(common) ELSE IF list = <<>> THEN Null ELSE First(list)
+  IN <<Pick(narrow[1]), Pick(narrow[2])>>
+SnapAgain(s, doc, c, lists) ==
+  LET Own(node) == LET found == SelectSeq(c.areas, LAMBDA area : area.node = node) IN IF found = <<>> THEN Absent ELSE found[1]
+      Kept(i) == IF ~c.isOn[i] THEN <<>> ELSE SelectSeq(lists[i], LAMBDA node : LET own == Own(node) IN IF own = Absent THEN FALSE ELSE own.at[i] # Absent)
+      kept == <<Kept(1), Kept(2)>>
+      targets == SnapTargets(s, doc, kept)
+      one == Own(targets[1])
+      two == Own(targets[2])
+      \* A port that a larger area covers stays there, or goes to the nearest position in it.
+      To(area, i) ==
+        LET isCovered == area.low[i] <= c.now[i] /\ c.now[i] <= area.high[i] IN
+        IF area.isWide[i] THEN SnapNearest(SelectSeq(SnapChoices(c, i, c.now[i]), LAMBDA choice : choice.area.node = area.node \/ (isCovered /\ SnapIsWithin(choice.area, area, i))), c.now[i]).at ELSE area.at[i]
+      x == To(one, 1)
+      y == To(two, 2)
+      isMutual == SnapIsSeen(c, one, 2, y) /\ SnapIsSeen(c, two, 1, x)
+      focused == WebFocusedOf(s, doc)
+      pointed == WebTarget(s, doc)
+      Holds(node, inner) == inner # Null /\ node \in Range(LayoutUps(s, inner))
+      isX == IF Holds(targets[1], focused) # Holds(targets[2], focused) THEN Holds(targets[1], focused) ELSE IF Holds(targets[1], pointed) # Holds(targets[2], pointed) THEN Holds(targets[1], pointed) ELSE SnapIsTall(c.v)
+      Other(i, across, area) == LET found == SnapPick(c, i, c.now[i], across, area) IN IF found = Absent THEN c.now[i] ELSE found.at
+  IN IF one = Absent /\ two = Absent THEN [at |-> SnapAim(c, c.now, <<0, 0>>), isSame |-> FALSE]
+     ELSE IF one # Absent /\ two # Absent THEN [at |-> IF isMutual THEN <<x, y>> ELSE IF isX THEN <<x, Other(2, x, one)>> ELSE <<Other(1, y, two), y>>, isSame |-> TRUE]
+     ELSE IF two = Absent THEN [at |-> <<x, Other(2, x, one)>>, isSame |-> TRUE] ELSE [at |-> <<Other(1, y, two), y>>, isSame |-> TRUE]
+SnapNoted(s, got, c, at, held, isEnd) ==
+  LET target == c.target
+      aligned == SnapAligned(c, at)
+      Kept(i) == LET kept == SelectSeq(aligned[i], LAMBDA node : node \in Range(held[i])) IN IF kept = <<>> THEN aligned[i] ELSE kept
+      lists == <<Kept(1), Kept(2)>>
+      targets == SnapTargets(s, got.doc, lists)
+      none == <<Null, Null>>
+      isChanging == targets # WebSlotOr(s, target, "snapping", none)
+      isChanged == isEnd /\ targets # WebSlotOr(s, target, "snapped", none)
+      isKnown == "snaps" \in DOMAIN O(s, target).slots
+      fields == [snaps |-> lists, snapping |-> targets] @@ (IF isEnd THEN [snapped |-> targets] ELSE <<>>)
+  IN IF c.isOn = <<FALSE, FALSE>> /\ ~isKnown THEN [s |-> s, isChanging |-> FALSE, isChanged |-> FALSE]
+     ELSE IF isKnown /\ ~isChanging /\ ~isChanged /\ WebSlotOr(s, target, "snaps", none) = lists THEN [s |-> s, isChanging |-> FALSE, isChanged |-> FALSE]
+     ELSE [s |-> SetSlots(s, target, fields), isChanging |-> isChanging, isChanged |-> isChanged]
+SnapEventFields(s, doc, target, slot) ==
+  LET targets == WebSlotOr(s, target, slot, <<Null, Null>>)
+      v == LayoutFor(s, doc)
+      root == IF target = doc THEN WebDocumentElement(s, doc) ELSE target
+      isTall == IF v.cx = Absent THEN FALSE ELSE IF LayoutTarget(root) \notin DOMAIN v.cx.known THEN FALSE ELSE SnapIsTall(LayoutValues(v, root))
+      Shown(node) == IF node = Null THEN Null ELSE WebRetarget(s, LayoutElement(node), target)
+  IN [snapTargetBlock |-> Shown(targets[IF isTall THEN 1 ELSE 2]), snapTargetInline |-> Shown(targets[IF isTall THEN 2 ELSE 1]), bubbles |-> Bool(target = doc)]
+SnapStart(got, c) ==
+  LET Is(one) ==
+        LET v == LayoutValues(got, one.node) IN
+        IF v[N("scroll-initial-target")] = N("none") THEN FALSE ELSE LET x == SnapHolder(got, one.node, 1)
+                                                                         y == SnapHolder(got, one.node, 2)
+                                                                     IN x = c.node \/ y = c.node
+      firsts == SelectSeq(got.marks, Is)
+      own == SelectSeq(SnapPortOf(got, c.node, TRUE).areas, LAMBDA one : one.node = firsts[1].node)
+      port == ViewPort(got, c.node)
+      rect == SnapRect(got, firsts[1].node, c.node)
+      modes == ViewModes(c.v, [block |-> "start", inline |-> "nearest"])
+      Side(i) == IF (IF own = <<>> THEN FALSE ELSE own[1].at[i] # Absent) THEN own[1].at[i] ELSE c.now[i] + ViewAligned(modes[i], rect[i], rect[i + 2] - rect[i], port[i], port[i + 2] - port[i])
+  IN IF firsts = <<>> THEN Absent ELSE LayoutWithin(<<Side(1), Side(2)>>, c.range)
+SnapSettle(laid, doc) ==
+  LET got == laid @@ [doc |-> doc, own |-> <<>>, marks |-> SnapMarks(laid)]
+      root == WebDocumentElement(laid.s, doc)
+      isLoading == O(laid.s, doc).slots.readiness = "loading"
+      panned == Range(UserOf(laid.s).panned)
+      hasStart == \E i \in DOMAIN got.marks : LayoutValues(got, got.marks[i].node)[N("scroll-initial-target")] # N("none")
+      Slot(node) == O(laid.s, node).slots
+      IsOpen(one) ==
+        IF one.k # "box" THEN FALSE ELSE IF one.node = Null THEN FALSE ELSE IF one.node.type = "pseudo" \/ one.node \in got.spread \/ ~LayoutScrolls(one.v) THEN FALSE
+        ELSE LET slots == Slot(one.node) IN hasStart \/ one.v[N("scroll-snap-type")] # N("none") \/ "snaps" \in DOMAIN slots \/ (IF "scroll" \in DOMAIN slots THEN slots.scroll # one.scroll ELSE FALSE)
+      boxes == SelectSeq(laid.frags, IsOpen)
+      isView == hasStart \/ LayoutValues(got, root)[N("scroll-snap-type")] # N("none") \/ "snaps" \in DOMAIN Slot(doc) \/ WebSlotOr(laid.s, doc, "scroll", <<0, 0>>) # laid.scroll
+      nodes == WebUnique((IF isView THEN <<Null>> ELSE <<>>) \o [i \in DOMAIN boxes |-> boxes[i].node], 1, <<>>)
+      Step(acc, node) ==
+        LET c == SnapPort(got, node)
+            target == c.target
+            s == acc.s
+            slots == O(s, target).slots
+            isBusy == "glide" \in DOMAIN slots \/ (\E one \in panned : one[2] = target)
+            isFresh == "scroll" \notin DOMAIN slots \/ "isInitial" \in DOMAIN slots
+            start == IF hasStart /\ isFresh THEN SnapStart(got, c) ELSE Absent
+            begun == [c EXCEPT !.now = IF start = Absent THEN @ ELSE start]
+            held == IF start # Absent \/ "snaps" \notin DOMAIN slots THEN <<<<>>, <<>>>> ELSE slots.snaps
+            again == IF begun.isOn = <<FALSE, FALSE>> THEN [at |-> begun.now, isSame |-> TRUE] ELSE SnapAgain(s, doc, begun, held)
+            was == IF "scroll" \in DOMAIN slots THEN slots.scroll ELSE <<0, 0>>
+            noted == SnapNoted(s, got, c, again.at, held, TRUE)
+            told == [isEnd |-> FALSE, isMoved |-> FALSE, isChanging |-> noted.isChanging, isChanged |-> noted.isChanged]
+            isSmooth == ~again.isSame /\ start = Absent /\ c.v[N("scroll-behavior")] = N("smooth") /\ again.at # c.now
+            going == SnapNoted(s, got, c, again.at, held, FALSE)
+            glided == ViewGlides(IF going.isChanging THEN ViewTell(going.s, doc, target, [told EXCEPT !.isChanged = FALSE]) ELSE going.s, doc, target, again.at).s
+            put == SetSlots(noted.s, target, [scroll |-> again.at] @@ (IF start = Absent THEN <<>> ELSE [isInitial |-> TRUE]))
+            isWaiting == isLoading /\ c.isOn = <<FALSE, FALSE>> /\ start = Absent
+            \* A finger holds the container, which snaps elsewhere now when it leaves.
+            aimed == SnapNoted(s, got, c, SnapAim(c, c.now, <<0, 0>>), <<<<>>, <<>>>>, FALSE)
+        IN IF isWaiting THEN acc ELSE IF isBusy THEN IF "glide" \in DOMAIN slots \/ ~aimed.isChanging THEN acc ELSE [acc EXCEPT !.s = ViewTell(aimed.s, doc, target, [told EXCEPT !.isChanging = TRUE, !.isChanged = FALSE])] ELSE IF isSmooth THEN [acc EXCEPT !.s = glided]
+           ELSE IF again.at = was THEN [acc EXCEPT !.s = IF noted.isChanging \/ noted.isChanged THEN ViewTell(noted.s, doc, target, told) ELSE noted.s]
+           ELSE [s |-> ViewTell(put, doc, target, [told EXCEPT !.isEnd = TRUE, !.isMoved = TRUE]), isMoved |-> TRUE]
+      noted == IF nodes = <<>> THEN laid.s ELSE SnapWatch(laid.s, doc)
+  IN IF laid.cx = Absent \/ laid.frags = <<>> \/ ~WebIsActive(laid.s, doc) THEN [s |-> laid.s, isMoved |-> FALSE] ELSE WebFold(Step, [s |-> noted, isMoved |-> FALSE], nodes)
+SnapWatch(s, doc) == IF doc \in WebState(s).snaps THEN s ELSE SetWebState(s, [snaps |-> WebState(s).snaps \cup {doc}])
+SnapNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasSnaps THEN s ELSE SetWebState(s, [hasSnaps |-> TRUE])
+SnapLook(s) ==
+  LET left == {doc \in (IF WebState(s).hasSnaps THEN Range(MotionDocuments(s)) ELSE WebState(s).snaps) \ WebState(s).settled : WebIsActive(s, doc)} IN
+  WebFold(LAMBDA acc, doc : WebInPage(acc, WebPageOf(acc, doc), LAMBDA t : [s |-> LayoutFor(t, doc).s]).s, s, SetToSeqFrom(left, <<>>))
+SnapTo(got, target, to, kind, area) ==
+  LET c == SnapPortOf([marks |-> SnapMarks(got)] @@ got, IF target = got.doc THEN Null ELSE target, area # Null)
+      way == IF kind = "way" THEN <<to[1] - c.now[1], to[2] - c.now[2]>> ELSE <<0, 0>>
+      own == IF area = Null THEN <<>> ELSE SelectSeq(c.areas, LAMBDA one : one.node = area)
+      aimed == SnapAim(c, to, way)
+      Side(i) == IF own[1].at[i] = Absent THEN IF c.isOn[i] THEN aimed[i] ELSE LayoutWithin(to, c.range)[i] ELSE own[1].at[i]
+      at == IF own # <<>> THEN <<Side(1), Side(2)>> ELSE IF kind = "none" \/ c.isOn = <<FALSE, FALSE>> THEN LayoutWithin(to, c.range) ELSE aimed
+  IN [at |-> at, port |-> c]
+StandWords(v, sides) ==
+  LET block == IF SnapIsTall(v) THEN 1 ELSE 2
+      Start(i) == IF i = 1 THEN IF SnapIsBack(v, 1) THEN 2 ELSE 4 ELSE IF SnapIsBack(v, 2) THEN 3 ELSE 1
+      End(i) == IF Start(i) > 2 THEN Start(i) - 2 ELSE Start(i) + 2
+      Axis(i) == {Start(i), End(i)}
+      words == <<<<N("top"), {1}>>, <<N("right"), {2}>>, <<N("bottom"), {3}>>, <<N("left"), {4}>>, <<N("x"), {2, 4}>>, <<N("y"), {1, 3}>>, <<N("block"), Axis(block)>>, <<N("inline"), Axis(3 - block)>>,
+                 <<N("block-start"), {Start(block)}>>, <<N("block-end"), {End(block)}>>, <<N("inline-start"), {Start(3 - block)}>>, <<N("inline-end"), {End(3 - block)}>>>>
+  IN IF sides = {} THEN {N("none")} ELSE {words[k][1] : k \in {k \in DOMAIN words : words[k][2] \cap sides # {}}}
+StandSides(x, y) == (IF x > 0 THEN {2} ELSE IF x < 0 THEN {4} ELSE {}) \cup (IF y > 0 THEN {3} ELSE IF y < 0 THEN {1} ELSE {})
+StandFacts(got, node) ==
+  LET v == LayoutValues(got, node)
+      own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
+      stuck == SelectSeq(own, LAMBDA one : "stuck" \in DOMAIN one)
+      isRoot == node = WebDocumentElement(got.s, got.doc)
+      body == WebBody(got.s, got.doc)
+      \* The viewport scrolls as the root asks for, or the body where that doesn't.
+      shown == IF isRoot /\ v[N("overflow-x")] = N("visible") /\ body \in got.spread THEN LayoutValues(got, body) ELSE v
+      isScroller == isRoot \/ (own[1].k = "box" /\ ViewIsScroller(got, node))
+      box == IF isRoot THEN got ELSE own[1]
+      Scrolls(axis) == shown[axis] \in {N("auto"), N("scroll")} \/ (isRoot /\ shown[axis] = N("visible"))
+      Over(i, axis) == IF ~Scrolls(axis) THEN {} ELSE (IF box.scroll[i] > box.range[i] THEN {IF i = 1 THEN 4 ELSE 1} ELSE {}) \cup (IF box.scroll[i] < box.range[i + 2] THEN {IF i = 1 THEN 2 ELSE 3} ELSE {})
+      headed == WebSlotOr(got.s, IF isRoot THEN got.doc ELSE node, "headed", <<0, 0>>)
+      Snapped(i) ==
+        LET holder == SnapHolder(got, node, i)
+            target == IF holder = Null THEN got.doc ELSE holder
+            isTall == SnapIsTall(LayoutValues(got, IF holder = Null THEN WebDocumentElement(got.s, got.doc) ELSE holder))
+        IN IF holder = Absent THEN {} ELSE IF WebSlotOr(got.s, target, "snapping", <<Null, Null>>)[i] # node THEN {} ELSE {IF i = 1 THEN N("x") ELSE N("y"), IF (i = 1) = isTall THEN N("block") ELSE N("inline")}
+      across == Snapped(1)
+      down == Snapped(2)
+  IN [stuck |-> IF v[N("position")] # N("sticky") \/ stuck = <<>> THEN Absent ELSE StandSides(0 - stuck[1].stuck[1].shift, 0 - stuck[1].stuck[2].shift),
+      snapped |-> IF across \cup down = {} THEN {N("none")} ELSE across \cup down \cup (IF across # {} /\ down # {} THEN {N("both")} ELSE {}),
+      scrollable |-> IF isScroller THEN Over(1, N("overflow-x")) \cup Over(2, N("overflow-y")) ELSE Absent,
+      scrolled |-> IF isScroller THEN StandSides(headed[1], headed[2]) ELSE Absent]
+StandNote(laid, doc) ==
+  LET got == laid @@ [doc |-> doc, own |-> <<>>]
+      s == laid.s
+      state == WebState(s)
+      Asks(node) == N("scroll-state") \in Range(WebSplit(LayoutValues(got, node)[N("container-type")], 1, 1, <<>>))
+      boxes == IF laid.cx = Absent THEN <<>> ELSE SelectSeq(laid.frags, LAMBDA one : IF one.k \notin {"box", "inline"} \/ one.node = Null THEN FALSE ELSE IF one.node.type = "pseudo" THEN FALSE ELSE Asks(one.node))
+      nodes == {boxes[i].node : i \in DOMAIN boxes}
+      found == [node \in nodes |-> StandFacts(got, node)]
+      others == [one \in {one \in DOMAIN state.stands : one # doc /\ WebIsActive(s, one)} |-> state.stands[one]]
+      isSame == IF doc \in DOMAIN state.stands THEN state.stands[doc] = found ELSE FALSE
+      noted == SetWebState(s, [stands |-> (doc :> found) @@ others])
+  IN IF isSame THEN s ELSE IF nodes = {} /\ doc \notin DOMAIN state.stands THEN noted ELSE WebUnlaid(noted)
+StandIsNew(s, doc) == WebState(s).hasStands /\ ~WebState(s).isStyling /\ WebIsActive(s, doc) /\ doc \notin DOMAIN WebState(s).stands
+StandLook(s) == IF ~WebState(s).hasStands THEN s ELSE WebFold(LAMBDA acc, doc : WebInPage(acc, WebPageOf(acc, doc), LAMBDA t : [s |-> StandNote(LayoutFor(t, doc), doc)]).s, s, MotionDocuments(s))
+StandHeaded(got, target, x, y) ==
+  LET s == got.s
+      own == IF target = got.doc THEN got ELSE got.own[1]
+      to == LayoutWithin(<<own.scroll[1] + x, own.scroll[2] + y>>, own.range)
+      was == WebSlotOr(s, target, "headed", <<0, 0>>)
+      next == [i \in 1..2 |-> IF to[i] = own.scroll[i] THEN was[i] ELSE to[i] - own.scroll[i]] \o <<>>
+  IN IF ~WebState(s).hasStands \/ next = was THEN s ELSE SetSlots(s, target, [headed |-> next])
+StandQuery(s, cx, target, tokens) ==
+  LET ts == CssNoSpace(tokens)
+      isFeature == IF ts[1].t = "ident" THEN WebLower(ts[1].v) \in DOMAIN CssScrollStates /\ (Len(ts) = 1 \/ (IF Len(ts) = 1 THEN FALSE ELSE CssIsChar(ts, 2, 58))) ELSE FALSE
+      held == CssContainerTokens(s, cx, target, SubSeq(ts, 3, Len(ts)))
+      given == CssNoSpace(held)
+      stands == WebState(s).stands
+      facts == IF cx.doc \notin DOMAIN stands THEN StandNone ELSE IF target.node \in DOMAIN stands[cx.doc] THEN stands[cx.doc][target.node] ELSE StandNone
+      name == WebLower(ts[1].v)
+      \* The sides that a word means follow the container's writing mode, which no snapshot keeps.
+      Mode(property) == CssComputed(s, cx, target, property)
+      v == (N("writing-mode") :> Mode(N("writing-mode"))) @@ (N("direction") :> Mode(N("direction")))
+      found == CASE name = N("stuck") -> facts.stuck [] name = N("snapped") -> facts.snapped [] name = N("scrollable") -> facts.scrollable [] OTHER -> facts.scrolled
+      words == IF found = Absent THEN {} ELSE IF name = N("snapped") THEN found ELSE StandWords(v, found)
+      word == IF Len(given) = 1 THEN IF given[1].t = "ident" THEN WebLower(given[1].v) ELSE <<>> ELSE <<>>
+  IN IF ts = <<>> THEN Empty ELSE IF ~isFeature THEN CssCondition(ts, LAMBDA token : IF token.t = "block" THEN StandQuery(s, cx, target, token.args) ELSE Empty)
+     ELSE IF Len(ts) = 1 THEN words \ {N("none")} # {} ELSE IF held = Absent THEN Empty ELSE IF word \notin CssScrollStates[name] THEN Empty ELSE word \in words
 TextPut(acc, units) == [acc EXCEPT !.items = Append(@, [n |-> 0, units |-> units])]
 TextFlush(acc) == IF acc.isHeld THEN TextPut([acc EXCEPT !.isHeld = FALSE], <<32>>) ELSE acc
 TextLines(acc, n) == [acc EXCEPT !.items = Append(@, [n |-> n, units |-> <<>>]), !.isHeld = FALSE, !.isStart = TRUE]
@@ -72368,6 +72791,9 @@ ViewOffsetParent(s, got, element) ==
       found == ViewFirst(s, element, LAMBDA node : IF ViewIsShut(s, node, element) THEN ViewIsPinned(s, got, node) ELSE Fits(node))
   IN IF got.own = <<>> \/ element = WebDocumentElement(s, got.doc) \/ WebIsHtml(s, element, {N("body")}) THEN Null ELSE IF ViewIsPinned(s, got, element) \/ found = Null THEN Null ELSE IF ViewIsShut(s, found, element) THEN Null ELSE found
 HTMLElement_get_offsetParent(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewOffsetParent(got.s, got, this))
+ViewScrolledBy(got, node, up, i) ==
+  LET holder == ViewHolder(got.s, got, node) IN
+  IF ViewIsPinned(got.s, got, node) \/ holder \in {Null, up} THEN 0 ELSE (IF ViewIsScroller(got, holder) THEN ViewFrameOf(got, holder).scroll[i] ELSE 0) + ViewScrolledBy(got, holder, up, i)
 ViewOffset(s, this, i) ==
   LET got == ViewOf(s, this)
       up == ViewOffsetParent(got.s, got, this)
@@ -72378,7 +72804,9 @@ ViewOffset(s, this, i) ==
       start == At(above[1]) + (IF above[1].k = "box" THEN above[1].border[IF i = 1 THEN 4 ELSE 1] - above[1].scroll[i] ELSE LayoutEdges(LayoutValues(got, up), 0).border[IF i = 1 THEN 4 ELSE 1])
       plain == ViewPlain(above)
       isTabled == IF up = Null THEN FALSE ELSE above # <<>> /\ ViewIsTable(got, up)
-      whole == IF isTabled THEN own - (IF i = 1 THEN plain.x ELSE plain.y) - (IF LayoutValues(got, this)[N("display")] = N("table-caption") THEN 0 ELSE start - At(above[1])) ELSE IF up = Null \/ isBody \/ above = <<>> THEN own + got.scroll[i] ELSE own - start
+      \* Offsets are the same wherever the boxes between are scrolled to.
+      away == ViewScrolledBy(got, this, up, i)
+      whole == away + IF isTabled THEN own - (IF i = 1 THEN plain.x ELSE plain.y) - (IF LayoutValues(got, this)[N("display")] = N("table-caption") THEN 0 ELSE start - At(above[1])) ELSE IF up = Null \/ isBody \/ above = <<>> THEN own + got.scroll[i] ELSE own - start
   IN IF got.own = <<>> \/ this = WebBody(got.s, got.doc) THEN Ok(got.s, IntV(0)) ELSE Ok(got.s, ViewPixel(ViewUnzoomed(got, this, whole)))
 HTMLElement_get_offsetLeft(s, this) == ViewOffset(s, this, 1)
 HTMLElement_get_offsetTop(s, this) == ViewOffset(s, this, 2)
@@ -72955,7 +73383,8 @@ KeyActs(s, at, units, modifiers) ==
 KeyScrolls(s, node, name, isShifted) ==
   LET doc == WebPage(s).document
       page == LayoutUnits(CssViewOf(s, doc)[2])
-      By(dx, dy) == UserScroll(s, IF name \in {N("Home"), N("End")} THEN doc ELSE node, dx, dy)
+      isWhole == name \in {N("Home"), N("End")}
+      By(dx, dy) == UserScrollBy(s, IF isWhole THEN doc ELSE node, dx, dy, IF isWhole THEN N("jump") ELSE N("keys"))
   IN IF node = Null THEN s ELSE
      CASE name = N("ArrowDown") -> By(0, 40 * 64) [] name = N("ArrowUp") -> By(0, -40 * 64) [] name = N("ArrowRight") -> By(40 * 64, 0) [] name = N("ArrowLeft") -> By(-40 * 64, 0)
        [] name = N("PageDown") \/ (name = <<32>> /\ ~isShifted) -> By(0, page - page \div 8) [] name = N("PageUp") \/ (name = <<32>> /\ isShifted) -> By(0, page \div 8 - page)
@@ -73710,7 +74139,10 @@ UserMayPan(s, i, isKept) ==
       isPan == Len(down) = 1 /\ side \in pointer.pans
       isZoom == Len(down) > 1 /\ \A k \in Range(down) : N("pinch-zoom") \in pointers[k].pans
       Take(acc, k) == SetPointer(UserCancel(acc, k), k, [pan |-> "pan"])
-      past == IF isWide THEN <<IF NumLess(dx, PosZero) THEN NumAdd(dx, slop) ELSE NumSub(dx, slop), PosZero>> ELSE <<PosZero, IF NumLess(dy, PosZero) THEN NumAdd(dy, slop) ELSE NumSub(dy, slop)>>
+      \* The pan starts where the finger leaves the slop on its way, and goes along both axes.
+      far == IF isWide THEN NumAbs(dx) ELSE NumAbs(dy)
+      Past(delta) == NumSub(delta, NumDiv(NumMul(delta, slop), far))
+      past == <<Past(dx), Past(dy)>>
   IN IF ~pointer.isThere \/ pointer.pan # Absent \/ (NumLess(NumAbs(dx), slop) /\ NumLess(NumAbs(dy), slop)) THEN s
      ELSE IF isKept \/ pointer.isTapless \/ ~(isPan \/ isZoom) THEN SetPointer(s, i, [pan |-> "kept"])
      ELSE IF isZoom THEN WebFold(Take, s, down) ELSE UserPans(SetPointer(Take(s, i), i, [movement |-> past]), i)
@@ -73790,9 +74222,21 @@ UserWheel(s, id, act) ==
       told == WebFireWith(hit.s, target, "WheelEvent", N("wheel"), fields)
   IN IF target = Null THEN hit.s ELSE IF Val(told) = False THEN told.s ELSE UserScroll(told.s, target, LayoutUnits(act.deltaX.value), LayoutUnits(act.deltaY.value))
 UserScroll(s, node, dx, dy) == UserScrollBy(s, node, dx, dy, N("instant"))
+UserLifted(s, doc, target) ==
+  LET got == ViewOf(s, doc)
+      isView == target = doc
+      isLaid == got.cx # Absent /\ (isView \/ \E i \in DOMAIN got.frags : got.frags[i].node = target /\ got.frags[i].k = "box")
+      now == IF isView THEN got.scroll ELSE ViewFrameOf(got, target).scroll
+      c == SnapPort([marks |-> SnapMarks(got)] @@ got, IF isView THEN Null ELSE target)
+      at == SnapAim(c, now, <<0, 0>>)
+      noted == SnapNoted(got.s, got, c, at, <<<<>>, <<>>>>, at = now)
+      told == [isEnd |-> at = now, isMoved |-> FALSE, isChanging |-> noted.isChanging, isChanged |-> noted.isChanged]
+      shown == ViewTell(noted.s, doc, target, told)
+      ended == IF ~isLaid THEN got.s ELSE IF at = now THEN shown ELSE ViewGlides(shown, doc, target, at).s
+  IN SetUser(ended, [panned |-> SelectSeq(UserOf(ended).panned, LAMBDA one : one # <<doc, target>>)])
 UserPanned(s) ==
-  LET End(acc, one) == WebInPage(acc, WebPageOf(acc, one[1]), LAMBDA t : [s |-> ViewTell(t, one[1], one[2], TRUE, FALSE)]).s
-  IN WebFold(End, SetUser(s, [panned |-> <<>>]), SelectSeq(UserOf(s).panned, LAMBDA one : WebIsActive(s, one[1])))
+  LET End(acc, one) == WebInPage(acc, WebPageOf(acc, one[1]), LAMBDA t : [s |-> UserLifted(t, one[1], one[2])]).s
+  IN SetUser(WebFold(End, s, SelectSeq(UserOf(s).panned, LAMBDA one : WebIsActive(s, one[1]))), [panned |-> <<>>])
 UserScrollBy(s, node, dx, dy, how) ==
   LET got == ViewOf(s, node)
       isView == WebIs(s, node, "Document")
@@ -73804,11 +74248,15 @@ UserScrollBy(s, node, dx, dy, how) ==
       isStuck == IF target = Absent THEN TRUE ELSE IF ~isView /\ target = got.doc THEN TRUE ELSE next = own.scroll
       container == WebPageAt(s, WebPageOf(s, got.doc)).container
       above == IF isView THEN container ELSE WebFlatParent(s, node)
-      moved == ViewMove(got.s, got, target, next[1], next[2], how).s
+      isHeaded == how # N("jump")
+      \* A wheel scrolls to where it asks for, and the container snaps from there.
+      isWheel == how = N("instant") /\ WebState(got.s).hasSnaps
+      moved == ViewMove(IF isHeaded THEN StandHeaded(got, target, next[1] - own.scroll[1], next[2] - own.scroll[2]) ELSE got.s, got, target, next[1], next[2], IF isWheel THEN N("pan") ELSE how, IF how = N("pan") \/ isWheel THEN "none" ELSE IF how = N("keys") THEN "way" ELSE "end", Null).s
       \* CSS Overscroll Behavior 1 §3: a scroll container that keeps an axis passes no scroll on.
       Keeps(delta, axis, behavior) == delta # 0 /\ v[axis] \in {N("auto"), N("scroll"), N("hidden")} /\ CssComputed(got.s, got.cx, LayoutTarget(node), behavior) # N("auto")
       isKept == IF target = Absent \/ isView THEN FALSE ELSE Keeps(dx, N("overflow-x"), N("overscroll-behavior-x")) \/ Keeps(dy, N("overflow-y"), N("overscroll-behavior-y"))
-  IN IF node = Null THEN s ELSE IF ~isStuck THEN IF how = N("pan") THEN SetUser(moved, [panned |-> WebUnique(Append(UserOf(moved).panned, <<got.doc, target>>), 1, <<>>)]) ELSE moved
+      held == SetUser(moved, [panned |-> WebUnique(Append(UserOf(moved).panned, <<got.doc, target>>), 1, <<>>)])
+  IN IF node = Null THEN s ELSE IF ~isStuck THEN IF isWheel THEN UserLifted(held, got.doc, target) ELSE IF how = N("pan") THEN held ELSE moved
      ELSE IF isKept THEN got.s ELSE UserScrollBy(got.s, above, dx, dy, how)
 EditIsText(s, node) ==
   IF WebIsHtml(s, node, {N("textarea")}) THEN TRUE ELSE IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password"), N("number")} ELSE FALSE
@@ -75348,8 +75796,8 @@ DrawnIsNamed(block) == \E i \in DOMAIN block : DrawnIsGiven(block[i])
 DrawnIsHint(local, value) == local = N("background") \/ (local \in DrawnReferring \cup {N("mask")} /\ DrawnIsInText(value))
 DrawnNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasDrawings THEN s ELSE SetWebState(s, [hasDrawings |-> TRUE])
 DrawnBlock(s, block) ==
-  DrawnNoticed(MotionNoticed(s, MotionIsNamed(block)), \E i \in DOMAIN block : DrawnIsGiven(block[i]) \/ (WebIsCustomStyle(block[i].name) /\ DrawnIsInText(block[i].value)))
-DrawnText(s, units) == DrawnNoticed(MotionNoticed(s, MotionIsInText(units)), DrawnIsInText(units))
+  DrawnNoticed(MotionNoticed(SnapNoticed(s, \E i \in DOMAIN block : block[i].name \in SnapNames), MotionIsNamed(block)), \E i \in DOMAIN block : DrawnIsGiven(block[i]) \/ (WebIsCustomStyle(block[i].name) /\ DrawnIsInText(block[i].value)))
+DrawnText(s, units) == DrawnNoticed(MotionNoticed(SnapNoticed(s, \E name \in SnapNames : FetchFind(units, name, 1) # 0), MotionIsInText(units)), DrawnIsInText(units))
 DrawnIn(tokens) ==
   ConcatMap(tokens, LAMBDA token :
     LET part == CssUrlPart(token) IN
@@ -85778,7 +86226,7 @@ HeldSave(s, isGoing) ==
       nodes == IF isGoing THEN <<doc>> ELSE HeldNodes(s, doc)
       place == SelectSeq([i \in DOMAIN nodes |-> <<IF nodes[i] = doc THEN Null ELSE nodes[i], WebSlotOr(s, nodes[i], "scroll", <<0, 0>>)>>] \o <<>>, LAMBDA one : one[2] # <<0, 0>>)
   IN IF WebPage(s).isInitial \/ entries[at].place = place \/ (place = <<>> /\ ~WebPage(s).isLoaded) THEN s ELSE NoteWebPage(s, [entries |-> [entries EXCEPT ![at].place = place], entry |-> at])
-HeldTo(s, node, position) == ViewScroll(s, node, LAMBDA now : position[1], LAMBDA now : position[2], N("instant")).s
+HeldTo(s, node, position) == ViewScroll(s, node, LAMBDA now : position[1], LAMBDA now : position[2], N("instant"), "end").s
 HeldRestore(s) ==
   LET doc == WebPage(s).document
       place == IF NavEntry(s).place = Absent THEN <<>> ELSE NavEntry(s).place

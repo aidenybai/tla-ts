@@ -142,6 +142,9 @@ export const readWebIdl = (directory: string) => {
       readFileSync(join(directory, file), "utf8")
         // Deviation from Touch Events: its IDL makes this a named getter, which its prose and browsers do not.
         .replace("getter boolean getModifierState", "boolean getModifierState")
+        // Deviation from CSS Scroll Snap 2: its IDL lacks the names that https://drafts.csswg.org/css-scroll-snap-2/#event-handlers-on-elements-document-and-window-objects gives.
+        .replace("onsnapchanged", "onscrollsnapchange")
+        .replace("onsnapchanging", "onscrollsnapchanging")
         // https://github.com/WebAssembly/threads adds this member, and browsers ship it.
         .replace(/(dictionary MemoryDescriptor \{[^}]*)\}/, "$1 boolean shared = false; }")
         // https://w3c.github.io/mediacapture-extensions/#mediastreamtrack-in-dedicated-workers exposes these to workers with partial interfaces.

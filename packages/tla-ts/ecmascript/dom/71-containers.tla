@@ -29,7 +29,7 @@ CssScrollStates ==
 CssScrollNeeds(ts) ==
   LET name == WebLower(ts[1].v)
       isWord == ts # <<>> /\ (IF ts = <<>> THEN FALSE ELSE ts[1].t = "ident" /\ name \in DOMAIN CssScrollStates)
-      isGiven == Len(ts) = 3 /\ CssIsChar(ts, 2, 58) /\ (IF Len(ts) = 3 THEN ts[3].t = "ident" /\ WebLower(ts[3].v) \in CssScrollStates[name] ELSE FALSE)
+      isGiven == Len(ts) = 3 /\ CssIsChar(ts, 2, 58) /\ (IF Len(ts) = 3 THEN (ts[3].t = "ident" /\ WebLower(ts[3].v) \in CssScrollStates[name]) \/ (ts[3].t = "function" /\ WebLower(ts[3].v) \in CssSubstitutions) ELSE FALSE)
       Of(token) == IF token.t = "ident" THEN {} ELSE IF token.t = "block" /\ token.v = 40 THEN CssScrollNeeds(CssNoSpace(token.args)) ELSE {CssNeedsUnknown}
   IN IF ts = <<>> THEN {CssNeedsUnknown} ELSE IF isWord /\ (Len(ts) = 1 \/ (IF Len(ts) = 1 THEN FALSE ELSE isGiven)) THEN {CssNeedsScroll}
      ELSE IF CssIsCondition(ts) THEN UNION {Of(ts[i]) : i \in DOMAIN ts} ELSE {CssNeedsUnknown}
@@ -228,7 +228,8 @@ CssStyleQuery(s, cx, target, tokens) ==
 CssContainerTest(s, cx, target, ts) ==
   CssCondition(ts, LAMBDA token :
     LET inner == CssNoSpace(token.args) IN
-    CASE token.t = "function" -> CssStyleQuery(s, cx, target, token.args)
+    CASE token.t = "function" /\ WebLower(token.v) = N("scroll-state") -> StandQuery(s, cx, target, token.args)
+      [] token.t = "function" -> CssStyleQuery(s, cx, target, token.args)
       [] CssIsCondition(inner) -> CssContainerTest(s, cx, target, inner)
       [] OTHER -> CssSizeQuery(s, cx, target, token.args))
 \* A rule's queries hold for a node where one of them does, each for the nearest container from the node up that supports all it asks for.
@@ -240,11 +241,11 @@ CssContainerHolds(s, cx, one, node) ==
       sized == one.needs \cap CssSizeFeatures
       Axis(name) == CASE name = N("width") -> {1} [] name = N("height") -> {2} [] name = N("inline-size") -> {IF isTall THEN 2 ELSE 1} [] name = N("block-size") -> {IF isTall THEN 1 ELSE 2} [] OTHER -> {1, 2}
       isNamed == one.name = <<>> \/ CssIdentText(one.name) \in names
+      isStated == CssNeedsScroll \notin one.needs \/ N("scroll-state") \in Range(WebSplit(CssComputed(s, cx, target, N("container-type")), 1, 1, <<>>))
       isAble == sized = {} \/ UNION {Axis(name) : name \in sized} \subseteq CssContainerAxes(s, cx, target)
       next == CssContainerHolds(s, cx, one, WebFlatParent(s, node))
   IN CASE node = Null \/ CssNeedsUnknown \in one.needs -> FALSE
-       [] CssNeedsScroll \in one.needs -> WebStopWhere("a container query about a scroll state")
-       [] ~WebIs(s, node, "Element") \/ ~isNamed \/ ~isAble -> next
+       [] ~WebIs(s, node, "Element") \/ ~isNamed \/ ~isAble \/ ~isStated -> next
        [] OTHER -> one.query = <<>> \/ CssContainerTest(s, cx, target, one.query) = TRUE
 CSSContainerRule_get_containerName(s, this) == LET list == O(s, this).slots.conditions IN Ok(s, Str(IF Len(list) # 1 THEN <<>> ELSE IF list[1].name = <<>> THEN <<>> ELSE CssIdentText(list[1].name)))
 CSSContainerRule_get_containerQuery(s, this) == LET list == O(s, this).slots.conditions IN Ok(s, Str(IF Len(list) # 1 THEN <<>> ELSE list[1].text))

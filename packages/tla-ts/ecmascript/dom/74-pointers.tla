@@ -352,7 +352,10 @@ UserMayPan(s, i, isKept) ==
       isPan == Len(down) = 1 /\ side \in pointer.pans
       isZoom == Len(down) > 1 /\ \A k \in Range(down) : N("pinch-zoom") \in pointers[k].pans
       Take(acc, k) == SetPointer(UserCancel(acc, k), k, [pan |-> "pan"])
-      past == IF isWide THEN <<IF NumLess(dx, PosZero) THEN NumAdd(dx, slop) ELSE NumSub(dx, slop), PosZero>> ELSE <<PosZero, IF NumLess(dy, PosZero) THEN NumAdd(dy, slop) ELSE NumSub(dy, slop)>>
+      \* The pan starts where the finger leaves the slop on its way, and goes along both axes.
+      far == IF isWide THEN NumAbs(dx) ELSE NumAbs(dy)
+      Past(delta) == NumSub(delta, NumDiv(NumMul(delta, slop), far))
+      past == <<Past(dx), Past(dy)>>
   IN IF ~pointer.isThere \/ pointer.pan # Absent \/ (NumLess(NumAbs(dx), slop) /\ NumLess(NumAbs(dy), slop)) THEN s
      ELSE IF isKept \/ pointer.isTapless \/ ~(isPan \/ isZoom) THEN SetPointer(s, i, [pan |-> "kept"])
      ELSE IF isZoom THEN WebFold(Take, s, down) ELSE UserPans(SetPointer(Take(s, i), i, [movement |-> past]), i)
@@ -441,10 +444,23 @@ UserWheel(s, id, act) ==
       told == WebFireWith(hit.s, target, "WheelEvent", N("wheel"), fields)
   IN IF target = Null THEN hit.s ELSE IF Val(told) = False THEN told.s ELSE UserScroll(told.s, target, LayoutUnits(act.deltaX.value), LayoutUnits(act.deltaY.value))
 UserScroll(s, node, dx, dy) == UserScrollBy(s, node, dx, dy, N("instant"))
-\* Ends the scrolls that a finger made.
+\* Ends a user's scroll of a target, which snaps from where it is.
+UserLifted(s, doc, target) ==
+  LET got == ViewOf(s, doc)
+      isView == target = doc
+      isLaid == got.cx # Absent /\ (isView \/ \E i \in DOMAIN got.frags : got.frags[i].node = target /\ got.frags[i].k = "box")
+      now == IF isView THEN got.scroll ELSE ViewFrameOf(got, target).scroll
+      c == SnapPort([marks |-> SnapMarks(got)] @@ got, IF isView THEN Null ELSE target)
+      at == SnapAim(c, now, <<0, 0>>)
+      noted == SnapNoted(got.s, got, c, at, <<<<>>, <<>>>>, at = now)
+      told == [isEnd |-> at = now, isMoved |-> FALSE, isChanging |-> noted.isChanging, isChanged |-> noted.isChanged]
+      shown == ViewTell(noted.s, doc, target, told)
+      ended == IF ~isLaid THEN got.s ELSE IF at = now THEN shown ELSE ViewGlides(shown, doc, target, at).s
+  IN SetUser(ended, [panned |-> SelectSeq(UserOf(ended).panned, LAMBDA one : one # <<doc, target>>)])
+\* Ends the scrolls that a finger made, each <<doc, target>>.
 UserPanned(s) ==
-  LET End(acc, one) == WebInPage(acc, WebPageOf(acc, one[1]), LAMBDA t : [s |-> ViewTell(t, one[1], one[2], TRUE, FALSE)]).s
-  IN WebFold(End, SetUser(s, [panned |-> <<>>]), SelectSeq(UserOf(s).panned, LAMBDA one : WebIsActive(s, one[1])))
+  LET End(acc, one) == WebInPage(acc, WebPageOf(acc, one[1]), LAMBDA t : [s |-> UserLifted(t, one[1], one[2])]).s
+  IN SetUser(WebFold(End, s, SelectSeq(UserOf(s).panned, LAMBDA one : WebIsActive(s, one[1]))), [panned |-> <<>>])
 UserScrollBy(s, node, dx, dy, how) ==
   LET got == ViewOf(s, node)
       isView == WebIs(s, node, "Document")
@@ -456,9 +472,13 @@ UserScrollBy(s, node, dx, dy, how) ==
       isStuck == IF target = Absent THEN TRUE ELSE IF ~isView /\ target = got.doc THEN TRUE ELSE next = own.scroll
       container == WebPageAt(s, WebPageOf(s, got.doc)).container
       above == IF isView THEN container ELSE WebFlatParent(s, node)
-      moved == ViewMove(got.s, got, target, next[1], next[2], how).s
+      isHeaded == how # N("jump")
+      \* A wheel scrolls to where it asks for, and the container snaps from there.
+      isWheel == how = N("instant") /\ WebState(got.s).hasSnaps
+      moved == ViewMove(IF isHeaded THEN StandHeaded(got, target, next[1] - own.scroll[1], next[2] - own.scroll[2]) ELSE got.s, got, target, next[1], next[2], IF isWheel THEN N("pan") ELSE how, IF how = N("pan") \/ isWheel THEN "none" ELSE IF how = N("keys") THEN "way" ELSE "end", Null).s
       \* CSS Overscroll Behavior 1 §3: a scroll container that keeps an axis passes no scroll on.
       Keeps(delta, axis, behavior) == delta # 0 /\ v[axis] \in {N("auto"), N("scroll"), N("hidden")} /\ CssComputed(got.s, got.cx, LayoutTarget(node), behavior) # N("auto")
       isKept == IF target = Absent \/ isView THEN FALSE ELSE Keeps(dx, N("overflow-x"), N("overscroll-behavior-x")) \/ Keeps(dy, N("overflow-y"), N("overscroll-behavior-y"))
-  IN IF node = Null THEN s ELSE IF ~isStuck THEN IF how = N("pan") THEN SetUser(moved, [panned |-> WebUnique(Append(UserOf(moved).panned, <<got.doc, target>>), 1, <<>>)]) ELSE moved
+      held == SetUser(moved, [panned |-> WebUnique(Append(UserOf(moved).panned, <<got.doc, target>>), 1, <<>>)])
+  IN IF node = Null THEN s ELSE IF ~isStuck THEN IF isWheel THEN UserLifted(held, got.doc, target) ELSE IF how = N("pan") THEN held ELSE moved
      ELSE IF isKept THEN got.s ELSE UserScrollBy(got.s, above, dx, dy, how)

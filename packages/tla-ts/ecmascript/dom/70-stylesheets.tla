@@ -559,7 +559,8 @@ CssInterfaces ==
   @@ ("font-feature-values" :> "CSSFontFeatureValuesRule") @@ ("view-transition" :> "CSSViewTransitionRule") @@ ("color-profile" :> "CSSColorProfileRule")
   @@ ("custom-media" :> "CSSCustomMediaRule") @@ ("supports-condition" :> "CSSSupportsConditionRule")
 CssMake(s, sheet, parent, rule) ==
-  LET made == WebAlloc(IF rule.k = "font-face" THEN SetWebState(s, [hasFaces |-> TRUE]) ELSE IF rule.k \in {"custom-media", "supports-condition"} THEN SetWebState(s, [hasAliases |-> TRUE]) ELSE DrawnBlock(s, rule.block), CssInterfaces[rule.k], [rule EXCEPT !.rules = <<>>] @@ [sheet |-> sheet, parentRule |-> parent, imported |-> Null])
+  LET made == WebAlloc(IF rule.k = "font-face" THEN SetWebState(s, [hasFaces |-> TRUE]) ELSE IF rule.k \in {"custom-media", "supports-condition"} THEN SetWebState(s, [hasAliases |-> TRUE])
+                        ELSE IF (IF rule.k = "container" THEN \E i \in DOMAIN rule.conditions : CssNeedsScroll \in rule.conditions[i].needs ELSE FALSE) THEN SetWebState(s, [hasStands |-> TRUE]) ELSE DrawnBlock(s, rule.block), CssInterfaces[rule.k], [rule EXCEPT !.rules = <<>>] @@ [sheet |-> sheet, parentRule |-> parent, imported |-> Null])
       inner == CssMakeAll(made.s, sheet, made.v, rule.rules, <<>>)
       done == IF rule.rules = <<>> THEN made.s ELSE SetSlots(inner.s, made.v, [rules |-> inner.v])
   IN IF rule.k = "import" THEN [s |-> CssImported(done, sheet, made.v, rule), v |-> made.v] ELSE [s |-> done, v |-> made.v]

@@ -172,11 +172,11 @@ WebRunFrameTask(s) ==
       told == FullRun(MotionFrame(IF isWatching THEN ViewResized(begun) ELSE begun))
       shot == ShotsRun(told)
       called == WebRunFrames(shot, WebState(shot).nextFrame)
-      ran == MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))
-      s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF isWatching THEN GateLook(ViewObserved(ran)) ELSE ran))))
+      ran == StandLook(SnapLook(MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))))
+      s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF WebState(ran).isWatching THEN GateLook(ViewObserved(ran)) ELSE ran))))
       s2 == MotionShownNow(s1)
       s3 == LET painted == PaintsRun(ImagesWatched(EmbedWatched(s2))) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
-  IN IF WebState(s3).frames = <<>> /\ ~ShotsAreDue(s3) /\ ~(isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
+  IN IF WebState(s3).frames = <<>> /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
 
 \* Whether something delays a page's load. A page that is on its way to another document loads once it stays.
 WebIsHeld(s, id) == WebPageAt(s, id).delays # {} \/ NavIsGoing(s, id)

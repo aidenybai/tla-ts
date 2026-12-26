@@ -94,7 +94,9 @@ CssFactsOf(laid) ==
       sorted == WebFold(Insert, <<>>, laid.facts)
   IN IF \A i \in DOMAIN laid.facts : laid.facts[i].within = <<>> THEN laid.facts ELSE [i \in DOMAIN sorted |-> sorted[i].fact] \o <<>>
 CssReady(s, node) ==
-  LET ready == CssReadyFor(MotionStyled(s, O(s, node).slots.doc), node, {})
+  LET doc == O(s, node).slots.doc
+      begun == CssReadyFor(MotionStyled(s, doc), node, {})
+      ready == IF StandIsNew(begun.s, doc) THEN CssReadyFor(MotionStyled(LayoutFor(begun.s, doc).s, doc), node, {}) ELSE begun
       laid == LayoutFor(ready.s, ready.cx.doc)
       isAsking == ready.cx.isSized /\ WebIsActive(s, ready.cx.doc)
   IN IF isAsking THEN [s |-> laid.s, cx |-> [ready.cx EXCEPT !.sizes = laid.sizes]] ELSE ready

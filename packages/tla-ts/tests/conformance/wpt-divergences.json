@@ -9390,11 +9390,6 @@
     "reason": "RFC 9111 (§3.3) leaves it to a cache whether it stores a partial response, and this one stores none. In all but the last of these cases the Content-Range also doesn't fit the body's length."
   },
   {
-    "test": "service-workers/service-worker/fetch-event.https.html",
-    "subtest": "Service Worker responds to fetch event with an existing client id",
-    "reason": "Service Workers give a fetch event the id of its request's client (#on-fetch-request-algorithm), and HTML makes the page that navigates a frame the client of the navigation's request."
-  },
-  {
     "test": "navigation-timing/redirect-tao.html",
     "subtest": "Hidden when the redirect opts in to the main frame origin but not the destination origin",
     "reason": "Fetch computes the redirect taint from the request's own origin and the URLs of its list, and these redirects never leave that origin, so HTML shows the count."
@@ -14178,5 +14173,335 @@
     "test": "dom/events/Event-dispatch-click.tentative.html",
     "subtest": "radio morphed into another type should not steal the existing checked state",
     "reason": "HTML's legacy-canceled-activation behavior does nothing for an input that is no checkbox or radio button (https://html.spec.whatwg.org/multipage/input.html#the-input-element)"
+  },
+  {
+    "test": "css/css-scroll-snap/scroll-initial-target/scroll-initial-target-aligns-with-snap-align.tentative.html",
+    "subtest": "scroll-initial-target aligns with scroll-snap-align",
+    "reason": "CSS Scroll Snap 2 brings an initial scroll target into view with the inline position \"nearest\", and the test expects \"start\" on both axes (https://drafts.csswg.org/css-scroll-snap-2/#initial-scroll-target)."
+  },
+  {
+    "test": "css/css-scroll-snap/scroll-initial-target/scroll-initial-target-root.tentative.html",
+    "subtest": " CSS Scroll Snap 2 Test: scroll-initial-target*",
+    "reason": "CSS Scroll Snap 2 brings an initial scroll target into view with the inline position \"nearest\", and the test expects \"start\" on both axes (https://drafts.csswg.org/css-scroll-snap-2/#initial-scroll-target)."
+  },
+  {
+    "test": "css/css-scroll-snap/scroll-initial-target/scroll-initial-target-rtl.tentative.html",
+    "subtest": "scroll-initial-target reflects vertical rtl writing mode.",
+    "reason": "CSS Scroll Snap 2 brings an initial scroll target into view with the inline position \"nearest\", and the test expects \"start\" on both axes (https://drafts.csswg.org/css-scroll-snap-2/#initial-scroll-target)."
+  },
+  {
+    "test": "css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-scroll-snap.tentative.html",
+    "subtest": " CSS Scroll Snap 2 Test: scroll-initial-target*",
+    "reason": "CSS Scroll Snap 2 brings an initial scroll target into view with the inline position \"nearest\", and the test expects \"start\" on both axes (https://drafts.csswg.org/css-scroll-snap-2/#initial-scroll-target)."
+  },
+  {
+    "test": "css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-scroll-start-root.tentative.html",
+    "subtest": " CSS Scroll Snap 2 Test: scroll-initial-target*",
+    "reason": "CSS Scroll Snap 2 brings an initial scroll target into view with the inline position \"nearest\", and the test expects \"start\" on both axes (https://drafts.csswg.org/css-scroll-snap-2/#initial-scroll-target)."
+  },
+  {
+    "test": "css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-scroll-start.tentative.html",
+    "subtest": " CSS Scroll Snap 2 Test: scroll-initial-target*",
+    "reason": "CSS Scroll Snap 2 brings an initial scroll target into view with the inline position \"nearest\", and the test expects \"start\" on both axes (https://drafts.csswg.org/css-scroll-snap-2/#initial-scroll-target)."
+  },
+  {
+    "test": "css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-user-programmatic-scroll.tentative.html",
+    "subtest": "scroll-initial-target does not override user scroll",
+    "reason": "CSS Scroll Snap 2 brings an initial scroll target into view with the inline position \"nearest\", and the test expects \"start\" on both axes (https://drafts.csswg.org/css-scroll-snap-2/#initial-scroll-target)."
+  },
+  {
+    "test": "css/css-scroll-snap/scroll-initial-target/scroll-initial-target-with-user-programmatic-scroll.tentative.html",
+    "subtest": "scroll-initial-target does not override programmatic scroll",
+    "reason": "CSS Scroll Snap 2 brings an initial scroll target into view with the inline position \"nearest\", and the test expects \"start\" on both axes (https://drafts.csswg.org/css-scroll-snap-2/#initial-scroll-target)."
+  },
+  {
+    "test": "css/css-scroll-snap/scroll-initial-target/scroll-initial-target.tentative.html",
+    "subtest": " CSS Scroll Snap 2 Test: scroll-initial-target*",
+    "reason": "CSS Scroll Snap 2 brings an initial scroll target into view with the inline position \"nearest\", and the test expects \"start\" on both axes (https://drafts.csswg.org/css-scroll-snap-2/#initial-scroll-target)."
+  },
+  {
+    "test": "css/css-scroll-snap/scroll-padding-percentage.html",
+    "subtest": "No need to scroll to avoid percentage scroll padding left",
+    "reason": "HTML scrolls what focus() reaches to the center, and the test expects no scroll where the element is already in view (https://html.spec.whatwg.org/multipage/interaction.html#dom-focus)."
+  },
+  {
+    "test": "css/css-scroll-snap/scroll-padding-percentage.html",
+    "subtest": "No need to scroll to avoid percentage scroll padding right",
+    "reason": "HTML scrolls what focus() reaches to the center, and the test expects no scroll where the element is already in view (https://html.spec.whatwg.org/multipage/interaction.html#dom-focus)."
+  },
+  {
+    "test": "css/css-scroll-snap/snap-after-relayout/layout-follows-focused-targeted-block.html",
+    "subtest": "focused area prefered over targeted area.",
+    "reason": "HTML centers what focus() reaches, and the element then snaps to its own position, so the scroller has moved before the test expects it at 0. The later subtests build on that (https://html.spec.whatwg.org/multipage/interaction.html#dom-focus)."
+  },
+  {
+    "test": "css/css-scroll-snap/snap-after-relayout/layout-follows-focused-targeted-block.html",
+    "subtest": "targeted area prefered over non-focused area.",
+    "reason": "HTML centers what focus() reaches, and the element then snaps to its own position, so the scroller has moved before the test expects it at 0. The later subtests build on that (https://html.spec.whatwg.org/multipage/interaction.html#dom-focus)."
+  },
+  {
+    "test": "css/css-scroll-snap/snap-after-relayout/layout-follows-focused-targeted-block.html",
+    "subtest": "block axis area is preferred.",
+    "reason": "HTML centers what focus() reaches, and the element then snaps to its own position, so the scroller has moved before the test expects it at 0. The later subtests build on that (https://html.spec.whatwg.org/multipage/interaction.html#dom-focus)."
+  },
+  {
+    "test": "css/css-scroll-snap/snap-after-relayout/layout-follows-focused-targeted-block.html",
+    "subtest": "block axis area is preferred (vertical writing-mode).",
+    "reason": "HTML centers what focus() reaches, and the element then snaps to its own position, so the scroller has moved before the test expects it at 0. The later subtests build on that (https://html.spec.whatwg.org/multipage/interaction.html#dom-focus)."
+  },
+  {
+    "test": "css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-focused-element.html",
+    "subtest": "out-of-viewport focused element is not the selected snap target.",
+    "reason": "HTML centers what focus() reaches, and the element then snaps to its own position. The first subtest leaves the scroller there, and the later ones expect it at 0 (https://html.spec.whatwg.org/multipage/interaction.html#dom-focus)."
+  },
+  {
+    "test": "css/css-scroll-snap/snap-after-relayout/multiple-aligned-targets/prefer-focused-element.html",
+    "subtest": "scroller follows selected snap target through layout shift,regardless of focus",
+    "reason": "HTML centers what focus() reaches, and the element then snaps to its own position. The first subtest leaves the scroller there, and the later ones expect it at 0 (https://html.spec.whatwg.org/multipage/interaction.html#dom-focus)."
+  },
+  {
+    "test": "css/css-scroll-snap/snap-after-relayout/focus-element-no-snap.html",
+    "subtest": "Resnap to focused element after relayout",
+    "reason": "CSSOM View snaps a target that comes into view to one of its own snap positions, which is 80 here (https://drafts.csswg.org/cssom-view/#determine-the-scroll-into-view-position)."
+  },
+  {
+    "test": "css/css-scroll-snap/capturing-snap-positions.html",
+    "subtest": "The third item should be snapped to by default, not the second's child.",
+    "reason": "CSS Scroll Snap 1 lets only scroll containers capture snap positions. Whether other boxes with scroll-snap-type do is at risk (https://drafts.csswg.org/css-scroll-snap-1/#captures-snap-positions)."
+  },
+  {
+    "test": "css/css-scroll-snap/parsing/scroll-snap-stop-before.html",
+    "subtest": "e.style['scroll-snap-stop'] = \"before\" should set the property value",
+    "reason": "CSS Scroll Snap 1 defines only normal and always for scroll-snap-stop (https://drafts.csswg.org/css-scroll-snap-1/#propdef-scroll-snap-stop)."
+  },
+  {
+    "test": "css/css-scroll-snap/snap-events/scrollsnapchanging/scrollsnapchanging-on-user-scroll.tentative.html?include=wheel",
+    "subtest": "scrollsnapchanging doesn't fire if scroll doesn't reach different snap targets.",
+    "reason": "The scroller snaps only along y, so a wheel that also scrolls by 10 along x leaves it at 10 (https://drafts.csswg.org/css-scroll-snap-1/#valdef-scroll-snap-type-y)."
+  },
+  {
+    "test": "css/css-conditional/container-queries/scroll-state/scroll-state-initially-scrollable.html",
+    "subtest": "overflow:visible, no scrollable content - no matches",
+    "reason": "None of the values of scrollable match where the container is not a scroll container, so none does not match either (https://drafts.csswg.org/css-conditional-5/#scrollable)."
+  },
+  {
+    "test": "css/css-conditional/container-queries/scroll-state/scroll-state-initially-scrollable.html",
+    "subtest": "overflow:clip, no scrollable content - no matches",
+    "reason": "None of the values of scrollable match where the container is not a scroll container, so none does not match either (https://drafts.csswg.org/css-conditional-5/#scrollable)."
+  },
+  {
+    "test": "css/css-conditional/container-queries/scroll-state/scroll-state-initially-scrollable.html",
+    "subtest": "overflow:visible, scrollable content - no matches",
+    "reason": "None of the values of scrollable match where the container is not a scroll container, so none does not match either (https://drafts.csswg.org/css-conditional-5/#scrollable)."
+  },
+  {
+    "test": "css/css-conditional/container-queries/scroll-state/scroll-state-initially-scrollable.html",
+    "subtest": "overflow:clip, scrollable content - no matches",
+    "reason": "None of the values of scrollable match where the container is not a scroll container, so none does not match either (https://drafts.csswg.org/css-conditional-5/#scrollable)."
+  },
+  {
+    "test": "css/css-conditional/container-queries/scroll-state/scroll-state-query-with-var.html",
+    "subtest": "Matching --match-unknown-fallback",
+    "reason": "A query for (scrollable: …) outside scroll-state() asks for no size feature, so its result is unknown (https://drafts.csswg.org/css-conditional-5/#container-rule)."
+  },
+  {
+    "test": "css/css-conditional/container-queries/scroll-state/scroll-state-query-with-var.html",
+    "subtest": "Matching --match-unregistered",
+    "reason": "A query for (scrollable: …) outside scroll-state() asks for no size feature, so its result is unknown (https://drafts.csswg.org/css-conditional-5/#container-rule)."
+  },
+  {
+    "test": "css/css-conditional/container-queries/scroll-state/scroll-state-query-with-var.html",
+    "subtest": "Matching --match-registered",
+    "reason": "A query for (scrollable: …) outside scroll-state() asks for no size feature, so its result is unknown (https://drafts.csswg.org/css-conditional-5/#container-rule)."
+  },
+  {
+    "test": "css/css-conditional/container-queries/scroll-state/scroll-state-snapped-wm.html",
+    "subtest": "Check scroll-state(snapped) matching for vertical writing-mode",
+    "reason": "The logical values of snapped follow the snap container, and the test expects the writing mode of the query container (https://drafts.csswg.org/css-conditional-5/#snapped)."
+  },
+  {
+    "test": "css/css-conditional/container-queries/scroll-state/scroll-state-snapped-snap-changing.html",
+    "subtest": "Initially snapped to #snapped1, scroll-state() styling #target1",
+    "reason": "CSS Scroll Snap 2 also fires scrollsnapchanging where a layout snaps a container (https://drafts.csswg.org/css-scroll-snap-2/#snap-events-on-layout-changes)."
+  },
+  {
+    "test": "css/cssom-view/MediaQueryList-addListener-handleEvent.html",
+    "subtest": "throws if handleEvent is falsy and not callable",
+    "reason": "Web IDL makes the TypeError in the realm of the callback object, and the test expects that of the MediaQueryList (https://webidl.spec.whatwg.org/#call-a-user-objects-operation)."
+  },
+  {
+    "test": "css/cssom-view/MediaQueryList-addListener-handleEvent.html",
+    "subtest": "throws if handleEvent is thruthy and not callable",
+    "reason": "Web IDL makes the TypeError in the realm of the callback object, and the test expects that of the MediaQueryList (https://webidl.spec.whatwg.org/#call-a-user-objects-operation)."
+  },
+  {
+    "test": "css/cssom-view/scrollIntoView-stuck.tentative.html",
+    "subtest": "CSSOM View - scrollIntoView doesn't consider scroll-padding when target is stuck",
+    "reason": "CSSOM View makes no exception for a target that is stuck (https://drafts.csswg.org/cssom-view/#determine-the-scroll-into-view-position)."
+  },
+  {
+    "test": "css/cssom-view/scrollintoview-zero-height-item.html",
+    "subtest": "scrollIntoView on zero height item",
+    "reason": "No standard defines scrollIntoViewIfNeeded()."
+  },
+  {
+    "test": "html/semantics/embedded-content/the-iframe-element/iframe_sandbox_allow_top_navigation_by_user_activation_without_user_gesture.html",
+    "subtest": "iframe_sandbox_allow_top_navigation_by_user_activation_without_user_gesture",
+    "reason": "The popup leaves its initial about:blank after the test adds its listener there, and HTML fires beforeunload at that document too (https://html.spec.whatwg.org/multipage/browsing-the-web.html#checking-if-unloading-is-canceled)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent.html",
+    "subtest": "scrollParent returns the nearest scroll container.",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent.html",
+    "subtest": "hidden element is a scroll container.",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent.html",
+    "subtest": "Element with no box has null scrollParent.",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent.html",
+    "subtest": "scrollParent follows absolute positioned containing block chain.",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent.html",
+    "subtest": "scrollParent follows fixed positioned containing block chain.",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent.html",
+    "subtest": "scrollParent of element fixed to root is null.",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent.html",
+    "subtest": "scrollParent of child in root viewport returns document scrolling element.",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent.html",
+    "subtest": "scrollParent of fixed element contained within root is document scrolling element.",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent.html",
+    "subtest": "scrollParent of body is document scrolling element when body is not document scrolling element.",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent.html",
+    "subtest": "scrollParent of root is null.",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent.html",
+    "subtest": "scrollParent skips ancestors with `display: contents`.",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent.html",
+    "subtest": "scrollParent of scrolling element is null.",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent-shadow-tree.html",
+    "subtest": "scrollParent skips intermediate closed shadow tree nodes",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent-shadow-tree.html",
+    "subtest": "scrollParent skips intermediate open shadow tree nodes",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent-shadow-tree.html",
+    "subtest": "scrollParent from inside closed shadow tree",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent-shadow-tree.html",
+    "subtest": "scrollParent from inside open shadow tree",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "css/cssom-view/scrollParent-quirks-mode.html",
+    "subtest": "scrollParent of body is null when body is document scrolling element",
+    "reason": "CSSOM View defines scrollParent as an attribute, and the test calls it as a method (https://drafts.csswg.org/cssom-view/#dom-htmlelement-scrollparent)."
+  },
+  {
+    "test": "dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-body.html",
+    "subtest": "non-passive mousewheel event listener on body",
+    "reason": "No standard fires a mousewheel event, and UI Events has only wheel (https://w3c.github.io/uievents/#event-type-wheel)."
+  },
+  {
+    "test": "dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-div.html",
+    "subtest": "non-passive mousewheel event listener on div",
+    "reason": "No standard fires a mousewheel event, and UI Events has only wheel (https://w3c.github.io/uievents/#event-type-wheel)."
+  },
+  {
+    "test": "dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-document.html",
+    "subtest": "non-passive mousewheel event listener on document",
+    "reason": "No standard fires a mousewheel event, and UI Events has only wheel (https://w3c.github.io/uievents/#event-type-wheel)."
+  },
+  {
+    "test": "dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-root.html",
+    "subtest": "non-passive mousewheel event listener on root",
+    "reason": "No standard fires a mousewheel event, and UI Events has only wheel (https://w3c.github.io/uievents/#event-type-wheel)."
+  },
+  {
+    "test": "dom/events/non-cancelable-when-passive/non-passive-mousewheel-event-listener-on-window.html",
+    "subtest": "non-passive mousewheel event listener on window",
+    "reason": "No standard fires a mousewheel event, and UI Events has only wheel (https://w3c.github.io/uievents/#event-type-wheel)."
+  },
+  {
+    "test": "dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-body.html",
+    "subtest": "passive mousewheel event listener on body",
+    "reason": "No standard fires a mousewheel event, and UI Events has only wheel (https://w3c.github.io/uievents/#event-type-wheel)."
+  },
+  {
+    "test": "dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-div.html",
+    "subtest": "passive mousewheel event listener on div",
+    "reason": "No standard fires a mousewheel event, and UI Events has only wheel (https://w3c.github.io/uievents/#event-type-wheel)."
+  },
+  {
+    "test": "dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-document.html",
+    "subtest": "passive mousewheel event listener on document",
+    "reason": "No standard fires a mousewheel event, and UI Events has only wheel (https://w3c.github.io/uievents/#event-type-wheel)."
+  },
+  {
+    "test": "dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-root.html",
+    "subtest": "passive mousewheel event listener on root",
+    "reason": "No standard fires a mousewheel event, and UI Events has only wheel (https://w3c.github.io/uievents/#event-type-wheel)."
+  },
+  {
+    "test": "dom/events/non-cancelable-when-passive/passive-mousewheel-event-listener-on-window.html",
+    "subtest": "passive mousewheel event listener on window",
+    "reason": "No standard fires a mousewheel event, and UI Events has only wheel (https://w3c.github.io/uievents/#event-type-wheel)."
+  },
+  {
+    "test": "imagebitmap-renderingcontext/context-creation-with-alpha.html",
+    "subtest": "Test that an ImageBitmapRenderingContext with alpha disabled makes the canvas opaque",
+    "reason": "HTML composites the output bitmap of a context without alpha onto opaque black (https://html.spec.whatwg.org/multipage/canvas.html#concept-imagebitmaprenderingcontext-alpha)."
+  },
+  {
+    "test": "imagebitmap-renderingcontext/context-creation-offscreen-with-alpha.html",
+    "subtest": "Test that an ImageBitmapRenderingContext with alpha disabled makes the canvas opaque",
+    "reason": "HTML composites the output bitmap of a context without alpha onto opaque black (https://html.spec.whatwg.org/multipage/canvas.html#concept-imagebitmaprenderingcontext-alpha)."
+  },
+  {
+    "test": "fetch/metadata/generated/element-audio.https.sub.html",
+    "subtest": "sec-fetch-site - HTTPS downgrade-upgrade, no attributes",
+    "reason": "Mixed Content upgrades the URL of audio and video from http to https, so the last request is a secure one again (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)."
+  },
+  {
+    "test": "fetch/metadata/generated/element-video.https.sub.html",
+    "subtest": "sec-fetch-site - HTTPS downgrade-upgrade, no attributes",
+    "reason": "Mixed Content upgrades the URL of audio and video from http to https, so the last request is a secure one again (https://w3c.github.io/webappsec-mixed-content/#upgrade-algorithm)."
   }
 ]

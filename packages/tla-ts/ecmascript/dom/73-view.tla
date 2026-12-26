@@ -207,6 +207,9 @@ ViewOffsetParent(s, got, element) ==
       found == ViewFirst(s, element, LAMBDA node : IF ViewIsShut(s, node, element) THEN ViewIsPinned(s, got, node) ELSE Fits(node))
   IN IF got.own = <<>> \/ element = WebDocumentElement(s, got.doc) \/ WebIsHtml(s, element, {N("body")}) THEN Null ELSE IF ViewIsPinned(s, got, element) \/ found = Null THEN Null ELSE IF ViewIsShut(s, found, element) THEN Null ELSE found
 HTMLElement_get_offsetParent(s, this) == LET got == ViewOf(s, this) IN Ok(got.s, ViewOffsetParent(got.s, got, this))
+ViewScrolledBy(got, node, up, i) ==
+  LET holder == ViewHolder(got.s, got, node) IN
+  IF ViewIsPinned(got.s, got, node) \/ holder \in {Null, up} THEN 0 ELSE (IF ViewIsScroller(got, holder) THEN ViewFrameOf(got, holder).scroll[i] ELSE 0) + ViewScrolledBy(got, holder, up, i)
 ViewOffset(s, this, i) ==
   LET got == ViewOf(s, this)
       up == ViewOffsetParent(got.s, got, this)
@@ -217,7 +220,9 @@ ViewOffset(s, this, i) ==
       start == At(above[1]) + (IF above[1].k = "box" THEN above[1].border[IF i = 1 THEN 4 ELSE 1] - above[1].scroll[i] ELSE LayoutEdges(LayoutValues(got, up), 0).border[IF i = 1 THEN 4 ELSE 1])
       plain == ViewPlain(above)
       isTabled == IF up = Null THEN FALSE ELSE above # <<>> /\ ViewIsTable(got, up)
-      whole == IF isTabled THEN own - (IF i = 1 THEN plain.x ELSE plain.y) - (IF LayoutValues(got, this)[N("display")] = N("table-caption") THEN 0 ELSE start - At(above[1])) ELSE IF up = Null \/ isBody \/ above = <<>> THEN own + got.scroll[i] ELSE own - start
+      \* Offsets are the same wherever the boxes between are scrolled to.
+      away == ViewScrolledBy(got, this, up, i)
+      whole == away + IF isTabled THEN own - (IF i = 1 THEN plain.x ELSE plain.y) - (IF LayoutValues(got, this)[N("display")] = N("table-caption") THEN 0 ELSE start - At(above[1])) ELSE IF up = Null \/ isBody \/ above = <<>> THEN own + got.scroll[i] ELSE own - start
   IN IF got.own = <<>> \/ this = WebBody(got.s, got.doc) THEN Ok(got.s, IntV(0)) ELSE Ok(got.s, ViewPixel(ViewUnzoomed(got, this, whole)))
 HTMLElement_get_offsetLeft(s, this) == ViewOffset(s, this, 1)
 HTMLElement_get_offsetTop(s, this) == ViewOffset(s, this, 2)

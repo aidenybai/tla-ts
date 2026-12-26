@@ -11,56 +11,79 @@ ViewHalt(s, target) ==
   LET glide == WebSlotOr(s, target, "glide", Absent)
       made == ViewResult(DropSlot(s, target, "glide"), TRUE)
   IN IF glide = Absent THEN s ELSE StreamResolve(made.s, glide.promise, made.v)
-\* Scrolls a target of a layout, and completes with a result or the promise of one.
-ViewMove(s, got, target, x, y, behavior) ==
+\* Starts a smooth scroll, and completes with its promise.
+ViewGlides(s, doc, target, next) ==
+  LET promise == StreamNewPromise(s) IN
+  Ok(WebAddTimer(SetSlots(promise.s, target, [glide |-> [to |-> next, promise |-> promise.v, isHalf |-> FALSE]]), NumFromInt(16), [kind |-> "scroll", doc |-> doc, glide |-> target]).s, promise.v)
+\* Scrolls a target of a layout, and completes with a result or the promise of one. SnapTo tells what the kind and the area are.
+ViewMove(s, got, target, x, y, behavior, kind, area) ==
   LET isView == target = got.doc
       own == IF isView THEN got ELSE ViewFrameOf(got, target)
-      next == LayoutWithin(<<LayoutOr(x, own.scroll[1]), LayoutOr(y, own.scroll[2])>>, own.range)
+      aim == SnapTo(got, target, <<LayoutOr(x, own.scroll[1]), LayoutOr(y, own.scroll[2])>>, kind, area)
+      next == aim.at
       root == WebDocumentElement(s, got.doc)
-      isSmooth == behavior = N("smooth") \/ (behavior = N("auto") /\ LayoutValues(got, IF isView THEN root ELSE target)[N("scroll-behavior")] = N("smooth"))
-      halted == ViewHalt(s, target)
-      promise == StreamNewPromise(halted)
-      waiting == WebAddTimer(SetSlots(promise.s, target, [glide |-> [to |-> next, promise |-> promise.v, isHalf |-> FALSE]]), NumFromInt(16), [kind |-> "scroll", doc |-> got.doc, glide |-> target]).s
-      \* A position that the range no longer reaches is let go of.
-      settled == IF WebSlotOr(halted, target, "scroll", next) = next THEN halted ELSE SetSlots(halted, target, [scroll |-> next])
-  IN IF next = own.scroll THEN ViewScrolled(settled) ELSE IF isSmooth THEN Ok(waiting, promise.v) ELSE ViewScrolled(ViewTell(SetSlots(halted, target, [scroll |-> next]), got.doc, target, behavior # N("pan"), TRUE))
+      \* A user sees how a container goes on to where it snaps.
+      isDrawn == behavior = N("keys") /\ kind # "none" /\ area = Null /\ next # LayoutWithin(<<LayoutOr(x, own.scroll[1]), LayoutOr(y, own.scroll[2])>>, own.range)
+      isSmooth == isDrawn \/ behavior = N("smooth") \/ (behavior = N("auto") /\ LayoutValues(got, IF isView THEN root ELSE target)[N("scroll-behavior")] = N("smooth"))
+      freed == ViewHalt(s, target)
+      halted == IF "isInitial" \in DOMAIN O(freed, target).slots THEN DropSlot(freed, target, "isInitial") ELSE freed
+      isStill == next = own.scroll
+      isGliding == isSmooth /\ ~isStill
+      \* A finger that still scrolls tells what its container would snap to.
+      isPanned == behavior = N("pan")
+      noted == SnapNoted(halted, got, aim.port, IF isPanned THEN SnapTo(got, target, next, "end", Null).at ELSE next, <<<<>>, <<>>>>, ~isGliding /\ ~isPanned)
+      told == [isEnd |-> ~isPanned /\ ~isStill, isMoved |-> ~isStill, isChanging |-> noted.isChanging, isChanged |-> noted.isChanged]
+      hinted == IF noted.isChanging THEN ViewTell(noted.s, got.doc, target, [told EXCEPT !.isEnd = FALSE, !.isMoved = FALSE]) ELSE noted.s
+      put == IF WebSlotOr(noted.s, target, "scroll", Absent) = next THEN noted.s ELSE SetSlots(noted.s, target, [scroll |-> next])
+  IN IF isGliding THEN ViewGlides(SnapWatch(hinted, got.doc), got.doc, target, next) ELSE ViewScrolled(IF isStill /\ ~noted.isChanging /\ ~noted.isChanged THEN put ELSE ViewTell(SnapWatch(put, got.doc), got.doc, target, told))
 ViewFrameOf(got, node) == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k = "box")[1]
-\* The events of a scroll fire at the page's next chance to render (§13.1). Each target that waits is <<node, isEnd, isMoved>>.
-ViewTell(s, doc, target, isEnd, isMoved) ==
+\* The events of a scroll fire at the page's next chance to render (§13.1). Each target that waits is [node, isEnd, isMoved, isChanging, isChanged].
+ViewTell(s, doc, target, told) ==
   LET waiting == WebSlotOr(s, doc, "scrolled", <<>>)
-      at == {i \in DOMAIN waiting : waiting[i][1] = target}
-      next == IF at = {} THEN Append(waiting, <<target, isEnd, isMoved>>) ELSE [i \in DOMAIN waiting |-> IF i \in at THEN <<target, isEnd \/ waiting[i][2], isMoved \/ waiting[i][3]>> ELSE waiting[i]] \o <<>>
+      at == {i \in DOMAIN waiting : waiting[i].node = target}
+      Join(was) == [was EXCEPT !.isEnd = @ \/ told.isEnd, !.isMoved = @ \/ told.isMoved, !.isChanging = @ \/ told.isChanging, !.isChanged = @ \/ told.isChanged]
+      next == IF at = {} THEN Append(waiting, [node |-> target] @@ told) ELSE [i \in DOMAIN waiting |-> IF i \in at THEN Join(waiting[i]) ELSE waiting[i]] \o <<>>
       set == SetSlots(s, doc, [scrolled |-> next])
   IN IF waiting # <<>> THEN set ELSE WebAddTimer(set, PosZero, [kind |-> "scroll", doc |-> doc, glide |-> Absent]).s
 ViewRunTask(s, task) ==
   LET targets == WebSlotOr(s, task.doc, "scrolled", <<>>)
       Tell(acc, target, type) == WebFireWith(acc, target, "Event", type, [bubbles |-> Bool(WebIs(acc, target, "Document"))]).s
+      Snap(acc, target, type, slot) == WebFireWith(acc, target, "SnapEvent", type, SnapEventFields(acc, task.doc, target, slot)).s
       begun == SetSlots(s, task.doc, [scrolled |-> <<>>])
-      moved == WebFold(LAMBDA acc, one : IF one[3] THEN Tell(acc, one[1], N("scroll")) ELSE acc, IF targets = <<>> THEN begun ELSE SightsOver(begun), targets)
-  IN IF task.glide # Absent THEN ViewGlide(s, task.doc, task.glide) ELSE WebFold(LAMBDA acc, one : IF one[2] THEN Tell(acc, one[1], N("scrollend")) ELSE acc, moved, targets)
+      Shown(acc, one) == IF one.isChanging THEN Snap(acc, one.node, N("scrollsnapchanging"), "snapping") ELSE acc
+      Moved(acc, one) == IF one.isMoved THEN Tell(acc, one.node, N("scroll")) ELSE acc
+      Changed(acc, one) == IF one.isChanged THEN Snap(acc, one.node, N("scrollsnapchange"), "snapped") ELSE acc
+      Ended(acc, one) == IF one.isEnd THEN Tell(acc, one.node, N("scrollend")) ELSE acc
+      moved == WebFold(Moved, WebFold(Shown, IF targets = <<>> THEN begun ELSE SightsOver(begun), targets), targets)
+  IN IF task.glide # Absent THEN ViewGlide(s, task.doc, task.glide) ELSE WebFold(Ended, WebFold(Changed, moved, targets), targets)
 ViewGlide(s, doc, target) ==
   LET glide == WebSlotOr(s, target, "glide", Absent)
       now == WebSlotOr(s, target, "scroll", <<0, 0>>)
       half == <<(now[1] + glide.to[1]) \div 2, (now[2] + glide.to[2]) \div 2>>
       later == WebAddTimer(SetSlots(s, target, [scroll |-> half, glide |-> [glide EXCEPT !.isHalf = TRUE]]), NumFromInt(16), [kind |-> "scroll", doc |-> doc, glide |-> target]).s
-      made == ViewResult(DropSlot(SetSlots(s, target, [scroll |-> glide.to]), target, "glide"), FALSE)
-  IN IF glide = Absent THEN s ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, FALSE, TRUE) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, TRUE, TRUE)
+      told == [isEnd |-> FALSE, isMoved |-> TRUE, isChanging |-> FALSE, isChanged |-> FALSE]
+      targets == WebSlotOr(s, target, "snapping", <<Null, Null>>)
+      isChanged == targets # WebSlotOr(s, target, "snapped", <<Null, Null>>)
+      made == ViewResult(DropSlot(SetSlots(s, target, [scroll |-> glide.to] @@ (IF isChanged THEN [snapped |-> targets] ELSE <<>>)), target, "glide"), FALSE)
+  IN IF glide = Absent THEN s ELSE IF ~glide.isHalf THEN ViewTell(later, doc, target, told) ELSE ViewTell(StreamResolve(made.s, glide.promise, made.v), doc, target, [told EXCEPT !.isEnd = TRUE, !.isChanged = isChanged])
 
 \* What a scroll of an element or a document moves, or Absent.
 ViewTargetOf(got, this) ==
   LET isView == IF WebIs(got.s, this, "Document") THEN TRUE ELSE ViewStandsFor(got.s, got, this) IN
   IF got.cx = Absent THEN Absent ELSE IF isView THEN got.doc ELSE IF ViewIsIdleRoot(got.s, got, this) \/ ~ViewIsBlock(got) THEN Absent ELSE IF ViewHides(got, this) THEN this ELSE Absent
-ViewScroll(s, this, X(_), Y(_), behavior) ==
+ViewScroll(s, this, X(_), Y(_), behavior, kind) ==
   LET got == ViewOf(s, this)
       target == ViewTargetOf(got, this)
       now == IF target = got.doc THEN got.scroll ELSE got.own[1].scroll
-  IN IF target = Absent THEN ViewScrolled(got.s) ELSE ViewMove(got.s, got, target, X([got |-> got, at |-> now[1]]), Y([got |-> got, at |-> now[2]]), behavior)
+      x == X([got |-> got, at |-> now[1]])
+      y == Y([got |-> got, at |-> now[2]])
+  IN IF target = Absent THEN ViewScrolled(got.s) ELSE ViewMove(IF kind = "way" THEN StandHeaded(got, target, LayoutOr(x, now[1]) - now[1], LayoutOr(y, now[2]) - now[2]) ELSE got.s, got, target, x, y, behavior, kind, Null)
 ViewScrollArgs(s, this, a, isBy) ==
   LET options == a[1]
       left == IF Len(a) = 1 THEN WebFieldOr(options, "left", Absent) ELSE a[1]
       top == IF Len(a) = 1 THEN WebFieldOr(options, "top", Absent) ELSE a[2]
       Side(v, now) == LET given == ViewGiven(now.got, this, v) IN IF given = Absent THEN Absent ELSE IF isBy THEN now.at + given ELSE given
-  IN ViewAnswer(ViewScroll(s, this, LAMBDA now : Side(left, now), LAMBDA now : Side(top, now), IF Len(a) = 1 THEN WebFieldOr(options, "behavior", SV("auto")).value ELSE N("auto")))
+  IN ViewAnswer(ViewScroll(s, this, LAMBDA now : Side(left, now), LAMBDA now : Side(top, now), IF Len(a) = 1 THEN WebFieldOr(options, "behavior", SV("auto")).value ELSE N("auto"), IF isBy THEN "way" ELSE "end"))
 Element_scroll(s, this, a) == ViewScrollArgs(s, this, a, FALSE)
 Element_scrollTo(s, this, a) == ViewScrollArgs(s, this, a, FALSE)
 Element_scrollBy(s, this, a) == ViewScrollArgs(s, this, a, TRUE)
@@ -70,7 +93,7 @@ ViewPosition(s, this, i) ==
   IN IF got.cx = Absent THEN Ok(got.s, IntV(0)) ELSE IF isView THEN Ok(got.s, Num(LayoutNum(got.scroll[i]))) ELSE IF ViewIsBlock(got) THEN Ok(got.s, Num(LayoutNum(ViewUnzoomed(got, this, got.own[1].scroll[i])))) ELSE Ok(got.s, IntV(0))
 Element_get_scrollTop(s, this) == ViewPosition(s, this, 2)
 Element_get_scrollLeft(s, this) == ViewPosition(s, this, 1)
-ViewSetPosition(s, this, X(_), Y(_)) == Ok(ViewScroll(s, this, X, Y, N("auto")).s, Undefined)
+ViewSetPosition(s, this, X(_), Y(_)) == Ok(ViewScroll(s, this, X, Y, N("auto"), "end").s, Undefined)
 Element_set_scrollTop(s, this, v) == ViewSetPosition(s, this, LAMBDA now : Absent, LAMBDA now : ViewGiven(now.got, this, v))
 Element_set_scrollLeft(s, this, v) == ViewSetPosition(s, this, LAMBDA now : ViewGiven(now.got, this, v), LAMBDA now : Absent)
 Window_scroll(s, this, a) == ViewScrollArgs(s, WebPage(s).document, a, FALSE)
@@ -103,7 +126,7 @@ ViewToPart(s, doc) ==
       noted == IF WebFlag(s, doc, "isIndicating") = (target # Null) THEN s ELSE SetSlots(s, doc, [isIndicating |-> target # Null])
       revealed == WebReveal(noted, target)
   IN IF target # Null THEN FocusMarked(ViewShow(revealed, target, [block |-> "start", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s, target)
-     ELSE IF isTop THEN ViewScroll(s, doc, LAMBDA now : 0, LAMBDA now : 0, N("auto")).s ELSE noted
+     ELSE IF isTop THEN ViewScroll(s, doc, LAMBDA now : 0, LAMBDA now : 0, N("auto"), "end").s ELSE noted
 
 \* Scrolls each scroll container around an element, the innermost first, until the element is in view (§7.1.1).
 ViewAligned(mode, start, size, from, room) ==
@@ -137,12 +160,16 @@ ViewRevealIn(state, got, holder, rect, how) ==
       modes == ViewModes(LayoutValues(got, IF holder = Null THEN WebDocumentElement(got.s, got.doc) ELSE holder), how)
       x == own.scroll[1] + ViewAligned(modes[1], rect[1], rect[3] - rect[1], port[1], port[3] - port[1])
       y == own.scroll[2] + ViewAligned(modes[2], rect[2], rect[4] - rect[2], port[2], port[4] - port[2])
-      to == LayoutWithin(<<x, y>>, own.range)
-      moved == ViewMove(state.s, got, IF holder = Null THEN got.doc ELSE holder, x, y, how.behavior)
+      target == IF holder = Null THEN got.doc ELSE holder
+      area == WebFieldOr(how, "area", Null)
+      to == SnapTo(got, target, <<x, y>>, "end", area).at
+      moved == ViewMove(state.s, got, target, x, y, how.behavior, "end", area)
       dx == own.scroll[1] - to[1]
       dy == own.scroll[2] - to[2]
       shifted == <<rect[1] + dx, rect[2] + dy, rect[3] + dx, rect[4] + dy>>
-      clipped == <<LayoutMax(shifted[1], port[1]), LayoutMax(shifted[2], port[2]), LayoutMin(shifted[3], port[3]), LayoutMin(shifted[4], port[4])>>
+      \* What the port hides of the target counts no more further out, but its scroll margins do.
+      edges == WebFieldOr(how, "margins", <<0, 0, 0, 0>>)
+      clipped == <<LayoutMax(shifted[1] + edges[4], port[1]) - edges[4], LayoutMax(shifted[2] + edges[1], port[2]) - edges[1], LayoutMin(shifted[3] - edges[2], port[3]) + edges[2], LayoutMin(shifted[4] - edges[3], port[4]) + edges[3]>>
       next == IF holder = Null \/ clipped[1] >= clipped[3] \/ clipped[2] >= clipped[4] THEN shifted ELSE clipped
       after == [s |-> moved.s, promises |-> Append(state.promises, Val(moved))]
   IN IF ~isScroller THEN ViewReveal(state, got, holder, rect, how)
@@ -170,7 +197,7 @@ ViewShow(s, this, how) ==
       around == ViewBounds(ViewBoxes(got, got.own))
       margins == ViewInsets(LayoutValues(got, this), N("scroll-margin-"), 0, 0)
       rect == <<LayoutUnits(around[1]) - margins[4], LayoutUnits(around[2]) - margins[1], LayoutUnits(around[3]) + margins[2], LayoutUnits(around[4]) + margins[3]>>
-      done == ViewReveal([s |-> got.s, promises |-> <<>>], got, this, rect, how)
+      done == ViewReveal([s |-> got.s, promises |-> <<>>], got, this, rect, [area |-> this, margins |-> margins] @@ how)
       waits == SelectSeq(done.promises, LAMBDA v : IsPromise(done.s, v))
   IN IF got.own = <<>> THEN ViewScrolled(got.s) ELSE IF waits = <<>> THEN ViewScrolled(done.s) ELSE Ok(done.s, waits[Len(waits)])
 \* Scrolls until a box of what an element holds, as <<left, top, right, bottom>> in its viewport, is in view.

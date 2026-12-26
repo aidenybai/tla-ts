@@ -93,7 +93,7 @@ ViewResizing(s, page, depth) ==
         IN ViewCall(Note(made.s, gather), gather.one, made.list)
       message == SV("ResizeObserver loop completed with undelivered notifications.")
       failed == WebInPage(s, page, LAMBDA t : [s |-> WebReportFields(t, message, [message |-> message])]).s
-  IN IF ~isLeft THEN s ELSE IF active = <<>> THEN WebFrameLater(failed) ELSE ViewResizing(WebFold(Tell, s, active), page, CHOOSE deep \in depths : \A other \in depths : deep <= other)
+  IN IF ~isLeft THEN s ELSE IF active = <<>> THEN WebFrameLater(failed) ELSE ViewResizing(StandLook(WebFold(Tell, s, active)), page, CHOOSE deep \in depths : \A other \in depths : deep <= other)
 
 \* Intersection Observer. A target is [node, index, isIn, isSeen, at], whose last four are what was last found and when.
 WebSlots_IntersectionObserver == {"root", "delay", "trackVisibility"}
