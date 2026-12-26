@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
 import {
@@ -1504,7 +1505,27 @@ if (seen !== "${expected}") throw new Error(seen);
       const result = runCli(directory, ["wait.cjs"]);
       expect(result.status).toBe(75);
       expect(result.stdout).toContain(
-        "tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than 16 times",
+        "tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than 16 times\"",
+      );
+    });
+
+    it("names React's scheduler where the scheduler's own comparisons fork without end", () => {
+      const directory = copyFixtures("passing");
+      const reactDom = createRequire(import.meta.url).resolve("react-dom/client");
+      mkdirSync(join(directory, "node_modules"), { recursive: true });
+      symlinkSync(
+        dirname(createRequire(reactDom).resolve("scheduler/package.json")),
+        join(directory, "node_modules/scheduler"),
+      );
+      writeFileSync(
+        join(directory, "wait.cjs"),
+        'const { unstable_shouldYield } = require("scheduler");\nwhile (!unstable_shouldYield());\n',
+      );
+      expect(runNode(directory, "wait.cjs").status).toBe(0);
+      const result = runCli(directory, ["wait.cjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "whose comparisons of times the host's clock gives fork more than 16 times, the last of them in React's scheduler\"",
       );
     });
   });

@@ -1513,6 +1513,9 @@ export const getTypedFile = (
     : module.resolvedFileName;
 };
 
+// HACK: transpileModule has no current directory, and TypeScript crashes when it looks there for package.json imports.
+const NO_PACKAGE_IMPORTS = { resolvePackageJsonImports: false } satisfies ts.CompilerOptions;
+
 const emit = (path: string, text: string, options: ts.CompilerOptions, system: ProgramSystem) => {
   const isNodeModule =
     options.module !== undefined &&
@@ -1527,6 +1530,7 @@ const emit = (path: string, text: string, options: ts.CompilerOptions, system: P
     fileName: path,
     compilerOptions: {
       ...options,
+      ...NO_PACKAGE_IMPORTS,
       noEmit: false,
       outDir: undefined,
       rootDir: undefined,
@@ -1675,7 +1679,11 @@ const isElided = (sourceFile: ts.SourceFile, path: string, text: string) => {
   const kept = new Set<string>();
   ts.transpileModule(text, {
     fileName: path,
-    compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.Preserve },
+    compilerOptions: {
+      ...NO_PACKAGE_IMPORTS,
+      target: ts.ScriptTarget.ESNext,
+      module: ts.ModuleKind.Preserve,
+    },
     transformers: {
       after: [
         () => (file) => {

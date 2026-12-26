@@ -1103,6 +1103,7 @@ export const checkSpecs = async (
                 )[isService(path) ? "compileServiceDirectory" : "compileTypeScriptFile"](path, {
                   setBound: parsed.maxSetSize,
                   isStrict: parsed.isStrictThrows,
+                  isTypeChecked: parsed.isTypeChecked,
                   calls: parsed.calls,
                   heldExports: new Map([...getHeldExports(), ...endlessExports]),
                   isLowerable,

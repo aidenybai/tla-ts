@@ -1,4 +1,4 @@
-import { CLOCK_FORK_STOP } from "./clock";
+import { CLOCK_FORK_STOP, SCHEDULER_FORK_STOP } from "./clock";
 
 export const TLA_ESCAPES = new Map([
   ['"', '\\"'],
@@ -29,6 +29,7 @@ export const isLoweredStop = (message: string) => {
   const text = getAssertText(message);
   return (
     text === CLOCK_FORK_STOP ||
+    text === SCHEDULER_FORK_STOP ||
     (text !== undefined &&
       text.startsWith("tla-ts can't keep ") &&
       text.endsWith(" in a model's lowered state yet"))

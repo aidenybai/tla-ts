@@ -11,11 +11,17 @@ export const CLOCK_STOP = `Assert(FALSE, "tla-ts can't read the host's clock, wh
 export const CLOCK_FORK_STOP =
   "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step or a load, which alone take each way";
 
+export const SCHEDULER_FORK_STOP =
+  "tla-ts can't tell which way a comparison of times the host's clock gives goes in React's scheduler outside a step or a load, which alone take each way. React schedules work after an effect or a removed element, for example";
+
 const MOST_CLOCK_FORKS = 16;
 
+const CLOCK_FORKS_STOP = `tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than ${MOST_CLOCK_FORKS} times`;
+
 const DEFINITIONS = String.raw`ClockStop == ${CLOCK_STOP}
-ClockForkStop == Assert(FALSE, "${CLOCK_FORK_STOP}")
-ClockForksStop == Assert(FALSE, "tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than ${MOST_CLOCK_FORKS} times")
+ClockForkStop(inScheduler) == Assert(FALSE, IF inScheduler THEN "${SCHEDULER_FORK_STOP}" ELSE "${CLOCK_FORK_STOP}")
+ClockForksStop(inScheduler) == Assert(FALSE, IF inScheduler THEN "${CLOCK_FORKS_STOP}, the last of them in React's scheduler" ELSE "${CLOCK_FORKS_STOP}")
+SchedulerTime(v) == IF IsClock(v) THEN [scheduler |-> TRUE] @@ v ELSE v
 ClockRangeStop == Assert(FALSE, "tla-ts can't bound how Node rounds a sum of a time the host's clock gives beyond 2^45 ms")
 ClockLostStop == Assert(FALSE, "tla-ts can't relate a sum of times the host's clock gives to the times it adds")
 ClockBlindStop == Assert(FALSE, "tla-ts can't relate a sum of times the host's clock gives to a time other than 0 where the comparison changes what the step does")
@@ -191,13 +197,13 @@ ClockIsZeroTest(t, u, v, c) ==
   LET x == IF ClockIsSumNode(t, u) THEN u ELSE v IN
   c = BigIntZero /\ ((ClockIsSumNode(t, u) /\ v = 0) \/ (ClockIsSumNode(t, v) /\ u = 0))
   /\ \A i \in DOMAIN t.nodes[x].terms : ~ClockTighter(ClockZero, ClockLow(t, t.nodes[x].terms[i]))
-ClockDecide(s, u, v, c, truth) ==
+ClockDecide(s, u, v, c, truth, inScheduler) ==
   LET t == s.time
       syncs == ClockSyncs(t, u, v, c)
       feasible == ClockOutcomes(t, u, v, c, BigIntZero) \cap ClockFeasible(t, syncs)
       runs == ClockGroups(SelectSeq(<<"lt", "eq", "gt">>, LAMBDA o : o \in feasible), truth)
       j == Len(t.taken) + 1
-      choice == IF t.forced = Empty THEN ClockForkStop ELSE IF t.forced = ClockProbe THEN 1 ELSE IF j <= Len(t.forced) THEN t.forced[j] ELSE IF j > ${MOST_CLOCK_FORKS} THEN ClockForksStop ELSE 1
+      choice == IF t.forced = Empty THEN ClockForkStop(inScheduler) ELSE IF t.forced = ClockProbe THEN 1 ELSE IF j <= Len(t.forced) THEN t.forced[j] ELSE IF j > ${MOST_CLOCK_FORKS} THEN ClockForksStop(inScheduler) ELSE 1
       run == runs[choice]
       applied == ClockApplyAll(ClockApply(t, u, v, c, run, BigIntZero), syncs, run)
       splits == ClockSplits(t, IF u = 0 THEN v ELSE u, IF u = 0 THEN "lt" ELSE "gt")
@@ -216,14 +222,14 @@ ClockDecide(s, u, v, c, truth) ==
                                                                        fact |-> [u |-> u, v |-> v, c |-> c, run |-> run]])]],
            b |-> truth[CHOOSE o \in run : TRUE]]
 ClockIsOffGrid(v) == ~IsClock(v) /\ ~NumIsIntegral(NumMultiply(v.value, NumIntNum(512)))
-ClockOffGrid(s, u, v, c, k, truth) ==
+ClockOffGrid(s, u, v, c, k, truth, inScheduler) ==
   LET t == s.time
       low == IntegralNumberToBigInt(MathFloor(c))
       isBelow == ClockAdmits(t, u, v, ClockBound(BigIntNeg(BigIntAdd(low, BigIntFromInt(1))), TRUE))
       isAbove == ClockAdmits(t, v, u, ClockBound(low, TRUE))
       runs == ClockGroups(SelectSeq(<<"lt", "eq", "gt">>, LAMBDA o : IF o = "lt" THEN isBelow ELSE IF o = "gt" THEN isAbove ELSE isBelow /\ isAbove), truth)
       j == Len(t.taken) + 1
-      choice == IF t.forced = Empty THEN ClockForkStop ELSE IF t.forced = ClockProbe THEN 1 ELSE IF j <= Len(t.forced) THEN t.forced[j] ELSE 1
+      choice == IF t.forced = Empty THEN ClockForkStop(inScheduler) ELSE IF t.forced = ClockProbe THEN 1 ELSE IF j <= Len(t.forced) THEN t.forced[j] ELSE 1
   IN IF Len(runs) = 1 THEN [s |-> s, b |-> truth[CHOOSE o \in runs[1] : TRUE]]
      ELSE [s |-> [s EXCEPT !.time.taken = Append(@, [choice |-> choice, count |-> Len(runs), isBlind |-> TRUE,
                                                      fact |-> [u |-> u, v |-> v, k |-> k, run |-> runs[choice]]])],
@@ -234,16 +240,17 @@ ClockCompare(s, x, y, truth, unordered) ==
       ta == ClockTermOf(a)
       tb == ClockTermOf(b)
       delta == ClockCombine(<<ta.p, tb.n>>, <<ta.n, tb.p>>, BigIntSub(ta.c, tb.c))
+      inScheduler == "scheduler" \in DOMAIN x \cup DOMAIN y
   IN CASE ClockIsNaN(x) \/ ClockIsNaN(y) -> [s |-> s, b |-> unordered]
        [] ~IsClock(a) /\ a.value \in {PosInf, NegInf} -> [s |-> s, b |-> truth[IF a.value = PosInf THEN "gt" ELSE "lt"]]
        [] ~IsClock(b) /\ b.value \in {PosInf, NegInf} -> [s |-> s, b |-> truth[IF b.value = PosInf THEN "lt" ELSE "gt"]]
        [] IsClock(b) /\ b.c = BigIntZero /\ ClockIsOffGrid(a) ->
-            ClockOffGrid(s, b.n, b.p, NumMultiply(a.value, NumIntNum(512)), NumUnaryMinus(a.value), truth)
+            ClockOffGrid(s, b.n, b.p, NumMultiply(a.value, NumIntNum(512)), NumUnaryMinus(a.value), truth, inScheduler)
        [] IsClock(a) /\ a.c = BigIntZero /\ ClockIsOffGrid(b) ->
-            ClockOffGrid(s, a.p, a.n, NumUnaryMinus(NumMultiply(b.value, NumIntNum(512))), b.value, truth)
+            ClockOffGrid(s, a.p, a.n, NumUnaryMinus(NumMultiply(b.value, NumIntNum(512))), b.value, truth, inScheduler)
        [] (IsClock(a) /\ IsClock(b) /\ a.clock # b.clock) \/ ta = Empty \/ tb = Empty -> ClockStop
        [] delta = Empty -> ClockStop
-       [] OTHER -> ClockDecide(s, delta.p, delta.n, delta.c, truth)
+       [] OTHER -> ClockDecide(s, delta.p, delta.n, delta.c, truth, inScheduler)
 ClockResult(r) == IF r.s.time.forced = ClockProbe /\ r.s.time.taken # <<>> THEN Exited([r.s EXCEPT !.exitCode = 0]) ELSE Ok(r.s, Bool(r.b))
 ClockLessResult(s, x, y) ==
   IF ClockIsNaN(x) \/ ClockIsNaN(y) THEN Ok(s, Undefined)
@@ -543,7 +550,7 @@ RECURSIVE LoadExplore(_, _)
 LoadExplore(loads, found) ==
   IF loads # <<>> THEN LoadExplore(Tail(loads), LoadMerge(found, LoadForks(Head(loads), Head(loads).s)))
   ELSE IF found.paused = <<>> THEN found.ended
-  ELSE IF Len(found.paused) > ${2 ** MOST_CLOCK_FORKS} THEN ClockForksStop
+  ELSE IF Len(found.paused) > ${2 ** MOST_CLOCK_FORKS} THEN ClockForksStop(FALSE)
   ELSE LoadExplore(found.paused, [found EXCEPT !.paused = <<>>])
 LoadWays(s) ==
   LET setup == ProgramSetup(s)
