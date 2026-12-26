@@ -1,4 +1,3 @@
-// The native engine leaves only the reads of process.nextTick and its calls to the program, so stream's two reads of the host go through them.
 const isCall = (name: string) =>
   String.raw`id = <<"Module", "processGet">> /\ Arg(args, 2) = SV("nextTick") /\ Arg(args, 3) = SV("tla-ts:${name}")`;
 
