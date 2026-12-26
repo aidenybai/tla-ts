@@ -2879,7 +2879,9 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 18, Len(Arg(Val(list), 1).value))) \\o ", which it doesn't model yet")
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:listener")
          THEN Assert(FALSE, "tla-ts can't run an error that an EventTarget's listener throws or rejects with, which Node throws again in a later tick")
-         ELSE IF Arg(Val(list), 1) = SV("tla-ts:unsafe") THEN UnsafeArrayBuffer(list.s, Arg(Val(list), 2).value)
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:unsafe") THEN
+           IF Len(Val(list)) = 2 THEN UnsafeArrayBuffer(list.s, Arg(Val(list), 2).value)
+           ELSE PooledArrayBuffer(list.s, Arg(Val(list), 2).value, Arg(Val(list), 3), Arg(Val(list), 4))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:align") THEN AlignedOffset(list.s, Arg(Val(list), 2), NumToSmallInt(Arg(Val(list), 3).value))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:view") THEN LibViewGet(list.s, Arg(Val(list), 2), Arg(Val(list), 3), Arg(Val(list), 4))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")

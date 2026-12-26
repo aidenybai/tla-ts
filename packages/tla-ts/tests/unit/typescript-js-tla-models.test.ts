@@ -320,7 +320,9 @@ export const setSecond = () => { const part = view(); part[1] = 1 - part[1]!; };
 
   describe("counts the states of a model that makes Buffers as Node does", () => {
     const COMPARED = `let isSame = false;
+let isOdd = false;
 export const compare = () => {
+  isOdd = !isOdd;
   if (Buffer.from("key").equals(Buffer.from("other"))) isSame = true;
 };
 `;
@@ -336,7 +338,7 @@ export const setSecond = () => { part[1] = 1 - part[1]!; };
 `;
 
     it.each([
-      ["only compares them", COMPARED, ["compare()"], "isSame", 1, "!isSame"],
+      ["only compares them", COMPARED, ["compare()"], "[isSame, isOdd]", 2, "!isSame"],
       [
         "keeps one",
         STORED,

@@ -440,6 +440,7 @@ const MOST_NATIVE_FACTOR_BITS = 2 ** 29 - 64;
 const MOST_NATIVE_POWER_BITS = 15 * MOST_NATIVE_LIMBS;
 const MOST_NATIVE_SHIFT = 1_000_000n;
 const DATA_BLOCK_PAGE_SIZE = 256;
+const MOST_POOL_BYTES = 2_147_483_647;
 const SYNC_LOOP = createRecord([
   ["iterationKind", "iterate"],
   ["iteratorKind", "sync"],
@@ -701,6 +702,8 @@ const isAsciiIdentifier = (text: string): boolean | typeof NONE => {
 };
 const ASYNC_RESOURCE_SLOTS = createRecord([["asyncResource", true]]);
 const ZERO_BLOCK_PAGE_256 = createTuple(Array.from({ length: 256 }, () => 0));
+const UNWRITTEN_BYTES = [...new Int32Array(DATA_BLOCK_PAGE_SIZE).fill(-1)];
+const UNWRITTEN_PAGE = createTuple(UNWRITTEN_BYTES.slice());
 const ZERO_BLOCK_CACHE_BY_CONSTANTS = new WeakMap<object, Map<number, FunctionValue>>();
 const getZeroBlock = (byteLen: number): FunctionValue => {
   const constants = registers.constants;
@@ -8973,11 +8976,11 @@ export const createNativePorts = (program: Program): NativePorts => {
       return undefined;
     }
     const length = lengthDesc.value;
-    const values: NativeValue[] = Array.from({ length });
+    const values: NativeValue[] = [];
     for (let index = 0; index < length; index++) {
       const own = heap().getOwn(list.id, String(index));
       if (own === undefined || !isData(own)) return undefined;
-      values[index] = own.value;
+      values.push(own.value);
     }
     return values;
   };
@@ -8999,31 +9002,48 @@ export const createNativePorts = (program: Program): NativePorts => {
     return offset + length > size ? NONE : offset;
   };
 
-  const allocateUnwritten = (size: NativeValue) => {
+  const hasNodePool = (constructor: NativeValue, bufferClass: NativeValue) => {
+    if (!(constructor instanceof NObj) || !(bufferClass instanceof NObj)) return false;
+    const setting = heap().getOwn(constructor.id, "poolSize");
+    if (setting === undefined || !isData(setting) || typeof setting.value !== "number") {
+      return false;
+    }
+    const superclass = heap().getProto(bufferClass.id);
+    return (
+      setting.value >= 0 &&
+      setting.value < MOST_POOL_BYTES &&
+      superclass instanceof NObj &&
+      superclass.id === intrinsic("Uint8Array").id
+    );
+  };
+
+  const allocateUnwritten = (values: NativeValue[]) => {
+    const size = values[1];
+    const isPooled = values.length > 2;
     if (
       typeof size !== "number" ||
       !Number.isInteger(size) ||
       size < 0 ||
-      size > MOST_ZEROED_BYTES
+      size > MOST_ZEROED_BYTES ||
+      (isPooled && !hasNodePool(values[2], values[3]))
     ) {
       return NONE;
     }
     const pages: Value[] = [];
     for (let left = size; left > 0; left -= DATA_BLOCK_PAGE_SIZE) {
-      pages.push(createTuple([...new Int32Array(Math.min(DATA_BLOCK_PAGE_SIZE, left)).fill(-1)]));
+      pages.push(
+        left < DATA_BLOCK_PAGE_SIZE ? createTuple(UNWRITTEN_BYTES.slice(0, left)) : UNWRITTEN_PAGE,
+      );
     }
     const constants = registers.constants;
+    const block = constants.makeDataBlock([size + 0, createTuple(pages)]);
+    const slots: Value[] = [block, false, false, false, constants.empty];
+    if (isPooled) slots.push(true);
     return heap().getRef(
       heap().allocObject(
         intrinsic("ArrayBufferPrototype"),
         "arrayBuffer",
-        constants.makeArrayBufferSlots([
-          constants.makeDataBlock([size + 0, createTuple(pages)]),
-          false,
-          false,
-          false,
-          constants.empty,
-        ]),
+        isPooled ? constants.makePooledBufferSlots(slots) : constants.makeArrayBufferSlots(slots),
       ),
     );
   };
@@ -9267,7 +9287,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       if (values !== undefined) {
         const modName = values[0];
         if (modName === "tla-ts:view") return readView(values[1], values[2], values[3]);
-        if (modName === "tla-ts:unsafe") return allocateUnwritten(values[1]);
+        if (modName === "tla-ts:unsafe") return allocateUnwritten(values);
         if (modName === "tla-ts:align") return alignBuffer(values[1], values[2]);
         if (modName === "node:process" || modName === "process") {
           return fromTla(getFieldOf(heap().getSlots(func.id), FIELDS.data));
