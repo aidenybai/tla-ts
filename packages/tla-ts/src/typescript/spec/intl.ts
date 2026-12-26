@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import type { IntlAgreement } from "./host-intl-agreement";
 import { getUnitsOf, joinInHalves } from "./units";
 import {
   decodeCodeUnits,
@@ -1597,11 +1598,37 @@ const getTemporalEntries = (literals: Literals) => {
 const isZoneKnown = (hostTimeZone: string, bag: Record<string, unknown>) =>
   hostTimeZone === "UTC" || bag.timeZone !== undefined;
 
+const DATE_FIELDS = ["weekday", "year", "month", "day"];
+const TIME_FIELDS = ["dayPeriod", "hour", "minute", "second", "fractionalSecondDigits"];
+const DATE_DEFAULTS = { year: "numeric", month: "numeric", day: "numeric" };
+const TIME_DEFAULTS = { hour: "numeric", minute: "numeric", second: "numeric" };
+
+const getDateMethodBag = (method: string, bag: Record<string, unknown>) => {
+  if (bag.dateStyle !== undefined || bag.timeStyle !== undefined) return bag;
+  const hasDate = DATE_FIELDS.some((field) => bag[field] !== undefined);
+  const hasTime = TIME_FIELDS.some((field) => bag[field] !== undefined);
+  if (method === "toLocaleDateString") return hasDate ? bag : { ...bag, ...DATE_DEFAULTS };
+  if (method === "toLocaleTimeString") return hasTime ? bag : { ...bag, ...TIME_DEFAULTS };
+  return hasDate || hasTime ? bag : { ...bag, ...DATE_DEFAULTS, ...TIME_DEFAULTS };
+};
+
+const RANGE_METHODS = ["formatRange", "formatRangeToParts", "selectRange"];
+// Bun isolates the items of some lists with the code units 8296 and 8297.
+const ISOLATES = /\b829[67]\b/;
+
+const isMethodKnown = (method: string, answer: string | undefined) =>
+  !RANGE_METHODS.includes(method) && !(answer !== undefined && ISOLATES.test(answer));
+
 const DATE_METHODS = ["toLocaleString", "toLocaleDateString", "toLocaleTimeString"];
 const MAX_DATE_FORMAT_CONFIG_CACHE = 2048;
 const dateFormatConfigCache = new Map<string, Map<number, string | undefined>>();
 
-const getDateEntries = (literals: Literals, words: ReadonlySet<string>, hostTimeZone: string) => {
+const getDateEntries = (
+  literals: Literals,
+  words: ReadonlySet<string>,
+  hostTimeZone: string,
+  agreement: IntlAgreement | undefined,
+) => {
   const entries = new Map<string, string>();
   const service = SERVICES.find((candidate) => candidate.name === "DateTimeFormat");
   const methods = DATE_METHODS.filter((method) => words.has(method));
@@ -1626,6 +1653,12 @@ const getDateEntries = (literals: Literals, words: ReadonlySet<string>, hostTime
         const read = bagReads[bi];
         if (read === undefined) continue;
         const bag = bags[bi];
+        if (
+          agreement?.isKnown("DateTimeFormat", requested, getDateMethodBag(method, bag), "text") ===
+          false
+        ) {
+          continue;
+        }
         const cfgKey = `${method}\0${requestedKey}\0${bagKeys[bi]}`;
         let timeCache = dateFormatConfigCache.get(cfgKey);
         if (timeCache === undefined) {
@@ -1740,7 +1773,19 @@ const getLocaleAnswer = (locale: Intl.Locale, method: string) => {
   return `[found |-> "value", value |-> Str(${getUnitsOf(String(Reflect.apply(Reflect.get(locale, method), locale, [])))})]`;
 };
 
-const getLocaleEntries = (literals: Literals) => {
+// Bun's Intl.Locale keeps a tag's old language, and its weeks and hour cycles differ from V8's.
+const DIFFERING_LOCALE_METHODS = ["getWeekInfo", "getHourCycles"];
+
+const isLocaleMethodKnown = (tag: string, method: string, agreement: IntlAgreement | undefined) => {
+  if (agreement === undefined) return true;
+  const canonical = getCanonical(tag)?.[0];
+  return (
+    (canonical === undefined || canonical.split("-")[0] === tag.split("-")[0].toLowerCase()) &&
+    !DIFFERING_LOCALE_METHODS.includes(method)
+  );
+};
+
+const getLocaleEntries = (literals: Literals, agreement: IntlAgreement | undefined) => {
   const entries = new Map<string, string>();
   const service = { name: "Locale", options: LOCALE_OPTIONS, callers: [] };
   const bags = getBags(service, literals);
@@ -1757,7 +1802,9 @@ const getLocaleEntries = (literals: Literals) => {
     const locale = constructed.locale;
     for (const method of ["construct", ...LOCALE_GETTERS, ...LOCALE_INFO]) {
       const answer = getLocaleAnswer(locale, method);
-      if (answer !== undefined) entries.set(`<<"Locale", ${config}, "${method}", <<>>>>`, answer);
+      if (answer !== undefined && isLocaleMethodKnown(tag, method, agreement)) {
+        entries.set(`<<"Locale", ${config}, "${method}", <<>>>>`, answer);
+      }
     }
     return ["maximize", "minimize"].map((method) => {
       const made = String(Reflect.apply(Reflect.get(locale, method), locale, []));
@@ -2051,6 +2098,7 @@ const getServiceAnswer = (
   args: readonly Decoded[],
   isKey: (text: string) => boolean,
   timeZone: string,
+  agreement: IntlAgreement | undefined,
 ) => {
   const requested = getList(config[0]).map(getText);
   if (requested.some((tag) => tag === undefined)) return undefined;
@@ -2078,15 +2126,24 @@ const getServiceAnswer = (
       constructed.kind === "object"
         ? getServiceMethod(name, constructed.object, method, args, isZoneKnown(timeZone, bag))
         : undefined;
-    if (found !== undefined && isKey(key(found.args)))
-      return { key: key(found.args), answer: found.answer };
+    if (found !== undefined && isKey(key(found.args))) {
+      const isKnown =
+        agreement === undefined ||
+        (isMethodKnown(method, found.answer) &&
+          agreement.isKnown(name, tags, bag, method === "resolvedOptions" ? "options" : "text"));
+      return { key: key(found.args), answer: isKnown ? found.answer : undefined };
+    }
   }
   return undefined;
 };
 
-const getLocaleKeyAnswer = (config: readonly Decoded[], method: string) => {
+const getLocaleKeyAnswer = (
+  config: readonly Decoded[],
+  method: string,
+  agreement: IntlAgreement | undefined,
+) => {
   const tag = getText(config[0]);
-  if (tag === undefined) return undefined;
+  if (tag === undefined || !isLocaleMethodKnown(tag, method, agreement)) return undefined;
   const bag = getBag(Object.keys(LOCALE_OPTIONS), getList(config[1]));
   const constructed = getLocaleConstruct(tag, bag);
   const answer =
@@ -2098,15 +2155,26 @@ const getLocaleKeyAnswer = (config: readonly Decoded[], method: string) => {
   return { key: `<<"Locale", ${getLocaleConfig(tag, bag)}, "${method}", <<>>>>`, answer };
 };
 
+const getSupportedValues = (
+  key: string,
+  agreement: IntlAgreement | undefined,
+): readonly unknown[] => {
+  const values: unknown =
+    agreement?.getSupportedValues(key) ??
+    Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [key]);
+  return Array.isArray(values) ? values : [];
+};
+
 const getDecodedAnswer = (
   key: readonly Decoded[],
   isKey: (text: string) => boolean,
   timeZone: string,
+  agreement: IntlAgreement | undefined,
 ): { key: string; answer: string | undefined } | undefined => {
   const name = key[0];
   if (name === "currencyDigits") {
     const code = getText(key[1]);
-    return code === undefined || !/^[A-Z]{3}$/.test(code)
+    return code === undefined || !/^[A-Z]{3}$/.test(code) || !isCurrencyKnown(code, agreement)
       ? undefined
       : {
           key: `<<"currencyDigits", ${getUnitsOf(code)}>>`,
@@ -2117,7 +2185,7 @@ const getDecodedAnswer = (
   const method = key[2];
   const args = getList(key[3]);
   if (key.length !== 4 || typeof name !== "string" || typeof method !== "string") return undefined;
-  if (name === "Locale") return getLocaleKeyAnswer(config, method);
+  if (name === "Locale") return getLocaleKeyAnswer(config, method, agreement);
   if (name === "String" && (method === "toLocaleLowerCase" || method === "toLocaleUpperCase")) {
     const tags = getList(config[0]).map(getText);
     const text = getText(args[0]);
@@ -2136,7 +2204,14 @@ const getDecodedAnswer = (
       return undefined;
     const bag = getBag(Object.keys(service.options), getList(config[1]));
     const read = getRead(service, bag);
-    return read === undefined || !isZoneKnown(timeZone, bag)
+    return read === undefined ||
+      !isZoneKnown(timeZone, bag) ||
+      agreement?.isKnown(
+        "DateTimeFormat",
+        tags.map((tag) => tag ?? ""),
+        getDateMethodBag(method, bag),
+        "text",
+      ) === false
       ? undefined
       : {
           key: `<<"Date", <<<<${tags.map((tag) => getUnitsOf(tag ?? "")).join(", ")}>>, ${read}>>, "${method}", <<${time.key}>>>>`,
@@ -2153,23 +2228,31 @@ const getDecodedAnswer = (
       ? undefined
       : {
           key: `<<"Intl", <<>>, "supportedValuesOf", <<${getUnitsOf(asked)}>>>>`,
-          answer: getAnswer(() =>
-            getArray(Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [asked])),
-          ),
+          answer: getAnswer(() => getArray(getSupportedValues(asked, agreement))),
         };
   }
-  return getServiceAnswer(name, config, method, args, isKey, timeZone);
+  return getServiceAnswer(name, config, method, args, isKey, timeZone, agreement);
 };
 
 const getSpacelessText = (text: string) => text.replaceAll(/\s/g, "");
 
-export const getIntlAnswer = (key: Value, timeZone: string) => {
+export const getIntlAnswer = (
+  key: Value,
+  timeZone: string,
+  agreement: IntlAgreement | undefined,
+) => {
   const decoded = decode(key);
   const text = getSpacelessText(formatValue(key));
   const isKey = (made: string) => getSpacelessText(made) === text;
-  const found = Array.isArray(decoded) ? getDecodedAnswer(decoded, isKey, timeZone) : undefined;
+  const found = Array.isArray(decoded)
+    ? getDecodedAnswer(decoded, isKey, timeZone, agreement)
+    : undefined;
   return found !== undefined && isKey(found.key) ? found.answer : undefined;
 };
+
+const isCurrencyKnown = (code: string, agreement: IntlAgreement | undefined) =>
+  agreement?.isKnown("NumberFormat", ["en"], { style: "currency", currency: code }, "options") !==
+  false;
 
 const MAX_CURRENCY_DIGITS_CACHE = 2048;
 const currencyDigitsCache = new Map<string, number>();
@@ -2673,6 +2756,7 @@ export const getHostIntl = (
   words: ReadonlySet<string>,
   learned: readonly Value[],
   timeZone: string,
+  agreement: IntlAgreement | undefined,
 ) => {
   const entries = new Map<string, string>();
   const services = SERVICES.filter(
@@ -2698,7 +2782,7 @@ export const getHostIntl = (
   const defaultLocales = new Map<string, Set<string>>();
   const hostTimeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
   const hostIntlCacheKey =
-    learned.length === 0
+    learned.length === 0 && agreement === undefined
       ? computeHostIntlCacheKey(
           services,
           isNamed,
@@ -2761,15 +2845,18 @@ export const getHostIntl = (
       supportedLocales.push([requestedKey, requested, locales]);
     }
     const remainingBudget = Math.max(0, MOST_ENTRIES - entries.size);
-    const svcCacheKey = computeServiceEntriesKey(
-      service,
-      hostTimeZone,
-      words,
-      literals,
-      bagKeys,
-      supportedLocales,
-      remainingBudget,
-    );
+    const svcCacheKey =
+      agreement !== undefined
+        ? undefined
+        : computeServiceEntriesKey(
+            service,
+            hostTimeZone,
+            words,
+            literals,
+            bagKeys,
+            supportedLocales,
+            remainingBudget,
+          );
     if (svcCacheKey !== undefined) {
       const cachedSvc = serviceEntriesCache.get(svcCacheKey);
       if (cachedSvc !== undefined) {
@@ -2790,6 +2877,7 @@ export const getHostIntl = (
       for (const text of literals.strings) {
         if (!/^[A-Za-z]{3}$/.test(text)) continue;
         const upper = text.toUpperCase();
+        if (!isCurrencyKnown(upper, agreement)) continue;
         const digits = getCurrencyDigits(upper);
         recordEntry(
           `<<"currencyDigits", ${getUnitsOf(upper)}>>`,
@@ -2867,7 +2955,9 @@ export const getHostIntl = (
         configs.set(config, {
           object,
           resolvedEntry,
-          isAnswering: service.name !== "DateTimeFormat" || isZoneKnown(hostTimeZone, bag),
+          isAnswering:
+            (service.name !== "DateTimeFormat" || isZoneKnown(hostTimeZone, bag)) &&
+            agreement?.isKnown(service.name, requested, bag, "text") !== false,
         });
         if (service.name === "DurationFormat") {
           recordEntry(
@@ -2875,7 +2965,9 @@ export const getHostIntl = (
             `[found |-> "value", value |-> True]`,
           );
         }
-        recordEntry(`<<"${service.name}", ${config}, "resolvedOptions", <<>>>>`, resolvedEntry);
+        if (agreement?.isKnown(service.name, requested, bag, "options") !== false) {
+          recordEntry(`<<"${service.name}", ${config}, "resolvedOptions", <<>>>>`, resolvedEntry);
+        }
       }
     }
     const answersByResolved = new Map<string, Map<string, string | undefined> | undefined>();
@@ -2891,6 +2983,7 @@ export const getHostIntl = (
       }
       if (answers === undefined || entries.size + answers.size > MOST_ENTRIES) continue;
       for (const [key, answer] of answers) {
+        if (agreement !== undefined && !isMethodKnown(key.split('"')[1], answer)) continue;
         if (answer !== undefined) recordEntry(`<<"${service.name}", ${config}, ${key}>>`, answer);
       }
     }
@@ -2905,7 +2998,7 @@ export const getHostIntl = (
     }
   }
   if (words.has("Locale")) {
-    for (const [key, answer] of getLocaleEntries(literals)) entries.set(key, answer);
+    for (const [key, answer] of getLocaleEntries(literals, agreement)) entries.set(key, answer);
   }
   for (const method of ["toLocaleLowerCase", "toLocaleUpperCase"]) {
     if (!words.has(method)) continue;
@@ -2949,7 +3042,7 @@ export const getHostIntl = (
       }
     }
   }
-  for (const [key, answer] of getDateEntries(literals, words, hostTimeZone))
+  for (const [key, answer] of getDateEntries(literals, words, hostTimeZone, agreement))
     entries.set(key, answer);
   if (words.has("supportedValuesOf")) {
     for (const key of [
@@ -2960,19 +3053,19 @@ export const getHostIntl = (
       "timeZone",
       "unit",
     ]) {
-      const answer = getArray(Reflect.apply(Reflect.get(Intl, "supportedValuesOf"), Intl, [key]));
+      const answer = getArray(getSupportedValues(key, agreement));
       if (answer !== undefined) {
         entries.set(`<<"Intl", <<>>, "supportedValuesOf", <<${getUnitsOf(key)}>>>>`, answer);
       }
     }
   }
-  if (words.has("toLocaleString") && literals.temporals.size > 0) {
+  if (agreement === undefined && words.has("toLocaleString") && literals.temporals.size > 0) {
     for (const [key, answer] of getTemporalEntries(literals)) entries.set(key, answer);
   }
   const learnedEntries = new Map(
     learned.map((key) => [
       formatValue(key),
-      getIntlAnswer(key, timeZone) ?? `[found |-> "unknown"]`,
+      getIntlAnswer(key, timeZone, agreement) ?? `[found |-> "unknown"]`,
     ]),
   );
   const buildFinalIntlDefs = (

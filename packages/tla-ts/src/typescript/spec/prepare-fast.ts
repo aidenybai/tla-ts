@@ -19,7 +19,14 @@ import {
 import { createModuleView, LAZY_LEVELS } from "../../module-view";
 import { foldNames, type Family, getJsTlaDirectoryHash, HOOKS } from "./library";
 import { CLOCK_STOP, getClockRuns } from "./clock";
-import { getRuntimeRealmKey, type HostRealm, type RealmQuery, recordHostRealm } from "./realm";
+import { getHostIntlDataSync } from "./host-intl-loader";
+import {
+  getLiveRealm,
+  getRuntimeRealmKey,
+  type HostRealm,
+  type RealmQuery,
+  recordHostRealm,
+} from "./realm";
 
 interface Stub {
   name: string;
@@ -529,7 +536,10 @@ export const recordNodeRealm = (query: RealmQuery) => {
 const getPreparedRealm = (prepared: PreparedHost): HostRealm => {
   if (globalThis.process?.versions.bun === undefined) return recordNodeRealm(prepared.realmQuery);
   const path = process.getBuiltinModule("node:path").join(import.meta.dirname, REALM_FILE);
-  return JSON.parse(process.getBuiltinModule("node:fs").readFileSync(path, "utf8"));
+  const recorded: HostRealm = JSON.parse(
+    process.getBuiltinModule("node:fs").readFileSync(path, "utf8"),
+  );
+  return getLiveRealm(recorded, (locale) => getHostIntlDataSync().createNodeAgreement(locale));
 };
 
 export const readPreparedHost = (

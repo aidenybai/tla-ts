@@ -73,7 +73,12 @@ import {
 } from "./runtime";
 import { recordThrowSites } from "./resolve";
 import { LIBRARY_FILE, PROCESS_FILE, recordNodeLibrary } from "./node-library";
-import { getHostCalendars, getHostDateFormat, getHostTimeZones } from "./host-intl-data";
+import {
+  createNodeAgreement,
+  getHostCalendars,
+  getHostDateFormat,
+  getHostTimeZones,
+} from "./host-intl-data";
 import { registerHostIntlData } from "./host-intl-loader";
 import {
   AGENT_CONFIG,
@@ -103,7 +108,12 @@ import {
   type RuntimeParts,
 } from "./prepare-fast";
 
-registerHostIntlData({ getHostCalendars, getHostDateFormat, getHostTimeZones });
+registerHostIntlData({
+  createNodeAgreement,
+  getHostCalendars,
+  getHostDateFormat,
+  getHostTimeZones,
+});
 
 export {
   AGENT_CONFIG,

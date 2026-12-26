@@ -6635,7 +6635,7 @@ const getLearnedHostKeys = (keys: readonly Value[], kind: "intl" | "locale") =>
 const getHostAnswer = (key: Value, realm: HostRealm) => {
   const elements = getSequenceElements(key);
   return elements?.[0] === "intl"
-    ? getIntlAnswer(elements[1], realm.timeZone)
+    ? getIntlAnswer(elements[1], realm.timeZone, realm.intl)
     : elements?.[0] === "locale"
       ? printCode(getLocaleEntry(realm.getLocale?.(getUnitsText(elements[1]))))
       : undefined;
@@ -7255,6 +7255,7 @@ export const compileToJsTla = (
     runtime.realm.getLocale === undefined ? new Set<string>() : words,
     getLearnedHostKeys(learnedHost, "intl"),
     runtime.realm.timeZone,
+    runtime.realm.intl,
   );
   const hostDefinitions: CodeDefinition[] = [
     {
