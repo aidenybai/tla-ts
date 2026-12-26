@@ -1,6 +1,7 @@
 import { CLOCK_FORK_STOP, SCHEDULER_FORK_STOP } from "./clock";
 import type { LearnedLibrary } from "../system";
 import { isReferenceNode } from "./realm";
+import { createRecord } from "../../values";
 
 export const TLA_ESCAPES = new Map([
   ['"', '\\"'],
@@ -60,6 +61,12 @@ export const getStoppedLibrary = (message: string) => {
   const minor = Number(process.versions.node.split(".")[1]);
   return LIBRARY_STOPS.find((stop) => minor >= stop.firstMinor && stop.pattern.test(text))?.library;
 };
+
+export const getLibraryKey = async (library: LearnedLibrary) =>
+  createRecord([
+    ["goal", library],
+    ["text", library === "crypto" ? (await import("./crypto")).getCryptoText() : ""],
+  ]);
 
 export const isLoweredStop = (message: string) => {
   const text = getAssertText(message);

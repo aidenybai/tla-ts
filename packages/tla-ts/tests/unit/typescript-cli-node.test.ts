@@ -1115,6 +1115,42 @@ describe("the CLI with TypeScript files", () => {
       });
     });
 
+    describe("loads the port of crypto's hashes only for a program that hashes", () => {
+      const run = (digest: string) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "digest.cjs"),
+          `const digest = ${digest};\nexports.isDigest = () => digest === "900150983cd24fb0d6963f7d28e17f72";\n`,
+        );
+        const hooks = `import { writeSync } from "node:fs";
+import { registerHooks } from "node:module";
+registerHooks({
+  load: (url, context, nextLoad) => {
+    const loaded = nextLoad(url, context);
+    if (String(loaded.source).includes("const SHA2_HIGH")) writeSync(2, "port");
+    return loaded;
+  },
+});`;
+        const result = spawnSync(
+          process.execPath,
+          ["--import", `data:text/javascript,${encodeURIComponent(hooks)}`, DIST_CLI, "digest.cjs"],
+          { cwd: directory, encoding: "utf8" },
+        );
+        return [result.status, result.stderr];
+      };
+
+      it("loads it to hash", () => {
+        expect(run('require("crypto").createHash("md5").update("abc").digest("hex")')).toEqual([
+          0,
+          "port",
+        ]);
+      });
+
+      it("leaves it out of a program without crypto", () => {
+        expect(run('"900150983cd24fb0d6963f7d28e17f72"')).toEqual([0, ""]);
+      });
+    });
+
     describe("checks on a Node without Intl.DurationFormat, such as Node 22", () => {
       const run = (expression: string, expected: string) => {
         const directory = copyFixtures("passing");
