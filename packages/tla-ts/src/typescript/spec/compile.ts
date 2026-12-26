@@ -4171,6 +4171,8 @@ const INTERNAL_BUFFER_REQUIRES = ["internal/errors", "internal/validators", "uti
 const BUFFER_FACADE_PRIMORDIALS = [
   "ArrayIsArray",
   "ObjectAssign",
+  "ObjectGetOwnPropertyDescriptor",
+  "ObjectGetPrototypeOf",
   "Symbol",
   "SymbolFor",
   "TypedArrayPrototypeGetSymbolToStringTag",
@@ -4266,6 +4268,72 @@ const getLibraryViewReads = (source: string) => {
   return render(0, source.length);
 };
 
+const NODE_POOL = `function createPool() {
+  poolSize = Buffer.poolSize;
+  allocBuffer = createUnsafeAlignedBuffer(poolSize, kPoolAlignment);
+  allocPool = allocBuffer.buffer;
+  poolBase = TypedArrayPrototypeGetByteOffset(allocBuffer);
+  markAsUntransferable(allocPool);
+  poolOffset = 0;
+}
+createPool();
+`;
+
+const BUFFER_BLOCKS = `function createPool(size) {
+  if (allocPool !== undefined) unmodeled("Buffer pool for a Buffer that is made while another one is filled");
+  const setting = ObjectGetOwnPropertyDescriptor(Buffer, "poolSize")?.value;
+  if (typeof setting !== "number" || !(setting >= 0 && setting < 4294967296)) unmodeled("Buffer pool with this Buffer.poolSize");
+  if (!isPlainBufferClass()) unmodeled("Buffer pool with another superclass of Buffer[Symbol.species]");
+  allocPool = binding.createUnsafeArrayBuffer(size);
+  poolBase = binding.arrayBufferAlignedOffset(allocPool, kPoolAlignment);
+  poolOffset = 0;
+}
+`;
+
+const NODE_ALIGN = `function alignPool() {
+  // Ensure aligned slices
+  if (poolOffset & 0x7) {
+    poolOffset |= 0x7;
+    poolOffset++;
+  }
+}
+`;
+
+const NODE_FILL = `TypedArrayPrototypeSet(b, obj, 0);
+    poolOffset += length;
+    alignPool();`;
+
+const NODE_LENGTH = `length *= 4; // Max length (4 bytes per character)
+
+  if (length >= maxLength)
+    length = ops.byteLength(string); // Actual length`;
+
+const NODE_WRITE = `const actual = ops.write(allocBuffer, string, poolOffset, length);
+  const b = new FastBuffer(allocPool, poolBase + poolOffset, actual);`;
+
+const BLOCK_WRITE = `let b = new FastBuffer(allocPool, poolBase, length);
+  const actual = ops.write(b, string, 0, length);
+  if (actual < length) b = new FastBuffer(allocPool, poolBase, actual);`;
+
+const POOL_USE = /if \((size|length) > \(poolSize - poolOffset\)\)\n +createPool\(\);/g;
+
+// A program can't read where a Buffer starts in Node's pool, so each one gets its own block and no state holds the pool.
+const getPoollessSource = (source: string) =>
+  [NODE_POOL, NODE_ALIGN, NODE_FILL, NODE_LENGTH, NODE_WRITE].every((text) =>
+    source.includes(text),
+  ) && source.match(POOL_USE)?.length === 4
+    ? source
+        .replace(NODE_POOL, BUFFER_BLOCKS)
+        .replace(
+          NODE_ALIGN,
+          "function alignPool() { allocPool = poolBase = poolOffset = undefined; }\n",
+        )
+        .replace(NODE_FILL, "try { TypedArrayPrototypeSet(b, obj, 0); } finally { alignPool(); }")
+        .replace(NODE_LENGTH, "length = ops.byteLength(string);")
+        .replace(NODE_WRITE, BLOCK_WRITE)
+        .replace(POOL_USE, "createPool($1);")
+    : source;
+
 const BUFFER_STUB = {
   kind: "commonjs" as const,
   names: ["Buffer"],
@@ -4340,7 +4408,11 @@ const isSharedArrayBuffer = (value) => {
     return false;
   }
 };
-const libViewGet = (value, key) => (ArrayBufferIsView(value) ? process.getBuiltinModule("tla-ts:view", value, key) : value[key]);
+const isPlainBufferClass = () => {
+  const { FastBuffer } = internal["internal/buffer"] ?? {};
+  return FastBuffer === undefined || ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
+};
+const libViewGet = (value, key) => (ArrayBufferIsView(value) && isPlainBufferClass() ? process.getBuiltinModule("tla-ts:view", value, key) : value[key]);
 const stub = (name) => new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => `${trap}: () => unmodeled(name)`).join(", ")} });
 ${normalize.join("")}${BUFFER_BINDING}
 binding.createUnsafeArrayBuffer = (size) => process.getBuiltinModule("tla-ts:unsafe", size);
@@ -4367,7 +4439,7 @@ ${getLibraryViewReads(internalSource)}
 return module.exports;
 })(requireInternal, { exports: {} }, internalBinding);
 module.exports = ((require, module, internalBinding) => {
-${getLibraryViewReads(source)}
+${getLibraryViewReads(getPoollessSource(source))}
 return module.exports;
 })(requireInternal, { exports: {} }, internalBinding);
 `,
