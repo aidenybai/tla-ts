@@ -4370,6 +4370,75 @@ export const small = () => count < 2;
     });
   });
 
+  describe("tells the constructed values of a union apart by their constructors", () => {
+    const getSource = (areas: string) => `
+      export class Circle {
+        readonly kind = "circle";
+        readonly radius: 1 | 2;
+        constructor(radius: 1 | 2) {
+          this.radius = radius;
+        }
+      }
+      export class Square {
+        readonly kind = "square";
+        readonly side: 1 | 2;
+        constructor(side: 1 | 2) {
+          this.side = side;
+        }
+      }
+      export class Line {
+        readonly kind = "line";
+        readonly size: 1 | 2;
+        constructor(size: 1 | 2) {
+          this.size = size;
+        }
+      }
+      let area = 0;
+      export const measure = (shape: Circle | Square | Line) => {
+        area =
+          shape.kind === "circle"
+            ? shape.radius * 10
+            : shape.kind === "square"
+              ? shape.side * 100
+              : shape.size;
+      };
+      export const isKnown = () => [${areas}].includes(area);
+    `;
+
+    it("constructs each shape without a search of the shapes", async () => {
+      const result = await checkModel(getSource("0, 1, 2, 10, 20, 100, 200"));
+      expectCounts(result).toEqual(["success", 7, 43]);
+      const code = result.code ?? "";
+      expect(code).toMatch(
+        /^(Convert\d+)In1 == DOMAIN \[new_Circle \|-> TRUE\] \1In2 == DOMAIN \[new_Square \|-> TRUE\]$/m,
+      );
+      expect(code).not.toMatch(/IF x \\in Convert\d+In1 THEN/);
+    });
+
+    it("rejects a list that leaves out one shape's area", async () => {
+      const result = await checkModel(getSource("0, 1, 2, 10, 20, 100"));
+      expect(result.status).toBe("invariant-violation");
+    });
+
+    it("still searches a union that holds a value no constructor builds", async () => {
+      const result = await checkModel(`
+        export class Circle {
+          readonly radius: 1 | 2;
+          constructor(radius: 1 | 2) {
+            this.radius = radius;
+          }
+        }
+        let area = 0;
+        export const measure = (shape: Circle | undefined) => {
+          area = shape === undefined ? 5 : shape.radius * 10;
+        };
+        export const isKnown = () => [0, 5, 10, 20].includes(area);
+      `);
+      expectCounts(result).toEqual(["success", 4, 13]);
+      expect(result.code).toMatch(/^Convert\d+In1 == \{TsUndefined\}$/m);
+    });
+  });
+
   describe("converts one generic instance once for the checks that take it", () => {
     const source = `
       export class Box<A> {
