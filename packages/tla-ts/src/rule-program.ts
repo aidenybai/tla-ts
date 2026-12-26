@@ -1940,7 +1940,13 @@ class RuleCompiler {
         saved.push(words.length, arrays.length, ...words, ...arrays);
       }
     }
-    for (let site = 0; site < sites.length; site += 2) code[sites[site] + 1] = sites[site + 1];
+    for (let site = 0; site < sites.length; site += 2)
+      code[sites[site] + 1] = code.length + sites[site + 1];
+    for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+      const isFrame =
+        code[offset] === Operation.SaveFrame || code[offset] === Operation.RestoreFrame;
+      if (isFrame) code[offset + 2] = this.registers.length;
+    }
     return saved;
   }
 

@@ -105,7 +105,8 @@ const createCall = (
   };
 };
 
-const MAXIMUM_STACK = 1 << 20;
+// The words that the calls of a recursive operator can save, far more than the stack of Node allows.
+const STACK_WORDS = 1 << 18;
 const RUNS_UNTIL_FASTER = 2000;
 
 /** Runs a rule in one loop, because an executable can't compile code that it generates. */
@@ -115,9 +116,12 @@ export const createRuleRunner = (
   onEmit: () => void,
   onState: (state: Plain[], isUnchanged: boolean) => void = onEmit,
 ): RuleRunner => {
-  let code = new Int32Array(program.code);
+  const hasFrames = program.frames.length > 0;
+  let code = new Int32Array(program.code.concat(program.frames));
   let runsUntilFaster = RUNS_UNTIL_FASTER;
-  const registers = new Int32Array(program.registers);
+  const stack = program.registers.length;
+  const registers = new Int32Array(stack + (hasFrames ? STACK_WORDS : 0));
+  registers.set(program.registers);
   const references = program.references.map((reference) => reference ?? EMPTY_ARRAY);
   const emits = new Int32Array(program.emits);
   const tables = program.tables.map((table) =>
@@ -135,19 +139,17 @@ export const createRuleRunner = (
     if (kind === ItemKind.Array) return references[index];
     return kind === ItemKind.Boolean ? registers[index] !== 0 : registers[index];
   };
-  const frames = new Int32Array(program.frames);
-  let savedWords = EMPTY;
-  let wordTop = 0;
-  let referenceTop = 0;
-  const savedReferences: Plain[] = [];
   const level = program.level;
   const levelRegister = program.levelRegister;
   const run = (): number => {
     if (level !== undefined) registers[levelRegister] = level.value;
-    if (--runsUntilFaster === 0) code = new Int32Array(program.getFasterCode());
+    if (--runsUntilFaster === 0)
+      code = new Int32Array(program.getFasterCode().concat(program.frames));
     let offset = 0;
-    wordTop = 0;
-    referenceTop = 0;
+    if (hasFrames) {
+      registers[stack] = stack + 2;
+      registers[stack + 1] = program.references.length;
+    }
     for (;;) {
       offset = runWords(code, registers, references, tables, slices, runs, runStarts, offset);
       const target = code[offset + 1] | 0;
@@ -221,43 +223,6 @@ export const createRuleRunner = (
         case 67 satisfies typeof Operation.MixedSubtract:
           registers[target] = toWord(Number(references[first]) - Number(references[second]));
           break;
-        case 68 satisfies typeof Operation.SaveFrame: {
-          const count = frames[target] | 0;
-          const end = (wordTop + count + 2) | 0;
-          if (end > MAXIMUM_STACK) throw DEOPT;
-          if (end > savedWords.length) {
-            const larger = new Int32Array(end * 2);
-            larger.set(savedWords);
-            savedWords = larger;
-          }
-          const words = (target + 2) | 0;
-          for (let index = 0; index < count; index++) {
-            savedWords[wordTop + index] = registers[frames[words + index]];
-          }
-          savedWords[end - 2] = target;
-          savedWords[end - 1] = code[offset + 5];
-          wordTop = end;
-          const last = (words + count + frames[target + 1]) | 0;
-          for (let index = (words + count) | 0; index < last; index++) {
-            savedReferences[referenceTop++] = references[frames[index]];
-          }
-          break;
-        }
-        case 69 satisfies typeof Operation.RestoreFrame: {
-          offset = savedWords[wordTop - 1] | 0;
-          const site = savedWords[wordTop - 2] | 0;
-          const count = frames[site] | 0;
-          const words = (site + 2) | 0;
-          wordTop = (wordTop - count - 2) | 0;
-          for (let index = 0; index < count; index++) {
-            registers[frames[words + index]] = savedWords[wordTop + index];
-          }
-          const start = (words + count) | 0;
-          for (let index = (start + frames[site + 1] - 1) | 0; index >= start; index--) {
-            references[frames[index]] = savedReferences[--referenceTop];
-          }
-          continue;
-        }
         case 95 satisfies typeof Operation.PackSet: {
           const layout = code[offset + 5] | 0;
           const bits = layout >>> 8;
@@ -278,6 +243,6 @@ export const createRuleRunner = (
       offset = (offset + OP_STRIDE) | 0;
     }
   };
-  const size = code.length / OP_STRIDE;
+  const size = program.code.length / OP_STRIDE;
   return { registers, references, readStates: program.readStates, size, run };
 };

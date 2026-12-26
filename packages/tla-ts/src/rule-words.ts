@@ -730,6 +730,46 @@ export const runWords = (
         references[target] = withoutItem(items, item);
         break;
       }
+      case 68 satisfies typeof Operation.SaveFrame: {
+        const words = (target + 2) | 0;
+        const arrays = (words + (code[target] | 0)) | 0;
+        const end = (arrays + (code[target + 1] | 0)) | 0;
+        let top = registers[first] | 0;
+        if (top + (arrays - words) + 2 > registers.length) return offset;
+        for (let index = words; index < arrays; index++) {
+          registers[top] = registers[code[index] | 0] | 0;
+          top = (top + 1) | 0;
+        }
+        registers[top] = target;
+        registers[top + 1] = code[offset + 5] | 0;
+        registers[first] = top + 2;
+        let saved = registers[first + 1] | 0;
+        for (let index = arrays; index < end; index++) {
+          references[saved] = references[code[index] | 0];
+          saved = (saved + 1) | 0;
+        }
+        registers[first + 1] = saved;
+        break;
+      }
+      case 69 satisfies typeof Operation.RestoreFrame: {
+        let top = ((registers[first] | 0) - 2) | 0;
+        const site = registers[top] | 0;
+        offset = registers[top + 1] | 0;
+        const words = (site + 2) | 0;
+        const arrays = (words + (code[site] | 0)) | 0;
+        for (let index = (arrays - 1) | 0; index >= words; index--) {
+          top = (top - 1) | 0;
+          registers[code[index] | 0] = registers[top] | 0;
+        }
+        registers[first] = top;
+        let saved = registers[first + 1] | 0;
+        for (let index = (arrays + (code[site + 1] | 0) - 1) | 0; index >= arrays; index--) {
+          saved = (saved - 1) | 0;
+          references[code[index] | 0] = references[saved];
+        }
+        registers[first + 1] = saved;
+        continue;
+      }
       case 100 satisfies typeof Operation.WithItem: {
         const items = references[first];
         if (typeof items !== "object" || items.length > 0) return offset;
