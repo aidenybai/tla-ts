@@ -953,7 +953,7 @@ export const add = () => ${value.replace("TEXT", text)};
 
     it.each([
       ["a function", "export const makeId = () => TEXT;"],
-      ["a method", "export const ids = { make: () => TEXT };"],
+      ["a static method", "export class Ids {\n  static make() {\n    return TEXT;\n  }\n}"],
     ])("finds the fault of an argument that the model builds with %s", async (_title, factory) => {
       const source = `declare const brand: unique symbol;
 type Id = string & { readonly [brand]: true };
