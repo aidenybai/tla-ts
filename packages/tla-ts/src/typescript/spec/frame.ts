@@ -3846,7 +3846,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     getListedText(type, findRungDomain(type, search));
   const getType = (node: ts.ParameterDeclaration | ts.VariableDeclaration) =>
     checker.getTypeAtLocation(node.name);
-  // The values that a parameter of an exported function ranges over, which TLC lists.
   const findStartDomain = (declaration: ts.VariableDeclaration) => {
     const type = getType(declaration);
     const variableNotes = assumed[RUNGS.indexOf(rung)];
