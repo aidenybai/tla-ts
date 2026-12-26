@@ -1,7 +1,7 @@
 import { getChildren, type Expression } from "../ast";
 import { TlaStepEngineFallback } from "../errors";
 import { CODE_FRAME_KINDS, getCodeFrameKinds } from "../js-tla-canonical";
-import { FRAME_ARGS, SUSPENDING_STEPS, type FrameArg } from "../js-tla-frames";
+import { FRAME_ARGS, type FrameArg } from "../js-tla-frames";
 import { LOCAL_RESOLUTION } from "../resolve";
 import { createRecord, createTuple, type Value } from "../values";
 import { addCount, counts, registers, STATE } from "./engine";
@@ -22,7 +22,9 @@ import {
   getParamScope,
   HELPERS,
   isAbruptGuard,
+  getLoopKey,
   isLocal,
+  isSuspendingKey,
   joinBranches,
   nextVersion,
   pushScopeLocal,
@@ -42,10 +44,6 @@ import { fromTla, isEmptyModel, NCompletion, toTla, type NativeValue } from "./n
 import { getTlaDefinition } from "./program";
 
 type Result = NativeValue | typeof ABRUPT;
-
-const SUSPENDING_KEYS = new Set(
-  [...SUSPENDING_STEPS, "YieldStarResumeThen"].map((step) => `${step}@ESRuntime`),
-);
 
 const ARG_REPS = new Map<FrameArg, Rep>([
   ["plain", "raw"],
@@ -118,7 +116,6 @@ export const createSuspendingCode = (
   natives: NativePorts,
   runs: Map<string, (...args: Slot[]) => Result>,
 ) => {
-  const suspending = new Map<string, boolean>();
   const fragments = new Map<string, Fragment | null>();
   const resumptions = new Map<string | number, Resumption | null>();
   const bodies = new Map<number, Fragment | null>();
@@ -130,32 +127,13 @@ export const createSuspendingCode = (
     }
     return getCodeFrameKinds(environment, id).slice(1);
   };
-  const isSuspendingKey = (key: string): boolean => {
-    if (SUSPENDING_KEYS.has(key)) return true;
-    if (!key.endsWith("@ProgramCode")) return false;
-    const known = suspending.get(key);
-    if (known !== undefined) return known;
-    suspending.set(key, false);
-    const definition = getTlaDefinition(natives.program, key);
-    const isFound =
-      definition?.kind === "Operator" && canSuspend(getFastDefinitionBody(natives, definition));
-    suspending.set(key, isFound);
-    return isFound;
-  };
-  const getLoopKey = (expression: Expression) => {
-    if (expression.kind !== "Record" || !expression.fields.some((field) => field.name === "labels"))
-      return undefined;
-    const id = expression.fields.find((field) => field.name === "id")?.value;
-    if (id?.kind === "Number") return `Loop${id.value}@ProgramCode`;
-    return id?.kind === "Identifier" ? id.name.replace(/^LoopId/, "Loop") : undefined;
-  };
   const canSuspend = (expression: Expression): boolean => {
     if (expression.kind === "Identifier") {
-      return !isLocal(expression) && isSuspendingKey(expression.name);
+      return !isLocal(expression) && isSuspendingKey(natives, expression.name);
     }
-    if (expression.kind === "Apply" && isSuspendingKey(expression.operator)) return true;
+    if (expression.kind === "Apply" && isSuspendingKey(natives, expression.operator)) return true;
     const loop = getLoopKey(expression);
-    if (loop !== undefined && isSuspendingKey(loop)) return true;
+    if (loop !== undefined && isSuspendingKey(natives, loop)) return true;
     return getChildren(expression).some(canSuspend);
   };
 
@@ -360,7 +338,8 @@ export const createSuspendingCode = (
     scope: Map<string, Local>,
     expression: Expression & { kind: "Apply" },
   ): Code => {
-    if (!isSuspendingKey(expression.operator)) return compileExpression(unit, scope, expression);
+    if (!isSuspendingKey(natives, expression.operator))
+      return compileExpression(unit, scope, expression);
     const step = expression.operator.replace("@ESRuntime", "");
     const kinds = FRAME_ARGS.get(step);
     const run = runs.get(step);
@@ -412,7 +391,7 @@ export const createSuspendingCode = (
   };
   const createSuspendingUnit = () => {
     const unit = createUnit(natives);
-    unit.isSuspending = isSuspendingKey;
+    unit.isSuspending = (key) => isSuspendingKey(natives, key);
     return unit;
   };
   const attempt = <Compiled>(key: string, run: () => Compiled): Compiled | null => {
