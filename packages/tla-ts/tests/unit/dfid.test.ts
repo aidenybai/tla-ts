@@ -63,6 +63,14 @@ it.each([undefined, 1])(
   },
 );
 
+it("counts an incomplete initial state in the coverage of Init, as TLC's Tool does", () => {
+  const relations = searchDepthFirst(
+    "Init == x = 1 \\/ (x = 2 /\\ y = [i \\in {1, 2} |-> i][0])\nNext == UNCHANGED <<x, y>>",
+    1,
+  ).flatMap((output) => (output.kind === "coverage" ? output.coverage.relations : []));
+  expect(relations[0]).toMatchObject({ kind: "init", distinct: 2, generated: 2 });
+});
+
 it("collects the initial states in a StateVec that -maxSetSize bounds, as TLC's DFIDModelChecker does", () => {
   const outputs: DepthFirstOutput[] = [];
   const exitCode = checkDepthFirst({
