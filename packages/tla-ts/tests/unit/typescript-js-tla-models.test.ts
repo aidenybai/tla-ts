@@ -2567,6 +2567,68 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       ]);
     });
 
+    it("shows a time from the host's clock as the times it can be, beside the model's other variables", async () => {
+      const result = await checkModel(
+        'let last = 0;\nlet seen = {};\nlet calls = 0;\nexport const run = () => {\n  const now = Date.now();\n  if (now - last > 100) {\n    last = now;\n    seen = { at: now, name: "run" };\n    calls += 1;\n  }\n};\nexport const isSmall = () => calls < 2;\n',
+      );
+      expect(result.trace).toEqual([
+        { last: "0", seen: "<<>>", calls: "0" },
+        {
+          last: '"a time from Date.now() of 101 or more"',
+          seen: "\"{ at: a time from Date.now() of 101 or more, name: 'run' }\"",
+          calls: "1",
+        },
+        {
+          last: '"a time from Date.now() of 202 or more"',
+          seen: "\"{ at: a time from Date.now() of 202 or more, name: 'run' }\"",
+          calls: "2",
+        },
+      ]);
+    });
+
+    it("shows two times from the host's clock by the read that gave them", async () => {
+      const result = await checkModel(
+        "let first = 0;\nlet second = 0;\nlet copy = 0;\nlet expires = 0;\nlet between = 0;\nlet calls = 0;\nexport const run = () => {\n  first = Date.now();\n  second = Date.now();\n  copy = second;\n  expires = first + 1000;\n  between = second - first;\n  calls += 1;\n};\nexport const isUnset = () => calls === 0;\n",
+      );
+      expect(result.trace?.at(-1)).toMatchObject({
+        first: '"Date.now() read 1"',
+        second: '"Date.now() read 2"',
+        copy: '"Date.now() read 2"',
+        expires: '"Date.now() read 1 + 1000"',
+        between: '"Date.now() read 2 - Date.now() read 1"',
+      });
+    });
+
+    it.each([
+      [
+        "beside the read it starts from",
+        "let start = 0;\nlet spent = 0;\nlet isSlow = false;\nexport const run = () => {\n  start = performance.now();\n  spent = performance.now() - start;\n  isSlow = spent > 5;\n};\nexport const isQuick = () => !isSlow;\n",
+        {
+          start: '"performance.now() read 1"',
+          spent: '"(performance.now() read 2 - performance.now() read 1), above 5"',
+          isSlow: "TRUE",
+        },
+      ],
+      [
+        "alone",
+        "let spent = 0;\nlet isSlow = false;\nexport const run = () => {\n  const start = performance.now();\n  spent = performance.now() - start;\n  isSlow = spent > 5;\n};\nexport const isQuick = () => !isSlow;\n",
+        { spent: '"number 1 computed from performance.now(), above 5"', isSlow: "TRUE" },
+      ],
+    ])("shows how long a step took, %s", async (_title, source, shown) => {
+      const result = await checkModel(source);
+      expect(result.trace?.at(-1)).toEqual(shown);
+    });
+
+    it("shows both limits of a time from the host's clock", async () => {
+      const result = await checkModel(
+        "let last = 0;\nlet isInside = false;\nexport const run = () => {\n  last = Date.now();\n  isInside = last > 100 && last < 200;\n};\nexport const isOutside = () => !isInside;\n",
+      );
+      expect(result.trace?.at(-1)).toEqual({
+        last: '"a time from Date.now() of 101 or more and 199 or less"',
+        isInside: "TRUE",
+      });
+    });
+
     it("shows no instance of a class that the host or a library declares", async () => {
       const result = await checkModel(
         "const start = new Date(0);\nlet count = 0;\nexport const add = () => {\n  count += 1;\n};\nexport const isSmall = () => count < 1 && start.getTime() === 0;\n",
@@ -4633,6 +4695,75 @@ export const small = () => count < 2;
       ].map((match) => match[1]);
       expect(new Set(filtered).size).toBe(2);
       expect(new Set(converted)).toEqual(new Set(filtered));
+    });
+  });
+
+  describe("tells the constructed values of a union apart by their constructors", () => {
+    const getSource = (areas: string) => `
+      export class Circle {
+        readonly kind = "circle";
+        readonly radius: 1 | 2;
+        constructor(radius: 1 | 2) {
+          this.radius = radius;
+        }
+      }
+      export class Square {
+        readonly kind = "square";
+        readonly side: 1 | 2;
+        constructor(side: 1 | 2) {
+          this.side = side;
+        }
+      }
+      export class Line {
+        readonly kind = "line";
+        readonly size: 1 | 2;
+        constructor(size: 1 | 2) {
+          this.size = size;
+        }
+      }
+      let area = 0;
+      export const measure = (shape: Circle | Square | Line) => {
+        area =
+          shape.kind === "circle"
+            ? shape.radius * 10
+            : shape.kind === "square"
+              ? shape.side * 100
+              : shape.size;
+      };
+      export const isKnown = () => [${areas}].includes(area);
+    `;
+
+    it("constructs each shape without a search of the shapes", async () => {
+      const result = await checkModel(getSource("0, 1, 2, 10, 20, 100, 200"));
+      expectCounts(result).toEqual(["success", 7, 43]);
+      const code = result.code ?? "";
+      expect(code).toMatch(
+        /^(Convert\d+)In1 == DOMAIN \[new_Circle \|-> TRUE\] \1In2 == DOMAIN \[new_Square \|-> TRUE\]$/m,
+      );
+      expect(code).not.toMatch(/IF x \\in Convert\d+In1 THEN/);
+    });
+
+    it("rejects a list that leaves out one shape's area", async () => {
+      const result = await checkModel(getSource("0, 1, 2, 10, 20, 100"));
+      expect(result.status).toBe("invariant-violation");
+    });
+
+    it("still searches a union that holds a value no constructor builds", async () => {
+      const result = await checkModel(`
+        export class Circle {
+          readonly radius: 1 | 2;
+          constructor(radius: 1 | 2) {
+            this.radius = radius;
+          }
+        }
+        let area = 0;
+        export const measure = (shape: Circle | undefined) => {
+          area = shape === undefined ? 5 : shape.radius * 10;
+        };
+        export const isKnown = () => [0, 5, 10, 20].includes(area);
+      `);
+      expectCounts(result).toEqual(["success", 4, 13]);
+      expect(result.code).toMatch(/^Convert\d+In1 == \{TsUndefined\}$/m);
     });
   });
 
