@@ -2944,8 +2944,9 @@ const planModel = (
   const started = lowered === undefined ? "ModelStartState" : "ModelInitial";
   const defined = new Set<string>();
   const assumedNames = new Map<string, string>();
+  const isRepeated = (name: string) => isStateless || today.repeated.has(name);
   const defineAssumed = (name: string, body: string) => {
-    if (!isStateless) {
+    if (!isRepeated(name)) {
       steps.push(`${name} == ${body}`);
       return;
     }
@@ -3267,7 +3268,7 @@ const planModel = (
         const holds = quantify(bounds, check(started, names));
         const skipped = getSkipped(name, bounds);
         defineAssumed(name, skipUnbuilt(name, bounds, holds));
-        if (isStateless) {
+        if (isRepeated(name)) {
           const later = quantify(bounds, check(variable, names));
           steps.push(
             `${name} == ${skipped === undefined ? later : `${skipped} # "" \\/ ${later}`}`,
@@ -3307,8 +3308,8 @@ const planModel = (
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const location = getLocation(name);
       const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}]) ELSE PrintT(${outcome}[4])`;
-      if (isStateless) {
-        changes.push(changed);
+      if (isStateless) changes.push(changed);
+      if (isRepeated(name)) {
         checkSteps.push(
           defineCheckStep(
             name,

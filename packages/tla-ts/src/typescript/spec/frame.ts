@@ -4864,6 +4864,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ),
     );
   };
+  const repeated = new Set<string>();
   const testedSteps = new Map<string, TestedStep>();
   const translateTestedSteps = (definition: Exported) => {
     const tested = new Map<string, TestedCollection[]>();
@@ -4895,17 +4896,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         "LET result == TRUE IN result = result",
       )}`,
     );
-    list(
-      !components.has(definition) &&
-        !hooks.has(definition) &&
-        (definition.method !== undefined ||
-          readsState(definition.declaration, new Set([definition.declaration])) ||
-          (hasState &&
-            readsImportedState(definition.declaration, new Set([definition.declaration]))))
-        ? "INVARIANTS"
-        : "ASSUME",
-      definition.name,
-    );
+    const isRendered = components.has(definition) || hooks.has(definition);
+    const isInvariant =
+      !isRendered &&
+      (definition.method !== undefined ||
+        readsState(definition.declaration, new Set([definition.declaration])) ||
+        (hasState &&
+          readsImportedState(definition.declaration, new Set([definition.declaration]))));
+    if (!isRendered && !isInvariant && steps.length > 0) repeated.add(definition.name);
+    list(isInvariant ? "INVARIANTS" : "ASSUME", definition.name);
   };
   const previousStates = called.flatMap((definition) =>
     PREVIOUS_STATE_TAGS.has(getTag(definition) ?? "") && definition.node.parameters.length === 1
@@ -5304,6 +5303,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     prevConstBindings: [...prevConstBindings],
     shownInstances,
     unsettled,
+    repeated,
     awaited: new Set(
       called.flatMap((definition) =>
         isAwaited(definition.node)
