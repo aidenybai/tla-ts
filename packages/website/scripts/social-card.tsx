@@ -1,10 +1,9 @@
-import { readFileSync } from "node:fs";
-import satori, { type Font } from "satori";
+import satori from "satori";
 import sharp from "sharp";
-import subsetFont, { type SubsetOptions } from "subset-font";
 import { CARD_TEXT } from "../src/lib/font-text";
 import { LOGO_PATH } from "../src/lib/logo";
 import type { Logo } from "../src/lib/site-data";
+import { loadFonts } from "./card-fonts";
 
 const WIDTH = 1200;
 const HEIGHT = 630;
@@ -29,27 +28,6 @@ export interface SocialCard {
   /** The spot on the art that the card is about. */
   spot?: Place;
 }
-
-const loadFont = async (
-  name: string,
-  source: string,
-  variationAxes?: SubsetOptions["variationAxes"],
-): Promise<Font> => ({
-  name,
-  data: await subsetFont(readFileSync(new URL(`../${source}`, import.meta.url)), CARD_TEXT, {
-    targetFormat: "sfnt",
-    variationAxes,
-  }),
-});
-
-const loadFonts = () =>
-  Promise.all([
-    loadFont("Schola", "fonts/tex-gyre-schola/texgyreschola-regular.otf"),
-    loadFont("Inter", "node_modules/inter-ui/variable/InterVariable.woff2", {
-      wght: 400,
-      opsz: 28,
-    }),
-  ]);
 
 let fonts: ReturnType<typeof loadFonts> | undefined;
 
