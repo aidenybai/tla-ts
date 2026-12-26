@@ -149,6 +149,7 @@ import {
   getLazySubsetCount,
   getLazySubsets,
   callTracedMethod,
+  shareOrderedSubsetBase,
   shareSubsetBase,
   getStreamedElements,
   getValueNode,
@@ -1098,7 +1099,7 @@ const getEnumeratedElements = (
 ) => {
   checkEnumerable(set, expression, version);
   if (typeof set === "object" && set.kind === "Interval") return getIntervalElements(set);
-  const shared = shareSubsetBase(set);
+  const shared = shareOrderedSubsetBase(set);
   return getLazySubsets(shared) ?? getNormalizedSetElements(shared, isBounded);
 };
 

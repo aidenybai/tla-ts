@@ -200,6 +200,17 @@ export const bump = (id: { count: number }) => { if (known.has(id)) id.count = 1
       "only the function can read it",
     ],
     [
+      "a Map that the function makes and gets a value from",
+      `export const bump = (id: string) => { const known = new Map([["x7", 1]]); return known.get(id); };`,
+      "only the function can read it",
+    ],
+    [
+      "a WeakSet that the function deletes from",
+      `const known = new WeakSet<object>();
+export const bump = (id: { count: number }) => { known.delete(id); };`,
+      "it tries only what a Set, a Map or an array holds",
+    ],
+    [
       "a Set that holds other types",
       `const known = new Set<string | number>(["x7", 7]);
 export const bump = (id: string) => known.has(id);`,

@@ -5,10 +5,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { DIST_CLI } from "./cli-harness";
 import {
-  CLOCK,
   checkComponents,
   COMPONENTS,
   PASSING,
+  SCHEDULER_CLOCK,
   type ComponentStep,
 } from "./react-components";
 
@@ -200,7 +200,7 @@ describe("checks the React components a file exports as React renders them in No
   it("stops at the clock that React's scheduler reads to schedule a passive effect", () => {
     const outcome = checkComponents("effects.tsx", BOTH);
     expect(outcome.node).toEqual(["click button 1: notYetBoth is false"]);
-    expect(outcome.stop).toBe(CLOCK);
+    expect(outcome.stop).toBe(SCHEDULER_CLOCK);
   });
 
   it("runs the effect within the commit where it's a layout effect", () => {

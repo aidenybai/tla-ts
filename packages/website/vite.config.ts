@@ -24,11 +24,20 @@ import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "
 import { getSearch, getTraceSearch } from "./src/lib/search";
 import { getFileName, getProgramPaths, readProgram } from "./scripts/programs";
 import { recordRun } from "./scripts/record-run";
-import { getBugPoints } from "./scripts/bug-embeddings";
+import { type BugPoint, getBugPoints } from "./scripts/bug-embeddings";
 import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { ARCHIVED_NPM_BUGS, NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
 import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
+import {
+  drawBugMap,
+  drawMark,
+  drawMaze,
+  drawStateGraph,
+  drawWeakLink,
+  getPlaces,
+} from "./scripts/card-art";
+import { renderArt, renderCard, type SocialCard } from "./scripts/social-card";
 import { PROJECT_LOGOS } from "./scripts/project-logos";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
@@ -453,6 +462,10 @@ const NPM_SOURCES = LISTED_NPM_BUGS.map((entry) => ({
 }));
 const BUG_SOURCES = [...FEATURED_SOURCES, ...NPM_SOURCES];
 
+let mapPoints: BugPoint[] | undefined;
+const getMapPoints = () =>
+  (mapPoints ??= getBugPoints(BUG_SOURCES.map((bug) => readChapter(bug.slug, BUGS_URL))));
+
 const getBugFiles = () =>
   new Map([
     ["bugs.md", readFileSync(new URL("./bugs.md", import.meta.url), "utf8")],
@@ -528,7 +541,7 @@ const bugs = (): Plugin => ({
     return [
       `const logos = ${JSON.stringify(logos)};`,
       `export const previews = ${JSON.stringify(previews)}.map((bug) => ({ ...bug, logo: logos[bug.project] }));`,
-      `export const bugPoints = ${JSON.stringify(options?.ssr ? [] : getBugPoints(chapters))};`,
+      `export const bugPoints = ${JSON.stringify(options?.ssr ? [] : getMapPoints())};`,
     ].join("\n");
   },
   configureServer(server) {
@@ -840,17 +853,100 @@ const BUGS_HEAD = {
 const escapeHtml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 
-const fillHead = (html: string, route: string) => {
+const getHead = (route: string) => {
   const chapter =
     route === BUGS_ROUTE
       ? BUGS_HEAD
       : getShellRoute(route) === BUGS_ROUTE
         ? readChapter(route.slice(BUGS_ROUTE.length + 1), BUGS_URL)
         : readChapter(getDocsSlug(route), DOCS_URL);
+  return {
+    title: chapter.title.replaceAll("`", ""),
+    summary: chapter.summary.replaceAll("`", ""),
+  };
+};
+
+const fillHead = (html: string, route: string) => {
+  const head = getHead(route);
   return html
-    .replaceAll(PAGE_TITLE, () => escapeHtml(chapter.title.replaceAll("`", "")))
-    .replaceAll(PAGE_SUMMARY, () => escapeHtml(chapter.summary.replaceAll("`", "")))
+    .replaceAll(PAGE_TITLE, () => escapeHtml(head.title))
+    .replaceAll(PAGE_SUMMARY, () => escapeHtml(head.summary))
     .replaceAll(PAGE_PATH, () => route);
+};
+
+const writeCards = async (directory: string) => {
+  const writeCard = async (route: string, card: SocialCard, art: Buffer) => {
+    const path = join(directory, `og${route}.png`);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, await renderCard(card, art));
+  };
+  const points = getMapPoints();
+  const places = getPlaces(points, 450);
+  const [stateGraph, weakLink, maze, mark, bugMap, dimBugMap] = await Promise.all(
+    [
+      drawStateGraph(),
+      drawWeakLink(),
+      drawMaze(),
+      drawMark(),
+      drawBugMap(points, getPlaces(points, 330), "#8a8a8a"),
+      drawBugMap(points, places, "#444444"),
+    ].map(renderArt),
+  );
+  await Promise.all([
+    writeCard(
+      "/blog",
+      {
+        label: "Blog",
+        title: "Formally Verified TypeScript",
+        summary: "Aiden Bai · December 6, 2026",
+      },
+      stateGraph,
+    ),
+    writeCard(
+      "/blog/cyber",
+      {
+        label: "Blog",
+        title: "I’m really worried about the upcoming cyber apocalypse",
+        summary: "Aiden Bai · December 19, 2026",
+      },
+      weakLink,
+    ),
+    writeCard(
+      "/playground",
+      {
+        title: "Playground",
+        summary:
+          "Model check TypeScript in the browser with TLA-ts and read the TLA+ it compiles to.",
+      },
+      maze,
+    ),
+    writeCard(
+      BUGS_ROUTE,
+      {
+        title: `${BUG_SOURCES.length.toLocaleString("en-US")} bugs found`,
+        summary: BUGS_HEAD.summary,
+      },
+      bugMap,
+    ),
+    ...DOCS_SLUGS.map(getDocsRoute).map((route) =>
+      writeCard(route, { ...getHead(route), label: "Docs" }, mark),
+    ),
+    ...BUG_SLUGS.map((slug) => {
+      const project =
+        NPM_BUGS.get(slug)?.project ?? FEATURED_BUGS.find((bug) => bug.slug === slug)?.project;
+      const route = `${BUGS_ROUTE}/${slug}`;
+      return writeCard(
+        route,
+        {
+          ...getHead(route),
+          label: project,
+          logo: PROJECT_LOGOS.get(project ?? ""),
+          spot: places[BUG_SOURCES.findIndex((bug) => bug.slug === slug)],
+        },
+        dimBugMap,
+      );
+    }),
+  ]);
 };
 
 const loadPrerender = async () => {
@@ -965,6 +1061,7 @@ const pages = (): Plugin => ({
     },
   },
   async writeBundle(options) {
+    await writeCards(options.dir ?? "dist");
     const prerender = await loadPrerender();
     for (const route of SHELL_ROUTES)
       mkdirSync(join(options.dir ?? "dist", route), { recursive: true });

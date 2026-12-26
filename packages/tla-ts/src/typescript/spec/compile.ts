@@ -51,6 +51,7 @@ import { type HostRealm, isBuiltinModule } from "./realm";
 import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 import { getHostIntlDataSync } from "./host-intl-loader";
 import { defineHostTimeZone } from "./time-zone-code";
+import { TICK_BUILTINS, TICK_CONFIG, TICK_DEFINITIONS } from "./tick";
 import type { Expression, SourceRange } from "../../ast";
 import { parenthesizedRanges } from "../../parser";
 import {
@@ -109,7 +110,9 @@ import {
   specialize,
 } from "./specialize";
 import { stripTypes } from "./strip-types";
+import { TYPE_CHECK_REPLACEMENTS, type ProgramTypeChecks } from "./type-checks";
 import { BUFFER_BINDING, BUFFER_BINDING_PRIMORDIALS } from "./buffer-binding";
+import { UTIL_BINDINGS, UTIL_BINDING_PRIMORDIALS } from "./util-binding";
 import {
   type EvalKey,
   type EvalParse,
@@ -218,6 +221,7 @@ interface JsTlaSteps {
   candidates?: readonly string[];
   extensions?: readonly string[];
   assumptions?: readonly string[];
+  typeChecks?: ProgramTypeChecks;
   domTables?: DomTables;
   /** Content fingerprint of any @refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
   refinementKey?: string;
@@ -3125,10 +3129,12 @@ const transpile = (
   source: string,
   fileName: string,
   isModule: boolean,
+  names: ParsedNames,
   options: TranspileOptions = {},
 ) => {
   const wrapper = options.wrapper ?? ["", ""];
   const isTypeScript = /\.[cm]?ts$/.test(fileName);
+  if (!isTypeScript) names.wrapped.set(fileName, wrapper[0].length);
   const parsed = parseCode(
     isTypeScript ? source : `${wrapper[0]}${source}${wrapper[1]}`,
     fileName,
@@ -3627,26 +3633,36 @@ const CHARACTER_CODES = new Map([
 ]);
 
 const PRIMORDIAL_OWNERS = [
+  "AggregateError",
   "Array",
   "ArrayBuffer",
+  "BigInt",
   "BigInt64Array",
   "BigUint64Array",
   "Boolean",
   "DataView",
+  "Date",
   "Error",
   "Float32Array",
   "Float64Array",
   "Function",
+  "JSON",
+  "Map",
   "Math",
   "Number",
   "Object",
   "Promise",
+  "RangeError",
   "Reflect",
   "RegExp",
+  "Set",
   "String",
   "Symbol",
+  "TypeError",
   "TypedArray",
   "Uint8Array",
+  "WeakMap",
+  "WeakSet",
 ];
 
 const getPrimordialOwner = (owner: string) =>
@@ -3743,14 +3759,17 @@ const getPrimordial = (name: string) => {
     : undefined;
 };
 
-const getNodeSource = (id: string, system: ProgramSystem) => {
+const readNodeSource = (id: string, system: ProgramSystem) => {
   const binding: unknown = system.isHost ? Reflect.get(process, "binding") : undefined;
   const source: unknown =
     typeof binding === "function"
       ? Reflect.get(Object(Reflect.apply(binding, process, ["natives"])), id)
       : undefined;
-  return typeof source === "string" && process.platform !== "win32" ? source : undefined;
+  return typeof source === "string" ? source : undefined;
 };
+
+const getNodeSource = (id: string, system: ProgramSystem) =>
+  !system.isHost || process.platform === "win32" ? undefined : readNodeSource(id, system);
 
 const VALIDATORS = `{
     validateBoolean: (value) => { if (typeof value !== "boolean") stop(); },
@@ -3905,7 +3924,7 @@ const EVENT_TARGET_REQUIRES = [
 const SAFE_CLASS = /^primordials\.(Safe\w+) = makeSafe\([\s\S]*?\n\);$/gm;
 
 const getSafeClasses = (names: readonly string[], system: ProgramSystem) => {
-  const primordialsSource = getNodeSource("internal/per_context/primordials", system) ?? "";
+  const primordialsSource = readNodeSource("internal/per_context/primordials", system) ?? "";
   const safe = [...primordialsSource.matchAll(SAFE_CLASS)].filter((match) =>
     names.includes(match[1]),
   );
@@ -4167,6 +4186,7 @@ const INTERNAL_BUFFER_REQUIRES = ["internal/errors", "internal/validators", "uti
 const BUFFER_FACADE_PRIMORDIALS = [
   "ArrayIsArray",
   "ObjectAssign",
+  "ObjectGetPrototypeOf",
   "Symbol",
   "SymbolFor",
   "TypedArrayPrototypeGetSymbolToStringTag",
@@ -4262,6 +4282,82 @@ const getLibraryViewReads = (source: string) => {
   return render(0, source.length);
 };
 
+const NODE_POOL = `let poolSize, poolOffset, poolBase, allocPool, allocBuffer;
+
+function createPool() {
+  poolSize = Buffer.poolSize;
+  allocBuffer = createUnsafeAlignedBuffer(poolSize, kPoolAlignment);
+  allocPool = allocBuffer.buffer;
+  poolBase = TypedArrayPrototypeGetByteOffset(allocBuffer);
+  markAsUntransferable(allocPool);
+  poolOffset = 0;
+}
+createPool();
+`;
+
+const BUFFER_BLOCKS = `let isFilling = false;
+function createPool(size) {
+  if (isFilling) unmodeled("Buffer pool for a Buffer that is made while another one is filled");
+  return process.getBuiltinModule("tla-ts:unsafe", size, Buffer, FastBuffer);
+}
+`;
+
+const NODE_ALIGN = `function alignPool() {
+  // Ensure aligned slices
+  if (poolOffset & 0x7) {
+    poolOffset |= 0x7;
+    poolOffset++;
+  }
+}
+`;
+
+const NODE_FILL = "TypedArrayPrototypeSet(b, obj, 0);\n    poolOffset += length;";
+
+const BLOCK_FILL = `isFilling = true;
+    try { TypedArrayPrototypeSet(b, obj, 0); } finally { isFilling = false; }
+    poolOffset += length;`;
+
+const NODE_LENGTH = `length *= 4; // Max length (4 bytes per character)
+
+  if (length >= maxLength)
+    length = ops.byteLength(string); // Actual length`;
+
+const NODE_WRITE = `if (length > (poolSize - poolOffset))
+    createPool();
+
+  const actual = ops.write(allocBuffer, string, poolOffset, length);
+  const b = new FastBuffer(allocPool, poolBase + poolOffset, actual);`;
+
+const BLOCK_WRITE = `const block = createPool(length);
+  let b = new FastBuffer(block, 0, length);
+  const actual = ops.write(b, string, 0, length);
+  if (actual < length) b = new FastBuffer(block, 0, actual);`;
+
+const NODE_ALIGNMENT = "poolOffset = (poolOffset + alignment - 1) & ~(alignment - 1);\n";
+
+const POOL_VIEW =
+  /if \((size|length) > \(poolSize - poolOffset\)\)\n +createPool\(\);\n +const b = new FastBuffer\(allocPool, poolBase \+ poolOffset, \1\);/g;
+
+const POOL_ADVANCE = /poolOffset \+= (?:size|length|actual);\n +alignPool\(\);\n/g;
+
+// A program can't read where a Buffer starts in Node's pool, so each one gets its own block and no state holds the pool.
+const getPoollessSource = (source: string) =>
+  [NODE_POOL, NODE_ALIGN, NODE_FILL, NODE_LENGTH, NODE_WRITE, NODE_ALIGNMENT].every((text) =>
+    source.includes(text),
+  ) &&
+  source.match(POOL_VIEW)?.length === 3 &&
+  source.match(POOL_ADVANCE)?.length === 4
+    ? source
+        .replace(NODE_POOL, BUFFER_BLOCKS)
+        .replace(NODE_ALIGN, "")
+        .replace(NODE_FILL, BLOCK_FILL)
+        .replace(NODE_LENGTH, "length = ops.byteLength(string);")
+        .replace(NODE_WRITE, BLOCK_WRITE)
+        .replace(NODE_ALIGNMENT, "")
+        .replace(POOL_VIEW, "const b = new FastBuffer(createPool($1), 0, $1);")
+        .replace(POOL_ADVANCE, "")
+    : source;
+
 const BUFFER_STUB = {
   kind: "commonjs" as const,
   names: ["Buffer"],
@@ -4336,7 +4432,11 @@ const isSharedArrayBuffer = (value) => {
     return false;
   }
 };
-const libViewGet = (value, key) => (ArrayBufferIsView(value) ? process.getBuiltinModule("tla-ts:view", value, key) : value[key]);
+const isPlainBufferClass = () => {
+  const { FastBuffer } = internal["internal/buffer"] ?? {};
+  return FastBuffer === undefined || ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
+};
+const libViewGet = (value, key) => (ArrayBufferIsView(value) && isPlainBufferClass() ? process.getBuiltinModule("tla-ts:view", value, key) : value[key]);
 const stub = (name) => new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => `${trap}: () => unmodeled(name)`).join(", ")} });
 ${normalize.join("")}${BUFFER_BINDING}
 binding.createUnsafeArrayBuffer = (size) => process.getBuiltinModule("tla-ts:unsafe", size);
@@ -4363,9 +4463,179 @@ ${getLibraryViewReads(internalSource)}
 return module.exports;
 })(requireInternal, { exports: {} }, internalBinding);
 module.exports = ((require, module, internalBinding) => {
-${getLibraryViewReads(source)}
+${getLibraryViewReads(getPoollessSource(source))}
 return module.exports;
 })(requireInternal, { exports: {} }, internalBinding);
+`,
+  };
+};
+
+const UTIL_SOURCES = [
+  "internal/util/types",
+  "internal/util",
+  "internal/util/inspect",
+  "util",
+] as const;
+
+const UTIL_STUBS = [
+  {
+    id: "internal/abort_controller",
+    names: ["transferableAbortSignal", "transferableAbortController", "aborted"],
+  },
+  { id: "internal/util/comparisons", names: ["isDeepStrictEqual", "isPartialStrictEqual"] },
+  { id: "internal/util/debuglog", names: ["debuglog"] },
+  { id: "internal/util/diff", names: ["diff"] },
+  { id: "internal/util/parse_args/parse_args", names: ["parseArgs"] },
+  { id: "internal/util/trace_sigint", names: ["setTraceSigInt"] },
+  { id: "internal/mime", names: ["MIMEType", "MIMEParams"] },
+  { id: "internal/streams/utils", names: ["isReadableStream", "isWritableStream", "isNodeStream"] },
+];
+
+const UTIL_REQUIRES = new Set<string>([
+  "internal/assert",
+  "internal/bootstrap/realm",
+  "internal/buffer",
+  "internal/crypto/keys",
+  "internal/encoding",
+  "internal/errors",
+  "internal/options",
+  "internal/process/execution",
+  "internal/process/warning",
+  "internal/source_map/source_map_cache",
+  "internal/url",
+  "internal/util/colors",
+  "internal/util/debounce",
+  "internal/util/throttle",
+  "internal/validators",
+  "buffer",
+  "path",
+  "vm",
+  ...UTIL_SOURCES,
+  ...UTIL_STUBS.map((entry) => entry.id),
+]);
+
+const UTIL_ERRORS = [
+  "ERR_INVALID_ARG_TYPE",
+  "ERR_INVALID_ARG_VALUE",
+  "ERR_NO_CRYPTO",
+  "ERR_NO_TYPESCRIPT",
+  "ERR_OUT_OF_RANGE",
+  "ERR_UNKNOWN_SIGNAL",
+  "ERR_WEBASSEMBLY_NOT_SUPPORTED",
+];
+
+const UTIL_STUB = `const stub = (name, target) => {
+  const stop = () => process.getBuiltinModule("tla-ts:unmodeled:util." + name);
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+};
+`;
+
+const UTIL_INTERNALS = `  "internal/assert": ObjectAssign((value) => { if (!value) stop(); }, { fail: stop }),
+  "internal/bootstrap/realm": { BuiltinModule: { exists: leave } },
+  "internal/buffer": { hexSlice: () => unmodeled("util.inspect of an ArrayBuffer") },
+  "internal/crypto/keys": { isKeyObject: () => false, isCryptoKey: () => false },
+  "internal/encoding": {
+    get TextDecoder() { return stub("TextDecoder", function () {}); },
+    get TextEncoder() { return process.getBuiltinModule("tla-ts:util").TextEncoder; },
+  },
+  "internal/errors": {
+    ErrnoException: function () { unmodeled("util._errnoException"); },
+    ExceptionWithHostPort: function () { unmodeled("util._exceptionWithHostPort"); },
+    codes: { ${UTIL_ERRORS.map((code) => `${code}: function () { stop(); }`).join(", ")}, ERR_FALSY_VALUE_REJECTION: { HideStackFramesError: function () { unmodeled("ERR_FALSY_VALUE_REJECTION"); } } },
+    isErrorStackTraceLimitWritable: leave,
+    isStackOverflowError: () => false,
+    overrideStackTrace: undefined,
+    uvErrmapGet: () => unmodeled("util.getSystemErrorName"),
+  },
+  "internal/options": { getOptionValue: leave },
+  "internal/source_map/source_map_cache": {},
+  "internal/util/debounce": stub("debounce", function () {}),
+  "internal/util/throttle": stub("throttle", function () {}),
+  "internal/url": { isURLInstance: () => false, pathToFileURL: () => unmodeled("url.pathToFileURL") },
+  "internal/validators": ObjectAssign(${VALIDATORS}, {
+    kValidateObjectAllowArray: 2,
+    validateOneOf: leave,
+  }),
+  buffer: {},
+${UTIL_STUBS.map((entry) => `  "${entry.id}": { ${entry.names.map((name) => `${name}: stub("${name}", function () {})`).join(", ")} },\n`).join("")}`;
+
+// Node's own lib/util.js and the internal modules under it, on the bindings that util-binding.ts ports.
+const getUtilFacade = (system: ProgramSystem) => {
+  const sources = UTIL_SOURCES.flatMap((id) => {
+    const source = readNodeSource(id, system);
+    return source === undefined ? [] : [{ id, source }];
+  });
+  const safe = getSafeClasses(
+    [
+      ...new Set([
+        ...sources.flatMap((entry) => getDestructured(entry.source, "primordials")),
+        ...UTIL_BINDING_PRIMORDIALS,
+        "ObjectAssign",
+      ]),
+    ].filter((name) => !["SafeStringIterator", "globalThis", "uncurryThis"].includes(name)),
+    system,
+  );
+  if (
+    sources.length !== UTIL_SOURCES.length ||
+    safe === undefined ||
+    sources.some((entry) =>
+      [...entry.source.matchAll(/require\('([^']+)'\)/g)].some(
+        (match) => !UTIL_REQUIRES.has(match[1]),
+      ),
+    )
+  ) {
+    return undefined;
+  }
+  const globals = process
+    .getBuiltinModule("node:vm")
+    .runInNewContext("Object.getOwnPropertyNames(globalThis).join()");
+  return {
+    kind: "commonjs" as const,
+    names: Object.keys(Object(process.getBuiltinModule("node:util"))),
+    isComplete: true,
+    text: `"use strict";
+const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+function leave() { process.getBuiltinModule("tla-ts:leave"); }
+function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
+${UTIL_STUB}const primordials = { ${safe.primordials.join(", ")} };
+const { ${[...new Set([...safe.used, ...UTIL_BINDING_PRIMORDIALS, "ObjectAssign"])].filter((name) => !Reflect.has(globalThis, name)).join(", ")} } = primordials;
+${safe.code}primordials.SafeStringIterator = leave;
+primordials.uncurryThis = uncurryThis;
+primordials.globalThis = { ${String(globals)
+      .split(",")
+      .map((name) => `${name}: 0`)
+      .join(", ")} };
+${UTIL_BINDINGS}
+const bindings = {
+  types: typesBinding,
+  util: utilBinding,
+  constants: { os: { signals: {} } },
+  string_decoder: { encodings: [] },
+  config: { hasIntl: true },
+  icu: { getStringWidth: () => unmodeled("util.inspect of a long array with text outside ASCII") },
+};
+const internalBinding = (name) => bindings[name];
+const utilProcess = {
+  versions: { openssl: true, amaro: true },
+  platform: "${process.platform}",
+  get noDeprecation() { return process.noDeprecation; },
+  emitWarning: () => process.getBuiltinModule("tla-ts:host:process.emitWarning"),
+  get nextTick() { return process.nextTick; },
+  cwd: () => process.cwd(),
+};
+const internal = {
+${UTIL_INTERNALS}};
+const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
+${sources
+  .map(
+    (entry) => `internal["${entry.id}"] = ((module, internalBinding, process) => {
+${entry.source.replace(/\brequire\(/g, "requireInternal(")}
+return module.exports;
+})({ exports: {} }, internalBinding, utilProcess);
+`,
+  )
+  .join("")}module.exports = internal.util;
 `,
   };
 };
@@ -4374,6 +4644,7 @@ const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:buffer", getBufferFacade],
   ["node:events", getEventsFacade],
+  ["node:util", getUtilFacade],
   ["node:diagnostics_channel", getDiagnosticsChannelFacade],
   ...[
     "fs",
@@ -4396,8 +4667,10 @@ const LIBRARIES = new Map([
   ),
 ]);
 
-const getLibrary = (name: string) =>
-  LIBRARIES.get(name.endsWith(":commonjs") ? name.slice(0, -":commonjs".length) : name);
+const getLibrary = (name: string, system: ProgramSystem) => {
+  const id = name.endsWith(":commonjs") ? name.slice(0, -":commonjs".length) : name;
+  return id === "node:util" && system.isUtilRead !== true ? undefined : LIBRARIES.get(id);
+};
 
 // Node's own stripVTControlCharacters from lib/internal/util/inspect.js, on the primordials it reads.
 const getStripFunction = (system: ProgramSystem) => {
@@ -4420,7 +4693,7 @@ ${code.join("")}export { stripVTControlCharacters };
 `;
 };
 
-const getUtilFacade = (system: ProgramSystem) => {
+const getUtilStubs = (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const strip = getStripFunction(system);
   const host: object = Object(process.getBuiltinModule("node:util"));
@@ -4433,24 +4706,20 @@ const getUtilFacade = (system: ProgramSystem) => {
     isComplete: true,
     text: `const host = process.getBuiltinModule("node:util");
 export const TextEncoder = host.TextEncoder;
-const stub = (name, target) => {
-  const stop = () => process.getBuiltinModule("tla-ts:unmodeled:util." + name);
-  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
-};
-${stubbed.map((key) => `export const ${key} = stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"});\n`).join("")}${strip ?? ""}export default host;
+${UTIL_STUB}${stubbed.map((key) => `export const ${key} = stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"});\n`).join("")}${strip ?? ""}export default host;
 `,
   };
 };
 
 const getBuiltinFacade = (name: string, system: ProgramSystem) => {
-  if (name === "node:util") return getUtilFacade(system);
   const names =
     name === "node:async_hooks"
       ? ["AsyncLocalStorage", "AsyncResource"]
       : name === "node:process"
         ? PROCESS_EXPORTS
         : undefined;
-  const library = getLibrary(name)?.(system);
+  const library = getLibrary(name, system)?.(system);
+  if (name === "node:util" && library === undefined) return getUtilStubs(system);
   return names !== undefined
     ? {
         kind: "module" as const,
@@ -4522,6 +4791,7 @@ const transpileFile = (
   path: string,
   text: string,
   kind: ProgramFile["kind"],
+  names: ParsedNames,
   options: TranspileOptions = {},
 ) =>
   transpile(
@@ -4529,6 +4799,7 @@ const transpileFile = (
     text.replace(/^#!.*/, (line) => " ".repeat(line.length)),
     path,
     isInnerModuleKind(kind),
+    names,
     { ...options, wrapper: kind === "commonjs" ? WRAPPER : undefined },
   );
 
@@ -4633,7 +4904,7 @@ export const rejectModuleEntry = (
     const text = compiledText ?? getCompiledText(path, source.toWellFormed(), system);
     if (system.isHost) getRunProgram(fileName);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
-    const transpiled = transpileFile(path, text, kind, { parsedFiles: system.parsedFiles });
+    const transpiled = transpileFile(path, text, kind, names, { parsedFiles: system.parsedFiles });
     if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code)) return;
     const file = prepareFile(path, text, kind, transpiled, names);
     const parser = createModulesParser();
@@ -4804,6 +5075,7 @@ const loadFiles = (
       host.isCompiled === true ? source : getCompiledText(fileName, source, system),
       fileName,
       false,
+      names,
       { wrapper, isStripped: host.isCompiled },
     );
     const sourceFile = record(
@@ -4988,7 +5260,7 @@ const loadFiles = (
       path,
       text,
       kind,
-      transpileFile(path, text, kind, {
+      transpileFile(path, text, kind, names, {
         isImported: path !== entry,
         isStripped: path === entry && host.isCompiled === true,
         parsedFiles: system.parsedFiles,
@@ -5152,7 +5424,7 @@ const loadFiles = (
           const builtin = getBuiltinModuleFile(id);
           if (
             isBuiltinModule(realm, id) &&
-            getLibrary(builtin) !== undefined &&
+            getLibrary(builtin, system) !== undefined &&
             !numbers.has(builtin)
           ) {
             numbers.set(builtin, numbers.size + 1);
@@ -5185,7 +5457,7 @@ const loadFiles = (
           if (meta.strippedCode !== undefined) {
             sf = parse(meta.strippedCode, path, isInnerModule, meta.isRespelled === true);
           } else {
-            const transpiled = transpileFile(path, text, kind, {
+            const transpiled = transpileFile(path, text, kind, names, {
               isImported: true,
               isStripped: false,
               parsedFiles: system.parsedFiles,
@@ -5232,7 +5504,7 @@ const loadFiles = (
         path,
         text,
         kind,
-        transpileFile(path, text, kind, {
+        transpileFile(path, text, kind, names, {
           isImported: true,
           isStripped: false,
           parsedFiles: system.parsedFiles,
@@ -5447,7 +5719,7 @@ const loadFiles = (
       const builtin = getBuiltinModuleFile(id);
       if (
         isBuiltinModule(realm, id) &&
-        getLibrary(builtin) !== undefined &&
+        getLibrary(builtin, system) !== undefined &&
         !numbers.has(builtin)
       ) {
         numbers.set(builtin, numbers.size + 1);
@@ -5611,7 +5883,7 @@ const loadFiles = (
           ...withFacades,
           {
             sourceFile: parse(
-              transpile(NODE_IMPORT, "node-import.js", false).code,
+              transpile(NODE_IMPORT, "node-import.js", false, names).code,
               "node-import.js",
               false,
             ),
@@ -5699,6 +5971,15 @@ const getHostBuiltinModule = (
 };
 
 const PROCESS_WORD = /\bprocess\b/;
+
+// util.callbackify calls nextTick from Node's own util.js.
+const TICK_WORDS = /\b(?:nextTick|callbackify)\b/;
+
+const isNamingNextTick = (files: readonly ProgramFile[]) =>
+  files.some(
+    (file) =>
+      !file.path.startsWith("node:") && TICK_WORDS.test(file.rawText ?? file.sourceFile.text),
+  );
 
 const REACT_PATH = /\/node_modules\/react(?:-dom)?\//;
 
@@ -6101,9 +6382,15 @@ export const compileToJsTla = (
 ): JsTlaSpec => {
   const isModule = options.isModule ?? false;
   const model = options.model ?? { steps: SCRIPT_STEPS, entries: [] };
-  const system = options.system ?? getHostSystem();
   const learned = options.learned ?? [];
-  const learnedCode = learned.filter((learnedSource) => learnedSource.kind !== "names");
+  const baseSystem = options.system ?? getHostSystem();
+  const system = {
+    ...baseSystem,
+    isUtilRead: baseSystem.isHost && learned.some((learnedSource) => learnedSource.kind === "util"),
+  };
+  const learnedCode = learned.filter(
+    (learnedSource) => learnedSource.kind !== "names" && learnedSource.kind !== "util",
+  );
   const isRunningAgents = model.isTest262Host === true && /\$262\.agent\b/.test(source);
   const suspendingCalls = isRunningAgents ? AGENT_CALLS : new Map<string, string>();
   const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
@@ -6115,6 +6402,7 @@ export const compileToJsTla = (
     heapMb === undefined ? MOST_BROWSER_CODE_CHARACTERS : heapMb * CODE_CHARACTERS_PER_HEAP_MB;
   const canUseProgramImage =
     system.isHost &&
+    model.typeChecks === undefined &&
     areModuleUnitsEnabled() &&
     globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
     learned.length === 0 &&
@@ -6267,8 +6555,10 @@ export const compileToJsTla = (
       getRuntimeAllGlobals(runtime),
       {
         hasFrameLocals: !isRunningAgents,
-        isNamed: learnedCode.length < learned.length,
+        isNamed: learned.some((learnedSource) => learnedSource.kind === "names"),
         getNativePath: system.getNativePath,
+        typeChecks: model.typeChecks,
+        scriptOffset: model.isStrict === true ? STRICT_WRAPPER[0].length : 0,
       },
     );
     const timerValue =
@@ -6290,7 +6580,22 @@ export const compileToJsTla = (
     return {
       files: activeFiles,
       moduleKeys,
-      program: specialized,
+      program:
+        model.typeChecks === undefined
+          ? specialized
+          : {
+              ...specialized,
+              bases: [
+                ...specialized.bases,
+                `ProgramFileName(file) == CASE ${activeFiles
+                  .map(
+                    (file, index) =>
+                      `file = ${getModuleId(moduleKeys[index])} -> ${JSON.stringify(file.path.slice(file.path.lastIndexOf("/") + 1))}`,
+                  )
+                  .join(" [] ")}`,
+                ...model.typeChecks.prelude,
+              ],
+            },
       typelessModules: [...typeless.values()],
     };
   });
@@ -6392,7 +6697,9 @@ export const compileToJsTla = (
       `tla-ts can't run the host's ${hostOnly}, which JS.tla leaves out`,
     );
   }
+  const isTicking = isNamingNextTick(files);
   const isQueuing =
+    isTicking ||
     isModule ||
     program.isAsync ||
     words.has("Promise") ||
@@ -6462,6 +6769,7 @@ export const compileToJsTla = (
   }
   const hostIndex = files.findIndex((file) => file.kind === "host");
   const hostFile = hostIndex === -1 ? 0 : fileIds[hostIndex];
+  const wrapHost = (text: string) => (isTicking ? `TickSetup(${text})` : text);
   const defineHost = files.reduce(
     (text, file, index) => {
       const globals = GLOBAL_MODULES.get(file.path);
@@ -6469,14 +6777,17 @@ export const compileToJsTla = (
         ? text
         : `LET e${index} == ${text} IN IF IsAbrupt(e${index}) THEN e${index} ELSE SetupGlobals(e${index}.s, ${fileIds[index]}, <<${globals.names.map((name) => `SV("${name}")`).join(", ")}>>, ${globals.isAccessor ? "TRUE" : "FALSE"})`;
     },
-    isReadingAny
-      ? `DefineEveryGlobal(s, HostProperties, <<${runtime.realm.moduleGlobalNames.map((name) => `SV("${name}")`).join(", ")}>>)`
-      : "DefineHost(s, HostProperties)",
+    wrapHost(
+      isReadingAny
+        ? `DefineEveryGlobal(s, HostProperties, <<${runtime.realm.moduleGlobalNames.map((name) => `SV("${name}")`).join(", ")}>>)`
+        : "DefineHost(s, HostProperties)",
+    ),
   );
   const hostImport =
     hostFile === 0
       ? defineHost
       : `LET g == ${defineHost} IN IF IsAbrupt(g) THEN g ELSE SetupHostImport(g.s, ${hostFile})`;
+  const isRunningPromiseJobsFirst = isTicking && !isLinkedSyncEntry(fileName, system);
   const runJobs =
     "LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE";
   const getEnd = (tasks: string) =>
@@ -6498,7 +6809,7 @@ export const compileToJsTla = (
   const hosted = isHosted
     ? run.replace(
         "RunProgram(s) ==",
-        `RunProgram(start) == LET host == DefineHost(start, HostProperties) IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`,
+        `RunProgram(start) == LET host == ${wrapHost("DefineHost(start, HostProperties)")} IN IF IsAbrupt(host) THEN host ELSE LET s == ${hostState} IN`,
       )
     : run;
   const hasAgents = isRunningAgents ? "TRUE" : "FALSE";
@@ -6744,7 +7055,7 @@ export const compileToJsTla = (
           {
             name: "ProgramFinish",
             arity: 1,
-            text: `ProgramFinish(p) == IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`,
+            text: `ProgramFinish(p) == IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE ${isTicking ? `LET q == IF ${isRunningPromiseJobsFirst ? "TRUE" : 'Slots(p.s, Val(p)).state = "pending"'} THEN TickRunPromiseJobs(p.s) ELSE Ok(p.s, Undefined) IN IF IsAbrupt(q) THEN q ELSE LET j == RunJobs(q.s)` : "LET j == RunJobs(p.s)"} IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`,
           },
         ]
       : []),
@@ -6758,6 +7069,7 @@ export const compileToJsTla = (
         ? `SettleJobs(s) == UncaughtThen(${runJobs.replaceAll("p.s", "s")} RunTasks(u.s))`
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
+    ...(isTicking ? TICK_DEFINITIONS : []),
     ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learnedCode)),
     ...(isRunningAgents ? getAgentDefinitions(program.agents, learnedCode) : []),
@@ -6768,6 +7080,7 @@ export const compileToJsTla = (
         "CallBuiltin",
         runtime.families.filter((family) => !leftOut.has(family.group)),
         LOCALE_METHODS,
+        isTicking ? [TICK_BUILTINS] : [],
       ),
     },
   ];
@@ -7544,6 +7857,10 @@ export const compileToJsTla = (
   const finalConfig = [
     config,
     ...stubs.map((stub) => `CONSTANT ${stub.name} <- Stub${stub.name}`),
+    ...(model.typeChecks === undefined ? [] : TYPE_CHECK_REPLACEMENTS)
+      .filter((name) => view.module.definitions.some((definition) => definition.name === name))
+      .map((name) => `CONSTANT ${name} <- Checked${name}`),
+    ...(isTicking ? [TICK_CONFIG] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
     ...(program.evals === undefined
       ? []
