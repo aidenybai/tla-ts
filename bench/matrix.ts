@@ -11,7 +11,8 @@ const NATIVE = join(PACKAGE, "dist-aot/native/tla");
 const COMPILED = join(PACKAGE, "dist-aot/compiled/tla");
 const RUNTIMES: [string, string[]][] = [
   ["node", ["node", "--max-old-space-size=6144", join(PACKAGE, "dist-53e8e78/cli.js")]],
-  ["node-new", ["node", "--max-old-space-size=6144", join(PACKAGE, "dist-f4deb81/cli.js")]],
+  ["node-5/8", ["node", "--max-old-space-size=6144", join(PACKAGE, "dist-0354c05/cli.js")]],
+  ["node-1/2", ["node", "--max-old-space-size=6144", join(PACKAGE, "dist-df637dc/cli.js")]],
   ...(process.env.VERSIONS ?? "").split(" ").filter(Boolean).map((name): [string, string[]] => [name, [join(ROOT, "native", name, "tla")]]),
 ];
 const programs = join(ROOT, "bench/programs");
