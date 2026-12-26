@@ -82,6 +82,7 @@ import {
   applyFunctionWith,
   createTuple,
   forEachChargedElement,
+  shareSubsetBase,
   formatValue,
   getLazyFunctionNode,
   getStreamedElements,
@@ -981,11 +982,12 @@ const visitAssignment = (
     someStreamedElement(set, proceedWith);
     return isProduced;
   }
+  const drawn = shareSubsetBase(set, coverage);
   const elements =
-    typeof set === "object" && set.kind === "Interval"
-      ? set
-      : getChargedElements(coverage, set, () => getStreamedElements(set));
-  const enumerator = createChargedEnumerator(coverage, set, elements, false);
+    typeof drawn === "object" && drawn.kind === "Interval"
+      ? drawn
+      : getChargedElements(coverage, drawn, () => getStreamedElements(drawn));
+  const enumerator = createChargedEnumerator(coverage, drawn, elements, false);
   // TLC's \in enumerates an interval without sizing it, which fails past 2^31 - 1 elements.
   const count =
     !Array.isArray(elements) && elements.kind === "Interval"
