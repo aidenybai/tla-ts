@@ -61,9 +61,9 @@ let starts = "";
 let isRateRight = true;
 let isFeatureRight = true;
 
-export const setRate = (nextCap: 1 | 2 | 3, nextStrict: boolean) => {
+export const setRate = (nextCap: 1 | 2 | 3, isNextStrict: boolean) => {
   cap = nextCap;
-  isStrict = nextStrict;
+  isStrict = isNextStrict;
   starts = "";
 };
 
