@@ -8,7 +8,7 @@ import { TlaConfigError } from "../../tla-ts/src/errors";
 import { fileSystem } from "../../tla-ts/src/file-system";
 import { INPUTS, MEASURED_STUDIES, type MeasuredStudy } from "../measurements/model";
 import { verifyStudy } from "../measurements/proof";
-import { fetchNpmRepository, getNpmRepositories } from "./npm-corpus";
+import { fetchNpmRepository, getAllNpmRepositories } from "./npm-corpus";
 import { getStudyRepository, getStudyRevision } from "./study-revision";
 
 interface Workload {
@@ -141,10 +141,7 @@ if (selected.length === 0 || (slugs.size > 0 && selected.length !== slugs.size))
 
 const studies = revision ? selected.map((study) => ({ ...study, ...revision.changes })) : selected;
 process.env.TZ = "UTC";
-const repositories = [
-  ...getNpmRepositories(),
-  ...getNpmRepositories(undefined, join(import.meta.dirname, "../npm-extra-repositories.json")),
-];
+const repositories = getAllNpmRepositories();
 const dependencies = new Map([
   ["@reduxjs/toolkit", ["immer@11.2.14", "redux@5.0.1"]],
   ["@tanstack/table-core", ["@tanstack/store@0.11.2"]],

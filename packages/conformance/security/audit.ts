@@ -1,12 +1,9 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { getNpmRepositories } from "../scripts/npm-corpus";
+import { getAllNpmRepositories } from "../scripts/npm-corpus";
 
 const directories = new Map(
-  [
-    ...getNpmRepositories(),
-    ...getNpmRepositories(undefined, join(import.meta.dirname, "../npm-extra-repositories.json")),
-  ].map((repository) => [repository.packages[0], repository.directory]),
+  getAllNpmRepositories().map((repository) => [repository.packages[0], repository.directory]),
 );
 const pathOf = (name: string) => {
   const directory = directories.get(name);
