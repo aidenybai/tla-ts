@@ -14,10 +14,14 @@ export const addUrls = (heap: Heap, tools: Tools) => {
     return new URL(heap.toText(heap.resolve(property.value)));
   };
 
-  const parse = (args: readonly JsValue[]) => {
-    const input = heap.toText(args[0]);
-    const base = args[1] === undefined ? undefined : heap.toText(args[1]);
-    return tools.runHost("URL", () => new URL(input, base));
+  const readTexts = (args: readonly JsValue[]) =>
+    args
+      .slice(0, 2)
+      .map((value, index) => (index === 1 && value === undefined ? undefined : heap.toText(value)));
+
+  const parse = (args: readonly JsValue[]): URL => {
+    const texts = readTexts(args);
+    return tools.runHost("URL", () => Reflect.construct(URL, texts));
   };
 
   const createUrl = (url: URL, prototype: JsObject) => {
@@ -33,8 +37,10 @@ export const addUrls = (heap: Heap, tools: Tools) => {
     URL,
   );
   tools.addMethods(urls.constructor, {
-    canParse: (_receiver, args) =>
-      URL.canParse(heap.toText(args[0]), args[1] === undefined ? undefined : heap.toText(args[1])),
+    canParse: (_receiver, args) => {
+      const texts = readTexts(args);
+      return tools.runHost("URL.canParse", () => Reflect.apply(URL.canParse, URL, texts));
+    },
   });
   for (const [name, descriptor] of Object.entries(
     Object.getOwnPropertyDescriptors(URL.prototype),
