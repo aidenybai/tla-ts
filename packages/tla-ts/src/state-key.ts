@@ -53,6 +53,9 @@ const WORD = 9;
 const FIRST_SEED = 0x811c9dc5;
 const SECOND_SEED = 0x9747b28c;
 
+const FIRST_ATOM_MARK = 0x5bd1e995;
+const SECOND_ATOM_MARK = 0x3c6ef372;
+
 const getItems = (value: Plain): Plain[] => {
   if (!Array.isArray(value)) throw DEOPT;
   return value;
@@ -226,20 +229,18 @@ class KeyHasher {
       }
       case 3 satisfies typeof KeyKind.Mixed: {
         const word = toWord(value);
-        const start = Math.imul(this.image, this.atomCount);
-        const isAtom = word >= ATOM_BASE;
-        this.addWord(isAtom ? 1 : 0);
-        this.addWord(isAtom ? this.atoms[start + word - ATOM_BASE] : word);
+        if (word < ATOM_BASE) {
+          this.addWord(word);
+          return;
+        }
+        const atom = this.atoms[Math.imul(this.image, this.atomCount) + word - ATOM_BASE] | 0;
+        this.first = mixFirst(this.first, atom ^ FIRST_ATOM_MARK);
+        this.second = mixSecond(this.second, atom ^ SECOND_ATOM_MARK);
         return;
       }
-      case 4 satisfies typeof KeyKind.List: {
-        const items = getItems(value);
-        const item = nodes[node + 1] | 0;
-        const length = items.length;
-        this.addWord(length);
-        for (let index = 0; index < length; index++) this.add(item, items[index]);
+      case 4 satisfies typeof KeyKind.List:
+        this.addList(nodes[node + 1] | 0, getItems(value));
         return;
-      }
       case 5 satisfies typeof KeyKind.Set:
         this.addSum(node, getItems(value), undefined);
         return;
@@ -267,6 +268,28 @@ class KeyHasher {
     }
   }
 
+  addList(item: number, items: Plain[]) {
+    const length = items.length;
+    const kind = this.nodes[item] | 0;
+    this.addWord(length);
+    if (kind !== WORD && kind !== KeyKind.Atom) {
+      for (let index = 0; index < length; index++) this.add(item, items[index]);
+      return;
+    }
+    const atoms = this.atoms;
+    const atomStart = Math.imul(this.image, this.atomCount);
+    let first = this.first | 0;
+    let second = this.second | 0;
+    for (let index = 0; index < length; index++) {
+      const scalar = toWord(items[index]) | 0;
+      const word = kind === WORD ? scalar : atoms[(atomStart + scalar) | 0] | 0;
+      first = mixFirst(first, word);
+      second = mixSecond(second, word);
+    }
+    this.first = first;
+    this.second = second;
+  }
+
   addFixed(node: number, items: Plain[]) {
     const nodes = this.nodes;
     const sources = this.sources;
@@ -286,6 +309,14 @@ class KeyHasher {
         const word = kind === WORD ? scalar : atoms[(atomStart + scalar) | 0] | 0;
         first = mixFirst(first, word);
         second = mixSecond(second, word);
+        continue;
+      }
+      if (kind === KeyKind.Mixed) {
+        const word = toWord(item);
+        const isAtom = word >= ATOM_BASE;
+        const mixed = isAtom ? atoms[atomStart + word - ATOM_BASE] | 0 : word | 0;
+        first = mixFirst(first, isAtom ? mixed ^ FIRST_ATOM_MARK : mixed);
+        second = mixSecond(second, isAtom ? mixed ^ SECOND_ATOM_MARK : mixed);
         continue;
       }
       this.first = first;
