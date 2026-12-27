@@ -4257,6 +4257,83 @@ ${aliases.map((alias) => `responseMethods.${alias[0]} = responseMethods.${firstK
 `;
 };
 
+const HTTP_HEADERS_MODULE = "node:internal/http/headers";
+
+const HTTP_HEADERS = new Set([
+  "METHODS",
+  "STATUS_CODES",
+  "isValidHeaderName",
+  "isValidHeaderValue",
+  "validateHeaderName",
+  "validateHeaderValue",
+]);
+
+const getHttpHeadersFacade = (system: ProgramSystem) => {
+  if (!system.isHost || system.readLibraries?.has("http") !== true) return undefined;
+  const http: object = Object(process.getBuiltinModule("node:http"));
+  const names = [...HTTP_HEADERS].filter((name) => Reflect.has(http, name));
+  const folder =
+    getNodeSource("internal/http/outgoing", system) === undefined ? "_http_" : "internal/http/";
+  const parts = getNodeParts(
+    {
+      ids: [],
+      errors: [
+        "ERR_HTTP_INVALID_HEADER_VALUE",
+        "ERR_INVALID_ARG_TYPE",
+        "ERR_INVALID_ARG_VALUE",
+        "ERR_INVALID_CHAR",
+        "ERR_INVALID_HTTP_TOKEN",
+      ],
+      declarations: {
+        "internal/errors": ["hideStackFrames"],
+        "internal/util": ["kEmptyObject", "assignFunctionName"],
+        "internal/validators": [
+          "kValidateObjectNone",
+          "kValidateObjectAllowNullable",
+          "kValidateObjectAllowArray",
+          "kValidateObjectAllowFunction",
+          "validateObject",
+          "validateOneOf",
+        ],
+        [`${folder}common`]: [
+          "tokenRegExp",
+          "validTokenChars",
+          "checkIsHttpToken",
+          "strictHeaderCharRegex",
+          "lenientHeaderCharRegex",
+          "checkInvalidHeaderChar",
+        ],
+        [`${folder}outgoing`]: [
+          ...(names.includes("isValidHeaderValue") ? ["kHttpValidationValues"] : []),
+          ...names.filter((name) => name.endsWith("HeaderName") || name.endsWith("HeaderValue")),
+        ],
+      },
+      primordials: ["ObjectAssign", "ObjectGetPrototypeOf"],
+    },
+    system,
+  );
+  return parts === undefined
+    ? undefined
+    : {
+        kind: "commonjs" as const,
+        names,
+        isComplete: true,
+        text: `${parts.prelude}const {
+  ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
+  ERR_INVALID_ARG_VALUE: { HideStackFramesError: ERR_INVALID_ARG_VALUE },
+  ERR_HTTP_INVALID_HEADER_VALUE,
+  ERR_INVALID_CHAR,
+  ERR_INVALID_HTTP_TOKEN,
+} = codes;
+const ErrorCaptureStackTrace = Error.captureStackTrace;
+const debug = () => {};
+const METHODS = ${JSON.stringify(Reflect.get(http, "METHODS"))};
+const STATUS_CODES = ${JSON.stringify(Reflect.get(http, "STATUS_CODES"))};
+module.exports = { ${names.join(", ")} };
+`,
+      };
+};
+
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
@@ -4264,11 +4341,20 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
   const parent = id.split("/")[0];
   const parentModule: unknown =
     parent === id ? undefined : process.getBuiltinModule(`node:${parent}`);
+  const hasHeaders = id === "http" && getHttpHeadersFacade(system) !== undefined;
   const values = Object.keys(host).map((key) => {
     if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
       return { key, text: undefined };
     if (id === "tty" && key === "isatty") return { key, text: IS_TTY };
     const value: unknown = Reflect.get(host, key);
+    if (id === "http" && HTTP_HEADERS.has(key)) {
+      return {
+        key,
+        text: hasHeaders
+          ? `get ${key}() { return headers.${key}; }`
+          : `${key}: unmodeled("http.${key}", ${typeof value === "function" ? "function () {}" : Array.isArray(value) ? "[]" : "{}"})`,
+      };
+    }
     const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
     const isWalked =
       stop === "host" &&
@@ -4327,7 +4413,17 @@ const stub = (name, target, prototype${stop === "host" ? ", isWalked" : ""}) => 
   const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
   return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: prototype === undefined ? stop : (_target, key) => (key === "prototype" ? prototype : ${stop === "host" ? "key === Symbol.hasInstance && isWalked ? Function.prototype[Symbol.hasInstance] : " : ""}stop())` : `${trap}: stop`)).join(", ")} });
 };
-${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
+${
+  id !== "http"
+    ? ""
+    : hasHeaders
+      ? `const headers = require(${JSON.stringify(HTTP_HEADERS_MODULE)});\n`
+      : `const unmodeled = (name, target) => {
+  const stop = () => process.getBuiltinModule("tla-ts:unmodeled:" + name);
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
+};
+`
+}${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
 const values = { ${values.map((value) => value.text ?? `get ${value.key}() { return stop(); }`).join(", ")} };
 ${isPlain ? getNamesReader(id, host) : `module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};`}
 `,
@@ -5339,6 +5435,7 @@ const LIBRARIES = new Map([
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
   ["node:url", getHostFacade("url", "unmodeled")],
   [PACKAGED_PUNYCODE, getPunycodeFacade],
+  [HTTP_HEADERS_MODULE, getHttpHeadersFacade],
 ]);
 
 const getLibrary = (name: string, system: ProgramSystem) => {
