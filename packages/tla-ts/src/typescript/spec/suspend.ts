@@ -492,11 +492,11 @@ export const suspendDefinitions = (
     const read = getNames(rest);
     const captures = scope
       .filter((local) => local.name !== name && read.has(local.name))
-      .map((local) =>
-        RESULT_CAPTURES.has(local.kind) && !isReadAsResult(rest, local.name)
-          ? ({ name: local.name, kind: "state" } satisfies Capture)
-          : local,
-      );
+      .map((local): Capture => {
+        if (local.kind !== "state" && !RESULT_CAPTURES.has(local.kind)) return local;
+        if (!isReadAsResult(rest, local.name)) return { name: local.name, kind: "state" };
+        return local.kind === "state" ? { name: local.name, kind: "opaque" } : local;
+      });
     const id = steps.length + 1;
     const step = `Resume${id}`;
     steps.push({ name: step, captures });

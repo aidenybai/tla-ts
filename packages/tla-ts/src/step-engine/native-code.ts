@@ -613,7 +613,7 @@ const createRegExp = (slots: Value[]) => {
   return heap.getRef(id);
 };
 
-const tryFinallyThen = (completion: NCompletion, result: Slot) => {
+export const tryFinallyThen = (completion: NCompletion, result: Slot) => {
   if (result === ABRUPT) {
     const thrown = registers.nativeHeap.completion;
     return thrown.value === EMPTY ? abrupt(updateEmpty(thrown, undefined)) : ABRUPT;
@@ -643,7 +643,7 @@ const getCompletion = (result: Slot) =>
     ? registers.nativeHeap.completion
     : new NCompletion("normal", toNative(result), registers.constants.empty);
 
-const completionToTla = (completion: NCompletion) =>
+export const completionToTla = (completion: NCompletion) =>
   registers.constants.makeCompletion([completion.type, toTla(completion.value), completion.target]);
 
 const toResultRecord = (state: Value, completion: NCompletion) =>
@@ -655,7 +655,7 @@ const toResultRecord = (state: Value, completion: NCompletion) =>
       ])
     : registers.constants.makeResult([state, completionToTla(completion)]);
 
-const completionFromTla = (record: Value) => {
+export const completionFromTla = (record: Value) => {
   const type = getString(getFieldOf(record, FIELDS.type));
   if (type === "suspend") throw new TlaStepEngineFallback("a suspension");
   return new NCompletion(
@@ -1357,7 +1357,7 @@ const compileLocal = (
   return { rep: local.rep, js: getLocalSlotJs(slot) };
 };
 
-const compileCompletion = (
+export const compileCompletion = (
   unit: Unit,
   scope: Map<string, Local>,
   expression: Expression,

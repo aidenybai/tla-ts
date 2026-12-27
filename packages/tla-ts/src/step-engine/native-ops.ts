@@ -84,7 +84,9 @@ import {
   toResult,
   toValue,
   runInstantiate,
+  completionFromTla,
   runLoop,
+  tryFinallyThen,
   setCrossingKeyObserver,
   toIterated,
   toObject,
@@ -7053,6 +7055,11 @@ export const createNativePorts = (program: Program): NativePorts => {
             ? runLoop(natives, completion.ctx, toTla(toNative(loop)), completion.value)
             : ABRUPT;
         },
+      ],
+      [
+        "TryFinallyThen",
+        (completion, result) =>
+          toResult(tryFinallyThen(completionFromTla(toValue(completion)), result)),
       ],
       ["YieldThen", (_context, result) => yieldThen(toResult(result))],
       ["YieldStarThen", (context, result) => yieldStarThen(toNative(context), toResult(result))],
