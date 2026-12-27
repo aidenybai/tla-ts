@@ -178,8 +178,8 @@ const getReturned = (
   isFlagged: boolean,
 ) => {
   if (isHeld === true) return isFlagged ? false : "";
-  if (isHeld === false && isFlagged) return true;
   addCount(counts.entries, "ReturnedOf");
+  if (isHeld === false && isFlagged) return true;
   const text = callTla(engine.program, "ReturnedOf@ProgramCode", [
     toResultTla(registers.nativeHeap.materialize(), result),
     args[3],

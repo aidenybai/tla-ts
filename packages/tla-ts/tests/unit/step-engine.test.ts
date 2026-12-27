@@ -41,9 +41,12 @@ const checkTest262Script = harness.checkTest262Script;
 const getEntries = (result: EngineResult, hook: string) =>
   result.entries.find((entry) => entry[0] === hook)?.[1] ?? 0;
 
+const getAssumedEntries = (result: EngineResult) =>
+  getEntries(result, "AssumedOf") + getEntries(result, "FlaggedOf");
+
 const getCallEntries = (result: EngineResult) =>
   getEntries(result, "ProgramCallCode") +
-  getEntries(result, "AssumedOf") +
+  getAssumedEntries(result) +
   getEntries(result, "ActionCall");
 
 const getNativeFallbacks = (result: EngineResult) =>
@@ -119,14 +122,14 @@ export const proxiedList = (flag: boolean): number[] => new Proxy(flag ? [1] : [
 
   it("agrees with JS.tla where every value is of its declared type, deciding each natively", async () => {
     const native = await checkModel(HELD, "differential");
-    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getAssumedEntries(native)).toBeGreaterThan(0);
     expect(getEntries(native, "ReturnedOf")).toBe(0);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(HELD, "off")));
   });
 
   it("agrees with JS.tla where a value of each kind of type is outside it", async () => {
     const native = await checkModel(MISSED, "differential");
-    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getAssumedEntries(native)).toBeGreaterThan(0);
     expect(getEntries(native, "ReturnedOf")).toBeGreaterThanOrEqual(9);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(MISSED, "off")));
   });
@@ -134,7 +137,7 @@ export const proxiedList = (flag: boolean): number[] => new Proxy(flag ? [1] : [
   it.each([
     [
       "function",
-      "AssumedOf",
+      "FlaggedOf",
       1,
       `export const held = async (flag: boolean): Promise<number> => (flag ? 1 : 2);
 export const missed = async (flag: boolean): Promise<number> => (flag ? 1 : ("2" as any));
@@ -142,7 +145,7 @@ export const missed = async (flag: boolean): Promise<number> => (flag ? 1 : ("2"
     ],
     [
       "arrow function in an object",
-      "AssumedOf",
+      "FlaggedOf",
       1,
       `const store = { load: async (flag: boolean): Promise<number> => (flag ? 1 : ("2" as any)) };
 export const load = store.load;
@@ -282,7 +285,7 @@ describe("settles a call of a CommonJS module's export", () => {
     const source = `exports.load = (/** @type {boolean} */ flag) => (flag ? 1 : ${returned});\n`;
     writeFileSync(path, source);
     const native = await checkModel(source, "differential", path);
-    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getAssumedEntries(native)).toBeGreaterThan(0);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off", path)));
   });
 });
@@ -555,7 +558,7 @@ export const measure = (text: "a" | "b"): number => {
       it("stops where the call changes an older object", async () => {
         const source = getSource("const words = /a/g;", "words.test(text);\n  return text.length;");
         const native = await checkModel(source, mode);
-        expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+        expect(getAssumedEntries(native)).toBeGreaterThan(0);
         expect(native.message).toContain(
           "tla-ts can't check measure as a function that changes nothing: its call changes the program's state",
         );
@@ -576,7 +579,7 @@ export const measure = (text: "a" | "b"): number => {
       ])("passes where the call %s", async (_title, declared, body) => {
         const source = getSource(declared, body);
         const native = await checkModel(source, mode);
-        expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+        expect(getAssumedEntries(native)).toBeGreaterThan(0);
         expect(native).toMatchObject({ status: "success", distinct: 3 });
         expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
       });
@@ -2496,17 +2499,21 @@ describe("compares a run with JS.tla once, where nothing nests it", () => {
   });
 });
 
-describe("tells a native answer where JS.tla stops", () => {
-  const source = `export const step = (n: 0 | 1) => [1, 2, 3].filter((value) => value * 2 > n).length;
+describe.each([
+  ["AssumedOf", "", "\n  "],
+  ["FlaggedOf", ": number", " "],
+])("tells a native answer of %s where JS.tla stops", (name, returned, space) => {
+  const source = `export const step = (n: 0 | 1)${returned} => [1, 2, 3].filter((value) => value * 2 > n).length;
 `;
+  const start = `${name}(s, name, args, returns) ==${space}LET r ==`;
   const change: [string, string] = [
-    "AssumedOf(s, name, args, returns) ==\n  LET r == ModelCall(s, name, args) IN",
-    'AssumedOf(s, name, args, returns) ==\n  LET r == Assert(FALSE, "the changed AssumedOf stops") IN',
+    `${start} ModelCall(s, name, args) IN`,
+    `${start} Assert(FALSE, "the changed ${name} stops") IN`,
   ];
 
   it("stops where JS.tla runs alone", async () => {
     const off = await checkModel(source, "off", "spec.ts", change);
-    expect(off.message).toContain("the changed AssumedOf stops");
+    expect(off.message).toContain(`the changed ${name} stops`);
   });
 
   it("answers where the engine runs alone", async () => {
@@ -2517,9 +2524,9 @@ describe("tells a native answer where JS.tla stops", () => {
   it("reports the difference in a differential run", async () => {
     const native = await checkModel(source, "differential", "spec.ts", change);
     expect(native.message).toContain(
-      "The step engine's AssumedOf returns a value where JS.tla stops",
+      `The step engine's ${name} returns a value where JS.tla stops`,
     );
-    expect(native.message).toContain("the changed AssumedOf stops");
+    expect(native.message).toContain(`the changed ${name} stops`);
   });
 });
 
@@ -4281,14 +4288,14 @@ describe("runs a library's checked calls natively", () => {
 
   it("agrees with JS.tla without crossing into it to settle", async () => {
     const native = await checkModel(getSource(4), "differential");
-    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getAssumedEntries(native)).toBeGreaterThan(0);
     expect(getCrossed(native, SETTLING)).toEqual([]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(4), "off")));
   });
 
   it("stops where a call throws, as JS.tla does", async () => {
     const native = await checkModel(getSource(3), "differential");
-    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getAssumedEntries(native)).toBeGreaterThan(0);
     expect(native.message).toContain("too much: 4");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(3), "off")));
   });
@@ -4305,7 +4312,7 @@ describe("finds a rejection that nothing handles after a library's checked call"
 
   it("stops with the rejection's reason, as JS.tla does", async () => {
     const native = await checkModel(getSource(false), "differential");
-    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getAssumedEntries(native)).toBeGreaterThan(0);
     expect(native.message).toContain("unhandled: 0");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(false), "off")));
   });
@@ -4378,7 +4385,7 @@ export const add = (a: 0 | 1, b: 0 | 1) => (held === undefined ? 0 : a + b);
     const off = await checkModel(source, "off", "spec.ts", loadUnchecked);
     expect(off.message).toContain("held as it loaded");
     const native = await checkModel(source, "on", "spec.ts", loadUnchecked);
-    expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+    expect(getAssumedEntries(native)).toBeGreaterThan(0);
     expect(getCounts(native)).toEqual(getCounts(off));
   });
 });
