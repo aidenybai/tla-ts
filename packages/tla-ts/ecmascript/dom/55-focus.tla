@@ -126,7 +126,10 @@ FocusSoon(s, top) == WebInPage(s, top, LAMBDA t : WebAddTimer(t, NumFromInt(0), 
 \* The allow focus steps (HTML §6.6.6): whether a page may move the focus.
 FocusMay(s, id) == id = 0 \/ (IF id = 0 THEN TRUE ELSE UserIsActive(s, id) \/ PolicyAllows(s, id, N("focus-without-user-activation")))
 HTMLOrSVGOrMathMLElement_focus(s, this, a) ==
-  IF FocusMay(s, WebPageOfNode(s, this)) THEN WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, this, a)) ELSE Ok(s, Undefined)
+  LET control == IF WebIsHtml(s, this, {N("label")}) THEN WebLabeled(s, this) ELSE Null
+      \* A label that can't have the focus gives it to its control, as in every browser.
+      target == IF control # Null /\ WebFocusArea(s, this) = Null THEN control ELSE this
+  IN IF FocusMay(s, WebPageOfNode(s, this)) THEN WebInPage(s, WebPageOfNode(s, this), LAMBDA t : WebFocusOn(t, target, a)) ELSE Ok(s, Undefined)
 WebFocusOn(s, this, a) ==
   LET isRoot == WebIsActive(s, WebRootHost(s, this)) /\ this = WebDocumentElement(s, O(s, this).slots.doc) /\ WebFocusArea(s, this) = Null
       area == IF WebIsActive(s, WebRootHost(s, this)) THEN IF WebFocusArea(s, this) # Null \/ WebDelegates(s, this) THEN WebFocusArea(s, this) ELSE IF FocusScrolls(s, this) THEN this ELSE Null ELSE Null

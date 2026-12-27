@@ -68,7 +68,10 @@ LayoutFont(v) ==
       up == IF N("text-orientation") \notin DOMAIN v THEN "none" ELSE IF v[N("writing-mode")] \notin {N("vertical-rl"), N("vertical-lr")} \/ v[N("text-orientation")] = N("sideways") THEN "none" ELSE IF v[N("text-orientation")] = N("upright") THEN "all" ELSE "wide"
       whole == ascent + descent
       height == IF text = N("normal") THEN ascent + descent + (IF faces = <<>> THEN 0 ELSE Whole(Of(main.gap))) ELSE IF ts[1].t = "number" THEN LayoutUnits(NumMul(LayoutNum(size), StrToNum(ts[1].raw))) ELSE LayoutUnits(StrToNum(ts[1].raw))
-  IN [size |-> size, faces |-> faces, advance |-> IF faces # <<>> THEN FontWide(faces, size, <<48>>) ELSE IF isAhem THEN size ELSE size \div 2, ascent |-> IF up = "none" THEN ascent ELSE whole \div 2, descent |-> IF up = "none" THEN descent ELSE whole - (whole \div 2), line |-> height, up |-> up, high |-> IF faces # <<>> THEN Of(main.high) ELSE IF isAhem THEN (size * 4) \div 5 ELSE size \div 2]
+      \* The exact width of a glyph of the host's fonts, where it isn't a whole number of units.
+      share == IF isAhem THEN 1 ELSE 2
+      isWhole == faces # <<>> \/ (size % share = 0 /\ LayoutNum(size) = CssPixelsOf(v[N("font-size")]))
+  IN [size |-> size, faces |-> faces, exact |-> IF isWhole THEN Absent ELSE NumDiv(CssPixelsOf(v[N("font-size")]), NumFromInt(share)), advance |-> IF faces # <<>> THEN FontWide(faces, size, <<48>>) ELSE IF isAhem THEN size ELSE size \div 2, ascent |-> IF up = "none" THEN ascent ELSE whole \div 2, descent |-> IF up = "none" THEN descent ELSE whole - (whole \div 2), line |-> height, up |-> up, high |-> IF faces # <<>> THEN Of(main.high) ELSE IF isAhem THEN (size * 4) \div 5 ELSE size \div 2]
 \* Half of a line's leading, which goes above its text, and which the host rounds down so that baselines stay on whole pixels.
 LayoutHeadroom(font) == ((font.line - font.ascent - font.descent) \div 128) * 64
 
@@ -87,6 +90,7 @@ LayoutIsLoose(box) == box.k = "block" /\ box.flow # "flow"
 LayoutIsSpace(unit) == unit \in {9, 10, 12, 13, 32}
 LayoutCollapses(v) == v[N("white-space-collapse")] \in {N("collapse"), N("preserve-breaks")}
 LayoutIsBlank(box) == box.k = "text" /\ LayoutCollapses(box.v) /\ \A i \in box.start..Len(box.units) : LayoutIsSpace(box.units[i])
+LayoutIsAllSpace(box) == box.k = "text" /\ \A i \in box.start..Len(box.units) : LayoutIsSpace(box.units[i])
 LayoutIsVoid(box) == LayoutIsBlank(box) \/ LayoutIsLoose(box)
 \* Runs of kids that a block interrupts, each as the kids of an anonymous block.
 LayoutRuns(kids, v) ==
@@ -668,6 +672,9 @@ LayoutPlainSize(g, kid, edges, room, base) ==
       \* A limit on the height of an image without a width scales its width too (CSS 2 §10.4).
       isPulled == isScaled /\ w = Absent /\ h = Absent /\ usedTall # high
   IN [w |-> IF isPulled THEN LayoutClamp(v, Wide(Across(usedTall)), N("width"), room, wide) ELSE usedWide, h |-> usedTall]
+\* The width of a number of characters, from the average and the widest one of a font, in whole pixels (HTML §15.5.6).
+LayoutCharacters(font, count) == LET Whole(units) == ((units + 32) \div 64) * 64 IN (count - 1) * Whole(font.advance) + LayoutMax(Whole(font.advance), Whole(font.size))
+LayoutSizedTypes == {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password")}
 \* Natural sizes. HTML leaves those of controls to the host.
 LayoutNatural(g, kid) ==
   LET node == kid.node
@@ -692,14 +699,15 @@ LayoutNatural(g, kid) ==
        [] WebIsHtml(g.s, node, {N("video")}) -> IF video = Absent THEN Zoomed(64 * 300, 64 * 150, TRUE) ELSE Zoomed(LayoutUnits(video.width), LayoutUnits(video.height), TRUE)
        [] WebIsHtml(g.s, node, WebLoaders) -> LET own == EmbedNatural(g.s, node) IN IF own = Absent THEN Zoomed(64 * 300, 64 * 150, FALSE) ELSE Zoomed(LayoutUnits(own.width), LayoutUnits(own.height), TRUE)
        [] WebIsHtml(g.s, node, {N("iframe"), N("portal")}) -> LET size == FitNatural(g, node) IN Zoomed(size[1], size[2], FALSE)
-       [] WebIsHtml(g.s, node, {N("textarea")}) -> Sized(Side(N("cols"), 20) * (font.advance \div 64), Side(N("rows"), 2) * (font.line \div 64), FALSE)
+       [] WebIsHtml(g.s, node, {N("textarea")}) -> Sized((Side(N("cols"), 20) \div 64) * (((font.advance + 32) \div 64) * 64), Side(N("rows"), 2) * (font.line \div 64), FALSE)
        [] WebIsHtml(g.s, node, {N("meter")}) -> Sized(5 * font.size, font.size, FALSE)
        [] WebIsHtml(g.s, node, GateNames \cup CaptureButtons) -> Sized(LayoutMax(12 * font.advance, 64), font.line, FALSE)
        [] WebIsHtml(g.s, node, {N("progress")}) -> Sized(10 * font.size, font.size, FALSE)
        [] WebIsHtml(g.s, node, {N("audio")}) -> Zoomed(64 * 300, 64 * 54, FALSE)
        [] type = N("image") /\ image # Absent -> Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), TRUE)
        [] type \in {N("checkbox"), N("radio")} -> Zoomed(64 * 13, 64 * 13, FALSE)
-       [] OTHER -> Sized(20 * font.advance, font.line, FALSE)
+       [] type \in LayoutSizedTypes -> LET size == Side(N("size"), 20) \div 64 IN Sized(LayoutCharacters(font, IF size = 0 THEN 20 ELSE size), font.line, FALSE)
+       [] OTHER -> Sized(LayoutCharacters(font, 20), font.line, FALSE)
 
 \* The least and most content widths of a box, from its content without its own size (CSS 2 §10.3.5).
 LayoutSpan(g, box) ==
@@ -740,7 +748,16 @@ LayoutAlone(g, given, w, h) ==
       placed == LayoutPlace(g, box, left, top, size, LayoutBlockHeight(g, box, edges, size, h), <<>>, w)
       moved == LayoutMoved(box, placed, w, h)
   IN IF RubyIsGroup(given) THEN RubyAlone(g, given, h) ELSE [frags |-> moved.frags, pending |-> moved.pending, w |-> left + size + LayoutInset(edges, 2) + LayoutInset(edges, 4) + LayoutOr(edges.margin[2], 0), h |-> placed.bottom + LayoutOr(edges.margin[3], 0),
-      base |-> IF LayoutIsTable(box) \/ LayoutIsFlex(box) \/ LayoutIsGrid(box) THEN placed.first ELSE IF LayoutIsScroller(g, box) /\ LayoutScrollsOn(box.v, 2) THEN Absent ELSE placed.last]
+      base |-> IF LayoutIsTable(box) \/ LayoutIsFlex(box) \/ LayoutIsGrid(box) THEN placed.first ELSE IF box.display = N("embedded") THEN LayoutControlBase(g, box, edges, placed.bottom) ELSE IF LayoutIsScroller(g, box) /\ LayoutScrollsOn(box.v, 2) THEN Absent ELSE placed.last]
+\* The baseline of a control's text, which is in its middle, and the bottom of a checkbox's border. HTML leaves both to the host.
+LayoutControlBase(g, box, edges, bottom) ==
+  LET type == IF WebIsHtml(g.s, box.node, {N("input")}) THEN WebInputType(g.s, box.node) ELSE <<>>
+      font == LayoutFont(box.v)
+      isText == type \in LayoutSizedTypes \cup {N("number")} \/ WebIsHtml(g.s, box.node, {N("select")})
+      inner == LayoutBlockHeight(g, box, edges, 0, Absent)
+      tall == IF inner = Absent THEN font.line ELSE inner
+  IN IF type \in {N("checkbox"), N("radio")} THEN bottom ELSE IF ~isText THEN Absent
+     ELSE bottom - edges.border[3] - edges.padding[3] - tall + (tall - font.line) \div 2 + font.ascent + LayoutHeadroom(font)
 LayoutFloat(g, acc, kid, x, y, w, h) ==
   LET alone == LayoutAlone(g, kid, w, h)
       side == IF kid.v[N("float")] \in {N("left"), IF kid.v[N("direction")] = N("rtl") THEN N("inline-end") ELSE N("inline-start")} THEN "left" ELSE "right"

@@ -1,18 +1,27 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { inflateSync } from "node:zlib";
 import { chromium } from "playwright-core";
 import type { Page, Route } from "playwright-core";
 import { CONFORMANCE_DIRECTORY, getOption, listFiles, writeLines } from "./corpora";
 import { getModelFont } from "./model-font";
-import { getOrigin, OWN_PAGES, readResource, root } from "./wpt-files";
+import { ScriptUsageError } from "./errors";
+import {
+  APPS_DIRECTORY,
+  createPictureReader,
+  getOrigin,
+  OWN_PAGES,
+  readResource,
+  root,
+} from "./wpt-files";
 import {
   getObservedId,
   getObservedMarkup,
   type Observation,
   type ObservedReport,
 } from "./web-observer";
-import { HEIGHT, paintSketch, WIDTH, type Picture } from "./wpt-painter";
+import { HEIGHT, paintSketch, WIDTH, type Canvas } from "./wpt-painter";
+import { decodePng } from "./wpt-images";
 import { isReftest } from "./wpt-reftests";
 import { isRunnerWorker, runWorker, serveTests } from "./wpt-runner";
 
@@ -48,58 +57,17 @@ const explanations: Explanation[] = JSON.parse(
   readFileSync(join(CONFORMANCE_DIRECTORY, "chromium-divergences.json"), "utf8"),
 );
 
-const decodePng = (png: Buffer) => {
-  let offset = 8;
-  let channels = 4;
-  const parts: Buffer[] = [];
-  while (offset < png.length) {
-    const size = png.readUInt32BE(offset);
-    const kind = png.toString("latin1", offset + 4, offset + 8);
-    const data = png.subarray(offset + 8, offset + 8 + size);
-    if (kind === "IHDR") channels = data[9] === 6 ? 4 : 3;
-    if (kind === "IDAT") parts.push(data);
-    offset += size + 12;
-  }
-  const raw = inflateSync(Buffer.concat(parts));
-  const stride = WIDTH * channels;
-  const rows = new Uint8Array(stride * HEIGHT);
-  for (let row = 0; row < HEIGHT; row += 1) {
-    const filter = raw[row * (stride + 1)];
-    for (let index = 0; index < stride; index += 1) {
-      const spot = row * stride + index;
-      const left = index >= channels ? rows[spot - channels] : 0;
-      const above = row > 0 ? rows[spot - stride] : 0;
-      const corner = index >= channels && row > 0 ? rows[spot - stride - channels] : 0;
-      const estimate = left + above - corner;
-      const [offLeft, offAbove, offCorner] = [left, above, corner].map((value) =>
-        Math.abs(estimate - value),
-      );
-      const paeth =
-        offLeft <= offAbove && offLeft <= offCorner ? left : offAbove <= offCorner ? above : corner;
-      const guess = [0, left, above, (left + above) >> 1, paeth][filter];
-      rows[spot] = raw[row * (stride + 1) + 1 + index] + guess;
-    }
-  }
-  const pixels = new Uint8Array(WIDTH * HEIGHT * 3);
-  for (let spot = 0; spot < WIDTH * HEIGHT; spot += 1) {
-    for (let channel = 0; channel < 3; channel += 1) {
-      pixels[spot * 3 + channel] = rows[spot * channels + channel];
-    }
-  }
-  return pixels;
-};
-
-const isClose = (picture: Picture, spot: number, pixels: Uint8Array, other: number) => {
+const isClose = (picture: Canvas, spot: number, pixels: Uint8Array, other: number) => {
   const ink = picture.pixels[spot];
   if (ink < 0) return true;
   return (
-    Math.abs(((ink >> 16) & 255) - pixels[other * 3]) <= MOST_CHANNEL_DIFFERENCE &&
-    Math.abs(((ink >> 8) & 255) - pixels[other * 3 + 1]) <= MOST_CHANNEL_DIFFERENCE &&
-    Math.abs((ink & 255) - pixels[other * 3 + 2]) <= MOST_CHANNEL_DIFFERENCE
+    Math.abs(((ink >> 16) & 255) - pixels[other * 4]) <= MOST_CHANNEL_DIFFERENCE &&
+    Math.abs(((ink >> 8) & 255) - pixels[other * 4 + 1]) <= MOST_CHANNEL_DIFFERENCE &&
+    Math.abs((ink & 255) - pixels[other * 4 + 2]) <= MOST_CHANNEL_DIFFERENCE
   );
 };
 
-const isMatched = (picture: Picture, pixels: Uint8Array, column: number, row: number) => {
+const isMatched = (picture: Canvas, pixels: Uint8Array, column: number, row: number) => {
   const spot = row * WIDTH + column;
   if (isClose(picture, spot, pixels, spot)) return true;
   let isInBrowser = false;
@@ -118,7 +86,7 @@ const isMatched = (picture: Picture, pixels: Uint8Array, column: number, row: nu
 };
 
 const comparePictures = (sketch: string, pixels: Uint8Array): Difference[] => {
-  const picture = paintSketch(sketch, true);
+  const picture = paintSketch(sketch, createPictureReader(), true);
   let count = 0;
   let left = WIDTH;
   let top = HEIGHT;
@@ -141,7 +109,7 @@ const comparePictures = (sketch: string, pixels: Uint8Array): Difference[] => {
       kind: "pixels",
       at: `${left},${top} to ${right},${bottom}`,
       model: `${count} pixels, ${picture.pixels[spot].toString(16)} at the corner`,
-      browser: Buffer.from(pixels.subarray(spot * 3, spot * 3 + 3)).toString("hex"),
+      browser: Buffer.from(pixels.subarray(spot * 4, spot * 4 + 3)).toString("hex"),
     },
   ];
 };
@@ -246,7 +214,8 @@ const viewInBrowser = async (page: Page, id: string): Promise<BrowserView> => {
   await page.exposeFunction("getModelFont", () => getModelFont().toString("base64"));
   await page.exposeFunction("tlaUser", async (act: { name?: string }) => {
     const png = await page.screenshot({ type: "png" });
-    screenshots.set(act.name ?? "", decodePng(png));
+    const picture = decodePng(png);
+    if (picture !== undefined) screenshots.set(act.name ?? "", picture.octets);
     return "";
   });
   await page.route("**/*", (route) => answerRoute(route, id));
@@ -271,6 +240,23 @@ const getPages = (prefixes: readonly string[]) => {
   return prefixes.length === 0
     ? own
     : [...own, ...new Set(files)].filter((id) => prefixes.some((prefix) => id.startsWith(prefix)));
+};
+
+const buildApps = () => {
+  const directory = join(CONFORMANCE_DIRECTORY, "pages/apps");
+  const build = spawnSync(
+    "bun",
+    [
+      "build",
+      ...readdirSync(directory).map((name) => join(directory, name)),
+      "--target=browser",
+      '--define=process.env.NODE_ENV="production"',
+      "--outdir",
+      APPS_DIRECTORY,
+    ],
+    { stdio: ["ignore", "ignore", "inherit"] },
+  );
+  if (build.status !== 0) throw new ScriptUsageError("Bun can't bundle the pages' apps");
 };
 
 const reportPage = (record: PageRecord) => {
@@ -299,6 +285,7 @@ const runComparison = async () => {
   for (let start = 0; start < tests.length; start += MOST_OBSERVED) {
     queue.push(getObservedId(tests.slice(start, start + MOST_OBSERVED)));
   }
+  buildApps();
   const browser = await chromium.launch({ executablePath: getOption("--chromium") });
   const records: PageRecord[] = [];
   const addRecord = (record: PageRecord) => {

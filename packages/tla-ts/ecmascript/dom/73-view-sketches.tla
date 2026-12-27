@@ -3,7 +3,7 @@
 \* boxes that clip them, and their order. What only a renderer can draw is given by name, so that two pages can be compared.
 SketchKinds == {N("img"), N("canvas"), N("video"), N("audio"), N("iframe"), N("object"), N("embed"), N("input"), N("select"), N("textarea"), N("meter"), N("progress")}
 SketchShapes == {N("rect"), N("circle"), N("ellipse"), N("line"), N("polyline"), N("polygon"), N("path")}
-SketchFills == <<<<N("background-image"), N("none")>>, <<N("box-shadow"), N("none")>>, <<N("border-image-source"), N("none")>>, <<N("outline-style"), N("none")>>>>
+SketchFills == <<<<N("box-shadow"), N("none")>>, <<N("border-image-source"), N("none")>>, <<N("outline-style"), N("none")>>>>
 SketchCovers == <<<<N("filter"), N("none")>>, <<N("mask-image"), N("none")>>, <<N("mix-blend-mode"), N("normal")>>, <<N("backdrop-filter"), N("none")>>>>
 SketchList(items) == <<91>> \o JoinUnits(items, <<44>>) \o <<93>>
 SketchNumbers(items) == SketchList([i \in DOMAIN items |-> CssNumberText(items[i])] \o <<>>)
@@ -60,8 +60,13 @@ SketchFrag(got, at) ==
       Sides(kind, end) == SketchList([i \in 1..4 |-> QuoteJSONString(Value(kind \o LayoutSides[i] \o end))] \o <<>>)
       name == O(s, element).slots.local
       source == IF name = N("img") THEN ImageOf(s, element).current.url ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
+      isPicture == name \in {N("img"), N("canvas")} /\ node.type # "pseudo"
       drawn == CASE node.type = "pseudo" -> <<>> [] isShape -> IF name \in SketchShapes \cup {N("svg"), <<103>>} /\ (Value(N("stroke")) = N("none") \/ name \notin SketchShapes) THEN <<>> ELSE name \o <<58>> \o Value(N("fill")) \o Value(N("stroke"))
-                 [] name \in SketchKinds -> name \o <<58>> \o source [] OTHER -> <<>>
+                 [] name \in SketchKinds /\ ~isPicture -> name \o <<58>> \o source [] OTHER -> <<>>
+      Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
+      picture == IF isShape \/ isText \/ ~isPicture THEN N("null") ELSE Texts(<<<<N("source"), IF name = N("img") THEN source ELSE CanvasUrl(s, element)>>, <<N("fit"), Value(N("object-fit"))>>, <<N("position"), Value(N("object-position"))>>>>)
+      backdrop == IF isShape \/ isText THEN N("null") ELSE IF Value(N("background-image")) = N("none") THEN N("null")
+                  ELSE Texts(<<<<N("images"), Value(N("background-image"))>>, <<N("across"), Value(N("background-position-x"))>>, <<N("down"), Value(N("background-position-y"))>>, <<N("sizes"), Value(N("background-size"))>>, <<N("repeats"), Value(N("background-repeat"))>>, <<N("origins"), Value(N("background-origin"))>>>>)
       isCollapsed == Value(N("border-collapse")) = N("collapse") /\ Value(N("display")) \in {N("table"), N("inline-table"), N("table-cell")}
       fill == IF isShape THEN IF name \in SketchShapes THEN Value(N("fill")) ELSE N("transparent") ELSE Value(N("background-color"))
       place == IF frag.k = "box" /\ ~isShape THEN <<SketchNumbers([i \in 1..4 |-> LayoutNum(frag.border[i])] \o <<>>), SketchNumbers([i \in 1..4 |-> LayoutNum(frag.padding[i])] \o <<>>)>> ELSE IF frag.k = "inline" THEN <<SketchNumbers(Insets(N("border-"), N("-width"))), SketchNumbers(Insets(N("padding-"), <<>>))>> ELSE <<N("[0,0,0,0]"), N("[0,0,0,0]")>>
@@ -79,6 +84,7 @@ SketchFrag(got, at) ==
       told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(letters)>>, <<N("font"), QuoteJSONString(Value(N("font-size")) \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode))>>, <<N("line"), QuoteJSONString(Value(N("text-decoration-line")))>>>>
               ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE Value(N("background-clip")))>>, <<N("radii"), radii>>, <<N("outline"), outline>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
                 <<N("styles"), IF isShape THEN N("[\"none\",\"none\",\"none\",\"none\"]") ELSE Sides(N("border-"), N("-style"))>>, <<N("colors"), IF isShape THEN N("[\"\",\"\",\"\",\"\"]") ELSE Sides(N("border-"), N("-color"))>>,
+                <<N("backdrop"), backdrop>>, <<N("content"), picture>>,
                 <<N("rest"), QuoteJSONString((IF isShape THEN <<>> ELSE SketchUnusual(got, node, SketchFills) \o SketchCurves(got, node)) \o (IF isCollapsed THEN N("collapsed;") ELSE <<>>) \o drawn)>>>>
   IN IF frag.k = "marker" \/ Value(N("visibility")) # N("visible") \/ Value(N("display")) \in {N("table-column"), N("table-column-group")} \/ (IF isText THEN frag.isShut \/ letters = <<>> ELSE FALSE) THEN <<>>
      ELSE <<<<123>> \o JoinUnits([i \in DOMAIN (common \o told) |-> <<34>> \o (common \o told)[i][1] \o <<34, 58>> \o (common \o told)[i][2]] \o <<>>, <<44>>) \o <<125>>>>

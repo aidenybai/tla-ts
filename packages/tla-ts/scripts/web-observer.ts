@@ -125,9 +125,12 @@ const act = async (view, log) => {
     style.textContent = ":where(html, input, button, select, textarea, code, kbd, samp, tt, pre) { font-family: ModelDefault }";
     doc.documentElement.append(style);
     if (window.getModelFont !== undefined) {
-      const face = new view.FontFace("ModelDefault", Uint8Array.from(atob(await getModelFont()), (letter) => letter.charCodeAt(0)));
-      doc.fonts.add(face);
-      await face.load();
+      const bytes = Uint8Array.from(atob(await getModelFont()), (letter) => letter.charCodeAt(0));
+      for (const style of ["normal", "italic"]) {
+        const face = new view.FontFace("ModelDefault", bytes, { style, weight: "1 1000" });
+        doc.fonts.add(face);
+        await face.load();
+      }
     }
     await doc.fonts.ready;
     await draw();

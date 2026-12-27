@@ -5,7 +5,7 @@ LayoutGap(v, name, base) == LayoutOr(LayoutLength(name, v[name], LayoutOr(base, 
 FlexNumber(text) == StrToNum(text)
 \* The kids that are items, with each run of text in an anonymous block (§4). Those that are positioned come apart.
 FlexKids(box) ==
-  LET Close(run) == IF \A i \in DOMAIN run : LayoutIsBlank(run[i]) THEN <<>> ELSE <<[k |-> "block", node |-> Null, v |-> LayoutBare @@ box.v, kids |-> run, flow |-> "flow", display |-> N("anonymous")]>>
+  LET Close(run) == IF \A i \in DOMAIN run : LayoutIsAllSpace(run[i]) THEN <<>> ELSE <<[k |-> "block", node |-> Null, v |-> LayoutBare @@ box.v, kids |-> run, flow |-> "flow", display |-> N("anonymous")]>>
       done == WebFold(LAMBDA acc, kid : IF kid.k = "text" THEN [acc EXCEPT !.run = Append(@, kid)] ELSE [out |-> acc.out \o Close(acc.run) \o <<kid>>, run |-> <<>>], [out |-> <<>>, run |-> <<>>], box.kids)
       all == done.out \o Close(done.run)
       Order(kid) == IF kid.node = Null \/ kid.k # "block" THEN 0 ELSE WebParseInteger(kid.v[N("order")]).i
@@ -245,4 +245,14 @@ FlexSpan(g, box) ==
       gaps == gap * LayoutMax(Len(items) - 1, 0)
       Most(k) == WebFold(LAMBDA acc, span : LayoutMax(acc, span[k]), 0, spans)
       Whole(k) == LayoutSum([i \in DOMAIN spans |-> spans[i][k]] \o <<>>) + gaps
-  IN IF ~isRow THEN <<Most(1), Most(2)>> ELSE <<IF isWrapped THEN Most(1) ELSE Whole(1), Whole(2)>>
+      \* Columns that wrap are laid out to add up their widths, where the box has a height of its own (§9.9.2).
+      edges == LayoutEdges(box.v, 0)
+      extra == FlexExtra(edges)[2]
+      asked == LayoutSize(box.v, N("height"), Absent, extra)
+      limit == LayoutSize(box.v, N("max-height"), Absent, extra)
+      tall == IF asked = Absent THEN limit ELSE IF limit = Absent THEN asked ELSE LayoutMin(asked, limit)
+      Across(room) ==
+        LET lines == FlexLines([i \in DOMAIN items |-> FlexItem(g, box, items[i], 2, <<room, tall>>)] \o <<>>, TRUE, tall, LayoutGap(box.v, N("row-gap"), tall))
+            Wide(line) == WebFold(LAMBDA acc, item : LayoutMax(acc, FlexWide(g, box, item.box, item.edges, <<room, tall>>) + FlexExtra(item.edges)[1] + FlexSpace(FlexMargins(item.edges, 1))), 0, line)
+        IN LayoutSum([i \in DOMAIN lines |-> Wide(lines[i])] \o <<>>) + gap * LayoutMax(Len(lines) - 1, 0)
+  IN IF ~isRow THEN IF isWrapped /\ tall # Absent THEN <<Across(0), Across(Absent)>> ELSE <<Most(1), Most(2)>> ELSE <<IF isWrapped THEN Most(1) ELSE Whole(1), Whole(2)>>

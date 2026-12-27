@@ -1,6 +1,6 @@
 import { dirname } from "node:path";
 import { compareSketches, type Comparison } from "./wpt-painter";
-import { getOrigin, readSource, isDocument } from "./wpt-files";
+import { getOrigin, readSource, isDocument, createPictureReader } from "./wpt-files";
 
 export interface Subtest {
   name: string;
@@ -129,9 +129,10 @@ export const comparePair = (id: string, sketches: Record<string, string>): Subte
   const own = sketches[`/${id}`];
   if (own === "") return { name, status: 2, message: "the test is still waiting" };
   const fuzz = getFuzz(id);
+  const readPicture = createPictureReader();
   const pairs = getReferences(id).map((reference) => ({
     isMatch: reference.isMatch,
-    comparison: compareSketches(own, sketches[reference.url]),
+    comparison: compareSketches(own, sketches[reference.url], readPicture),
   }));
   const matches = pairs.filter((pair) => pair.isMatch);
   const isGood =

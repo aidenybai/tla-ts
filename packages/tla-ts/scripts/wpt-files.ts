@@ -9,6 +9,9 @@ import { foldNames } from "../src/typescript/spec/library";
 import type { Page, PageResource } from "../src/typescript/spec/page";
 import { CONFORMANCE_DIRECTORY, CORPORA_DIRECTORY, getOption } from "./corpora";
 import { ScriptUsageError } from "./errors";
+import { decodePng } from "./wpt-images";
+import type { Picture } from "./wpt-images";
+import type { ReadPicture } from "./wpt-painter";
 
 export const getOrigin = (id: string) =>
   /\.https\.|\.any\.serviceworker/.test(id)
@@ -86,10 +89,15 @@ add_completion_callback(function(tests, status) {
 `;
 export const OWN_PAGES = "__pages/";
 
-const getFilePath = (path: string) =>
-  path.startsWith(OWN_PAGES)
+const OWN_APPS = `${OWN_PAGES}apps/`;
+export const APPS_DIRECTORY = join(import.meta.dirname, "apps");
+
+const getFilePath = (path: string) => {
+  if (path.startsWith(OWN_APPS)) return join(APPS_DIRECTORY, path.slice(OWN_APPS.length));
+  return path.startsWith(OWN_PAGES)
     ? join(CONFORMANCE_DIRECTORY, "pages", path.slice(OWN_PAGES.length))
     : join(root, REWRITES.get(path) ?? path);
+};
 
 export const root = getOption("--wpt") ?? join(CORPORA_DIRECTORY, "wpt");
 if (!existsSync(join(root, "resources/testharness.js"))) {
@@ -153,6 +161,26 @@ const getSubstitution = (expression: string, url: URL | undefined, path: string,
 };
 
 const readBytes = (path: string) => readFileSync(getFilePath(path));
+
+export const createPictureReader = (): ReadPicture => {
+  const read = new Map<string, Picture | undefined>();
+  const getBytes = (url: string) => {
+    const data = /^data:([^,]*),(.*)$/s.exec(url);
+    if (data !== null) {
+      const body = decodeURIComponent(data[2]);
+      return Buffer.from(body, data[1].endsWith(";base64") ? "base64" : "latin1");
+    }
+    const path = URL.canParse(url) ? decodeURIComponent(new URL(url).pathname.slice(1)) : "";
+    return path.endsWith(".png") && existsSync(getFilePath(path)) ? readBytes(path) : undefined;
+  };
+  return (url) => {
+    if (!read.has(url)) {
+      const bytes = getBytes(url);
+      read.set(url, bytes && decodePng(bytes));
+    }
+    return read.get(url);
+  };
+};
 
 const substitute = (source: Buffer, path: string, url?: URL) => {
   if (!/\.sub\./.test(path)) return source;

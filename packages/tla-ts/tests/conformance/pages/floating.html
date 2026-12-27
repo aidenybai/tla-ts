@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Floating UI</title>
+    <script src="observe.js"></script>
+    <style>
+      body {
+        margin: 0;
+        height: 900px;
+      }
+      #pane {
+        position: relative;
+        width: 300px;
+        height: 200px;
+        margin: 40px;
+        overflow: auto;
+        border: 2px solid #888;
+      }
+      #inner {
+        width: 600px;
+        height: 500px;
+      }
+      .anchor {
+        position: absolute;
+        width: 80px;
+        height: 24px;
+        padding: 0;
+        border: 0;
+        background: #69c;
+      }
+      .tip {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: max-content;
+        background: #222;
+        color: #fff;
+        padding: 6px;
+        font-size: 14px;
+      }
+      .arrow {
+        position: absolute;
+        width: 8px;
+        height: 8px;
+        background: #f80;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="pane"><div id="inner"></div></div>
+    <script src="apps/floating.js"></script>
+  </body>
+</html>

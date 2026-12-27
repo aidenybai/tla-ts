@@ -144,10 +144,10 @@ CanvasFile(image) ==
       Words(p) == LET c == CanvasStraight(p) IN Word(c[1]) \o Word(c[2]) \o Word(c[3]) \o Word(p[4])
   IN PngEncode([width |-> image.width, height |-> image.height, space |-> image.space, bits |-> IF isDeep THEN 16 ELSE 8,
                 octets |-> IF isDeep THEN FoldLeftSeq([i \in DOMAIN pixels |-> Words(pixels[i])] \o <<>>) ELSE CanvasBytes(pixels, N("rgba-unorm8"))])
-HTMLCanvasElement_toDataURL(s, this, a) ==
-  LET own == CanvasOf(s, this)
-      isNone == own.image.width = 0 \/ own.image.height = 0
-  IN IF ~own.isClean THEN WebThrow(s, "SecurityError") ELSE Ok(s, Str(IF isNone THEN N("data:,") ELSE N("data:image/png;base64,") \o EncodeBase64(CanvasFile(own.image), 1, Base64Digits, FALSE)))
+CanvasUrl(s, canvas) ==
+  LET image == CanvasOf(s, canvas).image
+  IN IF image.width = 0 \/ image.height = 0 THEN N("data:,") ELSE N("data:image/png;base64,") \o EncodeBase64(CanvasFile(image), 1, Base64Digits, FALSE)
+HTMLCanvasElement_toDataURL(s, this, a) == IF ~CanvasOf(s, this).isClean THEN WebThrow(s, "SecurityError") ELSE Ok(s, Str(CanvasUrl(s, this)))
 CanvasTask(s, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "canvas"] @@ task).s
 HTMLCanvasElement_toBlob(s, this, a) ==
   LET own == CanvasOf(s, this)

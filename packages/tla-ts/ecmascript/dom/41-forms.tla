@@ -641,7 +641,7 @@ WebActivateLabel(s, label, event) ==
   LET control == WebLabeled(s, label)
       target == O(s, event).slots.target
   IN IF control = Null \/ (WebIsNode(s, target) /\ WebIsInteractive(s, target, label)) \/ WebIsDisabled(s, control) THEN s
-     ELSE WebClick(IF O(s, event).slots.isTrusted /\ UserOf(s).clicked # Absent /\ WebFocusArea(s, control) # Null THEN WebFocusOn(s, control, <<<<>>>>).s ELSE s, control, TRUE)
+     ELSE WebClick(IF WebFocusArea(s, control) # Null THEN WebFocusOn(s, control, <<<<>>>>).s ELSE s, control, TRUE)
 WebActivateSummary(s, summary) ==
   LET details == O(s, summary).slots.parent IN
   IF \/ details = Null \/ ~WebIsHtml(s, details, {N("details")}) \/ WebHtmlFrom(s, O(s, details).slots.first, {N("summary")}) # summary THEN s

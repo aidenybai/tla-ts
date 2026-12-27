@@ -909,7 +909,7 @@ CssResolved(s, cx, target, given, got) ==
       isReplaced == target.pseudo = <<>> /\ (IF isImage THEN ImageNatural(s, target.node) # Absent ELSE IF target.pseudo = <<>> THEN WebIsHtml(s, target.node, LayoutEmbedded) /\ ~EmbedIsPlain(s, target.node) ELSE FALSE)
       isFramed == IF target.pseudo # <<>> THEN FALSE ELSE WebIsHtml(s, target.node, {N("fieldset"), N("legend")}) /\ ViewIsBlock(got)
       isPlain == (isFixed /\ (~isSize \/ isKept)) \/ (isInset /\ position = N("static")) \/ (isSize /\ display = N("inline") /\ ~isReplaced /\ ~isFramed)
-      isKeptAuto == CssHasBox(s, cx, target) /\ display # N("contents") /\ (isItem \/ CssComputed(s, cx, target, N("aspect-ratio")) # N("auto"))
+      isKeptAuto == CssHasBox(s, cx, target) /\ display # N("contents") /\ ((isItem /\ position \notin {N("absolute"), N("fixed")}) \/ CssComputed(s, cx, target, N("aspect-ratio")) # N("auto"))
       box == IF name = N("transform") /\ text # N("none") /\ CssHasBox(s, cx, target) /\ target.pseudo = <<>> THEN got.own ELSE <<>>
   IN CASE name = N("transform") /\ text # N("none") -> IF box = <<>> THEN MatrixText(MatrixFlattened(LayoutMatrix(text, 0, 0))) ELSE MatrixText(MatrixFlattened(LayoutMatrix(text, box[1].w, box[1].h)))
        [] name \in {N("min-width"), N("min-height")} /\ text = N("auto") -> IF isKeptAuto THEN text ELSE N("0px")

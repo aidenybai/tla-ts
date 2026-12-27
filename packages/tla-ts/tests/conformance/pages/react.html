@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>React</title>
+    <script src="observe.js"></script>
+    <style>
+      #root {
+        width: 480px;
+        margin: 16px auto;
+      }
+      .tabs {
+        display: flex;
+        gap: 8px;
+        border-bottom: 2px solid #ccc;
+      }
+      .tabs button {
+        border: 0;
+        padding: 6px 12px;
+        background: #eee;
+      }
+      .tabs button[aria-selected="true"] {
+        background: #246;
+        color: #fff;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 24px 1fr auto;
+        gap: 8px;
+        padding: 4px 0;
+      }
+      .note {
+        position: fixed;
+        right: 8px;
+        bottom: 8px;
+        padding: 8px;
+        background: #264;
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script src="apps/react.js"></script>
+  </body>
+</html>

@@ -572,6 +572,12 @@ table[rules="all" i] > tfoot > tr > th {
 }
 
 input,
+select,
+button,
+textarea {
+  font: 13.3333px sans-serif;
+}
+input,
 button,
 textarea {
   letter-spacing: initial;
@@ -667,6 +673,9 @@ input:is(
 }
 input:is([type="checkbox" i], [type="radio" i]) {
   margin: 3px 3px 3px 4px;
+}
+input[type="radio" i] {
+  margin: 3px 3px 0 5px;
 }
 button,
 ::file-selector-button,

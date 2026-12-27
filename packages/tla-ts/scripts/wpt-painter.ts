@@ -1,3 +1,6 @@
+import { getContent, getLayers } from "./wpt-images";
+import type { Backdrop, Layer, Picture } from "./wpt-images";
+
 interface Clip {
   quad: number[];
   size: number[];
@@ -29,6 +32,12 @@ interface TextRow extends SketchRow {
   line: string;
 }
 
+interface Content {
+  source: string;
+  fit: string;
+  position: string;
+}
+
 interface BoxRow extends SketchRow {
   kind: "root" | "body" | "box";
   fill: string;
@@ -39,8 +48,12 @@ interface BoxRow extends SketchRow {
   paddings: number[];
   styles: string[];
   colors: string[];
+  backdrop: Backdrop | null;
+  content: Content | null;
   rest: string;
 }
+
+export type ReadPicture = (url: string) => Picture | undefined;
 
 type Row = TextRow | BoxRow;
 
@@ -51,7 +64,7 @@ export type Comparison =
   | { kind: "different"; pixels: number; difference: number; pointX: number; pointY: number }
   | { kind: "unknown"; what: string };
 
-export interface Picture {
+export interface Canvas {
   pixels: Float64Array;
   unknown: Map<number, string>;
 }
@@ -88,15 +101,15 @@ const mixChannel = (top: number, below: number, alpha: number, unit: number) =>
     (Math.floor(top / unit) % 256) * alpha + (Math.floor(below / unit) % 256) * (1 - alpha),
   ) * unit;
 
-const putInk = (picture: Picture, spot: number, ink: number, alpha: number) => {
-  const below = picture.pixels[spot];
+const putInk = (canvas: Canvas, spot: number, ink: number, alpha: number) => {
+  const below = canvas.pixels[spot];
   if (alpha === 1) {
-    picture.pixels[spot] = ink;
+    canvas.pixels[spot] = ink;
     return;
   }
   if (alpha === 0) return;
   if (ink >= 0 && ink < FIRST_LETTER_INK && below >= 0 && below < FIRST_LETTER_INK) {
-    picture.pixels[spot] =
+    canvas.pixels[spot] =
       mixChannel(ink, below, alpha, 65_536) +
       mixChannel(ink, below, alpha, 256) +
       mixChannel(ink, below, alpha, 1);
@@ -104,17 +117,17 @@ const putInk = (picture: Picture, spot: number, ink: number, alpha: number) => {
   }
   const mixed = getHash(`${ink} ${below} ${alpha}`);
   if (ink >= 0 && below >= 0) {
-    picture.pixels[spot] = FIRST_LETTER_INK + mixed;
+    canvas.pixels[spot] = FIRST_LETTER_INK + mixed;
     return;
   }
-  const what = picture.unknown.get(ink) ?? picture.unknown.get(below) ?? "a mix of colors";
-  picture.pixels[spot] = -1 - mixed;
-  picture.unknown.set(-1 - mixed, what);
+  const what = canvas.unknown.get(ink) ?? canvas.unknown.get(below) ?? "a mix of colors";
+  canvas.pixels[spot] = -1 - mixed;
+  canvas.unknown.set(-1 - mixed, what);
 };
 
-const getUnknownInk = (picture: Picture, what: string, row: Row) => {
+const getUnknownInk = (canvas: Canvas, what: string, row: Row) => {
   const ink = -1 - getHash(`${what} ${row.quad.join(" ")}`);
-  picture.unknown.set(ink, what);
+  canvas.unknown.set(ink, what);
   return ink;
 };
 
@@ -200,14 +213,14 @@ const visitPixels = (row: Row, onPixel: (spot: number, across: number, down: num
   }
 };
 
-const getInk = (picture: Picture, color: Color, row: Row) =>
-  color.kind === "plain" ? color.value : getUnknownInk(picture, color.what, row);
+const getInk = (canvas: Canvas, color: Color, row: Row) =>
+  color.kind === "plain" ? color.value : getUnknownInk(canvas, color.what, row);
 
 const getAlpha = (color: Color, row: Row) => (color.kind === "plain" ? color.alpha : 1) * row.alpha;
 
 const NO_INK = new Set([" ", "\u00a0", "\u3000", "\u200b", "\u00ad", "\n", "\t", "\r"]);
 
-const paintText = (picture: Picture, row: TextRow, hasBoxLetters: boolean) => {
+const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean) => {
   const letters = [...row.letters].filter((letter) => !/[\u200b\u00ad]/.test(letter));
   const color = parseColor(row.color);
   const alpha = getAlpha(color, row);
@@ -215,13 +228,14 @@ const paintText = (picture: Picture, row: TextRow, hasBoxLetters: boolean) => {
   const advance = length / letters.length;
   const emSize = Number.parseFloat(row.font);
   if (row.line !== "none") {
-    const ink = getUnknownInk(picture, `text-decoration-line: ${row.line}`, row);
-    visitPixels(row, (spot) => putInk(picture, spot, ink, 1));
+    const ink = getUnknownInk(canvas, `text-decoration-line: ${row.line}`, row);
+    visitPixels(row, (spot) => putInk(canvas, spot, ink, 1));
     return;
   }
+  const isBlank = (spot: number) => color.kind === "plain" && canvas.pixels[spot] === color.value;
   const inks = letters.map((letter, index) =>
     row.isAhem || hasBoxLetters
-      ? getInk(picture, color, row)
+      ? getInk(canvas, color, row)
       : FIRST_LETTER_INK +
         getHash(`${letter} ${row.font} ${row.color} ${row.quad.join(" ")} ${index * advance}`),
   );
@@ -236,15 +250,45 @@ const paintText = (picture: Picture, row: TextRow, hasBoxLetters: boolean) => {
       if (letter === "p" && from < emSize * 0.8) return;
       if (letter === "\u00c9" && from >= emSize * 0.8) return;
     }
-    putInk(picture, spot, inks[index], alpha);
+    if (!isBlank(spot)) putInk(canvas, spot, inks[index], alpha);
   });
 };
 
-const getInsets = (row: BoxRow) => {
-  if (row.area === "border-box") return [0, 0, 0, 0];
+const getInsets = (row: BoxRow, area: string) => {
+  if (area === "border-box") return [0, 0, 0, 0];
   return row.borders.map(
-    (border, side) => border + (row.area === "content-box" ? row.paddings[side] : 0),
+    (border, side) => border + (area === "content-box" ? row.paddings[side] : 0),
   );
+};
+
+const getImages = (row: BoxRow, readPicture: ReadPicture): Layer[] | string => {
+  const layers = row.backdrop === null ? [] : getLayers(row.backdrop, readPicture);
+  if (layers === undefined) return `background-image:${row.backdrop?.images}`;
+  return layers;
+};
+
+const getOwnContent = (row: BoxRow, readPicture: ReadPicture): Layer | string | undefined => {
+  if (row.content === null) return undefined;
+  const picture = readPicture(row.content.source);
+  const content = picture && getContent(picture, row.content.fit, row.content.position);
+  return content ?? `a picture: ${row.content.source.slice(0, 80)}`;
+};
+
+const paintLayer = (
+  canvas: Canvas,
+  row: BoxRow,
+  layer: Layer,
+  spot: number,
+  across: number,
+  down: number,
+) => {
+  const insets = getInsets(row, layer.origin);
+  const area = {
+    width: row.size[0] - insets[1] - insets[3],
+    height: row.size[1] - insets[0] - insets[2],
+  };
+  const shade = layer.getShade(area, across - insets[3], down - insets[0]);
+  if (shade !== undefined) putInk(canvas, spot, shade.value, shade.alpha * row.alpha);
 };
 
 const getInnerRadii = (radii: readonly number[], insets: readonly number[]) =>
@@ -267,30 +311,42 @@ const isWithinInsets = (
     radii,
   );
 
-const paintBox = (picture: Picture, row: BoxRow, hasFill: boolean) => {
+const paintBox = (canvas: Canvas, row: BoxRow, hasFill: boolean, readPicture: ReadPicture) => {
   const fill = parseColor(row.fill, row.color);
-  const fillInk = getInk(picture, fill, row);
+  const fillInk = getInk(canvas, fill, row);
   const fillAlpha = hasFill ? getAlpha(fill, row) : 0;
-  const insets = getInsets(row);
+  const insets = getInsets(row, row.area);
+  const inner = getInsets(row, "content-box");
+  const images = getImages(row, readPicture);
+  const content = getOwnContent(row, readPicture);
   const areaRadii = getInnerRadii(row.radii, insets);
+  const innerRadii = getInnerRadii(row.radii, inner);
   const paddingRadii = getInnerRadii(row.radii, row.borders);
   const sides = row.colors.map((text) => parseColor(text, row.color));
   const inks = sides.map((side, index) =>
     row.styles[index] === "solid"
-      ? getInk(picture, side, row)
-      : getUnknownInk(picture, `border-style: ${row.styles[index]}`, row),
+      ? getInk(canvas, side, row)
+      : getUnknownInk(canvas, `border-style: ${row.styles[index]}`, row),
   );
   const hasBorder = row.borders.some((border) => border > 0);
-  const restInk = row.rest === "" ? undefined : getUnknownInk(picture, row.rest, row);
-  if (fillAlpha === 0 && !hasBorder && restInk === undefined) return;
+  const rest = [row.rest, images, content].find((one) => typeof one === "string" && one !== "");
+  const restInk = typeof rest === "string" ? getUnknownInk(canvas, rest, row) : undefined;
+  const layers = typeof images === "string" ? [] : images;
+  if (fillAlpha === 0 && !hasBorder && restInk === undefined && !row.backdrop && !content) return;
   visitPixels(row, (spot, across, down) => {
     if (restInk !== undefined) {
-      putInk(picture, spot, restInk, 1);
+      putInk(canvas, spot, restInk, 1);
       return;
     }
     const gaps = getGaps(row, { across, down });
     if (!isInCorners(gaps, row.radii)) return;
-    if (isWithinInsets(gaps, insets, areaRadii)) putInk(picture, spot, fillInk, fillAlpha);
+    if (isWithinInsets(gaps, insets, areaRadii)) {
+      putInk(canvas, spot, fillInk, fillAlpha);
+      for (const layer of layers) paintLayer(canvas, row, layer, spot, across, down);
+    }
+    if (typeof content === "object" && isWithinInsets(gaps, inner, innerRadii)) {
+      paintLayer(canvas, row, content, spot, across, down);
+    }
     if (!hasBorder || isWithinInsets(gaps, row.borders, paddingRadii)) return;
     let nearest = 0;
     let share = Number.POSITIVE_INFINITY;
@@ -304,7 +360,7 @@ const paintBox = (picture: Picture, row: BoxRow, hasFill: boolean) => {
         share = part;
       }
     }
-    putInk(picture, spot, inks[nearest], getAlpha(sides[nearest], row));
+    putInk(canvas, spot, inks[nearest], getAlpha(sides[nearest], row));
   });
 };
 
@@ -317,16 +373,20 @@ const compareKeys = (left: Row, right: Row) => {
 };
 
 const isPlain = (row: BoxRow) =>
-  parseColor(row.fill, row.color).kind === "plain" && row.rest === "";
+  parseColor(row.fill, row.color).kind === "plain" && row.rest === "" && row.backdrop === null;
 
 const isClear = (row: BoxRow) => {
   const fill = parseColor(row.fill, row.color);
   return isPlain(row) && fill.kind === "plain" && fill.alpha === 0;
 };
 
-export const paintSketch = (sketch: string, hasBoxLetters = false): Picture => {
+export const paintSketch = (
+  sketch: string,
+  readPicture: ReadPicture,
+  hasBoxLetters = false,
+): Canvas => {
   const rows: Row[] = JSON.parse(sketch);
-  const picture: Picture = {
+  const canvas: Canvas = {
     pixels: new Float64Array(WIDTH * HEIGHT).fill(WHITE),
     unknown: new Map(),
   };
@@ -336,19 +396,19 @@ export const paintSketch = (sketch: string, hasBoxLetters = false): Picture => {
     root === undefined || !isClear(root) ? root : boxes.find((row) => row.kind === "body");
   if (holder !== undefined) {
     const fill = parseColor(holder.fill, holder.color);
-    const ink = getInk(picture, fill, holder);
-    for (let spot = 0; spot < picture.pixels.length; spot += 1) {
-      putInk(picture, spot, ink, getAlpha(fill, holder));
+    const ink = getInk(canvas, fill, holder);
+    for (let spot = 0; spot < canvas.pixels.length; spot += 1) {
+      putInk(canvas, spot, ink, getAlpha(fill, holder));
     }
   }
   for (const row of rows.toSorted(compareKeys)) {
     if (row.cover !== "") {
-      const ink = getUnknownInk(picture, row.cover, row);
-      visitPixels(row, (spot) => putInk(picture, spot, ink, 1));
-    } else if (row.kind === "text") paintText(picture, row, hasBoxLetters);
-    else paintBox(picture, row, row !== holder);
+      const ink = getUnknownInk(canvas, row.cover, row);
+      visitPixels(row, (spot) => putInk(canvas, spot, ink, 1));
+    } else if (row.kind === "text") paintText(canvas, row, hasBoxLetters);
+    else paintBox(canvas, row, row !== holder, readPicture);
   }
-  return picture;
+  return canvas;
 };
 
 const getDifference = (ink: number, other: number) =>
@@ -360,9 +420,13 @@ const getDifference = (ink: number, other: number) =>
         ),
       );
 
-export const compareSketches = (test: string, reference: string): Comparison => {
-  const painted = paintSketch(test);
-  const wanted = paintSketch(reference);
+export const compareSketches = (
+  test: string,
+  reference: string,
+  readPicture: ReadPicture,
+): Comparison => {
+  const painted = paintSketch(test, readPicture);
+  const wanted = paintSketch(reference, readPicture);
   let count = 0;
   let first = 0;
   let difference = 0;

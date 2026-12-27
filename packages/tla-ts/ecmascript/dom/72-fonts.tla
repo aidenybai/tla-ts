@@ -141,7 +141,9 @@ FontRunWidth(font, units, first, end) ==
       rest == [i \in DOMAIN lying |-> units[lying[i]]] \o <<>>
   IN IF isPlain THEN FontFlatWidth(font, units, first, end) ELSE FontFlatWidth(font, rest, 1, Len(rest) + 1) + (end - first - Len(rest)) * (font.ascent + font.descent)
 FontFlatWidth(font, units, first, end) ==
-  IF font.faces = <<>> THEN LayoutGlyphs(units, first, end) * font.advance ELSE FontWide(font.faces, font.size, WebCodePoints(SubSeq(units, first, end - 1)))
+  IF font.faces = <<>> THEN
+    LET count == LayoutGlyphs(units, first, end) IN IF font.exact = Absent THEN count * font.advance ELSE 0 - LayoutUnits(NumMul(NumFromInt(0 - count), font.exact))
+  ELSE FontWide(font.faces, font.size, WebCodePoints(SubSeq(units, first, end - 1)))
 
 \* Faces. A FontFace's slots are the descriptors' values, or rule for the one of a style rule, whose descriptors they are, and src, bytes, status,
 \* font, and capability, the promise of [[FontStatusPromise]].
