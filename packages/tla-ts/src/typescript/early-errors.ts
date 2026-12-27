@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { isStackOverflow, TlaTypeScriptError } from "../errors";
 import { splitNodeLines } from "../paths";
+import { isErrorNamed } from "../realm-checks";
 import { hasUseStrict, isStrictScope } from "./spec/eval-code";
 import { getV8SyntaxError } from "./v8-syntax/parser";
 
@@ -148,7 +149,7 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
       new vm.Script(sourceFile.text, { filename: sourceFile.fileName });
       return { error: undefined };
     } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error;
+      if (!isErrorNamed(error, "SyntaxError")) throw error;
       const line = /:(\d+)$/.exec(error.stack?.split("\n")[0] ?? "")?.[1];
       return { error: { message: error.message, line: Number(line ?? 1), arrow: undefined } };
     }
@@ -464,7 +465,7 @@ const compileCommonJs = (vm: typeof import("node:vm"), fileName: string, code: s
     vm.compileFunction(code, COMMON_JS_PARAMETERS, { filename: fileName });
     return undefined;
   } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
+    if (!isErrorNamed(error, "SyntaxError")) throw error;
     return error;
   }
 };

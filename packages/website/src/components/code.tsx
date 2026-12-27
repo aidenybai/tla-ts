@@ -66,8 +66,7 @@ const CodeRoot = (props: RootProps) => {
   const lines = props.source.lines;
   const rows = useMemo(
     () =>
-      props.rows ??
-      lines.map((tokens, index): OutputRow => ({ kind: "line", number: index + 1, tokens })),
+      props.rows ?? lines.map((_tokens, index): OutputRow => ({ kind: "line", number: index + 1 })),
     [props.rows, lines],
   );
   const isMultiline = lines.length > 1;
@@ -141,7 +140,7 @@ const CodeContent = () => {
     return (
       <CodeLine
         key={row.number}
-        tokens={row.tokens}
+        tokens={code.source.lines[row.number - 1]}
         number={row.number}
         isNumberHidden
         marks={marks}
