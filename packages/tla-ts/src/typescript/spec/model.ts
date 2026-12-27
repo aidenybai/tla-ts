@@ -3,6 +3,7 @@ import type { Bound, Definition, Expression, QuantifierExpression } from "../../
 import { parseConfig } from "../../config";
 import { parseModule } from "../../parser";
 import { TlaTakenNameError, TlaTypeScriptError } from "../../errors";
+import { MODULE_LOAD } from "../../runtime";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
 import {
@@ -108,6 +109,8 @@ interface JsTlaModel extends JsTlaSpec {
   frame: string;
   exportTables: ReadonlyMap<string, number>;
   shownNames: ReadonlyMap<string, string>;
+  isStateless: boolean;
+  callNames: ReadonlyMap<string, string>;
   stateVariables: readonly string[];
   hasView: boolean;
   isLowered: boolean;
@@ -181,6 +184,9 @@ ModelAwait(r) ==
   IF ~IsPromise(r.s, Val(r)) THEN ModelSettle(r) ELSE
   LET t == ModelSettle([r EXCEPT !.s = SetSlots(r.s, Val(r), [isHandled |-> TRUE])]) IN
   IF IsAbrupt(t) \/ Slots(t.s, Val(r)).state # "rejected" THEN t ELSE ThrowValue(t.s, Slots(t.s, Val(r)).result)
+\* ModelAwait of a call r, which leaves its jobs and tasks where it throws too, as Node runs them
+\* once the caller catches the error.
+CallSettled(r) == IF ~IsAbrupt(r) THEN ModelAwait(r) ELSE IF IsExiting(r.s) THEN r ELSE ModelSettle(r)
 \* A call of the function that the module's binding Head(path) holds at the properties Tail(path),
 \* as Node calls ns.f(...) with ns as its this, or, where isNew, a new of it, and the jobs and
 \* tasks it leaves.
@@ -190,7 +196,7 @@ PathCall(s, path, isNew, args) ==
   IN IF IsAbrupt(f) THEN f ELSE
   IF ~IsCallable(f.s, Val(f)) \/ (isNew /\ ~IsConstructor(f.s, Val(f))) THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(Head(path)) \o "'s constructor, which holds no function as the call reads it")
   ELSE LET r == IF isNew THEN Construct(f.s, Val(f), args, Val(f)) ELSE Call(f.s, Val(f), read.this, args) IN
-  NotExited(IF IsAbrupt(r) THEN r ELSE ModelAwait(ReadReturned(r)))
+  NotExited(CallSettled(ReadReturned(r)))
 \* A call of the function that name names, or, where helper names one of the module's bindings, a
 \* call of the function that it holds with that function and args, and the jobs and tasks it leaves,
 \* which may exit the process.
@@ -198,8 +204,7 @@ HelperCall(s, name, helper, args) ==
   LET f == CalledValue(s, name)
       g == IF IsAbrupt(f) \/ helper = <<>> THEN f ELSE BindingValue(f.s, helper)
   IN IF IsAbrupt(g) THEN g ELSE
-  LET r == Call(g.s, Val(g), Undefined, IF helper = <<>> THEN args ELSE <<Val(f)>> \o args) IN
-  IF IsAbrupt(r) THEN r ELSE ModelAwait(r)
+  CallSettled(Call(g.s, Val(g), Undefined, IF helper = <<>> THEN args ELSE <<Val(f)>> \o args))
 \* The driver's function that a call of name goes through: where name names a React component, a
 \* render of it with the props args, as react-dom/server's renderToString renders it, or, where it
 \* names a React hook, a render of a component that calls it with args, and <<>> for a plain call.
@@ -385,15 +390,15 @@ ReturnedOf(r, returns) ==
   IF r.c.type = "throw" \/ IsExiting(r.s) THEN "" ELSE LET v == IF returns.kind # "awaited" THEN <<Val(r)>> ELSE IF Slots(r.s, Val(r)).state = "fulfilled" THEN <<Slots(r.s, Val(r)).result>> ELSE <<>>
       t == IF returns.kind = "awaited" THEN returns.type ELSE returns
   IN IF v = <<>> \/ IsOfType(r.s, v[1], t) THEN "" ELSE ReturnedText(r.s, v[1]) \o StrayText(r.s, v[1], t, "")
-\* A call of name that an assumption checks: what it throws, as data rather than a failure, <<>>
-\* where it returns and the call's result where it throws, whose text ThrownText gives, whether it
-\* returns and changes what existed, and ReturnedOf it.
+StrayOf(s, name, args, returns) == ReturnedOf(ModelCall(s, name, args), returns)
+FlaggedOf(s, name, args, returns) == LET r == ModelCall(s, name, args) IN [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r), returned |-> ReturnedOf(r, returns) # ""]
+\* What a call of name that an assumption checks throws, <<r>> or <<>>, whether it returns and changes what existed, and ReturnedOf it.
 AssumedOf(s, name, args, returns) ==
   LET r == ModelCall(s, name, args) IN
   [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
    returned |-> ReturnedOf(r, returns)]
-\* AssumedOf of the arguments that c converts, [s, args], with them, which the later checks of
-\* functions of the same parameters' domains call with rather than converting them again.
+ConvertedFlaggedOf(c, name, returns) == LET outcome == FlaggedOf(c.s, name, c.args, returns) IN [thrown |-> outcome.thrown, changed |-> outcome.changed, returned |-> outcome.returned, converted |-> c]
+\* AssumedOf of the arguments that c converts, [s, args], with them, which later checks of the same domains call with.
 ConvertedAssumedOf(c, name, returns) ==
   LET outcome == AssumedOf(c.s, name, c.args, returns) IN
   [thrown |-> outcome.thrown, changed |-> outcome.changed, returned |-> outcome.returned, converted |-> c]
@@ -658,6 +663,11 @@ const getHeapSymmetricDefinitions = (symmetric: string[][]) => [
     .map((values) => `<<${values.map((value) => `Str(${getUnitsOf(value)})`).join(", ")}>>`)
     .join(", ")}>>`,
 ];
+
+interface ConvertedTable {
+  name: string;
+  convert: string;
+}
 
 interface StaticBlock {
   name: string | undefined;
@@ -1333,10 +1343,9 @@ const planModel = (
   const module = today.source;
   const config = parseConfig(today.config);
   const bindings = today.bindings;
-  const getBinding = (name: string) =>
-    getUnitsOf(
-      `${today.properties.has(name) ? "module.exports." : ""}${bindings.get(name) ?? name}`,
-    );
+  const getBoundText = (name: string) =>
+    `${today.properties.has(name) ? "module.exports." : ""}${bindings.get(name) ?? name}`;
+  const getBinding = (name: string) => getUnitsOf(getBoundText(name));
   const definitions = new Map<string, Definition>(
     module.definitions.map((definition) => [definition.name, definition]),
   );
@@ -3210,7 +3219,7 @@ const planModel = (
   for (const item of config.constraints) defineInvariant(item);
   const changes: string[] = [];
   const stops: string[] = [];
-  const convertedTables = new Map<string, string>();
+  const convertedTables = new Map<string, ConvertedTable>();
   const getConvertedTable = (domain: string, converter: string) => {
     const known = convertedTables.get(domain);
     if (known !== undefined) return known;
@@ -3219,10 +3228,11 @@ const planModel = (
       (operatorName) => `${operatorName}(x) == ${converter}(${getStepStart()}, x)`,
     );
     // TLC evaluates a function constructor's body at each application; TLCEval makes a table.
-    const table = define(
+    const name = define(
       "ConvertedTable",
       (operatorName) => `${operatorName} == TLCEval([x \\in ${domain} |-> ApplyTo(${convert}, x)])`,
     );
+    const table = { name, convert };
     convertedTables.set(domain, table);
     return table;
   };
@@ -3240,6 +3250,7 @@ const planModel = (
   }
   const convertingCalls = new Map<string, string>();
   const callTables = new Map<string, string>();
+  const strayTexts = new Map<string, string>();
   const exportTables = new ExportTables();
   const defineCalls = (name: string, bounds: Bound[], isSkippable: boolean) => {
     const defineTable = (domain: string, call: string) =>
@@ -3259,33 +3270,46 @@ const planModel = (
       const domains = domainNames.join(" \\X ");
       const table = getConvertedTable(domainNames[0], innerConverters[0]);
       const key = getDomainsKey(bounds);
+      const assumedOf = today.returns.has(name) ? "FlaggedOf" : "AssumedOf";
+      const getConverted = (first: string, values: string) =>
+        innerConverters.map((converter, index) =>
+          index === 0
+            ? `e1 == ${first}`
+            : `e${index + 1} == ${converter}(e${index}.s, ${values}[${index + 1}])`,
+        );
+      const args = `<<${bounds.map((_bound, index) => `e${index + 1}.v`).join(", ")}>>`;
+      if (today.returns.has(name)) {
+        // TLC prints ProgramCode's lines in a trace, so the call that a message shows takes no line.
+        strayTexts.set(
+          name,
+          `(LET v == CHOOSE v \\in r : TRUE ${getConverted(`ApplyTo(${table.convert}, ${bounds.length === 1 ? "v" : "v[1]"})`, "v").join(" ")} IN StrayOf(e${bounds.length}.s, ${getBinding(name)}, ${args}, ${getReturns(name)}))`,
+        );
+      }
       const converting = convertingCalls.get(key);
       if (converting !== undefined) {
         const check = define(
           "Check",
           (operatorName) =>
-            `${operatorName}(a) == AssumedOf(a[1].s, ${getBinding(name)}, a[1].args, ${getReturns(name)})`,
+            `${operatorName}(a) == ${assumedOf}(a[1].s, ${getBinding(name)}, a[1].args, ${getReturns(name)})`,
         );
         const calls = defineTable(domains, `ApplyTo(${check}, <<${converting}[v].converted>>)`);
         exportTables.addReader(converting, "call", calls);
         return calls;
       }
-      const converted = innerConverters.map((converter, index) =>
-        index === 0 ? "e1 == a[1]" : `e${index + 1} == ${converter}(e${index}.s, a[${index + 1}])`,
-      );
-      const args = `<<${bounds.map((_bound, index) => `e${index + 1}.v`).join(", ")}>>`;
       const isShared = (domainCounts.get(key) ?? 0) > 1;
       const check = define(
         "Check",
         (operatorName) =>
-          `${operatorName}(a) ==\n  LET ${converted.join("\n      ")}\n  IN ${isShared ? `ConvertedAssumedOf([s |-> e${bounds.length}.s, args |-> ${args}], ${getBinding(name)}, ${getReturns(name)})` : `AssumedOf(e${bounds.length}.s, ${getBinding(name)}, ${args}, ${getReturns(name)})`}`,
+          `${operatorName}(a) ==\n  LET ${getConverted("a[1]", "a").join("\n      ")}\n  IN ${isShared ? `Converted${assumedOf}([s |-> e${bounds.length}.s, args |-> ${args}], ${getBinding(name)}, ${getReturns(name)})` : `${assumedOf}(e${bounds.length}.s, ${getBinding(name)}, ${args}, ${getReturns(name)})`}`,
       );
       const values =
         bounds.length === 1
-          ? [`${table}[v]`]
-          : bounds.map((_bound, index) => (index === 0 ? `${table}[v[1]]` : `v[${index + 1}]`));
+          ? [`${table.name}[v]`]
+          : bounds.map((_bound, index) =>
+              index === 0 ? `${table.name}[v[1]]` : `v[${index + 1}]`,
+            );
       const calls = defineTable(domains, `ApplyTo(${check}, <<${values.join(", ")}>>)`);
-      exportTables.addReader(table, "argument", calls);
+      exportTables.addReader(table.name, "argument", calls);
       if (isShared) convertingCalls.set(key, calls);
       return calls;
     }
@@ -3346,6 +3370,7 @@ const planModel = (
       const faults = isStrict
         ? "t"
         : `{v \\in t : IsFault(${calls}[v].thrown[1], ${getDocumented(name)})}`;
+      const strayText = strayTexts.get(name);
       const shownName = getShownName(name);
       const shownArguments = bounds.length === 1 ? "<<v>>" : "v";
       const returns = today.returns.get(name);
@@ -3354,7 +3379,7 @@ const planModel = (
       const strayed =
         returns === undefined
           ? ""
-          : `\n     ELSE IF r # {} THEN LET m == ${JSON.stringify(`${shownName} ${isAwaited ? "resolves to" : "returns"} `)} \\o ${calls}[CHOOSE v \\in r : TRUE].returned \\o ${JSON.stringify(`, outside its declared return type ${returns.written}`)}\n                         IN ${options.isTypeChecked === true ? `LET v == CHOOSE v \\in r : TRUE IN <<m, TRUE, ${shownArguments}, m>>` : "<<m, FALSE, <<>>, m>>"}`;
+          : `\n     ELSE IF r # {} THEN LET m == ${JSON.stringify(`${shownName} ${isAwaited ? "resolves to" : "returns"} `)} \\o ${strayText ?? `${calls}[CHOOSE v \\in r : TRUE].returned`} \\o ${JSON.stringify(`, outside its declared return type ${returns.written}`)}\n                         IN ${options.isTypeChecked === true ? `LET v == CHOOSE v \\in r : TRUE IN <<m, TRUE, ${shownArguments}, m>>` : "<<m, FALSE, <<>>, m>>"}`;
       const isSettled = today.unsettled.has(name);
       const settledText = `${isAwaited ? "AwaitedText" : "UnsettledText"}(${getBinding(name)})`;
       const settled = isSettled
@@ -3363,7 +3388,7 @@ const planModel = (
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned # ""}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
+          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned${strayText === undefined ? ' # ""' : ""}}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
       const location = getLocation(name);
@@ -4146,6 +4171,24 @@ const planModel = (
       shownNames: new Map(
         [...config.invariants, ...config.properties].map((name) => [name, getShownName(name)]),
       ),
+      isStateless,
+      callNames: new Map([
+        [MODULE_LOAD, fileName],
+        ...[
+          ...actions.map((action) => action[0]),
+          ...config.invariants,
+          ...config.properties,
+          ...module.assumptions.flatMap((assumption) =>
+            assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
+          ),
+        ].map((name): [string, string] => {
+          const location = getLocation(name);
+          return [
+            getBoundText(name),
+            `${getShownName(name)}${location === undefined ? "" : ` at ${location}`}`,
+          ];
+        }),
+      ]),
       stateVariables: today.variables.map((v) => v.name),
       hasView: config.view !== undefined,
       isLowered: lowered !== undefined,

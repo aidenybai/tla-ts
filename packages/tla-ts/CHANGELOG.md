@@ -1,5 +1,19 @@
 # tla-ts
 
+## 0.0.32
+
+### Patch Changes
+
+- 8341674: Decompresses Brotli with Node's `node:zlib`: `brotliDecompress`, `brotliDecompressSync`, `createBrotliDecompress` and `BrotliDecompress`, with dictionaries and parameters. Each stopped by name before.
+- 1fc0ffc: Compresses Brotli with Node's `node:zlib` at qualities 4, 10 and 11: `brotliCompress`, `brotliCompressSync`, `createBrotliCompress` and `BrotliCompress`. Each stopped by name before. The other qualities still stop by name.
+- c4e0c44: Stops with a result, rather than on the heap limit, where a function returns a template literal of a counter that nothing else reads, as solid-js's `createUniqueId` does.
+- 8671cea: Puts only the environment variables that a program reads into its compiled code. The compiled code of a program that uses `process` changes once, and then stays the same when other variables change. A program that lists all of `process.env` still gets every variable.
+- 58ee395: `-coverage` now counts the comparisons TLC makes when it sorts a function's keys, where a filter or `DOMAIN` returned keys such as `SUBSET S`.
+- 920fbd1: Check a model faster when a step calls a function of node:util, node:stream, node:crypto or node:zlib. tla-ts no longer runs that step a second time before it compiles the library in.
+- 4af83d5: Runs `setInterval` and `clearInterval` in a program that runs once, such as a script or a test, until the program clears the interval. A model that starts an interval still stops, and the message now says why.
+- 8d9e6f5: Runs the promise jobs and timers that an action queues before it throws. Before, the check and the proof dropped them, and could pass an invariant that they break.
+- e183b16: Prints a note when an action sets a timer, calls `setImmediate`, posts a message to a `MessagePort` or starts work in `node:zlib`. tla-ts runs that callback before the next action, so a check doesn't cover another action that runs first. The note names the function and its line. State counts and exit codes stay the same.
+
 ## 0.0.31
 
 ### Patch Changes
