@@ -701,6 +701,21 @@ catch (error) {
 return add(1) === 4 && add.name === "anonymous" && isRefused && add.toString().startsWith("function anonymous(left,right = 2");`,
   ],
   [
+    "reads the code of an error that Node throws",
+    `const read = (run) => {
+    try {
+        run();
+        return "none";
+    }
+    catch (error) {
+        return [error.name, error.code, "code" in error, Object.keys(error), Object.getOwnPropertyNames(error)].join();
+    }
+};
+return (read(() => Buffer.alloc(-1)) === "RangeError,ERR_OUT_OF_RANGE,true,code,stack,code,message" &&
+    read(() => Buffer.from("a").toString("none")) === "TypeError,ERR_UNKNOWN_ENCODING,true,code,stack,message,code" &&
+    read(() => JSON.parse("{")) === "SyntaxError,,false,,stack,message");`,
+  ],
+  [
     "reads the prototype by name",
     `const parent = { size: 1 };
 const child = {};
