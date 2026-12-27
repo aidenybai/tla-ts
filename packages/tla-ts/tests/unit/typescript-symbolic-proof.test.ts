@@ -2521,20 +2521,22 @@ export const isCounted = () => count >= 0;
 
   it.each([
     [
-      "if (count >= 0 && other < 5) count += 1;",
-      "IF count >= 0 /\\ other < 5 THEN count + 1 ELSE count",
+      "if (count >= 0 && count < 9 && other >= 0 && other < 5 && count !== other) count += 1;",
+      "IF count >= 0 /\\ count < 9 /\\ other >= 0 /\\ other < 5 /\\ count # other THEN count + 1 ELSE count",
     ],
     [
-      "if (count < 0) return;\n  if (other >= 5) return;\n  count += 1;",
-      "IF count >= 0 /\\ other < 5 THEN count + 1 ELSE count",
+      "if (count < 0 || count >= 9) return;\n  if (other < 0 || other >= 5 || count === other) return;\n  count += 1;",
+      "IF count >= 0 /\\ count < 9 /\\ other >= 0 /\\ other < 5 /\\ count # other THEN count + 1 ELSE count",
     ],
     [
-      "if (count < 0 || other < 5) count += 1;",
-      "IF count < 0 \\/ other < 5 THEN count + 1 ELSE count",
+      "if (count < 0 || count >= 9 || other < 0 || other >= 5 || count === other) count += 1;",
+      "IF count >= 0 /\\ count < 9 /\\ other >= 0 /\\ other < 5 /\\ count # other THEN count ELSE count + 1",
     ],
-    ["count = count === 3 ? 5 : count + 2;", "count + 2"],
-    ["count = count === 3 ? 6 : count + 2;", "IF count = 3 THEN 6 ELSE count + 2"],
-  ])("writes the guards of %s as one condition", async (body, next) => {
+    [
+      "if (count < 0 || other < 5) return;\n  count += 1;",
+      "IF count < 0 THEN count ELSE IF other < 5 THEN count ELSE count + 1",
+    ],
+  ])("writes the guards of %s as one condition if they are many", async (body, next) => {
     const module = compileProgram(`let count = 0;
 let other = 0;
 export const step = () => {
@@ -2545,7 +2547,7 @@ export const move = (size: 1 | 2) => {
 };
 export const isKept = () => count >= 0;
 `);
-    expect(module).toContain(`count' = ${next}\n`);
+    expect(module.replace(/\s+/g, " ")).toContain(`count' = ${next} `);
   });
 
   it("refuses an invariant that writes the state", () => {

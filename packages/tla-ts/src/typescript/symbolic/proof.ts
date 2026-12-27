@@ -80,6 +80,9 @@ const MOST_ROUNDS = 20;
 
 const MOST_NESTED = 20;
 
+/** The most guards of a step that stay nested, which Z3 reads faster than one condition of a few. */
+const MOST_NESTED_GUARDS = 4;
+
 class Restart {}
 
 interface Decision {
@@ -224,23 +227,31 @@ const joinGuards = (test: Value, whenTrue: Value, whenFalse: Value): Value => {
     : getChoice(test, whenTrue, whenFalse);
 };
 
+const isGuardChain = (paths: readonly Path[]) => {
+  const longest = Math.max(...paths.map((path) => path.decisions.length));
+  return longest > MOST_NESTED_GUARDS && paths.length === longest + 1;
+};
+
 const joinPaths = (
   paths: readonly Path[],
   getLeaf: (outcome: Outcome) => Value,
+  join = getChoice,
   depth = 0,
 ): Value => {
   const decision = paths[0].decisions[depth];
   if (decision === undefined) return getLeaf(paths[0].outcome);
-  return joinGuards(
+  return join(
     decision.test,
     joinPaths(
       paths.filter((path) => path.decisions[depth].isTaken),
       getLeaf,
+      join,
       depth + 1,
     ),
     joinPaths(
       paths.filter((path) => !path.decisions[depth].isTaken),
       getLeaf,
+      join,
       depth + 1,
     ),
   );
@@ -1140,13 +1151,15 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     }
     if (!isWriting && !isThrowing) continue;
     const isThrown = joinPaths(paths, (outcome) => (outcome === undefined ? TRUE : FALSE));
+    const join = isGuardChain(paths) ? joinGuards : getChoice;
     const steps = variables.map((place) => {
-      const next = joinPaths(paths, (outcome) => {
+      const getNext = (outcome: Outcome) => {
         const change = outcome?.changes.find((inner) => proof.findPlace(inner.cell) === place);
         return change === undefined
           ? simple(place.name)
           : shapes.getTerm(place.shape, change.value, place.name, getOrigin(place.cell));
-      });
+      };
+      const next = joinPaths(paths, getNext, join);
       const prefix = `${place.name}' = `;
       return `/\\ ${prefix}${next.precedence === CONDITIONAL ? formatValue(next, prefix.length + (isThrowing ? 8 : 5)) : formatEquated(next)}`;
     });
