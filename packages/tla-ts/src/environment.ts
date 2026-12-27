@@ -128,7 +128,7 @@ import {
   type Symbols,
 } from "./resolve";
 import { getSanyName } from "./root-key";
-import { createRuntime, type ExportChecks } from "./runtime";
+import { createRuntime, type ExportChecks, type TaskListener } from "./runtime";
 import { ExportTables } from "./export-tables";
 import { getSanyStandardModuleText, hasSanyStandardModule } from "./sany/standard-loader";
 import {
@@ -217,6 +217,7 @@ interface EnvironmentOptions {
   readLine?: () => string | undefined;
   printPrompt?: (text: string, code?: number) => void;
   exportChecks?: ExportChecks;
+  onTaskLeft?: TaskListener;
   maxHeapObjects?: number;
   shouldLearnStop?: (message: string) => boolean;
   systemProperties?: ReadonlyMap<string, string>;
@@ -1672,6 +1673,7 @@ export const createEnvironment = (
   runtime.printPrompt =
     options.printPrompt ??
     ((text, code) => options.print(formatPrompt(runtime.isTool, text, code)));
+  runtime.onTaskLeft = options.onTaskLeft;
   runtime.properties = new Map(options.systemProperties);
   const linkedModules = new Map<string, LinkedModule>();
   const checkedModules = new Map<string, LinkedModule>();

@@ -6,6 +6,7 @@ import {
   TlaWithheldValueError,
 } from "./errors";
 import { alignCapturedStates, isCheckKept } from "./js-tla-canonical";
+import { reportLeftTask } from "./runtime";
 import {
   applyFunction,
   createRecord,
@@ -451,7 +452,9 @@ const runConvertedStep = (
       }
       if (nextTime !== time) heap.setField("time", nextTime);
       addCount(counts.entries, "ConvertedStep");
-      return modelCall.run(STATE, args[1], [...toList(fromTla(args[2])), value]);
+      const result = modelCall.run(STATE, args[1], [...toList(fromTla(args[2])), value]);
+      reportLeftTask(context.environment.runtime, unitsToString(args[1]), context.state);
+      return result;
     },
     (result) => getStepped(engine, step.kind, before, forced, documented, result),
   );
@@ -685,6 +688,17 @@ const CONVERTER = /^Convert\d+$/;
 
 const isConverter = (name: string) => CONVERTER.test(name);
 
+const reportTasks = (modelCall: Builtin): Builtin => ({
+  ...modelCall,
+  evaluate: (args, context) => {
+    const result = modelCall.evaluate(args, context);
+    const runtime = context?.environment.runtime;
+    if (runtime?.leftTask !== undefined)
+      reportLeftTask(runtime, unitsToString(args[1]), context?.state);
+    return result;
+  },
+});
+
 export const createStepEngineRuntimeOperators = (
   replaced: (name: string, args: Value[], context: Context | undefined) => Value,
 ): Builtin[] => [
@@ -738,7 +752,7 @@ export const createStepEngineOperators = (
   ].map((hook, hookIndex) => {
     const isHookConverter = isConverter(hook[0]);
     const step = hook[2];
-    return {
+    const builtin: Builtin = {
       kind: "Builtin",
       name: hook[0],
       arity: hook[1],
@@ -833,5 +847,6 @@ export const createStepEngineOperators = (
       evaluateBinary: undefined,
       isReplacedBodyAnalyzed: step !== undefined,
     };
+    return hook[0] === "ActionCall" || hook[0] === "AssumedOf" ? reportTasks(builtin) : builtin;
   });
 };
