@@ -292,6 +292,16 @@ const NANOSECONDS: [string, Program][] = [
     },
   ],
   [
+    "one read and a time half a nanosecond off",
+    {
+      clock: "perf",
+      reads: 1,
+      constants: [5.0078125],
+      source:
+        'let o = "";\nconst t0 = performance.now();\no += t0 === 5.0078125 ? "1" : "0";\no += t0 < 5.0078125 ? "1" : "0";\nthrow o;',
+    },
+  ],
+  [
     "two reads around a time between two nanoseconds",
     {
       clock: "perf",
