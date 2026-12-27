@@ -12,6 +12,7 @@ import { copyFixtures, runCli } from "./typescript-cli-harness";
 
 const harness = createStepEngineHarness();
 const early = createStepEngineHarness(1);
+const later = createStepEngineHarness(undefined, 600);
 const NO_DEADLOCK = "CHECK_DEADLOCK FALSE";
 const checkModel = (source: string, settings?: CheckSettings) =>
   harness.checkModel(source, "default", undefined, undefined, {
@@ -208,8 +209,9 @@ const ADD = `export const add = () => {
 `;
 const COUNTED_RUNS = STORE + THROTTLE.replace("calls = 1", "calls = 1;\n    store.count++");
 const COUNTED_CALLS = STORE + THROTTLE.replace(/};\n$/, "  store.count++;\n};\n");
-const checkCounted = (source: string) =>
-  early.checkModel(source, "default", undefined, undefined, {
+const COUNTED_LIMITER = STORE + LIMITER.replace(/};\n$/, "  store.count++;\n};\n");
+const checkCounted = (source: string, engine = early) =>
+  engine.checkModel(source, "default", undefined, undefined, {
     config: NO_DEADLOCK,
     maxStoredValues: 200_000,
   });
@@ -224,13 +226,20 @@ describe("proves that nothing reads a counter beside a stored time", () => {
     ],
     ["a throttle that counts each call", COUNTED_CALLS, "calls <= 1"],
     ["a throttle that counts each run", COUNTED_RUNS, "calls <= 1"],
-    [
-      "a rate limiter that counts each call",
-      STORE + LIMITER.replace(/};\n$/, "  store.count++;\n};\n"),
-      "used <= 2",
-    ],
+    ["a rate limiter that counts each call", COUNTED_LIMITER, "used <= 2"],
   ])("in %s", async (_title, source, condition) => {
     expect(await checkCounted(source + getInvariant(condition))).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it.each([
+    ["an unset time", COUNTED_LIMITER],
+    ["the current time", COUNTED_LIMITER.replace("windowStart = 0", "windowStart = Date.now()")],
+  ])("in a rate limiter with many states in the queue, from %s", async (_title, source) => {
+    const model = source + getInvariant("used <= 2");
+    expect(await checkCounted(model, later)).toMatchObject({
       status: "success",
       counter: { name: "store.count", isCountingUp: true },
     });

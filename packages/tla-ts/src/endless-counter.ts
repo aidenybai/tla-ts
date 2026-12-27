@@ -252,12 +252,14 @@ export const proveCounter = (counter: Counter, search: CounterSearch): CounterPr
   const known = createSeenFingerprints();
   const generated = createSeenFingerprints();
   const cover = search.createCover?.(states);
+  let coveredRootCount = 0;
   const add = (state: Value[], level: number, parent: number, step: number) => {
     const unknown = getUnknownState(state, counter);
     if (!addSeenState(known, unknown) || cover?.isCovered(unknown) === true) return false;
-    if (states.length === MOST_UNKNOWN_STATES) throw UNPROVED;
-    cover?.add(unknown, states.length);
+    const coveredCount = cover?.add(unknown, states.length) ?? 0;
+    if (parent === -1) coveredRootCount += coveredCount;
     states.push(unknown);
+    if (states.length - coveredRootCount > MOST_UNKNOWN_STATES) throw UNPROVED;
     levels.push(level);
     origins.push({ parent, step });
     return search.isViolated(unknown);

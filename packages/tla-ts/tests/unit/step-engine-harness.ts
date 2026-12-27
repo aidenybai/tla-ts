@@ -52,7 +52,7 @@ interface StepEngineHarness {
   checkTest262Script: (source: string, mode: Mode) => Promise<EngineResult>;
 }
 
-const createWorker = (mode: Mode, countedSuccessors: number) => {
+const createWorker = (mode: Mode, countedSuccessors: number, countedStates: number) => {
   const worker = new Worker(
     `const { register } = require("node:module");
   const { parentPort, workerData } = require("node:worker_threads");
@@ -63,7 +63,7 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
   export const load = async (url, context, next) => {
     const loaded = await next(url, context);
     if (!url.endsWith("/src/endless-counter.ts")) return loaded;
-    return { ...loaded, source: String(loaded.source).replace("COUNTED_SUCCESSORS = 10_000", "COUNTED_SUCCESSORS = " + \` + workerData.countedSuccessors + \`) };
+    return { ...loaded, source: String(loaded.source).replace("COUNTED_SUCCESSORS = 10_000", "COUNTED_SUCCESSORS = " + \` + workerData.countedSuccessors + \`).replace("COUNTED_STATES = 500_000", "COUNTED_STATES = " + \` + workerData.countedStates + \`) };
   };\`));
   const loading = Promise.all([
     import(workerData.source + "/parallel.ts"),
@@ -152,6 +152,7 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
         source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
         directory: join(import.meta.dirname, "../../ecmascript"),
         countedSuccessors,
+        countedStates,
       },
       resourceLimits: { stackSizeMb: 256 },
     },
@@ -182,12 +183,15 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
   };
 };
 
-export const createStepEngineHarness = (countedSuccessors = 10_000): StepEngineHarness => {
+export const createStepEngineHarness = (
+  countedSuccessors = 10_000,
+  countedStates = 500_000,
+): StepEngineHarness => {
   const workers = new Map<Mode, ReturnType<typeof createWorker>>();
   afterAll(() => Promise.all([...workers.values()].map((entry) => entry.worker.terminate())));
 
   const getWorker = (mode: Mode) => {
-    const worker = workers.get(mode) ?? createWorker(mode, countedSuccessors);
+    const worker = workers.get(mode) ?? createWorker(mode, countedSuccessors, countedStates);
     workers.set(mode, worker);
     return worker;
   };

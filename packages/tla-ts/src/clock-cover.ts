@@ -4,7 +4,7 @@ import { createTuple, type FunctionValue, updateFunction, type Value } from "./v
 
 export interface ClockCover {
   isCovered: (state: Value[]) => boolean;
-  add: (state: Value[], position: number) => void;
+  add: (state: Value[], position: number) => number;
 }
 
 const BOUNDS_PATH: Value[] = ["time", "bounds"];
@@ -90,20 +90,22 @@ export const createClockCover = (states: Value[][]): ClockCover => {
       return false;
     },
     add: (state, position) => {
-      if (getBounds(state) === undefined) return;
+      if (getBounds(state) === undefined) return 0;
       const hash = getStateHash(withoutBounds(state));
       const candidates = positions.get(hash);
       if (candidates === undefined) {
         positions.set(hash, [position]);
-        return;
+        return 0;
       }
       let count = 0;
       for (let index = 0; index < candidates.length; index++) {
         const candidate = candidates[index];
         if (!isCoveredBy(states[candidate], state)) candidates[count++] = candidate;
       }
+      const coveredCount = candidates.length - count;
       candidates.length = count;
       candidates.push(position);
+      return coveredCount;
     },
   };
 };
