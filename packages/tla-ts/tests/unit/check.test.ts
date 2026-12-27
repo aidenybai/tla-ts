@@ -10139,6 +10139,37 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         ],
       ],
     ],
+    [
+      "applies a function of two arguments to a set of tuples",
+      "[k \\in {{[i \\in {1} |-> 1]}, ({1} \\X {1})}, j \\in {1, 2} |-> j]",
+      "y[{<<1>>}, 2] = 2",
+      [
+        [
+          "line 4, col 18 to line 4, col 84 of module M: 1",
+          "|line 4, col 22 to line 4, col 84 of module M: 1:4",
+          "||line 4, col 83 to line 4, col 83 of module M: 4",
+          "||line 4, col 29 to line 4, col 63 of module M: 1:7",
+          "|||line 4, col 30 to line 4, col 48 of module M: 1",
+          "||||line 4, col 31 to line 4, col 47 of module M: 1:2",
+          "|||line 4, col 52 to line 4, col 61 of module M: 1:9",
+          "||||line 4, col 52 to line 4, col 54 of module M: 1:2",
+          "||||line 4, col 59 to line 4, col 61 of module M: 1:3",
+          "||line 4, col 72 to line 4, col 77 of module M: 1:3",
+        ],
+        [
+          "line 5, col 9 to line 5, col 13 of module M: 3",
+          "|line 5, col 9 to line 5, col 9 of module M: 2",
+          "line 5, col 18 to line 5, col 23 of module M: 1",
+          "line 5, col 28 to line 5, col 33 of module M: 1",
+          "line 5, col 38 to line 5, col 54 of module M: 1",
+          "|line 5, col 38 to line 5, col 50 of module M: 1",
+          "||line 5, col 38 to line 5, col 38 of module M: 1",
+          "||line 5, col 38 to line 5, col 50 of module M: 1",
+          "|||line 5, col 40 to line 5, col 46 of module M: 1",
+          "||||line 5, col 41 to line 5, col 45 of module M: 1:2",
+        ],
+      ],
+    ],
   ])("counts what TLC compares when a step %s", async (_step, initial, next, lines) => {
     expect(
       await getCoverageLines(
