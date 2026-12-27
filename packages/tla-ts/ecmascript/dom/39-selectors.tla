@@ -174,8 +174,9 @@ CssQualified(ts, i) ==
 CssCompound(ts, i, acc, ctx) ==
   LET type == CssQualified(ts, i)
       Bad == [i |-> i, v |-> Absent]
+      led == SelectSeq(acc, LAMBDA one : one.k = "element")
       Add(end, simple) ==
-        IF simple = Absent \/ (acc # <<>> /\ acc[Len(acc)].k = "element" /\ ~CssMayFollow(acc[Len(acc)].name, simple)) THEN Bad ELSE CssCompound(ts, end, Append(acc, simple), ctx)
+        IF simple = Absent \/ (led # <<>> /\ ~CssMayFollow(led[Len(led)].name, simple)) THEN Bad ELSE CssCompound(ts, end, Append(acc, simple), ctx)
       \* A test of support doesn't count the names that a page may use anyway.
       isStrange == "isStrict" \in DOMAIN ctx /\ CssIsType(ts, i + 2, "ident") /\ (IF CssIsType(ts, i + 2, "ident") THEN WebLower(ts[i + 2].v) \notin CssElements ELSE FALSE)
       isElement == CssIsChar(ts, i, 58) /\ CssIsChar(ts, i + 1, 58)
@@ -195,7 +196,7 @@ CssCompound(ts, i, acc, ctx) ==
        [] isElement /\ (CssIsType(ts, i + 2, "ident") \/ CssIsType(ts, i + 2, "function")) -> Add(i + 3, IF ctx.isReal \/ isStrange THEN Absent ELSE CssPseudoElement(ts[i + 2]))
        [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "ident") ->
             Add(i + 2, IF WebLower(ts[i + 1].v) \notin CssOldElements THEN CssPseudo(ts[i + 1]) ELSE IF ctx.isReal THEN Absent ELSE CssPseudoElement(ts[i + 1]))
-       [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "function") -> Add(i + 2, CssPseudoFunction(ts[i + 1], IF acc # <<>> /\ (IF acc # <<>> THEN acc[Len(acc)].k = "element" ELSE FALSE) THEN [after |-> acc[Len(acc)].name] @@ ctx ELSE ctx))
+       [] CssIsChar(ts, i, 58) /\ CssIsType(ts, i + 1, "function") -> Add(i + 2, CssPseudoFunction(ts[i + 1], IF led # <<>> THEN [after |-> led[Len(led)].name] @@ ctx ELSE ctx))
        [] CssIsChar(ts, i, 58) \/ CssIsType(ts, i, "other") \/ CssIsType(ts, i, "comment") \/ CssIsType(ts, i, "at") \/ CssIsType(ts, i, "url") -> Bad
        [] OTHER -> [i |-> i, v |-> acc]
 CssAttribute(ts, names) ==
@@ -253,11 +254,13 @@ CssMayFollow(name, simple) ==
       isBacked == name \in CssBackedElements
       IsPseudo(one) == one.k = "pseudo" /\ (IF one.k = "pseudo" THEN one.name \notin {"host", "host()", "host-context()"} ELSE FALSE)
       IsPlain(list) == \A i \in DOMAIN list : IF list[i] = Absent THEN FALSE ELSE Len(list[i]) = 1 /\ \A k \in DOMAIN list[i][1].simple : IsPseudo(list[i][1].simple[k])
+      Follows(parts) == Len(parts) = 1 /\ \A k \in DOMAIN parts[1].simple : CssMayFollow(name, parts[1].simple[k])
   IN CASE simple.k = "element" -> IF name \in DOMAIN CssNestedElements THEN simple.name \in CssNestedElements[name] ELSE (isBacked \/ name = N("slotted")) /\ simple.name \notin {N("part"), N("slotted")}
        [] isTransition -> name # N("view-transition") /\ simple.k = "pseudo" /\ (IF simple.k = "pseudo" THEN simple.name = "only-child" ELSE FALSE)
-       [] name \in CssHighlights -> FALSE
+       \* Of the highlights, only a found text has a state (CSS Pseudo-Elements 4 §3.1).
+       [] name \in CssHighlights -> name = N("search-text") /\ (IF simple.k = "pseudo" THEN simple.name = "current" ELSE simple.k = "not" /\ \A i \in DOMAIN simple.list : Follows(simple.list[i]))
        [] simple.k = "is" -> TRUE
-       [] simple.k = "not" -> isBacked /\ IsPlain(simple.list)
+       [] simple.k = "not" -> IF isBacked THEN IsPlain(simple.list) ELSE \A i \in DOMAIN simple.list : Follows(simple.list[i])
        [] simple.k \in {"lang", "heading"} -> isBacked
        [] simple.k = "pseudo" -> IF isBacked THEN IsPseudo(simple) ELSE simple.name \in {"active", "focus", "focus-visible", "focus-within", "hover"} \/ (name = N("scroll-button") /\ simple.name \in {"disabled", "enabled"})
        [] OTHER -> FALSE
@@ -275,7 +278,7 @@ CssPseudos == HtmlTable(<<
   <<N("out-of-range"), "out-of-range">>, <<N("paused"), "paused">>, <<N("picture-in-picture"), "picture-in-picture">>,
   <<N("placeholder-shown"), "placeholder-shown">>, <<N("playing"), "playing">>, <<N("popover-open"), "popover-open">>,
   <<N("read-only"), "read-only">>, <<N("read-write"), "read-write">>, <<N("user-invalid"), "user-invalid">>, <<N("user-valid"), "user-valid">>,
-  <<N("valid"), "valid">>, <<N("heading"), "heading">> >>, 1, 45)
+  <<N("valid"), "valid">>, <<N("heading"), "heading">>, <<N("current"), "current">>, <<N("past"), "past">>, <<N("future"), "future">> >>, 1, 48)
 CssPseudo(token) == LET name == WebLower(token.v) IN IF name \in DOMAIN CssPseudos THEN [k |-> "pseudo", name |-> CssPseudos[name], word |-> name, args |-> Absent] ELSE Absent
 CssPseudoFunction(token, ctx) ==
   LET name == WebLower(token.v)
@@ -522,6 +525,8 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "open" -> WebIsHtml(s, node, {N("details"), N("dialog")}) /\ WebAttrAt(s, node, Null, N("open")) # 0
        [] name = "fullscreen" -> FullMatches(s, node)
        [] name = "picture-in-picture" -> WebFlag(s, node, "isInPip")
+       \* Nothing has a timeline that reads elements out (Selectors 4 §12).
+       [] name \in {"current", "past", "future"} -> FALSE
        [] OTHER -> WebStopWhere("the selector :" \o name)
 
 \* Finds elements (DOM §4.2.6 and §4.9).

@@ -230,6 +230,7 @@ const GIVEN_STYLES = new Map([
     "paint-order",
     "normal | fill [ stroke markers? | markers stroke? ]? | stroke [ fill markers? | markers fill? ]? | markers [ fill stroke? | stroke fill? ]?",
   ],
+  ["ruby-overhang", "auto | spaces | none"],
   ["stroke-dasharray", "none | [ <number [0,∞]> | <length-percentage [0,∞]> ]+#"],
   ["stroke-dashoffset", "<number> | <length-percentage>"],
   ["stroke-linejoin", "miter | miter-clip | round | bevel | arcs"],
@@ -448,7 +449,7 @@ export const readStyleData = (): StyleData => {
         /^(?:\S.*\{1,2\}|<inset-value> <inset-value>\?)$/.test(property.syntax ?? "")),
     alias: getAlias(property),
     group: property.logicalPropertyGroup ?? "",
-    isLogical: /(?:^|-)(?:block|inline)(?:-|$)/.test(property.name),
+    isLogical: /(?:^|-)(?:block|inline|(?:start|end)-(?:start|end))(?:-|$)/.test(property.name),
     motion: getMotion(property.name, property.animationType),
     takesPercent: getTakesPercent(property),
   }));

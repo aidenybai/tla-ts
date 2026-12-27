@@ -384,6 +384,7 @@ TweenCombined(name, way, a, b) ==
       two == TweenWhole(name, b)
       Shows(parts) == parts # <<CssWord(IF name = N("display") THEN N("none") ELSE N("hidden"))>>
   IN CASE name = N("visibility") -> TweenHeld(way, a, b, LAMBDA parts : parts = <<CssWord(N("visible"))>>)
+       [] name = N("overlay") -> TweenHeld(way, a, b, LAMBDA parts : parts = <<CssWord(N("auto"))>>)
        [] name \in {N("display"), N("content-visibility")} -> IF Shows(a) = Shows(b) THEN Absent ELSE TweenHeld(way, a, b, Shows)
        [] name = N("transform") -> TweenTransforms(way, a, b)
        [] name = N("rotate") -> TweenRotate(way, a, b)
@@ -432,7 +433,7 @@ TweenMerged(name, node, way, a, b) ==
   LET item == IF node.k = "repeat" THEN node.item ELSE node
       isMove == IF item.k = "type" THEN item.name = "transform-function" ELSE FALSE
       isComma == IF node.k = "repeat" THEN node.isComma ELSE FALSE
-      isJump == WebStyles[name].motion = "discrete" /\ name \notin {N("visibility"), N("display"), N("content-visibility")}
+      isJump == WebStyles[name].motion = "discrete" /\ name \notin {N("visibility"), N("overlay"), N("display"), N("content-visibility")}
       sized == TweenCalcSizes(way, a, b)
   IN CASE a = Absent \/ b = Absent -> Absent
        [] node = Absent /\ name \in CssSizeNames -> IF sized = Empty THEN TweenCombined(name, way, a, b) ELSE sized

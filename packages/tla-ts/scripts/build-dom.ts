@@ -54,6 +54,7 @@ const tables = writeWebTables(
 );
 
 const SHEETS = [
+  { name: "CssAnySheet", file: "any.css" },
   { name: "CssHtmlSheet", file: "html.css" },
   { name: "CssQuirksSheet", file: "html-quirks.css" },
   { name: "CssHintSheet", file: "html-hints.css" },

@@ -1,0 +1,27 @@
+*|*::backdrop {
+  position: fixed;
+  inset: 0;
+}
+*|* {
+  overlay: none !important;
+}
+*|*:is(dialog:modal, [popover]:popover-open, :fullscreen) {
+  overlay: auto !important;
+}
+*|*:not(:root):fullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: 0 !important;
+  box-sizing: border-box !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  width: 100% !important;
+  height: 100% !important;
+  transform: none !important;
+  object-fit: contain;
+}
+*|*:not(:root):fullscreen::backdrop {
+  background: black;
+}

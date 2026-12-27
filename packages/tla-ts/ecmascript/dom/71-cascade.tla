@@ -64,6 +64,7 @@ CssIndexed(units) ==
   LET entries == CssLaidEach(CssEmptyLaid, CssRulesOf(units, FALSE), CssOuterContext).entries
       types == [i \in DOMAIN entries |-> CssTypeIn(entries[i])]
   IN [type \in Range(types) \cup {<<>>} |-> ConcatMap([i \in DOMAIN entries |-> i], LAMBDA i : IF types[i] = type THEN <<entries[i]>> ELSE <<>>)]
+CssAnyEntries == CssIndexed(CssAnySheet)
 CssHtmlEntries == CssIndexed(CssHtmlSheet)
 CssQuirksEntries == CssIndexed(CssQuirksSheet)
 CssHintEntries == CssIndexed(CssHintSheet)
@@ -202,7 +203,7 @@ CssMatchesAll(s, cx, target) ==
       shadow == WebShadowOf(s, node)
       slot == WebLink(s, node, "assigned")
       isHtml == slots.ns = WebHtmlNamespace
-      tables == IF isHtml THEN <<CssHtmlEntries>> \o (IF WebMode(s, slots.doc) = "quirks" THEN <<CssQuirksEntries>> ELSE <<>>) ELSE IF slots.ns = WebSvgNamespace THEN <<CssSvgEntries>> ELSE <<>>
+      tables == <<CssAnyEntries>> \o (IF isHtml THEN <<CssHtmlEntries>> \o (IF WebMode(s, slots.doc) = "quirks" THEN <<CssQuirksEntries>> ELSE <<>>) ELSE IF slots.ns = WebSvgNamespace THEN <<CssSvgEntries>> ELSE <<>>)
       none == CssEmptyLaid
       hosted == SelectSeq(cx.laid[shadow].entries, LAMBDA entry : (entry.scopes # <<>> /\ CssNamesScope(<<<<entry.parts[Len(entry.parts)]>>>>)) \/ CssNamesHost(entry.parts[Len(entry.parts)].simple))
       hints == IF target.pseudo # <<>> THEN <<>> ELSE CssHints(s, node)
@@ -724,7 +725,7 @@ CssEachComputed(parts, units, base, isPlain) ==
   IN [i \in DOMAIN parts |-> Each(parts[i])]
 \* A property's own rules for its computed value.
 CssBorderSides == {N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width")}
-CssThickness == (N("thin") :> 1) @@ (N("medium") :> 3) @@ (N("thick") :> 5)
+CssThickness == (N("hairline") :> 1) @@ (N("thin") :> 1) @@ (N("medium") :> 3) @@ (N("thick") :> 5)
 CssFontSizes == (N("xx-small") :> 9) @@ (N("x-small") :> 10) @@ (N("small") :> 13) @@ (N("medium") :> 16) @@ (N("large") :> 18) @@ (N("x-large") :> 24) @@ (N("xx-large") :> 32) @@ (N("xxx-large") :> 48)
 CssWidths ==
   (N("ultra-condensed") :> N("50")) @@ (N("extra-condensed") :> N("62.5")) @@ (N("condensed") :> N("75")) @@ (N("semi-condensed") :> N("87.5")) @@ (N("normal") :> N("100")) @@ (N("semi-expanded") :> N("112.5"))
@@ -767,6 +768,8 @@ CssThickParts(parts) ==
           [] part.t = "function" -> [part EXCEPT !.args = CssThickParts(@)]
           [] OTHER -> part
   IN [i \in DOMAIN parts |-> Of(parts[i])] \o <<>>
+\* Whether a target asks for the layout of math but isn't a MathML element (MathML Core §4.1).
+CssIsMathless(s, target, parts) == CssWord(N("math")) \in Range(parts) /\ (target.pseudo # <<>> \/ O(s, target.node).slots.ns # HtmlNamespaces.math)
 CssAdjusted(s, cx, target, name, parts) ==
   LET first == parts[1]
       Px(n) == <<CssNumberOf(n, N("px"))>>
@@ -833,6 +836,7 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] isWidth /\ isWord -> CssAdjusted(s, cx, target, name, Px(NumFromInt(CssThickness[first.v])))
        [] isWidth /\ first.t = "number" -> CssThickParts(parts)
        [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> IF name = N("word-spacing") THEN Px(PosZero) ELSE parts
+       [] name = N("display") /\ CssIsMathless(s, target, parts) -> CssAdjusted(s, cx, target, name, <<CssWord(IF CssWord(N("block")) \in Range(parts) THEN N("block") ELSE N("inline"))>>)
        [] name = N("display") /\ target.pseudo # <<>> /\ PseudoDisplay(s, cx, target) # Absent -> Word(PseudoDisplay(s, cx, target))
        [] name = N("display") -> IF isWord /\ (first.v = N("contents") \/ CssBlockOf(first.v) # first.v) /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ (parent = Absent \/ CssIsTop(s, target)) THEN N("block") ELSE CssBlockOf(first.v)) ELSE IF isWord /\ CssLineOf(first.v) # first.v THEN IF CssIsInlinified(s, cx, target) THEN Word(CssLineOf(first.v)) ELSE parts ELSE IF first.v = N("inline") /\ parent # Absent THEN IF CssComputed(s, cx, parent, N("writing-mode")) = CssComputed(s, cx, target, N("writing-mode")) THEN parts ELSE Word(N("inline-block")) ELSE parts
        [] name = N("position") -> IF isWord /\ first.v \notin {N("absolute"), N("fixed")} /\ CssIsTop(s, target) THEN Word(N("absolute")) ELSE parts

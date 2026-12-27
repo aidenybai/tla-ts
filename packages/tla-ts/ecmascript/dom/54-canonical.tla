@@ -82,6 +82,7 @@ CssShortest(name, parts) ==
        [] name = N("hyphenate-limit-chars") -> CssLimitsForm(parts)
        [] name = N("offset-rotate") -> IF n = 2 /\ CssIsZero(parts[2]) /\ Is(N("auto")) THEN <<parts[1]>> ELSE parts
        [] name \in {N("animation-timing-function"), N("transition-timing-function")} -> CssEasingForm(parts)
+       [] name = N("ruby-overhang") /\ Is(N("none")) -> <<CssWord(N("spaces"))>>
        [] name = N("text-justify") /\ Is(N("distribute")) -> <<CssWord(N("inter-character"))>> \o Tail(parts)
        [] CssDropWord(name) # <<>> /\ n > 1 ->
             LET kept == SelectSeq(parts, LAMBDA part : part # CssWord(CssDropWord(name))) IN IF FetchStarts(name, N("overflow-clip-margin")) /\ Len(kept) = 2 /\ CssIsZero(kept[2]) THEN <<kept[1]>> ELSE kept

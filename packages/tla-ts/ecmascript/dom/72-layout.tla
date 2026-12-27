@@ -134,9 +134,11 @@ LayoutBoxes(g, node, up) ==
 LayoutBoxesOf(g, node, given, space, raw) ==
   LET isElement == node.type # "pseudo"
       display == given[N("display")]
+      \* Without its native look, a checkbox or a radio button keeps its size but shows what is in it.
+      isTick == IF raw = <<>> \/ ~isElement \/ display = N("inline") THEN FALSE ELSE IF ~WebIsHtml(g.s, node, {N("input")}) THEN FALSE ELSE WebInputType(g.s, node) \in {N("checkbox"), N("radio")} /\ CssComputed(g.s, g.cx, LayoutTarget(node), N("appearance")) = N("none")
       isTable == display \in {N("table"), N("inline-table")}
       isImage == isElement /\ (IF isElement THEN ShapeIsOuter(g.s, node) ELSE FALSE)
-      isEmbedded == isImage \/ (isElement /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded) /\ ~EmbedIsPlain(g.s, node) ELSE FALSE))
+      isEmbedded == isImage \/ (isElement /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded) /\ ~EmbedIsPlain(g.s, node) /\ ~isTick ELSE FALSE))
       isControl == isEmbedded /\ ~isImage /\ (IF isElement THEN WebIsHtml(g.s, node, {N("input"), N("textarea"), N("select"), N("meter"), N("progress")} \cup GateNames \cup CaptureButtons) ELSE FALSE)
       mode == IF isEmbedded /\ ~isControl THEN N("horizontal-tb") ELSE given[N("writing-mode")]
       way == ModeWay(mode, space)
@@ -149,7 +151,7 @@ LayoutBoxesOf(g, node, given, space, raw) ==
         ELSE IF box.k \in {"block", "atom", "part"} THEN ModeSeen(box, way) ELSE box
       flow == LayoutFlow(v)
       marker == IF display \notin LayoutListForms \/ TallyIsInside(v) THEN <<>> ELSE LET mark == TallyMark(g, node) IN IF mark = <<>> THEN <<>> ELSE [mark |-> mark[1]]
-      Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(kids, v), flow |-> flow, display |-> display] @@ marker
+      Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(kids, v), flow |-> flow, display |-> display] @@ marker @@ (IF isTick THEN [held |-> LET side == LayoutUnits(NumMul(NumFromInt(13), v[N("-zoom")])) IN <<side, side>>] ELSE <<>>)
       Part(inside) == <<[Made("part") EXCEPT !.kids = inside]>>
       boxes == LayoutPlainBoxes(g, node, v, held, kids, isElement, isEmbedded, Made, Part)
   IN IF display = N("none") THEN <<>> ELSE IF mode = space \/ display = N("contents") THEN boxes ELSE [i \in DOMAIN boxes |-> Seen(boxes[i])] \o <<>>

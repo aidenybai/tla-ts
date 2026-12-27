@@ -128,7 +128,8 @@ CssExpand(name, texts) ==
   LET subs == WebStyles[name].subs
       Each(sub) == IF sub \in DOMAIN texts THEN IF WebHasLonghands(sub) THEN WebStyleValue(sub, CssTokensOf(texts[sub])) ELSE <<[name |-> sub, value |-> texts[sub]]>> ELSE CssInitially(sub)
   IN ConcatMap(subs, Each)
-CssGathered(items, ts) == LET ends == SelectSeq(CssGather(items, ts, 1, [k \in DOMAIN items |-> Absent], FALSE), LAMBDA r : r.i = Len(ts) + 1) IN IF ends = <<>> THEN Absent ELSE ends[1].got
+CssGathered(items, ts) == LET ends == SelectSeq(CssGather(items, ts, 1, [k \in DOMAIN items |-> Absent], FALSE), LAMBDA r : r.i = Len(ts) + 1) IN
+  IF ends = <<>> THEN Absent ELSE LET got == ends[1].got IN IF \E k \in DOMAIN got : (IF got[k] = Absent THEN FALSE ELSE CssHasBadFunction(<<>>, got[k])) THEN Absent ELSE got
 \* The part of a shorthand that its syntax's k-th item sets: the one it names, or else the next one that no item names.
 CssSubOf(name, items, k) ==
   LET subs == WebStyles[name].subs

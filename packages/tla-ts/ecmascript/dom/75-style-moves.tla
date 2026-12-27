@@ -185,7 +185,7 @@ MotionSyntax(cx, name) == IF ~WebIsCustomStyle(name) THEN Absent ELSE LET known 
 MotionIsSmooth(s, cx, target, name, a, b) ==
   LET node == MotionSyntax(cx, name)
       Of(text) == TweenOf(s, cx, target, name, node, IF text = Absent THEN Empty ELSE text)
-  IN name \notin {N("display"), N("content-visibility")} /\ TweenMerged(name, node, TweenBetween(TweenHalf), Of(a).parts, Of(b).parts) # Absent
+  IN name \notin {N("overlay"), N("display"), N("content-visibility")} /\ TweenMerged(name, node, TweenBetween(TweenHalf), Of(a).parts, Of(b).parts) # Absent
 \* Starts, turns round or cancels the transition of a property in the state t (§3), whose styles come from s.
 MotionTurned(s, cx, from, way, target, t, name) ==
   LET olds == SelectSeq(MotionOwnedBy(t, target), LAMBDA anim : MotionIsOf(t, anim, target, name))

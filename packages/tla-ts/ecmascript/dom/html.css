@@ -111,33 +111,9 @@ dialog:modal {
   max-width: calc(100% - 6px - 2em);
   max-height: calc(100% - 6px - 2em);
 }
-::backdrop {
-  position: fixed;
-  inset: 0;
-}
-:is(dialog:modal, [popover]:popover-open, :fullscreen) {
-  overlay: auto !important;
-}
-*|*:not(:root):fullscreen {
-  position: fixed !important;
-  inset: 0 !important;
-  margin: 0 !important;
-  box-sizing: border-box !important;
-  min-width: 0 !important;
-  max-width: none !important;
-  min-height: 0 !important;
-  max-height: none !important;
-  width: 100% !important;
-  height: 100% !important;
-  transform: none !important;
-  object-fit: contain;
-}
 iframe:fullscreen {
   border: none !important;
   padding: 0 !important;
-}
-*|*:not(:root):fullscreen::backdrop {
-  background: black;
 }
 dialog::backdrop {
   background: rgba(0, 0, 0, 0.1);
@@ -631,7 +607,8 @@ button {
   text-align: center;
 }
 input,
-button {
+button,
+textarea {
   display: inline-block;
 }
 input[type="hidden" i],
@@ -779,4 +756,10 @@ install {
   vertical-align: middle !important;
   text-emphasis: initial !important;
   text-shadow: initial !important;
+}
+meter,
+progress {
+  display: inline-block;
+  vertical-align: -0.2em;
+  appearance: auto;
 }
