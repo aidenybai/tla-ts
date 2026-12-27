@@ -427,13 +427,13 @@ describe("rule engine", () => {
         [2, 7],
         [3, shared],
         [4, [1, 2]],
-        [5, "a"],
+        [5, true],
       ];
       runner.run();
       runner.references[0] = [
-        [1, "a"],
+        [1, true],
         [2, shared],
-        [3, "a"],
+        [3, true],
       ];
       runner.run();
       expect(found).toEqual([0b101, 0b101]);

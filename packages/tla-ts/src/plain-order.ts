@@ -244,8 +244,8 @@ const compareItems = (left: Plain[], right: Plain[], length: number) => {
     const first = left[index];
     const second = right[index];
     if (first === second) continue;
-    if (typeof first !== "number" || typeof second !== "number") throw DEOPT;
-    return first - second;
+    if (Array.isArray(first) || Array.isArray(second)) throw DEOPT;
+    return Number(first) - Number(second);
   }
   return 0;
 };
