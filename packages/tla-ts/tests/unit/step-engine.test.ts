@@ -6915,7 +6915,9 @@ const main = async () => {
   note(String(chained instanceof Counted) + (await chained) + Counted.made);
   const moved = Promise.resolve(6);
   moved.constructor = Counted;
-  note(String(Promise.resolve(moved) === moved) + String(moved.then(() => 1) instanceof Counted));
+  await Promise.resolve().then(() => {
+    note(String(Promise.resolve(moved) === moved) + String(moved.then(() => 1) instanceof Counted));
+  });
   await attempt(() => Promise.resolve.call(Counted, 7).constructor.name);
 };`,
       "true23 falsetrue Counted",
