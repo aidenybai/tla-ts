@@ -24,9 +24,7 @@
   "EXT_clip_control": {
     "members": 7,
     "implemented": 6,
-    "missing": [
-      "EXT_clip_control.clipControlEXT"
-    ],
+    "missing": ["EXT_clip_control.clipControlEXT"],
     "unreachable": []
   },
   "EXT_color_buffer_half_float": {
@@ -59,17 +57,13 @@
   "EXT_disjoint_timer_query_webgl2": {
     "members": 5,
     "implemented": 4,
-    "missing": [
-      "EXT_disjoint_timer_query_webgl2.queryCounterEXT"
-    ],
+    "missing": ["EXT_disjoint_timer_query_webgl2.queryCounterEXT"],
     "unreachable": []
   },
   "EXT_polygon_offset_clamp": {
     "members": 2,
     "implemented": 1,
-    "missing": [
-      "EXT_polygon_offset_clamp.polygonOffsetClampEXT"
-    ],
+    "missing": ["EXT_polygon_offset_clamp.polygonOffsetClampEXT"],
     "unreachable": []
   },
   "EXT_sRGB": {
@@ -172,21 +166,14 @@
   "OVR_multiview2": {
     "members": 5,
     "implemented": 4,
-    "missing": [
-      "OVR_multiview2.framebufferTextureMultiviewOVR"
-    ],
+    "missing": ["OVR_multiview2.framebufferTextureMultiviewOVR"],
     "unreachable": []
   },
   "SVG": {
     "members": 306,
     "implemented": 303,
-    "missing": [
-      "ShadowAnimation.constructor",
-      "ShadowAnimation.sourceAnimation"
-    ],
-    "unreachable": [
-      "GetSVGDocument.getSVGDocument: no interface includes the mixin"
-    ]
+    "missing": ["ShadowAnimation.constructor", "ShadowAnimation.sourceAnimation"],
+    "unreachable": ["GetSVGDocument.getSVGDocument: no interface includes the mixin"]
   },
   "WEBGL_blend_equation_advanced_coherent": {
     "members": 15,
@@ -215,9 +202,7 @@
   "WEBGL_compressed_texture_astc": {
     "members": 29,
     "implemented": 28,
-    "missing": [
-      "WEBGL_compressed_texture_astc.getSupportedProfiles"
-    ],
+    "missing": ["WEBGL_compressed_texture_astc.getSupportedProfiles"],
     "unreachable": []
   },
   "WEBGL_compressed_texture_etc": {
@@ -259,9 +244,7 @@
   "WEBGL_debug_shaders": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "WEBGL_debug_shaders.getTranslatedShaderSource"
-    ],
+    "missing": ["WEBGL_debug_shaders.getTranslatedShaderSource"],
     "unreachable": []
   },
   "WEBGL_depth_texture": {
@@ -273,9 +256,7 @@
   "WEBGL_draw_buffers": {
     "members": 35,
     "implemented": 34,
-    "missing": [
-      "WEBGL_draw_buffers.drawBuffersWEBGL"
-    ],
+    "missing": ["WEBGL_draw_buffers.drawBuffersWEBGL"],
     "unreachable": []
   },
   "WEBGL_draw_instanced_base_vertex_base_instance": {
@@ -290,10 +271,7 @@
   "WEBGL_lose_context": {
     "members": 2,
     "implemented": 0,
-    "missing": [
-      "WEBGL_lose_context.loseContext",
-      "WEBGL_lose_context.restoreContext"
-    ],
+    "missing": ["WEBGL_lose_context.loseContext", "WEBGL_lose_context.restoreContext"],
     "unreachable": []
   },
   "WEBGL_multi_draw": {
@@ -319,17 +297,13 @@
   "WEBGL_polygon_mode": {
     "members": 5,
     "implemented": 4,
-    "missing": [
-      "WEBGL_polygon_mode.polygonModeWEBGL"
-    ],
+    "missing": ["WEBGL_polygon_mode.polygonModeWEBGL"],
     "unreachable": []
   },
   "WEBGL_provoking_vertex": {
     "members": 4,
     "implemented": 3,
-    "missing": [
-      "WEBGL_provoking_vertex.provokingVertexWEBGL"
-    ],
+    "missing": ["WEBGL_provoking_vertex.provokingVertexWEBGL"],
     "unreachable": []
   },
   "WEBGL_shader_pixel_local_storage": {
@@ -1185,9 +1159,7 @@
   "get-installed-related-apps": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "Navigator.getInstalledRelatedApps"
-    ],
+    "missing": ["Navigator.getInstalledRelatedApps"],
     "unreachable": []
   },
   "gpc": {
@@ -1248,7 +1220,7 @@
   },
   "html": {
     "members": 1476,
-    "implemented": 1449,
+    "implemented": 1452,
     "missing": [
       "Document.execCommand",
       "Document.queryCommandEnabled",
@@ -1273,10 +1245,7 @@
       "MimeType.type",
       "MimeType.description",
       "MimeType.suffixes",
-      "MimeType.enabledPlugin",
-      "HTMLMarqueeElement.loop",
-      "HTMLMarqueeElement.start",
-      "HTMLMarqueeElement.stop"
+      "MimeType.enabledPlugin"
     ],
     "unreachable": []
   },
@@ -2216,9 +2185,7 @@
     "members": 1,
     "implemented": 0,
     "missing": [],
-    "unreachable": [
-      "OTPCredential.code: the host gets no text messages"
-    ]
+    "unreachable": ["OTPCredential.code: the host gets no text messages"]
   },
   "web-share": {
     "members": 2,
@@ -2953,9 +2920,7 @@
   "webrtc-priority": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "RTCDataChannel.priority"
-    ],
+    "missing": ["RTCDataChannel.priority"],
     "unreachable": []
   },
   "webrtc": {
@@ -3185,17 +3150,13 @@
   "webxr-dom-overlays": {
     "members": 2,
     "implemented": 1,
-    "missing": [
-      "XRSession.domOverlayState"
-    ],
+    "missing": ["XRSession.domOverlayState"],
     "unreachable": []
   },
   "webxr-gamepads-module": {
     "members": 1,
     "implemented": 0,
-    "missing": [
-      "XRInputSource.gamepad"
-    ],
+    "missing": ["XRInputSource.gamepad"],
     "unreachable": []
   },
   "webxr-hand-input": {

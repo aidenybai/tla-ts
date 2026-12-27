@@ -54,16 +54,17 @@ it("resolves an address of a provider's file within the provider's origin", asyn
 
 it("compiles a long file with module syntax as a module", () => {
   const filler = `// ${"x".repeat(30_000)}\n`;
-  const getKinds = (source: string) =>
+  const getKinds = (source: string, name = "long.js") =>
     getPageScripts({
       url: "https://example.com/",
-      source: '<script type="module" src="/long.js"></script>',
+      source: `<script type="module" src="/${name}"></script>`,
       resources: [{ url: "https://example.com/long.js", type: "text/javascript", source }],
     })
       .filter((script) => script.url === "https://example.com/long.js")
       .map((script) => script.isModule);
   expect(getKinds(`${filler}export const value = 1;`)).toEqual([false, true]);
-  expect(getKinds(`${filler}const value = 1;`)).toEqual([false]);
+  expect(getKinds(`${filler}const value = 1;`)).toEqual([false, true]);
+  expect(getKinds(`${filler}const value = 1;`, "short.js")).toEqual([false]);
 });
 
 it("keeps a learned script that a file of the page has too", () => {

@@ -373,9 +373,14 @@ WebLike_FontFaceSetLoadEvent == "Event"
 FontFaceSetLoadEvent_get_fontfaces(s, this) == WebKeptArray(s, this, "fontfaces", WebFieldOr(O(s, this).slots.init, "fontfaces", <<>>))
 
 \* Matching (CSS Fonts 4 §5). A wish is [families, weight, width, slope], whose slope is [kind, n] with an angle for an oblique one.
-FontPercent(text) == LET first == CssTokensOf(text)[1] IN IF first.t = "ident" THEN StrToNum(CssWidths[WebLower(first.v)]) ELSE StrToNum(first.raw)
-FontWeightOf(text) == LET first == CssTokensOf(text)[1] IN IF first.t = "ident" THEN NumFromInt(IF first.v \in {N("bold"), N("bolder")} THEN 700 ELSE IF first.v = N("lighter") THEN 100 ELSE 400) ELSE StrToNum(first.raw)
-FontSpan(text, Of(_)) == LET words == WebSplit(text, 1, 1, <<>>) IN <<Of(words[1]), Of(words[Len(words)])>>
+FontNumber(token) == IF token.t # "function" THEN StrToNum(token.raw) ELSE LET tree == CssSimplified(CssMathOf(token, "number"), <<>>) IN IF tree.k = "num" THEN tree.n ELSE NaN
+FontPercentOf(first) == IF first.t = "ident" THEN StrToNum(CssWidths[WebLower(first.v)]) ELSE FontNumber(first)
+FontPercent(text) == FontPercentOf(CssTokensOf(text)[1])
+FontWeightFrom(first) == IF first.t = "ident" THEN NumFromInt(IF first.v \in {N("bold"), N("bolder")} THEN 700 ELSE IF first.v = N("lighter") THEN 100 ELSE 400) ELSE FontNumber(first)
+FontWeightOf(text) == FontWeightFrom(CssTokensOf(text)[1])
+\* A weight out of range is as the normal one.
+FontWeightIn(first) == LET weight == FontWeightFrom(first) IN IF NumIsNaN(weight) \/ NumLess(weight, OneNum) \/ NumLess(NumFromInt(1000), weight) THEN NumFromInt(400) ELSE weight
+FontSpan(text, Of(_)) == LET words == CssNoSpace(CssTokensOf(text)) IN <<Of(words[1]), Of(words[Len(words)])>>
 FontSlope(text) ==
   LET ts == CssNoSpace(CssTokensOf(text))
       Angle(i) == StrToNum(ts[i].raw)
@@ -398,9 +403,9 @@ FontNearest(faces, Away(_)) == SelectSeq(faces, LAMBDA face : \A i \in DOMAIN fa
 \* The faces of a family that a wish picks, which differ in their ranges only. The last ones come first.
 FontPicked(s, faces, family, wish) ==
   LET named == SelectSeq(faces, LAMBDA face : WebLower(FontName(FontValue(s, face, "family"))) = WebLower(family))
-      wide == FontNearest(named, LAMBDA face : FontAway(FontSpan(FontValue(s, face, "width"), FontPercent), wish.width, NumLess(NumFromInt(100), wish.width)))
+      wide == FontNearest(named, LAMBDA face : FontAway(FontSpan(FontValue(s, face, "width"), FontPercentOf), wish.width, NumLess(NumFromInt(100), wish.width)))
       sloped == FontNearest(wide, LAMBDA face : FontSlopeAway(FontSlope(FontValue(s, face, "style")), wish.slope))
-  IN Reverse(FontNearest(sloped, LAMBDA face : FontWeightAway(FontSpan(FontValue(s, face, "weight"), FontWeightOf), wish.weight)))
+  IN Reverse(FontNearest(sloped, LAMBDA face : FontWeightAway(FontSpan(FontValue(s, face, "weight"), FontWeightIn), wish.weight)))
 FontFamilies(text) == LET parts == CssCommas(CssTokensOf(text)) IN [i \in DOMAIN parts |-> [name |-> FontName(CssRawText(CssTrim(parts[i]))), isGeneric |-> LET ts == CssTrim(parts[i]) IN Len(ts) = 1 /\ ts[1].t = "ident" /\ WebLower(ts[1].v) \in CssGenericFamilies]] \o <<>>
 FontIsHosted(family) == family.isGeneric \/ WebLower(family.name) = N("ahem")
 \* The faces that a font string names in a set, as [faces, isHosted], or Absent where it isn't one (§3.1).

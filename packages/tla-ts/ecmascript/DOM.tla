@@ -1963,6 +1963,10 @@ RECURSIVE HTMLOrSVGOrMathMLElement_get_tabIndex(_, _)
 RECURSIVE HTMLElement_get_translate(_, _)
 RECURSIVE WebIsTranslated(_, _)
 RECURSIVE WebAttrOr(_, _, _, _)
+RECURSIVE HTMLMarqueeElement_get_loop(_, _)
+RECURSIVE HTMLMarqueeElement_set_loop(_, _, _)
+RECURSIVE HTMLMarqueeElement_start(_, _, _)
+RECURSIVE HTMLMarqueeElement_stop(_, _, _)
 RECURSIVE HTMLElement_set_translate(_, _, _)
 RECURSIVE HTMLElement_get_draggable(_, _)
 RECURSIVE HTMLElement_set_draggable(_, _, _)
@@ -5593,8 +5597,12 @@ RECURSIVE FontSetRest(_, _)
 RECURSIVE FontTell(_, _, _, _)
 RECURSIVE FontEvent(_, _)
 RECURSIVE FontFaceSetLoadEvent_get_fontfaces(_, _)
+RECURSIVE FontNumber(_)
+RECURSIVE FontPercentOf(_)
 RECURSIVE FontPercent(_)
+RECURSIVE FontWeightFrom(_)
 RECURSIVE FontWeightOf(_)
+RECURSIVE FontWeightIn(_)
 RECURSIVE FontSlope(_)
 RECURSIVE FontAway(_, _, _)
 RECURSIVE FontWeightAway(_, _)
@@ -37871,7 +37879,7 @@ FontDefaults ==
    ascentOverride |-> N("normal"), descentOverride |-> N("normal"), lineGapOverride |-> N("normal"), sizeAdjust |-> N("100%")]
 FontFormats == {N("collection"), N("opentype"), N("truetype"), N("woff"), N("woff2"), N("opentype-variations"), N("truetype-variations"), N("woff-variations"), N("woff2-variations")}
 FontTechs == {N("features-opentype"), N("variations"), N("color-colrv0"), N("color-colrv1"), N("color-svg"), N("color-sbix"), N("color-cbdt"), N("palettes")}
-FontSpan(text, Of(_)) == LET words == WebSplit(text, 1, 1, <<>>) IN <<Of(words[1]), Of(words[Len(words)])>>
+FontSpan(text, Of(_)) == LET words == CssNoSpace(CssTokensOf(text)) IN <<Of(words[1]), Of(words[Len(words)])>>
 FontNearest(faces, Away(_)) == SelectSeq(faces, LAMBDA face : \A i \in DOMAIN faces : ~FontIsNearer(Away(faces[i]), Away(face)))
 CssColorList ==
   <<<<N("aliceblue"), N("f0f8ff")>>, <<N("antiquewhite"), N("faebd7")>>, <<N("aqua"), N("00ffff")>>, <<N("aquamarine"), N("7fffd4")>>, <<N("azure"), N("f0ffff")>>,
@@ -44946,8 +44954,8 @@ WebHTMLMarqueeElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set height" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("height"), attribute |-> <<"HTMLMarqueeElement", "height">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get hspace" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("hspace"), attribute |-> <<"HTMLMarqueeElement", "hspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>])
     [] m = "set hspace" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("hspace"), attribute |-> <<"HTMLMarqueeElement", "hspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r)))
-    [] m = "get loop" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebStop(<<"HTMLMarqueeElement", m>>)
-    [] m = "set loop" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebStop(<<"HTMLMarqueeElement", m>>))
+    [] m = "get loop" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE HTMLMarqueeElement_get_loop(s, this)
+    [] m = "set loop" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> TRUE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(HTMLMarqueeElement_set_loop(WebReactions(r.s), this, Val(r)))
     [] m = "get scrollAmount" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("scrollamount"), attribute |-> <<"HTMLMarqueeElement", "scrollAmount">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(6), range |-> <<>>])
     [] m = "set scrollAmount" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("scrollamount"), attribute |-> <<"HTMLMarqueeElement", "scrollAmount">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(6), range |-> <<>>], Val(r)))
     [] m = "get scrollDelay" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("scrolldelay"), attribute |-> <<"HTMLMarqueeElement", "scrollDelay">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> IntV(85), range |-> <<>>])
@@ -44958,8 +44966,8 @@ WebHTMLMarqueeElementBuiltin(s, f, m, this, args, nt) ==
     [] m = "set vspace" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("vspace"), attribute |-> <<"HTMLMarqueeElement", "vspace">>, mode |-> "Reflect", t |-> [k |-> "integer", bits |-> 32, signed |-> FALSE, mode |-> "wrap"], default |-> Absent, range |-> <<>>], Val(r)))
     [] m = "get width" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE WebReflectGet(s, this, [name |-> N("width"), attribute |-> <<"HTMLMarqueeElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>])
     [] m = "set width" -> IF ~WebIs(s, this, "HTMLMarqueeElement") THEN ThrowTypeError(s) ELSE LET r == WebConvertSetter(s, args, [k |-> "DOMString", isNullEmpty |-> FALSE]) IN IF IsAbrupt(r) THEN IF r.c.type = "return" THEN Ok(r.s, Undefined) ELSE r ELSE WebReact(WebReflectSet(WebReactions(r.s), this, [name |-> N("width"), attribute |-> <<"HTMLMarqueeElement", "width">>, mode |-> "Reflect", t |-> [k |-> "DOMString", isNullEmpty |-> FALSE], default |-> Absent, range |-> <<>>], Val(r)))
-    [] m = "start" -> LET r == WebOperation(s, "HTMLMarqueeElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"HTMLMarqueeElement", m>>)
-    [] m = "stop" -> LET r == WebOperation(s, "HTMLMarqueeElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE WebStop(<<"HTMLMarqueeElement", m>>)
+    [] m = "start" -> LET r == WebOperation(s, "HTMLMarqueeElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMarqueeElement_start(r.s, Val(r).this, Val(r).args)
+    [] m = "stop" -> LET r == WebOperation(s, "HTMLMarqueeElement", FALSE, this, args, <<<<>>>>) IN IF IsAbrupt(r) THEN r ELSE HTMLMarqueeElement_stop(r.s, Val(r).this, Val(r).args)
     [] OTHER -> WebStop(<<"HTMLMarqueeElement", m>>)
 WebHTMLMenuElementBuiltin(s, f, m, this, args, nt) ==
   CASE m = "constructor" -> WebHtmlConstructor(s, f, "HTMLMenuElement", nt)
@@ -55844,6 +55852,11 @@ WebIsTranslated(s, element) ==
   IN IF WebIsHtml(s, element, {O(s, element).slots.local}) /\ word \in {<<>>, N("yes"), N("no")} THEN word # N("no")
      ELSE IF parent = Null THEN TRUE ELSE WebIsTranslated(s, parent)
 WebAttrOr(s, element, local, default) == LET text == WebAttrOrAbsent(s, element, local) IN IF text = Absent THEN default ELSE text
+HTMLMarqueeElement_get_loop(s, this) == LET count == WebParseInteger(WebAttrOr(s, this, N("loop"), <<>>)) IN Ok(s, IF count = Absent \/ NumLess(count, NumFromInt(1)) THEN IntV(-1) ELSE Num(count))
+HTMLMarqueeElement_set_loop(s, this, v) ==
+  IF v = Val(HTMLMarqueeElement_get_loop(s, this)) \/ (v # IntV(-1) /\ ~NumLess(PosZero, v.value)) THEN Ok(s, Undefined) ELSE WebSetText(s, this, N("loop"), NumToString(v.value))
+HTMLMarqueeElement_start(s, this, a) == Ok(SetSlots(s, this, [isOff |-> FALSE]), Undefined)
+HTMLMarqueeElement_stop(s, this, a) == Ok(SetSlots(s, this, [isOff |-> TRUE]), Undefined)
 HTMLElement_set_translate(s, this, v) == WebSetText(s, this, N("translate"), IF v = True THEN N("yes") ELSE N("no"))
 HTMLElement_get_draggable(s, this) ==
   LET word == WebLower(WebAttrOr(s, this, N("draggable"), N("auto"))) IN
@@ -67968,7 +67981,7 @@ CssRuleStyle(s, this, iface) == WebSame(s, this, "style", iface, [rule |-> this]
 CSSStyleRule_get_style(s, this) == CssRuleStyle(s, this, "CSSStyleProperties")
 CSSNestedDeclarations_get_style(s, this) == CssRuleStyle(s, this, "CSSStyleProperties")
 CSSKeyframeRule_get_style(s, this) == CssRuleStyle(s, this, "CSSStyleProperties")
-CSSMarginRule_get_style(s, this) == CssRuleStyle(s, this, "CSSMarginDescriptors")
+CSSMarginRule_get_style(s, this) == CssRuleStyle(s, this, "CSSStyleProperties")
 CSSPageRule_get_style(s, this) == CssRuleStyle(s, this, "CSSPageDescriptors")
 CSSFontFaceRule_get_style(s, this) == CssRuleStyle(s, this, "CSSFontFaceDescriptors")
 CSSPositionTryRule_get_style(s, this) == CssRuleStyle(s, this, "CSSPositionTryDescriptors")
@@ -70401,8 +70414,12 @@ FontEvent(s, task) ==
       s1 == FontTell(SetSlots(s, task.set, [loaded |-> <<>>, failed |-> <<>>]), task.set, task.type, slots.loaded)
   IN IF task.type = N("loading") THEN FontTell(s, task.set, task.type, <<>>) ELSE IF slots.failed = <<>> THEN s1 ELSE FontTell(s1, task.set, N("loadingerror"), slots.failed)
 FontFaceSetLoadEvent_get_fontfaces(s, this) == WebKeptArray(s, this, "fontfaces", WebFieldOr(O(s, this).slots.init, "fontfaces", <<>>))
-FontPercent(text) == LET first == CssTokensOf(text)[1] IN IF first.t = "ident" THEN StrToNum(CssWidths[WebLower(first.v)]) ELSE StrToNum(first.raw)
-FontWeightOf(text) == LET first == CssTokensOf(text)[1] IN IF first.t = "ident" THEN NumFromInt(IF first.v \in {N("bold"), N("bolder")} THEN 700 ELSE IF first.v = N("lighter") THEN 100 ELSE 400) ELSE StrToNum(first.raw)
+FontNumber(token) == IF token.t # "function" THEN StrToNum(token.raw) ELSE LET tree == CssSimplified(CssMathOf(token, "number"), <<>>) IN IF tree.k = "num" THEN tree.n ELSE NaN
+FontPercentOf(first) == IF first.t = "ident" THEN StrToNum(CssWidths[WebLower(first.v)]) ELSE FontNumber(first)
+FontPercent(text) == FontPercentOf(CssTokensOf(text)[1])
+FontWeightFrom(first) == IF first.t = "ident" THEN NumFromInt(IF first.v \in {N("bold"), N("bolder")} THEN 700 ELSE IF first.v = N("lighter") THEN 100 ELSE 400) ELSE FontNumber(first)
+FontWeightOf(text) == FontWeightFrom(CssTokensOf(text)[1])
+FontWeightIn(first) == LET weight == FontWeightFrom(first) IN IF NumIsNaN(weight) \/ NumLess(weight, OneNum) \/ NumLess(NumFromInt(1000), weight) THEN NumFromInt(400) ELSE weight
 FontSlope(text) ==
   LET ts == CssNoSpace(CssTokensOf(text))
       Angle(i) == StrToNum(ts[i].raw)
@@ -70422,9 +70439,9 @@ FontSlopeAway(slope, wish) ==
 FontIsNearer(one, other) == one[1] < other[1] \/ (one[1] = other[1] /\ NumLess(one[2], other[2]))
 FontPicked(s, faces, family, wish) ==
   LET named == SelectSeq(faces, LAMBDA face : WebLower(FontName(FontValue(s, face, "family"))) = WebLower(family))
-      wide == FontNearest(named, LAMBDA face : FontAway(FontSpan(FontValue(s, face, "width"), FontPercent), wish.width, NumLess(NumFromInt(100), wish.width)))
+      wide == FontNearest(named, LAMBDA face : FontAway(FontSpan(FontValue(s, face, "width"), FontPercentOf), wish.width, NumLess(NumFromInt(100), wish.width)))
       sloped == FontNearest(wide, LAMBDA face : FontSlopeAway(FontSlope(FontValue(s, face, "style")), wish.slope))
-  IN Reverse(FontNearest(sloped, LAMBDA face : FontWeightAway(FontSpan(FontValue(s, face, "weight"), FontWeightOf), wish.weight)))
+  IN Reverse(FontNearest(sloped, LAMBDA face : FontWeightAway(FontSpan(FontValue(s, face, "weight"), FontWeightIn), wish.weight)))
 FontFamilies(text) == LET parts == CssCommas(CssTokensOf(text)) IN [i \in DOMAIN parts |-> [name |-> FontName(CssRawText(CssTrim(parts[i]))), isGeneric |-> LET ts == CssTrim(parts[i]) IN Len(ts) = 1 /\ ts[1].t = "ident" /\ WebLower(ts[1].v) \in CssGenericFamilies]] \o <<>>
 FontIsHosted(family) == family.isGeneric \/ WebLower(family.name) = N("ahem")
 FontMatching(s, set, units, text) ==

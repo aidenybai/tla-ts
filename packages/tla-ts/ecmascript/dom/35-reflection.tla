@@ -275,6 +275,12 @@ WebIsTranslated(s, element) ==
   IN IF WebIsHtml(s, element, {O(s, element).slots.local}) /\ word \in {<<>>, N("yes"), N("no")} THEN word # N("no")
      ELSE IF parent = Null THEN TRUE ELSE WebIsTranslated(s, parent)
 WebAttrOr(s, element, local, default) == LET text == WebAttrOrAbsent(s, element, local) IN IF text = Absent THEN default ELSE text
+\* The loop count of a marquee (HTML §16.3.1).
+HTMLMarqueeElement_get_loop(s, this) == LET count == WebParseInteger(WebAttrOr(s, this, N("loop"), <<>>)) IN Ok(s, IF count = Absent \/ NumLess(count, NumFromInt(1)) THEN IntV(-1) ELSE Num(count))
+HTMLMarqueeElement_set_loop(s, this, v) ==
+  IF v = Val(HTMLMarqueeElement_get_loop(s, this)) \/ (v # IntV(-1) /\ ~NumLess(PosZero, v.value)) THEN Ok(s, Undefined) ELSE WebSetText(s, this, N("loop"), NumToString(v.value))
+HTMLMarqueeElement_start(s, this, a) == Ok(SetSlots(s, this, [isOff |-> FALSE]), Undefined)
+HTMLMarqueeElement_stop(s, this, a) == Ok(SetSlots(s, this, [isOff |-> TRUE]), Undefined)
 HTMLElement_set_translate(s, this, v) == WebSetText(s, this, N("translate"), IF v = True THEN N("yes") ELSE N("no"))
 HTMLElement_get_draggable(s, this) ==
   LET word == WebLower(WebAttrOr(s, this, N("draggable"), N("auto"))) IN

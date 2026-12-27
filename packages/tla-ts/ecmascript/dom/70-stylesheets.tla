@@ -935,7 +935,7 @@ CssRuleStyle(s, this, iface) == WebSame(s, this, "style", iface, [rule |-> this]
 CSSStyleRule_get_style(s, this) == CssRuleStyle(s, this, "CSSStyleProperties")
 CSSNestedDeclarations_get_style(s, this) == CssRuleStyle(s, this, "CSSStyleProperties")
 CSSKeyframeRule_get_style(s, this) == CssRuleStyle(s, this, "CSSStyleProperties")
-CSSMarginRule_get_style(s, this) == CssRuleStyle(s, this, "CSSMarginDescriptors")
+CSSMarginRule_get_style(s, this) == CssRuleStyle(s, this, "CSSStyleProperties")
 CSSPageRule_get_style(s, this) == CssRuleStyle(s, this, "CSSPageDescriptors")
 CSSFontFaceRule_get_style(s, this) == CssRuleStyle(s, this, "CSSFontFaceDescriptors")
 CSSPositionTryRule_get_style(s, this) == CssRuleStyle(s, this, "CSSPositionTryDescriptors")

@@ -55,7 +55,7 @@ it("ends a body where its Content-Length says", async () => {
     await print(
       cases.map(
         (entry) =>
-          `NetCut([list |-> <<<<N("Content-Length"), N("${entry[0]}")>>>>, bytes |-> N("abcdef"), rest |-> Absent]).bytes = N("${entry[1]}")`,
+          `NetCut([method |-> N("GET")], [status |-> 200, list |-> <<<<N("Content-Length"), N("${entry[0]}")>>>>, bytes |-> N("abcdef"), rest |-> Absent]).bytes = N("${entry[1]}")`,
       ),
       true,
     ),
