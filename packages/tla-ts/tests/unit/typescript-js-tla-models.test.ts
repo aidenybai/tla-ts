@@ -3945,6 +3945,30 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       expect(result.trace?.at(-1)).toEqual({ balance: "-1" });
     });
 
+    it.each([
+      ["a promise job", "Promise.resolve().then(() => { balance -= amount; });"],
+      ["a timer", "setTimeout(() => { balance -= amount; }, 0);"],
+    ])("runs %s that the action queued before it threw, as Node does", async (name, queued) => {
+      const source = getSource(
+        `${queued}\n        if (balance < amount) throw new Error("insufficient funds");`,
+      );
+      const path = join(directory, `${name.replaceAll(" ", "-")}.ts`);
+      writeFileSync(path, source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(pathToFileURL(path).href)});\ntry { m.withdraw(3); } catch {}\nawait new Promise((resolve) => setTimeout(resolve, 5));\nconsole.log(m.nonNegative());`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(node.stdout).toBe("false\n");
+      const result = await checkModel(source, "spec.ts", "canonical", undefined, undefined, false);
+      expect(result.status).toBe("invariant-violation");
+      expect(result.trace?.at(-1)).toEqual({ balance: "-1" });
+    });
+
     it("makes no step where the action throws before it writes", async () => {
       const result = await checkModel(
         getSource(

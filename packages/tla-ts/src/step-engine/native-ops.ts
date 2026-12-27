@@ -11623,12 +11623,14 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const settle = getFragment(natives, "SettleJobs@ProgramCode");
     if (settle === null) throw new TlaStepEngineFallback("SettleJobs that doesn't compile");
-    const settled = result === ABRUPT ? ABRUPT : runFragment(settle, []);
+    const thrown = result === ABRUPT ? heap().completion : undefined;
+    const settled = runFragment(settle, []);
     const rethrown = settled === ABRUPT || !hasRethrow ? settled : rethrowModel();
     if (!isEmptyModel(heap().getField(FIELDS.exitCode))) {
       throw new TlaStepEngineFallback("a checked call that exits");
     }
     if (rethrown === ABRUPT) return ABRUPT;
+    if (thrown !== undefined) return abrupt(thrown);
     if (promise === undefined) return result;
     const slots = heap().getSlots(promise.id);
     return getFieldOf(slots, FIELDS.state) === "rejected"
