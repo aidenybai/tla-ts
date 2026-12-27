@@ -2557,6 +2557,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       });
     return isCoveredFrom(0, parts);
   };
+  const listedIds = new Map<ts.Type, number>();
   let constructingCount = 0;
   let isRunAllowed = true;
   let expandingCount = 0;
@@ -3234,13 +3235,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const built = constructed.domains[index];
       const listed = expanded[index];
       if (built === undefined) return retried.domains[index] ?? listed;
-      return (constructed.partialMask & (1 << index)) === 0 || isUnlisted(listed)
-        ? built
-        : {
-            text: `(${built.text}) \\cup (${listed.text})`,
-            size: built.size + listed.size,
-            isTagged: true,
-          };
+      if ((constructed.partialMask & (1 << index)) === 0 || isUnlisted(listed)) return built;
+      const listedId = listedIds.get(type) ?? listedIds.size;
+      listedIds.set(type, listedId);
+      const value = getBoundName("value");
+      return {
+        text: `(${built.text}) \\cup ({[listed |-> [type${listedId} |-> ${value}]] : ${value} \\in (${listed.text})})`,
+        size: built.size + listed.size,
+        isTagged: true,
+      };
     });
   };
   const isSampled = (type: ts.Type) =>
