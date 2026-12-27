@@ -1,4 +1,6 @@
+import type { Definition, Expression } from "./ast";
 import { isVirtualMachineError, TlaAssertionError, TlaError } from "./errors";
+import type { Environment } from "./evaluate";
 import {
   addSeenFingerprint,
   createSeenFingerprints,
@@ -73,6 +75,48 @@ const toPath = (node: PathNode | undefined) => {
   const path: Value[] = [];
   for (let current = node; current !== undefined; current = current.parent) path.push(current.key);
   return path.reverse();
+};
+
+const isBailTest = (condition: Expression): boolean =>
+  condition.kind === "Or"
+    ? isBailTest(condition.operands[0])
+    : condition.kind === "Apply" &&
+      condition.operator === "=" &&
+      condition.args[1].kind === "String" &&
+      condition.args[1].value === "bail";
+
+const getFullForm = (definition: Definition | undefined) => {
+  if (definition?.kind !== "Operator" || definition.params.length !== 1) return undefined;
+  const body = definition.body.kind === "Let" ? definition.body.body : undefined;
+  if (body?.kind !== "If" || !isBailTest(body.condition)) return undefined;
+  const full = body.consequent;
+  return full.kind === "Apply" &&
+    full.args.length === 1 &&
+    full.args[0].kind === "Identifier" &&
+    full.args[0].name === definition.params[0].name
+    ? full.operator
+    : undefined;
+};
+
+const COMPACT_FORM = /^Native[A-Z]/;
+
+export const createProofEnvironment = (environment: Environment): Environment | undefined => {
+  const substitutions = new Map(environment.substitutions);
+  for (const name of environment.definitions.keys()) {
+    if (!COMPACT_FORM.test(name)) continue;
+    const full = getFullForm(environment.definitions.get(name));
+    if (full === undefined) return undefined;
+    substitutions.set(name, full);
+  }
+  return {
+    ...environment,
+    substitutions,
+    evaluators: new WeakMap(),
+    entryEvaluators: new WeakMap(),
+    operatorCodes: new WeakMap(),
+    definitionEvaluators: new WeakMap(),
+    nextRunners: new WeakMap(),
+  };
 };
 
 export const findCounter = (before: Value[], after: Value[]): Counter | undefined => {
