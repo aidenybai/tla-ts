@@ -1,4 +1,4 @@
-import { CLOCK_FORK_STOP, SCHEDULER_FORK_STOP } from "./clock";
+import { CLOCK_EQUALITY_STOP, CLOCK_FORK_STOP, SCHEDULER_FORK_STOP } from "./clock";
 import type { CheckResult } from "../../check";
 import type { LearnedLibrary } from "../system";
 import { isReferenceNode, REFERENCE_NODE } from "./realm";
@@ -28,6 +28,9 @@ export const getAssertText = (message: string) => {
 export const UNNAMED_STOP = "tla-ts can't call a function that its script names nowhere else";
 
 export const isUnnamedStop = (message: string) => getAssertText(message) === UNNAMED_STOP;
+
+export const isClockEqualityStop = (message: string) =>
+  getAssertText(message) === CLOCK_EQUALITY_STOP;
 
 interface LibraryStop {
   library: LearnedLibrary | undefined;
