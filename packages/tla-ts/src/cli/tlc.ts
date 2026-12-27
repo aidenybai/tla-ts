@@ -1166,7 +1166,7 @@ export const checkSpecs = async (
               compiled?.specPath ?? path,
               drawSeeds(
                 parsed,
-                compiled === undefined
+                compiled === undefined || parsed.dfidDepth !== undefined
                   ? 1
                   : (await import("./typescript")).getProgramWorkers(compiled),
               ),
