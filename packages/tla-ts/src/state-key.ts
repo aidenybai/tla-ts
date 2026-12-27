@@ -80,7 +80,6 @@ const toWord = (value: Plain): number => {
 };
 
 class KeyWriter extends StateWriter {
-  /** The permutation that `writeKey` applies, or -1 for none. */
   image: number;
   atoms: Int32Array;
   hash: Int32Array;
