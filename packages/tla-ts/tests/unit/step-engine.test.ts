@@ -6603,6 +6603,53 @@ export const run = (n: 1 | 2) => {
   });
 });
 
+describe("runs a loop that never awaits in an async function", () => {
+  const getSource = (loop: string) => `let total = 0;
+const add = (value: number) => (value + 1) % 7;
+export const run = async () => {
+  await null;
+  let sum = 0;
+  ${loop}
+  total = sum;
+};
+export const isSmall = () => total < 7;
+`;
+
+  it.each([
+    ["while", (turns: number) => `let left = ${turns};\n  while (left-- > 0) sum = add(sum);`],
+    ["for", (turns: number) => `for (let index = 0; index < ${turns}; index++) sum = add(sum);`],
+    ["for-of", (turns: number) => `for (const _ of Array(${turns})) sum = add(sum);`],
+  ])("adds no work for each turn of a %s loop", async (_kind, getLoop) => {
+    const work: number[] = [];
+    for (const turns of [8, 15, 22]) {
+      const native = await checkModel(getSource(getLoop(turns)), "on");
+      expect(native.status).toBe("success");
+      work.push(getWork(native));
+    }
+    expect(new Set(work).size).toBe(1);
+  });
+
+  it("starts no loop that awaits natively", async () => {
+    const source = getSource("for (const step of [1, 2]) { await null; sum = add(sum + step); }");
+    const native = await checkModel(source, "on");
+    expect(native.status).toBe("success");
+    expect(native.fallbacks.map((entry) => entry[0])).not.toContain("native: a suspension");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("stops at a loop that never ends, as JS.tla does", async () => {
+    const source = getSource("for (;;) sum = add(sum) * 0;");
+    const native = await checkModel(source, "on");
+    const tla = await checkModel(source, "off");
+    expect(native.status).not.toBe("success");
+    expect([native.status, native.message, native.trace]).toEqual([
+      tla.status,
+      tla.message,
+      tla.trace,
+    ]);
+  });
+});
+
 describe("runs async code in Node's order", () => {
   const getSource = (program: string, expected: string) => `let log: string[] = [];
 let isOdd = false;
@@ -6763,6 +6810,40 @@ const main = async () => {
   note(String(await Promise.race([tick(1), 2, tick(3)])));
 };`,
       "a fulfilled,rejected,fulfilled 2 2",
+    ],
+    [
+      "leaves loops that never await by break, continue, return and throw",
+      `const find = async (limit: number) => {
+  await null;
+  for (const index of [0, 1, 2, 3]) {
+    if (index === limit) return "r" + index;
+    if (index === 2) throw new Error("t" + index);
+  }
+  return "none";
+};
+const main = async () => {
+  const reads: (() => number)[] = [];
+  outer: for (let turn = 0; turn < 3; turn++) {
+    await tick(turn);
+    for (let index = 0; index < 4; index++) {
+      if (index === 1) continue;
+      if (index === 3) break;
+      if (turn === 1) continue outer;
+      reads.push(() => turn * 10 + index);
+      tick(index).then((value) => note("p" + value));
+    }
+    note("o" + turn);
+  }
+  note(reads.map((read) => read()).join());
+  for (const key in { a: 1, b: 2 }) note(key);
+  let left = 3;
+  do { left -= 1; } while (left > 0);
+  note(String(left));
+  for (const limit of [1, 3]) {
+    try { note(await find(limit)); } catch (error) { note((error as Error).message); }
+  }
+};`,
+      "o0 p0 p2 o2 0,2,20,22 a b 0 p0 p2 r1 t2",
     ],
   ])("%s", async (_title, program, expected) => {
     expect(runInNode(program)).toBe(expected);

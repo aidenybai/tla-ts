@@ -6,7 +6,7 @@ import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept } from "./js-tl
 import { createNativeCompiler } from "./js-tla-evaluator";
 import {
   createStepEngineOperators,
-  createStepEngineRunModuleNode,
+  createStepEngineRuntimeOperators,
   IS_STEP_ENGINE_ON,
 } from "./step-engine";
 import { callOperatorCode, resolveStoredDispatchOperator } from "./step-engine/program";
@@ -2906,7 +2906,7 @@ const createEsRuntimeOperators = (callReplaced: CallReplaced): Builtin[] => {
     createBindingOperator(callReplaced, shapes, "GetBindingValue", 4, getBindingValue),
     createNamespaceGet(callReplaced, shapes),
     createIdentifierValue(callReplaced, shapes),
-    ...(IS_STEP_ENGINE_ON ? [createStepEngineRunModuleNode(callReplaced)] : []),
+    ...(IS_STEP_ENGINE_ON ? createStepEngineRuntimeOperators(callReplaced) : []),
     define("SortDistinctUnits", 1, (args) => {
       const list = getTuple(getValue(args[0]));
       if (list === undefined) return undefined;
