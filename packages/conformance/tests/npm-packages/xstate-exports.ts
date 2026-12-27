@@ -128,7 +128,7 @@ const GRAPHS: readonly Row[] = [
   [() => getPathsFromEvents(light, [{ type: "TURN" }]).map((path) => path.state.value), ["red"]],
   [
     () =>
-      adjacencyMapToArray(getAdjacencyMap(light)).map((edge) => [
+      adjacencyMapToArray(getAdjacencyMap(light, {})).map((edge) => [
         edge.state.value,
         edge.event.type,
         edge.nextState.value,
@@ -308,31 +308,19 @@ const areRowsKept = [PURE, GRAPHS, ACTORS].every((table) => table.every(isRowKep
 const seen: string[] = [];
 const model = createTestModel(light);
 const walk = model.getShortestPaths()[0];
-const loader = createActor(fromPromise(async () => 4));
-const saver = createActor(fromPromise(async () => 5));
-const failer = createActor(fromPromise(() => Promise.reject(new Error("no"))));
-let results = "";
+const results: unknown[] = [];
 
-export const load = async () => {
-  if (loader.getSnapshot().status !== "active") return;
-  const loaded = await toPromise(loader.start());
-  results += String(loaded);
-};
-
-export const save = async () => {
-  if (saver.getSnapshot().status !== "active") return;
-  const saved = await waitFor(saver.start(), (snapshot) => snapshot.status === "done");
-  results += String(saved.output);
-};
-
-export const fail = async () => {
-  if (failer.getSnapshot().status !== "active") return;
+const readResults = async () => {
+  results.push(await toPromise(createActor(fromPromise(async () => 4)).start()));
+  const saver = createActor(fromPromise(async () => 5)).start();
+  results.push((await waitFor(saver, (snapshot) => snapshot.status === "done")).output);
   try {
-    await toPromise(failer.start());
+    await toPromise(createActor(fromPromise(() => Promise.reject(new Error("no")))).start());
   } catch (error) {
-    results += error instanceof Error ? error.message : "";
+    results.push(error instanceof Error ? error.message : "none");
   }
 };
+void readResults();
 
 export const walkPath = async () => {
   seen.length = 0;
@@ -344,9 +332,6 @@ export const walkPath = async () => {
 
 export const isTableKept = () => areRowsKept && model instanceof TestModel;
 
-export const isResultKept = () =>
-  results.includes("4") === (loader.getSnapshot().status === "done") &&
-  results.includes("5") === (saver.getSnapshot().status === "done") &&
-  results.includes("no") === (failer.getSnapshot().status === "error");
+export const isResultKept = () => results.join() === "4,5,no";
 
-export const isPathWalked = () => seen.length === 0 || seen.join() === "WALK";
+export const isPathWalked = () => seen.length === 0 || seen.join() === "green,TURN,red,TURN,green";
