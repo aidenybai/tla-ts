@@ -6,7 +6,7 @@ export const NODE_GLOBALS = `const nodeGlobals = Reflect.get(process, "nextTick"
 export const getNodeGlobalNames = (text: string) =>
   Array.from(text.matchAll(/\bnodeGlobals\.(\w+)/g), (match) => match[1]);
 
-export const NODE_GLOBALS_BUILTINS = `  IF ${getStreamCall("globals")} THEN Ok(s, HiddenGet(s, s.hostHandler, SV("globals"))) ELSE`;
+export const NODE_GLOBALS_BUILTINS = `  IF ${getStreamCall("globals")} THEN Get(s, s.required[-4].module, SV("exports")) ELSE`;
 
 export const getNodeGlobalsDefinitions = (names: readonly string[]) => [
   {
@@ -16,7 +16,7 @@ export const getNodeGlobalsDefinitions = (names: readonly string[]) => [
   IF IsAbrupt(host) THEN host ELSE
   LET globals == OrdinaryObjectCreate(host.s, Null)
       saved == SaveNodeGlobals(globals.s, Val(globals), <<${names.map((name) => `SV("${name}")`).join(", ")}>>)
-  IN Ok(HiddenSet(saved, host.s.hostHandler, SV("globals"), Val(globals)), Val(host))`,
+  IN Ok(HoldModule(saved, -4, Val(globals)).s, Val(host))`,
   },
   {
     name: "SaveNodeGlobals",
