@@ -1469,6 +1469,50 @@ ${Array.from(
       expect(result.status).toBe(14);
     });
 
+    it("reports with -checkTypes what a promise settles to that only the start state's check was returned", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `const texts: any = { late: "late" };
+let isDone = false;
+class Holder {
+  settle: any;
+  promise: any = new Promise((resolve) => {
+    this.settle = resolve;
+  });
+  finish() {
+    this.promise = Promise.resolve(1);
+    this.settle(texts.late);
+  }
+}
+const holder = new Holder();
+export const finish = () => {
+  if (isDone) return;
+  isDone = true;
+  holder.finish();
+};
+const wait = (): Promise<number> => holder.promise;
+export const getWait = (): (() => Promise<number>) => wait;
+export const check = (): number => {
+  wait();
+  return 1;
+};
+`,
+      );
+      const program =
+        'const model = await import("./model.ts"); const first = model.getWait()(); model.check(); model.finish(); console.log(await first, await model.getWait()());';
+      const node = spawnSync(process.execPath, ["--input-type=module", "-e", program], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+      expect(node.stdout).toBe("late 1\n");
+      const result = runCli(directory, ["-checkTypes", "model.ts"]);
+      expect(result.stdout.replaceAll("\\", "")).toContain(
+        'wait returned a promise that later settled to "late", outside its return type Promise<number>',
+      );
+      expect(result.status).toBe(14);
+    });
+
     it("passes a check that reads a constant table", () => {
       const directory = writeModel(`const TABLE = [1];\n${HOLDERS[0].write}`, "TABLE[0]", 2);
       expect(callInNode(directory).stdout).toBe("1\n");

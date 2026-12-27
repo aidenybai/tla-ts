@@ -3094,13 +3094,13 @@ const planModel = (
       | "SettledFaultStepOf",
     bounds: Bound[],
     isSkippable: boolean,
-    calls?: string,
+    startCalls?: string,
   ): Expression => {
     const names = boundNames(bounds);
     const unproved =
-      calls === undefined
+      startCalls === undefined
         ? ""
-        : `(${variable} # ${started} \\/ ${calls}[${names.length === 1 ? names[0] : `<<${names.join(", ")}>>`}].thrown # <<>>) /\\ `;
+        : `(${variable} # ${started} \\/ ${startCalls}[${names.length === 1 ? names[0] : `<<${names.join(", ")}>>`}].thrown # <<>>) /\\ `;
     const step = defineCheck(name, kind, bounds);
     steps.push(
       `${name}${names.length === 0 ? "" : `(${names.join(", ")})`} == ${getGrowthGuard(name)}${unproved}${variable}' \\in ${step(variable, names)}`,
@@ -3389,7 +3389,7 @@ const planModel = (
                 : "FaultStepOf",
             bounds,
             isSkippable,
-            isStateless ? undefined : calls,
+            isStateless || today.typeChecks !== undefined ? undefined : calls,
           ),
         );
       }
