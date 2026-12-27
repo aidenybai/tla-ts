@@ -3300,6 +3300,25 @@ export const read = (box: Box): number => {
       );
     });
 
+    it("marks a field's values for each function that takes it, beside a constructor that it leaves out", () => {
+      const checks = runModel(
+        `${boxes}export const fromList = (list: (string | number)[] | undefined): Box => create("list");
+interface Fields { box: Box; value: [] | { a?: 1 } }
+interface Options { fields: Fields }
+export const first = (options: Options): number => (Array.isArray(options.fields.value) ? 0 : 1);
+export const second = (options: Options): number => {
+  if (!Array.isArray(options.fields.value)) throw new Error("second");
+  return 0;
+};
+`,
+        '[{ fields: { box: model.fromText("a"), value: {} } }]',
+        "second",
+      );
+      expect(checks.thrown).toBe('["second"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"second throws: second"');
+    });
+
     it("numbers no name for a function that it doesn't call", () => {
       const checks = runModel(
         `interface Box { readonly kind: string; open(): string }
