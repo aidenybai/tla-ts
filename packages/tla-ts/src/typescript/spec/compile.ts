@@ -4347,13 +4347,8 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
       return { key, text: undefined };
     if (id === "tty" && key === "isatty") return { key, text: IS_TTY };
     const value: unknown = Reflect.get(host, key);
-    if (id === "http" && HTTP_HEADERS.has(key)) {
-      return {
-        key,
-        text: hasHeaders
-          ? `get ${key}() { return headers.${key}; }`
-          : `${key}: unmodeled("http.${key}", ${typeof value === "function" ? "function () {}" : Array.isArray(value) ? "[]" : "{}"})`,
-      };
+    if (hasHeaders && HTTP_HEADERS.has(key)) {
+      return { key, text: `get ${key}() { return headers.${key}; }` };
     }
     const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
     const isWalked =
@@ -4413,17 +4408,7 @@ const stub = (name, target, prototype${stop === "host" ? ", isWalked" : ""}) => 
   const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
   return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: prototype === undefined ? stop : (_target, key) => (key === "prototype" ? prototype : ${stop === "host" ? "key === Symbol.hasInstance && isWalked ? Function.prototype[Symbol.hasInstance] : " : ""}stop())` : `${trap}: stop`)).join(", ")} });
 };
-${
-  id !== "http"
-    ? ""
-    : hasHeaders
-      ? `const headers = require(${JSON.stringify(HTTP_HEADERS_MODULE)});\n`
-      : `const unmodeled = (name, target) => {
-  const stop = () => process.getBuiltinModule("tla-ts:unmodeled:" + name);
-  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => `${trap}: stop`).join(", ")} });
-};
-`
-}${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
+${hasHeaders ? `const headers = require(${JSON.stringify(HTTP_HEADERS_MODULE)});\n` : ""}${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
 const values = { ${values.map((value) => value.text ?? `get ${value.key}() { return stop(); }`).join(", ")} };
 ${isPlain ? getNamesReader(id, host) : `module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};`}
 `,

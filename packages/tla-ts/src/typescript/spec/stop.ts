@@ -64,7 +64,8 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
   {
     library: "http",
     firstMinor: 0,
-    pattern: /^tla-ts can't run Node's http\.\w+, which it doesn't model yet$/,
+    pattern:
+      /^tla-ts can't run Node's http\.(?:METHODS|STATUS_CODES|(?:isValid|validate)Header(?:Name|Value)), which reads or changes the host$/,
   },
   {
     library: "crypto",
