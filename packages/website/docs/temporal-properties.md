@@ -229,6 +229,8 @@ export const notNegative = () => count >= 0;
 
 The run passes with 3 distinct states, where `count` is 0, 1 or 2. A bug that needs `count = 3` is outside the search.
 
+Use a constraint instead of a guard such as `if (count >= 3) return;` where the code has no such limit. A guard changes what the action does, so it hides a bug past the limit from every tool. [A proof](/docs/proving) ignores the constraint and covers every value of `count`.
+
 ## Prune transitions with `@actionConstraint`
 
 `@actionConstraint` prunes individual transitions instead of whole states. Like `@always`, it may take the state before the step as one parameter (including imported `const` objects):
