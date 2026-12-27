@@ -244,10 +244,10 @@ export const listTextMatches = (text: TextPlaces, pattern: RegExp, isEvery: bool
         return undefined;
       }
       case "sequence": {
-        const run = (position: number, at: Place, inner: Captures): Found | undefined =>
+        const run = (position: number, from: Place, inner: Captures): Found | undefined =>
           position === body.bodies.length
-            ? next(at, inner)
-            : follow(body.bodies[position], at, inner, (after, captured) =>
+            ? next(from, inner)
+            : follow(body.bodies[position], from, inner, (after, captured) =>
                 run(position + 1, after, captured),
               );
         return run(0, place, captures);
@@ -319,16 +319,16 @@ export const listTextMatches = (text: TextPlaces, pattern: RegExp, isEvery: bool
   const find = (from: Place) => {
     const finish: Follow = (end, captures) => ({ end, captures });
     for (let part = from.part; part <= parts.length; part++) {
-      const text = parts[part];
+      const held = parts[part];
       const first = part === from.part ? from.offset : 0;
-      const last = typeof text === "string" ? text.length - 1 : first;
+      const last = typeof held === "string" ? held.length - 1 : first;
       for (let offset = first; offset <= last; offset++) {
         const start = { part, offset };
         const found = follow(read.body, start, none, finish);
         if (found !== undefined) return { start, end: found.end, captures: found.captures };
         if (pattern.sticky) return undefined;
       }
-      if (text !== undefined && typeof text !== "string") {
+      if (held !== undefined && typeof held !== "string") {
         failsInside(part, none, (place, captures) => follow(read.body, place, captures, finish));
       }
     }

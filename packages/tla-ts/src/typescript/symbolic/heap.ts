@@ -995,13 +995,13 @@ export const createHeap = (
       (part): part is Value => typeof part !== "string" && !part.isDigit,
     );
     const letters = parts.reduce(
-      (count, part) => count + (typeof part === "string" ? part.length : part.isDigit ? 1 : 0),
+      (sum, part) => sum + (typeof part === "string" ? part.length : part.isDigit ? 1 : 0),
       0,
     );
     if (integers.length === 0) return letters;
     const digits = integers
       .map((part): JsValue => new Symbolic("number", countDigits(part)))
-      .reduce((sum, count) => getArithmetic("+", sum, count, heap.node));
+      .reduce((sum, added) => getArithmetic("+", sum, added, heap.node));
     if (digits instanceof Symbolic) {
       for (const term of [digits.value.text, `(${digits.value.text})`]) {
         setBounds(term, {
@@ -1032,9 +1032,9 @@ export const createHeap = (
     const limits = getLimits(index.value);
     if (limits.low === undefined || limits.high === undefined) return undefined;
     const first = Number(limits.low);
-    const count = Number(limits.high) - first + 1;
-    if (count > MOST_KNOWN) return undefined;
-    const held = Array.from({ length: count }, (_value, offset) => {
+    const size = Number(limits.high) - first + 1;
+    if (size > MOST_KNOWN) return undefined;
+    const held = Array.from({ length: size }, (_value, offset) => {
       const property = getOwn(value, String(first + offset));
       return property?.kind === "data" ? property.value : undefined;
     });
