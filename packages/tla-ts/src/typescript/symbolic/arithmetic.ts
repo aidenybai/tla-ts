@@ -97,6 +97,10 @@ const relate = (operator: BinaryOperator, left: Value, right: Value): Value => {
 };
 
 const getOffset = (value: Value) => {
+  const difference = /^(\d+) - (.+)$/.exec(value.text);
+  if (difference !== null && value.operator === "-") {
+    return { base: `-(${difference[2]})`, offset: BigInt(difference[1]) };
+  }
   const sum = /^(.+) ([+-]) (\d+)$/.exec(value.text);
   if (sum === null || value.operator !== sum[2]) return { base: value.text, offset: 0n };
   return { base: sum[1], offset: BigInt(`${sum[2]}${sum[3]}`) };
