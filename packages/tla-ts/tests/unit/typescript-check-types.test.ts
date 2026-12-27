@@ -280,6 +280,11 @@ const PROJECTS = [
 
 const getCounts = (output: string) => output.match(/^\d+ states generated.*$/m)?.[0];
 
+const STRING_METHODS =
+  "charAt concat trim trimStart trimEnd toLowerCase toUpperCase toLocaleLowerCase toLocaleUpperCase slice substring substr repeat padStart padEnd normalize replace replaceAll toString valueOf anchor big blink bold fixed fontcolor fontsize italics link small".split(
+    " ",
+  );
+
 describe("-checkTypes", () => {
   describe.each(CASES)("$name", (entry) => {
     it("fails where the value is outside its type", () => {
@@ -603,7 +608,15 @@ export const read = async () => [
 
   it("passes a primitive that an object type with a type parameter allows for some type", () => {
     const directory = writeModel(`interface Sized<T> { readonly length: T }
-interface Grown<T, U> { at(index: number): Grown<T, U[]> | undefined; toString(): T }
+${["Second", "Third", "Fourth", "Fifth", "First"]
+  .map(
+    (next, index, names) => `interface ${names.at(index - 1)}<T> {
+  length: T;
+  ${STRING_METHODS.map((name) => `${name}(): ${next}<T>;`).join(" ")}
+}
+`,
+  )
+  .join("")}interface Grown<T, U> { at(index: number): Grown<T, U[]> | undefined; toString(): T }
 interface Linked<T> { valueOf(): Linked<T>; toString(): T }
 type Reader<T> = { [K in "length"]: T };
 type Getters<T> = { [K in keyof T as \`get\${string & K}\`]: T[K] };
@@ -618,16 +631,20 @@ const linked = <T,>(item: Linked<T>): Linked<T> => item;
 const part = <T extends number>(item: { length: Getters<T> }): number => 1;
 const bounded = <T extends Partial<T>>(item: Sized<T>): Sized<T> => item;
 const grow = <T, U>(item: Grown<T, U>): number => 1;
+const words = <T,>(item: { split(separator: string): T[] }): number => 1;
+const listed = <T,>(item: { split(separator: string): readonly T[] }): number => 1;
+const dropped = <T,>(item: { [Symbol.iterator](): { drop(limit: number): IteratorObject<T, undefined, string> } }): number => 1;
+const fluent = <T,>(item: First<T>): number => 1;
 const later = async <T,>(item: Sized<T>): Promise<Sized<T>> => {
   await undefined;
   return item;
 };
 export const all = async () => [
   count("abc"), last("abc"), size("abc"), wide("abc"), read("abc"), written(1), written("a"), plain(true), plain(2n),
-  linked(1), part("abc"), bounded("abc"), grow("abc"), await later("abc"),
+  linked(1), part("abc"), bounded("abc"), grow("abc"), words("abc"), listed("abc"), dropped("abc"), fluent("abc"), await later("abc"),
 ].length;
 `);
-    expect(runNode(directory, "await model.all()")).toBe("14");
+    expect(runNode(directory, "await model.all()")).toBe("18");
     const result = checkTypes(directory);
     expect(result.stdout).not.toContain("outside");
     expect(result.status).toBe(0);
@@ -693,9 +710,18 @@ export const all = async () => [
       ['"text"', "Iterable<Iterable<number>>"],
       ['"text"', "{ at(index: number): { id: number } | undefined }"],
       ["1", "{ toFixed(): string; toString(): number }"],
+      ['"text"', "{ valueOf(): Wrong | { toLowerCase(): Back } }"],
+      ['"text"', "{ valueOf(): { toUpperCase(): Back } | Wrong }"],
+      [
+        '"text"',
+        "{ match(text: string): Matched<{ match(text: string): Matched<{ match(text: string): Matched<{ match(text: string): Matched<{ id: number }> }> }> }> }",
+      ],
     ];
     const directory = writeModel(`interface Loop { next: Loop }
 interface Held { valueOf(): Held }
+interface Wrong { trim(): Back; at: 1 }
+interface Back { trimEnd(): Wrong }
+type Matched<T> = [T, ...T[]] | null;
 enum Level { Low = 1 }
 enum Name { First = "first" }
 ${cases
@@ -719,7 +745,7 @@ ${cases
       .flatMap((diagnostic) =>
         diagnostic.file === undefined || diagnostic.start === undefined
           ? []
-          : [diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start).line - 4],
+          : [diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start).line - 7],
       );
     const refused = new Set(lines.map((line) => cases[line].join(" as ")));
     const result = runCli(directory, ["model.ts"]);
@@ -729,7 +755,7 @@ ${cases
       ),
     );
     expect(noted).toEqual(refused);
-    expect([cases.length, refused.size]).toEqual([46, 34]);
+    expect([cases.length, refused.size]).toEqual([49, 37]);
   });
 
   it("names each function whose promise it doesn't check", () => {

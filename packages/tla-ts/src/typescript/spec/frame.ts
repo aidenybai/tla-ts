@@ -3846,17 +3846,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     value: ts.Type,
     type: ts.Type,
     getChosen: TypeTermRules["getChosen"],
-    outer: readonly TypePair[] = [],
+    outer: readonly ts.Type[] = [],
+    accepted: TypePair[] = [],
     steps: readonly TypePair[] = [],
   ): boolean => {
     const pair = { value, type };
     const isMemberAllowed = (inner: ts.Type, target: ts.Type) =>
-      isAssignableForSome(inner, target, getChosen, [...outer, pair], []);
+      isAssignableForSome(inner, target, getChosen, [...outer, type], accepted);
     const isPartAllowed = (part: ts.Type, target: ts.Type) =>
-      isAssignableForSome(part, target, getChosen, outer, [...steps, pair]);
+      isAssignableForSome(part, target, getChosen, outer, accepted, [...steps, pair]);
     if (checker.isTypeAssignableTo(value, type)) return true;
     if (hasPair(steps, pair)) return false;
-    if (hasPair(outer, pair)) return true;
+    if (hasPair(accepted, pair)) return true;
     if (type.flags & ts.TypeFlags.Instantiable) {
       const bound =
         (type.flags & ts.TypeFlags.TypeParameter ? getChosen(type) : undefined) ??
@@ -3876,34 +3877,46 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return false;
     }
     const symbol = type.getSymbol();
-    if (outer.filter((entry) => entry.type.getSymbol() === symbol).length > 2) return true;
+    if (symbol !== undefined && outer.filter((entry) => entry.getSymbol() === symbol).length > 2) {
+      return true;
+    }
     const infos = checker.getIndexInfosOfType(type);
     const valueInfos = checker.getIndexInfosOfType(value);
-    return (
-      type.getConstructSignatures().length === 0 &&
-      type
-        .getCallSignatures()
-        .every((signature) =>
-          value
-            .getCallSignatures()
-            .some((other) => isMemberAllowed(other.getReturnType(), signature.getReturnType())),
-        ) &&
-      (properties.length === 0 ||
-        infos.length > 0 ||
-        properties.some((property) => getSameProperty(value, property) !== undefined)) &&
-      properties.every((property) => {
-        const other = getSameProperty(value, property);
-        return (
-          other === undefined ||
-          isMemberAllowed(checker.getTypeOfSymbol(other), checker.getTypeOfSymbol(property))
-        );
-      }) &&
-      infos.every((info) =>
-        valueInfos.some(
-          (other) => other.keyType === info.keyType && isMemberAllowed(other.type, info.type),
-        ),
-      )
-    );
+    const acceptedCount = accepted.push(pair) - 1;
+    const isAccepted =
+      (isTypeReference(value) &&
+        isTypeReference(type) &&
+        value.target === type.target &&
+        checker
+          .getTypeArguments(value)
+          .every((argument, index) =>
+            isMemberAllowed(argument, checker.getTypeArguments(type)[index]),
+          )) ||
+      (type.getConstructSignatures().length === 0 &&
+        type
+          .getCallSignatures()
+          .every((signature) =>
+            value
+              .getCallSignatures()
+              .some((other) => isMemberAllowed(other.getReturnType(), signature.getReturnType())),
+          ) &&
+        (properties.length === 0 ||
+          infos.length > 0 ||
+          properties.some((property) => getSameProperty(value, property) !== undefined)) &&
+        properties.every((property) => {
+          const other = getSameProperty(value, property);
+          return (
+            other === undefined ||
+            isMemberAllowed(checker.getTypeOfSymbol(other), checker.getTypeOfSymbol(property))
+          );
+        }) &&
+        infos.every((info) =>
+          valueInfos.some(
+            (other) => other.keyType === info.keyType && isMemberAllowed(other.type, info.type),
+          ),
+        ));
+    if (!isAccepted) accepted.length = acceptedCount;
+    return isAccepted;
   };
   const brands = new Set<string>();
   const isPrimitive = (type: ts.Type) => TYPE_KINDS.some((entry) => type.flags & entry.flag);
