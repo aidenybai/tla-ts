@@ -3668,16 +3668,16 @@ export const double = (value: 1 | 2): number => value * 2;
       );
       writeFileSync(
         join(directory, "box.ts"),
-        `import type { Box } from "./boxes.ts";\nexport { boxString } from "./boxes.ts";\nexport const boxLetter = (): Box<"a"> => ({ value: "a" });\ninterface Constraint {\n  readonly Type: string;\n}\n${getDecode('S["Type"]', 'box.value === "a"')}`,
+        `import { boxString, type Box } from "./boxes.ts";\nexport const word = boxString("b");\nexport const boxLetter = (): Box<"a"> => ({ value: "a" });\ninterface Constraint {\n  readonly Type: string;\n}\n${getDecode('S["Type"]', 'box.value === "a"')}`,
       );
       writeFileSync(
         join(directory, "run.ts"),
-        'import * as api from "./box.ts";\ntry {\n  api.decode<{ Type: string }>(api.boxString("b"));\n} catch (error) {\n  console.log(String(error));\n}\n',
+        'import { decode, word } from "./box.ts";\ntry {\n  decode<{ Type: string }>(word);\n} catch (error) {\n  console.log(String(error));\n}\n',
       );
       expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
       const result = runCli(directory, ["box.ts"]);
       expect(result.stdout).toContain(
-        'tla-ts calls decode with Box<S["Type"]> := import("./boxes.ts").boxString(value)\n',
+        'tla-ts calls decode with Box<S["Type"]> := boxString(value)\n',
       );
       expect(result.stdout).toContain(`"decode throws: ${fault}"`);
       expect(result.status).toBe(10);
