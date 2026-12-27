@@ -1,6 +1,6 @@
 import { Ajv, MissingRefError, ValidationError, type AnySchemaObject } from "ajv";
 
-type Id = 1 | 2 | 3;
+type UserId = 1 | 2 | 3;
 
 const SCHEMAS = new Map<string, AnySchemaObject>([
   ["user.json", { type: "object", required: ["id"], properties: { id: { $ref: "id.json" } } }],
@@ -65,11 +65,11 @@ const getThrown = (run: () => unknown) => {
 const missed = getThrown(() => ajv.compile({ $ref: "other.json" }));
 const unset = getThrown(() => new Ajv(UNCHECKED).compileAsync({ type: "string" }));
 
-let last: Id | "none" = "none";
+let last: UserId | "none" = "none";
 let isAccepted = false;
 let isAnswerRight = true;
 
-const readKnown = async (id: Id) => {
+const readKnown = async (id: UserId) => {
   try {
     const value = await validators.readKnown({ id });
     return typeof value === "object" && value !== null && "id" in value && value.id === id;
@@ -84,7 +84,7 @@ const clearErrors = async () => {
   await validators.readKnown({ id: 1 });
 };
 
-export const check = async (id: Id) => {
+export const check = async (id: UserId) => {
   const isUser = validators.isUser({ id }) === true;
   const isPair = validators.isPair([{ id: 1 }, { id }]) === true;
   const known = await readKnown(id);
