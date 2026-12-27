@@ -15,7 +15,7 @@ MotionNow(s, timeline) ==
 MotionNumber(time) == IF time = Absent THEN Null ELSE Num(time)
 Document_get_timeline(s, this) == WebSame(s, this, "timeline", "DocumentTimeline", [origin |-> PosZero, doc |-> this])
 DocumentTimeline_new(s, this, a) == Ok(SetSlots(s, this, [origin |-> a[1]["originTime"].value, doc |-> WebPage(s).document]), this)
-AnimationTimeline_get_currentTime(s, this) == LET made == TimelineNumber(s, this, MotionNow(s, this)) IN Ok(made.s, made.v)
+AnimationTimeline_get_currentTime(s, this) == LET made == TimelineNumber(TourRead(s, "a timeline's time"), this, MotionNow(s, this)) IN Ok(made.s, made.v)
 AnimationTimeline_get_duration(s, this) == LET made == TimelineNumber(s, this, IF TimelineIsFinite(s, this) THEN TimelineHundred ELSE Absent) IN Ok(made.s, made.v)
 
 \* The timing model of an effect (§4.5 to §4.8), whose times are Numbers and whose automatic duration is Absent.

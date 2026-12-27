@@ -6,6 +6,7 @@ import { stripTypeScriptTypes } from "node:module";
 import { basename, dirname, extname, join } from "node:path";
 import { domainToASCII } from "node:url";
 import { foldNames } from "../src/typescript/spec/library";
+import { BINARY_TYPES, MIME_TYPES } from "../src/typescript/spec/media-types";
 import type { Page, PageResource } from "../src/typescript/spec/page";
 import { CONFORMANCE_DIRECTORY, CORPORA_DIRECTORY, getOption } from "./corpora";
 import { ScriptUsageError } from "./errors";
@@ -204,42 +205,6 @@ const getMetadata = (text: string, key: string) =>
   [...text.matchAll(/^\/\/\s*META:\s*(\w+)=(.*)$/gm)]
     .filter((match) => match[1] === key)
     .map((match) => match[2].trim());
-
-const MIME_TYPES = new Map([
-  [".css", "text/css"],
-  [".htm", "text/html"],
-  [".html", "text/html"],
-  [".idl", "text/plain"],
-  [".js", "text/javascript"],
-  [".json", "application/json"],
-  [".mjs", "text/javascript"],
-  [".svg", "image/svg+xml"],
-  [".txt", "text/plain"],
-  [".vtt", "text/vtt"],
-  [".xht", "application/xhtml+xml"],
-  [".xhtml", "application/xhtml+xml"],
-  [".xml", "application/xml"],
-]);
-
-const BINARY_TYPES = new Map([
-  [".avif", "image/avif"],
-  [".bin", "application/octet-stream"],
-  [".bmp", "image/bmp"],
-  [".gif", "image/gif"],
-  [".ico", "image/x-icon"],
-  [".jpg", "image/jpeg"],
-  [".m4a", "audio/mp4"],
-  [".m4v", "video/mp4"],
-  [".mp3", "audio/mpeg"],
-  [".mp4", "video/mp4"],
-  [".oga", "audio/ogg"],
-  [".wav", "audio/x-wav"],
-  [".weba", "audio/webm"],
-  [".webm", "video/webm"],
-  [".png", "image/png"],
-  [".wasm", "application/wasm"],
-  [".webp", "image/webp"],
-]);
 
 const getWorkerScript = (path: string) => {
   const isModule = WORKER_SCRIPT_RE.exec(path)?.[1] !== undefined;

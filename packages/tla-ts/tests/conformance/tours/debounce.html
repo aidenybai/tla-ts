@@ -1,0 +1,20 @@
+<!doctype html>
+<title>Notes</title>
+<input id="note" />
+<output id="saved"></output>
+<script type="module">
+  const note = document.getElementById("note");
+  const saved = document.getElementById("saved");
+  let timer;
+  note.addEventListener("input", () => {
+    clearTimeout(timer);
+    saved.value = "Saving";
+    timer = setTimeout(() => {
+      timer = undefined;
+      saved.value = `Saved ${note.value}`;
+    }, 500);
+  });
+  export const isSavedCurrent = () =>
+    !saved.value.startsWith("Saved") || saved.value === `Saved ${note.value}`;
+  export const isSaving = () => (timer === undefined) === (saved.value !== "Saving");
+</script>

@@ -12,10 +12,11 @@ WebOriginNumber(s) ==
   LET origin == WebState(s).timeOrigin IN
   IF origin = Absent THEN WebStopWhere("a date without the page's time origin") ELSE NumAdd(NumMul(NumFromInt(origin[1]), NumFromInt(1000000)), NumFromInt(origin[2] + WebPage(s).born))
 Performance_get_timeOrigin(s, this) == Ok(s, Num(WebOriginNumber(s)))
-Window_get_performance(s, this) ==
+Window_get_performance(s, this) == PerfObject(TourRead(s, "its performance"), this)
+PerfObject(s, this) ==
   WebSame(s, this, "performance", "Performance", [listeners |-> <<>>, handlers |-> <<>>, buffer |-> <<>>, second |-> <<>>, observers |-> <<>>, isQueued |-> FALSE, limit |-> 250, isFull |-> FALSE, dropped |-> <<>>, isNavigated |-> FALSE])
 WindowOrWorkerGlobalScope_get_performance(s, this) == Window_get_performance(s, this)
-PerfHere(s) == LET made == PerfNavigated(Window_get_performance(s, Intrinsic(s, "GlobalObject"))) IN [s |-> made.s, v |-> Val(made)]
+PerfHere(s) == LET made == PerfNavigated(PerfObject(s, Intrinsic(s, "GlobalObject"))) IN [s |-> made.s, v |-> Val(made)]
 \* The navigation and visibility entries, which a page has from its start.
 PerfNavigated(r) ==
   LET v == Val(r)
@@ -77,7 +78,7 @@ PerfUntimed == DOMAIN PerfRooms \ {N("long-animation-frame"), N("soft-navigation
 PerfWorkerTypes == <<SV("mark"), SV("measure"), SV("resource")>>
 PerfTypesOf(s) == IF WebPage(s).worker = Absent THEN PerfTypes ELSE PerfWorkerTypes
 PerfTypes == <<SV("container"), SV("element"), SV("event"), SV("first-input"), SV("interaction-contentful-paint"), SV("largest-contentful-paint"), SV("layout-shift"), SV("long-animation-frame"), SV("longtask"), SV("mark"), SV("measure"), SV("navigation"), SV("paint"), SV("resource"), SV("soft-navigation"), SV("visibility-state")>>
-PerformanceObserver_new(s, this, a) == Ok(SetSlots(s, this, [callback |-> a[1], list |-> <<>>, mode |-> "undefined", wantsDropped |-> FALSE]), this)
+PerformanceObserver_new(s, this, a) == Ok(SetSlots(TourRead(s, "its performance"), this, [callback |-> a[1], list |-> <<>>, mode |-> "undefined", wantsDropped |-> FALSE]), this)
 PerformanceObserver_get_supportedEntryTypes(s, this) == LET here == PerfHere(s) IN WebKeptArray(here.s, here.v, "supported", PerfTypesOf(s))
 PerfWants(options, kind) == Str(kind) \in (IF "type" \in DOMAIN options THEN {options["type"]} ELSE Range(options["entryTypes"]))
 PerformanceObserver_observe(s, this, a) ==
@@ -197,7 +198,7 @@ PerfStep(s, name) == NoteWebPage(s, [steps |-> name :> WebNowNumber(s) @@ WebPag
 PerfLoadTime(s, name) == LET steps == WebPage(s).steps IN IF name \in DOMAIN steps THEN steps[name] ELSE PosZero
 PerfLoaded(s) ==
   LET s1 == PerfStep(s, "loadEnd")
-      here == Window_get_performance(s1, Intrinsic(s1, "GlobalObject"))
+      here == PerfObject(s1, Intrinsic(s1, "GlobalObject"))
       slots == Slots(s1, Val(here))
   IN IF "performance" \notin DOMAIN O(s1, Intrinsic(s1, "GlobalObject")).slots THEN s1 ELSE IF ~slots.isNavigated THEN s1 ELSE PerfTell(s1, Val(here), slots.buffer[1])
 PerfFetched == {N("fetchStart"), N("domainLookupStart"), N("domainLookupEnd"), N("connectStart"), N("connectEnd"), N("requestStart"), N("responseStart"), N("responseEnd"), N("domLoading")}

@@ -80,6 +80,7 @@
     "conformance:test262": "bun scripts/run.ts test262",
     "conformance:tlapm": "bun scripts/run.ts tlapm-conformance",
     "conformance:chromium": "bun scripts/run.ts wpt-chromium",
+    "conformance:tours": "bun scripts/run.ts tours",
     "conformance:wpt": "bun scripts/run.ts wpt",
     "conformance:zenon-encode": "bun scripts/run.ts zenon-encode-conformance",
     "publint": "publint",

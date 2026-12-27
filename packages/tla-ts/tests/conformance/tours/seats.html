@@ -1,0 +1,17 @@
+<!doctype html>
+<title>Seats</title>
+<button id="reserve">Reserve</button>
+<button id="release">Release</button>
+<output id="taken">0</output>
+<script type="module">
+  import { getTaken, isWithinCapacity, release, reserve } from "./seats.ts";
+  const taken = document.getElementById("taken");
+  const update = (change) => () => {
+    change();
+    taken.value = String(getTaken());
+  };
+  document.getElementById("reserve").onclick = () => setTimeout(update(reserve), 200);
+  document.getElementById("release").onclick = update(release);
+  export { isWithinCapacity };
+  export const isShown = () => taken.value === String(getTaken());
+</script>

@@ -1,0 +1,14 @@
+<!doctype html>
+<title>Delete</title>
+<button id="ask">Delete</button>
+<dialog id="dialog"><button id="confirm">Yes</button> <button id="cancel">No</button></dialog>
+<p id="item">A file</p>
+<script type="module">
+  const get = (id) => document.getElementById(id);
+  get("ask").onclick = () => get("dialog").showModal();
+  get("cancel").onclick = () => get("dialog").close();
+  get("confirm").onclick = () => {
+    get("item").remove();
+    get("dialog").close();
+  };
+</script>

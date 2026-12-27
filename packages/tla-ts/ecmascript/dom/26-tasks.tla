@@ -128,7 +128,7 @@ WebSetTimer(s, handler, delay, args, isRepeating, previous, script) ==
       floor == IF delay.k = "int" /\ delay.i < 0 THEN 0 ELSE delay.i
       wait == IF state.nesting > 5 /\ floor < 4 THEN 4 ELSE floor
       task == [kind |-> "timer", handle |-> handle, handler |-> handler, args |-> args, delay |-> delay, isRepeating |-> isRepeating, script |-> script]
-      added == WebAddTimer(s, NumFromInt(wait), task)
+      added == WebAddTimer(s, NumFromInt(IF TourIsOn(s) THEN 0 ELSE wait), task)
       s1 == NoteWebPage(added.s, [handles |-> (handle :> added.v) @@ page.handles, nextHandle |-> IF previous = Absent THEN handle + 1 ELSE page.nextHandle])
   IN Ok(s1, IntV(handle))
 WebTimerSink(s, name) == (IF WebPage(s).worker = Absent THEN N("Window ") ELSE N("WorkerGlobalScope ")) \o name
@@ -155,8 +155,9 @@ Window_clearInterval(s, this, a) == WebClearTimer(s, a[1])
 WebFrameLater(s) ==
   IF \E i \in DOMAIN WebState(s).tasks : WebState(s).tasks[i].task.kind = "frame" THEN s
   ELSE WebAddTimer(s, NumFromInt(16 - (WebState(s).time % 16)), [kind |-> "frame"]).s
-AnimationFrameProvider_requestAnimationFrame(s, this, a) ==
-  LET state == WebState(s)
+AnimationFrameProvider_requestAnimationFrame(given, this, a) ==
+  LET s == IF TourIsOn(given) /\ Val(Get(given, a[1], SV("length"))) # IntV(0) THEN TourRead(given, "a frame's time") ELSE given
+      state == WebState(s)
       s1 == WebFrameLater(s)
   IN Ok(SetWebState(s1, [frames |-> Append(state.frames, [handle |-> state.nextFrame, callback |-> a[1], page |-> s.realmId, trail |-> TrailHere(s)]), nextFrame |-> state.nextFrame + 1]), IntV(state.nextFrame))
 AnimationFrameProvider_cancelAnimationFrame(s, this, a) ==
@@ -298,18 +299,23 @@ WebRunTask(s, timer) ==
 \* Runs the page's tasks until none are left.
 WebRunTasks(s) == WebRunTasksFrom(s, WebFloor(s))
 WebRunTasksFrom(s, mark) ==
+  LET s1 == WebTasksReady(s)
+      tasks == WebState(s1).tasks
+      at == IF ~TourIsOn(s1) THEN WebNextTask(s1, tasks, 1) ELSE IF WebPage(s1).isLoaded THEN Len(tasks) + 1 ELSE TourNext(s1, tasks)
+      rest == WebTaskRan(s1, at)
+  IN IF at > Len(tasks) THEN s1 ELSE WebRunTasksFrom(HeapSwept(rest, mark), HeapMarked(rest, mark))
+\* What happens before a task: the microtasks and the frame that is due.
+WebTasksReady(s) ==
   LET settled == MotionAwaited(WebCheckpoint(WebHold(s, <<>>)))
       rested == IF WebState(settled).sensing = <<>> THEN settled ELSE SensorExpose(settled)
-      s1 == IF MotionIsStale(rested) \/ MotionIsUntold(rested) THEN WebFrameLater(rested) ELSE rested
-      tasks == WebState(s1).tasks
-      at == WebNextTask(s1, tasks, 1)
-  IN IF at > Len(tasks) THEN s1 ELSE
-     LET timer == tasks[at]
+  IN IF MotionIsStale(rested) \/ MotionIsUntold(rested) THEN WebFrameLater(rested) ELSE rested
+WebTaskRan(s1, at) ==
+     LET tasks == WebState(s1).tasks
+         timer == tasks[at]
          s2 == SetWebState(s1, [tasks |-> IF at = 1 THEN Tail(tasks) ELSE SubSeq(tasks, 1, at - 1) \o SubSeq(tasks, at + 1, Len(tasks)), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
          ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves", "serve"} THEN s2 ELSE EnterRealm(PerfWatch(LoafTaskEnded(WebCheckpoint(WebHold(WebRunTask(TrailFrame(EnterRealm(LoafTaskBegun(ProfTold(MotionClock(s2)), timer), timer.page), timer.trail), timer), <<>>)), timer), WebState(s2).time), s2.realmId)
          next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).isTiming \/ WebState(ran).painters # <<>> \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
-         rest == WebContinue(SetWebState(next, [nesting |-> 0]), s2)
-     IN WebRunTasksFrom(HeapSwept(rest, mark), HeapMarked(rest, mark))
+     IN WebContinue(SetWebState(next, [nesting |-> 0]), s2)
 \* The frames of an error's stack, which no standard gives: V8's for the script that ran, without the
 \* page's own built-ins or the async frames below a job.
 WebCallDepth == 8000

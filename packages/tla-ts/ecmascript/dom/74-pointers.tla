@@ -4,7 +4,12 @@
 \* page top.
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>]
 UserOf(s) == WebState(s).user
-SetUser(s, fields) == WebUnlaid(SetWebState(s, [user |-> fields @@ UserOf(s)]))
+\* Styles read only what the mouse is over and what is pressed.
+SetUser(s, fields) ==
+  LET was == UserOf(s)
+      user == fields @@ was
+      next == SetWebState(s, [user |-> user])
+  IN IF user.mouse = was.mouse /\ user.active = was.active /\ user.panned = was.panned /\ WebState(s).timelines = <<>> THEN next ELSE WebUnlaid(next)
 SetPointer(s, i, fields) == SetUser(s, [pointers |-> [UserOf(s).pointers EXCEPT ![i] = fields @@ UserOf(s).pointers[i]]])
 \* The elements that hold a node in the flat tree, from it up.
 UserLine(s, node) ==

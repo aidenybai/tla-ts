@@ -81,6 +81,7 @@ import {
   printMissingFile,
   printMissingFile174,
   reportErrors,
+  isPagePath,
   isProgram,
   isService,
   reportMissingModules174,
@@ -1026,22 +1027,28 @@ export const checkSpecs = async (
             isLowerable: boolean,
             endlessInstances?: ReadonlyMap<string, EndlessInstance>,
           ): Promise<number> => {
-            const compiled = isTypeScript
-              ? await (
-                  await import("./typescript")
-                )[isService(path) ? "compileServiceDirectory" : "compileTypeScriptFile"](path, {
-                  setBound: parsed.maxSetSize,
-                  isStrict: parsed.isStrictThrows,
-                  calls: parsed.calls,
-                  heldExports: getHeldExports(),
-                  isLowerable,
-                  endlessInstances,
-                  isBounded:
-                    parsed.mode !== "model-check" ||
-                    parsed.dfidDepth !== undefined ||
-                    parsed.moduleOperators.length > 0,
-                })
-              : undefined;
+            const compiled = isPagePath(path)
+              ? (await import("./page")).compilePageFile(
+                  await (await import("../compile")).prepareWebRuntime(),
+                  path,
+                  parsed.calls,
+                )
+              : isTypeScript
+                ? await (
+                    await import("./typescript")
+                  )[isService(path) ? "compileServiceDirectory" : "compileTypeScriptFile"](path, {
+                    setBound: parsed.maxSetSize,
+                    isStrict: parsed.isStrictThrows,
+                    calls: parsed.calls,
+                    heldExports: getHeldExports(),
+                    isLowerable,
+                    endlessInstances,
+                    isBounded:
+                      parsed.mode !== "model-check" ||
+                      parsed.dfidDepth !== undefined ||
+                      parsed.moduleOperators.length > 0,
+                  })
+                : undefined;
             if (
               held !== undefined &&
               compiled?.isLowered !== true &&

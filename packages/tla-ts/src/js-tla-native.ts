@@ -81,6 +81,7 @@ import {
   type Filter,
   type Samples,
 } from "./web-audio";
+import { getHeapViewDigest } from "./step-engine/heap-view";
 import { coverShape, type CanvasBox, type CanvasEdges } from "./web-canvas";
 import { colorFrame, decodeAlpha, decodeLossless } from "./web-lossless";
 import { getDigest, stretchDigest } from "./web-digests";
@@ -3484,6 +3485,14 @@ const createWebOperators = (callReplaced: CallReplaced): Builtin[] => {
     ...createVideoOperators(callReplaced),
     ...createPictureOperators(callReplaced),
     ...createCanvasOperators(callReplaced),
+    define("TourSeen", 3, (args) => {
+      const state = getValue(args[0]);
+      const start = getValue(args[1]);
+      const names = getValue(args[2]);
+      return state === undefined || start === undefined || names === undefined
+        ? undefined
+        : getHeapViewDigest(state, start, names);
+    }),
     define("WebMoveObject", 3, (args) => {
       const source = getValue(args[0]);
       const offset = getValue(args[1]);

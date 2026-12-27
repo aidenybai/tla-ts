@@ -1,0 +1,20 @@
+<!doctype html>
+<title>Sign up</title>
+<form id="form">
+  <label>Name <input id="name" /></label>
+  <button id="send" disabled>Send</button>
+</form>
+<script type="module">
+  const name = document.getElementById("name");
+  const send = document.getElementById("send");
+  const sent = [];
+  name.addEventListener("input", () => {
+    send.disabled = name.value === "";
+  });
+  document.getElementById("form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    sent[0] = name.value;
+    name.value = "";
+  });
+  export const isNamed = () => sent.every((entry) => entry !== "");
+</script>

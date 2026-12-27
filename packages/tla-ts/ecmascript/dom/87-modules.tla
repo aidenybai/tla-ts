@@ -275,7 +275,7 @@ ScriptRunOrdered(s) ==
 ScriptRunModule(s, result) ==
   LET host == ModuleAt(s, result.m).host
       begun == SetWebState(s, [script |-> [url |-> WebWriteUrl(host.base), base |-> host.base, isMuted |-> FALSE, credentials |-> host.credentials, policy |-> host.policy] @@ CspTrust(host) @@ (IF "inline" \in DOMAIN WebState(s).script THEN [inline |-> WebState(s).script.inline] ELSE <<>>)])
-      r == IF result.error # Empty THEN LET p == StreamRejected(s, result.error) IN Ok(p.s, p.v) ELSE ModuleEvaluate(begun, result.m)
+      r == IF result.error # Empty THEN LET p == StreamRejected(s, result.error) IN Ok(p.s, p.v) ELSE ModuleEvaluate(TourEntered(begun, result.m), result.m)
   IN Ok(StreamUpon(r.s, Val(r), "nothing", "moduleFailed", Empty), Undefined)
 
 \* import() (§8.1.7.7.3), whose promise waits for what it loads.

@@ -10,7 +10,7 @@ DeedKeys == {N("keydown"), N("keypress"), N("keyup")}
 WebDispatch(s, event, target, isOverridden) ==
   LET slots == O(s, event).slots
       page == WebHomeOf(s, event)
-      isWindow == slots.isTrusted /\ (IF slots.isTrusted THEN WebPageAt(s, page).worker = Absent ELSE FALSE)
+      isWindow == slots.isTrusted /\ ~TourIsOn(s) /\ (IF slots.isTrusted THEN WebPageAt(s, page).worker = Absent ELSE FALSE)
       known == IF isWindow /\ WebState(s).isTiming THEN WebInPage(s, page, LAMBDA t : [s |-> LET noted == RegionInput(ShiftInput(t, event, target), slots.type) IN IF slots.type = N("scroll") THEN TrailsStopped(noted, "scroll", Null) ELSE noted]).s ELSE s
       begun == DeedBegun(known, event, page, target)
       active == WebPageAt(begun, page).deeds.active

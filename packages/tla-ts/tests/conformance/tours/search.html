@@ -1,0 +1,19 @@
+<!doctype html>
+<title>Search</title>
+<button id="cats">Cats</button>
+<button id="dogs">Dogs</button>
+<output id="results"></output>
+<script type="module">
+  const results = document.getElementById("results");
+  let asked = "";
+  const find = (word, delay) => {
+    asked = word;
+    results.value = "";
+    setTimeout(() => {
+      results.value = word;
+    }, delay);
+  };
+  document.getElementById("cats").onclick = () => find("cats", 300);
+  document.getElementById("dogs").onclick = () => find("dogs", 100);
+  export const isAnswerCurrent = () => results.value === "" || results.value === asked;
+</script>

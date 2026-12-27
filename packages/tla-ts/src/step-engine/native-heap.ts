@@ -71,8 +71,8 @@ import { MovedObject } from "../moved-object";
 import { STEP_ENGINE_MODE } from "./mode";
 import { NBuffer } from "./typed-arrays";
 
-const PAGE_BITS = 8;
-const PAGE_SIZE = 1 << PAGE_BITS;
+export const PAGE_BITS = 8;
+export const PAGE_SIZE = 1 << PAGE_BITS;
 const NAMED = -1;
 const EMPTY_PROP_CACHE = new Map<NKey, NDesc | null>();
 const EMPTY_COMPLETE_PROPS: NamedBucket = new Map();
@@ -377,7 +377,7 @@ const getNextPage = (index: number, tail: number, ids: number[], cursor: number)
       ? Math.min(tail, (ids[cursor] - 1) >> PAGE_BITS)
       : tail;
 
-const getRecordAt = (page: Value, slot: number) =>
+export const getRecordAt = (page: Value, slot: number) =>
   isCanonicalPage(page) ? getPageRecord(page, slot) : getList(page)[slot];
 
 const areSameLocations = (left: Int32Array | undefined, right: Int32Array | undefined): boolean => {

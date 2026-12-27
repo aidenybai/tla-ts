@@ -25,6 +25,8 @@ const GLOB_CHARACTERS = /[*?[{]/;
 
 export const isProgramPath = (path: string) => /\.(?:[cm]?[jt]s|[jt]sx)$/.test(path);
 
+export const isPagePath = (path: string) => /\.html?$/.test(path);
+
 export const isService = (path: string) =>
   !isProgramPath(path) &&
   !path.endsWith(".tla") &&
@@ -32,10 +34,11 @@ export const isService = (path: string) =>
   !fileSystem.existsSync(`${path}.tla`) &&
   fileSystem.statSync(path).isDirectory();
 
-export const isProgram = (path: string) => isProgramPath(path) || isService(path);
+export const isProgram = (path: string) =>
+  isProgramPath(path) || isPagePath(path) || isService(path);
 
 export const isProgramArgument = (argument: string) =>
-  isProgramPath(argument) || GLOB_CHARACTERS.test(argument);
+  isProgramPath(argument) || isPagePath(argument) || GLOB_CHARACTERS.test(argument);
 
 interface InputPath {
   path: string;

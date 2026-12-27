@@ -1554,6 +1554,8 @@ RECURSIVE WebNextTask(_, _, _)
 RECURSIVE WebRunTask(_, _)
 RECURSIVE WebRunTasks(_)
 RECURSIVE WebRunTasksFrom(_, _)
+RECURSIVE WebTasksReady(_)
+RECURSIVE WebTaskRan(_, _)
 RECURSIVE WebBottomFrames(_, _, _, _)
 RECURSIVE WebWalkUnshown(_, _, _, _)
 RECURSIVE WebUnknownStackName(_)
@@ -5739,6 +5741,7 @@ RECURSIVE GridAcross(_, _, _, _, _)
 RECURSIVE GridPlan(_, _, _, _, _, _)
 RECURSIVE GridSpan(_, _)
 RECURSIVE GridArea(_, _, _)
+RECURSIVE GridSetRow(_, _)
 RECURSIVE GridWide(_, _, _, _, _)
 RECURSIVE LayoutGrid(_, _, _, _, _, _, _)
 RECURSIVE GridReach(_, _, _)
@@ -8298,6 +8301,7 @@ RECURSIVE Performance_now(_, _, _)
 RECURSIVE WebOriginNumber(_)
 RECURSIVE Performance_get_timeOrigin(_, _)
 RECURSIVE Window_get_performance(_, _)
+RECURSIVE PerfObject(_, _)
 RECURSIVE WindowOrWorkerGlobalScope_get_performance(_, _)
 RECURSIVE PerfHere(_)
 RECURSIVE PerfNavigated(_)
@@ -10068,6 +10072,36 @@ RECURSIVE ReportingObserver_takeRecords(_, _, _)
 RECURSIVE ReportSend(_, _, _, _, _)
 RECURSIVE ReportJson(_, _)
 RECURSIVE ReportDeliver(_)
+RECURSIVE TourStart(_, _)
+RECURSIVE TourIsOn(_)
+RECURSIVE TourRead(_, _)
+RECURSIVE TourEntered(_, _)
+RECURSIVE TourIsTimer(_)
+RECURSIVE TourWait(_)
+RECURSIVE TourNext(_, _)
+RECURSIVE TourTasks(_)
+RECURSIVE TourIsQuiet(_, _)
+RECURSIVE TourRest(_)
+RECURSIVE TourSet(_)
+RECURSIVE TourRun(_, _)
+RECURSIVE TourStays(_, _)
+RECURSIVE TourHears(_, _, _)
+RECURSIVE TourHearsUp(_, _, _)
+RECURSIVE TourIsPressed(_, _)
+RECURSIVE TourIsField(_, _)
+RECURSIVE TourIsLeaf(_, _)
+RECURSIVE TourActs(_)
+RECURSIVE TourUser(_, _)
+RECURSIVE TourKey(_, _)
+RECURSIVE TourClick(_, _, _)
+RECURSIVE TourDo(_, _)
+RECURSIVE TourActName(_, _)
+RECURSIVE TourTaskName(_)
+RECURSIVE TourMarkup(_)
+RECURSIVE TourValues(_)
+RECURSIVE TourBroken(_)
+RECURSIVE TourView(_, _)
+RECURSIVE TourSeen(_, _, _)
 RECURSIVE TrustName(_)
 RECURSIVE TrustIs(_, _, _)
 RECURSIVE TrustUnits(_, _)
@@ -35417,7 +35451,7 @@ IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
+  [tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, hasRims |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
@@ -38413,6 +38447,13 @@ ReachAsk(s, reaches, shown, IsBroken(_)) ==
   LET Ask(acc, one) == IF acc.isBlocked THEN acc ELSE IF ~IsBroken(one) THEN acc ELSE [s |-> ReachReport(acc.s, one, shown), isBlocked |-> one.isEnforced]
   IN WebFold(Ask, [s |-> s, isBlocked |-> FALSE], reaches)
 ReportSeen == {N("permissions-policy-violation"), N("potential-permissions-policy-violation"), N("csp-violation"), N("integrity-violation"), N("coep"), N("deprecation"), N("intervention"), N("test")}
+TourNames == 60 * 2 ^ 24
+TourPrompt == {"picked", "selection", "selectionChanged", "toggling", "front", "scroll"}
+TourMoves == {N("mouseover"), N("mouseout"), N("mouseenter"), N("mouseleave"), N("mousemove"), N("pointerover"), N("pointerout"), N("pointerenter"), N("pointerleave"), N("pointermove"), N("pointerrawupdate")}
+TourClock == 1024
+TourPresses == {N("click"), N("mousedown"), N("mouseup"), N("pointerdown"), N("pointerup"), N("auxclick")}
+TourKeys == {N("keydown"), N("keyup"), N("keypress")}
+TourTexts == <<N("a")>>
 TrustThen(s, home, type, v, sink, Run(_, _)) == LET got == TrustString(s, home, type, v, sink) IN IF IsAbrupt(got) THEN got ELSE Run(got.s, Val(got))
 TrustMarkup(s, this, v, sink, Run(_, _)) ==
   LET got == TrustInput(s, WebHomeOf(s, this), v, <<>>, sink, FALSE, WebIsHtmlDocument(s, O(s, this).slots.doc)) IN IF IsAbrupt(got) THEN got ELSE Run(got.s, Val(got))
@@ -51700,7 +51741,7 @@ Event_get_bubbles(s, this) == Ok(s, Bool(O(s, this).slots.bubbles))
 Event_get_cancelable(s, this) == Ok(s, Bool(O(s, this).slots.cancelable))
 Event_get_composed(s, this) == Ok(s, Bool(O(s, this).slots.isComposed))
 Event_get_isTrusted(s, this) == Ok(s, Bool(O(s, this).slots.isTrusted))
-Event_get_timeStamp(s, this) == Ok(s, Num(O(s, this).slots.time))
+Event_get_timeStamp(s, this) == Ok(TourRead(s, "an event's time"), Num(O(s, this).slots.time))
 Event_get_defaultPrevented(s, this) == Ok(s, Bool(O(s, this).slots.isCanceled))
 Event_get_returnValue(s, this) == Ok(s, Bool(~O(s, this).slots.isCanceled))
 Event_get_cancelBubble(s, this) == Ok(s, Bool(O(s, this).slots.isStopped))
@@ -52184,7 +52225,7 @@ WebSetTimer(s, handler, delay, args, isRepeating, previous, script) ==
       floor == IF delay.k = "int" /\ delay.i < 0 THEN 0 ELSE delay.i
       wait == IF state.nesting > 5 /\ floor < 4 THEN 4 ELSE floor
       task == [kind |-> "timer", handle |-> handle, handler |-> handler, args |-> args, delay |-> delay, isRepeating |-> isRepeating, script |-> script]
-      added == WebAddTimer(s, NumFromInt(wait), task)
+      added == WebAddTimer(s, NumFromInt(IF TourIsOn(s) THEN 0 ELSE wait), task)
       s1 == NoteWebPage(added.s, [handles |-> (handle :> added.v) @@ page.handles, nextHandle |-> IF previous = Absent THEN handle + 1 ELSE page.nextHandle])
   IN Ok(s1, IntV(handle))
 WebTimerSink(s, name) == (IF WebPage(s).worker = Absent THEN N("Window ") ELSE N("WorkerGlobalScope ")) \o name
@@ -52209,8 +52250,9 @@ Window_clearInterval(s, this, a) == WebClearTimer(s, a[1])
 WebFrameLater(s) ==
   IF \E i \in DOMAIN WebState(s).tasks : WebState(s).tasks[i].task.kind = "frame" THEN s
   ELSE WebAddTimer(s, NumFromInt(16 - (WebState(s).time % 16)), [kind |-> "frame"]).s
-AnimationFrameProvider_requestAnimationFrame(s, this, a) ==
-  LET state == WebState(s)
+AnimationFrameProvider_requestAnimationFrame(given, this, a) ==
+  LET s == IF TourIsOn(given) /\ Val(Get(given, a[1], SV("length"))) # IntV(0) THEN TourRead(given, "a frame's time") ELSE given
+      state == WebState(s)
       s1 == WebFrameLater(s)
   IN Ok(SetWebState(s1, [frames |-> Append(state.frames, [handle |-> state.nextFrame, callback |-> a[1], page |-> s.realmId, trail |-> TrailHere(s)]), nextFrame |-> state.nextFrame + 1]), IntV(state.nextFrame))
 AnimationFrameProvider_cancelAnimationFrame(s, this, a) ==
@@ -52348,18 +52390,22 @@ WebRunTask(s, timer) ==
               [] OTHER -> NoteWebPage(s1, [handles |-> [handle \in DOMAIN handles \ {task.handle} |-> handles[handle]]])
 WebRunTasks(s) == WebRunTasksFrom(s, WebFloor(s))
 WebRunTasksFrom(s, mark) ==
+  LET s1 == WebTasksReady(s)
+      tasks == WebState(s1).tasks
+      at == IF ~TourIsOn(s1) THEN WebNextTask(s1, tasks, 1) ELSE IF WebPage(s1).isLoaded THEN Len(tasks) + 1 ELSE TourNext(s1, tasks)
+      rest == WebTaskRan(s1, at)
+  IN IF at > Len(tasks) THEN s1 ELSE WebRunTasksFrom(HeapSwept(rest, mark), HeapMarked(rest, mark))
+WebTasksReady(s) ==
   LET settled == MotionAwaited(WebCheckpoint(WebHold(s, <<>>)))
       rested == IF WebState(settled).sensing = <<>> THEN settled ELSE SensorExpose(settled)
-      s1 == IF MotionIsStale(rested) \/ MotionIsUntold(rested) THEN WebFrameLater(rested) ELSE rested
-      tasks == WebState(s1).tasks
-      at == WebNextTask(s1, tasks, 1)
-  IN IF at > Len(tasks) THEN s1 ELSE
-     LET timer == tasks[at]
+  IN IF MotionIsStale(rested) \/ MotionIsUntold(rested) THEN WebFrameLater(rested) ELSE rested
+WebTaskRan(s1, at) ==
+     LET tasks == WebState(s1).tasks
+         timer == tasks[at]
          s2 == SetWebState(s1, [tasks |-> IF at = 1 THEN Tail(tasks) ELSE SubSeq(tasks, 1, at - 1) \o SubSeq(tasks, at + 1, Len(tasks)), nesting |-> timer.nesting + 1] @@ (IF timer.at > WebState(s1).time THEN [time |-> timer.at, tenths |-> 0] ELSE [time |-> WebState(s1).time]))
          ran == IF WebPageAt(s2, timer.page).isClosed /\ timer.task.kind \notin {"beacon", "frame", "moves", "serve"} THEN s2 ELSE EnterRealm(PerfWatch(LoafTaskEnded(WebCheckpoint(WebHold(WebRunTask(TrailFrame(EnterRealm(LoafTaskBegun(ProfTold(MotionClock(s2)), timer), timer.page), timer.trail), timer), <<>>)), timer), WebState(s2).time), s2.realmId)
          next == IF timer.task.kind \notin {"frame", "moves"} /\ (WebState(ran).isWatching \/ WebState(ran).isTiming \/ WebState(ran).painters # <<>> \/ WebState(ran).timelines # <<>> \/ WebPage(ran).fontSets # <<>> \/ WebState(ran).isFocusing \/ UserOf(ran).pointers # <<>>) THEN WebFrameLater(ran) ELSE ran
-         rest == WebContinue(SetWebState(next, [nesting |-> 0]), s2)
-     IN WebRunTasksFrom(HeapSwept(rest, mark), HeapMarked(rest, mark))
+     IN WebContinue(SetWebState(next, [nesting |-> 0]), s2)
 WebBottomFrames(s, t, pos, r) == IF pos = <<>> THEN r ELSE VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
 WebWalkUnshown(s, t, e, r) == WalkFrames(s, t, e.next, e.site, r)
 WebUnknownStackName(message) == <<>>
@@ -69514,6 +69560,10 @@ GridSpan(g, box) ==
       least == Whole(settled, "min")
   IN <<least, LayoutMax(least, Whole(settled, "max"))>>
 GridArea(starts, sizes, span) == <<starts[span.first], starts[span.last] + sizes[span.last] - starts[span.first]>>
+GridSetRow(plan, span) ==
+  LET rows == plan.tracks[2]
+      isSet == \A k \in span.first..span.last : rows[k].least.k = "fixed" /\ rows[k].most.k = "fixed" /\ (IF rows[k].least.k = "fixed" /\ rows[k].most.k = "fixed" THEN rows[k].least.n >= rows[k].most.n ELSE FALSE)
+  IN IF ~isSet THEN Absent ELSE LayoutSum([k \in 1..(span.last - span.first + 1) |-> LET one == rows[span.first + k - 1] IN LayoutMax(one.least.n, one.most.n)] \o <<>>) + GridGaps(rows, span.first, span.last, plan.gaps[2])
 GridWide(g, box, item, edges, width) ==
   LET free == LayoutMax(width - FlexExtra(edges)[1] - FlexSpace(FlexMargins(edges, 1)), 0)
       asked == FlexAsked(g, item, edges, 1, <<width, Absent>>)
@@ -69536,14 +69586,15 @@ LayoutGrid(g, box, x, y, w, given, floats) ==
             lefts == GridStarts(plan.tracks[1], widths, w, plan.gaps[1], across, LayoutIsSafe(box.v, N("justify-content")))
             Measured(i) ==
               LET area == GridArea(lefts, widths, GridSpans(plan.placement, i, 1))
+                  row == GridSetRow(plan, GridSpans(plan.placement, i, 2))
                   isPlain == ~ModeIsCrossed(items[i]) /\ items[i].display # N("embedded") /\ (IF items[i].node = Null THEN TRUE ELSE AspectOf(items[i]) = Absent)
                   \* A percentage of a row's height is automatic where it helps to size that row (CSS Sizing 3 §5.2.1).
                   ready == IF isPlain THEN [g |-> g, item |-> items[i]] ELSE GridReady(g, box, items[i], plan, i, tried)
-                  item == LayoutSettled(ready.item, area[2], Absent)
+                  item == LayoutSettled(ready.item, area[2], row)
                   edges == GridEdges(item, area[2])
                   wide == GridWide(ready.g, box, item, edges, area[2])
-                  asked == FlexAsked(ready.g, item, edges, 2, <<area[2], Absent>>)
-                  tall == FlexClamp(ready.g, item, edges, 2, <<area[2], Absent>>, IF asked # Absent THEN asked ELSE FlexTall(ready.g, item, edges, wide, <<area[2], Absent>>))
+                  asked == FlexAsked(ready.g, item, edges, 2, <<area[2], row>>)
+                  tall == FlexClamp(ready.g, item, edges, 2, <<area[2], row>>, IF asked # Absent THEN asked ELSE FlexTall(ready.g, item, edges, wide, <<area[2], row>>))
                   placed == LayoutPlace(ready.g, [item EXCEPT !.flow = "item"], 0, 0, wide, tall, <<>>, area[2])
               Lean(axis, size) == IF GridPrefers(box, item, axis) = "none" \/ GridIsCyclic(items[i], axis, plan.tracks[axis], GridSpans(plan.placement, i, axis)) THEN GridUpright ELSE GridLean(box, item, axis, edges, placed, size)
               IN [edges |-> edges, area |-> area, w |-> wide, h |-> tall, leans |-> <<Lean(1, wide + FlexExtra(edges)[1]), Lean(2, tall + FlexExtra(edges)[2])>>]
@@ -70959,17 +71010,18 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       isUpward == IF ~isFlex THEN FALSE ELSE IF isStacked THEN box.v[N("flex-direction")] = N("column-reverse") ELSE isTurned
       isBackward == IF ~isFlex THEN FALSE ELSE IF isStacked THEN isTurned ELSE box.v[N("flex-direction")] = N("row-reverse")
       isLeftward == (box.v[N("direction")] = N("rtl")) # isBackward
-      \* The area that a box scrolls has the margins of its kids and its own padding after them.
+      isLeft == ~isShut /\ (box.node = Null \/ height = LayoutMax(natural, 0))
+      \* The area that a box scrolls has the margins of its kids and its own padding after them, but no margin that collapses with its own.
       flowing == {box.kids[i].node : i \in {k \in DOMAIN box.kids : ~LayoutIsLoose(box.kids[k])}}
       Ends(acc, one) ==
         LET isBox == one.k = "box"
             before == IF isLeftward THEN one.x - (IF isBox THEN one.margin[4] ELSE 0) - edges.padding[4] ELSE acc[1]
             above == IF isUpward THEN one.y - (IF isBox THEN one.margin[1] ELSE 0) - edges.padding[1] ELSE acc[2]
             right == one.x + one.w + (IF isBox THEN one.after[1] ELSE 0) + edges.padding[2]
-            bottom == IF isBox THEN one.y + one.h + one.after[2] + edges.padding[3] ELSE acc[4]
+            bottom == IF isBox THEN one.y + one.h + (IF isLeft THEN 0 ELSE one.after[2]) + edges.padding[3] ELSE acc[4]
         IN IF one.k = "marker" \/ one.node \notin flowing THEN acc ELSE <<LayoutMin(acc[1], before), LayoutMin(acc[2], above), LayoutMax(acc[3], right), LayoutMax(acc[4], bottom)>>
       tracks == IF grid = Absent THEN bounds ELSE GridReach(grid, bounds, edges.padding)
-      begun == IF box.node = Null THEN bounds ELSE WebFold(Ends, <<tracks[1], tracks[2], tracks[3], LayoutMax(tracks[4], inner.bottom + LayoutCollapsed(inner.trail) + edges.padding[3])>>, inner.frags)
+      begun == IF box.node = Null THEN bounds ELSE WebFold(Ends, <<tracks[1], tracks[2], tracks[3], LayoutMax(tracks[4], inner.bottom + (IF isLeft THEN 0 ELSE LayoutCollapsed(inner.trail)) + edges.padding[3])>>, inner.frags)
       reach == ModeReach(g, content, box.node, begun)
       ranged == LayoutRange(reach, bounds, isLeftward, isUpward)
       spare == IF drop >= 0 THEN ranged ELSE [ranged EXCEPT ![2] = LayoutMin(@, drop)]
@@ -70980,7 +71032,6 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       margin == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[3], 0))
       \* A scroll container keeps its baselines in its border box (CSS Align §9.1).
       Based(base) == IF base = Absent \/ ~isScroller THEN base ELSE LayoutMax(y, LayoutMin(base, y + height + sides))
-      isLeft == ~isShut /\ (box.node = Null \/ height = LayoutMax(natural, 0))
   IN [frags |-> own \o title.frags \o titles.frags \o ported.frags, pending |-> titles.pending \o held.pending, floats |-> IF isRoot THEN floats ELSE inner.floats, bottom |-> y + height + sides,
       trail |-> IF isLeft THEN LayoutJoin(margin, inner.trail) ELSE margin, first |-> Based(inner.first), last |-> Based(inner.last)]
 LayoutLegend(g, box) ==
@@ -75978,7 +76029,11 @@ HTMLAudioElement_factory(s, nt, a) ==
       s1 == IF IsAbrupt(made) THEN made.s ELSE WebSetText(made.s, Val(made), N("preload"), N("auto")).s
   IN IF IsAbrupt(made) THEN made ELSE Ok(IF a[1] = Absent THEN s1 ELSE WebSetText(s1, Val(made), N("src"), a[1].value).s, Val(made))
 UserOf(s) == WebState(s).user
-SetUser(s, fields) == WebUnlaid(SetWebState(s, [user |-> fields @@ UserOf(s)]))
+SetUser(s, fields) ==
+  LET was == UserOf(s)
+      user == fields @@ was
+      next == SetWebState(s, [user |-> user])
+  IN IF user.mouse = was.mouse /\ user.active = was.active /\ user.panned = was.panned /\ WebState(s).timelines = <<>> THEN next ELSE WebUnlaid(next)
 SetPointer(s, i, fields) == SetUser(s, [pointers |-> [UserOf(s).pointers EXCEPT ![i] = fields @@ UserOf(s).pointers[i]]])
 UserLine(s, node) ==
   IF node = Null THEN <<>> ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o UserLine(s, WebFlatParent(s, node))
@@ -76565,7 +76620,7 @@ MotionNow(s, timeline) ==
 MotionNumber(time) == IF time = Absent THEN Null ELSE Num(time)
 Document_get_timeline(s, this) == WebSame(s, this, "timeline", "DocumentTimeline", [origin |-> PosZero, doc |-> this])
 DocumentTimeline_new(s, this, a) == Ok(SetSlots(s, this, [origin |-> a[1]["originTime"].value, doc |-> WebPage(s).document]), this)
-AnimationTimeline_get_currentTime(s, this) == LET made == TimelineNumber(s, this, MotionNow(s, this)) IN Ok(made.s, made.v)
+AnimationTimeline_get_currentTime(s, this) == LET made == TimelineNumber(TourRead(s, "a timeline's time"), this, MotionNow(s, this)) IN Ok(made.s, made.v)
 AnimationTimeline_get_duration(s, this) == LET made == TimelineNumber(s, this, IF TimelineIsFinite(s, this) THEN TimelineHundred ELSE Absent) IN Ok(made.s, made.v)
 MotionDuration(t) == IF t.duration = Absent THEN PosZero ELSE t.duration
 MotionActiveTime(t) == IF "active" \in DOMAIN t THEN t.active ELSE IF NumIsZero(MotionDuration(t)) \/ NumIsZero(t.iterations) THEN PosZero ELSE NumMul(MotionDuration(t), t.iterations)
@@ -81514,7 +81569,7 @@ CrashReportContext_delete(s, this, a) ==
 WebDispatch(s, event, target, isOverridden) ==
   LET slots == O(s, event).slots
       page == WebHomeOf(s, event)
-      isWindow == slots.isTrusted /\ (IF slots.isTrusted THEN WebPageAt(s, page).worker = Absent ELSE FALSE)
+      isWindow == slots.isTrusted /\ ~TourIsOn(s) /\ (IF slots.isTrusted THEN WebPageAt(s, page).worker = Absent ELSE FALSE)
       known == IF isWindow /\ WebState(s).isTiming THEN WebInPage(s, page, LAMBDA t : [s |-> LET noted == RegionInput(ShiftInput(t, event, target), slots.type) IN IF slots.type = N("scroll") THEN TrailsStopped(noted, "scroll", Null) ELSE noted]).s ELSE s
       begun == DeedBegun(known, event, page, target)
       active == WebPageAt(begun, page).deeds.active
@@ -81925,10 +81980,11 @@ WebOriginNumber(s) ==
   LET origin == WebState(s).timeOrigin IN
   IF origin = Absent THEN WebStopWhere("a date without the page's time origin") ELSE NumAdd(NumMul(NumFromInt(origin[1]), NumFromInt(1000000)), NumFromInt(origin[2] + WebPage(s).born))
 Performance_get_timeOrigin(s, this) == Ok(s, Num(WebOriginNumber(s)))
-Window_get_performance(s, this) ==
+Window_get_performance(s, this) == PerfObject(TourRead(s, "its performance"), this)
+PerfObject(s, this) ==
   WebSame(s, this, "performance", "Performance", [listeners |-> <<>>, handlers |-> <<>>, buffer |-> <<>>, second |-> <<>>, observers |-> <<>>, isQueued |-> FALSE, limit |-> 250, isFull |-> FALSE, dropped |-> <<>>, isNavigated |-> FALSE])
 WindowOrWorkerGlobalScope_get_performance(s, this) == Window_get_performance(s, this)
-PerfHere(s) == LET made == PerfNavigated(Window_get_performance(s, Intrinsic(s, "GlobalObject"))) IN [s |-> made.s, v |-> Val(made)]
+PerfHere(s) == LET made == PerfNavigated(PerfObject(s, Intrinsic(s, "GlobalObject"))) IN [s |-> made.s, v |-> Val(made)]
 PerfNavigated(r) ==
   LET v == Val(r)
       page == WebResourceOf(WebPageUrl(r.s))
@@ -81978,7 +82034,7 @@ PerformanceObserverEntryList_getEntries(s, this, a) == CreateArrayFromList(s, Pe
 PerformanceObserverEntryList_getEntriesByType(s, this, a) == CreateArrayFromList(s, PerfFilter(s, Slots(s, this).list, Absent, a[1]))
 PerformanceObserverEntryList_getEntriesByName(s, this, a) == CreateArrayFromList(s, PerfFilter(s, Slots(s, this).list, a[1], a[2]))
 PerfTypesOf(s) == IF WebPage(s).worker = Absent THEN PerfTypes ELSE PerfWorkerTypes
-PerformanceObserver_new(s, this, a) == Ok(SetSlots(s, this, [callback |-> a[1], list |-> <<>>, mode |-> "undefined", wantsDropped |-> FALSE]), this)
+PerformanceObserver_new(s, this, a) == Ok(SetSlots(TourRead(s, "its performance"), this, [callback |-> a[1], list |-> <<>>, mode |-> "undefined", wantsDropped |-> FALSE]), this)
 PerformanceObserver_get_supportedEntryTypes(s, this) == LET here == PerfHere(s) IN WebKeptArray(here.s, here.v, "supported", PerfTypesOf(s))
 PerfWants(options, kind) == Str(kind) \in (IF "type" \in DOMAIN options THEN {options["type"]} ELSE Range(options["entryTypes"]))
 PerformanceObserver_observe(s, this, a) ==
@@ -82088,7 +82144,7 @@ PerfStep(s, name) == NoteWebPage(s, [steps |-> name :> WebNowNumber(s) @@ WebPag
 PerfLoadTime(s, name) == LET steps == WebPage(s).steps IN IF name \in DOMAIN steps THEN steps[name] ELSE PosZero
 PerfLoaded(s) ==
   LET s1 == PerfStep(s, "loadEnd")
-      here == Window_get_performance(s1, Intrinsic(s1, "GlobalObject"))
+      here == PerfObject(s1, Intrinsic(s1, "GlobalObject"))
       slots == Slots(s1, Val(here))
   IN IF "performance" \notin DOMAIN O(s1, Intrinsic(s1, "GlobalObject")).slots THEN s1 ELSE IF ~slots.isNavigated THEN s1 ELSE PerfTell(s1, Val(here), slots.buffer[1])
 PerfTimingOf(s, name) ==
@@ -88328,7 +88384,7 @@ ScriptRunOrdered(s) ==
 ScriptRunModule(s, result) ==
   LET host == ModuleAt(s, result.m).host
       begun == SetWebState(s, [script |-> [url |-> WebWriteUrl(host.base), base |-> host.base, isMuted |-> FALSE, credentials |-> host.credentials, policy |-> host.policy] @@ CspTrust(host) @@ (IF "inline" \in DOMAIN WebState(s).script THEN [inline |-> WebState(s).script.inline] ELSE <<>>)])
-      r == IF result.error # Empty THEN LET p == StreamRejected(s, result.error) IN Ok(p.s, p.v) ELSE ModuleEvaluate(begun, result.m)
+      r == IF result.error # Empty THEN LET p == StreamRejected(s, result.error) IN Ok(p.s, p.v) ELSE ModuleEvaluate(TourEntered(begun, result.m), result.m)
   IN Ok(StreamUpon(r.s, Val(r), "nothing", "moduleFailed", Empty), Undefined)
 WebImportCall(s, ctx, file, phase, specifier, options) ==
   LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
@@ -89397,6 +89453,131 @@ ReportDeliver(s) ==
   LET outbox == WebPage(s).outbox
       Send(t, endpoint) == ReportSend(t, SelectSeq(outbox, LAMBDA report : report.group = endpoint[1]), <<endpoint>>, endpoint[1], WebOriginUrl(s))
   IN WebFold(Send, SetWebPage(s, [outbox |-> <<>>]), WebPage(s).endpoints)
+TourStart(s, hasHover) == SetWebPage(SetWebState(s, [tour |-> [entries |-> <<>>, hasHover |-> hasHover], sequence |-> TourNames, nextFrame |-> TourNames + 2 ^ 24]), [nextHandle |-> TourNames + 2 ^ 25])
+TourIsOn(s) == WebState(s).tour # Absent
+TourRead(s, what) == IF TourIsOn(s) THEN WebStopWhere("a page that reads " \o what \o ", in a check of every order") ELSE s
+TourEntered(s, m) == IF TourIsOn(s) THEN SetWebState(s, [tour |-> [WebState(s).tour EXCEPT !.entries = Append(@, m)]]) ELSE s
+TourIsTimer(task) == task.task.kind = "timer"
+TourWait(task) == LET delay == NumToInt(task.task.delay) IN IF task.nesting > 5 THEN LayoutMax(4, delay) ELSE LayoutMax(0, delay)
+TourNext(s, tasks) ==
+  LET others == SelectSeq([i \in DOMAIN tasks |-> i] \o <<>>, LAMBDA i : ~TourIsTimer(tasks[i]))
+      at == WebNextTask(s, [i \in DOMAIN others |-> tasks[others[i]]] \o <<>>, 1)
+  IN IF at > Len(others) THEN Len(tasks) + 1 ELSE others[at]
+TourTasks(s) ==
+  LET tasks == WebState(s).tasks
+      next == TourNext(s, tasks)
+      Waits(i) == \E j \in 1..(i - 1) : TourIsTimer(tasks[j]) /\ tasks[j].page = tasks[i].page /\ TourWait(tasks[j]) <= TourWait(tasks[i])
+  IN {i \in DOMAIN tasks : i = next \/ (TourIsTimer(tasks[i]) /\ ~Waits(i))}
+TourIsQuiet(s, task) ==
+  LET state == WebState(s) IN task.task.kind \in TourPrompt \/ (task.task.kind = "event" /\ (IF task.task.kind = "event" THEN task.task.iface = "Event" ELSE FALSE)) \/ (task.task.kind = "frame" /\ state.frames = <<>> /\ ~state.isWatching /\ ~state.isTiming /\ state.timelines = <<>> /\ state.moving = <<>>)
+TourRest(given) ==
+  LET s == WebTasksReady(given)
+      tasks == WebState(s).tasks
+      at == TourNext(s, tasks)
+      isQuiet == IF at > Len(tasks) THEN FALSE ELSE TourIsQuiet(s, tasks[at])
+  IN IF isQuiet THEN TourRest(WebTaskRan(s, at)) ELSE TourSet(MotionAllStyled(s))
+TourSet(s) ==
+  LET state == WebState(s)
+      isStill == state.moving = <<>> /\ state.timelines = <<>>
+      Kept(task) == [task EXCEPT !.at = IF TourIsTimer(task) THEN TourClock ELSE LayoutMax(TourClock, TourClock + @ - state.time), !.nesting = LayoutMin(6, @)]
+      isHeld == \E i \in DOMAIN state.tasks : state.tasks[i].task.kind = "hold"
+      Used(t, id) == IF WebPageAt(t, id).usedAt \in {Absent, -1} THEN t ELSE NoteWebPageAt(t, id, [usedAt |-> TourClock])
+      nodes == WebInclusiveDescendants(s, WebPage(s).document)
+      isHovering == state.tour.hasHover \/ TourHears(s, Intrinsic(s, "GlobalObject"), TourMoves) \/ \E node \in Range(nodes) : TourHears(s, node, TourMoves)
+      user == IF isHovering THEN state.user ELSE [state.user EXCEPT !.pointers = <<>>, !.mouse = Null, !.mouseLine = <<>>, !.isMouseAgain = FALSE]
+      even == SetWebState(s, [tasks |-> [i \in DOMAIN state.tasks |-> Kept(state.tasks[i])] \o <<>>, time |-> TourClock, tenths |-> 0, frameAt |-> LayoutMin(TourClock, state.frameAt), nesting |-> 0, user |-> [user EXCEPT !.clicked = Absent, !.pointers = [i \in DOMAIN @ |-> IF isHeld THEN @[i] ELSE [@[i] EXCEPT !.press = 0]] \o <<>>]])
+  IN IF isStill THEN WebFold(Used, even, [id \in DOMAIN s.realms |-> id] \o <<>>) ELSE s
+TourRun(s, at) == TourRest(WebTaskRan(s, at))
+TourStays(s, calls) ==
+  LET timers == SelectSeq(WebState(s).tasks, TourIsTimer)
+      code == [i \in DOMAIN timers |-> LET handler == timers[i].task.handler IN IF ~IsObject(handler) THEN handler ELSE IF "sourceText" \in DOMAIN O(s, handler).slots THEN O(s, handler).slots.sourceText ELSE handler]
+  IN \A i \in DOMAIN code : Cardinality({j \in DOMAIN code : code[j] = code[i]}) <= calls
+TourHears(s, node, types) == \E heard \in Range(WebListeners(s, node)) : heard.type \in types
+TourHearsUp(s, node, types) == \E type \in types : UserHears(s, node, type)
+TourIsPressed(s, node) ==
+  IF WebIsHtml(s, node, {N("input")}) THEN ~EditIsText(s, node) /\ WebInputType(s, node) \notin {N("hidden"), N("file"), N("range"), N("color")}
+  ELSE WebIsHtml(s, node, {N("button"), N("summary")}) \/ (WebIsLink(s, node) /\ WebHasAttr(s, node, N("href")))
+TourIsField(s, node) == EditIsText(s, node) /\ WebIsMutable(s, node)
+TourIsLeaf(s, node) == \A child \in Range(WebChildren(s, node)) : ~WebIs(s, child, "Element")
+TourActs(given) ==
+  LET doc == WebPage(given).document
+      focused == WebPage(given).focused
+      nodes == SelectSeq(WebDescendants(given, doc), LAMBDA node : WebIs(given, node, "HTMLElement"))
+      Act(kind, node, x, y, units) == [kind |-> kind, element |-> node, x |-> x, y |-> y, units |-> units]
+      IsClicked(node) == TourIsPressed(given, node) \/ TourHears(given, node, TourPresses) \/ (TourIsLeaf(given, node) /\ TourHearsUp(given, node, TourPresses))
+      Take(acc, node) ==
+        LET s == acc.s
+            isSelect == WebIsHtml(s, node, {N("select")})
+            isField == TourIsField(s, node)
+            isAsked == ~WebIsDisabled(s, node) /\ (isSelect \/ isField \/ IsClicked(node))
+            got == ViewOf(s, node)
+            box == ViewBounds(ViewBoxes(got, got.own))
+            middle == <<NumDivide(NumAdd(box[1], box[3]), NumFromInt(2)), NumDivide(NumAdd(box[2], box[4]), NumFromInt(2))>>
+            hit == UserHit(got.s, s.realmId, middle[1], middle[2])
+            isReached == IF got.own = <<>> \/ hit.node = Null THEN FALSE ELSE WebIsIncludingAncestor(hit.s, node, hit.node)
+            clicks == IF IsClicked(node) THEN <<Act("click", node, middle[1], middle[2], <<>>)>> ELSE <<>>
+            typed == IF ~isField THEN <<>> ELSE IF EditTextOf(s, node) # <<>> THEN <<Act("empty", node, middle[1], middle[2], <<>>)>> ELSE [i \in DOMAIN TourTexts |-> Act("type", node, middle[1], middle[2], TourTexts[i])]
+            now == WebSelected(s, node)
+            picks == IF ~isSelect THEN <<>> ELSE LET options == SelectSeq(WebOptions(s, node), LAMBDA option : ~WebIsDisabled(s, option) /\ option \notin Range(now)) IN [i \in DOMAIN options |-> Act("pick", options[i], middle[1], middle[2], <<>>)]
+        IN IF ~isAsked THEN acc ELSE [s |-> hit.s, acts |-> IF isReached THEN acc.acts \o clicks \o typed \o picks ELSE acc.acts]
+      target == IF focused = Null THEN WebBody(given, doc) ELSE focused
+      isHeard == target # Null /\ (IF target = Null THEN FALSE ELSE TourHearsUp(given, target, TourKeys))
+      isSent == focused # Null /\ (IF focused = Null THEN FALSE ELSE WebIsHtml(given, focused, {N("input")}) /\ TourIsField(given, focused) /\ WebFormOwner(given, focused) # Null)
+      enters == IF isHeard \/ isSent THEN <<Act("Enter", target, PosZero, PosZero, <<57350>>)>> ELSE <<>>
+      escapes == IF isHeard \/ \E node \in Range(nodes) : WebIsHtml(given, node, {N("dialog")}) /\ WebHasAttr(given, node, N("open")) THEN <<Act("Escape", target, PosZero, PosZero, <<57356>>)>> ELSE <<>>
+      taken == WebFold(Take, [s |-> given, acts |-> <<>>], nodes)
+  IN [taken EXCEPT !.acts = @ \o enters \o escapes]
+TourUser(given, fields) ==
+  LET s == WebTasksReady(given)
+      promise == StreamNewPromise(s)
+      act == fields @@ [kind |-> <<>>, x |-> PosZero, y |-> PosZero, button |-> 0, source |-> N("mouse"), pointer |-> N("mouse"), deltaX |-> IntV(0), deltaY |-> IntV(0), key |-> <<>>, name |-> <<>>, state |-> <<>>, data |-> Null, element |-> Null, view |-> Null,
+                        shape |-> [width |-> IntV(1), height |-> IntV(1), pressure |-> Absent, tangentialPressure |-> IntV(0), twist |-> IntV(0)]]
+      added == WebAddTimer(promise.s, PosZero, [kind |-> "user", act |-> act, promise |-> promise.v])
+      tasks == WebState(added.s).tasks
+  IN WebTaskRan(added.s, CHOOSE i \in DOMAIN tasks : tasks[i].order = added.v)
+TourKey(s, units) == TourUser(TourUser(s, [kind |-> N("keydown"), key |-> units]), [kind |-> N("keyup"), key |-> units])
+TourClick(s, x, y) ==
+  LET At(t, kind) == TourUser(t, [kind |-> kind, x |-> x, y |-> y]) IN At(At(At(s, N("move")), N("down")), N("up"))
+TourDo(s, act) ==
+  LET Focused(t) == TourUser(t, [kind |-> N("focus"), element |-> act.element])
+      Erase(t, unit) == TourKey(t, <<57347>>)
+  IN TourRest(CASE act.kind = "click" -> TourClick(s, act.x, act.y)
+                 [] act.kind = "type" -> WebFold(LAMBDA t, unit : TourKey(t, <<unit>>), Focused(s), act.units)
+                 [] act.kind = "empty" -> WebFold(Erase, Focused(s), EditTextOf(s, act.element))
+                 [] act.kind = "pick" -> WebTasksReady(KeyPicks(s, act.element))
+                 [] OTHER -> TourKey(s, act.units))
+TourActName(s, act) ==
+  LET node == act.element
+      id == WebAttrOrAbsent(s, node, N("id"))
+      words == WebStripSpaces(Val(Node_get_textContent(s, node)).value)
+  IN [kind |-> act.kind, name |-> O(s, node).slots.local \o (IF id = Absent THEN <<>> ELSE <<35>> \o id) \o (IF words = <<>> \/ Len(words) > 40 THEN <<>> ELSE N(" \"") \o words \o N("\"")) \o (IF act.kind = "type" THEN <<32>> \o act.units ELSE <<>>)]
+TourTaskName(task) == [kind |-> task.task.kind, name |-> IF TourIsTimer(task) THEN NumToString(NumFromInt(TourWait(task))) \o N(" ms") ELSE <<>>]
+TourMarkup(s) ==
+  LET body == WebBody(s, WebPage(s).document) IN
+  IF body = Null THEN <<>> ELSE WebStrip(ConcatMap(SelectSeq(WebChildren(s, body), LAMBDA child : ~WebIsHtml(s, child, {N("script"), N("style")})), LAMBDA child : HtmlSerializeOne(s, child)))
+TourValues(s) ==
+  LET nodes == SelectSeq(WebDescendants(s, WebPage(s).document), LAMBDA node : EditIsText(s, node) \/ WebIsHtml(s, node, {N("select"), N("input")}))
+      Named(node) == LET id == WebAttrOrAbsent(s, node, N("id")) IN O(s, node).slots.local \o (IF id = Absent THEN <<>> ELSE <<35>> \o id)
+      Held(node) ==
+        IF EditIsText(s, node) THEN EditTextOf(s, node) ELSE IF WebIsHtml(s, node, {N("select")}) THEN LET picked == WebSelected(s, node) IN IF picked = <<>> THEN <<>> ELSE WebOptionText(s, picked[1])
+        ELSE IF WebInputType(s, node) \in {N("checkbox"), N("radio")} THEN IF WebFlag(s, node, "isChecked") THEN N("on") ELSE N("off") ELSE WebTextOf(s, node)
+  IN [i \in DOMAIN nodes |-> [name |-> Named(nodes[i]), value |-> Held(nodes[i])]]
+TourBroken(s) ==
+  LET entries == WebState(s).tour.entries
+      Of(m) == LET ns == GetModuleNamespace(s, m, FALSE)
+                   Fails(name) == LET got == Get(ns.s, Val(ns), Str(name))
+                                      isMeant == IsCallable(ns.s, Val(got)) /\ (IF IsCallable(ns.s, Val(got)) THEN Val(Get(got.s, Val(got), SV("length"))) = IntV(0) ELSE FALSE)
+                                      told == Call(got.s, Val(got), Undefined, <<>>)
+                                  IN IF ~isMeant THEN FALSE ELSE IF IsAbrupt(told) THEN TRUE ELSE IF Val(told) \notin {True, False} THEN Assert(FALSE, "a function that a page's module script exports is an invariant, and this one returned no boolean") ELSE Val(told) = False
+               IN SelectSeq(O(ns.s, Val(ns)).slots.exports, Fails)
+  IN WebFold(LAMBDA acc, m : acc \o Of(m), <<>>, entries)
+TourView(s, start) ==
+  LET state == WebState(s)
+      \* What the last styles were made from, which the page still has where nothing has changed since.
+      styles == IF MotionIsStale(s) THEN <<>> ELSE [past |-> <<>>, laids |-> <<>>, styled |-> {}, settled |-> {}, uprooted |-> {}]
+      seen == SetWebState(NoteWebPage(s, [nextHandle |-> 0]), [sequence |-> 0, nextFrame |-> 0, layouts |-> <<>>, floor |-> Absent] @@ styles)
+  IN TourSeen(seen, start, <<WebState(start).sequence + 1, WebState(start).nextFrame, WebPage(start).nextHandle>>)
+TourSeen(s, start, names) == s
 TrustName(type) ==
   CASE type = "TrustedHTML" -> SV("TrustedHTML") [] type = "TrustedScript" -> SV("TrustedScript") [] type = "TrustedScriptURL" -> SV("TrustedScriptURL") [] OTHER -> SV("TrustedHTMLParserOptions")
 TrustIs(s, v, type) == IF IsObject(v) THEN WebIs(s, v, type) ELSE FALSE
