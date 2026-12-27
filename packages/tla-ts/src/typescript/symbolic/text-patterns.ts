@@ -149,7 +149,7 @@ export const listTextMatches = (
   text: TextPlaces,
   pattern: RegExp,
   isEvery: boolean,
-  first = text.start,
+  begin = text.start,
 ) => {
   const parts = text.parts;
   const settle = text.settle;
@@ -355,7 +355,7 @@ export const listTextMatches = (
   });
 
   const matches: PartedMatch[] = [];
-  let from = settle(first);
+  let from = settle(begin);
   let kept = text.start;
   for (;;) {
     const match = find(from);
