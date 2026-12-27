@@ -7,6 +7,7 @@ import {
   type SeenFingerprints,
   writeStateFingerprint,
 } from "./fingerprints";
+import { numberFromRecord } from "./step-engine/native-values";
 import type { Successor } from "./successors";
 import {
   createRecord,
@@ -21,6 +22,7 @@ import {
 
 export const COUNTED_SUCCESSORS = 10_000;
 export const COUNTED_STATES = 500_000;
+const MOST_COUNTED = Number.MAX_SAFE_INTEGER - COUNTED_STATES;
 const MOST_UNKNOWN_STATES = 8;
 const HEAP_PAGE_SIZE = 256;
 
@@ -49,9 +51,9 @@ const getField = (value: Value | undefined, name: string) => {
 const getInteger = (value: Value) => {
   if (getField(value, "type") !== "number") return undefined;
   const number = getField(value, "value");
-  if (getField(number, "k") !== "int") return undefined;
-  const integer = getField(number, "i");
-  return typeof integer === "number" ? integer : undefined;
+  if (number === undefined) return undefined;
+  const integer = numberFromRecord(number);
+  return Number.isInteger(integer) && !Object.is(integer, -0) ? integer : undefined;
 };
 
 const getOffset = (value: Value) => {
@@ -83,7 +85,10 @@ export const findCounter = (before: Value[], after: Value[]): Counter | undefine
   for (;;) {
     const start = getInteger(left);
     const end = getInteger(right);
-    if (start !== undefined && end !== undefined) return { variable, path, step: end - start };
+    if (start !== undefined && end !== undefined) {
+      const isEndless = Math.max(Math.abs(start), Math.abs(end)) < MOST_COUNTED;
+      return isEndless ? { variable, path, step: end - start } : undefined;
+    }
     if (!isFunction(left) || !isFunction(right)) return undefined;
     const domain = left.domain;
     if (domain.length !== right.domain.length) return undefined;
