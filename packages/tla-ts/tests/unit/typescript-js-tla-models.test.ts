@@ -396,6 +396,51 @@ export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
     });
   });
 
+  describe("counts the states of a model that waits with timers/promises as with its own promise", () => {
+    const getSource = (sleep: string, stock: string) => `${sleep}
+let stock = 2;
+let sold = 0;
+let tries = 0;
+const buy = async () => {
+  if (tries >= 4) return;
+  tries++;
+  const seen = stock;
+  await sleep(1);
+  if (seen > 0) {
+    stock = ${stock};
+    sold++;
+  }
+};
+export const buyOne = () => buy();
+export const buyTwo = () => Promise.all([buy(), buy()]);
+export const restart = () => {
+  stock = 2;
+  sold = 0;
+  tries = 0;
+};
+export const isRight = () => sold + stock === 2;
+`;
+    const OWN =
+      "const sleep = (delay: number) => new Promise((resolve) => setTimeout(resolve, delay));";
+    const NODE = 'import { setTimeout as sleep } from "node:timers/promises";';
+    const PROMISIFIED =
+      'import { promisify } from "node:util";\nconst sleep = promisify(setTimeout);';
+
+    it.each([
+      ["timers/promises", NODE],
+      ["util.promisify", PROMISIFIED],
+    ])("with %s", async (_title, sleep) => {
+      const own = getCounts(await checkModel(getSource(OWN, "stock - 1")));
+      expect(own[0]).toBe("success");
+      expectCounts(await checkModel(getSource(sleep, "stock - 1"))).toEqual(own);
+    });
+
+    it("finds a sale that writes a stock it read before the wait", async () => {
+      const result = await checkModel(getSource(NODE, "seen - 1"));
+      expect(result.status).toBe("invariant-violation");
+    });
+  });
+
   describe("counts states that differ only in how often eval or Function ran once", () => {
     const getSource = (code: string, limit: number) =>
       `let calls = 0;\nlet total = 1;\nexport const run = (isEvaluated: boolean) => {\n  if (calls === 3) process.exit();\n  calls += 1;\n  if (isEvaluated) total = ${code};\n};\nexport const holds = () => calls + total < ${limit};\n`;
