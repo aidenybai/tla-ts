@@ -96,7 +96,6 @@ export const getHostProcessKeyFromHost = (host: HostProcess | undefined, entry: 
   });
 };
 
-/** What a compiled program holds of process.env: the variables it reads, and maybe every name. */
 export interface HostEnvironment {
   names: readonly string[];
   isListed: boolean;

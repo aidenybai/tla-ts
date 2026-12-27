@@ -1,8 +1,6 @@
 import ts from "@typescript/typescript6";
 import type { ProgramFile } from "./specialize";
 
-const SK = ts.SyntaxKind;
-
 export interface EnvironmentReads {
   names: Set<string>;
   isListed: boolean;
@@ -10,11 +8,9 @@ export interface EnvironmentReads {
 }
 
 const KEY_METHODS = new Set(["ownKeys", "getOwnPropertyNames"]);
-// Object.keys reads the descriptor of each key, which holds its value.
 const VALUE_METHODS = new Set(["keys", "entries", "values", "assign", "getOwnPropertyDescriptors"]);
 const NAME_METHODS = new Set(["hasOwn", "has", "get", "getOwnPropertyDescriptor"]);
 
-/** Finds the variables of process.env that the files name, and whether they list its names. */
 export const getEnvironmentReads = (
   files: readonly ProgramFile[],
   isFolded: boolean,
@@ -64,7 +60,10 @@ export const getEnvironmentReads = (
         if (ts.isStringLiteralLike(node.argumentExpression)) {
           reads.names.add(node.argumentExpression.text);
         }
-      } else if (ts.isBinaryExpression(node) && node.operatorToken.kind === SK.InKeyword) {
+      } else if (
+        ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.InKeyword
+      ) {
         if (ts.isStringLiteralLike(node.left) && isEnvironment(node.right)) {
           reads.names.add(node.left.text);
         }

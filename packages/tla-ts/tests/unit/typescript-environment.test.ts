@@ -64,6 +64,13 @@ const PROGRAMS: [string, string, string, string, number][] = [
   ["its entries", "", "Object.entries(process.env)", "ZED,last,FOO,foo,EMPTY,,ALPHA,first", 1],
   ["a name that the program computes", READ, 'read("OO")', "foo", 2],
   ["a missing name that the program computes", READ, 'read("AR")', "undefined", 2],
+  [
+    "a name that depends on a missing one",
+    READ,
+    'read(read("AR") === undefined ? "OO" : "AD")',
+    "foo",
+    2,
+  ],
 ];
 
 describe("process.env", () => {
