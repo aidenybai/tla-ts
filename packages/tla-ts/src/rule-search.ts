@@ -106,8 +106,9 @@ const createRuleFingerprinter = (
     };
     const program = compileRule(`let h = 0, l = 0;${source.slice(0, start)};${body}`, scope);
     const runner = createRuleRunner(program, new Int32Array(0), ignoreEmit);
+    const isArray = getArrayVariables(shapes);
     return (state: Plain[]) => {
-      loadState(runner, 0, state, shapes);
+      loadState(runner, 0, state, isArray);
       runner.run();
     };
   });
@@ -146,13 +147,16 @@ const getConstants = (
 
 type EmitState = (state: Plain[], isUnchanged: boolean) => void;
 
-const loadState = (runner: RuleRunner, start: number, state: Plain[], shapes: RuleShape[]) => {
+const getArrayVariables = (shapes: RuleShape[]) =>
+  Uint8Array.from(shapes, (shape) => (shape.kind === "array" ? 1 : 0));
+
+const loadState = (runner: RuleRunner, start: number, state: Plain[], isArray: Uint8Array) => {
   const registers = runner.registers;
   const references = runner.references;
   const width = state.length;
   for (let index = 0; index < width; index++) {
     const value = state[index];
-    if (shapes[index].kind === "array") references[start + index] = value;
+    if (isArray[index] === 1) references[start + index] = value;
     else if (typeof value === "number") registers[start + index] = value;
     else registers[start + index] = value ? 1 : 0;
   }
@@ -168,6 +172,7 @@ const createRuleSteps = (
   const constants = getConstants(inputs, recPools, compiled, rules.functions, level);
   const operators = rules.operators;
   const shapes = rules.shapes;
+  const isArray = getArrayVariables(shapes);
   const width = shapes.length;
   const createRunner = (source: string, scope: Partial<RuleScope>, onState?: EmitState) =>
     attempt(() =>
@@ -190,8 +195,8 @@ const createRuleSteps = (
     return (state: Plain[], parent?: Plain[]) => {
       const runner = parent === undefined ? initial : step;
       if (runner === undefined) return original(state, parent);
-      if (isStateRead || parent === undefined) loadState(runner, 0, state, shapes);
-      if (isParentRead && parent !== undefined) loadState(runner, width, parent, shapes);
+      if (isStateRead || parent === undefined) loadState(runner, 0, state, isArray);
+      if (isParentRead && parent !== undefined) loadState(runner, width, parent, isArray);
       return runner.run() !== 0;
     };
   };
@@ -204,8 +209,8 @@ const createRuleSteps = (
     const isStateRead = (runner.readStates & 1) !== 0;
     const isNextRead = (runner.readStates & 2) !== 0;
     return (state: Plain[], next: Plain[], bound: Plain[]) => {
-      if (isStateRead) loadState(runner, 0, state, shapes);
-      if (isNextRead) loadState(runner, width, next, shapes);
+      if (isStateRead) loadState(runner, 0, state, isArray);
+      if (isNextRead) loadState(runner, width, next, isArray);
       runner.references[width * 2] = bound;
       return runner.run() !== 0;
     };
@@ -236,7 +241,7 @@ const createRuleSteps = (
       isRunning = true;
       onState = emit;
       try {
-        loadState(runner, 0, state, shapes);
+        loadState(runner, 0, state, isArray);
         runner.run();
       } finally {
         isRunning = false;
@@ -253,8 +258,8 @@ const createRuleSteps = (
     step === undefined
       ? compiled.liveStep
       : (state: Plain[], next: Plain[], results: Int8Array) => {
-          loadState(step, 0, state, shapes);
-          loadState(step, width, next, shapes);
+          loadState(step, 0, state, isArray);
+          loadState(step, width, next, isArray);
           step.run();
           for (let index = 0; index < rules.stepPositions.length; index++) {
             const position = rules.stepPositions[index];
