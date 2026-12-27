@@ -1642,6 +1642,7 @@ export const refine = <T>(
   isKnown: (text: "a" | "b") => text is ("a" | "b") & T,
   other: T,
 ): T => (isKnown(text) ? text : other);
+export const append = <T extends readonly unknown[], E>(values: T, last: E): [...T, E] => [...values, last];
 export class Later {
   then(settle: (value: 1) => void) {
     settle(1);

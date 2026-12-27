@@ -3864,11 +3864,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return getTypeTermReference(`[kind |-> "array", element |-> ${getInner(elements[0])}]`);
       }
       if (isTypeReference(type) && isTupleTarget(type.target)) {
-        return type.target.elementFlags.every((flag) => flag === ts.ElementFlags.Required)
-          ? getTypeTermReference(
-              `[kind |-> "tuple", types |-> <<${elements.map(getInner).join(", ")}>>]`,
-            )
-          : getTypeTermReference(`[kind |-> "array", element |-> ${getTerms("union", elements)}]`);
+        const flags = type.target.elementFlags;
+        if (flags.every((flag) => flag === ts.ElementFlags.Required)) {
+          return getTypeTermReference(
+            `[kind |-> "tuple", types |-> <<${elements.map(getInner).join(", ")}>>]`,
+          );
+        }
+        const element = flags.includes(ts.ElementFlags.Variadic)
+          ? ANY_TERM
+          : getTerms("union", elements);
+        return getTypeTermReference(`[kind |-> "array", element |-> ${element}]`);
       }
       const symbol = type.getSymbol();
       if (
