@@ -4522,6 +4522,7 @@ export const createEnvironment = (
     preparedStartup: new Array<PreparedValues | undefined>(facts.ids.size).fill(undefined),
     deferredStartup: new DeferredStartupTable(facts.ids),
     startupErrors: [],
+    startStates: undefined,
     tlcEvalValues: new WeakMap(),
     substitutedDefinitions,
     enabledSubstitutions,
