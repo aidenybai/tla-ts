@@ -7,6 +7,7 @@ import type { CheckOptions } from "../../src/check";
 import { type Natives, natives } from "../../src/js-tla-native";
 import { check } from "../../src/parallel";
 import { applyFunction } from "../../src/values";
+import { runCli } from "./typescript-cli-harness";
 
 const directory = mkdtempSync(join(tmpdir(), "tla-ts-learned-stops-"));
 
@@ -128,5 +129,101 @@ export const isRight = () => text !== "a";
       goals: ["util"],
       message: expect.stringContaining("tla-ts can't run Node's util.getSystemErrorName"),
     });
+  });
+});
+
+const IN_A_STEP = `import { inspect } from "node:util";
+let text = "";
+export const start = (): void => { if (text === "") text = inspect({ value: 1 }); };
+export const isRight = (): boolean => text === "" || text === "{ value: 1 }";
+`;
+
+const AT_LOAD = `import { inspect } from "node:util";
+const shown = inspect({ value: 1 });
+let count = 0;
+export const add = (): void => { if (count < 2) count += shown === "{ value: 1 }" ? 1 : 9; };
+export const isRight = (): boolean => count < 3;
+`;
+
+const TWO_LIBRARIES = `import { inspect } from "node:util";
+import { createHash } from "node:crypto";
+let text = "";
+export const start = (): void => {
+  if (text === "") text = inspect(createHash("md5").update("a").digest("hex"));
+};
+export const isRight = (): boolean => text === "" || text === "'0cc175b9c0f1b6a831c399e269772661'";
+`;
+
+const AFTER_A_VIOLATION = `import { inspect } from "node:util";
+let count = 0;
+let text = "";
+export const add = (): void => {
+  if (count === 3) return;
+  count += 1;
+  if (count === 3) text = inspect({ count });
+};
+export const isNotOne = (): boolean => count !== 1;
+export const isRight = (): boolean => text === "" || text === "{ count: 3 }";
+`;
+
+const EVAL_IN_A_STEP = `let count = 0;
+export const add = (): void => { if (count < 3) count += (0, eval)("count".length + "-4") as number; };
+export const isRight = (): boolean => count < 4;
+`;
+
+const AFTER_A_TIMER = `import { inspect } from "node:util";
+let count = 0;
+let text = "";
+export const add = (): void => {
+  if (count === 3) return;
+  count += 1;
+  if (count === 1) setTimeout(() => { text = "timer"; }, 0);
+  if (count === 3) text = inspect({ count });
+};
+export const isRight = (): boolean => count < 4;
+`;
+
+const countLines = (output: string, line: string) =>
+  output.split("\n").filter((innerLine) => innerLine.startsWith(line)).length;
+
+describe.each([
+  ["-simulate", ["-simulate", "num=4", "-depth", "5", "-seed", "3"]],
+  ["-generate", ["-generate", "num=4", "-depth", "5", "-seed", "3"]],
+  ["-dfid", ["-dfid", "5", "-workers", "1"]],
+])("%s of a model that stops at a Node library", (mode, args) => {
+  const run = (name: string, source: string, flags: string[] = []) => {
+    const file = `${name}${mode}.ts`;
+    writeFileSync(join(directory, file), source);
+    return runCli(directory, [...args, "-noGenerateSpecTE", ...flags, file]);
+  };
+
+  it.each([
+    ["in a step", IN_A_STEP],
+    ["while the module loads", AT_LOAD],
+    ["twice, each time at another one", TWO_LIBRARIES],
+    ["at an eval of a string that the program builds", EVAL_IN_A_STEP],
+  ])("compiles again when it stops %s", (_title, source) => {
+    const checked = run("library", source);
+    expect(checked.stdout).not.toContain("tla-ts can't");
+    expect(countLines(checked.stdout, "Starting... ")).toBe(1);
+    expect(countLines(checked.stdout, "Finished computing initial states")).toBe(1);
+    expect(checked.status).toBe(0);
+  });
+
+  it("notes a timer that an action leaves before the stop once", () => {
+    const checked = run("timer", AFTER_A_TIMER);
+    expect(checked.stdout.split("sets a timer").length).toBe(2);
+    expect(checked.status).toBe(0);
+  });
+
+  it("prints a violation before the stop once and exits with its code", () => {
+    const checked = run("violation", AFTER_A_VIOLATION, ["-continue"]);
+    const isDepthFirst = mode === "-dfid";
+    expect(countLines(checked.stdout, "Starting... ")).toBe(1);
+    if (isDepthFirst) {
+      expect(countLines(checked.stdout, "Error: Invariant isNotOne is violated.")).toBe(1);
+      expect(countLines(checked.stdout, "Starting level 5: ")).toBe(1);
+    }
+    expect(checked.status).toBe(12);
   });
 });

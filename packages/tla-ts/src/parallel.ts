@@ -1,5 +1,4 @@
 import type { Expression } from "./ast";
-import { carryConfigEdits, getAcceptedCompiledSpec, isProgramReplaced } from "./compile";
 import {
   checkSequentially,
   type Clock,
@@ -12,7 +11,7 @@ import {
   type SearchStatistics,
 } from "./check";
 import type { ModelConfig } from "./config";
-import { TlaEvalSourceError, TlaEvaluationError, TlaUnsupportedError } from "./errors";
+import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import type { RuntimeInvariant } from "./environment";
 import {
   createSharedFingerprints,
@@ -23,6 +22,7 @@ import {
   writeStateFingerprint,
   type SharedFingerprintBuffers,
 } from "./fingerprints";
+import { createLearner } from "./learning";
 import {
   type CliSettings,
   createCheckEnvironment,
@@ -36,7 +36,6 @@ import { getSpecDescription } from "./spec-description";
 import { forEachInitialState } from "./successors";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import type { EncodedStates, StateEncoder } from "./transfer";
-import type { StopGoal } from "./typescript/spec/stop";
 import { createCanonicalizer, getSequenceElements, getUnorderedString, type Value } from "./values";
 import { spawnWorkers } from "./worker";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
@@ -222,90 +221,21 @@ export const checkWithClock = async (
   const checkLearning = async (
     learnedOptions: CheckOptions & CliSettings,
   ): Promise<CheckResult> => {
-    const isReplaced =
-      learnedOptions.preparedModules !== undefined &&
-      isProgramReplaced(
-        learnedOptions.preparedModules,
-        learnedOptions.config,
-        learnedOptions.version,
-      );
-    const attemptOptions = isReplaced
-      ? {
-          ...learnedOptions,
-          natives: undefined,
-          successorWorkers: undefined,
-          getWorkerProgram: undefined,
-        }
-      : learnedOptions;
-    const learnKeys = attemptOptions.learnKeys;
-    if (learnKeys === undefined) return checkAttempt(attemptOptions, []);
-    const { getGoalKey, getStopGoal, nameNeededRelease } = await import("./typescript/spec/stop");
+    const learner = await createLearner(learnedOptions, learnedGoals);
+    const attemptOptions = learner.options;
+    const learning = learner.learning;
+    if (learning === undefined) return checkAttempt(attemptOptions, []);
     const hostKeys: Value[] = [];
     const answerHost = attemptOptions.answerHost;
     const natives = attemptOptions.natives;
-    const accepted =
-      attemptOptions.preparedModules && getAcceptedCompiledSpec(attemptOptions.preparedModules);
-    let isSourceEdited = accepted !== undefined && accepted.source !== attemptOptions.source;
-    const isConfigEdited = accepted !== undefined && accepted.config !== attemptOptions.config;
-    const isSanyAccepted =
-      attemptOptions.isSanyAccepted ??
-      (accepted !== undefined &&
-        !isSourceEdited &&
-        !isConfigEdited &&
-        (attemptOptions.moduleOperators === undefined ||
-          attemptOptions.moduleOperators.length === 0));
-    const loadCompiledModule = accepted?.loadModule;
-    const getNewGoal = (message: string) => {
-      const goal = getStopGoal(message);
-      const isLearnable =
-        goal === "environment" || (natives !== undefined && (goal === "names" || !isSourceEdited));
-      return goal === undefined || !isLearnable || learnedGoals.has(goal) ? undefined : goal;
-    };
-    const learnGoal = (goal: StopGoal) => {
-      learnedGoals.add(goal);
-      return getGoalKey(goal);
-    };
-    const effectiveOptions = {
-      ...attemptOptions,
-      isSanyAccepted,
-      shouldLearnStop: (message: string) => getNewGoal(message) !== undefined,
-      loadModule:
-        loadCompiledModule === undefined || loadCompiledModule === attemptOptions.loadModule
-          ? attemptOptions.loadModule
-          : (name: string) => {
-              const text = attemptOptions.loadModule?.(name);
-              if (text !== loadCompiledModule(name)) isSourceEdited = true;
-              return text;
-            },
-    };
-    const checkRecompiled = async (keys: readonly (Value | undefined)[]) => {
-      if (isSourceEdited) {
-        throw new TlaUnsupportedError(
-          "This check had to compile the program again to run an eval string or use a host answer. tla-ts can't carry your changes to the compiled source or its modules over to the new one. Make your changes in the program's files or in the config instead, then compile again.",
-        );
-      }
-      const learned = await learnKeys(keys);
-      if (!isConfigEdited) {
-        return checkLearning({ ...attemptOptions, ...learned });
-      }
-      const learnedConfig = getModelConfig({ ...learned, version: attemptOptions.version });
-      return checkLearning({
-        ...attemptOptions,
-        ...learned,
-        config: {
-          ...getModelConfig(attemptOptions),
-          constants: learnedConfig.constants,
-          substitutions: learnedConfig.substitutions,
-          rawConstants: learnedConfig.rawConstants,
-        },
-      });
-    };
+    const checkRecompiled = async (keys: readonly (Value | undefined)[]) =>
+      checkLearning(await learning.recompile(keys));
     try {
       const result = await checkAttempt(
         answerHost === undefined || natives === undefined
-          ? effectiveOptions
+          ? attemptOptions
           : {
-              ...effectiveOptions,
+              ...attemptOptions,
               hostKeys,
               natives: {
                 ...natives,
@@ -320,36 +250,19 @@ export const checkWithClock = async (
       );
       if (hostKeys.length === 0) {
         const stopMessage = result.failure?.message ?? result.violation?.message;
-        if (stopMessage !== undefined) {
-          const goal = getNewGoal(stopMessage);
-          if (goal !== undefined) return checkRecompiled([await learnGoal(goal)]);
-          const named = natives === undefined ? undefined : nameNeededRelease(result, stopMessage);
-          if (named !== undefined) return named;
-        }
-        const recompiled =
-          stopMessage === undefined || isSourceEdited || isReplaced
-            ? undefined
-            : accepted?.recompile?.(stopMessage);
-        if (accepted === undefined || recompiled === undefined) return result;
-        const version = attemptOptions.version;
-        const config = isConfigEdited
-          ? carryConfigEdits(
-              getModelConfig(attemptOptions),
-              getModelConfig({ config: accepted.config, version }),
-              getModelConfig({ config: recompiled.config, version }),
-            )
-          : recompiled.config;
-        return config === undefined
-          ? result
-          : checkLearning({ ...attemptOptions, ...recompiled, config });
+        if (stopMessage === undefined) return result;
+        const key = learning.learnStop(stopMessage);
+        if (key !== undefined) return checkRecompiled([await key]);
+        const named =
+          natives === undefined ? undefined : learning.nameNeededRelease(result, stopMessage);
+        if (named !== undefined) return named;
+        const recompiled = learning.recompileForStop(stopMessage);
+        return recompiled === undefined ? result : checkLearning(recompiled);
       }
     } catch (error) {
       if (error instanceof TlaEvalSourceError) {
-        const goal = getNewGoal(error.message);
-        return checkRecompiled([
-          ...hostKeys,
-          goal === undefined ? error.key : await learnGoal(goal),
-        ]);
+        const key = learning.learnStop(error.message);
+        return checkRecompiled([...hostKeys, key === undefined ? error.key : await key]);
       }
       if (hostKeys.length === 0) throw error;
     }
