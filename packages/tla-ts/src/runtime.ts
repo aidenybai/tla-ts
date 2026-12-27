@@ -24,6 +24,13 @@ interface KeptStateObject {
   current: StateObject | undefined;
 }
 
+export const MODULE_LOAD = "";
+
+export type LeftTask = "timer" | "immediate" | "message" | "work" | "waiters";
+
+/** Receives the binding that a call names, or MODULE_LOAD for the code of the module, and the first task that it left. */
+export type TaskListener = (binding: string, task: LeftTask) => void;
+
 export interface CheckerRuntime {
   getLevel: (state: (Value | undefined)[]) => number;
   getBehavior: (state: Value[]) => Value[][];
@@ -83,7 +90,15 @@ export interface CheckerRuntime {
   checkDeadlock: boolean;
   startedAt: number;
   evalControl: EvalControl;
+  leftTask: LeftTask | undefined;
+  onTaskLeft: TaskListener | undefined;
 }
+
+export const reportLeftTask = (runtime: CheckerRuntime, binding: string) => {
+  if (runtime.leftTask === undefined) return;
+  runtime.onTaskLeft?.(binding, runtime.leftTask);
+  runtime.leftTask = undefined;
+};
 
 export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerRuntime => {
   const startupRandom = createJavaRandom(seed);
@@ -239,6 +254,8 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     checkDeadlock: shouldCheckDeadlock,
     startedAt: Date.now(),
     evalControl: "Clear",
+    leftTask: undefined,
+    onTaskLeft: undefined,
   };
   return runtime;
 };

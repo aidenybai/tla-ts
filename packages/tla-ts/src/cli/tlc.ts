@@ -702,6 +702,10 @@ const checkSpec = async (
                 tables: compiled.exportTables,
                 mark: (index) => markCheckedExport(held, index),
               },
+        onTaskLeft:
+          compiled?.callNames === undefined
+            ? undefined
+            : (await import("./task-notes")).createTaskNotes(compiled.callNames, console.log),
         onPrint:
           counted === undefined
             ? printer.printOutput

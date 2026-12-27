@@ -6,6 +6,7 @@ import {
   TlaWithheldValueError,
 } from "./errors";
 import { alignCapturedStates, isCheckKept } from "./js-tla-canonical";
+import { reportLeftTask } from "./runtime";
 import {
   applyFunction,
   createRecord,
@@ -681,6 +682,16 @@ const CONVERTER = /^Convert\d+$/;
 
 const isConverter = (name: string) => CONVERTER.test(name);
 
+const reportTasks = (actionCall: Builtin): Builtin => ({
+  ...actionCall,
+  evaluate: (args, context) => {
+    const result = actionCall.evaluate(args, context);
+    const runtime = context?.environment.runtime;
+    if (runtime?.leftTask !== undefined) reportLeftTask(runtime, unitsToString(args[1]));
+    return result;
+  },
+});
+
 export const createStepEngineOperators = (
   replaced: (name: string, args: Value[], context: Context | undefined) => Value,
   definitionNames: readonly string[],
@@ -729,7 +740,7 @@ export const createStepEngineOperators = (
   ].map((hook, hookIndex) => {
     const isHookConverter = isConverter(hook[0]);
     const step = hook[2];
-    return {
+    const builtin: Builtin = {
       kind: "Builtin",
       name: hook[0],
       arity: hook[1],
@@ -823,5 +834,6 @@ export const createStepEngineOperators = (
       evaluateBinary: undefined,
       isReplacedBodyAnalyzed: step !== undefined,
     };
+    return hook[0] === "ActionCall" ? reportTasks(builtin) : builtin;
   });
 };

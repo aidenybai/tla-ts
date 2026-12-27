@@ -115,6 +115,7 @@ import {
   PERIODIC_STATE,
   type CheckerRuntime,
   type ExportChecks,
+  type TaskListener,
 } from "./runtime";
 import {
   createIncompleteSuccessorError,
@@ -216,6 +217,8 @@ export interface CliSettings {
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
+  /** Receives each call that leaves a task, such as a timer, which the step then runs to its end. */
+  onTaskLeft?: TaskListener;
 }
 
 interface EnvironmentSettings
@@ -1477,6 +1480,7 @@ export const createCheckEnvironment = (
     readLine: options.readLine,
     printPrompt: options.printPrompt,
     exportChecks: options.exportChecks,
+    onTaskLeft: options.onTaskLeft,
     maxHeapObjects: options.maxHeapObjects,
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
