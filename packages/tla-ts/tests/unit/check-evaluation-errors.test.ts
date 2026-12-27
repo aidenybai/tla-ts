@@ -6459,6 +6459,15 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it("ends the trace with the first of the successors an action leaves incomplete, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == \\/ x < 2 /\\ x' = x + 1 /\\ y' = y\n        \\/ x = 2 /\\ \\E i \\in 3..5 : x' = i\n====",
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    });
+    expect(result.failure?.trace?.map((step) => step.state.x)).toEqual([0, 1, 2, 3]);
+  });
+
   it("reports a successor the next-state relation leaves incomplete like TLC", async () => {
     const getResult = (next: string) =>
       check({
