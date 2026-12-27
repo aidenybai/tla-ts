@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
 import { createStepEngineHarness } from "./step-engine-harness";
 import { copyFixtures, runCli } from "./typescript-cli-harness";
@@ -602,6 +603,7 @@ export const read = async () => [
 
   it("passes a primitive that an object type with a type parameter allows for some type", () => {
     const directory = writeModel(`interface Sized<T> { readonly length: T }
+interface Grown<T, U> { at(index: number): Grown<T, U[]> | undefined; toString(): T }
 interface Linked<T> { valueOf(): Linked<T>; toString(): T }
 type Reader<T> = { [K in "length"]: T };
 type Getters<T> = { [K in keyof T as \`get\${string & K}\`]: T[K] };
@@ -614,16 +616,18 @@ const written = <T,>(item: { toString(): T }): { value: { toString(): T } } => (
 const plain = <T,>(item: { valueOf(): T; missing?: T }): T => item.valueOf();
 const linked = <T,>(item: Linked<T>): Linked<T> => item;
 const part = <T extends number>(item: { length: Getters<T> }): number => 1;
+const bounded = <T extends Partial<T>>(item: Sized<T>): Sized<T> => item;
+const grow = <T, U>(item: Grown<T, U>): number => 1;
 const later = async <T,>(item: Sized<T>): Promise<Sized<T>> => {
   await undefined;
   return item;
 };
 export const all = async () => [
   count("abc"), last("abc"), size("abc"), wide("abc"), read("abc"), written(1), written("a"), plain(true), plain(2n),
-  linked(1), part("abc"), await later("abc"),
+  linked(1), part("abc"), bounded("abc"), grow("abc"), await later("abc"),
 ].length;
 `);
-    expect(runNode(directory, "await model.all()")).toBe("12");
+    expect(runNode(directory, "await model.all()")).toBe("14");
     const result = checkTypes(directory);
     expect(result.stdout).not.toContain("outside");
     expect(result.status).toBe(0);
@@ -646,6 +650,17 @@ export const all = async () => [
       type: "ArrayLike<T>",
       value: '"abc"',
     },
+    {
+      name: "whose method returns a union outside the type",
+      type: "{ at(index: number): { id: T } }",
+      value: '"abc"',
+    },
+    { name: "that is a boolean without a property of the type", type: "{ id: T }", value: "true" },
+    {
+      name: "that is a boolean whose method returns another type",
+      type: "{ valueOf(): T; toString(): 1 }",
+      value: "true",
+    },
   ])("fails on a primitive $name with a type parameter", (example) => {
     const directory = writeModel(
       `const take = <${example.parameter ?? "T"},>(item: ${example.type}): number => 1;\nexport const all = () => take(${example.value} as any);\n`,
@@ -654,6 +669,67 @@ export const all = async () => [
     const result = checkTypes(directory);
     expect(result.status).toBe(10);
     expect(result.stdout).toContain("of its parameter item");
+  });
+
+  it("refuses the primitives that TypeScript refuses for an object type", () => {
+    const cases = [
+      ...["{ id: number }", "Iterable<string>", "ArrayLike<string>", "{ length: number }"].flatMap(
+        (type) => ["true", "false", "1", '"text"', "1n"].map((value) => [value, type]),
+      ),
+      ...["true", '"text"', "1"].flatMap((value) =>
+        ["Loop", "Held", "{ id?: number }", "{ valueOf(): boolean }", "{}"].map((type) => [
+          value,
+          type,
+        ]),
+      ),
+      ["Level.Low", "{ id: number }"],
+      ["Name.First", "{ id: number }"],
+      ["letter", "{ id: number }"],
+      ["digit", "{ id: number }"],
+      ["isSet", "{ id: number }"],
+      ["Symbol.iterator", "{ id: number }"],
+      ["Symbol.iterator", "{ toString(): string }"],
+      ['"text"', "Iterable<Iterable<string>>"],
+      ['"text"', "Iterable<Iterable<number>>"],
+      ['"text"', "{ at(index: number): { id: number } | undefined }"],
+      ["1", "{ toFixed(): string; toString(): number }"],
+    ];
+    const directory = writeModel(`interface Loop { next: Loop }
+interface Held { valueOf(): Held }
+enum Level { Low = 1 }
+enum Name { First = "first" }
+${cases
+  .map(
+    (example, index) =>
+      `export const check${index} = (letter: "a" | "b", digit: 1 | 2, isSet: boolean): ${example[1]} => ${example[0]};`,
+  )
+  .join("\n")}
+`);
+    writeFileSync(
+      join(directory, "tsconfig.json"),
+      '{ "compilerOptions": { "strict": true, "target": "esnext" }, "include": ["model.ts"] }',
+    );
+    const program = ts.createProgram([join(directory, "model.ts")], {
+      strict: true,
+      target: ts.ScriptTarget.ESNext,
+      types: [],
+    });
+    const lines = program
+      .getSemanticDiagnostics()
+      .flatMap((diagnostic) =>
+        diagnostic.file === undefined || diagnostic.start === undefined
+          ? []
+          : [diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start).line - 4],
+      );
+    const refused = new Set(lines.map((line) => cases[line].join(" as ")));
+    const result = runCli(directory, ["model.ts"]);
+    const noted = new Set(
+      [...result.stdout.matchAll(/^"check(\d+) returns .*outside its declared/gm)].map((match) =>
+        cases[Number(match[1])].join(" as "),
+      ),
+    );
+    expect(noted).toEqual(refused);
+    expect([cases.length, refused.size]).toEqual([46, 34]);
   });
 
   it("names each function whose promise it doesn't check", () => {

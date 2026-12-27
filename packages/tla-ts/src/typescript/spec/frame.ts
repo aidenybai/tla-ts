@@ -162,6 +162,11 @@ interface MappedParameter {
   isStripped: boolean;
 }
 
+interface TypePair {
+  value: ts.Type;
+  type: ts.Type;
+}
+
 interface TypeTermRules {
   known: Map<ts.Type, TypeTerm[]>;
   getChosen: (parameter: ts.Type) => ts.Type | undefined;
@@ -177,6 +182,9 @@ interface TypeTerm {
 
 const hasOuterSymbol = (outer: readonly ts.Type[], symbol: ts.Symbol | undefined) =>
   outer.some((innerType) => innerType.getSymbol() === symbol);
+
+const hasPair = (pairs: readonly TypePair[], pair: TypePair) =>
+  pairs.some((other) => other.value === pair.value && other.type === pair.type);
 
 const isSameOuter = (typeTerm: TypeTerm, outer: readonly ts.Type[]) =>
   typeTerm.types.every((query, index) => outer.includes(query) === typeTerm.isOuterType[index]) &&
@@ -3797,11 +3805,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     { kind: "bigint", type: checker.getBigIntType() },
     { kind: "symbol", type: checker.getESSymbolType() },
   ];
+  // HACK: getPropertyOfType escapes a name, so it never finds a symbol's key.
+  const getSameProperty = (type: ts.Type, property: ts.Symbol) =>
+    property.name.startsWith("__@")
+      ? checker
+          .getPropertiesOfType(type)
+          .find((other) => other.escapedName === property.escapedName)
+      : checker.getPropertyOfType(type, property.name);
   const hasRequiredProperties = (type: ts.Type, properties: readonly ts.Symbol[]) =>
     properties.every(
-      (property) =>
-        isOptionalProperty(property) ||
-        checker.getPropertyOfType(type, property.name) !== undefined,
+      (property) => isOptionalProperty(property) || getSameProperty(type, property) !== undefined,
     );
   const getMappedParameter = (type: MappedType): MappedParameter | undefined => {
     const node = type.getSymbol()?.declarations?.find(isMappedTypeNode);
@@ -3833,30 +3846,37 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     value: ts.Type,
     type: ts.Type,
     getChosen: TypeTermRules["getChosen"],
-    outer: readonly ts.Type[] = [],
+    outer: readonly TypePair[] = [],
+    steps: readonly TypePair[] = [],
   ): boolean => {
-    const isAllowed = (inner: ts.Type, target: ts.Type) =>
-      isAssignableForSome(inner, target, getChosen, [...outer, type]);
+    const pair = { value, type };
+    const isMemberAllowed = (inner: ts.Type, target: ts.Type) =>
+      isAssignableForSome(inner, target, getChosen, [...outer, pair], []);
+    const isPartAllowed = (part: ts.Type, target: ts.Type) =>
+      isAssignableForSome(part, target, getChosen, outer, [...steps, pair]);
     if (checker.isTypeAssignableTo(value, type)) return true;
+    if (hasPair(steps, pair)) return false;
+    if (hasPair(outer, pair)) return true;
     if (type.flags & ts.TypeFlags.Instantiable) {
       const bound =
         (type.flags & ts.TypeFlags.TypeParameter ? getChosen(type) : undefined) ??
         getConstraint(type);
-      return bound === undefined || bound === type || isAllowed(value, bound);
+      return bound === undefined || bound === type || isPartAllowed(value, bound);
     }
-    if (value.isUnion()) return value.types.every((member) => isAllowed(member, type));
-    if (type.isUnion()) return type.types.some((member) => isAllowed(value, member));
-    if (type.isIntersection()) return type.types.every((part) => isAllowed(value, part));
+    const properties = checker.getPropertiesOfType(type);
+    if (isObjectType(type)) {
+      const mapped = isMappedType(type) ? getMappedParameter(type) : undefined;
+      if (mapped?.isWhole === true && isPartAllowed(value, mapped.parameter)) return true;
+      if (!hasRequiredProperties(value, properties)) return false;
+    }
+    if (value.isUnion()) return value.types.every((member) => isPartAllowed(member, type));
+    if (type.isUnion()) return type.types.some((member) => isPartAllowed(value, member));
+    if (type.isIntersection()) return type.types.every((part) => isPartAllowed(value, part));
     if (!isObjectType(type) || value.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) {
       return false;
     }
-    if (hasOuterSymbol(outer, type.getSymbol())) return true;
-    const properties = checker.getPropertiesOfType(type);
-    const mapped = isMappedType(type) ? getMappedParameter(type) : undefined;
-    if (mapped?.isWhole === true && isAllowed(value, mapped.parameter)) return true;
-    const valueProperties = new Map(
-      checker.getPropertiesOfType(value).map((property) => [property.escapedName, property]),
-    );
+    const symbol = type.getSymbol();
+    if (outer.filter((entry) => entry.type.getSymbol() === symbol).length > 2) return true;
     const infos = checker.getIndexInfosOfType(type);
     const valueInfos = checker.getIndexInfosOfType(value);
     return (
@@ -3866,20 +3886,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         .every((signature) =>
           value
             .getCallSignatures()
-            .some((other) => isAllowed(other.getReturnType(), signature.getReturnType())),
+            .some((other) => isMemberAllowed(other.getReturnType(), signature.getReturnType())),
         ) &&
       (properties.length === 0 ||
         infos.length > 0 ||
-        properties.some((property) => valueProperties.has(property.escapedName))) &&
+        properties.some((property) => getSameProperty(value, property) !== undefined)) &&
       properties.every((property) => {
-        const other = valueProperties.get(property.escapedName);
-        return other === undefined
-          ? isOptionalProperty(property)
-          : isAllowed(checker.getTypeOfSymbol(other), checker.getTypeOfSymbol(property));
+        const other = getSameProperty(value, property);
+        return (
+          other === undefined ||
+          isMemberAllowed(checker.getTypeOfSymbol(other), checker.getTypeOfSymbol(property))
+        );
       }) &&
       infos.every((info) =>
         valueInfos.some(
-          (other) => other.keyType === info.keyType && isAllowed(other.type, info.type),
+          (other) => other.keyType === info.keyType && isMemberAllowed(other.type, info.type),
         ),
       )
     );
