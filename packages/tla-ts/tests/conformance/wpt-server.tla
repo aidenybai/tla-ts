@@ -378,7 +378,7 @@ PageAnswer(request, store) ==
         LET lines == WebSplitOn(header[2], 10)
             rest == SelectSeq(Tail(lines), LAMBDA line : WebHasUnits(line, <<58>>))
         IN <<<<header[1], lines[1]>>>> \o [i \in DOMAIN rest |-> LET at == WebFirstOf(rest[i], {58}, 1) IN <<SubSeq(rest[i], 1, at - 1), WebStrip(SubSeq(rest[i], at + 1, Len(rest[i])))>>]
-      isBroken == piped.response # Absent /\ \E header \in Range(piped.response.list) : 10 \in Range(header[2])
+      isBroken == "frame" \notin DOMAIN request /\ piped.response # Absent /\ \E header \in Range(piped.response.list) : 10 \in Range(header[2])
   IN IF isBroken THEN [piped EXCEPT !.response.list = ConcatMap(@, Lines)] ELSE piped
 ServerAnswer(request, store) ==
   LET path == WebWritePath(request.url)
@@ -394,7 +394,7 @@ ServerAnswer(request, store) ==
       isDeaf == request.url.port \in (IF request.url.scheme \in {N("https"), N("wss")} THEN {N("8000"), N("8001"), N("8002"), N("8003")} ELSE {N("8443"), N("8444"), N("8445"), N("8446")})
   IN CASE ServerNamed(WebUrlPart(request.url.host)) \notin ServerNames \/ isDeaf -> ServerReply(store, 0, <<>>, <<>>)
        [] "frame" \in DOMAIN request -> ServerFrame(request, store, q)
-       [] request.url.port \in {N("8666"), N("8667"), N("8668")} \/ (request.url.port = N("9000") /\ request.url.scheme = N("wss")) -> ServerSocket(request, store, q)
+       [] request.url.port \in {N("8666"), N("8667"), N("8668")} \/ (request.url.port = N("9000") /\ FetchHas(request.list, N("upgrade"))) -> ServerSocket(request, store, q)
        [] FetchStarts(path, N("/eventsource/resources/")) /\ (Is(N(".py")) \/ Is(N(".event_stream"))) -> ServerSource(request, store, q, WebFrom(path, 24))
        [] path = N("/.well-known/web-identity") -> ServerFedSite(request, store)
        [] Is(N(".asis")) /\ WebResource(ServerOrigin \o path) # Absent -> ServerRaw(store, WebResource(ServerOrigin \o path).bytes)

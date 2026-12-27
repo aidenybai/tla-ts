@@ -58,6 +58,33 @@ export type WptRun = WptReport | { kind: "stopped"; id: string; reason: string }
 
 const SERVER_STAMP = /1767225600\.\d{6}/;
 const STAMPS_AHEAD = 4;
+const HANDLER_EVENT = /^return \{on(\w+): function/;
+const WINDOW_EVENTS = [
+  "blur",
+  "error",
+  "focus",
+  "load",
+  "resize",
+  "scroll",
+  "afterprint",
+  "beforeprint",
+  "beforeunload",
+  "hashchange",
+  "languagechange",
+  "message",
+  "messageerror",
+  "offline",
+  "online",
+  "pagehide",
+  "pagereveal",
+  "pageshow",
+  "pageswap",
+  "popstate",
+  "rejectionhandled",
+  "storage",
+  "unhandledrejection",
+  "unload",
+];
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
 const STACK_MB = 64;
 const MOST_REASON_UNITS = 65_536;
@@ -91,6 +118,28 @@ const getNextStamped = (key: Value | undefined): Value[] => {
   );
 };
 
+const getFunctionKey = (kind: string, params: string, body: string) =>
+  createRecord([
+    ["goal", kind],
+    ["params", stringToUnits(params)],
+    ["body", stringToUnits(body)],
+  ]);
+
+const getSiblingHandlers = (key: Value | undefined): Value[] => {
+  if (key === undefined || getSequenceElements(key) !== undefined) return [];
+  const learned = getLearnedSource(key);
+  if (learned.kind !== "function") return [];
+  const event = HANDLER_EVENT.exec(learned.key.body)?.[1];
+  if (event === undefined || !learned.key.body.includes(`on${event}Happened`)) return [];
+  return WINDOW_EVENTS.filter((name) => name !== event).map((name) =>
+    getFunctionKey(
+      learned.key.kind,
+      learned.key.params,
+      learned.key.body.replaceAll(`on${event}`, `on${name}`),
+    ),
+  );
+};
+
 const getObjectKey = (source: string) =>
   createRecord([
     ["goal", "eval"],
@@ -107,7 +156,7 @@ const createRunner = () => {
   const addSources = (spec: JsTlaSpec, sources: (Value | undefined)[]): JsTlaSpec => ({
     ...spec,
     learnKeys: (keys) => {
-      const added = [...keys, ...keys.flatMap(getNextStamped)];
+      const added = [...keys, ...keys.flatMap(getNextStamped), ...keys.flatMap(getSiblingHandlers)];
       sources.push(...added);
       return addSources(spec.learnKeys(added), sources);
     },
@@ -158,7 +207,14 @@ const createRunner = () => {
   return (id: string) => {
     const isWritten = (getObservedMarkup(id) ?? getOwnMarkup(id)) !== undefined;
     const objects = isWritten ? [] : [...new Set(getTestedObjects(id))];
-    return run(id, [], objects.map(getObjectKey));
+    return run(
+      id,
+      [],
+      [
+        ...objects.map(getObjectKey),
+        ...(id.includes("idlharness") ? [getFunctionKey("normal", "", "return this;")] : []),
+      ],
+    );
   };
 };
 
