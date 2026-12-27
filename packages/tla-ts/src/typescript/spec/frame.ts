@@ -572,7 +572,31 @@ const FIELD_MARK = "\u0001";
 
 const NAME_MARK = "\u0002";
 
-const QUOTED_OR_NAME = /"(?:\\.|[^"\\])*"|\b[A-Za-z_]\w*/g;
+const BOUND_PREFIXES = [
+  "argument",
+  "element",
+  "field",
+  "index",
+  "inner",
+  "integer",
+  "keys",
+  "length",
+  "reason",
+  "record",
+  "signals",
+  "table",
+  "value",
+] as const;
+
+type BoundPrefix = (typeof BOUND_PREFIXES)[number];
+
+const QUOTED = String.raw`"[^"\\]*(?:\\.[^"\\]*)*"?`;
+
+const QUOTED_OR_NAME = new RegExp(String.raw`${QUOTED}|\b[A-Za-z_]\w*`, "g");
+
+const QUOTED_OR_BOUND = new RegExp(String.raw`${QUOTED}|${NAME_MARK}\d+${NAME_MARK}`, "g");
+
+const NUMBERED_BOUND_NAME = new RegExp(String.raw`\b(?:${BOUND_PREFIXES.join("|")})_\d`);
 
 const MOST_FIELD_SUFFIX = `_${Number.MAX_SAFE_INTEGER}`.length;
 
@@ -1849,14 +1873,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const addEffect = (effect: DomainEffect) => {
     if (domainFrames.length > 0) domainEffects.push(effect);
   };
-  const boundPrefixes: string[] = [];
+  const boundPrefixes: BoundPrefix[] = [];
   const boundIndexes: number[] = [];
-  const reserveBoundName = (prefix: string) => {
+  const reserveBoundName = (prefix: BoundPrefix) => {
     boundPrefixes.push(prefix);
     boundIndexes.push(names.getFreshIndex(prefix));
   };
   const markBoundName = (id: number) => `${NAME_MARK}${id}${NAME_MARK}`;
-  const getBoundName = (prefix: string) => {
+  const getBoundName = (prefix: BoundPrefix) => {
     const id = boundPrefixes.length;
     reserveBoundName(prefix);
     return markBoundName(id);
@@ -1869,7 +1893,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const firstName = boundPrefixes.length - boundIndexes.length;
       return getFreshName(boundPrefixes[id], boundIndexes[id - firstName]);
     });
-  const hideBoundNames = (text: string) => {
+  const hideBoundWords = (text: string) => {
     const bound = new Set<string>();
     const written = replaceTokens(text, NAME_MARK, (token) => {
       const name = writeBoundNames(token);
@@ -1878,6 +1902,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     });
     if (bound.size === 0) return written;
     return written.replaceAll(QUOTED_OR_NAME, (word) => (bound.has(word) ? NAME_MARK : word));
+  };
+  const hideBoundNames = (text: string) => {
+    const firstName = boundPrefixes.length - boundIndexes.length;
+    let hasUnnumberedName = false;
+    const hidden = text.replaceAll(QUOTED_OR_BOUND, (found) => {
+      if (found.startsWith('"')) return found;
+      hasUnnumberedName ||= boundIndexes[Number(found.slice(1, -1)) - firstName] === 0;
+      return NAME_MARK;
+    });
+    return hasUnnumberedName || NUMBERED_BOUND_NAME.test(hidden) ? hideBoundWords(text) : hidden;
   };
   const assumed = RUNGS.map(() => new Set<string>());
   const addAssumed = (group: number, note: string) => {
@@ -2730,7 +2764,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       .flatMap((property) =>
         checker.getTypeOfSymbol(property).getCallSignatures()[0].getParameters(),
       );
-    const getCalled = (name: string, parameter: string, parameterType: ts.Type, values: string) => {
+    const getCalled = (
+      name: string,
+      parameter: BoundPrefix,
+      parameterType: ts.Type,
+      values: string,
+    ) => {
       const field = getField(
         {
           path: ["globalThis", "AbortSignal", name],
