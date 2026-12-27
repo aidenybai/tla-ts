@@ -4939,14 +4939,9 @@ log.push(Buffer.concat(chunks).toString("hex"), stream.bytesWritten);`,
   });
 
   it.each([
-    ["two callbacks", 'zlib.gzip("a", () => {});\nzlib.gzip("b", () => {});'],
-    ["two streams", 'zlib.createGzip().end("a");\nzlib.createGzip().end("b");'],
-    ["an immediate", 'zlib.gzip("a", () => {});\nsetImmediate(() => {});'],
-    ["a timer", 'setTimeout(() => {}, 0);\nzlib.gzip("a", () => {});'],
-    ["a timer that fires later", 'setTimeout(() => {}, 1000);\nzlib.gzip("a", () => {});'],
     [
-      "a task that a callback adds",
-      'zlib.gzip("a", () => {\n  zlib.gzip("b", () => {});\n  setImmediate(() => {});\n});',
+      "the timer of AbortSignal.timeout",
+      'AbortSignal.timeout(10).addEventListener("abort", () => {});\nzlib.gzip("a", () => {});',
     ],
     [
       "a message",

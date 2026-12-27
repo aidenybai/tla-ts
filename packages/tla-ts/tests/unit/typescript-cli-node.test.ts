@@ -1626,6 +1626,43 @@ registerHooks({
     });
   });
 
+  describe("finishes zlib's work in an order that Node's thread pool allows", () => {
+    const runGzip = (threads: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "gzip.cjs"),
+        `const { gzip } = require("node:zlib");
+const order = [];
+const add = (letter) => {
+  order.push(letter);
+  if (order.join("") === "ba") throw new Error("the second call finished first");
+};
+gzip("a", () => add("a"));
+gzip("b", () => add("b"));
+`,
+      );
+      return spawnSync(process.execPath, [DIST_CLI, "gzip.cjs"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, UV_THREADPOOL_SIZE: threads },
+      });
+    };
+
+    it("starts two calls at once on two threads", () => {
+      const result = runGzip("2");
+      expect([result.status, result.stdout]).toEqual([
+        1,
+        expect.stringContaining(
+          "tla-ts takes the run where gzip call 2 finishes, then gzip call 1 finishes",
+        ),
+      ]);
+    });
+
+    it("starts one call after the other on one thread", () => {
+      expect(getExit(runGzip("1"))).toEqual([0, ""]);
+    });
+  });
+
   describe("renders Solid's renderToStringAsync, whose timeout timer Node fires only once nothing else is left", () => {
     const getScript = (fetch: string, expected: string, timeout: number) =>
       `import { createResource, Suspense } from "solid-js";
