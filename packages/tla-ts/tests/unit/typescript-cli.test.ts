@@ -688,6 +688,22 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       expect(result.status).toBe(10);
     });
 
+    it.each([[[]], [["-workers", "2"]], [["-simulate", "num=1"]], [["-dfid", "3"]]])(
+      "stops the check with %j where a step runs it",
+      (flags: string[]) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "step.ts"),
+          "let count = 0;\nexport const fill = () => {\n  const out: object[] = [];\n  while (count === 1) out.push({});\n  count++;\n};\nexport const isSmall = () => count < 2;\n",
+        );
+        const result = runCli(directory, [...flags, "step.ts"]);
+        expect(result.stderr).toContain(
+          "TlaEndlessLoopError: tla-ts can't finish a call: the loop on line 4 of step.ts repeats the same turn and only adds to an array",
+        );
+        expect(result.status).toBe(255);
+      },
+    );
+
     describe("in a run of several files", () => {
       const REPEAT = `export const repeat = (value: 0 | 1): number[] => {
   const out: number[] = [];
@@ -3163,6 +3179,77 @@ export const double = (value: 1 | 2): number => value * 2;
       const result = runCli(directory, ["grow.ts"]);
       expect(result.status).toBe(10);
       expect(result.stdout).toContain(`the second argument was:\n"${fault}"`);
+    });
+  });
+
+  describe("call an export with what a function of another file returns", () => {
+    const writeModules = (index: string) => {
+      const directory = copyFixtures("passing");
+      const files = {
+        "schema.ts":
+          'export interface Schema {\n  kind: "any" | "list";\n  read: () => string;\n}\n',
+        "any.ts":
+          'import type { Schema } from "./schema.ts";\nexport function any(): Schema {\n  return { kind: "any", read: () => "any" };\n}\n',
+        "never.ts":
+          'import type { Schema } from "./schema.ts";\nexport default (): Schema => ({ kind: "any", read: () => "never" });\n',
+        "first.ts":
+          'import type { Schema } from "./schema.ts";\nconst letters: Record<string, string | undefined> = { list: "l" };\nexport const first = (schema: Schema) => letters[schema.kind]!.toUpperCase();\n',
+        "index.ts": index,
+        "run.ts":
+          'import { any } from "./any.ts";\nimport { first } from "./index.ts";\ntry {\n  first(any());\n} catch (error) {\n  console.log(String(error));\n}\n',
+      };
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      return directory;
+    };
+    const fault = "TypeError: Cannot read properties of undefined (reading 'toUpperCase')";
+
+    it.each([
+      ["export *", 'export * from "./any.ts";\n', 'import("./any.ts").any()'],
+      ["a name", 'export { any } from "./any.ts";\n', 'import("./any.ts").any()'],
+      ["another name", 'export { any as string } from "./any.ts";\n', 'import("./any.ts").any()'],
+      [
+        "a default export",
+        'export { default as never } from "./never.ts";\n',
+        'import("./never.ts").default()',
+      ],
+      ["a namespace", 'export * as schemas from "./any.ts";\n', 'import("./any.ts").any()'],
+      [
+        "an import",
+        'import { any } from "./any.ts";\nexport { any };\n',
+        'import("./any.ts").any()',
+      ],
+      [
+        "export * beside a local of the same name",
+        'export * from "./any.ts";\nconst any = () => ({ kind: "list" as const, read: () => "list" });\nexport const read = () => any().read();\n',
+        'import("./any.ts").any()',
+      ],
+    ])("calls a function that the file re-exports by %s", (_title, reexport, call) => {
+      const directory = writeModules(`${reexport}export { first } from "./first.ts";\n`);
+      expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+      const result = runCli(directory, ["index.ts"]);
+      expect(result.stdout).toContain(`tla-ts calls first with Schema := ${call}\n`);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`"first throws: ${fault}"\n`);
+    });
+
+    it("unwraps a value with a function that the file only re-exports", () => {
+      const directory = copyFixtures("passing");
+      const files = {
+        "task.ts":
+          "export interface Task<A> {\n  readonly value: A;\n}\nexport interface Id {\n  readonly id: number;\n  read(): number;\n}\nexport const makeTask = (id: 0 | 1): Task<Id> => ({ value: { id, read: () => id } });\nexport const runTask = <A>(task: Task<A>): A => task.value;\nexport const show = (value: Id) => [value][value.id].read().toFixed();\n",
+        "index.ts": 'export * from "./task.ts";\n',
+        "run.ts":
+          'import { makeTask, runTask, show } from "./index.ts";\nfor (const id of [0, 1] as const) {\n  try {\n    show(runTask(makeTask(id)));\n  } catch (error) {\n    console.log(id, String(error));\n  }\n}\n',
+      };
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      const unread = "TypeError: Cannot read properties of undefined (reading 'read')";
+      expect(runNode(directory, "run.ts").stdout).toBe(`1 ${unread}\n`);
+      const result = runCli(directory, ["index.ts"]);
+      expect(result.stdout).toContain(
+        'tla-ts calls show with Id := import("./task.ts").runTask(import("./task.ts").makeTask(id))\n',
+      );
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`"show throws: ${unread}"\n`);
     });
   });
 

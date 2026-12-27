@@ -53,6 +53,7 @@ import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from
 import { getHostIntlDataSync } from "./host-intl-loader";
 import { defineHostTimeZone } from "./time-zone-code";
 import { TICK_BUILTINS, TICK_CONFIG, TICK_DEFINITIONS } from "./tick";
+import { TIMERS_BUILTINS, TIMERS_DEFINITIONS } from "./timers";
 import type { Expression, SourceRange } from "../../ast";
 import { parenthesizedRanges } from "../../parser";
 import {
@@ -3268,6 +3269,7 @@ const isImportCall = (node: ts.Node): node is ts.CallExpression =>
 
 const getBuiltinModuleIds = (sourceFile: ts.SourceFile) => {
   const ids: string[] = [];
+  const isNamingTimer = /\bset(?:Timeout|Immediate)\b/.test(sourceFile.text);
   const visit = (node: ts.Node): void => {
     if (
       isCallExpression(node) &&
@@ -3281,9 +3283,17 @@ const getBuiltinModuleIds = (sourceFile: ts.SourceFile) => {
     if (isIdentifier(node) && node.text === "Buffer" && !ids.includes("node:buffer")) {
       ids.push("node:buffer");
     }
+    if (
+      isIdentifier(node) &&
+      node.text === "promisify" &&
+      isNamingTimer &&
+      !ids.includes("node:timers")
+    ) {
+      ids.push("node:timers");
+    }
     forEachChild(node, visit);
   };
-  if (/getBuiltinModule|\bBuffer\b/.test(sourceFile.text)) visit(sourceFile);
+  if (/getBuiltinModule|\bBuffer\b|\bpromisify\b/.test(sourceFile.text)) visit(sourceFile);
   return ids;
 };
 
@@ -3867,6 +3877,7 @@ const GLOBAL_MODULES = new Map([
 ]);
 
 const EVENT_TARGET_ID = "tla-ts:event_target";
+const TIMERS_ID = "tla-ts:timers";
 
 const EVENTS_INTERNALS = `  "internal/util": {
     kEmptyObject: Object.freeze({ __proto__: null }),
@@ -4739,6 +4750,12 @@ const bindings = {
   },
 };
 const internalBinding = (name) => bindings[name];
+const getPromisified = (original) => {
+  const timers = process.getBuiltinModule(${JSON.stringify(TIMERS_ID)});
+  return timers !== undefined && (original === timers.setTimeout || original === timers.setImmediate)
+    ? timers.promises[original.name]
+    : original[Symbol.for("nodejs.util.promisify.custom")];
+};
 const utilProcess = {
   versions: { openssl: true, amaro: true },
   platform: "${process.platform}",
@@ -4753,7 +4770,7 @@ const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name
 ${sources
   .map(
     (entry) => `internal["${entry.id}"] = ((module, internalBinding, process) => {
-${entry.source.replace(/\brequire\(/g, "requireInternal(")}
+${entry.source.replace(/\brequire\(/g, "requireInternal(").replaceAll("original[kCustomPromisifiedSymbol]", "getPromisified(original)")}
 return module.exports;
 })({ exports: {} }, internalBinding, utilProcess);
 `,
@@ -4875,7 +4892,11 @@ const requireInternal = (name) => {
 };
 `;
 
-const FACADE_PRIMORDIALS = ["ErrorCaptureStackTrace", "SafeArrayIterator"];
+const FACADE_PRIMORDIALS = [
+  "ErrorCaptureStackTrace",
+  "SafeArrayIterator",
+  "SafePromisePrototypeFinally",
+];
 
 const getStringDecoderFacade = (system: ProgramSystem) => {
   const parts = getNodeParts(
@@ -4909,6 +4930,7 @@ return exports;
 
 const STREAM_MODULE = "node:stream:commonjs";
 const ZLIB_MODULE = "node:zlib:commonjs";
+const TIMERS_MODULE = "node:timers:commonjs";
 
 const STREAM_SOURCES = [
   "internal/fixed_queue",
@@ -5097,6 +5119,97 @@ const getStreamPromisesFacade = (system: ProgramSystem) =>
       }
     : getHostFacade("stream/promises", "unmodeled")(system);
 
+const TIMERS_PARTS: NodeParts = {
+  ids: ["timers/promises"],
+  errors: [
+    "ERR_ILLEGAL_CONSTRUCTOR",
+    "ERR_INVALID_ARG_TYPE",
+    "ERR_INVALID_THIS",
+    "ERR_OUT_OF_RANGE",
+  ],
+  declarations: {
+    "internal/errors": ["AbortError", "addNumericalSeparator", "hideStackFrames"],
+    "internal/validators": [
+      "validateNumber",
+      "validateBoolean",
+      "kValidateObjectNone",
+      "kValidateObjectAllowNullable",
+      "kValidateObjectAllowArray",
+      "kValidateObjectAllowFunction",
+      "validateObject",
+      "validateAbortSignal",
+    ],
+    "internal/util": ["kEmptyObject"],
+  },
+  primordials: ["ObjectAssign", "ObjectGetPrototypeOf", "PromisePrototypeThen"],
+};
+
+const getTimersFacade = (system: ProgramSystem) =>
+  system.isHost
+    ? {
+        kind: "commonjs" as const,
+        names: Object.keys(Object(process.getBuiltinModule("node:timers"))),
+        isComplete: true,
+        text: `const { setTimeout, clearTimeout, setImmediate, clearImmediate, setInterval, clearInterval } = Reflect.get(process, "nextTick", "tla-ts:timers");
+module.exports = { setTimeout, clearTimeout, setImmediate, clearImmediate, setInterval, clearInterval };
+Object.defineProperty(module.exports, "promises", {
+  configurable: true,
+  enumerable: true,
+  get: () => require("node:timers/promises"),
+});
+`,
+      }
+    : undefined;
+
+const getTimersPromisesFacade = (system: ProgramSystem) => {
+  const parts = getNodeParts(TIMERS_PARTS, system);
+  const safePromise =
+    /\nconst SafePromise = makeSafe\([\s\S]*?\n\);\n[\s\S]*?\nprimordials\.SafePromisePrototypeFinally = [\s\S]*?\n  \);\n/.exec(
+      getNodeSource("internal/per_context/primordials", system) ?? "",
+    )?.[0];
+  if (parts === undefined || safePromise === undefined) return undefined;
+  return {
+    kind: "commonjs" as const,
+    names: Object.keys(Object(process.getBuiltinModule("node:timers/promises"))),
+    isComplete: true,
+    text: `${parts.prelude}const {
+  ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
+  ERR_OUT_OF_RANGE: { HideStackFramesError: ERR_OUT_OF_RANGE },
+} = codes;
+const ErrorCaptureStackTrace = Error.captureStackTrace;
+${safePromise}function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
+const timers = require("node:timers");
+class Timeout {
+  constructor(callback, after, args, isRepeated, isRefed) {
+    if (isRepeated) unmodeled("timers/promises.setInterval");
+    if (!isRefed) unmodeled("timers/promises with the option ref: false");
+    this.timeout = timers.setTimeout(callback, after, ...args);
+  }
+}
+class Immediate {
+  constructor(callback, args) { this.immediate = timers.setImmediate(callback, ...args); }
+  unref() { unmodeled("timers/promises with the option ref: false"); }
+}
+const internal = {
+  "internal/timers": { Timeout, Immediate, insert: () => {} },
+  timers: {
+    clearTimeout: (item) => timers.clearTimeout(item.timeout),
+    clearImmediate: (item) => timers.clearImmediate(item.immediate),
+    clearInterval: () => {},
+  },
+  "internal/errors": { AbortError, codes },
+  "internal/validators": { validateAbortSignal, validateBoolean, validateObject, validateNumber },
+  "internal/util": { kEmptyObject },
+  "internal/event_target": { kResistStopPropagation: Symbol("kResistStopPropagation") },
+};
+module.exports = ((require, module) => {
+${parts.sources[0]}
+return module.exports;
+})((name) => internal[name], { exports: {} });
+`,
+  };
+};
+
 const getTextFacade = (id: "crypto" | "zlib") => (system: ProgramSystem) => {
   const text = system.readLibraries?.get(id);
   if (text === undefined) return getHostFacade(id, "unmodeled")(system);
@@ -5122,6 +5235,8 @@ const LIBRARIES = new Map([
   ["node:zlib", getTextFacade("zlib")],
   ["node:stream", getStreamFacade],
   ["node:stream/promises", getStreamPromisesFacade],
+  ["node:timers", getTimersFacade],
+  ["node:timers/promises", getTimersPromisesFacade],
   ...[
     "fs",
     "fs/promises",
@@ -6441,6 +6556,9 @@ const getHostBuiltinModule = (
     ...(numbers.has(getBuiltinModuleFile("node:events")) && !ids.has(EVENT_TARGET_ID)
       ? [`id = ${getUnitsOf(EVENT_TARGET_ID)} -> ${numbers.get(EVENT_TARGET_MODULE) ?? 0}`]
       : []),
+    ...(numbers.has(getBuiltinModuleFile("node:util"))
+      ? [`id = ${getUnitsOf(TIMERS_ID)} -> ${numbers.get(TIMERS_MODULE) ?? 0}`]
+      : []),
   ];
   return cases.length === 0
     ? "HostBuiltinModule(id) == -2"
@@ -7192,6 +7310,7 @@ export const compileToJsTla = (
   const isStreaming =
     system.readLibraries.has("stream") && files.some((file) => file.path === STREAM_MODULE);
   const isCompressing = files.some((file) => file.path === ZLIB_MODULE) && isStreaming;
+  const isLoadingTimers = files.some((file) => file.path === TIMERS_MODULE);
   const isQueuing =
     isTicking ||
     isModule ||
@@ -7263,7 +7382,9 @@ export const compileToJsTla = (
   }
   const hostIndex = files.findIndex((file) => file.kind === "host");
   const hostFile = hostIndex === -1 ? 0 : fileIds[hostIndex];
-  const wrapHost = (text: string) => (isTicking ? `TickSetup(${text})` : text);
+  const wrapTicks = (text: string) => (isTicking ? `TickSetup(${text})` : text);
+  const wrapHost = (text: string) =>
+    isLoadingTimers ? `TimersSetup(${wrapTicks(text)})` : wrapTicks(text);
   const defineHost = files.reduce(
     (text, file, index) => {
       const globals = GLOBAL_MODULES.get(file.path);
@@ -7566,6 +7687,7 @@ export const compileToJsTla = (
     ...(isTicking ? TICK_DEFINITIONS : []),
     ...(isStreaming ? STREAM_DEFINITIONS : []),
     ...(isCompressing ? ZLIB_DEFINITIONS : []),
+    ...(isLoadingTimers ? TIMERS_DEFINITIONS : []),
     ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learnedCode)),
     ...(isRunningAgents ? getAgentDefinitions(program.agents, learnedCode) : []),
@@ -7580,6 +7702,7 @@ export const compileToJsTla = (
         [
           ...(isCompressing ? [ZLIB_BUILTINS] : []),
           ...(isStreaming ? [STREAM_BUILTINS] : []),
+          ...(isLoadingTimers ? [TIMERS_BUILTINS] : []),
           ...(isTicking ? [TICK_BUILTINS] : []),
         ],
         isClockCompared ? CLOCK_BUILTINS : new Map(),
