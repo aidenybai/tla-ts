@@ -2574,13 +2574,13 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       expect(result.trace).toEqual([
         { last: "0", seen: "<<>>", calls: "0" },
         {
-          last: '"a time from Date.now() of 101 or more"',
-          seen: "\"{ at: a time from Date.now() of 101 or more, name: 'run' }\"",
+          last: '"Date.now() read 1, 101 or more"',
+          seen: "\"{ at: Date.now() read 1, 101 or more, name: 'run' }\"",
           calls: "1",
         },
         {
-          last: '"a time from Date.now() of 202 or more"',
-          seen: "\"{ at: a time from Date.now() of 202 or more, name: 'run' }\"",
+          last: '"Date.now() read 1, 202 or more"',
+          seen: "\"{ at: Date.now() read 1, 202 or more, name: 'run' }\"",
           calls: "2",
         },
       ]);
@@ -2619,12 +2619,113 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       expect(result.trace?.at(-1)).toEqual(shown);
     });
 
+    it.each([
+      [
+        "a later read that gave less",
+        "let created = 0;\nlet updated = 0;\nlet isBad = false;\nexport const run = () => {\n  created = Date.now();\n  updated = Date.now();\n  isBad = updated < created;\n};\nexport const isGood = () => !isBad;\n",
+        {
+          created: '"Date.now() read 1"',
+          updated: '"Date.now() read 2, below Date.now() read 1"',
+          isBad: "TRUE",
+        },
+      ],
+      [
+        "a read more than 100 ms after another",
+        "let last = 0;\nlet next = 0;\nlet isLate = false;\nexport const run = () => {\n  last = Date.now();\n  next = Date.now();\n  isLate = next - last > 100;\n};\nexport const isSoon = () => !isLate;\n",
+        {
+          last: '"Date.now() read 1"',
+          next: '"Date.now() read 2, Date.now() read 1 + 101 or more"',
+          isLate: "TRUE",
+        },
+      ],
+      [
+        "two reads that gave the same time",
+        "let first = 0;\nlet second = 0;\nlet isSame = false;\nexport const run = () => {\n  first = Date.now();\n  second = Date.now();\n  isSame = first === second;\n};\nexport const isMoved = () => !isSame;\n",
+        {
+          first: '"Date.now() read 1"',
+          second: '"Date.now() read 2, equal to Date.now() read 1"',
+          isSame: "TRUE",
+        },
+      ],
+      [
+        "three rising reads, each beside the one before it",
+        "let first = 0;\nlet second = 0;\nlet third = 0;\nlet isRising = false;\nexport const run = () => {\n  first = Date.now();\n  second = Date.now();\n  third = Date.now();\n  isRising = first < second && second < third;\n};\nexport const isFlat = () => !isRising;\n",
+        {
+          first: '"Date.now() read 1"',
+          second: '"Date.now() read 2, above Date.now() read 1"',
+          third: '"Date.now() read 3, above Date.now() read 2"',
+          isRising: "TRUE",
+        },
+      ],
+      [
+        "reads of performance.now(), which never go back",
+        "let first = 0;\nlet second = 0;\nlet third = 0;\nlet isRising = false;\nexport const run = () => {\n  first = performance.now();\n  second = performance.now();\n  third = performance.now();\n  isRising = second < third;\n};\nexport const isFlat = () => !isRising;\n",
+        {
+          first: '"performance.now() read 1"',
+          second: '"performance.now() read 2"',
+          third: '"performance.now() read 3, above performance.now() read 2"',
+          isRising: "TRUE",
+        },
+      ],
+      [
+        "a read of performance.now() more than 5 ms after another",
+        "let start = 0;\nlet end = 0;\nlet isSlow = false;\nexport const run = () => {\n  start = performance.now();\n  end = performance.now();\n  isSlow = end - start > 5;\n};\nexport const isQuick = () => !isSlow;\n",
+        {
+          start: '"performance.now() read 1"',
+          end: '"performance.now() read 2, above performance.now() read 1 + 5"',
+          isSlow: "TRUE",
+        },
+      ],
+      [
+        "reads of performance.now() after a limit of its own",
+        "let start = 0;\nlet end = 0;\nlet isSlow = false;\nexport const run = () => {\n  start = performance.now();\n  end = performance.now();\n  isSlow = start > 100 && end > start;\n};\nexport const isQuick = () => !isSlow;\n",
+        {
+          start: '"performance.now() read 1, above 100"',
+          end: '"performance.now() read 2, above 100, above performance.now() read 1"',
+          isSlow: "TRUE",
+        },
+      ],
+      [
+        "three rising reads of performance.now()",
+        "let first = 0;\nlet second = 0;\nlet third = 0;\nlet isDone = false;\nexport const run = () => {\n  first = performance.now();\n  second = performance.now();\n  third = performance.now();\n  isDone = second > first && third - second > 5;\n};\nexport const isOpen = () => !isDone;\n",
+        {
+          first: '"performance.now() read 1"',
+          second: '"performance.now() read 2, above performance.now() read 1"',
+          third: '"performance.now() read 3, above performance.now() read 2 + 5"',
+          isDone: "TRUE",
+        },
+      ],
+      [
+        "a read of performance.now() that only follows the read before it",
+        "let first = 0;\nlet second = 0;\nlet third = 0;\nlet isDone = false;\nexport const run = () => {\n  first = performance.now();\n  second = performance.now();\n  third = performance.now();\n  isDone = second - first > 5;\n};\nexport const isOpen = () => !isDone;\n",
+        {
+          first: '"performance.now() read 1"',
+          second: '"performance.now() read 2, above performance.now() read 1 + 5"',
+          third: '"performance.now() read 3, above 5"',
+          isDone: "TRUE",
+        },
+      ],
+      [
+        "one read by one name, alone and in a sum",
+        "let entry = {};\nlet deadline = 0;\nlet isSet = false;\nexport const run = () => {\n  const now = Date.now();\n  if (now > 1000) {\n    entry = { at: now, until: now + 5000 };\n    deadline = now + 5000;\n    isSet = true;\n  }\n};\nexport const isUnset = () => !isSet;\n",
+        {
+          entry:
+            '"{ at: Date.now() read 1, 1001 or more, until: Date.now() read 1 + 5000, 6001 or more }"',
+          deadline: '"Date.now() read 1 + 5000, 6001 or more"',
+          isSet: "TRUE",
+        },
+      ],
+    ])("shows how the times it holds compare: %s", async (_title, source, shown) => {
+      const result = await checkModel(source);
+      expect(result.trace?.at(-1)).toEqual(shown);
+    });
+
     it("shows both limits of a time from the host's clock", async () => {
       const result = await checkModel(
         "let last = 0;\nlet isInside = false;\nexport const run = () => {\n  last = Date.now();\n  isInside = last > 100 && last < 200;\n};\nexport const isOutside = () => !isInside;\n",
       );
       expect(result.trace?.at(-1)).toEqual({
-        last: '"a time from Date.now() of 101 or more and 199 or less"',
+        last: '"Date.now() read 1, 101 or more and 199 or less"',
         isInside: "TRUE",
       });
     });
