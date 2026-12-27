@@ -56,13 +56,17 @@ export const save = (page: Page, shouldKeepAge: boolean) => {
 
 export const read = (
   page: Page,
-  allowStale: boolean,
-  updateAgeOnGet: boolean,
-  noDeleteOnStaleGet: boolean,
+  shouldAllowStale: boolean,
+  shouldUpdateAge: boolean,
+  shouldKeepStale: boolean,
 ) => {
   const cache = openCache();
   const age = getAge(page);
-  const value = cache.get(page, { allowStale, updateAgeOnGet, noDeleteOnStaleGet });
+  const value = cache.get(page, {
+    allowStale: shouldAllowStale,
+    updateAgeOnGet: shouldUpdateAge,
+    noDeleteOnStaleGet: shouldKeepStale,
+  });
   if (age === undefined) {
     finish(cache, entries, value === undefined);
     return;
@@ -70,22 +74,22 @@ export const read = (
   if (isStale(age)) {
     finish(
       cache,
-      noDeleteOnStaleGet ? entries : listOthers(page),
-      value === (allowStale ? `${page}!` : undefined),
+      shouldKeepStale ? entries : listOthers(page),
+      value === (shouldAllowStale ? `${page}!` : undefined),
     );
     return;
   }
-  finish(cache, [...listOthers(page), [page, updateAgeOnGet ? 0 : age]], value === `${page}!`);
+  finish(cache, [...listOthers(page), [page, shouldUpdateAge ? 0 : age]], value === `${page}!`);
 };
 
-export const test = (page: Page, updateAgeOnHas: boolean) => {
+export const test = (page: Page, shouldUpdateAge: boolean) => {
   const cache = openCache();
   const age = getAge(page);
   const isFresh = age !== undefined && !isStale(age);
-  const isRight = cache.has(page, { updateAgeOnHas }) === isFresh;
+  const isRight = cache.has(page, { updateAgeOnHas: shouldUpdateAge }) === isFresh;
   finish(
     cache,
-    entries.map((entry) => (entry[0] === page && isFresh && updateAgeOnHas ? [page, 0] : entry)),
+    entries.map((entry) => (entry[0] === page && isFresh && shouldUpdateAge ? [page, 0] : entry)),
     isRight,
   );
 };

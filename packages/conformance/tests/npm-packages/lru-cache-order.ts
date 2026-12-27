@@ -127,7 +127,8 @@ export const isIteratedInOrder = () => {
   const versions = entries.map((entry) => entry[1]);
   const visited: Page[] = [];
   const visitedBack: Page[] = [];
-  cache.forEach((_version, page) => visited.push(page));
+  const visit = (_version: Version, page: Page) => visited.push(page);
+  Reflect.apply(cache.forEach, cache, [visit]);
   cache.rforEach((_version, page) => visitedBack.push(page));
   return (
     [...cache.rkeys()].join() === pages.join() &&

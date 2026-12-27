@@ -89,6 +89,17 @@ const checkClear = async () => {
   return ran.join() === "1" && limiter.pendingCount === 0;
 };
 
+const checkRejectedClear = async () => {
+  const limiter = pLimit({ concurrency: 1, rejectOnClear: true });
+  const results = Promise.allSettled([limiter(() => 1), limiter(() => 2), limiter(() => 3)]);
+  limiter.clearQueue();
+  const settled = await results;
+  return (
+    settled.map((result) => result.status).join() === "fulfilled,rejected,rejected" &&
+    settled.every((result) => result.status === "fulfilled" || result.reason.name === "AbortError")
+  );
+};
+
 const checkGrowth = async () => {
   const limiter = pLimit(1);
   let active = 0;
@@ -138,6 +149,7 @@ export const readFeatures = async () => {
     areOptionsChecked() &&
     (await checkFailure()) &&
     (await checkClear()) &&
+    (await checkRejectedClear()) &&
     (await checkGrowth()) &&
     (await checkMap()) &&
     (await checkFunction());

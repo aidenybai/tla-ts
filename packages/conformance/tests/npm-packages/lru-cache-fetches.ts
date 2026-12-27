@@ -76,12 +76,13 @@ export const expire = (page: Page) => {
   if (entry !== undefined) pages = replace(page, { version: entry.version, isStale: true });
 };
 
-export const load = async (page: Page, answer: Answer, forceRefresh: boolean) => {
-  const { cache, asked } = openCache(answer);
+export const load = async (page: Page, answer: Answer, shouldRefresh: boolean) => {
+  const opened = openCache(answer);
+  const cache = opened.cache;
   const entry = pages[page];
-  const isHit = entry !== undefined && !entry.isStale && !forceRefresh;
+  const isHit = entry !== undefined && !entry.isStale && !shouldRefresh;
   const results = await Promise.all([
-    settle(cache.fetch(page, { forceRefresh })),
+    settle(cache.fetch(page, { forceRefresh: shouldRefresh })),
     settle(cache.fetch(page)),
   ]);
   const expected = isHit
@@ -97,13 +98,13 @@ export const load = async (page: Page, answer: Answer, forceRefresh: boolean) =>
   const text = isHit ? entry.version : getText(answer);
   isResultRight =
     results.join() === `${text},${text}` &&
-    asked.join() === (isHit ? "" : `${page}${entry?.version}`) &&
+    opened.asked.join() === (isHit ? "" : `${page}${entry?.version}`) &&
     isHolding(cache, expected);
   pages = expected;
 };
 
 export const loadKeeping = async (page: Page, answer: Answer) => {
-  const { cache } = openCache(answer);
+  const cache = openCache(answer).cache;
   const entry = pages[page];
   const result = await settle(cache.fetch(page, { allowStaleOnFetchRejection: true }));
   const isHit = entry !== undefined && !entry.isStale;
@@ -122,7 +123,7 @@ export const loadKeeping = async (page: Page, answer: Answer) => {
 };
 
 export const loadBehind = async (page: Page, version: Version) => {
-  const { cache } = openCache(version);
+  const cache = openCache(version).cache;
   const entry = pages[page];
   const result = await settle(cache.fetch(page, { allowStale: true }));
   for (let tick = 0; tick < 6; tick++) await Promise.resolve();
@@ -133,7 +134,7 @@ export const loadBehind = async (page: Page, version: Version) => {
 };
 
 export const abort = async (page: Page, version: Version, isIgnored: boolean) => {
-  const { cache } = openCache(version, { ignoreFetchAbort: isIgnored });
+  const cache = openCache(version, { ignoreFetchAbort: isIgnored }).cache;
   const controller = new AbortController();
   const promise = settle(cache.fetch(page, { signal: controller.signal, forceRefresh: true }));
   controller.abort(new Error("aborted"));
@@ -144,7 +145,7 @@ export const abort = async (page: Page, version: Version, isIgnored: boolean) =>
 };
 
 export const abortKeeping = async (page: Page, version: Version) => {
-  const { cache } = openCache(version);
+  const cache = openCache(version).cache;
   const controller = new AbortController();
   const promise = settle(
     cache.fetch(page, {
@@ -162,7 +163,7 @@ export const abortKeeping = async (page: Page, version: Version) => {
 };
 
 export const force = async (page: Page, answer: Answer) => {
-  const { cache } = openCache(answer);
+  const cache = openCache(answer).cache;
   const entry = pages[page];
   const result = await settle(cache.forceFetch(page, { forceRefresh: true }));
   const expected = replace(
@@ -180,7 +181,7 @@ export const force = async (page: Page, answer: Answer) => {
 };
 
 export const overwrite = async (page: Page, answer: Version, version: Version) => {
-  const { cache } = openCache(answer);
+  const cache = openCache(answer).cache;
   const promise = settle(cache.fetch(page, { forceRefresh: true }));
   cache.set(page, version);
   const result = await promise;
