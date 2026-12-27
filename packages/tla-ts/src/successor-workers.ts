@@ -228,6 +228,16 @@ export const createSuccessorList = (seen: Int32Array, isRepeatSkipped: boolean) 
   return { states, repeats, hashes, fingerprints, add };
 };
 
+/** The successors of a state that the search expanded before its turn. */
+export interface AheadExpansion {
+  successors: Successor[];
+  strings: string[];
+  marks: number[];
+  flags: number;
+}
+
+type ExpandAhead = (state: Value[], level: number) => AheadExpansion | undefined;
+
 type IsSeenSuccessor = (hash: number, first: number, second: number) => boolean;
 
 export interface SuccessorWorkers {
@@ -246,6 +256,7 @@ export interface SuccessorLaunch {
     states: readonly Value[][],
     levels: readonly number[],
     first: number,
+    expandAhead: ExpandAhead,
   ) => SuccessorWorkers;
   stop: () => void;
 }
@@ -297,7 +308,7 @@ const launchSuccessorWorkers = (
     void supervisor.terminate();
   };
   return {
-    start: (startup, seeds, states, levels, first) => {
+    start: (startup, seeds, states, levels, first, expandAhead) => {
       const message: WorkerStartup = {
         ...startup,
         strings: getRankedStrings(),
@@ -314,6 +325,7 @@ const launchSuccessorWorkers = (
         states,
         levels,
         first,
+        expandAhead,
       );
     },
     stop,
@@ -335,6 +347,7 @@ const startSuccessorWorkers = (
   states: readonly Value[][],
   levels: readonly number[],
   first: number,
+  expandAhead: ExpandAhead,
 ): SuccessorWorkers => {
   const control = launched.control;
   const window = launched.window;
@@ -351,6 +364,8 @@ const startSuccessorWorkers = (
   let flags = getValueFlags();
   let isStopped = false;
   const pace = createHandoffPace(window, count);
+  const expansions = new Map<number, AheadExpansion | undefined>();
+  let aheadTime = 0;
   const publish = (index: number, limit: number) => {
     const from = Math.max(published, index);
     const end = Math.min(states.length, limit);
@@ -403,6 +418,27 @@ const startSuccessorWorkers = (
     }
     return -1;
   };
+  const expandNext = () => {
+    const index = Atomics.load(control, CLAIM);
+    if (index >= published || index >= Atomics.load(control, LIMIT)) return false;
+    if (Atomics.compareExchange(control, CLAIM, index, index + 1) !== index) return true;
+    const startedAt = performance.now();
+    expansions.set(index, expandAhead(states[index], levels[index]));
+    aheadTime += performance.now() - startedAt;
+    return true;
+  };
+  const createAheadVisitor =
+    (expansion: AheadExpansion) => (onSuccessor: (successor: Successor) => boolean) => {
+      const successors = expansion.successors;
+      const strings = expansion.strings;
+      let ranked = 0;
+      for (let position = 0; position < successors.length; position++) {
+        for (; ranked < expansion.marks[position]; ranked++) rankString(strings[ranked]);
+        if (onSuccessor(successors[position])) return position + 1;
+      }
+      for (; ranked < strings.length; ranked++) rankString(strings[ranked]);
+      return successors.length;
+    };
   const getResult = (index: number): WorkerResult | undefined => {
     for (;;) {
       const resultCount = Atomics.load(control, RESULTS);
@@ -421,7 +457,7 @@ const startSuccessorWorkers = (
         results.delete(index);
         return sent;
       }
-      Atomics.wait(control, RESULTS, resultCount);
+      if (!expandNext()) Atomics.wait(control, RESULTS, resultCount);
     }
   };
   return {
@@ -434,11 +470,19 @@ const startSuccessorWorkers = (
         Atomics.store(control, LIMIT, limit);
         notify(control, SIGNAL);
       }
+      if (expansions.has(index)) {
+        const expansion = expansions.get(index);
+        expansions.delete(index);
+        return expansion === undefined || expansion.flags !== getValueFlags()
+          ? undefined
+          : createAheadVisitor(expansion);
+      }
       const isHandedOver = index < published;
+      aheadTime = 0;
       const result = getResult(index);
       if (isHandedOver) {
         const now = performance.now();
-        pace.add(now, now - startedAt, result?.expansionTime);
+        pace.add(now, now - startedAt - aheadTime, result?.expansionTime);
       }
       const base =
         result?.epoch === table.epoch

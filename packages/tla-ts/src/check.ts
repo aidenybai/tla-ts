@@ -29,6 +29,7 @@ import {
   UNEXPECTED_EVAL_EXCEPTION,
   UNEXPECTED_EXCEPTION,
   formatRange,
+  TlaWithheldValueError,
 } from "./errors";
 import {
   createViewTracingEnvironment,
@@ -173,7 +174,7 @@ import {
 } from "./tlc/tlcext-operators";
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
-import type { SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
+import type { AheadExpansion, SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { TypedResult } from "./typed-tier";
@@ -189,6 +190,13 @@ import {
   isEqualLikeTlc,
   isSameValue,
   KeptValues,
+  freezeStringOrder,
+  getModelValueCount,
+  getRankedStrings,
+  getUnorderedString,
+  getValueFlags,
+  releaseStringOrder,
+  restoreValueFlags,
   truncateStringOrder,
   type Value,
 } from "./values";
@@ -2432,9 +2440,53 @@ const searchStates = (
     !isNextSplit &&
     !is174 &&
     !isExpressionImpure([next], environment, "replayed");
-  if (options.getWorkerProgram !== undefined && !isWorkerStartDue) {
+  if (options.getWorkerProgram !== undefined && !isWorkerStartDue && options.workers !== 1) {
     options.onProgress?.({ kind: "one-worker" });
   }
+  const expandAhead = (state: Value[], level: number): AheadExpansion | undefined => {
+    const getLevel = runtime.getLevel;
+    const getCurrentState = runtime.getCurrentState;
+    const hasWarned = runtime.hasWarned;
+    const flags = getValueFlags();
+    const modelValueCount = getModelValueCount();
+    const rankedCount = getRankedCount();
+    const successors: Successor[] = [];
+    const marks: number[] = [];
+    runtime.getLevel = (viewed) => (viewed === state ? level : level + 1);
+    runtime.getCurrentState = () => state;
+    freezeStringOrder();
+    try {
+      const captured = captureOutput(() =>
+        forEachSuccessor(
+          next,
+          state,
+          environment,
+          (successor) => {
+            marks.push(getRankedCount() - rankedCount);
+            successors.push({ state: successor.state, action: successor.action });
+            return false;
+          },
+          spec.scope,
+        ),
+      );
+      return captured.lines.length === 0 &&
+        getUnorderedString() === undefined &&
+        getValueFlags() === flags &&
+        getModelValueCount() === modelValueCount
+        ? { successors, strings: getRankedStrings(rankedCount), marks, flags }
+        : undefined;
+    } catch (error) {
+      if (error instanceof TlaWithheldValueError) throw error;
+      return undefined;
+    } finally {
+      truncateStringOrder(rankedCount);
+      releaseStringOrder();
+      restoreValueFlags(flags);
+      runtime.getLevel = getLevel;
+      runtime.getCurrentState = getCurrentState;
+      runtime.hasWarned = hasWarned;
+    }
+  };
   const startWorkers = (
     index: number,
     startStates: readonly Value[][],
@@ -2455,6 +2507,7 @@ const searchStates = (
         startStates,
         startLevels,
         index,
+        expandAhead,
       )
     );
   };

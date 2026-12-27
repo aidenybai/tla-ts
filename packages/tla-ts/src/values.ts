@@ -1589,6 +1589,11 @@ export const freezeStringOrder = () => {
   stringOrder.unorderedString = undefined;
 };
 
+export const releaseStringOrder = () => {
+  stringOrder.searchRank = undefined;
+  stringOrder.unorderedString = undefined;
+};
+
 export const truncateStringOrder = (count: number) => {
   if (count >= stringOrder.totalCount) return;
   if (count >= stringOrder.tailBase) {
@@ -2398,6 +2403,11 @@ export const getValueFlags = () =>
 export const raiseValueFlags = (flags: number) => {
   hasStreamedSet ||= (flags & STREAMED_SET_MADE) !== 0;
   isTypedModelValueCreated ||= (flags & TYPED_MODEL_VALUE_MADE) !== 0;
+};
+
+export const restoreValueFlags = (flags: number) => {
+  hasStreamedSet = (flags & STREAMED_SET_MADE) !== 0;
+  isTypedModelValueCreated = (flags & TYPED_MODEL_VALUE_MADE) !== 0;
 };
 
 export const getModelValueCount = () => modelValues.size;
