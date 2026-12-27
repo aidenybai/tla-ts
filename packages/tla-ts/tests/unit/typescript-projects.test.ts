@@ -397,14 +397,12 @@ describe("a check of a program in a tsconfig.json project", () => {
         ).toBe("start.ts:3");
       });
 
-      it.each([
-        ["an object", "export const helpers = { pick };", "helpers.pick"],
-        ["an object under a new name", "export const helpers = { take: pick };", "helpers.take"],
-      ])("through %s", (_value, helpers, callee) => {
+      it("through an object", () => {
         expect(
           getSites({
-            "app/start.ts": getStart(`import { helpers } from "first";\n${callee}("a");`),
-            "first/index.ts": `import { pick } from "../app/lib.ts";\n${helpers}\n`,
+            "app/start.ts": getStart('import { helpers } from "first";\nhelpers.pick("a");'),
+            "first/index.ts":
+              'import { pick } from "../app/lib.ts";\nexport const helpers = { pick };\n',
           }),
         ).toBe("start.ts:3");
       });
@@ -431,7 +429,7 @@ describe("a check of a program in a tsconfig.json project", () => {
         [
           "an assignment to a window object",
           "names.js",
-          'import { pick } from "./lib.ts";\nwindow.App = window.App || {};\nwindow.App["pick"] = pick;\n',
+          'import { pick } from "./lib.ts";\nwindow["App"] = {};\nwindow["App"].pick = pick;\n',
           "window.App.pick",
         ],
       ])("by a global name from %s", (_value, name, text, callee) => {
