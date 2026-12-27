@@ -235,15 +235,22 @@ const answerRoute = async (route: Route, id: string) => {
   });
 };
 
+const getInstalledFonts = () => ({
+  ModelDefault: getModelFont().toString("base64"),
+  Ahem: readFileSync(join(root, "fonts/Ahem.ttf")).toString("base64"),
+});
+
 const viewInBrowser = async (page: Page, id: string): Promise<BrowserView> => {
   const screenshots = new Map<string, Uint8Array>();
   await page.addInitScript(`{
-    const bytes = Uint8Array.from(atob("${getModelFont().toString("base64")}"), (letter) => letter.charCodeAt(0));
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(${JSON.stringify(MODEL_FONT_RULE)});
     document.adoptedStyleSheets = [sheet];
-    for (const style of ["normal", "italic"]) {
-      document.fonts.add(new FontFace("ModelDefault", bytes, { style, weight: "1 1000" }));
+    for (const [name, text] of Object.entries(${JSON.stringify(getInstalledFonts())})) {
+      const bytes = Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0));
+      for (const style of ["normal", "italic"]) {
+        document.fonts.add(new FontFace(name, bytes, { style, weight: "1 1000" }));
+      }
     }
   }`);
   await page.exposeFunction("tlaUser", async (act: { name?: string }) => {
