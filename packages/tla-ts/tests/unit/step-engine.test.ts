@@ -6976,8 +6976,6 @@ const main = async () => {
 });
 
 describe("runs a program's jobs natively", () => {
-  const getCrossed = (result: EngineResult) => result.crossings.map((entry) => entry[0]);
-
   it("keeps an async context out of the code after its last job", async () => {
     const program = `import { AsyncLocalStorage } from "node:async_hooks";
 const storage = new AsyncLocalStorage<number>();
@@ -7005,7 +7003,7 @@ console.log(JSON.stringify(texts));`,
 `;
     const native = await checkModel(source, "differential");
     expect(native.status).toBe("success");
-    expect(getCrossed(native)).not.toContain("RunJobs@ESRuntime");
+    expect(getCrossed(native, ["RunJobs@"])).toEqual([]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 

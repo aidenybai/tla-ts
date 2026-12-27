@@ -11753,7 +11753,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     argument: createField("argument"),
     handler: createField("handler"),
     capability: createField("capability"),
-    then: createField("then"),
+    thenMethod: createField("then"),
     thenable: createField("thenable"),
     callback: createField("callback"),
   };
@@ -12009,7 +12009,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       const made = createResolvingFunctions(getFieldOf(job, RM_FIELDS.promise));
       heap().setField("task", RM_SHAPES.otherTask(["thenable"]));
       const result = callFunction(
-        fromTla(getFieldOf(job, RM_FIELDS.then)),
+        fromTla(getFieldOf(job, RM_FIELDS.thenMethod)),
         fromTla(getFieldOf(job, RM_FIELDS.thenable)),
         [made.resolve, made.reject],
       );
