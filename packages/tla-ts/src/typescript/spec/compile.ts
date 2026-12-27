@@ -7439,7 +7439,11 @@ export const compileToJsTla = (
             words.has(property.key) ||
             (property.owner === "Error" && property.key === "stackTraceLimit"),
         ),
-      ].flatMap((property) => property.record ?? [])
+      ].flatMap((property) =>
+        model.entries.length === 0
+          ? (property.record ?? [])
+          : (property.record?.replace('kind |-> "setInterval"', 'kind |-> "stepInterval"') ?? []),
+      )
     : [
         ...runtime.realm.scriptGlobals.flatMap((global) =>
           words.has(global.name) && global.record !== undefined ? [global.record] : [],

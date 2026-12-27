@@ -429,6 +429,27 @@ export const isSmall = (): boolean => count < 3;
     });
   });
 
+  it.each([
+    ["an action", "export const start = () => { timer = setInterval(tick, 100); };"],
+    ["its module", "timer = setInterval(tick, 100);"],
+  ])(
+    "stops where %s starts an interval, since actions may run between its ticks",
+    (_name, start) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `let count = 0;\nlet timer: ReturnType<typeof setInterval> | undefined;\nconst tick = () => { count = 1; };\n${start}\nexport const stop = () => { clearInterval(timer); };\nexport const isFine = () => count < 2;\n`,
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect([result.status, result.stdout]).toEqual([
+        75,
+        expect.stringContaining(
+          "tla-ts can't run setInterval in a model yet, since other actions may run between its ticks",
+        ),
+      ]);
+    },
+  );
+
   describe("builds a parameter's values by passing what a constructor returns through a function that unwraps it", () => {
     const BOX =
       "export interface Box<A> {\n  readonly value: A;\n}\nexport const of = <A,>(value: A): Box<A> => ({ value });\nexport const run = <A,>(box: Box<A>): A => box.value;\n";
