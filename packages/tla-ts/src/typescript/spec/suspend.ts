@@ -32,6 +32,7 @@ interface Capture {
 
 const RESULT_KINDS = new Map<string, FrameArg>([
   ["StatementResult", "result"],
+  ["Statements", "result"],
   ["IdentifierValue", "result"],
   ["MemberValue", "result"],
   ["ArrayCreate", "result"],
@@ -155,7 +156,7 @@ const renameCalls = (expression: Expression, calls: ReadonlyMap<string, string>)
   return operator === undefined ? mapped : { ...mapped, operator };
 };
 
-const CODE_NAME = /^Code(?:[0-9a-z]{8}_)?\d+$/;
+const CODE_NAME = /^(?:Code|Checked)(?:[0-9a-z]{8}_)?\d+$/;
 
 const collectStoredReferencedNames = (
   store: ReturnType<typeof getCodeStore>,

@@ -2691,6 +2691,43 @@ export const measure = (box: Box) => {
       expect(result.stdout).toContain("as an untyped parameter is: test/shout.js:2\n");
     });
 
+    it("parses a TypeScript file beside a broken package.json that only mentions the export", () => {
+      const directory = writePackage({
+        "test/shout.js": 'import { shout as loud } from "../lib.js";\nloud("hi", 2);\n',
+      });
+      mkdirSync(join(directory, "test/broken"));
+      writeFileSync(join(directory, "test/broken/package.json"), "{\n");
+      writeFileSync(
+        join(directory, "test/broken/list.ts"),
+        'import { shout } from "../../lib.js";\nexport const shouts = [shout];\n',
+      );
+      expect(getExit(runCli(directory, ["lib.js"]))).toEqual([0, ""]);
+    });
+
+    it("reads the JSDoc types of a JavaScript caller", () => {
+      const directory = writePackage({
+        "test/shout.js":
+          '/** @type {{ lib: typeof import("../lib.js") }} */\nconst context = Object(await import("./context.js"));\ncontext.lib.shout("hi", 2);\n',
+        "test/context.js": 'export * as lib from "../lib.js";\n',
+      });
+      expect(runNode(directory, "test/shout.js").status).toBe(0);
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("as an untyped parameter is: test/shout.js:3\n");
+    });
+
+    it("keeps the names of two callers without import statements apart", () => {
+      const directory = writePackage({
+        "test/local.ts":
+          "// lib.js\nconst lib = { shout: (text: number) => text };\nlib.shout(5);\n",
+        "test/shout.ts": 'const lib = await import("../lib.js");\nlib.shout("hi", 2);\n',
+      });
+      expect(runNode(directory, "test/shout.ts").status).toBe(0);
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("as an untyped parameter is: test/shout.ts:2\n");
+    });
+
     it("keeps the stop where no call passes only literals", () => {
       const directory = writePackage({
         "test/shout.js": 'import { shout } from "../lib.js";\nshout(process.argv[2] ?? "hi", 2);\n',
@@ -3238,6 +3275,36 @@ export const staysCompleted = () => isCompletedKept();
 Error: The behavior up to this point is:
 ${trace}
 184 states generated, 118 distinct states found, 72 states left on queue.`);
+    });
+
+    it("finds the lost update where each call awaits a tick, with the states of a call that awaits a promise job", () => {
+      const check = (queue: string, counted: string) => {
+        const directory = copyFixtures("service");
+        mkdirSync(join(directory, "counter"));
+        writeFileSync(
+          join(directory, "counter", "api.ts"),
+          `import { request } from "tla-ts:io";
+let stored = 0;
+export const add = async () => {
+  const read = await request("read", () => stored);
+  await new Promise<void>((resolve) => { ${queue}(resolve); });
+  await request("write", () => { stored = (${counted} + 1) % 3; });
+};
+`,
+        );
+        const result = runCli(directory, ["counter"]);
+        return [
+          result.status,
+          getTraceOutput(result.stdout.slice(result.stdout.indexOf("Error:"))).replace(
+            /\nFinished .*/,
+            "",
+          ),
+        ];
+      };
+      const lost = check("process.nextTick", "read");
+      expect(lost).toEqual(check("queueMicrotask", "read"));
+      expect(lost).toEqual([12, expect.stringContaining("Invariant Linearizable is violated")]);
+      expect(check("process.nextTick", "stored")[0]).toBe(0);
     });
 
     describe("limits how many calls of each function run at once", () => {

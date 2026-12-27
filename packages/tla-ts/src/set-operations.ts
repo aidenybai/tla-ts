@@ -1,6 +1,7 @@
 import { TlaSetBoundError } from "./errors";
 import {
   addBoundedElement,
+  canMixElements,
   compareValues,
   computeLikeTlcOnFailure,
   createEnumeratedSet,
@@ -98,7 +99,9 @@ export const combineSets = (
     !isFilteredInWrittenOrder &&
     !hasTypedModelValues() &&
     !isBeyondSetBound(left) &&
-    !isBeyondSetBound(right)
+    !isBeyondSetBound(right) &&
+    // TLC sorts the set that SetEnumValue#cup builds, and -coverage counts each tuple that the sort compares with a function.
+    (isMember === isElementOf || !(canMixElements(left) || canMixElements(right)))
   ) {
     if (operator === "\\cup" && isEmptySet(left)) return right;
     const merge =

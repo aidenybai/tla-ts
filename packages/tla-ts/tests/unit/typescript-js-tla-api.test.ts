@@ -859,6 +859,19 @@ describe("compile a program on a browser's worker, which has no files", () => {
     });
   });
 
+  it.each(["main.js", "main.mjs"])(
+    "places a type on the first line of %s where tsc places it",
+    async (fileName) => {
+      const source =
+        "const limit: number = 3;\nlet total = 0;\nexport const isSmall = () => total < limit;\n";
+      expect((await getBrowserOutcome(source, fileName, true)).error).toEqual({
+        name: "TlaTypeScriptError",
+        isTlaError: true,
+        message: `${fileName}:1:14 Type annotations can only be used in TypeScript files.`,
+      });
+    },
+  );
+
   it("stops at a model's types without TypeScript's declaration files", async () => {
     const source = getSource("const limit = 3;");
     expect((await getBrowserOutcome(source, "counter.ts", true, false)).error).toEqual({
@@ -1310,6 +1323,43 @@ describe("run a program on the files that a host passes, as Node runs it on them
       const source = `const LIMIT = 4500;\nconst push = Array.prototype.push;\nconst stop = () => {\n  throw new Error("full");\n};\nconst bounded = function (this: number[], value: number) {\n  "use strict";\n  return this.length === LIMIT ? stop() : push.call(this, value);\n};\nconst fill = () => {\n  ${body}\n};\nconst length = fill();\nthrow new Error("length " + length);\n`;
       expect(runNode({ "ends.ts": source }, "ends.ts").stderr).toContain("Error: length 4500");
       expect(getFailure(await getOutcome(source, "ends.ts"))).toContain('"length 4500"');
+    });
+  });
+
+  describe("stop at a heap budget where eval runs a loop itself", () => {
+    const LOOPS = [
+      ["a direct eval", "eval"],
+      ["an indirect eval", "(0, eval)"],
+    ];
+    const getSource = (call: string, condition: string, expected: string) =>
+      `const length = ${call}("var out = []; while (${condition}) out.push({}); out.length");\nif (length !== ${expected}) throw new Error(\`made \${length}\`);\nexport {};\n`;
+    const getBudgeted = (source: string) =>
+      getBrowserOutcome(source, "loop.ts", true, true, undefined, false, {
+        maxHeapObjects: 20_000,
+        heldExports: [],
+      });
+
+    it.each(LOOPS)("stops an endless loop in %s", async (_name, call) => {
+      const source = getSource(call, "true", "0");
+      expect(
+        runNode({ "loop.mts": source }, "loop.mts", {
+          ...process.env,
+          NODE_OPTIONS: "--max-old-space-size=20",
+        }).stderr,
+      ).toContain("JavaScript heap out of memory");
+      expect((await getBudgeted(source)).error).toMatchObject({ name: "TlaHeapBudgetError" });
+    });
+
+    it.each(LOOPS)("passes a loop within the budget in %s", async (_name, call) => {
+      const source = getSource(call, "out.length < 1000", "1000");
+      expect(runNode({ "loop.mts": source }, "loop.mts").status).toBe(0);
+      expect(await getBudgeted(source)).toMatchObject({ status: "success" });
+    });
+
+    it.each(LOOPS)("rejects another length after a loop in %s", async (_name, call) => {
+      const source = getSource(call, "out.length < 1000", "999");
+      expect(runNode({ "loop.mts": source }, "loop.mts").stderr).toContain("Error: made 1000");
+      expect(getFailure(await getBudgeted(source))).toContain("made 1000");
     });
   });
 
