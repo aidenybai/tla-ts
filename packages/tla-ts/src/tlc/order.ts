@@ -17,7 +17,7 @@ import { getJavaHashCode } from "../java-hash";
 import { getDefinitionNameTable } from "../lazy-body";
 import type { OperatorLevels } from "../levels";
 import { tokenize, type Token } from "../lexer";
-import { extractModule, parse, parseModule } from "../parser";
+import { extractModule, parse, parseModule, THEOREM_KEYWORDS } from "../parser";
 import { isBefore } from "../resolve";
 import type { ParsedSource } from "../sany/parse";
 import {
@@ -144,8 +144,6 @@ const sortUnits = (units: ModuleUnit[]) => {
 };
 
 const SEMANTIC_PRELUDE = ["LAMBDA", "$$InAssume", "nullODN", "nullOpArg", "nullLabelNode"];
-
-const THEOREM_KEYWORDS = new Set(["THEOREM", "LEMMA", "COROLLARY", "PROPOSITION"]);
 
 const CANONICAL_OPERATORS = new Map(
   SANY_OPERATOR_SYNONYMS.flatMap((synonyms) => synonyms.map((name) => [name, synonyms[0]])),
