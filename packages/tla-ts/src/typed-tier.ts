@@ -12447,6 +12447,7 @@ const WORKER_HANDOFF_CHUNK = 128;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
+const FINGERPRINT_LEAD = 8;
 const SECOND_THREAD = globalThis.process?.env?.TLA_TS_SECOND_THREAD;
 const isSecondThreadUsed = () =>
   SECOND_THREAD === undefined
@@ -13103,6 +13104,7 @@ const search = (
       active.keep(mainExpander.expand(chunk));
       return true;
     };
+    const lead = isImaged ? 1 : FINGERPRINT_LEAD;
     let merged = first;
     const getMergedPage = () =>
       merged < statistics.distinct ? pageIndexes.data[merged - base] : keys.pages.length - 1;
@@ -13120,7 +13122,7 @@ const search = (
       if (
         isFingerprinted &&
         !isFingerprintedOnRead &&
-        isActualProbabilityShown(statistics.distinct, statistics.generated)
+        isActualProbabilityShown(statistics.distinct * lead, statistics.generated * lead)
       ) {
         fingerprintMerged();
       }
