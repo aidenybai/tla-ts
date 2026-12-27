@@ -2009,7 +2009,7 @@ const searchStates = (
           reportContinuedViolation("invariant-violation", violation);
         }
       } catch (error) {
-        if (isVirtualMachineError(error)) throw error;
+        if (!(error instanceof TlaEvaluationError)) throw error;
         const behavior = traces.getTrace(index, successor, {
           isPrintedOnly: true,
           isRebuildFailureKept: true,
@@ -2692,7 +2692,8 @@ const searchStates = (
   };
   const reportLiveFailure = (error: unknown, index: number, liveSuccessors: LiveSuccessor[]) => {
     if (isVirtualMachineError(error)) return reportVirtualMachineError(error, index);
-    if (is174 && error instanceof TlaEvaluationError) {
+    if (!(error instanceof TlaEvaluationError)) throw error;
+    if (is174) {
       return createFailureResult(
         setExitCode(toUnexpectedError(error), EXIT_STATUS.error),
         { trace: [] },
@@ -2772,7 +2773,8 @@ const searchStates = (
           outcome = reportVirtualMachineError(error, index);
           return true;
         }
-        if (is174 && error instanceof TlaEvaluationError && !(error instanceof TlaHeadedError)) {
+        if (!(error instanceof TlaEvaluationError)) throw error;
+        if (is174 && !(error instanceof TlaHeadedError)) {
           const replay = captureOutput(() => replayNext(index));
           outcome = createFailureResult(
             new TlaEvaluationError(`${getWrappedException(error)}${error.message}`, error),

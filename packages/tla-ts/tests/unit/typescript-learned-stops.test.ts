@@ -50,7 +50,7 @@ const checkModel = async (name: string, source: string, isLowerable = true) => {
   return { goals, firstCalls: calls[0], message: result.failure?.message, result };
 };
 
-describe("a model that stops at a Node library in a step", () => {
+describe("a model that stops at a Node library", () => {
   it("runs the step once before it compiles again", async () => {
     const checked = await checkModel(
       "step",
@@ -63,6 +63,23 @@ export const isRight = () => text === "" || text === "{ value: 1 }";
     expect(checked).toMatchObject({
       goals: ["util"],
       firstCalls: 1,
+      result: { status: "success", distinctStates: 2 },
+    });
+  });
+
+  it("runs the step once where an invariant stops in the state it leads to", async () => {
+    const checked = await checkModel(
+      "invariant",
+      `import { inspect } from "node:util";
+let count = 0;
+export const add = () => { count = 1; };
+export const isRight = () => count === 0 || inspect(count) === "1";
+`,
+      false,
+    );
+    expect(checked).toMatchObject({
+      goals: ["util"],
+      firstCalls: 3,
       result: { status: "success", distinctStates: 2 },
     });
   });
