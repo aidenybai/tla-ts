@@ -808,22 +808,63 @@ export const runWords = (
       case 104 satisfies typeof Operation.StartList: {
         const index = registers[first] | 0;
         registers[target] = index;
-        const items = references[code[offset + 8]];
+        const items = references[code[offset + 8] | 0];
         if (!Array.isArray(items)) break;
         const length = items.length;
-        registers[code[offset + 7]] = length;
+        registers[code[offset + 7] | 0] = length;
         offset = (index >= length ? code[offset + 17] : offset + 3 * OP_STRIDE) | 0;
         continue;
       }
       case 105 satisfies typeof Operation.StartListCopy: {
         const index = registers[first] | 0;
         registers[target] = index;
-        const items = references[code[offset + 8]];
+        const items = references[code[offset + 8] | 0];
         if (!Array.isArray(items)) break;
-        references[code[offset + 7]] = items;
+        references[code[offset + 7] | 0] = items;
         const length = items.length;
-        registers[code[offset + 13]] = length;
+        registers[code[offset + 13] | 0] = length;
         offset = (index >= length ? code[offset + 23] : offset + 4 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 106 satisfies typeof Operation.LoadMixedPair:
+      case 107 satisfies typeof Operation.JumpDifferentItem: {
+        const list = references[first];
+        if (!Array.isArray(list)) return offset;
+        const item = list[registers[second]];
+        if (!Array.isArray(item)) return offset;
+        const value = item[registers[code[offset + 9] | 0]];
+        if (value === undefined) return offset;
+        references[target] = item;
+        references[code[offset + 7] | 0] = value;
+        if (code[offset] === (106 satisfies typeof Operation.LoadMixedPair)) {
+          offset = (offset + 2 * OP_STRIDE) | 0;
+          continue;
+        }
+        const isSameItem = references[code[offset + 13] | 0] === references[code[offset + 14] | 0];
+        offset = (isSameItem ? offset + 3 * OP_STRIDE : code[offset + 17]) | 0;
+        continue;
+      }
+      case 108 satisfies typeof Operation.AddBit: {
+        const bit = (registers[first] | 0) << (registers[second] | 0);
+        registers[target] = bit;
+        registers[code[offset + 7] | 0] = registers[code[offset + 8] | 0] | 0 | bit;
+        offset = (offset + 2 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 109 satisfies typeof Operation.FlipBit: {
+        const bit = (registers[first] | 0) << (registers[second] | 0);
+        registers[target] = bit;
+        registers[code[offset + 7] | 0] = (registers[code[offset + 8] | 0] | 0) ^ bit;
+        offset = (offset + 2 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 110 satisfies typeof Operation.FlipBitAndJump: {
+        const bit = (registers[first] | 0) << (registers[second] | 0);
+        registers[target] = bit;
+        const rest = (registers[code[offset + 8] | 0] | 0) ^ bit;
+        registers[code[offset + 7] | 0] = rest;
+        const isDone = rest === (registers[code[offset + 14] | 0] | 0);
+        offset = (isDone ? offset + 3 * OP_STRIDE : code[offset + 17]) | 0;
         continue;
       }
       default:

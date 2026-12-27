@@ -107,6 +107,11 @@ export const Operation = {
   FirstId: 103,
   StartList: 104,
   StartListCopy: 105,
+  LoadMixedPair: 106,
+  JumpDifferentItem: 107,
+  AddBit: 108,
+  FlipBit: 109,
+  FlipBitAndJump: 110,
 } as const;
 
 export const ItemKind = { Number: 0, Boolean: 1, Array: 2 } as const;

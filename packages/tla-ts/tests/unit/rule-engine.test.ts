@@ -287,6 +287,11 @@ describe("rule engine", () => {
       "let x = 0; outer: { if (state[0].length > 2) { x = 4; break outer; } x = 9; } emit([[x], state[1]], false);",
       "let x = 0; outer: { for (let i = 0; i < state[0].length; i++) { for (let k = 0; k < 9; k++) { if (k === 2) break; if (state[0][i] === 8) break outer; x += k + 1; } } x = 100; } emit([[x], state[1]], false);",
     ];
+    const maskSources = [
+      "const all = state[1].concat(state[1]); let m = 0, r = 3; for (; r !== 0; ) { const i = 31 - Math.clz32(r & -r); if (all[i][0] === state[0][0]) m |= 1 << i; r ^= 1 << i; } emit([[m, r], state[1]], false);",
+      "let m = 0, r = 5; for (; r !== 0; ) { const i = 31 - Math.clz32(r & -r); m = m | (1 << i); r = r ^ (1 << i); } let q = 6; q ^= 1 << state[0][0]; emit([[m, r, q], state[1]], false);",
+      "const all = state[1].concat(state[1]); const x = all[1][0]; const y = all[0][0]; emit([[x === y ? 1 : 0, all[1][0], 1 << (1 << 1)], state[1]], false);",
+    ];
     const searchSources = [
       "const f = state[0].concat(state[0]); const find = (s, x) => { for (let m = s, q = 0; m !== 0; m >>>= 1, q++) if ((m & 1) !== 0) { if (f[q + 1] === x) return q; } return 99; }; const s = state[0][0], x = state[0][1]; emit([[find(s | 2, x), find(s, x + 1), find(s | 5, 3), find(s & 4, x), find(s | 6, s)], state[1]], false);",
       "const f = state[0].concat(state[0]); const find = (s, x) => { for (let m = s, q = 0; m !== 0; m >>>= 1, q++) if ((m & 1) !== 0) { if (f[q] !== x) return q; } return 99; }; const s = state[0][0], x = state[0][1]; emit([[find(s | 2, x), find(s, x + 1), find(s | 5, 3), find(s & 4, x), find(s | 6, s)], state[1]], false);",
@@ -321,6 +326,7 @@ describe("rule engine", () => {
       ...mixedSources,
       ...labeledSources,
       ...movedSources,
+      ...maskSources,
       ...searchSources,
       ...listSources,
     );
@@ -339,12 +345,13 @@ describe("rule engine", () => {
         ],
       ],
     ];
+    const operations = new Set<number>();
     const steps = sources.map((source) => source.replace(/^const S0 = \[\]; /u, ""));
     for (const [index, source] of sources.entries()) {
       for (const state of states) {
         const found: unknown[] = [];
         const program = compileRule(steps[index], {
-          constants: { H: HELPERS },
+          constants: { H: HELPERS, Math },
           states: ["state"],
           shapes: [list, lists],
           isStateEmitted: true,
@@ -358,6 +365,9 @@ describe("rule engine", () => {
         );
         if (searchSources.includes(source) || listSources.includes(source)) {
           expect(isSearch, source).toBe(true);
+        }
+        for (let offset = 0; offset < program.code.length; offset += OP_STRIDE) {
+          operations.add(program.code[offset]);
         }
         const run = (code: number[]) => {
           const runner = createRuleRunner(
@@ -381,6 +391,51 @@ describe("rule engine", () => {
         expect(run(program.code), source).toEqual(expected);
         expect(run(program.getFasterCode()), source).toEqual(expected);
       }
+    }
+    for (const operation of [
+      Operation.LoadMixedPair,
+      Operation.AddBit,
+      Operation.FlipBit,
+      Operation.FlipBitAndJump,
+    ]) {
+      expect(operations).toContain(operation);
+    }
+  });
+
+  it("compares fields that hold values of several kinds", () => {
+    const records = { kind: "array" as const, item: MIXED, fields: [] };
+    const program = compileRule(
+      "const all = state[0], x = all[0][1]; let found = 0; for (let i = 0; i < all.length; i++) if (all[i][1] === x) found |= 1 << i; emit(found, false);",
+      { constants: {}, states: ["state"], shapes: [records] },
+    );
+    const isJoined = program.code.some(
+      (operation, offset) => offset % OP_STRIDE === 0 && operation === Operation.JumpDifferentItem,
+    );
+    expect(isJoined).toBe(true);
+    const shared = [1, 2];
+    for (const code of [program.code, program.getFasterCode()]) {
+      const found: number[] = [];
+      const emitted = new Int32Array(1);
+      const runner = createRuleRunner({ ...program, code }, emitted, () => found.push(emitted[0]));
+      runner.references[0] = [
+        [1, shared],
+        [2, 7],
+        [3, shared],
+        [4, [1, 2]],
+        [5, "a"],
+      ];
+      runner.run();
+      runner.references[0] = [
+        [1, "a"],
+        [2, shared],
+        [3, "a"],
+      ];
+      runner.run();
+      expect(found).toEqual([0b101, 0b101]);
+      runner.references[0] = [[1, 5], [2]];
+      expect(() => runner.run()).toThrow();
+      runner.references[0] = [[1, 5], 2];
+      expect(() => runner.run()).toThrow();
     }
   });
 

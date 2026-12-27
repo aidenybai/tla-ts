@@ -674,6 +674,39 @@ const startLists = (code: number[]) => {
   return started;
 };
 
+const getLoadPair = (code: number[], offset: number) => {
+  const next = offset + OP_STRIDE;
+  if (code[next] !== Operation.LoadMixed || code[next + 2] !== code[offset + 1]) return;
+  if (code[next + 1] === code[offset + 1]) return;
+  const isTested = code[next + OP_STRIDE] === Operation.JumpDifferentArray;
+  return isTested ? Operation.JumpDifferentItem : Operation.LoadMixedPair;
+};
+
+const getBitChange = (code: number[], offset: number) => {
+  const next = offset + OP_STRIDE;
+  const jump = next + OP_STRIDE;
+  const bit = code[offset + 1];
+  if (code[next + 3] !== bit || code[next + 2] === bit) return;
+  if (code[next] === Operation.BitOr) return Operation.AddBit;
+  if (code[next] !== Operation.BitXor) return;
+  const isTested =
+    code[jump] === Operation.JumpNotEqual &&
+    code[jump + 1] === code[next + 1] &&
+    code[jump + 2] !== code[next + 1];
+  return isTested ? Operation.FlipBitAndJump : Operation.FlipBit;
+};
+
+const joinOperations = (code: number[]) => {
+  const joined = startLists(code);
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    let operation: number | undefined;
+    if (code[offset] === Operation.LoadMixed) operation = getLoadPair(code, offset);
+    if (code[offset] === Operation.ShiftLeft) operation = getBitChange(code, offset);
+    if (operation !== undefined) joined[offset] = operation;
+  }
+  return joined;
+};
+
 const ARRAY_RESULTS = new Uint8Array(128);
 for (const operation of [
   Operation.LoadArray,
@@ -868,9 +901,9 @@ class RuleCompiler {
         const constants = this.constants;
         const getUsed = (paths: number[], offset: number) => this.getUsedRegisters(paths, offset);
         return {
-          code: startLists(code),
+          code: joinOperations(code),
           getFasterCode: () =>
-            startLists(
+            joinOperations(
               frames.length > 0
                 ? code
                 : testLoopsLast(specializePaths(fused, size, constants, getUsed)),
