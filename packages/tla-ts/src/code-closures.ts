@@ -1,3 +1,4 @@
+import { generateLoop } from "./generated-loop";
 import { TlaError } from "./errors";
 import type { GeneratedUnit } from "./generated-code";
 import {
@@ -207,6 +208,7 @@ type Step =
   | { kind: "declare"; variable: Variable; scope: Scope; value: Code | undefined }
   | { kind: "if"; test: Code; pass: Step; fail: Step | undefined }
   | { kind: "for"; start: Step[]; test: Code | undefined; step: Code | undefined; body: Step }
+  | { kind: "each"; list: Code; element: Variable; scope: Scope; body: Step }
   | { kind: "block"; body: Step[] }
   | { kind: "return"; value: Code | undefined }
   | { kind: "break" }
@@ -232,6 +234,21 @@ const isMemberOf = (code: Code, variable: Variable, property: string) =>
   code.property === property &&
   code.object.kind === "variable" &&
   code.object.variable === variable;
+
+const isUndefined = (code: Code) => code.kind === "constant" && code.value === undefined;
+
+const isEqualTo = (code: Code, value: string): code is Binary<"==="> =>
+  isOperator(code, "===") && isCode(code.right, "constant") && code.right.value === value;
+
+const isTypeTest = (code: Code, variable: Variable, type: string) =>
+  isEqualTo(code, type) &&
+  code.left.kind === "unary" &&
+  code.left.operator === "typeof" &&
+  isCode(code.left.operand, "variable") &&
+  code.left.operand.variable === variable;
+
+const isKindTest = (code: Code, variable: Variable, kind: string) =>
+  isEqualTo(code, kind) && isMemberOf(code.left, variable, "kind");
 
 const RECORD_USES = 4;
 
@@ -264,11 +281,56 @@ const getFieldRead = (left: Code, right: Code): Code | undefined => {
 
 const HELPERS = "H";
 
+interface EachLoop {
+  list: RuleExpression;
+  element: string;
+  body: RuleStatement[];
+}
+
+const getEachLoop = (statement: RuleStatement): EachLoop | undefined => {
+  if (statement.kind !== "for" || statement.start?.kind !== "declare") return undefined;
+  const low = statement.start.declarations[1]?.value;
+  const first = statement.body.kind === "block" ? statement.body.body[0] : undefined;
+  if (low?.kind !== "member" || low.object.kind !== "name" || first?.kind !== "declare") {
+    return undefined;
+  }
+  return {
+    list: low.object,
+    element: first.declarations[0].name,
+    body: statement.body.kind === "block" ? statement.body.body.slice(1) : [],
+  };
+};
+
+const getLoopShape = (statement: RuleStatement) => {
+  const names: string[] = [];
+  return JSON.stringify(
+    statement.kind === "for" && statement.body.kind === "block"
+      ? { ...statement, body: statement.body.body[0] }
+      : statement,
+    (key, value: unknown) => {
+      if (key !== "name" || typeof value !== "string" || value === HELPERS || value === "Array") {
+        return value;
+      }
+      if (!names.includes(value)) names.push(value);
+      return names.indexOf(value);
+    },
+  );
+};
+
+const getGeneratedLoopShape = () => {
+  const names = { count: 0 };
+  const createName = (owner: typeof names) => `local${owner.count++}`;
+  const source = generateLoop(names, createName, "list", "element", "");
+  return getLoopShape(new CodeParser(source, false).getStatement());
+};
+
 class Resolver {
   readonly named: Map<string, number>;
+  loopShape: string | undefined;
 
   constructor(functions: NamedFunction[]) {
     this.named = new Map(functions.map((entry, index) => [entry.name, index]));
+    this.loopShape = undefined;
   }
 
   getVariable(name: string, scopes: Names[], scope: Scope) {
@@ -397,6 +459,20 @@ class Resolver {
     return steps.length === 1 ? steps[0] : { kind: "block", body: steps };
   }
 
+  resolveEach(statement: RuleStatement, scopes: Names[], scope: Scope): Step | undefined {
+    const loop = getEachLoop(statement);
+    if (loop === undefined) return undefined;
+    this.loopShape ??= getGeneratedLoopShape();
+    if (getLoopShape(statement) !== this.loopShape) return undefined;
+    const list = this.resolve(loop.list, scopes, scope);
+    const element = new Variable(loop.element, scope);
+    element.isDeclared = true;
+    const inner = [...scopes, new Map([[loop.element, element]])];
+    const body = this.resolveBody(loop.body, inner, scope);
+    if (element.isCell()) throw new UnsupportedRule("a write to an element");
+    return { kind: "each", list, element, scope, body: { kind: "block", body } };
+  }
+
   resolveStatement(statement: RuleStatement, scopes: Names[], scope: Scope): Step[] {
     switch (statement.kind) {
       case "declare":
@@ -423,6 +499,8 @@ class Resolver {
           },
         ];
       case "for": {
+        const each = this.resolveEach(statement, scopes, scope);
+        if (each !== undefined) return [each];
         const names: Names = new Map();
         const start = statement.start;
         if (start?.kind === "declare") {
@@ -554,7 +632,7 @@ interface ContextHolder {
 const isContextHolder = (value: unknown): value is ContextHolder =>
   isObject(value) && "context" in value;
 
-const CHECKS = new Set(["condition", "caseCondition", "junct", "body"]);
+const CHECKS = new Set(["condition", "caseCondition", "junct", "body", "filterPredicate"]);
 
 const isCheck = (callee: Code) =>
   callee.kind === "member" &&
@@ -635,6 +713,8 @@ class Linker {
       case "binary":
         return this.getBinaryRun(code);
       case "conditional": {
+        const read = this.getOptionalRead(code) ?? this.getCheckedFunction(code);
+        if (read !== undefined) return read;
         const test = this.getTest(code.test);
         const pass = this.getRun(code.pass);
         const fail = this.getRun(code.fail);
@@ -706,6 +786,44 @@ class Linker {
     return (frame) => {
       const result = value(frame);
       return typeof result === "boolean" ? result : isTrue(check(result, second, third));
+    };
+  }
+
+  getOptionalRead(code: Code & { kind: "conditional" }): Run | undefined {
+    const test = code.test;
+    const fail = code.fail;
+    if (!isOperator(test, "===") || !isCode(test.left, "variable")) return undefined;
+    if (!isUndefined(test.right) || !isUndefined(code.pass)) return undefined;
+    const variable = test.left.variable;
+    if (fail.kind !== "index" || variable.isCell()) return undefined;
+    if (!isCode(fail.object, "variable") || fail.object.variable !== variable) return undefined;
+    const place = this.getConstant(fail.index)?.[0];
+    if (typeof place !== "number") return undefined;
+    const slot = test.left.scope.getSlot(variable);
+    return (frame) => {
+      const list = frame[slot];
+      if (isList(list)) return list[place];
+      return list === undefined ? undefined : getMember(list, String(place));
+    };
+  }
+
+  getCheckedFunction(code: Code & { kind: "conditional" }): Run | undefined {
+    const test = code.test;
+    if (!isCode(code.pass, "variable") || code.pass.variable.isCell()) return undefined;
+    const variable = code.pass.variable;
+    if (!isOperator(test, "&&") || !isTypeTest(test.left, variable, "object")) return undefined;
+    const kinds = test.right;
+    if (!isOperator(kinds, "||") || !isKindTest(kinds.left, variable, "Function")) return undefined;
+    if (!isKindTest(kinds.right, variable, "LazyFunction")) return undefined;
+    const fail = this.getRun(code.fail);
+    const slot = code.pass.scope.getSlot(variable);
+    return (frame) => {
+      const value = frame[slot];
+      if (isShaped(value)) {
+        const kind: string = value.kind;
+        if (kind === "Function" || kind === "LazyFunction") return value;
+      }
+      return fail(frame);
     };
   }
 
@@ -818,6 +936,7 @@ class Linker {
 
   getBinaryRun(code: Code & { kind: "binary" }): Run {
     if (code.operator === ",") return this.getSequenceRun(code);
+    if (this.isBoolean(code)) return this.getTest(code);
     const left = this.getRun(code.left);
     const right = this.getRun(code.right);
     switch (code.operator) {
@@ -1367,6 +1486,39 @@ class Linker {
     return rest ?? (() => NEXT);
   }
 
+  getEachRun(step: Step & { kind: "each" }): Run {
+    const read = this.getRun(step.list);
+    const slot = step.scope.getSlot(step.element);
+    const body = this.getStep(step.body);
+    const helpers = this.inputs.get(HELPERS);
+    const count = getMember(helpers, "lazySubsetCount");
+    const select = getMember(helpers, "lazySubsetAt");
+    return (frame) => {
+      const list = read(frame);
+      if (isList(list)) {
+        const size = list.length;
+        for (let index = 0; index < size; index++) {
+          frame[slot] = list[index];
+          const result = body(frame);
+          if (result !== NEXT && result !== CONTINUE) return result === BREAK ? NEXT : result;
+        }
+        return NEXT;
+      }
+      const start = getMember(list, "low");
+      const low = Number(start);
+      const isInterval = start !== undefined;
+      const size = isInterval
+        ? Number(getMember(list, "high")) - low + 1
+        : Number(getCallable(count)(list));
+      for (let index = 0; index < size; index++) {
+        frame[slot] = isInterval ? low + index : getCallable(select)(list, index);
+        const result = body(frame);
+        if (result !== NEXT && result !== CONTINUE) return result === BREAK ? NEXT : result;
+      }
+      return NEXT;
+    };
+  }
+
   getChoice(
     test: (frame: Frame) => boolean,
     pass: Run,
@@ -1422,6 +1574,8 @@ class Linker {
           return NEXT;
         };
       }
+      case "each":
+        return this.getEachRun(step);
       case "for": {
         if (step.start.length === 0 && step.test === undefined && isReturning(step.body)) {
           return this.getStep(step.body);
@@ -1502,7 +1656,7 @@ const isCopy = (step: Declaration) =>
 const shareCopies = (steps: Step[]) => {
   for (const step of steps) {
     if (step.kind === "block") shareCopies(step.body);
-    if (step.kind === "for") shareCopies([step.body]);
+    if (step.kind === "for" || step.kind === "each") shareCopies([step.body]);
     if (step.kind !== "declare" || !isCode(step.value, "variable")) continue;
     if (step.variable.writes > 0 || step.value.variable.writes > 0) continue;
     step.scope.slots.set(step.variable, step.scope.getSlot(step.value.variable));

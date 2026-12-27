@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { createClosures, createRunClosure } from "../../src/code-closures";
+import { generateLoop } from "../../src/generated-loop";
 import { getReturn } from "../../src/generated-code";
 import { UnsupportedRule } from "../../src/rule-syntax";
 import { createRecord, isEqualLikeTlc } from "../../src/values";
@@ -28,7 +29,16 @@ const createInputs = () => {
       if (typeof value !== "boolean") throw new Error(`junct ${String(label)} ${index}`);
       return value;
     },
+    filterPredicate: (value: unknown, label: unknown) => {
+      if (typeof value !== "boolean") throw new Error(`filter ${String(label)}`);
+      return value;
+    },
     lazy: (evaluate: () => unknown) => evaluate,
+    lazySubsetCount: () => 3,
+    lazySubsetAt: (list: { base: number }, index: number) => list.base * index,
+    expectFunction: (value: unknown, label: unknown) => {
+      throw new Error(`${String(value)} is not a function at ${String(label)}`);
+    },
     note: (...values: unknown[]) => {
       seen.push(values);
       return values.length;
@@ -66,6 +76,38 @@ const run = (create: InstanceType<FunctionConstructor>, args: unknown[]) => {
 
 const FIELD = (value: string) =>
   `(l1 = ${value}, l1.shape > 0 && (l2 = X[2][l1.shape]) >= 0 ? l1.range[l2] : X[3](l1))`;
+
+const LOOP = (code: string) => {
+  const names = { count: 10 };
+  return generateLoop(names, (owner) => `local${owner.count++}`, "n0", "element", code);
+};
+const LISTS: unknown[] = [
+  [],
+  [4, 7, 9],
+  { low: 3, high: 6 },
+  { low: 0, high: 0 },
+  { low: 2, high: 1 },
+  { base: 5 },
+];
+const LOOP_CASES: [name: string, source: string][] = [
+  ["calls its body", `return function F(n0) { ${LOOP("H.note(element);")} return "end"; };`],
+  [
+    "returns from its body",
+    `return function F(n0) { ${LOOP("if (element === 7 || element === 5) return element;")} return "none"; };`,
+  ],
+  [
+    "stops or goes on",
+    `return function F(n0) { ${LOOP("if (element === 4) continue; if (element === 5) break; H.note(element);")} return "end"; };`,
+  ],
+  [
+    "keeps each element for a later call",
+    `return function F(n0) { const n1 = []; ${LOOP("n1.push(() => element);")} return n1.map((n2) => n2()); };`,
+  ],
+  [
+    "holds another loop",
+    `return function F(n0) { ${LOOP(LOOP("H.note(element, element);"))} return "end"; };`,
+  ],
+];
 
 const CASES: [name: string, source: string, ...args: unknown[]][] = [
   [
@@ -188,6 +230,35 @@ const CASES: [name: string, source: string, ...args: unknown[]][] = [
     4,
   ],
   ["many arguments", "return function F(n0) { return H.note(n0, 1, 2, 3, 4, 5, 6); };", 0],
+  ...[true, false, 3].flatMap((left) =>
+    [true, false, 3].map((right): [string, string, unknown, unknown] => [
+      `a filter on ${left} and ${right}`,
+      'return function F(n0, n1) { if (H.filterPredicate((H.junct(n0, "junct", 0) && H.junct(H.note(n1) === 1 && n1, "junct", 1)), "filter")) return "kept"; return [H.junct(n0, "or", 0) || H.junct(n1, "or", 1), n1]; };',
+      left,
+      right,
+    ]),
+  ),
+  ["a part of a state", "return function F(n0) { return n0?.[1] ?? H.note(n0); };", [3, 4]],
+  ["a part that a state lacks", "return function F(n0) { return n0?.[1] ?? H.note(n0); };", [3]],
+  ["a part of no state", "return function F(n0) { return n0?.[1] ?? H.note(n0); };", undefined],
+  ...[
+    createRecord([["key", 1]]),
+    { kind: "LazyFunction" },
+    { kind: "Interval" },
+    "text",
+    undefined,
+  ].map((value): [string, string, unknown] => [
+    `an applied value that is ${typeof value === "object" ? value.kind : value}`,
+    'return function F(n0) { let applied; return (applied = n0, typeof applied === "object" && (applied.kind === "Function" || applied.kind === "LazyFunction") ? applied : H.expectFunction(applied, "label")); };',
+    value,
+  ]),
+  ...LOOP_CASES.flatMap((entry) =>
+    LISTS.map((list): [string, string, unknown] => [
+      `a loop over ${JSON.stringify(list)} that ${entry[0]}`,
+      entry[1],
+      list,
+    ]),
+  ),
 ];
 
 describe("createClosures", () => {

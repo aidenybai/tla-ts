@@ -8,7 +8,7 @@ import {
   type Expression,
   type OperatorDefinition,
 } from "./ast";
-import { generateLoop } from "./codegen";
+import { generateLoop } from "./generated-loop";
 import { isNonconstantOperator } from "./dependencies";
 import { createGenerated, getReturn } from "./generated-code";
 import {
