@@ -1,11 +1,11 @@
-import { replaceSearch } from "./rule-search";
-import { createChunkExpander } from "./typed-tier-runtime";
+import { isRuleEngineLoaded } from "./rule-plans";
+import { createChunkExpander, type ReplaceSearch } from "./typed-tier-runtime";
 import type { TypedWorkerData, TypedWorkerMessage } from "./typed-tier-workers";
 
 const threads: typeof import("node:worker_threads") =
   process.getBuiltinModule("node:worker_threads");
 
-const serve = (data: TypedWorkerData) => {
+const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) => {
   let expander: ReturnType<typeof createChunkExpander> | undefined;
   threads.parentPort?.on("message", (message: TypedWorkerMessage) => {
     if (message.kind === "program") {
@@ -23,4 +23,8 @@ const serve = (data: TypedWorkerData) => {
   });
 };
 
-serve(threads.workerData);
+if (isRuleEngineLoaded()) {
+  void import("./rule-search").then((engine) => serve(threads.workerData, engine.replaceSearch));
+} else {
+  serve(threads.workerData, undefined);
+}

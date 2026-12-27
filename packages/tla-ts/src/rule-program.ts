@@ -1,3 +1,4 @@
+import { MIXED, RuleLevel } from "./rule-plans";
 import {
   ADVANCE,
   ADVANCE_ITEMS,
@@ -58,8 +59,6 @@ export interface ArrayShape {
   isMixed?: boolean;
 }
 
-export const MIXED: ArrayShape = { kind: "array", item: undefined, fields: [], isMixed: true };
-
 export interface RuleProgram {
   code: number[];
   /** Compiles the rule again, for a rule that runs often. */
@@ -79,15 +78,6 @@ export interface RuleProgram {
   /** What each recursive call saves: the number of registers and references, then their positions. */
   frames: number[];
   hashTables: HashTables | undefined;
-}
-
-/** The level of the state that is explored, which changes between runs of a rule. */
-export class RuleLevel {
-  readonly level: { value: number };
-
-  constructor(level: { value: number }) {
-    this.level = level;
-  }
 }
 
 /** A recursive operator that rules call, declared after the operators that it calls. */

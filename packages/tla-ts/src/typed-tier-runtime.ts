@@ -1901,7 +1901,10 @@ export const createLiveEvaluator = (compiled: CompiledSpec, plan: LivePlan) => {
   };
 };
 
-export const createChunkExpander = (worker: TypedWorkerProgram, replace: ReplaceSearch) => {
+export const createChunkExpander = (
+  worker: TypedWorkerProgram,
+  replace: ReplaceSearch | undefined,
+) => {
   const recPools: RecPool[] = [];
   const create = () => createExpand(worker, recPools, replace);
   let expand = worker.hasRecords && worker.rules !== undefined ? undefined : create();
@@ -1919,15 +1922,16 @@ export const createChunkExpander = (worker: TypedWorkerProgram, replace: Replace
 const createExpand = (
   worker: TypedWorkerProgram,
   recPools: RecPool[],
-  replace: ReplaceSearch,
+  replace: ReplaceSearch | undefined,
 ): ((chunk: TypedChunk) => TypedChunkResult) => {
   if (worker.maximumSetSize !== undefined) activeMaximumSetSize = worker.maximumSetSize;
   const level = { value: 1 };
   const words = new Int32Array(2);
   const code = worker.fingerprinter;
-  const search = replace(worker, runSource(worker.code, level, recPools), words, recPools, level);
-  const compiled = search.compiled;
-  const fingerprint = search.fingerprint ?? (code && runFingerprinter(code, [], words, recPools));
+  const generated = runSource<CompiledSpec>(worker.code, level, recPools);
+  const search = replace?.(worker, generated, words, recPools, level);
+  const compiled = search?.compiled ?? generated;
+  const fingerprint = search?.fingerprint ?? (code && runFingerprinter(code, [], words, recPools));
   const scratch = createArena();
   const hash = new Int32Array(2);
   const records = { data: new Int32Array(new SharedArrayBuffer(0)), size: 0 };

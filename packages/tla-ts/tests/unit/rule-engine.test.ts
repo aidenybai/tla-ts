@@ -2,7 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { createSetFunctions, type PlainOrder } from "../../src/plain-order";
 import { createRuleRunner } from "../../src/rule-engine";
 import { Operation, OP_STRIDE } from "../../src/rule-operations";
-import { compileRule, MIXED, RuleLevel } from "../../src/rule-program";
+import { compileRule } from "../../src/rule-program";
+import { MIXED, RuleLevel } from "../../src/rule-plans";
 import { UnsupportedRule } from "../../src/rule-syntax";
 import { HELPERS, RecPool, type Plain } from "../../src/typed-tier-runtime";
 

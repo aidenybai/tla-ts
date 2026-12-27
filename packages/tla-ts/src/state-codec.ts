@@ -1,3 +1,4 @@
+import { ATOM_ESCAPE, HashKind, INTEGER_ESCAPE, PlanKind } from "./rule-plans";
 import {
   addPage,
   ATOM_BASE,
@@ -13,30 +14,6 @@ import {
   type Cursor,
   type Plain,
 } from "./typed-tier-runtime";
-
-export const INTEGER_ESCAPE = 254;
-export const ATOM_ESCAPE = 255;
-
-export const PlanKind = {
-  Scalar: 0,
-  Boolean: 1,
-  Option: 2,
-  Packed: 3,
-  Mixed: 4,
-  List: 5,
-  Fixed: 6,
-  Tagged: 7,
-  Tuple: 8,
-} as const;
-
-export const HashKind = {
-  Word: 0,
-  Fields: 1,
-  Integers: 2,
-  Booleans: 3,
-  Matrix: 4,
-  Bytes: 5,
-} as const;
 
 /** How the bytes of a value are laid out. */
 export interface StatePlan {

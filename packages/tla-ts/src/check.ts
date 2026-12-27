@@ -178,8 +178,10 @@ import type { AheadExpansion, SuccessorLaunch, SuccessorWorkers } from "./succes
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { TypedResult } from "./typed-tier";
+import { isRuleEngineLoaded } from "./rule-plans";
 
 type TypedTierModule = typeof import("./typed-tier");
+type RuleEngine = typeof import("./rule-search");
 import {
   createCanonicalizer,
   DEFAULT_SET_BOUND,
@@ -563,7 +565,7 @@ export const checkSequentially = (
   clock: Clock,
   sequential: SequentialCheck = {},
 ): CheckResult | Promise<CheckResult> => {
-  const run = (typedTier: TypedTierModule | undefined) => {
+  const run = (typedTier: TypedTierModule | undefined, engine: RuleEngine | undefined) => {
     const dumpWriter =
       options.dump && createStateWriter(options.dump, options.writeFile, options.version);
     const stateWriter = options.stateGraph
@@ -583,6 +585,7 @@ export const checkSequentially = (
         startedAt,
         clock,
         typedTier,
+        engine,
       );
     } catch (error) {
       throw isStackOverflow(error) ? createStackOverflowError() : error;
@@ -599,9 +602,12 @@ export const checkSequentially = (
     (options.maxSetSize === undefined || options.maxSetSize > DEFAULT_SET_BOUND) &&
     !sequential.isTypedTierSkipped
   ) {
-    return import("./typed-tier").then(run);
+    const typedTier = import("./typed-tier");
+    return isRuleEngineLoaded()
+      ? Promise.all([typedTier, import("./rule-search")]).then((modules) => run(...modules))
+      : typedTier.then((module) => run(module, undefined));
   }
-  return run(undefined);
+  return run(undefined, undefined);
 };
 
 export const PERIODIC_START = 3000;
@@ -636,6 +642,7 @@ const searchStates = (
   startedAt: number,
   clock: Clock,
   typedTier: TypedTierModule | undefined,
+  engine: RuleEngine | undefined,
 ): CheckResult | Promise<CheckResult> => {
   const loadedFrom = options.shouldDeferWorkers ? clock.now() : undefined;
   const config = getModelConfig(options);
@@ -2188,6 +2195,7 @@ const searchStates = (
       isFingerprintDistanceTaken: !options.isFingerprintDistanceSkipped,
       livenessCheck: options.livenessCheck ?? "default",
       workers: options.workers ?? 1,
+      engine,
       reportInitialStates: (initialStates, graph) => {
         typedGraph = graph;
         computedInitialStates = initialStates;

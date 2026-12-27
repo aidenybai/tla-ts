@@ -1,28 +1,7 @@
+import { HashPlanKind } from "./rule-plans";
 import { createRecordHash, hashScalar, hashTagged } from "./rule-hash";
 import { ATOM_BASE, DEOPT, type Plain, type RecPool } from "./typed-tier-runtime";
 import { FCN_RCD_VALUE, INT_VALUE, SET_ENUM_VALUE } from "./tlc/value-tags";
-
-export const HashPlanKind = {
-  Entry: 0,
-  Integer: 1,
-  Option: 2,
-  Mixed: 3,
-  Integers: 4,
-  Atoms: 5,
-  Records: 6,
-  Sequence: 7,
-  Set: 8,
-  MaskedMap: 9,
-  Map: 10,
-  Fields: 11,
-  Tagged: 12,
-  Tuple: 13,
-  Function: 14,
-  Joined: 15,
-  Packed: 16,
-  Constant: 17,
-  JoinedBits: 18,
-} as const;
 
 /** How TLC's fingerprint reads a value. Table entries are a length, a high word and a low word. */
 export interface HashPlan {

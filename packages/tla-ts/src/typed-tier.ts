@@ -72,40 +72,29 @@ import {
 import { isSecondThreadUsed } from "./second-thread";
 import { withRule } from "./rule-markers";
 import { UnsupportedRule } from "./rule-syntax";
-import {
-  createPlanFingerprinter,
-  HashPlanKind,
-  type HashPlan,
-  type HashStep,
-} from "./state-fingerprint";
-import { MIXED, RuleLevel, type RuleOperator, type RuleShape } from "./rule-program";
+import type { HashPlan, HashStep } from "./state-fingerprint";
+import type { RuleOperator, RuleShape } from "./rule-program";
 import type { PlainFunctionPlan, PlainOrder, PlainOrderLink } from "./plain-order";
-import {
-  ATOM_ESCAPE,
-  HashKind,
-  INTEGER_ESCAPE,
-  PlanKind,
-  type CodecPlan,
-  type StatePlan,
-} from "./state-codec";
-import {
-  KeyKind,
-  SignatureKind,
-  type KeyPlan,
-  type SignaturePlan,
-  type StateKeyPlan,
-} from "./state-key";
+import type { CodecPlan, StatePlan } from "./state-codec";
+import type { KeyPlan, SignaturePlan, StateKeyPlan } from "./state-key";
+import type { SpecRules } from "./rule-search";
 import {
   areAllUnitsRules,
   areRulesUsed,
+  ATOM_ESCAPE,
   attempt,
-  createInterpretedFingerprinter,
-  createRuledSpec,
-  createRuleNext,
   FINGERPRINT_BODY,
-  replaceSearch,
-  type SpecRules,
-} from "./rule-search";
+  HashKind,
+  HashPlanKind,
+  INTEGER_ESCAPE,
+  KeyKind,
+  MIXED,
+  PlanKind,
+  RuleLevel,
+  SignatureKind,
+} from "./rule-plans";
+
+type RuleEngine = typeof import("./rule-search");
 import {
   getDefinitionLevel,
   isConstantLevel,
@@ -393,6 +382,8 @@ interface TypedCheck {
   actions: SpecAction[] | undefined;
   livenessCheck: "default" | "final" | "off";
   workers: number;
+  /** Absent when generated code runs, as it does on Node.js. */
+  engine: RuleEngine | undefined;
   reportInitialStates: (
     initialStates: TypedResult["initialStates"],
     graph: PeriodicGraph | undefined,
@@ -2216,7 +2207,12 @@ const getHashSteps = (
   return steps;
 };
 
-const createPlannedFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
+const createPlannedFingerprinter = (
+  types: Type[],
+  order: Projection[],
+  plains: Plains,
+  engine: RuleEngine,
+) => {
   const ranks = getRanks(plains.values);
   const rankOrder = getRankOrder(ranks);
   const atoms = Int32Array.from(plains.values.flatMap(getExtension));
@@ -2248,21 +2244,32 @@ const createPlannedFingerprinter = (types: Type[], order: Projection[], plains: 
     steps,
   };
   return {
-    fingerprint: createPlanFingerprinter(steps, code, words, plains.recPoolList),
+    fingerprint: engine.createPlanFingerprinter(steps, code, words, plains.recPoolList),
     words,
     code,
   };
 };
 
-const createStateFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
+const createStateFingerprinter = (
+  types: Type[],
+  order: Projection[],
+  plains: Plains,
+  engine: RuleEngine | undefined,
+) => {
   if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
-  const planned = areAllUnitsRules()
-    ? attempt(() => createPlannedFingerprinter(types, order, plains))
-    : undefined;
-  return planned ?? createGeneratedFingerprinter(types, order, plains);
+  const planned =
+    engine !== undefined && areAllUnitsRules()
+      ? attempt(() => createPlannedFingerprinter(types, order, plains, engine))
+      : undefined;
+  return planned ?? createGeneratedFingerprinter(types, order, plains, engine);
 };
 
-const createGeneratedFingerprinter = (types: Type[], order: Projection[], plains: Plains) => {
+const createGeneratedFingerprinter = (
+  types: Type[],
+  order: Projection[],
+  plains: Plains,
+  engine: RuleEngine | undefined,
+) => {
   const ranks = getRanks(plains.values);
   const rankOrder = getRankOrder(ranks);
   const atoms = Int32Array.from(plains.values.flatMap(getExtension));
@@ -3135,7 +3142,7 @@ const createGeneratedFingerprinter = (types: Type[], order: Projection[], plains
   const body = parts.join("\n");
   const source = `${FINGERPRINT_TABLES_CODE}${domains.map((_domain, index) => `const D${index} = new Int32Array(D[${index}]);`).join(" ")} ${recordTables.join(" ")}
 ${[...functions].map((entry) => `const ${entry[1]} = (q) => { ${withRule("", "let h = W[1], l = W[0], m = 0, g = 0;")} ${entry[0]} ${withRule("", "W[0] = l; W[1] = h;")} };`).join("\n")}${FINGERPRINT_BODY} ${withRule(`h = S[${1024 | POLYNOMIAL_BYTE}]; l = S[${POLYNOMIAL_BYTE}];`, `let h = S[${1024 | POLYNOMIAL_BYTE}], l = S[${POLYNOMIAL_BYTE}], m = 0, g = 0;`)} ${body} W[0] = l; W[1] = h; };`;
-  const isInterpreted = areRulesUsed(getFingerprinterUnit(source));
+  const usedEngine = areRulesUsed(getFingerprinterUnit(source)) ? engine : undefined;
   const fingerprinterCode: FingerprinterCode = {
     source,
     slices: tables.slices,
@@ -3149,10 +3156,9 @@ ${[...functions].map((entry) => `const ${entry[1]} = (q) => { ${withRule("", "le
     steps: undefined,
   };
   return {
-    fingerprint: isInterpreted
-      ? (createInterpretedFingerprinter(fingerprinterCode, words, plains.recPoolList) ??
-        runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList))
-      : runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
+    fingerprint:
+      usedEngine?.createInterpretedFingerprinter(fingerprinterCode, words, plains.recPoolList) ??
+      runFingerprinter(fingerprinterCode, fallbacks, words, plains.recPoolList),
     words,
     code: fallbacks.length === 0 ? fingerprinterCode : undefined,
   };
@@ -12114,7 +12120,8 @@ const compileSpec = (
   const code = { source, inputs: getCodeInputs(program, atoms, preimages) };
   const unit = runSource<CompiledSpec>(code, program.level, program.plains.recPoolList);
   const createFastNext = unit.createFastNext;
-  const isInterpreted = areRulesUsed(getSpecUnit(code));
+  const engine = areRulesUsed(getSpecUnit(code)) ? check.engine : undefined;
+  const isInterpreted = engine !== undefined;
   const isRuled = createFastNext !== undefined && isScalarEmit && isAllScalarHash && isInterpreted;
   const plans = new Map<Type, StatePlan>();
   const areWordsBooleans = program.variableTypes.map((type) => resolveType(type).kind === "Bool");
@@ -12168,13 +12175,19 @@ const compileSpec = (
     key: keyPlan,
   };
   return {
-    ...(isInterpreted
-      ? createRuledSpec(rules, code.inputs, program.plains.recPoolList, unit, level)
+    ...(engine !== undefined
+      ? engine.createRuledSpec(rules, code.inputs, program.plains.recPoolList, unit, level)
       : unit),
     ...(isRuled && {
       createFastNext: (context: FastEmitContext) =>
-        createRuleNext(rules, code.inputs, program.plains.recPoolList, unit, level, context) ??
-        createFastNext(context),
+        engine?.createRuleNext(
+          rules,
+          code.inputs,
+          program.plains.recPoolList,
+          unit,
+          level,
+          context,
+        ) ?? createFastNext(context),
     }),
     liveBindings,
     code,
@@ -12727,6 +12740,7 @@ const search = (
     program.variableTypes,
     check.view ? [getProjection(program, check.view, new Map())] : check.variableOrder,
     program.plains,
+    check.engine,
   );
   const addFingerprintWords = (low: number, high: number) => {
     const offset = fingerprints.size & (FINGERPRINT_PAGE_SIZE - 1);
@@ -13482,7 +13496,7 @@ const search = (
     const recPools = program.plains.recPoolList.map((recPool) => recPool.getWorkerData());
     if (recPools.length > 0) active.loadRecords(recPools);
     const mainExpander = isMainExpanding
-      ? createChunkExpander(workerProgram, replaceSearch)
+      ? createChunkExpander(workerProgram, check.engine?.replaceSearch)
       : undefined;
     mainExpander?.loadRecords(recPools);
     pool = undefined;

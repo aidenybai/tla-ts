@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
-import {
-  createStateCodec,
-  HashKind,
-  PlanKind,
-  type StatePlan,
-  type VariablePlan,
-} from "../../src/state-codec";
+import { HashKind, PlanKind } from "../../src/rule-plans";
+import { createStateCodec, type StatePlan, type VariablePlan } from "../../src/state-codec";
 import { ATOM_BASE, type Arena, type Plain } from "../../src/typed-tier-runtime";
 
 const createPlan = (kind: number, items: StatePlan[] = [], extra: Partial<StatePlan> = {}) => ({

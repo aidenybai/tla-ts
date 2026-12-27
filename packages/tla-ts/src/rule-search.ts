@@ -1,8 +1,8 @@
-import { isCompiledBinary } from "./compiled-binary";
-import { isModelCompiled } from "./compiled-units";
-import { isUnitCompiled, type GeneratedUnit } from "./generated-code";
+import { attempt, FINGERPRINT_BODY, RuleLevel } from "./rule-plans";
 import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
 import { createPlanFingerprinter } from "./state-fingerprint";
+
+export { createPlanFingerprinter } from "./state-fingerprint";
 import { createCodec, hashStateWords, type CodecPlan } from "./state-codec";
 import { createKeyWriter, type StateKeyPlan } from "./state-key";
 import {
@@ -18,15 +18,8 @@ import {
   type ReplaceSearch,
   type WorkerEmitContext,
 } from "./typed-tier-runtime";
-import {
-  compileRule,
-  RuleLevel,
-  type RuleScope,
-  type RuleShape,
-  type RuleOperator,
-} from "./rule-program";
+import { compileRule, type RuleScope, type RuleShape, type RuleOperator } from "./rule-program";
 import { createRuleRunner, type RuleRunner } from "./rule-engine";
-import { UnsupportedRule } from "./rule-syntax";
 import { toRule } from "./rule-markers";
 
 /** The rules of a specification, as data that a worker can receive. */
@@ -55,31 +48,11 @@ export interface SpecRules {
   key: StateKeyPlan | undefined;
 }
 
-const OVERRIDE = globalThis.process?.env?.TLA_TS_RULES;
-
-/** Whether the rule engine replaces a unit, because an executable can't compile it. */
-export const areRulesUsed = (unit: GeneratedUnit) =>
-  OVERRIDE === undefined ? isCompiledBinary() && !isUnitCompiled(unit) : OVERRIDE === "1";
-
-/** Whether every unit runs in the rule engine, so that a plan can replace one before it is written. */
-export const areAllUnitsRules = () =>
-  OVERRIDE === undefined ? isCompiledBinary() && !isModelCompiled : OVERRIDE === "1";
-
-export const FINGERPRINT_BODY = " return (s/*: Plain[]*/) => {";
 const RULE_BODY = toRule(FINGERPRINT_BODY);
 
 const ignoreEmit = () => {};
 const NO_VALUES: Plain[] = [];
 const LARGEST_DIRECT_PREDICATE = 6;
-
-export const attempt = <Result>(create: () => Result): Result | undefined => {
-  try {
-    return create();
-  } catch (error) {
-    if (error instanceof UnsupportedRule) return undefined;
-    throw error;
-  }
-};
 
 const getBody = (source: string) =>
   source.slice(source.indexOf("=> {") + "=> {".length, source.lastIndexOf("}"));

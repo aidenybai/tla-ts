@@ -1,3 +1,4 @@
+import type { KeyKind, SignatureKind } from "./rule-plans";
 import { StateWriter, type StatePlan } from "./state-codec";
 import {
   ATOM_BASE,
@@ -11,18 +12,6 @@ import {
   type Plain,
 } from "./typed-tier-runtime";
 
-export const KeyKind = {
-  Plain: 0,
-  Atom: 1,
-  Option: 2,
-  Mixed: 3,
-  List: 4,
-  Set: 5,
-  Map: 6,
-  Fixed: 7,
-  Tagged: 8,
-} as const;
-
 /** How the bytes of a value under a permutation of the model values are laid out. */
 export interface KeyPlan {
   kind: number;
@@ -33,16 +22,6 @@ export interface KeyPlan {
   /** For each permutation, the position that each key of a function takes its value from. */
   sources: Int32Array[] | undefined;
 }
-
-export const SignatureKind = {
-  Atom: 0,
-  Option: 1,
-  Mixed: 2,
-  List: 3,
-  Record: 4,
-  Function: 5,
-  Map: 6,
-} as const;
 
 export interface SignatureShape {
   scalars: number[];
