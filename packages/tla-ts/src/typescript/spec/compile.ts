@@ -4176,6 +4176,8 @@ export const PROXY_TRAPS = [
   "setPrototypeOf",
 ];
 
+const PLAIN_READS = new Set(["get", "getPrototypeOf", "has"]);
+
 const THREAD_DEPENDENT_EXPORTS = new Set([
   "isMainThread",
   "isInternalThread",
@@ -4283,6 +4285,9 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
     };
   });
   const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
+  const isPlain =
+    Object.getPrototypeOf(host) === Object.prototype &&
+    Reflect.ownKeys(host).length === values.length;
   return {
     kind: "commonjs" as const,
     names,
@@ -4292,9 +4297,9 @@ const stub = (name, target, prototype${stop === "host" ? ", isWalked" : ""}) => 
   const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
   return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: prototype === undefined ? stop : (_target, key) => (key === "prototype" ? prototype : ${stop === "host" ? "key === Symbol.hasInstance && isWalked ? Function.prototype[Symbol.hasInstance] : " : ""}stop())` : `${trap}: stop`)).join(", ")} });
 };
-${id === "http" ? getResponseMethods() : ""}const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
-const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
-module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};
+${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
+const values = { ${values.map((value) => value.text ?? `get ${value.key}() { return stop(); }`).join(", ")} };
+module.exports = ${isPlain ? `new Proxy(values, { ${PROXY_TRAPS.flatMap((trap) => (PLAIN_READS.has(trap) ? [] : [`${trap}: stop`])).join(", ")} })` : getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};
 `,
   };
 };
