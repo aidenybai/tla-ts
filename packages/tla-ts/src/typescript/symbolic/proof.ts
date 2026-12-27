@@ -20,8 +20,10 @@ import {
   FALSE,
   formatEquated,
   formatValue,
+  getAnd,
   getChoice,
   getNot,
+  getOr,
   simple,
   TRUE,
   type Value,
@@ -198,6 +200,30 @@ const hasSameShape = (object: JsObject, before: ObjectState) => {
 const countMembers = (places: readonly Place[]) =>
   places.reduce((count, place) => count + countShapeMembers(place.shape), 0);
 
+const isSameWhereEqual = (test: Value, whenTrue: Value, whenFalse: Value) => {
+  if (typeof whenTrue.constant !== "bigint") return false;
+  const sum = getOffset(whenFalse);
+  return test.text === `${sum.base} = ${whenTrue.constant - sum.offset}`;
+};
+
+const joinGuards = (test: Value, whenTrue: Value, whenFalse: Value): Value => {
+  if (isSameWhereEqual(test, whenTrue, whenFalse)) return whenFalse;
+  const taken = whenTrue.conditional;
+  if (taken?.whenFalse.text === whenFalse.text) {
+    return getChoice(getAnd(test, taken.condition), taken.whenTrue, whenFalse);
+  }
+  if (taken?.whenTrue.text === whenFalse.text) {
+    return getChoice(getAnd(test, getNot(taken.condition)), taken.whenFalse, whenFalse);
+  }
+  const skipped = whenFalse.conditional;
+  if (skipped?.whenFalse.text === whenTrue.text) {
+    return getChoice(getAnd(getNot(test), skipped.condition), skipped.whenTrue, whenTrue);
+  }
+  return skipped?.whenTrue.text === whenTrue.text
+    ? getChoice(getOr(test, skipped.condition), whenTrue, skipped.whenFalse)
+    : getChoice(test, whenTrue, whenFalse);
+};
+
 const joinPaths = (
   paths: readonly Path[],
   getLeaf: (outcome: Outcome) => Value,
@@ -205,7 +231,7 @@ const joinPaths = (
 ): Value => {
   const decision = paths[0].decisions[depth];
   if (decision === undefined) return getLeaf(paths[0].outcome);
-  return getChoice(
+  return joinGuards(
     decision.test,
     joinPaths(
       paths.filter((path) => path.decisions[depth].isTaken),
