@@ -196,7 +196,7 @@ export const fromPart = (part: { a: 1 } | Part): Box => ({ kind: String(part.a),
 export const read = (box: Box): number => box.kind.length;
 `,
       "/project/box.ts",
-    ).notes.join("\n");
+    ).notes?.join("\n");
     expect(notes).toContain("Box := fromPart(part)");
     expect(notes).not.toContain("without fromPart");
   });

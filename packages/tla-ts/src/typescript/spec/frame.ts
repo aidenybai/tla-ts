@@ -2796,6 +2796,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               called.reduce((product, domain) => product * domain.size, 1) > setBound
             );
           });
+          const shorter = largeMask === 0 ? undefined : getShorter(largeMask);
           const failedMask = getRungMask(calledMask, (index) => !Array.isArray(domains[index]));
           const incomparableMask = getRungMask(failedMask, (index) => {
             const called = domains[index];
