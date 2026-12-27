@@ -1029,10 +1029,13 @@ export const createHeap = (
   const readShared = (value: JsValue, index: JsValue): JsValue => {
     if (!(index instanceof Symbolic) || index.type !== "number") return undefined;
     if (!(value instanceof JsObject) || value.proxy !== undefined) return undefined;
-    const { low, high } = getLimits(index.value);
-    if (low === undefined || high === undefined || high - low >= MOST_KNOWN) return undefined;
-    const held = Array.from({ length: Number(high - low) + 1 }, (_value, offset) => {
-      const property = getOwn(value, String(Number(low) + offset));
+    const limits = getLimits(index.value);
+    if (limits.low === undefined || limits.high === undefined) return undefined;
+    const first = Number(limits.low);
+    const count = Number(limits.high) - first + 1;
+    if (count > MOST_KNOWN) return undefined;
+    const held = Array.from({ length: count }, (_value, offset) => {
+      const property = getOwn(value, String(first + offset));
       return property?.kind === "data" ? property.value : undefined;
     });
     return isPrimitive(held[0]) && held.every((inner) => Object.is(inner, held[0]))
