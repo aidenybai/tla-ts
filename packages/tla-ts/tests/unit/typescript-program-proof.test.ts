@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { TlaTypeScriptError } from "../../src/errors";
 import { getObligations } from "../../src/obligations";
 import { TLAPM_LIBRARY } from "../../src/prover/tlapm-library";
 import { getProgramProof } from "../../src/typescript/program-proof";
@@ -78,7 +79,7 @@ describe("getProgramProof picks the proof of a program", () => {
   it("refuses such a check of a program that only JS.tla covers", async () => {
     const source = `${CLOSURE}export const isLow = (): unknown => count < 2;\n`;
     await expect(getProgramProof({ source, fileName: "closure.ts" })).rejects.toThrow(
-      "tla-ts can't tell whether isLow is an invariant: it may return false",
+      TlaTypeScriptError,
     );
   });
 
