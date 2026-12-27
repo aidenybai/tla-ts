@@ -8821,15 +8821,16 @@ const LINEAR_SEARCH_LIMIT = 32;
 const findDomainIndex = (functionValue: FunctionValue, argument: Value) =>
   findSortedIndex(functionValue.domain, argument);
 
+const isBinarySearched = (functionValue: FunctionValue) =>
+  !isVersion174 &&
+  functionValue.domain.length >= LINEAR_SEARCH_LIMIT &&
+  (functionValue.flags & VALUE_UNSORTED) === 0 &&
+  getWrittenKeys(functionValue) === functionValue.domain;
+
 const findKeyLikeTlc = (functionValue: FunctionValue, argument: Value) => {
   const keys = getWrittenKeys(functionValue);
   const domain = functionValue.domain;
-  if (
-    !isVersion174 &&
-    keys === domain &&
-    keys.length >= LINEAR_SEARCH_LIMIT &&
-    (functionValue.flags & VALUE_UNSORTED) === 0
-  ) {
+  if (isBinarySearched(functionValue)) {
     const found = findSortedIndex(keys, argument, (key, target) =>
       callTracedMethod(key, () => compareLikeTlc(key, target)),
     );
@@ -8851,16 +8852,25 @@ const findUnchargedKey = (functionValue: FunctionValue, argument: Value) => {
   return computeOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument);
 };
 
-const attemptBinarySelect = (functionValue: FunctionValue, argument: Value) => {
-  const found = findDomainIndex(functionValue, argument);
-  return found !== -1 && valuesEqual(functionValue.domain[found], argument) ? found : -1;
+const attemptSelect = (functionValue: FunctionValue, argument: Value) => {
+  if (isBinarySearched(functionValue)) {
+    const found = findDomainIndex(functionValue, argument);
+    return found !== -1 && valuesEqual(functionValue.domain[found], argument) ? found : -1;
+  }
+  const keys = getWrittenKeys(functionValue);
+  for (let index = 0; index < keys.length; index++) {
+    if (valuesEqual(keys[index], argument)) {
+      return keys === functionValue.domain ? index : functionValue.domain.indexOf(keys[index]);
+    }
+  }
+  return -1;
 };
 
 const findChargedKey = (functionValue: FunctionValue, argument: Value) => {
   if (typeof argument !== "object") return findUnchargedKey(functionValue, argument);
-  return functionValue.domain.length < LINEAR_SEARCH_LIMIT || getChargedSet(argument) !== undefined
+  return getChargedSet(argument) !== undefined
     ? findKeyLikeTlc(functionValue, argument)
-    : computeLikeTlcOnFailure(attemptBinarySelect, findKeyLikeTlc, functionValue, argument);
+    : computeLikeTlcOnFailure(attemptSelect, findKeyLikeTlc, functionValue, argument);
 };
 
 const findKeyIndexLikeTlc = (
