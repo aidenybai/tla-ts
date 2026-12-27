@@ -3946,22 +3946,16 @@ export const double = (value: 1 | 2): number => value * 2;
       expect(result.stdout).toContain(`"decode throws: ${fault}"`);
       expect(result.status).toBe(10);
     });
-    it.each([
-      ["inside the crate first", 'crate: Crate<S["Type"]>, box: Box<S["Type"]>', "crate, box"],
-      ["by itself first", 'box: Box<S["Type"]>, crate: Crate<S["Type"]>', "box, crate"],
-    ])(
-      "leaves unused values out of the notes with a box that it builds %s",
-      (_order, parameters, values) => {
-        const result = check(
-          `export interface Box<out A> {\n  readonly value: A;\n  readonly sizes: readonly number[];\n  readonly next: Box<A> | null;\n  read(): A;\n}\nexport interface Crate<out A> {\n  readonly box: Box<A>;\n}\nexport const boxOf = <A>(value: A): Box<A> => ({ value, sizes: [], next: null, read: () => value });\nexport const boxNumber = (): Box<number> => boxOf(1);\n${unknownConstraint}export const decode = <S extends Constraint>(${parameters}) =>\n  (box.value === 1 ? crate.box : undefined)!.value;\n`,
-          `const box = api.boxOf(0);\n  const crate = { box };\n  api.decode<{ Type: number }>(${values})`,
-        );
-        expect(result.stdout).toContain(
-          'tla-ts calls decode only with Box<S["Type"]> := boxNumber()\n',
-        );
-        expect(result.status).toBe(0);
-      },
-    );
+
+    it("leaves unused values out of the notes with a box that it reaches twice", () => {
+      const result = check(
+        'export interface Box<T extends "empty" | "full"> extends Iterable<number> {\n  readonly value: T;\n  readonly sizes: readonly number[];\n}\nexport interface Crate<T extends "empty" | "full"> {\n  readonly box: Box<T>;\n}\nexport const boxEmpty = (): Box<"empty"> => ({\n  value: "empty",\n  sizes: [],\n  *[Symbol.iterator]() {},\n});\nexport const decode = <T extends "empty" | "full">(left: Crate<T>, right: Crate<T>) =>\n  (left.box.value === "empty" ? right.box : undefined)!.value;\n',
+        'const crate = { box: { ...api.boxEmpty(), value: "full" } as const };\n  api.decode(crate, crate)',
+      );
+      expect(result.stdout).toContain("tla-ts calls decode only with Box<T> := boxEmpty()\n");
+      expect(result.status).toBe(0);
+    });
+
     it("names an imported factory once", () => {
       const result = checkModules(
         `export const boxOf = <A>(value: A): Box<A> => ({ value });\n${boxNumber}`,
