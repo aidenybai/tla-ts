@@ -1,4 +1,6 @@
+import type { Definition, Expression } from "./ast";
 import { isVirtualMachineError, TlaAssertionError, TlaError } from "./errors";
+import type { Environment } from "./evaluate";
 import {
   addSeenFingerprint,
   createSeenFingerprints,
@@ -73,6 +75,49 @@ const toPath = (node: PathNode | undefined) => {
   const path: Value[] = [];
   for (let current = node; current !== undefined; current = current.parent) path.push(current.key);
   return path.reverse();
+};
+
+const isBailTest = (condition: Expression): boolean =>
+  condition.kind === "Or"
+    ? isBailTest(condition.operands[0])
+    : condition.kind === "Apply" &&
+      condition.operator === "=" &&
+      condition.args[1].kind === "String" &&
+      condition.args[1].value === "bail";
+
+const getFullForm = (definition: Definition | undefined) => {
+  if (definition?.kind !== "Operator" || definition.params.length !== 1) return undefined;
+  const body = definition.body.kind === "Let" ? definition.body.body : undefined;
+  if (body?.kind !== "If" || !isBailTest(body.condition)) return undefined;
+  const full = body.consequent;
+  return full.kind === "Apply" &&
+    full.args.length === 1 &&
+    full.args[0].kind === "Identifier" &&
+    full.args[0].name === definition.params[0].name
+    ? full.operator
+    : undefined;
+};
+
+const COMPACT_FORM = /^Native(?:Step|Check|StepCheck)\d+@ProgramCode$/;
+
+export const createFullFormEnvironment = (environment: Environment): Environment | undefined => {
+  const substitutions = new Map(environment.substitutions);
+  for (const name of environment.definitions.keys()) {
+    if (!COMPACT_FORM.test(name)) continue;
+    const full = getFullForm(environment.definitions.get(name));
+    if (full === undefined) return undefined;
+    substitutions.set(name, full);
+  }
+  if (substitutions.size === environment.substitutions.size) return undefined;
+  return {
+    ...environment,
+    substitutions,
+    evaluators: new WeakMap(),
+    entryEvaluators: new WeakMap(),
+    operatorCodes: new WeakMap(),
+    definitionEvaluators: new WeakMap(),
+    nextRunners: new WeakMap(),
+  };
 };
 
 export const findCounter = (before: Value[], after: Value[]): Counter | undefined => {
@@ -327,13 +372,21 @@ const findHolder = (environments: Value, id: number) => {
   return undefined;
 };
 
-export const getCounterName = (state: Value[], counter: Counter): string => {
-  const texts = counter.path.flatMap((key) => getKeyText(key) ?? []);
-  const name = texts[texts.length - 1] ?? "a number";
-  const page = counter.path[2];
-  const slot = counter.path[3];
-  const environments = getField(state[counter.variable], "envs");
-  if (counter.path[0] !== "objs" || environments === undefined) return name;
+const getPrivateName = (heap: Value, path: readonly Value[]) => {
+  const start = path.indexOf("privs");
+  if (start === -1) return undefined;
+  const description = getAt(heap, [...path.slice(0, start + 2), "key", "description"]);
+  return description === undefined ? undefined : getKeyText(description);
+};
+
+export const getCounterName = (before: Value, after: Value): string => {
+  const path = findCounter([before], [after])?.path ?? [];
+  const texts = path.flatMap((key) => getKeyText(key) ?? []);
+  const name = getPrivateName(before, path) ?? texts[texts.length - 1] ?? "a number";
+  const page = path[2];
+  const slot = path[3];
+  const environments = getField(before, "envs");
+  if (path[0] !== "objs" || environments === undefined) return name;
   if (typeof page !== "number" || typeof slot !== "number") return name;
   const holder = findHolder(environments, (page - 1) * HEAP_PAGE_SIZE + slot);
   return holder === undefined ? name : `${holder}.${name}`;
