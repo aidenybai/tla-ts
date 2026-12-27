@@ -5459,7 +5459,18 @@ const showsComponentSort = (sets: Value[], isConverted: boolean) => {
   return false;
 };
 
+// TLC can't compare a record with a tuple of the same size, so sorted elements between two records of one size hold no tuple.
+const isRecordRun = (first: Value | undefined, last: Value | undefined) =>
+  typeof first === "object" &&
+  typeof last === "object" &&
+  first.kind === "Function" &&
+  last.kind === "Function" &&
+  first.functionClass === "record" &&
+  last.functionClass === "record" &&
+  first.range.length === last.range.length;
+
 const mixesTuplesAndFunctions = (elements: Value[]) => {
+  if (isRecordRun(elements[0], elements[elements.length - 1])) return false;
   let hasTuple = false;
   let hasFunction = false;
   for (let index = 0; index < elements.length; index++) {
