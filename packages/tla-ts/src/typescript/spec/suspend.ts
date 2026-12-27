@@ -85,6 +85,24 @@ const apply = (operator: string, args: Expression[]): Expression => ({
   location: LOCATION,
 });
 
+const getCompletionOnly = (result: string): Expression => ({
+  kind: "Record",
+  fields: [
+    { name: "s", value: identifier("Empty"), location: LOCATION },
+    {
+      name: "c",
+      value: {
+        kind: "FieldAccess",
+        record: identifier(result),
+        field: "c",
+        location: LOCATION,
+      },
+      location: LOCATION,
+    },
+  ],
+  location: LOCATION,
+});
+
 const getLoopId = (value: Expression) =>
   value.kind === "Number"
     ? String(value.text ?? value.value)
@@ -537,7 +555,11 @@ export const suspendDefinitions = (
             kind: "Tuple",
             elements: [
               { kind: "Number", value: id, location: LOCATION },
-              ...captures.map((capture) => identifier(capture.name)),
+              ...captures.map((capture) =>
+                RESULT_CAPTURES.has(capture.kind)
+                  ? getCompletionOnly(capture.name)
+                  : identifier(capture.name),
+              ),
             ],
             location: LOCATION,
           },

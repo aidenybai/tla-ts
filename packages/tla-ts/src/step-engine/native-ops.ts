@@ -1,4 +1,5 @@
 import type { Expression } from "../ast";
+import { mapRange } from "../js-tla-canonical";
 import {
   TlaSequenceLimitError,
   TlaStepEngineDifferenceError,
@@ -7131,7 +7132,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       }
       heap().setSlots(
         constructor.id,
-        updateFunction(constructorSlots, ["data"], 0, () => nextData),
+        mapRange(constructorSlots, (field, name) => (name === "data" ? nextData : field)),
       );
       heap().isWritten = wasWritten;
     }
