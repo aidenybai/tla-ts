@@ -303,8 +303,13 @@ export const wait = () => {
     expect(await checkCounted(source, twice)).toMatchObject({ status: "success" });
   });
 
-  it("where a limit never ends the runs", async () => {
-    const source = getRuns("now < Number.MAX_SAFE_INTEGER");
+  it.each([
+    ["Date.now() can never reach", getRuns("now < Number.MAX_SAFE_INTEGER")],
+    [
+      "Date.now() can go back from",
+      getRuns("now - first < 10_000").replace("first = 0", "first = Date.now()"),
+    ],
+  ])("where the runs have a limit that %s", async (_title, source) => {
     expect(await checkCounted(source, twice)).toMatchObject({
       status: "success",
       counter: { name: "store.count", isCountingUp: true },
@@ -321,6 +326,12 @@ export const wait = () => {
       "a stored time",
       getRuns("now - first < 10_000")
         .replace("first = 0", "first = performance.now()")
+        .replace("Date.now()", "performance.now()"),
+    ],
+    [
+      "a number above 2 ** 20",
+      getRuns("now < 1_200_000")
+        .replace("last > 100", "last > 12_000")
         .replace("Date.now()", "performance.now()"),
     ],
     ["the counter", getRuns("store.count < 100")],

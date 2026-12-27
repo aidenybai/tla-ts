@@ -29,9 +29,11 @@ import {
   UNEXPECTED_EVAL_EXCEPTION,
   UNEXPECTED_EXCEPTION,
   formatRange,
+  toProgramError,
 } from "./errors";
 import {
   createViewTracingEnvironment,
+  evaluate,
   findGlobalName,
   getDefinition,
   getStartupValue,
@@ -104,9 +106,11 @@ import {
   addActionCoverage,
   createCheckEnvironment,
   createMissingOperatorError,
+  createIdentifier,
   createOutputCapture,
   createSearch,
   createTraceSpecWriter,
+  getContext,
   getIncompleteSuccessorMessage,
   getModelConfig,
   getTraceState,
@@ -579,7 +583,10 @@ export const checkSequentially = (
         typedTier,
       );
     } catch (error) {
-      throw isStackOverflow(error) ? createStackOverflowError() : error;
+      const runtimeModules = new Set(options.preparedModules?.map((prepared) => prepared.name));
+      throw isStackOverflow(error)
+        ? createStackOverflowError()
+        : toProgramError(error, runtimeModules);
     } finally {
       // Deviation from TLC: it returns without closing the writers after a failed assumption or initial state, which loses what they buffered.
       livenessDump?.close();
@@ -601,6 +608,12 @@ export const checkSequentially = (
 export const PERIODIC_START = 3000;
 const LONG_SEARCH_STATES = 50_000;
 const COUNTER_TRIES = 100;
+const LOWERED_HEAP: Expression = {
+  kind: "Apply",
+  operator: "ModelState@ProgramCode",
+  args: [createIdentifier("model")],
+  location: { line: 0, column: 0 },
+};
 export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
 const LIVENESS_RATIO = 0.2;
@@ -701,6 +714,7 @@ const searchStates = (
                 isLazyValueExpanded: options.isLazyValueExpanded,
                 isViewPrinted: options.isViewPrinted,
                 maxSetSize: options.maxSetSize,
+                maxHeapObjects: options.maxHeapObjects,
                 isTool: options.isTool,
                 traceSpec: options.traceSpec,
                 isSanyReported: options.isSanyReported,
@@ -1455,11 +1469,12 @@ const searchStates = (
     };
   };
   const createFailureResult = (
-    failed: unknown,
+    caught: unknown,
     behavior: Behavior,
     failureOptions: FailureOptions = {},
     postcondition?: Postcondition,
   ) => {
+    const failed = toProgramError(caught, environment.runtimeModules);
     // TLC enters an argument's LazyValue where the argument was written, which only the replay mirrors.
     const error = isStackOverflow(failed)
       ? new TlaStackOverflowError()
@@ -2320,8 +2335,9 @@ const searchStates = (
         try {
           outcome = visitInitialState(state);
         } catch (error) {
+          const failure = toProgramError(error, environment.runtimeModules);
           // TLC's DoInitFunctor prints an OutOfMemoryError and goes on to the next initial state.
-          if (error instanceof TlaOutOfMemoryError) {
+          if (failure instanceof TlaOutOfMemoryError) {
             options.onProgress?.({ kind: "failure", failure: tooManyInit });
             isOutOfMemory = true;
           } else if (isStackOverflow(error)) {
@@ -2959,8 +2975,9 @@ const searchStates = (
     try {
       if (!search.findFalsePeriodic()) return undefined;
     } catch (error) {
-      if (!(error instanceof TlaEvaluationError)) throw error;
-      return createFailureResult(setExitCode(toUnexpectedError(error), EXIT_STATUS.error), {
+      const failure = toProgramError(error, environment.runtimeModules);
+      if (!(failure instanceof TlaEvaluationError)) throw failure;
+      return createFailureResult(setExitCode(toUnexpectedError(failure), EXIT_STATUS.error), {
         trace: [],
       });
     }
@@ -3082,7 +3099,6 @@ const searchStates = (
   };
   let counterTries =
     environment.runtimeModules.size > 0 &&
-    !environment.runtimeModules.has("ESNative") &&
     !isNextSplit &&
     !coverage &&
     !stateWriter &&
@@ -3116,16 +3132,24 @@ const searchStates = (
         forEachSuccessor(next, start, environment, visit, spec.scope);
       }),
     ).result;
-  const findFirstCounter = (parent: Value[], first: number, isLastTry: boolean) => {
+  const findFirstCounter = (parent: Value[], first: number) => {
     for (let index = first; index < states.length; index++) {
       const counter = findCounter(parent, states[index]);
-      if (counter !== undefined) return counter;
-      if (!isLastTry || clockCover === undefined) continue;
-      const timed = findCounter(hideClockBounds(parent), hideClockBounds(states[index]));
-      if (timed !== undefined && canGoOn(timed, states[index])) return timed;
+      if (counter !== undefined) return { counter, before: parent, after: states[index] };
+      if (clockCover === undefined) continue;
+      const before = hideClockBounds(parent);
+      const after = hideClockBounds(states[index]);
+      const timed = findCounter(before, after);
+      if (timed !== undefined && canGoOn(timed, states[index])) {
+        return { counter: timed, before, after };
+      }
     }
     return undefined;
   };
+  const getHeap = (state: Value[]) =>
+    environment.runtimeModules.has("ESNative")
+      ? evaluate(LOWERED_HEAP, getContext(environment, state, undefined))
+      : state[0];
   const runProof = (
     counter: Counter,
     first: number,
@@ -3213,6 +3237,7 @@ const searchStates = (
     try {
       return expandState(index, liveSuccessors, visitTaken);
     } catch (error) {
+      if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
       const failure = getSplitFailure(error, index);
       return failure instanceof TlaIncompleteSuccessorError
         ? reportIncompleteSuccessor(index, failure, liveSuccessors)
@@ -3288,15 +3313,13 @@ const searchStates = (
         runtime.generatedStates >= COUNTED_CLOCK_STATES &&
         hasStoredTime(states[index]);
       if (newStateCount > 0 && (isEarly || (isCounted && counterTries > 0))) {
-        const triesLeft = isEarly ? --clockCounterTries : --counterTries;
-        const counter = findFirstCounter(
-          states[index],
-          states.length - newStateCount,
-          triesLeft === 0,
-        );
-        if (counter !== undefined) {
+        if (isEarly) clockCounterTries--;
+        else counterTries--;
+        const found = findFirstCounter(states[index], states.length - newStateCount);
+        if (found !== undefined) {
           if (isEarly) clockCounterTries = 0;
           else counterTries = 0;
+          const counter = found.counter;
           const proof = proveEndlessCounter(counter, index + 1);
           if (proof.kind === "proved" && proof.fault !== undefined) {
             return replayCounterFault(index + 1, proof.fault);
@@ -3304,7 +3327,7 @@ const searchStates = (
           if (proof.kind === "proved") {
             options.onProgress?.({
               kind: "endless-counter",
-              name: getCounterName(states[index], counter),
+              name: getCounterName(getHeap(found.before), getHeap(found.after)),
               isCountingUp: counter.step > 0,
             });
             return createResult("success");
