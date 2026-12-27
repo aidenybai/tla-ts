@@ -1,3 +1,4 @@
+import { CLOCK_EQUALITY_ASSERT } from "./clock";
 import {
   type DefinitionPatch,
   type GeneratedDefinition,
@@ -81,7 +82,7 @@ const DEFINITIONS = [
       wy == "host" \\notin DOMAIN y
   IN UnitsDiffer(LeadUnits(x), LeadUnits(y), wx, wy) \\/ UnitsDiffer(TrailUnits(x), TrailUnits(y), wx, wy)`,
   `RandomEqual(x, y) ==
-  CASE ClockIn(<<x, y>>) -> HostValueStop(<<x, y>>)
+  CASE ClockIn(<<x, y>>) -> ${CLOCK_EQUALITY_ASSERT}
     [] x.type # y.type -> FALSE
     [] x = y /\\ ~StackIn(<<x>>) -> TRUE
     [] x.type = "string" /\\ RandomDistinct(x, y) -> FALSE
