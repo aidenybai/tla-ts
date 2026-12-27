@@ -1561,7 +1561,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         objectClass === "typedArray"
           ? key !== "length"
           : objectClass !== "string" && GET_EXOTIC.has(objectClass);
-      if (isExotic || (objectClass === "error" && key === "message")) {
+      const hasHostMessage =
+        objectClass === "error" &&
+        key === "message" &&
+        getField(heap().getSlots(current.id), FIELDS.hostMessage) !== undefined;
+      if (isExotic || hasHostMessage) {
         return crossing("GetV", ["state", "n", "n", "n"], [STATE, current, key, receiver]);
       }
       const descriptor =
