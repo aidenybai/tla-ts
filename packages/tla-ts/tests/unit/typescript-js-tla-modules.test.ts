@@ -4668,6 +4668,61 @@ log.push("request" in module5, "isMainThread" in module13, new Set(log).size);`,
   });
 });
 
+describe("shares the global object's classes with Node's modules", () => {
+  it.each([
+    ["buffer", "Blob,File,atob,btoa"],
+    ["crypto", "crypto=webcrypto"],
+    ["http", "MessageEvent"],
+    ["perf_hooks", "performance"],
+    ["timers", "setTimeout,clearTimeout"],
+    ["url", "URL,URLSearchParams"],
+    ["util", "TextDecoder"],
+    ["worker_threads", "MessageChannel"],
+  ])("reads Node's object from node:%s after a program replaces the global", async (id, shared) => {
+    const pairs = shared.split(",").map((pair) => pair.split("="));
+    const files = {
+      "main.js": getMain(
+        `${pairs.map((pair) => `const saved_${pair[0]} = globalThis.${pair[0]};`).join("\n")}
+const log = [${pairs.map((pair) => `require("node:${id}").${pair.at(-1)} === globalThis.${pair[0]}`).join(", ")}];
+${pairs.map((pair) => `Object.defineProperty(globalThis, "${pair[0]}", { value: class {}, configurable: true });`).join("\n")}
+log.push(${pairs.map((pair) => `require("node:${id}").${pair.at(-1)} === saved_${pair[0]}`).join(", ")});`,
+        [...pairs, ...pairs].map(() => "true").join(),
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("reads Node's object from a module that loads before the global changes", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import url from "node:url";
+import { TextDecoder as Decoder } from "node:util";
+const { URL } = globalThis;
+globalThis.URL = class {};
+const log = [url.URL === URL, url.URL === globalThis.URL, Decoder === TextDecoder];`,
+        "true,false,true",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("throws the global atob's error from node:buffer", async () => {
+    const files = {
+      "main.js": getMain(
+        `const { atob, btoa } = require("node:buffer");
+const getError = (run) => { try { return run(); } catch (error) { return error.name + error.code; } };
+const log = [atob(" Y W J j "), btoa("abc"), getError(() => atob("a")), getError(() => btoa("\\u0100"))];`,
+        "abc,YWJj,InvalidCharacterError5,InvalidCharacterError5",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+});
+
 describe("reads the prototype of Node's http.ServerResponse", () => {
   const PROTOTYPE = "http.ServerResponse.prototype";
 
