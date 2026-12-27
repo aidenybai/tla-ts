@@ -4440,6 +4440,116 @@ log.push("promise");`,
   });
 });
 
+describe("reads the prototype of Node's http.ServerResponse", () => {
+  const PROTOTYPE = "http.ServerResponse.prototype";
+
+  it("reads each method that Node's prototype has as one function", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import { ServerResponse } from "node:http";
+const log = [];
+const { prototype } = ServerResponse;
+for (const name of ["appendHeader", "end", "setHeader", "write", "writeHead"])
+  log.push(typeof prototype[name], prototype[name] === ServerResponse.prototype[name]);
+log.push(prototype.end === prototype.write, prototype === ServerResponse.prototype);`,
+        `${"function,true,".repeat(5)}false,true`,
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each([
+    ["a method", "response.setHeader('a', 'b')", `${PROTOTYPE}.setHeader`],
+    ["a method's length", "response.setHeader.length", `${PROTOTYPE}.setHeader`],
+    ["bind", "response.setHeader.bind({})", `${PROTOTYPE}.setHeader`],
+    ["an accessor", "response.headersSent", PROTOTYPE],
+    ["a value", "response.statusCode", PROTOTYPE],
+    ["the constructor", "response.constructor", PROTOTYPE],
+    ["an inherited method", "response.on", PROTOTYPE],
+    ["a missing name", "response.missing", PROTOTYPE],
+    ["in", "'end' in response", PROTOTYPE],
+    ["Object.keys", "Object.keys(response)", PROTOTYPE],
+    ["Object.getPrototypeOf", "Object.getPrototypeOf(response)", PROTOTYPE],
+    ["a new property", "response.status = () => {}", PROTOTYPE],
+    ["a new property of an heir", "Object.create(response).status = 1", PROTOTYPE],
+    ["new", "new ServerResponse({})", "http.ServerResponse"],
+    ["instanceof", "({}) instanceof ServerResponse", "http.ServerResponse"],
+  ])("stops at %s", async (_name, use, stop) => {
+    const result = await checkModules({
+      "main.js": `import { ServerResponse } from "node:http";\nconst response = ServerResponse.prototype;\n${use};`,
+    });
+    expect(result.message).toContain(
+      `tla-ts can't run Node's ${stop}, which reads or changes the host`,
+    );
+  });
+
+  it.each([
+    [
+      "compresses the body that a middleware wraps",
+      'response.setHeader("content-encoding", "gzip");',
+      0,
+    ],
+    ["finds a middleware that forgets a header", "", 1],
+  ])("%s", async (_name, header, exit) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import { EventEmitter } from "node:events";
+import http from "node:http";
+import { createGzip, gunzipSync } from "node:zlib";
+const canAppend = typeof http.ServerResponse.prototype.appendHeader === "function";
+class Response extends EventEmitter {
+  headers = new Map();
+  chunks = [];
+  setHeader(name, value) {
+    this.headers.set(name, value);
+  }
+  writeHead() {
+    this.sent = [...this.headers].join(";");
+  }
+  write(chunk) {
+    this.chunks.push(chunk);
+    return true;
+  }
+  end() {
+    this.emit("finish");
+  }
+}
+const compress = (response) => {
+  const { writeHead, write, end } = response;
+  let stream;
+  response.writeHead = () => {
+    ${header}
+    stream = createGzip();
+    stream.on("data", (chunk) => write.call(response, chunk));
+    stream.on("end", () => end.call(response));
+    writeHead.call(response);
+  };
+  response.end = (text) => {
+    response.writeHead();
+    stream.end(text);
+  };
+};
+const response = new Response();
+const finished = new Promise((resolve) => response.on("finish", resolve));
+compress(response);
+response.setHeader("content-type", "text/plain");
+response.end("hello ".repeat(9));
+await finished;
+const log = [canAppend, response.sent, gunzipSync(Buffer.concat(response.chunks)).length];`,
+        "true,content-type,text/plain;content-encoding,gzip,54",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([
+      exit,
+      exit === 0 ? undefined : expect.stringContaining(THREW),
+    ]);
+  });
+});
+
 describe("runs Node's zlib module on a port of zlib", () => {
   const SHOW = `const show = (run) => {
   try {

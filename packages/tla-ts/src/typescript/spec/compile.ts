@@ -4137,6 +4137,28 @@ const IS_TTY = `isatty: function isatty(fd) {
   return (fd === 0 ? process.stdin : fd === 1 ? process.stdout : process.stderr).isTTY === true;
 }`;
 
+const getReader = (target: string, values: string, stop: string) =>
+  `new Proxy(${target}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: (_target, key) => (Object.hasOwn(${values}, key) ? ${values}[key] : ${stop}())` : `${trap}: ${stop}`)).join(", ")} })`;
+
+const RESPONSE = "http.ServerResponse";
+
+// A program can read the methods of the response's prototype, as on-headers does, and stops where it calls one.
+const getResponseMethods = () => {
+  const http = process.getBuiltinModule("node:http");
+  const names = Object.entries({
+    ...Object.getOwnPropertyDescriptors(http.OutgoingMessage.prototype),
+    ...Object.getOwnPropertyDescriptors(http.ServerResponse.prototype),
+  }).flatMap((entry) =>
+    entry[0] !== "constructor" && typeof entry[1].value === "function" ? [entry[0]] : [],
+  );
+  return `const methodNames = ${JSON.stringify(names)};
+const responseMethods = {};
+for (let index = 0; index < methodNames.length; index++)
+  responseMethods[methodNames[index]] = stub("${RESPONSE}.prototype." + methodNames[index], function () {});
+const stopResponse = () => process.getBuiltinModule("tla-ts:host:${RESPONSE}.prototype");
+`;
+};
+
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
@@ -4146,6 +4168,12 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
     if (id === "tty" && key === "isatty") return { key, text: IS_TTY };
     const value: unknown = Reflect.get(host, key);
     const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
+    if (`${id}.${key}` === RESPONSE) {
+      return {
+        key,
+        text: `${key}: ${stub}, function () {}, ${getReader("{}", "responseMethods", "stopResponse")})`,
+      };
+    }
     return {
       key,
       text:
@@ -4179,9 +4207,9 @@ const stub = (name, target, prototype) => {
   const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
   return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: prototype === undefined ? stop : (_target, key) => (key === "prototype" ? prototype : stop())` : `${trap}: stop`)).join(", ")} });
 };
-const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
+${id === "http" ? getResponseMethods() : ""}const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
 const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
-module.exports = new Proxy(${typeof host === "function" ? "function () {}" : "{}"}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? "get: (_target, key) => (Object.hasOwn(values, key) ? values[key] : stop())" : `${trap}: stop`)).join(", ")} });
+module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};
 `,
   };
 };
