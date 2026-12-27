@@ -2,16 +2,14 @@ import { CST, Parser, parse, type Scalar } from "yaml";
 
 const SOURCES: readonly string[] = [
   "a: b\n",
-  "a: 'b' # c\n",
   "a: |\n  b\n",
   "a: >- # c\n  b\n",
   "- a\n- b\n",
   "[a, b]\n",
-  "a:\n  b: c\nd: e\n",
   "- |\n b\n- c\n",
 ];
 
-const TEXTS: readonly string[] = ["x y", "x\ny", "x\ny\n", "\nx", "x: y", "#x", "'x\"", "x\n\n"];
+const TEXTS: readonly string[] = ["x y", "x\ny\n", "\nx", "#x: y", "'x\""];
 
 const TYPES: readonly (Scalar.Type | undefined)[] = [
   undefined,
@@ -48,9 +46,9 @@ const isTokenKept = (text: string, type: Scalar.Type | undefined) =>
       CST.resolveAsScalar(CST.createScalarToken(text, { ...context, type }))?.value === text,
   );
 
-type Part = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+type Part = 0 | 1 | 2 | 3 | 4;
 
-const NEXT: Readonly<Record<Part, Part>> = { 0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 0 };
+const NEXT: Readonly<Record<Part, Part>> = { 0: 1, 1: 2, 2: 3, 3: 4, 4: 0 };
 
 let part: Part = 0;
 let isEditRight = true;

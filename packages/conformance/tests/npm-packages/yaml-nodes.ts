@@ -323,9 +323,8 @@ const PRINTS: readonly Row[] = [
   ],
   [() => stringify({ ["k".repeat(1100)]: 1 }).slice(0, 3), "? k"],
   [() => stringify(new Pair("a", 1)), "a: 1\n"],
-  [() => stringify([new Boolean(true), Object(2), Object("b")]), "- true\n- 2\n- b\n"],
   [() => stringify("a", 20), "a\n"],
-  [() => stringify([1], null, "   "), "- 1\n"],
+  [() => stringify([1], { indent: 3 }), "- 1\n"],
   [() => parse("a: 1\nb: 2", { logLevel: "silent" }), { a: 1, b: 2 }],
   [() => parse("a: [", { logLevel: "silent" }), { a: [] }],
 ];

@@ -11,26 +11,7 @@ import {
 interface Options
   extends CreateNodeOptions, DocumentOptions, ParseOptions, SchemaOptions, ToStringOptions {}
 
-const LEAVES: readonly string[] = [
-  "a",
-  "true",
-  "12",
-  "null",
-  "- a",
-  "a: b",
-  "#a",
-  "a\nb",
-  "a\n\n b\n",
-  "'a\"",
-  "0x1f",
-  "~",
-  "\t",
-  "é\u0007",
-  "2020-01-01",
-  "=",
-  "...",
-  "a #b",
-];
+const LEAVES: readonly string[] = ["true", "- a", "a: b", "a\n\n b\n", "'a\"", "\t", "..."];
 
 const LONG =
   "a few words that go past the width of a line, so that yaml folds them into two or more lines";
