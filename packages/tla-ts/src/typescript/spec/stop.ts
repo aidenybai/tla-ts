@@ -163,7 +163,7 @@ export const getGoalKey = async (goal: StopGoal) =>
           ? (await import("./zlib-facade")).getZlibText()
           : goal === "brotliDecoder"
             ? (await import("./brotli")).getBrotliDecoderText()
-            : library === "brotliEncoder"
+            : goal === "brotliEncoder"
               ? (await import("./brotli")).getBrotliEncoderText()
               : "",
     ],
