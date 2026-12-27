@@ -4580,6 +4580,36 @@ log.push(view[0], buffer.transfer().byteLength);`,
     expect([result.node, result.message]).toEqual([0, undefined]);
   });
 
+  it.each([
+    ["runs writes past", "view[3] = 100;", undefined],
+    [
+      "stops at a write that is undone in",
+      "Atomics.add(view, 1, 1);\nAtomics.sub(view, 1, 1);",
+      "Node's zlib input that changes before its callback",
+    ],
+  ])("%s the input of a pending call in a SharedArrayBuffer", async (_name, text, stop) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import { gzip, gunzipSync } from "node:zlib";
+const log = [];
+const { promise, resolve } = Promise.withResolvers();
+const view = new Uint8Array(new SharedArrayBuffer(4));
+view.set([97, 98, 99]);
+gzip(view.subarray(0, 3), (_error, packed) => {
+  view[1] = 122;
+  resolve(gunzipSync(packed).toString());
+});
+${text}
+log.push(await promise, view[1]);`,
+        "abc,122",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect(result.node).toBe(0);
+    expect(result.message).toEqual(stop === undefined ? undefined : expect.stringContaining(stop));
+  });
+
   it("leaves zlib out of a program that imports it and doesn't use it", async () => {
     const result = await checkModules(
       { "main.js": 'import { gzip } from "node:zlib";\nexport const isUnused = () => gzip;' },
