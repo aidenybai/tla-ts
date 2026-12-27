@@ -1,3 +1,5 @@
+import { TlaError } from "../../errors";
+import { HOST_BUILTINS } from "./host-builtins";
 import type { Library, OwnedProperty } from "./library";
 import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
@@ -129,12 +131,22 @@ const isConstructor = (value: unknown) => {
   }
 };
 
-const getHostProperty = (
-  owner: string,
+interface HostProperty {
+  type: string;
+  value: unknown;
+  isConstructor: boolean;
+  isAccessor: boolean;
+  isRead: boolean;
+  isWritable: boolean;
+  isEnumerable: boolean;
+  isConfigurable: boolean;
+}
+
+const readHostProperty = (
   name: string,
   descriptor: PropertyDescriptor | undefined,
   host: object | undefined,
-) => {
+): HostProperty | undefined => {
   if (descriptor === undefined) return undefined;
   const isAccessor = !("value" in descriptor);
   const value: unknown = !isAccessor
@@ -142,8 +154,23 @@ const getHostProperty = (
     : host === undefined
       ? undefined
       : Reflect.get(host, name);
+  return {
+    type: typeof value,
+    value,
+    isConstructor: isConstructor(value),
+    isAccessor,
+    isRead: host !== undefined,
+    isWritable: descriptor.writable === true,
+    isEnumerable: descriptor.enumerable === true,
+    isConfigurable: descriptor.configurable === true,
+  };
+};
+
+const getPropertyRecord = (owner: string, name: string, property: HostProperty | undefined) => {
+  if (property === undefined) return undefined;
+  const value = property.value;
   const primitive =
-    value === undefined
+    property.type === "undefined"
       ? "Undefined"
       : value === null
         ? "Null"
@@ -157,21 +184,104 @@ const getHostProperty = (
               ? `Str(N(${JSON.stringify(value)}))`
               : undefined;
   const kind =
-    (MODELED_GLOBALS.has(name) && host !== undefined) ||
+    (MODELED_GLOBALS.has(name) && property.isRead) ||
     (owner === "Error" && name === "captureStackTrace")
       ? name
-      : isAccessor && host === undefined
+      : property.isAccessor && !property.isRead
         ? "accessor"
-        : typeof value === "function" || (typeof value === "object" && value !== null)
-          ? typeof value
-          : value === undefined && isAccessor
+        : property.type === "function" || (property.type === "object" && value !== null)
+          ? property.type
+          : property.type === "undefined" && property.isAccessor
             ? "undefined"
             : primitive !== undefined
               ? "value"
               : undefined;
   return kind === undefined
     ? undefined
-    : `[owner |-> "${owner}", name |-> N("${name}"), kind |-> "${kind}", value |-> ${primitive ?? "Undefined"}, isConstructor |-> ${getBoolean(isConstructor(value))}, isQuiet |-> ${getBoolean(owner === "GlobalObject" && QUIET_CONSTRUCTORS.has(name))}, isAccessor |-> ${getBoolean(isAccessor)}, writable |-> ${getBoolean(descriptor.writable === true)}, enumerable |-> ${getBoolean(descriptor.enumerable === true)}, configurable |-> ${getBoolean(descriptor.configurable === true)}]`;
+    : `[owner |-> "${owner}", name |-> N("${name}"), kind |-> "${kind}", value |-> ${primitive ?? "Undefined"}, isConstructor |-> ${getBoolean(property.isConstructor)}, isQuiet |-> ${getBoolean(owner === "GlobalObject" && QUIET_CONSTRUCTORS.has(name))}, isAccessor |-> ${getBoolean(property.isAccessor)}, writable |-> ${getBoolean(property.isWritable)}, enumerable |-> ${getBoolean(property.isEnumerable)}, configurable |-> ${getBoolean(property.isConfigurable)}]`;
+};
+
+// Node warns where code reads localStorage without --localstorage-file.
+const UNREAD_GLOBAL = "localStorage";
+
+const COMMON_JS_NAMES = ["exports", "require", "module", "__filename", "__dirname"];
+
+export const hasNodeFlags = () =>
+  Boolean(process.env.NODE_OPTIONS) ||
+  process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument));
+
+export const getOwnGlobals = (): HostGlobal[] => {
+  // A Node worker lists the globals V8 adds behind flags, such as WebAssembly, before Node's own.
+  const mainGlobals: unknown = Reflect.get(
+    Object(process.getBuiltinModule("node:worker_threads").workerData),
+    "mainGlobals",
+  );
+  const names: string[] = Array.isArray(mainGlobals)
+    ? mainGlobals
+    : Object.getOwnPropertyNames(globalThis);
+  return names.map((name) => ({
+    name,
+    // Node loads undici to describe FormData, so only a program that names a global reads it.
+    get record() {
+      return getPropertyRecord(
+        "GlobalObject",
+        name,
+        readHostProperty(
+          name,
+          Object.getOwnPropertyDescriptor(globalThis, name),
+          name === UNREAD_GLOBAL ? undefined : globalThis,
+        ),
+      );
+    },
+  }));
+};
+
+const GLOBALS_READER = `
+const isConstructor = (value) => {
+  if (typeof value !== "function") return false;
+  try {
+    Reflect.construct(String, [], value);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const properties = Object.getOwnPropertyNames(globalThis).map((name) => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+  const isAccessor = !("value" in descriptor);
+  const isRead = name !== "${UNREAD_GLOBAL}";
+  const value = isAccessor ? (isRead ? globalThis[name] : undefined) : descriptor.value;
+  return [name, {
+    type: typeof value,
+    value: Object(value) === value || typeof value === "symbol" ? undefined : value,
+    isConstructor: isConstructor(value),
+    isAccessor,
+    isRead,
+    isWritable: descriptor.writable === true,
+    isEnumerable: descriptor.enumerable === true,
+    isConfigurable: descriptor.configurable === true,
+  }];
+});
+process.getBuiltinModule("node:worker_threads").parentPort.postMessage(properties);`;
+
+export const readNewGlobals = async (order: readonly string[]): Promise<HostGlobal[]> => {
+  const threads = process.getBuiltinModule("node:worker_threads");
+  const worker = new threads.Worker(GLOBALS_READER, { eval: true, stdout: true, stderr: true });
+  const read = await new Promise<Map<string, HostProperty>>((resolve, reject) => {
+    worker.once("message", (properties: [string, HostProperty][]) => resolve(new Map(properties)));
+    worker.once("error", reject);
+    worker.once("exit", (code) =>
+      reject(new TlaError(`the thread that reads Node's globals exited with code ${code}`)),
+    );
+  });
+  await worker.terminate();
+  for (const name of COMMON_JS_NAMES) read.delete(name);
+  return [...new Set([...order, ...read.keys()])].flatMap((name) => {
+    const property = read.get(name);
+    return property === undefined
+      ? []
+      : [{ name, record: getPropertyRecord("GlobalObject", name, property) }];
+  });
 };
 
 export interface RealmQuery {
@@ -243,7 +353,10 @@ export const isRejectedZone = (scriptGlobal: object, name: string) => {
   return result;
 };
 
-export const recordHostRealm = (query: RealmQuery): HostRealm => {
+export const recordHostRealm = (
+  query: RealmQuery,
+  globals: readonly HostGlobal[] = getOwnGlobals(),
+): HostRealm => {
   const scriptGlobal: object = process.getBuiltinModule("node:vm").runInNewContext("globalThis");
   const getHostObject = (owner: string): object | undefined => {
     if (owner === "GlobalObject") return scriptGlobal;
@@ -270,22 +383,12 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       .filter((property) => property.owner === "GlobalObject")
       .map((property) => property.key),
     "setTimeout",
-    "exports",
-    "require",
-    "module",
-    "__filename",
-    "__dirname",
+    ...COMMON_JS_NAMES,
   ]);
   const getHostOnlyGlobals = (names: string[]) =>
     [...names, ...HOST_TIMERS].filter((name) => !realmGlobals.has(name));
-  // A Node worker lists the globals V8 adds behind flags, such as WebAssembly, before Node's own.
-  const mainGlobals: unknown = Reflect.get(
-    Object(process.getBuiltinModule("node:worker_threads").workerData),
-    "mainGlobals",
-  );
-  const moduleGlobalNames: string[] = Array.isArray(mainGlobals)
-    ? mainGlobals
-    : Object.getOwnPropertyNames(globalThis);
+  const moduleGlobalNames = globals.map((global) => global.name);
+  const globalsByName = new Map(globals.map((global) => [global.name, global]));
   const known = new Set(query.keys);
   const symbols = query.symbols;
   const localeCache = new Map<string, HostLocale | undefined>();
@@ -294,9 +397,9 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
     if (localeCache.has(tag)) return localeCache.get(tag);
     const canonical = (() => {
       try {
-        return Intl.getCanonicalLocales(tag)[0];
+        return HOST_BUILTINS.Intl.getCanonicalLocales(tag)[0];
       } catch (error) {
-        if (!(error instanceof RangeError)) throw error;
+        if (!(error instanceof HOST_BUILTINS.RangeError)) throw error;
         return undefined;
       }
     })();
@@ -307,7 +410,7 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
     const getSupported = (localeMatcher: string) =>
       LOCALE_SERVICES.filter((service) => {
         const supported: unknown = Reflect.apply(
-          Reflect.get(Reflect.get(Intl, service), "supportedLocalesOf"),
+          Reflect.get(Reflect.get(HOST_BUILTINS.Intl, service), "supportedLocalesOf"),
           undefined,
           [tag, { localeMatcher }],
         );
@@ -327,7 +430,8 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
     return result;
   };
   let cachedDefaults: Intl.ResolvedDateTimeFormatOptions | undefined;
-  const getDefaults = () => (cachedDefaults ??= new Intl.DateTimeFormat().resolvedOptions());
+  const getDefaults = () =>
+    (cachedDefaults ??= new HOST_BUILTINS.Intl.DateTimeFormat().resolvedOptions());
   let cachedScriptGlobals: HostRealm["scriptGlobals"] | undefined;
   let cachedBuiltInProperties: HostRealm["builtInProperties"] | undefined;
   let cachedZoneName: string | undefined;
@@ -339,11 +443,14 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
         (name) => ({
           name,
           get record() {
-            return getHostProperty(
+            return getPropertyRecord(
               "GlobalObject",
               name,
-              Object.getOwnPropertyDescriptor(scriptGlobal, name),
-              undefined,
+              readHostProperty(
+                name,
+                Object.getOwnPropertyDescriptor(scriptGlobal, name),
+                undefined,
+              ),
             );
           },
         }),
@@ -351,19 +458,9 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       return cachedScriptGlobals;
     },
     moduleGlobalNames,
-    moduleGlobals: getHostOnlyGlobals(moduleGlobalNames).map((name) => ({
-      name,
-      // Node loads undici to describe FormData, so only a program that names a global reads it.
-      get record() {
-        // Node warns where code reads localStorage without --localstorage-file.
-        return getHostProperty(
-          "GlobalObject",
-          name,
-          Object.getOwnPropertyDescriptor(globalThis, name),
-          name === "localStorage" ? undefined : globalThis,
-        );
-      },
-    })),
+    moduleGlobals: getHostOnlyGlobals(moduleGlobalNames).map(
+      (name) => globalsByName.get(name) ?? { name, record: undefined },
+    ),
     get builtInProperties() {
       cachedBuiltInProperties ??= [
         ...new Set(query.properties.map((property) => property.owner)),
@@ -376,11 +473,10 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
               .map((key) => ({
                 owner,
                 key,
-                record: getHostProperty(
+                record: getPropertyRecord(
                   owner,
                   key,
-                  Object.getOwnPropertyDescriptor(object, key),
-                  undefined,
+                  readHostProperty(key, Object.getOwnPropertyDescriptor(object, key), undefined),
                 ),
               }));
       });
@@ -414,10 +510,10 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       return getDefaults().timeZone;
     },
     get zoneName() {
-      cachedZoneName ??= / \(.*\)$/.exec(new Date(0).toString())?.[0] ?? "";
+      cachedZoneName ??= / \(.*\)$/.exec(new HOST_BUILTINS.Date(0).toString())?.[0] ?? "";
       return cachedZoneName;
     },
-    parseDate: (text) => Date.parse(text),
+    parseDate: (text) => HOST_BUILTINS.Date.parse(text),
     isRejectedZone: hasHostTemporalZonedDateTime(scriptGlobal)
       ? (name) => isRejectedZone(scriptGlobal, name)
       : undefined,
