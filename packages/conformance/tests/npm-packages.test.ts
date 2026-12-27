@@ -33,6 +33,7 @@ describe.concurrent("npm packages", () => {
     ["ajv-reading.ts", 24],
     ["cron-parser-schedule.ts", 7],
     ["date-fns-months.ts", 10],
+    ["decimal-methods.ts", 30],
     ["decimal-tenths.ts", 11],
     ["decimal-total.ts", 11],
     ["eventemitter3-emitter.ts", 14],
@@ -62,6 +63,7 @@ describe.concurrent("npm packages", () => {
     ["zustand-volume.ts", 23],
   ])("checks every state of %s", async (file, states) => {
     const result = await checkNpmFile(DIRECTORY, file);
+    expect(result.stdout).not.toContain("tla-ts calls no");
     expect(result.stdout).toContain("Model checking completed. No error has been found.");
     expect(result.stdout).toContain(` ${states} distinct states found, 0 states left on queue.`);
     expect(result.exit).toBe(0);
@@ -110,6 +112,7 @@ describe.concurrent("npm packages", () => {
     ["cron-parser-schedule.ts", 79],
     ["date-fns-months.ts", 44],
     ["date-fns-units.ts", 49],
+    ["decimal-methods.ts", 229],
     ["decimal-tenths.ts", 22],
     ["decimal-total.ts", 22],
     ["eventemitter3-emitter.ts", 305],
@@ -124,8 +127,8 @@ describe.concurrent("npm packages", () => {
     ["path-to-regexp-routes.ts", 49],
     ["qs-filters.ts", 22],
     ["qs-options.ts", 130],
-    ["semver-releases.ts", 22],
     ["semver-exports.ts", 49],
+    ["semver-releases.ts", 22],
     ["superjson-map.ts", 22],
     ["superjson-url.ts", 22],
     ["superjson-values.ts", 39],
