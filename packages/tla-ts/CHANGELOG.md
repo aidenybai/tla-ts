@@ -1,5 +1,34 @@
 # tla-ts
 
+## 0.0.30
+
+### Patch Changes
+
+- 86e5fcc: Takes each way where a `switch`, `includes`, `indexOf`, `lastIndexOf`, `Object.is`, a `Map` or a `Set` compares a time from `Date.now()` or `performance.now()`.
+- 1eab62a: Counts the same comparisons as TLC under `-coverage` when `\cup`, `\cap`, `\` or a product reads a filter over a set that mixes tuples with functions.
+- 9ca384b: Runs `gzip`, `gunzip`, `deflate`, `inflate`, `unzip` and the CRCs of Node's `zlib`, at once, with callbacks and as streams. Two of zlib's calls that are pending together stop, because Node can finish them in either order. Brotli, Zstandard and ZIP archives still stop. This needs Node 26. Before 26.14, `reset()` stops, because it works differently there. A Node built on the system's zlib stops too, because its compressed bytes can differ. On Node 22 and 24, `zlib` stops as before.
+- 6f56f71: Ends a check of a throttle, a rate limiter or a step that times itself. Before, each step made a new state whose times an earlier state already allowed, so the check never ended. A check of any model that stores a time from `Date.now()` or `performance.now()` can now report fewer states.
+- a715146: Ends a check early again where a counter that nothing reads is 2^30 or more, such as `store.count++` from 3000000000. A counter within 500,000 of 2^53 doesn't end the check early, as `++` stops changing it there.
+
+## 0.0.29
+
+### Patch Changes
+
+- ffac9cc: Matches TLC where an action generates more successors than `-maxSetSize` allows, or leaves a variable unassigned in one of them: the error, the state counts and the `-coverage` counts are now the same.
+- 4de9f3c: Searches a `Buffer` from an offset such as 1.7 where Node does, so `Buffer.from("abcabc").indexOf("b", 1.7)` is 1. An end of `Infinity` stops, because Node's result depends on the processor.
+- e8e4651: Prints a record's fields in TLC's order when `PrintT` or `TLCFP` reads a filter that TLC has already evaluated, such as after `Cardinality(W) = 0`.
+- 294ad3a: Counts an initial state that leaves a variable unassigned in the `-coverage` of `Init`, as TLC does under `-dfid`, `-simulate` and `-generate`.
+- deaa74a: Skips an exported function whose loop never ends when you check several files, as it does for one file. Before, `tla-ts loop.ts other.ts` stopped `loop.ts` with a `TlaEndlessLoopError` and checked none of its functions.
+- 48c1eda: Counts what `IsFiniteSet` draws from a `SUBSET` whose base fails, as TLC does with `-coverage`.
+- 48c1eda: Counts the comparisons of tuples with functions in a product or a function over a filtered set, as TLC does with `-coverage`.
+- 412ad4f: Names the Node release to use when a check stops at a built-in module that a newer Node runs. On Node 24, `Buffer`, `util`, `stream` and `crypto` stop with a message that ends in, for example, "(use Node 26.11 or later)".
+- b25f97c: Prints a record's fields in TLC's order after a filter such as `{x \in ({r} \X {1, 2}) \X {1} : P(x)}` reads the record from a product inside a product.
+- cbc2135: Runs `Buffer` as the Node 26 release that runs tla-ts does. Before 26.15, base64 and hex text with a character above U+00FF decodes to other bytes, and before 26.11, a UTF-16 search from an odd offset starts one byte earlier. On 26.0.0, `indexOf`, `lastIndexOf` and `includes` stop. On Node 22 and 24, any use of `Buffer` stops with an error that names it. Before, common calls on Node 22 gave wrong results.
+- 5904582: Stops passing a program wrongly when a number grows for ever and an invariant such as `count + 1 - 1 === count` fails only once the number is large enough to round. A comparison of two copies of a growing number now ends the shortcut that skipped those states, so such a program may stop at a limit where it passed before.
+- 6f8073c: A project that turns `strictNullChecks` off no longer fails `-checkTypes` for code that TypeScript accepts, such as a function that returns `null` as a `number`. The flag prints a note and checks no type of the program. A run without the flag no longer compares its return types.
+- 1d559d3: Counts lazy functions as TLC does when an initial state fails under `-dfid` with `-coverage`, and reports an incomplete initial state that follows the failing one.
+- ccbeebc: Stops by name at `util.getSystemErrorMap` and `util.getSystemErrorMessage`. Before, tla-ts reported a `TypeError` that Node doesn't throw.
+
 ## 0.0.28
 
 ### Patch Changes

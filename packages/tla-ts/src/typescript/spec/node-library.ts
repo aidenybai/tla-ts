@@ -58,6 +58,7 @@ const SOURCE_IDS = [
   "internal/validators",
   ...STREAM_SOURCE_IDS,
   ...CRYPTO_SOURCE_IDS,
+  "zlib",
 ] as const;
 
 const EXPORTING_IDS = [
@@ -117,6 +118,7 @@ export interface NodeLibrary {
   exports: Record<NodeModuleId, NodeExport[]>;
   globals: string;
   crypto: NodeCrypto;
+  zlibConstants: Record<string, number>;
 }
 
 const isClass = (value: unknown) =>
@@ -178,6 +180,10 @@ const readCrypto = (): NodeCrypto => {
   return { hashes: host.getHashes(), constants: { ...host.constants } };
 };
 
+const readZlibConstants = (): Record<string, number> => ({
+  ...process.getBuiltinModule("node:zlib").constants,
+});
+
 const readGlobals = (): string =>
   process
     .getBuiltinModule("node:vm")
@@ -195,6 +201,8 @@ export interface NodeProcess {
   version: string;
   versions: Record<string, string | undefined>;
   keys: string[];
+  /** Whether Node compresses with its own zlib, not the system's. */
+  isZlibBundled: boolean;
 }
 
 interface MissingRequire {
@@ -244,6 +252,7 @@ const readProcess = (): NodeProcess => ({
   version: process.version,
   versions: process.versions,
   keys: listProcessKeys(),
+  isZlibBundled: process.config.variables.node_shared_zlib === false,
 });
 
 const NODE_LICENSE = `Node.js is licensed for use as follows:
@@ -276,6 +285,7 @@ const readLibrary = (throwSites: ThrowSites) => ({
   exports: Object.fromEntries(EXPORTING_IDS.map((id) => [id, readExports(id)])),
   globals: readGlobals(),
   crypto: readCrypto(),
+  zlibConstants: readZlibConstants(),
 });
 
 // Bun has none of the files of Node's library, and its modules export other names, so the build records Node's.
@@ -342,6 +352,9 @@ export const getExportNames = (id: NodeModuleId, system: ProgramSystem) =>
 
 // Bun hashes with BoringSSL, which has fewer hashes than the OpenSSL of Node and other constants.
 export const getNodeCrypto = (system: ProgramSystem) => getRecorded(system)?.crypto ?? readCrypto();
+
+export const getZlibConstants = (system: ProgramSystem) =>
+  getRecorded(system)?.zlibConstants ?? readZlibConstants();
 
 export const getThrowSites = (system: ProgramSystem) => getRecorded(system)?.throwSites;
 
