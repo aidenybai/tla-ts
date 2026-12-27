@@ -12618,6 +12618,7 @@ const search = (
         holdsStep: stepPositions.length > 0 ? compiled.liveStep : undefined,
         isShared: true,
         isLevelRead: false,
+        isIndexExact: !isImaged && check.view === undefined,
         isSame: isImaged ? isSame : () => true,
         setSource: () => {},
       },

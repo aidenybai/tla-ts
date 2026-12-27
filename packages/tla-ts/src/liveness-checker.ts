@@ -153,6 +153,8 @@ interface LiveEvaluation<State> {
   isShared: boolean;
   getCounted?: () => number;
   isLevelRead: boolean;
+  /** Whether every state with one index is the same state, so that the index decides what holds in it. */
+  isIndexExact: boolean;
   isSame: (left: State, right: State) => boolean;
   setSource: (source: LiveSource<State> | undefined) => void;
 }
@@ -694,6 +696,7 @@ export const createLivenessChecker = (
       isShared,
       getCounted: coverage && (() => coverage.costs.counted),
       isLevelRead: isFormulaImpure(formula, environment, "leveled"),
+      isIndexExact: false,
       isSame: isSameState,
       setSource: (source) => environment.runtime.setLivenessSource(source),
     },
@@ -1043,6 +1046,16 @@ export const createLiveGraph = <State>(
     return operands.every((operand) => operand !== undefined) ? operands.flat() : undefined;
   };
   const createRows = (count: number) => new Int8Array(count * stateAtoms.size).fill(-1);
+  const isIndexExact = evaluation.isIndexExact;
+  let stateRows = new Int8Array(0);
+  const getStateRows = (count: number) => {
+    if (count * stateAtoms.size > stateRows.length) {
+      const grown = createRows(Math.max(1024, 2 * count));
+      grown.set(stateRows);
+      stateRows = grown;
+    }
+    return stateRows;
+  };
   const createEdgeRows = (count: number) => new Int8Array(count * actionIds.size).fill(-1);
   const runCheck = (
     check: Check<State>,
@@ -1523,7 +1536,8 @@ export const createLiveGraph = <State>(
       actionBatches.push(results);
       for (let position = 0; position < nextStates.length; position++) {
         const successor = nextStates[position];
-        const successorRow = createRows(1);
+        const successorRow = isIndexExact ? getStateRows(successor.index + 1) : createRows(1);
+        const successorOffset = isIndexExact ? successor.index * stateAtoms.size : 0;
         checkAction(
           behavior,
           source,
@@ -1537,7 +1551,8 @@ export const createLiveGraph = <State>(
         );
         const isDone = behavior.isDone.data[successor.index] === 1;
         for (const next of tableauNode.successors) {
-          if (!isConsistent(behavior, next, source, successor.state, successorRow, 0)) continue;
+          if (!isConsistent(behavior, next, source, successor.state, successorRow, successorOffset))
+            continue;
           const existing = getNodeId(behavior, successor.index, next);
           if (existing !== undefined && hasSuccessor(existing)) continue;
           const target = existing ?? recordNode(behavior, successor.index, next);
@@ -1560,7 +1575,7 @@ export const createLiveGraph = <State>(
               { index: successor.index, state: successor.state, level: source.level + 1 },
               target,
               successorRow,
-              0,
+              successorOffset,
             );
           }
         }
@@ -1592,7 +1607,8 @@ export const createLiveGraph = <State>(
     try {
       for (let node = 0; node < tableau.nodes.length; node++) {
         for (let position = 0; position < set.length; position++) {
-          if (holdsNode(behavior, node, set[position].state, rows, position * atomCount)) {
+          const offset = (isIndexExact ? set[position].index : position) * atomCount;
+          if (holdsNode(behavior, node, set[position].state, rows, offset)) {
             consistency[node * set.length + position] = 1;
           }
         }
@@ -1651,7 +1667,7 @@ export const createLiveGraph = <State>(
               },
               target,
               rows,
-              position * atomCount,
+              (isIndexExact ? successor.index : position) * atomCount,
             );
           }
         }
@@ -2061,8 +2077,12 @@ export const createLiveGraph = <State>(
       // TLC's Worker keeps a step that Next takes back to the state at one level more than the state.
       const ownPosition =
         isLevelRead && ownSuccessor.state !== state ? set.length : set.indexOf(ownSuccessor);
-      const rows = createRows(ownPosition === set.length ? set.length + 1 : set.length);
-      const offset = ownPosition * stateAtoms.size;
+      let lastIndex = index;
+      for (const successor of set) lastIndex = Math.max(lastIndex, successor.index);
+      const rows = isIndexExact
+        ? getStateRows(lastIndex + 1)
+        : createRows(ownPosition === set.length ? set.length + 1 : set.length);
+      const offset = (isIndexExact ? index : ownPosition) * stateAtoms.size;
       const edges = createEdgeRows(set.length);
       for (const behavior of behaviors) {
         const actionCount = behavior.checks.actions.length;
