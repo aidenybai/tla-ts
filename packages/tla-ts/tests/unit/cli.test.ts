@@ -1937,7 +1937,13 @@ Inv == v[2] < 4
 `,
     );
     writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
-    const result = cli.runCliWith(directory, ["M.tla", "-noGenerateSpecTE", ...row.args]);
+    const result = cli.runCliWith(directory, [
+      "M.tla",
+      "-noGenerateSpecTE",
+      "-fp",
+      "0",
+      ...row.args,
+    ]);
     const lines = getSteadyLines(result.stdout);
     expect(result.status).toBe(12);
     expect(lines.slice(lines.indexOf("Error: Invariant Inv is violated."), -2)).toEqual([
