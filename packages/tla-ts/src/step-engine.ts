@@ -54,6 +54,7 @@ import {
   type Fragment,
   type NativePorts,
   type Slot,
+  toValue,
 } from "./step-engine/native-code";
 import { ConversionTable } from "./step-engine/conversion-table";
 import { STEP_ENGINE_MODE } from "./step-engine/mode";
@@ -603,6 +604,58 @@ const findDifference = (left: Value, right: Value, path: string): string => {
 
 const sharedEnginePrograms = new WeakMap<Environment, EngineProgram>();
 
+const getCompared = (
+  stepEngine: StepEngine,
+  name: string,
+  native: Value,
+  environment: Environment,
+  runTla: () => Value,
+) => {
+  addCount(counts.entries, `${name} compared`);
+  stepEngine.isComparing = true;
+  let tla: Value;
+  try {
+    tla = runTla();
+  } catch (error) {
+    if (!(error instanceof TlaError)) throw error;
+    throw new TlaStepEngineDifferenceError(
+      `The step engine's ${name} returns a value where JS.tla stops:\n${error.message}`,
+    );
+  } finally {
+    stepEngine.isComparing = false;
+  }
+  if (!isSameResult(native, tla, environment)) {
+    throw new TlaStepEngineDifferenceError(
+      `The step engine's ${name} differs from JS.tla's:\n${describeDifference(native, tla)}`,
+    );
+  }
+  return tla;
+};
+
+const TYPE_WALKS: [string, number, string][] = [
+  ["TabledIsOfType", 3, "IsOfType"],
+  ["TabledStrayText", 4, "StrayText"],
+];
+
+const runTypeWalk = (stepEngine: StepEngine, portName: string, args: Value[], context: Context) => {
+  const callerHeap = stepEngine.nativeDepth > 0 ? registers.nativeHeap : undefined;
+  const callerState = callerHeap?.state;
+  const result = runNative(
+    stepEngine,
+    getProgram(stepEngine, context),
+    args[0],
+    (natives) => {
+      const port = natives.ports.get(portName);
+      if (port === undefined) return NOT_COMPILED;
+      addCount(counts.entries, portName);
+      return port.run(STATE, fromTla(args[1]), ...args.slice(2));
+    },
+    toValue,
+  );
+  if (callerState !== undefined && callerState !== args[0]) callerHeap?.rebase(callerState);
+  return result;
+};
+
 const HOOKS: [string, number][] = [
   ["Program", 1],
   ["ProgramCallCode", 5],
@@ -651,25 +704,9 @@ export const createStepEngineRunModuleNode = (
       if (STEP_ENGINE_MODE === "on" || (STEP_ENGINE_MODE === "differential" && isNested)) {
         return native;
       }
-      addCount(counts.entries, "RunModuleNode compared");
-      stepEngine.isComparing = true;
-      let tla: Value;
-      try {
-        tla = replaced("RunModuleNode", args, context);
-      } catch (error) {
-        if (!(error instanceof TlaError)) throw error;
-        throw new TlaStepEngineDifferenceError(
-          `The step engine's RunModuleNode returns a value where JS.tla stops:\n${error.message}`,
-        );
-      } finally {
-        stepEngine.isComparing = false;
-      }
-      if (!isSameResult(native, tla, context.environment)) {
-        throw new TlaStepEngineDifferenceError(
-          `The step engine's RunModuleNode differs from JS.tla's:\n${describeDifference(native, tla)}`,
-        );
-      }
-      return tla;
+      return getCompared(stepEngine, "RunModuleNode", native, context.environment, () =>
+        replaced("RunModuleNode", args, context),
+      );
     },
     evaluateUnary: undefined,
     evaluateBinary: undefined,
@@ -723,10 +760,10 @@ export const createStepEngineOperators = (
       ]);
     }
   }
-  return [
+  const operators = [
     ...hooks.map((hook): [string, number, ConvertedStep | undefined] => [...hook, undefined]),
     ...convertedSteps,
-  ].map((hook, hookIndex) => {
+  ].map((hook, hookIndex): Builtin => {
     const isHookConverter = isConverter(hook[0]);
     const step = hook[2];
     return {
@@ -799,29 +836,38 @@ export const createStepEngineOperators = (
         }
         if (STEP_ENGINE_MODE === "on" || (STEP_ENGINE_MODE === "differential" && isNested))
           return native;
-        addCount(counts.entries, `${name} compared`);
-        stepEngine.isComparing = true;
-        let tla: Value;
-        try {
-          tla = callReplaced(name, args, context);
-        } catch (error) {
-          if (!(error instanceof TlaError)) throw error;
-          throw new TlaStepEngineDifferenceError(
-            `The step engine's ${name} returns a value where JS.tla stops:\n${error.message}`,
-          );
-        } finally {
-          stepEngine.isComparing = false;
-        }
-        if (!isSameResult(native, tla, context.environment)) {
-          throw new TlaStepEngineDifferenceError(
-            `The step engine's ${name} differs from JS.tla's:\n${describeDifference(native, tla)}`,
-          );
-        }
-        return tla;
+        return getCompared(stepEngine, name, native, context.environment, () =>
+          callReplaced(name, args, context),
+        );
       },
       evaluateUnary: undefined,
       evaluateBinary: undefined,
       isReplacedBodyAnalyzed: step !== undefined,
     };
   });
+  return [
+    ...operators,
+    ...TYPE_WALKS.map((walk): Builtin => ({
+      kind: "Builtin",
+      name: walk[0],
+      arity: walk[1],
+      evaluate: (args, context) => {
+        const native =
+          STEP_ENGINE_MODE === "off" || stepEngine.isComparing || context === undefined
+            ? undefined
+            : runTypeWalk(stepEngine, walk[2], args, context);
+        if (context === undefined || native === undefined) return replaced(walk[0], args, context);
+        return STEP_ENGINE_MODE === "on" ||
+          (STEP_ENGINE_MODE === "differential" && stepEngine.hookDepth > 0) ||
+          context.environment.callStack !== undefined
+          ? native
+          : getCompared(stepEngine, walk[0], native, context.environment, () =>
+              replaced(walk[0], args, context),
+            );
+      },
+      evaluateUnary: undefined,
+      evaluateBinary: undefined,
+      isReplacedBodyAnalyzed: false,
+    })),
+  ];
 };

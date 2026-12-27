@@ -270,6 +270,16 @@ describe("-checkTypes", () => {
     expect(result.stdout).toContain('whose next.value is \\"2\\", outside its return type List');
   });
 
+  it("passes a list of 20,000 items", () => {
+    const source = `${LIST}export const read = () => {
+  let list: unknown = null;
+  for (let count = 0; count < 20000; count++) list = { value: count, next: list };
+  return (list as List).value;
+};
+`;
+    expect(check(source, ["-checkTypes"]).status).toBe(0);
+  });
+
   const NEST = `export interface Nest<Item> { value: Item; next: Nest<Item[]> | null }
 const parse = (text: string): Nest<number> => JSON.parse(text);
 export const read = () => parse('{"value":1,"next":{"value":2,"next":null}}').value;

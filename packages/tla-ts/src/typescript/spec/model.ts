@@ -776,7 +776,8 @@ TabledTypes(t) == IF t.kind = "table" THEN t.types ELSE <<>>
 WrongPairs(s, v, t) ==
   LET types == TabledTypes(t)
   IN IF types = <<>> THEN {} ELSE RejectedPairs(s, types, ReachedWaves(s, types, TermPairs(s, v, TabledType(t), types), <<>>, {}), {})
-IsOfType(s, v, t) == IsOfTerm(s, v, TabledType(t), TabledTypes(t), WrongPairs(s, v, t))`,
+TabledIsOfType(s, v, t) == IsOfTerm(s, v, t.type, t.types, WrongPairs(s, v, t))
+IsOfType(s, v, t) == IF t.kind = "table" THEN TabledIsOfType(s, v, t) ELSE IsOfTerm(s, v, t, <<>>, {})`,
   ],
   [
     "StrayText",
@@ -817,7 +818,8 @@ StrayPart(s, todo, types, wrong, seen) ==
        [] OTHER -> whole
 \* The first part inside v, a value outside the type t, that keeps it there, or "" where that is the
 \* whole value. at is the path from the returned value to v.
-StrayText(s, v, t, at) == StrayPart(s, <<<<v, TabledType(t), at>>>>, TabledTypes(t), WrongPairs(s, v, t), {})`,
+TabledStrayText(s, v, t, at) == StrayPart(s, <<<<v, TabledType(t), at>>>>, TabledTypes(t), WrongPairs(s, v, t), {})
+StrayText(s, v, t, at) == TabledStrayText(s, v, t, at)`,
   ],
 ]);
 
