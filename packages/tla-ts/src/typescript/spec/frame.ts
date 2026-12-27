@@ -4873,7 +4873,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? `its parameter ${unlisted.name} is a union of ${kinds.slice(0, -1).join(", ")} and ${kinds.at(-1)}, whose values TLC can't compare`
       : `its parameter ${unlisted.name} takes values it can't list: ${isInfinite(listedText) ? getMessage(listedText) : ""}`;
   };
-  const isOmittable = (facts: ExportFacts, index: number) => {
+  const isLeftOut = (facts: ExportFacts, index: number) => {
     const parameter = facts.parameters[index];
     const kind = getUnlistedKind(parameter.type, parameter.node.type);
     return (
@@ -4881,12 +4881,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       checker.isOptionalParameter(parameter.node) &&
       !facts.guarded.has(parameter) &&
       kind !== UNTYPED_KIND &&
-      kind !== ANY_KIND
+      kind !== ANY_KIND &&
+      isInfinite(getListedText(parameter.type, facts.domains[index]))
     );
   };
-  const isLeftOut = (facts: ExportFacts, index: number) =>
-    isOmittable(facts, index) &&
-    isInfinite(getListedText(facts.parameters[index].type, facts.domains[index]));
   const getUncalledReason = (definition: Exported, facts: ExportFacts) => {
     if (getTag(definition) !== undefined) return undefined;
     const node = definition.node;
@@ -5068,8 +5066,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         !entry.startsWith("numbers in ") &&
         !entry.startsWith(ONE_OF_PAIR),
     );
-  const isListable = (facts: ExportFacts) =>
-    findUnlisted(facts) === undefined && getListCount(facts) <= setBound;
   const isWithinLimit = (facts: ExportFacts) =>
     getListCount(facts) <= INSTANTIATED_LISTS ||
     (!(isMixing && facts.hasMixed) && !isInstantiated(facts.assumed));
@@ -5135,7 +5131,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     };
   };
   const isCalled = (chosen: ChosenValues) =>
-    chosen.plan.kind !== "stopped" && chosen.isFitting && isListable(chosen.facts);
+    chosen.plan.kind !== "stopped" &&
+    chosen.isFitting &&
+    findUnlisted(chosen.facts) === undefined &&
+    getListCount(chosen.facts) <= setBound;
   const saveOutput = () => {
     const nextIndices = names.getNextIndices();
     const fields = new Set(constructors.keys());
