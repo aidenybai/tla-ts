@@ -1,4 +1,4 @@
-import type { RunResult } from "./run-worker";
+import type { RunResult } from "./run-check";
 
 export const UNFINISHED_TITLE = "The check couldn’t finish";
 

@@ -1,6 +1,6 @@
 import { IconCheck, IconInfo, IconX } from "@pierre/icons";
 import { cn } from "cn";
-import type { RunResult } from "@/lib/run-worker";
+import type { RunResult } from "@/lib/run-check";
 
 const TONES = {
   passed: { Icon: IconCheck, className: "text-success" },

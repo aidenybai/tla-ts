@@ -20,7 +20,7 @@ export const hasPackageChecks = (successes: string[]): boolean =>
     "pnpm install --frozen-lockfile",
     "./.github/actions/build",
     "pnpm run publint",
-    "pnpm run typecheck:packages",
+    "pnpm run typecheck",
     "pnpm run check",
   ].every((command) => successes.includes(`build, typecheck and lint\tRun ${command}`));
 

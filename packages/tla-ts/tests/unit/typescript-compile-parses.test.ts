@@ -81,12 +81,46 @@ const writeModel = (count: number) => {
   return join(directory, "main.ts");
 };
 
+const writeStarExports = (count: number) => {
+  const directory = createDirectory();
+  const write = (path: string, text: string) => {
+    fileSystem.mkdirSync(dirname(join(directory, path)), { recursive: true });
+    writeFileSync(join(directory, path), text);
+  };
+  const numbers = Array.from({ length: count }, (_value, index) => index + 1);
+  write(
+    "tsconfig.json",
+    '{ "compilerOptions": { "module": "esnext", "moduleResolution": "bundler", "allowImportingTsExtensions": true, "noEmit": true } }',
+  );
+  write("index.ts", numbers.map((number) => `export * from "./${number}/index.ts";\n`).join(""));
+  for (const number of numbers) {
+    write(`${number}/index.ts`, 'export * from "./add.ts";\n');
+    write(
+      `${number}/add.ts`,
+      `import type { Shape1 } from "../index.ts";\nexport interface Shape${number} {\n    parent?: Shape1;\n}\nexport const add${number} = (value: number) => value + ${number};\n`,
+    );
+  }
+  write(
+    "main.ts",
+    'import { add1 } from "./index.ts";\nexport const call = (value: 1 | 2): number => add1(value);\n',
+  );
+  return join(directory, "main.ts");
+};
+
 describe("a TypeScript file's compile", () => {
   it("parses each module of TypeScript that its model's program reads once", async () => {
     await getParses(writeModel(1));
     const one = await getParses(writeModel(1));
     const three = await getParses(writeModel(3));
     expect((three - one) / 2).toBe(2);
+  });
+
+  it("parses each folder's files as often however many folders an index that they import exports * from", async () => {
+    await getParses(writeStarExports(1));
+    const two = await getParses(writeStarExports(2));
+    const four = await getParses(writeStarExports(4));
+    const six = await getParses(writeStarExports(6));
+    expect(six - four).toBe(four - two);
   });
 
   it("parses a JavaScript import no more often when it compiles the same files again", async () => {

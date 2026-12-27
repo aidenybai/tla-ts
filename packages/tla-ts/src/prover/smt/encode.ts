@@ -31,7 +31,7 @@ import {
   type Mode,
   type SmtEncoding,
 } from "./rewrite";
-import { compareAxioms, getAxiomKey, type Axiom } from "./table";
+import { compareAxioms, getAxiomKey, groundAxiom, type Axiom } from "./table";
 
 type RecordExpr = Extract<Expr, { kind: "Record" }>;
 
@@ -235,9 +235,10 @@ const simplifyAndSortRecords = (expression: Expr): Expr => {
   }
 };
 
-const collectSymbols = (entries: Entry[], encoder: Encoder) => {
+const collectSymbols = (entries: Entry[], encoder: Encoder, isCompact: boolean) => {
   const state: CollectState = {
     encoding: encoder.encoding,
+    isCompact,
     recordFields: encoder.recordFields,
     setTypes: encoder.setTypes,
     strings: [],
@@ -397,6 +398,14 @@ const collectSymbols = (entries: Entry[], encoder: Encoder) => {
     } else if ("omitted" in entry) {
       visit(entry.omitted);
     }
+  }
+  if (isCompact && state.stringSymbols.length > 1) {
+    const distinct = groundAxiom(
+      "StrLitDistinct",
+      [],
+      `(distinct ${state.stringSymbols.join(" ")})`,
+    );
+    axioms.set(getAxiomKey(distinct), distinct);
   }
   return { symbols, axioms };
 };
@@ -644,7 +653,7 @@ export const encodeSmt = (
       );
   const resolve = createPrinter(encoder.declared);
   const allEntries = goal.length === 0 ? context.entries : context.entries.concat(goal);
-  const collected = collectSymbols(allEntries, encoder);
+  const collected = collectSymbols(allEntries, encoder, isCompact);
   const sortedSymbols = [...collected.symbols].sort((left, right) =>
     compareNames(left[0], right[0]),
   );

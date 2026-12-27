@@ -8,12 +8,70 @@ describe("checks the React components a file exports as React renders them in No
   ];
 
   it("stops at a method of a browser's element that the DOM model leaves out", () => {
-    const outcome = checkComponents("menu.tsx", MENU);
+    const outcome = checkComponents("menu.tsx", MENU, [
+      ['closest("nav") !== null', "getBoundingClientRect().width > 0"],
+    ]);
     expect(outcome.stop).toBe(
-      "tla-ts can't run the browser's Element.closest, which its DOM model leaves out",
+      "tla-ts can't run the browser's Element.getBoundingClientRect, which its DOM model leaves out",
     );
     expect(outcome.verdict).toBeUndefined();
   });
+
+  it("finds the elements that Chrome finds for a selector and a parent", () => {
+    const outcome = checkComponents("selectors.tsx", [
+      { kind: "mount", name: "Panel" },
+      ...["section 1", "div 2", "button 3", "span 4", "a 5", "svg 6", "path 7"].map(
+        (label): ComponentStep => ({ kind: "fire", event: `click ${label}` }),
+      ),
+    ]);
+    expect(outcome.node).toEqual([]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("rejects a handler that expects another element for a selector", () => {
+    const outcome = checkComponents("menu.tsx", MENU, [
+      [
+        'setIsInside(event.currentTarget.closest("nav") !== null)',
+        'event.currentTarget.closest("main")!.remove()',
+      ],
+    ]);
+    expect(outcome.thrown).toEqual(outcome.node);
+    expect(outcome.node).toEqual([
+      "click button 2 throws: TypeError: Cannot read properties of null (reading 'remove')",
+    ]);
+  });
+
+  it.each(["nav > button", "nav, main", "button:hover", "*", "", "[style]", '[title="A"]'])(
+    "stops at the selector %j, which the DOM model leaves out",
+    (selector) => {
+      const outcome = checkComponents("menu.tsx", MENU, [
+        ["<nav>", '<nav title="a">'],
+        ['closest("nav")', `closest(${JSON.stringify(selector)})`],
+      ]);
+      expect(outcome.stop).toBe(
+        "tla-ts can't run the browser's Element.closest, which its DOM model leaves out",
+      );
+    },
+  );
+
+  it.each(["[viewbox]", "SVG"])(
+    "stops at the selector %j, whose case Chrome ignores and the HTML Standard doesn't",
+    (selector) => {
+      const outcome = checkComponents(
+        "selectors.tsx",
+        [
+          { kind: "mount", name: "Panel" },
+          { kind: "fire", event: "click section 1" },
+        ],
+        [["[viewBox]", selector]],
+      );
+      expect(outcome.stop).toBe(
+        "tla-ts can't run the browser's ParentNode.querySelector, which its DOM model leaves out",
+      );
+    },
+  );
 
   it("stops at a function of a browser's window that the DOM model leaves out", () => {
     const outcome = checkComponents("menu.tsx", MENU, [

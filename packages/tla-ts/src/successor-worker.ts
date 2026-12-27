@@ -84,9 +84,11 @@ const work = async (data: WorkerData) => {
       preparedModules,
       natives,
       localFacts: start.program.localFacts,
-      onPlainModule: (module) => {
-        if (module === laidOut) isPlainRebuilt = true;
-      },
+      onPlainModule: start.settings.isSanyAccepted
+        ? undefined
+        : (module) => {
+            if (module === laidOut) isPlainRebuilt = true;
+          },
     },
     () => {
       isShown = true;

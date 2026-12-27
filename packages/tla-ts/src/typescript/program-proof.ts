@@ -1,4 +1,4 @@
-import { compile, type CompileOptions } from "../compile";
+import { getJsTlaRuntime, type CompileOptions } from "../compile";
 import { TlaLinkError, TlaTypeScriptError } from "../errors";
 import { compileProofSpec, type ProofSpec } from "./proof";
 
@@ -23,8 +23,11 @@ const translate = (
 
 const proveCompiled = async (program: CompileOptions) => {
   const { getSpecProof } = await import("./spec/proof");
+  const { compileJsTla } = await import("./spec/api");
+  const runtime = await getJsTlaRuntime();
   try {
-    return await getSpecProof(await compile(program), program);
+    const spec = compileJsTla(program, runtime, { isLoopNative: false });
+    return await getSpecProof(spec, program);
   } catch (error) {
     if (error instanceof TlaTypeScriptError || error instanceof TlaLinkError) return undefined;
     throw error;

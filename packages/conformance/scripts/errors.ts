@@ -5,6 +5,13 @@ export class MissingCommandError extends Error {
   }
 }
 
+export class MissingSpecError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MissingSpecError";
+  }
+}
+
 export class SuiteFileError extends Error {
   constructor(message: string) {
     super(message);

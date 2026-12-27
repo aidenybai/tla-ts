@@ -136,6 +136,52 @@ const TLC_REPORTS = [
     ],
   ],
   [
+    "UnprintableInitialState",
+    255,
+    [
+      "Starting... (_)",
+      "Computing initial states...",
+      "Error: TLC threw an unexpected exception.",
+      "This was probably caused by an error in the spec or model.",
+      "See the User Output or TLC Console for clues to what happened.",
+      "The exception was a java.lang.RuntimeException",
+      ': Attempted to compare string "a" with non-string:',
+      "1",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
+    "UnprintableInitialAlias",
+    75,
+    [
+      "Starting... (_)",
+      "1",
+      "2",
+      "Computing initial states...",
+      "1",
+      "2",
+      'Error: Attempted to compare string "a" with non-string:',
+      "1",
+      "While working on the initial state:",
+      "x = 1",
+      "",
+      "1",
+      "2",
+      "Error: TLC was unable to fingerprint.",
+      "",
+      "Fingerprint Stack Trace:",
+      "1) line 7, col 66 to line 7, col 73 of module UnprintableInitialAlias",
+      "0) line 7, col 65 to line 7, col 80 of module UnprintableInitialAlias",
+      "",
+      "Reason:",
+      'Attempted to compare string "a" with non-string:',
+      "1",
+      "1 states generated, 1 distinct states found, 1 states left on queue.",
+      "The depth of the complete state graph search is 1.",
+      "Finished in _ at (_)",
+    ],
+  ],
+  [
     "Lasso",
     13,
     [
@@ -1858,6 +1904,122 @@ describe("the CLI reports results like TLC", () => {
   });
 
   it.each([
+    { mode: "without coverage", args: [], coverage: [] },
+    {
+      mode: "with -coverage 1",
+      args: ["-coverage", "1"],
+      coverage: [
+        "The coverage statistics at _ (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).",
+        "<v line 3, col 10 to line 3, col 10 of module M>: 2",
+        "<Init line 4, col 1 to line 4, col 4 of module M>: 3:3",
+        "  line 4, col 9 to line 4, col 35 of module M: 3",
+        "<Next line 5, col 1 to line 5, col 4 of module M>: 3:7",
+        "  line 5, col 9 to line 5, col 22 of module M: 6",
+        "  line 5, col 27 to line 5, col 49 of module M: 6",
+        "  |line 5, col 32 to line 5, col 49 of module M: 7",
+        "<Inv line 6, col 1 to line 6, col 3 of module M>",
+        "  line 6, col 8 to line 6, col 15 of module M: 4",
+        "End of statistics.",
+      ],
+    },
+  ])("ends a trace at the first state it can't print $mode, as TLC does", (row) => {
+    const directory = mkdtempSync(join(tmpdir(), "cli-unprintable-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----
+EXTENDS Integers, TLC
+VARIABLE v
+Init == v = <<[{1, "a"} -> {}], 1>>
+Next == PrintT("next") /\\ v' = <<v[1], v[2] + 1>>
+Inv == v[2] < 4
+====
+`,
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
+    const result = cli.runCliWith(directory, ["M.tla", "-noGenerateSpecTE", ...row.args]);
+    const lines = getSteadyLines(result.stdout);
+    expect(result.status).toBe(12);
+    expect(lines.slice(lines.indexOf("Error: Invariant Inv is violated."), -2)).toEqual([
+      "Error: Invariant Inv is violated.",
+      '"next"',
+      "Error: The behavior up to this point is:",
+      "Error: TLC threw an unexpected exception.",
+      "This was probably caused by an error in the spec or model.",
+      "See the User Output or TLC Console for clues to what happened.",
+      "The exception was a java.lang.RuntimeException",
+      ': Attempted to compare string "a" with non-string:',
+      "1",
+      '"next"',
+      '"next"',
+      '"next"',
+      ...row.coverage,
+      "4 states generated, 4 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 4.",
+    ]);
+  });
+
+  it.each([
+    {
+      alias: "that shows its value",
+      fields: "v |-> v, w |-> w",
+      trace: [
+        "State 1: <Initial predicate>",
+        "/\\ v = 1",
+        "/\\ w = 0",
+        "",
+        "Error: TLC threw an unexpected exception.",
+        "This was probably caused by an error in the spec or model.",
+        "See the User Output or TLC Console for clues to what happened.",
+        "The exception was a java.lang.RuntimeException",
+        ': Attempted to compare string "a" with non-string:',
+        "1",
+      ],
+    },
+    {
+      alias: "that leaves its value out, where TLC ends the trace",
+      fields: "v |-> v",
+      trace: [
+        "State 1: <Initial predicate>",
+        "v = 1",
+        "",
+        "State 2: <Next line 5, col 9 to line 5, col 82 of module M>",
+        "v = 2",
+        "",
+        "State 3: <Next line 5, col 9 to line 5, col 82 of module M>",
+        "v = 3",
+        "",
+      ],
+    },
+  ])("reports a violation after a state it can't print, with an ALIAS $alias", (row) => {
+    const directory = mkdtempSync(join(tmpdir(), "cli-unprintable-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----
+EXTENDS Integers, TLC
+VARIABLES v, w
+Init == v = 1 /\\ w = 0
+Next == PrintT("next") /\\ v' = v + 1 /\\ w' = IF v = 1 THEN [{1, "a"} -> {}] ELSE 0
+Inv == v < 3
+Shown == [${row.fields}]
+====
+`,
+    );
+    writeFileSync(join(directory, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Shown\n");
+    const result = cli.runCliWith(directory, ["M.tla", "-noGenerateSpecTE"]);
+    const lines = getSteadyLines(result.stdout).filter((line) => line !== '"next"');
+    expect(result.status).toBe(12);
+    expect(lines.slice(lines.indexOf("Error: Invariant Inv is violated."), -2)).toEqual([
+      "Error: Invariant Inv is violated.",
+      "Error: The behavior up to this point is:",
+      ...row.trace,
+      "3 states generated, 3 distinct states found, 0 states left on queue.",
+      "The depth of the complete state graph search is 3.",
+    ]);
+  });
+
+  it.each([
     [
       '(SUBSET ({1} \\cup {2})) \\subseteq (SUBSET {"a"})',
       [
@@ -2542,6 +2704,8 @@ describe("the CLI takes several specs and globs", () => {
       "Checking UnfingerprintedProduct.tla with UnfingerprintedProduct.cfg",
       "Checking UnfingerprintedState.tla with UnfingerprintedState.cfg",
       "Checking UnfingerprintedTupleBound.tla with UnfingerprintedTupleBound.cfg",
+      "Checking UnprintableInitialAlias.tla with UnprintableInitialAlias.cfg",
+      "Checking UnprintableInitialState.tla with UnprintableInitialState.cfg",
       "Checking UnrecoveredViolation.tla with UnrecoveredViolation.cfg",
       "Checking UnspecifiedFairness.tla with UnspecifiedFairness.cfg",
       "Checking UserFile.tla with UserFile.cfg",
@@ -3139,6 +3303,26 @@ describe("the CLI repeats an EXCEPT warning on a successor that leaves the varia
   });
 });
 
+it("reports an initial state that a simulation can't sort as an unexpected exception, as TLC does", () => {
+  const result = cli.runCliWith("tool-output", [
+    "-simulate",
+    "num=1",
+    "-depth",
+    "3",
+    "UncomparableInitialSet.tla",
+  ]);
+  const lines = result.stdout.split("\n");
+  expect(lines.slice(lines.indexOf("Computed 1 initial states...") + 2, -2)).toEqual([
+    "Error: TLC threw an unexpected exception.",
+    "This was probably caused by an error in the spec or model.",
+    "See the User Output or TLC Console for clues to what happened.",
+    "The exception was a java.lang.RuntimeException",
+    ': Attempted to compare string "a" with non-string:',
+    "1",
+  ]);
+  expect(result.status).toBe(255);
+});
+
 describe("the CLI reports an ACTION_CONSTRAINT that is not a boolean like TLC", () => {
   const getError = (args: string[]) => {
     const lines = cli
@@ -3550,6 +3734,29 @@ describe("the CLI reruns a failed Init for TLC's positions without keeping each 
       `Computing initial states...\nError: The first argument of Assert evaluated to FALSE; the second argument was:\n"stop"\nError: The error occurred when TLC was evaluating the nested\nexpressions at the following positions:\n${positions.join("\n")}\n\n\n0 states generated, 0 distinct states found, 0 states left on queue.\n`,
     );
     expect(result.status).toBe(75);
+  });
+});
+
+describe("the CLI checks a spec with one state on each of millions of levels in a small heap", () => {
+  it("counts the states and the depth", () => {
+    const directory = mkdtempSync(join(tmpdir(), "many-levels-"));
+    writeFileSync(
+      join(directory, "Chain.tla"),
+      "---- MODULE Chain ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 3000000 /\\ x' = x + 1\n====\n",
+    );
+    writeFileSync(join(directory, "Chain.cfg"), "INIT Init\nNEXT Next\n");
+    const result = spawnSync(
+      process.execPath,
+      ["--max-old-space-size=24", DIST_CLI, "-deadlock", "-workers", "1", "Chain.tla"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    rmSync(directory, { recursive: true });
+    expect([result.status, result.stdout]).toEqual([
+      0,
+      expect.stringContaining(
+        "\n3000001 states generated, 3000001 distinct states found, 0 states left on queue.\nThe depth of the complete state graph search is 3000001.\n",
+      ),
+    ]);
   });
 });
 

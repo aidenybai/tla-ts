@@ -217,6 +217,8 @@ interface TlcCommand {
 export const getTlcArgs = (command: TlcCommand) => [
   "-XX:+UseParallelGC",
   `-Xmx${command.maximumHeap}`,
+  // Java TLC makes a tlc-<random> directory in java.io.tmpdir on every run and never removes it.
+  `-Djava.io.tmpdir=${command.metadataDirectory}`,
   ...(command.javaArgs ?? []),
   "-cp",
   command.jarPath,

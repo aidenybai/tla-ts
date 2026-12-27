@@ -4913,5 +4913,20 @@
     "name": "path-intersection",
     "repository": "https://github.com/bpmn-io/path-intersection.git",
     "commit": "ffd3e4da6c1a3474d80b8c6be9eb1d30c7b00754"
+  },
+  {
+    "name": "effect-release",
+    "repository": "https://github.com/Effect-TS/effect.git",
+    "commit": "41ae3ce37fa43400c9ec758dfaaaa07ee7708e82"
+  },
+  {
+    "name": "marked-release",
+    "repository": "https://github.com/markedjs/marked.git",
+    "commit": "245f1bd3aed0286d8bcc881c2dce0e8a422790f8"
+  },
+  {
+    "name": "superjson-release",
+    "repository": "https://github.com/flightcontrolhq/superjson.git",
+    "commit": "7b64de69e68e0e8049a3fdd1bb810bb05921262e"
   }
 ]

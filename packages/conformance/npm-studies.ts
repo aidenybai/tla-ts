@@ -281730,6 +281730,5446 @@ const STUDIES_63: NpmStudy[] = [
     patch:
       "diff --git a/intersect.js b/intersect.js\nindex 12eaf4c..6a5846d 100644\n--- a/intersect.js\n+++ b/intersect.js\n@@ -20,13 +20,13 @@ var p2s = /,?([a-z]),?/gi,\n     mmax = math.max,\n     pow = math.pow,\n     abs = math.abs,\n-    pathCommand = /([a-z])[\\s,]*((-?\\d*\\.?\\d*(?:e[-+]?\\d+)?[\\s]*,?[\\s]*)+)/ig,\n-    pathValues = /(-?\\d*\\.?\\d*(?:e[-+]?\\d+)?)[\\s]*,?[\\s]*/ig,\n+    pathCommand = /([a-z])[\\s,]*(([-+]?\\d*\\.?\\d*(?:e[-+]?\\d+)?[\\s]*,?[\\s]*)+)/ig,\n+    pathValues = /([-+]?\\d*\\.?\\d*(?:e[-+]?\\d+)?)[\\s]*,?[\\s]*/ig,\n \n     // arc parameters: flags are single digits and may adjoin numbers\n     // (`A 5 5 0 10 10 10` ≡ `A 5 5 0 1 0 10 10`);\n     // numbers match greedily (atomically), mirroring reference SVG parsers\n-    arcNumber = '-?(?:\\\\d+\\\\.?\\\\d*|\\\\.\\\\d+)(?:[eE][-+]?\\\\d+)?',\n+    arcNumber = '[-+]?(?:\\\\d+\\\\.?\\\\d*|\\\\.\\\\d+)(?:[eE][-+]?\\\\d+)?',\n     arcSeparator = '[\\\\s]*,?[\\\\s]*',\n     arcValues = new RegExp(\n       '(?=(' + arcNumber + '))\\\\1' + arcSeparator +\n",
   },
+  {
+    name: "semver",
+    version: "7.8.6",
+    slug: "semver-min-version-prerelease",
+    file: "ranges/min-version.js",
+    line: 10,
+    project: "semver",
+    finder: "spokodev",
+    title: "minVersion skipped the prereleases a range allows",
+    summary:
+      '`minVersion(">1.2.3", { includePrerelease: true })` returned `1.2.4`. The range also allows `1.2.4-0`, which is lower.',
+    example:
+      'The README says `minVersion` returns the lowest version that can match the range. `satisfies("1.2.4-0", ">1.2.3", { includePrerelease: true })` returns `true`, so `1.2.4` is not the lowest. The same gap affects `*` with `includePrerelease`, which returned `0.0.0` instead of `0.0.0-0`. It also affects `>=0.0.0-alpha <1.0.0`, which returned `0.0.0` instead of `0.0.0-alpha`. [The first upstream pull request](https://github.com/npm/node-semver/pull/890) describes the same failure.',
+    cause:
+      '`minVersion` tried `0.0.0` before `0.0.0-0`, and moved a `>1.2.3` bound straight to `1.2.4`. The patch tries the prerelease first. It falls back to the release when the range doesn\'t allow prereleases, so `minVersion(">1.2.3")` still returns `1.2.4`.',
+    action: "findMinimum()",
+    observation: "minimum",
+    actual: "1.2.4",
+    expected: "1.2.4-0",
+    invariant: "returnsLowest",
+    property:
+      "`findMinimum` asks for the lowest version of `>1.2.3` with prereleases included. `returnsLowest` requires `1.2.4-0`. It also requires `>1.2.3` and `*` to keep their release minimum without the option.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ minimum = ""
+/\ keepsReleases = TRUE
+
+State 2: <findMinimum>
+/\ tested = TRUE
+/\ minimum = "1.2.4"
+/\ keepsReleases = TRUE`,
+    states: 2,
+    record: `import minVersion from "./package/ranges/min-version.js";
+
+console.log(
+  JSON.stringify({
+    minimum: minVersion(">1.2.3", { includePrerelease: true }).version,
+    keepsReleases: minVersion(">1.2.3").version === "1.2.4" && minVersion("*").version === "0.0.0",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let minimum = "";
+let keepsReleases = true;
+
+export const findMinimum = () => {
+  tested = true;
+  minimum = outputs.minimum;
+  keepsReleases = outputs.keepsReleases;
+};
+
+export const returnsLowest = () => !tested || (minimum === "1.2.4-0" && keepsReleases);`,
+    patch: `diff --git a/ranges/min-version.js b/ranges/min-version.js
+index 09a65aa..5aa9221 100644
+--- a/ranges/min-version.js
++++ b/ranges/min-version.js
+@@ -2,36 +2,35 @@
+ 
+ const SemVer = require('../classes/semver')
+ const Range = require('../classes/range')
++const { ANY } = require('../classes/comparator')
+ const gt = require('../functions/gt')
+ 
+ const minVersion = (range, loose) => {
+   range = new Range(range, loose)
+ 
+-  let minver = new SemVer('0.0.0')
++  let minver = new SemVer('0.0.0-0')
+   if (range.test(minver)) {
+     return minver
+   }
+ 
+-  minver = new SemVer('0.0.0-0')
+-  if (range.test(minver)) {
+-    return minver
+-  }
+-
+-  minver = null
++  const zero = new SemVer('0.0.0')
++  minver = range.test(zero) ? zero : null
+   for (let i = 0; i < range.set.length; ++i) {
+     const comparators = range.set[i]
+ 
+     let setMin = null
+     comparators.forEach((comparator) => {
++      if (comparator.semver === ANY) {
++        return
++      }
+       // Clone to avoid manipulating the comparator's semver object.
+       const compver = new SemVer(comparator.semver.version)
+       switch (comparator.operator) {
+         case '>':
+           if (compver.prerelease.length === 0) {
+             compver.patch++
+-          } else {
+-            compver.prerelease.push(0)
+           }
++          compver.prerelease.push(0)
+           compver.raw = compver.format()
+           /* fallthrough */
+         case '':
+@@ -49,15 +48,14 @@ const minVersion = (range, loose) => {
+           throw new Error(\`Unexpected operation: \${comparator.operator}\`)
+       }
+     })
+-    if (setMin && (!minver || gt(minver, setMin))) {
++    if (setMin && !range.test(setMin)) {
++      setMin = new SemVer(\`\${setMin.major}.\${setMin.minor}.\${setMin.patch}\`)
++    }
++    if (setMin && range.test(setMin) && (!minver || gt(minver, setMin))) {
+       minver = setMin
+     }
+   }
+ 
+-  if (minver && range.test(minver)) {
+-    return minver
+-  }
+-
+-  return null
++  return minver
+ }
+ module.exports = minVersion
+`,
+  },
+  {
+    name: "semver",
+    version: "7.8.6",
+    slug: "semver-outside-bounds",
+    file: "ranges/outside.js",
+    line: 55,
+    project: "semver",
+    finder: "Prafyl",
+    title: "A range with one exact version broke gtr and ltr",
+    summary:
+      '`gtr("2.0.0", "1.0.0 - 1.0.0")` returned `false`, although `2.0.0` is greater than every version in the range.',
+    example:
+      'The README says `gtr` returns `true` if the version is greater than all the versions possible in the range. The range `1.0.0 - 1.0.0` allows only `1.0.0`. `ltr` has the same fault: `ltr("0.5.0", "<=1.0.0 >=1.0.0")` returned `false`. A redundant bound breaks it the other way. `gtr("1.5.0", ">1.0.0 >=2.0.0 <3.0.0")` returned `true` for a version below the range. [The first upstream report](https://github.com/npm/node-semver/issues/904) describes the same failure.',
+    cause:
+      "`outside` kept the comparator with the highest version and the one with the lowest version. When two comparators share a version, it kept only the first and never saw the upper bound. The patch checks every comparator. A version is above a set only if the set has an upper bound. The version must also be past every lower bound.",
+    action: "compareToRange()",
+    observation: "isGreater",
+    actual: false,
+    expected: true,
+    invariant: "seesUpperBound",
+    property:
+      "`compareToRange` calls `gtr` with `2.0.0` and `1.0.0 - 1.0.0`. `seesUpperBound` requires `true`. It also requires `gtr` to stay `false` inside a range and for a range with no upper bound.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isGreater = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <compareToRange>
+/\ tested = TRUE
+/\ isGreater = FALSE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import gtr from "./package/ranges/gtr.js";
+
+console.log(
+  JSON.stringify({
+    isGreater: gtr("2.0.0", "1.0.0 - 1.0.0"),
+    keepsOthers: !gtr("1.5.0", "^1.0.0") && !gtr("9.0.0", ">=1.0.0") && gtr("2.0.0", "^1.0.0"),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isGreater = false;
+let keepsOthers = true;
+
+export const compareToRange = () => {
+  tested = true;
+  isGreater = outputs.isGreater;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const seesUpperBound = () => !tested || (isGreater && keepsOthers);`,
+    patch: `diff --git a/ranges/outside.js b/ranges/outside.js
+index ca74421..4219dee 100644
+--- a/ranges/outside.js
++++ b/ranges/outside.js
+@@ -14,17 +14,15 @@ const outside = (version, range, hilo, options) => {
+   version = new SemVer(version, options)
+   range = new Range(range, options)
+ 
+-  let gtfn, ltefn, ltfn, comp, ecomp
++  let ltefn, ltfn, comp, ecomp
+   switch (hilo) {
+     case '>':
+-      gtfn = gt
+       ltefn = lte
+       ltfn = lt
+       comp = '>'
+       ecomp = '>='
+       break
+     case '<':
+-      gtfn = lt
+       ltefn = gte
+       ltfn = gt
+       comp = '<'
+@@ -45,34 +43,26 @@ const outside = (version, range, hilo, options) => {
+   for (let i = 0; i < range.set.length; ++i) {
+     const comparators = range.set[i]
+ 
+-    let high = null
+-    let low = null
++    let hasUpperBound = false
++    let isBelow = false
+ 
+     comparators.forEach((comparator) => {
+       if (comparator.semver === ANY) {
+         comparator = new Comparator('>=0.0.0')
+       }
+-      high = high || comparator
+-      low = low || comparator
+-      if (gtfn(comparator.semver, high.semver, options)) {
+-        high = comparator
+-      } else if (ltfn(comparator.semver, low.semver, options)) {
+-        low = comparator
++      if (comparator.operator === ecomp) {
++        isBelow = isBelow || ltfn(version, comparator.semver)
++      } else if (comparator.operator === comp) {
++        isBelow = isBelow || ltefn(version, comparator.semver)
++      } else {
++        hasUpperBound = true
++        isBelow = isBelow || (!comparator.operator && ltefn(version, comparator.semver))
+       }
+     })
+ 
+-    // If the edge version comparator has a operator then our version
+-    // isn't outside it
+-    if (high.operator === comp || high.operator === ecomp) {
+-      return false
+-    }
+-
+-    // If the lowest version comparator has an operator and our version
+-    // is less than it then it isn't higher than the range
+-    if ((!low.operator || low.operator === comp) &&
+-        ltefn(version, low.semver)) {
+-      return false
+-    } else if (low.operator === ecomp && ltfn(version, low.semver)) {
++    // The version is above the set only if the set ends somewhere
++    // and the version is past every lower bound
++    if (!hasUpperBound || isBelow) {
+       return false
+     }
+   }
+`,
+  },
+  {
+    name: "semver",
+    version: "7.8.6",
+    slug: "semver-intersects-empty-range",
+    file: "classes/comparator.js",
+    line: 85,
+    project: "semver",
+    finder: "nestharus",
+    title: "An empty range overlapped with every version",
+    summary:
+      '`intersects("<0.0.0", "*")` returned `true`. No version is below `0.0.0`, so the two ranges share nothing.',
+    example:
+      "`intersects` returns `true` if two ranges have a version in common. It already returned `false` for `<0.0.0` against `>=0.0.0`, which allows the same versions as `*`. Only the wildcard gave the wrong answer. [The first upstream report](https://github.com/npm/node-semver/issues/909) describes the same failure.",
+    cause:
+      "`Comparator.intersects` returned `true` for `*` before it reached the check for `<0.0.0`. The patch moves the wildcard check below it. It covers only `<0.0.0`. Other ranges that match nothing, such as `>1.0.0 <1.0.1`, still intersect `*`.",
+    action: "compareRanges()",
+    observation: "doesIntersect",
+    actual: true,
+    expected: false,
+    invariant: "sharesNothing",
+    property:
+      "`compareRanges` compares `<0.0.0` with `*`. `sharesNothing` requires `false`. It also requires `*` to keep intersecting `^1.0.0` and itself.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ doesIntersect = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <compareRanges>
+/\ tested = TRUE
+/\ doesIntersect = TRUE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import intersects from "./package/ranges/intersects.js";
+
+console.log(
+  JSON.stringify({
+    doesIntersect: intersects("<0.0.0", "*"),
+    keepsOthers: intersects("*", "^1.0.0") && intersects("*", "*"),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let doesIntersect = false;
+let keepsOthers = true;
+
+export const compareRanges = () => {
+  tested = true;
+  doesIntersect = outputs.doesIntersect;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const sharesNothing = () => !tested || (!doesIntersect && keepsOthers);`,
+    patch: `diff --git a/classes/comparator.js b/classes/comparator.js
+index 647c1f0..1ceba9d 100644
+--- a/classes/comparator.js
++++ b/classes/comparator.js
+@@ -81,15 +81,9 @@ class Comparator {
+       throw new TypeError('a Comparator is required')
+     }
+ 
+-    if (this.operator === '') {
+-      if (this.value === '') {
+-        return true
+-      }
++    if (this.operator === '' && this.value !== '') {
+       return new Range(comp.value, options).test(this.value)
+-    } else if (comp.operator === '') {
+-      if (comp.value === '') {
+-        return true
+-      }
++    } else if (comp.operator === '' && comp.value !== '') {
+       return new Range(this.value, options).test(comp.semver)
+     }
+ 
+@@ -105,6 +99,11 @@ class Comparator {
+       return false
+     }
+ 
++    // Any version satisfies an empty comparator
++    if (this.value === '' || comp.value === '') {
++      return true
++    }
++
+     // Same direction increasing (> or >=)
+     if (this.operator.startsWith('>') && comp.operator.startsWith('>')) {
+       return true
+`,
+  },
+  {
+    name: "semver",
+    version: "7.8.6",
+    slug: "semver-simplify-mutates-versions",
+    file: "ranges/simplify.js",
+    line: 12,
+    project: "semver",
+    finder: "ibondarenko1",
+    title: "simplifyRange reordered the array you passed to it",
+    summary:
+      "`simplifyRange(versions, range)` sorted `versions` in place, so the caller's list came back in a different order.",
+    example:
+      'With `versions` set to `["2.0.0", "1.0.0", "1.5.0"]`, one call to `simplifyRange(versions, "1.0.0 || 1.5.0")` left it as `["1.0.0", "1.5.0", "2.0.0"]`. A frozen array throws a `TypeError`. The README documents a return value and no change to the input. `semver.sort` is the function documented to sort in place. [The first upstream pull request](https://github.com/npm/node-semver/pull/960) describes the same failure.',
+    cause: "`simplifyRange` called `versions.sort` on the argument. The patch sorts a copy.",
+    action: "simplify()",
+    observation: "order",
+    actual: "1.0.0 1.5.0 2.0.0",
+    expected: "2.0.0 1.0.0 1.5.0",
+    invariant: "keepsOrder",
+    property:
+      "`simplify` passes three unsorted versions to `simplifyRange` and records their order afterwards. `keepsOrder` requires the original order and the same simplified range.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ order = ""
+/\ keepsResult = TRUE
+
+State 2: <simplify>
+/\ tested = TRUE
+/\ order = "1.0.0 1.5.0 2.0.0"
+/\ keepsResult = TRUE`,
+    states: 2,
+    record: `import simplifyRange from "./package/ranges/simplify.js";
+
+const versions = ["2.0.0", "1.0.0", "1.5.0"];
+const simplified = simplifyRange(versions, "1.0.0 || 1.5.0");
+console.log(JSON.stringify({ order: versions.join(" "), keepsResult: simplified === "<=1.5.0" }));
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let order = "";
+let keepsResult = true;
+
+export const simplify = () => {
+  tested = true;
+  order = outputs.order;
+  keepsResult = outputs.keepsResult;
+};
+
+export const keepsOrder = () => !tested || (order === "2.0.0 1.0.0 1.5.0" && keepsResult);`,
+    patch: `diff --git a/ranges/simplify.js b/ranges/simplify.js
+index 262732e..e48301e 100644
+--- a/ranges/simplify.js
++++ b/ranges/simplify.js
+@@ -9,7 +9,7 @@ module.exports = (versions, range, options) => {
+   const set = []
+   let first = null
+   let prev = null
+-  const v = versions.sort((a, b) => compare(a, b, options))
++  const v = [...versions].sort((a, b) => compare(a, b, options))
+   for (const version of v) {
+     const included = satisfies(version, range, options)
+     if (included) {
+`,
+  },
+  {
+    name: "dayjs",
+    bundle: "node",
+    entry: "src/index.js",
+    version: "1.11.23",
+    slug: "dayjs-invalid-month-diff",
+    file: "src/utils.js",
+    line: 24,
+    project: "Day.js",
+    finder: "yfwmaniish",
+    title: "The month difference to an invalid date was zero",
+    summary:
+      '`dayjs("nope").diff("2024-01-31", "month")` returned `0`, so an invalid date looked like the same month.',
+    example:
+      "For the same two dates, `diff` returns `NaN` in days, hours and milliseconds. Months, quarters and years returned `0`. Code that checks a difference with `Number.isNaN` therefore missed the invalid date in those three units. [The first upstream report](https://github.com/iamkun/dayjs/issues/3186) describes the same failure.",
+    cause:
+      "`monthDiff` ended with `|| 0` to turn `-0` into `0`, and that also turned `NaN` into `0`. The patch replaces only a zero result, so `NaN` reaches the caller.",
+    action: "compareDates()",
+    observation: "difference",
+    actual: "0",
+    expected: "NaN",
+    invariant: "reportsInvalidDate",
+    property:
+      "`compareDates` reads the month difference between an invalid date and a valid one. `reportsInvalidDate` requires `NaN`, which the day difference already returns. It also requires equal dates to stay at positive zero.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ difference = ""
+/\ keepsOthers = TRUE
+
+State 2: <compareDates>
+/\ tested = TRUE
+/\ difference = "0"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import dayjs from "./module.js";
+
+const date = dayjs("2024-01-31");
+const invalid = dayjs("nope");
+console.log(
+  JSON.stringify({
+    difference: String(invalid.diff(date, "month")),
+    keepsOthers:
+      Number.isNaN(invalid.diff(date, "day")) &&
+      Object.is(date.diff(date, "month"), 0) &&
+      dayjs("2024-03-31").diff(date, "month") === 2,
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let difference = "";
+let keepsOthers = true;
+
+export const compareDates = () => {
+  tested = true;
+  difference = outputs.difference;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const reportsInvalidDate = () => !tested || (difference === "NaN" && keepsOthers);`,
+    patch: `diff --git a/src/utils.js b/src/utils.js
+index 324bc5e..68481d3 100644
+--- a/src/utils.js
++++ b/src/utils.js
+@@ -21,8 +21,9 @@ const monthDiff = (a, b) => {
+   const anchor = a.clone().add(wholeMonthDiff, C.M)
+   const c = b - anchor < 0
+   const anchor2 = a.clone().add(wholeMonthDiff + (c ? -1 : 1), C.M)
+-  return +(-(wholeMonthDiff + ((b - anchor) / (c ? (anchor - anchor2) :
+-    (anchor2 - anchor)))) || 0)
++  const result = -(wholeMonthDiff + ((b - anchor) / (c ? (anchor - anchor2) :
++    (anchor2 - anchor))))
++  return result === 0 ? 0 : result // -0 becomes 0, NaN stays NaN
+ }
+ 
+ const absFloor = n => (n < 0 ? Math.ceil(n) || 0 : Math.floor(n))
+`,
+  },
+  {
+    name: "dayjs",
+    bundle: "node",
+    entry: "src/index.js",
+    version: "1.11.23",
+    slug: "dayjs-short-fraction",
+    file: "src/index.js",
+    line: 72,
+    project: "Day.js",
+    finder: "benj-dobs",
+    title: "Half a second was read as five milliseconds",
+    summary:
+      '`dayjs("2020-01-01T00:00:00.5")` set the milliseconds to `5`. Half a second is `500`.',
+    example:
+      'ISO 8601 reads the digits after the point as a decimal fraction, so `.5` and `.500` are the same time. `new Date("2020-01-01T00:00:00.5")` gives `500`, and so does Day.js when the text ends in `Z`. Without the `Z`, `.5` became `5` and `.12` became `12`. [The first upstream report](https://github.com/iamkun/dayjs/issues/1923) describes the same failure.',
+    cause:
+      "`parseDate` passed the first three digits to the `Date` constructor as a whole number of milliseconds. The patch pads short fractions with zeros on the right first.",
+    action: "readFraction()",
+    observation: "milliseconds",
+    actual: "5",
+    expected: "500",
+    invariant: "readsDecimalFraction",
+    property:
+      "`readFraction` parses a local time that ends in `.5`. `readsDecimalFraction` requires `500` milliseconds. It also requires `.123456`, `.005` and a time without a fraction to stay correct.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ milliseconds = ""
+/\ keepsOthers = TRUE
+
+State 2: <readFraction>
+/\ tested = TRUE
+/\ milliseconds = "5"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import dayjs from "./module.js";
+
+const readMilliseconds = (fraction) => dayjs("2020-01-01T00:00:00" + fraction).millisecond();
+console.log(
+  JSON.stringify({
+    milliseconds: String(readMilliseconds(".5")),
+    keepsOthers:
+      readMilliseconds(".123456") === 123 && readMilliseconds(".005") === 5 && readMilliseconds("") === 0,
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let milliseconds = "";
+let keepsOthers = true;
+
+export const readFraction = () => {
+  tested = true;
+  milliseconds = outputs.milliseconds;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const readsDecimalFraction = () => !tested || (milliseconds === "500" && keepsOthers);`,
+    patch: `diff --git a/src/index.js b/src/index.js
+index 061ade1..84db6dd 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -69,7 +69,7 @@ const parseDate = (cfg) => {
+     const d = date.match(C.REGEX_PARSE)
+     if (d) {
+       const m = d[2] - 1 || 0
+-      const ms = (d[7] || '0').substring(0, 3)
++      const ms = \`\${d[7] || ''}000\`.substring(0, 3)
+       if (utc) {
+         return new Date(Date.UTC(d[1], m, d[3]
+           || 1, d[4] || 0, d[5] || 0, d[6] || 0, ms))
+`,
+  },
+  {
+    name: "superjson-release",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.2.7",
+    slug: "superjson-shared-error-cause",
+    file: "src/accessDeep.ts",
+    line: 79,
+    project: "superjson",
+    finder: "JohanesPeterV",
+    title: "With dedupe on, the second error lost its cause",
+    summary:
+      "With `dedupe: true`, two errors shared one `cause`. After a round trip, the second error had `null` instead.",
+    example:
+      'Two failed requests can point at the same `{ code: "ECONNREFUSED" }`. `dedupe` stores the object once and writes `null` in the second place, with a note to restore it on parse. The restore step never reached into the error. [The upstream report](https://github.com/flightcontrolhq/superjson/issues/393) describes the same loss.',
+    cause:
+      "`setDeep` walks arrays, plain objects, sets and maps to find the place to restore. It had no case for errors, so it skipped them without an error. The patch walks into errors as it does into plain objects.",
+    action: "parseErrors()",
+    observation: "secondCause",
+    actual: "null",
+    expected: "ECONNREFUSED",
+    invariant: "keepsCause",
+    property:
+      "`parseErrors` sends two errors with one shared cause through `stringify` and `parse`. `keepsCause` requires the second error to have the cause. It also requires the first error to keep its message and cause.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ secondCause = ""
+/\ keepsFirst = TRUE
+
+State 2: <parseErrors>
+/\ tested = TRUE
+/\ secondCause = "null"
+/\ keepsFirst = TRUE`,
+    states: 2,
+    record: `import { SuperJSON } from "./module.js";
+
+const cause = { code: "ECONNREFUSED" };
+const superjson = new SuperJSON({ dedupe: true });
+const errors = superjson.parse(
+  superjson.stringify([new Error("first", { cause }), new Error("second", { cause })]),
+);
+console.log(
+  JSON.stringify({
+    secondCause: String(errors[1].cause?.code ?? errors[1].cause),
+    keepsFirst: errors[0].message === "first" && errors[0].cause.code === "ECONNREFUSED",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let secondCause = "";
+let keepsFirst = true;
+
+export const parseErrors = () => {
+  tested = true;
+  secondCause = outputs.secondCause;
+  keepsFirst = outputs.keepsFirst;
+};
+
+export const keepsCause = () => !tested || (secondCause === "ECONNREFUSED" && keepsFirst);`,
+    patch: `diff --git a/src/accessDeep.ts b/src/accessDeep.ts
+index 5483ede..cbb6f54 100644
+--- a/src/accessDeep.ts
++++ b/src/accessDeep.ts
+@@ -1,4 +1,4 @@
+-import { isMap, isArray, isPlainObject, isSet } from './is.js';
++import { isMap, isArray, isPlainObject, isSet, isError } from './is.js';
+ import { includes } from './util.js';
+ 
+ const getNthKey = (value: Map<any, any> | Set<any>, n: number): any => {
+@@ -76,8 +76,8 @@ const walk = (parent: any, path: Path): [any, number] => {
+     if (isArray(parent)) {
+       const index = +key;
+       parent = parent[index];
+-    } else if (isPlainObject(parent)) {
+-      parent = parent[key];
++    } else if (isPlainObject(parent) || isError(parent)) {
++      parent = (parent as any)[key];
+     } else if (isSet(parent)) {
+       const row = +key;
+       parent = getNthKey(parent, row);
+@@ -129,8 +129,8 @@ export const setDeep = (
+ 
+   if (isArray(parent)) {
+     parent[+lastKey] = mapper(parent[+lastKey]);
+-  } else if (isPlainObject(parent)) {
+-    parent[lastKey] = mapper(parent[lastKey]);
++  } else if (isPlainObject(parent) || isError(parent)) {
++    (parent as any)[lastKey] = mapper((parent as any)[lastKey]);
+   }
+ 
+   if (isSet(parent)) {
+`,
+  },
+  {
+    name: "superjson-release",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.2.7",
+    slug: "superjson-root-reference",
+    file: "src/plainer.ts",
+    line: 104,
+    project: "superjson",
+    finder: "DRMacIver",
+    title: "A shared object lost its link back to the root",
+    summary:
+      "An object that appears twice and points back to the root came back with `null` in place of the root.",
+    example:
+      "Take a user with `posts: [post]` and `latest: post`, where `post.author` is the user. After `stringify` and `parse` with the default options, `author` was `null` on both posts. If you assign `latest` before `posts`, the same data comes back correctly, and so it does with `dedupe: true`. [The upstream report](https://github.com/flightcontrolhq/superjson/issues/361) has the same case.",
+    cause:
+      "On parse, superjson restored the links to the root first. It then replaced one copy of each shared object with the other, which threw away the link it had restored. The patch restores shared objects first and links to the root last.",
+    action: "parseUser()",
+    observation: "linksToRoot",
+    actual: false,
+    expected: true,
+    invariant: "keepsRoot",
+    property:
+      "`parseUser` sends the user through `stringify` and `parse`. `keepsRoot` requires `latest.author` to be the parsed user. It also requires `latest` and `posts[0]` to be the same object.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ linksToRoot = FALSE
+/\ keepsShared = TRUE
+
+State 2: <parseUser>
+/\ tested = TRUE
+/\ linksToRoot = FALSE
+/\ keepsShared = TRUE`,
+    states: 2,
+    record: `import { SuperJSON } from "./module.js";
+
+const user = { name: "Ada" };
+const post = { title: "Notes", author: user };
+user.posts = [post];
+user.latest = post;
+
+const parsed = SuperJSON.parse(SuperJSON.stringify(user));
+console.log(
+  JSON.stringify({
+    linksToRoot: parsed.latest.author === parsed,
+    keepsShared: parsed.latest === parsed.posts[0] && parsed.latest.title === "Notes",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let linksToRoot = false;
+let keepsShared = true;
+
+export const parseUser = () => {
+  tested = true;
+  linksToRoot = outputs.linksToRoot;
+  keepsShared = outputs.keepsShared;
+};
+
+export const keepsRoot = () => !tested || (linksToRoot && keepsShared);`,
+    patch: `diff --git a/src/plainer.ts b/src/plainer.ts
+index e6e2a83..90e51e0 100644
+--- a/src/plainer.ts
++++ b/src/plainer.ts
+@@ -101,6 +101,10 @@ export function applyReferentialEqualityAnnotations(
+ 
+   if (isArray(annotations)) {
+     const [root, other] = annotations;
++    if (other) {
++      forEach(other, apply);
++    }
++
+     root.forEach(identicalPath => {
+       plain = setDeep(
+         plain,
+@@ -108,10 +112,6 @@ export function applyReferentialEqualityAnnotations(
+         () => plain
+       );
+     });
+-
+-    if (other) {
+-      forEach(other, apply);
+-    }
+   } else {
+     forEach(annotations, apply);
+   }
+`,
+  },
+  {
+    name: "yaml",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.9.1",
+    slug: "yaml-root-block-leading-space",
+    file: "src/stringify/stringifyString.ts",
+    line: 248,
+    project: "yaml",
+    finder: "Bolt4243",
+    title: "A string that starts with a space didn't parse back",
+    summary:
+      "`stringify` wrote a string with spaces at the start in a form that `parse` read back with fewer spaces.",
+    example:
+      "Take the lines `a` and `b` with two spaces before each. The output was a block with the header `|1-`. The `1` tells a parser that each line has one space of indentation, but `stringify` added none. `parse` then removed one real space from each line. The same string inside an object came back unchanged. [The first upstream report](https://github.com/eemeli/yaml/issues/692) describes the same failure.",
+    cause:
+      "At the root, `blockString` wrote an indentation indicator of `1` without indenting the lines. The patch indents the block by two spaces and writes `2`, which is what it already does inside an object. One upstream test expected the old output, which doesn't parse back to its input. The patch corrects it.",
+    action: "roundTrip()",
+    observation: "isPreserved",
+    actual: false,
+    expected: true,
+    invariant: "keepsText",
+    property:
+      "`roundTrip` writes the string and parses it again. `keepsText` requires the original text. It also requires a root block without leading spaces to keep its exact output.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isPreserved = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <roundTrip>
+/\ tested = TRUE
+/\ isPreserved = FALSE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { parse, stringify } from "./module.js";
+
+const text = "  a\\n  b";
+console.log(
+  JSON.stringify({
+    isPreserved: parse(stringify(text)) === text,
+    keepsOthers: stringify("a\\nb\\n") === "|\\na\\nb\\n" && parse(stringify({ text })).text === text,
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isPreserved = false;
+let keepsOthers = true;
+
+export const roundTrip = () => {
+  tested = true;
+  isPreserved = outputs.isPreserved;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsText = () => !tested || (isPreserved && keepsOthers);`,
+    patch: `diff --git a/src/stringify/foldFlowLines.ts b/src/stringify/foldFlowLines.ts
+index b173464..f0e360d 100644
+--- a/src/stringify/foldFlowLines.ts
++++ b/src/stringify/foldFlowLines.ts
+@@ -68,6 +68,11 @@ export function foldFlowLines(
+   let escStart = -1
+   let escEnd = -1
+   if (mode === FOLD_BLOCK) {
++    if (text[0] === ' ' || text[0] === '\\t') {
++      // The first line doesn't start with indent, so any space makes it more-indented
++      i = text.indexOf('\\n')
++      if (i === -1) return text
++    }
+     i = consumeMoreIndentedLines(text, i, indent.length)
+     if (i !== -1) end = i + endStep
+   }
+diff --git a/src/stringify/stringifyString.ts b/src/stringify/stringifyString.ts
+index dbbc023..c59dfbc 100644
+--- a/src/stringify/stringifyString.ts
++++ b/src/stringify/stringifyString.ts
+@@ -186,13 +186,20 @@ function blockString(
+   const { blockQuote, commentString, lineWidth } = ctx.options
+   // 1. Block can't end in whitespace unless the last line is non-empty.
+   // 2. Strings consisting of only whitespace are best rendered explicitly.
+-  if (!blockQuote || /\\n[\\t ]+$/.test(value)) {
++  if (
++    !blockQuote ||
++    /\\n[\\t ]+$/.test(value) ||
++    (/[\\t ]/.test(value) && !value.trim())
++  ) {
+     return quotedString(value, ctx)
+   }
+ 
++  const startWithSpace = /^\\n* /.test(value)
+   const indent =
+     ctx.indent ||
+-    (ctx.forceBlockIndent || containsDocumentMarker(value) ? '  ' : '')
++    (ctx.forceBlockIndent || startWithSpace || containsDocumentMarker(value)
++      ? '  '
++      : '')
+   const literal =
+     blockQuote === 'literal'
+       ? true
+@@ -227,14 +234,12 @@ function blockString(
+   }
+ 
+   // determine indent indicator from whitespace at value start
+-  let startWithSpace = false
+   let startEnd: number
+   let startNlPos = -1
+   for (startEnd = 0; startEnd < value.length; ++startEnd) {
+     const ch = value[startEnd]
+-    if (ch === ' ') startWithSpace = true
+-    else if (ch === '\\n') startNlPos = startEnd
+-    else break
++    if (ch === '\\n') startNlPos = startEnd
++    else if (ch !== ' ') break
+   }
+   let start = value.substring(
+     0,
+@@ -245,9 +250,8 @@ function blockString(
+     start = start.replace(/\\n+/g, \`$&\${indent}\`)
+   }
+ 
+-  const indentSize = indent ? '2' : '1' // root is at -1
+   // Leading | or > is added later
+-  let header = (startWithSpace ? indentSize : '') + chomp
++  let header = (startWithSpace ? '2' : '') + chomp
+   if (comment) {
+     header += ' ' + commentString(comment.replace(/ ?[\\r\\n]+/g, ' '))
+     if (onComment) onComment()
+diff --git a/tests/doc/foldFlowLines.ts b/tests/doc/foldFlowLines.ts
+index a75aad5..40dd9ed 100644
+--- a/tests/doc/foldFlowLines.ts
++++ b/tests/doc/foldFlowLines.ts
+@@ -320,7 +320,8 @@ describe('end-to-end', () => {
+   test('More-indented first line (#55)', () => {
+     const str = ' first more-indented line\\nnext line\\n'
+     const ys = YAML.stringify(str, foldOptions)
+-    expect(ys).toBe('>1\\n first more-indented line\\nnext line\\n')
++    expect(ys).toBe('>2\\n   first more-indented line\\n  next line\\n')
++    expect(YAML.parse(ys)).toBe(str)
+   })
+ 
+   test('plain string', () => {
+`,
+  },
+  {
+    name: "yaml",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.9.1",
+    slug: "yaml-narrow-flow-fold",
+    file: "src/stringify/foldFlowLines.ts",
+    line: 124,
+    project: "yaml",
+    finder: "KyleAMathews",
+    title: "A narrow line width wrote the word undefined into a string",
+    summary:
+      "`stringify` with `lineWidth: 20` put the word `undefined` in a nested string. `parse` then returned it as part of the value.",
+    example:
+      'Put `"Dear Ada,\\nyour order shipped"` five objects deep and call `stringify` with `{ collectionStyle: "flow", lineWidth: 20 }`. `parse` returned `Dear Ada,\\nyour order shippeundefined order shipped`. Double quoted text in block style needs ten levels at the same width. In 400,000 random cases, widths of 30 and more were safe with the default `minContentWidth`. [The first upstream report](https://github.com/eemeli/yaml/issues/743) describes the same failure.',
+    cause:
+      "When a word is too long for the line, `foldFlowLines` folds right before it. With a narrow width it could pick a position at or before the last fold. It then read a character before the start of the text, which is `undefined`. The patch leaves the string on one line when no later fold position exists. It also keeps folds out of escape sequences.",
+    action: "roundTrip()",
+    observation: "hasUndefined",
+    actual: true,
+    expected: false,
+    invariant: "keepsText",
+    property:
+      "`roundTrip` writes one string with a narrow `lineWidth` and looks for `undefined` in the output. `keepsText` requires it to be absent. It also requires an ordinary long string to parse back unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ hasUndefined = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <roundTrip>
+/\ tested = TRUE
+/\ hasUndefined = TRUE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { parse, stringify } from "./module.js";
+
+const nest = (value, depth) => (depth === 0 ? value : { next: nest(value, depth - 1) });
+const text = "Dear Ada,\\nyour order shipped";
+const output = stringify(nest(text, 5), { collectionStyle: "flow", lineWidth: 20 });
+const long = "Dear Ada, your order shipped today and arrives on Monday.";
+console.log(
+  JSON.stringify({
+    hasUndefined: output.includes("undefined"),
+    keepsOthers: parse(stringify({ long }, { collectionStyle: "flow", lineWidth: 20 })).long === long,
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let hasUndefined = false;
+let keepsOthers = true;
+
+export const roundTrip = () => {
+  tested = true;
+  hasUndefined = outputs.hasUndefined;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsText = () => !tested || (!hasUndefined && keepsOthers);`,
+    patch: `diff --git a/src/stringify/foldFlowLines.ts b/src/stringify/foldFlowLines.ts
+index b173464..b1d7476 100644
+--- a/src/stringify/foldFlowLines.ts
++++ b/src/stringify/foldFlowLines.ts
+@@ -74,20 +74,7 @@ export function foldFlowLines(
+   for (let ch; (ch = text[(i += 1)]); ) {
+     if (mode === FOLD_QUOTED && ch === '\\\\') {
+       escStart = i
+-      switch (text[i + 1]) {
+-        case 'x':
+-          i += 3
+-          break
+-        case 'u':
+-          i += 5
+-          break
+-        case 'U':
+-          i += 9
+-          break
+-        default:
+-          i += 1
+-      }
+-      escEnd = i
++      i = escEnd = getEscapeEnd(text, i)
+     }
+     if (ch === '\\n') {
+       if (mode === FOLD_BLOCK)
+@@ -117,11 +104,15 @@ export function foldFlowLines(
+             prev = ch
+             ch = text[(i += 1)]
+             overflow = true
++            if (prev === '\\\\' && i > escEnd + 1) {
++              escStart = i - 1
++              i = escEnd = getEscapeEnd(text, escStart)
++            }
+           }
+           // Account for newline escape, but don't break preceding escape
+           const j = i > escEnd + 1 ? i - 2 : escStart - 1
+           // Bail out if lineWidth & minContentWidth are shorter than an escape string
+-          if (escapedFolds[j]) return text
++          if (j <= (folds.at(-1) ?? 0)) return text
+           folds.push(j)
+           escapedFolds[j] = true
+           end = j + endStep
+@@ -149,6 +140,20 @@ export function foldFlowLines(
+   return res
+ }
+ 
++/** @returns index of the last character of the escape starting at \`i\` */
++function getEscapeEnd(text: string, i: number) {
++  switch (text[i + 1]) {
++    case 'x':
++      return i + 3
++    case 'u':
++      return i + 5
++    case 'U':
++      return i + 9
++    default:
++      return i + 1
++  }
++}
++
+ /**
+  * Presumes \`i + 1\` is at the start of a line
+  * @returns index of last newline in more-indented block
+`,
+  },
+  {
+    name: "yaml",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.9.1",
+    slug: "yaml-double-quoted-space-line",
+    file: "src/stringify/stringifyString.ts",
+    line: 126,
+    project: "yaml",
+    finder: "KyleAMathews",
+    title: "A line with one space gained a backslash",
+    summary:
+      "A double quoted string with a line that holds only a space came back with a `\\` on that line.",
+    example:
+      '`stringify({ note: "Dear Ada: your order has shipped.\\n \\nThanks for waiting." }, { blockQuote: false })` wrote a string that `parse` reads differently. The space on the second line was gone and a backslash took its place. The same happens by default to strings inside a flow collection. [The first upstream report](https://github.com/eemeli/yaml/issues/743) describes the same failure.',
+    cause:
+      "`doubleQuotedString` escapes a space after a newline, and also a space before a newline. A single space between two newlines got both escapes, `\\\\ `, which reads as one backslash. The patch adds the first escape only when no newline follows the space.",
+    action: "roundTrip()",
+    observation: "gainedBackslash",
+    actual: true,
+    expected: false,
+    invariant: "keepsText",
+    property:
+      "`roundTrip` writes the note in double quotes and parses it again. `keepsText` requires no backslash. It also requires a line with leading spaces to parse back unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ gainedBackslash = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <roundTrip>
+/\ tested = TRUE
+/\ gainedBackslash = TRUE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { parse, stringify } from "./module.js";
+
+const roundTrip = (note) => parse(stringify({ note }, { blockQuote: false })).note;
+const indented = "Dear Ada: your order has shipped to the address.\\n  Thanks for waiting.";
+console.log(
+  JSON.stringify({
+    gainedBackslash: roundTrip("Dear Ada: your order has shipped.\\n \\nThanks for waiting.").includes("\\\\"),
+    keepsOthers: roundTrip(indented) === indented,
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let gainedBackslash = false;
+let keepsOthers = true;
+
+export const roundTrip = () => {
+  tested = true;
+  gainedBackslash = outputs.gainedBackslash;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsText = () => !tested || (!gainedBackslash && keepsOthers);`,
+    patch: `diff --git a/src/stringify/stringifyString.ts b/src/stringify/stringifyString.ts
+index dbbc023..637bf8f 100644
+--- a/src/stringify/stringifyString.ts
++++ b/src/stringify/stringifyString.ts
+@@ -123,7 +123,9 @@ function doubleQuotedString(value: string, ctx: StringifyContext) {
+             }
+             str += indent
+             // space after newline needs to be escaped to not be folded
+-            if (json[i + 2] === ' ') str += '\\\\'
++            // unless a newline follows it, as it's then escaped above
++            if (json[i + 2] === ' ' && !json.startsWith('\\\\n', i + 3))
++              str += '\\\\'
+             i += 1
+             start = i + 1
+           }
+`,
+  },
+  {
+    name: "yaml",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "2.9.1",
+    slug: "yaml-nested-fold-adds-line",
+    file: "src/stringify/foldFlowLines.ts",
+    line: 61,
+    project: "yaml",
+    title: "Deeply nested text gained a blank first line",
+    summary:
+      "A long string 31 objects deep came back with an extra newline at the start. This happens with the default options.",
+    example:
+      'Nest `"The quick brown fox jumps over the lazy dog and runs away from it.\\nThe end\\n"` in 31 objects, then call `stringify` and `parse`. The parsed string starts with `\\n`. A narrower `lineWidth` needs less nesting: 11 objects are enough at `40`.',
+    cause:
+      "`foldFlowLines` folds before the first word when the line has no room left. That is safe in a quoted string. In a `>` block, the fold becomes an empty line that belongs to the text. The patch stops that fold in block mode and uses `minContentWidth` for the first line.",
+    action: "roundTrip()",
+    observation: "gainedLine",
+    actual: true,
+    expected: false,
+    invariant: "keepsText",
+    property:
+      "`roundTrip` writes the string at 31 levels with default options and parses it again. `keepsText` requires no extra first line. It also requires the string at 2 levels to parse back unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ gainedLine = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <roundTrip>
+/\ tested = TRUE
+/\ gainedLine = TRUE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { parse, stringify } from "./module.js";
+
+const text = "The quick brown fox jumps over the lazy dog and runs away from it.\\nThe end\\n";
+const roundTrip = (depth) => {
+  let value = text;
+  for (let level = 0; level < depth; level++) value = { next: value };
+  let parsed = parse(stringify(value));
+  for (let level = 0; level < depth; level++) parsed = parsed.next;
+  return parsed;
+};
+console.log(
+  JSON.stringify({ gainedLine: roundTrip(31) === "\\n" + text, keepsOthers: roundTrip(2) === text }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let gainedLine = false;
+let keepsOthers = true;
+
+export const roundTrip = () => {
+  tested = true;
+  gainedLine = outputs.gainedLine;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsText = () => !tested || (!gainedLine && keepsOthers);`,
+    patch: `diff --git a/src/stringify/foldFlowLines.ts b/src/stringify/foldFlowLines.ts
+index b173464..4ef826f 100644
+--- a/src/stringify/foldFlowLines.ts
++++ b/src/stringify/foldFlowLines.ts
+@@ -58,8 +58,10 @@ export function foldFlowLines(
+   const escapedFolds: Record<number, boolean> = {}
+   let end = lineWidth - indent.length
+   if (typeof indentAtStart === 'number') {
+-    if (indentAtStart > lineWidth - Math.max(2, minContentWidth)) folds.push(0)
+-    else end = lineWidth - indentAtStart
++    const startWidth = lineWidth - indentAtStart
++    if (mode !== FOLD_BLOCK && startWidth < Math.max(2, minContentWidth))
++      folds.push(0)
++    else end = Math.max(minContentWidth, startWidth)
+   }
+   let split = undefined
+   let prev = undefined
+`,
+  },
+  {
+    name: "pathregexp-match-old",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "9.0.1",
+    slug: "path-to-regexp-delimiter-case",
+    file: "src/index.ts",
+    line: 422,
+    project: "path-to-regexp",
+    finder: "asdat",
+    title: "A letter used as the delimiter split only one case",
+    summary:
+      'With `delimiter: "X"`, `match` accepted both `X` and `x` between segments but split the result only at `X`.',
+    example:
+      '`match("rootX*parts", { delimiter: "X" })("rootXoneXtwoxthree")` returned `["one", "twoxthree"]` for `parts`. Matching ignores case by default, so the pattern itself reads that `x` as a delimiter. [The upstream report](https://github.com/pillarjs/path-to-regexp/issues/472) describes the same mismatch.',
+    cause:
+      "The regular expression used the `i` flag, and the wildcard value was split with a plain string. The patch splits with the same case rule as the match. With `sensitive: true` the result doesn't change.",
+    action: "matchPath()",
+    observation: "parts",
+    actual: "one,twoxthree",
+    expected: "one,two,three",
+    invariant: "splitsEverySegment",
+    property:
+      "`matchPath` matches a path with both cases of the delimiter. `splitsEverySegment` requires three parts. It also requires `sensitive: true` and the default `/` to keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ parts = ""
+/\ keepsOthers = TRUE
+
+State 2: <matchPath>
+/\ tested = TRUE
+/\ parts = "one,twoxthree"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { match } from "./module.js";
+
+const readParts = (options) => match("rootX*parts", options)("rootXoneXtwoxthree").params.parts.join();
+console.log(
+  JSON.stringify({
+    parts: readParts({ delimiter: "X" }),
+    keepsOthers:
+      readParts({ delimiter: "X", sensitive: true }) === "one,twoxthree" &&
+      match("/*parts")("/a/b").params.parts.join() === "a,b",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let parts = "";
+let keepsOthers = true;
+
+export const matchPath = () => {
+  tested = true;
+  parts = outputs.parts;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const splitsEverySegment = () => !tested || (parts === "one,two,three" && keepsOthers);`,
+    patch: `diff --git a/src/index.ts b/src/index.ts
+index dce454a..8e47217 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -419,7 +419,11 @@ export function match<P extends ParamData>(
+   const decoders = keys.map((key) => {
+     if (decode === false) return NOOP_VALUE;
+     if (key.type === "param") return decode;
+-    return (value: string) => value.split(delimiter).map(decode);
++    const separator =
++      regexp.ignoreCase && delimiter.toLowerCase() !== delimiter.toUpperCase()
++        ? new RegExp(escape(delimiter), "i")
++        : delimiter;
++    return (value: string) => value.split(separator).map(decode);
+   });
+ 
+   return function match(input: string) {
+`,
+  },
+  {
+    name: "uuid",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "14.0.3",
+    slug: "uuid-v4-overlap",
+    file: "src/v4.ts",
+    line: 57,
+    project: "uuid",
+    finder: "vhinayindia",
+    title: "v4 repeated its random bytes when the buffers overlap",
+    summary:
+      "`v4` lost most of its random bytes when `random` and the output were two parts of the same buffer.",
+    example:
+      "Put `00 11 22 … ff` in the first 16 bytes of a buffer, then call `v4({ random: buffer.subarray(0, 16) }, buffer, 4)`. The result was `00112233001122330011223300112233`. The same bytes in a separate array give `00112233445546778899aabbccddeeff`. [The upstream report](https://github.com/uuidjs/uuid/issues/979) shows it with a pooled buffer.",
+    cause:
+      "`v4` copied one byte at a time, so it overwrote random bytes before it read them. The patch copies with `buffer.set`, which handles overlapping ranges.",
+    action: "writeId()",
+    observation: "id",
+    actual: "00112233001122330011223300112233",
+    expected: "00112233445546778899aabbccddeeff",
+    invariant: "keepsRandomBytes",
+    property:
+      "`writeId` writes a v4 UUID four bytes after the start of its own random bytes. `keepsRandomBytes` requires the UUID that a separate array gives. It also requires bytes outside the 16 written ones to stay unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ id = ""
+/\ keepsOthers = TRUE
+
+State 2: <writeId>
+/\ tested = TRUE
+/\ id = "00112233001122330011223300112233"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { v4 } from "./module.js";
+
+const random = Uint8Array.from({ length: 16 }, (_value, index) => index * 17);
+const buffer = new Uint8Array(32);
+buffer.set(random);
+v4({ random: buffer.subarray(0, 16) }, buffer, 4);
+console.log(
+  JSON.stringify({
+    id: Buffer.from(buffer.subarray(4, 20)).toString("hex"),
+    keepsOthers:
+      buffer.subarray(0, 4).join() === "0,17,34,51" &&
+      buffer.subarray(20).every((byte) => byte === 0) &&
+      v4({ random: random.slice() }) === "00112233-4455-4677-8899-aabbccddeeff",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let id = "";
+let keepsOthers = true;
+
+export const writeId = () => {
+  tested = true;
+  id = outputs.id;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsRandomBytes = () => !tested || (id === "00112233445546778899aabbccddeeff" && keepsOthers);`,
+    patch: `diff --git a/src/v4.ts b/src/v4.ts
+index a40eb35..2cd547f 100644
+--- a/src/v4.ts
++++ b/src/v4.ts
+@@ -53,8 +53,13 @@ function _v4<TBuf extends Uint8Array = Uint8Array>(
+       );
+     }
+ 
+-    for (let i = 0; i < 16; ++i) {
+-      buf[offset + i] = rnds[i];
++    if (buf.set) {
++      // set() preserves unread source bytes when the input and output overlap.
++      buf.set(rnds.length === 16 ? rnds : rnds.slice(0, 16), offset);
++    } else {
++      for (let i = 0; i < 16; ++i) {
++        buf[offset + i] = rnds[i];
++      }
+     }
+ 
+     return buf;
+`,
+  },
+  {
+    name: "uuid",
+    bundle: "node",
+    entry: "src/index.ts",
+    version: "14.0.3",
+    slug: "uuid-v7-overlap",
+    file: "src/v7.ts",
+    line: 123,
+    project: "uuid",
+    finder: "minjungsung",
+    title: "v7 wrote its timestamp into its own random bytes",
+    summary:
+      "`v7` replaced its random suffix with timestamp bytes when `random` and the output shared a buffer.",
+    example:
+      "With `random` at byte 0 and the output at byte 8 of the same buffer, the UUID ended in `e568007000`. Those five bytes repeat its own timestamp and version. With a separate `random` array it ends in `bbccddeeff`. [The upstream report](https://github.com/uuidjs/uuid/issues/992) describes the overlap.",
+    cause:
+      "`v7` wrote the timestamp first and read the last six random bytes afterwards. By then the timestamp had replaced them. The patch reads those bytes before the first write.",
+    action: "writeId()",
+    observation: "id",
+    actual: "018bcfe568007000800017e568007000",
+    expected: "018bcfe568007000800016bbccddeeff",
+    invariant: "keepsRandomBytes",
+    property:
+      "`writeId` writes a v7 UUID with a fixed time and sequence into the buffer that holds its random bytes. `keepsRandomBytes` requires the UUID that a separate array gives.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ id = ""
+/\ keepsOthers = TRUE
+
+State 2: <writeId>
+/\ tested = TRUE
+/\ id = "018bcfe568007000800017e568007000"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { v7 } from "./module.js";
+
+const random = Uint8Array.from({ length: 16 }, (_value, index) => index * 17);
+const buffer = new Uint8Array(32);
+buffer.set(random);
+v7({ random: buffer.subarray(0, 16), msecs: 1.7e12, seq: 5 }, buffer, 8);
+console.log(
+  JSON.stringify({
+    id: Buffer.from(buffer.subarray(8, 24)).toString("hex"),
+    keepsOthers:
+      buffer.subarray(24).every((byte) => byte === 0) &&
+      v7({ random: random.slice(), msecs: 1.7e12, seq: 5 }) === "018bcfe5-6800-7000-8000-16bbccddeeff",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let id = "";
+let keepsOthers = true;
+
+export const writeId = () => {
+  tested = true;
+  id = outputs.id;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsRandomBytes = () => !tested || (id === "018bcfe568007000800016bbccddeeff" && keepsOthers);`,
+    patch: `diff --git a/src/v7.ts b/src/v7.ts
+index 3363e8c..960d87d 100644
+--- a/src/v7.ts
++++ b/src/v7.ts
+@@ -99,6 +99,14 @@ function v7Bytes(
+   msecs ??= Date.now();
+   seq ??= v7Sequence(rnds);
+ 
++  // Read the random suffix before writes can overwrite an overlapping input.
++  const random10 = rnds[10];
++  const random11 = rnds[11];
++  const random12 = rnds[12];
++  const random13 = rnds[13];
++  const random14 = rnds[14];
++  const random15 = rnds[15];
++
+   // byte 0-5: timestamp (48 bits)
+   buf[offset++] = (msecs / 0x10000000000) & 0xff;
+   buf[offset++] = (msecs / 0x100000000) & 0xff;
+@@ -120,14 +128,14 @@ function v7Bytes(
+   buf[offset++] = (seq >>> 6) & 0xff;
+ 
+   // byte 10: sequence bits 0-5 (6 bits) | random (2 bits)
+-  buf[offset++] = ((seq << 2) & 0xff) | (rnds[10] & 0x03);
++  buf[offset++] = ((seq << 2) & 0xff) | (random10 & 0x03);
+ 
+   // bytes 11-15: random (40 bits)
+-  buf[offset++] = rnds[11];
+-  buf[offset++] = rnds[12];
+-  buf[offset++] = rnds[13];
+-  buf[offset++] = rnds[14];
+-  buf[offset++] = rnds[15];
++  buf[offset++] = random11;
++  buf[offset++] = random12;
++  buf[offset++] = random13;
++  buf[offset++] = random14;
++  buf[offset++] = random15;
+ 
+   return buf;
+ }
+`,
+  },
+  {
+    name: "ipaddr-mapped-old",
+    bundle: "node",
+    entry: "lib/ipaddr.js",
+    version: "2.5.0",
+    slug: "ipaddr-fraction-octet",
+    file: "lib/ipaddr.js",
+    line: 175,
+    project: "ipaddr.js",
+    finder: "rafixbo",
+    title: "An IPv4 address accepted half an octet",
+    summary:
+      "`new ipaddr.IPv4([192.5, 168, 1, 1])` returned an address and printed it as `192.5.168.1.1`.",
+    example:
+      "An octet is a whole number from 0 to 255. The constructor already throws for `256` and `-1`, with the message `ipv4 octet should fit in 8 bits`. It accepted `192.5`, and `new ipaddr.IPv6` accepted a fraction in its parts too. [A pull request with the same check](https://github.com/whitequark/ipaddr.js/pull/233) has an approval but no merge yet.",
+    cause:
+      "Both constructors checked only the range of each part. The patch also requires a whole number.",
+    action: "createAddress()",
+    observation: "address",
+    actual: "192.5.168.1.1",
+    expected: "rejected",
+    invariant: "requiresWholeOctets",
+    property:
+      "`createAddress` passes a fraction as the first octet. `requiresWholeOctets` requires an error. It also requires whole octets to work and `256` to stay rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ address = ""
+/\ keepsOthers = TRUE
+
+State 2: <createAddress>
+/\ tested = TRUE
+/\ address = "192.5.168.1.1"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import ipaddr from "./module.js";
+
+const create = (octets) => {
+  try {
+    return new ipaddr.IPv4(octets).toString();
+  } catch {
+    return "rejected";
+  }
+};
+console.log(
+  JSON.stringify({
+    address: create([192.5, 168, 1, 1]),
+    keepsOthers: create([192, 168, 1, 1]) === "192.168.1.1" && create([256, 168, 1, 1]) === "rejected",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let address = "";
+let keepsOthers = true;
+
+export const createAddress = () => {
+  tested = true;
+  address = outputs.address;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const requiresWholeOctets = () => !tested || (address === "rejected" && keepsOthers);`,
+    patch: `diff --git a/lib/ipaddr.js b/lib/ipaddr.js
+index f821948..f603450 100644
+--- a/lib/ipaddr.js
++++ b/lib/ipaddr.js
+@@ -172,7 +172,7 @@
+ 
+             for (i = 0; i < octets.length; i++) {
+                 octet = octets[i];
+-                if (!((0 <= octet && octet <= 255))) {
++                if (!(Number.isInteger(octet) && 0 <= octet && octet <= 255)) {
+                     throw new Error('ipaddr: ipv4 octet should fit in 8 bits');
+                 }
+             }
+@@ -549,7 +549,7 @@
+ 
+             for (i = 0; i < this.parts.length; i++) {
+                 part = this.parts[i];
+-                if (!((0 <= part && part <= 0xffff))) {
++                if (!(Number.isInteger(part) && 0 <= part && part <= 0xffff)) {
+                     throw new Error('ipaddr: ipv6 part should fit in 16 bits');
+                 }
+             }
+`,
+  },
+  {
+    name: "ajv",
+    dependencies: [
+      "fast-deep-equal@3.1.3",
+      "fast-uri@3.1.9",
+      "json-schema-traverse@1.0.0",
+      "require-from-string@2.0.2",
+    ],
+    compile: { entry: "lib/ajv.ts", outDir: "dist" },
+    version: "8.20.0",
+    slug: "ajv-object-prototype-names",
+    file: "lib/vocabularies/code.ts",
+    line: 61,
+    project: "Ajv",
+    finder: "maximilliangrand",
+    title: "A required property named toString was never missing",
+    summary:
+      '`{ required: ["toString"] }` accepted `{}`, because every JavaScript object inherits a `toString` method.',
+    example:
+      'The JSON object `{}` has no properties, so the schema must reject it. The opposite error happens with `properties`. `{ properties: { toString: { type: "string" } } }` rejected `{}`, because the inherited function isn\'t a string. Names such as `constructor` and `valueOf` behave the same. [The upstream report](https://github.com/ajv-validator/ajv/issues/2664) covers both.',
+    cause:
+      "The generated code reads `data.toString` and compares it with `undefined`. For names on `Object.prototype`, the patch also checks that the object itself has the property. Other names keep the same generated code.",
+    action: "validateEmpty()",
+    observation: "isAccepted",
+    actual: true,
+    expected: false,
+    invariant: "requiresOwnProperty",
+    property:
+      "`validateEmpty` checks `{}` against a schema that requires `toString`. `requiresOwnProperty` requires a rejection. It also requires an object with its own `toString` to pass and an ordinary required name to work.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isAccepted = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <validateEmpty>
+/\ tested = TRUE
+/\ isAccepted = TRUE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import Ajv from "./package/dist/ajv.js";
+
+const ajv = new Ajv.default();
+const requiresName = ajv.compile({ type: "object", required: ["toString"] });
+const requiresId = ajv.compile({ type: "object", required: ["id"] });
+console.log(
+  JSON.stringify({
+    isAccepted: requiresName({}),
+    keepsOthers: requiresName({ toString: "text" }) && requiresId({ id: 1 }) && !requiresId({}),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isAccepted = false;
+let keepsOthers = true;
+
+export const validateEmpty = () => {
+  tested = true;
+  isAccepted = outputs.isAccepted;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const requiresOwnProperty = () => !tested || (!isAccepted && keepsOthers);`,
+    patch: `diff --git a/lib/runtime/hasProperty.ts b/lib/runtime/hasProperty.ts
+new file mode 100644
+index 00000000..281a6aee
+--- /dev/null
++++ b/lib/runtime/hasProperty.ts
+@@ -0,0 +1,25 @@
++const objectProtoProps = new Set(Object.getOwnPropertyNames(Object.prototype))
++
++// Properties of Object.prototype ("toString", "constructor", "__proto__", ...) are inherited
++// by most objects and are not enumerable, so \`data[prop] !== undefined\` is not sufficient
++// to determine whether the data has such a property.
++// Only these property names are checked - a property with any other name is present
++// if it is not undefined, as before.
++export function isObjectProtoProperty(prop: string): boolean {
++  return objectProtoProps.has(prop)
++}
++
++export default function hasProperty(data: object, prop: string): boolean {
++  if (!objectProtoProps.has(prop)) return true
++  if (Object.prototype.hasOwnProperty.call(data, prop)) return true
++  let proto = Object.getPrototypeOf(data)
++  while (proto !== null) {
++    if (Object.prototype.hasOwnProperty.call(proto, prop)) {
++      return Object.prototype.propertyIsEnumerable.call(proto, prop)
++    }
++    proto = Object.getPrototypeOf(proto)
++  }
++  return false
++}
++
++hasProperty.code = 'require("ajv/dist/runtime/hasProperty").default'
+diff --git a/lib/vocabularies/code.ts b/lib/vocabularies/code.ts
+index 92cdd5b0..f66ab243 100644
+--- a/lib/vocabularies/code.ts
++++ b/lib/vocabularies/code.ts
+@@ -5,6 +5,7 @@ import {CodeGen, _, and, or, not, nil, strConcat, getProperty, Code, Name} from
+ import {alwaysValidSchema, Type} from "../compile/util"
+ import N from "../compile/names"
+ import {useFunc} from "../compile/util"
++import hasProperty, {isObjectProtoProperty} from "../runtime/hasProperty"
+ export function checkReportMissingProp(cxt: KeywordCxt, prop: string): void {
+   const {gen, data, it} = cxt
+   gen.if(noPropertyInData(gen, data, prop, it.opts.ownProperties), () => {
+@@ -42,6 +43,20 @@ export function isOwnProperty(gen: CodeGen, data: Name, property: Name | string)
+   return _\`\${hasPropFunc(gen)}.call(\${data}, \${property})\`
+ }
+ 
++// \`data[property] !== undefined\` is not sufficient for properties of Object.prototype
++// ("toString", "constructor", "__proto__", ...) - they are inherited by most objects
++// and are not enumerable, so they have to be checked with hasProperty.
++// The name of the property is not known at compile time when it comes from $data
++// or from the \`required\` keyword compiled into a loop - hasProperty makes the same
++// check at run time and returns true for any other property name.
++function mayBeObjectProtoProperty(property: Name | string): boolean {
++  return typeof property != "string" || isObjectProtoProperty(property)
++}
++
++function hasPropertyFunc(gen: CodeGen, data: Name, property: Name | string): Code {
++  return _\`\${useFunc(gen, hasProperty)}(\${data}, \${property})\`
++}
++
+ export function propertyInData(
+   gen: CodeGen,
+   data: Name,
+@@ -49,7 +64,10 @@ export function propertyInData(
+   ownProperties?: boolean
+ ): Code {
+   const cond = _\`\${data}\${getProperty(property)} !== undefined\`
+-  return ownProperties ? _\`\${cond} && \${isOwnProperty(gen, data, property)}\` : cond
++  if (ownProperties) return _\`\${cond} && \${isOwnProperty(gen, data, property)}\`
++  return mayBeObjectProtoProperty(property)
++    ? _\`\${cond} && \${hasPropertyFunc(gen, data, property)}\`
++    : cond
+ }
+ 
+ export function noPropertyInData(
+@@ -59,7 +77,10 @@ export function noPropertyInData(
+   ownProperties?: boolean
+ ): Code {
+   const cond = _\`\${data}\${getProperty(property)} === undefined\`
+-  return ownProperties ? or(cond, not(isOwnProperty(gen, data, property))) : cond
++  if (ownProperties) return or(cond, not(isOwnProperty(gen, data, property)))
++  return mayBeObjectProtoProperty(property)
++    ? or(cond, not(hasPropertyFunc(gen, data, property)))
++    : cond
+ }
+ 
+ export function allSchemaProperties(schemaMap?: SchemaMap): string[] {
+`,
+  },
+  {
+    name: "ajv",
+    dependencies: [
+      "fast-deep-equal@3.1.3",
+      "fast-uri@3.1.9",
+      "json-schema-traverse@1.0.0",
+      "require-from-string@2.0.2",
+    ],
+    compile: { entry: "entry-ajv-esm-require.ts", outDir: "." },
+    version: "8.20.0",
+    slug: "ajv-esm-require",
+    file: "lib/compile/codegen/scope.ts",
+    line: 204,
+    project: "Ajv",
+    finder: "cjscheller",
+    title: "Standalone ES modules crashed on require",
+    summary:
+      "With `code: { esm: true }`, Ajv generated an ES module that calls `require`. Node threw `ReferenceError` when it loaded the file.",
+    example:
+      'The schema `{ type: "string", maxLength: 3 }` needs a helper to count characters. The output had `export default` next to `require("ajv/dist/runtime/ucs2length")`. The docs say `code.esm` gives you `import` and `export`. [The first upstream report](https://github.com/ajv-validator/ajv/issues/2209) shows the same crash.',
+    cause:
+      "Every runtime helper stored its source as a `require` call, whatever the output format. The patch gives each helper an import name and writes `import` lines for ES modules. CommonJS output doesn't change. If you pass a `require` call in `code.formats`, Ajv still writes it as you gave it.",
+    action: "loadModule()",
+    observation: "outcome",
+    actual: "ReferenceError",
+    expected: "true false",
+    invariant: "loadsInNode",
+    property:
+      "`loadModule` writes the generated module to a file and imports it in Node. `loadsInNode` requires it to accept `abc` and reject `abcd`. It also requires the CommonJS output to keep its `require` call.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ outcome = ""
+/\ keepsOthers = TRUE
+
+State 2: <loadModule>
+/\ tested = TRUE
+/\ outcome = "ReferenceError"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { generateValidator } from "./package/entry-ajv-esm-require.js";
+
+rmSync("node_modules/ajv", { recursive: true, force: true });
+mkdirSync("node_modules/ajv");
+symlinkSync("../../package/lib", "node_modules/ajv/dist");
+
+writeFileSync("validate.mjs", generateValidator(true));
+
+let outcome;
+try {
+  const { default: validate } = await import("./validate.mjs");
+  outcome = validate("abc") + " " + validate("abcd");
+} catch (error) {
+  outcome = error.name;
+}
+console.log(
+  JSON.stringify({
+    outcome,
+    keepsOthers: generateValidator(false).includes('require("ajv/dist/runtime/ucs2length")'),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let outcome = "";
+let keepsOthers = true;
+
+export const loadModule = () => {
+  tested = true;
+  outcome = outputs.outcome;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const loadsInNode = () => !tested || (outcome === "true false" && keepsOthers);`,
+    patch: `diff --git a/lib/compile/codegen/code.ts b/lib/compile/codegen/code.ts
+index 9d4de614..3b84c4c2 100644
+--- a/lib/compile/codegen/code.ts
++++ b/lib/compile/codegen/code.ts
+@@ -29,6 +29,39 @@ export class Name extends _CodeOrName {
+   }
+ }
+ 
++export class NamedImport extends _CodeOrName {
++  private _str?: string
++  readonly name: string // the name of the symbol to import, can be empty for all imports (star import)
++  readonly module: string // the module (ID) to import from, without the extension
++  readonly extension: string // the extension to add to the module when importing, default is .js
++
++  constructor(name: string, module: string, extension?: string) {
++    super()
++    if (name && !IDENTIFIER.test(name)) throw new Error("CodeGen: name must be a valid identifier")
++    this.name = name
++    this.module = module
++    this.extension = extension ?? ".js"
++  }
++
++  toString(): string {
++    return this.str
++  }
++
++  emptyStr(): boolean {
++    return false
++  }
++
++  get str(): string {
++    return this.name
++      ? (this._str ??= \`require(\${safeStringify(this.module)}).\${this.name}\`)
++      : (this._str ??= \`require(\${safeStringify(this.module)})\`)
++  }
++
++  get names(): UsedNames {
++    return {}
++  }
++}
++
+ export class _Code extends _CodeOrName {
+   readonly _items: readonly CodeItem[]
+   private _str?: string
+@@ -65,7 +98,7 @@ export type CodeItem = Name | string | number | boolean | null
+ 
+ export type UsedNames = Record<string, number | undefined>
+ 
+-export type Code = _Code | Name
++export type Code = _Code | Name | NamedImport
+ 
+ export type SafeExpr = Code | number | boolean | null
+ 
+@@ -100,6 +133,7 @@ export function str(strs: TemplateStringsArray, ...args: (CodeArg | string[])[])
+ export function addCodeArg(code: CodeItem[], arg: CodeArg | string[]): void {
+   if (arg instanceof _Code) code.push(...arg._items)
+   else if (arg instanceof Name) code.push(arg)
++  else if (arg instanceof NamedImport) code.push(arg)
+   else code.push(interpolate(arg))
+ }
+ 
+diff --git a/lib/compile/codegen/index.ts b/lib/compile/codegen/index.ts
+index 5a6d1ee5..0c97018c 100644
+--- a/lib/compile/codegen/index.ts
++++ b/lib/compile/codegen/index.ts
+@@ -2,7 +2,18 @@ import type {ScopeValueSets, NameValue, ValueScope, ValueScopeName} from "./scop
+ import {_, nil, _Code, Code, Name, UsedNames, CodeItem, addCodeArg, _CodeOrName} from "./code"
+ import {Scope, varKinds} from "./scope"
+ 
+-export {_, str, strConcat, nil, getProperty, stringify, regexpCode, Name, Code} from "./code"
++export {
++  _,
++  str,
++  strConcat,
++  nil,
++  getProperty,
++  stringify,
++  regexpCode,
++  Name,
++  Code,
++  NamedImport,
++} from "./code"
+ export {Scope, ScopeStore, ValueScope, ValueScopeName, ScopeValueSets, varKinds} from "./scope"
+ 
+ // type for expressions that can be safely inserted in code without quotes
+diff --git a/lib/compile/codegen/scope.ts b/lib/compile/codegen/scope.ts
+index 51199229..9cb63b76 100644
+--- a/lib/compile/codegen/scope.ts
++++ b/lib/compile/codegen/scope.ts
+@@ -1,4 +1,4 @@
+-import {_, nil, Code, Name} from "./code"
++import {_, nil, Code, Name, NamedImport} from "./code"
+ 
+ interface NameGroup {
+   prefix: string
+@@ -29,6 +29,7 @@ interface ScopeOptions {
+ interface ValueScopeOptions extends ScopeOptions {
+   scope: ScopeStore
+   es5?: boolean
++  esm?: boolean
+   lines?: boolean
+ }
+ 
+@@ -200,8 +201,15 @@ export class ValueScope extends Scope {
+         nameSet.set(name, UsedValueState.Started)
+         let c = valueCode(name)
+         if (c) {
+-          const def = this.opts.es5 ? varKinds.var : varKinds.const
+-          code = _\`\${code}\${def} \${name} = \${c};\${this.opts._n}\`
++          if (this.opts.esm && c instanceof NamedImport) {
++            const moduleId = \`\${c.module}\${c.extension}\`
++            code = c.name
++              ? _\`\${code}import {\${new Name(c.name)} as \${name}} from \${moduleId};\${this.opts._n}\`
++              : _\`\${code}import * as \${name} from \${moduleId};\${this.opts._n}\`
++          } else {
++            const def = this.opts.es5 ? varKinds.var : varKinds.const
++            code = _\`\${code}\${def} \${name} = \${c};\${this.opts._n}\`
++          }
+         } else if ((c = getCode?.(name))) {
+           code = _\`\${code}\${c}\${this.opts._n}\`
+         } else {
+diff --git a/lib/compile/index.ts b/lib/compile/index.ts
+index bfc39345..fddab0f7 100644
+--- a/lib/compile/index.ts
++++ b/lib/compile/index.ts
+@@ -8,7 +8,7 @@ import type {
+ } from "../types"
+ import type Ajv from "../core"
+ import type {InstanceOptions} from "../core"
+-import {CodeGen, _, nil, stringify, Name, Code, ValueScopeName} from "./codegen"
++import {CodeGen, _, nil, stringify, Name, Code, ValueScopeName, NamedImport} from "./codegen"
+ import ValidationError from "../runtime/validation_error"
+ import N from "./names"
+ import {LocalRefs, getFullPath, _getFullPath, inlineRef, normalizeId, resolveUrl} from "./resolve"
+@@ -120,7 +120,7 @@ export function compileSchema(this: Ajv, sch: SchemaEnv): SchemaEnv {
+   if (sch.$async) {
+     _ValidationError = gen.scopeValue("Error", {
+       ref: ValidationError,
+-      code: _\`require("ajv/dist/runtime/validation_error").default\`,
++      code: new NamedImport("ValidationError", "ajv/dist/runtime/validation_error"),
+     })
+   }
+ 
+diff --git a/lib/compile/jtd/parse.ts b/lib/compile/jtd/parse.ts
+index a0141c77..7855151f 100644
+--- a/lib/compile/jtd/parse.ts
++++ b/lib/compile/jtd/parse.ts
+@@ -359,7 +359,11 @@ function parseEmpty(cxt: ParseCxt): void {
+   parseWith(cxt, parseJson)
+ }
+ 
+-function parseWith(cxt: ParseCxt, parseFunc: {code: string}, args?: SafeExpr): void {
++function parseWith(
++  cxt: ParseCxt,
++  parseFunc: {code: string; import: readonly [string, string]},
++  args?: SafeExpr
++): void {
+   partialParse(cxt, useFunc(cxt.gen, parseFunc), args)
+ }
+ 
+diff --git a/lib/compile/util.ts b/lib/compile/util.ts
+index cefae51c..52615d55 100644
+--- a/lib/compile/util.ts
++++ b/lib/compile/util.ts
+@@ -1,7 +1,7 @@
+ import type {AnySchema, EvaluatedProperties, EvaluatedItems} from "../types"
+ import type {SchemaCxt, SchemaObjCxt} from "."
+ import {_, getProperty, Code, Name, CodeGen} from "./codegen"
+-import {_Code} from "./codegen/code"
++import {_Code, NamedImport} from "./codegen/code"
+ import type {Rule, ValidationRules} from "./rules"
+ 
+ // TODO refactor to use Set
+@@ -168,12 +168,24 @@ export function setEvaluated(gen: CodeGen, props: Name, ps: {[K in string]?: tru
+   Object.keys(ps).forEach((p) => gen.assign(_\`\${props}\${getProperty(p)}\`, true))
+ }
+ 
+-const snippets: {[S in string]?: _Code} = {}
++const codeSnippets: {[S in string]?: _Code} = {}
++const importSnippets: {[S in string]?: NamedImport} = {}
+ 
+-export function useFunc(gen: CodeGen, f: {code: string}): Name {
++export function useFunc(
++  gen: CodeGen,
++  f: {code: string; import?: readonly [name: string, module: string]}
++): Name {
++  if (f.import) {
++    const key = f.import[0] + "|" + f.import[1] // not ambiguous since bar (|) is not a valid name character
++    return gen.scopeValue("func", {
++      ref: f,
++      code:
++        importSnippets[key] || (importSnippets[key] = new NamedImport(f.import[0], f.import[1])),
++    })
++  }
+   return gen.scopeValue("func", {
+     ref: f,
+-    code: snippets[f.code] || (snippets[f.code] = new _Code(f.code)),
++    code: codeSnippets[f.code] || (codeSnippets[f.code] = new _Code(f.code)),
+   })
+ }
+ 
+diff --git a/lib/core.ts b/lib/core.ts
+index 81a2d33c..b6be4725 100644
+--- a/lib/core.ts
++++ b/lib/core.ts
+@@ -293,9 +293,9 @@ export default class Ajv {
+ 
+   constructor(opts: Options = {}) {
+     opts = this.opts = {...opts, ...requiredOptions(opts)}
+-    const {es5, lines} = this.opts.code
++    const {es5, esm, lines} = this.opts.code
+ 
+-    this.scope = new ValueScope({scope: {}, prefixes: EXT_SCOPE_NAMES, es5, lines})
++    this.scope = new ValueScope({scope: {}, prefixes: EXT_SCOPE_NAMES, es5, esm, lines})
+     this.logger = getLogger(opts.logger)
+     const formatOpt = opts.validateFormats
+     opts.validateFormats = false
+diff --git a/lib/runtime/equal.ts b/lib/runtime/equal.ts
+index 3cb00631..0bcbed74 100644
+--- a/lib/runtime/equal.ts
++++ b/lib/runtime/equal.ts
+@@ -1,7 +1,10 @@
+ // https://github.com/ajv-validator/ajv/issues/889
+ import * as equal from "fast-deep-equal"
+ 
+-type Equal = typeof equal & {code: string}
++type Equal = typeof equal & {code: string; import: readonly [string, string]}
+ ;(equal as Equal).code = 'require("ajv/dist/runtime/equal").default'
++;(equal as Equal).import = ["equal", "ajv/dist/runtime/equal"]
+ 
++const asEqual: Equal = equal as Equal
+ export default equal as Equal
++export {asEqual as equal}
+diff --git a/lib/runtime/parseJson.ts b/lib/runtime/parseJson.ts
+index 472e5e50..34da47e9 100644
+--- a/lib/runtime/parseJson.ts
++++ b/lib/runtime/parseJson.ts
+@@ -30,6 +30,7 @@ export function parseJson(s: string, pos: number): unknown {
+ parseJson.message = undefined as string | undefined
+ parseJson.position = 0 as number
+ parseJson.code = 'require("ajv/dist/runtime/parseJson").parseJson'
++parseJson.import = ["parseJson", "ajv/dist/runtime/parseJson"] as const
+ 
+ export function parseJsonNumber(s: string, pos: number, maxDigits?: number): number | undefined {
+   let numStr = ""
+@@ -94,6 +95,7 @@ export function parseJsonNumber(s: string, pos: number, maxDigits?: number): num
+ parseJsonNumber.message = undefined as string | undefined
+ parseJsonNumber.position = 0 as number
+ parseJsonNumber.code = 'require("ajv/dist/runtime/parseJson").parseJsonNumber'
++parseJsonNumber.import = ["parseJsonNumber", "ajv/dist/runtime/parseJson"] as const
+ 
+ const escapedChars: {[X in string]?: string} = {
+   b: "\\b",
+@@ -175,3 +177,4 @@ export function parseJsonString(s: string, pos: number): string | undefined {
+ parseJsonString.message = undefined as string | undefined
+ parseJsonString.position = 0 as number
+ parseJsonString.code = 'require("ajv/dist/runtime/parseJson").parseJsonString'
++parseJsonString.import = ["parseJsonString", "ajv/dist/runtime/parseJson"] as const
+diff --git a/lib/runtime/quote.ts b/lib/runtime/quote.ts
+index 1160e6a2..4fd30ade 100644
+--- a/lib/runtime/quote.ts
++++ b/lib/runtime/quote.ts
+@@ -29,3 +29,6 @@ export default function quote(s: string): string {
+ }
+ 
+ quote.code = 'require("ajv/dist/runtime/quote").default'
++quote.import = ["quote", "ajv/dist/runtime/quote"] as const
++
++export {quote}
+diff --git a/lib/runtime/timestamp.ts b/lib/runtime/timestamp.ts
+index 1625f9a4..e3f9d909 100644
+--- a/lib/runtime/timestamp.ts
++++ b/lib/runtime/timestamp.ts
+@@ -44,3 +44,6 @@ function validTime(str: string): boolean {
+ }
+ 
+ validTimestamp.code = 'require("ajv/dist/runtime/timestamp").default'
++validTimestamp.import = ["validTimestamp", "ajv/dist/runtime/timestamp"] as const
++
++export {validTimestamp}
+diff --git a/lib/runtime/ucs2length.ts b/lib/runtime/ucs2length.ts
+index 47d8292b..5b396847 100644
+--- a/lib/runtime/ucs2length.ts
++++ b/lib/runtime/ucs2length.ts
+@@ -18,3 +18,6 @@ export default function ucs2length(str: string): number {
+ }
+ 
+ ucs2length.code = 'require("ajv/dist/runtime/ucs2length").default'
++ucs2length.import = ["ucs2length", "ajv/dist/runtime/ucs2length"] as const
++
++export {ucs2length}
+diff --git a/lib/runtime/uri.ts b/lib/runtime/uri.ts
+index 5450549c..ff0d34a0 100644
+--- a/lib/runtime/uri.ts
++++ b/lib/runtime/uri.ts
+@@ -1,6 +1,10 @@
+ import * as uri from "fast-uri"
+ 
+-type URI = typeof uri & {code: string}
++type URI = typeof uri & {code: string; import: readonly [string, string]}
+ ;(uri as URI).code = 'require("ajv/dist/runtime/uri").default'
++;(uri as URI).import = ["uri", "ajv/dist/runtime/uri"]
++
++const asUri: URI = uri as URI
+ 
+ export default uri as URI
++export {asUri as uri}
+diff --git a/lib/runtime/validation_error.ts b/lib/runtime/validation_error.ts
+index 2d19a46a..9aa3dade 100644
+--- a/lib/runtime/validation_error.ts
++++ b/lib/runtime/validation_error.ts
+@@ -11,3 +11,5 @@ export default class ValidationError extends Error {
+     this.ajv = this.validation = true
+   }
+ }
++
++export {ValidationError}
+diff --git a/lib/vocabularies/format/format.ts b/lib/vocabularies/format/format.ts
+index 4b1c13e7..d10e32a6 100644
+--- a/lib/vocabularies/format/format.ts
++++ b/lib/vocabularies/format/format.ts
+@@ -7,7 +7,7 @@ import type {
+   ErrorObject,
+ } from "../../types"
+ import type {KeywordCxt} from "../../compile/validate"
+-import {_, str, nil, or, Code, getProperty, regexpCode} from "../../compile/codegen"
++import {_, str, nil, or, Code, getProperty, regexpCode, NamedImport} from "../../compile/codegen"
+ 
+ type FormatValidate =
+   | FormatValidator<string>
+@@ -92,12 +92,20 @@ const def: CodeKeywordDefinition = {
+       }
+ 
+       function getFormat(fmtDef: AddedFormat): [string, FormatValidate, Code] {
+-        const code =
+-          fmtDef instanceof RegExp
+-            ? regexpCode(fmtDef)
+-            : opts.code.formats
+-            ? _\`\${opts.code.formats}\${getProperty(schema)}\`
+-            : undefined
++        let code: Code | undefined
++        if (fmtDef instanceof RegExp) {
++          code = regexpCode(fmtDef)
++        } else if (opts.code.formats) {
++          if (opts.code.esm && opts.code.formats instanceof NamedImport) {
++            const f = opts.code.formats
++            const importName = gen.scopeValue("formats", {key: f.str, ref: f, code: f})
++            code = _\`\${importName}\${getProperty(schema)}\`
++          } else {
++            code = _\`\${opts.code.formats}\${getProperty(schema)}\`
++          }
++        } else {
++          code = undefined
++        }
+         const fmt = gen.scopeValue("formats", {key: schema, ref: fmtDef, code})
+         if (typeof fmtDef == "object" && !(fmtDef instanceof RegExp)) {
+           return [fmtDef.type || "string", fmtDef.validate, _\`\${fmt}.validate\`]
+`,
+  },
+  {
+    name: "valibot-multiple-old",
+    bundle: "node",
+    entry: "library/src/index.ts",
+    version: "1.6.0",
+    slug: "valibot-multiple-of-decimal",
+    file: "library/src/actions/multipleOf/multipleOf.ts",
+    line: 159,
+    project: "Valibot",
+    finder: "esdmr",
+    title: "multipleOf rejected 0.3 as a multiple of 0.1",
+    summary:
+      "`multipleOf(0.1)` rejected `0.3`, and `multipleOf(0.01)` rejected `3`. A price field with two decimals fails for ordinary amounts.",
+    example:
+      "`0.3 % 0.1` is `0.09999999999999998` in JavaScript, not `0`. In a test of 300,000 random decimals, the action gave the wrong answer for 129,328. [The upstream report](https://github.com/open-circle/valibot/issues/1375) lists more values.",
+    cause:
+      "The action compared the remainder with `0`, but `0.1` has no exact binary form. The patch finds the nearest multiple and allows one rounding error. Integers and bigints keep the exact remainder check. The same 300,000 decimals gave no wrong answers.",
+    action: "checkDecimal()",
+    observation: "isValid",
+    actual: false,
+    expected: true,
+    invariant: "acceptsMultiple",
+    property:
+      "`checkDecimal` checks `0.3` against `multipleOf(0.1)`. `acceptsMultiple` requires it to pass. It also requires `0.25` to fail and integers to keep their results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isValid = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <checkDecimal>
+/\ tested = TRUE
+/\ isValid = FALSE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { is, multipleOf, number, pipe } from "./module.js";
+
+const isMultiple = (value, requirement) => is(pipe(number(), multipleOf(requirement)), value);
+console.log(
+  JSON.stringify({
+    isValid: isMultiple(0.3, 0.1),
+    keepsOthers: !isMultiple(0.25, 0.1) && isMultiple(9, 3) && !isMultiple(10, 3),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isValid = false;
+let keepsOthers = true;
+
+export const checkDecimal = () => {
+  tested = true;
+  isValid = outputs.isValid;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const acceptsMultiple = () => !tested || (isValid && keepsOthers);`,
+    patch: `diff --git a/library/src/actions/multipleOf/multipleOf.ts b/library/src/actions/multipleOf/multipleOf.ts
+index 9d543a89..da9eab7a 100644
+--- a/library/src/actions/multipleOf/multipleOf.ts
++++ b/library/src/actions/multipleOf/multipleOf.ts
+@@ -10,6 +10,29 @@ import { _addIssue } from '../../utils/index.ts';
+  */
+ type Input = number | bigint;
+ 
++/**
++ * Checks if a value is a multiple of the requirement. Decimals such as \`0.1\`
++ * have no exact binary form, so their multiples may be off by a rounding error.
++ *
++ * @param value The value to check.
++ * @param requirement The divisor.
++ *
++ * @returns Whether the value is a multiple.
++ */
++// @__NO_SIDE_EFFECTS__
++function _isMultipleOf(value: Input, requirement: Input): boolean {
++  if (
++    typeof value === 'bigint' ||
++    typeof requirement === 'bigint' ||
++    (Number.isInteger(value) && Number.isInteger(requirement))
++  ) {
++    // @ts-expect-error
++    return value % requirement == 0;
++  }
++  const multiple = Math.round(value / requirement) * requirement;
++  return Math.abs(value - multiple) <= Math.abs(value) * Number.EPSILON;
++}
++
+ /**
+  * Multiple of issue interface.
+  */
+@@ -155,8 +178,7 @@ export function multipleOf(
+     requirement,
+     message,
+     '~run'(dataset, config) {
+-      // @ts-expect-error
+-      if (dataset.typed && dataset.value % this.requirement != 0) {
++      if (dataset.typed && !_isMultipleOf(dataset.value, this.requirement)) {
+         _addIssue(this, 'multiple', dataset, config);
+       }
+       return dataset;
+`,
+  },
+  {
+    name: "valibot-multiple-old",
+    bundle: "node",
+    entry: "library/src/index.ts",
+    version: "1.6.0",
+    slug: "valibot-record-proto-key",
+    file: "library/src/schemas/record/record.ts",
+    line: 217,
+    project: "Valibot",
+    finder: "yslpn",
+    title: "A trimmed key replaced the prototype of a record",
+    summary:
+      '`record(pipe(string(), trim()), any())` turned the key `" __proto__ "` into `__proto__` and set the prototype of its output.',
+    example:
+      'Parsing `{ " __proto__ ": { "admin": true } }` returned an object with no keys of its own, where `output.admin` is `true`. `record` already skips a key that is exactly `__proto__` in the input. A key that becomes `__proto__` after `trim` or `toLowerCase` got past that check.',
+    cause:
+      "`record` checked the input key, then wrote to the output with the transformed key. The patch also skips an entry when the transformed key is `__proto__`. [An open pull request](https://github.com/open-circle/valibot/pull/1799) covers the same assignment.",
+    action: "parseRecord()",
+    observation: "isAdmin",
+    actual: true,
+    expected: false,
+    invariant: "keepsPrototype",
+    property:
+      "`parseRecord` parses the JSON above and reads `admin` from the output. `keepsPrototype` requires no such value. It also requires an ordinary key to be trimmed and kept.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isAdmin = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <parseRecord>
+/\ tested = TRUE
+/\ isAdmin = TRUE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { any, parse, pipe, record, string, trim } from "./module.js";
+
+const schema = record(pipe(string(), trim()), any());
+const output = parse(schema, JSON.parse('{ " __proto__ ": { "admin": true } }'));
+console.log(
+  JSON.stringify({
+    isAdmin: output.admin === true,
+    keepsOthers: JSON.stringify(parse(schema, { " name ": "Ada" })) === '{"name":"Ada"}',
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isAdmin = false;
+let keepsOthers = true;
+
+export const parseRecord = () => {
+  tested = true;
+  isAdmin = outputs.isAdmin;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsPrototype = () => !tested || (!isAdmin && keepsOthers);`,
+    patch: `diff --git a/library/src/schemas/record/record.ts b/library/src/schemas/record/record.ts
+index e9bed5f1..ad887e4a 100644
+--- a/library/src/schemas/record/record.ts
++++ b/library/src/schemas/record/record.ts
+@@ -211,8 +211,8 @@ export function record(
+               dataset.typed = false;
+             }
+ 
+-            // If key is typed, add entry to dataset
+-            if (keyDataset.typed) {
++            // If key is typed and safe, add entry to dataset
++            if (keyDataset.typed && keyDataset.value !== '__proto__') {
+               // @ts-expect-error
+               dataset.value[keyDataset.value] = valueDataset.value;
+             }
+diff --git a/library/src/schemas/record/recordAsync.ts b/library/src/schemas/record/recordAsync.ts
+index 19d4a3ac..99ee2f3a 100644
+--- a/library/src/schemas/record/recordAsync.ts
++++ b/library/src/schemas/record/recordAsync.ts
+@@ -229,8 +229,8 @@ export function recordAsync(
+             dataset.typed = false;
+           }
+ 
+-          // If key is typed, add entry to dataset
+-          if (keyDataset.typed) {
++          // If key is typed and safe, add entry to dataset
++          if (keyDataset.typed && keyDataset.value !== '__proto__') {
+             // @ts-expect-error
+             dataset.value[keyDataset.value] = valueDataset.value;
+           }
+`,
+  },
+  {
+    name: "valibot-multiple-old",
+    bundle: "node",
+    entry: "library/src/index.ts",
+    version: "1.6.0",
+    slug: "valibot-object-prototype-keys",
+    file: "library/src/schemas/object/object.ts",
+    line: 110,
+    project: "Valibot",
+    finder: "mahirhir",
+    title: "An optional field named toString rejected an empty object",
+    summary:
+      '`object({ toString: optional(string(), "none") })` rejected `{}` instead of using the default.',
+    example:
+      "The input has no `toString` of its own, so the default applies. Valibot found the method that every object inherits and reported that it expected a string but received a function. The same happens with `constructor` and `valueOf`. [The upstream report](https://github.com/open-circle/valibot/issues/1625) describes the same failure.",
+    cause:
+      "The object schemas used `key in input`, which also finds members of `Object.prototype`. The patch ignores those members unless the input defines its own. Getters on a class still count as input. It changes all eight object schemas.",
+    action: "parseEmpty()",
+    observation: "value",
+    actual: "rejected",
+    expected: "none",
+    invariant: "usesDefault",
+    property:
+      "`parseEmpty` parses `{}` with a default for `toString`. `usesDefault` requires that default. It also requires an own `toString` value and a class getter to be read.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ value = ""
+/\ keepsOthers = TRUE
+
+State 2: <parseEmpty>
+/\ tested = TRUE
+/\ value = "rejected"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { object, optional, safeParse, string } from "./module.js";
+
+const schema = object({ toString: optional(string(), "none") });
+const read = (input) => {
+  const result = safeParse(schema, input);
+  return result.success ? result.output.toString : "rejected";
+};
+class User {
+  get name() {
+    return "Ada";
+  }
+}
+console.log(
+  JSON.stringify({
+    value: read({}),
+    keepsOthers:
+      read({ toString: "text" }) === "text" &&
+      safeParse(object({ name: string() }), new User()).output.name === "Ada",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let value = "";
+let keepsOthers = true;
+
+export const parseEmpty = () => {
+  tested = true;
+  value = outputs.value;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const usesDefault = () => !tested || (value === "none" && keepsOthers);`,
+    patch: `diff --git a/library/src/schemas/looseObject/looseObject.ts b/library/src/schemas/looseObject/looseObject.ts
+index 53a232d5..c6f73fbe 100644
+--- a/library/src/schemas/looseObject/looseObject.ts
++++ b/library/src/schemas/looseObject/looseObject.ts
+@@ -12,6 +12,7 @@ import type {
+ } from '../../types/index.ts';
+ import {
+   _addIssue,
++  _isInputKey,
+   _isValidObjectKey,
+   _standardSchema,
+ } from '../../utils/index.ts';
+@@ -104,7 +105,7 @@ export function looseObject(
+         // Process each object entry of schema
+         for (const key in this.entries) {
+           const valueSchema = this.entries[key];
+-          const isKeyPresent = key in input;
++          const isKeyPresent = _isInputKey(input, key);
+ 
+           // If key is present or its an optional schema with a default value,
+           // parse input of key or default value
+@@ -186,8 +187,7 @@ export function looseObject(
+                   origin: 'key',
+                   input: input as Record<string, unknown>,
+                   key,
+-                  // @ts-expect-error
+-                  value: input[key],
++                  value: undefined,
+                 },
+               ],
+             });
+diff --git a/library/src/schemas/looseObject/looseObjectAsync.ts b/library/src/schemas/looseObject/looseObjectAsync.ts
+index b78276bb..6ab95d65 100644
+--- a/library/src/schemas/looseObject/looseObjectAsync.ts
++++ b/library/src/schemas/looseObject/looseObjectAsync.ts
+@@ -12,6 +12,7 @@ import type {
+ } from '../../types/index.ts';
+ import {
+   _addIssue,
++  _isInputKey,
+   _isValidObjectKey,
+   _standardSchema,
+ } from '../../utils/index.ts';
+@@ -109,7 +110,7 @@ export function looseObjectAsync(
+         // parse input of key or default value asynchronously
+         const valueDatasets = await Promise.all(
+           Object.entries(this.entries).map(async ([key, valueSchema]) => {
+-            const isKeyPresent = key in input;
++            const isKeyPresent = _isInputKey(input, key);
+             if (
+               isKeyPresent ||
+               ((valueSchema.type === 'exact_optional' ||
+@@ -129,13 +130,7 @@ export function looseObjectAsync(
+                 await valueSchema['~run']({ value }, config),
+               ] as const;
+             }
+-            return [
+-              key,
+-              // @ts-expect-error
+-              input[key] as unknown,
+-              valueSchema,
+-              null,
+-            ] as const;
++            return [key, undefined, valueSchema, null] as const;
+           })
+         );
+ 
+diff --git a/library/src/schemas/object/object.ts b/library/src/schemas/object/object.ts
+index 925b3e90..a1731b58 100644
+--- a/library/src/schemas/object/object.ts
++++ b/library/src/schemas/object/object.ts
+@@ -10,7 +10,7 @@ import type {
+   ObjectPathItem,
+   OutputDataset,
+ } from '../../types/index.ts';
+-import { _addIssue, _standardSchema } from '../../utils/index.ts';
++import { _addIssue, _isInputKey, _standardSchema } from '../../utils/index.ts';
+ import type { ObjectIssue } from './types.ts';
+ 
+ /**
+@@ -107,7 +107,7 @@ export function object(
+         // Process each object entry of schema
+         for (const key in this.entries) {
+           const valueSchema = this.entries[key];
+-          const isKeyPresent = key in input;
++          const isKeyPresent = _isInputKey(input, key);
+ 
+           // If key is present or its an optional schema with a default value,
+           // parse input of key or default value
+@@ -189,8 +189,7 @@ export function object(
+                   origin: 'key',
+                   input: input as Record<string, unknown>,
+                   key,
+-                  // @ts-expect-error
+-                  value: input[key],
++                  value: undefined,
+                 },
+               ],
+             });
+diff --git a/library/src/schemas/object/objectAsync.ts b/library/src/schemas/object/objectAsync.ts
+index 18dc3543..ac1b2b25 100644
+--- a/library/src/schemas/object/objectAsync.ts
++++ b/library/src/schemas/object/objectAsync.ts
+@@ -10,7 +10,7 @@ import type {
+   ObjectPathItem,
+   OutputDataset,
+ } from '../../types/index.ts';
+-import { _addIssue, _standardSchema } from '../../utils/index.ts';
++import { _addIssue, _isInputKey, _standardSchema } from '../../utils/index.ts';
+ import type { object } from './object.ts';
+ import type { ObjectIssue } from './types.ts';
+ 
+@@ -112,7 +112,7 @@ export function objectAsync(
+         // parse input of key or default value asynchronously
+         const valueDatasets = await Promise.all(
+           Object.entries(this.entries).map(async ([key, valueSchema]) => {
+-            const isKeyPresent = key in input;
++            const isKeyPresent = _isInputKey(input, key);
+             if (
+               isKeyPresent ||
+               ((valueSchema.type === 'exact_optional' ||
+@@ -132,13 +132,7 @@ export function objectAsync(
+                 await valueSchema['~run']({ value }, config),
+               ] as const;
+             }
+-            return [
+-              key,
+-              // @ts-expect-error
+-              input[key] as unknown,
+-              valueSchema,
+-              null,
+-            ] as const;
++            return [key, undefined, valueSchema, null] as const;
+           })
+         );
+ 
+diff --git a/library/src/schemas/objectWithRest/objectWithRest.ts b/library/src/schemas/objectWithRest/objectWithRest.ts
+index d0100956..1f972fe8 100644
+--- a/library/src/schemas/objectWithRest/objectWithRest.ts
++++ b/library/src/schemas/objectWithRest/objectWithRest.ts
+@@ -16,6 +16,7 @@ import type {
+ } from '../../types/index.ts';
+ import {
+   _addIssue,
++  _isInputKey,
+   _isValidObjectKey,
+   _standardSchema,
+ } from '../../utils/index.ts';
+@@ -127,7 +128,7 @@ export function objectWithRest(
+         // Process each object entry of schema
+         for (const key in this.entries) {
+           const valueSchema = this.entries[key];
+-          const isKeyPresent = key in input;
++          const isKeyPresent = _isInputKey(input, key);
+ 
+           // If key is present or its an optional schema with a default value,
+           // parse input of key or default value
+@@ -209,8 +210,7 @@ export function objectWithRest(
+                   origin: 'key',
+                   input: input as Record<string, unknown>,
+                   key,
+-                  // @ts-expect-error
+-                  value: input[key],
++                  value: undefined,
+                 },
+               ],
+             });
+diff --git a/library/src/schemas/objectWithRest/objectWithRestAsync.ts b/library/src/schemas/objectWithRest/objectWithRestAsync.ts
+index 0cefc9a7..ad2366e8 100644
+--- a/library/src/schemas/objectWithRest/objectWithRestAsync.ts
++++ b/library/src/schemas/objectWithRest/objectWithRestAsync.ts
+@@ -17,6 +17,7 @@ import type {
+ } from '../../types/index.ts';
+ import {
+   _addIssue,
++  _isInputKey,
+   _isValidObjectKey,
+   _standardSchema,
+ } from '../../utils/index.ts';
+@@ -141,7 +142,7 @@ export function objectWithRestAsync(
+           // parse input of key or default value asynchronously
+           Promise.all(
+             Object.entries(this.entries).map(async ([key, valueSchema]) => {
+-              const isKeyPresent = key in input;
++              const isKeyPresent = _isInputKey(input, key);
+               if (
+                 isKeyPresent ||
+                 ((valueSchema.type === 'exact_optional' ||
+@@ -161,13 +162,7 @@ export function objectWithRestAsync(
+                   await valueSchema['~run']({ value }, config),
+                 ] as const;
+               }
+-              return [
+-                key,
+-                // @ts-expect-error
+-                input[key] as unknown,
+-                valueSchema,
+-                null,
+-              ] as const;
++              return [key, undefined, valueSchema, null] as const;
+             })
+           ),
+ 
+diff --git a/library/src/schemas/strictObject/strictObject.ts b/library/src/schemas/strictObject/strictObject.ts
+index 21569dd2..d7690630 100644
+--- a/library/src/schemas/strictObject/strictObject.ts
++++ b/library/src/schemas/strictObject/strictObject.ts
+@@ -10,7 +10,7 @@ import type {
+   ObjectPathItem,
+   OutputDataset,
+ } from '../../types/index.ts';
+-import { _addIssue, _standardSchema } from '../../utils/index.ts';
++import { _addIssue, _isInputKey, _standardSchema } from '../../utils/index.ts';
+ import type { StrictObjectIssue } from './types.ts';
+ 
+ /**
+@@ -100,7 +100,7 @@ export function strictObject(
+         // Process each object entry of schema
+         for (const key in this.entries) {
+           const valueSchema = this.entries[key];
+-          const isKeyPresent = key in input;
++          const isKeyPresent = _isInputKey(input, key);
+ 
+           // If key is present or its an optional schema with a default value,
+           // parse input of key or default value
+@@ -182,8 +182,7 @@ export function strictObject(
+                   origin: 'key',
+                   input: input as Record<string, unknown>,
+                   key,
+-                  // @ts-expect-error
+-                  value: input[key],
++                  value: undefined,
+                 },
+               ],
+             });
+diff --git a/library/src/schemas/strictObject/strictObjectAsync.ts b/library/src/schemas/strictObject/strictObjectAsync.ts
+index bad0c0ce..b80b11a1 100644
+--- a/library/src/schemas/strictObject/strictObjectAsync.ts
++++ b/library/src/schemas/strictObject/strictObjectAsync.ts
+@@ -10,7 +10,7 @@ import type {
+   ObjectPathItem,
+   OutputDataset,
+ } from '../../types/index.ts';
+-import { _addIssue, _standardSchema } from '../../utils/index.ts';
++import { _addIssue, _isInputKey, _standardSchema } from '../../utils/index.ts';
+ import type { strictObject } from './strictObject.ts';
+ import type { StrictObjectIssue } from './types.ts';
+ 
+@@ -105,7 +105,7 @@ export function strictObjectAsync(
+         // parse input of key or default value asynchronously
+         const valueDatasets = await Promise.all(
+           Object.entries(this.entries).map(async ([key, valueSchema]) => {
+-            const isKeyPresent = key in input;
++            const isKeyPresent = _isInputKey(input, key);
+             if (
+               isKeyPresent ||
+               ((valueSchema.type === 'exact_optional' ||
+@@ -125,13 +125,7 @@ export function strictObjectAsync(
+                 await valueSchema['~run']({ value }, config),
+               ] as const;
+             }
+-            return [
+-              key,
+-              // @ts-expect-error
+-              input[key] as unknown,
+-              valueSchema,
+-              null,
+-            ] as const;
++            return [key, undefined, valueSchema, null] as const;
+           })
+         );
+ 
+diff --git a/library/src/utils/_isInputKey/_isInputKey.ts b/library/src/utils/_isInputKey/_isInputKey.ts
+new file mode 100644
+index 00000000..08873528
+--- /dev/null
++++ b/library/src/utils/_isInputKey/_isInputKey.ts
+@@ -0,0 +1,21 @@
++/**
++ * Checks if a key is present in the input. Members that every object inherits
++ * from \`Object.prototype\`, such as \`toString\`, are not part of the input.
++ *
++ * @param input The input object.
++ * @param key The key to check.
++ *
++ * @returns Whether the key is present.
++ *
++ * @internal
++ */
++// @__NO_SIDE_EFFECTS__
++export function _isInputKey(input: object, key: string): boolean {
++  return (
++    key in input &&
++    (!(key in Object.prototype) ||
++      Object.prototype.hasOwnProperty.call(input, key) ||
++      // @ts-expect-error
++      input[key] !== Object.prototype[key])
++  );
++}
+diff --git a/library/src/utils/_isInputKey/index.ts b/library/src/utils/_isInputKey/index.ts
+new file mode 100644
+index 00000000..22dadec2
+--- /dev/null
++++ b/library/src/utils/_isInputKey/index.ts
+@@ -0,0 +1 @@
++export * from './_isInputKey.ts';
+diff --git a/library/src/utils/index.ts b/library/src/utils/index.ts
+index ec844534..5fe427b1 100644
+--- a/library/src/utils/index.ts
++++ b/library/src/utils/index.ts
+@@ -6,6 +6,7 @@ export * from './_getCodePointCount/index.ts';
+ export * from './_getGraphemeCount/index.ts';
+ export * from './_getLastMetadata/index.ts';
+ export * from './_getWordCount/index.ts';
++export * from './_isInputKey/index.ts';
+ export * from './_isLuhnAlgo/index.ts';
+ export * from './_isSameValueZero/index.ts';
+ export * from './_isValidObjectKey/index.ts';
+`,
+  },
+  {
+    name: "marked-release",
+    bundle: "node",
+    entry: "src/marked.ts",
+    version: "18.4.4",
+    slug: "marked-em-inner-strong",
+    file: "src/Tokenizer.ts",
+    line: 1381,
+    project: "marked",
+    finder: "tats-u",
+    title: "Italic text lost its style around a bold word",
+    summary: "`*Quoted **bold**quoted*` printed the outer asterisks instead of italic text.",
+    example:
+      "CommonMark gives `<em>Quoted <strong>bold</strong>quoted</em>`. marked returned `*Quoted <strong>bold</strong>quoted*`. It happens when a letter follows the closing `**` directly. [The first upstream report](https://github.com/markedjs/marked/issues/4438) describes the same failure.",
+    cause:
+      "CommonMark has a rule against pairing two runs of asterisks whose lengths add up to a multiple of three. marked applied it between the outer `*` and the inner `**`, although the inner `**` already had a partner. The patch skips the rule for a closer that matches the nearest open run. On 379,114 generated inputs, it fixed 52 results and broke none against commonmark.js.",
+    action: "renderItalic()",
+    observation: "isItalic",
+    actual: false,
+    expected: true,
+    invariant: "keepsEmphasis",
+    property:
+      "`renderItalic` renders the text and compares it with the CommonMark result. `keepsEmphasis` requires a match. It also requires bold and italic text with spaces to stay unchanged.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isItalic = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <renderItalic>
+/\ tested = TRUE
+/\ isItalic = FALSE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { marked } from "./module.js";
+
+const render = (text) => marked.parse(text).trim();
+console.log(
+  JSON.stringify({
+    isItalic: render("*Quoted **bold**quoted*") === "<p><em>Quoted <strong>bold</strong>quoted</em></p>",
+    keepsOthers:
+      render("*a **b** c*") === "<p><em>a <strong>b</strong> c</em></p>" &&
+      render("**a** *b*") === "<p><strong>a</strong> <em>b</em></p>",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isItalic = false;
+let keepsOthers = true;
+
+export const renderItalic = () => {
+  tested = true;
+  isItalic = outputs.isItalic;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsEmphasis = () => !tested || (isItalic && keepsOthers);`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+index 8556bed7..4376d615 100644
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -1336,7 +1336,7 @@ export class _Tokenizer<ParserOutput = string, RendererOutput = string> {
+     if (!nextChar || !prevChar || prevPunct) {
+       // unicode Regex counts emoji as 1 char; spread into array for proper count (used multiple times below)
+       const lLength = [...match[0]].length - 1;
+-      let rDelim, rLength, delimTotal = lLength, midDelimTotal = 0, midOpenTotal = 0, midOpenLength = 0, otherDelimIndex = 0;
++      let rDelim, rLength, delimTotal = lLength, midDelimTotal = 0, midOpenTotal = 0, midOpenLength = 0, innerOpenLength = 0, otherDelimIndex = 0;
+       const otherDelim = delimChar === '*' ? '_' : '*';
+ 
+       // Rules 9-10 count the whole run, and also apply when the opener could
+@@ -1375,10 +1375,18 @@ export class _Tokenizer<ParserOutput = string, RendererOutput = string> {
+           closesMid = otherDelimIndex >= match.index;
+         }
+ 
++        // The nearest opener takes a closer of its own length, so rules 9-10
++        // do not check that closer against this run (\`*a **b**c*\`).
++        const closesInner = rLength === innerOpenLength;
++
+         if (match[3] || match[4]) { // found another Left Delim
+           delimTotal += rLength;
++          innerOpenLength = rLength;
+           continue;
+-        } else if (match[5] || match[6] || (openerCanClose && closesRun)) { // either Left or Right Delim
++        }
++        innerOpenLength = 0;
++
++        if (!closesInner && (match[5] || match[6] || (openerCanClose && closesRun))) { // either Left or Right Delim
+           if (runLength % 3 && !((runLength + rLength) % 3)) { // CommonMark Emphasis Rules 9-10
+             if (midRun && (match[5] || match[6])) {
+               // A delimiter that can also open and cannot close this run
+`,
+  },
+  {
+    name: "marked-release",
+    bundle: "node",
+    entry: "src/marked.ts",
+    version: "18.4.4",
+    slug: "marked-email-leading-underscore",
+    file: "src/Lexer.ts",
+    line: 647,
+    project: "marked",
+    finder: "pmwoz",
+    title: "An email address lost its first underscore",
+    summary:
+      "`_designer@example.com` linked to `designer@example.com`, which is a different address.",
+    example:
+      "GitHub Flavored Markdown allows an underscore anywhere before the `@`. marked printed the `_` as text and linked the rest. An address with a second `_`, such as `_my_name@example.com`, worked. [The upstream report](https://github.com/markedjs/marked/issues/4454) has the same address.",
+    cause:
+      "A faster path treats a `_` with no matching `_` later as plain text. It ran before the check for an email address. The patch checks for an address first.",
+    action: "renderEmail()",
+    observation: "address",
+    actual: "designer@example.com",
+    expected: "_designer@example.com",
+    invariant: "keepsAddress",
+    property:
+      "`renderEmail` renders the address and reads it from the link. `keepsAddress` requires the full address. It also requires a lone underscore to stay text and `_word_` to stay italic.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ address = ""
+/\ keepsOthers = TRUE
+
+State 2: <renderEmail>
+/\ tested = TRUE
+/\ address = "designer@example.com"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { marked } from "./module.js";
+
+const readAddress = (text) => marked.parse(text).match(/mailto:([^"]*)/)?.[1] ?? "none";
+console.log(
+  JSON.stringify({
+    address: readAddress("_designer@example.com"),
+    keepsOthers:
+      readAddress("name@example.com") === "name@example.com" &&
+      marked.parse("_word_") === "<p><em>word</em></p>\\n" &&
+      marked.parse("_word") === "<p>_word</p>\\n",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let address = "";
+let keepsOthers = true;
+
+export const renderEmail = () => {
+  tested = true;
+  address = outputs.address;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsAddress = () => !tested || (address === "_designer@example.com" && keepsOthers);`,
+    patch: `diff --git a/src/Lexer.ts b/src/Lexer.ts
+index 29b104f0..d2b9c5a6 100644
+--- a/src/Lexer.ts
++++ b/src/Lexer.ts
+@@ -644,17 +644,8 @@ export class _Lexer<ParserOutput = string, RendererOutput = string> {
+       if (firstChar === '*' || firstChar === '_') {
+         const pos = maskedSrc.length - src.length;
+         const lastCloser = cachedLastPossibleEmStrongCloserIndex(this.tokenizer, maskedSrc, firstChar);
+-        if (lastCloser <= pos) {
+-          // No closer lies ahead, so the whole run is literal text.
+-          let runEnd = 1;
+-          while (runEnd < src.length && src.charCodeAt(runEnd) === firstChar.charCodeAt(0)) runEnd++;
+-          this.#pushLiteralText(tokens, src.substring(0, runEnd));
+-          src = src.substring(runEnd);
+-          prevChar = firstChar;
+-          keepPrevChar = true;
+-          continue;
+-        } else if (pos >= surplusCheckedUntil) {
+-          // A delimiter run with a closer somewhere ahead. A run of \`runEnd\`
++        if (lastCloser <= pos || pos >= surplusCheckedUntil) {
++          // When a delimiter run has a closer somewhere ahead, its \`runEnd\`
+           // openers can be paired by at most the closing delimiters that follow
+           // it; closers bind to the rightmost openers first, so when the run is
+           // longer than that, its leftmost surplus delimiters cannot match and
+@@ -671,10 +662,8 @@ export class _Lexer<ParserOutput = string, RendererOutput = string> {
+           // keeps more delimiters, so output is unchanged.
+           let emailCoversPos = false;
+           if (firstChar === '_' && emails && !this.state.inLink) {
+-            // A bare email autolink can begin with \`_\`, and tokenizer.url
+-            // consumes the whole address linearly, so collapsing surplus \`_\`
+-            // here would truncate it. Advance the shared email iterator to the
+-            // first match reaching pos and leave such a run to url().
++            // A bare email can start with \`_\` even when no emphasis closer follows.
++            // Don't truncate it in either fast path; url() consumes it linearly.
+             while (email && email.index + email[0].length <= pos) {
+               email = emails.next().value;
+             }
+@@ -683,6 +672,14 @@ export class _Lexer<ParserOutput = string, RendererOutput = string> {
+           if (!emailCoversPos) {
+             let runEnd = 1;
+             while (runEnd < src.length && src.charCodeAt(runEnd) === firstChar.charCodeAt(0)) runEnd++;
++            if (lastCloser <= pos) {
++              // No closer lies ahead, so the whole run is literal text.
++              this.#pushLiteralText(tokens, src.substring(0, runEnd));
++              src = src.substring(runEnd);
++              prevChar = firstChar;
++              keepPrevChar = true;
++              continue;
++            }
+             surplusCheckedUntil = pos + runEnd;
+             // A run of 1 can never surplus, and a run of 2 (\`**strong**\`)
+             // already retries emStrong at most twice, so it is O(1); only runs
+`,
+  },
+  {
+    name: "marked-release",
+    bundle: "node",
+    entry: "src/marked.ts",
+    version: "18.4.4",
+    slug: "marked-email-escaped-underscore",
+    file: "src/Lexer.ts",
+    line: 604,
+    project: "marked",
+    finder: "mdabydeen",
+    title: "An escaped underscore was cut from an email link",
+    summary: "`\\_john@example.com` linked to `john@example.com`, which is a different address.",
+    example:
+      "Editors often write `\\_` so that Markdown doesn't start italic text. The reader sees `_john@example.com`, but the link opened a message to `john@example.com`. [The upstream report](https://github.com/markedjs/marked/issues/4466) covers this case. The patch covers an escape at the start of an address, not one in the middle.",
+    cause:
+      "marked read `\\_` as one finished piece of text and then looked for an address after it. The patch checks whether an escaped `_`, `.`, `+` or `-` starts an address, and links the whole address.",
+    action: "renderEmail()",
+    observation: "address",
+    actual: "john@example.com",
+    expected: "_john@example.com",
+    invariant: "keepsAddress",
+    property:
+      "`renderEmail` renders the escaped address and reads it from the link. `keepsAddress` requires the underscore. It also requires an escaped underscore in ordinary text to stay text.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ address = ""
+/\ keepsOthers = TRUE
+
+State 2: <renderEmail>
+/\ tested = TRUE
+/\ address = "john@example.com"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { marked } from "./module.js";
+
+const readAddress = (text) => marked.parse(text).match(/mailto:([^"]*)/)?.[1] ?? "none";
+console.log(
+  JSON.stringify({
+    address: readAddress("\\\\_john@example.com"),
+    keepsOthers:
+      readAddress("john@example.com") === "john@example.com" &&
+      marked.parse("\\\\_word\\\\_") === "<p>_word_</p>\\n",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let address = "";
+let keepsOthers = true;
+
+export const renderEmail = () => {
+  tested = true;
+  address = outputs.address;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsAddress = () => !tested || (address === "_john@example.com" && keepsOthers);`,
+    patch: `diff --git a/src/Lexer.ts b/src/Lexer.ts
+index 29b104f0..902264e8 100644
+--- a/src/Lexer.ts
++++ b/src/Lexer.ts
+@@ -1,4 +1,4 @@
+-import { _Tokenizer, defaultInlineAutolink, defaultInlineTag, tokenizeText } from './Tokenizer.ts';
++import { _Tokenizer, defaultInlineAutolink, defaultInlineTag, tokenizeEscapedEmail, tokenizeText } from './Tokenizer.ts';
+ import { _defaults } from './defaults.ts';
+ import { other, block, inline, getEmailRules } from './rules.ts';
+ import {
+@@ -602,6 +602,10 @@ export class _Lexer<ParserOutput = string, RendererOutput = string> {
+ 
+       // escape
+       if (token = this.tokenizer.escape(src)) {
++        // A leading escaped punctuation mark can belong to a GFM email.
++        if (email && !this.state.inLink && this.tokenizer.escape === _Tokenizer.prototype.escape) {
++          token = tokenizeEscapedEmail(this.tokenizer, src, prevChar) ?? token;
++        }
+         src = src.substring(token.raw.length);
+         tokens.push(token);
+         continue;
+diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+index 8556bed7..06150bc3 100644
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -1610,6 +1610,17 @@ export class _Tokenizer<ParserOutput = string, RendererOutput = string> {
+   }
+ }
+ 
++export function tokenizeEscapedEmail(tokenizer: _Tokenizer, src: string, prevChar: string): Tokens.Link | undefined {
++  const punctuation = '._+-';
++  if (!punctuation.includes(src[1])) return;
++  // Don't start a new address in the middle of a local part (GFM 606).
++  if (prevChar && (tokenizer.rules.other.unicodeAlphaNumeric.test(prevChar) || punctuation.includes(prevChar))) return;
++  const link = tokenizer.url(src.slice(1));
++  if (link) {
++    return { ...link, raw: src.slice(0, link.raw.length + 1) };
++  }
++}
++
+ export function tokenizeText(src: string, rule: RegExp, escaped: boolean): Tokens.Text | undefined {
+   const cap = rule.exec(src);
+   if (cap) {
+`,
+  },
+  {
+    name: "marked-release",
+    bundle: "node",
+    entry: "src/marked.ts",
+    version: "18.4.4",
+    slug: "marked-url-underscore-domain",
+    file: "src/rules.ts",
+    line: 688,
+    project: "marked",
+    finder: "ChitkulLakshya",
+    title: "A domain that GitHub rejects became a link",
+    summary:
+      "marked turned `www.foo_bar.com` into a link, although GitHub Flavored Markdown doesn't allow an underscore there.",
+    example:
+      '[The GFM spec](https://github.github.com/gfm/#extended-www-autolink) says that no underscores may be present in the last two segments of the domain. `foo_bar` is one of those segments, so the text must stay text. marked returned `<a href="http://www.foo_bar.com">`. An underscore in an earlier segment, as in `www.a_b.example.com`, is allowed.',
+    cause:
+      "The pattern for a domain allowed an underscore in every segment. The patch rejects the whole address when one of the last two parts of the domain has an underscore. [An open pull request](https://github.com/markedjs/marked/pull/4515) has the same fix.",
+    action: "renderDomain()",
+    observation: "link",
+    actual: "http://www.foo_bar.com",
+    expected: "none",
+    invariant: "followsGfm",
+    property:
+      "`renderDomain` renders `www.foo_bar.com` and reads the link. `followsGfm` requires no link. It also requires `www.a_b.example.com` and `www.example.com` to stay linked.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ link = ""
+/\ keepsOthers = TRUE
+
+State 2: <renderDomain>
+/\ tested = TRUE
+/\ link = "http://www.foo_bar.com"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { marked } from "./module.js";
+
+const readLink = (text) => marked.parse(text).match(/href="([^"]*)/)?.[1] ?? "none";
+console.log(
+  JSON.stringify({
+    link: readLink("www.foo_bar.com"),
+    keepsOthers:
+      readLink("www.a_b.example.com") === "http://www.a_b.example.com" &&
+      readLink("www.example.com") === "http://www.example.com",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let link = "";
+let keepsOthers = true;
+
+export const renderDomain = () => {
+  tested = true;
+  link = outputs.link;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const followsGfm = () => !tested || (link === "none" && keepsOthers);`,
+    patch: `diff --git a/src/rules.ts b/src/rules.ts
+index 4c49fbc5..b5a2b003 100644
+--- a/src/rules.ts
++++ b/src/rules.ts
+@@ -654,6 +654,10 @@ const inlinePedantic: Record<InlineKeys, RegExp> = {
+  * GFM Inline Grammar
+  */
+ 
++// GFM: no underscores may be present in the last two segments of an autolink's domain. Like
++// cmark-gfm, only look through so many segments, to keep \`_www.a_www.a…\` from being quadratic.
++const _invalidUrlDomain = /(?:[\\w-]+\\.){0,10}?[a-zA-Z0-9-]*_(?:[\\w-]*\\.[\\w-]+|[\\w-]+|(?=[^\\s<]))(?!\\.?[\\w-])/;
++
+ // Direct Tokenizer calls still need the email stops. Inside the lexer a
+ // single forward scan finds them for the whole run, including in breaks mode.
+ function gfmText(withEmails: boolean) {
+@@ -685,7 +689,8 @@ const inlineGfm: Record<InlineKeys, RegExp> = {
+   emStrongLDelim: emStrongLDelimGfm,
+   delLDelim,
+   delRDelim,
+-  url: edit(/^emailProtocol|^((?:protocol):\\/\\/|www\\.)(?:[a-zA-Z0-9\\-]+\\.?)+[^\\s<]*|^email/)
++  url: edit(/^emailProtocol|^((?:protocol):\\/\\/|www\\.)(?!invalidDomain)(?:[a-zA-Z0-9\\-]+\\.?)+[^\\s<]*|^email/)
++    .replace('invalidDomain', _invalidUrlDomain)
+     .replace('emailProtocol', _extendedEmailProtocol)
+     .replace('protocol', _caseInsensitiveProtocol)
+     .replace('email', edit(_extendedEmail).replace('@', '(@)').getRegex())
+`,
+  },
+  {
+    name: "marked-release",
+    bundle: "node",
+    entry: "src/marked.ts",
+    version: "18.4.4",
+    slug: "marked-list-html-lazy-line",
+    file: "src/Tokenizer.ts",
+    line: 748,
+    project: "marked",
+    finder: "eureka618",
+    title: "A paragraph after HTML in a list stayed inside the list",
+    summary:
+      "Text after an open `<div>` in a list item became part of the item, although it isn't indented.",
+    example:
+      "The input has three lines: `- <div>`, then `x` with two spaces before it, then `para`. Only the first two belong to the item. CommonMark puts `para` in its own paragraph after the list. marked kept it inside the `<li>`. [The upstream report](https://github.com/markedjs/marked/issues/4423) has the same input.",
+    cause:
+      "A line without indentation may continue a paragraph in a list item. marked allowed this after an open HTML block too, where no paragraph exists. The patch tracks the HTML block that an item leaves open and ends the item there. On 150,000 generated inputs, it fixed 2,879 results and broke none against commonmark.js.",
+    action: "renderList()",
+    observation: "isOutside",
+    actual: false,
+    expected: true,
+    invariant: "endsList",
+    property:
+      "`renderList` renders the three lines and checks for a paragraph after the list. `endsList` requires it. It also requires an unindented line after a plain list paragraph to stay in the item.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isOutside = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <renderList>
+/\ tested = TRUE
+/\ isOutside = FALSE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { marked } from "./module.js";
+
+console.log(
+  JSON.stringify({
+    isOutside: marked.parse("- <div>\\n  x\\npara").endsWith("</ul>\\n<p>para</p>\\n"),
+    keepsOthers: marked.parse("- a\\nb") === "<ul>\\n<li>a\\nb</li>\\n</ul>\\n",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isOutside = false;
+let keepsOthers = true;
+
+export const renderList = () => {
+  tested = true;
+  isOutside = outputs.isOutside;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const endsList = () => !tested || (isOutside && keepsOthers);`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+index 8556bed7..5cb2646a 100644
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -210,6 +210,72 @@ function restoreFenceTabs(tokens: Token[], text: string, itemRaw: string, itemIn
+   }
+ }
+ 
++// The block a list item's own lines leave open, to tell whether a lazy line can continue it
++interface ItemBlockState {
++  // code fence left open, or '' if none
++  fence: string;
++  // end condition of the html block left open, or null if none
++  html: RegExp | null;
++  // whether the last line was paragraph text
++  paragraph: boolean;
++  // set once the item holds a nested container, whose blocks are not tracked
++  unsure: boolean;
++}
++
++// Update state with the next line of a list item, its item indentation removed
++function trackItemBlock(state: ItemBlockState, line: string, rules: Rules) {
++  if (state.unsure) {
++    return;
++  }
++  if (state.fence) {
++    if (closesFence(line, state.fence, rules.other)) {
++      state.fence = '';
++    }
++    return;
++  }
++  const blank = rules.other.blankLine.test(line);
++  if (state.html) {
++    if (state.html === rules.other.blankLine ? blank : state.html.test(line)) {
++      state.html = null;
++    }
++    return;
++  }
++  if (blank) {
++    state.paragraph = false;
++    return;
++  }
++  const indent = line.search(rules.other.nonSpaceChar);
++  if (indent >= 4) {
++    // indented code, or paragraph text if it continues a paragraph
++    return;
++  }
++  const first = line[indent];
++  if (((first === '-' || first === '_' || first === '*') && rules.block.hr.test(line))
++    || (state.paragraph && rules.other.listSetextUnderline.test(line))) {
++    state.paragraph = false;
++    return;
++  }
++  if (first === '>' || (state.paragraph ? rules.other.listInterruptsParagraph : rules.other.blockquoteListItemStart).test(line)) {
++    state.unsure = true;
++    return;
++  }
++  let html = false;
++  if (first === '<') {
++    const start = rules.other.listHtmlBlockStart.exec(line);
++    if (start) {
++      const end = rules.other.listHtmlBlockEnds[start.slice(1).findIndex(Boolean)];
++      state.html = end.test(line) ? null : end;
++      html = true;
++    } else if (rules.other.htmlBeginRegex(4).test(line) || (!state.paragraph && rules.block.html.test(line))) {
++      state.html = rules.other.blankLine;
++      html = true;
++    }
++  } else if (first === '\`' || first === '~') {
++    state.fence = rules.other.blockquoteFenceOpen.exec(line)?.[1] ?? '';
++  }
++  state.paragraph = !html && !state.fence && !(first === '#' && rules.block.heading.test(line));
++}
++
+ // Drop the list item and blockquote markers that open nested blocks at the start of a line
+ function skipNestedMarkers(line: string, hr: RegExp, rules: Rules) {
+   let block = line;
+@@ -655,8 +721,8 @@ export class _Tokenizer<ParserOutput = string, RendererOutput = string> {
+           let textPad = 0;
+           // Where the lines of itemContents not yet checked for textCol start
+           let textChecked = 0;
+-          // Code fence the item's lines leave open (see trackFence)
+-          let fence = '';
++          // Code fence or html block the item's lines leave open
++          const blockState: ItemBlockState = { fence: '', html: null, paragraph: false, unsure: false };
+ 
+           // Check if following lines should be included in List Item
+           while (src) {
+@@ -686,7 +752,7 @@ export class _Tokenizer<ParserOutput = string, RendererOutput = string> {
+                 let betweenBlocks = false;
+                 let nestedFence = '';
+                 for (const added of itemContents.slice(textChecked).split('\\n')) {
+-                  fence = trackFence(fence, added, this.rules);
++                  trackItemBlock(blockState, added, this.rules);
+                   if (textCol === -2) {
+                     continue;
+                   }
+@@ -745,7 +811,7 @@ export class _Tokenizer<ParserOutput = string, RendererOutput = string> {
+                     textCol = -2;
+                   }
+                 }
+-                if (nestedFence || (fence && fence !== '?')) {
++                if (nestedFence || blockState.fence || blockState.html) {
+                   break;
+                 }
+                 if (betweenBlocks) {
+@@ -816,6 +882,8 @@ export class _Tokenizer<ParserOutput = string, RendererOutput = string> {
+               }
+               itemContents += '\\n' + continuation;
+               textChecked = itemContents.length + 1;
++              // a lazy line is paragraph text, so it can not open a fence or a container
++              blockState.paragraph = true;
+               lineIsLazy = true;
+             }
+ 
+diff --git a/src/rules.ts b/src/rules.ts
+index 4c49fbc5..a5bc8d1b 100644
+--- a/src/rules.ts
++++ b/src/rules.ts
+@@ -138,6 +138,10 @@ const _other = {
+   blockquoteBeginRegex: cachedIndentRegex((indent: number) => new RegExp(\`^ {0,\${indent}}>\`)),
+   // list item and blockquote markers that open nested blocks at the start of a line, as in \`- > # heading\`
+   nestedContainerMarkers: /^(?: {0,3}(?:(?:[*+-]|\\d{1,9}[.)])[ \\t]+|>[ \\t]?))+/,
++  // html block types 1 to 5 by their start condition, each ended by the matching listHtmlBlockEnds entry;
++  // types 6 and 7 end at a blank line instead
++  listHtmlBlockStart: /^ {0,3}(?:(<(?:script|pre|style|textarea)(?:[\\s>]|$))|(<!--)|(<\\?)|(<![A-Za-z])|(<!\\[CDATA\\[))/i,
++  listHtmlBlockEnds: [/<\\/(?:script|pre|style|textarea)>/i, /-->/, /\\?>/, />/, /\\]\\]>/],
+   // text that might start a block other than a paragraph (or a table) once its indentation is removed
+   listTextInterrupt: /^(?:[><]|#{1,6}(?:[ \\t]|$)|\`\`\`|~~~|(?:[*+-]|\\d{1,9}[.)])(?:[ \\t]|$)|(?:=+|-+)[ \\t]*$|(?:[-*_][ \\t]*){3,}$)|\\|/,
+ };
+`,
+  },
+  {
+    name: "marked-release",
+    bundle: "node",
+    entry: "src/marked.ts",
+    version: "18.4.4",
+    slug: "marked-code-span-link-text",
+    file: "src/Tokenizer.ts",
+    line: 1196,
+    project: "marked",
+    finder: "veyalla",
+    title: "A code span with a backtick joined two links into one",
+    summary:
+      "Two links next to each other became one. The text of the first link was a code span that holds a backtick.",
+    example:
+      "The first link text is a backtick inside a code span with two backticks on each side. The second link text is an escaped backtick. CommonMark gives a link to `a.test` and a link to `b.test`. marked returned one link to `b.test`, and `https://a.test/` appeared inside its text. [The first upstream report](https://github.com/markedjs/marked/issues/4176) describes the same failure.",
+    cause:
+      "The pattern for link text paired backtick runs of different lengths. It therefore read past the end of the first link. A code span closes only at a run of the same length. The patch uses that rule to find the end of the link text. [An open pull request](https://github.com/markedjs/marked/pull/4433) has the same fix.",
+    action: "renderLinks()",
+    observation: "linkCount",
+    actual: "1",
+    expected: "2",
+    invariant: "keepsBothLinks",
+    property:
+      "`renderLinks` renders the two links and counts them. `keepsBothLinks` requires two. It also requires a link with an ordinary code span and a bracket in code to stay correct.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ linkCount = ""
+/\ keepsOthers = TRUE
+
+State 2: <renderLinks>
+/\ tested = TRUE
+/\ linkCount = "1"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { marked } from "./module.js";
+
+const first = "[\`\` \` \`\`](https://a.test/)";
+const second = "[\\\\\`](https://b.test/)";
+console.log(
+  JSON.stringify({
+    linkCount: String(marked.parse(first + second).split("<a ").length - 1),
+    keepsOthers:
+      marked.parse("[\`a]b\`](https://a.test/)") ===
+      '<p><a href="https://a.test/"><code>a]b</code></a></p>\\n',
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let linkCount = "";
+let keepsOthers = true;
+
+export const renderLinks = () => {
+  tested = true;
+  linkCount = outputs.linkCount;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsBothLinks = () => !tested || (linkCount === "2" && keepsOthers);`,
+    patch: `diff --git a/src/Tokenizer.ts b/src/Tokenizer.ts
+index 8556bed7..80550c65 100644
+--- a/src/Tokenizer.ts
++++ b/src/Tokenizer.ts
+@@ -220,6 +220,42 @@ function skipNestedMarkers(line: string, hr: RegExp, rules: Rules) {
+   return block;
+ }
+ 
++/**
++ * Find the \`]\` that ends the link text starting at \`start\`, or -1 when \`src\`
++ * alone can't tell. Code spans bind tighter than brackets, and a backtick run
++ * opens one only when a run of the same length follows, which the label regex
++ * cannot check. \`src\` is the regex match, so the work stays within what the
++ * regex already read; a run with no closer in it may close after it.
++ */
++function findLinkTextEnd(src: string, start: number): number {
++  let depth = 0;
++  for (let i = start; i < src.length; i++) {
++    const char = src[i];
++    if (char === '\\\\') {
++      i++;
++    } else if (char === '\`') {
++      let runEnd = i + 1;
++      while (src[runEnd] === '\`') runEnd++;
++      const length = runEnd - i;
++      let next = src.indexOf('\`', runEnd);
++      while (next !== -1) {
++        let nextEnd = next + 1;
++        while (src[nextEnd] === '\`') nextEnd++;
++        if (nextEnd - next === length) break;
++        next = src.indexOf('\`', nextEnd);
++      }
++      if (next === -1) return -1;
++      i = next + length - 1;
++    } else if (char === '[') {
++      depth++;
++    } else if (char === ']') {
++      if (depth === 0) return i;
++      depth--;
++    }
++  }
++  return -1;
++}
++
+ function isLabelEndInsideToken(src: string, label: string, labelStart: number, rules: Rules, tokenizer: object) {
+   if (!label.includes('<')) {
+     return false;
+@@ -1193,9 +1229,22 @@ export class _Tokenizer<ParserOutput = string, RendererOutput = string> {
+     }
+     const first = src.charCodeAt(0);
+     if (first !== 91 && first !== 33) return; // [ or !
+-    const cap = this.rules.inline.link.exec(src);
++    let cap: string[] | null = this.rules.inline.link.exec(src);
+     if (cap) {
+       const labelStart = cap[0].charAt(0) === '!' ? 2 : 1;
++      if (!this.options.pedantic && cap[1].includes('\`')) {
++        // The label regex can pair backtick runs of different lengths, so let
++        // the code spans inside the match decide where the link text ends.
++        // When the match can't tell (-1), keep the regex result.
++        const labelEnd = findLinkTextEnd(cap[0], labelStart);
++        if (labelEnd !== -1 && labelEnd !== labelStart + cap[1].length) {
++          const tail = this.rules.inline.linkTail.exec(src.slice(labelEnd));
++          if (!tail) {
++            return;
++          }
++          cap = [src.slice(0, labelEnd) + tail[0], src.slice(labelStart, labelEnd), tail[1], tail[2]];
++        }
++      }
+       if (!this.options.pedantic && isLabelEndInsideToken(src, cap[1], labelStart, this.rules, this)) {
+         return;
+       }
+diff --git a/src/rules.ts b/src/rules.ts
+index 4c49fbc5..4c1f19b0 100644
+--- a/src/rules.ts
++++ b/src/rules.ts
+@@ -551,13 +551,23 @@ const _bareHref = edit(/(?!<)(?:char|p3)+/)
+   .replace('p3', _bareHrefParens3)
+   .getRegex();
+ 
+-const link = edit(/^!?\\[(label)\\]\\([ \\t\\n]*(href)(?:(?:[ \\t]+(?:\\n[ \\t]*)?|\\n[ \\t]*)(title))?[ \\t\\n]*\\)/)
+-  .replace('label', _inlineLabel)
++// Everything after the link text: \`](href "title")\`.
++const _linkTail = edit(/\\]\\([ \\t\\n]*(href)(?:(?:[ \\t]+(?:\\n[ \\t]*)?|\\n[ \\t]*)(title))?[ \\t\\n]*\\)/)
+   .replace('href', edit(/<(?:\\\\.|[^\\n<>\\\\])*>|bareHref|(?=\\))/).replace('bareHref', _bareHref).getRegex())
+   // Same as the definition title: the escaped character is not the closer.
+   .replace('title', /"(?:\\\\[\\s\\S]|[^"\\\\])*"|'(?:\\\\[\\s\\S]|[^'\\\\])*'|\\((?:\\\\[\\s\\S]|[^()\\\\])*\\)/)
+   .getRegex();
+ 
++const link = edit(/^!?\\[(label)tail/)
++  .replace('label', _inlineLabel)
++  .replace('tail', _linkTail)
++  .getRegex();
++
++// The link tail on its own, matched where a scan of the link text ends it.
++const linkTail = edit(/^tail/)
++  .replace('tail', _linkTail)
++  .getRegex();
++
+ const reflink = edit(/^!?\\[(label)\\]\\[(ref)\\]/)
+   .replace('label', _inlineLabel)
+   .replace('ref', _blockLabel)
+@@ -622,6 +632,7 @@ const inlineNormal = {
+   emStrongRDelimUnd,
+   escape,
+   link,
++  linkTail,
+   nolink,
+   punctuation,
+   reflink,
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-run-sync-concurrent",
+    file: "packages/effect/src/internal/effect.ts",
+    line: 6016,
+    project: "Effect",
+    title: "runSync failed on synchronous work that ran concurrently",
+    summary:
+      "`Effect.runSync` ran 5,000 synchronous steps in sequence, but threw `AsyncFiberError` for the same steps with `concurrency: 2`.",
+    example:
+      "`runSync` is for effects without asynchronous work, and this one has none. Two loops of 100 steps worked at any concurrency. Two loops of 5,000 steps failed, because a fiber pauses after 2,048 steps to let others run.",
+    cause:
+      "`runSync` runs the tasks that its main fiber schedules. A child fiber schedules its next step in a queue of its own, and `runSync` never ran that queue. The patch gives every fiber of one `runSync` call the same queue. It runs that queue until the main fiber is done.",
+    action: "runLoops()",
+    observation: "outcome",
+    actual: "AsyncFiberError",
+    expected: "5000,5000",
+    invariant: "finishesSynchronously",
+    property:
+      "`runLoops` counts to 5,000 twice with `concurrency: 2`. `finishesSynchronously` requires both totals. It also requires the sequential run to work and an effect that waits on a promise to stay rejected.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ outcome = ""
+/\ keepsOthers = TRUE
+
+State 2: <runLoops>
+/\ tested = TRUE
+/\ outcome = "AsyncFiberError"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Cause from "./package/packages/effect/src/Cause.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+
+const count = Effect.gen(function* () {
+  let total = 0;
+  for (let index = 0; index < 5000; index++) total += yield* Effect.sync(() => 1);
+  return total;
+});
+const run = (effect) => {
+  const exit = Effect.runSyncExit(effect);
+  return exit._tag === "Success" ? String(exit.value) : Cause.squash(exit.cause)._tag;
+};
+console.log(
+  JSON.stringify({
+    outcome: run(Effect.all([count, count], { concurrency: 2 })),
+    keepsOthers:
+      run(Effect.all([count, count])) === "5000,5000" &&
+      run(Effect.promise(() => Promise.resolve(1))) === "AsyncFiberError",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let outcome = "";
+let keepsOthers = true;
+
+export const runLoops = () => {
+  tested = true;
+  outcome = outputs.outcome;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const finishesSynchronously = () => !tested || (outcome === "5000,5000" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/Scheduler.ts b/packages/effect/src/Scheduler.ts
+index dc2e92685..f792983a7 100644
+--- a/packages/effect/src/Scheduler.ts
++++ b/packages/effect/src/Scheduler.ts
+@@ -319,6 +319,34 @@ class MixedSchedulerDispatcher implements SchedulerDispatcher {
+       this.runTasks()
+     }
+   }
++
++  /**
++   * @since 4.0.0
++   */
++  flushUntil(isDone: () => boolean) {
++    while (this.buckets.length > 0 && !isDone()) {
++      this.runTasks()
++    }
++    // Start the fibers forked in the last step. The rest stays scheduled.
++    this.runTasks()
++  }
++}
++
++/**
++ * Runs every fiber of one \`runSync\` call on the same dispatcher.
++ *
++ * @internal
++ */
++export class SharedScheduler extends MixedScheduler {
++  dispatcher: MixedSchedulerDispatcher | undefined = undefined
++
++  constructor() {
++    super("sync")
++  }
++
++  override makeDispatcher() {
++    return this.dispatcher ??= super.makeDispatcher()
++  }
+ }
+ 
+ /**
+diff --git a/packages/effect/src/internal/effect.ts b/packages/effect/src/internal/effect.ts
+index d6b902b5a..52df3b71e 100644
+--- a/packages/effect/src/internal/effect.ts
++++ b/packages/effect/src/internal/effect.ts
+@@ -6011,9 +6011,10 @@ export const runSyncExitWith = <R>(context: Context.Context<R>) => {
+   const runFork = runForkWith(context)
+   return <A, E>(effect: Effect.Effect<A, E, R>): Exit.Exit<A, E> => {
+     if (effectIsExit(effect)) return effect
+-    const scheduler = new Scheduler.MixedScheduler("sync")
++    const scheduler = new Scheduler.SharedScheduler()
+     const fiber = runFork(effect, { scheduler }) as FiberImpl<A, E>
+-    fiber._dispatcher?.flush()
++    scheduler.dispatcher?.flushUntil(() => fiber._exit !== undefined)
++    if (fiber._dispatcher !== scheduler.dispatcher) fiber._dispatcher?.flush()
+     return fiber._exit ?? exitDie(new AsyncFiberError(fiber))
+   }
+ }
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-fork-in-self-close",
+    file: "packages/effect/src/internal/effect.ts",
+    line: 5828,
+    project: "Effect",
+    title: "A fiber that closed its own scope was interrupted",
+    summary:
+      "`Effect.forkIn` with `startImmediately: true` interrupted a fiber that closes its own scope. Its remaining work never ran.",
+    example:
+      "The docs of `forkIn` say that a fiber that closes its own scope is not interrupted by that close. That holds with the default start. With `startImmediately: true`, the same fiber ended with an interrupt after `Scope.close`.",
+    cause:
+      "`forkIn` ran the fiber first and added it to the scope afterwards. By then the scope was closed, so `forkIn` treated it as a fiber that started too late. The patch adds the fiber to the scope before its first step.",
+    action: "closeScope()",
+    observation: "outcome",
+    actual: "Failure",
+    expected: "Success",
+    invariant: "finishesWork",
+    property:
+      "`closeScope` starts a fiber that closes its scope, pauses once and returns. `finishesWork` requires success. It also requires a close from another fiber to interrupt it. A scope that is already closed must still refuse the fiber.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ outcome = ""
+/\ keepsOthers = TRUE
+
+State 2: <closeScope>
+/\ tested = TRUE
+/\ outcome = "Failure"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Exit from "./package/packages/effect/src/Exit.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as Scope from "./package/packages/effect/src/Scope.ts";
+
+const options = { startImmediately: true };
+const closeItself = Effect.gen(function* () {
+  const scope = yield* Scope.make();
+  const fiber = yield* Scope.close(scope, Exit.void).pipe(
+    Effect.andThen(Effect.yieldNow),
+    Effect.forkIn(scope, options),
+  );
+  return (yield* Fiber.await(fiber))._tag;
+});
+const closeFromOutside = Effect.gen(function* () {
+  const scope = yield* Scope.make();
+  const fiber = yield* Effect.forkIn(Effect.never, scope, options);
+  yield* Scope.close(scope, Exit.void);
+  const late = yield* Effect.forkIn(Effect.never, scope, options);
+  return (yield* Fiber.await(fiber))._tag + " " + (yield* Fiber.await(late))._tag;
+});
+console.log(
+  JSON.stringify({
+    outcome: await Effect.runPromise(closeItself),
+    keepsOthers: (await Effect.runPromise(closeFromOutside)) === "Failure Failure",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let outcome = "";
+let keepsOthers = true;
+
+export const closeScope = () => {
+  tested = true;
+  outcome = outputs.outcome;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const finishesWork = () => !tested || (outcome === "Success" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/internal/effect.ts b/packages/effect/src/internal/effect.ts
+index d6b902b5a..17956f28d 100644
+--- a/packages/effect/src/internal/effect.ts
++++ b/packages/effect/src/internal/effect.ts
+@@ -5822,15 +5822,26 @@ export const forkIn: {
+     }
+   ): Effect.Effect<Fiber.Fiber<A, E>, never, R> =>
+     withFiber((parent) => {
++      const register = (fiber: Fiber.Fiber<any, any>) =>
++        scopeAddFinalizerUnsafe(scope, fiber, fiberScopeFinalizer(fiber))
++      const isClosed = scope.state._tag === "Closed"
+       // A closed scope gets an unstarted fiber, which is interrupted below
+-      const fiber = scope.state._tag === "Closed"
++      const fiber = isClosed
+         ? new FiberImpl<A, E>(parent.context, true, parent as FiberImpl)
+-        : forkUnsafe(parent, self, options?.startImmediately, true, options?.uninterruptible)
++        : forkUnsafe(
++          parent,
++          options?.startImmediately ? withFiber<A, E, R>((fiber) => (register(fiber), self)) : self,
++          options?.startImmediately,
++          true,
++          options?.uninterruptible
++        )
++      // Register again, to interrupt the fiber before the finalizers it added while it started
++      scopeRemoveFinalizerUnsafe(scope, fiber)
+       if (!(fiber as FiberImpl<any, any>)._exit) {
+         if (scope.state._tag !== "Closed") {
+-          scopeAddFinalizerUnsafe(scope, fiber, fiberScopeFinalizer(fiber))
++          register(fiber)
+           fiber.addObserver(() => scopeRemoveFinalizerUnsafe(scope, fiber))
+-        } else {
++        } else if (isClosed) {
+           fiber.interruptUnsafe(parent.id, fiberStackAnnotations(parent))
+         }
+       }
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-next-int-odd",
+    file: "packages/effect/src/internal/random.ts",
+    line: 8,
+    project: "Effect",
+    title: "Random.nextInt never returned an even number",
+    summary:
+      "Every one of 10,000 calls to `Random.nextInt` returned an odd number. The same happens with a seed.",
+    example:
+      "The docs promise a random integer across the full safe range, so about half of the results should be even. A coin flip that tests `nextInt % 2 === 0` always landed on the same side.",
+    cause:
+      "The range has 2^54 - 1 values, and JavaScript rounds that count to 2^54. A random fraction has at most 53 bits, so its product with 2^54 is always even. Adding the odd `Number.MIN_SAFE_INTEGER` makes it odd. The patch builds the integer from two draws. A seed therefore gives different integers than before.",
+    action: "drawIntegers()",
+    observation: "hasEven",
+    actual: false,
+    expected: true,
+    invariant: "coversRange",
+    property:
+      "`drawIntegers` draws 1,000 integers from one seed. `coversRange` requires both even and odd results. It also requires each result to be a safe integer, and the same seed to repeat the same results.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ hasEven = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <drawIntegers>
+/\ tested = TRUE
+/\ hasEven = FALSE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Random from "./package/packages/effect/src/Random.ts";
+
+const draw = () =>
+  Effect.runSync(
+    Random.withSeed(Effect.all(Array.from({ length: 1000 }, () => Random.nextInt)), "seed"),
+  );
+const values = draw();
+console.log(
+  JSON.stringify({
+    hasEven: values.some((value) => value % 2 === 0),
+    keepsOthers:
+      values.some((value) => value % 2 !== 0) &&
+      values.every(Number.isSafeInteger) &&
+      values.join() === draw().join(),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let hasEven = false;
+let keepsOthers = true;
+
+export const drawIntegers = () => {
+  tested = true;
+  hasEven = outputs.hasEven;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const coversRange = () => !tested || (hasEven && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/Random.ts b/packages/effect/src/Random.ts
+index ab1d2f624..5e1c8d253 100644
+--- a/packages/effect/src/Random.ts
++++ b/packages/effect/src/Random.ts
+@@ -132,7 +132,7 @@ export const nextBoolean: Effect.Effect<boolean> = randomWith((r) => r.nextDoubl
+  * \`\`\`ts import.meta.vitest
+  * import { Effect, Random } from "effect"
+  *
+- * await Effect.runPromise(Random.nextInt.pipe(Random.withSeed("example"))) // => -6064002158214091
++ * await Effect.runPromise(Random.nextInt.pipe(Random.withSeed("example"))) // => -6064001229357133
+  * \`\`\`
+  *
+  * @stability stable
+@@ -535,8 +535,7 @@ function ISAAC_CSPRNG(userSeed?: string | number) {
+   }
+ 
+   function nextIntUnsafe(): number {
+-    return Math.floor(nextDoubleUnsafe() * (Number.MAX_SAFE_INTEGER - Number.MIN_SAFE_INTEGER + 1)) +
+-      Number.MIN_SAFE_INTEGER
++    return random.nextInt(nextDoubleUnsafe)
+   }
+ 
+   /**
+diff --git a/packages/effect/src/internal/random.ts b/packages/effect/src/internal/random.ts
+index 4da2f5195..a5b974174 100644
+--- a/packages/effect/src/internal/random.ts
++++ b/packages/effect/src/internal/random.ts
+@@ -5,8 +5,7 @@ import type { Random as RandomService } from "../Random.ts"
+ export const Random: Context.Reference<RandomService> = Context.Reference<RandomService>("effect/Random", {
+   defaultValue: () => ({
+     nextIntUnsafe() {
+-      return Math.floor(Math.random() * (Number.MAX_SAFE_INTEGER - Number.MIN_SAFE_INTEGER + 1)) +
+-        Number.MIN_SAFE_INTEGER
++      return nextInt(Math.random)
+     },
+     nextDoubleUnsafe() {
+       return Math.random()
+@@ -14,6 +13,14 @@ export const Random: Context.Reference<RandomService> = Context.Reference<Random
+   })
+ })
+ 
++/** @internal */
++export const nextInt = (nextDouble: () => number): number => {
++  // One double has too few bits for the range, so draw the high and low bits separately.
++  const high = Math.floor(nextDouble() * 0x400000) - 0x200000
++  const low = Math.floor(nextDouble() * 0x100000000)
++  return Math.max(high * 0x100000000 + low, Number.MIN_SAFE_INTEGER)
++}
++
+ /** @internal */
+ export const nextBetween = (min: number, max: number, draw: number): number => {
+   const value = draw * (max - min) + min
+diff --git a/packages/effect/src/workflow/Activity.ts b/packages/effect/src/workflow/Activity.ts
+index 7d3ff816d..9b95270a8 100644
+--- a/packages/effect/src/workflow/Activity.ts
++++ b/packages/effect/src/workflow/Activity.ts
+@@ -18,7 +18,7 @@ import * as Exit from "../Exit.ts"
+ import { dual } from "../Function.ts"
+ import * as Hash from "../Hash.ts"
+ import { findRecoverableError } from "../internal/effect.ts"
+-import { Random } from "../internal/random.ts"
++import { nextInt, Random } from "../internal/random.ts"
+ import { buildFromOptions } from "../internal/schedule.ts"
+ import * as Pull from "../Pull.ts"
+ import type * as RandomService from "../Random.ts"
+@@ -298,9 +298,7 @@ const seededRandom = (seed: string): RandomService.Random => {
+   }
+   return {
+     nextDoubleUnsafe,
+-    nextIntUnsafe: () =>
+-      Math.floor(nextDoubleUnsafe() * (Number.MAX_SAFE_INTEGER - Number.MIN_SAFE_INTEGER + 1)) +
+-      Number.MIN_SAFE_INTEGER
++    nextIntUnsafe: () => nextInt(nextDoubleUnsafe)
+   }
+ }
+ 
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-test-clock-backwards",
+    file: "packages/effect/src/testing/TestClock.ts",
+    line: 463,
+    project: "Effect",
+    title: "The monotonic test clock went backwards",
+    summary:
+      "With `TestClock`, a later reading of `Clock.monotonicTimeNanos` was 94 nanoseconds lower than an earlier one.",
+    example:
+      "Set the clock to a date in 2027 and sleep for 150 nanoseconds in a fiber. Then call `TestClock.adjust` with the same duration. The fiber read a time 244 nanoseconds after the start. A reading after `adjust` gave 150. The docs tell you to subtract two readings to measure elapsed time, and here that gave a negative number.",
+    cause:
+      "The clock moves in milliseconds stored as a floating point number. At a present date, that number can only step by about 244 nanoseconds. `adjust` then set the exact time at the end, below the rounded one. The patch never moves the monotonic clock past the exact end of the adjustment.",
+    action: "measure()",
+    observation: "elapsed",
+    actual: "-94",
+    expected: "0",
+    invariant: "neverGoesBack",
+    property:
+      "`measure` subtracts the reading in the fiber from the reading after `adjust`. `neverGoesBack` requires `0`. It also requires the whole adjustment to measure exactly 150 nanoseconds.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ elapsed = ""
+/\ keepsOthers = TRUE
+
+State 2: <measure>
+/\ tested = TRUE
+/\ elapsed = "-94"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Clock from "./package/packages/effect/src/Clock.ts";
+import * as Duration from "./package/packages/effect/src/Duration.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as TestClock from "./package/packages/effect/src/testing/TestClock.ts";
+
+const program = Effect.gen(function* () {
+  yield* TestClock.setTime(1_800_000_000_000);
+  const start = yield* Clock.monotonicTimeNanos;
+  const duration = Duration.nanos(150n);
+  const sleeper = yield* Effect.forkChild(
+    Effect.andThen(Effect.sleep(duration), Clock.monotonicTimeNanos),
+  );
+  yield* TestClock.adjust(duration);
+  const earlier = yield* Fiber.join(sleeper);
+  const later = yield* Clock.monotonicTimeNanos;
+  return { elapsed: String(later - earlier), keepsOthers: later - start === 150n };
+});
+console.log(JSON.stringify(await Effect.runPromise(Effect.provide(program, TestClock.layer()))));
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let elapsed = "";
+let keepsOthers = true;
+
+export const measure = () => {
+  tested = true;
+  elapsed = outputs.elapsed;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const neverGoesBack = () => !tested || (elapsed === "0" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/testing/TestClock.ts b/packages/effect/src/testing/TestClock.ts
+index 3df509d95..9a3e7efc1 100644
+--- a/packages/effect/src/testing/TestClock.ts
++++ b/packages/effect/src/testing/TestClock.ts
+@@ -457,10 +457,13 @@ class TestClockImpl implements TestClock {
+     })
+   }
+ 
+-  advanceTo(timestamp: number): void {
++  advanceTo(timestamp: number, monotonicLimit?: bigint): void {
+     const deltaMillis = timestamp - this.currentTimestamp
+     if (deltaMillis > 0 && Number.isFinite(deltaMillis)) {
+-      this.currentMonotonicNanos += BigInt(Math.round(deltaMillis * 1_000_000))
++      const monotonicNanos = this.currentMonotonicNanos + BigInt(Math.round(deltaMillis * 1_000_000))
++      this.currentMonotonicNanos = monotonicLimit !== undefined && monotonicNanos > monotonicLimit
++        ? monotonicLimit
++        : monotonicNanos
+     }
+     if (Number.isFinite(timestamp)) {
+       this.currentWallNanos = millisToNanos(timestamp)
+@@ -489,20 +492,22 @@ const runBody = Effect.fnUntraced(function*(
+ ) {
+   yield* Fiber.await(yield* Effect.forkChild(Effect.yieldNow))
+   const initialWallNanos = this.currentWallNanos
+-  const initialMonotonicNanos = this.currentMonotonicNanos
++  const monotonicLimit = adjustmentNanos !== undefined && adjustmentNanos > BigInt(0)
++    ? this.currentMonotonicNanos + adjustmentNanos
++    : undefined
+   const endTimestamp = step(this.currentTimestamp)
+   const sleeps = this.sleeps
+   while (Arr.isArrayNonEmpty(sleeps)) {
+     if (Arr.lastNonEmpty(sleeps).timestamp > endTimestamp) break
+     const entry = sleeps.pop()!
+-    this.advanceTo(entry.timestamp)
++    this.advanceTo(entry.timestamp, monotonicLimit)
+     yield* this.wake(entry.latch)
+   }
+-  this.advanceTo(endTimestamp)
++  this.advanceTo(endTimestamp, monotonicLimit)
+   if (adjustmentNanos !== undefined && Number.isFinite(endTimestamp)) {
+     this.currentWallNanos = initialWallNanos + adjustmentNanos
+-    if (adjustmentNanos > BigInt(0)) {
+-      this.currentMonotonicNanos = initialMonotonicNanos + adjustmentNanos
++    if (monotonicLimit !== undefined) {
++      this.currentMonotonicNanos = monotonicLimit
+     }
+   }
+ })
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-cluster-slow-lock-shared-shard",
+    file: "packages/effect/src/cluster/Sharding.ts",
+    line: 657,
+    project: "Effect",
+    title: "Two runners ran the same singleton",
+    summary:
+      "With a slow database, a cluster runner kept using a shard lock after it expired. A second runner then started the same singletons.",
+    example:
+      "The docs say a singleton should have one active owner in the cluster. A lock lasts 35 seconds by default. One runner's lock queries each took 9.5 seconds, inside the 10 seconds they may take. Its singletons still ran when the lock expired, and a second runner started some of them too. This affects locks stored as table rows, as with SQLite.",
+    cause:
+      "A runner refreshes its locks at least three times per lifetime, so a slow refresh still arrives in time. It didn't count the time it spent taking the lock and resetting the shard. With those steps, a lock can be 40 seconds old before the refresh ends. The patch renews a lock before its first use if taking it needed more than one refresh interval.",
+    action: "joinRunner()",
+    observation: "mostOwners",
+    actual: "2",
+    expected: "1",
+    invariant: "hasOneOwner",
+    property:
+      "`joinRunner` starts a slow runner, then a fast one, and counts how many run the same singleton. `hasOneOwner` requires `1`. It also requires a cluster with fast queries to run all ten singletons once each.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ mostOwners = ""
+/\ keepsOthers = TRUE
+
+State 2: <joinRunner>
+/\ tested = TRUE
+/\ mostOwners = "2"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Clock from "./package/packages/effect/src/Clock.ts";
+import * as MessageStorage from "./package/packages/effect/src/cluster/MessageStorage.ts";
+import * as RunnerAddress from "./package/packages/effect/src/cluster/RunnerAddress.ts";
+import * as RunnerHealth from "./package/packages/effect/src/cluster/RunnerHealth.ts";
+import * as Runners from "./package/packages/effect/src/cluster/Runners.ts";
+import * as RunnerStorage from "./package/packages/effect/src/cluster/RunnerStorage.ts";
+import * as Sharding from "./package/packages/effect/src/cluster/Sharding.ts";
+import * as ShardingConfig from "./package/packages/effect/src/cluster/ShardingConfig.ts";
+import * as Singleton from "./package/packages/effect/src/cluster/Singleton.ts";
+import * as Snowflake from "./package/packages/effect/src/cluster/Snowflake.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Option from "./package/packages/effect/src/Option.ts";
+import * as TestClock from "./package/packages/effect/src/testing/TestClock.ts";
+
+const EXPIRATION = 35_000;
+const countOwners = Effect.fnUntraced(function* (latency) {
+  const clock = yield* Clock.Clock;
+  const memory = yield* RunnerStorage.makeMemory;
+  const leases = new Map();
+  const running = new Map();
+  let mostOwners = 0;
+  const takeLeases = (address, shards, canTake) =>
+    Effect.sync(() =>
+      Array.from(shards).filter((shard) => {
+        const now = clock.currentTimeMillisUnsafe();
+        const lease = leases.get(String(shard));
+        if (!canTake(lease, now)) return false;
+        leases.set(String(shard), { port: address.port, end: now + EXPIRATION });
+        return true;
+      }),
+    );
+  const makeRunner = (port, delay) => {
+    const runnerStorage = RunnerStorage.RunnerStorage.of({
+      ...memory,
+      acquire: (address, shards) =>
+        takeLeases(
+          address,
+          shards,
+          (lease, now) => !lease || lease.port === address.port || lease.end <= now,
+        ).pipe(Effect.tap(Effect.sleep(delay))),
+      refresh: (address, shards) =>
+        takeLeases(address, shards, (lease) => lease?.port === address.port).pipe(
+          Effect.delay(delay),
+        ),
+      getRunners: Effect.delay(memory.getRunners, delay / 6),
+      release: (_address, shard) => Effect.sync(() => leases.delete(String(shard))),
+    });
+    const messageStorage = Layer.effect(
+      MessageStorage.MessageStorage,
+      Effect.map(MessageStorage.MessageStorage, (storage) =>
+        MessageStorage.MessageStorage.of({
+          ...storage,
+          resetShards: (shards) => Effect.delay(storage.resetShards(shards), delay),
+        }),
+      ),
+    ).pipe(Layer.provide(MessageStorage.layerMemory));
+    const singletons = Array.from({ length: 10 }, (_value, index) =>
+      Singleton.make(
+        "job " + index,
+        Effect.acquireUseRelease(
+          Effect.sync(() => {
+            running.set(index, (running.get(index) ?? 0) + 1);
+            mostOwners = Math.max(mostOwners, running.get(index));
+          }),
+          () => Effect.never,
+          () => Effect.sync(() => running.set(index, running.get(index) - 1)),
+        ),
+      ),
+    );
+    return Layer.mergeAll(...singletons).pipe(
+      Layer.provide(Sharding.layer),
+      Layer.provide([
+        Layer.succeed(RunnerStorage.RunnerStorage, runnerStorage),
+        RunnerHealth.layerNoop,
+        Runners.layerNoop,
+      ]),
+      Layer.provide([messageStorage, Snowflake.layerGenerator]),
+      Layer.provide(
+        ShardingConfig.layer({
+          runnerAddress: Option.some(RunnerAddress.make("localhost", port)),
+          shardsPerGroup: 20,
+        }),
+      ),
+    );
+  };
+  yield* Effect.forkScoped(Layer.launch(makeRunner(1, latency)));
+  yield* TestClock.adjust(38_000);
+  yield* Effect.forkScoped(Layer.launch(makeRunner(2, 0)));
+  for (let second = 0; second < 60; second++) yield* TestClock.adjust(1000);
+  return {
+    mostOwners,
+    runningCount: Array.from(running.values()).filter((count) => count === 1).length,
+  };
+}, Effect.scoped);
+
+const run = (latency) => Effect.runPromise(Effect.provide(countOwners(latency), TestClock.layer()));
+
+const slow = await run(9500);
+const fast = await run(0);
+console.log(
+  JSON.stringify({
+    mostOwners: String(slow.mostOwners),
+    keepsOthers: fast.mostOwners === 1 && fast.runningCount === 10,
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let mostOwners = "";
+let keepsOthers = true;
+
+export const joinRunner = () => {
+  tested = true;
+  mostOwners = outputs.mostOwners;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const hasOneOwner = () => !tested || (mostOwners === "1" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/cluster/Sharding.ts b/packages/effect/src/cluster/Sharding.ts
+index e69b44051..fe0f568d1 100644
+--- a/packages/effect/src/cluster/Sharding.ts
++++ b/packages/effect/src/cluster/Sharding.ts
+@@ -654,6 +654,7 @@ const make = Effect.gen(function*() {
+           continue
+         }
+ 
++        const startedAt = clock.currentTimeMillisUnsafe()
+         const oacquired = yield* runnerStorage.acquire(selfAddress, unacquiredShards).pipe(
+           Effect.timeoutOption(shardLockInterval)
+         )
+@@ -662,11 +663,23 @@ const make = Effect.gen(function*() {
+           continue
+         }
+ 
+-        const acquired = oacquired.value
++        let acquired = oacquired.value
+         yield* storage.resetShards(acquired).pipe(
+           Effect.ignore,
+           Effect.timeoutOption(shardLockInterval)
+         )
++        // The first refresh can take two more intervals, so renew locks that are
++        // already older than one before they are used.
++        if (clock.currentTimeMillisUnsafe() - startedAt > Duration.toMillis(shardLockInterval)) {
++          const orenewed = yield* runnerStorage.refresh(selfAddress, acquired, { heartbeat: false }).pipe(
++            Effect.timeoutOption(shardLockInterval)
++          )
++          if (Option.isNone(orenewed)) {
++            activeShardsLatch.openUnsafe()
++            continue
++          }
++          acquired = orenewed.value
++        }
+         // A forced release or a pending join can begin while \`acquire\` is in
+         // flight, so re-check both. Shards locked meanwhile are released
+         // without running anything on them, together when the release is forced.
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-cluster-full-runner-hang",
+    file: "packages/effect/src/cluster/Sharding.ts",
+    line: 1052,
+    project: "Effect",
+    title: "A full runner never answered a finished request",
+    summary:
+      "When a cluster runner reached `maxResidentEntities`, a caller waited forever for a request whose reply was already stored.",
+    example:
+      "A runner also reads requests from storage, so it can finish one before the call for it arrives. With a free slot, it answered `EntityNotAssignedToRunner`, and the caller then reads the stored reply. With every slot taken, it gave no answer in 10 minutes. The limit is 10,000 entities by default.",
+    cause:
+      "At the limit, the runner assumed that a request it didn't read from storage was still waiting for a slot. It reported success and then waited for a reply that was saved before it began to listen. The patch asks storage which requests are still waiting, and answers the others as it does below the limit.",
+    action: "sendLate()",
+    observation: "answer",
+    actual: "no answer",
+    expected: "EntityNotAssignedToRunner",
+    invariant: "answersCaller",
+    property:
+      "`sendLate` lets a full runner finish a request from storage, then sends it the call for that request. `answersCaller` requires an answer. It also requires one stored reply, and the same answer from a runner with a free slot.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ answer = ""
+/\ keepsOthers = TRUE
+
+State 2: <sendLate>
+/\ tested = TRUE
+/\ answer = "no answer"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as ClusterSchema from "./package/packages/effect/src/cluster/ClusterSchema.ts";
+import * as Entity from "./package/packages/effect/src/cluster/Entity.ts";
+import * as EntityAddress from "./package/packages/effect/src/cluster/EntityAddress.ts";
+import * as EntityId from "./package/packages/effect/src/cluster/EntityId.ts";
+import * as EntityType from "./package/packages/effect/src/cluster/EntityType.ts";
+import * as Envelope from "./package/packages/effect/src/cluster/Envelope.ts";
+import * as Message from "./package/packages/effect/src/cluster/Message.ts";
+import * as MessageStorage from "./package/packages/effect/src/cluster/MessageStorage.ts";
+import * as RunnerHealth from "./package/packages/effect/src/cluster/RunnerHealth.ts";
+import * as Runners from "./package/packages/effect/src/cluster/Runners.ts";
+import * as RunnerServer from "./package/packages/effect/src/cluster/RunnerServer.ts";
+import * as RunnerStorage from "./package/packages/effect/src/cluster/RunnerStorage.ts";
+import * as Sharding from "./package/packages/effect/src/cluster/Sharding.ts";
+import * as ShardingConfig from "./package/packages/effect/src/cluster/ShardingConfig.ts";
+import * as Snowflake from "./package/packages/effect/src/cluster/Snowflake.ts";
+import * as Context from "./package/packages/effect/src/Context.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as Headers from "./package/packages/effect/src/http/Headers.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Option from "./package/packages/effect/src/Option.ts";
+import * as Queue from "./package/packages/effect/src/Queue.ts";
+import * as Rpc from "./package/packages/effect/src/rpc/Rpc.ts";
+import * as RpcServer from "./package/packages/effect/src/rpc/RpcServer.ts";
+import * as RpcTest from "./package/packages/effect/src/rpc/RpcTest.ts";
+import * as Schema from "./package/packages/effect/src/Schema.ts";
+import * as TestClock from "./package/packages/effect/src/testing/TestClock.ts";
+
+const codecFor = Schema.toCodecJson;
+const add = Rpc.make("Add", { payload: { by: Schema.Number }, success: Schema.Number }).annotate(
+  ClusterSchema.Persisted,
+  true,
+);
+const Counter = Entity.make("Counter", [add]);
+const protocol = Layer.effect(
+  RpcServer.Protocol,
+  Effect.map(Queue.unbounded(), (disconnects) =>
+    RpcServer.Protocol.of({
+      run: () => Effect.never,
+      disconnects,
+      send: () => Effect.void,
+      end: () => Effect.void,
+      clientIds: Effect.succeed(new Set()),
+      initialMessage: Effect.succeedNone,
+      supportsAck: false,
+      supportsTransferables: false,
+      supportsSpanPropagation: false,
+      supportsNotifications: false,
+      codecFor,
+    }),
+  ),
+);
+const makeRunner = (maxResidentEntities) =>
+  RunnerServer.layerHandlers.pipe(
+    Layer.provide(protocol),
+    Layer.provideMerge(
+      Counter.toLayer({ Add: (request) => Effect.succeed(request.payload.by + 1) }),
+    ),
+    Layer.provideMerge(Sharding.layer),
+    Layer.provideMerge(Snowflake.layerGenerator),
+    Layer.provide([RunnerStorage.layerMemory, RunnerHealth.layerNoop, Runners.layerNoop]),
+    Layer.provideMerge(MessageStorage.layerMemory),
+    Layer.provide(ShardingConfig.layer({ maxResidentEntities })),
+  );
+
+const sendLate = Effect.fnUntraced(function* () {
+  const sharding = yield* Sharding.Sharding;
+  const storage = yield* MessageStorage.MessageStorage;
+  const snowflake = yield* Snowflake.Generator;
+  const client = yield* RpcTest.makeClient(Runners.Rpcs);
+  yield* TestClock.adjust("1 minute");
+  const entityId = EntityId.make("1");
+  const message = new Message.OutgoingRequest({
+    envelope: Envelope.makeRequest({
+      requestId: snowflake.nextUnsafe(),
+      address: EntityAddress.make({
+        shardId: sharding.getShardId(entityId, "default"),
+        entityType: EntityType.make("Counter"),
+        entityId,
+      }),
+      tag: "Add",
+      payload: { by: 1 },
+      headers: Headers.empty,
+    }),
+    annotations: add.annotations,
+    context: Context.empty(),
+    rpc: add,
+    lastReceivedReply: Option.none(),
+    respond: () => Effect.void,
+  });
+  yield* storage.saveRequest(message);
+  yield* TestClock.adjust("1 minute");
+  const replies = yield* storage.repliesForUnfiltered([message.envelope.requestId]);
+  const request = yield* Message.serializeRequest(message, codecFor);
+  const answer = yield* client
+    .Effect({ request, persisted: true })
+    .pipe(
+      Effect.match({ onFailure: (error) => error._tag, onSuccess: (reply) => reply._tag }),
+      Effect.timeoutOption("10 minutes"),
+      Effect.forkChild,
+    );
+  yield* TestClock.adjust("10 minutes");
+  return {
+    replyCount: replies.length,
+    answer: Option.getOrElse(yield* Fiber.join(answer), () => "no answer"),
+  };
+}, Effect.scoped);
+const run = (maxResidentEntities) =>
+  Effect.runPromise(
+    sendLate().pipe(
+      Effect.provide(makeRunner(maxResidentEntities)),
+      Effect.provide(TestClock.layer()),
+    ),
+  );
+
+const full = await run(1);
+const spare = await run(2);
+console.log(
+  JSON.stringify({
+    answer: full.answer,
+    keepsOthers:
+      full.replyCount === 1 &&
+      spare.replyCount === 1 &&
+      spare.answer === "EntityNotAssignedToRunner",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let answer = "";
+let keepsOthers = true;
+
+export const sendLate = () => {
+  tested = true;
+  answer = outputs.answer;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const answersCaller = () => !tested || (answer === "EntityNotAssignedToRunner" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/cluster/Sharding.ts b/packages/effect/src/cluster/Sharding.ts
+index e69b44051..f908c4e35 100644
+--- a/packages/effect/src/cluster/Sharding.ts
++++ b/packages/effect/src/cluster/Sharding.ts
+@@ -1049,12 +1049,19 @@ const make = Effect.gen(function*() {
+           // for the immediately following read.
+           const capped = MutableHashSet.size(cappedAddresses) > 0 || residencyAtCapacityUnsafe()
+           if (exhaustive || capped) {
++            const waiting = new Set<Snowflake.Snowflake>()
++            if (!exhaustive) {
++              const requestIds = Array.from(removableNotifications, (entry) => entry.message.envelope.requestId)
++              for (const message of yield* storage.unprocessedMessagesById(requestIds)) {
++                waiting.add(message.envelope.requestId)
++              }
++            }
+             removableNotifications.forEach(({ message, resume }) => {
+               pendingNotifications.delete(message.envelope.requestId)
+               resume(
+-                exhaustive
+-                  ? Effect.fail(new EntityNotAssignedToRunner({ address: message.envelope.address }))
+-                  : Effect.void
++                waiting.has(message.envelope.requestId)
++                  ? Effect.void
++                  : Effect.fail(new EntityNotAssignedToRunner({ address: message.envelope.address }))
+               )
+             })
+           }
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-cluster-skipped-reply-handler",
+    file: "packages/effect/src/cluster/MessageStorage.ts",
+    line: 743,
+    project: "Effect",
+    title: "Interrupting one caller cost another a reply",
+    summary:
+      "Two callers waited for one streaming request. Interrupting the first as a chunk arrived made the second miss that chunk.",
+    example:
+      "The docs of `registerReplyHandler` say that callers rely on it to see every reply saved after they register. The second caller stayed registered and saw 0 of 1 chunks. When nobody was interrupted, it saw the chunk.",
+    cause:
+      "`saveReply` looped over the live list of callers. An interrupted caller removes itself from that list. The next caller moved into its place, and the loop passed it. The patch loops over a copy and skips callers that have left.",
+    action: "saveChunk()",
+    observation: "chunkCount",
+    actual: "0",
+    expected: "1",
+    invariant: "seesEveryReply",
+    property:
+      "`saveChunk` saves one chunk for two callers and interrupts the first during delivery. `seesEveryReply` requires the second caller to see the chunk. It also requires that without an interrupt.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ chunkCount = ""
+/\ keepsOthers = TRUE
+
+State 2: <saveChunk>
+/\ tested = TRUE
+/\ chunkCount = "0"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as EntityAddress from "./package/packages/effect/src/cluster/EntityAddress.ts";
+import * as EntityId from "./package/packages/effect/src/cluster/EntityId.ts";
+import * as EntityType from "./package/packages/effect/src/cluster/EntityType.ts";
+import * as Envelope from "./package/packages/effect/src/cluster/Envelope.ts";
+import * as Message from "./package/packages/effect/src/cluster/Message.ts";
+import * as MessageStorage from "./package/packages/effect/src/cluster/MessageStorage.ts";
+import * as Reply from "./package/packages/effect/src/cluster/Reply.ts";
+import * as ShardId from "./package/packages/effect/src/cluster/ShardId.ts";
+import * as ShardingConfig from "./package/packages/effect/src/cluster/ShardingConfig.ts";
+import * as Snowflake from "./package/packages/effect/src/cluster/Snowflake.ts";
+import * as Context from "./package/packages/effect/src/Context.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as Headers from "./package/packages/effect/src/http/Headers.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Option from "./package/packages/effect/src/Option.ts";
+import * as Rpc from "./package/packages/effect/src/rpc/Rpc.ts";
+import * as Schema from "./package/packages/effect/src/Schema.ts";
+
+const rpc = Rpc.make("Numbers", { payload: {}, success: Schema.Number, stream: true });
+const context = Context.empty();
+const startNow = { startImmediately: true };
+
+const countChunks = Effect.fnUntraced(function* (isInterrupted) {
+  const storage = yield* MessageStorage.MessageStorage;
+  const snowflake = yield* Snowflake.Generator;
+  const requestId = snowflake.nextUnsafe();
+  const address = EntityAddress.make({
+    shardId: ShardId.make("default", 1),
+    entityType: EntityType.make("Counter"),
+    entityId: EntityId.make("1"),
+  });
+  const makeRequest = (respond) =>
+    new Message.OutgoingRequest({
+      envelope: Envelope.makeRequest({
+        requestId,
+        address,
+        tag: rpc._tag,
+        payload: {},
+        headers: Headers.empty,
+      }),
+      annotations: rpc.annotations,
+      context,
+      rpc,
+      lastReceivedReply: Option.none(),
+      respond: () => respond,
+    });
+  let chunkCount = 0;
+  const first = makeRequest(Effect.yieldNow);
+  const second = makeRequest(Effect.sync(() => chunkCount++));
+  yield* storage.saveRequest(first);
+  const waiting = yield* Effect.forkChild(storage.registerReplyHandler(first), startNow);
+  yield* Effect.forkChild(storage.registerReplyHandler(second), startNow);
+  const reply = new Reply.Chunk({
+    id: snowflake.nextUnsafe(),
+    requestId,
+    sequence: 0,
+    values: [1],
+  });
+  const saving = yield* Effect.forkChild(
+    storage.saveReply(new Reply.ReplyWithContext({ reply, context, rpc })),
+    startNow,
+  );
+  if (isInterrupted) yield* Fiber.interrupt(waiting);
+  yield* Fiber.join(saving);
+  return chunkCount;
+});
+const layer = MessageStorage.layerMemory.pipe(
+  Layer.provideMerge(Snowflake.layerGenerator),
+  Layer.provide(ShardingConfig.layerDefaults),
+);
+const run = (isInterrupted) => Effect.runPromise(Effect.provide(countChunks(isInterrupted), layer));
+
+console.log(
+  JSON.stringify({
+    chunkCount: String(await run(true)),
+    keepsOthers: (await run(false)) === 1,
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let chunkCount = "";
+let keepsOthers = true;
+
+export const saveChunk = () => {
+  tested = true;
+  chunkCount = outputs.chunkCount;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const seesEveryReply = () => !tested || (chunkCount === "1" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/cluster/MessageStorage.ts b/packages/effect/src/cluster/MessageStorage.ts
+index 8dadde838..b96991038 100644
+--- a/packages/effect/src/cluster/MessageStorage.ts
++++ b/packages/effect/src/cluster/MessageStorage.ts
+@@ -740,7 +740,11 @@ export const make = (
+             }
+             return handlers.length === 1
+               ? handlers[0].respond(persisted)
+-              : Effect.forEach(handlers, (handler) => handler.respond(persisted), { discard: true })
++              : Effect.forEach(
++                handlers.slice(),
++                (handler) => handlers.includes(handler) ? handler.respond(persisted) : Effect.void,
++                { discard: true }
++              )
+           })
+           if (persisted.reply._tag !== "WithExit") return notify
+           return TransactionNotifications.use((notifications) =>
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-cluster-sql-reset-chunks",
+    file: "packages/effect/src/cluster/SqlMessageStorage.ts",
+    line: 824,
+    project: "Effect",
+    title: "A reset request kept its old chunks in SQL",
+    summary:
+      "After `clearReplies` on a streaming request, `SqlMessageStorage` kept its chunks. The request was never delivered again.",
+    example:
+      "The docs say `clearReplies` clears the replies for the request, and the memory storage clears all of them. On SQLite, the chunk stayed. Storage holds back a request with an unacknowledged chunk, so it never ran again. If the chunk was acknowledged, the request ran again, but saving its first chunk failed.",
+    cause:
+      "The query deleted only the final reply, which has `kind = 0`. The patch deletes every reply to the request. It also deletes old chunk acknowledgements, which storage would otherwise deliver to the next run.",
+    action: "resetStream()",
+    observation: "afterReset",
+    actual: "1 left, 0 delivered, Failure",
+    expected: "0 left, 1 delivered, Success",
+    invariant: "startsOver",
+    property:
+      "`resetStream` saves a chunk and a final reply on SQLite, then calls `clearReplies`. `startsOver` requires no replies, one delivery and room for another first chunk. It also requires the same from the memory storage.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ afterReset = ""
+/\ keepsOthers = TRUE
+
+State 2: <resetStream>
+/\ tested = TRUE
+/\ afterReset = "1 left, 0 delivered, Failure"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { mkdirSync, rmSync, symlinkSync } from "node:fs";
+import * as EntityAddress from "./package/packages/effect/src/cluster/EntityAddress.ts";
+import * as EntityId from "./package/packages/effect/src/cluster/EntityId.ts";
+import * as EntityType from "./package/packages/effect/src/cluster/EntityType.ts";
+import * as Envelope from "./package/packages/effect/src/cluster/Envelope.ts";
+import * as Message from "./package/packages/effect/src/cluster/Message.ts";
+import * as MessageStorage from "./package/packages/effect/src/cluster/MessageStorage.ts";
+import * as Reply from "./package/packages/effect/src/cluster/Reply.ts";
+import * as ShardId from "./package/packages/effect/src/cluster/ShardId.ts";
+import * as ShardingConfig from "./package/packages/effect/src/cluster/ShardingConfig.ts";
+import * as Snowflake from "./package/packages/effect/src/cluster/Snowflake.ts";
+import * as SqlMessageStorage from "./package/packages/effect/src/cluster/SqlMessageStorage.ts";
+import * as Context from "./package/packages/effect/src/Context.ts";
+import * as Digest from "./package/packages/effect/src/crypto/Digest.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Exit from "./package/packages/effect/src/Exit.ts";
+import * as Headers from "./package/packages/effect/src/http/Headers.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Option from "./package/packages/effect/src/Option.ts";
+import * as Rpc from "./package/packages/effect/src/rpc/Rpc.ts";
+import * as Schema from "./package/packages/effect/src/Schema.ts";
+
+mkdirSync("node_modules", { recursive: true });
+rmSync("node_modules/effect", { recursive: true, force: true });
+symlinkSync("../package/packages/effect", "node_modules/effect");
+const SqliteClient = await import("./package/packages/sql/sqlite-node/src/SqliteClient.ts");
+
+const rpc = Rpc.make("Numbers", { payload: {}, success: Schema.Number, stream: true });
+const context = Context.empty();
+const shardId = ShardId.make("default", 1);
+
+const resetStream = Effect.gen(function* () {
+  const storage = yield* MessageStorage.MessageStorage;
+  const snowflake = yield* Snowflake.Generator;
+  const requestId = snowflake.nextUnsafe();
+  const address = EntityAddress.make({
+    shardId,
+    entityType: EntityType.make("Counter"),
+    entityId: EntityId.make("1"),
+  });
+  const saveReply = (reply) =>
+    storage.saveReply(new Reply.ReplyWithContext({ reply, context, rpc }));
+  const saveChunk = Effect.suspend(() =>
+    saveReply(new Reply.Chunk({ id: snowflake.nextUnsafe(), requestId, sequence: 0, values: [1] })),
+  );
+  yield* storage.saveRequest(
+    new Message.OutgoingRequest({
+      envelope: Envelope.makeRequest({
+        requestId,
+        address,
+        tag: rpc._tag,
+        payload: {},
+        headers: Headers.empty,
+      }),
+      annotations: rpc.annotations,
+      context,
+      rpc,
+      lastReceivedReply: Option.none(),
+      respond: () => Effect.void,
+    }),
+  );
+  yield* saveChunk;
+  yield* saveReply(new Reply.WithExit({ id: snowflake.nextUnsafe(), requestId, exit: Exit.void }));
+  yield* storage.clearReplies(requestId);
+  const replies = yield* storage.repliesForUnfiltered([requestId]);
+  const delivered = yield* storage.unprocessedMessages([shardId]);
+  const rerun = yield* Effect.exit(saveChunk);
+  return [replies.length + " left", delivered.length + " delivered", rerun._tag].join(", ");
+});
+const sql = SqlMessageStorage.layer.pipe(
+  Layer.provideMerge(Snowflake.layerGenerator),
+  Layer.provide([
+    ShardingConfig.layerDefaults,
+    Digest.layerWebCrypto,
+    SqliteClient.layer({ filename: ":memory:" }),
+  ]),
+);
+const memory = MessageStorage.layerMemory.pipe(
+  Layer.provideMerge(Snowflake.layerGenerator),
+  Layer.provide(ShardingConfig.layerDefaults),
+);
+const run = (layer) => Effect.runPromise(Effect.provide(resetStream, layer));
+
+console.log(
+  JSON.stringify({
+    afterReset: await run(sql),
+    keepsOthers: (await run(memory)) === "0 left, 1 delivered, Success",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let afterReset = "";
+let keepsOthers = true;
+
+export const resetStream = () => {
+  tested = true;
+  afterReset = outputs.afterReset;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const startsOver = () => !tested || (afterReset === "0 left, 1 delivered, Success" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/cluster/SqlMessageStorage.ts b/packages/effect/src/cluster/SqlMessageStorage.ts
+index fef2743ea..dace5e8d4 100644
+--- a/packages/effect/src/cluster/SqlMessageStorage.ts
++++ b/packages/effect/src/cluster/SqlMessageStorage.ts
+@@ -821,8 +821,8 @@ export const makeEncodedStorage: (options?: {
+         // Lock and check the current reply before mutating any of the request family.
+         const current = yield* lockRequest(id, stamped)
+         if (expectedReplyId !== undefined && current.length === 0) return
+-        yield* sql\`DELETE FROM \${repliesTableSql} WHERE request_id = \${id} AND kind = 0\`
+-        yield* sql\`DELETE FROM \${messagesTableSql} WHERE request_id = \${id} AND kind = \${messageKindInterrupt} \${stamped}\`
++        yield* sql\`DELETE FROM \${repliesTableSql} WHERE request_id = \${id}\`
++        yield* sql\`DELETE FROM \${messagesTableSql} WHERE request_id = \${id} AND kind IN (\${messageKindInterrupt}, \${messageKindAckChunk}) \${stamped}\`
+         yield* sql\`UPDATE \${messagesTableSql} SET processed = \${sqlFalse}, last_reply_id = NULL, last_read = NULL
+           WHERE request_id = \${id} \${stamped}\`
+       },
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-entity-resource-leak",
+    file: "packages/effect/src/cluster/EntityResource.ts",
+    line: 121,
+    project: "Effect",
+    title: "An interrupted call kept an entity in memory",
+    summary:
+      "Interrupting the first call that used an `EntityResource` could keep its entity in memory forever, whatever its `maxIdleTime`.",
+    example:
+      "An `EntityResource` keeps its entity alive until an idle timeout or an explicit close. Both idle limits were set to one minute, and each storage write took 100 milliseconds. An hour later, the entity of a finished call was gone. The entity of a call interrupted after 50 milliseconds was still in memory.",
+    cause:
+      "The resource told the entity to stay alive before it registered the cleanup that ends this. An interrupt during the first step skipped the cleanup. The patch registers the cleanup first.",
+    action: "interruptCall()",
+    observation: "isEvicted",
+    actual: false,
+    expected: true,
+    invariant: "freesEntity",
+    property:
+      "`interruptCall` interrupts a call while the keep alive message is being saved, then waits an hour. `freesEntity` requires the entity to be gone. It also requires the entity of a finished call to be gone.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isEvicted = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <interruptCall>
+/\ tested = TRUE
+/\ isEvicted = FALSE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Entity from "./package/packages/effect/src/cluster/Entity.ts";
+import * as EntityResource from "./package/packages/effect/src/cluster/EntityResource.ts";
+import * as MessageStorage from "./package/packages/effect/src/cluster/MessageStorage.ts";
+import * as RunnerHealth from "./package/packages/effect/src/cluster/RunnerHealth.ts";
+import * as Runners from "./package/packages/effect/src/cluster/Runners.ts";
+import * as RunnerStorage from "./package/packages/effect/src/cluster/RunnerStorage.ts";
+import * as Sharding from "./package/packages/effect/src/cluster/Sharding.ts";
+import * as ShardingConfig from "./package/packages/effect/src/cluster/ShardingConfig.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Rpc from "./package/packages/effect/src/rpc/Rpc.ts";
+import * as TestClock from "./package/packages/effect/src/testing/TestClock.ts";
+
+const evicted = new Set();
+const User = Entity.make("User", [Rpc.make("Use")]);
+const UserLayer = User.toLayer(
+  Effect.gen(function* () {
+    const address = yield* Entity.CurrentAddress;
+    yield* Effect.addFinalizer(() => Effect.sync(() => evicted.add(address.entityId)));
+    const resource = yield* EntityResource.make({
+      acquire: Effect.void,
+      idleTimeToLive: "1 minute",
+    });
+    return { Use: () => Effect.scoped(resource.get) };
+  }),
+  { maxIdleTime: "1 minute" },
+);
+const slowStorage = Layer.effect(
+  MessageStorage.MessageStorage,
+  Effect.map(MessageStorage.MessageStorage, (storage) =>
+    MessageStorage.MessageStorage.of({
+      ...storage,
+      saveRequest: (message) => Effect.tap(storage.saveRequest(message), Effect.sleep(100)),
+    }),
+  ),
+).pipe(Layer.provide(MessageStorage.layerMemory));
+const layer = UserLayer.pipe(
+  Layer.provideMerge(Sharding.layer),
+  Layer.provide(Runners.layerNoop),
+  Layer.provide([slowStorage, RunnerStorage.layerMemory, RunnerHealth.layerNoop]),
+  Layer.provide(ShardingConfig.layerDefaults),
+);
+const program = Effect.gen(function* () {
+  yield* TestClock.adjust("1 minute");
+  const client = yield* User.client;
+  const complete = yield* Effect.forkChild(client("complete").Use());
+  const interrupted = yield* Effect.forkChild(client("interrupted").Use());
+  yield* TestClock.adjust(50);
+  yield* Fiber.interrupt(interrupted);
+  yield* TestClock.adjust(50);
+  yield* Fiber.join(complete);
+  yield* TestClock.adjust("1 hour");
+});
+await Effect.runPromise(
+  program.pipe(
+    Effect.andThen(
+      Effect.sync(() =>
+        console.log(
+          JSON.stringify({
+            isEvicted: evicted.has("interrupted"),
+            keepsOthers: evicted.has("complete"),
+          }),
+        ),
+      ),
+    ),
+    Effect.provide(layer),
+    Effect.provide(TestClock.layer()),
+  ),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isEvicted = false;
+let keepsOthers = true;
+
+export const interruptCall = () => {
+  tested = true;
+  isEvicted = outputs.isEvicted;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const freesEntity = () => !tested || (isEvicted && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/cluster/EntityResource.ts b/packages/effect/src/cluster/EntityResource.ts
+index f7501d641..20fe9c4e4 100644
+--- a/packages/effect/src/cluster/EntityResource.ts
++++ b/packages/effect/src/cluster/EntityResource.ts
+@@ -118,8 +118,6 @@ export const make: <A, E, R>(options: {
+ 
+   const ref = yield* RcRef.make({
+     acquire: Effect.gen(function*() {
+-      yield* Entity.keepAlive(true)
+-
+       const closeable = yield* Scope.make()
+ 
+       yield* Effect.addFinalizer(
+@@ -130,6 +128,8 @@ export const make: <A, E, R>(options: {
+         })
+       )
+ 
++      yield* Entity.keepAlive(true)
++
+       return yield* options.acquire.pipe(
+         Effect.provideService(CloseScope, closeable)
+       )
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-persisted-queue-memory-loss",
+    file: "packages/effect/src/persistence/PersistedQueue.ts",
+    line: 706,
+    project: "Effect",
+    title: "An interrupted take lost a job from the queue",
+    summary:
+      "With the memory store of `PersistedQueue`, interrupting `take` could lose the job. No handler ran, and no later `take` returned it.",
+    example:
+      "The docs say an interrupted `take` releases its element immediately. A fiber pauses after 2,048 steps to let others run. When that pause fell inside `take`, an interrupt lost the job. You can't offer it again under the same id, because the store still counts it as being processed.",
+    cause:
+      "The store marked the job as being processed before it registered the cleanup that puts it back. The patch blocks interrupts between those two steps and still allows them while `take` waits. The Redis store already works this way.",
+    action: "interruptTakes()",
+    observation: "isLost",
+    actual: true,
+    expected: false,
+    invariant: "keepsJob",
+    property:
+      "`interruptTakes` interrupts `take` after each number of steps from 1,950 to 2,059. `keepsJob` requires each job to be handled or delivered again. It also requires both outcomes to occur.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isLost = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <interruptTakes>
+/\ tested = TRUE
+/\ isLost = TRUE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Option from "./package/packages/effect/src/Option.ts";
+import * as PersistedQueue from "./package/packages/effect/src/persistence/PersistedQueue.ts";
+import * as Schema from "./package/packages/effect/src/Schema.ts";
+
+const layer = PersistedQueue.layer.pipe(Layer.provide(PersistedQueue.layerStoreMemory));
+const interruptTake = Effect.fnUntraced(function* (steps) {
+  const queue = yield* PersistedQueue.make({ name: "jobs", schema: Schema.String });
+  yield* queue.offer("job");
+  let isHandled = false;
+  const taker = yield* Effect.forkChild(
+    Effect.gen(function* () {
+      for (let step = 0; step < steps; step++) yield* Effect.sync(() => step);
+      yield* queue.take(() => Effect.sync(() => (isHandled = true)));
+    }),
+  );
+  yield* Fiber.await(yield* Effect.forkChild(Fiber.interrupt(taker)));
+  if (isHandled) return "handled";
+  const again = yield* queue.take(Effect.succeed).pipe(Effect.timeoutOption(50));
+  return Option.isSome(again) ? "redelivered" : "lost";
+}, Effect.provide(layer));
+
+const outcomes = new Set();
+for (let steps = 1950; steps < 2060; steps++) {
+  outcomes.add(await Effect.runPromise(interruptTake(steps)));
+}
+console.log(
+  JSON.stringify({
+    isLost: outcomes.has("lost"),
+    keepsOthers: outcomes.has("handled") && outcomes.has("redelivered"),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isLost = false;
+let keepsOthers = true;
+
+export const interruptTakes = () => {
+  tested = true;
+  isLost = outputs.isLost;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsJob = () => !tested || (!isLost && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/persistence/PersistedQueue.ts b/packages/effect/src/persistence/PersistedQueue.ts
+index e10ecfa9c..9aa3f6757 100644
+--- a/packages/effect/src/persistence/PersistedQueue.ts
++++ b/packages/effect/src/persistence/PersistedQueue.ts
+@@ -680,63 +680,66 @@ export const layerStoreMemory: Layer.Layer<
+           queue.pending.add(entry)
+           queue.latch.openUnsafe()
+         }),
+-      take: Effect.fnUntraced(function*(options) {
+-        const queue = getOrCreateQueue(options.name)
+-        while (true) {
+-          // close before scanning so a mutation after the scan reopens the latch
+-          queue.latch.closeUnsafe()
+-          const now = clock.currentTimeMillisUnsafe()
+-          let item: Entry | undefined
+-          let nextVisibleAt = Infinity
+-          for (const entry of queue.pending) {
+-            if (entry.attempts >= options.maxAttempts) continue
+-            if (entry.visibleAt <= now) {
+-              item = entry
+-              break
++      take: (options) =>
++        Effect.uninterruptibleMask(Effect.fnUntraced(function*(restore) {
++          const queue = getOrCreateQueue(options.name)
++          while (true) {
++            // close before scanning so a mutation after the scan reopens the latch
++            queue.latch.closeUnsafe()
++            const now = clock.currentTimeMillisUnsafe()
++            let item: Entry | undefined
++            let nextVisibleAt = Infinity
++            for (const entry of queue.pending) {
++              if (entry.attempts >= options.maxAttempts) continue
++              if (entry.visibleAt <= now) {
++                item = entry
++                break
++              }
++              nextVisibleAt = Math.min(nextVisibleAt, entry.visibleAt)
+             }
+-            nextVisibleAt = Math.min(nextVisibleAt, entry.visibleAt)
+-          }
+-          if (item === undefined) {
+-            yield* nextVisibleAt === Infinity
+-              ? queue.latch.await
+-              : Effect.race(queue.latch.await, Effect.sleep(Duration.millis(nextVisibleAt - now)))
+-            continue
++            if (item === undefined) {
++              yield* restore(
++                nextVisibleAt === Infinity
++                  ? queue.latch.await
++                  : Effect.race(queue.latch.await, Effect.sleep(Duration.millis(nextVisibleAt - now)))
++              )
++              continue
++            }
++            const entry = item
++            entry.state = "processing"
++            entry.attempts += 1
++            queue.pending.delete(entry)
++            queue.latch.openUnsafe()
++            yield* Effect.addFinalizer(
++              Effect.fnUntraced(function*(exit) {
++                const now = clock.currentTimeMillisUnsafe()
++                if (exit._tag === "Success") {
++                  entry.state = "completed"
++                  entry.stateChangedAt = now
++                  return
++                }
++                if (isDeadLetterCause(exit.cause)) {
++                  entry.state = "failed"
++                  entry.stateChangedAt = now
++                  return
++                }
++                if (Cause.hasInterruptsOnly(exit.cause)) {
++                  entry.attempts -= 1
++                } else if (entry.attempts >= options.maxAttempts) {
++                  entry.state = "failed"
++                  entry.stateChangedAt = now
++                  return
++                } else {
++                  entry.visibleAt = now + Duration.toMillis(yield* options.retryDelay(entry.attempts))
++                }
++                entry.state = "pending"
++                queue.pending.add(entry)
++                queue.latch.openUnsafe()
++              })
++            )
++            return { id: entry.id, attempts: entry.attempts, element: entry.element }
+           }
+-          const entry = item
+-          entry.state = "processing"
+-          entry.attempts += 1
+-          queue.pending.delete(entry)
+-          queue.latch.openUnsafe()
+-          yield* Effect.addFinalizer(
+-            Effect.fnUntraced(function*(exit) {
+-              const now = clock.currentTimeMillisUnsafe()
+-              if (exit._tag === "Success") {
+-                entry.state = "completed"
+-                entry.stateChangedAt = now
+-                return
+-              }
+-              if (isDeadLetterCause(exit.cause)) {
+-                entry.state = "failed"
+-                entry.stateChangedAt = now
+-                return
+-              }
+-              if (Cause.hasInterruptsOnly(exit.cause)) {
+-                entry.attempts -= 1
+-              } else if (entry.attempts >= options.maxAttempts) {
+-                entry.state = "failed"
+-                entry.stateChangedAt = now
+-                return
+-              } else {
+-                entry.visibleAt = now + Duration.toMillis(yield* options.retryDelay(entry.attempts))
+-              }
+-              entry.state = "pending"
+-              queue.pending.add(entry)
+-              queue.latch.openUnsafe()
+-            })
+-          )
+-          return { id: entry.id, attempts: entry.attempts, element: entry.element }
+-        }
+-      }),
++        })),
+       cleanup: (options) =>
+         Effect.sync(() => {
+           const now = clock.currentTimeMillisUnsafe()
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-persisted-queue-sql-loss",
+    file: "packages/effect/src/persistence/PersistedQueue.ts",
+    line: 2200,
+    project: "Effect",
+    title: "An interrupted take left a SQL job locked",
+    summary:
+      "With the SQL store of `PersistedQueue`, interrupting `take` could lock a job for as long as the process ran.",
+    example:
+      "The docs say an interrupted `take` releases its element immediately. Here nobody had the job, but the process kept renewing its lock. Another `take` got nothing after three times the lock's lifetime. It takes two interrupted workers. The first stops as the job arrives, and the second as it picks the job up.",
+    cause:
+      "The store still allowed interrupts after `take` had received the job and before it registered the cleanup that releases it. The patch allows them only while `take` waits for a job. The Redis store already works this way.",
+    action: "interruptWorkers()",
+    observation: "isStuck",
+    actual: true,
+    expected: false,
+    invariant: "releasesJob",
+    property:
+      "`interruptWorkers` interrupts two workers on SQLite, the second after each number of steps from 2,010 to 2,039. It repeats this with 1 to 4 pauses after the job arrives. `releasesJob` requires each job to be handled or delivered again. It also requires a delivery after an interrupt.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isStuck = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <interruptWorkers>
+/\ tested = TRUE
+/\ isStuck = TRUE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import { mkdirSync, rmSync, symlinkSync } from "node:fs";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as Layer from "./package/packages/effect/src/Layer.ts";
+import * as Option from "./package/packages/effect/src/Option.ts";
+import * as PersistedQueue from "./package/packages/effect/src/persistence/PersistedQueue.ts";
+import * as Schema from "./package/packages/effect/src/Schema.ts";
+
+mkdirSync("node_modules", { recursive: true });
+rmSync("node_modules/effect", { recursive: true, force: true });
+symlinkSync("../package/packages/effect", "node_modules/effect");
+const SqliteClient = await import("./package/packages/sql/sqlite-node/src/SqliteClient.ts");
+
+const layer = PersistedQueue.layer.pipe(
+  Layer.provide(
+    PersistedQueue.layerStoreSql({
+      pollInterval: 5,
+      lockExpiration: 1000,
+      lockRefreshInterval: 100,
+    }),
+  ),
+  Layer.provide(SqliteClient.layer({ filename: ":memory:" })),
+);
+const interruptTake = Effect.fnUntraced(function* (pauses, steps) {
+  const queue = yield* PersistedQueue.make({ name: "jobs", schema: Schema.String });
+  let isHandled = false;
+  const take = queue.take(() => Effect.sync(() => (isHandled = true)));
+  const first = yield* Effect.forkChild(take);
+  yield* Effect.sleep(1);
+  yield* queue.offer("job");
+  for (let pause = 0; pause < pauses; pause++) yield* Effect.yieldNow;
+  const second = yield* Effect.forkChild(
+    Effect.gen(function* () {
+      for (let step = 0; step < steps; step++) yield* Effect.sync(() => step);
+      yield* take;
+    }),
+  );
+  first.interruptUnsafe();
+  yield* Effect.yieldNow;
+  yield* Fiber.interrupt(second);
+  if (isHandled) return "handled";
+  const again = yield* queue.take(Effect.succeed).pipe(Effect.timeoutOption(3000));
+  return Option.isSome(again) ? "redelivered" : "lost";
+}, Effect.provide(layer));
+
+const outcomes = new Set();
+for (let pauses = 1; pauses <= 4; pauses++) {
+  for (let steps = 2010; steps < 2040 && !outcomes.has("lost"); steps++) {
+    outcomes.add(await Effect.runPromise(interruptTake(pauses, steps)));
+  }
+}
+console.log(
+  JSON.stringify({ isStuck: outcomes.has("lost"), keepsOthers: outcomes.has("redelivered") }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isStuck = false;
+let keepsOthers = true;
+
+export const interruptWorkers = () => {
+  tested = true;
+  isStuck = outputs.isStuck;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const releasesJob = () => !tested || (!isStuck && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/persistence/PersistedQueue.ts b/packages/effect/src/persistence/PersistedQueue.ts
+index e10ecfa9c..b6561d1e2 100644
+--- a/packages/effect/src/persistence/PersistedQueue.ts
++++ b/packages/effect/src/persistence/PersistedQueue.ts
+@@ -2197,7 +2197,6 @@ export const makeStorageSql: (
+               }))
+           }),
+           Effect.scoped,
+-          restore,
+           Effect.flatMap((element) => {
+             let parsed: unknown
+             try {
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-stream-interrupt-when-busy",
+    file: "packages/effect/src/Channel.ts",
+    line: 6806,
+    project: "Effect",
+    title: "A stopped stream kept taking queue messages",
+    summary:
+      "After `Stream.interruptWhen` got its signal, it kept taking messages from a queue while your code was busy. It dropped them all.",
+    example:
+      "The docs say `interruptWhen` also interrupts any element being pulled from upstream. Here the signal came while your code handled the first message. Five more messages arrived before it finished. None reached your code, and none stayed in the queue. `Stream.merge` lost the same five when its `haltStrategy` stopped it.",
+    cause:
+      "Both functions share one merge loop. It pulled a message, offered it to a queue that had already closed, and ignored the refusal. The patch interrupts the other side as soon as the merge ends. A message that was already waiting for your code still arrives.",
+    action: "stopStreams()",
+    observation: "lost",
+    actual: "5 and 5",
+    expected: "0 and 0",
+    invariant: "keepsMessages",
+    property:
+      "`stopStreams` stops a queue stream with `interruptWhen`, then with `merge`, and counts the messages lost. `keepsMessages` requires none. It also requires that `Stream.take(1)` loses none.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ lost = ""
+/\ keepsOthers = TRUE
+
+State 2: <stopStreams>
+/\ tested = TRUE
+/\ lost = "5 and 5"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Deferred from "./package/packages/effect/src/Deferred.ts";
+import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Queue from "./package/packages/effect/src/Queue.ts";
+import * as Stream from "./package/packages/effect/src/Stream.ts";
+
+const countLost = (end) =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const signal = yield* Deferred.make();
+      const messages = yield* Queue.unbounded();
+      yield* Queue.offer(messages, 0);
+      const seen = [];
+      yield* Stream.fromQueue(messages).pipe(
+        end(Deferred.await(signal)),
+        Stream.runForEach(
+          Effect.fnUntraced(function* (message) {
+            seen.push(message);
+            if (message > 0) return;
+            yield* Deferred.succeed(signal, undefined);
+            yield* Effect.sleep(10);
+            for (let next = 1; next <= 5; next++) {
+              yield* Queue.offer(messages, next);
+              yield* Effect.sleep(1);
+            }
+          }),
+        ),
+      );
+      const left = yield* Queue.clear(messages);
+      return 6 - seen.length - left.length;
+    }),
+  );
+const lost = [
+  await countLost(Stream.interruptWhen),
+  await countLost((signal) =>
+    Stream.merge(Stream.fromEffectDrain(signal), { haltStrategy: "right" }),
+  ),
+];
+const isKept = (await countLost(() => Stream.take(1))) === 0;
+
+console.log(JSON.stringify({ lost: lost.join(" and "), keepsOthers: isKept }));
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let lost = "";
+let keepsOthers = true;
+
+export const stopStreams = () => {
+  tested = true;
+  lost = outputs.lost;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsMessages = () => !tested || (lost === "0 and 0" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/Channel.ts b/packages/effect/src/Channel.ts
+index c0c78a0af..10f518b71 100644
+--- a/packages/effect/src/Channel.ts
++++ b/packages/effect/src/Channel.ts
+@@ -6752,24 +6752,38 @@ export const merge: {
+     const queue = yield* Queue.bounded<OutElem | OutElem1, OutErr | OutErr1 | Cause.Done<OutDone | OutDone1>>(0)
+     yield* Scope.addFinalizer(forkedScope, Queue.shutdown(queue))
+     let done = 0
++    let isEnded = false
++    const fibers = new Map<"left" | "right", Fiber.Fiber<unknown, unknown>>()
++    const offering = new Set<"left" | "right">()
++    // A side that waits in \`Queue.offer\` keeps its element, and stops afterwards.
++    function end(
++      side: "left" | "right",
++      cause: Cause.Cause<OutErr | OutErr1 | Cause.Done<OutDone | OutDone1>>
++    ): Effect.Effect<void> {
++      return Effect.map(Queue.failCause(queue, cause), () => {
++        isEnded = true
++        const other = side === "left" ? "right" : "left"
++        if (!offering.has(other)) fibers.get(other)?.interruptUnsafe()
++      })
++    }
+     function onExit(
+       side: "left" | "right",
+       cause: Cause.Cause<OutErr | OutErr1 | Cause.Done<OutDone | OutDone1>>
+     ): Effect.Effect<void> {
+       done++
+       if (!Pull.isDoneCause(cause)) {
+-        return Queue.failCause(queue, cause)
++        return end(side, cause)
+       }
+       switch (strategy) {
+         case "both": {
+-          return done === 2 ? Queue.failCause(queue, cause) : Effect.void
++          return done === 2 ? end(side, cause) : Effect.void
+         }
+         case "left":
+         case "right": {
+-          return side === strategy ? Queue.failCause(queue, cause) : Effect.void
++          return side === strategy ? end(side, cause) : Effect.void
+         }
+         case "either": {
+-          return Queue.failCause(queue, cause)
++          return end(side, cause)
+         }
+       }
+     }
+@@ -6788,8 +6802,12 @@ export const merge: {
+     ) =>
+       toTransform(channel)(upstream, scope).pipe(
+         Effect.flatMap((pull) =>
+-          pull.pipe(
+-            Effect.flatMap((value) => Queue.offer(queue, value)),
++          Effect.suspend(() => isEnded ? Cause.done<OutDone | OutDone1>() : pull).pipe(
++            Effect.flatMap((value) => {
++              offering.add(side)
++              return Queue.offer(queue, value)
++            }),
++            Effect.tap(() => Effect.sync(() => offering.delete(side))),
+             Effect.forever
+           )
+         ),
+@@ -6803,8 +6821,8 @@ export const merge: {
+         ),
+         Effect.forkIn(forkedScope, { startImmediately: true })
+       )
+-    yield* runSide("left", left, Scope.forkUnsafe(forkedScope))
+-    yield* runSide("right", right, Scope.forkUnsafe(forkedScope))
++    fibers.set("left", yield* runSide("left", left, Scope.forkUnsafe(forkedScope)))
++    fibers.set("right", yield* runSide("right", right, Scope.forkUnsafe(forkedScope)))
+     return Queue.take(queue)
+   })))
+ 
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-stream-race-error-not-caught",
+    file: "packages/effect/src/Stream.ts",
+    line: 4262,
+    project: "Effect",
+    title: "Stream.catch missed an error from a race",
+    summary:
+      "When `Stream.race` ran an empty stream against a failing one, `Stream.catch` couldn't recover from the error.",
+    example:
+      "The docs say a race fails or completes only when both sides do so before emitting. One side was empty and the other failed with `offline`. The race failed with `offline`, which is in its error type. `Stream.catch` didn't run its handler, so the whole stream failed. When both sides failed, the handler ran.",
+    cause:
+      "Effect signals the end of a stream with a special `Done` error. The race reported the `Done` of the empty side together with the real error. `Stream.catch` treats anything with a `Done` in it as a normal end. The patch removes the `Done` when there's also a real error.",
+    action: "recoverRace()",
+    observation: "result",
+    actual: "failed",
+    expected: "caught offline",
+    invariant: "catchesError",
+    property:
+      "`recoverRace` races an empty stream against a failing one and handles the error with `Stream.catch`. `catchesError` requires the handler's value. It also checks two failing sides, two empty sides and a side that emits.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ result = ""
+/\ keepsOthers = TRUE
+
+State 2: <recoverRace>
+/\ tested = TRUE
+/\ result = "failed"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Stream from "./package/packages/effect/src/Stream.ts";
+
+const failing = Stream.fail("offline");
+const recover = async (first, second) => {
+  const stream = Stream.race(first, second).pipe(
+    Stream.catch((error) => Stream.make(\`caught \${error}\`)),
+  );
+  const exit = await Effect.runPromiseExit(Stream.runCollect(stream));
+  return exit._tag === "Success" ? exit.value.join() : "failed";
+};
+
+console.log(
+  JSON.stringify({
+    result: await recover(Stream.empty, failing),
+    keepsOthers:
+      (await recover(failing, failing)) === "caught offline" &&
+      (await recover(failing, Stream.make(1, 2))) === "1,2" &&
+      (await recover(Stream.empty, Stream.empty)) === "",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let result = "";
+let keepsOthers = true;
+
+export const recoverRace = () => {
+  tested = true;
+  result = outputs.result;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const catchesError = () => !tested || (result === "caught offline" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/Stream.ts b/packages/effect/src/Stream.ts
+index 918293a5c..e0b9ac5de 100644
+--- a/packages/effect/src/Stream.ts
++++ b/packages/effect/src/Stream.ts
+@@ -4258,7 +4258,13 @@ export const raceAll = <S extends ReadonlyArray<Stream<any, any, any>>>(
+           }),
+           Effect.map(([, chunk]) => chunk)
+         )
+-      }))
++      })).pipe(
++        // A stream that ended without a value must not hide the failure of another.
++        Effect.catchCause((cause) => {
++          const halt = Pull.filterDone(cause)
++          return Effect.failCause(Result.isFailure(halt) ? halt.failure : cause)
++        })
++      )
+       return Effect.suspend(() => winner ?? race)
+     })
+   ))
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-stream-zip-latest-goes-back",
+    file: "packages/effect/src/Stream.ts",
+    line: 4085,
+    project: "Effect",
+    title: "Stream.zipLatest ended on an outdated pair",
+    summary:
+      "`Stream.zipLatest` could emit an older pair after a newer one. If it came last, your code kept the outdated value.",
+    example:
+      "The docs say it pairs each element with the latest value from the other stream. The right side had already reached 3, but the output was `[1,1]`, `[1,2]`, `[2,3]`, `[2,2]`. A fiber pauses after 2,048 steps to let others run. The bug needs that pause to fall right after a pair is made.",
+    cause:
+      "Each side made its pair first and waited to deliver it afterwards. During that wait, the other side could make and deliver a newer pair. The patch makes the pair on delivery, so the order of pairs matches the values in them.",
+    action: "zipStreams()",
+    observation: "goesBack",
+    actual: true,
+    expected: false,
+    invariant: "staysCurrent",
+    property:
+      "`zipStreams` zips two streams, with the left side doing 1,950 to 2,059 steps per element. `staysCurrent` requires that no pair holds an older value than the pair before it. It also checks the order of a run without extra steps.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ goesBack = FALSE
+/\ keepsOthers = TRUE
+
+State 2: <zipStreams>
+/\ tested = TRUE
+/\ goesBack = TRUE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Stream from "./package/packages/effect/src/Stream.ts";
+
+const zip = (steps) => {
+  const work = Effect.gen(function* () {
+    for (let step = 0; step < steps; step++) yield* Effect.sync(() => step);
+  });
+  const left = Stream.make(1, 2).pipe(
+    Stream.rechunk(1),
+    Stream.mapEffect((value) => Effect.as(work, value)),
+  );
+  const right = Stream.make(1, 2, 3).pipe(Stream.rechunk(1));
+  return Effect.runPromise(Stream.runCollect(Stream.zipLatest(left, right)));
+};
+const isBackwards = (pairs) =>
+  pairs.some(
+    (pair, index) => index > 0 && (pair[0] < pairs[index - 1][0] || pair[1] < pairs[index - 1][1]),
+  );
+
+const runs = [];
+for (let steps = 1950; steps < 2060; steps++) runs.push(await zip(steps));
+const documented = Stream.zipLatest(Stream.make(1, 2, 3), Stream.make("a", "b", "c", "d"));
+const pairs = await Effect.runPromise(Stream.runCollect(documented));
+
+console.log(
+  JSON.stringify({
+    goesBack: runs.some(isBackwards),
+    keepsOthers:
+      pairs.map((pair) => pair.join("")).join() === "1a,2a,2b,3b,3c,3d" &&
+      runs.every((run) => run.at(-1).join() === "2,3" || isBackwards(run)),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let goesBack = false;
+let keepsOthers = true;
+
+export const zipStreams = () => {
+  tested = true;
+  goesBack = outputs.goesBack;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const staysCurrent = () => !tested || (!goesBack && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/Stream.ts b/packages/effect/src/Stream.ts
+index 918293a5c..919bbcf12 100644
+--- a/packages/effect/src/Stream.ts
++++ b/packages/effect/src/Stream.ts
+@@ -4074,15 +4074,15 @@ export const zipLatestAll = <T extends ReadonlyArray<Stream<any, any, any>>>(
+           s.channel.pipe(
+             Channel.flattenArray,
+             Channel.mapEffect((a) => {
+-              latest[i] = a
+               if (!emitted.has(i)) {
+                 emitted.add(i)
++                latest[i] = a
+                 if (emitted.size < streams.length) {
+                   return readyLatch.await as Effect.Effect<undefined>
+                 }
+-                return Effect.as(readyLatch.open, Arr.of(latest.slice()))
++                return Effect.as(readyLatch.open, [i, a] as const)
+               }
+-              return Effect.succeed(Arr.of(latest.slice()))
++              return Effect.succeed([i, a] as const)
+             }),
+             Channel.filter(isNotUndefined),
+             // An input ending without a value makes a complete tuple impossible.
+@@ -4094,7 +4094,14 @@ export const zipLatestAll = <T extends ReadonlyArray<Stream<any, any, any>>>(
+         concurrency: "unbounded",
+         bufferSize: 0
+       }
+-    ).pipe(Channel.interruptWhen(emptyLatch.await))
++    ).pipe(
++      // Combine in the order of delivery, because an input can be delayed after \`mapEffect\`.
++      Channel.map(([i, a]) => {
++        latest[i] = a
++        return Arr.of(latest.slice())
++      }),
++      Channel.interruptWhen(emptyLatch.await)
++    )
+   })) as any
+ 
+ /**
+`,
+  },
 ];
 
 export const NPM_STUDIES: NpmStudy[] = [
@@ -328573,6 +334013,544 @@ rmSync(base, { recursive: true, force: true })
            const recursiveError = new Error(
              \`Circular symlink detected: "\${full}" points to "\${entryRealPath}"\`
            );
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-partitioned-semaphore-starvation",
+    file: "packages/effect/src/PartitionedSemaphore.ts",
+    line: 185,
+    project: "Effect",
+    title: "A busy group took every turn of a PartitionedSemaphore",
+    summary:
+      "One group ran 100 times in a row while a fiber of another group waited for the same permit.",
+    example:
+      "The docs of `PartitionedSemaphore` say that waiters are served across partitions in round-robin order. Here the group `busy` always has one fiber waiting, and a fiber of `quiet` waits beside it. With one permit, `quiet` ran only after `busy` had no fiber left.",
+    cause:
+      "The semaphore walks over its groups with one iterator and removes a group when its last waiter gets a permit. The next waiter of `busy` added the group again at the end, where the iterator found it before it could start over at `quiet`. The patch takes the first group each time and moves it to the end.",
+    action: "shareTurns()",
+    observation: "busyTurns",
+    actual: 100,
+    expected: 1,
+    invariant: "alternatesGroups",
+    property:
+      "`shareTurns` counts the turns of `busy` while a fiber of `quiet` waits. `alternatesGroups` requires one turn. It also requires three groups with two waiters each to take turns in order.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ busyTurns = 0
+/\ keepsOthers = TRUE
+
+State 2: <shareTurns>
+/\ tested = TRUE
+/\ busyTurns = 100
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as PartitionedSemaphore from "./package/packages/effect/src/PartitionedSemaphore.ts";
+
+const countBusyTurns = Effect.gen(function* () {
+  const semaphore = yield* PartitionedSemaphore.make({ permits: 1 });
+  const turns = [];
+  const quiet = semaphore.withPermit("quiet")(Effect.sync(() => turns.push("quiet")));
+  const busy = (left) =>
+    semaphore.withPermit("busy")(
+      Effect.gen(function* () {
+        turns.push("busy");
+        if (left > 1) yield* Effect.forkDetach(busy(left - 1), { startImmediately: true });
+      }),
+    );
+  yield* semaphore.take("holder", 1);
+  for (const effect of [quiet, quiet, busy(100)])
+    yield* Effect.forkDetach(effect, { startImmediately: true });
+  yield* semaphore.release(1);
+  while (turns.length < 102) yield* Effect.yieldNow;
+  return turns.lastIndexOf("quiet") - turns.indexOf("busy");
+});
+const getOrder = Effect.gen(function* () {
+  const semaphore = yield* PartitionedSemaphore.make({ permits: 1 });
+  const turns = [];
+  yield* semaphore.take("holder", 1);
+  for (const group of ["a", "a", "b", "b", "c", "c"])
+    yield* Effect.forkDetach(semaphore.withPermit(group)(Effect.sync(() => turns.push(group))), {
+      startImmediately: true,
+    });
+  yield* semaphore.release(1);
+  while (turns.length < 6) yield* Effect.yieldNow;
+  return turns.join("");
+});
+console.log(
+  JSON.stringify({
+    busyTurns: await Effect.runPromise(countBusyTurns),
+    keepsOthers: (await Effect.runPromise(getOrder)) === "abcabc",
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let busyTurns = 0;
+let keepsOthers = true;
+
+export const shareTurns = () => {
+  tested = true;
+  busyTurns = outputs.busyTurns;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const alternatesGroups = () => !tested || (busyTurns === 1 && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/PartitionedSemaphore.ts b/packages/effect/src/PartitionedSemaphore.ts
+index 1d43609d2..9b9552c50 100644
+--- a/packages/effect/src/PartitionedSemaphore.ts
++++ b/packages/effect/src/PartitionedSemaphore.ts
+@@ -164,7 +164,6 @@ export const makeUnsafe = <K = unknown>(options: {
+   }
+ 
+   const partitions = MutableHashMap.empty<K, Set<Waiter>>()
+-  let iterator = partitions[Symbol.iterator]()
+   let releasing = false
+   let pendingPermits = 0
+   let partial: Waiter | undefined
+@@ -182,19 +181,16 @@ export const makeUnsafe = <K = unknown>(options: {
+         while (pendingPermits > 0 && waitingPermits > 0) {
+           let waiter = partial
+           if (waiter === undefined) {
+-            let state = iterator.next()
++            const state = partitions[Symbol.iterator]().next()
+             if (state.done) {
+-              iterator = partitions[Symbol.iterator]()
+-              state = iterator.next()
+-              if (state.done) {
+-                break
+-              }
++              break
+             }
+ 
+-            waiter = state.value[1].values().next().value
+-            if (waiter === undefined) {
+-              continue
+-            }
++            const [key, waiters] = state.value
++            waiter = waiters.values().next().value!
++            // Move the partition to the end, so each of the others has a turn first
++            MutableHashMap.remove(partitions, key)
++            MutableHashMap.set(partitions, key, waiters)
+           }
+ 
+           const granted = Math.min(waiter.permits, pendingPermits)
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-partitioned-semaphore-lost-permit",
+    file: "packages/effect/src/PartitionedSemaphore.ts",
+    line: 304,
+    project: "Effect",
+    title: "An interrupted fiber never gave back its permits",
+    summary:
+      "Interrupting a fiber as it entered `PartitionedSemaphore.withPermits` could lose its permits for good.",
+    example:
+      "The docs of `withPermits` say that the permits are released even if the wrapped effect is interrupted. A fiber pauses after 2,048 operations to let others run. One that paused right after it took both permits and was then interrupted left the semaphore with none.",
+    cause:
+      "`withPermits` took the permits in one step and registered their release in a later one. An interrupt between the two skipped the release. The patch registers the release first and records in the step that takes the permits that they are held.",
+    action: "interruptEntry()",
+    observation: "hasPermits",
+    actual: false,
+    expected: true,
+    invariant: "returnsPermits",
+    property:
+      "`interruptEntry` interrupts a fiber after each possible amount of earlier work, up to 2,048 operations. `returnsPermits` requires both permits back every time. It also requires them back after a success, after a failure and after an interrupt while waiting.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ hasPermits = TRUE
+/\ keepsOthers = TRUE
+
+State 2: <interruptEntry>
+/\ tested = TRUE
+/\ hasPermits = FALSE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as PartitionedSemaphore from "./package/packages/effect/src/PartitionedSemaphore.ts";
+
+const start = { startImmediately: true };
+const interruptEntry = Effect.gen(function* () {
+  for (let work = 0; work < 2048; work++) {
+    const semaphore = yield* PartitionedSemaphore.make({ permits: 2 });
+    const fiber = yield* Effect.replicateEffect(Effect.void, work).pipe(
+      Effect.andThen(semaphore.withPermits("group", 2)(Effect.never)),
+      Effect.forkChild(start),
+    );
+    yield* Fiber.interrupt(fiber);
+    if ((yield* semaphore.available) !== 2) return false;
+  }
+  return true;
+});
+const useNormally = Effect.gen(function* () {
+  const semaphore = yield* PartitionedSemaphore.make({ permits: 2 });
+  const use = semaphore.withPermits("group", 2);
+  yield* use(Effect.void);
+  yield* Effect.exit(use(Effect.fail("failed")));
+  const holder = yield* Effect.forkChild(use(Effect.never), start);
+  const waiter = yield* Effect.forkChild(use(Effect.never), start);
+  yield* Fiber.interrupt(waiter);
+  const isHeld = (yield* semaphore.available) === 0;
+  yield* Fiber.interrupt(holder);
+  return isHeld && (yield* semaphore.available) === 2;
+});
+console.log(
+  JSON.stringify({
+    hasPermits: await Effect.runPromise(interruptEntry),
+    keepsOthers: await Effect.runPromise(useNormally),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let hasPermits = true;
+let keepsOthers = true;
+
+export const interruptEntry = () => {
+  tested = true;
+  hasPermits = outputs.hasPermits;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const returnsPermits = () => !tested || (hasPermits && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/PartitionedSemaphore.ts b/packages/effect/src/PartitionedSemaphore.ts
+index 1d43609d2..3be596f5e 100644
+--- a/packages/effect/src/PartitionedSemaphore.ts
++++ b/packages/effect/src/PartitionedSemaphore.ts
+@@ -222,7 +222,8 @@ export const makeUnsafe = <K = unknown>(options: {
+     return totalPermits
+   }
+ 
+-  const take = (key: K, permits: number): Effect.Effect<void> => {
++  // With \`onAcquire\`, the caller releases the permits from that call on
++  const take = (key: K, permits: number, onAcquire?: () => void): Effect.Effect<void> => {
+     if (permits <= 0) {
+       return Effect.void
+     }
+@@ -235,6 +236,10 @@ export const makeUnsafe = <K = unknown>(options: {
+       if (totalPermits >= permits) {
+         // Keep the capacity check, deduction, and interruption cleanup in one evaluation step.
+         totalPermits -= permits
++        if (onAcquire !== undefined) {
++          onAcquire()
++          return Effect.void
++        }
+         internalEffect.onExitUnsafe(fiber, (exit) => {
+           if (Exit.isFailure(exit)) {
+             releaseUnsafe(permits)
+@@ -246,7 +251,7 @@ export const makeUnsafe = <K = unknown>(options: {
+ 
+       return internalEffect.callbackNoSignal<void>((resume) => {
+         if (totalPermits >= permits) {
+-          resume(take(key, permits))
++          resume(take(key, permits, onAcquire))
+           return
+         }
+         const needed = permits - totalPermits
+@@ -268,6 +273,7 @@ export const makeUnsafe = <K = unknown>(options: {
+           permits: needed,
+           resume: () => {
+             cleanup()
++            onAcquire?.()
+             resume(Effect.void)
+           }
+         }
+@@ -285,6 +291,9 @@ export const makeUnsafe = <K = unknown>(options: {
+ 
+         return Effect.sync(() => {
+           cleanup()
++          if (onAcquire !== undefined && entry.permits === 0) {
++            return
++          }
+           waitingPermits -= entry.permits
+           releaseUnsafe(permits - entry.permits)
+         })
+@@ -298,19 +307,22 @@ export const makeUnsafe = <K = unknown>(options: {
+         return effect
+       }
+ 
+-      const takePermits = take(key, permits)
+-      return Effect.uninterruptibleMask((restore) =>
+-        Effect.flatMap(
+-          restore(takePermits),
+-          () =>
+-            Effect.ensuring(
+-              restore(effect),
+-              Effect.sync(() => {
+-                releaseUnsafe(permits)
+-              })
+-            )
++      return Effect.uninterruptibleMask((restore) => {
++        let isHeld = false
++        return Effect.ensuring(
++          Effect.flatMap(
++            restore(take(key, permits, () => {
++              isHeld = true
++            })),
++            () => restore(effect)
++          ),
++          Effect.sync(() => {
++            if (isHeld) {
++              releaseUnsafe(permits)
++            }
++          })
+         )
+-      )
++      })
+     }
+ 
+   const tryTake = (permits: number): boolean => {
+@@ -330,7 +342,7 @@ export const makeUnsafe = <K = unknown>(options: {
+     [PartitionedTypeId]: PartitionedTypeId,
+     capacity: maxPermits,
+     available: Effect.sync(() => totalPermits),
+-    take,
++    take: (key, permits) => take(key, permits),
+     release: (permits) => Effect.sync(() => releaseUnsafe(permits)),
+     withPermits,
+     withPermit: (key) => withPermits(key, 1),
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-transaction-lost-permit",
+    file: "packages/effect/src/TxSemaphore.ts",
+    line: 520,
+    project: "Effect",
+    title: "An interrupted fiber kept its transactional lock",
+    summary:
+      "Interrupting a fiber as it entered `TxSemaphore.withPermit` or `TxReentrantLock.withWriteLock` could leave the permit or the lock taken forever.",
+    example:
+      "Both docs say that the permit or lock is released if the effect is interrupted. A fiber pauses after 2,048 operations to let others run. One that paused after its transaction committed and was then interrupted never released what it had taken, so every later fiber waited forever.",
+    cause:
+      "The release was registered only after the result of the transaction arrived. An interrupt after the commit dropped that result and the release with it. The patch registers the release first and sets a flag in the same transaction, so the release runs only if the transaction committed.",
+    action: "interruptEntry()",
+    observation: "isFree",
+    actual: false,
+    expected: true,
+    invariant: "freesLocks",
+    property:
+      "`interruptEntry` interrupts fibers that have done 1,980 to 2,047 operations before they enter. `freesLocks` requires the permit and the write lock to be free after each one. It also requires both to be free after a success, after a failure and after an interrupt while waiting.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ isFree = TRUE
+/\ keepsOthers = TRUE
+
+State 2: <interruptEntry>
+/\ tested = TRUE
+/\ isFree = FALSE
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Fiber from "./package/packages/effect/src/Fiber.ts";
+import * as TxReentrantLock from "./package/packages/effect/src/TxReentrantLock.ts";
+import * as TxSemaphore from "./package/packages/effect/src/TxSemaphore.ts";
+
+const makePermit = Effect.map(TxSemaphore.make(1), (semaphore) => ({
+  use: (effect) => TxSemaphore.withPermit(semaphore, effect),
+  isFree: Effect.map(TxSemaphore.available(semaphore), (permits) => permits === 1),
+}));
+const makeLock = Effect.map(TxReentrantLock.make(), (lock) => ({
+  use: (effect) => TxReentrantLock.withWriteLock(lock, effect),
+  isFree: Effect.map(TxReentrantLock.writeLocked(lock), (isLocked) => !isLocked),
+}));
+const interruptEntry = Effect.fnUntraced(function* (make) {
+  for (let work = 1980; work < 2048; work++) {
+    const resource = yield* make;
+    const fiber = yield* Effect.forkChild(
+      Effect.gen(function* () {
+        for (let index = 0; index < work; index++) yield* Effect.sync(() => {});
+        yield* resource.use(Effect.void);
+      }),
+    );
+    yield* Effect.yieldNow;
+    yield* Fiber.interrupt(fiber);
+    if (!(yield* resource.isFree)) return false;
+  }
+  return true;
+});
+const useNormally = Effect.fnUntraced(function* (make) {
+  const resource = yield* make;
+  yield* resource.use(Effect.void);
+  yield* Effect.exit(resource.use(Effect.fail("failed")));
+  const holder = yield* Effect.forkChild(resource.use(Effect.never), { startImmediately: true });
+  const waiter = yield* Effect.forkChild(resource.use(Effect.never), { startImmediately: true });
+  yield* Effect.yieldNow;
+  yield* Fiber.interrupt(waiter);
+  const isHeld = !(yield* resource.isFree);
+  yield* Fiber.interrupt(holder);
+  return isHeld && (yield* resource.isFree);
+});
+const areAllTrue = (check) =>
+  Effect.runPromise(
+    Effect.map(Effect.all([check(makePermit), check(makeLock)]), (results) =>
+      results.every(Boolean),
+    ),
+  );
+console.log(
+  JSON.stringify({
+    isFree: await areAllTrue(interruptEntry),
+    keepsOthers: await areAllTrue(useNormally),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let isFree = true;
+let keepsOthers = true;
+
+export const interruptEntry = () => {
+  tested = true;
+  isFree = outputs.isFree;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const freesLocks = () => !tested || (isFree && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/TxReentrantLock.ts b/packages/effect/src/TxReentrantLock.ts
+index ad4540862..9c2240bea 100644
+--- a/packages/effect/src/TxReentrantLock.ts
++++ b/packages/effect/src/TxReentrantLock.ts
+@@ -455,9 +455,17 @@ const withAcquired = <A, E, R>(
+   effect: Effect.Effect<A, E, R>,
+   release: Effect.Effect<number>
+ ): Effect.Effect<A, E, R> =>
+-  Effect.uninterruptibleMask((restore) =>
+-    Effect.flatMap(restore(acquire), () => Effect.ensuring(restore(effect), release))
+-  )
++  Effect.uninterruptibleMask((restore) => {
++    // Commits with the acquisition, so it is right even if the result of \`acquire\` is lost
++    const isHeld = TxRef.makeUnsafe(false)
++    return Effect.ensuring(
++      Effect.flatMap(
++        restore(Effect.tx(Effect.andThen(acquire, TxRef.set(isHeld, true)))),
++        () => restore(effect)
++      ),
++      Effect.tx(Effect.flatMap(TxRef.get(isHeld), (held) => held ? release : Effect.void))
++    )
++  })
+ 
+ /**
+  * Runs the provided effect while holding a read lock. The lock is automatically
+diff --git a/packages/effect/src/TxSemaphore.ts b/packages/effect/src/TxSemaphore.ts
+index 83f648adb..d126787fb 100644
+--- a/packages/effect/src/TxSemaphore.ts
++++ b/packages/effect/src/TxSemaphore.ts
+@@ -516,9 +516,17 @@ const withAcquired = <A, E, R>(
+   effect: Effect.Effect<A, E, R>,
+   release: Effect.Effect<void>
+ ): Effect.Effect<A, E, R> =>
+-  Effect.uninterruptibleMask((restore) =>
+-    Effect.flatMap(restore(acquire), () => Effect.ensuring(restore(effect), release))
+-  )
++  Effect.uninterruptibleMask((restore) => {
++    // Commits with the acquisition, so it is right even if the result of \`acquire\` is lost
++    const isHeld = TxRef.makeUnsafe(false)
++    return Effect.ensuring(
++      Effect.flatMap(
++        restore(Effect.tx(Effect.andThen(acquire, TxRef.set(isHeld, true)))),
++        () => restore(effect)
++      ),
++      Effect.tx(Effect.flatMap(TxRef.get(isHeld), (held) => held ? release : Effect.void))
++    )
++  })
+ 
+ /**
+  * Executes an effect with a single permit from the semaphore. The permit is
+`,
+  },
+  {
+    name: "effect-release",
+    version: "4.2.2",
+    slug: "effect-path-file-url-drive",
+    file: "packages/effect/src/Path.ts",
+    line: 522,
+    project: "Effect",
+    title: "A file path became the URL of another file",
+    summary: "`Path.toFileUrl` turned `/c|/x` into `file:///c:/x`, which is the URL of `/c:/x`.",
+    example:
+      "`toFileUrl` gives the URL of a path, and `fromFileUrl` gives the path back. On Linux and macOS, `|` is allowed in a file name. The path `/c|/x` came back as `/c:/x`, a different file. Node's `pathToFileURL` gives `file:///c%7C/x`.",
+    cause:
+      "URL parsers read a first segment of one letter and `|` as a Windows drive. `toFileUrl` escaped five other characters but not `|`. The patch writes it as `%7C`.",
+    action: "readBack()",
+    observation: "path",
+    actual: "/c:/x",
+    expected: "/c|/x",
+    invariant: "keepsPath",
+    property:
+      "`readBack` converts `/c|/x` to a URL and back. `keepsPath` requires the same path. It also requires five other paths to come back unchanged, with spaces, `%`, `?`, `#`, a backslash and a `|` later in the name.",
+    trace: String.raw`State 1: <Initial predicate>
+/\ tested = FALSE
+/\ path = ""
+/\ keepsOthers = TRUE
+
+State 2: <readBack>
+/\ tested = TRUE
+/\ path = "/c:/x"
+/\ keepsOthers = TRUE`,
+    states: 2,
+    record: `import * as Effect from "./package/packages/effect/src/Effect.ts";
+import * as Path from "./package/packages/effect/src/Path.ts";
+
+const readBack = (file) =>
+  Effect.runSync(
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      return yield* path.fromFileUrl(yield* path.toFileUrl(file));
+    }).pipe(Effect.provide(Path.layer)),
+  );
+const others = ["/a b/x", "/100%/x", "/a?b#c", "/a\\\\b", "/tmp/a|b"];
+console.log(
+  JSON.stringify({
+    path: readBack("/c|/x"),
+    keepsOthers: others.every((file) => readBack(file) === file),
+  }),
+);
+`,
+    model: `import { outputs } from "./outputs.ts";
+
+let tested = false;
+let path = "";
+let keepsOthers = true;
+
+export const readBack = () => {
+  tested = true;
+  path = outputs.path;
+  keepsOthers = outputs.keepsOthers;
+};
+
+export const keepsPath = () => !tested || (path === "/c|/x" && keepsOthers);`,
+    patch: `diff --git a/packages/effect/src/Path.ts b/packages/effect/src/Path.ts
+index ebb0749a6..ae26e3cb0 100644
+--- a/packages/effect/src/Path.ts
++++ b/packages/effect/src/Path.ts
+@@ -518,6 +518,7 @@ const backslashRegExp = /\\\\/g
+ const newlineRegExp = /\\n/g
+ const carriageReturnRegExp = /\\r/g
+ const tabRegExp = /\\t/g
++const pipeRegExp = /\\|/g
+ 
+ function encodePathChars(filepath: string) {
+   if (filepath.includes("%")) {
+@@ -535,6 +536,10 @@ function encodePathChars(filepath: string) {
+   if (filepath.includes("\\t")) {
+     filepath = filepath.replace(tabRegExp, "%09")
+   }
++  // A URL parser reads "/c|/" as the drive "/c:/"
++  if (filepath.includes("|")) {
++    filepath = filepath.replace(pipeRegExp, "%7C")
++  }
+   return filepath
+ }
+ 
 `,
   },
 ];

@@ -432,10 +432,18 @@ export const resolveModule = (
 };
 
 const getPackageType = (system: ProgramSystem, directory: string): unknown => {
+  if (directory.endsWith("/node_modules")) return undefined;
   const found = readPackage(system, directory);
   return found !== undefined || isRootDirectory(directory)
     ? found?.type
     : getPackageType(system, getDirectory(system, directory));
+};
+
+export const getDeclaredFormat = (system: ProgramSystem, path: string) => {
+  const extension = /\.([cm])[jt]s$/.exec(path)?.at(1);
+  if (extension !== undefined) return extension === "m" ? "module" : "commonjs";
+  const type = getPackageType(system, getDirectory(system, path));
+  return type === "module" || type === "commonjs" ? type : undefined;
 };
 
 export const findPackageDirectory = (system: ProgramSystem, path: string): string | undefined => {

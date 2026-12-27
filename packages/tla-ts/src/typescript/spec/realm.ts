@@ -2,6 +2,12 @@ import type { Library, OwnedProperty } from "./library";
 import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
 
+// The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
+export const REFERENCE_NODE = "26";
+
+export const isReferenceNode = () =>
+  globalThis.process?.versions?.node?.split(".")[0] === REFERENCE_NODE;
+
 export interface HostLocale {
   canonical: string;
   lookup: string[];
@@ -17,6 +23,7 @@ export interface HostGlobal {
 export interface HostRealm {
   scriptGlobals: HostGlobal[];
   moduleGlobals: HostGlobal[];
+  moduleGlobalNames: string[];
   builtInProperties: { owner: string; key: string; record: string | undefined }[];
   // The realm's properties that the host lacks, such as proposals engine262 has and Node doesn't.
   missingProperties: OwnedProperty[];
@@ -85,6 +92,7 @@ const MODELED_GLOBALS = new Set([
   "MessageChannel",
   "atob",
   "btoa",
+  "structuredClone",
   "Headers",
   "Response",
 ]);
@@ -106,7 +114,7 @@ const LOCALE_SERVICES = [
   "PluralRules",
   "RelativeTimeFormat",
   "Segmenter",
-];
+].filter((service) => service in Intl);
 
 const getBoolean = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 
@@ -275,6 +283,9 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
     Object(process.getBuiltinModule("node:worker_threads").workerData),
     "mainGlobals",
   );
+  const moduleGlobalNames: string[] = Array.isArray(mainGlobals)
+    ? mainGlobals
+    : Object.getOwnPropertyNames(globalThis);
   const known = new Set(query.keys);
   const symbols = query.symbols;
   const localeCache = new Map<string, HostLocale | undefined>();
@@ -339,9 +350,8 @@ export const recordHostRealm = (query: RealmQuery): HostRealm => {
       );
       return cachedScriptGlobals;
     },
-    moduleGlobals: getHostOnlyGlobals(
-      Array.isArray(mainGlobals) ? mainGlobals : Object.getOwnPropertyNames(globalThis),
-    ).map((name) => ({
+    moduleGlobalNames,
+    moduleGlobals: getHostOnlyGlobals(moduleGlobalNames).map((name) => ({
       name,
       // Node loads undici to describe FormData, so only a program that names a global reads it.
       get record() {

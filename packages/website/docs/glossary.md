@@ -23,7 +23,7 @@ One-line meanings of the terms these docs use, in the sense TLA-ts uses them. Th
 | Spec            | A description of a system as its initial states and its steps, written in TLA+                                                           |
 | Module          | One TLA+ file. It starts with `---- MODULE Name ----` and ends with `====`                                                               |
 | Config          | The configuration file `Spec.cfg`. It names the initial-state formula, the next-state formula, the constants and the properties to check |
-| Obligation      | One formula that a prover backend must prove for a step of a TLA+ proof                                                                  |
+| Obligation      | One formula that a prover backend must prove for a step of a proof                                                                       |
 | TLA+            | The specification language that TLA-ts transpiles TypeScript into                                                                        |
 | TLC             | The model checker for TLA+ that runs on the Java virtual machine (JVM). `tla Spec.tla` reimplements it                                   |
 | tlapm           | The TLA+ proof manager, which checks proofs written in TLA+. `tla tlapm` reimplements it                                                 |

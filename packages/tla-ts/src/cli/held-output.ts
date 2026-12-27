@@ -4,6 +4,8 @@ import { fileSystem } from "../file-system";
 const STATE = 0;
 const CHECKED_EXPORT = 1;
 const LENGTH = 2;
+const KEPT = 3;
+const FILES = 4;
 
 const HOLDING = 1;
 const RELEASED = 2;
@@ -14,7 +16,14 @@ const MAX_HELD_BYTES = 2 ** 28;
 
 const PIPE_DESCRIPTOR = 3;
 
-export const PIPED_RECORD = { release: 3, clear: 4, mark: 5, checked: 6, outOfHeap: 7 } as const;
+export const PIPED_RECORD = {
+  release: 3,
+  clear: 4,
+  mark: 5,
+  checked: 6,
+  outOfHeap: 7,
+  keep: 8,
+} as const;
 
 export interface SharedHeldOutput {
   kind: "shared";
@@ -31,9 +40,10 @@ interface PipedHeldOutput {
 export type HeldOutput = SharedHeldOutput | PipedHeldOutput;
 
 export const createHeldOutput = (): SharedHeldOutput => {
-  const control = new Int32Array(new SharedArrayBuffer(3 * Int32Array.BYTES_PER_ELEMENT));
+  const control = new Int32Array(new SharedArrayBuffer(5 * Int32Array.BYTES_PER_ELEMENT));
   control[STATE] = HOLDING;
   control[CHECKED_EXPORT] = -1;
+  control[FILES] = 1;
   return {
     kind: "shared",
     control,
@@ -122,11 +132,8 @@ export const createRecordReader = (
   };
 };
 
-const takeHeldOutput = (held: SharedHeldOutput, next: number) => {
-  if (Atomics.compareExchange(held.control, STATE, HOLDING, next) !== HOLDING) return false;
-  Atomics.notify(held.control, STATE);
-  return true;
-};
+const takeHeldOutput = (held: SharedHeldOutput, next: number) =>
+  Atomics.compareExchange(held.control, STATE, HOLDING, next) === HOLDING;
 
 const writeHeldOutput = (held: SharedHeldOutput) => {
   const length = Atomics.load(held.control, LENGTH);
@@ -162,7 +169,8 @@ const dropHeldOutput = (held: SharedHeldOutput) => {
   takeHeldOutput(held, TAKEN);
 };
 
-const isHolding = (held: SharedHeldOutput) => Atomics.load(held.control, STATE) === HOLDING;
+export const isHolding = (held: HeldOutput) =>
+  held.kind === "piped" ? held.isHolding : Atomics.load(held.control, STATE) === HOLDING;
 
 export const holdWrite = (held: HeldOutput, descriptor: number, bytes: Uint8Array) => {
   if (held.kind === "piped") {
@@ -199,8 +207,28 @@ export const clearHeldOutput = (held: HeldOutput) => {
     return true;
   }
   if (!isHolding(held)) return false;
-  Atomics.store(held.control, LENGTH, 0);
+  Atomics.store(held.control, LENGTH, Atomics.load(held.control, KEPT));
   return true;
+};
+
+export const keepHeldOutput = (held: SharedHeldOutput) => {
+  Atomics.store(held.control, KEPT, Atomics.load(held.control, LENGTH));
+};
+
+export const setHeldFiles = (held: HeldOutput, count: number) => {
+  if (held.kind === "shared") Atomics.store(held.control, FILES, count);
+};
+
+export const holdNextFile = (held: HeldOutput) => {
+  if (held.kind === "piped") {
+    held.isHolding = true;
+    held.length = 0;
+    writeRecord(PIPED_RECORD.keep, 0);
+    return;
+  }
+  releaseHeldOutput(held);
+  Atomics.store(held.control, LENGTH, 0);
+  Atomics.compareExchange(held.control, STATE, RELEASED, HOLDING);
 };
 
 export const markCheckedExport = (held: HeldOutput, index: number) => {
@@ -212,7 +240,9 @@ export const markCheckedExport = (held: HeldOutput, index: number) => {
 };
 
 const getCheckedExport = (held: SharedHeldOutput) =>
-  isHolding(held) ? Atomics.load(held.control, CHECKED_EXPORT) : -1;
+  isHolding(held) && Atomics.load(held.control, FILES) === 1
+    ? Atomics.load(held.control, CHECKED_EXPORT)
+    : -1;
 
 export const releaseOutOfHeap = (held: SharedHeldOutput, heldExports: readonly number[]) => {
   const checked = getCheckedExport(held);
@@ -222,9 +252,4 @@ export const releaseOutOfHeap = (held: SharedHeldOutput, heldExports: readonly n
   }
   dropHeldOutput(held);
   return [...heldExports, checked];
-};
-
-export const waitForRelease = (held: SharedHeldOutput) => {
-  const waited = Atomics.waitAsync(held.control, STATE, HOLDING);
-  return waited.async ? waited.value.then(() => undefined) : Promise.resolve();
 };

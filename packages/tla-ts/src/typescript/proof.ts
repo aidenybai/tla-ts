@@ -6,6 +6,7 @@ import { hasModifier } from "./context";
 import { createNames, getFreshName } from "./names";
 import { isBooleanType } from "./proof-domains";
 import { formatProofModule, PROOF_NAMES, type Definition } from "./proof-module";
+import { findSharedValue } from "./proof-sharing";
 import {
   createTranslator,
   describe,
@@ -247,6 +248,13 @@ const readProofModule = (
     );
   }
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
+  const shared = findSharedValue({ checker, files, stateSymbols, getSymbol: getValue });
+  if (shared !== undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't prove a program that may store ${describe(shared)} while something else holds the same object, where a write into one changes both: store a copy`,
+      shared,
+    );
+  }
   const declaredSymbols = new Set(declared.map((declaredFunction) => declaredFunction.symbol));
   const exported = new Set<ts.Symbol>();
   const entrySymbol = checker.getSymbolAtLocation(entry);

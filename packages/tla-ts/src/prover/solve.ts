@@ -27,7 +27,7 @@ interface SolvingOptions {
   signal?: AbortSignal;
 }
 
-const getCommands = (launch: SolverLaunch, path: string): Command[] =>
+export const getCommands = (launch: SolverLaunch, path: string): Command[] =>
   launch.kind === "shell"
     ? [{ path: "sh", args: ["-c", `file=${quoteShellArgument(path)}; ${launch.command}`] }]
     : SOLVERS[launch.solver].commands.map((command, index) => ({
@@ -47,7 +47,7 @@ const getFirstLine = (text: string) => /\S.{0,499}/.exec(text)?.[0];
 // Isabelle prints its errors after "***", below a banner and the theories it loads.
 const ISABELLE_ERROR = /^\*{3} (.*?)(?: \(line .*)?:?$/m;
 
-const describeFailure = (result: ProcessResult) => {
+export const describeFailure = (result: ProcessResult) => {
   const detail =
     getFirstLine(result.errorOutput) ??
     ISABELLE_ERROR.exec(result.output)?.[1] ??

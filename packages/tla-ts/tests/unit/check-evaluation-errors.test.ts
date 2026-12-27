@@ -1344,6 +1344,77 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each<[string, string[]]>([
+    [
+      "\\E q \\in (SUBSET [{{1}, 2} -> {3}]) \\cup {4} : TRUE",
+      [
+        "Line 5, column 9 to line 5, column 69 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 69 in M",
+        "Line 5, column 28 to line 5, column 62 in M",
+        "Line 5, column 29 to line 5, column 52 in M",
+        "Line 5, column 36 to line 5, column 52 in M",
+        "Line 5, column 37 to line 5, column 44 in M",
+      ],
+    ],
+    [
+      "((SUBSET [{{1}, 2} -> {3}]) \\ {4}) # {}",
+      [
+        "Line 5, column 9 to line 5, column 57 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 57 in M",
+        "Line 5, column 20 to line 5, column 51 in M",
+        "Line 5, column 21 to line 5, column 44 in M",
+        "Line 5, column 28 to line 5, column 44 in M",
+        "Line 5, column 29 to line 5, column 36 in M",
+      ],
+    ],
+    [
+      "\\E q \\in {1} \\X ((SUBSET [{{1}, 2} -> {3}]) \\cup {4}) : TRUE",
+      [
+        "Line 5, column 9 to line 5, column 78 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 78 in M",
+        "Line 5, column 28 to line 5, column 71 in M",
+        "Line 5, column 36 to line 5, column 70 in M",
+        "Line 5, column 37 to line 5, column 60 in M",
+        "Line 5, column 44 to line 5, column 60 in M",
+        "Line 5, column 45 to line 5, column 52 in M",
+      ],
+    ],
+    [
+      "\\E q \\in {w \\in (SUBSET [{{1}, 2} -> {3}]) \\cup {4} : TRUE} : TRUE",
+      [
+        "Line 5, column 9 to line 5, column 84 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 84 in M",
+        "Line 5, column 35 to line 5, column 69 in M",
+        "Line 5, column 36 to line 5, column 59 in M",
+        "Line 5, column 43 to line 5, column 59 in M",
+        "Line 5, column 44 to line 5, column 51 in M",
+      ],
+    ],
+    [
+      "\\E q \\in UNION {SUBSET [{{1}, 2} -> {3}]} : TRUE",
+      [
+        "Line 5, column 9 to line 5, column 66 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 66 in M",
+        "Line 5, column 28 to line 5, column 59 in M",
+        "Line 5, column 35 to line 5, column 58 in M",
+        "Line 5, column 42 to line 5, column 58 in M",
+        "Line 5, column 43 to line 5, column 50 in M",
+      ],
+    ],
+  ])("lists the SUBSET whose base fails under -coverage: %s", async (next, callStack) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 1 /\\ ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect(formatCallStackLines(result)).toEqual(callStack);
+  });
+
   it.each([
     [
       "{1} = ((({1} \\X {2}) \\cup {0}) \\X {3})",
@@ -2073,6 +2144,15 @@ describe("evaluation errors match TLC", () => {
         "line 7, col 32 to line 7, col 39 of module M",
       ],
     ],
+    [
+      '<<1, [{1, "a"} -> {}]>>',
+      'Attempted to compare string "a" with non-string:\n1',
+      [
+        "line 7, col 27 to line 7, col 49 of module M",
+        "line 7, col 32 to line 7, col 47 of module M",
+        "line 7, col 33 to line 7, col 40 of module M",
+      ],
+    ],
   ])(
     "fails on the successor %s, whose set can't be sorted, under a VIEW that leaves the set out, as TLCStateMut#fingerPrint deep-normalizes a state first",
     async (value, reason, sources) => {
@@ -2099,6 +2179,18 @@ describe("evaluation errors match TLC", () => {
       ]);
     },
   );
+
+  it.each([
+    ["{1} \\in S", "Attempted to compare the set {1} with the value:\n1"],
+    ["{{1}} \\in SUBSET S", "Attempted to compare the set {1} with the value:\n1"],
+    ["{1} \\in UNION {S}", "Attempted to compare the set {1} with the value:\n1"],
+  ])("searches a converted filter S by halves for %s, as TLC does", async (expression, reason) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, FiniteSets\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ LET S == {v \\in UNION {q \\in SUBSET (x..1) : q # {7}} : v # 9} IN Cardinality(S) = 2 /\\ ${expression}\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect(result.failure?.message).toBe(`${UNEXPECTED_EXCEPTION}${reason}`);
+  });
 
   it.each([
     ["{}", "TRUE", "Attempted to compare the set {} with the value:\nTRUE"],
@@ -4319,6 +4411,19 @@ describe("evaluation errors match TLC", () => {
   });
 
   it.each([
+    ['[{} -> {1, "a"}]', 'string "a" with non-string:\n1'],
+    ['[{1, "a"} -> {}]', 'string "a" with non-string:\n1'],
+    ['{1, "a"} \\X {}', 'string "a" with non-string:\n1'],
+    ['[f : {1, "a"}, g : {}]', 'string "a" with non-string:\n1'],
+    ['SUBSET {{2, "b"}, {1, "a"}}', 'string "b" with non-string:\n2'],
+  ])("sorts every set in %s before TLCFP fingerprints it, like TLC", async (set, comparison) => {
+    const result = await checkModule(`T == INSTANCE TLCExt\nASSUME T!TLCFP(${set}) = 0`);
+    expect(result.violation?.message).toBe(
+      `Attempted to apply the operator overridden by the Java method\npublic static synchronized tlc2.value.impl.IntValue tlc2.module.TLCExt.tlcFingerprint(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare ${comparison}`,
+    );
+  });
+
+  it.each([
     ["1.7.4" as const, "Append(v, s)"],
     [undefined, "Append(s, v)"],
   ])("words a failed Append like TLC %s", async (version, form) => {
@@ -4685,6 +4790,19 @@ describe("evaluation errors match TLC", () => {
       [2, 1],
       75,
     ]);
+  });
+
+  it("ends the replay of an invariant that fails at an incomplete successor, as TLC's ModelChecker#doNext does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x' \\in 0..5 /\\ (IF x' = 2 THEN TRUE ELSE y' = 0)\nInv == x # 1 \\/ 1 \\div 0 = 1\n====",
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    });
+    expect([
+      formatCallStackLines(result),
+      [result.generatedStates, result.distinctStates],
+      result.failure?.exitCode,
+    ]).toEqual([undefined, [3, 2], 76]);
   });
 
   it("evaluates ENABLED in the initial predicate on the variables it has assigned, as TLC does", async () => {
@@ -5451,6 +5569,31 @@ describe("evaluation errors match TLC", () => {
       expect((await checkModule(`ASSUME ${expression}`)).violation?.message).toBe(message);
     },
   );
+
+  it.each([
+    "Cardinality({[f |-> S], [f |-> {7}]}) = 2",
+    "Cardinality({[f |-> [g |-> S]], [f |-> [g |-> {7}]]}) = 2",
+    "Cardinality({(S :> 1), ({7} :> 1)}) = 2",
+    "Cardinality({<<S, 1>>, <<{0, 2}, 1>>, <<{0, 2}, 1>>}) = 1",
+    "Cardinality(SUBSET {[f |-> S], [f |-> {7}]}) = 4",
+    "{[f |-> 1, g |-> S], [f |-> 1, g |-> {7}]} # {}",
+    "(CHOOSE member \\in {S, {7}} : TRUE) # {}",
+    "(CHOOSE member \\in {[f |-> S], [f |-> {7}]} : TRUE).f # {}",
+  ])("sorts the sets that TLC's ValueVec#sort compares in %s", async (expression) => {
+    const result = await checkModule(`ASSUME LET S == {2, 0} IN (${expression}) /\\ "b" \\in S`);
+    expect(result.violation?.message).toBe('Attempted to compare string "b" with non-string:\n2');
+  });
+
+  it("normalizes a record set that TLC's ValueVec#sort compares with another", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers, FiniteSets, TLC\nCONSTANTS m1, m2\nASSUME Cardinality({<<0, [a : {(m2 :> 1 @@ m1 :> 0)}, b : {1, 0}]>>, <<0, [a : {"p", "q"}, b : {1}]>>}) = 2\n====',
+      config: "CONSTANTS m1 = m1 m2 = m2",
+    });
+    expect(result.violation?.message).toBe(
+      'Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.FiniteSets.Cardinality(tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to compare string "p" with non-string:\n(m1 :> 0 @@ m2 :> 1)',
+    );
+  });
 
   it.each([
     ["TLCEval([a |-> [n \\in {1, 2} |-> PrintT(n)]]).a[1]", ["1", "2"], undefined],
@@ -6930,6 +7073,29 @@ describe("evaluation errors match TLC", () => {
     ]);
   });
 
+  it("ends the call stack at an AssertError that caught a value's failure, as TLC's rerun fails there", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers, TLC, TLCExt\nVARIABLE v\nInit == v = 0\nNext == /\\ AssertError("Attempted to compare string \\"a\\" with non-string:\\n1", {1, "a"} = {2, "b"})\n        /\\ v\' = 1 \\div 0\n====',
+      config: "INIT Init\nNEXT Next",
+    });
+    const ranges = result.failure?.callStack?.flatMap((expression) => {
+      const range = expression.location.range;
+      return range
+        ? [`${range.start.line}:${range.start.column}-${range.end.line}:${range.end.column}`]
+        : [];
+    });
+    expect([
+      result.failure?.message,
+      result.failure?.fingerprint,
+      ranges?.filter((range, index) => range !== ranges[index - 1]),
+    ]).toEqual([
+      "The second argument of \\div is 0.",
+      undefined,
+      ["5:9-6:24", "5:12-5:100", "5:81-5:99", "5:81-5:88"],
+    ]);
+  });
+
   it("records a value that fails to fingerprint inside a Java method as a nested expression, as TLC's MethodValue rethrows it", async () => {
     const result = await check({
       source:
@@ -7895,6 +8061,33 @@ describe("evaluation errors match TLC", () => {
       `${UNEXPECTED_EXCEPTION}Attempted to compute the value of an expression of form\nCHOOSE x \\in S: P, but no element of S satisfied P.\nline 5, col 14 to line 5, col 51 of module M`,
     );
   });
+
+  it.each<[string, string[], string | undefined]>([
+    ["[{1} -> {s \\in SUBSET (1..40) : TRUE}] = [{2} -> {}]", ["FALSE"], undefined],
+    ["[a : {s \\in SUBSET (1..40) : TRUE}] = [b : {}]", ["FALSE"], undefined],
+    [
+      "{1} \\X {s \\in (SUBSET (1..40)) \\cap (SUBSET (1..40)) : TRUE} = {1} \\X {}",
+      ["FALSE"],
+      undefined,
+    ],
+    [
+      "SUBSET (1..40) = {{}}",
+      [],
+      "Overflow when computing the number of elements in:\nSUBSET (1..40)",
+    ],
+  ])(
+    "reads a SUBSET under -coverage without sizing it, as TLC's SubsetValue#elements does: %s",
+    async (expression, printed, message) => {
+      const lines: string[] = [];
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nASSUME PrintT(${expression})\n====`,
+        config: "",
+        coverage: 1,
+        onPrint: (text) => lines.push(text),
+      });
+      expect([lines, result.violation?.message]).toEqual([printed, message]);
+    },
+  );
 
   it("quantifies over a power set too large to build in TLC's order, like TLC", async () => {
     const result = await checkModule(
@@ -9909,6 +10102,286 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each<[string, string, string[]]>([
+    [
+      '({1, "v"} \\X [{1} -> {}]) \\cup 1 = {}',
+      'Attempted to compare string "v" with non-string:\n1',
+      [
+        "Line 5, column 9 to line 5, column 55 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 55 in M",
+        "Line 5, column 19 to line 5, column 50 in M",
+        "Line 5, column 20 to line 5, column 42 in M",
+        "Line 5, column 20 to line 5, column 27 in M",
+      ],
+    ],
+    [
+      '([{1} -> {e \\in {{8, "z"}} : TRUE}] \\X {<<1>>, 1}) \\cup 1 = {}',
+      'Attempted to compare string "z" with non-string:\n8',
+      [
+        "Line 5, column 9 to line 5, column 80 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 80 in M",
+        "Line 5, column 19 to line 5, column 75 in M",
+        "Line 5, column 20 to line 5, column 67 in M",
+        "Line 5, column 20 to line 5, column 53 in M",
+        "Line 5, column 36 to line 5, column 43 in M",
+      ],
+    ],
+  ])(
+    "sizes neither set of a union with -coverage when one can't be enumerated, as TLC's SetCupValue does: %s",
+    async (next, reason, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+        getRuntimeException(reason),
+        callStack,
+      ]);
+    },
+  );
+
+  it.each<[string, string[]]>([
+    [
+      "((UNION SUBSET UNION {1}) \\cap {1}) # {}",
+      [
+        "Line 5, column 9 to line 5, column 58 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 58 in M",
+        "Line 5, column 20 to line 5, column 52 in M",
+        "Line 5, column 50 to line 5, column 52 in M",
+        "Line 5, column 21 to line 5, column 42 in M",
+        "Line 5, column 27 to line 5, column 42 in M",
+        "Line 5, column 34 to line 5, column 42 in M",
+      ],
+    ],
+    [
+      "({1} \\cap UNION SUBSET UNION {1}) # {}",
+      [
+        "Line 5, column 9 to line 5, column 56 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 56 in M",
+        "Line 5, column 20 to line 5, column 50 in M",
+        "Line 5, column 20 to line 5, column 22 in M",
+        "Line 5, column 29 to line 5, column 50 in M",
+        "Line 5, column 35 to line 5, column 50 in M",
+        "Line 5, column 42 to line 5, column 50 in M",
+      ],
+    ],
+    [
+      "({1, 2} \\ UNION SUBSET UNION {1}) # {}",
+      [
+        "Line 5, column 9 to line 5, column 56 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 56 in M",
+        "Line 5, column 20 to line 5, column 50 in M",
+        "Line 5, column 20 to line 5, column 25 in M",
+        "Line 5, column 29 to line 5, column 50 in M",
+        "Line 5, column 35 to line 5, column 50 in M",
+        "Line 5, column 42 to line 5, column 50 in M",
+      ],
+    ],
+  ])(
+    "frames a UNION under coverage when its base fails to convert: %s",
+    async (next, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect(formatCallStackLines(result)).toEqual(callStack);
+    },
+  );
+
+  it.each<[string, string[]]>([
+    [
+      '\\E e \\in {{2, "s"}} \\X ({{3, "t"}} \\X {1, 2}) : e = e',
+      [
+        "Line 5, column 9 to line 5, column 71 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 71 in M",
+        "Line 5, column 29 to line 5, column 36 in M",
+      ],
+    ],
+    [
+      '\\E e \\in [g : {{2, "s"}}, h : {{3, "t"}} \\X {1, 2}] : e = e',
+      [
+        "Line 5, column 9 to line 5, column 77 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 77 in M",
+        "Line 5, column 34 to line 5, column 41 in M",
+      ],
+    ],
+    [
+      '{0 : e \\in {{2, "s"}} \\X ({{3, "t"}} \\X {1, 2})} = {0}',
+      [
+        "Line 5, column 9 to line 5, column 72 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 72 in M",
+        "Line 5, column 19 to line 5, column 66 in M",
+        "Line 5, column 31 to line 5, column 38 in M",
+      ],
+    ],
+  ])(
+    "compares the first part of the outer elements before a product inside them, as TLC's toSetEnum does: %s",
+    async (next, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+        'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare string "s" with non-string:\n2',
+        callStack,
+      ]);
+    },
+  );
+
+  it.each<[string, string[]]>([
+    [
+      '[e \\in ({{2, "s"}} \\X {1, 2}) |-> 1] # <<1>>',
+      [
+        "Line 5, column 9 to line 5, column 62 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 62 in M",
+        "Line 5, column 28 to line 5, column 35 in M",
+      ],
+    ],
+    [
+      '[e \\in [a : {{2, "s"}}, b : {1, 2}] |-> 1] # <<1>>',
+      [
+        "Line 5, column 9 to line 5, column 68 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 68 in M",
+        "Line 5, column 32 to line 5, column 39 in M",
+      ],
+    ],
+    [
+      '[e \\in [{{2, "s"}} -> {1, 2}] |-> 1] # <<1>>',
+      [
+        "Line 5, column 9 to line 5, column 62 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 62 in M",
+        "Line 5, column 28 to line 5, column 35 in M",
+      ],
+    ],
+    [
+      '[e \\in ({{2, "s"}} \\X {1, 2}) \\cup {} |-> 1] # <<1>>',
+      [
+        "Line 5, column 9 to line 5, column 70 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 70 in M",
+        "Line 5, column 28 to line 5, column 35 in M",
+      ],
+    ],
+    [
+      '[e \\in ({<<{2, "s"}>>} \\X {1, 2}) |-> 1] # <<1>>',
+      [
+        "Line 5, column 9 to line 5, column 66 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 66 in M",
+        "Line 5, column 28 to line 5, column 39 in M",
+        "Line 5, column 30 to line 5, column 37 in M",
+      ],
+    ],
+  ])(
+    "sorts the keys of a function over a product as it converts it, as TLC's FcnLambdaValue#toFcnRcd does: %s",
+    async (next, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+        getRuntimeException('Attempted to compare string "s" with non-string:\n2'),
+        callStack,
+      ]);
+    },
+  );
+
+  it("evaluates a function's body before it sorts the domain, as TLC's FcnLambdaValue#toFcnRcd does", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x\' = 0 /\\ [e \\in ({{2, "s"}} \\X ([{1} -> {1}] \\X {1, 2})) |-> 1 + e] # 1\n====',
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      getRuntimeException(
+        "Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.IntValue tlc2.module.Integers.Plus(tlc2.value.impl.IntValue,tlc2.value.impl.IntValue),\nbut it produced the following error:\nCannot cast tlc2.value.impl.TupleValue to tlc2.value.impl.IntValue",
+      ),
+      [
+        "Line 5, column 9 to line 5, column 80 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 80 in M",
+        "Line 5, column 71 to line 5, column 75 in M",
+      ],
+    ]);
+  });
+
+  it("frames only the product whose sort fails as TLC prints it, as SetOfTuplesValue#toString does", async () => {
+    const result = await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x\' = 0 /\\ 1 \\in ({1} \\X [{1} -> {{4, "u"}}] \\X {1, 2})\n====',
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to compare string "u" with non-string:\n4',
+      [
+        "Line 5, column 9 to line 5, column 62 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 62 in M",
+        "Line 5, column 26 to line 5, column 61 in M",
+        "Line 5, column 42 to line 5, column 49 in M",
+      ],
+    ]);
+  });
+
+  it.each<[string, string[]]>([
+    [
+      "({<<1>>} \\cap UNION SUBSET (1..2)) # {}",
+      [
+        "Line 5, column 9 to line 5, column 57 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 57 in M",
+        "Line 5, column 20 to line 5, column 51 in M",
+        "Line 5, column 20 to line 5, column 26 in M",
+        "Line 5, column 33 to line 5, column 51 in M",
+        "Line 5, column 21 to line 5, column 25 in M",
+      ],
+    ],
+    [
+      "{{1}} \\subseteq UNION SUBSET {1, 2}",
+      [
+        "Line 5, column 9 to line 5, column 53 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 53 in M",
+        "Line 5, column 19 to line 5, column 23 in M",
+        "Line 5, column 35 to line 5, column 53 in M",
+        "Line 5, column 20 to line 5, column 22 in M",
+      ],
+    ],
+    [
+      '[a |-> "a"] \\in [a : UNION SUBSET {1, 2}]',
+      [
+        "Line 5, column 9 to line 5, column 59 in M",
+        "Line 5, column 9 to line 5, column 14 in M",
+        "Line 5, column 19 to line 5, column 59 in M",
+        "Line 5, column 35 to line 5, column 59 in M",
+        "Line 5, column 40 to line 5, column 58 in M",
+      ],
+    ],
+  ])(
+    "frames a UNION under coverage when the value fails to compare with a member of its set: %s",
+    async (next, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect(formatCallStackLines(result)).toEqual(callStack);
+    },
+  );
+
   it.each([
     [
       "{({{<<1>>, 0}} \\X {1}) \\cup [{1} -> {{<<2>>, 0}}]} = 2",
@@ -10677,4 +11150,60 @@ describe("evaluation errors match TLC", () => {
       'Attempted to check if the value:\n"a"\nis in the integer interval 0..3',
     ]);
   });
+
+  it("replays a specification the configuration replaces with a constant, as TLC's defns holds the substitute's definition", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nVARIABLE x\nSpec == x = 0 /\\ [][x' = x]_x\nPair == <<1, 0>>\n====",
+      config: "SPECIFICATION Spec\nCONSTANT Spec <- Pair",
+    });
+    expect([result.failure?.message, formatCallStackLines(result)]).toEqual([
+      "In computing initial states, TLC expected a boolean expression,\nbut instead found <<1, 0>>.\nline 4, col 9 to line 4, col 16 of module M",
+      ["Line 4, column 9 to line 4, column 16 in M"],
+    ]);
+  });
+
+  it.each<[string, string, string, string[] | undefined]>([
+    [
+      'C = {m1, "s"}',
+      "x \\in SUBSET C",
+      'Evaluating invariant Inv failed.\nAttempted to check equality of string "s" with non-string:\n[a |-> 1]',
+      undefined,
+    ],
+    [
+      "C = {m1, 2, 1}",
+      "x \\subseteq UNION {C, {}}",
+      "Evaluating invariant Inv failed.\nAttempted to check equality of integer 2 with non-integer:\n[a |-> 1]",
+      undefined,
+    ],
+    [
+      'C = [M]{m1, "s"}',
+      "x \\in SUBSET C",
+      'Evaluating invariant Inv failed.\nAttempted to check equality of string "s" with non-string:\n[a |-> 1]',
+      undefined,
+    ],
+    [
+      'C = [M]{1, "s"}',
+      "x \\in SUBSET {v \\in C : v = v}",
+      'Attempted to compare string "s" with non-string:\n1',
+      [
+        "Line 6, column 9 to line 6, column 14 in M",
+        "Line 8, column 8 to line 8, column 37 in M",
+        "Line 8, column 14 to line 8, column 37 in M",
+        "Line 8, column 21 to line 8, column 37 in M",
+      ],
+    ],
+  ])(
+    "reports the set that CONSTANT %s gives a definition unsorted and without a source in %s, as TLC does",
+    async (assignment, invariant, message, callStack) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nCONSTANT m1\nC == {5}\nVARIABLE x\nInit == x = {}\nNext == x' = {[a |-> 1]}\nInv == ${invariant}\n====`,
+        config: `CONSTANTS\nm1 = m1\n${assignment}\nINIT Init\nNEXT Next\nINVARIANT Inv`,
+      });
+      expect([
+        result.failure?.message,
+        result.failure?.fingerprint === undefined ? formatCallStackLines(result) : undefined,
+      ]).toEqual([message, callStack]);
+    },
+  );
 });

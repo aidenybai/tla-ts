@@ -62,6 +62,7 @@ export interface SymbolSpec {
 
 export interface CollectState {
   encoding: SmtEncoding;
+  isCompact: boolean;
   recordFields: Map<string, RecordFields>;
   setTypes: Map<string, Type>;
   strings: string[];
@@ -690,21 +691,21 @@ export const getSymbolSpec = (name: string, state: CollectState): SymbolSpec => 
   if (name.startsWith("StrLit_")) {
     const value = name.slice(7);
     const symbol = tlaStrLit(value);
-    const strings = state.strings;
-    const stringSymbols = state.stringSymbols;
-    const prevLen = strings.length;
-    const axioms: Axiom[] = [];
-    axioms.length = prevLen + 1;
-    axioms[0] = groundAxiom("StrLitIsstr", [value], `(${MEM} ${symbol} ${STR_SET})`);
-    for (let i = 0; i < prevLen; i++) {
-      axioms[i + 1] = groundAxiom(
-        "StrLitDistinct",
-        [value, strings[i]],
-        `(distinct ${symbol} ${stringSymbols[i]})`,
-      );
+    const axioms = [groundAxiom("StrLitIsstr", [value], `(${MEM} ${symbol} ${STR_SET})`)];
+    if (!state.isCompact) {
+      const strings = state.strings;
+      for (let i = 0; i < strings.length; i++) {
+        axioms.push(
+          groundAxiom(
+            "StrLitDistinct",
+            [value, strings[i]],
+            `(distinct ${symbol} ${state.stringSymbols[i]})`,
+          ),
+        );
+      }
+      strings.push(value);
     }
-    strings.push(value);
-    stringSymbols.push(symbol);
+    state.stringSymbols.push(symbol);
     return createSpec(declare(symbol, 0), STR_LIT_DEPS, axioms);
   }
   if (name.startsWith("TIntLit_")) return TINT_LIT_SPEC;

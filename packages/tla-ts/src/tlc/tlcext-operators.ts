@@ -52,6 +52,7 @@ import {
   normalizeDeeply,
   rankString,
   setFunctionClass,
+  setTrace,
   toFiniteSet,
   type Value,
 } from "../values";
@@ -227,10 +228,17 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
             `In computing AssertError, a non-string expression (${describeNode(message)}) was used as the err of an AssertError(err, exp).`,
           );
         }
+        const fingerprint = setTrace.callStack?.fingerprint;
         try {
           getThunk(args, 1, "AssertError")();
         } catch (error) {
-          if (!(error instanceof TlaEvaluationError)) throw error;
+          // TLC's TLCExt#assertError catches no FingerprintException, so the rerun that builds the call stack ends here.
+          if (
+            !(error instanceof TlaEvaluationError) ||
+            setTrace.callStack?.fingerprint !== fingerprint
+          ) {
+            throw error;
+          }
           return (
             formatNestedMessage(error.message, runtime.isTool) ===
             getThunk(args, 0, "AssertError")()
@@ -405,6 +413,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
     },
     defineOperator("TLCFP", 1, (args) => {
       const value = getValue(args, 0, "TLCFP");
+      normalizeDeeply(value);
       checkFingerprint(value);
       return Number(BigInt.asIntN(32, getTlcFingerprint([value])));
     }),
