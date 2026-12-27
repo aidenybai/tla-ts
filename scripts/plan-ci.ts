@@ -182,6 +182,8 @@ const isStudyInput = (path: string) =>
 const getStudyTests = (path: string) => {
   if (path === CHECK_MEASUREMENTS) return [...STUDY_TESTS, NPM_CONFORMANCE_TEST];
   if (isNpmTool(path)) return [WEBSITE_TEST, NPM_CONFORMANCE_TEST];
+  if (path === "packages/conformance/measurements/model.ts")
+    return [...STUDY_TESTS, "tests/unit/npm-measurements-slow-z3.test.ts"];
   if (path.startsWith("packages/conformance/measurements/")) return STUDY_TESTS;
   if (RECORDED_RUNS_INPUT.test(path)) return [RECORDED_RUNS_TEST];
   return NPM_STUDY_PATHS.has(path) ? [WEBSITE_TEST] : undefined;

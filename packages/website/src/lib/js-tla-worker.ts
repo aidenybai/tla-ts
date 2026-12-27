@@ -82,6 +82,7 @@ export const createJsTlaWorker = () => {
   let currentCheck: CurrentCheck | undefined;
   let recordedLoad: AbortController | undefined;
   let lastCompile: CompileRequest | undefined;
+  let sentCompile: CompileRequest | undefined;
 
   const fail = (kind: FailedCompile["kind"], message: string) => {
     if (lastCompile !== undefined) {
@@ -98,6 +99,7 @@ export const createJsTlaWorker = () => {
 
   const getWorker = () => {
     if (worker !== undefined) return worker;
+    sentCompile = undefined;
     const started = new Worker(new URL("./run-worker.ts", import.meta.url), { type: "module" });
     const loaded = Promise.withResolvers<void>();
     loading = loaded.promise;
@@ -113,6 +115,7 @@ export const createJsTlaWorker = () => {
       }
       if ("failed" in event.data) {
         fail("failed", event.data.failed);
+        sendReplacement();
         return;
       }
       if ("isLoaded" in event.data) {
@@ -122,6 +125,7 @@ export const createJsTlaWorker = () => {
       if ("compiled" in event.data) {
         const compiled = event.data.compiled;
         for (const listener of compileListeners) listener(compiled);
+        sendReplacement();
         return;
       }
       if ("progress" in event.data) {
@@ -143,6 +147,19 @@ export const createJsTlaWorker = () => {
     return started;
   };
 
+  const sendCompile = () => {
+    const current = getWorker();
+    if (lastCompile === undefined || sentCompile !== undefined) return;
+    sentCompile = lastCompile;
+    current.postMessage({ compile: lastCompile } satisfies JsTlaRequest);
+  };
+
+  const sendReplacement = () => {
+    const isReplaced = sentCompile !== undefined && sentCompile !== lastCompile;
+    sentCompile = undefined;
+    if (isReplaced) sendCompile();
+  };
+
   return {
     start: () => {
       getWorker();
@@ -159,7 +176,7 @@ export const createJsTlaWorker = () => {
         fileName: request.fileName,
         characters: request.source.length,
       });
-      getWorker().postMessage({ compile: request } satisfies JsTlaRequest);
+      sendCompile();
     },
     listenToProgress: (listener: (progress: RunProgress) => void) => {
       progressListeners.add(listener);
@@ -169,6 +186,7 @@ export const createJsTlaWorker = () => {
     },
     run: (request: RunRequest, onResult: ResultListener, loadRun: Precompiled["loadRun"]) => {
       const check = (recorded?: RunResult) => {
+        sendReplacement();
         currentCheck = { onResult, recorded };
         leaveCrashNote("run", {
           fileName: request.typescript.fileName,
