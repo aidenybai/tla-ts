@@ -131,6 +131,12 @@ describe("a built-in module that needs a newer release of Node", () => {
     ],
     ["24.24.0", HASH, "crypto.createHash", "26.11"],
     ["26.10.0", HASH, "crypto.createHash", "26.11"],
+    [
+      "24.24.0",
+      `import { crc32 } from "node:zlib";\nconst text = String(crc32("a"));`,
+      "zlib.crc32",
+      "26",
+    ],
   ])("on %s, names the release after the stop", (version, program, name, release) => {
     const result = run(version, program);
     expect(result.status).toBe(75);
@@ -142,6 +148,13 @@ describe("a built-in module that needs a newer release of Node", () => {
   it("names the release in the messages of -tool", () => {
     expect(run("24.24.0", HASH, "-tool").stdout).toContain(
       "crypto.createHash, which it doesn't model yet (use Node 26.11 or later)",
+    );
+  });
+
+  it("on 24.24.0, promises no release for Brotli", () => {
+    const program = `import { brotliCompressSync } from "node:zlib";\nconst text = String(brotliCompressSync("a"));`;
+    expect(run("24.24.0", program).stdout).toContain(
+      `"tla-ts can't run Node's zlib.brotliCompressSync, which it doesn't model yet"`,
     );
   });
 
