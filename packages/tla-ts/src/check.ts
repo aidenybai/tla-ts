@@ -1544,7 +1544,7 @@ const searchStates = (
                 ...trace,
                 traces.getIncompleteStep(
                   successor ?? error.state,
-                  trace.length + 1,
+                  getPath(index),
                   {
                     action: actionName,
                     label: action && getActionLabel(action, { version: options.version }),
