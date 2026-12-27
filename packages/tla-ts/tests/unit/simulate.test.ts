@@ -33,6 +33,53 @@ const getPrintedRecords = (body: string, config: string) => {
   return printed;
 };
 
+it("keeps the level of a state that repeats its predecessor once an invariant reads Trace, as TLC does", () => {
+  const prints: string[] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC, TLCExt\nVARIABLE x\nInit == x = 0\nNext == x' \\in x..x + 2 /\\ PrintT(<<TLCGet(\"level\"), x, x'>>)\nInv == Len(Trace) > 0\n====",
+    config: SAFETY_CONFIG,
+    seed: 0n,
+    traceDepth: 3,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: () => {},
+    onPrint: (text) => prints.push(text),
+  });
+  expect(prints).toEqual([
+    "<<1, 0, 0>>",
+    "<<1, 0, 1>>",
+    "<<1, 0, 2>>",
+    "<<2, 0, 0>>",
+    "<<2, 0, 1>>",
+    "<<2, 0, 2>>",
+    "<<3, 0, 0>>",
+    "<<3, 0, 1>>",
+    "<<3, 0, 2>>",
+  ]);
+});
+
+// Deviation from TLC: it throws a NullPointerException in TLCExt#getTrace.
+it("reads Trace in the initial predicate as the state itself, unlike TLC", () => {
+  const prints: string[] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC, TLCExt\nVARIABLE x\nInit == x \\in {4, 5} /\\ PrintT(<<Len(Trace), Trace[1].x>>)\nNext == x' = x + 1\nInv == TRUE\n====",
+    config: SAFETY_CONFIG,
+    seed: 0n,
+    traceDepth: 2,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: () => {},
+    onPrint: (text) => prints.push(text),
+  });
+  expect(prints).toEqual(["<<1, 4>>", "<<1, 5>>"]);
+});
+
 it("sorts the records of the initial states, which TLC's simulator normalizes", () => {
   const body =
     "R == [b |-> 1, a |-> 2]\nInit == p = 0 /\\ q = [b |-> 0, a |-> 0]\nNext == p' = p + 1 /\\ q' = IF p = 0 THEN R ELSE [b |-> 5, a |-> 6]\nInv == p < 2";
