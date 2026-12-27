@@ -318,11 +318,11 @@ describe("npm CI plans", () => {
   it("runs the conformance tests in their own job when an engine change needs every test", () => {
     const plan = getPlan(["packages/tla-ts/src/typescript/spec/frame.ts"]);
     const jobs: { task: string; command: string }[] = JSON.parse(plan.get("test-jobs") ?? "");
-    const command = "pnpm --filter @tla-ts/conformance test";
+    const command = "bun run --cwd packages/conformance test";
     expect(jobs.filter((job) => job.command.includes(command))).toEqual([
       {
         task: "test conformance",
-        command: `TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/npm-conformance.test.ts && ${command}`,
+        command: `TLA_TS_TEST_BUILD=runtime bun run --cwd packages/tla-ts vp test run --maxWorkers=4 tests/unit/npm-conformance.test.ts && ${command}`,
       },
     ]);
     expect(
