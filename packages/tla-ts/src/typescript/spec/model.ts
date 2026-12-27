@@ -181,6 +181,9 @@ ModelAwait(r) ==
   IF ~IsPromise(r.s, Val(r)) THEN ModelSettle(r) ELSE
   LET t == ModelSettle([r EXCEPT !.s = SetSlots(r.s, Val(r), [isHandled |-> TRUE])]) IN
   IF IsAbrupt(t) \/ Slots(t.s, Val(r)).state # "rejected" THEN t ELSE ThrowValue(t.s, Slots(t.s, Val(r)).result)
+\* ModelAwait of a call r, which leaves its jobs and tasks where it throws too, as Node runs them
+\* once the caller catches the error.
+CallSettled(r) == IF ~IsAbrupt(r) THEN ModelAwait(r) ELSE IF IsExiting(r.s) THEN r ELSE ModelSettle(r)
 \* A call of the function that the module's binding Head(path) holds at the properties Tail(path),
 \* as Node calls ns.f(...) with ns as its this, or, where isNew, a new of it, and the jobs and
 \* tasks it leaves.
@@ -190,7 +193,7 @@ PathCall(s, path, isNew, args) ==
   IN IF IsAbrupt(f) THEN f ELSE
   IF ~IsCallable(f.s, Val(f)) \/ (isNew /\ ~IsConstructor(f.s, Val(f))) THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(Head(path)) \o "'s constructor, which holds no function as the call reads it")
   ELSE LET r == IF isNew THEN Construct(f.s, Val(f), args, Val(f)) ELSE Call(f.s, Val(f), read.this, args) IN
-  NotExited(IF IsAbrupt(r) THEN r ELSE ModelAwait(r))
+  NotExited(CallSettled(r))
 \* A call of the function that name names, or, where helper names one of the module's bindings, a
 \* call of the function that it holds with that function and args, and the jobs and tasks it leaves,
 \* which may exit the process.
@@ -198,8 +201,7 @@ HelperCall(s, name, helper, args) ==
   LET f == CalledValue(s, name)
       g == IF IsAbrupt(f) \/ helper = <<>> THEN f ELSE BindingValue(f.s, helper)
   IN IF IsAbrupt(g) THEN g ELSE
-  LET r == Call(g.s, Val(g), Undefined, IF helper = <<>> THEN args ELSE <<Val(f)>> \o args) IN
-  IF IsAbrupt(r) THEN r ELSE ModelAwait(r)
+  CallSettled(Call(g.s, Val(g), Undefined, IF helper = <<>> THEN args ELSE <<Val(f)>> \o args))
 \* The driver's function that a call of name goes through: where name names a React component, a
 \* render of it with the props args, as react-dom/server's renderToString renders it, or, where it
 \* names a React hook, a render of a component that calls it with args, and <<>> for a plain call.
