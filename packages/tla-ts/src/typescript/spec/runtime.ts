@@ -2,6 +2,7 @@ import { TlaError } from "../../errors";
 import { CLOCK_STOP } from "./clock";
 import { JSON_ERROR_DEFINITIONS } from "./json-errors";
 import { REGEXP_DEFINITIONS, REGEXP_PATCHES } from "./regexp";
+import { ENVIRONMENT_STOP } from "./stop";
 import { CHARACTERS, getUnitsOf } from "./units";
 import {
   type DefinitionPatch,
@@ -996,8 +997,8 @@ const DEFINITIONS = [
   THEN HostStop(N("process")) ELSE Ok(s, O(s, own.get).slots.data)`,
   `EnvironmentEntry(key) ==
   LET env == HostProcess("env")
-      found == {i \\in DOMAIN env : env[i][1] = key.value}
-  IN IF found = {} THEN [isSet |-> FALSE] ELSE [isSet |-> TRUE, value |-> env[CHOOSE i \\in found : TRUE][2]]`,
+      listed == {i \\in DOMAIN env : env[i].name = key.value} names == HostProcess("envNames")
+  IN IF listed # {} THEN env[CHOOSE i \\in listed : TRUE] ELSE IF names # Empty /\\ \\A i \\in DOMAIN names : names[i] # key.value THEN [isSet |-> FALSE] ELSE LET learned == HostLearn(<<"env", key.value>>) IN IF learned.found = "unknown" THEN Assert(FALSE, "${ENVIRONMENT_STOP}") ELSE learned`,
   `AsyncHooksModule(s) ==
   IF 0 \\in DOMAIN s.required THEN Get(s, s.required[0].module, SV("exports")) ELSE
   LET run == HostMethod(s, N("runInAsyncScope"), 2, FALSE, N("AsyncResource"), "asyncRun", Empty)
@@ -2898,7 +2899,7 @@ const HOST_PATCHES = [
     [] m \\in {"envGet", "envHas"} ->
          IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE LET entry == EnvironmentEntry(Arg(args, 2)) IN
          IF entry.isSet THEN Ok(s, IF m = "envGet" THEN Str(entry.value) ELSE True) ELSE IF Val(HasProperty(s, Intrinsic(s, "ObjectPrototype"), Arg(args, 2))) = True THEN HostStop(N("process.env")) ELSE Ok(s, IF m = "envGet" THEN Undefined ELSE False)
-    [] m = "envKeys" -> CreateArrayFromList(s, [i \\in DOMAIN HostProcess("env") |-> Str(HostProcess("env")[i][1])])
+    [] m = "envKeys" -> LET listed == HostProcess("envNames") learned == HostLearn(<<"envNames">>) names == IF listed # Empty THEN listed ELSE IF learned.found = "unknown" THEN Assert(FALSE, "${ENVIRONMENT_STOP}") ELSE learned.names IN CreateArrayFromList(s, [i \\in DOMAIN names |-> Str(names[i])])
     [] m = "envDelete" -> IF ~IsString(Arg(args, 2)) \\/ EnvironmentEntry(Arg(args, 2)).isSet THEN HostStop(N("process.env")) ELSE Ok(s, True)
     [] m = "envDescriptor" -> IF IsString(Arg(args, 2)) /\\ EnvironmentEntry(Arg(args, 2)).isSet THEN FromPropertyDescriptor(s, DataDesc(Str(EnvironmentEntry(Arg(args, 2)).value), TRUE, TRUE, TRUE)) ELSE Ok(s, Undefined)
     [] m = "streamGet" ->

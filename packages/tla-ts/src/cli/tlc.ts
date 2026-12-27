@@ -1131,6 +1131,8 @@ export const checkSpecs = async (
                     parsed.mode !== "model-check" ||
                     parsed.dfidDepth !== undefined ||
                     parsed.moduleOperators.length > 0,
+                  isEnvironmentLearned:
+                    parsed.mode === "model-check" && parsed.dfidDepth === undefined,
                 })
               : undefined;
             if (

@@ -649,6 +649,7 @@ interface EntryOptions {
   isLowerable?: boolean;
   limitedInstances?: ReadonlyMap<string, LimitedInstance>;
   isBounded?: boolean;
+  isEnvironmentLearned?: boolean;
   isClassKept?: boolean;
 }
 
@@ -679,6 +680,7 @@ const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): stri
       options.isStrict === true ? "1" : "0",
       options.isTypeChecked === true ? "1" : "0",
       options.isLowerable === false ? "0" : "1",
+      options.isEnvironmentLearned === true ? "1" : "0",
     ].join("\0"),
   );
 
@@ -1127,6 +1129,7 @@ const compileJsTlaEntry = async (
           entries: [],
         },
         system,
+        isEnvironmentLearned: options.isEnvironmentLearned,
       })
     : model;
   const warnings = await getTypelessWarnings(path, text, spec.typelessModules, system);
