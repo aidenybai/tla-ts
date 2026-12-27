@@ -1691,14 +1691,25 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     fieldSearch: FieldSearch = {},
   ) => {
     let found = RUNGS.map((): Domain[] | Infinite => NO_DOMAINS);
+    const outerMixed = flagged.mixed;
+    const effectStart = domainEffects.length;
+    let mixed = 0;
     for (let position = 0; position < types.length; position++) {
       const listing = getRungMask(mask, (index) => Array.isArray(found[index]));
       if (listing === 0) break;
+      flagged.mixed = 0;
       const domains = findSizedDomain(types[position], listing, {
         node: nodes[position],
         isHeldOptional: fieldSearch.isHeldOptional?.(position),
         isMethod: fieldSearch.isMethod,
       });
+      if (mixed !== 0) {
+        const unlistable =
+          getRungMask(listing, (index) => isUnlisted(domains[index])) & ~flagged.mixed;
+        dropMixed(effectStart, unlistable);
+        mixed &= ~unlistable;
+      }
+      mixed |= flagged.mixed;
       const previous = found;
       found = mapRungs(mask, [previous, domains], (index) => {
         const before = previous[index];
@@ -1707,6 +1718,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return isUnlisted(domain) ? domain : [...before, domain];
       });
     }
+    flagged.mixed = outerMixed | mixed;
     return found;
   };
   const getLiteral = (type: ts.Type): string | undefined => {
@@ -1968,6 +1980,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const addFlag = (kind: keyof typeof flagged, group: number) => {
     flagged[kind] |= group;
     addEffect({ kind, group });
+  };
+  const dropMixed = (effectStart: number, group: number) => {
+    for (let index = effectStart; index < domainEffects.length; index++) {
+      const effect = domainEffects[index];
+      if (effect.kind === "mixed") {
+        domainEffects[index] = { ...effect, group: effect.group & ~group };
+      }
+    }
   };
   const isMissing = (type: ts.Type) =>
     program.options.exactOptionalPropertyTypes === true &&
