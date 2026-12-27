@@ -233,7 +233,7 @@ describe("proves that nothing reads a counter beside a stored time", () => {
 
   it("but not where a copy falls further behind the counter", async () => {
     const source = `${STORE}let seen = 0;
-${THROTTLE}${ADD}export const look = () => {
+${THROTTLE.replace("let last = 0", "let last = Date.now()")}${ADD}export const look = () => {
   seen = store.count;
 };
 ${getInvariant("calls <= 1")}`;
