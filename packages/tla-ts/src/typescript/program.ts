@@ -2481,17 +2481,11 @@ export const createProgram = (
   const run =
     library === defaultLibrary && system.isHost ? getRunProgram(path, loading) : undefined;
   const runFile = run?.getSourceFile(path);
+  const project = getCallerProject(path, library, system);
   const program =
     run !== undefined && runFile?.fileName === path && runFile.text === source
       ? run
-      : createRootsProgram(
-          [path],
-          library.texts === undefined || !system.isHost ? getProject(path, system) : undefined,
-          library,
-          system,
-          { path, text: source },
-          loading,
-        );
+      : createRootsProgram([path], project, library, system, { path, text: source }, loading);
   const checker = program.getTypeChecker();
   const sourceFile = program.getSourceFile(path);
   if (sourceFile === undefined) throw new TlaTypeScriptError(`Can't read ${path}`);
@@ -2500,6 +2494,7 @@ export const createProgram = (
     sourceFiles: program.getSourceFiles().filter((file) => !file.isDeclarationFile),
     checker,
     options: program.getCompilerOptions(),
+    hasNullChecks: (project?.options.strictNullChecks ?? project?.options.strict) !== false,
   };
 };
 
