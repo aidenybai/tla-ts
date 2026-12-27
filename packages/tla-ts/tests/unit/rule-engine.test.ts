@@ -244,6 +244,7 @@ describe("rule engine", () => {
       "const m = [state[0][0] & 1 | 2, state[0]]; emit([[H.lookupMask(m, 1), state[0].includes(8) ? 1 : 0, state[1].includes(state[1][0]) ? 1 : 0], state[1]], false);",
       "const m = H.combineMasks([state[0][0] | 4, state[0].concat([9, 8, 7])], [5, [state[0][1], 6]]); emit([[m[0], m[1].length].concat(m[1]), state[1]], false);",
       "const m = H.fromSequenceMask(state[0]); emit([[m[0], m[1][0]], state[1]], m[1] === state[0]);",
+      "const v = state[0], n = H.fromSequence(v.concat(v).concat(v).concat(v).concat(v)); emit([n[0].concat(H.fromSequence([])[0]), state[1]], n[1].length === n[0].length);",
       "const m = H.fromSequence(state[0]); emit([m[0], state[1]], m[1] === state[0]);",
       "const m = H.toSequence([[1, 2, 3], state[0]]); emit([m, state[1]], m === state[0]);",
       "const m = H.toSequence(H.fromSequence(state[0])); emit([m, state[1]], m === state[0]);",

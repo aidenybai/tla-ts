@@ -1291,6 +1291,11 @@ export const getFullOrbits = (preimages: Int32Array[]): Orbits | undefined => {
   return { atoms, starts, order: new Int32Array(atoms.length), images, first: 0 };
 };
 
+const SHORT_SEQUENCE = 16;
+const SEQUENCE_KEYS = Array.from({ length: SHORT_SEQUENCE }, (_keys, last) =>
+  Array.from({ length: last + 1 }, (_key, index): Plain => index + 1),
+);
+
 export const HELPERS = {
   hashWords,
   hashBytes,
@@ -1680,9 +1685,11 @@ export const HELPERS = {
     if (map[0] === HELPERS.range(1, map[1].length)) return map[1];
     throw DEOPT;
   },
+  sequenceKeys: SEQUENCE_KEYS,
   fromSequence: (values: Plain[]) => {
     if (values.length > activeGetMaximumSetSize()) throw DEOPT;
-    return [values.map((_value, index) => index + 1), values];
+    const keys = SEQUENCE_KEYS[values.length - 1] ?? values.map((_value, index) => index + 1);
+    return [keys, values];
   },
   fromSequenceMask: (values: Plain[]) => [HELPERS.range(1, values.length), values],
   functions: (elements: Plain[], low: number, high: number) => {

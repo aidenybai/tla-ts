@@ -248,7 +248,7 @@ const RECORD_HELPERS = new Set([
   "getFirstId",
   "compareMasks",
 ]);
-const FIXED_TABLES = new Set(["fast2", "fast3", "EMPTY"]);
+const FIXED_TABLES = new Set(["sequenceKeys", "fast2", "fast3", "EMPTY"]);
 const MAXIMUM_SHAPE_DEPTH = 8;
 const THROWING_HELPERS = new Set(["deopt", "fnWide"]);
 const BOOLEAN_HELPERS = new Set([

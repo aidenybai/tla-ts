@@ -146,7 +146,7 @@ const HELPER_CODE = new Map([
   ],
   [
     "fromSequence",
-    "(values) => { if (values.length > H.maximumSetSize()) H.deopt(); const keys = []; for (let index = 1; index <= values.length; index++) keys.push(index); return [keys, values]; }",
+    "(values) => { if (values.length > H.maximumSetSize()) H.deopt(); if (values.length > 0 && values.length <= H.sequenceKeys.length) return [H.sequenceKeys[values.length - 1], values]; const keys = []; for (let index = 1; index <= values.length; index++) keys.push(index); return [keys, values]; }",
   ],
   [
     "toSequence",
