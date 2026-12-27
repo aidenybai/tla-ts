@@ -58,14 +58,15 @@ const WINDOW_PER_WORKER = 16;
 
 const PAUSE_PER_LOSS = 16;
 
-export const createHandoffPace = (window: number, workers: number) => {
+export const createHandoffPace = (window: number, leastWaiting: number) => {
   let isAnswered = false;
   let measuredStates = 0;
   let waitingTime = 0;
   let expansionTime = 0;
   let pausedUntil = 0;
   return {
-    isDue: (now: number, waitingStates: number) => waitingStates >= workers && now >= pausedUntil,
+    isDue: (now: number, waitingStates: number) =>
+      waitingStates >= leastWaiting && now >= pausedUntil,
     add: (now: number, waited: number, expanded: number | undefined) => {
       if (!isAnswered) {
         isAnswered = expanded !== undefined;
@@ -246,6 +247,7 @@ export interface SuccessorLaunch {
     states: readonly Value[][],
     levels: readonly number[],
     first: number,
+    leastWaiting: number,
   ) => SuccessorWorkers;
   stop: () => void;
 }
@@ -297,7 +299,7 @@ const launchSuccessorWorkers = (
     void supervisor.terminate();
   };
   return {
-    start: (startup, seeds, states, levels, first) => {
+    start: (startup, seeds, states, levels, first, leastWaiting) => {
       const message: WorkerStartup = {
         ...startup,
         strings: getRankedStrings(),
@@ -314,6 +316,7 @@ const launchSuccessorWorkers = (
         states,
         levels,
         first,
+        leastWaiting,
       );
     },
     stop,
@@ -335,6 +338,7 @@ const startSuccessorWorkers = (
   states: readonly Value[][],
   levels: readonly number[],
   first: number,
+  leastWaiting: number,
 ): SuccessorWorkers => {
   const control = launched.control;
   const window = launched.window;
@@ -350,7 +354,7 @@ const startSuccessorWorkers = (
   let rankedCount = getRankedCount();
   let flags = getValueFlags();
   let isStopped = false;
-  const pace = createHandoffPace(window, count);
+  const pace = createHandoffPace(window, leastWaiting);
   const publish = (index: number, limit: number) => {
     const from = Math.max(published, index);
     const end = Math.min(states.length, limit);

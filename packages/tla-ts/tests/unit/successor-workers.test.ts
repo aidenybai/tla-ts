@@ -734,9 +734,12 @@ describe("the states a search hands to its workers", () => {
     for (const state of states) pace.add(now, state[0], state[1]);
   };
 
-  it("are none while fewer states wait than there are workers", () => {
-    const pace = createHandoffPace(2, 4);
-    expect([3, 4].map((waitingStates) => pace.isDue(0, waitingStates))).toEqual([false, true]);
+  it.each([2, 4])("are none while fewer than %i states wait, where that is the least", (least) => {
+    const pace = createHandoffPace(2, least);
+    expect([least - 1, least].map((waitingStates) => pace.isDue(0, waitingStates))).toEqual([
+      false,
+      true,
+    ]);
   });
 
   it("go on while the search waits for less time than the workers need", () => {

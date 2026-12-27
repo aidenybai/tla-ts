@@ -434,6 +434,21 @@ export const show = () => {
   });
 });
 
+it.each([
+  [1, []],
+  [2, [2]],
+  [3, [3, 2]],
+])("offers the %i states of a proof to 4 workers while two wait", async (size, waiting) => {
+  const source = `${STORE}${ADD}let mode = 0;
+export const turn = () => {
+  if (mode < ${size - 1}) mode++;
+};
+`;
+  const result = await checkEarly(source, "default", { workers: 4 });
+  expect(result).toMatchObject({ status: "success", counter: { name: "store.count" } });
+  expect(result.offers.at(-1)).toEqual(waiting);
+});
+
 it("finds the same deadlock as a search without a proof", async () => {
   const source = `${STORE}let mode = 0;
 export const add = () => {
