@@ -3033,11 +3033,11 @@ export const measure = (box: Box) => {
     it("follows a function that its module exports as the default", () => {
       expect(
         getSites(
-          { "test/choose.ts": 'import choose from "../lib.ts";\nchoose("a");\n' },
+          { "test/choose.ts": 'import choose, { add } from "../lib.ts";\nadd(1);\nchoose("a");\n' },
           "",
           "export default function pick(value: any) {\n  return typeof value;\n}\n",
         ),
-      ).toBe("test/choose.ts:2");
+      ).toBe("test/choose.ts:3");
     });
 
     it("leaves out a call that no file naming the module loads", () => {
