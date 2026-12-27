@@ -8847,7 +8847,9 @@ const findKeyIndexLikeTlc = (
     if (typeof argument === "object") compareWithItself(argument, true);
     return identical;
   }
-  return computeLikeTlcOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument);
+  return getChargedSet(argument) === undefined
+    ? computeLikeTlcOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument)
+    : findKeyLikeTlc(functionValue, argument);
 };
 
 // Where isElementOf(key, getDomain(f)) and then applyFunction(f, key) find key, by the same comparisons made once, or undefined where only they decide it like TLC.
