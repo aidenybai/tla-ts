@@ -2520,7 +2520,7 @@ export const createCallerProgram = (source: string, path: string, callers: reado
 };
 
 const IMPORTED_NAME =
-  /\b(from|import|require|module|path|types)(?:[\s(=]|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*(["'`])([^"'`\n]+)\2/g;
+  /\b(from|import|require|module|path|types)(?:[\s(=]|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*\n)*(["'`])([^"'`\n]+)\2/g;
 
 export interface ImportSearch {
   entry: string;

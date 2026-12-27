@@ -392,7 +392,7 @@ describe("a check of a program in a tsconfig.json project", () => {
             "app/start.ts": getStart('import { choose } from "./names";\nchoose("a");'),
             "app/names.d.ts": 'export { pick as choose } from "./lib.ts";\n',
           }),
-        ).toBe("app/start.ts:3");
+        ).toBe("start.ts:3");
       });
 
       const getConfig = (paths: Record<string, string[]>, references: string[]) =>

@@ -393,6 +393,9 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
     search.targets.map((target) => (targets.includes(target) ? findSites(loaded, target) : []));
   const isMentioning = (file: ProgramText, names: ReadonlySet<string>) =>
     [...names].some((name) => file.text.includes(name));
+  const callers = files.filter(
+    (file) => file.isMentioningModule && isMentioning(file, search.names),
+  );
   const findNarrowly = (): CallSite[][] | undefined => {
     const names = new Set(targets.flatMap((target) => [...target.names]));
     if (
@@ -403,7 +406,12 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
     )
       return undefined;
     const listed = new Set(files.map((file) => system.realpath(file.path)));
-    const reached = followImports({ entry: path, files, library: search.library, system });
+    const reached = followImports({
+      entry: path,
+      files: callers,
+      library: search.library,
+      system,
+    });
     const isUnlistedCaller = (realFile: string, given: ProgramText) => {
       if (listed.has(realFile) || realFile === realPath || !isMentioning(given, names))
         return false;
@@ -454,11 +462,6 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
   };
   return (
     findNarrowly() ??
-    findAll(
-      load(
-        files.filter((file) => file.isMentioningModule && isMentioning(file, search.names)),
-        (file) => isCalling(file, search.names, isDefaultExported),
-      ),
-    )
+    findAll(load(callers, (file) => isCalling(file, search.names, isDefaultExported)))
   );
 };

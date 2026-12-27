@@ -2907,13 +2907,17 @@ export const measure = (box: Box) => {
   });
 
   describe("finds the literal calls of one untyped export among typed ones", () => {
-    const getSites = (files: Record<string, string>, own = "") => {
+    const getSites = (
+      files: Record<string, string>,
+      own = "",
+      pick = "export const pick = (value: any) => typeof value;\n",
+    ) => {
       const directory = copyFixtures("passing");
       mkdirSync(join(directory, "test"));
       writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
       writeFileSync(
         join(directory, "lib.ts"),
-        `export const pick = (value: any) => typeof value;\nexport const add = (left: number) => left + 1;\n${own}`,
+        `${pick}export const add = (left: number) => left + 1;\n${own}`,
       );
       for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
       const result = runCli(directory, ["lib.ts"]);
@@ -3024,6 +3028,30 @@ export const measure = (box: Box) => {
           "test/start.ts": 'import { add } from "../lib.ts";\nimport "./pick.ts";\nadd(1);\n',
         }),
       ).toBe("test/pick.ts:2");
+    });
+
+    it("follows a function that its module exports as the default", () => {
+      expect(
+        getSites(
+          { "test/choose.ts": 'import choose from "../lib.ts";\nchoose("a");\n' },
+          "",
+          "export default function pick(value: any) {\n  return typeof value;\n}\n",
+        ),
+      ).toBe("test/choose.ts:2");
+    });
+
+    it("leaves out a call that no file naming the module loads", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        "export const pick = (value: any) => typeof value;\nexport const add = (left: number) => left + 1;\n",
+      );
+      writeFileSync(join(directory, "again.ts"), 'export * from "./lib.ts";\n');
+      writeFileSync(join(directory, "pick.ts"), 'import { pick } from "./again.ts";\npick("a");\n');
+      expect(runCli(directory, ["lib.ts"]).stdout).toContain(
+        "tla-ts calls no pick: its parameter value is any, whose values tla-ts can't list\n",
+      );
     });
 
     it("lists the files in the order in which the whole package loads them", () => {
