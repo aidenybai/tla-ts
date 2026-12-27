@@ -507,6 +507,14 @@ export const createSuspendingCode = (
   };
 
   return {
+    getAsyncBody: (key: string): Fragment | null => {
+      const definition = getTlaDefinition(natives.program, key);
+      const isAsyncCode =
+        definition?.kind === "Operator" &&
+        definition.body.kind === "Let" &&
+        definition.body.definitions[0].name === "cap";
+      return isAsyncCode ? getFragment(key.replace(/^Code/, "AsyncBody")) : null;
+    },
     getBody: (body: Value): Fragment | null => {
       const id = getNumber(getFieldOf(body, FIELDS.code));
       const found = bodies.get(id);
