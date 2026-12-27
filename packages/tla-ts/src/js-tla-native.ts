@@ -609,6 +609,7 @@ const createJsTlaProgramOperators = (
       evaluateBinary: undefined,
       isReplacedBodyAnalyzed: true,
     },
+    createTaskRun("OrderRunFrom", 2, callReplaced),
     define("StringUnits", 1, (args) => {
       const text = args[0];
       if (typeof text !== "string") return undefined;
@@ -2812,6 +2813,22 @@ const LEFT_TASKS = new Map<Value | undefined, LeftTask>([
   ["waiters", "waiters"],
 ]);
 
+const createTaskRun = (name: string, arity: number, callReplaced: CallReplaced): Builtin => ({
+  kind: "Builtin",
+  name,
+  arity,
+  evaluate: (args, context) => {
+    const runtime = context?.environment.runtime;
+    for (const task of getTuple(getField(args[0], FIELDS.tasks)) ?? []) {
+      if (runtime !== undefined) runtime.leftTask ??= LEFT_TASKS.get(getField(task, FIELDS.kind));
+    }
+    return callReplaced(name, args, context);
+  },
+  evaluateUnary: undefined,
+  evaluateBinary: undefined,
+  isReplacedBodyAnalyzed: true,
+});
+
 const createBudgetOperators = (callReplaced: CallReplaced, maxHeapObjects: number): Builtin[] => {
   const define = createDefine(callReplaced);
   const checkBudget = (args: Value[]) => {
@@ -2873,22 +2890,7 @@ const createEsRuntimeOperators = (
     define("OrdinaryGetOwnProperty", 2, (args, context) =>
       getOwnDescriptor(getValue(args[0]), getValue(args[1]), getConstant(context, "Absent")),
     ),
-    {
-      kind: "Builtin",
-      name: "RunTasks",
-      arity: 1,
-      evaluate: (args, context) => {
-        const runtime = context?.environment.runtime;
-        for (const task of getTuple(getField(args[0], FIELDS.tasks)) ?? []) {
-          if (runtime !== undefined)
-            runtime.leftTask ??= LEFT_TASKS.get(getField(task, FIELDS.kind));
-        }
-        return callReplaced("RunTasks", args, context);
-      },
-      evaluateUnary: undefined,
-      evaluateBinary: undefined,
-      isReplacedBodyAnalyzed: true,
-    },
+    createTaskRun("RunTasks", 1, callReplaced),
     define("UnhandledRejection", 1, (args, context) => {
       const state = getValue(args[0]);
       const objects = getField(state, FIELDS.objs);
