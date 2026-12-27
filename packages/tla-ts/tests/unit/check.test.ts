@@ -13796,6 +13796,23 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "|||||line 5, col 78 to line 5, col 85 of module M: 1",
       ],
     ],
+    [
+      "a union with an empty set",
+      "x' = Cardinality({w \\in {<<1, 2>>, [i \\in {1, 3} |-> i]} : TRUE} \\cup {})",
+      [
+        "line 5, col 9 to line 5, col 81 of module M: 2",
+        "|line 5, col 14 to line 5, col 81 of module M: 2",
+        "||line 5, col 26 to line 5, col 80 of module M: 2",
+        "|||line 5, col 26 to line 5, col 72 of module M: 2",
+        "||||line 5, col 68 to line 5, col 71 of module M: 4",
+        "||||line 5, col 33 to line 5, col 64 of module M: 2:6",
+        "|||||line 5, col 34 to line 5, col 41 of module M: 2:8",
+        "|||||line 5, col 44 to line 5, col 63 of module M: 2:4",
+        "||||||line 5, col 62 to line 5, col 62 of module M: 4",
+        "||||||line 5, col 51 to line 5, col 56 of module M: 2:6",
+        "|||line 5, col 79 to line 5, col 80 of module M: 2:2",
+      ],
+    ],
   ])(
     "charges a filter's set as TLC's enumerator draws it under -coverage, for %s",
     async (_site, next, expected) => {
