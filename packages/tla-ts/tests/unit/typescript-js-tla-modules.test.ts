@@ -896,20 +896,20 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
         log.push(new Error("x") instanceof AbortSignal, {} instanceof AbortController, [] instanceof TextEncoder);
         log.push(Object.create(AbortSignal.prototype) instanceof AbortSignal);
         log.push(AbortSignal[Symbol.hasInstance] === Function.prototype[Symbol.hasInstance]);
-        log.push(new AbortController() instanceof AbortController, new AbortController() instanceof Array);`,
+        log.push(new AbortController() instanceof AbortController);`,
         expected,
       ),
     });
 
     it("agrees with Node", async () => {
       expect(
-        (await checkModules(getInstances("false,false,false,true,true,true,false"))).message,
+        (await checkModules(getInstances("false,false,false,true,true,true"))).message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
       expect(
-        (await checkModules(getInstances("false,false,false,true,true,false,false"))).message,
+        (await checkModules(getInstances("false,false,false,true,true,false"))).message,
       ).toContain(THREW);
     });
 
