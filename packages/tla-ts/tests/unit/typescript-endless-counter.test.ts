@@ -34,6 +34,14 @@ const ADD = `export const add = () => {
   store.count++;
 };
 `;
+const getStart = (start: string, step: string) => `class Store {
+  count = ${start};
+}
+const store = new Store();
+export const add = () => {
+  store.count${step};
+};
+`;
 const getTimer = (
   delay: string,
 ) => `${STORE}${ADD}let timer: ReturnType<typeof setTimeout> | undefined;
@@ -85,6 +93,33 @@ describe("proves that nothing reads a counter", () => {
       counter: { name: "store.count", isCountingUp },
     });
     expect(result.queued).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["1073741823", "++", true],
+    ["2147483640", "++", true],
+    ["2147483647", "++", true],
+    ["3000000000", "++", true],
+    ["9007199254240988", "++", true],
+    ["-1073741823", "--", false],
+    ["-3000000000", "--", false],
+    ["-3000000000", "++", true],
+  ])("of a number that starts at %s and takes %s", async (start, step, isCountingUp) => {
+    expect(await checkEarly(getStart(start, step))).toMatchObject({
+      status: "success",
+      queued: 1,
+      counter: { name: "store.count", isCountingUp },
+    });
+  });
+
+  it("of a number that has passed 2^31 when the proof starts", async () => {
+    const source = `${getStart("2147483640", "++;\n  if (turns < 12) turns++")}let turns = 0;\n`;
+    const result = await checkEarly(source);
+    expect(result).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+    expect(result.distinct).toBeGreaterThan(12);
   });
 
   it("beside a read that doesn't depend on its value", async () => {
@@ -818,9 +853,9 @@ export const isExact = () => store.count + 1 - 1 === store.count;
 `;
 
 describe.each(["on", "off"] as const)(
-  "takes only an integer below 2^30 as the counter, with native steps %s",
+  "takes only an integer as the counter, with native steps %s",
   (mode) => {
-    it.each(["0.5", "-0", "NaN", "Infinity", "-Infinity", "2 ** 30"])(
+    it.each(["0.5", "-0", "NaN", "Infinity", "-Infinity"])(
       "and not %s, before or after the change",
       async (value) => {
         const getSwitch = (start: string, end: string) => `class Store {
@@ -855,6 +890,19 @@ ${ADD}`;
 );
 
 describe("doesn't start or finish a proof", () => {
+  it("where ++ stops changing the number", async () => {
+    expect(await checkEarly(getStart("9007199254740989", "++"))).toMatchObject({
+      status: "success",
+      distinct: 4,
+      queued: 0,
+      counter: undefined,
+    });
+  });
+
+  it("where a number comes within 500,000 of 2^53", async () => {
+    expect(await checkEarly(getStart("9007199254240990", "++"))).toMatchObject(OVER_LIMIT);
+  });
+
   it.each([
     ["a fraction that passes 4096", "4056.1", "1", 40],
     ["a number that passes 2^53 by 1", "2 ** 53 - 40", "1", 41],
@@ -867,8 +915,12 @@ describe("doesn't start or finish a proof", () => {
     expect(getCounts(await checkEarly(source))).toEqual(getCounts(expected));
   });
 
-  it("where a number that starts at 0 will pass 2^53", async () => {
-    expect(await checkEarly(getRounded("0", "2 ** 29"))).toMatchObject(OVER_LIMIT);
+  it.each([
+    ["0", "2 ** 29"],
+    ["0", "2 ** 30"],
+    ["2 ** 53 - 600_000", "1"],
+  ])("where a number that starts at %s will pass 2^53 in steps of %s", async (start, step) => {
+    expect(await checkEarly(getRounded(start, step))).toMatchObject(OVER_LIMIT);
   });
 
   it.each([
