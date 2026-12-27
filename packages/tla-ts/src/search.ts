@@ -308,7 +308,7 @@ interface Properties {
 
 const START: SourceLocation = { line: 0, column: 0 };
 
-const createIdentifier = (name: string): Expression => ({
+export const createIdentifier = (name: string): Expression => ({
   kind: "Identifier",
   name,
   location: START,
