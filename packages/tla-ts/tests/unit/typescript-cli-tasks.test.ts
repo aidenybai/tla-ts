@@ -105,7 +105,7 @@ describe("names each function once", () => {
     const checked = check(
       `export const store = { count: 0, isDone: false };
 const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
-export const add = (step: 1 | 2 | 3) => {
+export const add = (step: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8) => {
   store.count = (store.count + step) % 2000;
 };
 export const finish = () => {
