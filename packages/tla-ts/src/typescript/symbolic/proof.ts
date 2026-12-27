@@ -499,6 +499,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     terms = new Map();
     records = new Map();
     infinite = [];
+    heap.copied.clear();
     const shapes = createShapes(heap, snapshots, {
       isListed,
       list,
@@ -922,6 +923,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       let round = 0;
       for (;;) {
         const frozenCount = heap.frozen.size;
+        const copiedCount = heap.copied.size;
         const memberCount = countMembers(places);
         let isWider = false;
         const runs = new Map<ProgramFunction, Path[]>();
@@ -932,7 +934,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           if (widened.isWider) isWider = true;
           followNews(widened.news);
         }
-        if (!isWider && heap.frozen.size === frozenCount) return runs;
+        if (!isWider && heap.frozen.size === frozenCount && heap.copied.size === copiedCount) {
+          return runs;
+        }
         if (countMembers(places) === memberCount) round++;
         if (round === MOST_ROUNDS) {
           throw new TlaTypeScriptError(
@@ -972,6 +976,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const knownListed = [...listed].map((paths) => [paths[0], new Set(paths[1])] as const);
     const knownFrozen = [...heap.frozen];
     const knownWritten = [...heap.written];
+    const knownCopied = [...heap.copied];
     joined = [...(joined ?? []), ...cells];
     try {
       return solve();
@@ -984,6 +989,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       for (const object of knownFrozen) heap.frozen.add(object);
       heap.written.clear();
       for (const object of knownWritten) heap.written.add(object);
+      heap.copied.clear();
+      for (const object of knownCopied) heap.copied.add(object);
       return undefined;
     }
   };
@@ -1008,7 +1015,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     );
   }
   for (const cell of [...places.map((place) => place.cell), ...proof.parts]) {
-    if ("object" in cell && shapes.copied.has(cell.object)) {
+    if ("object" in cell && heap.copied.has(cell.object)) {
       throw heap.refuse(
         `a write to ${getCellName(cell)} of an object that an action also replaces: do one of them`,
       );
