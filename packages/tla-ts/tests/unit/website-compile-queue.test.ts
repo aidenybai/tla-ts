@@ -62,7 +62,7 @@ const answer = (request: CompileRequest) =>
       ...request,
       kind: "compiled",
       compilation: { source: request.source, tla: "", sourceMarks: [], outputMarks: [] },
-      tla: { code: "", lines: [] },
+      tlaTokens: {},
     },
   });
 
