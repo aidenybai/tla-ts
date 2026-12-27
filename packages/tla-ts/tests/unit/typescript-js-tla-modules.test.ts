@@ -5250,12 +5250,104 @@ if (index !== -1 || log.length !== expected.length) throw new Error(index + ": "
     const result = await checkEntry(files, "main.js");
     expect([result.node, result.message]).toEqual([0, undefined]);
   });
+});
 
-  it("stops at URL beside it", async () => {
-    const result = await checkModules({
-      "main.js": 'if (new URLSearchParams("a=1").get("a") === "1") new URL("https://example.org");',
-    });
-    expect(result.message).toContain("tla-ts can't run the host's URL, which JS.tla leaves out");
+describe("runs Node's URL", () => {
+  const RUN = `const log = [];
+const run = (use) => {
+  try {
+    const result = use();
+    log.push(typeof result === "string" ? result : JSON.stringify(result));
+  } catch (error) {
+    log.push([error.name, error.code, error.message, Object.keys(error), error.input, error.base].join("~"));
+  }
+};
+const NAMES = ["href", "origin", "protocol", "username", "password", "host", "hostname", "port", "pathname", "search", "hash"];
+const read = (value) => [...NAMES.map((name) => value[name]), [...value.searchParams].join("|"), String(value)];
+`;
+  const PARTS = `for (const [text, base] of [["https://u%20x:p@Example.com:8080/a/./b/../c?x=1&y=2+3#h i"], ["../b?q", "http://h:80/a/c/d"], ["//h2\\\\p", "ws://h/a"], ["file:c:/x", "file:///d:/y"], ["#f", "data:text,a b"], ["blob:https://a:1/x"], ["blob:ftp://a/x"], ["http://0x7f.1/"], ["http://[1:0:0:2::]:81"], ["http://xn--a/"], ["a:/..//b"], ["/x"], ["/x", "y"], ["http://a b"], ["http://h:65536"], ["\\t http://h/\\n\u00e9 "]])
+  run(() => [read(base === undefined ? new URL(text) : new URL(text, base)), URL.canParse(text, base), URL.parse(text, base)]);
+for (const [name, value] of [["protocol", "http"], ["protocol", "ftp:x"], ["protocol", "mailto"], ["host", "z:9"], ["hostname", "z:9"], ["hostname", "[::1]"], ["port", "443"], ["port", "9x"], ["port", ""], ["username", "a:b"], ["password", ""], ["pathname", "/x/../\u00e9?"], ["search", "k=v w"], ["search", ""], ["hash", "#"], ["hash", "z"], ["href", "zz"], ["href", "b:c"]])
+  run(() => {
+    const url = new URL("https://u:p@h:8/a?x=1#y");
+    const params = url.searchParams;
+    url[name] = value;
+    return [read(url), String(params), params === url.searchParams];
+  });
+run(() => {
+  const url = new URL("http://h/?a=1&a=2&b=%zz");
+  const texts = [];
+  url.searchParams.delete("a");
+  texts.push(url.href);
+  url.searchParams.delete("b");
+  texts.push(url.href, url.search);
+  url.searchParams.append("c", "\\ud800");
+  url.hash = "d";
+  return [...texts, url];
+});
+`;
+  const MEMBERS = `for (const owner of [URL, URL.prototype])
+  for (const name of Reflect.ownKeys(owner)) {
+    const descriptor = Object.getOwnPropertyDescriptor(owner, name);
+    const member = descriptor.value ?? descriptor.get;
+    log.push([String(name), descriptor.enumerable, descriptor.configurable, descriptor.writable, descriptor.set?.name, member.name, member.length].join());
+  }
+const global = Object.getOwnPropertyDescriptor(globalThis, "URL");
+run(() => [global.writable, global.enumerable, global.configurable, url.URL === URL, Object.keys(new URL("a:b"))]);
+class Page extends URL { extra = 1; get first() { return this.searchParams.get("a"); } }
+run(() => [new Page("http://h/?a=1").first, Object.keys(new Page("a:b")), new Page("a:b") instanceof URL, new URL(new Page("http://h/")).href]);
+run(() => new URL());
+run(() => URL.canParse());
+run(() => URL.parse());
+for (const value of [new URL("a:b"), { in: new URL("a:b") }])
+  try { structuredClone(value); } catch (error) { log.push([error.name, error.message, error.code].join("~")); }
+for (const value of [new URL("https://u:p@h:81/p?q=1#z"), { a: [new URL("a:b")] }, new Page("http://h/"), { a: { b: new URL("a:b") } }]) run(() => inspect(value, { depth: 1 }));
+run(() => inspect(new URL("a:b"), { customInspect: false }));
+`;
+  const FILES = `for (const path of ["/a b/c#d?e%", "/a/../b\\\\c/", "/\u00e9~|^[]\\n\\t", "C:\\\\a b\\\\c", "\\\\\\\\server\\\\share\\\\x y", "\\\\\\\\server"])
+  for (const windows of [false, true]) run(() => (windows || path[0] === "/" ? url.pathToFileURL(path, { windows }).href : ""));
+for (const text of ["file:///a%20b/%C3%A9", "file:///a%2Fb", "file://host/a", "http://a/b", "file:///C:/a%5Cb", "file:///C:/a/b", "x", 1])
+  for (const windows of [false, true]) run(() => url.fileURLToPath(text, { windows }));
+run(() => url.fileURLToPath(new URL("file:///q?x#y")));
+run(() => url.urlToHttpOptions(new URL("http://u%20x:p@[::1]:81/a/b?c#d")));
+run(() => url.urlToHttpOptions(1));
+for (const domain of ["EX%41MPLE.com", "xn--invalid.com", "a b", "", "1.2.3"]) run(() => url.domainToASCII(domain));
+run(() => url.domainToUnicode("Example.COM"));
+run(() => url.domainToASCII());
+`;
+  it.each([
+    ["parts and setters", PARTS],
+    ["members and text in util.inspect", MEMBERS],
+    ["file paths and domains", FILES],
+  ])("gives Node's answers and errors for its %s", async (_name, uses) => {
+    const log: unknown = new Function("url", "inspect", `${RUN}${uses}return log;`)(
+      process.getBuiltinModule("node:url"),
+      process.getBuiltinModule("node:util").inspect,
+    );
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": `import url from "node:url";
+import { inspect } from "node:util";
+${RUN}${uses}const expected = ${JSON.stringify(log)};
+const index = expected.findIndex((text, position) => text !== log[position]);
+if (index !== -1 || log.length !== expected.length) throw new Error(index + ": " + log[index]);`,
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each([
+    ['new URL("https://\u00e9.com/")', "Node's URL with a non-ASCII host"],
+    ['new URL("https://%C3%A9.com/")', "Node's URL with a non-ASCII host"],
+    [
+      'new URL("a:b").host = "\u00e9"; new URL("http://a").host = "\u00e9"',
+      "Node's URL with a non-ASCII host",
+    ],
+    ['url.domainToUnicode("xn--9ca.com")', "Node's url.domainToUnicode of an xn-- name"],
+    ["URL.createObjectURL(1)", "Node's URL.createObjectURL"],
+  ])("stops at %s", async (source, stop) => {
+    const result = await checkModules({ "main.js": `import url from "node:url";\n${source}` });
+    expect(result.message).toContain(`tla-ts can't run ${stop}, which it doesn't model yet`);
   });
 });
 

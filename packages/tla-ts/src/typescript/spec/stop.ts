@@ -73,6 +73,12 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
     pattern: /^tla-ts can't run the host's URLSearchParams, which JS\.tla leaves out$/,
   },
   {
+    library: "url",
+    firstMinor: 8,
+    pattern:
+      /^tla-ts can't run (?:the host's URL, which JS\.tla leaves out|Node's url\.(?:domainTo(?:ASCII|Unicode)|fileURLToPath|pathToFileURL|urlToHttpOptions), which it doesn't model yet)$/,
+  },
+  {
     library: "crypto",
     firstMinor: 11,
     pattern:
