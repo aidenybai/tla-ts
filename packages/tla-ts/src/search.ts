@@ -57,6 +57,7 @@ import {
   TlaWarningAsError,
   UNEXPECTED_EXCEPTION,
   formatRange,
+  toProgramError,
 } from "./errors";
 import {
   evaluate,
@@ -1388,8 +1389,9 @@ const getConstantFailure = (check: (context: Context) => boolean, environment: E
       ? undefined
       : { message: undefined };
   } catch (error) {
-    if (error instanceof TlaEvaluationError) return { message: error.message };
-    throw error;
+    const failure = toProgramError(error, environment.runtimeModules);
+    if (failure instanceof TlaEvaluationError) return { message: failure.message };
+    throw failure;
   }
 };
 
@@ -2143,9 +2145,10 @@ export const createSearch = (
       return record === undefined ? undefined : setAliasName(record, alias);
     } catch (error) {
       if (!(error instanceof TlaConfigError || error instanceof TlaEvaluationError)) throw error;
+      const failure = toProgramError(error, environment.runtimeModules);
       return {
         ...toRecord(state),
-        [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, runtime.isTool),
+        [ALIAS_EVAL_ERROR]: formatNestedMessage(failure.message, runtime.isTool),
       };
     }
   };

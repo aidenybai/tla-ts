@@ -19,6 +19,7 @@ import {
   TlaModuleError,
   TlaStackOverflowError,
   TlaTooManyStatesError,
+  toProgramError,
 } from "./errors";
 import { isComplete, type State } from "./evaluate";
 import { describeNode } from "./describe-expression";
@@ -556,7 +557,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const initialStates: TraceNode[] = [];
   // Deviation from TLC: Simulator#simulate reads the aril after the initial states, so its summary of one that fails says "aril 0" under any -aril.
   const reportInitialException = (error: unknown, state: Value[] | undefined) => {
-    const failure = toEvaluationError(error);
+    const failure = toEvaluationError(toProgramError(error, environment.runtimeModules));
     // Simulator#simulate catches only Exception around the initial states, so TLC#process reports a StackOverflowError alone.
     if (failure instanceof TlaStackOverflowError) {
       reportMessage(MESSAGE_CODE.stackOverflow, failure.message);
@@ -702,7 +703,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         periodicStatus = EXIT_STATUS.assumptionViolation;
       }
     } catch (error) {
-      if (!(error instanceof TlaEvaluationError)) throw error;
+      const periodicError = toProgramError(error, environment.runtimeModules);
+      if (!(periodicError instanceof TlaEvaluationError)) throw periodicError;
       reportReporterDied();
       isReporterDead = true;
       periodicStatus = EXIT_STATUS.error;
@@ -782,8 +784,9 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           return true;
         }
       } catch (error) {
-        if (!(error instanceof TlaHeadedError)) throw error;
-        const text = getFailureMessage(error, true);
+        const headed = toProgramError(error, environment.runtimeModules);
+        if (!(headed instanceof TlaHeadedError)) throw headed;
+        const text = getFailureMessage(headed, true);
         failure = {
           ...toWorkerError(text.code, text.message, node),
           toolMessage: text.toolMessage,
@@ -1002,7 +1005,9 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     return undefined;
   };
   const toException = (error: unknown, node: TraceNode): WorkerError => {
-    const failure = getUncaughtFailure(toEvaluationError(error));
+    const failure = getUncaughtFailure(
+      toEvaluationError(toProgramError(error, environment.runtimeModules)),
+    );
     return {
       kind: "trace",
       code: failure.code,
