@@ -1,10 +1,10 @@
 import type { Bound, Definition, Expression, OperatorDefinition } from "../../ast";
 import { parse } from "../../parser";
 import { printDefinition } from "../../printer";
+import { getBoundNames } from "../../resolve";
 import {
   addNames,
   collectDefinitionReferences,
-  getBoundNames,
   getExpressionReferences,
   mapExpression,
 } from "./proof-expressions";
