@@ -699,6 +699,7 @@ const searchStates = (
                 isLazyValueExpanded: options.isLazyValueExpanded,
                 isViewPrinted: options.isViewPrinted,
                 maxSetSize: options.maxSetSize,
+                maxHeapObjects: options.maxHeapObjects,
                 isTool: options.isTool,
                 traceSpec: options.traceSpec,
                 isSanyReported: options.isSanyReported,
