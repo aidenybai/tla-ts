@@ -243,6 +243,9 @@ describe("rule engine", () => {
       "const m = [state[0][0] & 1 | 2, state[0]]; emit([[H.lookupMask(m, 1), state[0].includes(8) ? 1 : 0, state[1].includes(state[1][0]) ? 1 : 0], state[1]], false);",
       "const m = H.combineMasks([state[0][0] | 4, state[0].concat([9, 8, 7])], [5, [state[0][1], 6]]); emit([[m[0], m[1].length].concat(m[1]), state[1]], false);",
       "const m = H.fromSequenceMask(state[0]); emit([[m[0], m[1][0]], state[1]], m[1] === state[0]);",
+      "const m = H.fromSequence(state[0]); emit([m[0], state[1]], m[1] === state[0]);",
+      "const m = H.toSequence([[1, 2, 3], state[0]]); emit([m, state[1]], m === state[0]);",
+      "const m = H.toSequence(H.fromSequence(state[0])); emit([m, state[1]], m === state[0]);",
       "const m = H.toSequenceMask([H.range(1, state[0].length), state[0]]); emit([m, state[1]], m === state[0]);",
       "const a = state[1]; for (let s = 0; s < (1 << H.selectionCount(a)); s++) emit([state[0], H.subsetOf(a, s)], false);",
       "const T = [3, 1, 2]; let x = 0; for (let i = 0; i < 3; i++) { const y = T[i]; const n = state[0][0] + i; const f = (v) => { x = x + (v ?? H.deopt()); return x; }; f(n); const z = T[i] ?? H.deopt(); x = x * 2 + z + y; } emit([[x], state[1]], false);",
@@ -534,6 +537,14 @@ describe("rule engine", () => {
         expect(runRule(source, [first, second, 9])).toEqual(runCode(source, [first, second, 9]));
       }
     }
+  });
+
+  it("leaves the fast path when a map isn't a sequence", () => {
+    const source =
+      "const m = H.toSequence([[1, state[0]], [7, state[1]]]); emit(m[0], m[1], m.length, false);";
+    expect(runRule(source, [2, 9, 0])).toEqual([[7, 9, 2]]);
+    expect(() => runRule(source, [3, 9, 0])).toThrow();
+    expect(() => runCode(source, [3, 9, 0])).toThrow();
   });
 
   it("compiles a rule that ends in a failure again", () => {

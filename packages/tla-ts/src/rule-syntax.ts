@@ -144,6 +144,14 @@ const HELPER_CODE = new Map([
     "combineMasks",
     "(left, right) => { const keys = left[0] | right[0]; const values = []; for (let rest = keys; rest !== 0; rest &= rest - 1) { const bit = rest & -rest; if ((left[0] & bit) !== 0) values.push(left[1][H.count(left[0] & (bit - 1))]); else values.push(right[1][H.count(right[0] & (bit - 1))]); } return [keys, values]; }",
   ],
+  [
+    "fromSequence",
+    "(values) => { if (values.length > H.maximumSetSize()) H.deopt(); const keys = []; for (let index = 1; index <= values.length; index++) keys.push(index); return [keys, values]; }",
+  ],
+  [
+    "toSequence",
+    "(map) => { for (let index = 0; index < map[0].length; index++) if (map[0][index] !== index + 1) H.deopt(); return map[1]; }",
+  ],
   ["fromSequenceMask", "(values) => [H.range(1, values.length), values]"],
   ["toSequenceMask", "(map) => map[0] === H.range(1, map[1].length) ? map[1] : H.deopt()"],
   ["findMaskKey", "(mask, key) => H.has(mask, key) ? H.count(mask & ((1 << key) - 1)) : -1"],
