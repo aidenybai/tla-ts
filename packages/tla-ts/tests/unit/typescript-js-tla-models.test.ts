@@ -396,6 +396,51 @@ export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
     });
   });
 
+  describe("counts the states of a model that waits with timers/promises as with its own promise", () => {
+    const getSource = (sleep: string, stock: string) => `${sleep}
+let stock = 2;
+let sold = 0;
+let tries = 0;
+const buy = async () => {
+  if (tries >= 4) return;
+  tries++;
+  const seen = stock;
+  await sleep(1);
+  if (seen > 0) {
+    stock = ${stock};
+    sold++;
+  }
+};
+export const buyOne = () => buy();
+export const buyTwo = () => Promise.all([buy(), buy()]);
+export const restart = () => {
+  stock = 2;
+  sold = 0;
+  tries = 0;
+};
+export const isRight = () => sold + stock === 2;
+`;
+    const OWN =
+      "const sleep = (delay: number) => new Promise((resolve) => setTimeout(resolve, delay));";
+    const NODE = 'import { setTimeout as sleep } from "node:timers/promises";';
+    const PROMISIFIED =
+      'import { promisify } from "node:util";\nconst sleep = promisify(setTimeout);';
+
+    it.each([
+      ["timers/promises", NODE],
+      ["util.promisify", PROMISIFIED],
+    ])("with %s", async (_title, sleep) => {
+      const own = getCounts(await checkModel(getSource(OWN, "stock - 1")));
+      expect(own[0]).toBe("success");
+      expectCounts(await checkModel(getSource(sleep, "stock - 1"))).toEqual(own);
+    });
+
+    it("finds a sale that writes a stock it read before the wait", async () => {
+      const result = await checkModel(getSource(NODE, "seen - 1"));
+      expect(result.status).toBe("invariant-violation");
+    });
+  });
+
   describe("counts states that differ only in how often eval or Function ran once", () => {
     const getSource = (code: string, limit: number) =>
       `let calls = 0;\nlet total = 1;\nexport const run = (isEvaluated: boolean) => {\n  if (calls === 3) process.exit();\n  calls += 1;\n  if (isEvaluated) total = ${code};\n};\nexport const holds = () => calls + total < ${limit};\n`;
@@ -10382,6 +10427,33 @@ export const isOpen = () => !isDone;
     });
   });
 
+  describe("stops find and findIndex before an element whose callback overflows the stack", () => {
+    const getSource = (first: number) => `
+      const getDepth = (n: number): number => (n === 0 ? 0 : 1 + getDepth(n + 1));
+      const rows = [{ id: ${first} }, { id: 1 }];
+      let count = 0;
+      export const step = () => {
+        count = 1 - count;
+      };
+      export const isFound = () => rows.find((row) => row.id === 0 || getDepth(row.id) > 0) === rows[0];
+      export const isFirst = () => rows.findIndex((row) => row.id === 0 || getDepth(row.id) > 0) === 0;
+      export const isAbsent = () =>
+        [3, undefined].find((n) => n === undefined) === undefined &&
+        rows.find((row) => row.id === 2) === undefined &&
+        rows.findIndex((row) => row.id === 2) === -1;
+    `;
+
+    it("agrees with Node", async () => {
+      expectCounts(await checkModel(getSource(0))).toEqual(["success", 2, 3]);
+    });
+
+    it("stops at the overflow where no element before it matches", async () => {
+      const result = await checkModel(getSource(1));
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("StackOverflowError");
+    });
+  });
+
   describe("runs ESNative's operators natively, as their TLA+ runs them", () => {
     const source = `
       let count = 0;
@@ -10429,6 +10501,8 @@ PoolCallbacks(c, F(_, _)) ==
   /\ c.type = "larray" => LResults(c.elems, F) = PlainLResults(c.elems, F)
   /\ LEvery(c, F) = PlainLEvery(c, F)
   /\ LSome(c, F) = PlainLSome(c, F)
+  /\ LFind(c, F) = PlainLFind(c, F)
+  /\ LFindIndex(c, F) = PlainLFindIndex(c, F)
   /\ LMap(c, F) = PlainLMap(c, F)
   /\ LFilter(c, F) = PlainLFilter(c, F)
 PoolIntegers == {-IntLimit, 1 - IntLimit, -65537, -65536, -32768, -7, -1, 0, 1, 2, 3, 7, 14, 15, 16, 17, 29, 30, 31, 32, 33, 32767, 32768, 65535, 65536, 536870912, IntLimit - 1}
@@ -10573,6 +10647,66 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
         getAssumption("LSome", ["False", "True", "LBail"], [0, 1], "True"),
         getAssumption("LEvery", ["True", "LBail", "False"], [0, 1], "LBail"),
         getAssumption("LEvery", ["True", "False", "LBail"], [0, 1], "False"),
+      ];
+      const result = await checkModel(
+        source,
+        "spec.ts",
+        "operators",
+        undefined,
+        [...assumptions, ...bails].join("\n"),
+      );
+      expect(result.message).toBeUndefined();
+      expectCounts(result).toEqual(["deadlock", 2, 2]);
+    });
+
+    it("calls find's and findIndex's callback on the elements that Node does", async () => {
+      const falsy: [unknown, string][] = [
+        [false, "False"],
+        [0, "IntV(0)"],
+        [-0, "Num(NegZero)"],
+        [Number.NaN, "Num(NaN)"],
+        ["", "Str(<<>>)"],
+        [null, "Null"],
+        [undefined, "Undefined"],
+      ];
+      const truthy: [unknown, string][] = [
+        [true, "True"],
+        [-1, "IntV(-1)"],
+        [Infinity, "Num(PosInf)"],
+        ["0", "Str(<<48>>)"],
+        [[], "LArray(<<>>)"],
+      ];
+      const getAssumption = (
+        operator: string,
+        elements: string[],
+        indexes: number[],
+        result: string,
+      ) =>
+        `ASSUME /\\ TLCSet(1, <<>>)
+          /\\ ${operator}([type |-> "larray", elems |-> <<${elements.join(", ")}>>], LAMBDA x, i : IF TLCSet(1, Append(TLCGet(1), i.value.i)) THEN x ELSE x) = ${result}
+          /\\ TLCGet(1) = <<${indexes.join(", ")}>>`;
+      const assumptions = [[], falsy, truthy, [...falsy, ...truthy], [...truthy, ...falsy]].flatMap(
+        (elements) => {
+          const texts = elements.map((element) => element[1]);
+          const indexes: number[] = [];
+          const test = (element: [unknown, string], index: number) => {
+            indexes.push(index);
+            return element[0];
+          };
+          const found = elements.find(test)?.[1] ?? "Undefined";
+          const visited = indexes.splice(0);
+          const foundIndex = elements.findIndex(test);
+          return [
+            getAssumption("LFind", texts, visited, found),
+            getAssumption("LFindIndex", texts, indexes, `IntV(${foundIndex})`),
+          ];
+        },
+      );
+      const bails = [
+        getAssumption("LFind", ["False", "LBail", "True"], [0, 1], "LBail"),
+        getAssumption("LFind", ["False", "True", "LBail"], [0, 1], "True"),
+        getAssumption("LFindIndex", ["False", "LBail", "True"], [0, 1], "LBail"),
+        getAssumption("LFindIndex", ["False", "True", "LBail"], [0, 1], "IntV(1)"),
       ];
       const result = await checkModel(
         source,
