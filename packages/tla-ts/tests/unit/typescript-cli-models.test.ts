@@ -3528,6 +3528,24 @@ export const second = (options: Options): number => {
       expect(checks.result.stdout).toContain('"second throws: second"');
     });
 
+    it("marks a field's listed values beside a function that makes only some of its type", () => {
+      const checks = runModel(
+        `export interface Box<T extends "x" | "y"> { readonly value: T; read(key: 1): T }
+export const make = (): Box<"x"> => ({ value: "x", read: () => "x" });
+interface Table<T> { readonly value: T; readonly read: { readonly callback: { readonly 1: T } } }
+export const pick = <T extends "x" | "y">(box: Box<T> | Table<T>): number => {
+  if (typeof box.read === "object") throw new Error("pick");
+  return 0;
+};
+`,
+        '[{ value: "x", read: { callback: { 1: "x" } } }]',
+        "pick",
+      );
+      expect(checks.thrown).toBe('["pick"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"pick throws: pick"');
+    });
+
     it("numbers no name for a function that it doesn't call", () => {
       const checks = runModel(
         `interface Box { readonly kind: string; open(): string }

@@ -165,6 +165,23 @@ export const readShelf = (shelf: Shelf) => shelf.box.value;
     expect(getFields(frame.text)).toEqual(["readBit", "new_Box", "readShelf", "new_Shelf"]);
     expect([...frame.constructors.keys()]).toEqual(["new_Box", "new_Box_1", "new_Shelf"]);
   });
+
+  it("names no constructor as left out that a later pass calls", () => {
+    const notes = frameModel(
+      `interface Wrapped<Value> { readonly value: Value; isWrapped(): boolean }
+interface Part { readonly a: string; name(): string }
+interface Box { readonly kind: string; open(): string }
+const wrap = <Value>(value: Value): Wrapped<Value> => ({ value, isWrapped: () => true });
+export const run = <Value>(wrapped: Wrapped<Value>): Value => wrapped.value;
+export const makePart = (text: "a"): Wrapped<Part> => wrap({ a: text, name: () => text });
+export const fromPart = (part: { a: 1 } | Part): Box => ({ kind: String(part.a), open: () => "box" });
+export const read = (box: Box): number => box.kind.length;
+`,
+      "/project/box.ts",
+    ).notes.join("\n");
+    expect(notes).toContain("Box := fromPart(part)");
+    expect(notes).not.toContain("without fromPart");
+  });
 });
 
 describe("choose a component's props from the largest sample", () => {
