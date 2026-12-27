@@ -501,6 +501,7 @@ export const suspendDefinitions = (
       expression.definitions.some((definition) => isSuspending(definition.body))) ||
     getChildren(expression).some(isSuspending);
   const steps: { name: string; captures: Capture[] }[] = [];
+  let passedCount = 0;
   const resumptions: OperatorDefinition[] = [];
   const waitOn = (
     value: Expression,
@@ -630,12 +631,33 @@ export const suspendDefinitions = (
       resumable.has(expression.operator) &&
       expression.args.slice(0, -1).every((argument) => !isSuspending(argument))
     ) {
-      const last = expression.args.length - 1;
+      const others = expression.args.slice(0, -1);
+      const name = `passed${++passedCount}`;
       return {
-        ...expression,
-        args: expression.args.map((argument, index) =>
-          index === last ? transform(argument, scope) : argument,
-        ),
+        kind: "Let",
+        definitions: [
+          {
+            kind: "Operator",
+            name,
+            params: [],
+            body: transform(expression.args[others.length], scope),
+            isLocal: false,
+            isRecursive: false,
+            location: LOCATION,
+          },
+        ],
+        body: {
+          kind: "If",
+          condition: apply("IsSuspended", [identifier(name)]),
+          consequent: apply("Pass", [
+            identifier(name),
+            { kind: "String", value: expression.operator, location: LOCATION },
+            { kind: "Tuple", elements: others, location: LOCATION },
+          ]),
+          alternative: apply(expression.operator, [...others, identifier(name)]),
+          location: LOCATION,
+        },
+        location: LOCATION,
       };
     }
     if (!STRICT_KINDS.has(expression.kind)) {

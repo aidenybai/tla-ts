@@ -23,6 +23,7 @@ import {
   FIELDS,
   getField,
   isFunctionValue,
+  hasEnumerableDomain,
   type Shape,
 } from "./step-engine/heap";
 import { getObjectClass, getObjectSlots } from "./step-engine/native-heap";
@@ -104,7 +105,7 @@ const getType = (value: Value | undefined) => {
 };
 
 const getList = (value: Value | undefined) =>
-  value === undefined ? undefined : getSequenceElements(value);
+  value !== undefined && hasEnumerableDomain(value) ? getSequenceElements(value) : undefined;
 
 interface Shapes {
   number: Shape;

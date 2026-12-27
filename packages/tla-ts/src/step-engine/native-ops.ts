@@ -83,6 +83,7 @@ import {
   runLoop,
   setCrossingKeyObserver,
   toIterated,
+  passSuspension,
   toObject,
   registerProgramModuleNodeFast,
   type NativePorts,
@@ -1478,14 +1479,7 @@ export const createNativePorts = (program: Program): NativePorts => {
               current = target;
               continue;
             }
-            if (
-              trap !== NONE &&
-              isCallable(trap) &&
-              (current !== receiver ||
-                (trap instanceof NObj &&
-                  heap().getClass(trap.id) === "builtin" &&
-                  getList(getFieldOf(heap().getSlots(trap.id), FIELDS.id))[0] === "Module"))
-            ) {
+            if (trap !== NONE && isCallable(trap)) {
               const result = callFunction(trap, handler, [target, key, receiver]);
               if (result === ABRUPT) return ABRUPT;
               const targetDesc = heap().getOwn(target.id, key);
@@ -2522,6 +2516,13 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   define("GetValue", ["state", "n"], "result", (_state: unknown, reference: NativeValue) =>
     getValue(reference),
+  );
+  define(
+    "Pass",
+    ["result", "raw", "raw"],
+    "result",
+    (_result: Result, step: Value, frameArgs: Value) =>
+      passSuspension(heap().completion, step, frameArgs),
   );
   define("GetValueThen", ["result"], "result", (result: Result) =>
     result === ABRUPT ? ABRUPT : getValue(result),
@@ -4715,6 +4716,13 @@ export const createNativePorts = (program: Program): NativePorts => {
       [STATE, func, thisValue, args, site],
     );
   };
+  const getSloppyThis = (value: NativeValue): NativeValue => {
+    if (value === undefined || value === null) {
+      const globalEnv = getNumber(heap().getField(FIELDS.globalEnv));
+      return fromTla(heap().getEnvironmentField(globalEnv, "this"));
+    }
+    return toObject(crossing("ToObject", ["state", "n"], [STATE, value]));
+  };
   const callFunctionObject = (
     h: NativeHeap,
     func: NObj,
@@ -4763,18 +4771,16 @@ export const createNativePorts = (program: Program): NativePorts => {
           info.bareCtx = context;
         }
       } else {
-        const modeKind = info.modeKind;
-        if (modeKind === 2) {
-          throw new TlaStepEngineFallback("a sloppy function's this");
-        }
-        const isStrictThis = modeKind === 0;
+        const isSloppy = info.modeKind === 2 && !(thisValue instanceof NObj);
+        const isThisBound = info.modeKind !== 1 && !isSloppy;
         const environment = h.allocFunctionEnvironment(
           closure,
           registers.constants.functionEnvironment,
-          isStrictThis,
-          isStrictThis ? thisValue : undefined,
+          isThisBound,
+          isThisBound ? thisValue : undefined,
           func,
         );
+        if (isSloppy) bindThis(environment, getSloppyThis(thisValue));
         context =
           ctxPool.length > 0
             ? ctxPool.pop()!.reset(environment, environment, priv, func, null)
@@ -9476,10 +9482,11 @@ export const createNativePorts = (program: Program): NativePorts => {
           return first instanceof NObj && heap().getClass(first.id) === "error";
         }
         if (hasFormatStack) {
+          if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error") {
+            return NONE;
+          }
           if (method === "setStack") {
-            if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error") {
-              return undefined;
-            }
+            if (hasSharedStack()) return NONE;
             const slots = heap().getSlots(thisValue.id);
             heap().setSlots(
               thisValue.id,
@@ -9488,9 +9495,6 @@ export const createNativePorts = (program: Program): NativePorts => {
             return undefined;
           }
           if (method === "getStack") {
-            if (!(thisValue instanceof NObj) || heap().getClass(thisValue.id) !== "error") {
-              return undefined;
-            }
             const slots = heap().getSlots(thisValue.id);
             const existingStack = getField(slots, FIELD_STACK);
             if (existingStack !== undefined) return fromTla(existingStack);
@@ -10116,9 +10120,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const environment = newFunctionEnvironment(func, slots, newTarget);
     const context = new NCtx(environment, environment, getFieldOf(slots, FIELDS.priv), func, null);
     if (isBase) {
-      const mode = getFieldOf(slots, FIELDS.thisMode);
-      if (mode === "strict") bindThis(environment, thisValue);
-      else if (mode !== "lexical") throw new TlaStepEngineFallback("a sloppy constructor's this");
+      bindThis(environment, thisValue);
       const initialized = initializeInstanceElements(toObject(thisValue), func);
       if (initialized === ABRUPT) {
         enterRealm(callerRealm);
@@ -10736,6 +10738,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return callTla(program, stackTraceLimitKey, [1]);
   };
+  const hasSharedStack = () => lookup(heap().getField(FIELDS.realm), "WebAgent") !== undefined;
   const constructError = (
     func: NObj,
     args: NativeValue[],
@@ -10776,7 +10779,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (getField(task, FIELDS.kind) === "reaction") return NONE;
     const empty = registers.constants.empty;
     const id = heap().allocObject(prototype.value, "error", createRecord([["data", empty]]));
-    if (lookup(heap().getField(FIELDS.realm), "WebAgent") === undefined) {
+    if (!hasSharedStack()) {
       const stack = heap().getSlots(intrinsic("ErrorPrototype").id);
       heap().putOwn(
         id,

@@ -151,12 +151,20 @@ export class NCompletion {
   value: NativeValue;
   target: Value;
   ctx: NativeValue;
+  readonly frames: Value | undefined;
 
-  constructor(type: string, value: NativeValue, target: Value, context: NativeValue = undefined) {
+  constructor(
+    type: string,
+    value: NativeValue,
+    target: Value,
+    context: NativeValue = undefined,
+    frames: Value | undefined = undefined,
+  ) {
     this.type = type;
     this.value = value;
     this.target = target;
     this.ctx = context;
+    this.frames = frames;
   }
 }
 

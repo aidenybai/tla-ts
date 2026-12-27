@@ -2616,7 +2616,7 @@ export const step = (n: 0 | 1) => {
   });
 });
 
-describe("falls back to JS.tla where a try suspends", () => {
+describe("suspends inside a try", () => {
   const shapes = `const log: string[] = [];
 function* numbers() {
   try {
@@ -2649,7 +2649,7 @@ export const step = (n: 0 | 1) => {
   it("agrees with Node and JS.tla", async () => {
     expect(node).toBe(JSON.stringify({ first: 1, all: [1, 2], log: ["numbers", "numbers"] }));
     const native = await checkModel(getSource(String(node)), "differential");
-    expect(native.fallbacks.some((entry) => entry[0] === "native: a suspension")).toBe(true);
+    expect(native.fallbacks.some((entry) => entry[0].includes("suspension"))).toBe(false);
     expect(native.status).toBe("success");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(String(node)), "off")));
   });
@@ -3428,7 +3428,7 @@ describe("finds a rejection that nothing handles after a library's checked call"
 describe("finds a rejection that JS.tla makes in a crossing after a clean settle", () => {
   const source = `let made = 0;
 const late = new Proxy(
-  { value: 0 },
+  new Proxy({ value: 0 }, {}),
   {
     get: (target, key) => {
       Promise.reject(new Error("late: " + made));
@@ -5010,7 +5010,6 @@ export const step = (n: 0 | 1) => {
     ["native: Resume2@ProgramCode: a fragment of no state", 1],
     ["native: Statements5@ProgramCode: a stale result", 1],
     ["native: Resume4@ProgramCode: a fragment of no state", 1],
-    ["native: a suspension", 6],
   ];
 
   it("agrees with Node and JS.tla and compiles the script that declares both functions", async () => {
@@ -5312,10 +5311,115 @@ const result = [
   });
 });
 
+describe("carries a suspension through native code", () => {
+  const source = `const log: string[] = [];
+const later = (value: number) => Promise.resolve(value);
+async function* counts() {
+  try {
+    for (let index = 0; index < 2; index++) yield await later(index);
+  } finally {
+    log.push("closed");
+  }
+}
+function* pairs(): Generator<string, void, string> {
+  const { [yield "key"]: first = yield "default" } = { other: "none" } as Record<string, string>;
+  const [head = yield "head", ...rest] = [undefined, first] as string[];
+  log.push([head, rest.join()].join("-"));
+}
+const run = async () => {
+  for (const item of [1, 2]) log.push("of" + (await later(item)));
+  for (const key in { left: 1, right: 2 }) log.push(key + (await later(3)));
+  let turns = 0;
+  do {
+    if ((await later(turns)) === 1) continue;
+    log.push("turn" + turns);
+  } while (++turns < (await later(3)));
+  for await (const count of counts()) log.push("count" + count);
+  for await (const count of counts()) if (count === 0) break;
+  log.push([await later(4), ...(await Promise.all([later(5), 6]))].join());
+  switch (await later(1)) {
+    case await later(1):
+      log.push("case");
+  }
+  try {
+    await Promise.reject(new Error("thrown"));
+  } catch (error) {
+    log.push(String(await later(7)) + (error as Error).message);
+  }
+};
+const iterator = pairs();
+for (const answer of ["", "missing", "given", "first"]) iterator.next(answer);
+`;
+
+  const node = spawnSync(
+    process.execPath,
+    ["--input-type=module-typescript", "-e", `${source}await run();\nconsole.log(log.join(" "));`],
+    { encoding: "utf8" },
+  ).stdout.trim();
+
+  const getSource = (expected: string) => `${source}let isDone = false;
+run().then(() => { isDone = true; });
+export const step = (_n: 0) => {
+  const seen = log.join(" ");
+  if (!isDone || seen !== ${JSON.stringify(expected)}) throw new Error("wrong: " + seen);
+  return 0;
+};
+`;
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(node).toContain(
+      "first-given of1 of2 left3 right3 turn0 turn2 count0 count1 closed closed",
+    );
+    const native = await checkModel(getSource(node), "differential");
+    expect(native.message ?? "").toBe("");
+    expect(native.fallbacks.some((entry) => entry[0].includes("suspension"))).toBe(false);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(node), "off")));
+  });
+
+  it("stops where JS.tla stops on another result", async () => {
+    const native = await checkModel(getSource(""), "differential");
+    expect(native.message).toContain("wrong: first-given");
+  });
+});
+
+describe("binds receivers and calls proxy traps natively", () => {
+  const body = `const log = [];
+const sloppy = (0, eval)("(function (note) { note.push(typeof this, this === globalThis); return this; })");
+const Made = (0, eval)("(function (value) { this.value = value; })");
+sloppy(log);
+sloppy.call(null, log);
+sloppy.call("text", log);
+sloppy.call(log, log).push(new Made(3).value);
+class Derived extends Made {}
+log.push(new Derived(4).value);
+const proxied = new Proxy({ held: 5 }, {
+  get(target, key, receiver) {
+    return key in target ? target[key] : [String(key), receiver === proxied, receiver === heir].join("/");
+  },
+});
+const heir = Object.create(proxied);
+log.push(proxied.held, proxied.other, heir.other);
+const result = log.join();
+`;
+  const getSource = (expected: string) =>
+    `${body}if (result !== "${expected}") throw new Error("wrong: " + result);\n`;
+  const node: unknown = runInNewContext(`${body}result;`);
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(node).toBe(
+      "object,true,object,true,object,false,object,false,3,4,5,other/true/false,other/false/true",
+    );
+    const native = await checkTest262Script(getSource(String(node)), "differential");
+    expect(native.message ?? "").toBe("");
+    expect(native.status).toBe("success");
+    expect((await checkTest262Script(getSource(String(node)), "off")).status).toBe("success");
+  });
+});
+
 describe("starts a run in its state's realm after a run falls back in another realm", () => {
   const body = `const other = Reflect.get(globalThis, "$262").createRealm();
-const sloppy = other.eval("(function () { return typeof this; })");
-const kind = sloppy();
+const replacing = other.eval("(function () { return 'x'.replace(/x/, () => [typeof this]); })");
+const kind = replacing();
 const make = () => () => [];
 const result = [kind, Object.getPrototypeOf(make()()) === Array.prototype].join();
 `;
@@ -5332,7 +5436,9 @@ const result = [kind, Object.getPrototypeOf(make()()) === Array.prototype].join(
     expect(node).toBe("object,true");
     const native = await checkTest262Script(getSource(String(node)), "default");
     expect(native.status).toBe("success");
-    expect(native.fallbacks).toEqual([["native: a sloppy function's this", 1]]);
+    expect(native.fallbacks).toEqual([
+      ["native: regexp functional replace non-primitive return", 2],
+    ]);
     expect((await checkTest262Script(getSource(String(node)), "off")).status).toBe("success");
   });
 

@@ -562,10 +562,30 @@ export const toIterated = (result: NativeValue | typeof ABRUPT, iteratorRecord: 
     ? new NIterated(undefined, registers.nativeHeap.completion, iteratorRecord)
     : new NIterated(result, undefined, iteratorRecord);
 
+export const passSuspension = (completion: NCompletion, step: Value, args: Value): typeof ABRUPT =>
+  abrupt(
+    new NCompletion(
+      "suspend",
+      completion.value,
+      completion.target,
+      undefined,
+      createTuple([
+        ...getList(toValue(completion.frames)),
+        createRecord([
+          ["step", step],
+          ["args", args],
+        ]),
+      ]),
+    ),
+  );
+
 export const getIteratedResult = (iterated: NIterated) =>
   iterated.completion === undefined ? iterated.value : abrupt(iterated.completion);
 
 const fromIteratedCompletion = (completion: NCompletion, iteratorRecord: Value) => {
+  if (completion.type === "suspend") {
+    throw new TlaStepEngineFallback("a suspension of an iteration");
+  }
   if (completion.type !== "normal") return new NIterated(undefined, completion, iteratorRecord);
   if (!isEmptyModel(completion.target)) {
     throw new TlaStepEngineFallback("a normal completion with a target");
@@ -579,7 +599,18 @@ const getCompletion = (result: Slot) =>
     : new NCompletion("normal", toNative(result), registers.constants.empty);
 
 const completionToTla = (completion: NCompletion) =>
-  registers.constants.makeCompletion([completion.type, toTla(completion.value), completion.target]);
+  completion.frames === undefined
+    ? registers.constants.makeCompletion([
+        completion.type,
+        toTla(completion.value),
+        completion.target,
+      ])
+    : createRecord([
+        ["type", completion.type],
+        ["value", toTla(completion.value)],
+        ["target", completion.target],
+        ["frames", completion.frames],
+      ]);
 
 const toResultRecord = (state: Value, completion: NCompletion) =>
   completion.type === "iterate"
@@ -592,11 +623,12 @@ const toResultRecord = (state: Value, completion: NCompletion) =>
 
 const completionFromTla = (record: Value) => {
   const type = getString(getFieldOf(record, FIELDS.type));
-  if (type === "suspend") throw new TlaStepEngineFallback("a suspension");
   return new NCompletion(
     type,
     fromTla(getFieldOf(record, FIELDS.value)),
     getFieldOf(record, FIELDS.target),
+    undefined,
+    type === "suspend" ? getFieldOf(record, FIELDS.frames) : undefined,
   );
 };
 
@@ -981,6 +1013,12 @@ const readResult = (result: Slot, comp: Slot) => {
   if (result === ABRUPT) registers.nativeHeap.completion = toCompletion(comp);
   return result;
 };
+
+const isSuspended = (result: Slot, comp: Slot) =>
+  result === ABRUPT && toCompletion(comp).type === "suspend";
+
+const readCompletion = (result: Slot, comp: Slot) =>
+  completionToTla(getResultCompletion(result, comp));
 
 const readVal = (result: Slot, comp: Slot) =>
   result === ABRUPT ? toCompletion(comp).value : result;
@@ -1393,8 +1431,11 @@ const compileTruth = (unit: Unit, scope: Map<string, Local>, expression: Express
       return `(${result.js}===H.A)`;
     }
     if (name === "IsSuspended" && args.length === 1) {
-      compileExpression(unit, scope, args[0]);
-      return "false";
+      const suspendable = compileExpression(unit, scope, args[0]);
+      if (suspendable.rep !== "result" || !isLocal(args[0])) return "false";
+      const local = scope.get(getLocalName(args[0]));
+      if (local === undefined || local.rep !== "result" || local.isNormal === true) return "false";
+      return `H.is(${getLocalSlotJs(local.slot)},${getLocalSlotJs(local.slot + 1)})`;
     }
     if (name === "\\in" && args.length === 2) {
       const element = convert(unit, compileExpression(unit, scope, args[0]), "raw");
@@ -2579,6 +2620,15 @@ const compileFieldAccess = (
       rep: "n",
       js: `H.getVal(${compileLocal(unit, scope, getLocalName(inner.record), true).js})`,
     };
+  }
+  if (field === "c" && isLocal(inner)) {
+    const local = scope.get(getLocalName(inner));
+    if (local?.rep === "result" && local.isNormal !== true) {
+      return {
+        rep: "raw",
+        js: `H.rk(${getLocalSlotJs(local.slot)},${getLocalSlotJs(local.slot + 1)})`,
+      };
+    }
   }
   if (field === "it" && isLocal(inner) && scope.get(getLocalName(inner))?.rep === "iterated") {
     return {
@@ -4584,6 +4634,8 @@ export const HELPERS = {
   tn: toNative,
   tr: toRaw,
   rr: readResult,
+  rk: readCompletion,
+  is: isSuspended,
   rv: readVal,
   rf: fastRestoreFrame,
   lv: fastLocalValue,
@@ -6004,8 +6056,13 @@ const compileStoredTruth = (sc: StoredCompilerState, unit: Unit, node: number): 
       return `(${result.js}===H.A)`;
     }
     if (op === SC_OP_IS_SUSPENDED && count === 1) {
-      compileStoredExpression(sc, unit, code.operands[first]);
-      return "false";
+      const argument = code.operands[first];
+      const suspendable = compileStoredExpression(sc, unit, argument);
+      if (suspendable.rep !== "result" || !isStoredLocal(sc, argument)) return "false";
+      const id = code.names[argument];
+      if (sc.localRep[id] !== SC_REP_RESULT || (sc.localFlags[id] & 2) !== 0) return "false";
+      const slot = sc.localSlot[id];
+      return `H.is(${getLocalSlotJs(slot)},${getLocalSlotJs(slot + 1)})`;
     }
     if (op === SC_OP_IN && count === 2) {
       const element = convert(unit, compileStoredExpression(sc, unit, code.operands[first]), "raw");
@@ -6175,6 +6232,13 @@ const compileStoredFieldAccess = (sc: StoredCompilerState, unit: Unit, node: num
         rep: "n",
         js: `H.getVal(${compileStoredLocal(sc, unit, code.names[rec], true).js})`,
       };
+    }
+  }
+  if (field === "c" && isStoredLocal(sc, inner)) {
+    const id = code.names[inner];
+    if (sc.localRep[id] === SC_REP_RESULT && (sc.localFlags[id] & 2) === 0) {
+      const slot = sc.localSlot[id];
+      return { rep: "raw", js: `H.rk(${getLocalSlotJs(slot)},${getLocalSlotJs(slot + 1)})` };
     }
   }
   if (
@@ -11803,6 +11867,11 @@ export const toResultTla = (state: Value, result: Slot): Value =>
 
 let cachedPlainLoopShape = 0;
 
+const leaveLoop = (completion: NCompletion, loop: Value): typeof ABRUPT =>
+  completion.type === "suspend"
+    ? passSuspension(completion, "LoopFromThen", createTuple([loop, 0]))
+    : ABRUPT;
+
 export const runLoop = (
   natives: NativePorts,
   initialContext: NativeValue,
@@ -11854,7 +11923,7 @@ export const runLoop = (
         | typeof ABRUPT;
       if (result !== ABRUPT) return result;
       const completion = registers.nativeHeap.completion;
-      if (completion.type !== "iterate") return ABRUPT;
+      if (completion.type !== "iterate") return leaveLoop(completion, loop);
       context = completion.ctx;
       value = completion.value;
       const after = createTuple([registers.nativeHeap.materialize(), toTla(context), toTla(value)]);
@@ -11883,7 +11952,7 @@ export const runLoop = (
         : toResult(fragRun(HELPERS, fragRefs, STATE, context, loopValue, value));
       if (result !== ABRUPT) return result;
       const completion = registers.nativeHeap.completion;
-      if (completion.type !== "iterate") return ABRUPT;
+      if (completion.type !== "iterate") return leaveLoop(completion, loop);
       context = completion.ctx;
       value = completion.value;
       if (--remaining !== 0) continue;
@@ -11922,7 +11991,7 @@ export const runLoop = (
     );
     if (result !== ABRUPT) return result;
     const completion = registers.nativeHeap.completion;
-    if (completion.type !== "iterate") return ABRUPT;
+    if (completion.type !== "iterate") return leaveLoop(completion, loop);
     context = completion.ctx;
     value = completion.value;
     if (--remaining !== 0) continue;
