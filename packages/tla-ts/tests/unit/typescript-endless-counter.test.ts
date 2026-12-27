@@ -1212,6 +1212,38 @@ export const check = (first: Name, second: Copy) => {
       expect(await checkEarly(`${STORE}${ADD}${members}`, mode)).toMatchObject(OVER_LIMIT);
     });
 
+    it.each([
+      [
+        "a check that returns it in place of a boolean",
+        "invariant-violation",
+        `export const isNamed = (): boolean =>
+  isShown ? (\`#\${store.count}\` as unknown as boolean) : true;
+`,
+      ],
+      [
+        "a guard that returns it in place of a Set",
+        "error",
+        `const getNames = () =>
+  isShown ? (\`#\${store.count}\` as unknown as Set<string>) : new Set(["first"]);
+export const pick = (name: string) => {
+  if (!getNames().has(name)) return;
+};
+`,
+      ],
+    ])("finds %s", async (_title, status, members) => {
+      const source = `${STORE}${ADD}let isShown = false;
+export const show = () => {
+  isShown = !isShown;
+};
+${members}`;
+      const expected = await checkLate(source);
+      expect(expected.status).toBe(status);
+      const result = await checkEarly(source, mode);
+      expect(result.message).toBe(expected.message);
+      expect(getCounts(result)).toEqual(getCounts(expected));
+      expect(result.trace).toEqual(expected.trace);
+    });
+
     it("stops where a function that the model gives takes it", async () => {
       const source = `${STORE}export const add = (use: (text: string) => boolean) => use(${TEXT});\n`;
       expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
@@ -1300,21 +1332,6 @@ export const turn = () => {
     expect(expected.message).toContain("#0");
     const result = await checkEarly(source);
     expect(result.message).toBe(expected.message);
-    expect(getCounts(result)).toEqual(getCounts(expected));
-    expect(result.trace).toEqual(expected.trace);
-  });
-
-  it("finds a check that returns it in place of a boolean", async () => {
-    const source = `${STORE}${ADD}let isShown = false;
-export const show = () => {
-  isShown = !isShown;
-};
-export const isNamed = (): boolean =>
-  isShown ? (\`#\${store.count}\` as unknown as boolean) : true;
-`;
-    const expected = await checkLate(source);
-    expect(expected.status).toBe("invariant-violation");
-    const result = await checkEarly(source);
     expect(getCounts(result)).toEqual(getCounts(expected));
     expect(result.trace).toEqual(expected.trace);
   });
