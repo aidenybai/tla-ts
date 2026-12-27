@@ -10170,6 +10170,59 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         ],
       ],
     ],
+    [
+      "applies a function to each of its keys",
+      "[k \\in {[i \\in {1, 2} |-> i], <<2, 1>>} |-> 1]",
+      "\\A q \\in DOMAIN y : y[q] = 1",
+      [
+        [
+          "line 4, col 18 to line 4, col 67 of module M: 1",
+          "|line 4, col 22 to line 4, col 67 of module M: 1:2",
+          "||line 4, col 29 to line 4, col 60 of module M: 1:3",
+          "|||line 4, col 30 to line 4, col 49 of module M: 1:4",
+          "||||line 4, col 48 to line 4, col 48 of module M: 2",
+          "||||line 4, col 37 to line 4, col 42 of module M: 1:3",
+          "|||line 4, col 52 to line 4, col 59 of module M: 1:4",
+        ],
+        [
+          "line 5, col 9 to line 5, col 13 of module M: 3",
+          "|line 5, col 9 to line 5, col 9 of module M: 2",
+          "line 5, col 18 to line 5, col 23 of module M: 1",
+          "line 5, col 28 to line 5, col 33 of module M: 1",
+          "line 5, col 38 to line 5, col 65 of module M: 1",
+          "|line 5, col 58 to line 5, col 65 of module M: 2",
+          "|line 5, col 47 to line 5, col 54 of module M: 1",
+        ],
+      ],
+    ],
+    [
+      "applies a function with 32 sets of records as keys to each of them",
+      "[k \\in {[b : [a : {i}] \\ {}] : i \\in 1..32} |-> 1]",
+      "\\A q \\in DOMAIN y : y[q] = 1",
+      [
+        [
+          "line 4, col 18 to line 4, col 71 of module M: 1",
+          "|line 4, col 22 to line 4, col 71 of module M: 1:32",
+          "||line 4, col 29 to line 4, col 64 of module M: 1:33",
+          "|||line 4, col 30 to line 4, col 49 of module M: 32:66",
+          "||||line 4, col 35 to line 4, col 48 of module M: 32",
+          "|||||line 4, col 35 to line 4, col 43 of module M: 32:162",
+          "||||||line 4, col 40 to line 4, col 42 of module M: 32:324",
+          "|||||||line 4, col 41 to line 4, col 41 of module M: 32",
+          "|||||line 4, col 47 to line 4, col 48 of module M: 32",
+          "|||line 4, col 59 to line 4, col 63 of module M: 1",
+        ],
+        [
+          "line 5, col 9 to line 5, col 13 of module M: 3",
+          "|line 5, col 9 to line 5, col 9 of module M: 2",
+          "line 5, col 18 to line 5, col 23 of module M: 1",
+          "line 5, col 28 to line 5, col 33 of module M: 1",
+          "line 5, col 38 to line 5, col 65 of module M: 1",
+          "|line 5, col 58 to line 5, col 65 of module M: 32",
+          "|line 5, col 47 to line 5, col 54 of module M: 1",
+        ],
+      ],
+    ],
   ])("counts what TLC compares when a step %s", async (_step, initial, next, lines) => {
     expect(
       await getCoverageLines(

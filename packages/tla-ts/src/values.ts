@@ -8842,10 +8842,32 @@ const findKeyLikeTlc = (functionValue: FunctionValue, argument: Value) => {
   return index === -1 || keys === domain ? index : domain.indexOf(keys[index]);
 };
 
+const findUnchargedKey = (functionValue: FunctionValue, argument: Value) => {
+  const identical = findIdenticalKey(functionValue.domain, argument);
+  if (identical !== -1) {
+    if (typeof argument === "object") compareWithItself(argument, true);
+    return identical;
+  }
+  return computeOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument);
+};
+
+const attemptBinarySelect = (functionValue: FunctionValue, argument: Value) => {
+  const found = findDomainIndex(functionValue, argument);
+  return found !== -1 && valuesEqual(functionValue.domain[found], argument) ? found : -1;
+};
+
+const findChargedKey = (functionValue: FunctionValue, argument: Value) => {
+  if (typeof argument !== "object") return findUnchargedKey(functionValue, argument);
+  return functionValue.domain.length < LINEAR_SEARCH_LIMIT || getChargedSet(argument) !== undefined
+    ? findKeyLikeTlc(functionValue, argument)
+    : computeLikeTlcOnFailure(attemptBinarySelect, findKeyLikeTlc, functionValue, argument);
+};
+
 const findKeyIndexLikeTlc = (
   functionValue: FunctionValue,
   argument: Value,
   describeWrongKey: (functionValue: FunctionValue, argument: Value) => string,
+  findKey = findUnchargedKey,
 ) => {
   if (typeof argument === "string" && functionValue.shape > 0) {
     return getFieldSlots(argument)[functionValue.shape];
@@ -8870,14 +8892,7 @@ const findKeyIndexLikeTlc = (
   if (isTypedModelValueCreated || (functionValue.flags & VALUE_UNSORTED) !== 0) {
     return findKeyLikeTlc(functionValue, argument);
   }
-  const identical = findIdenticalKey(domain, argument);
-  if (identical !== -1) {
-    if (typeof argument === "object") compareWithItself(argument, true);
-    return identical;
-  }
-  return getChargedSet(argument) === undefined
-    ? computeLikeTlcOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument)
-    : findKeyLikeTlc(functionValue, argument);
+  return findKey(functionValue, argument);
 };
 
 // Where isElementOf(key, getDomain(f)) and then applyFunction(f, key) find key, by the same comparisons made once, or undefined where only they decide it like TLC.
@@ -9144,10 +9159,11 @@ export const applyFunction = (
   argument: Value,
   describeMissing?: (functionValue: FunctionValue, argument: Value) => string,
   isKeepLazy = false,
+  findKey = findUnchargedKey,
 ): Value => {
   if (typeof functionValue === "object" && functionValue.kind === "LazyFunction") {
     if (functionValue.enumerated) {
-      return applyFunction(functionValue.enumerated, argument, describeMissing);
+      return applyFunction(functionValue.enumerated, argument, describeMissing, false, findKey);
     }
     if (isLazyFunctionCopy(functionValue)) {
       return applyExcepts(functionValue, argument, isElementOf, applyLazyBody, isKeepLazy);
@@ -9179,7 +9195,7 @@ export const applyFunction = (
     return functionValue.text.charCodeAt(argument - 1);
   }
   const describe = describeMissing ?? describeMissingArgument;
-  const position = findKeyIndexLikeTlc(functionValue, argument, describe);
+  const position = findKeyIndexLikeTlc(functionValue, argument, describe, findKey);
   if (position === -1) throw new TlaEvaluationError(describe(functionValue, argument));
   return functionValue.range[position];
 };
@@ -9196,7 +9212,7 @@ export const applyFunctionWith = (
     functionValue.kind !== "LazyFunction" ||
     functionValue.enumerated !== undefined
   ) {
-    return applyFunction(functionValue, argument, describeMissing, isKeepLazy);
+    return applyFunction(functionValue, argument, describeMissing, isKeepLazy, findChargedKey);
   }
   if (isLazyFunctionCopy(functionValue)) {
     return applyExcepts(functionValue, argument, isMember, applyLazyBody, isKeepLazy);
@@ -9337,7 +9353,7 @@ const takeExcept = (value: Value, path: Value[], depth: number, newValue: Value)
   );
 };
 
-const findExceptPosition = (finite: FunctionValue, key: Value) => {
+const findExceptPosition = (finite: FunctionValue, key: Value, findKey: typeof findChargedKey) => {
   if (typeof key === "string") {
     const shape = finite.shape > 0 ? finite.shape : getShape(finite);
     if (shape > 0) return getFieldSlots(key)[shape];
@@ -9352,7 +9368,7 @@ const findExceptPosition = (finite: FunctionValue, key: Value) => {
     const low = domain.interval.low;
     return key >= low && key <= domain.interval.high && (key | 0) === key ? key - low : -1;
   }
-  return findKeyIndexLikeTlc(finite, key, describeExceptKey);
+  return findKeyIndexLikeTlc(finite, key, describeExceptKey, findKey);
 };
 
 interface ExceptScan {
@@ -9406,7 +9422,7 @@ const updateFunctionAt = (
   }
   const finite = getExceptTarget(functionValue);
   const key = path[depth];
-  const position = findExceptPosition(finite, key);
+  const position = findExceptPosition(finite, key, positions ? findChargedKey : findUnchargedKey);
   if (position === -1) return finite;
   positions?.push(position);
   if (
@@ -9463,7 +9479,11 @@ export const updateFunction = (
         functionValue.kind === "Function" &&
         !(functionValue instanceof CanonicalPage)
       ) {
-        const position = findExceptPosition(functionValue, key);
+        const position = findExceptPosition(
+          functionValue,
+          key,
+          positions ? findChargedKey : findUnchargedKey,
+        );
         if (position === -1) return functionValue;
         positions?.push(position);
         return setFunctionValue(
