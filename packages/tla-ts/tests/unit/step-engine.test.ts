@@ -38,6 +38,7 @@ import type { EngineResult, Mode } from "./step-engine-harness";
 const harness = createStepEngineHarness();
 const checkModel = harness.checkModel;
 const checkTest262Script = harness.checkTest262Script;
+const checkSloppyScript = harness.checkSloppyScript;
 
 const getEntries = (result: EngineResult, hook: string) =>
   result.entries.find((entry) => entry[0] === hook)?.[1] ?? 0;
@@ -5599,15 +5600,14 @@ export const read = (
   });
 });
 
-describe("captures record fields in a type predicate's converter", () => {
-  const KEY_ORDER_FALLBACKS = [["native: SetToSeq@ProgramCode: a fragment of no state", 1]];
+describe("converts a type predicate", () => {
   const source = `export const check = (isOne: (value: 1 | 2) => value is 1) => {
   if (!isOne(1) || isOne(2)) throw new Error("wrong predicate");
   return 1;
 };
 `;
 
-  it("reads the converted keys and the current state natively", async () => {
+  it("reads the current state natively", async () => {
     const native = await checkModel(source, "differential");
     expect(native.status).toBe("success");
     expect(getEntries(native, "Convert")).toBeGreaterThan(0);
@@ -5617,7 +5617,7 @@ describe("captures record fields in a type predicate's converter", () => {
 
   it("builds the guard's answers without the interpreter", async () => {
     const native = await checkModel(source, "differential");
-    expect(getNativeFallbacks(native)).toEqual(KEY_ORDER_FALLBACKS);
+    expect(getNativeFallbacks(native)).toEqual([]);
   });
 
   it("stops where Node and JS.tla stop on a guard that throws", async () => {
@@ -5630,15 +5630,32 @@ describe("captures record fields in a type predicate's converter", () => {
     expect(node.stderr).toContain("wrong predicate");
     const native = await checkModel(throwing, "differential");
     expect(native.message).toContain("wrong predicate");
-    expect(getNativeFallbacks(native)).toEqual(KEY_ORDER_FALLBACKS);
+    expect(getNativeFallbacks(native)).toEqual([]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(throwing, "off")));
   });
+});
 
-  it("falls back when the guard reads an older state", async () => {
+describe("captures record fields in a callback's converter", () => {
+  const KEY_ORDER_FALLBACKS = [["native: SetToSeq@ProgramCode: a fragment of no state", 1]];
+  const source = `export const check = (get: (value: 1 | 2) => 3) => {
+  if (get(1) + get(2) !== 6) throw new Error("wrong table");
+  return 1;
+};
+`;
+
+  it("reads the converted keys and results natively", async () => {
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Convert")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual(KEY_ORDER_FALLBACKS);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("falls back when the table reads an older state", async () => {
     const change: [string, string] = [
-      String.raw`va == NewArray(ka.s, [i \in DOMAIN keyOrder |-> Bool(IsOfType`,
+      "va == NewArray(ka.s, e.args)",
       String.raw`later == NewArray(ka.s, <<>>)
-      va == NewArray(later.s, [i \in DOMAIN keyOrder |-> Bool(ka.s.objs.size < later.s.objs.size /\ IsOfType`,
+      va == NewArray(later.s, [i \in DOMAIN keyOrder |-> IF ka.s.objs.size < later.s.objs.size THEN e.args[i] ELSE Undefined])`,
     ];
     const native = await checkModel(source, "on", "spec.ts", change);
     const tla = await checkModel(source, "off", "spec.ts", change);
@@ -7460,9 +7477,117 @@ const result = [
   });
 });
 
+describe("calls a sloppy function that needs an environment natively", () => {
+  it.each([
+    [
+      "the global object where a call gives undefined or null",
+      `function read() { return (() => this === globalThis)(); }
+const result = [read(), read.call(null), read.apply(null), read.bind(undefined)(), (0, { read }.read)()].join();`,
+      "true,true,true,true,true",
+    ],
+    [
+      "the object that a call gives",
+      `const holder = { arrow() { return (() => this === holder)(); }, plain: function () { return this === holder; } };
+const result = [holder.arrow(), holder.plain(), holder.arrow.call(5)].join();`,
+      "true,true,false",
+    ],
+    [
+      "a new wrapper object for each primitive",
+      `function box() { return this; }
+function name() { return typeof this + Object.prototype.toString.call(this) + this.toString(); }
+const text = box.call("ab");
+const result = [...[1, "ab", true, 5n, Symbol("key")].map((value) => name.call(value)), text.length, text[1], box.call(1) === box.call(1)].join();`,
+      "object[object Number]1,object[object String]ab,object[object Boolean]true,object[object BigInt]5,object[object Symbol]Symbol(key),2,b,false",
+    ],
+    [
+      "the new object in a constructor",
+      `function Base(size) { this.size = size; this.read = () => this.size; }
+Base.prototype.double = function () { return this.size * 2; };
+function Derived() { Base.call(this, 4); }
+Derived.prototype = Object.create(Base.prototype);
+function Other() { return { own: 1 }; }
+class Extended extends Base { constructor() { super(3); } }
+const result = [new Base(2).read(), new Derived().double(), new Other().own, new Extended().double()].join();`,
+      "2,8,1,6",
+    ],
+    [
+      "arguments that alias the parameters",
+      `function write(first, second) { first = 9; arguments[1] = 8; return [arguments[0], second, arguments.length].join(); }
+function remove(first) { delete arguments[0]; first = 5; return arguments[0]; }
+const count = function (left) { return left === 0 ? "done" : arguments.callee(left - 1); };
+const result = [write(1, 2), remove(1), count(3)].join();`,
+      "9,8,2,,done",
+    ],
+    [
+      "the last of two parameters with one name",
+      `function last(value, value) { return [value, arguments[0], arguments[1]].join(); }
+function write(value, other, value) { value = 7; return [value, arguments[0], arguments[2]].join(); }
+const result = [last(1, 2), last(1), write(1, 2, 3)].join("|");`,
+      "2,1,2|,1,|7,1,7",
+    ],
+    [
+      "a write to an undeclared name and to a read-only one",
+      `const frozen = Object.freeze({ kept: 1 });
+function write() { made = 3; frozen.kept = 5; frozen.added = 5; undefined = 1; return [typeof made, frozen.kept, frozen.added, undefined].join(); }
+const result = [write(), made, Object.getOwnPropertyDescriptor(globalThis, "made").configurable, delete globalThis.made, typeof made].join();`,
+      "number,1,,,3,true,true,undefined",
+    ],
+    [
+      "a callback that a built-in calls without a this",
+      `const isGlobal = function () { return this === globalThis; };
+const result = [[1].map(isGlobal), [1].map(isGlobal, null), [2, 1].sort(function (left, right) { return this === globalThis ? left - right : 0; }), "a".replace("a", isGlobal), Array.from([1], isGlobal), [1].map(function () { return typeof this; }, 5)].join("|");`,
+      "true|true|1,2|true|true|object",
+    ],
+  ])("gives %s", async (_name, body, expected) => {
+    const getSource = (text: string) =>
+      `${body}\nif (result !== ${JSON.stringify(text)}) throw new Error(result);\n`;
+    expect(spawnSync(process.execPath, ["-e", getSource(expected)]).status).toBe(0);
+    const native = await checkSloppyScript(getSource(expected), "differential-nested");
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    const wrong = await checkSloppyScript(getSource("wrong"), "on");
+    expect(wrong.status).toBe("error");
+    expect(getCounts(wrong)).toEqual(getCounts(await checkSloppyScript(getSource("wrong"), "off")));
+  });
+
+  it("agrees with Node and JS.tla on a function that a block declares", async () => {
+    const getSource = (expected: string) =>
+      `function declare(isOn) { const before = typeof inner; if (isOn) { function inner() { return "in"; } } return [before, typeof inner].join(); }
+function keep() { let name = 1; { function name() {} } return typeof name; }
+const result = [declare(true), declare(false), keep()].join("|");
+if (result !== "${expected}") throw new Error(result);
+`;
+    const expected = "undefined,function|undefined,undefined|number";
+    expect(spawnSync(process.execPath, ["-e", getSource(expected)]).status).toBe(0);
+    expect((await checkSloppyScript(getSource(expected), "differential-nested")).status).toBe(
+      "success",
+    );
+    const wrong = await checkSloppyScript(getSource("wrong"), "on");
+    expect(wrong.status).toBe("error");
+    expect(getCounts(wrong)).toEqual(getCounts(await checkSloppyScript(getSource("wrong"), "off")));
+  });
+
+  it("gives the global object of the function's realm", async () => {
+    const getSource = (expected: string) =>
+      `const other = Reflect.get(globalThis, "$262").createRealm();
+const read = other.eval("(function () { return () => this; })");
+const result = [read()() === other.eval("globalThis"), read()() === globalThis].join();
+if (result !== "${expected}") throw new Error(result);
+`;
+    const native = await checkTest262Script(getSource("true,false"), "differential");
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    const wrong = await checkTest262Script(getSource("false,true"), "on");
+    expect(wrong.status).toBe("error");
+    expect(getCounts(wrong)).toEqual(
+      getCounts(await checkTest262Script(getSource("false,true"), "off")),
+    );
+  });
+});
+
 describe("starts a run in its state's realm after a run falls back in another realm", () => {
   const body = `const other = Reflect.get(globalThis, "$262").createRealm();
-const sloppy = other.eval("(function () { return typeof this; })");
+const sloppy = other.eval("(function () { 'a'.replace(/a/, () => ({})); return typeof this; })");
 const kind = sloppy();
 const make = () => () => [];
 const result = [kind, Object.getPrototypeOf(make()()) === Array.prototype].join();
@@ -7480,7 +7605,9 @@ const result = [kind, Object.getPrototypeOf(make()()) === Array.prototype].join(
     expect(node).toBe("object,true");
     const native = await checkTest262Script(getSource(String(node)), "default");
     expect(native.status).toBe("success");
-    expect(native.fallbacks).toEqual([["native: a sloppy function's this", 1]]);
+    expect(native.fallbacks).toEqual([
+      ["native: regexp functional replace non-primitive return", 2],
+    ]);
     expect((await checkTest262Script(getSource(String(node)), "off")).status).toBe("success");
   });
 

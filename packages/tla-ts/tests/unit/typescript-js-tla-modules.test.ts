@@ -4576,6 +4576,178 @@ log.push("promise");`,
   });
 });
 
+describe("answers which names a module of Node has", () => {
+  const MODULES = [
+    "child_process",
+    "dns",
+    "dns/promises",
+    "fs",
+    "fs/promises",
+    "http",
+    "https",
+    "net",
+    "os",
+    "perf_hooks",
+    "tty",
+    "url",
+    "v8",
+    "worker_threads",
+  ];
+  const getFiles = (missing: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `${MODULES.map((name, index) => `import module${index} from "node:${name}";`).join("\n")}
+const log = [];
+for (const module of [${MODULES.map((_name, index) => `module${index}`).join(", ")}])
+  log.push([
+    "default" in module, "__esModule" in module, module.missing, module.__esModule, Symbol.toStringTag in module,
+    "toString" in module, "constructor" in module, "__proto__" in module, "hasOwnProperty" in module,
+    module.toString === Object.prototype.toString, module.constructor === Object, module.__proto__ === Object.prototype,
+    module.hasOwnProperty === Object.prototype.hasOwnProperty, String(module), module.valueOf() === module,
+  ].map(String).join());
+log.push("request" in module5, "isMainThread" in module13, new Set(log).size);`,
+      `${`${missing},undefined,undefined,false,${"true,".repeat(8)}[object Object],true,`.repeat(MODULES.length)}true,true,1`,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles("false,false"), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects a name that no module has", async () => {
+    const result = await checkEntry(getFiles("true,false"), "main.js");
+    expect(result.node).toBe(1);
+    expect(result.message).toContain(THREW);
+  });
+
+  it.each([
+    [
+      "Rollup",
+      "(module) => (module && typeof module === 'object' && 'default' in module ? module.default : module)",
+    ],
+    [
+      "TypeScript",
+      "(module) => (module && module.__esModule ? module : { default: module }).default",
+    ],
+    ["Babel", "(module) => (module && module.__esModule ? module : { default: module }).default"],
+  ])("loads http with the code that %s writes for an import", async (_name, helper) => {
+    const files = {
+      "lib.cjs": `const load = ${helper};\nexports.http = load(require("http"));\n`,
+      "main.js": getMain(
+        `import http from "node:http";\nimport { http as loaded } from "./lib.cjs";\nconst log = [loaded === http];`,
+        "true",
+      ),
+      "package.json": '{ "type": "module" }',
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each([
+    ["a read of a name that depends on the thread", "worker_threads", "module.isMainThread"],
+    ["a write", "http", "module.request = () => {}"],
+    ["a write of a missing name", "http", "module.missing = 1"],
+    ["delete", "http", "delete module.request"],
+    ["Object.keys", "http", "Object.keys(module)"],
+    ["a descriptor", "http", "Object.getOwnPropertyDescriptor(module, 'request')"],
+    ["hasOwnProperty", "http", "module.hasOwnProperty('request')"],
+    ["Object.freeze", "http", "Object.freeze(module)"],
+    ["Object.setPrototypeOf", "http", "Object.setPrototypeOf(module, null)"],
+    ...["toString", "constructor", "__proto__", "missing"].flatMap((name) => [
+      [`a read of ${name} of a module with hidden names`, "module", `module.${name}`],
+      [`${name} in a module with hidden names`, "module", `"${name}" in module`],
+    ]),
+  ])("stops at %s", async (_name, name, use) => {
+    const result = await checkModules({
+      "main.js": `import module from "node:${name}";\n${use};`,
+    });
+    expect(result.message).toContain(
+      `tla-ts can't run Node's ${name}, which reads or changes the host`,
+    );
+  });
+});
+
+describe("runs Node's punycode in a package under node_modules", () => {
+  const LIBRARY = `const punycode = require("punycode");
+const run = (use) => { try { return use(); } catch (error) { return \`\${error.name}: \${error.message}\`; } };
+exports.log = [
+  ...["", "a", "\\u00fc", "b\\u00fccher", "ab-", "\\u4ed6\\u4eec\\u4e3a\\u4ec0\\u4e48\\u4e0d\\u8bf4\\u4e2d\\u6587", "Pro\\u010dprost\\u011bnemluv\\u00ed\\u010desky", "3\\u5e74B\\u7d44\\u91d1\\u516b\\u5148\\u751f", "-> $1.00 <-", "\\u{1f600}x", "\\ud800"].map((text) => { const code = punycode.encode(text); return \`\${code}|\${punycode.decode(code) === text}\`; }),
+  ...["\\u00fc", "a!", "99999999", "ab-\\u00fc"].map((text) => run(() => punycode.decode(text))),
+  punycode.toASCII("m\\u00fc@b\\u00fccher\\u3002example"), punycode.toUnicode("xn--bcher-kva.example"), punycode.toASCII("plain.example"),
+  punycode.ucs2.decode("a\\u{1f600}\\ud800").join("+"), punycode.ucs2.encode([97, 128512]) === "a\\u{1f600}", punycode.version, Object.keys(punycode).join("+"),
+].map(String);
+`;
+  const PACKAGE = "node_modules/names/index.js";
+  const LOG = [
+    "|true",
+    "a-|true",
+    "tda|true",
+    "bcher-kva|true",
+    "ab--|true",
+    "ihqwcrb4cv8a8dqg056pqjye|true",
+    "Proprostnemluvesky-uyb24dma41a|true",
+    "3B-ww4c5e180e575a65lsy2b|true",
+    "-> $1.00 <--|true",
+    "x-iv3s|true",
+    "ib9b|true",
+    "RangeError: Invalid input",
+    "RangeError: Invalid input",
+    "RangeError: Overflow: input needs wider integers to process",
+    "RangeError: Invalid input",
+    "m\u00fc@xn--bcher-kva.example",
+    "b\u00fccher.example",
+    "plain.example",
+    "97+128512+55296",
+    "true",
+    "2.1.0",
+    "version+ucs2+decode+encode+toASCII+toUnicode",
+  ];
+  const getFiles = (log: readonly string[]) => ({
+    [PACKAGE]: LIBRARY,
+    "main.js": `import { log } from "names";
+const expected = ${JSON.stringify(log)};
+const index = log.findIndex((text, position) => text !== expected[position]);
+if (index !== -1 || log.length !== expected.length) throw new Error(index + ": " + log[index]);`,
+  });
+
+  it("encodes and decodes as Node does", async () => {
+    expect((await checkModules(getFiles(LOG))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    const wrong = LOG.map((text) => text.replace("bcher-kva|true", "bcher-kva|false"));
+    expect((await checkModules(getFiles(wrong))).message).toContain(THREW);
+  });
+
+  const LOAD = "tla-ts can't load the module punycode";
+  it.each([
+    [
+      "a require outside node_modules",
+      { "main.js": 'import "./names.cjs";', "names.cjs": 'require("punycode");' },
+    ],
+    [
+      "getBuiltinModule",
+      { "main.js": 'import "names";\nprocess.getBuiltinModule("punycode");', [PACKAGE]: LIBRARY },
+    ],
+    [
+      "getBuiltinModule in a package",
+      { "main.js": 'import "names";', [PACKAGE]: 'process.getBuiltinModule("punycode");' },
+    ],
+  ])("stops where Node warns that it is deprecated: %s", async (_name, files) => {
+    expect((await checkModules(files)).message).toContain(LOAD);
+  });
+
+  it("stops at an import in a package, which Node warns about too", async () => {
+    const files = {
+      "main.js": 'import "names";',
+      "node_modules/names/index.mjs": 'import "punycode";',
+      "node_modules/names/package.json": '{ "exports": "./index.mjs" }',
+    };
+    expect((await checkModules(files)).message).toContain(LOAD);
+  });
+});
+
 describe("reads the prototype of Node's http.ServerResponse", () => {
   const PROTOTYPE = "http.ServerResponse.prototype";
 
