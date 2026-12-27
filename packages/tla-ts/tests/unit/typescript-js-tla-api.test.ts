@@ -1363,6 +1363,29 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
+  describe("count the objects among a check's arguments in a heap budget", () => {
+    const getBudgeted = (count: number) => {
+      const names = Array.from({ length: count }, (_value, index) => `"field${index}"`).join(" | ");
+      return getBrowserOutcome(
+        `type Fields<Value> = Record<${names}, Value>;\nexport const read = (rows: Fields<Fields<Fields<0>>>): number => rows.field0.field0.field0;\n`,
+        "rows.ts",
+        true,
+        true,
+        undefined,
+        false,
+        { maxHeapObjects: 1_300, heldExports: [] },
+      );
+    };
+
+    it("stops at an argument of 421 objects", async () => {
+      expect((await getBudgeted(20)).error).toMatchObject({ name: "TlaHeapBudgetError" });
+    });
+
+    it("passes an argument of 7 objects", async () => {
+      expect(await getBudgeted(2)).toMatchObject({ status: "success" });
+    });
+  });
+
   describe("reject a time zone that Node rejects on a browser's worker, as the CLI does", () => {
     const getSource = (expected: string) =>
       `let named = "accepted";\ntry {\n  new Intl.DateTimeFormat("en-US", { timeZone: "Mars/Olympus" });\n} catch (error) {\n  named = error.name;\n}\nif (named !== ${JSON.stringify(expected)}) throw new Error(named);\n`;
