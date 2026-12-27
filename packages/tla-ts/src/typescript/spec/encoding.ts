@@ -26,20 +26,27 @@ const ENCODING_PARTS: NodeParts = {
     "ArrayBufferIsView",
     "ObjectAssign",
     "ObjectGetPrototypeOf",
+    "ObjectPrototypeHasOwnProperty",
     "ReflectConstruct",
     "SymbolFor",
+    "TypedArrayPrototypeGetLength",
     "TypedArrayPrototypeGetSymbolToStringTag",
-    "TypedArrayPrototypeSubarray",
   ],
 };
 
+const PARSE_INPUT = "function parseInput(input) {\n";
+
 // Node's DecodeUTF8 from src/encoding_binding.cc.
-const DECODE_UTF8 = `const throwCoded = (code, message) => {
+const DECODE_UTF8 = `// tla-ts can't read a pooled Buffer's offset, so a plain Buffer stands for the copy that Node makes of its view.
+const isPlainBuffer = (value) => isUint8Array(value) && ObjectGetPrototypeOf(value) === FastBuffer.prototype && !ObjectPrototypeHasOwnProperty(value, "length") && !ObjectPrototypeHasOwnProperty(value, "subarray");
+const throwCoded = (code, message) => {
   const error = ReflectConstruct(TypeError, [message]);
   error.code = code;
   throw error;
 };
+const utf8Slice = uncurryThis(FastBuffer.prototype.utf8Slice);
 const getBytes = (list) => {
+  if (isUint8Array(list)) return list;
   try {
     return isArrayBufferView(list) ? new FastBuffer(list.buffer, list.byteOffset, list.byteLength) : new FastBuffer(list);
   } catch {
@@ -48,11 +55,12 @@ const getBytes = (list) => {
 };
 const decodeUTF8 = (list, isBomIgnored, isFatal) => {
   if (!isAnyArrayBuffer(list) && !isArrayBufferView(list)) throwCoded("ERR_INVALID_ARG_TYPE", 'The "list" argument must be an instance of SharedArrayBuffer, ArrayBuffer or ArrayBufferView.');
-  const all = getBytes(list);
-  const hasBom = isBomIgnored !== true && all.length >= 3 && all[0] === 0xef && all[1] === 0xbb && all[2] === 0xbf;
-  const bytes = hasBom ? TypedArrayPrototypeSubarray(all, 3) : all;
+  const bytes = getBytes(list);
   if (isFatal === true && !isUtf8(bytes)) throwCoded("ERR_ENCODING_INVALID_ENCODED_DATA", "The encoded data was not valid for encoding utf-8");
-  return bytes.utf8Slice(0, bytes.length);
+  const length = TypedArrayPrototypeGetLength(bytes);
+  if (length === 0) return "";
+  const hasBom = isBomIgnored !== true && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+  return utf8Slice(bytes, hasBom ? 3 : 0, length);
 };
 `;
 
@@ -89,6 +97,11 @@ const internal = {
   "internal/util/types": { isAnyArrayBuffer, isArrayBufferView, isUint8Array },
   "internal/validators": { kValidateObjectAllowObjectsAndNull: kValidateObjectAllowNullable | kValidateObjectAllowArray | kValidateObjectAllowFunction, validateObject, validateString },
 };
-${getNodeModules(ENCODING_PARTS.ids, parts.sources)}module.exports = requireInternal("internal/encoding");
+${getNodeModules(
+  ENCODING_PARTS.ids,
+  parts.sources.map((source) =>
+    source.replace(PARSE_INPUT, `${PARSE_INPUT}  if (isPlainBuffer(input)) return input;\n`),
+  ),
+)}module.exports = requireInternal("internal/encoding");
 `;
 };
