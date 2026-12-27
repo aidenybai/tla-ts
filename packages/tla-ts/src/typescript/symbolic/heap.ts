@@ -973,7 +973,6 @@ export const createHeap = (
     },
     bindHost,
     getHosted,
-    /** Gives each function that stands for one of the host's its length and name, and the host's aliases one object. */
     matchHost,
     readPrivate,
     writePrivate,
