@@ -1061,6 +1061,11 @@ const getKindTest = (kinds: Expression | undefined) =>
     ? `(${kinds.elements.map((kind) => `kind === ${JSON.stringify(kind.kind === "String" ? kind.value : "")}`).join(" || ")})`
     : "false";
 
+const LITERAL_SIGNS = new Map([
+  ["-.", "-"],
+  ["StringToNumber", "+"],
+]);
+
 const getLiteralText = (literal: Expression | undefined): string | undefined => {
   if (literal?.kind === "Number") return String(literal.value);
   if (literal?.kind === "Identifier") return literal.name.toLowerCase();
@@ -1069,7 +1074,9 @@ const getLiteralText = (literal: Expression | undefined): string | undefined => 
     return JSON.stringify(units.map((unit) => String.fromCharCode(unit)).join(""));
   }
   if (literal?.kind !== "Apply") return undefined;
-  return `${literal.operator === "-." ? "-" : ""}${getLiteralText(literal.args[0])}`;
+  const text = getLiteralText(literal.args[0]);
+  if (literal.operator === "StringToBigInt") return `${text?.slice(1, -1)}n`;
+  return `${LITERAL_SIGNS.get(literal.operator) ?? ""}${text}`;
 };
 
 const getPrimitiveTest = (term: Expression): string => {
