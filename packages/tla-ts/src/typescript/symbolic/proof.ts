@@ -227,9 +227,14 @@ const joinGuards = (test: Value, whenTrue: Value, whenFalse: Value): Value => {
     : getChoice(test, whenTrue, whenFalse);
 };
 
-const isGuardChain = (paths: readonly Path[]) => {
-  const longest = Math.max(...paths.map((path) => path.decisions.length));
-  return longest > MOST_NESTED_GUARDS && paths.length === longest + 1;
+const hasManyGuards = (paths: readonly Path[], depth = 0): boolean => {
+  if (depth > MOST_NESTED_GUARDS) return true;
+  const taken = paths.filter((path) => path.decisions[depth]?.isTaken);
+  if (taken.length !== 1 && paths.length - taken.length !== 1) return false;
+  return hasManyGuards(
+    taken.length === 1 ? paths.filter((path) => !path.decisions[depth]?.isTaken) : taken,
+    depth + 1,
+  );
 };
 
 const joinPaths = (
@@ -1151,7 +1156,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     }
     if (!isWriting && !isThrowing) continue;
     const isThrown = joinPaths(paths, (outcome) => (outcome === undefined ? TRUE : FALSE));
-    const join = isGuardChain(paths) ? joinGuards : getChoice;
+    const join = hasManyGuards(paths) ? joinGuards : getChoice;
     const steps = variables.map((place) => {
       const getNext = (outcome: Outcome) => {
         const change = outcome?.changes.find((inner) => proof.findPlace(inner.cell) === place);
