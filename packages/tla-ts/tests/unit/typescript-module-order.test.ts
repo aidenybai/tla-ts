@@ -297,6 +297,7 @@ describe("reuse immutable per-module compilation units soundly", () => {
       hasTimerValue: false,
       builtinModuleIds: ["node:events"],
       isNamingEventTarget: true,
+      isNamingDomException: true,
       hasCjsAnalysis: true,
       cjsExports: ["default", "helper"],
       cjsReexports: [],
