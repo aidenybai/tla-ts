@@ -5262,7 +5262,12 @@ const getTextFacade = (id: "crypto" | "zlib") => (system: ProgramSystem) => {
         names: Object.keys(Object(process.getBuiltinModule(`node:${id}`))),
         isComplete: true,
         text: `${text}function readStream() { return ${system.readLibraries?.has("stream") ? 'require("node:stream")' : "getUnreadStream()"}; }
-`,
+${
+  id === "zlib"
+    ? `function readBrotliDecoder() { ${system.readLibraries?.get("brotliDecoder") ?? 'return function () { unmodeled("Brotli decoder"); };'} }
+`
+    : ""
+}`,
       };
 };
 

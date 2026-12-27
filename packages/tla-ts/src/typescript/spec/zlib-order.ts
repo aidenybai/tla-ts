@@ -16,7 +16,7 @@ const getThreadCount = (setting: string | undefined) => {
 };
 
 // Node's loop fires timers, then ends the work that its poll phase finds, then runs the immediates.
-const DEFINITIONS = String.raw`OrderNames == <<"deflate", "inflate", "gzip", "gunzip", "deflateRaw", "inflateRaw", "unzip">>
+const DEFINITIONS = String.raw`OrderNames == <<"deflate", "inflate", "gzip", "gunzip", "deflateRaw", "inflateRaw", "unzip", "brotliDecompress">>
 OrderField(s, name) == IF name \in DOMAIN s.time THEN s.time[name] ELSE <<>>
 OrderStripped(s) == [s EXCEPT !.time = [name \in DOMAIN @ \ {"calls", "log", "order"} |-> @[name]]]
 OrderCalls(s, handle, mode) ==
