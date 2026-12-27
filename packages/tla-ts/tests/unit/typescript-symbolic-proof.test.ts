@@ -1991,6 +1991,16 @@ export const isStarted = () => !isSame(count, 0) && isSame(0, 0);
     expect(source).toContain(`\nholds ==\n  ${expected}\n`);
   });
 
+  it.each([
+    ["a quotient with an integer", "(count * 1000) / 1000 === 2", "count * 1000 = 2000"],
+    ["an integer with a negative quotient", "3 !== count / -2", "0 - count # 6"],
+    ["the difference of a number and itself", "(count + 5) - (count + 2) === 3", "TRUE"],
+    ["what a rounding leaves", "(count * 10 - Math.trunc(count) * 10) / 10 === 0", "TRUE"],
+  ])("compares %s", (_title, law, expected) => {
+    const source = compileProgram(`${COUNTER}export const holds = (): boolean => ${law};\n`);
+    expect(source).toContain(`\nholds ==\n  ${expected}\n`);
+  });
+
   it("skips a loop that only an impossible number runs", () => {
     const source = compileProgram(`let limit = 1;
 export const setLimit = (next: number) => {
