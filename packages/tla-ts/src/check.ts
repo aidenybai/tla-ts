@@ -1,5 +1,6 @@
 import type { Expression, Module } from "./ast";
 import { flushPendingFragmentCaches } from "./typescript/spec/module-unit";
+import { createClockCover } from "./clock-cover";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
@@ -1132,7 +1133,7 @@ const searchStates = (
               const addFingerprint = () => {
                 const replayed = addReplayed(next);
                 if (coverage && replayed.isUnseen)
-                  coverage.secondary[coverageActions[actionIndex].node]++;
+                  coverage.costs.secondary[coverageActions[actionIndex].node]++;
                 if (sourceState) {
                   stateWriter?.writeSuccessor(
                     sourceState,
@@ -1324,6 +1325,19 @@ const searchStates = (
   const depths: number[] = [];
   let hasExcludedState = false;
   const seenStates = createStateTable(fingerprintStates);
+  // Deviation from TLC: TLC keeps a state whose times a stored state allows too, so the states of a throttle never end.
+  let clockCover =
+    options.natives !== undefined &&
+    options.isContinued !== true &&
+    config.properties.length === 0 &&
+    config.actionConstraints.length === 0 &&
+    !config.checkDeadlock &&
+    !search.isSymmetric &&
+    !search.isViewed &&
+    stateWriter === undefined &&
+    coverage === undefined
+      ? createClockCover(states)
+      : undefined;
   const exploredStates: Value[][] = [];
   const exploredFingerprintStates: Value[][] = [];
   let exploredTable: StateTable | undefined;
@@ -1530,7 +1544,7 @@ const searchStates = (
                 ...trace,
                 traces.getIncompleteStep(
                   successor ?? error.state,
-                  trace.length + 1,
+                  getPath(index),
                   {
                     action: actionName,
                     label: action && getActionLabel(action, { version: options.version }),
@@ -1613,6 +1627,7 @@ const searchStates = (
   ) => {
     const depth = parent === -1 ? 1 : depths[parent] + 1;
     kept.count += state.length + 1;
+    clockCover?.add(state, states.length);
     states.push(state);
     fingerprintStates.push(
       fingerprintState === state ? state : canonicalizeState(fingerprintState),
@@ -1881,7 +1896,10 @@ const searchStates = (
       hash,
       isInModel,
       existing,
-      isSeen: existing !== -1 || (isInModel && isExplored(hash, fingerprintState)),
+      isSeen:
+        existing !== -1 ||
+        (isInModel &&
+          (isExplored(hash, fingerprintState) || clockCover?.isCovered(successor.state) === true)),
     };
   };
   // Deviation from TLC: under -continue, TLC reports failing to rebuild the violating step as a failure of the invariant.
@@ -1972,7 +1990,7 @@ const searchStates = (
     if (isNew) {
       runtime.diameter = Math.max(runtime.diameter, depths[index] + 1);
       newStateCount++;
-      if (coverage) coverage.secondary[coveredNode]++;
+      if (coverage) coverage.costs.secondary[coveredNode]++;
     }
     if (!found.isSeen) {
       try {
@@ -2230,7 +2248,7 @@ const searchStates = (
     runtime.distinctStates = typed.distinctStates;
     runtime.initialStates = typed.initialStates.generated;
     runtime.queueSize = 0;
-    runtime.diameter = typed.depth;
+    runtime.diameter = Math.max(typed.depth, 1);
     const finalPostcondition = checkFinalPostconditions(typed.outDegrees);
     if (finalPostcondition) return finalPostcondition;
     return {
@@ -2995,6 +3013,7 @@ const searchStates = (
       Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
       if (violating && violated) {
         const found = lookUpSuccessor(states[parentIndex], violating.successor);
+        unstoredFingerprint = found.isInModel ? found.fingerprintState : undefined;
         current.candidate = violating.successor.state;
         current.candidateLevel = depths[parentIndex] + 1;
         return withOutDegrees(
@@ -3176,6 +3195,7 @@ const searchStates = (
     try {
       return expandState(index, liveSuccessors, visitTaken);
     } catch (error) {
+      if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
       const failure = getSplitFailure(error, index);
       return failure instanceof TlaIncompleteSuccessorError
         ? reportIncompleteSuccessor(index, failure, liveSuccessors)
@@ -3183,6 +3203,7 @@ const searchStates = (
     }
   };
   const replayCounterFault = (first: number, fault: CounterFault) => {
+    clockCover = undefined;
     let index = first + fault.root;
     for (const step of fault.steps) {
       const state = states[index];

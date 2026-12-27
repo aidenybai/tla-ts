@@ -2852,7 +2852,7 @@ const HOST_PATCHES = [
     [] m = "hostExplain" -> Ok(ExplainCommonJSGlobalLikeNotDefinedError(ThrowValue(s, Arg(args, 1)), NumToSmallInt(Arg(args, 2).value)).s, Undefined)
     [] m = "hostNamespace" -> GetModuleNamespace(s, NumToSmallInt(Arg(args, 1).value), FALSE)
     [] m = "processGet" ->
-         IF Arg(args, 2) = SymToStringTag THEN Ok(s, Str(N("process")))
+         IF Arg(args, 2) = SymToStringTag THEN Ok(s, Str(N("process"))) ELSE IF HostProcess("known") /\\ Arg(args, 2) = SV("domain") THEN Ok(s, Null)
          ELSE IF Arg(args, 2) \\in {SV("getBuiltinModule"), SV("hrtime"), SV("exit")} \\/ (HostProcess("known") /\\ Arg(args, 2) \\in ProcessKeys)
          THEN Get(s, Arg(args, 1), Arg(args, 2))
          ELSE IF Arg(args, 2) \\in VaryingProcessKeys
