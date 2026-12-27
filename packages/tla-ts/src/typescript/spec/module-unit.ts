@@ -2079,6 +2079,8 @@ export interface CompiledEntryImage {
   readonly frame: string | undefined;
   readonly exportTables: readonly (readonly [string, number])[] | undefined;
   readonly shownNames: readonly (readonly [string, string])[] | undefined;
+  readonly isStateless: boolean;
+  readonly callNames: readonly (readonly [string, string])[] | undefined;
   readonly readFiles: readonly EntryReadFile[];
   readonly existingFiles: readonly string[];
   readonly missingFiles: readonly string[];

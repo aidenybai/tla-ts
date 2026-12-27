@@ -611,6 +611,7 @@ export const checkSequentially = (
 export const PERIODIC_START = 3000;
 const LONG_SEARCH_STATES = 50_000;
 const COUNTER_TRIES = 100;
+const LEAST_WAITING_IN_PROOF = 2;
 const LOWERED_HEAP: Expression = {
   kind: "Apply",
   operator: "ModelState@ProgramCode",
@@ -2029,7 +2030,7 @@ const searchStates = (
           reportContinuedViolation("invariant-violation", violation);
         }
       } catch (error) {
-        if (isVirtualMachineError(error)) throw error;
+        if (!(error instanceof TlaEvaluationError)) throw error;
         const behavior = traces.getTrace(index, successor, {
           isPrintedOnly: true,
           isRebuildFailureKept: true,
@@ -2460,6 +2461,7 @@ const searchStates = (
     index: number,
     startStates: readonly Value[][],
     startLevels: readonly number[],
+    leastWaiting: number,
   ) => {
     launched.workers = launchWorkers?.();
     const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
@@ -2476,6 +2478,7 @@ const searchStates = (
         startStates,
         startLevels,
         index,
+        leastWaiting,
       )
     );
   };
@@ -2713,7 +2716,8 @@ const searchStates = (
   };
   const reportLiveFailure = (error: unknown, index: number, liveSuccessors: LiveSuccessor[]) => {
     if (isVirtualMachineError(error)) return reportVirtualMachineError(error, index);
-    if (is174 && error instanceof TlaEvaluationError) {
+    if (!(error instanceof TlaEvaluationError)) throw error;
+    if (is174) {
       return createFailureResult(
         setExitCode(toUnexpectedError(error), EXIT_STATUS.error),
         { trace: [] },
@@ -2793,7 +2797,8 @@ const searchStates = (
           outcome = reportVirtualMachineError(error, index);
           return true;
         }
-        if (is174 && error instanceof TlaEvaluationError && !(error instanceof TlaHeadedError)) {
+        if (!(error instanceof TlaEvaluationError)) throw error;
+        if (is174 && !(error instanceof TlaHeadedError)) {
           const replay = captureOutput(() => replayNext(index));
           outcome = createFailureResult(
             new TlaEvaluationError(`${getWrappedException(error)}${error.message}`, error),
@@ -3230,8 +3235,9 @@ const searchStates = (
         first,
         proving,
         (unknownStates, levels, position, isSeen, onSuccessor) => {
-          if (isParallel && proving === environment)
-            proofWorkers ??= startWorkers(position, unknownStates, levels);
+          if (isParallel && proving === environment) {
+            proofWorkers ??= startWorkers(position, unknownStates, levels, LEAST_WAITING_IN_PROOF);
+          }
           const visitTaken = proofWorkers?.take(position, isSeen);
           const visit = (successor: Successor) => {
             onSuccessor(successor);
@@ -3316,7 +3322,7 @@ const searchStates = (
         (workersDueAt === undefined || clock.now() >= workersDueAt)
       ) {
         isWorkerStartDue = false;
-        successorWorkers = startWorkers(index, states, depths);
+        successorWorkers = startWorkers(index, states, depths, options.workers ?? 1);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
           if (
             storedFingerprints === undefined ||
