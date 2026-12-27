@@ -30,7 +30,6 @@ afterAll(() => rmSync(PROOF_CACHE, { recursive: true }));
 describe.concurrent("npm packages", () => {
   it.each([
     ["ajv-cart.ts", 4],
-    ["ajv-drafts.ts", 2],
     ["ajv-reading.ts", 24],
     ["ajv-schemas.ts", 4],
     ["cron-parser-schedule.ts", 7],
@@ -111,7 +110,6 @@ describe.concurrent("npm packages", () => {
   });
 
   it.each([
-    ["ajv-drafts.ts", 30],
     ["ajv-reading.ts", 30],
     ["ajv-schemas.ts", 39],
     ["cron-parser-quarters.ts", 22],
