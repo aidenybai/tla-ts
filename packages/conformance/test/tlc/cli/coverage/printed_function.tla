@@ -1,6 +1,6 @@
 (*---
-description: -coverage charges nothing for printing a constant function whose domain is a product.
-ref: tlc2/value/impl/FcnLambdaValue.java#toString
+description: -coverage charges nothing for the copy that PrintT makes of a constant function, as the copy has no cost model.
+ref: tlc2/value/impl/FcnLambdaValue.java#deepCopy
 outcome: success
 config: |
   INIT Init

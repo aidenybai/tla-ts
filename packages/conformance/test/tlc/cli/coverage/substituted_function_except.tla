@@ -1,5 +1,5 @@
 (*---
-description: -coverage charges a substituted function once when an instance's action applies it in a guard and then updates it with EXCEPT.
+description: -coverage charges nothing for the copy that EXCEPT makes of a substituted function, as the copy has no cost model.
 ref: tlc2/value/impl/FcnLambdaValue.java#takeExcept
 outcome: success
 config: |
