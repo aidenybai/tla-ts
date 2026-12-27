@@ -8802,9 +8802,13 @@ const findKeyLikeTlc = (functionValue: FunctionValue, argument: Value) => {
     keys.length >= LINEAR_SEARCH_LIMIT &&
     (functionValue.flags & VALUE_UNSORTED) === 0
   ) {
-    return findSortedIndex(keys, argument, (key, target) =>
+    const found = findSortedIndex(keys, argument, (key, target) =>
       callTracedMethod(key, () => compareLikeTlc(key, target)),
     );
+    // TLC's FcnRcdValue#selectBinarySearch checks the key it finds with equals, too.
+    return found !== -1 && callTracedMethod(keys[found], () => equalsLikeTlc(keys[found], argument))
+      ? found
+      : -1;
   }
   const index = keys.findIndex((key) => callTracedMethod(key, () => equalsLikeTlc(key, argument)));
   return index === -1 || keys === domain ? index : domain.indexOf(keys[index]);
@@ -8843,7 +8847,7 @@ const findKeyIndexLikeTlc = (
     if (typeof argument === "object") compareWithItself(argument, true);
     return identical;
   }
-  return computeOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument);
+  return computeLikeTlcOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument);
 };
 
 // Where isElementOf(key, getDomain(f)) and then applyFunction(f, key) find key, by the same comparisons made once, or undefined where only they decide it like TLC.
@@ -9338,7 +9342,7 @@ const holdsRecord = (value: Value): boolean => {
   }
   if (value.kind !== "Function") return true;
   if ((value.flags & VALUE_TEXT_UNITS) !== 0) return false;
-  if (value.functionClass === "record") return true;
+  if (value.functionClass === "record" || value.costModel !== undefined) return true;
   const range = value.range;
   for (let index = 0; index < range.length; index++) {
     if (holdsRecord(range[index])) return true;
@@ -9357,6 +9361,7 @@ const updateFunctionAt = (
   depth: number,
   getNewValue: (previous: Value) => Value,
   scans: ExceptScan[] | undefined,
+  positions: number[] | undefined,
 ): Value => {
   if (depth === path.length) return getNewValue(functionValue);
   if (
@@ -9373,6 +9378,7 @@ const updateFunctionAt = (
   const key = path[depth];
   const position = findExceptPosition(finite, key);
   if (position === -1) return finite;
+  positions?.push(position);
   if (
     scans !== undefined &&
     finite.functionClass === undefined &&
@@ -9385,13 +9391,20 @@ const updateFunctionAt = (
     return setFunctionValue(
       finite,
       position,
-      updateFunctionAt(finite.range[position], path, depth + 1, getNewValue, scans),
+      updateFunctionAt(finite.range[position], path, depth + 1, getNewValue, scans, positions),
     );
   }
   return writePageRecord(
     finite,
     position,
-    updateFunctionAt(getPageRecord(finite, position), path, depth + 1, getNewValue, scans),
+    updateFunctionAt(
+      getPageRecord(finite, position),
+      path,
+      depth + 1,
+      getNewValue,
+      scans,
+      positions,
+    ),
   );
 };
 
@@ -9410,6 +9423,7 @@ export const updateFunction = (
   path: Value[],
   depth: number,
   getNewValue: (previous: Value) => Value,
+  positions?: number[],
 ): Value => {
   if (depth === path.length - 1) {
     const key = path[depth];
@@ -9421,13 +9435,14 @@ export const updateFunction = (
       ) {
         const position = findExceptPosition(functionValue, key);
         if (position === -1) return functionValue;
+        positions?.push(position);
         return setFunctionValue(
           functionValue,
           position,
           getNewValue(functionValue.range[position]),
         );
       }
-      return updateFunctionAt(functionValue, path, depth, getNewValue, undefined);
+      return updateFunctionAt(functionValue, path, depth, getNewValue, undefined, positions);
     }
   }
   let isRecordKeyed = false;
@@ -9435,7 +9450,8 @@ export const updateFunction = (
     const segment = path[index];
     if (typeof segment === "object") isRecordKeyed = holdsRecord(segment);
   }
-  if (!isRecordKeyed) return updateFunctionAt(functionValue, path, depth, getNewValue, undefined);
+  if (!isRecordKeyed)
+    return updateFunctionAt(functionValue, path, depth, getNewValue, undefined, positions);
   const scans: ExceptScan[] = [];
   let isFound = false;
   const updated = updateFunctionAt(
@@ -9447,6 +9463,7 @@ export const updateFunction = (
       return getNewValue(previous);
     },
     scans,
+    positions,
   );
   if (isFound) {
     for (let index = 0; index < scans.length; index++) scanKeysLikeTakeExcept(scans[index]);
@@ -9455,16 +9472,22 @@ export const updateFunction = (
 };
 
 // TLC's takeExcept builds a new value at each level of a path it finds, so none of them keeps the source or cost model of the value it updates.
-export const copyExceptPath = (value: Value, path: Value[], depth: number): Value => {
-  if (depth === path.length || typeof value !== "object" || value.kind !== "Function") return value;
-  const position = findExceptPosition(value, path[depth]);
+export const copyExceptPath = (value: Value, positions: number[], depth: number): Value => {
+  if (depth === positions.length || typeof value !== "object" || value.kind !== "Function") {
+    return value;
+  }
+  const position = positions[depth];
   return value instanceof CanonicalPage
     ? writePageRecord(
         value,
         position,
-        copyExceptPath(getPageRecord(value, position), path, depth + 1),
+        copyExceptPath(getPageRecord(value, position), positions, depth + 1),
       )
-    : copyFunctionValue(value, position, copyExceptPath(value.range[position], path, depth + 1));
+    : copyFunctionValue(
+        value,
+        position,
+        copyExceptPath(value.range[position], positions, depth + 1),
+      );
 };
 
 const UNREADY_HASH = 0;

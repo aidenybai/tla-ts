@@ -5209,6 +5209,7 @@ const compileExcept = (
         keys[index] = getKey(item.path[index], context);
       }
       let isFound = false;
+      const positions: number[] | undefined = isCopied ? [] : undefined;
       const replace = (previous: Value) => {
         isFound = true;
         return item.value(
@@ -5221,9 +5222,10 @@ const compileExcept = (
         );
       };
       current =
-        symbolic?.update(current, keys, replace) ?? updateFunction(current, keys, 0, replace);
+        symbolic?.update(current, keys, replace) ??
+        updateFunction(current, keys, 0, replace, positions);
       if (!isFound) warnExceptMissed(expression, context);
-      else if (isCopied) current = copyExceptPath(current, keys, 0);
+      else if (positions) current = copyExceptPath(current, positions, 0);
     }
     return current;
   };
