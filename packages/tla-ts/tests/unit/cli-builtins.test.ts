@@ -96,6 +96,26 @@ describe("Node's buffer module in a check on another release of Node", () => {
   });
 });
 
+describe("a name of node:http that only some releases of Node have", () => {
+  it.each([
+    ["with it", "http.isValidHeaderName ??= () => true;", true],
+    ["without it", "delete http.isValidHeaderName;", false],
+  ])("is answered on a release %s as that release does", (_title, edit, isFound) => {
+    writeFileSync(join(DIRECTORY, "named.mjs"), `import http from "node:http";\n${edit}\n`);
+    const run = (isExpected: boolean) => {
+      writeFileSync(
+        join(DIRECTORY, "naming.cjs"),
+        `const http = require("http");\nconst found = "isValidHeaderName" in http && typeof http.isValidHeaderName === "function";\nexports.isRight = () => found === ${isExpected};\n`,
+      );
+      return spawnSync(process.execPath, ["--import", "./named.mjs", DIST_CLI, "naming.cjs"], {
+        cwd: DIRECTORY,
+        encoding: "utf8",
+      }).status;
+    };
+    expect([run(isFound), run(!isFound)]).toEqual([0, 12]);
+  });
+});
+
 describe("a built-in module that needs a newer release of Node", () => {
   const run = (version: string, program: string, ...options: string[]) => {
     writeFileSync(
