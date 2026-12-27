@@ -5043,7 +5043,7 @@ export const getFunctionBuilder = (
       return false;
     });
     isNormalizing = true;
-    return hasLazyKeys(domain) || hasTypedModelValues()
+    return hasLazyKeys(domain) || hasTypedModelValues() || (coverage && canMixElements(domain))
       ? sortLikeFcnRcdValue(
           pairs.map((pair) => pair[0]),
           pairs.map((pair) => pair[1]),
