@@ -4072,7 +4072,9 @@ const planModel = (
         : [],
     );
     const configLines = [
-      ...getModelConstants(compiled.config),
+      ...getModelConstants(compiled.config).filter(
+        (line) => !line.startsWith("VIEW ") || (config.view ?? generatedViewName) === undefined,
+      ),
       config.specification === undefined
         ? "INIT Init\nNEXT Next"
         : `SPECIFICATION ${config.specification}`,
