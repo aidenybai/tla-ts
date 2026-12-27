@@ -267,6 +267,12 @@ const readUsage = (root: FunctionLike): Usage => {
   return { names, hasThis, hasSuper, isCallRead };
 };
 
+const ASYNC_FUNCTION: object = Object.getPrototypeOf(async () => {});
+const GENERATOR_FUNCTION: GeneratorFunction = Object.getPrototypeOf(function* () {});
+const ASYNC_GENERATOR_FUNCTION: AsyncGeneratorFunction = Object.getPrototypeOf(
+  async function* () {},
+);
+
 /** Runs a program's code over a heap, whose values may depend on the state. */
 export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlobals>) => {
   const globals = realm.globals;
@@ -636,9 +642,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       options.isStrict === true ||
       scope.frame.isStrict ||
       (node.body !== undefined && ts.isBlock(node.body) && hasUseStrict(node.body.statements));
-    const isSuspending =
-      hasModifier(node, Kind.AsyncKeyword) ||
-      (!isArrow && "asteriskToken" in node && node.asteriskToken !== undefined);
+    const isAsync = hasModifier(node, Kind.AsyncKeyword);
+    const isGenerator = !isArrow && "asteriskToken" in node && node.asteriskToken !== undefined;
+    const isSuspending = isAsync || isGenerator;
     const isConstructor =
       !isSuspending && (ts.isFunctionDeclaration(node) || ts.isFunctionExpression(node));
     const created = heap.createFunction(
@@ -689,6 +695,21 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     );
     created.source = getSourceText(node);
     created.getClosure = () => createClosure(node, scope, options);
+    if (isGenerator) {
+      const host = isAsync ? ASYNC_GENERATOR_FUNCTION : GENERATOR_FUNCTION;
+      created.prototype = heap.getHosted(host, "generator function's prototype");
+      const prototype = heap.createObject(
+        "Object",
+        heap.getHosted(host.prototype, "generator's prototype"),
+      );
+      created.properties.set("prototype", {
+        ...createDataProperty(prototype),
+        isEnumerable: false,
+        isConfigurable: false,
+      });
+    } else if (isAsync) {
+      created.prototype = heap.getHosted(ASYNC_FUNCTION, "async function's prototype");
+    }
     if (!isConstructor) return created;
     created.isConstructor = true;
     const prototype = heap.createPlain();
