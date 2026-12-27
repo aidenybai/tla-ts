@@ -3,6 +3,7 @@ import type { Bound, Definition, Expression, QuantifierExpression } from "../../
 import { parseConfig } from "../../config";
 import { parseModule } from "../../parser";
 import { TlaTakenNameError, TlaTypeScriptError } from "../../errors";
+import { MODULE_LOAD } from "../../runtime";
 import { ExportTables } from "../../export-tables";
 import { printDefinition } from "../../printer";
 import {
@@ -108,6 +109,8 @@ interface JsTlaModel extends JsTlaSpec {
   frame: string;
   exportTables: ReadonlyMap<string, number>;
   shownNames: ReadonlyMap<string, string>;
+  isStateless: boolean;
+  callNames: ReadonlyMap<string, string>;
   stateVariables: readonly string[];
   hasView: boolean;
   isLowered: boolean;
@@ -1333,10 +1336,9 @@ const planModel = (
   const module = today.source;
   const config = parseConfig(today.config);
   const bindings = today.bindings;
-  const getBinding = (name: string) =>
-    getUnitsOf(
-      `${today.properties.has(name) ? "module.exports." : ""}${bindings.get(name) ?? name}`,
-    );
+  const getBoundText = (name: string) =>
+    `${today.properties.has(name) ? "module.exports." : ""}${bindings.get(name) ?? name}`;
+  const getBinding = (name: string) => getUnitsOf(getBoundText(name));
   const definitions = new Map<string, Definition>(
     module.definitions.map((definition) => [definition.name, definition]),
   );
@@ -4146,6 +4148,24 @@ const planModel = (
       shownNames: new Map(
         [...config.invariants, ...config.properties].map((name) => [name, getShownName(name)]),
       ),
+      isStateless,
+      callNames: new Map([
+        [MODULE_LOAD, fileName],
+        ...[
+          ...actions.map((action) => action[0]),
+          ...config.invariants,
+          ...config.properties,
+          ...module.assumptions.flatMap((assumption) =>
+            assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
+          ),
+        ].map((name): [string, string] => {
+          const location = getLocation(name);
+          return [
+            getBoundText(name),
+            `${getShownName(name)}${location === undefined ? "" : ` at ${location}`}`,
+          ];
+        }),
+      ]),
       stateVariables: today.variables.map((v) => v.name),
       hasView: config.view !== undefined,
       isLowered: lowered !== undefined,
