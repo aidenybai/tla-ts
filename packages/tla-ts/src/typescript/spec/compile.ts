@@ -1,3 +1,4 @@
+import { CODE_KINDS } from "../../lazy-body";
 import ts from "@typescript/typescript6";
 import { getModuleUnitLocation } from "../../ast";
 import { convertStreamToBinary, encodeGraph } from "../../graph-codec";
@@ -82,7 +83,6 @@ import {
   apply,
   applyStatic1,
   caseOf,
-  CODE_KINDS,
   type CodeNode,
   type CodeStore,
   codeUnits,

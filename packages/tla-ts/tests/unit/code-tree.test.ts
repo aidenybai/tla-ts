@@ -1,3 +1,4 @@
+import { CODE_KINDS } from "../../src/lazy-body";
 import { describe, expect, it } from "vite-plus/test";
 import type { Definition } from "../../src/ast";
 import { isNarrowCode } from "../../src/dependencies";
@@ -9,7 +10,6 @@ import {
   apply,
   boundIn,
   caseOf,
-  CODE_KINDS,
   type CodeNode,
   CodeStore,
   codeUnits,
