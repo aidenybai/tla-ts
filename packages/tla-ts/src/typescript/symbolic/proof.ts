@@ -450,6 +450,13 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     throw new Restart();
   };
 
+  const listPlaces = (text: string) => {
+    const found = [...terms].filter((term) => mentions(text, term[0]));
+    if (found.length === 0 || infinite.some((term) => mentions(text, term))) return;
+    for (const term of found) addListed(term[1]);
+    throw new Restart();
+  };
+
   const heap = createHeap(
     entry,
     explorer.decide,
@@ -458,12 +465,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       unknowns.set(fact, known);
       return new Symbolic("boolean", simple(known.name));
     },
-    (text) => {
-      const found = [...terms].filter((term) => mentions(text, term[0]));
-      if (found.length === 0 || infinite.some((term) => mentions(text, term))) return;
-      for (const term of found) addListed(term[1]);
-      throw new Restart();
-    },
+    listPlaces,
     (term) => {
       const origin = records.get(term);
       if (origin !== undefined) list(origin);
@@ -810,7 +812,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
             return { result: heap.test(getTruth(result)), changes: getChanges(opened, false) };
           return { result, changes: getChanges(opened, true) };
         } catch (error) {
-          if (error instanceof Thrown) return undefined;
+          if (error instanceof Thrown) {
+            if (!programFunction.isBoolean) {
+              for (const text of heap.carried) listPlaces(text);
+            }
+            return undefined;
+          }
           if (error instanceof TlaTypeScriptError && listDecided()) throw new Restart();
           throw error;
         } finally {

@@ -1491,6 +1491,26 @@ export const isRefused = (size: number) => {
     expect(module).toContain("\nisKept ==\n  total >= 0\n");
   });
 
+  it("lists the values of a number that a step's error names", () => {
+    const source = compileProgram(`let limit = 1;
+let isRun = false;
+const check = (value: number) => {
+  if (value < 1) throw new RangeError(\`Expected 1 or more, got \${value}\`);
+};
+export const setLimit = (next: 1 | 2 | 3) => {
+  limit = next;
+  isRun = false;
+};
+export const run = () => {
+  check(limit);
+  isRun = true;
+};
+export const isLimited = () => !isRun || limit > 0;
+`);
+    expect(source).toContain("limit \\in {1, 2, 3}");
+    expect(source).toMatch(/\nrun ==\n {2}\/\\ limit' = limit\n/);
+  });
+
   it("lists the values of a number whose text a law reads", async () => {
     const result = await checkModule(
       compileProgram(`let count = 0;
