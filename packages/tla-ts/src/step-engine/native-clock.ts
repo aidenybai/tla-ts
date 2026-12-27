@@ -277,3 +277,31 @@ export const isClockTimeLess = (
   );
   return isLess;
 };
+
+export const subtractClockTimes = (
+  left: NativeValue,
+  right: NativeValue,
+): NativeValue | undefined => {
+  if (
+    Object.is(left, -0) ||
+    (typeof left === "number" && !Number.isInteger(left)) ||
+    (typeof right === "number" && !Number.isInteger(right))
+  ) {
+    return undefined;
+  }
+  const leftTerm = getClockTerm(left);
+  const rightTerm = getClockTerm(right);
+  if (leftTerm === undefined || rightTerm === undefined) return undefined;
+  const sum = addClockTerms(leftTerm, negateClockTerm(rightTerm));
+  if (sum?.clock !== "date") return undefined;
+  if (sum.plus === 0 && sum.minus === 0) return Number(sum.units >> 9n);
+  if (sum.units > MOST_CLOCK_UNITS || sum.units < -MOST_CLOCK_UNITS) return undefined;
+  return createRecord([
+    ["type", "number"],
+    ["host", "clock"],
+    ["clock", "date"],
+    ["p", sum.plus],
+    ["n", sum.minus],
+    ["c", rawBigIntToTla(sum.units)],
+  ]);
+};

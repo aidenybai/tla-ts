@@ -56,11 +56,41 @@ describe("compares times the host's clock gives natively", () => {
   });
 
   it("stops where JS.tla stops after the sixteenth fork", async () => {
-    const native = await checkBothEngines(`let below = 0;
+    const native = await checkModel(
+      `let below = 0;
 export const run = () => {
   for (let index = 0; index < 17; index++) if (Date.now() < 0) below = 1;
 };
-`);
+`,
+      "differential",
+    );
     expect(native.message).toContain("fork more than 16 times");
+  });
+});
+
+describe("subtracts times the host's clock gives natively", () => {
+  it.each([
+    "now - last > 100",
+    "1000 - now < 0",
+    "last - 5 - now > -20",
+    "now - now === 0",
+    "now - 9007199254740991 < 0",
+  ])("gives what JS.tla gives in %s", async (comparison) => {
+    const native = await checkBothEngines(getComparison("Date.now()", comparison));
+    expect(native.status).toBe("success");
+    expect(getClockCrossings(native)).toEqual([]);
+  });
+
+  it.each([
+    ["-0 - now", "can't read the host's clock"],
+    ["now - 0.5", "can't read the host's clock"],
+    ["now - undefined", undefined],
+    ["now - null", undefined],
+    ["performance.now() - performance.now()", undefined],
+  ])("leaves %s to JS.tla", async (difference, message) => {
+    const native = await checkBothEngines(getComparison("Date.now()", `${difference} > 100`));
+    if (message === undefined) expect(native.status).toBe("success");
+    else expect(native.message).toContain(message);
+    expect(getClockCrossings(native)).toContain("BinaryRightThen@ESRuntime");
   });
 });

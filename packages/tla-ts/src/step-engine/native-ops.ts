@@ -107,6 +107,7 @@ import {
   FIELD_BOUNDS,
   FIELD_CLOCK,
   isClockTimeLess,
+  subtractClockTimes,
 } from "./native-clock";
 import {
   acquireEnvBindingMap,
@@ -3857,6 +3858,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     if (isBigInt(left) && isBigInt(right)) {
       return applyBigInt(getBigInt(left), operator, getBigInt(right));
+    }
+    if (operator === "-") {
+      const difference = subtractClockTimes(left, right);
+      if (difference !== undefined) return difference;
     }
     return NONE;
   };
