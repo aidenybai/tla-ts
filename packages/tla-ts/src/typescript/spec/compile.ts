@@ -4142,7 +4142,6 @@ const getReader = (target: string, values: string, stop: string) =>
 
 const RESPONSE = "http.ServerResponse";
 
-// A program can read the methods of the response's prototype, as on-headers does, and stops where it calls one.
 const getResponseMethods = () => {
   const http = process.getBuiltinModule("node:http");
   const names = Object.entries({
