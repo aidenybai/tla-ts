@@ -435,15 +435,15 @@ export const show = () => {
 });
 
 it.each([
-  [1, []],
-  [2, [2]],
-  [3, [3, 2]],
+  ["0", []],
+  ["0 | 1", [2]],
+  ["0 | 1 | 2", [3, 2]],
 ])(
-  "offers a proof's states to 4 workers while two wait, where it has %i",
-  async (size, waiting) => {
+  "offers a proof's states to 4 workers while two wait, for a mode of %s",
+  async (modes, waiting) => {
     const source = `${STORE}${ADD}let mode = 0;
-export const turn = () => {
-  if (mode < ${size - 1}) mode++;
+export const turn = (to: ${modes}) => {
+  mode = to;
 };
 `;
     const result = await early.checkModel(source, "default", undefined, undefined, { workers: 4 });
