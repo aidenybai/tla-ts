@@ -483,6 +483,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   runtime.isStarted = true;
   runtime.getBehavior = (state) => {
     const node = getNode(state);
+    // Deviation from TLC: TLCExt#getTrace throws a NullPointerException on a state of the initial predicate, which has no action yet.
     if (!node) return [state];
     const trace = getTrace(node, search.getTlcOrder());
     if (walkedNodes.get(state) !== node) walkTrace(trace);
