@@ -142,6 +142,8 @@ export class TlaConfigError extends TlaError {
 }
 
 export class TlaEvaluationError extends TlaError {
+  declare unsortedSet?: object;
+
   constructor(message: string | (() => string), cause?: unknown) {
     super(typeof message === "string" ? message : "", cause);
     this.name = "TlaEvaluationError";

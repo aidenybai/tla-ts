@@ -342,11 +342,13 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
         }
         const state = context.state;
         const action = runtime.getSuccessorAction(state, next);
+        // Deviation from TLC: TLCExt#pickSuccessor asks about a pair that is no step, such as the last state of a trace and itself in an ALIAS, and dereferences its null Action.
+        if (action === undefined) return true;
         const printOverride = (text: string) =>
           runtime.printPrompt(text, MESSAGE_CODE.moduleOverrideStdout);
         while (true) {
           printOverride(
-            `Extend behavior of length ${runtime.getLevel(state)} with a "${action?.name}" step [<Action ${action?.location.range && formatRange(action.location.range)}>]? (Yes/no/explored/states/diff):`,
+            `Extend behavior of length ${runtime.getLevel(state)} with a "${action.name}" step [<Action ${action.location.range && formatRange(action.location.range)}>]? (Yes/no/explored/states/diff):`,
           );
           const answer = runtime.readLine?.();
           // Deviation from TLC: at the end of standard input, TLC's Scanner leaks a NoSuchElementException.

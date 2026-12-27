@@ -1507,6 +1507,7 @@ const getSourceRange = (node: ts.Node, sourceFile?: ts.SourceFile) => {
 interface SpecializeOptions {
   hasFrameLocals: boolean;
   isNamed: boolean;
+  isClockCompared: boolean;
   getNativePath: (path: string) => string;
   typeChecks: ProgramTypeChecks | undefined;
   scriptOffset: number;
@@ -1847,7 +1848,10 @@ export const specialize = (
     .map((_id, index) => index)
     .toSorted((left, right) => fileIds[left] - fileIds[right]);
   const unitsEnabled =
-    options.typeChecks === undefined && areModuleUnitsEnabled() && !options.isNamed;
+    options.typeChecks === undefined &&
+    areModuleUnitsEnabled() &&
+    !options.isNamed &&
+    !options.isClockCompared;
   const globalsHash = unitsEnabled ? getGlobalsHash(globals) : "";
   const nodeEnv = unitsEnabled ? (getEnvironmentVariable("NODE_ENV") ?? "") : "";
   const unitKeys: (string | undefined)[] = new Array(files.length).fill(undefined);
@@ -6716,11 +6720,16 @@ export const specialize = (
       if (!isCaseClause(clause)) continue;
       const selector = value(clause.expression, scope);
       const rest = define("CaseSearch", ["s", "ctx", "input"], search);
+      const selected = selector("s", "ctx");
       search = checked(
         "r",
-        selector("s", "ctx"),
+        options.isClockCompared
+          ? apply("EqualityRightThen", ["input", string("==="), selected])
+          : selected,
         ifThen(
-          apply("IsStrictlyEqual", ["input", applyStatic1(TEXT_VAL, "r")]),
+          options.isClockCompared
+            ? apply("ToBooleanValue", [applyStatic1(TEXT_VAL, "r")])
+            : apply("IsStrictlyEqual", ["input", applyStatic1(TEXT_VAL, "r")]),
           apply(runs[index], ["r.s", "ctx", "Undefined"]),
           apply(rest, ["r.s", "ctx", "input"]),
         ),
@@ -6976,16 +6985,19 @@ export const specialize = (
         !functionNames.includes(name) &&
         !varScoped.functions.some((declaration) => declaration.name?.text === name),
     );
-    const isGlobal = () =>
-      apply("=", [dot(apply("E", ["s", "ctx.var"]), "kind"), string("global")]);
-    const steps: Step[] = [];
+    const steps: Step[] = [
+      letStep([
+        "isGlobal",
+        apply("=", [dot(apply("E", ["s", "ctx.var"]), "kind"), string("global")]),
+      ]),
+    ];
     let state = "s";
     if (!isStrict) {
       steps.push(
         (rest) =>
           ifThen(
             apply("/\\", [
-              isGlobal(),
+              "isGlobal",
               exists(
                 [boundIn("n", setOf(varNames.map(codeUnits)))],
                 apply("HasLexicalDeclaration", ["s", "ctx.var", "n"]),
@@ -7018,7 +7030,7 @@ export const specialize = (
         checked(
           "fnCheck",
           ifThen(
-            isGlobal(),
+            "isGlobal",
             apply("CheckGlobalNames", [
               checkedState,
               "ctx.var",
@@ -7033,7 +7045,7 @@ export const specialize = (
         checked(
           "varCheck",
           ifThen(
-            isGlobal(),
+            "isGlobal",
             apply("CheckGlobalNames", [
               "fnCheck.s",
               "ctx.var",
@@ -7093,7 +7105,7 @@ export const specialize = (
         checked(
           `h${index + 1}`,
           ifThen(
-            isGlobal(),
+            "isGlobal",
             apply("CreateGlobalFunctionBinding", [
               `g${index + 1}.s`,
               "ctx.var",
@@ -7121,7 +7133,7 @@ export const specialize = (
         apply("CreateEvalVars", [
           varState,
           "ctx.var",
-          isGlobal(),
+          "isGlobal",
           tuple(declaredVarNames.map(codeUnits)),
         ]),
         rest,

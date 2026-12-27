@@ -105,7 +105,6 @@ import {
   type HeldOutput,
   holdNextFile,
   isHolding,
-  keepHeldOutput,
   markCheckedExport,
   releaseHeldOutput,
   reportFileChecked,
@@ -881,12 +880,8 @@ const checkSpec = async (
         ? EXIT_STATUS.specEvaluationFailure
         : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {
-      if (
-        innerError instanceof TlaEndlessLoopError &&
-        innerError.exportIndex !== undefined &&
-        held !== undefined &&
-        clearHeldOutput(held)
-      ) {
+      if (innerError instanceof TlaEndlessLoopError && innerError.exportIndex !== undefined) {
+        if (held !== undefined) clearHeldOutput(held);
         return { endlessExport: innerError.exportIndex, reason: innerError.reason };
       }
       if (!isSanyPrinted) return checkParsedSpec(undefined);
@@ -1044,7 +1039,6 @@ export const checkSpecs = async (
     shareFiles(programPaths, async () => {
       for (const [offset, path] of groupPaths.entries()) {
         const index = offset + (group?.first ?? 0);
-        if (held !== undefined && offset > 0) holdNextFile(held);
         if (index > 0) console.log("");
         const printed: string[] = [];
         const printer = createMessagePrinter({
@@ -1068,7 +1062,7 @@ export const checkSpecs = async (
                 ? `Checking ${basename(path)}`
                 : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
             );
-            if (held !== undefined) keepHeldOutput(held);
+            if (held !== undefined) holdNextFile(held);
           }
           if (path.endsWith(".tla.ts")) {
             const contracts = await import("./contracts");
@@ -1103,13 +1097,13 @@ export const checkSpecs = async (
               "tla-ts can't check a service's calls in simulation or depth-first search: it compares them with the whole state graph",
             );
           }
+          const shownNotes = new Set<string>();
           const checkFile = async (
             isLowerable: boolean,
             limitedInstances?: ReadonlyMap<string, LimitedInstance>,
             endlessExports: ReadonlyMap<number, string> = new Map(),
           ): Promise<number> => {
-            const isRestarted = !isLowerable || limitedInstances !== undefined;
-            const isWelcomeShown = isRestarted && held !== undefined && !isHolding(held);
+            const isWelcomeShown = held !== undefined && !isHolding(held);
             const compiled = isTypeScript
               ? await (
                   await import("./typescript")
@@ -1133,7 +1127,7 @@ export const checkSpecs = async (
               held !== undefined &&
               !isHeldToProgress(compiled) &&
               compiled?.limitedClasses === undefined &&
-              (groupPaths.length > 1 || (compiled?.exportTables?.size ?? 0) === 0)
+              (compiled?.exportTables?.size ?? 0) === 0
             ) {
               releaseHeldOutput(held);
             }
@@ -1142,7 +1136,12 @@ export const checkSpecs = async (
                 `tla-ts starts at most ${compiled.callLimit} ${compiled.callLimit === 1 ? "call" : "calls"} of each function at once`,
               );
             }
-            for (const note of compiled?.notes ?? []) console.log(note);
+            if (!isWelcomeShown) shownNotes.clear();
+            const notes = (compiled?.notes ?? []).filter((note) => !shownNotes.has(note));
+            for (const note of notes) {
+              console.log(note);
+              shownNotes.add(note);
+            }
             for (const warning of compiled?.warnings ?? []) {
               process.emitWarning(warning.message, { code: warning.code });
             }

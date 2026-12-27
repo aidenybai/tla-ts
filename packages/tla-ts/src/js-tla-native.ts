@@ -913,7 +913,12 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
     }
     return shapes.array(["larray", createTuple(elements)]);
   };
-  const defineStop = (name: string, isAll: boolean) =>
+  const defineStop = (
+    name: string,
+    isStopTruthy: boolean,
+    missing: Value,
+    getFound: (elements: Value[], index: number) => Value,
+  ) =>
     define(name, 2, (args) => {
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
@@ -929,9 +934,9 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         if (getType(result) === "bail") return nc.bailVal;
         const truth = getTruthy(result);
         if (truth === undefined) return undefined;
-        if (truth !== isAll) return truth ? nc.trueVal : nc.falseVal;
+        if (truth === isStopTruthy) return getFound(elements, index);
       }
-      return isAll ? nc.trueVal : nc.falseVal;
+      return missing;
     });
   return [
     defineValues("IsLComposite", 1, (args) => {
@@ -1209,8 +1214,12 @@ const createJsTlaNativeOperators = (callReplaced: CallReplaced): Builtin[] => {
         ? undefined
         : createTuple(fastResults(elements, args[1]));
     }),
-    defineStop("LEvery", true),
-    defineStop("LSome", false),
+    defineStop("LEvery", false, nc.trueVal, () => nc.falseVal),
+    defineStop("LSome", true, nc.falseVal, () => nc.trueVal),
+    defineStop("LFind", true, nc.undefinedVal, (elements, index) => elements[index]),
+    defineStop("LFindIndex", true, createInt(shapes, -1), (_elements, index) =>
+      createInt(shapes, index),
+    ),
     define("LMap", 2, (args) => {
       const callback = args[1];
       if (isOperator(args[0]) || !isOperator(callback)) return undefined;
