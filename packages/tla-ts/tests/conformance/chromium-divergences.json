@@ -1,0 +1,10 @@
+[
+  {
+    "page": "",
+    "kind": "style",
+    "at": " text-align",
+    "model": "left",
+    "browser": "start",
+    "reason": "The HTML Standard's style sheet gives li elements text-align: match-parent, which computes to left or right (https://html.spec.whatwg.org/multipage/rendering.html#lists, https://drafts.csswg.org/css-text-4/#valdef-text-align-match-parent)"
+  }
+]

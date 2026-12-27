@@ -5914,6 +5914,7 @@ RECURSIVE LayoutSize(_, _, _, _)
 RECURSIVE LayoutClamp(_, _, _, _, _)
 RECURSIVE LayoutClampTall(_, _, _, _, _)
 RECURSIVE LayoutFont(_)
+RECURSIVE LayoutHeadroom(_)
 RECURSIVE LayoutValues(_, _)
 RECURSIVE LayoutAlign(_)
 RECURSIVE LayoutFlow(_)
@@ -70057,7 +70058,7 @@ RubyAlone(g, group, h) ==
         IN [first |-> LayoutOr(lines.first, 0), h |-> lines.bottom, frags |-> IF box.node = Null THEN lines.frags ELSE [i \in DOMAIN lines.frags |-> Wide(lines.frags[i])] \o <<>>, pending |-> lines.pending]
       bases == [i \in DOMAIN widths |-> LET box == group.columns[i].base IN IF box = Absent THEN Absent ELSE Line(box, widths[i], box.v[N("ruby-align")])] \o <<>>
       root == LayoutFont(group.v)
-      half == root.ascent + (root.line - root.ascent - root.descent) \div 2
+      half == root.ascent + LayoutHeadroom(root)
       Over(line) == IF isFlipped THEN line.h - line.first ELSE line.first
       room == WebFold(LAMBDA acc, line : IF line = Absent THEN acc ELSE RubyJoined(acc, <<Over(line), line.h - Over(line)>>), <<half, root.line - half>>, bases)
       \* The annotations take room in the line only where its height is too small for them (§3.6).
@@ -70627,6 +70628,7 @@ LayoutFont(v) ==
       whole == ascent + descent
       height == IF text = N("normal") THEN ascent + descent + (IF faces = <<>> THEN 0 ELSE Whole(Of(main.gap))) ELSE IF ts[1].t = "number" THEN LayoutUnits(NumMul(LayoutNum(size), StrToNum(ts[1].raw))) ELSE LayoutUnits(StrToNum(ts[1].raw))
   IN [size |-> size, faces |-> faces, advance |-> IF faces # <<>> THEN FontWide(faces, size, <<48>>) ELSE IF isAhem THEN size ELSE size \div 2, ascent |-> IF up = "none" THEN ascent ELSE whole \div 2, descent |-> IF up = "none" THEN descent ELSE whole - (whole \div 2), line |-> height, up |-> up, high |-> IF faces # <<>> THEN Of(main.high) ELSE IF isAhem THEN (size * 4) \div 5 ELSE size \div 2]
+LayoutHeadroom(font) == ((font.line - font.ascent - font.descent) \div 128) * 64
 LayoutValues(g, node) == g.cx.known[LayoutTarget(node)].used
 LayoutAlign(v) == IF v[N("baseline-shift")] \in {N("0"), N("0px"), N("0%")} THEN v[N("alignment-baseline")] ELSE v[N("baseline-shift")]
 LayoutFlow(v) ==
@@ -71456,7 +71458,7 @@ LayoutSpread(line, spare, isAround) ==
 LayoutFinish(g, box, acc, x, w, isLast) ==
   LET v == box.v
       root == LayoutFont(v)
-      Above(font) == font.ascent + (font.line - font.ascent - font.descent) \div 2
+      Above(font) == font.ascent + LayoutHeadroom(font)
       hung == LayoutHung(acc.line)
       isEmpty == ~LayoutIsFilled(hung)
       band == LayoutWrap(acc.floats, acc.bottom, LayoutTall(g, box, acc, x, w), x, x + w)

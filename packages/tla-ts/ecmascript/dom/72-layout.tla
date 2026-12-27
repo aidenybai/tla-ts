@@ -69,6 +69,8 @@ LayoutFont(v) ==
       whole == ascent + descent
       height == IF text = N("normal") THEN ascent + descent + (IF faces = <<>> THEN 0 ELSE Whole(Of(main.gap))) ELSE IF ts[1].t = "number" THEN LayoutUnits(NumMul(LayoutNum(size), StrToNum(ts[1].raw))) ELSE LayoutUnits(StrToNum(ts[1].raw))
   IN [size |-> size, faces |-> faces, advance |-> IF faces # <<>> THEN FontWide(faces, size, <<48>>) ELSE IF isAhem THEN size ELSE size \div 2, ascent |-> IF up = "none" THEN ascent ELSE whole \div 2, descent |-> IF up = "none" THEN descent ELSE whole - (whole \div 2), line |-> height, up |-> up, high |-> IF faces # <<>> THEN Of(main.high) ELSE IF isAhem THEN (size * 4) \div 5 ELSE size \div 2]
+\* Half of a line's leading, which goes above its text, and which the host rounds down so that baselines stay on whole pixels.
+LayoutHeadroom(font) == ((font.line - font.ascent - font.descent) \div 128) * 64
 
 \* What an anonymous box has in place of the values that aren't inherited (CSS 2 §9.2.1.1).
 LayoutBare == (N("-calcs") :> <<>>) @@ WebFold(LAMBDA acc, name : (name :> CssInitialOf(name)) @@ acc, <<>>, SetToSeqFrom({name \in LayoutNames : ~WebStyles[name].isInherited}, <<>>))
@@ -1032,7 +1034,7 @@ LayoutSpread(line, spare, isAround) ==
 LayoutFinish(g, box, acc, x, w, isLast) ==
   LET v == box.v
       root == LayoutFont(v)
-      Above(font) == font.ascent + (font.line - font.ascent - font.descent) \div 2
+      Above(font) == font.ascent + LayoutHeadroom(font)
       hung == LayoutHung(acc.line)
       isEmpty == ~LayoutIsFilled(hung)
       band == LayoutWrap(acc.floats, acc.bottom, LayoutTall(g, box, acc, x, w), x, x + w)

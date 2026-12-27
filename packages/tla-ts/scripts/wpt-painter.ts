@@ -51,13 +51,13 @@ export type Comparison =
   | { kind: "different"; pixels: number; difference: number; pointX: number; pointY: number }
   | { kind: "unknown"; what: string };
 
-interface Picture {
+export interface Picture {
   pixels: Float64Array;
   unknown: Map<number, string>;
 }
 
-const WIDTH = 800;
-const HEIGHT = 600;
+export const WIDTH = 800;
+export const HEIGHT = 600;
 const WHITE = 0xffffff;
 const FIRST_LETTER_INK = 2 ** 24;
 const EDGE = 1e-6;
@@ -207,7 +207,7 @@ const getAlpha = (color: Color, row: Row) => (color.kind === "plain" ? color.alp
 
 const NO_INK = new Set([" ", "\u00a0", "\u3000", "\u200b", "\u00ad", "\n", "\t", "\r"]);
 
-const paintText = (picture: Picture, row: TextRow) => {
+const paintText = (picture: Picture, row: TextRow, hasBoxLetters: boolean) => {
   const letters = [...row.letters].filter((letter) => !/[\u200b\u00ad]/.test(letter));
   const color = parseColor(row.color);
   const alpha = getAlpha(color, row);
@@ -220,7 +220,7 @@ const paintText = (picture: Picture, row: TextRow) => {
     return;
   }
   const inks = letters.map((letter, index) =>
-    row.isAhem
+    row.isAhem || hasBoxLetters
       ? getInk(picture, color, row)
       : FIRST_LETTER_INK +
         getHash(`${letter} ${row.font} ${row.color} ${row.quad.join(" ")} ${index * advance}`),
@@ -324,7 +324,7 @@ const isClear = (row: BoxRow) => {
   return isPlain(row) && fill.kind === "plain" && fill.alpha === 0;
 };
 
-const paintSketch = (sketch: string): Picture => {
+export const paintSketch = (sketch: string, hasBoxLetters = false): Picture => {
   const rows: Row[] = JSON.parse(sketch);
   const picture: Picture = {
     pixels: new Float64Array(WIDTH * HEIGHT).fill(WHITE),
@@ -345,7 +345,7 @@ const paintSketch = (sketch: string): Picture => {
     if (row.cover !== "") {
       const ink = getUnknownInk(picture, row.cover, row);
       visitPixels(row, (spot) => putInk(picture, spot, ink, 1));
-    } else if (row.kind === "text") paintText(picture, row);
+    } else if (row.kind === "text") paintText(picture, row, hasBoxLetters);
     else paintBox(picture, row, row !== holder);
   }
   return picture;

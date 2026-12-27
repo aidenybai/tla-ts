@@ -145,7 +145,7 @@ RubyAlone(g, group, h) ==
         IN [first |-> LayoutOr(lines.first, 0), h |-> lines.bottom, frags |-> IF box.node = Null THEN lines.frags ELSE [i \in DOMAIN lines.frags |-> Wide(lines.frags[i])] \o <<>>, pending |-> lines.pending]
       bases == [i \in DOMAIN widths |-> LET box == group.columns[i].base IN IF box = Absent THEN Absent ELSE Line(box, widths[i], box.v[N("ruby-align")])] \o <<>>
       root == LayoutFont(group.v)
-      half == root.ascent + (root.line - root.ascent - root.descent) \div 2
+      half == root.ascent + LayoutHeadroom(root)
       Over(line) == IF isFlipped THEN line.h - line.first ELSE line.first
       room == WebFold(LAMBDA acc, line : IF line = Absent THEN acc ELSE RubyJoined(acc, <<Over(line), line.h - Over(line)>>), <<half, root.line - half>>, bases)
       \* The annotations take room in the line only where its height is too small for them (§3.6).
