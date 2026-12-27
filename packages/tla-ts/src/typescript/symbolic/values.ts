@@ -176,7 +176,9 @@ export class JsObject {
 }
 
 /** The values that an object refers to, apart from those that its function captures. */
-export const listParts = (object: JsObject): Stored[] => [
+export const listParts = (
+  object: Pick<JsObject, "properties" | "entries" | "prototype" | "proxy" | "typed">,
+): Stored[] => [
   ...[...object.properties.values()].flatMap((property) =>
     property.kind === "data" ? [property.value] : [property.get, property.set],
   ),
