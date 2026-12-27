@@ -703,6 +703,7 @@ const searchStates = (
                 isLazyValueExpanded: options.isLazyValueExpanded,
                 isViewPrinted: options.isViewPrinted,
                 maxSetSize: options.maxSetSize,
+                maxHeapObjects: options.maxHeapObjects,
                 isTool: options.isTool,
                 traceSpec: options.traceSpec,
                 isSanyReported: options.isSanyReported,
@@ -1137,7 +1138,7 @@ const searchStates = (
               const addFingerprint = () => {
                 const replayed = addReplayed(next);
                 if (coverage && replayed.isUnseen)
-                  coverage.secondary[coverageActions[actionIndex].node]++;
+                  coverage.costs.secondary[coverageActions[actionIndex].node]++;
                 if (sourceState) {
                   stateWriter?.writeSuccessor(
                     sourceState,
@@ -1995,7 +1996,7 @@ const searchStates = (
     if (isNew) {
       runtime.diameter = Math.max(runtime.diameter, depths[index] + 1);
       newStateCount++;
-      if (coverage) coverage.secondary[coveredNode]++;
+      if (coverage) coverage.costs.secondary[coveredNode]++;
     }
     if (!found.isSeen) {
       try {
@@ -2253,7 +2254,7 @@ const searchStates = (
     runtime.distinctStates = typed.distinctStates;
     runtime.initialStates = typed.initialStates.generated;
     runtime.queueSize = 0;
-    runtime.diameter = typed.depth;
+    runtime.diameter = Math.max(typed.depth, 1);
     const finalPostcondition = checkFinalPostconditions(typed.outDegrees);
     if (finalPostcondition) return finalPostcondition;
     return {
@@ -3202,6 +3203,7 @@ const searchStates = (
     try {
       return expandState(index, liveSuccessors, visitTaken);
     } catch (error) {
+      if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
       const failure = getSplitFailure(error, index);
       return failure instanceof TlaIncompleteSuccessorError
         ? reportIncompleteSuccessor(index, failure, liveSuccessors)

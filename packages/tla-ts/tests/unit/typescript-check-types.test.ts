@@ -497,6 +497,109 @@ describe("-checkTypes", () => {
     });
   });
 
+  it("fails where a function returns a value outside the type that a check gives its type parameter", () => {
+    const directory = writeModel(
+      "export const keep = <T>(value: T): T => value;\nexport const cast = <T>(value: T): T => ({ value }) as T;\n",
+    );
+    expect(runNode(directory, "[model.keep(0), model.cast(0)]")).toBe('[0,{"value":0}]');
+    const result = checkTypes(directory);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      '"cast returns an object, outside its declared return type T for T = number"\n[function |-> "cast", arguments |-> <<0>>, at |-> "model.ts:2"]',
+    );
+    expect(result.stdout).not.toContain("keep returns");
+  });
+
+  it("passes each value that a mapped type over a type parameter allows for some type", () => {
+    const directory = writeModel(`type Same<T> = { [K in keyof T]: T[K] };
+type Texts<T> = { [K in keyof T]: string };
+type Getters<T> = { [K in keyof T as \`get\${string & K}\`]: T[K] };
+interface Holder<U> { inner: Partial<U>; list: Readonly<U>[] }
+type Id = string & { brand: "id" };
+const patch = <T,>(value: T, change: Partial<T>): Partial<T> => change;
+const keep = <T,>(value: Readonly<T>): Same<T> => value;
+const hold = <T,>(value: T): Holder<T> => ({ inner: value, list: [value] });
+const later = async <T,>(value: T): Promise<Partial<T>> => {
+  await undefined;
+  return value;
+};
+const cast = <T,>(value: T): unknown => value as unknown as Required<T>;
+const sized = <T extends { length: number }>(value: Readonly<T>): Partial<T> => value;
+const texts = <T extends { length: number }>(value: Texts<T>): Texts<T> => value;
+const filled = <T extends { a?: 1 }>(value: Required<T>): Required<T> => value;
+const partly = <T extends { a?: 1; b: 2 }>(value: Required<T>): Required<T> => value;
+const keyed = <T extends { a?: 1; b: 2 }>(value: Record<keyof T, string>): Record<keyof T, string> => value;
+const omit = <T extends { length: number }>(value: Omit<T, "a">): Omit<T, "a"> => value;
+const only = <T extends { length: number; at: unknown }>(value: Pick<T, "length">): Pick<T, "length"> => value;
+const some = <T, K extends keyof T>(value: Pick<T, K>): Pick<T, K> => value;
+const named = <K extends string>(value: Record<K, number>): Record<K, number> => value;
+const list = <T extends string[]>(value: Partial<T>): Partial<T> => value;
+const shorter = <T extends [1?]>(value: Required<T>): Required<T> => value;
+const either = <T extends 1 | { a: 1 }>(value: Readonly<T>): Readonly<T> => value;
+const object = <T extends object>(value: Partial<T>): Partial<T> => value;
+const joined = <T, U>(value: Partial<T & U>): Partial<T & U> => value;
+const inside = <T extends { a: 1 | 2 }>(value: Partial<T>): Readonly<Partial<T>> => value;
+const branded = <T extends Id>(value: T): Readonly<T> => value;
+const getters = <T extends { a: 1 | 2 }>(value: Getters<T>): Getters<T> => value;
+export const read = async () => [
+  patch<number>(1, 2), patch<string>("a", "b"), patch({ a: 1, b: 2 }, { a: 3 }), patch([1], [undefined]), patch<1 | { a: 1 }>(1, {}),
+  keep(1), keep("a"), keep([1]), keep({ a: 1 }), keep<null>(null), keep<undefined>(undefined),
+  hold(1), hold({ a: 1 }), hold([1]), await later(1), await later("a"), await later([1]), await later({ a: 1 }),
+  cast(1), cast([1]), cast({ a: 1 }), sized("abc"), sized([1, 2]), sized({ length: 1 }),
+  texts<string>("abc"), texts<number[]>(["a"]), texts<{ length: 1 }>({ length: "x" }),
+  filled<{}>({}), filled<{}>(5), filled({ a: 1 }), partly<{ b: 2 }>({ b: 2 }), partly<{ a?: 1; b: 2; c?: 3 }>({ a: 1, b: 2, c: 3 }),
+  keyed<{ b: 2 }>({ b: "x" }), omit<string>("abc"), omit<number[]>([1]), only<string>("abc"), only<number[]>([1]),
+  some<{ a: 1; b: 2 }, "a">({ a: 1 }), named<"a">({ a: 1 }), named<"length">("abc"), list<string[]>(["a", undefined]), list<["a", "b"]>(["a"]),
+  shorter<[]>([]), shorter<[1?]>([1]), either<1>(1), either<{ a: 1 }>({ a: 1 }), object({}), object<{ a: 1 }>({}),
+  joined<{ a: 1 }, { b: 1 }>({ a: 1 }), joined<number, number>(1), inside<{ a: 1 }>({ a: 1 }), inside<{ a: 1 }>({}), branded("x" as Id),
+  getters<{ a: 1; b: 2 }>({ geta: 1, getb: 2 }),
+].length;
+`);
+    expect(runNode(directory, "await model.read()")).toBe("54");
+    const result = checkTypes(directory);
+    expect(result.stdout).not.toContain("outside");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    {
+      name: "an argument that lacks a field",
+      source:
+        "const take = <T extends User>(user: Required<T>) => user.id;\nexport const read = () => take({ id: 1 } as any);",
+      text: "take is called with [id |-> 1] whose name is undefined, outside the type Required<T> of its parameter user",
+    },
+    {
+      name: "an argument with a mistyped element",
+      source:
+        "const take = <T extends string[]>(names: Partial<T>) => names.length;\nexport const read = () => take([1] as any);",
+      text: "take is called with <<1>> whose [0] is 1, outside the type Partial<T> of its parameter names",
+    },
+    {
+      name: "a return that lacks a field inside an object",
+      source:
+        'const wrap = <T extends User>(user: T): { user: Readonly<T> } => ({ user: { id: 1 } as any });\nexport const read = () => wrap({ id: 1, name: "a" }).user.id;',
+      text: "wrap returns [user |-> [id |-> 1]] whose user.name is undefined, outside its return type { user: Readonly<T> }",
+    },
+    {
+      name: "a promise that settles to a mistyped field",
+      source:
+        'const load = async <T extends User>(user: T): Promise<Partial<T>> => {\n  await undefined;\n  return { id: "1" } as any;\n};\nexport const read = async () => (await load({ id: 1, name: "a" })) && 1;',
+      text: 'whose id is \\"1\\", outside its return type Promise<Partial<T>>',
+    },
+    {
+      name: "a cast of a value that lacks a field",
+      source:
+        'const cast = <T extends User>(value: unknown) => value as Omit<T, "name">;\nexport const read = () => cast({ name: "a" }) && 1;',
+      text: 'whose id is undefined is cast to Omit<T, \\"name\\">, a type that it is outside',
+    },
+  ])("fails on $name in a mapped type over a type parameter", (example) => {
+    const directory = writeModel(`${USER}${example.source}\n`);
+    expect(runNode(directory, "await model.read()")).toBe("1");
+    const result = checkTypes(directory);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(example.text);
+  });
+
   it("names each function whose promise it doesn't check", () => {
     const directory = writeModel(
       'const load = (): Promise<number> => Promise.resolve(1);\nconst nest = (): { value: Promise<number> } => ({ value: Promise.resolve<any>("1") });\nconst list = async (): Promise<Promise<number>[]> => [Promise.resolve<any>("1")];\nconst like = (): PromiseLike<number> | string => "a";\nconst fetchAny = (): Promise<any> => Promise.resolve(1);\nconst pass = <T>(value: T): T => value;\nexport const read = async () =>\n  [await load(), await nest().value, await (await list())[0], await like(), await fetchAny(), pass(1)].length;\n',
@@ -599,6 +702,18 @@ describe("-checkTypes", () => {
       expect(checked.stdout).not.toContain(NOTE);
       expect(checked.stdout).toContain(`${entry.shownName} returns undefined, outside`);
       expect(checked.status).toBe(14);
+    });
+
+    it("but not a function that writes state and returns a type parameter, which the flag doesn't check", () => {
+      const directory = writeModel(
+        "let last: unknown = 0;\nexport const keep = <T>(value: T): T => {\n  last = value;\n  return value;\n};\nexport const read = () => last;\n",
+      );
+      expect(runNode(directory, "[model.keep(1), model.read()]")).toBe("[1,1]");
+      for (const result of [runCli(directory, ["model.ts"]), checkTypes(directory)]) {
+        expect(result.stdout).toContain("T := {0, 1, 2}");
+        expect(result.stdout).not.toContain(NOTE);
+        expect(result.status).toBe(0);
+      }
     });
 
     it("a function that uses no state and returns a promise, but not where the promise may hold any value", () => {

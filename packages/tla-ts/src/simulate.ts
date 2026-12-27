@@ -134,7 +134,7 @@ interface TraceError {
   code: number;
   message: string;
   toolMessage: string;
-  node: TraceNode;
+  trace: TraceNode[];
   isException: boolean;
   isSummarized: boolean;
 }
@@ -307,12 +307,13 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     if (report) output({ kind: "coverage", coverage: report });
   };
   let evaluatedNode: TraceNode | undefined;
+  let expandedNode: TraceNode | undefined;
   let walkedNodes = new Map<(Value | undefined)[], TraceNode>();
   const getNode = (state: (Value | undefined)[]) =>
     state === evaluatedNode?.state
       ? evaluatedNode
-      : state === evaluatedNode?.predecessor?.state
-        ? evaluatedNode.predecessor
+      : state === expandedNode?.state
+        ? expandedNode
         : walkedNodes.get(state);
   const walkTrace = (trace: TraceNode[]) => {
     walkedNodes = new Map(trace.map((node) => [node.incomplete ?? node.state, node]));
@@ -335,6 +336,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         runtime.getFingerprint,
         (node) => {
           evaluatedNode = node;
+          expandedNode = node.predecessor;
           return search.getReward(node.predecessor?.state, node.state, RL_REWARD);
         },
       ),
@@ -482,6 +484,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   runtime.isStarted = true;
   runtime.getBehavior = (state) => {
     const node = getNode(state);
+    // Deviation from TLC: TLCExt#getTrace throws a NullPointerException on a state of the initial predicate, which has no action yet.
     if (!node) return [state];
     const trace = getTrace(node, search.getTlcOrder());
     if (walkedNodes.get(state) !== node) walkTrace(trace);
@@ -741,7 +744,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     code,
     message: text,
     toolMessage: text,
-    node,
+    trace: getTrace(node, search.getTlcOrder()),
     isException: false,
     isSummarized: true,
   });
@@ -755,6 +758,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     runtime.deferred = undefined;
     evaluatedAction = action;
     evaluatedNode = current;
+    expandedNode = current;
     const visit = (successor: Successor) => {
       const node = toNode(successor.state, action, current);
       node.deferred = runtime.deferred;
@@ -790,7 +794,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         return true;
       }
       if (shouldCheckCandidates && !satisfiesConstraints(node.state, current.state)) return false;
-      if (coverage && coveredAction && !is174) coverage.secondary[coveredAction.node]++;
+      if (coverage && coveredAction && !is174) coverage.costs.secondary[coveredAction.node]++;
       if (keptSuccessors.length === getSetBound()) throw new TlaTooManyStatesError();
       keptSuccessors.push(node);
       if (generator) generator.kept++;
@@ -926,7 +930,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           back &&
           getActionLabel(back.action, { version: options.version, isInitial: back.level === 1 }),
       },
-      failures: found.failures.map((failure) => toException(failure, last)),
+      failures: found.failures.map(toException),
       counterExample: getCounterExample(lasso, steps, { start: loopStart, action: loopAction }),
       traceSpec: prepared.getTraceSpec?.(
         lasso.map((node) => formatTraceSpecState(toRecord(node.state))),
@@ -1000,20 +1004,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     }
     return undefined;
   };
-  const toException = (error: unknown, node: TraceNode): WorkerError => {
-    const failure = getUncaughtFailure(
-      toEvaluationError(toProgramError(error, environment.runtimeModules)),
-    );
-    return {
-      kind: "trace",
-      code: failure.code,
-      message: failure.message,
-      toolMessage: failure.toolMessage,
-      node,
-      isException: true,
-      isSummarized: failure.isSummarized,
-    };
-  };
+  const toException = (error: unknown) =>
+    getUncaughtFailure(toEvaluationError(toProgramError(error, environment.runtimeModules)));
 
   const isUnfingerprintable = (viewState: Value[]) =>
     viewState.some((value) => getFingerprintError(value) !== undefined);
@@ -1036,7 +1028,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           ? "repeated"
           : "distinct";
       } catch (error) {
-        return toException(error, node);
+        return toException(error);
       }
     });
   // TLC's Simulator#printBehavior fingerprints each step's states, which evaluates the VIEW, as it reaches the step under -difftrace.
@@ -1057,7 +1049,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     const traceSpecStates: Record<string, string>[] = [];
     let compared: OutputLine[] = [];
     let printFailure: string | undefined;
-    let failure: WorkerError | undefined;
+    let failure: FailureMessage | undefined;
     for (const [position, node] of trace.entries()) {
       const isStopped = printFailure !== undefined || failure !== undefined;
       if (options.isDiffTrace && position > 0) {
@@ -1090,7 +1082,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
           formatState(toRecord(node.incomplete ?? node.state), undefined, node.level);
           printedStates.push(text);
         } catch (error) {
-          if (isTraceStateFailure(error)) failure = toException(error, node);
+          if (isTraceStateFailure(error)) failure = toException(error);
           else printFailure = getTracePrintFailure(error);
         }
       });
@@ -1126,7 +1118,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
       return undefined;
     }
     reportMessage(error.code, error.message, error.toolMessage);
-    const trace = walkTrace(getTrace(error.node, search.getTlcOrder()));
+    const trace = walkTrace(error.trace);
     // Deviation from TLC: StatePrinter fingerprints each state it prints, so a state whose VIEW, function or value such as Nat fails to fingerprint crashes TLC without -difftrace too.
     const printed = printBehavior(trace);
     const failure = printed.failure;
@@ -1177,12 +1169,17 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     runtime.getRandom = worker.getRandom;
     useRegisters(worker.id);
     if (generator) generator.random = worker.random;
-    const outcome = (() => {
+    const outcome = ((): ReturnType<typeof simulateTrace> => {
       try {
         return simulateTrace();
       } catch (error) {
         // Deviation from TLC: SimulationWorker catches only Exception, so a StackOverflowError kills its thread and Simulator waits forever for its result.
-        return toException(error, currentNode);
+        return {
+          ...toException(error),
+          kind: "trace",
+          trace: getTrace(currentNode, search.getTlcOrder()),
+          isException: true,
+        };
       }
     })();
     if (outcome === "stopped") break;
@@ -1226,9 +1223,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   const errorStatus = decisive ? getMessageExitStatus(decisive.code) : EXIT_STATUS.success;
   if (last) {
     runtime.counterExample =
-      last.kind === "liveness"
-        ? last.counterExample
-        : getCounterExample(walkTrace(getTrace(last.node, search.getTlcOrder())));
+      last.kind === "liveness" ? last.counterExample : getCounterExample(walkTrace(last.trace));
   }
   const postcondition = reportPostcondition();
   const postconditionStatus = postcondition

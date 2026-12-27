@@ -1334,6 +1334,49 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
   });
 
+  describe("runs Node's DOMException as Node does", () => {
+    const getException = (expected: string) => ({
+      "package.json": '{ "type": "module" }',
+      "main.js": `const log = [];
+        class TimeoutError extends DOMException {
+          constructor(message) {
+            super(message, "TimeoutError");
+          }
+        }
+        const error = new TimeoutError("late");
+        log.push(error.name, error.message, error.code, error instanceof TimeoutError, error instanceof DOMException, error instanceof Error);
+        log.push(String(error), Object.prototype.toString.call(error), Object.keys(error).length, DOMException.ABORT_ERR);
+        const plain = new DOMException();
+        log.push(plain.name, plain.message === "", plain.code);
+        log.push(new DOMException("m", { name: "AbortError", cause: 7 }).cause, new QuotaExceededError("full").name);
+        try {
+          DOMException.prototype.name;
+        } catch (thrown) {
+          log.push(thrown instanceof TypeError);
+        }
+        if (log.join("|") !== "${expected}") throw new Error(log.join("|"));`,
+    });
+    const RESULT =
+      "TimeoutError|late|23|true|true|true|TimeoutError: late|[object DOMException]|0|20|Error|true|0|7|QuotaExceededError|true";
+
+    it("agrees with Node", async () => {
+      const result = await checkEntry(getException(RESULT), "main.js");
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("rejects another result", async () => {
+      const result = await checkEntry(getException(RESULT.replace("|23|", "|0|")), "main.js");
+      expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+    });
+
+    it("stops at instanceof of the reason that AbortSignal makes", async () => {
+      expect(
+        (await checkModules({ "main.js": "AbortSignal.abort().reason instanceof DOMException;" }))
+          .message,
+      ).toContain("tla-ts can't run the host's DOMException,");
+    });
+  });
+
   describe("runs Node's EventTarget, Event and CustomEvent as Node does", () => {
     const getTargetFiles = (expected: string) => ({
       "main.js": getMain(
@@ -4648,6 +4691,184 @@ const log = [
   ])("stops at %s", async (_name, use, stop) => {
     const result = await checkModules({ "main.js": `${IMPORTS}\n${use};` });
     expect(result.message).toContain(`tla-ts can't run ${stop}, which `);
+  });
+});
+
+describe("runs Node's timers and timers/promises on the host's timers", () => {
+  const SETTLE = `const settle = (run) =>
+  run().then(
+    (value) => log.push(String(value)),
+    (error) => log.push(error.code ?? error.name),
+  );`;
+  const PROMISIFIED = [
+    "true,true,true,true,setTimeout,setImmediate",
+    "undefined,foobar,undefined,foobar",
+    "sync,micro,tick,1,true",
+  ].join();
+
+  it.each([
+    [
+      "shares its functions with the globals and util.promisify",
+      `import timers, { setTimeout as named } from "node:timers";
+import promises from "node:timers/promises";
+import { promisify } from "node:util";
+const sleep = promisify(setTimeout);
+const turn = promisify(timers.setImmediate);
+const log = [sleep === promises.setTimeout, turn === promises.setImmediate, timers.promises === promises, named === setTimeout, sleep.name, turn.name];
+log.push(String(await sleep(1)), await sleep(1, "foobar"), String(await turn()), await turn("foobar"));
+const slept = sleep(1, 1).then((value) => log.push(value));
+log.push("sync");
+Promise.resolve().then(() => log.push("micro"));
+process.nextTick(() => log.push("tick"));
+await slept;
+log.push(slept instanceof Promise);`,
+      PROMISIFIED,
+    ],
+    [
+      "rejects when a signal aborts",
+      `import { setImmediate as turn, setTimeout as sleep } from "node:timers/promises";
+const log = [];
+${SETTLE}
+for (const wait of [(signal) => sleep(10, "slept", { signal }), (signal) => turn("turned", { signal })]) {
+  const early = new AbortController();
+  const waited = settle(() => wait(early.signal));
+  early.abort();
+  await waited;
+  await settle(() => wait(AbortSignal.abort()));
+  const late = new AbortController();
+  await settle(() => wait(late.signal).then((value) => (late.abort(), value)));
+  await wait(AbortSignal.abort("boom")).catch((error) => log.push(error.message, error.cause));
+}`,
+      ["slept", "turned"]
+        .map((name) => `ABORT_ERR,ABORT_ERR,${name},The operation was aborted,boom`)
+        .join(),
+    ],
+    [
+      "removes its listener from a signal",
+      `import { setTimeout as sleep } from "node:timers/promises";
+const listeners = new Set();
+const signal = {
+  aborted: false,
+  addEventListener: (_type, listener) => listeners.add(listener),
+  removeEventListener: (_type, listener) => listeners.delete(listener),
+};
+const slept = sleep(0, null, { signal });
+const log = [listeners.size];
+await slept;
+log.push(listeners.size);`,
+      "1,0",
+    ],
+    [
+      "rejects a wrong argument",
+      `import { setImmediate as turn, setTimeout as sleep } from "node:timers/promises";
+const log = [];
+${SETTLE}
+for (const delay of ["", false]) await settle(() => sleep(delay));
+for (const option of [1, "", null, {}]) {
+  await settle(() => sleep(10, null, { signal: option }));
+  await settle(() => turn(10, { signal: option }));
+  await settle(() => sleep(10, null, { ref: option }));
+  await settle(() => turn(10, { ref: option }));
+}
+for (const options of [1, "", false, null]) await settle(() => sleep(10, null, options));`,
+      Array(22).fill("ERR_INVALID_ARG_TYPE").join(),
+    ],
+    [
+      "waits and yields through the scheduler",
+      `import { scheduler } from "node:timers/promises";
+const log = [String(await scheduler.wait(15)), String(await scheduler.yield())];
+${SETTLE}
+const early = new AbortController();
+const waited = settle(() => scheduler.wait(1e6, { signal: early.signal }));
+early.abort();
+await waited;
+for (const run of [() => new scheduler.constructor(), () => scheduler.yield.call({}), () => scheduler.wait.call({}, 10)])
+  await settle(async () => run());`,
+      "undefined,undefined,ABORT_ERR,ERR_ILLEGAL_CONSTRUCTOR,ERR_INVALID_THIS,ERR_INVALID_THIS",
+    ],
+    [
+      "promisifies a replaced setTimeout as any other function",
+      `import { promisify } from "node:util";
+const host = setTimeout;
+globalThis.setTimeout = (delay, callback) => host(() => callback(null, "replaced"), delay);
+const log = [await promisify(setTimeout)(1), await promisify((value, callback) => callback(null, value))(4)];`,
+      "replaced,4",
+    ],
+    [
+      "promisifies a function that is named setTimeout",
+      `import { promisify } from "node:util";
+const own = { setTimeout: (delay, callback) => callback(null, delay + 1) };
+const log = [await promisify(own.setTimeout)(1), await promisify(setTimeout)(1, 3)];`,
+      "2,3",
+    ],
+  ])("%s", async (_name, program, expected) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(program, expected),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another value of a promisified timer", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import { setTimeout as sleep } from "node:timers/promises";
+const log = [await sleep(1, "slept")];`,
+        "undefined",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  const DELAYS = "tla-ts can't tell when Node fires a timer of a delay among other tasks";
+  it.each([
+    [
+      "setInterval",
+      "for await (const _value of every(5)) break;",
+      "tla-ts can't run Node's timers/promises.setInterval",
+    ],
+    [
+      "a timeout with ref: false",
+      "await sleep(5, 1, { ref: false });",
+      "with the option ref: false",
+    ],
+    [
+      "an immediate with ref: false",
+      "await turn(1, { ref: false });",
+      "with the option ref: false",
+    ],
+    ["two delays", "await Promise.all([sleep(5), sleep(9)]);", DELAYS],
+    ["a delay of NaN", "await sleep(NaN);", "tla-ts can't run a timer of a delay"],
+  ])("stops at %s", async (_name, use, stop) => {
+    const result = await checkModules({
+      "main.js": `import { setImmediate as turn, setInterval as every, setTimeout as sleep } from "node:timers/promises";\n${use}`,
+    });
+    expect(result.message).toContain(stop);
+  });
+
+  it.each([
+    ["setTimeout", "(run) => run()"],
+    ["setImmediate", "queueMicrotask"],
+    ["clearTimeout", "() => {}"],
+    ["setInterval", "undefined"],
+  ])("gives Node's %s after a program replaces the global", async (name, value) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "load.cjs": `const host = globalThis.${name};
+globalThis.${name} = ${value};
+exports.timer = require("node:timers").${name};
+exports.isHost = exports.timer === host;`,
+      "main.js": getMain(
+        `import { isHost, timer } from "./load.cjs";
+const log = [isHost, timer === globalThis.${name}];`,
+        "true,false",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
   });
 });
 

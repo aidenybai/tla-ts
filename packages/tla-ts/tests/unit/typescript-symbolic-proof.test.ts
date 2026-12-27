@@ -350,6 +350,32 @@ const holder = { method() { return 1; }, field: () => 1 };
 return arrow.name === "arrow" && holder.method.name === "method" && holder.field.name === "field" && ((_a, _b = 1) => 1).length === 1;`,
   ],
   [
+    "reads the length and name of JavaScript's own functions",
+    `const own = [Object.keys, Object.defineProperty, Array.isArray, [].push, [].pop, [].slice, "".at,
+    "".trimLeft, new Map().get, new Map().set, new Set().keys, Math.max, Math.floor, Date.UTC, JSON.stringify,
+    Reflect.apply, (() => 1).bind];
+return own.map((item) => item.name + item.length).join() === "keys1,defineProperty3,isArray1,push1,pop0,slice2,at1," +
+    "trimStart0,get1,set2,values0,max2,floor1,UTC7,stringify3,apply3,bind1";`,
+  ],
+  [
+    "compares the names that JavaScript gives one function",
+    `return Set.prototype.keys === Set.prototype.values && Number.parseInt === parseInt &&
+    "".trimLeft === "".trimStart && Map.prototype.entries === Map.prototype[Symbol.iterator];`,
+  ],
+  [
+    "tells async and generator functions from others",
+    `const load = async () => 1;
+function* list() { yield 1; }
+async function* stream() { yield 1; }
+const holder = { async read() { return 1; } };
+const kinds = [load, list, stream, holder.read, () => 1].map((item) => item.constructor.name).join();
+return kinds === "AsyncFunction,GeneratorFunction,AsyncGeneratorFunction,AsyncFunction,Function" &&
+    Object.prototype.toString.call(load) === "[object AsyncFunction]" && load instanceof Function &&
+    Object.getPrototypeOf(load) !== Function.prototype && !Object.hasOwn(load, "prototype") &&
+    Object.hasOwn(list, "prototype") && !Object.hasOwn(list.prototype, "constructor") &&
+    Object.getPrototypeOf(list.prototype) !== Object.prototype;`,
+  ],
+  [
     "binds this",
     `const holder = { value: 4, read() { return [1].map(() => this.value)[0]; } };
 const bound = holder.read.bind({ value: 8 });
@@ -903,6 +929,14 @@ describe("the proof of a program that runs its packages' code", () => {
     expect(new Function(`"use strict";\n${body}`)()).toBe(true);
     const source = `${COUNTER}export const holds = (): boolean => {\n${body}\n};\n`;
     expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
+  });
+
+  it("reads the platform that Node runs on", () => {
+    const source = `${COUNTER}const platform = process.platform;
+export const holds = (): boolean => platform === "${process.platform}";
+export const isOther = (): boolean => platform === "none";
+`;
+    expect(compileProgram(source)).toMatch(/\nholds ==\n  TRUE\n[^]*\nisOther ==\n  FALSE\n/);
   });
 
   it.each(FORMULAS)("translates %s to what Node computes", async (_name, expression) => {
