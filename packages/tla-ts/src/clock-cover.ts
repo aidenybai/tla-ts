@@ -7,16 +7,18 @@ export interface ClockCover {
   add: (state: Value[], position: number) => number;
 }
 
-const BOUNDS_PATH: Value[] = ["time", "bounds"];
+export const BOUNDS_PATH: Value[] = ["time", "bounds"];
 const NO_BOUNDS = createTuple([]);
 
-const getBounds = (state: Value[]) => {
+export const getBounds = (state: Value[]) => {
   const time = getField(state[0], "time");
   const nodes = getField(time, "nodes");
   if (!isFunction(nodes) || nodes.range.length === 0) return undefined;
   const bounds = getField(time, "bounds");
   return isFunction(bounds) ? bounds : undefined;
 };
+
+export const hasStoredTime = (state: Value[]) => getBounds(state) !== undefined;
 
 const withoutBounds = (state: Value[]) =>
   state.with(
@@ -25,9 +27,9 @@ const withoutBounds = (state: Value[]) =>
   );
 
 export const hideClockBounds = (state: Value[]) =>
-  getBounds(state) === undefined ? state : withoutBounds(state);
+  hasStoredTime(state) ? withoutBounds(state) : state;
 
-const getLimbs = (integer: Value | undefined): Value[] => {
+export const getLimbs = (integer: Value | undefined): Value[] => {
   const magnitude = getField(integer, "mag");
   return isFunction(magnitude) ? magnitude.range : [];
 };
@@ -54,7 +56,7 @@ const isWithin = (bound: Value, limit: Value) => {
   );
 };
 
-const areWithin = (bounds: FunctionValue, limits: FunctionValue) => {
+export const areWithin = (bounds: FunctionValue, limits: FunctionValue) => {
   for (let row = 0; row < bounds.range.length; row++) {
     const rowBounds = bounds.range[row];
     const rowLimits = limits.range[row];

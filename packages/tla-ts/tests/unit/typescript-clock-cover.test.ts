@@ -13,6 +13,8 @@ import { copyFixtures, runCli } from "./typescript-cli-harness";
 const harness = createStepEngineHarness();
 const early = createStepEngineHarness(1);
 const later = createStepEngineHarness(undefined, 600);
+const once = createStepEngineHarness(undefined, undefined, 60);
+const twice = createStepEngineHarness(undefined, 200, 60);
 const NO_DEADLOCK = "CHECK_DEADLOCK FALSE";
 const checkModel = (source: string, settings?: CheckSettings) =>
   harness.checkModel(source, "default", undefined, undefined, {
@@ -210,6 +212,41 @@ const ADD = `export const add = () => {
 const COUNTED_RUNS = STORE + THROTTLE.replace("calls = 1", "calls = 1;\n    store.count++");
 const COUNTED_CALLS = STORE + THROTTLE.replace(/};\n$/, "  store.count++;\n};\n");
 const COUNTED_LIMITER = STORE + LIMITER.replace(/};\n$/, "  store.count++;\n};\n");
+const TURN = `let mode = 0;
+let copy = 0;
+export const turn = () => {
+  mode = (mode + 1) % 3;
+  copy = mode;
+};
+`;
+const getRuns = (condition: string) => `${STORE}const first = 0;
+const deadline = 10_000;
+const isOpen = (time: number) => time < deadline;
+let last = 0;
+let budget = 100;
+${TURN}export const run = () => {
+  const now = Date.now();
+  if (${condition} && now - last > 100) {
+    last = now;
+    store.count++;
+  }
+};
+`;
+const ALTERNATING_RUNS = `${STORE}let last = 0;
+let isReady = false;
+${TURN}export const rest = () => {
+  if (isReady) return;
+  last = performance.now();
+  isReady = true;
+};
+export const run = () => {
+  const now = performance.now();
+  if (isReady && now < 10_000 && now - last > 100) {
+    isReady = false;
+    store.count++;
+  }
+};
+`;
 const checkCounted = (source: string, engine = early) =>
   engine.checkModel(source, "default", undefined, undefined, {
     config: NO_DEADLOCK,
@@ -243,6 +280,58 @@ describe("proves that nothing reads a counter beside a stored time", () => {
       status: "success",
       counter: { name: "store.count", isCountingUp: true },
     });
+  });
+
+  it("with a later try, after an early one picks another number", async () => {
+    const source = `${STORE}const last = Date.now();
+let phase = 0;
+export const wait = () => {
+  if (phase < 80) phase++;
+  else if (Date.now() >= last) store.count++;
+};
+`;
+    expect(await checkCounted(source, twice)).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+    expect((await checkCounted(source, once)).message).toContain("within 200000 stored values");
+  });
+
+  it("but not early in a model that stores no time", async () => {
+    const source = STORE + TURN + ADD;
+    expect((await checkCounted(source, once)).message).toContain("within 200000 stored values");
+    expect(await checkCounted(source, twice)).toMatchObject({ status: "success" });
+  });
+
+  it("where a limit never ends the runs", async () => {
+    const source = getRuns("now < Number.MAX_SAFE_INTEGER");
+    expect(await checkCounted(source, twice)).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it.each([
+    ["a number", getRuns("now < 10_000")],
+    ["a number on the left", getRuns("10_000 > now")],
+    ["a variable", getRuns("now < deadline")],
+    ["a call", getRuns("isOpen(now)")],
+    ["a sum", getRuns("now + 5_000 < 15_000")],
+    [
+      "a stored time",
+      getRuns("now - first < 10_000")
+        .replace("first = 0", "first = performance.now()")
+        .replace("Date.now()", "performance.now()"),
+    ],
+    ["the counter", getRuns("store.count < 100")],
+    ["a budget", getRuns("budget > 0").replace("last = now;", "last = now;\n    budget--;")],
+    ["another action's turn", ALTERNATING_RUNS],
+  ])("but not where %s ends the runs, whose states it all finds", async (_title, source) => {
+    const result = await checkCounted(source, twice);
+    const whole = await checkModel(source);
+    expect(result).toMatchObject({ status: "success", counter: undefined });
+    expect([result.generated, result.distinct]).toEqual([whole.generated, whole.distinct]);
+    expect(whole.distinct).toBeGreaterThan(250);
   });
 
   it("but not where a copy falls further behind the counter", async () => {
