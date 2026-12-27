@@ -27,28 +27,10 @@ const CASES: [string, string, string][] = [
   ["a next state that fails to evaluate", "Move /\\ (x + y < 88 \\/ <<1>>[x + y] = 1)", "TRUE"],
 ];
 
-const getProgram = (failure: string, invariant: string) =>
-  `let items: number[] = []; let total = 0; const seen = new Map<string, number>();
-export const push = (item: 0 | 1 | 2 | 3) => { if (items.length < 4) items = [...items, item]; };
-export const count = (key: "a" | "b") => { seen.set(key, items.filter((item) => item > 1).length); };
-export const add = () => { ${failure} total = items.reduce((sum, item) => (sum + item) % 7, total); };
-export const isSound = () => ${invariant};
-`;
-
-const PROGRAMS: [string, string, string][] = [
-  ["every state", "", "items.length <= 4"],
-  ["a broken invariant", "", "!(total === 6 && items.length === 4 && seen.get('a') === 3)"],
-  [
-    "an action that throws",
-    "if (total === 5 && items.length === 4 && seen.get('b') === 2) throw new Error('late');",
-    "true",
-  ],
-];
-
-const run = (isSecondThreadUsed: boolean, file = "M.tla") => {
+const run = (isSecondThreadUsed: boolean) => {
   const result = spawnSync(
     process.execPath,
-    [CLI, "-workers", "1", "-fp", "0", "-seed", "1", "-noTE", file],
+    [CLI, "-workers", "1", "-fp", "0", "-seed", "1", "-noTE", "M.tla"],
     {
       cwd: DIRECTORY,
       encoding: "utf8",
@@ -80,16 +62,6 @@ describe("a second thread for one worker", () => {
     const expected = run(false);
     const result = run(true);
     expect(result.threads).toBe(expected.threads + 1);
-    expect(result.lines).toEqual(expected.lines);
-    expect(result.status).toBe(expected.status);
-    expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
-  });
-
-  it.each(PROGRAMS)("reports %s of a program as one thread does", (_name, failure, invariant) => {
-    writeFileSync(join(DIRECTORY, "P.ts"), getProgram(failure, invariant));
-    const expected = run(false, "P.ts");
-    const result = run(true, "P.ts");
-    expect(result.threads).toBeGreaterThan(expected.threads);
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);

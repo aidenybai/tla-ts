@@ -64,7 +64,6 @@ import {
   type TypedChunk,
   type TypedWorkerProgram,
 } from "./typed-tier-runtime";
-import { isSecondThreadUsed } from "./second-thread";
 import { withRule } from "./rule-markers";
 import { UnsupportedRule } from "./rule-syntax";
 import {
@@ -142,6 +141,7 @@ import {
   type Environment,
   type Scope,
 } from "./evaluate";
+import { isCompiledBinary } from "./compiled-binary";
 import { freeArray } from "./free-array";
 import { getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
@@ -12456,6 +12456,12 @@ const MAXIMUM_PENDING_CHUNKS = 4;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
 const FINGERPRINT_LEAD = 8;
+const SECOND_THREAD = globalThis.process?.env?.TLA_TS_SECOND_THREAD;
+const isSecondThreadUsed = () =>
+  SECOND_THREAD === undefined
+    ? isCompiledBinary() &&
+      globalThis.process.getBuiltinModule("node:os").availableParallelism() > 1
+    : SECOND_THREAD === "1";
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
 const search = (
