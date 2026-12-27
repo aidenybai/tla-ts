@@ -90,10 +90,7 @@ export const combineSets = (
     left.kind === "Set" &&
     left.writtenElements !== undefined &&
     !isNormalizedSet(left);
-  // TLC sorts the set that SetEnumValue#cup builds, and -coverage counts each tuple that the sort compares with a function.
-  const isSortCounted = isMember !== isElementOf && (canMixElements(left) || canMixElements(right));
   if (
-    !isSortCounted &&
     isReducibleSet(left) &&
     isReducibleSet(right) &&
     !isMixedSet(left) &&
@@ -102,7 +99,9 @@ export const combineSets = (
     !isFilteredInWrittenOrder &&
     !hasTypedModelValues() &&
     !isBeyondSetBound(left) &&
-    !isBeyondSetBound(right)
+    !isBeyondSetBound(right) &&
+    // TLC sorts the set that SetEnumValue#cup builds, and -coverage counts each tuple that the sort compares with a function.
+    (isMember === isElementOf || !(canMixElements(left) || canMixElements(right)))
   ) {
     if (operator === "\\cup" && isEmptySet(left)) return right;
     const merge =
