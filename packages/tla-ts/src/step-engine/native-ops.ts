@@ -107,6 +107,7 @@ import {
   clockSumNative,
   FIELD_BOUNDS,
   FIELD_CLOCK,
+  isClockTime,
   isClockTimeLess,
 } from "./native-clock";
 import {
@@ -2844,6 +2845,12 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (!isHostValue(left) && !isHostValue(result)) {
           const eq = isStrictlyEqual(left, result);
           return operator === "===" ? eq : !eq;
+        }
+        if (
+          (isClockTime(left) && rightPlain && typeof result !== "number") ||
+          (leftPlain && typeof left !== "number" && isClockTime(result))
+        ) {
+          return operator === "!==";
         }
       }
       if (

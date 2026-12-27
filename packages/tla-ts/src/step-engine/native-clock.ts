@@ -100,6 +100,12 @@ interface ClockTerm {
   clock: string | undefined;
 }
 
+export const isClockTime = (value: NativeValue): value is Value =>
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  getField(value, FIELDS.host) === "clock";
+
 const getClockTerm = (value: NativeValue): ClockTerm | undefined => {
   if (typeof value === "number") {
     const units = value * UNITS_IN_MILLISECOND;
@@ -107,15 +113,7 @@ const getClockTerm = (value: NativeValue): ClockTerm | undefined => {
       ? { plus: 0, minus: 0, units: BigInt(units), clock: undefined }
       : undefined;
   }
-  if (
-    typeof value !== "object" ||
-    value === null ||
-    !("kind" in value) ||
-    getField(value, FIELDS.host) !== "clock" ||
-    getField(value, FIELD_SCHEDULER) !== undefined
-  ) {
-    return undefined;
-  }
+  if (!isClockTime(value) || getField(value, FIELD_SCHEDULER) !== undefined) return undefined;
   return {
     plus: getNumber(getFieldOf(value, FIELDS.p)),
     minus: getNumber(getFieldOf(value, FIELDS.n)),

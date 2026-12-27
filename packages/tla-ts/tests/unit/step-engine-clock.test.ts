@@ -107,9 +107,45 @@ describe("adds and subtracts times the host's clock gives natively", () => {
     ["new Date(5) + now", "can't read the host's clock"],
     ["now + undefined", undefined],
   ])("leaves %s to JS.tla", async (sum, message) => {
-    const native = await checkBothEngines(getComparison("Date.now()", `Number(${sum}) > 100`));
+    const native = await checkBothEngines(getComparison("Date.now()", `${sum} > 100`));
     if (message === undefined) expect(native.status).toBe("success");
     else expect(native.message).toContain(message);
     expect(getClockCrossings(native)).toContain("BinaryRightThen@ESRuntime");
   });
+});
+
+describe("compares a time the host's clock gives with a value of another type natively", () => {
+  const getCache = (condition: string, expected: string) =>
+    `const items = new Map<string, number>();
+export const set = (key: "a" | "b") => {
+  items.set(key, Date.now() + 1000);
+};
+export const has = (key: "a" | "b") => {
+  const until = items.get(key);
+  if ((${condition}) !== ${expected}) throw new Error("wrong");
+};
+`;
+
+  it.each([
+    ["until === undefined", "!items.has(key)"],
+    ["until !== undefined", "items.has(key)"],
+    ["undefined === until", "!items.has(key)"],
+    ["until !== null", "true"],
+    ['until === "a"', "false"],
+    ["until === items", "false"],
+  ])("adds no state and no fork at %s", async (condition, expected) => {
+    const native = await checkBothEngines(getCache(condition, expected));
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getCache("true", "true"), "off")));
+    expect(getClockCrossings(native)).toEqual([]);
+  });
+
+  it.each(["now === last", "now !== 5", "now == last"])(
+    "takes the ways JS.tla takes at %s, which it leaves to JS.tla",
+    async (comparison) => {
+      const native = await checkBothEngines(getComparison("Date.now()", comparison));
+      expect(native.status).toBe("success");
+      expect(getClockCrossings(native)).toContain("EqualityRightThen@ESRuntime");
+    },
+  );
 });
