@@ -1548,6 +1548,26 @@ export const isBelowCorner = () => x + y < 2 * size;
     expect((await expandGridState(true, getReachWithout(DROPPED))).withheld).toBe(DROPPED);
   });
 
+  it("start with the check's heap budget", async () => {
+    const budgets: (number | undefined)[] = [];
+    await check({
+      source: "---- MODULE Still ----\nVARIABLE x\nInit == x \\in {0, 1, 2}\nNext == x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      getWorkerProgram: encodeWorkerModules([]),
+      workers: 2,
+      maxSetSize: INTERPRETED_SET_SIZE,
+      maxHeapObjects: 1200,
+      successorWorkers: {
+        launch: (start) => {
+          budgets.push(start.settings.maxHeapObjects);
+          return undefined;
+        },
+        encodeValues: successorWorkerLauncher.encodeValues,
+      },
+    });
+    expect(budgets).toEqual([1200]);
+  });
+
   it("fail the check with the name of a value one of them read and wasn't sent, before TLC reports a failure", async () => {
     const written: string[] = [];
     let takenCount = 0;

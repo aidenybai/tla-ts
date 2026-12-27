@@ -23,6 +23,7 @@ export interface EngineResult {
   isHeapKept: boolean;
   /** For each start of several workers, how many states waited each time the check offered them some. */
   offers: number[][];
+  isLowered: boolean;
   rankedCount: number;
   unorderedString: string | undefined;
 }
@@ -166,11 +167,12 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
         pureCrossingSites: [...counts.pureCrossingSites],
         isHeapKept: loaded.registers.nativeHeap !== undefined,
         offers,
+        isLowered: compiled.isLowered,
         rankedCount: loaded.getRankedCount(),
         unorderedString: loaded.getUnorderedString(),
       });
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [] });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
     }
   });`,
     {

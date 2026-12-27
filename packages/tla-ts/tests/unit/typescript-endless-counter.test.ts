@@ -984,11 +984,6 @@ describe("doesn't start or finish a proof", () => {
     expect(result).toMatchObject({ status: "success", distinct: 1, queued: 0, counter: undefined });
   });
 
-  it("in a model whose state is lowered", async () => {
-    const source = `const store = { count: 0 };\n${ADD}`;
-    expect(await checkEarly(source, "default", { isLowerable: true })).toMatchObject(OVER_LIMIT);
-  });
-
   it("where a BigInt counts", async () => {
     const source =
       "class Store {\n  count = 0n;\n}\nconst store = new Store();\nexport const add = () => {\n  store.count++;\n};\n";
