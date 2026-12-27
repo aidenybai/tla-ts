@@ -938,7 +938,6 @@ export const createHeap = (
 
   const heap = {
     node: start,
-    /** The value that each AsyncLocalStorage holds, which a promise job reads as its reaction was added. */
     context: emptyContext,
     createObject,
     createPrivateName: (text: string) => new PrivateName(count++, text),

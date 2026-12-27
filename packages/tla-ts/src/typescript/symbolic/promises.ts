@@ -230,8 +230,12 @@ export const addPromises = (heap: Heap, globals: JsObject, tools: Tools) => {
       () => [onFinally],
     );
 
+  heap.defineHidden(
+    promises.prototype,
+    "then",
+    heap.createFunction("then", 2, (receiver, args) => then(receiver, args[0], args[1])),
+  );
   tools.addMethods(promises.prototype, {
-    then: (receiver, args) => then(receiver, args[0], args[1]),
     catch: (receiver, args) =>
       heap.call(heap.get(receiver, "then"), receiver, [undefined, args[0]]),
     finally: (receiver, args) => {
@@ -358,10 +362,8 @@ export const addPromises = (heap: Heap, globals: JsObject, tools: Tools) => {
     create,
     resolve,
     reject,
-    /** Runs a job once the promise of a value settles, as await does. */
     awaitValue: (value: JsValue, onFulfilled: Settle, onRejected: Settle) =>
       react(toPromise(value), onFulfilled, onRejected),
-    /** Runs a program's code and the jobs it leaves. It throws where a promise rejects with no handler, as Node does. */
     runJobs: <Result>(run: () => Result): Result => {
       jobs = [];
       unhandled.clear();

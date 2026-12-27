@@ -170,7 +170,6 @@ export class JsObject {
   mapped: Map<Key, Binding> | undefined = undefined;
   host: object | undefined = undefined;
   term: string | undefined = undefined;
-  /** Whether this is a promise that is yet to settle, or a generator whose code is yet to end. */
   isPending = false;
   constructor(id: number, className: ObjectClass, prototype: JsObject | null) {
     this.id = id;

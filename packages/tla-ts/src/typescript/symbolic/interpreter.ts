@@ -1732,7 +1732,11 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     for (const declaration of list.declarations) executeDeclaration(declaration, scope, write);
   };
 
-  const executeDeclaration = (declaration: ts.VariableDeclaration, scope: Scope, write: Assign) => {
+  const executeDeclaration = (
+    declaration: ts.VariableDeclaration,
+    scope: Scope,
+    assignPart: Assign,
+  ) => {
     const initializer = declaration.initializer;
     const list = declaration.parent;
     if (initializer === undefined && !(ts.isVariableDeclarationList(list) && isLexical(list))) {
@@ -1746,7 +1750,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
           ? evaluateNamed(initializer, name.text, scope)
           : evaluate(initializer, scope);
     heap.node = declaration;
-    destructure(name, value, scope, write);
+    destructure(name, value, scope, assignPart);
   };
 
   const chooseClauses = (node: ts.SwitchStatement, value: JsValue, outer: Scope) => {

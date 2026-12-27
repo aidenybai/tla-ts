@@ -92,7 +92,6 @@ export const addGenerators = (heap: Heap, tools: Tools, promises: Promises) => {
   });
 
   return {
-    /** The generator that a call of a generator function gives. */
     create: (callee: JsObject, code: Resumable<JsValue>) => {
       const own = heap.get(callee, "prototype");
       const generator = heap.createObject("Generator", own instanceof JsObject ? own : prototype);
@@ -100,7 +99,6 @@ export const addGenerators = (heap: Heap, tools: Tools, promises: Promises) => {
       runs.set(generator, { code, state: "started" });
       return generator;
     },
-    /** The promise that a call of an async function gives. */
     runAsync: (code: Resumable<JsValue>) => {
       const promise = promises.create();
       const advance = (resumption: Resumption) => {

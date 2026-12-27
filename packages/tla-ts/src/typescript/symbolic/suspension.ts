@@ -9,7 +9,6 @@ import { getTypeName, JsObject, type JsValue, type Key, type MemberKey } from ".
 
 const Kind = ts.SyntaxKind;
 
-/** Ends a generator's code from where it stops, through its finally blocks. */
 class Returned {
   readonly value: JsValue;
   constructor(value: JsValue) {
@@ -17,7 +16,6 @@ class Returned {
   }
 }
 
-/** Where an assignment writes, once the parts of its target ran. */
 interface Target {
   read: () => JsValue;
   write: (value: JsValue) => void;
@@ -25,7 +23,6 @@ interface Target {
 
 type ForEach = ts.ForInStatement | ts.ForOfStatement;
 
-/** The steps of the interpreter that code shares whether or not it stops. */
 interface Evaluator {
   addProperty: (object: JsObject, property: ts.ObjectLiteralElementLike, scope: Scope) => void;
   addSpan: (text: JsValue, span: ts.TemplateSpan, part: JsValue) => JsValue;
@@ -387,10 +384,11 @@ export const createSuspension = (heap: Heap, evaluator: Evaluator) => {
   const runLoop = function* (
     body: ts.Statement,
     labels: readonly string[],
-    getScope: () => Resumable<Scope | undefined>,
+    getScope: () => Resumable<Scope | undefined> | Scope | undefined,
   ): Resumable<Completion | undefined> {
     for (;;) {
-      const scope = yield* getScope();
+      const opened = getScope();
+      const scope = opened === undefined || "frame" in opened ? opened : yield* opened;
       if (scope === undefined) return undefined;
       const completion = yield* execute(body, scope);
       if (completion === undefined) continue;
@@ -436,7 +434,7 @@ export const createSuspension = (heap: Heap, evaluator: Evaluator) => {
     const source = yield* evaluate(node.expression, outer);
     const values = evaluator.listValues(node, source);
     try {
-      return yield* runLoop(node.statement, labels, function* () {
+      return yield* runLoop(node.statement, labels, () => {
         const next = values.next();
         return next.done === true ? undefined : evaluator.bindElement(node, outer, next.value);
       });
@@ -573,7 +571,6 @@ export const createSuspension = (heap: Heap, evaluator: Evaluator) => {
     return undefined;
   };
 
-  /** Runs a function's body in the scope that its call opened. */
   const runBody = function* (body: ts.ConciseBody, scope: Scope): Resumable<JsValue> {
     if (!ts.isBlock(body)) return yield* evaluate(body, scope);
     try {
