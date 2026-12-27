@@ -62,6 +62,27 @@ describe("stops at a counter that nothing reads", () => {
     expect(check(COPIED, 4)).toEqual(single);
   });
 
+  it("finds a late violation beside a counter whose text a call returns", () => {
+    const source = `${OFF_THE_FAST_PATH}type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+let counter = 0;
+export const add = (first: Digit, second: Digit, third: Digit, fourth: Digit) => {
+  counter++;
+};
+export const createUniqueId = () => \`cl-\${counter++}\`;
+let depth = 0;
+export const nest = () => {
+  depth++;
+};
+export const isShallow = () => depth < 2;
+`;
+    const result = check(source, 1);
+    expect(result.status).toBe(12);
+    expect(result.stdout).toContain("Invariant isShallow is violated.");
+    expect(result.stdout.match(/^.*depth = .+/gm)).toEqual(
+      [0, 1, 2].map((depth) => expect.stringContaining(`depth = ${depth}`)),
+    );
+  });
+
   it.each([
     [
       "a call that waits for 1000",

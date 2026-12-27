@@ -5845,9 +5845,9 @@ export const add = (by: 1 | 2) => total.bump(by);
     );
     const [native, off] = runScript(source, ["on", "off"], "spec.ts");
     expect(off.output).toContain(
-      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 902, col 19 to line 902, col 64 of module ProgramCode>",
+      "State 2: <pair(1,[constructed |-> [box |-> <<0>>]]) line 904, col 19 to line 904, col 64 of module ProgramCode>",
     );
-    expect(off.output).toContain("3. Line 898, column 3 to line 901, column 72 in ProgramCode");
+    expect(off.output).toContain("3. Line 900, column 3 to line 903, column 72 in ProgramCode");
     expect(native).toEqual(off);
   });
 });
@@ -6876,6 +6876,87 @@ const main = async () => {
 };`,
       "o0 p0 p2 o2 0,2,20,22 a b 0 p0 p2 r1 t2",
     ],
+    [
+      "runs jobs in the order that they were queued",
+      `const main = () => {
+  queueMicrotask(() => note("q1"));
+  Promise.reject(1).catch((reason) => note("c" + reason));
+  Promise.resolve(2)
+    .then((value) => { note("t" + value); queueMicrotask(() => note("q2")); return Promise.resolve(3); })
+    .then((value) => note("t" + value));
+  new Promise<number>((resolve) => resolve({ then: (done: (value: number) => void) => { note("then"); done(4); throw new Error("late"); } } as never))
+    .then((value) => note("t" + value));
+  new Promise((resolve) => resolve({ then: () => { throw new Error("no"); } })).catch((error) => note(error.message));
+  new Promise(() => { throw new Error("ex"); }).then(() => note("never"), (error) => note(error.message)).finally(() => note("fin"));
+  let settle = (_value: number) => {};
+  const pending = new Promise<number>((resolve) => { settle = resolve; });
+  pending.then((value) => note("p" + value));
+  pending.then((value) => note("r" + value));
+  settle(5);
+  settle(6);
+  note("sync");
+  return [1, 2, 3, 4, 5, 6].reduce((chain, turn) => chain.then(() => note("m" + turn)), Promise.resolve());
+};`,
+      "sync q1 c1 t2 then ex p5 r5 m1 q2 t4 no fin m2 m3 t3 m4 m5 m6",
+    ],
+    [
+      "chains a subclass's promises through its constructor",
+      `class Counted<T> extends Promise<T> {
+  static made = 0;
+  constructor(executor: (resolve: (value: T) => void, reject: (reason: unknown) => void) => void) {
+    super(executor);
+    Counted.made += 1;
+  }
+}
+const attempt = async (call: () => unknown) => {
+  try { note(String(await call())); } catch (error) { note(error instanceof TypeError ? "TypeError" : (error as Error).message); }
+};
+const main = async () => {
+  Counted.made = 0;
+  const chained = Counted.resolve(1).then((value) => value + 1);
+  note(String(chained instanceof Counted) + (await chained) + Counted.made);
+  const moved = Promise.resolve(6);
+  moved.constructor = Counted;
+  await Promise.resolve().then(() => {
+    note(String(Promise.resolve(moved) === moved) + String(moved.then(() => 1) instanceof Counted));
+  });
+  await attempt(() => Promise.resolve.call(Counted, 7).constructor.name);
+};`,
+      "true23 falsetrue Counted",
+    ],
+    [
+      "rejects a promise that resolves to itself and calls on no promise",
+      `const attempt = async (call: () => unknown) => {
+  try { note(String(await call())); } catch (error) { note(error instanceof TypeError ? "TypeError" : (error as Error).message); }
+};
+const main = async () => {
+  let settle = (_value: unknown) => {};
+  const itself = new Promise((resolve) => { settle = resolve; });
+  settle(itself);
+  await attempt(() => itself);
+  await attempt(() => Promise.prototype.catch.call({ then: 1 } as never, () => {}));
+  await attempt(() => Promise.prototype.catch.call({ then: (first: unknown, second: unknown) => typeof first + typeof second } as never, () => {}));
+  await attempt(() => Promise.prototype.then.call({} as never));
+  await attempt(() => new Promise(1 as never));
+  await attempt(() => (Promise as never as () => void)());
+  await attempt(() => Promise.resolve.call(1 as never, 7));
+};`,
+      "TypeError TypeError undefinedfunction TypeError TypeError TypeError TypeError",
+    ],
+    [
+      "reads a promise's constructor and then getters",
+      `const attempt = async (call: () => unknown) => {
+  try { note(String(await call())); } catch (error) { note(error instanceof TypeError ? "TypeError" : (error as Error).message); }
+};
+const main = async () => {
+  const guarded = Promise.resolve(5);
+  Object.defineProperty(guarded, "constructor", { get: () => { throw new Error("constructor"); } });
+  await attempt(() => Promise.resolve(guarded));
+  await attempt(() => guarded.then(() => 1));
+  await attempt(() => new Promise((resolve) => resolve({ get then() { throw new Error("getter"); } })));
+};`,
+      "constructor constructor getter",
+    ],
   ])("%s", async (_title, program, expected) => {
     expect(runInNode(program)).toBe(expected);
     const native = await checkModel(getSource(program, expected), "differential");
@@ -6893,6 +6974,115 @@ const main = async () => {
     const native = await checkModel(source(3), "on");
     expect(native.message).toContain("late");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source(3), "off")));
+  });
+});
+
+describe("runs a program's jobs natively", () => {
+  it("keeps an async context out of the code after its last job", async () => {
+    const program = `import { AsyncLocalStorage } from "node:async_hooks";
+const storage = new AsyncLocalStorage<number>();
+let seen: string[] = [];
+export const run = (value: 1 | 2) => {
+  seen = [String(storage.getStore())];
+  storage.run(value, () => {
+    void Promise.resolve().then(() => { seen.push(String(storage.getStore())); });
+  });
+};
+`;
+    const node = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module-typescript",
+        "-e",
+        `${program}const texts = [];
+for (const value of [1, 2]) { run(value); await null; await null; texts.push(seen.join()); }
+console.log(JSON.stringify(texts));`,
+      ],
+      { encoding: "utf8" },
+    ).stdout.trim();
+    expect(node).toBe('["undefined,1","undefined,2"]');
+    const source = `${program}export const isRight = () => seen.length === 0 || ${node}.includes(seen.join());
+`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getCrossed(native, ["RunJobs@"])).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it.each([
+    [
+      "exits before it changes the state",
+      `if (value === 2) process.exit();
+    count = value;`,
+      "success",
+    ],
+    [
+      "exits after it changes the state",
+      `count = value;
+    if (value === 2) process.exit();`,
+      "error",
+    ],
+    [
+      "throws an error that no promise handles",
+      `count = value;
+    if (value === 2) throw new RangeError("lost");`,
+      "error",
+    ],
+  ])("stops where a job %s, as JS.tla does", async (_title, statements, status) => {
+    const source = `let count = 0;
+export const run = (chosen: 0 | 1 | 2) => {
+  void Promise.resolve(chosen).then((value) => {
+    ${statements}
+  }).then(() => { count += 1; });
+};
+export const isBounded = () => count < 4;
+`;
+    const tla = await checkModel(source, "off");
+    expect(tla.status).toBe(status);
+    for (const mode of ["on", "differential"] as const) {
+      const native = await checkModel(source, mode);
+      expect([...getCounts(native), native.trace]).toEqual([...getCounts(tla), tla.trace]);
+    }
+  });
+
+  it("counts the objects of a chain that never ends in a heap budget", async () => {
+    const getChain = (condition: string) => `let turns = 0;
+const again = () => {
+  turns = (turns + 1) % 100;
+  if (${condition}) void Promise.resolve().then(again);
+};
+export const run = () => { again(); };
+export const isBounded = () => turns < 100;
+`;
+    const settings = { maxHeapObjects: 20_000 };
+    const endless = await checkModel(getChain("true"), "on", "chain.ts", undefined, settings);
+    expect(endless.message).toBe(
+      "tla-ts can't check this program within 20000 heap objects and environments",
+    );
+    const ended = await checkModel(getChain("turns !== 0"), "on", "chain.ts", undefined, settings);
+    expect(ended.status).toBe("success");
+  });
+
+  it.each([
+    ["2,10", "success"],
+    ["2,11", "invariant-violation"],
+  ])("compiles again for a string that a job runs, for a result of %s", async (last, status) => {
+    const source = `let sums: number[] = [];
+const Make = Function;
+export const run = (count: 1 | 2) => {
+  sums = [];
+  void Promise.resolve(count)
+    .then((value) => {
+      sums.push(value);
+      return new Make("left", "right", "return left * right")(value, 5) as number;
+    })
+    .then((value) => { sums.push(value); });
+};
+export const isRight = () => ["", "1,5", "${last}"].includes(sums.join());
+`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe(status);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 });
 

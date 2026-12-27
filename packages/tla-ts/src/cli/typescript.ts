@@ -76,6 +76,8 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   frame?: string;
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
+  isStateless?: boolean;
+  callNames?: ReadonlyMap<string, string>;
   isLowered?: boolean;
   isStartLooping?: boolean;
   limitedClasses?: LimitedClasses;
@@ -649,6 +651,7 @@ interface EntryOptions {
   isLowerable?: boolean;
   limitedInstances?: ReadonlyMap<string, LimitedInstance>;
   isBounded?: boolean;
+  isEnvironmentLearned?: boolean;
   isClassKept?: boolean;
 }
 
@@ -679,6 +682,7 @@ const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): stri
       options.isStrict === true ? "1" : "0",
       options.isTypeChecked === true ? "1" : "0",
       options.isLowerable === false ? "0" : "1",
+      options.isEnvironmentLearned === true ? "1" : "0",
     ].join("\0"),
   );
 
@@ -998,6 +1002,8 @@ const tryLoadCachedEntry = async (
     frame: image.frame,
     exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
     shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
+    isStateless: image.isStateless,
+    callNames: image.callNames === undefined ? undefined : new Map(image.callNames),
     isLowered: image.isLowered,
     isStartLooping: image.isStartLooping,
   };
@@ -1127,6 +1133,7 @@ const compileJsTlaEntry = async (
           entries: [],
         },
         system,
+        isEnvironmentLearned: options.isEnvironmentLearned,
       })
     : model;
   const warnings = await getTypelessWarnings(path, text, spec.typelessModules, system);
@@ -1149,6 +1156,8 @@ const compileJsTlaEntry = async (
         frame: model.frame,
         exportTables: model.exportTables === undefined ? undefined : [...model.exportTables],
         shownNames: model.shownNames === undefined ? undefined : [...model.shownNames],
+        isStateless: model.isStateless,
+        callNames: [...model.callNames],
         ...deps,
       });
     }
@@ -1169,6 +1178,8 @@ const compileJsTlaEntry = async (
     frame: model.isScript ? undefined : model.frame,
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
+    isStateless: !model.isScript && model.isStateless,
+    callNames: model.isScript ? undefined : model.callNames,
     isLowered: !model.isScript && model.isLowered,
     isStartLooping: !model.isScript && model.isStartLooping,
     limitedClasses: model.isScript ? undefined : model.limitedClasses,
@@ -1431,6 +1442,8 @@ export const compileServiceDirectory = async (
     frame: model.frame,
     exportTables: model.exportTables,
     shownNames: model.shownNames,
+    isStateless: model.isStateless,
+    callNames: model.callNames,
     isLowered: model.isLowered,
     serviceVariables: model.serviceVariables,
     callLimit: model.callLimit,

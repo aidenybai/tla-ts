@@ -2348,6 +2348,98 @@ describe("runs setImmediate's callbacks in order, as Node does", () => {
   });
 });
 
+describe("runs setInterval's callback until the program clears it, as Node does", () => {
+  const getFiles = (source: string, expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+const end = () => { if (log.join() !== "${expected}") throw new Error(log.join()); };
+${source}`,
+  });
+
+  const PROGRAMS: [string, string, string, string][] = [
+    [
+      "its names, receiver and arguments",
+      `log.push(setInterval.name, setInterval.length, clearInterval.name, clearInterval.length);
+const timer = setInterval(function (first, second) {
+  log.push(this === timer, first, second, arguments.length, clearInterval(timer));
+  end();
+}, 10, "x", "y");
+log.push(typeof timer);`,
+      "setInterval,2,clearInterval,1,object,true,x,y,2,",
+      "setInterval,2,clearInterval,1,object,true,x,y,2",
+    ],
+    [
+      "a clear in its own callback",
+      `const timer = setInterval(() => {
+  if (log.push("tick") < 3) return;
+  clearInterval(timer);
+  log.push("cleared");
+  setTimeout(end);
+}, 20);`,
+      "tick,tick,tick,cleared",
+      "tick,tick,tick,cleared,tick",
+    ],
+    [
+      "a clear in a job of its callback",
+      `const timer = setInterval(() => {
+  log.push("tick");
+  queueMicrotask(() => { clearTimeout(timer); log.push("job"); setTimeout(end); });
+}, 20);`,
+      "tick,job",
+      "tick,job,tick",
+    ],
+    [
+      "timeouts that its callback sets",
+      `const timer = setInterval(() => {
+  const count = log.push("tick");
+  setTimeout(() => log.push("timeout" + count));
+  if (count < 5) return;
+  clearInterval(timer);
+  setTimeout(end);
+}, 1);`,
+      "tick,timeout1,tick,timeout3,tick,timeout5",
+      "tick,tick,timeout1,tick,timeout2,timeout3",
+    ],
+    [
+      "two intervals of one delay",
+      `const first = setInterval(() => { log.push("first"); if (log.length > 4) { clearInterval(first); clearInterval(second); end(); } }, 0);
+const second = setInterval(() => log.push("second"));`,
+      "first,second,first,second,first",
+      "first,first,second,second,first",
+    ],
+    [
+      "node:timers",
+      `import { clearInterval as stop, setInterval as every } from "node:timers";
+log.push(every === setInterval, stop === clearInterval);
+const timer = every(() => { log.push("tick"); stop(timer); end(); }, 5);`,
+      "true,true,tick",
+      "true,true,tick,tick",
+    ],
+  ];
+
+  it.each(PROGRAMS)("agrees with Node on %s", async (_name, source, expected) => {
+    const result = await checkEntry(getFiles(source, expected), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each(PROGRAMS)("rejects another result for %s", async (_name, source, _expected, wrong) => {
+    const result = await checkEntry(getFiles(source, wrong), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ["setInterval(() => {}, 10).unref()", "tla-ts can't run the host's Timeout"],
+    ["setInterval(1)", "tla-ts can't run the host's setInterval"],
+    ["clearInterval({})", "tla-ts can't run the host's clearInterval"],
+    ["setInterval(() => {}, -1)", "tla-ts can't run a timer of a delay"],
+    ["setInterval(() => {}, 10); setInterval(() => {}, 20)", "tla-ts can't tell when Node fires"],
+    ["setInterval(() => {}, 10); setImmediate(() => {})", "tla-ts can't tell when Node fires"],
+    ["setInterval(() => {}, 10)", "repeat a state, which Node runs forever"],
+  ])("stops at %s", async (source, message) => {
+    expect((await checkModules({ "main.js": `${source};` })).message).toContain(message);
+  });
+});
+
 describe("runs Node's Headers, which keeps a sorted list of fields", () => {
   const getFiles = (expected: unknown[]) => ({
     "package.json": '{ "type": "module" }',
@@ -5028,6 +5120,119 @@ await new Promise((resolve) => stream.on("end", resolve).end("two"));
 log.push(Buffer.concat(chunks).toString("hex"), stream.bytesWritten);`,
       expected: "one one one,78dacacf4b55c8876000000000ffff010300fcff74776f271b0561,14",
     },
+    {
+      name: "Node's test-zlib-brotli-from-string",
+      imports: `import { brotliDecompress } from "node:zlib";`,
+      cases: `const { promise, resolve } = Promise.withResolvers();
+brotliDecompress(
+  Buffer.from(
+    "G/gBQBwHdky2aHV5KK9Snf05//1pPdmNw/7232fnIm1IBK1AA8RsN8OB8Nb7Lpgk3UWWUlzQXZyHQeBBbXMTQXC1j7wg3LJs9LqOGHRH2bj/a2iCTLLx8hBOyTqgoVuD1e+Qqdnf1rkUNyrWq6LtOhWgxP3QUwdhKGdZm3rJWaDDBV7+pDk1MIkrmjp4ma2xVi5MsgJScA3tP1I7mXeby6MELozrwoBQDmVTnEAicZNj4lkGqntJe2qSnGyeMmcFgraK94vCg/4iLuTw5RhKhnVY++dZ6niUBmRqIutsjf5TzwF5iAg8a9UkjF52eZ0tB2vo6v8SqVfNMkBmmhxr0NT9LkYF69aEjlYzj7IEKmEUQf1HBogRYhFIt4ymRNEgHAIzOyNEsQM=",
+    "base64",
+  ),
+  (error, text) => {
+    log.push(error, text.toString());
+    resolve();
+  },
+);
+await promise;`,
+      expected:
+        ",ΩΩLorem ipsum dolor sit amet, consectetur adipiscing elit. Morbi faucibus, purus at gravida dictum, libero arcu convallis lacus, in commodo libero metus eu nisi. Nullam commodo, neque nec porta placerat, nisi est fermentum augue, vitae gravida tellus sapien sit amet tellus. Aenean non diam orci. Proin quis elit turpis. Suspendisse non diam ipsum. Suspendisse nec ullamcorper odio. Vestibulum arcu mi, sodales non suscipit id, ultrices ut massa. Sed ac sem sit amet arcu malesuada fermentum. Nunc sed. ",
+    },
+    {
+      name: "a stream of Brotli chunks",
+      imports: `import { createBrotliDecompress } from "node:zlib";`,
+      cases: `const packed = Buffer.from("iwWAaGVsbG8sIHdvcmxkAw==", "base64");
+const stream = createBrotliDecompress();
+stream.on("data", (chunk) => log.push(chunk.toString()));
+stream.write(packed.subarray(0, 6));
+await new Promise((resolve) => stream.on("end", resolve).end(packed.subarray(6)));
+log.push(stream.bytesWritten, stream instanceof createBrotliDecompress().constructor);`,
+      expected: "hel,lo, world,16,true",
+    },
+    {
+      name: "a Brotli dictionary and the errors of Brotli",
+      imports: `import * as zlib from "node:zlib";`,
+      cases: `${SHOW}const packed = Buffer.from("iwWAaGVsbG8sIHdvcmxkAw==", "base64");
+const shared = Buffer.from("G7UA+I3UWM3M0XSb17v7FRo0CJOlBVEutFFgmYAiHF1jjB5impDHxJEks8zNXLQaSvx7pjqa+AA=", "base64");
+const dictionary = Buffer.from("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.");
+show(() => zlib.brotliDecompressSync(shared, { dictionary }).toString().slice(120));
+show(() => zlib.brotliDecompressSync(shared));
+show(() => zlib.brotliDecompressSync(shared, { dictionary: "text" }));
+show(() => zlib.brotliDecompressSync(packed.subarray(0, 9)));
+show(() => zlib.brotliDecompressSync(Buffer.from([1, 2, 3, 4])));
+show(() => zlib.brotliDecompressSync(Buffer.concat([packed, packed])));
+show(() => zlib.brotliDecompressSync(packed, { maxOutputLength: 5 }));
+show(() => zlib.createBrotliDecompress({ params: { 10000: 0 } }));
+show(() => zlib.createBrotliDecompress({ params: { 0: 0, "00": 0 } }));
+show(() => zlib.createBrotliDecompress({ params: { 5: 1 } }));
+show(() => zlib.brotliDecompressSync(packed, { flush: zlib.constants.Z_FINISH }));`,
+      expected:
+        "ua. Duis aute irure dolor in reprehenderit in voluptate velit.,Error:ERR__ERROR_FORMAT_DICTIONARY:-12:Decompression failed,TypeError:ERR_INVALID_ARG_TYPE::The 'options.dictionary' property must be an instance of Buffer, TypedArray, DataView, or ArrayBuffer. Received type string ('text'),Error:Z_BUF_ERROR:-5:unexpected end of file,Error:Z_BUF_ERROR:-5:unexpected end of file,hello, world,RangeError:ERR_BUFFER_TOO_LARGE::Cannot create a Buffer larger than 5 bytes,RangeError:ERR_BROTLI_INVALID_PARAM::10000 is not a valid Brotli parameter,RangeError:ERR_BROTLI_INVALID_PARAM::00 is not a valid Brotli parameter,Error:ERR_ZLIB_INITIALIZATION_FAILED::Initialization failed,RangeError:ERR_OUT_OF_RANGE::The value of 'options.flush' is out of range. It must be >= 0 and <= 3. Received 4",
+    },
+    {
+      name: "Brotli streams after a getter that throws and in an option that Node reads later",
+      imports: `import { brotliDecompressSync } from "node:zlib";`,
+      cases: `${SHOW}const packed = Buffer.from("iwWAaGVsbG8sIHdvcmxkAw==", "base64");
+const throwing = {
+  get dictionary() {
+    throw new RangeError("read");
+  },
+};
+const nested = {
+  get chunkSize() {
+    return brotliDecompressSync(packed).length + 100;
+  },
+};
+show(() => brotliDecompressSync(packed, throwing));
+show(() => brotliDecompressSync(packed, nested));`,
+      expected: "RangeError:::read,hello, world",
+    },
+    {
+      name: "Brotli compression, from a string and at each quality that the port has",
+      imports: `import * as zlib from "node:zlib";`,
+      cases: `const { promise, resolve } = Promise.withResolvers();
+const text = "ΩΩLorem ipsum dolor sit amet, consectetur adipiscing elit. The time of the government.";
+zlib.brotliCompress(text, (error, packed) => {
+  log.push(error, packed.toString("base64"), zlib.brotliDecompressSync(packed).toString() === text);
+  resolve();
+});
+await promise;
+for (const quality of [4, 10]) {
+  const params = {
+    [zlib.constants.BROTLI_PARAM_QUALITY]: quality,
+    [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
+    [zlib.constants.BROTLI_PARAM_LGWIN]: 16,
+  };
+  log.push(zlib.brotliCompressSync(text.repeat(3), { params }).toString("base64"));
+}`,
+      expected:
+        ",G1cA+I2E3ETrN4+0MAKHHIAk1rwttZtct3m94+99xEYM0iItgVmopLZGnHTYUSLZGdCtH8uPUsOCPdCTRW/2f7Cpq3LlAreMuQUC,true,4iAAgKhuKtv4B6UuLwyBHpYwRmC/9DhDyBhYPs8++7ZJhYz1KbI1m1jiiEq/kKwvJqd/EzHLkJWkF7CJBzyVcFHCXngliv2cXdk9nH02,4iAAv5FytZwtU5mc1U2vN/zi+UsNI7Cq2NjCLASWYvoMRdihiG3ty4ROvUweLRkj6YbYqxim38WYOqrQ+sBf7qMGr3YA",
+    },
+    {
+      name: "a Brotli stream that flushes each chunk",
+      imports: `import { BrotliCompress, constants, createBrotliCompress } from "node:zlib";`,
+      cases: `const stream = createBrotliCompress({ params: { [constants.BROTLI_PARAM_QUALITY]: 4 } });
+const chunks = [];
+stream.on("data", (chunk) => chunks.push(chunk));
+stream.write("one one one one");
+await new Promise((resolve) => stream.flush(resolve));
+log.push(Buffer.concat(chunks).toString("hex"));
+await new Promise((resolve) => stream.on("end", resolve).end("two"));
+log.push(Buffer.concat(chunks).toString("hex"), stream.bytesWritten, stream instanceof BrotliCompress);`,
+      expected: "0b07000024000a0860621d39c400,0b07000024000a0860621d39c40010000874776f03,18,true",
+    },
+    {
+      name: "the errors of Brotli compression",
+      imports: `import * as zlib from "node:zlib";`,
+      cases: `${SHOW}show(() => zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_DISABLE_LITERAL_CONTEXT_MODELING]: 2 } }));
+show(() => zlib.createBrotliCompress({ params: { 10: 0 } }));
+show(() => zlib.createBrotliCompress({ params: { 1: "4" } }));
+show(() => zlib.brotliCompressSync("text", { flush: 4 }));
+show(() => zlib.brotliCompressSync("text", { maxOutputLength: 5 }));
+show(() => zlib.brotliCompressSync(4));`,
+      expected:
+        "Error:ERR_ZLIB_INITIALIZATION_FAILED::Initialization failed,RangeError:ERR_BROTLI_INVALID_PARAM::10 is not a valid Brotli parameter,TypeError:ERR_INVALID_ARG_TYPE::The 'options.params[key]' property must be of type number. Received type string ('4'),RangeError:ERR_OUT_OF_RANGE::The value of 'options.flush' is out of range. It must be >= 0 and <= 3. Received 4,RangeError:ERR_BUFFER_TOO_LARGE::Cannot create a Buffer larger than 5 bytes,TypeError:ERR_INVALID_ARG_TYPE::The 'buffer' argument must be of type string or an instance of Buffer, TypedArray, DataView, or ArrayBuffer. Received type number (4)",
+    },
   ];
   const getFiles = (program: (typeof PROGRAMS)[number], expected = program.expected) => ({
     "package.json": '{ "type": "module" }',
@@ -5061,7 +5266,22 @@ log.push(Buffer.concat(chunks).toString("hex"), stream.bytesWritten);`,
   });
 
   it.each([
-    ['brotliCompressSync("a")', "Node's zlib.BrotliCompress, which it doesn't model yet"],
+    [
+      'brotliCompressSync("a", { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } })',
+      "Node's Brotli quality 5, which it doesn't model yet",
+    ],
+    [
+      'brotliCompressSync("a", { dictionary: input })',
+      "Node's Brotli compression with a dictionary, which it doesn't model yet",
+    ],
+    ...["params", "dictionary"].map((option): [string, string] => [
+      `brotliDecompressSync(input, { get ${option}() { zlib.createBrotliDecompress(); } })`,
+      "Node's Brotli stream that another one's options create, which it doesn't model yet",
+    ]),
+    [
+      "brotliDecompressSync(input, { params: { get 1() { zlib.createBrotliDecompress(); } } })",
+      "Node's Brotli stream that another one's options create, which it doesn't model yet",
+    ],
     ['zstdCompressSync("a")', "Node's zlib.ZstdCompress, which it doesn't model yet"],
     ['ZipEntry.createSync("a", input)', "Node's zlib ZIP archives, which it doesn't model yet"],
     [

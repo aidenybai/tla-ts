@@ -339,6 +339,29 @@ if (!isMainThread) {
     },
   );
 
+  it("runs -dfid with one worker on a large program unless -workers says otherwise", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "large.ts"),
+      `import { EventEmitter } from "node:events";
+const emitter = new EventEmitter();
+let count = 0;
+emitter.on("add", () => { count++; });
+export const add = (): void => { if (count < 2) emitter.emit("add"); };
+export const isSmall = (): boolean => count < 3;
+`,
+    );
+    const checked = runCli(directory, ["-dfid", "5", "large.ts"]);
+    expect(checked.stdout).toContain("with 1 worker on");
+    expect(checked.stdout).toContain("6 states generated, 3 distinct states found.");
+    expect(checked.status).toBe(0);
+    const refused = runCli(directory, ["-dfid", "5", "-workers", "4", "large.ts"]);
+    expect(refused.stdout).toContain(
+      "Error: Depth-First Iterative Deepening mode does not support multiple workers",
+    );
+    expect(refused.status).toBe(255);
+  });
+
   it("keeps an anonymous default function's name when its module imports itself", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
@@ -405,6 +428,27 @@ if (!isMainThread) {
       );
     });
   });
+
+  it.each([
+    ["an action", "export const start = () => { timer = setInterval(tick, 100); };"],
+    ["its module", "timer = setInterval(tick, 100);"],
+  ])(
+    "stops where %s starts an interval, since actions may run between its ticks",
+    (_name, start) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "model.ts"),
+        `let count = 0;\nlet timer: ReturnType<typeof setInterval> | undefined;\nconst tick = () => { count = 1; };\n${start}\nexport const stop = () => { clearInterval(timer); };\nexport const isFine = () => count < 2;\n`,
+      );
+      const result = runCli(directory, ["model.ts"]);
+      expect([result.status, result.stdout]).toEqual([
+        75,
+        expect.stringContaining(
+          "tla-ts can't run setInterval in a model yet, since other actions may run between its ticks",
+        ),
+      ]);
+    },
+  );
 
   describe("builds a parameter's values by passing what a constructor returns through a function that unwraps it", () => {
     const BOX =

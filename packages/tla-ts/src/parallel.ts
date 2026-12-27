@@ -36,7 +36,8 @@ import { getSpecDescription } from "./spec-description";
 import { forEachInitialState } from "./successors";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import type { EncodedStates, StateEncoder } from "./transfer";
-import { createCanonicalizer, createRecord, getUnorderedString, type Value } from "./values";
+import type { StopGoal } from "./typescript/spec/stop";
+import { createCanonicalizer, getSequenceElements, getUnorderedString, type Value } from "./values";
 import { spawnWorkers } from "./worker";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
@@ -111,8 +112,7 @@ export const checkWithClock = async (
   const startedAt = clock.now();
   const print = options.onPrint ?? console.log;
   let printedCount = 0;
-  const learnedLibraries = new Set<string>();
-  let isClockLearned = false;
+  const learnedGoals = new Set<string>();
   const getKey = (progress: CheckProgress) =>
     [
       progress.kind,
@@ -133,6 +133,13 @@ export const checkWithClock = async (
         print(text);
       },
       onProgress: (progress) => {
+        if (progress.kind === "initial-states-computed") {
+          const environmentKey = hostKeys.findLast((key) => {
+            const kind = getSequenceElements(key)?.[0];
+            return kind === "env" || kind === "envNames";
+          });
+          if (environmentKey !== undefined) throw new TlaEvalSourceError("env", environmentKey);
+        }
         if (hostKeys.length > 0) return;
         if (progress.kind === "progress") {
           const statistics = progress.statistics;
@@ -232,6 +239,7 @@ export const checkWithClock = async (
       : learnedOptions;
     const learnKeys = attemptOptions.learnKeys;
     if (learnKeys === undefined) return checkAttempt(attemptOptions, []);
+    const { getGoalKey, getStopGoal, nameNeededRelease } = await import("./typescript/spec/stop");
     const hostKeys: Value[] = [];
     const answerHost = attemptOptions.answerHost;
     const natives = attemptOptions.natives;
@@ -247,9 +255,20 @@ export const checkWithClock = async (
         (attemptOptions.moduleOperators === undefined ||
           attemptOptions.moduleOperators.length === 0));
     const loadCompiledModule = accepted?.loadModule;
+    const getNewGoal = (message: string) => {
+      const goal = getStopGoal(message);
+      const isLearnable =
+        goal === "environment" || (natives !== undefined && (goal === "names" || !isSourceEdited));
+      return goal === undefined || !isLearnable || learnedGoals.has(goal) ? undefined : goal;
+    };
+    const learnGoal = (goal: StopGoal) => {
+      learnedGoals.add(goal);
+      return getGoalKey(goal);
+    };
     const effectiveOptions = {
       ...attemptOptions,
       isSanyAccepted,
+      shouldLearnStop: (message: string) => getNewGoal(message) !== undefined,
       loadModule:
         loadCompiledModule === undefined || loadCompiledModule === attemptOptions.loadModule
           ? attemptOptions.loadModule
@@ -301,30 +320,10 @@ export const checkWithClock = async (
       );
       if (hostKeys.length === 0) {
         const stopMessage = result.failure?.message ?? result.violation?.message;
-        if (natives !== undefined && stopMessage !== undefined) {
-          const {
-            getLibraryKey,
-            getStoppedLibrary,
-            isClockEqualityStop,
-            isUnnamedStop,
-            nameNeededRelease,
-          } = await import("./typescript/spec/stop");
-          if (isUnnamedStop(stopMessage)) {
-            return checkLearning({
-              ...attemptOptions,
-              ...(await learnKeys([createRecord([["goal", "names"]])])),
-            });
-          }
-          if (!isSourceEdited && !isClockLearned && isClockEqualityStop(stopMessage)) {
-            isClockLearned = true;
-            return checkRecompiled([createRecord([["goal", "clock"]])]);
-          }
-          const library = isSourceEdited ? undefined : getStoppedLibrary(stopMessage);
-          if (library !== undefined && !learnedLibraries.has(library)) {
-            learnedLibraries.add(library);
-            return checkRecompiled([await getLibraryKey(library)]);
-          }
-          const named = nameNeededRelease(result, stopMessage);
+        if (stopMessage !== undefined) {
+          const goal = getNewGoal(stopMessage);
+          if (goal !== undefined) return checkRecompiled([await learnGoal(goal)]);
+          const named = natives === undefined ? undefined : nameNeededRelease(result, stopMessage);
           if (named !== undefined) return named;
         }
         const recompiled =
@@ -346,7 +345,11 @@ export const checkWithClock = async (
       }
     } catch (error) {
       if (error instanceof TlaEvalSourceError) {
-        return checkRecompiled([...hostKeys, error.key]);
+        const goal = getNewGoal(error.message);
+        return checkRecompiled([
+          ...hostKeys,
+          goal === undefined ? error.key : await learnGoal(goal),
+        ]);
       }
       if (hostKeys.length === 0) throw error;
     }

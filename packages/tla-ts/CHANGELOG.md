@@ -1,5 +1,59 @@
 # tla-ts
 
+## 0.0.31
+
+### Patch Changes
+
+- cfc29d7: Asks nothing as it prints the trace of a violation with an `ALIAS` that uses `PickSuccessor`, unless a constraint excludes the last state, and names the action in the question that a simulation asks.
+- 1cd60a1: An `ALIAS` now reads `TLCGet("level")'` as the next state's level, and reads the level, the action and `Trace` of a last state that leaves a variable unassigned, as TLC does.
+- 1846b18: Counts the same comparisons as TLC under `-coverage` when a step applies or updates a function whose keys are sets, tuples or functions.
+- d3ee2ee: Names the array limit when a TypeScript or JavaScript check needs a set or sequence of more than 134,217,728 elements. It printed TLC's "Java heap space", which reads as a memory failure. TLA+ specs keep TLC's message.
+- ab6200f: Fixes a false proof of programs that tell an async or generator function from an ordinary one, such as by `constructor.name`. The proof took all three for ordinary functions.
+- 3586232: Compiles TypeScript files that build many objects faster. tla-ts reads the values that a constructor call takes in one pass when it compares them with those of other calls.
+- 051e470: Fixes a false proof of programs that read the `length` or `name` of one of JavaScript's own functions, such as `Object.keys.length`, or that compare two names of one function.
+- d3c81fd: Checks a TypeScript program on Node's own globals when you call tla-ts from code that has added, removed or replaced some, such as a test framework, a polyfill or fake timers. Before, the program saw the changed globals, and its verdict could change with them.
+
+  The CLI and the library also follow a file in `NODE_OPTIONS` or `--require` that replaces a global, such as `fetch`. Before, both kept the global that tla-ts was built with.
+
+- 30ec407: Shows in a trace how two stored times from the host's clock compare, such as "Date.now() read 2, below Date.now() read 1". A trace now names a stored time by its read even when the state holds only one.
+- 72cf2bb: Tests an `AbortController` with `instanceof AbortController`, where the model check stopped before.
+- b9f4549: Runs `-dfid` on a large TypeScript program. tla-ts gave such a program four workers by default and then stopped, because a depth-first search takes one.
+- 5e8ff3a: Stop `find` and `findIndex` at the element that matches, as JavaScript does, where a TypeScript program's steps and checks run natively. A callback that would overflow the stack on a later element no longer ends the check with an error.
+- 95d3e3b: `TLCGet("diameter")` and `TLCGet("stats").diameter` now read as 1 in a `POSTCONDITION` when the search keeps no initial state, as in TLC. They read as 0 before.
+- d76e5d8: With `-coverage`, `-simulate` and `-generate` now count the comparisons between the states of a violation's trace as often as TLC does. The counts were off when a step replaced a tuple or a record with a function.
+- 469fcc4: Stop a check at `maxHeapObjects` in code that can suspend at an `await` or a `yield`, and in sloppy functions.
+- 93cd070: Say when a function returns a value outside a return type that names a type parameter. The note gives the type that the check used for the parameter. `-checkTypes` fails there.
+- 5ca8f90: In a run of several files, a file that fills Node's heap no longer ends the run. tla-ts leaves out the function that filled the heap, or stops at that file, and then checks the later files. Before, it skipped them without a note.
+- 8f600e5: Ends the check of a small model whose counter goes through a helper, such as `count = next(count)` where `next` adds 1, when nothing reads the number. It used to count until the heap was full and stop with exit code 255. tla-ts now names the counter and exits with 0.
+- 0755024: A proof now reads the `code` of an error that Node's own functions throw, such as `ERR_OUT_OF_RANGE` from `Buffer.alloc(-1)`. Before, it read `undefined`, so it could prove a claim that is false in Node.
+- 3fdf036: Checks TypeScript with nested async calls faster. Each layer of `await` nearly doubled the work of a call, and now adds the same small amount.
+- bbd5ec0: Ends the check of a small model that counts up for ever, such as one that only runs `store.count++`, when nothing reads the number. It used to count until the heap was full and stop with exit code 255. tla-ts now names the counter and exits with 0, as it already did for larger programs.
+- f17eef1: Resolve a mapped type such as `Partial<T>` for the type that a check gives `T`. A function that returns a number as `Partial<T>` no longer gets a false note, or a failure with `-checkTypes`. TLA-ts now also checks the fields of `Partial`, `Required`, `Readonly`, `Pick`, `Omit` and `Record` types.
+- 65aca52: Check a spec faster when it compares a sequence, function, tuple or set with a model value, as in `x = NIL`. Such a comparison no longer makes tla-ts restart the search on its slower evaluator.
+- dd3e0d0: Checks a loop in an async function or a generator faster when nothing in the loop awaits or yields. tla-ts now runs the whole loop as native code instead of evaluating each turn.
+- 69b792d: Starts checks of functions with many object arguments faster.
+- 6353cf4: Keeps the pool that Node takes small Buffers from out of the state on Node 26.0.0 to 26.7.0. An action that made a small Buffer there gave up to 8,192 states instead of 2, and an invariant that made one stopped.
+- 949f1cf: Compiles TypeScript faster when its types hold themselves. Finding the values of such types took most of the compile of Effect's largest files. tla-ts now lists a type once for each set of outer types that changes the list.
+- d315613: Creates the unit cache with access for its owner only.
+- 9e54615: Accept a primitive for an object type that names a type parameter. A program that passes a string as `Iterable<T>`, `ArrayLike<T>` or `{ length: T }` no longer fails with `-checkTypes`.
+- 71311cc: Reads `process.domain` as `null`, as Node does until a program loads the `domain` module. `asap` reads it before each flush, so callbacks and async filters of `nunjucks` stopped. A write to `process.domain` and the `domain` module still stop.
+- 6680797: Gives `setTimeout` and `setImmediate` their `util.promisify.custom` property, as Node does. Reading it gave `undefined` in a program that didn't use `util.promisify`.
+- 0b532aa: Proves programs that read `process.platform`, whose value is the one that Node gives where the proof runs.
+- 8ce119e: Calls a function that a file only re-exports, such as valibot's `any()` through `export *`, to build the values of another export's parameter.
+- 3bd292b: Reports the error that a program throws after it replaces a built-in, such as `Object.assign = () => { throw new Error("replaced"); }` in a CommonJS file, or `const target = Object; target.assign = …` in a module. Before, tla-ts dropped a call to the built-in whose result nothing used, so the check passed.
+- c29c861: Lets a program read the methods of `http.ServerResponse.prototype`, and use `instanceof` with a class of `fs`, `net`, `http` and the other modules that read the host. `compression` does both, so it stopped before it ran. It now compresses a response object that the program provides. Calling one of these methods, or creating a `ServerResponse`, still stops. Two names that are one function in Node, such as `net.connect` and `net.createConnection`, are now equal.
+- 9c52b3a: Checks programs that make a `DOMException` or a subclass of it, by running Node's own source of the class.
+- fe7a6e3: Checks TypeScript and JavaScript in Jest and in Vitest's `vmThreads` and `vmForks` pools, where `compile()` failed on a file of a package without `"type": "module"`, and on any `import` in Jest.
+- 28c3c7d: Check a class whose constructor takes objects in much less memory. The starting objects now share the parts of the JavaScript heap that are equal.
+- 64bc79e: Checks temporal properties and fairness faster under `-coverage`. tla-ts now evaluates a liveness check once for each state or step unless the check adds to a cost in the coverage report. `SchedulingAllocator` in `tlaplus/Examples` takes 8 times fewer CPU instructions.
+- c15c425: Checks a model with cheap steps faster on several workers. The search now measures how long it waits for its workers and expands the states itself while that takes longer than the steps.
+- 0e477d9: Stops a check at once when a step runs a loop that only adds to an array for ever. Before, tla-ts found the loop, then ran the step again and never ended.
+- 1dbe672: `-simulate` now keeps the real `TLCGet("level")` of a state that repeats the one before it, after an invariant or a constraint reads `Trace`. It read as 0 before.
+- dd88117: Runs `node:timers` and `node:timers/promises`, and `util.promisify` of `setTimeout` and `setImmediate`. A program that used them stopped. `setInterval` of `timers/promises` and the option `ref: false` still stop.
+- 4315593: Fixes a crash when one process checks several programs and a later program uses a runtime operator that the earlier ones didn't.
+- d8962db: Fixes an outdated hash that a check on several workers could give a state after a clock time in it was renumbered. No check is known to report a different result because of it.
+- 7d69600: Takes each order in which Node can finish zlib's work among timers, immediates and other zlib work. A program with two pending `gzip` calls stopped. A trace names the order that a step took in the row `task order`.
+
 ## 0.0.30
 
 ### Patch Changes

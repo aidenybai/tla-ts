@@ -56,6 +56,7 @@ interface ProgramSources {
   system?: ProgramSystem;
   isLowerable?: boolean;
   isLoopNative?: boolean;
+  isEnvironmentLearned?: boolean;
 }
 
 export const compileJsTla = (
@@ -76,6 +77,7 @@ export const compileJsTla = (
       heldExports,
       isLowerable: sources.isLowerable,
       isLoopNative: sources.isLoopNative,
+      isEnvironmentLearned: sources.isEnvironmentLearned,
     });
   const isScriptFile = model.isScript;
   const spec = isScriptFile
@@ -83,6 +85,7 @@ export const compileJsTla = (
         isModule: !system.isHost || isEsModule(sourceFile),
         model: { steps: SCRIPT_STEPS, entries: [] },
         system,
+        isEnvironmentLearned: sources.isEnvironmentLearned,
       })
     : model;
   const getCompiled = (compiled: JsTlaSpec): CompiledSpec => {
