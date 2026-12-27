@@ -3651,7 +3651,7 @@ export const double = (value: 1 | 2): number => value * 2;
         "the values of the interface where its factories cover only part of a type parameter's constraint",
         "export interface Box<out A> {\n  readonly value: A;\n  read(): A;\n}\nexport const boxNumber = (): Box<number> => ({ value: 1, read: () => 1 });\nexport const decode = <A extends string | number>(box: Box<A>) =>\n  (box.value === 1 ? box : undefined)!.value;\n",
         'api.decode({ value: "a", read: () => "a" })',
-        "tla-ts calls decode with A := ",
+        "tla-ts calls decode with Box<A> := boxNumber(); A := ",
       ],
     ])("finds the fault with %s", (_values, source, call, note) => {
       const result = check(source, call);
@@ -3660,27 +3660,60 @@ export const double = (value: 1 | 2): number => value * 2;
       expect(result.status).toBe(10);
     });
 
-    it("finds the fault with another module's factory that covers the type where the file's own covers only part", () => {
+    const checkModules = (boxes: string, source: string, call: string) => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "boxes.ts"),
-        "export interface Box<out A> {\n  readonly value: A;\n}\nexport const boxString = (value: string): Box<string> => ({ value });\n",
+        `export interface Box<out A> {\n  readonly value: A;\n}\n${boxes}`,
       );
-      writeFileSync(
-        join(directory, "box.ts"),
-        `import { boxString, type Box } from "./boxes.ts";\nexport const word = boxString("b");\nexport const boxLetter = (): Box<"a"> => ({ value: "a" });\ninterface Constraint {\n  readonly Type: string;\n}\n${getDecode('S["Type"]', 'box.value === "a"')}`,
-      );
+      writeFileSync(join(directory, "box.ts"), source);
       writeFileSync(
         join(directory, "run.ts"),
-        'import { decode, word } from "./box.ts";\ntry {\n  decode<{ Type: string }>(word);\n} catch (error) {\n  console.log(String(error));\n}\n',
+        `import * as api from "./box.ts";\ntry {\n  ${call};\n} catch (error) {\n  console.log(String(error));\n}\n`,
       );
       expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
-      const result = runCli(directory, ["box.ts"]);
-      expect(result.stdout).toContain(
-        'tla-ts calls decode with Box<S["Type"]> := boxString(value)\n',
+      return runCli(directory, ["box.ts"]);
+    };
+
+    it.each([
+      ["another module's", 'box.value === "z" ? box : undefined', "api.word"],
+      ["the nearest module's", 'box.value === "z" ? undefined : box', "api.boxLetter()"],
+    ])(
+      "finds the fault with %s factory where only the two modules' factories together cover the type",
+      (_module, test, argument) => {
+        const result = checkModules(
+          "export const boxString = (value: string): Box<string> => ({ value });\n",
+          `import { boxString, type Box } from "./boxes.ts";\nexport const word = boxString("b");\nexport const boxLetter = (): Box<"z"> => ({ value: "z" });\ninterface Constraint {\n  readonly Type: string;\n}\nexport const decode = <S extends Constraint>(box: Box<S["Type"]>) =>\n  (${test})!.value;\n`,
+          `api.decode<{ Type: string }>(${argument})`,
+        );
+        expect(result.stdout).toContain(
+          'tla-ts calls decode with Box<S["Type"]> := boxLetter(), boxString(value)\n',
+        );
+        expect(result.stdout).toContain(`"decode throws: ${fault}"`);
+        expect(result.status).toBe(10);
+      },
+    );
+
+    it("finds the fault with a factory's value that isn't among the interface's own", () => {
+      const result = check(
+        "export interface Box<out A> {\n  readonly value: A;\n  read(): A;\n}\nexport const boxNumber = (): Box<number> => ({ value: 99, read: () => 99 });\nexport const decode = <A extends string | number>(box: Box<A>) =>\n  (box.value === 99 ? undefined : box)!.value;\n",
+        "api.decode(api.boxNumber())",
       );
+      expect(result.stdout).toContain("tla-ts calls decode with Box<A> := boxNumber(); A := ");
       expect(result.stdout).toContain(`"decode throws: ${fault}"`);
       expect(result.status).toBe(10);
+    });
+
+    it("names an imported factory once", () => {
+      const result = checkModules(
+        `export const boxOf = <A>(value: A): Box<A> => ({ value });\n${boxNumber}`,
+        `import { boxNumber, type Box } from "./boxes.ts";\nexport { boxOf } from "./boxes.ts";\nexport const first = boxNumber();\n${unknownConstraint}${getDecode('S["Type"]', "box.value === 1")}`,
+        "api.decode<{ Type: number }>(api.boxOf(0))",
+      );
+      expect(result.stdout).toContain(
+        'tla-ts calls decode only with Box<S["Type"]> := boxNumber()\n',
+      );
+      expect(result.status).toBe(0);
     });
 
     it("counts a function that can't fail as checked where its factories cover the type", () => {

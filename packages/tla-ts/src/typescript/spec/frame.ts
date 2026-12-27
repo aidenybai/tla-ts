@@ -287,20 +287,19 @@ interface Constructor extends CalledPath {
   typeParameters: readonly ts.Type[];
 }
 
+interface Factory extends Constructor {
+  symbol: ts.Symbol | undefined;
+}
+
 interface ConstructedPart {
+  symbol: ts.Symbol | undefined;
   constructor: Constructor;
   domains: Domain[];
 }
 
-interface PartialConstruction {
-  parts: readonly ConstructedPart[];
-  notes: readonly (readonly [string, boolean])[];
-}
-
 interface Construction {
   domains: readonly (Domain | undefined)[];
-  partialMask: number;
-  getPartial: (mask: number) => readonly (Domain | undefined)[];
+  partialNotes: readonly (string | undefined)[];
 }
 
 interface DeferredField {
@@ -534,12 +533,9 @@ const NO_DOMAINS: Domain[] = [];
 
 const NOT_LISTED: (Domain | Infinite)[] = [];
 
-const NO_CONSTRUCTED: (Domain | undefined)[] = RUNGS.map(() => undefined);
-
 const NOT_CONSTRUCTED: Construction = {
-  domains: NO_CONSTRUCTED,
-  partialMask: 0,
-  getPartial: () => NO_CONSTRUCTED,
+  domains: RUNGS.map(() => undefined),
+  partialNotes: RUNGS.map(() => undefined),
 };
 
 const NO_PARTS: ConstructedPart[] = [];
@@ -1907,13 +1903,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     addEffect({ kind: "note", group, note, isPartial });
   };
   const dropAssumed = (mask: number, takenCounts: readonly number[], effectStart: number) => {
-    const dropped = assumed.map((notes, index) =>
-      (mask & (1 << index)) === 0 || notes.size === takenCounts[index]
-        ? []
-        : [...notes].slice(takenCounts[index]),
-    );
     for (let index = 0; index < RUNGS.length; index++) {
-      for (const entry of dropped[index]) assumed[index].delete(entry[0]);
+      const notes = assumed[index];
+      if ((mask & (1 << index)) === 0 || notes.size === takenCounts[index]) continue;
+      for (const note of [...notes.keys()].slice(takenCounts[index])) notes.delete(note);
     }
     for (let index = effectStart; index < domainEffects.length; index++) {
       const effect = domainEffects[index];
@@ -1921,7 +1914,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         domainEffects[index] = { ...effect, group: effect.group & ~mask };
       }
     }
-    return dropped;
   };
   const addUnsure = (group: number) => {
     unsureRungs |= group;
@@ -2102,11 +2094,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? getSpreadLists(rest.name, rest.type).map((spread) => [...declared.slice(0, -1), ...spread])
       : [declared];
   };
-  const getCandidates = (path: readonly string[], symbol: ts.Symbol): Constructor[] => {
+  const getCandidates = (path: readonly string[], symbol: ts.Symbol): Factory[] => {
     const value = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
     if ((value.flags & ts.SymbolFlags.Value) === 0 || path.length > MOST_PATH_LENGTH) return [];
     const type = checker.getTypeOfSymbol(value);
-    const fromSignature = (signature: ts.Signature, isNew: boolean): Constructor[] =>
+    const fromSignature = (signature: ts.Signature, isNew: boolean): Factory[] =>
       getArgumentLists(
         signature.getParameters().map((parameter) => {
           const declaration = parameter.valueDeclaration;
@@ -2121,6 +2113,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           };
         }),
       ).map((parameters) => ({
+        symbol: value,
         path,
         isNew,
         parameters,
@@ -2142,7 +2135,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const getConstructorGroups = () => {
     const own = [
-      ...exported.flatMap((definition): Constructor[] => {
+      ...exported.flatMap((definition): Factory[] => {
         const returned = getReturnType(definition);
         const signature =
           definition.signature?.value ?? checker.getSignatureFromDeclaration(definition.node);
@@ -2157,6 +2150,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
                 isOptional: checker.isOptionalParameter(parameter.node),
               })),
             ).map((parameters) => ({
+              symbol: getSymbol(definition.identifier),
               path: [getBindingName(definition.identifier)],
               isNew: false,
               parameters,
@@ -2293,7 +2287,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         getTypeArguments(parameter.type).at(0) === constructor.returned
       );
     });
-    const getRun = (constructor: Constructor): Constructor[] => {
+    const getRun = (constructor: Factory): Factory[] => {
       const given = getTypeArguments(constructor.returned);
       const runner = runners.find((candidate) => {
         const taken = candidate.parameters[0].type;
@@ -2614,12 +2608,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ) {
       return NOT_CONSTRUCTED;
     }
-    const partial: (PartialConstruction | undefined)[] = RUNGS.map(() => undefined);
-    const getParts = (group: readonly Constructor[], partsMask: number) => {
-      const partCounts = assumed.map((notes) => notes.size);
-      const partStart = domainEffects.length;
-      let found = RUNGS.map(() => NO_PARTS);
+    let found = RUNGS.map(() => NO_PARTS);
+    let uncoveredMask = mask;
+    const addParts = (group: readonly Factory[]) => {
+      const held = found;
       for (const constructor of group) {
+        const missing = getRungMask(uncoveredMask, (index) =>
+          held[index].every((part) => part.symbol !== constructor.symbol),
+        );
+        if (missing === 0) continue;
         const instantiation = getInstantiation(constructor, type);
         if (instantiation === undefined || !constructor.path.every((part) => isFieldName(part))) {
           continue;
@@ -2671,77 +2668,66 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             const fewer = shorter?.[index] ?? NO_PARTS;
             return fewer.length > 0
               ? fewer
-              : [{ constructor: { ...constructor, parameters }, domains: called }];
+              : [
+                  {
+                    symbol: constructor.symbol,
+                    constructor: { ...constructor, parameters },
+                    domains: called,
+                  },
+                ];
           });
         };
-        const called = getCalled(constructor.parameters.length, partsMask);
+        const called = getCalled(constructor.parameters.length, missing);
         for (const entry of previous) {
           if (entry[1] === undefined) substitutions.delete(entry[0]);
           else substitutions.set(entry[0], entry[1]);
         }
         const before = found;
-        found = mapRungs(partsMask, [before, called], (index) =>
+        const joined = mapRungs(missing, [before, called], (index) =>
           called[index].length === 0 ? before[index] : [...before[index], ...called[index]],
         );
+        found = before.map((parts, index) => (missing & (1 << index) ? joined[index] : parts));
       }
-      const covered = mapRungs(
-        partsMask,
-        [found],
-        (index) => found[index].length === 0 || isCovered(type, found[index]),
-      );
-      const partialMask = getRungMask(partsMask, (index) => !covered[index]);
-      if (partialMask === 0) return found;
-      const dropped = dropAssumed(partialMask, partCounts, partStart);
-      return found.map((parts, index) => {
-        if ((partialMask & (1 << index)) === 0) return parts;
-        partial[index] ??= { parts, notes: dropped[index] };
-        return NO_PARTS;
-      });
+      const grownMask = getRungMask(uncoveredMask, (index) => found[index] !== held[index]);
+      const covered = mapRungs(grownMask, [found], (index) => isCovered(type, found[index]));
+      uncoveredMask &= ~getRungMask(grownMask, (index) => covered[index]);
     };
-    const getGroupParts = (isRun: boolean, groupMask: number) => {
-      let found = RUNGS.map(() => NO_PARTS);
+    const addGroups = (isRun: boolean) => {
       for (const isExact of [true, false]) {
         for (const group of constructorGroups) {
+          if (uncoveredMask === 0) return;
           const typeConstructors = group
             .get(symbol)
             ?.filter((constructor) => (constructor.runner !== undefined) === isRun);
           if (
-            typeConstructors === undefined ||
+            typeConstructors !== undefined &&
             typeConstructors.some((constructor) =>
               getOwnTargets(constructor.returned).includes(symbol),
-            ) !== isExact
+            ) === isExact
           ) {
-            continue;
+            addParts(typeConstructors);
           }
-          const missing = getRungMask(groupMask, (index) => found[index].length === 0);
-          if (missing === 0) break;
-          const parts = getParts(typeConstructors, missing);
-          const before = found;
-          found = mapRungs(groupMask, [before, parts], (index) =>
-            before[index].length > 0 ? before[index] : parts[index],
-          );
         }
       }
-      return found;
     };
     const isRunning = isRunAllowed;
     isRunAllowed = false;
-    const direct = getGroupParts(false, mask);
+    addGroups(false);
     isRunAllowed = isRunning;
-    const unwrappedMask = isRunning ? getRungMask(mask, (index) => direct[index].length === 0) : 0;
-    const unwrapped = unwrappedMask === 0 ? undefined : getGroupParts(false, unwrappedMask);
-    const runMask = getRungMask(unwrappedMask, (index) => unwrapped?.[index].length === 0);
-    const run = runMask === 0 ? undefined : getGroupParts(true, runMask);
+    if (isRunning) {
+      addGroups(false);
+      addGroups(true);
+    }
     const getLabel = (constructor: Constructor) => {
       const call = `${constructor.isNew ? "new " : ""}${constructor.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
       return constructor.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`;
     };
-    const getDomain = (parts: readonly ConstructedPart[], group: number, isPartial: boolean) => {
-      addAssumed(
-        group,
-        `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`,
-        isPartial,
-      );
+    const getNote = (parts: readonly ConstructedPart[]) =>
+      `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`;
+    const domains = mapRungs(mask, [found], (index, group) => {
+      const parts = found[index];
+      if (parts.length === 0) return undefined;
+      addAssumed(group, getNote(parts));
       const texts = parts.map((part) => {
         const bound = part.domains.map(() => getBoundName("argument"));
         const record = `[constructed |-> [${getRungField(part.constructor, part.domains, group)} |-> <<${bound.join(", ")}>>]]`;
@@ -2757,22 +2743,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ),
         isTagged: true,
       };
-    };
+    });
     return {
-      domains: mapRungs(mask, [direct, unwrapped, run], (index, group) => {
-        const parts = [direct, unwrapped, run]
-          .map((found) => found?.[index] ?? NO_PARTS)
-          .find((found) => found.length > 0);
-        return parts === undefined ? undefined : getDomain(parts, group, false);
-      }),
-      partialMask: getRungMask(mask, (index) => partial[index] !== undefined),
-      getPartial: (partialMask) =>
-        mapRungs(partialMask, [partial], (index, group) => {
-          const taken = partial[index];
-          if (taken === undefined) return undefined;
-          for (const entry of taken.notes) addAssumed(group, entry[0], entry[1]);
-          return getDomain(taken.parts, group, true);
-        }),
+      domains,
+      partialNotes: found.map((parts, index) =>
+        parts.length === 0 || (uncoveredMask & (1 << index)) === 0 ? undefined : getNote(parts),
+      ),
     };
   };
   const hasMethods = (type: ts.Type): boolean =>
@@ -3144,27 +3120,41 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     const isConstructing = hasMethods(type) && isSampling;
     const constructed = isConstructing ? getConstruction(type, mask) : NOT_CONSTRUCTED;
-    const listedMask = getRungMask(mask, (index) => constructed.domains[index] === undefined);
+    const listedMask = getRungMask(
+      mask,
+      (index) =>
+        constructed.domains[index] === undefined || constructed.partialNotes[index] !== undefined,
+    );
     const takenCounts = assumed.map((notes) => notes.size);
     const effectStart = domainEffects.length;
     const expanded = listedMask === 0 ? NOT_LISTED : findListedDomain(type, listedMask, search);
-    const retriedMask =
-      isConstructing || !isSampling
-        ? 0
-        : getRungMask(listedMask, (index) => isUnlisted(expanded[index]));
-    const retried = retriedMask === 0 ? NOT_CONSTRUCTED : getConstruction(type, retriedMask);
-    const covering = [constructed.domains, retried.domains];
-    const construction = isConstructing ? constructed : retried;
-    const partialMask = getRungMask(
-      listedMask & construction.partialMask,
-      (index) => retried.domains[index] === undefined && isUnlisted(expanded[index]),
-    );
-    if (partialMask !== 0) dropAssumed(partialMask, takenCounts, effectStart);
-    const partial = partialMask === 0 ? NO_CONSTRUCTED : construction.getPartial(partialMask);
+    const unlistedMask = getRungMask(listedMask, (index) => isUnlisted(expanded[index]));
+    const retried =
+      isConstructing || !isSampling || unlistedMask === 0
+        ? NOT_CONSTRUCTED
+        : getConstruction(type, unlistedMask);
+    const partialNotes = (isConstructing ? constructed : retried).partialNotes;
+    const partialMask = getRungMask(unlistedMask, (index) => partialNotes[index] !== undefined);
+    if (isConstructing && partialMask !== 0) dropAssumed(partialMask, takenCounts, effectStart);
+    for (let index = 0; index < RUNGS.length; index++) {
+      const note = partialNotes[index];
+      if (note !== undefined && partialMask & (1 << index)) addAssumed(1 << index, note, true);
+    }
     return mapRungs(
       mask,
-      [...covering, partial, expanded],
-      (index) => covering[0][index] ?? covering[1][index] ?? partial[index] ?? expanded[index],
+      [constructed.domains, constructed.partialNotes, expanded, retried.domains],
+      (index) => {
+        const built = constructed.domains[index];
+        const listed = expanded[index];
+        if (built === undefined) return retried.domains[index] ?? listed;
+        return constructed.partialNotes[index] === undefined || isUnlisted(listed)
+          ? built
+          : {
+              text: `(${built.text}) \\cup (${listed.text})`,
+              size: built.size + listed.size,
+              isTagged: true,
+            };
+      },
     );
   };
   const isSampled = (type: ts.Type) =>
@@ -4029,7 +4019,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       : [];
   };
   const constructorGroups = getConstructorGroups().map((group) => {
-    const made = new Map<ts.Symbol | undefined, Constructor[]>();
+    const made = new Map<ts.Symbol | undefined, Factory[]>();
     for (const constructor of group) {
       for (const target of new Set([
         ...getOwnTargets(constructor.returned),
