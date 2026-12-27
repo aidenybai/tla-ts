@@ -1113,7 +1113,10 @@ export const createGlobals = (
   }
   const environment = heap.createPlain(nodeEnv === undefined ? [] : [["NODE_ENV", nodeEnv]]);
   heap.bindHost(environment, process.env);
-  const hostProcess = heap.createPlain([["env", environment]]);
+  const hostProcess = heap.createPlain([
+    ["env", environment],
+    ["platform", process.platform],
+  ]);
   tools.addMethods(hostProcess, {
     getBuiltinModule: (_receiver, args) => getHostModule(heap.toText(args[0])),
   });
@@ -1122,6 +1125,7 @@ export const createGlobals = (
   const hostNavigator = heap.createPlain(Object.entries(getLiveHostNavigator()));
   heap.bindHost(hostNavigator, navigator);
   heap.defineHidden(globals, "navigator", hostNavigator);
+  heap.matchHost();
 
   const createArguments = (
     args: readonly JsValue[],

@@ -4,7 +4,9 @@ import {
   TlaEvaluationError,
   TlaModuleError,
   TlaNullPointerError,
+  TlaJavaLimitError,
   TlaOutOfMemoryError,
+  findArrayLimit,
 } from "./errors";
 import type { Builtin, Context } from "./evaluate";
 import { prettyPrint } from "./pretty-print";
@@ -309,6 +311,8 @@ export const getJavaFailure = (
   if (!isWrapped) return error;
   // TLC's MethodValue#eval rethrows a FingerprintException from the method as a TLCRuntimeException.
   if (setTrace.callStack) setTrace.callStack.fingerprint = undefined;
+  const limit = findArrayLimit(error);
+  if (limit) return new TlaJavaLimitError(formatJavaOverrideError(signature, error.message), limit);
   // TLC's MethodValue#eval reports a NullPointerException as an EvalException and any other failure through Assert.
   return error instanceof TlaNullPointerError
     ? new TlaModuleError(formatJavaOverrideError(signature, error.message))

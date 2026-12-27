@@ -1,5 +1,5 @@
 import { TlaTypeScriptError } from "../../errors";
-import { getPresent } from "../../get-present";
+import { isError } from "../../realm-checks";
 import { Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import {
   createDataProperty,
@@ -79,34 +79,25 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       return run();
     } catch (error) {
       if (error instanceof Thrown || error instanceof TlaTypeScriptError) throw error;
-      if (!(error instanceof Error) || error.message === STACK_OVERFLOW) throw error;
+      if (!isError(error) || error.message === STACK_OVERFLOW) throw error;
       const known = HOST_ERRORS.find((inner) => inner === error.name);
-      throw known === undefined
-        ? heap.refuse(`${name}, which throws: ${error.message}`)
-        : createHostError(known, error);
+      if (known === undefined) throw heap.refuse(`${name}, which throws: ${error.message}`);
+      const thrown = heap.createError(known, error.message);
+      const created = requireObject(thrown.value);
+      const prototype: object = Object.getPrototypeOf(error);
+      if (!Object.hasOwn(prototype, "name")) {
+        created.prototype = heap.getHosted(prototype, `the prototype of Node's ${known}`);
+        created.prototype.prototype = heap.getPrototype(known);
+      }
+      const properties = created.properties;
+      for (const key of Reflect.ownKeys(error)) {
+        const property =
+          properties.get(key) ?? createDataProperty(fromHost(Reflect.get(error, key)));
+        properties.delete(key);
+        properties.set(key, property);
+      }
+      throw thrown;
     }
-  };
-
-  const createHostError = (name: ErrorName, error: Error) => {
-    const thrown = heap.createError(name, error.message);
-    const created = requireObject(thrown.value);
-    const message = getPresent(created.properties.get("message"));
-    created.properties.delete("message");
-    created.prototype = heap.getHosted(Object.getPrototypeOf(error), `a ${name}`);
-    for (const key of Reflect.ownKeys(error)) {
-      if (key === "stack") continue;
-      const descriptor = getPresent(Object.getOwnPropertyDescriptor(error, key));
-      created.properties.set(
-        key,
-        key === "message"
-          ? message
-          : {
-              ...createDataProperty(fromHost(descriptor.value)),
-              isEnumerable: descriptor.enumerable === true,
-            },
-      );
-    }
-    return thrown;
   };
 
   const fromHost = (value: unknown): JsValue => {

@@ -32,10 +32,9 @@ const Text = (props: TextProps) =>
 const BugModel = (props: BugModelBlock) => {
   const [view, setView] = useState<ModelView>("typescript");
   const rows = useMemo(() => {
-    const lines = props.tla.lines.map((tokens, index): OutputRow => ({
+    const lines = props.tla.lines.map((_tokens, index): OutputRow => ({
       kind: "line",
       number: index + 1,
-      tokens,
     }));
     return props.hiddenLines === 0
       ? lines
