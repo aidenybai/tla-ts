@@ -56,6 +56,7 @@ describe.concurrent("npm packages", () => {
     ["lodash-objects.ts", 4],
     ["lodash-sets.ts", 126],
     ["lodash-texts.ts", 4],
+    ["lodash-timers.ts", 12],
     ["lru-cache-ages.ts", 41],
     ["lru-cache-fetches.ts", 26],
     ["lru-cache-order.ts", 31],
@@ -75,6 +76,7 @@ describe.concurrent("npm packages", () => {
     ["superjson-map.ts", 13],
     ["superjson-values.ts", 14],
     ["uuid-ids.ts", 23],
+    ["valibot-async.ts", 4],
     ["valibot-changes.ts", 6],
     ["valibot-checks.ts", 6],
     ["valibot-limit.ts", 3],
@@ -86,6 +88,7 @@ describe.concurrent("npm packages", () => {
     ["zod-tools.ts", 2],
     ["zod-values.ts", 6],
     ["zustand-apis.ts", 180],
+    ["zustand-hydration.ts", 10],
     ["zustand-store.ts", 68],
     ["zustand-stores.ts", 15],
     ["zustand-volume.ts", 23],
@@ -100,6 +103,7 @@ describe.concurrent("npm packages", () => {
   it.each([
     ["ajv-empty-cart.ts", ["order(0)"], "isSomethingOrdered"],
     ["date-fns-round-trip.ts", ["setDay(31)"], "doesSubtractingUndoAdding"],
+    ["lodash-throttle-spacing.ts", ["saveThrice(30,150)"], "isEverySaveSpaced"],
     ["lodash-union-objects.ts", ["addUser(1)", "addUser(1)"], "isEveryUserUnique"],
     ["lru-cache-eviction.ts", ['save("blog")'], "isHomeKept"],
     ["path-to-regexp-slash.ts", ['visit("/users/ada/")'], "isPathCanonical"],
@@ -116,7 +120,7 @@ describe.concurrent("npm packages", () => {
     const replay = [
       `import * as model from "./${file}";`,
       `console.log(model.${invariant}());`,
-      ...steps.map((step) => `model.${step};`),
+      ...steps.map((step) => `await model.${step};`),
       `console.log(model.${invariant}());`,
     ].join("\n");
     expect(runInNode(replay)).toBe("true\nfalse\n");
@@ -159,6 +163,7 @@ describe.concurrent("npm packages", () => {
     ["lodash-clamp.ts", 39],
     ["lodash-objects.ts", 165],
     ["lodash-texts.ts", 165],
+    ["lodash-timers.ts", 130],
     ["lru-cache-ages.ts", 157],
     ["lru-cache-fetches.ts", 179],
     ["lru-cache-order.ts", 375],
@@ -180,6 +185,7 @@ describe.concurrent("npm packages", () => {
     ["superjson-url.ts", 22],
     ["superjson-values.ts", 39],
     ["uuid-ids.ts", 76],
+    ["valibot-async.ts", 49],
     ["valibot-changes.ts", 139],
     ["valibot-checks.ts", 164],
     ["valibot-limit.ts", 22],
@@ -193,6 +199,7 @@ describe.concurrent("npm packages", () => {
     ["zod-url.ts", 44],
     ["zod-values.ts", 60],
     ["zustand-apis.ts", 424],
+    ["zustand-hydration.ts", 59],
     ["zustand-ledger.ts", 58],
     ["zustand-stores.ts", 59],
     ["zustand-volume.ts", 31],
@@ -207,6 +214,12 @@ describe.concurrent("npm packages", () => {
       "moveEnd(-5)",
       "isEveryMemberPositive(-3)",
       "(\\A value \\in Int : isEveryMemberPositive(value))'",
+    ],
+    [
+      "lodash-throttle-spacing.ts",
+      "saveThrice(30, 150)",
+      "isEverySaveSpaced()",
+      "isEverySaveSpaced'",
     ],
     ["path-to-regexp-slash.ts", 'visit("/users/ada/")', "isPathCanonical()", "isPathCanonical'"],
     ["lru-cache-eviction.ts", 'save("blog")', "isHomeKept()", "isHomeKept'"],
@@ -227,7 +240,7 @@ describe.concurrent("npm packages", () => {
       expect(transcript).toContain(`PROVE  ${goal}\n`);
       expect(
         runInNode(
-          `import * as model from "./${file}"; console.log(model.${invariant}); model.${step}; console.log(model.${invariant});`,
+          `import * as model from "./${file}"; console.log(model.${invariant}); await model.${step}; console.log(model.${invariant});`,
         ),
       ).toBe("true\nfalse\n");
     },
