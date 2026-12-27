@@ -830,7 +830,7 @@ export const createHeap = (
 
   const isNegativeZero = (value: JsValue) =>
     value instanceof Symbolic
-      ? decide(getUnknown(`${value.value.text} is -0`, "isNegativeZero"))
+      ? decide(getUnknown(`${value.key} is -0`, "isNegativeZero"))
       : Object.is(value, -0);
 
   const canBeState = (object: JsObject) => object.term !== undefined || copied.has(object);
