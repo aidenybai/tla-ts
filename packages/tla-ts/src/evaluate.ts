@@ -118,6 +118,7 @@ import {
   isBeyondSetBound,
   MAXIMUM_ARRAY_LENGTH,
   createRecord,
+  canMixElements,
   createConstructedFunction,
   createEnumeratedSet,
   createFunctionSet,
@@ -5002,7 +5003,9 @@ export const getFunctionBuilder = (
       const keys = getFunctionDomain(domain, false);
       const values = keys.map(evaluateAt);
       isNormalizing = true;
-      return createConstructedFunction(domain, keys, values);
+      return coverage && canMixElements(domain)
+        ? sortLikeFcnRcdValue([...keys], values)
+        : createConstructedFunction(domain, keys, values);
     }
     const domains = getParameterDomains(bounds, domain);
     if (domains && getParametersSize(domains, context.environment.runtime.version) === undefined) {
