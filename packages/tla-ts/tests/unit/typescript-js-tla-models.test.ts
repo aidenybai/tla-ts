@@ -2668,10 +2668,29 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         },
       ],
       [
+        "a read of performance.now() more than 5 ms after another",
+        "let start = 0;\nlet end = 0;\nlet isSlow = false;\nexport const run = () => {\n  start = performance.now();\n  end = performance.now();\n  isSlow = end - start > 5;\n};\nexport const isQuick = () => !isSlow;\n",
+        {
+          start: '"performance.now() read 1"',
+          end: '"performance.now() read 2, above performance.now() read 1 + 5"',
+          isSlow: "TRUE",
+        },
+      ],
+      [
+        "reads of performance.now() after a limit of its own",
+        "let start = 0;\nlet end = 0;\nlet isSlow = false;\nexport const run = () => {\n  start = performance.now();\n  end = performance.now();\n  isSlow = start > 100 && end > start;\n};\nexport const isQuick = () => !isSlow;\n",
+        {
+          start: '"performance.now() read 1, above 100"',
+          end: '"performance.now() read 2, above 100, above performance.now() read 1"',
+          isSlow: "TRUE",
+        },
+      ],
+      [
         "one read by one name, alone and in a sum",
         "let entry = {};\nlet deadline = 0;\nlet isSet = false;\nexport const run = () => {\n  const now = Date.now();\n  if (now > 1000) {\n    entry = { at: now, until: now + 5000 };\n    deadline = now + 5000;\n    isSet = true;\n  }\n};\nexport const isUnset = () => !isSet;\n",
         {
-          entry: '"{ at: Date.now() read 1, 1001 or more, until: Date.now() read 1 + 5000, 6001 or more }"',
+          entry:
+            '"{ at: Date.now() read 1, 1001 or more, until: Date.now() read 1 + 5000, 6001 or more }"',
           deadline: '"Date.now() read 1 + 5000, 6001 or more"',
           isSet: "TRUE",
         },

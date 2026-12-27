@@ -340,15 +340,22 @@ ClockTrace(s) ==
   IF s.time.taken = <<>> THEN TRUE
   ELSE PrintT("tla-ts takes the run where the host's clock gives "
               \o ClockJoin([i \in DOMAIN s.time.taken |-> (IF i = 1 THEN "" ELSE ", ") \o ClockFactText(s.time, s.time.taken[i].fact)]))
+ClockIsRead(t, x) == x # 0 /\ t.nodes[x].kind = "read"
+ClockIsOwnBound(t, x, y) ==
+  LET between == {w \in DOMAIN t.nodes : ClockIsRead(t, w) /\ ((x < w /\ w < y) \/ (y < w /\ w < x))}
+  IN \A w \in {0} \cup between : ClockTighter(t.bounds[x][y], ClockSum(t.bounds[x][w], t.bounds[w][y]))
+ClockIsRepeated(t, p) ==
+  /\ t.nodes[p].clock = "perf"
+  /\ \E x \in 1..(p - 1) : /\ ClockIsRead(t, x) /\ t.bounds[0][x] = ClockZero
+                          /\ t.bounds[x][p] = t.bounds[0][p] /\ ClockIsOwnBound(t, x, p)
 ClockLimitsText(t, v, q) ==
   LET f == [p |-> v.p, n |-> IF q = 0 THEN v.n ELSE q, c |-> v.c]
       low == ClockLow(t, f)
       high == ClockHigh(t, f)
-      between == {x \in (q + 1)..(v.p - 1) : t.nodes[x].kind = "read"}
-      isOwn(x, y) == q = 0 \/ \A w \in {0} \cup between : ClockTighter(t.bounds[x][y], ClockSum(t.bounds[x][w], t.bounds[w][y]))
       isNear(b) == ~ClockIsInf(b) /\ BNCompare(b.c.mag, BNPow2(53)) < 0
-      hasLow == isNear(low) /\ isOwn(f.n, f.p) /\ ~(v.clock = "perf" /\ t.bounds[f.n][f.p] = ClockZero)
-      hasHigh == isNear(high) /\ isOwn(f.p, f.n)
+      hasLow == /\ isNear(low) /\ ~(v.clock = "perf" /\ t.bounds[f.n][f.p] = ClockZero)
+                /\ IF q = 0 THEN ~(v.n = 0 /\ ClockIsRead(t, v.p) /\ ClockIsRepeated(t, v.p)) ELSE ClockIsOwnBound(t, q, v.p)
+      hasHigh == isNear(high) /\ (q = 0 \/ ClockIsOwnBound(t, v.p, q))
       isNext(b) == q # 0 /\ v.clock = "date" /\ b.c = BigIntNeg(ClockUnit)
       at(c) == IF q = 0 THEN ClockIntText(c) ELSE ClockTermText(t, q, 0, c)
       above == IF isNext(low) THEN "above " \o at(BigIntZero)
@@ -358,9 +365,8 @@ ClockLimitsText(t, v, q) ==
   IN IF hasHigh /\ ClockSum(low, high) = ClockZero THEN ", equal to " \o at(high.c)
      ELSE (IF hasLow THEN ", " \o above ELSE "") \o (IF hasHigh THEN (IF hasLow THEN " and " ELSE ", ") \o below ELSE "")
 ClockShownText(t, v) ==
-  LET isRead(x) == t.nodes[x].kind = "read"
-  IN ClockTermText(t, v.p, v.n, v.c) \o ClockLimitsText(t, v, 0)
-     \o ClockJoin([q \in 1..(v.p - 1) |-> IF v.n = 0 /\ isRead(v.p) /\ isRead(q) THEN ClockLimitsText(t, v, q) ELSE ""])`;
+  ClockTermText(t, v.p, v.n, v.c) \o ClockLimitsText(t, v, 0)
+  \o ClockJoin([q \in 1..(v.p - 1) |-> IF v.n = 0 /\ ClockIsRead(t, v.p) /\ ClockIsRead(t, q) THEN ClockLimitsText(t, v, q) ELSE ""])`;
 
 export const CLOCK_CANONICAL = String.raw`IsLoadFound(ends, end) == \E i \in DOMAIN ends : ends[i] = end
 ClockRealm(s) == [objects |-> s.objs.size, environments |-> s.envs.size, clocks |-> TRUE]
