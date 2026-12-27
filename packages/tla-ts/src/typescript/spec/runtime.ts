@@ -997,9 +997,7 @@ const DEFINITIONS = [
   `EnvironmentEntry(key) ==
   LET env == HostProcess("env")
       listed == {i \\in DOMAIN env : env[i].name = key.value}
-  IN IF listed # {} THEN env[CHOOSE i \\in listed : TRUE] ELSE
-  LET learned == HostLearn(<<"env", key.value>>)
-  IN IF learned.found = "unknown" THEN Assert(FALSE, "tla-ts can't learn this variable of process.env") ELSE learned`,
+  IN IF listed # {} THEN env[CHOOSE i \\in listed : TRUE] ELSE LET learned == HostLearn(<<"env", key.value>>) IN IF learned.found = "unknown" THEN Assert(FALSE, "tla-ts can't learn this variable of process.env") ELSE learned`,
   `AsyncHooksModule(s) ==
   IF 0 \\in DOMAIN s.required THEN Get(s, s.required[0].module, SV("exports")) ELSE
   LET run == HostMethod(s, N("runInAsyncScope"), 2, FALSE, N("AsyncResource"), "asyncRun", Empty)
@@ -2900,7 +2898,7 @@ const HOST_PATCHES = [
     [] m \\in {"envGet", "envHas"} ->
          IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE LET entry == EnvironmentEntry(Arg(args, 2)) IN
          IF entry.isSet THEN Ok(s, IF m = "envGet" THEN Str(entry.value) ELSE True) ELSE IF Val(HasProperty(s, Intrinsic(s, "ObjectPrototype"), Arg(args, 2))) = True THEN HostStop(N("process.env")) ELSE Ok(s, IF m = "envGet" THEN Undefined ELSE False)
-    [] m = "envKeys" -> CreateArrayFromList(s, [i \\in DOMAIN HostProcess("env") |-> Str(HostProcess("env")[i][1])])
+    [] m = "envKeys" -> LET listed == HostProcess("envNames") learned == HostLearn(<<"envNames">>) names == IF listed # Empty THEN listed ELSE IF learned.found = "unknown" THEN Assert(FALSE, "tla-ts can't learn the names of process.env") ELSE learned.names IN CreateArrayFromList(s, [i \\in DOMAIN names |-> Str(names[i])])
     [] m = "envDelete" -> IF ~IsString(Arg(args, 2)) \\/ EnvironmentEntry(Arg(args, 2)).isSet THEN HostStop(N("process.env")) ELSE Ok(s, True)
     [] m = "envDescriptor" -> IF IsString(Arg(args, 2)) /\\ EnvironmentEntry(Arg(args, 2)).isSet THEN FromPropertyDescriptor(s, DataDesc(Str(EnvironmentEntry(Arg(args, 2)).value), TRUE, TRUE, TRUE)) ELSE Ok(s, Undefined)
     [] m = "streamGet" ->

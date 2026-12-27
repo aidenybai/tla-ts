@@ -38,6 +38,7 @@ import {
 } from "./resolve";
 import {
   formatHostProcessDef,
+  type HostEnvironment,
   getHostProcessKeyFromHost,
   patchProgramHostProcess,
 } from "../host-env";
@@ -134,6 +135,7 @@ import {
   type LearnedSource,
 } from "./eval-code";
 import { getConstantString, isNamingGlobal, isReadingAnyGlobal } from "./global-object";
+import { getEnvironmentReads } from "./environment-reads";
 import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
 import { suspendDefinitions } from "./suspend";
 import { getLeastLengths, isStoredNumbers } from "./least-length";
@@ -6421,13 +6423,13 @@ const getHostProcess = (
   files: readonly ProgramFile[],
   entry: string,
   system: ProgramSystem,
-  envNames: readonly string[],
+  environment: HostEnvironment,
 ) =>
   formatHostProcessDef(
     hasProcessWordInFiles(files) ? system.getProcess() : undefined,
     entry,
     "HostProcess",
-    envNames,
+    environment,
   );
 
 const getHostNavigator = (words: ReadonlySet<string>, system: ProgramSystem) => {
@@ -6654,10 +6656,10 @@ const MOST_LEARNED_HOST_KEYS = 20_000;
 
 const isHostKey = (key: Value) => {
   const kind = getSequenceElements(key)?.[0];
-  return kind === "intl" || kind === "locale" || kind === "env";
+  return kind === "intl" || kind === "locale" || kind === "env" || kind === "envNames";
 };
 
-const getLearnedHostKeys = (keys: readonly Value[], kind: "intl" | "locale" | "env") =>
+const getLearnedHostKeys = (keys: readonly Value[], kind: "intl" | "locale" | "env" | "envNames") =>
   keys.flatMap((key) => {
     const elements = getSequenceElements(key);
     return elements?.[0] === kind ? [elements[1]] : [];
@@ -6665,9 +6667,13 @@ const getLearnedHostKeys = (keys: readonly Value[], kind: "intl" | "locale" | "e
 
 const getHostAnswer = (key: Value, realm: HostRealm, system: ProgramSystem) => {
   const elements = getSequenceElements(key);
+  const environment = system.getProcess()?.env ?? [];
+  if (elements?.[0] === "envNames") {
+    return `[found |-> "envNames", names |-> <<${environment.map((pair) => printCode(codeUnits(pair[0]))).join(", ")}>>]`;
+  }
   if (elements?.[0] === "env") {
     const name = getUnitsText(elements[1]);
-    const pair = system.getProcess()?.env.find((item) => item[0] === name);
+    const pair = environment.find((item) => item[0] === name);
     return pair === undefined
       ? `[found |-> "env", isSet |-> FALSE]`
       : `[found |-> "env", isSet |-> TRUE, value |-> ${printCode(codeUnits(pair[1]))}]`;
@@ -7110,6 +7116,22 @@ export const compileToJsTla = (
   const files = compiled.files;
   const fileIds = compiled.moduleKeys.map(getModuleId);
   const program = compiled.program;
+  const environmentReads = getEnvironmentReads(files, isHostProcess(files));
+  const environment: HostEnvironment = {
+    names: [
+      ...new Set([
+        ...environmentReads.names,
+        ...getLearnedHostKeys(learnedHost, "env").map(getUnitsText),
+        ...(environmentReads.isWhole
+          ? (system.getProcess()?.env ?? []).map((pair) => pair[0])
+          : []),
+      ]),
+    ],
+    isListed:
+      environmentReads.isListed ||
+      environmentReads.isWhole ||
+      learnedHost.some((key) => getSequenceElements(key)?.[0] === "envNames"),
+  };
   let hasMissingEntry = false;
   for (let i = 0; i < model.entries.length; i++) {
     if (!program.words.has(model.entries[i])) {
@@ -7419,7 +7441,7 @@ export const compileToJsTla = (
         files,
         system.getNativePath(system.resolvePath(fileName)),
         system,
-        getLearnedHostKeys(learnedHost, "env").map(getUnitsText),
+        environment,
       ),
     },
     {
@@ -8342,7 +8364,12 @@ export const compileToJsTla = (
     "",
   ].join("\n");
   let missEntryCache: JsTlaEntryCacheInfo | undefined;
-  if (programImageKey !== undefined && code.programCode.layout !== undefined) {
+  const isReadingEnvironment = environment.isListed || environment.names.length > 0;
+  if (
+    programImageKey !== undefined &&
+    !isReadingEnvironment &&
+    code.programCode.layout !== undefined
+  ) {
     const savedEnvReads = [...recordedEnvReads.entries()];
     const stringModule = code.laidOut.stringModule;
     let stringModuleBytes: Uint8Array | undefined;

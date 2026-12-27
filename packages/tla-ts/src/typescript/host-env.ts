@@ -96,11 +96,19 @@ export const getHostProcessKeyFromHost = (host: HostProcess | undefined, entry: 
   });
 };
 
+/** What a compiled program holds of process.env: the variables it reads, and maybe every name. */
+export interface HostEnvironment {
+  names: readonly string[];
+  isListed: boolean;
+}
+
+const NO_ENVIRONMENT: HostEnvironment = { names: [], isListed: false };
+
 export const formatHostProcessDef = (
   host: HostProcess | undefined,
   entry: string,
   name = "HostProcess",
-  envNames: readonly string[] = [],
+  environment: HostEnvironment = NO_ENVIRONMENT,
 ): string => {
   if (host === undefined) return `${name}(key) == IF key = "known" THEN FALSE ELSE Empty`;
   const getPairs = (pairs: readonly [string, string][]) =>
@@ -116,8 +124,7 @@ export const formatHostProcessDef = (
     [] key = "version" -> ${getUnitsOf(host.version)}
     [] key = "cwd" -> ${getUnitsOf(host.cwd)}
     [] key = "versions" -> ${getPairs(host.versions)}
-    [] key = "env" -> <<${envNames
-      .toSorted()
+    [] key = "env" -> <<${environment.names
       .map((envName) => {
         const pair = host.env.find((item) => item[0] === envName);
         return pair === undefined
@@ -125,6 +132,7 @@ export const formatHostProcessDef = (
           : `[name |-> ${getUnitsOf(envName)}, isSet |-> TRUE, value |-> ${getUnitsOf(pair[1])}]`;
       })
       .join(", ")}>>
+    [] key = "envNames" -> ${environment.isListed ? `<<${host.env.map((pair) => getUnitsOf(pair[0])).join(", ")}>>` : "Empty"}
     [] key = "stdin" -> ${getStream(host.stdin)}
     [] key = "stdout" -> ${getStream(host.stdout)}
     [] key = "stderr" -> ${getStream(host.stderr)}
