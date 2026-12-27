@@ -85,6 +85,11 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
       /^tla-ts can't run Node's url\.(?:Url|format|parse|resolve|resolveObject), which it doesn't model yet$/,
   },
   {
+    library: "encoding",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run the host's TextDecoder, which JS\.tla leaves out$/,
+  },
+  {
     library: "crypto",
     firstMinor: 11,
     pattern:
@@ -186,11 +191,13 @@ export const getGoalKey = async (goal: StopGoal) =>
           ? (await import("./zlib-facade")).getZlibText()
           : goal === "url" || goal === "urlParse"
             ? (await import("./url")).getUrlText(goal)
-            : goal === "brotliDecoder"
-              ? (await import("./brotli")).getBrotliDecoderText()
-              : goal === "brotliEncoder"
-                ? (await import("./brotli")).getBrotliEncoderText()
-                : "",
+            : goal === "encoding"
+              ? (await import("./encoding")).getEncodingText()
+              : goal === "brotliDecoder"
+                ? (await import("./brotli")).getBrotliDecoderText()
+                : goal === "brotliEncoder"
+                  ? (await import("./brotli")).getBrotliEncoderText()
+                  : "",
     ],
   ]);
 
