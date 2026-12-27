@@ -1,7 +1,6 @@
 import { inspect } from "node:util";
 import { describe, expect, it } from "vite-plus/test";
 import { URL_BINDING, URL_BINDING_PRIMORDIALS } from "../../src/typescript/spec/url-binding";
-// The inputs of urltestdata.json and setters_tests.json in web-platform-tests.
 import inputs from "../fixtures/whatwg-url/inputs.json";
 
 interface Binding {
@@ -88,12 +87,12 @@ const UPDATES = [
 
 describe("the port of internalBinding('url')", () => {
   it("parses the inputs of web-platform-tests as Node does", () => {
-    const stopped = inputs.parse.filter(([input, base]) => {
-      const text = String(input);
-      const parent = base ?? undefined;
+    const stopped = inputs.parse.filter((entry) => {
+      const text = String(entry[0]);
+      const parent = entry[1] ?? undefined;
       const ported = getOutcome(() => getPortedUrl(binding.parse(text, parent, true)));
       if (typeof ported === "string") return true;
-      expect([ported, binding.canParse(text, parent)], JSON.stringify([input, base])).toEqual([
+      expect([ported, binding.canParse(text, parent)], JSON.stringify(entry)).toEqual([
         getOutcome(() => getNodeUrl(new URL(text, parent))),
         URL.canParse(text, parent),
       ]);
@@ -103,7 +102,10 @@ describe("the port of internalBinding('url')", () => {
   });
 
   it("sets the parts of web-platform-tests as Node does", () => {
-    const stopped = inputs.set.filter(([property, href, value]) => {
+    const stopped = inputs.set.filter((entry) => {
+      const property = entry[0];
+      const href = entry[1];
+      const value = entry[2];
       const start = binding.parse(href, undefined, true) ?? "";
       const old = binding.urlComponents;
       const ported = getOutcome(() =>
@@ -119,7 +121,7 @@ describe("the port of internalBinding('url')", () => {
       const isRejected = property === "href" && isUnchanged;
       expect(
         isRejected ? isRejected : isUnchanged ? [start, old] : ported,
-        JSON.stringify([property, href, value]),
+        JSON.stringify(entry),
       ).toEqual(isRejected ? !URL.canParse(value) : node);
       return false;
     });
