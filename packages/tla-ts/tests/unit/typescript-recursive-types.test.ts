@@ -280,6 +280,30 @@ describe("-checkTypes", () => {
     expect(check(source, ["-checkTypes"]).status).toBe(0);
   });
 
+  it("reports a wrong value with the call stack that the TLA+ definitions give", async () => {
+    const source = `${LIST}const getText = (last: string) => \`{"value":1,"next":{"value":\${last},"next":null}}\`;
+let text = getText("2");
+const parse = (): List => JSON.parse(text);
+export const change = () => { text = getText('"2"'); };
+export const read = () => parse().value;
+`;
+    const [native, tla] = await Promise.all(
+      (["default", "off"] as const).map((mode) =>
+        harness.checkModel(source, mode, "model.ts", undefined, {
+          isTypeChecked: true,
+        }),
+      ),
+    );
+    expect(native.entries).toContainEqual(["StrayText", expect.any(Number)]);
+    expect(tla.entries).toEqual([]);
+    expect(tla.locations.length).toBeGreaterThan(1);
+    expect([native.message, native.trace, native.locations]).toEqual([
+      tla.message,
+      tla.trace,
+      tla.locations,
+    ]);
+  });
+
   const NEST = `export interface Nest<Item> { value: Item; next: Nest<Item[]> | null }
 const parse = (text: string): Nest<number> => JSON.parse(text);
 export const read = () => parse('{"value":1,"next":{"value":2,"next":null}}').value;
