@@ -60,6 +60,9 @@ import {
   type TypedChunkResult,
   addZeroRunLength,
   type ZeroRuns,
+  createChunkExpander,
+  type TypedChunk,
+  type TypedWorkerProgram,
 } from "./typed-tier-runtime";
 import { withRule } from "./rule-markers";
 import { UnsupportedRule } from "./rule-syntax";
@@ -87,6 +90,7 @@ import {
   createRuledSpec,
   createRuleNext,
   FINGERPRINT_BODY,
+  replaceSearch,
   type SpecRules,
 } from "./rule-search";
 import {
@@ -130,6 +134,7 @@ import {
   type Environment,
   type Scope,
 } from "./evaluate";
+import { isCompiledBinary } from "./compiled-binary";
 import { freeArray } from "./free-array";
 import { getContext } from "./search";
 import { forEachInitialState, hasBranches } from "./successors";
@@ -12217,7 +12222,7 @@ export const runTypedSearch = (
     typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
   );
   const workers =
-    check.workers > 1 && check.liveness === undefined
+    check.liveness === undefined && (check.workers > 1 || isSecondThreadUsed())
       ? createTypedWorkers(check.workers)
       : undefined;
   try {
@@ -12282,13 +12287,21 @@ export const enumerateTypedFilter = (
 const CHUNK_STATES = 512;
 const WORKER_HANDOFF_CHUNK = 128;
 const MAXIMUM_PENDING_CHUNKS = 4;
+const SECOND_THREAD_HANDOFF = 512;
+const SECOND_THREAD_PENDING_CHUNKS = 2;
+const SECOND_THREAD = globalThis.process?.env?.TLA_TS_SECOND_THREAD;
+const isSecondThreadUsed = () =>
+  SECOND_THREAD === undefined
+    ? isCompiledBinary() &&
+      globalThis.process.getBuiltinModule("node:os").availableParallelism() > 1
+    : SECOND_THREAD === "1";
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
 const search = (
   environment: Environment,
   check: TypedCheck,
   plains: Plains,
-  workers: TypedWorkers | undefined,
+  startedWorkers: TypedWorkers | undefined,
   lazyFunctions: LazyFunctionValue[],
 ): TypedResult | TlaError => {
   if ((check.symmetry?.length ?? 0) > 0 && plains.isPackedFnUsed) throw FN_WIDE;
@@ -12405,6 +12418,8 @@ const search = (
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
+  const isMainExpanding = check.workers === 1;
+  const workers = isMainExpanding && compiled.rules === undefined ? undefined : startedWorkers;
   const isSharedHashes = workers !== undefined && typeof SharedArrayBuffer === "function";
   const initialSharedHashes = isSharedHashes
     ? new Int32Array(new SharedArrayBuffer((INITIAL_TABLE_MASK + 1) * 8))
@@ -12482,7 +12497,7 @@ const search = (
   };
   const workerFingerprinter = isFingerprinted ? stateFingerprinter.code : undefined;
   let pool = isFingerprinted && workerFingerprinter === undefined ? undefined : workers;
-  let isPoolLoaded = false;
+  let workerProgram: TypedWorkerProgram | undefined;
   let isFingerprintedOnRead = false;
   const addFingerprints = (start: number, end: number) => {
     reader.position = start;
@@ -12822,7 +12837,11 @@ const search = (
       }
     },
   });
-  const searchInWorkers = (first: number, active: TypedWorkers) => {
+  const searchInWorkers = (
+    first: number,
+    active: TypedWorkers,
+    mainExpander: ReturnType<typeof createChunkExpander> | undefined,
+  ) => {
     if (isFingerprinted && !isFingerprintedOnRead) {
       addFingerprints(0, reader.position);
       isFingerprintedOnRead = true;
@@ -12849,73 +12868,91 @@ const search = (
     let dispatched = first;
     let dispatchLevel = 0;
     let recycled = reader.page;
+    const parties = isMainExpanding ? 2 : active.count;
+    const maximumPending = isMainExpanding ? SECOND_THREAD_PENDING_CHUNKS : MAXIMUM_PENDING_CHUNKS;
+    const takeChunk = (isForced: boolean): TypedChunk | undefined => {
+      if (dispatched >= statistics.distinct || chunks.size >= MAXIMUM_UNMERGED_CHUNKS) {
+        return undefined;
+      }
+      while (
+        dispatchLevel + 1 < levelStarts.length &&
+        levelStarts[dispatchLevel + 1] <= dispatched
+      ) {
+        dispatchLevel++;
+      }
+      const levelEnd =
+        dispatchLevel + 1 < levelStarts.length
+          ? levelStarts[dispatchLevel + 1]
+          : statistics.distinct;
+      const size = isForced
+        ? Math.min(CHUNK_STATES, Math.ceil((levelEnd - dispatched) / parties))
+        : CHUNK_STATES;
+      const chunkPage = pageIndexes.data[dispatched - base];
+      let end = dispatched + 1;
+      while (
+        end < levelEnd &&
+        end - dispatched < size &&
+        pageIndexes.data[end - base] === chunkPage
+      ) {
+        end++;
+      }
+      if (!isForced && end - dispatched < size && end === statistics.distinct) return undefined;
+      const byteStart = starts.data[dispatched - base];
+      const byteEnd =
+        end < statistics.distinct && pageIndexes.data[end - base] === chunkPage
+          ? starts.data[end - base]
+          : chunkPage === keys.pages.length - 1
+            ? keys.size
+            : keys.ends[chunkPage];
+      const byteLength = byteEnd - byteStart;
+      const buffers = freeChunks.pop();
+      let inputBytes = buffers?.inputBytes;
+      if (inputBytes === undefined || inputBytes.length < byteLength) {
+        let capacity = 1 << 14;
+        while (capacity < byteLength) capacity *= 2;
+        inputBytes = new Uint8Array(new SharedArrayBuffer(capacity));
+      }
+      inputBytes.set(keys.pages[chunkPage].subarray(byteStart, byteEnd));
+      const chunk: TypedChunk = {
+        kind: "chunk",
+        first: dispatched,
+        count: end - dispatched,
+        depth: startDepth + dispatchLevel,
+        bytes: inputBytes,
+        coordHashes: table.sharedHashes,
+        coordMask: table.mask,
+        recycledRecords: buffers?.records,
+        recycledBytes: buffers?.bytes,
+      };
+      chunks.set(dispatched, end);
+      dispatched = end;
+      return chunk;
+    };
     const dispatch = (isForced: boolean) => {
-      while (dispatched < statistics.distinct && chunks.size < MAXIMUM_UNMERGED_CHUNKS) {
+      for (;;) {
         let worker = 0;
         for (let other = 1; other < active.count; other++) {
           if (active.getPending(other) < active.getPending(worker)) worker = other;
         }
-        if (active.getPending(worker) >= MAXIMUM_PENDING_CHUNKS) return;
-        while (
-          dispatchLevel + 1 < levelStarts.length &&
-          levelStarts[dispatchLevel + 1] <= dispatched
-        ) {
-          dispatchLevel++;
-        }
-        const levelEnd =
-          dispatchLevel + 1 < levelStarts.length
-            ? levelStarts[dispatchLevel + 1]
-            : statistics.distinct;
-        const size = isForced
-          ? Math.min(CHUNK_STATES, Math.ceil((levelEnd - dispatched) / active.count))
-          : CHUNK_STATES;
-        const chunkPage = pageIndexes.data[dispatched - base];
-        let end = dispatched + 1;
-        while (
-          end < levelEnd &&
-          end - dispatched < size &&
-          pageIndexes.data[end - base] === chunkPage
-        ) {
-          end++;
-        }
-        if (!isForced && end - dispatched < size && end === statistics.distinct) return;
-        const byteStart = starts.data[dispatched - base];
-        const byteEnd =
-          end < statistics.distinct && pageIndexes.data[end - base] === chunkPage
-            ? starts.data[end - base]
-            : chunkPage === keys.pages.length - 1
-              ? keys.size
-              : keys.ends[chunkPage];
-        const byteLength = byteEnd - byteStart;
-        const buffers = freeChunks.pop();
-        let inputBytes = buffers?.inputBytes;
-        if (inputBytes === undefined || inputBytes.length < byteLength) {
-          let capacity = 1 << 14;
-          while (capacity < byteLength) capacity *= 2;
-          inputBytes = new Uint8Array(new SharedArrayBuffer(capacity));
-        }
-        inputBytes.set(keys.pages[chunkPage].subarray(byteStart, byteEnd));
-        active.send(worker, {
-          kind: "chunk",
-          first: dispatched,
-          count: end - dispatched,
-          depth: startDepth + dispatchLevel,
-          bytes: inputBytes,
-          coordHashes: table.sharedHashes,
-          coordMask: table.mask,
-          recycledRecords: buffers?.records,
-          recycledBytes: buffers?.bytes,
-        });
-        chunks.set(dispatched, end);
-        dispatched = end;
+        if (active.getPending(worker) >= maximumPending) return;
+        const chunk = takeChunk(isForced);
+        if (chunk === undefined) return;
+        active.send(worker, chunk);
       }
+    };
+    const expandWhileWaiting = () => {
+      dispatch(false);
+      const chunk = mainExpander && takeChunk(true);
+      if (mainExpander === undefined || chunk === undefined) return false;
+      active.keep(mainExpander.expand(chunk));
+      return true;
     };
     let merged = first;
     while (merged < statistics.distinct) {
       dispatch(merged === dispatched);
       const chunkEnd = chunks.get(merged);
       if (chunkEnd === undefined) break;
-      const result = active.receive(merged, () => dispatch(false));
+      const result = active.receive(merged, expandWhileWaiting);
       if (result.isFailed) break;
       chunks.delete(merged);
       const records = result.records;
@@ -13027,9 +13064,10 @@ const search = (
     return merged;
   };
   const expandInWorkers = (index: number, active: TypedWorkers) => {
-    if (statistics.distinct - index - 1 < WORKER_HANDOFF_CHUNK * active.count) return index;
-    if (!isPoolLoaded) {
-      active.load({
+    const handoff = isMainExpanding ? SECOND_THREAD_HANDOFF : WORKER_HANDOFF_CHUNK * active.count;
+    if (statistics.distinct - index - 1 < handoff) return index;
+    if (workerProgram === undefined) {
+      workerProgram = {
         code: {
           source:
             compiled.rules === undefined
@@ -13044,15 +13082,19 @@ const search = (
         isImaged,
         isDeadlockChecked: check.isDeadlockChecked,
         maximumSetSize: getMaximumSetSize(),
-      });
-      isPoolLoaded = true;
+      };
+      active.load(workerProgram);
       return index;
     }
     if (!active.isReady()) return index;
-    if (program.plains.recPoolList.length > 0)
-      active.loadRecords(program.plains.recPoolList.map((recPool) => recPool.getWorkerData()));
+    const recPools = program.plains.recPoolList.map((recPool) => recPool.getWorkerData());
+    if (recPools.length > 0) active.loadRecords(recPools);
+    const mainExpander = isMainExpanding
+      ? createChunkExpander(workerProgram, replaceSearch)
+      : undefined;
+    mainExpander?.loadRecords(recPools);
     pool = undefined;
-    return searchInWorkers(index + 1, active) - 1;
+    return searchInWorkers(index + 1, active, mainExpander) - 1;
   };
   if (useFastSuccessor) {
     const isDeadlockChecked = check.isDeadlockChecked;
