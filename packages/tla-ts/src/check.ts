@@ -2536,8 +2536,8 @@ const searchStates = (
         startStates,
         startLevels,
         index,
-        expandAhead,
         leastWaiting,
+        expandAhead,
       )
     );
   };

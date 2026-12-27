@@ -4164,6 +4164,117 @@ export const double = (value: 1 | 2): number => value * 2;
     });
   });
 
+  describe("calls a callback with an argument that its table doesn't list", () => {
+    const checkWith = (source: string, flags: readonly string[]) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "callbacks.ts"), source);
+      return runCli(directory, [...flags, "callbacks.ts"]);
+    };
+    const FLAGS = [[[]], [["-checkTypes"]]];
+
+    it.each(FLAGS)("gives a result that the callback's type allows, with %j", (flags) => {
+      const result = checkWith(
+        `type Size = 0 | 1 | 2;
+type OnSize<A> = (size: number) => A;
+export const getNumber = (size: Size, get: OnSize<0 | 1>): number => get(size * 1000);
+export const getLength = (size: Size, get: (text: string) => "a" | "bc"): number => get("size " + size).length;
+export const getObject = (size: Size, get: OnSize<{ x: 0 | 1 }>): number => get(size * 1000).x;
+export const getGeneric = <A>(size: Size, get: OnSize<A>): A => get(size * 1000);
+export const getSecond = (size: Size, get: (first: number, second: string) => { x: 1 }): number => get(size * 1000, "b").x;
+export const getSettled = async (size: Size, get: OnSize<Promise<{ x: 1 }>>): Promise<number> => (await get(size * 1000)).x;
+export const getNothing = (size: Size, get: OnSize<void>): void => get(size * 1000);
+export const getUnasked = (size: Size, get: () => { x: 1 }): number => (get as OnSize<{ x: 1 }>)(size).x;
+export const getEdges = (get: OnSize<{ x: 1 }>): number => get(NaN).x + get(-0).x;
+`,
+        flags,
+      );
+      expect(result.stdout).not.toContain("throws");
+      expect(result.stdout).not.toContain("outside its");
+      expect(result.stdout).not.toContain("tla-ts calls no");
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+      expect(result.status).toBe(0);
+    });
+
+    it.each(FLAGS)("passes Duration.match's and matchPair's shape, with %j", (flags) => {
+      const result = checkWith(
+        `type Size = 0 | 1 | 2;
+interface Options<A, B, C, D> {
+  readonly onMillis: (millis: number) => A;
+  readonly onNanos: (nanos: bigint) => B;
+  readonly onInfinity: () => C;
+  readonly onNegativeInfinity?: () => D;
+}
+export const match = <A, B, C, D = C>(size: Size, options: Options<A, B, C, D>): A | B | C | D =>
+  size === 0
+    ? (options.onNegativeInfinity ?? (options.onInfinity as unknown as () => D))()
+    : size === 1
+      ? options.onNanos(1000n)
+      : options.onMillis(3600000);
+export const matchPair = <A, B>(
+  size: Size,
+  options: {
+    readonly onMillis: (self: number, that: number) => A;
+    readonly onNanos: (self: bigint, that: bigint) => B;
+  },
+): A | B => (size === 0 ? options.onNanos(1000n, 1n) : options.onMillis(3600000, size));
+`,
+        flags,
+      );
+      expect(result.stdout).toContain("methods as tables of their first argument");
+      expect(result.stdout).not.toContain("outside its");
+      expect(result.status).toBe(0);
+    });
+
+    it.each(FLAGS)("answers a type predicate by its type, with %j", (flags) => {
+      const result = checkWith(
+        `type Size = 0 | 1 | 2;
+const expect = (isRight: boolean) => { if (!isRight) throw new Error("wrong branch"); };
+export const isNumber = (size: Size, test: (value: number) => value is number): void => expect(test(size * 1000));
+export const isListed = (size: Size, test: (value: number) => value is -1 | 2000): void => expect(test(size * 1000) === (size === 2) && test(-size) === (size === 1));
+export const isText = (size: Size, test: (value: string) => value is "size 1" | "\u{1f600}"): void => expect(test("size " + size) === (size === 1) && test("\u{1f600}") && !test(""));
+export const isNever = (size: Size, test: (value: number) => value is never): void => expect(test(size * 1000) === false);
+export const isNull = (value: null | undefined, test: (value: null | undefined) => value is null): void => expect(test(value) === (value === null));
+export const isFlag = (flag: boolean, test: (value: boolean) => value is true): void => expect(test(flag) === flag);
+export const isRefined = <A, B extends A>(value: A, test: (value: A) => value is B): boolean => test(value);
+`,
+        flags,
+      );
+      expect(result.stdout).not.toContain("throws");
+      expect(result.stdout).not.toContain("outside its");
+      expect(result.stdout).not.toContain("tla-ts calls no");
+      expect(result.status).toBe(0);
+    });
+
+    it("keeps its result inside the callback's type in a state", () => {
+      const result = checkWith(
+        `let seen = 0;
+export const next = (get: (value: number) => 1 | 2): void => {
+  seen = seen > 1000 ? 0 : seen * 1000 + get(seen * 1000);
+};
+export const isNumber = (): boolean => typeof seen === "number" && !Number.isNaN(seen);
+`,
+        [],
+      );
+      expect(result.stdout).toContain("7 distinct states found, 0 states left on queue.");
+      expect(result.status).toBe(0);
+    });
+
+    it("still finds what a function of the callback's type can cause", () => {
+      const result = checkWith(
+        `export const getMaybe = (get: (value: number) => 1 | undefined): number => get(1000) as number;
+export const refuse = (get: (value: number) => 1 | 2): void => {
+  if (get(1000) === 2) throw new RangeError("two");
+};
+`,
+        [],
+      );
+      expect(result.stdout).toContain(
+        '"getMaybe returns undefined, outside its declared return type number"',
+      );
+      expect(result.stdout).toContain('"refuse throws (not a violation): two"');
+    });
+  });
+
   describe("calls a callback of an object as a function that returns one value", () => {
     const getModule = (values: string) =>
       `export interface Box {\n  readonly size: number;\n  read(): number;\n}\nexport const makeBox = (size: 0 | 1): Box => ({ size, read: () => size });\nexport const apply = (box: Box, f: (box: Box) => 0 | 1) => ${values}[f(box)].toFixed();\n`;

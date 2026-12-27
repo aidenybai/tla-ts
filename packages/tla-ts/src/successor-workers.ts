@@ -258,8 +258,8 @@ export interface SuccessorLaunch {
     states: readonly Value[][],
     levels: readonly number[],
     first: number,
-    expandAhead: ExpandAhead,
     leastWaiting: number,
+    expandAhead: ExpandAhead,
   ) => SuccessorWorkers;
   stop: () => void;
 }
@@ -311,7 +311,7 @@ const launchSuccessorWorkers = (
     void supervisor.terminate();
   };
   return {
-    start: (startup, seeds, states, levels, first, expandAhead, leastWaiting) => {
+    start: (startup, seeds, states, levels, first, leastWaiting, expandAhead) => {
       const message: WorkerStartup = {
         ...startup,
         strings: getRankedStrings(),
@@ -328,8 +328,8 @@ const launchSuccessorWorkers = (
         states,
         levels,
         first,
-        expandAhead,
         leastWaiting,
+        expandAhead,
       );
     },
     stop,
@@ -351,8 +351,8 @@ const startSuccessorWorkers = (
   states: readonly Value[][],
   levels: readonly number[],
   first: number,
-  expandAhead: ExpandAhead,
   leastWaiting: number,
+  expandAhead: ExpandAhead,
 ): SuccessorWorkers => {
   const control = launched.control;
   const window = launched.window;
