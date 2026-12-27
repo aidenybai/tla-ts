@@ -93,6 +93,29 @@ describe("level checking matches SANY", () => {
     });
   });
 
+  it.each([
+    [
+      "the module",
+      "RECURSIVE Sum(_), Stay(_)\nSum(n) == IF n = 0 THEN 0 ELSE Sum(n - 1)\nStay(n) == IF n = 0 THEN x' = x ELSE Stay(n - 1)\nInv == Sum(x) = 0",
+    ],
+    [
+      "a LET",
+      "Inv == LET RECURSIVE Sum(_), Stay(_)\n           Sum(n) == IF n = 0 THEN 0 ELSE Sum(n - 1)\n           Stay(n) == IF n = 0 THEN x' = x ELSE Stay(n - 1)\n       IN Sum(x) = 0",
+    ],
+  ])(
+    "gives an operator the level of an action in its recursive section of %s, as TLC does",
+    async (_place, definitions) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\n${definitions}\n====`,
+          config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+        }),
+      ).rejects.toThrow(
+        "The invariant Inv is not a state predicate (one with no primes or temporal operators).",
+      );
+    },
+  );
+
   it("levels a tuple of half a million elements", async () => {
     const result = await checkDefinition(
       `<<${Array.from({ length: 500_000 }, () => "1").join(", ")}>>`,

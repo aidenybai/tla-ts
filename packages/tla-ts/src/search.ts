@@ -442,6 +442,15 @@ const mayReachAction = (definition: Definition, environment: Environment) => {
   for (const name of environment.constants.keys()) {
     if (environment.definitions.has(name)) return true;
   }
+  // SANY gives every operator of a recursive section the highest level among them.
+  for (const member of environment.facts.definitions) {
+    if (
+      environment.recursiveSections.has(member) &&
+      getDefinitionLevel(member, environment) >= ACTION_LEVEL
+    ) {
+      return true;
+    }
+  }
   for (const name of environment.substitutions.keys()) {
     const replaced = environment.definitions.get(name) ?? environment.replacedDefinitions.get(name);
     if (replaced !== undefined && getDefinitionLevel(replaced, environment) >= ACTION_LEVEL) {
