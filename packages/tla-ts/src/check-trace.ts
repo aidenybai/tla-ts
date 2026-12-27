@@ -200,29 +200,29 @@ export const createTraceBuilder = (context: TraceContext) => {
     state: State,
     successor: State,
     level: number,
-    getBehavior: () => Value[][],
+    successorLevel: number,
+    getBehavior: () => State[],
     aliasEnvironment?: Environment,
   ) => {
     const searchLevel = runtime.getLevel;
-    const searchBehavior = runtime.getBehavior;
-    const getAliasLevel = () => level;
+    const getAliasLevel = (read: State) => (read === state ? level : successorLevel);
     const getAliasBehavior = () => {
       runtime.getLevel = searchLevel;
-      runtime.getBehavior = searchBehavior;
+      runtime.getAliasBehavior = undefined;
       try {
         return getBehavior();
       } finally {
         runtime.getLevel = getAliasLevel;
-        runtime.getBehavior = getAliasBehavior;
+        runtime.getAliasBehavior = getAliasBehavior;
       }
     };
     runtime.getLevel = getAliasLevel;
-    runtime.getBehavior = getAliasBehavior;
+    runtime.getAliasBehavior = getAliasBehavior;
     try {
       return captureOutput(() => search.evaluateAlias(alias, state, successor, aliasEnvironment));
     } finally {
       runtime.getLevel = searchLevel;
-      runtime.getBehavior = searchBehavior;
+      runtime.getAliasBehavior = undefined;
     }
   };
   // TLC's Tool#getState fingerprints each state it rebuilds, which sorts its records in place.
@@ -477,6 +477,7 @@ export const createTraceBuilder = (context: TraceContext) => {
               traceOptions.incomplete ??
               steps[loopStart ?? position].state,
             position + 1,
+            position < last || traceOptions.incomplete ? position + 2 : (loopStart ?? position) + 1,
             // Deviation from TLC: printTrace gives ALIAS an empty Trace, or one without the lasso's prefix.
             () => {
               if (rebuild.isPathRebuilt) rebuildPath(path[position - 1], steps[position].state);
@@ -1031,7 +1032,7 @@ export const createTraceBuilder = (context: TraceContext) => {
       if (!is174) runtime.keepStateObject(state, undefined);
       return { trace: [{ ...step, ...getChargedText(step.state) }], traceOutput };
     }
-    const aliased = getAliasState(alias, state, state, 1, () => [state]);
+    const aliased = getAliasState(alias, state, state, 1, 1, () => [state]);
     const traced = isAliasDecoding
       ? { ...step, state: aliased.result, ...getChargedText(aliased.result) }
       : { ...step, ...getChargedText(step.state) };
@@ -1044,16 +1045,17 @@ export const createTraceBuilder = (context: TraceContext) => {
   };
   const getIncompleteStep = (
     incomplete: State,
-    level: number,
+    prefix: Value[][],
     step: Omit<TraceStep, "state">,
     action: SpecAction | undefined,
   ): TraceStep => {
+    const level = prefix.length + 1;
     const state = search.toRecord(incomplete);
     const alias = config.alias;
     const aliased =
       alias === undefined
         ? undefined
-        : getAliasState(alias, incomplete, incomplete, level, () => []);
+        : getAliasState(alias, incomplete, incomplete, level, level, () => [...prefix, incomplete]);
     const traceStep = {
       ...step,
       state: aliased?.result ?? state,

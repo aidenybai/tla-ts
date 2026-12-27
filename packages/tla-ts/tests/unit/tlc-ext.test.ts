@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { check } from "../../src";
+import { check, formatValue } from "../../src";
 import { checkFixture, formatCallStackLines } from "./check-harness";
 
 const printTrace = async (definitions: string, config = "") => {
@@ -458,6 +458,33 @@ describe("TLCExt matches TLC", () => {
       config: "INIT Init\nNEXT Next\nINVARIANT Inv\nALIAS Alias",
     });
     expect(result.violation?.trace.map((step) => step.state.n)).toEqual([1, 2]);
+  });
+
+  it("reads Trace in an ALIAS of an incomplete successor as the path to it, as TLC does", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC, TLCExt\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x' = x + 1 /\\ (x < 2 => y' = 0)\nAlias == [n |-> [i \\in 1..Len(Trace) |-> Trace[i].x]]\n====",
+      config: "INIT Init\nNEXT Next\nALIAS Alias",
+    });
+    expect(result.failure?.trace.map((step) => formatValue(step.state.n))).toEqual([
+      "<<0>>",
+      "<<0, 1>>",
+      "<<0, 1, 2>>",
+      "<<0, 1, 2, 3>>",
+    ]);
+  });
+
+  // Deviation from TLC: RecordValue#toString throws a NullPointerException on the unassigned variable.
+  it("prints the unassigned variable of an incomplete successor in Trace as null, unlike TLC", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, TLC, TLCExt\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x' = 1\nAlias == [t |-> Trace]\n====",
+      config: "INIT Init\nNEXT Next\nALIAS Alias",
+    });
+    expect(result.failure?.trace.map((step) => formatValue(step.state.t))).toEqual([
+      "<<[x |-> 0, y |-> 0]>>",
+      "<<[x |-> 0, y |-> 0], [x |-> 1, y |-> null]>>",
+    ]);
   });
 
   // Deviation from TLC: it prints n = 0, 1, 2, 4.
