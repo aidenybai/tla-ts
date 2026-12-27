@@ -19,7 +19,7 @@ import { frameModel } from "../../src/typescript/spec/frame";
 import { compileModelToJsTla } from "../../src/typescript/spec/model";
 import { prepareRuntime } from "../../src/typescript/spec/prepare";
 import { createMemorySystem, getHostSystem } from "../../src/typescript/system";
-import { copyFixtures, runCli, runNode } from "./typescript-cli-harness";
+import { copyFixtures, runCli, runNode, writeCallers } from "./typescript-cli-harness";
 
 describe("a check of a program in a tsconfig.json project", () => {
   let runtime: ReturnType<typeof prepareRuntime>;
@@ -282,6 +282,7 @@ describe("a check of a program in a tsconfig.json project", () => {
       );
       const pick = write("pick.ts", 'import { pick } from "./lib.ts";\npick("a");\n');
       const add = write("add.ts", 'import { add } from "./lib.ts";\nadd(1);\n');
+      writeCallers(directory, 'import { add } from "../lib.ts";\nadd(1);\n');
       const system = getHostSystem();
       const framed = frameModel(entry.text, entry.path, { system });
       expect(framed.kind === "framed" && framed.notes[0]).toContain("is any: pick.ts:2");
@@ -306,6 +307,7 @@ describe("a check of a program in a tsconfig.json project", () => {
         for (const [name, text] of Object.entries({ "app/lib.ts": source, ...files })) {
           fileSystem.writeFileSync(join(workspace, name), text);
         }
+        writeCallers(join(workspace, "app"), 'import { add } from "../lib.ts";\nadd(1);\n');
         const framed = frameModel(source, join(workspace, "app/lib.ts"), {
           system: getHostSystem(),
         });
@@ -393,6 +395,65 @@ describe("a check of a program in a tsconfig.json project", () => {
             "app/names.d.ts": 'export { pick as choose } from "./lib.ts";\n',
           }),
         ).toBe("start.ts:3");
+      });
+
+      it.each([
+        ["an object", "export const helpers = { pick };", "helpers.pick"],
+        ["an object under a new name", "export const helpers = { take: pick };", "helpers.take"],
+      ])("through %s", (_value, helpers, callee) => {
+        expect(
+          getSites({
+            "app/start.ts": getStart(`import { helpers } from "first";\n${callee}("a");`),
+            "first/index.ts": `import { pick } from "../app/lib.ts";\n${helpers}\n`,
+          }),
+        ).toBe("start.ts:3");
+      });
+
+      it.each([
+        [
+          "a declaration file",
+          "names.d.ts",
+          'export * from "./lib.ts";\nexport as namespace App;\n',
+          "App.pick",
+        ],
+        [
+          "declare global",
+          "names.ts",
+          'import * as lib from "./lib.ts";\ndeclare global {\n  namespace App {\n    export import pick = lib.pick;\n  }\n}\n',
+          "App.pick",
+        ],
+        [
+          "an assignment to globalThis",
+          "names.js",
+          'import { pick } from "./lib.ts";\nglobalThis.pick = pick;\n',
+          "globalThis.pick",
+        ],
+        [
+          "an assignment to a window object",
+          "names.js",
+          'import { pick } from "./lib.ts";\nwindow.App = window.App || {};\nwindow.App["pick"] = pick;\n',
+          "window.App.pick",
+        ],
+      ])("by a global name from %s", (_value, name, text, callee) => {
+        expect(
+          getSites({
+            "app/start.ts": getStart(`import "./${name}";`),
+            [`app/${name}`]: text,
+            "app/call.js": `// lib.ts\n${callee}("a");\nexport {};\n`,
+          }),
+        ).toBe("call.js:2");
+      });
+
+      it("by a name that another file adds to a module", () => {
+        expect(
+          getSites({
+            "app/start.ts": getStart('import "./names.ts";'),
+            "app/tools.ts": "export const own = 1;\n",
+            "app/names.ts":
+              'import * as lib from "./lib.ts";\ndeclare module "./tools.ts" {\n  export import pick = lib.pick;\n}\n',
+            "app/call.ts": '// lib.ts\nimport { pick } from "./tools.ts";\npick("a");\n',
+          }),
+        ).toBe("call.ts:3");
       });
 
       const getConfig = (paths: Record<string, string[]>, references: string[]) =>

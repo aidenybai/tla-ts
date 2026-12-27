@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import { findPackageDirectory, readPackage } from "../common-js";
-import { skipCasts } from "../context";
+import { isJavaScriptFile, skipCasts } from "../context";
 import { findCallerProgram, followImports, type Library, type ProgramText } from "../program";
 import type { ProgramSystem } from "../system";
 
@@ -64,6 +64,11 @@ interface CallerFile {
 }
 
 const CODE_EXTENSIONS = [".js", ".cjs", ".mjs", ".jsx", ".ts", ".cts", ".mts", ".tsx"];
+
+const MIN_CALLERS = 200;
+const EXPORTS_NAMES = new Set(["exports", "module"]);
+const GLOBAL_NAMES = new Set(["global", "globalThis", "self", "window"]);
+const SCOPE_TEXT = /\b(?:global|globalThis|module|namespace|self|window)\b/;
 
 const getCalleeName = (call: ts.CallExpression) => {
   const callee = skipCasts(call.expression);
@@ -218,10 +223,11 @@ const getAssignedName = (node: ts.Node) =>
       ? node.text
       : undefined;
 
-const isExportsAccess = (node: ts.Expression): boolean =>
+const isMemberOf = (node: ts.Expression, owners: ReadonlySet<string>): boolean =>
   ts.isIdentifier(node)
-    ? node.text === "exports" || node.text === "module"
-    : ts.isPropertyAccessExpression(node) && isExportsAccess(node.expression);
+    ? owners.has(node.text)
+    : (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+      isMemberOf(node.expression, owners);
 
 const isRenaming = (
   file: ts.SourceFile,
@@ -257,12 +263,33 @@ const isRenaming = (
       (ts.isExportAssignment(node) && isPassed(node.expression, node, true)) ||
       (ts.isBinaryExpression(node) &&
         node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-        isPassed(node.right, node.left, isExportsAccess(node.left)))
+        isPassed(node.right, node.left, isMemberOf(node.left, EXPORTS_NAMES)))
     )
       return true;
     return ts.forEachChild(node, visit) ?? false;
   };
   return visit(file);
+};
+
+const isExtendingScope = (file: ts.SourceFile) => {
+  const visit = (node: ts.Node, isAugmentation: boolean): boolean => {
+    if (
+      ts.isNamespaceExportDeclaration(node) ||
+      (isAugmentation && (ts.isImportEqualsDeclaration(node) || ts.isExportDeclaration(node))) ||
+      (ts.isBinaryExpression(node) &&
+        node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+        !ts.isIdentifier(node.left) &&
+        isJavaScriptFile(file.fileName) &&
+        isMemberOf(node.left, GLOBAL_NAMES))
+    )
+      return true;
+    const isAugmenting =
+      isAugmentation ||
+      (ts.isModuleDeclaration(node) &&
+        (ts.isStringLiteral(node.name) || (node.flags & ts.NodeFlags.GlobalAugmentation) !== 0));
+    return ts.forEachChild(node, (child) => visit(child, isAugmenting)) ?? false;
+  };
+  return visit(file, false);
 };
 
 export const findCallSites = (search: CallSearch): CallSite[][] => {
@@ -399,6 +426,7 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
   const findNarrowly = (): CallSite[][] | undefined => {
     const names = new Set(targets.flatMap((target) => [...target.names]));
     if (
+      callers.length < MIN_CALLERS ||
       isDefaultExported ||
       names.size === search.names.size ||
       targets.some((target) => target.names.size === 0) ||
@@ -412,20 +440,24 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
       library: search.library,
       system,
     });
-    const isUnlistedCaller = (realFile: string, given: ProgramText) => {
-      if (listed.has(realFile) || realFile === realPath || !isMentioning(given, names))
-        return false;
+    const needsWholeSearch = (realFile: string, given: ProgramText) => {
+      if (realFile === realPath) return false;
+      const isNamed = isMentioning(given, names);
+      const isOwnFile = !isDependency(realFile);
+      const mayExtend = (isNamed || isOwnFile) && SCOPE_TEXT.test(given.text);
+      const mayCall = isNamed && !listed.has(realFile);
+      if (!mayExtend && !mayCall) return false;
       const file = ts.createSourceFile(given.path, given.text, ts.ScriptTarget.Latest);
       return (
-        isRenaming(file, names, getCallerFile(file).imported) ||
-        (getPackagePath(realFile) === undefined &&
-          !isDependency(realFile) &&
-          isCalling(file, names, false))
+        (mayExtend && isExtendingScope(file)) ||
+        (mayCall &&
+          (isRenaming(file, names, getCallerFile(file).imported) ||
+            (isOwnFile && getPackagePath(realFile) === undefined && isCalling(file, names, false))))
       );
     };
     if (
       reached === undefined ||
-      [...reached.files].some(([realFile, file]) => isUnlistedCaller(realFile, file))
+      [...reached.files].some(([realFile, file]) => needsWholeSearch(realFile, file))
     )
       return undefined;
     const candidates = files.filter((file) => isMentioning(file, names));

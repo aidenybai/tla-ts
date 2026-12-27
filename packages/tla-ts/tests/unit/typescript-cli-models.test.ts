@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness";
+import { copyFixtures, getExit, runCli, runNode, writeCallers } from "./typescript-cli-harness";
 import { DIST_CLI } from "./cli-harness";
 
 describe("the CLI with TypeScript files", () => {
@@ -2943,6 +2943,7 @@ export const measure = (box: Box) => {
         `${pick}export const add = (left: number) => left + 1;\n${own}`,
       );
       for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      writeCallers(directory, 'import { add } from "../lib.ts";\nadd(1);\n');
       const result = runCli(directory, ["lib.ts"]);
       expect(getExit(result)).toEqual([0, ""]);
       return /its parameter value is any: (.*)\n/.exec(result.stdout)?.[1];
@@ -3011,6 +3012,7 @@ export const measure = (box: Box) => {
         "export const first = (value: unknown[]) => value.length;\nexport const pick = (value: any) => typeof value;\nexport const last = (value: Promise<number>) => typeof value;\n",
       );
       writeFileSync(join(directory, "pick.ts"), 'import { pick } from "./lib.ts";\npick("a");\n');
+      writeCallers(directory, 'import { first } from "../lib.ts";\nfirst([]);\n');
       const result = runCli(directory, ["lib.ts"]);
       expect(result.stdout.match(/^tla-ts calls (?:no )?\w+/gm)).toEqual([
         "tla-ts calls first",
@@ -3070,6 +3072,7 @@ export const measure = (box: Box) => {
         join(directory, "lib.ts"),
         "export const pick = (value: any) => typeof value;\nexport const add = (left: number) => left + 1;\n",
       );
+      writeCallers(directory, 'import { add } from "../lib.ts";\nadd(1);\n');
       writeFileSync(join(directory, "again.ts"), 'export * from "./lib.ts";\n');
       writeFileSync(join(directory, "pick.ts"), 'import { pick } from "./again.ts";\npick("a");\n');
       expect(runCli(directory, ["lib.ts"]).stdout).toContain(
