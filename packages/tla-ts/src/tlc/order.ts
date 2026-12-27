@@ -719,7 +719,7 @@ const moduleCanonicalDefNamesCache = new WeakMap<
 >();
 
 interface NonLayoutClosureNamesEntry {
-  readonly items: readonly (Module | readonly string[])[];
+  readonly items: readonly WeakRef<Module | readonly string[]>[];
   readonly seenNames: ReadonlySet<string>;
   readonly hasUnseenRecursive: boolean;
 }
@@ -1633,7 +1633,7 @@ export const createTlcOrder = (
         if (cand.items.length !== nonLayoutItems.length) continue;
         let match = true;
         for (let k = 0; k < nonLayoutItems.length; k++) {
-          if (cand.items[k] !== nonLayoutItems[k]) {
+          if (cand.items[k].deref() !== nonLayoutItems[k]) {
             match = false;
             break;
           }
@@ -1680,7 +1680,11 @@ export const createTlcOrder = (
             }
           }
         }
-        baseEntry = { items: nonLayoutItems, seenNames: built, hasUnseenRecursive };
+        baseEntry = {
+          items: nonLayoutItems.map((innerItem) => new WeakRef(innerItem)),
+          seenNames: built,
+          hasUnseenRecursive,
+        };
         if (nonLayoutClosureNamesCache.length >= MAX_NON_LAYOUT_CLOSURE_CACHE) {
           nonLayoutClosureNamesCache.shift();
         }
