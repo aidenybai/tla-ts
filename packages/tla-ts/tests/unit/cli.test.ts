@@ -4185,6 +4185,109 @@ describe("the CLI fails to open a file as TLC does", () => {
   );
 });
 
+it.each<[string, string, string[], number, string[]]>([
+  [
+    "Printed",
+    "INVARIANT Inv",
+    ["-simulate", "num=1"],
+    12,
+    [
+      '<<"view", 0>>',
+      '<<"view", 0>>',
+      "State 1",
+      "0",
+      '<<"view", 1>>',
+      '<<"view", 1>>',
+      "State 2",
+      "1",
+      '<<"view", 2>>',
+      '<<"view", 2>>',
+      "State 3",
+      "2",
+    ],
+  ],
+  [
+    "Printed",
+    "PROPERTY Live",
+    ["-simulate", "num=1", "-depth", "5"],
+    13,
+    [
+      '<<"view", 0>>',
+      '<<"view", 0>>',
+      "State 1",
+      "0",
+      '<<"view", 1>>',
+      '<<"view", 1>>',
+      "State 2",
+      "1",
+      '<<"view", 2>>',
+      '<<"view", 2>>',
+      "State 3",
+      "2",
+      '<<"view", 2>>',
+      '<<"view", 0>>',
+    ],
+  ],
+  [
+    "Printed",
+    "INVARIANT Inv",
+    ["-dfid", "3"],
+    12,
+    [
+      '<<"view", 0>>',
+      '<<"view", 0>>',
+      "State 1",
+      "0",
+      '<<"view", 1>>',
+      '<<"view", 1>>',
+      "State 2",
+      "1",
+      '<<"view", 2>>',
+      '<<"view", 2>>',
+      "State 3",
+      "2",
+    ],
+  ],
+  [
+    "Printed",
+    "INVARIANT Inv\nALIAS Alias",
+    ["-simulate", "num=1"],
+    12,
+    ["State 1", "z = 10", "State 2", "z = 11", "State 3", "z = 12"],
+  ],
+  [
+    "Failing",
+    "INVARIANT Inv\nALIAS Alias",
+    ["-simulate", "num=1"],
+    12,
+    ["State 1", "z = 10", "State 2", "z = 11", "State 3", "z = 12"],
+  ],
+  [
+    "FailingAtOnce",
+    "INVARIANT Inv\nALIAS Alias",
+    ["-simulate", "num=1"],
+    12,
+    ["State 1", "z = 10", "State 2", "z = 11", "State 3", "z = 12"],
+  ],
+])(
+  "evaluates the VIEW %s that -view prints as often as TLC, with %j and %j",
+  (view, config, flags, status, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), "view-printed-"));
+    onTestFinished(() => rmSync(directory, { recursive: true }));
+    writeFileSync(
+      join(directory, "M.tla"),
+      `---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 3\nSpec == Init /\\ [][Next]_x /\\ WF_x(Next)\nInv == x < 2\nLive == <>(x = 5)\nPrinted == IF PrintT(<<"view", x>>) THEN x ELSE 0\nFailing == <<5, 6>>[x + 1]\nFailingAtOnce == <<5, 6>>[x]\nAlias == [z |-> x + 10]\n====\n`,
+    );
+    writeFileSync(join(directory, "M.cfg"), `SPECIFICATION Spec\nVIEW ${view}\n${config}\n`);
+    const result = cli.runCliWith(directory, ["-view", "-noGenerateSpecTE", ...flags, "M.tla"]);
+    const trace = result.stdout.slice(result.stdout.search(/^Error: The /m));
+    expect([result.status, trace.match(/^(?:State \d+|<<"view".*|\d+$|z = .*)/gm)]).toEqual([
+      status,
+      expected,
+    ]);
+  },
+);
+
 describe("the CLI fails to print an initial state through -view as TLC does", () => {
   const getUnexpected = (exception: string, message: string) =>
     `Error: TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a ${exception}\n: ${message}\n`;
