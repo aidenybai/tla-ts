@@ -101,9 +101,8 @@ describe("names each function once", () => {
     expect(checked.status).toBe(0);
   });
 
-  it("where a worker is the first to run it", () => {
-    const checked = check(
-      `export const store = { count: 0, isDone: false };
+  it("in the same order with 4 workers, which are the first to run some", () => {
+    const source = `export const store = { count: 0, isDone: false };
 const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
 export const add = (step: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8) => {
   store.count = (store.count + step) % 2000;
@@ -111,13 +110,22 @@ export const add = (step: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8) => {
 export const finish = () => {
   if (store.count === 1500) setTimeout(() => (store.isDone = true), 10);
 };
+export const wake = () => {
+  if (store.count > 700) setImmediate(() => (store.isDone = true));
+};
+export const poll = () => {
+  if (store.count === 1500 || store.count === 400) setTimeout(() => (store.isDone = true), 10);
+};
 export const isFine = () => parts.length === 1;
-`,
-      ["-workers", "4"],
-    );
-    expect(checked.notes).toEqual([`finish at spec.ts:6 sets a timer. ${UNCHECKED}`]);
-    expect(checked.status).toBe(0);
-    expect(checked.stdout).toContain("4000 distinct states found");
+`;
+    const several = check(source, ["-workers", "4"]);
+    expect(several.notes).toEqual([
+      `poll at spec.ts:12 sets a timer. ${UNCHECKED}`,
+      `wake at spec.ts:9 calls setImmediate. ${UNCHECKED}`,
+      `finish at spec.ts:6 sets a timer. ${UNCHECKED}`,
+    ]);
+    expect(several.notes).toEqual(check(source).notes);
+    expect(several.stdout).toContain("4000 distinct states found");
   });
 });
 
