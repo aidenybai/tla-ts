@@ -61,9 +61,11 @@ const SOURCE_IDS = [
   ...CRYPTO_SOURCE_IDS,
   "zlib",
   "timers/promises",
+  "punycode",
 ] as const;
 
 const EXPORTING_IDS = [
+  "punycode",
   "path",
   "events",
   "diagnostics_channel",
