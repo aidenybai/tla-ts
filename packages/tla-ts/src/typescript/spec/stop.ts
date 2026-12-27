@@ -73,6 +73,11 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
     pattern: /^tla-ts can't run Node's zlib(?:\.\w+)?, which it doesn't model yet$/,
   },
   {
+    library: "brotliDecoder",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run Node's Brotli decoder, which it doesn't model yet$/,
+  },
+  {
     library: undefined,
     firstMinor: 14,
     pattern: /^tla-ts can't run Node's zlib reset, which it doesn't model yet$/,
@@ -80,7 +85,7 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
 ];
 
 const UNPORTED_EXPORT =
-  /^tla-ts can't run Node's (?:util\.(?!(?:_extend|callbackify|deprecate|format|formatWithOptions|inherits|inspect|isArray|promisify|stripVTControlCharacters|toUSVString|types),)|zlib\.\w*(?:[bB]rotli|[zZ]std))/;
+  /^tla-ts can't run Node's (?:util\.(?!(?:_extend|callbackify|deprecate|format|formatWithOptions|inherits|inspect|isArray|promisify|stripVTControlCharacters|toUSVString|types),)|zlib\.\w*(?:[bB]rotliCompress|[zZ]std))/;
 
 const getLibraryStop = (text: string) => LIBRARY_STOPS.find((stop) => stop.pattern.test(text));
 
@@ -140,7 +145,9 @@ export const getLibraryKey = async (library: LearnedLibrary) =>
         ? (await import("./crypto")).getCryptoText()
         : library === "zlib"
           ? (await import("./zlib-facade")).getZlibText()
-          : "",
+          : library === "brotliDecoder"
+            ? (await import("./brotli")).getBrotliDecoderText()
+            : "",
     ],
   ]);
 
