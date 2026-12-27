@@ -96,6 +96,75 @@ describe("Node's buffer module in a check on another release of Node", () => {
   });
 });
 
+describe("a built-in module that needs a newer release of Node", () => {
+  const run = (version: string, program: string, ...options: string[]) => {
+    writeFileSync(
+      join(DIRECTORY, "needed.mjs"),
+      `Object.defineProperty(process, "versions", { value: { ...process.versions, node: "${version}" } });\n`,
+    );
+    writeFileSync(
+      join(DIRECTORY, "needing.mjs"),
+      `${program}\nexport const isText = () => typeof text === "string";\n`,
+    );
+    return spawnSync(
+      process.execPath,
+      ["--no-deprecation", "--import", "./needed.mjs", DIST_CLI, ...options, "needing.mjs"],
+      { cwd: DIRECTORY, encoding: "utf8" },
+    );
+  };
+  const HASH = `import { createHash } from "node:crypto";\nconst text = createHash("md5").update("a").digest("hex");`;
+  const PARSE = `import { parseArgs } from "node:util";\nconst text = String(parseArgs({ args: [] }));`;
+
+  it.each([
+    ["24.24.0", `const text = Buffer.from("a").toString();`, "buffer", "26.1"],
+    [
+      "24.24.0",
+      `import { format } from "node:util";\nconst text = format("a");`,
+      "util.format",
+      "26",
+    ],
+    [
+      "24.24.0",
+      `import { PassThrough } from "node:stream";\nconst text = String(new PassThrough().readable);`,
+      "stream.PassThrough",
+      "26",
+    ],
+    ["24.24.0", HASH, "crypto.createHash", "26.11"],
+    ["26.10.0", HASH, "crypto.createHash", "26.11"],
+    [
+      "24.24.0",
+      `import { crc32 } from "node:zlib";\nconst text = String(crc32("a"));`,
+      "zlib.crc32",
+      "26",
+    ],
+  ])("on %s, names the release after the stop", (version, program, name, release) => {
+    const result = run(version, program);
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain(
+      `"tla-ts can't run Node's ${name}, which it doesn't model yet (use Node ${release} or later)"`,
+    );
+  });
+
+  it("names the release in the messages of -tool", () => {
+    expect(run("24.24.0", HASH, "-tool").stdout).toContain(
+      "crypto.createHash, which it doesn't model yet (use Node 26.11 or later)",
+    );
+  });
+
+  it("on 24.24.0, promises no release for Brotli", () => {
+    const program = `import { brotliCompressSync } from "node:zlib";\nconst text = String(brotliCompressSync("a"));`;
+    expect(run("24.24.0", program).stdout).toContain(
+      `"tla-ts can't run Node's zlib.brotliCompressSync, which it doesn't model yet"`,
+    );
+  });
+
+  it.each(["24.24.0", "26.15.1"])("on %s, promises no release for util.parseArgs", (version) => {
+    expect(run(version, PARSE).stdout).toContain(
+      `"tla-ts can't run Node's util.parseArgs, which it doesn't model yet"`,
+    );
+  });
+});
+
 describe("Node's util module in a check on an older release of Node 26", () => {
   const run = (id: string, edits: readonly (readonly [string, string])[], program: string) => {
     const source: unknown = Reflect.get(

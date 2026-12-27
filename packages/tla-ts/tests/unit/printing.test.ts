@@ -1097,6 +1097,22 @@ describe("printing matches TLC", () => {
   );
 
   it.each([
+    "{x \\in ({r} \\X {1, 2}) \\X {1} : FALSE} = {}",
+    "{x \\in {1} \\X ({r} \\X {1, 2}) : FALSE} = {}",
+    "{x \\in ({r} \\X {1, 2}) \\X {1} : x[1][2] = 1} # {}",
+    "{x \\in [a : {r} \\X {1, 2}] : FALSE} = {}",
+    "{x \\in [{1} -> {r} \\X {1, 2}] : FALSE} = {}",
+  ])(
+    "keeps the record in %s in written order, as TLC's SetPredValue#elements sorts no product inside a product",
+    async (expression) => {
+      const output = await checkPrinting(
+        `Pair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) IN ${expression} /\\ PrintT(ToString(r))`,
+      );
+      expect(output.printed).toEqual(['"[a |-> 1, b |-> 2]"']);
+    },
+  );
+
+  it.each([
     ["{r} \\X {1, 2}", "{x \\in W : TRUE}"],
     ["{r} \\X {1, 2}", "W \\ {}"],
     ["{r} \\X {1, 2}", "{x \\in W \\ {} : TRUE}"],
@@ -1116,6 +1132,23 @@ describe("printing matches TLC", () => {
         const printed = (await checkPrinting(body, "", coverage)).printed;
         expect([printed[1], printed[3]]).toEqual(['"[b |-> 2, a |-> 1]"', '"[a |-> 1, b |-> 2]"']);
       }
+    },
+  );
+
+  it.each([
+    ["W = {} /\\ PrintT(W)", "FALSE", "[a |-> 1, b |-> 2]"],
+    ["W = {} /\\ PrintT({W})", "FALSE", "[a |-> 1, b |-> 2]"],
+    ["W = {} /\\ Ext!TLCFP(W) # 0", "FALSE", "[a |-> 1, b |-> 2]"],
+    ["Ext!TLCFP(<<W>>) # 0", "FALSE", "[b |-> 2, a |-> 1]"],
+    ["W # {} /\\ PrintT(W)", "TRUE", "[b |-> 2, a |-> 1]"],
+    ["PrintT(W)", "FALSE", "[b |-> 2, a |-> 1]"],
+  ])(
+    "sorts only the elements that a converted filter kept in %s where P is %s, as TLC's convertAndCache replaces inVal",
+    async (expression, predicate, record) => {
+      const output = await checkPrinting(
+        `Ext == INSTANCE TLCExt\nPair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) W == {x \\in {r} \\X {1} : ${predicate}} IN ${expression} /\\ PrintT(ToString(r))`,
+      );
+      expect(output.printed.at(-1)).toBe(`"${record}"`);
     },
   );
 

@@ -1,6 +1,7 @@
-import { CLOCK_FORK_STOP, SCHEDULER_FORK_STOP } from "./clock";
+import { CLOCK_EQUALITY_STOP, CLOCK_FORK_STOP, SCHEDULER_FORK_STOP } from "./clock";
+import type { CheckResult } from "../../check";
 import type { LearnedLibrary } from "../system";
-import { isReferenceNode } from "./realm";
+import { isReferenceNode, REFERENCE_NODE } from "./realm";
 import { createRecord } from "../../values";
 
 export const TLA_ESCAPES = new Map([
@@ -28,13 +29,21 @@ export const UNNAMED_STOP = "tla-ts can't call a function that its script names 
 
 export const isUnnamedStop = (message: string) => getAssertText(message) === UNNAMED_STOP;
 
+export const isClockEqualityStop = (message: string) =>
+  getAssertText(message) === CLOCK_EQUALITY_STOP;
+
 interface LibraryStop {
-  library: LearnedLibrary;
+  library: LearnedLibrary | undefined;
   firstMinor: number;
   pattern: RegExp;
 }
 
 const LIBRARY_STOPS: readonly LibraryStop[] = [
+  {
+    library: undefined,
+    firstMinor: 1,
+    pattern: /^tla-ts can't run Node's (?:buffer|Buffer search), which it doesn't model yet$/,
+  },
   {
     library: "util",
     firstMinor: 0,
@@ -53,19 +62,81 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
     pattern:
       /^tla-ts can't run Node's crypto(?:\.(?:createHash|createHmac|createPrivateKey|createPublicKey|createSecretKey|getHashes|hash|timingSafeEqual|constants|Hash|Hmac|KeyObject))?, which it doesn't model yet$/,
   },
+  {
+    library: "zlib",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run Node's zlib(?:\.\w+)?, which it doesn't model yet$/,
+  },
+  {
+    library: undefined,
+    firstMinor: 14,
+    pattern: /^tla-ts can't run Node's zlib reset, which it doesn't model yet$/,
+  },
 ];
+
+const UNPORTED_EXPORT =
+  /^tla-ts can't run Node's (?:util\.(?!(?:_extend|callbackify|deprecate|format|formatWithOptions|inherits|inspect|isArray|promisify|stripVTControlCharacters|toUSVString|types),)|zlib\.\w*(?:[bB]rotli|[zZ]std))/;
+
+const getLibraryStop = (text: string) => LIBRARY_STOPS.find((stop) => stop.pattern.test(text));
 
 export const getStoppedLibrary = (message: string) => {
   const text = isReferenceNode() ? getAssertText(message) : undefined;
-  if (text === undefined) return undefined;
-  const minor = Number(process.versions.node.split(".")[1]);
-  return LIBRARY_STOPS.find((stop) => minor >= stop.firstMinor && stop.pattern.test(text))?.library;
+  const stop = text === undefined ? undefined : getLibraryStop(text);
+  if (stop === undefined || Number(process.versions.node.split(".")[1]) < stop.firstMinor) {
+    return undefined;
+  }
+  // A Node built on the system's zlib compresses to other bytes than Node's own zlib, which the port follows.
+  return stop.library === "zlib" && process.config.variables.node_shared_zlib !== false
+    ? undefined
+    : stop.library;
+};
+
+const getNeededRelease = (text: string) => {
+  const stop = UNPORTED_EXPORT.test(text) ? undefined : getLibraryStop(text);
+  const version = globalThis.process?.versions?.node;
+  if (stop === undefined || version === undefined) return undefined;
+  const [major, minor] = version.split(".").map(Number);
+  const isOlder = major < Number(REFERENCE_NODE) || (isReferenceNode() && minor < stop.firstMinor);
+  if (!isOlder) return undefined;
+  return stop.firstMinor === 0 ? REFERENCE_NODE : `${REFERENCE_NODE}.${stop.firstMinor}`;
+};
+
+export const nameNeededRelease = (
+  result: CheckResult,
+  stopMessage: string,
+): CheckResult | undefined => {
+  const text = getAssertText(stopMessage);
+  const release = text === undefined ? undefined : getNeededRelease(text);
+  if (text === undefined || release === undefined) return undefined;
+  const addRelease = (message: string) =>
+    message.replace(text, `${text} (use Node ${release} or later)`);
+  const failure = result.failure;
+  const violation = result.violation;
+  return {
+    ...result,
+    failure: failure && {
+      ...failure,
+      message: addRelease(failure.message),
+      toolMessage: addRelease(failure.toolMessage),
+    },
+    violation:
+      violation?.message === undefined
+        ? violation
+        : { ...violation, message: addRelease(violation.message) },
+  };
 };
 
 export const getLibraryKey = async (library: LearnedLibrary) =>
   createRecord([
     ["goal", library],
-    ["text", library === "crypto" ? (await import("./crypto")).getCryptoText() : ""],
+    [
+      "text",
+      library === "crypto"
+        ? (await import("./crypto")).getCryptoText()
+        : library === "zlib"
+          ? (await import("./zlib-facade")).getZlibText()
+          : "",
+    ],
   ]);
 
 export const isLoweredStop = (message: string) => {

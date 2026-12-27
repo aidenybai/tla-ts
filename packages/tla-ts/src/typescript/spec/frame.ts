@@ -3818,11 +3818,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const getReturnTerm = (definition: Exported) => {
     const returned = getReturnType(definition);
     const written = definition.node.type ?? ts.getJSDocReturnType(definition.node);
-    if (
-      written === undefined ||
-      returned === undefined ||
-      (program.options.strictNullChecks ?? program.options.strict) !== true
-    ) {
+    if (written === undefined || returned === undefined || !program.hasNullChecks) {
       return [];
     }
     const inner = getTypeTerm(
@@ -3837,7 +3833,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? []
       : [[definition.name, { term, written: written.getText().replace(/\s+/g, " ") }] as const];
   };
-  const hasNullChecks = (program.options.strictNullChecks ?? program.options.strict) === true;
   const getWrittenText = (node: ts.TypeNode) => node.getText().replace(/\s+/g, " ");
   const getWrittenType = (type: ts.Type, node: ts.TypeNode, isOptional: boolean) => {
     const term = getTypeTerm(type, []).text;
@@ -3868,7 +3863,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       : getTypeTermReference(`[kind |-> "union", types |-> <<${terms.join(", ")}>>]`);
   };
   const typeChecks =
-    options.isTypeChecked === true && hasNullChecks
+    options.isTypeChecked === true && program.hasNullChecks
       ? collectTypeChecks({
           sourceFiles: program.sourceFiles,
           getPath: (path) => system.realpath(system.resolvePath(path)),
@@ -4400,7 +4395,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ]),
   ];
   const notes: string[] = [];
-  if (options.isTypeChecked === true && !hasNullChecks) {
+  if (options.isTypeChecked === true && !program.hasNullChecks) {
     notes.push(
       "tla-ts checks no type of this program, whose TypeScript project turns strictNullChecks off",
     );
