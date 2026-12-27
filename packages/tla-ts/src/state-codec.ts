@@ -88,7 +88,7 @@ const toWord = (value: Plain): number => {
 const getWord = (plan: StatePlan, value: Plain) =>
   plan.kind === PlanKind.Option && typeof value === "number" ? value + 2 : toWord(value);
 
-class StateWriter {
+export class StateWriter {
   arena: Arena;
   data: Uint8Array;
   offset: number;

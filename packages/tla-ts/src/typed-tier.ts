@@ -83,6 +83,13 @@ import {
   type StatePlan,
 } from "./state-codec";
 import {
+  KeyKind,
+  SignatureKind,
+  type KeyPlan,
+  type SignaturePlan,
+  type StateKeyPlan,
+} from "./state-key";
+import {
   areAllUnitsRules,
   areRulesUsed,
   attempt,
@@ -10161,6 +10168,15 @@ const getMovedPositions = (images: Images[], domain: Value[]) => {
     : undefined;
 };
 
+const getSources = (targets: Int32Array) => {
+  const sources = new Int32Array(targets.length);
+  for (let source = 0; source < targets.length; source++) {
+    const target = targets[source];
+    sources[target] = source;
+  }
+  return sources;
+};
+
 const isPermutable = (images: Images[], type: Type, visited = new Set<Type>()): boolean => {
   const resolved = resolveType(type);
   if (visited.has(resolved)) return false;
@@ -10264,17 +10280,7 @@ const getKeyWriter = (
         return `{ const ${name} = ${code}; ${resolved.domain.map((_value, index) => getInner(resolved.range, `${name}[${index}]`)).join(" ")} }`;
       }
       const base = program.indexes.length;
-      program.indexes.push(
-        ...positions.map((table) => {
-          const sources = new Int32Array(table.length);
-          for (let index = 0; index < table.length; index++) {
-            const position = table[index];
-
-            sources[position] = index;
-          }
-          return sources;
-        }),
-      );
+      program.indexes.push(...positions.map(getSources));
       const sources = getName(program, "s");
       return `{ const ${name} = ${code}; const ${sources} = D[${base} + G]; ${resolved.domain.map((_value, index) => getInner(resolved.range, `${name}[${sources}[${index}]]`)).join(" ")} }`;
     }
@@ -10285,6 +10291,54 @@ const getKeyWriter = (
     default:
       throw UNSUPPORTED;
   }
+};
+
+const getKeyPlan = (
+  codec: Codec,
+  images: Images[],
+  type: Type,
+  statePlans: Map<Type, StatePlan>,
+  plans: Map<Type, KeyPlan>,
+): KeyPlan => {
+  const resolved = resolveType(type);
+  const known = plans.get(resolved);
+  if (known !== undefined) return known;
+  const plan: KeyPlan = {
+    kind: KeyKind.Fixed,
+    plain: undefined,
+    items: [],
+    shapes: [],
+    sources: undefined,
+  };
+  plans.set(resolved, plan);
+  const getInner = (inner: Type) => getKeyPlan(codec, images, inner, statePlans, plans);
+  if (images.length === 0 || !isPermutable(images, resolved)) {
+    plan.kind = KeyKind.Plain;
+    plan.plain = getStatePlan(codec, resolved, statePlans);
+  } else if (resolved.kind === "Str") {
+    plan.kind = KeyKind.Atom;
+  } else if (resolved.kind === "Opt") {
+    plan.kind = KeyKind.Option;
+  } else if (resolved.kind === "Mix") {
+    plan.kind = KeyKind.Mixed;
+  } else if (resolved.kind === "Seq" || resolved.kind === "Set") {
+    plan.kind = resolved.kind === "Seq" ? KeyKind.List : KeyKind.Set;
+    plan.items = [getInner(resolved.element)];
+  } else if (resolved.kind === "Map" && isPermutable(images, resolved.keys)) {
+    plan.kind = KeyKind.Map;
+    plan.items = [getInner(resolved.keys.element), getInner(resolved.values.element)];
+  } else if (resolved.kind === "Rec" && resolved.shapes.length > 1) {
+    plan.kind = KeyKind.Tagged;
+    plan.shapes = resolved.shapes.map((shape) =>
+      shape.map((field) => getInner(getFieldType(resolved, field))),
+    );
+  } else {
+    plan.items = getParts(resolved).map(getInner);
+    const positions =
+      resolved.kind === "Fn" ? getMovedPositions(images, resolved.domain) : undefined;
+    plan.sources = positions?.map(getSources);
+  }
+  return plan;
 };
 
 const getPermuteCode = (
@@ -10457,16 +10511,7 @@ const getImageCompareCode = (
     const positions = getMovedPositions(images, resolved.domain);
     if (!positions) return getLoop("", index, resolved.range);
     const base = program.indexes.length;
-    program.indexes.push(
-      ...positions.map((targets) => {
-        const sources = new Int32Array(targets.length);
-        for (let source = 0; source < targets.length; source++) {
-          const target = targets[source];
-          sources[target] = source;
-        }
-        return sources;
-      }),
-    );
+    program.indexes.push(...positions.map(getSources));
     const sources = getName(program, "s");
     return getLoop(`const ${sources} = D[${base} + G];`, `${sources}[${index}]`, resolved.range);
   }
@@ -10751,6 +10796,93 @@ const getSignatureCode = (
         getSignatureCode(program, sites, resolved.values, `(${code})[1]`, scale),
       ].filter((part) => part !== undefined);
       return parts.length === 0 ? undefined : parts.join(" ");
+    }
+    default:
+      return undefined;
+  }
+};
+
+const getSignaturePlan = (
+  program: Program,
+  sites: { count: number },
+  type: Type,
+): SignaturePlan | undefined => {
+  const resolved = resolveType(type);
+  const getWeight = () => Math.imul(++sites.count, 0x9e3779b1);
+  const createPlan = (kind: number, fields: Partial<SignaturePlan>): SignaturePlan => ({
+    kind,
+    weight: 0,
+    positions: [],
+    items: [],
+    shapes: [],
+    atoms: [],
+    ...fields,
+  });
+  const isScalar = (scalar: Type) => {
+    const resolvedScalar = resolveType(scalar);
+    return (
+      resolvedScalar.kind === "Bool" ||
+      resolvedScalar.kind === "Int" ||
+      (resolvedScalar.kind === "Set" && isMask(resolvedScalar, program.plains))
+    );
+  };
+  const getInner = (inner: Type) => getSignaturePlan(program, sites, inner);
+  switch (resolved.kind) {
+    case "Str":
+      return createPlan(SignatureKind.Atom, { weight: getWeight() });
+    case "Mix":
+      return createPlan(SignatureKind.Mixed, { weight: getWeight() });
+    case "Opt":
+      return createPlan(SignatureKind.Option, { weight: getWeight() });
+    case "Seq":
+    case "Set": {
+      if (resolved.kind === "Set" && isMask(resolved, program.plains)) return undefined;
+      const item = getInner(resolved.element);
+      return item && createPlan(SignatureKind.List, { items: [item] });
+    }
+    case "Rec": {
+      const offset = resolved.shapes.length === 1 ? 0 : 1;
+      const shapes = resolved.shapes.map((shape) => {
+        const types = shape.map((field) => getFieldType(resolved, field));
+        const signatures = types.map(getInner);
+        const kept = types.flatMap((_field, index) =>
+          signatures[index] === undefined ? [] : [index + offset],
+        );
+        return {
+          scalars: types.flatMap((field, index) => (isScalar(field) ? [index + offset] : [])),
+          positions: kept,
+          items: signatures.filter((signature) => signature !== undefined),
+        };
+      });
+      if (shapes.every((shape) => shape.items.length === 0)) return undefined;
+      return createPlan(SignatureKind.Record, { shapes });
+    }
+    case "Fn": {
+      const weight = getWeight();
+      const atoms: number[] = [];
+      const positions: number[] = [];
+      for (const [position, key] of resolved.domain.entries()) {
+        const isAtom = typeof key === "object" && key.kind === "ModelValue";
+        const id = isAtom ? program.plains.ids.get(key) : undefined;
+        if (id === undefined || !isScalar(resolved.range)) continue;
+        atoms.push(id);
+        positions.push(position);
+      }
+      const values = getInner(resolved.range);
+      if (atoms.length === 0 && values === undefined) return undefined;
+      return createPlan(SignatureKind.Function, {
+        weight,
+        atoms,
+        positions,
+        items: values === undefined ? [] : [values],
+      });
+    }
+    case "Map": {
+      const parts = [getInner(resolved.keys), getInner(resolved.values)];
+      const items = parts.filter((part) => part !== undefined);
+      if (items.length === 0) return undefined;
+      const positions = parts.flatMap((part, position) => (part === undefined ? [] : [position]));
+      return createPlan(SignatureKind.Map, { items, positions });
     }
     default:
       return undefined;
@@ -11985,6 +12117,22 @@ const compileSpec = (
             })),
         isInPlace: isDecodeInPlace,
       };
+  const isKeyWritten = images.length > 0 || check.view !== undefined;
+  const keyPlans = new Map<Type, KeyPlan>();
+  const planSites = { count: 0 };
+  const keyPlan: StateKeyPlan | undefined =
+    !isInterpreted || !isKeyWritten || (images.length > 0 && !isSymmetricKey)
+      ? undefined
+      : {
+          variables: keyOrder,
+          plans: keyOrder.map((index) =>
+            getKeyPlan(codec, images, program.variableTypes[index], plans, keyPlans),
+          ),
+          signatures: isSymmetricKey
+            ? program.variableTypes.map((type) => getSignaturePlan(program, planSites, type))
+            : [],
+          isSymmetric: isSymmetricKey,
+        };
   const level = new RuleLevel(program.level);
   const rules: SpecRules = {
     init: initCode,
@@ -12002,6 +12150,7 @@ const compileSpec = (
     functions: isInterpreted ? getPlainFunctions(program) : [],
     operators: program.operators,
     codec: codecPlan,
+    key: keyPlan,
   };
   return {
     ...(isInterpreted

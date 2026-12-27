@@ -4,6 +4,7 @@ import { isUnitCompiled, type GeneratedUnit } from "./generated-code";
 import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
 import { createPlanFingerprinter } from "./state-fingerprint";
 import { createCodec, hashStateWords, type CodecPlan } from "./state-codec";
+import { createKeyWriter, type StateKeyPlan } from "./state-key";
 import {
   addPage,
   HELPERS,
@@ -46,6 +47,8 @@ export interface SpecRules {
   areWordsBooleans: boolean[];
   /** Absent when the generated code reads and writes the states. */
   codec: CodecPlan | undefined;
+  /** Absent when no `VIEW` or `SYMMETRY` decides which states are new, or when the generated code writes the key. */
+  key: StateKeyPlan | undefined;
 }
 
 const OVERRIDE = globalThis.process?.env?.TLA_TS_RULES;
@@ -310,6 +313,7 @@ export const createRuledSpec = (
 ): CompiledSpec => ({
   ...compiled,
   ...(rules.codec && createCodec(rules.codec)),
+  ...(rules.key && { writeKey: createKeyWriter(rules.key, inputs) }),
   ...createRuleSteps(rules, inputs, recPools, compiled, level),
   createFastEmit: undefined,
   createFastNext: undefined,
