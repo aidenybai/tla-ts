@@ -843,8 +843,8 @@ export const createHeap = (
     if (comparison !== undefined) {
       return (
         comparison.isAlike &&
-        comparison.pairs.every(([first, second]) =>
-          test(equals(createInteger(first), createInteger(second))),
+        comparison.equal.every((pair) =>
+          test(equals(createInteger(pair.left), createInteger(pair.right))),
         )
       );
     }

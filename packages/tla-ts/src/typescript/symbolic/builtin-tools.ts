@@ -65,7 +65,6 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     }
   };
 
-  /** Lets run answer the calls of a method that it can, and leaves the others to the method. */
   const extendMethod = (object: JsObject, name: string, run: Method) => {
     const method = heap.get(object, name);
     heap.defineHidden(
