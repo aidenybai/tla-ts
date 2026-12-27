@@ -3841,6 +3841,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     parts.add(type);
     for (const part of getTypeParts(type)) addTypeParts(part, parts);
   };
+  const isWrittenLiteral = (type: ts.Type) =>
+    (type.flags & ts.TypeFlags.EnumLiteral) !== 0 ||
+    (type.isStringLiteral() &&
+      program.sourceFiles.some((sourceFile) => sourceFile.text.includes(type.value)));
   const getTypeSize = (type: ts.Type, known: ReadonlySet<ts.Type>): number => {
     const parts = getTypeParts(type);
     if (parts.length > 0) {
@@ -3850,7 +3854,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       !isObjectType(type) &&
       !type.isLiteral() &&
       (type.flags & (ts.TypeFlags.TemplateLiteral | ts.TypeFlags.StringMapping)) === 0;
-    return known.has(type) || isNamedType(type) || isIntrinsic ? 1 : Infinity;
+    return known.has(type) || isNamedType(type) || isIntrinsic || isWrittenLiteral(type)
+      ? 1
+      : Infinity;
   };
   const getNamedType = (types: readonly OuterType[]) =>
     types.findLast(
@@ -3954,7 +3960,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             .map((entry) => entry.key)
             .join("");
           uncheckedTypes.add(
-            `tla-ts checks a value of type ${checker.typeToString(outer[start].type)} only down to its ${path.replace(/^\./, "")}, as the type there, ${checker.typeToString(type)}, grows at each level`,
+            `tla-ts checks a value of type ${checker.typeToString(outer[start].type)} only down to its ${path.replace(/^\./, "")}, as the type there, ${checker.typeToString(type)}, can grow at each level`,
           );
         }
         return ANY_TERM;

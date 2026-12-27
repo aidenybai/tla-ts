@@ -234,6 +234,21 @@ export const wrongRing = (): Item => {
     },
   );
 
+  it("in a tree whose nodes differ only in a tag", async () => {
+    const source = `type Tree = Tagged<"leaf"> | Tagged<"branch"> | Tagged<Size.Small>;
+enum Size { Small, Large }
+interface Tagged<Tag> { tag: Tag; value: number; inner: Tree[] }
+const leaf = { tag: "leaf", value: 1, inner: [] };
+export const correct = (): Tree => as({ tag: "branch", value: 1, inner: [leaf, { tag: Size.Small, value: 2, inner: [leaf] }] });
+export const wrong = (): Tree => as({ tag: "branch", value: 1, inner: [leaf, { tag: "leaf", value: "2", inner: [] }] });
+export const wrongSmall = (): Tree => as({ tag: "leaf", value: 1, inner: [{ tag: Size.Small, value: 1, inner: [{ tag: "branch", value: "2", inner: [] }] }] });
+`;
+    expect(await getComparedReturned(source)).toEqual([
+      "wrong: an object",
+      "wrongSmall: an object",
+    ]);
+  });
+
   const getListReturned = (length: number, last: string) => {
     const result = check(`${LIST}export const read = (): List => {
   let list = as<List>({ value: ${last}, next: null });
@@ -313,8 +328,20 @@ export const read = () => parse('{"value":1,"next":{"value":2,"next":null}}').va
     const result = check(NEST, ["-checkTypes"]);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(
-      "tla-ts checks a value of type Nest<number> only down to its next, as the type there, Nest<number[]>, grows at each level",
+      "tla-ts checks a value of type Nest<number> only down to its next, as the type there, Nest<number[]>, can grow at each level",
     );
+  });
+
+  it("stops where a tag is a longer text at each level", () => {
+    const result = check(
+      `interface Path<Text extends string> { text: Text; next: Path<\`\${Text}/\`> | null }
+const parse = (text: string): Path<"a"> => JSON.parse(text);
+export const read = () => parse('{"text":"a","next":null}').text;
+`,
+      ["-checkTypes"],
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('as the type there, Path<"a/">, can grow at each level');
   });
 
   it("prints no such note without the flag", () => {

@@ -206,7 +206,7 @@ TLA-ts also compares what a function returns with its declared return type. A mi
 "stale returns undefined, outside its declared return type string"
 ```
 
-The comparison covers every level of a type that refers to itself, such as a linked list. It stops where a generic type refers to itself with a larger argument, as `Nest<Item[]>` inside `Nest<Item>` does. `-checkTypes` prints a note that names each such type.
+The comparison covers every level of a type that refers to itself, such as a linked list. It stops where a generic type refers to itself with an argument that can keep growing, as `Nest<Item[]>` inside `Nest<Item>` does. `-checkTypes` prints a note that names each such type.
 
 A run without `-checkTypes` makes this comparison only for a function that uses no state and isn't a class method. It checks what a promise settles to only where the function is `async`. A note names the functions that it doesn't compare in full:
 
