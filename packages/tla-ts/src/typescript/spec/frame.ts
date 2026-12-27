@@ -3817,14 +3817,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       (checker.getTypeFromTypeNode(written.type).flags & ts.TypeFlags.TypeParameter) !== 0;
     const isStripped = node?.questionToken?.kind === ts.SyntaxKind.MinusToken;
     const keys = type.constraintType;
-    const source =
+    const mappedSource =
       type.modifiersType.flags & ts.TypeFlags.Unknown && keys !== undefined && isKeyOfType(keys)
         ? keys.type
         : type.modifiersType;
-    if (source.flags & ts.TypeFlags.TypeParameter) {
-      return { parameter: source, isWhole, isStripped };
+    if (mappedSource.flags & ts.TypeFlags.TypeParameter) {
+      return { parameter: mappedSource, isWhole, isStripped };
     }
-    const inner = isMappedType(source) ? getMappedParameter(source) : undefined;
+    const inner = isMappedType(mappedSource) ? getMappedParameter(mappedSource) : undefined;
     return inner === undefined
       ? undefined
       : {
@@ -3943,13 +3943,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         .filter((property) => !property.name.startsWith("__@") && !property.name.startsWith("#"));
       const symbol = type.getSymbol();
       const isMapped = isMappedType(type);
-      const declarations =
+      const typeDeclarations =
         isMapped && properties.length > 0
           ? properties.flatMap((property) => property.declarations ?? [])
           : (symbol?.declarations ?? []);
       const isDeclared =
-        (declarations.length > 0 || !isMapped) &&
-        declarations.every((declaration) => declaration.getSourceFile().isDeclarationFile);
+        (typeDeclarations.length > 0 || !isMapped) &&
+        typeDeclarations.every((declaration) => declaration.getSourceFile().isDeclarationFile);
       const getObjectTerm = (
         getPropertyTerm: (property: ts.Symbol) => string,
         primitives: readonly string[],
@@ -3991,8 +3991,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         }
         return getObjectTerm(
           (property) => {
-            const source = checker.getPropertyOfType(bound, property.name);
-            const isKept = source !== undefined && !isOptionalProperty(source);
+            const boundProperty = checker.getPropertyOfType(bound, property.name);
+            const isKept = boundProperty !== undefined && !isOptionalProperty(boundProperty);
             if (isOpen && !isOptionalProperty(property) && !isKept) return ANY_TERM;
             const propertyType = checker.getTypeOfSymbol(property);
             const term = getInner(propertyType);
@@ -4000,7 +4000,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             const base = checker.getBaseConstraintOfType(propertyType) ?? propertyType;
             return mapped.isStripped &&
               !isOptionalProperty(property) &&
-              source !== undefined &&
+              boundProperty !== undefined &&
               !isKept &&
               base.isUnion()
               ? getTerms(
