@@ -10,10 +10,40 @@ TextCollapse(acc, units, i, keepsLines) ==
       lines == IF keepsLines THEN SelectSeq(SubSeq(units, i, end - 1), LAMBDA unit : unit = 10) ELSE <<>>
       next == IF ~LayoutIsSpace(units[i]) THEN [TextPut(TextFlush(acc), SubSeq(units, i, end - 1)) EXCEPT !.isStart = FALSE] ELSE IF lines # <<>> THEN TextBreak(acc, lines) ELSE [acc EXCEPT !.isHeld = @ \/ ~acc.isStart]
   IN TextCollapse(next, units, end, keepsLines)
-TextCased(units, case) ==
-  CASE case = N("uppercase") -> ToUppercase(units) [] case = N("lowercase") -> ToLowercase(units)
-    [] case = N("capitalize") -> ConcatMap([i \in DOMAIN units |-> i] \o <<>>, LAMBDA i : IF i = 1 THEN ToUppercase(<<units[i]>>) ELSE IF LayoutIsSpace(units[i - 1]) THEN ToUppercase(<<units[i]>>) ELSE <<units[i]>>)
-    [] OTHER -> units
+\* Whether the text before a node in its line ends within a word. Neither the edges of inline boxes nor boxes out of flow end one (CSS Text 3 §2.1.1).
+TextIsWithin(s, cx, node) ==
+  LET prev == WebLink(s, node, "prev")
+      parent == O(s, node).slots.parent
+  IN IF prev # Null THEN TextEndsWithin(s, cx, prev) ELSE IF parent = Null THEN FALSE ELSE TextIsInline(s, cx, parent) /\ TextIsWithin(s, cx, parent)
+TextIsInline(s, cx, node) == IF ~WebIs(s, node, "Element") \/ LayoutTarget(node) \notin DOMAIN cx.known THEN FALSE ELSE cx.known[LayoutTarget(node)].used[N("display")] \in {N("inline"), N("contents")}
+TextEndsWithin(s, cx, node) ==
+  LET cps == WebCodePoints(O(s, node).slots.data)
+      last == WebLink(s, node, "last")
+      v == cx.known[LayoutTarget(node)].used
+      isStyled == WebIs(s, node, "Element") /\ LayoutTarget(node) \in DOMAIN cx.known
+  IN IF WebIs(s, node, "Text") THEN IF cps = <<>> THEN TextIsWithin(s, cx, node) ELSE CasingIsLetter(cps[Len(cps)]) \/ cps[Len(cps)] = 95
+     ELSE IF ~isStyled THEN TextIsWithin(s, cx, node) ELSE IF v[N("display")] = N("none") \/ LayoutFlow(v) # "flow" THEN TextIsWithin(s, cx, node)
+     ELSE IF ~TextIsInline(s, cx, node) \/ TextIsReplaced(s, node) \/ WebIsHtml(s, node, {N("br")}) THEN FALSE
+     ELSE IF last = Null THEN TextIsWithin(s, cx, node) ELSE TextEndsWithin(s, cx, last)
+\* The text of a node between two offsets as it is drawn, where first letters and first lines have cases of their own.
+TextDrawn(s, cx, acc, first, last, node, v) ==
+  LET data == O(s, node).slots.data
+      case == v[N("text-transform")]
+      own == SelectSeq(acc.frags, LAMBDA one : IF one.k # "text" \/ one.node # node THEN FALSE ELSE one.case # case)
+      isWithin == IF N("capitalize") \in Range(WebSplit(case, 1, 1, <<>>)) THEN TextIsWithin(s, cx, node) ELSE FALSE
+      cases == {case} \cup {own[i].case : i \in DOMAIN own}
+      language == CasingLanguage(s, node)
+      drawn == [one \in cases |-> CasingOf(data, one, language, isWithin, ~LayoutCollapses(v))]
+      CaseAt(i) == LET at == {k \in DOMAIN own : i \in own[k].from..(own[k].to - 1)} IN IF at = {} THEN case ELSE own[CHOOSE k \in at : TRUE].case
+  IN IF cases = {N("none")} THEN SubSeq(data, first, last) ELSE IF own = <<>> THEN CasingJoined(drawn[case], first, last)
+     ELSE ConcatMap([i \in 1..(last + 1 - first) |-> first + i - 1] \o <<>>, LAMBDA i : drawn[CaseAt(i)][i])
+\* What the text of a page needs of its styles, with the fragments where those of its first letters or first lines change the case.
+TextReady(s, doc) ==
+  LET ready == LayoutReady(s, WebDocumentElement(s, doc), <<>>)
+      names == ready.cx.pseudos \cap {N("::first-letter"), N("::first-line")}
+      isCased == IF names = {} THEN FALSE ELSE \E target \in DOMAIN ready.cx.known : target.pseudo \in names /\ ready.cx.known[target].used[N("text-transform")] # ready.cx.known[LayoutTarget(target.node)].used[N("text-transform")]
+      laid == LayoutFor(s, doc)
+  IN IF isCased THEN [s |-> laid.s, cx |-> laid.cx, frags |-> laid.frags] ELSE [frags |-> <<>>] @@ (IF ready.cx.open = {} THEN ready ELSE [s |-> laid.s, cx |-> laid.cx])
 TextIsBlock(display) == display \in {N("block"), N("flow-root"), N("list-item"), N("flow-root list-item"), N("flex"), N("grid"), N("table"), N("table-caption")}
 TextIsTabled(display) == display = N("table") \/ display = N("inline-table") \/ display \in TableParts \ {N("table-cell"), N("table-caption")}
 TextIsReplaced(s, node) ==
@@ -53,8 +83,9 @@ TextWalk(s, cx, acc, node) ==
       data == O(s, node).slots.data
       isWhole == IF acc.range = Absent THEN TRUE ELSE WebIsContained(s, node, acc.range.start, acc.range.end)
       isOut == ~isWhole /\ (WebPosition(s, WebPoint(node, 0), acc.range.end) = 1 \/ WebPosition(s, WebPoint(node, WebNodeLength(s, node)), acc.range.start) = -1)
-      cut == IF isWhole THEN data ELSE SubSeq(data, IF acc.range.start.node = node THEN acc.range.start.offset + 1 ELSE 1, IF acc.range.end.node = node THEN acc.range.end.offset ELSE Len(data))
-      units == TextCased(cut, v[N("text-transform")])
+      first == IF isWhole THEN 1 ELSE IF acc.range.start.node = node THEN acc.range.start.offset + 1 ELSE 1
+      last == IF isWhole THEN Len(data) ELSE IF acc.range.end.node = node THEN acc.range.end.offset ELSE Len(data)
+      units == TextDrawn(s, cx, acc, first, last, node, v)
       isBlank == \A i \in DOMAIN units : LayoutIsSpace(units[i])
       isBarred == IF acc.range = Absent THEN FALSE ELSE WebIsInert(s, node) \/ UserIsUnselectable(s, cx, node)
       isHidden == v[N("visibility")] # N("visible")
@@ -87,17 +118,15 @@ TextJoined(items) ==
   LET Step(acc, item) ==
         IF item.n > 0 THEN [acc EXCEPT !.wait = LayoutMax(@, item.n)] ELSE IF item.units = <<>> THEN acc ELSE [units |-> acc.units \o (IF acc.units = <<>> THEN <<>> ELSE Repeat(10, acc.wait)) \o item.units, wait |-> 0]
   IN WebFold(Step, [units |-> <<>>, wait |-> 0], items).units
-TextStart(range) == [items |-> <<>>, isHeld |-> FALSE, isStart |-> TRUE, range |-> range]
+TextStart(range, frags) == [frags |-> frags, items |-> <<>>, isHeld |-> FALSE, isStart |-> TRUE, range |-> range]
 \* The rendered text between two boundary points.
 TextBetween(s, range) ==
-  LET first == LayoutReady(s, WebDocumentElement(s, WebPage(s).document), <<>>)
-      ready == IF first.cx.open = {} THEN first ELSE LayoutFor(s, WebPage(s).document)
+  LET ready == TextReady(s, WebPage(s).document)
       top == WebCommon(s, range.start.node, range.end.node)
       held == IF WebIs(s, top, "Text") THEN <<top>> ELSE TextKids(s, top)
-  IN Ok(ready.s, Str(TextJoined(WebFold(LAMBDA acc, kid : TextWalk(ready.s, ready.cx, acc, kid), TextStart(range), held).items)))
+  IN Ok(ready.s, Str(TextJoined(WebFold(LAMBDA acc, kid : TextWalk(ready.s, ready.cx, acc, kid), TextStart(range, ready.frags), held).items)))
 TextRendered(s, element) ==
-  LET first == LayoutReady(s, WebDocumentElement(s, O(s, element).slots.doc), <<>>)
-      ready == IF first.cx.open = {} THEN first ELSE LayoutFor(s, O(s, element).slots.doc)
+  LET ready == TextReady(s, O(s, element).slots.doc)
       isShown == LayoutTarget(element) \in DOMAIN ready.cx.known /\ (IF LayoutTarget(element) \in DOMAIN ready.cx.known THEN ready.cx.known[LayoutTarget(element)].used[N("display")] \notin {N("none")} ELSE FALSE)
-      walked == WebFold(LAMBDA acc, kid : TextWalk(ready.s, ready.cx, acc, kid), TextStart(Absent), TextKids(s, element))
+      walked == WebFold(LAMBDA acc, kid : TextWalk(ready.s, ready.cx, acc, kid), TextStart(Absent, ready.frags), TextKids(s, element))
   IN IF isShown /\ TextIsReplaced(s, element) THEN Ok(ready.s, EmptyStr) ELSE IF isShown THEN Ok(ready.s, Str(TextJoined(walked.items))) ELSE Node_get_textContent(s, element)

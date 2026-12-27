@@ -98,7 +98,7 @@ Document_caretPositionFromPoint(s, this, a) ==
       texts == SelectSeq(got.frags, LAMBDA one : one.k = "text" /\ (IF one.k = "text" THEN one.node.type # "pseudo" /\ WebIsIncludingAncestor(got.s, top, one.node) ELSE FALSE))
       near == texts[CHOOSE i \in DOMAIN texts : \A k \in DOMAIN texts : Away(texts[i]) < Away(texts[k]) \/ (Away(texts[i]) = Away(texts[k]) /\ i <= k)]
       units == O(got.s, near.node).slots.data
-      Gap(at) == LET along == LayoutAdvance(units, near, at)
+      Gap(at) == LET along == LayoutAdvance(got.s, units, near, at)
                      offset == IF ~ModeIsTall(near.mode) THEN near.x + along - px ELSE IF near.mode = N("sideways-lr") THEN near.y + near.h - along - py ELSE near.y + along - py
                  IN IF offset < 0 THEN 0 - offset ELSE offset
       best == CHOOSE at \in near.from..near.to : \A other \in near.from..near.to : Gap(at) < Gap(other) \/ (Gap(at) = Gap(other) /\ at <= other)

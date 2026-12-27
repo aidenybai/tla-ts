@@ -81,7 +81,7 @@ LayoutStyles(s, cx, node) ==
         LET one == [node |-> node, pseudo |-> name] IN
         IF (name \notin acc.pseudos /\ ~WebIsHtml(s, node, {N("q")})) THEN acc ELSE IF CssMatchesFor(s, acc, one) = <<>> THEN acc ELSE Listed(LayoutKnown(s, acc, one), one)
       backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE Listed(own, target)
-      begun == Marked(backed, N("::before"))
+      begun == Marked(Marked(Marked(backed, N("::first-line")), N("::first-letter")), N("::before"))
       done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), begun, kids)
       \* What is in a container waits for its size.
       isOpen == node \notin DOMAIN cx.sizes /\ LayoutCanContain(s, node, own.known[target].values[N("display")]) /\ Range(WebSplit(own.known[target].values[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("inline-size")} # {}

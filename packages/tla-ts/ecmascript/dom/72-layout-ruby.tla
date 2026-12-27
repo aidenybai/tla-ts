@@ -49,7 +49,7 @@ RubySegments(entries, v) ==
              [] OTHER -> [out |-> Append(IF now.last = "none" THEN acc.out ELSE Append(acc.out, now), [space |-> one.box.kids]), now |-> none]
       done == WebFold(Step, [out |-> <<>>, now |-> none], entries)
   IN IF done.now.last = "none" THEN done.out ELSE Append(done.out, done.now)
-RubyText(kids) == ConcatMap(kids, LAMBDA kid : CASE kid.k = "text" -> kid.units [] kid.k = "inline" -> RubyText(kid.kids) [] OTHER -> <<>>)
+RubyText(kids) == ConcatMap(kids, LAMBDA kid : CASE kid.k = "text" -> SubSeq(kid.units, kid.start, Len(kid.units)) [] kid.k = "inline" -> RubyText(kid.kids) [] OTHER -> <<>>)
 \* What a container lays out in its line (§2.3.2): a base without annotations as an inline box, and the others in atoms.
 RubyKids(kids, v) ==
   LET Inline(box) == IF box.node = Null THEN box.kids ELSE <<[k |-> "inline", node |-> box.node, v |-> box.v, kids |-> box.kids, isFirst |-> TRUE, isLast |-> TRUE]>>
@@ -87,9 +87,9 @@ RubyBreaks(group, isFirst) ==
   LET column == group.columns[IF isFirst THEN 1 ELSE Len(group.columns)]
   IN IF column.base = Absent THEN TRUE ELSE RubyBreaksIn(column.base.kids, isFirst)
 RubyBreaksIn(kids, isFirst) ==
-  LET solid == SelectSeq(kids, LAMBDA kid : IF kid.k = "text" THEN kid.units # <<>> ELSE TRUE)
+  LET solid == SelectSeq(kids, LAMBDA kid : IF kid.k = "text" THEN kid.start <= Len(kid.units) ELSE TRUE)
       kid == solid[IF isFirst THEN 1 ELSE Len(solid)]
-      unit == kid.units[IF isFirst THEN 1 ELSE Len(kid.units)]
+      unit == kid.units[IF isFirst THEN kid.start ELSE Len(kid.units)]
   IN IF solid = <<>> THEN FALSE ELSE CASE kid.k = "text" -> LayoutIsWide(unit) \/ LayoutIsSpace(unit) \/ (~isFirst /\ unit \in {45, 8203, 8208}) [] kid.k = "inline" -> RubyBreaksIn(kid.kids, isFirst) [] OTHER -> TRUE
 \* A line that holds one base or annotation alone.
 RubyLine(box, align) ==

@@ -40,7 +40,7 @@ ViewTextBoxes(got, s, node, from, to) ==
       Cut(one) ==
         LET first == LayoutMax(start + 1, one.from)
             last == LayoutMin(end + 1, one.to)
-            Offset(at) == LayoutAdvance(units, one, at)
+            Offset(at) == LayoutAdvance(s, units, one, at)
             size == Offset(last) - Offset(first)
             part == IF ModeIsTall(one.mode) THEN [one EXCEPT !.y = IF one.mode = N("sideways-lr") THEN @ + one.h - Offset(last) ELSE @ + Offset(first), !.h = size] ELSE [one EXCEPT !.x = @ + Offset(first), !.w = size]
         IN [part EXCEPT !.from = first, !.to = last]
@@ -52,13 +52,19 @@ ViewTextBoxes(got, s, node, from, to) ==
         ELSE IF one.mode = N("sideways-lr") /\ last.x = one.x /\ one.y + one.h = last.y THEN [acc EXCEPT ![Len(acc)].y = one.y, ![Len(acc)].h = @ + one.h] ELSE Append(acc, one)
   IN WebFold(Join, <<>>, cuts)
 \* How far into a text fragment the unit at an index starts. Spaces that collapse are as wide as their first.
-LayoutAdvance(units, frag, at) ==
-  LET all == LayoutGlyphs(units, frag.from, frag.to)
+LayoutAdvance(s, given, frag, at) ==
+  LET shown == IF frag.case = N("none") THEN <<>> ELSE CasingOf(given, frag.case, CasingLanguage(s, frag.node), FALSE, ~frag.isShut)
+      units == IF shown = <<>> THEN given ELSE CasingJoined(shown, 1, Len(shown))
+      Place(i) == IF shown = <<>> THEN i ELSE 1 + Len(CasingJoined(shown, 1, i - 1))
+      from == Place(frag.from)
+      to == Place(frag.to)
+      here == Place(at)
+      all == LayoutGlyphs(units, from, to)
       whole == IF ModeIsTall(frag.mode) THEN frag.h ELSE frag.w
       size == whole - frag.hyphen
   IN
-  IF at <= frag.from THEN 0 ELSE IF frag.isShut \/ at >= frag.to THEN whole ELSE IF all = 0 THEN 0 ELSE IF frag.font.faces = <<>> THEN (size \div all) * LayoutGlyphs(units, frag.from, at)
-  ELSE FontRunWidth(frag.font, units, frag.from, at) + ((size - FontRunWidth(frag.font, units, frag.from, frag.to)) \div all) * LayoutGlyphs(units, frag.from, at)
+  IF at <= frag.from THEN 0 ELSE IF frag.isShut \/ at >= frag.to THEN whole ELSE IF all = 0 THEN 0 ELSE IF frag.font.faces = <<>> THEN (size \div all) * LayoutGlyphs(units, from, here)
+  ELSE FontRunWidth(frag.font, units, from, here) + ((size - FontRunWidth(frag.font, units, from, to)) \div all) * LayoutGlyphs(units, from, here)
 \* Ranges: the border boxes of the elements that are selected and not within another selected one, and the text (§8).
 ViewRangeBoxes(got, s, node, start, end, isInner) ==
   LET size == WebNodeLength(s, node)

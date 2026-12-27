@@ -235,6 +235,7 @@ const MIME_TYPES = new Map([
   [".svg", "image/svg+xml"],
   [".txt", "text/plain"],
   [".vtt", "text/vtt"],
+  [".xht", "application/xhtml+xml"],
   [".xhtml", "application/xhtml+xml"],
   [".xml", "application/xml"],
 ]);
@@ -382,7 +383,7 @@ const readResource = (path: string, origin: string): PageResource[] => {
   const headers = readHeaders(path);
   if (binary !== undefined) return [{ url, type, source: readBytes(path), headers }];
   if (replaced !== undefined) return [{ url, type, source: replaced }];
-  const isMarkup = /\.(?:html?|svg|xhtml|xml)$/.test(path);
+  const isMarkup = /\.(?:html?|svg|xht(?:ml)?|xml)$/.test(path);
   if (!isMarkup && !isUtf8(readBytes(path)))
     return [{ url, type, source: readBytes(path), headers }];
   const charset = isMarkup ? getCharset(path, headers ?? []) : "utf-8";
@@ -527,7 +528,7 @@ ${scripts.map((script) => `<script src="${script}"></script>`).join("\n")}
 ${end}
 `;
 
-const isDocument = (id: string) => /\.(?:html?|svg|xhtml|xml)$/.test(id);
+const isDocument = (id: string) => /\.(?:html?|svg|xht(?:ml)?|xml)$/.test(id);
 
 const getPageCharset = (id: string) =>
   isDocument(id) ? getCharset(id, readHeaders(id) ?? []) : "utf-8";

@@ -1,0 +1,119 @@
+
+\* First letters and first lines (CSS Pseudo-Elements 4 §2). A box of a first letter knows whose it is, the outermost element first, and what it
+\* holds, so that it can be made again with the style of a first line. A box whose first line is one of some elements has them as its leads.
+LetterBlocks == {N("block"), N("flow-root"), N("list-item"), N("flow-root list-item"), N("inline-block"), N("inline flow-root list-item"), N("table-cell"), N("table-caption")}
+LetterCategory(name) == RegExpPropertyRanges[RegExpGeneralCategories[CHOOSE i \in DOMAIN RegExpGeneralCategories : RegExpGeneralCategories[i][1] = name][2]]
+LetterMarks == LetterCategory(N("P"))
+LetterOpeners == LetterCategory(N("Ps"))
+LetterDashes == LetterCategory(N("Pd"))
+LetterSpaces == LetterCategory(N("Zs"))
+LetterCombiners == LetterCategory(N("M"))
+LetterSeparators == {32, 160, 4961, 65792, 65793, 66463, 67871}
+LetterCode(units, i) == IF units[i] \in 55296..56319 /\ i < Len(units) THEN 65536 + (units[i] - 55296) * 1024 + (units[i + 1] - 56320) ELSE units[i]
+LetterNext(units, i) == IF units[i] \in 55296..56319 /\ i < Len(units) THEN i + 2 ELSE i + 1
+LetterIsMark(cp) == RxInRanges(LetterMarks, cp)
+LetterIsSpace(cp) == cp \in {9, 10, 13} \/ (cp # 12288 /\ RxInRanges(LetterSpaces, cp))
+LetterBegin(units, i) == IF i > Len(units) THEN i ELSE LET cp == LetterCode(units, i) IN IF LetterIsMark(cp) \/ LetterIsSpace(cp) THEN LetterBegin(units, LetterNext(units, i)) ELSE i
+\* What belongs to a letter: what combines with it, what a joiner joins to it, and the second half of a flag.
+LetterTail(units, i, isFlag) ==
+  IF i > Len(units) THEN i ELSE
+  LET cp == LetterCode(units, i)
+      next == LetterNext(units, i)
+  IN CASE cp = 8205 -> LetterTail(units, IF next > Len(units) THEN next ELSE LetterNext(units, next), FALSE)
+       [] isFlag /\ cp \in 127462..127487 -> LetterTail(units, next, FALSE)
+       [] cp \in 127995..127999 \/ RxInRanges(LetterCombiners, cp) -> LetterTail(units, next, FALSE)
+       [] OTHER -> i
+\* Where the punctuation after a letter ends, given where the last of it did.
+LetterClose(units, i, end) ==
+  IF i > Len(units) THEN end ELSE
+  LET cp == LetterCode(units, i)
+      next == LetterNext(units, i)
+  IN IF LetterIsMark(cp) /\ ~RxInRanges(LetterOpeners, cp) /\ ~RxInRanges(LetterDashes, cp) THEN LetterClose(units, next, next)
+     ELSE IF LetterIsSpace(cp) /\ cp \notin LetterSeparators \cup {9, 10, 13} THEN LetterClose(units, next, end) ELSE end
+\* The units of a text that are its first letter, as <<first, after the last>>, or Absent (§2.2.1).
+LetterSpan(box, isDutch) ==
+  LET units == box.units
+      first == LayoutSpacesEnd(units, box.start, ~LayoutCollapses(box.v))
+      at == IF first > Len(units) THEN first ELSE IF LetterIsMark(LetterCode(units, first)) THEN LetterBegin(units, first) ELSE first
+      cp == LetterCode(units, at)
+      next == LetterNext(units, at)
+      isDigraph == IF ~isDutch \/ next > Len(units) THEN FALSE ELSE cp \in {73, 105} /\ units[next] \in {74, 106}
+      end == LetterTail(units, IF isDigraph THEN next + 1 ELSE next, cp \in 127462..127487)
+  IN IF at > Len(units) THEN Absent ELSE IF LayoutIsSpace(cp) \/ RxInRanges(LetterSpaces, cp) THEN Absent ELSE <<first, LetterClose(units, end, end)>>
+\* The style of a target whose parent has another one than the page's.
+LetterUnder(g, target, above) == LayoutKnown(g.s, [g.cx EXCEPT !.known = (CssParentOf(g.s, target) :> above) @@ @], target).known[target]
+LetterTurned(v) == ModeValues(ModeWay(N("horizontal-tb"), v[N("writing-mode")]), v)
+LetterMade(g, owners, holder, text) ==
+  LET Styled(acc, owner) == Append(acc, LetterUnder(g, [node |-> owner, pseudo |-> N("::first-letter")], acc[Len(acc)]))
+      styles == WebFold(Styled, <<g.cx.known[holder]>>, owners)
+      Wrapped(kid, back) ==
+        LET i == Len(owners) + 1 - back
+            v == LetterTurned(styles[i + 1].used)
+            made == [node |-> LayoutPseudo(owners[i], N("::first-letter")), v |-> v, kids |-> <<kid>>, letter |-> [owners |-> owners, holder |-> holder, text |-> text]]
+        IN made @@ (IF LayoutFlow(v) = "flow" THEN [k |-> "inline", isFirst |-> TRUE, isLast |-> TRUE] ELSE [k |-> "block", flow |-> LayoutFlow(v), display |-> N("block")])
+  IN WebFold(Wrapped, [text EXCEPT !.v = styles[Len(styles)].used], [i \in DOMAIN owners |-> i] \o <<>>)
+LetterIsBullet(box) == IF box.k # "inline" THEN FALSE ELSE IF box.node = Null THEN FALSE ELSE IF box.node.type # "pseudo" THEN FALSE ELSE PseudoLast(box.node.name) = N("marker")
+LetterIsPlain(box) == IF ModeIsTurned(box) \/ ~LayoutIsBlock(box) THEN FALSE ELSE box.display \in LetterBlocks \cup {N("anonymous")}
+LetterHolder(box, holder) == IF box.node = Null THEN holder ELSE LayoutTarget(box.node)
+\* The kids of a box with an element's first letter in a box of its own.
+LetterCut(g, owner, kids, holder) ==
+  LET Step(acc, kid) ==
+        LET kept == [acc EXCEPT !.out = Append(@, kid)]
+            span == LetterSpan(kid, CssMatchesLang(<<N("nl")>>, WebLanguage(g.s, owner)))
+            Piece(first, last) == IF first > last THEN <<>> ELSE <<[kid EXCEPT !.start = first, !.units = SubSeq(@, 1, last)]>>
+            inner == LetterCut(g, owner, kid.kids, LetterHolder(kid, holder))
+        IN CASE acc.isDone \/ LetterIsBullet(kid) -> kept
+             [] kid.k = "text" -> IF LayoutIsBlank(kid) THEN kept ELSE IF span = Absent THEN [kept EXCEPT !.isDone = TRUE]
+                                  ELSE [out |-> acc.out \o Piece(kid.start, span[1] - 1) \o <<LetterMade(g, <<owner>>, holder, Piece(span[1], span[2] - 1)[1])>> \o Piece(span[2], Len(kid.units)), isDone |-> TRUE]
+             [] "letter" \in DOMAIN kid -> [out |-> Append(acc.out, LetterMade(g, <<owner>> \o kid.letter.owners, kid.letter.holder, kid.letter.text)), isDone |-> TRUE]
+             [] kid.k = "inline" \/ LetterIsPlain(kid) -> [out |-> Append(acc.out, [kid EXCEPT !.kids = inner.out]), isDone |-> inner.isDone]
+             [] LayoutIsLoose(kid) -> kept
+             [] OTHER -> [kept EXCEPT !.isDone = TRUE]
+  IN WebFold(Step, [out |-> <<>>, isDone |-> FALSE], kids)
+\* A box that knows whose first line its own one is, as [box, isDone].
+LetterLead(owner, box, node) ==
+  LET Step(acc, kid) ==
+        LET inner == LetterLead(owner, kid, IF kid.node = Null THEN node ELSE kid.node) IN
+        IF acc.isDone \/ LayoutIsVoid(kid) THEN [acc EXCEPT !.kids = Append(@, kid)] ELSE IF LetterIsPlain(kid) THEN [kids |-> Append(acc.kids, inner.box), isDone |-> inner.isDone] ELSE [kids |-> Append(acc.kids, kid), isDone |-> TRUE]
+      done == WebFold(Step, [kids |-> <<>>, isDone |-> FALSE], box.kids)
+      others == IF "leads" \in DOMAIN box THEN box.leads.owners ELSE <<>>
+  IN IF LayoutHasLines(box) THEN [box |-> [leads |-> [owners |-> <<owner>> \o others, node |-> node]] @@ box, isDone |-> TRUE] ELSE [box |-> [box EXCEPT !.kids = done.kids], isDone |-> done.isDone]
+\* The box of an element with its first letter and its first line, where the page styles them.
+LetterFitted(g, node, box) ==
+  LET IsStyled(name) == [node |-> node, pseudo |-> name] \in DOMAIN g.cx.known
+      cut == IF IsStyled(N("::first-letter")) THEN [box EXCEPT !.kids = LetterCut(g, node, @, LayoutTarget(node)).out] ELSE box
+  IN IF box.k \notin {"block", "atom", "part"} THEN box ELSE IF box.display \notin LetterBlocks THEN box ELSE IF IsStyled(N("::first-line")) THEN LetterLead(node, cut, node).box ELSE cut
+\* What the boxes in a first line inherit from it and from the element that it's of (§2.1.3).
+LetterPassed(line, own) ==
+  LET IsStyled(name) == name = N("-faces") \/ (IF name \notin DOMAIN WebStyles THEN FALSE ELSE WebStyles[name].isInherited /\ name \notin {N("writing-mode"), N("direction"), N("text-orientation")})
+      Mixed(one, other) == [name \in DOMAIN other |-> IF IsStyled(name) THEN one[name] ELSE other[name]]
+  IN [own EXCEPT !.values = Mixed(line.values, @), !.used = Mixed(line.used, @)]
+LetterRestyled(g, kid, holder) ==
+  LET target == LayoutTarget(kid.node)
+      own == LayoutKnown(g.s, g.cx, target)
+      v == own.known[target].used
+      given == g.cx.known[holder].used
+      \* How a text is cut into items can't differ between the lines.
+      isApart == N("inter-character") \in {given[N("text-justify")], kid.v[N("text-justify")]}
+  IN CASE kid.k = "text" -> [kid EXCEPT !.v = IF isApart THEN [given EXCEPT ![N("text-justify")] = kid.v[N("text-justify")]] ELSE given]
+       [] "letter" \in DOMAIN kid -> LetterMade(g, kid.letter.owners, holder, kid.letter.text)
+       [] kid.k = "break" -> [kid EXCEPT !.v = v]
+       [] kid.k = "inline" /\ kid.node # Null /\ ~LetterIsBullet(kid) -> [kid EXCEPT !.v = LetterTurned(v), !.kids = [i \in DOMAIN kid.kids |-> LetterRestyled([g EXCEPT !.cx = own], kid.kids[i], target)] \o <<>>]
+       [] OTHER -> kid
+\* The kids of a box as they are in its first line, in the boxes of the first lines that it is.
+LetterLined(g, box) ==
+  LET leads == box.leads
+      ups == LayoutUps(g.s, leads.node)
+      chain == Reverse(SubSeq(ups, 1, WebIndexIn(ups, leads.owners[1])))
+      Step(acc, node) ==
+        LET target == LayoutTarget(node)
+            styled == IF node = leads.owners[1] THEN g.cx ELSE LayoutKnown(g.s, acc.cx, target)
+            line == [target EXCEPT !.pseudo = N("::first-line")]
+            own == LayoutKnown(g.s, styled, line).known[line]
+        IN IF node \notin Range(leads.owners) THEN [acc EXCEPT !.cx = styled]
+           ELSE [cx |-> [styled EXCEPT !.known = (target :> LetterPassed(own, @[target])) @@ @], lines |-> Append(acc.lines, [node |-> LayoutPseudo(node, N("::first-line")), v |-> LetterTurned(own.used)])]
+      done == WebFold(Step, [cx |-> g.cx, lines |-> <<>>], chain)
+      Wrapped(kids, line) == <<[k |-> "inline", node |-> line.node, v |-> line.v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE]>>
+  IN WebFold(Wrapped, [i \in DOMAIN box.kids |-> LetterRestyled([g EXCEPT !.cx = done.cx], box.kids[i], LayoutTarget(leads.node))] \o <<>>, Reverse(done.lines))
+\* The items of a box, of which those up to one are as in its first line.
+LetterMixed(plain, lined, count, last) == IF lined = <<>> THEN plain ELSE [i \in DOMAIN plain |-> IF i <= last THEN lined[i + count] ELSE plain[i]] \o <<>>

@@ -267,7 +267,7 @@ TallyBoxes(g, node, v, pieces) ==
       Side(n) == LayoutUnits(NumMul(n, v[N("-zoom")]))
       Of(piece) ==
         LET size == TallySize(g, piece.url) IN
-        IF piece.k = "text" THEN IF piece.units = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> node, v |-> v, units |-> piece.units]>>
+        IF piece.k = "text" THEN IF piece.units = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> node, v |-> v, start |-> 1, units |-> piece.units]>>
         ELSE IF size = Absent THEN <<>>
         ELSE <<[k |-> "atom", node |-> Null, v |-> (N("display") :> N("inline-block")) @@ LayoutBare @@ v, kids |-> <<>>, flow |-> "flow", display |-> N("inline-block"), held |-> <<Side(size.width), Side(size.height)>>]>>
   IN ConcatMap(WebFold(Join, <<>>, pieces), Of)
