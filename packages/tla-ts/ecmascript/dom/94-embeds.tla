@@ -6,7 +6,7 @@ EmbedPut(s, element, fields) == SetSlots(s, element, [embed |-> fields @@ EmbedO
 EmbedIsObject(s, element) == WebIsHtml(s, element, {N("object")})
 EmbedAddress(s, element) == WebAttrOrAbsent(s, element, IF EmbedIsObject(s, element) THEN N("data") ELSE N("src"))
 \* Whether an object element, or an image with only its alternative text, is laid out as any other element is (HTML §15.4.1, §15.4.2).
-EmbedIsPlain(s, element) == ImageIsText(s, element) \/ (EmbedIsObject(s, element) /\ EmbedOf(s, element).shows \notin {"page", "image"}) \/ (WebIsHtml(s, element, CaptureButtons) /\ ~WebIsSecure(s))
+EmbedIsPlain(s, element) == ImageIsText(s, element) \/ (EmbedIsObject(s, element) /\ EmbedOf(s, element).shows \notin {"page", "image"}) \/ (WebIsHtml(s, element, CaptureButtons) /\ ~WebIsSecure(s)) \/ PickIsList(s, element)
 \* What the elements above say: "hidden" in a media element or an object that shows its resource, "waiting" where that isn't known yet.
 EmbedAbove(s, element) ==
   LET above == WebAncestor(s, element, {N("object"), N("video"), N("audio")})

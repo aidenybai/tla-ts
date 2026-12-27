@@ -85,12 +85,22 @@ UserKeyUp(s, id, units) ==
 KeyAccessed(s, doc, name) ==
   LET found == SelectSeq(WebDescendants(s, doc), LAMBDA node : IF WebIs(s, node, "HTMLElement") THEN WebHasAttr(s, node, N("accesskey")) /\ name \in Range(WebSplit(WebLower(WebAttrOf(s, node, N("accesskey"))), 1, 1, <<>>)) ELSE FALSE)
   IN IF found = <<>> THEN Null ELSE found[1]
+RowToggled(s, option) == SetSlots(s, option, [isSelected |-> ~WebFlag(s, option, "isSelected"), isSelectedDirty |-> TRUE])
+\* A press on a row of a list box picks it, and the page is told at the release. HTML leaves the gestures to the host.
+RowPressed(s, target) ==
+  LET option == IF WebIsHtml(s, target, {N("option")}) THEN target ELSE WebAncestor(s, target, {N("option")})
+      select == IF option = Null THEN Null ELSE WebAncestor(s, option, {N("select")})
+      modifiers == UserModifiers(s)
+      isToggling == WebIsMultiple(s, select) /\ (modifiers.ctrlKey = True \/ modifiers.metaKey = True)
+      picked == IF isToggling THEN RowToggled(s, option) ELSE WebPick(s, select, <<option>>).s
+  IN IF select = Null THEN s ELSE IF ~PickIsList(s, select) \/ WebIsDisabled(s, option) \/ WebIsDisabled(s, select) THEN s
+     ELSE IF WebSelected(picked, select) = WebSelected(s, select) THEN s ELSE SetUser(picked, [picking |-> select])
+RowReleased(s) == LET select == UserOf(s).picking IN IF select = Null THEN s ELSE WebRunPicked(SetUser(s, [picking |-> Null]), select)
 \* An option's key picks it, or toggles it where its select takes many, and a legend's is for the first command in its fieldset (HTML §4.11.3).
 KeyPicks(s, option) ==
   LET select == WebAncestor(s, option, {N("select")})
       isMany == WebIsMultiple(s, select)
-      isOn == WebFlag(s, option, "isSelected")
-      picked == IF isMany THEN SetSlots(s, option, [isSelected |-> ~isOn, isSelectedDirty |-> TRUE]) ELSE WebPick(s, select, <<option>>).s
+      picked == IF isMany THEN RowToggled(s, option) ELSE WebPick(s, select, <<option>>).s
   IN IF select = Null THEN s ELSE IF WebIsDisabled(s, option) \/ WebIsDisabled(s, select) \/ WebIsInert(s, option) THEN s ELSE WebAddTimer(picked, NumFromInt(0), [kind |-> "picked", select |-> select]).s
 KeyLegendFor(s, legend) ==
   LET holder == O(s, legend).slots.parent
@@ -161,8 +171,12 @@ KeyPicksOption(s, element, name) ==
       now == WebSelected(s, element)
       at == IF now = <<>> THEN 0 ELSE WebIndexIn(list, now[1])
       size == Len(list)
-      next == CASE name \in {N("ArrowDown"), N("ArrowRight")} -> LayoutMin(size, at + 1) [] name \in {N("ArrowUp"), N("ArrowLeft")} -> LayoutMax(1, at - 1) [] name = N("Home") -> 1 [] name = N("End") -> size
+      got == ViewOf(s, element)
+      isLeftward == CssComputed(got.s, got.cx, LayoutTarget(element), N("writing-mode")) \in {N("vertical-rl"), N("sideways-rl")}
+      next == CASE name \in {N("ArrowDown"), IF isLeftward THEN N("ArrowLeft") ELSE N("ArrowRight")} -> LayoutMin(size, at + 1)
+                [] name \in {N("ArrowUp"), IF isLeftward THEN N("ArrowRight") ELSE N("ArrowLeft")} -> LayoutMax(1, at - 1) [] name = N("Home") -> 1 [] name = N("End") -> size
                 [] Len(name) = 1 -> LET sought == SelectSeq(SubSeq(list, at + 1, size) \o SubSeq(list, 1, at), LAMBDA x : WebLower(FetchAt(WebOptionText(s, x), 1, 1)) = WebLower(name)) IN IF sought = <<>> THEN at ELSE WebIndexIn(list, sought[1])
                 [] OTHER -> at
-      picked == HTMLOptionElement_set_selected(s, list[next], True).s
-  IN IF size = 0 \/ next = at \/ next = 0 THEN s ELSE EditTell(picked, element, TRUE)
+      picked == WebPick(s, element, <<list[next]>>).s
+      shown == IF PickIsList(s, element) THEN ViewShow(picked, list[next], [block |-> "nearest", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s ELSE picked
+  IN IF size = 0 \/ next = at \/ next = 0 THEN s ELSE EditTell(shown, element, TRUE)

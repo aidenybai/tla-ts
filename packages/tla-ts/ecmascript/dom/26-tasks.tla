@@ -41,7 +41,7 @@ WebFloor(s) ==
 WebHold(s, held) == IF WebState(s).floor = Absent THEN s ELSE SetWebState(s, [held |-> held])
 WebCheckpoint(s) ==
   IF WebState(s).depth > 0 \/ WebState(s).isCheckpoint THEN s
-  ELSE LoafSettled(IdbRest(WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE, held |-> Absent, layouts |-> <<>>]))))
+  ELSE LoafSettled(IdbRest(WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE, held |-> Absent, layouts |-> <<>>, former |-> <<>>]))))
 \* Notifies about rejected promises (HTML §8.1.4.7), where the agent's rejecting are the pages that have some.
 WebNotifyRejected(s) ==
   LET pages == WebState(s).rejecting

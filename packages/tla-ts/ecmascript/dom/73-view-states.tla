@@ -50,7 +50,7 @@ StandNote(laid, doc) ==
       others == [one \in {one \in DOMAIN state.stands : one # doc /\ WebIsActive(s, one)} |-> state.stands[one]]
       isSame == IF doc \in DOMAIN state.stands THEN state.stands[doc] = found ELSE FALSE
       noted == SetWebState(s, [stands |-> (doc :> found) @@ others])
-  IN IF isSame THEN s ELSE IF nodes = {} /\ doc \notin DOMAIN state.stands THEN noted ELSE WebUnlaid(noted)
+  IN IF isSame THEN s ELSE IF nodes = {} /\ doc \notin DOMAIN state.stands THEN noted ELSE WebUnstyled(noted)
 \* The first layout of a document has no snapshot before it, so it makes one.
 StandIsNew(s, doc) == WebState(s).hasStands /\ ~WebState(s).isStyling /\ WebIsActive(s, doc) /\ doc \notin DOMAIN WebState(s).stands
 StandLook(s) == IF ~WebState(s).hasStands THEN s ELSE WebFold(LAMBDA acc, doc : WebInPage(acc, WebPageOf(acc, doc), LAMBDA t : [s |-> StandNote(LayoutFor(t, doc), doc)]).s, s, MotionDocuments(s))

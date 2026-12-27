@@ -40,24 +40,37 @@ AspectClamp(g, box, size, base, extra, least, given) ==
       held == IF most = Absent THEN bound ELSE LayoutMin(bound, most)
   IN LayoutMax(LayoutMax(held, low), floor)
 AspectIsOpen(box) == LET text == box.v[N("height")] IN AspectIsLoose(box, N("height")) \/ FetchFind(text, <<37>>, 1) # 0
-AspectBare(box) ==
-  LET names == {N("height"), N("min-height"), N("max-height")}
-  IN [box EXCEPT !.v = (N("aspect-ratio") :> N("auto")) @@ (N("height") :> N("auto")) @@ (N("min-height") :> N("0px")) @@ (N("max-height") :> N("none")) @@ LayoutUncalced(box.v, names) @@ @]
+\* A box that asks for no size and no limits on an axis.
+AspectFreed(box, axis) ==
+  LET side == FlexSideNames[axis]
+      names == {side, N("min-") \o side, N("max-") \o side}
+  IN [box EXCEPT !.v = (side :> N("auto")) @@ ((N("min-") \o side) :> N("0px")) @@ ((N("max-") \o side) :> N("none")) @@ LayoutUncalced(box.v, names) @@ @]
+AspectBare(box) == [AspectFreed(box, 2) EXCEPT !.v[N("aspect-ratio")] = N("auto")]
 \* Lays out a box whose height comes from its width and grows with its content.
 AspectPlace(g, box, x, y, w, floats, room) ==
   LET extra == FlexExtra(LayoutEdges(box.v, room))
       sent == AspectDown(box.v, AspectOf(box), w, extra[1], extra[2])
       isFloored == box.v[N("min-height")] = N("auto") /\ ~LayoutScrollsOn(box.v, 2)
-      natural == IF isFloored THEN LayoutPlace(g, AspectBare(box), x, y, w, Absent, floats, room).bottom - y - extra[2] ELSE 0
+      natural == IF isFloored /\ FlexIsWrapping(box) THEN FlexLeast(g, box, w) ELSE IF isFloored THEN LayoutPlace(g, AspectBare(box), x, y, w, Absent, floats, room).bottom - y - extra[2] ELSE 0
   IN LayoutPlace(g, box, x, y, w, LayoutClampTall(box.v, LayoutMax(sent, natural), sent, Absent, extra[2]), floats, room)
 AspectWith(box, name, size, extra) ==
   [box EXCEPT !.v = (name :> CssNumberText(LayoutNum(IF box.v[N("box-sizing")] = N("border-box") THEN size + extra ELSE size)) \o N("px")) @@ LayoutUncalced(box.v, {name}) @@ @]
 \* An item that its line stretches to a known height has that height from the start (CSS Flexbox 1 §9.8).
-AspectHeld(box, item, room) ==
+AspectHeld(box, item, room, cross) ==
   LET edges == LayoutEdges(item.v, LayoutOr(room[1], 0))
-      extra == FlexExtra(edges)[2]
-  IN IF room[2] = Absent \/ AspectOf(item) = Absent THEN item ELSE IF item.v[N("width")] # N("auto") \/ ~FlexIsStretched(box, item, edges, 2, room) THEN item
-     ELSE AspectWith(item, N("height"), LayoutMax(room[2] - extra - FlexSpace(FlexMargins(edges, 2)), 0), extra)
+      extra == FlexExtra(edges)[cross]
+      isScaled == item.display = N("embedded") \/ (cross = 2 /\ AspectOf(item) # Absent)
+  IN IF room[cross] = Absent \/ ~isScaled THEN item ELSE IF ~FlexIsStretched(box, item, edges, cross, room) THEN item
+     ELSE AspectWith(item, FlexSideNames[cross], LayoutMax(room[cross] - extra - FlexSpace(FlexMargins(edges, cross)), 0), extra)
+\* The size that the ratio of an item gives its main axis m from a size property of the other one, or Absent.
+AspectCrossed(item, name, m, room, extra) ==
+  IF m = 1 THEN AspectWide(item, name, room[1], extra[1])
+  ELSE LET size == LayoutSize(item.v, name, room[1], extra[1]) IN IF size = Absent THEN Absent ELSE AspectDown(item.v, AspectOf(item), size, extra[1], extra[2])
+\* A size within the limits of the other axis (CSS Flexbox 1 §4.5).
+AspectWithin(item, size, m, room, extra) ==
+  LET most == AspectCrossed(item, N("max-") \o FlexSideNames[3 - m], m, room, extra)
+      least == AspectCrossed(item, N("min-") \o FlexSideNames[3 - m], m, room, extra)
+  IN LayoutMax(IF most = Absent THEN size ELSE LayoutMin(size, most), LayoutOr(least, 0))
 \* A positioned box with its percentages known, and with the height that its insets give it where they give it no width.
 AspectPinned(holder, box, wide, tall) ==
   LET settled == [LayoutSettled([box EXCEPT !.flow = "item"], wide, tall) EXCEPT !.flow = box.flow]

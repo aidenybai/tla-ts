@@ -35,6 +35,21 @@ LayoutShownAs(s, cx, target, values) ==
      ELSE IF ~WebIsHtml(s, target.node, {N("legend")}) \/ ~LayoutIsTitle(values) \/ holder = Null THEN display
      ELSE IF ~WebIsHtml(s, holder, {N("fieldset")}) THEN display
      ELSE IF before[1] # target.node THEN display ELSE CASE block = N("block") -> N("flow-root") [] block = N("list-item") -> N("flow-root list-item") [] OTHER -> block
+\* An element's computed values are still those of the last layout where the rules that match it, and all that they can depend on, are.
+RecallPseudos == {<<>>, N("::before"), N("::after"), N("::marker")}
+\* What the values of some rules depend on: only the "values" of what an element inherits from, the "whole" of the custom properties
+\* above it too, or what can change without them.
+RecallWay(cx, matches) ==
+  LET marks == {N("attr("), N("sibling-"), N("random"), N("if("), N("inherit("), N("ident("), N("env(")}
+      Texts(d) == <<d.value>> \o (IF d.from = Absent THEN <<>> ELSE <<d.from.value>>)
+      texts == ConcatMap(matches, LAMBDA match : ConcatMap(match.block, LAMBDA d : IF "asker" \in DOMAIN d THEN <<N("attr(")>> ELSE SelectSeq(Texts(d), LAMBDA text : FetchFind(text, <<40>>, 1) # 0)))
+      isNamed == \E i \in DOMAIN texts : FetchFind(texts[i], N("--"), 1) # 0
+      hasFunctions == \E tree \in DOMAIN cx.laid : \E i \in DOMAIN cx.laid[tree].facts : cx.laid[tree].facts[i].k = "function"
+  IN IF (\E i \in DOMAIN texts : LET text == WebLower(texts[i]) IN \E mark \in marks : FetchFind(text, mark, 1) # 0) \/ (isNamed /\ hasFunctions) THEN "never" ELSE IF isNamed THEN "whole" ELSE "values"
+\* What a layout can use of the one before it, whose rules, viewport and addresses have to be the same.
+RecallFormer(s, cx, base) ==
+  LET past == IF cx.doc \in DOMAIN WebState(s).former THEN WebState(s).former[cx.doc] ELSE Absent
+  IN IF past = Absent THEN Absent ELSE IF ~cx.isSized /\ ~past.hasFonts /\ past.laid = cx.laid /\ past.view = cx.view /\ past.icb = cx.icb /\ past.registered = cx.registered /\ past.registry = cx.registry /\ past.base = base THEN past ELSE Absent
 LayoutKnown(s, cx, target) ==
   LET matches == CssMatchesFor(s, cx, target)
       moves == IF cx.moves = Absent THEN <<>> ELSE MotionMovesOn(cx.moves.from, target)
@@ -46,7 +61,17 @@ LayoutKnown(s, cx, target) ==
       isGate == GateIsStyled(s, target)
       IsOpen(name) == isGate \/ name \in declared \/ (name \in {N("position"), N("display"), N("float")} /\ CssIsTop(s, target)) \/ name \in LayoutTangled \/ (WebStyles[name].group # <<>> /\ WebStyles[name].group \in groups) \/ (IF name \in DOMAIN LayoutPairs THEN LayoutPairs[name] \in declared ELSE FALSE)
       Value(name) == IF IsOpen(name) THEN CssComputed(s, matched, target, name) ELSE IF WebStyles[name].isInherited /\ above # Absent THEN above.values[name] ELSE cx.initial[name]
-      values == WebFold(LAMBDA acc, name : (name :> Value(name)) @@ acc, <<>>, cx.names)
+      isTop == CssIsTop(s, target)
+      old == IF target \in DOMAIN cx.former /\ target.pseudo \in RecallPseudos THEN cx.former[target] ELSE Absent
+      upper == IF parent = Absent THEN "whole" ELSE above.kept
+      top == CssRootOf(cx, s)
+      isSame == IF old = Absent \/ isGate \/ moves # <<>> \/ upper = "none" THEN FALSE
+                ELSE /\ old.moves = <<>> /\ old.way # "never" /\ old.isTop = isTop /\ old.matches = matches
+                     /\ (upper = "whole" \/ (old.way = "values" /\ above.values[N("display")] # N("contents")))
+                     /\ (parent = Absent \/ (IF top \in DOMAIN cx.known THEN cx.known[top].kept # "none" ELSE FALSE))
+      values == IF isSame THEN old.values ELSE WebFold(LAMBDA acc, name : (name :> Value(name)) @@ acc, <<>>, cx.names)
+      recalled == [isTop |-> isTop, way |-> IF isSame THEN old.way ELSE RecallWay(cx, matches),
+                   kept |-> IF isSame /\ upper = "whole" THEN "whole" ELSE IF isSame \/ (IF old = Absent THEN FALSE ELSE old.values = values) THEN "values" ELSE "none"]
       zoom == LET own == LayoutZoomOf(values[N("zoom")]) IN IF above = Absent THEN own ELSE NumMul(own, above.used[N("-zoom")])
       \* The parts of a table have its mode, and upright text runs to the right (CSS Writing Modes 4 §3.2 and §5.1).
       isPart == values[N("display")] \in (TableParts \ {N("table-cell"), N("table-caption")}) \cup {N("contents")}
@@ -56,7 +81,7 @@ LayoutKnown(s, cx, target) ==
       fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN N("-display") :> CssSpecifiedWord(s, matched, target, N("display")) ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
+  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ used, order |-> cx.count])) @@ @, !.count = @ + 1]
 LayoutZoomOf(text) ==
   LET first == CssTokensOf(text)[1]
       n == StrToNum(first.raw)
@@ -96,6 +121,8 @@ LayoutShadows(s, node, acc) ==
 LayoutCanContain(s, node, display) ==
   LET isReplaced == ShapeIsOuter(s, node) \/ (WebIsHtml(s, node, LayoutEmbedded) /\ ~EmbedIsPlain(s, node)) IN
   display \notin TableParts \cup RubyInner \cup {N("table"), N("inline-table"), N("contents"), N("ruby"), N("inline list-item")} /\ (display # N("inline") \/ isReplaced) /\ (ShapeLocal(s, node) = <<>> \/ ShapeIsOuter(s, node))
+\* Whether a box shows a text that isn't in the tree, which has the place of a marker.
+LayoutIsTold(s, node) == ImageIsText(s, node) \/ LayoutIsUnsummed(s, node) \/ (IF WebIsHtml(s, node, {N("option"), N("optgroup")}) THEN WebHasAttr(s, node, N("label")) ELSE FALSE)
 \* The style of every element, from the root down, so that each inherits what is already known.
 LayoutStyles(s, cx, node) ==
   LET target == [node |-> node, pseudo |-> <<>>]
@@ -108,7 +135,7 @@ LayoutStyles(s, cx, node) ==
       Marked(acc, name) ==
         LET one == [node |-> node, pseudo |-> name] IN
         IF (name \notin acc.pseudos /\ ~WebIsHtml(s, node, {N("q")})) THEN acc ELSE IF CssMatchesFor(s, acc, one) = <<>> THEN acc ELSE Listed(LayoutKnown(s, acc, one), one)
-      backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE Listed(own, target)
+      backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE IF LayoutIsTold(s, node) THEN LayoutKnown(s, own, TallyMarkOf(target)) ELSE Listed(own, target)
       begun == Marked(Marked(Marked(backed, N("::first-line")), N("::first-letter")), N("::before"))
       slotted == IF ~WebIsHtml(s, node, {N("details")}) THEN begun ELSE IF WebShadowOf(s, node) # Null THEN begun ELSE LayoutKnown(s, begun, [node |-> node, pseudo |-> DetailsContent])
       done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), slotted, kids)
@@ -128,11 +155,12 @@ LayoutReady(s, root, sizes) ==
       top == [node |-> root, pseudo |-> <<>>]
       base == WebBaseUrl(ready.s, ready.cx.doc)
       bare == [ready.cx EXCEPT !.known = top :> [matches |-> <<>>, values |-> <<>>, moves |-> <<>>]]
-      initial == WebFold(LAMBDA acc, name : (name :> CssComputedText(ready.s, bare, top, name, CssInitialOf(name), base)) @@ acc, <<>>, names)
+      past == IF hasFonts THEN Absent ELSE RecallFormer(ready.s, ready.cx, base)
+      initial == IF past # Absent THEN past.initial ELSE WebFold(LAMBDA acc, name : (name :> CssComputedText(ready.s, bare, top, name, CssInitialOf(name), base)) @@ acc, <<>>, names)
       laid == ready.cx.laid
       pseudos == UNION {{laid[tree].entries[i].pseudo : i \in DOMAIN laid[tree].entries} : tree \in DOMAIN laid}
-      cx == ready.cx @@ [names |-> names, initial |-> initial, count |-> 0, pseudos |-> pseudos, open |-> {}, skippers |-> <<>>, sizers |-> <<>>, hasFonts |-> hasFonts]
-  IN [s |-> ready.s, cx |-> LayoutStyles(ready.s, cx, root)]
+      cx == ready.cx @@ [names |-> names, initial |-> initial, count |-> 0, pseudos |-> pseudos, open |-> {}, skippers |-> <<>>, sizers |-> <<>>, hasFonts |-> hasFonts, base |-> base, former |-> IF past = Absent THEN <<>> ELSE past.known]
+  IN [s |-> ready.s, cx |-> [LayoutStyles(ready.s, cx, root) EXCEPT !.former = <<>>]]
 
 \* Transforms (CSS Transforms 1 §6 and 2 §4), which move fragments after the layout.
 LayoutWillChange(v, names) == Range(WebSplit(CssCommaless(v[N("will-change")]), 1, 1, <<>>)) \cap names # {}

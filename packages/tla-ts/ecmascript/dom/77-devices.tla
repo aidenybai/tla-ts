@@ -172,7 +172,7 @@ DevicePostureSet(s, posture) ==
         LET navigator == IF WebPageAt(t, id).isClosed THEN Absent ELSE WebSlotOr(t, Intrinsic(EnterRealm(t, id), "GlobalObject"), "navigator", Absent)
             own == IF navigator = Absent THEN Absent ELSE WebSlotOr(t, navigator, "devicePosture", Absent)
         IN IF own = Absent THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> DeviceFireLater(u, own, N("change"))]).s
-  IN IF posture = WebState(s).posture THEN s ELSE WebFold(Tell, SetWebState(s, [posture |-> posture]), [i \in 1..Len(s.realms) |-> i] \o <<>>)
+  IN IF posture = WebState(s).posture THEN s ELSE WebFold(Tell, WebUnlaid(SetWebState(s, [posture |-> posture])), [i \in 1..Len(s.realms) |-> i] \o <<>>)
 
 \* Keyboard Lock and Keyboard Map, of a keyboard with the US layout.
 KeyboardPairs ==

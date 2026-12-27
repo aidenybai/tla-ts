@@ -1205,12 +1205,16 @@ RECURSIVE WebAgent(_)
 RECURSIVE WebState(_)
 RECURSIVE SetWebState(_, _)
 RECURSIVE WebUnlaid(_)
+RECURSIVE WebUnstyled(_)
 RECURSIVE WebUnplaced(_)
 RECURSIVE WebUnsized(_)
 RECURSIVE WebRestyled(_, _, _)
 RECURSIVE WebRemember(_, _, _)
 RECURSIVE WebIsUnseen(_)
 RECURSIVE WebIsMover(_)
+RECURSIVE WebIsSheeter(_, _)
+RECURSIVE WebHoldsSheeter(_, _, _)
+RECURSIVE WebSparesSheets(_, _, _, _)
 RECURSIVE WebSetSlots(_, _, _)
 RECURSIVE WebPageCell(_, _)
 RECURSIVE WebPageAt(_, _)
@@ -5176,6 +5180,7 @@ RECURSIVE CssHasStyle(_, _)
 RECURSIVE CssIsFlat(_, _)
 RECURSIVE CssIsRenderedPage(_, _)
 RECURSIVE CssCustomNames(_, _, _)
+RECURSIVE CssRecalled(_, _)
 RECURSIVE CssComputedGet(_, _, _)
 RECURSIVE CssComputedList(_, _)
 RECURSIVE CssIsNamed(_)
@@ -5679,12 +5684,15 @@ RECURSIVE FlexFree(_, _)
 RECURSIVE FlexAsked(_, _, _, _, _)
 RECURSIVE FlexClamp(_, _, _, _, _, _)
 RECURSIVE FlexCalced(_, _, _, _, _)
+RECURSIVE FlexHasWords(_)
+RECURSIVE FlexHeld(_, _, _, _, _, _, _)
 RECURSIVE FlexTall(_, _, _, _, _)
 RECURSIVE FlexAlign(_, _)
 RECURSIVE FlexGroup(_, _)
 RECURSIVE FlexBaseline(_, _)
 RECURSIVE FlexIsStretched(_, _, _, _, _)
 RECURSIVE FlexWide(_, _, _, _, _)
+RECURSIVE FlexAcross(_, _, _, _, _)
 RECURSIVE FlexItem(_, _, _, _, _)
 RECURSIVE FlexBound(_, _, _, _, _)
 RECURSIVE FlexLines(_, _, _, _)
@@ -5692,6 +5700,8 @@ RECURSIVE FlexResolve(_, _, _, _, _, _)
 RECURSIVE FlexLoop(_, _, _, _, _, _, _, _)
 RECURSIVE FlexSpread(_, _, _, _)
 RECURSIVE LayoutFlex(_, _, _, _, _, _, _)
+RECURSIVE FlexIsWrapping(_)
+RECURSIVE FlexLeast(_, _, _)
 RECURSIVE FlexSpan(_, _)
 RECURSIVE LayoutIsGrid(_)
 RECURSIVE GridSizing(_)
@@ -5801,6 +5811,15 @@ RECURSIVE ModePrincipal(_, _, _)
 RECURSIVE ModeStartsLow(_, _, _)
 RECURSIVE ModeUnder(_, _, _)
 RECURSIVE ModeReach(_, _, _, _)
+RECURSIVE PickIsList(_, _)
+RECURSIVE PickArrow(_, _)
+RECURSIVE PickIsFree(_, _)
+RECURSIVE PickWide(_, _, _)
+RECURSIVE PickTall(_, _)
+RECURSIVE PickTallest(_, _, _)
+RECURSIVE FieldIsFree(_, _)
+RECURSIVE FieldBox(_, _)
+RECURSIVE FieldTall(_, _, _)
 RECURSIVE AspectRead(_)
 RECURSIVE AspectOf(_)
 RECURSIVE AspectTurned(_)
@@ -5812,10 +5831,13 @@ RECURSIVE AspectIsLoose(_, _)
 RECURSIVE AspectIsLed(_, _)
 RECURSIVE AspectClamp(_, _, _, _, _, _, _)
 RECURSIVE AspectIsOpen(_)
+RECURSIVE AspectFreed(_, _)
 RECURSIVE AspectBare(_)
 RECURSIVE AspectPlace(_, _, _, _, _, _, _)
 RECURSIVE AspectWith(_, _, _, _)
-RECURSIVE AspectHeld(_, _, _)
+RECURSIVE AspectHeld(_, _, _, _)
+RECURSIVE AspectCrossed(_, _, _, _, _)
+RECURSIVE AspectWithin(_, _, _, _, _)
 RECURSIVE AspectPinned(_, _, _, _)
 RECURSIVE AspectWord(_, _, _)
 RECURSIVE RubyIsPart(_)
@@ -5842,6 +5864,8 @@ RECURSIVE LayoutLegendsOf(_, _, _)
 RECURSIVE LayoutIsTitle(_)
 RECURSIVE LayoutHolderOf(_, _, _)
 RECURSIVE LayoutShownAs(_, _, _, _)
+RECURSIVE RecallWay(_, _)
+RECURSIVE RecallFormer(_, _, _)
 RECURSIVE LayoutKnown(_, _, _)
 RECURSIVE LayoutZoomOf(_)
 RECURSIVE LayoutZoomed(_, _)
@@ -5857,6 +5881,7 @@ RECURSIVE LayoutUps(_, _)
 RECURSIVE LayoutKids(_, _)
 RECURSIVE LayoutShadows(_, _, _)
 RECURSIVE LayoutCanContain(_, _, _)
+RECURSIVE LayoutIsTold(_, _)
 RECURSIVE LayoutStyles(_, _, _)
 RECURSIVE LayoutReady(_, _, _)
 RECURSIVE LayoutWillChange(_, _)
@@ -5900,6 +5925,7 @@ RECURSIVE TableIsFixed(_)
 RECURSIVE TableMeasures(_, _, _)
 RECURSIVE TableWidths(_, _, _, _)
 RECURSIVE TableCaptionSpan(_, _)
+RECURSIVE TableIsHeld(_, _)
 RECURSIVE TableSpan(_, _)
 RECURSIVE TableLoose(_)
 RECURSIVE TablePlace(_, _, _, _, _, _, _, _)
@@ -5915,9 +5941,11 @@ RECURSIVE LayoutEdges(_, _)
 RECURSIVE LayoutIsJoined(_)
 RECURSIVE LayoutOwnEdges(_, _)
 RECURSIVE LayoutInset(_, _)
+RECURSIVE LayoutStretched(_, _, _, _, _)
 RECURSIVE LayoutSize(_, _, _, _)
 RECURSIVE LayoutClamp(_, _, _, _, _)
 RECURSIVE LayoutClampTall(_, _, _, _, _)
+RECURSIVE LayoutClampTo(_, _, _, _, _, _)
 RECURSIVE LayoutFont(_)
 RECURSIVE LayoutHeadroom(_)
 RECURSIVE LayoutValues(_, _)
@@ -5956,6 +5984,7 @@ RECURSIVE LayoutHasLines(_)
 RECURSIVE LayoutIsSolid(_, _)
 RECURSIVE LayoutIsOpenBox(_, _)
 RECURSIVE LayoutIsHollow(_, _, _)
+RECURSIVE LayoutIsHollowIn(_, _, _, _)
 RECURSIVE LayoutLead(_, _, _)
 RECURSIVE LayoutIsOpenTop(_, _, _)
 RECURSIVE LayoutThrough(_, _, _)
@@ -5990,7 +6019,12 @@ RECURSIVE LayoutLegend(_, _)
 RECURSIVE LayoutTitled(_, _, _, _, _, _)
 RECURSIVE LayoutDone(_, _, _, _, _, _, _)
 RECURSIVE LayoutFill(_, _, _, _, _, _, _, _)
+RECURSIVE LayoutKnownText(_, _, _)
 RECURSIVE LayoutSettled(_, _, _)
+RECURSIVE LayoutReaches(_)
+RECURSIVE LayoutMutes(_, _, _, _)
+RECURSIVE LayoutStretch(_, _, _, _)
+RECURSIVE LayoutSettledIn(_, _, _)
 RECURSIVE LayoutNext(_, _, _, _, _, _, _)
 RECURSIVE LayoutStatic(_, _, _, _, _)
 RECURSIVE LayoutMoved(_, _, _, _)
@@ -6007,6 +6041,9 @@ RECURSIVE LayoutEmbeddedSize(_, _, _, _, _)
 RECURSIVE LayoutPlainSize(_, _, _, _, _)
 RECURSIVE LayoutNatural(_, _)
 RECURSIVE LayoutSpan(_, _)
+RECURSIVE LayoutInward(_, _)
+RECURSIVE LayoutSpanOf(_, _)
+RECURSIVE LayoutBlockSpan(_, _)
 RECURSIVE LayoutOuterSpan(_, _)
 RECURSIVE LayoutShrunk(_, _, _, _, _)
 RECURSIVE LayoutAlone(_, _, _, _)
@@ -6894,6 +6931,9 @@ RECURSIVE KeySend(_, _, _, _, _)
 RECURSIVE UserKeyDown(_, _, _)
 RECURSIVE UserKeyUp(_, _, _)
 RECURSIVE KeyAccessed(_, _, _)
+RECURSIVE RowToggled(_, _)
+RECURSIVE RowPressed(_, _)
+RECURSIVE RowReleased(_)
 RECURSIVE KeyPicks(_, _)
 RECURSIVE KeyLegendFor(_, _)
 RECURSIVE KeyReaches(_, _)
@@ -35438,7 +35478,7 @@ CssFunctionList ==
      <<"running()", [k |-> "function", name |-> N("running"), shown |-> N("running"), item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]]>>,
      <<"fade()", [k |-> "function", name |-> N("fade"), shown |-> N("fade"), item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]]>> >>
 CssAnySheet == N("*|*::backdrop { position: fixed; inset: 0; } *|* { overlay: none !important; } *|*:is(dialog:modal, [popover]:popover-open, :fullscreen) { overlay: auto !important; } *|*:not(:root):fullscreen { position: fixed !important; inset: 0 !important; margin: 0 !important; box-sizing: border-box !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important; width: 100% !important; height: 100% !important; transform: none !important; object-fit: contain; } *|*:not(:root):fullscreen::backdrop { background: black; } ")
-CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title { display: none; } [hidden]:not([hidden=\"until-found\" i]):not(embed) { display: none; } [hidden=\"until-found\" i]:not(embed) { content-visibility: hidden; } embed[hidden] { display: inline; height: 0; width: 0; } body { margin: 8px; } input[type=\"hidden\" i] { display: none !important; } @media (scripting) { noscript { display: none !important; } } html, body { display: block; } address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block; } blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em; } blockquote, figure { margin-inline: 40px; } address { font-style: italic; } listing, plaintext, pre, xmp { font-family: monospace; white-space: pre; } dialog:not([open]) { display: none; } dialog { position: absolute; inset-inline-start: 0; inset-inline-end: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 1em; background-color: Canvas; color: CanvasText; } dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); } iframe:fullscreen { border: none !important; padding: 0 !important; } dialog::backdrop { background: rgba(0, 0, 0, 0.1); } [popover]:not(:popover-open):not(dialog[open]) { display: none; } dialog:popover-open { display: block; } [popover] { position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em; overflow: auto; color: CanvasText; background-color: Canvas; } :popover-open::backdrop { position: fixed; inset: 0; pointer-events: none !important; background-color: transparent; } slot { display: contents; } cite, dfn, em, i, var { font-style: italic; } b, strong { font-weight: bolder; } code, kbd, samp, tt { font-family: monospace; } big { font-size: larger; } small { font-size: smaller; } sub { vertical-align: sub; } sup { vertical-align: super; } sub, sup { line-height: normal; font-size: smaller; } ruby { display: ruby; } rb { display: ruby-base; white-space: nowrap; } rt { display: ruby-text; } rbc { display: ruby-base-container; } rtc { display: ruby-text-container; } ruby, rb, rt, rbc, rtc { unicode-bidi: isolate; } rtc, rt { font-variant-east-asian: ruby; text-justify: ruby; text-emphasis: none; white-space: nowrap; line-height: 1; } rtc, :not(rtc) > rt { font-size: 50%; } :link { color: LinkText; } :visited { color: VisitedText; } :any-link:active { color: ActiveText; } :any-link { text-decoration: underline; cursor: pointer; } :focus-visible { outline: auto; } mark { background: yellow; color: black; } abbr[title], acronym[title] { text-decoration: dotted underline; } ins, u { text-decoration: underline; } del, s, strike { text-decoration: line-through; } q::before { content: open-quote; } q::after { content: close-quote; } br { display-outside: newline; } nobr { white-space: nowrap; } wbr { display-outside: break-opportunity; } nobr wbr { white-space: normal; } [dir]:dir(ltr), bdi:dir(ltr), input[type=\"tel\" i]:dir(ltr) { direction: ltr; } [dir]:dir(rtl), bdi:dir(rtl) { direction: rtl; } address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, bdi, output, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i] { unicode-bidi: isolate; } bdo, bdo[dir] { unicode-bidi: isolate-override; } input[dir=\"auto\" i]:is([type=\"search\" i], [type=\"tel\" i], [type=\"url\" i], [type=\"email\" i]), textarea[dir=\"auto\" i], pre[dir=\"auto\" i] { unicode-bidi: plaintext; } article, aside, :heading, hgroup, nav, section { display: block; } :heading { font-weight: bold; } :heading(1) { margin-block: 0.67em; font-size: 2em; } :heading(2) { margin-block: 0.83em; font-size: 1.5em; } :heading(3) { margin-block: 1em; font-size: 1.17em; } :heading(4) { margin-block: 1.33em; font-size: 1em; } :heading(5) { margin-block: 1.67em; font-size: 0.83em; } :heading(6, 7, 8, 9) { margin-block: 2.33em; font-size: 0.67em; } dir, dd, dl, dt, menu, ol, ul { display: block; } li { display: list-item; text-align: match-parent; } ::marker, ::before::marker, ::after::marker { unicode-bidi: isolate; font-variant-numeric: tabular-nums; white-space: pre; text-transform: none; text-indent: 0; } :root::spelling-error { text-decoration: spelling-error; } :root::grammar-error { text-decoration: grammar-error; } dir, dl, menu, ol, ul { margin-block: 1em; } :is(dir, dl, menu, ol, ul) :is(dir, dl, menu, ol, ul) { margin-block: 0; } dd { margin-inline-start: 40px; } dir, menu, ol, ul { padding-inline-start: 40px; } ol, ul, menu { counter-reset: list-item; } ol { list-style-type: decimal; } dir, menu, ul { list-style-type: disc; } :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: circle; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: square; } table { display: table; } caption { display: table-caption; } colgroup, colgroup[hidden] { display: table-column-group; } col, col[hidden] { display: table-column; } thead, thead[hidden] { display: table-header-group; } tbody, tbody[hidden] { display: table-row-group; } tfoot, tfoot[hidden] { display: table-footer-group; } tr, tr[hidden] { display: table-row; } td, th { display: table-cell; } colgroup[hidden], col[hidden], thead[hidden], tbody[hidden], tfoot[hidden], tr[hidden] { visibility: collapse; } table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; } td, th { padding: 1px; } th { font-weight: bold; } caption { text-align: center; } thead, tbody, tfoot, table > tr { vertical-align: middle; } tr, td, th { vertical-align: inherit; } thead, tbody, tfoot, tr { border-color: inherit; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i], table[frame=\"void\" i], table[frame=\"above\" i], table[frame=\"below\" i], table[frame=\"hsides\" i], table[frame=\"lhs\" i], table[frame=\"rhs\" i], table[frame=\"vsides\" i], table[frame=\"box\" i], table[frame=\"border\" i], table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-color: black; } input, select, button, textarea { font: 13.3333px sans-serif; } input, button, textarea { letter-spacing: initial; word-spacing: initial; line-height: initial; } input, select, button, textarea { text-transform: initial; text-indent: initial; text-shadow: initial; appearance: auto; } input:not([type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { overflow: clip !important; overflow-clip-margin: 0 !important; } input[type=\"image\" i] { overflow-clip-margin: content-box !important; } input, select, textarea { text-align: initial; } :autofill { field-sizing: fixed !important; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]), button { text-align: center; } input, button, textarea { display: inline-block; } input[type=\"hidden\" i], input[type=\"file\" i], input[type=\"image\" i] { appearance: none; } input:is( [type=\"radio\" i], [type=\"checkbox\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"color\" i], [type=\"search\" i] ), select, button { box-sizing: border-box; } textarea { white-space: pre-wrap; } input:not([type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { align-content: unsafe center; } input { border: 2px inset ButtonBorder; padding: 1px 2px; } textarea { border: 1px solid ButtonBorder; padding: 2px; } select { border: 1px solid ButtonBorder; } button, input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { border: 2px outset ButtonBorder; padding: 1px 6px; } input[type=\"color\" i] { border: 1px solid ButtonBorder; } input:is( [type=\"hidden\" i], [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ) { border: none; padding: 0; } input:is([type=\"checkbox\" i], [type=\"radio\" i]) { margin: 3px 3px 3px 4px; } input[type=\"radio\" i] { margin: 3px 3px 0 5px; } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { align-content: center; } hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; } iframe { border: 2px inset; } video { object-fit: contain; } img:is([sizes=\"auto\" i], [sizes^=\"auto,\" i]) { contain: size !important; contain-intrinsic-size: 300px 150px; } details, summary { display: block; } details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside; } details::details-content { display: block; content-visibility: hidden; } details[open]::details-content { content-visibility: visible; } details[open] > summary:first-of-type { list-style-type: disclosure-open; } marquee { display: inline-block; text-align: initial; overflow: hidden !important; } option { display: block; } optgroup { display: block; font-weight: bolder; } select selectedcontent > option:not(:checked) { display: none; } select { align-content: center; } select { letter-spacing: initial; word-spacing: initial; line-height: initial; } select { display: inline-block; } :is(table, thead, tbody, tfoot, tr) > form { display: none !important; } geolocation, install { display: inline-block; color: buttontext; background-color: buttonface; line-height: normal !important; white-space: nowrap !important; user-select: none !important; appearance: auto !important; box-sizing: content-box !important; vertical-align: middle !important; text-emphasis: initial !important; text-shadow: initial !important; } meter, progress { display: inline-block; vertical-align: -0.2em; appearance: auto; } fieldset { display: block; margin-inline: 2px; border: groove 2px ThreeDFace; padding-block: 0.35em 0.625em; padding-inline: 0.75em; min-inline-size: min-content; } legend { padding-inline: 2px; } legend[align=\"left\" i] { justify-self: left; } legend[align=\"center\" i] { justify-self: center; } legend[align=\"right\" i] { justify-self: right; } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ), textarea, select { background-color: Field; cursor: text; } input, textarea, select { color: FieldText; } textarea { overflow: auto; } input[type=\"radio\" i] { border-radius: 50%; } input, textarea, select { border-color: light-dark(#767676, #858585); } button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { color: ButtonText; background-color: ButtonFace; border-color: ButtonBorder; } label, select, button, input:is( [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"range\" i], [type=\"color\" i], [type=\"file\" i] ) { cursor: default; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]):disabled, button:disabled { color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0.3)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(19, 1, 1, 0.3)); border-color: light-dark(rgba(118, 118, 118, 0.3), rgba(195, 195, 195, 0.3)); } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i] ):disabled, textarea:disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(59, 59, 59, 0.3)); border-color: rgba(118, 118, 118, 0.3); cursor: default; } input:is([type=\"checkbox\" i], [type=\"radio\" i]):disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); } select:disabled { color: GrayText; border-color: rgba(118, 118, 118, 0.3); } ")
+CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title { display: none; } [hidden]:not([hidden=\"until-found\" i]):not(embed) { display: none; } [hidden=\"until-found\" i]:not(embed) { content-visibility: hidden; } embed[hidden] { display: inline; height: 0; width: 0; } body { margin: 8px; } input[type=\"hidden\" i] { display: none !important; } @media (scripting) { noscript { display: none !important; } } html, body { display: block; } address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block; } blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em; } blockquote, figure { margin-inline: 40px; } address { font-style: italic; } listing, plaintext, pre, xmp { font-family: monospace; white-space: pre; } dialog:not([open]) { display: none; } dialog { position: absolute; inset-inline-start: 0; inset-inline-end: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 1em; background-color: Canvas; color: CanvasText; } dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); } iframe:fullscreen { border: none !important; padding: 0 !important; } dialog::backdrop { background: rgba(0, 0, 0, 0.1); } [popover]:not(:popover-open):not(dialog[open]) { display: none; } dialog:popover-open { display: block; } [popover] { position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em; overflow: auto; color: CanvasText; background-color: Canvas; } :popover-open::backdrop { position: fixed; inset: 0; pointer-events: none !important; background-color: transparent; } slot { display: contents; } cite, dfn, em, i, var { font-style: italic; } b, strong { font-weight: bolder; } code, kbd, samp, tt { font-family: monospace; } big { font-size: larger; } small { font-size: smaller; } sub { vertical-align: sub; } sup { vertical-align: super; } sub, sup { line-height: normal; font-size: smaller; } ruby { display: ruby; } rb { display: ruby-base; white-space: nowrap; } rt { display: ruby-text; } rbc { display: ruby-base-container; } rtc { display: ruby-text-container; } ruby, rb, rt, rbc, rtc { unicode-bidi: isolate; } rtc, rt { font-variant-east-asian: ruby; text-justify: ruby; text-emphasis: none; white-space: nowrap; line-height: 1; } rtc, :not(rtc) > rt { font-size: 50%; } :link { color: LinkText; } :visited { color: VisitedText; } :any-link:active { color: ActiveText; } :any-link { text-decoration: underline; cursor: pointer; } :focus-visible { outline: auto; } mark { background: yellow; color: black; } abbr[title], acronym[title] { text-decoration: dotted underline; } ins, u { text-decoration: underline; } del, s, strike { text-decoration: line-through; } q::before { content: open-quote; } q::after { content: close-quote; } br { display-outside: newline; } nobr { white-space: nowrap; } wbr { display-outside: break-opportunity; } nobr wbr { white-space: normal; } [dir]:dir(ltr), bdi:dir(ltr), input[type=\"tel\" i]:dir(ltr) { direction: ltr; } [dir]:dir(rtl), bdi:dir(rtl) { direction: rtl; } address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, bdi, output, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i] { unicode-bidi: isolate; } bdo, bdo[dir] { unicode-bidi: isolate-override; } input[dir=\"auto\" i]:is([type=\"search\" i], [type=\"tel\" i], [type=\"url\" i], [type=\"email\" i]), textarea[dir=\"auto\" i], pre[dir=\"auto\" i] { unicode-bidi: plaintext; } article, aside, :heading, hgroup, nav, section { display: block; } :heading { font-weight: bold; } :heading(1) { margin-block: 0.67em; font-size: 2em; } :heading(2) { margin-block: 0.83em; font-size: 1.5em; } :heading(3) { margin-block: 1em; font-size: 1.17em; } :heading(4) { margin-block: 1.33em; font-size: 1em; } :heading(5) { margin-block: 1.67em; font-size: 0.83em; } :heading(6, 7, 8, 9) { margin-block: 2.33em; font-size: 0.67em; } dir, dd, dl, dt, menu, ol, ul { display: block; } li { display: list-item; text-align: match-parent; } ::marker, ::before::marker, ::after::marker { unicode-bidi: isolate; font-variant-numeric: tabular-nums; white-space: pre; text-transform: none; text-indent: 0; } :root::spelling-error { text-decoration: spelling-error; } :root::grammar-error { text-decoration: grammar-error; } dir, dl, menu, ol, ul { margin-block: 1em; } :is(dir, dl, menu, ol, ul) :is(dir, dl, menu, ol, ul) { margin-block: 0; } dd { margin-inline-start: 40px; } dir, menu, ol, ul { padding-inline-start: 40px; } ol, ul, menu { counter-reset: list-item; } ol { list-style-type: decimal; } dir, menu, ul { list-style-type: disc; } :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: circle; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: square; } table { display: table; } caption { display: table-caption; } colgroup, colgroup[hidden] { display: table-column-group; } col, col[hidden] { display: table-column; } thead, thead[hidden] { display: table-header-group; } tbody, tbody[hidden] { display: table-row-group; } tfoot, tfoot[hidden] { display: table-footer-group; } tr, tr[hidden] { display: table-row; } td, th { display: table-cell; } colgroup[hidden], col[hidden], thead[hidden], tbody[hidden], tfoot[hidden], tr[hidden] { visibility: collapse; } table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; } td, th { padding: 1px; } th { font-weight: bold; } caption { text-align: center; } thead, tbody, tfoot, table > tr { vertical-align: middle; } tr, td, th { vertical-align: inherit; } thead, tbody, tfoot, tr { border-color: inherit; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i], table[frame=\"void\" i], table[frame=\"above\" i], table[frame=\"below\" i], table[frame=\"hsides\" i], table[frame=\"lhs\" i], table[frame=\"rhs\" i], table[frame=\"vsides\" i], table[frame=\"box\" i], table[frame=\"border\" i], table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-color: black; } input, select, button, textarea { font: 13.3333px sans-serif; } input, button, textarea { letter-spacing: initial; word-spacing: initial; line-height: initial; } input, select, button, textarea { text-transform: initial; text-indent: initial; text-shadow: initial; appearance: auto; } input:not([type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { overflow: clip !important; overflow-clip-margin: 0 !important; } input[type=\"image\" i] { overflow-clip-margin: content-box !important; } input, select, textarea { text-align: initial; } :autofill { field-sizing: fixed !important; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]), button { text-align: center; } input, button, textarea { display: inline-block; } input[type=\"hidden\" i], input[type=\"file\" i], input[type=\"image\" i] { appearance: none; } input:is( [type=\"radio\" i], [type=\"checkbox\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"color\" i], [type=\"search\" i] ), select, button { box-sizing: border-box; } textarea { white-space: pre-wrap; } input:not([type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { align-content: unsafe center; } input { border: 2px inset ButtonBorder; padding: 1px 2px; } textarea { border: 1px solid ButtonBorder; padding: 2px; } select { border: 1px solid ButtonBorder; } button, input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { border: 2px outset ButtonBorder; padding: 1px 6px; } input[type=\"color\" i] { border: 1px solid ButtonBorder; } input:is( [type=\"hidden\" i], [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ) { border: none; padding: 0; } input:is([type=\"checkbox\" i], [type=\"radio\" i]) { margin: 3px 3px 3px 4px; } input[type=\"radio\" i] { margin: 3px 3px 0 5px; } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { align-content: center; } hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; } iframe { border: 2px inset; } video { object-fit: contain; } img:is([sizes=\"auto\" i], [sizes^=\"auto,\" i]) { contain: size !important; contain-intrinsic-size: 300px 150px; } details, summary { display: block; } details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside; } details::details-content { display: block; content-visibility: hidden; } details[open]::details-content { content-visibility: visible; } details[open] > summary:first-of-type { list-style-type: disclosure-open; } marquee { display: inline-block; text-align: initial; overflow: hidden !important; } option { display: block; } optgroup { display: block; font-weight: bolder; } select selectedcontent > option:not(:checked) { display: none; } select { align-content: center; } select { letter-spacing: initial; word-spacing: initial; line-height: initial; } select { display: inline-block; } select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"]) { align-content: normal; overflow: hidden scroll; vertical-align: text-bottom; white-space: nowrap; } :is(select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"])) option { min-height: 1.2em; padding: 0 2px 1px; } :is(select[multiple]:not([size=\"1\"]), select[size]:not([size=\"\"], [size=\"0\"], [size=\"1\"])) optgroup option { padding-inline-start: 20px; } :is(table, thead, tbody, tfoot, tr) > form { display: none !important; } geolocation, install { display: inline-block; color: buttontext; background-color: buttonface; line-height: normal !important; white-space: nowrap !important; user-select: none !important; appearance: auto !important; box-sizing: content-box !important; vertical-align: middle !important; text-emphasis: initial !important; text-shadow: initial !important; } meter, progress { display: inline-block; vertical-align: -0.2em; appearance: auto; } fieldset { display: block; margin-inline: 2px; border: groove 2px ThreeDFace; padding-block: 0.35em 0.625em; padding-inline: 0.75em; min-inline-size: min-content; } legend { padding-inline: 2px; } legend[align=\"left\" i] { justify-self: left; } legend[align=\"center\" i] { justify-self: center; } legend[align=\"right\" i] { justify-self: right; } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ), textarea, select { background-color: Field; cursor: text; } input, textarea, select { color: FieldText; } textarea { overflow: auto; } input[type=\"radio\" i] { border-radius: 50%; } input, textarea, select { border-color: light-dark(#767676, #858585); } button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { color: ButtonText; background-color: ButtonFace; border-color: ButtonBorder; } label, select, button, input:is( [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"range\" i], [type=\"color\" i], [type=\"file\" i] ) { cursor: default; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]):disabled, button:disabled { color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0.3)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(19, 1, 1, 0.3)); border-color: light-dark(rgba(118, 118, 118, 0.3), rgba(195, 195, 195, 0.3)); } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i] ):disabled, textarea:disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(59, 59, 59, 0.3)); border-color: rgba(118, 118, 118, 0.3); cursor: default; } input:is([type=\"checkbox\" i], [type=\"radio\" i]):disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); } select:disabled { color: GrayText; border-color: rgba(118, 118, 118, 0.3); } ")
 CssQuirksSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; form { margin-block-end: 1em; } li { list-style-position: inside; } li :is(dir, menu, ol, ul) { list-style-position: outside; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul, li) { list-style-position: unset; } table { color: initial; font-weight: initial; font-style: initial; font-variant: initial; font-size: initial; line-height: initial; white-space: initial; text-align: initial; } input:not([type=\"image\" i]), textarea { box-sizing: border-box; } img[align=\"left\" i] { margin-right: 3px; } img[align=\"right\" i] { margin-left: 3px; } ")
 CssHintSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; pre[wrap] { white-space: pre-wrap; } br[clear=\"left\" i] { clear: left; } br[clear=\"right\" i] { clear: right; } br[clear=\"all\" i], br[clear=\"both\" i] { clear: both; } ol[type=\"1\"], li[type=\"1\"] { list-style-type: decimal; } ol[type=\"a\" s], li[type=\"a\" s] { list-style-type: lower-alpha; } ol[type=\"A\" s], li[type=\"A\" s] { list-style-type: upper-alpha; } ol[type=\"i\" s], li[type=\"i\" s] { list-style-type: lower-roman; } ol[type=\"I\" s], li[type=\"I\" s] { list-style-type: upper-roman; } ul[type=\"none\" i], li[type=\"none\" i] { list-style-type: none; } ul[type=\"disc\" i], li[type=\"disc\" i] { list-style-type: disc; } ul[type=\"circle\" i], li[type=\"circle\" i] { list-style-type: circle; } ul[type=\"square\" i], li[type=\"square\" i] { list-style-type: square; } table[align=\"left\" i] { float: left; } table[align=\"right\" i] { float: right; } table[align=\"center\" i] { margin-inline: auto; } thead[align=\"absmiddle\" i], tbody[align=\"absmiddle\" i], tfoot[align=\"absmiddle\" i], tr[align=\"absmiddle\" i], td[align=\"absmiddle\" i], th[align=\"absmiddle\" i] { text-align: center; } caption[align=\"bottom\" i] { caption-side: bottom; } p[align=\"left\" i], h1[align=\"left\" i], h2[align=\"left\" i], h3[align=\"left\" i], h4[align=\"left\" i], h5[align=\"left\" i], h6[align=\"left\" i] { text-align: left; } p[align=\"right\" i], h1[align=\"right\" i], h2[align=\"right\" i], h3[align=\"right\" i], h4[align=\"right\" i], h5[align=\"right\" i], h6[align=\"right\" i] { text-align: right; } p[align=\"center\" i], h1[align=\"center\" i], h2[align=\"center\" i], h3[align=\"center\" i], h4[align=\"center\" i], h5[align=\"center\" i], h6[align=\"center\" i] { text-align: center; } p[align=\"justify\" i], h1[align=\"justify\" i], h2[align=\"justify\" i], h3[align=\"justify\" i], h4[align=\"justify\" i], h5[align=\"justify\" i], h6[align=\"justify\" i] { text-align: justify; } thead[valign=\"top\" i], tbody[valign=\"top\" i], tfoot[valign=\"top\" i], tr[valign=\"top\" i], td[valign=\"top\" i], th[valign=\"top\" i] { vertical-align: top; } thead[valign=\"middle\" i], tbody[valign=\"middle\" i], tfoot[valign=\"middle\" i], tr[valign=\"middle\" i], td[valign=\"middle\" i], th[valign=\"middle\" i] { vertical-align: middle; } thead[valign=\"bottom\" i], tbody[valign=\"bottom\" i], tfoot[valign=\"bottom\" i], tr[valign=\"bottom\" i], td[valign=\"bottom\" i], th[valign=\"bottom\" i] { vertical-align: bottom; } thead[valign=\"baseline\" i], tbody[valign=\"baseline\" i], tfoot[valign=\"baseline\" i], tr[valign=\"baseline\" i], td[valign=\"baseline\" i], th[valign=\"baseline\" i] { vertical-align: baseline; } td[nowrap], th[nowrap] { white-space: nowrap; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i] { border-style: hidden; border-collapse: collapse; } table[border] { border-style: outset; } table[frame=\"void\" i] { border-style: hidden; } table[frame=\"above\" i] { border-style: outset hidden hidden hidden; } table[frame=\"below\" i] { border-style: hidden hidden outset hidden; } table[frame=\"hsides\" i] { border-style: outset hidden outset hidden; } table[frame=\"lhs\" i] { border-style: hidden hidden hidden outset; } table[frame=\"rhs\" i] { border-style: hidden outset hidden hidden; } table[frame=\"vsides\" i] { border-style: hidden outset; } table[frame=\"box\" i], table[frame=\"border\" i] { border-style: outset; } table[border] > tr > td, table[border] > tr > th, table[border] > thead > tr > td, table[border] > thead > tr > th, table[border] > tbody > tr > td, table[border] > tbody > tr > th, table[border] > tfoot > tr > td, table[border] > tfoot > tr > th { border-width: 1px; border-style: inset; } table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th { border-width: 1px; border-style: none; } table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th { border-width: 1px; border-block-style: none; border-inline-style: solid; } table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-width: 1px; border-style: solid; } table[rules=\"groups\" i] > colgroup { border-inline-width: 1px; border-inline-style: solid; } table[rules=\"groups\" i] > thead, table[rules=\"groups\" i] > tbody, table[rules=\"groups\" i] > tfoot { border-block-width: 1px; border-block-style: solid; } table[rules=\"rows\" i] > tr, table[rules=\"rows\" i] > thead > tr, table[rules=\"rows\" i] > tbody > tr, table[rules=\"rows\" i] > tfoot > tr { border-block-width: 1px; border-block-style: solid; } hr[align=\"left\" i] { margin-left: 0; margin-right: auto; } hr[align=\"right\" i] { margin-left: auto; margin-right: 0; } hr[align=\"center\" i] { margin-left: auto; margin-right: auto; } hr[color], hr[noshade] { border-style: solid; } embed[align=\"left\" i], iframe[align=\"left\" i], img[align=\"left\" i], input[type=\"image\" i][align=\"left\" i], object[align=\"left\" i] { float: left; } embed[align=\"right\" i], iframe[align=\"right\" i], img[align=\"right\" i], input[type=\"image\" i][align=\"right\" i], object[align=\"right\" i] { float: right; } embed[align=\"top\" i], iframe[align=\"top\" i], img[align=\"top\" i], input[type=\"image\" i][align=\"top\" i], object[align=\"top\" i] { vertical-align: top; } embed[align=\"baseline\" i], iframe[align=\"baseline\" i], img[align=\"baseline\" i], input[type=\"image\" i][align=\"baseline\" i], object[align=\"baseline\" i] { vertical-align: baseline; } embed[align=\"texttop\" i], iframe[align=\"texttop\" i], img[align=\"texttop\" i], input[type=\"image\" i][align=\"texttop\" i], object[align=\"texttop\" i] { vertical-align: text-top; } embed[align=\"absmiddle\" i], iframe[align=\"absmiddle\" i], img[align=\"absmiddle\" i], input[type=\"image\" i][align=\"absmiddle\" i], object[align=\"absmiddle\" i], embed[align=\"abscenter\" i], iframe[align=\"abscenter\" i], img[align=\"abscenter\" i], input[type=\"image\" i][align=\"abscenter\" i], object[align=\"abscenter\" i] { vertical-align: middle; } embed[align=\"bottom\" i], iframe[align=\"bottom\" i], img[align=\"bottom\" i], input[type=\"image\" i][align=\"bottom\" i], object[align=\"bottom\" i] { vertical-align: bottom; } ")
 CssSvgSheet == N("@namespace \"http://www.w3.org/2000/svg\"; svg:not(:root), image, marker, pattern, symbol { overflow: hidden; } *:not(svg), *:not(foreignObject) > svg { transform-origin: 0 0; } :link, :visited { cursor: pointer; } :host(use) > symbol { display: inline !important; } defs, clipPath, mask, marker, desc, title, linearGradient, metadata, pattern, radialGradient, script, style, symbol { display: none !important; } ")
@@ -35476,10 +35516,10 @@ WebNumericKinds == {"integer", "float"}
 TroveStart == [entries |-> <<>>, lookups |-> <<>>, writes |-> <<>>]
 ClipStart == [items |-> <<>>, count |-> 0]
 IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty |-> FALSE]
-UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>]
+UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>, picking |-> Null]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
+  [hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, hasRims |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
@@ -35509,6 +35549,7 @@ WebUnseenIfaces ==
    "ReadableStream", "ReadableStreamBYOBReader", "ReadableStreamBYOBRequest", "ReadableStreamDefaultController", "ReadableStreamDefaultReader", "Request", "Response",
    "TextDecoder", "TransformStream", "TransformStreamDefaultController", "URL", "URLSearchParams", "WebSocket", "WritableStream", "WritableStreamDefaultController",
    "WritableStreamDefaultWriter", "XMLHttpRequest", "XMLHttpRequestUpload"}
+WebSheeters == {"HTMLStyleElement", "HTMLLinkElement", "HTMLBaseElement", "HTMLMetaElement", "SVGStyleElement", "SVGUseElement", "ProcessingInstruction"}
 WebInPage(s, id, Run(_)) ==
   IF id \in {0, s.realmId} THEN Run(s) ELSE LET r == Run(EnterRealm(s, id)) IN [r EXCEPT !.s = EnterRealm(@, s.realmId)]
 WebIdnaRuns ==
@@ -37821,9 +37862,6 @@ ModeSided ==
   LET names == <<N("top"), N("right"), N("bottom"), N("left")>>
       Of(before, after) == [i \in 1..4 |-> before \o names[i] \o after] \o <<>>
   IN <<names, Of(N("margin-"), <<>>), Of(N("padding-"), <<>>), Of(N("border-"), N("-width")), Of(N("border-"), N("-style"))>>
-RubyBases == {N("ruby-base"), N("ruby-base-container")}
-RubyNotes == {N("ruby-text"), N("ruby-text-container")}
-RubyInner == RubyBases \cup RubyNotes
 LayoutNames ==
   {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-align"), N("text-align-last"), N("text-justify"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
    N("text-indent"), N("letter-spacing"), N("word-spacing"), N("alignment-baseline"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
@@ -37834,8 +37872,22 @@ LayoutNames ==
    N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left"), N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left"),
    N("scroll-snap-type"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-initial-target"), N("container-type"), N("content-visibility"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
    N("grid-auto-rows"), N("grid-auto-flow"), N("grid-column-start"), N("grid-column-end"), N("grid-row-start"), N("grid-row-end"), N("justify-items"), N("justify-self")}
+LayoutBare == (N("-calcs") :> <<>>) @@ WebFold(LAMBDA acc, name : (name :> CssInitialOf(name)) @@ acc, <<>>, SetToSeqFrom({name \in LayoutNames : ~WebStyles[name].isInherited}, <<>>))
+PickBoxes(g, node, v, Boxes(_)) ==
+  LET kids == LayoutKids(g.s, node)
+      label == IF WebIsHtml(g.s, node, {N("option"), N("optgroup")}) THEN WebAttrOr(g.s, node, N("label"), <<>>) ELSE <<>>
+      Told(values) == [k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> values, start |-> 1, units |-> label]
+      sides == (N("padding-left") :> N("2px")) @@ (N("padding-right") :> N("2px")) @@ (N("padding-bottom") :> N("1px")) @@ LayoutBare @@ v
+  IN IF PickIsList(g.s, node) THEN ConcatMap(SelectSeq(kids, LAMBDA kid : WebIs(g.s, kid, "Element")), Boxes)
+     ELSE IF label = <<>> THEN ConcatMap(kids, Boxes)
+     ELSE IF WebIsHtml(g.s, node, {N("option")}) THEN <<Told(v)>>
+     ELSE <<[k |-> "block", node |-> Null, v |-> sides, kids |-> <<Told(sides)>>, flow |-> "flow", display |-> N("anonymous")]>> \o ConcatMap(kids, Boxes)
+RubyBases == {N("ruby-base"), N("ruby-base-container")}
+RubyNotes == {N("ruby-text"), N("ruby-text-container")}
+RubyInner == RubyBases \cup RubyNotes
 LayoutTangled == {N("display")}
 LayoutPairs == (N("overflow-x") :> N("overflow-y")) @@ (N("overflow-y") :> N("overflow-x"))
+RecallPseudos == {<<>>, N("::before"), N("::after"), N("::marker")}
 LayoutTurnAt(v, x, y, w, h, Route(_)) ==
   LET Words(name) == LET list == CssNoSpace(CssTokensOf(v[name])) IN [i \in DOMAIN list |-> CssRawText(<<list[i]>>)] \o <<>>
       origin == LayoutOrigin(Words(N("transform-origin")))
@@ -37865,7 +37917,6 @@ TableNone == [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> 
 LayoutLimit == 268435456
 LayoutSides == <<N("top"), N("right"), N("bottom"), N("left")>>
 LayoutContentWords == {N("min-content"), N("max-content"), N("fit-content")}
-LayoutBare == (N("-calcs") :> <<>>) @@ WebFold(LAMBDA acc, name : (name :> CssInitialOf(name)) @@ acc, <<>>, SetToSeqFrom({name \in LayoutNames : ~WebStyles[name].isInherited}, <<>>))
 LayoutEmbedded == {N("img"), N("iframe"), N("frame"), N("frameset"), N("canvas"), N("video"), N("embed"), N("object"), N("input"), N("textarea"), N("select"), N("meter"), N("progress"), N("audio"), N("portal")} \cup GateNames \cup CaptureButtons
 LayoutNowhere == <<Null, Null>>
 LayoutListForms == {N("list-item"), N("flow-root list-item"), N("inline list-item"), N("inline flow-root list-item")}
@@ -51055,7 +51106,8 @@ WebPlaces(file) == Absent
 WebAgent(s) == Obj(s.realms[1].intrinsics["WebAgent"])
 WebState(s) == O(s, WebAgent(s)).slots
 SetWebState(s, slots) == SetO(s, WebAgent(s), [O(s, WebAgent(s)) EXCEPT !.slots = slots @@ @])
-WebUnlaid(s) == IF WebState(s).layouts = <<>> /\ WebState(s).styled = {} THEN s ELSE SetWebState(s, [layouts |-> <<>>, settled |-> {}, styled |-> {}, touched |-> {}, laids |-> <<>>])
+WebUnlaid(s) == IF WebState(s).layouts = <<>> /\ WebState(s).styled = {} /\ WebState(s).laids = <<>> THEN s ELSE SetWebState(s, [layouts |-> <<>>, settled |-> {}, styled |-> {}, touched |-> {}, laids |-> <<>>])
+WebUnstyled(s) == IF WebState(s).layouts = <<>> /\ WebState(s).styled = {} THEN s ELSE SetWebState(s, [layouts |-> <<>>, settled |-> {}, styled |-> {}, touched |-> {}])
 WebUnplaced(s) == IF WebState(s).layouts = <<>> /\ WebState(s).styled = {} THEN s ELSE WebUnsized(SetWebState(s, [layouts |-> <<>>, settled |-> {}]))
 WebUnsized(s) ==
   LET state == WebState(s)
@@ -51063,12 +51115,24 @@ WebUnsized(s) ==
   IN IF state.isStyling \/ left = state.styled THEN s ELSE SetWebState(s, [styled |-> left])
 WebRestyled(before, after, element) ==
   LET was == WebState(before) IN
-  IF was.styled = {} \/ was.hasFrames THEN WebUnlaid(after)
+  IF was.styled = {} \/ was.hasFrames THEN WebUnstyled(after)
   ELSE SetWebState(after, [layouts |-> <<>>, settled |-> {}, styled |-> was.styled, laids |-> was.laids, touched |-> was.touched \cup {element}])
 WebRemember(s, v, slots) == SetO(s, v, [O(s, v) EXCEPT !.slots = slots @@ @])
 WebIsUnseen(slots) == "iface" \notin DOMAIN slots \/ "isDispatched" \in DOMAIN slots \/ (IF "iface" \in DOMAIN slots THEN slots.iface \in WebUnseenIfaces ELSE TRUE)
 WebIsMover(slots) == slots.iface \in {"Animation", "CSSAnimation", "CSSTransition", "KeyframeEffect", "DocumentTimeline", "ScrollTimeline", "ViewTimeline", "PointerTimeline"}
-WebSetSlots(s, v, slots) == LET o == O(s, v) IN SetO(IF WebIsUnseen(o.slots) THEN s ELSE IF WebIsMover(o.slots) THEN WebUnplaced(s) ELSE WebUnlaid(s), v, [o EXCEPT !.slots = slots @@ @])
+WebIsSheeter(s, node) == IF node = Null THEN FALSE ELSE LET slots == O(s, node).slots IN slots.iface \in WebSheeters \/ "shadow" \in DOMAIN slots
+WebHoldsSheeter(s, node, root) == IF node = Null THEN FALSE ELSE IF WebIsSheeter(s, node) THEN TRUE ELSE WebHoldsSheeter(s, WebFollowing(s, node, root), root)
+WebSparesSheets(s, node, was, slots) ==
+  LET kinds == WebAncestors[was.iface]
+      isMoved == "parent" \in DOMAIN slots
+  IN CASE "shadow" \in DOMAIN slots \/ was.iface \in WebSheeters -> FALSE
+       [] "Element" \in kinds \/ was.iface = "DocumentFragment" -> ~isMoved \/ ~WebHoldsSheeter(s, node, node)
+       [] "CharacterData" \in kinds -> ~WebIsSheeter(s, was.parent) /\ (IF isMoved THEN ~WebIsSheeter(s, slots.parent) ELSE TRUE)
+       [] OTHER -> FALSE
+WebSetSlots(s, v, slots) ==
+  LET o == O(s, v)
+      Left == IF WebState(s).laids = <<>> THEN WebUnlaid(s) ELSE IF WebSparesSheets(s, v, o.slots, slots) THEN WebUnstyled(s) ELSE WebUnlaid(s)
+  IN SetO(IF WebIsUnseen(o.slots) THEN s ELSE IF WebIsMover(o.slots) THEN WebUnplaced(s) ELSE Left, v, [o EXCEPT !.slots = slots @@ @])
 WebPageCell(s, id) == Obj(s.realms[id].intrinsics["WebAgent"])
 WebPageAt(s, id) == O(s, WebPageCell(s, id)).slots
 SetWebPageAt(s, id, slots) == SetO(WebUnlaid(s), WebPageCell(s, id), [O(s, WebPageCell(s, id)) EXCEPT !.slots = slots @@ @])
@@ -52190,7 +52254,7 @@ WebFloor(s) ==
 WebHold(s, held) == IF WebState(s).floor = Absent THEN s ELSE SetWebState(s, [held |-> held])
 WebCheckpoint(s) ==
   IF WebState(s).depth > 0 \/ WebState(s).isCheckpoint THEN s
-  ELSE LoafSettled(IdbRest(WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE, held |-> Absent, layouts |-> <<>>]))))
+  ELSE LoafSettled(IdbRest(WebNotifyRejected(SetWebState(WebRunJobs(SetWebState(s, [isCheckpoint |-> TRUE])), [isCheckpoint |-> FALSE, held |-> Absent, layouts |-> <<>>, former |-> <<>>]))))
 WebNotifyRejected(s) ==
   LET pages == WebState(s).rejecting
       Of(state, id) ==
@@ -66301,8 +66365,8 @@ CssKeyOf(match, isImportant) ==
       rank == IF match.origin = 0 THEN IF isImportant THEN 6 ELSE 0 ELSE IF isImportant THEN 4 ELSE match.origin
   IN <<rank, Flip(0 - match.depth), match.inline>> \o [i \in DOMAIN match.layer |-> Flip(At(i))] \o <<Flip(1000000)>> \o match.spec \o <<match.near, match.order>>
 CssCandidates(matches, names) ==
-  LET found == ConcatMap(matches, LAMBDA match : [one \in DOMAIN SelectSeq(match.block, LAMBDA d : d.name \in names) |->
-                 LET d == SelectSeq(match.block, LAMBDA d : d.name \in names)[one] IN [d |-> d, base |-> match.base, tree |-> match.tree, names |-> match.names, depth |-> match.depth, order |-> match.order, key |-> CssKeyOf(match, d.important) \o <<one>>, origin |-> IF match.origin = 0 THEN 0 ELSE 2, layer |-> <<match.origin, match.depth, match.inline, match.layer>>]])
+  LET found == ConcatMap(matches, LAMBDA match : LET own == SelectSeq(match.block, LAMBDA d : d.name \in names) IN IF own = <<>> THEN own ELSE [one \in DOMAIN own |->
+                 LET d == own[one] IN [d |-> d, base |-> match.base, tree |-> match.tree, names |-> match.names, depth |-> match.depth, order |-> match.order, key |-> CssKeyOf(match, d.important) \o <<one>>, origin |-> IF match.origin = 0 THEN 0 ELSE 2, layer |-> <<match.origin, match.depth, match.inline, match.layer>>]])
       Insert(acc, one) ==
         LET after == {i \in DOMAIN acc : LexLess(acc[i].key, one.key)}
             at == IF after = {} THEN Len(acc) + 1 ELSE CHOOSE i \in after : \A j \in after : i <= j
@@ -66913,10 +66977,13 @@ CssCustomNames(s, cx, target) ==
       parent == CssParentOf(s, target)
       registered == DOMAIN cx.registered \cup DOMAIN cx.registry
   IN {name \in own \cup registered : WebIsCustomStyle(name) /\ ~CssIsHiddenName(name)} \cup (IF parent = Absent THEN {} ELSE CssCustomNames(s, cx, parent))
+CssRecalled(s, cx) ==
+  LET kept == IF cx.doc \in DOMAIN WebState(s).layouts THEN WebState(s).layouts[cx.doc].cx ELSE Absent
+  IN IF kept = Absent THEN cx ELSE [cx EXCEPT !.known = kept.known]
 CssComputedGet(s, this, name) ==
   LET target == CssStyledOf(s, this)
       given == CssReady(s, target.node)
-      ready == [given EXCEPT !.cx = MotionKnow(given.s, @, target)]
+      ready == [given EXCEPT !.cx = MotionKnow(given.s, CssRecalled(given.s, @), target)]
       got == ViewOf(ready.s, target.node)
       isShort == WebStyles[name].longhands # <<>>
       \* The color of a line that has the text's own goes without saying.
@@ -66935,7 +67002,7 @@ CssComputedGet(s, this, name) ==
 CssComputedList(s, this) ==
   LET target == CssStyledOf(s, this)
       ready == CssReady(s, target.node)
-      cx == MotionKnow(ready.s, ready.cx, target)
+      cx == MotionKnow(ready.s, CssRecalled(ready.s, ready.cx), target)
       custom == SelectSeq(CssSortedNames(CssCustomNames(ready.s, cx, target)), LAMBDA name : CssCustomText(ready.s, cx, target, name) # Absent)
   IN IF CssHasStyle(s, target) THEN CssComputedNames \o custom ELSE <<>>
 CssIsNamed(x) ==
@@ -69016,7 +69083,7 @@ LayoutGap(v, name, base) == LayoutOr(LayoutLength(name, v[name], LayoutOr(base, 
 FlexNumber(text) == StrToNum(text)
 FlexKids(box) ==
   LET Close(run) == IF \A i \in DOMAIN run : LayoutIsAllSpace(run[i]) THEN <<>> ELSE <<[k |-> "block", node |-> Null, v |-> LayoutBare @@ box.v, kids |-> run, flow |-> "flow", display |-> N("anonymous")]>>
-      done == WebFold(LAMBDA acc, kid : IF kid.k = "text" THEN [acc EXCEPT !.run = Append(@, kid)] ELSE [out |-> acc.out \o Close(acc.run) \o <<kid>>, run |-> <<>>], [out |-> <<>>, run |-> <<>>], box.kids)
+      done == WebFold(LAMBDA acc, kid : IF kid.k \in {"text", "break"} THEN [acc EXCEPT !.run = Append(@, kid)] ELSE [out |-> acc.out \o Close(acc.run) \o <<kid>>, run |-> <<>>], [out |-> <<>>, run |-> <<>>], box.kids)
       all == done.out \o Close(done.run)
       Order(kid) == IF kid.node = Null \/ kid.k # "block" THEN 0 ELSE WebParseInteger(kid.v[N("order")]).i
       Insert(acc, kid) == LET k == Cardinality({i \in DOMAIN acc : Order(acc[i]) <= Order(kid)}) IN SubSeq(acc, 1, k) \o <<kid>> \o SubSeq(acc, k + 1, Len(acc))
@@ -69031,6 +69098,9 @@ FlexFree(edges, room) == IF room[1] = Absent THEN Absent ELSE LayoutMax(room[1] 
 FlexAsked(g, item, edges, axis, room) == IF item.node = Null THEN Absent ELSE IF axis = 1 THEN LayoutWide(g, item, N("width"), room[1], FlexExtra(edges)[1], FlexFree(edges, room)) ELSE LayoutSize(item.v, FlexSideNames[axis], room[axis], FlexExtra(edges)[axis])
 FlexClamp(g, item, edges, axis, room, size) == IF item.node = Null THEN LayoutMax(size, 0) ELSE IF axis = 1 THEN LayoutClampWide(g, item, size, room[1], FlexExtra(edges)[1], FlexFree(edges, room)) ELSE LayoutClamp(item.v, size, FlexSideNames[axis], room[axis], FlexExtra(edges)[axis])
 FlexCalced(item, edges, axis, room, size) == IF item.node = Null THEN size ELSE LayoutCalced(item.v, FlexSideNames[axis], size, room[axis], FlexExtra(edges)[axis])
+FlexHasWords(item) == IF item.node = Null THEN FALSE ELSE item.v[N("min-height")] \in LayoutContentWords \/ item.v[N("max-height")] \in LayoutContentWords
+FlexHeld(g, item, edges, axis, room, size, natural) ==
+  IF axis = 2 /\ FlexHasWords(item) THEN LayoutClampTall(item.v, size, natural, room[2], FlexExtra(edges)[2]) ELSE FlexClamp(g, item, edges, axis, room, size)
 FlexTall(g, item, edges, w, room) ==
   IF item.display = N("embedded") THEN LayoutEmbeddedSize(g, item, edges, room[1], room[2]).h
   ELSE LET placed == LayoutPlace(g, [item EXCEPT !.flow = "item"], 0, 0, w, Absent, <<>>, LayoutOr(room[1], 0)) IN placed.bottom - FlexExtra(edges)[2]
@@ -69057,6 +69127,9 @@ FlexWide(g, box, item, edges, room) ==
       size == IF item.display = N("embedded") /\ ~isFilled THEN LayoutEmbeddedSize(g, item, edges, room[1], room[2]).w ELSE IF asked # Absent /\ ~isFilled THEN asked
               ELSE FlexCalced(item, edges, 1, room, IF isFilled THEN free ELSE LayoutMin(LayoutMax(span[1], free), span[2]))
   IN FlexClamp(g, item, edges, 1, room, size)
+FlexAcross(g, box, item, main, room) ==
+  LET isScaled == IF item.box.node = Null THEN FALSE ELSE (item.box.display = N("embedded") \/ AspectOf(item.box) # Absent) /\ AspectIsLoose(item.box, N("width"))
+  IN FlexWide(g, box, IF isScaled THEN AspectWith(item.box, N("height"), main, FlexExtra(item.edges)[2]) ELSE item.box, item.edges, room)
 FlexItem(g, box, item, m, room) ==
   LET edges == LayoutEdges(item.v, LayoutOr(room[1], 0))
       bare == IF item.node = Null THEN [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>] ELSE edges
@@ -69065,26 +69138,36 @@ FlexItem(g, box, item, m, room) ==
       asked == FlexAsked(g, item, bare, m, room)
       given == IF basis \in {N("auto"), N("content")} THEN Absent ELSE IF m = 1 THEN LayoutWide(g, item, N("flex-basis"), room[1], extra[1], FlexFree(bare, room))
                ELSE IF basis = N("stretch") /\ room[2] # Absent THEN LayoutCalced(item.v, N("flex-basis"), LayoutMax(room[2] - extra[2] - FlexSpace(FlexMargins(bare, 2)), 0), room[2], extra[2])
-               ELSE LayoutSize(item.v, N("flex-basis"), room[m], extra[m])
+               ELSE IF FetchStarts(basis, N("stretch(")) THEN LayoutStretched(item.v, N("flex-basis"), room[2], extra[2], 1) ELSE LayoutSize(item.v, N("flex-basis"), room[m], extra[m])
       span == LayoutSpan(g, item)
-      wide == FlexWide(g, box, item, bare, room)
-      natural == IF item.display = N("embedded") THEN IF m = 1 THEN LayoutEmbeddedSize(g, item, bare, room[1], room[2]).w ELSE LayoutEmbeddedSize(g, item, bare, room[1], room[2]).h
+      isPlaced == item.display = N("embedded")
+      Shown(kid) == LET size == LayoutEmbeddedSize(g, kid, bare, room[1], room[2]) IN IF m = 1 THEN size.w ELSE size.h
+      freed == AspectFreed(item, m)
+      hasRatio == ~isPlaced /\ AspectOf(item) # Absent
+      wide == FlexWide(g, box, IF hasRatio /\ m = 2 THEN freed ELSE item, bare, room)
+      \* What a definite cross size gives the main axis.
+      isKnown == hasRatio /\ (m = 1 \/ FlexAsked(g, freed, bare, 1, room) # Absent \/ (room[1] # Absent /\ FlexIsStretched(box, item, bare, 1, room)))
+      crossed == IF ~isKnown THEN Absent ELSE IF m = 2 THEN AspectDown(item.v, AspectOf(item), wide, extra[1], extra[2])
+                 ELSE LET size == AspectCrossed(item, N("height"), 1, room, extra) IN IF size = Absent THEN Absent ELSE AspectWithin(item, size, 1, room, extra)
+      isLoose == IF item.node = Null THEN TRUE ELSE item.v[FlexSideNames[m]] = N("auto")
+      \* The size of the content doesn't depend on the main size that the item asks for, but the ratio can give it.
+      natural == IF crossed # Absent THEN crossed ELSE IF isPlaced THEN Shown(freed) ELSE IF hasRatio /\ m = 2 THEN AspectDown(item.v, AspectOf(item), wide, extra[1], extra[2])
                  ELSE IF m = 1 THEN IF basis = N("auto") THEN FlexCalced(item, bare, 1, room, span[2]) ELSE span[2] ELSE FlexTall(g, item, bare, wide, room)
       \* A main size that comes from the ratio isn't one that the item asks for.
-      isLoose == IF item.node = Null THEN TRUE ELSE item.v[FlexSideNames[m]] = N("auto")
-      base == LET size == IF (basis = N("auto") \/ isLoose) /\ asked # Absent THEN asked ELSE natural IN
+      base == LET size == IF basis = N("auto") /\ asked # Absent /\ ~(isLoose /\ crossed # Absent) THEN asked ELSE natural IN
               IF given # Absent THEN given ELSE IF item.node = Null THEN size ELSE LayoutCalced(item.v, N("flex-basis"), size, room[m], extra[m])
       \* The automatic minimum size (§4.5).
       isAuto == item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[N("min-") \o FlexSideNames[m]] = N("auto") /\ ~LayoutScrollsOn(item.v, m))
-      most == IF item.node = Null THEN Absent ELSE LayoutSize(item.v, N("max-") \o FlexSideNames[m], room[m], extra[m])
-      content == IF item.display = N("embedded") THEN natural ELSE IF m = 1 THEN span[1] ELSE IF AspectOf(item) = Absent THEN natural ELSE FlexTall(g, AspectBare(item), bare, wide, room)
+      most == IF item.node = Null THEN Absent ELSE IF m = 1 THEN LayoutWide(g, item, N("max-width"), room[1], extra[1], FlexFree(bare, room)) ELSE LayoutSize(item.v, N("max-height"), room[2], extra[2])
+      content == IF isPlaced THEN Shown(freed) ELSE IF ~hasRatio THEN IF m = 1 THEN span[1] ELSE natural
+                 ELSE LayoutMax(LayoutOr(crossed, 0), AspectWithin(item, IF m = 1 THEN span[1] ELSE FlexTall(g, AspectBare(item), bare, wide, room), m, room, extra))
       least == IF ~isAuto THEN 0 ELSE LET low == IF asked = Absent \/ isLoose THEN content ELSE LayoutMin(asked, content)
                                             own == IF item.node = Null THEN low ELSE LayoutCalced(item.v, N("min-") \o FlexSideNames[m], low, room[m], extra[m])
                                         IN IF most = Absent THEN own ELSE LayoutMin(own, most)
-      Bound(size) == LayoutMax(FlexClamp(g, item, bare, m, room, size), least)
-  IN [box |-> item, edges |-> bare, base |-> base, least |-> least, hypothetical |-> Bound(base), outer |-> extra[m] + FlexSpace(FlexMargins(bare, m)),
+      Bound(size) == LayoutMax(FlexHeld(g, item, bare, m, room, size, content), least)
+  IN [box |-> item, edges |-> bare, base |-> base, least |-> least, content |-> IF m = 2 /\ FlexHasWords(item) THEN content ELSE 0, hypothetical |-> Bound(base), outer |-> extra[m] + FlexSpace(FlexMargins(bare, m)),
       grow |-> IF item.node = Null THEN PosZero ELSE FlexNumber(item.v[N("flex-grow")]), shrink |-> IF item.node = Null THEN OneNum ELSE FlexNumber(item.v[N("flex-shrink")])]
-FlexBound(g, item, m, room, size) == LayoutMax(FlexClamp(g, item.box, item.edges, m, room, size), item.least)
+FlexBound(g, item, m, room, size) == LayoutMax(FlexHeld(g, item.box, item.edges, m, room, size, item.content), item.least)
 FlexLines(items, isWrapped, size, gap) ==
   LET Step(acc, item) ==
         LET w == item.hypothetical + item.outer IN
@@ -69146,7 +69229,7 @@ LayoutFlex(g, box, x, y, w, h, floats) ==
       gaps == <<LayoutGap(v, N("column-gap"), w), LayoutGap(v, N("row-gap"), h)>>
       room == <<w, h>>
       kids == FlexKids(box)
-      items == [i \in DOMAIN kids.items |-> FlexItem(g, box, IF isRow /\ ~isWrapped THEN AspectHeld(box, LayoutSettled(kids.items[i], w, h), room) ELSE LayoutSettled(kids.items[i], w, h), m, room)] \o <<>>
+      items == [i \in DOMAIN kids.items |-> FlexItem(g, box, IF ~isWrapped THEN AspectHeld(box, LayoutSettled(kids.items[i], w, h), room, c) ELSE LayoutSettled(kids.items[i], w, h), m, room)] \o <<>>
       lines == FlexLines(items, isWrapped, room[m], gaps[m])
       Natural(line) == LayoutSum([i \in DOMAIN line |-> line[i].hypothetical + line[i].outer] \o <<>>) + gaps[m] * (Len(line) - 1)
       extra == LayoutEdges(v, 0)
@@ -69156,9 +69239,11 @@ LayoutFlex(g, box, x, y, w, h, floats) ==
         LET mains == FlexResolve(g, line, m, room, size, gaps[m])
             Each(i) ==
               LET item == line[i]
-                  wide == IF isRow THEN mains[i] ELSE FlexWide(g, box, item.box, item.edges, room)
+                  wide == IF isRow THEN mains[i] ELSE FlexAcross(g, box, item, mains[i], room)
+                  shown == IF isRow /\ item.box.display = N("embedded") THEN AspectWith(item.box, N("width"), wide, FlexExtra(item.edges)[1]) ELSE item.box
                   asked == FlexAsked(g, item.box, item.edges, 2, room)
-                  tall == IF isRow THEN FlexClamp(g, item.box, item.edges, 2, room, IF asked # Absent THEN asked ELSE FlexTall(g, item.box, item.edges, wide, room)) ELSE mains[i]
+                  natural == IF asked = Absent \/ FlexHasWords(item.box) THEN FlexTall(g, shown, item.edges, wide, room) ELSE 0
+                  tall == IF isRow THEN FlexHeld(g, item.box, item.edges, 2, room, IF asked # Absent THEN asked ELSE natural, natural) ELSE mains[i]
                   across == IF isRow THEN tall ELSE wide
                   group == IF ~isRow \/ FlexAuto(FlexMargins(item.edges, c)) # 0 THEN "none" ELSE FlexGroup(box, item.box)
                   placed == LayoutPlace(g, [item.box EXCEPT !.flow = "item"], 0, 0, mains[i], across, <<>>, w)
@@ -69233,12 +69318,16 @@ LayoutFlex(g, box, x, y, w, h, floats) ==
             rect |-> [w |-> w, h |-> IF isRow THEN cross ELSE size, node |-> box.node, aligns |-> <<Toward(1), Toward(2)>>]]
       waits == [i \in DOMAIN kids.loose |-> Wait([kids.loose[i] EXCEPT !.flow = "positioned"])] \o <<>>
   IN LayoutDone(done.frags, done.pending \o waits, floats, y + (IF isRow THEN cross ELSE size), LayoutNoMargin, Based("first"), Based("last"))
+FlexIsWrapping(box) == LayoutIsFlex(box) /\ box.v[N("flex-direction")] \in {N("column"), N("column-reverse")} /\ box.v[N("flex-wrap")] # N("nowrap")
+FlexLeast(g, box, w) ==
+  LET Outer(kid) == LET item == FlexItem(g, box, LayoutSettled(kid, w, Absent), 2, <<w, Absent>>) IN item.hypothetical + item.outer
+  IN WebFold(LAMBDA acc, kid : LayoutMax(acc, Outer(kid)), 0, FlexKids(box).items)
 FlexSpan(g, box) ==
   LET isRow == box.v[N("flex-direction")] \in {N("row"), N("row-reverse")}
       isWrapped == box.v[N("flex-wrap")] # N("nowrap")
       gap == LayoutGap(box.v, N("column-gap"), 0)
       items == FlexKids(box).items
-      spans == [i \in DOMAIN items |-> LayoutOuterSpan(g, items[i])] \o <<>>
+      spans == [i \in DOMAIN items |-> LayoutOuterSpan(g, LayoutSettled(items[i], Absent, g.inward))] \o <<>>
       gaps == gap * LayoutMax(Len(items) - 1, 0)
       Most(k) == WebFold(LAMBDA acc, span : LayoutMax(acc, span[k]), 0, spans)
       Whole(k) == LayoutSum([i \in DOMAIN spans |-> spans[i][k]] \o <<>>) + gaps
@@ -69249,8 +69338,14 @@ FlexSpan(g, box) ==
       limit == LayoutSize(box.v, N("max-height"), Absent, extra)
       tall == IF asked = Absent THEN limit ELSE IF limit = Absent THEN asked ELSE LayoutMin(asked, limit)
       Across(room) ==
-        LET lines == FlexLines([i \in DOMAIN items |-> FlexItem(g, box, items[i], 2, <<room, tall>>)] \o <<>>, TRUE, tall, LayoutGap(box.v, N("row-gap"), tall))
-            Wide(line) == WebFold(LAMBDA acc, item : LayoutMax(acc, FlexWide(g, box, item.box, item.edges, <<room, tall>>) + FlexExtra(item.edges)[1] + FlexSpace(FlexMargins(item.edges, 1))), 0, line)
+        LET below == LayoutGap(box.v, N("row-gap"), tall)
+            lines == FlexLines([i \in DOMAIN items |-> FlexItem(g, box, items[i], 2, <<room, tall>>)] \o <<>>, TRUE, tall, below)
+            Natural(line) == LayoutSum([i \in DOMAIN line |-> line[i].hypothetical + line[i].outer] \o <<>>) + below * (Len(line) - 1)
+            size == IF asked # Absent THEN tall ELSE LayoutMin(tall, WebFold(LAMBDA acc, line : LayoutMax(acc, Natural(line)), 0, lines))
+            Wide(line) ==
+              LET mains == FlexResolve(g, line, 2, <<room, tall>>, size, below)
+                  Each(i) == FlexAcross(g, box, line[i], mains[i], <<room, tall>>) + FlexExtra(line[i].edges)[1] + FlexSpace(FlexMargins(line[i].edges, 1))
+              IN WebFold(LAMBDA acc, i : LayoutMax(acc, Each(i)), 0, [i \in DOMAIN line |-> i] \o <<>>)
         IN LayoutSum([i \in DOMAIN lines |-> Wide(lines[i])] \o <<>>) + gap * LayoutMax(Len(lines) - 1, 0)
   IN IF ~isRow THEN IF isWrapped /\ tall # Absent THEN <<Across(0), Across(Absent)>> ELSE <<Most(1), Most(2)>> ELSE <<IF isWrapped THEN Most(1) ELSE Whole(1), Whole(2)>>
 LayoutIsGrid(box) == box.display \in {N("grid"), N("inline-grid")}
@@ -69986,6 +70081,40 @@ ModeStartsLow(box, item, axis) ==
   IN ((IF axis = 1 THEN way.a ELSE way.b) = 1) = (~isInline \/ item.v[N("direction")] = N("ltr"))
 ModeUnder(box, low, high) == IF LayoutFont(box.v).up # "none" THEN low + (high - low) \div 2 ELSE IF box.v[N("writing-mode")] = N("vertical-lr") THEN low ELSE high
 ModeReach(g, frags, node, box) == LET way == ModeOut(g.mode) IN IF way = ModeStraight THEN LayoutReach(g, frags, node, box) ELSE ModeBounds(ModeBack(way), LayoutReach(g, ModeFrags(way, frags), node, ModeBounds(way, box)))
+PickIsList(s, node) == IF WebIsHtml(s, node, {N("select")}) THEN WebDisplaySize(s, node) # NumFromInt(1) ELSE FALSE
+PickArrow(g, node) == IF ~WebIsHtml(g.s, node, {N("select")}) THEN 0 ELSE IF CssComputed(g.s, g.cx, LayoutTarget(node), N("appearance")) = N("none") THEN 0 ELSE 16 * 64
+PickIsFree(g, node) == CssComputed(g.s, g.cx, LayoutTarget(node), N("field-sizing")) = N("content")
+PickWide(g, node, font) ==
+  LET shown == IF PickIsFree(g, node) THEN WebSelected(g.s, node) ELSE WebOptions(g.s, node)
+      Wide(option) ==
+        LET label == WebAttrOr(g.s, option, N("label"), <<>>)
+            text == (IF WebIsGrouped(g.s, O(g.s, option).slots.parent, node) THEN <<32, 32, 32, 32>> ELSE <<>>) \o (IF label = <<>> THEN WebOptionText(g.s, option) ELSE label)
+        IN FontRunWidth(font, text, 1, Len(text) + 1)
+      wide == WebFold(LAMBDA acc, option : LayoutMax(acc, Wide(option)), 0, shown)
+  IN ((wide + 63) \div 64) * 64 + PickArrow(g, node)
+PickTall(g, box) ==
+  LET own == LayoutHeldSize(box, 2)
+      font == LayoutFont(box.v)
+      tallest == IF own = Absent THEN PickTallest(g, 0, box.kids) ELSE 0
+  IN IF own # Absent /\ box.v[N("contain-intrinsic-height")] # N("none") THEN own ELSE IF own = Absent /\ PickIsFree(g, box.node) THEN Absent ELSE box.rows * (IF tallest = 0 THEN font.ascent + font.descent ELSE tallest)
+PickTallest(g, tallest, kids) ==
+  LET Tall(acc, kid) ==
+        IF kid.k # "block" THEN acc ELSE IF (IF kid.node = Null THEN FALSE ELSE WebIsHtml(g.s, kid.node, {N("optgroup")})) THEN PickTallest(g, acc, kid.kids)
+        ELSE LayoutMax(acc, LayoutAlone(g, kid, LayoutLimit, Absent).h)
+  IN WebFold(Tall, tallest, kids)
+FieldIsFree(g, node) ==
+  LET isArea == WebIsHtml(g.s, node, {N("textarea")})
+      isLine == IF isArea \/ ~WebIsHtml(g.s, node, {N("input")}) THEN FALSE ELSE WebInputType(g.s, node) \in LayoutSizedTypes \cup {N("number")}
+  IN IF isArea \/ isLine THEN PickIsFree(g, node) ELSE FALSE
+FieldBox(g, kid) ==
+  LET node == kid.node
+      isHint == WebIsPlaceholder(g.s, node)
+      units == IF isHint THEN WebAttrOf(g.s, node, N("placeholder")) ELSE WebTextOf(g.s, node)
+      v == (IF isHint THEN N("font-size") :> CssComputed(g.s, g.cx, [node |-> node, pseudo |-> N("::placeholder")], N("font-size")) ELSE <<>>)
+           @@ (IF WebIsHtml(g.s, node, {N("input")}) THEN (N("white-space-collapse") :> N("preserve")) @@ (N("text-wrap-mode") :> N("nowrap")) ELSE <<>>) @@ LayoutBare @@ kid.v
+  IN [k |-> "block", node |-> Null, v |-> v, flow |-> "flow", display |-> N("anonymous"),
+      kids |-> IF units = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, start |-> 1, units |-> units]>>]
+FieldTall(g, kid, w) == LayoutMax(LayoutFont(kid.v).line, LayoutPlace(g, FieldBox(g, kid), 0, 0, w, Absent, <<>>, w).bottom)
 AspectRead(text) ==
   LET ts == CssNoSpace(CssTokensOf(text))
       sides == SelectSeq(ts, LAMBDA one : one.t = "number")
@@ -70021,22 +70150,32 @@ AspectClamp(g, box, size, base, extra, least, given) ==
       held == IF most = Absent THEN bound ELSE LayoutMin(bound, most)
   IN LayoutMax(LayoutMax(held, low), floor)
 AspectIsOpen(box) == LET text == box.v[N("height")] IN AspectIsLoose(box, N("height")) \/ FetchFind(text, <<37>>, 1) # 0
-AspectBare(box) ==
-  LET names == {N("height"), N("min-height"), N("max-height")}
-  IN [box EXCEPT !.v = (N("aspect-ratio") :> N("auto")) @@ (N("height") :> N("auto")) @@ (N("min-height") :> N("0px")) @@ (N("max-height") :> N("none")) @@ LayoutUncalced(box.v, names) @@ @]
+AspectFreed(box, axis) ==
+  LET side == FlexSideNames[axis]
+      names == {side, N("min-") \o side, N("max-") \o side}
+  IN [box EXCEPT !.v = (side :> N("auto")) @@ ((N("min-") \o side) :> N("0px")) @@ ((N("max-") \o side) :> N("none")) @@ LayoutUncalced(box.v, names) @@ @]
+AspectBare(box) == [AspectFreed(box, 2) EXCEPT !.v[N("aspect-ratio")] = N("auto")]
 AspectPlace(g, box, x, y, w, floats, room) ==
   LET extra == FlexExtra(LayoutEdges(box.v, room))
       sent == AspectDown(box.v, AspectOf(box), w, extra[1], extra[2])
       isFloored == box.v[N("min-height")] = N("auto") /\ ~LayoutScrollsOn(box.v, 2)
-      natural == IF isFloored THEN LayoutPlace(g, AspectBare(box), x, y, w, Absent, floats, room).bottom - y - extra[2] ELSE 0
+      natural == IF isFloored /\ FlexIsWrapping(box) THEN FlexLeast(g, box, w) ELSE IF isFloored THEN LayoutPlace(g, AspectBare(box), x, y, w, Absent, floats, room).bottom - y - extra[2] ELSE 0
   IN LayoutPlace(g, box, x, y, w, LayoutClampTall(box.v, LayoutMax(sent, natural), sent, Absent, extra[2]), floats, room)
 AspectWith(box, name, size, extra) ==
   [box EXCEPT !.v = (name :> CssNumberText(LayoutNum(IF box.v[N("box-sizing")] = N("border-box") THEN size + extra ELSE size)) \o N("px")) @@ LayoutUncalced(box.v, {name}) @@ @]
-AspectHeld(box, item, room) ==
+AspectHeld(box, item, room, cross) ==
   LET edges == LayoutEdges(item.v, LayoutOr(room[1], 0))
-      extra == FlexExtra(edges)[2]
-  IN IF room[2] = Absent \/ AspectOf(item) = Absent THEN item ELSE IF item.v[N("width")] # N("auto") \/ ~FlexIsStretched(box, item, edges, 2, room) THEN item
-     ELSE AspectWith(item, N("height"), LayoutMax(room[2] - extra - FlexSpace(FlexMargins(edges, 2)), 0), extra)
+      extra == FlexExtra(edges)[cross]
+      isScaled == item.display = N("embedded") \/ (cross = 2 /\ AspectOf(item) # Absent)
+  IN IF room[cross] = Absent \/ ~isScaled THEN item ELSE IF ~FlexIsStretched(box, item, edges, cross, room) THEN item
+     ELSE AspectWith(item, FlexSideNames[cross], LayoutMax(room[cross] - extra - FlexSpace(FlexMargins(edges, cross)), 0), extra)
+AspectCrossed(item, name, m, room, extra) ==
+  IF m = 1 THEN AspectWide(item, name, room[1], extra[1])
+  ELSE LET size == LayoutSize(item.v, name, room[1], extra[1]) IN IF size = Absent THEN Absent ELSE AspectDown(item.v, AspectOf(item), size, extra[1], extra[2])
+AspectWithin(item, size, m, room, extra) ==
+  LET most == AspectCrossed(item, N("max-") \o FlexSideNames[3 - m], m, room, extra)
+      least == AspectCrossed(item, N("min-") \o FlexSideNames[3 - m], m, room, extra)
+  IN LayoutMax(IF most = Absent THEN size ELSE LayoutMin(size, most), LayoutOr(least, 0))
 AspectPinned(holder, box, wide, tall) ==
   LET settled == [LayoutSettled([box EXCEPT !.flow = "item"], wide, tall) EXCEPT !.flow = box.flow]
       edges == LayoutEdges(box.v, wide)
@@ -70219,6 +70358,16 @@ LayoutShownAs(s, cx, target, values) ==
      ELSE IF ~WebIsHtml(s, target.node, {N("legend")}) \/ ~LayoutIsTitle(values) \/ holder = Null THEN display
      ELSE IF ~WebIsHtml(s, holder, {N("fieldset")}) THEN display
      ELSE IF before[1] # target.node THEN display ELSE CASE block = N("block") -> N("flow-root") [] block = N("list-item") -> N("flow-root list-item") [] OTHER -> block
+RecallWay(cx, matches) ==
+  LET marks == {N("attr("), N("sibling-"), N("random"), N("if("), N("inherit("), N("ident("), N("env(")}
+      Texts(d) == <<d.value>> \o (IF d.from = Absent THEN <<>> ELSE <<d.from.value>>)
+      texts == ConcatMap(matches, LAMBDA match : ConcatMap(match.block, LAMBDA d : IF "asker" \in DOMAIN d THEN <<N("attr(")>> ELSE SelectSeq(Texts(d), LAMBDA text : FetchFind(text, <<40>>, 1) # 0)))
+      isNamed == \E i \in DOMAIN texts : FetchFind(texts[i], N("--"), 1) # 0
+      hasFunctions == \E tree \in DOMAIN cx.laid : \E i \in DOMAIN cx.laid[tree].facts : cx.laid[tree].facts[i].k = "function"
+  IN IF (\E i \in DOMAIN texts : LET text == WebLower(texts[i]) IN \E mark \in marks : FetchFind(text, mark, 1) # 0) \/ (isNamed /\ hasFunctions) THEN "never" ELSE IF isNamed THEN "whole" ELSE "values"
+RecallFormer(s, cx, base) ==
+  LET past == IF cx.doc \in DOMAIN WebState(s).former THEN WebState(s).former[cx.doc] ELSE Absent
+  IN IF past = Absent THEN Absent ELSE IF ~cx.isSized /\ ~past.hasFonts /\ past.laid = cx.laid /\ past.view = cx.view /\ past.icb = cx.icb /\ past.registered = cx.registered /\ past.registry = cx.registry /\ past.base = base THEN past ELSE Absent
 LayoutKnown(s, cx, target) ==
   LET matches == CssMatchesFor(s, cx, target)
       moves == IF cx.moves = Absent THEN <<>> ELSE MotionMovesOn(cx.moves.from, target)
@@ -70230,7 +70379,17 @@ LayoutKnown(s, cx, target) ==
       isGate == GateIsStyled(s, target)
       IsOpen(name) == isGate \/ name \in declared \/ (name \in {N("position"), N("display"), N("float")} /\ CssIsTop(s, target)) \/ name \in LayoutTangled \/ (WebStyles[name].group # <<>> /\ WebStyles[name].group \in groups) \/ (IF name \in DOMAIN LayoutPairs THEN LayoutPairs[name] \in declared ELSE FALSE)
       Value(name) == IF IsOpen(name) THEN CssComputed(s, matched, target, name) ELSE IF WebStyles[name].isInherited /\ above # Absent THEN above.values[name] ELSE cx.initial[name]
-      values == WebFold(LAMBDA acc, name : (name :> Value(name)) @@ acc, <<>>, cx.names)
+      isTop == CssIsTop(s, target)
+      old == IF target \in DOMAIN cx.former /\ target.pseudo \in RecallPseudos THEN cx.former[target] ELSE Absent
+      upper == IF parent = Absent THEN "whole" ELSE above.kept
+      top == CssRootOf(cx, s)
+      isSame == IF old = Absent \/ isGate \/ moves # <<>> \/ upper = "none" THEN FALSE
+                ELSE /\ old.moves = <<>> /\ old.way # "never" /\ old.isTop = isTop /\ old.matches = matches
+                     /\ (upper = "whole" \/ (old.way = "values" /\ above.values[N("display")] # N("contents")))
+                     /\ (parent = Absent \/ (IF top \in DOMAIN cx.known THEN cx.known[top].kept # "none" ELSE FALSE))
+      values == IF isSame THEN old.values ELSE WebFold(LAMBDA acc, name : (name :> Value(name)) @@ acc, <<>>, cx.names)
+      recalled == [isTop |-> isTop, way |-> IF isSame THEN old.way ELSE RecallWay(cx, matches),
+                   kept |-> IF isSame /\ upper = "whole" THEN "whole" ELSE IF isSame \/ (IF old = Absent THEN FALSE ELSE old.values = values) THEN "values" ELSE "none"]
       zoom == LET own == LayoutZoomOf(values[N("zoom")]) IN IF above = Absent THEN own ELSE NumMul(own, above.used[N("-zoom")])
       \* The parts of a table have its mode, and upright text runs to the right (CSS Writing Modes 4 §3.2 and §5.1).
       isPart == values[N("display")] \in (TableParts \ {N("table-cell"), N("table-caption")}) \cup {N("contents")}
@@ -70240,7 +70399,7 @@ LayoutKnown(s, cx, target) ==
       fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN N("-display") :> CssSpecifiedWord(s, matched, target, N("display")) ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
+  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ used, order |-> cx.count])) @@ @, !.count = @ + 1]
 LayoutZoomOf(text) ==
   LET first == CssTokensOf(text)[1]
       n == StrToNum(first.raw)
@@ -70273,6 +70432,7 @@ LayoutShadows(s, node, acc) ==
 LayoutCanContain(s, node, display) ==
   LET isReplaced == ShapeIsOuter(s, node) \/ (WebIsHtml(s, node, LayoutEmbedded) /\ ~EmbedIsPlain(s, node)) IN
   display \notin TableParts \cup RubyInner \cup {N("table"), N("inline-table"), N("contents"), N("ruby"), N("inline list-item")} /\ (display # N("inline") \/ isReplaced) /\ (ShapeLocal(s, node) = <<>> \/ ShapeIsOuter(s, node))
+LayoutIsTold(s, node) == ImageIsText(s, node) \/ LayoutIsUnsummed(s, node) \/ (IF WebIsHtml(s, node, {N("option"), N("optgroup")}) THEN WebHasAttr(s, node, N("label")) ELSE FALSE)
 LayoutStyles(s, cx, node) ==
   LET target == [node |-> node, pseudo |-> <<>>]
       styled == LayoutKnown(s, cx, target)
@@ -70284,7 +70444,7 @@ LayoutStyles(s, cx, node) ==
       Marked(acc, name) ==
         LET one == [node |-> node, pseudo |-> name] IN
         IF (name \notin acc.pseudos /\ ~WebIsHtml(s, node, {N("q")})) THEN acc ELSE IF CssMatchesFor(s, acc, one) = <<>> THEN acc ELSE Listed(LayoutKnown(s, acc, one), one)
-      backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE Listed(own, target)
+      backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE IF LayoutIsTold(s, node) THEN LayoutKnown(s, own, TallyMarkOf(target)) ELSE Listed(own, target)
       begun == Marked(Marked(Marked(backed, N("::first-line")), N("::first-letter")), N("::before"))
       slotted == IF ~WebIsHtml(s, node, {N("details")}) THEN begun ELSE IF WebShadowOf(s, node) # Null THEN begun ELSE LayoutKnown(s, begun, [node |-> node, pseudo |-> DetailsContent])
       done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), slotted, kids)
@@ -70303,11 +70463,12 @@ LayoutReady(s, root, sizes) ==
       top == [node |-> root, pseudo |-> <<>>]
       base == WebBaseUrl(ready.s, ready.cx.doc)
       bare == [ready.cx EXCEPT !.known = top :> [matches |-> <<>>, values |-> <<>>, moves |-> <<>>]]
-      initial == WebFold(LAMBDA acc, name : (name :> CssComputedText(ready.s, bare, top, name, CssInitialOf(name), base)) @@ acc, <<>>, names)
+      past == IF hasFonts THEN Absent ELSE RecallFormer(ready.s, ready.cx, base)
+      initial == IF past # Absent THEN past.initial ELSE WebFold(LAMBDA acc, name : (name :> CssComputedText(ready.s, bare, top, name, CssInitialOf(name), base)) @@ acc, <<>>, names)
       laid == ready.cx.laid
       pseudos == UNION {{laid[tree].entries[i].pseudo : i \in DOMAIN laid[tree].entries} : tree \in DOMAIN laid}
-      cx == ready.cx @@ [names |-> names, initial |-> initial, count |-> 0, pseudos |-> pseudos, open |-> {}, skippers |-> <<>>, sizers |-> <<>>, hasFonts |-> hasFonts]
-  IN [s |-> ready.s, cx |-> LayoutStyles(ready.s, cx, root)]
+      cx == ready.cx @@ [names |-> names, initial |-> initial, count |-> 0, pseudos |-> pseudos, open |-> {}, skippers |-> <<>>, sizers |-> <<>>, hasFonts |-> hasFonts, base |-> base, former |-> IF past = Absent THEN <<>> ELSE past.known]
+  IN [s |-> ready.s, cx |-> [LayoutStyles(ready.s, cx, root) EXCEPT !.former = <<>>]]
 LayoutWillChange(v, names) == Range(WebSplit(CssCommaless(v[N("will-change")]), 1, 1, <<>>)) \cap names # {}
 CssCommaless(units) == [i \in DOMAIN units |-> IF units[i] = 44 THEN 32 ELSE units[i]] \o <<>>
 LayoutIsTurned(v) == v[N("transform")] # N("none") \/ v[N("translate")] # N("none") \/ v[N("rotate")] # N("none") \/ v[N("scale")] # N("none") \/ v[N("offset-path")] # N("none")
@@ -70558,6 +70719,9 @@ TableWidths(columns, whole, isFixed, origins) ==
      ELSE IF isFixed /\ autos # {} THEN Weighted(autos, LAMBDA i : 1) ELSE IF fulls # {} THEN Weighted(fulls, LAMBDA i : top[i]) ELSE IF ~isFixed /\ begun # {} THEN Weighted(begun, LAMBDA i : 1) ELSE IF {i \in pixels : top[i] > 0} # {} THEN Weighted(pixels, LAMBDA i : top[i])
      ELSE IF percents # {} THEN Weighted(percents, LAMBDA i : columns[i].percent) ELSE IF ~isFixed /\ origins # {} THEN Weighted(origins, LAMBDA i : 1) ELSE Weighted(DOMAIN columns, LAMBDA i : 1)
 TableCaptionSpan(g, grid) == WebFold(LAMBDA acc, caption : LET span == LayoutOuterSpan(g, [caption EXCEPT !.k = "block"]) IN LayoutMax(acc, span[1]), 0, grid.captions)
+TableIsHeld(g, box) ==
+  LET ups == IF box.node = Null THEN <<>> ELSE Tail(LayoutUps(g.s, box.node)) IN
+  \E i \in DOMAIN ups : LayoutValues(g, ups[i])[N("display")] \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("table-cell")}
 TableSpan(g, box) ==
   LET grid == TableGrid(g, box)
       edges == TableEdges(g, box, grid, 0)
@@ -70568,10 +70732,14 @@ TableSpan(g, box) ==
       spacing == IF grid.count = 0 THEN 0 ELSE TableSpacing(box)[1] * (grid.count + 1)
       low == LayoutSum([i \in DOMAIN columns |-> columns[i].min] \o <<>>) + spacing + shift
       high == LayoutSum([i \in DOMAIN columns |-> columns[i].max] \o <<>>) + spacing + shift
-      \* A percentage column asks for a table wide enough for it, but not in another table's cell.
+      \* A percentage column asks for a table wide enough for it, but not in another table's cell, a flex item or a grid item.
       Ask(acc, one) == IF one.percent = 0 THEN acc ELSE LayoutMax(acc, LayoutMin(TableShare(one.max, 10000, one.percent), LayoutLimit) + spacing + shift)
+      \* The columns without a percentage ask for what makes them fit in the share that the others leave.
+      shares == LayoutSum([i \in DOMAIN columns |-> columns[i].percent] \o <<>>)
+      rest == LayoutSum([i \in DOMAIN columns |-> IF columns[i].percent = 0 THEN columns[i].max ELSE 0] \o <<>>)
+      asking == IF shares = 0 \/ rest = 0 THEN high ELSE IF shares >= 10000 THEN LayoutLimit ELSE LayoutMax(high, LayoutMin(TableShare(rest, 10000, 10000 - shares), LayoutLimit) + spacing + shift)
       caption == TableCaptionSpan(g, grid) - LayoutInset(own, 2) - LayoutInset(own, 4)
-  IN <<LayoutMax(low, caption), LayoutMax(IF "isCelled" \in DOMAIN g THEN high ELSE WebFold(Ask, high, columns), LayoutMax(low, caption))>>
+  IN <<LayoutMax(low, caption), LayoutMax(IF "isCelled" \in DOMAIN g \/ TableIsHeld(g, box) THEN high ELSE WebFold(Ask, asking, columns), LayoutMax(low, caption))>>
 TableLoose(kids) ==
   [i \in DOMAIN kids |->
     LET kid == kids[i]
@@ -70720,20 +70888,25 @@ LayoutOwnEdges(v, base) ==
    border |-> [i \in 1..4 |-> IF v[N("border-") \o LayoutSides[i] \o N("-style")] \in {N("none"), N("hidden")} THEN 0 ELSE LayoutOr(LayoutOfSide(v, N("border-"), LayoutSides[i], N("-width"), 0), 0)] \o <<>>,
    padding |-> [i \in 1..4 |-> LayoutMax(LayoutOr(LayoutOfSide(v, N("padding-"), LayoutSides[i], <<>>, base), 0), 0)] \o <<>>]
 LayoutInset(edges, i) == edges.border[i] + edges.padding[i]
+LayoutStretched(v, name, base, extra, side) ==
+  LET Told(i) == LayoutOr(LayoutOfSide(v, N("margin-"), LayoutSides[i], <<>>, base), 0)
+      length == LayoutLength(name, CssRawText(CssTokensOf(v[name])[1].args), base)
+  IN IF ~FetchStarts(v[name], N("stretch(")) /\ ~FetchStarts(v[name], N("fit-content(")) THEN Absent ELSE IF length = Absent THEN Absent ELSE LayoutMax(length - Told(side) - Told(((side + 1) % 4) + 1) - extra, 0)
 LayoutSize(v, name, base, extra) ==
   LET size == LayoutLength(name, v[name], base)
       isAny == v[name] = N("any") \/ (name \in {N("min-width"), N("min-height")} /\ v[name] = N("auto") /\ name \in DOMAIN v[N("-calcs")])
-      asked == IF size = Absent THEN IF isAny THEN 0 ELSE Absent ELSE IF v[N("box-sizing")] = N("border-box") THEN LayoutMax(size - extra, 0) ELSE LayoutMax(size, 0)
+      asked == IF size = Absent THEN IF isAny THEN 0 ELSE LayoutStretched(v, name, base, extra, IF name \in {N("height"), N("min-height"), N("max-height")} THEN 1 ELSE 2) ELSE IF v[N("box-sizing")] = N("border-box") THEN LayoutMax(size - extra, 0) ELSE LayoutMax(size, 0)
   IN IF asked = Absent THEN Absent ELSE LayoutCalced(v, name, asked, base, extra)
 LayoutClamp(v, size, side, base, extra) ==
   LET most == LayoutSize(v, N("max-") \o side, base, extra)
       least == LayoutSize(v, N("min-") \o side, base, extra)
       high == IF most = Absent THEN size ELSE LayoutMin(size, most)
   IN IF least = Absent THEN high ELSE LayoutMax(high, least)
-LayoutClampTall(v, size, natural, base, extra) ==
+LayoutClampTall(v, size, natural, base, extra) == LayoutClampTo(v, size, N("height"), natural, base, extra)
+LayoutClampTo(v, size, side, natural, base, extra) ==
   LET Limit(name) == IF v[name] \in LayoutContentWords THEN LayoutCalced(v, name, natural, base, extra) ELSE LayoutSize(v, name, base, extra)
-      most == Limit(N("max-height"))
-      least == Limit(N("min-height"))
+      most == Limit(N("max-") \o side)
+      least == Limit(N("min-") \o side)
       high == IF most = Absent THEN size ELSE LayoutMin(size, most)
   IN IF least = Absent THEN high ELSE LayoutMax(high, least)
 LayoutFont(v) ==
@@ -70795,7 +70968,7 @@ LayoutBoxes(g, node, up) ==
       marker == IF TallyIsInside(v) THEN TallyMark(g, node) ELSE <<>>
       isFolding == IF WebIsHtml(g.s, node, {N("details")}) THEN WebShadowOf(g.s, node) = Null ELSE FALSE
       Boxes(kid) == IF kid \in g.tops THEN <<>> ELSE LayoutBoxes(g, kid, v)
-      raw == IF node \in g.cx.open THEN <<>> ELSE marker \o LayoutGenerated(g, node, N("::before")) \o (IF isFolding THEN LayoutFolded(g, node, v, Boxes) ELSE IF ImageIsText(g.s, node) THEN <<[k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, start |-> 1, units |-> WebAttrOf(g.s, node, N("alt"))]>> ELSE ConcatMap(LayoutKids(g.s, node), Boxes)) \o LayoutGenerated(g, node, N("::after"))
+      raw == IF node \in g.cx.open THEN <<>> ELSE marker \o LayoutGenerated(g, node, N("::before")) \o (IF isFolding THEN LayoutFolded(g, node, v, Boxes) ELSE IF ImageIsText(g.s, node) THEN <<[k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, start |-> 1, units |-> WebAttrOf(g.s, node, N("alt"))]>> ELSE PickBoxes(g, node, v, Boxes)) \o LayoutGenerated(g, node, N("::after"))
   IN IF WebIs(g.s, node, "Text") THEN IF text = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> node, v |-> up, start |-> 1, units |-> text]>> ELSE IF WebIs(g.s, node, "Element") THEN LayoutBoxesOf(g, node, v, IF up = Absent THEN g.mode ELSE up[N("writing-mode")], raw) ELSE <<>>
 LayoutBoxesOf(g, node, given, space, raw) ==
   LET isElement == node.type # "pseudo"
@@ -70817,7 +70990,7 @@ LayoutBoxesOf(g, node, given, space, raw) ==
         ELSE IF box.k \in {"block", "atom", "part"} THEN ModeSeen(box, way) ELSE box
       flow == LayoutFlow(v)
       marker == IF display \notin LayoutListForms \/ TallyIsInside(v) THEN <<>> ELSE LET mark == TallyMark(g, node) IN IF mark = <<>> THEN <<>> ELSE [mark |-> mark[1]]
-      Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(kids, v), flow |-> flow, display |-> display] @@ marker @@ (IF isTick THEN [held |-> LET side == LayoutUnits(NumMul(NumFromInt(13), v[N("-zoom")])) IN <<side, side>>] ELSE <<>>)
+      Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(kids, v), flow |-> flow, display |-> display] @@ marker @@ (IF isTick THEN [held |-> LET side == LayoutUnits(NumMul(NumFromInt(13), v[N("-zoom")])) IN <<side, side>>] ELSE <<>>) @@ (IF ~isElement THEN <<>> ELSE IF PickIsList(g.s, node) THEN [rows |-> NumToInt(WebDisplaySize(g.s, node))] ELSE <<>>)
       Part(inside) == <<[Made("part") EXCEPT !.kids = inside]>>
       plain == LayoutPlainBoxes(g, node, v, held, kids, isElement, isEmbedded, Made, Part)
       boxes == IF ~isElement \/ g.cx.pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN plain ELSE [i \in DOMAIN plain |-> LetterFitted(g, node, plain[i])] \o <<>>
@@ -70873,14 +71046,17 @@ LayoutIsHollow(g, box, base) ==
       flowing == SelectSeq(box.kids, LAMBDA kid : ~LayoutIsLoose(kid))
       hasNoSize == box.node = Null \/ (AspectOf(box) = Absent /\ N("height") \notin DOMAIN box.v[N("-calcs")] /\ LayoutOr(LayoutLength(N("height"), box.v[N("height")], Absent), 0) = 0 /\ LayoutOr(LayoutLength(N("min-height"), box.v[N("min-height")], Absent), 0) = 0
                                        /\ LayoutInset(edges, 1) = 0 /\ LayoutInset(edges, 3) = 0)
-  IN LayoutIsOpenBox(g, box) /\ box.node # g.root /\ "mark" \notin DOMAIN box /\ hasNoSize /\ \A i \in DOMAIN flowing : IF LayoutIsBlock(flowing[i]) THEN LayoutIsHollow(g, flowing[i], base) ELSE ~LayoutIsSolid(flowing[i], base)
+  IN LayoutIsOpenBox(g, box) /\ box.node # g.root /\ "mark" \notin DOMAIN box /\ hasNoSize /\ \A i \in DOMAIN flowing : IF LayoutIsBlock(flowing[i]) THEN LayoutIsHollowIn(g, box, flowing[i], base) ELSE ~LayoutIsSolid(flowing[i], base)
+LayoutIsHollowIn(g, box, kid, base) ==
+  LET isFilling == IF box.node = Null \/ ~LayoutReaches(kid) THEN FALSE ELSE (kid.v[N("height")] = N("stretch") \/ kid.v[N("min-height")] = N("stretch")) /\ LayoutOr(LayoutLength(N("height"), box.v[N("height")], Absent), 0) # 0
+  IN ~isFilling /\ LayoutIsHollow(g, kid, base)
 LayoutLead(g, box, base) ==
   LET edges == LayoutEdges(box.v, base)
       own == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[1], 0))
       Under(acc, kid) ==
         IF acc.isDone \/ LayoutIsLoose(kid) THEN acc ELSE IF ~LayoutIsBlock(kid) THEN [acc EXCEPT !.isDone = LayoutIsSolid(kid, base)]
         ELSE IF kid.v[N("clear")] # N("none") /\ kid.node # Null THEN [acc EXCEPT !.isDone = TRUE]
-        ELSE IF LayoutIsHollow(g, kid, base) THEN [acc EXCEPT !.margin = LayoutJoin(@, LayoutThrough(g, kid, base))] ELSE [margin |-> LayoutJoin(acc.margin, LayoutLead(g, kid, base)), isDone |-> TRUE]
+        ELSE IF LayoutIsHollowIn(g, box, kid, base) THEN [acc EXCEPT !.margin = LayoutJoin(@, LayoutThrough(g, kid, base))] ELSE [margin |-> LayoutJoin(acc.margin, LayoutLead(g, kid, base)), isDone |-> TRUE]
   IN IF LayoutIsOpenTop(g, box, edges) THEN WebFold(Under, [margin |-> own, isDone |-> FALSE], box.kids).margin ELSE own
 LayoutIsOpenTop(g, box, edges) == LayoutIsOpenBox(g, box) /\ box.node # g.root /\ (box.node = Null \/ LayoutInset(edges, 1) = 0)
 LayoutThrough(g, box, base) ==
@@ -71023,7 +71199,7 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       \* What a fieldset's legend needs beyond the border that it's in.
       spill == IF legend = 0 THEN 0 ELSE LayoutMax(titled.h - plain.border[1], 0)
       edges == IF spill = 0 THEN plain ELSE [plain EXCEPT !.border[1] = @ + spill]
-      alone == IF given = Absent THEN LayoutHeldSize(box, 2) ELSE Absent
+      alone == IF given # Absent THEN Absent ELSE IF "rows" \in DOMAIN box THEN PickTall(g, box) ELSE LayoutHeldSize(box, 2)
       h == IF alone = Absent THEN IF given = Absent THEN given ELSE LayoutMax(given - spill, 0) ELSE LayoutClamp(box.v, alone, N("height"), Absent, LayoutInset(edges, 1) + LayoutInset(edges, 3))
       left == x + LayoutInset(edges, 4)
       top == y + LayoutInset(edges, 1)
@@ -71104,14 +71280,38 @@ LayoutFill(g, box, x, y, w, h, floats, isOpen) ==
   ELSE IF LayoutIsFlex(box) THEN LayoutFlex(g, box, x, y, w, h, floats)
   ELSE IF LayoutIsGrid(box) THEN LayoutGrid(g, box, x, y, w, h, floats)
   ELSE IF LayoutHasLines(box) THEN LayoutLines(g, box, x, y, w, h, floats)
-  ELSE WebFold(LAMBDA acc, kid : LayoutNext(g, box, acc, LayoutSettled(kid, w, h), x, w, h), LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent) @@ [isOpen |-> isOpen], box.kids)
-LayoutSettled(kid, w, h) ==
-  LET Of(name, base) == IF base = Absent \/ kid.flow = "positioned" THEN <<>> ELSE IF FetchFind(kid.v[name], <<37>>, 1) = 0 THEN <<>> ELSE name :> CssNumberText(LayoutNum(LayoutLength(name, kid.v[name], base))) \o N("px")
+  ELSE WebFold(LAMBDA acc, kid : LayoutNext(g, box, acc, LayoutSettled(IF kid.k = "block" /\ LayoutReaches(kid) /\ kid.flow # "positioned" THEN LayoutStretch(kid, w, IF h = Absent THEN g.tall ELSE h, LayoutMutes(g, box, kid, w)) ELSE kid, w, h), x, w, h), LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent) @@ [isOpen |-> isOpen], box.kids)
+LayoutKnownText(name, text, base) ==
+  LET call == WebFirstOf(<<FetchStarts(text, N("stretch(")), FetchStarts(text, N("fit-content("))>>, {TRUE}, 1)
+      Known(length) == CssNumberText(LayoutNum(LayoutLength(name, length, base))) \o N("px")
+      Inner(word) == word \o Known(CssRawText(CssTokensOf(text)[1].args)) \o <<41>>
+  IN CASE call = 1 -> Inner(N("stretch(")) [] call = 2 -> Inner(N("fit-content(")) [] OTHER -> Known(text)
+LayoutSettled(kid, w, h) == LayoutSettledIn(IF kid.k \in {"text", "break"} \/ kid.flow = "positioned" THEN kid ELSE IF LayoutReaches(kid) THEN LayoutStretch(kid, w, h, <<FALSE, FALSE>>) ELSE kid, w, h)
+LayoutReaches(kid) ==
+  IF kid.k \notin {"block", "atom"} \/ kid.node = Null THEN FALSE
+  ELSE kid.v[N("height")] = N("stretch") \/ kid.v[N("min-height")] = N("stretch") \/ kid.v[N("max-height")] = N("stretch")
+       \/ (kid.display = N("embedded") /\ (kid.v[N("width")] = N("stretch") \/ kid.v[N("min-width")] = N("stretch") \/ kid.v[N("max-width")] = N("stretch")))
+LayoutMutes(g, box, kid, w) ==
+  LET edges == LayoutEdges(box.v, w)
+      isIn == LayoutIsBlock(kid) /\ LayoutIsOpenBox(g, box) /\ box.node # g.root
+  IN IF ~isIn THEN <<FALSE, FALSE>> ELSE IF box.node = Null THEN <<TRUE, TRUE>> ELSE <<LayoutInset(edges, 1) = 0, LayoutInset(edges, 3) = 0>>
+LayoutStretch(kid, w, h, mutes) ==
+  LET edges == LayoutEdges(kid.v, LayoutOr(w, 0))
+      Margin(i) == LayoutOr(edges.margin[i], 0)
+      margins == <<Margin(2) + Margin(4), (IF mutes[1] THEN 0 ELSE Margin(1)) + (IF mutes[2] THEN 0 ELSE Margin(3))>>
+      Sized(axis) == LET extra == FlexExtra(edges)[axis] IN CssNumberText(LayoutNum(LayoutMax((IF axis = 1 THEN w ELSE h) - margins[axis] - extra, 0) + (IF kid.v[N("box-sizing")] = N("border-box") THEN extra ELSE 0))) \o N("px")
+      Of(name, axis, default) == IF kid.v[name] # N("stretch") THEN <<>> ELSE name :> IF (IF axis = 1 THEN w ELSE h) = Absent THEN default ELSE Sized(axis)
+      across == IF kid.display # N("embedded") THEN <<>> ELSE Of(N("width"), 1, N("auto")) @@ Of(N("min-width"), 1, N("0px")) @@ Of(N("max-width"), 1, N("none"))
+  IN [kid EXCEPT !.v = across @@ Of(N("height"), 2, N("auto")) @@ Of(N("min-height"), 2, N("0px")) @@ Of(N("max-height"), 2, N("none")) @@ @]
+LayoutSettledIn(kid, w, h) ==
+  LET Of(name, base) == IF base = Absent \/ kid.flow = "positioned" THEN <<>> ELSE IF FetchFind(kid.v[name], <<37>>, 1) = 0 THEN <<>> ELSE name :> LayoutKnownText(name, kid.v[name], base)
+      isTold == \E name \in {N("height"), N("min-height"), N("max-height")} : FetchStarts(kid.v[name], N("stretch("))
+      margins == IF ~isTold THEN <<>> ELSE Of(N("margin-top"), w) @@ Of(N("margin-bottom"), w)
       calcs == kid.v[N("-calcs")]
       Base(name) == IF kid.flow = "positioned" THEN Absent ELSE CASE name \in {N("min-width"), N("max-width")} -> w [] name \in {N("height"), N("min-height"), N("max-height")} -> h [] OTHER -> Absent
       Known(name) == IF Base(name) = Absent THEN calcs[name] ELSE CssSimplified(calcs[name], <<37>> :> <<NumDiv(LayoutNum(Base(name)), NumFromInt(100)), N("px")>>)
       shares == IF calcs = <<>> THEN <<>> ELSE N("-calcs") :> [name \in DOMAIN calcs |-> Known(name)]
-      own == shares @@ Of(N("min-width"), w) @@ Of(N("max-width"), w) @@ Of(N("min-height"), h) @@ Of(N("max-height"), h) @@ Of(N("height"), h)
+      own == shares @@ Of(N("min-width"), w) @@ Of(N("max-width"), w) @@ Of(N("min-height"), h) @@ Of(N("max-height"), h) @@ Of(N("height"), h) @@ margins
   IN IF kid.k \in {"text", "break"} \/ kid.node = Null THEN kid ELSE IF own = <<>> THEN kid ELSE [kid EXCEPT !.v = own @@ @]
 LayoutNext(g, box, acc, kid, x, w, h) ==
   LET edges == LayoutEdges(kid.v, w)
@@ -71166,7 +71366,7 @@ LayoutWide(g, box, name, base, extra, free) ==
   IN CASE isLed -> AspectWide(box, N("height"), base, extra)
        [] box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LayoutSize(box.v, name, base, extra)
        [] word = N("min-content") -> Made(span[1]) [] word = N("max-content") -> Made(span[2])
-       [] isLimited -> Made(Fit(LayoutOr(LayoutLength(name, CssRawText(CssTokensOf(word)[1].args), base), 0)))
+       [] isLimited -> LET room == LayoutStretched(box.v, name, base, extra, 2) IN IF room = Absent THEN Absent ELSE Made(Fit(room))
        [] free = Absent -> Absent [] word = N("stretch") -> Made(free) [] OTHER -> Made(Fit(free))
 LayoutWideOf(g, box, base, extra, free) ==
   LET isButton == IF box.node = Null \/ box.v[N("width")] # N("auto") THEN FALSE ELSE box.node.type = "object" /\ (WebIsHtml(g.s, box.node, {N("button")}) \/ (WebIsHtml(g.s, box.node, {N("input")}) /\ WebInputType(g.s, box.node) \in {N("button"), N("reset"), N("submit")}))
@@ -71214,13 +71414,12 @@ LayoutBlockWidth(g, box, kid, edges, room, h) ==
 LayoutBlockHeight(g, kid, edges, w, base) ==
   LET extra == LayoutInset(edges, 1) + LayoutInset(edges, 3)
       asked == LayoutSize(kid.v, N("height"), QuirkBase(g, kid.v, base), extra)
-      filled == base - extra - LayoutOr(edges.margin[1], 0) - LayoutOr(edges.margin[3], 0)
       free == [kid EXCEPT !.v = (N("height") :> N("auto")) @@ (N("min-height") :> N("0px")) @@ (N("max-height") :> N("none")) @@ LayoutUncalced(kid.v, {N("height"), N("min-height"), N("max-height")}) @@ @]
       natural == FlexTall(g, free, edges, w, <<w, base>>)
       whole == IF kid.v[N("box-sizing")] = N("border-box") THEN w + LayoutInset(edges, 2) + LayoutInset(edges, 4) ELSE w
       told == [kid EXCEPT !.v = (N("width") :> CssNumberText(LayoutNum(whole)) \o N("px")) @@ (N("min-width") :> N("0px")) @@ (N("max-width") :> N("none")) @@ LayoutUncalced(kid.v, {N("width"), N("min-width"), N("max-width")}) @@ @]
   IN IF kid.display = N("embedded") THEN LayoutEmbeddedSize(g, told, edges, w, base).h
-     ELSE IF kid.v[N("height")] = N("stretch") /\ base # Absent THEN LayoutClampTall(kid.v, LayoutCalced(kid.v, N("height"), LayoutMax(filled, 0), base, extra), natural, base, extra) ELSE IF asked = Absent THEN Absent ELSE LayoutClampTall(kid.v, asked, natural, base, extra)
+     ELSE IF asked = Absent THEN Absent ELSE LayoutClampTall(kid.v, asked, natural, base, extra)
 LayoutEmbeddedSize(g, kid, edges, room, base) == IF ModeIsTurned(kid) THEN ModeEmbeddedSize(g, kid, edges, room, base) ELSE LayoutPlainSize(g, kid, edges, room, base)
 LayoutPlainSize(g, kid, edges, room, base) ==
   LET v == kid.v
@@ -71228,7 +71427,7 @@ LayoutPlainSize(g, kid, edges, room, base) ==
       tall == LayoutInset(edges, 1) + LayoutInset(edges, 3)
       w == LayoutSize(v, N("width"), room, wide)
       own == LayoutNatural(g, kid)
-      natural == IF LayoutHeldSize(kid, 1) = Absent THEN own ELSE [w |-> LayoutHeldSize(kid, 1), h |-> IF LayoutHeldSize(kid, 2) = Absent THEN own.h ELSE LayoutHeldSize(kid, 2), isScaled |-> FALSE]
+      natural == IF LayoutHeldSize(kid, 1) = Absent THEN own ELSE [w |-> LayoutHeldSize(kid, 1) + PickArrow(g, kid.node), h |-> IF LayoutHeldSize(kid, 2) = Absent \/ (kid.v[N("contain-intrinsic-height")] = N("none") /\ WebIsHtml(g.s, kid.node, {N("select")})) THEN own.h ELSE LayoutHeldSize(kid, 2), isScaled |-> FALSE]
       hasOwn == natural.isScaled /\ natural.w > 0 /\ natural.h > 0
       told == AspectOf(kid)
       ratio == IF told = Absent THEN Absent ELSE IF told.isAuto /\ hasOwn THEN Absent ELSE told
@@ -71242,9 +71441,10 @@ LayoutPlainSize(g, kid, edges, room, base) ==
       \* An image with a ratio but no size of its own is as wide as its container.
       isFilling == isScaled /\ room # Absent /\ w = Absent /\ h = Absent /\ (ShapeLocal(g.s, kid.node) = N("svg") \/ WebFieldOr(natural, "isFilling", FALSE))
       Wide(size) == LayoutCalced(v, N("width"), size, room, wide)
-      usedWide == LayoutClamp(v, IF isFilling THEN Wide(LayoutMax(0, room - wide - margins)) ELSE IF w # Absent THEN w ELSE Wide(IF h # Absent /\ isScaled THEN Across(LayoutClamp(v, h, N("height"), base, tall)) ELSE natural.w), N("width"), room, wide)
-      high == IF h # Absent THEN h ELSE LayoutCalced(v, N("height"), IF isScaled THEN Down(usedWide) ELSE natural.h, base, tall)
-      usedTall == LayoutClamp(v, high, N("height"), base, tall)
+      Bounded(size) == LayoutClampTo(v, size, N("width"), IF asked # Absent /\ isScaled THEN Across(LayoutClampTall(v, asked, natural.h, base, tall)) ELSE natural.w, room, wide)
+      usedWide == Bounded(IF isFilling THEN Wide(LayoutMax(0, room - wide - margins)) ELSE IF w # Absent THEN w ELSE Wide(IF h # Absent /\ isScaled THEN Across(LayoutClampTall(v, h, natural.h, base, tall)) ELSE natural.w))
+      high == IF h # Absent THEN h ELSE LayoutCalced(v, N("height"), IF isScaled THEN Down(usedWide) ELSE IF FieldIsFree(g, kid.node) THEN FieldTall(g, kid, usedWide) ELSE natural.h, base, tall)
+      usedTall == LayoutClampTall(v, high, IF isScaled /\ w # Absent THEN Down(usedWide) ELSE natural.h, base, tall)
       \* A limit on the height of an image without a width scales its width too (CSS 2 §10.4).
       isPulled == isScaled /\ w = Absent /\ h = Absent /\ usedTall # high
   IN [w |-> IF isPulled THEN LayoutClamp(v, Wide(Across(usedTall)), N("width"), room, wide) ELSE usedWide, h |-> usedTall]
@@ -71260,7 +71460,8 @@ LayoutNatural(g, kid) ==
       Side(name, default) == LET n == WebParseInteger(WebAttrOr(g.s, node, name, <<>>)) IN 64 * (IF n = Absent THEN default ELSE IF n.k # "int" \/ n.i < 0 THEN default ELSE n.i)
       box == SvgBoxOf(g.s, node)
       hasRatio == IF box = Absent THEN FALSE ELSE NumLess(PosZero, box[3]) /\ NumLess(PosZero, box[4]) /\ SvgAspect(g.s, node)[1] # 1
-  IN CASE ShapeLocal(g.s, node) = N("svg") ->
+  IN CASE FieldIsFree(g, node) -> Sized(LayoutMax(LayoutSpan(g, FieldBox(g, kid))[2], 64), font.line, FALSE)
+       [] ShapeLocal(g.s, node) = N("svg") ->
             IF node = g.root THEN Sized(g.view[1], g.view[2], FALSE)
             ELSE IF hasRatio THEN Sized(64 * 300, LayoutUnits(NumDiv(NumMul(NumFromInt(300), box[4]), box[3])), TRUE) ELSE Zoomed(64 * 300, 64 * 150, FALSE)
        [] WebIsHtml(g.s, node, {N("frame")}) -> Sized(0, 0, FALSE)
@@ -71278,9 +71479,15 @@ LayoutNatural(g, kid) ==
        [] WebIsHtml(g.s, node, {N("audio")}) -> Zoomed(64 * 300, 64 * 54, FALSE)
        [] type = N("image") /\ image # Absent -> Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), TRUE)
        [] type \in {N("checkbox"), N("radio")} -> Zoomed(64 * 13, 64 * 13, FALSE)
+       [] WebIsHtml(g.s, node, {N("select")}) -> Sized(PickWide(g, node, font), font.line, FALSE)
        [] type \in LayoutSizedTypes -> LET size == Side(N("size"), 20) \div 64 IN Sized(LayoutCharacters(font, IF size = 0 THEN 20 ELSE size), font.line, FALSE)
        [] OTHER -> Sized(LayoutCharacters(font, 20), font.line, FALSE)
-LayoutSpan(g, box) ==
+LayoutSpan(g, box) == LET span == LayoutSpanOf([g EXCEPT !.inward = LayoutInward(g, box)], box) IN <<span[1], LayoutMax(span[1], span[2])>>
+LayoutInward(g, box) ==
+  LET edges == LayoutEdges(box.v, 0)
+      own == LayoutSize(box.v, N("height"), Absent, LayoutInset(edges, 1) + LayoutInset(edges, 3))
+  IN IF box.node = Null THEN g.inward ELSE IF own # Absent THEN own ELSE IF g.quirks = "quirks" /\ box.v[N("height")] = N("auto") /\ box.v[N("position")] \notin {N("absolute"), N("fixed")} /\ ~LayoutIsFlex(box) /\ ~LayoutIsGrid(box) THEN LayoutOr(g.inward, g.tall) ELSE Absent
+LayoutSpanOf(g, box) ==
   IF ModeIsTurned(box) /\ box.display # N("embedded") THEN ModeSpan(g, box)
   ELSE IF box.display = N("embedded") THEN LET edges == LayoutEdges(box.v, 0) IN LET size == LayoutEmbeddedSize(g, box, edges, Absent, Absent).w IN <<size, size>>
   ELSE IF LayoutHeldSize(box, 1) # Absent THEN <<LayoutHeldSize(box, 1), LayoutHeldSize(box, 1)>>
@@ -71289,7 +71496,20 @@ LayoutSpan(g, box) ==
   ELSE IF LayoutIsFlex(box) THEN FlexSpan(g, box)
   ELSE IF LayoutIsGrid(box) THEN GridSpan(g, box)
   ELSE IF LayoutHasLines(box) THEN LayoutLineSpan(g, box)
-  ELSE WebFold(LAMBDA acc, kid : IF kid.k # "block" THEN acc ELSE IF kid.flow = "positioned" THEN acc ELSE LET span == LayoutOuterSpan(g, LayoutSettled(kid, Absent, LayoutLength(N("height"), box.v[N("height")], Absent))) IN <<LayoutMax(acc[1], span[1]), LayoutMax(acc[2], span[2])>>, <<0, 0>>, box.kids)
+  ELSE LayoutBlockSpan(g, box)
+LayoutBlockSpan(g, box) ==
+  LET Beside(acc, kid) ==
+        LET span == LayoutOuterSpan(g, LayoutSettled(kid, Absent, g.inward))
+            clear == IF kid.node = Null THEN N("none") ELSE kid.v[N("clear")]
+            isFloat == kid.flow = "float"
+            sides == [side \in {N("left"), N("right")} |-> IF clear \in {side, N("both")} THEN 0 ELSE acc.sides[side]]
+            whole == sides[N("left")] + sides[N("right")]
+        IN IF kid.k # "block" THEN acc ELSE IF kid.flow = "positioned" THEN acc
+           ELSE IF isFloat THEN LET side == IF kid.v[N("float")] = N("right") THEN N("right") ELSE N("left") IN
+             [least |-> LayoutMax(acc.least, span[1]), most |-> LayoutMax(acc.most, whole + span[2]), sides |-> [sides EXCEPT ![side] = @ + span[2]]]
+           ELSE [least |-> LayoutMax(acc.least, span[1]), most |-> LayoutMax(acc.most, IF LayoutIsRoot(g, kid) THEN whole + span[2] ELSE span[2]), sides |-> [side \in DOMAIN sides |-> 0]]
+      done == WebFold(Beside, [least |-> 0, most |-> 0, sides |-> [side \in {N("left"), N("right")} |-> 0]], box.kids)
+  IN <<done.least, done.most>>
 LayoutOuterSpan(g, kid) ==
   LET edges == LayoutEdges(kid.v, 0)
       extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
@@ -71297,10 +71517,12 @@ LayoutOuterSpan(g, kid) ==
       asked == LayoutWide(g, kid, N("width"), Absent, extra, Absent)
       span == IF kid.node # Null /\ asked # Absent /\ kid.display # N("embedded") THEN <<asked, asked>>
               ELSE LET own == LayoutSpan(g, kid) IN IF kid.node = Null \/ kid.display = N("embedded") THEN own ELSE <<LayoutCalced(kid.v, N("width"), own[1], Absent, extra), LayoutCalced(kid.v, N("width"), own[2], Absent, extra)>>
-      Bound(size) == IF kid.node = Null THEN size ELSE LayoutClampWide(g, kid, size, Absent, extra, Absent) + extra + margins
+      \* What fits its content is as wide as the content that's measured.
+      Fitting(k) == LET Of(name) == IF kid.v[name] # N("fit-content") THEN <<>> ELSE name :> (IF k = 1 THEN N("min-content") ELSE N("max-content")) IN [kid EXCEPT !.v = Of(N("min-width")) @@ Of(N("max-width")) @@ @]
+      Bound(size, k) == IF kid.node = Null THEN size ELSE LayoutClampWide(g, Fitting(k), size, Absent, extra, Absent) + extra + margins
       \* A replaced box whose percentage limits its width can shrink to nothing (CSS Sizing 3 §5.2.2).
       isShrinking == kid.display = N("embedded") /\ (FetchFind(kid.v[N("width")], <<37>>, 1) # 0 \/ FetchFind(kid.v[N("max-width")], <<37>>, 1) # 0)
-  IN <<Bound(IF isShrinking THEN 0 ELSE span[1]), Bound(span[2])>>
+  IN <<Bound(IF isShrinking THEN 0 ELSE span[1], 1), Bound(span[2], 2)>>
 LayoutShrunk(g, box, edges, room, base) ==
   LET extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
       free == LayoutMax(room - extra - LayoutOr(edges.margin[2], 0) - LayoutOr(edges.margin[4], 0), 0)
@@ -71367,7 +71589,10 @@ LayoutPositioned(g, holder, one, x, y, w, h) ==
       top == IF isTop THEN 0 ELSE y
       wide == IF isTop THEN g.view[1] ELSE w
       tall == IF isTop THEN g.view[2] ELSE h
-      settled == [LayoutSettled([one.box EXCEPT !.flow = "flow"], wide, tall) EXCEPT !.flow = one.box.flow]
+      \* What insets, or a static position, leave to a box that stretches.
+      Left(first, last, base, at) == LET ends == <<LayoutLength(first, one.box.v[first], base), LayoutLength(last, one.box.v[last], base)>> IN base - (IF ends = <<Absent, Absent>> THEN at ELSE LayoutOr(ends[1], 0) + LayoutOr(ends[2], 0))
+      reached == IF ~LayoutReaches(one.box) THEN one.box ELSE LayoutStretch(one.box, Left(N("left"), N("right"), wide, one.x - left), Left(N("top"), N("bottom"), tall, one.y - top), <<FALSE, FALSE>>)
+      settled == [LayoutSettled([reached EXCEPT !.flow = "flow"], wide, tall) EXCEPT !.flow = one.box.flow]
       pinned == AspectPinned(holder, settled, wide, tall)
       edges == LayoutEdges(pinned.v, wide)
       extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
@@ -71495,9 +71720,10 @@ LayoutLineSpan(g, box) ==
       hasLead == "leads" \in DOMAIN box
       lined == IF hasLead THEN Items(LetterLined(g, box)) ELSE <<>>
       count == IF hasLead THEN Len(box.leads.owners) ELSE 0
-      sized == [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutChunkEnd(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, item.box)[1]] ELSE item] \o <<>>
-      whole == [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutBreakIn(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, item.box)[2]] ELSE item] \o <<>>
-      Floating(k) == WebFold(LAMBDA acc, item : IF item.k # "loose" THEN acc ELSE IF item.box.flow # "float" THEN acc ELSE LET w == LayoutOuterSpan(g, item.box)[k] IN IF k = 1 THEN LayoutMax(acc, w) ELSE acc + w, 0, items)
+      Settled(kid) == LayoutSettled(kid, Absent, g.inward)
+      sized == [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutChunkEnd(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[1]] ELSE item] \o <<>>
+      whole == [i \in DOMAIN items |-> LET item == LetterMixed(items, lined, count, LayoutBreakIn(items, 1))[i] IN IF item.k = "atom" THEN [item EXCEPT !.w = LayoutOuterSpan(g, Settled(item.box))[2]] ELSE item] \o <<>>
+      Floating(k) == WebFold(LAMBDA acc, item : IF item.k # "loose" THEN acc ELSE IF item.box.flow # "float" THEN acc ELSE LET w == LayoutOuterSpan(g, Settled(item.box))[k] IN IF k = 1 THEN LayoutMax(acc, w) ELSE acc + w, 0, items)
       Chunks[i \in 1..(Len(items) + 1)] == IF i > Len(items) THEN 0 ELSE LET end == LayoutChunkEnd(sized, i) IN LET chunk == SubSeq(sized, i, end) IN LayoutMax(LayoutTight(chunk) + (IF end = Len(items) THEN 0 ELSE LayoutHyphenAt(chunk)), Chunks[end + 1])
       Runs(acc, item) == IF item.k = "break" THEN [most |-> LayoutMax(acc.most, LayoutTight(acc.run)), run |-> <<>>] ELSE [acc EXCEPT !.run = Append(@, item)]
       runs == WebFold(Runs, [most |-> 0, run |-> <<>>], whole)
@@ -71679,7 +71905,7 @@ LayoutKept(s, doc) ==
       made == LayoutOf(s, doc)
       laid == [name \in DOMAIN made \ {"s"} |-> made[name]]
   IN IF doc \in DOMAIN kept THEN [s |-> s] @@ kept[doc]
-     ELSE [s |-> SetWebState(made.s, [layouts |-> (doc :> laid) @@ WebState(made.s).layouts])] @@ laid
+     ELSE [s |-> SetWebState(made.s, [layouts |-> (doc :> laid) @@ WebState(made.s).layouts] @@ [former |-> IF laid.cx = Absent THEN WebState(made.s).former ELSE (doc :> laid.cx) @@ WebState(made.s).former])] @@ laid
 LayoutOf(s, doc) ==
   LET laid == LayoutRound(MotionStyled(s, doc), doc, <<>>)
       settled == SnapSettle(laid, doc)
@@ -71715,7 +71941,7 @@ LayoutSized(s, doc, sizes) ==
       spread == {root} \cup (IF ~isBodied THEN {} ELSE IF top[N("overflow-x")] = N("visible") THEN {body} ELSE {})
       IsTopped(node) == LayoutIsTop(ready.s, node) /\ [node |-> node, pseudo |-> <<>>] \in DOMAIN cx.known
       tops == SelectSeq(WebTopLayer(ready.s, doc), IsTopped)
-      bare == [s |-> ready.s, cx |-> cx, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), tops |-> Range(tops), mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]
+      bare == [s |-> ready.s, cx |-> cx, inward |-> Absent, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), tops |-> Range(tops), mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]
       g == [tallies |-> TallyAll(bare)] @@ bare
       mode == top[N("writing-mode")]
       way == ModeOut(mode)
@@ -72901,7 +73127,7 @@ SkipIsClose(got, node) ==
       Half(units) == [n |-> NumDiv(NumMul(LayoutNum(units), NumFromInt(3)), NumFromInt(2)), isPart |-> FALSE]
       margin == <<Half(top.view[2]), Half(top.view[1]), Half(top.view[2]), Half(top.view[1])>>
   IN ViewFound(views, s, [root |-> Null, home |-> WebPageOf(s, got.doc), rootMargin |-> margin, scrollMargin |-> ViewMargin(<<>>)], node).isIn
-SkipStale(s) == IF WebState(s).hasSkips THEN WebUnlaid(s) ELSE s
+SkipStale(s) == IF WebState(s).hasSkips THEN WebUnstyled(s) ELSE s
 SkipIsUsed(s, node) ==
   LET tops == WebTopLayer(s, O(s, node).slots.doc)
   IN WebHoldsFocus(s, node) \/ (\E i \in DOMAIN tops : WebHoldsAny(s, node, tops[i])) \/ SkipIsSelected(s, node)
@@ -72946,7 +73172,7 @@ SkipNote(s, node, isNew) ==
   IF ~isNew /\ isNow = WebSlotOr(s, node, "isRelevant", FALSE) THEN s ELSE SkipTell(SetSlots(s, node, [isRelevant |-> isNow]), node, ~isNow)
 SkipTurn(s) ==
   LET Turn(acc, node) ==
-        LET isClose == WebSlotOr(acc, node, "isClose", FALSE) IN SkipNote(IF isClose = WebSlotOr(acc, node, "isNear", FALSE) THEN acc ELSE WebUnlaid(SetSlots(acc, node, [isNear |-> isClose])), node, FALSE)
+        LET isClose == WebSlotOr(acc, node, "isClose", FALSE) IN SkipNote(IF isClose = WebSlotOr(acc, node, "isNear", FALSE) THEN acc ELSE WebUnstyled(SetSlots(acc, node, [isNear |-> isClose])), node, FALSE)
   IN WebFold(Turn, s, SelectSeq(WebState(s).skippers, LAMBDA node : WebIsConnected(s, node)))
 SkipLook(s) == IF ~WebState(s).hasSkips THEN s ELSE SkipSent(WebFold(LAMBDA acc, doc : WebInPage(acc, WebPageOf(acc, doc), LAMBDA t : [s |-> SkipFind(t, doc)]).s, SkipParted(s), MotionDocuments(s)))
 SkipFind(s, doc) ==
@@ -72965,7 +73191,7 @@ SkipFind(s, doc) ==
         IN IF node \notin known THEN [s |-> SkipNote(SetSlots(noted, node, [isNear |-> isClose]), node, TRUE), isAgain |-> acc.isAgain \/ (isClose /\ ~isShown), isLate |-> acc.isLate]
            ELSE [acc EXCEPT !.s = noted, !.isLate = @ \/ isClose # WebSlotOr(noted, node, "isNear", FALSE) \/ isShown # WebSlotOr(noted, node, "isRelevant", FALSE)]
       found == WebFold(Find, [s |-> left, isAgain |-> FALSE, isLate |-> FALSE], now)
-  IN IF found.isAgain THEN SkipFind(WebUnlaid(found.s), doc) ELSE IF found.isLate THEN SkipSized(WebFrameLater(found.s), doc) ELSE SkipSized(found.s, doc)
+  IN IF found.isAgain THEN SkipFind(WebUnstyled(found.s), doc) ELSE IF found.isLate THEN SkipSized(WebFrameLater(found.s), doc) ELSE SkipSized(found.s, doc)
 ShapeGot(s, node) == ViewOf(s, node)
 ShapeSpace(g, node) ==
   LET up == ShapeSpace(g, WebFlatParent(g.s, node))
@@ -74489,7 +74715,7 @@ SketchFrag(got, at) ==
       ups == LayoutUps(s, node)
       alpha == WebFold(LAMBDA product, up : NumMul(product, MatrixFactor(CssTokensOf(LayoutValues(got, up)[N("opacity")])[1])), OneNum, ups)
       cover == ConcatMap(ups, LAMBDA up : SketchUnusual(got, up, SketchCovers) \o SketchClipUrl(got, up))
-      Insets(kind, end) == [i \in 1..4 |-> CssPixelsOf(Value(kind \o LayoutSides[i] \o end))] \o <<>>
+      Insets(kind, end) == [i \in 1..4 |-> LET one == kind \o LayoutSides[i] \o end IN CssPixelsOf(ViewUsed(got, frag.node, one, Value(one)))] \o <<>>
       Sides(kind, end) == SketchList([i \in 1..4 |-> QuoteJSONString(Value(kind \o LayoutSides[i] \o end))] \o <<>>)
       name == O(s, element).slots.local
       source == IF name = N("img") THEN ImageOf(s, element).current.url ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
@@ -74826,7 +75052,7 @@ StandNote(laid, doc) ==
       others == [one \in {one \in DOMAIN state.stands : one # doc /\ WebIsActive(s, one)} |-> state.stands[one]]
       isSame == IF doc \in DOMAIN state.stands THEN state.stands[doc] = found ELSE FALSE
       noted == SetWebState(s, [stands |-> (doc :> found) @@ others])
-  IN IF isSame THEN s ELSE IF nodes = {} /\ doc \notin DOMAIN state.stands THEN noted ELSE WebUnlaid(noted)
+  IN IF isSame THEN s ELSE IF nodes = {} /\ doc \notin DOMAIN state.stands THEN noted ELSE WebUnstyled(noted)
 StandIsNew(s, doc) == WebState(s).hasStands /\ ~WebState(s).isStyling /\ WebIsActive(s, doc) /\ doc \notin DOMAIN WebState(s).stands
 StandLook(s) == IF ~WebState(s).hasStands THEN s ELSE WebFold(LAMBDA acc, doc : WebInPage(acc, WebPageOf(acc, doc), LAMBDA t : [s |-> StandNote(LayoutFor(t, doc), doc)]).s, s, MotionDocuments(s))
 StandHeaded(got, target, x, y) ==
@@ -75703,11 +75929,20 @@ UserKeyUp(s, id, units) ==
 KeyAccessed(s, doc, name) ==
   LET found == SelectSeq(WebDescendants(s, doc), LAMBDA node : IF WebIs(s, node, "HTMLElement") THEN WebHasAttr(s, node, N("accesskey")) /\ name \in Range(WebSplit(WebLower(WebAttrOf(s, node, N("accesskey"))), 1, 1, <<>>)) ELSE FALSE)
   IN IF found = <<>> THEN Null ELSE found[1]
+RowToggled(s, option) == SetSlots(s, option, [isSelected |-> ~WebFlag(s, option, "isSelected"), isSelectedDirty |-> TRUE])
+RowPressed(s, target) ==
+  LET option == IF WebIsHtml(s, target, {N("option")}) THEN target ELSE WebAncestor(s, target, {N("option")})
+      select == IF option = Null THEN Null ELSE WebAncestor(s, option, {N("select")})
+      modifiers == UserModifiers(s)
+      isToggling == WebIsMultiple(s, select) /\ (modifiers.ctrlKey = True \/ modifiers.metaKey = True)
+      picked == IF isToggling THEN RowToggled(s, option) ELSE WebPick(s, select, <<option>>).s
+  IN IF select = Null THEN s ELSE IF ~PickIsList(s, select) \/ WebIsDisabled(s, option) \/ WebIsDisabled(s, select) THEN s
+     ELSE IF WebSelected(picked, select) = WebSelected(s, select) THEN s ELSE SetUser(picked, [picking |-> select])
+RowReleased(s) == LET select == UserOf(s).picking IN IF select = Null THEN s ELSE WebRunPicked(SetUser(s, [picking |-> Null]), select)
 KeyPicks(s, option) ==
   LET select == WebAncestor(s, option, {N("select")})
       isMany == WebIsMultiple(s, select)
-      isOn == WebFlag(s, option, "isSelected")
-      picked == IF isMany THEN SetSlots(s, option, [isSelected |-> ~isOn, isSelectedDirty |-> TRUE]) ELSE WebPick(s, select, <<option>>).s
+      picked == IF isMany THEN RowToggled(s, option) ELSE WebPick(s, select, <<option>>).s
   IN IF select = Null THEN s ELSE IF WebIsDisabled(s, option) \/ WebIsDisabled(s, select) \/ WebIsInert(s, option) THEN s ELSE WebAddTimer(picked, NumFromInt(0), [kind |-> "picked", select |-> select]).s
 KeyLegendFor(s, legend) ==
   LET holder == O(s, legend).slots.parent
@@ -75775,11 +76010,15 @@ KeyPicksOption(s, element, name) ==
       now == WebSelected(s, element)
       at == IF now = <<>> THEN 0 ELSE WebIndexIn(list, now[1])
       size == Len(list)
-      next == CASE name \in {N("ArrowDown"), N("ArrowRight")} -> LayoutMin(size, at + 1) [] name \in {N("ArrowUp"), N("ArrowLeft")} -> LayoutMax(1, at - 1) [] name = N("Home") -> 1 [] name = N("End") -> size
+      got == ViewOf(s, element)
+      isLeftward == CssComputed(got.s, got.cx, LayoutTarget(element), N("writing-mode")) \in {N("vertical-rl"), N("sideways-rl")}
+      next == CASE name \in {N("ArrowDown"), IF isLeftward THEN N("ArrowLeft") ELSE N("ArrowRight")} -> LayoutMin(size, at + 1)
+                [] name \in {N("ArrowUp"), IF isLeftward THEN N("ArrowRight") ELSE N("ArrowLeft")} -> LayoutMax(1, at - 1) [] name = N("Home") -> 1 [] name = N("End") -> size
                 [] Len(name) = 1 -> LET sought == SelectSeq(SubSeq(list, at + 1, size) \o SubSeq(list, 1, at), LAMBDA x : WebLower(FetchAt(WebOptionText(s, x), 1, 1)) = WebLower(name)) IN IF sought = <<>> THEN at ELSE WebIndexIn(list, sought[1])
                 [] OTHER -> at
-      picked == HTMLOptionElement_set_selected(s, list[next], True).s
-  IN IF size = 0 \/ next = at \/ next = 0 THEN s ELSE EditTell(picked, element, TRUE)
+      picked == WebPick(s, element, <<list[next]>>).s
+      shown == IF PickIsList(s, element) THEN ViewShow(picked, list[next], [block |-> "nearest", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s ELSE picked
+  IN IF size = 0 \/ next = at \/ next = 0 THEN s ELSE EditTell(shown, element, TRUE)
 WebTreeList(s, doc, key, filter) == WebSame(s, doc, key, "HTMLCollection", [root |-> doc, filter |-> filter])
 WebTagList(s, doc, key, names) == WebTreeList(s, doc, key, [kind |-> "html", names |-> names, attribute |-> <<>>])
 WebMarkedList(s, doc, key, names, attribute) == WebTreeList(s, doc, key, [kind |-> "html", names |-> names, attribute |-> attribute])
@@ -76199,7 +76438,7 @@ SetUser(s, fields) ==
   LET was == UserOf(s)
       user == fields @@ was
       next == SetWebState(s, [user |-> user])
-  IN IF user.mouse = was.mouse /\ user.active = was.active /\ user.panned = was.panned /\ WebState(s).timelines = <<>> THEN next ELSE WebUnlaid(next)
+  IN IF user.mouse = was.mouse /\ user.active = was.active /\ user.panned = was.panned /\ WebState(s).timelines = <<>> THEN next ELSE WebUnstyled(next)
 SetPointer(s, i, fields) == SetUser(s, [pointers |-> [UserOf(s).pointers EXCEPT ![i] = fields @@ UserOf(s).pointers[i]]])
 UserLine(s, node) ==
   IF node = Null THEN <<>> ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o UserLine(s, WebFlatParent(s, node))
@@ -76407,7 +76646,7 @@ UserMouseDown(s, pointer, target, button) ==
                         clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]])
       told == UserSend(s1, pointer, target, N("mousedown"), [UserPlain EXCEPT !.button = button, !.detail = count])
       focused == UserFocusAt(told.s, target)
-      placed == IF button = 0 THEN UserCaret(focused, pointer, UserModifiers(s).shiftKey = True) ELSE focused
+      placed == IF button = 0 THEN UserCaret(RowPressed(focused, target), pointer, UserModifiers(s).shiftKey = True) ELSE focused
       dragged == IF button = 0 THEN DragSource(told.s, target) ELSE Null
       s2 == IF Val(told) = False THEN told.s ELSE IF dragged = Null THEN placed ELSE SetUser(placed, [dragged |-> dragged, isSelecting |-> FALSE])
   IN IF target = Null \/ pointer.isMuted THEN SetUser(s, [downs |-> Append(SelectSeq(user.downs, LAMBDA one : one.button # button), [button |-> button, target |-> target]), clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]]) ELSE s2
@@ -76462,7 +76701,7 @@ UserRelease(s, i, act) ==
       count == IF UserOf(told).clicked = Absent THEN 1 ELSE UserOf(told).clicked.count
       below == UserOf(told).mouse
       up == IF isTouch \/ pointer.isMuted \/ ~pointer.isPrimary THEN told ELSE UserSend(told, pointer, below, N("mouseup"), [UserPlain EXCEPT !.button = button, !.detail = count]).s
-      freed == SetUser(SetPointer(up, i, [isMuted |-> IF isLast THEN FALSE ELSE pointer.isMuted]), [isSelecting |-> FALSE, dragged |-> Null] @@ (IF button = 0 THEN [active |-> Null] ELSE <<>>))
+      freed == SetUser(SetPointer(IF button = 0 THEN RowReleased(up) ELSE up, i, [isMuted |-> IF isLast THEN FALSE ELSE pointer.isMuted]), [isSelecting |-> FALSE, dragged |-> Null] @@ (IF button = 0 THEN [active |-> Null] ELSE <<>>))
       wasCaptured == pointer.capture # Null
       loosed == IF ~isLast THEN freed ELSE UserCaptured(SetPointer(freed, i, [pending |-> Null]), i)
       ended == UserTouches(UserGone(loosed, i), i, N("touchend"))
@@ -76535,7 +76774,7 @@ UserTapped(s, pointer, target) ==
       moved == At(UserSend(over, pointer, Now(over), N("mousemove"), UserPlain).s)
       down == UserMouseDown(moved, [pointer EXCEPT !.buttons = {0}], Now(moved), 0)
       above == At(down)
-      up == SetUser(UserSend(above, pointer, Now(above), N("mouseup"), [UserPlain EXCEPT !.detail = UserOf(above).clicked.count]).s, [active |-> Null, isSelecting |-> FALSE])
+      up == SetUser(RowReleased(UserSend(above, pointer, Now(above), N("mouseup"), [UserPlain EXCEPT !.detail = UserOf(above).clicked.count]).s), [active |-> Null, isSelecting |-> FALSE])
   IN IF ~pointer.isPrimary \/ target = Null THEN s ELSE UserClicked(IF pointer.isMuted THEN UserMouseDown(s, pointer, target, 0) ELSE up, pointer, target, target, 0)
 UserIsOnSummary(s, pointer, node) ==
   LET got == ViewOf(s, node)
@@ -76568,7 +76807,7 @@ UserCaret(s, pointer, isExtending) ==
       node == hit.node
       doc == O(s, node).slots.doc
       got == ViewOf(hit.s, node)
-      isBare == IF node = Null THEN TRUE ELSE got.own = <<>> \/ WebIsHtml(s, node, {N("button"), N("select"), N("iframe")}) \/ (WebIsHtml(s, node, {N("input")}) /\ ~EditIsText(s, node))
+      isBare == IF node = Null THEN TRUE ELSE got.own = <<>> \/ WebIsHtml(s, node, {N("button"), N("select"), N("option"), N("optgroup"), N("iframe")}) \/ (WebIsHtml(s, node, {N("input")}) /\ ~EditIsText(s, node))
       at == EditPointAt(s, got, node, hit.x, hit.y)
       InPage(t) ==
         LET place == Document_caretPositionFromPoint(t, doc, <<Num(hit.x), Num(hit.y), [shadowRoots |-> <<>>]>>)
@@ -80023,7 +80262,7 @@ DevicePostureSet(s, posture) ==
         LET navigator == IF WebPageAt(t, id).isClosed THEN Absent ELSE WebSlotOr(t, Intrinsic(EnterRealm(t, id), "GlobalObject"), "navigator", Absent)
             own == IF navigator = Absent THEN Absent ELSE WebSlotOr(t, navigator, "devicePosture", Absent)
         IN IF own = Absent THEN t ELSE WebInPage(t, id, LAMBDA u : [s |-> DeviceFireLater(u, own, N("change"))]).s
-  IN IF posture = WebState(s).posture THEN s ELSE WebFold(Tell, SetWebState(s, [posture |-> posture]), [i \in 1..Len(s.realms) |-> i] \o <<>>)
+  IN IF posture = WebState(s).posture THEN s ELSE WebFold(Tell, WebUnlaid(SetWebState(s, [posture |-> posture])), [i \in 1..Len(s.realms) |-> i] \o <<>>)
 Navigator_get_keyboard(s, this) == WebSame(s, this, "keyboard", "Keyboard", DeviceTarget @@ [realm |-> WebHomeOf(s, this), lock |-> Null])
 Keyboard_lock(s, this, a) ==
   LET id == WebHomeOf(s, this)
@@ -80523,7 +80762,7 @@ PreferenceObject_get_validValues(s, this) == LET words == TasteValues(O(s, this)
 TastePut(s, this, tastes, isTold) ==
   LET name == O(s, this).slots.name
       origin == TasteOrigin(s, WebHomeOf(s, this))
-      s1 == SetWebState(s, [tastes |-> tastes])
+      s1 == WebUnlaid(SetWebState(s, [tastes |-> tastes]))
       Held(t, id) ==
         LET navigator == IF WebPageAt(t, id).isClosed THEN Absent ELSE IF TasteOrigin(t, id) # origin THEN Absent ELSE WebSlotOr(t, Intrinsic(EnterRealm(t, id), "GlobalObject"), "navigator", Absent)
             manager == IF navigator = Absent THEN Absent ELSE WebSlotOr(t, navigator, "preferences", Absent)
@@ -92626,7 +92865,7 @@ EmbedOf(s, element) == WebSlotOr(s, element, "embed", EmbedStart)
 EmbedPut(s, element, fields) == SetSlots(s, element, [embed |-> fields @@ EmbedOf(s, element)])
 EmbedIsObject(s, element) == WebIsHtml(s, element, {N("object")})
 EmbedAddress(s, element) == WebAttrOrAbsent(s, element, IF EmbedIsObject(s, element) THEN N("data") ELSE N("src"))
-EmbedIsPlain(s, element) == ImageIsText(s, element) \/ (EmbedIsObject(s, element) /\ EmbedOf(s, element).shows \notin {"page", "image"}) \/ (WebIsHtml(s, element, CaptureButtons) /\ ~WebIsSecure(s))
+EmbedIsPlain(s, element) == ImageIsText(s, element) \/ (EmbedIsObject(s, element) /\ EmbedOf(s, element).shows \notin {"page", "image"}) \/ (WebIsHtml(s, element, CaptureButtons) /\ ~WebIsSecure(s)) \/ PickIsList(s, element)
 EmbedAbove(s, element) ==
   LET above == WebAncestor(s, element, {N("object"), N("video"), N("audio")})
       shows == EmbedOf(s, above).shows

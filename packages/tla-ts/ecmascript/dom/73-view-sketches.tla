@@ -56,7 +56,7 @@ SketchFrag(got, at) ==
       ups == LayoutUps(s, node)
       alpha == WebFold(LAMBDA product, up : NumMul(product, MatrixFactor(CssTokensOf(LayoutValues(got, up)[N("opacity")])[1])), OneNum, ups)
       cover == ConcatMap(ups, LAMBDA up : SketchUnusual(got, up, SketchCovers) \o SketchClipUrl(got, up))
-      Insets(kind, end) == [i \in 1..4 |-> CssPixelsOf(Value(kind \o LayoutSides[i] \o end))] \o <<>>
+      Insets(kind, end) == [i \in 1..4 |-> LET one == kind \o LayoutSides[i] \o end IN CssPixelsOf(ViewUsed(got, frag.node, one, Value(one)))] \o <<>>
       Sides(kind, end) == SketchList([i \in 1..4 |-> QuoteJSONString(Value(kind \o LayoutSides[i] \o end))] \o <<>>)
       name == O(s, element).slots.local
       source == IF name = N("img") THEN ImageOf(s, element).current.url ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))

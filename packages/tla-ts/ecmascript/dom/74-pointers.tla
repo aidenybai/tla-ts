@@ -2,14 +2,14 @@
 \* [pointers, mouse, downs, active, clicked, keys, nextPointer]: mouse is the element that the legacy mouse is over, downs has the element
 \* that each pressed mouse button went down on, isMouseAgain is whether what the mouse was over is gone, mouseLine is the elements that the mouse has entered, and active is the element being activated. A pointer's x and y are in the viewport of the top
 \* page top.
-UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>]
+UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>, picking |-> Null]
 UserOf(s) == WebState(s).user
 \* Styles read only what the mouse is over and what is pressed.
 SetUser(s, fields) ==
   LET was == UserOf(s)
       user == fields @@ was
       next == SetWebState(s, [user |-> user])
-  IN IF user.mouse = was.mouse /\ user.active = was.active /\ user.panned = was.panned /\ WebState(s).timelines = <<>> THEN next ELSE WebUnlaid(next)
+  IN IF user.mouse = was.mouse /\ user.active = was.active /\ user.panned = was.panned /\ WebState(s).timelines = <<>> THEN next ELSE WebUnstyled(next)
 SetPointer(s, i, fields) == SetUser(s, [pointers |-> [UserOf(s).pointers EXCEPT ![i] = fields @@ UserOf(s).pointers[i]]])
 \* The elements that hold a node in the flat tree, from it up.
 UserLine(s, node) ==
@@ -246,7 +246,7 @@ UserMouseDown(s, pointer, target, button) ==
                         clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]])
       told == UserSend(s1, pointer, target, N("mousedown"), [UserPlain EXCEPT !.button = button, !.detail = count])
       focused == UserFocusAt(told.s, target)
-      placed == IF button = 0 THEN UserCaret(focused, pointer, UserModifiers(s).shiftKey = True) ELSE focused
+      placed == IF button = 0 THEN UserCaret(RowPressed(focused, target), pointer, UserModifiers(s).shiftKey = True) ELSE focused
       dragged == IF button = 0 THEN DragSource(told.s, target) ELSE Null
       s2 == IF Val(told) = False THEN told.s ELSE IF dragged = Null THEN placed ELSE SetUser(placed, [dragged |-> dragged, isSelecting |-> FALSE])
   IN IF target = Null \/ pointer.isMuted THEN SetUser(s, [downs |-> Append(SelectSeq(user.downs, LAMBDA one : one.button # button), [button |-> button, target |-> target]), clicked |-> [button |-> button, at |-> <<pointer.x, pointer.y>>, time |-> WebState(s).time, count |-> count]]) ELSE s2
@@ -302,7 +302,7 @@ UserRelease(s, i, act) ==
       count == IF UserOf(told).clicked = Absent THEN 1 ELSE UserOf(told).clicked.count
       below == UserOf(told).mouse
       up == IF isTouch \/ pointer.isMuted \/ ~pointer.isPrimary THEN told ELSE UserSend(told, pointer, below, N("mouseup"), [UserPlain EXCEPT !.button = button, !.detail = count]).s
-      freed == SetUser(SetPointer(up, i, [isMuted |-> IF isLast THEN FALSE ELSE pointer.isMuted]), [isSelecting |-> FALSE, dragged |-> Null] @@ (IF button = 0 THEN [active |-> Null] ELSE <<>>))
+      freed == SetUser(SetPointer(IF button = 0 THEN RowReleased(up) ELSE up, i, [isMuted |-> IF isLast THEN FALSE ELSE pointer.isMuted]), [isSelecting |-> FALSE, dragged |-> Null] @@ (IF button = 0 THEN [active |-> Null] ELSE <<>>))
       wasCaptured == pointer.capture # Null
       loosed == IF ~isLast THEN freed ELSE UserCaptured(SetPointer(freed, i, [pending |-> Null]), i)
       ended == UserTouches(UserGone(loosed, i), i, N("touchend"))
@@ -384,7 +384,7 @@ UserTapped(s, pointer, target) ==
       moved == At(UserSend(over, pointer, Now(over), N("mousemove"), UserPlain).s)
       down == UserMouseDown(moved, [pointer EXCEPT !.buttons = {0}], Now(moved), 0)
       above == At(down)
-      up == SetUser(UserSend(above, pointer, Now(above), N("mouseup"), [UserPlain EXCEPT !.detail = UserOf(above).clicked.count]).s, [active |-> Null, isSelecting |-> FALSE])
+      up == SetUser(RowReleased(UserSend(above, pointer, Now(above), N("mouseup"), [UserPlain EXCEPT !.detail = UserOf(above).clicked.count]).s), [active |-> Null, isSelecting |-> FALSE])
   IN IF ~pointer.isPrimary \/ target = Null THEN s ELSE UserClicked(IF pointer.isMuted THEN UserMouseDown(s, pointer, target, 0) ELSE up, pointer, target, target, 0)
 \* Whether a pointer is on what stands for the summary of a details element without one.
 UserIsOnSummary(s, pointer, node) ==
@@ -421,7 +421,7 @@ UserCaret(s, pointer, isExtending) ==
       node == hit.node
       doc == O(s, node).slots.doc
       got == ViewOf(hit.s, node)
-      isBare == IF node = Null THEN TRUE ELSE got.own = <<>> \/ WebIsHtml(s, node, {N("button"), N("select"), N("iframe")}) \/ (WebIsHtml(s, node, {N("input")}) /\ ~EditIsText(s, node))
+      isBare == IF node = Null THEN TRUE ELSE got.own = <<>> \/ WebIsHtml(s, node, {N("button"), N("select"), N("option"), N("optgroup"), N("iframe")}) \/ (WebIsHtml(s, node, {N("input")}) /\ ~EditIsText(s, node))
       at == EditPointAt(s, got, node, hit.x, hit.y)
       InPage(t) ==
         LET place == Document_caretPositionFromPoint(t, doc, <<Num(hit.x), Num(hit.y), [shadowRoots |-> <<>>]>>)

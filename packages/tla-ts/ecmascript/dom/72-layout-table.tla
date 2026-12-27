@@ -178,6 +178,9 @@ TableWidths(columns, whole, isFixed, origins) ==
      ELSE IF percents # {} THEN Weighted(percents, LAMBDA i : columns[i].percent) ELSE IF ~isFixed /\ origins # {} THEN Weighted(origins, LAMBDA i : 1) ELSE Weighted(DOMAIN columns, LAMBDA i : 1)
 TableCaptionSpan(g, grid) == WebFold(LAMBDA acc, caption : LET span == LayoutOuterSpan(g, [caption EXCEPT !.k = "block"]) IN LayoutMax(acc, span[1]), 0, grid.captions)
 \* The least and most content widths of a table.
+TableIsHeld(g, box) ==
+  LET ups == IF box.node = Null THEN <<>> ELSE Tail(LayoutUps(g.s, box.node)) IN
+  \E i \in DOMAIN ups : LayoutValues(g, ups[i])[N("display")] \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("table-cell")}
 TableSpan(g, box) ==
   LET grid == TableGrid(g, box)
       edges == TableEdges(g, box, grid, 0)
@@ -188,10 +191,14 @@ TableSpan(g, box) ==
       spacing == IF grid.count = 0 THEN 0 ELSE TableSpacing(box)[1] * (grid.count + 1)
       low == LayoutSum([i \in DOMAIN columns |-> columns[i].min] \o <<>>) + spacing + shift
       high == LayoutSum([i \in DOMAIN columns |-> columns[i].max] \o <<>>) + spacing + shift
-      \* A percentage column asks for a table wide enough for it, but not in another table's cell.
+      \* A percentage column asks for a table wide enough for it, but not in another table's cell, a flex item or a grid item.
       Ask(acc, one) == IF one.percent = 0 THEN acc ELSE LayoutMax(acc, LayoutMin(TableShare(one.max, 10000, one.percent), LayoutLimit) + spacing + shift)
+      \* The columns without a percentage ask for what makes them fit in the share that the others leave.
+      shares == LayoutSum([i \in DOMAIN columns |-> columns[i].percent] \o <<>>)
+      rest == LayoutSum([i \in DOMAIN columns |-> IF columns[i].percent = 0 THEN columns[i].max ELSE 0] \o <<>>)
+      asking == IF shares = 0 \/ rest = 0 THEN high ELSE IF shares >= 10000 THEN LayoutLimit ELSE LayoutMax(high, LayoutMin(TableShare(rest, 10000, 10000 - shares), LayoutLimit) + spacing + shift)
       caption == TableCaptionSpan(g, grid) - LayoutInset(own, 2) - LayoutInset(own, 4)
-  IN <<LayoutMax(low, caption), LayoutMax(IF "isCelled" \in DOMAIN g THEN high ELSE WebFold(Ask, high, columns), LayoutMax(low, caption))>>
+  IN <<LayoutMax(low, caption), LayoutMax(IF "isCelled" \in DOMAIN g \/ TableIsHeld(g, box) THEN high ELSE WebFold(Ask, asking, columns), LayoutMax(low, caption))>>
 
 \* Boxes in a cell of which those that scroll in a share of its height ask for no room in it.
 TableLoose(kids) ==

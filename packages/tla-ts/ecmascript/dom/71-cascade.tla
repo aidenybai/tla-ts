@@ -264,8 +264,8 @@ CssKeyOf(match, isImportant) ==
   IN <<rank, Flip(0 - match.depth), match.inline>> \o [i \in DOMAIN match.layer |-> Flip(At(i))] \o <<Flip(1000000)>> \o match.spec \o <<match.near, match.order>>
 \* The declarations of any of the names, the winner first.
 CssCandidates(matches, names) ==
-  LET found == ConcatMap(matches, LAMBDA match : [one \in DOMAIN SelectSeq(match.block, LAMBDA d : d.name \in names) |->
-                 LET d == SelectSeq(match.block, LAMBDA d : d.name \in names)[one] IN [d |-> d, base |-> match.base, tree |-> match.tree, names |-> match.names, depth |-> match.depth, order |-> match.order, key |-> CssKeyOf(match, d.important) \o <<one>>, origin |-> IF match.origin = 0 THEN 0 ELSE 2, layer |-> <<match.origin, match.depth, match.inline, match.layer>>]])
+  LET found == ConcatMap(matches, LAMBDA match : LET own == SelectSeq(match.block, LAMBDA d : d.name \in names) IN IF own = <<>> THEN own ELSE [one \in DOMAIN own |->
+                 LET d == own[one] IN [d |-> d, base |-> match.base, tree |-> match.tree, names |-> match.names, depth |-> match.depth, order |-> match.order, key |-> CssKeyOf(match, d.important) \o <<one>>, origin |-> IF match.origin = 0 THEN 0 ELSE 2, layer |-> <<match.origin, match.depth, match.inline, match.layer>>]])
       Insert(acc, one) ==
         LET after == {i \in DOMAIN acc : LexLess(acc[i].key, one.key)}
             at == IF after = {} THEN Len(acc) + 1 ELSE CHOOSE i \in after : \A j \in after : i <= j
@@ -963,10 +963,14 @@ CssCustomNames(s, cx, target) ==
 CssBlockOfAll(name, Of(_)) ==
   LET longhands == WebStyles[name].longhands \o ConcatMap(WebStyles[name].resets, LAMBDA reset : LET initial == CssInitially(reset) IN [i \in DOMAIN initial |-> initial[i].name])
   IN [i \in DOMAIN longhands |-> CssDeclared([name |-> longhands[i], value |-> Of(longhands[i])], FALSE)]
+\* What a layout that still holds knows of its elements' styles.
+CssRecalled(s, cx) ==
+  LET kept == IF cx.doc \in DOMAIN WebState(s).layouts THEN WebState(s).layouts[cx.doc].cx ELSE Absent
+  IN IF kept = Absent THEN cx ELSE [cx EXCEPT !.known = kept.known]
 CssComputedGet(s, this, name) ==
   LET target == CssStyledOf(s, this)
       given == CssReady(s, target.node)
-      ready == [given EXCEPT !.cx = MotionKnow(given.s, @, target)]
+      ready == [given EXCEPT !.cx = MotionKnow(given.s, CssRecalled(given.s, @), target)]
       got == ViewOf(ready.s, target.node)
       isShort == WebStyles[name].longhands # <<>>
       \* The color of a line that has the text's own goes without saying.
@@ -985,7 +989,7 @@ CssComputedGet(s, this, name) ==
 CssComputedList(s, this) ==
   LET target == CssStyledOf(s, this)
       ready == CssReady(s, target.node)
-      cx == MotionKnow(ready.s, ready.cx, target)
+      cx == MotionKnow(ready.s, CssRecalled(ready.s, ready.cx), target)
       custom == SelectSeq(CssSortedNames(CssCustomNames(ready.s, cx, target)), LAMBDA name : CssCustomText(ready.s, cx, target, name) # Absent)
   IN IF CssHasStyle(s, target) THEN CssComputedNames \o custom ELSE <<>>
 \* Whether a pseudo-element's argument names one element.

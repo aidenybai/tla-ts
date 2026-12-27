@@ -26,7 +26,7 @@ WebInterfaceObjects(s, realm, x) ==
             IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
 
 WebAgentStart ==
-  [hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
+  [hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, former |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, hasRims |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 
@@ -208,7 +208,9 @@ WebState(s) == O(s, WebAgent(s)).slots
 SetWebState(s, slots) == SetO(s, WebAgent(s), [O(s, WebAgent(s)) EXCEPT !.slots = slots @@ @])
 
 \* Drops the layouts that the agent keeps, before something that they depend on changes.
-WebUnlaid(s) == IF WebState(s).layouts = <<>> /\ WebState(s).styled = {} THEN s ELSE SetWebState(s, [layouts |-> <<>>, settled |-> {}, styled |-> {}, touched |-> {}, laids |-> <<>>])
+WebUnlaid(s) == IF WebState(s).layouts = <<>> /\ WebState(s).styled = {} /\ WebState(s).laids = <<>> THEN s ELSE SetWebState(s, [layouts |-> <<>>, settled |-> {}, styled |-> {}, touched |-> {}, laids |-> <<>>])
+\* The same before a change that leaves the rules of every style sheet as they are.
+WebUnstyled(s) == IF WebState(s).layouts = <<>> /\ WebState(s).styled = {} THEN s ELSE SetWebState(s, [layouts |-> <<>>, settled |-> {}, styled |-> {}, touched |-> {}])
 WebUnplaced(s) == IF WebState(s).layouts = <<>> /\ WebState(s).styled = {} THEN s ELSE WebUnsized(SetWebState(s, [layouts |-> <<>>, settled |-> {}]))
 \* An animation that resizes a query container can change the styles in it (CSS Conditional 5, animated containers).
 WebUnsized(s) ==
@@ -219,7 +221,7 @@ WebUnsized(s) ==
 \* documents stay in styled.
 WebRestyled(before, after, element) ==
   LET was == WebState(before) IN
-  IF was.styled = {} \/ was.hasFrames THEN WebUnlaid(after)
+  IF was.styled = {} \/ was.hasFrames THEN WebUnstyled(after)
   ELSE SetWebState(after, [layouts |-> <<>>, settled |-> {}, styled |-> was.styled, laids |-> was.laids, touched |-> was.touched \cup {element}])
 \* Keeps what an object made for a caller, which no layout depends on.
 WebRemember(s, v, slots) == SetO(s, v, [O(s, v) EXCEPT !.slots = slots @@ @])
@@ -233,7 +235,22 @@ WebUnseenIfaces ==
 WebIsUnseen(slots) == "iface" \notin DOMAIN slots \/ "isDispatched" \in DOMAIN slots \/ (IF "iface" \in DOMAIN slots THEN slots.iface \in WebUnseenIfaces ELSE TRUE)
 \* What changes no style that an element has without it.
 WebIsMover(slots) == slots.iface \in {"Animation", "CSSAnimation", "CSSTransition", "KeyframeEffect", "DocumentTimeline", "ScrollTimeline", "ViewTimeline", "PointerTimeline"}
-WebSetSlots(s, v, slots) == LET o == O(s, v) IN SetO(IF WebIsUnseen(o.slots) THEN s ELSE IF WebIsMover(o.slots) THEN WebUnplaced(s) ELSE WebUnlaid(s), v, [o EXCEPT !.slots = slots @@ @])
+\* The nodes that a document's style rules can come from or depend on.
+WebSheeters == {"HTMLStyleElement", "HTMLLinkElement", "HTMLBaseElement", "HTMLMetaElement", "SVGStyleElement", "SVGUseElement", "ProcessingInstruction"}
+WebIsSheeter(s, node) == IF node = Null THEN FALSE ELSE LET slots == O(s, node).slots IN slots.iface \in WebSheeters \/ "shadow" \in DOMAIN slots
+WebHoldsSheeter(s, node, root) == IF node = Null THEN FALSE ELSE IF WebIsSheeter(s, node) THEN TRUE ELSE WebHoldsSheeter(s, WebFollowing(s, node, root), root)
+\* Whether a change of a node's slots leaves the rules of every style sheet as they are.
+WebSparesSheets(s, node, was, slots) ==
+  LET kinds == WebAncestors[was.iface]
+      isMoved == "parent" \in DOMAIN slots
+  IN CASE "shadow" \in DOMAIN slots \/ was.iface \in WebSheeters -> FALSE
+       [] "Element" \in kinds \/ was.iface = "DocumentFragment" -> ~isMoved \/ ~WebHoldsSheeter(s, node, node)
+       [] "CharacterData" \in kinds -> ~WebIsSheeter(s, was.parent) /\ (IF isMoved THEN ~WebIsSheeter(s, slots.parent) ELSE TRUE)
+       [] OTHER -> FALSE
+WebSetSlots(s, v, slots) ==
+  LET o == O(s, v)
+      Left == IF WebState(s).laids = <<>> THEN WebUnlaid(s) ELSE IF WebSparesSheets(s, v, o.slots, slots) THEN WebUnstyled(s) ELSE WebUnlaid(s)
+  IN SetO(IF WebIsUnseen(o.slots) THEN s ELSE IF WebIsMover(o.slots) THEN WebUnplaced(s) ELSE Left, v, [o EXCEPT !.slots = slots @@ @])
 
 \* The page of the current realm, and that of a document, which has a slot page, the index of its
 \* realm, or 0 once no Window has it.

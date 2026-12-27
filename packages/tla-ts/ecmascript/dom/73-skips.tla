@@ -67,7 +67,7 @@ SkipIsClose(got, node) ==
       margin == <<Half(top.view[2]), Half(top.view[1]), Half(top.view[2]), Half(top.view[1])>>
   IN ViewFound(views, s, [root |-> Null, home |-> WebPageOf(s, got.doc), rootMargin |-> margin, scrollMargin |-> ViewMargin(<<>>)], node).isIn
 \* A focus, a selection or an overlay makes an element relevant at once, and only its place waits for a frame.
-SkipStale(s) == IF WebState(s).hasSkips THEN WebUnlaid(s) ELSE s
+SkipStale(s) == IF WebState(s).hasSkips THEN WebUnstyled(s) ELSE s
 SkipIsUsed(s, node) ==
   LET tops == WebTopLayer(s, O(s, node).slots.doc)
   IN WebHoldsFocus(s, node) \/ (\E i \in DOMAIN tops : WebHoldsAny(s, node, tops[i])) \/ SkipIsSelected(s, node)
@@ -118,7 +118,7 @@ SkipNote(s, node, isNew) ==
 \* Applies what the last frame found of the elements that it knew (update content relevancy for a document).
 SkipTurn(s) ==
   LET Turn(acc, node) ==
-        LET isClose == WebSlotOr(acc, node, "isClose", FALSE) IN SkipNote(IF isClose = WebSlotOr(acc, node, "isNear", FALSE) THEN acc ELSE WebUnlaid(SetSlots(acc, node, [isNear |-> isClose])), node, FALSE)
+        LET isClose == WebSlotOr(acc, node, "isClose", FALSE) IN SkipNote(IF isClose = WebSlotOr(acc, node, "isNear", FALSE) THEN acc ELSE WebUnstyled(SetSlots(acc, node, [isNear |-> isClose])), node, FALSE)
   IN WebFold(Turn, s, SelectSeq(WebState(s).skippers, LAMBDA node : WebIsConnected(s, node)))
 \* Finds how near the elements are. What is found first for one takes effect at once, and may show others (HTML §8.1.7.3).
 SkipLook(s) == IF ~WebState(s).hasSkips THEN s ELSE SkipSent(WebFold(LAMBDA acc, doc : WebInPage(acc, WebPageOf(acc, doc), LAMBDA t : [s |-> SkipFind(t, doc)]).s, SkipParted(s), MotionDocuments(s)))
@@ -138,4 +138,4 @@ SkipFind(s, doc) ==
         IN IF node \notin known THEN [s |-> SkipNote(SetSlots(noted, node, [isNear |-> isClose]), node, TRUE), isAgain |-> acc.isAgain \/ (isClose /\ ~isShown), isLate |-> acc.isLate]
            ELSE [acc EXCEPT !.s = noted, !.isLate = @ \/ isClose # WebSlotOr(noted, node, "isNear", FALSE) \/ isShown # WebSlotOr(noted, node, "isRelevant", FALSE)]
       found == WebFold(Find, [s |-> left, isAgain |-> FALSE, isLate |-> FALSE], now)
-  IN IF found.isAgain THEN SkipFind(WebUnlaid(found.s), doc) ELSE IF found.isLate THEN SkipSized(WebFrameLater(found.s), doc) ELSE SkipSized(found.s, doc)
+  IN IF found.isAgain THEN SkipFind(WebUnstyled(found.s), doc) ELSE IF found.isLate THEN SkipSized(WebFrameLater(found.s), doc) ELSE SkipSized(found.s, doc)

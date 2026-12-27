@@ -27,7 +27,7 @@ PreferenceObject_get_validValues(s, this) == LET words == TasteValues(O(s, this)
 TastePut(s, this, tastes, isTold) ==
   LET name == O(s, this).slots.name
       origin == TasteOrigin(s, WebHomeOf(s, this))
-      s1 == SetWebState(s, [tastes |-> tastes])
+      s1 == WebUnlaid(SetWebState(s, [tastes |-> tastes]))
       Held(t, id) ==
         LET navigator == IF WebPageAt(t, id).isClosed THEN Absent ELSE IF TasteOrigin(t, id) # origin THEN Absent ELSE WebSlotOr(t, Intrinsic(EnterRealm(t, id), "GlobalObject"), "navigator", Absent)
             manager == IF navigator = Absent THEN Absent ELSE WebSlotOr(t, navigator, "preferences", Absent)

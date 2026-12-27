@@ -754,6 +754,22 @@ select {
 select {
   display: inline-block;
 }
+select[multiple]:not([size="1"]),
+select[size]:not([size=""], [size="0"], [size="1"]) {
+  align-content: normal;
+  overflow: hidden scroll;
+  vertical-align: text-bottom;
+  white-space: nowrap;
+}
+:is(select[multiple]:not([size="1"]), select[size]:not([size=""], [size="0"], [size="1"])) option {
+  min-height: 1.2em;
+  padding: 0 2px 1px;
+}
+:is(select[multiple]:not([size="1"]), select[size]:not([size=""], [size="0"], [size="1"]))
+  optgroup
+  option {
+  padding-inline-start: 20px;
+}
 
 :is(table, thead, tbody, tfoot, tr) > form {
   display: none !important;
