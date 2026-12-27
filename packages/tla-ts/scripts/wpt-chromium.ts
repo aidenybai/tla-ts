@@ -292,10 +292,10 @@ const runComparison = async () => {
     .slice(2)
     .filter((argument) => !argument.startsWith("--") && !values.has(argument));
   const pages = getPages(prefixes);
-  const [own, tests] = [true, false].map((isOwn) =>
+  const [written, tests] = [true, false].map((isOwn) =>
     pages.filter((id) => id.startsWith(OWN_PAGES) === isOwn),
   );
-  const queue = own.map((id) => getObservedId([id]));
+  const queue = written.map((id) => getObservedId([id]));
   for (let start = 0; start < tests.length; start += MOST_OBSERVED) {
     queue.push(getObservedId(tests.slice(start, start + MOST_OBSERVED)));
   }
