@@ -1335,6 +1335,49 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
   });
 
+  describe("runs Node's DOMException as Node does", () => {
+    const getException = (expected: string) => ({
+      "package.json": '{ "type": "module" }',
+      "main.js": `const log = [];
+        class TimeoutError extends DOMException {
+          constructor(message) {
+            super(message, "TimeoutError");
+          }
+        }
+        const error = new TimeoutError("late");
+        log.push(error.name, error.message, error.code, error instanceof TimeoutError, error instanceof DOMException, error instanceof Error);
+        log.push(String(error), Object.prototype.toString.call(error), Object.keys(error).length, DOMException.ABORT_ERR);
+        const plain = new DOMException();
+        log.push(plain.name, plain.message === "", plain.code);
+        log.push(new DOMException("m", { name: "AbortError", cause: 7 }).cause, new QuotaExceededError("full").name);
+        try {
+          DOMException.prototype.name;
+        } catch (thrown) {
+          log.push(thrown instanceof TypeError);
+        }
+        if (log.join("|") !== "${expected}") throw new Error(log.join("|"));`,
+    });
+    const RESULT =
+      "TimeoutError|late|23|true|true|true|TimeoutError: late|[object DOMException]|0|20|Error|true|0|7|QuotaExceededError|true";
+
+    it("agrees with Node", async () => {
+      const result = await checkEntry(getException(RESULT), "main.js");
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("rejects another result", async () => {
+      const result = await checkEntry(getException(RESULT.replace("|23|", "|0|")), "main.js");
+      expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+    });
+
+    it("stops at instanceof of the reason that AbortSignal makes", async () => {
+      expect(
+        (await checkModules({ "main.js": "AbortSignal.abort().reason instanceof DOMException;" }))
+          .message,
+      ).toContain("tla-ts can't run the host's DOMException,");
+    });
+  });
+
   describe("runs Node's EventTarget, Event and CustomEvent as Node does", () => {
     const getTargetFiles = (expected: string) => ({
       "main.js": getMain(

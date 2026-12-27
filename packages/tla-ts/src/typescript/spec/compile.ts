@@ -3289,12 +3289,20 @@ const getBuiltinModuleIds = (sourceFile: ts.SourceFile) => {
 
 const EVENT_TARGET_GLOBALS = new Set(["EventTarget", "Event", "CustomEvent"]);
 
-const isNamingEventTarget = (sourceFile: ts.SourceFile) => {
-  const visit = (node: ts.Node): boolean =>
-    (isIdentifier(node) && EVENT_TARGET_GLOBALS.has(node.text)) ||
-    (forEachChild(node, visit) ?? false);
-  return /\b(?:EventTarget|Event|CustomEvent)\b/.test(sourceFile.text) && visit(sourceFile);
+const DOM_EXCEPTION_GLOBALS = new Set(["DOMException", "QuotaExceededError"]);
+
+const createNamingTest = (names: ReadonlySet<string>) => {
+  const words = new RegExp(`\\b(?:${[...names].join("|")})\\b`);
+  return (sourceFile: ts.SourceFile) => {
+    const visit = (node: ts.Node): boolean =>
+      (isIdentifier(node) && names.has(node.text)) || (forEachChild(node, visit) ?? false);
+    return words.test(sourceFile.text) && visit(sourceFile);
+  };
 };
+
+const isNamingEventTarget = createNamingTest(EVENT_TARGET_GLOBALS);
+
+const isNamingDomException = createNamingTest(DOM_EXCEPTION_GLOBALS);
 
 const getBuiltinModuleFile = (id: string) =>
   `${id.startsWith("node:") ? id : `node:${id}`}:commonjs`;
@@ -3861,8 +3869,11 @@ const getPathFacade = (system: ProgramSystem) => {
 
 const EVENT_TARGET_MODULE = "node:internal/event_target";
 
+const DOM_EXCEPTION_MODULE = "node:internal/per_context/domexception";
+
 const GLOBAL_MODULES = new Map([
   [EVENT_TARGET_MODULE, { names: [...EVENT_TARGET_GLOBALS], isAccessor: false }],
+  [DOM_EXCEPTION_MODULE, { names: [...DOM_EXCEPTION_GLOBALS], isAccessor: false }],
   ["node:buffer:commonjs", { names: ["Buffer"], isAccessor: true }],
 ]);
 
@@ -4019,6 +4030,36 @@ return module.exports;
 `,
   };
 };
+
+const getDomExceptionFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("internal/per_context/domexception", system);
+  const safe =
+    source === undefined
+      ? undefined
+      : getSafeClasses(getDestructured(source, "primordials"), system);
+  if (source === undefined || safe === undefined) return undefined;
+  return {
+    kind: "commonjs" as const,
+    text: `"use strict";
+const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+const primordials = { ${safe.primordials.join(", ")} };
+const { ${safe.used.join(", ")} } = primordials;
+${safe.code}((exports, primordials, privateSymbols, perIsolateSymbols) => {
+${source}
+})(exports, primordials, {
+  transfer_mode_private_symbol: Symbol("node:transfer_mode_private_symbol"),
+}, {
+  messaging_clone_symbol: Symbol("messaging_clone_symbol"),
+  messaging_deserialize_symbol: Symbol("messaging_deserialize_symbol"),
+});
+`,
+  };
+};
+
+const GLOBAL_LIBRARIES = [
+  { path: EVENT_TARGET_MODULE, field: "isNamingEventTarget", getFacade: getEventTargetFacade },
+  { path: DOM_EXCEPTION_MODULE, field: "isNamingDomException", getFacade: getDomExceptionFacade },
+] as const;
 
 const DIAGNOSTICS_CHANNEL_REQUIRES = [
   "internal/errors",
@@ -5617,18 +5658,29 @@ const loadFiles = (
     readonly specifiers: readonly ParsedFileSpecifier[];
     readonly builtinModuleIds: readonly string[];
     readonly isNamingEventTarget: boolean;
+    readonly isNamingDomException: boolean;
     readonly envReads: readonly (readonly [string, string | undefined])[];
     readonly isRespelled: boolean;
   }
   const pendingFileMetas: PendingFileMeta[] = [];
+  const numberGlobalLibraries = (
+    named: Pick<PendingFileMeta, "isNamingEventTarget" | "isNamingDomException">,
+  ) => {
+    for (const library of GLOBAL_LIBRARIES) {
+      if (
+        named[library.field] &&
+        !numbers.has(library.path) &&
+        library.getFacade(system) !== undefined
+      ) {
+        numbers.set(library.path, numbers.size + 1);
+      }
+    }
+  };
   const prepare = (path: string) => {
     const original = facades.get(path);
     const builtin =
-      path === EVENT_TARGET_MODULE
-        ? getEventTargetFacade(system)
-        : path.startsWith("node:")
-          ? getBuiltinFacade(path, system)
-          : undefined;
+      GLOBAL_LIBRARIES.find((library) => library.path === path)?.getFacade(system) ??
+      (path.startsWith("node:") ? getBuiltinFacade(path, system) : undefined);
     const text =
       builtin !== undefined
         ? builtin.text
@@ -5835,14 +5887,7 @@ const loadFiles = (
           }
           targets.set(item.spec, numbers.get(item.targetPath) ?? 0);
         }
-        if (
-          !isFacade &&
-          !numbers.has(EVENT_TARGET_MODULE) &&
-          meta.isNamingEventTarget &&
-          getEventTargetFacade(system) !== undefined
-        ) {
-          numbers.set(EVENT_TARGET_MODULE, numbers.size + 1);
-        }
+        if (!isFacade) numberGlobalLibraries(meta);
         for (const id of isFacade ? [] : meta.builtinModuleIds) {
           const builtin = getBuiltinModuleFile(id);
           if (
@@ -6129,14 +6174,11 @@ const loadFiles = (
         return [[specifierEntry[0], numbers.get(target) ?? 0] as const];
       }),
     );
-    const fileIsNamingEventTarget = !isFacade && isNamingEventTarget(sourceFile);
-    if (
-      fileIsNamingEventTarget &&
-      !numbers.has(EVENT_TARGET_MODULE) &&
-      getEventTargetFacade(system) !== undefined
-    ) {
-      numbers.set(EVENT_TARGET_MODULE, numbers.size + 1);
-    }
+    const namedGlobals = {
+      isNamingEventTarget: !isFacade && isNamingEventTarget(sourceFile),
+      isNamingDomException: !isFacade && isNamingDomException(sourceFile),
+    };
+    numberGlobalLibraries(namedGlobals);
     const fileBuiltinModuleIds = isFacade ? [] : getBuiltinModuleIds(sourceFile);
     for (const id of fileBuiltinModuleIds) {
       const builtin = getBuiltinModuleFile(id);
@@ -6190,7 +6232,7 @@ const loadFiles = (
         isPruned: fileHadDeadPruned,
         specifiers: metaSpecifiers,
         builtinModuleIds: fileBuiltinModuleIds,
-        isNamingEventTarget: fileIsNamingEventTarget,
+        ...namedGlobals,
         envReads: [...fileEnvReads],
         isRespelled: file.isRespelled === true,
       });
@@ -6284,6 +6326,7 @@ const loadFiles = (
       hasTimerValue: /\bsetTimeout\b/.test(sfText),
       builtinModuleIds: pending.builtinModuleIds,
       isNamingEventTarget: pending.isNamingEventTarget,
+      isNamingDomException: pending.isNamingDomException,
       hasCjsAnalysis: cjs !== undefined,
       cjsExports: cjs?.exports ?? [],
       cjsReexports: cjs?.reexports ?? [],
