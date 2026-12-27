@@ -249,11 +249,11 @@ const isRenaming = (
       (ts.isImportEqualsDeclaration(node) &&
         ts.isQualifiedName(node.moduleReference) &&
         isRenamed(node.moduleReference.right, node.name)) ||
-      (ts.isBindingElement(node) &&
-        ts.isVariableDeclaration(node.parent.parent) &&
-        node.parent.parent.initializer !== undefined &&
-        isModuleValue(node.parent.parent.initializer) &&
-        isRenamed(node.propertyName, node.name)) ||
+      (ts.isVariableDeclaration(node) &&
+        ts.isObjectBindingPattern(node.name) &&
+        node.initializer !== undefined &&
+        isModuleValue(node.initializer) &&
+        node.name.elements.some((element) => isRenamed(element.propertyName, element.name))) ||
       (ts.isVariableDeclaration(node) && isPassed(node.initializer, node.name, false)) ||
       (ts.isPropertyAssignment(node) && isPassed(node.initializer, node.name, false)) ||
       (ts.isExportAssignment(node) && isPassed(node.expression, node, true)) ||

@@ -2936,6 +2936,62 @@ export const measure = (box: Box) => {
       ).toBe("test/choose.ts:4");
     });
 
+    it.each([
+      [
+        "a default export",
+        "again.ts",
+        'import { pick } from "../lib.ts";\nexport default pick;\n',
+        'import choose from "./again.ts";',
+      ],
+      [
+        "a member of a required module",
+        "again.cjs",
+        'const lib = require("../lib.ts");\nexports.choose = lib.pick;\n',
+        'import { choose } from "./again.cjs";',
+      ],
+      [
+        "a constant from a required module",
+        "again.cjs",
+        'const choose = require("../lib.ts").pick;\nexports.choose = choose;\n',
+        'import { choose } from "./again.cjs";',
+      ],
+      [
+        "a renamed binding of a required module",
+        "again.cjs",
+        'const { pick: choose } = require("../lib.ts");\nexports.choose = choose;\n',
+        'import { choose } from "./again.cjs";',
+      ],
+      [
+        "an assignment",
+        "again.cjs",
+        'const { pick } = require("../lib.ts");\nexports.choose = pick;\n',
+        'import { choose } from "./again.cjs";',
+      ],
+    ])("follows %s in another module", (_value, name, again, imports) => {
+      expect(
+        getSites({
+          [`test/${name}`]: again,
+          "test/choose.ts": `import { add } from "../lib.ts";\n${imports}\nadd(1);\nchoose("a");\n`,
+        }),
+      ).toBe("test/choose.ts:4");
+    });
+
+    it("keeps the note in the order of the exports", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        "export const first = (value: unknown[]) => value.length;\nexport const pick = (value: any) => typeof value;\nexport const last = (value: Promise<number>) => typeof value;\n",
+      );
+      writeFileSync(join(directory, "pick.ts"), 'import { pick } from "./lib.ts";\npick("a");\n');
+      const result = runCli(directory, ["lib.ts"]);
+      expect(result.stdout.match(/^tla-ts calls (?:no )?\w+/gm)).toEqual([
+        "tla-ts calls first",
+        "tla-ts calls pick",
+        "tla-ts calls no last",
+      ]);
+    });
+
     it("follows a property that renames it", () => {
       expect(
         getSites({
