@@ -11997,6 +11997,15 @@ const watchPushes = (
   return watch;
 };
 
+export const isSuspendingLoop = (natives: NativePorts, loop: Value) => {
+  const id = getField(loop, FIELDS.id);
+  if (id === undefined) return true;
+  const key =
+    natives.iterationKeys[getNumber(id)] ??
+    resolveDispatch(natives, "ProgramLoopIteration@ProgramCode", [0, 0, loop, 0]);
+  return key === null || isSuspendingKey(natives, key);
+};
+
 export const runLoop = (
   natives: NativePorts,
   initialContext: NativeValue,

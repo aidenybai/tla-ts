@@ -84,7 +84,7 @@ const ErrorCaptureStackTrace = Error.captureStackTrace;
 function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
 const isType = (value, type) => process.getBuiltinModule("tla-ts:object", value, type);
 const getFrame = () => ReflectGet(process, "nextTick", "tla-ts:frame");
-const queueWork = (run, frame, input) => ReflectGet(process, "nextTick", "tla-ts:work")(run, frame, input);
+const queueWork = (run, frame, input, handle, mode) => ReflectGet(process, "nextTick", "tla-ts:work")(run, frame, input, handle, mode);
 const releaseInput = (input) => ReflectGet(process, "nextTick", "tla-ts:release")(input);
 const OS_CODE = ${GZIP_OS_CODES[process.platform] ?? 3};
 ${THROW_NODE_ERROR}${ZLIB_BINDING}${resetStop}const zlibConstants = { __proto__: null };
