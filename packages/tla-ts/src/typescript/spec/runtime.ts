@@ -77,12 +77,12 @@ const DEFINITIONS = [
   LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE RunTasksSince(u.s, mark, count + 1, power)`,
   // Node fires an unref'd timer only while a ref'd task keeps it running, so tla-ts marks one that waits past another task.
   `TasksStop(s, ready) ==
-  IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind
+  IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind \\/ (i > 1 /\\ ready[i].kind = "work")
   THEN IF \\A i \\in DOMAIN ready : ready[i].kind \\in {"timer", "unrefTimer"}
        THEN IF \\E i \\in DOMAIN ready : ready[i].kind = "unrefTimer" /\\ ready[i].isLate
             THEN Assert(FALSE, "tla-ts can't tell when Node fires the timer of AbortSignal.timeout among other tasks, which its clock decides")
             ELSE <<>>
-       ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "delayTimer" THEN DelayTimerStop
+       ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "work" THEN Assert(FALSE, "tla-ts can't tell when Node finishes zlib's work among other tasks") ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "delayTimer" THEN DelayTimerStop
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "waiters"
        THEN Assert(FALSE, "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages")
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "message"
