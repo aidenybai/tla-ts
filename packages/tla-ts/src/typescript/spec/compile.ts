@@ -4381,7 +4381,6 @@ const getEncodingFacade = (system: ProgramSystem) => {
     : { kind: "commonjs" as const, names: ["TextDecoder"], isComplete: true, text };
 };
 
-// zlib's classes are streams, and node:util exports the global TextDecoder.
 const NEEDED_LIBRARIES = new Map<LearnedLibrary, LearnedLibrary>([
   ["zlib", "stream"],
   ["encoding", "util"],
