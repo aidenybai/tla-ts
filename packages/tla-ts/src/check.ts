@@ -601,7 +601,6 @@ const LONG_SEARCH_STATES = 50_000;
 const COUNTER_TRIES = 100;
 export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
-// Compiling the typed tier and searching again from the start costs more than a smaller search saves.
 const MINIMUM_INTERPRETED_STATES = 1000;
 const MINIMUM_REMAINING_STATES = 2000;
 const LIVENESS_RATIO = 0.2;
@@ -2165,7 +2164,6 @@ const searchStates = (
   let isTypedInitialReported = false;
   let typedPeriodic: PeriodicWork | undefined;
   let typedGraph: PeriodicGraph | undefined;
-  // Compiling the tier costs more than a small search, and under a view the interpreter can hand its search over.
   const isTierDeferred = search.isViewed && liveness !== undefined;
   let isTypedLassoPeriodic = false;
   const isTierSearchable =
@@ -3260,9 +3258,7 @@ const searchStates = (
     return faulted;
   };
   const workersDueAt = loadedFrom === undefined ? undefined : 2 * clock.now() - loadedFrom;
-  // The tier stops at a violation, so under -continue the interpreter would search everything again.
   let isTierDue = isTierDeferred && isTierSearchable && !options.isContinued;
-  // Every queued state still has to be expanded, so the queue bounds the interpreter's remaining work from below.
   const isTierWorthwhile = (index: number) =>
     index > 0 &&
     runtime.generatedStates >= MINIMUM_INTERPRETED_STATES &&

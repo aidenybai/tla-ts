@@ -1,40 +1,56 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { check, formatValue } from "../../src";
-import { type CheckResult, PERIODIC_START } from "../../src/check";
+import { describe, expect, it } from "vite-plus/test";
+import { formatValue } from "../../src";
+import { type CheckOptions, PERIODIC_START } from "../../src/check";
 import { checkWithClock } from "../../src/parallel";
-import { runTypedSearch } from "../../src/typed-tier";
 
-vi.mock("../../src/typed-tier", { spy: true });
-
-const FIXTURES = join(import.meta.dirname, "../fixtures");
-const SOURCE = readFileSync(join(FIXTURES, "view-tier/HiddenLaps.tla"), "utf8");
+const SOURCE = readFileSync(
+  join(import.meta.dirname, "../fixtures/view-tier/HiddenLaps.tla"),
+  "utf8",
+);
 
 // TLC's default set bound, given explicitly, keeps the search on the interpreter.
 const INTERPRETED_SET_SIZE = 1_000_000;
+const PERIODIC_READING = 576;
 
-const getConfig = (checks: string, wall = 9) =>
-  `SPECIFICATION Spec\nCONSTANTS Runners = {1, 2, 3, 4, 5} Size = 5 Wall = ${wall}\nVIEW View\n${checks}`;
+const getConfig = (checks: string, wall = 9, size = 5) =>
+  `SPECIFICATION Spec\nCONSTANTS Runners = {1, 2, 3, 4, 5} Size = ${size} Wall = ${wall}\nVIEW View\n${checks}`;
 
-const getSearches = () => vi.mocked(runTypedSearch).mock.results.map((result) => result.value);
-
-const describeResult = (result: CheckResult) => ({
-  status: result.status,
-  name: result.violation?.name,
-  loopStart: result.violation?.loopStart,
-  trace: result.violation?.trace.map((step) => [
-    step.label,
-    Object.values(step.state).map((value) => formatValue(value)),
-  ]),
-  counts: [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
-  initialStates: result.initialStates,
-  outDegrees: result.outDegrees,
-});
-
-beforeEach(() => {
-  vi.mocked(runTypedSearch).mockClear();
-});
+const checkLaps = async (
+  config: string,
+  options: Partial<CheckOptions> = {},
+  getTime: (readings: number) => number = () => 0,
+) => {
+  let readings = 0;
+  const graphStates: number[] = [];
+  const result = await checkWithClock(
+    {
+      source: SOURCE,
+      config,
+      onProgress: (progress) => {
+        if (progress.kind === "liveness-started") graphStates.push(progress.states);
+      },
+      ...options,
+    },
+    { now: () => getTime(++readings) },
+  );
+  const report = {
+    status: result.status,
+    name: result.violation?.name,
+    loopStart: result.violation?.loopStart,
+    trace: result.violation?.trace.map((step) => [
+      step.label,
+      Object.values(step.state).map((value) => formatValue(value)),
+    ]),
+    counts: [result.generatedStates, result.distinctStates, result.queuedStates, result.depth],
+    initialStates: result.initialStates,
+    outDegrees: result.outDegrees,
+    graphStates,
+  };
+  const isInterpreted = readings >= result.distinctStates - result.queuedStates;
+  return { report, isInterpreted, readings };
+};
 
 const ENDINGS: [string, string, string, number[]][] = [
   [
@@ -76,103 +92,78 @@ const ENDINGS: [string, string, string, number[]][] = [
   ],
 ];
 
-// TLC reports how many states the liveness graphs of all branches have together.
-const checkFinally = async (config: string, maxSetSize?: number) => {
-  const graphStates: number[] = [];
-  const result = await check({
-    source: SOURCE,
-    config,
-    livenessCheck: "final",
-    maxSetSize,
-    onProgress: (progress) => {
-      if (progress.kind === "liveness-started") graphStates.push(progress.states);
-    },
-  });
-  return { ...describeResult(result), graphStates };
-};
-
 describe("a search under a VIEW that the interpreter hands over to the typed tier", () => {
   it.each(ENDINGS)(
     "reports %s as the interpreter does, with TLC's counts",
     async (_title, config, status, counts) => {
-      const result = await checkFinally(config);
-      expect([result.status, result.counts]).toEqual([status, counts]);
-      expect(getSearches()).toEqual([expect.objectContaining({ generatedStates: counts[0] })]);
-      expect(result).toEqual(await checkFinally(config, INTERPRETED_SET_SIZE));
+      const checked = await checkLaps(config, { livenessCheck: "final" });
+      expect([checked.report.status, checked.report.counts, checked.isInterpreted]).toEqual([
+        status,
+        counts,
+        false,
+      ]);
+      const interpreted = await checkLaps(config, {
+        livenessCheck: "final",
+        maxSetSize: INTERPRETED_SET_SIZE,
+      });
+      expect(interpreted.isInterpreted).toBe(true);
+      expect(checked.report).toEqual(interpreted.report);
     },
   );
 
   it.each(ENDINGS)(
-    "goes on from the interpreter's own states when the tier declines, and reports %s",
+    "goes on from the interpreter's own states under a VIEW that the tier can't compile, and reports %s",
     async (_title, config, status, counts) => {
-      vi.mocked(runTypedSearch).mockReturnValueOnce(undefined);
-      const result = await checkFinally(config);
-      expect([result.status, result.counts]).toEqual([status, counts]);
-      expect(getSearches()).toEqual([undefined]);
+      const checked = await checkLaps(config.replace("VIEW View", "VIEW ComputedView"), {
+        livenessCheck: "final",
+      });
+      expect([checked.report.status, checked.report.counts, checked.isInterpreted]).toEqual([
+        status,
+        counts,
+        true,
+      ]);
     },
   );
 
-  it.each(ENDINGS)("reports %s without searching the same states again", async (_title, config) => {
-    let readings = 0;
-    const now = () => {
-      if (vi.mocked(runTypedSearch).mock.settledResults.length > 0) readings++;
-      return 0;
-    };
-    await checkWithClock({ source: SOURCE, config, onProgress: () => {} }, { now });
-    // The interpreter reads the clock at every state that it expands.
-    expect(readings).toBeLessThan(100);
-  });
-
   it("counts a state that only the liveness graph has, as TLC does", async () => {
     const config = getConfig("CHECK_DEADLOCK FALSE\nPROPERTIES Settles EndsLaps");
-    expect((await checkFinally(config)).graphStates).toEqual([2 * 6250 + 1]);
+    const checked = await checkLaps(config, { livenessCheck: "final" });
+    expect(checked.report.graphStates).toEqual([2 * 6250 + 1]);
   });
 
   it("reports a violation that its periodic check finds, as the interpreter does", async () => {
-    const checkPeriodically = (now: () => number, maxSetSize?: number) => {
-      const config = getConfig("CHECK_DEADLOCK FALSE\nPROPERTY Settles");
-      const options = {
-        source: SOURCE,
-        config: config.replace("VIEW View", "VIEW vars"),
-        maxSetSize,
-        onProgress: () => {},
-      };
-      return checkWithClock(options, { now });
-    };
-    let readings = 0;
-    // The tier reads the clock every 64 states, and the interpreter at every state.
-    const result = await checkPeriodically(() =>
-      getSearches().length > 0 && ++readings * 64 >= 8000 ? PERIODIC_START : 0,
+    const config = getConfig("CHECK_DEADLOCK FALSE\nPROPERTY Settles").replace(
+      "VIEW View",
+      "VIEW vars",
     );
-    expect(getSearches()).toEqual([expect.objectContaining({ generatedStates: 40002 })]);
-    expect([result.generatedStates, result.distinctStates, result.queuedStates]).toEqual([
-      40002, 9167, 1167,
+    const checked = await checkLaps(config, {}, (readings) =>
+      readings >= PERIODIC_READING ? PERIODIC_START : 0,
+    );
+    expect([checked.report.counts, checked.isInterpreted]).toEqual([
+      [40002, 9167, 1167, 16],
+      false,
     ]);
-    readings = 0;
-    const interpreted = await checkPeriodically(
-      () => (++readings >= 8000 ? PERIODIC_START : 0),
-      INTERPRETED_SET_SIZE,
+    const interpreted = await checkLaps(config, { maxSetSize: INTERPRETED_SET_SIZE }, (readings) =>
+      readings >= 8000 ? PERIODIC_START : 0,
     );
-    expect(result.violation).toEqual(interpreted.violation);
-    expect(result.violation?.trace).toHaveLength(30);
+    expect(interpreted.report.counts[3]).toBe(16);
+    expect(checked.report.trace).toHaveLength(30);
+    expect(checked.report.trace).toEqual(interpreted.report.trace);
   });
 
   it("keeps a search that goes on after a violation on the interpreter", async () => {
-    const result = await check({
-      source: SOURCE,
-      config: getConfig("CHECK_DEADLOCK FALSE\nPROPERTY Laps\nINVARIANT NeverMeets"),
+    const config = getConfig("CHECK_DEADLOCK FALSE\nPROPERTY Laps\nINVARIANT NeverMeets");
+    const checked = await checkLaps(config, { isContinued: true });
+    expect([checked.report.counts, checked.isInterpreted]).toEqual([[31251, 6250, 0, 21], true]);
+    const interpreted = await checkLaps(config, {
       isContinued: true,
+      maxSetSize: INTERPRETED_SET_SIZE,
     });
-    expect([result.generatedStates, result.distinctStates]).toEqual([31251, 6250]);
-    expect(getSearches()).toEqual([]);
+    expect(checked.readings).toBe(interpreted.readings);
   });
 
   it("keeps a small search on the interpreter, which costs less than compiling the tier", async () => {
-    const result = await check({
-      source: readFileSync(join(FIXTURES, "typed-tier/HiddenVariable.tla"), "utf8"),
-      config: readFileSync(join(FIXTURES, "typed-tier/HiddenVariable.cfg"), "utf8"),
-    });
-    expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([7, 3, 2]);
-    expect(getSearches()).toEqual([]);
+    const checked = await checkLaps(getConfig("CHECK_DEADLOCK FALSE\nPROPERTY Laps", 9, 2));
+    expect([checked.report.counts, checked.isInterpreted]).toEqual([[321, 64, 0, 6], true]);
   });
 });

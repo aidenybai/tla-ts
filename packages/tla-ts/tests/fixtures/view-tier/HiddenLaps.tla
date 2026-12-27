@@ -4,6 +4,7 @@ CONSTANTS Runners, Size, Wall
 VARIABLES place, last, laps
 vars == <<place, last, laps>>
 View == <<place, last>>
+ComputedView == <<place, 1 - last>>
 Init == place = [runner \in Runners |-> 0] /\ last = 0 /\ laps = 0
 Step(runner) ==
   /\ {other \in Runners : place[other] # Wall} # {}

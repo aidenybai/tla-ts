@@ -335,7 +335,6 @@ interface TypedCheck {
   liveness: Solution[] | undefined;
   actions: SpecAction[] | undefined;
   livenessCheck: "default" | "final" | "off";
-  // The interpreter began this search, so its periodic check stops the tier at a violation.
   isHandedOver: boolean;
   workers: number;
   reportInitialStates: (
@@ -354,7 +353,6 @@ export interface TypedResult {
   depth: number;
   initialStates: { generated: number; distinct: number };
   outDegrees: number[];
-  // How many states the liveness graphs of all branches have together.
   graphStates: number;
   deadlock: TypedPath | undefined;
   violation: TypedViolation | undefined;
@@ -11661,7 +11659,6 @@ const search = (
     fingerprintState(state);
     liveFingerprints.data[liveFingerprints.size++] = stateFingerprinter.words[0];
   };
-  // The liveness graph numbers a state that the search has not stored yet below -1.
   const pendingIndexes = new Map<bigint, number>();
   const pendingFingerprints: number[] = [];
   const getKeyHash = () => (BigInt(keyHash[1]) << 32n) | BigInt(keyHash[0] >>> 0);
@@ -11780,8 +11777,10 @@ const search = (
         setSource: () => {},
       },
       {
-        getFingerprint: ({ index }) =>
-          index < 0 ? pendingFingerprints[-2 - index] : liveFingerprints.data[index],
+        getFingerprint: (successor) =>
+          successor.index < 0
+            ? pendingFingerprints[-2 - successor.index]
+            : liveFingerprints.data[successor.index],
         getLevel: (index) => getDepth(index),
         forEachActionSuccessors: (source, onSuccessors) => {
           const state = source.state;
