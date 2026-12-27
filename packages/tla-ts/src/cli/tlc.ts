@@ -1043,7 +1043,6 @@ export const checkSpecs = async (
     shareFiles(programPaths, async () => {
       for (const [offset, path] of groupPaths.entries()) {
         const index = first + offset;
-        const heldExports = offset === 0 ? getHeldExports() : new Map<number, string>();
         const isHeaded = held !== undefined && isHeadingShown(held, index);
         if (index > 0 && !isHeaded) console.log("");
         const printed: string[] = [];
@@ -1120,7 +1119,10 @@ export const checkSpecs = async (
                   isStrict: parsed.isStrictThrows,
                   isTypeChecked: parsed.isTypeChecked,
                   calls: parsed.calls,
-                  heldExports: new Map([...heldExports, ...endlessExports]),
+                  heldExports: new Map([
+                    ...(offset === 0 ? getHeldExports() : []),
+                    ...endlessExports,
+                  ]),
                   isLowerable,
                   limitedInstances,
                   isClassKept:
