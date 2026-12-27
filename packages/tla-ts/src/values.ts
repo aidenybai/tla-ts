@@ -10083,10 +10083,13 @@ export const getFingerprintError = (value: Value) => {
 export const getFingerprintFailure = <Input>(
   fingerprint: (input: Input) => unknown,
   input: Input,
+  callStack: TracedCallStack,
 ) => {
   const outerSets = setTrace.sets;
+  const outerCallStack = setTrace.callStack;
   const receivers: Value[] = [];
   setTrace.sets = receivers;
+  setTrace.callStack = callStack;
   try {
     fingerprint(input);
     return undefined;
@@ -10095,6 +10098,7 @@ export const getFingerprintFailure = <Input>(
     return { error, receivers };
   } finally {
     setTrace.sets = outerSets;
+    setTrace.callStack = outerCallStack;
   }
 };
 
