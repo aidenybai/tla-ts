@@ -120,6 +120,7 @@ import {
   STRING_DECODER_BINDING_PRIMORDIALS,
 } from "./string-decoder-binding";
 import {
+  BLOB_DEFINITION,
   getNodeGlobalNames,
   getNodeGlobalsDefinitions,
   NODE_GLOBALS,
@@ -7435,6 +7436,7 @@ export const compileToJsTla = (
       ),
     ),
   ];
+  const isReadingBlobStream = isModule && words.has("Blob") && words.has("stream");
   const hasTimerCustom =
     isModule &&
     (isLoadingTimers ||
@@ -7522,10 +7524,11 @@ export const compileToJsTla = (
   const wrapTicks = (text: string) => (isTicking ? `TickSetup(${text})` : text);
   const wrapGlobals = (text: string) =>
     nodeGlobalNames.length > 0 ? `NodeGlobalsSetup(${text})` : text;
+  const wrapBlob = (text: string) => (isReadingBlobStream ? `BlobSetup(${text})` : text);
   const wrapHost = (text: string) =>
     hasTimerCustom
-      ? `TimerCustomSetup(${wrapGlobals(wrapTicks(text))})`
-      : wrapGlobals(wrapTicks(text));
+      ? `TimerCustomSetup(${wrapGlobals(wrapBlob(wrapTicks(text)))})`
+      : wrapGlobals(wrapBlob(wrapTicks(text)));
   const defineHost = files.reduce(
     (text, file, index) => {
       const globals = GLOBAL_MODULES.get(file.path);
@@ -7837,6 +7840,7 @@ export const compileToJsTla = (
       ? [...ZLIB_DEFINITIONS, ...getOrderDefinitions(getTrackedEnv("UV_THREADPOOL_SIZE"))]
       : []),
     ...(nodeGlobalNames.length > 0 ? getNodeGlobalsDefinitions(nodeGlobalNames) : []),
+    ...(isReadingBlobStream ? [BLOB_DEFINITION] : []),
     ...(hasTimerCustom
       ? getTimerCustomDefinitions(
           fileIds[files.findIndex((file) => file.path === TIMERS_PROMISES_MODULE)] ?? 0,

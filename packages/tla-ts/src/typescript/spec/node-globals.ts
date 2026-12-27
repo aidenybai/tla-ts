@@ -27,3 +27,18 @@ export const getNodeGlobalsDefinitions = (names: readonly string[]) => [
   IN SaveNodeGlobals(HiddenSet(value.s, globals, Head(names), Val(value)), globals, Tail(names))`,
   },
 ];
+
+export const BLOB_DEFINITION = {
+  name: "BlobSetup",
+  arity: 1,
+  text: String.raw`BlobSetup(host) ==
+  IF IsAbrupt(host) THEN host ELSE
+  LET class == OrdinaryGetOwnProperty(O(host.s, Intrinsic(host.s, "GlobalObject")), SV("Blob")).value
+      prototype == OwnDataValue(O(host.s, O(host.s, class).slots.target), SV("prototype"))
+      target == O(host.s, prototype).slots.target
+      named == SetO(host.s, target, [O(host.s, target) EXCEPT !.slots = [hostName |-> N("Blob")]])
+      stream == HostMethod(named, N("stream"), 0, FALSE, N("Blob.prototype.stream"), "hostStop", N("Blob.prototype.stream"))
+      get == CreateBuiltinFunction(stream.s, <<"Module", "hostGet">>, 0, <<>>, Empty)
+      filled == HiddenSet(get.s, target, SV("stream"), Val(stream))
+  IN Ok(HiddenSet(filled, O(filled, prototype).slots.handler, SV("get"), Val(get)), Val(host))`,
+};
