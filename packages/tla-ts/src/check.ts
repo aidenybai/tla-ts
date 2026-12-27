@@ -33,7 +33,9 @@ import {
 } from "./errors";
 import {
   createViewTracingEnvironment,
+  type Environment,
   evaluate,
+  expectBooleanBody,
   findGlobalName,
   getDefinition,
   getStartupValue,
@@ -54,6 +56,7 @@ import {
   COUNTED_SUCCESSORS,
   type CounterFault,
   type CounterProof,
+  createFullFormEnvironment,
   type CounterSearch,
   findCounter,
   getCounterName,
@@ -3153,8 +3156,12 @@ const searchStates = (
   const runProof = (
     counter: Counter,
     first: number,
+    proving: Environment,
     expand: CounterSearch["expand"],
   ): CounterProof => {
+    const invariants = config.invariants.map((name) =>
+      createIdentifier(getRootKey(name, environment)),
+    );
     const proved = runAside(() =>
       proveCounter(counter, {
         roots: states.slice(first).map((state, offset) => ({
@@ -3162,14 +3169,21 @@ const searchStates = (
           level: depths[first + offset],
         })),
         expand,
-        isViolated: (state) => search.findViolatedInvariant(state) !== undefined,
+        isViolated: (state) =>
+          invariants.some(
+            (invariant) =>
+              !expectBooleanBody(
+                evaluate(invariant, getContext(proving, state, undefined)),
+                invariant,
+              ),
+          ),
         isDeadlockChecked: config.checkDeadlock,
         createCover: clockCover && createClockCover,
       }),
     );
     return proved.lines.length > 0 ? { kind: "unproved" } : proved.result;
   };
-  const runTrial = (counter: Counter, first: number) => {
+  const runTrial = (counter: Counter, first: number, proving: Environment) => {
     const tried = new Map<Expression, Map<string, Set<Value>>>();
     const calls = nextActions.filter((action) => {
       let isUntried = !tried.has(action.expression);
@@ -3182,45 +3196,62 @@ const searchStates = (
       }
       return isUntried;
     });
-    return runProof(counter, first, (unknownStates, _levels, position, _isSeen, onSuccessor) => {
-      let count = 0;
-      for (const call of calls) {
-        count += forEachSuccessor(
-          call.expression,
-          unknownStates[position],
-          environment,
-          (successor) => {
-            onSuccessor(successor);
-            return false;
-          },
-          call.scope,
-        );
-      }
-      return count;
-    });
+    return runProof(
+      counter,
+      first,
+      proving,
+      (unknownStates, _levels, position, _isSeen, onSuccessor) => {
+        let count = 0;
+        for (const call of calls) {
+          count += forEachSuccessor(
+            call.expression,
+            unknownStates[position],
+            proving,
+            (successor) => {
+              onSuccessor(successor);
+              return false;
+            },
+            call.scope,
+          );
+        }
+        return count;
+      },
+    );
   };
-  const proveEndlessCounter = (counter: Counter, first: number): CounterProof => {
-    if (runTrial(counter, first).kind === "unproved") return { kind: "unproved" };
+  const proveIn = (proving: Environment, counter: Counter, first: number): CounterProof => {
+    if (runTrial(counter, first, proving).kind === "unproved") return { kind: "unproved" };
     const isParallel = isWorkerStartDue || successorWorkers !== undefined;
     successorWorkers?.stop();
     successorWorkers = undefined;
     let proofWorkers: SuccessorWorkers | undefined;
     try {
-      return runProof(counter, first, (unknownStates, levels, position, isSeen, onSuccessor) => {
-        if (isParallel) proofWorkers ??= startWorkers(position, unknownStates, levels);
-        const visitTaken = proofWorkers?.take(position, isSeen);
-        const visit = (successor: Successor) => {
-          onSuccessor(successor);
-          return false;
-        };
-        return visitTaken
-          ? visitTaken(visit, () => onSuccessor(undefined))
-          : forEachSuccessor(next, unknownStates[position], environment, visit, spec.scope);
-      });
+      return runProof(
+        counter,
+        first,
+        proving,
+        (unknownStates, levels, position, isSeen, onSuccessor) => {
+          if (isParallel && proving === environment)
+            proofWorkers ??= startWorkers(position, unknownStates, levels);
+          const visitTaken = proofWorkers?.take(position, isSeen);
+          const visit = (successor: Successor) => {
+            onSuccessor(successor);
+            return false;
+          };
+          return visitTaken
+            ? visitTaken(visit, () => onSuccessor(undefined))
+            : forEachSuccessor(next, unknownStates[position], proving, visit, spec.scope);
+        },
+      );
     } finally {
       proofWorkers?.stop();
       isWorkerStartDue = isParallel;
     }
+  };
+  const proveEndlessCounter = (counter: Counter, first: number): CounterProof => {
+    const proof = proveIn(environment, counter, first);
+    if (proof.kind === "proved") return proof;
+    const fullForm = createFullFormEnvironment(environment);
+    return fullForm === undefined ? proof : proveIn(fullForm, counter, first);
   };
   const expandQueued = (index: number) => {
     checkStored(kept.count, states.length);
