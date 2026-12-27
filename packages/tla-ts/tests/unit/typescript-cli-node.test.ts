@@ -2304,7 +2304,7 @@ describe("the CLI where V8 has no Uint8Array base64 methods, as on Node 24", () 
   const directory = copyFixtures("passing");
   writeFileSync(join(directory, "counter.ts"), COUNTER);
   const units = join(directory, "units");
-  mkdirSync(units);
+  mkdirSync(units, { mode: 0o700 });
   const withoutBase64 = runCounter(directory, units, ["--no-js-base-64"]);
 
   it("finds the violated invariant that it finds with them", () => {
