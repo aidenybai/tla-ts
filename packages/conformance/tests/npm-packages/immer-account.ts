@@ -13,17 +13,19 @@ import {
 } from "immer";
 
 interface Account {
+  readonly earned: number;
   readonly held: number;
   readonly spent: number;
 }
 
 enablePatches();
 
-let account: Account = produce({ held: 0, spent: 0 }, () => {});
+let account: Account = produce({ earned: 0, held: 0, spent: 0 }, () => {});
 
 export const earn = (size: 1 | 2 | 3) => {
-  if (account.held + account.spent >= 5) return;
+  if (account.earned >= 5) return;
   account = produce(account, (draft) => {
+    draft.earned += size;
     draft.held += size;
   });
 };
@@ -43,9 +45,10 @@ const pay = () =>
   });
 
 const isSame = (left: Account, right: Account) =>
-  left.held === right.held && left.spent === right.spent;
+  left.earned === right.earned && left.held === right.held && left.spent === right.spent;
 
-export const isAccountKept = () => account.held >= 0 && account.spent >= 0;
+export const isAccountKept = () =>
+  account.held >= 0 && account.spent >= 0 && account.held + account.spent === account.earned;
 
 export const isUnchangedShared = () =>
   produce(account, (draft) => {
@@ -104,5 +107,5 @@ export const isDraftFinished = () => {
 };
 
 export const isReplaced = () =>
-  produce(account, (draft) => ({ held: draft.spent, spent: draft.held })).held === account.spent &&
-  produce<Account | undefined>(account, () => nothing) === undefined;
+  produce(account, (draft) => ({ earned: 0, held: draft.spent, spent: draft.held })).held ===
+    account.spent && produce<Account | undefined>(account, () => nothing) === undefined;

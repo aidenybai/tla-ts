@@ -1,6 +1,6 @@
 import Queue from "yocto-queue";
 
-let line = { first: 0, second: 0 };
+let line = { first: 0, second: 0, added: 0 };
 
 const openQueue = () => {
   const queue = new Queue<number>();
@@ -11,12 +11,17 @@ const openQueue = () => {
 
 export const add = (size: 1 | 2 | 3) => {
   const queue = openQueue();
-  const first = queue.dequeue() ?? 0;
-  queue.enqueue(first + line.second < 5 ? first + size : first);
-  line = { first: queue.dequeue() ?? 0, second: queue.dequeue() ?? 0 };
+  const more = line.added < 5 ? size : 0;
+  queue.enqueue((queue.dequeue() ?? 0) + more);
+  line = {
+    first: queue.dequeue() ?? 0,
+    second: queue.dequeue() ?? 0,
+    added: line.added + more,
+  };
 };
 
-export const isLineKept = () => line.first >= 0 && line.second >= 0;
+export const isLineKept = () =>
+  line.first >= 0 && line.second >= 0 && line.first + line.second === line.added;
 
 export const isInOrder = () => {
   const queue = openQueue();

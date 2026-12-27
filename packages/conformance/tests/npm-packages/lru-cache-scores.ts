@@ -2,12 +2,7 @@ import { LRUCache } from "lru-cache";
 
 type Name = "ada" | "bob" | "cat";
 
-let scores = { ada: 0, bob: 0 };
-
-export const score = (name: "ada" | "bob", points: 1 | 2 | 3) => {
-  if (scores.ada + scores.bob >= 5) return;
-  scores = { ...scores, [name]: scores[name] + points };
-};
+let scores = { ada: 0, bob: 0, all: 0 };
 
 const openCache = () => {
   const dropped: number[] = [];
@@ -19,7 +14,19 @@ const openCache = () => {
   return { cache, dropped };
 };
 
-export const isScoreKept = () => scores.ada >= 0 && scores.bob >= 0;
+export const score = (name: "ada" | "bob", points: 1 | 2 | 3) => {
+  if (scores.all >= 5) return;
+  const cache = openCache().cache;
+  cache.set(name, (cache.get(name) ?? 0) + points);
+  scores = {
+    ada: cache.get("ada") ?? 0,
+    bob: cache.get("bob") ?? 0,
+    all: scores.all + points,
+  };
+};
+
+export const isScoreKept = () =>
+  scores.ada >= 0 && scores.bob >= 0 && scores.ada + scores.bob === scores.all;
 
 export const isRead = () => {
   const opened = openCache();
