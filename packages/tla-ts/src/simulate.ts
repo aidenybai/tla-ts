@@ -306,12 +306,13 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     if (report) output({ kind: "coverage", coverage: report });
   };
   let evaluatedNode: TraceNode | undefined;
+  let expandedNode: TraceNode | undefined;
   let walkedNodes = new Map<(Value | undefined)[], TraceNode>();
   const getNode = (state: (Value | undefined)[]) =>
     state === evaluatedNode?.state
       ? evaluatedNode
-      : state === evaluatedNode?.predecessor?.state
-        ? evaluatedNode.predecessor
+      : state === expandedNode?.state
+        ? expandedNode
         : walkedNodes.get(state);
   const walkTrace = (trace: TraceNode[]) => {
     walkedNodes = new Map(trace.map((node) => [node.incomplete ?? node.state, node]));
@@ -334,6 +335,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         runtime.getFingerprint,
         (node) => {
           evaluatedNode = node;
+          expandedNode = node.predecessor;
           return search.getReward(node.predecessor?.state, node.state, RL_REWARD);
         },
       ),
@@ -753,6 +755,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     runtime.deferred = undefined;
     evaluatedAction = action;
     evaluatedNode = current;
+    expandedNode = current;
     const visit = (successor: Successor) => {
       const node = toNode(successor.state, action, current);
       node.deferred = runtime.deferred;
