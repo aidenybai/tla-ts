@@ -415,7 +415,8 @@ export const createStateEncoder = (): StateEncoder => {
   };
 };
 
-const isInt32Array = (object: object) => object instanceof Int32Array;
+// Node reads a worker's message in the main context, whose Int32Array isn't the one of a vm context that Jest loads tla-ts in.
+const isInt32Array = (object: object): object is Int32Array => ArrayBuffer.isView(object);
 
 const isObjectValue = (object: object): object is ObjectValue =>
   !Array.isArray(object) && !isInt32Array(object);
@@ -455,7 +456,7 @@ export const createStateDecoder =
       }
       if (tag === BASE_TAG || tag === REFERENCE_TAG) {
         const object = readRef(tag);
-        if (!(object instanceof Int32Array)) {
+        if (!isInt32Array(object)) {
           throw new TlaError("A state refers to an object of another kind than it holds there.");
         }
         return object;
