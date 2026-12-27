@@ -350,15 +350,6 @@ const printProofModule = (name: string, module: ProofModule, entry: ts.SourceFil
         proofFunction.node,
       );
     }
-    if (
-      proofFunction.isExported &&
-      !proofFunction.isWriting &&
-      proofFunction.node.parameters.length === 0 &&
-      returnType !== undefined &&
-      isMaybeBooleanType(returnType)
-    ) {
-      throw new TlaUnsettledCheckError(proofFunction.name, proofFunction.node);
-    }
     return proofFunction.isExported && !proofFunction.isWriting && returnsBoolean;
   };
   const isOwn = (node: ts.Node) => node.getSourceFile() === entry;
@@ -386,6 +377,17 @@ const printProofModule = (name: string, module: ProofModule, entry: ts.SourceFil
     domain: translator.getVariableDomain(variable),
     init: translator.getInit(variable),
   }));
+  const unsettled = functions.find((proofFunction) => {
+    const returnType = getReturnType(checker, proofFunction);
+    return (
+      proofFunction.isExported &&
+      !proofFunction.isWriting &&
+      proofFunction.node.parameters.length === 0 &&
+      returnType !== undefined &&
+      isMaybeBooleanType(returnType)
+    );
+  });
+  if (unsettled !== undefined) throw new TlaUnsettledCheckError(unsettled.name, unsettled.node);
   return formatProofModule({
     name,
     variables,
