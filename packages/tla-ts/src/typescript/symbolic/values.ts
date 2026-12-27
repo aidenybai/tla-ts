@@ -50,9 +50,11 @@ export class Symbolic {
 export class Quotient {
   readonly dividend: Value;
   readonly divisor: bigint | Value;
-  constructor(dividend: Value, divisor: bigint | Value) {
+  readonly key: string;
+  constructor(dividend: Value, divisor: bigint | Value, key = dividend.text) {
     this.dividend = dividend;
     this.divisor = divisor;
+    this.key = key;
   }
 }
 
@@ -259,7 +261,7 @@ export const isUnknownText = (value: Stored): value is Symbolic =>
 /** Whether two values are the same value, by the text of what depends on the state. */
 export const isSame = (left: Stored, right: Stored) =>
   left instanceof Symbolic && right instanceof Symbolic
-    ? left.type === right.type && left.value.text === right.value.text
+    ? left.type === right.type && left.value.text === right.value.text && left.key === right.key
     : Object.is(left, right);
 
 export const isSameProperty = (left: Property, right: Property | undefined) =>
