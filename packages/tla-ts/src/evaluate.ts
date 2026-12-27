@@ -426,6 +426,10 @@ export interface PushingLoop {
 
 export type PreparedValues = Pick<ReadonlyMap<Definition, Value>, "get">;
 
+interface StartStates {
+  latest: Value | undefined;
+}
+
 export interface Environment {
   runtime: CheckerRuntime;
   compiler: ExpressionCompiler;
@@ -458,6 +462,7 @@ export interface Environment {
   releaseExportInput?: (definition: Definition) => void;
   deferredStartup: DeferredStartupTable;
   startupErrors: (TlaAssertionError | undefined)[];
+  startStates: StartStates | undefined;
   tlcEvalValues: WeakMap<Expression, Value>;
   substitutedDefinitions: Set<Definition>;
   enabledSubstitutions: WeakSet<Expression>;
@@ -2086,12 +2091,18 @@ const evaluateAtStartup = (
   }
   const context = { environment, scope: undefined, state: EMPTY_STATE, next: undefined };
   const value = environment.runtime.evaluateAtStartup(() => {
-    const startup = toStartupValue(
-      definition,
-      compileDefinitionBody(definition, environment, getInterpretedEntryEvaluator)(context),
-    );
-    normalizeDeeply(startup);
-    return startup;
+    const outerStarts = environment.startStates;
+    environment.startStates = { latest: undefined };
+    try {
+      const startup = toStartupValue(
+        definition,
+        compileDefinitionBody(definition, environment, getInterpretedEntryEvaluator)(context),
+      );
+      normalizeDeeply(startup);
+      return startup;
+    } finally {
+      environment.startStates = outerStarts;
+    }
   }, definition.name);
   const body = definition.kind === "Operator" ? definition.body : undefined;
   if (

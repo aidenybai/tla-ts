@@ -2908,6 +2908,35 @@ export const isSameValue = createSameValueCheck(false);
 
 export const isInterchangeableValue = createSameValueCheck(true);
 
+const areSameForms = (left: Value[] | undefined, right: Value[] | undefined) => {
+  if (left === right) return true;
+  if (left === undefined || right === undefined || left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index++) {
+    if (!isSameForm(left[index], right[index])) return false;
+  }
+  return true;
+};
+
+export const isSameForm = (left: Value, right: Value): boolean => {
+  if (left === right) return true;
+  if (typeof left !== "object" || typeof right !== "object") return false;
+  if (left.kind === "Set" && right.kind === "Set") {
+    return (
+      areSameForms(left.writtenElements, right.writtenElements) &&
+      areSameForms(left.elements, right.elements)
+    );
+  }
+  if (left.kind !== "Function" || right.kind !== "Function") return false;
+  if (left instanceof TextUnits && right instanceof TextUnits) return left.text === right.text;
+  return (
+    left.constructor === right.constructor &&
+    left.functionClass === right.functionClass &&
+    areSameForms(left.writtenKeys, right.writtenKeys) &&
+    areSameForms(left.domain, right.domain) &&
+    areSameForms(left.range, right.range)
+  );
+};
+
 const canonicalizeElements = (elements: Value[], canonicalize: (value: Value) => Value) => {
   for (let index = 0; index < elements.length; index++) {
     elements[index] = canonicalize(elements[index]);
