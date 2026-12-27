@@ -1,5 +1,9 @@
 import queryString, { formats, parse, stringify } from "qs";
 
+declare module "qs" {
+  const formats: { default: string; formatters: { RFC1738: (value: string) => string } };
+}
+
 type ArrayFormat = "indices" | "brackets" | "repeat" | "comma";
 
 let list: string[] = ["a"];
@@ -15,12 +19,12 @@ export const setFormat = (next: ArrayFormat) => {
   arrayFormat = next;
 };
 
-export const setDots = (next: boolean) => {
-  isDotted = next;
+export const setDots = (isNextDotted: boolean) => {
+  isDotted = isNextDotted;
 };
 
-export const setPlus = (next: boolean) => {
-  isPlus = next;
+export const setPlus = (isNextPlus: boolean) => {
+  isPlus = isNextPlus;
 };
 
 const write = () =>

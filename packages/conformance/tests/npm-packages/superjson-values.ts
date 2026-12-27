@@ -11,7 +11,7 @@ import superjson, {
 } from "superjson";
 
 class Point {
-  x = 0;
+  left = 0;
 }
 
 class Celsius {
@@ -77,7 +77,7 @@ const create = (which: Kind): unknown => {
     case "bytes":
       return Uint8Array.of(1, 2);
     case "point":
-      return Object.assign(new Point(), { x: 3 });
+      return Object.assign(new Point(), { left: 3 });
     case "symbol":
       return tag;
     case "celsius":
@@ -110,7 +110,7 @@ const isKept = (which: Kind, value: unknown) => {
     case "bytes":
       return value instanceof Uint8Array && value.join() === "1,2";
     case "point":
-      return value instanceof Point && value.x === 3;
+      return value instanceof Point && value.left === 3;
     case "symbol":
       return value === tag;
     case "celsius":

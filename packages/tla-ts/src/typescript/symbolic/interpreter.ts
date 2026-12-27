@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { stripTypes } from "../spec/strip-types";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { getBoundNames, hasModifier, skipCasts } from "../context";
@@ -573,10 +574,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   };
 
   const getSourceText = (node: ts.Node) => () => {
-    if (/\.[cm]?tsx?$/.test(node.getSourceFile().fileName)) {
-      throw heap.refuse("the text of a function whose types Node removes");
-    }
-    return node.getText().replace(/^static\s+/, "");
+    const file = node.getSourceFile();
+    const text = /\.[cm]?tsx?$/.test(file.fileName) ? stripTypes(file) : file.text;
+    return text.slice(node.getStart(), node.end).replace(/^static\s+/, "");
   };
 
   const createClosure = (node: FunctionLike, scope: Scope, options: FunctionOptions): Closure => {

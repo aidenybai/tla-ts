@@ -159,7 +159,6 @@ export class JsObject {
   isConstructor = false;
   source: (() => string) | undefined = undefined;
   getClosure: (() => Closure) | undefined = undefined;
-  /** The values that a function's call reads other than from bindings, or undefined where that isn't known. */
   listCaptured: (() => readonly JsValue[]) | undefined = undefined;
   proxy: ProxyParts | undefined = undefined;
   isRevoked = false;

@@ -1014,6 +1014,13 @@ export const isCounted = () => cache.size === count && order.length === count;
     expect(module).toMatch(/TypeOK == state \\in 0\.\.\d+\n/);
   });
 
+  it("reads the text of a function as Node does, with its types blanked", () => {
+    const source = `${COUNTER}const double = (value: number): number => value * 2;
+export const holds = (): boolean => double.toString() === "(value        )         => value * 2";
+`;
+    expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
+  });
+
   it("drops what a replaced object holds, which no later step reads", async () => {
     const result = await checkModule(
       compileProgram(`const store = { table: {} as Record<string, { value: number }>, count: 0 };

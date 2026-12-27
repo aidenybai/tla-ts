@@ -1,4 +1,4 @@
-import EventEmitter, { EventEmitter as NamedEmitter } from "eventemitter3";
+import DefaultEmitter, { EventEmitter } from "eventemitter3";
 
 const emitter = new EventEmitter<{ tick: [amount: number]; stop: [] }>();
 const player = { name: "player" };
@@ -104,4 +104,4 @@ export const isEveryEventNamed = () => {
 };
 
 export const isEveryNameExported = () =>
-  NamedEmitter === EventEmitter && EventEmitter.prefixed === false;
+  DefaultEmitter === EventEmitter && EventEmitter.prefixed === false;

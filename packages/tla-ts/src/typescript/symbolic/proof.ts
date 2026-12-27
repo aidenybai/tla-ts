@@ -891,10 +891,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     }
   };
 
-  /** Lists every place that changes in one variable, or gives undefined where that passes a limit. */
   const solveTogether = (cells: readonly PartCell[]) => {
     const known = { joined, names, unknowns, terms, records, infinite };
-    const knownListed = [...listed].map((entry) => [entry[0], new Set(entry[1])] as const);
+    const knownListed = [...listed].map((paths) => [paths[0], new Set(paths[1])] as const);
     const knownFrozen = [...heap.frozen];
     const knownWritten = [...heap.written];
     joined = [...(joined ?? []), ...cells];

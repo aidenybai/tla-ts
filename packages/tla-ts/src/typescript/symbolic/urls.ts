@@ -26,22 +26,23 @@ export const addUrls = (heap: Heap, tools: Tools) => {
     return created;
   };
 
-  const { constructor, prototype } = tools.addConstructor(
+  const urls = tools.addConstructor(
     "URL",
     1,
     tools.constructOnly("URL", (args, newPrototype) => createUrl(parse(args), newPrototype)),
     URL,
   );
-  tools.addMethods(constructor, {
+  tools.addMethods(urls.constructor, {
     canParse: (_receiver, args) =>
       URL.canParse(heap.toText(args[0]), args[1] === undefined ? undefined : heap.toText(args[1])),
   });
   for (const [name, descriptor] of Object.entries(
     Object.getOwnPropertyDescriptors(URL.prototype),
   )) {
-    const { get, set } = descriptor;
+    const get = descriptor.get;
+    const set = descriptor.set;
     if (get === undefined || name === "searchParams") continue;
-    prototype.properties.set(name, {
+    urls.prototype.properties.set(name, {
       kind: "accessor",
       get: heap.createFunction(`get ${name}`, 0, (receiver) =>
         tools.fromHost(Reflect.apply(get, readUrl(receiver), [])),
@@ -62,7 +63,7 @@ export const addUrls = (heap: Heap, tools: Tools) => {
       isConfigurable: true,
     });
   }
-  tools.addMethods(prototype, {
+  tools.addMethods(urls.prototype, {
     toString: (receiver: JsValue) => readUrl(receiver).href,
     toJSON: (receiver: JsValue) => readUrl(receiver).href,
   });
