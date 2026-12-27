@@ -2987,6 +2987,7 @@ const searchStates = (
     try {
       return expandState(index, liveSuccessors, visitTaken);
     } catch (error) {
+      if (!(error instanceof TlaEvaluationError) && !isVirtualMachineError(error)) throw error;
       const failure = getSplitFailure(error, index);
       return failure instanceof TlaIncompleteSuccessorError
         ? reportIncompleteSuccessor(index, failure, liveSuccessors)
