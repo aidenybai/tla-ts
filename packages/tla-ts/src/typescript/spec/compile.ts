@@ -4299,14 +4299,15 @@ const getLibraryViewReads = (source: string) => {
   return render(0, source.length);
 };
 
-const NODE_POOL = `let poolSize, poolOffset, poolBase, allocPool, allocBuffer;
+const getNodePool = (
+  isAligned: boolean,
+) => `let poolSize, poolOffset, ${isAligned ? "poolBase, " : ""}allocPool, allocBuffer;
 
 function createPool() {
   poolSize = Buffer.poolSize;
-  allocBuffer = createUnsafeAlignedBuffer(poolSize, kPoolAlignment);
+  allocBuffer = ${isAligned ? "createUnsafeAlignedBuffer(poolSize, kPoolAlignment)" : "createUnsafeBuffer(poolSize)"};
   allocPool = allocBuffer.buffer;
-  poolBase = TypedArrayPrototypeGetByteOffset(allocBuffer);
-  markAsUntransferable(allocPool);
+${isAligned ? "  poolBase = TypedArrayPrototypeGetByteOffset(allocBuffer);\n" : ""}  markAsUntransferable(allocPool);
   poolOffset = 0;
 }
 createPool();
@@ -4339,11 +4340,8 @@ const NODE_LENGTH = `length *= 4; // Max length (4 bytes per character)
   if (length >= maxLength)
     length = ops.byteLength(string); // Actual length`;
 
-const NODE_WRITE = `if (length > (poolSize - poolOffset))
-    createPool();
-
-  const actual = ops.write(allocBuffer, string, poolOffset, length);
-  const b = new FastBuffer(allocPool, poolBase + poolOffset, actual);`;
+const NODE_WRITE =
+  /if \(length > \(poolSize - poolOffset\)\)\n    createPool\(\);\n\n  const actual = ops\.write\(allocBuffer, string, poolOffset, length\);\n  const b = new FastBuffer\(allocPool, (?:poolBase \+ )?poolOffset, actual\);/;
 
 const BLOCK_WRITE = `const block = createPool(length);
   let b = new FastBuffer(block, 0, length);
@@ -4356,19 +4354,20 @@ const BLOCK_WRITE = `const block = createPool(length);
 const NODE_ALIGNMENT = "poolOffset = (poolOffset + alignment - 1) & ~(alignment - 1);\n";
 
 const POOL_VIEW =
-  /if \((size|length) > \(poolSize - poolOffset\)\)\n +createPool\(\);\n +const b = new FastBuffer\(allocPool, poolBase \+ poolOffset, \1\);/g;
+  /if \((size|length) > \(poolSize - poolOffset\)\)\n +createPool\(\);\n +const b = new FastBuffer\(allocPool, (?:poolBase \+ )?poolOffset, \1\);/g;
 
 const POOL_ADVANCE = /poolOffset \+= (?:size|length|actual);\n +alignPool\(\);\n/g;
 
 // A program can't read where a Buffer starts in Node's pool, so each one gets its own block and no state holds the pool.
-const getPoollessSource = (source: string) =>
-  [NODE_POOL, NODE_ALIGN, NODE_FILL, NODE_LENGTH, NODE_WRITE, NODE_ALIGNMENT].every((text) =>
-    source.includes(text),
-  ) &&
-  source.match(POOL_VIEW)?.length === 3 &&
-  source.match(POOL_ADVANCE)?.length === 4
+const getPoollessSource = (source: string) => {
+  const isAligned = source.includes(NODE_ALIGNMENT);
+  const pool = getNodePool(isAligned);
+  return [pool, NODE_ALIGN, NODE_FILL, NODE_LENGTH].every((text) => source.includes(text)) &&
+    NODE_WRITE.test(source) &&
+    source.match(POOL_VIEW)?.length === (isAligned ? 3 : 2) &&
+    source.match(POOL_ADVANCE)?.length === (isAligned ? 4 : 3)
     ? source
-        .replace(NODE_POOL, BUFFER_BLOCKS)
+        .replace(pool, BUFFER_BLOCKS)
         .replace(NODE_ALIGN, "")
         .replace(NODE_FILL, BLOCK_FILL)
         .replace(NODE_LENGTH, "length = ops.byteLength(string);")
@@ -4377,6 +4376,7 @@ const getPoollessSource = (source: string) =>
         .replace(POOL_VIEW, "const b = new FastBuffer(createPool($1), 0, $1);")
         .replace(POOL_ADVANCE, "")
     : source;
+};
 
 const NODE_BOUNDS = "buf[offset] === undefined || buf[offset + byteLength] === undefined";
 

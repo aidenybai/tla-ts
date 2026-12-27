@@ -5533,6 +5533,64 @@ export const add = (first: Box, second: Box) => first.value + second.value;
   });
 });
 
+describe("makes the objects among a check's arguments natively", () => {
+  const getSource = (size: 1 | 2) => `interface Options {
+  size: 0 | 1;
+  constructor: 2;
+  __proto__: { flag: boolean };
+  nested: { flag: boolean };
+}
+const describeAll = (value: object) =>
+  Reflect.ownKeys(value)
+    .map((key) => [String(key), ...Object.values(Object.getOwnPropertyDescriptor(value, key)!)].join(":"))
+    .join();
+export const read = (
+  options: Options,
+  numbered: { 10: 0 | 1; 2: 0 | 1 },
+  table: Record<string, 0>,
+  optional: { note?: "a" },
+) => {
+  if (Object.getPrototypeOf(options) !== Object.prototype) throw new Error("not a plain object");
+  options.nested.flag = !options.nested.flag;
+  if ((options.size as number) === ${size} && numbered[2] === 1 && numbered[10] === 0 && options.nested.flag) {
+    if (Object.keys(table).length === 3 && !("note" in optional) && options.__proto__.flag) {
+      throw new Error([options.nested, numbered, table, optional, options].map(describeAll).join("; "));
+    }
+  }
+};
+`;
+  const FOUND =
+    "flag:true:true:true:true; 2:1:true:true:true,10:0:true:true:true; a:0:true:true:true,b:0:true:true:true,:0:true:true:true; ; size:1:true:true:true,constructor:2:true:true:true,__proto__:[object Object]:true:true:true,nested:[object Object]:true:true:true";
+
+  it("agrees with JS.tla without crossing into it", async () => {
+    const native = await checkModel(getSource(2), "differential");
+    expect(getEntries(native, "Convert")).toBeGreaterThan(0);
+    expect(native.status).toBe("success");
+    expect(
+      native.pureCrossingSites.filter((entry) => entry[0] === "WithDataProps@ESRuntime"),
+    ).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(2), "off")));
+  });
+
+  it("gives each property the order, value and attributes that Node gives it", async () => {
+    const call =
+      'read({ size: 1, constructor: 2, ["__proto__"]: { flag: true }, nested: { flag: false } }, { 10: 0, 2: 1 }, { a: 0, b: 0, "": 0 }, {});';
+    const node = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module-typescript",
+        "-e",
+        `${getSource(1)}try { ${call} } catch (error) { console.log((error as Error).message); }`,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(node.stdout.trim()).toBe(FOUND);
+    const native = await checkModel(getSource(1), "default");
+    expect(native.message).toContain(FOUND);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1), "off")));
+  });
+});
+
 describe("captures record fields in a type predicate's converter", () => {
   const KEY_ORDER_FALLBACKS = [["native: SetToSeq@ProgramCode: a fragment of no state", 1]];
   const source = `export const check = (isOne: (value: 1 | 2) => value is 1) => {
