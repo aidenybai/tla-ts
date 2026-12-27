@@ -220,7 +220,7 @@ const checkCompaction = () => {
   return (
     isMissing &&
     queue.size === 1 &&
-    order.join() === Array.from({ length: 210 }, (_, i) => i).join()
+    order.join() === Array.from({ length: 210 }, (_value, index) => index).join()
   );
 };
 
