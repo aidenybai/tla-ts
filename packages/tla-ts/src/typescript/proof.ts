@@ -20,6 +20,7 @@ import {
 import type { FunctionNode } from "./proof-tree";
 import { createProgram, getProgramLibrary } from "./program";
 import { createModuleResolver, resolveTypedModule } from "./spec/resolve";
+import { isSearchLimit } from "./spec/tags";
 import { getProgramSystem, type ProgramSystem } from "./system";
 
 const Kind = ts.SyntaxKind;
@@ -260,6 +261,7 @@ const readProofModule = (
   const entrySymbol = checker.getSymbolAtLocation(entry);
   for (const symbol of entrySymbol === undefined ? [] : checker.getExportsOfModule(entrySymbol)) {
     const value = getPresent(getValueSymbol(checker, symbol));
+    if (declared.some((inner) => inner.symbol === value && isSearchLimit(inner.node))) continue;
     if (declaredSymbols.has(value)) exported.add(value);
     else if (stateSymbols.has(value) || constants.has(value)) {
       throw new TlaTypeScriptError(

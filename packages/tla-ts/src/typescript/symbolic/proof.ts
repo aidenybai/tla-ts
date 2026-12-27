@@ -33,6 +33,8 @@ import {
   type Value,
 } from "../proof-values";
 import { createProgram, getProgramLibrary } from "../program";
+import { getValueSymbol } from "../proof-translate";
+import { isSearchLimit } from "../spec/tags";
 import { isTlaString } from "../spec/units";
 import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
@@ -310,7 +312,12 @@ const readFunctions = (
   getParameterDomain: (type: ts.Type, node: ts.Node) => string,
 ): ProgramFunction[] => {
   const module = checker.getSymbolAtLocation(entry);
-  const symbols = module === undefined ? [] : checker.getExportsOfModule(module);
+  const symbols = (module === undefined ? [] : checker.getExportsOfModule(module)).filter(
+    (symbol) => {
+      const declaration = getValueSymbol(checker, symbol)?.declarations?.[0];
+      return declaration === undefined || !isSearchLimit(declaration);
+    },
+  );
   const names = new Map(
     symbols.flatMap((symbol): [string, string][] =>
       exports.has(symbol.name) ? [[symbol.name, getFresh(symbol.name)]] : [],
