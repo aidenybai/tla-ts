@@ -58,7 +58,7 @@ export const createIterator = (heap: Heap, values: Iterator<JsValue>) => {
 };
 
 export const listCharacters = function* (heap: Heap, text: JsValue): Generator<JsValue, void> {
-  const parts = heap.readTextParts(text);
+  const parts = typeof text === "string" ? undefined : heap.readTextParts(text);
   if (parts?.some((part) => typeof part === "string" && /[\ud800-\udfff]/.test(part)) !== false) {
     yield* heap.toText(text);
     return;
