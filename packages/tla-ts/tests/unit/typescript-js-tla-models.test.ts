@@ -2686,6 +2686,26 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
         },
       ],
       [
+        "three rising reads of performance.now()",
+        "let first = 0;\nlet second = 0;\nlet third = 0;\nlet isDone = false;\nexport const run = () => {\n  first = performance.now();\n  second = performance.now();\n  third = performance.now();\n  isDone = second > first && third - second > 5;\n};\nexport const isOpen = () => !isDone;\n",
+        {
+          first: '"performance.now() read 1"',
+          second: '"performance.now() read 2, above performance.now() read 1"',
+          third: '"performance.now() read 3, above performance.now() read 2 + 5"',
+          isDone: "TRUE",
+        },
+      ],
+      [
+        "a read of performance.now() that only follows the read before it",
+        "let first = 0;\nlet second = 0;\nlet third = 0;\nlet isDone = false;\nexport const run = () => {\n  first = performance.now();\n  second = performance.now();\n  third = performance.now();\n  isDone = second - first > 5;\n};\nexport const isOpen = () => !isDone;\n",
+        {
+          first: '"performance.now() read 1"',
+          second: '"performance.now() read 2, above performance.now() read 1 + 5"',
+          third: '"performance.now() read 3, above 5"',
+          isDone: "TRUE",
+        },
+      ],
+      [
         "one read by one name, alone and in a sum",
         "let entry = {};\nlet deadline = 0;\nlet isSet = false;\nexport const run = () => {\n  const now = Date.now();\n  if (now > 1000) {\n    entry = { at: now, until: now + 5000 };\n    deadline = now + 5000;\n    isSet = true;\n  }\n};\nexport const isUnset = () => !isSet;\n",
         {

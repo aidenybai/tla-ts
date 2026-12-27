@@ -346,8 +346,9 @@ ClockIsOwnBound(t, x, y) ==
   IN \A w \in {0} \cup between : ClockTighter(t.bounds[x][y], ClockSum(t.bounds[x][w], t.bounds[w][y]))
 ClockIsRepeated(t, p) ==
   /\ t.nodes[p].clock = "perf"
-  /\ \E x \in 1..(p - 1) : /\ ClockIsRead(t, x) /\ t.bounds[0][x] = ClockZero
-                          /\ t.bounds[x][p] = t.bounds[0][p] /\ ClockIsOwnBound(t, x, p)
+  /\ \E x \in 1..(p - 1) : /\ ClockIsRead(t, x) /\ t.bounds[x][p] # ClockZero /\ ClockIsOwnBound(t, x, p)
+                          /\ t.bounds[0][p] = ClockSum(t.bounds[0][x], t.bounds[x][p])
+                          /\ (t.bounds[0][x] = ClockZero \/ ClockIsRepeated(t, x))
 ClockLimitsText(t, v, q) ==
   LET f == [p |-> v.p, n |-> IF q = 0 THEN v.n ELSE q, c |-> v.c]
       low == ClockLow(t, f)
