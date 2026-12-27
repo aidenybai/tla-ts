@@ -225,7 +225,6 @@ const getInvariantText = (paths: readonly Path[]) =>
     2,
   );
 
-/** What the decisions of a path tell about a number: its bounds, and the values that it doesn't have. */
 const getKnownRange = (decisions: readonly Decision[], term: string): Range => {
   const known: Range = { term };
   const excluded = new Set<bigint>();
@@ -251,7 +250,6 @@ const getKnownRange = (decisions: readonly Decision[], term: string): Range => {
   return known;
 };
 
-/** Whether the decisions of a path settle a test, before the test is negated. */
 const findKnown = (decisions: readonly Decision[], test: Symbolic): boolean | undefined => {
   const same = decisions.find((decision) => decision.key === test.key);
   if (same !== undefined) return same.isTaken;

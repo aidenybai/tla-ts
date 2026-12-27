@@ -85,7 +85,6 @@ const getOffset = (value: Value) => {
   return { base: sum[1], offset: BigInt(`${sum[2]}${sum[3]}`) };
 };
 
-/** The integers for which one value is less than another, when one of them is a number. */
 const getRange = (low: Value, high: Value): Range | undefined => {
   if (/^-?\d+$/.test(low.text)) {
     const sum = getOffset(high);
