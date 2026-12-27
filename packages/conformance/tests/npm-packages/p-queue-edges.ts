@@ -1,60 +1,8 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import PQueue, { PriorityQueue } from "p-queue";
+import { addTimer, countTimers, getElapsed, passTime, settle, sleep } from "#virtual-clock";
 
-interface Timer {
-  id: number;
-  at: number;
-  every: number;
-  run: () => void;
-}
-
-const START = 1000;
 const INTERVAL = 100;
-
-let now = START;
-let timers: Timer[] = [];
-let ids = 0;
-
-const addTimer = (run: () => void, delay: number, every: number) => {
-  ids += 1;
-  timers.push({ id: ids, at: now + delay, every, run });
-  return ids;
-};
-
-const removeTimer = (id: number) => {
-  timers = timers.filter((timer) => timer.id !== id);
-};
-
-Date.now = () => now;
-Object.assign(globalThis, {
-  setTimeout: (run: () => void, delay: number) => addTimer(run, delay, 0),
-  setInterval: (run: () => void, delay: number) => addTimer(run, delay, delay),
-  clearTimeout: removeTimer,
-  clearInterval: removeTimer,
-});
-
-const settle = async () => {
-  for (let tick = 0; tick < 12; tick++) await Promise.resolve();
-};
-
-const passTime = async () => {
-  await settle();
-  while (timers.length > 0) {
-    const next = timers.toSorted((left, right) => left.at - right.at || left.id - right.id)[0];
-    now = next.at;
-    if (next.every === 0) removeTimer(next.id);
-    else next.at += next.every;
-    next.run();
-    await settle();
-  }
-  now = START;
-  ids = 0;
-};
-
-const sleep = (delay: number) =>
-  new Promise<void>((resolve) => {
-    addTimer(resolve, delay, 0);
-  });
 
 const getFailure = async (promise: Promise<unknown>) => {
   try {
@@ -85,8 +33,8 @@ const checkSkippedTask = async (isStrict: boolean) => {
   controller.signal.addEventListener("abort", () => queue.start());
   const starts: number[] = [];
   const skipped = getFailure(queue.add(() => "never", { signal: controller.signal }));
-  void queue.add(() => starts.push(now - START));
-  void queue.add(() => starts.push(now - START));
+  void queue.add(() => starts.push(getElapsed()));
+  void queue.add(() => starts.push(getElapsed()));
   controller.abort(new Error("skipped"));
   await passTime();
   return (await skipped) === "skipped" && starts.join() === "0,100";
@@ -108,9 +56,9 @@ const checkResume = async () => {
   await queue.add(() => 1);
   await settle();
   const failure = getFailure(queue.add(() => "never"));
-  const isWaiting = queue.size === 1 && timers.length === 1;
+  const isWaiting = queue.size === 1 && countTimers() === 1;
   queue.clear();
-  const isStopped = timers.length === 0;
+  const isStopped = countTimers() === 0;
   await passTime();
   return isWaiting && isStopped && (await failure) === "The queue was cleared";
 };
@@ -134,9 +82,9 @@ const checkAbortWithTimeout = async () => {
   const queue = new PQueue({ timeout: 50 });
   const controller = new AbortController();
   const failure = getFailure(queue.add(() => sleep(200), { signal: controller.signal }));
-  addTimer(() => controller.abort(new Error("stopped")), 20, 0);
+  addTimer(() => controller.abort(new Error("stopped")), 20);
   let end = 0;
-  void failure.then(() => (end = now - START));
+  void failure.then(() => (end = getElapsed()));
   await passTime();
   return (await failure) === "stopped" && end === 20;
 };
@@ -156,9 +104,9 @@ const checkClear = async () => {
   queue.clear();
   controller.abort();
   const isEmpty = queue.size === 0 && !queue.isRateLimited && events.join() === "cleared";
-  const time = now;
+  const time = getElapsed();
   await passTime();
-  return isLimited && isEmpty && time === START && (await failure) === "The queue was cleared";
+  return isLimited && isEmpty && time === 0 && (await failure) === "The queue was cleared";
 };
 
 const checkClearOnAdd = async () => {
@@ -171,11 +119,11 @@ const checkClearOnAdd = async () => {
 const checkPausedWindow = async () => {
   const queue = new PQueue({ intervalCap: 1, interval: INTERVAL, concurrency: 2 });
   const starts: number[] = [];
-  const add = () => void queue.add(() => starts.push(now - START));
+  const add = () => void queue.add(() => starts.push(getElapsed()));
   add();
   add();
   queue.pause();
-  addTimer(() => queue.start(), 350, 0);
+  addTimer(() => queue.start(), 350);
   await passTime();
   const isSame = queue.start() === queue;
   return isSame && starts.join() === "0,350" && !queue.isRateLimited;
@@ -184,7 +132,7 @@ const checkPausedWindow = async () => {
 const checkWaits = async () => {
   const queue = new PQueue({ intervalCap: 1, interval: INTERVAL });
   const events: string[] = [];
-  const note = (name: string) => () => events.push(`${name} ${now - START}`);
+  const note = (name: string) => () => events.push(`${name} ${getElapsed()}`);
   void queue.add(() => sleep(30));
   void queue.add(() => sleep(30));
   void queue.onPendingZero().then(note("zero"));
@@ -228,10 +176,10 @@ const checkStrictTicks = async () => {
   const queue = new PQueue({ intervalCap: 102, interval: INTERVAL, strict: true });
   const starts: number[] = [];
   const add = (count: number) => {
-    for (let index = 0; index < count; index++) void queue.add(() => starts.push(now - START));
+    for (let index = 0; index < count; index++) void queue.add(() => starts.push(getElapsed()));
   };
   add(101);
-  addTimer(() => add(3), 50, 0);
+  addTimer(() => add(3), 50);
   await passTime();
   const getCount = (time: number) => starts.filter((start) => start === time).length;
   return getCount(0) === 101 && getCount(50) === 1 && getCount(100) === 2;
