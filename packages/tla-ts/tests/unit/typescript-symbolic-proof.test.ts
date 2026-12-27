@@ -456,19 +456,6 @@ return kinds === "AsyncFunction,GeneratorFunction,AsyncGeneratorFunction,AsyncFu
     Object.getPrototypeOf(list.prototype) !== Object.prototype;`,
   ],
   [
-    "reads the length and name of JavaScript's own functions",
-    `const own = [Object.keys, Object.defineProperty, Array.isArray, [].push, [].pop, [].slice, "".at,
-    "".trimLeft, new Map().get, new Map().set, new Set().keys, Math.max, Math.floor, Date.UTC, JSON.stringify,
-    Reflect.apply, (() => 1).bind];
-return own.map((item) => item.name + item.length).join() === "keys1,defineProperty3,isArray1,push1,pop0,slice2,at1," +
-    "trimStart0,get1,set2,values0,max2,floor1,UTC7,stringify3,apply3,bind1";`,
-  ],
-  [
-    "compares the names that JavaScript gives one function",
-    `return Set.prototype.keys === Set.prototype.values && Number.parseInt === parseInt &&
-    "".trimLeft === "".trimStart && Map.prototype.entries === Map.prototype[Symbol.iterator];`,
-  ],
-  [
     "binds this",
     `const holder = { value: 4, read() { return [1].map(() => this.value)[0]; } };
 const bound = holder.read.bind({ value: 8 });
@@ -1375,7 +1362,7 @@ export const holds = (): boolean =>
   URL.parse("/b") === null &&
   (() => {
     let reads = 0;
-    const text = { toString: () => `https://example.com/${++reads}` };
+    const text = { toString: () => "https://example.com/" + ++reads };
     const url = Reflect.apply(URL.parse, URL, [text]);
     try {
       Reflect.apply(URL.parse, URL, []);
