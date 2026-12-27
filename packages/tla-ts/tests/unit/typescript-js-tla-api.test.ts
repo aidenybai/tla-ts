@@ -1167,6 +1167,72 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
+  describe("stop at a heap budget in code that can suspend, and in a sloppy function", () => {
+    const LOOP = "const out = [];\n  while (out.length < SIZE) out.push({});";
+    const MAKE = `const make = (size) => {\n  const out = [];\n  while (out.length < size) out.push({});\n  return out;\n};\n`;
+    const PROGRAMS = [
+      [
+        "an async function after its await",
+        "after.mjs",
+        `const run = async () => {\n  await null;\n  ${LOOP}\n};\nawait run();\n`,
+      ],
+      [
+        "an async function before its await",
+        "before.mjs",
+        `const run = async () => {\n  ${LOOP}\n  await null;\n};\nawait run();\n`,
+      ],
+      ["a module after a top-level await", "top.mjs", `await null;\n${LOOP}\n`],
+      [
+        "a generator",
+        "generator.mjs",
+        `const run = function* () {\n  ${LOOP}\n  yield out.length;\n};\nrun().next();\n`,
+      ],
+      [
+        "an indirect eval after a sloppy call",
+        "sloppy.mjs",
+        `(0, eval)(${JSON.stringify(`function getThis() {\n  return this;\n}\ngetThis();\nvar out = [];\nwhile (out.length < SIZE) out.push({});`)});\n`,
+      ],
+      [
+        "a sloppy function that declares a function in a block",
+        "block.cjs",
+        `function run() {\n  {\n    function inner() {}\n  }\n  ${LOOP}\n}\nrun();\n`,
+      ],
+    ];
+    const getSized = (text: string, size: number) => text.replaceAll("SIZE", String(size));
+    const getBudgeted = (source: string, fileName: string) =>
+      getBrowserOutcome(source, fileName, true, true, undefined, false, {
+        maxHeapObjects: 2000,
+        heldExports: [],
+      });
+
+    it.each(PROGRAMS)("stops a loop past the budget in %s", async (_name, fileName, text) => {
+      const source = getSized(text, 1500);
+      expect(runNode({ [fileName]: source }, fileName).status).toBe(0);
+      expect((await getBudgeted(source, fileName)).error).toMatchObject({
+        name: "TlaHeapBudgetError",
+        message: "tla-ts can't check this program within 2000 heap objects and environments",
+      });
+    });
+
+    it.each(PROGRAMS)("passes a loop within the budget in %s", async (_name, fileName, text) => {
+      expect(await getBudgeted(getSized(text, 300), fileName)).toMatchObject({ status: "success" });
+    });
+
+    const MIXED = `${MAKE}const run = async () => {\n  const first = make(SIZE);\n  await null;\n  ${LOOP}\n  const last = make(SIZE);\n  if (first.length + out.length + last.length !== 3 * SIZE) throw new Error("lost");\n};\nawait run();\n`;
+
+    it("counts each object once where native code and the evaluator take turns", async () => {
+      const source = getSized(MIXED, 250);
+      expect(runNode({ "mixed.mjs": source }, "mixed.mjs").status).toBe(0);
+      expect(await getBudgeted(source, "mixed.mjs")).toMatchObject({ status: "success" });
+    });
+
+    it("adds up the objects that native code and the evaluator make", async () => {
+      expect((await getBudgeted(getSized(MIXED, 400), "mixed.mjs")).error).toMatchObject({
+        name: "TlaHeapBudgetError",
+      });
+    });
+  });
+
   describe("stop at a loop that only adds to an array", () => {
     const getBudgetOutcome = (source: string) =>
       getBrowserOutcome(source, "endless.ts", true, true, undefined, false, {

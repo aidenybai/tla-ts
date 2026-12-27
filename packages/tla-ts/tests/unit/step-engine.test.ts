@@ -31,6 +31,7 @@ import {
   type Value,
 } from "../../src/values";
 import { DIST_CLI } from "./cli-harness";
+import { countStatesInNode } from "./node-paths";
 import { createStepEngineHarness, getCounts } from "./step-engine-harness";
 import type { EngineResult, Mode } from "./step-engine-harness";
 
@@ -6604,6 +6605,82 @@ export const run = (n: 1 | 2) => {
   });
 });
 
+describe("runs a loop that never awaits in an async function", () => {
+  const getSource = (loop: string) => `let total = 0;
+const add = (value: number) => (value + 1) % 7;
+export const run = async () => {
+  await null;
+  let sum = 0;
+  ${loop}
+  total = sum;
+};
+export const isSmall = () => total < 7;
+`;
+
+  it.each([
+    ["while", (turns: number) => `let left = ${turns};\n  while (left-- > 0) sum = add(sum);`],
+    ["for", (turns: number) => `for (let index = 0; index < ${turns}; index++) sum = add(sum);`],
+    ["for-of", (turns: number) => `for (const _ of Array(${turns})) sum = add(sum);`],
+  ])("adds no work for each turn of a %s loop", async (_kind, getLoop) => {
+    const work: number[] = [];
+    for (const turns of [8, 15, 22]) {
+      const native = await checkModel(getSource(getLoop(turns)), "on");
+      expect(native.status).toBe("success");
+      work.push(getWork(native));
+    }
+    expect(new Set(work).size).toBe(1);
+  });
+
+  it("starts no loop that awaits natively", async () => {
+    const source = getSource("for (const step of [1, 2]) { await null; sum = add(sum + step); }");
+    const native = await checkModel(source, "on");
+    expect(native.status).toBe("success");
+    expect(native.fallbacks.map((entry) => entry[0])).not.toContain("native: a suspension");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("goes on in JS.tla where native code gives up a loop that its caller's native code waits for", async () => {
+    const program = `const collect = () => {
+  const reads: (() => string)[] = [];
+  const keys = ["x", "y"];
+  const start = async () => {
+    for (let index = 0; index < keys.length; index++) {
+      const key = keys[index];
+      function read() { return key; }
+      reads.push(read);
+    }
+    await null;
+  };
+  void start();
+  const after = { count: 1 };
+  return reads.map((read) => read()).join() + after.count;
+};`;
+    expect(runInNewContext(`${stripTypeScriptTypes(program)}collect()`)).toBe("x,y1");
+    const source = `let text = "";
+${program}
+export const run = () => {
+  text = collect();
+};
+export const isRight = () => text === "" || text === "x,y1";
+`;
+    const native = await checkModel(source, "on");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("stops at a loop that never ends, as JS.tla does", async () => {
+    const source = getSource("for (;;) sum = add(sum) * 0;");
+    const native = await checkModel(source, "on");
+    const tla = await checkModel(source, "off");
+    expect(native.status).not.toBe("success");
+    expect([native.status, native.message, native.trace]).toEqual([
+      tla.status,
+      tla.message,
+      tla.trace,
+    ]);
+  });
+});
+
 describe("runs async code in Node's order", () => {
   const getSource = (program: string, expected: string) => `let log: string[] = [];
 let isOdd = false;
@@ -6764,6 +6841,40 @@ const main = async () => {
   note(String(await Promise.race([tick(1), 2, tick(3)])));
 };`,
       "a fulfilled,rejected,fulfilled 2 2",
+    ],
+    [
+      "leaves loops that never await by break, continue, return and throw",
+      `const find = async (limit: number) => {
+  await null;
+  for (const index of [0, 1, 2, 3]) {
+    if (index === limit) return "r" + index;
+    if (index === 2) throw new Error("t" + index);
+  }
+  return "none";
+};
+const main = async () => {
+  const reads: (() => number)[] = [];
+  outer: for (let turn = 0; turn < 3; turn++) {
+    await tick(turn);
+    for (let index = 0; index < 4; index++) {
+      if (index === 1) continue;
+      if (index === 3) break;
+      if (turn === 1) continue outer;
+      reads.push(() => turn * 10 + index);
+      tick(index).then((value) => note("p" + value));
+    }
+    note("o" + turn);
+  }
+  note(reads.map((read) => read()).join());
+  for (const key in { a: 1, b: 2 }) note(key);
+  let left = 3;
+  do { left -= 1; } while (left > 0);
+  note(String(left));
+  for (const limit of [1, 3]) {
+    try { note(await find(limit)); } catch (error) { note((error as Error).message); }
+  }
+};`,
+      "o0 p0 p2 o2 0,2,20,22 a b 0 p0 p2 r1 t2",
     ],
   ])("%s", async (_title, program, expected) => {
     expect(runInNode(program)).toBe(expected);
@@ -7322,5 +7433,63 @@ export const isOne = () => isKept && kept[0] === "one" && site()[0] === "${text}
     const native = await checkModel(getSource("two"), "differential");
     expect(native.status).toBe("invariant-violation");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("two"), "off")));
+  });
+});
+
+describe("keeps the parts of its starting states that differ, as Node does", () => {
+  it.each([
+    {
+      title: "in one property",
+      choice: "let bag!: { first: 0 | 1 | 2; second: 0 | 1 };",
+      starts: [0, 1, 2].flatMap((first) =>
+        [0, 1].map((second) => `let bag = { first: ${first}, second: ${second} };`),
+      ),
+      source:
+        "const start = bag.first * 2 + bag.second;\nexport const swap = () => {\n  bag = { first: bag.second, second: bag.first === 0 ? 0 : 1 };\n};\n",
+      calls: ["swap()"],
+      read: "[start, bag]",
+    },
+    {
+      title: "in the number of objects that the module makes",
+      choice: "let count!: 0 | 1 | 2 | 3;",
+      starts: [0, 1, 2, 3].map((count) => `let count = ${count};`),
+      source:
+        "const cells = Array.from({ length: count }, (_value, index) => ({ index }));\nconst last = { cells, seen: new Set(cells) };\nexport const drop = () => {\n  const cell = cells.pop();\n  if (cell) last.seen.delete(cell);\n};\n",
+      calls: ["drop()"],
+      read: "[count, cells, last.seen.size]",
+    },
+    {
+      title: "in the object that a property, a closure and a weak map hold",
+      choice: "let isFirst!: boolean;",
+      starts: ["let isFirst = false;", "let isFirst = true;"],
+      source:
+        "const left = { size: 1 };\nconst right = { size: 1 };\nconst chosen = { held: isFirst ? left : right };\nconst sizes = new WeakMap([[isFirst ? right : left, 3]]);\nconst getOther = (() => {\n  const other = isFirst ? right : left;\n  return () => other;\n})();\nexport const change = () => {\n  chosen.held.size = (sizes.get(getOther()) ?? 9) - chosen.held.size;\n};\n",
+      calls: ["change()"],
+      read: "[isFirst, left, right, chosen, getOther()]",
+    },
+    {
+      title: "in whether the module writes to a global object",
+      choice: "let count!: 0 | 1 | 2;",
+      starts: [0, 1, 2].map((count) => `delete Math.held;\nlet count = ${count};`),
+      source:
+        "const shared = Math as { held?: { total: number } };\nif (count < 2) shared.held = { total: count };\nexport const add = () => {\n  shared.held = { total: ((shared.held?.total ?? 3) + 1) % 5 };\n};\n",
+      calls: ["add()"],
+      read: "[count, shared.held]",
+    },
+    {
+      title: "in the order of its properties, a hole and the kind of a key",
+      choice: "let kind!: 0 | 1 | 2 | 3;",
+      starts: [0, 1, 2, 3].map((kind) => `let kind = ${kind};`),
+      source:
+        'const entry: Record<string, unknown> = kind === 0 ? { a: 1, b: 2 } : { b: 2, a: 1 };\nconst list: unknown[] = kind === 2 ? [undefined] : Array(1);\nconst names = new Map<unknown, number>([[kind === 3 ? "1" : 1, 1]]);\nlet text = "";\nexport const read = (isLong: boolean) => {\n  text = isLong ? `${Object.keys(entry).join("")}${0 in list}${names.has("1")}` : "";\n};\n',
+      calls: ["read(true)", "read(false)"],
+      read: "[kind, text]",
+    },
+  ])("$title", async (example) => {
+    const expected = example.starts
+      .map((start) => countStatesInNode(`${start}\n${example.source}`, example.calls, example.read))
+      .reduce((total, count) => total + count, 0);
+    const result = await checkModel(`${example.choice}\n${example.source}`, "default");
+    expect([result.status, result.distinct], result.message).toEqual(["success", expected]);
   });
 });
