@@ -600,6 +600,62 @@ export const read = async () => [
     expect(result.stdout).toContain(example.text);
   });
 
+  it("passes a primitive that an object type with a type parameter allows for some type", () => {
+    const directory = writeModel(`interface Sized<T> { readonly length: T }
+interface Linked<T> { valueOf(): Linked<T>; toString(): T }
+type Reader<T> = { [K in "length"]: T };
+type Getters<T> = { [K in keyof T as \`get\${string & K}\`]: T[K] };
+const count = <T,>(items: Iterable<T>): number => [...items].length;
+const last = <T,>(items: ArrayLike<T>): T => items[items.length - 1];
+const size = <T,>(item: Sized<T>): T => item.length;
+const wide = <T extends number | boolean>(item: Sized<T>): Sized<T> => item;
+const read = <T,>(item: Reader<T>): Reader<T> => item;
+const written = <T,>(item: { toString(): T }): { value: { toString(): T } } => ({ value: item });
+const plain = <T,>(item: { valueOf(): T; missing?: T }): T => item.valueOf();
+const linked = <T,>(item: Linked<T>): Linked<T> => item;
+const part = <T extends number>(item: { length: Getters<T> }): number => 1;
+const later = async <T,>(item: Sized<T>): Promise<Sized<T>> => {
+  await undefined;
+  return item;
+};
+export const all = async () => [
+  count("abc"), last("abc"), size("abc"), wide("abc"), read("abc"), written(1), written("a"), plain(true), plain(2n),
+  linked(1), part("abc"), await later("abc"),
+].length;
+`);
+    expect(runNode(directory, "await model.all()")).toBe("12");
+    const result = checkTypes(directory);
+    expect(result.stdout).not.toContain("outside");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    { name: "without a property of the type", type: "{ length: T; size: T }", value: '"abc"' },
+    { name: "without any property of a weak type", type: "{ size?: T }", value: '"abc"' },
+    { name: "whose property has another type", type: "{ length: T; at: 1 }", value: '"abc"' },
+    { name: "that can't be iterated", type: "Iterable<T>", value: "1" },
+    {
+      name: "whose elements are outside the constraint",
+      parameter: "T extends number",
+      type: "Iterable<T>",
+      value: '"abc"',
+    },
+    {
+      name: "whose characters are outside the constraint",
+      parameter: "T extends number",
+      type: "ArrayLike<T>",
+      value: '"abc"',
+    },
+  ])("fails on a primitive $name with a type parameter", (example) => {
+    const directory = writeModel(
+      `const take = <${example.parameter ?? "T"},>(item: ${example.type}): number => 1;\nexport const all = () => take(${example.value} as any);\n`,
+    );
+    expect(runNode(directory, "model.all()")).toBe("1");
+    const result = checkTypes(directory);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain("of its parameter item");
+  });
+
   it("names each function whose promise it doesn't check", () => {
     const directory = writeModel(
       'const load = (): Promise<number> => Promise.resolve(1);\nconst nest = (): { value: Promise<number> } => ({ value: Promise.resolve<any>("1") });\nconst list = async (): Promise<Promise<number>[]> => [Promise.resolve<any>("1")];\nconst like = (): PromiseLike<number> | string => "a";\nconst fetchAny = (): Promise<any> => Promise.resolve(1);\nconst pass = <T>(value: T): T => value;\nexport const read = async () =>\n  [await load(), await nest().value, await (await list())[0], await like(), await fetchAny(), pass(1)].length;\n',
