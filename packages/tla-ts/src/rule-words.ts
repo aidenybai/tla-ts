@@ -13,6 +13,9 @@ import { countBits, isSame, MASK_BITS, type Plain } from "./typed-tier-runtime";
 const MAXIMUM_SHORT_SET = 8;
 const MAXIMUM_SCANNED_SET = 16;
 
+// Bun's AOT compiler knows the type of a parameter, but not of a typed array it reads from an array.
+const readWord = (table: Int32Array, index: number): number => table[index] | 0;
+
 const getItem = (registers: Int32Array, references: Plain[], kind: number, index: number) => {
   if (kind === ItemKind.Array) return references[index];
   return kind === ItemKind.Boolean ? registers[index] !== 0 : registers[index];
@@ -112,13 +115,13 @@ export const runWords = (
         }
         break;
       case 13 satisfies typeof Operation.JumpNoTableBits:
-        if ((registers[target] & tables[first][registers[second]]) === 0) {
+        if ((registers[target] & readWord(tables[first], registers[second])) === 0) {
           offset = code[offset + 5] | 0;
           continue;
         }
         break;
       case 14 satisfies typeof Operation.JumpAnyTableBits:
-        if ((registers[target] & tables[first][registers[second]]) !== 0) {
+        if ((registers[target] & readWord(tables[first], registers[second])) !== 0) {
           offset = code[offset + 5] | 0;
           continue;
         }
@@ -229,10 +232,10 @@ export const runWords = (
         registers[target] = (registers[first] & registers[second]) | code[offset + 4];
         break;
       case 36 satisfies typeof Operation.Load:
-        registers[target] = tables[first][registers[second]] | 0;
+        registers[target] = readWord(tables[first], registers[second]);
         break;
       case 37 satisfies typeof Operation.LoadOrCall: {
-        const value = tables[first][registers[second]] | 0;
+        const value = readWord(tables[first], registers[second]);
         if (value === 0) return offset;
         registers[target] = value;
         break;
@@ -364,7 +367,7 @@ export const runWords = (
         if (typeof items !== "object") return offset;
         const item = items[registers[second]];
         if (typeof item !== "number" || item !== (item | 0)) return offset;
-        registers[target] = tables[code[offset + 4]][item] | 0;
+        registers[target] = readWord(tables[code[offset + 4]], item);
         break;
       }
       case 79 satisfies typeof Operation.LoadTagged: {
@@ -372,7 +375,7 @@ export const runWords = (
         if (typeof items !== "object") return offset;
         const tag = items[registers[second]];
         if (typeof tag !== "number" || tag !== (tag | 0)) return offset;
-        const item = items[tables[code[offset + 4]][tag] | 0];
+        const item = items[readWord(tables[code[offset + 4]], tag)];
         if (item === undefined) return offset;
         references[target] = item;
         break;
@@ -415,7 +418,7 @@ export const runWords = (
           if (typeof item !== "object") return offset;
           const tag = item[position];
           if (typeof tag !== "number" || tag !== (tag | 0)) return offset;
-          const value = item[table[tag] | 0];
+          const value = item[readWord(table, tag)];
           if (value === undefined) return offset;
           if (value === wanted) {
             isFound = true;
@@ -456,7 +459,7 @@ export const runWords = (
           if (typeof item !== "object") return offset;
           const tag = item[position];
           if (typeof tag !== "number" || tag !== (tag | 0)) return offset;
-          const value = item[table[tag] | 0];
+          const value = item[readWord(table, tag)];
           if (value === undefined) return offset;
           if (value === wanted) {
             const placeTag = item[placePosition];
@@ -468,8 +471,8 @@ export const runWords = (
               placeTag === (placeTag | 0) &&
               otherTag === (otherTag | 0)
             ) {
-              const place = placeTable[placeTag] | 0;
-              const otherValue = item[otherTable[otherTag] | 0];
+              const place = readWord(placeTable, placeTag);
+              const otherValue = item[readWord(otherTable, otherTag)];
               if (place >= limit && otherValue !== undefined) {
                 found = otherValue === otherWanted ? 7 : 0;
                 if (found === 7) {
@@ -626,7 +629,7 @@ export const runWords = (
         const ranks = tables[first];
         let ranked = 0;
         for (let rest = registers[second] | 0; rest !== 0; rest &= rest - 1) {
-          ranked |= 1 << ranks[31 - Math.clz32(rest & -rest)];
+          ranked |= 1 << readWord(ranks, 31 - Math.clz32(rest & -rest));
         }
         registers[target] = ranked;
         break;
