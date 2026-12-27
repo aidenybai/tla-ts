@@ -704,6 +704,19 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       },
     );
 
+    it("stops the check where an async function runs it after an await", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "step.ts"),
+        "let count = 0;\nexport const fill = async () => {\n  await null;\n  const out: object[] = [];\n  while (count === 1) out.push({});\n  count++;\n};\nexport const isSmall = () => count < 2;\n",
+      );
+      const result = runCli(directory, ["step.ts"]);
+      expect(result.stderr).toContain(
+        "TlaEndlessLoopError: tla-ts can't finish a call: the loop on line 5 of step.ts repeats the same turn and only adds to an array",
+      );
+      expect(result.status).toBe(255);
+    });
+
     describe("in a run of several files", () => {
       const REPEAT = `export const repeat = (value: 0 | 1): number[] => {
   const out: number[] = [];
