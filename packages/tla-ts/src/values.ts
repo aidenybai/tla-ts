@@ -8853,41 +8853,10 @@ const findKeyLikeTlc = (functionValue: FunctionValue, argument: Value) => {
   return index === -1 || keys === domain ? index : domain.indexOf(keys[index]);
 };
 
-const findUnchargedKey = (functionValue: FunctionValue, argument: Value) => {
-  const identical = findIdenticalKey(functionValue.domain, argument);
-  if (identical !== -1) {
-    if (typeof argument === "object") compareWithItself(argument, true);
-    return identical;
-  }
-  return computeOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument);
-};
-
-const attemptSelect = (functionValue: FunctionValue, argument: Value) => {
-  if (isBinarySearched(functionValue)) {
-    const found = findDomainIndex(functionValue, argument);
-    return found !== -1 && valuesEqual(functionValue.domain[found], argument) ? found : -1;
-  }
-  const keys = getWrittenKeys(functionValue);
-  for (let index = 0; index < keys.length; index++) {
-    if (valuesEqual(keys[index], argument)) {
-      return keys === functionValue.domain ? index : findDomainIndex(functionValue, keys[index]);
-    }
-  }
-  return -1;
-};
-
-const findChargedKey = (functionValue: FunctionValue, argument: Value) => {
-  if (typeof argument !== "object") return findUnchargedKey(functionValue, argument);
-  return getChargedSet(argument) !== undefined
-    ? findKeyLikeTlc(functionValue, argument)
-    : computeLikeTlcOnFailure(attemptSelect, findKeyLikeTlc, functionValue, argument);
-};
-
-const findKeyIndexLikeTlc = (
+export const findKeyIndexLikeTlc = (
   functionValue: FunctionValue,
   argument: Value,
   describeWrongKey: (functionValue: FunctionValue, argument: Value) => string,
-  findKey = findUnchargedKey,
 ) => {
   if (typeof argument === "string" && functionValue.shape > 0) {
     return getFieldSlots(argument)[functionValue.shape];
@@ -8912,7 +8881,44 @@ const findKeyIndexLikeTlc = (
   if (isTypedModelValueCreated || (functionValue.flags & VALUE_UNSORTED) !== 0) {
     return findKeyLikeTlc(functionValue, argument);
   }
-  return findKey(functionValue, argument);
+  const identical = findIdenticalKey(domain, argument);
+  if (identical !== -1) {
+    if (typeof argument === "object") compareWithItself(argument, true);
+    return identical;
+  }
+  return computeOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument);
+};
+
+const attemptSelect = (functionValue: FunctionValue, argument: Value) => {
+  if (isBinarySearched(functionValue)) {
+    const found = findDomainIndex(functionValue, argument);
+    return found !== -1 && valuesEqual(functionValue.domain[found], argument) ? found : -1;
+  }
+  const keys = getWrittenKeys(functionValue);
+  for (let index = 0; index < keys.length; index++) {
+    if (valuesEqual(keys[index], argument)) {
+      return keys === functionValue.domain ? index : findDomainIndex(functionValue, keys[index]);
+    }
+  }
+  return -1;
+};
+
+export const findCountedKeyIndex: typeof findKeyIndexLikeTlc = (
+  functionValue,
+  argument,
+  describeWrongKey,
+) => {
+  if (
+    typeof argument !== "object" ||
+    typeof functionValue.domain[0] !== "object" ||
+    isTypedModelValueCreated ||
+    (functionValue.flags & VALUE_UNSORTED) !== 0
+  ) {
+    return findKeyIndexLikeTlc(functionValue, argument, describeWrongKey);
+  }
+  return getChargedSet(argument) !== undefined
+    ? findKeyLikeTlc(functionValue, argument)
+    : computeLikeTlcOnFailure(attemptSelect, findKeyLikeTlc, functionValue, argument);
 };
 
 // Where isElementOf(key, getDomain(f)) and then applyFunction(f, key) find key, by the same comparisons made once, or undefined where only they decide it like TLC.
@@ -9179,11 +9185,10 @@ export const applyFunction = (
   argument: Value,
   describeMissing?: (functionValue: FunctionValue, argument: Value) => string,
   isKeepLazy = false,
-  findKey = findUnchargedKey,
 ): Value => {
   if (typeof functionValue === "object" && functionValue.kind === "LazyFunction") {
     if (functionValue.enumerated) {
-      return applyFunction(functionValue.enumerated, argument, describeMissing, false, findKey);
+      return applyFunction(functionValue.enumerated, argument, describeMissing);
     }
     if (isLazyFunctionCopy(functionValue)) {
       return applyExcepts(functionValue, argument, isElementOf, applyLazyBody, isKeepLazy);
@@ -9215,7 +9220,7 @@ export const applyFunction = (
     return functionValue.text.charCodeAt(argument - 1);
   }
   const describe = describeMissing ?? describeMissingArgument;
-  const position = findKeyIndexLikeTlc(functionValue, argument, describe, findKey);
+  const position = findKeyIndexLikeTlc(functionValue, argument, describe);
   if (position === -1) throw new TlaEvaluationError(describe(functionValue, argument));
   return functionValue.range[position];
 };
@@ -9232,7 +9237,21 @@ export const applyFunctionWith = (
     functionValue.kind !== "LazyFunction" ||
     functionValue.enumerated !== undefined
   ) {
-    return applyFunction(functionValue, argument, describeMissing, isKeepLazy, findChargedKey);
+    const applied =
+      typeof functionValue === "object" && functionValue.kind === "LazyFunction"
+        ? functionValue.enumerated
+        : functionValue;
+    if (
+      typeof argument === "object" &&
+      typeof applied === "object" &&
+      applied.kind === "Function"
+    ) {
+      const describe = describeMissing ?? describeMissingArgument;
+      const position = findCountedKeyIndex(applied, argument, describe);
+      if (position === -1) throw new TlaEvaluationError(describe(applied, argument));
+      return applied.range[position];
+    }
+    return applyFunction(functionValue, argument, describeMissing, isKeepLazy);
   }
   if (isLazyFunctionCopy(functionValue)) {
     return applyExcepts(functionValue, argument, isMember, applyLazyBody, isKeepLazy);
@@ -9373,7 +9392,7 @@ const takeExcept = (value: Value, path: Value[], depth: number, newValue: Value)
   );
 };
 
-const findExceptPosition = (finite: FunctionValue, key: Value, findKey: typeof findChargedKey) => {
+const findExceptPosition = (finite: FunctionValue, key: Value) => {
   if (typeof key === "string") {
     const shape = finite.shape > 0 ? finite.shape : getShape(finite);
     if (shape > 0) return getFieldSlots(key)[shape];
@@ -9388,7 +9407,7 @@ const findExceptPosition = (finite: FunctionValue, key: Value, findKey: typeof f
     const low = domain.interval.low;
     return key >= low && key <= domain.interval.high && (key | 0) === key ? key - low : -1;
   }
-  return findKeyIndexLikeTlc(finite, key, describeExceptKey, findKey);
+  return findKeyIndexLikeTlc(finite, key, describeExceptKey);
 };
 
 interface ExceptScan {
@@ -9396,27 +9415,27 @@ interface ExceptScan {
   key: Value;
 }
 
-// TLC's RecordValue#equals fails on a tuple or a function that the other values' equals convert, so a key comparison can fail with the key as receiver only where the key holds a record. -coverage counts each conversion that the comparison makes.
-const isScannedAgain = (value: Value): boolean => {
+// TLC's RecordValue#equals fails on a tuple or a function that the other values' equals convert, so a key comparison can fail with the key as receiver only where the key holds a record.
+const holdsRecord = (value: Value): boolean => {
   if (typeof value !== "object" || value.kind === "ModelValue") return false;
   if (value.kind === "Set") {
     const elements = value.elements;
     for (let index = 0; index < elements.length; index++) {
-      if (isScannedAgain(elements[index])) return true;
+      if (holdsRecord(elements[index])) return true;
     }
     return false;
   }
   if (value.kind !== "Function") return true;
   if ((value.flags & VALUE_TEXT_UNITS) !== 0) return false;
-  if (value.functionClass === "record" || value.costModel !== undefined) return true;
+  if (value.functionClass === "record") return true;
   const range = value.range;
   for (let index = 0; index < range.length; index++) {
-    if (isScannedAgain(range[index])) return true;
+    if (holdsRecord(range[index])) return true;
   }
   if (value.functionClass === "tuple") return false;
   const domain = value.domain;
   for (let index = 0; index < domain.length; index++) {
-    if (isScannedAgain(domain[index])) return true;
+    if (holdsRecord(domain[index])) return true;
   }
   return false;
 };
@@ -9427,7 +9446,6 @@ const updateFunctionAt = (
   depth: number,
   getNewValue: (previous: Value) => Value,
   scans: ExceptScan[] | undefined,
-  positions: number[] | undefined,
 ): Value => {
   if (depth === path.length) return getNewValue(functionValue);
   if (
@@ -9442,14 +9460,13 @@ const updateFunctionAt = (
   }
   const finite = getExceptTarget(functionValue);
   const key = path[depth];
-  const position = findExceptPosition(finite, key, positions ? findChargedKey : findUnchargedKey);
+  const position = findExceptPosition(finite, key);
   if (position === -1) return finite;
-  positions?.push(position);
   if (
     scans !== undefined &&
     finite.functionClass === undefined &&
     !isIntervalDomain(finite.domain) &&
-    isScannedAgain(key)
+    holdsRecord(key)
   ) {
     scans.push({ functionValue: finite, key });
   }
@@ -9457,20 +9474,13 @@ const updateFunctionAt = (
     return setFunctionValue(
       finite,
       position,
-      updateFunctionAt(finite.range[position], path, depth + 1, getNewValue, scans, positions),
+      updateFunctionAt(finite.range[position], path, depth + 1, getNewValue, scans),
     );
   }
   return writePageRecord(
     finite,
     position,
-    updateFunctionAt(
-      getPageRecord(finite, position),
-      path,
-      depth + 1,
-      getNewValue,
-      scans,
-      positions,
-    ),
+    updateFunctionAt(getPageRecord(finite, position), path, depth + 1, getNewValue, scans),
   );
 };
 
@@ -9489,7 +9499,6 @@ export const updateFunction = (
   path: Value[],
   depth: number,
   getNewValue: (previous: Value) => Value,
-  positions?: number[],
 ): Value => {
   if (depth === path.length - 1) {
     const key = path[depth];
@@ -9499,29 +9508,23 @@ export const updateFunction = (
         functionValue.kind === "Function" &&
         !(functionValue instanceof CanonicalPage)
       ) {
-        const position = findExceptPosition(
-          functionValue,
-          key,
-          positions ? findChargedKey : findUnchargedKey,
-        );
+        const position = findExceptPosition(functionValue, key);
         if (position === -1) return functionValue;
-        positions?.push(position);
         return setFunctionValue(
           functionValue,
           position,
           getNewValue(functionValue.range[position]),
         );
       }
-      return updateFunctionAt(functionValue, path, depth, getNewValue, undefined, positions);
+      return updateFunctionAt(functionValue, path, depth, getNewValue, undefined);
     }
   }
-  let isAnyScannedAgain = false;
-  for (let index = depth; index < path.length && !isAnyScannedAgain; index++) {
+  let isRecordKeyed = false;
+  for (let index = depth; index < path.length && !isRecordKeyed; index++) {
     const segment = path[index];
-    if (typeof segment === "object") isAnyScannedAgain = isScannedAgain(segment);
+    if (typeof segment === "object") isRecordKeyed = holdsRecord(segment);
   }
-  if (!isAnyScannedAgain)
-    return updateFunctionAt(functionValue, path, depth, getNewValue, undefined, positions);
+  if (!isRecordKeyed) return updateFunctionAt(functionValue, path, depth, getNewValue, undefined);
   const scans: ExceptScan[] = [];
   let isFound = false;
   const updated = updateFunctionAt(
@@ -9533,7 +9536,6 @@ export const updateFunction = (
       return getNewValue(previous);
     },
     scans,
-    positions,
   );
   if (isFound) {
     for (let index = 0; index < scans.length; index++) scanKeysLikeTakeExcept(scans[index]);
@@ -9542,7 +9544,7 @@ export const updateFunction = (
 };
 
 // TLC's takeExcept builds a new value at each level of a path it finds, so none of them keeps the source or cost model of the value it updates.
-export const copyExceptPath = (value: Value, positions: number[], depth: number): Value => {
+const copyExceptPath = (value: Value, positions: number[], depth: number): Value => {
   if (depth === positions.length || typeof value !== "object" || value.kind !== "Function") {
     return value;
   }
@@ -9558,6 +9560,76 @@ export const copyExceptPath = (value: Value, positions: number[], depth: number)
         position,
         copyExceptPath(value.range[position], positions, depth + 1),
       );
+};
+
+interface TracedUpdate {
+  path: Value[];
+  getNewValue: (previous: Value) => Value;
+  findKeyIndex: typeof findKeyIndexLikeTlc;
+  scans: ExceptScan[];
+  positions: number[];
+}
+
+const updateTracedAt = (functionValue: Value, depth: number, update: TracedUpdate): Value => {
+  const path = update.path;
+  if (depth === path.length) return update.getNewValue(functionValue);
+  if (
+    typeof functionValue === "object" &&
+    functionValue.kind === "LazyFunction" &&
+    functionValue.enumerated === undefined
+  ) {
+    const selected = selectPath(functionValue, path, depth);
+    return selected === undefined
+      ? functionValue
+      : copyLazyFunction(functionValue, path, depth, update.getNewValue(selected));
+  }
+  const finite = getExceptTarget(functionValue);
+  const key = path[depth];
+  const position =
+    typeof key === "object"
+      ? update.findKeyIndex(finite, key, describeExceptKey)
+      : findExceptPosition(finite, key);
+  if (position === -1) return finite;
+  update.positions.push(position);
+  if (
+    typeof key === "object" &&
+    finite.functionClass === undefined &&
+    !isIntervalDomain(finite.domain)
+  ) {
+    update.scans.push({ functionValue: finite, key });
+  }
+  return finite instanceof CanonicalPage
+    ? writePageRecord(
+        finite,
+        position,
+        updateTracedAt(getPageRecord(finite, position), depth + 1, update),
+      )
+    : setFunctionValue(finite, position, updateTracedAt(finite.range[position], depth + 1, update));
+};
+
+export const updateTracedFunction = (
+  functionValue: Value,
+  path: Value[],
+  getNewValue: (previous: Value) => Value,
+  findKeyIndex: typeof findKeyIndexLikeTlc,
+): Value => {
+  let isFound = false;
+  const update: TracedUpdate = {
+    path,
+    getNewValue: (previous) => {
+      isFound = true;
+      return getNewValue(previous);
+    },
+    findKeyIndex,
+    scans: [],
+    positions: [],
+  };
+  const updated = updateTracedAt(functionValue, 0, update);
+  if (!isFound) return updated;
+  for (let index = 0; index < update.scans.length; index++) {
+    scanKeysLikeTakeExcept(update.scans[index]);
+  }
+  return copyExceptPath(updated, update.positions, 0);
 };
 
 const UNREADY_HASH = 0;

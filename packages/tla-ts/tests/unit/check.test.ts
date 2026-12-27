@@ -10232,6 +10232,23 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ).toEqual(lines);
   });
 
+  it.each([
+    ["applies a function", "y[[{1} -> {1, 2}]] = 1 /\\ y' = y"],
+    ["updates a function", "y' = [y EXCEPT ![[{1} -> {1, 2}]] = 1]"],
+  ])(
+    "fails under -coverage as TLC does when a step %s with a key that an earlier key can't be compared with",
+    async (_step, next) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = [k \\in {[{1} -> {1, 2}], [{"a"} -> {1}]} |-> 1]\nNext == x' = 0 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+      });
+      expect(result.failure?.message).toBe(
+        'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of string "a" with non-string:\n1',
+      );
+    },
+  );
+
   it("charges a set of records per record a successor or quantifier draws, as TLC's SetOfRcdsValue does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE E ----\nEXTENDS Integers\nVARIABLE x\nInit == x \\in [a : 0..1, b : BOOLEAN]\nNext == \\/ x.a = 0 /\\ x' \\in [a : {x.a, 1}, b : {TRUE}]\n        \\/ x.a = 1 /\\ x' = [a |-> 1 - x.a, b |-> x.b]\n        \\/ \\E r \\in [b : {x.b}, a : 0..1] : x' = r\n====",

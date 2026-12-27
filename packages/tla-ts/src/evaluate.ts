@@ -109,11 +109,12 @@ import {
   applyFunctionWith,
   describeMissingArgument,
   compareValues,
-  copyExceptPath,
   combineFunctions,
   createFunction,
   addBoundedElement,
   createNonIntegerKeyError,
+  findCountedKeyIndex,
+  findKeyIndexLikeTlc,
   forEachElement,
   getFilterInput,
   isBeyondSetBound,
@@ -184,6 +185,7 @@ import {
   toFiniteSet,
   toFunctionRecord,
   updateFunction,
+  updateTracedFunction,
   valuesEqual,
   type FilteredSetValue,
   type CountedLazyFunctionValue,
@@ -5195,7 +5197,8 @@ const compileExcept = (
     if (step.kind === "Field") return step.name;
     return step.args[0](context);
   };
-  const isCopied = environment.callStack !== undefined || environment.coverage !== undefined;
+  const findKeyIndex = environment.coverage ? findCountedKeyIndex : findKeyIndexLikeTlc;
+  const isTraced = environment.callStack !== undefined || environment.coverage !== undefined;
   const symbolic = environment.symbolic;
   return (context) => {
     let current = evaluateFunction(context);
@@ -5206,7 +5209,6 @@ const compileExcept = (
         keys[index] = getKey(item.path[index], context);
       }
       let isFound = false;
-      const positions: number[] | undefined = isCopied ? [] : undefined;
       const replace = (previous: Value) => {
         isFound = true;
         return item.value(
@@ -5220,9 +5222,10 @@ const compileExcept = (
       };
       current =
         symbolic?.update(current, keys, replace) ??
-        updateFunction(current, keys, 0, replace, positions);
+        (isTraced
+          ? updateTracedFunction(current, keys, replace, findKeyIndex)
+          : updateFunction(current, keys, 0, replace));
       if (!isFound) warnExceptMissed(expression, context);
-      else if (positions) current = copyExceptPath(current, positions, 0);
     }
     return current;
   };
