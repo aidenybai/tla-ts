@@ -1,3 +1,4 @@
+import { HOST_BUILTINS } from "./host-builtins";
 import { getUnitsOf } from "./units";
 import {
   apply,
@@ -27,7 +28,7 @@ export const getHostRealmFacts = (realm: HostRealm) =>
   `HostRealmFact(name) ==
   CASE name = "isUtc" -> ${realm.timeZone === "UTC" ? "TRUE" : "FALSE"}
     [] name = "zoneName" -> <<${Array.from(realm.zoneName, (character) => character.charCodeAt(0)).join(", ")}>>
-    [] name = "tailorsCase" -> ${TAILORED_CASING.has(new Intl.Locale(realm.locale).language) ? "TRUE" : "FALSE"}`;
+    [] name = "tailorsCase" -> ${TAILORED_CASING.has(new HOST_BUILTINS.Intl.Locale(realm.locale).language) ? "TRUE" : "FALSE"}`;
 
 export const getLocaleEntry = (locale: HostLocale | undefined) =>
   locale === undefined

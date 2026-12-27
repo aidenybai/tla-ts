@@ -18,6 +18,7 @@ import {
   getChangedObject,
   getExitCondition,
   getLoweredBindings,
+  isAlwaysReadingClock,
   isMatching,
   LOWERED_DEFINITIONS,
 } from "./lowered";
@@ -34,7 +35,14 @@ import { createNativeUnits } from "./native-units";
 import { NATIVE_MODULE } from "./native-module";
 import type { LiteralValue } from "./call-sites";
 import { printCode } from "./code-tree";
-import { compileToJsTla, createParseProgram, getOutcome, type JsTlaSpec } from "./compile";
+import {
+  compileToJsTla,
+  createParseProgram,
+  getOutcome,
+  getRuntimeAllGlobals,
+  type JsTlaSpec,
+} from "./compile";
+import { hasEvalOrFunctionCalls } from "./eval-code";
 import type { ProgramFile } from "./specialize";
 import {
   ANY_TERM,
@@ -42,12 +50,15 @@ import {
   getDomainKey,
   isLocation,
   hasWriterOfModuleVariable,
+  getCallText,
+  type CalledFunction,
   type ExportCounts,
   type JsTlaScript,
   SKIPPED_EXPORT,
   type TestedCollection,
   UNKNOWN_VALUES,
 } from "./frame";
+import { getFileGlobalUse, isNamingGlobal, isReadingAnyGlobal } from "./global-object";
 import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
@@ -64,6 +75,12 @@ import {
 import { getModuleFormat } from "./resolve";
 import { prepareRefinements, type PreparedRefinement } from "./refinement";
 import { stripTypes } from "./strip-types";
+import {
+  getTypeCheckSteps,
+  moveTypeChecks,
+  type ProgramTypeChecks,
+  TYPE_CHECK_STEPS,
+} from "./type-checks";
 import {
   type LimitedInstance,
   getClassInstances,
@@ -701,7 +718,12 @@ const parseStaticBlocks = (source: string): readonly StaticBlock[] => {
 const MODEL_BLOCKS = parseStaticBlocks(MODEL_DEFINITIONS);
 const LOWERED_BLOCKS = parseStaticBlocks(LOWERED_DEFINITIONS);
 
-const filterStaticBlocks = (
+const VALUE_CONSTANTS = ["TsNull", "TsUndefined"];
+
+const getConstants = (names: readonly string[]) =>
+  names.length === 0 ? [] : [`CONSTANTS ${names.join(", ")}`];
+
+const getReachedNames = (
   sections: readonly (readonly StaticBlock[])[],
   roots: readonly string[],
 ) => {
@@ -731,6 +753,14 @@ const filterStaticBlocks = (
       for (const reference of block.references) mark(reference);
     }
   }
+  return kept;
+};
+
+const filterStaticBlocks = (
+  sections: readonly (readonly StaticBlock[])[],
+  roots: readonly string[],
+) => {
+  const kept = getReachedNames(sections, roots);
   return sections.map((section) =>
     section
       .map((block) =>
@@ -972,6 +1002,8 @@ const LOCAL_NAMES = new Set(
 
 const TABLE = "$tlaTsTable";
 
+const NOTHING = "$tlaTsNothing";
+
 const CONSTANT = "$tlaTsConstant";
 
 const PROMISED = "$tlaTsPromised";
@@ -1013,6 +1045,12 @@ const holdsFunction = (node: unknown): boolean =>
       isTagged(node, "promised") ||
       getConstructed(node) !== undefined)) ||
     Object.values(node).some(holdsFunction));
+
+const isUndefinedOnly = (set: Expression) =>
+  set.kind === "SetEnumeration" &&
+  set.elements.length === 1 &&
+  set.elements[0].kind === "Identifier" &&
+  set.elements[0].name === "Undefined";
 
 const INITIAL = "$tlaTsInitial";
 
@@ -1113,6 +1151,7 @@ interface ModelPlan {
   getSteps: () => string;
   extensions: readonly string[];
   assumptions: readonly string[];
+  typeChecks: ProgramTypeChecks | undefined;
   finish: (compiled: JsTlaSpec) => JsTlaModel;
 }
 
@@ -1140,6 +1179,7 @@ interface ModelOptions {
   /** Only an entry that owns the TypeScript project can release it. */
   releaseParsedFiles?: () => void;
   isStrict?: boolean;
+  isTypeChecked?: boolean;
   heldExports?: ReadonlyMap<number, string>;
   /** Calls each exported async function as an action that starts a call, and completes tla-ts:io's requests. */
   isService?: boolean;
@@ -1160,6 +1200,8 @@ interface ModelOptions {
   isBounded?: boolean;
   /** Whether the run needs every class, so that a stop can't leave one out and check again. */
   isClassKept?: boolean;
+  /** Whether a type stayed unresolved without the packages in the project's types, so the model loads them. */
+  isLoadingTypes?: boolean;
 }
 
 const STATELESS_GLOBALS = new Set(["console", "structuredClone", "atob", "btoa"]);
@@ -1184,16 +1226,20 @@ const planModel = (
   const text =
     compiled === written ? source : `${compiled}${getInstanceText(builtInstances, false)}`;
   const file = text === written ? parsed : parseFile(fileName, text);
-  const identifiers = new Set<string>();
-  const collect = (node: ts.Node): void => {
-    if (ts.isIdentifier(node)) identifiers.add(node.text);
-    ts.forEachChild(node, collect);
-  };
-  collect(file);
   const hostGlobals = [
     ...runtime.realm.scriptGlobals.map((global) => global.name),
     ...runtime.realm.moduleGlobals.map((global) => global.name),
   ];
+  const allGlobals = getRuntimeAllGlobals(runtime);
+  const ownFile = text === compiled ? file : parseFile(fileName, compiled);
+  const globalUse = getFileGlobalUse(ownFile, (name) => allGlobals.has(name));
+  const isUsingHostGlobals =
+    hostGlobals.some(
+      (name) =>
+        name !== "process" && !STATELESS_GLOBALS.has(name) && isNamingGlobal(globalUse, name),
+    ) ||
+    isReadingAnyGlobal(globalUse, () => false) ||
+    hasEvalOrFunctionCalls(file);
   const commonJs = getCommonJsExports(file);
   const moduleFormat = getModuleFormat(fileName, text, system);
   const isCommonJs =
@@ -1219,16 +1265,14 @@ const planModel = (
     isModuleFormat &&
     (hasTopLevelAwait(file) ||
       findTimerValue(file) !== undefined ||
-      hostGlobals.some(
-        (name) => name !== "process" && !STATELESS_GLOBALS.has(name) && identifiers.has(name),
-      ) ||
+      isUsingHostGlobals ||
       isReadingGlobalThis(parsed) ||
       isReadingModuleThis(parsed) ||
       isReadingImportMeta(file));
   const isModuleFile =
     moduleReasons.length > 0 ||
     isHostModule ||
-    (isModuleFormat && [...STATELESS_GLOBALS].some((name) => identifiers.has(name)));
+    (isModuleFormat && [...STATELESS_GLOBALS].some((name) => isNamingGlobal(globalUse, name)));
   const isPlainModule =
     isModuleFile &&
     moduleReasons.every(
@@ -1255,7 +1299,16 @@ const planModel = (
     unbuiltInstances,
     limitedInstances: options.limitedInstances,
     isModule: isModuleFile,
+    isTypeChecked: options.isTypeChecked,
+    isLoadingTypes: options.isLoadingTypes,
   });
+  if (today.kind === "unresolved") {
+    return planModel(written, fileName, runtime, {
+      ...options,
+      compiledText: compiled,
+      isLoadingTypes: true,
+    });
+  }
   if (today.kind === "unbuilt") {
     return planModel(written, fileName, runtime, {
       ...options,
@@ -1545,30 +1598,31 @@ const planModel = (
     if (holdsFunction(domain)) opaque.add(name);
     return converter;
   };
+  const getEnteredPath = (called: CalledFunction) => {
+    const reached = called.module;
+    if (reached !== undefined && !entries.has(reached.binding)) {
+      if (!isModule) {
+        throw new TlaTypeScriptError(
+          `tla-ts can't call ${called.path.join(".")} of ${reached.specifier} from a file that Node runs as no ES module`,
+        );
+      }
+      appended.push(`import * as ${reached.binding} from ${JSON.stringify(reached.specifier)};`);
+    }
+    const path = [...(reached === undefined ? [] : [reached.binding]), ...called.path];
+    for (const part of path) entries.add(part);
+    return path;
+  };
   const getConstructedCall = (domain: Expression, state: string) => {
     const constructed = getConstructed(domain);
     const parts = (constructed?.bounds ?? []).map(
       (bound) => getConverter(renameModelValues(bound.set, FRAME_VALUES)).name,
     );
     const constructor = today.constructors.get(constructed?.name ?? "");
-    const reached = constructor?.module;
-    if (reached !== undefined && !entries.has(reached.binding)) {
-      if (!isModule) {
-        throw new TlaTypeScriptError(
-          `tla-ts can't call ${constructor?.path.join(".")} of ${reached.specifier} from a file that Node runs as no ES module`,
-        );
-      }
-      appended.push(`import * as ${reached.binding} from ${JSON.stringify(reached.specifier)};`);
-    }
-    const path = [
-      ...(reached === undefined ? [] : [reached.binding]),
-      ...(constructor?.path ?? [constructed?.name ?? ""]),
-    ];
-    for (const part of path) entries.add(part);
+    const path = getEnteredPath(constructor ?? { path: [constructed?.name ?? ""] });
     const called = parts.length === 0 ? state : `e${parts.length}.s`;
     const args = `<<${parts.map((_value, index) => `e${index + 1}.v`).join(", ")}>>`;
-    const runner = constructor?.runner;
-    for (const part of runner ?? []) entries.add(part);
+    const runner =
+      constructor?.runner === undefined ? undefined : getEnteredPath(constructor.runner);
     const call =
       path.length === 1 && constructor?.isNew !== true
         ? `ModelCall(${called}, ${getUnitsOf(path[0])}, ${args})`
@@ -1600,11 +1654,10 @@ const planModel = (
         `${name} == TLCEval([x \\in ${printExpression(domain)} |-> ${construct}(${stepStart}, x)])`,
     );
     const constructor = today.constructors.get(getConstructed(domain)?.name ?? "");
-    const call = `${constructor?.isNew === true ? "new " : ""}${constructor?.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor?.path.join(".")}`;
     const table = {
       construct,
       built,
-      call: constructor?.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`,
+      call: constructor === undefined ? "" : getCallText(constructor, ""),
     };
     constructedTables.set(key, table);
     return table;
@@ -1839,6 +1892,20 @@ const planModel = (
     if (isGuard || isTagged(domain, "callback")) {
       const table = domain.kind === "SetMap" ? domain.bounds[0].set : domain;
       if (table.kind !== "FunctionSet") return unsupported(domain, type);
+      if (!isGuard && isUndefinedOnly(table.range)) {
+        if (!entries.has(NOTHING)) {
+          appended.push(`const ${NOTHING} = () => (key) => undefined;`);
+          entries.add(NOTHING);
+        }
+        return lowerAs(
+          define(
+            "Convert",
+            (name) =>
+              `${name}(s, x) ==\n  LET r == Completed(ModelCall(s, ${getUnitsOf(NOTHING)}, <<>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
+          ),
+          undefined,
+        );
+      }
       const keys = getConverter(table.domain);
       const values = isGuard ? undefined : getConverter(table.range);
       if (!entries.has(TABLE)) {
@@ -2059,15 +2126,24 @@ const planModel = (
     }
     if (domain.kind === "Apply" && domain.operator === "\\cup") {
       const parts = getUnion(domain).map((argument) => ({
-        set: printExpression(renameModelValues(argument)),
+        domain: argument,
         converter: getConverter(argument),
+        constructor: getConstructed(argument.kind === "SetFilter" ? argument.bound.set : argument)
+          ?.name,
       }));
+      const isNamed =
+        parts.every((part) => part.constructor !== undefined) &&
+        new Set(parts.map((part) => part.constructor)).size === parts.length;
+      const tested = isNamed ? "DOMAIN x.constructed =" : "x \\in";
       // TLC evaluates each set once as a constant. They share a line, keeping ProgramCode's lines.
       const innerUnion = define("Convert", (name) => {
         const sets = parts
           .slice(0, -1)
-          .map((part, index) => `${name}In${index + 1} == ${part.set}`);
-        return `${sets.join(" ")}\n${name}(s, x) == ${parts.map((part, index) => (index === parts.length - 1 ? `${part.converter.name}(s, x)` : `IF x \\in ${name}In${index + 1} THEN ${part.converter.name}(s, x) ELSE `)).join("")}`;
+          .map(
+            (part, index) =>
+              `${name}In${index + 1} == ${isNamed ? `DOMAIN [${part.constructor} |-> TRUE]` : printExpression(renameModelValues(part.domain))}`,
+          );
+        return `${sets.join(" ")}\n${name}(s, x) == ${parts.map((part, index) => (index === parts.length - 1 ? `${part.converter.name}(s, x)` : `IF ${tested} ${name}In${index + 1} THEN ${part.converter.name}(s, x) ELSE `)).join("")}`;
       });
       return lowerAs(
         innerUnion,
@@ -2124,13 +2200,16 @@ const planModel = (
     });
     const name = `$tlaTsGuard${appended.length}`;
     const first = expressions[0];
-    if (expressions.length === 1 && !collections[0].isArray && ts.isIdentifier(first)) {
+    if (expressions.length === 1 && collections[0].kind === "set" && ts.isIdentifier(first)) {
       appended.push(`const ${name} = () => ${first.text};`);
       entries.add(name);
       return { name, parameters: [], native: native?.getExpressionOperator(first, []) };
     }
     const reads = expressions
-      .map((expression) => `() => ${getStrippedText(expression)}`)
+      .map(
+        (expression, index) =>
+          `() => ${getStrippedText(expression)}${collections[index].kind === "map" ? ".keys()" : ""}`,
+      )
       .join(", ");
     appended.push(
       `const ${name} = () => new Set([${reads}].flatMap((read) => { try { return [...read()]; } catch { return []; } }));`,
@@ -2468,14 +2547,26 @@ const planModel = (
           ![...loweredInstance.parameters.values()].includes(binding)))
     );
   });
+  const isStepReadingClock = (name: string) => {
+    const node = exported.get(name)?.node;
+    return (
+      node !== undefined &&
+      "body" in node &&
+      node.body !== undefined &&
+      node.asteriskToken === undefined &&
+      isAlwaysReadingClock(node.body)
+    );
+  };
   const lowerable =
     (isModule && !isLowerableModule) ||
     isCommonJs ||
     options.isLowerable === false ||
+    options.isTypeChecked === true ||
     options.isService === true ||
     isRenamed ||
     isDriven ||
-    today.prevConstBindings.length > 0
+    today.prevConstBindings.length > 0 ||
+    actions.some((action) => isStepReadingClock(action[0]))
       ? undefined
       : getLoweredBindings(loweredFile, new Set(choices.map((choice) => choice.name)));
   const lowered =
@@ -3043,6 +3134,28 @@ const planModel = (
       );
     }),
   );
+  const getSkipped = (name: string, bounds: Bound[]) => {
+    if (unbuiltGroups.size === 0) return undefined;
+    const parameters = exported.get(name)?.parameters ?? [];
+    const arms = bounds.flatMap((bound, index) =>
+      getBoundGroups(bound).map(
+        (group) =>
+          `~${group.isAnyBuilt} -> ${JSON.stringify(`${SKIPPED_EXPORT}${getShownName(name)}: ${index < parameters.length ? `its parameter ${parameters[index]} takes` : "its parameters take"} no value, as `)} \\o ${group.thrown}`,
+      ),
+    );
+    return arms.length === 0 ? undefined : `(CASE ${arms.join(" [] ")} [] OTHER -> "")`;
+  };
+  const skipUnbuilt = (name: string, bounds: Bound[], holds: string) => {
+    const skipped = getSkipped(name, bounds);
+    return skipped === undefined
+      ? holds
+      : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE ${holds}`;
+  };
+  const skippedInvariants: string[] = [];
+  const noteSkippedInvariant = (name: string, bounds: Bound[]) => {
+    const skipped = getSkipped(name, bounds);
+    if (!isStateless && skipped !== undefined) skippedInvariants.push(skipped);
+  };
   const defineInvariant = (name: string) => {
     if (defined.has(name)) return;
     defined.add(name);
@@ -3063,7 +3176,8 @@ const planModel = (
           : "FaultReturnsOf";
     if (checkStepNames.has(name)) {
       if (isStateless) {
-        defineAssumed(name, quantify(bounds, defineCheck(name, kind, bounds)(started, names)));
+        const holds = quantify(bounds, defineCheck(name, kind, bounds)(started, names));
+        defineAssumed(name, skipUnbuilt(name, bounds, holds));
       }
       checkSteps.push(
         defineCheckStep(
@@ -3076,16 +3190,20 @@ const planModel = (
               ? "CheckStepOf"
               : "FaultStepOf",
           bounds,
-          false,
+          true,
         ),
       );
+      noteSkippedInvariant(name, bounds);
       return;
     }
     const check = defineCheck(name, kind, bounds);
     if (isStateless && config.invariants.includes(name)) {
-      defineAssumed(name, quantify(bounds, check(started, names)));
+      defineAssumed(name, skipUnbuilt(name, bounds, quantify(bounds, check(started, names))));
     }
-    steps.push(`${name} == ${quantify(bounds, check(variable, names))}`);
+    const holds = quantify(bounds, check(variable, names));
+    const skipped = getSkipped(name, bounds);
+    steps.push(`${name} == ${skipped === undefined ? holds : `${skipped} # "" \\/ ${holds}`}`);
+    noteSkippedInvariant(name, bounds);
   };
   for (const item of config.invariants) defineInvariant(item);
   for (const item of config.constraints) defineInvariant(item);
@@ -3186,17 +3304,6 @@ const planModel = (
       check(started, sets.length === 1 ? ["v"] : sets.map((_value, index) => `v[${index + 1}]`)),
     );
   };
-  const getSkipped = (name: string, bounds: Bound[]) => {
-    if (unbuiltGroups.size === 0) return undefined;
-    const parameters = exported.get(name)?.parameters ?? [];
-    const arms = bounds.flatMap((bound, index) =>
-      getBoundGroups(bound).map(
-        (group) =>
-          `~${group.isAnyBuilt} -> ${JSON.stringify(`${SKIPPED_EXPORT}${getShownName(name)}: ${index < parameters.length ? `its parameter ${parameters[index]} takes` : "its parameters take"} no value, as `)} \\o ${group.thrown}`,
-      ),
-    );
-    return arms.length === 0 ? undefined : `(CASE ${arms.join(" [] ")} [] OTHER -> "")`;
-  };
   for (const assumption of module.assumptions) {
     if (assumption.expression.kind === "Identifier") {
       const name = assumption.expression.name;
@@ -3219,12 +3326,7 @@ const planModel = (
         );
         const holds = quantify(bounds, check(started, names));
         const skipped = getSkipped(name, bounds);
-        defineAssumed(
-          name,
-          skipped === undefined
-            ? holds
-            : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE ${holds}`,
-        );
+        defineAssumed(name, skipUnbuilt(name, bounds, holds));
         if (isStateless) {
           const later = quantify(bounds, check(variable, names));
           steps.push(
@@ -3713,7 +3815,7 @@ const planModel = (
             )
           : [],
   );
-  const replaced = (isChosenAtLoad ? choose : [])
+  const changed = (isChosenAtLoad ? choose : [])
     .map((choice, index) => {
       const declaration = declarations.find(
         (candidate) =>
@@ -3738,11 +3840,35 @@ const planModel = (
         text: `const ${start.name} = () => !(${getStrippedText(start.condition)});`,
       })),
     )
-    .sort((left, right) => right.start - left.start)
-    .reduce(
-      (changed, change) => changed.slice(0, change.start) + change.text + changed.slice(change.end),
-      stripped,
-    );
+    .sort((left, right) => right.start - left.start);
+  const replaced = changed.reduce(
+    (result, change) => result.slice(0, change.start) + change.text + result.slice(change.end),
+    stripped,
+  );
+  const typeChecks =
+    today.typeChecks === undefined
+      ? undefined
+      : moveTypeChecks(
+          today.typeChecks,
+          system.realpath(system.resolvePath(fileName)),
+          fileName,
+          (position) =>
+            position +
+            (isDriven ? DRIVER_IMPORT.length : 0) +
+            changed.reduce(
+              (moved, change) =>
+                change.end <= position
+                  ? moved + change.text.length - (change.end - change.start)
+                  : moved,
+              0,
+            ),
+        );
+  const typeCheckSteps = typeChecks === undefined ? [] : getTypeCheckSteps(typeChecks);
+  const preludeNames = getReachedNames([MODEL_BLOCKS], typeCheckSteps);
+  const isInPrelude = (block: StaticBlock) =>
+    block.name !== undefined && preludeNames.has(block.name);
+  const modelBlocks =
+    typeChecks === undefined ? MODEL_BLOCKS : MODEL_BLOCKS.filter((block) => !isInPrelude(block));
   const augmented = [
     replaced,
     ...appended,
@@ -3786,7 +3912,10 @@ const planModel = (
   });
   const getModelSteps = () => {
     const modelHeader = [
-      `CONSTANTS ${["TsNull", "TsUndefined", ...refinementConstants].join(", ")}`,
+      ...getConstants([
+        ...(typeChecks === undefined ? VALUE_CONSTANTS : []),
+        ...refinementConstants,
+      ]),
       ...(options.isService === true
         ? [`VARIABLES ${variable}, ${calls}`, `vars == <<${variable}, ${calls}>>`]
         : [`VARIABLE ${variable}`, `vars == <<${variable}>>`]),
@@ -3837,6 +3966,7 @@ const planModel = (
           ]
         : []),
       ...(stops.length === 0 ? [] : [UNSETTLED_CHECKS]),
+      ...(typeChecks === undefined ? [] : [TYPE_CHECK_STEPS]),
       ...steps,
       `ModelAlias == ApplyTo(${alias}, ${variable})`,
     ];
@@ -3860,6 +3990,7 @@ const planModel = (
       "ModelCallBuiltin",
       "ModelIsCalledByCheck",
       "SetToSeq",
+      ...(typeChecks === undefined ? [] : ["ChangedOf"]),
       ...modelHeader,
       ...modelLoad,
       ...loweredTail,
@@ -3871,7 +4002,7 @@ const planModel = (
       lowered === undefined
         ? (() => {
             const [keptModel, keptStepOf] = filterStaticBlocks(
-              [MODEL_BLOCKS, STEP_OF_BLOCKS],
+              [modelBlocks, STEP_OF_BLOCKS],
               roots,
             );
             return [keptModel, "", keptStepOf];
@@ -3900,6 +4031,7 @@ const planModel = (
         ? [`ASSUME ${assumedNames.get(assumption.expression.name) ?? assumption.expression.name}`]
         : [],
     ),
+    ...skippedInvariants.map((skipped) => `ASSUME ${skipped} = "" \\/ PrintT(${skipped})`),
     ...(returned === undefined ? [] : [`ASSUME ${returned}`]),
     ...(thrownInstances.length === 0
       ? []
@@ -3971,6 +4103,9 @@ const planModel = (
       ...(config.checkDeadlock && actions.length > 0 && !isMounting
         ? []
         : ["CHECK_DEADLOCK FALSE"]),
+      ...(typeChecks === undefined
+        ? []
+        : ["CONSTANT IsChanged <- CheckedIsChanged", "CONSTANT ChangedOf <- CheckedChangedOf"]),
       "ALIAS ModelAlias",
       "",
     ];
@@ -4036,6 +4171,17 @@ const planModel = (
     getSteps: getModelSteps,
     extensions: lowered === undefined ? ["ESCanonical"] : ["ESCanonical", "ESNative"],
     assumptions,
+    typeChecks:
+      typeChecks === undefined
+        ? undefined
+        : {
+            files: typeChecks.files,
+            prelude: [
+              ...getConstants(VALUE_CONSTANTS),
+              ...MODEL_BLOCKS.filter(isInPrelude).map((block) => block.text),
+              ...typeCheckSteps,
+            ],
+          },
     finish,
   };
 };
@@ -4076,6 +4222,7 @@ export const compileModelToJsTla = (
         reads: plan.reads,
         extensions: plan.extensions,
         assumptions: plan.assumptions,
+        typeChecks: plan.typeChecks,
         domTables: plan.domTables,
         refinementKey: plan.refinementKey,
         isService: options.isService,

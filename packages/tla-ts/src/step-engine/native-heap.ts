@@ -17,6 +17,7 @@ import {
   setRecordFields,
   stringToUnits,
   TextUnits,
+  toFiniteFunction,
   truncatePage,
   updateFunction,
   VALUE_LAZY_RANGE,
@@ -1373,6 +1374,23 @@ const getEnvironmentParts = (row: EnvironmentRow): SharedParts => {
   return { keys: [], items };
 };
 
+const getWritableLength = (length: NDesc | undefined) =>
+  length?.writable === true && typeof length.value === "number" ? length.value : undefined;
+
+export const getPushedLength = (record: Value) => {
+  const isRow = record instanceof ObjectRow;
+  if ((isRow ? record.objectClass : getField(record, FIELDS.class)) !== "array") return undefined;
+  if (isRow && record.namedBucket !== undefined) {
+    return record.ext && record.namedBucket.size === 1
+      ? getWritableLength(record.namedBucket.get("length"))
+      : undefined;
+  }
+  const named = lookup(getFieldOf(record, FIELDS.props), NAMED);
+  return getField(record, FIELDS.ext) === true && isFunctionValue(named) && named.range.length === 1
+    ? getWritableLength(descriptorFromTla(named.range[0]))
+    : undefined;
+};
+
 class EnvironmentRow extends LazyRangeFunction implements FunctionValue {
   readonly kind = "Function";
   domain: Value[];
@@ -2250,9 +2268,13 @@ export class NativeHeap {
   }
 
   private syncIntrinsics() {
-    const realm = this.getField(FIELDS.realm);
-    if (realm !== this.intrinsicRealm) {
-      this.intrinsicRealm = realm;
+    const field = this.getField(FIELDS.realm);
+    if (field !== this.intrinsicRealm) {
+      this.intrinsicRealm = field;
+      const realm =
+        typeof field === "object" && field.kind === "LazyFunction" && !field.isApplicationObserved
+          ? toFiniteFunction(field)
+          : field;
       if (typeof realm === "object" && realm.kind === "Function") {
         const map = new Map<string, number>();
         for (let index = 0; index < realm.domain.length; index++) {
