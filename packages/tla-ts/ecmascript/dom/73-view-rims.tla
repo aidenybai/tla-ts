@@ -241,9 +241,10 @@ RimEllipse(name, tokens, size) ==
       radii == <<Radius(1), Radius(2)>>
       left == <<NumSub(center[1], radii[1]), center[2]>>
       right == <<NumAdd(center[1], radii[1]), center[2]>>
+      Arc(at, isDown) == RimTurn(radii, FALSE, TRUE, IF isDown THEN <<center[1], at>> ELSE <<at, center[2]>>)
       \* A circle or an ellipse without an area is a point or a line, which can shape a float.
       isThin == NumIsZero(radii[1]) \/ NumIsZero(radii[2])
-  IN IF isThin THEN <<RimMove(PathMinus(center, radii)), RimLine(PathAdd(center, radii)), RimClose>> ELSE <<RimMove(left), RimTurn(radii, FALSE, TRUE, right), RimTurn(radii, FALSE, TRUE, left), RimClose>>
+  IN IF isThin THEN <<RimMove(PathMinus(center, radii)), RimLine(PathAdd(center, radii)), RimClose>> ELSE <<RimMove(right), Arc(NumAdd(center[2], radii[2]), TRUE), Arc(left[1], FALSE), Arc(NumSub(center[2], radii[2]), TRUE), Arc(right[1], FALSE), RimClose>>
 \* A polygon, whose corners a radius rounds up to half of each of its sides.
 RimPolygon(points, radius) ==
   LET n == Len(points)

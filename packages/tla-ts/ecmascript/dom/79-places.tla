@@ -136,6 +136,7 @@ HostAct(s, id, key, name, state, data) ==
   IN CASE key = N("permission") -> IF state \notin {N("granted"), N("denied"), N("prompt")} THEN ThrowTypeError(s) ELSE Ok(PermissionSet(s, id, name, state), Undefined)
        [] key = N("cookies") -> WebInPage(s, id, HostCookies)
        [] key = N("cookie") -> WebInPage(s, id, LAMBDA t : HostNamedCookie(t, name))
+       [] key = N("sketch") -> SketchOf(s, id)
        [] key = N("dropCookies") -> WebInPage(s, id, LAMBDA t : LET dropped == WebCookies(t, WebOriginUrl(t)) IN Ok(SetWebState(t, [cookies |-> SelectSeq(WebState(t).cookies, LAMBDA cookie : ~\E i \in DOMAIN dropped : dropped[i] = cookie)]), Undefined))
        [] key = N("createSensor") -> SensorMake(s, name, fields)
        [] key = N("updateSensor") -> SensorUpdate(s, name, fields)

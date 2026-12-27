@@ -120,7 +120,7 @@ ShapePort(g, node, size) ==
   LET zoom == IF g.cx = Absent THEN OneNum ELSE IF LayoutTarget(node) \in DOMAIN g.cx.known THEN LayoutValues(g, node)[N("-zoom")] ELSE OneNum
       port == ShapeViewport(g.s, node, <<NumDiv(size[1], zoom), NumDiv(size[2], zoom)>>)
   IN IF zoom = OneNum \/ port.m = Absent THEN port ELSE [port EXCEPT !.m = MatrixTimes(MatrixScale(zoom, zoom, OneNum), @)]
-ShapeTurnNames == {N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin")}
+ShapeTurnNames == {N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin")} \cup RouteNames
 \* An element's own transforms (CSS Transforms 1 §4).
 ShapeTurn(g, node, view) ==
   LET v == [name \in ShapeTurnNames |-> ShapeValue(g, node, name)]
@@ -128,9 +128,10 @@ ShapeTurn(g, node, view) ==
       own == ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = kind \in {N("stroke-box"), N("border-box")}])
       box == IF kind = N("view-box") \/ own = Absent THEN <<PosZero, PosZero, view[1], view[2]>> ELSE own
       Wide(i) == LayoutUnits(NumSub(box[i + 2], box[i]))
-      isSimple == v[N("translate")] = N("none") /\ v[N("rotate")] = N("none") /\ v[N("scale")] = N("none") /\ v[N("transform-origin")] \in {N("0px 0px"), N("0 0"), N("50% 50%")} /\ kind = N("view-box")
+      Along(origin) == IF v[N("offset-path")] = N("none") THEN Absent ELSE RouteTurn(g, node, v, box, <<PosZero, PosZero, view[1], view[2]>>, origin, RimSquare, OneNum)
+      isSimple == v[N("translate")] = N("none") /\ v[N("rotate")] = N("none") /\ v[N("scale")] = N("none") /\ v[N("offset-path")] = N("none") /\ v[N("transform-origin")] \in {N("0px 0px"), N("0 0"), N("50% 50%")} /\ kind = N("view-box")
   IN IF isSimple /\ v[N("transform")] = N("none") THEN MatrixIdentity ELSE IF isSimple THEN LayoutMatrix(v[N("transform")], Wide(1), Wide(2))
-     ELSE LayoutTurnAt(v, LayoutUnits(box[1]), LayoutUnits(box[2]), Wide(1), Wide(2))
+     ELSE LayoutTurnAt(v, LayoutUnits(box[1]), LayoutUnits(box[2]), Wide(1), Wide(2), Along)
 \* The coordinate system of an element in its parent's, as [m, view].
 ShapeOwn(g, node, view) ==
   LET turn == ShapeTurn(g, node, view)
@@ -187,8 +188,11 @@ ShapeCross(a, b) ==
 ShapeMapped(m, box) == PathBoxOf(<<PathMapped(m, <<box[1], box[2]>>), PathMapped(m, <<box[3], box[2]>>), PathMapped(m, <<box[3], box[4]>>), PathMapped(m, <<box[1], box[4]>>)>>)
 \* The element that a reference such as #name or url(#name) names, or Null.
 ShapeReferent(s, node, text) ==
-  LET found == SelectSeq(WebDescendants(s, WebRoot(s, node)), LAMBDA one : WebIs(s, one, "SVGElement") /\ WebAttrOf(s, one, N("id")) = Tail(text))
-  IN IF Len(text) < 2 \/ (IF text = <<>> THEN TRUE ELSE text[1] # 35) \/ ~WebIsConnected(s, node) THEN Null ELSE IF found = <<>> THEN Null ELSE found[1]
+  LET doc == O(s, node).slots.doc
+      read == WebEncodingParse(s, doc, text)
+      id == IF text[1] = 35 THEN Tail(text) ELSE IF ~read.ok THEN <<>> ELSE IF WebWriteUrlWithout(read.url) # WebWriteUrlWithout(WebDocumentUrl(s, doc)) THEN <<>> ELSE WebUrlPart(read.url.fragment)
+      found == SelectSeq(WebDescendants(s, WebRoot(s, node)), LAMBDA one : WebIs(s, one, "SVGElement") /\ WebAttrOf(s, one, N("id")) = id)
+  IN IF Len(text) < 2 \/ ~WebIsConnected(s, node) THEN Null ELSE IF id = <<>> THEN Null ELSE IF found = <<>> THEN Null ELSE found[1]
 ShapeUrl(text) ==
   LET token == CssTokensOf(text)[1]
       strings == IF token.t = "function" THEN SelectSeq(token.args, LAMBDA one : one.t = "string") ELSE <<>>
@@ -397,7 +401,7 @@ ShapeTextFrags(g, node, m, view, clip) ==
             Scale(size, k) == IF ShapeIsPlain(m) THEN NumMul(size, m.m[k]) ELSE size
             Place(i, at) == LayoutUnits(IF ShapeIsPlain(m) THEN plain[i] ELSE NumAdd(corner[i], NumSub(at, whole[i])))
         IN [node |-> run.node, k |-> "text", x |-> Place(1, run.x), y |-> Place(2, top), w |-> LayoutUnits(Scale(NumSub(run.right, run.x), 1)), h |-> LayoutUnits(Scale(LayoutNum(run.font.ascent + run.font.descent), 6)),
-            clip |-> clip, mode |-> N("horizontal-tb"), isShut |-> FALSE, hyphen |-> 0, font |-> run.font, from |-> run.from, to |-> run.to]
+            clip |-> clip, mode |-> N("horizontal-tb"), isShut |-> FALSE, hyphen |-> 0, font |-> run.font, case |-> N("none"), told |-> O(g.s, run.node).slots.data, from |-> run.from, to |-> run.to]
       runs == WebFold(Step, <<>>, letters)
   IN ConcatMap(spans, Span) \o [i \in DOMAIN runs |-> Run(runs[i])]
 \* The boxes in a foreignObject, whose matrix turns them as a transform would.

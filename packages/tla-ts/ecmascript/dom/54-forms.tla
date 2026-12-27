@@ -104,14 +104,14 @@ CssShortArgs(name, given) ==
       isLastPlain(words) == n > 2 /\ (IF n > 2 THEN args[n - 1] = CssChar(44) /\ args[n].t \in {"word", "name", "raw"} ELSE FALSE) /\ (IF n > 2 THEN args[n].t \in {"word", "name", "raw"} /\ args[n].v \in words ELSE FALSE)
       ruled == CssWithout(args, LAMBDA part : part = CssWord(N("nonzero")))
       cut == IF ruled # <<>> /\ (IF ruled # <<>> THEN ruled[1] = CssChar(44) ELSE FALSE) THEN Tail(ruled) ELSE ruled
-      isNearest == \A i \in DOMAIN args : CssIsWordOf(args[i], {N("closest-side"), N("closest-corner"), N("farthest-side"), N("farthest-corner")}) => args[i] = CssWord(N("closest-side"))
-      sizes == CssPlaceEnd(args, 1) - 1
+      start == {i \in DOMAIN args : args[i] = CssWord(N("at"))}
+      isNearest == \A i \in DOMAIN args : (\E k \in start : i >= k) \/ args[i] = CssWord(N("closest-side"))
   IN CASE args = <<>> -> args
        [] name = N("calc-size") -> CssSizeArgs(given)
        [] name = N("palette-mix") -> CssPaletteMix(args)
        [] name \in {N("counter"), N("counters")} /\ isLastPlain({N("decimal")}) -> SubSeq(args, 1, n - 2)
        [] name \in CssRadialGradients \cup CssConicGradients \cup CssLinearGradients -> CssGradientArgs(name, args)
-       [] name \in {N("circle"), N("ellipse")} -> IF isNearest /\ sizes = 0 THEN CssWithout(args, LAMBDA part : part = CssWord(N("closest-side"))) ELSE args
+       [] name \in {N("circle"), N("ellipse")} -> IF isNearest THEN CssWithout(args, LAMBDA part : part = CssWord(N("closest-side"))) ELSE args
        [] name = N("ray") -> CssWithout(args, LAMBDA part : part = CssWord(N("closest-side")))
        [] name \in {N("inset"), N("rect"), N("xywh")} -> CssBoxArgs(name, args)
        [] name = N("polygon") -> LET plain == CssWithoutZero(cut, N("round")) IN IF plain[1] = CssChar(44) THEN Tail(plain) ELSE plain

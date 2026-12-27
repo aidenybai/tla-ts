@@ -367,6 +367,7 @@ TweenWhole(name, parts) ==
   IN CASE name \in TweenPairs /\ Len(parts) = 1 -> IF TweenIsAuto(parts) THEN parts ELSE parts \o parts
        [] name \in TweenFours -> TweenFour(sizes) \o fill
        [] name = N("font-style") -> IF parts = <<CssWord(N("normal"))>> THEN <<CssWord(N("oblique")), CssNumberOf(PosZero, N("deg"))>> ELSE IF parts = <<CssWord(N("oblique"))>> THEN Append(parts, slant) ELSE parts
+       [] name = N("offset-rotate") /\ parts = <<CssWord(N("auto"))>> -> Append(parts, CssNumberOf(PosZero, N("deg")))
        [] name = N("transform-origin") /\ Len(parts) = 2 -> Append(parts, CssNumberOf(PosZero, N("px")))
        [] OTHER -> [i \in DOMAIN parts |-> IF parts[i].t = "function" THEN IF WebLower(parts[i].v) = N("inset") THEN [parts[i] EXCEPT !.args = TweenBox(@)] ELSE parts[i] ELSE parts[i]] \o <<>>
 \* A ratio of width and height goes by its logarithm (CSS Sizing 4 §4.1).

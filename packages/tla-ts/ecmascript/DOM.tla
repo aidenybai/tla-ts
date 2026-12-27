@@ -5862,7 +5862,6 @@ RECURSIVE LayoutHolds(_)
 RECURSIVE LayoutIsStacked(_)
 RECURSIVE LayoutMatrix(_, _, _)
 RECURSIVE LayoutOrigin(_)
-RECURSIVE LayoutTurnAt(_, _, _, _, _)
 RECURSIVE LayoutDepthAt(_, _, _, _, _)
 RECURSIVE LayoutFlat(_)
 RECURSIVE LayoutIsDeep(_)
@@ -6032,6 +6031,7 @@ RECURSIVE LayoutLines(_, _, _, _, _, _, _)
 RECURSIVE LayoutIsFilled(_)
 RECURSIVE LayoutLinesAfter(_, _, _, _, _, _, _, _, _)
 RECURSIVE LayoutTall(_, _, _, _, _)
+RECURSIVE LayoutEnded(_, _, _, _, _, _, _)
 RECURSIVE LayoutLinesFrom(_, _, _, _, _, _, _, _)
 RECURSIVE LayoutTrimmed(_, _)
 RECURSIVE LayoutFloatsIn(_, _, _, _, _, _, _)
@@ -6409,6 +6409,7 @@ RECURSIVE ViewKey(_, _, _)
 RECURSIVE ViewStartsLayer(_, _)
 RECURSIVE ViewTaker(_, _)
 RECURSIVE ViewElementBefore(_, _)
+RECURSIVE ViewOrder(_, _, _)
 RECURSIVE ViewHitFrags(_, _, _)
 RECURSIVE ViewIsOut(_, _, _)
 RECURSIVE ViewHits(_, _, _, _)
@@ -6552,6 +6553,15 @@ RECURSIVE RimDepth(_, _)
 RECURSIVE RimIsOnBorder(_, _, _, _)
 RECURSIVE RimHolds(_, _, _)
 RECURSIVE RimKeeps(_, _, _)
+RECURSIVE RouteTime(_, _, _, _, _, _)
+RECURSIVE RoutePoint(_, _)
+RECURSIVE RouteAlong(_, _, _, _)
+RECURSIVE RouteUsed(_, _, _)
+RECURSIVE RouteReach(_, _, _, _)
+RECURSIVE RouteTurn(_, _, _, _, _, _, _, _)
+RECURSIVE RouteHolder(_, _, _)
+RECURSIVE RouteOf(_, _, _, _, _)
+RECURSIVE RouteFramed(_, _, _, _)
 RECURSIVE ViewGiven(_, _, _)
 RECURSIVE ViewResult(_, _)
 RECURSIVE ViewAnswer(_)
@@ -6596,6 +6606,20 @@ RECURSIVE ViewRevealFrame(_, _, _, _)
 RECURSIVE Element_scrollIntoView(_, _, _)
 RECURSIVE ViewShow(_, _, _)
 RECURSIVE ViewShowWithin(_, _, _, _)
+RECURSIVE SketchList(_)
+RECURSIVE SketchNumbers(_)
+RECURSIVE SketchPlace(_, _, _)
+RECURSIVE SketchUnusual(_, _, _)
+RECURSIVE SketchTurned(_, _, _)
+RECURSIVE SketchShaped(_, _)
+RECURSIVE SketchMask(_, _)
+RECURSIVE SketchClipUrl(_, _)
+RECURSIVE SketchRadii(_, _, _, _)
+RECURSIVE SketchCurves(_, _)
+RECURSIVE SketchClip(_, _)
+RECURSIVE SketchTruth(_)
+RECURSIVE SketchFrag(_, _)
+RECURSIVE SketchOf(_, _)
 RECURSIVE SnapIsTall(_)
 RECURSIVE SnapIsBack(_, _)
 RECURSIVE SnapWords(_, _)
@@ -37739,13 +37763,36 @@ LayoutNames ==
    N("text-indent"), N("letter-spacing"), N("word-spacing"), N("alignment-baseline"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
    N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
-   N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
+   N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("transform-origin"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
    N("isolation"), N("mix-blend-mode"), N("clip-path"), N("list-style-type"), N("list-style-image"), N("list-style-position"), N("aspect-ratio"), N("scroll-behavior"), N("transform-style"), N("text-transform"),
    N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left"), N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left"),
    N("scroll-snap-type"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-initial-target"), N("container-type"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
    N("grid-auto-rows"), N("grid-auto-flow"), N("grid-column-start"), N("grid-column-end"), N("grid-row-start"), N("grid-row-end"), N("justify-items"), N("justify-self")}
 LayoutTangled == {N("display")}
 LayoutPairs == (N("overflow-x") :> N("overflow-y")) @@ (N("overflow-y") :> N("overflow-x"))
+LayoutTurnAt(v, x, y, w, h, Route(_)) ==
+  LET Words(name) == LET list == CssNoSpace(CssTokensOf(v[name])) IN [i \in DOMAIN list |-> CssRawText(<<list[i]>>)] \o <<>>
+      origin == LayoutOrigin(Words(N("transform-origin")))
+      Length(text, base) == LayoutNum(LayoutOr(LayoutLength(N("left"), text, base), 0))
+      Number(text) == MatrixFactor(CssTokensOf(text)[1])
+      ox == NumAdd(LayoutNum(x), Length(origin[1], w))
+      oy == NumAdd(LayoutNum(y), Length(origin[2], h))
+      oz == IF Len(origin) < 3 THEN PosZero ELSE Length(origin[3], 0)
+      moves == Words(N("translate"))
+      move == IF moves[1] = N("none") THEN MatrixIdentity ELSE MatrixMove(Length(moves[1], w), IF Len(moves) < 2 THEN PosZero ELSE Length(moves[2], h), IF Len(moves) < 3 THEN PosZero ELSE Length(moves[3], 0))
+      turns == Words(N("rotate"))
+      angle == MatrixAngle(CssTokensOf(turns[Len(turns)])[1])
+      turn == CASE turns[1] = N("none") -> MatrixIdentity [] Len(turns) = 1 -> MatrixTurn(angle)
+                [] Len(turns) = 2 -> MatrixSpin(IF turns[1] = <<120>> THEN OneNum ELSE PosZero, IF turns[1] = <<121>> THEN OneNum ELSE PosZero, IF turns[1] = <<122>> THEN OneNum ELSE PosZero, angle)
+                [] OTHER -> MatrixSpin(Number(turns[1]), Number(turns[2]), Number(turns[3]), angle)
+      sizes == Words(N("scale"))
+      size == IF sizes[1] = N("none") THEN MatrixIdentity ELSE MatrixScale(Number(sizes[1]), Number(sizes[LayoutMin(2, Len(sizes))]), IF Len(sizes) < 3 THEN OneNum ELSE Number(sizes[3]))
+      to == MatrixMove(ox, oy, oz)
+      from == MatrixMove(NumNeg(ox), NumNeg(oy), NumNeg(oz))
+      route == Route(<<ox, oy>>)
+      led == MatrixTimes(MatrixTimes(move, turn), size)
+      whole == MatrixTimes(IF route = Absent THEN led ELSE MatrixTimes(led, MatrixTimes(MatrixTimes(from, route), to)), LayoutMatrix(v[N("transform")], w, h))
+  IN MatrixTimes(MatrixTimes(to, whole), from)
 TableGroups == {N("table-row-group"), N("table-header-group"), N("table-footer-group")}
 TableParts == TableGroups \cup {N("table-row"), N("table-cell"), N("table-caption"), N("table-column"), N("table-column-group")}
 TableNone == [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>]
@@ -37793,7 +37840,8 @@ ShapeGeometry == {N("rect"), N("circle"), N("ellipse"), N("line"), N("polyline")
 ShapeGroups == {N("g"), N("a"), N("switch"), N("svg"), N("symbol")}
 ShapeSpans == {N("tspan"), N("textPath"), N("a")}
 ShapeDrawn == ShapeGeometry \cup {N("g"), N("a"), N("switch"), N("svg"), N("use"), N("text"), N("image"), N("foreignObject")}
-ShapeTurnNames == {N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin")}
+RouteNames == {N("offset-path"), N("offset-distance"), N("offset-position"), N("offset-anchor"), N("offset-rotate")}
+ShapeTurnNames == {N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin")} \cup RouteNames
 ShapeHow == [fill |-> TRUE, stroke |-> FALSE, markers |-> FALSE, clipped |-> FALSE, users |-> {}, host |-> MatrixIdentity]
 ShapeNoEdges == [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>]
 TypedFunctions ==
@@ -37856,6 +37904,29 @@ RimNames == Range(RimRadiusNames) \cup {N("border-start-start-radius"), N("borde
 RimSquare == <<<<PosZero, PosZero>>, <<PosZero, PosZero>>, <<PosZero, PosZero>>, <<PosZero, PosZero>>>>
 RimClose == [type |-> 90, values |-> <<>>]
 RimCommandWords == {N("with"), N("of"), N("cw"), N("ccw"), N("large"), N("small"), N("rotate")}
+RouteShapes == {N("path"), N("rect"), N("circle"), N("ellipse"), N("line"), N("polyline"), N("polygon")}
+RouteSizes == {N("closest-side"), N("closest-corner"), N("farthest-side"), N("farthest-corner"), N("sides")}
+RouteOnPath(pieces, Distance(_)) ==
+  LET lengths == [i \in DOMAIN pieces |-> PathPieceLength(pieces[i])] \o <<>>
+      whole == WebFold(NumAdd, PosZero, lengths)
+      long == {i \in DOMAIN pieces : ~NumIsZero(lengths[i])}
+      last == IF long = {} THEN 1 ELSE CHOOSE i \in long : \A other \in long : other <= i
+  IN IF pieces = <<>> THEN RoutePoint(PathOrigin, PathOrigin) ELSE RouteAlong(pieces, 1, last, RouteUsed(Distance(whole), whole, pieces[Len(pieces)].kind = "close"))
+RouteOnRay(tokens, start, own, size, Distance(_)) ==
+  LET cut == RimAt(tokens, <<97, 116>>)
+      given == SubSeq(tokens, 1, cut - 1)
+      words == {WebLower(given[i].v) : i \in {k \in DOMAIN given : given[k].t = "ident"}}
+      angles == SelectSeq(given, LAMBDA one : one.t # "ident")
+      origin == IF cut <= Len(tokens) THEN RimPlace(SubSeq(tokens, cut + 1, Len(tokens)), size) ELSE IF start = Absent THEN PathTimes(size, PathHalf) ELSE start
+      turn == MatrixTurn(NumSub(MatrixAngle(angles[1]), NumFromInt(90))).m
+      way == <<turn[1], turn[2]>>
+      asked == IF words \cap RouteSizes = {} THEN N("closest-side") ELSE CHOOSE word \in words \cap RouteSizes : TRUE
+      sides == RimSize(own)
+      whole == RouteReach(asked, origin, way, size)
+      isHeld == N("contain") \in words
+      length == IF isHeld THEN MathMax2(PosZero, NumSub(whole, NumMul(MathMax2(sides[1], sides[2]), PathHalf))) ELSE whole
+      at == IF isHeld THEN RouteUsed(Distance(length), length, FALSE) ELSE Distance(length)
+  IN [point |-> PathAdd(origin, PathTimes(way, at)), way |-> way]
 ViewScroll(s, this, X(_), Y(_), behavior, kind) ==
   LET got == ViewOf(s, this)
       target == ViewTargetOf(got, this)
@@ -37864,6 +37935,14 @@ ViewScroll(s, this, X(_), Y(_), behavior, kind) ==
       y == Y([got |-> got, at |-> now[2]])
   IN IF target = Absent THEN ViewScrolled(got.s) ELSE ViewMove(IF kind = "way" THEN StandHeaded(got, target, LayoutOr(x, now[1]) - now[1], LayoutOr(y, now[2]) - now[2]) ELSE got.s, got, target, x, y, behavior, kind, Null)
 ViewSetPosition(s, this, X(_), Y(_)) == Ok(ViewScroll(s, this, X, Y, N("auto"), "end").s, Undefined)
+SketchKinds == {N("img"), N("canvas"), N("video"), N("audio"), N("iframe"), N("object"), N("embed"), N("input"), N("select"), N("textarea"), N("meter"), N("progress")}
+SketchShapes == {N("rect"), N("circle"), N("ellipse"), N("line"), N("polyline"), N("polygon"), N("path")}
+SketchFills == <<<<N("background-image"), N("none")>>, <<N("box-shadow"), N("none")>>, <<N("border-image-source"), N("none")>>, <<N("outline-style"), N("none")>>>>
+SketchCovers == <<<<N("filter"), N("none")>>, <<N("mask-image"), N("none")>>, <<N("mix-blend-mode"), N("normal")>>, <<N("backdrop-filter"), N("none")>>>>
+SketchPath(got, node, pieces, isEvenOdd, Own(_)) ==
+  LET loops == PathSubpaths(pieces)
+      Loop(loop) == SketchNumbers(ConcatMap(loop.points, LAMBDA p : SketchTurned(got, node, Own(p))))
+  IN N("{\"isEvenOdd\":") \o SketchTruth(isEvenOdd) \o N(",\"loops\":") \o SketchList([i \in DOMAIN loops |-> Loop(loops[i])] \o <<>>) \o <<125>>
 SnapPool(c, i, to, from, way, Fits(_)) ==
   LET all == SelectSeq(SnapChoices(c, i, to), Fits)
       good == SelectSeq(all, LAMBDA one : c.isForced \/ 3 * SnapFar(one.at, to) <= c.room[i])
@@ -60111,14 +60190,14 @@ CssShortArgs(name, given) ==
       isLastPlain(words) == n > 2 /\ (IF n > 2 THEN args[n - 1] = CssChar(44) /\ args[n].t \in {"word", "name", "raw"} ELSE FALSE) /\ (IF n > 2 THEN args[n].t \in {"word", "name", "raw"} /\ args[n].v \in words ELSE FALSE)
       ruled == CssWithout(args, LAMBDA part : part = CssWord(N("nonzero")))
       cut == IF ruled # <<>> /\ (IF ruled # <<>> THEN ruled[1] = CssChar(44) ELSE FALSE) THEN Tail(ruled) ELSE ruled
-      isNearest == \A i \in DOMAIN args : CssIsWordOf(args[i], {N("closest-side"), N("closest-corner"), N("farthest-side"), N("farthest-corner")}) => args[i] = CssWord(N("closest-side"))
-      sizes == CssPlaceEnd(args, 1) - 1
+      start == {i \in DOMAIN args : args[i] = CssWord(N("at"))}
+      isNearest == \A i \in DOMAIN args : (\E k \in start : i >= k) \/ args[i] = CssWord(N("closest-side"))
   IN CASE args = <<>> -> args
        [] name = N("calc-size") -> CssSizeArgs(given)
        [] name = N("palette-mix") -> CssPaletteMix(args)
        [] name \in {N("counter"), N("counters")} /\ isLastPlain({N("decimal")}) -> SubSeq(args, 1, n - 2)
        [] name \in CssRadialGradients \cup CssConicGradients \cup CssLinearGradients -> CssGradientArgs(name, args)
-       [] name \in {N("circle"), N("ellipse")} -> IF isNearest /\ sizes = 0 THEN CssWithout(args, LAMBDA part : part = CssWord(N("closest-side"))) ELSE args
+       [] name \in {N("circle"), N("ellipse")} -> IF isNearest THEN CssWithout(args, LAMBDA part : part = CssWord(N("closest-side"))) ELSE args
        [] name = N("ray") -> CssWithout(args, LAMBDA part : part = CssWord(N("closest-side")))
        [] name \in {N("inset"), N("rect"), N("xywh")} -> CssBoxArgs(name, args)
        [] name = N("polygon") -> LET plain == CssWithoutZero(cut, N("round")) IN IF plain[1] = CssChar(44) THEN Tail(plain) ELSE plain
@@ -70106,10 +70185,10 @@ LayoutReady(s, root, sizes) ==
   IN [s |-> ready.s, cx |-> LayoutStyles(ready.s, cx, root)]
 LayoutWillChange(v, names) == Range(WebSplit(CssCommaless(v[N("will-change")]), 1, 1, <<>>)) \cap names # {}
 CssCommaless(units) == [i \in DOMAIN units |-> IF units[i] = 44 THEN 32 ELSE units[i]] \o <<>>
-LayoutIsTurned(v) == v[N("transform")] # N("none") \/ v[N("translate")] # N("none") \/ v[N("rotate")] # N("none") \/ v[N("scale")] # N("none")
+LayoutIsTurned(v) == v[N("transform")] # N("none") \/ v[N("translate")] # N("none") \/ v[N("rotate")] # N("none") \/ v[N("scale")] # N("none") \/ v[N("offset-path")] # N("none")
 LayoutHoldsAll(v) ==
   \/ LayoutIsTurned(v) \/ v[N("transform-style")] = N("preserve-3d") \/ v[N("perspective")] # N("none") \/ v[N("filter")] # N("none") \/ v[N("backdrop-filter")] # N("none")
-  \/ LayoutWillChange(v, {N("transform"), N("translate"), N("rotate"), N("scale"), N("perspective"), N("filter"), N("backdrop-filter")})
+  \/ LayoutWillChange(v, {N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("perspective"), N("filter"), N("backdrop-filter")})
   \/ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("layout"), N("strict"), N("content")} # {}
 LayoutHolds(v) == v[N("position")] # N("static") \/ LayoutHoldsAll(v)
 LayoutIsStacked(v) ==
@@ -70131,25 +70210,6 @@ LayoutOrigin(words) ==
       Length(word) == CASE word \in {N("left"), N("top")} -> N("0%") [] word = N("center") -> N("50%") [] word \in {N("right"), N("bottom")} -> N("100%") [] OTHER -> word
       ordered == IF isSwapped THEN [two EXCEPT ![1] = two[2], ![2] = two[1]] ELSE two
   IN [i \in DOMAIN ordered |-> Length(ordered[i])] \o <<>>
-LayoutTurnAt(v, x, y, w, h) ==
-  LET Words(name) == LET list == CssNoSpace(CssTokensOf(v[name])) IN [i \in DOMAIN list |-> CssRawText(<<list[i]>>)] \o <<>>
-      origin == LayoutOrigin(Words(N("transform-origin")))
-      Length(text, base) == LayoutNum(LayoutOr(LayoutLength(N("left"), text, base), 0))
-      Number(text) == MatrixFactor(CssTokensOf(text)[1])
-      ox == NumAdd(LayoutNum(x), Length(origin[1], w))
-      oy == NumAdd(LayoutNum(y), Length(origin[2], h))
-      oz == IF Len(origin) < 3 THEN PosZero ELSE Length(origin[3], 0)
-      moves == Words(N("translate"))
-      move == IF moves[1] = N("none") THEN MatrixIdentity ELSE MatrixMove(Length(moves[1], w), IF Len(moves) < 2 THEN PosZero ELSE Length(moves[2], h), IF Len(moves) < 3 THEN PosZero ELSE Length(moves[3], 0))
-      turns == Words(N("rotate"))
-      angle == MatrixAngle(CssTokensOf(turns[Len(turns)])[1])
-      turn == CASE turns[1] = N("none") -> MatrixIdentity [] Len(turns) = 1 -> MatrixTurn(angle)
-                [] Len(turns) = 2 -> MatrixSpin(IF turns[1] = <<120>> THEN OneNum ELSE PosZero, IF turns[1] = <<121>> THEN OneNum ELSE PosZero, IF turns[1] = <<122>> THEN OneNum ELSE PosZero, angle)
-                [] OTHER -> MatrixSpin(Number(turns[1]), Number(turns[2]), Number(turns[3]), angle)
-      sizes == Words(N("scale"))
-      size == IF sizes[1] = N("none") THEN MatrixIdentity ELSE MatrixScale(Number(sizes[1]), Number(sizes[LayoutMin(2, Len(sizes))]), IF Len(sizes) < 3 THEN OneNum ELSE Number(sizes[3]))
-      whole == MatrixTimes(MatrixTimes(MatrixTimes(move, turn), size), LayoutMatrix(v[N("transform")], w, h))
-  IN MatrixTimes(MatrixTimes(MatrixMove(ox, oy, oz), whole), MatrixMove(NumNeg(ox), NumNeg(oy), NumNeg(oz)))
 LayoutDepthAt(v, x, y, w, h) ==
   LET list == CssNoSpace(CssTokensOf(v[N("perspective-origin")]))
       ox == NumAdd(LayoutNum(x), LayoutNum(LayoutOr(LayoutLength(N("left"), CssRawText(<<list[1]>>), w), 0)))
@@ -70175,7 +70235,7 @@ LayoutTurnOf(g, frags, node, stop) ==
         IN IF own = <<>> THEN acc
            ELSE IF "turn" \in DOMAIN box THEN IF box.turn = Absent \/ (i > 1 /\ ShapeLocal(g.s, at) # N("foreignObject")) THEN acc
              ELSE MatrixTimes(MatrixTimes(MatrixTimes(MatrixMove(LayoutNum(box.x), LayoutNum(box.y), PosZero), box.turn), MatrixMove(LayoutNum(0 - box.x), LayoutNum(0 - box.y), PosZero)), acc)
-           ELSE IF LayoutTarget(at) \notin g.turners THEN acc ELSE IF LayoutIsTurned(v) THEN MatrixTimes(LayoutTurnAt(v, box.x, box.y, box.w, box.h), deep) ELSE deep
+           ELSE IF LayoutTarget(at) \notin g.turners THEN acc ELSE IF LayoutIsTurned(v) THEN MatrixTimes(LayoutTurnAt(v, box.x, box.y, box.w, box.h, LAMBDA origin : RouteOf(g, frags, at, box, origin)), deep) ELSE deep
       whole == WebFold(Step, MatrixIdentity, [i \in DOMAIN within |-> i] \o <<>>)
   IN IF g.turners = {} \/ node = Null THEN Absent ELSE IF whole = MatrixIdentity THEN Absent ELSE LayoutFlat(whole)
 LayoutPointAt(turn, x, y) ==
@@ -70706,9 +70766,10 @@ LayoutFrame(node, v, x, y, w, h, edges) ==
    area |-> <<w - edges.border[2] - edges.border[4], h - edges.border[1] - edges.border[3]>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, v |-> v]
 LayoutMargined(frags, margin) == IF frags = <<>> THEN frags ELSE IF frags[1].k # "box" THEN frags ELSE [frags EXCEPT ![1].margin = margin]
 LayoutReach(g, frags, node, box) ==
-  LET Join(acc, x, y, right, bottom) == <<LayoutMin(acc[1], x), LayoutMin(acc[2], y), LayoutMax(acc[3], right), LayoutMax(acc[4], bottom)>>
+  LET framed == RouteFramed(g, frags, node, box)
+      Join(acc, x, y, right, bottom) == <<LayoutMin(acc[1], x), LayoutMin(acc[2], y), LayoutMax(acc[3], right), LayoutMax(acc[4], bottom)>>
       Step(acc, one) ==
-        LET turn == LayoutTurnOf(g, frags, one.node, node)
+        LET turn == LayoutTurnOf(g, framed, one.node, node)
             whole == IF "out" \in DOMAIN one THEN LayoutOut(one) ELSE one
             around == LayoutAround(LayoutCorners(turn, whole))
         IN IF one.clip # <<>> \/ one.k = "marker" THEN acc ELSE IF turn = Absent THEN Join(acc, whole.x, whole.y, whole.x + whole.w, whole.y + whole.h)
@@ -71241,7 +71302,7 @@ LayoutWords(box, units, shown, i, from, acc) ==
       Wide(first, last) == LET drawn == CasingJoined(shown, first, last - 1) IN IF shown = <<>> THEN FontRunWidth(font, units, first, last) + LayoutGlyphs(units, first, last) * letter ELSE FontRunWidth(font, drawn, 1, Len(drawn) + 1) + LayoutGlyphs(drawn, 1, Len(drawn) + 1) * letter
       \* Each letter is an item of its own where justification can move it.
       isApart == v[N("text-justify")] = N("inter-character")
-      Item(kind, first, last, isEnd) == [k |-> kind, isWide |-> kind = "text" /\ LayoutIsWide(Seen(first)), node |-> box.node, v |-> v, from |-> first, to |-> last, isEnd |-> isEnd, isKept |-> isKept, isHyphened |-> FALSE,
+      Item(kind, first, last, isEnd) == [k |-> kind, isWide |-> kind = "text" /\ LayoutIsWide(Seen(first)), node |-> box.node, v |-> v, told |-> units, from |-> first, to |-> last, isEnd |-> isEnd, isKept |-> isKept, isHyphened |-> FALSE,
         hyphen |-> IF kind = "text" /\ isEnd THEN IF units[last - 1] = 173 THEN FontRunWidth(font, <<8208>>, 1, 2) + letter ELSE 0 ELSE 0,
         w |-> IF kind = "break" THEN 0 ELSE IF kind = "space" THEN (IF isKept THEN last - first ELSE 1) * (FontRunWidth(font, <<IF isKept THEN Seen(first) ELSE 32>>, 1, 2) + letter + word)
               ELSE Wide(first, last)]
@@ -71264,7 +71325,7 @@ LayoutItems(g, kids, room, isWrapped, within) ==
         Edge(kind, i, isDrawn) == [k |-> kind, box |-> kid, edges |-> edges, w |-> IF isDrawn THEN LayoutOr(edges.margin[i], 0) + LayoutInset(edges, i) ELSE 0, isEnd |-> FALSE]
         inner == LayoutItems(g, kid.kids, room, kid.v[N("text-wrap-mode")] = N("wrap"), LayoutWithins(kid, within))
     IN CASE kid.k = "text" -> LayoutWords(kid, kid.units, CasingShown(g.s, kid.node, kid.units, kid.v), kid.start, kid.start, <<>>)
-         [] kid.k = "break" -> <<[k |-> "break", node |-> kid.node, v |-> kid.v, w |-> 0, from |-> 1, to |-> 1, isEnd |-> TRUE, isKept |-> TRUE, hyphen |-> 0, isHyphened |-> FALSE]>>
+         [] kid.k = "break" -> <<[k |-> "break", node |-> kid.node, v |-> kid.v, w |-> 0, told |-> <<>>, from |-> 1, to |-> 1, isEnd |-> TRUE, isKept |-> TRUE, hyphen |-> 0, isHyphened |-> FALSE]>>
          [] kid.k = "atom" -> LET isGroup == RubyIsGroup(kid) IN <<[k |-> "atom", box |-> kid, w |-> 0, isEnd |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, FALSE)), isStart |-> isWrapped /\ (~isGroup \/ RubyBreaks(kid, TRUE))]>>
          [] kid.k = "block" -> <<[k |-> "loose", box |-> kid, w |-> 0, isEnd |-> FALSE, within |-> within[IF kid.v[N("position")] = N("fixed") THEN 2 ELSE 1]]>>
          [] OTHER -> <<Edge("open", 4, kid.isFirst)>> \o inner \o <<Edge("close", 2, kid.isLast)>>)
@@ -71323,7 +71384,7 @@ LayoutLines(g, box, x, y, w, h, floats) ==
       hasLead == "leads" \in DOMAIN box
       items == IF hasLead THEN LayoutTidied(g, box, LetterLined(g, box), w, h) ELSE plain
       indent == LayoutOr(LayoutLength(N("text-indent"), box.v[N("text-indent")], w), 0)
-      begun == [line |-> <<>>, indent |-> indent, open |-> <<>>, later |-> IF hasLead THEN plain ELSE Absent] @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent)
+      begun == [line |-> <<>>, indent |-> indent, open |-> <<>>, below |-> <<>>, later |-> IF hasLead THEN plain ELSE Absent] @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent)
       done == LayoutLinesFrom(g, box, items, 1, x, w, h, begun)
   IN LayoutDone(done.frags, done.pending, done.floats, done.bottom, LayoutNoMargin, done.first, done.last)
 LayoutIsFilled(line) == \E i \in DOMAIN line : line[i].k \in {"text", "atom", "break"} \/ (line[i].k = "space" /\ line[i].isKept) \/ (line[i].k \in {"open", "close"} /\ line[i].w # 0)
@@ -71337,6 +71398,12 @@ LayoutTall(g, box, acc, x, w) ==
       isBeside == \E i \in DOMAIN acc.floats : acc.floats[i].y + acc.floats[i].h > acc.bottom
       isPlain == acc.open = <<>> /\ ~\E i \in DOMAIN acc.line : acc.line[i].k \in {"open", "atom"}
   IN IF ~isBeside \/ isPlain THEN least ELSE LayoutFinish(g, box, [acc EXCEPT !.floats = <<>>], x, w, TRUE).bottom - acc.bottom
+LayoutEnded(g, box, acc, x, w, h, isLast) ==
+  LET done == LayoutFinish(g, box, acc, x, w, isLast)
+      Step(got, item) ==
+        IF item.box.flow = "float" THEN LayoutFloat(g, got, item.box, x, got.bottom, w, h) @@ got
+        ELSE [got EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x, y |-> got.bottom, right |-> x + w, isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent])]
+  IN IF acc.below = <<>> THEN done ELSE [WebFold(Step, done, acc.below) EXCEPT !.below = <<>>]
 LayoutLinesFrom(g, box, items, i, x, w, h, acc) ==
   LET end == LayoutChunkEnd(items, i)
       chunk == SubSeq(items, i, end)
@@ -71351,11 +71418,11 @@ LayoutLinesFrom(g, box, items, i, x, w, h, acc) ==
       isOver == size > room \/ (IF hyphen = 0 \/ size + hyphen <= room THEN FALSE ELSE LayoutTight(line \o SubSeq(items, end + 1, LayoutChunkEnd(items, end + 1))) + acc.indent > room)
       placed == LayoutFloatsIn(g, chunk, x, w, h, acc, isOver /\ isFilled)
       isForced == \E k \in DOMAIN chunk : chunk[k].k = "break"
-  IN IF i > Len(items) THEN IF acc.line = <<>> THEN acc ELSE LayoutFinish(g, box, acc, x, w, TRUE)
-     ELSE IF isOver /\ isFilled THEN LayoutLinesAfter(g, box, items, i, x, w, h, acc, LayoutFinish(g, box, [acc EXCEPT !.line = LayoutHyphened(@)], x, w, FALSE))
+  IN IF i > Len(items) THEN IF acc.line = <<>> THEN acc ELSE LayoutEnded(g, box, acc, x, w, h, TRUE)
+     ELSE IF isOver /\ isFilled THEN LayoutLinesAfter(g, box, items, i, x, w, h, acc, LayoutEnded(g, box, [acc EXCEPT !.line = LayoutHyphened(@)], x, w, h, FALSE))
      ELSE IF isOver /\ next # Absent /\ (band[1] # x \/ band[2] # x + w) THEN LayoutLinesFrom(g, box, items, i, x, w, h, [acc EXCEPT !.bottom = next])
      ELSE LET grown == [placed EXCEPT !.line = line] IN IF ~isForced THEN LayoutLinesFrom(g, box, items, end + 1, x, w, h, grown) ELSE
-       LET shut == LayoutFinish(g, box, grown, x, w, TRUE) IN LayoutLinesAfter(g, box, items, end + 1, x, w, h, acc, [shut EXCEPT !.bottom = LayoutCleared(shut.floats, chunk[CHOOSE k \in DOMAIN chunk : chunk[k].k = "break"].v[N("clear")], @)])
+       LET shut == LayoutEnded(g, box, grown, x, w, h, TRUE) IN LayoutLinesAfter(g, box, items, end + 1, x, w, h, acc, [shut EXCEPT !.bottom = LayoutCleared(shut.floats, chunk[CHOOSE k \in DOMAIN chunk : chunk[k].k = "break"].v[N("clear")], @)])
 LayoutTrimmed(line, box) ==
   WebFold(LAMBDA acc, item : IF item.k = "space" /\ ~item.isKept /\ ~acc.isBegun THEN acc ELSE [out |-> Append(acc.out, item), isBegun |-> acc.isBegun \/ item.k \in {"text", "atom", "space"}], [out |-> <<>>, isBegun |-> FALSE], line).out
 LayoutFloatsIn(g, chunk, x, w, h, acc, isLater) ==
@@ -71364,12 +71431,10 @@ LayoutFloatsIn(g, chunk, x, w, h, acc, isLater) ==
         IF item.box.flow = "float" THEN
           LET alone == LayoutAlone(g, item.box, w, h)
               band == LayoutBand(done.floats, done.bottom, alone.h, x, x + w)
-              isBeside == done.w + alone.w <= band[2] - band[1]
-              top == IF isBeside THEN done.bottom ELSE done.bottom + (IF done.w = 0 THEN 0 ELSE LayoutFont(item.box.v).line)
-          IN LayoutFloat(g, done, item.box, x, top, w, h) @@ done
+          IN IF done.w # 0 /\ (done.w + alone.w > band[2] - band[1] \/ \E k \in DOMAIN done.below : done.below[k].box.flow = "float") THEN [done EXCEPT !.below = Append(@, item)]
+             ELSE LayoutFloat(g, done, item.box, x, done.bottom, w, h) @@ done
         ELSE LET isInline == FetchStarts(item.box.v[N("-display")], N("inline"))
-                 isBelow == ~isInline /\ done.w # 0
-             IN [done EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x + (IF isInline THEN done.w ELSE 0), y |-> done.bottom + (IF isBelow THEN LayoutFont(item.box.v).line ELSE 0), right |-> x + w - (IF isInline THEN done.w ELSE 0), isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent])]
+             IN IF ~isInline /\ done.w # 0 THEN [done EXCEPT !.below = Append(@, item)] ELSE [done EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x + (IF isInline THEN done.w ELSE 0), y |-> done.bottom, right |-> x + w - (IF isInline THEN done.w ELSE 0), isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent])]
   IN IF isLater THEN acc ELSE [k \in DOMAIN acc |-> WebFold(Step, acc @@ [w |-> LayoutTight(acc.line)], chunk)[k]]
 LayoutSpread(line, spare, isAround) ==
   LET solid == SelectSeq([i \in DOMAIN line |-> i] \o <<>>, LAMBDA i : ~LayoutIsMark(line[i]) /\ (line[i].k # "space" \/ line[i].to > line[i].from))
@@ -71442,7 +71507,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
                                    ELSE Grow([state EXCEPT !.x = after, !.parts = Append(@, [k |-> "atom", item |-> item, x |-> state.x, by |-> up.by, up |-> above - low])], above - low, laid.h - above + low)
              [] item.k = "loose" -> state
              [] OTHER -> LET isAlone == state.above = 0 - LayoutLimit /\ state.tall = 0 IN
-                  [IF isLoose /\ (IF item.k = "break" THEN isAlone ELSE item.k # "space" \/ item.isKept \/ item.to > item.from) THEN Held(state, up) ELSE state EXCEPT !.x = after, !.parts = Append(@, [k |-> "text", node |-> item.node, case |-> item.v[N("text-transform")], isShut |-> item.k = "space" /\ ~item.isKept, x |-> state.x, w |-> item.w, hyphen |-> IF item.isHyphened THEN item.hyphen ELSE 0, from |-> item.from, to |-> item.to, shift |-> up.shift, by |-> up.by, font |-> LayoutFont(item.v)])]
+                  [IF isLoose /\ (IF item.k = "break" THEN isAlone ELSE item.k # "space" \/ item.isKept \/ item.to > item.from) THEN Held(state, up) ELSE state EXCEPT !.x = after, !.parts = Append(@, [k |-> "text", node |-> item.node, case |-> item.v[N("text-transform")], isShut |-> item.k = "space" /\ ~item.isKept, x |-> state.x, w |-> item.w, hyphen |-> IF item.isHyphened THEN item.hyphen ELSE 0, told |-> item.told, from |-> item.from, to |-> item.to, shift |-> up.shift, by |-> up.by, font |-> LayoutFont(item.v)])]
       full == WebFold(Step, IF isLoose THEN begun ELSE WebFold(Held, begun, begun.stack), line)
       done == IF full.above = 0 - LayoutLimit THEN [full EXCEPT !.above = 0, !.below = 0] ELSE full
       height == LayoutMax(done.above + done.below, done.tall)
@@ -71455,7 +71520,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
       Placed(part) ==
         CASE isEmpty /\ part.k = "inline" -> <<LayoutBorderBox(part.node, part.x, acc.bottom, 0, 0)>>
           [] part.k = "text" -> LET y == Down(base + part.shift - part.font.ascent, part.font.ascent + part.font.descent) IN
-               <<[node |-> part.node, k |-> "text", case |-> part.case, line |-> <<band[1] - part.x, acc.bottom - y, band[2] - band[1], height>>, x |-> part.x, y |-> y, w |-> part.w, h |-> part.font.ascent + part.font.descent, clip |-> <<>>, mode |-> v[N("writing-mode")], isShut |-> part.isShut, hyphen |-> part.hyphen, font |-> part.font, from |-> part.from, to |-> part.to]>>
+               <<[node |-> part.node, k |-> "text", case |-> part.case, line |-> <<band[1] - part.x, acc.bottom - y, band[2] - band[1], height>>, x |-> part.x, y |-> y, w |-> part.w, h |-> part.font.ascent + part.font.descent, clip |-> <<>>, mode |-> v[N("writing-mode")], isShut |-> part.isShut, hyphen |-> part.hyphen, font |-> part.font, told |-> part.told, from |-> part.from, to |-> part.to]>>
           [] part.k = "inline" -> <<LET tall == part.font.ascent + part.font.descent + LayoutInset(part.edges, 1) + LayoutInset(part.edges, 3) IN LayoutBorderBox(part.node, part.x, Down(base + part.shift - part.font.ascent - LayoutInset(part.edges, upper), tall), part.w, tall)>>
           [] part.k = "atom" -> LayoutShift(part.item.laid.frags, part.x, Down(base - part.up, part.item.laid.h))
           [] OTHER -> LayoutShift(part.item.laid.frags, part.x, Down(IF LayoutAlign(part.item.box.v) = N("top") THEN acc.bottom ELSE acc.bottom + height - part.item.laid.h, part.item.laid.h))
@@ -71464,7 +71529,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
       flat == [i \in DOMAIN parts |-> parts[i]] \o <<>>
   IN [acc EXCEPT !.line = <<>>, !.indent = 0, !.open = still, !.frags = @ \o ConcatMap(flat, Frags), !.pending = @ \o ConcatMap(flat, Waits), !.bottom = IF isEmpty THEN @ ELSE @ + height, !.first = IF isEmpty \/ @ # Absent THEN @ ELSE own, !.last = IF isEmpty THEN @ ELSE own]
 LayoutHung(line) ==
-  LET solid == {i \in DOMAIN line : line[i].k \in {"text", "atom", "break"} \/ (line[i].k = "space" /\ line[i].isKept)}
+  LET solid == {i \in DOMAIN line : line[i].k \in {"text", "atom"} \/ (line[i].k = "space" /\ line[i].isKept)}
       last == IF solid = {} THEN 0 ELSE CHOOSE i \in solid : \A other \in solid : other <= i
   IN [i \in DOMAIN line |-> IF i > last /\ line[i].k = "space" THEN [line[i] EXCEPT !.w = 0, !.to = line[i].from] ELSE line[i]] \o <<>>
 LayoutFor(s, doc) == LayoutOf(s, doc)
@@ -71658,9 +71723,10 @@ ShapeTurn(g, node, view) ==
       own == ShapeBoxIn(g, node, view, MatrixIdentity, [ShapeHow EXCEPT !.stroke = kind \in {N("stroke-box"), N("border-box")}])
       box == IF kind = N("view-box") \/ own = Absent THEN <<PosZero, PosZero, view[1], view[2]>> ELSE own
       Wide(i) == LayoutUnits(NumSub(box[i + 2], box[i]))
-      isSimple == v[N("translate")] = N("none") /\ v[N("rotate")] = N("none") /\ v[N("scale")] = N("none") /\ v[N("transform-origin")] \in {N("0px 0px"), N("0 0"), N("50% 50%")} /\ kind = N("view-box")
+      Along(origin) == IF v[N("offset-path")] = N("none") THEN Absent ELSE RouteTurn(g, node, v, box, <<PosZero, PosZero, view[1], view[2]>>, origin, RimSquare, OneNum)
+      isSimple == v[N("translate")] = N("none") /\ v[N("rotate")] = N("none") /\ v[N("scale")] = N("none") /\ v[N("offset-path")] = N("none") /\ v[N("transform-origin")] \in {N("0px 0px"), N("0 0"), N("50% 50%")} /\ kind = N("view-box")
   IN IF isSimple /\ v[N("transform")] = N("none") THEN MatrixIdentity ELSE IF isSimple THEN LayoutMatrix(v[N("transform")], Wide(1), Wide(2))
-     ELSE LayoutTurnAt(v, LayoutUnits(box[1]), LayoutUnits(box[2]), Wide(1), Wide(2))
+     ELSE LayoutTurnAt(v, LayoutUnits(box[1]), LayoutUnits(box[2]), Wide(1), Wide(2), Along)
 ShapeOwn(g, node, view) ==
   LET turn == ShapeTurn(g, node, view)
       size == <<ShapeExtent(g, node, N("width"), view), ShapeExtent(g, node, N("height"), view)>>
@@ -71710,8 +71776,11 @@ ShapeCross(a, b) ==
   IN <<left, top, MathMax2(left, MathMin2(a[3], b[3])), MathMax2(top, MathMin2(a[4], b[4]))>>
 ShapeMapped(m, box) == PathBoxOf(<<PathMapped(m, <<box[1], box[2]>>), PathMapped(m, <<box[3], box[2]>>), PathMapped(m, <<box[3], box[4]>>), PathMapped(m, <<box[1], box[4]>>)>>)
 ShapeReferent(s, node, text) ==
-  LET found == SelectSeq(WebDescendants(s, WebRoot(s, node)), LAMBDA one : WebIs(s, one, "SVGElement") /\ WebAttrOf(s, one, N("id")) = Tail(text))
-  IN IF Len(text) < 2 \/ (IF text = <<>> THEN TRUE ELSE text[1] # 35) \/ ~WebIsConnected(s, node) THEN Null ELSE IF found = <<>> THEN Null ELSE found[1]
+  LET doc == O(s, node).slots.doc
+      read == WebEncodingParse(s, doc, text)
+      id == IF text[1] = 35 THEN Tail(text) ELSE IF ~read.ok THEN <<>> ELSE IF WebWriteUrlWithout(read.url) # WebWriteUrlWithout(WebDocumentUrl(s, doc)) THEN <<>> ELSE WebUrlPart(read.url.fragment)
+      found == SelectSeq(WebDescendants(s, WebRoot(s, node)), LAMBDA one : WebIs(s, one, "SVGElement") /\ WebAttrOf(s, one, N("id")) = id)
+  IN IF Len(text) < 2 \/ ~WebIsConnected(s, node) THEN Null ELSE IF id = <<>> THEN Null ELSE IF found = <<>> THEN Null ELSE found[1]
 ShapeUrl(text) ==
   LET token == CssTokensOf(text)[1]
       strings == IF token.t = "function" THEN SelectSeq(token.args, LAMBDA one : one.t = "string") ELSE <<>>
@@ -71904,7 +71973,7 @@ ShapeTextFrags(g, node, m, view, clip) ==
             Scale(size, k) == IF ShapeIsPlain(m) THEN NumMul(size, m.m[k]) ELSE size
             Place(i, at) == LayoutUnits(IF ShapeIsPlain(m) THEN plain[i] ELSE NumAdd(corner[i], NumSub(at, whole[i])))
         IN [node |-> run.node, k |-> "text", x |-> Place(1, run.x), y |-> Place(2, top), w |-> LayoutUnits(Scale(NumSub(run.right, run.x), 1)), h |-> LayoutUnits(Scale(LayoutNum(run.font.ascent + run.font.descent), 6)),
-            clip |-> clip, mode |-> N("horizontal-tb"), isShut |-> FALSE, hyphen |-> 0, font |-> run.font, from |-> run.from, to |-> run.to]
+            clip |-> clip, mode |-> N("horizontal-tb"), isShut |-> FALSE, hyphen |-> 0, font |-> run.font, case |-> N("none"), told |-> O(g.s, run.node).slots.data, from |-> run.from, to |-> run.to]
       runs == WebFold(Step, <<>>, letters)
   IN ConcatMap(spans, Span) \o [i \in DOMAIN runs |-> Run(runs[i])]
 ShapeForeign(g, node, m, area, clip) ==
@@ -73001,6 +73070,11 @@ ViewElementBefore(s, node) ==
       elements == SelectSeq(SubSeq(prev, 1, at - 1), LAMBDA one : WebIs(s, one, "Element"))
       Deepest(one) == LET inner == SelectSeq(WebDescendants(s, one), LAMBDA x : WebIs(s, x, "Element")) IN IF inner = <<>> THEN one ELSE inner[Len(inner)]
   IN IF elements = <<>> THEN Null ELSE Deepest(elements[Len(elements)])
+ViewOrder(got, frag, at) ==
+  LET s == got.s
+      Order(node) == got.cx.known[LayoutTarget(node)].order
+      TextOrder(node) == LET before == IF node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, node) IN IF before = Null THEN 0 ELSE IF LayoutTarget(before) \in DOMAIN got.cx.known THEN Order(before) ELSE 0
+  IN ViewKey(s, got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node).own \o (IF frag.k = "text" THEN <<0, -1, LayoutMax(TextOrder(frag.node), Order(ViewTaker(s, frag))), 1, at>> ELSE IF frag.k # "box" THEN <<0, -1, Order(frag.node), 0, at>> ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
 ViewHitFrags(got, x, y) ==
   LET s == got.s
       At(node) == LET turn == LayoutTurnOf(got, got.frags, node, Null) IN IF turn = Absent THEN <<x, y>> ELSE LayoutPointAt(MatrixInverse(turn), x, y)
@@ -73012,10 +73086,7 @@ ViewHitFrags(got, x, y) ==
       Holds(frag) == ~IsLetter(frag) /\ IsIn(frag, At(frag.node)) /\ (\A i \in DOMAIN frag.clip : RimKeeps(got, frag.clip[i], At(frag.clip[i][1]))) /\ LET ups == LayoutUps(s, frag.node) IN \A i \in DOMAIN ups : IsShown(ups[i])
       Takes(frag) == IF "lin" \in DOMAIN frag THEN ShapeIsHit(got, frag, At(frag.node)) ELSE LET v == LayoutValues(got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node) IN v[N("pointer-events")] # N("none") /\ v[N("visibility")] = N("visible") /\ v[N("display")] \notin {N("table-column"), N("table-column-group")}
       hit == SelectSeq([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>, LAMBDA one : Holds(one.frag) /\ Takes(one.frag) /\ ~WebIsInert(s, ViewTaker(s, one.frag)))
-      Order(node) == got.cx.known[LayoutTarget(node)].order
-      TextOrder(node) == LET before == IF node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, node) IN IF before = Null THEN 0 ELSE IF LayoutTarget(before) \in DOMAIN got.cx.known THEN Order(before) ELSE 0
-      Key(one) == ViewKey(s, got, IF one.frag.k = "text" THEN ViewTaker(s, one.frag) ELSE one.frag.node).own \o (IF one.frag.k = "text" THEN <<0, -1, LayoutMax(TextOrder(one.frag.node), Order(ViewTaker(s, one.frag))), 1, one.at>> ELSE IF one.frag.k # "box" THEN <<0, -1, Order(one.frag.node), 0, one.at>> ELSE IF ViewStartsLayer(got, one.frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, one.at>>)
-      keyed == [i \in DOMAIN hit |-> [frag |-> hit[i].frag, key |-> Key(hit[i])]] \o <<>>
+      keyed == [i \in DOMAIN hit |-> [frag |-> hit[i].frag, key |-> ViewOrder(got, hit[i].frag, hit[i].at)]] \o <<>>
       Insert(acc, one) == LET k == Cardinality({i \in DOMAIN acc : LexLess(one.key, acc[i].key)}) IN SubSeq(acc, 1, k) \o <<one>> \o SubSeq(acc, k + 1, Len(acc))
       sorted == WebFold(Insert, <<>>, keyed)
   IN [i \in DOMAIN sorted |-> sorted[i].frag] \o <<>>
@@ -73636,9 +73707,10 @@ RimEllipse(name, tokens, size) ==
       radii == <<Radius(1), Radius(2)>>
       left == <<NumSub(center[1], radii[1]), center[2]>>
       right == <<NumAdd(center[1], radii[1]), center[2]>>
+      Arc(at, isDown) == RimTurn(radii, FALSE, TRUE, IF isDown THEN <<center[1], at>> ELSE <<at, center[2]>>)
       \* A circle or an ellipse without an area is a point or a line, which can shape a float.
       isThin == NumIsZero(radii[1]) \/ NumIsZero(radii[2])
-  IN IF isThin THEN <<RimMove(PathMinus(center, radii)), RimLine(PathAdd(center, radii)), RimClose>> ELSE <<RimMove(left), RimTurn(radii, FALSE, TRUE, right), RimTurn(radii, FALSE, TRUE, left), RimClose>>
+  IN IF isThin THEN <<RimMove(PathMinus(center, radii)), RimLine(PathAdd(center, radii)), RimClose>> ELSE <<RimMove(right), Arc(NumAdd(center[2], radii[2]), TRUE), Arc(left[1], FALSE), Arc(NumSub(center[2], radii[2]), TRUE), Arc(right[1], FALSE), RimClose>>
 RimPolygon(points, radius) ==
   LET n == Len(points)
       Corner(i) ==
@@ -73820,6 +73892,89 @@ RimKeeps(g, clip, p) ==
       half == IF Len(border) = 1 THEN NumMul(RimStroke(g, frag), PathHalf) ELSE PosZero
   IN IF ~WebState(g.s).hasRims \/ clip[1] = Null THEN RimIsInside(box, p) ELSE IF RimFrags(g, clip[1]) = <<>> \/ ~isWhole \/ RimIsDrawn(g.s, clip[1]) THEN RimIsInside(box, p)
      ELSE IF border # <<>> THEN ~NumLess(RimDepth(inner, p), NumSub(half, spread)) ELSE RimIsCurved(g, clip[1], edge, outs, p)
+RouteTime(c, length, distance, depth, from, span) ==
+  LET halves == PathSplit(c, PathHalf)
+      left == PathMeasured(halves[1], PathRough(halves[1]), 10)
+      half == NumMul(span, PathHalf)
+  IN IF depth = 0 \/ NumIsZero(length) \/ NumIsZero(distance) \/ distance = length THEN NumAdd(from, IF NumIsZero(length) THEN PosZero ELSE NumMul(span, NumDiv(distance, length)))
+     ELSE IF NumLess(left, distance) THEN RouteTime(halves[2], NumSub(length, left), NumSub(distance, left), depth - 1, NumAdd(from, half), half) ELSE RouteTime(halves[1], left, distance, depth - 1, from, half)
+RoutePoint(p, d) == [point |-> p, way |-> LET size == MathHypot(d) IN IF NumIsZero(size) THEN <<OneNum, PosZero>> ELSE PathTimes(d, NumDiv(OneNum, size))]
+RouteAlong(pieces, i, last, distance) ==
+  LET piece == pieces[i]
+      length == PathPieceLength(piece)
+      c == PathCurve(piece)
+      time == RouteTime(c, length, MathMin2(distance, length), 24, PosZero, OneNum)
+      slope == PathSlope(c, time)
+  IN IF i < last /\ ~NumLess(distance, length) THEN RouteAlong(pieces, i + 1, last, NumSub(distance, length))
+     ELSE IF piece.kind = "move" THEN RoutePoint(piece.points[1], PathOrigin)
+     ELSE IF piece.kind = "curve" THEN RoutePoint(PathSplit(c, time)[1][4], IF NumIsZero(MathHypot(slope)) THEN PathMinus(c[4], c[1]) ELSE slope)
+     ELSE RoutePoint(PathMix(piece.from, piece.points[1], IF NumIsZero(length) THEN PosZero ELSE MathMin2(OneNum, NumDiv(distance, length))), PathMinus(piece.points[1], piece.from))
+RouteUsed(distance, length, isClosed) ==
+  LET left == NumRemainder(distance, length)
+  IN IF ~isClosed THEN MathMin2(MathMax2(distance, PosZero), length) ELSE IF NumIsZero(length) \/ NumIsZero(left) THEN PosZero ELSE IF NumLess(left, PosZero) THEN NumAdd(left, length) ELSE left
+RouteReach(asked, origin, way, size) ==
+  LET Until(i) == IF NumIsZero(way[i]) THEN PosInf ELSE NumDiv(IF NumLess(PosZero, way[i]) THEN NumSub(size[i], origin[i]) ELSE NumNeg(origin[i]), way[i])
+      isWithin == \A i \in 1..2 : NumLess(PosZero, origin[i]) /\ NumLess(origin[i], size[i])
+  IN IF asked # N("sides") THEN RimReach(asked, TRUE, origin, size, 1) ELSE IF isWithin THEN MathMin2(Until(1), Until(2)) ELSE PosZero
+RouteTurn(g, node, v, own, base, origin, corners, zoom) ==
+  LET Tokens(name) == CssNoSpace(CssTokensOf(v[name]))
+      size == RimSize(base)
+      Pixels(text, whole) == LayoutNum(LayoutOr(LayoutLength(N("left"), text, LayoutUnits(whole)), 0))
+      far == Tokens(N("offset-distance"))[1]
+      Distance(whole) == IF far.t = "percentage" THEN NumMul(whole, MatrixFactor(far)) ELSE Pixels(v[N("offset-distance")], whole)
+      start == CASE v[N("offset-position")] = N("normal") -> Absent [] v[N("offset-position")] = N("auto") -> <<NumSub(own[1], base[1]), NumSub(own[2], base[2])>> [] OTHER -> RimPlace(Tokens(N("offset-position")), size)
+      shapes == SelectSeq(Tokens(N("offset-path")), LAMBDA one : one.t = "function" /\ WebLower(one.v) # N("url"))
+      shape == shapes[1]
+      name == WebLower(shape.v)
+      Px(n) == N(" ") \o CssNumberText(n) \o N("px")
+      \* A circle or an ellipse without a center has the starting position for one.
+      placed == IF name \notin {N("circle"), N("ellipse")} \/ start = Absent \/ RimAt(shape.args, <<97, 116>>) <= Len(shape.args) THEN shape ELSE [shape EXCEPT !.args = @ \o CssTokensOf(N(" at") \o Px(start[1]) \o Px(start[2]))]
+      url == ShapeUrl(v[N("offset-path")])
+      other == ShapeReferent(g.s, LayoutElement(node), url)
+      isShape == other # Null /\ (IF other = Null THEN FALSE ELSE ShapeLocal(g.s, other) \in RouteShapes)
+      \* A url that refers to no shape acts as path("m 0 0").
+      drawn == IF isShape THEN ShapePieces(g, other, <<NumDiv(size[1], zoom), NumDiv(size[2], zoom)>>) ELSE PathPieces(<<RimMove(PathOrigin)>>)
+      moved == MatrixMove(base[1], base[2], PosZero)
+      ray == RouteOnRay(CssNoSpace(shape.args), start, own, size, Distance)
+      found == IF url # <<>> THEN RouteOnPath(PathMappedAll(MatrixTimes(moved, MatrixScale(zoom, zoom, OneNum)), drawn), Distance)
+               ELSE IF shapes = <<>> THEN RouteOnPath(PathPieces(RimCorners(base, corners)), Distance)
+               ELSE IF name = N("ray") THEN [ray EXCEPT !.point = PathAdd(@, <<base[1], base[2]>>)] ELSE RouteOnPath(RimShape(placed, base, zoom).pieces, Distance)
+      anchor == IF v[N("offset-anchor")] = N("auto") THEN origin ELSE PathAdd(<<own[1], own[2]>>, RimPlace(Tokens(N("offset-anchor")), RimSize(own)))
+      turns == Tokens(N("offset-rotate"))
+      words == {WebLower(turns[i].v) : i \in {k \in DOMAIN turns : turns[k].t = "ident"}}
+      angles == SelectSeq(turns, LAMBDA one : one.t # "ident")
+      angle == NumAdd(IF angles = <<>> THEN PosZero ELSE MatrixAngle(angles[1]), IF N("reverse") \in words THEN NumFromInt(180) ELSE PosZero)
+      led == IF words = {} THEN MatrixIdentity ELSE MatrixOf2D(<<found.way[1], found.way[2], NumNeg(found.way[2]), found.way[1], PosZero, PosZero>>)
+      turn == IF NumIsZero(angle) THEN led ELSE MatrixTimes(led, MatrixTurn(angle))
+  IN MatrixTimes(MatrixTimes(MatrixMove(found.point[1], found.point[2], PosZero), turn), MatrixMove(NumNeg(anchor[1]), NumNeg(anchor[2]), PosZero))
+RouteHolder(g, frags, node) ==
+  LET position == LayoutValues(g, node)[N("position")]
+      Is(up) == LET v == LayoutValues(g, up) IN IF position = N("fixed") THEN LayoutHoldsAll(v) ELSE IF position = N("absolute") THEN LayoutHolds(v) ELSE \E i \in DOMAIN frags : frags[i].node = up /\ frags[i].k = "box"
+      ups == SelectSeq(Tail(LayoutUps(g.s, node)), Is)
+  IN IF LayoutUps(g.s, node) = <<>> THEN Null ELSE IF ups = <<>> THEN Null ELSE ups[1]
+RouteOf(g, frags, node, box, origin) ==
+  LET path == LayoutValues(g, node)[N("offset-path")]
+      v == [name \in RouteNames |-> RimValue(g, node, name)]
+      words == SelectSeq(CssNoSpace(CssTokensOf(path)), LAMBDA one : one.t = "ident")
+      word == IF words = <<>> THEN N("border-box") ELSE WebLower(words[1].v)
+      holder == RouteHolder(g, frags, node)
+      seen == [frags |-> frags] @@ g
+      held == IF holder = Null THEN Absent ELSE RimBox(seen, holder, PathOrigin, word)
+      \* What scrolls in the containing block moves with its path.
+      scrolls == SelectSeq(frags, LAMBDA one : one.node = holder /\ one.k = "box")
+      scroll == IF scrolls = <<>> THEN <<0, 0>> ELSE scrolls[1].scroll
+      \* No element makes the initial containing block, so a path without a size of its own starts at the box (mine).
+      isLone == ShapeUrl(path) # <<>> \/ \E i \in DOMAIN CssTokensOf(path) : LET token == CssTokensOf(path)[i] IN token.t = "function" /\ WebLower(token.v) \in {N("path"), N("shape")}
+      base == IF held = Absent THEN IF isLone THEN RimEdge(box) ELSE <<PosZero, PosZero, g.cx.icb[1], g.cx.icb[2]>> ELSE RimOut(held, [i \in 1..4 |-> LayoutNum(IF i = 1 THEN scroll[2] ELSE IF i = 2 THEN 0 - scroll[1] ELSE IF i = 3 THEN 0 - scroll[2] ELSE scroll[1])] \o <<>>)
+      corners == IF held = Absent THEN RimSquare ELSE RimRadii(seen, holder, RimSize(base))
+  IN IF path = N("none") THEN Absent ELSE RouteTurn(seen, node, v, RimEdge(box), base, origin, corners, LayoutValues(g, node)[N("-zoom")])
+RouteFramed(g, frags, node, box) ==
+  LET v == LayoutValues(g, node)
+      Side(kind, i) == LayoutOr(LayoutLength(N("left"), v[kind \o LayoutSides[i] \o (IF kind = N("border-") THEN N("-width") ELSE <<>>)], box[3] - box[1]), 0)
+      border == [i \in 1..4 |-> Side(N("border-"), i)] \o <<>>
+  IN IF g.turners = {} \/ node = Null THEN frags
+     ELSE Append(frags, [node |-> node, k |-> "box", x |-> box[1] - border[4], y |-> box[2] - border[1], w |-> box[3] - box[1] + border[2] + border[4], h |-> box[4] - box[2] + border[1] + border[3], clip |-> <<>>, scroll |-> <<0, 0>>,
+                       border |-> border, padding |-> [i \in 1..4 |-> Side(N("padding-"), i)] \o <<>>, margin |-> <<0, 0, 0, 0>>])
 ViewGiven(got, target, v) ==
   LET units == LayoutUnits(v.value) IN IF v = Absent THEN Absent ELSE IF ~NumIsFinite(v.value) THEN 0 ELSE IF WebIs(got.s, target, "Document") THEN units ELSE ViewZoomed(got, target, units)
 ViewResult(s, isInterrupted) == WebRecord(s, <<<<SV("interrupted"), Bool(isInterrupted)>>>>)
@@ -74034,6 +74189,78 @@ ViewShowWithin(got, element, box, how) ==
   LET rect == [i \in 1..4 |-> LayoutUnits(box[i])] \o <<>>
       start == [s |-> got.s, promises |-> <<>>]
   IN IF LayoutValues(got, element)[N("display")] \in {N("inline"), N("contents")} THEN ViewReveal(start, got, element, rect, how) ELSE ViewRevealIn(start, got, element, rect, how)
+SketchList(items) == <<91>> \o JoinUnits(items, <<44>>) \o <<93>>
+SketchNumbers(items) == SketchList([i \in DOMAIN items |-> CssNumberText(items[i])] \o <<>>)
+SketchPlace(got, node, frag) == SketchNumbers(ConcatMap(LayoutCorners(LayoutTurnOf(got, got.frags, node, Null), frag), LAMBDA point : point))
+SketchUnusual(got, node, pairs) ==
+  LET Told(pair) == LET text == RimValue(got, node, pair[1]) IN IF text = pair[2] THEN <<>> ELSE pair[1] \o <<58>> \o text \o <<59>> IN ConcatMap(pairs, Told)
+SketchTurned(got, node, p) == LET turn == LayoutTurnOf(got, got.frags, node, Null) IN IF turn = Absent THEN p ELSE LayoutPointAt(turn, p[1], p[2])
+SketchShaped(frag, p) == LET offset == PathMinus(p, frag.at) IN PathAdd(<<LayoutNum(frag.x), LayoutNum(frag.y)>>, IF frag.turn # Absent THEN offset ELSE PathMapped(frag.lin, offset))
+SketchMask(got, node) ==
+  LET isDrawn == RimIsDrawn(got.s, node)
+      text == IF isDrawn THEN ShapeValue(got, node, N("clip-path")) ELSE LayoutValues(got, node)[N("clip-path")]
+      own == RimFrags(got, node)
+      tokens == CssNoSpace(CssTokensOf(text))
+      shapes == SelectSeq(tokens, LAMBDA one : one.t = "function")
+      words == SelectSeq(tokens, LAMBDA one : one.t = "ident")
+      box == RimBox(got, node, IF isDrawn THEN ShapeSpace(got, node).view ELSE <<PosZero, PosZero>>, IF words = <<>> THEN N("border-box") ELSE WebLower(words[1].v))
+      edge == RimBox(got, node, <<PosZero, PosZero>>, N("border-box"))
+      outs == <<NumSub(edge[2], box[2]), NumSub(box[3], edge[3]), NumSub(box[4], edge[4]), NumSub(edge[1], box[1])>>
+      shape == IF shapes # <<>> THEN RimShape(shapes[1], box, IF isDrawn THEN OneNum ELSE LayoutValues(got, node)[N("-zoom")])
+               ELSE [pieces |-> PathPieces(RimCorners(<<PosZero, PosZero>> \o RimSize(box), IF isDrawn THEN RimSquare ELSE RimGrown(RimRadii(got, node, RimSize(edge)), RimSize(edge), outs))), isEvenOdd |-> FALSE]
+      Own(p) == LET at == IF shapes # <<>> THEN p ELSE PathAdd(p, <<box[1], box[2]>>) IN IF isDrawn THEN SketchShaped(own[1], at) ELSE at
+  IN IF text = N("none") \/ ShapeUrl(text) # <<>> \/ own = <<>> THEN <<>> ELSE <<SketchPath(got, node, shape.pieces, shape.isEvenOdd, Own)>>
+SketchClipUrl(got, node) == LET text == LayoutValues(got, node)[N("clip-path")] IN IF ShapeUrl(text) = <<>> THEN <<>> ELSE N("clip-path:") \o text \o <<59>>
+SketchRadii(got, node, edge, outs) == LET pairs == IF WebState(got.s).hasRims THEN RimRadii(got, node, RimSize(edge)) ELSE RimSquare IN SketchNumbers(ConcatMap(IF pairs = RimSquare THEN pairs ELSE RimGrown(pairs, RimSize(edge), outs), LAMBDA pair : pair))
+SketchCurves(got, node) == IF ~WebState(got.s).hasRims THEN <<>> ELSE (IF RimIsRound(RimSquare, RimCurves(got, node)) /\ \A i \in 1..4 : RimCurves(got, node)[i] = OneNum THEN <<>> ELSE N("corner-shape;")) \o (IF RimBorder(got, node) = <<>> THEN <<>> ELSE N("border-shape;"))
+SketchClip(got, clip) ==
+  LET box == [x |-> clip[2], y |-> clip[3], w |-> clip[4] - clip[2], h |-> clip[5] - clip[3]]
+      own == IF clip[1] = Null THEN <<>> ELSE RimFrags(got, clip[1])
+      edge == RimEdge(own[1])
+      isRound == own # <<>> /\ clip[2] > 0 - (LayoutLimit \div 2) /\ clip[3] > 0 - (LayoutLimit \div 2) /\ (IF own = <<>> THEN FALSE ELSE ~RimIsDrawn(got.s, clip[1]))
+      outs == <<NumSub(edge[2], LayoutNum(clip[3])), NumSub(LayoutNum(clip[4]), edge[3]), NumSub(LayoutNum(clip[5]), edge[4]), NumSub(edge[1], LayoutNum(clip[2]))>>
+  IN N("{\"quad\":") \o SketchPlace(got, clip[1], box) \o N(",\"size\":") \o SketchNumbers(<<LayoutNum(box.w), LayoutNum(box.h)>>) \o N(",\"radii\":") \o (IF isRound THEN SketchRadii(got, clip[1], edge, outs) ELSE N("[0,0,0,0,0,0,0,0]")) \o <<125>>
+SketchTruth(isSo) == IF isSo THEN N("true") ELSE N("false")
+SketchFrag(got, at) ==
+  LET s == got.s
+      frag == got.frags[at]
+      node == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node
+      element == LayoutElement(node)
+      isShape == "lin" \in DOMAIN frag
+      isText == frag.k = "text"
+      Value(name) == IF isShape \/ (isText /\ ShapeLocal(s, element) # <<>>) THEN ShapeValue(got, node, name) ELSE RimValue(got, node, name)
+      ups == LayoutUps(s, node)
+      alpha == WebFold(LAMBDA product, up : NumMul(product, MatrixFactor(CssTokensOf(LayoutValues(got, up)[N("opacity")])[1])), OneNum, ups)
+      cover == ConcatMap(ups, LAMBDA up : SketchUnusual(got, up, SketchCovers) \o SketchClipUrl(got, up))
+      Insets(kind, end) == [i \in 1..4 |-> CssPixelsOf(Value(kind \o LayoutSides[i] \o end))] \o <<>>
+      Sides(kind, end) == SketchList([i \in 1..4 |-> QuoteJSONString(Value(kind \o LayoutSides[i] \o end))] \o <<>>)
+      name == O(s, element).slots.local
+      source == IF name = N("img") THEN ImageOf(s, element).current.url ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
+      drawn == CASE node.type = "pseudo" -> <<>> [] isShape -> IF name \in SketchShapes \cup {N("svg"), <<103>>} /\ (Value(N("stroke")) = N("none") \/ name \notin SketchShapes) THEN <<>> ELSE name \o <<58>> \o Value(N("fill")) \o Value(N("stroke"))
+                 [] name \in SketchKinds -> name \o <<58>> \o source [] OTHER -> <<>>
+      isCollapsed == Value(N("border-collapse")) = N("collapse") /\ Value(N("display")) \in {N("table"), N("inline-table"), N("table-cell")}
+      fill == IF isShape THEN IF name \in SketchShapes THEN Value(N("fill")) ELSE N("transparent") ELSE Value(N("background-color"))
+      place == IF frag.k = "box" /\ ~isShape THEN <<SketchNumbers([i \in 1..4 |-> LayoutNum(frag.border[i])] \o <<>>), SketchNumbers([i \in 1..4 |-> LayoutNum(frag.padding[i])] \o <<>>)>> ELSE IF frag.k = "inline" THEN <<SketchNumbers(Insets(N("border-"), N("-width"))), SketchNumbers(Insets(N("padding-"), <<>>))>> ELSE <<N("[0,0,0,0]"), N("[0,0,0,0]")>>
+      given == SubSeq(frag.told, frag.from, frag.to - 1)
+      cased == CasingOf(frag.told, frag.case, CasingLanguage(s, frag.node), FALSE, ~frag.isShut)
+      letters == IF frag.case = N("none") THEN given ELSE CasingJoined(cased, frag.from, frag.to - 1)
+      isAhem == FetchFind(WebLower(Value(N("font-family"))), N("ahem"), 1) # 0
+      Own(p) == SketchShaped(frag, p)
+      outline == IF isShape /\ name \in SketchShapes THEN SketchPath(got, node, ShapePieces(got, node, ShapeSpace(got, node).view), ShapeValue(got, node, N("fill-rule")) = N("evenodd"), Own) ELSE N("null")
+      radii == IF isShape \/ frag.k = "text" THEN N("[0,0,0,0,0,0,0,0]") ELSE SketchRadii(got, node, RimEdge(frag), <<PosZero, PosZero, PosZero, PosZero>>)
+      side == IF element = WebDocumentElement(s, got.doc) THEN N("root") ELSE IF element = WebBody(s, got.doc) THEN N("body") ELSE N("box")
+      order == ViewOrder(got, frag, at)
+      common == <<<<N("key"), SketchNumbers([i \in DOMAIN order |-> NumFromInt(order[i])] \o <<>>)>>, <<N("quad"), SketchPlace(got, frag.node, frag)>>, <<N("size"), SketchNumbers(<<LayoutNum(frag.w), LayoutNum(frag.h)>>)>>,
+                  <<N("clips"), SketchList([i \in DOMAIN frag.clip |-> SketchClip(got, frag.clip[i])] \o <<>>)>>, <<N("alpha"), CssNumberText(alpha)>>, <<N("masks"), SketchList(ConcatMap(ups, LAMBDA up : SketchMask(got, up)))>>, <<N("cover"), QuoteJSONString(cover)>>, <<N("color"), QuoteJSONString(Value(N("color")))>>>>
+      told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(letters)>>, <<N("font"), QuoteJSONString(Value(N("font-size")) \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode))>>, <<N("line"), QuoteJSONString(Value(N("text-decoration-line")))>>>>
+              ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE Value(N("background-clip")))>>, <<N("radii"), radii>>, <<N("outline"), outline>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
+                <<N("styles"), IF isShape THEN N("[\"none\",\"none\",\"none\",\"none\"]") ELSE Sides(N("border-"), N("-style"))>>, <<N("colors"), IF isShape THEN N("[\"\",\"\",\"\",\"\"]") ELSE Sides(N("border-"), N("-color"))>>,
+                <<N("rest"), QuoteJSONString((IF isShape THEN <<>> ELSE SketchUnusual(got, node, SketchFills) \o SketchCurves(got, node)) \o (IF isCollapsed THEN N("collapsed;") ELSE <<>>) \o drawn)>>>>
+  IN IF frag.k = "marker" \/ Value(N("visibility")) # N("visible") \/ Value(N("display")) \in {N("table-column"), N("table-column-group")} \/ (IF isText THEN frag.isShut \/ letters = <<>> ELSE FALSE) THEN <<>>
+     ELSE <<<<123>> \o JoinUnits([i \in DOMAIN (common \o told) |-> <<34>> \o (common \o told)[i][1] \o <<34, 58>> \o (common \o told)[i][2]] \o <<>>, <<44>>) \o <<125>>>>
+SketchOf(s, id) ==
+  LET got == ViewOf(s, WebPageAt(s, id).document)
+  IN Ok(got.s, Str(SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : SketchFrag(got, at)))))
 SnapIsTall(v) == v[N("writing-mode")] # N("horizontal-tb")
 SnapIsBack(v, i) ==
   LET mode == v[N("writing-mode")]
@@ -78920,6 +79147,7 @@ TweenWhole(name, parts) ==
   IN CASE name \in TweenPairs /\ Len(parts) = 1 -> IF TweenIsAuto(parts) THEN parts ELSE parts \o parts
        [] name \in TweenFours -> TweenFour(sizes) \o fill
        [] name = N("font-style") -> IF parts = <<CssWord(N("normal"))>> THEN <<CssWord(N("oblique")), CssNumberOf(PosZero, N("deg"))>> ELSE IF parts = <<CssWord(N("oblique"))>> THEN Append(parts, slant) ELSE parts
+       [] name = N("offset-rotate") /\ parts = <<CssWord(N("auto"))>> -> Append(parts, CssNumberOf(PosZero, N("deg")))
        [] name = N("transform-origin") /\ Len(parts) = 2 -> Append(parts, CssNumberOf(PosZero, N("px")))
        [] OTHER -> [i \in DOMAIN parts |-> IF parts[i].t = "function" THEN IF WebLower(parts[i].v) = N("inset") THEN [parts[i] EXCEPT !.args = TweenBox(@)] ELSE parts[i] ELSE parts[i]] \o <<>>
 TweenRatio(way, a, b) ==
@@ -83706,6 +83934,7 @@ HostAct(s, id, key, name, state, data) ==
   IN CASE key = N("permission") -> IF state \notin {N("granted"), N("denied"), N("prompt")} THEN ThrowTypeError(s) ELSE Ok(PermissionSet(s, id, name, state), Undefined)
        [] key = N("cookies") -> WebInPage(s, id, HostCookies)
        [] key = N("cookie") -> WebInPage(s, id, LAMBDA t : HostNamedCookie(t, name))
+       [] key = N("sketch") -> SketchOf(s, id)
        [] key = N("dropCookies") -> WebInPage(s, id, LAMBDA t : LET dropped == WebCookies(t, WebOriginUrl(t)) IN Ok(SetWebState(t, [cookies |-> SelectSeq(WebState(t).cookies, LAMBDA cookie : ~\E i \in DOMAIN dropped : dropped[i] = cookie)]), Undefined))
        [] key = N("createSensor") -> SensorMake(s, name, fields)
        [] key = N("updateSensor") -> SensorUpdate(s, name, fields)

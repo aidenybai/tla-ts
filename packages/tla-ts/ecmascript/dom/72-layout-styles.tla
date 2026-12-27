@@ -5,7 +5,7 @@ LayoutNames ==
    N("text-indent"), N("letter-spacing"), N("word-spacing"), N("alignment-baseline"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
    N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
-   N("transform"), N("translate"), N("rotate"), N("scale"), N("transform-origin"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
+   N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("transform-origin"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
    N("isolation"), N("mix-blend-mode"), N("clip-path"), N("list-style-type"), N("list-style-image"), N("list-style-position"), N("aspect-ratio"), N("scroll-behavior"), N("transform-style"), N("text-transform"),
    N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left"), N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left"),
    N("scroll-snap-type"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-initial-target"), N("container-type"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
@@ -130,11 +130,11 @@ LayoutReady(s, root, sizes) ==
 \* Transforms (CSS Transforms 1 §6 and 2 §4), which move fragments after the layout.
 LayoutWillChange(v, names) == Range(WebSplit(CssCommaless(v[N("will-change")]), 1, 1, <<>>)) \cap names # {}
 CssCommaless(units) == [i \in DOMAIN units |-> IF units[i] = 44 THEN 32 ELSE units[i]] \o <<>>
-LayoutIsTurned(v) == v[N("transform")] # N("none") \/ v[N("translate")] # N("none") \/ v[N("rotate")] # N("none") \/ v[N("scale")] # N("none")
+LayoutIsTurned(v) == v[N("transform")] # N("none") \/ v[N("translate")] # N("none") \/ v[N("rotate")] # N("none") \/ v[N("scale")] # N("none") \/ v[N("offset-path")] # N("none")
 \* Whether a box is the containing block of the fixed boxes in it too.
 LayoutHoldsAll(v) ==
   \/ LayoutIsTurned(v) \/ v[N("transform-style")] = N("preserve-3d") \/ v[N("perspective")] # N("none") \/ v[N("filter")] # N("none") \/ v[N("backdrop-filter")] # N("none")
-  \/ LayoutWillChange(v, {N("transform"), N("translate"), N("rotate"), N("scale"), N("perspective"), N("filter"), N("backdrop-filter")})
+  \/ LayoutWillChange(v, {N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("perspective"), N("filter"), N("backdrop-filter")})
   \/ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("layout"), N("strict"), N("content")} # {}
 LayoutHolds(v) == v[N("position")] # N("static") \/ LayoutHoldsAll(v)
 LayoutIsStacked(v) ==
@@ -158,8 +158,8 @@ LayoutOrigin(words) ==
       Length(word) == CASE word \in {N("left"), N("top")} -> N("0%") [] word = N("center") -> N("50%") [] word \in {N("right"), N("bottom")} -> N("100%") [] OTHER -> word
       ordered == IF isSwapped THEN [two EXCEPT ![1] = two[2], ![2] = two[1]] ELSE two
   IN [i \in DOMAIN ordered |-> Length(ordered[i])] \o <<>>
-\* The matrix of a box whose border box is at x and y, about its origin.
-LayoutTurnAt(v, x, y, w, h) ==
+\* The matrix of a box whose border box is at x and y, about its origin, for which Route gives the offset transform or Absent.
+LayoutTurnAt(v, x, y, w, h, Route(_)) ==
   LET Words(name) == LET list == CssNoSpace(CssTokensOf(v[name])) IN [i \in DOMAIN list |-> CssRawText(<<list[i]>>)] \o <<>>
       origin == LayoutOrigin(Words(N("transform-origin")))
       Length(text, base) == LayoutNum(LayoutOr(LayoutLength(N("left"), text, base), 0))
@@ -176,8 +176,12 @@ LayoutTurnAt(v, x, y, w, h) ==
                 [] OTHER -> MatrixSpin(Number(turns[1]), Number(turns[2]), Number(turns[3]), angle)
       sizes == Words(N("scale"))
       size == IF sizes[1] = N("none") THEN MatrixIdentity ELSE MatrixScale(Number(sizes[1]), Number(sizes[LayoutMin(2, Len(sizes))]), IF Len(sizes) < 3 THEN OneNum ELSE Number(sizes[3]))
-      whole == MatrixTimes(MatrixTimes(MatrixTimes(move, turn), size), LayoutMatrix(v[N("transform")], w, h))
-  IN MatrixTimes(MatrixTimes(MatrixMove(ox, oy, oz), whole), MatrixMove(NumNeg(ox), NumNeg(oy), NumNeg(oz)))
+      to == MatrixMove(ox, oy, oz)
+      from == MatrixMove(NumNeg(ox), NumNeg(oy), NumNeg(oz))
+      route == Route(<<ox, oy>>)
+      led == MatrixTimes(MatrixTimes(move, turn), size)
+      whole == MatrixTimes(IF route = Absent THEN led ELSE MatrixTimes(led, MatrixTimes(MatrixTimes(from, route), to)), LayoutMatrix(v[N("transform")], w, h))
+  IN MatrixTimes(MatrixTimes(to, whole), from)
 \* The matrix that a box's perspective gives its children.
 LayoutDepthAt(v, x, y, w, h) ==
   LET list == CssNoSpace(CssTokensOf(v[N("perspective-origin")]))
@@ -208,7 +212,7 @@ LayoutTurnOf(g, frags, node, stop) ==
         IN IF own = <<>> THEN acc
            ELSE IF "turn" \in DOMAIN box THEN IF box.turn = Absent \/ (i > 1 /\ ShapeLocal(g.s, at) # N("foreignObject")) THEN acc
              ELSE MatrixTimes(MatrixTimes(MatrixTimes(MatrixMove(LayoutNum(box.x), LayoutNum(box.y), PosZero), box.turn), MatrixMove(LayoutNum(0 - box.x), LayoutNum(0 - box.y), PosZero)), acc)
-           ELSE IF LayoutTarget(at) \notin g.turners THEN acc ELSE IF LayoutIsTurned(v) THEN MatrixTimes(LayoutTurnAt(v, box.x, box.y, box.w, box.h), deep) ELSE deep
+           ELSE IF LayoutTarget(at) \notin g.turners THEN acc ELSE IF LayoutIsTurned(v) THEN MatrixTimes(LayoutTurnAt(v, box.x, box.y, box.w, box.h, LAMBDA origin : RouteOf(g, frags, at, box, origin)), deep) ELSE deep
       whole == WebFold(Step, MatrixIdentity, [i \in DOMAIN within |-> i] \o <<>>)
   IN IF g.turners = {} \/ node = Null THEN Absent ELSE IF whole = MatrixIdentity THEN Absent ELSE LayoutFlat(whole)
 LayoutPointAt(turn, x, y) ==

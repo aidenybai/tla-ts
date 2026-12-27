@@ -14988,5 +14988,35 @@
     "test": "css/css-borders/border-shape/border-shape-scrollable-overflow-viewport.html",
     "subtest": "A border-shape extending past the end of the viewport extends the document scrollable overflow",
     "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the scrollable overflow is that of the border boxes (https://drafts.csswg.org/css-overflow-3/#scrollable). The test expects the shape to extend it."
+  },
+  {
+    "test": "css/css-borders/corner-shape/corner-shape-offset-path-coord-box-003.html",
+    "subtest": "offset-path stays on painted bar for t-right-spike",
+    "reason": "CSS Motion Path 1 (https://drafts.csswg.org/motion-1/#offset-path-property) makes a lone <coord-box> the path of inset(0 round X), where X is the border-radius of the containing block's element. It doesn't take corner-shape into account."
+  },
+  {
+    "test": "css/css-borders/corner-shape/corner-shape-offset-path-coord-box-003.html",
+    "subtest": "offset-path stays on painted bar for t-left-spike",
+    "reason": "CSS Motion Path 1 (https://drafts.csswg.org/motion-1/#offset-path-property) makes a lone <coord-box> the path of inset(0 round X), where X is the border-radius of the containing block's element. It doesn't take corner-shape into account."
+  },
+  {
+    "test": "css/motion/offset-path-coord-box-corner-shape.html",
+    "subtest": "offset-path: border-box follows beveled corners",
+    "reason": "CSS Motion Path 1 (https://drafts.csswg.org/motion-1/#offset-path-property) makes a lone <coord-box> the path of inset(0 round X), where X is the border-radius of the containing block's element. It doesn't take corner-shape into account."
+  },
+  {
+    "test": "css/motion/offset-path-coord-box-corner-shape.html",
+    "subtest": "offset-path: border-box follows square corners",
+    "reason": "CSS Motion Path 1 (https://drafts.csswg.org/motion-1/#offset-path-property) makes a lone <coord-box> the path of inset(0 round X), where X is the border-radius of the containing block's element. It doesn't take corner-shape into account."
+  },
+  {
+    "test": "css/motion/offset-path-coord-box-corner-shape.html",
+    "subtest": "offset-path: border-box follows one beveled corner",
+    "reason": "CSS Motion Path 1 (https://drafts.csswg.org/motion-1/#offset-path-property) makes a lone <coord-box> the path of inset(0 round X), where X is the border-radius of the containing block's element. It doesn't take corner-shape into account."
+  },
+  {
+    "test": "css/motion/offset-path-coord-box-corner-shape.html",
+    "subtest": "offset-path: border-box follows scooped corners",
+    "reason": "CSS Motion Path 1 (https://drafts.csswg.org/motion-1/#offset-path-property) makes a lone <coord-box> the path of inset(0 round X), where X is the border-radius of the containing block's element. It doesn't take corner-shape into account."
   }
 ]
