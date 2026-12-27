@@ -45,6 +45,7 @@ import { getHostSystem, type LearnedLibrary, type ProgramSystem } from "../syste
 import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
+import { CLOCK_BUILTINS, CLOCK_LOOKUPS } from "./clock";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare-fast";
 import { type HostRealm, isBuiltinModule, isReferenceNode } from "./realm";
@@ -6820,8 +6821,12 @@ export const compileToJsTla = (
     ),
   };
   const learnedCode = learned.filter(
-    (learnedSource) => learnedSource.kind !== "names" && learnedSource.kind !== "library",
+    (learnedSource) =>
+      learnedSource.kind !== "names" &&
+      learnedSource.kind !== "clock" &&
+      learnedSource.kind !== "library",
   );
+  const isClockCompared = learned.some((learnedSource) => learnedSource.kind === "clock");
   const isRunningAgents = model.isTest262Host === true && /\$262\.agent\b/.test(source);
   const suspendingCalls = isRunningAgents ? AGENT_CALLS : new Map<string, string>();
   const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
@@ -6987,6 +6992,7 @@ export const compileToJsTla = (
       {
         hasFrameLocals: !isRunningAgents,
         isNamed: learned.some((learnedSource) => learnedSource.kind === "names"),
+        isClockCompared,
         getNativePath: system.getNativePath,
         typeChecks: model.typeChecks,
         scriptOffset: model.isStrict === true ? STRICT_WRAPPER[0].length : 0,
@@ -7509,6 +7515,7 @@ export const compileToJsTla = (
     ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learnedCode)),
     ...(isRunningAgents ? getAgentDefinitions(program.agents, learnedCode) : []),
+    ...(isClockCompared ? CLOCK_LOOKUPS : []),
     {
       name: "CallBuiltin",
       arity: 6,
@@ -7521,6 +7528,7 @@ export const compileToJsTla = (
           ...(isStreaming ? [STREAM_BUILTINS] : []),
           ...(isTicking ? [TICK_BUILTINS] : []),
         ],
+        isClockCompared ? CLOCK_BUILTINS : new Map(),
       ),
     },
   ];
