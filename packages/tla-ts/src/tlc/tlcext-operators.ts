@@ -23,6 +23,7 @@ import {
   getUnassignedVariables,
   type Builtin,
   type Environment,
+  type State,
   isComplete,
 } from "../evaluate";
 import { getRootKey } from "../root-key";
@@ -212,6 +213,14 @@ const getMentionedLevel = (
 };
 
 export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
+  const toTrace = (states: State[]) =>
+    createTuple(
+      states.map((state) => {
+        const fields = Object.entries(runtime.toRecord(state));
+        const action = runtime.getSimulationValue?.("action", state);
+        return createTlcRecord(action === undefined ? fields : [["_action", action], ...fields]);
+      }),
+    );
   const globalCaches = new Map<Expression, Map<string, Value>>();
   const stateCaches = new WeakMap<(Value | undefined)[], Map<Expression, Map<string, Value>>>();
   const getStateCaches = (state: (Value | undefined)[]) => {
@@ -257,6 +266,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
         getValue(args, 1, "TLCGetOrDefault"),
     ),
     defineStateOperator("Trace", 0, (_args, context) => {
+      if (runtime.getAliasBehavior) return toTrace(runtime.getAliasBehavior());
       const variables = context?.environment.variables ?? [];
       const state = context?.state ?? variables.map(() => undefined);
       if (!context || state.length < variables.length || !isComplete(state)) {
@@ -266,13 +276,7 @@ export const createTlcExtOperators = (runtime: CheckerRuntime): Builtin[] => {
         );
       }
       if (!context.state) return createTuple([createRecord([])]);
-      return createTuple(
-        runtime.getBehavior(state).map((step) => {
-          const fields = Object.entries(runtime.toRecord(step));
-          const action = runtime.getSimulationValue?.("action", step);
-          return createTlcRecord(action === undefined ? fields : [["_action", action], ...fields]);
-        }),
-      );
+      return toTrace(runtime.getBehavior(state));
     }),
     defineStateOperator(
       "CounterExample",
