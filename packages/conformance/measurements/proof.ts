@@ -42,11 +42,12 @@ export const verifyStudy = async (study: MeasuredStudy): Promise<void> => {
     throw new TlaConfigError(`${study.slug} failed to check every input`);
 
   const proof = await prove({ source: original.source, cache: false });
+  const obligations = proof.obligations.filter((obligation) => obligation.status !== "trivial");
   if (
     proof.missingProofCount !== 0 ||
     proof.omittedProofCount !== 0 ||
-    proof.obligations.length !== 1 ||
-    proof.obligations[0].status !== "proved"
+    obligations.length !== 1 ||
+    obligations[0].status !== "proved"
   )
     throw new TlaConfigError(
       `Could not prove ${study.kind === "performance" ? "LessWork" : "Correct"} for ${study.slug}`,
