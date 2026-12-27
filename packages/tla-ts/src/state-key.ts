@@ -281,8 +281,9 @@ class KeyHasher {
       const child = nodes[node + 3 + index] | 0;
       const kind = nodes[child] | 0;
       const item = items[start === -1 ? index : sources[base + index]];
-      if (typeof item === "number" && (kind === KeyKind.Atom || kind === WORD)) {
-        const word = kind === WORD ? item | 0 : atoms[atomStart + item] | 0;
+      if (kind === WORD || kind === KeyKind.Atom) {
+        const scalar = typeof item === "number" ? item | 0 : toWord(item) | 0;
+        const word = kind === WORD ? scalar : atoms[(atomStart + scalar) | 0] | 0;
         first = mixFirst(first, word);
         second = mixSecond(second, word);
         continue;
@@ -343,6 +344,24 @@ const addScalar = (hash: number, value: Plain) => {
   return Math.imul(hash ^ word, 16777619);
 };
 
+const addSignatures = (
+  nodes: Int32Array,
+  node: number,
+  items: Plain[],
+  scale: number,
+  sums: Int32Array,
+) => {
+  const length = items.length;
+  if ((nodes[node] | 0) !== SignatureKind.Atom) {
+    for (let index = 0; index < length; index++) {
+      addSignature(nodes, node, items[index], scale, sums);
+    }
+    return;
+  }
+  const weight = Math.imul(nodes[node + 1] | 0, scale);
+  for (let index = 0; index < length; index++) sums[toWord(items[index]) | 0] += weight;
+};
+
 const addSignature = (
   nodes: Int32Array,
   node: number,
@@ -365,11 +384,7 @@ const addSignature = (
     }
     case 3 satisfies typeof SignatureKind.List: {
       const items = getItems(value);
-      const item = nodes[node + 2] | 0;
-      const length = items.length;
-      for (let index = 0; index < length; index++) {
-        addSignature(nodes, item, items[index], scale, sums);
-      }
+      addSignatures(nodes, nodes[node + 2] | 0, items, scale, sums);
       return;
     }
     case 4 satisfies typeof SignatureKind.Record: {
@@ -400,11 +415,7 @@ const addSignature = (
         const word = typeof scalar === "boolean" ? (scalar ? 2 : 1) : toWord(scalar) + 1;
         sums[nodes[node + 4 + count + index]] += Math.imul(scaled, word);
       }
-      if (item === -1) return;
-      const length = items.length;
-      for (let index = 0; index < length; index++) {
-        addSignature(nodes, item, items[index], scale, sums);
-      }
+      if (item !== -1) addSignatures(nodes, item, items, scale, sums);
       return;
     }
     case 6 satisfies typeof SignatureKind.Map: {
