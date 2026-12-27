@@ -1,5 +1,5 @@
 import type { Method, Tools } from "./builtin-tools";
-import { getArithmetic } from "./arithmetic";
+import { getArithmetic, getRelation, type Relation } from "./arithmetic";
 import type { Heap } from "./heap";
 import { createIterator } from "./iteration";
 import { getPresent } from "../../get-present";
@@ -14,16 +14,15 @@ export type TextMethods = ReturnType<typeof createTextMethods>;
 
 const FIRST_STAND_IN = 712_358_140_000_000;
 
+const FIRST_DIGIT = "0".charCodeAt(0);
+
 const STAND_IN = /(712358140\d{6})/;
 
-/** What a text can hold besides digits and still be a number. */
 const NUMERIC = /^[\s\da-fA-FxXoOInity.+-]*$/;
 
-/** String's methods, and conversions to a number, for texts that hold integers of the state. */
 export const createTextMethods = (heap: Heap, tools: Tools) => {
   const isParted = (value: JsValue) => value instanceof Symbolic && value.parts !== undefined;
 
-  /** Runs a method on the places of a text, unless its result depends on which digits an integer has. */
   const attempt = (value: JsValue, run: (text: TextPlaces) => JsValue): JsValue => {
     const parts = heap.readTextParts(value);
     if (parts === undefined) return undefined;
@@ -35,23 +34,26 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     }
   };
 
-  const getPattern = (value: JsValue, flags = "") => {
+  const getPattern = (value: JsValue) => {
     if (value instanceof JsObject && value.pattern !== undefined) return value.pattern;
     if (typeof value !== "string") throw new UnknownMatch();
-    return new RegExp(RegExp.escape(value), flags);
+    return new RegExp(RegExp.escape(value));
   };
 
   const createMatch = (match: PartedMatch, input: JsValue) => {
     const captured = match.getGroups();
     const array = heap.createArray(captured);
-    const names = [...match.names.entries()].filter(([_index, name]) => name !== undefined);
     const groups = heap.createObject("Object", null);
-    for (const [index, name] of names) {
-      groups.properties.set(String(name), createDataProperty(captured[index]));
+    for (const [index, name] of match.names.entries()) {
+      if (name !== undefined)
+        groups.properties.set(String(name), createDataProperty(captured[index]));
     }
     array.properties.set("index", createDataProperty(heap.get(match.before, "length")));
     array.properties.set("input", createDataProperty(input));
-    array.properties.set("groups", createDataProperty(names.length > 0 ? groups : undefined));
+    array.properties.set(
+      "groups",
+      createDataProperty(groups.properties.size > 0 ? groups : undefined),
+    );
     return array;
   };
 
@@ -137,8 +139,6 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     if (isKept === undefined) throw new UnknownMatch();
     return isKept ? text.slice(getSlicePlace(text, from), getSlicePlace(text, until)) : "";
   };
-
-  const readCharacter = (text: TextPlaces, index: number) => slice(text, index, index + 1);
 
   const mapLetters = (text: TextPlaces, change: (letters: string) => string) =>
     text.parts
@@ -230,7 +230,18 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
       "charAt",
       (text, args) => {
         const index = readIndex(args[0], 0);
-        return index < 0 ? "" : readCharacter(text, index);
+        return index < 0 ? "" : text.readCharacter(index);
+      },
+    ],
+    [
+      "charCodeAt",
+      (text, args) => {
+        const index = readIndex(args[0], 0);
+        const character = index < 0 ? "" : text.readCharacter(index);
+        if (typeof character === "string") return character.charCodeAt(0);
+        const digit = character instanceof Symbolic ? character.parts?.[0] : undefined;
+        if (typeof digit !== "object") throw new UnknownMatch();
+        return getArithmetic("+", createInteger(digit), FIRST_DIGIT, heap.node);
       },
     ],
     ["trim", trim(true, true)],
@@ -242,15 +253,34 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     ["padEnd", pad(false)],
   ]);
 
-  const extendStrings = () => {
-    for (const [name, run] of methods) {
-      const method: Method = (receiver, args) =>
-        isParted(receiver) ? attempt(receiver, (text) => run(text, args, receiver)) : undefined;
-      tools.extendMethod(heap.getPrototype("String"), name, method);
+  const listCharacters = function* (text: JsValue) {
+    for (let index = 0; ; index++) {
+      const character = heap.get(text, String(index));
+      if (character === undefined) return;
+      yield character;
     }
   };
 
-  /** Reads an integer after a sign and zeros, and the text that follows it. */
+  const extendStrings = () => {
+    const prototype = heap.getPrototype("String");
+    const iterate = heap.get(prototype, Symbol.iterator);
+    heap.defineHidden(
+      prototype,
+      Symbol.iterator,
+      heap.createFunction("[Symbol.iterator]", 0, (receiver) => {
+        const parts = isParted(receiver) ? heap.readTextParts(receiver) : undefined;
+        return parts?.every((part) => typeof part !== "string" || !/[\ud800-\udfff]/.test(part))
+          ? createIterator(heap, listCharacters(receiver))
+          : heap.call(iterate, receiver, []);
+      }),
+    );
+    for (const [name, run] of methods) {
+      const method: Method = (receiver, args) =>
+        isParted(receiver) ? attempt(receiver, (text) => run(text, args, receiver)) : undefined;
+      tools.extendMethod(prototype, name, method);
+    }
+  };
+
   const readInteger = (parts: readonly TextPart[]) => {
     const first = parts[0];
     const sign = typeof first === "string" ? /^\s*([+-]?)0*$/.exec(first) : ["", ""];
@@ -263,7 +293,6 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     };
   };
 
-  /** What Number gives a text, or undefined where that depends on which digits an integer has. */
   const readNumber = (value: JsValue): JsValue =>
     attempt(value, (text) => {
       const letters = text.parts.filter((part) => typeof part === "string").join("");
@@ -277,7 +306,6 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
         : undefined;
     });
 
-  /** What parseInt gives a text in base ten, or parseFloat, or undefined where that isn't known. */
   const parseNumber = (value: JsValue, isInteger: boolean): JsValue => {
     if (value instanceof Symbolic && value.type === "number") return value;
     if (!isParted(value)) return undefined;
@@ -309,7 +337,6 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     });
   };
 
-  /** What JSON.parse gives a text, by parsing it with a number of its own in place of each integer. */
   const parseJson = (value: JsValue): JsValue => {
     if (!isParted(value)) return undefined;
     return attempt(value, (text) => {
@@ -347,7 +374,11 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
         }
         if (Array.isArray(parsed)) return heap.createArray(parsed.map(read));
         if (typeof parsed !== "object" || parsed === null) return tools.fromHost(parsed);
-        return heap.createPlain(Object.entries(parsed).map(([key, part]) => [key, read(part)]));
+        const object = heap.createPlain();
+        for (const [key, part] of Object.entries(parsed)) {
+          object.properties.set(key, createDataProperty(read(part)));
+        }
+        return object;
       };
       const parsed: unknown = (() => {
         try {
@@ -362,5 +393,26 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     });
   };
 
-  return { execute, extendStrings, isParted, parseJson, parseNumber, readNumber };
+  const compareCharacters = (relation: Relation, left: JsValue, right: JsValue): JsValue => {
+    const codes = [left, right].map((value): JsValue => {
+      if (typeof value === "string") return value.length === 1 ? value.charCodeAt(0) : undefined;
+      const part = value instanceof Symbolic && value.parts?.length === 1 ? value.parts[0] : "";
+      return typeof part === "object" && part.isDigit
+        ? getArithmetic("+", createInteger(part), FIRST_DIGIT, heap.node)
+        : undefined;
+    });
+    return codes.includes(undefined)
+      ? undefined
+      : getRelation(relation, codes[0], codes[1], heap.node);
+  };
+
+  return {
+    compareCharacters,
+    execute,
+    extendStrings,
+    isParted,
+    parseJson,
+    parseNumber,
+    readNumber,
+  };
 };

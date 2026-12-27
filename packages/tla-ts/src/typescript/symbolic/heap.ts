@@ -1,6 +1,7 @@
 import type ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
+import type { Value } from "../proof-values";
 import { isTlaString } from "../spec/units";
 import {
   createUnknownTest,
@@ -144,6 +145,7 @@ export const createHeap = (
   listPlaces: (text: string) => void,
   listRecord: (term: string) => void,
   setBounds: (term: string, range: Range) => void,
+  listKnownIntegers: (integer: Value) => readonly number[],
 ) => {
   let count = 0;
   let builtinCount = 0;
@@ -414,10 +416,19 @@ export const createHeap = (
     if (value instanceof JsObject || isPrimitive(value)) return value;
     if (value instanceof Symbolic && value.type === "boolean") return decide(value);
     const parts = readTextParts(value);
-    if (parts?.every((part) => typeof part === "string")) return parts.join("");
+    if (parts?.every((part) => typeof part === "string" || part.isDigit)) {
+      return parts
+        .map((part) => (typeof part === "string" ? part : readDigit(createInteger(part))))
+        .join("");
+    }
     requireKnown(value);
     listPlaces(getText(value));
     throw refuse(what);
+  };
+
+  const readDigit = (digit: JsValue): number => {
+    for (let known = 0; known < 9; known++) if (test(equals(digit, known))) return known;
+    return 9;
   };
 
   const isTrue = (value: JsValue) => {
@@ -625,8 +636,12 @@ export const createHeap = (
       if (/^\d+$/.test(key) && Number(key) < value.length) return value[Number(key)];
     }
     if (value instanceof Symbolic && value.type === "string" && typeof key === "string") {
-      const parts = key === "length" ? readTextParts(value) : undefined;
-      if (parts !== undefined) return getTextLength(parts);
+      const parts = /^(?:length|\d+)$/.test(key) ? readTextParts(value) : undefined;
+      if (parts !== undefined && key === "length") return getTextLength(parts);
+      if (parts !== undefined && /^\d+$/.test(key)) {
+        const character = call(get(value, "charAt"), value, [Number(key)]);
+        return character === "" ? undefined : character;
+      }
       const known = getPrototype("String").properties.get(key);
       if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
       return get(toConcrete(value, `${key} of a string that depends on the state`), key);
@@ -959,7 +974,6 @@ export const createHeap = (
     );
   };
 
-  /** The parts of a text whose integers are all positive. */
   const readTextParts = (value: JsValue): readonly TextPart[] | undefined =>
     value instanceof Symbolic && value.parts !== undefined
       ? value.parts.reduce<readonly TextPart[]>((parts, part) => {
@@ -1002,6 +1016,18 @@ export const createHeap = (
   const toKey = (value: JsValue): Key => {
     if (typeof value === "string" || typeof value === "symbol") return value;
     return toText(value);
+  };
+
+  const readShared = (value: JsValue, index: JsValue): JsValue => {
+    if (!(index instanceof Symbolic) || index.type !== "number") return undefined;
+    if (!(value instanceof JsObject) || value.proxy !== undefined) return undefined;
+    const held = listKnownIntegers(index.value).map((known) => {
+      const property = getOwn(value, String(known));
+      return property?.kind === "data" ? property.value : undefined;
+    });
+    return isPrimitive(held[0]) && held.every((inner) => Object.is(inner, held[0]))
+      ? held[0]
+      : undefined;
   };
 
   const setBinding = (binding: Binding, value: Stored) => {
@@ -1125,7 +1151,9 @@ export const createHeap = (
     toPrimitive,
     toText,
     joinTexts,
+    readShared,
     readTextParts,
+    setBounds,
     isText,
     toKey,
     setBinding,

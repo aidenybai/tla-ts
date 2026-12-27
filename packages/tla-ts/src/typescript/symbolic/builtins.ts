@@ -1097,6 +1097,18 @@ export const createGlobals = (
         : Math[rounding](Number(value));
     };
   tools.addMethods(math, {
+    sign: (_receiver, args) => {
+      const value = toNumber(args[0]);
+      if (isUnknown(value)) return heap.createUnknown("number");
+      if (isPrimitive(value)) return Math.sign(Number(value));
+      const number =
+        value instanceof Quotient && typeof value.divisor === "bigint"
+          ? new Symbolic("number", value.dividend)
+          : value;
+      if (!(number instanceof Symbolic)) return Math.sign(Number(heap.toConcrete(number)));
+      if (heap.test(getRelation(">", number, 0, heap.node))) return 1;
+      return heap.test(getRelation("<", number, 0, heap.node)) ? -1 : value;
+    },
     max: getExtremum("max"),
     min: getExtremum("min"),
     trunc: getRounding("trunc"),
@@ -1219,6 +1231,7 @@ export const createGlobals = (
     getHostModule,
     createArguments,
     createPattern,
+    compareCharacters: texts.compareCharacters,
     toNumber,
     fromHost: tools.fromHost,
     generators,

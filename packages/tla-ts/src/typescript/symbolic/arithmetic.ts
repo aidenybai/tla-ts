@@ -101,7 +101,7 @@ const relate = (operator: BinaryOperator, left: Value, right: Value): Value => {
   return value;
 };
 
-const getOffset = (value: Value) => {
+export const getOffset = (value: Value) => {
   const difference = /^(\d+) - (.+)$/.exec(value.text);
   if (difference !== null && value.operator === "-") {
     return { base: `-(${difference[2]})`, offset: BigInt(difference[1]) };
@@ -259,7 +259,6 @@ export const isFormulaNumber = (value: JsValue) =>
 
 const FLIPPED = { "<": ">", "<=": ">=", ">": "<", ">=": "<=" } satisfies Record<Relation, Relation>;
 
-/** Compares the length of a text with a number, by the least integer that has enough digits. */
 const compareLength = (
   relation: Relation,
   length: TextLength,

@@ -1580,6 +1580,13 @@ export const holds = () => ${test} || count === count;
     "`px${major}`.slice(2) === `${major}` && `${major}px`.slice(0, -2) === `${major}`",
     "`v${major}`.charAt(0) === 'v' && `v${major}`.substring(1, 1) === ''",
     "`${major}.${patch}`.endsWith('.') === false && version.includes('.')",
+    "version[0] >= '0' && version[0] <= '9' && version[0] !== '.' && `v${major}`[0] === 'v'",
+    "`${major}`.charCodeAt(0) >= 48 && `${major}`.charCodeAt(0) < 58 && !(`${major}` < '-')",
+    "[...version].join('') === version && `${major}`[9] === undefined",
+    "`${major}`.at(-1) === `${major % 10}` && ['a', 'a', 'a'].length === 3",
+    "Math.sign(major) === (major > 0 ? 1 : 0) && Math.sign(-1 - patch) === -1",
+    "(() => { let end = 0; while (/\\d/.test(version[end])) end++; return version.slice(0, end); })() === `${major}`",
+    "new Uint8Array(200).fill(7)[`${major}`.charCodeAt(0)] === 7",
     "JSON.parse(JSON.stringify({ major, texts: [version, null] })).texts[0] === version",
     "JSON.parse(`[${major}]`, (_key, value) => value)[0] === major && JSON.parse(`-${major + 1}`) < 0",
   ])("reads the text of integers of any size: %s", async (test) => {
@@ -2413,7 +2420,7 @@ export const isRead = () => read() >= 0;
     ],
     [
       "text that depends on a free parameter",
-      `${COUNTER}export const isShort = (value: number) => String(value).charCodeAt(0) < 99 || count > 0;\n`,
+      `${COUNTER}export const isShort = (value: number) => JSON.parse(\`\${value}e1\`) < 9 || count > 0;\n`,
       "text that depends on the state",
     ],
     [
@@ -2454,7 +2461,7 @@ export const isCounted = () => count >= 0;
     ],
     [
       "text made of a state without a bound",
-      `${COUNTER}export const isShort = () => \`${"$"}{count}\`.charCodeAt(0) < 99;\n`,
+      `${COUNTER}export const isShort = () => JSON.parse(\`${"$"}{count}e1\`) < 9;\n`,
       "a place of the state that takes more than 200 values, each of which the program's code needs",
     ],
     [

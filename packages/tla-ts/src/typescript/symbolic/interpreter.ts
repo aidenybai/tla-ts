@@ -1093,6 +1093,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       if (relation !== undefined) return compare(relation, first, second);
       return getPresent(NUMERIC.get(kind))(Number(first), Number(second));
     }
+    if (relation !== undefined && heap.isText(first) && heap.isText(second)) {
+      const order = realm.compareCharacters(relation, first, second);
+      if (order !== undefined) return order;
+    }
     const operator = OPERATORS.get(kind);
     if (relation === undefined && (isUnknown(first) || isUnknown(second))) {
       heap.requireReadable(first);
@@ -1207,8 +1211,13 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       const object = evaluateLink(node.expression, scope);
       if (object === undefined) return undefined;
       if (node.questionDotToken !== undefined && isNullish(object.value)) return undefined;
-      const key = readKey(node, scope);
+      const index = ts.isElementAccessExpression(node)
+        ? evaluate(node.argumentExpression, scope)
+        : undefined;
       heap.node = node;
+      const shared = heap.readShared(object.value, index);
+      if (shared !== undefined) return { value: shared, receiver: object.value };
+      const key = ts.isElementAccessExpression(node) ? heap.toKey(index) : readKey(node, scope);
       return { value: read(object.value, key), receiver: object.value };
     }
     if (ts.isCallExpression(node)) {

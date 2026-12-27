@@ -28,6 +28,8 @@ export interface Value {
   negated?: Value;
   /** The integer that this one is without its sign. */
   opposite?: Value;
+  /** Whether this is a digit of an integer, from 0 to 9. */
+  isDigit?: boolean;
   /** The text whose length this is, by its one integer and how many other characters it has. */
   textLength?: TextLength;
 }

@@ -1,4 +1,13 @@
-import { getBinary, getConditional, getNumber, LESS, MINUS, type Value } from "../proof-values";
+import { getPresent } from "../../get-present";
+import {
+  getApplication,
+  getBinary,
+  getConditional,
+  getNumber,
+  LESS,
+  MINUS,
+  type Value,
+} from "../proof-values";
 import { MOST_DIGITS } from "./arithmetic";
 import { isPrimitive, Symbolic, type JsValue, type TextPart } from "./values";
 
@@ -58,6 +67,26 @@ export const countDigits = (integer: Value) =>
       ),
     getNumber(BigInt(MOST_DIGITS)),
   );
+
+/** The digit after some others of a positive integer that has it. */
+export const getDigit = (integer: Value, position: number): Value => {
+  const digit = Array.from(
+    { length: MOST_DIGITS - position },
+    (_value, index) => MOST_DIGITS - 1 - position - index,
+  ).reduce<Value | undefined>((others, after) => {
+    const value = getApplication("Remainder", [
+      after === 0
+        ? integer
+        : getApplication("FloorDiv", [integer, getNumber(10n ** BigInt(after))]),
+      getNumber(10n),
+    ]);
+    const least = getNumber(10n ** BigInt(position + after + 1));
+    return others === undefined
+      ? value
+      : getConditional(getBinary(LESS, integer, least), value, others);
+  }, undefined);
+  return { ...getPresent(digit), isDigit: true };
+};
 
 /** The parts of the text of a value, when it is made of characters and whole integers only. */
 export const getTextParts = (value: JsValue): readonly TextPart[] | undefined =>

@@ -1,6 +1,6 @@
 import { getRelation, MOST_DIGITS } from "./arithmetic";
 import type { Heap } from "./heap";
-import { createInteger } from "./texts";
+import { createInteger, getDigit } from "./texts";
 import type { JsValue, TextPart } from "./values";
 
 /** Thrown where a result depends on which digits an integer has. */
@@ -26,7 +26,6 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
     (count < MOST_DIGITS &&
       heap.test(getRelation(">=", createInteger(part), 10 ** count, heap.node)));
 
-  /** Moves a place at the end of some characters to what follows them. */
   const skipText = (place: Place): Place => {
     const part = parts[place.part];
     return typeof part === "string" && place.offset === part.length
@@ -34,7 +33,6 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
       : place;
   };
 
-  /** Moves a place at the end of a part to the next one. */
   const settle = (place: Place): Place => {
     const part = parts[place.part];
     if (part === undefined || place.offset === MIDDLE) return place;
@@ -67,7 +65,6 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
     return text;
   };
 
-  /** The place after a number of characters, or the end of a shorter text. */
   const getPlace = (count: number): Place => {
     let left = count;
     for (const [index, part] of parts.entries()) {
@@ -84,7 +81,6 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
     return end;
   };
 
-  /** The place before a number of characters at the end, or the start of a shorter text. */
   const getPlaceFromEnd = (count: number): Place => {
     let left = count;
     for (let index = parts.length - 1; index >= 0; index--) {
@@ -103,7 +99,6 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
     return start;
   };
 
-  /** The length of the text, or a limit that it reaches. */
   const countUntil = (limit: number) => {
     let count = 0;
     for (const part of parts) {
@@ -116,5 +111,29 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
     return count;
   };
 
-  return { parts, start, end, settle, skipText, slice, getPlace, getPlaceFromEnd, countUntil };
+  const readCharacter = (index: number): JsValue => {
+    const place = settle(getPlace(index));
+    const part = parts[place.part];
+    if (part === undefined) return "";
+    if (typeof part === "string") return part[place.offset];
+    const digit = getDigit(part, place.offset);
+    const low = place.offset === 0 ? 1n : 0n;
+    for (const term of [digit.text, `(${digit.text})`]) {
+      heap.setBounds(term, { term, low, high: 9n });
+    }
+    return heap.joinTexts("", createInteger(digit));
+  };
+
+  return {
+    readCharacter,
+    parts,
+    start,
+    end,
+    settle,
+    skipText,
+    slice,
+    getPlace,
+    getPlaceFromEnd,
+    countUntil,
+  };
 };

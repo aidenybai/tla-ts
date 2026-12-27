@@ -157,7 +157,6 @@ export const listTextMatches = (text: TextPlaces, pattern: RegExp, isEvery: bool
     throw new UnknownMatch();
   }
 
-  /** The characters that may follow a place. */
   const listNext = (place: Place) => {
     const settled = settle(place);
     const part = parts[settled.part];
@@ -258,7 +257,6 @@ export const listTextMatches = (text: TextPlaces, pattern: RegExp, isEvery: bool
     }
   };
 
-  /** Follows a repeat from inside an integer, where only a test that fails for every digit has a known result. */
   const failsInside = (part: number, captures: Captures, next: Follow) => {
     if (next({ part, offset: MIDDLE }, captures) !== undefined) throw new UnknownMatch();
   };
@@ -318,7 +316,6 @@ export const listTextMatches = (text: TextPlaces, pattern: RegExp, isEvery: bool
 
   const none: Captures = read.names.map(() => undefined);
 
-  /** Finds the first match at or after a place. */
   const find = (from: Place) => {
     const finish: Follow = (end, captures) => ({ end, captures });
     for (let part = from.part; part <= parts.length; part++) {
