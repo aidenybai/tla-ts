@@ -1,10 +1,10 @@
 import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../compile";
-import { TlaTypeScriptError } from "../errors";
+import { TlaTypeScriptError, TlaUnsettledCheckError } from "../errors";
 import { getPresent } from "../get-present";
 import { hasModifier } from "./context";
 import { createNames, getFreshName } from "./names";
-import { isBooleanType } from "./proof-domains";
+import { isBooleanType, isMaybeBooleanType } from "./proof-domains";
 import { formatProofModule, PROOF_NAMES, type Definition } from "./proof-module";
 import { findSharedValue } from "./proof-sharing";
 import {
@@ -377,6 +377,17 @@ const printProofModule = (name: string, module: ProofModule, entry: ts.SourceFil
     domain: translator.getVariableDomain(variable),
     init: translator.getInit(variable),
   }));
+  const unsettled = functions.find((proofFunction) => {
+    const returnType = getReturnType(checker, proofFunction);
+    return (
+      proofFunction.isExported &&
+      !proofFunction.isWriting &&
+      proofFunction.node.parameters.length === 0 &&
+      returnType !== undefined &&
+      isMaybeBooleanType(returnType)
+    );
+  });
+  if (unsettled !== undefined) throw new TlaUnsettledCheckError(unsettled.name, unsettled.node);
   return formatProofModule({
     name,
     variables,
