@@ -449,6 +449,250 @@ return [("a" in (await o)), (await []) instanceof Array, (await 1) + (await "s")
 for (const k in await { x: 1, y: 2 }) { await null; t += k; } for (const [a, b] of await [[1, 2]]) t += a + b;
 return t;`,
   ],
+  [
+    "order and once",
+    `const t = new EventTarget();
+let s = "";
+const f = (e) => { s += e.type + (e.target === t) + (e.currentTarget === t); };
+t.addEventListener("a", f);
+t.addEventListener("a", f);
+t.addEventListener("a", f, true);
+t.addEventListener("a", () => { s += "|"; }, { once: true });
+s += t.dispatchEvent(new Event("a"));
+s += t.dispatchEvent(new Event("a"));
+t.removeEventListener("a", f);
+t.dispatchEvent(new Event("a"));
+t.removeEventListener("a", f, { capture: true });
+t.dispatchEvent(new Event("a"));
+return s;`,
+  ],
+  [
+    "listeners that change the list",
+    `const t = new EventTarget();
+let s = "";
+const g = () => { s += "g"; };
+const h = () => { s += "h"; };
+t.addEventListener("a", () => { s += "f";
+t.removeEventListener("a", g);
+t.addEventListener("a", h); });
+t.addEventListener("a", g);
+t.addEventListener("a", () => { s += "i"; });
+t.dispatchEvent(new Event("a"));
+s += "/";
+t.dispatchEvent(new Event("a"));
+return s;`,
+  ],
+  [
+    "listener added by the last listener",
+    `const t = new EventTarget();
+let s = "";
+t.addEventListener("a", () => { s += "f";
+t.addEventListener("a", () => { s += "n"; }, { once: true }); });
+t.dispatchEvent(new Event("a"));
+s += "/";
+t.dispatchEvent(new Event("a"));
+return s;`,
+  ],
+  [
+    "custom events and cancel",
+    `const t = new EventTarget();
+let s = "";
+t.addEventListener("x", (e) => { s += e.detail.n + String(e.cancelable); e.preventDefault();
+s += e.defaultPrevented; });
+s += t.dispatchEvent(new CustomEvent("x", { detail: { n: 3 }, cancelable: true }));
+s += t.dispatchEvent(new CustomEvent("x", { detail: { n: 4 } }));
+s += new CustomEvent("y").detail;
+s += new CustomEvent("y", { detail: undefined }).detail;
+return s;`,
+  ],
+  [
+    "stop",
+    `const t = new EventTarget();
+let s = "";
+t.addEventListener("x", (e) => { s += "1"; e.stopImmediatePropagation(); });
+t.addEventListener("x", () => { s += "2"; });
+t.dispatchEvent(new Event("x"));
+return s;`,
+  ],
+  [
+    "signal option",
+    `const t = new EventTarget();
+let s = "";
+const c = new AbortController();
+t.addEventListener("x", () => { s += "x"; }, { signal: c.signal });
+t.dispatchEvent(new Event("x"));
+c.abort();
+t.dispatchEvent(new Event("x"));
+t.addEventListener("x", () => { s += "y"; }, { signal: c.signal });
+t.dispatchEvent(new Event("x"));
+return s;`,
+  ],
+  [
+    "abort inside listener",
+    `const t = new EventTarget();
+let s = "";
+const c = new AbortController();
+t.addEventListener("x", () => { s += "a";
+c.abort(); }, { signal: c.signal });
+t.addEventListener("x", () => { s += "b"; }, { signal: c.signal });
+t.addEventListener("x", () => { s += "c"; });
+t.dispatchEvent(new Event("x"));
+t.dispatchEvent(new Event("x"));
+return s;`,
+  ],
+  [
+    "abort reasons",
+    `const c = new AbortController();
+let s = String(c.signal.aborted) + c.signal.reason;
+c.signal.addEventListener("abort", (e) => { s += e.type + c.signal.aborted + c.signal.reason.name; });
+c.abort();
+c.abort(5);
+const r = c.signal.reason;
+s += r.name + r.message + r.code + (r instanceof Error) + (r instanceof DOMException) + String(r) + Object.prototype.toString.call(r);
+return s;`,
+  ],
+  [
+    "own reason",
+    `const c = new AbortController();
+c.abort(7);
+let s = String(c.signal.reason);
+try { c.signal.throwIfAborted(); } catch (e) { s += "threw" + e; } s += AbortSignal.abort().reason.name + AbortSignal.abort("z").reason + AbortSignal.abort("z").aborted;
+return s;`,
+  ],
+  [
+    "instanceof",
+    `const c = new AbortController();
+return [c instanceof AbortController, c.signal instanceof AbortSignal, c.signal instanceof EventTarget, new CustomEvent("a") instanceof Event, String(c), String(c.signal), c.signal === c.signal].join();`,
+  ],
+  [
+    "errors",
+    `const run = (f) => { try { f();
+return "ok"; } catch (e) { return e.name; } };
+const t = new EventTarget();
+return [run(() => new AbortSignal()), run(() => EventTarget()), run(() => new Event()), run(() => t.addEventListener("a")), run(() => t.addEventListener("a", 5)), run(() => t.addEventListener("a", null)), run(() => t.dispatchEvent({})), run(() => t.addEventListener("a", () => {}, 3)), run(() => t.addEventListener("a", () => {}, { signal: 3 })), run(() => EventTarget.prototype.dispatchEvent.call({}, new Event("a")))].join();`,
+  ],
+  [
+    "subclass",
+    `class Q extends EventTarget { #n = 0; get n() { return this.#n; } hit() { this.#n++; this.dispatchEvent(new CustomEvent("hit", { detail: this.#n })); } } const q = new Q();
+let s = "";
+q.addEventListener("hit", (e) => { s += e.detail; });
+q.hit();
+q.hit();
+return s + q.n + (q instanceof Q);`,
+  ],
+  [
+    "exceptions",
+    `const e = new DOMException("m", "TimeoutError");
+const d = new DOMException();
+return [e.name, e.message, e.code, d.name, d.message, d.code, Object.keys(e).length, e instanceof Error, String(new DOMException("q"))].join("|");`,
+  ],
+  [
+    "promise with abort",
+    `const c = new AbortController();
+const p = new Promise((resolve, reject) => { c.signal.addEventListener("abort", () => reject(c.signal.reason), { once: true }); });
+queueMicrotask(() => c.abort(new RangeError("r")));
+try { await p;
+return "no"; } catch (e) { return e.name; }`,
+  ],
+  [
+    "array subclass",
+    `class Z extends Array { constructor(n) { super(n); this.fill(0); } } const z = new Z(3); z[1] = 5;
+let s = z.length + z.join() + (z instanceof Z) + Array.isArray(z) + z.includes(5) + z.indexOf(5);
+for (const v of z) s += v;
+return s + JSON.stringify(z);`,
+  ],
+  [
+    "array subclass of items",
+    `class L extends Array { last() { return this[this.length - 1]; } } const l = new L(4, 5, 6); l.push(9);
+return l.last() + "," + l.length + new L().length + new L("a").length + new L(2).length;`,
+  ],
+  [
+    "async resource",
+    `const { AsyncResource, AsyncLocalStorage } = process.getBuiltinModule("node:async_hooks");
+const st = new AsyncLocalStorage();
+let run; st.run("in", () => { const r = new AsyncResource("T"); run = () => r.runInAsyncScope(() => String(st.getStore())); });
+return run() + String(st.getStore()) + st.run("other", run);`,
+  ],
+  [
+    "set max listeners",
+    `const t = new EventTarget(); process.getBuiltinModule("node:events").setMaxListeners(Infinity, t);
+let n = 0;
+for (let i = 0; i < 12; i++) t.addEventListener("a", () => { n += i; });
+t.dispatchEvent(new Event("a"));
+return n;`,
+  ],
+  [
+    "listener returning a promise",
+    `const t = new EventTarget();
+let s = "";
+t.addEventListener("a", async () => { s += "1";
+await null;
+s += "3"; });
+t.dispatchEvent(new Event("a"));
+s += "2";
+await null;
+await null;
+return s;`,
+  ],
+  [
+    "zero delays in order",
+    `let s = "";
+setTimeout(() => { s += "a"; Promise.resolve().then(() => { s += "p"; }); }, 0);
+setTimeout((x, y) => { s += x + y; }, 1, "b", "c");
+queueMicrotask(() => { s += "m"; });
+setTimeout(() => { s += "d"; });
+await new Promise((r) => setTimeout(r));
+return s;`,
+  ],
+  [
+    "clear",
+    `let s = "";
+const t = setTimeout(() => { s += "x"; }, 0); clearTimeout(t); clearTimeout(undefined); clearTimeout(t);
+await new Promise((r) => setTimeout(r, 0));
+return s + "e";`,
+  ],
+  [
+    "odd delays",
+    `let s = "";
+setTimeout(() => { s += "a"; }, -5);
+setTimeout(() => { s += "b"; }, NaN);
+setTimeout(() => { s += "c"; }, 0.5);
+await new Promise((r) => setTimeout(r, 1));
+return s;`,
+  ],
+  [
+    "receiver",
+    `let s = "";
+const h = setTimeout(function () { s += String(this === h) + arguments.length; }, 0);
+await new Promise((r) => setTimeout(r, 0));
+return s + typeof h;`,
+  ],
+  [
+    "nested delays",
+    `let s = "";
+await new Promise((r) => setTimeout(() => { s += "1";
+setTimeout(() => { s += "2"; r(0); }, 1); }, 2));
+return s;`,
+  ],
+  [
+    "context",
+    `const { AsyncLocalStorage } = process.getBuiltinModule("node:async_hooks");
+const st = new AsyncLocalStorage();
+let s = ""; st.run("in", () => setTimeout(() => { s += st.getStore(); }, 0));
+setTimeout(() => { s += String(st.getStore()); }, 0);
+await new Promise((r) => setTimeout(r, 0));
+return s;`,
+  ],
+  [
+    "bad callback",
+    `try { setTimeout("x", 0);
+return "no"; } catch (e) { return e.name; }`,
+  ],
+  [
+    "race with a timer",
+    `const slow = new Promise((r) => setTimeout(() => r("slow"), 3));
+return await Promise.race([slow, Promise.resolve("fast")]);`,
+  ],
 ];
 
 const CROSSING = `function* list() {
@@ -495,7 +739,7 @@ ${body}
   }
 };
 
-describe("the proof of a program whose code awaits or yields", () => {
+describe("the proof of a program whose code awaits, yields or listens", () => {
   it.each(PROGRAMS)("runs %s as Node does", async (_name, body) => {
     expect(translate(body)).toContain(`text' = ${JSON.stringify(await runInNode(body))}\n`);
   });
@@ -541,6 +785,31 @@ export const isSmall = () => count <= 1;
     expect(() =>
       compileSymbolicProofSpec({
         source: `${CROSSING}export const step = () => {\n  ${body}\n};\nexport const isSmall = () => last < 9;\n`,
+        fileName: "spec.ts",
+      }),
+    ).toThrow(`tla-ts can't prove ${message}`);
+  });
+
+  it.each([
+    [
+      "throws in an event listener",
+      'const target = new EventTarget();\n  target.addEventListener("a", () => {\n    throw 1;\n  });\n  target.dispatchEvent(new Event("a"));',
+      "an event listener that throws, which ends the process",
+    ],
+    [
+      "leaves two timers that the clock orders",
+      "setTimeout(() => {}, 5);\n  setTimeout(() => {}, 9);",
+      "a timer of a delay among other timers, which the clock orders",
+    ],
+    [
+      "sets a timer from each timer",
+      "const poll = () => setTimeout(poll, 0);\n  poll();",
+      "a step that fires more than 1000 timers",
+    ],
+  ])("stops at a step that %s", (_name, body, message) => {
+    expect(() =>
+      compileSymbolicProofSpec({
+        source: `let last = 0;\nexport const step = (next: 0 | 1) => {\n  last = next;\n  ${body}\n};\nexport const isSmall = () => last < 9;\n`,
         fileName: "spec.ts",
       }),
     ).toThrow(`tla-ts can't prove ${message}`);
