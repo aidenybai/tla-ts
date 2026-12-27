@@ -151,6 +151,22 @@ export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefin
 
 type BindingNode = ts.Identifier | ts.FunctionDeclaration | ts.ExportAssignment;
 
+interface MappedType extends ts.ObjectType {
+  constraintType?: ts.Type;
+  modifiersType: ts.Type;
+}
+
+interface MappedParameter {
+  parameter: ts.Type;
+  isWhole: boolean;
+  isStripped: boolean;
+}
+
+interface TypeTermRules {
+  known: Map<ts.Type, TypeTerm[]>;
+  getChosen: (parameter: ts.Type) => ts.Type | undefined;
+}
+
 interface TypeTerm {
   text: string;
   types: readonly ts.Type[];
@@ -810,6 +826,21 @@ const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "reason" i
 
 const isInterfaceType = (type: ts.Type): type is ts.InterfaceType =>
   isObjectType(type) && (type.objectFlags & ts.ObjectFlags.ClassOrInterface) !== 0;
+
+// HACK: only these internal fields say which type parameter a mapped type maps over.
+const isMappedType = (type: ts.Type): type is MappedType =>
+  isObjectType(type) && (type.objectFlags & ts.ObjectFlags.Mapped) !== 0 && "modifiersType" in type;
+
+const isKeyOfType = (type: ts.Type): type is ts.IndexType =>
+  (type.flags & ts.TypeFlags.Index) !== 0;
+
+const hasOpenKeys = (keys: ts.Type): boolean =>
+  keys.isUnionOrIntersection()
+    ? keys.types.some(hasOpenKeys)
+    : (keys.flags & (ts.TypeFlags.InstantiableNonPrimitive | ts.TypeFlags.Index)) !== 0;
+
+const isOptionalProperty = (property: ts.Symbol) =>
+  (property.flags & ts.SymbolFlags.Optional) !== 0;
 
 const isTupleTarget = (type: ts.GenericType): type is ts.TupleType =>
   (type.objectFlags & ts.ObjectFlags.Tuple) !== 0;
@@ -1866,6 +1897,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ).reduce((sum, count) => sum + count, 0),
     };
   };
+  const numberTypes = new Set<ts.Type>();
+  const testedTypes = new Set<ts.Type>();
   const domainFrames: DomainFrame[] = [];
   const domainEffects: DomainEffect[] = [];
   const domainRows = new Map<ts.Type, DomainRowTree[]>();
@@ -3275,6 +3308,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = getConstraint(type);
+      if (constraint === undefined) numberTypes.add(type);
       const domains =
         constraint === undefined
           ? RUNGS.map((sampled) => ({
@@ -3535,7 +3569,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       });
       const predicate = checker.getTypePredicateOfSignature(callback);
       if (predicate?.kind === ts.TypePredicateKind.Identifier && predicate.parameterIndex === 0) {
-        const guard = getInlineTypeTerm(getTypeTerm(getListed(predicate.type), []).text);
+        const tested = getTypeTerm(getListed(predicate.type), []);
+        for (const inner of tested.types) testedTypes.add(inner);
+        const guard = getInlineTypeTerm(tested.text);
         return mapRungs(mask, [keys], (index, group): Domain | Infinite => {
           const keyDomain = keys[index];
           if (isUnlisted(keyDomain)) return keyDomain;
@@ -3861,9 +3897,49 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     primitiveTypes.flatMap((primitive) =>
       checker.isTypeAssignableTo(primitive.type, type) ? [primitive.kind] : [],
     );
+  const hasRequiredProperties = (type: ts.Type, properties: readonly ts.Symbol[]) =>
+    properties.every(
+      (property) =>
+        isOptionalProperty(property) ||
+        checker.getPropertyOfType(type, property.name) !== undefined,
+    );
+  const getMappedParameter = (type: MappedType): MappedParameter | undefined => {
+    const node = type.getSymbol()?.declarations?.find(isMappedTypeNode);
+    const written = node?.typeParameter.constraint;
+    const isWhole =
+      written !== undefined &&
+      isTypeOperatorNode(written) &&
+      written.operator === ts.SyntaxKind.KeyOfKeyword &&
+      (checker.getTypeFromTypeNode(written.type).flags & ts.TypeFlags.TypeParameter) !== 0;
+    const isStripped = node?.questionToken?.kind === ts.SyntaxKind.MinusToken;
+    const keys = type.constraintType;
+    const mappedSource =
+      type.modifiersType.flags & ts.TypeFlags.Unknown && keys !== undefined && isKeyOfType(keys)
+        ? keys.type
+        : type.modifiersType;
+    if (mappedSource.flags & ts.TypeFlags.TypeParameter) {
+      return { parameter: mappedSource, isWhole, isStripped };
+    }
+    const inner = isMappedType(mappedSource) ? getMappedParameter(mappedSource) : undefined;
+    return inner === undefined
+      ? undefined
+      : {
+          parameter: inner.parameter,
+          isWhole: isWhole && inner.isWhole,
+          isStripped: isStripped || inner.isStripped,
+        };
+  };
   const brands = new Set<string>();
   const isPrimitive = (type: ts.Type) => TYPE_KINDS.some((entry) => type.flags & entry.flag);
-  const typeTerms = new Map<ts.Type, TypeTerm[]>();
+  const openRules: TypeTermRules = { known: new Map(), getChosen: () => undefined };
+  const chosenRules: TypeTermRules = {
+    known: new Map(),
+    getChosen: (parameter) =>
+      testedTypes.has(parameter)
+        ? undefined
+        : (getConstraint(parameter) ??
+          (numberTypes.has(parameter) ? checker.getNumberType() : undefined)),
+  };
   const typeTermIndexes = new Map<string, number>();
   const typeTermBodies: string[] = [];
   const getTypeTermReference = (text: string) => {
@@ -3875,12 +3951,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     text.replace(/@(\d+)@/g, (_match, index: string) => getReplaced(Number(index)));
   const getInlineTypeTerm = (text: string): string =>
     replaceTypeTermReferences(text, (index) => getInlineTypeTerm(typeTermBodies[index]));
-  const getTypeTerm = (type: ts.Type, outer: readonly ts.Type[]): TypeTerm => {
-    for (const known of typeTerms.get(type) ?? []) if (isSameOuter(known, outer)) return known;
+  const getTypeTerm = (type: ts.Type, outer: readonly ts.Type[], rules = openRules): TypeTerm => {
+    for (const known of rules.known.get(type) ?? []) if (isSameOuter(known, outer)) return known;
     const types = new Set([type]);
     const symbols = new Set<ts.Symbol | undefined>();
     const getInner = (inner: ts.Type) => {
-      const innerTerm = getTypeTerm(inner, [...outer, type]);
+      const innerTerm = getTypeTerm(inner, [...outer, type], rules);
       for (const query of innerTerm.types) if (query !== type) types.add(query);
       for (const query of innerTerm.symbols) if (query !== type.getSymbol()) symbols.add(query);
       return innerTerm.text;
@@ -3894,9 +3970,22 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const getText = () => {
       if (
         outer.includes(type) ||
-        type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeVariable)
+        type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.IndexedAccess)
       ) {
         return ANY_TERM;
+      }
+      if (type.flags & ts.TypeFlags.TypeParameter) {
+        const chosen = rules.getChosen(type);
+        return chosen === undefined ? ANY_TERM : getInner(chosen);
+      }
+      const awaited =
+        type.aliasSymbol !== undefined &&
+        type.aliasSymbol === checker.resolveName("Awaited", undefined, ts.SymbolFlags.Type, false)
+          ? type.aliasTypeArguments?.[0]
+          : undefined;
+      if (awaited !== undefined && awaited.flags & ts.TypeFlags.TypeParameter) {
+        const chosen = rules.getChosen(awaited);
+        return chosen === undefined || isThenable(chosen) ? ANY_TERM : getInner(awaited);
       }
       if (type.flags & ts.TypeFlags.Never) return getTerms("union", []);
       if (type.isUnion()) return getTerms("union", type.types);
@@ -3909,6 +3998,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           (part) => !isPrimitive(part) && checker.getPropertiesOfType(part).length > 0,
         );
         if (isBrand) brands.add(checker.typeToString(type));
+        for (const part of type.types) {
+          if (part.flags & ts.TypeFlags.TypeParameter) types.add(part);
+          const mapped = isMappedType(part) ? getMappedParameter(part) : undefined;
+          if (mapped !== undefined) types.add(mapped.parameter);
+        }
         return getTerms("all", primitives);
       }
       if (type.isStringLiteral()) {
@@ -3929,27 +4023,105 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return getTypeTermReference(`[kind |-> "array", element |-> ${getInner(elements[0])}]`);
       }
       if (isTypeReference(type) && isTupleTarget(type.target)) {
-        return type.target.elementFlags.every((flag) => flag === ts.ElementFlags.Required)
-          ? getTypeTermReference(
-              `[kind |-> "tuple", types |-> <<${elements.map(getInner).join(", ")}>>]`,
-            )
-          : getTypeTermReference(`[kind |-> "array", element |-> ${getTerms("union", elements)}]`);
+        const flags = type.target.elementFlags;
+        if (flags.every((flag) => flag === ts.ElementFlags.Required)) {
+          return getTypeTermReference(
+            `[kind |-> "tuple", types |-> <<${elements.map(getInner).join(", ")}>>]`,
+          );
+        }
+        const element = flags.includes(ts.ElementFlags.Variadic)
+          ? ANY_TERM
+          : getTerms("union", elements);
+        return getTypeTermReference(`[kind |-> "array", element |-> ${element}]`);
       }
-      const symbol = type.getSymbol();
-      if (
-        (symbol?.declarations ?? []).every(
-          (declaration) => declaration.getSourceFile().isDeclarationFile,
-        )
-      ) {
-        return getKindTerm(["object", "function", ...getPrimitiveKinds(type)]);
-      }
-      symbols.add(symbol);
-      if (hasOuterSymbol(outer, symbol)) return ANY_TERM;
       const properties = type
         .getProperties()
         .filter((property) => !property.name.startsWith("__@") && !property.name.startsWith("#"));
-      return getTypeTermReference(
-        `[kind |-> "object", keys |-> <<${properties.map((property) => `Str(${getUnitsOf(property.name)})`).join(", ")}>>, types |-> <<${properties.map((property) => getInner(checker.getTypeOfSymbol(property))).join(", ")}>>, primitives |-> ${getKindSet(getPrimitiveKinds(type))}]`,
+      const symbol = type.getSymbol();
+      const isMapped = isMappedType(type);
+      const typeDeclarations =
+        isMapped && properties.length > 0
+          ? properties.flatMap((property) => property.declarations ?? [])
+          : (symbol?.declarations ?? []);
+      const isDeclared =
+        (typeDeclarations.length > 0 || !isMapped) &&
+        typeDeclarations.every((declaration) => declaration.getSourceFile().isDeclarationFile);
+      const getObjectTerm = (
+        getPropertyTerm: (property: ts.Symbol) => string,
+        primitives: readonly string[],
+      ) => {
+        if (isDeclared) return getKindTerm(["object", "function", ...primitives]);
+        symbols.add(symbol);
+        return hasOuterSymbol(outer, symbol)
+          ? ANY_TERM
+          : getTypeTermReference(
+              `[kind |-> "object", keys |-> <<${properties.map((property) => `Str(${getUnitsOf(property.name)})`).join(", ")}>>, types |-> <<${properties.map(getPropertyTerm).join(", ")}>>, primitives |-> ${getKindSet(primitives)}]`,
+            );
+      };
+      const mapped = isMapped ? getMappedParameter(type) : undefined;
+      if (mapped !== undefined) {
+        types.add(mapped.parameter);
+        const chosen = rules.getChosen(mapped.parameter);
+        const bound = chosen ?? getConstraint(mapped.parameter);
+        if (bound === undefined) return ANY_TERM;
+        const isOpen = chosen === undefined;
+        const resolved = checker.getApparentType(type);
+        if (resolved !== type) return isOpen && mapped.isStripped ? ANY_TERM : getInner(resolved);
+        if (
+          mapped.isWhole &&
+          getUnionMembers(bound).every(
+            (member) => isPrimitive(member) && !(member.flags & ts.TypeFlags.NonPrimitive),
+          )
+        ) {
+          return getInner(bound);
+        }
+        if (!(bound.isIntersection() ? bound.types : [bound]).every(isObjectType)) return ANY_TERM;
+        const boundProperties = checker.getPropertiesOfType(bound);
+        const array = checker.resolveName("Array", undefined, ts.SymbolFlags.Type, false);
+        const others = [
+          ...primitiveTypes.map((primitive) => primitive.type),
+          ...(array === undefined ? [] : [checker.getDeclaredTypeOfSymbol(array)]),
+        ];
+        if (isOpen && others.some((other) => hasRequiredProperties(other, boundProperties))) {
+          return ANY_TERM;
+        }
+        return getObjectTerm(
+          (property) => {
+            const boundProperty = checker.getPropertyOfType(bound, property.name);
+            const isKept = boundProperty !== undefined && !isOptionalProperty(boundProperty);
+            if (isOpen && !isOptionalProperty(property) && !isKept) return ANY_TERM;
+            const propertyType = checker.getTypeOfSymbol(property);
+            const term = getInner(propertyType);
+            if (term !== ANY_TERM) return term;
+            const base = checker.getBaseConstraintOfType(propertyType) ?? propertyType;
+            return mapped.isStripped &&
+              !isOptionalProperty(property) &&
+              boundProperty !== undefined &&
+              !isKept &&
+              base.isUnion()
+              ? getTerms(
+                  "union",
+                  base.types.filter((member) => !(member.flags & ts.TypeFlags.Undefined)),
+                )
+              : getInner(base);
+          },
+          primitiveTypes.flatMap((primitive) =>
+            hasRequiredProperties(primitive.type, properties) &&
+            (properties.length === 0 ||
+              properties.some((property) =>
+                checker.getPropertyOfType(primitive.type, property.name),
+              ))
+              ? [primitive.kind]
+              : [],
+          ),
+        );
+      }
+      if (isMapped && type.constraintType !== undefined && hasOpenKeys(type.constraintType)) {
+        return ANY_TERM;
+      }
+      return getObjectTerm(
+        (property) => getInner(checker.getTypeOfSymbol(property)),
+        getPrimitiveKinds(type),
       );
     };
     const text = getText();
@@ -3960,26 +4132,34 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       symbols: [...symbols],
       isOuterSymbol: [...symbols].map((query) => hasOuterSymbol(outer, query)),
     };
-    typeTerms.set(type, [...(typeTerms.get(type) ?? []), typeTerm]);
+    rules.known.set(type, [...(rules.known.get(type) ?? []), typeTerm]);
     return typeTerm;
   };
-  const getReturnTerm = (definition: Exported) => {
+  const getReturnTerm = (definition: Exported, rules: TypeTermRules) => {
     const returned = getReturnType(definition);
     const written = definition.node.type ?? ts.getJSDocReturnType(definition.node);
     if (written === undefined || returned === undefined || !program.hasNullChecks) {
       return [];
     }
-    const inner = getTypeTerm(
+    const checked = getTypeTerm(
       isAwaited(definition.node) ? (checker.getAwaitedType(returned) ?? returned) : returned,
       [],
-    ).text;
+      rules,
+    );
+    const inner = checked.text;
     const term =
       inner === ANY_TERM || !isAwaited(definition.node)
         ? inner
         : getTypeTermReference(`[kind |-> "awaited", type |-> ${inner}]`);
-    return term === ANY_TERM
-      ? []
-      : [[definition.name, { term, written: written.getText().replace(/\s+/g, " ") }] as const];
+    const chosen = checked.types.flatMap((type) => {
+      const choice = type.flags & ts.TypeFlags.TypeParameter ? rules.getChosen(type) : undefined;
+      return choice === undefined
+        ? []
+        : [`${checker.typeToString(type)} = ${checker.typeToString(choice)}`];
+    });
+    if (term === ANY_TERM || (options.isTypeChecked === true && chosen.length === 0)) return [];
+    const shown = `${getWrittenText(written)}${chosen.length === 0 ? "" : ` for ${chosen.join(" and ")}`}`;
+    return [[definition.name, { term, written: shown }] as const];
   };
   const getWrittenText = (node: ts.TypeNode) => node.getText().replace(/\s+/g, " ");
   const getWrittenType = (type: ts.Type, node: ts.TypeNode, isOptional: boolean) => {
@@ -5339,16 +5519,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   }
   const isGuarded = next.some((step) => step.includes(GUARDED));
   const stateNames = variables.map((variable) => variable.name);
-  const returned = (options.isTypeChecked === true ? [] : called)
-    .filter((definition) => !components.has(definition) && !hooks.has(definition))
-    .flatMap(getReturnTerm);
-  const returnedNames = new Set(returned.map((entry) => entry[0]));
+  const returning = called.filter(
+    (definition) => !components.has(definition) && !hooks.has(definition),
+  );
+  const returned = returning.flatMap((definition) =>
+    getReturnTerm(definition, callSites.has(definition.name) ? openRules : chosenRules),
+  );
+  const openNames = new Set(
+    returning.flatMap((definition) =>
+      getReturnTerm(definition, openRules).map((entry) => entry[0]),
+    ),
+  );
   const comparedNames = new Set(sections.get("ASSUME"));
   const uncompared = called.filter((definition) => {
     const type = getReturnType(definition);
     if (
       type === undefined ||
-      !returnedNames.has(definition.name) ||
+      !openNames.has(definition.name) ||
       getTag(definition) !== undefined ||
       predicates.includes(`${definition.name} == TRUE`)
     ) {

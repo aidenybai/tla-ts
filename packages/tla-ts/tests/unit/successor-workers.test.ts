@@ -42,14 +42,11 @@ import {
   installWorkerValues,
 } from "../../src/typescript/spec/worker-values";
 import {
-  addLocalCost,
-  addOverheadCost,
   addTableObjects,
-  createExpansionCosts,
   createObjectTable,
   createSuccessorList,
   extendStringOrder,
-  getClaimLimit,
+  createHandoffPace,
   postPlainRecord,
   type WorkerMessage,
   type WorkerStart,
@@ -603,13 +600,6 @@ describe("the successors a worker keeps of a state it expands", () => {
   });
 });
 
-const getCosts = (local: number[], overhead: number[]) => {
-  const costs = createExpansionCosts();
-  for (const time of local) addLocalCost(costs, time);
-  for (const time of overhead) addOverheadCost(costs, time);
-  return costs;
-};
-
 describe("the strings a worker ranks once its search has started", () => {
   it("follow its own in the search's order, where its own are the search's first", () => {
     setStringOrder(["a", "b"]);
@@ -624,21 +614,56 @@ describe("the strings a worker ranks once its search has started", () => {
   });
 });
 
-describe("the states a search lets its workers claim", () => {
-  it("are the search's and the one after it until a worker has expanded a state", () => {
-    expect(getClaimLimit(getCosts([900, 1100], []), 10, 64, 10, 4)).toBe(12);
+describe("the states a search hands to its workers", () => {
+  const addStates = (
+    pace: ReturnType<typeof createHandoffPace>,
+    now: number,
+    states: [waited: number, expanded: number | undefined][],
+  ) => {
+    for (const state of states) pace.add(now, state[0], state[1]);
+  };
+
+  it("are none while fewer states wait than there are workers", () => {
+    const pace = createHandoffPace(2, 4);
+    expect([3, 4].map((waitingStates) => pace.isDue(0, waitingStates))).toEqual([false, true]);
   });
 
-  it("are a window while a worker's state costs it less than the search's own expansions", () => {
-    expect(getClaimLimit(getCosts([1000], Array(10).fill(200)), 10, 64, 10, 4)).toBe(74);
+  it("go on while the search waits for less time than the workers need", () => {
+    const pace = createHandoffPace(2, 4);
+    addStates(pace, 100, [
+      [1, 9],
+      [5, 9],
+      [5, 6],
+    ]);
+    expect(pace.isDue(100, 4)).toBe(true);
   });
 
-  it("are the search's and the one after it while a worker's state costs it more than the search's own expansions", () => {
-    expect(getClaimLimit(getCosts([300, 500, 700], [400, 800]), 10, 64, 10, 4)).toBe(12);
+  it("pause for 16 times as long as the search waited in a window that cost it more", () => {
+    const pace = createHandoffPace(2, 4);
+    addStates(pace, 100, [
+      [1, 9],
+      [6, 9],
+      [4, undefined],
+    ]);
+    expect([259, 260].map((now) => pace.isDue(now, 4))).toEqual([false, true]);
   });
 
-  it("are none while fewer states wait than there are workers, however cheap a worker's state is", () => {
-    expect(getClaimLimit(getCosts([1000], Array(10).fill(200)), 10, 64, 3, 4)).toBe(10);
+  it("are measured from a worker's first answer, a window at a time", () => {
+    const pace = createHandoffPace(2, 4);
+    addStates(pace, 100, [
+      [50, undefined],
+      [50, undefined],
+      [50, 1],
+      [9, 1],
+    ]);
+    expect(pace.isDue(100, 4)).toBe(true);
+    addStates(pace, 100, [[1, 1]]);
+    expect(pace.isDue(100, 4)).toBe(false);
+    addStates(pace, 300, [
+      [1, 9],
+      [1, 9],
+    ]);
+    expect(pace.isDue(300, 4)).toBe(true);
   });
 });
 
@@ -1407,6 +1432,26 @@ export const isBelowCorner = () => x + y < 2 * size;
 
   it("stop at a value a worker reads and wasn't sent, and post its name to the search", async () => {
     expect((await expandGridState(true, getReachWithout(DROPPED))).withheld).toBe(DROPPED);
+  });
+
+  it("start with the check's heap budget", async () => {
+    const budgets: (number | undefined)[] = [];
+    await check({
+      source: "---- MODULE Still ----\nVARIABLE x\nInit == x \\in {0, 1, 2}\nNext == x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      getWorkerProgram: encodeWorkerModules([]),
+      workers: 2,
+      maxSetSize: INTERPRETED_SET_SIZE,
+      maxHeapObjects: 1200,
+      successorWorkers: {
+        launch: (start) => {
+          budgets.push(start.settings.maxHeapObjects);
+          return undefined;
+        },
+        encodeValues: successorWorkerLauncher.encodeValues,
+      },
+    });
+    expect(budgets).toEqual([1200]);
   });
 
   it("fail the check with the name of a value one of them read and wasn't sent, before TLC reports a failure", async () => {
