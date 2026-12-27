@@ -215,6 +215,7 @@ interface Code {
   symValue?: Value;
   isNormal?: boolean;
   isBool?: boolean;
+  isSuspension?: boolean;
 }
 
 interface Local {
@@ -583,9 +584,6 @@ export const getIteratedResult = (iterated: NIterated) =>
   iterated.completion === undefined ? iterated.value : abrupt(iterated.completion);
 
 const fromIteratedCompletion = (completion: NCompletion, iteratorRecord: Value) => {
-  if (completion.type === "suspend") {
-    throw new TlaStepEngineFallback("a suspension of an iteration");
-  }
   if (completion.type !== "normal") return new NIterated(undefined, completion, iteratorRecord);
   if (!isEmptyModel(completion.target)) {
     throw new TlaStepEngineFallback("a normal completion with a target");
@@ -669,6 +667,9 @@ const callCrossing = (program: Program, key: string, reps: Rep[], args: Slot[]) 
       case "iterated": {
         if (state === undefined) throw new TlaStepEngineFallback("a crossing without a state");
         const iterated = getIterated(argument);
+        if (iterated.completion?.type === "suspend") {
+          return toResultRecord(state, iterated.completion);
+        }
         return createRecord([
           ["s", state],
           [
@@ -713,6 +714,13 @@ export const crossResult = (
 
 const crossIterated = (program: Program, key: string, reps: Rep[], args: Slot[]) => {
   const out = callCrossing(program, key, reps, args);
+  if (typeof out === "object" && out.kind === "Function" && out.domain.length === 2) {
+    const completion = completionFromTla(getFieldOf(out, FIELDS.c));
+    if (completion.type === "suspend") {
+      registers.nativeHeap.rebase(getFieldOf(out, FIELDS.s));
+      return toSuspendedIteration(abrupt(completion));
+    }
+  }
   if (typeof out !== "object" || out.kind !== "Function" || out.domain.length !== 3) {
     throw new TlaStepEngineFallback(`an iterated result of ${key} with other fields`);
   }
@@ -1016,6 +1024,11 @@ const readResult = (result: Slot, comp: Slot) => {
 
 const isSuspended = (result: Slot, comp: Slot) =>
   result === ABRUPT && toCompletion(comp).type === "suspend";
+
+const toSuspendedIteration = (_result: Slot) =>
+  new NIterated(undefined, registers.nativeHeap.completion, registers.constants.empty);
+
+const isIteratedSuspended = (iterated: NIterated) => iterated.completion?.type === "suspend";
 
 const readCompletion = (result: Slot, comp: Slot) =>
   completionToTla(getResultCompletion(result, comp));
@@ -1432,6 +1445,7 @@ const compileTruth = (unit: Unit, scope: Map<string, Local>, expression: Express
     }
     if (name === "IsSuspended" && args.length === 1) {
       const suspendable = compileExpression(unit, scope, args[0]);
+      if (suspendable.rep === "iterated") return `H.ii(${suspendable.js})`;
       if (suspendable.rep !== "result" || !isLocal(args[0])) return "false";
       const local = scope.get(getLocalName(args[0]));
       if (local === undefined || local.rep !== "result" || local.isNormal === true) return "false";
@@ -2484,8 +2498,13 @@ const compileTopBody = (
   return { rep: tail.rep, statements, js: codeJs(unit, tail) };
 };
 
+const SUSPENSION_KEY = "Pass@ESRuntime";
+
 const joinBranches = (unit: Unit, left: Code, right: Code): [Rep, string, string] => {
   if (left.rep === right.rep) return [left.rep, codeJs(unit, left), codeJs(unit, right)];
+  if (left.isSuspension === true && right.rep === "iterated") {
+    return ["iterated", `H.si(${left.js})`, codeJs(unit, right)];
+  }
   if ((left.rep === "n" || left.rep === "raw") && (right.rep === "n" || right.rep === "raw")) {
     return ["n", convert(unit, left, "n"), convert(unit, right, "n")];
   }
@@ -3452,7 +3471,11 @@ const compileApply = (
     ) {
       nextVersion(unit);
     }
-    return { rep: directPort.ret, js: `${addReference(unit, directPort.run)}(${argsJs})` };
+    return {
+      rep: directPort.ret,
+      js: `${addReference(unit, directPort.run)}(${argsJs})`,
+      isSuspension: key === SUSPENSION_KEY,
+    };
   }
   const lastChar = key.charCodeAt(key.length - 1);
   if (lastChar === 101) {
@@ -4636,6 +4659,8 @@ export const HELPERS = {
   rr: readResult,
   rk: readCompletion,
   is: isSuspended,
+  ii: isIteratedSuspended,
+  si: toSuspendedIteration,
   rv: readVal,
   rf: fastRestoreFrame,
   lv: fastLocalValue,
@@ -6058,6 +6083,7 @@ const compileStoredTruth = (sc: StoredCompilerState, unit: Unit, node: number): 
     if (op === SC_OP_IS_SUSPENDED && count === 1) {
       const argument = code.operands[first];
       const suspendable = compileStoredExpression(sc, unit, argument);
+      if (suspendable.rep === "iterated") return `H.ii(${suspendable.js})`;
       if (suspendable.rep !== "result" || !isStoredLocal(sc, argument)) return "false";
       const id = code.names[argument];
       if (sc.localRep[id] !== SC_REP_RESULT || (sc.localFlags[id] & 2) !== 0) return "false";
@@ -8434,7 +8460,11 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
       ) {
         nextVersion(unit);
       }
-      return { rep: port.ret, js: `${addReference(unit, port.run)}(${argsJs})` };
+      return {
+        rep: port.ret,
+        js: `${addReference(unit, port.run)}(${argsJs})`,
+        isSuspension: resolveStoredKey(sc, textId) === SUSPENSION_KEY,
+      };
     }
     case SC_OP_PROG: {
       const key = resolveStoredKey(sc, textId);
@@ -8819,7 +8849,11 @@ const compileStoredApply = (sc: StoredCompilerState, unit: Unit, node: number): 
     ) {
       nextVersion(unit);
     }
-    return { rep: directPort.ret, js: `${addReference(unit, directPort.run)}(${argsJs})` };
+    return {
+      rep: directPort.ret,
+      js: `${addReference(unit, directPort.run)}(${argsJs})`,
+      isSuspension: key === SUSPENSION_KEY,
+    };
   }
   return compileStoredCrossing(sc, unit, node, key);
 };

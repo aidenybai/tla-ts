@@ -5324,7 +5324,8 @@ async function* counts() {
 function* pairs(): Generator<string, void, string> {
   const { [yield "key"]: first = yield "default" } = { other: "none" } as Record<string, string>;
   const [head = yield "head", ...rest] = [undefined, first] as string[];
-  log.push([head, rest.join()].join("-"));
+  const [, second = yield "second", ...others] = ["one", "two", "three"];
+  log.push([head, rest.join(), second, others.join()].join("-"));
 }
 const run = async () => {
   for (const item of [1, 2]) log.push("of" + (await later(item)));
@@ -5368,7 +5369,7 @@ export const step = (_n: 0) => {
 
   it("agrees with Node and JS.tla", async () => {
     expect(node).toContain(
-      "first-given of1 of2 left3 right3 turn0 turn2 count0 count1 closed closed",
+      "first-given-two-three of1 of2 left3 right3 turn0 turn2 count0 count1 closed closed",
     );
     const native = await checkModel(getSource(node), "differential");
     expect(native.message ?? "").toBe("");
@@ -5378,7 +5379,7 @@ export const step = (_n: 0) => {
 
   it("stops where JS.tla stops on another result", async () => {
     const native = await checkModel(getSource(""), "differential");
-    expect(native.message).toContain("wrong: first-given");
+    expect(native.message).toContain("wrong: first-given-two-three");
   });
 });
 

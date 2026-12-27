@@ -16,7 +16,6 @@ import {
   compareValues,
   createChangedFunction,
   createFunction,
-  createModelValue,
   createRecord,
   createSet,
   createSortedFunction,
@@ -2662,9 +2661,7 @@ const createSuspendedChanges = (
   const loopChanges = { it: renameIterator };
   const switchChanges = { input: renameMaybe };
   const resourceChanges = { value: renameMaybe, method: renameMaybe };
-  const empty = createModelValue("Empty");
   const resultChanges = {
-    s: () => empty,
     c: (completion: Value) => except(completion, valueChanges),
   };
   const renameReference = (reference: Value) =>
@@ -2673,19 +2670,15 @@ const createSuspendedChanges = (
       : except(reference, referenceChanges);
   const referenceValueChanges = { value: renameReference };
   const bindingChanges = {
-    s: () => empty,
     c: (completion: Value) => except(completion, referenceValueChanges),
   };
-  const indexChanges = { s: () => empty };
   const listValueChanges = { value: renameValues };
   const listChanges = {
-    s: () => empty,
     c: (completion: Value) => except(completion, listValueChanges),
   };
   const calleeFieldChanges = { f: renameMaybe, this: renameMaybe };
   const calleeValueChanges = { value: (callee: Value) => except(callee, calleeFieldChanges) };
   const calleeChanges = {
-    s: () => empty,
     c: (completion: Value) => except(completion, calleeValueChanges),
   };
   const renameArg = (kind: FrameArg, value: Value) => {
@@ -2714,14 +2707,13 @@ const createSuspendedChanges = (
         return except(value, resultChanges);
       case "binding":
         return except(value, bindingChanges);
-      case "index":
-        return except(value, indexChanges);
       case "list":
         return except(value, listChanges);
       case "callee":
         return except(value, calleeChanges);
       case "state":
       case "class":
+      case "index":
       case "plain":
       case "node":
         return value;

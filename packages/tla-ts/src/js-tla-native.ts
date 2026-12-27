@@ -107,6 +107,9 @@ const getType = (value: Value | undefined) => {
 const getList = (value: Value | undefined) =>
   value !== undefined && hasEnumerableDomain(value) ? getSequenceElements(value) : undefined;
 
+const getStoredList = (value: Value | undefined) =>
+  isFunctionValue(value) ? getSequenceElements(value) : undefined;
+
 interface Shapes {
   number: Shape;
   value: Shape;
@@ -1450,14 +1453,14 @@ const getConstant = (context: Context | undefined, name: string) =>
   context?.environment.constants.get(`${name}@ESRuntime`);
 
 const getPageEntry = (page: Value | undefined, slot: number) => {
-  if (page === undefined || !isCanonicalPage(page)) return getList(page)?.[slot];
+  if (page === undefined || !isCanonicalPage(page)) return getStoredList(page)?.[slot];
   return slot < page.records.length ? getPageRecord(page, slot) : undefined;
 };
 
 const getHeapEntry = (pages: Value | undefined, index: Value) =>
   typeof index === "number" && Number.isInteger(index) && index >= 1
     ? getPageEntry(
-        getList(pages)?.[Math.floor((index - 1) / HEAP_PAGE_SIZE)],
+        getStoredList(pages)?.[Math.floor((index - 1) / HEAP_PAGE_SIZE)],
         (index - 1) % HEAP_PAGE_SIZE,
       )
     : undefined;

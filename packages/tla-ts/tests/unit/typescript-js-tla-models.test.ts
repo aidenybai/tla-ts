@@ -694,8 +694,8 @@ describe("checks a module's exported functions as a model on JS.tla", () => {
 
     it("fails where the rename skips the environment of a binding that a call waits to initialize", async () => {
       const result = await checkModel(bindingSource, "spec.ts", "compared", [
-        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> [a EXCEPT !.s = Empty, !.c.value = PlainRenameReference(@, number, r)]`,
-        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> [a EXCEPT !.s = Empty]`,
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> [a EXCEPT !.c.value = PlainRenameReference(@, number, r)]`,
+        `[] kind = ${FRAME_ARG_KINDS.indexOf("binding")} -> a`,
       ]);
       expect(result.message).toContain("the native canonical form differs");
     });
@@ -1449,7 +1449,6 @@ console.log(JSON.stringify([value, seen]));`),
     );
 
     it.each([
-      ["index", getArm("index", "[a EXCEPT !.s = Empty]"), getArm("index", "a"), statements.spread],
       [
         "list",
         "!.c.value = PlainRenameValues(@, number, r)]",
@@ -1512,9 +1511,8 @@ console.log(JSON.stringify([value, seen]));`),
       expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
     });
 
-    it("merges the states that differ only in the state a paused statement list left behind", async () => {
-      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 8, 14]);
-      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
+    it("keeps no state that a paused statement list left behind", async () => {
+      expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 6, 11]);
     });
   });
 

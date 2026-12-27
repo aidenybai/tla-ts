@@ -630,7 +630,7 @@ const inferExpressionKind = (
         ? INTRINSIC_KINDS.get(getShortName(operator))
         : undefined;
       if (intrinsic !== undefined) return intrinsic;
-      if (isStop(expression)) return undefined;
+      if (isStop(expression) || operator === "Pass@ESRuntime") return undefined;
       const args = expression.args;
       const known: Kind[] = [];
       for (let index = 0; index < args.length; index++) {

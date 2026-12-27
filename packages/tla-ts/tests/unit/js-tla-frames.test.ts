@@ -46,9 +46,9 @@ describe("the types of the arguments of JS.tla's frames", () => {
     expect(getArms("ArgRefs").toSorted()).toEqual(getKindsBut(["plain", "node"]).toSorted());
   });
 
-  it("renumbers every type of argument that the walk keeps", () => {
+  it("renumbers every type of argument that holds an object or an environment", () => {
     expect(getArms("RenameArg").toSorted()).toEqual(
-      getKindsBut(["plain", "node", "state", "class"]).toSorted(),
+      getKindsBut(["plain", "node", "state", "class", "index"]).toSorted(),
     );
   });
 });
