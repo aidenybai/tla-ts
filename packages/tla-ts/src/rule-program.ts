@@ -543,6 +543,44 @@ const searchBits = (code: number[], offset: number) => {
   code[offset] = isEqual ? Operation.FindEqualItem : Operation.FindOtherItem;
 };
 
+const MAXIMUM_ITEM_TESTS = 8;
+
+const IS_ITEM_TEST = new Uint8Array(128);
+for (const operation of [
+  Operation.LoadArray,
+  Operation.LoadTagged,
+  Operation.LoadTableItem,
+  Operation.JumpLess,
+  Operation.JumpDifferentArray,
+]) {
+  IS_ITEM_TEST[operation] = 1;
+}
+
+const moveBox = (code: number[], next: number, isTarget: Uint8Array) => {
+  const start = code[next + 5];
+  const last = Math.min(next, start + MAXIMUM_ITEM_TESTS * OP_STRIDE);
+  for (let offset = start; offset < last; offset += OP_STRIDE) {
+    if (offset !== start && isTarget[offset] === 1) return;
+    if (code[offset] === Operation.Box) {
+      if (code[offset + 3] === ItemKind.Array) return;
+      for (let test = start; test < offset; test += OP_STRIDE) {
+        const isWritten = code[test] === Operation.LoadTableItem;
+        if (isWritten && code[test + 1] === code[offset + 2]) return;
+      }
+      const box = code.slice(offset, offset + OP_STRIDE);
+      code.copyWithin(start + OP_STRIDE, start, offset);
+      for (let field = 0; field < OP_STRIDE; field++) code[start + field] = box[field];
+      return;
+    }
+    if (IS_ITEM_TEST[code[offset]] === 0) return;
+  }
+};
+
+const getListStart = (code: number[], next: number) => {
+  const start = code[next + 5];
+  return code[start] === Operation.Box ? start + OP_STRIDE : start;
+};
+
 const hasSecondTest = (code: number[], start: number, next: number, firstValue: number) => {
   const less = start + OP_STRIDE;
   const load = less + OP_STRIDE;
@@ -559,7 +597,7 @@ const hasSecondTest = (code: number[], start: number, next: number, firstValue: 
   const item = code[start + 2];
   const place = code[start + 1];
   const value = code[load + 1];
-  if (item !== code[code[next + 5] + 1] || item !== code[load + 2]) return false;
+  if (item !== code[getListStart(code, next) + 1] || item !== code[load + 2]) return false;
   if (code[less + 1] !== place || [value, list, item].includes(firstValue)) return false;
   for (const register of [code[start + 3], code[less + 2], code[load + 3]]) {
     if (register === index || register === length || register === place) return false;
@@ -573,7 +611,7 @@ const searchItems = (code: number[], next: number) => {
   const index = code[next + 1];
   const length = code[next + 2];
   const list = code[next + 4];
-  const start = code[next + 5];
+  const start = getListStart(code, next);
   const test = start + OP_STRIDE;
   const item = code[start + 1];
   const isLoaded =
@@ -617,8 +655,14 @@ const testLoopsLast = (code: number[]) => {
     code[offset] = operation % 2 === 1 ? operation + 1 : operation - 1;
     code[offset + 5] = start + OP_STRIDE;
   }
+  const isTarget = new Uint8Array(code.length + OP_STRIDE);
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-    if (code[offset] === Operation.NextItem) searchItems(code, offset);
+    if (hasTarget(code[offset])) isTarget[code[offset + 5]] = 1;
+  }
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    if (code[offset] !== Operation.NextItem) continue;
+    moveBox(code, offset, isTarget);
+    searchItems(code, offset);
   }
   return code;
 };

@@ -460,9 +460,12 @@ describe("rule engine", () => {
     }
   });
 
-  it("searches records by two fields as the generated code does", () => {
-    const source = `const r = []; for (let i = 0, a = state[0], q; i < a.length && ((q = a[i]), true); i++) {
-      if (q[D[0][q[0]]] === 20 && (D[1][q[0]] >= 0 ? q[D[1][q[0]]] : H.deopt()) === 7) r.push(q); }
+  it.each([
+    ["a constant", "", "7"],
+    ["a variable", "for (let k = 6; k < 9; k++)", "k"],
+  ])("searches records by two fields for %s as the generated code does", (_name, loop, wanted) => {
+    const source = `const r = []; ${loop} { for (let i = 0, a = state[0], q; i < a.length && ((q = a[i]), true); i++) {
+      if (q[D[0][q[0]]] === 20 && (D[1][q[0]] >= 0 ? q[D[1][q[0]]] : H.deopt()) === ${wanted}) r.push(q); } }
       emit([r], false);`;
     const constants = { H: HELPERS, D: [Int32Array.of(1, 1, 2), Int32Array.of(2, 3, -1)] };
     const record = { kind: "array" as const, item: MIXED, fields: [{ kind: "word" as const }] };

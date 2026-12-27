@@ -1,0 +1,80 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vite-plus/test";
+
+const CLI = join(import.meta.dirname, "../../dist/cli.js");
+const DIRECTORY = mkdtempSync(join(tmpdir(), "tla-ts-state-key-"));
+
+const getSpec = (init: string, next: string) =>
+  `---- MODULE M ----
+EXTENDS Integers, FiniteSets, Sequences, TLC
+CONSTANTS a, b, c, u, w
+VARIABLES x, n
+P == {a, b, c}
+V == {u, w}
+Sym == Permutations(P) \\cup Permutations(V)
+View == <<n, IF n > 2 THEN {} ELSE x>>
+Init == n = 0 /\\ x = ${init}
+Next == n < 4 /\\ n' = n + 1 /\\ ${next}
+====`;
+
+const CASES: [string, string, string, number][] = [
+  ["a model value", "a", "x' \\in P", 5],
+  [
+    "functions of model values",
+    "[p \\in P |-> 0]",
+    "\\E p \\in P: x' = [x EXCEPT ![p] = @ + n]",
+    10,
+  ],
+  ["sets of model values", "{}", "\\E p \\in P: x' = x \\cup {p}", 10],
+  ["sequences", "<<>>", "\\E p \\in P \\cup V: x' = Append(x, p)", 112],
+  [
+    "records of several shapes",
+    "{}",
+    '\\/ \\E p \\in P: x\' = x \\cup {[type |-> "one", from |-> p, at |-> n]} \\/ \\E v \\in V: x\' = x \\cup {[type |-> "two", val |-> v]}',
+    96,
+  ],
+  [
+    "numbers or model values",
+    "[p \\in P |-> 0]",
+    "\\E p \\in P, v \\in V \\cup {n}: x' = [x EXCEPT ![p] = v]",
+    43,
+  ],
+  ["maps", "<<>>", "\\E p \\in P: \\E v \\in V: x' = (p :> v) @@ x", 15],
+];
+
+const run = (isRuled: boolean, setting: string) => {
+  writeFileSync(
+    join(DIRECTORY, "M.cfg"),
+    `INIT Init\nNEXT Next\nCONSTANTS a = a b = b c = c u = u w = w\nCHECK_DEADLOCK FALSE\n${setting}\n`,
+  );
+  const result = spawnSync(
+    process.execPath,
+    [CLI, "-workers", "1", "-fp", "0", "-seed", "1", "-noTE", "M.tla"],
+    {
+      cwd: DIRECTORY,
+      encoding: "utf8",
+      env: { ...process.env, TLA_TS_RULES: isRuled ? "1" : "0" },
+    },
+  );
+  return [result.status, /(\d+) distinct states found, 0 states/.exec(result.stdout)?.[1]];
+};
+
+afterAll(() => {
+  rmSync(DIRECTORY, { recursive: true });
+});
+
+describe("the key of a state", () => {
+  it.each(CASES)("is the same for the images of %s", (_name, init, next, states) => {
+    writeFileSync(join(DIRECTORY, "M.tla"), getSpec(init, next));
+    expect([run(true, "SYMMETRY Sym"), run(false, "SYMMETRY Sym")]).toEqual([
+      [0, String(states)],
+      [0, String(states)],
+    ]);
+    const viewed = run(false, "VIEW View");
+    expect(viewed[0]).toBe(0);
+    expect(run(true, "VIEW View")).toEqual(viewed);
+  });
+});
