@@ -12599,29 +12599,12 @@ export const createNativePorts = (program: Program): NativePorts => {
     // Inspect prefix & root targets BEFORE loading 66-75 library modules so cache hits skip innerLoad completely!
     let rmPrefixKey: string | undefined;
     let isFullPrefix = false;
-    {
-      const envDefs = program.context.environment.definitions as Map<string, unknown> & {
-        forEachOwnAndLayers?: (
-          visitDef: (def: unknown) => void,
-          visitLayer: (defs: readonly unknown[], deleted: ReadonlySet<string> | undefined) => void,
-        ) => void;
-      };
-      if (envDefs.forEachOwnAndLayers !== undefined) {
-        envDefs.forEachOwnAndLayers(
-          () => {},
-          (layerDefs) => {
-            if (rmPrefixKey !== undefined) return;
-            const meta = getLazyDefinitionList(layerDefs as never);
-            const stored = meta?.lazyBodies.stored;
-            const pk = stored?.prefixKey;
-            if (pk !== undefined && stored !== undefined) {
-              rmPrefixKey = pk;
-              const prefDefs = stored.prefixTreeCount ?? 0;
-              isFullPrefix = prefDefs > 100;
-            }
-          },
-        );
-      }
+    for (const layer of program.context.environment.definitions.layers) {
+      const stored = getLazyDefinitionList(layer.definitions)?.lazyBodies.stored;
+      if (stored?.prefixKey === undefined) continue;
+      rmPrefixKey = stored.prefixKey;
+      isFullPrefix = (stored.prefixTreeCount ?? 0) > 100;
+      break;
     }
 
     const rootMod0 = mods[0];
