@@ -6844,6 +6844,20 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       expect((await checkScript(getSource("sent!"))).message).toContain(THREW);
     });
 
+    it("runs a method that the script reaches by the start of its name", async () => {
+      const getSource = (expected: string) => `
+        const checks = {
+          run(name: string) { return (this as any)["test_" + name]() + (this as any)[\`is\${name}\`](); },
+          test_Size() { return "sized"; },
+          isSize() { return "!"; },
+        };
+        const result = checks.run("Size");
+        if (result !== "${expected}") throw new Error(result);
+      `;
+      expect((await checkScript(getSource("sized!"))).message).toBeUndefined();
+      expect((await checkScript(getSource("sized"))).message).toContain(THREW);
+    });
+
     it("stops where the script reaches it by a name it makes", async () => {
       expect(
         (await checkScript('function unused() { return 1; } (globalThis as any)["un" + "used"]();'))

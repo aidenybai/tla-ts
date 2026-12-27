@@ -169,6 +169,8 @@ const {
   isSpreadElement,
   isStatement,
   isStringLiteral,
+  isStringLiteralLike,
+  isTemplateHead,
   isSwitchStatement,
   isTaggedTemplateExpression,
   isThrowStatement,
@@ -186,9 +188,6 @@ const SK = ts.SyntaxKind;
 const NF = ts.NodeFlags;
 const forEachChild = ts.forEachChild;
 const SK_IDENTIFIER = SK.Identifier;
-const SK_PRIVATE_IDENTIFIER = SK.PrivateIdentifier;
-const SK_STRING_LITERAL = SK.StringLiteral;
-const SK_NO_SUBSTITUTION_TEMPLATE_LITERAL = SK.NoSubstitutionTemplateLiteral;
 const SK_THIS_KEYWORD = SK.ThisKeyword;
 const SK_SUPER_KEYWORD = SK.SuperKeyword;
 const SK_LAST_TOKEN = SK.LastToken;
@@ -1565,6 +1564,8 @@ const computeTopologicalBlitOrder = (
   return { order: out, heaviestLibConeEnd };
 };
 
+const getJoinKey = (prefix: string) => `${prefix}+`;
+
 export const specialize = (
   files: readonly ProgramFile[],
   moduleKeys: readonly string[],
@@ -1586,6 +1587,14 @@ export const specialize = (
   const getOccurrences = (name: string): number =>
     (baseOccurrences === undefined ? 0 : (baseOccurrences.get(name) ?? 0)) +
     (occurrences.get(name) ?? 0);
+  const isJoinedName = (name: string): boolean => {
+    for (let end = 1; end < name.length; end++) {
+      if (getOccurrences(getJoinKey(name.slice(0, end))) > 0) return true;
+    }
+    return false;
+  };
+  const isNamedOnce = (key: string): boolean =>
+    getOccurrences(key) <= 1 && !internalKeys.has(key) && !isJoinedName(key);
   const hasDeclaredName = (name: string): boolean =>
     (baseDeclaredNames !== undefined && baseDeclaredNames.has(name)) || declaredNames.has(name);
   const hasNonEntryDeclaredName = (name: string): boolean =>
@@ -1906,13 +1915,26 @@ export const specialize = (
         }
         return;
       }
-      if (
-        kind === SK_PRIVATE_IDENTIFIER ||
-        kind === SK_STRING_LITERAL ||
-        kind === SK_NO_SUBSTITUTION_TEMPLATE_LITERAL
-      ) {
-        const id = internName((node as ts.StringLiteralLike | ts.PrivateIdentifier).text);
-        localOcc[id] += 1;
+      if (isPrivateIdentifier(node)) {
+        localOcc[internName(node.text)] += 1;
+        return;
+      }
+      if (isStringLiteralLike(node)) {
+        localOcc[internName(node.text)] += 1;
+        const parent = node.parent;
+        if (
+          parent !== undefined &&
+          isBinaryExpression(parent) &&
+          parent.left === node &&
+          parent.operatorToken.kind === SK.PlusToken &&
+          !isStringLiteralLike(parent.right)
+        ) {
+          localOcc[internName(getJoinKey(node.text))] += 1;
+        }
+        return;
+      }
+      if (isTemplateHead(node)) {
+        localOcc[internName(getJoinKey(node.text))] += 1;
         return;
       }
       if (kind === SK_THIS_KEYWORD || kind === SK_SUPER_KEYWORD) {
@@ -2144,12 +2166,12 @@ export const specialize = (
     }
     for (let i = 0; i < unit.checkedOccSingle.length; i++) {
       const key = unit.checkedOccSingle[i];
-      if (getOccurrences(key) > 1 || internalKeys.has(key)) return false;
+      if (!isNamedOnce(key)) return false;
     }
     if (strictCodeTrees) {
       for (let i = 0; i < unit.checkedOccMulti.length; i++) {
         const key = unit.checkedOccMulti[i];
-        if (getOccurrences(key) <= 1 && !internalKeys.has(key)) return false;
+        if (isNamedOnce(key)) return false;
       }
     }
     return true;
@@ -4915,8 +4937,7 @@ export const specialize = (
     const key = getFunctionKey(node, escapingView, activeRecorder?.recordEscaping);
     const isUnnamed =
       key !== undefined &&
-      getOccurrences(key) <= 1 &&
-      !internalKeys.has(key) &&
+      isNamedOnce(key) &&
       !(options.isPage && getOccurrences("WebAssembly") > 0);
     if (key !== undefined && activeRecorder !== undefined) {
       activeRecorder.recordOccurrence(key, isUnnamed);
