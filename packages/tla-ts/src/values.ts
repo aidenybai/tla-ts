@@ -5,7 +5,7 @@ import {
   TlaEvaluationError,
   TlaFeatureUnsupportedError,
   TlaModuleError,
-  TlaOutOfMemoryError,
+  TlaArrayLimitError,
   TlaSequenceLimitError,
   TlaSetBoundError,
   TlaStoppedAttemptError,
@@ -591,7 +591,9 @@ export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
 export const MAXIMUM_JAVA_ARRAY_LENGTH = 2 ** 31 - 3;
 
 const createAllocationError = (size: number) =>
-  new TlaOutOfMemoryError(
+  new TlaArrayLimitError(
+    size,
+    MAXIMUM_ARRAY_LENGTH,
     size > MAXIMUM_JAVA_ARRAY_LENGTH ? "Requested array size exceeds VM limit" : "Java heap space",
   );
 
@@ -4588,7 +4590,9 @@ export const PLAIN_VALUE_REVIVER: GraphReviver = {
 };
 
 export const getIntervalElements = (value: IntervalValue): Value[] => {
-  if (getCardinality(value) > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
+  if (getCardinality(value) > MAXIMUM_ARRAY_LENGTH) {
+    throw new TlaArrayLimitError(getCardinality(value), MAXIMUM_ARRAY_LENGTH);
+  }
   if (value.low === 1 && value.high >= 1) return getIntervalDomain(value.high);
   const elements: number[] = [];
   for (let element = value.low; element <= value.high; element++) elements.push(element);
@@ -4898,7 +4902,7 @@ const getCartesianProduct = <Element>(
     setTrace.sets?.pop();
     throw new TlaSetBoundError(getSetBoundMessage());
   }
-  if (total > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
+  if (total > MAXIMUM_ARRAY_LENGTH) throw new TlaArrayLimitError(total, MAXIMUM_ARRAY_LENGTH);
   // eslint-disable-next-line unicorn/no-new-array
   const elements = new Array<Element>(total);
   if (total === 0) return elements;
@@ -5695,7 +5699,9 @@ const enumerateSet = (
         throw createAttemptError(describeOverflow, value);
       }
       const base = getSubsetBase(value);
-      if (2 ** base.length > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
+      if (2 ** base.length > MAXIMUM_ARRAY_LENGTH) {
+        throw new TlaArrayLimitError(2 ** base.length, MAXIMUM_ARRAY_LENGTH);
+      }
       return getSortedSubsets(base, 0, base.length, value.cost?.node);
     }
     case "KSubset": {

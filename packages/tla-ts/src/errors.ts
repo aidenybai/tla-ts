@@ -179,6 +179,16 @@ export class TlaOutOfMemoryError extends TlaError {
   }
 }
 
+export class TlaArrayLimitError extends TlaOutOfMemoryError {
+  constructor(
+    readonly length: number,
+    readonly most: number,
+    message?: "Java heap space" | "Requested array size exceeds VM limit",
+  ) {
+    super(message);
+  }
+}
+
 export const isVirtualMachineError = (error: unknown) =>
   isStackOverflow(error) || error instanceof TlaOutOfMemoryError;
 
@@ -246,7 +256,9 @@ export class TlaEndlessLoopError extends TlaError {
 
 export class TlaSequenceLimitError extends TlaError {
   constructor(length: number, most: number) {
-    super(`tla-ts can't hold a sequence of ${length} elements, which holds at most ${most}`);
+    super(
+      `tla-ts can't hold a sequence of ${length === Infinity ? "more than 1e308" : length} elements, which holds at most ${most}`,
+    );
     this.name = "TlaSequenceLimitError";
   }
 }
@@ -293,6 +305,29 @@ export class TlaHeadedError extends TlaEvaluationError {
     this.inner = inner;
   }
 }
+
+export class TlaJavaLimitError extends TlaEvaluationError {
+  constructor(
+    message: string,
+    readonly limit: TlaArrayLimitError,
+  ) {
+    super(message);
+  }
+}
+
+export const findArrayLimit = (error: unknown): TlaArrayLimitError | undefined => {
+  if (error instanceof TlaArrayLimitError) return error;
+  if (error instanceof TlaJavaLimitError) return error.limit;
+  return error instanceof TlaHeadedError ? findArrayLimit(error.inner) : undefined;
+};
+
+export const toProgramError = <Caught>(
+  error: Caught,
+  runtimeModules: ReadonlySet<string>,
+): Caught | TlaSequenceLimitError => {
+  const limit = runtimeModules.size === 0 ? undefined : findArrayLimit(error);
+  return limit === undefined ? error : new TlaSequenceLimitError(limit.length, limit.most);
+};
 
 export class TlaBoundValueError extends TlaEvaluationError {}
 
