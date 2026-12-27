@@ -22,9 +22,11 @@ import {
   isCartesianProduct,
   isChargedEmpty,
   isOverriddenSet,
+  type IntervalValue,
   isTlcEnumerable,
   type KSubsetValue,
   markSortedSet,
+  MAXIMUM_ARRAY_LENGTH,
   MAXIMUM_INTEGER,
   normalizeShallowly,
   setCostModel,
@@ -291,17 +293,31 @@ const getLargeSubsetIndices = (count: number, size: bigint, random: JavaRandom) 
   });
 };
 
-const getProductElements = (lists: Value[][], index: bigint) =>
-  lists.reduceRight<{ remaining: bigint; elements: Value[] }>(
-    (current, list) => ({
-      remaining: current.remaining / BigInt(list.length),
-      elements: [list[Number(current.remaining % BigInt(list.length))], ...current.elements],
-    }),
-    { remaining: index, elements: [] },
-  ).elements;
+type Factor = Value[] | IntervalValue;
+
+const openFactor = (set: Value): Factor =>
+  typeof set === "object" && set.kind === "Interval" && set.high - set.low < MAXIMUM_ARRAY_LENGTH
+    ? set
+    : toSetEnumLikeTlc(set).elements;
+
+const getFactorSize = (factor: Factor) =>
+  Array.isArray(factor) ? factor.length : Math.max(0, factor.high - factor.low + 1);
+
+const getProductElements = (factors: Factor[], index: bigint) => {
+  const elements: Value[] = [];
+  let remaining = index;
+  for (let position = factors.length - 1; position >= 0; position--) {
+    const factor = factors[position];
+    const size = BigInt(getFactorSize(factor));
+    const offset = Number(remaining % size);
+    elements.push(Array.isArray(factor) ? factor[offset] : factor.low + offset);
+    remaining /= size;
+  }
+  return elements.reverse();
+};
 
 interface Product {
-  lists: Value[][];
+  factors: Factor[];
   create: (elements: Value[]) => Value;
 }
 
@@ -339,15 +355,15 @@ const getProduct = (set: CartesianProduct): Product => {
       const domainSet = toSetEnumLikeTlc(set.domain);
       markSortedSet(domainSet);
       const domain = getFunctionDomain(domainSet);
-      const range = isTlcEnumerable(set.range) ? toSetEnumLikeTlc(set.range).elements : [];
+      const range = isTlcEnumerable(set.range) ? openFactor(set.range) : [];
       return {
-        lists: domain.map(() => range),
+        factors: domain.map(() => range),
         create: (elements) => createSortedFunction(domain, elements),
       };
     }
     case "RecordSet":
       return {
-        lists: set.sets.map((constituent) => toSetEnumLikeTlc(constituent).elements),
+        factors: set.sets.map((constituent) => openFactor(constituent)),
         create: (elements) =>
           setCostModel(
             createRecord(set.names.map((name, index): [string, Value] => [name, elements[index]])),
@@ -356,7 +372,7 @@ const getProduct = (set: CartesianProduct): Product => {
       };
     case "ProductSet":
       return {
-        lists: set.factors.map((constituent) => toSetEnumLikeTlc(constituent).elements),
+        factors: set.factors.map((constituent) => openFactor(constituent)),
         create: (elements) => setCostModel(createTuple(elements), getElementCostModel(set.cost)),
       };
   }
@@ -396,8 +412,8 @@ const openIndexedSet = (
     if (!isLargeProduct(set, version, charges)) getCardinality(set, version, charges);
     const product = getProduct(set);
     return {
-      size: product.lists.reduce((total, list) => total * BigInt(list.length), 1n),
-      getElement: (index) => product.create(getProductElements(product.lists, index)),
+      size: product.factors.reduce((total, factor) => total * BigInt(getFactorSize(factor)), 1n),
+      getElement: (index) => product.create(getProductElements(product.factors, index)),
     };
   }
   const elements = getSortedFiniteElements(charges ? toSetEnumLikeTlc(set) : set);

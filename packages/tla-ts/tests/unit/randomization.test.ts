@@ -27,6 +27,25 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     expect(await getSummary("RandomElementXandY", 2n)).toEqual(["success", 3, 2]);
   });
 
+  it.each([
+    ['(-5..5) \\X (1..3) \\X {"a", "b"}', '{<<-4, 1, "b">>, <<1, 3, "b">>, <<5, 2, "b">>}'],
+    [
+      "[{1, 2, 3} -> -4..90000]",
+      "{<<65628, 62205, 42241>>, <<67483, 21816, 13278>>, <<69337, 71431, 74320>>}",
+    ],
+    ["(1..0) \\X (1..3)", "{}"],
+    ["[1..2 -> 5..4]", "{}"],
+  ])("draws from the ranges in %s", async (set, expected) => {
+    const outputs: string[] = [];
+    await check({
+      source: `---- MODULE M ----\nEXTENDS Integers, TLC, Randomization\nVARIABLE x\nInit == x = 0 /\\ PrintT(RandomSubset(3, ${set}))\nNext == UNCHANGED x\n====`,
+      config: "INIT Init\nNEXT Next",
+      seed: 1n,
+      onPrint: (output) => outputs.push(output),
+    });
+    expect(outputs).toEqual([expected]);
+  });
+
   it("checks the RandomElement spec from TLC's RandomElementTest", async () => {
     const result = await checkWithSeed("RandomElement", 8006803340504660123n);
     expect([result.status, result.generatedStates, result.distinctStates]).toEqual([
