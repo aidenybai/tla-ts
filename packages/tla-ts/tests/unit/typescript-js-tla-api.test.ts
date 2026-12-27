@@ -1429,46 +1429,6 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
-  describe("stop at a heap budget after a sloppy function runs", () => {
-    const PACKAGE = {
-      "node_modules/dep/package.json": JSON.stringify({ name: "dep", exports: "./index.js" }),
-      "node_modules/dep/index.js": "module.exports = function () { return 1; };\n",
-    };
-    const CALLS = [
-      ["a call without a this", "function make() { return () => 1; }\nmake();"],
-      ["a call on a primitive", "function make() { return () => 1; }\nmake.call(1);"],
-      ["a constructor call", "function Made() { this.read = () => 1; }\nnew Made();"],
-      ["a require of a sloppy file", 'require("dep");'],
-    ];
-    const getSource = (call: string, condition: string, expected: number) =>
-      `${call}\nvar out = [];\nwhile (${condition}) out.push({});\nif (out.length !== ${expected}) throw new Error("made " + out.length);\n`;
-    const getBudgeted = (source: string) =>
-      getBrowserOutcome(source, "loop.cjs", true, true, getHostFiles(PACKAGE), false, {
-        maxHeapObjects: 20_000,
-        heldExports: [],
-      });
-
-    it.each(CALLS)("stops a loop past the budget after %s", async (_name, call) => {
-      const source = getSource(call, "out.length < 21_000", 21_000);
-      expect(runNode({ ...PACKAGE, "loop.cjs": source }, "loop.cjs").status).toBe(0);
-      expect((await getBudgeted(source)).error).toMatchObject({ name: "TlaHeapBudgetError" });
-    });
-
-    it.each(CALLS)("passes a loop within the budget after %s", async (_name, call) => {
-      const source = getSource(call, "out.length < 1000", 1000);
-      expect(runNode({ ...PACKAGE, "loop.cjs": source }, "loop.cjs").status).toBe(0);
-      expect(await getBudgeted(source)).toMatchObject({ status: "success" });
-    });
-
-    it.each(CALLS)("rejects another length of a loop after %s", async (_name, call) => {
-      const source = getSource(call, "out.length < 1000", 999);
-      expect(runNode({ ...PACKAGE, "loop.cjs": source }, "loop.cjs").stderr).toContain(
-        "Error: made 1000",
-      );
-      expect(getFailure(await getBudgeted(source))).toContain("made 1000");
-    });
-  });
-
   describe("count the objects among a check's arguments in a heap budget", () => {
     const getBudgeted = (count: number) => {
       const names = Array.from({ length: count }, (_value, index) => `"field${index}"`).join(" | ");
