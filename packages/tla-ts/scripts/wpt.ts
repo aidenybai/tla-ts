@@ -25,6 +25,7 @@ import {
 } from "./corpora";
 import { createRecord, getSequenceElements, stringToUnits, type Value } from "../src/values";
 import { ScriptUsageError } from "./errors";
+import { compareSketches, type Comparison } from "./wpt-painter";
 
 interface Subtest {
   name: string;
@@ -38,10 +39,20 @@ interface HarnessReport {
   tests: Subtest[];
 }
 
+interface SketchReport {
+  sketches: Record<string, string>;
+}
+
 interface WptReport {
   kind: "reported";
   id: string;
   report: HarnessReport;
+}
+
+interface WptBatch {
+  kind: "sketched";
+  ids: string[];
+  report: SketchReport;
 }
 
 type WptRun = WptReport | { kind: "stopped"; id: string; reason: string };
@@ -530,8 +541,111 @@ ${end}
 
 const isDocument = (id: string) => /\.(?:html?|svg|xht(?:ml)?|xml)$/.test(id);
 
+interface Reference {
+  url: string;
+  isMatch: boolean;
+}
+
+interface Fuzz {
+  difference: number;
+  pixels: number;
+}
+
+const BATCH_NAME_RE = /(?:^|\/)__reftests(?:\.https)?\.html$/;
+const MOST_BATCHED = 24;
+
+const getTags = (source: string, name: string) =>
+  [
+    ...source
+      .replaceAll(/<!--[^]*?-->/g, "")
+      .matchAll(new RegExp(`<(?:[\\w-]+:)?${name}\\s((?:"[^"]*"|'[^']*'|[^>"'])*)>`, "gi")),
+  ].map(
+    (tag) =>
+      new Map(
+        [...tag[1].matchAll(/([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)].map((match) => [
+          match[1].toLowerCase(),
+          (match[2] ?? match[3] ?? match[4]).trim(),
+        ]),
+      ),
+  );
+
+const getReferences = (id: string): Reference[] =>
+  getTags(readSource(id), "link").flatMap((link) => {
+    const relation = link.get("rel")?.toLowerCase();
+    const address = link.get("href");
+    if (address === undefined || (relation !== "match" && relation !== "mismatch")) return [];
+    const url = new URL(address, `${getOrigin(id)}/${id}`);
+    return [{ url: url.pathname + url.search + url.hash, isMatch: relation === "match" }];
+  });
+
+const getFuzz = (id: string): Fuzz => {
+  const given = getTags(readSource(id), "meta").find(
+    (meta) => meta.get("name")?.toLowerCase() === "fuzzy",
+  );
+  const [difference, pixels] = (given?.get("content") ?? "0;0")
+    .split(";")
+    .map((range) => Number(/(\d+)\s*$/.exec(range)?.[1] ?? 0));
+  return { difference, pixels };
+};
+
+const isReftest = (id: string) =>
+  isDocument(id) &&
+  !/[-.](?:manual|print|(?:not)?ref\d*)\./.test(id) &&
+  !/(?:^|\/)(?:resources|support|reference|references|reftest)\//.test(id) &&
+  getReferences(id).length > 0;
+
+const getBatches = (ids: readonly string[]) => {
+  const groups = Map.groupBy(ids, (id) => `${dirname(id)} ${getOrigin(id)}`);
+  return [...groups.values()].flatMap((group) =>
+    Array.from({ length: Math.ceil(group.length / MOST_BATCHED) }, (_value, index) =>
+      getBatch(group.slice(index * MOST_BATCHED, (index + 1) * MOST_BATCHED)),
+    ),
+  );
+};
+
+const getBatch = (ids: readonly string[]) =>
+  `${dirname(ids[0])}/__reftests${getOrigin(ids[0]).startsWith("https") ? ".https" : ""}.html?${ids.join("|")}`;
+
+const getBatched = (id: string) => {
+  const [file, ...rest] = id.split("?");
+  return BATCH_NAME_RE.test(file) ? rest.join("?").split("|") : undefined;
+};
+
+const getBatchMarkup = (ids: readonly string[]) => {
+  const urls = new Set(
+    ids.flatMap((id) => [`/${id}`, ...getReferences(id).map((reference) => reference.url)]),
+  );
+  return `<!doctype html>
+<meta charset="utf-8">
+<body>
+<script>
+const load = (url) => new Promise((resolve) => {
+  const frame = document.createElement("iframe");
+  frame.style = "position: absolute; left: 0; top: 0; width: 800px; height: 600px; border: 0";
+  frame.src = url;
+  frame.onload = () => resolve(frame);
+  document.body.append(frame);
+});
+const draw = () => new Promise((resolve) => requestAnimationFrame(resolve));
+(async () => {
+  const sketches = {};
+  for (const url of ${JSON.stringify([...urls])}) {
+    const frame = await load(url);
+    await frame.contentDocument.fonts.ready;
+    await draw();
+    frame.contentDocument.documentElement.dispatchEvent(new frame.contentWindow.Event("TestRendered", { bubbles: true }));
+    const isWaiting = () => /(?:^|\\s)(?:reftest|ref-test)-wait(?:\\s|$)/.test(frame.contentDocument.documentElement.getAttribute("class") ?? "");
+    for (let count = 0; count < 120 && isWaiting(); count += 1) await draw();
+    sketches[url] = isWaiting() ? "" : await tlaUser({ kind: "host", view: frame.contentWindow, key: "sketch", name: "" });
+    frame.remove();
+  }
+  window.__wptrunner_report = JSON.stringify({ sketches });
+})();
+</script>`;
+};
+
 const getPageCharset = (id: string) =>
-  isDocument(id) ? getCharset(id, readHeaders(id) ?? []) : "utf-8";
+  isDocument(id) && !BATCH_NAME_RE.test(id) ? getCharset(id, readHeaders(id) ?? []) : "utf-8";
 
 const NAVIGATION_HEADERS = new Map([
   ["sec-fetch-dest", "document"],
@@ -540,6 +654,8 @@ const NAVIGATION_HEADERS = new Map([
 ]);
 
 const getMarkup = (id: string, query: string) => {
+  const batched = getBatched(`${id}${query}`);
+  if (batched !== undefined) return getBatchMarkup(batched);
   const file = getTestFile(id);
   const url = new URL(`${getOrigin(id)}/${file}${query}`);
   const length = readHeaders(file)?.find((header) => header[0].toLowerCase() === "content-length");
@@ -760,6 +876,49 @@ const getNextStamped = (key: Value | undefined): Value[] => {
   );
 };
 
+const isWithin = (comparison: Comparison, fuzz: Fuzz) =>
+  comparison.kind === "same" ||
+  (comparison.kind === "different" &&
+    comparison.pixels <= fuzz.pixels &&
+    comparison.difference <= fuzz.difference);
+
+const getComparisonText = (comparison: Comparison) =>
+  comparison.kind === "same"
+    ? "nothing differs"
+    : comparison.kind === "unknown"
+      ? `the runner can't paint ${comparison.what}`
+      : `${comparison.pixels} pixels differ, the first at ${comparison.pointX},${comparison.pointY}`;
+
+const comparePair = (id: string, sketches: Record<string, string>): Subtest => {
+  const name = "looks like its reference";
+  const own = sketches[`/${id}`];
+  if (own === "") return { name, status: 2, message: "the test is still waiting" };
+  const fuzz = getFuzz(id);
+  const pairs = getReferences(id).map((reference) => ({
+    isMatch: reference.isMatch,
+    comparison: compareSketches(own, sketches[reference.url]),
+  }));
+  const matches = pairs.filter((pair) => pair.isMatch);
+  const isGood =
+    (matches.length === 0 || matches.some((pair) => isWithin(pair.comparison, fuzz))) &&
+    pairs.every((pair) => pair.isMatch || pair.comparison.kind === "different");
+  const isUnknown = pairs.some((pair) => pair.comparison.kind === "unknown");
+  return {
+    name,
+    status: isGood ? 0 : isUnknown ? 4 : 1,
+    message: isGood ? null : pairs.map((pair) => getComparisonText(pair.comparison)).join(" and "),
+  };
+};
+
+const splitRun = (run: WptRun | WptBatch): WptRun[] =>
+  run.kind === "sketched"
+    ? run.ids.map((id) => ({
+        kind: "reported",
+        id,
+        report: { status: 0, message: null, tests: [comparePair(id, run.report.sketches)] },
+      }))
+    : [run];
+
 const createRunner = () => {
   const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
   const web = prepareWeb(
@@ -783,7 +942,7 @@ const createRunner = () => {
     id: string,
     learned: readonly PageResource[],
     sources: (Value | undefined)[],
-  ): Promise<WptRun> => {
+  ): Promise<WptRun | WptBatch> => {
     try {
       const spec = compileToJsTla("", "page.js", runtime, {
         isModule: false,
@@ -803,14 +962,15 @@ const createRunner = () => {
         },
       });
       const printed = prints.find((text) => /^\[\s*report \|->/.test(text));
-      return printed === undefined || !printed.includes('type |-> "string"')
-        ? await retry(
-            id,
-            learned,
-            sources,
-            `${result.failure?.message ?? "no report"} ${prints.at(-1) ?? ""}`,
-          )
-        : { kind: "reported", id, report: JSON.parse(getPrintedText(printed)) };
+      if (printed === undefined || !printed.includes('type |-> "string"')) {
+        const reason = `${result.failure?.message ?? "no report"} ${prints.at(-1) ?? ""}`;
+        return await retry(id, learned, sources, reason);
+      }
+      const batched = getBatched(id);
+      const report = JSON.parse(getPrintedText(printed));
+      return batched === undefined
+        ? { kind: "reported", id, report }
+        : { kind: "sketched", ids: batched, report };
     } catch (error) {
       if (!(error instanceof TlaTypeScriptError)) throw error;
       return { kind: "stopped", id, reason: error.message };
@@ -821,7 +981,7 @@ const createRunner = () => {
     learned: readonly PageResource[],
     sources: (Value | undefined)[],
     reason: string,
-  ): Promise<WptRun> => {
+  ): Promise<WptRun | WptBatch> => {
     const missing = getMissingResource(reason, id);
     return missing === undefined || learned.some((resource) => resource.url === missing.url)
       ? { kind: "stopped", id, reason }
@@ -936,14 +1096,23 @@ const runWorker = async (queue: string[], onRun: (run: WptRun) => void) => {
     if (current === undefined) worker.disconnect();
     else worker.send(current);
   };
-  worker.on("message", (run: WptRun) => {
-    onRun(run);
+  const settle = (run: WptRun) => {
+    const batched = run.kind === "stopped" ? getBatched(run.id) : undefined;
+    if (batched === undefined) onRun(run);
+    else if (batched.length === 1) onRun({ ...run, id: batched[0] });
+    else {
+      const middle = Math.ceil(batched.length / 2);
+      queue.unshift(getBatch(batched.slice(0, middle)), getBatch(batched.slice(middle)));
+    }
+  };
+  worker.on("message", (runs: WptRun[]) => {
+    for (const run of runs) settle(run);
     sendNext();
   });
   sendNext();
   const [code, signal] = await once(worker, "exit");
   if (current !== undefined) {
-    onRun({ kind: "stopped", id: current, reason: `the worker died with ${signal ?? code}` });
+    settle({ kind: "stopped", id: current, reason: `the worker died with ${signal ?? code}` });
   }
 };
 
@@ -969,7 +1138,7 @@ const isTentative = (id: string) => /[./]tentative([./]|$)/.test(id);
 if (parentPort !== null) {
   const runTest = createRunner();
   parentPort.on("message", (id: string) => {
-    void runTest(id).then((run) => parentPort?.postMessage(run));
+    void runTest(id).then((run) => parentPort?.postMessage(splitRun(run)));
   });
 } else if (process.argv.includes("--worker")) {
   const thread = new Worker(new URL(import.meta.url), {
@@ -979,14 +1148,16 @@ if (parentPort !== null) {
       maxOldGenerationSizeMb: Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20),
     },
   });
-  thread.on("message", (run: WptRun) =>
+  thread.on("message", (runs: WptRun[]) =>
     process.send?.(
-      run.kind === "stopped"
-        ? {
-            ...run,
-            reason: `${run.reason.slice(0, MOST_REASON_UNITS)}${run.reason.slice(MOST_REASON_UNITS).slice(-MOST_REASON_UNITS)}`,
-          }
-        : run,
+      runs.map((run) =>
+        run.kind === "stopped"
+          ? {
+              ...run,
+              reason: `${run.reason.slice(0, MOST_REASON_UNITS)}${run.reason.slice(MOST_REASON_UNITS).slice(-MOST_REASON_UNITS)}`,
+            }
+          : run,
+      ),
     ),
   );
   process.on("message", (id: string) => thread.postMessage(id));
@@ -996,17 +1167,17 @@ if (parentPort !== null) {
   const prefixes = process.argv
     .slice(2)
     .filter((argument) => !argument.startsWith("--") && !values.has(argument));
-  const ids = listFiles(root)
-    .map((path) => relative(root, path))
-    .filter(isTest)
-    .flatMap(getTestIds)
-    .filter((id) =>
-      prefixes.length === 0
-        ? !isTentative(id)
-        : prefixes.some(
-            (prefix) => id.startsWith(prefix) && (!isTentative(id) || isTentative(prefix)),
-          ),
-    );
+  const files = listFiles(root).map((path) => relative(root, path));
+  const isAsked = (id: string) =>
+    prefixes.length === 0
+      ? !isTentative(id)
+      : prefixes.some(
+          (prefix) => id.startsWith(prefix) && (!isTentative(id) || isTentative(prefix)),
+        );
+  const ids = [
+    ...files.filter(isTest).flatMap(getTestIds).filter(isAsked),
+    ...getBatches(files.filter((id) => isAsked(id) && isReftest(id) && !isTest(id))),
+  ];
   const records = await runFiles(ids, Number(getOption("--jobs") ?? 4));
   const known: WptRecord[] = existsSync(EXPECTED_PATH)
     ? JSON.parse(readFileSync(EXPECTED_PATH, "utf8"))
