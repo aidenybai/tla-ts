@@ -2,4 +2,4 @@
 "tla": patch
 ---
 
-Fixes a check on several workers that could give one state two hashes while it proves that a counter which only grows can't break an invariant. The proof could then count more states than there are, and give up.
+Fixes an outdated hash that a check on several workers could give a state after a clock time in it was renumbered. No check is known to report a different result because of it.

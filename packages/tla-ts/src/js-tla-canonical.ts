@@ -3103,14 +3103,13 @@ const canonicalStateOf = (
     const start = fromLog?.state;
     if (fromLog === undefined || start === undefined)
       return noteFallback("the start has no walk log");
+    const getObjectRefs: RefsReader = (record, refs) => objectRefs(record, realm, refs, rootPath);
+    const getEnvironmentRefs: RefsReader = (record, refs) =>
+      environmentRefs(record, realm, refs, rootPath);
     const startObjs = get(start, FIELDS.objs);
     const startEnvs = get(start, FIELDS.envs);
-    const fromObjs = refreshHeap(startObjs, (record, refs) =>
-      objectRefs(record, realm, refs, rootPath),
-    );
-    const fromEnvs = refreshHeap(startEnvs, (record, refs) =>
-      environmentRefs(record, realm, refs, rootPath),
-    );
+    const fromObjs = refreshHeap(startObjs, getObjectRefs);
+    const fromEnvs = refreshHeap(startEnvs, getEnvironmentRefs);
     if (fromObjs === undefined || fromEnvs === undefined) {
       return noteFallback("a write after the start's canonical form moved an edge");
     }
@@ -3159,7 +3158,7 @@ const canonicalStateOf = (
       bound: number,
       sign: number,
       getRecord: (index: number) => Value,
-      getRefs: (record: Value, refs: number[]) => void,
+      getRefs: RefsReader,
     ) => {
       for (let position = 0; position < fromPages.length; position++) {
         const page = heapPages[position];
@@ -3230,7 +3229,7 @@ const canonicalStateOf = (
       realm.objects + fromLog.objectCount,
       1,
       getObject,
-      (record, refs) => objectRefs(record, realm, refs, rootPath),
+      getObjectRefs,
     );
     const isEnvironmentsKept =
       isObjectsKept &&
@@ -3240,7 +3239,7 @@ const canonicalStateOf = (
         realm.environments + fromLog.environmentCount,
         -1,
         getEnvironment,
-        (record, refs) => environmentRefs(record, realm, refs, rootPath),
+        getEnvironmentRefs,
       );
     if (!isEnvironmentsKept) return undefined;
     const fromObjectSize = getNumber(fromObjs, FIELDS.size);
