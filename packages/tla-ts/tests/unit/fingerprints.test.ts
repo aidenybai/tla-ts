@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
 import { isWideDefinition } from "../../src/dependencies";
 import { parseModule } from "../../src/parser";
-import { getTlcFingerprint, getTlcFingerprints } from "../../src/tlc/fingerprint";
+import {
+  getTlcFingerprint,
+  getTlcFingerprints,
+  setFingerprintPolynomial,
+} from "../../src/tlc/fingerprint";
 import {
   createModelValue,
   createRecord,
@@ -52,5 +56,26 @@ describe("the fingerprints of stored states", () => {
         BigInt.asIntN(64, getTlcFingerprint(order.map((index) => state[index]))),
       ),
     );
+  });
+});
+
+describe("the fingerprint of a value that was fingerprinted before", () => {
+  const createRow = (first: number) => createTuple([first, ...Array.from({ length: 9 }, () => 7)]);
+
+  it("is its own after a million other values", () => {
+    const kept = createRow(-1);
+    const fingerprint = getTlcFingerprint([kept]);
+    for (let index = 0; index < 2 ** 20 - 1; index++) getTlcFingerprint([createRow(index)]);
+    expect(getTlcFingerprint([kept])).toBe(fingerprint);
+    expect(getTlcFingerprint([createRow(-1)])).toBe(fingerprint);
+  });
+
+  it("is its own after the polynomial changes", () => {
+    setFingerprintPolynomial(5);
+    const kept = createRow(-1);
+    getTlcFingerprint([kept]);
+    setFingerprintPolynomial(0);
+    getTlcFingerprint([createRow(0)]);
+    expect(getTlcFingerprint([kept])).toBe(getTlcFingerprint([createRow(-1)]));
   });
 });

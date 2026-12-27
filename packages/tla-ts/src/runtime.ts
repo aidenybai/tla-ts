@@ -27,6 +27,7 @@ interface KeptStateObject {
 export interface CheckerRuntime {
   getLevel: (state: (Value | undefined)[]) => number;
   getBehavior: (state: Value[]) => Value[][];
+  getAliasBehavior: (() => State[]) | undefined;
   getSpecification: () => Value;
   counterExample: Value | undefined;
   counterExamples: WeakSet<Value & object>;
@@ -110,6 +111,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
   const runtime: CheckerRuntime = {
     getLevel: () => 0,
     getBehavior: () => [],
+    getAliasBehavior: undefined,
     getSpecification: () => createRecord([]),
     counterExample: undefined,
     counterExamples: new WeakSet(),

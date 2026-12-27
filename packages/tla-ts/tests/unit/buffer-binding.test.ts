@@ -42,15 +42,25 @@ const PRIMORDIALS = new Map<string, unknown>([
   ["TypedArrayPrototypeSubarray", uncurryThis(Uint8Array.prototype.subarray)],
   ["Uint8Array", Uint8Array],
 ]);
-const binding: unknown = new Function(
-  ...BUFFER_BINDING_PRIMORDIALS,
-  `${BUFFER_BINDING}\nreturn binding;`,
-)(...BUFFER_BINDING_PRIMORDIALS.map((name) => PRIMORDIALS.get(name)));
+const getBinding = (minor: number): unknown =>
+  new Function(
+    "NODE_MINOR",
+    "unmodeled",
+    ...BUFFER_BINDING_PRIMORDIALS,
+    `${BUFFER_BINDING}\nreturn binding;`,
+  )(
+    minor,
+    (name: string) => {
+      throw new Error(`stops at ${name}`);
+    },
+    ...BUFFER_BINDING_PRIMORDIALS.map((name) => PRIMORDIALS.get(name)),
+  );
+const BINDING = getBinding(15);
 
 const isBytes = (value: unknown): value is Bytes =>
   typeof value === "object" && value !== null && "bytes" in value;
 
-const getOutcome = (method: string, args: readonly unknown[]) => {
+const getOutcome = (binding: unknown, method: string, args: readonly unknown[]) => {
   const values = args.map((argument) =>
     isBytes(argument) ? new Uint8Array(argument.bytes) : argument,
   );
@@ -1280,6 +1290,91 @@ const FUZZED_CASES: [string, unknown[], unknown[]][] = [
     [bytes([0, 191]), bytes([143, 239, 0, 0, 0, 0, 0, 0]), 4, 0, 2],
     [2, [0, 191], [143, 239, 0, 0, 0, 191, 0, 0]],
   ],
+  [
+    "indexOfString",
+    [bytes([97, 98, 99, 97, 98, 99]), "b", 1.7, 1, true, 6],
+    [1, [97, 98, 99, 97, 98, 99]],
+  ],
+  [
+    "indexOfString",
+    [bytes([97, 98, 99, 97, 98, 99]), "b", 4.5, 1, false, 6],
+    [4, [97, 98, 99, 97, 98, 99]],
+  ],
+  [
+    "indexOfString",
+    [bytes([97, 98, 99, 97, 98, 99]), "", -0.5, 1, true, 6],
+    [0, [97, 98, 99, 97, 98, 99]],
+  ],
+  [
+    "indexOfString",
+    [bytes([97, 98, 99, 97, 98, 99]), "c", 0, 1, true, 2.9],
+    [-1, [97, 98, 99, 97, 98, 99]],
+  ],
+  [
+    "indexOfString",
+    [bytes([97, 98, 99, 97, 98, 99]), "c", 0, 1, true, NaN],
+    [-1, [97, 98, 99, 97, 98, 99]],
+  ],
+  [
+    "indexOfBuffer",
+    [bytes([97, 98, 99, 97, 98, 99]), bytes([98]), 1.7, 1, true, 6],
+    [1, [97, 98, 99, 97, 98, 99], [98]],
+  ],
+  [
+    "indexOfBuffer",
+    [bytes([97, 98, 99, 97, 98, 99]), bytes([98]), -1.5, 1, false, 5.5],
+    [4, [97, 98, 99, 97, 98, 99], [98]],
+  ],
+  [
+    "indexOfNumber",
+    [bytes([97, 98, 99, 97, 98, 99]), 98, 1.7, true, 6],
+    [1, [97, 98, 99, 97, 98, 99]],
+  ],
+  [
+    "indexOfNumber",
+    [bytes([97, 98, 99, 97, 98, 99]), 98, 4.5, false, 4.5],
+    [1, [97, 98, 99, 97, 98, 99]],
+  ],
+];
+
+const RELEASE_CASES: [number, string, unknown[], unknown[]][] = [
+  [10, "base64Write", [bytes([0, 0, 0, 0]), "a\ud83d\ude00a", 0, 4], [0, [0, 0, 0, 0]]],
+  [10, "base64Write", [bytes([0, 0, 0, 0]), "a\u0141\u0142c", 0, 4], [3, [104, 0, 92, 0]]],
+  [10, "base64urlWrite", [bytes([0, 0, 0, 0]), "ab\u013dd", 0, 4], [1, [105, 0, 0, 0]]],
+  [10, "hexWrite", [bytes([0, 0, 0, 0]), "6\u0131\u0132", 0, 4], [1, [97, 0, 0, 0]]],
+  [10, "hexWrite", [bytes([0, 0, 0, 0]), "61\u01316\u0162", 0, 4], [2, [97, 22, 0, 0]]],
+  [
+    10,
+    "fill",
+    [bytes([0, 0, 0, 0]), "\u0161g==", 0, 4, "base64"],
+    ["undefined", [106, 106, 106, 106]],
+  ],
+  [10, "indexOfString", [bytes([97, 0, 98, 0]), "a", 1, 3, true, 4], [0, [97, 0, 98, 0]]],
+  [10, "indexOfString", [bytes([97, 0, 97, 0]), "a", 1, 3, true, 4], [0, [97, 0, 97, 0]]],
+  [10, "atob", ["a\u0141"], [-2]],
+  [14, "base64Write", [bytes([0, 0, 0, 0]), "a\ud83d\ude00a", 0, 4], [0, [0, 0, 0, 0]]],
+  [14, "base64Write", [bytes([0, 0, 0, 0]), "a\u0141\u0142c", 0, 4], [3, [104, 0, 92, 0]]],
+  [14, "base64urlWrite", [bytes([0, 0, 0, 0]), "ab\u013dd", 0, 4], [1, [105, 0, 0, 0]]],
+  [14, "hexWrite", [bytes([0, 0, 0, 0]), "6\u0131\u0132", 0, 4], [1, [97, 0, 0, 0]]],
+  [14, "hexWrite", [bytes([0, 0, 0, 0]), "61\u01316\u0162", 0, 4], [2, [97, 22, 0, 0]]],
+  [
+    14,
+    "fill",
+    [bytes([0, 0, 0, 0]), "\u0161g==", 0, 4, "base64"],
+    ["undefined", [106, 106, 106, 106]],
+  ],
+  [14, "indexOfString", [bytes([97, 0, 98, 0]), "a", 1, 3, true, 4], [-1, [97, 0, 98, 0]]],
+  [14, "indexOfString", [bytes([97, 0, 97, 0]), "a", 1, 3, true, 4], [2, [97, 0, 97, 0]]],
+  [14, "atob", ["a\u0141"], [-2]],
+  [15, "base64Write", [bytes([0, 0, 0, 0]), "a\ud83d\ude00a", 0, 4], [1, [105, 0, 0, 0]]],
+  [15, "base64Write", [bytes([0, 0, 0, 0]), "a\u0141\u0142c", 0, 4], [1, [105, 0, 0, 0]]],
+  [15, "base64urlWrite", [bytes([0, 0, 0, 0]), "ab\u013dd", 0, 4], [2, [105, 183, 0, 0]]],
+  [15, "hexWrite", [bytes([0, 0, 0, 0]), "6\u0131\u0132", 0, 4], [0, [0, 0, 0, 0]]],
+  [15, "hexWrite", [bytes([0, 0, 0, 0]), "61\u01316\u0162", 0, 4], [1, [97, 0, 0, 0]]],
+  [15, "fill", [bytes([0, 0, 0, 0]), "\u0161g==", 0, 4, "base64"], [-1, [0, 0, 0, 0]]],
+  [15, "indexOfString", [bytes([97, 0, 98, 0]), "a", 1, 3, true, 4], [-1, [97, 0, 98, 0]]],
+  [15, "indexOfString", [bytes([97, 0, 97, 0]), "a", 1, 3, true, 4], [2, [97, 0, 97, 0]]],
+  [15, "atob", ["a\u0141"], [-2]],
 ];
 
 it("finds every primordial the binding reads", () => {
@@ -1287,5 +1382,22 @@ it("finds every primordial the binding reads", () => {
 });
 
 it.each(FUZZED_CASES)("runs %s on %j as Node's binding does", (method, args, expected) => {
-  expect(getOutcome(method, args)).toEqual(expected);
+  expect(getOutcome(BINDING, method, args)).toEqual(expected);
+});
+
+it.each(RELEASE_CASES)(
+  "on Node 26.%i, runs %s on %j as its binding does",
+  (minor, method, args, expected) => {
+    expect(getOutcome(getBinding(minor), method, args)).toEqual(expected);
+  },
+);
+
+it.each([
+  ["indexOfString", ["a", 0, 1, true]],
+  ["indexOfBuffer", [bytes([97]), 0, 1, true]],
+  ["indexOfNumber", [97, 0, true]],
+])("stops at %s without an end, as Node 26.0.0 calls it", (method, args) => {
+  expect(getOutcome(getBinding(0), method, [bytes([97]), ...args])).toEqual([
+    "Error undefined stops at Buffer search",
+  ]);
 });
