@@ -9,6 +9,7 @@ import { TlaEvaluationError, TlaFileError, TlaModuleError } from "./errors";
 import type { Builtin } from "./evaluate";
 import { getNioException, makeParentDirectory, type FileSystem } from "./json";
 import { prettyPrint } from "./pretty-print";
+import { isErrorNamed } from "./realm-checks";
 import {
   compareValues,
   createSortedFunction,
@@ -378,7 +379,7 @@ class Decoder {
       try {
         return UTF_8_DECODER.decode(this.input.subarray(this.position, this.position + count));
       } catch (error) {
-        if (!(error instanceof TypeError)) throw error;
+        if (!isErrorNamed(error, "TypeError")) throw error;
         throw this.createError(start, "a text string is not valid UTF-8");
       }
     })();

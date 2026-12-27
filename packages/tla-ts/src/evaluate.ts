@@ -69,6 +69,7 @@ import { resolveSynonym } from "./tlc/jar-data";
 import { isEvalException, MESSAGE_CODE } from "./tlc/messages";
 import type { InstanceLevels, LevelAnalyzer, OperatorLevels, SectionMember } from "./levels";
 import { drawRandomSubset, getRandomSetOfSubsets } from "./randomization";
+import { isError } from "./realm-checks";
 import { EMPTY_STATE, type CheckerRuntime } from "./runtime";
 import {
   hasEffectfulDefinition,
@@ -103,15 +104,17 @@ import { getKeyName, untracedExpressions } from "./resolve";
 import type { Runner } from "./successors";
 import type { isElementOf } from "./values";
 import {
+  addCost,
   applyFunction,
   applyFunctionWith,
   describeMissingArgument,
   compareValues,
-  copyExceptPath,
   combineFunctions,
   createFunction,
   addBoundedElement,
   createNonIntegerKeyError,
+  findCountedKeyIndex,
+  findKeyIndexLikeTlc,
   forEachElement,
   getFilterInput,
   isBeyondSetBound,
@@ -182,6 +185,7 @@ import {
   toFiniteSet,
   toFunctionRecord,
   updateFunction,
+  updateTracedFunction,
   valuesEqual,
   type FilteredSetValue,
   type CountedLazyFunctionValue,
@@ -422,6 +426,10 @@ export interface PushingLoop {
 
 export type PreparedValues = Pick<ReadonlyMap<Definition, Value>, "get">;
 
+interface StartStates {
+  latest: Value | undefined;
+}
+
 export interface Environment {
   runtime: CheckerRuntime;
   compiler: ExpressionCompiler;
@@ -454,6 +462,7 @@ export interface Environment {
   releaseExportInput?: (definition: Definition) => void;
   deferredStartup: DeferredStartupTable;
   startupErrors: (TlaAssertionError | undefined)[];
+  startStates: StartStates | undefined;
   tlcEvalValues: WeakMap<Expression, Value>;
   substitutedDefinitions: Set<Definition>;
   enabledSubstitutions: WeakSet<Expression>;
@@ -2082,12 +2091,18 @@ const evaluateAtStartup = (
   }
   const context = { environment, scope: undefined, state: EMPTY_STATE, next: undefined };
   const value = environment.runtime.evaluateAtStartup(() => {
-    const startup = toStartupValue(
-      definition,
-      compileDefinitionBody(definition, environment, getInterpretedEntryEvaluator)(context),
-    );
-    normalizeDeeply(startup);
-    return startup;
+    const outerStarts = environment.startStates;
+    environment.startStates = { latest: undefined };
+    try {
+      const startup = toStartupValue(
+        definition,
+        compileDefinitionBody(definition, environment, getInterpretedEntryEvaluator)(context),
+      );
+      normalizeDeeply(startup);
+      return startup;
+    } finally {
+      environment.startStates = outerStarts;
+    }
   }, definition.name);
   const body = definition.kind === "Operator" ? definition.body : undefined;
   if (
@@ -3378,11 +3393,6 @@ export const hasReplayedStartupValue = (environment: Environment) =>
     return startup !== undefined && hasLazyPart(startup);
   });
 
-export const hasRepeatedEffects = (environment: Environment) =>
-  [...environment.facts.ids.keys()].some((definition) =>
-    isImpureDefinition(definition, environment, "repeated"),
-  );
-
 interface RebindableFilteredSet extends FilteredSetValue {
   rebind: (environment: Environment, input: Value) => Value;
 }
@@ -3538,8 +3548,8 @@ const traceEvaluator =
       }
       return value;
     } catch (error) {
-      const failed = error instanceof Error ? callStack.failures.get(error) : undefined;
-      if (error instanceof Error) callStack.failures.set(error, expression);
+      const failed = isError(error) ? callStack.failures.get(error) : undefined;
+      if (isError(error)) callStack.failures.set(error, expression);
       const receiver =
         error instanceof TlaWarningAsError
           ? undefined
@@ -5198,7 +5208,8 @@ const compileExcept = (
     if (step.kind === "Field") return step.name;
     return step.args[0](context);
   };
-  const isCopied = environment.callStack !== undefined || environment.coverage !== undefined;
+  const findKeyIndex = environment.coverage ? findCountedKeyIndex : findKeyIndexLikeTlc;
+  const isTraced = environment.callStack !== undefined || environment.coverage !== undefined;
   const symbolic = environment.symbolic;
   return (context) => {
     let current = evaluateFunction(context);
@@ -5221,9 +5232,11 @@ const compileExcept = (
         );
       };
       current =
-        symbolic?.update(current, keys, replace) ?? updateFunction(current, keys, 0, replace);
+        symbolic?.update(current, keys, replace) ??
+        (isTraced
+          ? updateTracedFunction(current, keys, replace, findKeyIndex)
+          : updateFunction(current, keys, 0, replace));
       if (!isFound) warnExceptMissed(expression, context);
-      else if (isCopied) current = copyExceptPath(current, keys, 0);
     }
     return current;
   };
@@ -5316,14 +5329,14 @@ export const getLazyFilter = (
         return {
           test: (element) => {
             draws?.next();
-            if (node >= 0) coverage.secondary[node]++;
+            if (node >= 0) addCost(coverage.costs, node, 1);
             const value = runAtCoverageNode(coverage, node, () => test(element, false));
             if (value) kept++;
             return value;
           },
           end: () => {
             draws?.next();
-            if (isMaterialized && node >= 0) coverage.secondary[node] += kept;
+            if (isMaterialized && node >= 0) addCost(coverage.costs, node, kept);
           },
         };
       },
