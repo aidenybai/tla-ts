@@ -1100,6 +1100,8 @@ export const createGlobals = (
       decodeURI,
       escape,
       unescape,
+      atob,
+      btoa,
     },
     true,
   );

@@ -32,9 +32,13 @@ export const addUrls = (heap: Heap, tools: Tools) => {
     tools.constructOnly("URL", (args, newPrototype) => createUrl(parse(args), newPrototype)),
     URL,
   );
+  const canParse = (args: readonly JsValue[]) =>
+    URL.canParse(heap.toText(args[0]), args[1] === undefined ? undefined : heap.toText(args[1]));
+
   tools.addMethods(urls.constructor, {
-    canParse: (_receiver, args) =>
-      URL.canParse(heap.toText(args[0]), args[1] === undefined ? undefined : heap.toText(args[1])),
+    canParse: (_receiver, args) => canParse(args),
+    parse: (_receiver, args) =>
+      canParse(args) ? createUrl(parse(args), heap.getPrototype("URL")) : null,
   });
   for (const [name, descriptor] of Object.entries(
     Object.getOwnPropertyDescriptors(URL.prototype),
