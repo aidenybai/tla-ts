@@ -1327,6 +1327,14 @@ describe("a check on several workers", () => {
     expect(several.stdout).toContain('seen = "foo"');
   });
 
+  it("reports what one worker does where a worker first calls a Node library", () => {
+    const one = checkWorkers("library.ts", ["-workers", "1"]);
+    const several = checkWorkers("library.ts", ["-workers", "2"]);
+    expect([several.status, getShown(several.stdout)]).toEqual([12, getShown(one.stdout)]);
+    expect(several.stdout).toContain("Error: Invariant isUnseen is violated.");
+    expect(several.stdout).toContain('seen = "{ x: 16, y: 15 }"');
+  });
+
   describe("reads the closures that a step keeps of an earlier state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
