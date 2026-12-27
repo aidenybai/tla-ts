@@ -32,6 +32,11 @@ export const isUnnamedStop = (message: string) => getAssertText(message) === UNN
 export const isClockEqualityStop = (message: string) =>
   getAssertText(message) === CLOCK_EQUALITY_STOP;
 
+export const ENVIRONMENT_STOP =
+  "tla-ts can't read this part of process.env without the learnKeys of the compiled spec";
+
+export const isEnvironmentStop = (message: string) => getAssertText(message) === ENVIRONMENT_STOP;
+
 interface LibraryStop {
   library: LearnedLibrary | undefined;
   firstMinor: number;
