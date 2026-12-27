@@ -786,6 +786,22 @@ describe("run a step's chain of timers within the CLI's stack", () => {
   });
 });
 
+describe("make an error in a job whose promises wait for each other", () => {
+  it("stops at the stack's limit, where Node never ends", async () => {
+    const source = `let seen = "";
+export const run = () => {
+  let settle: (value: unknown) => void = () => {};
+  const start = new Promise((resolve) => { settle = resolve; });
+  void start.then(() => {}).then(settle);
+  void Promise.resolve(1).then(() => { seen = new Error("late").message; }).then(settle);
+};
+`;
+    const outcome = await getCliStackOutcome(source, "cycle.ts");
+    expect(outcome.status).toBe("error");
+    expect(outcome.message).toContain("StackOverflowError");
+  });
+});
+
 describe("leave a module's deadlocks unchecked on a browser's worker, as the CLI does", () => {
   const getSource = (invariant: string) =>
     `let done = false;\n\nexport const finish = () => {\n  if (done) throw new Error("twice");\n  done = true;\n};\n${invariant}`;
