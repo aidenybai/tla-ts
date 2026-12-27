@@ -117,6 +117,7 @@ import {
   isBeyondSetBound,
   MAXIMUM_ARRAY_LENGTH,
   createRecord,
+  canMixElements,
   createConstructedFunction,
   createEnumeratedSet,
   createFunctionSet,
@@ -148,6 +149,7 @@ import {
   getLazySubsetCount,
   getLazySubsets,
   callTracedMethod,
+  shareOrderedSubsetBase,
   shareSubsetBase,
   getStreamedElements,
   getValueNode,
@@ -408,6 +410,16 @@ export class DeferredStartupTable {
   }
 }
 
+export interface PushedArray {
+  name: string;
+  slot: number | undefined;
+}
+
+export interface PushingLoop {
+  place: string;
+  arrays: readonly PushedArray[];
+}
+
 export type PreparedValues = Pick<ReadonlyMap<Definition, Value>, "get">;
 
 export interface Environment {
@@ -436,6 +448,7 @@ export interface Environment {
   narrowDefinitions: Pick<ReadonlySet<Definition>, "has"> & {
     readonly hasModule?: (moduleName: string) => boolean;
   };
+  pushingLoops: ReadonlyMap<number, PushingLoop> | undefined;
   startupValues: (Value | undefined)[];
   preparedStartup: (PreparedValues | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
@@ -1086,7 +1099,7 @@ const getEnumeratedElements = (
 ) => {
   checkEnumerable(set, expression, version);
   if (typeof set === "object" && set.kind === "Interval") return getIntervalElements(set);
-  const shared = shareSubsetBase(set);
+  const shared = shareOrderedSubsetBase(set);
   return getLazySubsets(shared) ?? getNormalizedSetElements(shared, isBounded);
 };
 
@@ -4994,7 +5007,9 @@ export const getFunctionBuilder = (
       const keys = getFunctionDomain(domain, false);
       const values = keys.map(evaluateAt);
       isNormalizing = true;
-      return createConstructedFunction(domain, keys, values);
+      return coverage && canMixElements(domain)
+        ? sortLikeFcnRcdValue([...keys], values)
+        : createConstructedFunction(domain, keys, values);
     }
     const domains = getParameterDomains(bounds, domain);
     if (domains && getParametersSize(domains, context.environment.runtime.version) === undefined) {

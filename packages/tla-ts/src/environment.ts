@@ -39,6 +39,7 @@ import {
   formatRange,
   formatSanyWarnings,
   TlaEvaluationError,
+  TlaEndlessLoopError,
   TlaHeapBudgetError,
   TlaSyntaxError,
   TlaTypeScriptError,
@@ -170,6 +171,7 @@ import { createInstanceChecker, type KeyedDeclaration } from "./substitution-lev
 import { formatPrompt } from "./tlc/messages";
 import {
   createDefinitionFacts,
+  getBuiltinKey,
   getPackedPreparedFacts,
   type LetOwners,
   type LocalFacts,
@@ -1651,7 +1653,9 @@ export const createEnvironment = (
       try {
         return evaluateAtStartup(runStartup, name);
       } catch (error) {
-        if (error instanceof TlaHeapBudgetError) error.exportIndex ??= index;
+        if (error instanceof TlaHeapBudgetError || error instanceof TlaEndlessLoopError) {
+          error.exportIndex ??= index;
+        }
         throw error;
       } finally {
         checked = outer;
@@ -4425,10 +4429,7 @@ export const createEnvironment = (
         .map(([k, v]) => `o:${k}=${v}`),
       ...[...builtins.entries()]
         .toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-        .map(
-          ([k, b]) =>
-            `b:${k}:${b.name}:${b.arity}:${b.isStateLevel ? 1 : 0}:${b.isActionLevel ? 1 : 0}:${b.isLevelConstant ? 1 : 0}:${b.isReplacedBodyAnalyzed ? 1 : 0}`,
-        ),
+        .map((entry) => `b:${getBuiltinKey(entry[0], entry[1])}`),
     ];
     factsCacheKey = hashString(keyParts.join("\0"));
     loadedCachedFacts = loadCachedFactsImage(factsCacheKey);
@@ -4512,6 +4513,7 @@ export const createEnvironment = (
     variableLocations: linkedRoot.variableLocations,
     facts,
     narrowDefinitions,
+    pushingLoops: order.getPreparedModule("ProgramCode")?.pushingLoops,
     // eslint-disable-next-line unicorn/no-new-array
     startupValues: new Array<Value | undefined>(facts.ids.size).fill(undefined),
     // eslint-disable-next-line unicorn/no-new-array

@@ -11,6 +11,7 @@ import {
 import { getIntegerTuple } from "../codegen";
 import { bindValue, evaluate, type Scope } from "../evaluate";
 import { TlaStepEngineFallback, TlaStepEngineSuspensionError } from "../errors";
+import { EndlessPushWatch } from "./endless-push";
 import {
   CODE_KINDS,
   findStoredTreeByName,
@@ -1390,6 +1391,9 @@ export const compileTruth = (
     const name = getShortName(expression.operator) || expression.operator;
     const args = expression.args;
     if (name === "~" && args.length === 1) return `!${compileTruth(unit, scope, args[0])}`;
+    if (name === "/\\" && args.length === 2) {
+      return `(${compileTruth(unit, scope, args[0])} && ${compileTruth(unit, scope, args[1])})`;
+    }
     if (name === "IsAbrupt" && args.length === 1) {
       if (isLocal(args[0])) {
         const local = scope.get(getLocalName(args[0]));
@@ -4884,6 +4888,7 @@ const SC_OP_GT = 47;
 const SC_OP_GE = 48;
 const SC_OP_MERGE = 49;
 const SC_OP_SUBSEQ = 50;
+const SC_OP_AND = 51;
 const SC_OP_PORT = 100;
 const SC_OP_PROG = 101;
 const SC_OP_SEQ = 102;
@@ -4910,6 +4915,7 @@ const SC_EXTRA_OPS = new Map<string, number>([
   [">=", SC_OP_GE],
   ["@@", SC_OP_MERGE],
   ["SubSeq", SC_OP_SUBSEQ],
+  ["/\\", SC_OP_AND],
 ]);
 
 interface StoredCompilerState {
@@ -6029,6 +6035,9 @@ const compileStoredTruth = (sc: StoredCompilerState, unit: Unit, node: number): 
     const count = code.counts[node];
     if (op === SC_OP_NOT && count === 1)
       return `!${compileStoredTruth(sc, unit, code.operands[first])}`;
+    if (op === SC_OP_AND && count === 2) {
+      return `(${compileStoredTruth(sc, unit, code.operands[first])} && ${compileStoredTruth(sc, unit, code.operands[first + 1])})`;
+    }
     if (op === SC_OP_IS_ABRUPT && count === 1) {
       const arg = code.operands[first];
       if (isStoredLocal(sc, arg)) {
@@ -11881,6 +11890,23 @@ export const toResultTla = (state: Value, result: Slot): Value =>
 
 let cachedPlainLoopShape = 0;
 
+const watchPushes = (
+  natives: NativePorts,
+  loopId: number,
+  watch: EndlessPushWatch | undefined,
+  before: Value | undefined,
+  after: Value,
+  loop: Value,
+) => {
+  const [state, context] = getList(after);
+  if (before === undefined) {
+    const pushing = natives.program.context.environment.pushingLoops?.get(loopId);
+    return pushing === undefined ? undefined : new EndlessPushWatch(pushing, state);
+  }
+  watch?.checkHead({ state, context }, loop);
+  return watch;
+};
+
 export const runLoop = (
   natives: NativePorts,
   initialContext: NativeValue,
@@ -11923,6 +11949,7 @@ export const runLoop = (
   let mark = FIRST_REPEAT_MARK - 1;
   let remaining = (1 << FIRST_REPEAT_MARK) - 1;
   let before: Value | undefined;
+  let watch: EndlessPushWatch | undefined;
   if (fragment !== null && fragment.isLoop === true) {
     const fragRun = fragment.run;
     const fragRefs = fragment.refs;
@@ -11944,6 +11971,7 @@ export const runLoop = (
           [STATE, context, loop, value, mark],
         );
       }
+      watch = watchPushes(natives, loopId, watch, before, after, loop);
       before = after;
       mark++;
       remaining = 2 ** mark;
@@ -11974,6 +12002,7 @@ export const runLoop = (
           [STATE, context, loop, value, mark],
         );
       }
+      watch = watchPushes(natives, loopId, watch, before, after, loop);
       before = after;
       mark++;
       remaining = 2 ** mark;
@@ -12013,6 +12042,7 @@ export const runLoop = (
         [STATE, context, loop, value, mark],
       );
     }
+    watch = watchPushes(natives, loopId, watch, before, after, loop);
     before = after;
     mark++;
     remaining = 2 ** mark;
