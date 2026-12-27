@@ -314,7 +314,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         ? evaluatedNode.predecessor
         : walkedNodes.get(state);
   const walkTrace = (trace: TraceNode[]) => {
-    walkedNodes = new Map(trace.map((node) => [node.state, node]));
+    walkedNodes = new Map(trace.map((node) => [node.incomplete ?? node.state, node]));
     return trace;
   };
   const description = prepared.getDescription();
