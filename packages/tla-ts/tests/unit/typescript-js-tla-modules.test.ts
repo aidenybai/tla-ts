@@ -4688,6 +4688,20 @@ log.push(Object.create(Blob.prototype) instanceof Blob, {} instanceof Blob);`,
     expect([result.node, result.message]).toEqual([0, undefined]);
   });
 
+  it("reads stream of node:buffer's Blob after a program replaces the global", async () => {
+    const files = {
+      "main.js": getMain(
+        `const { Blob: saved } = globalThis;
+globalThis.Blob = class {};
+const { Blob: found } = require("node:buffer");
+const log = [found === saved, typeof found.prototype.stream, typeof Blob.prototype.stream];`,
+        "true,function,undefined",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
   it.each([
     ["a call", "Blob.prototype.stream();", "Blob.prototype.stream"],
     ["a read of a function's method", "stream.call;", "Blob.prototype.stream"],

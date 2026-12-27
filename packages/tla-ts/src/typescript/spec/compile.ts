@@ -7436,7 +7436,14 @@ export const compileToJsTla = (
       ),
     ),
   ];
-  const isReadingBlobStream = isModule && words.has("Blob") && words.has("stream");
+  const isReadingBlobStream =
+    isModule &&
+    words.has("Blob") &&
+    words.has("stream") &&
+    files.some(
+      (file) =>
+        !file.path.startsWith("node:") && /\bBlob\b/.test(file.rawText ?? file.sourceFile.text),
+    );
   const hasTimerCustom =
     isModule &&
     (isLoadingTimers ||
