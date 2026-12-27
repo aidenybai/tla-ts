@@ -236,7 +236,7 @@ describe("npm CI plans", () => {
   it("runs the whole corpus in one job when an engine change requires the full suite", () => {
     const plan = getPlan(["packages/tla-ts/src/evaluate.ts"]);
     const jobs = JSON.parse(plan.get("test-jobs") ?? "");
-    expect(jobs).toHaveLength(9);
+    expect(jobs).toHaveLength(10);
     expect(jobs).toContainEqual({
       task: "test corpus 1/1",
       command:
