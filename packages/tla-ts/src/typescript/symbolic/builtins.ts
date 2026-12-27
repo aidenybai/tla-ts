@@ -1114,6 +1114,7 @@ export const createGlobals = (
   const hostNavigator = heap.createPlain(Object.entries(getLiveHostNavigator()));
   heap.bindHost(hostNavigator, navigator);
   heap.defineHidden(globals, "navigator", hostNavigator);
+  heap.matchHost();
 
   const createArguments = (
     args: readonly JsValue[],

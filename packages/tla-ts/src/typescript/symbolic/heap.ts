@@ -379,6 +379,33 @@ export const createHeap = (
     hosted.set(host, object);
   };
 
+  const matchHost = () => {
+    const known = new Map<unknown, JsObject>();
+    const match = (value: Stored, host: unknown) => {
+      if (!(value instanceof JsObject) || typeof host !== "function") return undefined;
+      const found = known.get(host);
+      if (found !== undefined) return found;
+      known.set(host, value);
+      for (const key of ["length", "name"] as const) {
+        const property = value.properties.get(key);
+        if (property?.kind === "data") value.properties.set(key, { ...property, value: host[key] });
+      }
+      return value;
+    };
+    for (const [host, object] of hosted) {
+      for (const [key, property] of object.properties) {
+        if (key instanceof PrivateName) continue;
+        const own = Object.getOwnPropertyDescriptor(host, key);
+        if (property.kind === "data") {
+          property.value = match(property.value, own?.value) ?? property.value;
+        } else {
+          property.get = match(property.get, own?.get) ?? property.get;
+          property.set = match(property.set, own?.set) ?? property.set;
+        }
+      }
+    }
+  };
+
   const getHosted = (host: object, name: string): JsObject => {
     const known = hosted.get(host);
     if (known !== undefined) return known;
@@ -813,6 +840,8 @@ export const createHeap = (
     }),
     bindHost,
     getHosted,
+    /** Gives each function that stands for one of the host's its length and name, and the host's aliases one object. */
+    matchHost,
     readPrivate,
     writePrivate,
     addPrivate,
