@@ -5309,6 +5309,8 @@ run(() => inspect(new URL("a:b"), { customInspect: false }));
 for (const text of ["file:///a%20b/%C3%A9", "file:///a%2Fb", "file://host/a", "http://a/b", "file:///C:/a%5Cb", "file:///C:/a/b", "x", 1])
   for (const windows of [false, true]) run(() => url.fileURLToPath(text, { windows }));
 run(() => url.fileURLToPath(new URL("file:///q?x#y")));
+for (const name of ["pathToFileURL", "fileURLToPath", "urlToHttpOptions", "domainToASCII", "domainToUnicode"]) log.push([url[name].name, url[name].length].join());
+run(() => url.pathToFileURL(["\\\\\\\\server\\\\share\\\\x"], { windows: true }));
 run(() => url.urlToHttpOptions(new URL("http://u%20x:p@[::1]:81/a/b?c#d")));
 run(() => url.urlToHttpOptions(1));
 for (const domain of ["EX%41MPLE.com", "xn--invalid.com", "a b", "", "1.2.3"]) run(() => url.domainToASCII(domain));

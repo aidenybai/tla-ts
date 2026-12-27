@@ -33,7 +33,9 @@ const URL_PARTS: NodeParts = {
       "kValidateObjectAllowFunction",
       "validateFunction",
       "validateObject",
+      "validateString",
     ],
+    url: ["pathToFileURL"],
   },
   primordials: [
     ...URL_BINDING_PRIMORDIALS,
@@ -109,7 +111,9 @@ ${getNodeModules(
   parts.sources.map((source) =>
     URL_CHANGES.reduce((text, change) => text.replace(change[0], change[1]), source),
   ),
-)}module.exports = requireInternal("internal/url");
-module.exports.installObjectURLMethods();
+)}const internalUrl = requireInternal("internal/url");
+const _pathToFileURL = internalUrl.pathToFileURL;
+internalUrl.installObjectURLMethods();
+module.exports = { ...internalUrl, pathToFileURL };
 `;
 };
