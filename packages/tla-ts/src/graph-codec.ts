@@ -690,6 +690,7 @@ const isPositionTable = (value: unknown): value is PositionTable =>
 export interface GraphReviver {
   keys: readonly string[];
   revive: (object: object) => unknown;
+  factories: readonly (() => object)[];
 }
 
 export interface DecodeGraphOptions {
@@ -715,6 +716,11 @@ type SharedShapeMaker = (read: () => unknown, local: unknown[]) => object;
 const cachedTemplates = new Map<string, object>();
 const cachedMakers = new Map<string, ShapeMaker>();
 const cachedSharedMakers = new Map<string, SharedShapeMaker>();
+
+const readFields = (object: object, keys: readonly string[], read: () => unknown) => {
+  for (const key of keys) Reflect.set(object, key, read());
+  return object;
+};
 
 const registerStaticMaker = (keys: readonly string[], maker: ShapeMaker): void => {
   cachedMakers.set(JSON.stringify(keys), maker);
@@ -1142,42 +1148,7 @@ registerStaticMaker(
     conditions: r(),
   }),
 );
-registerStaticMaker(
-  [
-    "kind",
-    "domain",
-    "range",
-    "hash",
-    "fingerprint",
-    "writtenKeys",
-    "functionClass",
-    "shape",
-    "flags",
-  ],
-  (r) => ({
-    kind: r(),
-    domain: r(),
-    range: r(),
-    hash: r(),
-    fingerprint: r(),
-    writtenKeys: r(),
-    functionClass: r(),
-    shape: r(),
-    flags: r(),
-  }),
-);
 registerStaticMaker(["kind", "low", "high"], (r) => ({ kind: r(), low: r(), high: r() }));
-registerStaticMaker(
-  ["kind", "elements", "writtenElements", "hash", "fingerprint", "flags"],
-  (r) => ({
-    kind: r(),
-    elements: r(),
-    writtenElements: r(),
-    hash: r(),
-    fingerprint: r(),
-    flags: r(),
-  }),
-);
 registerStaticMaker(["kind", "expression", "bounds", "location"], (r) => ({
   kind: r(),
   expression: r(),
@@ -1237,6 +1208,12 @@ export const decodeGraph = (
       isDeferredOpShape[shape] = 1;
     }
   }
+  const factories = new Map(
+    reviver?.factories.map((createObject) => [
+      JSON.stringify(Object.keys(createObject())),
+      createObject,
+    ]),
+  );
   const revivedKeys = reviver === undefined ? undefined : JSON.stringify(reviver.keys);
   const isRevivedShape = new Uint8Array(shapes.length);
   const hotShape = new Uint8Array(shapes.length);
@@ -1289,7 +1266,11 @@ export const decodeGraph = (
     if (known !== undefined) return known;
     const keys = shapes[shape];
     const cacheKey = JSON.stringify(keys);
-    let maker = cachedMakers.get(cacheKey);
+    const createObject = factories.get(cacheKey);
+    let maker =
+      createObject === undefined
+        ? cachedMakers.get(cacheKey)
+        : (read: () => unknown) => readFields(createObject(), keys, read);
     if (maker === undefined) {
       maker = new Function(
         "read",
@@ -1305,7 +1286,15 @@ export const decodeGraph = (
     if (known !== undefined) return known;
     const keys = shapes[shape];
     const cacheKey = JSON.stringify(keys);
-    let maker = cachedSharedMakers.get(cacheKey);
+    const createObject = factories.get(cacheKey);
+    let maker =
+      createObject === undefined
+        ? cachedSharedMakers.get(cacheKey)
+        : (read: () => unknown, local: unknown[]) => {
+            const object = createObject();
+            local.push(object);
+            return readFields(object, keys, read);
+          };
     if (maker === undefined) {
       const init = keys
         .map((key) => `${key === "__proto__" ? `["__proto__"]` : JSON.stringify(key)}: undefined`)

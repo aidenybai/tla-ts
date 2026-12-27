@@ -7,6 +7,7 @@ import { TlaGraphError } from "../../src/errors";
 import { decodeGraph, encodeGraph } from "../../src/graph-codec";
 import { TokenLocation } from "../../src/source-location";
 import {
+  createSet,
   createSortedFunction,
   createTuple,
   createWrittenFunction,
@@ -179,6 +180,16 @@ describe("values in a graph", () => {
       expect(formatValue(value)).toBe(formatValue(values[index]));
     }
     expect(toFiniteFunction(read[1]).range[1]).toBe(read[0]);
+  });
+
+  it("read back as the objects that a check builds itself", () => {
+    const built = [createTuple(["a", 1]), createSet(["b", "c"])];
+    const getForm = (value: Value) => [value.constructor, Object.keys(value)];
+    expect(
+      readValues([...built, createTuple(built)])
+        .slice(0, 2)
+        .map(getForm),
+    ).toEqual(built.map(getForm));
   });
 
   it("keep the domain 1..n of a tuple as an interval", () => {

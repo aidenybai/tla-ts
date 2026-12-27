@@ -4621,6 +4621,7 @@ export const PLAIN_VALUE_REVIVER: GraphReviver = {
     isIntervalMark(object)
       ? getDomainOfInterval({ kind: "Interval", low: object.low, high: object.high })
       : object,
+  factories: [() => createSortedFunction([], []), () => createSortedSet([])],
 };
 
 export const getIntervalElements = (value: IntervalValue): Value[] => {
