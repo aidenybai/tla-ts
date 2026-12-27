@@ -1,7 +1,7 @@
 import ts from "@typescript/typescript6";
 import { findPackageDirectory, readPackage } from "../common-js";
 import { skipCasts } from "../context";
-import { findCallerProgram, type Library } from "../program";
+import { findCallerProgram, followImports, type Library, type ProgramText } from "../program";
 import type { ProgramSystem } from "../system";
 
 interface PrimitiveLiteral {
@@ -48,9 +48,7 @@ interface CallSearch {
   system: ProgramSystem;
 }
 
-interface ProjectFile {
-  path: string;
-  text: string;
+interface ProjectFile extends ProgramText {
   isMentioningModule: boolean;
 }
 
@@ -267,12 +265,6 @@ const isRenaming = (
   return visit(file);
 };
 
-const getImportedName = (path: string) => {
-  const [parent, name] = path.split("/").slice(-2);
-  const base = name.replace(/\.[^.]*$/, "");
-  return base === "index" ? parent : base;
-};
-
 export const findCallSites = (search: CallSearch): CallSite[][] => {
   const checked = search.checked;
   const path = search.path;
@@ -305,6 +297,13 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
       },
     ];
   });
+  const realRoot = root === undefined ? undefined : system.realpath(root);
+  const getPackagePath = (realFile: string) =>
+    realRoot !== undefined && realFile.startsWith(`${realRoot}/`)
+      ? realFile.slice(realRoot.length)
+      : undefined;
+  const isDependency = (realFile: string) =>
+    (getPackagePath(realFile) ?? realFile).includes("/node_modules/");
   const load = (
     candidates: readonly ProjectFile[],
     isCaller: (file: ts.SourceFile) => boolean,
@@ -322,21 +321,16 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
           });
     if (root === undefined || program === undefined)
       return { checker: checked.checker, files: [getCallerFile(checked.sourceFile)] };
-    const realRoot = system.realpath(root);
     return {
       checker: program.getTypeChecker(),
       files: program
         .getSourceFiles()
-        .filter((file) => {
-          const realFile = system.realpath(file.fileName);
-          return (
+        .filter(
+          (file) =>
             !file.isDeclarationFile &&
             !/\.test-d\.[cm]?tsx?$/.test(file.fileName) &&
-            !(
-              realFile.startsWith(`${realRoot}/`) ? realFile.slice(realRoot.length) : realFile
-            ).includes("/node_modules/")
-          );
-        })
+            !isDependency(system.realpath(file.fileName)),
+        )
         .map(getCallerFile),
     };
   };
@@ -397,7 +391,7 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
   };
   const findAll = (loaded: CallerProgram) =>
     search.targets.map((target) => (targets.includes(target) ? findSites(loaded, target) : []));
-  const isMentioning = (file: ProjectFile, names: ReadonlySet<string>) =>
+  const isMentioning = (file: ProgramText, names: ReadonlySet<string>) =>
     [...names].some((name) => file.text.includes(name));
   const findNarrowly = (): CallSite[][] | undefined => {
     const names = new Set(targets.flatMap((target) => [...target.names]));
@@ -406,6 +400,23 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
       names.size === search.names.size ||
       targets.some((target) => target.names.size === 0) ||
       isRenaming(checked.sourceFile, names, names)
+    )
+      return undefined;
+    const listed = new Set(files.map((file) => system.realpath(file.path)));
+    const reached = followImports({ entry: path, files, library: search.library, system });
+    const isUnlistedCaller = (realFile: string, file: ProgramText) =>
+      !listed.has(realFile) &&
+      realFile !== realPath &&
+      isMentioning(file, names) &&
+      ((getPackagePath(realFile) === undefined && !isDependency(realFile)) ||
+        isRenaming(
+          ts.createSourceFile(file.path, file.text, ts.ScriptTarget.Latest),
+          names,
+          names,
+        ));
+    if (
+      reached === undefined ||
+      [...reached.files].some(([realFile, file]) => isUnlistedCaller(realFile, file))
     )
       return undefined;
     const candidates = files.filter((file) => isMentioning(file, names));
@@ -431,14 +442,11 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
         .filter((caller) => paths.has(caller.file.fileName));
       return (
         later.length < 2 ||
-        later.every((caller) => {
-          const fileName = caller.file.fileName;
-          const imported = getImportedName(fileName);
-          return (
-            mentioningModule.has(fileName) &&
-            !files.some((file) => file.path !== fileName && file.text.includes(imported))
-          );
-        })
+        later.every(
+          (caller) =>
+            mentioningModule.has(caller.file.fileName) &&
+            !reached.imported.has(system.realpath(caller.file.fileName)),
+        )
       );
     });
     return isOrderKnown ? found : undefined;

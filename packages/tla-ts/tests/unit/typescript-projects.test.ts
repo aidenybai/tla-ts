@@ -288,6 +288,150 @@ describe("a check of a program in a tsconfig.json project", () => {
       expect([pick, add].map((file) => system.parsedFiles.has(file.path))).toEqual([true, false]);
     });
 
+    describe("finds a call in a package that only another export's caller loads", () => {
+      const NAMED = 'import { pick } from "../app/lib.ts";\npick("a");\n';
+      const getSites = (files: Record<string, string>) => {
+        const workspace = copyFixtures("passing");
+        for (const name of ["app", "first", "second"]) {
+          fileSystem.mkdirSync(join(workspace, name, "node_modules"), { recursive: true });
+          fileSystem.writeFileSync(
+            join(workspace, name, "package.json"),
+            JSON.stringify({ name, type: "module", main: "./index.ts" }),
+          );
+        }
+        fileSystem.symlinkSync("../../first", join(workspace, "app/node_modules/first"));
+        fileSystem.symlinkSync("../../second", join(workspace, "first/node_modules/second"));
+        const source =
+          "export const pick = (value: any) => typeof value;\nexport const add = (left: number) => left + 1;\n";
+        for (const [name, text] of Object.entries({ "app/lib.ts": source, ...files })) {
+          fileSystem.writeFileSync(join(workspace, name), text);
+        }
+        const framed = frameModel(source, join(workspace, "app/lib.ts"), {
+          system: getHostSystem(),
+        });
+        const root = `${fileSystem.realpathSync(workspace)}/`;
+        return framed.kind === "framed"
+          ? /its parameter value is any: (.*)$/.exec(framed.notes[0])?.[1].replaceAll(root, "")
+          : framed.kind;
+      };
+      const getStart = (statement: string) =>
+        `import { add } from "./lib.ts";\n${statement}\nadd(1);\n`;
+
+      it.each([
+        ["an import", 'import "first";'],
+        ["an import after a comment", 'import /* loads */ "first";'],
+        ["an export", 'export * from "first";'],
+        ["a dynamic import", 'await import("first");'],
+        ["an import type", 'export type First = typeof import("first");'],
+        ["a relative path", 'import "../first/index.ts";'],
+        ["a reference", '/// <reference path="../first/index.ts" />'],
+      ])("through %s", (_value, statement) => {
+        const start = statement.startsWith("///")
+          ? `${statement}\n${getStart("")}`
+          : getStart(statement);
+        expect(getSites({ "app/start.ts": start, "first/index.ts": NAMED })).toBe(
+          "first/index.ts:2",
+        );
+      });
+
+      it("through a required module", () => {
+        expect(
+          getSites({
+            "app/start.cjs":
+              'const { add } = require("./lib.ts");\nrequire("../first/index.ts");\nadd(1);\n',
+            "first/index.ts": NAMED,
+          }),
+        ).toBe("first/index.ts:2");
+      });
+
+      it("through a second package", () => {
+        expect(
+          getSites({
+            "app/start.ts": getStart('import "first";'),
+            "first/index.ts": 'import "second";\n',
+            "second/index.ts": NAMED,
+          }),
+        ).toBe("second/index.ts:2");
+      });
+
+      it("through a file that calls nothing", () => {
+        expect(
+          getSites({
+            "app/start.ts": getStart('import "./setup.ts";'),
+            "app/setup.ts": 'import "first";\n',
+            "first/index.ts": NAMED,
+          }),
+        ).toBe("first/index.ts:2");
+      });
+
+      it.each([
+        [
+          "an import that renames it",
+          'import { pick as read } from "../app/lib.ts";\nread("a");\n',
+        ],
+        ["a namespace", 'import * as app from "../app/lib.ts";\napp.pick("a");\n'],
+      ])("by %s", (_value, text) => {
+        expect(
+          getSites({ "app/start.ts": getStart('import "first";'), "first/index.ts": text }),
+        ).toBe("first/index.ts:2");
+      });
+
+      it("by a name that a package in between gives it", () => {
+        expect(
+          getSites({
+            "app/start.ts": getStart('import "first";'),
+            "first/index.ts": 'import { choose } from "second";\nchoose("a");\n',
+            "second/index.ts": 'export { pick as choose } from "../app/lib.ts";\n',
+          }),
+        ).toBe("first/index.ts:2");
+      });
+
+      it("by a name that a declaration file gives it", () => {
+        expect(
+          getSites({
+            "app/start.ts": getStart('import { choose } from "./names";\nchoose("a");'),
+            "app/names.d.ts": 'export { pick as choose } from "./lib.ts";\n',
+          }),
+        ).toBe("app/start.ts:3");
+      });
+
+      const getConfig = (paths: Record<string, string[]>, references: string[]) =>
+        JSON.stringify({
+          compilerOptions: {
+            module: "esnext",
+            moduleResolution: "bundler",
+            allowImportingTsExtensions: true,
+            noEmit: true,
+            composite: references.length === 0,
+            types: [],
+            paths,
+          },
+          references: references.map((path) => ({ path })),
+        });
+
+      it("through a path of tsconfig.json", () => {
+        expect(
+          getSites({
+            "app/tsconfig.json": getConfig({ "@first": ["../first/index.ts"] }, []),
+            "app/start.ts": getStart('import "@first";'),
+            "first/index.ts": NAMED,
+          }),
+        ).toBe("first/index.ts:2");
+      });
+
+      it("through a path of a referenced project", () => {
+        expect(
+          getSites({
+            "app/tsconfig.json": getConfig({}, ["../first"]),
+            "first/tsconfig.json": getConfig({ "@second": ["../second/index.ts"] }, []),
+            "app/start.ts": getStart('import "first";'),
+            "first/index.ts": 'import "@second";\n',
+            "second/index.ts": NAMED,
+          }),
+        ).toBe("second/index.ts:2");
+      });
+    });
+
     it("parses a file again whose text on disk isn't the text that was searched", () => {
       for (const file of createCallers("export const isOld = true;\n").files) {
         expect(file.used).not.toBe(file.parsed);
