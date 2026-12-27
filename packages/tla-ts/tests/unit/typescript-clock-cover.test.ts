@@ -217,6 +217,11 @@ const checkCounted = (source: string) =>
 describe("proves that nothing reads a counter beside a stored time", () => {
   it.each([
     ["a throttle with the counter in a step of its own", STORE + THROTTLE + ADD, "calls <= 1"],
+    [
+      "a throttle that starts at the current time",
+      STORE + THROTTLE.replace("let last = 0", "let last = Date.now()") + ADD,
+      "calls <= 1",
+    ],
     ["a throttle that counts each call", COUNTED_CALLS, "calls <= 1"],
     ["a throttle that counts each run", COUNTED_RUNS, "calls <= 1"],
     [
@@ -232,11 +237,12 @@ describe("proves that nothing reads a counter beside a stored time", () => {
   });
 
   it("but not where a copy falls further behind the counter", async () => {
-    const source = `${STORE}let seen = 0;
-${THROTTLE.replace("let last = 0", "let last = Date.now()")}${ADD}export const look = () => {
+    const source = `${STORE}let last = Date.now();
+let seen = 0;
+${ADD}export const look = () => {
   seen = store.count;
 };
-${getInvariant("calls <= 1")}`;
+`;
     expect((await checkCounted(source)).message).toContain("within 200000 stored values");
   });
 

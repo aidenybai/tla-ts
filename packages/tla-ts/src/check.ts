@@ -3096,9 +3096,10 @@ const searchStates = (
       : 0;
   const findFirstCounter = (parent: Value[], first: number) => {
     for (let index = first; index < states.length; index++) {
-      const counter = clockCover
-        ? findCounter(hideClockBounds(parent), hideClockBounds(states[index]))
-        : findCounter(parent, states[index]);
+      const counter =
+        clockCover && counterTries === 0
+          ? findCounter(hideClockBounds(parent), hideClockBounds(states[index]))
+          : findCounter(parent, states[index]);
       if (counter !== undefined) return counter;
     }
     return undefined;
