@@ -1288,7 +1288,7 @@ export const holds = (): boolean =>
   URL.parse("/b") === null &&
   (() => {
     let reads = 0;
-    const text = { toString: () => `https://example.com/${++reads}` };
+    const text = { toString: () => "https://example.com/" + ++reads };
     const url = Reflect.apply(URL.parse, URL, [text]);
     try {
       Reflect.apply(URL.parse, URL, []);
