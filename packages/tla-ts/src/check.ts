@@ -3118,6 +3118,7 @@ const searchStates = (
           expand,
           isViolated: (state) => search.findViolatedInvariant(state) !== undefined,
           isDeadlockChecked: config.checkDeadlock,
+          createCover: clockCover && createClockCover,
         });
       } finally {
         truncateStringOrder(rankedCount);

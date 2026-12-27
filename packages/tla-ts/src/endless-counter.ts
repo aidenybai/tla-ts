@@ -1,3 +1,4 @@
+import type { ClockCover } from "./clock-cover";
 import { isVirtualMachineError, TlaAssertionError, TlaError } from "./errors";
 import {
   addSeenFingerprint,
@@ -232,6 +233,7 @@ export interface CounterSearch {
   ) => number;
   isViolated: (state: Value[]) => boolean;
   isDeadlockChecked: boolean;
+  createCover: ((states: Value[][]) => ClockCover) | undefined;
 }
 
 const addSeenState = (seen: SeenFingerprints, state: Value[]) => {
@@ -249,10 +251,12 @@ export const proveCounter = (counter: Counter, search: CounterSearch): CounterPr
   const origins: { parent: number; step: number }[] = [];
   const known = createSeenFingerprints();
   const generated = createSeenFingerprints();
+  const cover = search.createCover?.(states);
   const add = (state: Value[], level: number, parent: number, step: number) => {
     const unknown = getUnknownState(state, counter);
-    if (!addSeenState(known, unknown)) return false;
+    if (!addSeenState(known, unknown) || cover?.isCovered(unknown) === true) return false;
     if (states.length === MOST_UNKNOWN_STATES) throw UNPROVED;
+    cover?.add(unknown, states.length);
     states.push(unknown);
     levels.push(level);
     origins.push({ parent, step });
