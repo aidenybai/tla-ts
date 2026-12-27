@@ -1432,6 +1432,15 @@ describe("a check on several workers", () => {
     );
   });
 
+  it("reports what one worker does where a worker first computes the name of a variable", () => {
+    const variables = { FOO: "foo" };
+    const one = checkWorkers("environment.ts", ["-workers", "1"], variables);
+    const several = checkWorkers("environment.ts", ["-workers", "4"], variables);
+    expect([several.status, getShown(several.stdout)]).toEqual([12, getShown(one.stdout)]);
+    expect(several.stdout).toContain("Error: Invariant isUnread is violated.");
+    expect(several.stdout).toContain('seen = "foo"');
+  });
+
   describe("reads the closures that a step keeps of an earlier state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));

@@ -38,6 +38,7 @@ import {
 } from "./resolve";
 import {
   formatHostProcessDef,
+  type HostEnvironment,
   getHostProcessKeyFromHost,
   patchProgramHostProcess,
 } from "../host-env";
@@ -142,6 +143,7 @@ import {
   type LearnedSource,
 } from "./eval-code";
 import { getConstantString, isNamingGlobal, isReadingAnyGlobal } from "./global-object";
+import { getEnvironmentReads } from "./environment-reads";
 import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
 import { suspendDefinitions } from "./suspend";
 import { getLeastLengths, isStoredNumbers } from "./least-length";
@@ -6641,8 +6643,18 @@ const hasProcessWordInFiles = (files: readonly ProgramFile[]) =>
 const getHostProcessKey = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) =>
   getHostProcessKeyFromHost(hasProcessWordInFiles(files) ? system.getProcess() : undefined, entry);
 
-const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) =>
-  formatHostProcessDef(hasProcessWordInFiles(files) ? system.getProcess() : undefined, entry);
+const getHostProcess = (
+  files: readonly ProgramFile[],
+  entry: string,
+  system: ProgramSystem,
+  environment: HostEnvironment,
+) =>
+  formatHostProcessDef(
+    hasProcessWordInFiles(files) ? system.getProcess() : undefined,
+    entry,
+    "HostProcess",
+    environment,
+  );
 
 const getHostNavigator = (words: ReadonlySet<string>, system: ProgramSystem) => {
   const host = words.has("navigator") ? system.getNavigator() : undefined;
@@ -6862,23 +6874,36 @@ interface SourceOptions {
   releaseParsedFiles?: () => void;
   learned?: readonly LearnedSource[];
   learnedHost?: readonly Value[];
+  /** Whether the run can compile again with the variables that a program reads by names it computes. */
+  isEnvironmentLearned?: boolean;
 }
 
 const MOST_LEARNED_HOST_KEYS = 20_000;
 
 const isHostKey = (key: Value) => {
   const kind = getSequenceElements(key)?.[0];
-  return kind === "intl" || kind === "locale";
+  return kind === "intl" || kind === "locale" || kind === "env" || kind === "envNames";
 };
 
-const getLearnedHostKeys = (keys: readonly Value[], kind: "intl" | "locale") =>
+const getLearnedHostKeys = (keys: readonly Value[], kind: "intl" | "locale" | "env" | "envNames") =>
   keys.flatMap((key) => {
     const elements = getSequenceElements(key);
     return elements?.[0] === kind ? [elements[1]] : [];
   });
 
-const getHostAnswer = (key: Value, realm: HostRealm) => {
+const getHostAnswer = (key: Value, realm: HostRealm, system: ProgramSystem) => {
   const elements = getSequenceElements(key);
+  const environment = system.getProcess()?.env ?? [];
+  if (elements?.[0] === "envNames") {
+    return `[found |-> "envNames", names |-> <<${environment.map((pair) => printCode(codeUnits(pair[0]))).join(", ")}>>]`;
+  }
+  if (elements?.[0] === "env") {
+    const name = getUnitsText(elements[1]);
+    const pair = environment.find((item) => item[0] === name);
+    return pair === undefined
+      ? `[found |-> "env", isSet |-> FALSE]`
+      : `[found |-> "env", isSet |-> TRUE, value |-> ${printCode(codeUnits(pair[1]))}]`;
+  }
   return elements?.[0] === "intl"
     ? getIntlAnswer(elements[1], realm.timeZone)
     : elements?.[0] === "locale"
@@ -6928,6 +6953,7 @@ const computeProgramImageKey = (
   mostCharacters: number,
   runtime: JsTlaRuntime,
   system: ProgramSystem,
+  isEnvironmentLearned: boolean,
 ): string => {
   const parts: string[] = [
     "prog",
@@ -6936,6 +6962,7 @@ const computeProgramImageKey = (
     system.resolvePath(fileName),
     isModule ? "1" : "0",
     isRunningAgents ? "1" : "0",
+    isEnvironmentLearned ? "1" : "0",
     String(mostCharacters),
     configText,
     stepsText,
@@ -7048,6 +7075,7 @@ export const compileToJsTla = (
     (learnedSource) =>
       learnedSource.kind !== "names" &&
       learnedSource.kind !== "clock" &&
+      learnedSource.kind !== "environment" &&
       learnedSource.kind !== "library",
   );
   const isClockCompared = learned.some((learnedSource) => learnedSource.kind === "clock");
@@ -7056,6 +7084,11 @@ export const compileToJsTla = (
   const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
   const learnedHost = (options.learnedHost ?? []).slice(0, MOST_LEARNED_HOST_KEYS);
   const isHostLearned = (options.learnedHost ?? []).length >= MOST_LEARNED_HOST_KEYS;
+  const isEnvironmentLearned =
+    options.isEnvironmentLearned === true &&
+    runtime.realm.getLocale !== undefined &&
+    !isHostLearned &&
+    !learned.some((learnedSource) => learnedSource.kind === "environment");
   const learnedHostTexts = new Set(options.learnedHost?.map((key) => formatValue(key)));
   const heapMb = getHeapLimitMb();
   const mostCharacters =
@@ -7141,6 +7174,7 @@ export const compileToJsTla = (
           mostCharacters,
           runtime,
           system,
+          isEnvironmentLearned,
         );
         const found = loadCompiledProgramImage(programImageKey);
         if (found !== undefined) {
@@ -7288,6 +7322,7 @@ export const compileToJsTla = (
           isModule,
           model,
           system,
+          isEnvironmentLearned: options.isEnvironmentLearned,
           learned: [
             ...learned,
             ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),
@@ -7307,7 +7342,7 @@ export const compileToJsTla = (
           : (key) =>
               learnedHostTexts.has(formatValue(key))
                 ? undefined
-                : getHostAnswer(key, runtime.realm),
+                : getHostAnswer(key, runtime.realm, system),
       entryCache: cachedEntryCache,
     };
   }
@@ -7317,6 +7352,22 @@ export const compileToJsTla = (
   const files = compiled.files;
   const fileIds = compiled.moduleKeys.map(getModuleId);
   const program = compiled.program;
+  const environmentReads = getEnvironmentReads(files, isHostProcess(files));
+  const isEnvironmentWhole =
+    hasProcessWordInFiles(files) && (!isEnvironmentLearned || environmentReads.isWhole);
+  const environment: HostEnvironment = {
+    names: [
+      ...new Set([
+        ...environmentReads.names,
+        ...getLearnedHostKeys(learnedHost, "env").map(getUnitsText),
+        ...(isEnvironmentWhole ? (system.getProcess()?.env ?? []).map((pair) => pair[0]) : []),
+      ]),
+    ],
+    isListed:
+      environmentReads.isListed ||
+      isEnvironmentWhole ||
+      learnedHost.some((key) => getSequenceElements(key)?.[0] === "envNames"),
+  };
   let hasMissingEntry = false;
   for (let i = 0; i < model.entries.length; i++) {
     if (!program.words.has(model.entries[i])) {
@@ -7639,7 +7690,12 @@ export const compileToJsTla = (
     {
       name: "HostProcess",
       arity: 1,
-      text: getHostProcess(files, system.getNativePath(system.resolvePath(fileName)), system),
+      text: getHostProcess(
+        files,
+        system.getNativePath(system.resolvePath(fileName)),
+        system,
+        environment,
+      ),
     },
     {
       name: "HostBuiltinModule",
@@ -8573,7 +8629,12 @@ export const compileToJsTla = (
     "",
   ].join("\n");
   let missEntryCache: JsTlaEntryCacheInfo | undefined;
-  if (programImageKey !== undefined && code.programCode.layout !== undefined) {
+  const isReadingEnvironment = environment.isListed || environment.names.length > 0;
+  if (
+    programImageKey !== undefined &&
+    !isReadingEnvironment &&
+    code.programCode.layout !== undefined
+  ) {
     const savedEnvReads = [...recordedEnvReads.entries()];
     const stringModule = code.laidOut.stringModule;
     let stringModuleBytes: Uint8Array | undefined;
@@ -8665,6 +8726,7 @@ export const compileToJsTla = (
         isModule,
         model,
         system,
+        isEnvironmentLearned: options.isEnvironmentLearned,
         learned: [
           ...learned,
           ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),
@@ -8682,7 +8744,9 @@ export const compileToJsTla = (
       runtime.realm.getLocale === undefined || isHostLearned
         ? undefined
         : (key) =>
-            learnedHostTexts.has(formatValue(key)) ? undefined : getHostAnswer(key, runtime.realm),
+            learnedHostTexts.has(formatValue(key))
+              ? undefined
+              : getHostAnswer(key, runtime.realm, system),
     entryCache: missEntryCache,
   };
 };
