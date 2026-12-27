@@ -33,6 +33,7 @@ import {
 } from "./errors";
 import {
   createViewTracingEnvironment,
+  evaluate,
   findGlobalName,
   getDefinition,
   getStartupValue,
@@ -103,9 +104,11 @@ import {
   addActionCoverage,
   createCheckEnvironment,
   createMissingOperatorError,
+  createIdentifier,
   createOutputCapture,
   createSearch,
   createTraceSpecWriter,
+  getContext,
   getIncompleteSuccessorMessage,
   getModelConfig,
   getTraceState,
@@ -603,6 +606,12 @@ export const checkSequentially = (
 export const PERIODIC_START = 3000;
 const LONG_SEARCH_STATES = 50_000;
 const COUNTER_TRIES = 100;
+const LOWERED_HEAP: Expression = {
+  kind: "Apply",
+  operator: "ModelState@ProgramCode",
+  args: [createIdentifier("model")],
+  location: { line: 0, column: 0 },
+};
 export const PROGRESS_INTERVAL = 60_000;
 const LIVENESS_GROWTH = 0.1;
 const LIVENESS_RATIO = 0.2;
@@ -3088,7 +3097,6 @@ const searchStates = (
   };
   let counterTries =
     environment.runtimeModules.size > 0 &&
-    !environment.runtimeModules.has("ESNative") &&
     !isNextSplit &&
     !coverage &&
     !stateWriter &&
@@ -3106,10 +3114,14 @@ const searchStates = (
   const findFirstCounter = (parent: Value[], first: number) => {
     for (let index = first; index < states.length; index++) {
       const counter = findCounter(parent, states[index]);
-      if (counter !== undefined) return counter;
+      if (counter !== undefined) return { counter, next: states[index] };
     }
     return undefined;
   };
+  const getHeap = (state: Value[]) =>
+    environment.runtimeModules.has("ESNative")
+      ? evaluate(LOWERED_HEAP, getContext(environment, state, undefined))
+      : state[0];
   const runProof = (
     counter: Counter,
     first: number,
@@ -3277,9 +3289,10 @@ const searchStates = (
           runtime.generatedStates >= COUNTED_STATES)
       ) {
         counterTries--;
-        const counter = findFirstCounter(states[index], states.length - newStateCount);
-        if (counter !== undefined) {
+        const found = findFirstCounter(states[index], states.length - newStateCount);
+        if (found !== undefined) {
           counterTries = 0;
+          const counter = found.counter;
           const proof = proveEndlessCounter(counter, index + 1);
           if (proof.kind === "proved" && proof.fault !== undefined) {
             return replayCounterFault(index + 1, proof.fault);
@@ -3287,7 +3300,7 @@ const searchStates = (
           if (proof.kind === "proved") {
             options.onProgress?.({
               kind: "endless-counter",
-              name: getCounterName(states[index], counter),
+              name: getCounterName(getHeap(states[index]), getHeap(found.next)),
               isCountingUp: counter.step > 0,
             });
             return createResult("success");

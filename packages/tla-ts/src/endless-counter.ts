@@ -327,13 +327,21 @@ const findHolder = (environments: Value, id: number) => {
   return undefined;
 };
 
-export const getCounterName = (state: Value[], counter: Counter): string => {
-  const texts = counter.path.flatMap((key) => getKeyText(key) ?? []);
-  const name = texts[texts.length - 1] ?? "a number";
-  const page = counter.path[2];
-  const slot = counter.path[3];
-  const environments = getField(state[counter.variable], "envs");
-  if (counter.path[0] !== "objs" || environments === undefined) return name;
+const getPrivateName = (heap: Value, path: readonly Value[]) => {
+  const start = path.indexOf("privs");
+  if (start === -1) return undefined;
+  const description = getAt(heap, [...path.slice(0, start + 2), "key", "description"]);
+  return description === undefined ? undefined : getKeyText(description);
+};
+
+export const getCounterName = (before: Value, after: Value): string => {
+  const path = findCounter([before], [after])?.path ?? [];
+  const texts = path.flatMap((key) => getKeyText(key) ?? []);
+  const name = getPrivateName(before, path) ?? texts[texts.length - 1] ?? "a number";
+  const page = path[2];
+  const slot = path[3];
+  const environments = getField(before, "envs");
+  if (path[0] !== "objs" || environments === undefined) return name;
   if (typeof page !== "number" || typeof slot !== "number") return name;
   const holder = findHolder(environments, (page - 1) * HEAP_PAGE_SIZE + slot);
   return holder === undefined ? name : `${holder}.${name}`;
