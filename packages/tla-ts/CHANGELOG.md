@@ -1,5 +1,20 @@
 # tla-ts
 
+## 0.0.33
+
+### Patch Changes
+
+- d9e9a7c: Stops blaming correct code when a program calls a callback with an argument that tla-ts didn't list. The callback returned `undefined`, even where its type doesn't allow that, so `onValue(1000).x` failed the check. It now returns one of its own listed results. A callback that is a type predicate now tests every argument against its type.
+- 0973501: Runs `-simulate`, `-generate` and `-dfid` on a TypeScript model that calls a function of node:util, node:stream, node:crypto or node:zlib, or `eval` with a string that the program builds. They stopped with "tla-ts can't", though a normal check ran the same model.
+- 8c74158: Loads a CommonJS package that Rollup, TypeScript or Babel built with an import of node:http, node:https, node:url or another module of Node that tla-ts only stands in for. The check stopped at `"default" in http` or `http.__esModule` when the package loaded.
+- 62b2699: Runs Node's punycode in a package under node_modules that requires it, so a check loads node-fetch 2, whatwg-url and tr46. Where Node prints its deprecation warning, such as in the program's own files, the check still stops.
+- 1df0307: Proves that nothing reads an endless counter faster on several workers. The workers now also take the proof's states where fewer states than workers wait. With 8 workers, the check of Effect's `Effect.ts` took 12 minutes instead of 20 in one pair of runs. It takes as long as before with 4 workers, which already shared its proof.
+- 784a911: Starts faster when an invariant reaches a lot of code. A script that calls `gzipSync` once takes about 3 s less.
+- 723bb80: Loads CommonJS files faster by running sloppy functions in the native engine. `ramda` takes about 19% less CPU to load.
+- 9e8f05e: Fixes slow checks with `-coverage`. Since 0.0.32, each step searched the whole new state for sets that aren't listed yet, and one small class took nine times as long to check.
+- f97628e: Check a file faster when its functions return many values outside their declared types. The check of Effect's `Channel.ts` takes about 5% less CPU time.
+- 8da0905: Prints the trace of a violation much sooner where many steps lead out of the state before it and the states are large. Where a value of the violating state fails to evaluate, the trace now also prints what the steps before it print, as TLC does.
+
 ## 0.0.32
 
 ### Patch Changes

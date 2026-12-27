@@ -4190,7 +4190,24 @@ export const PROXY_TRAPS = [
   "setPrototypeOf",
 ];
 
-const PLAIN_READS = new Set(["get", "getPrototypeOf", "has"]);
+const PLAIN_READS = new Set(["get", "getPrototypeOf", "has", "ownKeys"]);
+
+const getNamesReader = (id: string, host: object) => {
+  const entries = Object.entries(Object.getOwnPropertyDescriptors(host));
+  const accessors = entries.filter((entry) => entry[1].get !== undefined);
+  const locked = entries.filter(
+    (entry) => entry[1].get === undefined && !(entry[1].writable && entry[1].configurable),
+  );
+  return `${locked.map((entry) => `Object.defineProperty(values, "${entry[0]}", { value: values.${entry[0]}, writable: ${entry[1].writable}, configurable: ${entry[1].configurable} });\n`).join("")}const accessors = { ${accessors.map((entry) => `${entry[0]}: { get: stub("${id}.${entry[0]}", function () {}), set: ${entry[1].set === undefined ? "undefined" : `stub("${id}.${entry[0]}", function () {})`}, enumerable: true, configurable: true }`).join(", ")} };
+const getDescriptor = (_target, key) => {
+  if (Object.hasOwn(accessors, key)) return accessors[key];
+  const descriptor = Object.getOwnPropertyDescriptor(values, key);
+  return descriptor === undefined || "value" in descriptor
+    ? descriptor
+    : { value: values[key], writable: true, enumerable: true, configurable: true };
+};
+module.exports = new Proxy(values, { getOwnPropertyDescriptor: getDescriptor, ${PROXY_TRAPS.flatMap((trap) => (PLAIN_READS.has(trap) || trap === "getOwnPropertyDescriptor" ? [] : [`${trap}: stop`])).join(", ")} });`;
+};
 
 const THREAD_DEPENDENT_EXPORTS = new Set([
   "isMainThread",
@@ -4314,7 +4331,7 @@ ${values.some((value) => value.text?.includes("nodeGlobals.")) ? NODE_GLOBALS : 
 };
 ${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
 const values = { ${values.map((value) => value.text ?? `get ${value.key}() { return stop(); }`).join(", ")} };
-module.exports = ${isPlain ? `new Proxy(values, { ${PROXY_TRAPS.flatMap((trap) => (PLAIN_READS.has(trap) ? [] : [`${trap}: stop`])).join(", ")} })` : getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};
+${isPlain ? getNamesReader(id, host) : `module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};`}
 `,
   };
 };
