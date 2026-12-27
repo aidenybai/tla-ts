@@ -4188,6 +4188,32 @@ export const clear = () => {
     expectCounts(result).toEqual(["success", 2, 5]);
   });
 
+  it("runs zlib in a program that looks up a time in a Map", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-clock-"));
+    const source = `import { gunzipSync, gzip } from "node:zlib";
+const seen = new Map<number, string>();
+let packed: Buffer | undefined;
+let outcome = "";
+export const start = () => {
+  if (seen.size > 0) return;
+  gzip("first", (_error, result) => {
+    packed = result;
+    seen.set(Date.now(), "first");
+  });
+};
+export const look = () => {
+  if (packed === undefined || outcome !== "") return;
+  const text = gunzipSync(packed).toString();
+  outcome = seen.get(Date.now()) === text ? "same time" : "later";
+};
+`;
+    const path = join(directory, "spec.ts");
+    writeFileSync(path, source);
+    const result = await checkModel(source, path);
+    rmSync(directory, { recursive: true, force: true });
+    expectCounts(result).toEqual(["deadlock", 5, 5]);
+  });
+
   describe("keeps a live Gzip in the state", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-stream-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
