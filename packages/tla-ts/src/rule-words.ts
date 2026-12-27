@@ -16,6 +16,22 @@ const MAXIMUM_SCANNED_SET = 16;
 // Bun's AOT compiler knows the type of a parameter, but not of a typed array it reads from an array.
 const readWord = (table: Int32Array, index: number): number => table[index] | 0;
 
+const getFirstId = (
+  first: Int32Array,
+  second: Int32Array,
+  third: Int32Array,
+  fourth: Int32Array,
+  order: Int32Array,
+  mask: number,
+): number => {
+  const ranked =
+    first[mask & 255] |
+    second[(mask >>> 8) & 255] |
+    third[(mask >>> 16) & 255] |
+    fourth[mask >>> 24];
+  return order[31 - Math.clz32(ranked & -ranked)] | 0;
+};
+
 const getItem = (registers: Int32Array, references: Plain[], kind: number, index: number) => {
   if (kind === ItemKind.Array) return references[index];
   return kind === ItemKind.Boolean ? registers[index] !== 0 : registers[index];
@@ -634,6 +650,16 @@ export const runWords = (
         registers[target] = ranked;
         break;
       }
+      case 103 satisfies typeof Operation.FirstId:
+        registers[target] = getFirstId(
+          tables[second],
+          tables[second + 1],
+          tables[second + 2],
+          tables[second + 3],
+          tables[second + 4],
+          registers[first],
+        );
+        break;
       case 93 satisfies typeof Operation.SubsetMask: {
         const bits = references[first];
         if (typeof bits !== "object") return offset;

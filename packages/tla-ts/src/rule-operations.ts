@@ -104,6 +104,7 @@ export const Operation = {
   WithItem: 100,
   Fail: 101,
   FindTaggedPair: 102,
+  FirstId: 103,
 } as const;
 
 export const ItemKind = { Number: 0, Boolean: 1, Array: 2 } as const;
@@ -137,6 +138,7 @@ for (const operation of [
   Operation.HasBit,
   Operation.Same,
   Operation.RankMask,
+  Operation.FirstId,
   Operation.SubsetMask,
   Operation.PackSetBool,
   Operation.PackSet,

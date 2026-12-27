@@ -29,7 +29,7 @@ import {
   type RuleExpression,
   type RuleStatement,
 } from "./rule-syntax";
-import { DEOPT, MASK_BITS, RecPool, type Plain } from "./typed-tier-runtime";
+import { MASK_BITS, RecPool, type Plain } from "./typed-tier-runtime";
 
 export interface RuleCall {
   target: object;
@@ -738,6 +738,7 @@ for (const [operation, fields] of [
   [Operation.WithoutItem, 0b110],
   [Operation.WithItem, 0b110],
   [Operation.RankMask, 0b100],
+  [Operation.FirstId, 0b1000],
   [Operation.SubsetMask, 0b100],
   [Operation.HashScalar, 0b1000],
   [Operation.HashRecords, 0b1000],
@@ -2842,6 +2843,14 @@ class RuleCompiler {
     return value;
   }
 
+  getRankTables(pool: RecPool) {
+    const tables = [pool.rankTable0, pool.rankTable1, pool.rankTable2, pool.rankTable3, pool.order];
+    const known = this.tables.findIndex((_table, start) =>
+      tables.every((table, index) => this.tables[start + index] === table),
+    );
+    return known === -1 ? this.tables.push(...tables) - tables.length : known;
+  }
+
   getTable(table: Int32Array | Uint8Array) {
     const known = this.tables.indexOf(table);
     return known === -1 ? this.tables.push(table) - 1 : known;
@@ -2872,13 +2881,10 @@ class RuleCompiler {
     if (object.kind !== "member" || object.property !== "records") return undefined;
     const pool = this.getValue(object.object);
     if (pool.kind !== "constant" || !(pool.value instanceof RecPool)) return undefined;
-    const pooled = pool.value;
-    const read = new PlainFunction("mixed", (id) => {
-      const record = pooled.records[Number(id)];
-      if (record === undefined) throw DEOPT;
-      return record;
-    });
-    return this.callCompiled(read, [this.getValue(index)]);
+    const record = this.createArray(MIXED);
+    const records = this.getConstantReference(pool.value.records);
+    this.add(Operation.LoadMixed, record.register, records, this.getNumber(this.getValue(index)));
+    return record;
   }
 
   getItem(expression: RuleExpression & { kind: "index" }): Value {
@@ -3292,6 +3298,9 @@ class RuleCompiler {
     if (isHelpers && method === "has") {
       const first = this.getNumber(values[0]);
       return this.computeBoolean(Operation.HasBit, first, this.getNumber(values[1]));
+    }
+    if (target instanceof RecPool && method === "getFirstId") {
+      return this.compute(Operation.FirstId, this.getNumber(values[0]), this.getRankTables(target));
     }
     const word = isHelpers ? this.callWordHelper(method, values) : undefined;
     if (word !== undefined) return word;

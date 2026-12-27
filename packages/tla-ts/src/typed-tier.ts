@@ -3931,6 +3931,8 @@ interface SetLoop {
   /** Tests the elements during the loop, for code that visits all of them and does nothing else. */
   fusedHeader?: (name: string) => string | undefined;
   isBounded: boolean;
+  /** Gives the bit of an element in the set's mask. */
+  getBitCode?: (name: string) => string | undefined;
   domain?: Value;
   getSizeCode?: () => string;
   getSetCode?: () => string | undefined;
@@ -5324,12 +5326,14 @@ const getFilterSizeCode = (
 
 const getSizeCode = (set: Compiled) => set.emitSize?.() ?? `(${set.emit()}).length`;
 
+const getIdName = (record: string) => `${record}_id`;
+
 const getSetHeader = (program: Program, set: Compiled, name: string) => {
   if (!isMask(set.type, program.plains)) return getIndexedLoop(program, name, set.emit());
   const mask = getName(program, "m");
   if (isRecMask(set.type, program.plains)) {
     const pool = `RP[${getRecPoolIndex(set.type, program.plains)}]`;
-    const id = getName(program, "j");
+    const id = getIdName(name);
     return `for (let ${mask} = ${set.emit()}, ${id}, ${name}; ${mask} !== 0 && ((${id} = ${pool}.getFirstId(${mask})), (${name} = ${pool}.records[${id}]), true); ${mask} ^= 1 << ${id})`;
   }
   if (isStrMask(set.type, program.plains)) {
@@ -5341,6 +5345,10 @@ const getSetHeader = (program: Program, set: Compiled, name: string) => {
 const getSetBound = (program: Program, set: Compiled, isBounded: boolean): SetLoop => ({
   element: getSetElement(set),
   header: (name: string) => getSetHeader(program, set, name),
+  getBitCode: (name: string) =>
+    isMask(set.type, program.plains) && isRecMask(set.type, program.plains)
+      ? `1 << ${getIdName(name)}`
+      : undefined,
   fusedHeader: set.emitLoop,
   isBounded,
   getSetCode: () => (isInfallible(set) ? undefined : set.emit()),
@@ -8194,7 +8202,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         type,
         emit: () =>
           isMask(type, program.plains)
-            ? `(() => { let ${result} = 0; ${bounds.getHeaders()} { if (${predicate.emit()}) ${result} |= ${isRecMask(type, program.plains) ? `RP[${getRecPoolIndex(type, program.plains)}].bit(${loop.name})` : `H.bit(${loop.name})`};${stop} } return ${result}; })()`
+            ? `(() => { let ${result} = 0; ${bounds.getHeaders()} { if (${predicate.emit()}) ${result} |= ${loop.getBitCode?.(loop.name) ?? (isRecMask(type, program.plains) ? `RP[${getRecPoolIndex(type, program.plains)}].bit(${loop.name})` : `H.bit(${loop.name})`)};${stop} } return ${result}; })()`
             : getFilterCode(bounds, result, predicate.emit(), stop),
         emitSize: () => getFilterSizeCode(bounds, result, predicate.emit(), stop),
         emitLoop: (name) => {

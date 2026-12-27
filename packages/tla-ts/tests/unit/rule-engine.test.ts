@@ -4,7 +4,7 @@ import { createRuleRunner } from "../../src/rule-engine";
 import { Operation, OP_STRIDE } from "../../src/rule-operations";
 import { compileRule, MIXED, RuleLevel } from "../../src/rule-program";
 import { UnsupportedRule } from "../../src/rule-syntax";
-import { HELPERS, type Plain } from "../../src/typed-tier-runtime";
+import { HELPERS, RecPool, type Plain } from "../../src/typed-tier-runtime";
 
 const TABLE = Int32Array.from({ length: 64 }, (_value, index) => (index * 37) % 19);
 
@@ -456,6 +456,49 @@ describe("rule engine", () => {
           ]);
           expect(items).toEqual(getItems(size, 2));
         }
+      }
+    }
+  });
+
+  it("visits the records of a mask in order while the loop adds records to their pool", () => {
+    const source = `let r = 0; for (let m = state[0], j, q; m !== 0 && ((j = RP[0].getFirstId(m)), (q = RP[0].records[j]), true); m ^= 1 << j) {
+      if (q[1] !== 3) r |= 1 << j; r |= RP[0].bit([q[0] + 4, 0]); emit([r], false); } emit([r], false);`;
+    const compare = (left: Plain[], right: Plain[]) =>
+      Number(left[0]) - Number(right[0]) || Number(left[1]) - Number(right[1]);
+    const run = (isRule: boolean, isFaster: boolean, order: number[]) => {
+      const pool = new RecPool(2, compare);
+      const mask = order.reduce((bits, item) => bits | pool.bit([item >> 2, item & 3]), 0);
+      const found: Plain[][] = [];
+      if (!isRule) {
+        // eslint-disable-next-line no-new-func
+        const generated = new Function("RP", "state", "emit", source);
+        generated([pool], [mask], (state: Plain[]) => found.push([...state]));
+        return found;
+      }
+      const program = compileRule(source, {
+        constants: { H: HELPERS, RP: [pool] },
+        states: ["state"],
+        shapes: [{ kind: "word" }],
+        isStateEmitted: true,
+      });
+      expect(program.code).toContain(Operation.FirstId);
+      const runner = createRuleRunner(
+        isFaster ? { ...program, code: program.getFasterCode() } : program,
+        new Int32Array(0),
+        () => {},
+        (state) => found.push([...state]),
+      );
+      runner.registers[0] = mask;
+      runner.run();
+      return found;
+    };
+    for (const size of [1, 5, 9, 14]) {
+      const random = createRandom(size);
+      for (let round = 0; round < 20; round++) {
+        const order = Array.from({ length: size }, () => random(16));
+        const expected = run(false, false, order);
+        expect(run(true, false, order)).toEqual(expected);
+        expect(run(true, true, order)).toEqual(expected);
       }
     }
   });
