@@ -197,6 +197,90 @@ it("reports a failure that the proof about a counter finds beside a stored time"
   expect(result.distinct).toBeLessThan(whole.distinct);
 });
 
+const STORE = `class Store {
+  count = 0;
+}
+const store = new Store();
+`;
+const ADD = `export const add = () => {
+  store.count++;
+};
+`;
+const COUNTED_RUNS = STORE + THROTTLE.replace("calls = 1", "calls = 1;\n    store.count++");
+const COUNTED_CALLS = STORE + THROTTLE.replace(/};\n$/, "  store.count++;\n};\n");
+const checkCounted = (source: string) =>
+  early.checkModel(source, "default", undefined, undefined, {
+    config: NO_DEADLOCK,
+    maxStoredValues: 200_000,
+  });
+
+describe("proves that nothing reads a counter beside a stored time", () => {
+  it.each([
+    ["a throttle with the counter in a step of its own", STORE + THROTTLE + ADD, "calls <= 1"],
+    ["a throttle that counts each call", COUNTED_CALLS, "calls <= 1"],
+    ["a throttle that counts each run", COUNTED_RUNS, "calls <= 1"],
+    [
+      "a rate limiter that counts each call",
+      STORE + LIMITER.replace(/};\n$/, "  store.count++;\n};\n"),
+      "used <= 2",
+    ],
+  ])("in %s", async (_title, source, condition) => {
+    expect(await checkCounted(source + getInvariant(condition))).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it("but not where a copy falls further behind the counter", async () => {
+    const source = `${STORE}let seen = 0;
+${THROTTLE}${ADD}export const look = () => {
+  seen = store.count;
+};
+${getInvariant("calls <= 1")}`;
+    expect((await checkCounted(source)).message).toContain("within 200000 stored values");
+  });
+
+  it.each([
+    ["in a step of its own", STORE + THROTTLE + ADD],
+    ["in each run", COUNTED_RUNS],
+  ])("but not where an invariant reads one that goes up %s", async (_title, source) => {
+    const model = source + getInvariant("store.count < 6");
+    const result = await checkCounted(model);
+    expect(result.status).toBe("invariant-violation");
+    expect(result.trace).toHaveLength(7);
+    expect(result.trace).toEqual((await checkModel(model, { coverage: 1 })).trace);
+  });
+
+  it.each([
+    ["the looser time first", [0, 100]],
+    ["the tighter time first", [100, 0]],
+  ])("and finds the failure of a step after it, with %s", async (_title, times) => {
+    const steps = times.map(
+      (time, index) => `export const read${index} = () => {
+  const now = Date.now();
+  if (now > ${time}) {
+    last = now;
+    isSet = true;
+  }
+};
+`,
+    );
+    const source = `${STORE}let last = 0;
+let isSet = false;
+let isArmed = false;
+${steps.join("")}${ADD}export const arm = () => {
+  if (isSet) isArmed = !isArmed;
+};
+export const fail = () => {
+  if (isArmed) throw new Error("armed");
+};
+`;
+    const result = await checkCounted(source);
+    expect(result.message).toContain("armed");
+    expect(result.trace).toEqual((await checkModel(source, { coverage: 1 })).trace);
+  });
+});
+
 describe("keeps every state where a run needs each of them", () => {
   it.each<[string, CheckSettings]>([
     ["-continue", { isContinued: true }],

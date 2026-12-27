@@ -1,6 +1,6 @@
 import type { Expression, Module } from "./ast";
 import { flushPendingFragmentCaches } from "./typescript/spec/module-unit";
-import { createClockCover } from "./clock-cover";
+import { createClockCover, hideClockBounds } from "./clock-cover";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
@@ -3096,7 +3096,9 @@ const searchStates = (
       : 0;
   const findFirstCounter = (parent: Value[], first: number) => {
     for (let index = first; index < states.length; index++) {
-      const counter = findCounter(parent, states[index]);
+      const counter = clockCover
+        ? findCounter(hideClockBounds(parent), hideClockBounds(states[index]))
+        : findCounter(parent, states[index]);
       if (counter !== undefined) return counter;
     }
     return undefined;

@@ -24,6 +24,9 @@ const withoutBounds = (state: Value[]) =>
     updateFunction(state[0], BOUNDS_PATH, 0, () => NO_BOUNDS),
   );
 
+export const hideClockBounds = (state: Value[]) =>
+  getBounds(state) === undefined ? state : withoutBounds(state);
+
 const getLimbs = (integer: Value | undefined): Value[] => {
   const magnitude = getField(integer, "mag");
   return isFunction(magnitude) ? magnitude.range : [];
