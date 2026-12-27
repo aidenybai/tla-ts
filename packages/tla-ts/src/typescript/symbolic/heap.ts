@@ -578,6 +578,17 @@ export const createHeap = (
     return prototype !== null && has(prototype, key);
   };
 
+  const getHostKeys = (object: JsObject, host: object): Key[] => {
+    const constructor: unknown = Object.getOwnPropertyDescriptor(host, "constructor")?.value;
+    const isPrototype = typeof constructor === "function" && constructor.prototype === host;
+    const keys = Reflect.ownKeys(host);
+    const known = new Set(keys);
+    if (!isPrototype || getOrderedKeys(object).some((key) => !known.has(key))) {
+      throw refuse("the keys of one of JavaScript's own objects");
+    }
+    return keys;
+  };
+
   const getKeys = (object: JsObject): Key[] => {
     const trap = getTrap(object, "ownKeys");
     if (trap !== undefined) {
@@ -589,8 +600,7 @@ export const createHeap = (
         : [];
     }
     if (object.proxy !== undefined) return getKeys(object.proxy.target);
-    if (object.host !== undefined) throw refuse("the keys of one of JavaScript's own objects");
-    return getOrderedKeys(object);
+    return object.host === undefined ? getOrderedKeys(object) : getHostKeys(object, object.host);
   };
 
   const setLength = (array: JsObject, length: number) => {

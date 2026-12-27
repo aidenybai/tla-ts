@@ -994,6 +994,81 @@ export const isUnread = () => read() === 0;
     },
   );
 
+  it.each([
+    ["another entry", "notes.set(root, key);", "notes.get(notes.get(root))"],
+    ["a closure", "notes.set(root, () => notes.get(key));", "notes.get(root)()"],
+    [
+      "a getter",
+      "notes.set(root, { get size() { return notes.get(key); } });",
+      "notes.get(root).size",
+    ],
+    [
+      "a prototype",
+      "notes.set(root, Object.create(key));",
+      "notes.get(Object.getPrototypeOf(notes.get(root)))",
+    ],
+    ["a Map", "notes.set(root, new Map([[1, [key]]]));", "notes.get(notes.get(root).get(1)[0])"],
+    [
+      "an entry of a WeakMap in the state",
+      "notes.set(root, [new WeakMap([[key, next]]), key]);",
+      "notes.get(root)[0].get(notes.get(root)[1])",
+    ],
+  ])("keeps a WeakMap's entry whose key %s holds", async (_name, hold, read) => {
+    const module = compileProgram(`const notes = new WeakMap<object, any>();
+const root = {};
+const save = (next: number) => {
+  const key = {};
+  notes.set(key, next);
+  ${hold}
+};
+const isFilled = (() => {
+  save(0);
+  return true;
+})();
+export const step = (next: 0 | 1 | 2) => {
+  save(next);
+};
+export const isSmall = () => isFilled && ${read} !== 2;
+`);
+    const result = await check({
+      source: `${module.slice(0, module.indexOf("THEOREM Invariance")).replace(", TLAPS", "")}====\n`,
+      config: "INIT Init\nNEXT Next\nINVARIANT isSmall\nCHECK_DEADLOCK FALSE\n",
+    });
+    expect(result.failure).toBeUndefined();
+    expect(result.violation?.name).toBe("isSmall");
+  });
+
+  it("drops a WeakMap's entry whose key a step made and nothing holds", async () => {
+    const result = await checkModule(
+      compileProgram(`const notes = new WeakMap<object, number>();
+let count = 0;
+export const setCount = (next: 0 | 1 | 2) => {
+  const key = {};
+  notes.set(key, next);
+  count = notes.get(key) ?? 9;
+};
+export const isCountInRange = () => count <= 2;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
+  it("proves an invariant that reads an object the state holds twice", async () => {
+    const result = await checkModule(
+      compileProgram(`const notes = new Map<string, { next: number }[]>([["root", []]]);
+export const step = (next: 0 | 1) => {
+  const note = { next };
+  notes.set("root", [note, note]);
+};
+export const isSmall = () => notes.get("root")?.[1]?.next !== 2;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(3);
+  });
+
   it("lists a counter with the table it counts, where the proof already joins two places", () => {
     const module = compileProgram(`const cache = new Map<string, number>();
 const order: string[] = [];
@@ -1082,6 +1157,13 @@ export const holds = (): boolean =>
   segment("").length === 0 &&
   words.map((part) => part.segment + part.index).join() === "Hi0, 2,you3" &&
   words.filter((part) => part.isWordLike).length === 2;`,
+    ],
+    [
+      "the keys of JavaScript's own prototypes",
+      `export const holds = (): boolean =>
+  Reflect.ownKeys(Object.prototype).includes("hasOwnProperty") &&
+  Object.getOwnPropertySymbols(Array.prototype).length === 2 &&
+  Object.keys(Object.prototype).length === 0;`,
     ],
     [
       "the message of JSON.parse's error",

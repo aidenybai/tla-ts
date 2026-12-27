@@ -2,6 +2,9 @@
   "name": "@tla-ts/conformance",
   "private": true,
   "type": "module",
+  "imports": {
+    "#fixed-host": "./tests/npm-packages/fixed-host.ts"
+  },
   "scripts": {
     "conformance": "bun scripts/run.ts conformance",
     "compare": "bun scripts/run.ts compare",

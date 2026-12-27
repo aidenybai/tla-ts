@@ -35,6 +35,7 @@ import { createHeap, Thrown, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
 import { createReferences } from "./references";
+import { dropWeakEntries } from "./weak-entries";
 import {
   countShapeMembers,
   createShapes,
@@ -624,6 +625,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
 
     const getChanges = (opened: readonly Opened[], isAction: boolean): Change[] => {
       const changed = heap.getChanges();
+      if (isAction) dropWeakEntries(heap, changed);
 
       const getChange = (cell: Cell, before: Stored, after: Stored): Change[] => {
         const known = opened.find((inner) => isSameCell(inner.cell, cell));
