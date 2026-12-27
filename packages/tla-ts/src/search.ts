@@ -57,6 +57,7 @@ import {
   TlaWarningAsError,
   UNEXPECTED_EXCEPTION,
   formatRange,
+  toProgramError,
 } from "./errors";
 import {
   evaluate,
@@ -213,6 +214,7 @@ export interface CliSettings {
   natives?: Natives;
   /** The host's answers that this run asked for, which the next run starts with. */
   hostKeys?: Value[];
+  shouldLearnStop?: (message: string) => boolean;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
@@ -308,7 +310,7 @@ interface Properties {
 
 const START: SourceLocation = { line: 0, column: 0 };
 
-const createIdentifier = (name: string): Expression => ({
+export const createIdentifier = (name: string): Expression => ({
   kind: "Identifier",
   name,
   location: START,
@@ -1388,8 +1390,9 @@ const getConstantFailure = (check: (context: Context) => boolean, environment: E
       ? undefined
       : { message: undefined };
   } catch (error) {
-    if (error instanceof TlaEvaluationError) return { message: error.message };
-    throw error;
+    const failure = toProgramError(error, environment.runtimeModules);
+    if (failure instanceof TlaEvaluationError) return { message: failure.message };
+    throw failure;
   }
 };
 
@@ -1478,6 +1481,7 @@ export const createCheckEnvironment = (
     printPrompt: options.printPrompt,
     exportChecks: options.exportChecks,
     maxHeapObjects: options.maxHeapObjects,
+    shouldLearnStop: options.shouldLearnStop,
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
@@ -2143,9 +2147,10 @@ export const createSearch = (
       return record === undefined ? undefined : setAliasName(record, alias);
     } catch (error) {
       if (!(error instanceof TlaConfigError || error instanceof TlaEvaluationError)) throw error;
+      const failure = toProgramError(error, environment.runtimeModules);
       return {
         ...toRecord(state),
-        [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, runtime.isTool),
+        [ALIAS_EVAL_ERROR]: formatNestedMessage(failure.message, runtime.isTool),
       };
     }
   };

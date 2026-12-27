@@ -27,10 +27,10 @@ export const getAssertText = (message: string) => {
 
 export const UNNAMED_STOP = "tla-ts can't call a function that its script names nowhere else";
 
-export const isUnnamedStop = (message: string) => getAssertText(message) === UNNAMED_STOP;
+export const ENVIRONMENT_STOP =
+  "tla-ts can't read this part of process.env without the learnKeys of the compiled spec";
 
-export const isClockEqualityStop = (message: string) =>
-  getAssertText(message) === CLOCK_EQUALITY_STOP;
+export const isEnvironmentStop = (message: string) => getAssertText(message) === ENVIRONMENT_STOP;
 
 interface LibraryStop {
   library: LearnedLibrary | undefined;
@@ -57,6 +57,11 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
       /^tla-ts can't run Node's stream(?:\/promises)?(?:\.\w+)?, which it doesn't model yet$/,
   },
   {
+    library: "timers",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run Node's timers\/promises, which it doesn't model yet$/,
+  },
+  {
     library: "crypto",
     firstMinor: 11,
     pattern:
@@ -68,6 +73,11 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
     pattern: /^tla-ts can't run Node's zlib(?:\.\w+)?, which it doesn't model yet$/,
   },
   {
+    library: "brotliDecoder",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run Node's Brotli decoder, which it doesn't model yet$/,
+  },
+  {
     library: undefined,
     firstMinor: 14,
     pattern: /^tla-ts can't run Node's zlib reset, which it doesn't model yet$/,
@@ -75,13 +85,12 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
 ];
 
 const UNPORTED_EXPORT =
-  /^tla-ts can't run Node's (?:util\.(?!(?:_extend|callbackify|deprecate|format|formatWithOptions|inherits|inspect|isArray|promisify|stripVTControlCharacters|toUSVString|types),)|zlib\.\w*(?:[bB]rotli|[zZ]std))/;
+  /^tla-ts can't run Node's (?:util\.(?!(?:_extend|callbackify|deprecate|format|formatWithOptions|inherits|inspect|isArray|promisify|stripVTControlCharacters|toUSVString|types),)|zlib\.\w*(?:[bB]rotliCompress|[zZ]std))/;
 
 const getLibraryStop = (text: string) => LIBRARY_STOPS.find((stop) => stop.pattern.test(text));
 
-export const getStoppedLibrary = (message: string) => {
-  const text = isReferenceNode() ? getAssertText(message) : undefined;
-  const stop = text === undefined ? undefined : getLibraryStop(text);
+const getStoppedLibrary = (text: string) => {
+  const stop = isReferenceNode() ? getLibraryStop(text) : undefined;
   if (stop === undefined || Number(process.versions.node.split(".")[1]) < stop.firstMinor) {
     return undefined;
   }
@@ -126,16 +135,28 @@ export const nameNeededRelease = (
   };
 };
 
-export const getLibraryKey = async (library: LearnedLibrary) =>
+export type StopGoal = "names" | "clock" | "environment" | LearnedLibrary;
+
+export const getStopGoal = (message: string): StopGoal | undefined => {
+  const text = getAssertText(message);
+  if (text === undefined) return undefined;
+  if (text === UNNAMED_STOP) return "names";
+  if (text === CLOCK_EQUALITY_STOP) return "clock";
+  return text === ENVIRONMENT_STOP ? "environment" : getStoppedLibrary(text);
+};
+
+export const getGoalKey = async (goal: StopGoal) =>
   createRecord([
-    ["goal", library],
+    ["goal", goal],
     [
       "text",
-      library === "crypto"
+      goal === "crypto"
         ? (await import("./crypto")).getCryptoText()
-        : library === "zlib"
+        : goal === "zlib"
           ? (await import("./zlib-facade")).getZlibText()
-          : "",
+          : goal === "brotliDecoder"
+            ? (await import("./brotli")).getBrotliDecoderText()
+            : "",
     ],
   ]);
 

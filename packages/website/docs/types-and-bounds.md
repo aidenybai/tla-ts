@@ -218,6 +218,8 @@ Where the return type names a type parameter, TLA-ts checks it for the type that
 "cast returns an object, outside its declared return type T for T = number"
 ```
 
+TLA-ts resolves a mapped type such as `Partial<T>` for the same type. As in TypeScript, `Partial<T>` is `number` where `T` is `number`. With `-checkTypes`, a function can be called with any type for `T`. That check allows a value where TLA-ts can't resolve the mapped type for every `T`.
+
 Where the parameter has no constraint and no value of that type is passed in, any returned value is allowed. A run with `-checkTypes` fails on such a mismatch, but only in an exported function that uses no state and isn't a class method.
 
 The note leaves out a function that returns `void` or `Promise<void>`, though it can still return a wrong value through `any`. `-checkTypes` checks it.

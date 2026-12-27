@@ -21,6 +21,7 @@ export interface EngineResult {
   crossings: [string, number][];
   pureCrossingSites: [string, number][];
   isHeapKept: boolean;
+  isLowered: boolean;
   rankedCount: number;
   unorderedString: string | undefined;
 }
@@ -29,7 +30,7 @@ export type Mode = "default" | "off" | "on" | "differential" | "differential-nes
 
 export interface CheckSettings
   extends
-    Pick<CheckOptions, "coverage" | "dump" | "isContinued" | "maxStoredValues">,
+    Pick<CheckOptions, "coverage" | "dump" | "isContinued" | "maxHeapObjects" | "maxStoredValues">,
     Pick<CliSettings, "runtimeInvariants"> {
   /** Lines to add to the model's configuration. */
   config?: string;
@@ -133,11 +134,12 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
         crossings: [...counts.crossings],
         pureCrossingSites: [...counts.pureCrossingSites],
         isHeapKept: loaded.registers.nativeHeap !== undefined,
+        isLowered: compiled.isLowered,
         rankedCount: loaded.getRankedCount(),
         unorderedString: loaded.getUnorderedString(),
       });
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, isLowered: false });
     }
   });`,
     {
