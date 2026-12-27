@@ -8870,7 +8870,7 @@ const attemptSelect = (functionValue: FunctionValue, argument: Value) => {
   const keys = getWrittenKeys(functionValue);
   for (let index = 0; index < keys.length; index++) {
     if (valuesEqual(keys[index], argument)) {
-      return keys === functionValue.domain ? index : functionValue.domain.indexOf(keys[index]);
+      return keys === functionValue.domain ? index : findDomainIndex(functionValue, keys[index]);
     }
   }
   return -1;
