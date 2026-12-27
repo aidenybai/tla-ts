@@ -57,6 +57,11 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
       /^tla-ts can't run Node's stream(?:\/promises)?(?:\.\w+)?, which it doesn't model yet$/,
   },
   {
+    library: "timers",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run Node's timers\/promises, which it doesn't model yet$/,
+  },
+  {
     library: "crypto",
     firstMinor: 11,
     pattern:
