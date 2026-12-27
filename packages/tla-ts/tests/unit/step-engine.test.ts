@@ -5600,15 +5600,14 @@ export const read = (
   });
 });
 
-describe("captures record fields in a type predicate's converter", () => {
-  const KEY_ORDER_FALLBACKS = [["native: SetToSeq@ProgramCode: a fragment of no state", 1]];
+describe("converts a type predicate", () => {
   const source = `export const check = (isOne: (value: 1 | 2) => value is 1) => {
   if (!isOne(1) || isOne(2)) throw new Error("wrong predicate");
   return 1;
 };
 `;
 
-  it("reads the converted keys and the current state natively", async () => {
+  it("reads the current state natively", async () => {
     const native = await checkModel(source, "differential");
     expect(native.status).toBe("success");
     expect(getEntries(native, "Convert")).toBeGreaterThan(0);
@@ -5618,7 +5617,7 @@ describe("captures record fields in a type predicate's converter", () => {
 
   it("builds the guard's answers without the interpreter", async () => {
     const native = await checkModel(source, "differential");
-    expect(getNativeFallbacks(native)).toEqual(KEY_ORDER_FALLBACKS);
+    expect(getNativeFallbacks(native)).toEqual([]);
   });
 
   it("stops where Node and JS.tla stop on a guard that throws", async () => {
@@ -5631,15 +5630,32 @@ describe("captures record fields in a type predicate's converter", () => {
     expect(node.stderr).toContain("wrong predicate");
     const native = await checkModel(throwing, "differential");
     expect(native.message).toContain("wrong predicate");
-    expect(getNativeFallbacks(native)).toEqual(KEY_ORDER_FALLBACKS);
+    expect(getNativeFallbacks(native)).toEqual([]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(throwing, "off")));
   });
+});
 
-  it("falls back when the guard reads an older state", async () => {
+describe("captures record fields in a callback's converter", () => {
+  const KEY_ORDER_FALLBACKS = [["native: SetToSeq@ProgramCode: a fragment of no state", 1]];
+  const source = `export const check = (get: (value: 1 | 2) => 3) => {
+  if (get(1) + get(2) !== 6) throw new Error("wrong table");
+  return 1;
+};
+`;
+
+  it("reads the converted keys and results natively", async () => {
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Convert")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual(KEY_ORDER_FALLBACKS);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("falls back when the table reads an older state", async () => {
     const change: [string, string] = [
-      String.raw`va == NewArray(ka.s, [i \in DOMAIN keyOrder |-> Bool(IsOfType`,
+      "va == NewArray(ka.s, e.args)",
       String.raw`later == NewArray(ka.s, <<>>)
-      va == NewArray(later.s, [i \in DOMAIN keyOrder |-> Bool(ka.s.objs.size < later.s.objs.size /\ IsOfType`,
+      va == NewArray(later.s, [i \in DOMAIN keyOrder |-> IF ka.s.objs.size < later.s.objs.size THEN e.args[i] ELSE Undefined])`,
     ];
     const native = await checkModel(source, "on", "spec.ts", change);
     const tla = await checkModel(source, "off", "spec.ts", change);
