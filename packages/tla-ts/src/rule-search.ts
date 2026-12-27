@@ -4,9 +4,11 @@ import { createPlanFingerprinter } from "./state-fingerprint";
 
 export { createPlanFingerprinter } from "./state-fingerprint";
 import { createCodec, hashStateWords, type CodecPlan } from "./state-codec";
-import { createKeyWriter, type StateKeyPlan } from "./state-key";
+import { createKeyHasher, createViewHasher, type StateKeyPlan } from "./state-key";
+import { createRepresentative, type StateImagePlan } from "./state-image";
 import {
   addPage,
+  type Arena,
   DEOPT,
   HELPERS,
   type CodeInputs,
@@ -46,6 +48,8 @@ export interface SpecRules {
   codec: CodecPlan | undefined;
   /** Absent when no `VIEW` or `SYMMETRY` decides which states are new, or when the generated code writes the key. */
   key: StateKeyPlan | undefined;
+  /** Absent without `SYMMETRY`, or when the generated code finds the image of a state that stands for it. */
+  image: StateImagePlan | undefined;
 }
 
 const RULE_BODY = toRule(FINGERPRINT_BODY);
@@ -53,6 +57,22 @@ const RULE_BODY = toRule(FINGERPRINT_BODY);
 const ignoreEmit = () => {};
 const NO_VALUES: Plain[] = [];
 const LARGEST_DIRECT_PREDICATE = 6;
+
+const createRuleKeys = (rules: SpecRules, inputs: CodeInputs, compiled: CompiledSpec) => {
+  const represent =
+    rules.image === undefined ? compiled.represent : createRepresentative(rules.image, inputs);
+  if (rules.key === undefined) return { represent };
+  if (rules.key.isSymmetric) return { represent, hashKey: createKeyHasher(rules.key, inputs) };
+  const hashView = createViewHasher(rules.key);
+  return {
+    represent,
+    hashKey:
+      rules.image === undefined
+        ? hashView
+        : (state: Plain[], arena: Arena, hash: Int32Array) =>
+            hashView(represent(state), arena, hash),
+  };
+};
 
 const getBody = (source: string) =>
   source.slice(source.indexOf("=> {") + "=> {".length, source.lastIndexOf("}"));
@@ -290,7 +310,7 @@ export const createRuledSpec = (
 ): CompiledSpec => ({
   ...compiled,
   ...(rules.codec && createCodec(rules.codec)),
-  ...(rules.key && { writeKey: createKeyWriter(rules.key, inputs) }),
+  ...createRuleKeys(rules, inputs, compiled),
   ...createRuleSteps(rules, inputs, recPools, compiled, level),
   createFastEmit: undefined,
   createFastNext: undefined,

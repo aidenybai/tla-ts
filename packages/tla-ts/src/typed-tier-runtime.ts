@@ -151,6 +151,8 @@ export interface CompiledSpec {
   createWorkerNext?: (context: WorkerEmitContext) => ((state: Plain[]) => void) | undefined;
   decode: (cursor: Cursor) => Plain[];
   writeKey: (state: Plain[], arena: Arena) => void;
+  /** Hashes the key of a state without writing it. */
+  hashKey?: (state: Plain[], arena: Arena, hash: Int32Array) => void;
   // The smallest image of a state, in the order TLC compares states in.
   represent: (state: Plain[]) => Plain[];
   code: SpecCode;
@@ -1810,6 +1812,10 @@ export const hashState = (
 ) => {
   if (isEncoded) {
     compiled.hash(state, arena, hash);
+    return;
+  }
+  if (compiled.hashKey !== undefined) {
+    compiled.hashKey(state, arena, hash);
     return;
   }
   compiled.writeKey(state, arena);

@@ -1,4 +1,4 @@
-import type { KeyKind, SignatureKind } from "./rule-plans";
+import { KeyKind, PlanKind, SignatureKind } from "./rule-plans";
 import { StateWriter, type StatePlan } from "./state-codec";
 import {
   ATOM_BASE,
@@ -6,13 +6,14 @@ import {
   getFullOrbits,
   hashWords,
   HELPERS,
+  mixHash,
   type Arena,
   type CodeInputs,
   type Orbits,
   type Plain,
 } from "./typed-tier-runtime";
 
-/** How the bytes of a value under a permutation of the model values are laid out. */
+/** How a value under a permutation of the model values is hashed. */
 export interface KeyPlan {
   kind: number;
   /** The layout of a value that no permutation changes. */
@@ -47,6 +48,11 @@ export interface StateKeyPlan {
   isSymmetric: boolean;
 }
 
+const WORD = 9;
+
+const FIRST_SEED = 0x811c9dc5;
+const SECOND_SEED = 0x9747b28c;
+
 const getItems = (value: Plain): Plain[] => {
   if (!Array.isArray(value)) throw DEOPT;
   return value;
@@ -58,205 +64,400 @@ const toWord = (value: Plain): number => {
   throw DEOPT;
 };
 
-class KeyWriter extends StateWriter {
+const mixFirst = (hash: number, word: number) => {
+  const mixed = Math.imul(word, 0xcc9e2d51);
+  const next = hash ^ Math.imul((mixed << 15) | (mixed >>> 17), 0x1b873593);
+  return (Math.imul((next << 13) | (next >>> 19), 5) + 0xe6546b64) | 0;
+};
+
+const mixSecond = (hash: number, word: number) => {
+  const mixed = Math.imul(word, 0x85ebca77);
+  const next = hash ^ Math.imul((mixed << 13) | (mixed >>> 19), 0xc2b2ae3d);
+  return (Math.imul((next << 17) | (next >>> 15), 9) + 0x27d4eb2f) | 0;
+};
+
+class KeyNodes {
+  readonly nodes: number[];
+  readonly plains: StatePlan[];
+  readonly sources: number[];
+  readonly positions: Map<KeyPlan, number>;
+
+  constructor() {
+    this.nodes = [];
+    this.plains = [];
+    this.sources = [];
+    this.positions = new Map();
+  }
+
+  add(plan: KeyPlan): number {
+    const known = this.positions.get(plan);
+    if (known !== undefined) return known;
+    const nodes = this.nodes;
+    const node = nodes.length;
+    this.positions.set(plan, node);
+    switch (plan.kind) {
+      case KeyKind.Plain: {
+        if (plan.plain === undefined) throw DEOPT;
+        const isWord = plan.plain.kind === PlanKind.Scalar || plan.plain.kind === PlanKind.Boolean;
+        if (isWord) nodes.push(WORD);
+        else nodes.push(plan.kind, this.plains.push(plan.plain) - 1);
+        break;
+      }
+      case KeyKind.List:
+      case KeyKind.Set:
+      case KeyKind.Map:
+        nodes.push(plan.kind);
+        this.addParts(plan.items);
+        break;
+      case KeyKind.Fixed:
+        nodes.push(plan.kind, plan.items.length, this.addSources(plan));
+        this.addParts(plan.items);
+        break;
+      case KeyKind.Tagged: {
+        nodes.push(plan.kind, ...plan.shapes.map(() => 0));
+        for (const [tag, shape] of plan.shapes.entries()) {
+          nodes[node + 1 + tag] = nodes.length;
+          nodes.push(shape.length);
+          this.addParts(shape);
+        }
+        break;
+      }
+      default:
+        nodes.push(plan.kind);
+    }
+    return node;
+  }
+
+  addParts(plans: KeyPlan[]) {
+    const start = this.nodes.length;
+    for (let index = 0; index < plans.length; index++) this.nodes.push(0);
+    for (const [index, plan] of plans.entries()) this.nodes[start + index] = this.add(plan);
+  }
+
+  addSources(plan: KeyPlan) {
+    if (plan.sources === undefined) return -1;
+    const start = this.sources.length;
+    this.sources.push(...plan.items.keys());
+    for (const sources of plan.sources) this.sources.push(...sources);
+    return start;
+  }
+}
+
+class KeyHasher {
+  readonly nodes: Int32Array;
+  readonly plains: StatePlan[];
+  readonly sources: Int32Array;
+  readonly atoms: Int32Array;
+  readonly atomCount: number;
+  readonly hash: Int32Array;
+  readonly writer: StateWriter;
+  arena: Arena;
   image: number;
-  atoms: Int32Array;
-  hash: Int32Array;
+  first: number;
+  second: number;
 
-  constructor(arena: Arena) {
-    super(arena);
-    this.image = -1;
-    this.atoms = new Int32Array(0);
+  constructor(arena: Arena, keyNodes: KeyNodes, atoms: Int32Array[], atomCount: number) {
+    this.nodes = new Int32Array(keyNodes.nodes);
+    this.plains = keyNodes.plains;
+    this.sources = new Int32Array(keyNodes.sources);
+    this.atoms = new Int32Array(atomCount * (atoms.length + 1));
+    for (let atom = 0; atom < atomCount; atom++) this.atoms[atom] = atom;
+    for (const [image, table] of atoms.entries()) this.atoms.set(table, atomCount * (image + 1));
+    this.atomCount = atomCount;
     this.hash = new Int32Array(2);
+    this.writer = new StateWriter(arena);
+    this.arena = arena;
+    this.image = 0;
+    this.first = FIRST_SEED;
+    this.second = SECOND_SEED;
   }
 
-  pad() {
-    while ((this.offset & 3) !== 0) this.data[this.offset++] = 0;
+  addWord(word: number) {
+    this.first = mixFirst(this.first, word);
+    this.second = mixSecond(this.second, word);
   }
 
-  writeWord(word: number) {
-    for (let shift = 0; shift < 32; shift += 8) this.data[this.offset++] = (word >>> shift) & 255;
-  }
-
-  writeSum(first: KeyPlan, elements: Plain[], second: KeyPlan | undefined, others: Plain[]) {
-    const length = elements.length;
+  addPlain(plan: StatePlan, value: Plain) {
+    const arena = this.arena;
     const hash = this.hash;
+    this.writer.start(arena);
+    this.writer.write(plan, value);
+    this.writer.finish();
+    hashWords(arena.words, arena.start >> 2, arena.size >> 2, hash);
+    arena.size = arena.start;
+    this.first = mixFirst(this.first, hash[0]);
+    this.second = mixSecond(this.second, hash[1]);
+  }
+
+  addSum(node: number, elements: Plain[], others: Plain[] | undefined) {
+    const elementNode = this.nodes[node + 1] | 0;
+    const first = this.first;
+    const second = this.second;
+    const length = elements.length;
     let low = 0;
     let high = 0;
     for (let index = 0; index < length; index++) {
-      this.reserve(0);
-      const start = this.offset - this.arena.start;
-      this.pad();
-      const aligned = this.offset - this.arena.start;
-      this.writeKey(first, elements[index]);
-      if (second !== undefined) this.writeKey(second, others[index]);
-      this.pad();
-      const arena = this.arena;
-      hashWords(arena.words, (arena.start + aligned) >> 2, this.offset >> 2, hash);
-      low = (low + hash[0]) | 0;
-      high = (high + hash[1]) | 0;
-      this.offset = arena.start + start;
+      this.first = FIRST_SEED;
+      this.second = SECOND_SEED;
+      this.add(elementNode, elements[index]);
+      if (others !== undefined) this.add(this.nodes[node + 2] | 0, others[index]);
+      low = (low + mixHash(this.first)) | 0;
+      high = (high + mixHash(this.second)) | 0;
     }
-    this.writeNumber(length);
-    this.writeWord(low);
-    this.writeWord(high);
+    this.first = mixFirst(mixFirst(first, length), low);
+    this.second = mixSecond(mixSecond(second, length), high);
   }
 
-  writeKey(plan: KeyPlan, value: Plain) {
-    const isPermuted = this.image !== -1;
-    switch (plan.kind) {
+  add(node: number, value: Plain) {
+    const nodes = this.nodes;
+    switch (nodes[node] | 0) {
       case 0 satisfies typeof KeyKind.Plain:
-        if (plan.plain === undefined) throw DEOPT;
-        this.write(plan.plain, value);
+        this.addPlain(this.plains[nodes[node + 1]], value);
         return;
       case 1 satisfies typeof KeyKind.Atom: {
-        const atom = toWord(value);
-        this.writeNumber(isPermuted ? this.atoms[atom] : atom);
+        const start = Math.imul(this.image, this.atomCount);
+        this.addWord(this.atoms[start + toWord(value)]);
         return;
       }
-      case 2 satisfies typeof KeyKind.Option:
-        if (typeof value === "number") {
-          this.writeNumber((isPermuted ? this.atoms[value] : value) + 2);
-        } else {
-          this.writeNumber(toWord(value));
-        }
+      case 2 satisfies typeof KeyKind.Option: {
+        const start = Math.imul(this.image, this.atomCount);
+        this.addWord(typeof value === "number" ? this.atoms[start + value] + 2 : toWord(value));
         return;
+      }
       case 3 satisfies typeof KeyKind.Mixed: {
         const word = toWord(value);
-        const isMoved = isPermuted && word >= ATOM_BASE;
-        this.writeMixed(isMoved ? ATOM_BASE + this.atoms[word - ATOM_BASE] : word);
+        const start = Math.imul(this.image, this.atomCount);
+        const isAtom = word >= ATOM_BASE;
+        this.addWord(isAtom ? 1 : 0);
+        this.addWord(isAtom ? this.atoms[start + word - ATOM_BASE] : word);
         return;
       }
       case 4 satisfies typeof KeyKind.List: {
         const items = getItems(value);
-        const item = plan.items[0];
+        const item = nodes[node + 1] | 0;
         const length = items.length;
-        this.writeNumber(length);
-        for (let index = 0; index < length; index++) {
-          this.reserve(0);
-          this.writeKey(item, items[index]);
-        }
+        this.addWord(length);
+        for (let index = 0; index < length; index++) this.add(item, items[index]);
         return;
       }
-      case 5 satisfies typeof KeyKind.Set: {
-        const items = getItems(value);
-        this.writeSum(plan.items[0], items, undefined, items);
+      case 5 satisfies typeof KeyKind.Set:
+        this.addSum(node, getItems(value), undefined);
         return;
-      }
       case 6 satisfies typeof KeyKind.Map: {
         const parts = getItems(value);
-        this.writeSum(plan.items[0], getItems(parts[0]), plan.items[1], getItems(parts[1]));
+        this.addSum(node, getItems(parts[0]), getItems(parts[1]));
         return;
       }
-      case 7 satisfies typeof KeyKind.Fixed: {
-        const items = getItems(value);
-        const plans = plan.items;
-        const length = plans.length;
-        if (isPermuted && plan.sources !== undefined) {
-          const sources = plan.sources[this.image];
-          for (let index = 0; index < length; index++) {
-            this.writeKey(plans[index], items[sources[index]]);
-          }
-          return;
-        }
-        for (let index = 0; index < length; index++) this.writeKey(plans[index], items[index]);
+      case 7 satisfies typeof KeyKind.Fixed:
+        this.addFixed(node, getItems(value));
         return;
-      }
       case 8 satisfies typeof KeyKind.Tagged: {
-        this.reserve(0);
         const items = getItems(value);
         const tag = toWord(items[0]);
-        const plans = plan.shapes[tag];
-        const length = plans.length;
-        this.data[this.offset++] = tag;
-        for (let index = 0; index < length; index++) this.writeKey(plans[index], items[index + 1]);
+        const shape = nodes[node + 1 + tag] | 0;
+        const count = nodes[shape] | 0;
+        this.addWord(tag);
+        for (let index = 1; index <= count; index++) {
+          this.add(nodes[shape + index] | 0, items[index]);
+        }
+        return;
       }
+      default:
+        this.addWord(toWord(value));
     }
   }
+
+  addFixed(node: number, items: Plain[]) {
+    const nodes = this.nodes;
+    const sources = this.sources;
+    const atoms = this.atoms;
+    const count = nodes[node + 1] | 0;
+    const start = nodes[node + 2] | 0;
+    const base = (start + Math.imul(this.image, count)) | 0;
+    const atomStart = Math.imul(this.image, this.atomCount);
+    let first = this.first | 0;
+    let second = this.second | 0;
+    for (let index = 0; index < count; index++) {
+      const child = nodes[node + 3 + index] | 0;
+      const kind = nodes[child] | 0;
+      const item = items[start === -1 ? index : sources[base + index]];
+      if (typeof item === "number" && (kind === KeyKind.Atom || kind === WORD)) {
+        const word = kind === WORD ? item | 0 : atoms[atomStart + item] | 0;
+        first = mixFirst(first, word);
+        second = mixSecond(second, word);
+        continue;
+      }
+      this.first = first;
+      this.second = second;
+      this.add(child, item);
+      first = this.first | 0;
+      second = this.second | 0;
+    }
+    this.first = first;
+    this.second = second;
+  }
 }
+
+const addSignatureNode = (nodes: number[], plan: SignaturePlan): number => {
+  const node = nodes.length;
+  const addItems = (start: number, items: SignaturePlan[]) => {
+    for (const [index, item] of items.entries())
+      nodes[start + index] = addSignatureNode(nodes, item);
+  };
+  const reserve = (count: number) => {
+    const start = nodes.length;
+    for (let index = 0; index < count; index++) nodes.push(-1);
+    return start;
+  };
+  nodes.push(plan.kind, plan.weight);
+  switch (plan.kind) {
+    case SignatureKind.List:
+      addItems(reserve(1), plan.items);
+      break;
+    case SignatureKind.Record: {
+      nodes.push(plan.shapes.length);
+      const starts = reserve(plan.shapes.length);
+      for (const [tag, shape] of plan.shapes.entries()) {
+        nodes[starts + tag] = nodes.length;
+        nodes.push(shape.scalars.length, shape.positions.length);
+        nodes.push(...shape.scalars, ...shape.positions);
+        addItems(reserve(shape.items.length), shape.items);
+      }
+      break;
+    }
+    case SignatureKind.Function:
+      nodes.push(plan.atoms.length);
+      addItems(reserve(1), plan.items);
+      nodes.push(...plan.positions, ...plan.atoms);
+      break;
+    case SignatureKind.Map:
+      nodes.push(plan.items.length, ...plan.positions);
+      addItems(reserve(plan.items.length), plan.items);
+      break;
+  }
+  return node;
+};
 
 const addScalar = (hash: number, value: Plain) => {
   const word = typeof value === "boolean" ? (value ? 2 : 1) : toWord(value) + 1;
   return Math.imul(hash ^ word, 16777619);
 };
 
-const addSignature = (plan: SignaturePlan, value: Plain, scale: number, sums: Int32Array) => {
-  switch (plan.kind) {
+const addSignature = (
+  nodes: Int32Array,
+  node: number,
+  value: Plain,
+  scale: number,
+  sums: Int32Array,
+) => {
+  const weight = nodes[node + 1] | 0;
+  switch (nodes[node] | 0) {
     case 0 satisfies typeof SignatureKind.Atom:
-      sums[toWord(value)] += Math.imul(plan.weight, scale);
+      sums[toWord(value)] += Math.imul(weight, scale);
       return;
     case 1 satisfies typeof SignatureKind.Option:
-      if (typeof value === "number") sums[value] += Math.imul(plan.weight, scale);
+      if (typeof value === "number") sums[value] += Math.imul(weight, scale);
       return;
     case 2 satisfies typeof SignatureKind.Mixed: {
       const word = toWord(value);
-      if (word >= ATOM_BASE) sums[word - ATOM_BASE] += Math.imul(plan.weight, scale);
+      if (word >= ATOM_BASE) sums[word - ATOM_BASE] += Math.imul(weight, scale);
       return;
     }
     case 3 satisfies typeof SignatureKind.List: {
       const items = getItems(value);
-      const item = plan.items[0];
+      const item = nodes[node + 2] | 0;
       const length = items.length;
-      for (let index = 0; index < length; index++) addSignature(item, items[index], scale, sums);
+      for (let index = 0; index < length; index++) {
+        addSignature(nodes, item, items[index], scale, sums);
+      }
       return;
     }
     case 4 satisfies typeof SignatureKind.Record: {
       const items = getItems(value);
-      const shape = plan.shapes[plan.shapes.length === 1 ? 0 : toWord(items[0])];
-      const scalars = shape.scalars;
-      const positions = shape.positions;
+      const shape = nodes[node + 3 + (nodes[node + 2] === 1 ? 0 : toWord(items[0]))] | 0;
+      const scalarCount = nodes[shape] | 0;
+      const count = nodes[shape + 1] | 0;
+      const scalars = (shape + 2) | 0;
+      const positions = (scalars + scalarCount) | 0;
       let hash = scale;
-      if (positions.length === 0) return;
-      for (let index = 0; index < scalars.length; index++) {
-        hash = addScalar(hash, items[scalars[index]]);
+      if (count === 0) return;
+      for (let index = 0; index < scalarCount; index++) {
+        hash = addScalar(hash, items[nodes[scalars + index]]);
       }
-      for (let index = 0; index < positions.length; index++) {
-        addSignature(shape.items[index], items[positions[index]], hash, sums);
+      for (let index = 0; index < count; index++) {
+        const item = nodes[positions + count + index] | 0;
+        addSignature(nodes, item, items[nodes[positions + index]], hash, sums);
       }
       return;
     }
     case 5 satisfies typeof SignatureKind.Function: {
       const items = getItems(value);
-      const atoms = plan.atoms;
-      const weight = Math.imul(plan.weight, scale);
-      for (let index = 0; index < atoms.length; index++) {
-        const item = items[plan.positions[index]];
-        const word = typeof item === "boolean" ? (item ? 2 : 1) : toWord(item) + 1;
-        sums[atoms[index]] += Math.imul(weight, word);
+      const count = nodes[node + 2] | 0;
+      const item = nodes[node + 3] | 0;
+      const scaled = Math.imul(weight, scale);
+      for (let index = 0; index < count; index++) {
+        const scalar = items[nodes[node + 4 + index]];
+        const word = typeof scalar === "boolean" ? (scalar ? 2 : 1) : toWord(scalar) + 1;
+        sums[nodes[node + 4 + count + index]] += Math.imul(scaled, word);
       }
-      if (plan.items.length === 0) return;
-      const item = plan.items[0];
+      if (item === -1) return;
       const length = items.length;
-      for (let index = 0; index < length; index++) addSignature(item, items[index], scale, sums);
+      for (let index = 0; index < length; index++) {
+        addSignature(nodes, item, items[index], scale, sums);
+      }
       return;
     }
     case 6 satisfies typeof SignatureKind.Map: {
       const parts = getItems(value);
-      for (let index = 0; index < plan.items.length; index++) {
-        addSignature(plan.items[index], parts[plan.positions[index]], scale, sums);
+      const count = nodes[node + 2] | 0;
+      for (let index = 0; index < count; index++) {
+        const part = parts[nodes[node + 3 + index]];
+        addSignature(nodes, nodes[node + 3 + count + index] | 0, part, scale, sums);
       }
     }
   }
 };
 
-/** Writes the part of a state that decides whether it is new: what a `VIEW` reads, or the smallest of the images that `SYMMETRY` gives it. */
-export const createKeyWriter = (plan: StateKeyPlan, inputs: CodeInputs) => {
+/** Hashes what a `VIEW` reads of a state. */
+export const createViewHasher = (plan: StateKeyPlan) => {
   const variables = plan.variables;
-  const plans = plan.plans;
-  const signatures = plan.signatures;
+  const plans = plan.plans.flatMap((key) => key.plain ?? []);
+  let writer: StateWriter | undefined;
+  return (state: Plain[], arena: Arena, hash: Int32Array) => {
+    writer ??= new StateWriter(arena);
+    writer.start(arena);
+    for (let index = 0; index < plans.length; index++) {
+      writer.write(plans[index], state[variables[index]]);
+    }
+    writer.finish();
+    hashWords(arena.words, arena.start >> 2, arena.size >> 2, hash);
+    arena.size = arena.start;
+  };
+};
+
+/** Hashes the image that `SYMMETRY` gives a state, which is the one whose hashes are the smallest. */
+export const createKeyHasher = (plan: StateKeyPlan, inputs: CodeInputs) => {
+  const variables = plan.variables;
+  const keyNodes = new KeyNodes();
+  const roots = Int32Array.from(plan.plans, (key) => keyNodes.add(key));
+  const signatureList: number[] = [];
+  const signatures = Int32Array.from(plan.signatures, (signature) =>
+    signature === undefined ? -1 : addSignatureNode(signatureList, signature),
+  );
+  const signatureNodes = new Int32Array(signatureList);
   const count = variables.length;
-  const atoms = inputs.atoms;
   const preimages = inputs.preimages;
   const sums = new Int32Array(inputs.texts.length);
   const tied = new Int32Array(preimages.length);
-  const orbits: Orbits | undefined = plan.isSymmetric ? getFullOrbits(preimages) : undefined;
-  let writer: KeyWriter | undefined;
+  const orbits: Orbits | undefined = getFullOrbits(preimages);
+  const smallest = new Int32Array(2 * count);
+  let hasher: KeyHasher | undefined;
   let first = 0;
   const findImages = (state: Plain[]) => {
     sums.fill(0);
     for (let index = 0; index < signatures.length; index++) {
       const signature = signatures[index];
-      if (signature !== undefined) addSignature(signature, state[index], 1, sums);
+      if (signature !== -1) addSignature(signatureNodes, signature, state[index], 1, sums);
     }
     if (orbits !== undefined) {
       const ties = HELPERS.findSmallestImages(sums, orbits, tied);
@@ -275,37 +476,35 @@ export const createKeyWriter = (plan: StateKeyPlan, inputs: CodeInputs) => {
     }
     return ties;
   };
-  return (state: Plain[], arena: Arena) => {
-    writer ??= new KeyWriter(arena);
-    const output = writer;
-    output.start(arena);
-    const ties = plan.isSymmetric ? findImages(state) : 0;
-    output.image = -1;
-    if (!plan.isSymmetric || first === 0) {
+  return (state: Plain[], arena: Arena, hash: Int32Array) => {
+    hasher ??= new KeyHasher(arena, keyNodes, inputs.atoms, inputs.texts.length);
+    const output = hasher;
+    const ties = findImages(state);
+    output.arena = arena;
+    let isFound = false;
+    for (let tie = first === 0 ? -1 : 0; tie < ties; tie++) {
+      let isSmaller = !isFound;
+      isFound = true;
+      output.image = tie === -1 ? 0 : tied[tie] + 1;
+      output.first = FIRST_SEED;
+      output.second = SECOND_SEED;
       for (let index = 0; index < count; index++) {
-        output.writeKey(plans[index], state[variables[index]]);
+        output.add(roots[index], state[variables[index]]);
+        const position = index << 1;
+        if (!isSmaller) {
+          const difference =
+            output.first === smallest[position]
+              ? output.second - smallest[position + 1]
+              : output.first - smallest[position];
+          if (difference > 0) break;
+          if (difference === 0) continue;
+          isSmaller = true;
+        }
+        smallest[position] = output.first;
+        smallest[position + 1] = output.second;
       }
     }
-    let length = output.offset - arena.start;
-    for (let tie = 0; tie < ties; tie++) {
-      output.image = tied[tie];
-      output.atoms = atoms[tied[tie]];
-      let difference = length === 0 && first > 0 ? -1 : 0;
-      output.offset = arena.start + length;
-      output.reserve(0);
-      for (let index = 0; index < count && difference <= 0; index++) {
-        const start = output.offset - arena.start - length;
-        output.writeKey(plans[index], state[variables[index]]);
-        if (difference !== 0) continue;
-        const from = arena.start + start;
-        const data = output.data;
-        difference = HELPERS.compareBytes(data, from + length, output.offset, data, from);
-      }
-      if (difference >= 0) continue;
-      output.data.copyWithin(arena.start, arena.start + length, output.offset);
-      length = output.offset - arena.start - length;
-    }
-    output.offset = arena.start + length;
-    output.finish();
+    hash[0] = mixHash(smallest[2 * count - 2]);
+    hash[1] = mixHash(smallest[2 * count - 1]);
   };
 };

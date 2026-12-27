@@ -51,6 +51,22 @@ export const SignatureKind = {
   Map: 6,
 } as const;
 
+export const ImageKind = {
+  Same: 0,
+  Atom: 1,
+  Option: 2,
+  Mixed: 3,
+  List: 4,
+  Set: 5,
+  AtomSet: 6,
+  Function: 7,
+  Fields: 8,
+  Tuple: 9,
+  Tagged: 10,
+  Values: 11,
+  Map: 12,
+} as const;
+
 export const INTEGER_ESCAPE = 254;
 export const ATOM_ESCAPE = 255;
 

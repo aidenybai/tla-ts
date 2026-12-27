@@ -47,7 +47,7 @@ const getItems = (value: Plain): Plain[] => {
   return value;
 };
 
-const isNumbers = (items: Plain[]): items is number[] =>
+export const isNumbers = (items: Plain[]): items is number[] =>
   items.length === 0 || typeof items[0] === "number";
 
 const isBooleans = (items: Plain[]): items is boolean[] =>

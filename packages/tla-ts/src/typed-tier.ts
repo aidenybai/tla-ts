@@ -77,6 +77,7 @@ import type { RuleOperator, RuleShape } from "./rule-program";
 import type { PlainFunctionPlan, PlainOrder, PlainOrderLink } from "./plain-order";
 import type { CodecPlan, StatePlan } from "./state-codec";
 import type { KeyPlan, SignaturePlan, StateKeyPlan } from "./state-key";
+import type { ImagePlan, StateImagePlan } from "./state-image";
 import type { SpecRules } from "./rule-search";
 import {
   areAllUnitsRules,
@@ -86,6 +87,7 @@ import {
   FINGERPRINT_BODY,
   HashKind,
   HashPlanKind,
+  ImageKind,
   INTEGER_ESCAPE,
   KeyKind,
   MIXED,
@@ -10361,6 +10363,98 @@ const getKeyPlan = (
   return plan;
 };
 
+const getImagePlan = (
+  program: Program,
+  images: Images[],
+  type: Type,
+  orders: Map<Type, PlainOrder>,
+  plans: Map<Type, ImagePlan>,
+): ImagePlan => {
+  const resolved = resolveType(type);
+  const known = plans.get(resolved);
+  if (known !== undefined) return known;
+  const plan: ImagePlan = {
+    kind: ImageKind.Same,
+    order: getPlainOrder(resolved, program.plains, orders),
+    items: [],
+    shapes: [],
+    positions: [],
+    sources: undefined,
+  };
+  plans.set(resolved, plan);
+  if (!isPermuted(program, images, resolved)) return plan;
+  const getInner = (inner: Type) => getImagePlan(program, images, inner, orders, plans);
+  switch (resolved.kind) {
+    case "Str":
+      plan.kind = ImageKind.Atom;
+      break;
+    case "Opt":
+      plan.kind = ImageKind.Option;
+      break;
+    case "Mix":
+      plan.kind = ImageKind.Mixed;
+      break;
+    case "Seq":
+      plan.kind = ImageKind.List;
+      plan.items = [getInner(resolved.element)];
+      break;
+    case "Set":
+      plan.kind = closeType(resolved.element).kind === "Str" ? ImageKind.AtomSet : ImageKind.Set;
+      plan.items = [getInner(resolved.element)];
+      break;
+    case "Fn":
+      plan.kind = ImageKind.Function;
+      plan.items = [getInner(resolved.range)];
+      plan.sources = getMovedPositions(images, resolved.domain)?.map(getSources);
+      break;
+    case "Tup":
+      plan.kind = isFixedTuple(resolved) ? ImageKind.Fields : ImageKind.Tuple;
+      plan.items = resolved.elements.map(getInner);
+      plan.positions = resolved.elements.map((_element, position) => position);
+      break;
+    case "Map":
+      plan.kind = isPermuted(program, images, resolved.keys) ? ImageKind.Map : ImageKind.Values;
+      plan.items = [getInner(resolved.keys), getInner(resolved.values)];
+      plan.positions = [0, 1];
+      break;
+    case "Rec":
+      if (resolved.shapes.length > 1) {
+        plan.kind = ImageKind.Tagged;
+        plan.shapes = resolved.shapes.map((shape) =>
+          shape.map((field) => getInner(getFieldType(resolved, field))),
+        );
+        break;
+      }
+      plan.kind = ImageKind.Fields;
+      plan.items = resolved.shapes[0].map((field) => getInner(getFieldType(resolved, field)));
+      plan.positions = resolved.shapes[0]
+        .toSorted((left, right) => compareValues(left, right))
+        .map((field) => resolved.shapes[0].indexOf(field));
+      break;
+    default:
+      throw UNSUPPORTED;
+  }
+  return plan;
+};
+
+const getStateImagePlan = (
+  program: Program,
+  images: Images[],
+  variableOrder: number[],
+): StateImagePlan => {
+  const variables = variableOrder.filter((index) =>
+    isPermuted(program, images, program.variableTypes[index]),
+  );
+  const orders = new Map<Type, PlainOrder>();
+  const plans = new Map<Type, ImagePlan>();
+  return {
+    variables,
+    plans: variables.map((index) =>
+      getImagePlan(program, images, program.variableTypes[index], orders, plans),
+    ),
+  };
+};
+
 const getPermuteCode = (
   program: Program,
   images: Images[],
@@ -12142,12 +12236,18 @@ const compileSpec = (
   const keyPlans = new Map<Type, KeyPlan>();
   const planSites = { count: 0 };
   const keyPlan: StateKeyPlan | undefined =
-    !isInterpreted || !isKeyWritten || (images.length > 0 && !isSymmetricKey)
+    !isInterpreted || !isKeyWritten
       ? undefined
       : {
           variables: keyOrder,
           plans: keyOrder.map((index) =>
-            getKeyPlan(codec, images, program.variableTypes[index], plans, keyPlans),
+            getKeyPlan(
+              codec,
+              isSymmetricKey ? images : [],
+              program.variableTypes[index],
+              plans,
+              keyPlans,
+            ),
           ),
           signatures: isSymmetricKey
             ? program.variableTypes.map((type) => getSignaturePlan(program, planSites, type))
@@ -12173,6 +12273,10 @@ const compileSpec = (
     operators: program.operators,
     codec: codecPlan,
     key: keyPlan,
+    image:
+      isInterpreted && images.length > 0
+        ? getStateImagePlan(program, images, check.variableOrder)
+        : undefined,
   };
   return {
     ...(engine !== undefined

@@ -43,6 +43,12 @@ const CASES: [string, string, string, number][] = [
     43,
   ],
   ["maps", "<<>>", "\\E p \\in P: \\E v \\in V: x' = (p :> v) @@ x", 15],
+  [
+    "maps in sets of sequences",
+    "{}",
+    "\\E p, q \\in P: \\E v \\in V: x' = x \\cup {<<p :> v, {p, q}, [m \\in {q} |-> <<v, p>>]>>}",
+    485,
+  ],
 ];
 
 const run = (isRuled: boolean, setting: string) => {
@@ -59,7 +65,11 @@ const run = (isRuled: boolean, setting: string) => {
       env: { ...process.env, TLA_TS_RULES: isRuled ? "1" : "0" },
     },
   );
-  return [result.status, /(\d+) distinct states found, 0 states/.exec(result.stdout)?.[1]];
+  return [
+    result.status,
+    /(\d+) distinct states found, 0 states/.exec(result.stdout)?.[1],
+    /based on the actual fingerprints: *val = (\S+)/.exec(result.stdout)?.[1],
+  ];
 };
 
 afterAll(() => {
@@ -69,12 +79,11 @@ afterAll(() => {
 describe("the key of a state", () => {
   it.each(CASES)("is the same for the images of %s", (_name, init, next, states) => {
     writeFileSync(join(DIRECTORY, "M.tla"), getSpec(init, next));
-    expect([run(true, "SYMMETRY Sym"), run(false, "SYMMETRY Sym")]).toEqual([
-      [0, String(states)],
-      [0, String(states)],
-    ]);
-    const viewed = run(false, "VIEW View");
-    expect(viewed[0]).toBe(0);
-    expect(run(true, "VIEW View")).toEqual(viewed);
+    expect(run(true, "SYMMETRY Sym").slice(0, 2)).toEqual([0, String(states)]);
+    for (const setting of ["SYMMETRY Sym", "VIEW View", "SYMMETRY Sym\nVIEW View"]) {
+      const generated = run(false, setting);
+      expect(generated.slice(0, 2)).toEqual([0, expect.any(String)]);
+      expect(run(true, setting)).toEqual(generated);
+    }
   });
 });
