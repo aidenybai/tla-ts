@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { join } from "node:path";
 import { frameModel } from "../../src/typescript/spec/frame";
 
 const isTypeChecker = (value: object) =>
@@ -163,6 +164,25 @@ export const readShelf = (shelf: Shelf) => shelf.box.value;
     if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
     expect(getFields(frame.text)).toEqual(["readBit", "new_Box", "readShelf", "new_Shelf"]);
     expect([...frame.constructors.keys()]).toEqual(["new_Box", "new_Box_1", "new_Shelf"]);
+  });
+});
+
+describe("choose a component's props from the largest sample", () => {
+  it("leaves out the same prop after a function that needs a smaller sample", () => {
+    const parameters = ["a", "b", "c", "d", "e", "f", "g", "h", "i"];
+    const frame = frameModel(
+      `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+interface Page { rows: { tens: Digit; ones: Digit }[]; title?: "a" }
+export const count = <Value,>(${parameters.map((name) => `${name}: Value`).join(", ")}) => 0;
+export const Sheet = ({ page }: { page?: Page }) => <p>{page?.title}</p>;
+`,
+      join(import.meta.dirname, "../fixtures/typescript/react/components/sheet.tsx"),
+      { react: { isReactJsx: true, isMountable: true } },
+    );
+    expect(frame.notes).toContain("tla-ts calls count with Value := {0, 1}");
+    expect(frame.notes).toContain(
+      "tla-ts renders Sheet without its prop page: its prop page is Page | undefined, whose values tla-ts can't list",
+    );
   });
 });
 

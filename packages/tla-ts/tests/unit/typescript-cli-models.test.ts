@@ -3551,30 +3551,29 @@ export const keep = <Kept extends Box>(kept: Kept): string => {
       );
     });
 
-    it("leaves out the constructor and the parameter that make too many argument lists for a function with a union that it marks", () => {
+    it("keeps the call of a function at the limit of argument lists when it marks a union inside two constructors", () => {
       const checks = runModel(
-        `interface Version { readonly major: number; isSame(other: Version): boolean }
-interface Fields { major: number; minor: number; patch: number; prerelease?: (string | number)[] }
-interface Entry { major: number; labels?: (string | number)[] }
-const create = (major: number): Version => ({ major, isSame: (other) => other.major === major });
-export const make = (fields: Fields): Version => create(fields.major);
-export const parse = (input: "1" | "2"): Version => create(Number(input));
-export const next = (version: Version, marked: [] | { a?: 1 }, entry?: Entry): number => {
-  if (version.major === 2 && !Array.isArray(marked)) throw new Error("next");
-  return entry === undefined ? 0 : 1;
+        `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+interface Crate { readonly held: string; open(): string }
+interface Box { readonly crate: Crate; unpack(): Crate }
+export const pack = (value: ["a"] | { 1: "a" }): Crate => {
+  const held = Array.isArray(value) ? "array" : "object";
+  return { held, open: () => held };
+};
+export const wrap = (crate: Crate): Box => ({ crate, unpack: () => crate });
+export const read = (box: Box, first: Digit, second: Digit, third: Digit, fourth: 0 | 1 | 2 | 3 | 4): number => {
+  if (box.crate.held === "object") throw new Error("read");
+  return first + second + third + fourth;
 };
 `,
-        '["1", "2"].map((input) => model.parse(input))',
-        "next",
+        '[model.wrap(model.pack({ 1: "a" }))]',
+        "read",
       );
-      expect(checks.thrown).toBe('["next"]');
+      expect(checks.thrown).toBe('["read"]');
       expect(checks.result.status).toBe(10);
-      expect(checks.result.stdout).toContain('"next throws: next"');
+      expect(checks.result.stdout).toContain('"read throws: read"');
       expect(checks.result.stdout).toContain(
-        "tla-ts calls next with Version := parse(input), without make(fields) and its 381,759 values",
-      );
-      expect(checks.result.stdout).toContain(
-        "tla-ts calls next without entry: with its 7,792 values, the parameters would make more than the 10,000 argument lists that tla-ts calls\n",
+        "tla-ts calls read with Crate := pack(value); Box := wrap(crate)\n",
       );
     });
   });
