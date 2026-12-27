@@ -2432,7 +2432,7 @@ const searchStates = (
     !isNextSplit &&
     !is174 &&
     !isExpressionImpure([next], environment, "replayed");
-  if (options.getWorkerProgram !== undefined && !isWorkerStartDue) {
+  if (options.getWorkerProgram !== undefined && !isWorkerStartDue && options.workers !== 1) {
     options.onProgress?.({ kind: "one-worker" });
   }
   const startWorkers = (
