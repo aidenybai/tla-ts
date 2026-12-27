@@ -116,7 +116,7 @@ const LOCALE_SERVICES = [
   "PluralRules",
   "RelativeTimeFormat",
   "Segmenter",
-];
+].filter((service) => service in Intl);
 
 const getBoolean = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 

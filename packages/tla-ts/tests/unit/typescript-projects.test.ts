@@ -110,6 +110,55 @@ describe("a check of a program in a tsconfig.json project", () => {
     },
   );
 
+  it.each([
+    ["a member", "() => Error.stackTraceLimit", "ReturnType<typeof read>", "limit"],
+    ["a key", '() => Error["stackTraceLimit"]', "ReturnType<typeof read>", "limit"],
+    [
+      "a pattern",
+      "() => { const { stackTraceLimit } = Error; return stackTraceLimit; }",
+      "ReturnType<typeof read>",
+      "limit",
+    ],
+    [
+      "a parameter's pattern",
+      "({ stackTraceLimit } = Error) => stackTraceLimit",
+      "ReturnType<typeof read>",
+      "limit",
+    ],
+    ["a field", "() => Error.stackTraceLimit", "{ size: ReturnType<typeof read> }", "limit.size"],
+  ])(
+    "lists the values of a built-in's member that a package in types adds, read as %s",
+    (_name, read, type, value) => {
+      const directory = copyFixtures("passing");
+      const write = (file: string, text: string) =>
+        fileSystem.writeFileSync(join(directory, file), text);
+      write("package.json", '{"type":"module"}');
+      write(
+        "tsconfig.json",
+        '{"compilerOptions":{"strict":true,"module":"nodenext","target":"esnext","allowImportingTsExtensions":true,"noEmit":true,"types":["node"]}}',
+      );
+      const types = join(directory, "node_modules/@types/node");
+      fileSystem.mkdirSync(types, { recursive: true });
+      fileSystem.writeFileSync(
+        join(types, "package.json"),
+        '{"name":"@types/node","version":"1.0.0","types":"index.d.ts"}',
+      );
+      fileSystem.writeFileSync(
+        join(types, "index.d.ts"),
+        "interface ErrorConstructor { stackTraceLimit: 0 | 10 }\n",
+      );
+      write("read.ts", `export const read = ${read};\n`);
+      write(
+        "entry.ts",
+        `import type { read } from "./read.ts";\nlet last = 0;\nexport const set = (limit: ${type}) => { last = ${value}; };\nexport const isZero = () => last === 0;\n`,
+      );
+      const result = runCli(directory, ["entry.ts"]);
+      expect(result.stdout).toContain("Error: Invariant isZero is violated.");
+      expect(result.stdout).toContain("last = 10");
+      expect(result.status).toBe(12);
+    },
+  );
+
   it.each(["next file", "restarted file"])(
     "reads an import that changed while a group runs (%s)",
     async (scope) => {

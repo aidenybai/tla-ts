@@ -41,13 +41,14 @@ import {
   getHostProcessKeyFromHost,
   patchProgramHostProcess,
 } from "../host-env";
-import { getHostSystem, type ProgramSystem } from "../system";
+import { getHostSystem, type LearnedLibrary, type ProgramSystem } from "../system";
 import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
+import { CLOCK_BUILTINS, CLOCK_LOOKUPS } from "./clock";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare-fast";
-import { type HostRealm, isBuiltinModule } from "./realm";
+import { type HostRealm, isBuiltinModule, isReferenceNode } from "./realm";
 import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 import { getHostIntlDataSync } from "./host-intl-loader";
 import { defineHostTimeZone } from "./time-zone-code";
@@ -112,6 +113,12 @@ import {
 import { stripTypes } from "./strip-types";
 import { TYPE_CHECK_REPLACEMENTS, type ProgramTypeChecks } from "./type-checks";
 import { BUFFER_BINDING, BUFFER_BINDING_PRIMORDIALS } from "./buffer-binding";
+import {
+  STRING_DECODER_BINDING,
+  STRING_DECODER_BINDING_PRIMORDIALS,
+} from "./string-decoder-binding";
+import { STREAM_BUILTINS, STREAM_DEFINITIONS } from "./stream";
+import { ZLIB_BUILTINS, ZLIB_CONFIG, ZLIB_DEFINITIONS } from "./zlib";
 import { UTIL_BINDINGS, UTIL_BINDING_PRIMORDIALS } from "./util-binding";
 import {
   type EvalKey,
@@ -3646,6 +3653,7 @@ const PRIMORDIAL_OWNERS = [
   "Float32Array",
   "Float64Array",
   "Function",
+  "Int32Array",
   "JSON",
   "Map",
   "Math",
@@ -3660,6 +3668,8 @@ const PRIMORDIAL_OWNERS = [
   "Symbol",
   "TypeError",
   "TypedArray",
+  "Uint16Array",
+  "Uint32Array",
   "Uint8Array",
   "WeakMap",
   "WeakSet",
@@ -4090,7 +4100,7 @@ return module.exports;
 };
 
 // The module that stands for a built-in module of Node that a program loads, by the module's name.
-const PROXY_TRAPS = [
+export const PROXY_TRAPS = [
   "apply",
   "construct",
   "defineProperty",
@@ -4121,12 +4131,19 @@ const isClass = (value: unknown) =>
   typeof Reflect.get(value, "prototype") === "object" &&
   Object.getOwnPropertyNames(Reflect.get(value, "prototype")).length > 1;
 
+const IS_TTY = `isatty: function isatty(fd) {
+  if (!(Number.isInteger(fd) && fd >= 0 && fd <= 2147483647)) return false;
+  if (fd > 2) process.getBuiltinModule("tla-ts:host:tty.isatty");
+  return (fd === 0 ? process.stdin : fd === 1 ? process.stdout : process.stderr).isTTY === true;
+}`;
+
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
   const values = Object.keys(host).map((key) => {
     if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
       return { key, text: undefined };
+    if (id === "tty" && key === "isatty") return { key, text: IS_TTY };
     const value: unknown = Reflect.get(host, key);
     const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
     return {
@@ -4282,14 +4299,15 @@ const getLibraryViewReads = (source: string) => {
   return render(0, source.length);
 };
 
-const NODE_POOL = `let poolSize, poolOffset, poolBase, allocPool, allocBuffer;
+const getNodePool = (
+  isAligned: boolean,
+) => `let poolSize, poolOffset, ${isAligned ? "poolBase, " : ""}allocPool, allocBuffer;
 
 function createPool() {
   poolSize = Buffer.poolSize;
-  allocBuffer = createUnsafeAlignedBuffer(poolSize, kPoolAlignment);
+  allocBuffer = ${isAligned ? "createUnsafeAlignedBuffer(poolSize, kPoolAlignment)" : "createUnsafeBuffer(poolSize)"};
   allocPool = allocBuffer.buffer;
-  poolBase = TypedArrayPrototypeGetByteOffset(allocBuffer);
-  markAsUntransferable(allocPool);
+${isAligned ? "  poolBase = TypedArrayPrototypeGetByteOffset(allocBuffer);\n" : ""}  markAsUntransferable(allocPool);
   poolOffset = 0;
 }
 createPool();
@@ -4322,33 +4340,34 @@ const NODE_LENGTH = `length *= 4; // Max length (4 bytes per character)
   if (length >= maxLength)
     length = ops.byteLength(string); // Actual length`;
 
-const NODE_WRITE = `if (length > (poolSize - poolOffset))
-    createPool();
-
-  const actual = ops.write(allocBuffer, string, poolOffset, length);
-  const b = new FastBuffer(allocPool, poolBase + poolOffset, actual);`;
+const NODE_WRITE =
+  /if \(length > \(poolSize - poolOffset\)\)\n    createPool\(\);\n\n  const actual = ops\.write\(allocBuffer, string, poolOffset, length\);\n  const b = new FastBuffer\(allocPool, (?:poolBase \+ )?poolOffset, actual\);/;
 
 const BLOCK_WRITE = `const block = createPool(length);
   let b = new FastBuffer(block, 0, length);
   const actual = ops.write(b, string, 0, length);
-  if (actual < length) b = new FastBuffer(block, 0, actual);`;
+  if (actual < length) {
+    b = new FastBuffer(createPool(actual), 0, actual);
+    TypedArrayPrototypeSet(b, new FastBuffer(block, 0, actual), 0);
+  }`;
 
 const NODE_ALIGNMENT = "poolOffset = (poolOffset + alignment - 1) & ~(alignment - 1);\n";
 
 const POOL_VIEW =
-  /if \((size|length) > \(poolSize - poolOffset\)\)\n +createPool\(\);\n +const b = new FastBuffer\(allocPool, poolBase \+ poolOffset, \1\);/g;
+  /if \((size|length) > \(poolSize - poolOffset\)\)\n +createPool\(\);\n +const b = new FastBuffer\(allocPool, (?:poolBase \+ )?poolOffset, \1\);/g;
 
 const POOL_ADVANCE = /poolOffset \+= (?:size|length|actual);\n +alignPool\(\);\n/g;
 
 // A program can't read where a Buffer starts in Node's pool, so each one gets its own block and no state holds the pool.
-const getPoollessSource = (source: string) =>
-  [NODE_POOL, NODE_ALIGN, NODE_FILL, NODE_LENGTH, NODE_WRITE, NODE_ALIGNMENT].every((text) =>
-    source.includes(text),
-  ) &&
-  source.match(POOL_VIEW)?.length === 3 &&
-  source.match(POOL_ADVANCE)?.length === 4
+const getPoollessSource = (source: string) => {
+  const isAligned = source.includes(NODE_ALIGNMENT);
+  const pool = getNodePool(isAligned);
+  return [pool, NODE_ALIGN, NODE_FILL, NODE_LENGTH].every((text) => source.includes(text)) &&
+    NODE_WRITE.test(source) &&
+    source.match(POOL_VIEW)?.length === (isAligned ? 3 : 2) &&
+    source.match(POOL_ADVANCE)?.length === (isAligned ? 4 : 3)
     ? source
-        .replace(NODE_POOL, BUFFER_BLOCKS)
+        .replace(pool, BUFFER_BLOCKS)
         .replace(NODE_ALIGN, "")
         .replace(NODE_FILL, BLOCK_FILL)
         .replace(NODE_LENGTH, "length = ops.byteLength(string);")
@@ -4357,6 +4376,22 @@ const getPoollessSource = (source: string) =>
         .replace(POOL_VIEW, "const b = new FastBuffer(createPool($1), 0, $1);")
         .replace(POOL_ADVANCE, "")
     : source;
+};
+
+const NODE_BOUNDS = "buf[offset] === undefined || buf[offset + byteLength] === undefined";
+
+const NODE_BOUND = "if (buf[offset] === undefined)\n    boundsError(offset, buf.length - 1);";
+
+const getUnreadBounds = (source: string) =>
+  source
+    .replace(
+      NODE_BOUNDS,
+      `isTyped(buf) ? isOutside(buf, offset, offset + byteLength) : ${NODE_BOUNDS}`,
+    )
+    .replace(
+      NODE_BOUND,
+      "if (isTyped(buf) ? isOutside(buf, offset, offset) : buf[offset] === undefined)\n    boundsError(offset, buf.length - 1);",
+    );
 
 const BUFFER_STUB = {
   kind: "commonjs" as const,
@@ -4369,6 +4404,9 @@ module.exports = new Proxy({}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `
 `,
 };
 
+const LIB_VIEW_GET = `const libViewGet = (value, key) => (ArrayBufferIsView(value) && isPlainBufferClass() ? process.getBuiltinModule("tla-ts:view", value, key) : value[key]);
+`;
+
 const getBufferFacade = (system: ProgramSystem) => {
   const source = getNodeSource("buffer", system);
   const internalSource = getNodeSource("internal/buffer", system);
@@ -4380,6 +4418,7 @@ const getBufferFacade = (system: ProgramSystem) => {
   const requires = (text: string) =>
     [...text.matchAll(/require\('([^']+)'\)/g)].map((match) => match[1]);
   if (
+    !isReferenceNode() ||
     source === undefined ||
     internalSource === undefined ||
     normalize.some((part) => part === undefined) ||
@@ -4436,9 +4475,11 @@ const isPlainBufferClass = () => {
   const { FastBuffer } = internal["internal/buffer"] ?? {};
   return FastBuffer === undefined || ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
 };
-const libViewGet = (value, key) => (ArrayBufferIsView(value) && isPlainBufferClass() ? process.getBuiltinModule("tla-ts:view", value, key) : value[key]);
-const stub = (name) => new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => `${trap}: () => unmodeled(name)`).join(", ")} });
-${normalize.join("")}${BUFFER_BINDING}
+const isTyped = (buf) => TypedArrayPrototypeGetSymbolToStringTag(buf) !== undefined;
+const isOutside = (buf, first, last) => !(first >= 0 && last < TypedArrayPrototypeGetLength(buf) && first % 1 === 0);
+${LIB_VIEW_GET}const stub = (name) => new Proxy(function () {}, { ${PROXY_TRAPS.map((trap) => `${trap}: () => unmodeled(name)`).join(", ")} });
+${normalize.join("")}const NODE_MINOR = ${process.versions.node.split(".")[1]};
+${BUFFER_BINDING}
 binding.createUnsafeArrayBuffer = (size) => process.getBuiltinModule("tla-ts:unsafe", size);
 binding.arrayBufferAlignedOffset = (buffer, alignment) => process.getBuiltinModule("tla-ts:align", buffer, alignment);
 binding.setDetachKey = () => {};
@@ -4459,7 +4500,7 @@ ${BUFFER_INTERNALS}
 };
 const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
 internal["internal/buffer"] = ((require, module, internalBinding) => {
-${getLibraryViewReads(internalSource)}
+${getLibraryViewReads(getUnreadBounds(internalSource))}
 return module.exports;
 })(requireInternal, { exports: {} }, internalBinding);
 module.exports = ((require, module, internalBinding) => {
@@ -4530,10 +4571,23 @@ const UTIL_STUB = `const stub = (name, target) => {
 };
 `;
 
-const UTIL_INTERNALS = `  "internal/assert": ObjectAssign((value) => { if (!value) stop(); }, { fail: stop }),
+const UTIL_KEYS = `"internal/crypto/keys": { isKeyObject: () => false, isCryptoKey: () => false }`;
+
+const UTIL_CRYPTO_KEYS = `get "internal/crypto/keys"() {
+    const { get } = primordials.ObjectGetOwnPropertyDescriptor(require("node:crypto").KeyObject.prototype, "type");
+    const getType = uncurryThis(get);
+    return {
+      isKeyObject: (value) => { try { return getType(value) === "secret"; } catch { return false; } },
+      isCryptoKey: () => false,
+    };
+  }`;
+
+const getUtilInternals = (
+  keys: string,
+) => `  "internal/assert": ObjectAssign((value) => { if (!value) stop(); }, { fail: stop }),
   "internal/bootstrap/realm": { BuiltinModule: { exists: leave } },
-  "internal/buffer": { hexSlice: () => unmodeled("util.inspect of an ArrayBuffer") },
-  "internal/crypto/keys": { isKeyObject: () => false, isCryptoKey: () => false },
+  "internal/buffer": { hexSlice },
+  ${keys},
   "internal/encoding": {
     get TextDecoder() { return stub("TextDecoder", function () {}); },
     get TextEncoder() { return process.getBuiltinModule("tla-ts:util").TextEncoder; },
@@ -4551,12 +4605,16 @@ const UTIL_INTERNALS = `  "internal/assert": ObjectAssign((value) => { if (!valu
   "internal/source_map/source_map_cache": {},
   "internal/util/debounce": stub("debounce", function () {}),
   "internal/util/throttle": stub("throttle", function () {}),
-  "internal/url": { isURLInstance: () => false, pathToFileURL: () => unmodeled("url.pathToFileURL") },
+  "internal/url": {
+    URL: { [Symbol.hasInstance]: () => false },
+    isURLInstance: () => false,
+    pathToFileURL: () => unmodeled("url.pathToFileURL"),
+  },
   "internal/validators": ObjectAssign(${VALIDATORS}, {
     kValidateObjectAllowArray: 2,
     validateOneOf: leave,
   }),
-  buffer: {},
+  buffer: { Buffer: { prototype: { hexSlice } } },
 ${UTIL_STUBS.map((entry) => `  "${entry.id}": { ${entry.names.map((name) => `${name}: stub("${name}", function () {})`).join(", ")} },\n`).join("")}`;
 
 // Node's own lib/util.js and the internal modules under it, on the bindings that util-binding.ts ports.
@@ -4606,7 +4664,15 @@ primordials.globalThis = { ${String(globals)
       .split(",")
       .map((name) => `${name}: 0`)
       .join(", ")} };
-${UTIL_BINDINGS}
+const hexSlice = () => unmodeled("util.inspect of an ArrayBuffer");
+${
+  sources[0].source.includes("function isDataView(")
+    ? UTIL_BINDINGS
+    : UTIL_BINDINGS.replace(
+        "  isDate:",
+        "  isDataView: makeTypeCheck((value) => primordials.ArrayBufferIsView(value) && primordials.TypedArrayPrototypeGetSymbolToStringTag(value) === undefined),\n  isDate:",
+      )
+}
 const bindings = {
   types: typesBinding,
   util: utilBinding,
@@ -4614,6 +4680,10 @@ const bindings = {
   string_decoder: { encodings: [] },
   config: { hasIntl: true },
   icu: { getStringWidth: () => unmodeled("util.inspect of a long array with text outside ASCII") },
+  uv: {
+    getErrorMap: () => unmodeled("util.getSystemErrorMap"),
+    getErrorMessage: () => unmodeled("util.getSystemErrorMessage"),
+  },
 };
 const internalBinding = (name) => bindings[name];
 const utilProcess = {
@@ -4625,7 +4695,7 @@ const utilProcess = {
   cwd: () => process.cwd(),
 };
 const internal = {
-${UTIL_INTERNALS}};
+${getUtilInternals(system.readLibraries?.has("crypto") ? UTIL_CRYPTO_KEYS : UTIL_KEYS)}};
 const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
 ${sources
   .map(
@@ -4640,12 +4710,365 @@ return module.exports;
   };
 };
 
+const ERRORS_DECLARATIONS = [
+  "kIsNodeError",
+  "messages",
+  "codes",
+  "classRegExp",
+  "kTypes",
+  "isErrorStackTraceLimitWritable",
+  "makeNodeErrorForHideStackFrame",
+  "makeNodeErrorWithCode",
+  "E",
+  "getExpectedArgumentLength",
+  "getMessage",
+  "determineSpecificType",
+  "formatList",
+];
+
+const getDeclaration = (source: string, name: string) =>
+  new RegExp(
+    `^(?:const|let|function|class) ${name}\\b(?:.*;$| = hideStackFrames\\(\\n[\\s\\S]*?\\n(?:  \\})?\\);$|[\\s\\S]*?\\n[\\])}].*(?<!\\{)$)`,
+    "m",
+  ).exec(source)?.[0];
+
+const getErrorEntry = (source: string, code: string) =>
+  new RegExp(`^E\\('${code}',[\\s\\S]*?\\);\\n(?=\\n?\\S|(?![\\s\\S]))`, "m").exec(source)?.[0];
+
+export interface NodeParts {
+  ids: readonly string[];
+  errors: readonly string[];
+  declarations: Readonly<Record<string, readonly string[]>>;
+  primordials: readonly string[];
+}
+
+// Node's own modules, whose errors come from the class factory and the messages of its lib/internal/errors.js.
+export const getNodeParts = (options: NodeParts, system: ProgramSystem) => {
+  const sources = options.ids.map((id) => getNodeSource(id, system) ?? "");
+  const errorsSource = getNodeSource("internal/errors", system) ?? "";
+  const declared = Object.keys(options.declarations).map((id) => ({
+    source: getNodeSource(id, system) ?? "",
+    names: options.declarations[id],
+  }));
+  const parts = [
+    ...ERRORS_DECLARATIONS.map((name) => getDeclaration(errorsSource, name)),
+    ...options.errors.map((code) => getErrorEntry(errorsSource, code)),
+    ...declared.flatMap((entry) => entry.names.map((name) => getDeclaration(entry.source, name))),
+  ];
+  const code = parts.join("\n");
+  const words = new Set(code.match(/\w+/g));
+  const names = [
+    ...new Set([
+      ...[errorsSource, ...declared.map((entry) => entry.source)].flatMap((text) =>
+        getDestructured(text, "primordials").filter((name) => words.has(name)),
+      ),
+      ...options.primordials,
+    ]),
+  ].filter((name) => !FACADE_PRIMORDIALS.includes(name));
+  const safe = getSafeClasses(
+    [
+      ...new Set([
+        ...names,
+        ...sources.flatMap((source) => getDestructured(source, "primordials")),
+      ]),
+    ].filter((name) => !FACADE_PRIMORDIALS.includes(name)),
+    system,
+  );
+  if (safe === undefined || sources.includes("") || parts.some((part) => part === undefined)) {
+    return undefined;
+  }
+  return {
+    sources,
+    prelude: `"use strict";
+const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+function stop() { process.getBuiltinModule("tla-ts:stop"); }
+const primordials = { ${safe.primordials.join(", ")} };
+const { ${[...new Set([...safe.used, ...names])].filter((name) => !name.startsWith("Safe") && !Reflect.has(globalThis, name)).join(", ")} } = primordials;
+${safe.code}const { ${names.filter((name) => name.startsWith("Safe")).join(", ")} } = primordials;
+const { Buffer } = require("node:buffer");
+const FastBuffer = Buffer[Symbol.species];
+const isPlainBufferClass = () => ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
+${LIB_VIEW_GET}const SystemError = undefined;
+const HideStackFramesError = undefined;
+const assert = ObjectAssign((value) => { if (!value) stop(); }, { fail: stop });
+const lazyInternalUtilInspect = () => require("node:util");
+${code.replaceAll("require('internal/v8/startup_snapshot').namespace.isBuildingSnapshot()", "false")}
+`,
+  };
+};
+
+export const getNodeModules = (
+  ids: readonly string[],
+  sources: readonly string[],
+) => `const modules = {
+${sources
+  .map(
+    (source, index) => `"${ids[index]}": (module, exports, require, process) => {
+${source}
+},
+`,
+  )
+  .join("")}};
+const requireInternal = (name) => {
+  if (Object.hasOwn(internal, name)) return internal[name];
+  if (!Object.hasOwn(modules, name)) return leave();
+  const module = {
+    get exports() { return internal[name]; },
+    set exports(value) { internal[name] = value; },
+  };
+  internal[name] = {};
+  modules[name](module, internal[name], requireInternal, nodeProcess);
+  return internal[name];
+};
+`;
+
+const FACADE_PRIMORDIALS = ["ErrorCaptureStackTrace", "SafeArrayIterator"];
+
+const getStringDecoderFacade = (system: ProgramSystem) => {
+  const parts = getNodeParts(
+    {
+      ids: ["string_decoder"],
+      errors: ["ERR_INVALID_ARG_TYPE", "ERR_INVALID_THIS", "ERR_UNKNOWN_ENCODING"],
+      declarations: { "internal/util": ["normalizeEncoding", "slowCases"] },
+      primordials: STRING_DECODER_BINDING_PRIMORDIALS,
+    },
+    system,
+  );
+  if (parts === undefined) return undefined;
+  return {
+    kind: "commonjs" as const,
+    names: ["StringDecoder"],
+    isComplete: true,
+    text: `${parts.prelude}${STRING_DECODER_BINDING}const encodingsMap = { __proto__: null };
+for (let index = 0; index < encodings.length; index++) encodingsMap[encodings[index]] = index;
+const internal = {
+  buffer: { Buffer },
+  "internal/util": { encodingsMap, normalizeEncoding },
+  "internal/errors": { codes },
+};
+module.exports = ((require, exports, internalBinding) => {
+${parts.sources[0]}
+return exports;
+})((name) => internal[name], {}, () => stringDecoderBinding);
+`,
+  };
+};
+
+const STREAM_MODULE = "node:stream:commonjs";
+const ZLIB_MODULE = "node:zlib:commonjs";
+
+const STREAM_SOURCES = [
+  "internal/fixed_queue",
+  "internal/events/abort_listener",
+  ...[
+    "utils",
+    "state",
+    "destroy",
+    "end-of-stream",
+    "add-abort-signal",
+    "legacy",
+    "from",
+    "writable",
+    "readable",
+    "duplex",
+    "duplexify",
+    "transform",
+    "passthrough",
+    "pipeline",
+    "compose",
+    "duplexpair",
+    "operators",
+  ].map((name) => `internal/streams/${name}`),
+  "stream/promises",
+  "stream",
+];
+
+const STREAM_PARTS: NodeParts = {
+  ids: STREAM_SOURCES,
+  errors: [
+    "ERR_ILLEGAL_CONSTRUCTOR",
+    "ERR_INVALID_ARG_TYPE",
+    "ERR_INVALID_ARG_VALUE",
+    "ERR_INVALID_RETURN_VALUE",
+    "ERR_METHOD_NOT_IMPLEMENTED",
+    "ERR_MISSING_ARGS",
+    "ERR_MULTIPLE_CALLBACK",
+    "ERR_OUT_OF_RANGE",
+    "ERR_STREAM_ALREADY_FINISHED",
+    "ERR_STREAM_CANNOT_PIPE",
+    "ERR_STREAM_DESTROYED",
+    "ERR_STREAM_NULL_VALUES",
+    "ERR_STREAM_PREMATURE_CLOSE",
+    "ERR_STREAM_PUSH_AFTER_EOF",
+    "ERR_STREAM_UNABLE_TO_PIPE",
+    "ERR_STREAM_UNSHIFT_AFTER_END_EVENT",
+    "ERR_STREAM_WRITE_AFTER_END",
+    "ERR_UNKNOWN_ENCODING",
+  ],
+  declarations: {
+    "internal/errors": [
+      "AbortError",
+      "addNumericalSeparator",
+      "aggregateTwoErrors",
+      "hideStackFrames",
+    ],
+    "internal/validators": [
+      "validateInteger",
+      "validateFunction",
+      "validateBoolean",
+      "kValidateObjectNone",
+      "kValidateObjectAllowNullable",
+      "kValidateObjectAllowArray",
+      "kValidateObjectAllowFunction",
+      "validateObject",
+      "validateAbortSignal",
+    ],
+    "internal/util": [
+      "kEmptyObject",
+      "normalizeEncoding",
+      "slowCases",
+      "once",
+      "assignFunctionName",
+    ],
+  },
+  primordials: [
+    "ArrayBufferIsView",
+    "FunctionPrototypeCall",
+    "ObjectAssign",
+    "ObjectDefineProperty",
+    "ObjectGetPrototypeOf",
+    "ReflectGet",
+    "SymbolFor",
+    "TypedArrayPrototypeGetSymbolToStringTag",
+  ],
+};
+
+// Node's own lib/stream.js and the internal modules under it, each run when another first requires it.
+const getStreamFacade = (system: ProgramSystem) => {
+  if (system.readLibraries?.has("stream") !== true)
+    return getHostFacade("stream", "unmodeled")(system);
+  const parts = getNodeParts(STREAM_PARTS, system);
+  if (parts === undefined) return undefined;
+  return {
+    kind: "commonjs" as const,
+    names: Object.keys(Object(process.getBuiltinModule("node:stream"))),
+    isComplete: true,
+    text: `${parts.prelude}const {
+  ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
+  ERR_OUT_OF_RANGE: { HideStackFramesError: ERR_OUT_OF_RANGE },
+} = codes;
+const SafeArrayIterator = createSafeIterator(uncurryThis(Array.prototype[Symbol.iterator]), uncurryThis(ObjectGetPrototypeOf([][Symbol.iterator]()).next));
+const ErrorCaptureStackTrace = Error.captureStackTrace;
+ObjectAssign(primordials, { SafeArrayIterator, ErrorCaptureStackTrace });
+function leave() { process.getBuiltinModule("tla-ts:leave"); }
+function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
+const readStack = (error) => ReflectGet(process, "nextTick", "tla-ts:stack")(error);
+const nodeProcess = {
+  platform: "${process.platform}",
+  get nextTick() { return process.nextTick; },
+  get stdout() { return process.stdout; },
+  get stderr() { return process.stderr; },
+};
+const internal = {
+  buffer: { Buffer },
+  events: require("node:events"),
+  string_decoder: require("node:string_decoder"),
+  get async_hooks() { return require("node:async_hooks"); },
+  "internal/abort_controller": {
+    get AbortController() { return globalThis.AbortController; },
+    get AbortSignal() { return globalThis.AbortSignal; },
+  },
+  "internal/assert": assert,
+  "internal/async_context_frame": { current: () => ReflectGet(process, "nextTick", "tla-ts:frame") },
+  "internal/async_hooks": { enabledHooksExist: () => false },
+  "internal/blob": { isBlob: () => false },
+  "internal/buffer": { FastBuffer },
+  "internal/errors": { AbortError, aggregateTwoErrors, codes },
+  get "internal/event_target"() {
+    return process.getBuiltinModule(${JSON.stringify(EVENT_TARGET_ID)}) ?? {
+      kResistStopPropagation: Symbol("kResistStopPropagation"),
+      kWeakHandler: Symbol("kWeakHandler"),
+    };
+  },
+  "internal/options": { getOptionValue: () => false },
+  "internal/process/task_queues": { get queueMicrotask() { return globalThis.queueMicrotask; } },
+  "internal/util": {
+    kEmptyObject,
+    normalizeEncoding,
+    once,
+    assignFunctionName,
+    promisify: { custom: SymbolFor("nodejs.util.promisify.custom") },
+    // defineLazyProperties from src/node_util.cc, whose lazy data properties hold what the module gives.
+    defineLazyProperties: (target, id, keys, enumerable = true) => {
+      for (const key of keys) {
+        ObjectDefineProperty(target, key, {
+          __proto__: null,
+          value: typeof id === "string" ? requireInternal(id)[key] : requireInternal(id[key]),
+          writable: true,
+          enumerable,
+          configurable: true,
+        });
+      }
+    },
+  },
+  "internal/util/debuglog": { debuglog: () => () => {} },
+  "internal/util/types": {
+    isArrayBufferView: ArrayBufferIsView,
+    isUint8Array: (value) => TypedArrayPrototypeGetSymbolToStringTag(value) === "Uint8Array",
+  },
+  "internal/validators": { validateAbortSignal, validateBoolean, validateFunction, validateInteger, validateObject },
+  get "internal/webstreams/adapters"() { return unmodeled("stream conversion to and from a web stream"); },
+};
+${getNodeModules(
+  STREAM_SOURCES,
+  parts.sources.map((source) =>
+    source
+      .replace(
+        /\b(\w+)\.stack; \/\/ eslint-disable-line no-unused-expressions/g,
+        (_match, name) => `readStack(${name});`,
+      )
+      .replace(/\b(data|chunk)\.(buffer|byteOffset)\b/g, 'libViewGet($1, "$2")'),
+  ),
+)}module.exports = requireInternal("stream");
+`,
+  };
+};
+
+const getStreamPromisesFacade = (system: ProgramSystem) =>
+  system.readLibraries?.has("stream") === true
+    ? {
+        kind: "commonjs" as const,
+        names: Object.keys(Object(process.getBuiltinModule("node:stream/promises"))),
+        isComplete: true,
+        text: `module.exports = require("node:stream").promises;\n`,
+      }
+    : getHostFacade("stream/promises", "unmodeled")(system);
+
+const getTextFacade = (id: "crypto" | "zlib") => (system: ProgramSystem) => {
+  const text = system.readLibraries?.get(id);
+  if (text === undefined) return getHostFacade(id, "unmodeled")(system);
+  return text === ""
+    ? undefined
+    : {
+        kind: "commonjs" as const,
+        names: Object.keys(Object(process.getBuiltinModule(`node:${id}`))),
+        isComplete: true,
+        text: `${text}function readStream() { return ${system.readLibraries?.has("stream") ? 'require("node:stream")' : "getUnreadStream()"}; }
+`,
+      };
+};
+
 const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:buffer", getBufferFacade],
   ["node:events", getEventsFacade],
   ["node:util", getUtilFacade],
   ["node:diagnostics_channel", getDiagnosticsChannelFacade],
+  ["node:string_decoder", getStringDecoderFacade],
+  ["node:crypto", getTextFacade("crypto")],
+  ["node:zlib", getTextFacade("zlib")],
+  ["node:stream", getStreamFacade],
+  ["node:stream/promises", getStreamPromisesFacade],
   ...[
     "fs",
     "fs/promises",
@@ -4662,14 +5085,14 @@ const LIBRARIES = new Map([
     "tty",
     "v8",
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
-  ...["url", "zlib", "stream", "stream/promises"].map(
-    (id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const,
-  ),
+  ["node:url", getHostFacade("url", "unmodeled")],
 ]);
 
 const getLibrary = (name: string, system: ProgramSystem) => {
   const id = name.endsWith(":commonjs") ? name.slice(0, -":commonjs".length) : name;
-  return id === "node:util" && system.isUtilRead !== true ? undefined : LIBRARIES.get(id);
+  return id === "node:util" && system.readLibraries?.has("util") !== true
+    ? undefined
+    : LIBRARIES.get(id);
 };
 
 // Node's own stripVTControlCharacters from lib/internal/util/inspect.js, on the primordials it reads.
@@ -5978,7 +6401,8 @@ const TICK_WORDS = /\b(?:nextTick|callbackify)\b/;
 const isNamingNextTick = (files: readonly ProgramFile[]) =>
   files.some(
     (file) =>
-      !file.path.startsWith("node:") && TICK_WORDS.test(file.rawText ?? file.sourceFile.text),
+      (!file.path.startsWith("node:") || file.path === STREAM_MODULE) &&
+      TICK_WORDS.test(file.rawText ?? file.sourceFile.text),
   );
 
 const REACT_PATH = /\/node_modules\/react(?:-dom)?\//;
@@ -6386,11 +6810,23 @@ export const compileToJsTla = (
   const baseSystem = options.system ?? getHostSystem();
   const system = {
     ...baseSystem,
-    isUtilRead: baseSystem.isHost && learned.some((learnedSource) => learnedSource.kind === "util"),
+    readLibraries: new Map<LearnedLibrary, string>(
+      baseSystem.isHost
+        ? learned.flatMap((learnedSource): [LearnedLibrary, string][] => {
+            if (learnedSource.kind !== "library") return [];
+            const library: [LearnedLibrary, string] = [learnedSource.name, learnedSource.text];
+            return learnedSource.name === "zlib" ? [["stream", ""], library] : [library];
+          })
+        : [],
+    ),
   };
   const learnedCode = learned.filter(
-    (learnedSource) => learnedSource.kind !== "names" && learnedSource.kind !== "util",
+    (learnedSource) =>
+      learnedSource.kind !== "names" &&
+      learnedSource.kind !== "clock" &&
+      learnedSource.kind !== "library",
   );
+  const isClockCompared = learned.some((learnedSource) => learnedSource.kind === "clock");
   const isRunningAgents = model.isTest262Host === true && /\$262\.agent\b/.test(source);
   const suspendingCalls = isRunningAgents ? AGENT_CALLS : new Map<string, string>();
   const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
@@ -6556,6 +6992,7 @@ export const compileToJsTla = (
       {
         hasFrameLocals: !isRunningAgents,
         isNamed: learned.some((learnedSource) => learnedSource.kind === "names"),
+        isClockCompared,
         getNativePath: system.getNativePath,
         typeChecks: model.typeChecks,
         scriptOffset: model.isStrict === true ? STRICT_WRAPPER[0].length : 0,
@@ -6698,6 +7135,9 @@ export const compileToJsTla = (
     );
   }
   const isTicking = isNamingNextTick(files);
+  const isStreaming =
+    system.readLibraries.has("stream") && files.some((file) => file.path === STREAM_MODULE);
+  const isCompressing = files.some((file) => file.path === ZLIB_MODULE) && isStreaming;
   const isQueuing =
     isTicking ||
     isModule ||
@@ -7070,9 +7510,12 @@ export const compileToJsTla = (
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
     ...(isTicking ? TICK_DEFINITIONS : []),
+    ...(isStreaming ? STREAM_DEFINITIONS : []),
+    ...(isCompressing ? ZLIB_DEFINITIONS : []),
     ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learnedCode)),
     ...(isRunningAgents ? getAgentDefinitions(program.agents, learnedCode) : []),
+    ...(isClockCompared ? CLOCK_LOOKUPS : []),
     {
       name: "CallBuiltin",
       arity: 6,
@@ -7080,7 +7523,12 @@ export const compileToJsTla = (
         "CallBuiltin",
         runtime.families.filter((family) => !leftOut.has(family.group)),
         LOCALE_METHODS,
-        isTicking ? [TICK_BUILTINS] : [],
+        [
+          ...(isCompressing ? [ZLIB_BUILTINS] : []),
+          ...(isStreaming ? [STREAM_BUILTINS] : []),
+          ...(isTicking ? [TICK_BUILTINS] : []),
+        ],
+        isClockCompared ? CLOCK_BUILTINS : new Map(),
       ),
     },
   ];
@@ -7861,6 +8309,7 @@ export const compileToJsTla = (
       .filter((name) => view.module.definitions.some((definition) => definition.name === name))
       .map((name) => `CONSTANT ${name} <- Checked${name}`),
     ...(isTicking ? [TICK_CONFIG] : []),
+    ...(isCompressing ? [ZLIB_CONFIG] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
     ...(program.evals === undefined
       ? []
