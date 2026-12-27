@@ -1805,6 +1805,7 @@ class ZlibContext {
     this.strategy = strategy;
     this.isGarbageRejected = isGarbageRejected;
     this.dictionary = dictionary;
+    return false;
   }
   initStream() {
     if (this.isInitialized) return false;
@@ -1910,7 +1911,8 @@ const getRange = (view, start, length, name) => {
   if (start >>> 0 > byteLength || length >>> 0 > byteLength - (start >>> 0)) throwNodeError(RangeError, "ERR_OUT_OF_RANGE", name + " buffer is out of bounds");
   return TypedArrayPrototypeSubarray(bytes, start, start + length);
 };
-class Zlib {
+const copyDictionary = (dictionary) => (dictionary === undefined || getBytes(dictionary).length === 0 ? undefined : TypedArrayPrototypeSlice(getBytes(dictionary)));
+class CompressionStream {
   #context;
   #result;
   #callback;
@@ -1918,13 +1920,13 @@ class Zlib {
   #isClosing = false;
   #isClosed = false;
   #frame = getFrame();
-  constructor(mode) {
-    this.#context = new ZlibContext(mode);
+  constructor(context) {
+    this.#context = context;
   }
-  init(windowBits, level, memoryLevel, strategy, result, callback, dictionary, isGarbageRejected) {
+  init(result, callback, settings) {
     this.#result = result;
     this.#callback = callback;
-    this.#context.init(level, windowBits, memoryLevel, strategy, isGarbageRejected, dictionary === undefined || getBytes(dictionary).length === 0 ? undefined : TypedArrayPrototypeSlice(getBytes(dictionary)));
+    if (ReflectApply(this.#context.init, this.#context, settings)) throwNodeError(Error, "ERR_ZLIB_INITIALIZATION_FAILED", "Initialization failed");
   }
   #start(flush, input, inputStart, inputLength, output, outputStart, outputLength) {
     const source = getRange(input, inputStart, inputLength, "input"), target = getRange(output, outputStart, outputLength, "output");
@@ -1971,7 +1973,7 @@ class Zlib {
       releaseInput(source);
       if (TypedArrayPrototypeGetLength(source) !== inputLength) unmodeled("zlib input that changes before its callback");
       this.#finishWrite();
-    }, this.#frame, source);
+    }, this.#frame, source, this, this.#context.mode);
   }
   #finishWrite() {
     this.#isWriting = false;
@@ -1996,6 +1998,14 @@ class Zlib {
     this.#isClosing = false;
     this.#isClosed = true;
     this.#context = undefined;
+  }
+}
+class Zlib extends CompressionStream {
+  constructor(mode) {
+    super(new ZlibContext(mode));
+  }
+  init(windowBits, level, memoryLevel, strategy, result, callback, dictionary, isGarbageRejected) {
+    super.init(result, callback, [level, windowBits, memoryLevel, strategy, isGarbageRejected, copyDictionary(dictionary)]);
   }
 }
 const updateCrcOf = (table, data, value) => {

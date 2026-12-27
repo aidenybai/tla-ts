@@ -18,7 +18,6 @@ import {
   WORKER_READY,
 } from "./successor-control";
 import {
-  getThreadTime,
   addTableObjects,
   createObjectTable,
   createSuccessorList,
@@ -73,6 +72,7 @@ const work = async (data: WorkerData) => {
   const modules = new Map(start.modules);
   const classes = new Map(start.classes);
   let isShown = false;
+  const leftTasks = new Set<string>();
   const created = createCheckEnvironment(
     start.config,
     {
@@ -84,6 +84,11 @@ const work = async (data: WorkerData) => {
       preparedModules,
       natives,
       localFacts: start.program.localFacts,
+      onTaskLeft: (binding) => {
+        if (leftTasks.has(binding)) return;
+        leftTasks.add(binding);
+        isShown = true;
+      },
       onPlainModule: start.settings.isSanyAccepted
         ? undefined
         : (module) => {
@@ -184,7 +189,7 @@ const work = async (data: WorkerData) => {
         kind: "expanded",
         index,
         epoch: entry.table.epoch,
-        overhead: 0,
+        expansionTime: 0,
         successors: undefined,
         hashes: undefined,
         fingerprints: undefined,
@@ -194,6 +199,7 @@ const work = async (data: WorkerData) => {
         flags,
       });
     }
+    const startedAt = performance.now();
     const rankedCount = getRankedCount();
     freezeStringOrder();
     isShown = false;
@@ -222,7 +228,7 @@ const work = async (data: WorkerData) => {
         return true;
       }
     })();
-    const expandedAt = getThreadTime();
+    const expandedAt = performance.now();
     const strings = getRankedStrings(rankedCount);
     const isOrdered = getUnorderedString() === undefined;
     truncateStringOrder(rankedCount);
@@ -250,7 +256,7 @@ const work = async (data: WorkerData) => {
       kind: "expanded",
       index,
       epoch: entry.table.epoch,
-      overhead: getThreadTime() - expandedAt,
+      expansionTime: expandedAt - startedAt,
       successors: isEncoded ? encoded : undefined,
       hashes: isEncoded ? Int32Array.from(successors.hashes) : undefined,
       fingerprints: isEncoded ? Int32Array.from(successors.fingerprints) : undefined,

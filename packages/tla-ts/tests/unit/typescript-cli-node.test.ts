@@ -1175,6 +1175,7 @@ registerHooks({
     const loaded = nextLoad(url, context);
     if (String(loaded.source).includes("const SHA2_HIGH")) writeSync(2, "crypto");
     if (String(loaded.source).includes("altered version of zlib")) writeSync(2, "zlib");
+    if (String(loaded.source).includes("altered version of brotli")) writeSync(2, "brotli");
     return loaded;
   },
 });`;
@@ -1192,6 +1193,14 @@ registerHooks({
             'require("zlib").inflateSync(require("zlib").deflateSync("900150983cd24fb0d6963f7d28e17f72")).toString()',
           ),
         ).toEqual([0, "zlib"]);
+      });
+
+      it("loads zlib and its Brotli decoder to decompress Brotli", () => {
+        expect(
+          run(
+            'require("zlib").brotliDecompressSync(Buffer.from("Gx8A+EWPeb6DzL63pGSBKBpYAXagjjeeezGliqX9jUsH", "base64")).toString()',
+          ),
+        ).toEqual([0, "zlibbrotli"]);
       });
 
       it("loads crypto to hash", () => {
@@ -1287,8 +1296,8 @@ registerHooks({
         "tla-ts can't run Node's url.fileURLToPath, which it doesn't model yet",
       ],
       [
-        'import { brotliCompressSync } from "node:zlib";\nbrotliCompressSync("a");\n',
-        "tla-ts can't run Node's zlib.BrotliCompress, which it doesn't model yet",
+        'import { zstdCompressSync } from "node:zlib";\nzstdCompressSync("a");\n',
+        "tla-ts can't run Node's zlib.ZstdCompress, which it doesn't model yet",
       ],
     ])("stops where a program runs %s", (source, stop) => {
       const directory = copyFixtures("passing");
@@ -1623,6 +1632,43 @@ registerHooks({
       expect(result.stdout).toContain(
         "tla-ts takes the run where the host's clock gives -(performance.now() read 2 - performance.now() read 1) < -0.05",
       );
+    });
+  });
+
+  describe("finishes zlib's work in an order that Node's thread pool allows", () => {
+    const runGzip = (threads: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "gzip.cjs"),
+        `const { gzip } = require("node:zlib");
+const order = [];
+const add = (letter) => {
+  order.push(letter);
+  if (order.join("") === "ba") throw new Error("the second call finished first");
+};
+gzip("a", () => add("a"));
+gzip("b", () => add("b"));
+`,
+      );
+      return spawnSync(process.execPath, [DIST_CLI, "gzip.cjs"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, UV_THREADPOOL_SIZE: threads },
+      });
+    };
+
+    it("starts two calls at once on two threads", () => {
+      const result = runGzip("2");
+      expect([result.status, result.stdout]).toEqual([
+        1,
+        expect.stringContaining(
+          "tla-ts takes the run where gzip call 2 finishes, then gzip call 1 finishes",
+        ),
+      ]);
+    });
+
+    it("starts one call after the other on one thread", () => {
+      expect(getExit(runGzip("1"))).toEqual([0, ""]);
     });
   });
 
@@ -2304,7 +2350,7 @@ describe("the CLI where V8 has no Uint8Array base64 methods, as on Node 24", () 
   const directory = copyFixtures("passing");
   writeFileSync(join(directory, "counter.ts"), COUNTER);
   const units = join(directory, "units");
-  mkdirSync(units);
+  mkdirSync(units, { mode: 0o700 });
   const withoutBase64 = runCounter(directory, units, ["--no-js-base-64"]);
 
   it("finds the violated invariant that it finds with them", () => {

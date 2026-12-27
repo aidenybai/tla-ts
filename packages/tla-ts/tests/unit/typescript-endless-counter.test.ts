@@ -434,6 +434,24 @@ export const show = () => {
   });
 });
 
+it.each([
+  ["0", []],
+  ["0 | 1", [2]],
+  ["0 | 1 | 2", [3, 2]],
+])(
+  "offers a proof's states to 4 workers while two wait, for a mode of %s",
+  async (modes, waiting) => {
+    const source = `${STORE}${ADD}let mode = 0;
+export const turn = (to: ${modes}) => {
+  mode = to;
+};
+`;
+    const result = await early.checkModel(source, "default", undefined, undefined, { workers: 4 });
+    expect(result).toMatchObject({ status: "success", counter: { name: "store.count" } });
+    expect(result.offers.at(-1)).toEqual(waiting);
+  },
+);
+
 it("finds the same deadlock as a search without a proof", async () => {
   const source = `${STORE}let mode = 0;
 export const add = () => {
@@ -925,7 +943,6 @@ describe("doesn't start or finish a proof", () => {
 
   it.each([
     ["store.count.toString()", "string"],
-    ["`#${store.count}`", "string"],
     ["String(store.count)", "string"],
     ["JSON.stringify(store.count)", "string"],
     ["[store.count].join()", "string"],
@@ -966,11 +983,6 @@ describe("doesn't start or finish a proof", () => {
     expect(result).toMatchObject({ status: "success", distinct: 1, queued: 0, counter: undefined });
   });
 
-  it("in a model whose state is lowered", async () => {
-    const source = `const store = { count: 0 };\n${ADD}`;
-    expect(await checkEarly(source, "default", { isLowerable: true })).toMatchObject(OVER_LIMIT);
-  });
-
   it("where a BigInt counts", async () => {
     const source =
       "class Store {\n  count = 0n;\n}\nconst store = new Store();\nexport const add = () => {\n  store.count++;\n};\n";
@@ -981,5 +993,359 @@ describe("doesn't start or finish a proof", () => {
     const source =
       "class Store {\n  count = 0;\n  total = 0;\n}\nconst store = new Store();\nexport const add = () => {\n  store.count++;\n  store.total += 2;\n};\n";
     expect(await checkEarly(source)).toMatchObject(OVER_LIMIT);
+  });
+});
+
+describe("where a call returns a template literal of the counter", () => {
+  const TEXT = "`#${store.count++}`";
+  const NAME = `const getName = () => ${TEXT};\n`;
+  const MODE = `let mode = "odd";
+export const turn = () => {
+  mode = mode === "odd" ? "even" : "odd";
+};
+`;
+
+  describe.each<Mode>(["default", "off"])("with the step engine %s", (mode) => {
+    it.each([
+      ["an arrow function's body", `export const add = () => ${TEXT};\n`],
+      [
+        "a branch of what it returns",
+        `let isNamed = false;
+export const add = () => {
+  return isNamed ? "named" : (${TEXT});
+};
+`,
+      ],
+      [
+        "a text that a later part of the template follows",
+        `${MODE}export const add = () => \`#\${store.count++}-\${mode}\`;\n`,
+      ],
+      [
+        "a return that a finally block follows",
+        `${MODE}export const add = () => {
+  try {
+    return ${TEXT};
+  } finally {
+    if (mode === "") mode = "odd";
+  }
+};
+`,
+      ],
+      [
+        "a return that a finally block replaces",
+        `${MODE}export const add = () => {
+  try {
+    return ${TEXT};
+  } finally {
+    if (mode === "odd") return mode;
+  }
+};
+`,
+      ],
+      [
+        "a function that nothing reads the result of",
+        "export const add = () => {\n  store.count++;\n};\nexport const getName = (): string => `#${store.count}`;\n",
+      ],
+      [
+        "a copy of the counter",
+        "export const add = () => {\n  const id = store.count++;\n  return `#${id}`;\n};\n",
+      ],
+    ])("proves it in %s", async (_title, members) => {
+      expect(await checkEarly(`${STORE}${members}`, mode)).toMatchObject({
+        status: "success",
+        counter: { name: "store.count", isCountingUp: true },
+      });
+    });
+
+    it.each([
+      [
+        "a check",
+        'const getName = () => `#${store.count}`;\nexport const isNamed = () => getName().startsWith("#");\n',
+      ],
+      ["a view", "/** @view */\nexport const getName = () => `#${store.count}`;\n"],
+      [
+        "a guard",
+        "const getNames = () => new Set([`#${store.count}`]);\nlet isPicked = false;\nexport const pick = (name: string) => {\n  if (!getNames().has(name)) return;\n  isPicked = !isPicked;\n};\n",
+      ],
+    ])("stops where %s reads it", async (_title, members) => {
+      expect(await checkEarly(`${STORE}${ADD}${members}`, mode)).toMatchObject(OVER_LIMIT);
+    });
+
+    it.each(["string", "`#${number}`"])(
+      "stops where a check of the type %s reads it",
+      async (type) => {
+        const source = `${STORE}${ADD}export const getName = (): ${type} => \`#\${store.count}\`;\n`;
+        expect(await checkEarly(source, mode, { isTypeChecked: true })).toMatchObject(OVER_LIMIT);
+      },
+    );
+
+    it.each([
+      ["a variable", 'let last = "";', "last = TEXT;"],
+      ["an object", 'const last = { name: "" };', "last.name = TEXT;"],
+      ["an array", "const last: string[] = [];", "last[0] = TEXT;"],
+      ["a closure", 'let last = () => "";', "const text = TEXT;\n  last = () => text;"],
+      [
+        "a Map's key",
+        "const last = new Map<string, number>();",
+        "last.clear();\n  last.set(TEXT, 1);",
+      ],
+    ])("stops where %s keeps it", async (_title, last, step) => {
+      for (const text of [TEXT, "getName()"]) {
+        const source = `${STORE}${text === TEXT ? "" : NAME}${last}
+export const add = () => {
+  ${step.replace("TEXT", text)}
+};
+`;
+        expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+      }
+    });
+
+    it.each([
+      ["compares it", 'TEXT === "" ? 1 : 2'],
+      ["measures it", "TEXT.length"],
+      ["adds to it", 'TEXT + "."'],
+      ["tests it", 'TEXT || "none"'],
+      ["passes it to a function", "keep(TEXT)"],
+      ["passes it to a built-in", "String(TEXT)"],
+      ["puts it in a template", "`${TEXT}.`"],
+      ["tags it", "tag`#${store.count++}`"],
+      ["puts it in an array", "[TEXT]"],
+      ["gives it in place of null", "(null as string | null) ?? TEXT"],
+    ])("stops where a call %s before it returns", async (_title, value) => {
+      for (const text of [TEXT, "getName()"]) {
+        const source = `${STORE}${NAME}const keep = (text: string) => text;
+const tag = (_texts: TemplateStringsArray, id: number) => keep("#" + id);
+export const add = () => ${value.replace("TEXT", text)};
+`;
+        expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+      }
+    });
+
+    describe.each([
+      ["a function", "export const makeId = () => TEXT;"],
+      ["a static method", "export class Ids {\n  static make() {\n    return TEXT;\n  }\n}"],
+      [
+        "a function that returns another's call",
+        "const getId = () => TEXT;\nexport const makeId = () => getId();",
+      ],
+    ])("where the model builds an argument with %s", (_title, factory) => {
+      const getModel = (use: string) => `declare const brand: unique symbol;
+type Id = string & { readonly [brand]: true };
+${STORE}${ADD}${factory.replace("TEXT", "`#${store.count}` as Id")}
+let isOn = false;
+export const turnOn = () => {
+  isOn = true;
+};
+let last: Id | undefined;
+export const use = (id: Id) => {
+  ${use}
+  last = id;
+};
+`;
+
+      it("finds the fault of a call that compares it", async () => {
+        const source = getModel(
+          'if (!isOn) return;\n  if (last !== undefined && last !== id) throw new Error("two ids");',
+        );
+        const expected = await checkLate(source);
+        expect(expected.message).toContain("two ids");
+        const result = await checkEarly(source, mode);
+        expect(getCounts(result)).toEqual(getCounts(expected));
+        expect(result.trace).toEqual(expected.trace);
+      });
+
+      it("stops where a call only keeps it", async () => {
+        expect(await checkEarly(getModel("if (!isOn) return;"), mode)).toMatchObject(OVER_LIMIT);
+      });
+    });
+
+    it.each([
+      ["a class", "", "third"],
+      [
+        "a derived class",
+        " extends Base",
+        "Derived constructors may only return object or undefined",
+      ],
+    ])(
+      "finds the fault beside %s whose constructor returns it",
+      async (_title, heritage, fault) => {
+        const source = `${STORE}class Base {}
+let isOn = false;
+export const turnOn = () => {
+  isOn = true;
+};
+export class Named${heritage} {
+  #isNamed = true;
+  constructor() {
+    ${heritage === "" ? "" : "super();\n    "}return (isOn ? \`#\${store.count++}\` : undefined) as unknown as Named;
+  }
+  static isNamed(value: object) {
+    return #isNamed in value;
+  }
+}
+let turns = 0;
+export const use = (named: Named) => {
+  store.count++;
+  if (isOn && Named.isNamed(named)) turns++;
+  if (turns === 3) throw new Error("third");
+};
+`;
+        const expected = await checkLate(source);
+        expect(expected.message).toContain(fault);
+        const result = await checkEarly(source, mode);
+        expect(result.message).toBe(expected.message);
+        expect(result.trace).toEqual(expected.trace);
+      },
+    );
+
+    it.each([
+      [
+        "that it makes",
+        `const getName = () => \`#\${store.count}\`;
+const getCopy = () => \`#\${store.count + 1 - 1}\`;
+export const check = () => {
+  if (getName() !== getCopy()) throw new Error("different");
+};
+`,
+      ],
+      [
+        "that the model builds",
+        `declare const name: unique symbol;
+declare const copy: unique symbol;
+type Name = string & { readonly [name]: true };
+type Copy = string & { readonly [copy]: true };
+export const makeName = () => \`#\${store.count}\` as Name;
+export const makeCopy = () => \`#\${store.count + 1 - 1}\` as Copy;
+export const check = (first: Name, second: Copy) => {
+  if ((first as string) !== second) throw new Error("different");
+};
+`,
+      ],
+    ])("stops where a call compares two equal texts %s", async (_title, members) => {
+      expect(await checkEarly(`${STORE}${ADD}${members}`, mode)).toMatchObject(OVER_LIMIT);
+    });
+
+    it.each([
+      [
+        "a check that returns it in place of a boolean",
+        "invariant-violation",
+        `export const isNamed = (): boolean =>
+  isShown ? (\`#\${store.count}\` as unknown as boolean) : true;
+`,
+      ],
+      [
+        "a guard that returns it in place of a Set",
+        "error",
+        `const getNames = () =>
+  isShown ? (\`#\${store.count}\` as unknown as Set<string>) : new Set(["first"]);
+export const pick = (name: string) => {
+  if (!getNames().has(name)) return;
+};
+`,
+      ],
+    ])("finds %s", async (_title, status, members) => {
+      const source = `${STORE}${ADD}let isShown = false;
+export const show = () => {
+  isShown = !isShown;
+};
+${members}`;
+      const expected = await checkLate(source);
+      expect(expected.status).toBe(status);
+      const result = await checkEarly(source, mode);
+      expect(result.message).toBe(expected.message);
+      expect(getCounts(result)).toEqual(getCounts(expected));
+      expect(result.trace).toEqual(expected.trace);
+    });
+
+    it("stops where a function that the model gives takes it", async () => {
+      const source = `${STORE}export const add = (use: (text: string) => boolean) => use(${TEXT});\n`;
+      expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+    });
+
+    it.each([
+      ["a timer's callback", `setTimeout(() => ${TEXT}, 1);`],
+      ["a microtask", `queueMicrotask(() => ${TEXT});`],
+      ["a promise's job", `void Promise.resolve().then(() => ${TEXT});`],
+      ["a built-in's callback", `[1].map(() => ${TEXT});`],
+      ["a getter", `void { get name() { return ${TEXT}; } }.name;`],
+      ["an async function", `void (async () => ${TEXT})();`],
+      ["an async function after an await", `void (async () => { await null; return ${TEXT}; })();`],
+      ["a generator", `(function* () { return ${TEXT}; })().next();`],
+      [
+        "a generator that another yields with yield*",
+        `void [...(function* () { yield yield* (function* () { return ${TEXT}; })(); })()];`,
+      ],
+      ["an async generator", `void (async function* () { return ${TEXT}; })().next();`],
+      [
+        "a function whose text a for-await loop awaits",
+        `void (async () => { for await (const text of [(() => ${TEXT})()]) void text; })();`,
+      ],
+    ])("stops where %s returns it", async (_title, step) => {
+      const source = `${STORE}export const add = () => {\n  ${step}\n};\n`;
+      expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+    });
+
+    it.each([
+      ["at once", `return ${TEXT};`],
+      ["after an await", `await null;\n  return ${TEXT};`],
+      ["in a for-await loop", `for await (const _turn of [1]) return ${TEXT};`],
+    ])("stops where the model calls an async function that returns it %s", async (_title, body) => {
+      const source = `${STORE}export const add = async () => {\n  ${body}\n};\n`;
+      expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+    });
+  });
+
+  it.each([
+    ["compares it", 'getName() === "#5"'],
+    ["measures it", "getName().length === 3"],
+    ["finds a digit in it", 'getName().includes("7")'],
+  ])("finds the fault of a caller that %s", async (_title, test) => {
+    const source = `${STORE}${NAME}export const add = () => {
+  if (${test}) throw new Error("read");
+};
+`;
+    const expected = await checkLate(source);
+    expect(expected.message).toContain("read");
+    const result = await checkEarly(source);
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
+  });
+
+  it("finds the late fault of an invariant beside solid-js's createUniqueId", async () => {
+    const source = `const sharedConfig: { context?: object; getNextContextId: () => string } = {
+  getNextContextId: () => "",
+};
+let counter = 0;
+export function createUniqueId(): string {
+  const context = sharedConfig.context;
+  return context ? sharedConfig.getNextContextId() : \`cl-\${counter++}\`;
+}
+let depth = 0;
+export const nest = () => {
+  depth++;
+};
+export const isShallow = () => depth < 4;
+`;
+    const expected = await checkLate(source);
+    expect(expected.status).toBe("invariant-violation");
+    expect(expected.trace).toHaveLength(5);
+    const result = await checkEarly(source);
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
+  });
+
+  it("finds the fault of a thrown error whose message returns it", async () => {
+    const source = `${STORE}${ADD}let turns = 0;
+export const turn = () => {
+  turns++;
+  if (turns === 3) throw { get message() { return \`#\${store.count}\`; } };
+};
+`;
+    const expected = await checkLate(source);
+    expect(expected.message).toContain("#0");
+    const result = await checkEarly(source);
+    expect(result.message).toBe(expected.message);
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
   });
 });

@@ -33,6 +33,7 @@ import {
   type CoverageKind,
 } from "./coverage";
 import {
+  getDefinitionLevel,
   getReadVariables,
   isExpressionImpure,
   isImpureDefinition,
@@ -57,6 +58,7 @@ import {
   TlaWarningAsError,
   UNEXPECTED_EXCEPTION,
   formatRange,
+  toProgramError,
 } from "./errors";
 import {
   evaluate,
@@ -115,6 +117,7 @@ import {
   PERIODIC_STATE,
   type CheckerRuntime,
   type ExportChecks,
+  type TaskListener,
 } from "./runtime";
 import {
   createIncompleteSuccessorError,
@@ -213,9 +216,12 @@ export interface CliSettings {
   natives?: Natives;
   /** The host's answers that this run asked for, which the next run starts with. */
   hostKeys?: Value[];
+  shouldLearnStop?: (message: string) => boolean;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
+  /** Receives each call that leaves a task, such as a timer, which the step then runs to its end. */
+  onTaskLeft?: TaskListener;
 }
 
 interface EnvironmentSettings
@@ -308,7 +314,7 @@ interface Properties {
 
 const START: SourceLocation = { line: 0, column: 0 };
 
-const createIdentifier = (name: string): Expression => ({
+export const createIdentifier = (name: string): Expression => ({
   kind: "Identifier",
   name,
   location: START,
@@ -428,6 +434,35 @@ export interface StartupCacheSession {
   readonly canSaveInitialStates: boolean;
   readonly save: (initialStates?: readonly Value[][]) => void;
 }
+
+// SANY levels the source definitions, not what a configuration replaces them with.
+const mayReachAction = (definition: Definition, environment: Environment) => {
+  if (
+    environment.configuredDefinitions.size > 0 ||
+    getDefinitionLevel(definition, environment) >= ACTION_LEVEL
+  ) {
+    return true;
+  }
+  for (const name of environment.constants.keys()) {
+    if (environment.definitions.has(name)) return true;
+  }
+  // SANY gives every operator of a recursive section the highest level among them.
+  for (const member of environment.facts.definitions) {
+    if (
+      environment.recursiveSections.has(member) &&
+      getDefinitionLevel(member, environment) >= ACTION_LEVEL
+    ) {
+      return true;
+    }
+  }
+  for (const name of environment.substitutions.keys()) {
+    const replaced = environment.definitions.get(name) ?? environment.replacedDefinitions.get(name);
+    if (replaced !== undefined && getDefinitionLevel(replaced, environment) >= ACTION_LEVEL) {
+      return true;
+    }
+  }
+  return false;
+};
 
 export const reportStartup = (
   specification: StartupSpecification,
@@ -673,7 +708,7 @@ export const reportStartup = (
       onProgress?.({ kind: "constant-level-invariant", name });
       continue;
     }
-    if (loadedFromCache) continue;
+    if (loadedFromCache || !mayReachAction(definition, environment)) continue;
     const levels = environment.sanyLevels.analyzeDefinition(definition, new Map());
     if (levels.level >= ACTION_LEVEL) {
       const note =
@@ -1388,8 +1423,9 @@ const getConstantFailure = (check: (context: Context) => boolean, environment: E
       ? undefined
       : { message: undefined };
   } catch (error) {
-    if (error instanceof TlaEvaluationError) return { message: error.message };
-    throw error;
+    const failure = toProgramError(error, environment.runtimeModules);
+    if (failure instanceof TlaEvaluationError) return { message: failure.message };
+    throw failure;
   }
 };
 
@@ -1477,7 +1513,9 @@ export const createCheckEnvironment = (
     readLine: options.readLine,
     printPrompt: options.printPrompt,
     exportChecks: options.exportChecks,
+    onTaskLeft: options.onTaskLeft,
     maxHeapObjects: options.maxHeapObjects,
+    shouldLearnStop: options.shouldLearnStop,
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
@@ -2143,9 +2181,10 @@ export const createSearch = (
       return record === undefined ? undefined : setAliasName(record, alias);
     } catch (error) {
       if (!(error instanceof TlaConfigError || error instanceof TlaEvaluationError)) throw error;
+      const failure = toProgramError(error, environment.runtimeModules);
       return {
         ...toRecord(state),
-        [ALIAS_EVAL_ERROR]: formatNestedMessage(error.message, runtime.isTool),
+        [ALIAS_EVAL_ERROR]: formatNestedMessage(failure.message, runtime.isTool),
       };
     }
   };
