@@ -80,12 +80,12 @@ interface EngineProgram {
   heap: NativeHeap | undefined;
   maxHeapObjects: number | undefined;
   isComparing: boolean;
+  nativeDepth: number;
 }
 
 interface StepEngine {
   programs: WeakMap<Environment, EngineProgram>;
   hookDepth: number;
-  nativeDepth: number;
   fallbacks: number;
   conversions: ConversionTable;
 }
@@ -114,6 +114,7 @@ const getProgram = (stepEngine: StepEngine, context: Context): EngineProgram => 
     heap: undefined,
     maxHeapObjects: context.environment.runtime.maxHeapObjects,
     isComparing: false,
+    nativeDepth: 0,
   };
   stepEngine.programs.set(context.environment, made);
   return made;
@@ -132,10 +133,10 @@ const runNative = (
   if (typeof state !== "object" || state.kind !== "Function") return undefined;
   const savedHeap = registers.nativeHeap;
   const savedConstants = registers.constants;
-  stepEngine.nativeDepth++;
+  engine.nativeDepth++;
   try {
     registers.constants = engine.constants;
-    if (stepEngine.nativeDepth === 1) {
+    if (engine.nativeDepth === 1) {
       engine.heap =
         engine.heap?.restart(state) ??
         (engine.maxHeapObjects === undefined
@@ -149,12 +150,12 @@ const runNative = (
   } catch (error) {
     if (!(error instanceof TlaStepEngineFallback)) throw error;
     addCount(counts.fallbacks, `native: ${error.message}`);
-    if (stepEngine.nativeDepth > 1) savedHeap.discard();
+    if (engine.nativeDepth > 1) savedHeap.discard();
     return undefined;
   } finally {
     registers.nativeHeap = savedHeap;
     registers.constants = savedConstants;
-    stepEngine.nativeDepth--;
+    engine.nativeDepth--;
   }
 };
 
@@ -633,7 +634,6 @@ const createRuntimeHook = (
   const stepEngine: StepEngine = {
     programs: sharedEnginePrograms,
     hookDepth: 0,
-    nativeDepth: 0,
     fallbacks: 0,
     conversions: new ConversionTable(),
   };
@@ -710,7 +710,6 @@ export const createStepEngineOperators = (
   const stepEngine: StepEngine = {
     programs: sharedEnginePrograms,
     hookDepth: 0,
-    nativeDepth: 0,
     fallbacks: 0,
     conversions: new ConversionTable(),
   };

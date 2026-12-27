@@ -6637,6 +6637,35 @@ export const isSmall = () => total < 7;
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 
+  it("goes on in JS.tla where native code gives up a loop that its caller's native code waits for", async () => {
+    const program = `const collect = () => {
+  const reads: (() => string)[] = [];
+  const keys = ["x", "y"];
+  const start = async () => {
+    for (let index = 0; index < keys.length; index++) {
+      const key = keys[index];
+      function read() { return key; }
+      reads.push(read);
+    }
+    await null;
+  };
+  void start();
+  const after = { count: 1 };
+  return reads.map((read) => read()).join() + after.count;
+};`;
+    expect(runInNewContext(`${stripTypeScriptTypes(program)}collect()`)).toBe("x,y1");
+    const source = `let text = "";
+${program}
+export const run = () => {
+  text = collect();
+};
+export const isRight = () => text === "" || text === "x,y1";
+`;
+    const native = await checkModel(source, "on");
+    expect(native.status).toBe("success");
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
   it("stops at a loop that never ends, as JS.tla does", async () => {
     const source = getSource("for (;;) sum = add(sum) * 0;");
     const native = await checkModel(source, "on");
