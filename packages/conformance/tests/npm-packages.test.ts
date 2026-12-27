@@ -63,7 +63,7 @@ describe.concurrent("npm packages", () => {
     ["lru-cache-visits.ts", 245],
     ["luxon-months.ts", 32],
     ["luxon-zones.ts", 9],
-    ["p-limit.ts", 15],
+    ["p-limit.ts", 30],
     ["path-to-regexp-routes.ts", 12],
     ["qs-filters.ts", 10],
     ["qs-options.ts", 160],
