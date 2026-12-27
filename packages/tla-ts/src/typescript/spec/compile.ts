@@ -4142,25 +4142,36 @@ const getReader = (target: string, values: string, stop: string) =>
 
 const RESPONSE = "http.ServerResponse";
 
+const getFirstKeys = (entries: readonly (readonly [string, unknown])[]) =>
+  new Map(entries.toReversed().map((entry) => [entry[1], entry[0]]));
+
 const getResponseMethods = () => {
   const http = process.getBuiltinModule("node:http");
-  const names = Object.entries({
+  const methods = Object.entries({
     ...Object.getOwnPropertyDescriptors(http.OutgoingMessage.prototype),
     ...Object.getOwnPropertyDescriptors(http.ServerResponse.prototype),
-  }).flatMap((entry) =>
-    entry[0] !== "constructor" && typeof entry[1].value === "function" ? [entry[0]] : [],
+  }).flatMap((entry): [string, unknown][] =>
+    entry[0] !== "constructor" && typeof entry[1].value === "function"
+      ? [[entry[0], entry[1].value]]
+      : [],
   );
-  return `const methodNames = ${JSON.stringify(names)};
+  const firstKeys = getFirstKeys(methods);
+  const aliases = methods.filter((method) => firstKeys.get(method[1]) !== method[0]);
+  return `const methodNames = ${JSON.stringify([...firstKeys.values()].toReversed())};
 const responseMethods = {};
 for (let index = 0; index < methodNames.length; index++)
   responseMethods[methodNames[index]] = stub("${RESPONSE}.prototype." + methodNames[index], function () {});
-const stopResponse = () => process.getBuiltinModule("tla-ts:host:${RESPONSE}.prototype");
+${aliases.map((alias) => `responseMethods.${alias[0]} = responseMethods.${firstKeys.get(alias[1])};\n`).join("")}const stopResponse = () => process.getBuiltinModule("tla-ts:host:${RESPONSE}.prototype");
 `;
 };
 
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
+  const firstKeys = getFirstKeys(Object.entries(host));
+  const parent = id.split("/")[0];
+  const parentModule: unknown =
+    parent === id ? undefined : process.getBuiltinModule(`node:${parent}`);
   const values = Object.keys(host).map((key) => {
     if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
       return { key, text: undefined };
@@ -4173,6 +4184,9 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
       Reflect.get(value, Symbol.hasInstance) === Function.prototype[Symbol.hasInstance]
         ? ", true"
         : "";
+    const isReference =
+      typeof value === "function" || (typeof value === "object" && value !== null);
+    const firstKey = isReference ? firstKeys.get(value) : key;
     if (`${id}.${key}` === RESPONSE) {
       return {
         key,
@@ -4188,18 +4202,24 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
             ? `get ${key}() { return module.exports; }`
             : value !== undefined && process.getBuiltinModule(`node:${id}/${key}`) === value
               ? `get ${key}() { return require(${JSON.stringify(`node:${id}/${key}`)}); }`
-              : isClass(value)
-                ? `${key}: ${stub}, function () {}, ${stub}, {})${isWalked})`
-                : typeof value === "function"
-                  ? `${key}: ${stub}, function () {})`
-                  : typeof value === "object" && value !== null
-                    ? `${key}: ${stub}, ${Array.isArray(value) ? "[]" : "{}"})`
-                    : value === undefined ||
-                        typeof value === "string" ||
-                        typeof value === "number" ||
-                        typeof value === "boolean"
-                      ? `${key}: ${typeof value === "string" ? JSON.stringify(value) : Object.is(value, -0) ? "-0" : String(value)}`
-                      : undefined,
+              : firstKey !== key
+                ? `get ${key}() { return values.${firstKey}; }`
+                : isReference &&
+                    parentModule !== undefined &&
+                    Reflect.get(Object(parentModule), key) === value
+                  ? `get ${key}() { return require("node:${parent}").${key}; }`
+                  : isClass(value)
+                    ? `${key}: ${stub}, function () {}, ${stub}, {})${isWalked})`
+                    : typeof value === "function"
+                      ? `${key}: ${stub}, function () {})`
+                      : isReference
+                        ? `${key}: ${stub}, ${Array.isArray(value) ? "[]" : "{}"})`
+                        : value === undefined ||
+                            typeof value === "string" ||
+                            typeof value === "number" ||
+                            typeof value === "boolean"
+                          ? `${key}: ${typeof value === "string" ? JSON.stringify(value) : Object.is(value, -0) ? "-0" : String(value)}`
+                          : undefined,
     };
   });
   const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
@@ -5153,6 +5173,7 @@ const getUtilStubs = (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const strip = getStripFunction(system);
   const host: object = Object(process.getBuiltinModule("node:util"));
+  const firstKeys = getFirstKeys(Object.entries(host));
   const stubbed = Object.keys(host).filter(
     (key) => key !== "TextEncoder" && (key !== "stripVTControlCharacters" || strip === undefined),
   );
@@ -5162,7 +5183,7 @@ const getUtilStubs = (system: ProgramSystem) => {
     isComplete: true,
     text: `const host = process.getBuiltinModule("node:util");
 export const TextEncoder = host.TextEncoder;
-${UTIL_STUB}${stubbed.map((key) => `export const ${key} = stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"});\n`).join("")}${strip ?? ""}export default host;
+${UTIL_STUB}${stubbed.map((key) => `export const ${key} = ${firstKeys.get(Reflect.get(host, key)) === key ? `stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"})` : firstKeys.get(Reflect.get(host, key))};\n`).join("")}${strip ?? ""}export default host;
 `,
   };
 };

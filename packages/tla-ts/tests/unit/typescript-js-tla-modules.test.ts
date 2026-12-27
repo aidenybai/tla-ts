@@ -4549,6 +4549,44 @@ const log = [canAppend, response.sent, gunzipSync(Buffer.concat(response.chunks)
   });
 });
 
+describe("gives one function for two names of a module where Node does", () => {
+  it.each([
+    ["agrees with Node", "true,true,true,true,true,true,true,false,false", 0],
+    ["rejects one function for each name", "false,true,true,true,true,true,true,false,false", 1],
+  ])("%s", async (_name, expected, exit) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import crypto from "node:crypto";
+import dns from "node:dns";
+import lookups from "node:dns/promises";
+import fs, { FileReadStream } from "node:fs";
+import files from "node:fs/promises";
+import net from "node:net";
+import util from "node:util";
+class Source extends fs.ReadStream {}
+const log = [
+  net.connect === net.createConnection,
+  net.Socket === net.Stream,
+  fs.ReadStream === FileReadStream,
+  Object.create(Source.prototype) instanceof FileReadStream,
+  util.debug === util.debuglog,
+  crypto.createDiffieHellmanGroup === crypto.getDiffieHellman,
+  dns.getDefaultResultOrder === lookups.getDefaultResultOrder && fs.constants === files.constants,
+  net.Socket === net.Server,
+  fs.readFile === files.readFile,
+];`,
+        expected,
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([
+      exit,
+      exit === 0 ? undefined : expect.stringContaining(THREW),
+    ]);
+  });
+});
+
 describe("tells what is an instance of a class of a module that reads the host", () => {
   const IMPORTS = `import fs from "node:fs";
 import http from "node:http";
@@ -4597,11 +4635,6 @@ const log = [
       "an heir of a class that extends the class",
       `${HEIR} instanceof net.Socket`,
       "Node's tty.ReadStream",
-    ],
-    [
-      "an heir of an alias",
-      "Object.create(net.Stream.prototype) instanceof net.Socket",
-      "Node's net.Stream",
     ],
     ["a function that isn't a class", "({}) instanceof fs.readFile", "Node's fs.readFile"],
     ["an agent", "http.globalAgent instanceof http.Agent", "Node's http.globalAgent"],
