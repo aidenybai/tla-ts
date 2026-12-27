@@ -56,7 +56,7 @@ LayoutIsTop(s, node) ==
 LayoutUp(s, node) == IF LayoutIsTop(s, node) THEN Null ELSE IF node.type = "pseudo" THEN node.of ELSE WebFlatParent(s, node)
 \* The elements that a node is in, from itself up, in the flat tree. A list's marker has no style of its own.
 LayoutUps(s, node) ==
-  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF node.name = N("::marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, node.of) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, WebFlatParent(s, node))
+  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF PseudoLast(node.name) = N("marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, node.of) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, WebFlatParent(s, node))
 \* The children in the flat tree.
 LayoutKids(s, node) ==
   LET shadow == IF WebIs(s, node, "Element") THEN WebShadowOf(s, node) ELSE Null
@@ -76,10 +76,11 @@ LayoutStyles(s, cx, node) ==
       own == LayoutKnown(s, cx, target)
       isShown == own.known[target].values[N("display")] # N("none")
       kids == SelectSeq(LayoutKids(s, node), LAMBDA kid : WebIs(s, kid, "Element"))
+      Listed(acc, one) == IF acc.known[one].used[N("display")] \in LayoutListForms THEN LayoutKnown(s, acc, TallyMarkOf(one)) ELSE acc
       Marked(acc, name) ==
         LET one == [node |-> node, pseudo |-> name] IN
-        IF (name \notin acc.pseudos /\ ~WebIsHtml(s, node, {N("q")})) THEN acc ELSE IF CssMatchesFor(s, acc, one) = <<>> THEN acc ELSE LayoutKnown(s, acc, one)
-      backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE own
+        IF (name \notin acc.pseudos /\ ~WebIsHtml(s, node, {N("q")})) THEN acc ELSE IF CssMatchesFor(s, acc, one) = <<>> THEN acc ELSE Listed(LayoutKnown(s, acc, one), one)
+      backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE Listed(own, target)
       begun == Marked(backed, N("::before"))
       done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), begun, kids)
       \* What is in a container waits for its size.

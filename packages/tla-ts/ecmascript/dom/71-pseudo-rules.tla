@@ -4,6 +4,8 @@ PseudoLast(pseudo) ==
   LET words == WebSplitOn(pseudo, 58)
       at == {i \in 2..Len(words) : words[i - 1] = <<>> /\ words[i] # <<>>}
   IN IF at = {} THEN <<>> ELSE words[CHOOSE i \in at : \A j \in at : j <= i]
+\* The pseudo-element that another one is in, or <<>> for one of an element.
+PseudoOuter(pseudo) == LET at == {i \in 3..(Len(pseudo) - 1) : pseudo[i] = 58 /\ pseudo[i + 1] = 58} IN IF at = {} THEN <<>> ELSE SubSeq(pseudo, 1, (CHOOSE i \in at : \A j \in at : j <= i) - 1)
 PseudoIsHighlight(target) == target.pseudo # <<>> /\ (LET last == PseudoLast(target.pseudo) IN \E one \in CssHighlights : last = one \/ FetchStarts(last, Append(one, 40)))
 PseudoPrefixed(prefixes) == {name \in DOMAIN WebStyles : WebStyles[name].longhands = <<>> /\ \E prefix \in prefixes : FetchStarts(name, prefix)}
 PseudoLineNames ==
@@ -33,7 +35,7 @@ PseudoAllowed(target, matches) ==
 PseudoIsPassed(target, name) == IF target.pseudo = <<>> \/ name \notin PseudoHighlightNames THEN FALSE ELSE PseudoIsHighlight(target)
 PseudoHeir(s, target, name) ==
   LET own == CssParentOf(s, target) IN
-  IF ~PseudoIsPassed(target, name) THEN own ELSE LET up == CssParentOf(s, own) IN IF up = Absent THEN Absent ELSE [up EXCEPT !.pseudo = target.pseudo]
+  IF ~PseudoIsPassed(target, name) THEN own ELSE LET up == CssParentOf(s, [own EXCEPT !.pseudo = <<>>]) IN IF up = Absent THEN Absent ELSE [up EXCEPT !.pseudo = target.pseudo]
 \* The color of a target. The one of a highlight can be made of the color of its element.
 PseudoInk(s, cx, target) ==
   LET Of(one) == CssComputed(s, cx, one, N("color")) IN
@@ -42,10 +44,10 @@ PseudoInk(s, cx, target) ==
 \* The display type that the kind of a pseudo-element sets, or Absent.
 PseudoDisplay(s, cx, target) ==
   LET last == PseudoLast(target.pseudo)
-      owner == [target EXCEPT !.pseudo = <<>>]
+      owner == [target EXCEPT !.pseudo = PseudoOuter(@)]
       isInside == CssComputed(s, cx, owner, N("list-style-position")) = N("inside") \/ CssComputed(s, cx, owner, N("display")) = N("inline list-item")
   IN IF target.pseudo = <<>> THEN Absent ELSE
      CASE last = N("first-line") -> N("inline")
        [] last = N("first-letter") -> IF CssSpecifiedWord(s, cx, target, N("float")) = N("none") THEN N("inline") ELSE N("block")
-       [] target.pseudo = N("::marker") -> IF isInside THEN N("inline") ELSE N("block")
+       [] last = N("marker") -> IF isInside THEN N("inline") ELSE N("block")
        [] OTHER -> Absent

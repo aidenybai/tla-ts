@@ -148,7 +148,7 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
             IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t \notin {"ident", "string"} \/ ts[1].v = <<>> \/ (ts[1].t = "ident" /\ WebLower(ts[1].v) \in WebStyleWide \cup {N("none"), N("default")}) THEN Absent
             ELSE CssRuleOf("keyframes", [name |-> ts[1].v, rules |-> Inner([ctx EXCEPT !.at = N("keyframes")]).rules])
        [] name = N("page") -> IF page = Absent THEN Absent ELSE LET content == CssPageContent(in, body[1], body[2], <<>>, <<>>) IN CssRuleOf("page", [selector |-> page, block |-> SelectSeq(content[1], LAMBDA d : CssIsPaged(d.name)), rules |-> content[2]])
-       [] name = N("counter-style") -> IF isNamed THEN CssRuleOf("counter-style", [name |-> ts[1].v, block |-> Descriptors("@counter-style")]) ELSE Absent
+       [] name = N("counter-style") -> IF ~isNamed THEN Absent ELSE IF TallyMayDefine(ts[1].v) THEN CssRuleOf("counter-style", [name |-> TallyName(ts[1].v), block |-> Descriptors("@counter-style")]) ELSE Absent
        [] name = N("position-try") -> IF isDashed THEN CssRuleOf("position-try", [name |-> ts[1].v, block |-> SelectSeq(Inner([ctx EXCEPT !.isBody = TRUE, !.isMain = TRUE]).main, LAMBDA d : ~d.important)]) ELSE Absent
        [] name = N("font-palette-values") -> IF isPalette THEN CssRuleOf("font-palette-values", [name |-> ts[1].v, block |-> Descriptors("@font-palette-values")]) ELSE Absent
        [] name = N("font-feature-values") -> IF prelude = <<>> THEN Absent ELSE CssRuleOf("font-feature-values", [family |-> CssRawText(prelude), values |-> CssFeatureValues(in, body[1], body[2], <<>>)])
@@ -222,7 +222,7 @@ CssDescriptorValue(kind, name, ts) ==
       \* A range of characters has no space within it (CSS Syntax §7.1).
       isReserved == kind = "@view-transition" /\ name = N("types") /\ Len(bare) > 1 /\ \E i \in DOMAIN bare : bare[i].t = "ident" /\ (WebLower(bare[i].v) = N("none") \/ FetchStarts(bare[i].v, N("-ua-")))
       isSpaced == name = N("unicode-range") /\ \E i \in 2..(Len(bare) - 1) : bare[i].t = "space" /\ ~CssIsChar(bare, i - 1, 44) /\ ~CssIsChar(bare, i + 1, 44)
-      isMisfit == name \in CssTagged \cup {N("font-language-override")} /\ (IF parts = Absent THEN FALSE ELSE CssIsMisfit(name, parts))
+      isMisfit == IF parts = Absent THEN FALSE ELSE IF kind = "@counter-style" THEN TallyIsMisfit(name, ts) ELSE name \in CssTagged \cup {N("font-language-override")} /\ CssIsMisfit(name, parts)
   IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> \/ isSpaced \/ isReserved \/ isMisfit \/ CssHasElementCall(ts) THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE IF kind = "@page" /\ Len(parts) = 2 /\ parts[2] = CssWord(N("portrait")) THEN <<parts[1]>> ELSE parts)
 CssSourcesOf(grammar, sources) ==
   LET read == SelectSeq([i \in DOMAIN sources |-> CssAll(grammar, CssNoSpace(sources[i]))], LAMBDA one : one # Absent) IN
@@ -1050,12 +1050,17 @@ CSSFontFeatureValuesRule_get_fontFamily(s, this) == Ok(s, Str(O(s, this).slots.f
 CSSFontFeatureValuesRule_set_fontFamily(s, this, v) == Ok(SetSlots(s, this, [family |-> v.value]), Undefined)
 CSSCounterStyleRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
 CSSCounterStyleRule_set_name(s, this, v) ==
-  LET ts == CssTokensOf(v.value) IN Ok(IF Len(ts) = 1 /\ ts[1].t = "ident" /\ WebLower(ts[1].v) \notin WebStyleWide \cup {N("none"), N("decimal"), N("disc")} THEN SetSlots(s, this, [name |-> ts[1].v]) ELSE s, Undefined)
+  LET ts == CssTokensOf(v.value) IN Ok(IF Len(ts) # 1 THEN s ELSE IF ts[1].t # "ident" THEN s ELSE IF TallyMayDefine(ts[1].v) THEN SetSlots(s, this, [name |-> TallyName(ts[1].v)]) ELSE s, Undefined)
 CSSCounterStyleRule_read(s, this, name) == Ok(s, Str(CssDescribed(s, this, name)))
 CSSCounterStyleRule_write(s, this, name, v) ==
   LET value == CssDescriptorValue("@counter-style", name, CssTokensOf(v.value))
       block == O(s, this).slots.block
-  IN Ok(IF value = Absent THEN s ELSE SetSlots(s, this, [block |-> WebStylePut(block, [name |-> name, value |-> value], FALSE)]), Undefined)
+      next == WebStylePut(block, [name |-> name, value |-> value], FALSE)
+      was == TallyTable([block |-> block])
+      now == TallyTable([block |-> next])
+      \* A set descriptor can't leave a rule that defines no style, or change its algorithm (CSS Counter Styles 3 §8.2).
+      isLost == ~TallyIsSound(now) \/ TallySystem(was) # TallySystem(now)
+  IN Ok(IF value = Absent THEN s ELSE IF isLost THEN s ELSE SetSlots(s, this, [block |-> next]), Undefined)
 \* The descriptors' own declaration blocks.
 CssKindOf(s, this) == LET k == O(s, O(s, this).slots.rule).slots.k IN IF k = "font-face" THEN "@font-face" ELSE "@page"
 CssReadDescriptor(s, this, given) == Ok(s, Str(CssDescribed(s, O(s, this).slots.rule, CssDescriptorName(CssKindOf(s, this), given))))

@@ -352,18 +352,20 @@ UserMayPan(s, i, isKept) ==
       isPan == Len(down) = 1 /\ side \in pointer.pans
       isZoom == Len(down) > 1 /\ \A k \in Range(down) : N("pinch-zoom") \in pointers[k].pans
       Take(acc, k) == SetPointer(UserCancel(acc, k), k, [pan |-> "pan"])
-      \* The pan starts where the finger leaves the slop on its way, and goes along both axes.
+      \* The pan starts where the finger leaves the slop on its way. It stays on the axis that the finger mostly went along, if there's one.
       far == IF isWide THEN NumAbs(dx) ELSE NumAbs(dy)
+      along == IF isWide THEN {N("pan-left"), N("pan-right")} ELSE {N("pan-up"), N("pan-down")}
+      isStraight == ~NumLess(far, NumMul(NumFromInt(2), IF isWide THEN NumAbs(dy) ELSE NumAbs(dx)))
       Past(delta) == NumSub(delta, NumDiv(NumMul(delta, slop), far))
       past == <<Past(dx), Past(dy)>>
   IN IF ~pointer.isThere \/ pointer.pan # Absent \/ (NumLess(NumAbs(dx), slop) /\ NumLess(NumAbs(dy), slop)) THEN s
      ELSE IF isKept \/ pointer.isTapless \/ ~(isPan \/ isZoom) THEN SetPointer(s, i, [pan |-> "kept"])
-     ELSE IF isZoom THEN WebFold(Take, s, down) ELSE UserPans(SetPointer(Take(s, i), i, [movement |-> past]), i)
-UserPans(s, i) ==
+     ELSE IF isZoom THEN WebFold(Take, s, down) ELSE UserPansBy(SetPointer(Take(s, i), i, [movement |-> past, pans |-> IF isStraight THEN pointer.pans \cap along ELSE pointer.pans]), i)
+UserPans(s, i) == UserPansBy(IF UserOf(s).pointers[i].finger = Null THEN s ELSE UserTouches(s, i, N("touchmove")).s, i)
+UserPansBy(s, i) ==
   LET pointer == UserOf(s).pointers[i]
       Along(delta, one, other) == IF one \in pointer.pans \/ other \in pointer.pans THEN LayoutUnits(NumNeg(delta)) ELSE 0
-      told == UserTouches(s, i, N("touchmove")).s
-  IN IF pointer.finger = Null THEN s ELSE UserScrollBy(told, pointer.finger, Along(pointer.movement[1], N("pan-left"), N("pan-right")), Along(pointer.movement[2], N("pan-up"), N("pan-down")), N("pan"))
+  IN IF pointer.finger = Null THEN s ELSE UserScrollBy(s, pointer.finger, Along(pointer.movement[1], N("pan-left"), N("pan-right")), Along(pointer.movement[2], N("pan-up"), N("pan-down")), N("pan"))
 \* A finger that has stayed for a while opens a menu.
 UserHeld(s, task) ==
   LET pointer == UserOf(s).pointers[task.pointer]

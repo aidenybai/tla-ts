@@ -6,10 +6,12 @@ WebFlatParent(s, node) ==
       parent == WebLink(s, node, "parent")
   IN IF slot # Null THEN slot ELSE IF WebIsShadowRoot(s, node) THEN O(s, node).slots.host ELSE parent
 \* Whether an element is being rendered. An SVG one also is only where SVG draws it.
-WebIsRendered(s, element) ==
+WebIsRendered(s, element) == WebHasRendering(s, element, FALSE)
+\* The same, or else, where isDelegating, whether it delegates its rendering to its children (§15.1).
+WebHasRendering(s, element, isDelegating) ==
   LET target == LayoutTarget(element)
       ready == CssReady(s, element)
-  IN IF ~WebIsActive(s, WebRootHost(s, element)) \/ ~CssHasStyle(s, target) THEN FALSE ELSE CssHasBox(ready.s, ready.cx, target) /\ ShapeIsPlaced(s, element)
+  IN IF ~WebIsActive(s, WebRootHost(s, element)) \/ ~CssHasStyle(s, target) THEN FALSE ELSE (IF isDelegating THEN CssIsShown(ready.s, ready.cx, target) ELSE CssHasBox(ready.s, ready.cx, target)) /\ ShapeIsPlaced(s, element)
 ShapeIsPlaced(s, node) ==
   LET local == ShapeLocal(s, node) IN local = <<>> \/ ((local \in ShapeDrawn \/ local \in ShapeSpans) /\ ShapeIsPlaced(s, WebFlatParent(s, node)))
 \* Whether a node is inert (HTML §6.3): outside the dialog that blocks its document, or under an inert attribute, which such a dialog escapes.
@@ -31,7 +33,7 @@ WebIsFocusable(s, element) ==
                     [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe"), N("dialog")} \cup GateNames) \/ CaptureIsButton(s, element) -> TRUE
                     [] WebIsHtml(s, element, {N("summary")}) -> Val(HTMLOrSVGOrMathMLElement_get_tabIndex(s, element)) = IntV(0)
                     [] OTHER -> WebIsEditingHost(s, element)
-  IN (isIndexed \/ isNative) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebIsRendered(s, element)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
+  IN (isIndexed \/ isNative) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebHasRendering(s, element, TRUE)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
 FocusIsVisible(s, element) == LET ready == CssReady(s, element) IN CssComputed(ready.s, ready.cx, LayoutTarget(element), N("visibility")) = N("visible")
 \* Whether an element has a region that a user can scroll, which only a script or a driver focuses (§6.6.2).
 FocusScrolls(s, element) ==

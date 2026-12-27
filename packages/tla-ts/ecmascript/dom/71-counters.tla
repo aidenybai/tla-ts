@@ -1,0 +1,283 @@
+
+\* Counters (CSS Lists 3 §4), counter styles (CSS Counter Styles 3) and the content that styles generate (CSS Content 3 §1 and §2).
+\* A counter style is a table of its descriptors' tokens. Three systems have algorithms of their own, which -native names.
+TallyMost == 2147483647
+TallyNatives == {N("simp-chinese"), N("simp-chinese-formal"), N("trad-chinese"), N("trad-chinese-formal"), N("ethiopic-numeric"), N("nko-ordinal")}
+\* Whether a rule may define a style of a name (§3).
+TallyMayDefine(name) == WebLower(name) \notin WebStyleWide \cup {N("default"), N("none"), N("decimal"), N("disc"), N("square"), N("circle"), N("disclosure-open"), N("disclosure-closed")}
+TallyTable(fact) == WebFold(LAMBDA acc, one : (one.name :> CssNoSpace(CssTokensOf(one.value))) @@ acc, <<>>, fact.block)
+\* The browser's own styles. A hyphen leads the name of one that no rule may define.
+TallyHost ==
+  WebFold(LAMBDA acc, fact : ((IF fact.name[1] = 45 THEN Tail(fact.name) ELSE fact.name) :> ((IF fact.name \in TallyNatives THEN N("-native") :> fact.name ELSE <<>>) @@ TallyTable(fact))) @@ acc, <<>>, CssLaidEach(CssEmptyLaid, CssRulesOf(CssCounterSheet, FALSE), CssOuterContext).facts)
+TallyName(units) == IF WebLower(units) \in CssCounterStyleNames THEN WebLower(units) ELSE units
+TallyTokens(style, name) == IF name \in DOMAIN style THEN style[name] ELSE <<>>
+TallySystem(style) == IF N("system") \in DOMAIN style THEN WebLower(style[N("system")][1].v) ELSE N("symbolic")
+TallyIsSound(style) ==
+  LET system == TallySystem(style)
+      count == Len(TallyTokens(style, N("symbols")))
+      hasSums == N("additive-symbols") \in DOMAIN style
+  IN CASE system = N("extends") -> count = 0 /\ ~hasSums [] system = N("additive") -> hasSums [] system \in {N("alphabetic"), N("numeric")} -> count > 1 [] OTHER -> count > 0
+\* The style that a name's last rule defines, as it's written, or Absent.
+TallyOwn(cx, name) ==
+  LET found == SelectSeq(cx.facts, LAMBDA one : IF one.k # "counter-style" THEN FALSE ELSE one.name = name /\ TallyIsSound(TallyTable(one)))
+  IN IF found # <<>> THEN TallyTable(found[Len(found)]) ELSE IF name \in DOMAIN TallyHost THEN TallyHost[name] ELSE Absent
+\* Whether the styles that a style extends lead back to it (§3.1.7).
+TallyIsLooped(cx, name, at, seen) ==
+  LET own == TallyOwn(cx, at)
+      next == TallyName(own[N("system")][2].v)
+  IN IF own = Absent THEN FALSE ELSE IF TallySystem(own) # N("extends") THEN FALSE ELSE IF next = name THEN TRUE ELSE IF next \in seen THEN FALSE ELSE TallyIsLooped(cx, name, next, seen \cup {next})
+TallyStyle(cx, name) ==
+  LET own == TallyOwn(cx, name)
+      base == TallyStyle(cx, IF TallyIsLooped(cx, name, name, {}) THEN N("decimal") ELSE TallyName(own[N("system")][2].v))
+  IN IF own = Absent THEN TallyHost[N("decimal")] ELSE IF TallySystem(own) # N("extends") THEN own ELSE (N("system") :> TallyTokens(base, N("system"))) @@ own @@ base
+\* The style that a name or symbols() gives.
+TallyStyleOf(cx, token) ==
+  LET args == CssNoSpace(token.args)
+      hasSystem == args[1].t = "ident"
+  IN IF token.t # "function" THEN TallyStyle(cx, TallyName(token.v))
+     ELSE (N("system") :> (IF hasSystem THEN <<args[1]>> ELSE CssTokensOf(N("symbolic")))) @@ (N("symbols") :> (IF hasSystem THEN Tail(args) ELSE args)) @@ (N("suffix") :> CssTokensOf(<<34, 32, 34>>))
+TallySymbol(token) == IF token.t \in {"string", "ident"} THEN token.v ELSE IF token.t = "char" THEN <<token.v>> ELSE WebStopWhere("a counter style with images")
+TallySymbols(style) == LET tokens == TallyTokens(style, N("symbols")) IN [i \in DOMAIN tokens |-> TallySymbol(tokens[i])] \o <<>>
+TallyInt(token) == LET n == StrToNum(token.raw) IN IF NumLess(NumFromInt(TallyMost), n) THEN TallyMost ELSE IF NumLess(n, NumFromInt(0 - TallyMost)) THEN 0 - TallyMost ELSE NumToInt(n)
+TallyAdd(a, b) == IF b > 0 /\ a > TallyMost - b THEN TallyMost ELSE IF b < 0 /\ a < (0 - TallyMost) - b THEN 0 - TallyMost ELSE a + b
+TallyLen(units) == Len(WebCodePoints(units))
+\* An integer and a symbol, in either order, as [n, text].
+TallyPair(tokens) == LET at == IF tokens[1].t = "number" THEN 1 ELSE 2 IN [n |-> TallyInt(tokens[at]), text |-> TallySymbol(tokens[3 - at])]
+TallyBounds(range) == LET Of(token, limit) == IF token.t = "ident" THEN limit ELSE TallyInt(token) IN LET pair == CssNoSpace(range) IN <<Of(pair[1], 0 - TallyMost), Of(pair[2], TallyMost)>>
+TallyIsRanged(style, system, n) ==
+  LET tokens == TallyTokens(style, N("range"))
+      ranges == CssCommas(tokens)
+      Holds(range) == LET bounds == TallyBounds(range) IN bounds[1] <= n /\ n <= bounds[2]
+  IN IF Len(tokens) > 1 THEN \E i \in DOMAIN ranges : Holds(ranges[i]) ELSE CASE system \in {N("alphabetic"), N("symbolic")} -> n >= 1 [] system = N("additive") -> n >= 0 [] OTHER -> TRUE
+\* Whether a descriptor's value breaks a rule beyond its grammar: a range from high to low, or weights that don't descend.
+TallyIsMisfit(name, tokens) ==
+  LET sides == CssCommas(tokens)
+      IsTurned(side) == Len(CssNoSpace(side)) = 2 /\ LET bounds == TallyBounds(side) IN bounds[1] > bounds[2]
+      Weight(side) == LET pair == CssNoSpace(side) IN TallyInt(pair[IF pair[1].t = "number" THEN 1 ELSE 2])
+  IN CASE name = N("range") -> \E i \in DOMAIN sides : IsTurned(sides[i]) [] name = N("additive-symbols") -> \E i \in 2..Len(sides) : Weight(sides[i]) >= Weight(sides[i - 1]) [] OTHER -> FALSE
+TallyDigits(n, symbols) == (IF n < Len(symbols) THEN <<>> ELSE TallyDigits(n \div Len(symbols), symbols)) \o symbols[(n % Len(symbols)) + 1]
+TallyLetters(n, symbols) == IF n = 0 THEN <<>> ELSE TallyLetters((n - 1) \div Len(symbols), symbols) \o symbols[((n - 1) % Len(symbols)) + 1]
+TallySummed(n, tokens) ==
+  LET sides == CssCommas(tokens)
+      pairs == [i \in DOMAIN sides |-> TallyPair(CssNoSpace(sides[i]))] \o <<>>
+      none == SelectSeq(pairs, LAMBDA pair : pair.n = 0)
+      Take(acc, pair) == IF acc = Absent THEN Absent ELSE IF pair.n = 0 THEN acc ELSE LET count == acc.left \div pair.n IN IF count > 60 THEN Absent ELSE [left |-> acc.left % pair.n, text |-> acc.text \o RepeatUnits(pair.text, count)]
+      done == WebFold(Take, [left |-> n, text |-> <<>>], pairs)
+  IN IF n = 0 THEN IF none = <<>> THEN Absent ELSE none[1].text ELSE IF done = Absent THEN Absent ELSE IF done.left # 0 THEN Absent ELSE done.text
+\* Chinese numbers (§7.1.3), whose zeros at the end are left out and whose others in a row are one.
+TallyChinese(n, symbols, isFormal) ==
+  LET places == <<1000, 100, 10, 1>>
+      marks == IF isFormal THEN <<<<20191>>, <<20336>>, <<25342>>, <<>>>> ELSE <<<<21315>>, <<30334>>, <<21313>>, <<>>>>
+      Put(acc, i) ==
+        LET digit == (n \div places[i]) % 10
+            isBare == ~isFormal /\ i = 3 /\ n \in 10..19
+        IN IF digit = 0 THEN [acc EXCEPT !.isZero = @ \/ acc.text # <<>>] ELSE [isZero |-> FALSE, text |-> acc.text \o (IF acc.isZero THEN symbols[1] ELSE <<>>) \o (IF isBare THEN <<>> ELSE symbols[digit + 1]) \o marks[i]]
+  IN IF n = 0 THEN symbols[1] ELSE WebFold(Put, [text |-> <<>>, isZero |-> FALSE], <<1, 2, 3, 4>>).text
+\* Ethiopic numbers (§7.2) from the pair of digits at an index, the least significant pair being the last one.
+TallyEthiopic(n, i) ==
+  LET pair == n % 100
+      isOdd == i % 2 = 1
+      isBare == pair = 0 \/ (pair = 1 /\ (n < 100 \/ isOdd))
+      tens == pair \div 10
+      ones == pair % 10
+      digits == IF isBare THEN <<>> ELSE (IF tens = 0 THEN <<>> ELSE <<4977 + tens>>) \o (IF ones = 0 THEN <<>> ELSE <<4968 + ones>>)
+  IN (IF n < 100 THEN <<>> ELSE TallyEthiopic(n \div 100, i + 1)) \o digits \o (IF isOdd THEN IF pair = 0 THEN <<>> ELSE <<4987>> ELSE IF i = 0 THEN <<>> ELSE <<4988>>)
+\* What a system makes of a number, or Absent where it can't represent it.
+TallyMade(style, system, n) ==
+  LET symbols == TallySymbols(style)
+      count == Len(symbols)
+      native == IF N("-native") \in DOMAIN style THEN style[N("-native")] ELSE <<>>
+      words == style[N("system")]
+      first == IF Len(words) = 2 THEN TallyInt(words[2]) ELSE 1
+      isNear == n >= first /\ (first >= 0 \/ n <= TallyMost + first)
+      times == ((n - 1) \div count) + 1
+  IN CASE native = N("ethiopic-numeric") -> IF n = 1 THEN <<4969>> ELSE TallyEthiopic(n, 0)
+       [] native = N("nko-ordinal") -> TallyDigits(n, symbols) \o (IF n % 10 = 1 THEN <<775>> ELSE <<803>>)
+       [] native # <<>> -> TallyChinese(n, symbols, native \in {N("simp-chinese-formal"), N("trad-chinese-formal")})
+       [] system = N("cyclic") -> symbols[((n - 1) % count) + 1]
+       [] system = N("fixed") -> IF ~isNear THEN Absent ELSE IF n - first < count THEN symbols[(n - first) + 1] ELSE Absent
+       [] system = N("alphabetic") -> TallyLetters(n, symbols)
+       [] system = N("numeric") -> TallyDigits(n, symbols)
+       [] system = N("additive") -> TallySummed(n, style[N("additive-symbols")])
+       [] OTHER -> IF n < 1 \/ times > 60 THEN Absent ELSE RepeatUnits(symbols[((n - 1) % count) + 1], times)
+\* The representation of a number (§2), where tried has the names of the styles that couldn't represent it. One that needs more than
+\* 60 characters of padding or repeated symbols is left to the fallback.
+TallyText(cx, style, n, tried) ==
+  LET system == TallySystem(style)
+      isSigned == n < 0 /\ system \in {N("symbolic"), N("alphabetic"), N("numeric"), N("additive")}
+      made == IF TallyIsRanged(style, system, n) THEN TallyMade(style, system, IF isSigned THEN 0 - n ELSE n) ELSE Absent
+      signs == TallyTokens(style, N("negative"))
+      before == IF ~isSigned THEN <<>> ELSE IF signs = <<>> THEN <<45>> ELSE TallySymbol(signs[1])
+      after == IF ~isSigned \/ Len(signs) < 2 THEN <<>> ELSE TallySymbol(signs[2])
+      pads == TallyTokens(style, N("pad"))
+      pad == IF pads = <<>> THEN [n |-> 0, text |-> <<>>] ELSE TallyPair(pads)
+      missing == IF made = Absent THEN 0 ELSE LayoutMax(pad.n - TallyLen(before \o made \o after), 0)
+      next == LET words == TallyTokens(style, N("fallback")) IN IF words = <<>> THEN N("decimal") ELSE TallyName(words[1].v)
+  IN IF made = Absent \/ missing > 60 THEN IF next \in tried THEN TallyText(cx, TallyHost[N("decimal")], n, tried) ELSE TallyText(cx, TallyStyle(cx, next), n, tried \cup {next})
+     ELSE before \o RepeatUnits(pad.text, missing) \o made \o after
+\* What a list-style-type puts in a marker for a number, or <<>> for none.
+TallyMarker(cx, token, n) ==
+  LET style == TallyStyleOf(cx, token)
+      Of(name, usual) == LET words == TallyTokens(style, name) IN IF words = <<>> THEN usual ELSE TallySymbol(words[1])
+  IN IF token.t = "string" THEN token.v ELSE IF token.t = "ident" /\ token.v = N("none") THEN <<>> ELSE Of(N("prefix"), <<>>) \o TallyText(cx, style, n, {}) \o Of(N("suffix"), N(". "))
+
+\* A counter is [name, maker, home, isReversed, value, wall]. Its maker is the target that it starts at, home that target's parent, and wall
+\* the element whose style containment it's in. Its value is Absent while a reversed one's start isn't known.
+\* The names and numbers of a counter property's value.
+TallyRead(text, usual) ==
+  LET Add(acc, token) ==
+        CASE token.t = "number" -> [acc EXCEPT ![Len(acc)].n = TallyInt(token)]
+          [] token.t = "function" -> Append(acc, [name |-> CssNoSpace(token.args)[1].v, isReversed |-> TRUE, n |-> Absent])
+          [] OTHER -> Append(acc, [name |-> token.v, isReversed |-> FALSE, n |-> usual])
+  IN IF text = N("none") THEN <<>> ELSE WebFold(Add, <<>>, CssNoSpace(CssTokensOf(text)))
+TallyGiven(g, target, name, usual) ==
+  LET matches == g.cx.known[target].matches
+      isDeclared == \E i \in DOMAIN matches : \E k \in DOMAIN matches[i].block : matches[i].block[k].name = name
+  IN IF isDeclared \/ name \in MotionNamesOn(g.cx, target) THEN TallyRead(CssComputed(g.s, g.cx, target, name), usual) ELSE <<>>
+\* The place of the innermost counter of a name, or 0.
+TallyAt(set, name) == LET at == {i \in DOMAIN set : set[i].name = name} IN IF at = {} THEN 0 ELSE CHOOSE i \in at : \A j \in at : j <= i
+TallyStart(set, one) ==
+  LET at == TallyAt(set, one.name)
+      isPast == IF at = 0 THEN FALSE ELSE set[at].home = one.home
+  IN Append(IF isPast THEN SubSeq(set, 1, at - 1) \o SubSeq(set, at + 1, Len(set)) ELSE set, one)
+\* Counts what changes a reversed counter without a start, which gives it one (§4.4.2). A step beside a set is only the last one.
+TallyNoted(sums, one, change, isSet, isBeside) ==
+  LET key == <<one.name, one.maker>>
+      was == IF key \in DOMAIN sums THEN sums[key] ELSE [n |-> 0, last |-> 0, isDone |-> FALSE]
+      next == IF isSet THEN [was EXCEPT !.n = TallyAdd(@, change), !.isDone = TRUE] ELSE [was EXCEPT !.n = IF isBeside THEN @ ELSE TallyAdd(@, 0 - change), !.last = IF change = 0 THEN @ ELSE 0 - change]
+  IN IF ~one.isReversed \/ one.value # Absent \/ was.isDone THEN sums ELSE (key :> next) @@ sums
+\* Gives a target its counters: those of its sibling or parent, with the last values in the tree, and then what its own styles do.
+TallyEnter(g, acc, target, place, isIdle) ==
+  LET v == g.cx.known[target].used
+      known == SelectSeq(acc.last, LAMBDA one : \E i \in DOMAIN place.source : place.source[i].name = one.name /\ place.source[i].maker = one.maker)
+      New(name, isReversed, n) == [name |-> name, maker |-> target, home |-> place.home, isReversed |-> isReversed, value |-> n, wall |-> place.wall]
+      Began(item) == IF item.n # Absent \/ acc.starts = Absent THEN item.n ELSE LET key == <<item.name, target>> IN IF key \in DOMAIN acc.starts THEN acc.starts[key] ELSE 0
+      resets == TallyGiven(g, target, N("counter-reset"), 0)
+      reset == WebFold(LAMBDA set, item : TallyStart(set, New(item.name, item.isReversed, Began(item))), known, resets)
+      sets == TallyGiven(g, target, N("counter-set"), 0)
+      raises == TallyGiven(g, target, N("counter-increment"), 1)
+      listed == TallyAt(reset, N("list-item"))
+      implied == IF v[N("display")] \notin LayoutListForms \/ \E i \in DOMAIN raises : raises[i].name = N("list-item") THEN <<>>
+                 ELSE <<[name |-> N("list-item"), n |-> IF listed = 0 THEN 1 ELSE IF reset[listed].isReversed THEN -1 ELSE 1]>>
+      Change(st, item, isSet) ==
+        LET found == TallyAt(st.set, item.name)
+            isHere == IF found = 0 THEN FALSE ELSE st.set[found].wall = place.wall
+            set == IF isHere THEN st.set ELSE TallyStart(st.set, New(item.name, FALSE, 0))
+            at == TallyAt(set, item.name)
+            value == IF set[at].value = Absent THEN Absent ELSE IF isSet THEN item.n ELSE TallyAdd(set[at].value, item.n)
+        IN [set |-> [set EXCEPT ![at].value = value], sums |-> TallyNoted(st.sums, set[at], item.n, isSet, \E i \in DOMAIN sets : sets[i].name = item.name)]
+      raised == WebFold(LAMBDA st, item : Change(st, item, FALSE), [set |-> reset, sums |-> acc.sums], raises \o implied)
+      done == WebFold(LAMBDA st, item : Change(st, item, TRUE), raised, sets)
+      isOpen == acc.starts = Absent /\ \E i \in DOMAIN resets : resets[i].n = Absent
+  IN IF isIdle THEN [acc EXCEPT !.last = known, !.made = (target :> [counters |-> known, pieces |-> <<>>]) @@ @]
+     ELSE [acc EXCEPT !.last = done.set, !.sums = done.sums, !.isOpen = @ \/ isOpen, !.made = (target :> [counters |-> done.set, pieces |-> <<>>]) @@ @]
+\* The strings of a target's quotation marks. Those of auto are English.
+TallyQuotes(g, target) ==
+  LET text == CssComputed(g.s, g.cx, target, N("quotes"))
+      tokens == CssNoSpace(CssTokensOf(text))
+  IN IF text = N("auto") THEN <<<<8220>>, <<8221>>, <<8216>>, <<8217>>>> ELSE IF text = N("none") THEN <<>> ELSE [i \in DOMAIN tokens |-> tokens[i].v] \o <<>>
+\* What the content property of a target makes, as [pieces, depth, counters], with pieces of [k "text", units] and [k "image", url]. What is
+\* after a slash is only read out.
+TallyContent(g, target, counters, depth) ==
+  LET tokens == CssNoSpace(CssTokensOf(g.cx.known[target].used[N("content")]))
+      slash == {i \in DOMAIN tokens : CssIsChar(tokens, i, 47)}
+      shown == IF slash = {} THEN tokens ELSE SubSeq(tokens, 1, (CHOOSE i \in slash : \A j \in slash : i <= j) - 1)
+      quotes == TallyQuotes(g, target)
+      Mark(level, isClose) == IF quotes = <<>> THEN <<>> ELSE quotes[2 * LayoutMin(level + 1, Len(quotes) \div 2) - (IF isClose THEN 0 ELSE 1)]
+      Text(acc, units) == [acc EXCEPT !.pieces = Append(@, [k |-> "text", units |-> units])]
+      Counted(acc, token) ==
+        LET args == CssCommas(token.args)
+            name == CssNoSpace(args[1])[1].v
+            isAll == WebLower(token.v) = N("counters")
+            set == IF TallyAt(acc.counters, name) # 0 THEN acc.counters ELSE Append(acc.counters, [name |-> name, maker |-> target, home |-> CssParentOf(g.s, target), isReversed |-> FALSE, value |-> 0, wall |-> Null])
+            rest == IF isAll THEN SubSeq(args, 3, Len(args)) ELSE Tail(args)
+            style == IF rest = <<>> THEN TallyHost[N("decimal")] ELSE TallyStyleOf(g.cx, CssNoSpace(rest[1])[1])
+            Of(one) == TallyText(g.cx, style, LayoutOr(one.value, 0), {})
+            all == SelectSeq(set, LAMBDA one : one.name = name)
+        IN Text([acc EXCEPT !.counters = set], IF isAll THEN SvgJoin([i \in DOMAIN all |-> Of(all[i])] \o <<>>, CssNoSpace(args[2])[1].v) ELSE Of(all[Len(all)]))
+      Put(acc, token) ==
+        LET word == IF token.t \in {"ident", "function"} THEN WebLower(token.v) ELSE <<>>
+            url == CssUrlPart(token)
+        IN CASE token.t = "string" -> Text(acc, token.v)
+             [] token.t = "ident" /\ word \in {N("open-quote"), N("no-open-quote")} -> [(IF word = N("open-quote") THEN Text(acc, Mark(acc.depth, FALSE)) ELSE acc) EXCEPT !.depth = @ + 1]
+             [] token.t = "ident" /\ word \in {N("close-quote"), N("no-close-quote")} -> IF acc.depth = 0 THEN acc ELSE [(IF word = N("close-quote") THEN Text(acc, Mark(acc.depth - 1, TRUE)) ELSE acc) EXCEPT !.depth = @ - 1]
+             [] token.t = "function" /\ word \in {N("counter"), N("counters")} -> Counted(acc, token)
+             [] token.t = "function" /\ word = N("attr") -> Text(acc, WebAttrOr(g.s, target.node, CssRawText(CssTrim(token.args)), <<>>))
+             [] token.t \in {"url", "function"} -> IF url = Absent THEN WebStopWhere("a page whose generated content isn't text or a file's image") ELSE [acc EXCEPT !.pieces = Append(@, [k |-> "image", url |-> url.v])]
+             [] OTHER -> acc
+  IN WebFold(Put, [pieces |-> <<>>, depth |-> depth, counters |-> counters], shown)
+TallyMarkOf(target) == [target EXCEPT !.pseudo = @ \o N("::marker")]
+\* The marker of a list item (§3.2): what its content says, its image, or its string.
+TallyMarked(g, acc, target) ==
+  LET mark == TallyMarkOf(target)
+      v == g.cx.known[target].used
+      set == acc.made[target].counters
+      at == TallyAt(set, N("list-item"))
+      content == TallyContent(g, mark, set, acc.depth)
+      image == IF v[N("list-style-image")] = N("none") THEN Absent ELSE CssUrlPart(CssNoSpace(CssTokensOf(v[N("list-style-image")]))[1])
+      hasImage == IF image = Absent THEN FALSE ELSE TallySize(g, image.v) # Absent
+      text == TallyMarker(g.cx, CssNoSpace(CssTokensOf(v[N("list-style-type")]))[1], LayoutOr(set[at].value, 0))
+      Of(pieces) == (mark :> [counters |-> set, pieces |-> pieces]) @@ acc.made
+      word == g.cx.known[mark].used[N("content")]
+  IN IF v[N("display")] \notin LayoutListForms \/ mark \notin DOMAIN g.cx.known THEN acc ELSE IF word = N("none") THEN [acc EXCEPT !.made = Of(<<>>)]
+     ELSE IF word # N("normal") THEN [acc EXCEPT !.made = Of(content.pieces), !.depth = content.depth]
+     ELSE [acc EXCEPT !.made = Of(IF hasImage THEN <<[k |-> "image", url |-> image.v], [k |-> "text", units |-> <<32>>]>> ELSE IF text = <<>> THEN <<>> ELSE <<[k |-> "text", units |-> text]>>)]
+TallyGenerated(g, acc, target, place) ==
+  LET v == g.cx.known[target].used
+      entered == TallyEnter(g, acc, target, place, FALSE)
+      content == TallyContent(g, target, entered.last, entered.depth)
+      put == [entered EXCEPT !.last = content.counters, !.depth = content.depth, !.made = (target :> [counters |-> content.counters, pieces |-> content.pieces]) @@ @]
+  IN IF target \notin DOMAIN g.cx.known THEN acc ELSE IF v[N("content")] \in {N("none"), N("normal")} \/ v[N("display")] = N("none") THEN acc ELSE TallyMarked(g, put, target)
+\* Walks the flat tree. A place is [home, source, wall]: the parent, the counters of the sibling before or else of the parent, and what
+\* contains style around it.
+TallyWalk(g, acc, node, place) ==
+  LET target == [node |-> node, pseudo |-> <<>>]
+      v == g.cx.known[target].used
+      isIdle == v[N("display")] = N("contents")
+      entered == TallyEnter(g, acc, target, place, isIdle)
+      isWalled == ~isIdle /\ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("style"), N("strict"), N("content")} # {}
+      begun == [home |-> target, source |-> entered.last, wall |-> IF isWalled THEN node ELSE place.wall]
+      After(st, one) == IF one \in DOMAIN st.made THEN st.made[one].counters ELSE <<>>
+      Next(at, st, one) == IF one \in DOMAIN st.made THEN [at EXCEPT !.source = After(st, one)] ELSE at
+      before == [target EXCEPT !.pseudo = N("::before")]
+      led == TallyGenerated(g, TallyMarked(g, entered, target), before, begun)
+      Kid(st, kid) == LET next == TallyWalk(g, st.acc, kid, st.at) IN [acc |-> next, at |-> Next(st.at, next, [node |-> kid, pseudo |-> <<>>])]
+      filled == WebFold(Kid, [acc |-> led, at |-> Next(begun, led, before)], SelectSeq(LayoutKids(g.s, node), LAMBDA kid : WebIs(g.s, kid, "Element")))
+      done == TallyGenerated(g, filled.acc, [target EXCEPT !.pseudo = N("::after")], filled.at)
+  IN IF target \notin DOMAIN g.cx.known THEN acc ELSE IF v[N("display")] = N("none") THEN acc ELSE IF isWalled THEN [done EXCEPT !.last = entered.last, !.depth = entered.depth] ELSE done
+TallyAsks(v) == v[N("display")] \in LayoutListForms \/ (v[N("content")] \notin {N("none"), N("normal")} /\ (FetchFind(v[N("content")], N("counter"), 1) # 0 \/ FetchFind(v[N("content")], N("quote"), 1) # 0))
+\* What each target of a page counts and generates, as [counters, pieces], where anything in the page asks for it. A second walk knows
+\* where the reversed counters start.
+TallyAll(g) ==
+  LET Walk(starts) == TallyWalk(g, [last |-> <<>>, depth |-> 0, sums |-> <<>>, isOpen |-> FALSE, starts |-> starts, made |-> <<>>], g.root, [home |-> Absent, source |-> <<>>, wall |-> Null])
+      first == Walk(Absent)
+  IN IF ~\E target \in DOMAIN g.cx.known : TallyAsks(g.cx.known[target].used) THEN <<>>
+     ELSE IF first.isOpen THEN Walk([key \in DOMAIN first.sums |-> TallyAdd(first.sums[key].n, first.sums[key].last)]).made ELSE first.made
+
+\* The boxes of what is generated.
+\* The size of an image that a style names, or Absent before it came.
+TallySize(g, url) ==
+  LET pictures == WebPageAt(g.s, WebPageOf(g.s, g.cx.doc)).pictures
+      parsed == WebParseUrl(url, WebBaseUrl(g.s, g.cx.doc))
+      key == WebWriteUrl(parsed.url)
+      data == ImageData(g.s, ImageParted(pictures[key].r))
+  IN IF ~parsed.ok THEN Absent ELSE IF key \notin DOMAIN pictures THEN Absent ELSE IF data = Absent THEN Absent ELSE ImageSizeOf(data, OneNum)
+TallyBoxes(g, node, v, pieces) ==
+  LET Join(acc, piece) == IF piece.k = "image" \/ acc = <<>> THEN Append(acc, piece) ELSE IF acc[Len(acc)].k = "image" THEN Append(acc, piece) ELSE [acc EXCEPT ![Len(acc)].units = @ \o piece.units]
+      Side(n) == LayoutUnits(NumMul(n, v[N("-zoom")]))
+      Of(piece) ==
+        LET size == TallySize(g, piece.url) IN
+        IF piece.k = "text" THEN IF piece.units = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> node, v |-> v, units |-> piece.units]>>
+        ELSE IF size = Absent THEN <<>>
+        ELSE <<[k |-> "atom", node |-> Null, v |-> (N("display") :> N("inline-block")) @@ LayoutBare @@ v, kids |-> <<>>, flow |-> "flow", display |-> N("inline-block"), held |-> <<Side(size.width), Side(size.height)>>]>>
+  IN ConcatMap(WebFold(Join, <<>>, pieces), Of)
+TallyIsInside(v) == v[N("list-style-position")] = N("inside") \/ v[N("display")] = N("inline list-item")
+\* The box of a list item's marker, which is in its first line or outside of it, or <<>>.
+TallyMark(g, node) ==
+  LET mark == TallyMarkOf(LayoutTarget(node))
+      made == LayoutPseudo(LayoutElement(node), mark.pseudo)
+      v == LayoutValues(g, made)
+      kids == TallyBoxes(g, made, v, g.tallies[mark].pieces)
+  IN IF mark \notin DOMAIN g.tallies THEN <<>> ELSE IF g.tallies[mark].pieces = <<>> THEN <<>>
+     ELSE IF TallyIsInside(LayoutValues(g, node)) THEN <<[k |-> "inline", node |-> made, v |-> v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE]>>
+     ELSE <<[k |-> "atom", node |-> made, v |-> v, kids |-> kids, flow |-> "flow", display |-> N("inline-block")]>>

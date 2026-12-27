@@ -58,6 +58,7 @@ const SHEETS = [
   { name: "CssQuirksSheet", file: "html-quirks.css" },
   { name: "CssHintSheet", file: "html-hints.css" },
   { name: "CssSvgSheet", file: "svg.css" },
+  { name: "CssCounterSheet", file: "counters.css" },
 ];
 const sheets = SHEETS.map(
   (sheet) =>

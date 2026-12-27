@@ -164,6 +164,11 @@ CssHtmlHints(s, node) ==
             isZero == size # Absent /\ \A i \in DOMAIN size : size[i] \notin 49..57
         IN IF size = Absent \/ (isNonzero /\ isZero) THEN <<>> ELSE [i \in DOMAIN properties |-> [name |-> properties[i], value |-> WebStyleValue(N("width"), CssTokensOf(size))[1].value]]
       Whole(name) == LET n == IF Text(name) = Absent THEN Absent ELSE WebParseInteger(Text(name)) IN IF n = Absent THEN Absent ELSE IF n.k # "int" THEN Absent ELSE IF n.i < 0 THEN Absent ELSE n.i
+      Digits(n) == NumToString(NumFromInt(n))
+      isReversed == Text(N("reversed")) # Absent
+      ordinal == LET text == Text(IF local = N("li") THEN N("value") ELSE N("start"))
+                     n == IF text = Absent THEN Absent ELSE WebParseInteger(text)
+                 IN IF n = Absent THEN Absent ELSE IF n.k # "int" THEN Absent ELSE n.i
       Pixels(n) == NumToString(NumFromInt(n)) \o N("px")
       Pixel(name, properties) == LET n == Whole(name) IN IF n = Absent THEN <<>> ELSE [i \in DOMAIN properties |-> [name |-> properties[i], value |-> Pixels(n)]]
       \* A body's margin comes from the first of its attributes and its frame's that is there.
@@ -211,6 +216,9 @@ CssHtmlHints(s, node) ==
           [] local \in CssEmbedded \/ isImage -> Box \o (IF local = N("iframe") THEN <<>> ELSE Space) \o (IF local \in {N("img"), N("object")} \/ isImage THEN Bordered ELSE <<>>) \o (IF local = N("img") \/ isImage THEN Ratio ELSE <<>>)
                                                  \o (IF local = N("iframe") /\ frameless THEN Each(CssEdges(N("width")), N("0px")) ELSE <<>>)
           [] local = N("video") -> Box \o Ratio
+          [] local = N("li") -> IF ordinal = Absent THEN <<>> ELSE Each(<<N("counter-set")>>, N("list-item ") \o Digits(ordinal))
+          [] local = N("ol") -> IF isReversed THEN Each(<<N("counter-reset")>>, N("reversed(list-item)") \o (IF ordinal = Absent THEN <<>> ELSE <<32>> \o Digits(ordinal + 1)))
+                                ELSE IF ordinal = Absent THEN <<>> ELSE Each(<<N("counter-reset")>>, N("list-item ") \o Digits(ordinal - 1))
           [] local = N("canvas") -> Ratio
           [] local = N("marquee") -> Box \o Space \o Color(N("bgcolor"), <<N("background-color")>>)
           [] local = N("textarea") -> IF Text(N("wrap")) # Absent /\ WebLower(WebAttrOr(s, node, N("wrap"), <<>>)) = N("off") THEN CssEachLonghand(N("white-space"), <<>>) ELSE <<>>

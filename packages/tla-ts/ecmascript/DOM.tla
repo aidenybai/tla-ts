@@ -3751,6 +3751,7 @@ RECURSIVE AutofocusRun(_)
 RECURSIVE WebConnectMarked(_, _)
 RECURSIVE WebFlatParent(_, _)
 RECURSIVE WebIsRendered(_, _)
+RECURSIVE WebHasRendering(_, _, _)
 RECURSIVE ShapeIsPlaced(_, _)
 RECURSIVE WebIsInert(_, _)
 RECURSIVE WebIsInertUnder(_, _, _)
@@ -5212,6 +5213,50 @@ RECURSIVE CssContainerHolds(_, _, _, _)
 RECURSIVE CSSContainerRule_get_containerName(_, _)
 RECURSIVE CSSContainerRule_get_containerQuery(_, _)
 RECURSIVE CSSContainerRule_get_conditions(_, _)
+RECURSIVE TallyMayDefine(_)
+RECURSIVE TallyTable(_)
+RECURSIVE TallyName(_)
+RECURSIVE TallyTokens(_, _)
+RECURSIVE TallySystem(_)
+RECURSIVE TallyIsSound(_)
+RECURSIVE TallyOwn(_, _)
+RECURSIVE TallyIsLooped(_, _, _, _)
+RECURSIVE TallyStyle(_, _)
+RECURSIVE TallyStyleOf(_, _)
+RECURSIVE TallySymbol(_)
+RECURSIVE TallySymbols(_)
+RECURSIVE TallyInt(_)
+RECURSIVE TallyAdd(_, _)
+RECURSIVE TallyLen(_)
+RECURSIVE TallyPair(_)
+RECURSIVE TallyIsRanged(_, _, _)
+RECURSIVE TallyIsMisfit(_, _)
+RECURSIVE TallyDigits(_, _)
+RECURSIVE TallyLetters(_, _)
+RECURSIVE TallySummed(_, _)
+RECURSIVE TallyChinese(_, _, _)
+RECURSIVE TallyEthiopic(_, _)
+RECURSIVE TallyMade(_, _, _)
+RECURSIVE TallyText(_, _, _, _)
+RECURSIVE TallyMarker(_, _, _)
+RECURSIVE TallyRead(_, _)
+RECURSIVE TallyGiven(_, _, _, _)
+RECURSIVE TallyAt(_, _)
+RECURSIVE TallyStart(_, _)
+RECURSIVE TallyNoted(_, _, _, _, _)
+RECURSIVE TallyEnter(_, _, _, _, _)
+RECURSIVE TallyQuotes(_, _)
+RECURSIVE TallyContent(_, _, _, _)
+RECURSIVE TallyMarkOf(_)
+RECURSIVE TallyMarked(_, _, _)
+RECURSIVE TallyGenerated(_, _, _, _)
+RECURSIVE TallyWalk(_, _, _, _)
+RECURSIVE TallyAsks(_)
+RECURSIVE TallyAll(_)
+RECURSIVE TallySize(_, _)
+RECURSIVE TallyBoxes(_, _, _, _)
+RECURSIVE TallyIsInside(_)
+RECURSIVE TallyMark(_, _)
 RECURSIVE CssIsCall(_)
 RECURSIVE CssIsWellCall(_)
 RECURSIVE CssArguments(_)
@@ -5300,6 +5345,7 @@ RECURSIVE Element_matchContainer(_, _, _)
 RECURSIVE ContainerQueryList_get_query(_, _)
 RECURSIVE ContainerQueryList_get_matches(_, _)
 RECURSIVE PseudoLast(_)
+RECURSIVE PseudoOuter(_)
 RECURSIVE PseudoIsHighlight(_)
 RECURSIVE PseudoPrefixed(_)
 RECURSIVE PseudoIsBarred(_, _)
@@ -5823,7 +5869,6 @@ RECURSIVE LayoutRuns(_, _)
 RECURSIVE LayoutWithins(_, _)
 RECURSIVE LayoutSplit(_)
 RECURSIVE LayoutGenerated(_, _, _)
-RECURSIVE LayoutIsListed(_)
 RECURSIVE LayoutIsUnsummed(_, _)
 RECURSIVE LayoutBoxes(_, _, _)
 RECURSIVE LayoutBoxesOf(_, _, _, _, _)
@@ -6976,6 +7021,7 @@ RECURSIVE UserCancel(_, _)
 RECURSIVE UserPanWords(_, _)
 RECURSIVE UserMayPan(_, _, _)
 RECURSIVE UserPans(_, _)
+RECURSIVE UserPansBy(_, _)
 RECURSIVE UserHeld(_, _)
 RECURSIVE UserTapped(_, _, _)
 RECURSIVE UserIsOnSummary(_, _, _)
@@ -35226,6 +35272,7 @@ CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, base
 CssQuirksSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; form { margin-block-end: 1em; } li { list-style-position: inside; } li :is(dir, menu, ol, ul) { list-style-position: outside; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul, li) { list-style-position: unset; } table { color: initial; font-weight: initial; font-style: initial; font-variant: initial; font-size: initial; line-height: initial; white-space: initial; text-align: initial; } input:not([type=\"image\" i]), textarea { box-sizing: border-box; } img[align=\"left\" i] { margin-right: 3px; } img[align=\"right\" i] { margin-left: 3px; } ")
 CssHintSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; pre[wrap] { white-space: pre-wrap; } br[clear=\"left\" i] { clear: left; } br[clear=\"right\" i] { clear: right; } br[clear=\"all\" i], br[clear=\"both\" i] { clear: both; } ol[type=\"1\"], li[type=\"1\"] { list-style-type: decimal; } ol[type=\"a\" s], li[type=\"a\" s] { list-style-type: lower-alpha; } ol[type=\"A\" s], li[type=\"A\" s] { list-style-type: upper-alpha; } ol[type=\"i\" s], li[type=\"i\" s] { list-style-type: lower-roman; } ol[type=\"I\" s], li[type=\"I\" s] { list-style-type: upper-roman; } ul[type=\"none\" i], li[type=\"none\" i] { list-style-type: none; } ul[type=\"disc\" i], li[type=\"disc\" i] { list-style-type: disc; } ul[type=\"circle\" i], li[type=\"circle\" i] { list-style-type: circle; } ul[type=\"square\" i], li[type=\"square\" i] { list-style-type: square; } table[align=\"left\" i] { float: left; } table[align=\"right\" i] { float: right; } table[align=\"center\" i] { margin-inline: auto; } thead[align=\"absmiddle\" i], tbody[align=\"absmiddle\" i], tfoot[align=\"absmiddle\" i], tr[align=\"absmiddle\" i], td[align=\"absmiddle\" i], th[align=\"absmiddle\" i] { text-align: center; } caption[align=\"bottom\" i] { caption-side: bottom; } p[align=\"left\" i], h1[align=\"left\" i], h2[align=\"left\" i], h3[align=\"left\" i], h4[align=\"left\" i], h5[align=\"left\" i], h6[align=\"left\" i] { text-align: left; } p[align=\"right\" i], h1[align=\"right\" i], h2[align=\"right\" i], h3[align=\"right\" i], h4[align=\"right\" i], h5[align=\"right\" i], h6[align=\"right\" i] { text-align: right; } p[align=\"center\" i], h1[align=\"center\" i], h2[align=\"center\" i], h3[align=\"center\" i], h4[align=\"center\" i], h5[align=\"center\" i], h6[align=\"center\" i] { text-align: center; } p[align=\"justify\" i], h1[align=\"justify\" i], h2[align=\"justify\" i], h3[align=\"justify\" i], h4[align=\"justify\" i], h5[align=\"justify\" i], h6[align=\"justify\" i] { text-align: justify; } thead[valign=\"top\" i], tbody[valign=\"top\" i], tfoot[valign=\"top\" i], tr[valign=\"top\" i], td[valign=\"top\" i], th[valign=\"top\" i] { vertical-align: top; } thead[valign=\"middle\" i], tbody[valign=\"middle\" i], tfoot[valign=\"middle\" i], tr[valign=\"middle\" i], td[valign=\"middle\" i], th[valign=\"middle\" i] { vertical-align: middle; } thead[valign=\"bottom\" i], tbody[valign=\"bottom\" i], tfoot[valign=\"bottom\" i], tr[valign=\"bottom\" i], td[valign=\"bottom\" i], th[valign=\"bottom\" i] { vertical-align: bottom; } thead[valign=\"baseline\" i], tbody[valign=\"baseline\" i], tfoot[valign=\"baseline\" i], tr[valign=\"baseline\" i], td[valign=\"baseline\" i], th[valign=\"baseline\" i] { vertical-align: baseline; } td[nowrap], th[nowrap] { white-space: nowrap; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i] { border-style: hidden; border-collapse: collapse; } table[border] { border-style: outset; } table[frame=\"void\" i] { border-style: hidden; } table[frame=\"above\" i] { border-style: outset hidden hidden hidden; } table[frame=\"below\" i] { border-style: hidden hidden outset hidden; } table[frame=\"hsides\" i] { border-style: outset hidden outset hidden; } table[frame=\"lhs\" i] { border-style: hidden hidden hidden outset; } table[frame=\"rhs\" i] { border-style: hidden outset hidden hidden; } table[frame=\"vsides\" i] { border-style: hidden outset; } table[frame=\"box\" i], table[frame=\"border\" i] { border-style: outset; } table[border] > tr > td, table[border] > tr > th, table[border] > thead > tr > td, table[border] > thead > tr > th, table[border] > tbody > tr > td, table[border] > tbody > tr > th, table[border] > tfoot > tr > td, table[border] > tfoot > tr > th { border-width: 1px; border-style: inset; } table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th { border-width: 1px; border-style: none; } table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th { border-width: 1px; border-block-style: none; border-inline-style: solid; } table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-width: 1px; border-style: solid; } table[rules=\"groups\" i] > colgroup { border-inline-width: 1px; border-inline-style: solid; } table[rules=\"groups\" i] > thead, table[rules=\"groups\" i] > tbody, table[rules=\"groups\" i] > tfoot { border-block-width: 1px; border-block-style: solid; } table[rules=\"rows\" i] > tr, table[rules=\"rows\" i] > thead > tr, table[rules=\"rows\" i] > tbody > tr, table[rules=\"rows\" i] > tfoot > tr { border-block-width: 1px; border-block-style: solid; } hr[align=\"left\" i] { margin-left: 0; margin-right: auto; } hr[align=\"right\" i] { margin-left: auto; margin-right: 0; } hr[align=\"center\" i] { margin-left: auto; margin-right: auto; } hr[color], hr[noshade] { border-style: solid; } embed[align=\"left\" i], iframe[align=\"left\" i], img[align=\"left\" i], input[type=\"image\" i][align=\"left\" i], object[align=\"left\" i] { float: left; } embed[align=\"right\" i], iframe[align=\"right\" i], img[align=\"right\" i], input[type=\"image\" i][align=\"right\" i], object[align=\"right\" i] { float: right; } embed[align=\"top\" i], iframe[align=\"top\" i], img[align=\"top\" i], input[type=\"image\" i][align=\"top\" i], object[align=\"top\" i] { vertical-align: top; } embed[align=\"baseline\" i], iframe[align=\"baseline\" i], img[align=\"baseline\" i], input[type=\"image\" i][align=\"baseline\" i], object[align=\"baseline\" i] { vertical-align: baseline; } embed[align=\"texttop\" i], iframe[align=\"texttop\" i], img[align=\"texttop\" i], input[type=\"image\" i][align=\"texttop\" i], object[align=\"texttop\" i] { vertical-align: text-top; } embed[align=\"absmiddle\" i], iframe[align=\"absmiddle\" i], img[align=\"absmiddle\" i], input[type=\"image\" i][align=\"absmiddle\" i], object[align=\"absmiddle\" i], embed[align=\"abscenter\" i], iframe[align=\"abscenter\" i], img[align=\"abscenter\" i], input[type=\"image\" i][align=\"abscenter\" i], object[align=\"abscenter\" i] { vertical-align: middle; } embed[align=\"bottom\" i], iframe[align=\"bottom\" i], img[align=\"bottom\" i], input[type=\"image\" i][align=\"bottom\" i], object[align=\"bottom\" i] { vertical-align: bottom; } ")
 CssSvgSheet == N("@namespace \"http://www.w3.org/2000/svg\"; svg:not(:root), image, marker, pattern, symbol { overflow: hidden; } *:not(svg), *:not(foreignObject) > svg { transform-origin: 0 0; } :link, :visited { cursor: pointer; } :host(use) > symbol { display: inline !important; } defs, clipPath, mask, marker, desc, title, linearGradient, metadata, pattern, radialGradient, script, style, symbol { display: none !important; } ")
+CssCounterSheet == N("/* The counter styles of CSS Counter Styles 3 §6 and §7. */ @counter-style -decimal { system: numeric; symbols: \"0\" \"1\" \"2\" \"3\" \"4\" \"5\" \"6\" \"7\" \"8\" \"9\"; } @counter-style decimal-leading-zero { system: extends decimal; pad: 2 \"0\"; } @counter-style arabic-indic { system: numeric; symbols: \"\\660\" \"\\661\" \"\\662\" \"\\663\" \"\\664\" \"\\665\" \"\\666\" \"\\667\" \"\\668\" \"\\669\"; } @counter-style armenian { system: additive; range: 1 9999; additive-symbols: 9000 \\554, 8000 \\553, 7000 \\552, 6000 \\551, 5000 \\550, 4000 \\54F, 3000 \\54E, 2000 \\54D, 1000 \\54C, 900 \\54B, 800 \\54A, 700 \\549, 600 \\548, 500 \\547, 400 \\546, 300 \\545, 200 \\544, 100 \\543, 90 \\542, 80 \\541, 70 \\540, 60 \\53F, 50 \\53E, 40 \\53D, 30 \\53C, 20 \\53B, 10 \\53A, 9 \\539, 8 \\538, 7 \\537, 6 \\536, 5 \\535, 4 \\534, 3 \\533, 2 \\532, 1 \\531; } @counter-style upper-armenian { system: extends armenian; } @counter-style lower-armenian { system: additive; range: 1 9999; additive-symbols: 9000 \"\\584\", 8000 \"\\583\", 7000 \"\\582\", 6000 \"\\581\", 5000 \"\\580\", 4000 \"\\57F\", 3000 \"\\57E\", 2000 \"\\57D\", 1000 \"\\57C\", 900 \"\\57B\", 800 \"\\57A\", 700 \"\\579\", 600 \"\\578\", 500 \"\\577\", 400 \"\\576\", 300 \"\\575\", 200 \"\\574\", 100 \"\\573\", 90 \"\\572\", 80 \"\\571\", 70 \"\\570\", 60 \"\\56F\", 50 \"\\56E\", 40 \"\\56D\", 30 \"\\56C\", 20 \"\\56B\", 10 \"\\56A\", 9 \"\\569\", 8 \"\\568\", 7 \"\\567\", 6 \"\\566\", 5 \"\\565\", 4 \"\\564\", 3 \"\\563\", 2 \"\\562\", 1 \"\\561\"; } @counter-style bengali { system: numeric; symbols: \"\\9E6\" \"\\9E7\" \"\\9E8\" \"\\9E9\" \"\\9EA\" \"\\9EB\" \"\\9EC\" \"\\9ED\" \"\\9EE\" \"\\9EF\"; } @counter-style cambodian { system: numeric; symbols: \"\\17E0\" \"\\17E1\" \"\\17E2\" \"\\17E3\" \"\\17E4\" \"\\17E5\" \"\\17E6\" \"\\17E7\" \"\\17E8\" \"\\17E9\"; } @counter-style khmer { system: extends cambodian; } @counter-style cjk-decimal { system: numeric; range: 0 infinite; symbols: \"\\3007\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; suffix: \"\\3001\"; } @counter-style devanagari { system: numeric; symbols: \"\\966\" \"\\967\" \"\\968\" \"\\969\" \"\\96A\" \"\\96B\" \"\\96C\" \"\\96D\" \"\\96E\" \"\\96F\"; } @counter-style georgian { system: additive; range: 1 19999; additive-symbols: 10000 \\10F5, 9000 \\10F0, 8000 \\10EF, 7000 \\10F4, 6000 \\10EE, 5000 \\10ED, 4000 \\10EC, 3000 \\10EB, 2000 \\10EA, 1000 \\10E9, 900 \\10E8, 800 \\10E7, 700 \\10E6, 600 \\10E5, 500 \\10E4, 400 \\10F3, 300 \\10E2, 200 \\10E1, 100 \\10E0, 90 \\10DF, 80 \\10DE, 70 \\10DD, 60 \\10F2, 50 \\10DC, 40 \\10DB, 30 \\10DA, 20 \\10D9, 10 \\10D8, 9 \\10D7, 8 \\10F1, 7 \\10D6, 6 \\10D5, 5 \\10D4, 4 \\10D3, 3 \\10D2, 2 \\10D1, 1 \\10D0; } @counter-style gujarati { system: numeric; symbols: \"\\AE6\" \"\\AE7\" \"\\AE8\" \"\\AE9\" \"\\AEA\" \"\\AEB\" \"\\AEC\" \"\\AED\" \"\\AEE\" \"\\AEF\"; } @counter-style gurmukhi { system: numeric; symbols: \"\\A66\" \"\\A67\" \"\\A68\" \"\\A69\" \"\\A6A\" \"\\A6B\" \"\\A6C\" \"\\A6D\" \"\\A6E\" \"\\A6F\"; } @counter-style hebrew { system: additive; range: 1 10999; additive-symbols: 10000 \\5D9\\5F3, 9000 \\5D8\\5F3, 8000 \\5D7\\5F3, 7000 \\5D6\\5F3, 6000 \\5D5\\5F3, 5000 \\5D4\\5F3, 4000 \\5D3\\5F3, 3000 \\5D2\\5F3, 2000 \\5D1\\5F3, 1000 \\5D0\\5F3, 400 \\5EA, 300 \\5E9, 200 \\5E8, 100 \\5E7, 90 \\5E6, 80 \\5E4, 70 \\5E2, 60 \\5E1, 50 \\5E0, 40 \\5DE, 30 \\5DC, 20 \\5DB, 19 \\5D9\\5D8, 18 \\5D9\\5D7, 17 \\5D9\\5D6, 16 \\5D8\\5D6, 15 \\5D8\\5D5, 10 \\5D9, 9 \\5D8, 8 \\5D7, 7 \\5D6, 6 \\5D5, 5 \\5D4, 4 \\5D3, 3 \\5D2, 2 \\5D1, 1 \\5D0; } @counter-style kannada { system: numeric; symbols: \"\\CE6\" \"\\CE7\" \"\\CE8\" \"\\CE9\" \"\\CEA\" \"\\CEB\" \"\\CEC\" \"\\CED\" \"\\CEE\" \"\\CEF\"; } @counter-style lao { system: numeric; symbols: \"\\ED0\" \"\\ED1\" \"\\ED2\" \"\\ED3\" \"\\ED4\" \"\\ED5\" \"\\ED6\" \"\\ED7\" \"\\ED8\" \"\\ED9\"; } @counter-style malayalam { system: numeric; symbols: \"\\D66\" \"\\D67\" \"\\D68\" \"\\D69\" \"\\D6A\" \"\\D6B\" \"\\D6C\" \"\\D6D\" \"\\D6E\" \"\\D6F\"; } @counter-style mongolian { system: numeric; symbols: \"\\1810\" \"\\1811\" \"\\1812\" \"\\1813\" \"\\1814\" \"\\1815\" \"\\1816\" \"\\1817\" \"\\1818\" \"\\1819\"; } @counter-style myanmar { system: numeric; symbols: \"\\1040\" \"\\1041\" \"\\1042\" \"\\1043\" \"\\1044\" \"\\1045\" \"\\1046\" \"\\1047\" \"\\1048\" \"\\1049\"; } @counter-style oriya { system: numeric; symbols: \"\\B66\" \"\\B67\" \"\\B68\" \"\\B69\" \"\\B6A\" \"\\B6B\" \"\\B6C\" \"\\B6D\" \"\\B6E\" \"\\B6F\"; } @counter-style persian { system: numeric; symbols: \"\\6F0\" \"\\6F1\" \"\\6F2\" \"\\6F3\" \"\\6F4\" \"\\6F5\" \"\\6F6\" \"\\6F7\" \"\\6F8\" \"\\6F9\"; } @counter-style lower-roman { system: additive; range: 1 3999; additive-symbols: 1000 m, 900 cm, 500 d, 400 cd, 100 c, 90 xc, 50 l, 40 xl, 10 x, 9 ix, 5 v, 4 iv, 1 i; } @counter-style upper-roman { system: additive; range: 1 3999; additive-symbols: 1000 M, 900 CM, 500 D, 400 CD, 100 C, 90 XC, 50 L, 40 XL, 10 X, 9 IX, 5 V, 4 IV, 1 I; } @counter-style tamil { system: numeric; symbols: \"\\BE6\" \"\\BE7\" \"\\BE8\" \"\\BE9\" \"\\BEA\" \"\\BEB\" \"\\BEC\" \"\\BED\" \"\\BEE\" \"\\BEF\"; } @counter-style telugu { system: numeric; symbols: \"\\C66\" \"\\C67\" \"\\C68\" \"\\C69\" \"\\C6A\" \"\\C6B\" \"\\C6C\" \"\\C6D\" \"\\C6E\" \"\\C6F\"; } @counter-style thai { system: numeric; symbols: \"\\E50\" \"\\E51\" \"\\E52\" \"\\E53\" \"\\E54\" \"\\E55\" \"\\E56\" \"\\E57\" \"\\E58\" \"\\E59\"; } @counter-style tibetan { system: numeric; symbols: \"\\F20\" \"\\F21\" \"\\F22\" \"\\F23\" \"\\F24\" \"\\F25\" \"\\F26\" \"\\F27\" \"\\F28\" \"\\F29\"; } @counter-style lower-alpha { system: alphabetic; symbols: a b c d e f g h i j k l m n o p q r s t u v w x y z; } @counter-style lower-latin { system: extends lower-alpha; } @counter-style upper-alpha { system: alphabetic; symbols: A B C D E F G H I J K L M N O P Q R S T U V W X Y Z; } @counter-style upper-latin { system: extends upper-alpha; } @counter-style lower-greek { system: alphabetic; symbols: \"\\3B1\" \"\\3B2\" \"\\3B3\" \"\\3B4\" \"\\3B5\" \"\\3B6\" \"\\3B7\" \"\\3B8\" \"\\3B9\" \"\\3BA\" \"\\3BB\" \"\\3BC\" \"\\3BD\" \"\\3BE\" \"\\3BF\" \"\\3C0\" \"\\3C1\" \"\\3C3\" \"\\3C4\" \"\\3C5\" \"\\3C6\" \"\\3C7\" \"\\3C8\" \"\\3C9\"; } @counter-style hiragana { system: alphabetic; symbols: \"\\3042\" \"\\3044\" \"\\3046\" \"\\3048\" \"\\304A\" \"\\304B\" \"\\304D\" \"\\304F\" \"\\3051\" \"\\3053\" \"\\3055\" \"\\3057\" \"\\3059\" \"\\305B\" \"\\305D\" \"\\305F\" \"\\3061\" \"\\3064\" \"\\3066\" \"\\3068\" \"\\306A\" \"\\306B\" \"\\306C\" \"\\306D\" \"\\306E\" \"\\306F\" \"\\3072\" \"\\3075\" \"\\3078\" \"\\307B\" \"\\307E\" \"\\307F\" \"\\3080\" \"\\3081\" \"\\3082\" \"\\3084\" \"\\3086\" \"\\3088\" \"\\3089\" \"\\308A\" \"\\308B\" \"\\308C\" \"\\308D\" \"\\308F\" \"\\3090\" \"\\3091\" \"\\3092\" \"\\3093\"; suffix: \"\\3001 \"; } @counter-style hiragana-iroha { system: alphabetic; symbols: \"\\3044\" \"\\308D\" \"\\306F\" \"\\306B\" \"\\307B\" \"\\3078\" \"\\3068\" \"\\3061\" \"\\308A\" \"\\306C\" \"\\308B\" \"\\3092\" \"\\308F\" \"\\304B\" \"\\3088\" \"\\305F\" \"\\308C\" \"\\305D\" \"\\3064\" \"\\306D\" \"\\306A\" \"\\3089\" \"\\3080\" \"\\3046\" \"\\3090\" \"\\306E\" \"\\304A\" \"\\304F\" \"\\3084\" \"\\307E\" \"\\3051\" \"\\3075\" \"\\3053\" \"\\3048\" \"\\3066\" \"\\3042\" \"\\3055\" \"\\304D\" \"\\3086\" \"\\3081\" \"\\307F\" \"\\3057\" \"\\3091\" \"\\3072\" \"\\3082\" \"\\305B\" \"\\3059\"; suffix: \"\\3001 \"; } @counter-style katakana { system: alphabetic; symbols: \"\\30A2\" \"\\30A4\" \"\\30A6\" \"\\30A8\" \"\\30AA\" \"\\30AB\" \"\\30AD\" \"\\30AF\" \"\\30B1\" \"\\30B3\" \"\\30B5\" \"\\30B7\" \"\\30B9\" \"\\30BB\" \"\\30BD\" \"\\30BF\" \"\\30C1\" \"\\30C4\" \"\\30C6\" \"\\30C8\" \"\\30CA\" \"\\30CB\" \"\\30CC\" \"\\30CD\" \"\\30CE\" \"\\30CF\" \"\\30D2\" \"\\30D5\" \"\\30D8\" \"\\30DB\" \"\\30DE\" \"\\30DF\" \"\\30E0\" \"\\30E1\" \"\\30E2\" \"\\30E4\" \"\\30E6\" \"\\30E8\" \"\\30E9\" \"\\30EA\" \"\\30EB\" \"\\30EC\" \"\\30ED\" \"\\30EF\" \"\\30F0\" \"\\30F1\" \"\\30F2\" \"\\30F3\"; suffix: \"\\3001 \"; } @counter-style katakana-iroha { system: alphabetic; symbols: \"\\30A4\" \"\\30ED\" \"\\30CF\" \"\\30CB\" \"\\30DB\" \"\\30D8\" \"\\30C8\" \"\\30C1\" \"\\30EA\" \"\\30CC\" \"\\30EB\" \"\\30F2\" \"\\30EF\" \"\\30AB\" \"\\30E8\" \"\\30BF\" \"\\30EC\" \"\\30BD\" \"\\30C4\" \"\\30CD\" \"\\30CA\" \"\\30E9\" \"\\30E0\" \"\\30A6\" \"\\30F0\" \"\\30CE\" \"\\30AA\" \"\\30AF\" \"\\30E4\" \"\\30DE\" \"\\30B1\" \"\\30D5\" \"\\30B3\" \"\\30A8\" \"\\30C6\" \"\\30A2\" \"\\30B5\" \"\\30AD\" \"\\30E6\" \"\\30E1\" \"\\30DF\" \"\\30B7\" \"\\30F1\" \"\\30D2\" \"\\30E2\" \"\\30BB\" \"\\30B9\"; suffix: \"\\3001 \"; } @counter-style -disc { system: cyclic; symbols: \"\\2022\"; suffix: \" \"; } @counter-style -circle { system: cyclic; symbols: \"\\25E6\"; suffix: \" \"; } @counter-style -square { system: cyclic; symbols: \"\\25AA\"; suffix: \" \"; } @counter-style -disclosure-open { system: cyclic; symbols: \"\\25BE\"; suffix: \" \"; } @counter-style -disclosure-closed { system: cyclic; symbols: \"\\25B8\"; suffix: \" \"; } @counter-style cjk-earthly-branch { system: fixed; symbols: \"\\5B50\" \"\\4E11\" \"\\5BC5\" \"\\536F\" \"\\8FB0\" \"\\5DF3\" \"\\5348\" \"\\672A\" \"\\7533\" \"\\9149\" \"\\620C\" \"\\4EA5\"; suffix: \"\\3001 \"; fallback: cjk-decimal; } @counter-style cjk-heavenly-stem { system: fixed; symbols: \"\\7532\" \"\\4E59\" \"\\4E19\" \"\\4E01\" \"\\620A\" \"\\5DF1\" \"\\5E9A\" \"\\8F9B\" \"\\58EC\" \"\\7678\"; suffix: \"\\3001 \"; fallback: cjk-decimal; } @counter-style japanese { system: additive; range: -9999 9999; additive-symbols: 9000 \\4E5D\\5343, 8000 \\516B\\5343, 7000 \\4E03\\5343, 6000 \\516D\\5343, 5000 \\4E94\\5343, 4000 \\56DB\\5343, 3000 \\4E09\\5343, 2000 \\4E8C\\5343, 1000 \\5343, 900 \\4E5D\\767E, 800 \\516B\\767E, 700 \\4E03\\767E, 600 \\516D\\767E, 500 \\4E94\\767E, 400 \\56DB\\767E, 300 \\4E09\\767E, 200 \\4E8C\\767E, 100 \\767E, 90 \\4E5D\\5341, 80 \\516B\\5341, 70 \\4E03\\5341, 60 \\516D\\5341, 50 \\4E94\\5341, 40 \\56DB\\5341, 30 \\4E09\\5341, 20 \\4E8C\\5341, 10 \\5341, 9 \\4E5D, 8 \\516B, 7 \\4E03, 6 \\516D, 5 \\4E94, 4 \\56DB, 3 \\4E09, 2 \\4E8C, 1 \\4E00, 0 \\3007; suffix: \"\\3001\"; negative: \"\\30DE\\30A4\\30CA\\30B9\"; fallback: cjk-decimal; } @counter-style japanese-formal { system: additive; range: -9999 9999; additive-symbols: 9000 \\4E5D\\9621, 8000 \\516B\\9621, 7000 \\4E03\\9621, 6000 \\516D\\9621, 5000 \\4F0D\\9621, 4000 \\56DB\\9621, 3000 \\53C2\\9621, 2000 \\5F10\\9621, 1000 \\58F1\\9621, 900 \\4E5D\\767E, 800 \\516B\\767E, 700 \\4E03\\767E, 600 \\516D\\767E, 500 \\4F0D\\767E, 400 \\56DB\\767E, 300 \\53C2\\767E, 200 \\5F10\\767E, 100 \\58F1\\767E, 90 \\4E5D\\62FE, 80 \\516B\\62FE, 70 \\4E03\\62FE, 60 \\516D\\62FE, 50 \\4F0D\\62FE, 40 \\56DB\\62FE, 30 \\53C2\\62FE, 20 \\5F10\\62FE, 10 \\58F1\\62FE, 9 \\4E5D, 8 \\516B, 7 \\4E03, 6 \\516D, 5 \\4F0D, 4 \\56DB, 3 \\53C2, 2 \\5F10, 1 \\58F1, 0 \\96F6; suffix: \"\\3001\"; negative: \"\\30DE\\30A4\\30CA\\30B9\"; fallback: cjk-decimal; } @counter-style korean-hangul { system: additive; range: -9999 9999; additive-symbols: 9000 \\AD6C\\CC9C, 8000 \\D314\\CC9C, 7000 \\CE60\\CC9C, 6000 \\C721\\CC9C, 5000 \\C624\\CC9C, 4000 \\C0AC\\CC9C, 3000 \\C0BC\\CC9C, 2000 \\C774\\CC9C, 1000 \\C77C\\CC9C, 900 \\AD6C\\BC31, 800 \\D314\\BC31, 700 \\CE60\\BC31, 600 \\C721\\BC31, 500 \\C624\\BC31, 400 \\C0AC\\BC31, 300 \\C0BC\\BC31, 200 \\C774\\BC31, 100 \\C77C\\BC31, 90 \\AD6C\\C2ED, 80 \\D314\\C2ED, 70 \\CE60\\C2ED, 60 \\C721\\C2ED, 50 \\C624\\C2ED, 40 \\C0AC\\C2ED, 30 \\C0BC\\C2ED, 20 \\C774\\C2ED, 10 \\C77C\\C2ED, 9 \\AD6C, 8 \\D314, 7 \\CE60, 6 \\C721, 5 \\C624, 4 \\C0AC, 3 \\C0BC, 2 \\C774, 1 \\C77C, 0 \\C601; suffix: \", \"; negative: \"\\B9C8\\C774\\B108\\C2A4\\20\"; fallback: cjk-decimal; } @counter-style korean-hanja { system: additive; range: -9999 9999; additive-symbols: 9000 \\4E5D\\5343, 8000 \\516B\\5343, 7000 \\4E03\\5343, 6000 \\516D\\5343, 5000 \\4E94\\5343, 4000 \\56DB\\5343, 3000 \\4E09\\5343, 2000 \\4E8C\\5343, 1000 \\5343, 900 \\4E5D\\767E, 800 \\516B\\767E, 700 \\4E03\\767E, 600 \\516D\\767E, 500 \\4E94\\767E, 400 \\56DB\\767E, 300 \\4E09\\767E, 200 \\4E8C\\767E, 100 \\767E, 90 \\4E5D\\5341, 80 \\516B\\5341, 70 \\4E03\\5341, 60 \\516D\\5341, 50 \\4E94\\5341, 40 \\56DB\\5341, 30 \\4E09\\5341, 20 \\4E8C\\5341, 10 \\5341, 9 \\4E5D, 8 \\516B, 7 \\4E03, 6 \\516D, 5 \\4E94, 4 \\56DB, 3 \\4E09, 2 \\4E8C, 1 \\4E00, 0 \\96F6; suffix: \", \"; negative: \"\\B9C8\\C774\\B108\\C2A4\\20\"; fallback: cjk-decimal; } @counter-style korean-hanja-formal { system: additive; range: -9999 9999; additive-symbols: 9000 \\4E5D\\4EDF, 8000 \\516B\\4EDF, 7000 \\4E03\\4EDF, 6000 \\516D\\4EDF, 5000 \\4E94\\4EDF, 4000 \\56DB\\4EDF, 3000 \\53C3\\4EDF, 2000 \\8CB3\\4EDF, 1000 \\58F9\\4EDF, 900 \\4E5D\\767E, 800 \\516B\\767E, 700 \\4E03\\767E, 600 \\516D\\767E, 500 \\4E94\\767E, 400 \\56DB\\767E, 300 \\53C3\\767E, 200 \\8CB3\\767E, 100 \\58F9\\767E, 90 \\4E5D\\62FE, 80 \\516B\\62FE, 70 \\4E03\\62FE, 60 \\516D\\62FE, 50 \\4E94\\62FE, 40 \\56DB\\62FE, 30 \\53C3\\62FE, 20 \\8CB3\\62FE, 10 \\58F9\\62FE, 9 \\4E5D, 8 \\516B, 7 \\4E03, 6 \\516D, 5 \\4E94, 4 \\56DB, 3 \\53C3, 2 \\8CB3, 1 \\58F9, 0 \\96F6; suffix: \", \"; negative: \"\\B9C8\\C774\\B108\\C2A4\\20\"; fallback: cjk-decimal; } @counter-style nko-ordinal { system: numeric; symbols: \"\\7c0\" \"\\7c1\" \"\\7c2\" \"\\7c3\" \"\\7c4\" \"\\7c5\" \"\\7c6\" \"\\7c7\" \"\\7c8\" \"\\7c9\"; suffix: \" - \"; } @counter-style simp-chinese { system: numeric; range: -9999 9999; symbols: \"\\96F6\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; negative: \"\\8D1F\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style simp-chinese-formal { system: numeric; range: -9999 9999; symbols: \"\\96F6\" \"\\58F9\" \"\\8D30\" \"\\53C1\" \"\\8086\" \"\\4F0D\" \"\\9646\" \"\\67D2\" \"\\634C\" \"\\7396\"; negative: \"\\8D1F\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style trad-chinese { system: numeric; range: -9999 9999; symbols: \"\\96F6\" \"\\4E00\" \"\\4E8C\" \"\\4E09\" \"\\56DB\" \"\\4E94\" \"\\516D\" \"\\4E03\" \"\\516B\" \"\\4E5D\"; negative: \"\\8CA0\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style trad-chinese-formal { system: numeric; range: -9999 9999; symbols: \"\\96F6\" \"\\58F9\" \"\\8CB3\" \"\\53C3\" \"\\8086\" \"\\4F0D\" \"\\9678\" \"\\67D2\" \"\\634C\" \"\\7396\"; negative: \"\\8CA0\"; suffix: \"\\3001\"; fallback: cjk-decimal; } @counter-style ethiopic-numeric { system: numeric; range: 1 infinite; symbols: 0 1; suffix: \"/ \"; } @counter-style japanese-informal { system: extends japanese; } @counter-style korean-hangul-formal { system: extends korean-hangul; } @counter-style korean-hanja-informal { system: extends korean-hanja; } @counter-style simp-chinese-informal { system: extends simp-chinese; } @counter-style trad-chinese-informal { system: extends trad-chinese; } @counter-style cjk-ideographic { system: extends trad-chinese; } ")
 WebParents ==
   LET interfaces == WebInterfaces
       names == [i \in DOMAIN interfaces |-> interfaces[i].name]
@@ -36938,7 +36985,7 @@ CssOnce == {N("border-top-left-radius"), N("border-top-right-radius"), N("border
 CssRadialGradients == {N("radial-gradient"), N("repeating-radial-gradient")}
 CssConicGradients == {N("conic-gradient"), N("repeating-conic-gradient")}
 CssLinearGradients == {N("linear-gradient"), N("repeating-linear-gradient")}
-CssCounterStyleNames == Range(WebSplit(N("decimal decimal-leading-zero arabic-indic armenian upper-armenian lower-armenian bengali cambodian khmer cjk-decimal devanagari georgian gujarati gurmukhi hebrew kannada lao malayalam mongolian myanmar oriya persian lower-roman upper-roman tamil telugu thai tibetan lower-alpha lower-latin upper-alpha upper-latin lower-greek hiragana hiragana-iroha katakana katakana-iroha disc circle square disclosure-open disclosure-closed cjk-earthly-branch cjk-heavenly-stem japanese-informal japanese-formal korean-hangul-formal korean-hanja-informal korean-hanja-formal simp-chinese-informal simp-chinese-formal trad-chinese-informal trad-chinese-formal cjk-ideographic ethiopic-numeric"), 1, 1, <<>>))
+CssCounterStyleNames == Range(WebSplit(N("decimal decimal-leading-zero arabic-indic armenian upper-armenian lower-armenian bengali cambodian khmer cjk-decimal devanagari georgian gujarati gurmukhi hebrew kannada lao malayalam mongolian myanmar oriya persian lower-roman upper-roman tamil telugu thai tibetan lower-alpha lower-latin upper-alpha upper-latin lower-greek hiragana hiragana-iroha katakana katakana-iroha disc circle square disclosure-open disclosure-closed cjk-earthly-branch cjk-heavenly-stem japanese-informal japanese-formal korean-hangul-formal korean-hanja-informal korean-hanja-formal simp-chinese-informal simp-chinese-formal trad-chinese-informal trad-chinese-formal cjk-ideographic ethiopic-numeric japanese korean-hangul korean-hanja nko-ordinal simp-chinese trad-chinese"), 1, 1, <<>>))
 CssIdentTypes ==
   ("grid-ident" :> {N("span"), N("auto")}) @@ ("scheme-ident" :> {N("normal"), N("only")}) @@ ("property-ident" :> {N("none")}) @@ ("class-ident" :> {N("none")})
   @@ ("container-ident" :> {N("none"), N("and"), N("or"), N("not")}) @@ ("change-ident" :> {N("will-change"), N("none"), N("all"), N("auto"), N("scroll-position"), N("contents")})
@@ -37391,6 +37438,11 @@ CssScrollStates ==
   LET ends == {N("top"), N("right"), N("bottom"), N("left"), N("block-start"), N("inline-start"), N("block-end"), N("inline-end")}
       axes == {N("x"), N("y"), N("block"), N("inline")}
   IN (N("stuck") :> ends \cup {N("none")}) @@ (N("snapped") :> axes \cup {N("none"), N("both")}) @@ (N("scrollable") :> ends \cup axes \cup {N("none")}) @@ (N("scrolled") :> ends \cup axes \cup {N("none")})
+TallyMost == 2147483647
+TallyNatives == {N("simp-chinese"), N("simp-chinese-formal"), N("trad-chinese"), N("trad-chinese-formal"), N("ethiopic-numeric"), N("nko-ordinal")}
+TallyHost ==
+  WebFold(LAMBDA acc, fact : ((IF fact.name[1] = 45 THEN Tail(fact.name) ELSE fact.name) :> ((IF fact.name \in TallyNatives THEN N("-native") :> fact.name ELSE <<>>) @@ TallyTable(fact))) @@ acc, <<>>, CssLaidEach(CssEmptyLaid, CssRulesOf(CssCounterSheet, FALSE), CssOuterContext).facts)
+TallyBounds(range) == LET Of(token, limit) == IF token.t = "ident" THEN limit ELSE TallyInt(token) IN LET pair == CssNoSpace(range) IN <<Of(pair[1], 0 - TallyMost), Of(pair[2], TallyMost)>>
 PseudoLineNames ==
   PseudoPrefixed({N("animation-"), N("background-"), N("font-"), N("text-decoration-"), N("text-emphasis-"), N("text-underline-"), N("text-box-"), N("stroke-"), N("fill-")}) \cup
   {N("color"), N("opacity"), N("line-height"), N("letter-spacing"), N("word-spacing"), N("text-transform"), N("text-justify"), N("text-shadow"), N("text-spacing-trim"), N("text-autospace"), N("vertical-align"), N("baseline-shift"),
@@ -61034,10 +61086,11 @@ WebFlatParent(s, node) ==
   LET slot == WebLink(s, node, "assigned")
       parent == WebLink(s, node, "parent")
   IN IF slot # Null THEN slot ELSE IF WebIsShadowRoot(s, node) THEN O(s, node).slots.host ELSE parent
-WebIsRendered(s, element) ==
+WebIsRendered(s, element) == WebHasRendering(s, element, FALSE)
+WebHasRendering(s, element, isDelegating) ==
   LET target == LayoutTarget(element)
       ready == CssReady(s, element)
-  IN IF ~WebIsActive(s, WebRootHost(s, element)) \/ ~CssHasStyle(s, target) THEN FALSE ELSE CssHasBox(ready.s, ready.cx, target) /\ ShapeIsPlaced(s, element)
+  IN IF ~WebIsActive(s, WebRootHost(s, element)) \/ ~CssHasStyle(s, target) THEN FALSE ELSE (IF isDelegating THEN CssIsShown(ready.s, ready.cx, target) ELSE CssHasBox(ready.s, ready.cx, target)) /\ ShapeIsPlaced(s, element)
 ShapeIsPlaced(s, node) ==
   LET local == ShapeLocal(s, node) IN local = <<>> \/ ((local \in ShapeDrawn \/ local \in ShapeSpans) /\ ShapeIsPlaced(s, WebFlatParent(s, node)))
 WebIsInert(s, node) ==
@@ -61058,7 +61111,7 @@ WebIsFocusable(s, element) ==
                     [] WebIsHtml(s, element, {N("button"), N("select"), N("textarea"), N("iframe"), N("dialog")} \cup GateNames) \/ CaptureIsButton(s, element) -> TRUE
                     [] WebIsHtml(s, element, {N("summary")}) -> Val(HTMLOrSVGOrMathMLElement_get_tabIndex(s, element)) = IntV(0)
                     [] OTHER -> WebIsEditingHost(s, element)
-  IN (isIndexed \/ isNative) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebIsRendered(s, element)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
+  IN (isIndexed \/ isNative) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebHasRendering(s, element, TRUE)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
 FocusIsVisible(s, element) == LET ready == CssReady(s, element) IN CssComputed(ready.s, ready.cx, LayoutTarget(element), N("visibility")) = N("visible")
 FocusScrolls(s, element) ==
   LET ready == CssReady(s, element)
@@ -64901,7 +64954,7 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
             IF Len(ts) # 1 THEN Absent ELSE IF ts[1].t \notin {"ident", "string"} \/ ts[1].v = <<>> \/ (ts[1].t = "ident" /\ WebLower(ts[1].v) \in WebStyleWide \cup {N("none"), N("default")}) THEN Absent
             ELSE CssRuleOf("keyframes", [name |-> ts[1].v, rules |-> Inner([ctx EXCEPT !.at = N("keyframes")]).rules])
        [] name = N("page") -> IF page = Absent THEN Absent ELSE LET content == CssPageContent(in, body[1], body[2], <<>>, <<>>) IN CssRuleOf("page", [selector |-> page, block |-> SelectSeq(content[1], LAMBDA d : CssIsPaged(d.name)), rules |-> content[2]])
-       [] name = N("counter-style") -> IF isNamed THEN CssRuleOf("counter-style", [name |-> ts[1].v, block |-> Descriptors("@counter-style")]) ELSE Absent
+       [] name = N("counter-style") -> IF ~isNamed THEN Absent ELSE IF TallyMayDefine(ts[1].v) THEN CssRuleOf("counter-style", [name |-> TallyName(ts[1].v), block |-> Descriptors("@counter-style")]) ELSE Absent
        [] name = N("position-try") -> IF isDashed THEN CssRuleOf("position-try", [name |-> ts[1].v, block |-> SelectSeq(Inner([ctx EXCEPT !.isBody = TRUE, !.isMain = TRUE]).main, LAMBDA d : ~d.important)]) ELSE Absent
        [] name = N("font-palette-values") -> IF isPalette THEN CssRuleOf("font-palette-values", [name |-> ts[1].v, block |-> Descriptors("@font-palette-values")]) ELSE Absent
        [] name = N("font-feature-values") -> IF prelude = <<>> THEN Absent ELSE CssRuleOf("font-feature-values", [family |-> CssRawText(prelude), values |-> CssFeatureValues(in, body[1], body[2], <<>>)])
@@ -64966,7 +65019,7 @@ CssDescriptorValue(kind, name, ts) ==
       \* A range of characters has no space within it (CSS Syntax §7.1).
       isReserved == kind = "@view-transition" /\ name = N("types") /\ Len(bare) > 1 /\ \E i \in DOMAIN bare : bare[i].t = "ident" /\ (WebLower(bare[i].v) = N("none") \/ FetchStarts(bare[i].v, N("-ua-")))
       isSpaced == name = N("unicode-range") /\ \E i \in 2..(Len(bare) - 1) : bare[i].t = "space" /\ ~CssIsChar(bare, i - 1, 44) /\ ~CssIsChar(bare, i + 1, 44)
-      isMisfit == name \in CssTagged \cup {N("font-language-override")} /\ (IF parts = Absent THEN FALSE ELSE CssIsMisfit(name, parts))
+      isMisfit == IF parts = Absent THEN FALSE ELSE IF kind = "@counter-style" THEN TallyIsMisfit(name, ts) ELSE name \in CssTagged \cup {N("font-language-override")} /\ CssIsMisfit(name, parts)
   IN IF name \notin DOMAIN table \/ CssNoSpace(ts) = <<>> \/ isSpaced \/ isReserved \/ isMisfit \/ CssHasElementCall(ts) THEN Absent ELSE IF CssHasSubstitution(ts) \/ parts = Absent THEN Absent ELSE CssText(IF name = N("font-feature-settings") THEN CssFeatures(parts) ELSE IF kind = "@page" /\ Len(parts) = 2 /\ parts[2] = CssWord(N("portrait")) THEN <<parts[1]>> ELSE parts)
 CssSourcesOf(grammar, sources) ==
   LET read == SelectSeq([i \in DOMAIN sources |-> CssAll(grammar, CssNoSpace(sources[i]))], LAMBDA one : one # Absent) IN
@@ -65678,12 +65731,17 @@ CSSFontFeatureValuesRule_get_fontFamily(s, this) == Ok(s, Str(O(s, this).slots.f
 CSSFontFeatureValuesRule_set_fontFamily(s, this, v) == Ok(SetSlots(s, this, [family |-> v.value]), Undefined)
 CSSCounterStyleRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
 CSSCounterStyleRule_set_name(s, this, v) ==
-  LET ts == CssTokensOf(v.value) IN Ok(IF Len(ts) = 1 /\ ts[1].t = "ident" /\ WebLower(ts[1].v) \notin WebStyleWide \cup {N("none"), N("decimal"), N("disc")} THEN SetSlots(s, this, [name |-> ts[1].v]) ELSE s, Undefined)
+  LET ts == CssTokensOf(v.value) IN Ok(IF Len(ts) # 1 THEN s ELSE IF ts[1].t # "ident" THEN s ELSE IF TallyMayDefine(ts[1].v) THEN SetSlots(s, this, [name |-> TallyName(ts[1].v)]) ELSE s, Undefined)
 CSSCounterStyleRule_read(s, this, name) == Ok(s, Str(CssDescribed(s, this, name)))
 CSSCounterStyleRule_write(s, this, name, v) ==
   LET value == CssDescriptorValue("@counter-style", name, CssTokensOf(v.value))
       block == O(s, this).slots.block
-  IN Ok(IF value = Absent THEN s ELSE SetSlots(s, this, [block |-> WebStylePut(block, [name |-> name, value |-> value], FALSE)]), Undefined)
+      next == WebStylePut(block, [name |-> name, value |-> value], FALSE)
+      was == TallyTable([block |-> block])
+      now == TallyTable([block |-> next])
+      \* A set descriptor can't leave a rule that defines no style, or change its algorithm (CSS Counter Styles 3 §8.2).
+      isLost == ~TallyIsSound(now) \/ TallySystem(was) # TallySystem(now)
+  IN Ok(IF value = Absent THEN s ELSE IF isLost THEN s ELSE SetSlots(s, this, [block |-> next]), Undefined)
 CssKindOf(s, this) == LET k == O(s, O(s, this).slots.rule).slots.k IN IF k = "font-face" THEN "@font-face" ELSE "@page"
 CssReadDescriptor(s, this, given) == Ok(s, Str(CssDescribed(s, O(s, this).slots.rule, CssDescriptorName(CssKindOf(s, this), given))))
 CssWriteDescriptor(s, this, given, v) ==
@@ -66236,7 +66294,7 @@ CssIsCyclic(matches, name) == LET refs == CssRefsOf(matches, name) IN refs # {} 
 CssParentOf(s, target) ==
   LET up == WebFlatParent(s, target.node)
       parent == IF up # Null /\ WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up
-  IN IF target.pseudo # <<>> THEN [target EXCEPT !.pseudo = <<>>] ELSE IF parent = Null THEN Absent ELSE IF WebIs(s, parent, "Element") THEN [node |-> parent, pseudo |-> <<>>] ELSE Absent
+  IN IF target.pseudo # <<>> THEN [target EXCEPT !.pseudo = PseudoOuter(@)] ELSE IF parent = Null THEN Absent ELSE IF WebIs(s, parent, "Element") THEN [node |-> parent, pseudo |-> <<>>] ELSE Absent
 CssRootOf(cx, s) == [node |-> WebDocumentElement(s, cx.doc), pseudo |-> <<>>]
 CssComputed(s, cx, target, given) ==
   LET name == CssPhysicalName(s, cx, target, given)
@@ -66810,6 +66868,249 @@ CSSContainerRule_get_conditions(s, this) ==
       Name(one) == IF one.name = <<>> THEN <<>> ELSE CssIdentText(one.name)
       made == WebFold(LAMBDA acc, one : LET record == WebRecord(acc.s, <<<<SV("name"), Str(Name(one))>>, <<SV("query"), Str(one.text)>>>>) IN [s |-> record.s, list |-> Append(acc.list, record.v)], [s |-> s, list |-> <<>>], list)
   IN WebKeptArray(made.s, this, "keptConditions", made.list)
+TallyMayDefine(name) == WebLower(name) \notin WebStyleWide \cup {N("default"), N("none"), N("decimal"), N("disc"), N("square"), N("circle"), N("disclosure-open"), N("disclosure-closed")}
+TallyTable(fact) == WebFold(LAMBDA acc, one : (one.name :> CssNoSpace(CssTokensOf(one.value))) @@ acc, <<>>, fact.block)
+TallyName(units) == IF WebLower(units) \in CssCounterStyleNames THEN WebLower(units) ELSE units
+TallyTokens(style, name) == IF name \in DOMAIN style THEN style[name] ELSE <<>>
+TallySystem(style) == IF N("system") \in DOMAIN style THEN WebLower(style[N("system")][1].v) ELSE N("symbolic")
+TallyIsSound(style) ==
+  LET system == TallySystem(style)
+      count == Len(TallyTokens(style, N("symbols")))
+      hasSums == N("additive-symbols") \in DOMAIN style
+  IN CASE system = N("extends") -> count = 0 /\ ~hasSums [] system = N("additive") -> hasSums [] system \in {N("alphabetic"), N("numeric")} -> count > 1 [] OTHER -> count > 0
+TallyOwn(cx, name) ==
+  LET found == SelectSeq(cx.facts, LAMBDA one : IF one.k # "counter-style" THEN FALSE ELSE one.name = name /\ TallyIsSound(TallyTable(one)))
+  IN IF found # <<>> THEN TallyTable(found[Len(found)]) ELSE IF name \in DOMAIN TallyHost THEN TallyHost[name] ELSE Absent
+TallyIsLooped(cx, name, at, seen) ==
+  LET own == TallyOwn(cx, at)
+      next == TallyName(own[N("system")][2].v)
+  IN IF own = Absent THEN FALSE ELSE IF TallySystem(own) # N("extends") THEN FALSE ELSE IF next = name THEN TRUE ELSE IF next \in seen THEN FALSE ELSE TallyIsLooped(cx, name, next, seen \cup {next})
+TallyStyle(cx, name) ==
+  LET own == TallyOwn(cx, name)
+      base == TallyStyle(cx, IF TallyIsLooped(cx, name, name, {}) THEN N("decimal") ELSE TallyName(own[N("system")][2].v))
+  IN IF own = Absent THEN TallyHost[N("decimal")] ELSE IF TallySystem(own) # N("extends") THEN own ELSE (N("system") :> TallyTokens(base, N("system"))) @@ own @@ base
+TallyStyleOf(cx, token) ==
+  LET args == CssNoSpace(token.args)
+      hasSystem == args[1].t = "ident"
+  IN IF token.t # "function" THEN TallyStyle(cx, TallyName(token.v))
+     ELSE (N("system") :> (IF hasSystem THEN <<args[1]>> ELSE CssTokensOf(N("symbolic")))) @@ (N("symbols") :> (IF hasSystem THEN Tail(args) ELSE args)) @@ (N("suffix") :> CssTokensOf(<<34, 32, 34>>))
+TallySymbol(token) == IF token.t \in {"string", "ident"} THEN token.v ELSE IF token.t = "char" THEN <<token.v>> ELSE WebStopWhere("a counter style with images")
+TallySymbols(style) == LET tokens == TallyTokens(style, N("symbols")) IN [i \in DOMAIN tokens |-> TallySymbol(tokens[i])] \o <<>>
+TallyInt(token) == LET n == StrToNum(token.raw) IN IF NumLess(NumFromInt(TallyMost), n) THEN TallyMost ELSE IF NumLess(n, NumFromInt(0 - TallyMost)) THEN 0 - TallyMost ELSE NumToInt(n)
+TallyAdd(a, b) == IF b > 0 /\ a > TallyMost - b THEN TallyMost ELSE IF b < 0 /\ a < (0 - TallyMost) - b THEN 0 - TallyMost ELSE a + b
+TallyLen(units) == Len(WebCodePoints(units))
+TallyPair(tokens) == LET at == IF tokens[1].t = "number" THEN 1 ELSE 2 IN [n |-> TallyInt(tokens[at]), text |-> TallySymbol(tokens[3 - at])]
+TallyIsRanged(style, system, n) ==
+  LET tokens == TallyTokens(style, N("range"))
+      ranges == CssCommas(tokens)
+      Holds(range) == LET bounds == TallyBounds(range) IN bounds[1] <= n /\ n <= bounds[2]
+  IN IF Len(tokens) > 1 THEN \E i \in DOMAIN ranges : Holds(ranges[i]) ELSE CASE system \in {N("alphabetic"), N("symbolic")} -> n >= 1 [] system = N("additive") -> n >= 0 [] OTHER -> TRUE
+TallyIsMisfit(name, tokens) ==
+  LET sides == CssCommas(tokens)
+      IsTurned(side) == Len(CssNoSpace(side)) = 2 /\ LET bounds == TallyBounds(side) IN bounds[1] > bounds[2]
+      Weight(side) == LET pair == CssNoSpace(side) IN TallyInt(pair[IF pair[1].t = "number" THEN 1 ELSE 2])
+  IN CASE name = N("range") -> \E i \in DOMAIN sides : IsTurned(sides[i]) [] name = N("additive-symbols") -> \E i \in 2..Len(sides) : Weight(sides[i]) >= Weight(sides[i - 1]) [] OTHER -> FALSE
+TallyDigits(n, symbols) == (IF n < Len(symbols) THEN <<>> ELSE TallyDigits(n \div Len(symbols), symbols)) \o symbols[(n % Len(symbols)) + 1]
+TallyLetters(n, symbols) == IF n = 0 THEN <<>> ELSE TallyLetters((n - 1) \div Len(symbols), symbols) \o symbols[((n - 1) % Len(symbols)) + 1]
+TallySummed(n, tokens) ==
+  LET sides == CssCommas(tokens)
+      pairs == [i \in DOMAIN sides |-> TallyPair(CssNoSpace(sides[i]))] \o <<>>
+      none == SelectSeq(pairs, LAMBDA pair : pair.n = 0)
+      Take(acc, pair) == IF acc = Absent THEN Absent ELSE IF pair.n = 0 THEN acc ELSE LET count == acc.left \div pair.n IN IF count > 60 THEN Absent ELSE [left |-> acc.left % pair.n, text |-> acc.text \o RepeatUnits(pair.text, count)]
+      done == WebFold(Take, [left |-> n, text |-> <<>>], pairs)
+  IN IF n = 0 THEN IF none = <<>> THEN Absent ELSE none[1].text ELSE IF done = Absent THEN Absent ELSE IF done.left # 0 THEN Absent ELSE done.text
+TallyChinese(n, symbols, isFormal) ==
+  LET places == <<1000, 100, 10, 1>>
+      marks == IF isFormal THEN <<<<20191>>, <<20336>>, <<25342>>, <<>>>> ELSE <<<<21315>>, <<30334>>, <<21313>>, <<>>>>
+      Put(acc, i) ==
+        LET digit == (n \div places[i]) % 10
+            isBare == ~isFormal /\ i = 3 /\ n \in 10..19
+        IN IF digit = 0 THEN [acc EXCEPT !.isZero = @ \/ acc.text # <<>>] ELSE [isZero |-> FALSE, text |-> acc.text \o (IF acc.isZero THEN symbols[1] ELSE <<>>) \o (IF isBare THEN <<>> ELSE symbols[digit + 1]) \o marks[i]]
+  IN IF n = 0 THEN symbols[1] ELSE WebFold(Put, [text |-> <<>>, isZero |-> FALSE], <<1, 2, 3, 4>>).text
+TallyEthiopic(n, i) ==
+  LET pair == n % 100
+      isOdd == i % 2 = 1
+      isBare == pair = 0 \/ (pair = 1 /\ (n < 100 \/ isOdd))
+      tens == pair \div 10
+      ones == pair % 10
+      digits == IF isBare THEN <<>> ELSE (IF tens = 0 THEN <<>> ELSE <<4977 + tens>>) \o (IF ones = 0 THEN <<>> ELSE <<4968 + ones>>)
+  IN (IF n < 100 THEN <<>> ELSE TallyEthiopic(n \div 100, i + 1)) \o digits \o (IF isOdd THEN IF pair = 0 THEN <<>> ELSE <<4987>> ELSE IF i = 0 THEN <<>> ELSE <<4988>>)
+TallyMade(style, system, n) ==
+  LET symbols == TallySymbols(style)
+      count == Len(symbols)
+      native == IF N("-native") \in DOMAIN style THEN style[N("-native")] ELSE <<>>
+      words == style[N("system")]
+      first == IF Len(words) = 2 THEN TallyInt(words[2]) ELSE 1
+      isNear == n >= first /\ (first >= 0 \/ n <= TallyMost + first)
+      times == ((n - 1) \div count) + 1
+  IN CASE native = N("ethiopic-numeric") -> IF n = 1 THEN <<4969>> ELSE TallyEthiopic(n, 0)
+       [] native = N("nko-ordinal") -> TallyDigits(n, symbols) \o (IF n % 10 = 1 THEN <<775>> ELSE <<803>>)
+       [] native # <<>> -> TallyChinese(n, symbols, native \in {N("simp-chinese-formal"), N("trad-chinese-formal")})
+       [] system = N("cyclic") -> symbols[((n - 1) % count) + 1]
+       [] system = N("fixed") -> IF ~isNear THEN Absent ELSE IF n - first < count THEN symbols[(n - first) + 1] ELSE Absent
+       [] system = N("alphabetic") -> TallyLetters(n, symbols)
+       [] system = N("numeric") -> TallyDigits(n, symbols)
+       [] system = N("additive") -> TallySummed(n, style[N("additive-symbols")])
+       [] OTHER -> IF n < 1 \/ times > 60 THEN Absent ELSE RepeatUnits(symbols[((n - 1) % count) + 1], times)
+TallyText(cx, style, n, tried) ==
+  LET system == TallySystem(style)
+      isSigned == n < 0 /\ system \in {N("symbolic"), N("alphabetic"), N("numeric"), N("additive")}
+      made == IF TallyIsRanged(style, system, n) THEN TallyMade(style, system, IF isSigned THEN 0 - n ELSE n) ELSE Absent
+      signs == TallyTokens(style, N("negative"))
+      before == IF ~isSigned THEN <<>> ELSE IF signs = <<>> THEN <<45>> ELSE TallySymbol(signs[1])
+      after == IF ~isSigned \/ Len(signs) < 2 THEN <<>> ELSE TallySymbol(signs[2])
+      pads == TallyTokens(style, N("pad"))
+      pad == IF pads = <<>> THEN [n |-> 0, text |-> <<>>] ELSE TallyPair(pads)
+      missing == IF made = Absent THEN 0 ELSE LayoutMax(pad.n - TallyLen(before \o made \o after), 0)
+      next == LET words == TallyTokens(style, N("fallback")) IN IF words = <<>> THEN N("decimal") ELSE TallyName(words[1].v)
+  IN IF made = Absent \/ missing > 60 THEN IF next \in tried THEN TallyText(cx, TallyHost[N("decimal")], n, tried) ELSE TallyText(cx, TallyStyle(cx, next), n, tried \cup {next})
+     ELSE before \o RepeatUnits(pad.text, missing) \o made \o after
+TallyMarker(cx, token, n) ==
+  LET style == TallyStyleOf(cx, token)
+      Of(name, usual) == LET words == TallyTokens(style, name) IN IF words = <<>> THEN usual ELSE TallySymbol(words[1])
+  IN IF token.t = "string" THEN token.v ELSE IF token.t = "ident" /\ token.v = N("none") THEN <<>> ELSE Of(N("prefix"), <<>>) \o TallyText(cx, style, n, {}) \o Of(N("suffix"), N(". "))
+TallyRead(text, usual) ==
+  LET Add(acc, token) ==
+        CASE token.t = "number" -> [acc EXCEPT ![Len(acc)].n = TallyInt(token)]
+          [] token.t = "function" -> Append(acc, [name |-> CssNoSpace(token.args)[1].v, isReversed |-> TRUE, n |-> Absent])
+          [] OTHER -> Append(acc, [name |-> token.v, isReversed |-> FALSE, n |-> usual])
+  IN IF text = N("none") THEN <<>> ELSE WebFold(Add, <<>>, CssNoSpace(CssTokensOf(text)))
+TallyGiven(g, target, name, usual) ==
+  LET matches == g.cx.known[target].matches
+      isDeclared == \E i \in DOMAIN matches : \E k \in DOMAIN matches[i].block : matches[i].block[k].name = name
+  IN IF isDeclared \/ name \in MotionNamesOn(g.cx, target) THEN TallyRead(CssComputed(g.s, g.cx, target, name), usual) ELSE <<>>
+TallyAt(set, name) == LET at == {i \in DOMAIN set : set[i].name = name} IN IF at = {} THEN 0 ELSE CHOOSE i \in at : \A j \in at : j <= i
+TallyStart(set, one) ==
+  LET at == TallyAt(set, one.name)
+      isPast == IF at = 0 THEN FALSE ELSE set[at].home = one.home
+  IN Append(IF isPast THEN SubSeq(set, 1, at - 1) \o SubSeq(set, at + 1, Len(set)) ELSE set, one)
+TallyNoted(sums, one, change, isSet, isBeside) ==
+  LET key == <<one.name, one.maker>>
+      was == IF key \in DOMAIN sums THEN sums[key] ELSE [n |-> 0, last |-> 0, isDone |-> FALSE]
+      next == IF isSet THEN [was EXCEPT !.n = TallyAdd(@, change), !.isDone = TRUE] ELSE [was EXCEPT !.n = IF isBeside THEN @ ELSE TallyAdd(@, 0 - change), !.last = IF change = 0 THEN @ ELSE 0 - change]
+  IN IF ~one.isReversed \/ one.value # Absent \/ was.isDone THEN sums ELSE (key :> next) @@ sums
+TallyEnter(g, acc, target, place, isIdle) ==
+  LET v == g.cx.known[target].used
+      known == SelectSeq(acc.last, LAMBDA one : \E i \in DOMAIN place.source : place.source[i].name = one.name /\ place.source[i].maker = one.maker)
+      New(name, isReversed, n) == [name |-> name, maker |-> target, home |-> place.home, isReversed |-> isReversed, value |-> n, wall |-> place.wall]
+      Began(item) == IF item.n # Absent \/ acc.starts = Absent THEN item.n ELSE LET key == <<item.name, target>> IN IF key \in DOMAIN acc.starts THEN acc.starts[key] ELSE 0
+      resets == TallyGiven(g, target, N("counter-reset"), 0)
+      reset == WebFold(LAMBDA set, item : TallyStart(set, New(item.name, item.isReversed, Began(item))), known, resets)
+      sets == TallyGiven(g, target, N("counter-set"), 0)
+      raises == TallyGiven(g, target, N("counter-increment"), 1)
+      listed == TallyAt(reset, N("list-item"))
+      implied == IF v[N("display")] \notin LayoutListForms \/ \E i \in DOMAIN raises : raises[i].name = N("list-item") THEN <<>>
+                 ELSE <<[name |-> N("list-item"), n |-> IF listed = 0 THEN 1 ELSE IF reset[listed].isReversed THEN -1 ELSE 1]>>
+      Change(st, item, isSet) ==
+        LET found == TallyAt(st.set, item.name)
+            isHere == IF found = 0 THEN FALSE ELSE st.set[found].wall = place.wall
+            set == IF isHere THEN st.set ELSE TallyStart(st.set, New(item.name, FALSE, 0))
+            at == TallyAt(set, item.name)
+            value == IF set[at].value = Absent THEN Absent ELSE IF isSet THEN item.n ELSE TallyAdd(set[at].value, item.n)
+        IN [set |-> [set EXCEPT ![at].value = value], sums |-> TallyNoted(st.sums, set[at], item.n, isSet, \E i \in DOMAIN sets : sets[i].name = item.name)]
+      raised == WebFold(LAMBDA st, item : Change(st, item, FALSE), [set |-> reset, sums |-> acc.sums], raises \o implied)
+      done == WebFold(LAMBDA st, item : Change(st, item, TRUE), raised, sets)
+      isOpen == acc.starts = Absent /\ \E i \in DOMAIN resets : resets[i].n = Absent
+  IN IF isIdle THEN [acc EXCEPT !.last = known, !.made = (target :> [counters |-> known, pieces |-> <<>>]) @@ @]
+     ELSE [acc EXCEPT !.last = done.set, !.sums = done.sums, !.isOpen = @ \/ isOpen, !.made = (target :> [counters |-> done.set, pieces |-> <<>>]) @@ @]
+TallyQuotes(g, target) ==
+  LET text == CssComputed(g.s, g.cx, target, N("quotes"))
+      tokens == CssNoSpace(CssTokensOf(text))
+  IN IF text = N("auto") THEN <<<<8220>>, <<8221>>, <<8216>>, <<8217>>>> ELSE IF text = N("none") THEN <<>> ELSE [i \in DOMAIN tokens |-> tokens[i].v] \o <<>>
+TallyContent(g, target, counters, depth) ==
+  LET tokens == CssNoSpace(CssTokensOf(g.cx.known[target].used[N("content")]))
+      slash == {i \in DOMAIN tokens : CssIsChar(tokens, i, 47)}
+      shown == IF slash = {} THEN tokens ELSE SubSeq(tokens, 1, (CHOOSE i \in slash : \A j \in slash : i <= j) - 1)
+      quotes == TallyQuotes(g, target)
+      Mark(level, isClose) == IF quotes = <<>> THEN <<>> ELSE quotes[2 * LayoutMin(level + 1, Len(quotes) \div 2) - (IF isClose THEN 0 ELSE 1)]
+      Text(acc, units) == [acc EXCEPT !.pieces = Append(@, [k |-> "text", units |-> units])]
+      Counted(acc, token) ==
+        LET args == CssCommas(token.args)
+            name == CssNoSpace(args[1])[1].v
+            isAll == WebLower(token.v) = N("counters")
+            set == IF TallyAt(acc.counters, name) # 0 THEN acc.counters ELSE Append(acc.counters, [name |-> name, maker |-> target, home |-> CssParentOf(g.s, target), isReversed |-> FALSE, value |-> 0, wall |-> Null])
+            rest == IF isAll THEN SubSeq(args, 3, Len(args)) ELSE Tail(args)
+            style == IF rest = <<>> THEN TallyHost[N("decimal")] ELSE TallyStyleOf(g.cx, CssNoSpace(rest[1])[1])
+            Of(one) == TallyText(g.cx, style, LayoutOr(one.value, 0), {})
+            all == SelectSeq(set, LAMBDA one : one.name = name)
+        IN Text([acc EXCEPT !.counters = set], IF isAll THEN SvgJoin([i \in DOMAIN all |-> Of(all[i])] \o <<>>, CssNoSpace(args[2])[1].v) ELSE Of(all[Len(all)]))
+      Put(acc, token) ==
+        LET word == IF token.t \in {"ident", "function"} THEN WebLower(token.v) ELSE <<>>
+            url == CssUrlPart(token)
+        IN CASE token.t = "string" -> Text(acc, token.v)
+             [] token.t = "ident" /\ word \in {N("open-quote"), N("no-open-quote")} -> [(IF word = N("open-quote") THEN Text(acc, Mark(acc.depth, FALSE)) ELSE acc) EXCEPT !.depth = @ + 1]
+             [] token.t = "ident" /\ word \in {N("close-quote"), N("no-close-quote")} -> IF acc.depth = 0 THEN acc ELSE [(IF word = N("close-quote") THEN Text(acc, Mark(acc.depth - 1, TRUE)) ELSE acc) EXCEPT !.depth = @ - 1]
+             [] token.t = "function" /\ word \in {N("counter"), N("counters")} -> Counted(acc, token)
+             [] token.t = "function" /\ word = N("attr") -> Text(acc, WebAttrOr(g.s, target.node, CssRawText(CssTrim(token.args)), <<>>))
+             [] token.t \in {"url", "function"} -> IF url = Absent THEN WebStopWhere("a page whose generated content isn't text or a file's image") ELSE [acc EXCEPT !.pieces = Append(@, [k |-> "image", url |-> url.v])]
+             [] OTHER -> acc
+  IN WebFold(Put, [pieces |-> <<>>, depth |-> depth, counters |-> counters], shown)
+TallyMarkOf(target) == [target EXCEPT !.pseudo = @ \o N("::marker")]
+TallyMarked(g, acc, target) ==
+  LET mark == TallyMarkOf(target)
+      v == g.cx.known[target].used
+      set == acc.made[target].counters
+      at == TallyAt(set, N("list-item"))
+      content == TallyContent(g, mark, set, acc.depth)
+      image == IF v[N("list-style-image")] = N("none") THEN Absent ELSE CssUrlPart(CssNoSpace(CssTokensOf(v[N("list-style-image")]))[1])
+      hasImage == IF image = Absent THEN FALSE ELSE TallySize(g, image.v) # Absent
+      text == TallyMarker(g.cx, CssNoSpace(CssTokensOf(v[N("list-style-type")]))[1], LayoutOr(set[at].value, 0))
+      Of(pieces) == (mark :> [counters |-> set, pieces |-> pieces]) @@ acc.made
+      word == g.cx.known[mark].used[N("content")]
+  IN IF v[N("display")] \notin LayoutListForms \/ mark \notin DOMAIN g.cx.known THEN acc ELSE IF word = N("none") THEN [acc EXCEPT !.made = Of(<<>>)]
+     ELSE IF word # N("normal") THEN [acc EXCEPT !.made = Of(content.pieces), !.depth = content.depth]
+     ELSE [acc EXCEPT !.made = Of(IF hasImage THEN <<[k |-> "image", url |-> image.v], [k |-> "text", units |-> <<32>>]>> ELSE IF text = <<>> THEN <<>> ELSE <<[k |-> "text", units |-> text]>>)]
+TallyGenerated(g, acc, target, place) ==
+  LET v == g.cx.known[target].used
+      entered == TallyEnter(g, acc, target, place, FALSE)
+      content == TallyContent(g, target, entered.last, entered.depth)
+      put == [entered EXCEPT !.last = content.counters, !.depth = content.depth, !.made = (target :> [counters |-> content.counters, pieces |-> content.pieces]) @@ @]
+  IN IF target \notin DOMAIN g.cx.known THEN acc ELSE IF v[N("content")] \in {N("none"), N("normal")} \/ v[N("display")] = N("none") THEN acc ELSE TallyMarked(g, put, target)
+TallyWalk(g, acc, node, place) ==
+  LET target == [node |-> node, pseudo |-> <<>>]
+      v == g.cx.known[target].used
+      isIdle == v[N("display")] = N("contents")
+      entered == TallyEnter(g, acc, target, place, isIdle)
+      isWalled == ~isIdle /\ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("style"), N("strict"), N("content")} # {}
+      begun == [home |-> target, source |-> entered.last, wall |-> IF isWalled THEN node ELSE place.wall]
+      After(st, one) == IF one \in DOMAIN st.made THEN st.made[one].counters ELSE <<>>
+      Next(at, st, one) == IF one \in DOMAIN st.made THEN [at EXCEPT !.source = After(st, one)] ELSE at
+      before == [target EXCEPT !.pseudo = N("::before")]
+      led == TallyGenerated(g, TallyMarked(g, entered, target), before, begun)
+      Kid(st, kid) == LET next == TallyWalk(g, st.acc, kid, st.at) IN [acc |-> next, at |-> Next(st.at, next, [node |-> kid, pseudo |-> <<>>])]
+      filled == WebFold(Kid, [acc |-> led, at |-> Next(begun, led, before)], SelectSeq(LayoutKids(g.s, node), LAMBDA kid : WebIs(g.s, kid, "Element")))
+      done == TallyGenerated(g, filled.acc, [target EXCEPT !.pseudo = N("::after")], filled.at)
+  IN IF target \notin DOMAIN g.cx.known THEN acc ELSE IF v[N("display")] = N("none") THEN acc ELSE IF isWalled THEN [done EXCEPT !.last = entered.last, !.depth = entered.depth] ELSE done
+TallyAsks(v) == v[N("display")] \in LayoutListForms \/ (v[N("content")] \notin {N("none"), N("normal")} /\ (FetchFind(v[N("content")], N("counter"), 1) # 0 \/ FetchFind(v[N("content")], N("quote"), 1) # 0))
+TallyAll(g) ==
+  LET Walk(starts) == TallyWalk(g, [last |-> <<>>, depth |-> 0, sums |-> <<>>, isOpen |-> FALSE, starts |-> starts, made |-> <<>>], g.root, [home |-> Absent, source |-> <<>>, wall |-> Null])
+      first == Walk(Absent)
+  IN IF ~\E target \in DOMAIN g.cx.known : TallyAsks(g.cx.known[target].used) THEN <<>>
+     ELSE IF first.isOpen THEN Walk([key \in DOMAIN first.sums |-> TallyAdd(first.sums[key].n, first.sums[key].last)]).made ELSE first.made
+TallySize(g, url) ==
+  LET pictures == WebPageAt(g.s, WebPageOf(g.s, g.cx.doc)).pictures
+      parsed == WebParseUrl(url, WebBaseUrl(g.s, g.cx.doc))
+      key == WebWriteUrl(parsed.url)
+      data == ImageData(g.s, ImageParted(pictures[key].r))
+  IN IF ~parsed.ok THEN Absent ELSE IF key \notin DOMAIN pictures THEN Absent ELSE IF data = Absent THEN Absent ELSE ImageSizeOf(data, OneNum)
+TallyBoxes(g, node, v, pieces) ==
+  LET Join(acc, piece) == IF piece.k = "image" \/ acc = <<>> THEN Append(acc, piece) ELSE IF acc[Len(acc)].k = "image" THEN Append(acc, piece) ELSE [acc EXCEPT ![Len(acc)].units = @ \o piece.units]
+      Side(n) == LayoutUnits(NumMul(n, v[N("-zoom")]))
+      Of(piece) ==
+        LET size == TallySize(g, piece.url) IN
+        IF piece.k = "text" THEN IF piece.units = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> node, v |-> v, units |-> piece.units]>>
+        ELSE IF size = Absent THEN <<>>
+        ELSE <<[k |-> "atom", node |-> Null, v |-> (N("display") :> N("inline-block")) @@ LayoutBare @@ v, kids |-> <<>>, flow |-> "flow", display |-> N("inline-block"), held |-> <<Side(size.width), Side(size.height)>>]>>
+  IN ConcatMap(WebFold(Join, <<>>, pieces), Of)
+TallyIsInside(v) == v[N("list-style-position")] = N("inside") \/ v[N("display")] = N("inline list-item")
+TallyMark(g, node) ==
+  LET mark == TallyMarkOf(LayoutTarget(node))
+      made == LayoutPseudo(LayoutElement(node), mark.pseudo)
+      v == LayoutValues(g, made)
+      kids == TallyBoxes(g, made, v, g.tallies[mark].pieces)
+  IN IF mark \notin DOMAIN g.tallies THEN <<>> ELSE IF g.tallies[mark].pieces = <<>> THEN <<>>
+     ELSE IF TallyIsInside(LayoutValues(g, node)) THEN <<[k |-> "inline", node |-> made, v |-> v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE]>>
+     ELSE <<[k |-> "atom", node |-> made, v |-> v, kids |-> kids, flow |-> "flow", display |-> N("inline-block")]>>
 CssIsCall(token) == token.t = "function" /\ (IF token.t = "function" THEN WebIsCustomStyle(token.v) ELSE FALSE)
 CssIsWellCall(args) ==
   LET parts == CssSplit(args, 1, 1, <<>>)
@@ -67127,6 +67428,7 @@ PseudoLast(pseudo) ==
   LET words == WebSplitOn(pseudo, 58)
       at == {i \in 2..Len(words) : words[i - 1] = <<>> /\ words[i] # <<>>}
   IN IF at = {} THEN <<>> ELSE words[CHOOSE i \in at : \A j \in at : j <= i]
+PseudoOuter(pseudo) == LET at == {i \in 3..(Len(pseudo) - 1) : pseudo[i] = 58 /\ pseudo[i + 1] = 58} IN IF at = {} THEN <<>> ELSE SubSeq(pseudo, 1, (CHOOSE i \in at : \A j \in at : j <= i) - 1)
 PseudoIsHighlight(target) == target.pseudo # <<>> /\ (LET last == PseudoLast(target.pseudo) IN \E one \in CssHighlights : last = one \/ FetchStarts(last, Append(one, 40)))
 PseudoPrefixed(prefixes) == {name \in DOMAIN WebStyles : WebStyles[name].longhands = <<>> /\ \E prefix \in prefixes : FetchStarts(name, prefix)}
 PseudoIsBarred(target, name) ==
@@ -67143,19 +67445,19 @@ PseudoAllowed(target, matches) ==
 PseudoIsPassed(target, name) == IF target.pseudo = <<>> \/ name \notin PseudoHighlightNames THEN FALSE ELSE PseudoIsHighlight(target)
 PseudoHeir(s, target, name) ==
   LET own == CssParentOf(s, target) IN
-  IF ~PseudoIsPassed(target, name) THEN own ELSE LET up == CssParentOf(s, own) IN IF up = Absent THEN Absent ELSE [up EXCEPT !.pseudo = target.pseudo]
+  IF ~PseudoIsPassed(target, name) THEN own ELSE LET up == CssParentOf(s, [own EXCEPT !.pseudo = <<>>]) IN IF up = Absent THEN Absent ELSE [up EXCEPT !.pseudo = target.pseudo]
 PseudoInk(s, cx, target) ==
   LET Of(one) == CssComputed(s, cx, one, N("color")) IN
   IF ~PseudoIsPassed(target, N("color")) THEN CssColorOfText(Of(target), CssAbsolute)
   ELSE CssColorOfText(Of(target), (CssChannelKey(N("currentcolor")) :> CssColorOfText(Of(CssParentOf(s, target)), CssAbsolute)) @@ CssAbsolute)
 PseudoDisplay(s, cx, target) ==
   LET last == PseudoLast(target.pseudo)
-      owner == [target EXCEPT !.pseudo = <<>>]
+      owner == [target EXCEPT !.pseudo = PseudoOuter(@)]
       isInside == CssComputed(s, cx, owner, N("list-style-position")) = N("inside") \/ CssComputed(s, cx, owner, N("display")) = N("inline list-item")
   IN IF target.pseudo = <<>> THEN Absent ELSE
      CASE last = N("first-line") -> N("inline")
        [] last = N("first-letter") -> IF CssSpecifiedWord(s, cx, target, N("float")) = N("none") THEN N("inline") ELSE N("block")
-       [] target.pseudo = N("::marker") -> IF isInside THEN N("inline") ELSE N("block")
+       [] last = N("marker") -> IF isInside THEN N("inline") ELSE N("block")
        [] OTHER -> Absent
 TypedUnitType(unit) ==
   LET lower == WebLower(unit)
@@ -68057,6 +68359,11 @@ CssHtmlHints(s, node) ==
             isZero == size # Absent /\ \A i \in DOMAIN size : size[i] \notin 49..57
         IN IF size = Absent \/ (isNonzero /\ isZero) THEN <<>> ELSE [i \in DOMAIN properties |-> [name |-> properties[i], value |-> WebStyleValue(N("width"), CssTokensOf(size))[1].value]]
       Whole(name) == LET n == IF Text(name) = Absent THEN Absent ELSE WebParseInteger(Text(name)) IN IF n = Absent THEN Absent ELSE IF n.k # "int" THEN Absent ELSE IF n.i < 0 THEN Absent ELSE n.i
+      Digits(n) == NumToString(NumFromInt(n))
+      isReversed == Text(N("reversed")) # Absent
+      ordinal == LET text == Text(IF local = N("li") THEN N("value") ELSE N("start"))
+                     n == IF text = Absent THEN Absent ELSE WebParseInteger(text)
+                 IN IF n = Absent THEN Absent ELSE IF n.k # "int" THEN Absent ELSE n.i
       Pixels(n) == NumToString(NumFromInt(n)) \o N("px")
       Pixel(name, properties) == LET n == Whole(name) IN IF n = Absent THEN <<>> ELSE [i \in DOMAIN properties |-> [name |-> properties[i], value |-> Pixels(n)]]
       \* A body's margin comes from the first of its attributes and its frame's that is there.
@@ -68104,6 +68411,9 @@ CssHtmlHints(s, node) ==
           [] local \in CssEmbedded \/ isImage -> Box \o (IF local = N("iframe") THEN <<>> ELSE Space) \o (IF local \in {N("img"), N("object")} \/ isImage THEN Bordered ELSE <<>>) \o (IF local = N("img") \/ isImage THEN Ratio ELSE <<>>)
                                                  \o (IF local = N("iframe") /\ frameless THEN Each(CssEdges(N("width")), N("0px")) ELSE <<>>)
           [] local = N("video") -> Box \o Ratio
+          [] local = N("li") -> IF ordinal = Absent THEN <<>> ELSE Each(<<N("counter-set")>>, N("list-item ") \o Digits(ordinal))
+          [] local = N("ol") -> IF isReversed THEN Each(<<N("counter-reset")>>, N("reversed(list-item)") \o (IF ordinal = Absent THEN <<>> ELSE <<32>> \o Digits(ordinal + 1)))
+                                ELSE IF ordinal = Absent THEN <<>> ELSE Each(<<N("counter-reset")>>, N("list-item ") \o Digits(ordinal - 1))
           [] local = N("canvas") -> Ratio
           [] local = N("marquee") -> Box \o Space \o Color(N("bgcolor"), <<N("background-color")>>)
           [] local = N("textarea") -> IF Text(N("wrap")) # Absent /\ WebLower(WebAttrOr(s, node, N("wrap"), <<>>)) = N("off") THEN CssEachLonghand(N("white-space"), <<>>) ELSE <<>>
@@ -69235,7 +69545,7 @@ LayoutIsTop(s, node) ==
   ELSE LET doc == O(s, node).slots.doc IN node \in Range(WebTopLayer(s, doc)) /\ node # WebDocumentElement(s, doc)
 LayoutUp(s, node) == IF LayoutIsTop(s, node) THEN Null ELSE IF node.type = "pseudo" THEN node.of ELSE WebFlatParent(s, node)
 LayoutUps(s, node) ==
-  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF node.name = N("::marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, node.of) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, WebFlatParent(s, node))
+  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF PseudoLast(node.name) = N("marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, node.of) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, WebFlatParent(s, node))
 LayoutKids(s, node) ==
   LET shadow == IF WebIs(s, node, "Element") THEN WebShadowOf(s, node) ELSE Null
       taken == IF WebIs(s, node, "Element") /\ WebIsSlot(s, node) THEN WebSlotNodes(s, node) ELSE <<>>
@@ -69251,10 +69561,11 @@ LayoutStyles(s, cx, node) ==
       own == LayoutKnown(s, cx, target)
       isShown == own.known[target].values[N("display")] # N("none")
       kids == SelectSeq(LayoutKids(s, node), LAMBDA kid : WebIs(s, kid, "Element"))
+      Listed(acc, one) == IF acc.known[one].used[N("display")] \in LayoutListForms THEN LayoutKnown(s, acc, TallyMarkOf(one)) ELSE acc
       Marked(acc, name) ==
         LET one == [node |-> node, pseudo |-> name] IN
-        IF (name \notin acc.pseudos /\ ~WebIsHtml(s, node, {N("q")})) THEN acc ELSE IF CssMatchesFor(s, acc, one) = <<>> THEN acc ELSE LayoutKnown(s, acc, one)
-      backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE own
+        IF (name \notin acc.pseudos /\ ~WebIsHtml(s, node, {N("q")})) THEN acc ELSE IF CssMatchesFor(s, acc, one) = <<>> THEN acc ELSE Listed(LayoutKnown(s, acc, one), one)
+      backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE Listed(own, target)
       begun == Marked(backed, N("::before"))
       done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), begun, kids)
       \* What is in a container waits for its size.
@@ -69768,21 +70079,14 @@ LayoutGenerated(g, node, name) ==
   LET target == [node |-> node, pseudo |-> name]
       made == LayoutPseudo(node, name)
       v == LayoutValues(g, made)
-      Text(token) ==
-        CASE token.t = "string" -> token.v
-          [] token.t = "ident" /\ token.v \in {N("open-quote"), N("close-quote")} -> <<IF token.v = N("open-quote") THEN 8220 ELSE 8221>>
-          [] token.t = "function" /\ token.v = N("attr") -> WebAttrOr(g.s, node, CssRawText(CssTrim(token.args)), <<>>)
-          [] token.t = "url" \/ token.t = "function" -> WebStopWhere("a page whose generated content isn't text")
-          [] OTHER -> <<>>
-      units == ConcatMap(CssTokensOf(v[N("content")]), Text)
+      pieces == IF target \in DOMAIN g.tallies THEN g.tallies[target].pieces ELSE TallyContent(g, target, <<>>, 0).pieces
   IN IF target \notin DOMAIN g.cx.known THEN <<>> ELSE IF v[N("content")] \in {N("none"), N("normal")} THEN <<>>
-     ELSE LayoutBoxesOf(g, made, v, LayoutValues(g, node)[N("writing-mode")], IF units = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> made, v |-> v, units |-> units]>>)
-LayoutIsListed(v) == v[N("display")] \in LayoutListForms /\ (v[N("list-style-type")] # N("none") \/ v[N("list-style-image")] # N("none"))
+     ELSE LayoutBoxesOf(g, made, v, LayoutValues(g, node)[N("writing-mode")], (IF TallyIsInside(v) THEN TallyMark(g, made) ELSE <<>>) \o TallyBoxes(g, made, v, pieces))
 LayoutIsUnsummed(s, node) == IF WebIsHtml(s, node, {N("details")}) THEN WebHtmlFrom(s, O(s, node).slots.first, {N("summary")}) = Null ELSE FALSE
 LayoutBoxes(g, node, up) ==
   LET v == LayoutValues(g, node)
       text == O(g.s, node).slots.data
-      marker == IF LayoutIsListed(v) /\ (v[N("list-style-position")] = N("inside") \/ v[N("display")] = N("inline list-item")) THEN <<[k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, units |-> <<8226, 32>>]>> ELSE <<>>
+      marker == IF TallyIsInside(v) THEN TallyMark(g, node) ELSE <<>>
       isFolding == IF WebIsHtml(g.s, node, {N("details")}) THEN WebShadowOf(g.s, node) = Null ELSE FALSE
       Boxes(kid) == IF kid \in g.tops THEN <<>> ELSE LayoutBoxes(g, kid, v)
       raw == IF node \in g.cx.open THEN <<>> ELSE marker \o LayoutGenerated(g, node, N("::before")) \o (IF isFolding THEN LayoutFolded(g, node, v, Boxes) ELSE IF ImageIsText(g.s, node) THEN <<[k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, units |-> WebAttrOf(g.s, node, N("alt"))]>> ELSE ConcatMap(LayoutKids(g.s, node), Boxes)) \o LayoutGenerated(g, node, N("::after"))
@@ -69804,7 +70108,8 @@ LayoutBoxesOf(g, node, given, space, raw) ==
         IF box.k = "part" /\ display = N("table-cell") THEN [box EXCEPT !.v = ModeValues(way, v), !.kids = <<ModeSeen([k |-> "block", node |-> Null, v |-> LayoutBare @@ v, kids |-> box.kids, flow |-> "flow", display |-> N("anonymous")], way)>>]
         ELSE IF box.k \in {"block", "atom", "part"} THEN ModeSeen(box, way) ELSE box
       flow == LayoutFlow(v)
-      Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(kids, v), flow |-> flow, display |-> display]
+      marker == IF display \notin LayoutListForms \/ TallyIsInside(v) THEN <<>> ELSE LET mark == TallyMark(g, node) IN IF mark = <<>> THEN <<>> ELSE [mark |-> mark[1]]
+      Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(kids, v), flow |-> flow, display |-> display] @@ marker
       Part(inside) == <<[Made("part") EXCEPT !.kids = inside]>>
       boxes == LayoutPlainBoxes(g, node, v, held, kids, isElement, isEmbedded, Made, Part)
   IN IF display = N("none") THEN <<>> ELSE IF mode = space \/ display = N("contents") THEN boxes ELSE [i \in DOMAIN boxes |-> Seen(boxes[i])] \o <<>>
@@ -69813,7 +70118,7 @@ LayoutHeldSize(box, axis) ==
   LET words == Range(WebSplit(box.v[N("contain")] \o <<32>> \o box.v[N("container-type")], 1, 1, <<>>))
       isHeld == words \cap {N("size"), N("strict")} # {} \/ (axis = 1 /\ N("inline-size") \in words)
       given == WebSplit(box.v[IF axis = 1 THEN N("contain-intrinsic-width") ELSE N("contain-intrinsic-height")], 1, 1, <<>>)
-  IN IF box.k \notin {"block", "atom"} \/ LayoutIsTable(box) THEN Absent ELSE IF box.node = Null THEN Absent ELSE IF ~isHeld THEN Absent ELSE LayoutOr(LayoutLength(N("left"), given[Len(given)], Absent), 0)
+  IN IF "held" \in DOMAIN box THEN box.held[axis] ELSE IF box.k \notin {"block", "atom"} \/ LayoutIsTable(box) THEN Absent ELSE IF box.node = Null THEN Absent ELSE IF ~isHeld THEN Absent ELSE LayoutOr(LayoutLength(N("left"), given[Len(given)], Absent), 0)
 LayoutIsApart(box) ==
   IF box.node = Null \/ box.k \notin {"block", "atom"} THEN FALSE
   ELSE Range(WebSplit(box.v[N("contain")] \o <<32>> \o box.v[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("inline-size"), N("strict"), N("content"), N("layout"), N("paint")} # {}
@@ -69857,7 +70162,7 @@ LayoutIsHollow(g, box, base) ==
       flowing == SelectSeq(box.kids, LAMBDA kid : ~LayoutIsLoose(kid))
       hasNoSize == box.node = Null \/ (AspectOf(box) = Absent /\ N("height") \notin DOMAIN box.v[N("-calcs")] /\ LayoutOr(LayoutLength(N("height"), box.v[N("height")], Absent), 0) = 0 /\ LayoutOr(LayoutLength(N("min-height"), box.v[N("min-height")], Absent), 0) = 0
                                        /\ LayoutInset(edges, 1) = 0 /\ LayoutInset(edges, 3) = 0)
-  IN LayoutIsOpenBox(g, box) /\ box.node # g.root /\ hasNoSize /\ \A i \in DOMAIN flowing : IF LayoutIsBlock(flowing[i]) THEN LayoutIsHollow(g, flowing[i], base) ELSE ~LayoutIsSolid(flowing[i], base)
+  IN LayoutIsOpenBox(g, box) /\ box.node # g.root /\ "mark" \notin DOMAIN box /\ hasNoSize /\ \A i \in DOMAIN flowing : IF LayoutIsBlock(flowing[i]) THEN LayoutIsHollow(g, flowing[i], base) ELSE ~LayoutIsSolid(flowing[i], base)
 LayoutLead(g, box, base) ==
   LET edges == LayoutEdges(box.v, base)
       own == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[1], 0))
@@ -70009,7 +70314,10 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       poured == IF legend = 0 THEN filled ELSE LayoutTitled(box, filled, titled, box.kids[legend], left, y + LayoutMax(plain.border[1] - titled.h, 0) \div 2, w)
       floor == IF isRoot THEN WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), poured.bottom + LayoutCollapsed(poured.trail), poured.floats) ELSE poured.bottom
       isShut == isRoot \/ h # Absent \/ LayoutInset(edges, 3) # 0
-      natural == (IF isShut /\ ~isRoot THEN poured.bottom + LayoutCollapsed(poured.trail) ELSE floor) - top
+      hasMark == "mark" \in DOMAIN box
+      marked == LayoutAlone(g, box.mark, w, Absent)
+      \* A marker beside no line takes the place of one.
+      natural == LayoutMax((IF isShut /\ ~isRoot THEN poured.bottom + LayoutCollapsed(poured.trail) ELSE floor) - top, IF ~hasMark THEN 0 - LayoutLimit ELSE IF poured.first = Absent THEN marked.h ELSE 0 - LayoutLimit)
       height == IF h # Absent THEN h ELSE LayoutClampTall(box.v, LayoutCalced(box.v, N("height"), LayoutMax(natural, LayoutOr(fill, 0)), Absent, sides), LayoutMax(natural, 0), Absent, sides)
       packed == LayoutPacked(box)
       over == height - LayoutMax(natural, 0)
@@ -70047,9 +70355,7 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       ranged == LayoutRange(reach, bounds, isLeftward, isUpward)
       spare == IF drop >= 0 THEN ranged ELSE [ranged EXCEPT ![2] = LayoutMin(@, drop)]
       ported == LayoutPorted(g, box, content, bounds, reach, spare, edges)
-      font == LayoutFont(box.v)
-      marker == IF LayoutIsListed(box.v) /\ box.v[N("list-style-position")] = N("outside") /\ (IF box.node.type = "pseudo" THEN FALSE ELSE box.display \in LayoutListForms)
-                THEN <<[LayoutBorderBox(box.node, IF box.v[N("direction")] = N("rtl") THEN px + pw + font.size \div 2 ELSE px - (font.size * 3) \div 2, top + drop, font.size, font.line) EXCEPT !.k = "marker"]>> ELSE <<>>
+      marker == IF ~hasMark THEN <<>> ELSE LayoutShift(marked.frags, IF box.v[N("direction")] = N("rtl") THEN px + pw + edges.border[2] ELSE x - marked.w, IF inner.first = Absent THEN top + drop ELSE inner.first - LayoutOr(marked.base, marked.h))
       own == IF box.node = Null THEN <<>> ELSE <<[LayoutFrame(box.node, box.v, x, y, pw + edges.border[2] + edges.border[4], height + sides, edges) EXCEPT !.after = <<LayoutOr(edges.margin[2], 0), LayoutOr(edges.margin[3], 0)>>, !.border = plain.border,
                !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]]) @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])>> \o marker
       margin == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[3], 0))
@@ -70646,7 +70952,8 @@ LayoutSized(s, doc, sizes) ==
       spread == {root} \cup (IF ~isBodied THEN {} ELSE IF top[N("overflow-x")] = N("visible") THEN {body} ELSE {})
       IsTopped(node) == LayoutIsTop(ready.s, node) /\ [node |-> node, pseudo |-> <<>>] \in DOMAIN cx.known
       tops == SelectSeq(WebTopLayer(ready.s, doc), IsTopped)
-      g == [s |-> ready.s, cx |-> cx, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), tops |-> Range(tops), mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]
+      bare == [s |-> ready.s, cx |-> cx, root |-> root, view |-> view, spread |-> spread, turners |-> LayoutTurners(ready.s, cx), tops |-> Range(tops), mode |-> N("horizontal-tb"), port |-> view[2], across |-> view[2], quirks |-> WebMode(ready.s, doc), body |-> body, tall |-> IF WebMode(ready.s, doc) = "quirks" THEN view[2] ELSE Absent]
+      g == [tallies |-> TallyAll(bare)] @@ bare
       mode == top[N("writing-mode")]
       way == ModeOut(mode)
       port == ModeSize(way, <<LayoutUnits(cx.icb[1]), LayoutUnits(cx.icb[2])>>)
@@ -75037,18 +75344,20 @@ UserMayPan(s, i, isKept) ==
       isPan == Len(down) = 1 /\ side \in pointer.pans
       isZoom == Len(down) > 1 /\ \A k \in Range(down) : N("pinch-zoom") \in pointers[k].pans
       Take(acc, k) == SetPointer(UserCancel(acc, k), k, [pan |-> "pan"])
-      \* The pan starts where the finger leaves the slop on its way, and goes along both axes.
+      \* The pan starts where the finger leaves the slop on its way. It stays on the axis that the finger mostly went along, if there's one.
       far == IF isWide THEN NumAbs(dx) ELSE NumAbs(dy)
+      along == IF isWide THEN {N("pan-left"), N("pan-right")} ELSE {N("pan-up"), N("pan-down")}
+      isStraight == ~NumLess(far, NumMul(NumFromInt(2), IF isWide THEN NumAbs(dy) ELSE NumAbs(dx)))
       Past(delta) == NumSub(delta, NumDiv(NumMul(delta, slop), far))
       past == <<Past(dx), Past(dy)>>
   IN IF ~pointer.isThere \/ pointer.pan # Absent \/ (NumLess(NumAbs(dx), slop) /\ NumLess(NumAbs(dy), slop)) THEN s
      ELSE IF isKept \/ pointer.isTapless \/ ~(isPan \/ isZoom) THEN SetPointer(s, i, [pan |-> "kept"])
-     ELSE IF isZoom THEN WebFold(Take, s, down) ELSE UserPans(SetPointer(Take(s, i), i, [movement |-> past]), i)
-UserPans(s, i) ==
+     ELSE IF isZoom THEN WebFold(Take, s, down) ELSE UserPansBy(SetPointer(Take(s, i), i, [movement |-> past, pans |-> IF isStraight THEN pointer.pans \cap along ELSE pointer.pans]), i)
+UserPans(s, i) == UserPansBy(IF UserOf(s).pointers[i].finger = Null THEN s ELSE UserTouches(s, i, N("touchmove")).s, i)
+UserPansBy(s, i) ==
   LET pointer == UserOf(s).pointers[i]
       Along(delta, one, other) == IF one \in pointer.pans \/ other \in pointer.pans THEN LayoutUnits(NumNeg(delta)) ELSE 0
-      told == UserTouches(s, i, N("touchmove")).s
-  IN IF pointer.finger = Null THEN s ELSE UserScrollBy(told, pointer.finger, Along(pointer.movement[1], N("pan-left"), N("pan-right")), Along(pointer.movement[2], N("pan-up"), N("pan-down")), N("pan"))
+  IN IF pointer.finger = Null THEN s ELSE UserScrollBy(s, pointer.finger, Along(pointer.movement[1], N("pan-left"), N("pan-right")), Along(pointer.movement[2], N("pan-up"), N("pan-down")), N("pan"))
 UserHeld(s, task) ==
   LET pointer == UserOf(s).pointers[task.pointer]
       menu == UserMenu(s, pointer, pointer.target)
@@ -76772,11 +77081,11 @@ DrawnFetch(s, doc, sheets, ask) ==
       got == ScriptTimed(ScriptGet(next.s, url.url, CssRequested(options, ask.mods), now), url.url, IF ask.isBody THEN N("body") ELSE IF isClean THEN N("css") ELSE Absent, now, FALSE)
       delay == [element |-> doc, image |-> next.v]
   IN IF key \in WebPage(s).drawn \/ ~url.ok \/ isHere THEN s
-     ELSE WebAddTimer(SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]), NumFromInt(got.ready - now), [kind |-> "drawn", delay |-> delay, url |-> WebWriteUrl(url.url), r |-> got.r]).s
+     ELSE WebAddTimer(SetWebPage(got.s, [delays |-> WebPage(got.s).delays \cup {delay}]), NumFromInt(got.ready - now), [kind |-> "drawn", isFlowing |-> ask.name \in {N("content"), N("list-style-image")}, delay |-> delay, url |-> WebWriteUrl(url.url), r |-> got.r]).s
 DrawnGot(s, task) ==
   LET came == SetWebPage(s, [delays |-> WebPage(s).delays \ {task.delay}])
       kept == SetWebPage(came, [pictures |-> (task.url :> [at |-> WebNowNumber(s), r |-> task.r]) @@ WebPage(came).pictures])
-  IN IF task.r = Absent THEN came ELSE IF WebState(s).isTiming THEN SetWebState(kept, [layouts |-> <<>>]) ELSE kept
+  IN IF task.r = Absent THEN came ELSE IF WebState(s).isTiming \/ task.isFlowing THEN SetWebState(kept, [layouts |-> <<>>]) ELSE kept
 MotionIsNamed(block) == \E i \in DOMAIN block : block[i].name \in MotionProperties
 MotionIsInText(units) == FetchFind(units, N("transition"), 1) # 0 \/ FetchFind(units, N("animation"), 1) # 0
 MotionNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasMotion THEN s ELSE SetWebState(s, [hasMotion |-> TRUE])
