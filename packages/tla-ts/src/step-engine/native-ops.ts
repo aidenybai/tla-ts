@@ -5948,7 +5948,9 @@ export const createNativePorts = (program: Program): NativePorts => {
             ? runModuleBuiltin(method, func, thisValue, args, newTarget)
             : builtin === "Promise"
               ? runPromiseBuiltin(method, func, thisValue, args, newTarget)
-              : runBuiltin(builtin, method, thisValue, args, newTarget);
+              : builtin === "Await"
+                ? runAwaitBuiltin(method, func, args)
+                : runBuiltin(builtin, method, thisValue, args, newTarget);
     if (native !== NONE) return native;
     const operator = PROGRAM_METHODS.has(method) ? undefined : builtinOperators.get(builtin);
     if (operator === undefined) {
@@ -7041,6 +7043,17 @@ export const createNativePorts = (program: Program): NativePorts => {
   const suspendingCode = createSuspendingCode(
     natives,
     new Map<string, (...args: Slot[]) => Result>([
+      ["AwaitThen", (result) => (result === ABRUPT ? ABRUPT : suspend("await", toNative(result)))],
+      [
+        "LoopFromThen",
+        (loop, _count, result) => {
+          if (result !== ABRUPT) return toNative(result);
+          const completion = heap().completion;
+          return completion.type === "iterate"
+            ? runLoop(natives, completion.ctx, toTla(toNative(loop)), completion.value)
+            : ABRUPT;
+        },
+      ],
       ["YieldThen", (_context, result) => yieldThen(toResult(result))],
       ["YieldStarThen", (context, result) => yieldStarThen(toNative(context), toResult(result))],
       [
@@ -7092,15 +7105,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const frames = getList(getFieldOf(slots, FIELDS.frames));
     const steps = suspendingCode.getFrameSteps(frames);
-    return steps === undefined
-      ? undefined
-      : (value: NativeValue) => resumeFrames(frames, steps, value);
+    return steps === undefined ? undefined : (value: Result) => resumeFrames(frames, steps, value);
   };
-  const resumeFrames = (
-    frames: Value[],
-    steps: ((result: Result) => Result)[],
-    value: NativeValue,
-  ) => {
+  const resumeFrames = (frames: Value[], steps: ((result: Result) => Result)[], value: Result) => {
     let result: Result = value;
     for (let index = 0; index < steps.length; index++) {
       result = steps[index](result);
@@ -11779,6 +11786,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     thenMethod: createField("then"),
     thenable: createField("thenable"),
     callback: createField("callback"),
+    owner: createField("owner"),
   };
   const RM_SHAPES = {
     cellSlots: createShape(["reject", "resolve"]),
@@ -11796,6 +11804,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     thenableJob: createShape(["contextFrame", "kind", "promise", "then", "thenable"]),
     reactionTask: createShape(["kind", "promise"]),
     otherTask: createShape(["kind"]),
+    asyncOwner: createShape(["capability", "f", "kind", "this"]),
+    awaited: createShape(["frames", "owner"]),
     localExport: createShape(["exportName", "localName"]),
     indirectExport: createShape([
       "exportName",
@@ -11838,6 +11848,8 @@ export const createNativePorts = (program: Program): NativePorts => {
   const PROMISE_CAPABILITY_EXECUTOR_ID = createTuple(["Promise", "capabilityExecutor"]);
   const PROMISE_RESOLVE_FN_ID = createTuple(["Promise", "resolveFunction"]);
   const PROMISE_REJECT_FN_ID = createTuple(["Promise", "rejectFunction"]);
+  const AWAIT_FULFILLED_ID = createTuple(["Await", "fulfilled"]);
+  const AWAIT_REJECTED_ID = createTuple(["Await", "rejected"]);
   const createResolvingFunctions = (promise: Value) => {
     const resolveCellId = heap().allocObject(null, "cell", RM_SHAPES.promiseCellSlots([promise]));
     const cell = toTla(heap().getRef(resolveCellId));
@@ -12066,6 +12078,99 @@ export const createNativePorts = (program: Program): NativePorts => {
       undefined,
       [result === ABRUPT ? heap().completion.value : result],
     );
+  };
+  const asyncFunctionStep = (owner: Value, result: Result) => {
+    const completion = heap().completion;
+    if (result === ABRUPT && completion.type === "suspend") {
+      performAwait(owner, heap().suspendedFrames, completion.value);
+      return;
+    }
+    const capability = getFieldOf(owner, RM_FIELDS.capability);
+    const isRejected = result === ABRUPT && completion.type !== "return";
+    callFunction(
+      fromTla(getFieldOf(capability, isRejected ? RM_FIELDS.reject : RM_FIELDS.resolve)),
+      undefined,
+      [result === ABRUPT ? completion.value : undefined],
+    );
+  };
+  const performAwait = (owner: Value, frames: Value[], value: NativeValue) => {
+    const awaited = resolvePromise(value);
+    if (awaited === ABRUPT) {
+      const steps = suspendingCode.getFrameSteps(frames);
+      if (steps === undefined) {
+        throw new TlaStepEngineFallback("a rejected await whose frames don't compile");
+      }
+      asyncFunctionStep(owner, resumeFrames(frames, steps, ABRUPT));
+      return;
+    }
+    const promise = toObject(awaited);
+    if (getField(heap().getSlots(promise.id), RM_FIELDS.typeChecks) !== undefined) {
+      throw new TlaStepEngineFallback("an await of a promise whose type is checked");
+    }
+    const data = RM_SHAPES.awaited([createTuple(frames), owner]);
+    const onFulfilled = createBuiltinObject(AWAIT_FULFILLED_ID, 1, "", false, data);
+    const onRejected = createBuiltinObject(AWAIT_REJECTED_ID, 1, "", false, data);
+    appendReactions(promise, onFulfilled, onRejected, registers.constants.empty);
+  };
+  const getAwaitResumption = (func: NativeValue) => {
+    const data = getFieldOf(heap().getSlots(toObject(func).id), FIELDS.data);
+    const owner = getFieldOf(data, RM_FIELDS.owner);
+    if (getFieldOf(owner, FIELDS.kind) !== "async") return undefined;
+    const frames = getList(getFieldOf(data, FIELDS.frames));
+    const steps = suspendingCode.getFrameSteps(frames);
+    return steps === undefined
+      ? undefined
+      : (method: string, args: NativeValue[]) => {
+          const argument = args.length > 0 ? args[0] : undefined;
+          const result =
+            method === "fulfilled"
+              ? argument
+              : abrupt(new NCompletion("throw", argument, registers.constants.empty));
+          asyncFunctionStep(owner, resumeFrames(frames, steps, result));
+          return undefined;
+        };
+  };
+  natives.getAwaitResumption = getAwaitResumption;
+  natives.getSuspendingLoop = suspendingCode.getSuspendingLoop;
+  define(
+    "NewPromiseCapability",
+    ["state", "n"],
+    "result",
+    (_state: unknown, constructor: NativeValue) =>
+      constructor === intrinsic("Promise")
+        ? fromTla(newPromiseCapability(getPromisePrototype()).record)
+        : crossing("NewPromiseCapability", ["state", "n"], [STATE, constructor]),
+  );
+  define("AsyncFunctionStep", ["raw", "result"], "result", (owner: Value, result: Result) => {
+    asyncFunctionStep(owner, result);
+    return undefined;
+  });
+  const runAwaitBuiltin = (method: string, func: NObj, args: NativeValue[]) => {
+    const resume = getAwaitResumption(func);
+    return resume === undefined ? NONE : resume(method, args);
+  };
+  natives.getAsyncCode = (key) => {
+    const body = suspendingCode.getAsyncBody(key);
+    if (body === null) return null;
+    return {
+      rep: "result",
+      slotCount: body.slotCount,
+      arity: 4,
+      isCrossing: true,
+      refs: body.refs,
+      run: (helpers, refs, _state, func, context, args) => {
+        const made = newPromiseCapability(getPromisePrototype());
+        const caller = heap().getCallers();
+        const owner = RM_SHAPES.asyncOwner([
+          made.record,
+          toTla(toNative(func)),
+          "async",
+          caller instanceof NFrame ? toTla(toNative(caller.this)) : getFieldOf(caller, FIELDS.this),
+        ]);
+        asyncFunctionStep(owner, toResult(body.run(helpers, refs, STATE, func, context, args)));
+        return abrupt(new NCompletion("return", made.promise, registers.constants.empty));
+      },
+    };
   };
   const runPromiseBuiltin = (
     method: string,
