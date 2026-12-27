@@ -15,6 +15,7 @@ import {
   shareParsedFiles,
 } from "../../src/typescript/program";
 import { compileToJsTla } from "../../src/typescript/spec/compile";
+import { frameModel } from "../../src/typescript/spec/frame";
 import { compileModelToJsTla } from "../../src/typescript/spec/model";
 import { prepareRuntime } from "../../src/typescript/spec/prepare";
 import { createMemorySystem, getHostSystem } from "../../src/typescript/system";
@@ -265,6 +266,26 @@ describe("a check of a program in a tsconfig.json project", () => {
 
     it("names a function that TypeScript lacks", () => {
       expect(() => getTypeScriptFunction("getMissing")).toThrow(TlaTypeScriptError);
+    });
+
+    it("reads only the files that call an export whose values it can't list", () => {
+      const directory = copyFixtures("passing");
+      const write = (name: string, text: string) => {
+        const path = join(directory, name);
+        fileSystem.writeFileSync(path, text);
+        return { path, text };
+      };
+      write("package.json", '{"type":"module"}');
+      const entry = write(
+        "lib.ts",
+        "export const pick = (value: any) => typeof value;\nexport const add = (left: number) => left + 1;\n",
+      );
+      const pick = write("pick.ts", 'import { pick } from "./lib.ts";\npick("a");\n');
+      const add = write("add.ts", 'import { add } from "./lib.ts";\nadd(1);\n');
+      const system = getHostSystem();
+      const framed = frameModel(entry.text, entry.path, { system });
+      expect(framed.kind === "framed" && framed.notes[0]).toContain("is any: pick.ts:2");
+      expect([pick, add].map((file) => system.parsedFiles.has(file.path))).toEqual([true, false]);
     });
 
     it("parses a file again whose text on disk isn't the text that was searched", () => {
