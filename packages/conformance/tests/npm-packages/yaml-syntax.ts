@@ -1,10 +1,6 @@
 import {
   parse,
-  parseAllDocuments,
-  parseDocument,
-  YAMLError,
   YAMLParseError,
-  YAMLWarning,
   type DocumentOptions,
   type ParseOptions,
   type SchemaOptions,
@@ -101,7 +97,7 @@ const MERGE_ROWS: readonly Row[] = [
 
 type Failure = readonly [
   source: string,
-  code: YAMLError["code"],
+  code: YAMLParseError["code"],
   line: number,
   col: number,
   options?: Options,
@@ -142,7 +138,7 @@ const FAILURES: readonly Failure[] = [
   ["a: [\nb]", "BAD_INDENT", 2, 1],
 ];
 
-const getFailure = (source: string, options?: Options) => {
+const getFailure = (source: string, options: Options) => {
   try {
     return parse(source, options);
   } catch (error) {

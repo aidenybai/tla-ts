@@ -41,13 +41,13 @@ const NO_COLLECTION = "Expected a YAML collection as document contents";
 const NO_PATH = "Expected YAML collection at a. Remaining path: x";
 
 const getMap = () => {
-  const map = parseDocument("a: 1\nb: 2\n").contents;
+  const map: unknown = parseDocument("a: 1\nb: 2\n").contents;
   if (!isMap(map)) throw new Error("no map");
   return map;
 };
 
 const getList = () => {
-  const list = parseDocument("[a, b]\n").contents;
+  const list: unknown = parseDocument("[a, b]\n").contents;
   if (!isSeq(list)) throw new Error("no list");
   return list;
 };
@@ -318,15 +318,15 @@ const PRINTS: readonly Row[] = [
     "With simple keys, collection cannot be used as a key value",
   ],
   [
-    () => stringify({ [`${"k".repeat(1100)}`]: 1 }, { simpleKeys: true }),
+    () => stringify({ ["k".repeat(1100)]: 1 }, { simpleKeys: true }),
     "With simple keys, single line scalar must not span more than 1024 characters",
   ],
-  [() => stringify({ [`${"k".repeat(1100)}`]: 1 }).slice(0, 3), "? k"],
+  [() => stringify({ ["k".repeat(1100)]: 1 }).slice(0, 3), "? k"],
   [() => stringify(new Pair("a", 1)), "a: 1\n"],
   [() => stringify([new Boolean(true), Object(2), Object("b")]), "- true\n- 2\n- b\n"],
   [() => stringify("a", 20), "a\n"],
   [() => stringify([1], null, "   "), "- 1\n"],
-  [() => parse("a: 1\nb: 2", null, { logLevel: "silent" }), { a: 1, b: 2 }],
+  [() => parse("a: 1\nb: 2", { logLevel: "silent" }), { a: 1, b: 2 }],
   [() => parse("a: [", { logLevel: "silent" }), { a: [] }],
 ];
 

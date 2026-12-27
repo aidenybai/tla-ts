@@ -34,7 +34,7 @@ const LEGACY = { version: "1.1" } as const;
 const CONTROLS = "\0\v\u001b\u0085\u00a0\u2028\u2029\u0001\u{1F600} \nx";
 
 const getContents = (source: string) => {
-  const contents = parseDocument(source, LEGACY).contents;
+  const contents: unknown = parseDocument(source, LEGACY).contents;
   if (!isMap(contents)) throw new Error("no map");
   return contents;
 };
@@ -60,7 +60,8 @@ const TAGGED: readonly Row[] = [
   [
     () => {
       const doc = parseDocument("!!set {a}", LEGACY);
-      if (isMap(doc.contents)) doc.contents.items[0].value = new Scalar(1);
+      const letters: unknown = doc.contents;
+      if (isMap(letters)) letters.items[0].value = new Scalar(1);
       return doc.toString();
     },
     "Set items must all have null values",
@@ -123,7 +124,9 @@ const PRINTED: readonly Row[] = [
   [
     () => {
       const doc = new Document({ a: 1, b: [1], c: { d: 2 } });
-      const [first, second, third] = doc.contents.items;
+      const root: unknown = doc.contents;
+      if (!isMap<Scalar, Scalar>(root)) return "no map";
+      const [first, second, third] = root.items;
       first.key.comment = "k";
       second.key.commentBefore = "kb";
       if (second.value) second.value.comment = "vb";
@@ -138,7 +141,8 @@ const PRINTED: readonly Row[] = [
   [
     () => {
       const doc = new Document({ a: 1 });
-      doc.contents.items[0].key.comment = "k";
+      const root: unknown = doc.contents;
+      if (isMap<Scalar, Scalar>(root)) root.items[0].key.comment = "k";
       return doc.toString({ simpleKeys: true });
     },
     "With simple keys, key nodes cannot have comments",

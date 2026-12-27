@@ -1,4 +1,4 @@
-import { Composer, CST, Lexer, LineCounter, Parser } from "yaml";
+import { CST, Lexer, LineCounter, Parser } from "yaml";
 
 const SOURCES: readonly string[] = [
   "",
