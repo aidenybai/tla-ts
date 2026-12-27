@@ -320,15 +320,11 @@ const compareAt = (flat: FlatOrder, node: number, left: Plain, right: Plain): nu
     case 10 satisfies typeof OrderCode.Fields:
       return compareFields(flat, node + 1, left, right);
     case 11 satisfies typeof OrderCode.Map: {
-      const leftKeys = getItems(left[0]);
-      const rightKeys = getItems(right[0]);
-      if (
+      const isClash =
         nodes[node + 1] === 1 &&
-        HELPERS.isKeyClash(leftKeys.map(Number), rightKeys.map(Number))
-      ) {
-        throw DEOPT;
-      }
-      const comparison = compareAt(flat, nodes[node + 2] | 0, leftKeys, rightKeys);
+        HELPERS.isKeyClash(getItems(left[0]).map(Number), getItems(right[0]).map(Number));
+      if (isClash) throw DEOPT;
+      const comparison = compareAt(flat, nodes[node + 2] | 0, left[0], right[0]);
       return comparison === 0
         ? compareAt(flat, nodes[node + 3] | 0, left[1], right[1])
         : comparison;

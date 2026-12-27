@@ -103,6 +103,14 @@ describe("order of plain values", () => {
     expect(createComparison(RANKS, set)([9], [1, 2])).toBeLessThan(0);
     expect(createComparison(RANKS, map)([[1], [5]], [[1], [4]])).toBeGreaterThan(0);
     expect(() => createComparison(RANKS, map)([[2 ** 32], [5]], [[1], [4]])).toThrow();
+    const masked: PlainOrder = {
+      kind: "map",
+      keys: { kind: "mask" },
+      values: set,
+      isMixedKeyed: false,
+    };
+    expect(createComparison(RANKS, masked)([0b10, [5]], [0b10, [4]])).toBeGreaterThan(0);
+    expect(createComparison(RANKS, masked)([0b10, [5]], [0b11, [1, 2]])).toBeLessThan(0);
     const tuple: PlainOrder = { kind: "tuple", items: [NUMBER, RANK], isNullable: true };
     expect(createComparison(RANKS, tuple)(2, [1])).toBeLessThan(0);
     expect(createComparison(RANKS, tuple)([1], 2)).toBeGreaterThan(0);
