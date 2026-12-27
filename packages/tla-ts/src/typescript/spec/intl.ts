@@ -2675,8 +2675,9 @@ export const getHostIntl = (
   timeZone: string,
 ) => {
   const entries = new Map<string, string>();
-  const services = SERVICES.filter((service) =>
-    [service.name, ...service.callers].some((word) => words.has(word)),
+  const services = SERVICES.filter(
+    (service) =>
+      service.name in Intl && [service.name, ...service.callers].some((word) => words.has(word)),
   );
   const isNamed = [
     "Locale",

@@ -93,7 +93,11 @@ interface LinkProps {
   color: string | undefined;
 }
 
-const ChartLink = memo((props: LinkProps) => (
+interface ChartLinkProps extends LinkProps {
+  line: string;
+}
+
+const ChartLink = memo((props: ChartLinkProps) => (
   <g
     data-link={props.index}
     style={{ color: props.color }}
@@ -106,9 +110,9 @@ const ChartLink = memo((props: LinkProps) => (
           : "fill-input stroke-input",
     )}
   >
-    <path d={props.link.line} className="fill-none stroke-transparent stroke-[14]" />
+    <path d={props.line} className="fill-none stroke-transparent stroke-[14]" />
     <path
-      d={props.link.line}
+      d={props.line}
       strokeLinecap="round"
       className={cn(
         "fill-none stroke-[1.5]",
@@ -229,6 +233,7 @@ const ChartBase = memo((props: BaseProps) => (
         <ChartLink
           key={`${link.fromIndex} ${link.toIndex} ${link.isUp}`}
           link={link}
+          line={link.shownLine}
           index={index}
           color={undefined}
         />
@@ -318,6 +323,7 @@ const StatechartCanvas = (props: CanvasProps) => {
               <ChartLink
                 key={index}
                 link={state.links[index]}
+                line={state.links[index].line}
                 index={index}
                 color={getColor(index)}
               />

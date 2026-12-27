@@ -1,3 +1,4 @@
+import type ts from "@typescript/typescript6";
 import { getNumber, simple, type Value } from "../proof-values";
 
 /** The name of a private member, which each evaluation of its class makes anew. */
@@ -134,6 +135,19 @@ export interface Binding {
   kind: "variable" | "constant" | "name";
 }
 
+/** A function that a program makes, by the parts of its scope that its code reads. */
+export interface Closure {
+  node: ts.Node;
+  bindings: readonly Binding[];
+  receiver: JsValue;
+  create: (bindings: readonly Binding[]) => CreatedClosure;
+}
+
+export interface CreatedClosure {
+  value: JsObject;
+  setReceiver: (receiver: JsValue) => void;
+}
+
 export class JsObject {
   readonly id: number;
   readonly className: ObjectClass;
@@ -144,6 +158,7 @@ export class JsObject {
   call: Call | undefined = undefined;
   isConstructor = false;
   source: (() => string) | undefined = undefined;
+  getClosure: (() => Closure) | undefined = undefined;
   proxy: ProxyParts | undefined = undefined;
   isRevoked = false;
   pattern: RegExp | undefined = undefined;

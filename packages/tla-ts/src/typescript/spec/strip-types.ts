@@ -401,6 +401,8 @@ export const hasNonErasableSyntax = (node: ts.Node): boolean =>
   !isDeclare(node) &&
   (isEnumDeclaration(node) ||
     isTypeAssertionExpression(node) ||
+    (isImportEqualsDeclaration(node) && !node.isTypeOnly) ||
+    (isExportAssignment(node) && node.isExportEquals === true) ||
     (isModuleDeclaration(node) && !isUninstantiated(node)) ||
     (isParameter(node) &&
       isConstructorDeclaration(node.parent) &&

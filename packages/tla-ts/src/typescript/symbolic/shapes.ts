@@ -15,6 +15,7 @@ import {
   isUnknown,
   JsObject,
   Symbolic,
+  type Binding,
   type Member,
   type Stored,
   type SymbolicType,
@@ -155,7 +156,7 @@ const getCodes = (shape: ChoiceShape): (string | number)[] => {
 
 /** The objects that a step leaves in the state, by whether a later step may write into them in place. */
 export interface Held {
-  whole: JsObject[];
+  whole: (JsObject | Binding)[];
   records: JsObject[];
 }
 
@@ -243,11 +244,14 @@ export const createShapes = (
     }
     if (!(stored instanceof JsObject) || heap.isOld(stored) || stored.host !== undefined) return;
     held.records.push(stored);
+    const start = held.whole.length;
     for (const [key, property] of stored.properties) {
       if (property.kind === "data") {
         listHeld(property.value, getField(origin, String(key)), held);
       }
     }
+    const parts = held.whole.slice(start);
+    if (new Set(parts).size < parts.length) listing.list(origin);
   };
 
   const createKnownChoice = (member: Member) => {

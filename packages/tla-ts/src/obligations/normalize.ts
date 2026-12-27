@@ -539,7 +539,7 @@ export const normalize = (
                 proofContext,
                 binding.sequent.active,
                 anonymized,
-                getScopeTime(binding.sequent.context, "Always"),
+                getScopeTime([], proofContext, "Always"),
               ),
               pipeline.onWarning,
             )

@@ -15,7 +15,17 @@ import {
   type Operator,
   type Parameter,
 } from "../proof-module";
-import { FALSE, formatValue, getChoice, getNot, simple, TRUE, type Value } from "../proof-values";
+import {
+  CONDITIONAL,
+  FALSE,
+  formatEquated,
+  formatValue,
+  getChoice,
+  getNot,
+  simple,
+  TRUE,
+  type Value,
+} from "../proof-values";
 import { createProgram, getProgramLibrary } from "../program";
 import { isTlaString } from "../spec/units";
 import { getProgramSystem } from "../system";
@@ -647,7 +657,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
       for (const object of changed.objects.keys()) {
         if (isWhole(object)) {
-          snapshots.listContents(object, held.whole);
+          snapshots.listObjects(object, held.whole);
           continue;
         }
         for (const [key, property] of object.properties) {
@@ -657,7 +667,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         }
       }
       for (const object of held.whole) {
-        if (object.term !== undefined) heap.listRecord(object.term);
+        if (object instanceof JsObject && object.term !== undefined) heap.listRecord(object.term);
       }
       const whole = new Set(held.whole);
       if (whole.size < held.whole.length || held.records.some((record) => whole.has(record))) {
@@ -932,7 +942,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           : shapes.getTerm(place.shape, change.value, place.name, getOrigin(place.cell));
       });
       const prefix = `${place.name}' = `;
-      return `/\\ ${prefix}${formatValue(next, prefix.length + (isThrowing ? 8 : 5))}`;
+      return `/\\ ${prefix}${next.precedence === CONDITIONAL ? formatValue(next, prefix.length + (isThrowing ? 8 : 5)) : formatEquated(next)}`;
     });
     const body = isThrowing
       ? `\\/ ${formatValue(isThrown, 5)}\n  \\/ ${steps.join("\n     ")}`
@@ -949,7 +959,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         domain: proof.links.has(place)
           ? `{${proof.links.get(place)}}`
           : shapes.getDomain(place.shape),
-        init: `${place.name} = ${shapes.getTerm(place.shape, proof.readCell(place.cell), "", getOrigin(place.cell)).text}`,
+        init: `${place.name} = ${formatEquated(shapes.getTerm(place.shape, proof.readCell(place.cell), "", getOrigin(place.cell)))}`,
       })),
       definitions: [],
       actions,

@@ -803,6 +803,7 @@ export const createHeap = (
     createError,
     requireKnownLock,
     createDescriptor,
+    createId: () => count++,
     createBinding: (name: string, kind: Binding["kind"]): Binding => ({
       id: count++,
       name,
