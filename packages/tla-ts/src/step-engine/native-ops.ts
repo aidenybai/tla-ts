@@ -3505,6 +3505,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, outer: Value) =>
       new NRecord({ e: new Raw(allocDeclarative(getNumber(outer))) }),
   );
+  define("NewCatchEnvironment", ["state", "raw"], "record", (_state: unknown, outer: Value) => {
+    const id = registers.nativeHeap.allocEnvironment(
+      "catch",
+      getNumber(outer),
+      registers.constants.declarativeEnvironment,
+      ["catch", outer],
+    );
+    return new NRecord({ e: new Raw(id) });
+  });
   define(
     "CreateImmutableBinding",
     ["state", "raw", "units", "raw"],
