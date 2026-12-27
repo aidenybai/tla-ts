@@ -30,7 +30,7 @@ export type Mode = "default" | "off" | "on" | "differential" | "differential-nes
 
 export interface CheckSettings
   extends
-    Pick<CheckOptions, "coverage" | "dump" | "isContinued" | "maxStoredValues">,
+    Pick<CheckOptions, "coverage" | "dump" | "isContinued" | "maxHeapObjects" | "maxStoredValues">,
     Pick<CliSettings, "runtimeInvariants"> {
   /** Lines to add to the model's configuration. */
   config?: string;
