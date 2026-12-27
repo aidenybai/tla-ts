@@ -263,12 +263,23 @@ interface ReachedModule {
 
 const getBindingName = (node: BindingNode) => (isIdentifier(node) ? node.text : "*default*");
 
-interface CalledPath {
+export interface CalledFunction {
   path: readonly string[];
   module?: ReachedModule;
-  isNew: boolean;
-  runner: readonly string[] | undefined;
 }
+
+interface CalledPath extends CalledFunction {
+  isNew: boolean;
+  runner: CalledFunction | undefined;
+}
+
+const getFunctionText = (called: CalledFunction) =>
+  `${called.module === undefined ? "" : `import(${JSON.stringify(called.module.specifier)}).`}${called.path.join(".")}`;
+
+export const getCallText = (called: CalledPath, args: string) => {
+  const call = `${called.isNew ? "new " : ""}${getFunctionText(called)}${args}`;
+  return called.runner === undefined ? call : `${getFunctionText(called.runner)}(${call})`;
+};
 
 interface ConstructorParameter {
   name: string;
@@ -586,7 +597,31 @@ const FIELD_MARK = "\u0001";
 
 const NAME_MARK = "\u0002";
 
-const QUOTED_OR_NAME = /"(?:\\.|[^"\\])*"|\b[A-Za-z_]\w*/g;
+const BOUND_PREFIXES = [
+  "argument",
+  "element",
+  "field",
+  "index",
+  "inner",
+  "integer",
+  "keys",
+  "length",
+  "reason",
+  "record",
+  "signals",
+  "table",
+  "value",
+] as const;
+
+type BoundPrefix = (typeof BOUND_PREFIXES)[number];
+
+const QUOTED = String.raw`"[^"\\]*(?:\\.[^"\\]*)*"?`;
+
+const QUOTED_OR_NAME = new RegExp(String.raw`${QUOTED}|\b[A-Za-z_]\w*`, "g");
+
+const QUOTED_OR_BOUND = new RegExp(String.raw`${QUOTED}|${NAME_MARK}\d+${NAME_MARK}`, "g");
+
+const NUMBERED_BOUND_NAME = new RegExp(String.raw`\b(?:${BOUND_PREFIXES.join("|")})_\d`);
 
 const MOST_FIELD_SUFFIX = `_${Number.MAX_SAFE_INTEGER}`.length;
 
@@ -1863,14 +1898,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const addEffect = (effect: DomainEffect) => {
     if (domainFrames.length > 0) domainEffects.push(effect);
   };
-  const boundPrefixes: string[] = [];
+  const boundPrefixes: BoundPrefix[] = [];
   const boundIndexes: number[] = [];
-  const reserveBoundName = (prefix: string) => {
+  const reserveBoundName = (prefix: BoundPrefix) => {
     boundPrefixes.push(prefix);
     boundIndexes.push(names.getFreshIndex(prefix));
   };
   const markBoundName = (id: number) => `${NAME_MARK}${id}${NAME_MARK}`;
-  const getBoundName = (prefix: string) => {
+  const getBoundName = (prefix: BoundPrefix) => {
     const id = boundPrefixes.length;
     reserveBoundName(prefix);
     return markBoundName(id);
@@ -1883,7 +1918,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const firstName = boundPrefixes.length - boundIndexes.length;
       return getFreshName(boundPrefixes[id], boundIndexes[id - firstName]);
     });
-  const hideBoundNames = (text: string) => {
+  const hideBoundWords = (text: string) => {
     const bound = new Set<string>();
     const written = replaceTokens(text, NAME_MARK, (token) => {
       const name = writeBoundNames(token);
@@ -1892,6 +1927,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     });
     if (bound.size === 0) return written;
     return written.replaceAll(QUOTED_OR_NAME, (word) => (bound.has(word) ? NAME_MARK : word));
+  };
+  const hideBoundNames = (text: string) => {
+    const firstName = boundPrefixes.length - boundIndexes.length;
+    let hasUnnumberedName = false;
+    const hidden = text.replaceAll(QUOTED_OR_BOUND, (found) => {
+      if (found.startsWith('"')) return found;
+      hasUnnumberedName ||= boundIndexes[Number(found.slice(1, -1)) - firstName] === 0;
+      return NAME_MARK;
+    });
+    return hasUnnumberedName || NUMBERED_BOUND_NAME.test(hidden) ? hideBoundWords(text) : hidden;
   };
   const assumed = RUNGS.map(() => new Map<string, boolean>());
   const addAssumed = (group: number, note: string, isPartial = false) => {
@@ -2133,6 +2178,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             .flatMap((property) => getCandidates([...path, property.name], property))),
     ];
   };
+  const reachedModules = new Map<ts.SourceFile, ReachedModule>();
+  const getReachedModule = (file: ts.SourceFile) => {
+    const known = reachedModules.get(file);
+    if (known !== undefined) return known;
+    const module = {
+      binding: `$tlaTsModule${reachedModules.size}`,
+      specifier: getSpecifier(file),
+    };
+    reachedModules.set(file, module);
+    return module;
+  };
   const getConstructorGroups = () => {
     const own = [
       ...exported.flatMap((definition): Factory[] => {
@@ -2151,7 +2207,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               })),
             ).map((parameters) => ({
               symbol: getSymbol(definition.identifier),
-              path: [getBindingName(definition.identifier)],
+              ...(definition.imported === undefined
+                ? { path: [getBindingName(definition.identifier)] }
+                : {
+                    path: [definition.imported.name],
+                    module: getReachedModule(definition.imported.file),
+                  }),
               isNew: false,
               parameters,
               returned,
@@ -2260,7 +2321,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     const importable = reached.filter((file, index) => index < loaded || !loaders.has(file));
     const modules = importable.map((file, index) => {
-      const module = { binding: `$tlaTsModule${index}`, specifier: getSpecifier(file) };
+      const module = getReachedModule(file);
       const symbol = checker.getSymbolAtLocation(file);
       return (symbol === undefined ? [] : checker.getExportsOfModule(symbol))
         .filter(
@@ -2303,7 +2364,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       });
       return runner === undefined || given.length === 0
         ? []
-        : [{ ...constructor, returned: given[0], runner: runner.path }];
+        : [{ ...constructor, returned: given[0], runner }];
     };
     return groups.map((group) => [...group, ...group.flatMap(getRun)]);
   };
@@ -2521,7 +2582,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const constructors = new Map<string, Constructor>();
   const keyedFields = new Map<string, Map<string, string[]>>();
   const getFieldBase = (constructor: Constructor) =>
-    `${constructor.isNew ? "new_" : ""}${[...(constructor.runner ?? []), ...constructor.path].join("_")}`;
+    `${constructor.isNew ? "new_" : ""}${[...(constructor.runner?.path ?? []), ...constructor.path].join("_")}`;
   const isSameConstructor = (
     known: Constructor | undefined,
     constructor: Constructor,
@@ -2534,7 +2595,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     known.isNew === constructor.isNew &&
     known.module?.binding === constructor.module?.binding &&
     known.path.join(".") === constructor.path.join(".") &&
-    known.runner?.join(".") === constructor.runner?.join(".");
+    known.runner?.module?.binding === constructor.runner?.module?.binding &&
+    known.runner?.path.join(".") === constructor.runner?.path.join(".");
   const getField = (constructor: Constructor, domains: readonly Domain[]) => {
     const base = getFieldBase(constructor);
     const domainKey = hideBoundNames(domains.map((domain) => domain.text).join("\n"));
@@ -2718,10 +2780,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       addGroups(false);
       addGroups(true);
     }
-    const getLabel = (constructor: Constructor) => {
-      const call = `${constructor.isNew ? "new " : ""}${constructor.module === undefined ? "" : `import(${JSON.stringify(constructor.module.specifier)}).`}${constructor.path.join(".")}(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`;
-      return constructor.runner === undefined ? call : `${constructor.runner.join(".")}(${call})`;
-    };
+    const getLabel = (constructor: Constructor) =>
+      getCallText(
+        constructor,
+        `(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`,
+      );
     const getNote = (parts: readonly ConstructedPart[]) =>
       `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`;
     const domains = mapRungs(mask, [found], (index, group) => {
@@ -2810,7 +2873,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       .flatMap((property) =>
         checker.getTypeOfSymbol(property).getCallSignatures()[0].getParameters(),
       );
-    const getCalled = (name: string, parameter: string, parameterType: ts.Type, values: string) => {
+    const getCalled = (
+      name: string,
+      parameter: BoundPrefix,
+      parameterType: ts.Type,
+      values: string,
+    ) => {
       const field = getField(
         {
           path: ["globalThis", "AbortSignal", name],

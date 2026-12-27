@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
+import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { fileSystem } from "../../src/file-system";
 
@@ -4361,6 +4362,726 @@ log.push(mac.read().toString("hex"));`,
     );
     expect(result.message).toBeUndefined();
     expect(result.code).not.toContain("KeyObjectHandle");
+  });
+});
+
+describe("reads process.domain as Node does before a program loads the domain module", () => {
+  const ASAP = `let domain;
+const queue = [];
+let isFlushing = false;
+const flush = () => {
+  for (let index = 0; index < queue.length; index++) queue[index]();
+  queue.length = 0;
+  isFlushing = false;
+};
+const asap = (task) => {
+  if (queue.length === 0) {
+    const parent = process.domain;
+    if (parent) {
+      domain ??= process.getBuiltinModule("domain");
+      domain.active = process.domain = null;
+    }
+    if (isFlushing) setImmediate(flush);
+    else process.nextTick(flush);
+    isFlushing = true;
+  }
+  queue.push(task);
+};`;
+
+  it.each([
+    ["reads null", "null,null,true,true,script,first,second,promise", 0],
+    ["rejects another value", "undefined,null,true,true,script,first,second,promise", 1],
+  ])("%s", async (_name, expected, exit) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import host from "node:process";
+${ASAP}
+const key = ["dom", "ain"].join("");
+const { domain: active } = process;
+const log = [String(process.domain), String(process[key]), host.domain === null, active === null];
+const finished = new Promise((resolve) => {
+  asap(() => log.push("first"));
+  asap(() => {
+    log.push("second");
+    resolve();
+  });
+});
+log.push("script");
+await finished;
+log.push("promise");`,
+        expected,
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([
+      exit,
+      exit === 0 ? undefined : expect.stringContaining(THREW),
+    ]);
+  });
+
+  const STOP = "tla-ts can't run the host's process, which JS.tla leaves out";
+  const LOAD = "tla-ts can't load the module domain";
+  it.each([
+    ["a write", "process.domain = {}", STOP],
+    ["in", "'domain' in process", STOP],
+    ["its descriptor", "Object.getOwnPropertyDescriptor(process, 'domain')", STOP],
+    ["delete", "delete process.domain", STOP],
+    ["getBuiltinModule", "process.getBuiltinModule('domain')", LOAD],
+    ["an import", "import 'domain'", LOAD],
+    [
+      "a dynamic import",
+      "await import('domain')",
+      "tla-ts can't import a module other than a file that a string names",
+    ],
+  ])("stops at %s", async (_name, use, stop) => {
+    const result = await checkModules({ "main.js": `${use};` });
+    expect(result.message).toContain(stop);
+  });
+});
+
+describe("reads the prototype of Node's http.ServerResponse", () => {
+  const PROTOTYPE = "http.ServerResponse.prototype";
+
+  it("reads each method that Node's prototype has as one function", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import { ServerResponse } from "node:http";
+const log = [];
+const { prototype } = ServerResponse;
+for (const name of ["appendHeader", "end", "setHeader", "write", "writeHead"])
+  log.push(typeof prototype[name], prototype[name] === ServerResponse.prototype[name]);
+log.push(prototype.end === prototype.write, prototype === ServerResponse.prototype);`,
+        `${"function,true,".repeat(5)}false,true`,
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each([
+    ["a method", "response.setHeader('a', 'b')", `${PROTOTYPE}.setHeader`],
+    ["a method's length", "response.setHeader.length", `${PROTOTYPE}.setHeader`],
+    ["bind", "response.setHeader.bind({})", `${PROTOTYPE}.setHeader`],
+    ["an accessor", "response.headersSent", PROTOTYPE],
+    ["a value", "response.statusCode", PROTOTYPE],
+    ["the constructor", "response.constructor", PROTOTYPE],
+    ["an inherited method", "response.on", PROTOTYPE],
+    ["a missing name", "response.missing", PROTOTYPE],
+    ["in", "'end' in response", PROTOTYPE],
+    ["Object.keys", "Object.keys(response)", PROTOTYPE],
+    ["Object.getPrototypeOf", "Object.getPrototypeOf(response)", PROTOTYPE],
+    ["a new property", "response.status = () => {}", PROTOTYPE],
+    ["a new property of an heir", "Object.create(response).status = 1", PROTOTYPE],
+    ["new", "new ServerResponse({})", "http.ServerResponse"],
+  ])("stops at %s", async (_name, use, stop) => {
+    const result = await checkModules({
+      "main.js": `import { ServerResponse } from "node:http";\nconst response = ServerResponse.prototype;\n${use};`,
+    });
+    expect(result.message).toContain(
+      `tla-ts can't run Node's ${stop}, which reads or changes the host`,
+    );
+  });
+
+  it.each([
+    [
+      "compresses the body that a middleware wraps",
+      'response.setHeader("content-encoding", "gzip");',
+      0,
+    ],
+    ["finds a middleware that forgets a header", "", 1],
+  ])("%s", async (_name, header, exit) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import { EventEmitter } from "node:events";
+import http from "node:http";
+import { createGzip, gunzipSync } from "node:zlib";
+const canAppend = typeof http.ServerResponse.prototype.appendHeader === "function";
+class Response extends EventEmitter {
+  headers = new Map();
+  chunks = [];
+  setHeader(name, value) {
+    this.headers.set(name, value);
+  }
+  writeHead() {
+    this.sent = [...this.headers].join(";");
+  }
+  write(chunk) {
+    this.chunks.push(chunk);
+    return true;
+  }
+  end() {
+    this.emit("finish");
+  }
+}
+const compress = (response) => {
+  const { writeHead, write, end } = response;
+  let stream;
+  response.writeHead = () => {
+    ${header}
+    stream = createGzip();
+    stream.on("data", (chunk) => write.call(response, chunk));
+    stream.on("end", () => end.call(response));
+    writeHead.call(response);
+  };
+  response.end = (text) => {
+    response.writeHead();
+    stream.end(text);
+  };
+};
+const response = new Response();
+const finished = new Promise((resolve) => response.on("finish", resolve));
+compress(response);
+response.setHeader("content-type", "text/plain");
+response.end("hello ".repeat(9));
+await finished;
+const log = [canAppend, response.sent, gunzipSync(Buffer.concat(response.chunks)).length];`,
+        "true,content-type,text/plain;content-encoding,gzip,54",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([
+      exit,
+      exit === 0 ? undefined : expect.stringContaining(THREW),
+    ]);
+  });
+});
+
+describe("gives one function for two names of a module where Node does", () => {
+  it.each([
+    ["agrees with Node", "true,true,true,true,true,true,true,false,false", 0],
+    ["rejects one function for each name", "false,true,true,true,true,true,true,false,false", 1],
+  ])("%s", async (_name, expected, exit) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import crypto from "node:crypto";
+import dns from "node:dns";
+import lookups from "node:dns/promises";
+import fs, { FileReadStream } from "node:fs";
+import files from "node:fs/promises";
+import net from "node:net";
+import util from "node:util";
+class Source extends fs.ReadStream {}
+const log = [
+  net.connect === net.createConnection,
+  net.Socket === net.Stream,
+  fs.ReadStream === FileReadStream,
+  Object.create(Source.prototype) instanceof FileReadStream,
+  util.debug === util.debuglog,
+  crypto.createDiffieHellmanGroup === crypto.getDiffieHellman,
+  dns.getDefaultResultOrder === lookups.getDefaultResultOrder && fs.constants === files.constants,
+  net.Socket === net.Server,
+  fs.readFile === files.readFile,
+];`,
+        expected,
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([
+      exit,
+      exit === 0 ? undefined : expect.stringContaining(THREW),
+    ]);
+  });
+});
+
+describe("tells what is an instance of a class of a module that reads the host", () => {
+  const IMPORTS = `import fs from "node:fs";
+import http from "node:http";
+import net from "node:net";
+import { Readable } from "node:stream";
+import tty from "node:tty";`;
+
+  it.each([
+    ["agrees with Node", "false,false,false,false,false,true,true,true", 0],
+    ["rejects false for an heir", "false,false,false,false,false,false,true,true", 1],
+  ])("%s", async (_name, expected, exit) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `${IMPORTS}
+class Source extends Readable {}
+class File extends fs.ReadStream {}
+const log = [
+  {} instanceof fs.ReadStream,
+  "text" instanceof net.Socket,
+  new Source() instanceof fs.ReadStream,
+  new Source() instanceof net.Socket,
+  {} instanceof http.ServerResponse,
+  Object.create(File.prototype) instanceof fs.ReadStream,
+  Object.create(http.ServerResponse.prototype) instanceof http.ServerResponse,
+  new Source() instanceof Readable,
+];`,
+        expected,
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([
+      exit,
+      exit === 0 ? undefined : expect.stringContaining(THREW),
+    ]);
+  });
+
+  const HEIR = "class Terminal extends tty.ReadStream {}\nObject.create(Terminal.prototype)";
+  it.each([
+    [
+      "a class with its own Symbol.hasInstance",
+      "({}) instanceof fs.WriteStream",
+      "Node's fs.WriteStream",
+    ],
+    [
+      "an heir of a class that extends the class",
+      `${HEIR} instanceof net.Socket`,
+      "Node's tty.ReadStream",
+    ],
+    ["a function that isn't a class", "({}) instanceof fs.readFile", "Node's fs.readFile"],
+    ["an agent", "http.globalAgent instanceof http.Agent", "Node's http.globalAgent"],
+    ...["stdin", "stdout", "stderr"].flatMap((name) =>
+      ["net.Socket", "tty.WriteStream", "fs.ReadStream"].map((stream) => [
+        `process.${name} and ${stream}`,
+        `process.${name} instanceof ${stream}`,
+        `the host's process.${name}`,
+      ]),
+    ),
+  ])("stops at %s", async (_name, use, stop) => {
+    const result = await checkModules({ "main.js": `${IMPORTS}\n${use};` });
+    expect(result.message).toContain(`tla-ts can't run ${stop}, which `);
+  });
+});
+
+describe("runs Node's timers and timers/promises on the host's timers", () => {
+  const SETTLE = `const settle = (run) =>
+  run().then(
+    (value) => log.push(String(value)),
+    (error) => log.push(error.code ?? error.name),
+  );`;
+  const PROMISIFIED = [
+    "true,true,true,true,setTimeout,setImmediate",
+    "undefined,foobar,undefined,foobar",
+    "sync,micro,tick,1,true",
+  ].join();
+
+  it.each([
+    [
+      "shares its functions with the globals and util.promisify",
+      `import timers, { setTimeout as named } from "node:timers";
+import promises from "node:timers/promises";
+import { promisify } from "node:util";
+const sleep = promisify(setTimeout);
+const turn = promisify(timers.setImmediate);
+const log = [sleep === promises.setTimeout, turn === promises.setImmediate, timers.promises === promises, named === setTimeout, sleep.name, turn.name];
+log.push(String(await sleep(1)), await sleep(1, "foobar"), String(await turn()), await turn("foobar"));
+const slept = sleep(1, 1).then((value) => log.push(value));
+log.push("sync");
+Promise.resolve().then(() => log.push("micro"));
+process.nextTick(() => log.push("tick"));
+await slept;
+log.push(slept instanceof Promise);`,
+      PROMISIFIED,
+    ],
+    [
+      "rejects when a signal aborts",
+      `import { setImmediate as turn, setTimeout as sleep } from "node:timers/promises";
+const log = [];
+${SETTLE}
+for (const wait of [(signal) => sleep(10, "slept", { signal }), (signal) => turn("turned", { signal })]) {
+  const early = new AbortController();
+  const waited = settle(() => wait(early.signal));
+  early.abort();
+  await waited;
+  await settle(() => wait(AbortSignal.abort()));
+  const late = new AbortController();
+  await settle(() => wait(late.signal).then((value) => (late.abort(), value)));
+  await wait(AbortSignal.abort("boom")).catch((error) => log.push(error.message, error.cause));
+}`,
+      ["slept", "turned"]
+        .map((name) => `ABORT_ERR,ABORT_ERR,${name},The operation was aborted,boom`)
+        .join(),
+    ],
+    [
+      "removes its listener from a signal",
+      `import { setTimeout as sleep } from "node:timers/promises";
+const listeners = new Set();
+const signal = {
+  aborted: false,
+  addEventListener: (_type, listener) => listeners.add(listener),
+  removeEventListener: (_type, listener) => listeners.delete(listener),
+};
+const slept = sleep(0, null, { signal });
+const log = [listeners.size];
+await slept;
+log.push(listeners.size);`,
+      "1,0",
+    ],
+    [
+      "rejects a wrong argument",
+      `import { setImmediate as turn, setTimeout as sleep } from "node:timers/promises";
+const log = [];
+${SETTLE}
+for (const delay of ["", false]) await settle(() => sleep(delay));
+for (const option of [1, "", null, {}]) {
+  await settle(() => sleep(10, null, { signal: option }));
+  await settle(() => turn(10, { signal: option }));
+  await settle(() => sleep(10, null, { ref: option }));
+  await settle(() => turn(10, { ref: option }));
+}
+for (const options of [1, "", false, null]) await settle(() => sleep(10, null, options));`,
+      Array(22).fill("ERR_INVALID_ARG_TYPE").join(),
+    ],
+    [
+      "waits and yields through the scheduler",
+      `import { scheduler } from "node:timers/promises";
+const log = [String(await scheduler.wait(15)), String(await scheduler.yield())];
+${SETTLE}
+const early = new AbortController();
+const waited = settle(() => scheduler.wait(1e6, { signal: early.signal }));
+early.abort();
+await waited;
+for (const run of [() => new scheduler.constructor(), () => scheduler.yield.call({}), () => scheduler.wait.call({}, 10)])
+  await settle(async () => run());`,
+      "undefined,undefined,ABORT_ERR,ERR_ILLEGAL_CONSTRUCTOR,ERR_INVALID_THIS,ERR_INVALID_THIS",
+    ],
+    [
+      "promisifies a replaced setTimeout as any other function",
+      `import { promisify } from "node:util";
+const host = setTimeout;
+globalThis.setTimeout = (delay, callback) => host(() => callback(null, "replaced"), delay);
+const log = [await promisify(setTimeout)(1), await promisify((value, callback) => callback(null, value))(4)];`,
+      "replaced,4",
+    ],
+    [
+      "promisifies a function that is named setTimeout",
+      `import { promisify } from "node:util";
+const own = { setTimeout: (delay, callback) => callback(null, delay + 1) };
+const log = [await promisify(own.setTimeout)(1), await promisify(setTimeout)(1, 3)];`,
+      "2,3",
+    ],
+  ])("%s", async (_name, program, expected) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(program, expected),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another value of a promisified timer", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import { setTimeout as sleep } from "node:timers/promises";
+const log = [await sleep(1, "slept")];`,
+        "undefined",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  const DELAYS = "tla-ts can't tell when Node fires a timer of a delay among other tasks";
+  it.each([
+    [
+      "setInterval",
+      "for await (const _value of every(5)) break;",
+      "tla-ts can't run Node's timers/promises.setInterval",
+    ],
+    [
+      "a timeout with ref: false",
+      "await sleep(5, 1, { ref: false });",
+      "with the option ref: false",
+    ],
+    [
+      "an immediate with ref: false",
+      "await turn(1, { ref: false });",
+      "with the option ref: false",
+    ],
+    ["two delays", "await Promise.all([sleep(5), sleep(9)]);", DELAYS],
+    ["a delay of NaN", "await sleep(NaN);", "tla-ts can't run a timer of a delay"],
+  ])("stops at %s", async (_name, use, stop) => {
+    const result = await checkModules({
+      "main.js": `import { setImmediate as turn, setInterval as every, setTimeout as sleep } from "node:timers/promises";\n${use}`,
+    });
+    expect(result.message).toContain(stop);
+  });
+
+  it.each([
+    ["setTimeout", "(run) => run()"],
+    ["setImmediate", "queueMicrotask"],
+    ["clearTimeout", "() => {}"],
+    ["setInterval", "undefined"],
+  ])("gives Node's %s after a program replaces the global", async (name, value) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "load.cjs": `const host = globalThis.${name};
+globalThis.${name} = ${value};
+exports.timer = require("node:timers").${name};
+exports.isHost = exports.timer === host;`,
+      "main.js": getMain(
+        `import { isHost, timer } from "./load.cjs";
+const log = [isHost, timer === globalThis.${name}];`,
+        "true,false",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+});
+
+describe("runs Node's zlib module on a port of zlib", () => {
+  const SHOW = `const show = (run) => {
+  try {
+    log.push(String(run()));
+  } catch (error) {
+    log.push([error.name, error.code, error.errno, error.message.replaceAll('"', "'")].join(":"));
+  }
+};
+`;
+  const PROGRAMS = [
+    {
+      name: "gzip and gunzip",
+      imports: `import { gunzipSync, gzipSync } from "node:zlib";`,
+      cases: `const packed = gzipSync("hello hello hello");
+log.push(gunzipSync(packed).toString(), packed.toString("hex"));`,
+      expected: `hello hello hello,${gzipSync("hello hello hello").toString("hex")}`,
+    },
+    {
+      name: "every level and strategy",
+      imports: `import * as zlib from "node:zlib";`,
+      cases: `const text = "a rose is a rose is a rose. ".repeat(3);
+for (const level of [0, 1, 3, 6, 9]) log.push(zlib.deflateSync(text, { level }).toString("base64"));
+for (const strategy of [1, 2, 3, 4])
+  log.push(zlib.deflateRawSync(text, { strategy, memLevel: 1, windowBits: 9 }).toString("base64"));
+log.push(zlib.inflateSync(zlib.deflateSync(text)).toString() === text);
+log.push(zlib.inflateRawSync(zlib.deflateRawSync(text)).toString() === text);
+log.push(zlib.unzipSync(zlib.deflateSync(text)).toString() === text);`,
+      expected:
+        "eAEBVACr/2Egcm9zZSBpcyBhIHJvc2UgaXMgYSByb3NlLiBhIHJvc2UgaXMgYSByb3NlIGlzIGEgcm9zZS4gYSByb3NlIGlzIGEgcm9zZSBpcyBhIHJvc2UuIKAQG50=,eAFLVCjKL05VyCxWSERj6WGIIFThlwMAoBAbnQ==,eF5LVCjKL05VyCxWSERj6WGIIFThlwMAoBAbnQ==,eJxLVCjKL05VyCxWSERj6WGIECsHAKAQG50=,eNpLVCjKL05VyCxWSERj6WGIECsHAKAQG50=,S1Qoyi9OVcgsVkhEY+lhiBArBwA=,BcGxDQAwEAKxVW6C7ERB8RUS7C/FFs3MDdHM3BDN/BDNzA3RzNwQzfwQzcwN0czcEM38+A==,BcGxDQAwEAKxVW6C7ERB8RUS7C/FFs3MDdHM3BDN/BDNzA3RzNwQzfwQzcwN0czcEM38+A==,S1Qoyi9OVcgsVkhEY+lhiBArBwA=,true,true,true",
+    },
+    {
+      name: "checksums and constants",
+      imports: `import { codes, constants, crc32, crc32c } from "node:zlib";`,
+      cases: `log.push(crc32("hello"), crc32(Buffer.from("lo"), crc32("hel")), crc32c("hello"), crc32(new Uint16Array([1, 2])));
+log.push(constants.Z_MAX_CHUNK, Object.keys(constants).length, codes.Z_DATA_ERROR, codes["-3"], Object.isFrozen(codes));`,
+      expected: "907060870,907060870,2591144780,2882460411,Infinity,172,-3,Z_DATA_ERROR,true",
+    },
+    {
+      name: "the errors of a call",
+      imports: `import * as zlib from "node:zlib";`,
+      cases: `${SHOW}const dictionary = Buffer.from("ab");
+show(() => zlib.inflateSync("not packed"));
+show(() => zlib.gunzipSync(zlib.gzipSync("hello").subarray(0, 12)));
+show(() => zlib.gzipSync(5));
+show(() => zlib.gzipSync("a", { level: 12 }));
+show(() => zlib.inflateSync(zlib.deflateSync("abc", { dictionary })));
+show(() => zlib.inflateSync(zlib.deflateSync("abc", { dictionary }), { dictionary }));
+show(() => zlib.gunzipSync(zlib.gzipSync("a".repeat(100)), { maxOutputLength: 10 }));
+show(() => zlib.crc32(5));`,
+      expected:
+        "Error:Z_DATA_ERROR:-3:incorrect header check,Error:Z_BUF_ERROR:-5:unexpected end of file,TypeError:ERR_INVALID_ARG_TYPE::The 'buffer' argument must be of type string or an instance of Buffer, TypedArray, DataView, or ArrayBuffer. Received type number (5),RangeError:ERR_OUT_OF_RANGE::The value of 'options.level' is out of range. It must be >= -1 and <= 9. Received 12,Error:Z_NEED_DICT:2:Missing dictionary,abc,RangeError:ERR_BUFFER_TOO_LARGE::Cannot create a Buffer larger than 10 bytes,TypeError:ERR_INVALID_ARG_TYPE::The 'data' argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (5)",
+    },
+    {
+      name: "callbacks after the script and its ticks",
+      imports: `import { deflate, inflate } from "node:zlib";`,
+      cases: `const { promise, resolve } = Promise.withResolvers();
+deflate("abc", (error, packed) => {
+  log.push(error, packed.toString("hex"));
+  inflate(packed, (failure, text) => {
+    log.push(failure, text.toString());
+    resolve();
+  });
+});
+log.push("script");
+process.nextTick(() => log.push("tick"));
+await promise;`,
+      expected: "script,tick,,789c4b4c4a0600024d0127,,abc",
+    },
+    {
+      name: "promises of the callbacks",
+      imports: `import { deflate, inflate } from "node:zlib";
+import { promisify } from "node:util";`,
+      cases: `const packed = await promisify(deflate)("abc".repeat(20));
+log.push(packed.toString("hex"), (await promisify(inflate)(packed)).toString());
+log.push(await promisify(inflate)("nope").catch((error) => error.code + ":" + error.message));`,
+      expected:
+        "789c4b4c4a4e24170100bcbe16f9,abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc,Z_DATA_ERROR:incorrect header check",
+    },
+    {
+      name: "a stream with a flush and new parameters",
+      imports: `import { constants, createDeflate, inflateSync } from "node:zlib";`,
+      cases: `const stream = createDeflate({ level: 9 });
+const chunks = [];
+stream.on("data", (chunk) => chunks.push(chunk));
+stream.write("one one one");
+await new Promise((resolve) => stream.flush(resolve));
+const flushed = Buffer.concat(chunks);
+log.push(inflateSync(flushed, { finishFlush: constants.Z_SYNC_FLUSH }).toString());
+await new Promise((resolve) => stream.params(0, constants.Z_DEFAULT_STRATEGY, resolve));
+await new Promise((resolve) => stream.on("end", resolve).end("two"));
+log.push(Buffer.concat(chunks).toString("hex"), stream.bytesWritten);`,
+      expected: "one one one,78dacacf4b55c8876000000000ffff010300fcff74776f271b0561,14",
+    },
+  ];
+  const getFiles = (program: (typeof PROGRAMS)[number], expected = program.expected) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(`${program.imports}\nconst log = [];\n${program.cases}`, expected),
+  });
+
+  it.each(PROGRAMS)("runs $name", async (program) => {
+    const result = await checkEntry(getFiles(program), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(PROGRAMS[4], "tick,script,,abc"), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ["two callbacks", 'zlib.gzip("a", () => {});\nzlib.gzip("b", () => {});'],
+    ["two streams", 'zlib.createGzip().end("a");\nzlib.createGzip().end("b");'],
+    ["an immediate", 'zlib.gzip("a", () => {});\nsetImmediate(() => {});'],
+    ["a timer", 'setTimeout(() => {}, 0);\nzlib.gzip("a", () => {});'],
+    ["a timer that fires later", 'setTimeout(() => {}, 1000);\nzlib.gzip("a", () => {});'],
+    [
+      "a task that a callback adds",
+      'zlib.gzip("a", () => {\n  zlib.gzip("b", () => {});\n  setImmediate(() => {});\n});',
+    ],
+    [
+      "a message",
+      'const { port1, port2 } = new MessageChannel();\nport1.onmessage = () => port1.close();\nport2.postMessage(1);\nzlib.gzip("a", () => {});',
+    ],
+  ])("stops where Node could finish zlib's work before or after %s", async (_name, text) => {
+    const result = await checkModules({ "main.js": `import * as zlib from "node:zlib";\n${text}` });
+    expect(result.message).toContain(
+      "tla-ts can't tell when Node finishes zlib's work among other tasks",
+    );
+  });
+
+  it.each([
+    ['brotliCompressSync("a")', "Node's zlib.BrotliCompress, which it doesn't model yet"],
+    ['zstdCompressSync("a")', "Node's zlib.ZstdCompress, which it doesn't model yet"],
+    ['ZipEntry.createSync("a", input)', "Node's zlib ZIP archives, which it doesn't model yet"],
+    [
+      "gzip(input, () => {});\ninput[1] = 0",
+      "Node's zlib input that changes before its callback, which it doesn't model yet",
+    ],
+  ])("stops at %s", async (use, name) => {
+    const result = await checkModules({
+      "main.js": `import * as zlib from "node:zlib";\nconst input = Buffer.from("abc");\nzlib.${use};`,
+    });
+    expect(result.message).toContain(`tla-ts can't run ${name}`);
+  });
+
+  it.each([
+    ["an element", "input[1] = 0;\ninput[1] = 98;"],
+    ["fill", "input.fill(0);\ninput.set([97, 98, 99, 100]);"],
+    ["set", "input.set([0], 1);\ninput.set([98], 1);"],
+    ["copyWithin", "input.copyWithin(0, 1);\ninput.set([97, 98, 99, 100]);"],
+    ["sort", "input.sort((left, right) => right - left);\ninput.sort();"],
+    ["reverse", "input.reverse();\ninput.reverse();"],
+    ["a Buffer's write", 'input.write("z", 1);\ninput.write("b", 1);'],
+    ["a Buffer's writeUInt16LE", "input.writeUInt16LE(0, 1);\ninput.writeUInt16LE(0x6362, 1);"],
+    ["a Buffer's swap16", "input.swap16();\ninput.swap16();"],
+    ["a Buffer's copy", 'Buffer.from("z").copy(input, 1);\nBuffer.from("b").copy(input, 1);'],
+    ["Atomics", "Atomics.store(input, 1, 0);\nAtomics.store(input, 1, 98);"],
+    ["an already resolved promise", "await 0;\ninput[1] = 0;\nawait 0;\ninput[1] = 98;"],
+  ])("stops at input that %s changes and changes back before the callback", async (_name, text) => {
+    const result = await checkModules({
+      "main.js": `import { gzip } from "node:zlib";\nconst input = Buffer.from("abcd");\ngzip(input, () => {});\n${text}`,
+    });
+    expect(result.message).toContain(
+      "tla-ts can't run Node's zlib input that changes before its callback, which it doesn't model yet",
+    );
+  });
+
+  it.each([
+    ["shrinks and grows", "buffer.resize(1);\nbuffer.resize(4);"],
+    ["moves", "buffer.transfer();"],
+    [
+      "changes and changes back through a DataView",
+      "const view = new DataView(buffer);\nview.setUint8(1, 1);\nview.setUint8(1, 0);",
+    ],
+    [
+      "changes and changes back through a second view",
+      "const view = new Uint8Array(buffer, 1, 1);\nview[0] = 1;\nview[0] = 0;",
+    ],
+  ])("stops at input whose ArrayBuffer %s before the callback", async (_name, text) => {
+    const result = await checkModules({
+      "main.js": `import { gzip } from "node:zlib";\nconst buffer = new ArrayBuffer(4, { maxByteLength: 8 });\ngzip(new Uint8Array(buffer, 0, 4), () => {});\n${text}`,
+    });
+    expect(result.message).toContain("Node's zlib input that changes before its callback");
+  });
+
+  it("runs writes that leave the input of a pending call as it is", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import { gzip, gunzipSync } from "node:zlib";
+const log = [];
+const { promise, resolve } = Promise.withResolvers();
+const buffer = new ArrayBuffer(8);
+const view = new Uint8Array(buffer);
+view.set([97, 98, 99]);
+gzip(view.subarray(0, 3), (error, packed) => {
+  view[1] = 122;
+  log.push(gunzipSync(packed).toString(), view[1]);
+  resolve();
+});
+view[1] = 98;
+view[3] = 100;
+view.fill(101, 4);
+new DataView(buffer).setUint8(7, 102);
+log.push(view.join("."), buffer.immutable);
+await promise;
+view[0] = 1;
+log.push(view[0], buffer.transfer().byteLength);`,
+        "97.98.99.100.101.101.101.102,,abc,122,1,8",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each([
+    ["runs writes past", "view[3] = 100;", undefined],
+    [
+      "stops at a write that is undone in",
+      "Atomics.add(view, 1, 1);\nAtomics.sub(view, 1, 1);",
+      "Node's zlib input that changes before its callback",
+    ],
+  ])("%s the input of a pending call in a SharedArrayBuffer", async (_name, text, stop) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import { gzip, gunzipSync } from "node:zlib";
+const log = [];
+const { promise, resolve } = Promise.withResolvers();
+const view = new Uint8Array(new SharedArrayBuffer(4));
+view.set([97, 98, 99]);
+gzip(view.subarray(0, 3), (_error, packed) => {
+  view[1] = 122;
+  resolve(gunzipSync(packed).toString());
+});
+${text}
+log.push(await promise, view[1]);`,
+        "abc,122",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect(result.node).toBe(0);
+    expect(result.message).toEqual(stop === undefined ? undefined : expect.stringContaining(stop));
+  });
+
+  it("leaves zlib out of a program that imports it and doesn't use it", async () => {
+    const result = await checkModules(
+      { "main.js": 'import { gzip } from "node:zlib";\nexport const isUnused = () => gzip;' },
+      true,
+      true,
+    );
+    expect(result.message).toBeUndefined();
+    expect(result.code).not.toContain("adler32");
   });
 });
 
