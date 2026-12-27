@@ -46,6 +46,7 @@ const SOURCE_IDS = [
   "events",
   "internal/event_target",
   "internal/per_context/primordials",
+  "internal/per_context/domexception",
   "diagnostics_channel",
   "buffer",
   "internal/buffer",
