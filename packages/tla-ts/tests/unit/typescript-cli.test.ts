@@ -3783,7 +3783,7 @@ export const double = (value: 1 | 2): number => value * 2;
     const fault = "TypeError: Cannot read properties of undefined (reading 'edges')";
     expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
     const result = runCli(directory, ["graph.ts"]);
-    expect(result.stdout).toContain("tla-ts calls size with Graph<N, T> := directed()\n");
+    expect(result.stdout).toContain("tla-ts calls size only with Graph<N, T> := directed()\n");
     expect(result.status).toBe(10);
     expect(result.stdout).toContain(`"size throws: ${fault}"`);
   });
@@ -3802,7 +3802,7 @@ export const double = (value: 1 | 2): number => value * 2;
     expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
     const result = runCli(directory, ["graph.ts"]);
     expect(result.stdout).toContain(
-      "tla-ts calls size with Graph<T> := directed(); MutableGraph<T> := beginMutation(graph)\n",
+      "tla-ts calls size only with Graph<T> := directed(); MutableGraph<T> := beginMutation(graph)\n",
     );
     expect(result.status).toBe(10);
     expect(result.stdout).toContain(`"size throws: ${fault}"`);
@@ -3841,6 +3841,206 @@ export const double = (value: 1 | 2): number => value * 2;
     expect(result.status).toBe(0);
   });
 
+  describe("calls a function whose parameter's type its factories cover only in part, and doesn't count it as checked", () => {
+    const box =
+      "export interface Box<out A> {\n  readonly value: A;\n}\nexport const boxOf = <A>(value: A): Box<A> => ({ value });\n";
+    const unknownConstraint = "interface Constraint {\n  readonly Type: unknown;\n}\n";
+    const booleanConstraint = "interface Constraint {\n  readonly Type: boolean;\n}\n";
+    const boxNumber = "export const boxNumber = (): Box<number> => ({ value: 1 });\n";
+    const boxTrue = "export const boxTrue = (): Box<true> => ({ value: true });\n";
+    const getDecode = (type: string, test: string) =>
+      `export const decode = <S extends Constraint>(box: Box<${type}>) =>\n  (${test} ? box : undefined)!.value;\n`;
+    const fault = "TypeError: Cannot read properties of undefined (reading 'value')";
+    const check = (source: string, call: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "box.ts"), source);
+      writeFileSync(
+        join(directory, "run.ts"),
+        `import * as api from "./box.ts";\ntry {\n  ${call};\n} catch (error) {\n  console.log(String(error));\n}\n`,
+      );
+      expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+      return runCli(directory, ["box.ts"]);
+    };
+
+    it.each([
+      [
+        'S["Type"]',
+        "boxNumber()",
+        `${boxNumber}${unknownConstraint}`,
+        "box.value === 1",
+        "api.decode<{ Type: number }>(api.boxOf(0))",
+      ],
+      [
+        'S["Type"]["inner"]',
+        "boxNumber()",
+        `${boxNumber}interface Constraint {\n  readonly Type: { readonly inner: unknown };\n}\n`,
+        "box.value === 1",
+        "api.decode<{ Type: { inner: number } }>(api.boxOf(0))",
+      ],
+      [
+        "keyof S",
+        "boxName()",
+        `export const boxName = (): Box<"Type"> => ({ value: "Type" });\n${unknownConstraint}`,
+        'box.value === "Type"',
+        'api.decode<{ Type: number; other: number }>(api.boxOf<"Type" | "other">("other"))',
+      ],
+      [
+        'S["Type"] extends string ? number : string | number',
+        "boxNumber()",
+        `${boxNumber}${unknownConstraint}`,
+        "box.value === 1",
+        "api.decode<{ Type: string }>(api.boxOf(0))",
+      ],
+      [
+        '(S & Extra)["Type"]',
+        "boxNumber()",
+        `${boxNumber}${unknownConstraint}interface Extra {\n  readonly extra: number;\n}\n`,
+        "box.value === 1",
+        "api.decode<{ Type: number }>(api.boxOf(0))",
+      ],
+      [
+        'S["Type"] | undefined',
+        "boxNumber()",
+        `${boxNumber}${unknownConstraint}`,
+        "box.value === 1",
+        "api.decode<{ Type: number }>(api.boxOf<number | undefined>(0))",
+      ],
+      [
+        'S["Type"][]',
+        "boxNumbers()",
+        `export const boxNumbers = (): Box<number[]> => ({ value: [1] });\n${unknownConstraint}`,
+        "box.value.length === 1",
+        "api.decode<{ Type: number }>(api.boxOf<number[]>([]))",
+      ],
+      [
+        '{ readonly inner: S["Type"]; }',
+        "boxField()",
+        `export const boxField = (): Box<{ readonly inner: number }> => ({ value: { inner: 1 } });\n${unknownConstraint}`,
+        "box.value.inner === 1",
+        "api.decode<{ Type: number }>(api.boxOf({ inner: 0 }))",
+      ],
+      [
+        'S["Type"]',
+        "boxTrue()",
+        `${boxTrue}${booleanConstraint}`,
+        "box.value === true",
+        "api.decode<{ Type: boolean }>(api.boxOf(false))",
+      ],
+    ])("Box<%s> from %s", (type, factory, declarations, test, call) => {
+      const result = check(`${box}${declarations}${getDecode(type, test)}`, call);
+      expect(result.stdout).toContain(`tla-ts calls decode only with Box<${type}> := ${factory}\n`);
+      expect(result.stdout).toContain(
+        "tla-ts checks 2 of the 3 functions that box.ts exports: the lines above say which 1 it calls with only some parameter values\n",
+      );
+      expect(result.status).toBe(0);
+    });
+
+    it.each([
+      [
+        "two factories that cover the type together",
+        `${box}${boxTrue}export const boxFalse = (): Box<false> => ({ value: false });\n${booleanConstraint}${getDecode('S["Type"]', "box.value === true")}`,
+        "api.decode<{ Type: boolean }>(api.boxFalse())",
+        'tla-ts calls decode with Box<S["Type"]> := boxTrue(), boxFalse()\n',
+      ],
+      [
+        "one factory that covers the type",
+        `${box}export const boxString = (value: string): Box<string> => ({ value });\ninterface Constraint {\n  readonly Type: string;\n}\n${getDecode('S["Type"]', 'box.value === "a"')}`,
+        'api.decode<{ Type: string }>(api.boxString("b"))',
+        'tla-ts calls decode with Box<S["Type"]> := boxString(value)\n',
+      ],
+      [
+        "the values of the interface where its factories cover only part of a type parameter's constraint",
+        "export interface Box<out A> {\n  readonly value: A;\n  read(): A;\n}\nexport const boxNumber = (): Box<number> => ({ value: 1, read: () => 1 });\nexport const decode = <A extends string | number>(box: Box<A>) =>\n  (box.value === 1 ? box : undefined)!.value;\n",
+        'api.decode({ value: "a", read: () => "a" })',
+        "tla-ts calls decode with Box<A> := boxNumber(); A := ",
+      ],
+    ])("finds the fault with %s", (_values, source, call, note) => {
+      const result = check(source, call);
+      expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain(`"decode throws: ${fault}"`);
+      expect(result.status).toBe(10);
+    });
+
+    const checkModules = (boxes: string, source: string, call: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "boxes.ts"),
+        `export interface Box<out A> {\n  readonly value: A;\n}\n${boxes}`,
+      );
+      writeFileSync(join(directory, "box.ts"), source);
+      writeFileSync(
+        join(directory, "run.ts"),
+        `import * as api from "./box.ts";\ntry {\n  ${call};\n} catch (error) {\n  console.log(String(error));\n}\n`,
+      );
+      expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
+      return runCli(directory, ["box.ts"]);
+    };
+
+    it.each([
+      ["another module's", 'box.value === "z" ? box : undefined', "api.word"],
+      ["the nearest module's", 'box.value === "z" ? undefined : box', "api.boxLetter()"],
+    ])(
+      "finds the fault with %s factory where only the two modules' factories together cover the type",
+      (_module, test, argument) => {
+        const result = checkModules(
+          "export const boxString = (value: string): Box<string> => ({ value });\n",
+          `import { boxString, type Box } from "./boxes.ts";\nexport const word = boxString("b");\nexport const boxLetter = (): Box<"z"> => ({ value: "z" });\ninterface Constraint {\n  readonly Type: string;\n}\nexport const decode = <S extends Constraint>(box: Box<S["Type"]>) =>\n  (${test})!.value;\n`,
+          `api.decode<{ Type: string }>(${argument})`,
+        );
+        expect(result.stdout).toContain(
+          'tla-ts calls decode with Box<S["Type"]> := boxLetter(), boxString(value)\n',
+        );
+        expect(result.stdout).toContain(`"decode throws: ${fault}"`);
+        expect(result.status).toBe(10);
+      },
+    );
+
+    it("finds the fault with a factory's value that isn't among the interface's own", () => {
+      const result = check(
+        "export interface Box<out A> {\n  readonly value: A;\n  read(): A;\n}\nexport const boxNumber = (): Box<number> => ({ value: 99, read: () => 99 });\nexport const decode = <A extends string | number>(box: Box<A>) =>\n  (box.value === 99 ? undefined : box)!.value;\n",
+        "api.decode(api.boxNumber())",
+      );
+      expect(result.stdout).toContain("tla-ts calls decode with Box<A> := boxNumber(); A := ");
+      expect(result.stdout).toContain(`"decode throws: ${fault}"`);
+      expect(result.status).toBe(10);
+    });
+
+    it("leaves unused values out of the notes with a box that it reaches twice", () => {
+      const result = check(
+        'export interface Box<T extends "empty" | "full"> extends Iterable<number> {\n  readonly value: T;\n  readonly sizes: readonly number[];\n}\nexport interface Crate<T extends "empty" | "full"> {\n  readonly box: Box<T>;\n}\nexport const boxEmpty = (): Box<"empty"> => ({\n  value: "empty",\n  sizes: [],\n  *[Symbol.iterator]() {},\n});\nexport const decode = <T extends "empty" | "full">(left: Crate<T>, right: Crate<T>) =>\n  (left.box.value === "empty" ? right.box : undefined)!.value;\n',
+        'const crate = { box: { ...api.boxEmpty(), value: "full" } as const };\n  api.decode(crate, crate)',
+      );
+      expect(result.stdout).toContain("tla-ts calls decode only with Box<T> := boxEmpty()\n");
+      expect(result.status).toBe(0);
+    });
+
+    it("names an imported factory once", () => {
+      const result = checkModules(
+        `export const boxOf = <A>(value: A): Box<A> => ({ value });\n${boxNumber}`,
+        `import { boxNumber, type Box } from "./boxes.ts";\nexport { boxOf } from "./boxes.ts";\nexport const first = boxNumber();\n${unknownConstraint}${getDecode('S["Type"]', "box.value === 1")}`,
+        "api.decode<{ Type: number }>(api.boxOf(0))",
+      );
+      expect(result.stdout).toContain(
+        'tla-ts calls decode only with Box<S["Type"]> := boxNumber()\n',
+      );
+      expect(result.status).toBe(0);
+    });
+
+    it("counts a function that can't fail as checked where its factories cover the type", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "box.ts"),
+        `${box}${boxTrue}export const boxFalse = (): Box<false> => ({ value: false });\n${booleanConstraint}export const decode = <S extends Constraint>(box: Box<S["Type"]>) => [box.value].length;\n`,
+      );
+      const result = runCli(directory, ["box.ts"]);
+      expect(result.stdout).toContain(
+        'tla-ts calls decode with Box<S["Type"]> := boxTrue(), boxFalse()\n',
+      );
+      expect(result.stdout).not.toContain("tla-ts checks ");
+      expect(result.status).toBe(0);
+    });
+  });
+
   it("lists a NoInfer type argument's values as the type argument's own", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
@@ -3875,7 +4075,7 @@ export const double = (value: 1 | 2): number => value * 2;
     expect(runNode(directory, "run.ts").stdout).toBe(`${fault}\n`);
     const result = runCli(directory, ["graph.ts"]);
     expect(result.stdout).toContain(
-      "tla-ts calls compose with Graph<T> := directed(); Graph<NoInfer<T>> := directed()\n",
+      "tla-ts calls compose only with Graph<T> := directed(); Graph<NoInfer<T>> := directed()\n",
     );
     expect(result.status).toBe(10);
     expect(result.stdout).toContain(`"compose throws: ${fault}"`);
