@@ -7529,6 +7529,24 @@ export const isShort = () => seen.length < 3;
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
 
+  it("finishes a loop of 5000 awaits that throw at once, where JS.tla overflows its stack", async () => {
+    const getSource = (turns: number) => `let caught = 0;
+const promise = Promise.resolve();
+Object.defineProperty(promise, "constructor", { get() { throw new Error("getter"); } });
+const work = async () => {
+  for (let turn = 0; turn < ${turns}; turn++) {
+    try { await promise; } catch { caught += 1; }
+  }
+};
+export const run = () => { caught = 0; void work(); };
+export const isWhole = () => caught === 0 || caught === ${turns};
+`;
+    const native = await checkModel(getSource(5000), "on");
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(5), "off")));
+  });
+
   it("stops where a state would keep an operand across an await, as JS.tla does", async () => {
     const source = `let waiting: ((value: number) => void)[] = [];
 let sums: string[] = [];

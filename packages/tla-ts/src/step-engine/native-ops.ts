@@ -12086,12 +12086,22 @@ export const createNativePorts = (program: Program): NativePorts => {
       [result === ABRUPT ? heap().completion.value : result],
     );
   };
-  const asyncFunctionStep = (owner: Value, result: Result) => {
-    const completion = heap().completion;
-    if (result === ABRUPT && completion.type === "suspend") {
-      performAwait(owner, heap().suspendedFrames, completion.value);
-      return;
+  const asyncFunctionStep = (owner: Value, stepped: Result) => {
+    let result = stepped;
+    while (result === ABRUPT && isSuspended()) {
+      const frames = heap().suspendedFrames;
+      const awaited = resolvePromise(heap().completion.value);
+      if (awaited !== ABRUPT) {
+        awaitPromise(owner, frames, toObject(awaited));
+        return;
+      }
+      const steps = suspendingCode.getFrameSteps(frames);
+      if (steps === undefined) {
+        throw new TlaStepEngineFallback("a rejected await whose frames don't compile");
+      }
+      result = resumeFrames(frames, steps, ABRUPT);
     }
+    const completion = heap().completion;
     const capability = getFieldOf(owner, RM_FIELDS.capability);
     const isRejected = result === ABRUPT && completion.type !== "return";
     callFunction(
@@ -12100,17 +12110,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       [result === ABRUPT ? completion.value : undefined],
     );
   };
-  const performAwait = (owner: Value, frames: Value[], value: NativeValue) => {
-    const awaited = resolvePromise(value);
-    if (awaited === ABRUPT) {
-      const steps = suspendingCode.getFrameSteps(frames);
-      if (steps === undefined) {
-        throw new TlaStepEngineFallback("a rejected await whose frames don't compile");
-      }
-      asyncFunctionStep(owner, resumeFrames(frames, steps, ABRUPT));
-      return;
-    }
-    const promise = toObject(awaited);
+  const awaitPromise = (owner: Value, frames: Value[], promise: NObj) => {
     if (getField(heap().getSlots(promise.id), RM_FIELDS.typeChecks) !== undefined) {
       throw new TlaStepEngineFallback("an await of a promise whose type is checked");
     }
