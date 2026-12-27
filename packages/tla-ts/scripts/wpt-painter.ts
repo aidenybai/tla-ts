@@ -26,6 +26,8 @@ interface SketchRow {
 interface TextRow extends SketchRow {
   kind: "text";
   letters: string;
+  /** How wide each letter is in its font, or nothing where all are equally wide. */
+  advances: number[];
   font: string;
   isAhem: boolean;
   isTall: boolean;
@@ -220,14 +222,33 @@ const getAlpha = (color: Color, row: Row) => (color.kind === "plain" ? color.alp
 
 const NO_INK = new Set([" ", "\u00a0", "\u3000", "\u200b", "\u00ad", "\n", "\t", "\r"]);
 
+const HIDDEN_RE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
+
 const BULLET_RE = /[\u2022\u25e6\u25aa\u25b8\u25be]/;
 
 const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean) => {
-  const letters = [...row.letters].filter((letter) => !/[\u200b\u00ad]/.test(letter));
+  const isShown = (letter: string) => !HIDDEN_RE.test(letter);
+  const letters = [...row.letters].filter(isShown);
   const color = parseColor(row.color);
   const alpha = getAlpha(color, row);
   const length = row.isTall ? row.size[1] : row.size[0];
-  const advance = length / letters.length;
+  const widths =
+    row.advances.length === 0
+      ? letters.map(() => 1)
+      : [...row.letters].flatMap((letter, index) => (isShown(letter) ? [row.advances[index]] : []));
+  const spare = length - widths.reduce((sum, width) => sum + width, 0);
+  const starts = [0];
+  for (const width of widths)
+    starts.push(starts[starts.length - 1] + width + spare / letters.length);
+  const getCorner = (along: number, side: number) => {
+    const [start, end] = row.isTall ? [side, 3 - side] : [side * 3, side === 0 ? 1 : 2];
+    return [0, 1]
+      .map((axis) => {
+        const near = row.quad[start * 2 + axis];
+        return Math.round((near + ((row.quad[end * 2 + axis] - near) * along) / length) * 64);
+      })
+      .join(" ");
+  };
   const emSize = Number.parseFloat(row.font);
   if (row.line !== "none") {
     const ink = getUnknownInk(canvas, `text-decoration-line: ${row.line}`, row);
@@ -244,16 +265,19 @@ const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean) => {
     row.isAhem || hasBoxLetters
       ? getInk(canvas, color, row)
       : FIRST_LETTER_INK +
-        getHash(`${letter} ${row.font} ${row.color} ${row.quad.join(" ")} ${index * advance}`),
+        getHash(
+          `${letter} ${row.font} ${row.color} ${getCorner(starts[index], 0)} ${getCorner(starts[index], 1)}`,
+        ),
   );
   visitPixels(row, (spot, across, down) => {
     const along = row.isTall ? down : across;
     const from = row.isTall ? row.size[0] - across : down;
-    const index = Math.min(letters.length - 1, Math.floor((along + EDGE) / advance));
+    let index = 0;
+    while (index < letters.length - 1 && along + EDGE >= starts[index + 1]) index += 1;
     const letter = letters[index];
     if (NO_INK.has(letter)) return;
     if (row.isAhem) {
-      if (along - index * advance >= emSize) return;
+      if (along - starts[index] >= emSize) return;
       if (letter === "p" && from < emSize * 0.8) return;
       if (letter === "\u00c9" && from >= emSize * 0.8) return;
     }

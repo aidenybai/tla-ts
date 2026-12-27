@@ -299,16 +299,19 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             frag == [LayoutFrame(cell.box.node, cell.box.v, cx, cy, wide, outer, cell.edges) EXCEPT !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])
         IN LayoutMoved(cell.box, [frags |-> IF cell.box.node = Null THEN content ELSE <<frag>> \o ported.frags, pending |-> held.pending], w, h)
       full == LayoutMax(inner - 2 * gaps[1], 0)
-      rowFrags == ConcatMap([row \in DOMAIN grid.rows |-> row] \o <<>>, LAMBDA row : IF grid.rows[row].node = Null THEN <<>> ELSE <<LayoutFrame(grid.rows[row].node, grid.rows[row].v, left + gaps[1], RowTop(row), full, heights[row], TableNone)>>)
+      grounds == [i \in DOMAIN cells |-> LET cell == cells[i] IN [row |-> cell.row, col |-> cell.col, x |-> ColumnLeft(cell.col, cell.cols), y |-> RowTop(cell.row), w |-> cell.w + LayoutInset(cell.edges, 2) + LayoutInset(cell.edges, 4), h |-> Across(heights, cell.row, cell.rows, gaps[2])]] \o <<>>
+      \* A part of a table shows its background in the cells that start in it.
+      Grounded(frag, name, first, final) == [ground |-> [cells |-> grounds, name |-> name, first |-> first, final |-> final, way |-> ModeStraight, own |-> <<frag.x, frag.y, frag.w, frag.h>>]] @@ frag
+      rowFrags == ConcatMap([row \in DOMAIN grid.rows |-> row] \o <<>>, LAMBDA row : IF grid.rows[row].node = Null THEN <<>> ELSE <<Grounded(LayoutFrame(grid.rows[row].node, grid.rows[row].v, left + gaps[1], RowTop(row), full, heights[row], TableNone), "row", row, row)>>)
       groupFrags == ConcatMap([i \in DOMAIN grid.sections |-> i] \o <<>>, LAMBDA i :
         LET section == grid.sections[i]
             last == grid.ends[i]
             first == last - Len(section.rows) + 1
         IN IF section.box.node = Null \/ section.box.display = N("table-row") THEN <<>>
-           ELSE <<LayoutFrame(section.box.node, section.box.v, left + gaps[1], IF section.rows = <<>> THEN start + gaps[2] ELSE RowTop(first), full, IF section.rows = <<>> THEN 0 ELSE Across(heights, first, last - first + 1, gaps[2]), TableNone)>>)
+           ELSE <<Grounded(LayoutFrame(section.box.node, section.box.v, left + gaps[1], IF section.rows = <<>> THEN start + gaps[2] ELSE RowTop(first), full, IF section.rows = <<>> THEN 0 ELSE Across(heights, first, last - first + 1, gaps[2]), TableNone), "row", first, last)>>)
       deep == IF grid.rows = <<>> THEN 0 ELSE Across(heights, 1, Len(grid.rows), gaps[2])
       stripFrags == ConcatMap(grid.strips, LAMBDA strip : IF strip.box.node = Null THEN <<>> ELSE
-        <<LayoutFrame(strip.box.node, strip.box.v, ColumnLeft(strip.from, strip.to - strip.from + 1), start + gaps[2], Across(widths, strip.from, strip.to - strip.from + 1, gaps[1]), deep, TableNone)>>)
+        <<Grounded(LayoutFrame(strip.box.node, strip.box.v, ColumnLeft(strip.from, strip.to - strip.from + 1), start + gaps[2], Across(widths, strip.from, strip.to - strip.from + 1, gaps[1]), deep, TableNone), "col", strip.from, strip.to)>>)
       placed == [i \in DOMAIN cells |-> Celled(cells[i])] \o <<>>
       height == LayoutInset(edges, 1) + LayoutInset(edges, 3) + tall
       lower == WebFold(Captioned, [none EXCEPT !.y = top + height], SelectSeq(grid.captions, IsLow))

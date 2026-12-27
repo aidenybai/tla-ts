@@ -81,6 +81,7 @@ WebExoticBuiltin(s, f, m, this, args, nt) ==
     [] m = "unreadable" -> IF O(s, this).slots.iface \notin {"Window", "Location"} THEN Ok(s, Undefined) ELSE NavUnreadable(s, this)
     [] m = "proto" /\ O(s, this).slots.iface \notin {"Window", "Location"} -> Ok(s, O(s, this).proto)
     [] O(s, this).slots.iface \in {"Window", "Location"} -> NavForeign(s, m, this, args)
+    [] m = "call" -> AllCalled(s, this, args)
     [] m = "getOwn" -> WebExoticGetOwn(s, this, args[1], FALSE)
     [] m = "define" -> WebExoticDefine(s, this, args[1], args[2])
     [] m = "set" -> WebExoticSet(s, this, args[1], args[2], args[3])

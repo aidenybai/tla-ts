@@ -8,6 +8,7 @@ WebMatches(s, node, filter) ==
   LET slots == O(s, node).slots IN
   /\ WebIs(s, node, "Element")
   /\ CASE filter.kind = "all" -> TRUE
+       [] filter.kind = "allNamed" -> filter.name \in Range(AllNames(s, node))
        [] filter.kind = "tag" -> slots.name = IF filter.isHtml /\ slots.ns = WebHtmlNamespace THEN WebLower(filter.name) ELSE filter.name
        [] filter.kind = "tagNS" -> (filter.ns = SV("*") \/ slots.ns = filter.ns) /\ (filter.local = N("*") \/ slots.local = filter.local)
        [] filter.kind = "html" -> WebIsHtml(s, node, filter.names) /\ (filter.attribute = <<>> \/ WebAttrAt(s, node, Null, filter.attribute) # 0)
@@ -48,6 +49,30 @@ HTMLCollection_names(s, this) == WebDistinct(ConcatMap(WebNodes(s, this), LAMBDA
 HTMLCollection_named(s, this, name) ==
   LET found == SelectSeq(WebNodes(s, this), LAMBDA element : name \in Range(WebElementNames(s, element))) IN Ok(s, IF found = <<>> THEN Null ELSE found[1])
 HTMLCollection_namedItem(s, this, a) == HTMLCollection_named(s, this, a[1].value)
+\* The document's elements (HTML §2.6.2.1). JS.tla has one object with an [[IsHTMLDDA]] slot, which the first document that asks gets.
+AllNamed == {N("a"), N("button"), N("embed"), N("form"), N("frame"), N("frameset"), N("iframe"), N("img"), N("input"), N("map"), N("meta"), N("object"), N("select"), N("textarea")}
+AllNames(s, element) == LET name == IF WebIsHtml(s, element, AllNamed) THEN WebAttrOf(s, element, N("name")) ELSE <<>> IN SelectSeq(<<WebAttrOf(s, element, N("id")), name>>, LAMBDA x : x # <<>>)
+Document_get_all(s, this) ==
+  LET all == Obj(IntrinsicIndex["IsHTMLDDA"])
+      own == O(s, Intrinsic(s, "WebOwnHTMLAllCollection"))
+      slots == [iface |-> "HTMLAllCollection", root |-> this, filter |-> [kind |-> "all"]] @@ (IF s.realmId = 1 THEN <<>> ELSE [realm |-> s.realmId])
+      made == [MakeObject(Intrinsic(s, "WebHTMLAllCollectionPrototype"), "exotic", slots) EXCEPT !.props = own.props, !.keys = own.keys]
+      now == O(s, all).slots
+  IN IF "root" \notin DOMAIN now THEN Ok(SetO(s, all, made), all) ELSE IF now.root = this THEN Ok(s, all) ELSE WebStopWhere("document.all of a second document")
+HTMLAllCollection_count(s, this) == Len(WebNodes(s, this))
+HTMLAllCollection_at(s, this, i) == Ok(s, WebNodes(s, this)[i + 1])
+HTMLAllCollection_get_length(s, this) == Ok(s, IntV(HTMLAllCollection_count(s, this)))
+HTMLAllCollection_names(s, this) == WebDistinct(ConcatMap(WebNodes(s, this), LAMBDA element : AllNames(s, element)), <<>>)
+HTMLAllCollection_named(s, this, name) ==
+  LET found == SelectSeq(WebNodes(s, this), LAMBDA element : name \in Range(AllNames(s, element)))
+  IN IF name = <<>> \/ found = <<>> THEN Ok(s, Null) ELSE IF Len(found) = 1 THEN Ok(s, found[1]) ELSE WebCollection(s, "HTMLCollection", O(s, this).slots.root, [kind |-> "allNamed", name |-> name])
+AllFound(s, this, text) ==
+  LET index == StrToNum(text.value) IN IF ~IsArrayIndex(text) THEN HTMLAllCollection_named(s, this, text.value) ELSE IF index.k # "int" THEN Ok(s, Null) ELSE WebItemOr(s, this, [value |-> index])
+AllCalled(s, this, args) ==
+  LET text == ToStr(s, args[1]) IN
+  IF args = <<>> THEN Ok(s, Null) ELSE IF args[1] = Undefined THEN Ok(s, Null) ELSE IF IsAbrupt(text) THEN text ELSE AllFound(text.s, this, Val(text))
+HTMLAllCollection_namedItem(s, this, a) == HTMLAllCollection_named(s, this, a[1].value)
+HTMLAllCollection_item(s, this, a) == IF a[1] = Absent THEN Ok(s, Null) ELSE AllFound(s, this, a[1])
 ParentNode_get_children(s, this) == WebSame(s, this, "children", "HTMLCollection", [root |-> this, filter |-> [kind |-> "elements"]])
 
 WebMode(s, doc) == O(s, doc).slots.mode

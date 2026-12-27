@@ -107,6 +107,19 @@ WebSanitizeRange(s, node, units) ==
   IN IF WebLower(step) = N("any") \/ isWhole \/ NumLess(high, low) THEN IF WebIsFloat(units) /\ clamped = value THEN units ELSE NumToString(clamped)
      ELSE LET near == NumAdd(base, NumMultiply(MathFloor(NumAdd(steps, NumDivide(NumFromInt(1), NumFromInt(2)))), used))
           IN NumToString(WebTidied(IF NumLess(high, near) THEN NumSubtract(near, used) ELSE near))
+\* The value of a color well (§4.10.5.1.14), where a text that isn't a color stands for black.
+WebWellColor(s, node, units) ==
+  LET hasAlpha == WebHasAttr(s, node, N("alpha"))
+      given == CssGivenColor(units, (CssChannelKey(N("currentcolor")) :> CanvasBlack) @@ (CssChannelKey(N("scheme")) :> 1) @@ CssAbsolute)
+      color == IF given = Absent THEN CanvasBlack ELSE given
+      In(space) ==
+        LET is == CssConverted(color, space)
+            Filled(n) == IF n = Absent THEN PosZero ELSE n
+        IN CssColorOf(space, [i \in 1..3 |-> Filled(is.c[i])] \o <<>>, IF hasAlpha THEN Filled(is.alpha) ELSE OneNum)
+      plain == In(N("srgb"))
+      bytes == [i \in 1..3 |-> MathRound(CssClamp(NumMul(plain.c[i], CanvasByte), 0, 255))] \o <<>>
+  IN IF WebLower(WebAttrOf(s, node, N("colorspace"))) = N("display-p3") THEN CssColorText(In(N("display-p3")))
+     ELSE IF hasAlpha THEN CssColorText([plain EXCEPT !.c = [i \in 1..3 |-> NumDiv(bytes[i], CanvasByte)] \o <<>>]) ELSE CanvasColorText(CssColorOf(N("rgb"), bytes, OneNum))
 \* The value sanitization algorithm.
 WebSanitize(s, node, type, units) ==
   LET OrEmpty(isValid) == IF isValid THEN units ELSE <<>> IN
@@ -121,16 +134,13 @@ WebSanitize(s, node, type, units) ==
     [] type = N("number") -> OrEmpty(WebIsFloat(units))
     [] type = N("range") -> WebSanitizeRange(s, node, units)
     [] type = N("color") ->
-         CASE WebHasAttr(s, node, N("alpha")) \/ WebHasAttr(s, node, N("colorspace")) -> WebStopWhere("a color with an alpha or a color space")
-           [] WebIsHexColor(units) -> WebLower(units)
-           [] WebHasNone(units, 97..122 \cup 65..90 \cup {35}) -> N("#000000")
-           [] OTHER -> WebStopWhere("a color in the syntax of CSS")
+         IF WebHasAttr(s, node, N("alpha")) \/ WebHasAttr(s, node, N("colorspace")) \/ ~WebIsHexColor(units) THEN WebWellColor(s, node, units) ELSE WebLower(units)
     [] OTHER -> units
 WebControlValue(s, node) == LET slots == O(s, node).slots IN IF "value" \in DOMAIN slots THEN slots.value ELSE WebSanitize(s, node, WebInputType(s, node), <<>>)
 WebSetControlValue(s, node, units) ==
   LET value == WebSanitize(s, node, WebInputType(s, node), units)
       isMoved == WebFlag(s, node, "isDirty") /\ WebControlValue(s, node) # value
-  IN SetSlots(TrailMarked(s, node), node, [value |-> value] @@ (IF isMoved THEN [selection |-> [start |-> Len(value), end |-> Len(value), direction |-> "none"]] ELSE <<>>))
+  IN SetSlots(TrailMarked(s, node), node, [value |-> value, isEdited |-> FALSE] @@ (IF isMoved THEN [selection |-> [start |-> Len(value), end |-> Len(value), direction |-> "none"]] ELSE <<>>))
 
 \* Checkedness, and radio button groups (§4.10.5.1.16).
 WebIsRadio(s, node) == WebIsHtml(s, node, {N("input")}) /\ WebInputType(s, node) = N("radio")
@@ -159,6 +169,8 @@ WebInputChanged(s, node, local, old, value) ==
                      [] OTHER -> s
              settled == WebSettleRadio(SetSlots(s1, node, [value |-> WebSanitize(s1, node, after, WebHeld(s1, node))]), node)
          IN IF before = after THEN s ELSE IF after = N("image") /\ ImageOf(s, node).source # WebAttrOrAbsent(s, node, N("src")) THEN ImageButton(settled, node) ELSE settled
+    [] local \in {N("alpha"), N("colorspace")} /\ WebInputType(s, node) = N("color") ->
+         SetSlots(s, node, [value |-> WebSanitize(s, node, N("color"), IF WebFlag(s, node, "isDirty") THEN WebHeld(s, node) ELSE WebAttrOf(s, node, N("value")))])
     [] local = N("multiple") /\ WebInputType(s, node) = N("email") -> SetSlots(s, node, [value |-> WebSanitize(s, node, N("email"), WebHeld(s, node))])
     [] local \in {N("name"), N("form")} -> WebSettleRadio(IF local = N("form") THEN DropSlot(s, node, "parserForm") ELSE s, node)
     [] local \in {N("min"), N("max"), N("step")} /\ WebInputType(s, node) = N("range") ->
@@ -453,7 +465,7 @@ HTMLTextAreaElement_get_value(s, this) == Ok(s, Str(HtmlInput(WebRawValue(s, thi
 HTMLTextAreaElement_set_value(s, this, v) ==
   LET size == Len(HtmlInput(v.value))
       isMoved == HtmlInput(WebRawValue(s, this)) # HtmlInput(v.value)
-  IN Ok(SetSlots(TrailMarked(s, this), this, [value |-> v.value, isDirty |-> TRUE] @@ (IF isMoved THEN [selection |-> [start |-> size, end |-> size, direction |-> "none"]] ELSE <<>>)), Undefined)
+  IN Ok(SetSlots(TrailMarked(s, this), this, [value |-> v.value, isDirty |-> TRUE, isEdited |-> FALSE] @@ (IF isMoved THEN [selection |-> [start |-> size, end |-> size, direction |-> "none"]] ELSE <<>>)), Undefined)
 HTMLTextAreaElement_get_textLength(s, this) == Ok(s, IntV(Len(HtmlInput(WebRawValue(s, this)))))
 HTMLTextAreaElement_get_defaultValue(s, this) == Ok(s, Str(WebChildText(s, this)))
 HTMLTextAreaElement_set_defaultValue(s, this, v) == Node_set_textContent(s, this, v)
@@ -700,7 +712,7 @@ WebIsMissing(s, node) ==
        [] ~WebIsHtml(s, node, {N("input")}) -> FALSE
        [] type = N("radio") -> (\E i \in DOMAIN group : WebHasAttr(s, group[i], N("required"))) /\ \A i \in DOMAIN group : ~WebFlag(s, group[i], "isChecked")
        [] type = N("checkbox") -> isRequired /\ ~WebFlag(s, node, "isChecked")
-       [] type = N("file") -> isRequired
+       [] type = N("file") -> isRequired /\ (LET files == WebSlotOr(s, node, "files", Null) IN IF files = Null THEN TRUE ELSE Slots(s, files).files = <<>>)
        [] type \in {N("hidden"), N("range"), N("color"), N("submit"), N("image"), N("reset"), N("button")} -> FALSE
        [] OTHER -> isRequired /\ isMutable /\ WebControlValue(s, node) = <<>>
 WebValidity(s, this) == WebSame(s, this, "validity", "ValidityState", [element |-> this])

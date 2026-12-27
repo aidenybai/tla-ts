@@ -686,6 +686,7 @@ export const writeWebTables = (
       members.push({ id, key: getKey(member), isImplemented });
       return isImplemented;
     };
+    const stop = `WebStop(<<${getText(name)}, m>>)`;
     const isGlobal = getAttribute(definition.attributes, "Global") !== undefined;
     const isEvent = getInclusiveAncestors(idl, name).includes("Event");
     const constructors = definition.members.filter((member) => member.type === "constructor");
@@ -722,18 +723,16 @@ export const writeWebTables = (
     if (isHtml) {
       if (record(constructors[0], `${name}()`, implemented.has("WebHtmlConstructor")))
         arms.push(`m = "constructor" -> WebHtmlConstructor(s, f, ${getText(name)}, nt)`);
-    } else if (
-      constructors.length > 0 &&
-      record(constructors[0], `${name}()`, implemented.has(creator))
-    ) {
+    } else if (constructors.length > 0) {
+      const isImplemented = record(constructors[0], `${name}()`, implemented.has(creator));
       const initializer = constructors[0].arguments[1]?.idlType.idlType;
       if (isEvent && typeof initializer === "string") {
         eventInits.push(`${name} |-> ${getText(initializer)}`);
       }
       arms.push(
-        `m = "constructor" -> LET r == WebConstruct(s, f, ${getText(name)}, args, nt, ${writeOverloads(constructors)}) IN IF IsAbrupt(r) THEN r ELSE ${creator}(r.s, Val(r).this, Val(r).args)`,
+        `m = "constructor" -> LET r == WebConstruct(s, f, ${getText(name)}, args, nt, ${writeOverloads(constructors)}) IN IF IsAbrupt(r) THEN r ELSE ${isImplemented ? `${creator}(r.s, Val(r).this, Val(r).args)` : stop}`,
       );
-    } else if (constructors.length === 0 && definition.kind === "interface") {
+    } else if (definition.kind === "interface") {
       arms.push(`m = "constructor" -> ThrowTypeError(s)`);
     }
     const factory = getAttribute(definition.attributes, "LegacyFactoryFunction");
@@ -982,7 +981,10 @@ export const writeWebTables = (
         arms.push(
           `m = ${getText(`get ${attribute.name}`)} -> ${guard(`WebEventGet(s, this, ${getText(attribute.name)}, ${attribute.type === '[k |-> "any"]' ? "Undefined" : "Null"})`)}`,
         );
-      } else record(attribute.member, `${name}.${attribute.name}`, false);
+      } else {
+        record(attribute.member, `${name}.${attribute.name}`, false);
+        arms.push(`m = ${getText(`get ${attribute.name}`)} -> ${guardRead(stop)}`);
+      }
       if (hasSetter) {
         const setter = getOperator(attribute.member, `set_${attribute.name}`);
         const isReacting =
@@ -1006,7 +1008,7 @@ export const writeWebTables = (
           arms.push(`${arm}${guard(`WebReplace(s, this, ${getUnits(attribute.name)}, args)`)}`);
           noteSetter(true);
         } else if (isLenientSetter) {
-          arms.push(`${arm}Ok(s, Undefined)`);
+          arms.push(`${arm}${guard("Ok(s, Undefined)")}`);
           noteSetter(true);
         } else if (implemented.has(setter)) {
           arms.push(`${arm}${convert(`${setter}(r.s, this, Val(r))`)}`);
@@ -1030,7 +1032,10 @@ export const writeWebTables = (
             `${arm}${convert(`WebHandlerSet(r.s, this, ${getUnits(attribute.name.slice(2))}, Val(r))`)}`,
           );
           noteSetter(true);
-        } else noteSetter(false);
+        } else {
+          noteSetter(false);
+          arms.push(`${arm}${convert(stop)}`);
+        }
       }
       propertyLines.push(
         `WebG(${getText(owner)}, SV(${getText(attribute.name)}), "Web${name}", ${getText(`get ${attribute.name}`)}, ${hasSetter ? getText(`set ${attribute.name}`) : '""'}, ${getBoolean(!isUnforgeable)})`,
@@ -1065,15 +1070,17 @@ export const writeWebTables = (
         overloads.some((overload) => getAttribute(overload.extAttrs, "CEReactions") !== undefined);
       const isPromise = overloads.some((overload) => overload.idlType?.generic === "Promise");
       const isReceiverless = operation.isStatic || definition.kind === "namespace";
-      if (isImplemented || isItem) {
+      if (isImplemented || !isDefaulted) {
         const call = isItem
           ? "WebItemOr(r.s, Val(r).this, Val(r).args[1])"
-          : isReacting
-            ? `WebReact(${operator}(WebReactions(r.s), Val(r).this, Val(r).args))`
-            : `${operator}(r.s, Val(r).this, Val(r).args)`;
+          : !isImplemented
+            ? stop
+            : isReacting
+              ? `WebReact(${operator}(WebReactions(r.s), Val(r).this, Val(r).args))`
+              : `${operator}(r.s, Val(r).this, Val(r).args)`;
         const body = `LET r == WebOperation(s, ${getText(name)}, ${getBoolean(isReceiverless)}, this, args, ${writeOverloads(overloads)}) IN IF IsAbrupt(r) THEN r ELSE ${call}`;
         arms.push(`m = ${getText(id)} -> ${isPromise ? `WebPromise(${body})` : body}`);
-      } else if (isDefaulted) {
+      } else {
         const names = getInclusiveAncestors(idl, name)
           .toReversed()
           .flatMap((ancestor) => idl.interfaces.get(ancestor)?.members ?? [])
@@ -1207,7 +1214,7 @@ export const writeWebTables = (
       );
     }
     builtins.push(
-      `Web${name}Builtin(s, f, m, this, args, nt) ==\n${arms.map((arm, index) => `  ${index === 0 ? "CASE" : "  []"} ${arm}`).join("\n")}${arms.length === 0 ? "  " : "\n    [] OTHER -> "}WebStop(<<${getText(name)}, m>>)`,
+      `Web${name}Builtin(s, f, m, this, args, nt) ==\n${arms.map((arm, index) => `  ${index === 0 ? "CASE" : "  []"} ${arm}`).join("\n")}${arms.length === 0 ? "  " : "\n    [] OTHER -> "}${stop}`,
     );
   };
   const takeNames = (owners: Map<string, Set<string>>) => {

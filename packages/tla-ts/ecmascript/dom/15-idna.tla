@@ -9,7 +9,7 @@ WebIdnaMap(cp) ==
     [] OTHER -> WebCodePoints(Normalize(ToLowercase(Normalize(CodePointsToUnits(<<cp>>), "NFKC")), "NFKC"))
 WebClassOf(table, cp, default) ==
   LET i == UnicodeFloor(table, cp, 1, Len(table)) IN IF i > 0 /\ cp <= table[i][2] THEN table[i][3] ELSE default
-WebBidiClass(cp) == WebClassOf(WebBidiClasses, cp, "L")
+WebBidiClass(cp) == WebClassOf(BidiClasses, cp, "L")
 WebIdnaToAscii(units) ==
   LET cps == WebCodePoints(units)
       mapped == Normalize(CodePointsToUnits(ConcatMap(cps, WebIdnaMap)), "NFC")

@@ -6307,7 +6307,7 @@ ToBooleanValue(v) ==
     [] v.type = "bigint" -> ~BigIntIsZero(v.value)
     [] OTHER -> ~IsHTMLDDA(v)
 ToBoolean(v) == Bool(ToBooleanValue(v))
-\* Whether v is the test262 host's $262.IsHTMLDDA, the only object with an [[IsHTMLDDA]] slot (§B.3.6).
+\* Whether v is the only object with an [[IsHTMLDDA]] slot (§B.3.6): the test262 host's $262.IsHTMLDDA, or a page's document.all.
 IsHTMLDDA(v) == v = Obj(IntrinsicIndex["IsHTMLDDA"])
 \* ToNumber of a primitive that isn't a symbol or a BigInt, which can't throw.
 PrimitiveToNumber(v) ==
@@ -6399,7 +6399,7 @@ CanonicalNumericIndexString(units) ==
        IF NumToString(n) = units THEN Num(n) ELSE Undefined
 \* Testing and comparison (§7.2).
 RequireObjectCoercible(s, v) == IF IsNullish(v) THEN ThrowTypeError(s) ELSE Ok(s, v)
-IsCallable(s, v) == IsObject(v) /\ O(s, v).class \in CallableClasses /\ IsCallableObject(O(s, v))
+IsCallable(s, v) == IsObject(v) /\ (IF O(s, v).class \in CallableClasses THEN IsCallableObject(O(s, v)) ELSE O(s, v).class = "exotic" /\ IsHTMLDDA(v))
 IsCallableObject(o) == o.class # "proxy" \/ o.slots.callable
 IsConstructor(s, v) ==
   IsObject(v) /\ O(s, v).class \in CallableClasses /\ O(s, v).slots.constructor
@@ -7048,6 +7048,7 @@ CallObject(s, f, this, args) ==
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \o args)
     [] o.class = "proxy" -> ProxyCall(s, f, this, args)
+    [] o.class = "exotic" -> CallBuiltin(s, f, <<"WebExotic", "call">>, f, args, Undefined)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))
 \* Returns to the caller's realm and active calls after a call that started in state caller.

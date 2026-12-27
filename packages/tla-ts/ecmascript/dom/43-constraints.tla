@@ -113,12 +113,12 @@ HTMLInputElement_get_valueAsDate(s, this) ==
   LET type == WebInputType(s, this)
       n == WebValueNumber(type, WebControlValue(s, this))
       time == IF type = N("month") THEN MakeDate(MakeDay(NumFromInt(1970), n, NumFromInt(1)), PosZero) ELSE n
-      made == Alloc(s, MakeObject(Intrinsic(s, "DatePrototype"), "date", [data |-> time]))
+      made == Alloc(s, MakeObject(Intrinsic(s, "DatePrototype"), "date", [data |-> Num(time)]))
   IN IF type \notin WebDateTypes \/ n = Absent THEN Ok(s, Null) ELSE Ok(made.s, made.v)
 HTMLInputElement_set_valueAsDate(s, this, v) ==
   LET type == WebInputType(s, this)
       isDate == IsObject(v) /\ HasClass(s, v, "date")
-      time == O(s, v).slots.data
+      time == O(s, v).slots.data.value
       fields == DateFields(time)
       n == IF type = N("month") THEN NumFromInt((fields.year - 1970) * 12 + fields.month) ELSE time
       text == IF v = Null THEN <<>> ELSE IF NumIsNaN(time) THEN <<>> ELSE WebNumberValue(type, n)
@@ -154,20 +154,28 @@ WebValueFlaws(s, node) ==
       isReversed == type = N("time") /\ low # Absent /\ high # Absent /\ (IF low = Absent \/ high = Absent THEN FALSE ELSE NumLess(high, low))
       isUnder == IF low = Absent THEN FALSE ELSE NumLess(n, low)
       isOver == IF high = Absent THEN FALSE ELSE NumLess(high, n)
-      isWrongType == (type = N("url") /\ ~WebParseUrl(value, Absent).ok) \/ (type = N("email") /\ \E i \in DOMAIN values : ~WebIsEmail(values[i]))
+      isWrongType == (type = N("url") /\ ~WebParseUrl(value, Empty).ok) \/ (type = N("email") /\ \E i \in DOMAIN values : ~WebIsEmail(values[i]))
       hasPattern == type \in {N("text"), N("search"), N("url"), N("tel"), N("email"), N("password")} /\ pattern # Absent
       numeric == IF type \notin WebNumberTypes \/ n = Absent THEN {}
                  ELSE (IF (IF isReversed THEN isUnder /\ isOver ELSE isUnder) THEN {"rangeUnderflow"} ELSE {}) \cup (IF (IF isReversed THEN isUnder /\ isOver ELSE isOver) THEN {"rangeOverflow"} ELSE {})
                       \cup (IF (IF step = Absent THEN TRUE ELSE WebAligned(n, WebStepBase(s, node), step, "below").isIt) THEN {} ELSE {"stepMismatch"})
   IN IF ~WebIsHtml(s, node, {N("input")}) \/ WebValueMode(type) # "value" \/ value = <<>> THEN {}
      ELSE (IF isWrongType THEN {"typeMismatch"} ELSE {}) \cup (IF hasPattern /\ (IF hasPattern THEN ~WebFitsPattern(s, pattern, values) ELSE FALSE) THEN {"patternMismatch"} ELSE {}) \cup numeric
+\* A length is wrong only after a user's edit (§4.10.18.3 and §4.10.18.4).
+WebLengthFlaws(s, node) ==
+  LET size == NumFromInt(Len(IF WebIsHtml(s, node, {N("textarea")}) THEN HtmlInput(WebRawValue(s, node)) ELSE WebControlValue(s, node)))
+      Limit(name) == WebParseInteger(WebAttrOf(s, node, name))
+      most == Limit(N("maxlength"))
+      least == Limit(N("minlength"))
+      isText == IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in {N("text"), N("search"), N("url"), N("tel"), N("email"), N("password")} ELSE WebIsHtml(s, node, {N("textarea")})
+  IN IF ~isText \/ ~WebFlag(s, node, "isEdited") THEN {} ELSE (IF most # Absent /\ (IF most = Absent THEN FALSE ELSE ~NumLess(most, PosZero) /\ NumLess(most, size)) THEN {"tooLong"} ELSE {}) \cup (IF least # Absent /\ (IF least = Absent THEN FALSE ELSE NumLess(PosZero, size) /\ NumLess(size, least)) THEN {"tooShort"} ELSE {})
 WebFlaws(s, node) ==
   IF WebIsAssociated(s, node) THEN WebSlotOr(s, node, "flaws", {})
-  ELSE (IF WebCustomError(s, node) = <<>> THEN {} ELSE {"customError"}) \cup (IF WebIsMissing(s, node) THEN {"valueMissing"} ELSE {}) \cup WebValueFlaws(s, node)
+  ELSE (IF WebCustomError(s, node) = <<>> THEN {} ELSE {"customError"}) \cup (IF WebIsMissing(s, node) THEN {"valueMissing"} ELSE {}) \cup WebValueFlaws(s, node) \cup WebLengthFlaws(s, node)
 \* A browser's message, whose text the standard leaves open.
 WebFlawText(flaws) ==
   CASE "valueMissing" \in flaws -> N("Please fill out this field.") [] "typeMismatch" \in flaws -> N("Please enter a value of the right type.")
-    [] "patternMismatch" \in flaws -> N("Please match the requested format.") [] "rangeUnderflow" \in flaws -> N("Value is too low.") [] "rangeOverflow" \in flaws -> N("Value is too high.")
+    [] "patternMismatch" \in flaws -> N("Please match the requested format.") [] "rangeUnderflow" \in flaws -> N("Value is too low.") [] "rangeOverflow" \in flaws -> N("Value is too high.") [] "tooLong" \in flaws -> N("Please use fewer characters.") [] "tooShort" \in flaws -> N("Please use more characters.")
     [] OTHER -> N("Please enter a valid value.")
 
 \* Reads of :valid, :in-range and the like (HTML §4.16.3).

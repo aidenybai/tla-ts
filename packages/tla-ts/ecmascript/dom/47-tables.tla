@@ -158,7 +158,7 @@ WebReplaceRange(s, node, a) ==
       last == start + Len(text)
       mode == IF isWhole THEN SV("preserve") ELSE a[4]
       Moved(at, inside) == IF at > end THEN at + last - end ELSE IF at > start THEN inside ELSE at
-      s1 == SetSlots(s, node, [value |-> SubSeq(units, 1, start) \o text \o SubSeq(units, end + 1, Len(units)), isDirty |-> TRUE])
+      s1 == SetSlots(s, node, [value |-> SubSeq(units, 1, start) \o text \o SubSeq(units, end + 1, Len(units)), isDirty |-> TRUE, isEdited |-> FALSE])
   IN CASE ~WebCanSelect(s, node) -> WebThrow(s, "InvalidStateError")
        [] from > to -> WebThrow(s, "IndexSizeError")
        [] mode = SV("select") -> Ok(WebSelectText(s1, node, start, last, "none"), Undefined)

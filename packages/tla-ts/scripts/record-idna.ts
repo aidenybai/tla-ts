@@ -5,7 +5,7 @@ import { SpecificationError } from "./errors";
 const directory = process.argv[2];
 if (directory === undefined) {
   throw new SpecificationError(
-    "Usage: record-idna <directory of IdnaMappingTable.txt, DerivedBidiClass.txt and DerivedJoiningType.txt>",
+    "Usage: record-idna <directory of IdnaMappingTable.txt and DerivedJoiningType.txt>",
   );
 }
 
@@ -124,7 +124,6 @@ writeFileSync(
     ),
     writeRanges("WebIdnaIgnored", getStatusRanges("ignored"), false),
     writeRanges("WebIdnaDisallowed", getStatusRanges("disallowed"), false),
-    writeRanges("WebBidiClasses", readProperty("DerivedBidiClass.txt", "L"), true),
     writeRanges("WebJoiningTypes", readProperty("DerivedJoiningType.txt", "U"), true),
   ].join("\n")}\n`,
 );

@@ -22,7 +22,7 @@ WebInterfaceObjects(s, realm, x) ==
      THEN <<PutProp(MakeObject(IF x.name = "console" THEN At("WebconsolePrototype") ELSE At("ObjectPrototype"), "ordinary", [none |-> TRUE]), SymToStringTag,
                     DataDesc(Str(x.units), FALSE, FALSE, TRUE)),
             MakeObject(At("ObjectPrototype"), "ordinary", [none |-> TRUE]), own>>
-     ELSE <<PutProp(interface, SV("prototype"), DataDesc(At("Web" \o x.name \o "Prototype"), FALSE, FALSE, FALSE)),
+     ELSE <<IF x.kind = "callback" THEN interface ELSE PutProp(interface, SV("prototype"), DataDesc(At("Web" \o x.name \o "Prototype"), FALSE, FALSE, FALSE)),
             IF x.isGlobal THEN [prototype EXCEPT !.class = "immutableProto"] ELSE prototype, own>>
 
 WebAgentStart ==

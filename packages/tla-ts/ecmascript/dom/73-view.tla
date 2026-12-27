@@ -40,7 +40,8 @@ ViewTextBoxes(got, s, node, from, to) ==
       Cut(one) ==
         LET first == LayoutMax(start + 1, one.from)
             last == LayoutMin(end + 1, one.to)
-            Offset(at) == LayoutAdvance(s, units, one, at)
+            Along(at) == LayoutAdvance(s, units, one, at)
+            Offset(at) == IF one.isBack THEN Along(one.to) - Along(first + last - at) ELSE Along(at)
             size == Offset(last) - Offset(first)
             part == IF ModeIsTall(one.mode) THEN [one EXCEPT !.y = IF one.mode = N("sideways-lr") THEN @ + one.h - Offset(last) ELSE @ + Offset(first), !.h = size] ELSE [one EXCEPT !.x = @ + Offset(first), !.w = size]
         IN [part EXCEPT !.from = first, !.to = last]
@@ -48,6 +49,7 @@ ViewTextBoxes(got, s, node, from, to) ==
       Join(acc, one) ==
         LET last == acc[Len(acc)] IN
         IF acc = <<>> \/ start = end THEN <<one>> ELSE IF ~ModeIsTall(one.mode) /\ last.y = one.y /\ last.x + last.w = one.x THEN [acc EXCEPT ![Len(acc)].w = @ + one.w]
+        ELSE IF ~ModeIsTall(one.mode) /\ last.y = one.y /\ one.x + one.w = last.x THEN [acc EXCEPT ![Len(acc)].x = one.x, ![Len(acc)].w = @ + one.w]
         ELSE IF ModeIsTall(one.mode) /\ last.x = one.x /\ last.y + last.h = one.y THEN [acc EXCEPT ![Len(acc)].h = @ + one.h]
         ELSE IF one.mode = N("sideways-lr") /\ last.x = one.x /\ one.y + one.h = last.y THEN [acc EXCEPT ![Len(acc)].y = one.y, ![Len(acc)].h = @ + one.h] ELSE Append(acc, one)
   IN WebFold(Join, <<>>, cuts)

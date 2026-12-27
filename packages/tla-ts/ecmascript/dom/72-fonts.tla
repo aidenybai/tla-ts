@@ -124,7 +124,7 @@ FontRanges(text) ==
   IN [i \in DOMAIN parts |-> Bounds(parts[i])] \o <<>>
 FontCovers(ranges, code) == ranges = <<>> \/ \E i \in DOMAIN ranges : code \in ranges[i][1]..ranges[i][2]
 FontTakes(face, code) == (face.font = Absent /\ FontCovers(face.ranges, code)) \/ (FontCovers(face.ranges, code) /\ (IF face.font = Absent THEN FALSE ELSE FontGlyph(face.font, code) # 0))
-FontHidden == {173, 8203, 8204, 8205, 8288, 65279}
+FontHidden == {173, 8288, 65279} \cup 8203..8207 \cup 8234..8238 \cup 8294..8297
 \* How wide the code points of a text are at a size, in units of layout.
 FontWide(faces, size, codes) ==
   LET last == [font |-> Absent, isAhem |-> FALSE, scale |-> OneNum]

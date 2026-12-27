@@ -167,11 +167,13 @@ CanvasInks(s, canvas) ==
       ink == IF isStyled THEN CssColorOfText(CssComputed(ready.s, ready.cx, target, N("color")), CssAbsolute) ELSE CanvasBlack
   IN (CssChannelKey(N("currentcolor")) :> ink) @@ (CssChannelKey(N("scheme")) :> IF isStyled THEN CssSchemeOf(ready.s, ready.cx, target) ELSE 1)
 \* The color of a text, where currentcolor is the one of the canvas element.
-CanvasColorOf(s, canvas, text) ==
+CanvasColorOf(s, canvas, text) == CssGivenColor(text, CanvasInks(s, canvas) @@ CssAbsolute)
+\* The color that a text gives by itself, or Absent.
+CssGivenColor(text, inks) ==
   LET ts == CssNoSpace(CssTokensOf(text))
       parts == CssGivenParts(N("color"), ts)
       isPlain == parts[1].t \notin {"tint", "function"} /\ parts[1] # CssWord(N("currentcolor"))
-      units == IF isPlain THEN CssAbsolute ELSE CanvasInks(s, canvas) @@ CssAbsolute
+      units == IF isPlain THEN CssAbsolute ELSE inks
       color == CssTintColor(CssTintComputed(parts[1], units), units)
   IN IF ts = <<>> \/ CssHasSubstitution(ts) THEN Absent ELSE IF parts = Absent THEN Absent ELSE IF Len(ts) = 1 /\ ts[1].t = "ident" /\ (IF ts[1].t = "ident" THEN WebLower(ts[1].v) \in WebStyleWide ELSE FALSE) THEN Absent
      ELSE IF color.space \in {N("hsl"), N("hwb")} THEN LET rgb == CssConverted(color, N("srgb")) IN CssColorOf(N("rgb"), [i \in 1..3 |-> NumMul(rgb.c[i], CanvasByte)], color.alpha) ELSE color

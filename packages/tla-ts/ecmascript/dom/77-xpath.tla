@@ -506,3 +506,12 @@ NsPrefixOf(s, element, ns) ==
 Node_lookupPrefix(s, this, a) == Ok(s, IF a[1] \in {Null, EmptyStr} THEN Null ELSE NsPrefixOf(s, NsHolder(s, this), a[1]))
 Node_lookupNamespaceURI(s, this, a) == Ok(s, NsLocate(s, NsHolder(s, this), WebNamespace(a[1])))
 Node_isDefaultNamespace(s, this, a) == Ok(s, Bool(NsLocate(s, NsHolder(s, this), Null) = WebNamespace(a[1])))
+
+\* A transform's parameters. The standard leaves the interface undefined, so that they follow browsers: one that nobody set is null.
+XSLTProcessor_new(s, this, a) == Ok(SetSlots(s, this, [given |-> <<>>]), this)
+XsltKey(a) == <<a[1].value, a[2].value>>
+XSLTProcessor_setParameter(s, this, a) == Ok(SetSlots(s, this, [given |-> (XsltKey(a) :> a[3]) @@ Slots(s, this).given]), Undefined)
+XSLTProcessor_getParameter(s, this, a) == LET given == Slots(s, this).given IN Ok(s, IF XsltKey(a) \in DOMAIN given THEN given[XsltKey(a)] ELSE Null)
+XSLTProcessor_removeParameter(s, this, a) == LET given == Slots(s, this).given IN Ok(SetSlots(s, this, [given |-> [key \in DOMAIN given \ {XsltKey(a)} |-> given[key]]]), Undefined)
+XSLTProcessor_clearParameters(s, this, a) == Ok(SetSlots(s, this, [given |-> <<>>]), Undefined)
+XSLTProcessor_reset(s, this, a) == XSLTProcessor_clearParameters(s, this, a)

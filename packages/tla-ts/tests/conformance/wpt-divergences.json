@@ -15193,5 +15193,45 @@
     "test": "css/css-pseudo/idlharness.html",
     "subtest": "CSSPseudoElement interface: calling pseudo(CSSOMString) on beforeElements.item(0) with too few arguments must throw TypeError",
     "reason": "The test calls window.getPseudoElements, which CSS Pseudo-Elements 4 no longer has"
+  },
+  {
+    "test": "html/semantics/forms/constraints/form-validation-validity-valueMissing.html",
+    "subtest": "[INPUT in RADIO status] The checked attribute is false and the name attribute is empty",
+    "reason": "The radio button group that contains an input element holds that element whatever its name is (https://html.spec.whatwg.org/multipage/input.html#radio-button-group), so a required and unchecked radio button without a name suffers from being missing."
+  },
+  {
+    "test": "websockets/Create-blocked-port.any.worker.html",
+    "subtest": "Basic check",
+    "reason": "The test needs a proxy configuration file, which the modelled host doesn't read."
+  },
+  {
+    "test": "websockets/Create-protocols-repeated-case-insensitive.any.js?default",
+    "subtest": "Create WebSocket - Pass a valid URL and an array of protocol strings with repeated values but different case - SYNTAX_ERR is thrown",
+    "reason": "The WebSockets standard compares protocols by their code units, so protocols that differ in case are two protocols."
+  },
+  {
+    "test": "websockets/Create-protocols-repeated-case-insensitive.any.js?wss",
+    "subtest": "Create WebSocket - Pass a valid URL and an array of protocol strings with repeated values but different case - SYNTAX_ERR is thrown",
+    "reason": "The WebSockets standard compares protocols by their code units, so protocols that differ in case are two protocols."
+  },
+  {
+    "test": "websockets/Create-protocols-repeated-case-insensitive.any.js?wpt_flags=h2",
+    "subtest": "Create WebSocket - Pass a valid URL and an array of protocol strings with repeated values but different case - SYNTAX_ERR is thrown",
+    "reason": "The WebSockets standard compares protocols by their code units, so protocols that differ in case are two protocols."
+  },
+  {
+    "test": "websockets/Create-protocols-repeated-case-insensitive.any.worker.html?default",
+    "subtest": "Create WebSocket - Pass a valid URL and an array of protocol strings with repeated values but different case - SYNTAX_ERR is thrown",
+    "reason": "The WebSockets standard compares protocols by their code units, so protocols that differ in case are two protocols."
+  },
+  {
+    "test": "websockets/Create-protocols-repeated-case-insensitive.any.worker.html?wss",
+    "subtest": "Create WebSocket - Pass a valid URL and an array of protocol strings with repeated values but different case - SYNTAX_ERR is thrown",
+    "reason": "The WebSockets standard compares protocols by their code units, so protocols that differ in case are two protocols."
+  },
+  {
+    "test": "websockets/Create-protocols-repeated-case-insensitive.any.worker.html?wpt_flags=h2",
+    "subtest": "Create WebSocket - Pass a valid URL and an array of protocol strings with repeated values but different case - SYNTAX_ERR is thrown",
+    "reason": "The WebSockets standard compares protocols by their code units, so protocols that differ in case are two protocols."
   }
 ]
