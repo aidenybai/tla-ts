@@ -64,6 +64,8 @@ export interface CheckerRuntime {
   seed: bigint;
   workers: number;
   maxHeapObjects: number | undefined;
+  shouldLearnStop: ((message: string) => boolean) | undefined;
+  isStopLearned: (message: string) => boolean;
   isSeen: (state: Value[]) => boolean;
   markExplored: ((state: Value[]) => void) | undefined;
   getSuccessorAction: (state: Value[], next: Value[]) => SpecAction | undefined;
@@ -224,6 +226,8 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     seed,
     workers: 1,
     maxHeapObjects: undefined,
+    shouldLearnStop: undefined,
+    isStopLearned: (message) => !isStartup && runtime.shouldLearnStop?.(message) === true,
     generatedStates: 0,
     distinctStates: 0,
     initialStates: 0,
