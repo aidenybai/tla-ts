@@ -4543,6 +4543,45 @@ export const isHello = () =>
     expectCounts(result).toEqual(["deadlock", 3, 3]);
   });
 
+  describe("keeps the newest page in a cache of Brotli bytes", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-brotli-cache-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const checkCache = (guard: string) => {
+      const source = `import { brotliCompress, constants } from "node:zlib";
+const params = { [constants.BROTLI_PARAM_QUALITY]: 4 };
+let version = 0;
+let cached = "";
+const publish = (page: string) => {
+  const mine = ++version;
+  brotliCompress(page, { params }, (_error, packed) => {
+    ${guard}cached = packed.toString("base64");
+  });
+};
+export const edit = () => {
+  if (version > 0) return;
+  publish("draft");
+  publish("final");
+};
+export const isNewest = () => version === 0 || cached === "CwKAZmluYWwD";
+`;
+      const path = join(directory, `${createHash("sha1").update(source).digest("hex")}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path);
+    };
+
+    it("in either order of the two calls", async () => {
+      expectCounts(await checkCache("if (mine === version) ")).toEqual(["deadlock", 2, 3]);
+    });
+
+    it("and finds the order that keeps an old page", async () => {
+      const result = await checkCache("");
+      expect([result.status, result.trace?.at(-1)?.["task order"]]).toEqual([
+        "invariant-violation",
+        '"brotliCompress call 2 finishes, then brotliCompress call 1 finishes"',
+      ]);
+    });
+  });
+
   it("describes a reference the canonical walk dropped", async () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-dropped-"));
     const source = `let count = 0;\nfunction tick() {\n  if (count < 2) count += 1;\n}\nexports.tick = tick;\n`;

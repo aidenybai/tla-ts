@@ -5095,6 +5095,52 @@ show(() => brotliDecompressSync(packed, throwing));
 show(() => brotliDecompressSync(packed, nested));`,
       expected: "RangeError:::read,hello, world",
     },
+    {
+      name: "Brotli compression, from a string and at each quality that the port has",
+      imports: `import * as zlib from "node:zlib";`,
+      cases: `const { promise, resolve } = Promise.withResolvers();
+const text = "ΩΩLorem ipsum dolor sit amet, consectetur adipiscing elit. The time of the government.";
+zlib.brotliCompress(text, (error, packed) => {
+  log.push(error, packed.toString("base64"), zlib.brotliDecompressSync(packed).toString() === text);
+  resolve();
+});
+await promise;
+for (const quality of [4, 10]) {
+  const params = {
+    [zlib.constants.BROTLI_PARAM_QUALITY]: quality,
+    [zlib.constants.BROTLI_PARAM_MODE]: zlib.constants.BROTLI_MODE_TEXT,
+    [zlib.constants.BROTLI_PARAM_LGWIN]: 16,
+  };
+  log.push(zlib.brotliCompressSync(text.repeat(3), { params }).toString("base64"));
+}`,
+      expected:
+        ",G1cA+I2E3ETrN4+0MAKHHIAk1rwttZtct3m94+99xEYM0iItgVmopLZGnHTYUSLZGdCtH8uPUsOCPdCTRW/2f7Cpq3LlAreMuQUC,true,4iAAgKhuKtv4B6UuLwyBHpYwRmC/9DhDyBhYPs8++7ZJhYz1KbI1m1jiiEq/kKwvJqd/EzHLkJWkF7CJBzyVcFHCXngliv2cXdk9nH02,4iAAv5FytZwtU5mc1U2vN/zi+UsNI7Cq2NjCLASWYvoMRdihiG3ty4ROvUweLRkj6YbYqxim38WYOqrQ+sBf7qMGr3YA",
+    },
+    {
+      name: "a Brotli stream that flushes each chunk",
+      imports: `import { BrotliCompress, constants, createBrotliCompress } from "node:zlib";`,
+      cases: `const stream = createBrotliCompress({ params: { [constants.BROTLI_PARAM_QUALITY]: 4 } });
+const chunks = [];
+stream.on("data", (chunk) => chunks.push(chunk));
+stream.write("one one one one");
+await new Promise((resolve) => stream.flush(resolve));
+log.push(Buffer.concat(chunks).toString("hex"));
+await new Promise((resolve) => stream.on("end", resolve).end("two"));
+log.push(Buffer.concat(chunks).toString("hex"), stream.bytesWritten, stream instanceof BrotliCompress);`,
+      expected: "0b07000024000a0860621d39c400,0b07000024000a0860621d39c40010000874776f03,18,true",
+    },
+    {
+      name: "the errors of Brotli compression",
+      imports: `import * as zlib from "node:zlib";`,
+      cases: `${SHOW}show(() => zlib.createBrotliCompress({ params: { [zlib.constants.BROTLI_PARAM_DISABLE_LITERAL_CONTEXT_MODELING]: 2 } }));
+show(() => zlib.createBrotliCompress({ params: { 10: 0 } }));
+show(() => zlib.createBrotliCompress({ params: { 1: "4" } }));
+show(() => zlib.brotliCompressSync("text", { flush: 4 }));
+show(() => zlib.brotliCompressSync("text", { maxOutputLength: 5 }));
+show(() => zlib.brotliCompressSync(4));`,
+      expected:
+        "Error:ERR_ZLIB_INITIALIZATION_FAILED::Initialization failed,RangeError:ERR_BROTLI_INVALID_PARAM::10 is not a valid Brotli parameter,TypeError:ERR_INVALID_ARG_TYPE::The 'options.params[key]' property must be of type number. Received type string ('4'),RangeError:ERR_OUT_OF_RANGE::The value of 'options.flush' is out of range. It must be >= 0 and <= 3. Received 4,RangeError:ERR_BUFFER_TOO_LARGE::Cannot create a Buffer larger than 5 bytes,TypeError:ERR_INVALID_ARG_TYPE::The 'buffer' argument must be of type string or an instance of Buffer, TypedArray, DataView, or ArrayBuffer. Received type number (4)",
+    },
   ];
   const getFiles = (program: (typeof PROGRAMS)[number], expected = program.expected) => ({
     "package.json": '{ "type": "module" }',
@@ -5128,7 +5174,14 @@ show(() => brotliDecompressSync(packed, nested));`,
   });
 
   it.each([
-    ['brotliCompressSync("a")', "Node's zlib.BrotliCompress, which it doesn't model yet"],
+    [
+      'brotliCompressSync("a", { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 5 } })',
+      "Node's Brotli quality 5, which it doesn't model yet",
+    ],
+    [
+      'brotliCompressSync("a", { dictionary: input })',
+      "Node's Brotli compression with a dictionary, which it doesn't model yet",
+    ],
     ...["params", "dictionary"].map((option): [string, string] => [
       `brotliDecompressSync(input, { get ${option}() { zlib.createBrotliDecompress(); } })`,
       "Node's Brotli stream that another one's options create, which it doesn't model yet",
