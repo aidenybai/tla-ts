@@ -13,6 +13,7 @@ import { copyFixtures, runCli } from "./typescript-cli-harness";
 const harness = createStepEngineHarness();
 const early = createStepEngineHarness(1);
 const later = createStepEngineHarness(undefined, 600);
+const soon = createStepEngineHarness(undefined, undefined, 15);
 const once = createStepEngineHarness(undefined, undefined, 60);
 const twice = createStepEngineHarness(undefined, 200, 60);
 const NO_DEADLOCK = "CHECK_DEADLOCK FALSE";
@@ -302,6 +303,23 @@ export const wait = () => {
       status: "success",
       counter: { name: "store.count", isCountingUp: true },
     });
+  });
+
+  it("early, and finds a failure of such a model in the proof", async () => {
+    const model =
+      COUNTED_CALLS.replace("calls = 1", "calls = Math.min(calls + 1, 5)") +
+      getInvariant("calls <= 4");
+    const result = await checkCounted(model, soon);
+    expect(result.status).toBe("invariant-violation");
+    expect(result.trace).toEqual((await checkModel(model, { coverage: 1 })).trace);
+    expect(result.distinct).toBeLessThan((await checkModel(model)).distinct);
+  });
+
+  it("but not early where an invariant of such a model reads the counter", async () => {
+    const model = COUNTED_CALLS + getInvariant("store.count < 12");
+    const result = await checkCounted(model, soon);
+    expect(result.status).toBe("invariant-violation");
+    expect(result.trace).toEqual((await checkModel(model, { coverage: 1 })).trace);
   });
 
   it("but not early in a model that stores no time", async () => {
