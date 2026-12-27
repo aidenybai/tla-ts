@@ -98,9 +98,9 @@ const getFullForm = (definition: Definition | undefined) => {
     : undefined;
 };
 
-const COMPACT_FORM = /^Native[A-Z]/;
+const COMPACT_FORM = /^Native(?:Step|Check|StepCheck)\d+@ProgramCode$/;
 
-export const createProofEnvironment = (environment: Environment): Environment | undefined => {
+export const createFullFormEnvironment = (environment: Environment): Environment | undefined => {
   const substitutions = new Map(environment.substitutions);
   for (const name of environment.definitions.keys()) {
     if (!COMPACT_FORM.test(name)) continue;
@@ -108,6 +108,7 @@ export const createProofEnvironment = (environment: Environment): Environment | 
     if (full === undefined) return undefined;
     substitutions.set(name, full);
   }
+  if (substitutions.size === environment.substitutions.size) return undefined;
   return {
     ...environment,
     substitutions,

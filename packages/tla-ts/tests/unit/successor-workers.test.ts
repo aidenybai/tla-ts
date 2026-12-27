@@ -1236,7 +1236,7 @@ const expandGridState = async (
   postPlainRecord([channel.port1], isPlainPosted ? records[0] : undefined);
   channel.port1.postMessage({
     isRepeatSkipped: false,
-    isProof: false,
+    isFullForm: false,
     values: values.values,
     modules: [],
     classes: [],

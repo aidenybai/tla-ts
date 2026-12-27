@@ -1,5 +1,5 @@
 import { getJsTlaRuntime } from "./compile";
-import { createProofEnvironment } from "./endless-counter";
+import { createFullFormEnvironment } from "./endless-counter";
 import { TlaWithheldValueError } from "./errors";
 import { natives } from "./js-tla-native";
 import type { PlainRecord } from "./plain-module";
@@ -113,7 +113,7 @@ const work = async (data: WorkerData) => {
     undefined,
     false,
   );
-  const stepEnvironment = startup.isProof ? createProofEnvironment(environment) : environment;
+  const stepEnvironment = startup.isFullForm ? createFullFormEnvironment(environment) : environment;
   if (stepEnvironment === undefined) return end();
   const search = createSearch(
     start.config,

@@ -126,7 +126,7 @@ export interface WorkerStartup {
   strings: string[];
   flags: number;
   isRepeatSkipped: boolean;
-  isProof: boolean;
+  isFullForm: boolean;
   values: WorkerValues;
   modules: WorkerStart["modules"];
   classes: WorkerStart["classes"];

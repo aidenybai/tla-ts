@@ -2,6 +2,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
+import { getJsTlaRuntime } from "../../src/compile";
+import { parseConfig } from "../../src/config";
+import { createFullFormEnvironment } from "../../src/endless-counter";
+import { natives } from "../../src/js-tla-native";
+import { printDefinition } from "../../src/printer";
+import { createCheckEnvironment } from "../../src/search";
+import { compileModelToJsTla } from "../../src/typescript/spec/model";
 import { type CheckSettings, createStepEngineHarness, getCounts } from "./step-engine-harness";
 import { runCli } from "./typescript-cli-harness";
 
@@ -15,6 +22,9 @@ const checkEarly = (source: string, settings?: CheckSettings) =>
   });
 const checkLate = (source: string) =>
   late.checkModel(source, "default", undefined, undefined, { isLowerable: true });
+
+const checkFull = (source: string) =>
+  early.checkModel(source, "default", undefined, undefined, { maxStoredValues: 100_000 });
 
 const directory = mkdtempSync(join(tmpdir(), "tla-ts-lowered-counter-"));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -399,19 +409,53 @@ describe("proves a counter that goes through a helper of numbers", () => {
     });
   });
 
+  it("after the proof with compact steps fails halfway", async () => {
+    const source = `let isOn = false;
+export const turn = () => {
+  isOn = !isOn;
+};
+export const isBoolean = () => isOn || !isOn;
+${getHelped(NEXT)}`;
+    const result = await checkEarly(source);
+    expect(result).toMatchObject({
+      status: "success",
+      isLowered: true,
+      counter: { name: "count" },
+    });
+    const expected = await checkFull(source);
+    expect(expected).toMatchObject({ isLowered: false, counter: { name: "count" } });
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.queued).toBe(expected.queued);
+  });
+
+  it("and finds a fault that doesn't read the counter", async () => {
+    const source = `let mode = 0;
+export const turn = (by: 1 | 2) => {
+  mode = Math.min(mode + by, 5);
+};
+export const isLow = () => mode < 5;
+${getHelped(NEXT)}`;
+    const result = await checkEarly(source);
+    const expected = await checkLate(source);
+    expect(expected).toMatchObject({ status: "invariant-violation", isLowered: true });
+    expect(result).toMatchObject({ status: "invariant-violation", isLowered: true });
+    expect(result.trace).toEqual(expected.trace);
+    expect(result.message).toBe(expected.message);
+  });
+
   it("and runs no compact step or check on any integer", async () => {
     const source = `let last = 0;
 let count = 0;
-export const isKept = () => last === last + 0 || true;
+export const isKept = () => true;
 export const keep = () => {
   last = count;
 };
-${NEXT}${TICK}`.replace("last === last + 0 || true", "true");
+${NEXT}${TICK.replace(";", ";\n  last = 0;")}`;
     const getGuard = (name: string): [string, string] => [
       `${name}(a) ==\n  LET n == `,
-      `${name}(a) ==\n  LET n == IF IsCount(a[1].count) THEN Assert(FALSE, "a compact form") ELSE `,
+      `${name}(a) ==\n  LET n == IF IsCount(a[1].count) THEN Assert(FALSE, "tla-ts ran a compact form") ELSE `,
     ];
-    for (const name of ["NativeStep4", "NativeStep6", "NativeCheck8"]) {
+    for (const name of ["NativeStep2", "NativeStep4", "NativeCheck6"]) {
       const result = await early.checkModel(source, "default", undefined, getGuard(name), {
         isLowerable: true,
         maxStoredValues: 100_000,
@@ -421,7 +465,132 @@ ${NEXT}${TICK}`.replace("last === last + 0 || true", "true");
   });
 });
 
-const getStep = (condition: string) => getHelper(`(${condition} ? value + 1 : 0)`);
+const compileSmall = async (source: string) => {
+  const compiled = compileModelToJsTla(source, "spec.ts", await getJsTlaRuntime(), {
+    isLowerable: true,
+    isStrict: true,
+  });
+  if (compiled.isScript) throw new Error("spec.ts has no model");
+  return compiled;
+};
+
+describe("finds the full form of every compact step and check", () => {
+  it.each([
+    ["a counter", getHelped(NEXT), ["tick", "isFine"]],
+    [
+      "actions and invariants with parameters",
+      `${DIGIT}let count = 0;
+let last = 0;
+export const add = (first: Digit, second: Digit) => {
+  count += first;
+  last = second;
+};
+export const reset = (value: boolean) => {
+  if (value) last = 0;
+};
+export const isNumber = (value: Digit) => last + value >= 0;
+`,
+      ["add", "reset", "isNumber"],
+    ],
+    [
+      "objects, collections and a class",
+      `class Store {
+  items = new Map<string, number>();
+  seen = new Set<number>();
+  put(key: string) {
+    this.items.set(key, (this.items.get(key) ?? 0) + 1);
+    this.seen.add(1);
+  }
+}
+const store = new Store();
+export const put = (key: "a" | "b") => {
+  store.put(key);
+};
+export const drop = () => {
+  store.items.delete("a");
+};
+export const isSmall = () => store.seen.size < 2;
+export const isKnown = (key: "a" | "b") => (store.items.get(key) ?? 0) >= 0;
+`,
+      ["put", "drop", "isSmall", "isKnown"],
+    ],
+  ])("of %s", async (_title, source, names) => {
+    const compiled = await compileSmall(source);
+    const environment = createCheckEnvironment(
+      parseConfig(compiled.config),
+      {
+        source: compiled.source,
+        loadModule: compiled.loadModule,
+        natives,
+        preparedModules: compiled.preparedModules,
+      },
+      () => {},
+    ).specification.environment;
+    const getText = (name: string) => {
+      const definition = environment.definitions.get(name);
+      return definition === undefined ? "" : printDefinition(definition);
+    };
+    const fullForm = createFullFormEnvironment(environment);
+    for (const name of names) {
+      const applied = /ApplyTo@ESRuntime\((\w+@ProgramCode), /.exec(getText(`${name}@ProgramCode`));
+      const operator = applied?.[1] ?? "";
+      expect(getText(operator)).toContain('"bail"');
+      const full = fullForm?.substitutions.get(operator) ?? "";
+      expect(getText(operator)).toContain(`THEN ${full}(a)`);
+      expect(full).toMatch(/^(?:Step|Check)\d+@ProgramCode$/);
+    }
+  });
+});
+
+describe("through the command line", () => {
+  const manyCalls = getHelped(NEXT).replace(
+    "() => {\n  count = next(count)",
+    TEN_THOUSAND_CALLS.replace("store.count++", "count = next(count)"),
+  );
+  const proved = "tla-ts stopped because count counts up for ever and nothing reads it.";
+
+  it("proves a counter of a helper with 1 and 4 workers", () => {
+    const single = checkCli(`${DIGIT}${manyCalls}`, 1);
+    expect(single).toMatchObject({ status: 0, stderr: "" });
+    expect(single.stdout).toContain(proved);
+    expect(checkCli(`${DIGIT}${manyCalls}`, 4)).toEqual(single);
+  });
+
+  it("proves it under a config of the user, whose substitution both searches read", async () => {
+    const source = `${DIGIT}${manyCalls}${MODE}export const isLow = () => mode < 2;\n`;
+    const config = (await compileSmall(source)).config.replace("INVARIANT isLow\n", "");
+    writeFileSync(join(directory, "own.ts"), source);
+    const checkOwn = (text: string) => {
+      writeFileSync(join(directory, "own.cfg"), text);
+      return runCli(directory, ["-strictThrows", "-config", "own.cfg", "own.ts"]);
+    };
+    expect(checkOwn(config)).toMatchObject({ status: 0, stdout: expect.stringContaining(proved) });
+    const replaced = checkOwn(`${config}CONSTANT isMode <- isLow\n`);
+    expect(replaced.stdout).toContain("Error: Invariant isMode is violated.");
+    expect(replaced.stdout).not.toContain("tla-ts stopped");
+  });
+
+  it("proves it for one file of a group and checks the other", () => {
+    writeFileSync(join(directory, "first.ts"), `${DIGIT}${manyCalls}`);
+    writeFileSync(join(directory, "second.ts"), MODE);
+    for (const files of [
+      ["first.ts", "second.ts"],
+      ["second.ts", "first.ts"],
+    ]) {
+      const result = runCli(directory, ["-strictThrows", "-shared", ...files]);
+      expect(result).toMatchObject({ status: 0, stderr: "" });
+      const parts = new Map(
+        result.stdout
+          .split(/^Checking /m)
+          .slice(1)
+          .map((part) => [part.split("\n")[0], part]),
+      );
+      expect(parts.get("first.ts")).toContain(proved);
+      expect(parts.get("second.ts")).not.toContain("tla-ts stopped");
+      expect(parts.get("second.ts")).toContain("3 distinct states found");
+    }
+  });
+});
 
 describe("changes no result where a helper reads the counter", () => {
   it.each([
@@ -516,7 +685,7 @@ describe("changes no result where a helper reads the counter", () => {
 
   it.each([
     ["a comparison", getHelper("(value > 7 ? value + 2 : value + 1)")],
-    ["Number.isSafeInteger", getStep("Number.isSafeInteger(value)")],
+    ["Number.isSafeInteger", getHelper("(Number.isSafeInteger(value) ? value + 1 : 0)")],
     [
       "Object.is",
       getChecked("const isMinus = (value: number) => Object.is(value, -0);", "!isMinus(count)", -8),

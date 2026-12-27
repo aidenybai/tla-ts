@@ -54,7 +54,7 @@ import {
   COUNTED_SUCCESSORS,
   type CounterFault,
   type CounterProof,
-  createProofEnvironment,
+  createFullFormEnvironment,
   type CounterSearch,
   findCounter,
   getCounterName,
@@ -2451,7 +2451,7 @@ const searchStates = (
     index: number,
     startStates: readonly Value[][],
     startLevels: readonly number[],
-    isProof: boolean,
+    isFullForm: boolean,
   ) => {
     launched.workers = launchWorkers?.();
     const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
@@ -2460,7 +2460,7 @@ const searchStates = (
       launched.workers?.start(
         {
           isRepeatSkipped: isLookupByFingerprint && !search.isConstrained,
-          isProof,
+          isFullForm,
           values: values.values,
           modules: [...loadedModules],
           classes: [...loadedClasses],
@@ -3190,13 +3190,8 @@ const searchStates = (
       },
     );
   };
-  const proveEndlessCounter = (counter: Counter, first: number): CounterProof => {
-    const proving = environment.runtimeModules.has("ESNative")
-      ? createProofEnvironment(environment)
-      : environment;
-    if (proving === undefined || runTrial(counter, first, proving).kind === "unproved") {
-      return { kind: "unproved" };
-    }
+  const proveIn = (proving: Environment, counter: Counter, first: number): CounterProof => {
+    if (runTrial(counter, first, proving).kind === "unproved") return { kind: "unproved" };
     const isParallel = isWorkerStartDue || successorWorkers !== undefined;
     successorWorkers?.stop();
     successorWorkers = undefined;
@@ -3207,7 +3202,8 @@ const searchStates = (
         first,
         proving,
         (unknownStates, levels, position, isSeen, onSuccessor) => {
-          if (isParallel) proofWorkers ??= startWorkers(position, unknownStates, levels, true);
+          if (isParallel)
+            proofWorkers ??= startWorkers(position, unknownStates, levels, proving !== environment);
           const visitTaken = proofWorkers?.take(position, isSeen);
           const visit = (successor: Successor) => {
             onSuccessor(successor);
@@ -3222,6 +3218,12 @@ const searchStates = (
       proofWorkers?.stop();
       isWorkerStartDue = isParallel;
     }
+  };
+  const proveEndlessCounter = (counter: Counter, first: number): CounterProof => {
+    const proof = proveIn(environment, counter, first);
+    if (proof.kind === "proved") return proof;
+    const fullForm = createFullFormEnvironment(environment);
+    return fullForm === undefined ? proof : proveIn(fullForm, counter, first);
   };
   const expandQueued = (index: number) => {
     checkStored(kept.count, states.length);
