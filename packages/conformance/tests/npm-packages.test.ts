@@ -216,7 +216,7 @@ describe.concurrent("npm packages", () => {
     ["valibot-async.ts", 49],
     ["valibot-changes.ts", 139],
     ["valibot-checks.ts", 164],
-    ["valibot-limit.ts", 31],
+    ["valibot-limit.ts", 22],
     ["valibot-schemas.ts", 103],
     ["valibot-tools.ts", 72],
     ["valibot-url.ts", 22],
