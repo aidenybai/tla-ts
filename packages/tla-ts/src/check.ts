@@ -2451,7 +2451,6 @@ const searchStates = (
     index: number,
     startStates: readonly Value[][],
     startLevels: readonly number[],
-    isFullForm: boolean,
   ) => {
     launched.workers = launchWorkers?.();
     const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
@@ -2460,7 +2459,6 @@ const searchStates = (
       launched.workers?.start(
         {
           isRepeatSkipped: isLookupByFingerprint && !search.isConstrained,
-          isFullForm,
           values: values.values,
           modules: [...loadedModules],
           classes: [...loadedClasses],
@@ -3202,8 +3200,8 @@ const searchStates = (
         first,
         proving,
         (unknownStates, levels, position, isSeen, onSuccessor) => {
-          if (isParallel)
-            proofWorkers ??= startWorkers(position, unknownStates, levels, proving !== environment);
+          if (isParallel && proving === environment)
+            proofWorkers ??= startWorkers(position, unknownStates, levels);
           const visitTaken = proofWorkers?.take(position, isSeen);
           const visit = (successor: Successor) => {
             onSuccessor(successor);
@@ -3288,7 +3286,7 @@ const searchStates = (
         (workersDueAt === undefined || clock.now() >= workersDueAt)
       ) {
         isWorkerStartDue = false;
-        successorWorkers = startWorkers(index, states, depths, false);
+        successorWorkers = startWorkers(index, states, depths);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
           if (
             storedFingerprints === undefined ||
