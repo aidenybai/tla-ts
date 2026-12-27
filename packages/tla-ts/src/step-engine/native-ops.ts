@@ -3249,6 +3249,9 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("ToStr", ["state", "n"], "result", (_state: unknown, value: NativeValue) =>
     isPrimitive(value) ? String(value) : crossing("ToStr", ["state", "n"], [STATE, value]),
   );
+  define("ReturnedToStr", ["state", "n"], "result", (_state: unknown, value: NativeValue) =>
+    isPrimitive(value) ? String(value) : crossing("ReturnedToStr", ["state", "n"], [STATE, value]),
+  );
   define("CopyDataThen", ["n", "result"], "result", (target: NativeValue, result: Result) =>
     result === ABRUPT ? ABRUPT : copyDataProperties(target, result),
   );

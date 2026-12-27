@@ -1,9 +1,32 @@
 import { once } from "node:events";
 import zlib from "node:zlib";
 import { describe, expect, it } from "vite-plus/test";
+import { getBrotliDecoderText } from "../../src/typescript/spec/brotli";
 import { ZLIB_BINDING } from "../../src/typescript/spec/zlib-binding";
 
-interface NativeZlib {
+interface NativeStream {
+  onerror: (message: string, errno: number, code: string) => void;
+  writeSync: (
+    flush: number,
+    input: Uint8Array,
+    inputStart: number,
+    inputLength: number,
+    output: Uint8Array,
+    outputStart: number,
+    outputLength: number,
+  ) => void;
+}
+
+interface NativeBrotli extends NativeStream {
+  init: (
+    params: Uint32Array,
+    result: Uint32Array,
+    callback: () => void,
+    dictionary: Uint8Array | undefined,
+  ) => void;
+}
+
+interface NativeZlib extends NativeStream {
   init: (
     windowBits: number,
     level: number,
@@ -14,26 +37,22 @@ interface NativeZlib {
     dictionary: Uint8Array | undefined,
     isGarbageRejected: boolean,
   ) => void;
-  writeSync: (
-    flush: number,
-    input: Uint8Array,
-    inputStart: number,
-    inputLength: number,
-    output: Uint8Array,
-    outputStart: number,
-    outputLength: number,
-  ) => void;
   params: (level: number, strategy: number) => void;
 }
 
 interface Binding {
   Zlib: new (mode: number) => NativeZlib;
+  BrotliDecoder: new (mode: number) => NativeBrotli;
   crc32: (data: Uint8Array, value: number) => number;
   crc32c: (data: Uint8Array, value: number) => number;
 }
 
 const HOST = new Map<string, unknown>([
   ["MathImul", Math.imul],
+  ["MathClz32", Math.clz32],
+  ["MathFloor", Math.floor],
+  ["ReflectApply", Reflect.apply],
+  ["StringPrototypeCharCodeAt", (text: string, index: number) => text.charCodeAt(index)],
   ["DataViewPrototypeGetByteLength", (view: DataView) => view.byteLength],
   ["TypedArrayPrototypeGetByteLength", (view: Uint8Array) => view.byteLength],
   ["TypedArrayPrototypeGetLength", (view: Uint8Array) => view.length],
@@ -65,7 +84,9 @@ const HOST = new Map<string, unknown>([
 ]);
 const binding: Binding = new Function(
   ...HOST.keys(),
-  `${ZLIB_BINDING}\nreturn { Zlib, crc32, crc32c };`,
+  `${ZLIB_BINDING}
+const readBrotliDecoder = () => { ${getBrotliDecoderText()} };
+return { Zlib, BrotliDecoder: readBrotliDecoder(), crc32, crc32c };`,
 )(...HOST.values());
 
 const DEFLATE = 1;
@@ -181,4 +202,137 @@ it("agrees with Node's checksums from every start value", () => {
     expect(binding.crc32(INPUT, value)).toBe(zlib.crc32(INPUT, value));
     expect(binding.crc32c(INPUT, value)).toBe(Reflect.get(zlib, "crc32c")(INPUT, value));
   }
+});
+
+const constants = zlib.constants;
+const BROTLI_SOURCE = Buffer.concat([
+  INPUT,
+  Buffer.from("The time of the government, which was one of the first people. "),
+  Buffer.from('<a href="http://www.example.com/">Information about this</a> '.repeat(3)),
+  FAR_INPUT,
+]);
+const PREFIX = BROTLI_SOURCE.subarray(300, 1500);
+
+interface DecoderOptions {
+  params: Record<number, number>;
+  dictionary?: Buffer;
+}
+
+const decodeInNode = (input: Uint8Array, options: DecoderOptions) => {
+  try {
+    return zlib.brotliDecompressSync(input, options).toString("base64");
+  } catch (error) {
+    const failure = Object(error);
+    return `${failure.code} ${failure.errno}`;
+  }
+};
+
+const decode = (
+  input: Uint8Array,
+  options: DecoderOptions,
+  inputSize: number,
+  outputSize: number,
+) => {
+  const handle = new binding.BrotliDecoder(constants.BROTLI_DECODE);
+  const params = new Uint32Array(10).fill(0xffffffff);
+  for (const [key, value] of Object.entries(options.params)) params[Number(key)] = value;
+  const result = new Uint32Array(2);
+  let failure = "";
+  handle.onerror = (_message, errno, code) => {
+    failure = `${code} ${errno}`;
+  };
+  handle.init(params, result, () => {}, options.dictionary);
+  const chunks: Uint8Array[] = [];
+  let start = 0;
+  do {
+    const size = Math.min(inputSize, input.length - start);
+    const isLast = start + size === input.length;
+    const output = new Uint8Array(outputSize);
+    const flush = isLast ? constants.BROTLI_OPERATION_FINISH : constants.BROTLI_OPERATION_PROCESS;
+    handle.writeSync(flush, input, start, size, output, 0, outputSize);
+    if (failure !== "") return failure;
+    chunks.push(output.subarray(0, outputSize - result[0]));
+    start += size - result[1];
+  } while (result[0] === 0 || (result[1] === 0 && start < input.length));
+  return Buffer.concat(chunks).toString("base64");
+};
+
+describe("decodes Brotli", () => {
+  const text = BROTLI_SOURCE.toString("base64");
+  const MODES = [
+    constants.BROTLI_MODE_GENERIC,
+    constants.BROTLI_MODE_TEXT,
+    constants.BROTLI_MODE_FONT,
+  ];
+  const QUALITIES = Array.from({ length: 12 }, (_value, index) => index);
+
+  it.each(QUALITIES)("that Node makes at quality %i with every window and mode", (quality) => {
+    for (let windowBits = 10; windowBits <= 24; windowBits++) {
+      const params = {
+        [constants.BROTLI_PARAM_QUALITY]: quality,
+        [constants.BROTLI_PARAM_LGWIN]: windowBits,
+        [constants.BROTLI_PARAM_MODE]: MODES[windowBits % 3],
+        [constants.BROTLI_PARAM_NPOSTFIX]: windowBits % 4,
+        [constants.BROTLI_PARAM_NDIRECT]: (windowBits % 16) << (windowBits % 4),
+      };
+      const packed = zlib.brotliCompressSync(BROTLI_SOURCE, { params });
+      expect(decode(packed, { params: {} }, packed.length, 16_384) === text, `${windowBits}`).toBe(
+        true,
+      );
+    }
+  });
+
+  it.each([
+    [1, 16_384],
+    [7, 1000],
+    [70_000, 97],
+  ])("from chunks of %i bytes to chunks of %i", (inputSize, outputSize) => {
+    const packed = zlib.brotliCompressSync(BROTLI_SOURCE);
+    expect(decode(packed, { params: {} }, inputSize, outputSize) === text).toBe(true);
+  });
+
+  it("with a large window and a ring buffer of a fixed size", () => {
+    const packed = zlib.brotliCompressSync(BROTLI_SOURCE, {
+      params: { [constants.BROTLI_PARAM_LARGE_WINDOW]: 1, [constants.BROTLI_PARAM_LGWIN]: 26 },
+    });
+    const params = {
+      [constants.BROTLI_DECODER_PARAM_LARGE_WINDOW]: 1,
+      [constants.BROTLI_DECODER_PARAM_DISABLE_RING_BUFFER_REALLOCATION]: 1,
+    };
+    expect(decode(packed, { params }, packed.length, 16_384) === text).toBe(true);
+    expect(decode(packed, { params: {} }, packed.length, 16_384)).toBe(
+      decodeInNode(packed, { params: {} }),
+    );
+  });
+
+  it.each([1, 5, 11])("that refers to a dictionary, from quality %i", (quality) => {
+    const packing = {
+      params: { [constants.BROTLI_PARAM_QUALITY]: quality },
+      dictionary: PREFIX,
+    };
+    const packed = zlib.brotliCompressSync(BROTLI_SOURCE, packing);
+    for (const dictionary of [PREFIX, PREFIX.subarray(1), undefined]) {
+      const options = { params: {}, dictionary };
+      expect(decode(packed, options, packed.length, 16_384) === decodeInNode(packed, options)).toBe(
+        true,
+      );
+    }
+  });
+
+  it.each([1, 9, 11])("that is cut or changed as Node does, from quality %i", (quality) => {
+    const packed = zlib.brotliCompressSync(BROTLI_SOURCE.subarray(0, 2600), {
+      params: { [constants.BROTLI_PARAM_QUALITY]: quality },
+    });
+    const seen = new Set<string>();
+    for (let index = 0; index < 400; index++) {
+      const changed = Buffer.from(packed);
+      const position = index < 200 ? index >> 2 : (index * 7919) % packed.length;
+      changed[position] ^= 1 << ((index * 3) % 8);
+      const input = index % 8 === 7 ? packed.subarray(0, position) : changed;
+      const wanted = decodeInNode(input, { params: {} });
+      expect(decode(input, { params: {} }, input.length, 16_384) === wanted, `${index}`).toBe(true);
+      if (wanted.startsWith("ERR_") || wanted.startsWith("Z_")) seen.add(wanted);
+    }
+    expect(seen.size).toBeGreaterThan(3);
+  });
 });

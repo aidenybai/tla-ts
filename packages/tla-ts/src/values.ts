@@ -5,7 +5,7 @@ import {
   TlaEvaluationError,
   TlaFeatureUnsupportedError,
   TlaModuleError,
-  TlaOutOfMemoryError,
+  TlaArrayLimitError,
   TlaSequenceLimitError,
   TlaSetBoundError,
   TlaStoppedAttemptError,
@@ -596,7 +596,9 @@ export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
 export const MAXIMUM_JAVA_ARRAY_LENGTH = 2 ** 31 - 3;
 
 const createAllocationError = (size: number) =>
-  new TlaOutOfMemoryError(
+  new TlaArrayLimitError(
+    size,
+    MAXIMUM_ARRAY_LENGTH,
     size > MAXIMUM_JAVA_ARRAY_LENGTH ? "Requested array size exceeds VM limit" : "Java heap space",
   );
 
@@ -2906,6 +2908,35 @@ export const isSameValue = createSameValueCheck(false);
 
 export const isInterchangeableValue = createSameValueCheck(true);
 
+const areSameForms = (left: Value[] | undefined, right: Value[] | undefined) => {
+  if (left === right) return true;
+  if (left === undefined || right === undefined || left.length !== right.length) return false;
+  for (let index = 0; index < left.length; index++) {
+    if (!isSameForm(left[index], right[index])) return false;
+  }
+  return true;
+};
+
+export const isSameForm = (left: Value, right: Value): boolean => {
+  if (left === right) return true;
+  if (typeof left !== "object" || typeof right !== "object") return false;
+  if (left.kind === "Set" && right.kind === "Set") {
+    return (
+      areSameForms(left.writtenElements, right.writtenElements) &&
+      areSameForms(left.elements, right.elements)
+    );
+  }
+  if (left.kind !== "Function" || right.kind !== "Function") return false;
+  if (left instanceof TextUnits && right instanceof TextUnits) return left.text === right.text;
+  return (
+    left.constructor === right.constructor &&
+    left.functionClass === right.functionClass &&
+    areSameForms(left.writtenKeys, right.writtenKeys) &&
+    areSameForms(left.domain, right.domain) &&
+    areSameForms(left.range, right.range)
+  );
+};
+
 const canonicalizeElements = (elements: Value[], canonicalize: (value: Value) => Value) => {
   for (let index = 0; index < elements.length; index++) {
     elements[index] = canonicalize(elements[index]);
@@ -4593,7 +4624,9 @@ export const PLAIN_VALUE_REVIVER: GraphReviver = {
 };
 
 export const getIntervalElements = (value: IntervalValue): Value[] => {
-  if (getCardinality(value) > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
+  if (getCardinality(value) > MAXIMUM_ARRAY_LENGTH) {
+    throw new TlaArrayLimitError(getCardinality(value), MAXIMUM_ARRAY_LENGTH);
+  }
   if (value.low === 1 && value.high >= 1) return getIntervalDomain(value.high);
   const elements: number[] = [];
   for (let element = value.low; element <= value.high; element++) elements.push(element);
@@ -4903,7 +4936,7 @@ const getCartesianProduct = <Element>(
     setTrace.sets?.pop();
     throw new TlaSetBoundError(getSetBoundMessage());
   }
-  if (total > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
+  if (total > MAXIMUM_ARRAY_LENGTH) throw new TlaArrayLimitError(total, MAXIMUM_ARRAY_LENGTH);
   // eslint-disable-next-line unicorn/no-new-array
   const elements = new Array<Element>(total);
   if (total === 0) return elements;
@@ -5700,7 +5733,9 @@ const enumerateSet = (
         throw createAttemptError(describeOverflow, value);
       }
       const base = getSubsetBase(value);
-      if (2 ** base.length > MAXIMUM_ARRAY_LENGTH) throw new TlaOutOfMemoryError();
+      if (2 ** base.length > MAXIMUM_ARRAY_LENGTH) {
+        throw new TlaArrayLimitError(2 ** base.length, MAXIMUM_ARRAY_LENGTH);
+      }
       return getSortedSubsets(base, 0, base.length, value.cost?.node);
     }
     case "KSubset": {
@@ -7437,7 +7472,7 @@ export const canMixElements = (value: Value): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "Set":
-      return mixesTuplesAndFunctions(value.elements);
+      return mixesTuplesAndFunctions(value.elements) || hasLazyPart(value);
     case "MixedSet":
     case "SetOperation":
     case "Union":
@@ -8831,24 +8866,29 @@ const LINEAR_SEARCH_LIMIT = 32;
 const findDomainIndex = (functionValue: FunctionValue, argument: Value) =>
   findSortedIndex(functionValue.domain, argument);
 
+const isBinarySearched = (functionValue: FunctionValue) =>
+  !isVersion174 &&
+  functionValue.domain.length >= LINEAR_SEARCH_LIMIT &&
+  (functionValue.flags & VALUE_UNSORTED) === 0 &&
+  getWrittenKeys(functionValue) === functionValue.domain;
+
 const findKeyLikeTlc = (functionValue: FunctionValue, argument: Value) => {
   const keys = getWrittenKeys(functionValue);
   const domain = functionValue.domain;
-  if (
-    !isVersion174 &&
-    keys === domain &&
-    keys.length >= LINEAR_SEARCH_LIMIT &&
-    (functionValue.flags & VALUE_UNSORTED) === 0
-  ) {
-    return findSortedIndex(keys, argument, (key, target) =>
+  if (isBinarySearched(functionValue)) {
+    const found = findSortedIndex(keys, argument, (key, target) =>
       callTracedMethod(key, () => compareLikeTlc(key, target)),
     );
+    // TLC's FcnRcdValue#selectBinarySearch checks the key it finds with equals, too.
+    return found !== -1 && callTracedMethod(keys[found], () => equalsLikeTlc(keys[found], argument))
+      ? found
+      : -1;
   }
   const index = keys.findIndex((key) => callTracedMethod(key, () => equalsLikeTlc(key, argument)));
   return index === -1 || keys === domain ? index : domain.indexOf(keys[index]);
 };
 
-const findKeyIndexLikeTlc = (
+export const findKeyIndexLikeTlc = (
   functionValue: FunctionValue,
   argument: Value,
   describeWrongKey: (functionValue: FunctionValue, argument: Value) => string,
@@ -8882,6 +8922,38 @@ const findKeyIndexLikeTlc = (
     return identical;
   }
   return computeOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument);
+};
+
+const attemptSelect = (functionValue: FunctionValue, argument: Value) => {
+  if (isBinarySearched(functionValue)) {
+    const found = findDomainIndex(functionValue, argument);
+    return found !== -1 && valuesEqual(functionValue.domain[found], argument) ? found : -1;
+  }
+  const keys = getWrittenKeys(functionValue);
+  for (let index = 0; index < keys.length; index++) {
+    if (valuesEqual(keys[index], argument)) {
+      return keys === functionValue.domain ? index : findDomainIndex(functionValue, keys[index]);
+    }
+  }
+  return -1;
+};
+
+export const findCountedKeyIndex: typeof findKeyIndexLikeTlc = (
+  functionValue,
+  argument,
+  describeWrongKey,
+) => {
+  if (
+    typeof argument !== "object" ||
+    typeof functionValue.domain[0] !== "object" ||
+    isTypedModelValueCreated ||
+    (functionValue.flags & VALUE_UNSORTED) !== 0
+  ) {
+    return findKeyIndexLikeTlc(functionValue, argument, describeWrongKey);
+  }
+  return getChargedSet(argument) !== undefined
+    ? findKeyLikeTlc(functionValue, argument)
+    : computeLikeTlcOnFailure(attemptSelect, findKeyLikeTlc, functionValue, argument);
 };
 
 // Where isElementOf(key, getDomain(f)) and then applyFunction(f, key) find key, by the same comparisons made once, or undefined where only they decide it like TLC.
@@ -9200,6 +9272,20 @@ export const applyFunctionWith = (
     functionValue.kind !== "LazyFunction" ||
     functionValue.enumerated !== undefined
   ) {
+    const applied =
+      typeof functionValue === "object" && functionValue.kind === "LazyFunction"
+        ? functionValue.enumerated
+        : functionValue;
+    if (
+      typeof argument === "object" &&
+      typeof applied === "object" &&
+      applied.kind === "Function"
+    ) {
+      const describe = describeMissing ?? describeMissingArgument;
+      const position = findCountedKeyIndex(applied, argument, describe);
+      if (position === -1) throw new TlaEvaluationError(describe(applied, argument));
+      return applied.range[position];
+    }
     return applyFunction(functionValue, argument, describeMissing, isKeepLazy);
   }
   if (isLazyFunctionCopy(functionValue)) {
@@ -9493,16 +9579,92 @@ export const updateFunction = (
 };
 
 // TLC's takeExcept builds a new value at each level of a path it finds, so none of them keeps the source or cost model of the value it updates.
-export const copyExceptPath = (value: Value, path: Value[], depth: number): Value => {
-  if (depth === path.length || typeof value !== "object" || value.kind !== "Function") return value;
-  const position = findExceptPosition(value, path[depth]);
+const copyExceptPath = (value: Value, positions: number[], depth: number): Value => {
+  if (depth === positions.length || typeof value !== "object" || value.kind !== "Function") {
+    return value;
+  }
+  const position = positions[depth];
   return value instanceof CanonicalPage
     ? writePageRecord(
         value,
         position,
-        copyExceptPath(getPageRecord(value, position), path, depth + 1),
+        copyExceptPath(getPageRecord(value, position), positions, depth + 1),
       )
-    : copyFunctionValue(value, position, copyExceptPath(value.range[position], path, depth + 1));
+    : copyFunctionValue(
+        value,
+        position,
+        copyExceptPath(value.range[position], positions, depth + 1),
+      );
+};
+
+interface TracedUpdate {
+  path: Value[];
+  getNewValue: (previous: Value) => Value;
+  findKeyIndex: typeof findKeyIndexLikeTlc;
+  scans: ExceptScan[];
+  positions: number[];
+}
+
+const updateTracedAt = (functionValue: Value, depth: number, update: TracedUpdate): Value => {
+  const path = update.path;
+  if (depth === path.length) return update.getNewValue(functionValue);
+  if (
+    typeof functionValue === "object" &&
+    functionValue.kind === "LazyFunction" &&
+    functionValue.enumerated === undefined
+  ) {
+    const selected = selectPath(functionValue, path, depth);
+    return selected === undefined
+      ? functionValue
+      : copyLazyFunction(functionValue, path, depth, update.getNewValue(selected));
+  }
+  const finite = getExceptTarget(functionValue);
+  const key = path[depth];
+  const position =
+    typeof key === "object"
+      ? update.findKeyIndex(finite, key, describeExceptKey)
+      : findExceptPosition(finite, key);
+  if (position === -1) return finite;
+  update.positions.push(position);
+  if (
+    typeof key === "object" &&
+    finite.functionClass === undefined &&
+    !isIntervalDomain(finite.domain)
+  ) {
+    update.scans.push({ functionValue: finite, key });
+  }
+  return finite instanceof CanonicalPage
+    ? writePageRecord(
+        finite,
+        position,
+        updateTracedAt(getPageRecord(finite, position), depth + 1, update),
+      )
+    : setFunctionValue(finite, position, updateTracedAt(finite.range[position], depth + 1, update));
+};
+
+export const updateTracedFunction = (
+  functionValue: Value,
+  path: Value[],
+  getNewValue: (previous: Value) => Value,
+  findKeyIndex: typeof findKeyIndexLikeTlc,
+): Value => {
+  let isFound = false;
+  const update: TracedUpdate = {
+    path,
+    getNewValue: (previous) => {
+      isFound = true;
+      return getNewValue(previous);
+    },
+    findKeyIndex,
+    scans: [],
+    positions: [],
+  };
+  const updated = updateTracedAt(functionValue, 0, update);
+  if (!isFound) return updated;
+  for (let index = 0; index < update.scans.length; index++) {
+    scanKeysLikeTakeExcept(update.scans[index]);
+  }
+  return copyExceptPath(updated, update.positions, 0);
 };
 
 const UNREADY_HASH = 0;

@@ -36,7 +36,13 @@ import { getSpecDescription } from "./spec-description";
 import { forEachInitialState } from "./successors";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import type { EncodedStates, StateEncoder } from "./transfer";
-import { createCanonicalizer, createRecord, getUnorderedString, type Value } from "./values";
+import {
+  createCanonicalizer,
+  createRecord,
+  getSequenceElements,
+  getUnorderedString,
+  type Value,
+} from "./values";
 import { spawnWorkers } from "./worker";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
@@ -133,6 +139,13 @@ export const checkWithClock = async (
         print(text);
       },
       onProgress: (progress) => {
+        if (progress.kind === "initial-states-computed") {
+          const environmentKey = hostKeys.findLast((key) => {
+            const kind = getSequenceElements(key)?.[0];
+            return kind === "env" || kind === "envNames";
+          });
+          if (environmentKey !== undefined) throw new TlaEvalSourceError("env", environmentKey);
+        }
         if (hostKeys.length > 0) return;
         if (progress.kind === "progress") {
           const statistics = progress.statistics;
@@ -290,8 +303,8 @@ export const checkWithClock = async (
               hostKeys,
               natives: {
                 ...natives,
-                getOverrides: (name, callReplaced, definitionNames) =>
-                  natives.getOverrides(name, callReplaced, definitionNames, {
+                getOverrides: (name, callReplaced, definitionNames, maxHeapObjects) =>
+                  natives.getOverrides(name, callReplaced, definitionNames, maxHeapObjects, {
                     answerHost,
                     keys: hostKeys,
                   }),
@@ -301,6 +314,12 @@ export const checkWithClock = async (
       );
       if (hostKeys.length === 0) {
         const stopMessage = result.failure?.message ?? result.violation?.message;
+        if (stopMessage !== undefined) {
+          const { isEnvironmentStop } = await import("./typescript/spec/stop");
+          if (isEnvironmentStop(stopMessage)) {
+            return checkRecompiled([createRecord([["goal", "environment"]])]);
+          }
+        }
         if (natives !== undefined && stopMessage !== undefined) {
           const {
             getLibraryKey,
