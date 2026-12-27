@@ -77,9 +77,16 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       if (error instanceof Thrown || error instanceof TlaTypeScriptError) throw error;
       if (!isError(error) || error.message === STACK_OVERFLOW) throw error;
       const known = HOST_ERRORS.find((inner) => inner === error.name);
-      throw known === undefined
-        ? heap.refuse(`${name}, which throws: ${error.message}`)
-        : heap.createError(known, error.message);
+      if (known === undefined) throw heap.refuse(`${name}, which throws: ${error.message}`);
+      const thrown = heap.createError(known, error.message);
+      const properties = requireObject(thrown.value).properties;
+      for (const key of Reflect.ownKeys(error)) {
+        const property =
+          properties.get(key) ?? createDataProperty(fromHost(Reflect.get(error, key)));
+        properties.delete(key);
+        properties.set(key, property);
+      }
+      throw thrown;
     }
   };
 

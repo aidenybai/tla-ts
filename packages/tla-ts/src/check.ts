@@ -29,6 +29,7 @@ import {
   UNEXPECTED_EVAL_EXCEPTION,
   UNEXPECTED_EXCEPTION,
   formatRange,
+  toProgramError,
 } from "./errors";
 import {
   createViewTracingEnvironment,
@@ -583,7 +584,10 @@ export const checkSequentially = (
         typedTier,
       );
     } catch (error) {
-      throw isStackOverflow(error) ? createStackOverflowError() : error;
+      const runtimeModules = new Set(options.preparedModules?.map((prepared) => prepared.name));
+      throw isStackOverflow(error)
+        ? createStackOverflowError()
+        : toProgramError(error, runtimeModules);
     } finally {
       // Deviation from TLC: it returns without closing the writers after a failed assumption or initial state, which loses what they buffered.
       livenessDump?.close();
@@ -711,6 +715,7 @@ const searchStates = (
                 isLazyValueExpanded: options.isLazyValueExpanded,
                 isViewPrinted: options.isViewPrinted,
                 maxSetSize: options.maxSetSize,
+                maxHeapObjects: options.maxHeapObjects,
                 isTool: options.isTool,
                 traceSpec: options.traceSpec,
                 isSanyReported: options.isSanyReported,
@@ -1465,11 +1470,12 @@ const searchStates = (
     };
   };
   const createFailureResult = (
-    failed: unknown,
+    caught: unknown,
     behavior: Behavior,
     failureOptions: FailureOptions = {},
     postcondition?: Postcondition,
   ) => {
+    const failed = toProgramError(caught, environment.runtimeModules);
     // TLC enters an argument's LazyValue where the argument was written, which only the replay mirrors.
     const error = isStackOverflow(failed)
       ? new TlaStackOverflowError()
@@ -2330,8 +2336,9 @@ const searchStates = (
         try {
           outcome = visitInitialState(state);
         } catch (error) {
+          const failure = toProgramError(error, environment.runtimeModules);
           // TLC's DoInitFunctor prints an OutOfMemoryError and goes on to the next initial state.
-          if (error instanceof TlaOutOfMemoryError) {
+          if (failure instanceof TlaOutOfMemoryError) {
             options.onProgress?.({ kind: "failure", failure: tooManyInit });
             isOutOfMemory = true;
           } else if (isStackOverflow(error)) {
@@ -2969,8 +2976,9 @@ const searchStates = (
     try {
       if (!search.findFalsePeriodic()) return undefined;
     } catch (error) {
-      if (!(error instanceof TlaEvaluationError)) throw error;
-      return createFailureResult(setExitCode(toUnexpectedError(error), EXIT_STATUS.error), {
+      const failure = toProgramError(error, environment.runtimeModules);
+      if (!(failure instanceof TlaEvaluationError)) throw failure;
+      return createFailureResult(setExitCode(toUnexpectedError(failure), EXIT_STATUS.error), {
         trace: [],
       });
     }
