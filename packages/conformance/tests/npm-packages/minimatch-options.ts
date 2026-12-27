@@ -3,7 +3,6 @@ import {
   braceExpand,
   defaults,
   escape,
-  filter,
   GLOBSTAR,
   match,
   Minimatch,

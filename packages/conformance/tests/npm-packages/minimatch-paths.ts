@@ -1,17 +1,5 @@
 import "#fixed-host";
-import {
-  braceExpand,
-  defaults,
-  escape,
-  filter,
-  GLOBSTAR,
-  match,
-  Minimatch,
-  minimatch,
-  type MinimatchOptions,
-  sep,
-  unescape,
-} from "minimatch";
+import { filter, match, Minimatch, minimatch } from "minimatch";
 
 type Path = "a.js" | "b/a.js" | "b/c/a.js" | ".b/a.js" | "b/.a.js" | "ab" | "b/" | "A.js";
 
@@ -31,7 +19,7 @@ type Pattern =
 
 const isPartMatched = (part: string, pattern: string): boolean => {
   if (pattern === "") return part === "";
-  const [first] = pattern;
+  const first = pattern[0];
   const rest = pattern.slice(1);
   if (first === "*") {
     return isPartMatched(part, rest) || (part !== "" && isPartMatched(part.slice(1), pattern));
@@ -56,7 +44,8 @@ const isDotRefused = (part: string, pattern: string) =>
 
 const arePartsMatched = (parts: readonly string[], patterns: readonly string[]): boolean => {
   if (patterns.length === 0) return parts.length === 0 || (parts.length === 1 && parts[0] === "");
-  const [pattern, ...rest] = patterns;
+  const pattern = patterns[0];
+  const rest = patterns.slice(1);
   if (pattern === "**") {
     if (rest.length === 0) return parts.every((part) => !part.startsWith("."));
     return (
@@ -65,18 +54,19 @@ const arePartsMatched = (parts: readonly string[], patterns: readonly string[]):
     );
   }
   if (parts.length === 0) return false;
-  const [part, ...others] = parts;
+  const part = parts[0];
   if (isMagic(pattern) && (part === "" || isDotRefused(part, pattern))) return false;
-  return isPartMatched(part, pattern) && arePartsMatched(others, rest);
+  return isPartMatched(part, pattern) && arePartsMatched(parts.slice(1), rest);
 };
 
-const simplify = (pattern: string) =>
-  pattern.split("/").reduce<string[]>((parts, part) => {
-    return part === ".." ? parts.slice(0, -1) : [...parts, part];
-  }, []);
+const resolveParent = (parts: readonly string[]): readonly string[] => {
+  const parent = parts.indexOf("..");
+  if (parent === -1) return parts;
+  return resolveParent([...parts.slice(0, parent - 1), ...parts.slice(parent + 1)]);
+};
 
 const predict = (path: string, pattern: string) =>
-  arePartsMatched(path.split("/"), simplify(pattern));
+  arePartsMatched(path.split("/"), resolveParent(pattern.split("/")));
 
 const PATTERNS: readonly Pattern[] = [
   "*.js",
