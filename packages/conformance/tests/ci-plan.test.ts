@@ -315,6 +315,21 @@ describe("npm CI plans", () => {
     expect(plan.get("tlapm-shards")).toBe("[]");
   });
 
+  it("runs the conformance tests in their own job when an engine change needs every test", () => {
+    const plan = getPlan(["packages/tla-ts/src/typescript/spec/frame.ts"]);
+    const jobs: { task: string; command: string }[] = JSON.parse(plan.get("test-jobs") ?? "");
+    const command = "pnpm --filter @tla-ts/conformance test";
+    expect(jobs.filter((job) => job.command.includes(command))).toEqual([
+      {
+        task: "test conformance",
+        command: `TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/npm-conformance.test.ts && ${command}`,
+      },
+    ]);
+    expect(
+      jobs.filter((job) => job.command.includes("--exclude tests/unit/npm-conformance.test.ts")),
+    ).toHaveLength(2);
+  });
+
   it("keeps checker conformance when npm notes accompany an engine change", () => {
     const plan = getPlan([
       "packages/conformance/npm-notes.json",
