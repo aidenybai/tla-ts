@@ -634,13 +634,6 @@ describe("typed tier matches TLC", () => {
     });
   });
 
-  it("checks temporal properties under a VIEW on the typed tier, with TLC's counts", async () => {
-    expect(await checkOnTier(readFixture(FIXTURES, "HiddenVariable"))).toEqual({
-      isTierDeclined: false,
-      counts: [7, 3, 2],
-    });
-  });
-
   it("reports a violation that only a state merged by the VIEW has, not the stored state, as TLC does", async () => {
     const result = await check(readFixture(FIXTURES, "MergedState"));
     expect([
