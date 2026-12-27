@@ -45,10 +45,6 @@ const listFailures = (logic: AnyActorLogic, ...events: readonly EventObject[]) =
   return [...failures, actor.getSnapshot().status];
 };
 
-const refuse = () => {
-  throw new Error("bad");
-};
-
 const light = createMachine({
   id: "light",
   initial: "green",
@@ -57,12 +53,36 @@ const light = createMachine({
 
 const FAILURES: readonly Row[] = [
   [
-    () => listFailures(createMachine({ on: { GO: { actions: refuse } } }), { type: "GO" }),
+    () =>
+      listFailures(
+        createMachine({
+          on: {
+            GO: {
+              actions: () => {
+                throw new Error("bad");
+              },
+            },
+          },
+        }),
+        { type: "GO" },
+      ),
     ["bad", "error"],
   ],
   [
     () =>
-      listFailures(createMachine({ on: { GO: { guard: refuse, actions: [] } } }), { type: "GO" }),
+      listFailures(
+        createMachine({
+          on: {
+            GO: {
+              guard: () => {
+                throw new Error("bad");
+              },
+              actions: [],
+            },
+          },
+        }),
+        { type: "GO" },
+      ),
     ["Unable to evaluate guard in transition for event 'GO' in state node '(machine)':", "error"],
   ],
   [
@@ -85,7 +105,16 @@ const FAILURES: readonly Row[] = [
       ),
     ["bad", "error"],
   ],
-  [() => listFailures(fromTransition(refuse, 0), { type: "GO" }), ["bad", "error"]],
+  [
+    () =>
+      listFailures(
+        fromTransition(() => {
+          throw new Error("bad");
+        }, 0),
+        { type: "GO" },
+      ),
+    ["bad", "error"],
+  ],
   [
     () =>
       createMachine({ id: "door", initial: "shut", states: { shut: { on: { PUSH: "nope" } } } }),
