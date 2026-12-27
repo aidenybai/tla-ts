@@ -19,7 +19,7 @@ interface Account {
 
 enablePatches();
 
-let account: Account = { held: 0, spent: 0 };
+let account: Account = produce({ held: 0, spent: 0 }, () => {});
 
 export const earn = (size: 1 | 2 | 3) => {
   if (account.held + account.spent >= 5) return;

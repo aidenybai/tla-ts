@@ -17,37 +17,39 @@ const listen = () => {
 
 export const send = (size: 1 | 2 | 3) => {
   if (totals.heard > 5) return;
-  const { emitter, next } = listen();
-  emitter.emit("size", size);
-  emitter.emit("size", size);
-  totals = next;
+  const listening = listen();
+  listening.emitter.emit("size", size);
+  listening.emitter.emit("size", size);
+  totals = listening.next;
 };
 
 export const isHeardTwice = () => totals.heard === 2 * totals.once && totals.once >= 0;
 
 export const isOnceGone = () => {
-  const { emitter, next } = listen();
-  const before = emitter.listenerCount("size");
-  emitter.emit("size", totals.once);
+  const listening = listen();
+  const before = listening.emitter.listenerCount("size");
+  listening.emitter.emit("size", totals.once);
   return (
     before === 2 &&
-    emitter.listenerCount("size") === 1 &&
-    next.heard === totals.heard + totals.once &&
-    next.once === 2 * totals.once
+    listening.emitter.listenerCount("size") === 1 &&
+    listening.next.heard === totals.heard + totals.once &&
+    listening.next.once === 2 * totals.once
   );
 };
 
 export const isListenerRemoved = () => {
-  const { emitter, next, hear } = listen();
-  emitter.off("size", hear);
-  emitter.emit("size", 1);
-  return next.heard === totals.heard && next.once === totals.once + 1;
+  const listening = listen();
+  listening.emitter.off("size", listening.hear);
+  listening.emitter.emit("size", 1);
+  return listening.next.heard === totals.heard && listening.next.once === totals.once + 1;
 };
 
 export const isEachRemoved = () => {
-  const { emitter, next } = listen();
-  emitter.removeAllListeners("size");
+  const listening = listen();
+  listening.emitter.removeAllListeners("size");
   return (
-    !emitter.emit("size", 1) && next.heard === totals.heard && emitter.eventNames().length === 0
+    !listening.emitter.emit("size", 1) &&
+    listening.next.heard === totals.heard &&
+    listening.emitter.eventNames().length === 0
   );
 };

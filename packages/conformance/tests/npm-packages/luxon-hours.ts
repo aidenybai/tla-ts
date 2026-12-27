@@ -2,55 +2,60 @@ import { Duration, Settings } from "luxon";
 
 Settings.defaultLocale = "en-US";
 
-let spent = { hours: 0, minutes: 0 };
+let spent = 0;
 
-const read = () => Duration.fromObject(spent);
+const read = () => Duration.fromObject({ minutes: spent });
 
 export const work = (minutes: 15 | 30 | 45) => {
-  if (spent.hours > 2) return;
-  const next = read().plus({ minutes }).normalize();
-  spent = { hours: next.hours, minutes: next.minutes };
+  if (spent < 150) spent = read().plus({ minutes }).minutes;
 };
 
-const countMinutes = () => spent.hours * 60 + spent.minutes;
+export const isSpentKept = () => spent >= 0;
 
-export const isNormal = () => spent.hours >= 0 && spent.minutes >= 0 && spent.minutes < 60;
+export const isTotalRight = () =>
+  read().as("minutes") === spent && read().toMillis() === spent * 60_000;
 
-export const isTotalRight = () => read().as("minutes") === countMinutes();
+export const isNormal = () => {
+  const normal = Duration.fromObject({ hours: 0, minutes: spent }).normalize();
+  return normal.minutes >= 0 && normal.minutes < 60 && normal.hours * 60 + normal.minutes === spent;
+};
+
+export const isShifted = () => {
+  const shifted = read().shiftTo("hours", "minutes");
+  return shifted.minutes < 60 && shifted.as("minutes") === spent;
+};
 
 export const isSumRight = () => {
   const sum = read().plus({ hours: 1, minutes: 5 });
-  return sum.hours === spent.hours + 1 && sum.minutes === spent.minutes + 5 && sum.isValid;
+  return sum.isValid && sum.hours === 1 && sum.minutes === spent + 5;
 };
 
-export const isDifferenceRight = () => {
-  const left = read().minus(read());
-  return left.hours === 0 && left.minutes === 0;
-};
+export const isDifferenceRight = () => read().minus(read()).minutes === 0;
 
-export const isNegated = () => read().negate().as("minutes") === -countMinutes();
+export const isNegated = () => read().negate().as("minutes") === -spent;
 
-export const isMapped = () => {
-  const doubled = read().mapUnits((value) => value * 2);
-  return doubled.get("hours") === 2 * spent.hours && doubled.as("minutes") === 2 * countMinutes();
-};
+export const isMapped = () =>
+  read()
+    .mapUnits((value) => value * 2)
+    .get("minutes") ===
+  2 * spent;
 
-export const isShifted = () =>
-  read().shiftTo("minutes").minutes === countMinutes() &&
-  read().set({ minutes: 0 }).as("minutes") === 60 * spent.hours;
+export const isSet = () => read().set({ hours: 2 }).as("minutes") === 120 + spent;
 
 export const isEqual = () =>
-  read().equals(Duration.fromObject({ ...spent })) && !read().equals(read().plus({ hours: 1 }));
+  read().equals(Duration.fromObject({ minutes: spent })) &&
+  !read().equals(read().plus({ minutes: 1 }));
 
 // HACK: luxon fills caches the first time that it runs a function, which a law can't do.
 for (const check of [
-  isNormal,
   isTotalRight,
+  isNormal,
+  isShifted,
   isSumRight,
   isDifferenceRight,
   isNegated,
   isMapped,
-  isShifted,
+  isSet,
   isEqual,
 ]) {
   check();

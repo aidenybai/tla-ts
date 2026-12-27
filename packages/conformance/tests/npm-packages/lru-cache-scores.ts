@@ -22,64 +22,71 @@ const openCache = () => {
 export const isScoreKept = () => scores.ada >= 0 && scores.bob >= 0;
 
 export const isRead = () => {
-  const { cache } = openCache();
+  const opened = openCache();
   return (
-    cache.get("ada") === scores.ada &&
-    cache.peek("bob") === scores.bob &&
-    cache.get("cat") === undefined &&
-    cache.size === 2
+    opened.cache.get("ada") === scores.ada &&
+    opened.cache.peek("bob") === scores.bob &&
+    opened.cache.get("cat") === undefined &&
+    opened.cache.size === 2
   );
 };
 
 export const isOldestDropped = () => {
-  const { cache, dropped } = openCache();
-  cache.set("cat", scores.ada + scores.bob);
+  const opened = openCache();
+  opened.cache.set("cat", scores.ada + scores.bob);
   return (
-    !cache.has("ada") &&
-    cache.get("cat") === scores.ada + scores.bob &&
-    dropped.length === 1 &&
-    dropped[0] === scores.ada
+    !opened.cache.has("ada") &&
+    opened.cache.get("cat") === scores.ada + scores.bob &&
+    opened.dropped.length === 1 &&
+    opened.dropped[0] === scores.ada
   );
 };
 
 export const isReadKept = () => {
-  const { cache, dropped } = openCache();
-  cache.get("ada");
-  cache.set("cat", 1);
-  return cache.has("ada") && dropped[0] === scores.bob;
+  const opened = openCache();
+  opened.cache.get("ada");
+  opened.cache.set("cat", 1);
+  return opened.cache.has("ada") && opened.dropped[0] === scores.bob;
 };
 
 export const isOrdered = () => {
-  const { cache } = openCache();
-  cache.get("ada");
-  const values = [...cache.values()];
+  const opened = openCache();
+  opened.cache.get("ada");
+  const values = [...opened.cache.values()];
   return (
     values[0] === scores.ada &&
     values[1] === scores.bob &&
-    [...cache.rkeys()].join() === "bob,ada" &&
-    cache.pop() === scores.bob
+    [...opened.cache.rkeys()].join() === "bob,ada" &&
+    opened.cache.pop() === scores.bob
   );
 };
 
 export const isReplaced = () => {
-  const { cache, dropped } = openCache();
-  cache.set("ada", scores.ada + 1);
-  return cache.get("ada") === scores.ada + 1 && dropped[0] === scores.ada && cache.size === 2;
+  const opened = openCache();
+  opened.cache.set("ada", scores.ada + 1);
+  return (
+    opened.cache.get("ada") === scores.ada + 1 &&
+    opened.dropped[0] === scores.ada &&
+    opened.cache.size === 2
+  );
 };
 
 export const isCopied = () => {
   const copy = new LRUCache<Name, number>({ max: 2 });
   copy.load(openCache().cache.dump());
   let total = 0;
-  copy.forEach((value) => {
-    total += value;
-  });
+  for (const value of copy.values()) total += value;
   return total === scores.ada + scores.bob && copy.find((value) => value < 0) === undefined;
 };
 
 export const isDeleted = () => {
-  const { cache, dropped } = openCache();
-  const isRemoved = cache.delete("bob") && !cache.delete("bob");
-  cache.clear();
-  return isRemoved && cache.size === 0 && dropped[0] === scores.bob && dropped[1] === scores.ada;
+  const opened = openCache();
+  const isRemoved = opened.cache.delete("bob") && !opened.cache.delete("bob");
+  opened.cache.clear();
+  return (
+    isRemoved &&
+    opened.cache.size === 0 &&
+    opened.dropped[0] === scores.bob &&
+    opened.dropped[1] === scores.ada
+  );
 };
