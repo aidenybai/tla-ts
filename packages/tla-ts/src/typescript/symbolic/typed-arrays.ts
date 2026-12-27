@@ -1,3 +1,4 @@
+import { isUint8Array } from "../../realm-checks";
 import type { Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
 import { iterate } from "./iteration";
@@ -189,7 +190,7 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
     const constructor = heap.getHosted(Buffer, "Buffer");
     const prototype = heap.getHosted(Buffer.prototype, "Buffer's prototype");
     const readResult = (value: unknown) =>
-      value instanceof Uint8Array ? createCopy(value) : tools.fromHost(value);
+      isUint8Array(value) ? createCopy(value) : tools.fromHost(value);
     for (const name of ["from", "alloc", "concat", "byteLength", "compare", "isEncoding"]) {
       const method: unknown = Reflect.get(Buffer, name);
       if (typeof method !== "function") continue;
@@ -222,7 +223,7 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
           heap.touch(typed.owner);
           const result: unknown = tools.runHost(name, () => Reflect.apply(method, view, inputs));
           if (result === view) return receiver;
-          return result instanceof Uint8Array && result.buffer === elements.buffer
+          return isUint8Array(result) && result.buffer === elements.buffer
             ? create(
                 new Uint8Array(result.buffer, result.byteOffset, result.length),
                 typed.owner,
