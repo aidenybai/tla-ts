@@ -252,7 +252,7 @@ const prepareModules = (
   for (const prepared of accepted) {
     for (const definition of prepared.module.definitions) noteLetOwners(definition, letOwners);
   }
-  return accepted.map((prepared) => {
+  const ready = accepted.map((prepared) => {
     const isRuntime = prepared.name === "ESRuntime";
     const isOrdering = isRuntime || prepared.name === "ESDom";
     const valued = {
@@ -282,6 +282,9 @@ const prepareModules = (
       viewTables,
     };
   });
+  // The evaluators that V8 keeps for the shared syntax trees hold this environment, and with it these modules.
+  for (const prepared of [...modules, ...accepted]) prepared.tokens = [];
+  return ready;
 };
 
 export interface WebRuntime {
