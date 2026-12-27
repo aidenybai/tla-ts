@@ -4346,7 +4346,7 @@ module.exports = { ${names.join(", ")} };
       };
 };
 
-const URL_EXPORTS = new Set([
+const URL_EXPORTS = [
   "URL",
   "URLSearchParams",
   "domainToASCII",
@@ -4354,13 +4354,21 @@ const URL_EXPORTS = new Set([
   "fileURLToPath",
   "pathToFileURL",
   "urlToHttpOptions",
-]);
+];
+
+const URL_PARSE_EXPORTS = ["Url", "format", "parse", "resolve", "resolveObject"];
 
 const getUrlFacade = (system: ProgramSystem) => {
-  const text = system.readLibraries?.get("url");
+  const parseText = system.readLibraries?.get("urlParse");
+  const text = parseText ?? system.readLibraries?.get("url");
   return text === undefined || text === ""
     ? undefined
-    : { kind: "commonjs" as const, names: [...URL_EXPORTS], isComplete: true, text };
+    : {
+        kind: "commonjs" as const,
+        names: [...URL_EXPORTS, ...(parseText === undefined ? [] : URL_PARSE_EXPORTS)],
+        isComplete: true,
+        text,
+      };
 };
 
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
@@ -4370,11 +4378,12 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
   const parent = id.split("/")[0];
   const parentModule: unknown =
     parent === id ? undefined : process.getBuiltinModule(`node:${parent}`);
+  const url = id === "url" ? getUrlFacade(system) : undefined;
   const loaded =
     id === "http" && getHttpHeadersFacade(system) !== undefined
       ? { module: HTTP_HEADERS_MODULE, names: HTTP_HEADERS }
-      : id === "url" && getUrlFacade(system) !== undefined
-        ? { module: "node:internal/url", names: URL_EXPORTS }
+      : url !== undefined
+        ? { module: "node:internal/url", names: new Set(url.names) }
         : undefined;
   const values = Object.keys(host).map((key) => {
     if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
