@@ -4723,6 +4723,86 @@ const log = [atob(" Y W J j "), btoa("abc"), getError(() => atob("a")), getError
   });
 });
 
+describe("runs Node's punycode in a package under node_modules", () => {
+  const LIBRARY = `const punycode = require("punycode");
+const run = (use) => { try { return use(); } catch (error) { return \`\${error.name}: \${error.message}\`; } };
+exports.log = [
+  ...["", "a", "\\u00fc", "b\\u00fccher", "ab-", "\\u4ed6\\u4eec\\u4e3a\\u4ec0\\u4e48\\u4e0d\\u8bf4\\u4e2d\\u6587", "Pro\\u010dprost\\u011bnemluv\\u00ed\\u010desky", "3\\u5e74B\\u7d44\\u91d1\\u516b\\u5148\\u751f", "-> $1.00 <-", "\\u{1f600}x", "\\ud800"].map((text) => { const code = punycode.encode(text); return \`\${code}|\${punycode.decode(code) === text}\`; }),
+  ...["\\u00fc", "a!", "99999999", "ab-\\u00fc"].map((text) => run(() => punycode.decode(text))),
+  punycode.toASCII("m\\u00fc@b\\u00fccher\\u3002example"), punycode.toUnicode("xn--bcher-kva.example"), punycode.toASCII("plain.example"),
+  punycode.ucs2.decode("a\\u{1f600}\\ud800").join("+"), punycode.ucs2.encode([97, 128512]) === "a\\u{1f600}", punycode.version, Object.keys(punycode).join("+"),
+].map(String);
+`;
+  const PACKAGE = "node_modules/names/index.js";
+  const LOG = [
+    "|true",
+    "a-|true",
+    "tda|true",
+    "bcher-kva|true",
+    "ab--|true",
+    "ihqwcrb4cv8a8dqg056pqjye|true",
+    "Proprostnemluvesky-uyb24dma41a|true",
+    "3B-ww4c5e180e575a65lsy2b|true",
+    "-> $1.00 <--|true",
+    "x-iv3s|true",
+    "ib9b|true",
+    "RangeError: Invalid input",
+    "RangeError: Invalid input",
+    "RangeError: Overflow: input needs wider integers to process",
+    "RangeError: Invalid input",
+    "m\u00fc@xn--bcher-kva.example",
+    "b\u00fccher.example",
+    "plain.example",
+    "97+128512+55296",
+    "true",
+    "2.1.0",
+    "version+ucs2+decode+encode+toASCII+toUnicode",
+  ];
+  const getFiles = (log: readonly string[]) => ({
+    [PACKAGE]: LIBRARY,
+    "main.js": `import { log } from "names";
+const expected = ${JSON.stringify(log)};
+const index = log.findIndex((text, position) => text !== expected[position]);
+if (index !== -1 || log.length !== expected.length) throw new Error(index + ": " + log[index]);`,
+  });
+
+  it("encodes and decodes as Node does", async () => {
+    expect((await checkModules(getFiles(LOG))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    const wrong = LOG.map((text) => text.replace("bcher-kva|true", "bcher-kva|false"));
+    expect((await checkModules(getFiles(wrong))).message).toContain(THREW);
+  });
+
+  const LOAD = "tla-ts can't load the module punycode";
+  it.each([
+    [
+      "a require outside node_modules",
+      { "main.js": 'import "./names.cjs";', "names.cjs": 'require("punycode");' },
+    ],
+    [
+      "getBuiltinModule",
+      { "main.js": 'import "names";\nprocess.getBuiltinModule("punycode");', [PACKAGE]: LIBRARY },
+    ],
+    [
+      "getBuiltinModule in a package",
+      { "main.js": 'import "names";', [PACKAGE]: 'process.getBuiltinModule("punycode");' },
+    ],
+  ])("stops where Node warns that it is deprecated: %s", async (_name, files) => {
+    expect((await checkModules(files)).message).toContain(LOAD);
+  });
+
+  it("stops at an import in a package, which Node warns about too", async () => {
+    const files = {
+      "main.js": 'import "names";',
+      "node_modules/names/index.mjs": 'import "punycode";',
+      "node_modules/names/package.json": '{ "exports": "./index.mjs" }',
+    };
+    expect((await checkModules(files)).message).toContain(LOAD);
+  });
+});
+
 describe("reads the prototype of Node's http.ServerResponse", () => {
   const PROTOTYPE = "http.ServerResponse.prototype";
 
