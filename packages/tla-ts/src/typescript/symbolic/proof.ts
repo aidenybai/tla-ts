@@ -63,6 +63,7 @@ import {
   type MemberKey,
   type Range,
   type Stored,
+  type Limits,
 } from "./values";
 
 const MOST_DECISIONS = 200;
@@ -227,8 +228,6 @@ const getInvariantText = (paths: readonly Path[]) =>
     2,
   );
 
-const MOST_KNOWN = 10;
-
 const getKnownRange = (decisions: readonly Decision[], bounds: Range): Range => {
   const known = { ...bounds };
   const excluded = new Set<bigint>();
@@ -350,23 +349,19 @@ const createExplorer = (entry: ts.SourceFile) => {
 
   const listTests = () => (decisions ?? []).slice(0, position).map((decision) => decision.test);
 
-  const listKnownIntegers = (integer: Value) => {
+  const getLimits = (integer: Value): Limits => {
     const sum = getOffset(integer);
     const known = getKnownRange(
       (decisions ?? []).slice(0, position),
       bounds.get(sum.base) ?? { term: sum.base },
     );
-    if (known.low === undefined || known.high === undefined) return [];
-    const count = Number(known.high - known.low) + 1;
-    return count > MOST_KNOWN
-      ? []
-      : Array.from(
-          { length: count },
-          (_value, index) => Number((known.low ?? 0n) + sum.offset) + index,
-        );
+    return {
+      low: known.low === undefined ? undefined : known.low + sum.offset,
+      high: known.high === undefined ? undefined : known.high + sum.offset,
+    };
   };
 
-  return { bounds, decide, explore, isKnownTrue, listKnownIntegers, listTests };
+  return { bounds, decide, explore, getLimits, isKnownTrue, listTests };
 };
 
 const listTypeValues = (checker: ts.TypeChecker, type: ts.Type): JsValue[] | undefined => {
@@ -511,7 +506,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       if (origin !== undefined) list(origin);
     },
     (term, range) => explorer.bounds.set(term, range),
-    explorer.listKnownIntegers,
+    explorer.getLimits,
   );
   const realm = createGlobals(heap, system.getEnvironmentVariable("NODE_ENV"), (texts) =>
     interpreter.compileFunction(texts),

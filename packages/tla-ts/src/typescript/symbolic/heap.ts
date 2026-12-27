@@ -48,6 +48,7 @@ import {
   type SymbolicType,
   type TextPart,
   type TypedArray,
+  type Limits,
 } from "./values";
 
 export interface ObjectState {
@@ -74,6 +75,8 @@ export class Thrown {
     this.node = node;
   }
 }
+
+const MOST_KNOWN = 10;
 
 const MOST_CALLS = 400;
 
@@ -145,7 +148,7 @@ export const createHeap = (
   listPlaces: (text: string) => void,
   listRecord: (term: string) => void,
   setBounds: (term: string, range: Range) => void,
-  listKnownIntegers: (integer: Value) => readonly number[],
+  getLimits: (integer: Value) => Limits,
 ) => {
   let count = 0;
   let builtinCount = 0;
@@ -642,8 +645,7 @@ export const createHeap = (
         const character = call(get(value, "charAt"), value, [Number(key)]);
         return character === "" ? undefined : character;
       }
-      const known = getPrototype("String").properties.get(key);
-      if (known?.kind === "data" && known.value instanceof JsObject) return known.value;
+      if (!/^(?:length|\d+)$/.test(key)) return get(getPrototype("String"), key, value);
       return get(toConcrete(value, `${key} of a string that depends on the state`), key);
     }
     let object: JsObject | null = getObject(value);
@@ -1027,8 +1029,10 @@ export const createHeap = (
   const readShared = (value: JsValue, index: JsValue): JsValue => {
     if (!(index instanceof Symbolic) || index.type !== "number") return undefined;
     if (!(value instanceof JsObject) || value.proxy !== undefined) return undefined;
-    const held = listKnownIntegers(index.value).map((known) => {
-      const property = getOwn(value, String(known));
+    const { low, high } = getLimits(index.value);
+    if (low === undefined || high === undefined || high - low >= MOST_KNOWN) return undefined;
+    const held = Array.from({ length: Number(high - low) + 1 }, (_value, offset) => {
+      const property = getOwn(value, String(Number(low) + offset));
       return property?.kind === "data" ? property.value : undefined;
     });
     return isPrimitive(held[0]) && held.every((inner) => Object.is(inner, held[0]))
@@ -1157,6 +1161,7 @@ export const createHeap = (
     toPrimitive,
     toText,
     joinTexts,
+    getLimits,
     readShared,
     readTextParts,
     setBounds,

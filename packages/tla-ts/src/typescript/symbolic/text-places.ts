@@ -118,7 +118,7 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
     if (part === undefined) return "";
     if (typeof part === "string") return part[place.offset];
     if (part.isDigit) return heap.joinTexts("", createInteger(part));
-    const digit = getDigit(part, place.offset);
+    const digit = getDigit(part, place.offset, heap.getLimits(part));
     const low = place.offset === 0 ? 1n : 0n;
     for (const term of [digit.text, `(${digit.text})`]) {
       heap.setBounds(term, { term, low, high: 9n });

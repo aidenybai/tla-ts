@@ -9,7 +9,7 @@ import {
   type Value,
 } from "../proof-values";
 import { MOST_DIGITS } from "./arithmetic";
-import { isPrimitive, Symbolic, type JsValue, type TextPart } from "./values";
+import { isPrimitive, Symbolic, type JsValue, type TextPart, type Limits } from "./values";
 
 interface IntegerPair {
   left: Value;
@@ -69,21 +69,22 @@ export const countDigits = (integer: Value) =>
   );
 
 /** The digit after some others of a positive integer that has it. */
-export const getDigit = (integer: Value, position: number): Value => {
+export const getDigit = (integer: Value, position: number, limits: Limits): Value => {
   const digit = Array.from(
     { length: MOST_DIGITS - position },
     (_value, index) => MOST_DIGITS - 1 - position - index,
   ).reduce<Value | undefined>((others, after) => {
+    const least = 10n ** BigInt(position + after + 1);
+    if (others !== undefined && limits.low !== undefined && limits.low >= least) return others;
     const value = getApplication("Remainder", [
       after === 0
         ? integer
         : getApplication("FloorDiv", [integer, getNumber(10n ** BigInt(after))]),
       getNumber(10n),
     ]);
-    const least = getNumber(10n ** BigInt(position + after + 1));
-    return others === undefined
+    return others === undefined || (limits.high !== undefined && limits.high < least)
       ? value
-      : getConditional(getBinary(LESS, integer, least), value, others);
+      : getConditional(getBinary(LESS, integer, getNumber(least)), value, others);
   }, undefined);
   return { ...getPresent(digit), isDigit: true };
 };

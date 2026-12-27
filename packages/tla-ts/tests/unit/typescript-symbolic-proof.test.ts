@@ -1583,6 +1583,7 @@ export const holds = () => ${test} || count === count;
     "version[0] >= '0' && version[0] <= '9' && version[0] !== '.' && `v${major}`[0] === 'v'",
     "`${major}`.charCodeAt(0) >= 48 && `${major}`.charCodeAt(0) < 58 && `${major}`[0] > '-'",
     "[...version].filter((letter) => letter === '.').length === 1 && `v${major}`[30] === undefined",
+    "/^\\d+$/.test(major) && (version as unknown as RegExp).source === undefined",
     "Math.sign(major) === (major > 0 ? 1 : 0) && Math.sign(-1 - patch) === -1",
     "(() => { let end = 0; while (/\\d/.test(version[end])) end++; return version.slice(0, end); })() === `${major}`",
     "new Uint8Array(200).fill(7)[`${major}`.charCodeAt(0)] === 7",

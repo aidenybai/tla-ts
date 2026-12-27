@@ -57,7 +57,9 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     return array;
   };
 
-  const execute = (pattern: JsValue, input: JsValue) => {
+  const execute = (pattern: JsValue, value: JsValue) => {
+    const isInteger = value instanceof Symbolic && value.type === "number";
+    const input = isInteger ? heap.joinTexts("", value) : value;
     if (!isParted(input)) return undefined;
     return attempt(input, (text) => {
       const read = getPattern(pattern);
