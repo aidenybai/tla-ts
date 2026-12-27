@@ -2,8 +2,7 @@ import DefaultAjv, {
   _,
   Ajv,
   CodeGen,
-  type KeywordCxt,
-  KeywordCxt as KeywordContext,
+  KeywordCxt,
   MissingRefError,
   Name,
   nil,
@@ -83,7 +82,7 @@ const checkSetup = () => {
     nil.toString() === "" &&
     stringify("a\u2028").toString() === '"a\\u2028"' &&
     new ValidationError([{ message: "wrong" }]).message === "validation failed" &&
-    typeof KeywordContext === "function" &&
+    typeof KeywordCxt === "function" &&
     ajv.$dataMetaSchema({ properties: {} }, []).properties !== undefined
   );
 };
