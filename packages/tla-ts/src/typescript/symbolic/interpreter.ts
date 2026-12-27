@@ -275,6 +275,8 @@ const ASYNC_GENERATOR_FUNCTION: AsyncGeneratorFunction = Object.getPrototypeOf(
   async function* () {},
 );
 
+const LONGEST_TERM = 1_000_000;
+
 /** Runs a program's code over a heap, whose values may depend on the state. */
 export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlobals>) => {
   const globals = realm.globals;
@@ -1136,7 +1138,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         return heap.test(getRelation(">", first, 0, heap.node)) ? Infinity : -Infinity;
       }
     }
-    return getArithmetic(operator, first, second, heap.node);
+    const result = getArithmetic(operator, first, second, heap.node);
+    return result instanceof Symbolic && result.value.text.length > LONGEST_TERM
+      ? heap.toConcrete(result, "a number whose formula grows too long")
+      : result;
   };
 
   const applyBigInt = (kind: ts.SyntaxKind, left: bigint, right: bigint) => {
