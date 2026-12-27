@@ -11,8 +11,10 @@ import {
   abrupt,
   addReference,
   codeJs,
+  compileCompletion,
   compileExpression,
   compileTruth,
+  completionToTla,
   convert,
   createFragment,
   createUnit,
@@ -53,6 +55,14 @@ const ARG_REPS = new Map<FrameArg, Rep>([
   ["binding", "result"],
   ["result", "result"],
   ["loop", "n"],
+  ["index", "result"],
+  ["list", "result"],
+  ["callee", "result"],
+  ["opaque", "result"],
+  ["reference", "n"],
+  ["values", "n"],
+  ["environment", "raw"],
+  ["completion", "raw"],
 ]);
 
 const LOCATION = { line: 0, column: 0 };
@@ -171,9 +181,11 @@ export const createSuspendingCode = (
       throw new TlaStepEngineFallback(`a frame of ${kinds.join(", ")}`);
     }
     return args.map((argument, index) =>
-      ARG_REPS.get(kinds[index]) === "result"
-        ? `${addReference(unit, keepResult)}(${getKeptSlotJs(unit, scope, argument)})`
-        : convert(unit, compileExpression(unit, scope, argument), "raw"),
+      kinds[index] === "completion"
+        ? `${addReference(unit, completionToTla)}(${compileCompletion(unit, scope, argument)})`
+        : ARG_REPS.get(kinds[index]) === "result"
+          ? `${addReference(unit, keepResult)}(${getKeptSlotJs(unit, scope, argument)})`
+          : convert(unit, compileExpression(unit, scope, argument), "raw"),
     );
   };
   const bindSuspended = (unit: Unit, scope: Map<string, Local>, name: string, code: Code) => {

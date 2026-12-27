@@ -56,7 +56,7 @@ describe("the types of the arguments of JS.tla's frames", () => {
 
   it("renumbers every type of argument that the walk keeps", () => {
     expect(getArms("RenameArg").toSorted()).toEqual(
-      getKindsBut(["plain", "node", "state", "class"]).toSorted(),
+      getKindsBut(["plain", "node", "state", "class", "opaque"]).toSorted(),
     );
   });
 });
@@ -120,8 +120,16 @@ describe("the types of a compiled call's captures", () => {
     expect(getCaptureKinds("q1.s", bound)).toEqual(["state"]);
   });
 
-  it("keeps a state where the result is another call's, whose value it can't tell", () => {
-    expect(getCaptureKinds("Val(q1)", "Member1(s, ctx)")).toEqual(["state"]);
+  it("types the result of another call, whose value it can't tell, as opaque where the resumed code reads only its value", () => {
+    expect(getCaptureKinds("Val(q1)", "Member1(s, ctx)")).toEqual(["opaque"]);
+    expect(getCaptureKinds("IF IsAbrupt(q1) THEN Empty ELSE Val(q1)", "Member1(s, ctx)")).toEqual([
+      "opaque",
+    ]);
+    expect(getCaptureKinds("q1", "Member1(s, ctx)")).toEqual(["state"]);
+    expect(getCaptureKinds("q1.s", "Member1(s, ctx)")).toEqual(["state"]);
+    expect(getCaptureKinds("IF IsAbrupt(q1) THEN q1 ELSE Val(q1)", "Member1(s, ctx)")).toEqual([
+      "state",
+    ]);
   });
 
   it("types the value that a call waits on by the expression it waits on", () => {
