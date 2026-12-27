@@ -2348,6 +2348,98 @@ describe("runs setImmediate's callbacks in order, as Node does", () => {
   });
 });
 
+describe("runs setInterval's callback until the program clears it, as Node does", () => {
+  const getFiles = (source: string, expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": `const log = [];
+const end = () => { if (log.join() !== "${expected}") throw new Error(log.join()); };
+${source}`,
+  });
+
+  const PROGRAMS: [string, string, string, string][] = [
+    [
+      "its names, receiver and arguments",
+      `log.push(setInterval.name, setInterval.length, clearInterval.name, clearInterval.length);
+const timer = setInterval(function (first, second) {
+  log.push(this === timer, first, second, arguments.length, clearInterval(timer));
+  end();
+}, 10, "x", "y");
+log.push(typeof timer);`,
+      "setInterval,2,clearInterval,1,object,true,x,y,2,",
+      "setInterval,2,clearInterval,1,object,true,x,y,2",
+    ],
+    [
+      "a clear in its own callback",
+      `const timer = setInterval(() => {
+  if (log.push("tick") < 3) return;
+  clearInterval(timer);
+  log.push("cleared");
+  setTimeout(end);
+}, 20);`,
+      "tick,tick,tick,cleared",
+      "tick,tick,tick,cleared,tick",
+    ],
+    [
+      "a clear in a job of its callback",
+      `const timer = setInterval(() => {
+  log.push("tick");
+  queueMicrotask(() => { clearTimeout(timer); log.push("job"); setTimeout(end); });
+}, 20);`,
+      "tick,job",
+      "tick,job,tick",
+    ],
+    [
+      "timeouts that its callback sets",
+      `const timer = setInterval(() => {
+  const count = log.push("tick");
+  setTimeout(() => log.push("timeout" + count));
+  if (count < 5) return;
+  clearInterval(timer);
+  setTimeout(end);
+}, 1);`,
+      "tick,timeout1,tick,timeout3,tick,timeout5",
+      "tick,tick,timeout1,tick,timeout2,timeout3",
+    ],
+    [
+      "two intervals of one delay",
+      `const first = setInterval(() => { log.push("first"); if (log.length > 4) { clearInterval(first); clearInterval(second); end(); } }, 0);
+const second = setInterval(() => log.push("second"));`,
+      "first,second,first,second,first",
+      "first,first,second,second,first",
+    ],
+    [
+      "node:timers",
+      `import { clearInterval as stop, setInterval as every } from "node:timers";
+log.push(every === setInterval, stop === clearInterval);
+const timer = every(() => { log.push("tick"); stop(timer); end(); }, 5);`,
+      "true,true,tick",
+      "true,true,tick,tick",
+    ],
+  ];
+
+  it.each(PROGRAMS)("agrees with Node on %s", async (_name, source, expected) => {
+    const result = await checkEntry(getFiles(source, expected), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each(PROGRAMS)("rejects another result for %s", async (_name, source, _expected, wrong) => {
+    const result = await checkEntry(getFiles(source, wrong), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ["setInterval(() => {}, 10).unref()", "tla-ts can't run the host's Timeout"],
+    ["setInterval(1)", "tla-ts can't run the host's setInterval"],
+    ["clearInterval({})", "tla-ts can't run the host's clearInterval"],
+    ["setInterval(() => {}, -1)", "tla-ts can't run a timer of a delay"],
+    ["setInterval(() => {}, 10); setInterval(() => {}, 20)", "tla-ts can't tell when Node fires"],
+    ["setInterval(() => {}, 10); setImmediate(() => {})", "tla-ts can't tell when Node fires"],
+    ["setInterval(() => {}, 10)", "repeat a state, which Node runs forever"],
+  ])("stops at %s", async (source, message) => {
+    expect((await checkModules({ "main.js": `${source};` })).message).toContain(message);
+  });
+});
+
 describe("runs Node's Headers, which keeps a sorted list of fields", () => {
   const getFiles = (expected: unknown[]) => ({
     "package.json": '{ "type": "module" }',
