@@ -202,6 +202,8 @@ export interface TypedChunk {
 export interface TypedChunkResult {
   first: number;
   isFailed: boolean;
+  /** Whether a state had a record that the worker's pools don't have yet. */
+  isRecordMissing: boolean;
   isFingerprinted: boolean;
   records: Int32Array<SharedArrayBuffer>;
   bytes: Uint8Array<SharedArrayBuffer>;
@@ -1865,7 +1867,7 @@ export const UNCHANGED_LENGTH = -1;
 
 export const createLiveEvaluator = (compiled: CompiledSpec, plan: LivePlan) => {
   const results = new Int8Array(plan.bindings.length);
-  const getBits = (atoms: number[], state: Plain[], next: Plain[]) => {
+  const evaluateAtoms = (atoms: number[], state: Plain[], next: Plain[]) => {
     let bits = 0;
     for (let bit = 0; bit < atoms.length; bit++) {
       const binding = plan.bindings[atoms[bit]];
@@ -1874,8 +1876,8 @@ export const createLiveEvaluator = (compiled: CompiledSpec, plan: LivePlan) => {
     return bits;
   };
   return {
-    getStateBits: (state: Plain[]) => getBits(plan.stateAtoms, state, state),
-    getSourceBits: (state: Plain[]) => getBits(plan.sourceAtoms, state, state),
+    getStateBits: (state: Plain[]) => evaluateAtoms(plan.stateAtoms, state, state),
+    getSourceBits: (state: Plain[]) => evaluateAtoms(plan.sourceAtoms, state, state),
     getStepBits: (state: Plain[], next: Plain[]) => {
       let bits = 0;
       const shared = plan.sharedAtoms;
@@ -1885,7 +1887,7 @@ export const createLiveEvaluator = (compiled: CompiledSpec, plan: LivePlan) => {
       }
       return plan.stepAtoms.length === 0
         ? bits
-        : bits | (getBits(plan.stepAtoms, state, next) << shared.length);
+        : bits | (evaluateAtoms(plan.stepAtoms, state, next) << shared.length);
     },
     getTakenBits: (state: Plain[], next: Plain[]) => {
       let bits = 0;
@@ -2110,6 +2112,7 @@ const createExpand = (
     workerCtx.coordHashes = chunk.coordHashes;
     workerCtx.coordMask = chunk.coordMask ?? 0;
     let isFailed = false;
+    let isRecordMissing = false;
     const cursor = { data: chunk.bytes, position: 0 };
     try {
       for (let offset = 0; offset < chunk.count; offset++) {
@@ -2141,12 +2144,14 @@ const createExpand = (
         records.data[head + 2] = compiled.composed[0] + workerCtx.successors;
         records.data[head + 3] = (records.size - head - headWords) / stepWords;
       }
-    } catch {
+    } catch (error) {
       isFailed = true;
+      isRecordMissing = error === REC_WIDE;
     }
     return {
       first: chunk.first,
       isFailed,
+      isRecordMissing,
       isFingerprinted: chunk.isFingerprinted,
       records: records.data,
       bytes: bytes.data,

@@ -12262,7 +12262,6 @@ const getLivePlan = (
   };
 };
 
-/** What the live graph reads of the states that a second thread expands, by the index of a state. */
 interface LiveWords {
   states: Words;
   /** What holds in the step from the expanded state to each of its successors. */
@@ -13191,6 +13190,8 @@ const search = (
     }
     if (graph.addState(index, index, liveSuccessors)) throw DEOPT;
   };
+  let isHandoffRetried = false;
+  let earliestHandoff = 0;
   const searchInWorkers = (
     first: number,
     active: TypedWorkers,
@@ -13327,7 +13328,10 @@ const search = (
       const chunkEnd = chunks.get(merged);
       if (chunkEnd === undefined) break;
       const result = active.receive(merged, expandWhileWaiting);
-      if (result.isFailed) break;
+      if (result.isFailed) {
+        isHandoffRetried = result.isRecordMissing && (livePlan === undefined || isPageKept);
+        break;
+      }
       chunks.delete(merged);
       const records = result.records;
       const bytes = result.bytes;
@@ -13452,7 +13456,7 @@ const search = (
   };
   const expandInWorkers = (index: number, active: TypedWorkers) => {
     const handoff = isMainExpanding ? SECOND_THREAD_HANDOFF : WORKER_HANDOFF_CHUNK * active.count;
-    if (statistics.distinct - index - 1 < handoff) return index;
+    if (index < earliestHandoff || statistics.distinct - index - 1 < handoff) return index;
     if (workerProgram === undefined) {
       workerProgram = {
         code: {
@@ -13486,7 +13490,14 @@ const search = (
       liveWords = readLiveWords(livePlan);
       isPageKept = check.liveness?.some((solution) => solution.tableau !== undefined) === true;
     }
-    return searchInWorkers(index + 1, active, mainExpander) - 1;
+    isHandoffRetried = false;
+    const merged = searchInWorkers(index + 1, active, mainExpander);
+    if (isHandoffRetried) {
+      pool = active;
+      workerProgram = undefined;
+      earliestHandoff = 2 * merged;
+    }
+    return merged - 1;
   };
   if (useFastSuccessor) {
     const isDeadlockChecked = check.isDeadlockChecked;

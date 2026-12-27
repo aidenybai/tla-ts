@@ -382,6 +382,10 @@ export const createRuleWorkerNext = (
   const hash = new Int32Array(2);
   let page = bytes.data;
   let pageWords = new Int32Array(page.buffer);
+  let slots = sent.slots;
+  let sentMask = sent.mask;
+  let merged: Int32Array = new Int32Array(0);
+  let mergedMask = -1;
   const getState = () =>
     Array.from(emitted, (word, index): Plain => (areWordsBooleans[index] ? word !== 0 : word));
   const holds = (index: number) => {
@@ -414,15 +418,6 @@ export const createRuleWorkerNext = (
     data[size + 2] = high;
     records.size = size + 3;
   };
-  const isMerged = (hashes: Int32Array, low: number, high: number) => {
-    const wrap = (context.coordMask << 1) | 1;
-    for (let base = (low & context.coordMask) << 1; ; base = (base + 2) & wrap) {
-      const storedLow = hashes[base] | 0;
-      const storedHigh = hashes[base + 1] | 0;
-      if (storedLow === low && storedHigh === high) return true;
-      if (storedLow === 0 && storedHigh === 0) return false;
-    }
-  };
   const emit = () => {
     context.successors++;
     let changes = 0;
@@ -437,18 +432,28 @@ export const createRuleWorkerNext = (
       sendState(low, high);
       return;
     }
-    const hashes = context.coordHashes;
-    if (hashes !== undefined && low !== 0 && high !== 0 && isMerged(hashes, low, high)) return;
-    const slots = sent.slots;
-    const wrap = (sent.mask << 1) | 1;
-    for (let base = (low & sent.mask) << 1; ; base = (base + 2) & wrap) {
+    if (mergedMask !== -1 && low !== 0 && high !== 0) {
+      const mergedWrap = (mergedMask << 1) | 1;
+      for (let base = (low & mergedMask) << 1; ; base = (base + 2) & mergedWrap) {
+        const storedLow = merged[base] | 0;
+        const storedHigh = merged[base + 1] | 0;
+        if (storedLow === low && storedHigh === high) return;
+        if (storedLow === 0 && storedHigh === 0) break;
+      }
+    }
+    const wrap = (sentMask << 1) | 1;
+    for (let base = (low & sentMask) << 1; ; base = (base + 2) & wrap) {
       const storedLow = slots[base] | 0;
       const storedHigh = slots[base + 1] | 0;
       if (storedLow === low && storedHigh === high) return;
       if ((storedLow | storedHigh) === 0) {
         slots[base] = low;
         slots[base + 1] = high;
-        if (++context.sentCount * 2 > sent.mask + 1) context.growSent(sent);
+        if (++context.sentCount * 2 > sentMask + 1) {
+          context.growSent(sent);
+          slots = sent.slots;
+          sentMask = sent.mask;
+        }
         sendState(low, high);
         return;
       }
@@ -457,6 +462,9 @@ export const createRuleWorkerNext = (
   const runner = createRuleRunner(search.next, emitted, emit);
   const registers = runner.registers;
   return (state) => {
+    const hashes = context.coordHashes;
+    mergedMask = hashes === undefined ? -1 : context.coordMask;
+    if (hashes !== undefined) merged = hashes;
     for (let word = 0; word < width; word++) {
       const value = Number(state[word]) | 0;
       registers[word] = value;
