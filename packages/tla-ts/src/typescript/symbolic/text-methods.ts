@@ -63,9 +63,18 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     if (!isParted(input)) return undefined;
     return attempt(input, (text) => {
       const read = getPattern(pattern);
-      if (read.global || read.sticky || read.hasIndices) throw new UnknownMatch();
-      const match = listTextMatches(text, read, false).matches[0];
-      return match === undefined ? null : createMatch(match, input);
+      if (read.sticky || read.hasIndices) throw new UnknownMatch();
+      const last = read.global ? heap.get(pattern, "lastIndex") : 0;
+      if (typeof last !== "number") throw new UnknownMatch();
+      const first = Math.max(last, 0);
+      const match =
+        text.countUntil(first) < first
+          ? undefined
+          : listTextMatches(text, read, false, text.getPlace(first)).matches[0];
+      const next = match === undefined || !read.global ? 0 : text.countBefore(match.end);
+      const found = match === undefined ? null : createMatch(match, input);
+      if (next !== last) heap.set(pattern, "lastIndex", next);
+      return found;
     });
   };
 

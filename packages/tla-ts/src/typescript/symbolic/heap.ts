@@ -1000,8 +1000,13 @@ export const createHeap = (
     );
     if (integers.length === 0) return letters;
     const digits = integers
-      .map((part): JsValue => new Symbolic("number", countDigits(part)))
-      .reduce((sum, count) => getArithmetic("+", sum, count, heap.node));
+      .map((part): JsValue => createInteger(countDigits(part, getLimits(part))))
+      .reduce((sum, count) =>
+        typeof sum === "number" && typeof count === "number"
+          ? sum + count
+          : getArithmetic("+", sum, count, heap.node),
+      );
+    if (typeof digits === "number") return digits + letters;
     if (digits instanceof Symbolic) {
       for (const term of [digits.value.text, `(${digits.value.text})`]) {
         setBounds(term, {

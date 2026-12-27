@@ -138,13 +138,19 @@ export interface PartedMatch {
   /** The text after the match before it. */
   between: JsValue;
   before: JsValue;
+  end: Place;
   /** The whole match, then what each group captured. */
   getGroups: () => readonly JsValue[];
   names: readonly (string | undefined)[];
 }
 
 /** Lists the matches of a pattern in a text. */
-export const listTextMatches = (text: TextPlaces, pattern: RegExp, isEvery: boolean) => {
+export const listTextMatches = (
+  text: TextPlaces,
+  pattern: RegExp,
+  isEvery: boolean,
+  first = text.start,
+) => {
   const parts = text.parts;
   const settle = text.settle;
   const slice = text.slice;
@@ -278,7 +284,8 @@ export const listTextMatches = (text: TextPlaces, pattern: RegExp, isEvery: bool
       typeof part !== "string" &&
       [...DIGITS].every(inner.atom) &&
       count + (place.offset === 0 ? 1 : 0) >= body.least &&
-      body.most - count >= MOST_DIGITS;
+      (body.most - count >= MOST_DIGITS ||
+        (place.offset === 0 && !text.hasDigitAfter(part, body.most - count)));
     if (isWhole) {
       if (place.offset === MIDDLE) throw new UnknownMatch();
       const after = { part: place.part + 1, offset: 0 };
@@ -337,6 +344,7 @@ export const listTextMatches = (text: TextPlaces, pattern: RegExp, isEvery: bool
 
   const describe = (match: Span & { captures: Captures }): Omit<PartedMatch, "between"> => ({
     before: slice(text.start, match.start),
+    end: match.end,
     getGroups: () => [
       slice(match.start, match.end),
       ...match.captures
@@ -347,7 +355,7 @@ export const listTextMatches = (text: TextPlaces, pattern: RegExp, isEvery: bool
   });
 
   const matches: PartedMatch[] = [];
-  let from = text.start;
+  let from = settle(first);
   let kept = text.start;
   for (;;) {
     const match = find(from);

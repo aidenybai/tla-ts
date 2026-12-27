@@ -112,6 +112,18 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
     return count;
   };
 
+  const countBefore = (place: Place) => {
+    if (place.offset === MIDDLE) throw new UnknownMatch();
+    let count = place.offset;
+    for (const part of parts.slice(0, place.part)) {
+      if (typeof part === "string") count += part.length;
+      else {
+        for (let digits = 0; hasDigitAfter(part, digits); digits++) count++;
+      }
+    }
+    return count;
+  };
+
   const readCharacter = (index: number): JsValue => {
     const place = settle(getPlace(index));
     const part = parts[place.part];
@@ -127,6 +139,8 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
   };
 
   return {
+    countBefore,
+    hasDigitAfter,
     readCharacter,
     parts,
     start,
