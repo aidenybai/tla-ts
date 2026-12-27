@@ -365,7 +365,8 @@ export const getLearnedSource = (key: Value | undefined): LearnedSource => {
     goal === "timers" ||
     goal === "crypto" ||
     goal === "zlib" ||
-    goal === "brotliDecoder"
+    goal === "brotliDecoder" ||
+    goal === "brotliEncoder"
   )
     return { kind: "library", name: goal, text: String(applyFunction(key, "text")) };
   if (goal === "agent") {

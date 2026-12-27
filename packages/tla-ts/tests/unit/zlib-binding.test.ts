@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import zlib from "node:zlib";
 import { describe, expect, it } from "vite-plus/test";
-import { getBrotliDecoderText } from "../../src/typescript/spec/brotli";
+import { getBrotliDecoderText, getBrotliEncoderText } from "../../src/typescript/spec/brotli";
 import { ZLIB_BINDING } from "../../src/typescript/spec/zlib-binding";
 
 interface NativeStream {
@@ -43,6 +43,7 @@ interface NativeZlib extends NativeStream {
 interface Binding {
   Zlib: new (mode: number) => NativeZlib;
   BrotliDecoder: new (mode: number) => NativeBrotli;
+  BrotliEncoder: new (mode: number) => NativeBrotli;
   crc32: (data: Uint8Array, value: number) => number;
   crc32c: (data: Uint8Array, value: number) => number;
 }
@@ -51,6 +52,8 @@ const HOST = new Map<string, unknown>([
   ["MathImul", Math.imul],
   ["MathClz32", Math.clz32],
   ["MathFloor", Math.floor],
+  ["MathFround", Math.fround],
+  ["MathLog2", Math.log2],
   ["ReflectApply", Reflect.apply],
   ["StringPrototypeCharCodeAt", (text: string, index: number) => text.charCodeAt(index)],
   ["DataViewPrototypeGetByteLength", (view: DataView) => view.byteLength],
@@ -85,8 +88,10 @@ const HOST = new Map<string, unknown>([
 const binding: Binding = new Function(
   ...HOST.keys(),
   `${ZLIB_BINDING}
+const unmodeled = (name) => { throw new Error("tla-ts can't run Node's " + name); };
 const readBrotliDecoder = () => { ${getBrotliDecoderText()} };
-return { Zlib, BrotliDecoder: readBrotliDecoder(), crc32, crc32c };`,
+const readBrotliEncoder = () => { ${getBrotliEncoderText()} };
+return { Zlib, BrotliDecoder: readBrotliDecoder(), BrotliEncoder: readBrotliEncoder(), crc32, crc32c };`,
 )(...HOST.values());
 
 const DEFLATE = 1;
@@ -335,4 +340,137 @@ describe("decodes Brotli", () => {
     }
     expect(seen.size).toBeGreaterThan(3);
   });
+});
+
+interface EncoderWrite {
+  input: Uint8Array;
+  operation: number;
+}
+
+interface BrotliHandle {
+  handle: NativeBrotli;
+  result: Uint32Array;
+}
+
+const createEncoder = (settings: Record<number, number>): BrotliHandle => {
+  const handle = new binding.BrotliEncoder(constants.BROTLI_ENCODE);
+  const params = new Uint32Array(10).fill(0xffffffff);
+  for (const [key, value] of Object.entries(settings)) params[Number(key)] = value;
+  const result = new Uint32Array(2);
+  handle.init(params, result, () => {}, undefined);
+  return { handle, result };
+};
+
+const createEncoderInNode = (params: Record<number, number>): BrotliHandle => {
+  const stream = zlib.createBrotliCompress({ params });
+  return { handle: Reflect.get(stream, "_handle"), result: Reflect.get(stream, "_writeState") };
+};
+
+const encode = (encoder: BrotliHandle, writes: readonly EncoderWrite[], outputSize: number) => {
+  let failure = "";
+  encoder.handle.onerror = (message, errno, code) => {
+    failure = `${message} ${code} ${errno}`;
+  };
+  const chunks: Uint8Array[] = [];
+  for (const write of writes) {
+    let left = write.input.length;
+    do {
+      const output = new Uint8Array(outputSize);
+      const start = write.input.length - left;
+      encoder.handle.writeSync(write.operation, write.input, start, left, output, 0, outputSize);
+      if (failure !== "") return failure;
+      chunks.push(output.subarray(0, outputSize - encoder.result[0]));
+      left = encoder.result[1];
+    } while (encoder.result[0] === 0);
+  }
+  return Buffer.concat(chunks).toString("base64");
+};
+
+const expectSameBytes = (
+  params: Record<number, number>,
+  writes: readonly EncoderWrite[],
+  outputSize = 16_384,
+) => {
+  const wanted = encode(createEncoderInNode(params), writes, outputSize);
+  expect(encode(createEncoder(params), writes, outputSize), JSON.stringify(params)).toBe(wanted);
+};
+
+describe.each([4, 10, 11])("encodes Brotli as Node does at quality %i", (quality) => {
+  const PAGE = BROTLI_SOURCE.subarray(700, 2600);
+  const finish = (input: Uint8Array) => [{ input, operation: constants.BROTLI_OPERATION_FINISH }];
+
+  it.each([0, 1, 2])("with every window in mode %i", (mode) => {
+    for (let windowBits = 10; windowBits <= 24; windowBits++) {
+      const params = {
+        [constants.BROTLI_PARAM_QUALITY]: quality,
+        [constants.BROTLI_PARAM_LGWIN]: windowBits,
+        [constants.BROTLI_PARAM_MODE]: mode,
+      };
+      expectSameBytes(params, finish(PAGE));
+    }
+  });
+
+  it("with each kind of distance code, block size and size hint", () => {
+    for (let postfixBits = 0; postfixBits < 4; postfixBits++) {
+      const params = {
+        [constants.BROTLI_PARAM_QUALITY]: quality,
+        [constants.BROTLI_PARAM_NPOSTFIX]: postfixBits,
+        [constants.BROTLI_PARAM_NDIRECT]: (3 * postfixBits + 1) << postfixBits,
+        [constants.BROTLI_PARAM_LGBLOCK]: 16 + postfixBits,
+        [constants.BROTLI_PARAM_SIZE_HINT]: 1000 * postfixBits,
+        [constants.BROTLI_PARAM_DISABLE_LITERAL_CONTEXT_MODELING]: postfixBits % 2,
+        [constants.BROTLI_PARAM_LARGE_WINDOW]: postfixBits % 2,
+      };
+      expectSameBytes(params, finish(PAGE));
+    }
+  });
+
+  it.each([0, 1, 5, 64, 5000, 74_000])("for %i bytes", (length) => {
+    const params = { [constants.BROTLI_PARAM_QUALITY]: quality };
+    expectSameBytes(params, finish(BROTLI_SOURCE.subarray(0, length)));
+    expectSameBytes(params, finish(Buffer.alloc(length, 97)), 97);
+  });
+
+  it("for text beyond ASCII", () => {
+    const params = { [constants.BROTLI_PARAM_QUALITY]: quality };
+    expectSameBytes(params, finish(Buffer.from("Привет, мир! Ünïcödé 漢字かな ".repeat(40))));
+  });
+
+  it.each([97, 16_384])("over writes that flush and hold metadata, %i bytes at a time", (size) => {
+    const writes = [
+      { input: PAGE.subarray(0, 300), operation: constants.BROTLI_OPERATION_PROCESS },
+      { input: PAGE.subarray(300, 307), operation: constants.BROTLI_OPERATION_FLUSH },
+      { input: Buffer.from("note"), operation: constants.BROTLI_OPERATION_EMIT_METADATA },
+      { input: PAGE.subarray(307), operation: constants.BROTLI_OPERATION_FLUSH },
+      { input: PAGE, operation: constants.BROTLI_OPERATION_PROCESS },
+      ...finish(Buffer.alloc(0)),
+    ];
+    expectSameBytes({ [constants.BROTLI_PARAM_QUALITY]: quality }, writes, size);
+  });
+
+  it("and fails after the end as Node does", () => {
+    const writes = [...finish(PAGE), ...finish(PAGE)];
+    const params = { [constants.BROTLI_PARAM_QUALITY]: quality };
+    expectSameBytes(params, writes);
+    expect(encode(createEncoder(params), writes, 16_384)).toBe(
+      "Compression failed ERR_BROTLI_COMPRESSION_FAILED -1",
+    );
+  });
+});
+
+it.each([
+  ["quality 5", { [constants.BROTLI_PARAM_QUALITY]: 5 }],
+  [
+    "quality 4 for 1 MiB or more",
+    { [constants.BROTLI_PARAM_QUALITY]: 4, [constants.BROTLI_PARAM_SIZE_HINT]: 1 << 20 },
+  ],
+  [
+    "window of more than 24 bits",
+    { [constants.BROTLI_PARAM_LARGE_WINDOW]: 1, [constants.BROTLI_PARAM_LGWIN]: 25 },
+  ],
+])("names Brotli's %s, which the port leaves out", (name, params) => {
+  const writes = [{ input: INPUT, operation: constants.BROTLI_OPERATION_FINISH }];
+  expect(() => encode(createEncoder(params), writes, 16_384)).toThrow(
+    `tla-ts can't run Node's Brotli ${name}`,
+  );
 });
