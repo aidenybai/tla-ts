@@ -1133,7 +1133,7 @@ const searchStates = (
               const addFingerprint = () => {
                 const replayed = addReplayed(next);
                 if (coverage && replayed.isUnseen)
-                  coverage.secondary[coverageActions[actionIndex].node]++;
+                  coverage.costs.secondary[coverageActions[actionIndex].node]++;
                 if (sourceState) {
                   stateWriter?.writeSuccessor(
                     sourceState,
@@ -1544,7 +1544,7 @@ const searchStates = (
                 ...trace,
                 traces.getIncompleteStep(
                   successor ?? error.state,
-                  trace.length + 1,
+                  getPath(index),
                   {
                     action: actionName,
                     label: action && getActionLabel(action, { version: options.version }),
@@ -1990,7 +1990,7 @@ const searchStates = (
     if (isNew) {
       runtime.diameter = Math.max(runtime.diameter, depths[index] + 1);
       newStateCount++;
-      if (coverage) coverage.secondary[coveredNode]++;
+      if (coverage) coverage.costs.secondary[coveredNode]++;
     }
     if (!found.isSeen) {
       try {
@@ -3013,6 +3013,7 @@ const searchStates = (
       Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
       if (violating && violated) {
         const found = lookUpSuccessor(states[parentIndex], violating.successor);
+        unstoredFingerprint = found.isInModel ? found.fingerprintState : undefined;
         current.candidate = violating.successor.state;
         current.candidateLevel = depths[parentIndex] + 1;
         return withOutDegrees(

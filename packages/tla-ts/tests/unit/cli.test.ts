@@ -2302,6 +2302,61 @@ describe("the CLI answers PickSuccessor from standard input like TLC", () => {
     ]);
   });
 
+  describe("an ALIAS that asks as it prints the trace of a violation", () => {
+    const getBehaviorLines = (args: string[]) => {
+      const result = cli.runCliWith("tlc-ext", ["PickAlias.tla", ...args], "y\n".repeat(8));
+      expect(result.status).toBe(12);
+      const lines = result.stdout.split("\n");
+      return lines
+        .slice(
+          lines.indexOf("Error: The behavior up to this point is:") + 1,
+          lines.findIndex((line) =>
+            /^(\d+ states generated|The number of states generated)/.test(line),
+          ),
+        )
+        .filter((line) => line !== "");
+    };
+    const askTraced = (length: number) =>
+      `Extend behavior of length ${length} with a "Next" step [<Action line 7, col 9 to line 7, col 18 of module PickAlias>]? (Yes/no/explored/states/diff):`;
+    const getState = (position: number, initial = "Initial predicate") => [
+      `State ${position}: <${position === 1 ? initial : "Next line 7, col 9 to line 7, col 18 of module PickAlias"}>`,
+      `/\\ x = ${position - 1}`,
+      "/\\ picked = TRUE",
+    ];
+
+    it("asks nothing and evaluates no guard, as TLC has seen every state of the trace", () => {
+      expect(getBehaviorLines([])).toEqual([1, 2, 3].flatMap((position) => getState(position)));
+    });
+
+    it("asks about a violating state that a constraint excludes, which TLC doesn't store, but not to extend it with itself, which crashes TLC", () => {
+      expect(getBehaviorLines(["-config", "PickAliasExcluded.cfg"])).toEqual([
+        ...getState(1),
+        '<<"guard", 1, 2>>',
+        askTraced(2),
+        ...getState(2),
+        '<<"guard", 2, 2>>',
+        ...getState(3),
+        '<<"guard", 1, 2>>',
+        askTraced(2),
+        '<<"guard", 2, 2>>',
+      ]);
+    });
+
+    it("asks about every step of a simulation, which remembers no state", () => {
+      expect(getBehaviorLines(["-simulate", "num=1", "-depth", "5"])).toEqual([
+        '<<"guard", 0, 1>>',
+        askTraced(1),
+        ...getState(1, "Init line 5, col 9 to line 5, col 13 of module PickAlias"),
+        '<<"guard", 1, 2>>',
+        askTraced(2),
+        ...getState(2),
+        '<<"guard", 2, 2>>',
+        askTraced(3),
+        ...getState(3),
+      ]);
+    });
+  });
+
   it("asks nothing after an invariant violation, as TLC has seen the successor that violates it", () => {
     const result = cli.runCliWith("tlc-ext", ["PickExplored.tla"], "y\ny\ny\ny\n");
     expect(result.status).toBe(12);

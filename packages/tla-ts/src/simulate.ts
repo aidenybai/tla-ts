@@ -314,7 +314,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         ? evaluatedNode.predecessor
         : walkedNodes.get(state);
   const walkTrace = (trace: TraceNode[]) => {
-    walkedNodes = new Map(trace.map((node) => [node.state, node]));
+    walkedNodes = new Map(trace.map((node) => [node.incomplete ?? node.state, node]));
     return trace;
   };
   const description = prepared.getDescription();
@@ -403,7 +403,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     }
   };
   let evaluatedAction: SpecAction | undefined;
-  runtime.getSuccessorAction = () => evaluatedAction;
+  runtime.getSuccessorAction = (_state, next) => evaluatedAction ?? getNode(next)?.action;
   runtime.getLevel = (state) => getNode(state)?.level ?? 0;
   runtime.getSimulationValue = (key, state) => {
     const node = state && getNode(state);
@@ -787,7 +787,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         return true;
       }
       if (shouldCheckCandidates && !satisfiesConstraints(node.state, current.state)) return false;
-      if (coverage && coveredAction && !is174) coverage.secondary[coveredAction.node]++;
+      if (coverage && coveredAction && !is174) coverage.costs.secondary[coveredAction.node]++;
       if (keptSuccessors.length === getSetBound()) throw new TlaTooManyStatesError();
       keptSuccessors.push(node);
       if (generator) generator.kept++;
