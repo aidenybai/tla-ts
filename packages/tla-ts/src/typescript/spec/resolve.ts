@@ -9,6 +9,7 @@ import {
   getSlashPath,
   isRootDirectory,
 } from "../../paths";
+import { isError, isErrorPrototype } from "../../realm-checks";
 import {
   getProject,
   getProjectOptions,
@@ -63,10 +64,14 @@ export interface ResolutionFailure {
 }
 
 // Node's module, where Node runs this process, whose resolution the code that runs takes.
-const getNodeModule = () =>
-  globalThis.process?.versions?.bun === undefined
-    ? globalThis.process?.getBuiltinModule?.("node:module")
-    : undefined;
+const getNodeModule = () => {
+  if (globalThis.process?.versions?.bun !== undefined) return undefined;
+  const module = globalThis.process?.getBuiltinModule?.("node:module");
+  if (module === undefined) return undefined;
+  // Jest gives a class that extends Node's, with a createRequire that loads through Jest and a registerHooks that throws.
+  const base: typeof module = Object.getPrototypeOf(module);
+  return "registerHooks" in base ? base : module;
+};
 
 const resolveImport = (
   module: NonNullable<ReturnType<typeof getNodeModule>>,
@@ -148,7 +153,7 @@ const isRequireCaseDependent = (path: string) => {
 };
 
 const isRequireNotFound = (error: Error, specifier: string, containingFile: string) =>
-  Object.getPrototypeOf(error) === Error.prototype &&
+  isErrorPrototype(Object.getPrototypeOf(error), "Error") &&
   Reflect.ownKeys(error).map(String).join() === "stack,message,code,requireStack" &&
   error.message === `Cannot find module '${specifier}'\nRequire stack:\n- ${containingFile}` &&
   !(/^(?:\.\.?(?:\/|$)|\/)/.test(specifier)
@@ -280,8 +285,8 @@ const isNodeErrorShape = (error: Error) => {
     typeof prototype === "object" &&
     prototype !== null &&
     Reflect.ownKeys(prototype).map(String).join() === "constructor,toString,Symbol(kIsNodeError)" &&
-    ((base === Error.prototype && error.name === "Error") ||
-      (base === TypeError.prototype && error.name === "TypeError"))
+    ["Error", "TypeError"].includes(error.name) &&
+    isErrorPrototype(base, error.name)
   );
 };
 
@@ -334,11 +339,7 @@ const resolveWithNode = (
       failure: undefined,
     };
   } catch (error) {
-    if (
-      !(error instanceof Error) ||
-      !("code" in error) ||
-      !RESOLUTION_ERRORS.has(String(error.code))
-    ) {
+    if (!isError(error) || !("code" in error) || !RESOLUTION_ERRORS.has(String(error.code))) {
       throw error;
     }
     const code = String(error.code);

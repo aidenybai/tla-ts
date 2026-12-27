@@ -87,7 +87,7 @@ export const useCompile = (source: string, fileName: string) => {
   return {
     tokens,
     compilation: compiled?.compilation ?? built?.compilation,
-    tla: compiled?.tla ?? built?.tla,
+    tlaTokens: compiled?.tlaTokens ?? built?.tlaTokens,
     loadRun,
     error: response === undefined || response.kind === "compiled" ? undefined : response.error,
     retry:
