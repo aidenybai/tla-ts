@@ -1326,7 +1326,7 @@ const searchStates = (
   let hasExcludedState = false;
   const seenStates = createStateTable(fingerprintStates);
   // Deviation from TLC: TLC keeps a state whose times a stored state allows too, so the states of a throttle never end.
-  const clockCover =
+  let clockCover =
     options.natives !== undefined &&
     options.isContinued !== true &&
     config.properties.length === 0 &&
@@ -3201,6 +3201,7 @@ const searchStates = (
     }
   };
   const replayCounterFault = (first: number, fault: CounterFault) => {
+    clockCover = undefined;
     let index = first + fault.root;
     for (const step of fault.steps) {
       const state = states[index];

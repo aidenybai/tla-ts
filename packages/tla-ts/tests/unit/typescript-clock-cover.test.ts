@@ -11,6 +11,7 @@ import { type CheckSettings, createStepEngineHarness } from "./step-engine-harne
 import { copyFixtures, runCli } from "./typescript-cli-harness";
 
 const harness = createStepEngineHarness();
+const early = createStepEngineHarness(1);
 const NO_DEADLOCK = "CHECK_DEADLOCK FALSE";
 const checkModel = (source: string, settings?: CheckSettings) =>
   harness.checkModel(source, "default", undefined, undefined, {
@@ -161,6 +162,39 @@ ${getInvariant("presses < 2")}`;
     expect(result.trace).toEqual(whole.trace);
     expect(result.distinct).toBeLessThan(whole.distinct);
   });
+});
+
+const COUNTED_FAILURE = `class Store {
+  count = 0;
+}
+const store = new Store();
+let last = 0;
+let isArmed = false;
+export const run = () => {
+  last = Date.now();
+};
+export const runLate = () => {
+  const now = Date.now();
+  if (now > 100) last = now;
+};
+export const add = () => {
+  store.count++;
+};
+export const turn = () => {
+  isArmed = !isArmed;
+};
+export const fail = () => {
+  if (isArmed && last > 250) throw new Error("late");
+};
+`;
+
+it("reports a failure that the proof about a counter finds beside a stored time", async () => {
+  const settings = { config: NO_DEADLOCK, maxStoredValues: 200_000 };
+  const result = await early.checkModel(COUNTED_FAILURE, "default", undefined, undefined, settings);
+  const whole = await checkModel(COUNTED_FAILURE, { coverage: 1 });
+  expect(result.message).toContain("late");
+  expect(result.trace).toEqual(whole.trace);
+  expect(result.distinct).toBeLessThan(whole.distinct);
 });
 
 describe("keeps every state where a run needs each of them", () => {
