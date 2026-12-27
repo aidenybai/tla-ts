@@ -5171,6 +5171,94 @@ const log = [
   });
 });
 
+describe("runs Node's URLSearchParams", () => {
+  const RUN = `const log = [];
+const run = (use) => {
+  try {
+    log.push(String(use()));
+  } catch (error) {
+    log.push([error.name, error.code, error.message].join("~"));
+  }
+};
+const create = (init) => new URLSearchParams(init);
+`;
+  const INPUTS = `for (const text of ["", "?", "??a", "=", "&&&", "a=b=c", "a&b=1&=2", "+a+=+b+", "%", "%2", "%zz=%41", "a=%FF%41%zz%e2%82", "%E2%82%AC=\u20ac", "\\ud800=\\udc00", "a=\\u0000\\u007f~!*()'-._", "%F0%9F%98%80", "a=1;b=2", "#x=1", "a=%2B%20%26%3D"])
+  run(() => JSON.stringify([create(text).size, ...create(text)]) + create(text));
+const iterable = (list) => Object.assign(() => {}, { [Symbol.iterator]: () => list[Symbol.iterator]() });
+for (const init of [undefined, null, 0, 5n, [["a", 1], ["b", null]], { a: 1, b: undefined, 2: 3 }, new Map([["m", "n"]]), create("q=1&q=2"), new Headers({ B: "c", a: "d" }), Object("s=1"), function named() {}, iterable([iterable(["key", "val"])]), { "\\uFFFDx": "first", "\\uD835x": "last", after: 3 }, [["a"]], [1], ["ab"], [null], [["a", "b", "c"]], { [Symbol.iterator]: 1 }, { [Symbol.iterator]: null, a: 1 }, Symbol("s"), { a: Symbol("t") }, { get a() { throw new RangeError("mine"); } }])
+  run(() => create(init));
+`;
+  const MEMBERS = `for (const name of Reflect.ownKeys(URLSearchParams.prototype)) {
+  const descriptor = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, name);
+  const member = descriptor.value ?? descriptor.get;
+  log.push([String(name), descriptor.enumerable, descriptor.configurable, descriptor.writable, member.name, member.length].join());
+  if (typeof member !== "function" || name === "constructor") continue;
+  run(() => member.call(create("a=1")));
+  for (const receiver of [undefined, 1, Object.create(URLSearchParams.prototype)]) run(() => member.call(receiver, "a", "b"));
+}
+run(() => URLSearchParams("a"));
+const edited = create("z=1&a=2&z=0&\\u{1F308}=1&\\uFB03=2&a=1");
+edited.sort();
+run(() => edited);
+edited.delete("a", 1);
+edited.set("z", "x y");
+edited.append("c", { toString: () => "\\ud800" });
+run(() => [edited, edited.has("a", "2"), edited.has("a", undefined), edited.has("b"), edited.get("b"), edited.getAll("z")].join("|"));
+const many = create();
+for (let count = 0; count < 60; count++) many.append("k" + ((count * 37) % 11), count);
+many.sort();
+run(() => many);
+run(() => {
+  const params = create("a=1&b=2&c=3");
+  const seen = [];
+  for (const [key] of params) { seen.push(key); if (key === "a") params.delete("b"); }
+  params.forEach(function (value, key, object) { seen.push(value + key + (object === params) + this); if (key === "a") params.append("d", 4); }, "self");
+  return seen;
+});
+const iterator = create("a=1&b=2").entries();
+const base = Object.getPrototypeOf(Object.getPrototypeOf(iterator));
+run(() => JSON.stringify([iterator.next(), Object.prototype.toString.call(iterator), iterator[Symbol.iterator]() === iterator, base === Object.getPrototypeOf(Object.getPrototypeOf([].values()))]));
+run(() => iterator.next.call({}));
+class Query extends URLSearchParams { first() { return this.get("a") + "!"; } }
+run(() => [new Query("a=1").first(), new Query(create("x=1")), new Query() instanceof URLSearchParams, {} instanceof URLSearchParams]);
+for (const value of [create("a=1"), [{ query: new Query() }]]) run(() => structuredClone(value));
+run(() => JSON.stringify([create("a=1"), structuredClone(iterator), { ...create("a=1") }]));
+const global = Object.getOwnPropertyDescriptor(globalThis, "URLSearchParams");
+run(() => [global.writable, global.enumerable, global.configurable, url.URLSearchParams === URLSearchParams]);
+`;
+  const INSPECTED = `const long = create("abcdefghijklmnopqrst=abcdefghijklmnopqrstuvwxyz&bbbbbbbbbbbbbbbbbbbb=cccccccccccccccccccccccc");
+for (const value of [create("a=1&b=x%20y&a=2"), create(), { a: { b: { c: create("a=1") } } }, long, create("a=1&b=2").entries(), create("a=1&b=2").keys(), create("a=1").values()])
+  run(() => inspect(value));
+`;
+  it.each([
+    ["inputs", INPUTS],
+    ["methods and iterators", MEMBERS],
+    ["text in util.inspect", INSPECTED],
+  ])("gives Node's answers and errors for its %s", async (_name, uses) => {
+    const log: unknown = new Function("url", "inspect", `${RUN}${uses}return log;`)(
+      process.getBuiltinModule("node:url"),
+      process.getBuiltinModule("node:util").inspect,
+    );
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": `import url from "node:url";
+import { inspect } from "node:util";
+${RUN}${uses}const expected = ${JSON.stringify(log)};
+const index = expected.findIndex((text, position) => text !== log[position]);
+if (index !== -1 || log.length !== expected.length) throw new Error(index + ": " + log[index]);`,
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("stops at URL beside it", async () => {
+    const result = await checkModules({
+      "main.js": 'if (new URLSearchParams("a=1").get("a") === "1") new URL("https://example.org");',
+    });
+    expect(result.message).toContain("tla-ts can't run the host's URL, which JS.tla leaves out");
+  });
+});
+
 describe("runs the header checks and reads the tables of node:http", () => {
   const CASES = `const run = (use) => {
   try {
