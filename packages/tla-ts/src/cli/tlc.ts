@@ -1139,6 +1139,8 @@ export const checkSpecs = async (
                     parsed.mode !== "model-check" ||
                     parsed.dfidDepth !== undefined ||
                     parsed.moduleOperators.length > 0,
+                  isEnvironmentLearned:
+                    parsed.mode === "model-check" && parsed.dfidDepth === undefined,
                 })
               : undefined;
             if (
@@ -1173,7 +1175,7 @@ export const checkSpecs = async (
               compiled?.specPath ?? path,
               drawSeeds(
                 parsed,
-                compiled === undefined
+                compiled === undefined || parsed.dfidDepth !== undefined
                   ? 1
                   : (await import("./typescript")).getProgramWorkers(compiled),
               ),

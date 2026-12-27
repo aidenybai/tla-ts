@@ -1175,6 +1175,7 @@ registerHooks({
     const loaded = nextLoad(url, context);
     if (String(loaded.source).includes("const SHA2_HIGH")) writeSync(2, "crypto");
     if (String(loaded.source).includes("altered version of zlib")) writeSync(2, "zlib");
+    if (String(loaded.source).includes("altered version of brotli")) writeSync(2, "brotli");
     return loaded;
   },
 });`;
@@ -1192,6 +1193,14 @@ registerHooks({
             'require("zlib").inflateSync(require("zlib").deflateSync("900150983cd24fb0d6963f7d28e17f72")).toString()',
           ),
         ).toEqual([0, "zlib"]);
+      });
+
+      it("loads zlib and its Brotli decoder to decompress Brotli", () => {
+        expect(
+          run(
+            'require("zlib").brotliDecompressSync(Buffer.from("Gx8A+EWPeb6DzL63pGSBKBpYAXagjjeeezGliqX9jUsH", "base64")).toString()',
+          ),
+        ).toEqual([0, "zlibbrotli"]);
       });
 
       it("loads crypto to hash", () => {

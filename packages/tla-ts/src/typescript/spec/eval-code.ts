@@ -112,6 +112,7 @@ export type LearnedSource =
   | { kind: "group" }
   | { kind: "names" }
   | { kind: "clock" }
+  | { kind: "environment" }
   | { kind: "library"; name: LearnedLibrary; text: string };
 
 export interface EvalSources {
@@ -357,13 +358,14 @@ const MOST_LEARNED_UNITS = 65_536;
 export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   if (key === undefined) return { kind: "group" };
   const goal = applyFunction(key, "goal");
-  if (goal === "names" || goal === "clock") return { kind: goal };
+  if (goal === "names" || goal === "clock" || goal === "environment") return { kind: goal };
   if (
     goal === "util" ||
     goal === "stream" ||
     goal === "timers" ||
     goal === "crypto" ||
-    goal === "zlib"
+    goal === "zlib" ||
+    goal === "brotliDecoder"
   )
     return { kind: "library", name: goal, text: String(applyFunction(key, "text")) };
   if (goal === "agent") {
