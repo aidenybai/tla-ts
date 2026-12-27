@@ -3,6 +3,7 @@ import { getStateHash, isSameState } from "./fingerprints";
 import { createTuple, type FunctionValue, updateFunction, type Value } from "./values";
 
 export interface ClockCover {
+  hasStates: () => boolean;
   isCovered: (state: Value[]) => boolean;
   add: (state: Value[], position: number) => number;
 }
@@ -18,7 +19,7 @@ export const getBounds = (state: Value[]) => {
   return isFunction(bounds) ? bounds : undefined;
 };
 
-export const hasStoredTime = (state: Value[]) => getBounds(state) !== undefined;
+const hasStoredTime = (state: Value[]) => getBounds(state) !== undefined;
 
 const withoutBounds = (state: Value[]) =>
   state.with(
@@ -82,6 +83,7 @@ const isCoveredBy = (state: Value[], stored: Value[]) => {
 export const createClockCover = (states: Value[][]): ClockCover => {
   const positions = new Map<number, number[]>();
   return {
+    hasStates: () => positions.size > 0,
     isCovered: (state) => {
       if (getBounds(state) === undefined) return false;
       const candidates = positions.get(getStateHash(withoutBounds(state)));

@@ -297,6 +297,13 @@ export const wait = () => {
     expect((await checkCounted(source, once)).message).toContain("within 200000 stored values");
   });
 
+  it("early, where each new state comes from one without a time", async () => {
+    expect(await checkCounted(COUNTED_CALLS, once)).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
   it("but not early in a model that stores no time", async () => {
     const source = STORE + TURN + ADD;
     expect((await checkCounted(source, once)).message).toContain("within 200000 stored values");

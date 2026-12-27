@@ -1,6 +1,6 @@
 import type { Expression, Module } from "./ast";
 import { flushPendingFragmentCaches } from "./typescript/spec/module-unit";
-import { createClockCover, hasStoredTime, hideClockBounds } from "./clock-cover";
+import { createClockCover, hideClockBounds } from "./clock-cover";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
@@ -3342,7 +3342,7 @@ const searchStates = (
         !isCounted &&
         clockCounterTries > 0 &&
         runtime.generatedStates >= COUNTED_CLOCK_STATES &&
-        hasStoredTime(states[index]);
+        clockCover?.hasStates() === true;
       if (newStateCount > 0 && (isEarly || (isCounted && counterTries > 0))) {
         if (isEarly) clockCounterTries--;
         else counterTries--;
