@@ -634,7 +634,12 @@ export const getJavaOverrides = (
   if (community) return community;
   if (name === "IOUtils") return createIoUtilsOperators(files, evaluateReplaced);
   if (name === "TransitiveClosure") return TRANSITIVE_CLOSURE_OPERATORS;
-  const nativeOverrides = natives?.getOverrides(name, evaluateReplaced, definitionNames);
+  const nativeOverrides = natives?.getOverrides(
+    name,
+    evaluateReplaced,
+    definitionNames,
+    runtime.maxHeapObjects,
+  );
   if (nativeOverrides) return nativeOverrides;
   if (name === "AnySet") {
     return [

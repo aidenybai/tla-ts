@@ -53,8 +53,10 @@ import { getClockDefinitions } from "./clock";
 import { getCounterDefinitions } from "./counter";
 import { getRandomDefinitions } from "./random";
 import {
+  getOwnGlobals,
   getRealmQuery,
   getRuntimeRealmKey,
+  type HostGlobal,
   type HostRealm,
   hasHostTemporalZonedDateTime,
   isRejectedZone,
@@ -457,11 +459,11 @@ const prepareLibrary = (library: Library, realm: RuntimeRealm): RuntimeParts => 
   };
 };
 
-const prepareDirectory = (directory: string) => {
+const prepareDirectory = (directory: string, globals: readonly HostGlobal[]) => {
   const innerFiles = readJsTlaFiles(directory);
   const library = createLibrary(innerFiles);
   const realmQuery = getRealmQuery(library);
-  const realm = recordNodeRealm(realmQuery);
+  const realm = recordNodeRealm(realmQuery, globals);
   return { files: innerFiles, realmQuery, realm, parts: prepareLibrary(library, realm) };
 };
 
@@ -471,16 +473,16 @@ const getPreparedHost = (
 ): PreparedHost => {
   const parts = prepared.parts;
   const graph = encodePreparedModules(parts.modules);
-  const moduleGlobalRecords: Record<string, string | null> = {};
-  for (const global of prepared.realm.moduleGlobals) {
-    if (global.name === "localStorage") continue;
-    moduleGlobalRecords[global.name] = global.record ?? null;
-  }
+  const records = new Map(
+    prepared.realm.moduleGlobals.map((global) => [global.name, global.record]),
+  );
   return {
     textsHash: getJsTlaTextsHash(readJsTlaTexts(directory)),
     realmKey: getRuntimeRealmKey(prepared.realm),
     nodeVersion: globalThis.process?.versions.node,
-    moduleGlobalRecords,
+    moduleGlobalRecords: Object.fromEntries(
+      prepared.realm.moduleGlobalNames.map((name) => [name, records.get(name) ?? null]),
+    ),
     realmQuery: prepared.realmQuery,
     families: parts.families,
     gates: parts.gates,
@@ -497,7 +499,7 @@ export const recordJsTlaHost = (directory: string): Required<JsTlaHost> => {
       `tla-ts can't record the host on Node ${globalThis.process?.versions.node ?? ""}; it needs Node ${REFERENCE_NODE}`,
     );
   }
-  const prepared = prepareDirectory(directory);
+  const prepared = prepareDirectory(directory, getOwnGlobals());
   return {
     files: prepared.files,
     realm: prepared.realm,
@@ -643,14 +645,18 @@ export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) 
   fileSystem.writeFileSync(path.join(directory, REALM_FILE), JSON.stringify(host.realm));
 };
 
-export const prepareRuntime = (directory: string, built = readBuiltRuntime(directory)) => {
+export const prepareRuntime = (
+  directory: string,
+  globals: readonly HostGlobal[] = getOwnGlobals(),
+  built = readBuiltRuntime(directory, globals),
+) => {
   if (built !== undefined) return startRuntime(built);
-  const live = prepareDirectory(directory);
+  const live = prepareDirectory(directory, globals);
   return createJsTlaRuntime(live.parts, live.realm);
 };
 
 export const prepareDifferentialRuntime = (directory: string) => {
-  const live = prepareDirectory(directory);
+  const live = prepareDirectory(directory, getOwnGlobals());
   const built = readPreparedHost(true)?.prepared;
   const difference = Object.entries(getPreparedHost(directory, live)).find(
     (entry) => JSON.stringify(entry[1]) !== JSON.stringify(built && Reflect.get(built, entry[0])),
