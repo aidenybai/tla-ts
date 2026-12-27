@@ -4365,6 +4365,81 @@ log.push(mac.read().toString("hex"));`,
   });
 });
 
+describe("reads process.domain as Node does before a program loads the domain module", () => {
+  const ASAP = `let domain;
+const queue = [];
+let isFlushing = false;
+const flush = () => {
+  for (let index = 0; index < queue.length; index++) queue[index]();
+  queue.length = 0;
+  isFlushing = false;
+};
+const asap = (task) => {
+  if (queue.length === 0) {
+    const parent = process.domain;
+    if (parent) {
+      domain ??= process.getBuiltinModule("domain");
+      domain.active = process.domain = null;
+    }
+    if (isFlushing) setImmediate(flush);
+    else process.nextTick(flush);
+    isFlushing = true;
+  }
+  queue.push(task);
+};`;
+
+  it.each([
+    ["reads null", "null,null,true,true,script,first,second,promise", 0],
+    ["rejects another value", "undefined,null,true,true,script,first,second,promise", 1],
+  ])("%s", async (_name, expected, exit) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import host from "node:process";
+${ASAP}
+const key = ["dom", "ain"].join("");
+const { domain: active } = process;
+const log = [String(process.domain), String(process[key]), host.domain === null, active === null];
+const finished = new Promise((resolve) => {
+  asap(() => log.push("first"));
+  asap(() => {
+    log.push("second");
+    resolve();
+  });
+});
+log.push("script");
+await finished;
+log.push("promise");`,
+        expected,
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([
+      exit,
+      exit === 0 ? undefined : expect.stringContaining(THREW),
+    ]);
+  });
+
+  const STOP = "tla-ts can't run the host's process, which JS.tla leaves out";
+  const LOAD = "tla-ts can't load the module domain";
+  it.each([
+    ["a write", "process.domain = {}", STOP],
+    ["in", "'domain' in process", STOP],
+    ["its descriptor", "Object.getOwnPropertyDescriptor(process, 'domain')", STOP],
+    ["delete", "delete process.domain", STOP],
+    ["getBuiltinModule", "process.getBuiltinModule('domain')", LOAD],
+    ["an import", "import 'domain'", LOAD],
+    [
+      "a dynamic import",
+      "await import('domain')",
+      "tla-ts can't import a module other than a file that a string names",
+    ],
+  ])("stops at %s", async (_name, use, stop) => {
+    const result = await checkModules({ "main.js": `${use};` });
+    expect(result.message).toContain(stop);
+  });
+});
+
 describe("runs Node's zlib module on a port of zlib", () => {
   const SHOW = `const show = (run) => {
   try {
