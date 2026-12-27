@@ -4275,6 +4275,57 @@ export const refuse = (get: (value: number) => 1 | 2): void => {
     });
   });
 
+  describe("tells a fraction, a wide integer or a bigint from other values of its kind", () => {
+    const checkLiterals = (source: string, flags: readonly string[]) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "literals.ts"), source);
+      return runCli(directory, [...flags, "literals.ts"]);
+    };
+    const FLAGS = [[[]], [["-checkTypes"]]];
+    const TYPES = [
+      ["0.5", "0.7"],
+      ["-1.5", "1.5"],
+      ["4294967296", "4294967297"],
+      ["-2147483648", "2147483648"],
+      ["1e+21", "1e+22"],
+      ["5n", "7n"],
+      ["-5n", "5n"],
+    ];
+    const getSource = (type: string, value: string) =>
+      `export const get = (): ${type} => ${value} as number | bigint as ${type};
+export const getBox = (): { x: ${type} } | null => ({ x: ${value} as number | bigint }) as { x: ${type} };
+`;
+
+    it.each(TYPES)("accepts %s as the type of its own value", (type) => {
+      for (const flags of FLAGS) {
+        const result = checkLiterals(getSource(type, type), flags[0]);
+        expect(result.stdout).not.toContain("outside its");
+        expect(result.status).toBe(0);
+      }
+    });
+
+    it.each(TYPES)("reports for the type %s that a function returns %s", (type, value) => {
+      const result = checkLiterals(getSource(type, value), []);
+      expect(result.stdout).toContain(`outside its declared return type ${type}"`);
+      expect(result.stdout).toContain(`outside its declared return type { x: ${type} } | null"`);
+      expect(checkLiterals(getSource(type, value), ["-checkTypes"]).status).toBe(10);
+    });
+
+    it.each(FLAGS)("answers a type predicate by the literal, with %j", (flags) => {
+      const result = checkLiterals(
+        `type Value = 0 | 1;
+const expect = (isRight: boolean) => { if (!isRight) throw new Error("wrong branch"); };
+export const isHalf = (value: Value, test: (value: number) => value is 0.5 | -1.5): void => expect(!test(value) && test(0.5) && test(-1.5) && !test(1.5));
+export const isWide = (value: Value, test: (value: number) => value is 4294967296): void => expect(!test(value) && test(4294967296) && !test(4294967297));
+`,
+        flags,
+      );
+      expect(result.stdout).not.toContain("throws");
+      expect(result.stdout).not.toContain("tla-ts calls no");
+      expect(result.status).toBe(0);
+    });
+  });
+
   describe("calls a callback of an object as a function that returns one value", () => {
     const getModule = (values: string) =>
       `export interface Box {\n  readonly size: number;\n  read(): number;\n}\nexport const makeBox = (size: 0 | 1): Box => ({ size, read: () => size });\nexport const apply = (box: Box, f: (box: Box) => 0 | 1) => ${values}[f(box)].toFixed();\n`;

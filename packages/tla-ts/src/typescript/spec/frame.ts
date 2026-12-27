@@ -4006,8 +4006,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       if (type.isStringLiteral()) {
         return `[kind |-> "literal", value |-> Str(${getUnitsOf(type.value)})]`;
       }
-      if (type.isNumberLiteral() && isTlcInteger(type.value)) {
-        return `[kind |-> "literal", value |-> IntV(${type.value})]`;
+      if (type.isNumberLiteral()) {
+        return `[kind |-> "literal", value |-> ${isTlcInteger(type.value) ? `IntV(${type.value})` : `Num(StringToNumber(${getUnitsOf(String(type.value))}))`}]`;
+      }
+      if (type.flags & ts.TypeFlags.BigIntLiteral) {
+        return `[kind |-> "literal", value |-> StringToBigInt(${getUnitsOf(checker.typeToString(type).slice(0, -1))})]`;
       }
       if (type.flags & ts.TypeFlags.BooleanLiteral) {
         return `[kind |-> "literal", value |-> Bool(${checker.typeToString(type) === "true" ? "TRUE" : "FALSE"})]`;
