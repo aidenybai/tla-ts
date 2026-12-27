@@ -2779,12 +2779,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         constructor,
         `(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`,
       );
-    const getNote = (parts: readonly ConstructedPart[]) =>
-      `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`;
+    const notes = mapRungs(mask, [found], (index) =>
+      found[index].length === 0
+        ? undefined
+        : `${checker.typeToString(type)} := ${found[index].map((part) => getLabel(part.constructor)).join(", ")}`,
+    );
     const domains = mapRungs(mask, [found], (index, group) => {
       const parts = found[index];
-      if (parts.length === 0) return undefined;
-      addAssumed(group, getNote(parts));
+      const note = notes[index];
+      if (note === undefined) return undefined;
+      addAssumed(group, note);
       const texts = parts.map((part) => {
         const bound = part.domains.map(() => getBoundName("argument"));
         const record = `[constructed |-> [${getRungField(part.constructor, part.domains, group)} |-> <<${bound.join(", ")}>>]]`;
@@ -2803,9 +2807,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     });
     return {
       domains,
-      partialNotes: found.map((parts, index) =>
-        parts.length === 0 || (uncoveredMask & (1 << index)) === 0 ? undefined : getNote(parts),
-      ),
+      partialNotes: notes.map((note, index) => (uncoveredMask & (1 << index) ? note : undefined)),
     };
   };
   const hasMethods = (type: ts.Type): boolean =>
@@ -3083,10 +3085,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         const effect = domainEffects[index];
         if (effect.kind === "note") {
           noteGroups ??= new Map();
-          const noteKey = `${effect.isPartial}${effect.note}`;
-          const group = noteGroups.get(noteKey) ?? 0;
-          if ((effect.group & ~group) === 0) continue;
-          noteGroups.set(noteKey, group | effect.group);
+          const known = noteGroups.get(effect.note) ?? 0;
+          const added = effect.isPartial ? effect.group << RUNGS.length : effect.group;
+          if ((added & ~known) === 0) continue;
+          noteGroups.set(effect.note, known | added);
         }
         effects.push(effect);
       }
