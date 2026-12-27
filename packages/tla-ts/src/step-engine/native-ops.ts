@@ -11748,7 +11748,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     promise: createField("promise"),
     rejectReactions: createField("rejectReactions"),
     result: createField("result"),
-    typeCheck: createField("typeCheck"),
+    typeChecks: createField("typeChecks"),
     reaction: createField("reaction"),
     argument: createField("argument"),
     handler: createField("handler"),
@@ -11880,7 +11880,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     const promise = fromTla(target);
     if (!(promise instanceof NObj) || value === promise) return NONE;
     const slots = heap().getSlots(promise.id);
-    if (getField(slots, RM_FIELDS.typeCheck) !== undefined) return NONE;
+    if (getField(slots, RM_FIELDS.typeChecks) !== undefined) return NONE;
     const isFulfilled = method === "resolveFunction";
     if (isFulfilled && value instanceof NObj) {
       const then = getChainData(value, "then");
@@ -11936,7 +11936,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     onRejected: NativeValue,
   ) => {
     if (!(target instanceof NObj) || heap().getClass(target.id) !== "promise") return NONE;
-    if (getField(heap().getSlots(target.id), RM_FIELDS.typeCheck) !== undefined) return NONE;
+    if (getField(heap().getSlots(target.id), RM_FIELDS.typeChecks) !== undefined) return NONE;
     const prototype = getSpeciesPromisePrototype(target);
     if (prototype === undefined) return NONE;
     const capability = newPromiseCapability(prototype);
