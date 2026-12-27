@@ -1,4 +1,5 @@
 import { TlaTypeScriptError } from "../../errors";
+import { getPresent } from "../../get-present";
 import { Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import {
   createDataProperty,
@@ -82,8 +83,30 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       const known = HOST_ERRORS.find((inner) => inner === error.name);
       throw known === undefined
         ? heap.refuse(`${name}, which throws: ${error.message}`)
-        : heap.createError(known, error.message);
+        : createHostError(known, error);
     }
+  };
+
+  const createHostError = (name: ErrorName, error: Error) => {
+    const thrown = heap.createError(name, error.message);
+    const created = requireObject(thrown.value);
+    const message = getPresent(created.properties.get("message"));
+    created.properties.delete("message");
+    created.prototype = heap.getHosted(Object.getPrototypeOf(error), `a ${name}`);
+    for (const key of Reflect.ownKeys(error)) {
+      if (key === "stack") continue;
+      const descriptor = getPresent(Object.getOwnPropertyDescriptor(error, key));
+      created.properties.set(
+        key,
+        key === "message"
+          ? message
+          : {
+              ...createDataProperty(fromHost(descriptor.value)),
+              isEnumerable: descriptor.enumerable === true,
+            },
+      );
+    }
+    return thrown;
   };
 
   const fromHost = (value: unknown): JsValue => {

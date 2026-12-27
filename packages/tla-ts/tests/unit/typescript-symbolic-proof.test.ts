@@ -32,6 +32,32 @@ catch (error) {
     Symbol.iterator.description === "Symbol.iterator");`,
   ],
   [
+    "reads what Node adds to an error",
+    `const describe = (run) => {
+  try {
+    run();
+  } catch (error) {
+    return [
+      error instanceof TypeError,
+      Object.getPrototypeOf(error) === TypeError.prototype,
+      Object.getOwnPropertyNames(error).join(" "),
+      JSON.stringify(error),
+    ].join();
+  }
+  return "";
+};
+const url = new URL("https://example.com");
+return describe(() => new URL("nope")) ===
+    'true,true,stack message code input,{"code":"ERR_INVALID_URL","input":"nope"}' &&
+  describe(() => new URL("nope", "bad")).endsWith(',"input":"nope","base":"bad"}') &&
+  describe(() => { url.href = "bad"; }) ===
+    'true,false,stack code input message,{"code":"ERR_INVALID_URL","input":"bad"}' &&
+  describe(() => new URL()) === 'true,false,stack code message,{"code":"ERR_MISSING_ARGS"}' &&
+  describe(() => URL.canParse()) === 'true,false,stack code message,{"code":"ERR_MISSING_ARGS"}' &&
+  describe(() => Buffer.from(5)) === 'true,false,stack code message,{"code":"ERR_INVALID_ARG_TYPE"}' &&
+  describe(() => BigInt("x")) === "false,false,stack message,{}";`,
+  ],
+  [
     "reads and writes a URL",
     `const url = new URL("../b?c=1#d", "https://User@Example.com:443/a/x");
 const before = [url.href, url.origin, url.host, url.pathname, url.search, url.hash].join();
@@ -1019,6 +1045,54 @@ export const isCounted = () => cache.size === count && order.length === count;
 export const holds = (): boolean => double.toString() === "(value        )         => value * 2";
 `;
     expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
+  });
+
+  it("keeps two objects that a step swaps", async () => {
+    const result = await checkModule(
+      compileProgram(`let left = { value: 0 };
+let right = { value: 1 };
+export const swap = () => {
+  const held = left;
+  left = right;
+  right = held;
+};
+export const add = () => {
+  if (left.value < 3) left.value += 2;
+};
+export const isApart = () => left.value % 2 !== right.value % 2;
+export const isWhole = () => left.value >= 0 && right.value >= 0 && left.value + right.value <= 7;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(12);
+  });
+
+  it("changes an object that an earlier step took out of its place", async () => {
+    const source = `let kept: { value: number } | undefined = { value: 0 };
+let taken: { value: number } | undefined;
+export const take = () => {
+  if (kept === undefined) return;
+  taken = kept;
+  kept = undefined;
+};
+export const change = () => {
+  if (taken !== undefined) taken.value = 1;
+};
+export const isOnePlace = () => kept === undefined || taken === undefined;
+`;
+    const result = await checkModule(
+      compileProgram(`${source}export const isKeptWhole = () => kept === undefined || kept.value === 0;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(3);
+    const broken = await checkModule(
+      compileProgram(`${source}export const isUnchanged = () => taken === undefined || taken.value === 0;
+`),
+    );
+    expect(broken.status).toBe("invariant-violation");
   });
 
   it("drops what a replaced object holds, which no later step reads", async () => {
