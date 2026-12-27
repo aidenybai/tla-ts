@@ -55,7 +55,16 @@ return describe(() => new URL("nope")) ===
   describe(() => new URL()) === 'true,false,stack code message,{"code":"ERR_MISSING_ARGS"}' &&
   describe(() => URL.canParse()) === 'true,false,stack code message,{"code":"ERR_MISSING_ARGS"}' &&
   describe(() => Buffer.from(5)) === 'true,false,stack code message,{"code":"ERR_INVALID_ARG_TYPE"}' &&
-  describe(() => BigInt("x")) === "false,false,stack message,{}";`,
+  describe(() => BigInt("x")) === "false,false,stack message,{}" &&
+  (() => {
+    try {
+      Buffer.alloc(-1);
+    } catch (error) {
+      const parent = Object.getPrototypeOf(error);
+      return error instanceof RangeError && Object.getPrototypeOf(parent) !== RangeError.prototype;
+    }
+    return false;
+  })();`,
   ],
   [
     "reads and writes a URL",

@@ -84,11 +84,15 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       if (known === undefined) throw heap.refuse(`${name}, which throws: ${error.message}`);
       const thrown = heap.createError(known, error.message);
       const created = requireObject(thrown.value);
-      const prototype: object = Object.getPrototypeOf(error);
-      if (!Object.hasOwn(prototype, "name")) {
-        created.prototype = heap.getHosted(prototype, `the prototype of Node's ${known}`);
-        created.prototype.prototype = heap.getPrototype(known);
+      let last = created;
+      let prototype: object = Object.getPrototypeOf(error);
+      while (!Object.hasOwn(prototype, "name")) {
+        const hosted = heap.getHosted(prototype, `the prototype of Node's ${known}`);
+        last.prototype = hosted;
+        last = hosted;
+        prototype = Object.getPrototypeOf(prototype);
       }
+      last.prototype = heap.getPrototype(known);
       const properties = created.properties;
       for (const key of Reflect.ownKeys(error)) {
         const property =
