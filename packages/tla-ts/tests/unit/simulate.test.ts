@@ -61,6 +61,25 @@ it("keeps the level of a state that repeats its predecessor once an invariant re
   ]);
 });
 
+// Deviation from TLC: it throws a NullPointerException in TLCExt#getTrace.
+it("reads Trace in the initial predicate as the state itself, unlike TLC", () => {
+  const prints: string[] = [];
+  simulate({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals, Sequences, TLC, TLCExt\nVARIABLE x\nInit == x \\in {4, 5} /\\ PrintT(<<Len(Trace), Trace[1].x>>)\nNext == x' = x + 1\nInv == TRUE\n====",
+    config: SAFETY_CONFIG,
+    seed: 0n,
+    traceDepth: 2,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: () => {},
+    onPrint: (text) => prints.push(text),
+  });
+  expect(prints).toEqual(["<<1, 4>>", "<<1, 5>>"]);
+});
+
 it("sorts the records of the initial states, which TLC's simulator normalizes", () => {
   const body =
     "R == [b |-> 1, a |-> 2]\nInit == p = 0 /\\ q = [b |-> 0, a |-> 0]\nNext == p' = p + 1 /\\ q' = IF p = 0 THEN R ELSE [b |-> 5, a |-> 6]\nInv == p < 2";
