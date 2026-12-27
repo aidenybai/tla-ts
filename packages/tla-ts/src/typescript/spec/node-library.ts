@@ -260,6 +260,8 @@ export interface NodeProcess {
   keys: string[];
   /** Whether Node compresses with its own zlib, not the system's. */
   isZlibBundled: boolean;
+  /** Whether Node compresses with its own brotli, not the system's. */
+  isBrotliBundled: boolean;
 }
 
 interface MissingRequire {
@@ -310,6 +312,7 @@ const readProcess = (): NodeProcess => ({
   versions: process.versions,
   keys: listProcessKeys(),
   isZlibBundled: process.config.variables.node_shared_zlib === false,
+  isBrotliBundled: Reflect.get(process.config.variables, "node_shared_brotli") === false,
 });
 
 const NODE_LICENSE = `Node.js is licensed for use as follows:

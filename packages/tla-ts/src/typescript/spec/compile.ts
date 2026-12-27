@@ -5208,6 +5208,11 @@ return module.exports;
   };
 };
 
+const BROTLI_LIBRARIES = [
+  ["BrotliDecoder", "brotliDecoder", "Brotli decoder"],
+  ["BrotliEncoder", "brotliEncoder", "Brotli encoder"],
+] as const;
+
 const getTextFacade = (id: "crypto" | "zlib") => (system: ProgramSystem) => {
   const text = system.readLibraries?.get(id);
   if (text === undefined) return getHostFacade(id, "unmodeled")(system);
@@ -5218,12 +5223,7 @@ const getTextFacade = (id: "crypto" | "zlib") => (system: ProgramSystem) => {
         names: getExportNames(id, system),
         isComplete: true,
         text: `${text}function readStream() { return ${system.readLibraries?.has("stream") ? 'require("node:stream")' : "getUnreadStream()"}; }
-${
-  id === "zlib"
-    ? `function readBrotliDecoder() { ${system.readLibraries?.get("brotliDecoder") ?? 'return function () { unmodeled("Brotli decoder"); };'} }
-`
-    : ""
-}`,
+${id === "zlib" ? BROTLI_LIBRARIES.map((library) => `function read${library[0]}() { ${system.readLibraries?.get(library[1]) ?? `return function () { unmodeled("${library[2]}"); };`} }\n`).join("") : ""}`,
       };
 };
 
@@ -7396,7 +7396,11 @@ export const compileToJsTla = (
             words.has(property.key) ||
             (property.owner === "Error" && property.key === "stackTraceLimit"),
         ),
-      ].flatMap((property) => property.record ?? [])
+      ].flatMap((property) =>
+        model.entries.length === 0
+          ? (property.record ?? [])
+          : (property.record?.replace('kind |-> "setInterval"', 'kind |-> "stepInterval"') ?? []),
+      )
     : [
         ...runtime.realm.scriptGlobals.flatMap((global) =>
           words.has(global.name) && global.record !== undefined ? [global.record] : [],

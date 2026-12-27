@@ -44,10 +44,14 @@ const ZLIB_PARTS: NodeParts = {
   primordials: [
     "ArrayBufferIsView",
     "DataViewPrototypeGetByteLength",
+    "Float32Array",
+    "Float64Array",
     "Int32Array",
     "MathClz32",
     "MathFloor",
+    "MathFround",
     "MathImul",
+    "MathLog2",
     "ObjectAssign",
     "ObjectDefineProperty",
     "ObjectGetPrototypeOf",
@@ -64,6 +68,7 @@ const ZLIB_PARTS: NodeParts = {
     "TypedArrayPrototypeSlice",
     "TypedArrayPrototypeSubarray",
     "Uint16Array",
+    "Uint32Array",
     "Uint8Array",
   ],
 };
@@ -130,7 +135,7 @@ const bindings = {
   zlib: {
     Zlib,
     BrotliDecoder: readBrotliDecoder(),
-    BrotliEncoder: getUnported("BrotliCompress"),
+    BrotliEncoder: readBrotliEncoder(),
     ZstdCompress: getUnported("ZstdCompress"),
     ZstdDecompress: getUnported("ZstdDecompress"),
     crc32,

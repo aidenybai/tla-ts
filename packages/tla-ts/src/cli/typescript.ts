@@ -77,6 +77,8 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   frame?: string;
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
+  isStateless?: boolean;
+  callNames?: ReadonlyMap<string, string>;
   isLowered?: boolean;
   isStartLooping?: boolean;
   limitedClasses?: LimitedClasses;
@@ -978,6 +980,8 @@ const tryLoadCachedEntry = async (
     frame: image.frame,
     exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
     shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
+    isStateless: image.isStateless,
+    callNames: image.callNames === undefined ? undefined : new Map(image.callNames),
     isLowered: image.isLowered,
     isStartLooping: image.isStartLooping,
   };
@@ -1130,6 +1134,8 @@ const compileJsTlaEntry = async (
         frame: model.frame,
         exportTables: model.exportTables === undefined ? undefined : [...model.exportTables],
         shownNames: model.shownNames === undefined ? undefined : [...model.shownNames],
+        isStateless: model.isStateless,
+        callNames: [...model.callNames],
         ...deps,
       });
     }
@@ -1150,6 +1156,8 @@ const compileJsTlaEntry = async (
     frame: model.isScript ? undefined : model.frame,
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
+    isStateless: !model.isScript && model.isStateless,
+    callNames: model.isScript ? undefined : model.callNames,
     isLowered: !model.isScript && model.isLowered,
     isStartLooping: !model.isScript && model.isStartLooping,
     limitedClasses: model.isScript ? undefined : model.limitedClasses,
@@ -1412,6 +1420,8 @@ export const compileServiceDirectory = async (
     frame: model.frame,
     exportTables: model.exportTables,
     shownNames: model.shownNames,
+    isStateless: model.isStateless,
+    callNames: model.callNames,
     isLowered: model.isLowered,
     serviceVariables: model.serviceVariables,
     callLimit: model.callLimit,
