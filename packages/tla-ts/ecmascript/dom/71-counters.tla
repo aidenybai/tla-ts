@@ -255,13 +255,16 @@ TallyAll(g) ==
      ELSE IF first.isOpen THEN Walk([key \in DOMAIN first.sums |-> TallyAdd(first.sums[key].n, first.sums[key].last)]).made ELSE first.made
 
 \* The boxes of what is generated.
-\* The size of an image that a style names, or Absent before it came.
-TallySize(g, url) ==
+\* An image that a style names, or Absent before it came.
+TallyPicture(g, url) ==
   LET pictures == WebPageAt(g.s, WebPageOf(g.s, g.cx.doc)).pictures
       parsed == WebParseUrl(url, WebBaseUrl(g.s, g.cx.doc))
       key == WebWriteUrl(parsed.url)
-      data == ImageData(g.s, ImageParted(pictures[key].r))
-  IN IF ~parsed.ok THEN Absent ELSE IF key \notin DOMAIN pictures THEN Absent ELSE IF data = Absent THEN Absent ELSE ImageSizeOf(data, OneNum)
+  IN IF ~parsed.ok THEN Absent ELSE IF key \notin DOMAIN pictures THEN Absent ELSE ImageParted(pictures[key].r)
+TallySize(g, url) ==
+  LET answer == TallyPicture(g, url)
+      data == ImageData(g.s, answer)
+  IN IF answer = Absent THEN Absent ELSE IF data = Absent THEN Absent ELSE ImageSizeOf(data, OneNum)
 TallyBoxes(g, node, v, pieces) ==
   LET Join(acc, piece) == IF piece.k = "image" \/ acc = <<>> THEN Append(acc, piece) ELSE IF acc[Len(acc)].k = "image" THEN Append(acc, piece) ELSE [acc EXCEPT ![Len(acc)].units = @ \o piece.units]
       Side(n) == LayoutUnits(NumMul(n, v[N("-zoom")]))

@@ -143,7 +143,7 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       mode == IF isEmbedded /\ ~isControl THEN N("horizontal-tb") ELSE given[N("writing-mode")]
       way == ModeWay(mode, space)
       v == LET turned == ModeValues(ModeWay(N("horizontal-tb"), mode), given) IN IF mode = given[N("writing-mode")] THEN turned ELSE [turned EXCEPT ![N("writing-mode")] = mode]
-      held == IF display = N("contents") THEN raw ELSE RubyAdopted(raw, display, v)
+      held == IF display = N("contents") THEN raw ELSE RubyAdopted(LayoutLed(g, node, raw), display, v)
       kids == IF isTable \/ display \in TableParts \ {N("table-cell"), N("table-caption")} \/ display = N("contents") THEN held ELSE TableAdopted(held, v, display \in {N("inline"), N("ruby")} \cup RubyInner)
       \* A cell is one of its table, with what is in it turned.
       Seen(box) ==
@@ -156,6 +156,9 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       plain == LayoutPlainBoxes(g, node, v, held, kids, isElement, isEmbedded, Made, Part)
       boxes == IF ~isElement \/ g.cx.pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN plain ELSE [i \in DOMAIN plain |-> LetterFitted(g, node, plain[i])] \o <<>>
   IN IF display = N("none") THEN <<>> ELSE IF mode = space \/ display = N("contents") THEN boxes ELSE [i \in DOMAIN boxes |-> Seen(boxes[i])] \o <<>>
+\* The boxes in a fieldset, of which the rendered legend comes first (HTML §15.3.13).
+LayoutLed(g, node, kids) ==
+  LET i == LayoutLegend(g, [node |-> node, kids |-> kids]) IN IF i <= 1 THEN kids ELSE <<kids[i]>> \o SubSeq(kids, 1, i - 1) \o SubSeq(kids, i + 1, Len(kids))
 \* Whether a control stretches as a box with content does.
 LayoutFills(g, node) == WebIsHtml(g.s, node, {N("textarea"), N("select")}) \/ (IF WebIsHtml(g.s, node, {N("input")}) THEN WebInputType(g.s, node) \notin {N("checkbox"), N("radio"), N("image"), N("range"), N("color")} ELSE FALSE)
 LayoutPlainBoxes(g, node, v, raw, kids, isElement, isEmbedded, Made(_), Part(_)) ==
@@ -341,10 +344,21 @@ LayoutStuck(g, frags, view, area, axes) ==
         IN [i \in DOMAIN acc |-> IF LayoutIsWithin(g.s, acc[i].node, {node}) THEN Moved(acc[i]) ELSE acc[i]] \o <<>>
   IN WebFold(Stick, frags, nodes)
 
-\* Floats, each [side, x, y, w, h] with its margins (CSS 2 §9.5).
+\* Floats, each [side, x, y, w, h, contour] with its margins (CSS 2 §9.5).
 LayoutBand(floats, y, h, left, right) ==
   LET near == SelectSeq(floats, LAMBDA one : one.y < y + LayoutMax(h, 1) /\ y < one.y + one.h) IN
   WebFold(LAMBDA acc, one : IF one.side = "left" THEN <<LayoutMax(acc[1], one.x + one.w), acc[2]>> ELSE <<acc[1], LayoutMin(acc[2], one.x)>>, <<left, right>>, near)
+\* What is left between the floats for a line, which wraps around their shapes.
+LayoutWrap(floats, y, h, left, right) ==
+  LET Step(acc, one) ==
+        LET reach == IF one.contour # Absent THEN ContourReach(one, y, h) ELSE IF one.side = "left" THEN one.x + one.w ELSE one.x
+        IN IF one.y >= y + LayoutMax(h, 1) \/ y >= one.y + one.h THEN acc ELSE IF reach = Absent THEN acc ELSE IF one.side = "left" THEN <<LayoutMax(acc[1], reach), acc[2]>> ELSE <<acc[1], LayoutMin(acc[2], reach)>>
+  IN WebFold(Step, <<left, right>>, floats)
+\* Where a line that doesn't fit may go next. Beside a shape it moves by a pixel.
+LayoutOnward(floats, y, h) ==
+  LET next == LayoutBelow(floats, y)
+      isShaped == \E i \in DOMAIN floats : floats[i].contour # Absent /\ floats[i].y < y + LayoutMax(h, 1) /\ y < floats[i].y + floats[i].h
+  IN IF next # Absent /\ isShaped THEN LayoutMin(next, y + 64) ELSE next
 LayoutBelow(floats, y) == LET ends == {floats[i].y + floats[i].h : i \in DOMAIN floats} IN LET later == {end \in ends : end > y} IN IF later = {} THEN Absent ELSE CHOOSE end \in later : \A other \in later : end <= other
 LayoutFit(floats, y, w, h, left, right) ==
   LET band == LayoutBand(floats, y, h, left, right)
@@ -410,7 +424,7 @@ LayoutPorted(g, box, content, bounds, reach, spare, edges) ==
 LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
   LET plain == LayoutEdges(box.v, room)
       legend == LayoutLegend(g, box)
-      titled == LayoutAlone(g, box.kids[legend], w, Absent)
+      titled == LayoutAlone(g, box.kids[legend], w, given)
       \* What a fieldset's legend needs beyond the border that it's in.
       spill == IF legend = 0 THEN 0 ELSE LayoutMax(titled.h - plain.border[1], 0)
       edges == IF spill = 0 THEN plain ELSE [plain EXCEPT !.border[1] = @ + spill]
@@ -423,18 +437,17 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       isOpen == LayoutIsOpenTop(g, box, edges)
       fill == IF h # Absent THEN Absent ELSE QuirkFill(g, box, edges)
       filled == LayoutInlined(g, box, LayoutFill(QuirkInside(ModeKnown(g, box, h, sides), box, h, fill), IF legend = 0 THEN box ELSE [box EXCEPT !.kids = SubSeq(@, 1, legend - 1) \o SubSeq(@, legend + 1, Len(@))], left, top, w, h, IF isRoot THEN <<>> ELSE floats, isOpen))
-      poured == IF legend = 0 THEN filled ELSE LayoutTitled(box, filled, titled, box.kids[legend], left, y + LayoutMax(plain.border[1] - titled.h, 0) \div 2, w)
-      floor == IF isRoot THEN WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), poured.bottom + LayoutCollapsed(poured.trail), poured.floats) ELSE poured.bottom
+      floor == IF isRoot THEN WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), filled.bottom + LayoutCollapsed(filled.trail), filled.floats) ELSE filled.bottom
       isShut == isRoot \/ h # Absent \/ LayoutInset(edges, 3) # 0
       hasMark == "mark" \in DOMAIN box
       marked == LayoutAlone(g, box.mark, w, Absent)
       \* A marker beside no line takes the place of one.
-      natural == LayoutMax((IF isShut /\ ~isRoot THEN poured.bottom + LayoutCollapsed(poured.trail) ELSE floor) - top, IF ~hasMark THEN 0 - LayoutLimit ELSE IF poured.first = Absent THEN marked.h ELSE 0 - LayoutLimit)
+      natural == LayoutMax((IF isShut /\ ~isRoot THEN filled.bottom + LayoutCollapsed(filled.trail) ELSE floor) - top, IF ~hasMark THEN 0 - LayoutLimit ELSE IF filled.first = Absent THEN marked.h ELSE 0 - LayoutLimit)
       height == IF h # Absent THEN h ELSE LayoutClampTall(box.v, LayoutCalced(box.v, N("height"), LayoutMax(natural, LayoutOr(fill, 0)), Absent, sides), LayoutMax(natural, 0), Absent, sides)
       packed == LayoutPacked(box)
       over == height - LayoutMax(natural, 0)
       drop == IF packed = Absent THEN 0 ELSE IF packed.way = "low" \/ (over < 0 /\ packed.isSafe) THEN 0 ELSE IF packed.way = "middle" THEN over \div 2 ELSE over
-      inner == IF drop = 0 THEN poured ELSE [poured EXCEPT !.frags = LayoutShift(@, 0, drop), !.pending = LayoutShiftWaiting(@, 0, drop), !.bottom = @ + drop,
+      inner == IF drop = 0 THEN filled ELSE [filled EXCEPT !.frags = LayoutShift(@, 0, drop), !.pending = LayoutShiftWaiting(@, 0, drop), !.bottom = @ + drop,
                  !.first = IF @ = Absent THEN @ ELSE @ + drop, !.last = IF @ = Absent THEN @ ELSE @ + drop]
       grid == IF LayoutIsGrid(box) THEN inner.grid ELSE Absent
       px == x + edges.border[4]
@@ -443,6 +456,9 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       ph == height + edges.padding[1] + edges.padding[3]
       isHolder == IF box.node = Null THEN FALSE ELSE LayoutHolds(box.v) \/ box.node = g.root
       held == IF isHolder THEN LayoutHeld(g, box, inner.pending, px, py, pw, ph, grid) ELSE [frags |-> <<>>, pending |-> inner.pending]
+      \* The legend is outside of what scrolls in the fieldset, and what it holds is placed in the fieldset's own padding box.
+      title == IF legend = 0 THEN [frags |-> <<>>, pending |-> <<>>] ELSE LayoutTitled(box, titled, box.kids[legend], left, y + LayoutMax(plain.border[1] - titled.h, 0) \div 2, w)
+      titles == IF isHolder THEN LayoutHeld(g, box, title.pending, px, y + plain.border[1], pw, ph + spill, Absent) ELSE [frags |-> <<>>, pending |-> title.pending]
       content == inner.frags \o held.frags
       bounds == <<px, py, px + pw, py + ph>>
       isScroller == LayoutIsScroller(g, box)
@@ -474,18 +490,19 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       \* A scroll container keeps its baselines in its border box (CSS Align §9.1).
       Based(base) == IF base = Absent \/ ~isScroller THEN base ELSE LayoutMax(y, LayoutMin(base, y + height + sides))
       isLeft == ~isShut /\ (box.node = Null \/ height = LayoutMax(natural, 0))
-  IN [frags |-> own \o ported.frags, pending |-> held.pending, floats |-> IF isRoot THEN floats ELSE inner.floats, bottom |-> y + height + sides,
+  IN [frags |-> own \o title.frags \o titles.frags \o ported.frags, pending |-> titles.pending \o held.pending, floats |-> IF isRoot THEN floats ELSE inner.floats, bottom |-> y + height + sides,
       trail |-> IF isLeft THEN LayoutJoin(margin, inner.trail) ELSE margin, first |-> Based(inner.first), last |-> Based(inner.last)]
 \* A fieldset's first legend in its flow, which is in its border, or 0.
 LayoutLegend(g, box) ==
-  LET found == {i \in DOMAIN box.kids : box.kids[i].k = "block" /\ ~LayoutIsLoose(box.kids[i]) /\ box.kids[i].node # Null /\ WebIsHtml(g.s, box.kids[i].node, {N("legend")})} IN
+  LET found == {i \in DOMAIN box.kids : box.kids[i].k = "block" /\ (IF box.kids[i].k # "block" THEN FALSE ELSE ~LayoutIsLoose(box.kids[i]) /\ box.kids[i].node # Null /\ WebIsHtml(g.s, box.kids[i].node, {N("legend")}))} IN
   IF box.node = Null \/ box.node.type = "pseudo" THEN 0 ELSE IF ~WebIsHtml(g.s, box.node, {N("fieldset")}) \/ found = {} THEN 0 ELSE CHOOSE i \in found : \A other \in found : i <= other
-LayoutTitled(box, filled, titled, legend, x, y, w) ==
+LayoutTitled(box, titled, legend, x, y, w) ==
   LET spare == LayoutMax(w - titled.w, 0)
       isRight == box.v[N("direction")] = N("rtl")
       word == legend.v[N("justify-self")]
-      by == CASE word = N("center") -> spare \div 2 [] word = N("right") -> spare [] word = N("left") -> 0 [] word \in {N("end"), N("flow-end"), N("self-end")} -> IF isRight THEN 0 ELSE spare [] OTHER -> IF isRight THEN spare ELSE 0
-  IN [filled EXCEPT !.frags = LayoutShift(titled.frags, x + by, y) \o @, !.pending = LayoutShiftWaiting(titled.pending, x + by, y) \o @]
+      autos == <<legend.v[N("margin-left")] = N("auto"), legend.v[N("margin-right")] = N("auto")>>
+      by == CASE autos[1] /\ autos[2] -> spare \div 2 [] autos[1] -> spare [] autos[2] -> 0 [] word = N("center") -> spare \div 2 [] word = N("right") -> spare [] word = N("left") -> 0 [] word \in {N("end"), N("flow-end"), N("self-end")} -> IF isRight THEN 0 ELSE spare [] OTHER -> IF isRight THEN spare ELSE 0
+  IN [frags |-> LayoutShift(titled.frags, x + by, y), pending |-> LayoutShiftWaiting(titled.pending, x + by, y)]
 LayoutDone(frags, pending, floats, bottom, trail, first, last) == [frags |-> frags, pending |-> pending, floats |-> floats, bottom |-> bottom, trail |-> trail, first |-> first, last |-> last]
 LayoutFill(g, box, x, y, w, h, floats, isOpen) ==
   IF box.display = N("embedded") THEN LayoutDone(IF WebIsHtml(g.s, box.node, {N("frameset")}) THEN FramesetBoxes(g, box.node, x, y, w, LayoutOr(h, 0)) ELSE ShapesOf(g, box, x, y, w, LayoutOr(h, 0)), <<>>, floats, y, LayoutNoMargin, Absent, Absent)
@@ -727,7 +744,7 @@ LayoutFloat(g, acc, kid, x, y, w, h) ==
       top == LayoutCleared(acc.floats, kid.v[N("clear")], WebFold(LAMBDA low, one : LayoutMax(low, one.y), y, acc.floats))
       fit == LayoutFit(acc.floats, top, alone.w, alone.h, x, x + w)
       left == IF side = "left" THEN fit.left ELSE fit.right - alone.w
-  IN [frags |-> acc.frags \o LayoutShift(alone.frags, left, fit.y), pending |-> acc.pending \o LayoutShiftWaiting(alone.pending, left, fit.y), floats |-> Append(acc.floats, [side |-> side, x |-> left, y |-> fit.y, w |-> alone.w, h |-> alone.h]),
+  IN [frags |-> acc.frags \o LayoutShift(alone.frags, left, fit.y), pending |-> acc.pending \o LayoutShiftWaiting(alone.pending, left, fit.y), floats |-> Append(acc.floats, [side |-> side, x |-> left, y |-> fit.y, w |-> alone.w, h |-> alone.h, contour |-> ContourOf(g, kid, alone.w, alone.h, w)]),
       bottom |-> acc.bottom, trail |-> acc.trail, first |-> acc.first, last |-> acc.last]
 
 \* Tells the first fragment how far the edges of its margin box are from those of the area of a grid that holds it.
@@ -943,16 +960,22 @@ LayoutLinesAfter(g, box, items, i, x, w, h, was, done) ==
       at == LayoutMin(i - Len(box.leads.owners), Len(plain) + 1)
       open == LayoutFinish(g, box, [was EXCEPT !.line = SubSeq(plain, 1, at - 1)], x, w, FALSE).open
   IN IF was.later = Absent THEN LayoutLinesFrom(g, box, items, i, x, w, h, done) ELSE LayoutLinesFrom(g, box, plain, at, x, w, h, [done EXCEPT !.later = Absent, !.open = open])
+\* The height of the line that an accumulator holds, for the floats beside it.
+LayoutTall(g, box, acc, x, w) ==
+  LET least == LayoutFont(box.v).line
+      isBeside == \E i \in DOMAIN acc.floats : acc.floats[i].y + acc.floats[i].h > acc.bottom
+      isPlain == acc.open = <<>> /\ ~\E i \in DOMAIN acc.line : acc.line[i].k \in {"open", "atom"}
+  IN IF ~isBeside \/ isPlain THEN least ELSE LayoutFinish(g, box, [acc EXCEPT !.floats = <<>>], x, w, TRUE).bottom - acc.bottom
 LayoutLinesFrom(g, box, items, i, x, w, h, acc) ==
   LET end == LayoutChunkEnd(items, i)
       chunk == SubSeq(items, i, end)
       line == LayoutTrimmed(acc.line \o chunk, box)
-      tall == LayoutFont(box.v).line
-      band == LayoutBand(acc.floats, acc.bottom, tall, x, x + w)
+      tall == LayoutTall(g, box, [acc EXCEPT !.line = line], x, w)
+      band == LayoutWrap(acc.floats, acc.bottom, tall, x, x + w)
       size == LayoutTight(line) + acc.indent
-      next == LayoutBelow(acc.floats, acc.bottom)
+      next == LayoutOnward(acc.floats, acc.bottom, tall)
       isFilled == LayoutIsFilled(acc.line)
-      room == band[2] - band[1]
+      room == LayoutMax(band[2] - band[1], 0)
       hyphen == IF end >= Len(items) THEN 0 ELSE LayoutHyphenAt(chunk)
       isOver == size > room \/ (IF hyphen = 0 \/ size + hyphen <= room THEN FALSE ELSE LayoutTight(line \o SubSeq(items, end + 1, LayoutChunkEnd(items, end + 1))) + acc.indent > room)
       placed == LayoutFloatsIn(g, chunk, x, w, h, acc, isOver /\ isFilled)
@@ -1006,9 +1029,10 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
       Above(font) == font.ascent + (font.line - font.ascent - font.descent) \div 2
       hung == LayoutHung(acc.line)
       isEmpty == ~LayoutIsFilled(hung)
-      band == LayoutBand(acc.floats, acc.bottom, root.line, x, x + w)
+      band == LayoutWrap(acc.floats, acc.bottom, LayoutTall(g, box, acc, x, w), x, x + w)
       size == LayoutSum([i \in DOMAIN hung |-> hung[i].w])
-      spare == LayoutMax(band[2] - band[1] - size - acc.indent, 0)
+      free == band[2] - band[1] - size - acc.indent
+      spare == LayoutMax(free, 0)
       asked == v[N("text-align")]
       ended == v[N("text-align-last")]
       align == CASE asked = N("justify-all") -> N("justify") [] ~isLast \/ FetchStarts(asked, N("-ruby-")) -> asked [] ended # N("auto") -> ended [] asked = N("justify") -> N("start") [] OTHER -> asked
@@ -1019,7 +1043,8 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
       \* The upper side of a line is its last one where lines go from left to right.
       isFlipped == v[N("writing-mode")] = N("vertical-lr")
       upper == IF isFlipped THEN 3 ELSE 1
-      offset == CASE align \in {N("center"), N("-webkit-center")} -> spare \div 2 [] align \in {N("right"), N("-webkit-right")} -> spare [] align = N("end") -> IF isRight THEN 0 ELSE spare
+      \* A line that's too long starts at its start edge (CSS Text 3 §6.1).
+      offset == CASE free < 0 -> IF isRight THEN free ELSE 0 [] align \in {N("center"), N("-webkit-center")} -> spare \div 2 [] align \in {N("right"), N("-webkit-right")} -> spare [] align = N("end") -> IF isRight THEN 0 ELSE spare
                   [] align \in {N("left"), N("-webkit-left")} -> 0 [] align = N("-ruby-center") \/ (align \in {N("-ruby-space-between"), N("-ruby-space-around")} /\ spread.count = 0) -> spare \div 2
                   [] isShared /\ spread.count # 0 -> spread.lead [] OTHER -> IF isRight THEN spare ELSE 0
       Shift(up, style, above, below) ==

@@ -14688,5 +14688,305 @@
     "test": "html/semantics/interactive-elements/the-dialog-element/dialog-focusing-steps-inert.html",
     "subtest": "dialog.showModal(): focusing steps should apply focus fixup rule when dialog is inert",
     "reason": "A document whose focused area stops being focusable gives its viewport the focus when the rendering updates, not during showModal() (https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering). The test expects it at once."
+  },
+  {
+    "test": "html/dom/elements/the-innertext-and-outertext-properties/getter.html",
+    "subtest": "<optgroup> in <div> (\"<div>a<optgroup>123</optgroup>bc\")",
+    "reason": "The box of an optgroup has only those of its option descendants (https://html.spec.whatwg.org/multipage/dom.html#rendered-text-collection-steps, step 3), so its own text isn't rendered. The test expects that text."
+  },
+  {
+    "test": "html/dom/elements/the-innertext-and-outertext-properties/getter.html",
+    "subtest": "<object> contents ignored (\"<div><object>abc\")",
+    "reason": "An object without data represents its children, its fallback content (https://html.spec.whatwg.org/multipage/iframe-embed-object.html#the-object-element), so they are rendered. The test expects no text."
+  },
+  {
+    "test": "uievents/order-of-events/focus-events/focus-automated-blink-webkit.html",
+    "subtest": "Focus-related events should fire in the correct order (different DocumentOwner)",
+    "reason": "The related target of a blur event is the last entry of the new focus chain (https://html.spec.whatwg.org/multipage/interaction.html#focus-update-steps), here the iframe element. The test expects null."
+  },
+  {
+    "test": "css/css-text/parsing/text-autospace-size-valid.html",
+    "subtest": "e.style['text-autospace-size'] = \"-0.25\" should set the property value",
+    "reason": "The grammar is <number [0,∞]> (https://drafts.csswg.org/css-text-4/#text-autospace-size-property). The test expects a negative number to be valid."
+  },
+  {
+    "test": "css/css-text/parsing/text-autospace-size-computed.html",
+    "subtest": "Property text-autospace-size value '-0.25'",
+    "reason": "The grammar is <number [0,∞]> (https://drafts.csswg.org/css-text-4/#text-autospace-size-property). The test expects a negative number to be valid."
+  },
+  {
+    "test": "css/css-inline/inheritance.html",
+    "subtest": "Property initial-letters has initial value normal",
+    "reason": "CSS Inline 3 renamed the initial-letters properties to initial-letter, initial-letter-align and initial-letter-wrap (https://drafts.csswg.org/css-inline-3/#changes). The test has the old names."
+  },
+  {
+    "test": "css/css-inline/inheritance.html",
+    "subtest": "Property initial-letters does not inherit",
+    "reason": "CSS Inline 3 renamed the initial-letters properties to initial-letter, initial-letter-align and initial-letter-wrap (https://drafts.csswg.org/css-inline-3/#changes). The test has the old names."
+  },
+  {
+    "test": "css/css-inline/inheritance.html",
+    "subtest": "Property initial-letters-align has initial value alphabetic",
+    "reason": "CSS Inline 3 renamed the initial-letters properties to initial-letter, initial-letter-align and initial-letter-wrap (https://drafts.csswg.org/css-inline-3/#changes). The test has the old names."
+  },
+  {
+    "test": "css/css-inline/inheritance.html",
+    "subtest": "Property initial-letters-align inherits",
+    "reason": "CSS Inline 3 renamed the initial-letters properties to initial-letter, initial-letter-align and initial-letter-wrap (https://drafts.csswg.org/css-inline-3/#changes). The test has the old names."
+  },
+  {
+    "test": "css/css-inline/inheritance.html",
+    "subtest": "Property initial-letters-wrap has initial value none",
+    "reason": "CSS Inline 3 renamed the initial-letters properties to initial-letter, initial-letter-align and initial-letter-wrap (https://drafts.csswg.org/css-inline-3/#changes). The test has the old names."
+  },
+  {
+    "test": "css/css-inline/inheritance.html",
+    "subtest": "Property initial-letters-wrap inherits",
+    "reason": "CSS Inline 3 renamed the initial-letters properties to initial-letter, initial-letter-align and initial-letter-wrap (https://drafts.csswg.org/css-inline-3/#changes). The test has the old names."
+  },
+  {
+    "test": "css/css-lists/parsing/list-style-type-invalid.html",
+    "subtest": "e.style['list-style-type'] = \"symbols(fixed url(\\\"https://example.com\\\"))\" should not set the property value",
+    "reason": "symbols() takes any <image> (https://drafts.csswg.org/css-counter-styles-3/#symbols-function). The test expects images to be invalid in it."
+  },
+  {
+    "test": "css/css-lists/parsing/list-style-image-computed.sub.html",
+    "subtest": "Property list-style-image value 'radial-gradient(black 0% 0.5em, 25%, green 30% 60%, calc(100% * 3 / 4), white calc(100% - 20%) 100%'",
+    "reason": "Components are left out where the meaning stays the same, and a stop with two positions is one component (https://drafts.csswg.org/css-images-4/#serialization). The test expects two stops."
+  },
+  {
+    "test": "css/css-pseudo/parsing/marker-supported-properties.html",
+    "subtest": "Property list-style value 'inside url('foo') decimal' in ::marker",
+    "reason": "A shorthand leaves out the parts that have their initial values (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects them."
+  },
+  {
+    "test": "css/css-pseudo/parsing/marker-supported-properties-in-animation.html",
+    "subtest": "Animation of list-style in ::marker",
+    "reason": "A shorthand leaves out the parts that have their initial values (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects them."
+  },
+  {
+    "test": "css/css-pseudo/parsing/marker-supported-properties-in-animation.html",
+    "subtest": "Transition of list-style in ::marker",
+    "reason": "A shorthand leaves out the parts that have their initial values (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects them."
+  },
+  {
+    "test": "css/css-position/sticky/position-sticky-overflow-padding.html",
+    "subtest": "Ancestor overflow padding does not allow a sticky element to escape its container",
+    "reason": "Sticky insets are measured from the scrollport (https://drafts.csswg.org/css-position-3/#stickypos-insets), which is the scroll container's padding box (https://drafts.csswg.org/css-overflow-3/#scrollport). The test expects the padding to count."
+  },
+  {
+    "test": "css/css-position/sticky/sticky-after-input.html",
+    "subtest": "Sticky positioned element should reset the scroll position to unshifted position",
+    "reason": "Scrolling to a sticky box aims at its offset position (https://drafts.csswg.org/css-position-3/#stickypos-scroll). The test expects no scroll."
+  },
+  {
+    "test": "css/css-tables/column-track-merging.html",
+    "subtest": "main table 2",
+    "reason": "A column with a cell that has a width is constrained, and one that a col element defines is never merged (https://drafts.csswg.org/css-tables-3/#dimensioning-the-row-column-grid--step2). The test expects them to merge."
+  },
+  {
+    "test": "css/css-tables/column-track-merging.html",
+    "subtest": "main table 3",
+    "reason": "A column with a cell that has a width is constrained, and one that a col element defines is never merged (https://drafts.csswg.org/css-tables-3/#dimensioning-the-row-column-grid--step2). The test expects them to merge."
+  },
+  {
+    "test": "css/css-tables/column-track-merging.html",
+    "subtest": "main table 6",
+    "reason": "A column with a cell that has a width is constrained, and one that a col element defines is never merged (https://drafts.csswg.org/css-tables-3/#dimensioning-the-row-column-grid--step2). The test expects them to merge."
+  },
+  {
+    "test": "css/css-tables/column-track-merging.html",
+    "subtest": "main table 7",
+    "reason": "A column with a cell that has a width is constrained, and one that a col element defines is never merged (https://drafts.csswg.org/css-tables-3/#dimensioning-the-row-column-grid--step2). The test expects them to merge."
+  },
+  {
+    "test": "css/css-tables/column-track-merging.html",
+    "subtest": "main table 8",
+    "reason": "A column with a cell that has a width is constrained, and one that a col element defines is never merged (https://drafts.csswg.org/css-tables-3/#dimensioning-the-row-column-grid--step2). The test expects them to merge."
+  },
+  {
+    "test": "css/css-tables/column-track-merging.html",
+    "subtest": "main table 13",
+    "reason": "A column with a cell that has a width is constrained, and one that a col element defines is never merged (https://drafts.csswg.org/css-tables-3/#dimensioning-the-row-column-grid--step2). The test expects them to merge."
+  },
+  {
+    "test": "css/css-text/parsing/text-align-last-computed.html",
+    "subtest": "Property text-align-last value 'match-parent'",
+    "reason": "The grammar of text-align-last has match-parent (https://drafts.csswg.org/css-text-3/#text-align-last-property). The test expects another computed value."
+  },
+  {
+    "test": "css/css-text/parsing/text-fit-valid.html",
+    "subtest": "e.style['text-fit'] = \"grow consistent\" should set the property value",
+    "reason": "A component with its initial value is left out where the meaning stays the same (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects consistent to stay."
+  },
+  {
+    "test": "css/css-text/parsing/text-fit-valid.html",
+    "subtest": "e.style['text-fit'] = \"grow consistent 300%\" should set the property value",
+    "reason": "A component with its initial value is left out where the meaning stays the same (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects consistent to stay."
+  },
+  {
+    "test": "css/css-text/parsing/text-fit-valid.html",
+    "subtest": "e.style['text-fit'] = \"shrink consistent 50%\" should set the property value",
+    "reason": "A component with its initial value is left out where the meaning stays the same (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects consistent to stay."
+  },
+  {
+    "test": "css/css-text/parsing/hanging-punctuation-valid.html",
+    "subtest": "e.style['hanging-punctuation'] = \"allow-end first\" should set the property value",
+    "reason": "Components without an order are given in the order of the grammar (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects the given order."
+  },
+  {
+    "test": "css/css-text/parsing/hanging-punctuation-valid.html",
+    "subtest": "e.style['hanging-punctuation'] = \"last first\" should set the property value",
+    "reason": "Components without an order are given in the order of the grammar (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects the given order."
+  },
+  {
+    "test": "css/css-text/parsing/hanging-punctuation-valid.html",
+    "subtest": "e.style['hanging-punctuation'] = \"last allow-end\" should set the property value",
+    "reason": "Components without an order are given in the order of the grammar (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects the given order."
+  },
+  {
+    "test": "css/css-text/parsing/hanging-punctuation-valid.html",
+    "subtest": "e.style['hanging-punctuation'] = \"first last force-end\" should set the property value",
+    "reason": "Components without an order are given in the order of the grammar (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects the given order."
+  },
+  {
+    "test": "css/css-text/parsing/hanging-punctuation-valid.html",
+    "subtest": "e.style['hanging-punctuation'] = \"force-end first last\" should set the property value",
+    "reason": "Components without an order are given in the order of the grammar (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects the given order."
+  },
+  {
+    "test": "css/css-text/parsing/hanging-punctuation-valid.html",
+    "subtest": "e.style['hanging-punctuation'] = \"allow-end last first\" should set the property value",
+    "reason": "Components without an order are given in the order of the grammar (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects the given order."
+  },
+  {
+    "test": "css/css-text/parsing/hanging-punctuation-valid.html",
+    "subtest": "e.style['hanging-punctuation'] = \"last first force-end\" should set the property value",
+    "reason": "Components without an order are given in the order of the grammar (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects the given order."
+  },
+  {
+    "test": "css/css-text/parsing/hanging-punctuation-valid.html",
+    "subtest": "e.style['hanging-punctuation'] = \"last allow-end first\" should set the property value",
+    "reason": "Components without an order are given in the order of the grammar (https://drafts.csswg.org/cssom-1/#serialize-a-css-value). The test expects the given order."
+  },
+  {
+    "test": "css/css-borders/corner-shape/corner-shape-outside-margin-box.html",
+    "subtest": "corner-shape: notch with shape-outside: margin-box",
+    "reason": "The contour of a border moves each corner's curve along its normal by the inset (https://drafts.csswg.org/css-borders-4/#contour-path), which shape-outside uses for the margin box (https://drafts.csswg.org/css-shapes-1/#shapes-from-box-values). The test expects a concave curve of the larger radius that isn't moved."
+  },
+  {
+    "test": "css/css-borders/corner-shape/corner-shape-outside-margin-box.html",
+    "subtest": "corner-shape: bevel with shape-outside: margin-box",
+    "reason": "The contour of a border moves each corner's curve along its normal by the inset (https://drafts.csswg.org/css-borders-4/#contour-path), which shape-outside uses for the margin box (https://drafts.csswg.org/css-shapes-1/#shapes-from-box-values). The test expects a concave curve of the larger radius that isn't moved."
+  },
+  {
+    "test": "css/css-borders/corner-shape/corner-shape-outside-margin-box.html",
+    "subtest": "corner-shape: scoop with shape-outside: margin-box",
+    "reason": "The contour of a border moves each corner's curve along its normal by the inset (https://drafts.csswg.org/css-borders-4/#contour-path), which shape-outside uses for the margin box (https://drafts.csswg.org/css-shapes-1/#shapes-from-box-values). The test expects a concave curve of the larger radius that isn't moved."
+  },
+  {
+    "test": "css/css-borders/corner-shape/corner-shape-outside-margin-box.html",
+    "subtest": "corner-shape: superellipse(-.8) with shape-outside: margin-box",
+    "reason": "The contour of a border moves each corner's curve along its normal by the inset (https://drafts.csswg.org/css-borders-4/#contour-path), which shape-outside uses for the margin box (https://drafts.csswg.org/css-shapes-1/#shapes-from-box-values). The test expects a concave curve of the larger radius that isn't moved."
+  },
+  {
+    "test": "css/css-borders/corner-shape/corner-shape-outside-right.html",
+    "subtest": "corner-shape: notch with shape-outside",
+    "reason": "The arms of two notches that meet are horizontal lines, which have no effect on wrapping (https://drafts.csswg.org/css-shapes-1/#relation-to-box-model-and-float-behavior). The test expects lines to wrap around them."
+  },
+  {
+    "test": "css/css-borders/corner-shape/corner-shape-outside-right.html",
+    "subtest": "corner-shape: notch bevel with shape-outside",
+    "reason": "The arms of two notches that meet are horizontal lines, which have no effect on wrapping (https://drafts.csswg.org/css-shapes-1/#relation-to-box-model-and-float-behavior). The test expects lines to wrap around them."
+  },
+  {
+    "test": "css/selectors/parsing/parse-slotted.html",
+    "subtest": "\"::slotted(foo):hover\" should be an invalid selector",
+    "reason": "Any pseudo-element can be followed by the user action pseudo-classes (https://drafts.csswg.org/selectors-4/#pseudo-element-states). The test expects ::slotted() to refuse them."
+  },
+  {
+    "test": "css/selectors/parsing/parse-slotted.html",
+    "subtest": "\"::slotted(foo):focus\" should be an invalid selector",
+    "reason": "Any pseudo-element can be followed by the user action pseudo-classes (https://drafts.csswg.org/selectors-4/#pseudo-element-states). The test expects ::slotted() to refuse them."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-bounding-client-rect.html",
+    "subtest": "getBoundingClientRect and getClientRects reflect shrunk border-shape",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), and client rects are those of the border areas (https://drafts.csswg.org/cssom-view-1/#dom-element-getclientrects). The test expects the bounds of the shape."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-bounding-client-rect.html",
+    "subtest": "getBoundingClientRect reflects protruding border-shape",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), and client rects are those of the border areas (https://drafts.csswg.org/cssom-view-1/#dom-element-getclientrects). The test expects the bounds of the shape."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-bounding-client-rect.html",
+    "subtest": "getBoundingClientRect includes stroke width for single-shape border-shape",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), and client rects are those of the border areas (https://drafts.csswg.org/cssom-view-1/#dom-element-getclientrects). The test expects the bounds of the shape."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-bounding-client-rect.html",
+    "subtest": "getBoundingClientRect and getClientRects reflect border-shape on inline elements",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), and client rects are those of the border areas (https://drafts.csswg.org/cssom-view-1/#dom-element-getclientrects). The test expects the bounds of the shape."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-scrollable-overflow.html",
+    "subtest": "A border-shape extends the scrollable overflow of its scroll container",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the scrollable overflow is that of the border boxes (https://drafts.csswg.org/css-overflow-3/#scrollable). The test expects the shape to extend it."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-scrollable-overflow.html",
+    "subtest": "A border-shape in a descendant extends the scrollable overflow of the scroll container",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the scrollable overflow is that of the border boxes (https://drafts.csswg.org/css-overflow-3/#scrollable). The test expects the shape to extend it."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-scrollable-overflow.html",
+    "subtest": "A relatively positioned border-shape extends the scrollable overflow",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the scrollable overflow is that of the border boxes (https://drafts.csswg.org/css-overflow-3/#scrollable). The test expects the shape to extend it."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-scrollable-overflow.html",
+    "subtest": "An absolutely positioned border-shape extends the scrollable overflow",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the scrollable overflow is that of the border boxes (https://drafts.csswg.org/css-overflow-3/#scrollable). The test expects the shape to extend it."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-scrollable-overflow.html",
+    "subtest": "The maximum scroll offset accounts for the border-shape",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the scrollable overflow is that of the border boxes (https://drafts.csswg.org/css-overflow-3/#scrollable). The test expects the shape to extend it."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-scrollable-overflow.html",
+    "subtest": "A polygon border-shape extends the scrollable overflow",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the scrollable overflow is that of the border boxes (https://drafts.csswg.org/css-overflow-3/#scrollable). The test expects the shape to extend it."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-scrollable-overflow.html",
+    "subtest": "A border-shape extends the scrollable overflow in the inline-start direction for RTL",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the scrollable overflow is that of the border boxes (https://drafts.csswg.org/css-overflow-3/#scrollable). The test expects the shape to extend it."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-scrollable-overflow.html",
+    "subtest": "A border-shape extends the scrollable overflow in the block-end and inline-end directions for vertical-rl",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the scrollable overflow is that of the border boxes (https://drafts.csswg.org/css-overflow-3/#scrollable). The test expects the shape to extend it."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-scrollable-overflow.html",
+    "subtest": "A border-shape extends the scrollable overflow in the block-end and inline-end directions for vertical-lr",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the scrollable overflow is that of the border boxes (https://drafts.csswg.org/css-overflow-3/#scrollable). The test expects the shape to extend it."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-scrollable-overflow.html",
+    "subtest": "Dynamically adding and removing a border-shape updates the scrollable overflow",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the scrollable overflow is that of the border boxes (https://drafts.csswg.org/css-overflow-3/#scrollable). The test expects the shape to extend it."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-scrollable-overflow.html",
+    "subtest": "A border-shape on an inline element extends the scrollable overflow",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the scrollable overflow is that of the border boxes (https://drafts.csswg.org/css-overflow-3/#scrollable). The test expects the shape to extend it."
+  },
+  {
+    "test": "css/css-borders/border-shape/border-shape-scrollable-overflow-viewport.html",
+    "subtest": "A border-shape extending past the end of the viewport extends the document scrollable overflow",
+    "reason": "border-shape \"does not affect geometry or layout\" (https://drafts.csswg.org/css-borders-4/#border-shape-layout-interaction), so the scrollable overflow is that of the border boxes (https://drafts.csswg.org/css-overflow-3/#scrollable). The test expects the shape to extend it."
   }
 ]

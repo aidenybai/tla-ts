@@ -59,6 +59,93 @@ RimIsRounded(box, pairs, curves, p) ==
            ELSE IF NumLess(curves[i], PosZero) THEN ~NumLess(Sum(across, down), OneNum) ELSE ~NumLess(OneNum, Sum(NumSub(OneNum, across), NumSub(OneNum, down)))
   IN RimIsInside(box, p) /\ \A i \in 1..4 : Corner(i)
 
+\* The curve of a corner whose edges are inset from the border's (CSS Borders 4, computing a contoured path). Points are <<u, v>> from the new
+\* corner along the edge where the curve starts and the one where it ends, and only the part of the curve inside of both edges is kept.
+RimMeet(p, d, axis) == IF NumIsZero(d[axis]) THEN p ELSE PathAdd(p, PathTimes(d, NumNeg(NumDiv(p[axis], d[axis]))))
+RimKept(points, axis) ==
+  LET Step(acc, i) ==
+        LET p == points[i]
+            was == points[i - 1]
+            isIn == ~NumLess(p[axis], PosZero)
+            isCut == IF i = 1 THEN FALSE ELSE isIn # ~NumLess(was[axis], PosZero)
+            cut == IF isCut THEN <<PathMix(was, p, NumDiv(was[axis], NumSub(was[axis], p[axis])))>> ELSE <<>>
+        IN acc \o cut \o (IF isIn THEN <<p>> ELSE <<>>)
+  IN WebFold(Step, <<>>, [i \in DOMAIN points |-> i] \o <<>>)
+RimBend(startRadius, endRadius, startInset, endInset, curve) ==
+  LET two == NumFromInt(2)
+      power == NumExponentiate(two, NumAbs(curve))
+      far == NumExponentiate(PathHalf, NumDiv(OneNum, power))
+      isConcave == NumLess(curve, PosZero)
+      half == IF ~isConcave THEN far ELSE IF NumIsFinite(curve) THEN NumSub(OneNum, far) ELSE PosZero
+      control == MathMin2(OneNum, MathMax2(PosZero, NumSub(NumDiv(half, NumSub(MathSqrt(two), OneNum)), MathSqrt(PathHalf))))
+      off == MathMin2(endRadius, MathMax2(NumNeg(startRadius), NumSub(endInset, startInset)))
+      isGone == ~NumLess(PosZero, curve) /\ (NumEqual(off, endRadius) \/ NumEqual(off, NumNeg(startRadius)))
+      root == MathSqrt(NumSub(NumAdd(NumMul(startRadius, startRadius), NumMul(endRadius, endRadius)), NumMul(off, off)))
+      along == NumMul(endRadius, NumAdd(NumMul(endRadius, off), NumMul(startRadius, root)))
+      down == NumMul(startRadius, NumSub(NumMul(endRadius, root), NumMul(startRadius, off)))
+      bevel == NumDiv(down, NumAdd(down, along))
+      startControl == IF NumIsZero(off) THEN control ELSE IF isConcave THEN NumMul(bevel, NumMul(two, control)) ELSE NumSub(OneNum, NumMul(NumSub(OneNum, bevel), NumMul(two, NumSub(OneNum, control))))
+      endControl == NumSub(NumMul(two, control), startControl)
+      Unit(p) == LET size == MathHypot(p) IN IF NumIsZero(size) THEN p ELSE PathTimes(p, NumDiv(OneNum, size))
+      startNormal == Unit(<<NumMul(NumSub(OneNum, startControl), startRadius), NumMul(startControl, endRadius)>>)
+      endNormal == Unit(<<NumMul(endControl, startRadius), NumMul(NumSub(OneNum, endControl), endRadius)>>)
+      moved == PathAdd(<<NumSub(endRadius, endInset), NumNeg(startInset)>>, PathTimes(startNormal, startInset))
+      shifted == PathAdd(<<NumNeg(endInset), NumSub(startRadius, startInset)>>, PathTimes(endNormal, endInset))
+      startTangent == <<startNormal[2], NumNeg(startNormal[1])>>
+      endTangent == <<endNormal[2], NumNeg(endNormal[1])>>
+      miterStart == IF NumLess(startInset, PosZero) THEN RimMeet(moved, startTangent, 2) ELSE moved
+      miterEnd == IF NumLess(endInset, PosZero) THEN RimMeet(shifted, endTangent, 1) ELSE shifted
+      start == IF isConcave THEN moved ELSE miterStart
+      end == IF isConcave THEN shifted ELSE miterEnd
+      outer == <<end[1], start[2]>>
+      center == <<start[1], end[2]>>
+      \* Where the line through two points meets another one, as a part of the way between them.
+      Cross(p, d, q, e) == NumDiv(PathCross(PathMinus(q, p), e), PathCross(d, e))
+      Meets(p, to, q, e) == LET part == Cross(p, PathMinus(to, p), q, e) IN IF ~NumIsFinite(part) THEN Absent ELSE IF NumLess(part, PosZero) \/ NumLess(OneNum, part) THEN Absent ELSE PathMix(p, to, part)
+      isOut == isConcave /\ NumLess(startInset, PosZero) /\ NumLess(endInset, PosZero)
+      first == IF NumLess(NumNeg(endInset), startRadius) THEN Absent ELSE Meets(miterStart, start, miterEnd, PathMinus(end, miterEnd))
+      met == IF ~isOut THEN Absent ELSE IF first # Absent THEN first ELSE IF NumLess(NumNeg(startInset), endRadius) THEN Absent ELSE Meets(miterEnd, end, miterStart, PathMinus(start, miterStart))
+      tangents == Cross(start, startTangent, end, endTangent)
+      middle == IF NumIsFinite(tangents) THEN PathAdd(start, PathTimes(startTangent, tangents)) ELSE start
+      Point(x, y, from) == PathAdd(from, PathAdd(PathTimes(PathMinus(end, from), x), PathTimes(PathMinus(start, from), y)))
+      count == IntegerMin(64, IntegerMax(4, NumToInt(MathCeil(MathSqrt(NumMul(NumFromInt(32), MathMax2(startRadius, endRadius)))))))
+      isWide == ~NumLess(NumNeg(OneNum), curve) \/ NumLess(PosZero, curve)
+      Curved(i) ==
+        LET sine == MathSin(NumDiv(NumMul(MatrixPi, NumFromInt(i)), NumFromInt(2 * count)))
+            part == IF i = count THEN OneNum ELSE NumMul(sine, sine)
+            rest == NumSub(OneNum, part)
+        IN IF isWide THEN Point(NumExponentiate(part, NumDiv(OneNum, power)), NumExponentiate(rest, NumDiv(OneNum, power)), IF isConcave THEN outer ELSE center)
+           ELSE Point(NumSub(OneNum, MathSqrt(rest)), NumSub(OneNum, MathSqrt(part)), middle)
+      between == CASE met # Absent -> <<met>> [] ~NumIsFinite(curve) -> <<center>> [] NumIsZero(curve) -> <<>> [] OTHER -> [i \in 1..(count + 1) |-> Curved(i - 1)] \o <<>>
+      kept == RimKept(RimKept(<<miterStart>> \o between \o <<miterEnd>>, 1), 2)
+  IN IF NumIsZero(startRadius) \/ NumIsZero(endRadius) THEN <<PathOrigin>> ELSE IF curve = PosInf \/ isGone \/ kept = <<>> THEN <<PathOrigin>> ELSE kept
+\* The points of a border's contour at an edge that's outside of it by outs.
+RimOutline(border, pairs, curves, outs) ==
+  LET box == RimOut(border, outs)
+      grown == RimGrown(pairs, RimSize(border), outs)
+      Corner(i) ==
+        LET across == NumSub(pairs[i][1], grown[i][1])
+            down == NumSub(pairs[i][2], grown[i][2])
+            isLevel == i \in {1, 3}
+            points == IF isLevel THEN RimBend(pairs[i][1], pairs[i][2], across, down, curves[i]) ELSE RimBend(pairs[i][2], pairs[i][1], down, across, curves[i])
+            \* A curve starts on the edge before its corner, clockwise.
+            Place(p) ==
+              LET x == IF isLevel THEN p[2] ELSE p[1]
+                  y == IF isLevel THEN p[1] ELSE p[2]
+              IN <<IF i \in {1, 4} THEN NumAdd(box[1], x) ELSE NumSub(box[3], x), IF i <= 2 THEN NumAdd(box[2], y) ELSE NumSub(box[4], y)>>
+        IN [k \in DOMAIN points |-> Place(points[k])] \o <<>>
+  IN ConcatMap(<<1, 2, 3, 4>>, Corner)
+RimCurves(g, node) == [i \in 1..4 |-> RimCurve(CssComputed(g.s, g.cx, LayoutTarget(node), RimCornerNames[i]))] \o <<>>
+RimIsRound(pairs, curves) == \A i \in 1..4 : curves[i] = OneNum \/ NumIsZero(pairs[i][1]) \/ NumIsZero(pairs[i][2])
+\* The contour of a node's border at an edge, as subpaths.
+RimContour(g, node, border, outs) ==
+  LET size == RimSize(border)
+      pairs == RimRadii(g, node, size)
+      curves == RimCurves(g, node)
+  IN IF pairs = RimSquare THEN PathSubpaths(PathPieces(RimCorners(RimOut(border, outs), RimSquare)))
+     ELSE IF RimIsRound(pairs, curves) THEN PathSubpaths(PathPieces(RimCorners(RimOut(border, outs), RimGrown(pairs, size, outs))))
+     ELSE <<[points |-> RimOutline(border, pairs, curves, outs), isClosed |-> TRUE, smooth |-> {}]>>
+
 \* The boxes that a shape can refer to. A node's own fragments are those of its box, or of an inline box on each line.
 RimFrags(g, node) == SelectSeq(g.frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
 RimEdge(frag) == <<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.x + frag.w), LayoutNum(frag.y + frag.h)>>
@@ -80,8 +167,10 @@ RimBox(g, node, view, word) ==
 RimIsCurved(g, node, edge, outs, p) ==
   LET size == RimSize(edge)
       pairs == RimRadii(g, node, size)
-      curves == [i \in 1..4 |-> RimCurve(CssComputed(g.s, g.cx, LayoutTarget(node), RimCornerNames[i]))] \o <<>>
-  IN IF ~WebState(g.s).hasRims THEN RimIsInside(RimOut(edge, outs), p) ELSE IF pairs = RimSquare THEN RimIsInside(RimOut(edge, outs), p) ELSE RimIsRounded(RimOut(edge, outs), RimGrown(pairs, size, outs), curves, p)
+      curves == RimCurves(g, node)
+      outline == PathLoop([points |-> RimOutline(edge, pairs, curves, outs)])
+  IN IF ~WebState(g.s).hasRims THEN RimIsInside(RimOut(edge, outs), p) ELSE IF pairs = RimSquare THEN RimIsInside(RimOut(edge, outs), p)
+     ELSE IF RimIsRound(pairs, curves) THEN RimIsRounded(RimOut(edge, outs), RimGrown(pairs, size, outs), curves, p) ELSE PathWinding(p, outline) # 0
 
 \* Basic shapes (CSS Shapes 1 §3) as [segments, pieces, isEvenOdd], whose segments are those of a path from a box's corner.
 RimAt(tokens, word) == LET found == {i \in DOMAIN tokens : CssIsWord(tokens, i, word)} IN IF found = {} THEN Len(tokens) + 1 ELSE CHOOSE i \in found : \A other \in found : i <= other
@@ -113,8 +202,9 @@ RimRectangle(tokens, box, size) ==
       across == SubSeq(tokens, 1, cut - 1)
       down == IF slash = {} THEN across ELSE SubSeq(tokens, cut + 1, Len(tokens))
       Of(list, i) == list[IF i <= Len(list) THEN i ELSE IF i = 4 /\ Len(list) >= 2 THEN 2 ELSE IF i = 3 THEN 1 ELSE 1]
-      pairs == IF tokens = <<>> THEN RimSquare ELSE RimFitted([i \in 1..4 |-> <<RimLength(Of(across, i), size[1]), RimLength(Of(down, i), size[2])>>] \o <<>>, RimSize(box))
-      Point(x, y) == <<x, y>>
+  IN RimCorners(box, IF tokens = <<>> THEN RimSquare ELSE RimFitted([i \in 1..4 |-> <<RimLength(Of(across, i), size[1]), RimLength(Of(down, i), size[2])>>] \o <<>>, RimSize(box)))
+RimCorners(box, pairs) ==
+  LET Point(x, y) == <<x, y>>
       Round(i, p) == RimTurn(pairs[i], FALSE, TRUE, p)
   IN <<RimMove(Point(NumAdd(box[1], pairs[1][1]), box[2])), RimLine(Point(NumSub(box[3], pairs[2][1]), box[2])), Round(2, Point(box[3], NumAdd(box[2], pairs[2][2]))),
        RimLine(Point(box[3], NumSub(box[4], pairs[3][2]))), Round(3, Point(NumSub(box[3], pairs[3][1]), box[4])), RimLine(Point(NumAdd(box[1], pairs[4][1]), box[4])),
@@ -133,24 +223,27 @@ RimRectangular(name, tokens, size) ==
                [] name = N("xywh") -> LET x == RimLength(given[1], size[1]) y == RimLength(given[2], size[2]) IN <<x, y, NumAdd(x, RimLength(given[3], size[1])), NumAdd(y, RimLength(given[4], size[2]))>>
                [] OTHER -> <<left, top, MathMax2(left, Edge(2, 1, size[1])), MathMax2(top, Edge(3, 2, size[2]))>>
   IN RimRectangle(SubSeq(tokens, cut + 1, Len(tokens)), box, size)
+RimReach(asked, isCircle, center, size, i) ==
+  LET Near(k) == MathMin2(NumAbs(center[k]), NumAbs(NumSub(size[k], center[k])))
+      Far(k) == MathMax2(NumAbs(center[k]), NumAbs(NumSub(size[k], center[k])))
+  IN CASE asked = N("closest-side") -> IF isCircle THEN MathMin2(Near(1), Near(2)) ELSE Near(i)
+       [] asked = N("farthest-side") -> IF isCircle THEN MathMax2(Far(1), Far(2)) ELSE Far(i)
+       [] asked = N("closest-corner") -> IF isCircle THEN MathHypot(<<Near(1), Near(2)>>) ELSE NumMul(Near(i), MathSqrt(NumFromInt(2)))
+       [] OTHER -> IF isCircle THEN MathHypot(<<Far(1), Far(2)>>) ELSE NumMul(Far(i), MathSqrt(NumFromInt(2)))
 RimEllipse(name, tokens, size) ==
   LET cut == RimAt(tokens, <<97, 116>>)
       given == SubSeq(tokens, 1, cut - 1)
       center == IF cut > Len(tokens) THEN PathTimes(size, PathHalf) ELSE RimPlace(SubSeq(tokens, cut + 1, Len(tokens)), size)
       word == IF given = <<>> THEN N("closest-side") ELSE IF given[1].t = "ident" THEN WebLower(given[1].v) ELSE <<>>
-      Near(i) == MathMin2(NumAbs(center[i]), NumAbs(NumSub(size[i], center[i])))
-      Far(i) == MathMax2(NumAbs(center[i]), NumAbs(NumSub(size[i], center[i])))
       isCircle == name = N("circle")
-      Reach(asked, i) ==
-        CASE asked = N("closest-side") -> IF isCircle THEN MathMin2(Near(1), Near(2)) ELSE Near(i)
-          [] asked = N("farthest-side") -> IF isCircle THEN MathMax2(Far(1), Far(2)) ELSE Far(i)
-          [] asked = N("closest-corner") -> IF isCircle THEN MathHypot(<<Near(1), Near(2)>>) ELSE NumMul(Near(i), MathSqrt(NumFromInt(2)))
-          [] OTHER -> IF isCircle THEN MathHypot(<<Far(1), Far(2)>>) ELSE NumMul(Far(i), MathSqrt(NumFromInt(2)))
+      Reach(asked, i) == RimReach(asked, isCircle, center, size, i)
       Radius(i) == IF word # <<>> /\ (isCircle \/ Len(given) < 2) THEN Reach(word, i) ELSE LET token == given[LayoutMin(i, Len(given))] IN IF token.t = "ident" THEN Reach(WebLower(token.v), i) ELSE MathMax2(PosZero, RimLength(token, IF isCircle THEN RimDiagonal(size) ELSE size[i]))
       radii == <<Radius(1), Radius(2)>>
       left == <<NumSub(center[1], radii[1]), center[2]>>
       right == <<NumAdd(center[1], radii[1]), center[2]>>
-  IN IF NumIsZero(radii[1]) \/ NumIsZero(radii[2]) THEN <<>> ELSE <<RimMove(left), RimTurn(radii, FALSE, TRUE, right), RimTurn(radii, FALSE, TRUE, left), RimClose>>
+      \* A circle or an ellipse without an area is a point or a line, which can shape a float.
+      isThin == NumIsZero(radii[1]) \/ NumIsZero(radii[2])
+  IN IF isThin THEN <<RimMove(PathMinus(center, radii)), RimLine(PathAdd(center, radii)), RimClose>> ELSE <<RimMove(left), RimTurn(radii, FALSE, TRUE, right), RimTurn(radii, FALSE, TRUE, left), RimClose>>
 \* A polygon, whose corners a radius rounds up to half of each of its sides.
 RimPolygon(points, radius) ==
   LET n == Len(points)

@@ -1,7 +1,7 @@
 \* The styles that a layout reads. Each target's are [matches, values, used, order]: its computed values, the same with its zoom applied
 \* to their lengths, and its place in the page's flat tree.
 LayoutNames ==
-  {N("display"), N("position"), N("float"), N("clear"), N("direction"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-align"), N("text-align-last"), N("text-justify"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
+  {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-align"), N("text-align-last"), N("text-justify"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
    N("text-indent"), N("letter-spacing"), N("word-spacing"), N("alignment-baseline"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
    N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
@@ -13,6 +13,28 @@ LayoutNames ==
 \* Names whose computed value may differ from its initial or inherited one without a declaration.
 LayoutTangled == {N("display")}
 LayoutPairs == (N("overflow-x") :> N("overflow-y")) @@ (N("overflow-y") :> N("overflow-x"))
+\* The display that a box has where HTML gives it one that isn't its computed value: a fieldset starts a formatting context, and its first legend
+\* in the flow is a block that does (HTML §15.3.13).
+LayoutLegendsOf(s, cx, up) ==
+  LET Of(kid) ==
+        IF ~WebIs(s, kid, "Element") THEN <<>>
+        ELSE IF WebIsHtml(s, kid, {N("legend")}) THEN <<kid>>
+        ELSE IF LayoutTarget(kid) \notin DOMAIN cx.known THEN <<>> ELSE IF cx.known[LayoutTarget(kid)].used[N("display")] = N("contents") THEN LayoutLegendsOf(s, cx, kid) ELSE <<>>
+  IN ConcatMap(LayoutKids(s, up), Of)
+LayoutIsTitle(v) == v[N("float")] = N("none") /\ v[N("position")] \notin {N("absolute"), N("fixed")} /\ v[N("display")] \notin {N("none"), N("contents")}
+LayoutHolderOf(s, cx, node) ==
+  LET up == LayoutUp(s, node) IN IF up = Null THEN Null ELSE IF cx.known[LayoutTarget(up)].used[N("display")] = N("contents") THEN LayoutHolderOf(s, cx, up) ELSE up
+LayoutShownAs(s, cx, target, values) ==
+  LET display == values[N("display")]
+      holder == LayoutHolderOf(s, cx, target.node)
+      before == SelectSeq(LayoutLegendsOf(s, cx, holder), LAMBDA one : one = target.node \/ (IF LayoutTarget(one) \in DOMAIN cx.known THEN LayoutIsTitle(cx.known[LayoutTarget(one)].values) ELSE FALSE))
+      block == CssBlockOf(display)
+      isInline == display \in {N("inline"), N("inline-block"), N("inline-table"), N("ruby"), N("inline list-item"), N("inline flow-root list-item")} \cup RubyInner
+  IN IF target.pseudo # <<>> \/ display \in {N("none"), N("contents"), N("flex"), N("inline-flex"), N("grid"), N("inline-grid")} THEN display
+     ELSE IF WebIsHtml(s, target.node, {N("fieldset")}) THEN IF isInline THEN N("inline-block") ELSE N("flow-root")
+     ELSE IF ~WebIsHtml(s, target.node, {N("legend")}) \/ ~LayoutIsTitle(values) \/ holder = Null THEN display
+     ELSE IF ~WebIsHtml(s, holder, {N("fieldset")}) THEN display
+     ELSE IF before[1] # target.node THEN display ELSE CASE block = N("block") -> N("flow-root") [] block = N("list-item") -> N("flow-root list-item") [] OTHER -> block
 LayoutKnown(s, cx, target) ==
   LET matches == CssMatchesFor(s, cx, target)
       moves == IF cx.moves = Absent THEN <<>> ELSE MotionMovesOn(cx.moves.from, target)
@@ -34,7 +56,7 @@ LayoutKnown(s, cx, target) ==
       fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN N("-display") :> CssSpecifiedWord(s, matched, target, N("display")) ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> [matches |-> matches, moves |-> moves, values |-> values, used |-> (N("-zoom") :> zoom) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
+  IN [matched EXCEPT !.known = (target :> [matches |-> matches, moves |-> moves, values |-> values, used |-> (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
 LayoutZoomOf(text) ==
   LET first == CssTokensOf(text)[1]
       n == StrToNum(first.raw)
