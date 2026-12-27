@@ -155,6 +155,7 @@ export const createHeap = (
   };
 
   const written = new Set<JsObject>();
+  const carried: string[] = [];
 
   let depth = 0;
 
@@ -900,9 +901,12 @@ export const createHeap = (
     if (unread.length === 0 || parts.some((part) => typeof part === "symbol")) {
       return parts.map(toText).join("");
     }
-    return unread.every((part) => isUnknown(part) && !isUnknownText(part))
-      ? createUnknown(unknownCount++, "string")
-      : createUnknownText(unknownCount++, unread.map(getText).join(" "));
+    if (unread.every((part) => isUnknown(part) && !isUnknownText(part))) {
+      return createUnknown(unknownCount++, "string");
+    }
+    const terms = unread.map(getText).join(" ");
+    carried.push(terms);
+    return createUnknownText(unknownCount++, terms);
   };
 
   const isText = (value: JsValue) =>
@@ -1019,6 +1023,7 @@ export const createHeap = (
     remove,
     frozen,
     written,
+    carried,
     isLocked,
     isFrozen,
     freeze,
@@ -1043,6 +1048,7 @@ export const createHeap = (
     },
     getChanges: (): Changes => ({ bindings, objects }),
     restore: () => {
+      carried.length = 0;
       unknownCount = unknownBoundary;
       for (const [binding, value] of bindings) binding.value = value;
       for (const [object, state] of objects) {
