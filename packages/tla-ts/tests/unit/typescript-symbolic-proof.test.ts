@@ -1395,6 +1395,14 @@ export const isCounted = () => Object.keys(store.table).length === store.count;
     expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
   });
 
+  it("reads the platform that Node runs on", () => {
+    const source = `${COUNTER}const platform = process.platform;
+export const holds = (): boolean => platform === "${process.platform}";
+export const isOther = (): boolean => platform === "none";
+`;
+    expect(compileProgram(source)).toMatch(/\nholds ==\n  TRUE\n[^]*\nisOther ==\n  FALSE\n/);
+  });
+
   it.each(FORMULAS)("translates %s to what Node computes", async (_name, expression) => {
     const compute = new Function("left", "right", `return ${expression};`);
     const numbers = Array.from({ length: 13 }, (_value, index) => index - 6);
