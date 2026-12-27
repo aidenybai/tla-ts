@@ -69,6 +69,7 @@ import { resolveSynonym } from "./tlc/jar-data";
 import { isEvalException, MESSAGE_CODE } from "./tlc/messages";
 import type { InstanceLevels, LevelAnalyzer, OperatorLevels, SectionMember } from "./levels";
 import { drawRandomSubset, getRandomSetOfSubsets } from "./randomization";
+import { isError } from "./realm-checks";
 import { EMPTY_STATE, type CheckerRuntime } from "./runtime";
 import {
   hasEffectfulDefinition,
@@ -103,6 +104,7 @@ import { getKeyName, untracedExpressions } from "./resolve";
 import type { Runner } from "./successors";
 import type { isElementOf } from "./values";
 import {
+  addCost,
   applyFunction,
   applyFunctionWith,
   describeMissingArgument,
@@ -117,6 +119,7 @@ import {
   isBeyondSetBound,
   MAXIMUM_ARRAY_LENGTH,
   createRecord,
+  canMixElements,
   createConstructedFunction,
   createEnumeratedSet,
   createFunctionSet,
@@ -148,6 +151,7 @@ import {
   getLazySubsetCount,
   getLazySubsets,
   callTracedMethod,
+  shareOrderedSubsetBase,
   shareSubsetBase,
   getStreamedElements,
   getValueNode,
@@ -408,6 +412,16 @@ export class DeferredStartupTable {
   }
 }
 
+export interface PushedArray {
+  name: string;
+  slot: number | undefined;
+}
+
+export interface PushingLoop {
+  place: string;
+  arrays: readonly PushedArray[];
+}
+
 export type PreparedValues = Pick<ReadonlyMap<Definition, Value>, "get">;
 
 export interface Environment {
@@ -436,6 +450,7 @@ export interface Environment {
   narrowDefinitions: Pick<ReadonlySet<Definition>, "has"> & {
     readonly hasModule?: (moduleName: string) => boolean;
   };
+  pushingLoops: ReadonlyMap<number, PushingLoop> | undefined;
   startupValues: (Value | undefined)[];
   preparedStartup: (PreparedValues | undefined)[];
   releaseExportInput?: (definition: Definition) => void;
@@ -1086,7 +1101,7 @@ const getEnumeratedElements = (
 ) => {
   checkEnumerable(set, expression, version);
   if (typeof set === "object" && set.kind === "Interval") return getIntervalElements(set);
-  const shared = shareSubsetBase(set);
+  const shared = shareOrderedSubsetBase(set);
   return getLazySubsets(shared) ?? getNormalizedSetElements(shared, isBounded);
 };
 
@@ -3520,8 +3535,8 @@ const traceEvaluator =
       }
       return value;
     } catch (error) {
-      const failed = error instanceof Error ? callStack.failures.get(error) : undefined;
-      if (error instanceof Error) callStack.failures.set(error, expression);
+      const failed = isError(error) ? callStack.failures.get(error) : undefined;
+      if (isError(error)) callStack.failures.set(error, expression);
       const receiver =
         error instanceof TlaWarningAsError
           ? undefined
@@ -4989,7 +5004,9 @@ export const getFunctionBuilder = (
       const keys = getFunctionDomain(domain, false);
       const values = keys.map(evaluateAt);
       isNormalizing = true;
-      return createConstructedFunction(domain, keys, values);
+      return coverage && canMixElements(domain)
+        ? sortLikeFcnRcdValue([...keys], values)
+        : createConstructedFunction(domain, keys, values);
     }
     const domains = getParameterDomains(bounds, domain);
     if (domains && getParametersSize(domains, context.environment.runtime.version) === undefined) {
@@ -5296,14 +5313,14 @@ export const getLazyFilter = (
         return {
           test: (element) => {
             draws?.next();
-            if (node >= 0) coverage.secondary[node]++;
+            if (node >= 0) addCost(coverage.costs, node, 1);
             const value = runAtCoverageNode(coverage, node, () => test(element, false));
             if (value) kept++;
             return value;
           },
           end: () => {
             draws?.next();
-            if (isMaterialized && node >= 0) coverage.secondary[node] += kept;
+            if (isMaterialized && node >= 0) addCost(coverage.costs, node, kept);
           },
         };
       },

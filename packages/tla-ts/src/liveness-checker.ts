@@ -10,6 +10,7 @@ import {
   isFingerprintedError,
   type CallStack,
   type Environment,
+  type Scope,
 } from "./evaluate";
 import { freeArray } from "./free-array";
 import {
@@ -37,7 +38,7 @@ import { isEnabledUnlikeSteps, isMembershipStep } from "./successors";
 import type { GraphState, LivenessWriter } from "./state-graph";
 import { isEvalException } from "./tlc/messages";
 import { findTraceLasso, type TraceLasso } from "./trace-liveness";
-import { isEqualLikeTlc, isSameValue, setTrace, type Value } from "./values";
+import { hasLazyPart, isEqualLikeTlc, isSameValue, setTrace, type Value } from "./values";
 
 export interface LiveSuccessor<State = Value[]> {
   index: number;
@@ -150,6 +151,7 @@ interface LiveEvaluation<State> {
   holds: (position: number, state: State, next: State) => boolean;
   holdsStep?: (state: State, next: State, results: Int8Array) => void;
   isShared: boolean;
+  getCounted?: () => number;
   isLevelRead: boolean;
   isSame: (left: State, right: State) => boolean;
   setSource: (source: LiveSource<State> | undefined) => void;
@@ -500,13 +502,20 @@ const getCheckedAtoms = (formula: LiveExpression) => {
   return [...formulaAtoms].flatMap(getAtomExpressions);
 };
 
-const hasCheckedEffect = (
+const isValueScope = (scope: Scope | undefined) => {
+  for (let node = scope; node; node = node.parent) {
+    if (node.binding.kind !== "Value" || hasLazyPart(node.binding.value)) return false;
+  }
+  return true;
+};
+
+const isFormulaImpure = (
   formula: LiveExpression,
   environment: Environment,
-  effect: "leveled" | "repeated" | "varying",
+  effect: "repeated" | "leveled" | "varying",
 ) => {
   const checked = getCheckedAtoms(formula);
-  return checked.every((item) => item.scope === undefined)
+  return checked.every((item) => isValueScope(item.scope))
     ? isExpressionImpure(
         checked.map((item) => item.expression),
         environment,
@@ -516,9 +525,6 @@ const hasCheckedEffect = (
         isImpureDefinition(definition, environment, effect),
       );
 };
-
-const isSharingResults = (formula: LiveExpression, environment: Environment) =>
-  !environment.coverage && !hasCheckedEffect(formula, environment, "repeated");
 
 // TLC translates each property again, which evaluates its constant parts again.
 const getViolatedProperties = (
@@ -558,10 +564,10 @@ export const createLivenessChecks = (
   const formula = getLiveFormula(properties, temporals, environment);
   const solutions = getSolutions(formula);
   const atoms = getInterpretedAtoms(environment);
-  const isShared = isSharingResults(formula, environment);
+  const isShared = !environment.coverage && !isFormulaImpure(formula, environment, "repeated");
   // TLC's OrderOfSolution evaluates its checks again for each solution, which draws another RandomSubset.
   const sharedAtoms =
-    isShared && !hasCheckedEffect(formula, environment, "varying") ? getLiveAtoms(solutions) : [];
+    isShared && !isFormulaImpure(formula, environment, "varying") ? getLiveAtoms(solutions) : [];
   const atomIds = new Map(sharedAtoms.map((atom, id) => [atom, id]));
   return {
     solutions,
@@ -643,7 +649,8 @@ export const createLivenessChecker = (
 ): LivenessChecker | undefined => {
   if (properties.length === 0) return undefined;
   const formula = getLiveFormula(properties, temporals, environment);
-  const isShared = isSharingResults(formula, environment);
+  const isShared = !isFormulaImpure(formula, environment, "repeated");
+  const coverage = environment.coverage;
   const solutions = getSolutions(formula);
   const tracing: Tracing = { atoms: getInterpretedAtoms(environment), replay: undefined };
   const liveAtoms = getLiveAtoms(solutions);
@@ -690,7 +697,8 @@ export const createLivenessChecker = (
           : tracing.atoms.holdsState(atom, state);
       },
       isShared,
-      isLevelRead: hasCheckedEffect(formula, environment, "leveled"),
+      getCounted: coverage && (() => coverage.costs.counted),
+      isLevelRead: isFormulaImpure(formula, environment, "leveled"),
       isSame: isSameState,
       setSource: (source) => environment.runtime.setLivenessSource(source),
     },
@@ -990,6 +998,7 @@ export const createLiveGraph = <State>(
   const isLevelRead = evaluation.isLevelRead;
   const holds = evaluation.holds;
   const setSource = evaluation.setSource;
+  const getCounted = evaluation.getCounted;
   // TLC's TLCStateMut#fingerPrint evaluates the VIEW each time LiveCheck and SetOfStates call it.
   const fingerprintView = search.fingerprintView;
   const fingerprintSuccessor = (source: LiveSource<State>, state: State) => {
@@ -1047,6 +1056,14 @@ export const createLiveGraph = <State>(
     offset: number,
     next?: State,
   ) => (isShared ? check(state, row, offset, next) : check(state, createRows(1), 0, next));
+  // TLC evaluates a check again for each solution and tableau node, so an evaluation that charges a value is never shared.
+  const holdsAtom = (position: number, state: State, row: Int8Array, cell: number) => {
+    if (row[cell] !== -1) return row[cell] === 1;
+    const counted = getCounted?.();
+    const isHeld = holds(position, state, state);
+    if (getCounted?.() === counted) row[cell] = isHeld ? 1 : 0;
+    return isHeld;
+  };
   const compileCheck = (expression: LiveExpression): Check<State> => {
     switch (expression.kind) {
       case "Boolean": {
@@ -1057,12 +1074,7 @@ export const createLiveGraph = <State>(
       case "Enabled": {
         const id = getAtomId(expression);
         const position = getPosition(expression);
-        return (state, row, offset) => {
-          if (row[offset + id] === -1) {
-            row[offset + id] = holds(position, state, state) ? 1 : 0;
-          }
-          return row[offset + id] === 1;
-        };
+        return (state, row, offset) => holdsAtom(position, state, row, offset + id);
       }
       case "Action": {
         const position = getPosition(expression);
@@ -1239,9 +1251,14 @@ export const createLiveGraph = <State>(
           continue;
         }
         const edge = edgeOffset + behavior.actionIds[position];
-        if (edges[edge] === -1)
-          edges[edge] = actions[position](state, row, offset, successor) ? 1 : 0;
-        results[resultOffset + position] = edges[edge];
+        if (edges[edge] !== -1) {
+          results[resultOffset + position] = edges[edge];
+          continue;
+        }
+        const counted = getCounted?.();
+        const result = actions[position](state, row, offset, successor) ? 1 : 0;
+        if (getCounted?.() === counted) edges[edge] = result;
+        results[resultOffset + position] = result;
       }
     } finally {
       setSource(undefined);
@@ -1264,8 +1281,8 @@ export const createLiveGraph = <State>(
     for (let position = 0; position < checks.length; position++) {
       const literal: number = checks[position];
       const cell = offset + (literal >> 1);
-      if (row[cell] === -1) row[cell] = holds(atomPositions[literal >> 1], state, state) ? 1 : 0;
-      if (row[cell] !== (literal & 1)) return false;
+      const isHeld = holdsAtom(atomPositions[literal >> 1], state, row, cell);
+      if (isHeld !== ((literal & 1) === 1)) return false;
     }
     return true;
   };

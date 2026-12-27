@@ -10,8 +10,7 @@ import { createServer, defineConfig, type Plugin } from "vite-plus";
 import { TlaConfigError } from "../tla-ts/src/errors";
 import { type JsTlaRuntime, prepareHostRuntime } from "../tla-ts/src/typescript/spec/prepare";
 import { BUILT_OUTPUT_LINES, getSourceLanguage, type Precompiled } from "./src/lib/compilation";
-import { getLineMarks } from "./src/lib/line-marks";
-import { getOutputRows } from "./src/lib/output-rows";
+import { getFoldedRows, getFoldedTokens } from "./src/lib/output-rows";
 import { getJsTlaCompilation } from "./src/lib/js-tla";
 import { createLibrary } from "../tla-ts/src/typescript/program";
 import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
@@ -24,11 +23,20 @@ import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "
 import { getSearch, getTraceSearch } from "./src/lib/search";
 import { getFileName, getProgramPaths, readProgram } from "./scripts/programs";
 import { recordRun } from "./scripts/record-run";
-import { getBugPoints } from "./scripts/bug-embeddings";
+import { type BugPoint, getBugPoints } from "./scripts/bug-embeddings";
 import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
 import { ARCHIVED_NPM_BUGS, NPM_BUGS, POPULARITY } from "./scripts/npm-bugs";
 import { WITHDRAWN_SLUGS } from "./scripts/withdrawn-bugs";
+import {
+  drawBugMap,
+  drawMark,
+  drawMaze,
+  drawStateGraph,
+  drawWeakLink,
+  getPlaces,
+} from "./scripts/card-art";
+import { renderArt, renderCard, type SocialCard } from "./scripts/social-card";
 import { PROJECT_LOGOS } from "./scripts/project-logos";
 import { NPM_FUZZ_STUDIES } from "../conformance/fuzz-studies";
 import { BUGS_ROUTE, getPageFile, getShellRoute, NOT_FOUND_ROUTE } from "./src/router";
@@ -42,6 +50,7 @@ import type {
   ContentSection,
   DiffHunk,
   Source,
+  Token,
 } from "./src/lib/site-data";
 
 const SITE_DATA = "virtual:site-data";
@@ -64,20 +73,20 @@ const getJsTlaRuntime = () => (jsTlaRuntime ??= prepareHostRuntime(JSON.parse(ge
 const compileOnJsTla = (source: string, fileName: string) =>
   getJsTlaCompilation(source, fileName, getJsTlaRuntime(), getPackageFiles());
 
-const packSource = (source: Source, code: string) => {
+const packTokens = (lines: Record<number, Token[]>) => {
   const styles: string[] = [];
-  const lines = source.lines.map((tokens) => {
+  const packed = Object.entries(lines).map((line) => {
     const runs: [string, number][] = [];
-    for (const token of tokens) {
+    for (const token of line[1]) {
       const style = JSON.stringify(token.style);
       const number = styles.includes(style) ? styles.indexOf(style) : styles.push(style) - 1;
       const last = runs.at(-1);
       if (last?.[1] === number) last[0] += token.content;
       else runs.push([token.content, number]);
     }
-    return runs;
+    return [line[0], runs];
   });
-  return `((styles) => ({ code: ${code}, lines: ${JSON.stringify(lines)}.map((line) => line.map((run) => ({ content: run[0], style: styles[run[1]] }))) }))([${styles.join(",")}])`;
+  return `((styles) => Object.fromEntries(${JSON.stringify(packed)}.map((line) => [line[0], line[1].map((run) => ({ content: run[0], style: styles[run[1]] }))])))([${styles.join(",")}])`;
 };
 
 const getExample = (
@@ -102,18 +111,12 @@ const maskText = (text: string) =>
 
 const getOutline = (path: string, highlight: Awaited<ReturnType<typeof createHighlighter>>) => {
   const compiled = compileOnJsTla(readFileSync(path, "utf8").trim(), getFileName(path));
-  return getOutputRows({
-    lines: highlight(compiled.tla, "tlaplus").lines,
-    lineMarks: getLineMarks(compiled.tla.split("\n"), compiled.outputMarks),
-    source: compiled.source,
-    sourceMarks: compiled.sourceMarks,
-    openFolds: new Set(),
-    pinnedLines: new Set(),
-  })
+  const tokens = getFoldedTokens(compiled, highlight);
+  return getFoldedRows(compiled)
     .slice(0, BUILT_OUTPUT_LINES)
     .map((row) =>
       row.kind === "line"
-        ? [row.number, ...row.tokens.map((token) => maskText(token.content))].join("\t")
+        ? [row.number, ...tokens[row.number].map((token) => maskText(token.content))].join("\t")
         : row.kind === "comment"
           ? `\t${maskText(row.text)}`
           : `+\t${row.lineCount}`,
@@ -453,6 +456,10 @@ const NPM_SOURCES = LISTED_NPM_BUGS.map((entry) => ({
 }));
 const BUG_SOURCES = [...FEATURED_SOURCES, ...NPM_SOURCES];
 
+let mapPoints: BugPoint[] | undefined;
+const getMapPoints = () =>
+  (mapPoints ??= getBugPoints(BUG_SOURCES.map((bug) => readChapter(bug.slug, BUGS_URL))));
+
 const getBugFiles = () =>
   new Map([
     ["bugs.md", readFileSync(new URL("./bugs.md", import.meta.url), "utf8")],
@@ -528,7 +535,7 @@ const bugs = (): Plugin => ({
     return [
       `const logos = ${JSON.stringify(logos)};`,
       `export const previews = ${JSON.stringify(previews)}.map((bug) => ({ ...bug, logo: logos[bug.project] }));`,
-      `export const bugPoints = ${JSON.stringify(options?.ssr ? [] : getBugPoints(chapters))};`,
+      `export const bugPoints = ${JSON.stringify(options?.ssr ? [] : getMapPoints())};`,
     ].join("\n");
   },
   configureServer(server) {
@@ -680,15 +687,20 @@ const compilations = (): Plugin => ({
     const highlight = await createHighlighter();
     const program = readProgram(path);
     const compilation = compileOnJsTla(program.source, program.fileName);
-    const built: Omit<Precompiled, "tla" | "loadRun"> = {
+    const built: Omit<Precompiled, "tlaTokens" | "loadRun"> = {
       ...program,
       typescript: highlight(program.source, getSourceLanguage(program.fileName)).lines,
       compilation,
     };
+    const tlaTokens = EXAMPLE_PATHS.map(getFileName).includes(built.fileName)
+      ? Object.fromEntries(
+          highlight(compilation.tla, "tlaplus").lines.map((tokens, index) => [index + 1, tokens]),
+        )
+      : getFoldedTokens(compilation, highlight);
     const loadRun = this.meta.watchMode
       ? "undefined"
       : `() => import(${JSON.stringify(RUN + program.fileName)}).then((loaded) => loaded.default)`;
-    return `const built = ${JSON.stringify(built)};\nexport default { ...built, tla: ${packSource(highlight(compilation.tla, "tlaplus"), "built.compilation.tla")}, loadRun: ${loadRun} };`;
+    return `const built = ${JSON.stringify(built)};\nexport default { ...built, tlaTokens: ${packTokens(tlaTokens)}, loadRun: ${loadRun} };`;
   },
 });
 
@@ -840,17 +852,100 @@ const BUGS_HEAD = {
 const escapeHtml = (text: string) =>
   text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 
-const fillHead = (html: string, route: string) => {
+const getHead = (route: string) => {
   const chapter =
     route === BUGS_ROUTE
       ? BUGS_HEAD
       : getShellRoute(route) === BUGS_ROUTE
         ? readChapter(route.slice(BUGS_ROUTE.length + 1), BUGS_URL)
         : readChapter(getDocsSlug(route), DOCS_URL);
+  return {
+    title: chapter.title.replaceAll("`", ""),
+    summary: chapter.summary.replaceAll("`", ""),
+  };
+};
+
+const fillHead = (html: string, route: string) => {
+  const head = getHead(route);
   return html
-    .replaceAll(PAGE_TITLE, () => escapeHtml(chapter.title.replaceAll("`", "")))
-    .replaceAll(PAGE_SUMMARY, () => escapeHtml(chapter.summary.replaceAll("`", "")))
+    .replaceAll(PAGE_TITLE, () => escapeHtml(head.title))
+    .replaceAll(PAGE_SUMMARY, () => escapeHtml(head.summary))
     .replaceAll(PAGE_PATH, () => route);
+};
+
+const writeCards = async (directory: string) => {
+  const writeCard = async (route: string, card: SocialCard, art: Buffer) => {
+    const path = join(directory, `og${route}.png`);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, await renderCard(card, art));
+  };
+  const points = getMapPoints();
+  const places = getPlaces(points, 450);
+  const [stateGraph, weakLink, maze, mark, bugMap, dimBugMap] = await Promise.all(
+    [
+      drawStateGraph(),
+      drawWeakLink(),
+      drawMaze(),
+      drawMark(),
+      drawBugMap(points, getPlaces(points, 330), "#8a8a8a"),
+      drawBugMap(points, places, "#444444"),
+    ].map(renderArt),
+  );
+  await Promise.all([
+    writeCard(
+      "/blog",
+      {
+        label: "Blog",
+        title: "Formally Verified TypeScript",
+        summary: "Aiden Bai · December 6, 2026",
+      },
+      stateGraph,
+    ),
+    writeCard(
+      "/blog/cyber",
+      {
+        label: "Blog",
+        title: "I’m really worried about the upcoming cyber apocalypse",
+        summary: "Aiden Bai · December 19, 2026",
+      },
+      weakLink,
+    ),
+    writeCard(
+      "/playground",
+      {
+        title: "Playground",
+        summary:
+          "Model check TypeScript in the browser with TLA-ts and read the TLA+ it compiles to.",
+      },
+      maze,
+    ),
+    writeCard(
+      BUGS_ROUTE,
+      {
+        title: `${BUG_SOURCES.length.toLocaleString("en-US")} bugs found`,
+        summary: BUGS_HEAD.summary,
+      },
+      bugMap,
+    ),
+    ...DOCS_SLUGS.map(getDocsRoute).map((route) =>
+      writeCard(route, { ...getHead(route), label: "Docs" }, mark),
+    ),
+    ...BUG_SLUGS.map((slug) => {
+      const project =
+        NPM_BUGS.get(slug)?.project ?? FEATURED_BUGS.find((bug) => bug.slug === slug)?.project;
+      const route = `${BUGS_ROUTE}/${slug}`;
+      return writeCard(
+        route,
+        {
+          ...getHead(route),
+          label: project,
+          logo: PROJECT_LOGOS.get(project ?? ""),
+          spot: places[BUG_SOURCES.findIndex((bug) => bug.slug === slug)],
+        },
+        dimBugMap,
+      );
+    }),
+  ]);
 };
 
 const loadPrerender = async () => {
@@ -965,6 +1060,7 @@ const pages = (): Plugin => ({
     },
   },
   async writeBundle(options) {
+    await writeCards(options.dir ?? "dist");
     const prerender = await loadPrerender();
     for (const route of SHELL_ROUTES)
       mkdirSync(join(options.dir ?? "dist", route), { recursive: true });

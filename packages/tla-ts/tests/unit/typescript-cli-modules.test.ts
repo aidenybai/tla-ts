@@ -1010,6 +1010,25 @@ registerHooks({
     },
   );
 
+  it.each([
+    ["never", 0],
+    ["epoch", 12],
+    ["later", 12],
+  ])(
+    "takes each way that Node takes where another file's switch reads a time (not %s)",
+    (kind, status) => {
+      const directory = writeBundlerProject({
+        "kind.ts":
+          'export const getKind = (time: number) => {\n  switch (time) {\n    case 0:\n      return "epoch";\n    default:\n      return "later";\n  }\n};\n',
+        "main.ts": `import { getKind } from "./kind.ts";\nlet kind = "none";\nexport const run = () => {\n  kind = getKind(Date.now());\n};\nexport const isRight = () => kind !== "${kind}";\n`,
+        "clock.mjs":
+          'const main = await import("./main.ts");\nconst times = [0, 1];\nconst rights = times.map((time) => {\n  Date.now = () => time;\n  main.run();\n  return main.isRight();\n});\nprocess.exitCode = rights.includes(false) ? 12 : 0;\n',
+      });
+      expect(runNode(directory, "clock.mjs").status).toBe(status);
+      expect(runCli(directory, ["main.ts"]).status).toBe(status);
+    },
+  );
+
   describe("runs a file that tsc compiles as the ES module it writes", () => {
     const write = (options: string, source: string, manifest = "{}\n") => {
       const directory = join(copyFixtures("passing"), "app");
@@ -1598,6 +1617,52 @@ registerHooks({
         'const keep = (value: unknown, _context: unknown) => value as never;\nclass Box {\n    @keep getSize() {\n        return 2;\n    }\n}\nif (new Box().getSize() !== 2) {\n    throw new Error("another size");\n}\n';
       const directory = write('"include": ["src/*"]', true, "2", source);
       expect(getWarnedExit(runCli(directory, ["src/shapes/size.ts"]))).toEqual([0, ""]);
+    });
+  });
+
+  describe("runs a file in a project that imports a name from itself", () => {
+    const run = (file: string, rest: string) => {
+      const directory = join(copyFixtures("passing"), "app");
+      mkdirSync(directory);
+      const files = {
+        "package.json": '{ "type": "module" }\n',
+        "tsconfig.json":
+          '{ "compilerOptions": { "module": "nodenext", "target": "esnext", "strict": true, "jsx": "react-jsx", "rewriteRelativeImportExtensions": true, "outDir": "out" } }\n',
+        [file]: `import { read } from "./${file}";\nread();\n${rest}`,
+      };
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      const project = ts.getParsedCommandLineOfConfigFile(
+        join(directory, "tsconfig.json"),
+        {},
+        { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} },
+      );
+      if (project === undefined) throw new Error("no project");
+      ts.createProgram(project.fileNames, project.options).emit();
+      return [runNode(directory, "out/main.js"), runCli(directory, [file])];
+    };
+    const cases = [
+      ["a file that Node can strip", "main.ts", ""],
+      ["a file with an enum", "main.ts", "enum Color {\n    Red\n}\n"],
+      ["a .tsx file", "main.tsx", ""],
+    ];
+
+    it.each(cases)(
+      "stops without a crash at a name that %s doesn't export",
+      (_name, file, rest) => {
+        const [node, cli] = run(file, rest);
+        expect(node.status).toBe(1);
+        expect(node.stderr).toContain("does not provide an export named 'read'");
+        expect(cli.status).toBe(75);
+        expect(`${cli.stdout}${cli.stderr}`).toContain(
+          "tla-ts can't print what Node prints for this uncaught exception",
+        );
+      },
+    );
+
+    it.each(cases)("agrees with Node on a name that %s exports", (_name, file, rest) => {
+      const [node, cli] = run(file, `${rest}function load() {}\nexport { load as read };\n`);
+      expect(node.status).toBe(0);
+      expect(cli.status).toBe(0);
     });
   });
 
@@ -2238,6 +2303,15 @@ export const neverFinishes = () => !isDone;
       expect(getExit(runCli(directory, [file]))).toEqual([0, ""]);
     },
   );
+
+  it("places a type on the first line of a CommonJS file where tsc places it", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "typed.cjs"), "const limit: number = 3;\nconsole.log(limit);\n");
+    expect(getExit(runCli(directory, ["typed.cjs"]))).toEqual([
+      255,
+      "TlaTypeScriptError: typed.cjs:1:14 Type annotations can only be used in TypeScript files.\n",
+    ]);
+  });
 
   it("places a syntax error on the first line of a CommonJS file where Node places it", () => {
     const directory = copyFixtures("passing");

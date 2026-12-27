@@ -1,6 +1,7 @@
 import {
   STACK_OVERFLOW_MESSAGE,
   TlaDumpLimitError,
+  TlaEndlessLoopError,
   TlaHeapBudgetError,
   TlaStackLimitError,
 } from "../../../tla-ts/src/errors";
@@ -137,7 +138,9 @@ const getRun = (
         : checker.getExportLines(spec.exportCounts, fileName.slice(fileName.lastIndexOf("/") + 1))
             .uncalled,
     exportTables: spec.exportTables,
-    heldLines: spec.notes.filter((note) => note.endsWith(`: ${HELD_REASON}`)),
+    heldLines: spec.notes.filter((note) =>
+      [...heldExports.values()].some((reason) => note.endsWith(`: ${reason}`)),
+    ),
   };
 };
 
@@ -176,12 +179,17 @@ const checkRun = async (spec: ReturnType<typeof getRun>["spec"], options: CheckR
   };
 };
 
+interface HeldExport {
+  heldExport: number;
+  reason: string;
+}
+
 const getCheckResult = async (
   request: RunRequest,
   checker: Checker,
   onProgress: (progress: RunProgress) => void,
   heldExports: ReadonlyMap<number, string>,
-): Promise<RunResult | number> => {
+): Promise<RunResult | HeldExport> => {
   if (request.typescript.source.trim() === "") {
     return getUncheckedResult("The program is empty.");
   }
@@ -204,10 +212,18 @@ const getCheckResult = async (
       );
     })
     .catch((error: unknown) => {
-      if (!(error instanceof TlaHeapBudgetError) || error.exportIndex === undefined) throw error;
-      return error.exportIndex;
+      if (
+        !(error instanceof TlaHeapBudgetError || error instanceof TlaEndlessLoopError) ||
+        error.exportIndex === undefined
+      ) {
+        throw error;
+      }
+      return {
+        heldExport: error.exportIndex,
+        reason: error instanceof TlaEndlessLoopError ? error.reason : HELD_REASON,
+      };
     });
-  if (typeof checked === "number") return checked;
+  if ("heldExport" in checked) return checked;
   const result = checked.result;
   if (result.failure?.message === STACK_OVERFLOW_MESSAGE) {
     throw new TlaStackLimitError(WORKER_STACK, result.depth);
@@ -284,7 +300,7 @@ export const runCheck = async (
   let heldExports = new Map<number, string>();
   for (;;) {
     const result = await getCheckResult(request, checker, onProgress, heldExports);
-    if (typeof result !== "number") return result;
-    heldExports = new Map([...heldExports, [result, HELD_REASON]]);
+    if (!("heldExport" in result)) return result;
+    heldExports = new Map([...heldExports, [result.heldExport, result.reason]]);
   }
 };

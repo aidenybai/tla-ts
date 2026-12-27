@@ -211,6 +211,8 @@ export interface CliSettings {
   successorWorkers?: SuccessorWorkerLauncher;
   /** The JavaScript operators of a spec compiled from TypeScript, which a TLA+ spec never loads. */
   natives?: Natives;
+  /** The host's answers that this run asked for, which the next run starts with. */
+  hostKeys?: Value[];
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
@@ -1225,6 +1227,8 @@ const hasWideString = (config: ModelConfig, environment: Environment) => {
   return false;
 };
 
+export type InitialViolation = Pick<InitialStateViolation, "status" | "name">;
+
 export interface Search {
   properties: Properties;
   toRecord: (state: State) => Record<string, Value>;
@@ -1279,8 +1283,8 @@ export interface Search {
   checkReplayedInitialState: (
     state: Value[],
     tracing: Environment,
-    addFingerprint: () => void,
-    onViolated: (violation: Pick<InitialStateViolation, "status" | "name">) => void,
+    addFingerprint: () => boolean,
+    isGoingOnAfter: (violation: InitialViolation) => boolean,
   ) => void;
   isInReplayedModel: (state: Value[], next: State, tracing: Environment) => boolean;
   checkReplayedSuccessor: (
@@ -1288,7 +1292,7 @@ export interface Search {
     next: Value[],
     tracing: Environment,
     addFingerprint: () => boolean,
-    isGoingOnAfter: (violation: Pick<InitialStateViolation, "status" | "name">) => boolean,
+    isGoingOnAfter: (violation: InitialViolation) => boolean,
   ) => boolean;
   satisfiesConstraints: (state: State, parent?: Value[]) => boolean;
   findFailedInitialPredicate: (state: Value[], isCounted?: boolean) => NamedExpression | undefined;
@@ -1865,7 +1869,7 @@ export const createSearch = (
     context: Context,
   ) => {
     const isHeld = holdsCheck(covered, expression, context);
-    if (coverage && covered) (isHeld ? coverage.secondary : coverage.primary)[covered.node]++;
+    if (coverage && covered) (isHeld ? coverage.costs.secondary : coverage.primary)[covered.node]++;
     return isHeld;
   };
   const isInReplayedModel = (state: Value[], next: State, tracing: Environment) => {
@@ -2343,7 +2347,7 @@ export const createSearch = (
         if (isViolated(index, state, undefined)) onViolated(invariants[index]);
       }
     },
-    checkReplayedInitialState: (state, tracing, addFingerprint, onViolated) => {
+    checkReplayedInitialState: (state, tracing, addFingerprint, isGoingOnAfter) => {
       const holdsIn = (
         covered: CoveredCheck | undefined,
         expression: Expression,
@@ -2358,17 +2362,17 @@ export const createSearch = (
       );
       if (isInModel) {
         trackPossible(statePossible, runtime, getContext(tracing, state, undefined));
-        addFingerprint();
+        if (!addFingerprint()) return;
       }
       for (let index = 0; index < invariants.length; index++) {
         const invariant = invariants[index];
         if (holdsIn(coveredInvariants[index], invariant.expression, invariant.scope)) continue;
-        onViolated({ status: "invariant-violation", name: invariant.name });
+        if (!isGoingOnAfter({ status: "invariant-violation", name: invariant.name })) return;
       }
       const predicate = properties.initialPredicates.find(
         (check, index) => !holdsIn(coveredInitialPredicates[index], check.expression, check.scope),
       );
-      if (predicate) onViolated({ status: "liveness-violation", name: predicate.name });
+      if (predicate) isGoingOnAfter({ status: "liveness-violation", name: predicate.name });
     },
     isInReplayedModel,
     checkReplayedSuccessor: (state, next, tracing, addFingerprint, isGoingOnAfter) => {

@@ -3,6 +3,7 @@ import type { SourceRange } from "./ast";
 import type { Locus } from "./obligations/expression";
 import { EXIT_STATUS, getExitCode, setExitCode } from "./exit-codes";
 import type { PcalNode } from "./pcal/ast";
+import { isError, isErrorNamed } from "./realm-checks";
 import type { Value } from "./values";
 
 const getUnexpectedThrowable = (throwableClass: string) =>
@@ -25,13 +26,13 @@ const ENGINE_OVERFLOW = "Maximum call stack size exceeded";
 
 // V8 words a stack overflow without the period that Bun's JavaScriptCore ends it with, and fails with a SyntaxError where it compiles a regular expression.
 export const isStackOverflow = (error: unknown) =>
-  (error instanceof RangeError &&
+  (isErrorNamed(error, "RangeError") &&
     (error.message === ENGINE_OVERFLOW || error.message === `${ENGINE_OVERFLOW}.`)) ||
-  (error instanceof SyntaxError &&
+  (isErrorNamed(error, "SyntaxError") &&
     (error.message.endsWith(": Stack overflow") || error.message.endsWith(`: ${ENGINE_OVERFLOW}`)));
 
 export const getErrorCode = (error: unknown) =>
-  error instanceof Error && "code" in error ? String(error.code) : undefined;
+  isError(error) && "code" in error ? String(error.code) : undefined;
 
 export class TlaError extends Error {
   constructor(message: string, cause?: unknown) {
@@ -141,6 +142,8 @@ export class TlaConfigError extends TlaError {
 }
 
 export class TlaEvaluationError extends TlaError {
+  declare unsortedSet?: object;
+
   constructor(message: string | (() => string), cause?: unknown) {
     super(typeof message === "string" ? message : "", cause);
     this.name = "TlaEvaluationError";
@@ -227,6 +230,18 @@ export class TlaHeapBudgetError extends TlaError {
   constructor(budget: number) {
     super(`tla-ts can't check this program within ${budget} heap objects and environments`);
     this.name = "TlaHeapBudgetError";
+  }
+}
+
+export class TlaEndlessLoopError extends TlaError {
+  exportIndex: number | undefined = undefined;
+  readonly reason: string;
+
+  constructor(place: string) {
+    const reason = `the loop on ${place} repeats the same turn and only adds to an array, until Node throws or runs out of memory`;
+    super(`tla-ts can't finish a call: ${reason}`);
+    this.name = "TlaEndlessLoopError";
+    this.reason = reason;
   }
 }
 
@@ -326,6 +341,15 @@ export class TlaAssertionError extends TlaModuleError {
   constructor(message: string, isStringMessage: boolean) {
     super(message, EXIT_STATUS.assertViolation);
     this.isStringMessage = isStringMessage;
+  }
+}
+
+export class TlaCounterProofError extends TlaError {
+  constructor() {
+    super(
+      "tla-ts found a fault with a counter unknown that no real state has. Please report this program at https://github.com/aidenybai/tla-ts/issues",
+    );
+    this.name = "TlaCounterProofError";
   }
 }
 
