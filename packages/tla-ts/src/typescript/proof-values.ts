@@ -7,6 +7,11 @@ export interface Conditional {
   whenFalse: Value;
 }
 
+export interface TextLength {
+  integer: Value;
+  letters: number;
+}
+
 export interface Value {
   text: string;
   precedence: number;
@@ -21,6 +26,10 @@ export interface Value {
   constant?: bigint | boolean | string;
   isFresh?: boolean;
   negated?: Value;
+  /** The integer that this one is without its sign. */
+  opposite?: Value;
+  /** The text whose length this is, by its one integer and how many other characters it has. */
+  textLength?: TextLength;
 }
 
 export interface Binding {

@@ -1,4 +1,5 @@
-import { getNumber, type Value } from "../proof-values";
+import { getBinary, getConditional, getNumber, LESS, MINUS, type Value } from "../proof-values";
+import { MOST_DIGITS } from "./arithmetic";
 import { isPrimitive, Symbolic, type JsValue, type TextPart } from "./values";
 
 interface IntegerPair {
@@ -18,13 +19,45 @@ const INTEGER = /^(?:0|-?[1-9]\d*)$/;
 export const createInteger = (value: Value): JsValue =>
   typeof value.constant === "bigint" ? Number(value.constant) : new Symbolic("number", value);
 
-export const joinTextParts = (left: readonly TextPart[], right: readonly TextPart[]) => {
+/** What is left of a negative integer without its sign. */
+export const getOpposite = (integer: Value): Value => {
+  const opposite = getBinary(MINUS, getNumber(0n), integer);
+  opposite.opposite = integer;
+  return opposite;
+};
+
+export const joinTextParts = (
+  left: readonly TextPart[],
+  right: readonly TextPart[],
+): readonly TextPart[] => {
   const last = left.at(-1);
   const first = right[0];
+  if (
+    typeof last === "string" &&
+    typeof first === "object" &&
+    first.opposite &&
+    last.endsWith("-")
+  ) {
+    const before = last.slice(0, -1);
+    const rest = [first.opposite, ...right.slice(1)];
+    return [...left.slice(0, -1), ...(before === "" ? rest : [before, ...rest])];
+  }
   return typeof last === "string" && typeof first === "string"
     ? [...left.slice(0, -1), last + first, ...right.slice(1)]
     : [...left, ...right];
 };
+
+/** How many digits a positive integer has. */
+export const countDigits = (integer: Value) =>
+  Array.from({ length: MOST_DIGITS - 1 }, (_value, index) => MOST_DIGITS - 1 - index).reduce(
+    (count, digits) =>
+      getConditional(
+        getBinary(LESS, integer, getNumber(10n ** BigInt(digits))),
+        getNumber(BigInt(digits)),
+        count,
+      ),
+    getNumber(BigInt(MOST_DIGITS)),
+  );
 
 /** The parts of the text of a value, when it is made of characters and whole integers only. */
 export const getTextParts = (value: JsValue): readonly TextPart[] | undefined =>

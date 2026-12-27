@@ -1,12 +1,13 @@
 import type { Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
+import type { TextMethods } from "./text-methods";
 import { quoteTextParts } from "./texts";
 import { JsObject, Symbolic, type JsValue } from "./values";
 
 const MOST_NESTED = 400;
 
 /** Adds JSON, over values that the state doesn't change. */
-export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
+export const addJson = (heap: Heap, globals: JsObject, tools: Tools, texts: TextMethods) => {
   const isCallable = (value: JsValue): value is JsObject =>
     value instanceof JsObject && value.call !== undefined;
 
@@ -122,9 +123,7 @@ export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
   };
   tools.addMethods(json, {
     parse: (_receiver, args) => {
-      const text = heap.toText(args[0]);
-      const parsed: unknown = parseText(text);
-      const value = tools.fromHost(parsed);
+      const value = texts.parseJson(args[0]) ?? tools.fromHost(parseText(heap.toText(args[0])));
       return isCallable(args[1]) ? revive(heap.createPlain([["", value]]), "", args[1]) : value;
     },
     stringify: (_receiver, args) => {

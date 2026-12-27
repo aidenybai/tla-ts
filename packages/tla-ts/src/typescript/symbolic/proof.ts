@@ -492,6 +492,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       const origin = records.get(term);
       if (origin !== undefined) list(origin);
     },
+    (term, range) => explorer.bounds.set(term, range),
   );
   const realm = createGlobals(heap, system.getEnvironmentVariable("NODE_ENV"), (texts) =>
     interpreter.compileFunction(texts),

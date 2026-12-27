@@ -73,7 +73,10 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       heap.createFunction(
         name,
         Number(heap.get(method, "length")),
-        (receiver, args) => run(receiver, args) ?? heap.call(method, receiver, args),
+        (receiver, args) => {
+          const result = run(receiver, args);
+          return result === undefined ? heap.call(method, receiver, args) : result;
+        },
         () => [object, method],
       ),
     );

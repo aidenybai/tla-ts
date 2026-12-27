@@ -35,6 +35,7 @@ import { addUrls } from "./urls";
 import { addHostObjects } from "./host-objects";
 import { addJson } from "./json";
 import { addPatterns } from "./patterns";
+import { createTextMethods } from "./text-methods";
 import { addTypedArrays } from "./typed-arrays";
 
 const ERRORS: readonly ErrorName[] = [
@@ -887,6 +888,7 @@ export const createGlobals = (
     throw heap.refuse("a primitive's object");
   });
 
+  const texts = createTextMethods(heap, tools);
   const isInteger: Method = (_receiver, args) =>
     args[0] instanceof Quotient
       ? createUnknownTest("is an integer", args[0], undefined)
@@ -908,7 +910,10 @@ export const createGlobals = (
     }
     if (isPrimitive(primitive)) return Number(primitive);
     if (heap.isText(primitive)) {
-      return Number(heap.toConcrete(primitive, "a string's conversion to a number"));
+      return (
+        texts.readNumber(primitive) ??
+        Number(heap.toConcrete(primitive, "a string's conversion to a number"))
+      );
     }
     return primitive instanceof Quotient ||
       (primitive instanceof Symbolic && primitive.type === "number")
@@ -1115,9 +1120,9 @@ export const createGlobals = (
   tools.addHostMethods(math, Math, true, "number");
   heap.defineHidden(globals, "Math", math);
 
-  const createPattern = addPatterns(heap, tools);
+  const createPattern = addPatterns(heap, tools, texts);
   const getHostModule = addHostObjects(heap, tools, addTypedArrays(heap, globals, tools));
-  addJson(heap, globals, tools);
+  addJson(heap, globals, tools, texts);
   addDates(heap, tools);
   addUrls(heap, tools);
   addEvents(heap, tools, isTruthy);
@@ -1140,6 +1145,14 @@ export const createGlobals = (
     },
     true,
   );
+  for (const name of ["parseInt", "parseFloat"]) {
+    tools.extendMethod(globals, name, (_receiver, args) =>
+      args[1] === undefined || args[1] === 10
+        ? texts.parseNumber(args[0], name === "parseInt")
+        : undefined,
+    );
+    heap.defineHidden(numbers.constructor, name, heap.get(globals, name));
+  }
   for (const [name, value] of [
     ["undefined", undefined],
     ["NaN", NaN],

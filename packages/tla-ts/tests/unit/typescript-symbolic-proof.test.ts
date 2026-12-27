@@ -1560,6 +1560,95 @@ export const holds = () => ${test} || count === count;
     expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
   });
 
+  it.each([
+    "/^(\\d+)\\.(\\d+)$/.exec(version)?.[2] === String(patch)",
+    "/^(?:0|[1-9]\\d{0,256})\\.(?<patch>\\d+?)$/.exec(version)?.groups?.patch === `${patch}`",
+    "!/^(\\d+)\\.(\\d+)\\./.test(version) && !/[a-z]|-|^0\\d/.test(version)",
+    "Number(version.split('.')[0]) === major && +version.split(/\\./)[1] === patch",
+    "parseInt(version) === major && parseInt(`0${major}px`, 10) === major",
+    "Number.isNaN(Number(`v${major}`)) && parseFloat(`${major}px`) === major",
+    "Number(`-${major}.00 `) === -major && Number.parseInt(`+${major}`) === major",
+    "version.replace(/(\\d+)\\.(\\d+)/, '$2-$1') === `${patch}-${major}`",
+    "version.replaceAll(/\\d+/g, (digits) => `<${digits}>`) === `<${major}>.<${patch}>`",
+    "version.match(/\\d+/g)?.join() === `${major},${patch}` && version.match(/x/) === null",
+    "[...`v${major}`.matchAll(/v(\\d+)/g)][0][1] === `${major}`",
+    "version.indexOf('v') === -1 && `v${major}`.search(/\\d/) === 1",
+    "version.length > 2 && version.length < 60 && `v${major}`.startsWith('v')",
+    "(`${major}`.length === 2) === (major > 9 && major < 100)",
+    "`${major}`.padStart(2, '0') === (major < 10 ? `0${major}` : `${major}`)",
+    "` ${major}PX `.trim().toLowerCase() === `${major}px`",
+    "`px${major}`.slice(2) === `${major}` && `${major}px`.slice(0, -2) === `${major}`",
+    "`v${major}`.charAt(0) === 'v' && `v${major}`.substring(1, 1) === ''",
+    "`${major}.${patch}`.endsWith('.') === false && version.includes('.')",
+    "JSON.parse(JSON.stringify({ major, texts: [version, null] })).texts[0] === version",
+    "JSON.parse(`[${major}]`, (_key, value) => value)[0] === major && JSON.parse(`-${major + 1}`) < 0",
+  ])("reads the text of integers of any size: %s", async (test) => {
+    const module = compileProgram(`let major = 0;
+let patch = 0;
+export const add = (size: 1 | 89) => {
+  if (major > 11) return;
+  major += size;
+  patch += 2 * size;
+};
+export const holds = (): boolean => {
+  if (major < 0 || patch < 0) return true;
+  const version = \`\${major}.\${patch}\`;
+  return ${test};
+};
+`);
+    expect(module).toContain("\nTypeOK == /\\ major \\in Int\n");
+    const result = await checkModule(module);
+    expect(result.failure).toBeUndefined();
+    expect(result.distinctStates).toBe(25);
+  });
+
+  it.each([
+    ["a digit", "/1/.test(text)"],
+    ["a part of an integer", "/^\\d/.exec(text)?.[0] === '1'"],
+    ["an integer between digits", "Number(`1${text}`) === 11"],
+    ["an integer and a fraction", "Number(`${text}.5`) === 1.5"],
+    ["a lookbehind", "/(?<=a)\\d/.test(text)"],
+    ["a backreference", "/(\\d)\\1/.test(text)"],
+    ["JSON with an exponent", "JSON.parse(`${text}e1`) === 10"],
+    ["JSON with an escape", "JSON.parse(`\"\\\\u00${text}\"`) === 'a'"],
+  ])("refuses to read %s from the text of an integer of any size", (_name, test) => {
+    expect(() =>
+      compileProgram(`let count = 0;
+export const add = (size: number) => {
+  count += size;
+};
+export const holds = (): boolean => {
+  const text = \`\${count}\`;
+  return ${test};
+};
+`),
+    ).toThrow("tla-ts can't prove a value that depends on the state");
+  });
+
+  it("proves the reader of a version for integers of any size", async () => {
+    const result = await checkModule(
+      compileProgram(`let version = { major: 0, minor: 0 };
+const parse = (text: string) => {
+  const match = /^v?(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$/.exec(text);
+  if (match === null) throw new TypeError(\`Invalid version: \${text}\`);
+  return { major: Number(match[1]), minor: Number(match[2]) };
+};
+const write = () => \`v\${version.major}.\${version.minor}\`;
+export const release = (isMajor: boolean) => {
+  if (version.major + version.minor > 2) return;
+  const next = parse(write());
+  version = isMajor
+    ? { major: next.major + 1, minor: 0 }
+    : { major: next.major, minor: next.minor + 1 };
+};
+export const isWhole = () => version.major >= 0 && version.minor >= 0;
+export const isRead = () => !isWhole() || parse(write()).minor === version.minor;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.distinctStates).toBe(10);
+  });
+
   it("lists the values of a number whose text a law reads", async () => {
     const result = await checkModule(
       compileProgram(`let count = 0;
@@ -2324,7 +2413,7 @@ export const isRead = () => read() >= 0;
     ],
     [
       "text that depends on a free parameter",
-      `${COUNTER}export const isShort = (value: number) => String(value).length < 9 || count > 0;\n`,
+      `${COUNTER}export const isShort = (value: number) => String(value).charCodeAt(0) < 99 || count > 0;\n`,
       "text that depends on the state",
     ],
     [
@@ -2365,7 +2454,7 @@ export const isCounted = () => count >= 0;
     ],
     [
       "text made of a state without a bound",
-      `${COUNTER}export const isShort = () => \`${"$"}{count}\`.length < 9;\n`,
+      `${COUNTER}export const isShort = () => \`${"$"}{count}\`.charCodeAt(0) < 99;\n`,
       "a place of the state that takes more than 200 values, each of which the program's code needs",
     ],
     [
