@@ -1544,7 +1544,7 @@ const searchStates = (
                 ...trace,
                 traces.getIncompleteStep(
                   successor ?? error.state,
-                  trace.length + 1,
+                  getPath(index),
                   {
                     action: actionName,
                     label: action && getActionLabel(action, { version: options.version }),
@@ -3013,6 +3013,7 @@ const searchStates = (
       Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
       if (violating && violated) {
         const found = lookUpSuccessor(states[parentIndex], violating.successor);
+        unstoredFingerprint = found.isInModel ? found.fingerprintState : undefined;
         current.candidate = violating.successor.state;
         current.candidateLevel = depths[parentIndex] + 1;
         return withOutDegrees(

@@ -123,6 +123,7 @@ export interface WorkerStart {
 }
 
 export interface WorkerData {
+  isOwnThread: true;
   start: WorkerStart;
   port: import("node:worker_threads").MessagePort;
   worker: number;
