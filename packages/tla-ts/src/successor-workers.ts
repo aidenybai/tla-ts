@@ -90,6 +90,7 @@ interface WorkerSettings extends Pick<
   | "isLazyValueExpanded"
   | "isViewPrinted"
   | "maxSetSize"
+  | "maxHeapObjects"
   | "isTool"
   | "traceSpec"
   | "isSanyReported"
