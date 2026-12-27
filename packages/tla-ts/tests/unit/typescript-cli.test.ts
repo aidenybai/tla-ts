@@ -3946,7 +3946,6 @@ export const double = (value: 1 | 2): number => value * 2;
       expect(result.stdout).toContain(`"decode throws: ${fault}"`);
       expect(result.status).toBe(10);
     });
-
     it.each([
       ["inside the crate first", 'crate: Crate<S["Type"]>, box: Box<S["Type"]>', "crate, box"],
       ["by itself first", 'box: Box<S["Type"]>, crate: Crate<S["Type"]>', "box, crate"],
