@@ -57,3 +57,37 @@ it("stops the checker workers and rejects with the progress callback error", asy
   ).rejects.toBe(failure);
   await waitForExit(2);
 });
+
+it.each([
+  ["starts four workers", "of a spec that can't print", "TRUE", 4, []],
+  ["starts no worker", "where a print never runs", 'x < 16 \\/ PrintT("late")', 0, []],
+  [
+    "starts no worker",
+    "where a print first runs in the last state",
+    'x + y < 4110 \\/ PrintT("late")',
+    0,
+    ['"late"'],
+  ],
+])("%s for a check %s", async (_title, _case, watched, count, expected) => {
+  const waitForExit = watchWorkers();
+  const printed: string[] = [];
+  const kinds: string[] = [];
+  const result = await tlaTs.check({
+    source: `---- MODULE Grid ----
+EXTENDS Naturals, TLC
+VARIABLES x, y
+Init == x = 0 /\\ y \\in 0..4095
+Next == x < 15 /\\ x' = x + 1 /\\ y' \\in {y, (y + 1) % 4096}
+Watch == ${watched}
+====`,
+    config: "INIT Init\nNEXT Next\nINVARIANT Watch\nCHECK_DEADLOCK FALSE",
+    workers: 4,
+    onPrint: (text) => printed.push(text),
+    onProgress: (progress) => kinds.push(progress.kind),
+  });
+  expect([result.generatedStates, result.distinctStates, result.depth]).toEqual([
+    126976, 65536, 16,
+  ]);
+  expect([printed, kinds.includes("one-worker")]).toEqual([expected, count === 0]);
+  await waitForExit(count);
+});
