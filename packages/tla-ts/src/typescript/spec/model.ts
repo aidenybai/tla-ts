@@ -109,7 +109,8 @@ interface JsTlaModel extends JsTlaSpec {
   frame: string;
   exportTables: ReadonlyMap<string, number>;
   shownNames: ReadonlyMap<string, string>;
-  callNames: ReadonlyMap<string, string> | undefined;
+  isStateless: boolean;
+  callNames: ReadonlyMap<string, string>;
   stateVariables: readonly string[];
   hasView: boolean;
   isLowered: boolean;
@@ -4144,22 +4145,24 @@ const planModel = (
       shownNames: new Map(
         [...config.invariants, ...config.properties].map((name) => [name, getShownName(name)]),
       ),
-      callNames: isStateless
-        ? undefined
-        : new Map([
-            [MODULE_LOAD, fileName],
-            ...[
-              ...actions.map((action) => action[0]),
-              ...config.invariants,
-              ...config.properties,
-            ].map((name): [string, string] => {
-              const location = getLocation(name);
-              return [
-                getBoundText(name),
-                `${getShownName(name)}${location === undefined ? "" : ` at ${location}`}`,
-              ];
-            }),
-          ]),
+      isStateless,
+      callNames: new Map([
+        [MODULE_LOAD, fileName],
+        ...[
+          ...actions.map((action) => action[0]),
+          ...config.invariants,
+          ...config.properties,
+          ...module.assumptions.flatMap((assumption) =>
+            assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
+          ),
+        ].map((name): [string, string] => {
+          const location = getLocation(name);
+          return [
+            getBoundText(name),
+            `${getShownName(name)}${location === undefined ? "" : ` at ${location}`}`,
+          ];
+        }),
+      ]),
       stateVariables: today.variables.map((v) => v.name),
       hasView: config.view !== undefined,
       isLowered: lowered !== undefined,

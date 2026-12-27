@@ -705,7 +705,11 @@ const checkSpec = async (
         onTaskLeft:
           compiled?.callNames === undefined
             ? undefined
-            : (await import("./task-notes")).createTaskNotes(compiled.callNames, console.log),
+            : (await import("./task-notes")).createTaskNotes(
+                compiled.callNames,
+                compiled.isStateless === true,
+                console.log,
+              ),
         onPrint:
           counted === undefined
             ? printer.printOutput

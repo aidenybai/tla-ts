@@ -175,6 +175,50 @@ export const isNeverEarly = () => !store.isEarly;
   });
 });
 
+const COUNTER = `class Counter {
+  count = 0;
+  bump(by: number) {
+    this.count = (this.count + by) % 4;
+  }
+}
+const total = new Counter();
+`;
+
+describe("says so in a module whose functions are its only checks", () => {
+  it("such as for a function that changes an object", () => {
+    const checked = check(`${COUNTER}export const later = (by: 1 | 2) => {
+  setTimeout(() => total.bump(by), 10);
+};
+`);
+    expect(checked.notes).toEqual([`later at spec.ts:8 sets a timer. ${UNCHECKED}`]);
+    expect(checked.stdout).toContain("4 distinct states found");
+  });
+
+  it("such as for a function that takes what another one makes", () => {
+    const checked = check(`${COUNTER}class Box {
+  readonly value: number;
+  constructor(value: number) {
+    this.value = value;
+  }
+}
+export const box = (value: 1 | 2): Box => new Box(value);
+export const later = (item: Box) => {
+  setTimeout(() => total.bump(item.value), 10);
+};
+export const add = (by: 1 | 2) => total.bump(by);
+`);
+    expect(checked.notes).toEqual([`later at spec.ts:15 sets a timer. ${UNCHECKED}`]);
+    expect(checked.stdout).toContain("4 distinct states found");
+  });
+
+  it("such as for the module itself, whose functions Node may call first", () => {
+    const checked = check(`${COUNTER}setTimeout(() => total.bump(1), 10);
+export const getCount = () => total.count;
+`);
+    expect(checked.notes).toEqual([`spec.ts sets a timer. ${UNCHECKED}`]);
+  });
+});
+
 describe("says nothing where no other action can run first", () => {
   it("such as in a script", () => {
     const checked = check("setTimeout(() => {}, 10);\n");

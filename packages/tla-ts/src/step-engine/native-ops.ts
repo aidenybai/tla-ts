@@ -38,7 +38,6 @@ import {
   type FunctionValue,
   type Value,
 } from "../values";
-import { reportLeftTask } from "../runtime";
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
 import { joinLimbs, splitLimbs } from "./limbs";
@@ -11665,9 +11664,7 @@ export const createNativePorts = (program: Program): NativePorts => {
               undefined,
               isPlainCall ? toList(args) : [toNative(func), ...toList(args)],
             );
-      const settled = settleModel(result);
-      reportLeftTask(program.context.environment.runtime, text);
-      return settled;
+      return settleModel(result);
     },
   );
   define(

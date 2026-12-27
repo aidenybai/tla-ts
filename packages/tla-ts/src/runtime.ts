@@ -28,8 +28,8 @@ export const MODULE_LOAD = "";
 
 export type LeftTask = "timer" | "immediate" | "message" | "work" | "waiters";
 
-/** Receives the binding that a call names, or MODULE_LOAD for the code of the module, and the first task that it left. */
-export type TaskListener = (binding: string, task: LeftTask) => void;
+/** Receives the binding that a call names, or MODULE_LOAD for the code of the module, the first task that it left, and whether it ran in a state of the search. */
+export type TaskListener = (binding: string, task: LeftTask, isInSearch: boolean) => void;
 
 export interface CheckerRuntime {
   getLevel: (state: (Value | undefined)[]) => number;
@@ -94,9 +94,13 @@ export interface CheckerRuntime {
   onTaskLeft: TaskListener | undefined;
 }
 
-export const reportLeftTask = (runtime: CheckerRuntime, binding: string) => {
+export const reportLeftTask = (
+  runtime: CheckerRuntime,
+  binding: string,
+  state: (Value | undefined)[] | undefined,
+) => {
   if (runtime.leftTask === undefined) return;
-  runtime.onTaskLeft?.(binding, runtime.leftTask);
+  runtime.onTaskLeft?.(binding, runtime.leftTask, state !== undefined && !isBeforeChecker(state));
   runtime.leftTask = undefined;
 };
 

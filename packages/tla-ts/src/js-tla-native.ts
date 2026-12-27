@@ -596,7 +596,8 @@ const createJsTlaProgramOperators = (
       arity: 1,
       evaluate: (args, context) => {
         const result = callReplaced("RunProgram", args, context);
-        if (context !== undefined) reportLeftTask(context.environment.runtime, MODULE_LOAD);
+        if (context !== undefined)
+          reportLeftTask(context.environment.runtime, MODULE_LOAD, undefined);
         return result;
       },
       evaluateUnary: undefined,
