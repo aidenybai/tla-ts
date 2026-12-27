@@ -151,6 +151,11 @@ export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefin
 
 type BindingNode = ts.Identifier | ts.FunctionDeclaration | ts.ExportAssignment;
 
+interface TypeTermRules {
+  known: Map<ts.Type, TypeTerm[]>;
+  getChosen: (parameter: ts.Type) => ts.Type | undefined;
+}
+
 interface TypeTerm {
   text: string;
   types: readonly ts.Type[];
@@ -1850,6 +1855,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ).reduce((sum, count) => sum + count, 0),
     };
   };
+  const numberTypes = new Set<ts.Type>();
+  const testedTypes = new Set<ts.Type>();
   const domainFrames: DomainFrame[] = [];
   const domainEffects: DomainEffect[] = [];
   const domainRows = new Map<ts.Type, DomainRowTree[]>();
@@ -3179,6 +3186,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = getConstraint(type);
+      if (constraint === undefined) numberTypes.add(type);
       const domains =
         constraint === undefined
           ? RUNGS.map((sampled) => ({
@@ -3439,7 +3447,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       });
       const predicate = checker.getTypePredicateOfSignature(callback);
       if (predicate?.kind === ts.TypePredicateKind.Identifier && predicate.parameterIndex === 0) {
-        const guard = getInlineTypeTerm(getTypeTerm(getListed(predicate.type), []).text);
+        const tested = getTypeTerm(getListed(predicate.type), []);
+        for (const inner of tested.types) testedTypes.add(inner);
+        const guard = getInlineTypeTerm(tested.text);
         return mapRungs(mask, [keys], (index, group): Domain | Infinite => {
           const keyDomain = keys[index];
           if (isUnlisted(keyDomain)) return keyDomain;
@@ -3767,7 +3777,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   const brands = new Set<string>();
   const isPrimitive = (type: ts.Type) => TYPE_KINDS.some((entry) => type.flags & entry.flag);
-  const typeTerms = new Map<ts.Type, TypeTerm[]>();
+  const openRules: TypeTermRules = { known: new Map(), getChosen: () => undefined };
+  const chosenRules: TypeTermRules = {
+    known: new Map(),
+    getChosen: (parameter) =>
+      testedTypes.has(parameter)
+        ? undefined
+        : (getConstraint(parameter) ??
+          (numberTypes.has(parameter) ? checker.getNumberType() : undefined)),
+  };
   const typeTermIndexes = new Map<string, number>();
   const typeTermBodies: string[] = [];
   const getTypeTermReference = (text: string) => {
@@ -3779,12 +3797,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     text.replace(/@(\d+)@/g, (_match, index: string) => getReplaced(Number(index)));
   const getInlineTypeTerm = (text: string): string =>
     replaceTypeTermReferences(text, (index) => getInlineTypeTerm(typeTermBodies[index]));
-  const getTypeTerm = (type: ts.Type, outer: readonly ts.Type[]): TypeTerm => {
-    for (const known of typeTerms.get(type) ?? []) if (isSameOuter(known, outer)) return known;
+  const getTypeTerm = (type: ts.Type, outer: readonly ts.Type[], rules = openRules): TypeTerm => {
+    for (const known of rules.known.get(type) ?? []) if (isSameOuter(known, outer)) return known;
     const types = new Set([type]);
     const symbols = new Set<ts.Symbol | undefined>();
     const getInner = (inner: ts.Type) => {
-      const innerTerm = getTypeTerm(inner, [...outer, type]);
+      const innerTerm = getTypeTerm(inner, [...outer, type], rules);
       for (const query of innerTerm.types) if (query !== type) types.add(query);
       for (const query of innerTerm.symbols) if (query !== type.getSymbol()) symbols.add(query);
       return innerTerm.text;
@@ -3798,9 +3816,22 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const getText = () => {
       if (
         outer.includes(type) ||
-        type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeVariable)
+        type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.IndexedAccess)
       ) {
         return ANY_TERM;
+      }
+      if (type.flags & ts.TypeFlags.TypeParameter) {
+        const chosen = rules.getChosen(type);
+        return chosen === undefined ? ANY_TERM : getInner(chosen);
+      }
+      const awaited =
+        type.aliasSymbol !== undefined &&
+        type.aliasSymbol === checker.resolveName("Awaited", undefined, ts.SymbolFlags.Type, false)
+          ? type.aliasTypeArguments?.[0]
+          : undefined;
+      if (awaited !== undefined && awaited.flags & ts.TypeFlags.TypeParameter) {
+        const chosen = rules.getChosen(awaited);
+        return chosen === undefined || isThenable(chosen) ? ANY_TERM : getInner(awaited);
       }
       if (type.flags & ts.TypeFlags.Never) return getTerms("union", []);
       if (type.isUnion()) return getTerms("union", type.types);
@@ -3864,7 +3895,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       symbols: [...symbols],
       isOuterSymbol: [...symbols].map((query) => hasOuterSymbol(outer, query)),
     };
-    typeTerms.set(type, [...(typeTerms.get(type) ?? []), typeTerm]);
+    rules.known.set(type, [...(rules.known.get(type) ?? []), typeTerm]);
     return typeTerm;
   };
   const getReturnTerm = (definition: Exported) => {
@@ -3873,17 +3904,26 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (written === undefined || returned === undefined || !program.hasNullChecks) {
       return [];
     }
-    const inner = getTypeTerm(
+    const rules = callSites.has(definition.name) ? openRules : chosenRules;
+    const checked = getTypeTerm(
       isAwaited(definition.node) ? (checker.getAwaitedType(returned) ?? returned) : returned,
       [],
-    ).text;
+      rules,
+    );
+    const inner = checked.text;
     const term =
       inner === ANY_TERM || !isAwaited(definition.node)
         ? inner
         : getTypeTermReference(`[kind |-> "awaited", type |-> ${inner}]`);
-    return term === ANY_TERM
-      ? []
-      : [[definition.name, { term, written: written.getText().replace(/\s+/g, " ") }] as const];
+    const chosen = checked.types.flatMap((type) => {
+      const choice = type.flags & ts.TypeFlags.TypeParameter ? rules.getChosen(type) : undefined;
+      return choice === undefined
+        ? []
+        : [`${checker.typeToString(type)} = ${checker.typeToString(choice)}`];
+    });
+    if (term === ANY_TERM || (options.isTypeChecked === true && chosen.length === 0)) return [];
+    const shown = `${getWrittenText(written)}${chosen.length === 0 ? "" : ` for ${chosen.join(" and ")}`}`;
+    return [[definition.name, { term, written: shown }] as const];
   };
   const getWrittenText = (node: ts.TypeNode) => node.getText().replace(/\s+/g, " ");
   const getWrittenType = (type: ts.Type, node: ts.TypeNode, isOptional: boolean) => {
@@ -5241,7 +5281,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   }
   const isGuarded = next.some((step) => step.includes(GUARDED));
   const stateNames = variables.map((variable) => variable.name);
-  const returned = (options.isTypeChecked === true ? [] : called)
+  const returned = called
     .filter((definition) => !components.has(definition) && !hooks.has(definition))
     .flatMap(getReturnTerm);
   const returnedNames = new Set(returned.map((entry) => entry[0]));

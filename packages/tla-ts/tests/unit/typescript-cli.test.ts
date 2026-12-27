@@ -1413,6 +1413,27 @@ export const getMix = (a: number, b: number, c: number) => {
         "undefined",
         '"first returns undefined, outside its declared return type string"',
       ],
+      [
+        "cast.ts",
+        "export const cast = <T>(value: T): T => ({ value }) as T;\n",
+        "cast(0)",
+        '{"value":0}',
+        '"cast returns an object, outside its declared return type T for T = number"',
+      ],
+      [
+        "wrap.ts",
+        "export const wrap = <T>(value: T): { value: T }[] => [{ value: String(value) as T }];\n",
+        "wrap(0)",
+        '[{"value":"0"}]',
+        '"wrap returns an array whose [0].value is \\"0\\", outside its declared return type { value: T }[] for T = number"',
+      ],
+      [
+        "swap.ts",
+        "export const swap = <A, B extends { id: 1 | 2 }>(left: A, right: B): [A, B] => [left, { size: right.id }] as unknown as [A, B];\n",
+        "swap(0, { id: 1 })",
+        '[0,{"size":1}]',
+        '"swap returns an array whose [1].id is undefined, outside its declared return type [A, B] for A = number and B = { id: 1 | 2; }"',
+      ],
     ])("agrees with Node on %s", (file, source, call, returned, shown) => {
       const directory = copyFixtures("passing");
       writeFileSync(join(directory, file), source);
@@ -1610,6 +1631,33 @@ export const boxed = (flag: boolean): Object => flag;
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
 
+    it("passes a value that some type for its type parameter allows", () => {
+      const directory = copyFixtures("passing");
+      const source = `export const add = <T extends number>(value: T): T => (value + 1) as T;
+export const parse = <T>(text: string): T => text as T;
+export const read = <T extends { size: 1 | 2 }>(value: T): T["size"] => value.size;
+export const map = <T, R>(values: T[], change: (value: T) => R): R[] => values.map(change);
+export const refine = <T>(
+  text: "a" | "b",
+  isKnown: (text: "a" | "b") => text is ("a" | "b") & T,
+  other: T,
+): T => (isKnown(text) ? text : other);
+export class Later {
+  then(settle: (value: 1) => void) {
+    settle(1);
+  }
+}
+export const settle = async <T extends Later>(value: T): Promise<T> => value;
+`;
+      writeFileSync(join(directory, "generic.ts"), source);
+      expect(getReturned(directory, "generic.ts", "add(3)")).toBe("4");
+      const result = runCli(directory, ["generic.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("tla-ts calls refine with");
+      expect(result.stdout).toContain("tla-ts calls settle with");
+      expect(result.stdout).not.toContain("outside its declared return type");
+    });
+
     it("passes a value that a type predicate refines", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
@@ -1755,6 +1803,14 @@ export const bump = (): Named => {
         "TypeError: Cannot read properties of undefined (reading 'valueOf')",
         10,
         '"settle rejects: TypeError: Cannot read properties of undefined (reading \'valueOf\')"\n[ function |-> "settle",\n  arguments |-> <<[promised |-> [callback |-> (Undefined :> Undefined)]]>>,\n  at |-> "settle.ts:1" ]',
+      ],
+      [
+        "wrap.ts",
+        "export const wrap = async <T>(value: T): Promise<T> => String(value) as T;\n",
+        "wrap(0)",
+        '"0"',
+        0,
+        '"wrap resolves to \\"0\\", outside its declared return type Promise<T> for T = number"',
       ],
     ])("agrees with Node on %s", (file, source, call, settled, status, shown) => {
       const directory = copyFixtures("passing");
