@@ -1,10 +1,10 @@
 import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../compile";
-import { TlaTypeScriptError } from "../errors";
+import { TlaTypeScriptError, TlaUnsettledCheckError } from "../errors";
 import { getPresent } from "../get-present";
 import { hasModifier } from "./context";
 import { createNames, getFreshName } from "./names";
-import { isBooleanType } from "./proof-domains";
+import { isBooleanType, isMaybeBooleanType } from "./proof-domains";
 import { formatProofModule, PROOF_NAMES, type Definition } from "./proof-module";
 import { findSharedValue } from "./proof-sharing";
 import {
@@ -349,6 +349,15 @@ const printProofModule = (name: string, module: ProofModule, entry: ts.SourceFil
         `tla-ts can't tell whether ${proofFunction.name} is an action or an invariant: it returns a boolean, as an invariant does, and writes the state, as an action does. Return nothing from an action, and write no state in an invariant`,
         proofFunction.node,
       );
+    }
+    if (
+      proofFunction.isExported &&
+      !proofFunction.isWriting &&
+      proofFunction.node.parameters.length === 0 &&
+      returnType !== undefined &&
+      isMaybeBooleanType(returnType)
+    ) {
+      throw new TlaUnsettledCheckError(proofFunction.name, proofFunction.node);
     }
     return proofFunction.isExported && !proofFunction.isWriting && returnsBoolean;
   };

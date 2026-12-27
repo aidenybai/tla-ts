@@ -1,5 +1,5 @@
 import { getJsTlaRuntime, type CompileOptions } from "../compile";
-import { TlaLinkError, TlaTypeScriptError } from "../errors";
+import { TlaLinkError, TlaTypeScriptError, TlaUnsettledCheckError } from "../errors";
 import { compileProofSpec, type ProofSpec } from "./proof";
 
 export interface ProgramProof extends ProofSpec {
@@ -43,6 +43,7 @@ export const getProgramProof = async (program: CompileOptions): Promise<ProgramP
   const symbolic = translate(compileSymbolicProofSpec, program);
   if (!(symbolic instanceof TlaTypeScriptError))
     return { ...symbolic, modules: new Map(), isCompiled: false };
+  if (symbolic instanceof TlaUnsettledCheckError) throw symbolic;
   const proof = await proveCompiled(program);
   if (proof === undefined) throw translation;
   return { ...proof, isCompiled: true };
