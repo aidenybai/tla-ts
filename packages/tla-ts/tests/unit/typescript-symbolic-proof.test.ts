@@ -1170,7 +1170,7 @@ export const isSmall = () => total >= 0 && total <= 5;
     const program = `const log: string[] = [];
 void Promise.resolve().then(() => log.push("job"));
 log.push("start");
-export const first = await Promise.resolve(2);
+const first = await Promise.resolve(2);
 log.push("after");
 try {
   await Promise.reject(new Error("no"));
