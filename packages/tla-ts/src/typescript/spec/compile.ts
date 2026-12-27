@@ -3886,6 +3886,19 @@ const getPathFacade = (system: ProgramSystem) => {
   );
 };
 
+const PACKAGED_PUNYCODE = "node:internal/packaged_punycode";
+
+const getPunycodeFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("punycode", system);
+  return source === undefined
+    ? undefined
+    : getLibraryFacade(
+        "punycode",
+        `const internalBinding = () => ({ isInsideNodeModules: () => true });\n${source}`,
+        "",
+      );
+};
+
 const EVENT_TARGET_MODULE = "node:internal/event_target";
 
 const DOM_EXCEPTION_MODULE = "node:internal/per_context/domexception";
@@ -5308,6 +5321,7 @@ const LIBRARIES = new Map([
     "v8",
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
   ["node:url", getHostFacade("url", "unmodeled")],
+  [PACKAGED_PUNYCODE, getPunycodeFacade],
 ]);
 
 const getLibrary = (name: string, system: ProgramSystem) => {
@@ -5400,8 +5414,14 @@ const getRuntimeImports = (literal: ts.StringLiteralLike) =>
     );
 
 const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
-  const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   const isCall = isCallExpression(literal.parent);
+  const builtin = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
+  // Node warns that punycode is deprecated, except where a file under node_modules requires it.
+  const isPackaged =
+    builtin === "node:punycode" &&
+    isCall &&
+    /[\\/]node_modules[\\/]/.test(literal.getSourceFile().fileName);
+  const named = isPackaged ? PACKAGED_PUNYCODE : builtin;
   const name = isCall && LIBRARIES.has(named) ? `${named}:commonjs` : named;
   const facade = getBuiltinFacade(name, system);
   if (facade === undefined || (isCall && facade.kind === "module")) return undefined;
