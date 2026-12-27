@@ -3,6 +3,7 @@ import type { SourceRange } from "./ast";
 import type { Locus } from "./obligations/expression";
 import { EXIT_STATUS, getExitCode, setExitCode } from "./exit-codes";
 import type { PcalNode } from "./pcal/ast";
+import { isError, isErrorNamed } from "./realm-checks";
 import type { Value } from "./values";
 
 const getUnexpectedThrowable = (throwableClass: string) =>
@@ -25,13 +26,13 @@ const ENGINE_OVERFLOW = "Maximum call stack size exceeded";
 
 // V8 words a stack overflow without the period that Bun's JavaScriptCore ends it with, and fails with a SyntaxError where it compiles a regular expression.
 export const isStackOverflow = (error: unknown) =>
-  (error instanceof RangeError &&
+  (isErrorNamed(error, "RangeError") &&
     (error.message === ENGINE_OVERFLOW || error.message === `${ENGINE_OVERFLOW}.`)) ||
-  (error instanceof SyntaxError &&
+  (isErrorNamed(error, "SyntaxError") &&
     (error.message.endsWith(": Stack overflow") || error.message.endsWith(`: ${ENGINE_OVERFLOW}`)));
 
 export const getErrorCode = (error: unknown) =>
-  error instanceof Error && "code" in error ? String(error.code) : undefined;
+  isError(error) && "code" in error ? String(error.code) : undefined;
 
 export class TlaError extends Error {
   constructor(message: string, cause?: unknown) {
@@ -179,6 +180,21 @@ export class TlaOutOfMemoryError extends TlaError {
   }
 }
 
+export class TlaArrayLimitError extends TlaOutOfMemoryError {
+  readonly length: number;
+  readonly most: number;
+
+  constructor(
+    length: number,
+    most: number,
+    message?: "Java heap space" | "Requested array size exceeds VM limit",
+  ) {
+    super(message);
+    this.length = length;
+    this.most = most;
+  }
+}
+
 export const isVirtualMachineError = (error: unknown) =>
   isStackOverflow(error) || error instanceof TlaOutOfMemoryError;
 
@@ -246,7 +262,9 @@ export class TlaEndlessLoopError extends TlaError {
 
 export class TlaSequenceLimitError extends TlaError {
   constructor(length: number, most: number) {
-    super(`tla-ts can't hold a sequence of ${length} elements, which holds at most ${most}`);
+    super(
+      `tla-ts can't hold a sequence of ${length === Infinity ? "more than 1e308" : length} elements, which holds at most ${most}`,
+    );
     this.name = "TlaSequenceLimitError";
   }
 }
@@ -293,6 +311,29 @@ export class TlaHeadedError extends TlaEvaluationError {
     this.inner = inner;
   }
 }
+
+export class TlaJavaLimitError extends TlaEvaluationError {
+  readonly limit: TlaArrayLimitError;
+
+  constructor(message: string, limit: TlaArrayLimitError) {
+    super(message);
+    this.limit = limit;
+  }
+}
+
+export const findArrayLimit = (error: unknown): TlaArrayLimitError | undefined => {
+  if (error instanceof TlaArrayLimitError) return error;
+  if (error instanceof TlaJavaLimitError) return error.limit;
+  return error instanceof TlaHeadedError ? findArrayLimit(error.inner) : undefined;
+};
+
+export const toProgramError = <Caught>(
+  error: Caught,
+  runtimeModules: ReadonlySet<string>,
+): Caught | TlaSequenceLimitError => {
+  const limit = runtimeModules.size === 0 ? undefined : findArrayLimit(error);
+  return limit === undefined ? error : new TlaSequenceLimitError(limit.length, limit.most);
+};
 
 export class TlaBoundValueError extends TlaEvaluationError {}
 
