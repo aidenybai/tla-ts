@@ -497,6 +497,19 @@ describe("-checkTypes", () => {
     });
   });
 
+  it("fails where a function returns a value outside the type that a check gives its type parameter", () => {
+    const directory = writeModel(
+      "export const keep = <T>(value: T): T => value;\nexport const cast = <T>(value: T): T => ({ value }) as T;\n",
+    );
+    expect(runNode(directory, "[model.keep(0), model.cast(0)]")).toBe('[0,{"value":0}]');
+    const result = checkTypes(directory);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      '"cast returns an object, outside its declared return type T for T = number"\n[function |-> "cast", arguments |-> <<0>>, at |-> "model.ts:2"]',
+    );
+    expect(result.stdout).not.toContain("keep returns");
+  });
+
   it("names each function whose promise it doesn't check", () => {
     const directory = writeModel(
       'const load = (): Promise<number> => Promise.resolve(1);\nconst nest = (): { value: Promise<number> } => ({ value: Promise.resolve<any>("1") });\nconst list = async (): Promise<Promise<number>[]> => [Promise.resolve<any>("1")];\nconst like = (): PromiseLike<number> | string => "a";\nconst fetchAny = (): Promise<any> => Promise.resolve(1);\nconst pass = <T>(value: T): T => value;\nexport const read = async () =>\n  [await load(), await nest().value, await (await list())[0], await like(), await fetchAny(), pass(1)].length;\n',
@@ -599,6 +612,18 @@ describe("-checkTypes", () => {
       expect(checked.stdout).not.toContain(NOTE);
       expect(checked.stdout).toContain(`${entry.shownName} returns undefined, outside`);
       expect(checked.status).toBe(14);
+    });
+
+    it("but not a function that writes state and returns a type parameter, which the flag doesn't check", () => {
+      const directory = writeModel(
+        "let last: unknown = 0;\nexport const keep = <T>(value: T): T => {\n  last = value;\n  return value;\n};\nexport const read = () => last;\n",
+      );
+      expect(runNode(directory, "[model.keep(1), model.read()]")).toBe("[1,1]");
+      for (const result of [runCli(directory, ["model.ts"]), checkTypes(directory)]) {
+        expect(result.stdout).toContain("T := {0, 1, 2}");
+        expect(result.stdout).not.toContain(NOTE);
+        expect(result.status).toBe(0);
+      }
     });
 
     it("a function that uses no state and returns a promise, but not where the promise may hold any value", () => {

@@ -14,7 +14,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 20;
+export const UNIT_FORMAT_VERSION = 21;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -41,6 +41,7 @@ export interface ParsedFileMeta {
   readonly hasTimerValue: boolean;
   readonly builtinModuleIds: readonly string[];
   readonly isNamingEventTarget: boolean;
+  readonly isNamingDomException: boolean;
   readonly hasCjsAnalysis: boolean;
   readonly cjsExports: readonly string[];
   readonly cjsReexports: readonly string[];
@@ -749,7 +750,8 @@ export const encodeParsedFileMeta = (meta: ParsedFileMeta): Uint8Array => {
     (meta.resolvedKind === "module" ? 256 : 0) |
     (meta.hasModuleSyntax ? 512 : 0) |
     (meta.isPruned ? 1024 : 0) |
-    (meta.isRespelled === true ? 2048 : 0);
+    (meta.isRespelled === true ? 2048 : 0) |
+    (meta.isNamingDomException ? 4096 : 0);
   header[0] = META_MAGIC;
   header[1] = UNIT_FORMAT_VERSION;
   header[2] = flags;
@@ -842,6 +844,7 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
     hasProcessWord: (flags & 8) !== 0,
     hasTimerValue: (flags & 16) !== 0,
     isNamingEventTarget: (flags & 32) !== 0,
+    isNamingDomException: (flags & 4096) !== 0,
     hasCjsAnalysis: (flags & 128) !== 0,
     builtinModuleIds,
     cjsExports,
