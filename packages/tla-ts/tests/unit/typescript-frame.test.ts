@@ -166,6 +166,24 @@ export const readShelf = (shelf: Shelf) => shelf.box.value;
     expect([...frame.constructors.keys()]).toEqual(["new_Box", "new_Box_1", "new_Shelf"]);
   });
 
+  it("numbers the listed values of the other functions' types without it", () => {
+    const frame = frameModel(
+      `interface Crate<out A> { readonly held: A; open(): A }
+interface Box<out A> { readonly value: A; read(): A }
+interface Options<A> { labels: (string | number)[] | undefined; crate: Crate<A> }
+export const makeCrate = (): Crate<number> => ({ held: 9, open: () => 9 });
+export const makeBox = (): Box<number> => ({ value: 9, read: () => 9 });
+export const compare = <A extends string | number>(left: Options<A>, right: Options<A>) => 0;
+export const decode = <A extends string | number>(item: Box<A>) => item.value;
+`,
+      "/project/box.ts",
+    );
+    if (frame.kind !== "framed") throw new Error("The test can't frame a type that it lists");
+    expect(frame.notes.join("\n")).toContain("tla-ts calls no compare: ");
+    expect(frame.text).toContain("[listed |-> [type0 |-> ");
+    expect(frame.text).not.toContain("[listed |-> [type1 |-> ");
+  });
+
   it("names no constructor as left out that a later pass calls", () => {
     const notes = frameModel(
       `interface Wrapped<Value> { readonly value: Value; isWrapped(): boolean }

@@ -1022,14 +1022,11 @@ const PROMISED = "$tlaTsPromised";
 const isExpression = (node: object): node is Expression =>
   "kind" in node && typeof node.kind === "string";
 
-const getTag = (domain: Expression) =>
+const isTagged = (domain: Expression, field: string) =>
   domain.kind === "SetMap" &&
   domain.expression.kind === "Record" &&
-  domain.expression.fields.length === 1
-    ? domain.expression.fields[0].name
-    : undefined;
-
-const isTagged = (domain: Expression, field: string) => getTag(domain) === field;
+  domain.expression.fields.length === 1 &&
+  domain.expression.fields[0].name === field;
 
 const MEMBER_TAG = new RegExp(`^(?:number|string|(?:${VALUE_KINDS.join("|")})\\d+)$`);
 
@@ -1048,6 +1045,19 @@ const getConstructed = (domain: Expression) => {
       : undefined;
   return inner?.kind === "Record" && inner.fields.length === 1
     ? { name: inner.fields[0].name, bounds: domain.kind === "SetMap" ? domain.bounds : [] }
+    : undefined;
+};
+
+const getTagPath = (domain: Expression) => {
+  const field =
+    domain.kind === "SetMap" &&
+    domain.expression.kind === "Record" &&
+    domain.expression.fields.length === 1
+      ? domain.expression.fields[0]
+      : undefined;
+  if (field === undefined || MEMBER_TAG.test(field.name)) return field?.name;
+  return field.name === "listed" && field.value.kind === "Record" && field.value.fields.length === 1
+    ? `listed.${field.value.fields[0].name}`
     : undefined;
 };
 
@@ -1911,12 +1921,12 @@ const planModel = (
     if (domain.kind === "Identifier" && domain.name === "BOOLEAN") return plain("Bool(x)");
     if (domain.kind === "Apply" && domain.operator === "..") return plain("IntV(x)");
     if (isTagged(domain, "bigint")) return plain("BigInt(BigIntFromInt(x.bigint))");
-    const tag = getTag(domain);
-    if (tag !== undefined && MEMBER_TAG.test(tag) && domain.kind === "SetMap") {
+    const tagPath = getTagPath(domain);
+    if (tagPath !== undefined && domain.kind === "SetMap") {
       const inner = getConverter(domain.bounds[0].set);
       return lowerAs(
-        define("Convert", (name) => `${name}(s, x) == ${inner.name}(s, x.${tag})`),
-        inner.lowered === undefined ? undefined : `${inner.lowered}(x.${tag})`,
+        define("Convert", (name) => `${name}(s, x) == ${inner.name}(s, x.${tagPath})`),
+        inner.lowered === undefined ? undefined : `${inner.lowered}(x.${tagPath})`,
       );
     }
     if (isTagged(domain, "unknown")) {

@@ -3528,22 +3528,41 @@ export const second = (options: Options): number => {
       expect(checks.result.stdout).toContain('"second throws: second"');
     });
 
-    it("marks a field's listed values beside a function that makes only some of its type", () => {
+    const partlyMade = `export interface Box<out A> { readonly value: A; read(): A }
+export const make = (): Box<number> => ({ value: 99, read: () => 99 });
+`;
+
+    it.each([
+      ["a listed box", '"value" in item && item.value === "a"', '{ value: "a", read: () => "a" }'],
+      ["a made box", '"value" in item && item.value === 99', "model.make()"],
+      ["the array", "Array.isArray(item)", '["a"]'],
+      ["the object", '"1" in item && !Array.isArray(item)', '{ 1: "a" }'],
+    ])("marks a type that a function makes only in part, and passes %s", (_value, test, value) => {
       const checks = runModel(
-        `export interface Box<T extends "x" | "y"> { readonly value: T; read(key: 1): T }
-export const make = (): Box<"x"> => ({ value: "x", read: () => "x" });
-interface Table<T> { readonly value: T; readonly read: { readonly callback: { readonly 1: T } } }
-export const pick = <T extends "x" | "y">(box: Box<T> | Table<T>): number => {
-  if (typeof box.read === "object") throw new Error("pick");
+        `${partlyMade}export const pick = <A extends string | number>(item: Box<A> | ["a"] | { 1: "a" }): number => {
+  if (${test}) throw new Error("pick");
   return 0;
 };
 `,
-        '[{ value: "x", read: { callback: { 1: "x" } } }]',
+        `[${value}]`,
         "pick",
       );
       expect(checks.thrown).toBe('["pick"]');
       expect(checks.result.status).toBe(10);
       expect(checks.result.stdout).toContain('"pick throws: pick"');
+    });
+
+    it("calls no function on an object whose field TLC can't compare with the tag of a listed box", () => {
+      const checks = runModel(
+        `${partlyMade}export const pick = <A extends string | number>(item: Box<A> | { listed: 1 }): number => 0;
+`,
+        "[]",
+        "pick",
+      );
+      expect(checks.result.status).toBe(0);
+      expect(checks.result.stdout).toContain(
+        "tla-ts calls no pick: its parameter item takes values it can't list: Box<A> | { listed: 1; } mixes values that TLC can't compare, such as a string and a number\n",
+      );
     });
 
     it("numbers no name for a function that it doesn't call", () => {
