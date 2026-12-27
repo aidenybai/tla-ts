@@ -666,6 +666,24 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         const result = runFunction(node, scope, frame, args);
         return newTarget !== undefined && !(result instanceof JsObject) ? made : result;
       },
+      () => {
+        const usage = readUsage(node);
+        const frame = scope.frame;
+        const isFrameRead = isArrow && (usage.hasThis || usage.hasSuper || usage.isCallRead);
+        return [
+          options.home,
+          ...(isFrameRead
+            ? [
+                frame.receiver,
+                frame.callee,
+                frame.newTarget,
+                frame.home,
+                frame.argumentList,
+                ...(frame.args ?? []),
+              ]
+            : []),
+        ];
+      },
     );
     created.source = getSourceText(node);
     created.getClosure = () => createClosure(node, scope, options);
@@ -861,6 +879,14 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         if (result instanceof JsObject) return result;
         return getReceiver(createScope(undefined, frame));
       },
+      () => [
+        prototype,
+        ...getPresent(classes.get(created)).methods.flatMap((method) =>
+          method.property.kind === "data"
+            ? [heap.resolve(method.property.value)]
+            : [method.property.get, method.property.set],
+        ),
+      ],
     );
     created.isConstructor = true;
     created.source = getSourceText(node);

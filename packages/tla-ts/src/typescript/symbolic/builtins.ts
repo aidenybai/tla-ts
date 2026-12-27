@@ -9,7 +9,7 @@ import {
   getTruth,
   type Rounding,
 } from "./arithmetic";
-import type { ErrorName, Heap, Intrinsic } from "./heap";
+import { listNothing, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { createTools, type Construct, type Method, type Methods } from "./builtin-tools";
 import { createIterator, iterate, iterateBuiltin } from "./iteration";
 import {
@@ -27,6 +27,7 @@ import {
   type ObjectClass,
 } from "./values";
 import { addDates } from "./dates";
+import { addUrls } from "./urls";
 import { addHostObjects } from "./host-objects";
 import { addJson } from "./json";
 import { addPatterns } from "./patterns";
@@ -295,6 +296,7 @@ export const createGlobals = (
           newTarget === undefined
             ? heap.call(target, args[0], [...args.slice(1), ...inner])
             : heap.construct(target, [...args.slice(1), ...inner]),
+        () => [target, ...args],
       );
       bound.isConstructor = target.isConstructor;
       bound.source = () => "function () { [native code] }";
@@ -743,13 +745,9 @@ export const createGlobals = (
   addCollection("WeakMap", WeakMap, true);
   addCollection("WeakSet", WeakSet, false);
 
-  const addStack = (error: JsObject) =>
-    tools.addAccessor(error, "stack", () => {
-      throw heap.refuse("a stack trace");
-    });
   const createThrowable: Construct = (args, prototype) => {
     const error = heap.createObject("Error", prototype);
-    addStack(error);
+    heap.addStack(error);
     if (args[0] !== undefined) heap.defineHidden(error, "message", heap.toText(args[0]));
     if (args[1] instanceof JsObject && heap.has(args[1], "cause")) {
       heap.defineHidden(error, "cause", heap.get(args[1], "cause"));
@@ -772,8 +770,7 @@ export const createGlobals = (
   tools.addMethods(errors.constructor, {
     captureStackTrace: (_receiver, args) => {
       const target = tools.requireObject(args[0]);
-      heap.touch(target);
-      addStack(target);
+      heap.addStack(target);
       return undefined;
     },
   });
@@ -810,11 +807,17 @@ export const createGlobals = (
         ["proxy", proxy],
         [
           "revoke",
-          heap.createFunction("", 0, () => {
-            if (heap.isOld(proxy)) throw heap.refuse("a revoke of a proxy that outlives its step");
-            proxy.isRevoked = true;
-            return undefined;
-          }),
+          heap.createFunction(
+            "",
+            0,
+            () => {
+              if (heap.isOld(proxy))
+                throw heap.refuse("a revoke of a proxy that outlives its step");
+              proxy.isRevoked = true;
+              return undefined;
+            },
+            () => [proxy],
+          ),
         ],
       ]);
     },
@@ -868,6 +871,10 @@ export const createGlobals = (
     for: (_receiver, args) => Symbol.for(heap.toText(args[0])),
   });
   tools.addMethods(symbols.prototype, { toString: (receiver: JsValue) => String(receiver) });
+  tools.addAccessor(symbols.prototype, "description", (receiver) => {
+    if (typeof receiver === "symbol") return receiver.description;
+    throw heap.refuse("a primitive's object");
+  });
 
   const isInteger: Method = (_receiver, args) =>
     args[0] instanceof Quotient
@@ -1079,6 +1086,7 @@ export const createGlobals = (
   const getHostModule = addHostObjects(heap, tools, addTypedArrays(heap, globals, tools));
   addJson(heap, globals, tools);
   addDates(heap, tools);
+  addUrls(heap, tools);
 
   tools.addHostMethods(
     globals,
@@ -1127,9 +1135,14 @@ export const createGlobals = (
     heap.defineHidden(created, "length", args.length);
     heap.defineHidden(created, Symbol.iterator, heap.get(arrays.prototype, "values"));
     if (shared === undefined) {
-      const refuseCallee = heap.createFunction("callee", 0, () => {
-        throw heap.createError("TypeError", "strict code can't read callee");
-      });
+      const refuseCallee = heap.createFunction(
+        "callee",
+        0,
+        () => {
+          throw heap.createError("TypeError", "strict code can't read callee");
+        },
+        listNothing,
+      );
       created.properties.set("callee", {
         kind: "accessor",
         get: refuseCallee,

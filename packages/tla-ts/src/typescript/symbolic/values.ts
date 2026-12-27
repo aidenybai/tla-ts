@@ -159,6 +159,8 @@ export class JsObject {
   isConstructor = false;
   source: (() => string) | undefined = undefined;
   getClosure: (() => Closure) | undefined = undefined;
+  /** The values that a function's call reads other than from bindings, or undefined where that isn't known. */
+  listCaptured: (() => readonly JsValue[]) | undefined = undefined;
   proxy: ProxyParts | undefined = undefined;
   isRevoked = false;
   pattern: RegExp | undefined = undefined;
@@ -173,6 +175,18 @@ export class JsObject {
     this.prototype = prototype;
   }
 }
+
+/** The values that an object refers to, apart from those that its function captures. */
+export const listParts = (object: JsObject): Stored[] => [
+  ...[...object.properties.values()].flatMap((property) =>
+    property.kind === "data" ? [property.value] : [property.get, property.set],
+  ),
+  ...[...(object.entries ?? [])].flat(),
+  object.prototype,
+  object.proxy?.target,
+  object.proxy?.handler,
+  object.typed?.owner,
+];
 
 export const isPrimitive = (value: Stored): value is Primitive =>
   !(

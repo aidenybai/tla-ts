@@ -6,6 +6,51 @@ import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 const FEATURES: [string, string][] = [
   [
+    "writes an error's stack",
+    `const error = new Error("failed");
+error.stack = undefined;
+const heir = Object.create(new Error("parent"));
+heir.stack = "own";
+return (error.stack === undefined && error.message === "failed" && Object.keys(error).length === 0 &&
+    Object.getPrototypeOf(heir).stack === "own" && !Object.hasOwn(heir, "stack"));`,
+  ],
+  [
+    "writes an error that JavaScript throws",
+    `try {
+    null.missing;
+    return false;
+}
+catch (error) {
+    error.message = "changed";
+    error.stack = "none";
+    return error.message === "changed" && error.stack === "none" && error instanceof TypeError;
+}`,
+  ],
+  [
+    "reads a symbol's description",
+    `return (Symbol("tag").description === "tag" && Symbol().description === undefined &&
+    Symbol.iterator.description === "Symbol.iterator");`,
+  ],
+  [
+    "reads and writes a URL",
+    `const url = new URL("../b?c=1#d", "https://User@Example.com:443/a/x");
+const before = [url.href, url.origin, url.host, url.pathname, url.search, url.hash].join();
+url.port = "8080";
+url.pathname = "/a b";
+let isRejected = false;
+try {
+    new URL("no scheme");
+}
+catch (error) {
+    isRejected = error instanceof TypeError;
+}
+return (before === "https://User@example.com/b?c=1#d,https://example.com,example.com,/b,?c=1,#d" &&
+    String(url) === "https://User@example.com:8080/a%20b?c=1#d" &&
+    JSON.stringify({ url }) === '{"url":"https://User@example.com:8080/a%20b?c=1#d"}' &&
+    url instanceof URL && Object.keys(url).length === 0 &&
+    URL.canParse("a:b") && !URL.canParse("/b") && isRejected);`,
+  ],
+  [
     "hoists var",
     `const before = typeof late;
 if (before) {
@@ -898,7 +943,96 @@ const checkModule = (module: string) =>
     config: "INIT Init\nNEXT Next\nINVARIANT Inv\n",
   });
 
+const HELD: [string, string][] = [
+  [
+    "a function's this",
+    "const read = (function (this: Box) { return () => this.value; }).call(first);",
+  ],
+  ["a bound function", "const read = (function (this: Box) { return this.value; }).bind(first);"],
+  ["a bound argument", "const read = ((box: Box) => box.value).bind(undefined, first);"],
+  [
+    "a getter",
+    "const view = { get value() { return kept.value; } }; const kept = first; const read = () => view.value;",
+  ],
+  ["a Map", "const kept = new Map([[1, first]]); const read = () => kept.get(1)?.value ?? 0;"],
+  ["a prototype", "const kept: Box = Object.create(first); const read = () => kept.value;"],
+  [
+    "super",
+    "const kept = { __proto__: first, read() { return super.value; } }; const read = () => kept.read();",
+  ],
+  [
+    "a class's field",
+    "class Reader { read = () => first.value; } const reader = new Reader(); const read = () => reader.read();",
+  ],
+  ["a proxy", "const kept = new Proxy(first, {}); const read = () => kept.value;"],
+];
+
 describe("the proof of a program that runs its packages' code", () => {
+  it.each(HELD)(
+    "keeps an object that a step replaces but %s still reads",
+    async (_name, reader) => {
+      const module = compileProgram(`interface Box {
+  value: number;
+  extra?: number;
+}
+const first: Box = { value: 0 };
+${reader}
+const holder = { box: first };
+export const replace = () => {
+  holder.box.extra = 1;
+  holder.box.value = 1;
+  holder.box = { value: 0 };
+};
+export const isUnread = () => read() === 0;
+`);
+      const result = await check({
+        source: `${module.slice(0, module.indexOf("THEOREM Invariance")).replace(", TLAPS", "")}====\n`,
+        config: "INIT Init\nNEXT Next\nINVARIANT isUnread\nCHECK_DEADLOCK FALSE\n",
+      });
+      expect(result.failure).toBeUndefined();
+      expect(result.violation?.name).toBe("isUnread");
+    },
+  );
+
+  it("lists a counter with the table it counts, where the proof already joins two places", () => {
+    const module = compileProgram(`const cache = new Map<string, number>();
+const order: string[] = [];
+let count = 0;
+export const save = (key: "a" | "b" | "c" | "d", value: 1 | 2 | 3) => {
+  if (!cache.has(key)) {
+    order.push(key);
+    count++;
+  }
+  cache.set(key, value);
+  if (order.length === 3) {
+    cache.delete(order.shift() ?? "");
+    count--;
+  }
+};
+export const isCounted = () => cache.size === count && order.length === count;
+`);
+    expect(module).toMatch(/TypeOK == state \\in 0\.\.\d+\n/);
+  });
+
+  it("drops what a replaced object holds, which no later step reads", async () => {
+    const result = await checkModule(
+      compileProgram(`const store = { table: {} as Record<string, { value: number }>, count: 0 };
+export const add = (name: "a" | "b", value: 1 | 2) => {
+  if (name in store.table) return;
+  store.table[name] = { value };
+  store.count++;
+};
+export const clear = () => {
+  store.table = {};
+  store.count = 0;
+};
+export const isCounted = () => Object.keys(store.table).length === store.count;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(26);
+  });
   it.each(FEATURES)("runs code that %s as Node does", (_name, body) => {
     expect(new Function(`"use strict";\n${body}`)()).toBe(true);
     const source = `${COUNTER}export const holds = (): boolean => {\n${body}\n};\n`;

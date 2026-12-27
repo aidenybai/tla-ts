@@ -56,7 +56,11 @@ export const createTools = (heap: Heap, globals: JsObject) => {
 
   const addMethods = (object: JsObject, methods: Methods) => {
     for (const [name, method] of Object.entries(methods)) {
-      heap.defineHidden(object, name, heap.createFunction(name, method.length, method));
+      heap.defineHidden(
+        object,
+        name,
+        heap.createFunction(name, method.length, method, () => [object]),
+      );
     }
   };
 

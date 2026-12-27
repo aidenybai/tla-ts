@@ -1,6 +1,6 @@
 import type { Hash, Hmac } from "node:crypto";
 import type { Tools } from "./builtin-tools";
-import type { Heap } from "./heap";
+import { listNothing, type Heap } from "./heap";
 import type { TypedArrays } from "./typed-arrays";
 import { JsObject, type JsValue } from "./values";
 
@@ -33,18 +33,23 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
   };
 
   const createMethod = (name: string, method: Function, bound?: object) =>
-    heap.createFunction(name, method.length, (receiver, args) => {
-      const host = bound ?? requireHost(receiver);
-      if (host instanceof Intl.DateTimeFormat && TIMED.includes(name) && args[0] === undefined) {
-        if (name === "format") return heap.createUnknown("string");
-        throw heap.refuse("a read of the time now");
-      }
-      const inputs = args.map(tools.toHost);
-      return fromHost(
-        tools.runHost(name, () => Reflect.apply(method, host, inputs)),
-        name,
-      );
-    });
+    heap.createFunction(
+      name,
+      method.length,
+      (receiver, args) => {
+        const host = bound ?? requireHost(receiver);
+        if (host instanceof Intl.DateTimeFormat && TIMED.includes(name) && args[0] === undefined) {
+          if (name === "format") return heap.createUnknown("string");
+          throw heap.refuse("a read of the time now");
+        }
+        const inputs = args.map(tools.toHost);
+        return fromHost(
+          tools.runHost(name, () => Reflect.apply(method, host, inputs)),
+          name,
+        );
+      },
+      listNothing,
+    );
 
   const addClass = (constructor: Function) => {
     const name = constructor.name;

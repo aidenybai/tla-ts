@@ -238,7 +238,7 @@ export const createShapes = (
   const listHeld = (stored: Stored, origin: Origin, held: Held) => {
     if (stored instanceof Choice || listing.isListed(origin)) {
       if (!(stored instanceof Choice) || stored.member !== undefined) {
-        snapshots.listObjects(stored, held.whole);
+        held.whole.push(...snapshots.listObjects(stored));
       }
       return;
     }
