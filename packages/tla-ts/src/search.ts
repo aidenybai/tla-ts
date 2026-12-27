@@ -215,6 +215,7 @@ export interface CliSettings {
   natives?: Natives;
   /** The host's answers that this run asked for, which the next run starts with. */
   hostKeys?: Value[];
+  shouldLearnStop?: (message: string) => boolean;
   // Called once a breadth-first search has generated enough states to repay V8's optimizing compiler.
   onLongSearch?: () => void;
   exportChecks?: ExportChecks;
@@ -1484,6 +1485,7 @@ export const createCheckEnvironment = (
     exportChecks: options.exportChecks,
     onTaskLeft: options.onTaskLeft,
     maxHeapObjects: options.maxHeapObjects,
+    shouldLearnStop: options.shouldLearnStop,
     systemProperties: options.systemProperties,
     environmentVariables: options.environmentVariables,
     runtimeInvariants: options.runtimeInvariants,
