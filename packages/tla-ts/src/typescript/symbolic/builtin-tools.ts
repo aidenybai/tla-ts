@@ -1,4 +1,5 @@
 import { TlaTypeScriptError } from "../../errors";
+import { isError } from "../../realm-checks";
 import { Thrown, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import {
   createDataProperty,
@@ -74,7 +75,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       return run();
     } catch (error) {
       if (error instanceof Thrown || error instanceof TlaTypeScriptError) throw error;
-      if (!(error instanceof Error) || error.message === STACK_OVERFLOW) throw error;
+      if (!isError(error) || error.message === STACK_OVERFLOW) throw error;
       const known = HOST_ERRORS.find((inner) => inner === error.name);
       throw known === undefined
         ? heap.refuse(`${name}, which throws: ${error.message}`)

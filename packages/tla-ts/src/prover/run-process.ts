@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { isatty } from "node:tty";
 import { getErrorCode, TlaProverError } from "../errors";
 import { fileSystem } from "../file-system";
+import { isError } from "../realm-checks";
 
 export interface Command {
   path: string;
@@ -162,7 +163,7 @@ export const runPipeline = async (
     }
     output.push(readStream(children[children.length - 1].stdout, stopOverflow).chunks);
     await Promise.all(children.map((child) => once(child, "close"))).catch((error: unknown) => {
-      throw new TlaProverError(error instanceof Error ? error.message : String(error), error);
+      throw new TlaProverError(isError(error) ? error.message : String(error), error);
     });
   });
   const failures = children.map(getExitFailure);

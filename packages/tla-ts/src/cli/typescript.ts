@@ -32,6 +32,7 @@ import { CHARACTERS, getEncodedUnits, getUnitsOf, isTlaString } from "../typescr
 import { CANONICAL_MODULE } from "../typescript/spec/canonical";
 import { NATIVE_MODULE } from "../typescript/spec/native-module";
 import { ROOT } from "../typescript/spec/prepare-fast";
+import { hasNodeFlags } from "../typescript/spec/realm";
 import { getAssertText, getTlcText, TLA_ESCAPES } from "../typescript/spec/stop";
 import { layOutDeferredProgramCode, layOutLazyProgramCode } from "../typescript/spec/program-code";
 import { createCachedHostAnswer } from "../typescript/spec/host-answer";
@@ -100,10 +101,6 @@ const MISSING_REQUIRE_PREFIX =
   "tla-ts can't print Node's CommonJS error without its loader frames\n";
 
 const IMPORTED_LINE_PREFIX = "tla-ts can't show this line of an imported file\n";
-
-const hasNodeFlags = () =>
-  Boolean(process.env.NODE_OPTIONS) ||
-  process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument));
 
 const getMissingRequireText = (text: string) => {
   if (hasNodeFlags()) return undefined;
