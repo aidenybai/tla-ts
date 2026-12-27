@@ -404,16 +404,17 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
       return undefined;
     const listed = new Set(files.map((file) => system.realpath(file.path)));
     const reached = followImports({ entry: path, files, library: search.library, system });
-    const isUnlistedCaller = (realFile: string, file: ProgramText) =>
-      !listed.has(realFile) &&
-      realFile !== realPath &&
-      isMentioning(file, names) &&
-      ((getPackagePath(realFile) === undefined && !isDependency(realFile)) ||
-        isRenaming(
-          ts.createSourceFile(file.path, file.text, ts.ScriptTarget.Latest),
-          names,
-          names,
-        ));
+    const isUnlistedCaller = (realFile: string, given: ProgramText) => {
+      if (listed.has(realFile) || realFile === realPath || !isMentioning(given, names))
+        return false;
+      const file = ts.createSourceFile(given.path, given.text, ts.ScriptTarget.Latest);
+      return (
+        isRenaming(file, names, getCallerFile(file).imported) ||
+        (getPackagePath(realFile) === undefined &&
+          !isDependency(realFile) &&
+          isCalling(file, names, false))
+      );
+    };
     if (
       reached === undefined ||
       [...reached.files].some(([realFile, file]) => isUnlistedCaller(realFile, file))
