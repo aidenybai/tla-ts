@@ -2060,6 +2060,26 @@ export const createDefinitionFacts = (
     readonly end: number;
     readonly offset: number;
   }[] = [];
+  const hasAcceptedLazyBodies =
+    lazyGroupRef?.stored?.accepted !== undefined && lazyBaseRef >= 0 && lazyEndRef > lazyBaseRef;
+  const getClusterEntry = (id: number) => {
+    if (
+      hasAcceptedLazyBodies &&
+      id >= lazyBaseRef &&
+      id < lazyEndRef &&
+      ids.getLazyTreeAtId(id) >= 0
+    ) {
+      return undefined;
+    }
+    const definition = getDef(id);
+    const entry = preparedTable?.entries.get(definition);
+    return entry === undefined ||
+      (definition.kind === "Operator" &&
+        (isPureConstantLazyDefinition(definition) ||
+          getLazyStoredBody(definition)?.stored.accepted !== undefined))
+      ? undefined
+      : entry;
+  };
   let packFastFpActive = false;
   let packFastFpSkippedLets = false;
   let recordingPackCluster = false;
@@ -2187,6 +2207,15 @@ export const createDefinitionFacts = (
         }
         if (matched) {
           ranges.sort((a, b) => a.start - b.start);
+          let rangeIndex = 0;
+          for (let id = 0; id < definitions.length; id++) {
+            if (rangeIndex < ranges.length && id === ranges[rangeIndex].start) {
+              id = ranges[rangeIndex++].end - 1;
+            } else if (getClusterEntry(id) !== undefined) {
+              matched = false;
+              break;
+            }
+          }
           const extCount = cand.extNames.length;
           const resolvedExt = new Int32Array(extCount);
           const hasSubs = environment.substitutions.size > 0;
@@ -5392,7 +5421,6 @@ export const createDefinitionFacts = (
     onLocalFacts === undefined &&
     onCachedFacts === undefined
   ) {
-    const entriesMap = preparedTable.entries;
     const packs = preparedTable.packs;
     const cDefList: Definition[] = [];
     const cIdList: number[] = [];
@@ -5402,26 +5430,9 @@ export const createDefinitionFacts = (
     let curStart = -1;
     let curOff = 0;
     let curLen = 0;
-    const skipLazyAcceptedRange =
-      lazyGroupRef?.stored?.accepted !== undefined && lazyBaseRef >= 0 && lazyEndRef > lazyBaseRef;
     for (let id = 0; id < definitionCount; id++) {
-      if (
-        skipLazyAcceptedRange &&
-        id >= lazyBaseRef &&
-        id < lazyEndRef &&
-        ids.getLazyTreeAtId(id) >= 0
-      ) {
-        continue;
-      }
-      const def = getDef(id);
-      const ent = entriesMap.get(def);
+      const ent = getClusterEntry(id);
       if (ent === undefined) continue;
-      if (
-        def.kind === "Operator" &&
-        (isPureConstantLazyDefinition(def) || getLazyStoredBody(def)?.stored.accepted !== undefined)
-      ) {
-        continue;
-      }
       const pkIdx = ent >>> PACK_SLOT_BITS;
       const pk = packs[pkIdx];
       if (pk === undefined || pk.words !== words) continue;
@@ -5433,7 +5444,7 @@ export const createDefinitionFacts = (
         curOff = cDefList.length;
         curLen = 1;
       }
-      cDefList.push(def);
+      cDefList.push(getDef(id));
       cIdList.push(id);
       cPackIdxList.push(pkIdx);
       cSlotList.push(ent & PACK_SLOT_MASK);
