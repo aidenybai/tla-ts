@@ -103,12 +103,24 @@ const DEFINITIONS = [
   IN IF d # Absent /\\ IsDataDescriptor(d) /\\ IsString(d.value) /\\ d.value.value # <<>>
      THEN "the tasks that start with a call of " \\o UnitsText(d.value.value)
      ELSE "its tasks"`,
+  `TimerKind(delay) ==
+  IF ~(delay = Undefined \\/ (IsNumber(delay) /\\ ~IsClock(delay) /\\ ~NumIsNaN(delay.value)
+                             /\\ ~NumLess(delay.value, NumFromInt(0)) /\\ ~NumLess(NumFromInt(2147483647), delay.value)))
+  THEN Assert(FALSE, "tla-ts can't run a timer of a delay, which Node's clock times")
+  ELSE IF delay # Undefined /\\ NumLess(NumFromInt(1), delay.value) THEN "delayTimer" ELSE "timer"`,
+  // Node puts an interval back at the end of its list once its callback returns, unless the callback cleared it.
+  `RunInterval(s, task) ==
+  LET r == Call([s EXCEPT !.contextFrame = task.contextFrame, !.task = [kind |-> "timer", interval |-> task.this]], task.callback, task.this, task.args)
+  IN IF "interval" \\in DOMAIN r.s.task THEN [r EXCEPT !.s.tasks = Append(@, task)] ELSE r`,
+  `ClearTimer(s, timer) ==
+  [s EXCEPT !.tasks = SelectSeq(@, LAMBDA task : task.this # timer),
+            !.task = IF "interval" \\in DOMAIN @ /\\ @.interval = timer THEN [kind |-> "timer"] ELSE @]`,
   `StaleTasks(tasks) == [i \\in DOMAIN tasks |-> IF tasks[i].kind = "unrefTimer" THEN [tasks[i] EXCEPT !.isFresh = FALSE] ELSE tasks[i]]`,
   // Whether Node would run a task: any but a message to a MessagePort that doesn't listen yet.
   `IsReadyTask(s, task) == task.kind # "message" \\/ PortField(s, task.port, SV("started")) = True`,
   `RunTask(s, task) ==
   IF task.kind = "waiters" THEN Ok(ResolveWaiters(s, task.waiters, SV("ok")), Undefined) ELSE
-  LET r == IF task.kind # "message" THEN Call([s EXCEPT !.contextFrame = task.contextFrame], task.callback, task.this, task.args) ELSE
+  LET r == IF "isRepeated" \\in DOMAIN task THEN RunInterval(s, task) ELSE IF task.kind # "message" THEN Call([s EXCEPT !.contextFrame = task.contextFrame], task.callback, task.this, task.args) ELSE
            LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("MessageEvent")]))
                event == StoppingProxy(target.s, target.v, N("MessageEvent"), <<[trap |-> SV("get"), method |-> "messageEventGet", data |-> task.data]>>)
            IN Call([event.s EXCEPT !.contextFrame = PortField(s, task.port, SV("contextFrame"))],
@@ -590,8 +602,8 @@ const DEFINITIONS = [
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
-                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "clearTimeout", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
-                 [] p.kind = "structuredClone" -> HostMethod(target.s, p.name, 2, TRUE, p.name, p.kind, Empty)
+                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "clearTimeout", "clearInterval", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
+                 [] p.kind \\in {"structuredClone", "setInterval", "stepInterval"} -> HostMethod(target.s, p.name, 2, TRUE, p.name, p.kind, Empty)
                  [] p.kind = "captureStackTrace" -> CreateBuiltinFunction(target.s, <<"Module", "captureStackTrace">>, 2, p.name, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "Headers" -> HeadersConstructor(target.s)
@@ -2218,10 +2230,7 @@ const HOST_PATCHES = [
     from: `    [] m = "gc" ->`,
     to: `    [] m = "setTimeout" ->
          IF ~IsCallable(s, Arg(args, 1)) THEN Unsupported(s, <<>>)
-         ELSE IF ~(Arg(args, 2) = Undefined \\/ (IsNumber(Arg(args, 2)) /\\ ~IsClock(Arg(args, 2)) /\\ ~NumIsNaN(Arg(args, 2).value)
-                                               /\\ ~NumLess(Arg(args, 2).value, NumFromInt(0)) /\\ ~NumLess(NumFromInt(2147483647), Arg(args, 2).value)))
-         THEN Assert(FALSE, "tla-ts can't run a timer of a delay, which Node's clock times") ELSE
-         LET kind == IF Arg(args, 2) # Undefined /\\ NumLess(NumFromInt(1), Arg(args, 2).value) THEN "delayTimer" ELSE "timer" IN
+         ELSE LET kind == TimerKind(Arg(args, 2)) IN
          IF s.hostHandler = Empty
          THEN Ok([s EXCEPT !.tasks = Append(@, [kind |-> kind, callback |-> Arg(args, 1), this |-> Undefined, args |-> Rest(args, 3), contextFrame |-> s.contextFrame])], Undefined)
          ELSE LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("Timeout")]))
@@ -2540,13 +2549,25 @@ const HOST_PATCHES = [
             ELSE IF ~ToBooleanValue(immediate) THEN Ok(list.s, Undefined)
             ELSE IF ~IsHostObject(list.s, immediate, N("Immediate")) THEN HostStop(N("clearImmediate"))
             ELSE Ok([list.s EXCEPT !.tasks = SelectSeq(@, LAMBDA task : task.this # immediate)], Undefined)
-    [] m = "clearTimeout" ->
+    [] m \\in {"clearTimeout", "clearInterval"} ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")
              timeout == Arg(Val(list), 1)
          IN IF IsAbrupt(list) THEN list
             ELSE IF ~ToBooleanValue(timeout) THEN Ok(list.s, Undefined)
-            ELSE IF ~IsHostObject(list.s, timeout, N("Timeout")) THEN HostStop(N("clearTimeout"))
-            ELSE Ok([list.s EXCEPT !.tasks = SelectSeq(@, LAMBDA task : task.this # timeout)], Undefined)
+            ELSE IF ~IsHostObject(list.s, timeout, N("Timeout")) THEN HostStop(IF m = "clearTimeout" THEN N("clearTimeout") ELSE N("clearInterval"))
+            ELSE Ok(ClearTimer(list.s, timeout), Undefined)
+    [] m = "setInterval" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
+         IF IsAbrupt(list) THEN list
+         ELSE IF ~IsCallable(list.s, Arg(Val(list), 1)) THEN HostStop(N("setInterval"))
+         ELSE LET kind == TimerKind(Arg(Val(list), 2))
+                  target == Alloc(list.s, MakeObject(Null, "ordinary", [hostName |-> N("Timeout")]))
+                  timeout == ProxyCreate(target.s, target.v, s.hostHandler)
+              IN Ok([timeout.s EXCEPT !.tasks = Append(@, [kind |-> kind, callback |-> Arg(Val(list), 1), this |-> Val(timeout),
+                                                            args |-> Rest(Val(list), 3), contextFrame |-> s.contextFrame, isRepeated |-> TRUE])],
+                    Val(timeout))
+    [] m = "stepInterval" ->
+         Assert(FALSE, "tla-ts can't run setInterval in a model yet, since other actions may run between its ticks")
     [] m = "replaceableGet" -> Ok(s, O(s, data).slots.value)
     [] m = "replaceableSet" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
