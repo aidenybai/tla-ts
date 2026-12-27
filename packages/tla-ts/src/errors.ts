@@ -180,12 +180,17 @@ export class TlaOutOfMemoryError extends TlaError {
 }
 
 export class TlaArrayLimitError extends TlaOutOfMemoryError {
+  readonly length: number;
+  readonly most: number;
+
   constructor(
-    readonly length: number,
-    readonly most: number,
+    length: number,
+    most: number,
     message?: "Java heap space" | "Requested array size exceeds VM limit",
   ) {
     super(message);
+    this.length = length;
+    this.most = most;
   }
 }
 
@@ -307,11 +312,11 @@ export class TlaHeadedError extends TlaEvaluationError {
 }
 
 export class TlaJavaLimitError extends TlaEvaluationError {
-  constructor(
-    message: string,
-    readonly limit: TlaArrayLimitError,
-  ) {
+  readonly limit: TlaArrayLimitError;
+
+  constructor(message: string, limit: TlaArrayLimitError) {
     super(message);
+    this.limit = limit;
   }
 }
 
