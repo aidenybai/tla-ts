@@ -1,5 +1,6 @@
 import {
   getChildren,
+  getReferencedName,
   type Bound,
   type Definition,
   type ExceptPathStep,
@@ -20,6 +21,7 @@ import {
   type LazyStoredCode,
   type StoredCodeView,
 } from "../lazy-body";
+import { SUSPENDING_STEPS } from "../js-tla-frames";
 import { DEFINITION_RESOLUTION, LOCAL_RESOLUTION } from "../resolve";
 import {
   applyFunction,
@@ -300,6 +302,7 @@ export interface NativePorts {
   bodyKeys: (string | null)[];
   declarations: Map<number, Fragment | null>;
   declarationKeys: Map<number, string | null>;
+  suspending: Map<string, boolean>;
   instantiations: (Fragment | null)[];
   instantiationKeys: (string | null)[];
   iterations: (Fragment | null)[];
@@ -453,6 +456,45 @@ const lookupCachedDispatch = (
   return map !== undefined && map.has(id) ? map.get(id) : undefined;
 };
 
+const SUSPENDING_KEYS = new Set(
+  [...SUSPENDING_STEPS, "YieldStarResumeThen"].map((step) => `${step}@ESRuntime`),
+);
+
+export const getLoopKey = (expression: Expression) => {
+  if (expression.kind !== "Record" || !expression.fields.some((field) => field.name === "labels"))
+    return undefined;
+  const id = expression.fields.find((field) => field.name === "id")?.value;
+  if (id?.kind === "Number") return `Loop${id.value}@ProgramCode`;
+  return id?.kind === "Identifier" ? id.name.replace(/^LoopId/, "Loop") : undefined;
+};
+
+export const isSuspendingKey = (natives: NativePorts, key: string): boolean => {
+  if (SUSPENDING_KEYS.has(key)) return true;
+  if (!key.endsWith("@ProgramCode")) return false;
+  const suspending = natives.suspending;
+  const known = suspending.get(key);
+  if (known !== undefined) return known;
+  const reached = new Set([key]);
+  const pending: Expression[] = [];
+  for (const reachedKey of reached) {
+    const definition = getTlaDefinition(natives.program, reachedKey);
+    if (definition?.kind === "Operator") pending.push(getFastDefinitionBody(natives, definition));
+    for (let expression = pending.pop(); expression !== undefined; expression = pending.pop()) {
+      const name = getReferencedName(expression) ?? getLoopKey(expression);
+      if (name !== undefined) {
+        if (SUSPENDING_KEYS.has(name) || suspending.get(name) === true) {
+          suspending.set(key, true);
+          return true;
+        }
+        if (name.endsWith("@ProgramCode") && !suspending.has(name)) reached.add(name);
+      }
+      for (const child of getChildren(expression)) pending.push(child);
+    }
+  }
+  for (const reachedKey of reached) suspending.set(reachedKey, false);
+  return false;
+};
+
 const getDispatched = (
   natives: NativePorts,
   table: (Fragment | null)[],
@@ -470,7 +512,9 @@ const getDispatched = (
     ensureDenseTable(keys, id);
     keys[id] = key;
   }
-  const fragment = key === null ? null : getFragment(natives, key, isLoop);
+  const canSuspend =
+    key !== null && !isLoop && isSuspendingKey(natives, key.replace(/^Code/, "AsyncBody"));
+  const fragment = key === null || canSuspend ? null : getFragment(natives, key, isLoop);
   ensureDenseTable(table, id);
   table[id] = fragment;
   return fragment;
