@@ -895,21 +895,22 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
         `const log = [];
         log.push(new Error("x") instanceof AbortSignal, {} instanceof AbortController, [] instanceof TextEncoder);
         log.push(Object.create(AbortSignal.prototype) instanceof AbortSignal);
-        log.push(AbortSignal[Symbol.hasInstance] === Function.prototype[Symbol.hasInstance]);`,
+        log.push(AbortSignal[Symbol.hasInstance] === Function.prototype[Symbol.hasInstance]);
+        log.push(new AbortController() instanceof AbortController);`,
         expected,
       ),
     });
 
     it("agrees with Node", async () => {
       expect(
-        (await checkModules(getInstances("false,false,false,true,true"))).message,
+        (await checkModules(getInstances("false,false,false,true,true,true"))).message,
       ).toBeUndefined();
     });
 
     it("rejects another result", async () => {
-      expect((await checkModules(getInstances("false,false,false,false,true"))).message).toContain(
-        THREW,
-      );
+      expect(
+        (await checkModules(getInstances("false,false,false,true,true,false"))).message,
+      ).toContain(THREW);
     });
 
     it("stops at the prototype of a host object", async () => {
@@ -4810,6 +4811,68 @@ const log = [await promisify(own.setTimeout)(1), await promisify(setTimeout)(1, 
     expect([result.node, result.message]).toEqual([0, undefined]);
   });
 
+  const CUSTOM = 'Symbol.for("nodejs.util.promisify.custom")';
+  it.each([
+    [
+      "through util.promisify.custom",
+      `import promises from "node:timers/promises";
+import { promisify } from "node:util";
+const key = promisify.custom;
+const symbols = Object.getOwnPropertySymbols(setTimeout);
+const { get, set, enumerable, configurable } = Object.getOwnPropertyDescriptor(setTimeout, key);
+const log = [setTimeout[key] === promises.setTimeout, setImmediate[key] === promises.setImmediate, promisify(setTimeout) === setTimeout[key]];
+log.push(typeof setTimeout[key], key in setTimeout, Object.hasOwn(setTimeout, key), Object.keys(setTimeout).length);
+log.push(symbols.length, symbols[0] === key, get.name, get.length, String(set), enumerable, configurable);`,
+      "true,true,true,function,true,true,0,1,true,get,0,undefined,true,false",
+    ],
+    [
+      "in a program that names the symbol only",
+      `const key = ${CUSTOM};
+const log = [typeof setTimeout[key], key in setTimeout, await setTimeout[key](1, "slept"), await setImmediate[key]("turned")];`,
+      "function,true,slept,turned",
+    ],
+    [
+      "in a program that never names the symbol",
+      `const copied = Object.getOwnPropertySymbols({ ...setTimeout });
+const log = [copied.length, copied[0] === ${CUSTOM.replace("nodejs.", 'nodejs." + "')}];`,
+      "1,true",
+    ],
+    [
+      "in a program that builds each name from strings",
+      `import util from "node:util";
+const timer = globalThis["set" + "Timeout"];
+const log = [Object.getOwnPropertySymbols(timer).length, await util["promi" + "sify"](timer)(1, "slept")];`,
+      "1,slept",
+    ],
+    [
+      "in an eval string",
+      `const log = [eval("typeof set" + "Timeout[${CUSTOM.replaceAll('"', "'")}]")];`,
+      "function",
+    ],
+    [
+      "through a promisify that another file exports",
+      `import promisify from "./promisify.cjs";
+const log = [await promisify(setTimeout)(1, "slept"), await promisify(setImmediate)("turned")];`,
+      "slept,turned",
+    ],
+  ])("gives a timer its promisified function %s", async (_name, program, expected) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "promisify.cjs": 'module.exports = require("util").promisify;',
+      "main.js": getMain(program, expected),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each([`${CUSTOM} in setImmediate`, "Object.getOwnPropertySymbols(setImmediate)"])(
+    "stops at %s",
+    async (use) => {
+      const result = await checkModules({ "main.js": `${use};` });
+      expect(result.message).toContain("tla-ts can't run the host's setImmediate");
+    },
+  );
+
   it("rejects another value of a promisified timer", async () => {
     const files = {
       "package.json": '{ "type": "module" }',
@@ -4982,14 +5045,9 @@ log.push(Buffer.concat(chunks).toString("hex"), stream.bytesWritten);`,
   });
 
   it.each([
-    ["two callbacks", 'zlib.gzip("a", () => {});\nzlib.gzip("b", () => {});'],
-    ["two streams", 'zlib.createGzip().end("a");\nzlib.createGzip().end("b");'],
-    ["an immediate", 'zlib.gzip("a", () => {});\nsetImmediate(() => {});'],
-    ["a timer", 'setTimeout(() => {}, 0);\nzlib.gzip("a", () => {});'],
-    ["a timer that fires later", 'setTimeout(() => {}, 1000);\nzlib.gzip("a", () => {});'],
     [
-      "a task that a callback adds",
-      'zlib.gzip("a", () => {\n  zlib.gzip("b", () => {});\n  setImmediate(() => {});\n});',
+      "the timer of AbortSignal.timeout",
+      'AbortSignal.timeout(10).addEventListener("abort", () => {});\nzlib.gzip("a", () => {});',
     ],
     [
       "a message",

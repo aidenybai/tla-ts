@@ -31,6 +31,7 @@ import {
   type Value,
 } from "../../src/values";
 import { DIST_CLI } from "./cli-harness";
+import { countStatesInNode } from "./node-paths";
 import { createStepEngineHarness, getCounts } from "./step-engine-harness";
 import type { EngineResult, Mode } from "./step-engine-harness";
 
@@ -7511,5 +7512,63 @@ export const isOne = () => isKept && kept[0] === "one" && site()[0] === "${text}
     const native = await checkModel(getSource("two"), "differential");
     expect(native.status).toBe("invariant-violation");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("two"), "off")));
+  });
+});
+
+describe("keeps the parts of its starting states that differ, as Node does", () => {
+  it.each([
+    {
+      title: "in one property",
+      choice: "let bag!: { first: 0 | 1 | 2; second: 0 | 1 };",
+      starts: [0, 1, 2].flatMap((first) =>
+        [0, 1].map((second) => `let bag = { first: ${first}, second: ${second} };`),
+      ),
+      source:
+        "const start = bag.first * 2 + bag.second;\nexport const swap = () => {\n  bag = { first: bag.second, second: bag.first === 0 ? 0 : 1 };\n};\n",
+      calls: ["swap()"],
+      read: "[start, bag]",
+    },
+    {
+      title: "in the number of objects that the module makes",
+      choice: "let count!: 0 | 1 | 2 | 3;",
+      starts: [0, 1, 2, 3].map((count) => `let count = ${count};`),
+      source:
+        "const cells = Array.from({ length: count }, (_value, index) => ({ index }));\nconst last = { cells, seen: new Set(cells) };\nexport const drop = () => {\n  const cell = cells.pop();\n  if (cell) last.seen.delete(cell);\n};\n",
+      calls: ["drop()"],
+      read: "[count, cells, last.seen.size]",
+    },
+    {
+      title: "in the object that a property, a closure and a weak map hold",
+      choice: "let isFirst!: boolean;",
+      starts: ["let isFirst = false;", "let isFirst = true;"],
+      source:
+        "const left = { size: 1 };\nconst right = { size: 1 };\nconst chosen = { held: isFirst ? left : right };\nconst sizes = new WeakMap([[isFirst ? right : left, 3]]);\nconst getOther = (() => {\n  const other = isFirst ? right : left;\n  return () => other;\n})();\nexport const change = () => {\n  chosen.held.size = (sizes.get(getOther()) ?? 9) - chosen.held.size;\n};\n",
+      calls: ["change()"],
+      read: "[isFirst, left, right, chosen, getOther()]",
+    },
+    {
+      title: "in whether the module writes to a global object",
+      choice: "let count!: 0 | 1 | 2;",
+      starts: [0, 1, 2].map((count) => `delete Math.held;\nlet count = ${count};`),
+      source:
+        "const shared = Math as { held?: { total: number } };\nif (count < 2) shared.held = { total: count };\nexport const add = () => {\n  shared.held = { total: ((shared.held?.total ?? 3) + 1) % 5 };\n};\n",
+      calls: ["add()"],
+      read: "[count, shared.held]",
+    },
+    {
+      title: "in the order of its properties, a hole and the kind of a key",
+      choice: "let kind!: 0 | 1 | 2 | 3;",
+      starts: [0, 1, 2, 3].map((kind) => `let kind = ${kind};`),
+      source:
+        'const entry: Record<string, unknown> = kind === 0 ? { a: 1, b: 2 } : { b: 2, a: 1 };\nconst list: unknown[] = kind === 2 ? [undefined] : Array(1);\nconst names = new Map<unknown, number>([[kind === 3 ? "1" : 1, 1]]);\nlet text = "";\nexport const read = (isLong: boolean) => {\n  text = isLong ? `${Object.keys(entry).join("")}${0 in list}${names.has("1")}` : "";\n};\n',
+      calls: ["read(true)", "read(false)"],
+      read: "[kind, text]",
+    },
+  ])("$title", async (example) => {
+    const expected = example.starts
+      .map((start) => countStatesInNode(`${start}\n${example.source}`, example.calls, example.read))
+      .reduce((total, count) => total + count, 0);
+    const result = await checkModel(`${example.choice}\n${example.source}`, "default");
+    expect([result.status, result.distinct], result.message).toEqual(["success", expected]);
   });
 });
