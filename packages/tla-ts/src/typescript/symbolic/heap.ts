@@ -892,7 +892,6 @@ export const createHeap = (
     return String(primitive);
   };
 
-  /** Joins the text of two values, which the program can't read when it depends on the state. */
   const joinTexts = (left: JsValue, right: JsValue): JsValue => {
     const parts = [left, right].map((value) => toPrimitive(value, "string"));
     const unread = parts.filter(

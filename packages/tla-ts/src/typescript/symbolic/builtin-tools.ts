@@ -170,7 +170,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
           const source = isStatic ? host : heap.toConcrete(receiver, what);
           if (source instanceof JsObject) throw heap.refuse(`${name} of an object`);
           if (resultType !== undefined && args.some(isUnknown)) {
-            args.forEach(heap.requireReadable);
+            for (const value of args) heap.requireReadable(value);
             return heap.createUnknown(resultType);
           }
           const inputs = args.map((value) =>

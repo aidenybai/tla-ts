@@ -253,7 +253,7 @@ const UNKNOWN_TEXT = "text ";
 export const createUnknownText = (id: number, terms: string) =>
   createUnknown(`${UNKNOWN_TEXT}${id} of ${terms}`, "string");
 
-export const isUnknownText = (value: Stored) =>
+export const isUnknownText = (value: Stored): value is Symbolic =>
   value instanceof Symbolic && value.value.text.includes(`${UNKNOWN}${UNKNOWN_TEXT}`);
 
 /** Whether two values are the same value, by the text of what depends on the state. */
