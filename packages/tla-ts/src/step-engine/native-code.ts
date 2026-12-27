@@ -304,6 +304,7 @@ export interface NativePorts {
   declarationKeys: Map<number, string | null>;
   suspending: Map<string, boolean>;
   getAsyncCode?: (key: string) => Fragment | null;
+  getSuspendingLoop?: (key: string) => Fragment | null;
   getAwaitResumption?: (
     func: NativeValue,
   ) => ((method: string, args: NativeValue[]) => undefined) | undefined;
@@ -523,7 +524,9 @@ const getDispatched = (
       ? null
       : canSuspend
         ? (natives.getAsyncCode?.(key) ?? null)
-        : getFragment(natives, key, isLoop);
+        : isLoop && isSuspendingKey(natives, key)
+          ? (natives.getSuspendingLoop?.(key) ?? null)
+          : getFragment(natives, key, isLoop);
   ensureDenseTable(table, id);
   table[id] = fragment;
   return fragment;
@@ -12052,6 +12055,15 @@ export const runLoop = (
         : toResult(fragRun(HELPERS, fragRefs, STATE, context, loopValue, value));
       if (result !== ABRUPT) return result;
       const completion = registers.nativeHeap.completion;
+      if (completion.type === "suspend") {
+        registers.nativeHeap.suspendedFrames.push(
+          createRecord([
+            ["step", "LoopFromThen"],
+            ["args", createTuple([loop, 0])],
+          ]),
+        );
+        return ABRUPT;
+      }
       if (completion.type !== "iterate") return ABRUPT;
       context = completion.ctx;
       value = completion.value;
