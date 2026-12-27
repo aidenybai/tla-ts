@@ -148,7 +148,7 @@ export interface CompiledSpec {
   createWorkerEmit?: (
     context: WorkerEmitContext,
   ) => (successor: Plain[], isUnchanged: boolean) => void;
-  createWorkerNext?: (context: WorkerEmitContext) => (state: Plain[]) => void;
+  createWorkerNext?: (context: WorkerEmitContext) => ((state: Plain[]) => void) | undefined;
   decode: (cursor: Cursor) => Plain[];
   writeKey: (state: Plain[], arena: Arena) => void;
   // The smallest image of a state, in the order TLC compares states in.

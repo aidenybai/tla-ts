@@ -12160,6 +12160,7 @@ const compileSpec = (
     stepPositions,
     liveChanges: liveChangeCodes,
     areWordsBooleans,
+    isWordSearch: isRuled,
     shapes: getRuleShapes(program.variableTypes, program.plains),
     functions: isInterpreted ? getPlainFunctions(program) : [],
     operators: program.operators,
