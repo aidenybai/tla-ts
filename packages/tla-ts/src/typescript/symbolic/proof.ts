@@ -426,11 +426,10 @@ const createExplorer = (entry: ts.SourceFile) => {
     const high = known.high === undefined ? undefined : known.high + sum.offset;
     if (!integer.difference) return { low, high };
     const sides = { left: integer.difference.left.text, right: integer.difference.right.text };
-    const [less, equal, more] = [
-      getOrderKey(sides),
-      getEqualityKey(sides),
-      getOrderKey({ left: sides.right, right: sides.left }),
-    ].map((key) => listOrders(made, sides).includes(key));
+    const orders = listOrders(made, sides);
+    const less = orders.includes(getOrderKey(sides));
+    const equal = orders.includes(getEqualityKey(sides));
+    const more = orders.includes(getOrderKey({ left: sides.right, right: sides.left }));
     return {
       low: getHigher(low, less ? undefined : equal ? 0n : 1n),
       high: getLower(high, more ? undefined : equal ? 0n : -1n),

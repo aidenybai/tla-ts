@@ -11,7 +11,7 @@ import {
 } from "./arithmetic";
 import type { Heap } from "./heap";
 import { getQuotientLimits, getResultLimits, isWithin } from "./limits";
-import { getIntegerTerm, Quotient, Symbolic, type JsValue, type Limits } from "./values";
+import { getIntegerTerm, isUnknown, Quotient, Symbolic, type JsValue, type Limits } from "./values";
 
 const LEAST_INT32 = -(2n ** 31n);
 const MOST_INT32 = 2n ** 31n - 1n;
@@ -109,7 +109,7 @@ export const createBoundedArithmetic = (heap: Heap) => {
     if (right instanceof Quotient) {
       return left instanceof Quotient ? undefined : relateQuotient(FLIPPED[relation], right, left);
     }
-    if (!(left instanceof Quotient) || typeof left.divisor !== "bigint") return undefined;
+    if (!(left instanceof Quotient) || !isNumber(left)) return undefined;
     return typeof right === "number" && Number.isInteger(right)
       ? getRelation(
           relation,
@@ -196,5 +196,6 @@ export const createBoundedArithmetic = (heap: Heap) => {
 };
 
 const isNumber = (value: JsValue): value is Symbolic | Quotient =>
-  (value instanceof Symbolic && value.type === "number") ||
-  (value instanceof Quotient && typeof value.divisor === "bigint");
+  !isUnknown(value) &&
+  ((value instanceof Symbolic && value.type === "number") ||
+    (value instanceof Quotient && typeof value.divisor === "bigint"));
