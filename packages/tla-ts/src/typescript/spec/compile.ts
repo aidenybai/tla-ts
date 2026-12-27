@@ -38,6 +38,7 @@ import {
 } from "./resolve";
 import {
   formatHostProcessDef,
+  type HostEnvironment,
   getHostProcessKeyFromHost,
   patchProgramHostProcess,
 } from "../host-env";
@@ -53,7 +54,13 @@ import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from
 import { getHostIntlDataSync } from "./host-intl-loader";
 import { defineHostTimeZone } from "./time-zone-code";
 import { TICK_BUILTINS, TICK_CONFIG, TICK_DEFINITIONS } from "./tick";
-import { TIMERS_BUILTINS, TIMERS_DEFINITIONS } from "./timers";
+import {
+  getTimerCustomDefinitions,
+  isTimerValueRead,
+  TIMER_CUSTOM_BUILTINS,
+  TIMERS_BUILTINS,
+  TIMERS_DEFINITIONS,
+} from "./timers";
 import type { Expression, SourceRange } from "../../ast";
 import { parenthesizedRanges } from "../../parser";
 import {
@@ -120,6 +127,7 @@ import {
 } from "./string-decoder-binding";
 import { STREAM_BUILTINS, STREAM_DEFINITIONS } from "./stream";
 import { ZLIB_BUILTINS, ZLIB_CONFIG, ZLIB_DEFINITIONS } from "./zlib";
+import { getOrderDefinitions, getOrderedSteps, ORDER_VIEW } from "./zlib-order";
 import { UTIL_BINDINGS, UTIL_BINDING_PRIMORDIALS } from "./util-binding";
 import {
   type EvalKey,
@@ -135,6 +143,7 @@ import {
   type LearnedSource,
 } from "./eval-code";
 import { getConstantString, isNamingGlobal, isReadingAnyGlobal } from "./global-object";
+import { getEnvironmentReads } from "./environment-reads";
 import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
 import { suspendDefinitions } from "./suspend";
 import { getLeastLengths, isStoredNumbers } from "./least-length";
@@ -3287,9 +3296,9 @@ const getBuiltinModuleIds = (sourceFile: ts.SourceFile) => {
       isIdentifier(node) &&
       node.text === "promisify" &&
       isNamingTimer &&
-      !ids.includes("node:timers")
+      !ids.includes("node:timers/promises")
     ) {
-      ids.push("node:timers");
+      ids.push("node:timers/promises");
     }
     forEachChild(node, visit);
   };
@@ -3888,7 +3897,6 @@ const GLOBAL_MODULES = new Map([
 ]);
 
 const EVENT_TARGET_ID = "tla-ts:event_target";
-const TIMERS_ID = "tla-ts:timers";
 
 const EVENTS_INTERNALS = `  "internal/util": {
     kEmptyObject: Object.freeze({ __proto__: null }),
@@ -4791,12 +4799,6 @@ const bindings = {
   },
 };
 const internalBinding = (name) => bindings[name];
-const getPromisified = (original) => {
-  const timers = process.getBuiltinModule(${JSON.stringify(TIMERS_ID)});
-  return timers !== undefined && (original === timers.setTimeout || original === timers.setImmediate)
-    ? timers.promises[original.name]
-    : original[Symbol.for("nodejs.util.promisify.custom")];
-};
 const utilProcess = {
   versions: { openssl: true, amaro: true },
   platform: "${process.platform}",
@@ -4811,7 +4813,7 @@ const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name
 ${sources
   .map(
     (entry) => `internal["${entry.id}"] = ((module, internalBinding, process) => {
-${entry.source.replace(/\brequire\(/g, "requireInternal(").replaceAll("original[kCustomPromisifiedSymbol]", "getPromisified(original)")}
+${entry.source.replace(/\brequire\(/g, "requireInternal(")}
 return module.exports;
 })({ exports: {} }, internalBinding, utilProcess);
 `,
@@ -4972,6 +4974,7 @@ return exports;
 const STREAM_MODULE = "node:stream:commonjs";
 const ZLIB_MODULE = "node:zlib:commonjs";
 const TIMERS_MODULE = "node:timers:commonjs";
+const TIMERS_PROMISES_MODULE = "node:timers/promises:commonjs";
 
 const STREAM_SOURCES = [
   "internal/fixed_queue",
@@ -5261,7 +5264,12 @@ const getTextFacade = (id: "crypto" | "zlib") => (system: ProgramSystem) => {
         names: Object.keys(Object(process.getBuiltinModule(`node:${id}`))),
         isComplete: true,
         text: `${text}function readStream() { return ${system.readLibraries?.has("stream") ? 'require("node:stream")' : "getUnreadStream()"}; }
-`,
+${
+  id === "zlib"
+    ? `function readBrotliDecoder() { ${system.readLibraries?.get("brotliDecoder") ?? 'return function () { unmodeled("Brotli decoder"); };'} }
+`
+    : ""
+}`,
       };
 };
 
@@ -5770,6 +5778,12 @@ const loadFiles = (
   const getRealPath = (path: string) => system.realpath(system.resolvePath(path));
   const entry = system.fileExists(fileName) ? getRealPath(fileName) : fileName;
   const numbers = new Map([[entry, 1]]);
+  if (
+    system.readLibraries?.has("timers") &&
+    getLibrary(TIMERS_PROMISES_MODULE, system) !== undefined
+  ) {
+    numbers.set(TIMERS_PROMISES_MODULE, 2);
+  }
   const files: ProgramFile[] = [];
   const esmImported = new Set<string>([entry]);
   const cjsTexts = new Map<string, string>();
@@ -6599,9 +6613,6 @@ const getHostBuiltinModule = (
     ...(numbers.has(getBuiltinModuleFile("node:events")) && !ids.has(EVENT_TARGET_ID)
       ? [`id = ${getUnitsOf(EVENT_TARGET_ID)} -> ${numbers.get(EVENT_TARGET_MODULE) ?? 0}`]
       : []),
-    ...(numbers.has(getBuiltinModuleFile("node:util"))
-      ? [`id = ${getUnitsOf(TIMERS_ID)} -> ${numbers.get(TIMERS_MODULE) ?? 0}`]
-      : []),
   ];
   return cases.length === 0
     ? "HostBuiltinModule(id) == -2"
@@ -6632,8 +6643,18 @@ const hasProcessWordInFiles = (files: readonly ProgramFile[]) =>
 const getHostProcessKey = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) =>
   getHostProcessKeyFromHost(hasProcessWordInFiles(files) ? system.getProcess() : undefined, entry);
 
-const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) =>
-  formatHostProcessDef(hasProcessWordInFiles(files) ? system.getProcess() : undefined, entry);
+const getHostProcess = (
+  files: readonly ProgramFile[],
+  entry: string,
+  system: ProgramSystem,
+  environment: HostEnvironment,
+) =>
+  formatHostProcessDef(
+    hasProcessWordInFiles(files) ? system.getProcess() : undefined,
+    entry,
+    "HostProcess",
+    environment,
+  );
 
 const getHostNavigator = (words: ReadonlySet<string>, system: ProgramSystem) => {
   const host = words.has("navigator") ? system.getNavigator() : undefined;
@@ -6853,23 +6874,36 @@ interface SourceOptions {
   releaseParsedFiles?: () => void;
   learned?: readonly LearnedSource[];
   learnedHost?: readonly Value[];
+  /** Whether the run can compile again with the variables that a program reads by names it computes. */
+  isEnvironmentLearned?: boolean;
 }
 
 const MOST_LEARNED_HOST_KEYS = 20_000;
 
 const isHostKey = (key: Value) => {
   const kind = getSequenceElements(key)?.[0];
-  return kind === "intl" || kind === "locale";
+  return kind === "intl" || kind === "locale" || kind === "env" || kind === "envNames";
 };
 
-const getLearnedHostKeys = (keys: readonly Value[], kind: "intl" | "locale") =>
+const getLearnedHostKeys = (keys: readonly Value[], kind: "intl" | "locale" | "env" | "envNames") =>
   keys.flatMap((key) => {
     const elements = getSequenceElements(key);
     return elements?.[0] === kind ? [elements[1]] : [];
   });
 
-const getHostAnswer = (key: Value, realm: HostRealm) => {
+const getHostAnswer = (key: Value, realm: HostRealm, system: ProgramSystem) => {
   const elements = getSequenceElements(key);
+  const environment = system.getProcess()?.env ?? [];
+  if (elements?.[0] === "envNames") {
+    return `[found |-> "envNames", names |-> <<${environment.map((pair) => printCode(codeUnits(pair[0]))).join(", ")}>>]`;
+  }
+  if (elements?.[0] === "env") {
+    const name = getUnitsText(elements[1]);
+    const pair = environment.find((item) => item[0] === name);
+    return pair === undefined
+      ? `[found |-> "env", isSet |-> FALSE]`
+      : `[found |-> "env", isSet |-> TRUE, value |-> ${printCode(codeUnits(pair[1]))}]`;
+  }
   return elements?.[0] === "intl"
     ? getIntlAnswer(elements[1], realm.timeZone)
     : elements?.[0] === "locale"
@@ -6919,6 +6953,7 @@ const computeProgramImageKey = (
   mostCharacters: number,
   runtime: JsTlaRuntime,
   system: ProgramSystem,
+  isEnvironmentLearned: boolean,
 ): string => {
   const parts: string[] = [
     "prog",
@@ -6927,6 +6962,7 @@ const computeProgramImageKey = (
     system.resolvePath(fileName),
     isModule ? "1" : "0",
     isRunningAgents ? "1" : "0",
+    isEnvironmentLearned ? "1" : "0",
     String(mostCharacters),
     configText,
     stepsText,
@@ -7039,6 +7075,7 @@ export const compileToJsTla = (
     (learnedSource) =>
       learnedSource.kind !== "names" &&
       learnedSource.kind !== "clock" &&
+      learnedSource.kind !== "environment" &&
       learnedSource.kind !== "library",
   );
   const isClockCompared = learned.some((learnedSource) => learnedSource.kind === "clock");
@@ -7047,6 +7084,11 @@ export const compileToJsTla = (
   const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
   const learnedHost = (options.learnedHost ?? []).slice(0, MOST_LEARNED_HOST_KEYS);
   const isHostLearned = (options.learnedHost ?? []).length >= MOST_LEARNED_HOST_KEYS;
+  const isEnvironmentLearned =
+    options.isEnvironmentLearned === true &&
+    runtime.realm.getLocale !== undefined &&
+    !isHostLearned &&
+    !learned.some((learnedSource) => learnedSource.kind === "environment");
   const learnedHostTexts = new Set(options.learnedHost?.map((key) => formatValue(key)));
   const heapMb = getHeapLimitMb();
   const mostCharacters =
@@ -7132,6 +7174,7 @@ export const compileToJsTla = (
           mostCharacters,
           runtime,
           system,
+          isEnvironmentLearned,
         );
         const found = loadCompiledProgramImage(programImageKey);
         if (found !== undefined) {
@@ -7279,6 +7322,7 @@ export const compileToJsTla = (
           isModule,
           model,
           system,
+          isEnvironmentLearned: options.isEnvironmentLearned,
           learned: [
             ...learned,
             ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),
@@ -7298,7 +7342,7 @@ export const compileToJsTla = (
           : (key) =>
               learnedHostTexts.has(formatValue(key))
                 ? undefined
-                : getHostAnswer(key, runtime.realm),
+                : getHostAnswer(key, runtime.realm, system),
       entryCache: cachedEntryCache,
     };
   }
@@ -7308,6 +7352,22 @@ export const compileToJsTla = (
   const files = compiled.files;
   const fileIds = compiled.moduleKeys.map(getModuleId);
   const program = compiled.program;
+  const environmentReads = getEnvironmentReads(files, isHostProcess(files));
+  const isEnvironmentWhole =
+    hasProcessWordInFiles(files) && (!isEnvironmentLearned || environmentReads.isWhole);
+  const environment: HostEnvironment = {
+    names: [
+      ...new Set([
+        ...environmentReads.names,
+        ...getLearnedHostKeys(learnedHost, "env").map(getUnitsText),
+        ...(isEnvironmentWhole ? (system.getProcess()?.env ?? []).map((pair) => pair[0]) : []),
+      ]),
+    ],
+    isListed:
+      environmentReads.isListed ||
+      isEnvironmentWhole ||
+      learnedHost.some((key) => getSequenceElements(key)?.[0] === "envNames"),
+  };
   let hasMissingEntry = false;
   for (let i = 0; i < model.entries.length; i++) {
     if (!program.words.has(model.entries[i])) {
@@ -7352,8 +7412,18 @@ export const compileToJsTla = (
   const isTicking = isNamingNextTick(files);
   const isStreaming =
     system.readLibraries.has("stream") && files.some((file) => file.path === STREAM_MODULE);
-  const isCompressing = files.some((file) => file.path === ZLIB_MODULE) && isStreaming;
+  const isZlibLoaded = files.some((file) => file.path === ZLIB_MODULE);
+  const isCompressing = isZlibLoaded && isStreaming;
   const isLoadingTimers = files.some((file) => file.path === TIMERS_MODULE);
+  const hasTimerCustom =
+    isModule &&
+    (isLoadingTimers ||
+      isReadingAny ||
+      program.evals !== undefined ||
+      files.some(
+        (file) =>
+          !file.path.startsWith("node:") && isTimerValueRead(file.rawText ?? file.sourceFile.text),
+      ));
   const isQueuing =
     isTicking ||
     isModule ||
@@ -7426,8 +7496,11 @@ export const compileToJsTla = (
   const hostIndex = files.findIndex((file) => file.kind === "host");
   const hostFile = hostIndex === -1 ? 0 : fileIds[hostIndex];
   const wrapTicks = (text: string) => (isTicking ? `TickSetup(${text})` : text);
+  const wrapTimers = (text: string) => (isLoadingTimers ? `TimersSetup(${text})` : text);
   const wrapHost = (text: string) =>
-    isLoadingTimers ? `TimersSetup(${wrapTicks(text)})` : wrapTicks(text);
+    hasTimerCustom
+      ? `TimerCustomSetup(${wrapTimers(wrapTicks(text))})`
+      : wrapTimers(wrapTicks(text));
   const defineHost = files.reduce(
     (text, file, index) => {
       const globals = GLOBAL_MODULES.get(file.path);
@@ -7445,6 +7518,7 @@ export const compileToJsTla = (
     hostFile === 0
       ? defineHost
       : `LET g == ${defineHost} IN IF IsAbrupt(g) THEN g ELSE SetupHostImport(g.s, ${hostFile})`;
+  const runTasks = isCompressing ? "OrderRunTasks" : "RunTasks";
   const isRunningPromiseJobsFirst = isTicking && !isLinkedSyncEntry(fileName, system);
   const runJobs =
     "LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE";
@@ -7456,11 +7530,11 @@ export const compileToJsTla = (
     files[0].kind === "module"
       ? "RunProgram(s) == LET h == ProgramSetup(s) IN IF IsAbrupt(h) THEN h ELSE ProgramFinish(Program(h.s))"
       : isModule
-        ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${getEnd("RunTasks(u.s)")}`
+        ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${getEnd(`${runTasks}(u.s)`)}`
         : hostFile !== 0
-          ? `RunProgram(s) == LET h == SetupHostImport(s, ${hostFile}) IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
+          ? `RunProgram(s) == LET h == SetupHostImport(s, ${hostFile}) IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${runTasks}(u.s)`
           : isQueuing
-            ? `RunProgram(s) == LET p == Program(s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
+            ? `RunProgram(s) == LET p == Program(s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${runTasks}(u.s)`
             : "RunProgram(s) == Program(s)";
   const isHosted = !isModule && hostProperties.length > 0;
   const hostState = isReadingAny ? "OrderRealmKeys(host.s, 1)" : "host.s";
@@ -7616,7 +7690,12 @@ export const compileToJsTla = (
     {
       name: "HostProcess",
       arity: 1,
-      text: getHostProcess(files, system.getNativePath(system.resolvePath(fileName)), system),
+      text: getHostProcess(
+        files,
+        system.getNativePath(system.resolvePath(fileName)),
+        system,
+        environment,
+      ),
     },
     {
       name: "HostBuiltinModule",
@@ -7713,7 +7792,7 @@ export const compileToJsTla = (
           {
             name: "ProgramFinish",
             arity: 1,
-            text: `ProgramFinish(p) == IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE ${isTicking ? `LET q == IF ${isRunningPromiseJobsFirst ? "TRUE" : 'Slots(p.s, Val(p)).state = "pending"'} THEN TickRunPromiseJobs(p.s) ELSE Ok(p.s, Undefined) IN IF IsAbrupt(q) THEN q ELSE LET j == RunJobs(q.s)` : "LET j == RunJobs(p.s)"} IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`,
+            text: `ProgramFinish(p) == IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE ${isTicking ? `LET q == IF ${isRunningPromiseJobsFirst ? "TRUE" : 'Slots(p.s, Val(p)).state = "pending"'} THEN TickRunPromiseJobs(p.s) ELSE Ok(p.s, Undefined) IN IF IsAbrupt(q) THEN q ELSE LET j == RunJobs(q.s)` : "LET j == RunJobs(p.s)"} IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd(`${runTasks}(u.s)`)} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`,
           },
         ]
       : []),
@@ -7724,13 +7803,20 @@ export const compileToJsTla = (
       name: "SettleJobs",
       arity: 1,
       text: isQueuing
-        ? `SettleJobs(s) == UncaughtThen(${runJobs.replaceAll("p.s", "s")} RunTasks(u.s))`
+        ? `SettleJobs(s) == UncaughtThen(${runJobs.replaceAll("p.s", "s")} ${runTasks}(u.s))`
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
     ...(isTicking ? TICK_DEFINITIONS : []),
     ...(isStreaming ? STREAM_DEFINITIONS : []),
-    ...(isCompressing ? ZLIB_DEFINITIONS : []),
+    ...(isCompressing
+      ? [...ZLIB_DEFINITIONS, ...getOrderDefinitions(getTrackedEnv("UV_THREADPOOL_SIZE"))]
+      : []),
     ...(isLoadingTimers ? TIMERS_DEFINITIONS : []),
+    ...(hasTimerCustom
+      ? getTimerCustomDefinitions(
+          fileIds[files.findIndex((file) => file.path === TIMERS_PROMISES_MODULE)] ?? 0,
+        )
+      : []),
     ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learnedCode)),
     ...(isRunningAgents ? getAgentDefinitions(program.agents, learnedCode) : []),
@@ -7746,6 +7832,7 @@ export const compileToJsTla = (
           ...(isCompressing ? [ZLIB_BUILTINS] : []),
           ...(isStreaming ? [STREAM_BUILTINS] : []),
           ...(isLoadingTimers ? [TIMERS_BUILTINS] : []),
+          ...(hasTimerCustom ? [TIMER_CUSTOM_BUILTINS] : []),
           ...(isTicking ? [TICK_BUILTINS] : []),
         ],
         isClockCompared ? CLOCK_BUILTINS : new Map(),
@@ -7972,16 +8059,17 @@ export const compileToJsTla = (
       throw getTooLong(String(length), definitionFiles, definitions, sizes);
     }
   }
-  const steps =
+  const givenSteps =
     precomputedSteps ??
     (isRunningAgents
       ? model.agentSteps
       : typeof model.steps === "string"
         ? model.steps
         : model.steps(files, fileIds));
-  if (steps === undefined) {
+  if (givenSteps === undefined) {
     throw new TlaTypeScriptError("tla-ts can't run test262's agents without their steps");
   }
+  const steps = isZlibLoaded ? getOrderedSteps(givenSteps, isCompressing) : givenSteps;
   const textCount = store.texts.length;
   const seenDefBits = new Uint32Array((textCount + 31) >>> 5);
   let runtimeNameBits: Uint32Array | undefined;
@@ -8530,6 +8618,7 @@ export const compileToJsTla = (
       .map((name) => `CONSTANT ${name} <- Checked${name}`),
     ...(isTicking ? [TICK_CONFIG] : []),
     ...(isCompressing ? [ZLIB_CONFIG] : []),
+    ...(steps.includes(`\n${ORDER_VIEW} == `) ? [`VIEW ${ORDER_VIEW}`] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
     ...(program.evals === undefined
       ? []
@@ -8540,7 +8629,12 @@ export const compileToJsTla = (
     "",
   ].join("\n");
   let missEntryCache: JsTlaEntryCacheInfo | undefined;
-  if (programImageKey !== undefined && code.programCode.layout !== undefined) {
+  const isReadingEnvironment = environment.isListed || environment.names.length > 0;
+  if (
+    programImageKey !== undefined &&
+    !isReadingEnvironment &&
+    code.programCode.layout !== undefined
+  ) {
     const savedEnvReads = [...recordedEnvReads.entries()];
     const stringModule = code.laidOut.stringModule;
     let stringModuleBytes: Uint8Array | undefined;
@@ -8632,6 +8726,7 @@ export const compileToJsTla = (
         isModule,
         model,
         system,
+        isEnvironmentLearned: options.isEnvironmentLearned,
         learned: [
           ...learned,
           ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),
@@ -8649,7 +8744,9 @@ export const compileToJsTla = (
       runtime.realm.getLocale === undefined || isHostLearned
         ? undefined
         : (key) =>
-            learnedHostTexts.has(formatValue(key)) ? undefined : getHostAnswer(key, runtime.realm),
+            learnedHostTexts.has(formatValue(key))
+              ? undefined
+              : getHostAnswer(key, runtime.realm, system),
     entryCache: missEntryCache,
   };
 };
