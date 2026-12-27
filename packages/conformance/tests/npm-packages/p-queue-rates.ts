@@ -31,6 +31,7 @@ const predictStarts = (arrivals: readonly number[]) => {
 };
 
 export const run = async (gap: 0 | 30 | 90) => {
+  if (starts !== "") return;
   const queue = new PQueue({ intervalCap: cap, interval: INTERVAL, strict: isStrict });
   const times: number[] = [];
   const add = () => void queue.add(() => times.push(getElapsed()));
@@ -132,6 +133,7 @@ const checkQueueClass = async () => {
 };
 
 export const readFeatures = async () => {
+  if (starts !== "") return;
   isFeatureRight =
     (await getStarts(false)) === "0,100,200" &&
     (await getStarts(true)) === "0,200,400" &&
