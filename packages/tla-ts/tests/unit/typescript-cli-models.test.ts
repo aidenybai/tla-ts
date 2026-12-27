@@ -80,6 +80,117 @@ registerHooks({
     });
   });
 
+  describe("goes on after a file that runs out of the heap in a run of several files", () => {
+    const LARGE = 80_000;
+    const HEAP_STOP =
+      /^TlaHeapLimitError: tla-ts can't check this program within Node's default heap of \d+ MB\n$/;
+    const FILES = {
+      "small.ts": "export const half = (value: 0 | 2): number => value / 2;\n",
+      "large.mjs": `const values = Array.from({ length: ${LARGE} }, (_value, index) => ({ index }));\nif (values.length !== ${LARGE}) throw new RangeError("length");\n`,
+      "fill.ts": `export const fill = (size: 1 | ${LARGE}): number => {\n  const rows: { index: number }[] = [];\n  for (let index = 0; index < size; index += 1) rows.push({ index });\n  return rows.length;\n};\nexport const double = (value: 0 | 1): number => value * 2;\n`,
+      "bad.ts":
+        "let count = 0;\nexport const add = () => { if (count < 3) count++; };\nexport const isSmall = () => count < 2;\n",
+    };
+    const runFiles = (names: string[], flags: string[] = []) => {
+      const directory = copyFixtures("passing");
+      for (const [name, text] of Object.entries(FILES)) writeFileSync(join(directory, name), text);
+      return spawnSync(
+        process.execPath,
+        ["--max-old-space-size=100", ...flags, DIST_CLI, "-noGenerateSpecTE", ...names],
+        { cwd: directory, encoding: "utf8" },
+      );
+    };
+    const getHeadings = (stdout: string) =>
+      stdout.match(/^(Checking |tla-ts calls no |Model checking completed|Error: Inv).*$/gm);
+
+    it("agrees with Node on what the files do", () => {
+      const directory = copyFixtures("passing");
+      for (const [name, text] of Object.entries(FILES)) writeFileSync(join(directory, name), text);
+      const program = `await import("./large.mjs"); const { fill, double } = await import("./fill.ts"); const { add, isSmall } = await import("./bad.ts"); add(); add(); console.log(fill(1), fill(${LARGE}), double(1), isSmall());`;
+      const node = spawnSync(process.execPath, ["--input-type=module", "-e", program], {
+        cwd: directory,
+        encoding: "utf8",
+      });
+      expect(node.stdout).toBe(`1 ${LARGE} 2 false\n`);
+    });
+
+    it("checks the later files after it stops at one", () => {
+      const result = runFiles(["small.ts", "large.mjs", "bad.ts"]);
+      expect(getHeadings(result.stdout)).toEqual([
+        "Checking small.ts",
+        "Model checking completed. No error has been found.",
+        "Checking large.mjs",
+        "Checking bad.ts",
+        "Error: Invariant isSmall is violated.",
+      ]);
+      expect(result.stderr).toMatch(HEAP_STOP);
+      expect(result.status).toBe(255);
+    });
+
+    it("exits with the code of the first file that fails", () => {
+      const result = runFiles(["bad.ts", "large.mjs", "small.ts"]);
+      expect(getHeadings(result.stdout)).toEqual([
+        "Checking bad.ts",
+        "Error: Invariant isSmall is violated.",
+        "Checking large.mjs",
+        "Checking small.ts",
+        "Model checking completed. No error has been found.",
+      ]);
+      expect(result.stderr).toMatch(HEAP_STOP);
+      expect(result.status).toBe(12);
+    });
+
+    it.each([
+      ["first", ["fill.ts", "small.ts"]],
+      ["last", ["small.ts", "fill.ts"]],
+    ])("leaves out only the function that fills the heap in the %s file", (_place, names) => {
+      const result = runFiles(names);
+      expect(getHeadings(result.stdout)).toEqual(
+        names.flatMap((name) => [
+          `Checking ${name}`,
+          ...(name === "fill.ts"
+            ? [
+                expect.stringMatching(
+                  /^tla-ts calls no fill: its check ran out of Node's default heap/,
+                ),
+              ]
+            : []),
+          "Model checking completed. No error has been found.",
+        ]),
+      );
+      expect(result.stdout).toContain("tla-ts checks 1 of the 2 functions that fill.ts exports");
+      expect(getExit(result)).toEqual([0, ""]);
+    });
+
+    it("checks a file again in a new heap when the earlier files' heap was full", () => {
+      const fillOnce = `import fs from "node:fs";
+import { isMainThread } from "node:worker_threads";
+const read = fs.readFileSync;
+if (!isMainThread) {
+  fs.readFileSync = (path, ...rest) => {
+    if (String(path).endsWith("bad.ts") && !fs.existsSync("filled")) {
+      fs.writeFileSync("filled", "");
+      const rows = [];
+      for (let index = 0; ; index += 1) rows.push({ index });
+    }
+    return read(path, ...rest);
+  };
+}
+`;
+      const result = runFiles(
+        ["small.ts", "bad.ts"],
+        [`--import=data:text/javascript,${encodeURIComponent(fillOnce)}`],
+      );
+      expect(getHeadings(result.stdout)).toEqual([
+        "Checking small.ts",
+        "Model checking completed. No error has been found.",
+        "Checking bad.ts",
+        "Error: Invariant isSmall is violated.",
+      ]);
+      expect(getExit(result)).toEqual([12, ""]);
+    });
+  });
+
   describe("keeps checking a shared run's files after a check aborts Node on the heap", () => {
     const GROWS_SET =
       'import { isMainThread } from "node:worker_threads";\nimport fs from "node:fs";\nconst read = fs.readFileSync;\nif (!isMainThread) {\n  fs.readFileSync = (path, ...rest) => {\n    if (String(path).endsWith("grows.mjs")) {\n      const grown = new Set();\n      for (let index = 0; ; index += 1) grown.add({ index });\n    }\n    return read(path, ...rest);\n  };\n}\n';
@@ -949,6 +1060,60 @@ ${Array.from(
       );
       expect(node.stderr).toContain("Error: open");
       const result = runCli(directory, ["-strictThrows", "pair.ts"]);
+      expect(result.status).not.toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain('"open throws: open"');
+    });
+  });
+
+  it("names the type that holds itself in each function that takes it", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "chain.ts"),
+      `interface Shelf<T> {\n  readonly chain: Chain | null;\n}\ninterface Slot<T> {\n  readonly item?: T;\n}\ninterface Chain {\n  readonly shelf: Shelf<Slot<0>>;\n}\nexport class Pair {\n  readonly left: Shelf<boolean>;\n  readonly right: Shelf<0>;\n  constructor(left: Shelf<boolean>, right: Shelf<0>) {\n    this.left = left;\n    this.right = right;\n  }\n}\nexport const isPair = (pair: Pair) => pair !== null;\nexport const isChain = (chain: Chain | null) => chain === null;\nexport const isSlot = (slot: Slot<Chain>) => slot !== null;\n`,
+    );
+    const result = runCli(directory, ["chain.ts"]);
+    for (const note of [
+      "tla-ts calls no isPair: its parameter pair is an instance of a class, whose values tla-ts can't list",
+      "tla-ts calls no isChain: its parameter chain takes values it can't list: Chain | null holds itself, so it has no end",
+      "tla-ts calls no isSlot: its parameter slot takes values it can't list: Chain holds itself, so it has no end",
+    ]) {
+      expect(result.stdout).toContain(note);
+    }
+  });
+
+  describe("constructs a class that it couldn't construct inside its own construction", () => {
+    const getModel = (last: number) =>
+      `interface Shelf {\n  readonly box: Box<0 | 1> | null;\n}\nexport class Box<T> {\n  readonly shelf: Shelf;\n  readonly item: T;\n  constructor(shelf: Shelf, item: T) {\n    this.shelf = shelf;\n    this.item = item;\n  }\n}\nexport const make = (item: 0 | 1): Box<0 | 1> => new Box({ box: null }, item);\nexport const unpack = (box: Box<Box<0 | 1>>) => box.item.item;\nexport const open = (shelf: Shelf) => {\n  if (shelf.box?.item === ${last}) throw new Error("open");\n  return shelf.box === null;\n};\n`;
+    const NOTES = [
+      "tla-ts calls no unpack: its parameter box is an instance of a class, whose values tla-ts can't list",
+      "tla-ts calls open with Box<0 | 1> := make(item)",
+    ];
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "shelf.ts"), getModel(3));
+      expect(runNode(directory, "shelf.ts").status).toBe(0);
+      const result = runCli(directory, ["-strictThrows", "shelf.ts"]);
+      expect(result.status).toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "shelf.ts"), getModel(1));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { make, open } from "./shelf.ts"; open({ box: make(1) });',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stderr).toContain("Error: open");
+      const result = runCli(directory, ["-strictThrows", "shelf.ts"]);
       expect(result.status).not.toBe(0);
       for (const note of NOTES) expect(result.stdout).toContain(note);
       expect(result.stdout).toContain('"open throws: open"');

@@ -688,6 +688,22 @@ Show == PrintT("openReadable throws: example") /\\ PrintT([function |-> "openRea
       expect(result.status).toBe(10);
     });
 
+    it.each([[[]], [["-workers", "2"]], [["-simulate", "num=1"]], [["-dfid", "3"]]])(
+      "stops the check with %j where a step runs it",
+      (flags: string[]) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "step.ts"),
+          "let count = 0;\nexport const fill = () => {\n  const out: object[] = [];\n  while (count === 1) out.push({});\n  count++;\n};\nexport const isSmall = () => count < 2;\n",
+        );
+        const result = runCli(directory, [...flags, "step.ts"]);
+        expect(result.stderr).toContain(
+          "TlaEndlessLoopError: tla-ts can't finish a call: the loop on line 4 of step.ts repeats the same turn and only adds to an array",
+        );
+        expect(result.status).toBe(255);
+      },
+    );
+
     describe("in a run of several files", () => {
       const REPEAT = `export const repeat = (value: 0 | 1): number[] => {
   const out: number[] = [];
