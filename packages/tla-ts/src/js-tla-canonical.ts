@@ -43,6 +43,7 @@ import {
   isFunctionValue,
   isModelValue as isTlaModelValue,
   isSameFingerprintValue,
+  isSameForm,
   isSetValue,
   isUnfingerprintableHash,
   isWrittenSlot,
@@ -770,6 +771,20 @@ const keepSlots = (slots: Slots, page: CanonicalPage, first: number, end: number
     slots.plans[slot] = page.plans[slot];
   }
   slots.count = end;
+};
+
+const shareSources = (slots: Slots, earlier: Value[]) => {
+  let isEveryShared = slots.count === earlier.length;
+  for (let slot = 0; slot < Math.min(slots.count, earlier.length); slot++) {
+    const source = slots.sources[slot];
+    if (!isSameForm(source, earlier[slot])) {
+      isEveryShared = false;
+      continue;
+    }
+    if (slots.records[slot] === source) slots.records[slot] = earlier[slot];
+    slots.sources[slot] = earlier[slot];
+  }
+  return isEveryShared;
 };
 
 const WEAK_CLASSES = new Set(["weakMap", "weakSet", "weakRef", "mapIterator", "setIterator"]);
@@ -2555,6 +2570,57 @@ const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: numb
   return isSameFingerprintValue(record, existing ?? getPageRecord(page, slot));
 };
 
+type RefsReader = (record: Value, refs: number[]) => void;
+
+const refreshWrittenSlots = (page: CanonicalPage, getRefs: RefsReader) => {
+  const locations = page.locations.slice();
+  const plans = page.plans.slice();
+  const sources = page.sources.slice();
+  const hashes = page.hashes.slice();
+  const fingerprints = page.fingerprints.slice();
+  for (let slot = 0; slot < page.records.length; slot++) {
+    if (!isWrittenSlot(page, slot)) continue;
+    const record = getPageRecord(page, slot);
+    const refs: number[] = [];
+    getRefs(record, refs);
+    if (!areSameEdges(refs, getSlotEdges(page, slot))) return undefined;
+    const hash = ensureValueHashAndFingerprint(record);
+    locations[slot] = undefined;
+    plans[slot] = undefined;
+    sources[slot] = record;
+    hashes[slot] = hash;
+    fingerprints[slot] = getFingerprintOf(record, hash);
+  }
+  const refreshed = new CanonicalPage(
+    page.edges,
+    locations,
+    plans,
+    sources,
+    page.records,
+    hashes,
+    fingerprints,
+    0,
+    page.makeRecord,
+    undefined,
+  );
+  refreshed.hash = getPageHash(refreshed);
+  return refreshed;
+};
+
+const refreshHeap = (heap: Value, getRefs: RefsReader) => {
+  const pages = getList(get(heap, FIELDS.pages));
+  let refreshed: Value[] | undefined;
+  for (let position = 0; position < pages.length; position++) {
+    const page = pages[position];
+    if (!isCanonicalPage(page) || page.writtenSlots === undefined) continue;
+    const made = refreshWrittenSlots(page, getRefs);
+    if (made === undefined) return undefined;
+    refreshed ??= pages.slice();
+    refreshed[position] = made;
+  }
+  return refreshed === undefined ? heap : createHeap(heap, getNumber(heap, FIELDS.size), refreshed);
+};
+
 export const createCanonicalOut = (
   numbers: Int32Array,
   weakMaps: Int32Array,
@@ -2890,6 +2956,7 @@ const canonicalStateOf = (
   files: Value,
   isIncremental: boolean,
   context: Context | undefined,
+  earlier: Value | undefined,
 ): Value => {
   const isEmptyList = (field: Field) => getList(get(state, field)).length === 0;
   if (
@@ -3049,10 +3116,27 @@ const canonicalStateOf = (
     if (!isIncremental) return undefined;
     const out = get(state, FIELDS.out);
     const fromLog = out instanceof CanonicalOut ? out.log : undefined;
-    const from = fromLog?.state;
-    if (fromLog === undefined || from === undefined)
+    const start = fromLog?.state;
+    if (fromLog === undefined || start === undefined)
       return noteFallback("the start has no walk log");
-    const fromObjs = get(from, FIELDS.objs);
+    const getObjectRefs: RefsReader = (record, refs) => objectRefs(record, realm, refs, rootPath);
+    const getEnvironmentRefs: RefsReader = (record, refs) =>
+      environmentRefs(record, realm, refs, rootPath);
+    const startObjs = get(start, FIELDS.objs);
+    const startEnvs = get(start, FIELDS.envs);
+    const fromObjs = refreshHeap(startObjs, getObjectRefs);
+    const fromEnvs = refreshHeap(startEnvs, getEnvironmentRefs);
+    if (fromObjs === undefined || fromEnvs === undefined) {
+      return noteFallback("a write after the start's canonical form moved an edge");
+    }
+    const from =
+      fromObjs === startObjs && fromEnvs === startEnvs
+        ? start
+        : exceptByFields(start, [
+            [FIELDS.objs, () => fromObjs],
+            [FIELDS.envs, () => fromEnvs],
+          ]);
+    fromLog.state = from;
     const fromFunction = toFiniteFunction(from);
     const stateFunction = toFiniteFunction(state);
     if (
@@ -3090,7 +3174,7 @@ const canonicalStateOf = (
       bound: number,
       sign: number,
       getRecord: (index: number) => Value,
-      getRefs: (record: Value, refs: number[]) => void,
+      getRefs: RefsReader,
     ) => {
       for (let position = 0; position < fromPages.length; position++) {
         const page = heapPages[position];
@@ -3154,14 +3238,14 @@ const canonicalStateOf = (
       return true;
     };
     const fromObjectPages = getList(get(fromObjs, FIELDS.pages));
-    const fromEnvironmentPages = getList(get(get(from, FIELDS.envs), FIELDS.pages));
+    const fromEnvironmentPages = getList(get(fromEnvs, FIELDS.pages));
     const isObjectsKept = findWritten(
       pages,
       fromObjectPages,
       realm.objects + fromLog.objectCount,
       1,
       getObject,
-      (record, refs) => objectRefs(record, realm, refs, rootPath),
+      getObjectRefs,
     );
     const isEnvironmentsKept =
       isObjectsKept &&
@@ -3171,7 +3255,7 @@ const canonicalStateOf = (
         realm.environments + fromLog.environmentCount,
         -1,
         getEnvironment,
-        (record, refs) => environmentRefs(record, realm, refs, rootPath),
+        getEnvironmentRefs,
       );
     if (!isEnvironmentsKept) return undefined;
     const fromObjectSize = getNumber(fromObjs, FIELDS.size);
@@ -3180,7 +3264,7 @@ const canonicalStateOf = (
       fromObjectPages,
       fromEnvironmentPages,
       fromObjectSize,
-      getNumber(get(from, FIELDS.envs), FIELDS.size),
+      getNumber(fromEnvs, FIELDS.size),
     );
     return replacements === undefined
       ? undefined
@@ -4401,6 +4485,7 @@ const canonicalStateOf = (
     pagesBefore: Value[],
     bound: number,
     touched: Uint8Array,
+    earlierPages: Value[] | undefined,
   ) => {
     const pageCount = Math.ceil(size / PAGE_SIZE);
     // eslint-disable-next-line unicorn/no-new-array
@@ -4622,8 +4707,19 @@ const canonicalStateOf = (
           if (slot >= 0 && slot < count) setSlotBit(pageScratch, WEAK_MAP_BITS, slot);
         }
       }
+      const edges = pageScratch.slice(0, offset);
+      const earlierPage = earlierPages?.[page];
+      if (
+        earlierPage !== undefined &&
+        isCanonicalPage(earlierPage) &&
+        shareSources(slots, earlierPage.sources) &&
+        areSameLocated(edges, earlierPage.edges)
+      ) {
+        result[page] = earlierPage;
+        continue;
+      }
       const made = new CanonicalPage(
-        pageScratch.slice(0, offset),
+        edges,
         locations,
         slots.plans,
         slots.sources,
@@ -4658,6 +4754,8 @@ const canonicalStateOf = (
       if (!isWeakUnmoved(getObject(number))) touchedObjectPages[(number - 1) >> PAGE_BITS] = 1;
     }
   }
+  const getEarlierPages = (heap: Field) =>
+    earlier === undefined ? undefined : getList(get(get(earlier, heap), FIELDS.pages));
   const madeObjectPages = renameHeap(
     objectWalk,
     objectSize,
@@ -4665,6 +4763,7 @@ const canonicalStateOf = (
     pages,
     reusedObjects,
     touchedObjectPages,
+    getEarlierPages(FIELDS.objs),
   );
   const madeEnvironmentPages = renameHeap(
     environmentWalk,
@@ -4673,6 +4772,7 @@ const canonicalStateOf = (
     environmentPages,
     reusedEnvironments,
     touchedEnvironmentPages,
+    getEarlierPages(FIELDS.envs),
   );
   renamingNode = 0;
   let isEveryModuleRefKept = true;
@@ -6020,7 +6120,9 @@ export const JS_TLA_CANONICAL_OPERATORS = [
     const state = getValue(args, 0, "CanonicalStateOf");
     const initial = getValue(args, 1, "CanonicalStateOf");
     const files = getValue(args, 2, "CanonicalStateOf");
-    const canonical = canonicalStateOf(state, initial, files, true, context);
+    const starts = getWalkLog(state) === undefined ? context?.environment.startStates : undefined;
+    const canonical = canonicalStateOf(state, initial, files, true, context, starts?.latest);
+    if (starts !== undefined) starts.latest = canonical;
     if (!canonicalCounts.isDifferential) return canonical;
     const total = canonicalCounts.reused + canonicalCounts.full;
     if (total % 100 === 0) {
@@ -6028,7 +6130,9 @@ export const JS_TLA_CANONICAL_OPERATORS = [
         `tla-ts step differential: ${canonicalCounts.reused} canonical forms reused the walk, ${canonicalCounts.full} walked in full${[...canonicalCounts.fallbacks].map((entry) => `; ${entry[1]} as ${entry[0]}`).join("")}\n`,
       );
     }
-    if (!areSameForms(canonical, canonicalStateOf(state, initial, files, false, context))) {
+    if (
+      !areSameForms(canonical, canonicalStateOf(state, initial, files, false, context, undefined))
+    ) {
       throw new TlaEvaluationError(
         "CanonicalStateOf's incremental form differs from its full form",
       );

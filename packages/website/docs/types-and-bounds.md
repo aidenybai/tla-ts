@@ -212,6 +212,16 @@ A run without `-checkTypes` makes this comparison only for a function that uses 
 tla-ts checks the declared return type of these functions only with -checkTypes: add, Store.read
 ```
 
+Where the return type names a type parameter, TLA-ts checks it for the type that it uses for that parameter. That is the parameter's constraint, or `number` for a parameter without one. The message says so:
+
+```text
+"cast returns an object, outside its declared return type T for T = number"
+```
+
+TLA-ts resolves a mapped type such as `Partial<T>` for the same type. As in TypeScript, `Partial<T>` is `number` where `T` is `number`. With `-checkTypes`, a function can be called with any type for `T`. That check allows a value where TLA-ts can't resolve the mapped type for every `T`.
+
+Where the parameter has no constraint and no value of that type is passed in, any returned value is allowed. A run with `-checkTypes` fails on such a mismatch, but only in an exported function that uses no state and isn't a class method.
+
 The note leaves out a function that returns `void` or `Promise<void>`, though it can still return a wrong value through `any`. `-checkTypes` checks it.
 
 For a function that returns a promise, `-checkTypes` checks the value that the promise settles to, whether or not the function is `async`. It doesn't check what a promise settles to in these places:

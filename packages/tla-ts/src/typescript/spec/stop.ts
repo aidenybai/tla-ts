@@ -30,6 +30,8 @@ export const UNNAMED_STOP = "tla-ts can't call a function that its script names 
 export const ENVIRONMENT_STOP =
   "tla-ts can't read this part of process.env without the learnKeys of the compiled spec";
 
+export const isEnvironmentStop = (message: string) => getAssertText(message) === ENVIRONMENT_STOP;
+
 interface LibraryStop {
   library: LearnedLibrary | undefined;
   firstMinor: number;
@@ -55,6 +57,11 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
       /^tla-ts can't run Node's stream(?:\/promises)?(?:\.\w+)?, which it doesn't model yet$/,
   },
   {
+    library: "timers",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run Node's timers\/promises, which it doesn't model yet$/,
+  },
+  {
     library: "crypto",
     firstMinor: 11,
     pattern:
@@ -66,6 +73,11 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
     pattern: /^tla-ts can't run Node's zlib(?:\.\w+)?, which it doesn't model yet$/,
   },
   {
+    library: "brotliDecoder",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run Node's Brotli decoder, which it doesn't model yet$/,
+  },
+  {
     library: undefined,
     firstMinor: 14,
     pattern: /^tla-ts can't run Node's zlib reset, which it doesn't model yet$/,
@@ -73,7 +85,7 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
 ];
 
 const UNPORTED_EXPORT =
-  /^tla-ts can't run Node's (?:util\.(?!(?:_extend|callbackify|deprecate|format|formatWithOptions|inherits|inspect|isArray|promisify|stripVTControlCharacters|toUSVString|types),)|zlib\.\w*(?:[bB]rotli|[zZ]std))/;
+  /^tla-ts can't run Node's (?:util\.(?!(?:_extend|callbackify|deprecate|format|formatWithOptions|inherits|inspect|isArray|promisify|stripVTControlCharacters|toUSVString|types),)|zlib\.\w*(?:[bB]rotliCompress|[zZ]std))/;
 
 const getLibraryStop = (text: string) => LIBRARY_STOPS.find((stop) => stop.pattern.test(text));
 
@@ -142,7 +154,9 @@ export const getGoalKey = async (goal: StopGoal) =>
         ? (await import("./crypto")).getCryptoText()
         : goal === "zlib"
           ? (await import("./zlib-facade")).getZlibText()
-          : "",
+          : goal === "brotliDecoder"
+            ? (await import("./brotli")).getBrotliDecoderText()
+            : "",
     ],
   ]);
 

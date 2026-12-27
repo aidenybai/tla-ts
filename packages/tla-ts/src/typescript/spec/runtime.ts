@@ -680,11 +680,13 @@ const DEFINITIONS = [
   `IsHostObject(s, v, name) ==
   /\\ IsObject(v) /\\ O(s, v).class = "proxy" /\\ IsObject(O(s, v).slots.target)
   /\\ O(s, O(s, v).slots.target).slots = [hostName |-> name]`,
-  `AbortControllerObject(s, instance, abort) ==
+  `AbortControllerObject(s, instance, prototype) ==
   LET signal == AbortSignalObject(s, False, Undefined)
       withSignal == CreateDataProperty(signal.s, instance, SV("signal"), Val(signal))
-      withAbort == CreateDataProperty(withSignal.s, instance, SV("abort"), abort)
-  IN StoppingProxy(withAbort.s, instance, N("AbortController"), <<[trap |-> SV("get"), method |-> "abortControllerGet"]>>)`,
+      withAbort == CreateDataProperty(withSignal.s, instance, SV("abort"), OwnDataValue(O(s, O(s, prototype).slots.target), SV("abort")))
+  IN StoppingProxy(withAbort.s, instance, N("AbortController"),
+                   <<[trap |-> SV("get"), method |-> "abortControllerGet"],
+                     [trap |-> SV("getPrototypeOf"), method |-> "hostGlobal", data |-> prototype]>>)`,
   `SignalMethods(s) ==
   IF HiddenGet(s, s.hostHandler, SV("signalMethods")) # Absent THEN s ELSE
   LET methods == OrdinaryObjectCreate(s, Null)
@@ -3032,8 +3034,7 @@ const HOST_PATCHES = [
             IN CASE name = N("TextEncoder") ->
                       StoppingProxy(encode.s, instance.v, name, <<[trap |-> SV("get"), method |-> "textEncoderGet", data |-> Val(encode)]>>)
                  [] name = N("AbortController") ->
-                      LET prototype == O(s, OwnDataValue(O(s, target), SV("prototype"))).slots.target
-                      IN AbortControllerObject(instance.s, instance.v, OwnDataValue(O(s, prototype), SV("abort")))
+                      AbortControllerObject(instance.s, instance.v, OwnDataValue(O(s, target), SV("prototype")))
                  [] OTHER -> ProxyCreate(instance.s, instance.v, s.hostHandler)
     [] m = "hostTrap" -> HostTargetStop(s, Arg(args, 1))
     [] m = "hostGet" ->

@@ -3354,7 +3354,7 @@ const planModel = (
       const strayed =
         returns === undefined
           ? ""
-          : `\n     ELSE IF r # {} THEN LET m == ${JSON.stringify(`${shownName} ${isAwaited ? "resolves to" : "returns"} `)} \\o ${calls}[CHOOSE v \\in r : TRUE].returned \\o ${JSON.stringify(`, outside its declared return type ${returns.written}`)}\n                         IN <<m, FALSE, <<>>, m>>`;
+          : `\n     ELSE IF r # {} THEN LET m == ${JSON.stringify(`${shownName} ${isAwaited ? "resolves to" : "returns"} `)} \\o ${calls}[CHOOSE v \\in r : TRUE].returned \\o ${JSON.stringify(`, outside its declared return type ${returns.written}`)}\n                         IN ${options.isTypeChecked === true ? `LET v == CHOOSE v \\in r : TRUE IN <<m, TRUE, ${shownArguments}, m>>` : "<<m, FALSE, <<>>, m>>"}`;
       const isSettled = today.unsettled.has(name);
       const settledText = `${isAwaited ? "AwaitedText" : "UnsettledText"}(${getBinding(name)})`;
       const settled = isSettled
@@ -4073,7 +4073,9 @@ const planModel = (
         : [],
     );
     const configLines = [
-      ...getModelConstants(compiled.config),
+      ...getModelConstants(compiled.config).filter(
+        (line) => !line.startsWith("VIEW ") || (config.view ?? generatedViewName) === undefined,
+      ),
       config.specification === undefined
         ? "INIT Init\nNEXT Next"
         : `SPECIFICATION ${config.specification}`,
