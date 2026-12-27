@@ -21,16 +21,20 @@ type ShopEvent = { type: "BUY" } | { type: "SELL" } | { type: "TURN" } | { type:
 
 const EVENTS = ["BUY", "SELL", "REFUSED"] as const;
 
+interface ShopTypes {
+  context: Context;
+  events: ShopEvent;
+  emitted: { type: "sale"; sold: number };
+}
+
+const TYPES: ShopTypes = Object({});
+
 const shop = setup({
-  types: {
-    context: Object({}) as Context,
-    events: Object({}) as ShopEvent,
-    emitted: Object({}) as { type: "sale"; sold: number },
-  },
+  types: TYPES,
   guards: {
-    isStocked: ({ context }) => context.stock > 0,
-    hasRoom: ({ context }) => context.stock + context.sold < 3,
-    isPatient: ({ context }) => context.refused < 2,
+    isStocked: (state) => state.context.stock > 0,
+    hasRoom: (state) => state.context.stock + state.context.sold < 3,
+    isPatient: (state) => state.context.refused < 2,
   },
 }).createMachine({
   id: "shop",
@@ -43,16 +47,16 @@ const shop = setup({
     },
     till: {
       on: {
-        BUY: { guard: "hasRoom", actions: assign({ stock: ({ context }) => context.stock + 1 }) },
+        BUY: { guard: "hasRoom", actions: assign({ stock: (state) => state.context.stock + 1 }) },
         SELL: [
           {
             guard: and(["isStocked", stateIn({ door: "open" })]),
             actions: [
               assign({
-                stock: ({ context }) => context.stock - 1,
-                sold: ({ context }) => context.sold + 1,
+                stock: (state) => state.context.stock - 1,
+                sold: (state) => state.context.sold + 1,
               }),
-              emit(({ context }) => ({ type: "sale", sold: context.sold })),
+              emit((state) => ({ type: "sale", sold: state.context.sold })),
             ],
           },
           {
@@ -61,9 +65,9 @@ const shop = setup({
           },
         ],
         REFUSED: {
-          actions: enqueueActions(({ enqueue, check }) => {
-            if (check("isPatient"))
-              enqueue.assign({ refused: ({ context }) => context.refused + 1 });
+          actions: enqueueActions((queue) => {
+            if (queue.check("isPatient"))
+              queue.enqueue.assign({ refused: (state) => state.context.refused + 1 });
           }),
         },
       },
@@ -97,8 +101,8 @@ export const turn = () => {
 };
 
 export const isStockKept = () => {
-  const { stock, sold, refused } = actor.getSnapshot().context;
-  return stock >= 0 && sold >= 0 && refused >= 0;
+  const context = actor.getSnapshot().context;
+  return context.stock >= 0 && context.sold >= 0 && context.refused >= 0;
 };
 
 export const isSaleEmitted = () => emitted === actor.getSnapshot().context.sold;

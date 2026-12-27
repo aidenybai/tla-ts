@@ -5,11 +5,9 @@ import {
   fromCallback,
   fromTransition,
   raise,
-  sendParent,
   sendTo,
   setup,
   spawnChild,
-  stopChild,
 } from "xstate";
 
 Math.random = () => 0.5;
@@ -31,12 +29,19 @@ const counter = fromTransition(
   0,
 );
 
-const bell = fromCallback<{ type: "RING" }>(({ sendBack, receive }) => {
-  receive(() => sendBack({ type: "RUNG", id: "bell" }));
+const bell = fromCallback<{ type: "RING" }>((scope) => {
+  scope.receive(() => scope.sendBack({ type: "RUNG", id: "bell" }));
 });
 
+interface OvenTypes {
+  context: Context;
+  events: OvenEvent;
+}
+
+const TYPES: OvenTypes = Object({});
+
 const oven = setup({
-  types: { context: Object({}) as Context, events: Object({}) as OvenEvent },
+  types: TYPES,
   actors: { counter, bell },
   delays: { bakeTime: 20 },
 }).createMachine({
@@ -57,11 +62,11 @@ const oven = setup({
         TAKE: {
           target: "empty",
           actions: [
-            assign({ baked: ({ context }) => context.baked + 1 }),
+            assign({ baked: (state) => state.context.baked + 1 }),
             sendTo("bell", { type: "RING" }),
           ],
         },
-        ALARM: { target: "empty", actions: assign({ burnt: ({ context }) => context.burnt + 1 }) },
+        ALARM: { target: "empty", actions: assign({ burnt: (state) => state.context.burnt + 1 }) },
       },
     },
   },
@@ -118,8 +123,14 @@ warm.stop();
 
 const actor = createActor(oven, { clock }).start();
 
-const readLoads = () => Number(actor.getSnapshot().children.loads?.getSnapshot().context);
-const readTotal = () => actor.getSnapshot().context.baked + actor.getSnapshot().context.burnt;
+const readLoads = () => {
+  const loads = actor.getSnapshot().children.loads?.getSnapshot();
+  return loads !== undefined && "context" in loads ? Number(loads.context) : 0;
+};
+const readTotal = () => {
+  const context = actor.getSnapshot().context;
+  return context.baked + context.burnt;
+};
 
 export const load = () => {
   if (readLoads() < 3 && readTotal() < 3) actor.send({ type: "LOAD" });
@@ -130,10 +141,10 @@ export const take = () => {
 export const wait = () => {
   tick();
 };
-export const isEachLoafCounted = () =>
-  readTotal() <= readLoads() &&
-  actor.getSnapshot().context.baked >= 0 &&
-  actor.getSnapshot().context.burnt >= 0;
+export const isEachLoafCounted = () => {
+  const context = actor.getSnapshot().context;
+  return readTotal() <= readLoads() && context.baked >= 0 && context.burnt >= 0;
+};
 export const isOvenKnown = () =>
   ["empty", "baking", "ready"].includes(String(actor.getSnapshot().value));
 export const isAlarmCancelled = () => ring === undefined || actor.getSnapshot().value !== "empty";

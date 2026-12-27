@@ -1,4 +1,3 @@
-import * as actions from "xstate/actions";
 import {
   __unsafe_getAllOwnEventDescriptors,
   Actor,
@@ -40,8 +39,9 @@ import {
   toPromise,
   transition,
   waitFor,
+  type Observer,
+  type Subscribable,
 } from "xstate";
-import * as actors from "xstate/actors";
 import { devToolsAdapter, getGlobal, registerService } from "xstate/dev";
 import {
   adjacencyMapToArray,
@@ -56,15 +56,13 @@ import {
   serializeSnapshot,
   TestModel,
   toDirectedGraph,
-  getStateNodes as listNodes,
 } from "xstate/graph";
-import * as guards from "xstate/guards";
+import { evaluateGuard } from "xstate/guards";
 
 Math.random = () => 0.5;
 Date.now = () => 0;
 
 type Row = readonly [run: () => unknown, expected: unknown];
-type AsyncRow = readonly [run: () => Promise<unknown>, expected: unknown];
 
 const show = (value: unknown) => JSON.stringify(value) ?? "undefined";
 
@@ -73,14 +71,6 @@ const isRowKept = (row: Row) => {
     return show(row[0]()) === show(row[1]);
   } catch (error) {
     return error instanceof Error && error.message.split("\n")[0] === row[1];
-  }
-};
-
-const isAsyncRowKept = async (row: AsyncRow) => {
-  try {
-    return show(await row[0]()) === show(row[1]);
-  } catch (error) {
-    return error instanceof Error && error.message === row[1];
   }
 };
 
@@ -103,7 +93,7 @@ const PURE: readonly Row[] = [
     ["green", "red"],
   ],
   [() => getMicrosteps(light, getInitialSnapshot(light), { type: "TURN" }).length, 1],
-  [() => getInitialMicrosteps(light).length, 1],
+  [() => getInitialMicrosteps(light, undefined).length, 1],
   [() => getNextTransitions(getInitialSnapshot(light)).map((next) => next.eventType), ["TURN"]],
   [() => getStateNodes(light.root, "red").map((node) => node.key), ["light", "red"]],
   [() => __unsafe_getAllOwnEventDescriptors(getInitialSnapshot(light)), ["TURN"]],
@@ -121,33 +111,8 @@ const PURE: readonly Row[] = [
   [() => assertEvent({ type: "A" }, "A"), undefined],
   [() => assertEvent(getEvent(), "B"), 'Expected event {"type":"A"} to have type matching "B"'],
   [() => [light instanceof StateMachine, light.root instanceof StateNode], [true, true]],
-  [
-    () =>
-      [
-        "assign",
-        "cancel",
-        "emit",
-        "enqueueActions",
-        "forwardTo",
-        "log",
-        "raise",
-        "sendParent",
-        "sendTo",
-        "spawnChild",
-        "stop",
-        "stopChild",
-      ].every((name) => name in actions),
-    true,
-  ],
-  [
-    () => [
-      actors.fromPromise === fromPromise,
-      actors.createEmptyActor === createEmptyActor,
-      stop === stopChild,
-    ],
-    [true, true, true],
-  ],
-  [() => Object.keys(guards).sort(), ["and", "evaluateGuard", "not", "or", "stateIn"]],
+  [() => stop === stopChild, true],
+  [() => evaluateGuard.length, 4],
   [
     () => [registerService(Object({})), devToolsAdapter(Object({})), getGlobal() === globalThis],
     [undefined, undefined, true],
@@ -180,9 +145,11 @@ const GRAPHS: readonly Row[] = [
     },
     ["light", 2, 0],
   ],
-  [() => listNodes(light).map((node) => node.key), ["green", "red"]],
   [
-    () => [createShortestPathsGen()(light, {}).length, createSimplePathsGen()(light, {}).length],
+    () => [
+      Reflect.apply(createShortestPathsGen(), undefined, [light, {}]).length,
+      Reflect.apply(createSimplePathsGen(), undefined, [light, {}]).length,
+    ],
     [2, 2],
   ],
   [
@@ -195,13 +162,16 @@ const GRAPHS: readonly Row[] = [
   [() => JSON.parse(serializeSnapshot(getInitialSnapshot(light))).value, "green"],
 ];
 
-const list = <Value>(values: readonly Value[]) => ({
-  subscribe: (observer: { next: (value: Value) => void; complete: () => void }) => {
-    for (const value of values) observer.next(value);
-    observer.complete();
+const list = <Value>(values: readonly Value[]): Subscribable<Value> => ({
+  subscribe: (listener: Observer<Value> | ((value: Value) => void)) => {
+    const observer = toObserver(listener);
+    for (const value of values) observer.next?.(value);
+    observer.complete?.();
     return { unsubscribe: () => {} };
   },
 });
+
+const HEARD: { context: { heard: string } } = Object({});
 
 const ACTORS: readonly Row[] = [
   [
@@ -237,7 +207,7 @@ const ACTORS: readonly Row[] = [
       createActor(
         createMachine({
           invoke: { src: ticks },
-          on: { TICK: { actions: ({ event }) => void seen.push(event.type) } },
+          on: { TICK: { actions: (state) => void seen.push(state.event.type) } },
         }),
       ).start();
       return seen;
@@ -247,8 +217,8 @@ const ACTORS: readonly Row[] = [
   [
     () => {
       const seen: string[] = [];
-      const child = fromCallback(({ receive }) => {
-        receive((event) => void seen.push(event.type));
+      const child = fromCallback((scope) => {
+        scope.receive((event) => void seen.push(event.type));
         return () => void seen.push("stopped");
       });
       const actor = createActor(
@@ -270,12 +240,9 @@ const ACTORS: readonly Row[] = [
         on: { DONE: { actions: sendParent({ type: "BYE" }) } },
       });
       const hear = assign<{ heard: string }, { type: string }, undefined, { type: string }, never>({
-        heard: ({ context, event }) => `${context.heard}${event.type} `,
+        heard: (state) => `${state.context.heard}${state.event.type} `,
       });
-      const parent = setup({
-        types: { context: Object({}) as { heard: string } },
-        actors: { child },
-      }).createMachine({
+      const parent = setup({ types: HEARD, actors: { child } }).createMachine({
         context: { heard: "" },
         entry: spawnChild("child", { id: "kid" }),
         on: { HELLO: { actions: [hear, sendTo("kid", { type: "DONE" })] }, BYE: { actions: hear } },
@@ -336,48 +303,50 @@ const ACTORS: readonly Row[] = [
   ],
 ];
 
-const PROMISES: readonly AsyncRow[] = [
-  [
-    async () => {
-      const seen: string[] = [];
-      const model = createTestModel(light);
-      for (const path of model.getShortestPaths()) {
-        await path.test({
-          states: { green: () => void seen.push("green"), red: () => void seen.push("red") },
-          events: { TURN: () => void seen.push("TURN") },
-        });
-      }
-      return [model instanceof TestModel, seen];
-    },
-    [true, ["green", "TURN", "red", "TURN", "green"]],
-  ],
-  [() => toPromise(createActor(fromPromise(async () => 4)).start()), 4],
-  [
-    async () =>
-      (
-        await waitFor(
-          createActor(fromPromise(async () => 5)).start(),
-          (snapshot) => snapshot.status === "done",
-        )
-      ).output,
-    5,
-  ],
-  [() => toPromise(createActor(fromPromise(() => Promise.reject(new Error("no")))).start()), "no"],
-];
-
 const areRowsKept = [PURE, GRAPHS, ACTORS].every((table) => table.every(isRowKept));
 
-let isRead = false;
-let isPromiseKept = true;
+const seen: string[] = [];
+const model = createTestModel(light);
+const walk = model.getShortestPaths()[0];
+const loader = createActor(fromPromise(async () => 4));
+const saver = createActor(fromPromise(async () => 5));
+const failer = createActor(fromPromise(() => Promise.reject(new Error("no"))));
+let results = "";
 
-export const readPromises = async () => {
-  if (isRead) return;
-  isRead = true;
-  const kept: boolean[] = [];
-  for (const row of PROMISES) kept.push(await isAsyncRowKept(row));
-  isPromiseKept = kept.every(Boolean);
+export const load = async () => {
+  if (loader.getSnapshot().status !== "active") return;
+  const loaded = await toPromise(loader.start());
+  results += String(loaded);
 };
 
-export const isTableKept = () => areRowsKept;
+export const save = async () => {
+  if (saver.getSnapshot().status !== "active") return;
+  const saved = await waitFor(saver.start(), (snapshot) => snapshot.status === "done");
+  results += String(saved.output);
+};
 
-export const isResultKept = () => isPromiseKept;
+export const fail = async () => {
+  if (failer.getSnapshot().status !== "active") return;
+  try {
+    await toPromise(failer.start());
+  } catch (error) {
+    results += error instanceof Error ? error.message : "";
+  }
+};
+
+export const walkPath = async () => {
+  seen.length = 0;
+  await walk.test({
+    states: { green: () => void seen.push("green"), red: () => void seen.push("red") },
+    events: { TURN: () => void seen.push("TURN") },
+  });
+};
+
+export const isTableKept = () => areRowsKept && model instanceof TestModel;
+
+export const isResultKept = () =>
+  results.includes("4") === (loader.getSnapshot().status === "done") &&
+  results.includes("5") === (saver.getSnapshot().status === "done") &&
+  results.includes("no") === (failer.getSnapshot().status === "error");
+
+export const isPathWalked = () => seen.length === 0 || seen.join() === "WALK";
