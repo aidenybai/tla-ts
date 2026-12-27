@@ -9330,13 +9330,13 @@ interface ExceptScan {
   key: Value;
 }
 
-// TLC's RecordValue#equals fails on a tuple or a function that the other values' equals convert, so a key comparison can fail with the key as receiver only where the key holds a record.
-const holdsRecord = (value: Value): boolean => {
+// TLC's RecordValue#equals fails on a tuple or a function that the other values' equals convert, so a key comparison can fail with the key as receiver only where the key holds a record. -coverage counts each conversion that the comparison makes.
+const isScannedAgain = (value: Value): boolean => {
   if (typeof value !== "object" || value.kind === "ModelValue") return false;
   if (value.kind === "Set") {
     const elements = value.elements;
     for (let index = 0; index < elements.length; index++) {
-      if (holdsRecord(elements[index])) return true;
+      if (isScannedAgain(elements[index])) return true;
     }
     return false;
   }
@@ -9345,12 +9345,12 @@ const holdsRecord = (value: Value): boolean => {
   if (value.functionClass === "record" || value.costModel !== undefined) return true;
   const range = value.range;
   for (let index = 0; index < range.length; index++) {
-    if (holdsRecord(range[index])) return true;
+    if (isScannedAgain(range[index])) return true;
   }
   if (value.functionClass === "tuple") return false;
   const domain = value.domain;
   for (let index = 0; index < domain.length; index++) {
-    if (holdsRecord(domain[index])) return true;
+    if (isScannedAgain(domain[index])) return true;
   }
   return false;
 };
@@ -9383,7 +9383,7 @@ const updateFunctionAt = (
     scans !== undefined &&
     finite.functionClass === undefined &&
     !isIntervalDomain(finite.domain) &&
-    holdsRecord(key)
+    isScannedAgain(key)
   ) {
     scans.push({ functionValue: finite, key });
   }
@@ -9445,12 +9445,12 @@ export const updateFunction = (
       return updateFunctionAt(functionValue, path, depth, getNewValue, undefined, positions);
     }
   }
-  let isRecordKeyed = false;
-  for (let index = depth; index < path.length && !isRecordKeyed; index++) {
+  let isAnyScannedAgain = false;
+  for (let index = depth; index < path.length && !isAnyScannedAgain; index++) {
     const segment = path[index];
-    if (typeof segment === "object") isRecordKeyed = holdsRecord(segment);
+    if (typeof segment === "object") isAnyScannedAgain = isScannedAgain(segment);
   }
-  if (!isRecordKeyed)
+  if (!isAnyScannedAgain)
     return updateFunctionAt(functionValue, path, depth, getNewValue, undefined, positions);
   const scans: ExceptScan[] = [];
   let isFound = false;
