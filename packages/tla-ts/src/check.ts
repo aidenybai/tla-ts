@@ -609,6 +609,7 @@ export const checkSequentially = (
 export const PERIODIC_START = 3000;
 const LONG_SEARCH_STATES = 50_000;
 const COUNTER_TRIES = 100;
+const LEAST_WAITING_IN_PROOF = 2;
 const LOWERED_HEAP: Expression = {
   kind: "Apply",
   operator: "ModelState@ProgramCode",
@@ -2458,6 +2459,7 @@ const searchStates = (
     index: number,
     startStates: readonly Value[][],
     startLevels: readonly number[],
+    leastWaiting: number,
   ) => {
     launched.workers = launchWorkers?.();
     const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
@@ -2474,6 +2476,7 @@ const searchStates = (
         startStates,
         startLevels,
         index,
+        leastWaiting,
       )
     );
   };
@@ -3208,8 +3211,9 @@ const searchStates = (
         first,
         proving,
         (unknownStates, levels, position, isSeen, onSuccessor) => {
-          if (isParallel && proving === environment)
-            proofWorkers ??= startWorkers(position, unknownStates, levels);
+          if (isParallel && proving === environment) {
+            proofWorkers ??= startWorkers(position, unknownStates, levels, LEAST_WAITING_IN_PROOF);
+          }
           const visitTaken = proofWorkers?.take(position, isSeen);
           const visit = (successor: Successor) => {
             onSuccessor(successor);
@@ -3294,7 +3298,7 @@ const searchStates = (
         (workersDueAt === undefined || clock.now() >= workersDueAt)
       ) {
         isWorkerStartDue = false;
-        successorWorkers = startWorkers(index, states, depths);
+        successorWorkers = startWorkers(index, states, depths, options.workers ?? 1);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
           if (
             storedFingerprints === undefined ||

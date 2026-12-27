@@ -434,6 +434,24 @@ export const show = () => {
   });
 });
 
+it.each([
+  ["0", []],
+  ["0 | 1", [2]],
+  ["0 | 1 | 2", [3, 2]],
+])(
+  "offers a proof's states to 4 workers while two wait, for a mode of %s",
+  async (modes, waiting) => {
+    const source = `${STORE}${ADD}let mode = 0;
+export const turn = (to: ${modes}) => {
+  mode = to;
+};
+`;
+    const result = await early.checkModel(source, "default", undefined, undefined, { workers: 4 });
+    expect(result).toMatchObject({ status: "success", counter: { name: "store.count" } });
+    expect(result.offers.at(-1)).toEqual(waiting);
+  },
+);
+
 it("finds the same deadlock as a search without a proof", async () => {
   const source = `${STORE}let mode = 0;
 export const add = () => {
