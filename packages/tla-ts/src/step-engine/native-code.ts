@@ -1435,6 +1435,9 @@ export const compileTruth = (
     const name = getShortName(expression.operator) || expression.operator;
     const args = expression.args;
     if (name === "~" && args.length === 1) return `!${compileTruth(unit, scope, args[0])}`;
+    if (name === "/\\" && args.length === 2) {
+      return `(${compileTruth(unit, scope, args[0])} && ${compileTruth(unit, scope, args[1])})`;
+    }
     if (name === "IsAbrupt" && args.length === 1) {
       if (isLocal(args[0])) {
         const local = scope.get(getLocalName(args[0]));
@@ -4929,6 +4932,7 @@ const SC_OP_GT = 47;
 const SC_OP_GE = 48;
 const SC_OP_MERGE = 49;
 const SC_OP_SUBSEQ = 50;
+const SC_OP_AND = 51;
 const SC_OP_PORT = 100;
 const SC_OP_PROG = 101;
 const SC_OP_SEQ = 102;
@@ -4955,6 +4959,7 @@ const SC_EXTRA_OPS = new Map<string, number>([
   [">=", SC_OP_GE],
   ["@@", SC_OP_MERGE],
   ["SubSeq", SC_OP_SUBSEQ],
+  ["/\\", SC_OP_AND],
 ]);
 
 interface StoredCompilerState {
@@ -6074,6 +6079,9 @@ const compileStoredTruth = (sc: StoredCompilerState, unit: Unit, node: number): 
     const count = code.counts[node];
     if (op === SC_OP_NOT && count === 1)
       return `!${compileStoredTruth(sc, unit, code.operands[first])}`;
+    if (op === SC_OP_AND && count === 2) {
+      return `(${compileStoredTruth(sc, unit, code.operands[first])} && ${compileStoredTruth(sc, unit, code.operands[first + 1])})`;
+    }
     if (op === SC_OP_IS_ABRUPT && count === 1) {
       const arg = code.operands[first];
       if (isStoredLocal(sc, arg)) {

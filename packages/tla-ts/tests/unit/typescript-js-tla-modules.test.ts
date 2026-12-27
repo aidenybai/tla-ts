@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
+import { gzipSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import { fileSystem } from "../../src/file-system";
 
@@ -124,6 +125,33 @@ const getMain = (imports: string, expected: string) => `${imports}
 const result = log.join();
 if (result !== "${expected}") throw new Error(result);
 `;
+
+const STREAM_KEYS =
+  "isDestroyed,isDisturbed,isErrored,isReadable,isWritable,Readable,Writable,Duplex,Transform,PassThrough,duplexPair,pipeline,addAbortSignal,finished,destroy,compose,setDefaultHighWaterMark,getDefaultHighWaterMark,promises,Stream,_isArrayBufferView,_isUint8Array,_uint8ArrayToBuffer";
+
+const checkImportCases = async (imports: string, cases: string, count: number) => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `${imports}
+const log = [];
+let count = 0;
+const check = (actual, expected) => {
+  count += 1;
+  if (!Object.is(actual, expected)) log.push(\`\${count}: \${String(actual)}\`);
+};
+${cases}
+log.push(count);`,
+      expected,
+    ),
+  });
+  const [passing, failing] = await Promise.all([
+    checkEntry(getFiles(String(count)), "main.js"),
+    checkEntry(getFiles(String(count + 1)), "main.js"),
+  ]);
+  expect([passing.node, passing.message]).toEqual([0, undefined]);
+  expect([failing.node, failing.message]).toEqual([1, expect.stringContaining(THREW)]);
+};
 
 describe("compiles modules by specializing JS.tla", () => {
   it("stops at a namespace's property that a string made from a draw keys", async () => {
@@ -3225,6 +3253,40 @@ describe("encodes a binary string in base64 with node:buffer's Buffer, as @lit-l
   });
 });
 
+describe("searches a Buffer from an offset and up to an end that aren't integers, as Node does", () => {
+  const getFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `const bytes = Buffer.from("abcabc");
+const log = [bytes.indexOf("b", 1.7), bytes.lastIndexOf("b", 4.5), bytes.indexOf(98, 1.7), bytes.includes("b", 4.5)];
+log.push(bytes.indexOf(Buffer.from("b"), 1.7), Object.is(bytes.indexOf("", -0.5), 0), bytes.indexOf("c", 0, 2.9), bytes.indexOf("c", 0, NaN));`,
+      expected,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles("1,4,1,true,1,true,-1,-1"), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("fails a program that expects no match", async () => {
+    const result = await checkEntry(getFiles("-1,4,1,true,1,true,-1,-1"), "main.js");
+    expect(result.node).toBe(1);
+    expect(result.message).toBeDefined();
+  });
+
+  it("stops at an end of Infinity, whose cast to int64_t depends on the processor", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": `Buffer.from("abcabc").indexOf("c", 0, Infinity);\n`,
+    };
+    const result = await checkEntry(files, "main.js");
+    expect(result.message).toContain(
+      "tla-ts can't run Node's Buffer search up to 2 ** 63 or more, which it doesn't model yet",
+    );
+  });
+});
+
 describe("runs Node's buffer module on a port of its C++ binding", () => {
   const getFiles = (expected: string) => ({
     "package.json": '{ "type": "module" }',
@@ -3274,6 +3336,7 @@ log.push(Buffer.allocUnsafe(8).fill(0)[0], Buffer.from("aGk", "base64").toString
     'Buffer.concat([Buffer.from("ke"), Buffer.from("y!")])',
     "Buffer.allocUnsafe(4).fill(1)",
     'Buffer.from("a key!").subarray(2)',
+    'Buffer.from("a2V5!IQ==", "base64")',
   ];
 
   it.each(
@@ -3357,6 +3420,88 @@ Object.setPrototypeOf(NodeBuffer, class extends Uint8Array { constructor(...args
     ["buffer.subarray(1);", "tla-ts can't tell where a Buffer from Node's pool"],
   ])("stops at %s after a program replaces the superclass of its class", async (use, message) => {
     expect((await checkModules({ "main.js": `${REPLACE}${use}` })).message).toContain(message);
+  });
+
+  const WRITES = [
+    "writeUInt8(7)",
+    "writeInt8(-7, 7)",
+    "writeUInt16LE(300)",
+    "writeInt16BE(-300, 6)",
+    "writeUInt32BE(70000)",
+    "writeInt32LE(-70000, 4)",
+    "writeUIntBE(70000, 5, 3)",
+    "writeUIntLE(70000, 2, 6)",
+    "writeBigUInt64LE(7n)",
+    "writeBigInt64BE(-7n)",
+    "writeFloatLE(1.5, 4)",
+    "writeDoubleBE(1.5)",
+  ];
+
+  const getWriteFiles = (expected: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `const log = [];
+${WRITES.map(
+  (write) => `{
+  const known = Buffer.alloc(8, 9);
+  const end = known.${write};
+  const bytes = Buffer.allocUnsafe(8);
+  log.push(bytes.${write} === end);
+  for (let index = 0; index < 8; index++) if (known[index] === 9) bytes[index] = 9;
+  log.push(bytes.equals(known));
+}`,
+).join("\n")}
+const list = [1, undefined, 3, 4, 5];
+log.push(Buffer.prototype.writeUInt16BE.call(list, 258, 2), list.join());`,
+      expected,
+    ),
+  });
+
+  const WRITTEN = `${WRITES.map(() => "true,true").join()},4,1,,1,258,5`;
+
+  it("writes numbers to memory that holds no known bytes, as Node does", async () => {
+    const result = await checkEntry(getWriteFiles(WRITTEN), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects bytes that the writes don't leave", async () => {
+    const expected = WRITTEN.replace("true,true", "true,false");
+    const result = await checkEntry(getWriteFiles(expected), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    "Buffer.allocUnsafe(3).writeUInt8(1, 3)",
+    "Buffer.allocUnsafe(3).writeUInt8(1, -1)",
+    "Buffer.allocUnsafe(3).writeUInt8(1, 0.5)",
+    "Buffer.allocUnsafe(3).writeUInt16LE(1, 2)",
+    "Buffer.allocUnsafe(3).writeUInt16LE(1, -1)",
+    "Buffer.allocUnsafe(3).writeUInt16LE(1, 0.5)",
+    "Buffer.prototype.writeUInt8.call([1, undefined], 1, 1)",
+    "Buffer.prototype.writeUInt16LE.call([1, undefined, 3], 1, 0)",
+  ])("stops at %s, which Node rejects", async (write) => {
+    const result = await checkEntry(
+      { "package.json": '{ "type": "module" }', "main.js": `${write};` },
+      "main.js",
+    );
+    expect([result.node, result.message]).toEqual([
+      1,
+      expect.stringContaining(
+        "tla-ts can't run a function of Node's built-in module on an argument that Node rejects",
+      ),
+    ]);
+  });
+
+  it.each([
+    "bytes.writeUInt32BE(7); bytes[4];",
+    "bytes.writeUInt32BE(7, 4); bytes.readUInt32BE(1);",
+    "bytes.swap32();",
+    "bytes.writeUInt8(7); bytes.toString();",
+  ])("stops at %s, which reads a byte that no write set", async (use) => {
+    const files = { "main.js": `const bytes = Buffer.allocUnsafe(8); ${use}` };
+    expect((await checkModules(files)).message).toContain(
+      "tla-ts can't read a byte of uninitialized Buffer memory",
+    );
   });
 
   it("stops at a byte that a Buffer whose items threw left in Node's pool", async () => {
@@ -3544,30 +3689,1016 @@ const log = [results.length, results.every(Boolean)];`,
   });
 });
 
-describe("runs Node's util module on a port of its C++ bindings", () => {
-  const checkCases = async (cases: string, count: number) => {
+describe("runs Node's string_decoder module on a port of its C++ binding", () => {
+  const checkCases = (cases: string, count: number) =>
+    checkImportCases('import { StringDecoder } from "node:string_decoder";', cases, count);
+
+  it("decodes UTF-8 bytes in every split, as test-string-decoder does", async () => {
+    await checkCases(
+      `for (const [hex, text] of [
+  ["C9B5A941", "\\u0275\\ufffdA"],
+  ["E2", "\\ufffd"],
+  ["E241", "\\ufffdA"],
+  ["CCCCB8", "\\ufffd\\u0338"],
+  ["F0B841", "\\ufffdA"],
+  ["F1CCB8", "\\ufffd\\u0338"],
+  ["F0FB00", "\\ufffd\\ufffd\\0"],
+  ["CCE2B8B8", "\\ufffd\\u2e38"],
+  ["E2B8CCB8", "\\ufffd\\u0338"],
+  ["E2FBCC01", "\\ufffd\\ufffd\\ufffd\\u0001"],
+  ["CCB8CDB9", "\\u0338\\u0379"],
+  ["EDA0B5EDB08D", "\\ufffd\\ufffd\\ufffd\\ufffd\\ufffd\\ufffd"],
+  ["F0A4ADA2", "\\ud852\\udf62"],
+]) {
+  const input = Buffer.from(hex, "hex");
+  for (let split = 0; split < 2 ** (input.length - 1); split++) {
+    const decoder = new StringDecoder("utf-8");
+    let output = "";
+    let start = 0;
+    for (let end = 1; end <= input.length; end++) {
+      if (end < input.length && ((split >> (end - 1)) & 1) === 0) continue;
+      output += decoder.write(input.subarray(start, end));
+      start = end;
+    }
+    check(output + decoder.end(), text);
+  }
+}`,
+      99,
+    );
+  });
+
+  it("starts over after end(), as test-string-decoder-end does", async () => {
+    await checkCases(
+      `const testEnd = (encoding, incomplete, next, expected) => {
+  const decoder = new StringDecoder(encoding);
+  const first = decoder.write(Buffer.from(incomplete)) + decoder.end();
+  check(first + decoder.write(Buffer.from(next)) + decoder.end(), expected);
+};
+testEnd("utf8", [0xe2], [0x61], "\\ufffda");
+testEnd("utf8", [0xe2], [0x82], "\\ufffd\\ufffd");
+testEnd("utf8", [0xe2, 0x82], [0xac], "\\ufffd\\ufffd");
+testEnd("utf8", [0xe2, 0x82, 0xac], [0x61], "€a");
+testEnd("utf16le", [0x3d], [0x61, 0x00], "a");
+testEnd("utf16le", [0x3d], [0xd8, 0x4d, 0xdc], "\\u4dd8");
+testEnd("utf16le", [0x3d, 0xd8], [], "\\ud83d");
+testEnd("utf16le", [0x3d, 0xd8], [0x4d, 0xdc], "\\ud83d\\udc4d");
+testEnd("utf16le", [0x3d, 0xd8, 0x4d], [], "\\ud83d");
+testEnd("utf16le", [0x3d, 0xd8, 0x4d], [0xdc], "\\ud83d");
+testEnd("base64", [0x61], [0x61], "YQ==YQ==");
+testEnd("base64", [0x61, 0x61], [0x61], "YWE=YQ==");
+testEnd("base64", [0x61, 0x61, 0x61], [0x61], "YWFhYQ==");
+testEnd("base64url", [0x61, 0x61], [0x61], "YWEYQ");
+testEnd("hex", [0x61], [0x62], "6162");
+testEnd("latin1", [0xe9], [0x61], "éa");
+testEnd("ascii", [0xe9], [0x61], "ia");`,
+      17,
+    );
+  });
+
+  it("joins a surrogate pair and base64 groups across writes", async () => {
+    await checkCases(
+      `const utf16 = new StringDecoder("ucs2");
+check(utf16.encoding, "utf16le");
+check(["3dd8", "4d", "dc", "3dd84d"].map((hex) => utf16.write(Buffer.from(hex, "hex"))).join("|"), "||\\ud83d\\udc4d|\\ud83d");
+check(utf16.end(), "");
+const base64 = new StringDecoder("base64");
+check([[1], [2, 3, 4], [5, 6]].map((bytes) => base64.write(Buffer.from(bytes))).join("|"), "|AQID|BAUG");
+check(base64.end(Buffer.from([7])), "Bw==");`,
+      5,
+    );
+  });
+
+  it("reads every view and shows its undocumented fields", async () => {
+    await checkCases(
+      `const decoder = new StringDecoder();
+check(decoder.encoding, "utf8");
+const bare = {};
+StringDecoder.call(bare);
+check(bare.encoding, "utf8");
+check(decoder.write("€"), "€");
+check(decoder.write(Buffer.from("61e2", "hex")), "a");
+check([...decoder.lastChar].join(), "226,0,0,0");
+check(decoder.lastNeed + "/" + decoder.lastTotal, "2/3");
+check(decoder.write(new DataView(new Uint8Array([0, 0x82, 0xac]).buffer, 1)), "€");
+check(decoder.write(new Uint16Array([0x6261])), "ab");
+check(decoder.text(Buffer.from("abc"), 1), "bc");
+Buffer.prototype.toString = () => "patched";
+check(decoder.write(new Uint8Array([0x64])), "d");`,
+      10,
+    );
+  });
+
+  it("throws Node's errors", async () => {
+    await checkCases(
+      `const getError = (run) => {
+  try {
+    run();
+  } catch (error) {
+    return [error.name, error.code, error.message, error instanceof TypeError].join("|");
+  }
+};
+check(getError(() => new StringDecoder(1)), "TypeError|ERR_UNKNOWN_ENCODING|Unknown encoding: 1|true");
+check(getError(() => new StringDecoder("test")), "TypeError|ERR_UNKNOWN_ENCODING|Unknown encoding: test|true");
+check(
+  getError(() => new StringDecoder("utf8").write(null)),
+  'TypeError|ERR_INVALID_ARG_TYPE|The "buf" argument must be an instance of Buffer, TypedArray, or DataView. Received null|true',
+);
+check(
+  getError(() => new StringDecoder("utf8").write({ __proto__: null })),
+  'TypeError|ERR_INVALID_ARG_TYPE|The "buf" argument must be an instance of Buffer, TypedArray, or DataView. Received [Object: null prototype] {}|true',
+);
+check(
+  getError(() => Object.getPrototypeOf(new StringDecoder("utf8")).write(Buffer.from("abc"))),
+  'TypeError|ERR_INVALID_THIS|Value of "this" must be of type StringDecoder|true',
+);`,
+      5,
+    );
+  });
+
+  it("gives a require and an import the same class", async () => {
     const getFiles = (expected: string) => ({
       "package.json": '{ "type": "module" }',
+      "old.cjs": 'module.exports = require("string_decoder").StringDecoder;',
       "main.js": getMain(
-        `import util from "node:util";
-const log = [];
-let count = 0;
-const check = (actual, expected) => {
-  count += 1;
-  if (!Object.is(actual, expected)) log.push(\`\${count}: \${String(actual)}\`);
-};
-${cases}
-log.push(count);`,
+        `import decoders, { StringDecoder } from "string_decoder";
+import old from "./old.cjs";
+const log = [old === StringDecoder, decoders.StringDecoder === old, Object.keys(decoders)];`,
         expected,
       ),
     });
-    const [passing, failing] = await Promise.all([
-      checkEntry(getFiles(String(count)), "main.js"),
-      checkEntry(getFiles(String(count + 1)), "main.js"),
-    ]);
+    const passing = await checkEntry(getFiles("true,true,StringDecoder"), "main.js");
     expect([passing.node, passing.message]).toEqual([0, undefined]);
+    const failing = await checkEntry(getFiles("false,true,StringDecoder"), "main.js");
     expect([failing.node, failing.message]).toEqual([1, expect.stringContaining(THREW)]);
-  };
+  });
+});
+
+describe("runs Node's stream module", () => {
+  const PROGRAMS = [
+    {
+      name: "a Readable that flows",
+      imports: 'import { Readable } from "node:stream";',
+      cases: `const stream = new Readable({
+  read() {
+    log.push("read");
+    this.push(log.length === 1 ? "a" : null);
+  },
+});
+stream.on("data", (chunk) => log.push("data:" + chunk));
+stream.on("end", () => log.push("end"));
+await new Promise((resolve) => stream.on("close", resolve));`,
+      expected: "read,read,data:a,end",
+    },
+    {
+      name: "a Writable that drains",
+      imports: 'import { Writable } from "node:stream";',
+      cases: `const sink = new Writable({
+  highWaterMark: 3,
+  write(chunk, encoding, done) {
+    log.push(chunk + ":" + encoding);
+    setTimeout(done, 0);
+  },
+});
+log.push(sink.write("ab"), sink.write("cd"));
+sink.on("drain", () => {
+  log.push("drain");
+  sink.end("z", () => log.push("ended"));
+});
+sink.on("finish", () => log.push("finish"));
+await new Promise((resolve) => sink.on("close", resolve));`,
+      expected: "ab:buffer,true,false,cd:buffer,drain,z:buffer,ended,finish",
+    },
+    {
+      name: "writev as test-stream-writev does",
+      imports: 'import { Writable } from "node:stream";',
+      cases: `const sink = new Writable({ decodeStrings: false });
+sink._writev = (chunks, done) => {
+  log.push(...chunks.map((entry) => entry.encoding + ":" + entry.chunk));
+  done();
+};
+sink.cork();
+sink.write("asdf", "ascii");
+sink.write("616263", "hex");
+sink.cork();
+sink.write(Buffer.from("x"));
+sink.uncork();
+log.push(sink.writableCorked);
+sink.end("4oCi", "base64");
+await new Promise((resolve) => sink.on("finish", resolve));`,
+      expected: "1,ascii:asdf,hex:616263,buffer:x,base64:4oCi",
+    },
+    {
+      name: "pipelines of a Transform and generators",
+      imports: `import { Transform, pipeline } from "node:stream";
+import { pipeline as wait } from "node:stream/promises";`,
+      cases: `const getUpper = () =>
+  new Transform({
+    transform(chunk, encoding, done) {
+      done(null, chunk.toString().toUpperCase());
+    },
+    flush(done) {
+      this.push("!");
+      done();
+    },
+  });
+await wait(["a", "b"], getUpper(), async (source) => {
+  for await (const part of source) log.push(String(part));
+});
+await new Promise((resolve) =>
+  pipeline(
+    ["c"],
+    getUpper(),
+    async function* (source) {
+      for await (const part of source) throw new Error("stop:" + part);
+    },
+    (error) => resolve(log.push(error.message)),
+  ),
+);`,
+      expected: "A,B,!,stop:C",
+    },
+    {
+      name: "async iteration, setEncoding and the operators",
+      imports: 'import { Readable } from "node:stream";',
+      cases: `const getSource = () => Readable.from([1, 2, 3, 4]);
+for await (const value of getSource().map(async (value) => value * 2)) log.push(value);
+log.push(await getSource().flatMap((value) => [value, -value]).filter((value) => value > 2).toArray());
+log.push(await getSource().drop(1).take(2).reduce((sum, value) => sum + value, 0));
+const text = new Readable({ read() {} });
+text.setEncoding("utf8");
+for (const byte of Buffer.from("é€")) text.push(Buffer.from([byte]));
+text.push(null);
+for await (const part of text) log.push(part);`,
+      expected: "2,4,6,8,3,4,5,é€",
+    },
+    {
+      name: "Duplex.from, compose and duplexPair",
+      imports: 'import { Duplex, PassThrough, compose, duplexPair } from "node:stream";',
+      cases: `const read = async (stream) => {
+  let text = "";
+  for await (const part of stream) text += part;
+  return text;
+};
+log.push(await read(Duplex.from(["a", "b"])), await read(Duplex.from(Promise.resolve("c"))));
+const upper = Duplex.from(async function* (source) {
+  for await (const part of source) yield String(part).toUpperCase();
+});
+upper.end("up");
+log.push(await read(upper));
+const both = compose(new PassThrough(), async function* (source) {
+  for await (const part of source) yield part + "2";
+});
+both.end("x");
+log.push(await read(both));
+const [one, two] = duplexPair();
+one.write("ping");
+two.once("data", (chunk) => two.end(chunk + "pong"));
+log.push(await read(one));`,
+      expected: "ab,c,UP,x2,pingpong",
+    },
+    {
+      name: "the errors a program catches",
+      imports: 'import { Readable, Writable, finished } from "node:stream";',
+      cases: `const sink = new Writable({
+  write(chunk, encoding, done) {
+    done();
+  },
+});
+for (const value of [1, null]) {
+  try {
+    sink.write(value);
+  } catch (error) {
+    log.push([error.name, error.code, error.message].join("|"));
+  }
+}
+sink.on("error", (error) => log.push(error.code));
+sink.end();
+sink.write("late");
+const cut = new Readable({ read() {} });
+const closing = new Promise((resolve) => finished(cut, (error) => resolve(log.push(error.code))));
+cut.destroy();
+await closing;`,
+      expected:
+        'TypeError|ERR_INVALID_ARG_TYPE|The \\"chunk\\" argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (1),TypeError|ERR_STREAM_NULL_VALUES|May not write null values to stream,ERR_STREAM_WRITE_AFTER_END,ERR_STREAM_PREMATURE_CLOSE',
+    },
+    {
+      name: "a signal that aborts a stream, finished() and a pipeline",
+      imports: `import { addAbortSignal, finished, PassThrough, Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";`,
+      cases: `const show = (error) => [error.name, error.code, error.cause].join("|");
+const first = new AbortController();
+const source = addAbortSignal(first.signal, new Readable({ read() {} }));
+const failing = new Promise((resolve) => source.on("error", (error) => resolve(log.push(show(error)))));
+first.abort("one");
+await failing;
+const second = new AbortController();
+const stream = new PassThrough();
+const ending = new Promise((resolve) => finished(stream, { signal: second.signal }, resolve));
+second.abort("two");
+log.push(show(await ending), stream.destroyed);
+const third = new AbortController();
+const running = pipeline(new PassThrough(), new PassThrough(), { signal: third.signal });
+third.abort("three");
+await running.catch((error) => log.push(show(error)));`,
+      expected:
+        "AbortError|ABORT_ERR|one,AbortError|ABORT_ERR|two,false,AbortError|ABORT_ERR|three",
+    },
+    {
+      name: "a callback in the AsyncLocalStorage store it was given in",
+      imports: `import { AsyncLocalStorage } from "node:async_hooks";
+import { finished, PassThrough } from "node:stream";`,
+      cases: `const storage = new AsyncLocalStorage();
+const stream = new PassThrough();
+const inside = new Promise((resolve) => {
+  storage.run("a", () => finished(stream, () => resolve(log.push(storage.getStore()))));
+});
+const outside = new Promise((resolve) => {
+  finished(stream, () => resolve(log.push(storage.getStore() === undefined)));
+});
+storage.run("b", () => stream.resume().end());
+await Promise.all([inside, outside]);`,
+      expected: "a,true",
+    },
+    {
+      name: "each read of an error's stack that a program can see",
+      imports: 'import { Readable } from "node:stream";',
+      cases: `const destroyWith = (error) =>
+  new Promise((resolve) => {
+    const stream = new Readable({ read() {} });
+    stream.on("error", (value) => resolve(log.push(value === error)));
+    stream.destroy(error);
+  });
+const own = new Error();
+Object.defineProperty(own, "stack", { get: () => log.push("own") });
+await destroyWith(own);
+class Watched extends Error {
+  constructor() {
+    super();
+    delete this.stack;
+  }
+  get stack() {
+    return log.push("inherited");
+  }
+}
+await destroyWith(new Watched());
+await destroyWith(
+  new Proxy(new Error(), {
+    get: (target, key) => (key === "stack" ? log.push("proxy") : target[key]),
+    getOwnPropertyDescriptor: () => log.push("descriptor"),
+  }),
+);
+await destroyWith(new Error());`,
+      expected: "own,own,true,inherited,inherited,true,proxy,proxy,true,true",
+    },
+    {
+      name: "unshift, and one after the end",
+      imports: 'import { Readable } from "node:stream";',
+      cases: `const stream = new Readable({ read() {} });
+stream.push("hello world");
+stream.push(null);
+stream.once("readable", () => {
+  const head = stream.read(5);
+  stream.unshift(head.subarray(3));
+  log.push(String(head), stream.readableLength);
+  for (let text = stream.read(); text !== null; text = stream.read()) log.push(String(text));
+});
+stream.on("end", () => stream.unshift("x"));
+await new Promise((resolve) => stream.on("error", resolve)).then((error) => log.push(error.code));`,
+      expected: "hello,8,lo, world,ERR_STREAM_UNSHIFT_AFTER_END_EVENT",
+    },
+    {
+      name: "a duplexPair, and a Writable with final",
+      imports: `import { duplexPair, Writable } from "node:stream";
+import { finished } from "node:stream/promises";`,
+      cases: `const [left, right] = duplexPair({ encoding: "utf8" });
+right.on("data", (text) => {
+  log.push("right:" + text);
+  right.end("bye");
+});
+right.on("end", () => log.push("right end"));
+left.on("data", (text) => log.push("left:" + text));
+left.on("end", () => left.end());
+left.write("hi");
+await finished(right);
+const sink = new Writable({
+  write(chunk, encoding, done) {
+    done();
+  },
+  final(done) {
+    log.push("final");
+    setTimeout(done, 0);
+  },
+});
+sink.on("finish", () => log.push("finish"));
+sink.end("a");
+await finished(sink);`,
+      expected: "right:hi,left:bye,right end,final,finish",
+    },
+    {
+      name: "the old Stream class that util.inherits extends, as jws does",
+      imports: `import Stream from "node:stream";
+import util from "node:util";`,
+      cases: `function DataStream(source) {
+  this.buffer = Buffer.alloc(0);
+  this.writable = true;
+  Stream.call(this);
+  source.pipe(this);
+}
+util.inherits(DataStream, Stream);
+DataStream.prototype.write = function (data) {
+  this.buffer = Buffer.concat([this.buffer, Buffer.from(data)]);
+  this.emit("data", data);
+};
+DataStream.prototype.end = function () {
+  this.emit("end");
+};
+const source = new Stream.PassThrough();
+const stream = new DataStream(source);
+stream.on("data", (data) => log.push(String(data)));
+source.write("ab");
+source.end("cd");
+await new Promise((resolve) => stream.on("end", resolve));
+log.push(String(stream.buffer), stream instanceof Stream);`,
+      expected: "ab,cd,abcd,true",
+    },
+  ];
+  const getFiles = (program: (typeof PROGRAMS)[number], expected = program.expected) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(`${program.imports}\nconst log = [];\n${program.cases}`, expected),
+  });
+
+  it.each(PROGRAMS)("runs $name", async (program) => {
+    const result = await checkEntry(getFiles(program), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(PROGRAMS[0], "read,data:a,read,end"), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    [
+      "a conversion to a web stream",
+      "Readable.toWeb(Readable.from([1]));",
+      "tla-ts can't run Node's stream conversion to and from a web stream, which it doesn't model yet",
+    ],
+    [
+      "an error's stack that Error.prepareStackTrace makes",
+      `Error.prepareStackTrace = () => "mine";
+const stream = new Readable({ read() {} });
+stream.on("error", () => {});
+stream.destroy(new Error("cut"));`,
+      "tla-ts can't run a program's Error.prepareStackTrace",
+    ],
+  ])("stops at %s", async (_name, code, message) => {
+    const result = await checkModules({
+      "main.js": `import { Readable } from "node:stream";\n${code}\nawait new Promise(setImmediate);`,
+    });
+    expect(result.message).toContain(message);
+  });
+
+  it("leaves stream out of a program that imports it and doesn't use it", async () => {
+    const result = await checkModules(
+      {
+        "main.js":
+          'import { Readable } from "node:stream";\nexport const isUnused = () => Readable;',
+      },
+      true,
+      true,
+    );
+    expect(result.message).toBeUndefined();
+    expect(result.code).toContain("ProgramCallBuiltin");
+    expect(result.code).not.toMatch(/StreamStack|TickRunJobs/);
+  });
+});
+
+describe("runs Node's crypto module", () => {
+  const SHOW = `const show = (run) => {
+  try {
+    log.push(String(run()));
+  } catch (error) {
+    log.push(error.name + ":" + error.code + ":" + error.message.replaceAll('"', "'"));
+  }
+};
+`;
+  const PROGRAMS = [
+    {
+      name: "hashes in parts, from a copy and in every encoding",
+      imports: `import { createHash } from "node:crypto";`,
+      cases: `for (const name of ["md5", "sha1", "sha224", "sha256", "sha384", "sha512"])
+  log.push(createHash(name).update("abc").digest("hex"));
+const hash = createHash("sha256").update("one");
+const copy = hash.copy().update(Buffer.from("two"));
+log.push(copy.digest("base64"), hash.digest("base64url"));
+for (const encoding of ["latin1", "utf8", "hex", "nope"])
+  log.push(createHash("md5").update("c3a9", encoding).digest().toString("hex"));
+const bytes = createHash("sha1").digest();
+log.push(Buffer.isBuffer(bytes), bytes.byteOffset, bytes.buffer.byteLength);`,
+      expected:
+        "900150983cd24fb0d6963f7d28e17f72,a9993e364706816aba3e25717850c26c9cd0d89d,23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7,ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad,cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7,ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f,JbZ0bVFy7WNSlmoBPZOshG4RENWiXo8YO1kx9GiIQqE=,dpLDrTVAu4A8Ags67mbNiIcSMjTqDG5xQ8Ct1z_0Me0,641b49a80a01dcdb4b7fbb9d6e42b95c,641b49a80a01dcdb4b7fbb9d6e42b95c,66ddcd97cfdeabb2f6fb8a999b4bc76f,641b49a80a01dcdb4b7fbb9d6e42b95c,true,0,20",
+    },
+    {
+      name: "the names of digests as OpenSSL reads them",
+      imports: `import { createHash, createHmac, getHashes, hash } from "node:crypto";`,
+      cases: `${SHOW}for (const name of ["RSA-SHA256", "SHA-256", "SHA2-512", "ssl3-md5", "dss1", "2.16.840.1.101.3.4.2.1"])
+  log.push(createHash(name).update("x").digest("hex").slice(0, 8));
+show(() => createHash("nope"));
+show(() => createHmac("nope", "k"));
+show(() => hash("nope", "x"));
+log.push(getHashes().length, hash("md5", getHashes().join()), getHashes() !== getHashes());`,
+      expected:
+        "2d711642,2d711642,a4abd444,9dd4e461,11f6ad8e,2d711642,Error:undefined:Digest method not supported,TypeError:ERR_CRYPTO_INVALID_DIGEST:Invalid digest: nope,Error:undefined:Digest method nope is not supported,81,1eab79759db34c4069d902d58b375b57,true",
+    },
+    {
+      name: "HMACs with short, long and secret keys",
+      imports: `import { createHmac, createSecretKey } from "node:crypto";`,
+      cases: `${SHOW}for (const length of [0, 63, 64, 65])
+  log.push(createHmac("sha256", Buffer.alloc(length, 7)).update("abc").digest("hex"));
+log.push(createHmac("sha512", "k".repeat(200)).update("abc").digest("base64"));
+const mac = createHmac("sha1", createSecretKey(Buffer.from("k"))).update("a").update("b");
+log.push(mac.digest("hex"), mac.digest("hex") === "");
+show(() => mac.update("c"));
+show(() => createHmac("sha256"));`,
+      expected:
+        "fd7adb152c05ef80dccf50a1fa4c05d5a3ec6da95575fc312ae7c5d091836351,51da3be36e907bc751533ff90e80a6ed353e4863bbfd822a26ef6c2aa0a2c60e,f0f16fdf195bbe8ba92cb681bfaa4d26235017c99ade4dd1a0d86a79913afa6d,0aecd66046066e80b986b23da3b72a6f14db4a3a9d0f919be4b198571e0e7441,YABX5supzj4HjArjLwujp4YALR2khTlFyJmqdnj5MvA8dyAAROZorArokCmgjK5Zue1/k//tOzk3Hk1PCMPDdg==,8b1ed7cf3e08549a8e262d59f7d2aa364a8577f7,true,Error:ERR_CRYPTO_HASH_FINALIZED:Digest already called,TypeError:ERR_INVALID_ARG_TYPE:The 'key' argument must be of type string or an instance of ArrayBuffer, Buffer, TypedArray, DataView, KeyObject, or CryptoKey. Received undefined",
+    },
+    {
+      name: "a hash in one call",
+      imports: `import { hash } from "node:crypto";`,
+      cases: `${SHOW}log.push(hash("sha1", "abc"), hash("sha1", Buffer.from("abc"), "base64"));
+log.push(hash("sha1", "abc", { outputEncoding: "buffer", outputLength: 20 }).length);
+show(() => hash("sha1", "abc", { outputLength: 10 }));
+show(() => hash("sha1", "abc", "nope"));
+show(() => hash("sha1", 5));`,
+      expected:
+        "a9993e364706816aba3e25717850c26c9cd0d89d,qZk+NkcGgWq6PiVxeFDCbJzQ2J0=,20,Error:undefined:Output length 10 is invalid for sha1, which does not support XOF,TypeError:ERR_INVALID_ARG_VALUE:The argument 'outputEncoding' is invalid. Received 'nope',TypeError:ERR_INVALID_ARG_TYPE:The 'input' argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (5)",
+    },
+    {
+      name: "the errors of a hash",
+      imports: `import { createHash } from "node:crypto";`,
+      cases: `${SHOW}const hash = createHash("sha256");
+hash.digest();
+show(() => hash.update("a"));
+show(() => hash.digest());
+show(() => hash.copy());
+show(() => createHash("sha256", { outputLength: 16 }));
+show(() => createHash("sha256", { outputLength: -1 }));
+show(() => createHash("sha256").update(5));
+show(() => createHash("sha256").update("616", "hex"));
+log.push(createHash("sha256", { outputLength: 32 }).digest().length);`,
+      expected:
+        "Error:ERR_CRYPTO_HASH_FINALIZED:Digest already called,Error:ERR_CRYPTO_HASH_FINALIZED:Digest already called,Error:ERR_CRYPTO_HASH_FINALIZED:Digest already called,Error:ERR_OSSL_EVP_NOT_XOF_OR_INVALID_LENGTH:error:030000B2:digital envelope routines::not XOF or invalid length,RangeError:ERR_OUT_OF_RANGE:The value of 'options.outputLength' is out of range. It must be >= 0 && <= 4294967295. Received -1,TypeError:ERR_INVALID_ARG_TYPE:The 'data' argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (5),TypeError:ERR_INVALID_ARG_VALUE:The argument 'encoding' is invalid for data of length 3. Received 'hex',32",
+    },
+    {
+      name: "secret keys",
+      imports: `import { createSecretKey, KeyObject } from "node:crypto";
+import { inspect, types } from "node:util";`,
+      cases: `${SHOW}const bytes = Buffer.from("abc");
+const key = createSecretKey(bytes);
+bytes[0] = 0;
+key.export()[1] = 0;
+log.push(key.type, key.symmetricKeySize, key.export(), key.export({ format: "jwk" }).k);
+log.push(key.equals(createSecretKey("616263", "hex")), key.equals(createSecretKey("abd")));
+log.push(key instanceof KeyObject, types.isKeyObject(key), types.isKeyObject({}), inspect(key), String(key));
+log.push(Reflect.ownKeys(key).length, JSON.stringify(key));
+show(() => key.export({ format: "pem" }));
+show(() => new KeyObject("secret", {}));`,
+      expected:
+        "secret,3,abc,YWJj,true,false,true,true,false,SecretKeyObject [KeyObject] {},[object KeyObject],0,{},TypeError:ERR_INVALID_ARG_VALUE:The property 'options.format' must be one of: undefined, 'buffer', 'jwk'. Received 'pem',TypeError:ERR_INVALID_ARG_TYPE:The 'handle' argument must be of type object. Received an instance of Object",
+    },
+    {
+      name: "a private key that isn't PEM",
+      imports: `import { createPrivateKey, createPublicKey } from "node:crypto";`,
+      cases: `${SHOW}for (const create of [createPrivateKey, createPublicKey])
+  for (const key of ["secret", Buffer.from([48, 130, 1]), { key: "secret", format: "pem" }]) {
+    try {
+      create(key);
+    } catch (error) {
+      log.push(error.message, error.code, error.library, error.reason, error.opensslErrorStack.length, Object.keys(error));
+    }
+  }
+show(() => createPrivateKey({ key: "secret", format: "nope" }));
+show(() => createPrivateKey());`,
+      expected:
+        "error:1E08010C:DECODER routines::unsupported,ERR_OSSL_UNSUPPORTED,DECODER routines,unsupported,1,opensslErrorStack,library,reason,code,error:1E08010C:DECODER routines::unsupported,ERR_OSSL_UNSUPPORTED,DECODER routines,unsupported,1,opensslErrorStack,library,reason,code,error:1E08010C:DECODER routines::unsupported,ERR_OSSL_UNSUPPORTED,DECODER routines,unsupported,1,opensslErrorStack,library,reason,code,error:1E08010C:DECODER routines::unsupported,ERR_OSSL_UNSUPPORTED,DECODER routines,unsupported,1,opensslErrorStack,library,reason,code,error:1E08010C:DECODER routines::unsupported,ERR_OSSL_UNSUPPORTED,DECODER routines,unsupported,1,opensslErrorStack,library,reason,code,error:1E08010C:DECODER routines::unsupported,ERR_OSSL_UNSUPPORTED,DECODER routines,unsupported,1,opensslErrorStack,library,reason,code,TypeError:ERR_INVALID_ARG_VALUE:The property 'key.format' is invalid. Received 'nope',TypeError:ERR_INVALID_ARG_TYPE:The 'key' argument must be of type string or an instance of ArrayBuffer, Buffer, TypedArray, DataView, or URL. Received undefined",
+    },
+    {
+      name: "timingSafeEqual",
+      imports: `import { timingSafeEqual } from "node:crypto";`,
+      cases: `${SHOW}log.push(timingSafeEqual(Buffer.from("ab"), Buffer.from("ab")), timingSafeEqual(Buffer.from("ab"), Buffer.from("ac")));
+log.push(timingSafeEqual(new Float32Array([0]), new Float32Array([-0])));
+log.push(timingSafeEqual(new ArrayBuffer(2), new DataView(new ArrayBuffer(3), 1)));
+show(() => timingSafeEqual(Buffer.from("a"), Buffer.from("ab")));
+show(() => timingSafeEqual("ab", Buffer.from("ab")));`,
+      expected:
+        "true,false,false,true,RangeError:ERR_CRYPTO_TIMING_SAFE_EQUAL_LENGTH:Input buffers must have the same byte length,TypeError:ERR_INVALID_ARG_TYPE:The 'buf1' argument must be an instance of ArrayBuffer, Buffer, TypedArray, or DataView.",
+    },
+    {
+      name: "a hash and an HMAC as streams",
+      imports: `import { createHash, createHmac } from "node:crypto";
+import { Readable } from "node:stream";
+import { finished, pipeline } from "node:stream/promises";`,
+      cases: `const hash = createHash("sha256").setEncoding("hex");
+hash.on("data", (text) => log.push(text));
+hash.write("ab");
+hash.end(Buffer.from("c"));
+await finished(hash);
+const mac = createHmac("sha256", "k");
+await pipeline(Readable.from(["a", "b"]), mac);
+log.push(mac.read().toString("hex"));`,
+      expected:
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad,7475bb119fe9b74cc0af5014a49d80ab23bd1ac82987e7696cdc242288654436",
+    },
+  ];
+  const getFiles = (program: (typeof PROGRAMS)[number], expected = program.expected) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(`${program.imports}\nconst log = [];\n${program.cases}`, expected),
+  });
+
+  it.each(PROGRAMS)("runs $name", async (program) => {
+    const result = await checkEntry(getFiles(program), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(PROGRAMS[7], "true,true"), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ['createHash("sha3-256")', "Node's crypto digest sha3-256, which it doesn't model yet"],
+    ['Hash("md5")', "the host's process"],
+    ['createPrivateKey("-----BEGIN PRIVATE KEY-----")', "Node's crypto PEM key"],
+    [
+      'createPublicKey({ key: Buffer.from("a"), format: "der", type: "spki" })',
+      "Node's crypto key that isn't PEM",
+    ],
+    ['createSign("sha256")', "Node's crypto.createSign, which it doesn't model yet"],
+    ["randomBytes(4)", "Node's crypto.randomBytes"],
+    ["subtle.digest", "Node's crypto.subtle"],
+    ['createHash("md5").end("a").update("b")', "Node's crypto update of a finished hash"],
+  ])("stops at %s", async (use, name) => {
+    const result = await checkModules({
+      "main.js": `import * as crypto from "node:crypto";\ncrypto.${use};`,
+    });
+    expect(result.message).toContain(`tla-ts can't run ${name}`);
+  });
+
+  it("stops at a clone of a key", async () => {
+    const result = await checkModules({
+      "main.js": `import { createSecretKey } from "node:crypto";\nstructuredClone(createSecretKey(Buffer.from("a")));`,
+    });
+    expect(result.message).toContain("tla-ts can't run the host's structuredClone");
+  });
+
+  it("leaves crypto out of a program that imports it and doesn't use it", async () => {
+    const result = await checkModules(
+      {
+        "main.js":
+          'import { createHash } from "node:crypto";\nexport const isUnused = () => createHash;',
+      },
+      true,
+      true,
+    );
+    expect(result.message).toBeUndefined();
+    expect(result.code).not.toContain("KeyObjectHandle");
+  });
+});
+
+describe("reads process.domain as Node does before a program loads the domain module", () => {
+  const ASAP = `let domain;
+const queue = [];
+let isFlushing = false;
+const flush = () => {
+  for (let index = 0; index < queue.length; index++) queue[index]();
+  queue.length = 0;
+  isFlushing = false;
+};
+const asap = (task) => {
+  if (queue.length === 0) {
+    const parent = process.domain;
+    if (parent) {
+      domain ??= process.getBuiltinModule("domain");
+      domain.active = process.domain = null;
+    }
+    if (isFlushing) setImmediate(flush);
+    else process.nextTick(flush);
+    isFlushing = true;
+  }
+  queue.push(task);
+};`;
+
+  it.each([
+    ["reads null", "null,null,true,true,script,first,second,promise", 0],
+    ["rejects another value", "undefined,null,true,true,script,first,second,promise", 1],
+  ])("%s", async (_name, expected, exit) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import host from "node:process";
+${ASAP}
+const key = ["dom", "ain"].join("");
+const { domain: active } = process;
+const log = [String(process.domain), String(process[key]), host.domain === null, active === null];
+const finished = new Promise((resolve) => {
+  asap(() => log.push("first"));
+  asap(() => {
+    log.push("second");
+    resolve();
+  });
+});
+log.push("script");
+await finished;
+log.push("promise");`,
+        expected,
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([
+      exit,
+      exit === 0 ? undefined : expect.stringContaining(THREW),
+    ]);
+  });
+
+  const STOP = "tla-ts can't run the host's process, which JS.tla leaves out";
+  const LOAD = "tla-ts can't load the module domain";
+  it.each([
+    ["a write", "process.domain = {}", STOP],
+    ["in", "'domain' in process", STOP],
+    ["its descriptor", "Object.getOwnPropertyDescriptor(process, 'domain')", STOP],
+    ["delete", "delete process.domain", STOP],
+    ["getBuiltinModule", "process.getBuiltinModule('domain')", LOAD],
+    ["an import", "import 'domain'", LOAD],
+    [
+      "a dynamic import",
+      "await import('domain')",
+      "tla-ts can't import a module other than a file that a string names",
+    ],
+  ])("stops at %s", async (_name, use, stop) => {
+    const result = await checkModules({ "main.js": `${use};` });
+    expect(result.message).toContain(stop);
+  });
+});
+
+describe("runs Node's zlib module on a port of zlib", () => {
+  const SHOW = `const show = (run) => {
+  try {
+    log.push(String(run()));
+  } catch (error) {
+    log.push([error.name, error.code, error.errno, error.message.replaceAll('"', "'")].join(":"));
+  }
+};
+`;
+  const PROGRAMS = [
+    {
+      name: "gzip and gunzip",
+      imports: `import { gunzipSync, gzipSync } from "node:zlib";`,
+      cases: `const packed = gzipSync("hello hello hello");
+log.push(gunzipSync(packed).toString(), packed.toString("hex"));`,
+      expected: `hello hello hello,${gzipSync("hello hello hello").toString("hex")}`,
+    },
+    {
+      name: "every level and strategy",
+      imports: `import * as zlib from "node:zlib";`,
+      cases: `const text = "a rose is a rose is a rose. ".repeat(3);
+for (const level of [0, 1, 3, 6, 9]) log.push(zlib.deflateSync(text, { level }).toString("base64"));
+for (const strategy of [1, 2, 3, 4])
+  log.push(zlib.deflateRawSync(text, { strategy, memLevel: 1, windowBits: 9 }).toString("base64"));
+log.push(zlib.inflateSync(zlib.deflateSync(text)).toString() === text);
+log.push(zlib.inflateRawSync(zlib.deflateRawSync(text)).toString() === text);
+log.push(zlib.unzipSync(zlib.deflateSync(text)).toString() === text);`,
+      expected:
+        "eAEBVACr/2Egcm9zZSBpcyBhIHJvc2UgaXMgYSByb3NlLiBhIHJvc2UgaXMgYSByb3NlIGlzIGEgcm9zZS4gYSByb3NlIGlzIGEgcm9zZSBpcyBhIHJvc2UuIKAQG50=,eAFLVCjKL05VyCxWSERj6WGIIFThlwMAoBAbnQ==,eF5LVCjKL05VyCxWSERj6WGIIFThlwMAoBAbnQ==,eJxLVCjKL05VyCxWSERj6WGIECsHAKAQG50=,eNpLVCjKL05VyCxWSERj6WGIECsHAKAQG50=,S1Qoyi9OVcgsVkhEY+lhiBArBwA=,BcGxDQAwEAKxVW6C7ERB8RUS7C/FFs3MDdHM3BDN/BDNzA3RzNwQzfwQzcwN0czcEM38+A==,BcGxDQAwEAKxVW6C7ERB8RUS7C/FFs3MDdHM3BDN/BDNzA3RzNwQzfwQzcwN0czcEM38+A==,S1Qoyi9OVcgsVkhEY+lhiBArBwA=,true,true,true",
+    },
+    {
+      name: "checksums and constants",
+      imports: `import { codes, constants, crc32, crc32c } from "node:zlib";`,
+      cases: `log.push(crc32("hello"), crc32(Buffer.from("lo"), crc32("hel")), crc32c("hello"), crc32(new Uint16Array([1, 2])));
+log.push(constants.Z_MAX_CHUNK, Object.keys(constants).length, codes.Z_DATA_ERROR, codes["-3"], Object.isFrozen(codes));`,
+      expected: "907060870,907060870,2591144780,2882460411,Infinity,172,-3,Z_DATA_ERROR,true",
+    },
+    {
+      name: "the errors of a call",
+      imports: `import * as zlib from "node:zlib";`,
+      cases: `${SHOW}const dictionary = Buffer.from("ab");
+show(() => zlib.inflateSync("not packed"));
+show(() => zlib.gunzipSync(zlib.gzipSync("hello").subarray(0, 12)));
+show(() => zlib.gzipSync(5));
+show(() => zlib.gzipSync("a", { level: 12 }));
+show(() => zlib.inflateSync(zlib.deflateSync("abc", { dictionary })));
+show(() => zlib.inflateSync(zlib.deflateSync("abc", { dictionary }), { dictionary }));
+show(() => zlib.gunzipSync(zlib.gzipSync("a".repeat(100)), { maxOutputLength: 10 }));
+show(() => zlib.crc32(5));`,
+      expected:
+        "Error:Z_DATA_ERROR:-3:incorrect header check,Error:Z_BUF_ERROR:-5:unexpected end of file,TypeError:ERR_INVALID_ARG_TYPE::The 'buffer' argument must be of type string or an instance of Buffer, TypedArray, DataView, or ArrayBuffer. Received type number (5),RangeError:ERR_OUT_OF_RANGE::The value of 'options.level' is out of range. It must be >= -1 and <= 9. Received 12,Error:Z_NEED_DICT:2:Missing dictionary,abc,RangeError:ERR_BUFFER_TOO_LARGE::Cannot create a Buffer larger than 10 bytes,TypeError:ERR_INVALID_ARG_TYPE::The 'data' argument must be of type string or an instance of Buffer, TypedArray, or DataView. Received type number (5)",
+    },
+    {
+      name: "callbacks after the script and its ticks",
+      imports: `import { deflate, inflate } from "node:zlib";`,
+      cases: `const { promise, resolve } = Promise.withResolvers();
+deflate("abc", (error, packed) => {
+  log.push(error, packed.toString("hex"));
+  inflate(packed, (failure, text) => {
+    log.push(failure, text.toString());
+    resolve();
+  });
+});
+log.push("script");
+process.nextTick(() => log.push("tick"));
+await promise;`,
+      expected: "script,tick,,789c4b4c4a0600024d0127,,abc",
+    },
+    {
+      name: "promises of the callbacks",
+      imports: `import { deflate, inflate } from "node:zlib";
+import { promisify } from "node:util";`,
+      cases: `const packed = await promisify(deflate)("abc".repeat(20));
+log.push(packed.toString("hex"), (await promisify(inflate)(packed)).toString());
+log.push(await promisify(inflate)("nope").catch((error) => error.code + ":" + error.message));`,
+      expected:
+        "789c4b4c4a4e24170100bcbe16f9,abcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabcabc,Z_DATA_ERROR:incorrect header check",
+    },
+    {
+      name: "a stream with a flush and new parameters",
+      imports: `import { constants, createDeflate, inflateSync } from "node:zlib";`,
+      cases: `const stream = createDeflate({ level: 9 });
+const chunks = [];
+stream.on("data", (chunk) => chunks.push(chunk));
+stream.write("one one one");
+await new Promise((resolve) => stream.flush(resolve));
+const flushed = Buffer.concat(chunks);
+log.push(inflateSync(flushed, { finishFlush: constants.Z_SYNC_FLUSH }).toString());
+await new Promise((resolve) => stream.params(0, constants.Z_DEFAULT_STRATEGY, resolve));
+await new Promise((resolve) => stream.on("end", resolve).end("two"));
+log.push(Buffer.concat(chunks).toString("hex"), stream.bytesWritten);`,
+      expected: "one one one,78dacacf4b55c8876000000000ffff010300fcff74776f271b0561,14",
+    },
+  ];
+  const getFiles = (program: (typeof PROGRAMS)[number], expected = program.expected) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(`${program.imports}\nconst log = [];\n${program.cases}`, expected),
+  });
+
+  it.each(PROGRAMS)("runs $name", async (program) => {
+    const result = await checkEntry(getFiles(program), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects another result", async () => {
+    const result = await checkEntry(getFiles(PROGRAMS[4], "tick,script,,abc"), "main.js");
+    expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it.each([
+    ["two callbacks", 'zlib.gzip("a", () => {});\nzlib.gzip("b", () => {});'],
+    ["two streams", 'zlib.createGzip().end("a");\nzlib.createGzip().end("b");'],
+    ["an immediate", 'zlib.gzip("a", () => {});\nsetImmediate(() => {});'],
+    ["a timer", 'setTimeout(() => {}, 0);\nzlib.gzip("a", () => {});'],
+    ["a timer that fires later", 'setTimeout(() => {}, 1000);\nzlib.gzip("a", () => {});'],
+    [
+      "a task that a callback adds",
+      'zlib.gzip("a", () => {\n  zlib.gzip("b", () => {});\n  setImmediate(() => {});\n});',
+    ],
+    [
+      "a message",
+      'const { port1, port2 } = new MessageChannel();\nport1.onmessage = () => port1.close();\nport2.postMessage(1);\nzlib.gzip("a", () => {});',
+    ],
+  ])("stops where Node could finish zlib's work before or after %s", async (_name, text) => {
+    const result = await checkModules({ "main.js": `import * as zlib from "node:zlib";\n${text}` });
+    expect(result.message).toContain(
+      "tla-ts can't tell when Node finishes zlib's work among other tasks",
+    );
+  });
+
+  it.each([
+    ['brotliCompressSync("a")', "Node's zlib.BrotliCompress, which it doesn't model yet"],
+    ['zstdCompressSync("a")', "Node's zlib.ZstdCompress, which it doesn't model yet"],
+    ['ZipEntry.createSync("a", input)', "Node's zlib ZIP archives, which it doesn't model yet"],
+    [
+      "gzip(input, () => {});\ninput[1] = 0",
+      "Node's zlib input that changes before its callback, which it doesn't model yet",
+    ],
+  ])("stops at %s", async (use, name) => {
+    const result = await checkModules({
+      "main.js": `import * as zlib from "node:zlib";\nconst input = Buffer.from("abc");\nzlib.${use};`,
+    });
+    expect(result.message).toContain(`tla-ts can't run ${name}`);
+  });
+
+  it.each([
+    ["an element", "input[1] = 0;\ninput[1] = 98;"],
+    ["fill", "input.fill(0);\ninput.set([97, 98, 99, 100]);"],
+    ["set", "input.set([0], 1);\ninput.set([98], 1);"],
+    ["copyWithin", "input.copyWithin(0, 1);\ninput.set([97, 98, 99, 100]);"],
+    ["sort", "input.sort((left, right) => right - left);\ninput.sort();"],
+    ["reverse", "input.reverse();\ninput.reverse();"],
+    ["a Buffer's write", 'input.write("z", 1);\ninput.write("b", 1);'],
+    ["a Buffer's writeUInt16LE", "input.writeUInt16LE(0, 1);\ninput.writeUInt16LE(0x6362, 1);"],
+    ["a Buffer's swap16", "input.swap16();\ninput.swap16();"],
+    ["a Buffer's copy", 'Buffer.from("z").copy(input, 1);\nBuffer.from("b").copy(input, 1);'],
+    ["Atomics", "Atomics.store(input, 1, 0);\nAtomics.store(input, 1, 98);"],
+    ["an already resolved promise", "await 0;\ninput[1] = 0;\nawait 0;\ninput[1] = 98;"],
+  ])("stops at input that %s changes and changes back before the callback", async (_name, text) => {
+    const result = await checkModules({
+      "main.js": `import { gzip } from "node:zlib";\nconst input = Buffer.from("abcd");\ngzip(input, () => {});\n${text}`,
+    });
+    expect(result.message).toContain(
+      "tla-ts can't run Node's zlib input that changes before its callback, which it doesn't model yet",
+    );
+  });
+
+  it.each([
+    ["shrinks and grows", "buffer.resize(1);\nbuffer.resize(4);"],
+    ["moves", "buffer.transfer();"],
+    [
+      "changes and changes back through a DataView",
+      "const view = new DataView(buffer);\nview.setUint8(1, 1);\nview.setUint8(1, 0);",
+    ],
+    [
+      "changes and changes back through a second view",
+      "const view = new Uint8Array(buffer, 1, 1);\nview[0] = 1;\nview[0] = 0;",
+    ],
+  ])("stops at input whose ArrayBuffer %s before the callback", async (_name, text) => {
+    const result = await checkModules({
+      "main.js": `import { gzip } from "node:zlib";\nconst buffer = new ArrayBuffer(4, { maxByteLength: 8 });\ngzip(new Uint8Array(buffer, 0, 4), () => {});\n${text}`,
+    });
+    expect(result.message).toContain("Node's zlib input that changes before its callback");
+  });
+
+  it("runs writes that leave the input of a pending call as it is", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import { gzip, gunzipSync } from "node:zlib";
+const log = [];
+const { promise, resolve } = Promise.withResolvers();
+const buffer = new ArrayBuffer(8);
+const view = new Uint8Array(buffer);
+view.set([97, 98, 99]);
+gzip(view.subarray(0, 3), (error, packed) => {
+  view[1] = 122;
+  log.push(gunzipSync(packed).toString(), view[1]);
+  resolve();
+});
+view[1] = 98;
+view[3] = 100;
+view.fill(101, 4);
+new DataView(buffer).setUint8(7, 102);
+log.push(view.join("."), buffer.immutable);
+await promise;
+view[0] = 1;
+log.push(view[0], buffer.transfer().byteLength);`,
+        "97.98.99.100.101.101.101.102,,abc,122,1,8",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each([
+    ["runs writes past", "view[3] = 100;", undefined],
+    [
+      "stops at a write that is undone in",
+      "Atomics.add(view, 1, 1);\nAtomics.sub(view, 1, 1);",
+      "Node's zlib input that changes before its callback",
+    ],
+  ])("%s the input of a pending call in a SharedArrayBuffer", async (_name, text, stop) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import { gzip, gunzipSync } from "node:zlib";
+const log = [];
+const { promise, resolve } = Promise.withResolvers();
+const view = new Uint8Array(new SharedArrayBuffer(4));
+view.set([97, 98, 99]);
+gzip(view.subarray(0, 3), (_error, packed) => {
+  view[1] = 122;
+  resolve(gunzipSync(packed).toString());
+});
+${text}
+log.push(await promise, view[1]);`,
+        "abc,122",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect(result.node).toBe(0);
+    expect(result.message).toEqual(stop === undefined ? undefined : expect.stringContaining(stop));
+  });
+
+  it("leaves zlib out of a program that imports it and doesn't use it", async () => {
+    const result = await checkModules(
+      { "main.js": 'import { gzip } from "node:zlib";\nexport const isUnused = () => gzip;' },
+      true,
+      true,
+    );
+    expect(result.message).toBeUndefined();
+    expect(result.code).not.toContain("adler32");
+  });
+});
+
+describe("runs Node's util module on a port of its C++ bindings", () => {
+  const checkCases = (cases: string, count: number) =>
+    checkImportCases('import util from "node:util";', cases, count);
 
   it("passes the number and string cases of Node's test-util-format", async () => {
     await checkCases(
@@ -3778,12 +4909,15 @@ check(typeError('"%s" is not a valid algorithm.', "HS1").message, '"HS1" is not 
   it.each([
     ["util.parseArgs()", "tla-ts can't run Node's util.parseArgs, which it doesn't model yet"],
     ["util.isDeepStrictEqual({}, {})", "tla-ts can't run Node's util.isDeepStrictEqual, which"],
+    ["util.getSystemErrorMap()", "tla-ts can't run Node's util.getSystemErrorMap, which"],
+    ["util.getSystemErrorMessage(-1)", "tla-ts can't run Node's util.getSystemErrorMessage, which"],
     ["util.inspect(new ArrayBuffer(1))", "tla-ts can't run Node's util.inspect of an ArrayBuffer"],
     ['util.deprecate(() => {}, "old")()', "tla-ts can't run Node's process.emitWarning, which"],
     [
-      "util.callbackify(async () => {})(() => {})",
-      "tla-ts can't run Node's process.nextTick, which",
+      "util.callbackify(() => Promise.reject(null))(() => {})",
+      "tla-ts can't run Node's ERR_FALSY_VALUE_REJECTION, which",
     ],
+    ['util["callback" + "ify"](async () => {})(() => {})', "tla-ts can't run the host's process"],
     ["util.promisify(1)", "tla-ts can't run a function of Node's built-in module on an argument"],
     ["util.inspect(util.parseArgs)", "tla-ts can't tell a proxy with every trap from its stand-in"],
   ])("stops at %s", async (use, message) => {
@@ -4090,7 +5224,7 @@ describe("compiles CommonJS modules as Node loads them", () => {
     },
   );
 
-  describe("requires Node's crypto and stream, which stop where the code uses them", () => {
+  describe("requires Node's crypto and stream", () => {
     const main = `const crypto = require("crypto");
       const stream = require("stream");
       log.push(typeof crypto, typeof stream, crypto === require("node:crypto"), stream === require("node:stream"));`;
@@ -4107,30 +5241,58 @@ describe("compiles CommonJS modules as Node loads them", () => {
       );
     });
 
-    it.each(
-      ["crypto", "stream"].flatMap((name) =>
-        [
-          `${name}.createHash`,
-          `"Readable" in ${name}`,
-          `Object.keys(${name})`,
-          `Reflect.ownKeys(${name})`,
-          `Object.getPrototypeOf(${name})`,
-          `Object.defineProperty(${name}, "x", { value: 1 })`,
-          `${name}.x = 1`,
-          `delete ${name}.Readable`,
-          `({ ...${name} })`,
-          `JSON.stringify(${name})`,
-          ...(name === "stream" ? ["stream()", "new stream()"] : []),
-        ].map((use) => [name, use]),
-      ),
-    )("stops at a use of %s: %s", async (name, use) => {
-      expect(
-        (await checkModules(getFiles(`const ${name} = require("${name}"); ${use};`, ""))).message,
-      ).toContain(
-        name === "stream"
-          ? "tla-ts can't run Node's stream, which it doesn't model yet"
-          : `tla-ts can't run the host's ${name}`,
+    it.each([
+      ["typeof crypto.createHash", "function"],
+      ['"Readable" in crypto', "false"],
+      ["Object.keys(crypto).length", "73"],
+      ["Reflect.ownKeys(crypto).length", "77"],
+      ["Object.getPrototypeOf(crypto) === Object.prototype", "true"],
+      ['Object.defineProperty(crypto, "x", { value: 1 }).x', "1"],
+      ["(crypto.x = 1, crypto.x)", "1"],
+      ['[delete crypto.createHash, "createHash" in crypto]', "true,false"],
+      ["Object.keys({ ...crypto }).length", "73"],
+      ["crypto.constants.RSA_PKCS1_PADDING", "1"],
+    ])("agrees with Node at a use of crypto: %s", async (use, expected) => {
+      const files = getFiles(
+        `const crypto = require("crypto");\n      log.push(String(${use}));`,
+        expected,
       );
+      const result = await checkEntry(files, "main.js");
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("stops at a crypto that no file names", async () => {
+      const source = 'const crypto = require(["cry", "pto"].join("")); crypto.createHash;';
+      expect((await checkModules(getFiles(source, ""))).message).toContain(
+        "tla-ts can't run the host's crypto",
+      );
+    });
+
+    it.each([
+      ["stream.createHash", "undefined"],
+      ['"Readable" in stream', "true"],
+      ["Object.keys(stream)", STREAM_KEYS],
+      ["Reflect.ownKeys(stream)", `length,name,prototype,${STREAM_KEYS}`],
+      ['Object.getPrototypeOf(stream) === require("events")', "true"],
+      ['Object.defineProperty(stream, "x", { value: 1 }).x', "1"],
+      ["(stream.x = 1, stream.x)", "1"],
+      ['[delete stream.Readable, "Readable" in stream]', "true,false"],
+      ["Object.keys({ ...stream }).length", "23"],
+      ["JSON.stringify(stream)", "undefined"],
+      ["stream()", "Cannot read properties of undefined (reading '_events')"],
+      ['new stream() instanceof require("events")', "true"],
+    ])("agrees with Node at a use of stream: %s", async (use, expected) => {
+      const files = getFiles(
+        `const stream = require("stream");
+      try {
+        log.push(String(${use}));
+      } catch (error) {
+        log.push(error.message);
+      }`,
+        expected,
+      );
+      const result = await checkEntry(files, "main.js");
+      expect([result.node, result.message]).toEqual([0, undefined]);
     });
   });
 
@@ -4285,10 +5447,16 @@ describe("compiles CommonJS modules as Node loads them", () => {
       expect((await checkModules(getFiles(main("/"), "object,true,,1"))).message).toContain(THREW);
     });
 
+    it("reads process.nextTick", async () => {
+      const read = "log.push(typeof process.nextTick);";
+      expect((await checkModules(getFiles(read, "function"))).message).toBeUndefined();
+      expect((await checkModules(getFiles(read, "undefined"))).message).toContain(THREW);
+    });
+
     it("stops at another use of process", async () => {
-      expect(
-        (await checkModules(getFiles("log.push(typeof process.nextTick);", ""))).message,
-      ).toContain("tla-ts can't run the host's process");
+      expect((await checkModules(getFiles("log.push(typeof process.on);", ""))).message).toContain(
+        "tla-ts can't run the host's process",
+      );
     });
   });
 
@@ -4702,5 +5870,328 @@ describe("loads each kind of file as Node does", () => {
         expect.stringContaining(message),
       ]);
     });
+  });
+});
+
+describe("runs process.nextTick in Node's order", () => {
+  const MIXED = `log.push("top");
+setTimeout(() => log.push("timeout"), 0);
+Promise.resolve().then(() => { log.push("m1"); process.nextTick(() => log.push("t3")); }).then(() => log.push("m2"));
+process.nextTick(() => { log.push("t1"); process.nextTick(() => log.push("t4")); Promise.resolve().then(() => log.push("m3")); });
+process.nextTick(() => log.push("t2"));
+queueMicrotask(() => log.push("m4"));
+`;
+  const MAIN = `log.push("main"); process.nextTick(() => log.push("tm")); Promise.resolve().then(() => log.push("mm"));`;
+  const getCheck = (order: string) =>
+    `setTimeout(() => { if (log.join() !== "${order}") throw new Error(log.join()); }, 0);\n`;
+  const shared = "const log = globalThis.log = [];\n";
+  const own = "const log = [];\n";
+  const TICKS_FIRST = "top,t1,t2,t4,m1,m4,m3,m2,t3,timeout";
+  const JOBS_FIRST = "top,m1,m4,m2,t1,t2,t3,t4,m3,timeout";
+  const IMPORTED = "top,main,t1,t2,tm,t4,m1,m4,mm,m3,m2,t3,timeout";
+
+  const LAYOUTS: {
+    name: string;
+    entry: string;
+    order: string;
+    getFiles: (check: string) => Record<string, string>;
+  }[] = [
+    {
+      name: "a CommonJS entry",
+      entry: "main.cjs",
+      order: TICKS_FIRST,
+      getFiles: (check) => ({ "main.cjs": own + MIXED + check }),
+    },
+    {
+      name: "an ES module entry",
+      entry: "main.mjs",
+      order: TICKS_FIRST,
+      getFiles: (check) => ({ "main.mjs": own + MIXED + check }),
+    },
+    {
+      name: "a .js entry that a package.json makes an ES module",
+      entry: "main.js",
+      order: TICKS_FIRST,
+      getFiles: (check) => ({
+        "package.json": '{ "type": "module" }',
+        "main.js": `${own}${MIXED}${check}export {};\n`,
+      }),
+    },
+    {
+      name: "a .js entry with ES syntax and no module type",
+      entry: "main.js",
+      order: JOBS_FIRST,
+      getFiles: (check) => ({
+        "package.json": "{}",
+        "main.js": `${own}${MIXED}${check}export {};\n`,
+      }),
+    },
+    {
+      name: "a .js entry without ES syntax or a module type",
+      entry: "main.js",
+      order: TICKS_FIRST,
+      getFiles: (check) => ({ "package.json": "{}", "main.js": own + MIXED + check }),
+    },
+    {
+      name: "a top-level await before the ticks",
+      entry: "main.mjs",
+      order: JOBS_FIRST,
+      getFiles: (check) => ({ "main.mjs": `${own}await 0;\n${MIXED}${check}` }),
+    },
+    {
+      name: "a top-level await after the ticks",
+      entry: "main.mjs",
+      order: "top,m1,m4,after,m2,t1,t2,t3,t4,m3,timeout",
+      getFiles: (check) => ({
+        "main.mjs": `${own}${MIXED}await 0;\nlog.push("after");\n${check}`,
+      }),
+    },
+    {
+      name: "a top-level await that never runs",
+      entry: "main.mjs",
+      order: JOBS_FIRST,
+      getFiles: (check) => ({ "main.mjs": `${own}${MIXED}${check}if (false) await 0;\n` }),
+    },
+    {
+      name: "an imported ES module",
+      entry: "main.mjs",
+      order: IMPORTED,
+      getFiles: (check) => ({
+        "main.mjs": `import "./part.mjs";\n${MAIN}`,
+        "part.mjs": shared + MIXED + check,
+      }),
+    },
+    {
+      name: "a top-level await only in an import",
+      entry: "main.mjs",
+      order: "top,m1,m4,main,m2,mm,t1,t2,t3,tm,t4,m3,timeout",
+      getFiles: (check) => ({
+        "main.mjs": `import "./part.mjs";\n${MAIN}`,
+        "part.mjs": `${shared}await 0;\n${MIXED}${check}`,
+      }),
+    },
+    {
+      name: "a top-level await that never runs in an import",
+      entry: "main.mjs",
+      order: "top,m1,m4,main,m2,mm,t1,t2,t3,tm,t4,m3,timeout",
+      getFiles: (check) => ({
+        "main.mjs": `import "./part.mjs";\n${MAIN}`,
+        "part.mjs": `${shared}${MIXED}${check}if (false) await 0;\n`,
+      }),
+    },
+    {
+      name: "an imported CommonJS module",
+      entry: "main.mjs",
+      order: IMPORTED,
+      getFiles: (check) => ({
+        "main.mjs": `import "./part.cjs";\n${MAIN}`,
+        "part.cjs": shared + MIXED + check,
+      }),
+    },
+    {
+      name: "an ES module that CommonJS requires",
+      entry: "main.cjs",
+      order: IMPORTED,
+      getFiles: (check) => ({
+        "main.cjs": `require("./part.mjs");\n${MAIN}`,
+        "part.mjs": shared + MIXED + check,
+      }),
+    },
+    {
+      name: "an ES module that CommonJS imports dynamically",
+      entry: "main.cjs",
+      order: "top,m1,m4,m2,imported,t1,t2,t3,t4,m3,timeout",
+      getFiles: (check) => ({
+        "main.cjs": 'import("./part.mjs").then(() => log.push("imported"));\n',
+        "part.mjs": shared + MIXED + check,
+      }),
+    },
+    {
+      name: "an ES module that another imports dynamically",
+      entry: "main.mjs",
+      order: "top,m1,m4,m2,main,t1,t2,t3,t4,m3,timeout",
+      getFiles: (check) => ({
+        "main.mjs": 'await import("./part.mjs");\nlog.push("main");\n',
+        "part.mjs": shared + MIXED + check,
+      }),
+    },
+  ];
+
+  describe.each(LAYOUTS)("in $name", (layout) => {
+    it("agrees with Node", async () => {
+      const result = await checkEntry(layout.getFiles(getCheck(layout.order)), layout.entry);
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("rejects the other order", async () => {
+      const other = layout.order.startsWith("top,m1") ? TICKS_FIRST : JOBS_FIRST;
+      const result = await checkEntry(layout.getFiles(getCheck(other)), layout.entry);
+      expect([result.node, result.message]).toEqual([1, expect.any(String)]);
+    });
+  });
+
+  const USES = [
+    {
+      name: "passes its arguments and returns undefined",
+      code: `process.nextTick(function () { log.push(arguments.length, [...arguments].join("")); }, 1, 2, 3, 4, 5);
+process.nextTick(function () { "use strict"; log.push(this === undefined); });
+const { nextTick } = process;
+log.push(nextTick(() => log.push("free")), nextTick.name, nextTick.length);`,
+      order: ",nextTick,1,5,12345,true,free",
+    },
+    {
+      name: "keeps the store of AsyncLocalStorage from the call",
+      code: `const { AsyncLocalStorage } = require("async_hooks");
+const store = new AsyncLocalStorage();
+store.run("one", () => {
+  process.nextTick(() => {
+    log.push("t" + store.getStore());
+    Promise.resolve().then(() => log.push("m" + store.getStore()));
+    process.nextTick(() => log.push("u" + store.getStore()));
+    store.enterWith("changed");
+  });
+});
+process.nextTick(() => log.push("v" + store.getStore()));
+store.run("two", () => process.nextTick(() => log.push("w" + store.getStore())));`,
+      order: "tone,vundefined,wtwo,uone,mone",
+    },
+    {
+      name: "runs before Node reports an unhandled rejection",
+      code: `const rejected = Promise.reject("r");
+process.nextTick(() => { log.push("t"); rejected.catch(() => log.push("caught")); });`,
+      order: "t,caught",
+    },
+    {
+      name: "runs after each timer",
+      code: `setTimeout(() => { log.push("a"); queueMicrotask(() => log.push("ja")); process.nextTick(() => log.push("ta")); }, 0);
+setTimeout(() => { log.push("b"); process.nextTick(() => log.push("tb")); }, 0);
+setTimeout(() => {}, 0);`,
+      order: "a,ta,ja,b,tb",
+    },
+    {
+      name: "is read through Reflect.get",
+      code: `Promise.resolve().then(() => log.push("m"));
+Reflect.get(process, "nextTick")(() => log.push("t"));`,
+      order: "t,m",
+    },
+    {
+      name: "is called from the code of new Function",
+      code: `Promise.resolve().then(() => log.push("m"));
+new Function("log", 'process.nextTick(() => log.push("t"))')(log);`,
+      order: "t,m",
+    },
+    {
+      name: "is called by util.callbackify",
+      code: `const add = require("util").callbackify(async (left, right) => left + right);
+add(1, 2, (error, sum) => { log.push(String(error), sum); queueMicrotask(() => log.push("job")); process.nextTick(() => log.push("tick")); });
+require("util").callbackify(() => Promise.reject(new Error("no")))((error, value) => log.push(error.message, String(value)));
+queueMicrotask(() => log.push("micro"));`,
+      order: "micro,null,3,no,undefined,tick,job",
+    },
+  ];
+
+  describe.each(USES)("$name", (use) => {
+    it("agrees with Node", async () => {
+      const files = { "main.cjs": `${own}${use.code}\n${getCheck(use.order)}` };
+      const result = await checkEntry(files, "main.cjs");
+      expect([result.node, result.message]).toEqual([0, undefined]);
+    });
+
+    it("rejects another order", async () => {
+      const files = {
+        "main.cjs": `${own}${use.code}\n${getCheck(use.order.split(",").toReversed().join())}`,
+      };
+      const result = await checkEntry(files, "main.cjs");
+      expect([result.node, result.message]).toEqual([1, expect.stringContaining(THREW)]);
+    });
+  });
+
+  it("runs after each immediate", async () => {
+    const getFiles = (order: string) => ({
+      "main.cjs": `${own}const tick = (name) => process.nextTick(() => log.push(name));
+setImmediate(() => { log.push("i"); queueMicrotask(() => log.push("ji")); tick("ti"); });
+setImmediate(() => { log.push("k"); tick("tk"); });
+setImmediate(() => { if (log.join() !== "${order}") throw new Error(log.join()); });\n`,
+    });
+    const right = await checkEntry(getFiles("i,ti,ji,k,tk"), "main.cjs");
+    expect([right.node, right.message]).toEqual([0, undefined]);
+    const wrong = await checkEntry(getFiles("i,k,ti,tk,ji"), "main.cjs");
+    expect([wrong.node, wrong.message]).toEqual([1, expect.stringContaining(THREW)]);
+  });
+
+  it("runs in the order of a package that calls it", async () => {
+    const getFiles = (order: string) => ({
+      "main.cjs": `const asap = require("asap");\n${own}Promise.resolve().then(() => log.push("m"));\nasap(() => log.push("t"));\n${getCheck(order)}`,
+      "node_modules/asap/package.json": "{}",
+      "node_modules/asap/index.js": "module.exports = (callback) => process.nextTick(callback);\n",
+      "main.js": 'import "./main.cjs";\n',
+    });
+    expect((await checkModules(getFiles("t,m"))).message).toBeUndefined();
+    expect((await checkModules(getFiles("m,t"))).message).toContain(THREW);
+  });
+
+  it.each([
+    ["a callback that isn't a function", "process.nextTick(1);", "ERR_INVALID_ARG_TYPE, which"],
+    [
+      "a name that no file spells",
+      'process["next" + "Tick"](() => {});',
+      "tla-ts can't run the host's process",
+    ],
+    [
+      "a name that only the code of new Function builds",
+      `new Function('process["next" + "Tick"](() => {})')();`,
+      "tla-ts can't run the host's process",
+    ],
+    [
+      "an assignment",
+      "process.nextTick = (callback) => callback();",
+      "tla-ts can't run the host's process",
+    ],
+    ["a copy", "({ ...process }).nextTick(() => {});", "tla-ts can't run the host's process"],
+    [
+      "a listener of the exception that a tick throws",
+      'process.on("uncaughtException", () => {}); process.nextTick(() => { throw 1; });',
+      "tla-ts can't run the host's process",
+    ],
+  ])("stops at %s", async (_value, code, message) => {
+    expect((await checkEntry({ "main.cjs": code }, "main.cjs")).message).toContain(message);
+  });
+});
+
+describe("gives a package without a package.json no module type from the project around it", () => {
+  const FILES = {
+    "package.json": '{ "type": "module" }',
+    "node_modules/one/index.js": "module.exports = 1;\n",
+    "node_modules/@scope/two/index.js": "module.exports = 2;\n",
+    "node_modules/three/lib/index.js": "module.exports = 3;\n",
+    "node_modules/four/index.js": "export const four = 4;\n",
+    "plain/package.json": '{ "type": "commonjs" }',
+    "plain/four.js": 'module.exports = require("four").four;\n',
+  };
+  const getFiles = (expected: string) => ({
+    ...FILES,
+    "main.js": getMain(
+      `import one from "one";
+import two from "@scope/two/index.js";
+import three from "./node_modules/three/lib/index.js";
+import four from "./plain/four.js";
+const log = [one, two, three, four];`,
+      expected,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "js-tla-scope-"));
+    directories.push(directory);
+    for (const [path, text] of Object.entries(getFiles("1,2,3,4"))) {
+      mkdirSync(dirname(join(directory, path)), { recursive: true });
+      writeFileSync(join(directory, path), text);
+    }
+    expect(spawnSync(process.execPath, [join(directory, "main.js")]).status).toBe(0);
+    expect((await checkModules(getFiles("1,2,3,4"))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    expect((await checkModules(getFiles("1,2,3,5"))).message).toContain(THREW);
   });
 });

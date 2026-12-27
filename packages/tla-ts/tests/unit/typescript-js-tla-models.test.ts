@@ -331,6 +331,11 @@ export const setSame = () => { token = Buffer.from("a"); };
 export const setOther = () => { token = Buffer.from("b"); };
 export const setLong = () => { token = Buffer.concat([Buffer.from("ab"), Buffer.from([99])]); };
 `;
+    const DECODED = `let token = Buffer.from("");
+export const setText = () => { token = Buffer.from("hi"); };
+export const setGap = (gap: "\\n" | "\\n\\n" | "!") => { token = Buffer.from("aG" + gap + "k=", "base64"); };
+export const setHex = () => { token = Buffer.from("6869zz", "hex"); };
+`;
     const SHARED = `const whole = Buffer.from([0, 0, 0]);
 const part = whole.subarray(1);
 export const setFirst = () => { whole[1] = 1 - whole[1]!; };
@@ -359,6 +364,14 @@ export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
         "token.length < 4",
       ],
       [
+        "makes one from base64 and hex with characters that Node skips",
+        DECODED,
+        ["setText()", ...["\\n", "\\n\\n", "!"].map((gap) => `setGap("${gap}")`), "setHex()"],
+        "token",
+        2,
+        "token.length < 3",
+      ],
+      [
         "writes to one through a view of it",
         SHARED,
         ["setFirst()", "setSecond()"],
@@ -376,6 +389,7 @@ export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
       ["a wrong comparison", COMPARED, "isSame"],
       ["a wrong length", STORED, "token.length < 3"],
       ["a wrong byte", SHARED, "whole[1] === part[1]"],
+      ["a wrong decoded text", DECODED, 'token.length === 0 || token.toString() === "ho"'],
     ])("rejects %s", async (_title, source, invariant) => {
       const result = await checkModel(`${source}export const holds = () => ${invariant};\n`);
       expect(result.status).toBe("invariant-violation");
@@ -2553,6 +2567,68 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       ]);
     });
 
+    it("shows a time from the host's clock as the times it can be, beside the model's other variables", async () => {
+      const result = await checkModel(
+        'let last = 0;\nlet seen = {};\nlet calls = 0;\nexport const run = () => {\n  const now = Date.now();\n  if (now - last > 100) {\n    last = now;\n    seen = { at: now, name: "run" };\n    calls += 1;\n  }\n};\nexport const isSmall = () => calls < 2;\n',
+      );
+      expect(result.trace).toEqual([
+        { last: "0", seen: "<<>>", calls: "0" },
+        {
+          last: '"a time from Date.now() of 101 or more"',
+          seen: "\"{ at: a time from Date.now() of 101 or more, name: 'run' }\"",
+          calls: "1",
+        },
+        {
+          last: '"a time from Date.now() of 202 or more"',
+          seen: "\"{ at: a time from Date.now() of 202 or more, name: 'run' }\"",
+          calls: "2",
+        },
+      ]);
+    });
+
+    it("shows two times from the host's clock by the read that gave them", async () => {
+      const result = await checkModel(
+        "let first = 0;\nlet second = 0;\nlet copy = 0;\nlet expires = 0;\nlet between = 0;\nlet calls = 0;\nexport const run = () => {\n  first = Date.now();\n  second = Date.now();\n  copy = second;\n  expires = first + 1000;\n  between = second - first;\n  calls += 1;\n};\nexport const isUnset = () => calls === 0;\n",
+      );
+      expect(result.trace?.at(-1)).toMatchObject({
+        first: '"Date.now() read 1"',
+        second: '"Date.now() read 2"',
+        copy: '"Date.now() read 2"',
+        expires: '"Date.now() read 1 + 1000"',
+        between: '"Date.now() read 2 - Date.now() read 1"',
+      });
+    });
+
+    it.each([
+      [
+        "beside the read it starts from",
+        "let start = 0;\nlet spent = 0;\nlet isSlow = false;\nexport const run = () => {\n  start = performance.now();\n  spent = performance.now() - start;\n  isSlow = spent > 5;\n};\nexport const isQuick = () => !isSlow;\n",
+        {
+          start: '"performance.now() read 1"',
+          spent: '"(performance.now() read 2 - performance.now() read 1), above 5"',
+          isSlow: "TRUE",
+        },
+      ],
+      [
+        "alone",
+        "let spent = 0;\nlet isSlow = false;\nexport const run = () => {\n  const start = performance.now();\n  spent = performance.now() - start;\n  isSlow = spent > 5;\n};\nexport const isQuick = () => !isSlow;\n",
+        { spent: '"number 1 computed from performance.now(), above 5"', isSlow: "TRUE" },
+      ],
+    ])("shows how long a step took, %s", async (_title, source, shown) => {
+      const result = await checkModel(source);
+      expect(result.trace?.at(-1)).toEqual(shown);
+    });
+
+    it("shows both limits of a time from the host's clock", async () => {
+      const result = await checkModel(
+        "let last = 0;\nlet isInside = false;\nexport const run = () => {\n  last = Date.now();\n  isInside = last > 100 && last < 200;\n};\nexport const isOutside = () => !isInside;\n",
+      );
+      expect(result.trace?.at(-1)).toEqual({
+        last: '"a time from Date.now() of 101 or more and 199 or less"',
+        isInside: "TRUE",
+      });
+    });
+
     it("shows no instance of a class that the host or a library declares", async () => {
       const result = await checkModel(
         "const start = new Date(0);\nlet count = 0;\nexport const add = () => {\n  count += 1;\n};\nexport const isSmall = () => count < 1 && start.getTime() === 0;\n",
@@ -3404,6 +3480,43 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
+  describe("takes each way where a step looks up a time from the host's clock", () => {
+    const EQUALS = 'last = at === 0 || at === 1000 ? "known" : "other";';
+    const getSource = (step: string, invariant: string) =>
+      `let at = 1;\nlet last = "none";\nexport const visit = () => {\n  at = Date.now();\n  ${step}\n};\nexport const isRight = () => last !== "${invariant}";\n`;
+
+    it.each([
+      [
+        "a switch",
+        'switch (at) {\n    case 0:\n    case 1000:\n      last = "known";\n      break;\n    default:\n      last = "other";\n  }',
+      ],
+      ["includes", 'last = [0, 1000].includes(at) ? "known" : "other";'],
+      ["indexOf", 'last = [0, 1000].indexOf(at) === -1 ? "other" : "known";'],
+      ["Object.is", 'last = Object.is(at, 0) || Object.is(at, 1000) ? "known" : "other";'],
+      ["a Map", 'last = new Map([[0, "known"], [1000, "known"]]).get(at) ?? "other";'],
+      ["a Set", 'last = new Set([0, 1000]).has(at) ? "known" : "other";'],
+    ])("as === does (%s)", async (_form, step) => {
+      const expected = await checkModel(getSource(EQUALS, "never"));
+      expect(expected.distinct).toBe(6);
+      expectCounts(await checkModel(getSource(step, "never"))).toEqual(getCounts(expected));
+      for (const outcome of ["known", "other"]) {
+        expectCounts(await checkModel(getSource(step, outcome))).toEqual(
+          getCounts(await checkModel(getSource(EQUALS, outcome))),
+        );
+      }
+    });
+
+    it("keeps two times in a Set where they differ", async () => {
+      const getSeen = (relation: string) =>
+        `const seen = new Set<number>();\nexport const add = () => {\n  if (seen.size < 2) seen.add(Date.now());\n};\nexport const isSmall = () => seen.size ${relation} 2;\n`;
+      const right = await checkModel(getSeen("<="), "spec.ts", "compared");
+      expect([right.message, right.distinct]).toEqual([undefined, 4]);
+      expect((await checkModel(getSeen("<"), "spec.ts", "compared")).status).toBe(
+        "invariant-violation",
+      );
+    });
+  });
+
   describe("runs the step after a job outside the job, as Node does", () => {
     const getSource = (operator: string) =>
       `let count = 0;\nexport const once = () => {\n  if (count === 0) Promise.resolve().then(() => {\n    count = 1;\n  });\n};\nexport const twice = () => {\n  if (count === 0) {\n    Promise.resolve();\n    Promise.resolve().then(() => {\n      count = 1;\n    });\n  }\n};\nexport const isSmall = () => count ${operator} 1;\n`;
@@ -3872,6 +3985,282 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       const read = 'util.format("%d", count) === String(count)';
       expectCounts(await innerCheck("<=", "compared", read)).toEqual(["deadlock", 3, 3]);
       expectCounts(await innerCheck("<", undefined, read)).toEqual(["invariant-violation", 3, 3]);
+    });
+  });
+
+  describe("keeps a StringDecoder in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-decoder-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (decode: string, mode?: "compared") => {
+      const source = `import { StringDecoder } from "node:string_decoder";
+const input = Buffer.from("é€");
+const decoder = new StringDecoder("utf8");
+let read = 0;
+let text = "";
+const receive = (count: number) => {
+  if (read + count > input.length) return;
+  const chunk = input.subarray(read, read + count);
+  text += ${decode};
+  read += count;
+};
+export const receiveOne = () => receive(1);
+export const receiveTwo = () => receive(2);
+export const isWhole = () => "é€".startsWith(text);
+`;
+      const path = join(directory, `${mode ?? "spec"}-${decode.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("keeps decoders apart by the leftover bytes that lastChar shows, as Node does", async () => {
+      expectCounts(await innerCheck("decoder.write(chunk)")).toEqual(["deadlock", 8, 14]);
+    });
+
+    it("finds a character that chunks split without a decoder", async () => {
+      expect((await innerCheck("chunk.toString()")).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck("decoder.write(chunk)", "compared")).toEqual([
+        "deadlock",
+        8,
+        14,
+      ]);
+    });
+  });
+
+  describe("keeps a Writable in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-stream-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (finished: string, mode?: "compared") => {
+      const source = `import { Writable } from "node:stream";
+const LIMIT = 2;
+let written = 0;
+let isFinished = false;
+const pending: (() => void)[] = [];
+const sink = new Writable({
+  highWaterMark: LIMIT,
+  write(chunk: Buffer, _encoding, done) {
+    pending.push(() => {
+      written += chunk.length;
+      done();
+    });
+  },
+});
+sink.on("finish", () => {
+  isFinished = true;
+});
+export const write = () => {
+  if (!sink.writableEnded && written + sink.writableLength < LIMIT) sink.write("x");
+};
+export const flush = () => {
+  pending.shift()?.();
+};
+export const end = () => {
+  if (!sink.writableEnded) sink.end();
+};
+export const isFinishedLast = () => !isFinished || ${finished};
+`;
+      const path = join(directory, `${mode ?? "spec"}-${finished.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+    const isDrained = "(pending.length === 0 && sink.writableLength === 0)";
+
+    it("finds the 15 states that Node's own Writable reaches", async () => {
+      expectCounts(await innerCheck(isDrained)).toEqual(["success", 15, 26]);
+    });
+
+    it("finds a finish that a wrong invariant rules out", async () => {
+      expect((await innerCheck("written < LIMIT")).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck(isDrained, "compared")).toEqual(["success", 15, 26]);
+    });
+  });
+
+  describe("keeps a hash and a secret key in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-crypto-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (hashed: string, mode?: "compared") => {
+      const source = `import { createHash, createSecretKey, type Hash, type KeyObject } from "node:crypto";
+let hash: Hash = createHash("sha256");
+let text = "";
+let digest = "";
+let key: KeyObject = createSecretKey(Buffer.from("a"));
+export const add = () => {
+  if (digest !== "" || text.length === 2) return;
+  hash.update("x");
+  text += "x";
+};
+export const finish = () => {
+  if (digest === "") digest = hash.digest("hex");
+};
+export const restart = () => {
+  hash = createHash("sha256");
+  text = "";
+  digest = "";
+};
+export const rotate = () => {
+  key = createSecretKey(Buffer.from(key.export().toString() === "a" ? "b" : "a"));
+};
+export const isTextHashed = () =>
+  digest === "" || digest === createHash("sha256").update(${hashed}).digest("hex");
+export const isKeyShort = () => key.symmetricKeySize === 1;
+`;
+      const path = join(directory, `${mode ?? "spec"}-${hashed.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("finds one state for each text, digest and key", async () => {
+      expectCounts(await innerCheck("text")).toEqual(["success", 12, 35]);
+    });
+
+    it("finds a text that a wrong invariant rules out", async () => {
+      expect((await innerCheck('"x"')).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck("text", "compared")).toEqual(["success", 12, 35]);
+    });
+  });
+
+  describe("keeps gzipped bytes in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (reset: string, mode?: "compared") => {
+      const source = `import { gunzipSync, gzip } from "node:zlib";
+let text = "";
+let packed: Buffer | undefined;
+export const add = () => {
+  if (text.length === 2) return;
+  text += "a";
+${reset}};
+export const pack = () => {
+  gzip(text, (_error, result) => {
+    packed = result;
+  });
+};
+export const isCurrent = () => packed === undefined || gunzipSync(packed).toString() === text;
+`;
+      const path = join(directory, `${mode ?? "spec"}-${reset.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("finds each text with and without its bytes", async () => {
+      expectCounts(await innerCheck("  packed = undefined;\n")).toEqual(["success", 6, 11]);
+    });
+
+    it("finds bytes that a change of the text leaves behind", async () => {
+      expect((await innerCheck("")).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck("  packed = undefined;\n", "compared")).toEqual([
+        "success",
+        6,
+        11,
+      ]);
+    });
+  });
+
+  it("leaves the input of a gzip as it was after its callback", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-input-"));
+    const source = `import { gzip } from "node:zlib";
+const input = new Uint8Array([97]);
+let size = 0;
+export const pack = () => {
+  gzip(input, (_error, packed) => {
+    size = packed.length;
+  });
+};
+export const clear = () => {
+  size = 0;
+};
+`;
+    const path = join(directory, "spec.ts");
+    writeFileSync(path, source);
+    const result = await checkModel(source, path);
+    rmSync(directory, { recursive: true, force: true });
+    expectCounts(result).toEqual(["success", 2, 5]);
+  });
+
+  it("runs zlib in a program that looks up a time in a Map", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-clock-"));
+    const source = `import { gunzipSync, gzip } from "node:zlib";
+const seen = new Map<number, string>();
+let packed: Buffer | undefined;
+let outcome = "";
+export const start = () => {
+  if (seen.size > 0) return;
+  gzip("first", (_error, result) => {
+    packed = result;
+    seen.set(Date.now(), "first");
+  });
+};
+export const look = () => {
+  if (packed === undefined || outcome !== "") return;
+  const text = gunzipSync(packed).toString();
+  outcome = seen.get(Date.now()) === text ? "same time" : "later";
+};
+`;
+    const path = join(directory, "spec.ts");
+    writeFileSync(path, source);
+    const result = await checkModel(source, path);
+    rmSync(directory, { recursive: true, force: true });
+    expectCounts(result).toEqual(["deadlock", 5, 5]);
+  });
+
+  describe("keeps a live Gzip in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-stream-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (write: string, mode?: "compared") => {
+      const source = `import { createGzip, gunzipSync, type Gzip } from "node:zlib";
+let stream: Gzip;
+let text: string;
+let chunks: Buffer[];
+let isDone: boolean;
+export const restart = () => {
+  stream = createGzip();
+  text = "";
+  chunks = [];
+  isDone = false;
+  stream.on("data", (chunk: Buffer) => chunks.push(chunk));
+  stream.on("end", () => {
+    isDone = true;
+  });
+};
+restart();
+export const add = () => {
+  if (stream.writableEnded || text.length === 2) return;
+  text += "a";
+  ${write}
+};
+export const finish = () => {
+  if (!stream.writableEnded) stream.end();
+};
+export const isWhole = () => !isDone || gunzipSync(Buffer.concat(chunks)).toString() === text;
+`;
+      const path = join(directory, `${mode ?? "spec"}-${write.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("finds each text, written and finished", async () => {
+      expectCounts(await innerCheck('stream.write("a");')).toEqual(["success", 6, 12]);
+    });
+
+    it("finds a write that the model drops", async () => {
+      expect((await innerCheck('if (text.length === 1) stream.write("a");')).status).toBe(
+        "invariant-violation",
+      );
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck('stream.write("a");', "compared")).toEqual(["success", 6, 12]);
     });
   });
 
@@ -4527,6 +4916,75 @@ export const small = () => count < 2;
       ].map((match) => match[1]);
       expect(new Set(filtered).size).toBe(2);
       expect(new Set(converted)).toEqual(new Set(filtered));
+    });
+  });
+
+  describe("tells the constructed values of a union apart by their constructors", () => {
+    const getSource = (areas: string) => `
+      export class Circle {
+        readonly kind = "circle";
+        readonly radius: 1 | 2;
+        constructor(radius: 1 | 2) {
+          this.radius = radius;
+        }
+      }
+      export class Square {
+        readonly kind = "square";
+        readonly side: 1 | 2;
+        constructor(side: 1 | 2) {
+          this.side = side;
+        }
+      }
+      export class Line {
+        readonly kind = "line";
+        readonly size: 1 | 2;
+        constructor(size: 1 | 2) {
+          this.size = size;
+        }
+      }
+      let area = 0;
+      export const measure = (shape: Circle | Square | Line) => {
+        area =
+          shape.kind === "circle"
+            ? shape.radius * 10
+            : shape.kind === "square"
+              ? shape.side * 100
+              : shape.size;
+      };
+      export const isKnown = () => [${areas}].includes(area);
+    `;
+
+    it("constructs each shape without a search of the shapes", async () => {
+      const result = await checkModel(getSource("0, 1, 2, 10, 20, 100, 200"));
+      expectCounts(result).toEqual(["success", 7, 43]);
+      const code = result.code ?? "";
+      expect(code).toMatch(
+        /^(Convert\d+)In1 == DOMAIN \[new_Circle \|-> TRUE\] \1In2 == DOMAIN \[new_Square \|-> TRUE\]$/m,
+      );
+      expect(code).not.toMatch(/IF x \\in Convert\d+In1 THEN/);
+    });
+
+    it("rejects a list that leaves out one shape's area", async () => {
+      const result = await checkModel(getSource("0, 1, 2, 10, 20, 100"));
+      expect(result.status).toBe("invariant-violation");
+    });
+
+    it("still searches a union that holds a value no constructor builds", async () => {
+      const result = await checkModel(`
+        export class Circle {
+          readonly radius: 1 | 2;
+          constructor(radius: 1 | 2) {
+            this.radius = radius;
+          }
+        }
+        let area = 0;
+        export const measure = (shape: Circle | undefined) => {
+          area = shape === undefined ? 5 : shape.radius * 10;
+        };
+        export const isKnown = () => [0, 5, 10, 20].includes(area);
+      `);
+      expectCounts(result).toEqual(["success", 4, 13]);
+      expect(result.code).toMatch(/^Convert\d+In1 == \{TsUndefined\}$/m);
     });
   });
 
@@ -7376,6 +7834,70 @@ export const small = () => count < 2;
         `${table}\nlet turn = 0;\nexport const run = () => { ${step} turn = (turn + 1) % 2; };\nexport const holds = () => turn < 2;`,
       );
       expect(result.code).not.toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
+    });
+  });
+
+  describe("a time that the clock gives, which only the full engine can keep", () => {
+    const getClockModel = (step: string) => `
+      let turn = 0;
+      let last = 0;
+      const next = () => { turn = (turn + 1) % 3; };
+      export const run = () => { ${step} };
+      export const holds = () => turn < 3;`;
+
+    it.each([
+      ["a declaration", "const now = Date.now(); next(); if (now < 0) last = 1;", 6],
+      ["a new Date", "const now = new Date(); next(); if (now.getTime() < 0) last = 1;", 6],
+      ["performance.now", "next(); if (performance.now() < 0) last = 1;", 4],
+      ["a call's argument", "const keep = (_time: number) => next(); keep(Date.now());", 3],
+      ["a loop's list", "for (const time of [Date.now()]) next();", 3],
+      ["a try block", "try { Date.now(); } finally { next(); }", 3],
+      ["a returned value", "next(); return void Date.now();", 3],
+    ])(
+      "starts on the full engine where each step reads it in %s",
+      async (_name, step, distinct) => {
+        const result = await checkModel(getClockModel(step));
+        expect(result.code).not.toContain("LowerModel(s) ==");
+        expect(result.status).toBe("success");
+        expect(result.distinct).toBe(distinct);
+      },
+    );
+
+    it("starts on the full engine where a class's method reads it in each step", async () => {
+      const result = await checkModel(`
+        export class Turns {
+          turn = 0;
+          next() { Date.now(); this.turn = (this.turn + 1) % 3; }
+          isBounded() { return this.turn < 3; }
+        }`);
+      expect(result.code).not.toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
+      expect(result.distinct).toBe(3);
+    });
+
+    it.each([
+      ["a branch", "next(); if (turn > 5) last = Date.now();"],
+      ["the right side of &&", "next(); turn > 5 && Date.now();"],
+      ["one side of a conditional", "next(); turn > 5 ? Date.now() : 0;"],
+      ["a statement after a return", "next(); if (turn < 5) return; last = Date.now();"],
+      [
+        "a function that no step calls",
+        "const read = () => Date.now(); next(); if (turn > 5) read();",
+      ],
+      ["a loop that never runs", "next(); while (turn > 5) last = Date.now();"],
+    ])("stays on the fast engine where a step reads it only in %s", async (_name, step) => {
+      const result = await checkModel(getClockModel(step));
+      expect(result.code).toContain("LowerModel(s) ==");
+      expect(result.status).toBe("success");
+      expect(result.distinct).toBe(3);
+    });
+
+    it("stays on the fast engine where a date is made from numbers", async () => {
+      const result = await checkModel(
+        getClockModel("next(); last = new Date(2020, 1, 1).getMonth();"),
+      );
+      expect(result.code).toContain("LowerModel(s) ==");
       expect(result.status).toBe("success");
     });
   });

@@ -206,4 +206,23 @@ TLA-ts also compares what a function returns with its declared return type. A mi
 "stale returns undefined, outside its declared return type string"
 ```
 
+A run without `-checkTypes` makes this comparison only for a function that uses no state and isn't a class method. It checks what a promise settles to only where the function is `async`. A note names the functions that it doesn't compare in full:
+
+```text
+tla-ts checks the declared return type of these functions only with -checkTypes: add, Store.read
+```
+
+The note leaves out a function that returns `void` or `Promise<void>`, though it can still return a wrong value through `any`. `-checkTypes` checks it.
+
+For a function that returns a promise, `-checkTypes` checks the value that the promise settles to, whether or not the function is `async`. It doesn't check what a promise settles to in these places:
+
+- inside another value that a function returns, such as `{ value: Promise<number> }`
+- in a thenable that may not be a `Promise`, such as a `PromiseLike<number>`
+- in an argument
+- in a cast through `any` or `unknown`
+
+A note names the functions in the first two cases.
+
+TLA-ts makes none of these checks in a TypeScript project that turns `strictNullChecks` off, because every type there also allows `null` and `undefined`. `-checkTypes` prints a note there.
+
 Next, read [Limits](/docs/limits) to see what the bounds mean for a passing run.

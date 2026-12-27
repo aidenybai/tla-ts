@@ -32,7 +32,7 @@ export const open = (box: Box) => box.size;
 
   it("reaches no type checker from a model that constructs a class", () => {
     const frame = frameModel(source, "/project/box.ts");
-    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
     expect(frame.constructors.size).toBe(1);
     expect(reachesTypeChecker(frame)).toBe(false);
   });
@@ -50,7 +50,7 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
 
   it("reuses the numbered field whose domains match, past a lower field with other domains", () => {
     const frame = frameModel(source, "/project/box.ts");
-    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
     const fields = frame.text
       .split("\n")
       .flatMap((line) => /^(\w+) == .*\[constructed \|-> \[(\w+) \|->/.exec(line)?.slice(1) ?? []);
@@ -92,6 +92,24 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
       ["number[]", "number[]", "boolean[]"],
       ["new_Box", "new_Box_1"],
     ],
+    [
+      "with a record field that has the numbered name of a variable it binds",
+      "constructor(readonly value: T)",
+      ["unknown", "{ index_1: unknown }", "{ index_1: unknown }"],
+      ["new_Box", "new_Box_1", "new_Box_2"],
+    ],
+    [
+      "with a record field that has the name of a variable that another argument binds",
+      "constructor(readonly value: T, readonly other: { index: boolean })",
+      ["unknown", "unknown"],
+      ["new_Box", "new_Box_1"],
+    ],
+    [
+      "with a string that holds the marks around the number of a variable",
+      "constructor(readonly value: T)",
+      ['"\\u00021\\u0002"', '"\\u00022\\u0002"'],
+      ["new_Box", "new_Box_1"],
+    ],
   ])("names a field for a domain %s", (_title, member, types, fields) => {
     const uses = types.map(
       (type, index) => `export const read${index} = (box: Box<${type}>) => box.value;`,
@@ -100,7 +118,7 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
       `export class Box<T> { ${member} {} }\n${uses.join("\n")}\n`,
       "/project/box.ts",
     );
-    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
     expect([...frame.constructors.keys()]).toEqual(fields);
   });
 });
@@ -237,7 +255,7 @@ export const bump = (id: string) => known.has(id);`,
 describe("note the methods of a returned object, which no call reaches", () => {
   const getFrame = (source: string) => {
     const frame = frameModel(source, "/project/factory.ts");
-    if (frame.kind === "unbuilt") throw new Error("The test can't frame a class it can't build");
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
     return frame;
   };
   const counter = `() => {
