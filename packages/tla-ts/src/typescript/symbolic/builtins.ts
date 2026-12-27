@@ -11,7 +11,7 @@ import {
 } from "./arithmetic";
 import { listNothing, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { createTools, type Construct, type Method, type Methods } from "./builtin-tools";
-import { createIterator, iterate, iterateBuiltin } from "./iteration";
+import { createIterator, iterate, iterateBuiltin, listCharacters } from "./iteration";
 import { addEvents } from "./events";
 import { addGenerators } from "./generators";
 import { addPromises } from "./promises";
@@ -1032,7 +1032,7 @@ export const createGlobals = (
     strings.prototype,
     Symbol.iterator,
     heap.createFunction("[Symbol.iterator]", 0, (receiver) =>
-      createIterator(heap, heap.toText(receiver)[Symbol.iterator]()),
+      createIterator(heap, listCharacters(heap, receiver)),
     ),
   );
   const integers = tools.addConstructor(

@@ -978,6 +978,7 @@ export const createHeap = (
     value instanceof Symbolic && value.parts !== undefined
       ? value.parts.reduce<readonly TextPart[]>((parts, part) => {
           if (typeof part === "string") return joinTextParts(parts, [part]);
+          if (part.isDigit) return joinTextParts(parts, [part]);
           const integer = createInteger(part);
           if (test(equals(integer, 0))) return joinTextParts(parts, ["0"]);
           if (!test(getRelation("<", integer, 0, heap.node))) return joinTextParts(parts, [part]);
@@ -988,8 +989,13 @@ export const createHeap = (
         : undefined;
 
   const getTextLength = (parts: readonly TextPart[]) => {
-    const integers = parts.filter((part) => typeof part !== "string");
-    const letters = parts.filter((part) => typeof part === "string").join("").length;
+    const integers = parts.filter(
+      (part): part is Value => typeof part !== "string" && !part.isDigit,
+    );
+    const letters = parts.reduce(
+      (count, part) => count + (typeof part === "string" ? part.length : part.isDigit ? 1 : 0),
+      0,
+    );
     if (integers.length === 0) return letters;
     const digits = integers
       .map((part): JsValue => new Symbolic("number", countDigits(part)))

@@ -253,27 +253,8 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     ["padEnd", pad(false)],
   ]);
 
-  const listCharacters = function* (text: JsValue) {
-    for (let index = 0; ; index++) {
-      const character = heap.get(text, String(index));
-      if (character === undefined) return;
-      yield character;
-    }
-  };
-
   const extendStrings = () => {
     const prototype = heap.getPrototype("String");
-    const iterate = heap.get(prototype, Symbol.iterator);
-    heap.defineHidden(
-      prototype,
-      Symbol.iterator,
-      heap.createFunction("[Symbol.iterator]", 0, (receiver) => {
-        const parts = isParted(receiver) ? heap.readTextParts(receiver) : undefined;
-        return parts?.every((part) => typeof part !== "string" || !/[\ud800-\udfff]/.test(part))
-          ? createIterator(heap, listCharacters(receiver))
-          : heap.call(iterate, receiver, []);
-      }),
-    );
     for (const [name, run] of methods) {
       const method: Method = (receiver, args) =>
         isParted(receiver) ? attempt(receiver, (text) => run(text, args, receiver)) : undefined;
@@ -286,6 +267,7 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     const sign = typeof first === "string" ? /^\s*([+-]?)0*$/.exec(first) : ["", ""];
     const integer = parts[sign === null || typeof first !== "string" ? 0 : 1];
     if (sign === null || integer === undefined || typeof integer === "string") return undefined;
+    if (sign[1] === "-" && integer.isDigit) return undefined;
     const value = createInteger(integer);
     return {
       value: sign[1] === "-" ? getArithmetic("-", 0, value, heap.node) : value,
@@ -348,6 +330,7 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
       const json = text.parts
         .map((part, index) => {
           if (typeof part === "string") return part;
+          if (part.isDigit) throw new UnknownMatch();
           if (/\\u[\da-f]{0,3}$/i.test(letters[index - 1] ?? "")) throw new UnknownMatch();
           const standIn = String(FIRST_STAND_IN + index);
           integers.set(standIn, createInteger(part));

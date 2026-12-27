@@ -23,7 +23,8 @@ export type TextPlaces = ReturnType<typeof createTextPlaces>;
 export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
   const hasDigitAfter = (part: Exclude<TextPart, string>, count: number) =>
     count === 0 ||
-    (count < MOST_DIGITS &&
+    (!part.isDigit &&
+      count < MOST_DIGITS &&
       heap.test(getRelation(">=", createInteger(part), 10 ** count, heap.node)));
 
   const skipText = (place: Place): Place => {
@@ -116,6 +117,7 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
     const part = parts[place.part];
     if (part === undefined) return "";
     if (typeof part === "string") return part[place.offset];
+    if (part.isDigit) return heap.joinTexts("", createInteger(part));
     const digit = getDigit(part, place.offset);
     const low = place.offset === 0 ? 1n : 0n;
     for (const term of [digit.text, `(${digit.text})`]) {

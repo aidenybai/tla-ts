@@ -164,7 +164,7 @@ export const listTextMatches = (text: TextPlaces, pattern: RegExp, isEvery: bool
       ? ""
       : typeof part === "string"
         ? part[settled.offset]
-        : settled.offset === 0
+        : settled.offset === 0 && !part.isDigit
           ? DIGITS.slice(1)
           : DIGITS;
   };
