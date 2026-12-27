@@ -8,6 +8,11 @@ import {
 
 export const CLOCK_STOP = `Assert(FALSE, "tla-ts can't read the host's clock, whose time each run reads anew")`;
 
+export const CLOCK_EQUALITY_STOP =
+  "tla-ts can't tell here whether a time the host's clock gives equals another value";
+
+export const CLOCK_EQUALITY_ASSERT = `Assert(FALSE, "${CLOCK_EQUALITY_STOP}")`;
+
 export const CLOCK_FORK_STOP =
   "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step or a load, which alone take each way";
 
@@ -290,7 +295,7 @@ ClockArith(s, x, op, y) ==
       delta == IF op = "+" THEN ClockCombine(<<ta.p, tb.p>>, <<ta.n, tb.n>>, BigIntAdd(ta.c, tb.c))
                ELSE ClockCombine(<<ta.p, tb.n>>, <<ta.n, tb.p>>, BigIntSub(ta.c, tb.c))
   IN CASE x.type = "bigint" \/ y.type = "bigint" -> ThrowTypeError(s)
-       [] op \notin {"+", "-"} -> ClockStop
+       [] op \notin {"+", "-"} \/ (op = "-" /\ a = Num(NegZero)) -> ClockStop
        [] ClockIsNaN(a) \/ ClockIsNaN(b) -> Ok(s, Num(NaN))
        [] ~IsClock(a) /\ a.value \in {PosInf, NegInf} -> Ok(s, a)
        [] ~IsClock(b) /\ b.value \in {PosInf, NegInf} -> Ok(s, IF op = "+" THEN b ELSE Num(NumNeg(b.value)))
@@ -454,6 +459,15 @@ const PATCHES: DefinitionPatch[] = [
     from: '[] m \\in {"getTime", "valueOf"} -> ThisTimeValue(s, this)',
     to: '[] m \\in {"getTime", "valueOf"} -> ClockThisTime(s, this)',
   },
+  ...[
+    ["CanonicalizeKeyedCollectionKey", "<<key>>"],
+    ["SameValue", "<<x, y>>"],
+    ["SameValueZero", "<<x, y>>"],
+  ].map((reader) => ({
+    name: reader[0],
+    from: `THEN HostValueStop(${reader[1]}) ELSE`,
+    to: `THEN IF ClockIn(${reader[1]}) THEN ${CLOCK_EQUALITY_ASSERT} ELSE HostValueStop(${reader[1]}) ELSE`,
+  })),
 ];
 
 export const getClockDefinitions = (
@@ -465,6 +479,90 @@ export const getClockDefinitions = (
     ...getPatchedDefinitions(library, overrides, PATCHES),
   ];
 };
+
+export const CLOCK_BUILTINS: ReadonlyMap<string, string> = new Map([
+  ["Array", "ClockArrayBuiltin"],
+  ["Map", "ClockMapBuiltin"],
+  ["Object", "ClockObjectBuiltin"],
+  ["Set", "ClockSetBuiltin"],
+]);
+
+export const CLOCK_LOOKUPS = String.raw`ClockSameValueZero(s, x, y) ==
+  IF ClockIn(<<x, y>>) THEN ClockStrictResult(s, x, "===", y) ELSE Ok(s, Bool(SameValueZero(x, y)))
+ClockKeyIndex(s, list, key, i) ==
+  IF i > Len(list) THEN Ok(s, 0)
+  ELSE IF list[i] = Empty THEN ClockKeyIndex(s, list, key, i + 1)
+  ELSE LET same == ClockSameValueZero(s, list[i], key) IN
+       IF IsAbrupt(same) THEN same ELSE IF Val(same) = True THEN Ok(same.s, i) ELSE ClockKeyIndex(same.s, list, key, i + 1)
+ClockKeyKept(key) == IF IsClock(key) THEN key ELSE CanonicalizeKeyedCollectionKey(key)
+ClockMapMethod(s, m, this, key, value, i) ==
+  LET entries == MapData(s, this)
+  IN CASE m = "has" -> Ok(s, Bool(i # 0))
+       [] m = "get" -> Ok(s, IF i = 0 THEN Undefined ELSE entries[i].value)
+       [] m = "delete" -> IF i = 0 THEN Ok(s, False) ELSE Ok(SetMapData(s, this, [entries EXCEPT ![i] = Empty]), True)
+       [] m = "set" -> Ok(SetMapData(s, this, IF i = 0 THEN Append(entries, [key |-> ClockKeyKept(key), value |-> value])
+                                              ELSE [entries EXCEPT ![i].value = value]), this)
+ClockMapBuiltin(s, f, m, this, args, nt) ==
+  IF m \in {"delete", "get", "has", "set"} /\ HasClass(s, this, "map") /\ ClockIn(<<Arg(args, 1)>> \o MapKeys(MapData(s, this)))
+  THEN LET found == ClockKeyIndex(s, MapKeys(MapData(s, this)), Arg(args, 1), 1) IN
+       IF IsAbrupt(found) THEN found ELSE ClockMapMethod(found.s, m, this, Arg(args, 1), Arg(args, 2), Val(found))
+  ELSE MapBuiltin(s, f, m, this, args, nt)
+ClockSetMethod(s, m, this, value, i) ==
+  LET list == SetData(s, this)
+  IN CASE m = "has" -> Ok(s, Bool(i # 0))
+       [] m = "delete" -> IF i = 0 THEN Ok(s, False) ELSE Ok(SetSetData(s, this, [list EXCEPT ![i] = Empty]), True)
+       [] m = "add" -> Ok(IF i # 0 THEN s ELSE SetSetData(s, this, Append(list, ClockKeyKept(value))), this)
+ClockSetBuiltin(s, f, m, this, args, nt) ==
+  IF m \in {"add", "delete", "has"} /\ HasClass(s, this, "set") /\ ClockIn(<<Arg(args, 1)>> \o SetData(s, this))
+  THEN LET found == ClockKeyIndex(s, SetData(s, this), Arg(args, 1), 1) IN
+       IF IsAbrupt(found) THEN found ELSE ClockSetMethod(found.s, m, this, Arg(args, 1), Val(found))
+  ELSE SetBuiltin(s, f, m, this, args, nt)
+ClockObjectBuiltin(s, f, m, this, args, nt) ==
+  LET x == Arg(args, 1)
+      y == Arg(args, 2)
+  IN IF m # "is" \/ ~ClockIn(<<x, y>>) THEN ObjectBuiltin(s, f, m, this, args, nt)
+     ELSE IF x.type = y.type /\ (x = Num(NegZero) \/ y = Num(NegZero)) THEN Ok(s, False)
+     ELSE ClockStrictResult(s, x, "===", y)
+ClockIncludesFrom(s, o, k, len, target) ==
+  IF ~NumLess(k, len) THEN Ok(s, False)
+  ELSE LET i == IF target = Undefined THEN k ELSE IndexCandidate(s, o, k, len, 1, FALSE) IN
+  IF ~NumEqual(i, k) THEN ClockIncludesFrom(s, o, i, len, target)
+  ELSE LET v == Get(s, o, Index(k)) IN IF IsAbrupt(v) THEN v
+  ELSE LET same == ClockSameValueZero(v.s, target, Val(v)) IN
+  IF IsAbrupt(same) \/ Val(same) = True THEN same
+  ELSE ClockIncludesFrom(same.s, o, NumAdd(k, OneNum), len, target)
+ClockIndexFrom(s, o, k, bound, dir, target) ==
+  IF ~IndexInRange(k, bound, dir) THEN Ok(s, IntV(-1))
+  ELSE IF NumFitsInt(k) /\ NumFitsInt(bound) /\ dir * (NumToInt(bound) - NumToInt(k)) > 64 THEN
+       LET middle == NumFromInt((NumToInt(k) + NumToInt(bound)) \div 2)
+           first == ClockIndexFrom(s, o, k, middle, dir, target)
+       IN IF IsAbrupt(first) \/ Val(first) # IntV(-1) THEN first ELSE ClockIndexFrom(first.s, o, middle, bound, dir, target)
+  ELSE LET i == IndexCandidate(s, o, k, bound, dir, FALSE) IN
+  IF ~NumEqual(i, k) THEN ClockIndexFrom(s, o, i, bound, dir, target)
+  ELSE LET present == HasProperty(s, o, Index(k)) IN IF IsAbrupt(present) THEN present
+  ELSE IF Val(present) = False THEN ClockIndexFrom(present.s, o, NumAdd(k, NumFromInt(dir)), bound, dir, target)
+  ELSE LET same == EqualityRightThen(target, "===", Get(present.s, o, Index(k))) IN
+  IF IsAbrupt(same) THEN same
+  ELSE IF Val(same) = True THEN Ok(same.s, Num(k))
+  ELSE ClockIndexFrom(same.s, o, NumAdd(k, NumFromInt(dir)), bound, dir, target)
+ClockArrayMethod(s, o, len, m, args) ==
+  IF NumIsZero(len) THEN Ok(s, IF m = "includes" THEN False ELSE IntV(-1))
+  ELSE IF m = "lastIndexOf" THEN
+    LET n == IF Len(args) >= 2 THEN ToIntegerOrInfinity(s, args[2]) ELSE Ok(s, Num(NumSub(len, OneNum))) IN
+    IF IsAbrupt(n) THEN n ELSE
+    ClockIndexFrom(n.s, o, IF NumLess(Val(n).value, PosZero) THEN NumAdd(len, Val(n).value)
+                           ELSE MathMin2(Val(n).value, NumSub(len, OneNum)), NumFromInt(-1), -1, Arg(args, 1))
+  ELSE LET k == RelativeIndex(s, Arg(args, 2), len, PosZero) IN
+    IF IsAbrupt(k) THEN k
+    ELSE IF m = "includes" THEN ClockIncludesFrom(k.s, o, Val(k), len, Arg(args, 1))
+    ELSE ClockIndexFrom(k.s, o, Val(k), len, 1, Arg(args, 1))
+ClockArrayBuiltin(s, f, m, this, args, nt) ==
+  IF m \notin {"includes", "indexOf", "lastIndexOf"} THEN ArrayBuiltin(s, f, m, this, args, nt)
+  ELSE LET o == ToObject(s, this) IN IF IsAbrupt(o) THEN o
+  ELSE LET len == LengthOfArrayLike(o.s, Val(o)) IN IF IsAbrupt(len) THEN len
+  ELSE ClockArrayMethod(len.s, Val(o), Val(len).value, m, args)`
+  .split(/\n(?=[A-Z])/)
+  .map(getGeneratedDefinition);
 
 export const getClockRuns = (run: string, end = "r") => String.raw`RECURSIVE ClockForks(_, _, _)
 ClockForks(call, s, forced) ==
