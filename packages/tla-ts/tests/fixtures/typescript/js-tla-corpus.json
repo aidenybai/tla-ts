@@ -22069,14 +22069,18 @@
       ]
     },
     {
-      "name": "BigInts > stops at a member of Node's process object, which tla-ts doesn't model",
+      "name": "BigInts > reads process.nextTick, as TypeScript's isNodeLikeSystem does",
       "fileName": "tests/fixtures/typescript/common-js/typing.ts",
       "isModule": true,
-      "source": "/// <reference types=\"node\" />\n        const box = { isNode: false };\n        box.isNode = typeof process !== \"undefined\" && !!process.nextTick;\n      ",
+      "source": "/// <reference types=\"node\" />\n        const box = { isNode: false };\n        box.isNode = typeof process !== \"undefined\" && !!process.nextTick;\n        if (box.isNode !== true) throw new Error(\"isNode \" + box.isNode);\n      ",
       "runs": [
         {
-          "name": "stops where a script reads process.nextTick, as TypeScript's isNodeLikeSystem does",
-          "stop": "tla-ts can't run the host's process, which JS.tla leaves out"
+          "name": "agrees with Node"
+        },
+        {
+          "name": "rejects another result",
+          "replace": ["!== true", "!== false"],
+          "thrown": "isNode true"
         }
       ]
     },

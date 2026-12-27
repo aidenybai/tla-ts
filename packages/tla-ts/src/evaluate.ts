@@ -117,6 +117,7 @@ import {
   isBeyondSetBound,
   MAXIMUM_ARRAY_LENGTH,
   createRecord,
+  canMixElements,
   createConstructedFunction,
   createEnumeratedSet,
   createFunctionSet,
@@ -148,6 +149,7 @@ import {
   getLazySubsetCount,
   getLazySubsets,
   callTracedMethod,
+  shareOrderedSubsetBase,
   shareSubsetBase,
   getStreamedElements,
   getValueNode,
@@ -1097,7 +1099,7 @@ const getEnumeratedElements = (
 ) => {
   checkEnumerable(set, expression, version);
   if (typeof set === "object" && set.kind === "Interval") return getIntervalElements(set);
-  const shared = shareSubsetBase(set);
+  const shared = shareOrderedSubsetBase(set);
   return getLazySubsets(shared) ?? getNormalizedSetElements(shared, isBounded);
 };
 
@@ -5005,7 +5007,9 @@ export const getFunctionBuilder = (
       const keys = getFunctionDomain(domain, false);
       const values = keys.map(evaluateAt);
       isNormalizing = true;
-      return createConstructedFunction(domain, keys, values);
+      return coverage && canMixElements(domain)
+        ? sortLikeFcnRcdValue([...keys], values)
+        : createConstructedFunction(domain, keys, values);
     }
     const domains = getParameterDomains(bounds, domain);
     if (domains && getParametersSize(domains, context.environment.runtime.version) === undefined) {

@@ -437,8 +437,16 @@ export const getFieldOf = (record: Value | undefined, field: Field): Value => {
   return value;
 };
 
+const isPureSequence = (value: Value) =>
+  typeof value === "object" &&
+  value.kind === "LazyFunction" &&
+  !value.isApplicationObserved &&
+  typeof value.domain === "object" &&
+  value.domain.kind === "Interval";
+
 export const getList = (value: Value): Value[] => {
-  const elements = isFunctionValue(value) ? getSequenceElements(value) : undefined;
+  const isList = isFunctionValue(value) || isPureSequence(value);
+  const elements = isList ? getSequenceElements(value) : undefined;
   if (elements === undefined) throw new TlaStepEngineFallback("a list that isn't a tuple");
   return elements;
 };
