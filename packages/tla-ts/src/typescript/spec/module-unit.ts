@@ -14,7 +14,7 @@ import type { ProgramRegion } from "./specialize";
 
 declare const __TLA_TS_BUILD_ID__: string | undefined;
 
-export const UNIT_FORMAT_VERSION = 20;
+export const UNIT_FORMAT_VERSION = 21;
 const BUILD_ID = typeof __TLA_TS_BUILD_ID__ === "string" ? __TLA_TS_BUILD_ID__ : "";
 const UNIT_MAGIC = 0x31554c54; // "TLU1" little-endian
 const META_MAGIC = 0x314d4c54; // "TLM1" little-endian
@@ -41,6 +41,7 @@ export interface ParsedFileMeta {
   readonly hasTimerValue: boolean;
   readonly builtinModuleIds: readonly string[];
   readonly isNamingEventTarget: boolean;
+  readonly isNamingDomException: boolean;
   readonly hasCjsAnalysis: boolean;
   readonly cjsExports: readonly string[];
   readonly cjsReexports: readonly string[];
@@ -125,15 +126,33 @@ export const isDiskUnitCacheEnabled = (): boolean =>
 
 const getDiskBuiltins = () => (BUILD_ID === "" ? undefined : getNodeBuiltins());
 
-const getUnitDir = (builtins: NodeBuiltins): string => {
+const getUnitRoot = (builtins: NodeBuiltins): string => {
   const override = globalThis.process?.env?.TLA_TS_UNIT_DIR;
+  if (override !== undefined && override !== "") return override;
+  const userId = globalThis.process?.getuid?.();
   return builtins.path.join(
-    override !== undefined && override !== ""
-      ? override
-      : builtins.path.join(builtins.os.tmpdir(), "tla-ts-units"),
-    `v${UNIT_FORMAT_VERSION}`,
-    BUILD_ID,
+    builtins.os.tmpdir(),
+    userId === undefined ? "tla-ts-units" : `tla-ts-units-${userId}`,
   );
+};
+
+const getUnitDir = (builtins: NodeBuiltins, root: string): string =>
+  builtins.path.join(root, `v${UNIT_FORMAT_VERSION}`, BUILD_ID);
+
+const isOwnersOnly = (builtins: NodeBuiltins, root: string): boolean => {
+  const stat = builtins.fs.lstatSync(root, { throwIfNoEntry: false });
+  if (stat === undefined || !stat.isDirectory()) return false;
+  const userId = globalThis.process?.getuid?.();
+  return userId === undefined || (stat.uid === userId && (stat.mode & 0o077) === 0);
+};
+
+const findUnitDir = (builtins: NodeBuiltins): string | undefined => {
+  const root = getUnitRoot(builtins);
+  try {
+    return isOwnersOnly(builtins, root) ? getUnitDir(builtins, root) : undefined;
+  } catch {
+    return undefined;
+  }
 };
 
 const MAX_CACHED_BUILDS = 8;
@@ -145,8 +164,7 @@ const getDirsNamed = (builtins: NodeBuiltins, parent: string, name: RegExp): str
     .filter((entry) => entry.isDirectory() && name.test(entry.name))
     .map((entry) => builtins.path.join(parent, entry.name));
 
-const removeOldestBuilds = (builtins: NodeBuiltins, directory: string) => {
-  const root = builtins.path.dirname(builtins.path.dirname(directory));
+const removeOldestBuilds = (builtins: NodeBuiltins, root: string) => {
   const builds = getDirsNamed(builtins, root, /^v\d+$/)
     .flatMap((formatDir) => getDirsNamed(builtins, formatDir, /^[\da-f]{64}$/))
     .map((path) => ({ path, modifiedAt: builtins.fs.statSync(path).mtimeMs }))
@@ -158,15 +176,20 @@ const removeOldestBuilds = (builtins: NodeBuiltins, directory: string) => {
 
 let ensuredDir: string | undefined;
 
-const ensureDir = (builtins: NodeBuiltins, dir: string): boolean => {
-  if (ensuredDir === dir) return true;
+const ensureUnitDir = (builtins: NodeBuiltins): string | undefined => {
+  const root = getUnitRoot(builtins);
+  const directory = getUnitDir(builtins, root);
+  if (ensuredDir === directory) return directory;
   try {
-    const isCreated = builtins.fs.mkdirSync(dir, { recursive: true }) !== undefined;
-    ensuredDir = dir;
-    if (isCreated) removeOldestBuilds(builtins, dir);
-    return true;
+    builtins.fs.mkdirSync(root, { recursive: true, mode: 0o700 });
+    if (!isOwnersOnly(builtins, root)) return undefined;
+    const isCreated =
+      builtins.fs.mkdirSync(directory, { recursive: true, mode: 0o700 }) !== undefined;
+    ensuredDir = directory;
+    if (isCreated) removeOldestBuilds(builtins, root);
+    return directory;
   } catch {
-    return ensuredDir === dir;
+    return ensuredDir === directory ? directory : undefined;
   }
 };
 
@@ -749,7 +772,8 @@ export const encodeParsedFileMeta = (meta: ParsedFileMeta): Uint8Array => {
     (meta.resolvedKind === "module" ? 256 : 0) |
     (meta.hasModuleSyntax ? 512 : 0) |
     (meta.isPruned ? 1024 : 0) |
-    (meta.isRespelled === true ? 2048 : 0);
+    (meta.isRespelled === true ? 2048 : 0) |
+    (meta.isNamingDomException ? 4096 : 0);
   header[0] = META_MAGIC;
   header[1] = UNIT_FORMAT_VERSION;
   header[2] = flags;
@@ -842,6 +866,7 @@ export const decodeParsedFileMeta = (buf: Uint8Array): ParsedFileMeta | undefine
     hasProcessWord: (flags & 8) !== 0,
     hasTimerValue: (flags & 16) !== 0,
     isNamingEventTarget: (flags & 32) !== 0,
+    isNamingDomException: (flags & 4096) !== 0,
     hasCjsAnalysis: (flags & 128) !== 0,
     builtinModuleIds,
     cjsExports,
@@ -863,7 +888,7 @@ const memoryMeta = new Map<string, ParsedFileMeta>();
 const writeAtomic = (builtins: NodeBuiltins, filePath: string, data: Uint8Array) => {
   const tmpPath = `${filePath}.${globalThis.process?.pid ?? 0}.${Math.random().toString(36).slice(2)}.tmp`;
   try {
-    builtins.fs.writeFileSync(tmpPath, data);
+    builtins.fs.writeFileSync(tmpPath, data, { mode: 0o600 });
     builtins.fs.renameSync(tmpPath, filePath);
   } catch {
     try {
@@ -884,7 +909,9 @@ export const loadCompiledFileUnit = (key: string): CompiledFileUnit | undefined 
   }
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
-  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlu`);
+  const directory = findUnitDir(builtins);
+  if (directory === undefined) return undefined;
+  const filePath = builtins.path.join(directory, `${key}.tlu`);
   try {
     const raw = builtins.fs.readFileSync(filePath);
     const unit = decodeCompiledFileUnit(raw);
@@ -911,9 +938,9 @@ export const saveCompiledFileUnit = (key: string, unit: CompiledFileUnit): void 
   memoryUnits.set(key, unit);
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
-  const dir = getUnitDir(builtins);
-  if (!ensureDir(builtins, dir)) return;
-  const filePath = builtins.path.join(dir, `${key}.tlu`);
+  const directory = ensureUnitDir(builtins);
+  if (directory === undefined) return;
+  const filePath = builtins.path.join(directory, `${key}.tlu`);
   try {
     if (builtins.fs.existsSync(filePath)) return;
     writeAtomic(builtins, filePath, encodeCompiledFileUnit(unit));
@@ -928,7 +955,9 @@ export const loadParsedFileMeta = (key: string): ParsedFileMeta | undefined => {
   if (inMemory !== undefined) return inMemory;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
-  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlm`);
+  const directory = findUnitDir(builtins);
+  if (directory === undefined) return undefined;
+  const filePath = builtins.path.join(directory, `${key}.tlm`);
   try {
     const raw = builtins.fs.readFileSync(filePath);
     const meta = decodeParsedFileMeta(raw);
@@ -953,9 +982,9 @@ export const saveParsedFileMeta = (key: string, meta: ParsedFileMeta): void => {
   memoryMeta.set(key, meta);
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
-  const dir = getUnitDir(builtins);
-  if (!ensureDir(builtins, dir)) return;
-  const filePath = builtins.path.join(dir, `${key}.tlm`);
+  const directory = ensureUnitDir(builtins);
+  if (directory === undefined) return;
+  const filePath = builtins.path.join(directory, `${key}.tlm`);
   try {
     if (builtins.fs.existsSync(filePath)) return;
     writeAtomic(builtins, filePath, encodeParsedFileMeta(meta));
@@ -1773,7 +1802,9 @@ export const loadCompiledProgramImage = (key: string): CompiledProgramImage | un
   if (memoryPrograms.has(key)) memoryPrograms.delete(key);
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
-  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlp`);
+  const directory = findUnitDir(builtins);
+  if (directory === undefined) return undefined;
+  const filePath = builtins.path.join(directory, `${key}.tlp`);
   try {
     const fd = builtins.fs.openSync(filePath, "r");
     let image: CompiledProgramImage | undefined;
@@ -1824,9 +1855,9 @@ export const saveCompiledProgramImage = (key: string, image: CompiledProgramImag
   lastMemoryProgram = image;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
-  const dir = getUnitDir(builtins);
-  if (!ensureDir(builtins, dir)) return;
-  const filePath = builtins.path.join(dir, `${key}.tlp`);
+  const directory = ensureUnitDir(builtins);
+  if (directory === undefined) return;
+  const filePath = builtins.path.join(directory, `${key}.tlp`);
   try {
     if (builtins.fs.existsSync(filePath)) return;
     writeAtomic(builtins, filePath, encodeCompiledProgramImage(image));
@@ -1935,7 +1966,9 @@ export const loadCachedFactsImage = (key: string): CachedFactsImage | undefined 
   if (memoryFacts.has(key)) memoryFacts.delete(key);
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
-  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlf`);
+  const directory = findUnitDir(builtins);
+  if (directory === undefined) return undefined;
+  const filePath = builtins.path.join(directory, `${key}.tlf`);
   try {
     const raw = builtins.fs.readFileSync(filePath);
     const image = decodeCachedFactsImage(raw);
@@ -1960,9 +1993,9 @@ export const saveCachedFactsImage = (key: string, image: CachedFactsImage): void
   memoryFacts.set(key, new WeakRef(image));
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
-  const dir = getUnitDir(builtins);
-  if (!ensureDir(builtins, dir)) return;
-  const filePath = builtins.path.join(dir, `${key}.tlf`);
+  const directory = ensureUnitDir(builtins);
+  if (directory === undefined) return;
+  const filePath = builtins.path.join(directory, `${key}.tlf`);
   try {
     if (builtins.fs.existsSync(filePath)) return;
     writeAtomic(builtins, filePath, encodeCachedFactsImage(image));
@@ -1980,7 +2013,9 @@ export const loadCachedDomTablesJson = (key: string): string | undefined => {
   if (inMemory !== undefined) return inMemory;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
-  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tld`);
+  const directory = findUnitDir(builtins);
+  if (directory === undefined) return undefined;
+  const filePath = builtins.path.join(directory, `${key}.tld`);
   try {
     const json = builtins.fs.readFileSync(filePath, "utf8");
     if (memoryDom.size >= MAX_MEMORY_DOM) {
@@ -2003,9 +2038,9 @@ export const saveCachedDomTablesJson = (key: string, json: string): void => {
   memoryDom.set(key, json);
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
-  const dir = getUnitDir(builtins);
-  if (!ensureDir(builtins, dir)) return;
-  const filePath = builtins.path.join(dir, `${key}.tld`);
+  const directory = ensureUnitDir(builtins);
+  if (directory === undefined) return;
+  const filePath = builtins.path.join(directory, `${key}.tld`);
   try {
     if (builtins.fs.existsSync(filePath)) return;
     writeAtomic(builtins, filePath, encodeUtf8(json));
@@ -2059,7 +2094,9 @@ export const loadCompiledEntryImage = (key: string): CompiledEntryImage | undefi
   if (!areModuleUnitsEnabled()) return undefined;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
-  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tle`);
+  const directory = findUnitDir(builtins);
+  if (directory === undefined) return undefined;
+  const filePath = builtins.path.join(directory, `${key}.tle`);
   try {
     const parsed: unknown = JSON.parse(builtins.fs.readFileSync(filePath, "utf8"));
     if (
@@ -2079,9 +2116,9 @@ export const saveCompiledEntryImage = (key: string, image: CompiledEntryImage): 
   if (!areModuleUnitsEnabled()) return;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
-  const dir = getUnitDir(builtins);
-  if (!ensureDir(builtins, dir)) return;
-  const filePath = builtins.path.join(dir, `${key}.tle`);
+  const directory = ensureUnitDir(builtins);
+  if (directory === undefined) return;
+  const filePath = builtins.path.join(directory, `${key}.tle`);
   try {
     writeAtomic(builtins, filePath, encodeUtf8(JSON.stringify(image)));
   } catch {
@@ -2411,7 +2448,9 @@ export const loadCompiledFragmentsImage = (key: string): BinaryFragmentsImage | 
   if (!areModuleUnitsEnabled()) return undefined;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
-  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tlj`);
+  const directory = findUnitDir(builtins);
+  if (directory === undefined) return undefined;
+  const filePath = builtins.path.join(directory, `${key}.tlj`);
   try {
     const raw = builtins.fs.readFileSync(filePath);
     if (raw.byteLength < 28) return undefined;
@@ -2510,9 +2549,9 @@ export const saveCompiledFragmentsImage = (
   if (!areModuleUnitsEnabled()) return;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
-  const dir = getUnitDir(builtins);
-  if (!ensureDir(builtins, dir)) return;
-  const filePath = builtins.path.join(dir, `${key}.tlj`);
+  const directory = ensureUnitDir(builtins);
+  if (directory === undefined) return;
+  const filePath = builtins.path.join(directory, `${key}.tlj`);
   try {
     if (!overwrite && builtins.fs.existsSync(filePath)) return;
     const metaBytes = encodeBinaryFragmentsMeta(image.refPool, image.fragments);
@@ -2544,9 +2583,9 @@ export const saveCompiledFragmentsCachedData = (
   if (!areModuleUnitsEnabled()) return;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
-  const dir = getUnitDir(builtins);
-  if (!ensureDir(builtins, dir)) return;
-  const filePath = builtins.path.join(dir, `${key}.tlj`);
+  const directory = ensureUnitDir(builtins);
+  if (directory === undefined) return;
+  const filePath = builtins.path.join(directory, `${key}.tlj`);
   try {
     const bundleBytes = encodeUtf8(loaded.bundleJs);
     writeBinaryFragmentsFile(
@@ -2612,7 +2651,9 @@ export const loadStartupValuesImage = (key: string): StartupValuesImage | undefi
   if (!areModuleUnitsEnabled()) return undefined;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return undefined;
-  const filePath = builtins.path.join(getUnitDir(builtins), `${key}.tls`);
+  const directory = findUnitDir(builtins);
+  if (directory === undefined) return undefined;
+  const filePath = builtins.path.join(directory, `${key}.tls`);
   try {
     const raw = builtins.fs.readFileSync(filePath);
     if (raw.byteLength < 28) return undefined;
@@ -2655,9 +2696,9 @@ export const saveStartupValuesImage = (key: string, image: StartupValuesImage): 
   if (!areModuleUnitsEnabled()) return;
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
-  const dir = getUnitDir(builtins);
-  if (!ensureDir(builtins, dir)) return;
-  const filePath = builtins.path.join(dir, `${key}.tls`);
+  const directory = ensureUnitDir(builtins);
+  if (directory === undefined) return;
+  const filePath = builtins.path.join(directory, `${key}.tls`);
   try {
     if (builtins.fs.existsSync(filePath)) return;
     const metaBytes = encodeUtf8(
@@ -2773,7 +2814,9 @@ const loadShakeDiskOnce = (): void => {
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
   try {
-    const filePath = builtins.path.join(getUnitDir(builtins), "shake-cache-v2.json");
+    const directory = findUnitDir(builtins);
+    if (directory === undefined) return;
+    const filePath = builtins.path.join(directory, "shake-cache-v2.json");
     const raw = builtins.fs.readFileSync(filePath, "utf8");
     const parsed = JSON.parse(raw) as {
       files?: Record<string, SerializedFileShake>;
@@ -2858,14 +2901,14 @@ export const flushShakeDiskCache = (): void => {
   const builtins = getDiskBuiltins();
   if (builtins === undefined) return;
   try {
-    const dir = getUnitDir(builtins);
-    if (!ensureDir(builtins, dir)) return;
+    const directory = ensureUnitDir(builtins);
+    if (directory === undefined) return;
     const filesObj: Record<string, SerializedFileShake> = {};
     for (const [k, v] of memoryShakeFiles) filesObj[k] = v;
     const sccsObj: Record<string, SerializedSccPurity> = {};
     for (const [k, v] of memoryShakeSccs) sccsObj[k] = v;
     const bytes = new TextEncoder().encode(JSON.stringify({ files: filesObj, sccs: sccsObj }));
-    writeAtomic(builtins, builtins.path.join(dir, "shake-cache-v2.json"), bytes);
+    writeAtomic(builtins, builtins.path.join(directory, "shake-cache-v2.json"), bytes);
   } catch {
     // Best-effort cache write.
   }
