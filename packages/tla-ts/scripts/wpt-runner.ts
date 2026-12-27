@@ -1,16 +1,15 @@
 import { fork } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getHeapStatistics } from "node:v8";
 import { parentPort, Worker } from "node:worker_threads";
 import { TlaTypeScriptError } from "../src/errors";
 import { check } from "../src/parallel";
-import { compileToJsTla, type JsTlaSpec } from "../src/typescript/spec/compile";
-import { foldNames } from "../src/typescript/spec/library";
+import type { JsTlaSpec } from "../src/typescript/spec/compile";
 import { getLearnedSource } from "../src/typescript/spec/eval-code";
 import type { PageResource } from "../src/typescript/spec/page";
-import { getScriptSteps, prepareRuntime, prepareWeb } from "../src/typescript/spec/prepare";
+import { getScriptSteps } from "../src/typescript/spec/prepare";
+import { createWebRuntime } from "../src/typescript/spec/web-program";
 import {
   createRecord,
   createSet,
@@ -62,16 +61,14 @@ const STAMPS_AHEAD = 4;
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
 const STACK_MB = 64;
 const MOST_REASON_UNITS = 65_536;
-const REPORT_STEPS = foldNames(
-  getScriptSteps(
-    `PrintT([report |-> ApplyTo(LAMBDA t : Val(Get(t.s, Intrinsic(t.s, "GlobalObject"), SV("__wptrunner_report"))), r)])`,
-  )
-    .replaceAll("InitialState", "WebInitialState")
-    .replace(
-      'IF r.c.type = "throw" THEN',
-      'IF r.c.type = "throw" /\\ Val(Get(r.s, Intrinsic(r.s, "GlobalObject"), SV("__wptrunner_report"))) = Undefined THEN',
-    ),
-);
+const REPORT_STEPS = getScriptSteps(
+  `PrintT([report |-> ApplyTo(LAMBDA t : Val(Get(t.s, Intrinsic(t.s, "GlobalObject"), SV("__wptrunner_report"))), r)])`,
+)
+  .replaceAll("InitialState", "WebInitialState")
+  .replace(
+    'IF r.c.type = "throw" THEN',
+    'IF r.c.type = "throw" /\\ Val(Get(r.s, Intrinsic(r.s, "GlobalObject"), SV("__wptrunner_report"))) = Undefined THEN',
+  );
 
 const getPrintedText = (printed: string) =>
   (printed.match(/\d+/g) ?? []).map((unit) => String.fromCharCode(Number(unit))).join("");
@@ -106,22 +103,13 @@ const getObjectKey = (source: string) =>
   ]);
 
 const createRunner = () => {
-  const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
-  const web = prepareWeb(
-    {
-      dom: readFileSync(join(ECMASCRIPT_DIRECTORY, "DOM.tla"), "utf8"),
-      worker: readFileSync(join(ECMASCRIPT_DIRECTORY, "Worker.tla"), "utf8"),
-      workerConfig: readFileSync(join(ECMASCRIPT_DIRECTORY, "Worker.cfg"), "utf8"),
-    },
-    runtime,
-  );
-  const addWeb = (spec: JsTlaSpec, sources: (Value | undefined)[]): JsTlaSpec => ({
+  const runtime = createWebRuntime(ECMASCRIPT_DIRECTORY);
+  const addSources = (spec: JsTlaSpec, sources: (Value | undefined)[]): JsTlaSpec => ({
     ...spec,
-    preparedModules: [...spec.preparedModules, ...web.modules],
     learnKeys: (keys) => {
       const added = [...keys, ...keys.flatMap(getNextStamped)];
       sources.push(...added);
-      return addWeb(spec.learnKeys(added), sources);
+      return addSources(spec.learnKeys(added), sources);
     },
   });
   const run = async (
@@ -130,22 +118,11 @@ const createRunner = () => {
     sources: (Value | undefined)[],
   ): Promise<WptRun | WptBatch | WptObserved> => {
     try {
-      const spec = compileToJsTla("", "page.js", runtime, {
-        isModule: false,
-        model: {
-          steps: REPORT_STEPS,
-          entries: [],
-          extensions: ["ESDom", "ESWorker"],
-          reads: web.text,
-          web: {
-            ...web.library,
-            page: getPage(id, learned, getObservedMarkup(id) ?? getOwnMarkup(id)),
-          },
-        },
-      });
+      const page = getPage(id, learned, getObservedMarkup(id) ?? getOwnMarkup(id));
+      const spec = runtime.compilePage(page, REPORT_STEPS, "");
       const prints: string[] = [];
       const result = await check({
-        ...addWeb(sources.length === 0 ? spec : spec.learnKeys(sources), sources),
+        ...addSources(sources.length === 0 ? spec : spec.learnKeys(sources), sources),
         onPrint: (text) => {
           prints.push(text);
         },

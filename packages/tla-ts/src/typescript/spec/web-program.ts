@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { markAcceptedCompiledSpec } from "../../compile";
 import { fileSystem } from "../../file-system";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
 import { foldNames } from "./library";
@@ -16,12 +17,17 @@ export const createWebRuntime = (directory: string): WebProgramRuntime => {
     { dom: read("DOM.tla"), worker: read("Worker.tla"), workerConfig: read("Worker.cfg") },
     runtime,
   );
-  const addWeb = (spec: JsTlaSpec, config: string): JsTlaSpec => ({
-    ...spec,
-    config: `${spec.config}${config}`,
-    preparedModules: [...spec.preparedModules, ...web.modules],
-    learnKeys: (keys) => addWeb(spec.learnKeys(keys), config),
-  });
+  const addWeb = (spec: JsTlaSpec, added: string): JsTlaSpec => {
+    const config = `${spec.config}${added}`;
+    const preparedModules = [...spec.preparedModules, ...web.modules];
+    markAcceptedCompiledSpec(preparedModules, spec.source, config);
+    return {
+      ...spec,
+      config,
+      preparedModules,
+      learnKeys: (keys) => addWeb(spec.learnKeys(keys), added),
+    };
+  };
   return {
     compilePage: (page: Page, steps: string, config: string) =>
       addWeb(
