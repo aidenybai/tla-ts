@@ -4644,14 +4644,115 @@ log.push("request" in module5, "isMainThread" in module13, new Set(log).size);`,
     expect([result.node, result.message]).toEqual([0, undefined]);
   });
 
+  const getListFiles = (missing: string) => {
+    const modules = MODULES.filter((name) => name !== "worker_threads");
+    const getAnswer = (name: string) => {
+      const host: object = Object(process.getBuiltinModule(`node:${name}`));
+      const entries = Object.entries(Object.getOwnPropertyDescriptors(host));
+      return [
+        entries.length,
+        ...entries.map((entry) =>
+          [
+            entry[0],
+            typeof entry[1].get,
+            typeof entry[1].set,
+            entry[1].writable,
+            entry[1].enumerable,
+            entry[1].configurable,
+            "value" in entry[1],
+          ].join(),
+        ),
+        missing,
+      ].join();
+    };
+    return {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `${modules.map((name, index) => `import module${index} from "node:${name}";`).join("\n")}
+const log = [];
+for (const module of [${modules.map((_name, index) => `module${index}`).join(", ")}]) {
+  const names = Object.getOwnPropertyNames(module);
+  log.push(names.length);
+  for (const name of names) {
+    const found = Object.getOwnPropertyDescriptor(module, name);
+    log.push([name, typeof found.get, typeof found.set, found.writable, found.enumerable, found.configurable, "value" in found && found.value === module[name]].join());
+  }
+  log.push(String(module.hasOwnProperty("missing") || Object.getOwnPropertyDescriptor(module, "missing") !== undefined));
+}`,
+        modules.map(getAnswer).join(),
+      ),
+    };
+  };
+
+  it("lists the names and descriptors that Node lists", async () => {
+    const result = await checkEntry(getListFiles("false"), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects a descriptor of a name that no module has", async () => {
+    const result = await checkEntry(getListFiles("true"), "main.js");
+    expect(result.node).toBe(1);
+    expect(result.message).toContain(THREW);
+  });
+
+  it.each([
+    [
+      "esbuild",
+      `const copy = (to, from) => {
+  for (const key of Object.getOwnPropertyNames(from))
+    if (!Object.prototype.hasOwnProperty.call(to, key))
+      Object.defineProperty(to, key, { get: () => from[key], enumerable: Object.getOwnPropertyDescriptor(from, key).enumerable });
+  return to;
+};
+const load = (module) =>
+  copy(Object.defineProperty(Object.create(Object.getPrototypeOf(module)), "default", { value: module, enumerable: true }), module);`,
+    ],
+    [
+      "TypeScript",
+      `const load = (module) => {
+  const result = {};
+  for (const key of Object.getOwnPropertyNames(module)) {
+    const found = Object.getOwnPropertyDescriptor(module, key);
+    const isCopied = !found || ("get" in found ? !module.__esModule : found.writable || found.configurable);
+    Object.defineProperty(result, key, isCopied ? { enumerable: true, get: () => module[key] } : found);
+  }
+  return Object.defineProperty(result, "default", { enumerable: true, value: module });
+};`,
+    ],
+  ])("copies fs with the code that %s writes for import *", async (_name, helper) => {
+    const files = {
+      "lib.cjs": `${helper}\nexports.fs = load(require("fs"));\n`,
+      "main.js": getMain(
+        `import fs from "node:fs";
+import { fs as copied } from "./lib.cjs";
+const log = [copied.default === fs, copied.readFile === fs.readFile, Object.keys(copied).length === Object.keys(fs).length + 1];`,
+        "true,true,true",
+      ),
+      "package.json": '{ "type": "module" }',
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("stops at a call of an accessor's getter", async () => {
+    const result = await checkModules({
+      "main.js":
+        'import http from "node:http";\nObject.getOwnPropertyDescriptor(http, "globalAgent").get();',
+    });
+    expect(result.message).toContain("tla-ts can't run Node's http.globalAgent");
+  });
+
   it.each([
     ["a read of a name that depends on the thread", "worker_threads", "module.isMainThread"],
     ["a write", "http", "module.request = () => {}"],
     ["a write of a missing name", "http", "module.missing = 1"],
     ["delete", "http", "delete module.request"],
-    ["Object.keys", "http", "Object.keys(module)"],
-    ["a descriptor", "http", "Object.getOwnPropertyDescriptor(module, 'request')"],
-    ["hasOwnProperty", "http", "module.hasOwnProperty('request')"],
+    ["Object.defineProperty", "http", "Object.defineProperty(module, 'request', { value: 1 })"],
+    [
+      "a name of worker_threads that depends on the thread",
+      "worker_threads",
+      "Object.entries(module)",
+    ],
     ["Object.freeze", "http", "Object.freeze(module)"],
     ["Object.setPrototypeOf", "http", "Object.setPrototypeOf(module, null)"],
     ...["toString", "constructor", "__proto__", "missing"].flatMap((name) => [
@@ -5063,6 +5164,73 @@ const log = [
   ])("stops at %s", async (_name, use, stop) => {
     const result = await checkModules({ "main.js": `${IMPORTS}\n${use};` });
     expect(result.message).toContain(`tla-ts can't run ${stop}, which `);
+  });
+});
+
+describe("runs the header checks and reads the tables of node:http", () => {
+  const CASES = `const run = (use) => {
+  try {
+    return String(use());
+  } catch (error) {
+    return [String(error), error.name, error.code, Object.keys(error), error instanceof TypeError].join("~");
+  }
+};
+const log = [];
+for (const code of [0, 9, 10, 13, 31, 32, 33, 34, 40, 47, 48, 58, 64, 65, 91, 94, 123, 124, 126, 127, 128, 255, 256, 0xd800]) {
+  const unit = String.fromCharCode(code);
+  log.push(run(() => http.validateHeaderName(unit)), run(() => http.validateHeaderName("abcdefghij" + unit)));
+  log.push(run(() => http.validateHeaderValue("x", "a" + unit)), run(() => http.validateHeaderValue("x", unit, true)));
+}
+for (const value of ["", undefined, null, 1, true, {}, ["a"], ["\\n"], Symbol("a")]) {
+  log.push(run(() => http.validateHeaderName(value)), run(() => http.validateHeaderName(value, "Trailer")));
+  log.push(run(() => http.validateHeaderValue("x", value)), run(() => http.validateHeaderValue(value, "\\n")));
+}
+for (const value of ["", "a", "a b", undefined, Symbol("a")]) {
+  log.push(run(() => http.isValidHeaderName(value)));
+  for (const httpValidation of [undefined, "strict", "relaxed", "other", null])
+    log.push(run(() => http.isValidHeaderValue(value + "\\u0001", { httpValidation })));
+}
+log.push(run(() => http.isValidHeaderValue("a", null)), http.METHODS.join(), JSON.stringify(http.STATUS_CODES));
+for (const name of ["validateHeaderName", "validateHeaderValue"])
+  log.push(JSON.stringify(Object.getOwnPropertyDescriptors(http[name])));
+`;
+  it("gives Node's answers and errors", async () => {
+    const log: unknown = new Function("http", `${CASES}return log;`)(
+      process.getBuiltinModule("node:http"),
+    );
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": `import http from "node:http";
+${CASES}const expected = ${JSON.stringify(log)};
+const index = expected.findIndex((text, position) => text !== log[position]);
+if (index !== -1 || log.length !== expected.length) throw new Error(index + ": " + log[index]);`,
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("shares each table and function between the module's readers", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "table.cjs": 'exports.http = require("http");\nexports.http.STATUS_CODES[404] = "Gone";',
+      "main.js": getMain(
+        `import { http } from "./table.cjs";
+import { METHODS, STATUS_CODES, validateHeaderName } from "node:http";
+const log = [STATUS_CODES === http.STATUS_CODES, METHODS === http.METHODS, validateHeaderName === http.validateHeaderName, STATUS_CODES[404]];`,
+        "true,true,true,Gone",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each(["request", "createServer"])("stops at http.%s beside them", async (name) => {
+    const result = await checkModules({
+      "main.js": `import http from "node:http";\nif (http.STATUS_CODES[200] === "OK") http.${name}();`,
+    });
+    expect(result.message).toContain(
+      `tla-ts can't run Node's http.${name}, which reads or changes the host`,
+    );
   });
 });
 

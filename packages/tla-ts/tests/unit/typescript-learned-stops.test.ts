@@ -68,6 +68,31 @@ export const isRight = () => text === "" || text === "{ value: 1 }";
     });
   });
 
+  it("reads node:http's tables only for a model that uses them", async () => {
+    const getSource = (use: string) => `import http from "node:http";
+let code = 200;
+export const fail = () => { code = 404; };
+export const isRight = () => ${use};
+`;
+    const used = await checkModel(
+      "table",
+      getSource('http.STATUS_CODES[code] !== "Missing"'),
+      false,
+    );
+    expect(used).toMatchObject({
+      goals: ["http"],
+      result: { status: "success", distinctStates: 2 },
+    });
+    const wrong = await checkModel(
+      "table",
+      getSource('http.STATUS_CODES[code] !== "Not Found"'),
+      false,
+    );
+    expect(wrong.result.violation?.name).toBe("isRight");
+    const unused = await checkModel("table", getSource("code > 0 && http !== undefined"), false);
+    expect(unused).toMatchObject({ goals: [], result: { status: "success", distinctStates: 2 } });
+  });
+
   it("runs the step once where an invariant stops in the state it leads to", async () => {
     const checked = await checkModel(
       "invariant",

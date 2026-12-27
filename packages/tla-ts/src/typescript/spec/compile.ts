@@ -4190,7 +4190,24 @@ export const PROXY_TRAPS = [
   "setPrototypeOf",
 ];
 
-const PLAIN_READS = new Set(["get", "getPrototypeOf", "has"]);
+const PLAIN_READS = new Set(["get", "getPrototypeOf", "has", "ownKeys"]);
+
+const getNamesReader = (id: string, host: object) => {
+  const entries = Object.entries(Object.getOwnPropertyDescriptors(host));
+  const accessors = entries.filter((entry) => entry[1].get !== undefined);
+  const locked = entries.filter(
+    (entry) => entry[1].get === undefined && !(entry[1].writable && entry[1].configurable),
+  );
+  return `${locked.map((entry) => `Object.defineProperty(values, "${entry[0]}", { value: values.${entry[0]}, writable: ${entry[1].writable}, configurable: ${entry[1].configurable} });\n`).join("")}const accessors = { ${accessors.map((entry) => `${entry[0]}: { get: stub("${id}.${entry[0]}", function () {}), set: ${entry[1].set === undefined ? "undefined" : `stub("${id}.${entry[0]}", function () {})`}, enumerable: true, configurable: true }`).join(", ")} };
+const getDescriptor = (_target, key) => {
+  if (Object.hasOwn(accessors, key)) return accessors[key];
+  const descriptor = Object.getOwnPropertyDescriptor(values, key);
+  return descriptor === undefined || "value" in descriptor
+    ? descriptor
+    : { value: values[key], writable: true, enumerable: true, configurable: true };
+};
+module.exports = new Proxy(values, { getOwnPropertyDescriptor: getDescriptor, ${PROXY_TRAPS.flatMap((trap) => (PLAIN_READS.has(trap) || trap === "getOwnPropertyDescriptor" ? [] : [`${trap}: stop`])).join(", ")} });`;
+};
 
 const THREAD_DEPENDENT_EXPORTS = new Set([
   "isMainThread",
@@ -4241,6 +4258,83 @@ ${aliases.map((alias) => `responseMethods.${alias[0]} = responseMethods.${firstK
 `;
 };
 
+const HTTP_HEADERS_MODULE = "node:internal/http/headers";
+
+const HTTP_HEADERS = new Set([
+  "METHODS",
+  "STATUS_CODES",
+  "isValidHeaderName",
+  "isValidHeaderValue",
+  "validateHeaderName",
+  "validateHeaderValue",
+]);
+
+const getHttpHeadersFacade = (system: ProgramSystem) => {
+  if (!system.isHost || system.readLibraries?.has("http") !== true) return undefined;
+  const http: object = Object(process.getBuiltinModule("node:http"));
+  const names = [...HTTP_HEADERS].filter((name) => Reflect.has(http, name));
+  const folder =
+    getNodeSource("internal/http/outgoing", system) === undefined ? "_http_" : "internal/http/";
+  const parts = getNodeParts(
+    {
+      ids: [],
+      errors: [
+        "ERR_HTTP_INVALID_HEADER_VALUE",
+        "ERR_INVALID_ARG_TYPE",
+        "ERR_INVALID_ARG_VALUE",
+        "ERR_INVALID_CHAR",
+        "ERR_INVALID_HTTP_TOKEN",
+      ],
+      declarations: {
+        "internal/errors": ["hideStackFrames"],
+        "internal/util": ["kEmptyObject", "assignFunctionName"],
+        "internal/validators": [
+          "kValidateObjectNone",
+          "kValidateObjectAllowNullable",
+          "kValidateObjectAllowArray",
+          "kValidateObjectAllowFunction",
+          "validateObject",
+          "validateOneOf",
+        ],
+        [`${folder}common`]: [
+          "tokenRegExp",
+          "validTokenChars",
+          "checkIsHttpToken",
+          "strictHeaderCharRegex",
+          "lenientHeaderCharRegex",
+          "checkInvalidHeaderChar",
+        ],
+        [`${folder}outgoing`]: [
+          ...(names.includes("isValidHeaderValue") ? ["kHttpValidationValues"] : []),
+          ...names.filter((name) => name.endsWith("HeaderName") || name.endsWith("HeaderValue")),
+        ],
+      },
+      primordials: ["ObjectAssign", "ObjectGetPrototypeOf"],
+    },
+    system,
+  );
+  return parts === undefined
+    ? undefined
+    : {
+        kind: "commonjs" as const,
+        names,
+        isComplete: true,
+        text: `${parts.prelude}const {
+  ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
+  ERR_INVALID_ARG_VALUE: { HideStackFramesError: ERR_INVALID_ARG_VALUE },
+  ERR_HTTP_INVALID_HEADER_VALUE,
+  ERR_INVALID_CHAR,
+  ERR_INVALID_HTTP_TOKEN,
+} = codes;
+const ErrorCaptureStackTrace = Error.captureStackTrace;
+const debug = () => {};
+const METHODS = ${JSON.stringify(Reflect.get(http, "METHODS"))};
+const STATUS_CODES = ${JSON.stringify(Reflect.get(http, "STATUS_CODES"))};
+module.exports = { ${names.join(", ")} };
+`,
+      };
+};
+
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
@@ -4248,11 +4342,15 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
   const parent = id.split("/")[0];
   const parentModule: unknown =
     parent === id ? undefined : process.getBuiltinModule(`node:${parent}`);
+  const hasHeaders = id === "http" && getHttpHeadersFacade(system) !== undefined;
   const values = Object.keys(host).map((key) => {
     if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
       return { key, text: undefined };
     if (id === "tty" && key === "isatty") return { key, text: IS_TTY };
     const value: unknown = Reflect.get(host, key);
+    if (hasHeaders && HTTP_HEADERS.has(key)) {
+      return { key, text: `get ${key}() { return headers.${key}; }` };
+    }
     const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
     const isWalked =
       stop === "host" &&
@@ -4312,9 +4410,9 @@ ${values.some((value) => value.text?.includes("nodeGlobals.")) ? NODE_GLOBALS : 
   const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
   return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: prototype === undefined ? stop : (_target, key) => (key === "prototype" ? prototype : ${stop === "host" ? "key === Symbol.hasInstance && isWalked ? Function.prototype[Symbol.hasInstance] : " : ""}stop())` : `${trap}: stop`)).join(", ")} });
 };
-${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
+${hasHeaders ? `const headers = require(${JSON.stringify(HTTP_HEADERS_MODULE)});\n` : ""}${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
 const values = { ${values.map((value) => value.text ?? `get ${value.key}() { return stop(); }`).join(", ")} };
-module.exports = ${isPlain ? `new Proxy(values, { ${PROXY_TRAPS.flatMap((trap) => (PLAIN_READS.has(trap) ? [] : [`${trap}: stop`])).join(", ")} })` : getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};
+${isPlain ? getNamesReader(id, host) : `module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};`}
 `,
   };
 };
@@ -5325,6 +5423,7 @@ const LIBRARIES = new Map([
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
   ["node:url", getHostFacade("url", "unmodeled")],
   [PACKAGED_PUNYCODE, getPunycodeFacade],
+  [HTTP_HEADERS_MODULE, getHttpHeadersFacade],
 ]);
 
 const getLibrary = (name: string, system: ProgramSystem) => {
