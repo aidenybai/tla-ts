@@ -43,6 +43,7 @@ import {
   isFunctionValue,
   isModelValue as isTlaModelValue,
   isSameFingerprintValue,
+  isSameForm,
   isSetValue,
   isUnfingerprintableHash,
   isWrittenSlot,
@@ -770,6 +771,20 @@ const keepSlots = (slots: Slots, page: CanonicalPage, first: number, end: number
     slots.plans[slot] = page.plans[slot];
   }
   slots.count = end;
+};
+
+const shareSources = (slots: Slots, earlier: Value[]) => {
+  let isEveryShared = slots.count === earlier.length;
+  for (let slot = 0; slot < Math.min(slots.count, earlier.length); slot++) {
+    const source = slots.sources[slot];
+    if (!isSameForm(source, earlier[slot])) {
+      isEveryShared = false;
+      continue;
+    }
+    if (slots.records[slot] === source) slots.records[slot] = earlier[slot];
+    slots.sources[slot] = earlier[slot];
+  }
+  return isEveryShared;
 };
 
 const WEAK_CLASSES = new Set(["weakMap", "weakSet", "weakRef", "mapIterator", "setIterator"]);
@@ -2890,6 +2905,7 @@ const canonicalStateOf = (
   files: Value,
   isIncremental: boolean,
   context: Context | undefined,
+  earlier: Value | undefined,
 ): Value => {
   const isEmptyList = (field: Field) => getList(get(state, field)).length === 0;
   if (
@@ -4401,6 +4417,7 @@ const canonicalStateOf = (
     pagesBefore: Value[],
     bound: number,
     touched: Uint8Array,
+    earlierPages: Value[] | undefined,
   ) => {
     const pageCount = Math.ceil(size / PAGE_SIZE);
     // eslint-disable-next-line unicorn/no-new-array
@@ -4622,8 +4639,19 @@ const canonicalStateOf = (
           if (slot >= 0 && slot < count) setSlotBit(pageScratch, WEAK_MAP_BITS, slot);
         }
       }
+      const edges = pageScratch.slice(0, offset);
+      const earlierPage = earlierPages?.[page];
+      if (
+        earlierPage !== undefined &&
+        isCanonicalPage(earlierPage) &&
+        shareSources(slots, earlierPage.sources) &&
+        areSameLocated(edges, earlierPage.edges)
+      ) {
+        result[page] = earlierPage;
+        continue;
+      }
       const made = new CanonicalPage(
-        pageScratch.slice(0, offset),
+        edges,
         locations,
         slots.plans,
         slots.sources,
@@ -4658,6 +4686,8 @@ const canonicalStateOf = (
       if (!isWeakUnmoved(getObject(number))) touchedObjectPages[(number - 1) >> PAGE_BITS] = 1;
     }
   }
+  const getEarlierPages = (heap: Field) =>
+    earlier === undefined ? undefined : getList(get(get(earlier, heap), FIELDS.pages));
   const madeObjectPages = renameHeap(
     objectWalk,
     objectSize,
@@ -4665,6 +4695,7 @@ const canonicalStateOf = (
     pages,
     reusedObjects,
     touchedObjectPages,
+    getEarlierPages(FIELDS.objs),
   );
   const madeEnvironmentPages = renameHeap(
     environmentWalk,
@@ -4673,6 +4704,7 @@ const canonicalStateOf = (
     environmentPages,
     reusedEnvironments,
     touchedEnvironmentPages,
+    getEarlierPages(FIELDS.envs),
   );
   renamingNode = 0;
   let isEveryModuleRefKept = true;
@@ -6020,7 +6052,9 @@ export const JS_TLA_CANONICAL_OPERATORS = [
     const state = getValue(args, 0, "CanonicalStateOf");
     const initial = getValue(args, 1, "CanonicalStateOf");
     const files = getValue(args, 2, "CanonicalStateOf");
-    const canonical = canonicalStateOf(state, initial, files, true, context);
+    const starts = getWalkLog(state) === undefined ? context?.environment.startStates : undefined;
+    const canonical = canonicalStateOf(state, initial, files, true, context, starts?.latest);
+    if (starts !== undefined) starts.latest = canonical;
     if (!canonicalCounts.isDifferential) return canonical;
     const total = canonicalCounts.reused + canonicalCounts.full;
     if (total % 100 === 0) {
@@ -6028,7 +6062,9 @@ export const JS_TLA_CANONICAL_OPERATORS = [
         `tla-ts step differential: ${canonicalCounts.reused} canonical forms reused the walk, ${canonicalCounts.full} walked in full${[...canonicalCounts.fallbacks].map((entry) => `; ${entry[1]} as ${entry[0]}`).join("")}\n`,
       );
     }
-    if (!areSameForms(canonical, canonicalStateOf(state, initial, files, false, context))) {
+    if (
+      !areSameForms(canonical, canonicalStateOf(state, initial, files, false, context, undefined))
+    ) {
       throw new TlaEvaluationError(
         "CanonicalStateOf's incremental form differs from its full form",
       );
