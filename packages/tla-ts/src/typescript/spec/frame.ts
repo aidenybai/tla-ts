@@ -4866,15 +4866,45 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const isCalled = (chosen: ChosenValues) =>
     chosen.plan.kind !== "stopped" && chosen.isFitting && isListable(chosen.facts);
-  const chooseMixed = (definition: Exported, choose: () => ChosenValues) => {
+  const saveOutput = () => {
     const nextIndices = names.getNextIndices();
+    const fields = new Set(constructors.keys());
+    const terms = new Map(typeTerms);
+    const termCount = typeTermBodies.length;
+    return () => {
+      names.setNextIndices(nextIndices);
+      for (const field of constructors.keys()) if (!fields.has(field)) constructors.delete(field);
+      for (const keyed of keyedFields.values()) {
+        for (const [base, added] of keyed) {
+          keyed.set(
+            base,
+            added.filter((field) => fields.has(field)),
+          );
+        }
+      }
+      for (const type of typeTerms.keys()) {
+        const known = terms.get(type);
+        if (known === undefined) typeTerms.delete(type);
+        else typeTerms.set(type, known);
+      }
+      for (const body of typeTermBodies.splice(termCount)) typeTermIndexes.delete(body);
+      for (const [type, trees] of domainRows) {
+        domainRows.set(
+          type,
+          trees.filter((tree) => !tree.isMixing),
+        );
+      }
+    };
+  };
+  const chooseMixed = (definition: Exported, choose: () => ChosenValues) => {
+    const restoreOutput = saveOutput();
     mixedExports.add(definition);
     isMixing = true;
     const chosen = choose();
     isMixing = false;
     if (isCalled(chosen)) return chosen;
     mixedExports.delete(definition);
-    names.setNextIndices(nextIndices);
+    restoreOutput();
     return undefined;
   };
   const chooseValues = (

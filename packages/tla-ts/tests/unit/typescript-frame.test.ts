@@ -105,6 +105,29 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
   });
 });
 
+describe("keep nothing of the values listed for a function that it then doesn't call", () => {
+  const source = `export class Box<T> {
+  constructor(readonly value: T) {}
+}
+type Labels = (string | number)[] | undefined;
+interface Options { labels: Labels; isShown: (value: unknown) => value is { a: 1 } }
+export const compare = (left: Box<Labels>, right: Box<Labels>, base: Box<Labels>, options: Options) => 0;
+export const readBit = (box: Box<0 | 1>) => box.value;
+export const readLabels = (box: Box<Labels>) => box.value;
+`;
+
+  it("numbers the constructors and the type terms of the other functions without it", () => {
+    const frame = frameModel(source, "/project/box.ts");
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
+    const fields = frame.text
+      .split("\n")
+      .flatMap((line) => /^(\w+) == .*\[constructed \|-> \[(\w+) \|->/.exec(line)?.slice(1) ?? []);
+    expect(fields).toEqual(["readBit", "new_Box", "readLabels", "new_Box_1"]);
+    expect([...frame.constructors.keys()]).toEqual(["new_Box", "new_Box_1"]);
+    expect(frame.text).not.toContain("TypeTerm");
+  });
+});
+
 describe("call no function that tells a missing optional argument from undefined", () => {
   const getSource = (parameter: string) => `let missed = false;
 export function submit(${parameter}) {
