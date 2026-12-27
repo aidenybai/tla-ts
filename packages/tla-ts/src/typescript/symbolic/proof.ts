@@ -281,7 +281,9 @@ const createExplorer = (entry: ts.SourceFile) => {
     return paths;
   };
 
-  return { decide, explore, isKnownTrue };
+  const listTests = () => (decisions ?? []).slice(0, position).map((decision) => decision.test);
+
+  return { decide, explore, isKnownTrue, listTests };
 };
 
 const listTypeValues = (checker: ts.TypeChecker, type: ts.Type): JsValue[] | undefined => {
@@ -678,11 +680,14 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           held.whole.push(...snapshots.listContents(object));
           continue;
         }
+        const count = held.whole.length;
         for (const [key, property] of object.properties) {
           if (property.kind === "data") {
             shapes.listHeld(property.value, getOrigin({ kind: "property", object, key }), held);
           }
         }
+        const own = held.whole.slice(count);
+        if (new Set(own).size < own.length) list({ owner: object, path: CONTENTS });
       }
       for (const object of held.whole) {
         if (object instanceof JsObject && object.term !== undefined) heap.listRecord(object.term);
@@ -734,6 +739,15 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         ),
       );
 
+    const listDecided = () => {
+      const decided = [...terms].filter((term) =>
+        explorer.listTests().some((test) => mentions(test.text, term[0])),
+      );
+      if (decided.length === 0) return;
+      for (const term of decided) addListed(term[1]);
+      throw new Restart();
+    };
+
     const run = (programFunction: ProgramFunction, news?: News) =>
       explorer.explore(() => {
         heap.node = programFunction.node;
@@ -745,6 +759,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           return { result, changes: getChanges(opened, true) };
         } catch (error) {
           if (error instanceof Thrown) return undefined;
+          if (error instanceof TlaTypeScriptError) listDecided();
           throw error;
         } finally {
           heap.restore();
