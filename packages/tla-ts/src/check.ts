@@ -4,8 +4,6 @@ import { createClockCover, hasNewTime, hideClockBounds } from "./clock-cover";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
-  getCoverageEnvironment,
-  getCoverageReport,
   runUncounted,
   type Coverage,
   type CoverageReport,
@@ -111,17 +109,14 @@ import {
 } from "./liveness-checker";
 import {
   addActionCoverage,
-  createCheckEnvironment,
   createMissingOperatorError,
   createIdentifier,
   createOutputCapture,
-  createSearch,
-  createTraceSpecWriter,
   getContext,
   getIncompleteSuccessorMessage,
-  getModelConfig,
   getTraceState,
   findAssumptionViolation,
+  prepareSearch,
   reportInitialStatesProgress,
   reportStartup,
   STOP_WALK,
@@ -134,9 +129,7 @@ import {
 import {
   getActionLabel,
   getActionSignature,
-  getSpecDescription,
   getStepName,
-  getSpecificationValue,
   toActionValue,
   type SpecAction,
   type SpecDescription,
@@ -691,7 +684,6 @@ const searchStates = (
   typedTier: TypedTierModule | undefined,
 ): CheckResult | Promise<CheckResult> => {
   const loadedFrom = options.shouldDeferWorkers ? clock.now() : undefined;
-  const config = getModelConfig(options);
   const output = createOutputCapture(options.onPrint ?? console.log);
   const captureOutput = output.captureOutput;
   const printOutput = (lines: OutputLine[]) => {
@@ -708,35 +700,32 @@ const searchStates = (
   )?.module;
   let recordPlain: (() => PlainRecord) | undefined;
   let localFacts: LocalFacts | undefined;
-  const created = createCheckEnvironment(
-    config,
+  const recordedOptions =
     getWorkerProgram === undefined
       ? options
       : {
           ...options,
-          loadModule: (name) => {
+          loadModule: (name: string) => {
             const text = options.loadModule?.(name);
             loadedModules.set(name, text);
             return text;
           },
-          loadClass: (name) => {
+          loadClass: (name: string) => {
             const bytes = options.loadClass?.(name);
             loadedClasses.set(name, bytes);
             return bytes;
           },
           onPlainModule: options.isSanyAccepted
             ? undefined
-            : (module, record) => {
+            : (module: Module, record: () => PlainRecord) => {
                 if (module === laidOut) recordPlain = record;
               },
           onLocalFacts: options.isSanyAccepted
             ? undefined
-            : (local) => {
+            : (local: LocalFacts) => {
                 localFacts = local;
               },
-        },
-    output.print,
-  );
+        };
   const source = options.source;
   const launcher = options.successorWorkers;
   const launchWorkers =
@@ -779,42 +768,39 @@ const searchStates = (
             recordPlain,
           )
       : undefined;
-  const specification = created.specification;
-  specification.environment.runtime.pause = options.onPause ?? (() => {});
-  const startupCache = reportStartup(
-    specification,
-    config,
-    options.onProgress,
-    typedTier !== undefined && options.coverage === undefined
-      ? (filter) => typedTier.enumerateTypedFilter(specification.environment, filter)
-      : undefined,
-    true,
-    true,
+  const prepared = prepareSearch(
+    { ...recordedOptions, onPrint: output.print },
+    getCheckerConfigStrings(options.seed ?? 0n),
+    (started, startedConfig) => {
+      const startedRuntime = started.environment.runtime;
+      startedRuntime.pause = options.onPause ?? (() => {});
+      const cache = reportStartup(
+        started,
+        startedConfig,
+        options.onProgress,
+        typedTier !== undefined && options.coverage === undefined
+          ? (filter) => typedTier.enumerateTypedFilter(started.environment, filter)
+          : undefined,
+        true,
+        true,
+      );
+      output.captureMessages(startedRuntime, options.errorCodes);
+      return cache;
+    },
   );
-  output.captureMessages(specification.environment.runtime, options.errorCodes);
-  const environment = getCoverageEnvironment(specification.environment, options.coverage);
+  const config = prepared.config;
+  const specification = prepared.specification;
+  const environment = prepared.environment;
+  const search = prepared.search;
+  const startupCache = prepared.startupCache;
+  const getDescription = prepared.getDescription;
   const coverage = environment.coverage;
   const runtime = environment.runtime;
   const is174 = runtime.version === "1.7.4";
-  let description: SpecDescription | undefined;
-  const getDescription = () =>
-    (description ??= getSpecDescription(
-      config,
-      environment,
-      specification.instanceActions,
-      getCheckerConfigStrings(runtime.seed),
-    ));
-  runtime.getSpecification = () => getSpecificationValue(getDescription(), config, environment);
   let computedInitialStates: InitialStates | undefined;
-  const getTraceSpec = createTraceSpecWriter(
-    options.traceSpec,
-    specification.rootName,
-    config,
-    environment,
-  );
   const getCoverage = () =>
     coverage?.relations.some((relation) => relation.kind === "next")
-      ? getCoverageReport(coverage, environment, search.getTlcOrder())
+      ? prepared.getCoverage()
       : undefined;
   // Deviation from TLC: under -continue, its recorder appends every trace it prints to one trace spec, which is no behavior of the spec, so tla-ts writes the last trace's.
   let continuedTrace: TraceStep[] = [];
@@ -824,7 +810,7 @@ const searchStates = (
     failure?: EvaluationFailure,
   ): CheckResult => {
     const trace = violation?.trace ?? failure?.trace ?? [];
-    const traceSpec = getTraceSpec?.(
+    const traceSpec = prepared.getTraceSpec?.(
       (trace.length > 0 ? trace : continuedTrace).map((step) =>
         formatTraceSpecState(getStepState(step)),
       ),
@@ -895,14 +881,6 @@ const searchStates = (
         ),
   });
 
-  const search = createSearch(
-    config,
-    environment,
-    created,
-    options.onProgress,
-    specification.moduleOperators,
-    specification.linkTraceOperator,
-  );
   const findViolatedAssumption = () =>
     findAssumptionViolation(
       specification.assumptions,
@@ -1649,38 +1627,37 @@ const searchStates = (
   let successorWorkers: SuccessorWorkers | undefined;
   let storedFingerprints: Int32Array | undefined;
   const scratchFingerprint = new Int32Array(2);
-  const ensureStoredFingerprint = (position: number): Int32Array => {
-    if (storedFingerprints === undefined) {
-      storedFingerprints = new Int32Array(Math.max(1024, 2 * states.length + 2));
-    } else if (2 * position + 2 > storedFingerprints.length) {
-      const grown = new Int32Array(Math.max(1024, 4 * position + 4));
-      grown.set(storedFingerprints);
-      storedFingerprints = grown;
-    }
-    if (storedFingerprints[2 * position] === 0) {
-      writeStateFingerprint(fingerprintStates[position], storedFingerprints.subarray(2 * position));
-    }
-    return storedFingerprints;
-  };
-  const writeStoredFingerprint = (position: number, fingerprint?: Int32Array) => {
-    if (storedFingerprints === undefined) return;
+  const reserveStoredFingerprint = (position: number): Int32Array => {
+    storedFingerprints ??= new Int32Array(Math.max(1024, 2 * states.length + 2));
     if (2 * position + 2 > storedFingerprints.length) {
       const grown = new Int32Array(Math.max(1024, 4 * position + 4));
       grown.set(storedFingerprints);
       storedFingerprints = grown;
     }
+    return storedFingerprints;
+  };
+  const ensureStoredFingerprint = (position: number): Int32Array => {
+    const stored = reserveStoredFingerprint(position);
+    if (stored[2 * position] === 0) {
+      writeStateFingerprint(fingerprintStates[position], stored.subarray(2 * position));
+    }
+    return stored;
+  };
+  const writeStoredFingerprint = (position: number, fingerprint?: Int32Array) => {
+    if (storedFingerprints === undefined) return;
+    const stored = reserveStoredFingerprint(position);
     const fingerprintState = fingerprintStates[position];
-    if (storedFingerprints[2 * position] === 0) {
+    if (stored[2 * position] === 0) {
       if (fingerprint !== undefined && fingerprintState === states[position]) {
-        storedFingerprints.set(fingerprint, 2 * position);
+        stored.set(fingerprint, 2 * position);
       } else {
-        writeStateFingerprint(fingerprintState, storedFingerprints.subarray(2 * position));
+        writeStateFingerprint(fingerprintState, stored.subarray(2 * position));
       }
     }
     successorWorkers?.addSeen(
       getStateHash(fingerprintState),
-      storedFingerprints[2 * position],
-      storedFingerprints[2 * position + 1],
+      stored[2 * position],
+      stored[2 * position + 1],
     );
   };
   const addState = (
@@ -3525,14 +3502,7 @@ const searchStates = (
         isWorkerStartDue = false;
         successorWorkers = startWorkers(index, states, depths, options.workers ?? 1);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
-          if (
-            storedFingerprints === undefined ||
-            2 * states.length + 2 > storedFingerprints.length
-          ) {
-            const grown = new Int32Array(Math.max(1024, 2 * states.length + 2));
-            if (storedFingerprints !== undefined) grown.set(storedFingerprints);
-            storedFingerprints = grown;
-          }
+          reserveStoredFingerprint(states.length - 1);
           for (let position = 0; position < states.length; position++) {
             writeStoredFingerprint(position);
           }

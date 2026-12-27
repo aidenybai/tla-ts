@@ -1581,7 +1581,7 @@ export interface TraceSpecOutput {
   text: string;
 }
 
-export const createTraceSpecWriter = (
+const createTraceSpecWriter = (
   traceSpec: TraceSpecOptions | undefined,
   specName: string,
   config: ModelConfig,
@@ -1604,11 +1604,16 @@ export const getModelConfig = (options: Pick<CheckOptions, "config" | "version">
     ? parseConfig(options.config, options.version)
     : options.config;
 
-export const prepareSearch = (options: CheckOptions, configStrings: string[]) => {
+export const prepareSearch = (
+  options: CheckOptions & EnvironmentSettings,
+  configStrings: string[],
+  start = (specification: StartupSpecification, config: ModelConfig) =>
+    reportStartup(specification, config, options.onProgress),
+) => {
   const config = getModelConfig(options);
   const created = createCheckEnvironment(config, options, options.onPrint ?? console.log);
   const specification = created.specification;
-  reportStartup(specification, config, options.onProgress);
+  const startupCache = start(specification, config);
   const environment = getCoverageEnvironment(specification.environment, options.coverage);
   const coverage = environment.coverage;
   let description: SpecDescription | undefined;
@@ -1638,6 +1643,7 @@ export const prepareSearch = (options: CheckOptions, configStrings: string[]) =>
     search,
     getDescription,
     getCoverage,
+    startupCache,
     getTraceSpec: createTraceSpecWriter(
       options.traceSpec,
       specification.rootName,
