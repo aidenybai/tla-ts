@@ -614,6 +614,18 @@ describe("-checkTypes", () => {
       expect(checked.status).toBe(14);
     });
 
+    it("but not a function that writes state and returns a type parameter, which the flag doesn't check", () => {
+      const directory = writeModel(
+        "let last: unknown = 0;\nexport const keep = <T>(value: T): T => {\n  last = value;\n  return value;\n};\nexport const read = () => last;\n",
+      );
+      expect(runNode(directory, "[model.keep(1), model.read()]")).toBe("[1,1]");
+      for (const result of [runCli(directory, ["model.ts"]), checkTypes(directory)]) {
+        expect(result.stdout).toContain("T := {0, 1, 2}");
+        expect(result.stdout).not.toContain(NOTE);
+        expect(result.status).toBe(0);
+      }
+    });
+
     it("a function that uses no state and returns a promise, but not where the promise may hold any value", () => {
       const directory = writeModel(
         `${NAMES}export const load = (key: "a" | "b"): Promise<number> => Promise.resolve(names[key]);\nexport const loadAny = (key: "a" | "b"): Promise<any> => Promise.resolve(names[key]);\nexport const loadNothing = (key: "b"): Promise<void> => Promise.resolve(names[key]);\nexport const loadLater = async (key: "a"): Promise<number> => names[key];\n`,

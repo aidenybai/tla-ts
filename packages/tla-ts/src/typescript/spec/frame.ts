@@ -3903,13 +3903,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     rules.known.set(type, [...(rules.known.get(type) ?? []), typeTerm]);
     return typeTerm;
   };
-  const getReturnTerm = (definition: Exported) => {
+  const getReturnTerm = (definition: Exported, rules: TypeTermRules) => {
     const returned = getReturnType(definition);
     const written = definition.node.type ?? ts.getJSDocReturnType(definition.node);
     if (written === undefined || returned === undefined || !program.hasNullChecks) {
       return [];
     }
-    const rules = callSites.has(definition.name) ? openRules : chosenRules;
     const checked = getTypeTerm(
       isAwaited(definition.node) ? (checker.getAwaitedType(returned) ?? returned) : returned,
       [],
@@ -5286,16 +5285,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   }
   const isGuarded = next.some((step) => step.includes(GUARDED));
   const stateNames = variables.map((variable) => variable.name);
-  const returned = called
-    .filter((definition) => !components.has(definition) && !hooks.has(definition))
-    .flatMap(getReturnTerm);
-  const returnedNames = new Set(returned.map((entry) => entry[0]));
+  const returning = called.filter(
+    (definition) => !components.has(definition) && !hooks.has(definition),
+  );
+  const returned = returning.flatMap((definition) =>
+    getReturnTerm(definition, callSites.has(definition.name) ? openRules : chosenRules),
+  );
+  const openNames = new Set(
+    returning.flatMap((definition) =>
+      getReturnTerm(definition, openRules).map((entry) => entry[0]),
+    ),
+  );
   const comparedNames = new Set(sections.get("ASSUME"));
   const uncompared = called.filter((definition) => {
     const type = getReturnType(definition);
     if (
       type === undefined ||
-      !returnedNames.has(definition.name) ||
+      !openNames.has(definition.name) ||
       getTag(definition) !== undefined ||
       predicates.includes(`${definition.name} == TRUE`)
     ) {
