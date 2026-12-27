@@ -126,6 +126,7 @@ import {
 } from "./string-decoder-binding";
 import { STREAM_BUILTINS, STREAM_DEFINITIONS } from "./stream";
 import { ZLIB_BUILTINS, ZLIB_CONFIG, ZLIB_DEFINITIONS } from "./zlib";
+import { getOrderDefinitions, getOrderedSteps, ORDER_VIEW } from "./zlib-order";
 import { UTIL_BINDINGS, UTIL_BINDING_PRIMORDIALS } from "./util-binding";
 import {
   type EvalKey,
@@ -7355,7 +7356,8 @@ export const compileToJsTla = (
   const isTicking = isNamingNextTick(files);
   const isStreaming =
     system.readLibraries.has("stream") && files.some((file) => file.path === STREAM_MODULE);
-  const isCompressing = files.some((file) => file.path === ZLIB_MODULE) && isStreaming;
+  const isZlibLoaded = files.some((file) => file.path === ZLIB_MODULE);
+  const isCompressing = isZlibLoaded && isStreaming;
   const isLoadingTimers = files.some((file) => file.path === TIMERS_MODULE);
   const hasTimerCustom =
     isModule &&
@@ -7460,6 +7462,7 @@ export const compileToJsTla = (
     hostFile === 0
       ? defineHost
       : `LET g == ${defineHost} IN IF IsAbrupt(g) THEN g ELSE SetupHostImport(g.s, ${hostFile})`;
+  const runTasks = isCompressing ? "OrderRunTasks" : "RunTasks";
   const isRunningPromiseJobsFirst = isTicking && !isLinkedSyncEntry(fileName, system);
   const runJobs =
     "LET j == RunJobs(p.s) IN IF IsAbrupt(j) THEN j ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE";
@@ -7471,11 +7474,11 @@ export const compileToJsTla = (
     files[0].kind === "module"
       ? "RunProgram(s) == LET h == ProgramSetup(s) IN IF IsAbrupt(h) THEN h ELSE ProgramFinish(Program(h.s))"
       : isModule
-        ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${getEnd("RunTasks(u.s)")}`
+        ? `RunProgram(s) == LET h == ${hostImport} IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${getEnd(`${runTasks}(u.s)`)}`
         : hostFile !== 0
-          ? `RunProgram(s) == LET h == SetupHostImport(s, ${hostFile}) IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
+          ? `RunProgram(s) == LET h == SetupHostImport(s, ${hostFile}) IN IF IsAbrupt(h) THEN h ELSE LET p == Program(h.s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${runTasks}(u.s)`
           : isQueuing
-            ? `RunProgram(s) == LET p == Program(s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} RunTasks(u.s)`
+            ? `RunProgram(s) == LET p == Program(s) IN IF IsAbrupt(p) THEN p ELSE ${runJobs} ${runTasks}(u.s)`
             : "RunProgram(s) == Program(s)";
   const isHosted = !isModule && hostProperties.length > 0;
   const hostState = isReadingAny ? "OrderRealmKeys(host.s, 1)" : "host.s";
@@ -7728,7 +7731,7 @@ export const compileToJsTla = (
           {
             name: "ProgramFinish",
             arity: 1,
-            text: `ProgramFinish(p) == IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE ${isTicking ? `LET q == IF ${isRunningPromiseJobsFirst ? "TRUE" : 'Slots(p.s, Val(p)).state = "pending"'} THEN TickRunPromiseJobs(p.s) ELSE Ok(p.s, Undefined) IN IF IsAbrupt(q) THEN q ELSE LET j == RunJobs(q.s)` : "LET j == RunJobs(p.s)"} IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd("RunTasks(u.s)")} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`,
+            text: `ProgramFinish(p) == IF IsAbrupt(p) THEN ExplainEntry(p, ${fileIds[0]}) ELSE ${isTicking ? `LET q == IF ${isRunningPromiseJobsFirst ? "TRUE" : 'Slots(p.s, Val(p)).state = "pending"'} THEN TickRunPromiseJobs(p.s) ELSE Ok(p.s, Undefined) IN IF IsAbrupt(q) THEN q ELSE LET j == RunJobs(q.s)` : "LET j == RunJobs(p.s)"} IN IF IsAbrupt(j) THEN j ELSE IF Slots(j.s, Val(p)).state = "rejected" THEN ExplainEntry(Abrupt(j.s, Completion("throw", Slots(j.s, Val(p)).result, [kind |-> "module"])), ${fileIds[0]}) ELSE LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE LET t == ${getEnd(`${runTasks}(u.s)`)} IN IF IsAbrupt(t) THEN t ELSE IF Slots(t.s, Val(p)).state = "pending" THEN LET e == ThrowError(t.s, "Error") IN [e EXCEPT !.c.target = [kind |-> "unsettled"]] ELSE t`,
           },
         ]
       : []),
@@ -7739,12 +7742,14 @@ export const compileToJsTla = (
       name: "SettleJobs",
       arity: 1,
       text: isQueuing
-        ? `SettleJobs(s) == UncaughtThen(${runJobs.replaceAll("p.s", "s")} RunTasks(u.s))`
+        ? `SettleJobs(s) == UncaughtThen(${runJobs.replaceAll("p.s", "s")} ${runTasks}(u.s))`
         : "SettleJobs(s) == Ok(s, Undefined)",
     },
     ...(isTicking ? TICK_DEFINITIONS : []),
     ...(isStreaming ? STREAM_DEFINITIONS : []),
-    ...(isCompressing ? ZLIB_DEFINITIONS : []),
+    ...(isCompressing
+      ? [...ZLIB_DEFINITIONS, ...getOrderDefinitions(getTrackedEnv("UV_THREADPOOL_SIZE"))]
+      : []),
     ...(isLoadingTimers ? TIMERS_DEFINITIONS : []),
     ...(hasTimerCustom
       ? getTimerCustomDefinitions(
@@ -7993,16 +7998,17 @@ export const compileToJsTla = (
       throw getTooLong(String(length), definitionFiles, definitions, sizes);
     }
   }
-  const steps =
+  const givenSteps =
     precomputedSteps ??
     (isRunningAgents
       ? model.agentSteps
       : typeof model.steps === "string"
         ? model.steps
         : model.steps(files, fileIds));
-  if (steps === undefined) {
+  if (givenSteps === undefined) {
     throw new TlaTypeScriptError("tla-ts can't run test262's agents without their steps");
   }
+  const steps = isZlibLoaded ? getOrderedSteps(givenSteps, isCompressing) : givenSteps;
   const textCount = store.texts.length;
   const seenDefBits = new Uint32Array((textCount + 31) >>> 5);
   let runtimeNameBits: Uint32Array | undefined;
@@ -8551,6 +8557,7 @@ export const compileToJsTla = (
       .map((name) => `CONSTANT ${name} <- Checked${name}`),
     ...(isTicking ? [TICK_CONFIG] : []),
     ...(isCompressing ? [ZLIB_CONFIG] : []),
+    ...(steps.includes(`\n${ORDER_VIEW} == `) ? [`VIEW ${ORDER_VIEW}`] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
     ...(program.evals === undefined
       ? []

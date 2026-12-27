@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   copyFileSync,
   mkdirSync,
@@ -60,7 +61,7 @@ const worker = new Worker(
     const loaded = await loading;
     try {
       const isHeap = spec.mode === "raw" || spec.mode === "compared";
-      const compiled = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isLowerable: !isHeap, isStrict: spec.isStrict, isService: spec.calls !== undefined, calls: spec.calls });
+      const model = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isLowerable: !isHeap, isStrict: spec.isStrict, isService: spec.calls !== undefined, calls: spec.calls });
       // spec.mutation replaces text in ESCanonicalPlain where the model compares canonical forms,
       // and in the model's code otherwise.
       const isCompared = spec.mode === "compared";
@@ -69,6 +70,9 @@ const worker = new Worker(
       loaded.canonicalCounts.isDifferential = isCompared;
       const isOperators = spec.mode === "operators";
       let didMutate = spec.mutation === undefined;
+      let modelCode;
+      // A model that loads a library compiles again as it runs, which changes the spec again.
+      const getChanged = (compiled) => {
       const mutate = (text, isMutated) => {
         if (!isMutated || !text.includes(spec.mutation?.[0] ?? "")) return text;
         didMutate = true;
@@ -83,6 +87,7 @@ const worker = new Worker(
       );
       const native = compiled.loadModule("ESNative") ?? "";
       const nativeTla = mutate(native.replace("MODULE ESNative", "MODULE " + nativeName), !isCompared && !isOperators);
+      modelCode ??= code;
       // The operators mode compares ESNative's operators with their TLA+, as the module
       // ESNativePlain whose definitions take other names, on every argument of a pool.
       const nativeNames = [...native.matchAll(/^([A-Z]\\w*)(?:\\(.*\\))? ==/gm)].map((match) => match[1]);
@@ -104,14 +109,13 @@ const worker = new Worker(
           .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1"),
         isCompared,
       );
-      if (!didMutate) throw new Error("the model has no " + spec.mutation[0]);
-      const stepEnd = /^StepEnd\\(s\\) == ClockStepEnd\\(CanonicalState\\((.*)\\)\\)$/m;
+      const stepEnd = /^StepEnd\\(s\\) == (OrderEnd\\(s, )?ClockStepEnd\\(CanonicalState\\((.*?)\\)\\)(\\)?)$/m;
       if (isHeap && !stepEnd.test(code)) throw new Error("the model's StepEnd has no canonical form to replace");
-      const changed = code.replace(stepEnd, (line, state) =>
+      const changed = code.replace(stepEnd, (line, start = "", state, end) =>
         spec.mode === "raw"
-          ? "StepEnd(s) == ClockStepEnd(" + state + ")"
+          ? "StepEnd(s) == " + start + "ClockStepEnd(" + state + ")" + end
           : spec.mode === "compared"
-            ? "StepEnd(s) == LET c == (LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\")) native == ClockStepEnd(c) IN IF native = PlainClockStepEnd(c) THEN native ELSE Assert(FALSE, \\"the native clock scan differs\\")"
+            ? "StepEnd(s) == " + start + "LET c == (LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\")) native == ClockStepEnd(c) IN IF native = PlainClockStepEnd(c) THEN native ELSE Assert(FALSE, \\"the native clock scan differs\\")" + end
             : line,
       // A lowered model's steps run on JS.tla and check that each state they lower materializes
       // to the canonical state it lowers, and a native one's that each native call that doesn't
@@ -152,13 +156,8 @@ const worker = new Worker(
           (!isChanged || prepared.name !== "ProgramCode") &&
           (spec.mode !== "unprepared" || (prepared.name !== "ESCanonical" && prepared.name !== "ESNative")),
       );
-      loaded.canonicalCounts.reused = 0;
-      loaded.canonicalCounts.full = 0;
-      loaded.canonicalCounts.fallbacks.clear();
-      const callGraph = compiled.serviceVariables && loaded.createCallGraph(compiled.serviceVariables);
-      const checked = await loaded.check({
+      return {
         ...compiled,
-        stateGraph: callGraph?.stateGraph,
         // ESCanonicalPlain reads the program's types of its suspended calls' captures as ESCanonical does.
         config: isCompared
           ? compiled.config.replace("CONSTANT CodeArgs <- ProgramCodeArgs", "$&\\nCONSTANT PlainCodeArgs <- ProgramCodeArgs")
@@ -174,9 +173,20 @@ const worker = new Worker(
                 : name === "ESNativePlain"
                   ? nativePlain
                   : compiled.loadModule(name),
+        learnKeys: (keys) => getChanged(compiled.learnKeys(keys)),
+      };
+      };
+      loaded.canonicalCounts.reused = 0;
+      loaded.canonicalCounts.full = 0;
+      loaded.canonicalCounts.fallbacks.clear();
+      const callGraph = model.serviceVariables && loaded.createCallGraph(model.serviceVariables);
+      const checked = await loaded.check({
+        ...getChanged(model),
+        stateGraph: callGraph?.stateGraph,
         workers: 1,
         onPrint: () => {},
       });
+      if (!didMutate) throw new Error("the model has no " + spec.mutation[0]);
       const result = callGraph ? callGraph.getResult(checked) : checked;
       parentPort.postMessage({
         id: spec.id,
@@ -190,7 +200,7 @@ const worker = new Worker(
         trace: (result.violation ?? result.failure)?.trace.map((step) =>
           Object.fromEntries(Object.entries(step.state).map((entry) => [entry[0], loaded.formatValue(entry[1])])),
         ),
-        code,
+        code: modelCode,
       });
     } catch (error) {
       parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message });
@@ -4410,6 +4420,108 @@ export const isWhole = () => !isDone || gunzipSync(Buffer.concat(chunks)).toStri
 
     it("numbers the state natively as ESCanonical does", async () => {
       expectCounts(await innerCheck('stream.write("a");', "compared")).toEqual(["success", 6, 12]);
+    });
+  });
+
+  describe("takes each order of zlib's work and the other tasks of a step", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-order-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (
+      queue: string,
+      length: number,
+      claim: string,
+      mutation?: [string, string],
+      mode?: "compared",
+    ) => {
+      const source = `import { gzip } from "node:zlib";
+let order = "";
+export const start = () => {
+  if (order !== "") return;
+  let seen = "";
+  const add = (letter: string) => {
+    seen += letter;
+    if (seen.length === ${length}) order = seen;
+  };
+  ${queue}
+};
+export const isRight = () => order === "" || (${claim});
+`;
+      const path = join(directory, `${createHash("sha1").update(source).digest("hex")}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode, mutation);
+    };
+    const MIXED = `setImmediate(add, "i");
+  gzip("a", () => add("w"));
+  setTimeout(add, 10, "t");
+  setImmediate(add, "j");`;
+    const isMixedOrder = `["wijt", "twij", "tijw", "ijtw", "ijwt"].includes(order)`;
+
+    it("finds the five orders of Node, whose event loop runs immediates between work and a timer", async () => {
+      expectCounts(await innerCheck(MIXED, 4, isMixedOrder)).toEqual(["deadlock", 6, 6]);
+    });
+
+    it("rejects a loop that takes every permutation", async () => {
+      const result = await innerCheck(MIXED, 4, isMixedOrder, [
+        `hasWork == \\E i \\in DOMAIN ready : ready[i].kind = "work"\n      lap == IF OrderTasks(s, {"immediate"}) = <<>> THEN OrderLap(s) ELSE last`,
+        "hasWork == TRUE\n      lap == OrderLap(s)",
+      ]);
+      const last = result.trace?.at(-1);
+      expect([result.status, last?.order, last?.["task order"]]).toEqual([
+        "invariant-violation",
+        '"wtij"',
+        '"gzip call 1 finishes, then the timer fires, then the 2 immediates run"',
+      ]);
+    });
+
+    it("ends each poll phase before the work that it starts", async () => {
+      const queue = `gzip("a", () => {
+    add("a");
+    process.nextTick(add, "n");
+    Promise.resolve("p").then(add);
+    gzip("b", () => add("b"));
+    setImmediate(add, "i");
+  });
+  gzip("c", () => add("c"));`;
+      expectCounts(
+        await innerCheck(queue, 6, `["canpib", "anpcib", "anpicb", "anpibc"].includes(order)`),
+      ).toEqual(["deadlock", 5, 5]);
+    });
+
+    it("combines each order with each way a comparison of times goes", async () => {
+      const queue = `const start = Date.now();
+  add(Date.now() - start > 5 ? "late" : "soon");
+  gzip("a", () => add("w"));
+  setImmediate(add, "i");`;
+      expectCounts(
+        await innerCheck(queue, 6, `["latewi", "lateiw", "soonwi", "sooniw"].includes(order)`),
+      ).toEqual(["deadlock", 5, 5]);
+    });
+
+    it("merges the orders that end alike", async () => {
+      const queue = `gzip("a", () => add("w"));\n  setImmediate(add, "w");`;
+      expectCounts(await innerCheck(queue, 2, `order === "ww"`, undefined, "compared")).toEqual([
+        "deadlock",
+        2,
+        3,
+      ]);
+    });
+
+    it("names the order in which a callback throws", async () => {
+      const queue = `gzip("a", () => {
+    if (seen === "i") throw new Error("the immediate ran first");
+    add("w");
+  });
+  setImmediate(add, "i");`;
+      expect((await innerCheck(queue, 2, "true")).message).toContain("the immediate ran first");
+    });
+
+    it("rejects a loop that takes only the first order", async () => {
+      expectCounts(
+        await innerCheck(MIXED, 4, isMixedOrder, [
+          "choices == OrderChoices(s, lap)",
+          "choices == SubSeq(OrderChoices(s, lap), 1, 1)",
+        ]),
+      ).not.toEqual(["deadlock", 6, 6]);
     });
   });
 

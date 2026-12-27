@@ -1971,7 +1971,7 @@ class Zlib {
       releaseInput(source);
       if (TypedArrayPrototypeGetLength(source) !== inputLength) unmodeled("zlib input that changes before its callback");
       this.#finishWrite();
-    }, this.#frame, source);
+    }, this.#frame, source, this, this.#context.mode);
   }
   #finishWrite() {
     this.#isWriting = false;
