@@ -1198,6 +1198,7 @@ interface ModelOptions {
   limitedInstances?: ReadonlyMap<string, LimitedInstance>;
   /** Whether the run itself bounds the states, as a simulation does. */
   isBounded?: boolean;
+  isEnvironmentLearned?: boolean;
   /** Whether the run needs every class, so that a stop can't leave one out and check again. */
   isClassKept?: boolean;
   /** Whether a type stayed unresolved without the packages in the project's types, so the model loads them. */
@@ -4228,6 +4229,7 @@ export const compileModelToJsTla = (
         isService: options.isService,
       },
       system,
+      isEnvironmentLearned: options.isEnvironmentLearned,
     }),
   );
   if ("value" in compiled) return plan.finish(compiled.value);

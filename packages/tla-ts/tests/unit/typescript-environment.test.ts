@@ -6,9 +6,11 @@ import { describe, expect, it } from "vite-plus/test";
 import type { CompiledSpec } from "../../src/compile";
 import { check } from "../../src/parallel";
 import { getLiveHostProcess } from "../../src/typescript/host-env";
+import { compileJsTla } from "../../src/typescript/spec/api";
 import { compileToJsTla } from "../../src/typescript/spec/compile";
 import { prepareRuntime } from "../../src/typescript/spec/prepare";
 import { getHostSystem } from "../../src/typescript/system";
+import { DIST_CLI } from "./cli-harness";
 
 const runtime = prepareRuntime(join(import.meta.dirname, "../../ecmascript"));
 
@@ -17,6 +19,7 @@ const VARIABLES = { ZED: "last", FOO: "foo", EMPTY: "", ALPHA: "first" };
 const checkIn = async (source: string, environment: Record<string, string>) => {
   const compiled = compileToJsTla(source, "entry.mjs", runtime, {
     isModule: true,
+    isEnvironmentLearned: true,
     system: {
       ...getHostSystem(),
       getProcess: () => ({ ...getLiveHostProcess(), env: Object.entries(environment) }),
@@ -73,6 +76,30 @@ const PROGRAMS: [string, string, string, string, number][] = [
   ],
 ];
 
+const MODEL = `let count = 0;
+let seen = "";
+const read = (name) => process.env[["F", name].join("")];
+export const step = () => {
+  if (count >= 3) return;
+  count++;
+  if (count === 2) seen = [read("OO"), read("AR"), ...Object.getOwnPropertyNames(process.env)].join();
+};
+export const isUnread = () => seen !== "foo,,ZED,FOO,EMPTY,ALPHA";
+export const isKnown = () => seen === "" || !isUnread();
+`;
+
+const checkModel = (args: string[]) => {
+  const directory = mkdtempSync(join(tmpdir(), "tla-ts-environment-"));
+  writeFileSync(join(directory, "model.mjs"), MODEL);
+  const result = spawnSync(process.execPath, [DIST_CLI, ...args, "-workers", "1", "model.mjs"], {
+    cwd: directory,
+    encoding: "utf8",
+    env: VARIABLES,
+  });
+  rmSync(directory, { recursive: true });
+  return result;
+};
+
 describe("process.env", () => {
   it.each(PROGRAMS)("reads %s as Node does", async (_name, setup, value, expected, compiles) => {
     const source = getSource(setup, value, expected);
@@ -106,5 +133,48 @@ describe("process.env", () => {
     expect((await checkIn(source, VARIABLES)).message).toContain(
       "tla-ts can't run the host's process.env",
     );
+  });
+
+  it.each([
+    ["-lncheck", "final"],
+    ["-simulate", "num=5", "-depth", "6"],
+    ["-generate", "num=5", "-depth", "6"],
+    ["-dfid", "5"],
+    ["-coverage", "1"],
+    ["-continue"],
+  ])("reads the names that a step computes and lists under %s", (...args) => {
+    const result = checkModel(args);
+    expect(result.stdout).toContain("Invariant isUnread is violated");
+    expect(result.stdout).not.toContain("Invariant isKnown is violated");
+    expect(result.status).toBe(12);
+  });
+
+  it("reads a name that a step computes under a config that replaces the program's code", async () => {
+    const compiled = compileJsTla(
+      {
+        source: `let path: string | undefined = "";
+const first = () => process.env[["PA", "TH"].join("")];
+const second = () => "second";
+export const step = () => {
+  if (path === "") path = first();
+};
+export const other = () => {
+  if (path === "never") path = second();
+};
+export const isUnread = () => path === "";
+export const isSet = () => path !== undefined;
+`,
+        fileName: "model.ts",
+      },
+      runtime,
+      { isEnvironmentLearned: true },
+    );
+    const edited = compiled.config.replace("INVARIANT isUnread", "$&\nCONSTANT Code2 <- Code1");
+    expect(edited).not.toBe(compiled.config);
+    const result = await check({ ...compiled, config: edited, onPrint: () => {} });
+    expect(result).toMatchObject({
+      status: "invariant-violation",
+      violation: { name: "isUnread" },
+    });
   });
 });

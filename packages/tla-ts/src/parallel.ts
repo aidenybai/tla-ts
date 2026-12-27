@@ -314,6 +314,12 @@ export const checkWithClock = async (
       );
       if (hostKeys.length === 0) {
         const stopMessage = result.failure?.message ?? result.violation?.message;
+        if (stopMessage !== undefined) {
+          const { isEnvironmentStop } = await import("./typescript/spec/stop");
+          if (isEnvironmentStop(stopMessage)) {
+            return checkRecompiled([createRecord([["goal", "environment"]])]);
+          }
+        }
         if (natives !== undefined && stopMessage !== undefined) {
           const {
             getLibraryKey,

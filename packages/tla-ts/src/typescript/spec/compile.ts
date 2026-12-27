@@ -6704,6 +6704,8 @@ interface SourceOptions {
   releaseParsedFiles?: () => void;
   learned?: readonly LearnedSource[];
   learnedHost?: readonly Value[];
+  /** Whether the run can compile again with the variables that a program reads by names it computes. */
+  isEnvironmentLearned?: boolean;
 }
 
 const MOST_LEARNED_HOST_KEYS = 20_000;
@@ -6781,6 +6783,7 @@ const computeProgramImageKey = (
   mostCharacters: number,
   runtime: JsTlaRuntime,
   system: ProgramSystem,
+  isEnvironmentLearned: boolean,
 ): string => {
   const parts: string[] = [
     "prog",
@@ -6789,6 +6792,7 @@ const computeProgramImageKey = (
     system.resolvePath(fileName),
     isModule ? "1" : "0",
     isRunningAgents ? "1" : "0",
+    isEnvironmentLearned ? "1" : "0",
     String(mostCharacters),
     configText,
     stepsText,
@@ -6901,6 +6905,7 @@ export const compileToJsTla = (
     (learnedSource) =>
       learnedSource.kind !== "names" &&
       learnedSource.kind !== "clock" &&
+      learnedSource.kind !== "environment" &&
       learnedSource.kind !== "library",
   );
   const isClockCompared = learned.some((learnedSource) => learnedSource.kind === "clock");
@@ -6909,6 +6914,11 @@ export const compileToJsTla = (
   const config = isRunningAgents ? AGENT_CONFIG : CONFIG;
   const learnedHost = (options.learnedHost ?? []).slice(0, MOST_LEARNED_HOST_KEYS);
   const isHostLearned = (options.learnedHost ?? []).length >= MOST_LEARNED_HOST_KEYS;
+  const isEnvironmentLearned =
+    options.isEnvironmentLearned === true &&
+    runtime.realm.getLocale !== undefined &&
+    !isHostLearned &&
+    !learned.some((learnedSource) => learnedSource.kind === "environment");
   const learnedHostTexts = new Set(options.learnedHost?.map((key) => formatValue(key)));
   const heapMb = getHeapLimitMb();
   const mostCharacters =
@@ -6994,6 +7004,7 @@ export const compileToJsTla = (
           mostCharacters,
           runtime,
           system,
+          isEnvironmentLearned,
         );
         const found = loadCompiledProgramImage(programImageKey);
         if (found !== undefined) {
@@ -7141,6 +7152,7 @@ export const compileToJsTla = (
           isModule,
           model,
           system,
+          isEnvironmentLearned: options.isEnvironmentLearned,
           learned: [
             ...learned,
             ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),
@@ -7171,19 +7183,19 @@ export const compileToJsTla = (
   const fileIds = compiled.moduleKeys.map(getModuleId);
   const program = compiled.program;
   const environmentReads = getEnvironmentReads(files, isHostProcess(files));
+  const isEnvironmentWhole =
+    hasProcessWordInFiles(files) && (!isEnvironmentLearned || environmentReads.isWhole);
   const environment: HostEnvironment = {
     names: [
       ...new Set([
         ...environmentReads.names,
         ...getLearnedHostKeys(learnedHost, "env").map(getUnitsText),
-        ...(environmentReads.isWhole
-          ? (system.getProcess()?.env ?? []).map((pair) => pair[0])
-          : []),
+        ...(isEnvironmentWhole ? (system.getProcess()?.env ?? []).map((pair) => pair[0]) : []),
       ]),
     ],
     isListed:
       environmentReads.isListed ||
-      environmentReads.isWhole ||
+      isEnvironmentWhole ||
       learnedHost.some((key) => getSequenceElements(key)?.[0] === "envNames"),
   };
   let hasMissingEntry = false;
@@ -8515,6 +8527,7 @@ export const compileToJsTla = (
         isModule,
         model,
         system,
+        isEnvironmentLearned: options.isEnvironmentLearned,
         learned: [
           ...learned,
           ...keys.filter((key) => key === undefined || !isHostKey(key)).map(getLearnedSource),
