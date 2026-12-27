@@ -33,6 +33,7 @@ const listByPriority = (priorities: readonly number[]) =>
 const isIdle = (queue: PQueue) => queue.size === 0 && queue.pending === 0;
 
 export const run = async (first: Priority, second: Priority, third: Priority) => {
+  if (started !== "") return;
   const queue = new PQueue({ concurrency, autoStart: false });
   const priorities = [first, second, third];
   let running = 0;
@@ -70,6 +71,7 @@ export const run = async (first: Priority, second: Priority, third: Priority) =>
 };
 
 export const change = async (first: Priority, next: Priority) => {
+  if (started !== "") return;
   const queue = new PQueue({ concurrency: 1, autoStart: false });
   let order = "";
   void queue.add(() => (order += "a"), { id: "a", priority: first });
@@ -269,6 +271,7 @@ const isEachOptionChecked = async () => {
 };
 
 export const readFeatures = async () => {
+  if (started !== "") return;
   isFeatureRight =
     checkPriorityQueue() &&
     (await isEachOptionChecked()) &&
