@@ -396,6 +396,51 @@ export const setCodes = () => { token = Buffer.from([107, 101, 121]); };
     });
   });
 
+  describe("counts the states of a model that waits with timers/promises as with its own promise", () => {
+    const getSource = (sleep: string, stock: string) => `${sleep}
+let stock = 2;
+let sold = 0;
+let tries = 0;
+const buy = async () => {
+  if (tries >= 4) return;
+  tries++;
+  const seen = stock;
+  await sleep(1);
+  if (seen > 0) {
+    stock = ${stock};
+    sold++;
+  }
+};
+export const buyOne = () => buy();
+export const buyTwo = () => Promise.all([buy(), buy()]);
+export const restart = () => {
+  stock = 2;
+  sold = 0;
+  tries = 0;
+};
+export const isRight = () => sold + stock === 2;
+`;
+    const OWN =
+      "const sleep = (delay: number) => new Promise((resolve) => setTimeout(resolve, delay));";
+    const NODE = 'import { setTimeout as sleep } from "node:timers/promises";';
+    const PROMISIFIED =
+      'import { promisify } from "node:util";\nconst sleep = promisify(setTimeout);';
+
+    it.each([
+      ["timers/promises", NODE],
+      ["util.promisify", PROMISIFIED],
+    ])("with %s", async (_title, sleep) => {
+      const own = getCounts(await checkModel(getSource(OWN, "stock - 1")));
+      expect(own[0]).toBe("success");
+      expectCounts(await checkModel(getSource(sleep, "stock - 1"))).toEqual(own);
+    });
+
+    it("finds a sale that writes a stock it read before the wait", async () => {
+      const result = await checkModel(getSource(NODE, "seen - 1"));
+      expect(result.status).toBe("invariant-violation");
+    });
+  });
+
   describe("counts states that differ only in how often eval or Function ran once", () => {
     const getSource = (code: string, limit: number) =>
       `let calls = 0;\nlet total = 1;\nexport const run = (isEvaluated: boolean) => {\n  if (calls === 3) process.exit();\n  calls += 1;\n  if (isEvaluated) total = ${code};\n};\nexport const holds = () => calls + total < ${limit};\n`;
@@ -3480,6 +3525,43 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
     });
   });
 
+  describe("takes each way where a step looks up a time from the host's clock", () => {
+    const EQUALS = 'last = at === 0 || at === 1000 ? "known" : "other";';
+    const getSource = (step: string, invariant: string) =>
+      `let at = 1;\nlet last = "none";\nexport const visit = () => {\n  at = Date.now();\n  ${step}\n};\nexport const isRight = () => last !== "${invariant}";\n`;
+
+    it.each([
+      [
+        "a switch",
+        'switch (at) {\n    case 0:\n    case 1000:\n      last = "known";\n      break;\n    default:\n      last = "other";\n  }',
+      ],
+      ["includes", 'last = [0, 1000].includes(at) ? "known" : "other";'],
+      ["indexOf", 'last = [0, 1000].indexOf(at) === -1 ? "other" : "known";'],
+      ["Object.is", 'last = Object.is(at, 0) || Object.is(at, 1000) ? "known" : "other";'],
+      ["a Map", 'last = new Map([[0, "known"], [1000, "known"]]).get(at) ?? "other";'],
+      ["a Set", 'last = new Set([0, 1000]).has(at) ? "known" : "other";'],
+    ])("as === does (%s)", async (_form, step) => {
+      const expected = await checkModel(getSource(EQUALS, "never"));
+      expect(expected.distinct).toBe(6);
+      expectCounts(await checkModel(getSource(step, "never"))).toEqual(getCounts(expected));
+      for (const outcome of ["known", "other"]) {
+        expectCounts(await checkModel(getSource(step, outcome))).toEqual(
+          getCounts(await checkModel(getSource(EQUALS, outcome))),
+        );
+      }
+    });
+
+    it("keeps two times in a Set where they differ", async () => {
+      const getSeen = (relation: string) =>
+        `const seen = new Set<number>();\nexport const add = () => {\n  if (seen.size < 2) seen.add(Date.now());\n};\nexport const isSmall = () => seen.size ${relation} 2;\n`;
+      const right = await checkModel(getSeen("<="), "spec.ts", "compared");
+      expect([right.message, right.distinct]).toEqual([undefined, 4]);
+      expect((await checkModel(getSeen("<"), "spec.ts", "compared")).status).toBe(
+        "invariant-violation",
+      );
+    });
+  });
+
   describe("runs the step after a job outside the job, as Node does", () => {
     const getSource = (operator: string) =>
       `let count = 0;\nexport const once = () => {\n  if (count === 0) Promise.resolve().then(() => {\n    count = 1;\n  });\n};\nexport const twice = () => {\n  if (count === 0) {\n    Promise.resolve();\n    Promise.resolve().then(() => {\n      count = 1;\n    });\n  }\n};\nexport const isSmall = () => count ${operator} 1;\n`;
@@ -4087,6 +4169,143 @@ export const isKeyShort = () => key.symmetricKeySize === 1;
 
     it("numbers the state natively as ESCanonical does", async () => {
       expectCounts(await innerCheck("text", "compared")).toEqual(["success", 12, 35]);
+    });
+  });
+
+  describe("keeps gzipped bytes in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (reset: string, mode?: "compared") => {
+      const source = `import { gunzipSync, gzip } from "node:zlib";
+let text = "";
+let packed: Buffer | undefined;
+export const add = () => {
+  if (text.length === 2) return;
+  text += "a";
+${reset}};
+export const pack = () => {
+  gzip(text, (_error, result) => {
+    packed = result;
+  });
+};
+export const isCurrent = () => packed === undefined || gunzipSync(packed).toString() === text;
+`;
+      const path = join(directory, `${mode ?? "spec"}-${reset.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("finds each text with and without its bytes", async () => {
+      expectCounts(await innerCheck("  packed = undefined;\n")).toEqual(["success", 6, 11]);
+    });
+
+    it("finds bytes that a change of the text leaves behind", async () => {
+      expect((await innerCheck("")).status).toBe("invariant-violation");
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck("  packed = undefined;\n", "compared")).toEqual([
+        "success",
+        6,
+        11,
+      ]);
+    });
+  });
+
+  it("leaves the input of a gzip as it was after its callback", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-input-"));
+    const source = `import { gzip } from "node:zlib";
+const input = new Uint8Array([97]);
+let size = 0;
+export const pack = () => {
+  gzip(input, (_error, packed) => {
+    size = packed.length;
+  });
+};
+export const clear = () => {
+  size = 0;
+};
+`;
+    const path = join(directory, "spec.ts");
+    writeFileSync(path, source);
+    const result = await checkModel(source, path);
+    rmSync(directory, { recursive: true, force: true });
+    expectCounts(result).toEqual(["success", 2, 5]);
+  });
+
+  it("runs zlib in a program that looks up a time in a Map", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-clock-"));
+    const source = `import { gunzipSync, gzip } from "node:zlib";
+const seen = new Map<number, string>();
+let packed: Buffer | undefined;
+let outcome = "";
+export const start = () => {
+  if (seen.size > 0) return;
+  gzip("first", (_error, result) => {
+    packed = result;
+    seen.set(Date.now(), "first");
+  });
+};
+export const look = () => {
+  if (packed === undefined || outcome !== "") return;
+  const text = gunzipSync(packed).toString();
+  outcome = seen.get(Date.now()) === text ? "same time" : "later";
+};
+`;
+    const path = join(directory, "spec.ts");
+    writeFileSync(path, source);
+    const result = await checkModel(source, path);
+    rmSync(directory, { recursive: true, force: true });
+    expectCounts(result).toEqual(["deadlock", 5, 5]);
+  });
+
+  describe("keeps a live Gzip in the state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-gzip-stream-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const innerCheck = (write: string, mode?: "compared") => {
+      const source = `import { createGzip, gunzipSync, type Gzip } from "node:zlib";
+let stream: Gzip;
+let text: string;
+let chunks: Buffer[];
+let isDone: boolean;
+export const restart = () => {
+  stream = createGzip();
+  text = "";
+  chunks = [];
+  isDone = false;
+  stream.on("data", (chunk: Buffer) => chunks.push(chunk));
+  stream.on("end", () => {
+    isDone = true;
+  });
+};
+restart();
+export const add = () => {
+  if (stream.writableEnded || text.length === 2) return;
+  text += "a";
+  ${write}
+};
+export const finish = () => {
+  if (!stream.writableEnded) stream.end();
+};
+export const isWhole = () => !isDone || gunzipSync(Buffer.concat(chunks)).toString() === text;
+`;
+      const path = join(directory, `${mode ?? "spec"}-${write.length}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path, mode);
+    };
+
+    it("finds each text, written and finished", async () => {
+      expectCounts(await innerCheck('stream.write("a");')).toEqual(["success", 6, 12]);
+    });
+
+    it("finds a write that the model drops", async () => {
+      expect((await innerCheck('if (text.length === 1) stream.write("a");')).status).toBe(
+        "invariant-violation",
+      );
+    });
+
+    it("numbers the state natively as ESCanonical does", async () => {
+      expectCounts(await innerCheck('stream.write("a");', "compared")).toEqual(["success", 6, 12]);
     });
   });
 
@@ -10208,6 +10427,33 @@ export const isOpen = () => !isDone;
     });
   });
 
+  describe("stops find and findIndex before an element whose callback overflows the stack", () => {
+    const getSource = (first: number) => `
+      const getDepth = (n: number): number => (n === 0 ? 0 : 1 + getDepth(n + 1));
+      const rows = [{ id: ${first} }, { id: 1 }];
+      let count = 0;
+      export const step = () => {
+        count = 1 - count;
+      };
+      export const isFound = () => rows.find((row) => row.id === 0 || getDepth(row.id) > 0) === rows[0];
+      export const isFirst = () => rows.findIndex((row) => row.id === 0 || getDepth(row.id) > 0) === 0;
+      export const isAbsent = () =>
+        [3, undefined].find((n) => n === undefined) === undefined &&
+        rows.find((row) => row.id === 2) === undefined &&
+        rows.findIndex((row) => row.id === 2) === -1;
+    `;
+
+    it("agrees with Node", async () => {
+      expectCounts(await checkModel(getSource(0))).toEqual(["success", 2, 3]);
+    });
+
+    it("stops at the overflow where no element before it matches", async () => {
+      const result = await checkModel(getSource(1));
+      expect(result.status).toBe("error");
+      expect(result.message).toContain("StackOverflowError");
+    });
+  });
+
   describe("runs ESNative's operators natively, as their TLA+ runs them", () => {
     const source = `
       let count = 0;
@@ -10255,6 +10501,8 @@ PoolCallbacks(c, F(_, _)) ==
   /\ c.type = "larray" => LResults(c.elems, F) = PlainLResults(c.elems, F)
   /\ LEvery(c, F) = PlainLEvery(c, F)
   /\ LSome(c, F) = PlainLSome(c, F)
+  /\ LFind(c, F) = PlainLFind(c, F)
+  /\ LFindIndex(c, F) = PlainLFindIndex(c, F)
   /\ LMap(c, F) = PlainLMap(c, F)
   /\ LFilter(c, F) = PlainLFilter(c, F)
 PoolIntegers == {-IntLimit, 1 - IntLimit, -65537, -65536, -32768, -7, -1, 0, 1, 2, 3, 7, 14, 15, 16, 17, 29, 30, 31, 32, 33, 32767, 32768, 65535, 65536, 536870912, IntLimit - 1}
@@ -10399,6 +10647,66 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
         getAssumption("LSome", ["False", "True", "LBail"], [0, 1], "True"),
         getAssumption("LEvery", ["True", "LBail", "False"], [0, 1], "LBail"),
         getAssumption("LEvery", ["True", "False", "LBail"], [0, 1], "False"),
+      ];
+      const result = await checkModel(
+        source,
+        "spec.ts",
+        "operators",
+        undefined,
+        [...assumptions, ...bails].join("\n"),
+      );
+      expect(result.message).toBeUndefined();
+      expectCounts(result).toEqual(["deadlock", 2, 2]);
+    });
+
+    it("calls find's and findIndex's callback on the elements that Node does", async () => {
+      const falsy: [unknown, string][] = [
+        [false, "False"],
+        [0, "IntV(0)"],
+        [-0, "Num(NegZero)"],
+        [Number.NaN, "Num(NaN)"],
+        ["", "Str(<<>>)"],
+        [null, "Null"],
+        [undefined, "Undefined"],
+      ];
+      const truthy: [unknown, string][] = [
+        [true, "True"],
+        [-1, "IntV(-1)"],
+        [Infinity, "Num(PosInf)"],
+        ["0", "Str(<<48>>)"],
+        [[], "LArray(<<>>)"],
+      ];
+      const getAssumption = (
+        operator: string,
+        elements: string[],
+        indexes: number[],
+        result: string,
+      ) =>
+        `ASSUME /\\ TLCSet(1, <<>>)
+          /\\ ${operator}([type |-> "larray", elems |-> <<${elements.join(", ")}>>], LAMBDA x, i : IF TLCSet(1, Append(TLCGet(1), i.value.i)) THEN x ELSE x) = ${result}
+          /\\ TLCGet(1) = <<${indexes.join(", ")}>>`;
+      const assumptions = [[], falsy, truthy, [...falsy, ...truthy], [...truthy, ...falsy]].flatMap(
+        (elements) => {
+          const texts = elements.map((element) => element[1]);
+          const indexes: number[] = [];
+          const test = (element: [unknown, string], index: number) => {
+            indexes.push(index);
+            return element[0];
+          };
+          const found = elements.find(test)?.[1] ?? "Undefined";
+          const visited = indexes.splice(0);
+          const foundIndex = elements.findIndex(test);
+          return [
+            getAssumption("LFind", texts, visited, found),
+            getAssumption("LFindIndex", texts, indexes, `IntV(${foundIndex})`),
+          ];
+        },
+      );
+      const bails = [
+        getAssumption("LFind", ["False", "LBail", "True"], [0, 1], "LBail"),
+        getAssumption("LFind", ["False", "True", "LBail"], [0, 1], "True"),
+        getAssumption("LFindIndex", ["False", "LBail", "True"], [0, 1], "LBail"),
+        getAssumption("LFindIndex", ["False", "True", "LBail"], [0, 1], "IntV(1)"),
       ];
       const result = await checkModel(
         source,

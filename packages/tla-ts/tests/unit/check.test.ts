@@ -9637,6 +9637,81 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "|line 5, col 84 to line 5, col 87 of module M: 1",
       ],
     ],
+    [
+      "({w \\in {<<1, 2>>, [i \\in {1, 3} |-> i]} : TRUE} \\cup {}) # {}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 80 of module M: 1",
+        "|line 5, col 20 to line 5, col 74 of module M: 1",
+        "||line 5, col 20 to line 5, col 66 of module M: 1",
+        "|||line 5, col 62 to line 5, col 65 of module M: 2",
+        "|||line 5, col 27 to line 5, col 58 of module M: 1:3",
+        "||||line 5, col 28 to line 5, col 35 of module M: 1:4",
+        "||||line 5, col 38 to line 5, col 57 of module M: 1:2",
+        "|||||line 5, col 56 to line 5, col 56 of module M: 2",
+        "|||||line 5, col 45 to line 5, col 50 of module M: 1:3",
+        "||line 5, col 73 to line 5, col 74 of module M: 1:1",
+        "|line 5, col 79 to line 5, col 80 of module M: 1",
+      ],
+    ],
+    [
+      "Cardinality({1} \\X {w \\in [{1} -> {<<1, 2>>, [i \\in {1, 3} |-> i]}] : TRUE}) > 0",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 98 of module M: 1",
+        "|line 5, col 19 to line 5, col 94 of module M: 1",
+        "||line 5, col 31 to line 5, col 93 of module M: 1",
+        "|||line 5, col 31 to line 5, col 33 of module M: 1",
+        "|||line 5, col 38 to line 5, col 93 of module M: 1:5",
+        "||||line 5, col 89 to line 5, col 92 of module M: 3",
+        "||||line 5, col 45 to line 5, col 85 of module M: 1:3",
+        "|||||line 5, col 46 to line 5, col 48 of module M: 1",
+        "|||||line 5, col 53 to line 5, col 84 of module M: 1:5",
+        "||||||line 5, col 54 to line 5, col 61 of module M: 1:2",
+        "||||||line 5, col 64 to line 5, col 83 of module M: 1:2",
+        "|||||||line 5, col 82 to line 5, col 82 of module M: 2",
+        "|||||||line 5, col 71 to line 5, col 76 of module M: 1:3",
+      ],
+    ],
+    [
+      "({<<1, 2>>} \\cap {w \\in {<<1, 2>>, [i \\in {1, 3} |-> i]} : TRUE}) # {}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 88 of module M: 1",
+        "|line 5, col 20 to line 5, col 82 of module M: 1",
+        "||line 5, col 20 to line 5, col 29 of module M: 1",
+        "|||line 5, col 21 to line 5, col 28 of module M: 1:2",
+        "||line 5, col 36 to line 5, col 82 of module M: 1",
+        "|||line 5, col 78 to line 5, col 81 of module M: 2",
+        "|||line 5, col 43 to line 5, col 74 of module M: 1:3",
+        "||||line 5, col 44 to line 5, col 51 of module M: 1:2",
+        "||||line 5, col 54 to line 5, col 73 of module M: 1:2",
+        "|||||line 5, col 72 to line 5, col 72 of module M: 2",
+        "|||||line 5, col 61 to line 5, col 66 of module M: 1:3",
+        "|line 5, col 87 to line 5, col 88 of module M: 1",
+      ],
+    ],
+    [
+      "[{<<1, 2>>, [i \\in {1, 3} |-> i]} -> {w \\in {<<1, 2>>, [i \\in {1, 3} |-> i]} : TRUE}] # {}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 1",
+        "line 5, col 19 to line 5, col 108 of module M: 1",
+        "|line 5, col 19 to line 5, col 103 of module M: 1:12",
+        "||line 5, col 20 to line 5, col 51 of module M: 1",
+        "|||line 5, col 21 to line 5, col 28 of module M: 1:2",
+        "|||line 5, col 31 to line 5, col 50 of module M: 1:2",
+        "||||line 5, col 49 to line 5, col 49 of module M: 2",
+        "||||line 5, col 38 to line 5, col 43 of module M: 1:3",
+        "||line 5, col 56 to line 5, col 102 of module M: 1:10",
+        "|||line 5, col 98 to line 5, col 101 of module M: 2",
+        "|||line 5, col 63 to line 5, col 94 of module M: 1:3",
+        "||||line 5, col 64 to line 5, col 71 of module M: 1:10",
+        "||||line 5, col 74 to line 5, col 93 of module M: 1:2",
+        "|||||line 5, col 92 to line 5, col 92 of module M: 2",
+        "|||||line 5, col 81 to line 5, col 86 of module M: 1:3",
+        "|line 5, col 107 to line 5, col 108 of module M: 1",
+      ],
+    ],
   ])(
     "counts the comparisons of tuples with functions after a filter or a power set: %s",
     async (next, lines) => {
@@ -17890,6 +17965,29 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "line 6, col 6 to line 6, col 10 of module M: 13",
         "|line 6, col 6 to line 6, col 6 of module M: 9",
         "line 6, col 15 to line 6, col 32 of module M: 4",
+      ],
+    ]);
+  });
+
+  it("charges the sets a state keeps each time a liveness check enumerates them for a step", async () => {
+    expect(
+      await getCoverageLines(
+        "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, s\nInit == x = 0 /\\ s = {m \\in 0..2 : m > 0}\nNext == x' = (x + 1) % 3 /\\ s' = {m \\in 0..2 : m > 0}\nSpec == Init /\\ [][Next]_x /\\ SF_x(Next /\\ s \\subseteq s)\nProp == []<><<s # {}>>_x /\\ []<><<s \\cap s = {}>>_<<x, s>> /\\ (x = 0 ~> x = 1)\n====",
+        "SPECIFICATION Spec\nPROPERTY Prop",
+      ),
+    ).toEqual([
+      [
+        "line 4, col 18 to line 4, col 41 of module M: 2",
+        "|line 4, col 22 to line 4, col 41 of module M: 2:27",
+        "||line 4, col 36 to line 4, col 40 of module M: 6",
+        "||line 4, col 29 to line 4, col 32 of module M: 2",
+      ],
+      [
+        "line 5, col 9 to line 5, col 24 of module M: 7",
+        "line 5, col 29 to line 5, col 53 of module M: 7",
+        "|line 5, col 34 to line 5, col 53 of module M: 7:36",
+        "||line 5, col 48 to line 5, col 52 of module M: 21",
+        "||line 5, col 41 to line 5, col 44 of module M: 7",
       ],
     ]);
   });

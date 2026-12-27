@@ -169,8 +169,13 @@ export interface LazyFunctionSource {
   body: string;
 }
 
-export interface ValueCostModel {
+interface CostTable {
   secondary: number[];
+  counted: number;
+}
+
+export interface ValueCostModel {
+  costs: CostTable;
   node: number;
 }
 
@@ -3054,7 +3059,7 @@ export const toFunctionRecord = (value: FunctionValue | LazyFunctionValue) => {
     value.functionClass !== undefined
   ) {
     stopFirstAttempt();
-    value.costModel.secondary[value.costModel.node] += value.range.length;
+    addCost(value.costModel.costs, value.costModel.node, value.range.length);
   }
   // TLC's RecordValue#toFcnRcd normalizes the record in place.
   if (value.kind === "Function" && value.functionClass === "record") value.writtenKeys = undefined;
@@ -3073,7 +3078,7 @@ const chargeConversionFromFunction = (value: FunctionValue | LazyFunctionValue) 
   const costModel = getConvertedCostModel(value);
   if (costModel === undefined) return;
   stopFirstAttempt();
-  costModel.secondary[costModel.node] += value.range.length;
+  addCost(costModel.costs, costModel.node, value.range.length);
 };
 
 export const getTupleCostModel = (value: Value | undefined) => {
@@ -5459,7 +5464,18 @@ const showsComponentSort = (sets: Value[], isConverted: boolean) => {
   return false;
 };
 
+// TLC can't compare a record with a tuple of the same size, so sorted elements between two records of one size hold no tuple.
+const isRecordRun = (first: Value | undefined, last: Value | undefined) =>
+  typeof first === "object" &&
+  typeof last === "object" &&
+  first.kind === "Function" &&
+  last.kind === "Function" &&
+  first.functionClass === "record" &&
+  last.functionClass === "record" &&
+  first.range.length === last.range.length;
+
 const mixesTuplesAndFunctions = (elements: Value[]) => {
+  if (isRecordRun(elements[0], elements[elements.length - 1])) return false;
   let hasTuple = false;
   let hasFunction = false;
   for (let index = 0; index < elements.length; index++) {
@@ -6225,6 +6241,7 @@ const openProductParts = (stream: ProductStream | ChargedProductStream) => {
   if (isOverriddenSet(value.domain)) {
     throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
   }
+  markSortedSet(value.domain);
   stream.domain =
     stream.kind === "ChargedProduct"
       ? getChargedDomain(value.domain)
@@ -6476,7 +6493,7 @@ const somePulledElement = (stream: ElementStream, visit: (element: Value) => boo
 
 export interface ChargeTable {
   values: WeakMap<object, number>;
-  secondary: number[];
+  costs: CostTable;
   costModels: ValueCostModel[];
   isMember: typeof isElementOf;
   convertCharged: (
@@ -6489,6 +6506,11 @@ export interface ChargeTable {
   isFinite: (set: Value) => boolean;
   hasHashedSet: boolean;
 }
+
+export const addCost = (costs: CostTable, node: number, cost: number) => {
+  costs.secondary[node] += cost;
+  costs.counted += cost;
+};
 
 interface PlainStream {
   kind: "Plain";
@@ -6908,13 +6930,13 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
     case "Plain":
       return getNextElement(stream.part);
     case "ChargedLeaf":
-      charges.secondary[stream.node]++;
+      addCost(charges.costs, stream.node, 1);
       return getNextElement(stream.part);
     case "ChargedProduct": {
       if (stream.isDone) return undefined;
       const elements = [...stream.current];
       if (stream.node !== undefined) {
-        charges.secondary[stream.node] += Math.max(stream.parts.length, 1);
+        addCost(charges.costs, stream.node, Math.max(stream.parts.length, 1));
       }
       stream.isDone = stream.parts.length === 0;
       for (let index = stream.parts.length - 1; index >= 0 && !stream.isDone; index--) {
@@ -6937,7 +6959,7 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
       );
     }
     case "ChargedUnion":
-      if (stream.node !== undefined) charges.secondary[stream.node]++;
+      if (stream.node !== undefined) addCost(charges.costs, stream.node, 1);
       return (
         getNextChargedElement(charges, stream.left) ?? getNextChargedElement(charges, stream.right)
       );
@@ -6968,7 +6990,7 @@ const getNextFilteredElement = (charges: ChargeTable, stream: ChargedFilterStrea
     element !== undefined;
     element = getNextChargedElement(charges, stream.base)
   ) {
-    charges.secondary[stream.node]++;
+    addCost(charges.costs, stream.node, 1);
     if (stream.set.test(element, false)) return element;
   }
   return undefined;
@@ -6988,7 +7010,7 @@ const getNextUnionedElement = (
     }
     if (stream.part !== undefined) frames++;
   }
-  if (stream.node !== undefined) charges.secondary[stream.node] += frames;
+  if (stream.node !== undefined) addCost(charges.costs, stream.node, frames);
   return element;
 };
 
@@ -7025,7 +7047,7 @@ const drainChargedFilter = (charges: ChargeTable, value: FilteredSetValue, isKep
     base: openChargedPart(charges, value.base),
   });
   sets?.pop();
-  charges.secondary[node] += elements.length;
+  addCost(charges.costs, node, elements.length);
   const set = createSortedSet(sortUnlessNormalized(elements, isNormalized));
   setNormalized(set, isNormalized);
   if (isKept) value.enumerated = set;
@@ -7136,14 +7158,15 @@ export const drainChargedSet = (
           ? getChargedProduct(charges, value)
           : undefined;
   if (drained === undefined) return undefined;
-  const isApart = isCartesianProduct(drained) && isStreamedApart(drained);
+  const isApart =
+    isCartesianProduct(drained) && (isStreamedApart(drained) || !isConvertedSortedLikeTlc(drained));
   const isNormalized = isConvertedNormalizedLikeTlc(drained);
   const sets = setTrace.sets;
   sets?.push(value);
   const stream = openChargedPart(charges, drained);
   sets?.pop();
   const elements = drainChargedStream(charges, stream);
-  if (node !== undefined) charges.secondary[node] += elements.length;
+  if (node !== undefined) addCost(charges.costs, node, elements.length);
   if (isCached) normalizeElements(elements);
   const set =
     drained.kind === "SetOperation" || drained.kind === "Union"
@@ -7957,7 +7980,7 @@ const getAppliedSequenceElements = (value: LazyFunctionValue) => {
     elements.push(applyFunctionWith(value, keys[index], undefined, isMember, undefined));
   }
   if (isCountedLazyFunction(value) && value.costModel.node >= 0) {
-    value.costModel.charges.secondary[value.costModel.node] += keys.length;
+    addCost(value.costModel.charges.costs, value.costModel.node, keys.length);
   }
   return elements;
 };
@@ -8013,7 +8036,7 @@ export const getSequenceElements = (value: Value): Value[] | undefined => {
   const functionValue = toFiniteFunction(value);
   if (!isSortedSequenceDomain(functionValue.domain)) return undefined;
   if (isCountedLazyFunction(value) && value.costModel.node >= 0) {
-    value.costModel.charges.secondary[value.costModel.node] += functionValue.range.length;
+    addCost(value.costModel.charges.costs, value.costModel.node, functionValue.range.length);
   }
   return functionValue.range;
 };
@@ -8197,9 +8220,24 @@ const isInWrittenElements = (element: Value, members: Value[]) => {
   return false;
 };
 
+// TLC's ValueVec#search starts at the upper middle element, unlike the Arrays.binarySearch of FcnRcdValue#select, and -coverage counts what it compares.
+const isInSortedElements = (element: Value, elements: Value[]) => {
+  if (typeof element === "string") return findSortedIndex(elements, element) !== -1;
+  let low = 0;
+  let high = elements.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const comparison = compareValues(elements[middle], element);
+    if (comparison === 0) return true;
+    if (comparison < 0) low = middle + 1;
+    else high = middle;
+  }
+  return false;
+};
+
 const isInSortedSet = (element: Value, set: SetValue) =>
   isNormalizedSet(set) || isScalarValue(element)
-    ? findSortedIndex(set.elements, element) !== -1
+    ? isInSortedElements(element, set.elements)
     : isInWrittenElements(element, getWrittenElements(set));
 
 const isInSortedSetLikeTlc = (element: Value, set: SetValue) =>
@@ -8657,7 +8695,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     if (!drained) {
       model?.chargeConstruction(model.charges, model.node, domains ?? [source], domain.length);
     } else if (model && model.node >= 0) {
-      model.charges.secondary[model.node] += domain.length;
+      addCost(model.charges.costs, model.node, domain.length);
     }
     // TLC's FcnRcdValue#normalize compares the keys even when they are drawn in order, which charges tuples and functions.
     value.enumerated =
