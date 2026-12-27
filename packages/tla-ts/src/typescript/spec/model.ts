@@ -190,7 +190,7 @@ PathCall(s, path, isNew, args) ==
   IN IF IsAbrupt(f) THEN f ELSE
   IF ~IsCallable(f.s, Val(f)) \/ (isNew /\ ~IsConstructor(f.s, Val(f))) THEN Assert(FALSE, "tla-ts can't call " \o UnitsToString(Head(path)) \o "'s constructor, which holds no function as the call reads it")
   ELSE LET r == IF isNew THEN Construct(f.s, Val(f), args, Val(f)) ELSE Call(f.s, Val(f), read.this, args) IN
-  NotExited(IF IsAbrupt(r) THEN r ELSE ModelAwait(r))
+  NotExited(IF IsAbrupt(r) THEN r ELSE ModelAwait(ReadReturned(r)))
 \* A call of the function that name names, or, where helper names one of the module's bindings, a
 \* call of the function that it holds with that function and args, and the jobs and tasks it leaves,
 \* which may exit the process.
@@ -206,7 +206,7 @@ HelperCall(s, name, helper, args) ==
 ActionHelper(name) ==
   CASE name \in RenderedComponents -> N("${DRIVER.render}") [] name \in RenderedHooks -> N("${DRIVER.renderHook}") [] OTHER -> <<>>
 ActionCall(s, name, args) == HelperCall(s, name, ActionHelper(name), args)
-ModelCall(s, name, args) == NotExited(ActionCall(s, name, args))
+ModelCall(s, name, args) == NotExited(ReadReturned(ActionCall(s, name, args)))
 TimerStop == Assert(FALSE, "tla-ts can't fire a user's next event after a timer starts: the user may act before it fires or after")
 \* A call of the driver's function that helper names with args, which stops where the call, or the
 \* jobs and tasks it leaves, start a timer, and the jobs and tasks it leaves.
