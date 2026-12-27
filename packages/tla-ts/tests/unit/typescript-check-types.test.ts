@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
 import { createStepEngineHarness } from "./step-engine-harness";
 import { copyFixtures, runCli } from "./typescript-cli-harness";
@@ -278,6 +279,11 @@ const PROJECTS = [
 ];
 
 const getCounts = (output: string) => output.match(/^\d+ states generated.*$/m)?.[0];
+
+const STRING_METHODS =
+  "charAt concat trim trimStart trimEnd toLowerCase toUpperCase toLocaleLowerCase toLocaleUpperCase slice substring substr repeat padStart padEnd normalize replace replaceAll toString valueOf anchor big blink bold fixed fontcolor fontsize italics link small".split(
+    " ",
+  );
 
 describe("-checkTypes", () => {
   describe.each(CASES)("$name", (entry) => {
@@ -598,6 +604,158 @@ export const read = async () => [
     const result = checkTypes(directory);
     expect(result.status).toBe(10);
     expect(result.stdout).toContain(example.text);
+  });
+
+  it("passes a primitive that an object type with a type parameter allows for some type", () => {
+    const directory = writeModel(`interface Sized<T> { readonly length: T }
+${["Second", "Third", "Fourth", "Fifth", "First"]
+  .map(
+    (next, index, names) => `interface ${names.at(index - 1)}<T> {
+  length: T;
+  ${STRING_METHODS.map((name) => `${name}(): ${next}<T>;`).join(" ")}
+}
+`,
+  )
+  .join("")}interface Grown<T, U> { at(index: number): Grown<T, U[]> | undefined; toString(): T }
+interface Linked<T> { valueOf(): Linked<T>; toString(): T }
+type Reader<T> = { [K in "length"]: T };
+type Getters<T> = { [K in keyof T as \`get\${string & K}\`]: T[K] };
+const count = <T,>(items: Iterable<T>): number => [...items].length;
+const last = <T,>(items: ArrayLike<T>): T => items[items.length - 1];
+const size = <T,>(item: Sized<T>): T => item.length;
+const wide = <T extends number | boolean>(item: Sized<T>): Sized<T> => item;
+const read = <T,>(item: Reader<T>): Reader<T> => item;
+const written = <T,>(item: { toString(): T }): { value: { toString(): T } } => ({ value: item });
+const plain = <T,>(item: { valueOf(): T; missing?: T }): T => item.valueOf();
+const linked = <T,>(item: Linked<T>): Linked<T> => item;
+const part = <T extends number>(item: { length: Getters<T> }): number => 1;
+const bounded = <T extends Partial<T>>(item: Sized<T>): Sized<T> => item;
+const grow = <T, U>(item: Grown<T, U>): number => 1;
+const words = <T,>(item: { split(separator: string): T[] }): number => 1;
+const listed = <T,>(item: { split(separator: string): readonly T[] }): number => 1;
+const dropped = <T,>(item: { [Symbol.iterator](): { drop(limit: number): IteratorObject<T, undefined, string> } }): number => 1;
+const fluent = <T,>(item: First<T>): number => 1;
+const later = async <T,>(item: Sized<T>): Promise<Sized<T>> => {
+  await undefined;
+  return item;
+};
+export const all = async () => [
+  count("abc"), last("abc"), size("abc"), wide("abc"), read("abc"), written(1), written("a"), plain(true), plain(2n),
+  linked(1), part("abc"), bounded("abc"), grow("abc"), words("abc"), listed("abc"), dropped("abc"), fluent("abc"), await later("abc"),
+].length;
+`);
+    expect(runNode(directory, "await model.all()")).toBe("18");
+    const result = checkTypes(directory);
+    expect(result.stdout).not.toContain("outside");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    { name: "without a property of the type", type: "{ length: T; size: T }", value: '"abc"' },
+    { name: "without any property of a weak type", type: "{ size?: T }", value: '"abc"' },
+    { name: "whose property has another type", type: "{ length: T; at: 1 }", value: '"abc"' },
+    { name: "that can't be iterated", type: "Iterable<T>", value: "1" },
+    {
+      name: "whose elements are outside the constraint",
+      parameter: "T extends number",
+      type: "Iterable<T>",
+      value: '"abc"',
+    },
+    {
+      name: "whose characters are outside the constraint",
+      parameter: "T extends number",
+      type: "ArrayLike<T>",
+      value: '"abc"',
+    },
+    {
+      name: "whose method returns a union outside the type",
+      type: "{ at(index: number): { id: T } }",
+      value: '"abc"',
+    },
+    { name: "that is a boolean without a property of the type", type: "{ id: T }", value: "true" },
+    {
+      name: "that is a boolean whose method returns another type",
+      type: "{ valueOf(): T; toString(): 1 }",
+      value: "true",
+    },
+  ])("fails on a primitive $name with a type parameter", (example) => {
+    const directory = writeModel(
+      `const take = <${example.parameter ?? "T"},>(item: ${example.type}): number => 1;\nexport const all = () => take(${example.value} as any);\n`,
+    );
+    expect(runNode(directory, "model.all()")).toBe("1");
+    const result = checkTypes(directory);
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain("of its parameter item");
+  });
+
+  it("refuses the primitives that TypeScript refuses for an object type", () => {
+    const cases = [
+      ...["{ id: number }", "Iterable<string>", "ArrayLike<string>", "{ length: number }"].flatMap(
+        (type) => ["true", "false", "1", '"text"', "1n"].map((value) => [value, type]),
+      ),
+      ...["true", '"text"', "1"].flatMap((value) =>
+        ["Loop", "Held", "{ id?: number }", "{ valueOf(): boolean }", "{}"].map((type) => [
+          value,
+          type,
+        ]),
+      ),
+      ["Level.Low", "{ id: number }"],
+      ["Name.First", "{ id: number }"],
+      ["letter", "{ id: number }"],
+      ["digit", "{ id: number }"],
+      ["isSet", "{ id: number }"],
+      ["Symbol.iterator", "{ id: number }"],
+      ["Symbol.iterator", "{ toString(): string }"],
+      ['"text"', "Iterable<Iterable<string>>"],
+      ['"text"', "Iterable<Iterable<number>>"],
+      ['"text"', "{ at(index: number): { id: number } | undefined }"],
+      ["1", "{ toFixed(): string; toString(): number }"],
+      ['"text"', "{ valueOf(): Wrong | { toLowerCase(): Back } }"],
+      ['"text"', "{ valueOf(): { toUpperCase(): Back } | Wrong }"],
+      [
+        '"text"',
+        "{ match(text: string): Matched<{ match(text: string): Matched<{ match(text: string): Matched<{ match(text: string): Matched<{ id: number }> }> }> }> }",
+      ],
+    ];
+    const directory = writeModel(`interface Loop { next: Loop }
+interface Held { valueOf(): Held }
+interface Wrong { trim(): Back; at: 1 }
+interface Back { trimEnd(): Wrong }
+type Matched<T> = [T, ...T[]] | null;
+enum Level { Low = 1 }
+enum Name { First = "first" }
+${cases
+  .map(
+    (example, index) =>
+      `export const check${index} = (letter: "a" | "b", digit: 1 | 2, isSet: boolean): ${example[1]} => ${example[0]};`,
+  )
+  .join("\n")}
+`);
+    writeFileSync(
+      join(directory, "tsconfig.json"),
+      '{ "compilerOptions": { "strict": true, "target": "esnext" }, "include": ["model.ts"] }',
+    );
+    const program = ts.createProgram([join(directory, "model.ts")], {
+      strict: true,
+      target: ts.ScriptTarget.ESNext,
+      types: [],
+    });
+    const lines = program
+      .getSemanticDiagnostics()
+      .flatMap((diagnostic) =>
+        diagnostic.file === undefined || diagnostic.start === undefined
+          ? []
+          : [diagnostic.file.getLineAndCharacterOfPosition(diagnostic.start).line - 7],
+      );
+    const refused = new Set(lines.map((line) => cases[line].join(" as ")));
+    const result = runCli(directory, ["model.ts"]);
+    const noted = new Set(
+      [...result.stdout.matchAll(/^"check(\d+) returns .*outside its declared/gm)].map((match) =>
+        cases[Number(match[1])].join(" as "),
+      ),
+    );
+    expect(noted).toEqual(refused);
+    expect([cases.length, refused.size]).toEqual([49, 37]);
   });
 
   it("names each function whose promise it doesn't check", () => {
