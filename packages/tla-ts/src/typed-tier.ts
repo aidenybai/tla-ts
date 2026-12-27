@@ -12638,6 +12638,8 @@ export const enumerateTypedFilter = (
   return typeof value === "object" && value.kind === "Set" ? value : undefined;
 };
 
+const TT={main:0,mainMs:0,wait:0,sent:0,waits:0};
+process.on('exit',()=>console.error('EXIT',performance.now()|0));
 const CHUNK_STATES = 512;
 const WORKER_HANDOFF_CHUNK = 128;
 const MAXIMUM_PENDING_CHUNKS = 4;
@@ -13407,14 +13409,14 @@ const search = (
         if (active.getPending(worker) >= maximumPending) return;
         const chunk = takeChunk(isForced);
         if (chunk === undefined) return;
-        active.send(worker, chunk);
+        active.send(worker, chunk); TT.sent+=chunk.count;
       }
     };
     const expandWhileWaiting = () => {
       dispatch(false);
       const chunk = mainExpander && takeChunk(true);
       if (mainExpander === undefined || chunk === undefined) return false;
-      active.keep(mainExpander.expand(chunk));
+      { const t0=performance.now(); active.keep(mainExpander.expand(chunk)); TT.main+=chunk.count; TT.mainMs+=performance.now()-t0; }
       return true;
     };
     const lead = isImaged ? 1 : FINGERPRINT_LEAD;
@@ -13445,7 +13447,7 @@ const search = (
       dispatch(merged === dispatched);
       const chunkEnd = chunks.get(merged);
       if (chunkEnd === undefined) break;
-      const result = active.receive(merged, expandWhileWaiting);
+      const t1=performance.now(), m1=TT.mainMs; const result = active.receive(merged, expandWhileWaiting); TT.wait+=performance.now()-t1-(TT.mainMs-m1);
       if (result.isFailed) {
         isHandoffRetried = result.isRecordMissing && (livePlan === undefined || isPageKept);
         break;
@@ -13593,7 +13595,7 @@ const search = (
         live: livePlan,
         maximumSetSize: getMaximumSetSize(),
       };
-      active.load(workerProgram);
+      active.load(workerProgram); console.error('LOAD', (performance.now()|0), index);
       return index;
     }
     if (!active.isReady()) return index;
@@ -13608,8 +13610,8 @@ const search = (
       liveWords = readLiveWords(livePlan);
       isPageKept = check.liveness?.some((solution) => solution.tableau !== undefined) === true;
     }
-    isHandoffRetried = false;
-    const merged = searchInWorkers(index + 1, active, mainExpander);
+    isHandoffRetried = false; console.error('START', (performance.now()|0), index, statistics.distinct); TT.main=0;TT.mainMs=0;TT.wait=0;TT.sent=0;TT.waits=0;
+    const merged = searchInWorkers(index + 1, active, mainExpander); console.error('END', (performance.now()|0), merged, statistics.distinct, JSON.stringify(TT));
     if (isHandoffRetried) {
       pool = active;
       workerProgram = undefined;

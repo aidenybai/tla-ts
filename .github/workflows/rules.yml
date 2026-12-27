@@ -1,0 +1,21 @@
+name: phases
+on: { push: { branches: [bun-phases] } }
+permissions: { contents: read }
+jobs:
+  run:
+    strategy: { fail-fast: false, matrix: { machine: [1, 2] } }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout-cone-mode: false, sparse-checkout: "/*\n!/packages/conformance/test/\n" }
+      - uses: oven-sh/setup-bun@v2
+        with: { bun-version: 1.5.0 }
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .node-version }
+      - run: bun install --frozen-lockfile
+      - run: bun run --cwd packages/tla-ts build > dist.txt 2>&1 && bun packages/tla-ts/scripts/build-aot.ts --outfile "$PWD/packages/tla-ts/tla-tt" > build.txt 2>&1 || tail -20 build.txt
+      - run: |
+          lscpu | grep -E "Model name|Thread|Core|^CPU\(s\)" | sed 's/^/OUT /'
+          cd packages/tla-ts/benchmarks/random
+          for k in K680 K824; do for m in 0 1; do for i in 1 2 3; do echo "OUT == $k second=$m"; TLA_TS_SECOND_THREAD=$m /usr/bin/time -f "TIME user %U sys %S real %e faults %R switches %c %w" ../../tla-tt -noTE -workers 1 -fp 0 -seed 0 -config $k.cfg $k.tla 2>&1 >/dev/null | sed 's/^/OUT /'; done; done; done
