@@ -2555,6 +2555,57 @@ const isSameRecord = (record: Value | undefined, page: CanonicalPage, slot: numb
   return isSameFingerprintValue(record, existing ?? getPageRecord(page, slot));
 };
 
+type RefsReader = (record: Value, refs: number[]) => void;
+
+const refreshWrittenSlots = (page: CanonicalPage, getRefs: RefsReader) => {
+  const locations = page.locations.slice();
+  const plans = page.plans.slice();
+  const sources = page.sources.slice();
+  const hashes = page.hashes.slice();
+  const fingerprints = page.fingerprints.slice();
+  for (let slot = 0; slot < page.records.length; slot++) {
+    if (!isWrittenSlot(page, slot)) continue;
+    const record = getPageRecord(page, slot);
+    const refs: number[] = [];
+    getRefs(record, refs);
+    if (!areSameEdges(refs, getSlotEdges(page, slot))) return undefined;
+    const hash = ensureValueHashAndFingerprint(record);
+    locations[slot] = undefined;
+    plans[slot] = undefined;
+    sources[slot] = record;
+    hashes[slot] = hash;
+    fingerprints[slot] = getFingerprintOf(record, hash);
+  }
+  const refreshed = new CanonicalPage(
+    page.edges,
+    locations,
+    plans,
+    sources,
+    page.records,
+    hashes,
+    fingerprints,
+    0,
+    page.makeRecord,
+    undefined,
+  );
+  refreshed.hash = getPageHash(refreshed);
+  return refreshed;
+};
+
+const refreshHeap = (heap: Value, getRefs: RefsReader) => {
+  const pages = getList(get(heap, FIELDS.pages));
+  let refreshed: Value[] | undefined;
+  for (let position = 0; position < pages.length; position++) {
+    const page = pages[position];
+    if (!isCanonicalPage(page) || page.writtenSlots === undefined) continue;
+    const made = refreshWrittenSlots(page, getRefs);
+    if (made === undefined) return undefined;
+    refreshed ??= pages.slice();
+    refreshed[position] = made;
+  }
+  return refreshed === undefined ? heap : createHeap(heap, getNumber(heap, FIELDS.size), refreshed);
+};
+
 export const createCanonicalOut = (
   numbers: Int32Array,
   weakMaps: Int32Array,
@@ -3049,10 +3100,27 @@ const canonicalStateOf = (
     if (!isIncremental) return undefined;
     const out = get(state, FIELDS.out);
     const fromLog = out instanceof CanonicalOut ? out.log : undefined;
-    const from = fromLog?.state;
-    if (fromLog === undefined || from === undefined)
+    const start = fromLog?.state;
+    if (fromLog === undefined || start === undefined)
       return noteFallback("the start has no walk log");
-    const fromObjs = get(from, FIELDS.objs);
+    const getObjectRefs: RefsReader = (record, refs) => objectRefs(record, realm, refs, rootPath);
+    const getEnvironmentRefs: RefsReader = (record, refs) =>
+      environmentRefs(record, realm, refs, rootPath);
+    const startObjs = get(start, FIELDS.objs);
+    const startEnvs = get(start, FIELDS.envs);
+    const fromObjs = refreshHeap(startObjs, getObjectRefs);
+    const fromEnvs = refreshHeap(startEnvs, getEnvironmentRefs);
+    if (fromObjs === undefined || fromEnvs === undefined) {
+      return noteFallback("a write after the start's canonical form moved an edge");
+    }
+    const from =
+      fromObjs === startObjs && fromEnvs === startEnvs
+        ? start
+        : exceptByFields(start, [
+            [FIELDS.objs, () => fromObjs],
+            [FIELDS.envs, () => fromEnvs],
+          ]);
+    fromLog.state = from;
     const fromFunction = toFiniteFunction(from);
     const stateFunction = toFiniteFunction(state);
     if (
@@ -3090,7 +3158,7 @@ const canonicalStateOf = (
       bound: number,
       sign: number,
       getRecord: (index: number) => Value,
-      getRefs: (record: Value, refs: number[]) => void,
+      getRefs: RefsReader,
     ) => {
       for (let position = 0; position < fromPages.length; position++) {
         const page = heapPages[position];
@@ -3154,14 +3222,14 @@ const canonicalStateOf = (
       return true;
     };
     const fromObjectPages = getList(get(fromObjs, FIELDS.pages));
-    const fromEnvironmentPages = getList(get(get(from, FIELDS.envs), FIELDS.pages));
+    const fromEnvironmentPages = getList(get(fromEnvs, FIELDS.pages));
     const isObjectsKept = findWritten(
       pages,
       fromObjectPages,
       realm.objects + fromLog.objectCount,
       1,
       getObject,
-      (record, refs) => objectRefs(record, realm, refs, rootPath),
+      getObjectRefs,
     );
     const isEnvironmentsKept =
       isObjectsKept &&
@@ -3171,7 +3239,7 @@ const canonicalStateOf = (
         realm.environments + fromLog.environmentCount,
         -1,
         getEnvironment,
-        (record, refs) => environmentRefs(record, realm, refs, rootPath),
+        getEnvironmentRefs,
       );
     if (!isEnvironmentsKept) return undefined;
     const fromObjectSize = getNumber(fromObjs, FIELDS.size);
@@ -3180,7 +3248,7 @@ const canonicalStateOf = (
       fromObjectPages,
       fromEnvironmentPages,
       fromObjectSize,
-      getNumber(get(from, FIELDS.envs), FIELDS.size),
+      getNumber(fromEnvs, FIELDS.size),
     );
     return replacements === undefined
       ? undefined
