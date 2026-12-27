@@ -5668,8 +5668,18 @@ const hasProcessWordInFiles = (files: readonly ProgramFile[]) =>
 const getHostProcessKey = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) =>
   getHostProcessKeyFromHost(hasProcessWordInFiles(files) ? system.getProcess() : undefined, entry);
 
-const getHostProcess = (files: readonly ProgramFile[], entry: string, system: ProgramSystem) =>
-  formatHostProcessDef(hasProcessWordInFiles(files) ? system.getProcess() : undefined, entry);
+const getHostProcess = (
+  files: readonly ProgramFile[],
+  entry: string,
+  system: ProgramSystem,
+  envNames: readonly string[],
+) =>
+  formatHostProcessDef(
+    hasProcessWordInFiles(files) ? system.getProcess() : undefined,
+    entry,
+    "HostProcess",
+    envNames,
+  );
 
 const getHostNavigator = (words: ReadonlySet<string>, system: ProgramSystem) => {
   const host = words.has("navigator") ? system.getNavigator() : undefined;
@@ -5895,17 +5905,24 @@ const MOST_LEARNED_HOST_KEYS = 20_000;
 
 const isHostKey = (key: Value) => {
   const kind = getSequenceElements(key)?.[0];
-  return kind === "intl" || kind === "locale";
+  return kind === "intl" || kind === "locale" || kind === "env";
 };
 
-const getLearnedHostKeys = (keys: readonly Value[], kind: "intl" | "locale") =>
+const getLearnedHostKeys = (keys: readonly Value[], kind: "intl" | "locale" | "env") =>
   keys.flatMap((key) => {
     const elements = getSequenceElements(key);
     return elements?.[0] === kind ? [elements[1]] : [];
   });
 
-const getHostAnswer = (key: Value, realm: HostRealm) => {
+const getHostAnswer = (key: Value, realm: HostRealm, system: ProgramSystem) => {
   const elements = getSequenceElements(key);
+  if (elements?.[0] === "env") {
+    const name = getUnitsText(elements[1]);
+    const pair = system.getProcess()?.env.find((item) => item[0] === name);
+    return pair === undefined
+      ? `[found |-> "env", isSet |-> FALSE]`
+      : `[found |-> "env", isSet |-> TRUE, value |-> ${printCode(codeUnits(pair[1]))}]`;
+  }
   return elements?.[0] === "intl"
     ? getIntlAnswer(elements[1], realm.timeZone)
     : elements?.[0] === "locale"
@@ -6282,7 +6299,7 @@ export const compileToJsTla = (
           : (key) =>
               learnedHostTexts.has(formatValue(key))
                 ? undefined
-                : getHostAnswer(key, runtime.realm),
+                : getHostAnswer(key, runtime.realm, system),
       entryCache: cachedEntryCache,
     };
   }
@@ -6562,7 +6579,12 @@ export const compileToJsTla = (
     {
       name: "HostProcess",
       arity: 1,
-      text: getHostProcess(files, system.getNativePath(system.resolvePath(fileName)), system),
+      text: getHostProcess(
+        files,
+        system.getNativePath(system.resolvePath(fileName)),
+        system,
+        getLearnedHostKeys(learnedHost, "env").map(getUnitsText),
+      ),
     },
     {
       name: "HostBuiltinModule",
@@ -7570,7 +7592,9 @@ export const compileToJsTla = (
       runtime.realm.getLocale === undefined || isHostLearned
         ? undefined
         : (key) =>
-            learnedHostTexts.has(formatValue(key)) ? undefined : getHostAnswer(key, runtime.realm),
+            learnedHostTexts.has(formatValue(key))
+              ? undefined
+              : getHostAnswer(key, runtime.realm, system),
     entryCache: missEntryCache,
   };
 };

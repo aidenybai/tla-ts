@@ -941,8 +941,10 @@ const DEFINITIONS = [
   THEN HostStop(N("process")) ELSE Ok(s, O(s, own.get).slots.data)`,
   `EnvironmentEntry(key) ==
   LET env == HostProcess("env")
-      found == {i \\in DOMAIN env : env[i][1] = key.value}
-  IN IF found = {} THEN [isSet |-> FALSE] ELSE [isSet |-> TRUE, value |-> env[CHOOSE i \\in found : TRUE][2]]`,
+      listed == {i \\in DOMAIN env : env[i].name = key.value}
+  IN IF listed # {} THEN env[CHOOSE i \\in listed : TRUE] ELSE
+  LET learned == HostLearn(<<"env", key.value>>)
+  IN IF learned.found = "unknown" THEN Assert(FALSE, "tla-ts can't learn this variable of process.env") ELSE learned`,
   `AsyncHooksModule(s) ==
   IF 0 \\in DOMAIN s.required THEN Get(s, s.required[0].module, SV("exports")) ELSE
   LET run == HostMethod(s, N("runInAsyncScope"), 2, FALSE, N("AsyncResource"), "asyncRun", Empty)

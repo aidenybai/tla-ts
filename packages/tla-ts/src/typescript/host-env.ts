@@ -95,6 +95,7 @@ export const formatHostProcessDef = (
   host: HostProcess | undefined,
   entry: string,
   name = "HostProcess",
+  envNames: readonly string[] = [],
 ): string => {
   if (host === undefined) return `${name}(key) == IF key = "known" THEN FALSE ELSE Empty`;
   const getPairs = (pairs: readonly [string, string][]) =>
@@ -110,7 +111,15 @@ export const formatHostProcessDef = (
     [] key = "version" -> ${getUnitsOf(host.version)}
     [] key = "cwd" -> ${getUnitsOf(host.cwd)}
     [] key = "versions" -> ${getPairs(host.versions)}
-    [] key = "env" -> ${getPairs(host.env)}
+    [] key = "env" -> <<${envNames
+      .toSorted()
+      .map((envName) => {
+        const pair = host.env.find((item) => item[0] === envName);
+        return pair === undefined
+          ? `[name |-> ${getUnitsOf(envName)}, isSet |-> FALSE]`
+          : `[name |-> ${getUnitsOf(envName)}, isSet |-> TRUE, value |-> ${getUnitsOf(pair[1])}]`;
+      })
+      .join(", ")}>>
     [] key = "stdin" -> ${getStream(host.stdin)}
     [] key = "stdout" -> ${getStream(host.stdout)}
     [] key = "stderr" -> ${getStream(host.stderr)}
