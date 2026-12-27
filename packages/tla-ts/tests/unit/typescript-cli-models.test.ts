@@ -1066,6 +1066,60 @@ ${Array.from(
     });
   });
 
+  it("names the type that holds itself in each function that takes it", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "chain.ts"),
+      `interface Shelf<T> {\n  readonly chain: Chain | null;\n}\ninterface Slot<T> {\n  readonly item?: T;\n}\ninterface Chain {\n  readonly shelf: Shelf<Slot<0>>;\n}\nexport class Pair {\n  readonly left: Shelf<boolean>;\n  readonly right: Shelf<0>;\n  constructor(left: Shelf<boolean>, right: Shelf<0>) {\n    this.left = left;\n    this.right = right;\n  }\n}\nexport const isPair = (pair: Pair) => pair !== null;\nexport const isChain = (chain: Chain | null) => chain === null;\nexport const isSlot = (slot: Slot<Chain>) => slot !== null;\n`,
+    );
+    const result = runCli(directory, ["chain.ts"]);
+    for (const note of [
+      "tla-ts calls no isPair: its parameter pair is an instance of a class, whose values tla-ts can't list",
+      "tla-ts calls no isChain: its parameter chain takes values it can't list: Chain | null holds itself, so it has no end",
+      "tla-ts calls no isSlot: its parameter slot takes values it can't list: Chain holds itself, so it has no end",
+    ]) {
+      expect(result.stdout).toContain(note);
+    }
+  });
+
+  describe("constructs a class that it couldn't construct inside its own construction", () => {
+    const getModel = (last: number) =>
+      `interface Shelf {\n  readonly box: Box<0 | 1> | null;\n}\nexport class Box<T> {\n  readonly shelf: Shelf;\n  readonly item: T;\n  constructor(shelf: Shelf, item: T) {\n    this.shelf = shelf;\n    this.item = item;\n  }\n}\nexport const make = (item: 0 | 1): Box<0 | 1> => new Box({ box: null }, item);\nexport const unpack = (box: Box<Box<0 | 1>>) => box.item.item;\nexport const open = (shelf: Shelf) => {\n  if (shelf.box?.item === ${last}) throw new Error("open");\n  return shelf.box === null;\n};\n`;
+    const NOTES = [
+      "tla-ts calls no unpack: its parameter box is an instance of a class, whose values tla-ts can't list",
+      "tla-ts calls open with Box<0 | 1> := make(item)",
+    ];
+
+    it("agrees with Node", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "shelf.ts"), getModel(3));
+      expect(runNode(directory, "shelf.ts").status).toBe(0);
+      const result = runCli(directory, ["-strictThrows", "shelf.ts"]);
+      expect(result.status).toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it("rejects another result", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "shelf.ts"), getModel(1));
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "--eval",
+          'import { make, open } from "./shelf.ts"; open({ box: make(1) });',
+        ],
+        { cwd: directory, encoding: "utf8" },
+      );
+      expect(node.stderr).toContain("Error: open");
+      const result = runCli(directory, ["-strictThrows", "shelf.ts"]);
+      expect(result.status).not.toBe(0);
+      for (const note of NOTES) expect(result.stdout).toContain(note);
+      expect(result.stdout).toContain('"open throws: open"');
+    });
+  });
+
   describe("constructs a class as deep as the construction where it first found it allows", () => {
     const CLASSES =
       "export class Leaf {\n  readonly value: 0 | 1;\n  constructor(value: 0 | 1) {\n    this.value = value;\n  }\n}\nexport class Middle {\n  readonly leaf: Leaf;\n  constructor(leaf: Leaf) {\n    this.leaf = leaf;\n  }\n}\nexport class Top {\n  readonly middle: Middle;\n  constructor(middle: Middle) {\n    this.middle = middle;\n  }\n}\n";
