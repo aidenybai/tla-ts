@@ -425,6 +425,11 @@ GridSpan(g, box) ==
   IN <<least, LayoutMax(least, Whole(settled, "max"))>>
 \* The extent of an item's area on an axis, as its offset and size.
 GridArea(starts, sizes, span) == <<starts[span.first], starts[span.last] + sizes[span.last] - starts[span.first]>>
+\* The height of the rows that an item spans, or Absent unless each has one size whatever its items are.
+GridSetRow(plan, span) ==
+  LET rows == plan.tracks[2]
+      isSet == \A k \in span.first..span.last : rows[k].least.k = "fixed" /\ rows[k].most.k = "fixed" /\ (IF rows[k].least.k = "fixed" /\ rows[k].most.k = "fixed" THEN rows[k].least.n >= rows[k].most.n ELSE FALSE)
+  IN IF ~isSet THEN Absent ELSE LayoutSum([k \in 1..(span.last - span.first + 1) |-> LET one == rows[span.first + k - 1] IN LayoutMax(one.least.n, one.most.n)] \o <<>>) + GridGaps(rows, span.first, span.last, plan.gaps[2])
 GridWide(g, box, item, edges, width) ==
   LET free == LayoutMax(width - FlexExtra(edges)[1] - FlexSpace(FlexMargins(edges, 1)), 0)
       asked == FlexAsked(g, item, edges, 1, <<width, Absent>>)
@@ -448,14 +453,15 @@ LayoutGrid(g, box, x, y, w, given, floats) ==
             lefts == GridStarts(plan.tracks[1], widths, w, plan.gaps[1], across, LayoutIsSafe(box.v, N("justify-content")))
             Measured(i) ==
               LET area == GridArea(lefts, widths, GridSpans(plan.placement, i, 1))
+                  row == GridSetRow(plan, GridSpans(plan.placement, i, 2))
                   isPlain == ~ModeIsCrossed(items[i]) /\ items[i].display # N("embedded") /\ (IF items[i].node = Null THEN TRUE ELSE AspectOf(items[i]) = Absent)
                   \* A percentage of a row's height is automatic where it helps to size that row (CSS Sizing 3 §5.2.1).
                   ready == IF isPlain THEN [g |-> g, item |-> items[i]] ELSE GridReady(g, box, items[i], plan, i, tried)
-                  item == LayoutSettled(ready.item, area[2], Absent)
+                  item == LayoutSettled(ready.item, area[2], row)
                   edges == GridEdges(item, area[2])
                   wide == GridWide(ready.g, box, item, edges, area[2])
-                  asked == FlexAsked(ready.g, item, edges, 2, <<area[2], Absent>>)
-                  tall == FlexClamp(ready.g, item, edges, 2, <<area[2], Absent>>, IF asked # Absent THEN asked ELSE FlexTall(ready.g, item, edges, wide, <<area[2], Absent>>))
+                  asked == FlexAsked(ready.g, item, edges, 2, <<area[2], row>>)
+                  tall == FlexClamp(ready.g, item, edges, 2, <<area[2], row>>, IF asked # Absent THEN asked ELSE FlexTall(ready.g, item, edges, wide, <<area[2], row>>))
                   placed == LayoutPlace(ready.g, [item EXCEPT !.flow = "item"], 0, 0, wide, tall, <<>>, area[2])
               Lean(axis, size) == IF GridPrefers(box, item, axis) = "none" \/ GridIsCyclic(items[i], axis, plan.tracks[axis], GridSpans(plan.placement, i, axis)) THEN GridUpright ELSE GridLean(box, item, axis, edges, placed, size)
               IN [edges |-> edges, area |-> area, w |-> wide, h |-> tall, leans |-> <<Lean(1, wide + FlexExtra(edges)[1]), Lean(2, tall + FlexExtra(edges)[2])>>]

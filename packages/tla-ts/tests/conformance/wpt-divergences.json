@@ -15018,5 +15018,180 @@
     "test": "css/motion/offset-path-coord-box-corner-shape.html",
     "subtest": "offset-path: border-box follows scooped corners",
     "reason": "CSS Motion Path 1 (https://drafts.csswg.org/motion-1/#offset-path-property) makes a lone <coord-box> the path of inset(0 round X), where X is the border-radius of the containing block's element. It doesn't take corner-shape into account."
+  },
+  {
+    "test": "css/css-highlight-api/idlharness.window.js",
+    "subtest": "Highlight interface: setlike<AbstractRange>",
+    "reason": "Web IDL (#js-set-keys) gives a setlike's keys the function object of its values, whose name is values"
+  },
+  {
+    "test": "css/css-font-loading/idlharness.https.html",
+    "subtest": "FontFaceVariations interface: setlike<FontFaceVariationAxis>",
+    "reason": "Web IDL (#js-set-keys) gives a setlike's keys the function object of its values, whose name is values"
+  },
+  {
+    "test": "css/css-font-loading/idlharness.https.html",
+    "subtest": "FontFaceSet interface: setlike<FontFace>",
+    "reason": "Web IDL (#js-set-keys) gives a setlike's keys the function object of its values, whose name is values"
+  },
+  {
+    "test": "compat/idlharness.window.js",
+    "subtest": "HTMLBodyElement interface: attribute onorientationchange",
+    "reason": "The Compatibility Standard (#windoworientation-interface) forbids exposing window.orientation and orientationchange on non-mobile platforms"
+  },
+  {
+    "test": "compat/idlharness.window.js",
+    "subtest": "HTMLBodyElement interface: document.body must inherit property \"onorientationchange\" with the proper type",
+    "reason": "The Compatibility Standard (#windoworientation-interface) forbids exposing window.orientation and orientationchange on non-mobile platforms"
+  },
+  {
+    "test": "compat/idlharness.window.js",
+    "subtest": "Window interface: attribute orientation",
+    "reason": "The Compatibility Standard (#windoworientation-interface) forbids exposing window.orientation and orientationchange on non-mobile platforms"
+  },
+  {
+    "test": "compat/idlharness.window.js",
+    "subtest": "Window interface: attribute onorientationchange",
+    "reason": "The Compatibility Standard (#windoworientation-interface) forbids exposing window.orientation and orientationchange on non-mobile platforms"
+  },
+  {
+    "test": "compat/idlharness.window.js",
+    "subtest": "Window interface: window must inherit property \"orientation\" with the proper type",
+    "reason": "The Compatibility Standard (#windoworientation-interface) forbids exposing window.orientation and orientationchange on non-mobile platforms"
+  },
+  {
+    "test": "compat/idlharness.window.js",
+    "subtest": "Window interface: window must inherit property \"onorientationchange\" with the proper type",
+    "reason": "The Compatibility Standard (#windoworientation-interface) forbids exposing window.orientation and orientationchange on non-mobile platforms"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "PasswordCredential must be primary interface of passwordCredential",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "Stringification of passwordCredential",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "PasswordCredential interface: passwordCredential must inherit property \"password\" with the proper type",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "PasswordCredential interface: passwordCredential must inherit property \"name\" with the proper type",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "PasswordCredential interface: passwordCredential must inherit property \"iconURL\" with the proper type",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "Credential interface: passwordCredential must inherit property \"id\" with the proper type",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "Credential interface: passwordCredential must inherit property \"type\" with the proper type",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "Credential interface: passwordCredential must inherit property \"isConditionalMediationAvailable()\" with the proper type",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "FederatedCredential must be primary interface of federatedCredential",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "Stringification of federatedCredential",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "FederatedCredential interface: federatedCredential must inherit property \"provider\" with the proper type",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "FederatedCredential interface: federatedCredential must inherit property \"protocol\" with the proper type",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "FederatedCredential interface: federatedCredential must inherit property \"name\" with the proper type",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "FederatedCredential interface: federatedCredential must inherit property \"iconURL\" with the proper type",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "Credential interface: federatedCredential must inherit property \"id\" with the proper type",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "Credential interface: federatedCredential must inherit property \"type\" with the proper type",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "credential-management/idlharness.https.window.js",
+    "subtest": "Credential interface: federatedCredential must inherit property \"isConditionalMediationAvailable()\" with the proper type",
+    "reason": "The test makes its credentials without the origin that PasswordCredentialData and FederatedCredentialInit require"
+  },
+  {
+    "test": "css/css-pseudo/idlharness.html",
+    "subtest": "idl_test setup",
+    "reason": "The test calls window.getPseudoElements, which CSS Pseudo-Elements 4 no longer has"
+  },
+  {
+    "test": "css/css-pseudo/idlharness.html",
+    "subtest": "CSSPseudoElement must be primary interface of beforeElements.item(0)",
+    "reason": "The test calls window.getPseudoElements, which CSS Pseudo-Elements 4 no longer has"
+  },
+  {
+    "test": "css/css-pseudo/idlharness.html",
+    "subtest": "Stringification of beforeElements.item(0)",
+    "reason": "The test calls window.getPseudoElements, which CSS Pseudo-Elements 4 no longer has"
+  },
+  {
+    "test": "css/css-pseudo/idlharness.html",
+    "subtest": "CSSPseudoElement interface: beforeElements.item(0) must inherit property \"type\" with the proper type",
+    "reason": "The test calls window.getPseudoElements, which CSS Pseudo-Elements 4 no longer has"
+  },
+  {
+    "test": "css/css-pseudo/idlharness.html",
+    "subtest": "CSSPseudoElement interface: beforeElements.item(0) must inherit property \"element\" with the proper type",
+    "reason": "The test calls window.getPseudoElements, which CSS Pseudo-Elements 4 no longer has"
+  },
+  {
+    "test": "css/css-pseudo/idlharness.html",
+    "subtest": "CSSPseudoElement interface: beforeElements.item(0) must inherit property \"parent\" with the proper type",
+    "reason": "The test calls window.getPseudoElements, which CSS Pseudo-Elements 4 no longer has"
+  },
+  {
+    "test": "css/css-pseudo/idlharness.html",
+    "subtest": "CSSPseudoElement interface: beforeElements.item(0) must inherit property \"selectorText\" with the proper type",
+    "reason": "The test calls window.getPseudoElements, which CSS Pseudo-Elements 4 no longer has"
+  },
+  {
+    "test": "css/css-pseudo/idlharness.html",
+    "subtest": "CSSPseudoElement interface: beforeElements.item(0) must inherit property \"pseudo(CSSOMString)\" with the proper type",
+    "reason": "The test calls window.getPseudoElements, which CSS Pseudo-Elements 4 no longer has"
+  },
+  {
+    "test": "css/css-pseudo/idlharness.html",
+    "subtest": "CSSPseudoElement interface: calling pseudo(CSSOMString) on beforeElements.item(0) with too few arguments must throw TypeError",
+    "reason": "The test calls window.getPseudoElements, which CSS Pseudo-Elements 4 no longer has"
   }
 ]

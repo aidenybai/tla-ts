@@ -475,17 +475,18 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       isUpward == IF ~isFlex THEN FALSE ELSE IF isStacked THEN box.v[N("flex-direction")] = N("column-reverse") ELSE isTurned
       isBackward == IF ~isFlex THEN FALSE ELSE IF isStacked THEN isTurned ELSE box.v[N("flex-direction")] = N("row-reverse")
       isLeftward == (box.v[N("direction")] = N("rtl")) # isBackward
-      \* The area that a box scrolls has the margins of its kids and its own padding after them.
+      isLeft == ~isShut /\ (box.node = Null \/ height = LayoutMax(natural, 0))
+      \* The area that a box scrolls has the margins of its kids and its own padding after them, but no margin that collapses with its own.
       flowing == {box.kids[i].node : i \in {k \in DOMAIN box.kids : ~LayoutIsLoose(box.kids[k])}}
       Ends(acc, one) ==
         LET isBox == one.k = "box"
             before == IF isLeftward THEN one.x - (IF isBox THEN one.margin[4] ELSE 0) - edges.padding[4] ELSE acc[1]
             above == IF isUpward THEN one.y - (IF isBox THEN one.margin[1] ELSE 0) - edges.padding[1] ELSE acc[2]
             right == one.x + one.w + (IF isBox THEN one.after[1] ELSE 0) + edges.padding[2]
-            bottom == IF isBox THEN one.y + one.h + one.after[2] + edges.padding[3] ELSE acc[4]
+            bottom == IF isBox THEN one.y + one.h + (IF isLeft THEN 0 ELSE one.after[2]) + edges.padding[3] ELSE acc[4]
         IN IF one.k = "marker" \/ one.node \notin flowing THEN acc ELSE <<LayoutMin(acc[1], before), LayoutMin(acc[2], above), LayoutMax(acc[3], right), LayoutMax(acc[4], bottom)>>
       tracks == IF grid = Absent THEN bounds ELSE GridReach(grid, bounds, edges.padding)
-      begun == IF box.node = Null THEN bounds ELSE WebFold(Ends, <<tracks[1], tracks[2], tracks[3], LayoutMax(tracks[4], inner.bottom + LayoutCollapsed(inner.trail) + edges.padding[3])>>, inner.frags)
+      begun == IF box.node = Null THEN bounds ELSE WebFold(Ends, <<tracks[1], tracks[2], tracks[3], LayoutMax(tracks[4], inner.bottom + (IF isLeft THEN 0 ELSE LayoutCollapsed(inner.trail)) + edges.padding[3])>>, inner.frags)
       reach == ModeReach(g, content, box.node, begun)
       ranged == LayoutRange(reach, bounds, isLeftward, isUpward)
       spare == IF drop >= 0 THEN ranged ELSE [ranged EXCEPT ![2] = LayoutMin(@, drop)]
@@ -496,7 +497,6 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       margin == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[3], 0))
       \* A scroll container keeps its baselines in its border box (CSS Align §9.1).
       Based(base) == IF base = Absent \/ ~isScroller THEN base ELSE LayoutMax(y, LayoutMin(base, y + height + sides))
-      isLeft == ~isShut /\ (box.node = Null \/ height = LayoutMax(natural, 0))
   IN [frags |-> own \o title.frags \o titles.frags \o ported.frags, pending |-> titles.pending \o held.pending, floats |-> IF isRoot THEN floats ELSE inner.floats, bottom |-> y + height + sides,
       trail |-> IF isLeft THEN LayoutJoin(margin, inner.trail) ELSE margin, first |-> Based(inner.first), last |-> Based(inner.last)]
 \* A fieldset's first legend in its flow, which is in its border, or 0.
