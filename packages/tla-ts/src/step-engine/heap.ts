@@ -15,6 +15,7 @@ import {
   isElementOf,
   TextUnits,
   type FunctionValue,
+  type ObjectValue,
   type Value,
 } from "../values";
 import { TlaStepEngineFallback } from "../errors";
@@ -395,17 +396,13 @@ export const FIELDS = {
   written: createField("written"),
 };
 
-export const getField = (record: Value | undefined, field: Field): Value | undefined => {
-  if (typeof record !== "object") return undefined;
+const isShaped = (record: Value | undefined): record is FunctionValue => typeof record === "object";
+
+const findField = (record: ObjectValue, field: Field): Value | undefined => {
   if (record.kind === "Function") {
-    let shape = record.shape;
-    if (shape > 0) {
-      const slot = field.slots[shape];
-      return slot >= 0 ? record.range[slot] : undefined;
-    }
     if (record.functionClass === "tuple") return undefined;
     if (record.functionClass === "record") {
-      shape = getShape(record);
+      const shape = getShape(record);
       if (shape > 0) {
         const slot = field.slots[shape];
         return slot >= 0 ? record.range[slot] : undefined;
@@ -423,8 +420,16 @@ export const getField = (record: Value | undefined, field: Field): Value | undef
   return undefined;
 };
 
+export const getField = (record: Value | undefined, field: Field): Value | undefined => {
+  if (!isShaped(record)) return undefined;
+  const shape = record.shape;
+  if (!(shape > 0)) return findField(record, field);
+  const slot = field.slots[shape];
+  return slot >= 0 ? record.range[slot] : undefined;
+};
+
 export const getFieldOf = (record: Value | undefined, field: Field): Value => {
-  if (typeof record === "object" && record.kind === "Function") {
+  if (isShaped(record)) {
     const shape = record.shape;
     if (shape > 0) {
       const slot = field.slots[shape];
