@@ -3798,16 +3798,12 @@ export const double = (value: 1 | 2): number => value * 2;
       "leaves unused values out of the notes with a box that it builds %s",
       (_order, parameters, values) => {
         const result = check(
-          `export interface Box<out A> {\n  readonly value: A;\n  readonly sizes: readonly number[];\n  readonly next: Box<A> | null;\n  read(): A;\n}\nexport interface Crate<out A> {\n  readonly box: Box<A>;\n  open(): Box<A>;\n}\nexport const boxOf = <A>(value: A): Box<A> => ({ value, sizes: [], next: null, read: () => value });\nexport const boxNumber = (): Box<number> => boxOf(1);\nexport const crateOf = <A>(box: Box<A>): Crate<A> => ({ box, open: () => box });\n${unknownConstraint}export const decode = <S extends Constraint>(${parameters}) =>\n  (box.value === 1 ? crate.box : undefined)!.value;\n`,
-          `const box = api.boxOf(0);\n  const crate = api.crateOf(box);\n  api.decode<{ Type: number }>(${values})`,
+          `export interface Box<out A> {\n  readonly value: A;\n  readonly sizes: readonly number[];\n  readonly next: Box<A> | null;\n  read(): A;\n}\nexport interface Crate<out A> {\n  readonly box: Box<A>;\n}\nexport const boxOf = <A>(value: A): Box<A> => ({ value, sizes: [], next: null, read: () => value });\nexport const boxNumber = (): Box<number> => boxOf(1);\n${unknownConstraint}export const decode = <S extends Constraint>(${parameters}) =>\n  (box.value === 1 ? crate.box : undefined)!.value;\n`,
+          `const box = api.boxOf(0);\n  const crate = { box };\n  api.decode<{ Type: number }>(${values})`,
         );
-        const note = result.stdout
-          .split("\n")
-          .find((line) => line.startsWith("tla-ts calls decode "));
-        expect(note).toContain("tla-ts calls decode only with ");
-        expect(note).toContain('Box<S["Type"]> := boxNumber()');
-        expect(note).toContain('Crate<S["Type"]> := crateOf(box)');
-        expect(note).not.toContain("arrays up to length");
+        expect(result.stdout).toContain(
+          'tla-ts calls decode only with Box<S["Type"]> := boxNumber()\n',
+        );
         expect(result.status).toBe(0);
       },
     );

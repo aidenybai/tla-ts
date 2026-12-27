@@ -310,7 +310,7 @@ interface ConstructedPart {
 
 interface Construction {
   domains: readonly (Domain | undefined)[];
-  partialNotes: readonly (string | undefined)[];
+  partialMask: number;
 }
 
 interface DeferredField {
@@ -332,7 +332,7 @@ interface Expansion {
 }
 
 type DomainEffect =
-  | { kind: "note"; group: number; note: string; isPartial: boolean }
+  | { kind: "note"; group: number; note: string }
   | { kind: "unsure"; group: number }
   | { kind: "field"; index: number; deferred: DeferredField };
 
@@ -547,10 +547,12 @@ const NOT_LISTED: (Domain | Infinite)[] = [];
 
 const NOT_CONSTRUCTED: Construction = {
   domains: RUNGS.map(() => undefined),
-  partialNotes: RUNGS.map(() => undefined),
+  partialMask: 0,
 };
 
 const NO_PARTS: ConstructedPart[] = [];
+
+const PARTIAL_NOTE = "only";
 
 const LISTED_PROPS: ListedProps = { kind: "listed" };
 
@@ -1961,20 +1963,19 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     });
     return hasUnnumberedName || NUMBERED_BOUND_NAME.test(hidden) ? hideBoundWords(text) : hidden;
   };
-  const assumed = RUNGS.map(() => new Map<string, boolean>());
-  const addAssumed = (group: number, note: string, isPartial = false) => {
+  const assumed = RUNGS.map(() => new Set<string>());
+  const getAssumed = (index: number) => [...assumed[index]].filter((note) => note !== PARTIAL_NOTE);
+  const addAssumed = (group: number, note: string) => {
     for (let index = 0; index < RUNGS.length; index++) {
-      if (group & (1 << index)) {
-        assumed[index].set(note, isPartial || assumed[index].get(note) === true);
-      }
+      if (group & (1 << index)) assumed[index].add(note);
     }
-    addEffect({ kind: "note", group, note, isPartial });
+    addEffect({ kind: "note", group, note });
   };
   const dropAssumed = (mask: number, takenCounts: readonly number[], effectStart: number) => {
     for (let index = 0; index < RUNGS.length; index++) {
       const notes = assumed[index];
       if ((mask & (1 << index)) === 0 || notes.size === takenCounts[index]) continue;
-      for (const note of [...notes.keys()].slice(takenCounts[index])) notes.delete(note);
+      for (const note of [...notes].slice(takenCounts[index])) notes.delete(note);
     }
     for (let index = effectStart; index < domainEffects.length; index++) {
       const effect = domainEffects[index];
@@ -2779,16 +2780,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         constructor,
         `(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`,
       );
-    const notes = mapRungs(mask, [found], (index) =>
-      found[index].length === 0
-        ? undefined
-        : `${checker.typeToString(type)} := ${found[index].map((part) => getLabel(part.constructor)).join(", ")}`,
-    );
     const domains = mapRungs(mask, [found], (index, group) => {
       const parts = found[index];
-      const note = notes[index];
-      if (note === undefined) return undefined;
-      addAssumed(group, note);
+      if (parts.length === 0) return undefined;
+      addAssumed(
+        group,
+        `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`,
+      );
       const texts = parts.map((part) => {
         const bound = part.domains.map(() => getBoundName("argument"));
         const record = `[constructed |-> [${getRungField(part.constructor, part.domains, group)} |-> <<${bound.join(", ")}>>]]`;
@@ -2807,7 +2805,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     });
     return {
       domains,
-      partialNotes: notes.map((note, index) => (uncoveredMask & (1 << index) ? note : undefined)),
+      partialMask: getRungMask(uncoveredMask, (index) => found[index].length > 0),
     };
   };
   const hasMethods = (type: ts.Type): boolean =>
@@ -3011,7 +3009,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     for (const effect of row.effects) {
       if (effect.kind === "note") {
-        addAssumed(effect.group, copyBoundNames(effect.note, offset), effect.isPartial);
+        addAssumed(effect.group, copyBoundNames(effect.note, offset));
       } else if (effect.kind === "unsure") {
         addUnsure(effect.group);
       } else {
@@ -3085,10 +3083,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         const effect = domainEffects[index];
         if (effect.kind === "note") {
           noteGroups ??= new Map();
-          const known = noteGroups.get(effect.note) ?? 0;
-          const added = effect.isPartial ? effect.group << RUNGS.length : effect.group;
-          if ((added & ~known) === 0) continue;
-          noteGroups.set(effect.note, known | added);
+          const group = noteGroups.get(effect.note) ?? 0;
+          if ((effect.group & ~group) === 0) continue;
+          noteGroups.set(effect.note, group | effect.group);
         }
         effects.push(effect);
       }
@@ -3179,7 +3176,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const listedMask = getRungMask(
       mask,
       (index) =>
-        constructed.domains[index] === undefined || constructed.partialNotes[index] !== undefined,
+        constructed.domains[index] === undefined || (constructed.partialMask & (1 << index)) !== 0,
     );
     const takenCounts = assumed.map((notes) => notes.size);
     const effectStart = domainEffects.length;
@@ -3189,29 +3186,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isConstructing || !isSampling || unlistedMask === 0
         ? NOT_CONSTRUCTED
         : getConstruction(type, unlistedMask);
-    const partialNotes = (isConstructing ? constructed : retried).partialNotes;
-    const partialMask = getRungMask(unlistedMask, (index) => partialNotes[index] !== undefined);
+    const partialMask = unlistedMask & (constructed.partialMask | retried.partialMask);
     if (isConstructing && partialMask !== 0) dropAssumed(partialMask, takenCounts, effectStart);
-    for (let index = 0; index < RUNGS.length; index++) {
-      const note = partialNotes[index];
-      if (note !== undefined && partialMask & (1 << index)) addAssumed(1 << index, note, true);
-    }
-    return mapRungs(
-      mask,
-      [constructed.domains, constructed.partialNotes, expanded, retried.domains],
-      (index) => {
-        const built = constructed.domains[index];
-        const listed = expanded[index];
-        if (built === undefined) return retried.domains[index] ?? listed;
-        return constructed.partialNotes[index] === undefined || isUnlisted(listed)
-          ? built
-          : {
-              text: `(${built.text}) \\cup (${listed.text})`,
-              size: built.size + listed.size,
-              isTagged: true,
-            };
-      },
-    );
+    if (partialMask !== 0) addAssumed(partialMask, PARTIAL_NOTE);
+    return mapRungs(mask, [constructed.domains, expanded, retried.domains], (index) => {
+      const built = constructed.domains[index];
+      const listed = expanded[index];
+      if (built === undefined) return retried.domains[index] ?? listed;
+      return (constructed.partialMask & (1 << index)) === 0 || isUnlisted(listed)
+        ? built
+        : {
+            text: `(${built.text}) \\cup (${listed.text})`,
+            size: built.size + listed.size,
+            isTagged: true,
+          };
+    });
   };
   const isSampled = (type: ts.Type) =>
     (type.flags &
@@ -4593,9 +4582,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       parameters,
       domains: domains.map((domain) => domain[index]),
       assumed: [
-        ...new Set([...assumed[index].keys()].map((note) => writeBoundNames(resolveFields(note)))),
+        ...new Set(getAssumed(index).map((note) => writeBoundNames(resolveFields(note)))),
       ].toSorted((left, right) => Number(right.includes(" := ")) - Number(left.includes(" := "))),
-      isPartial: [...assumed[index].values()].includes(true),
+      isPartial: assumed[index].has(PARTIAL_NOTE),
       guarded,
     });
   };
@@ -4673,8 +4662,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const constructed = instanceParameters.get(variable.declared.name);
       const declaration = variable.declared.declaration;
       if (constructed === undefined || !isVariableDeclaration(declaration)) return [];
-      const variableNotes = assumed[RUNGS.indexOf(rung)];
-      variableNotes.clear();
+      assumed[RUNGS.indexOf(rung)].clear();
       const found = findDomain(getType(declaration), { node: declaration.type });
       return [
         [
@@ -4682,7 +4670,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           {
             ...constructed,
             domain: isInfinite(found) ? found : writeBoundNames(found),
-            taken: [...variableNotes.keys()].map(writeBoundNames),
+            taken: getAssumed(RUNGS.indexOf(rung)).map(writeBoundNames),
           },
         ] as const,
       ];
@@ -4952,10 +4940,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         init.push(`${variable.name} \\in ${constructed.domain}`);
       }
     } else if (isVariableDeclaration(declaration) && declaration.initializer === undefined) {
-      const variableNotes = assumed[RUNGS.indexOf(rung)];
-      variableNotes.clear();
+      assumed[RUNGS.indexOf(rung)].clear();
       const domain = findDomain(getType(declaration), { node: declaration.type });
-      const taken = [...variableNotes.keys()].map(writeBoundNames);
+      const taken = getAssumed(RUNGS.indexOf(rung)).map(writeBoundNames);
       if (isInfinite(domain)) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${getMessage(domain)}`,
