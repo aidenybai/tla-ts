@@ -303,8 +303,8 @@ export const checkWithClock = async (
               hostKeys,
               natives: {
                 ...natives,
-                getOverrides: (name, callReplaced, definitionNames) =>
-                  natives.getOverrides(name, callReplaced, definitionNames, {
+                getOverrides: (name, callReplaced, definitionNames, maxHeapObjects) =>
+                  natives.getOverrides(name, callReplaced, definitionNames, maxHeapObjects, {
                     answerHost,
                     keys: hostKeys,
                   }),
