@@ -13,7 +13,7 @@ args:
   - "9999"
 includes:
   - Queens.tla
-  - queens.tla
+  - Queens.tla
 ---*)
 ---- MODULE queens_4 ----
 EXTENDS Queens
