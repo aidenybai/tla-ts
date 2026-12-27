@@ -118,6 +118,9 @@ export const createTypedWorkers = (count: number): TypedWorkers | undefined => {
     },
     stop: () => {
       for (const worker of workers) void worker.worker.terminate();
+      workers.length = 0;
+      results.clear();
+      pending.fill(0);
     },
   };
 };

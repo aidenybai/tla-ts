@@ -17,6 +17,8 @@ Move == \\/ x < 60 /\\ x' = x + 1 /\\ UNCHANGED <<y, z>>
         \\/ x > y /\\ \\E e \\in 1..5: z' = z \\cup {e} /\\ UNCHANGED <<x, y>>
 Next == ${next}
 Inv == ${invariant}
+Climb == x < 60 /\\ x' = x + 1 /\\ UNCHANGED <<y, z>>
+Fair == Init /\\ [][Next]_<<x, y, z>> /\\ WF_<<x, y, z>>(Next) /\\ SF_<<x, y, z>>(Climb)
 ====`;
 
 const CASES: [string, string, string][] = [
@@ -25,6 +27,16 @@ const CASES: [string, string, string][] = [
   ["a deadlock", "~(x = 47 /\\ y = 40) /\\ Move", "TRUE"],
   ["an invariant that fails to evaluate", "Move", "x + y < 90 \\/ 1 \\div (95 - x - y) # 7"],
   ["a next state that fails to evaluate", "Move /\\ (x + y < 88 \\/ <<1>>[x + y] = 1)", "TRUE"],
+];
+
+const NEXT = "Move \\/ UNCHANGED <<x, y, z>>";
+
+const PROPERTIES: [string, string, string][] = [
+  ["a property that holds", NEXT, "(x = 7) ~> (x = 60)"],
+  ["a property that holds in every suffix", NEXT, "(<>[](x = 60)) /\\ [](x = 3 => <>(x > 20))"],
+  ["a broken property", NEXT, "(x = 7) ~> (z = {1})"],
+  ["a property of steps", NEXT, "[]<><<x' # x>>_x \\/ <>[](x = 60)"],
+  ["a property that fails to evaluate", NEXT, "[]<>(x + y < 50 \\/ 1 \\div (55 - x - y) # 7)"],
 ];
 
 const getProgram = (failure: string, invariant: string) =>
@@ -77,6 +89,18 @@ describe("a second thread for one worker", () => {
   it.each(CASES)("reports %s as one thread does", (_name, next, invariant) => {
     writeFileSync(join(DIRECTORY, "M.tla"), getSpec(next, invariant));
     writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
+    const expected = run(false);
+    const result = run(true);
+    expect(result.threads).toBe(expected.threads + 1);
+    expect(result.lines).toEqual(expected.lines);
+    expect(result.status).toBe(expected.status);
+    expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
+  });
+
+  it.each(PROPERTIES)("reports %s as one thread does", (_name, next, property) => {
+    const spec = getSpec(next, "TRUE").replace("====", `Property == ${property}\n====`);
+    writeFileSync(join(DIRECTORY, "M.tla"), spec.replaceAll("60", "35"));
+    writeFileSync(join(DIRECTORY, "M.cfg"), "SPECIFICATION Fair\nPROPERTY Property\n");
     const expected = run(false);
     const result = run(true);
     expect(result.threads).toBe(expected.threads + 1);

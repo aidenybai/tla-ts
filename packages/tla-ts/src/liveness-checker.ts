@@ -132,6 +132,8 @@ interface LiveGraph<State> extends PeriodicGraph {
 interface SearchGraph<State> {
   getFingerprint: (successor: LiveSuccessor<State>) => number;
   getLevel: (index: number) => number;
+  /** The state that `forEachActionSuccessors` expands, for a search that gives the graph less than the state. */
+  readState?: (index: number, state: State) => State;
   isChargedSame?: (left: State, right: State) => boolean;
   fingerprintView?: (state: State) => void;
   forEachActionSuccessors: (
@@ -481,6 +483,38 @@ export const getLiveAtoms = (solutions: Solution[]) => {
       collectAtoms(check, atoms);
   }
   return [...atoms];
+};
+
+const collectSuccessorAtoms = (expression: LiveExpression, atoms: Set<LiveAtom>) => {
+  switch (expression.kind) {
+    case "Boolean":
+    case "State":
+    case "Enabled":
+    case "Action":
+      return;
+    case "And":
+    case "Or":
+      for (const operand of expression.operands) collectSuccessorAtoms(operand, atoms);
+      return;
+    case "Next":
+      collectAtoms(expression.body, atoms);
+      return;
+    default:
+      collectSuccessorAtoms(expression.body, atoms);
+  }
+};
+
+/** The atoms that a check evaluates in the successors of a state, and not only in the state. */
+export const getSuccessorAtoms = (solutions: Solution[]) => {
+  const atoms = new Set<LiveAtom>();
+  for (const solution of solutions) {
+    for (const check of solution.stateChecks) collectSuccessorAtoms(check, atoms);
+    for (const check of solution.actionChecks) collectSuccessorAtoms(check, atoms);
+    for (const node of solution.tableau?.nodes ?? []) {
+      for (const predicate of node.statePredicates) collectAtoms(predicate, atoms);
+    }
+  }
+  return atoms;
 };
 
 export const getStepAtoms = (solutions: Solution[]) =>
@@ -1662,7 +1696,9 @@ export const createLiveGraph = <State>(
               tableau,
               {
                 index: successor.index,
-                state: successor.state,
+                state: search.readState
+                  ? search.readState(successor.index, successor.state)
+                  : successor.state,
                 level: getSuccessorLevel(source, successor.state),
               },
               target,

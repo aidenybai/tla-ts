@@ -159,6 +159,20 @@ export interface CompiledSpec {
   rules?: SpecRules;
 }
 
+/** The atoms of temporal properties by where they are evaluated, each with a bit of its own in the word for that place. */
+export interface LivePlan {
+  bindings: LiveBinding[];
+  stateAtoms: number[];
+  sourceAtoms: number[];
+  /** The atoms that the steps of a state decide, and not an evaluation of their own. */
+  takenAtoms: number[];
+  stepAtoms: number[];
+  /** The step atoms that `liveStep` evaluates together. */
+  sharedAtoms: number[];
+  /** For each action, the taken atoms that a step of it can make true. */
+  takers: { bit: number; change: number }[][];
+}
+
 export interface TypedWorkerProgram {
   code: SpecCode;
   rules: SpecRules | undefined;
@@ -168,6 +182,7 @@ export interface TypedWorkerProgram {
   isEncoded: boolean;
   isImaged: boolean;
   isDeadlockChecked: boolean;
+  live: LivePlan | undefined;
   maximumSetSize?: number;
 }
 
@@ -1844,6 +1859,46 @@ export type ReplaceSearch = (
   level: { value: number },
 ) => WorkerSearch;
 
+export const LIVE_HEAD_WORDS = 6;
+export const LIVE_STEP_WORDS = 6;
+export const UNCHANGED_LENGTH = -1;
+
+export const createLiveEvaluator = (compiled: CompiledSpec, plan: LivePlan) => {
+  const results = new Int8Array(plan.bindings.length);
+  const getBits = (atoms: number[], state: Plain[], next: Plain[]) => {
+    let bits = 0;
+    for (let bit = 0; bit < atoms.length; bit++) {
+      const binding = plan.bindings[atoms[bit]];
+      if (compiled.liveAtoms[binding.template](state, next, binding.bound)) bits |= 1 << bit;
+    }
+    return bits;
+  };
+  return {
+    getStateBits: (state: Plain[]) => getBits(plan.stateAtoms, state, state),
+    getSourceBits: (state: Plain[]) => getBits(plan.sourceAtoms, state, state),
+    getStepBits: (state: Plain[], next: Plain[]) => {
+      let bits = 0;
+      const shared = plan.sharedAtoms;
+      if (shared.length > 0) compiled.liveStep(state, next, results);
+      for (let bit = 0; bit < shared.length; bit++) {
+        if (results[shared[bit]] === 1) bits |= 1 << bit;
+      }
+      return plan.stepAtoms.length === 0
+        ? bits
+        : bits | (getBits(plan.stepAtoms, state, next) << shared.length);
+    },
+    getTakenBits: (state: Plain[], next: Plain[]) => {
+      let bits = 0;
+      const takers = plan.takers[compiled.taken[0]];
+      for (let position = 0; position < takers.length; position++) {
+        const taker = takers[position];
+        if (compiled.liveChanges[taker.change](state, next)) bits |= 1 << taker.bit;
+      }
+      return bits;
+    },
+  };
+};
+
 export const createChunkExpander = (worker: TypedWorkerProgram, replace: ReplaceSearch) => {
   const recPools: RecPool[] = [];
   const create = () => createExpand(worker, recPools, replace);
@@ -1993,7 +2048,60 @@ const createExpand = (
     rec[r + 2] = hash[1];
     records.size = r + 3;
   };
-  const stepEmit = fastWorkerEmit ?? emit;
+  const live = worker.live && createLiveEvaluator(compiled, worker.live);
+  const isTakingSteps = worker.live !== undefined && worker.live.takers.length > 0;
+  let takenBits = 0;
+  const pushLiveStep = (length: number, stepBits: number, stateBits: number, print: number) => {
+    if (records.size + LIVE_STEP_WORDS > records.data.length) growSharedWords(records);
+    const data = records.data;
+    const start = records.size;
+    data[start] = length;
+    data[start + 1] = hash[0];
+    data[start + 2] = hash[1];
+    data[start + 3] = stepBits;
+    data[start + 4] = stateBits;
+    data[start + 5] = print;
+    records.size = start + LIVE_STEP_WORDS;
+  };
+  const emitLive = (evaluator: ReturnType<typeof createLiveEvaluator>) => {
+    return (successor: Plain[], isUnchanged: boolean) => {
+      const parent = workerCtx.parent;
+      workerCtx.successors++;
+      if (isTakingSteps) takenBits |= evaluator.getTakenBits(parent, successor);
+      if (holdsActionProperties !== undefined && !holdsActionProperties(successor)) throw DEOPT;
+      if (hasModelConstraints && !isInModel(compiled, successor, parent)) {
+        if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
+        return;
+      }
+      if (isUnchanged) {
+        pushLiveStep(UNCHANGED_LENGTH, 0, 0, 0);
+        return;
+      }
+      const stepBits = evaluator.getStepBits(parent, successor);
+      hashState(compiled, worker.isEncoded, successor, scratch, hash);
+      if (isSent(hash[0], hash[1])) {
+        pushLiveStep(0, stepBits, 0, 0);
+        return;
+      }
+      if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
+      const stateBits = evaluator.getStateBits(successor);
+      fingerprint?.(successor);
+      compiled.encode(successor, scratch);
+      const start = scratch.start;
+      const length = scratch.size - start;
+      while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
+      const data = bytes.data;
+      const encoded = scratch.data;
+      const end = bytes.size;
+      for (let offset = 0; offset < length; offset++) data[end + offset] = encoded[start + offset];
+      bytes.size = end + length;
+      scratch.size = start;
+      pushLiveStep(length, stepBits, stateBits, words[0]);
+    };
+  };
+  const stepEmit = live === undefined ? (fastWorkerEmit ?? emit) : emitLive(live);
+  const headWords = live === undefined ? 4 : LIVE_HEAD_WORDS;
+  const stepWords = live === undefined ? 3 : LIVE_STEP_WORDS;
   const expand = (chunk: TypedChunk): TypedChunkResult => {
     records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
     records.size = 0;
@@ -2015,16 +2123,23 @@ const createExpand = (
           : undefined;
         compiled.composed[0] = 0;
         workerCtx.successors = 0;
-        if (records.size + 4 > records.data.length) growSharedWords(records);
+        if (records.size + headWords > records.data.length) growSharedWords(records);
         const head = records.size;
         records.data[head] = words[0];
         records.data[head + 1] = words[1];
-        records.size = head + 4;
-        if (fastWorkerNext !== undefined) fastWorkerNext(state);
+        records.size = head + headWords;
+        if (live !== undefined) {
+          takenBits = 0;
+          compiled.next(state, stepEmit);
+          const sourceBits = live.getSourceBits(state);
+          const stepBits = live.getStepBits(state, state);
+          records.data[head + 4] = (sourceBits << 16) | takenBits;
+          records.data[head + 5] = stepBits;
+        } else if (fastWorkerNext !== undefined) fastWorkerNext(state);
         else compiled.next(state, stepEmit);
         if (workerCtx.successors === 0 && worker.isDeadlockChecked) throw DEOPT;
         records.data[head + 2] = compiled.composed[0] + workerCtx.successors;
-        records.data[head + 3] = (records.size - head - 4) / 3;
+        records.data[head + 3] = (records.size - head - headWords) / stepWords;
       }
     } catch {
       isFailed = true;

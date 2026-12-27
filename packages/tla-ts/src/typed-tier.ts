@@ -55,12 +55,17 @@ import {
   type FingerprinterCode,
   type KeyPosition,
   type LiveBinding,
+  type LivePlan,
   type Plain,
   type StateTable,
   type TypedChunkResult,
   addZeroRunLength,
   type ZeroRuns,
   createChunkExpander,
+  createLiveEvaluator,
+  LIVE_HEAD_WORDS,
+  LIVE_STEP_WORDS,
+  UNCHANGED_LENGTH,
   type TypedChunk,
   type TypedWorkerProgram,
 } from "./typed-tier-runtime";
@@ -117,6 +122,7 @@ import {
   getLiveAtoms,
   getStepAtoms,
   getStepTakers,
+  getSuccessorAtoms,
   type Lasso,
   type LiveAtom,
   type LiveSuccessor,
@@ -12199,6 +12205,72 @@ const getCodeInputs = (
 
 const getTableCapacity = (mask: number) => (mask + 1) * TABLE_LOAD;
 
+const MAXIMUM_STEP_BITS = 32;
+const MAXIMUM_SOURCE_BITS = 16;
+
+const getLivePlan = (
+  solutions: Solution[],
+  atoms: LiveAtom[],
+  bindings: LiveBinding[],
+  sharedAtoms: number[],
+  takers: { position: number; change: number }[][],
+  isTakingSteps: boolean,
+): LivePlan | undefined => {
+  const successorAtoms = getSuccessorAtoms(solutions);
+  const stateAtoms: number[] = [];
+  const sourceAtoms: number[] = [];
+  const stepAtoms: number[] = [];
+  const takenAtoms: number[] = [];
+  const taken = new Set(isTakingSteps ? takers.flat().map((taker) => taker.position) : []);
+  for (let position = 0; position < atoms.length; position++) {
+    const atom = atoms[position];
+    if (atom.kind === "Action") {
+      if (successorAtoms.has(atom)) return undefined;
+      if (!sharedAtoms.includes(position)) stepAtoms.push(position);
+    } else if (atom.kind === "State" || successorAtoms.has(atom)) {
+      stateAtoms.push(position);
+    } else if (taken.has(position)) {
+      takenAtoms.push(position);
+    } else {
+      sourceAtoms.push(position);
+    }
+  }
+  if (
+    stateAtoms.length > MAXIMUM_STEP_BITS ||
+    stepAtoms.length + sharedAtoms.length > MAXIMUM_STEP_BITS ||
+    sourceAtoms.length > MAXIMUM_SOURCE_BITS ||
+    takenAtoms.length > MAXIMUM_SOURCE_BITS
+  ) {
+    return undefined;
+  }
+  return {
+    bindings,
+    stateAtoms,
+    sourceAtoms,
+    takenAtoms,
+    stepAtoms,
+    sharedAtoms,
+    takers: isTakingSteps
+      ? takers.map((action) =>
+          action.flatMap((taker) => {
+            const bit = takenAtoms.indexOf(taker.position);
+            return bit === -1 ? [] : [{ bit, change: taker.change }];
+          }),
+        )
+      : [],
+  };
+};
+
+/** What the live graph reads of the states that a second thread expands, by the index of a state. */
+interface LiveWords {
+  states: Words;
+  /** What holds in the step from the expanded state to each of its successors. */
+  steps: Int32Array;
+  source: number;
+  pages: Words;
+  starts: Words;
+}
+
 const growTable = (table: StateTable) => {
   const oldHashes = table.hashes;
   const oldIndices = table.indices;
@@ -12387,10 +12459,9 @@ export const runTypedSearch = (
   const lazyFunctions = environment.startupValues.flatMap((value) =>
     typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
   );
-  const workers =
-    check.liveness === undefined && (check.workers > 1 || isSecondThreadUsed())
-      ? createTypedWorkers(check.workers)
-      : undefined;
+  const workers = (check.workers > 1 ? check.liveness === undefined : isSecondThreadUsed())
+    ? createTypedWorkers(check.workers)
+    : undefined;
   try {
     const result = runPasses(environment, (plains) =>
       search(environment, check, plains, workers, lazyFunctions),
@@ -12550,6 +12621,7 @@ const search = (
   const stepTakers = actions.map((action) =>
     (enabledTakers.get(action) ?? []).map((taker) => ({
       position: taker.position,
+      change: atoms.indexOf(taker.atom),
       changes: compiled.liveChanges[atoms.indexOf(taker.atom)],
     })),
   );
@@ -12580,7 +12652,23 @@ const search = (
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
   const isMainExpanding = check.workers === 1;
-  const workers = isMainExpanding && compiled.rules === undefined ? undefined : startedWorkers;
+  const livePlan =
+    check.liveness && startedWorkers && isEncoded
+      ? getLivePlan(
+          check.liveness,
+          atoms,
+          compiled.liveBindings,
+          stepPositions,
+          stepTakers.map((action) =>
+            action.map((taker) => ({ position: taker.position, change: taker.change })),
+          ),
+          isTakingSteps,
+        )
+      : undefined;
+  const workers =
+    (isMainExpanding && compiled.rules === undefined) || (check.liveness && livePlan === undefined)
+      ? undefined
+      : startedWorkers;
   const isSharedHashes = workers !== undefined && typeof SharedArrayBuffer === "function";
   const initialSharedHashes = isSharedHashes
     ? new Int32Array(new SharedArrayBuffer((INITIAL_TABLE_MASK + 1) * 8))
@@ -12660,6 +12748,12 @@ const search = (
   let pool = isFingerprinted && workerFingerprinter === undefined ? undefined : workers;
   let workerProgram: TypedWorkerProgram | undefined;
   let isFingerprintedOnRead = false;
+  let isPageKept = pool !== undefined && livePlan !== undefined;
+  const releasePage = (page: number) => {
+    if (isPageKept) return;
+    keys.spares.push(keys.pages[page]);
+    keys.pages[page] = EMPTY_PAGE;
+  };
   const addFingerprints = (start: number, end: number) => {
     reader.position = start;
     while (reader.position < end) addFingerprint(compiled.decode(reader));
@@ -12687,8 +12781,7 @@ const search = (
   const readState = () => {
     if (reader.position === keys.ends[reader.page]) {
       if (isFingerprinted && !isFingerprintedOnRead) addFingerprints(0, reader.position);
-      keys.spares.push(keys.pages[reader.page]);
-      keys.pages[reader.page] = EMPTY_PAGE;
+      releasePage(reader.page);
       reader.page++;
       reader.data = keys.pages[reader.page];
       reader.position = 0;
@@ -12755,19 +12848,63 @@ const search = (
     }
     return path;
   };
+  let liveWords: LiveWords | undefined;
+  const livePlaces = atoms.map((_atom, position) => {
+    if (livePlan === undefined) return { words: "state", bit: 0 };
+    const state = livePlan.stateAtoms.indexOf(position);
+    if (state !== -1) return { words: "state", bit: state };
+    const source = livePlan.sourceAtoms.indexOf(position);
+    if (source !== -1) return { words: "source", bit: source + MAXIMUM_SOURCE_BITS };
+    const taken = livePlan.takenAtoms.indexOf(position);
+    if (taken !== -1) return { words: "source", bit: taken };
+    const shared = livePlan.sharedAtoms.indexOf(position);
+    return {
+      words: "step",
+      bit:
+        shared === -1 ? livePlan.sharedAtoms.length + livePlan.stepAtoms.indexOf(position) : shared,
+    };
+  });
+  const isLiveBitSet = (words: LiveWords, position: number, index: number) => {
+    const place = livePlaces[position];
+    const word =
+      place.words === "step"
+        ? words.steps[index]
+        : place.words === "state"
+          ? words.states.data[index]
+          : words.source;
+    return ((word >>> place.bit) & 1) === 1;
+  };
+  const readKeptState = (index: number) => {
+    if (liveWords === undefined) throw DEOPT;
+    return compiled.decode({
+      data: keys.pages[liveWords.pages.data[index]],
+      position: liveWords.starts.data[index],
+    });
+  };
   const live =
     check.liveness &&
-    createLiveGraph<Plain[]>(
+    createLiveGraph<Plain[] | number>(
       check.liveness,
       {
         holds: (position, state, next) => {
+          if (typeof next === "number") {
+            return liveWords !== undefined && isLiveBitSet(liveWords, position, next);
+          }
+          if (typeof state === "number") throw DEOPT;
           if (isTaken && state === expanding.state && takers[position].length > 0) {
             return enabled[position] === 1;
           }
           const binding = compiled.liveBindings[position];
           return compiled.liveAtoms[binding.template](state, next, binding.bound);
         },
-        holdsStep: stepPositions.length > 0 ? compiled.liveStep : undefined,
+        holdsStep:
+          stepPositions.length > 0
+            ? (state, next, results) => {
+                if (typeof state !== "number" && typeof next !== "number") {
+                  compiled.liveStep(state, next, results);
+                }
+              }
+            : undefined,
         isShared: true,
         isLevelRead: false,
         isIndexExact: !isImaged && check.view === undefined,
@@ -12777,9 +12914,11 @@ const search = (
       {
         getFingerprint: (successor) => liveFingerprints.data[successor.index],
         getLevel: (index) => getDepth(index),
+        readState: (index, state) => (typeof state === "number" ? readKeptState(index) : state),
         forEachActionSuccessors: (source, onSuccessors) => {
           const state = source.state;
-          const successors: LiveSuccessor<Plain[]>[] = [];
+          if (typeof state === "number") throw DEOPT;
+          const successors: LiveSuccessor<Plain[] | number>[] = [];
           program.level.value = source.level + 1;
           compiled.next(state, (successor) => {
             if (!isInModel(compiled, successor, state)) return;
@@ -12845,7 +12984,7 @@ const search = (
     return low + 1;
   };
   const expansion = { successors: 0, newStates: 0 };
-  const liveSuccessors: LiveSuccessor<Plain[]>[] = [];
+  const liveSuccessors: LiveSuccessor<Plain[] | number>[] = [];
   let isSuccessorSeen = false;
   const onSuccessor = (successor: Plain[], isUnchanged: boolean) => {
     if (isTakingSteps) {
@@ -12999,6 +13138,58 @@ const search = (
       }
     },
   });
+  const readLiveWords = (plan: LivePlan): LiveWords => {
+    const evaluator = createLiveEvaluator(compiled, plan);
+    const words: LiveWords = {
+      states: { data: new Int32Array(1 << 12), size: 0 },
+      steps: new Int32Array(1 << 12),
+      source: 0,
+      pages: { data: new Int32Array(1 << 12), size: 0 },
+      starts: { data: new Int32Array(1 << 12), size: 0 },
+    };
+    const cursor = { data: keys.pages[0], position: 0 };
+    for (let index = 0, page = 0; index < statistics.distinct; index++) {
+      if (cursor.position === keys.ends[page]) {
+        page++;
+        cursor.data = keys.pages[page];
+        cursor.position = 0;
+      }
+      pushWord(words.pages, page);
+      pushWord(words.starts, cursor.position);
+      pushWord(words.states, evaluator.getStateBits(compiled.decode(cursor)));
+    }
+    return words;
+  };
+  const addLiveState = (
+    words: LiveWords,
+    graph: NonNullable<typeof live>,
+    index: number,
+    records: Int32Array,
+    start: number,
+    count: number,
+  ) => {
+    if (words.steps.length < statistics.distinct) {
+      words.steps = new Int32Array(2 * Math.max(words.steps.length, statistics.distinct));
+    }
+    const steps = words.steps;
+    words.source = records[start + 4];
+    steps[index] = records[start + 5];
+    liveSuccessors.length = 0;
+    for (let step = 0, record = start + LIVE_HEAD_WORDS; step < count; step++) {
+      const isUnchanged = records[record] === UNCHANGED_LENGTH;
+      let target = index;
+      if (!isUnchanged) {
+        keyHash[0] = records[record + 1];
+        keyHash[1] = records[record + 2];
+        target = findState(false);
+        if (target === -1) throw DEOPT;
+        steps[target] = records[record + 3];
+      }
+      liveSuccessors.push({ index: target, state: target });
+      record += LIVE_STEP_WORDS;
+    }
+    if (graph.addState(index, index, liveSuccessors)) throw DEOPT;
+  };
   const searchInWorkers = (
     first: number,
     active: TypedWorkers,
@@ -13108,6 +13299,9 @@ const search = (
     };
     const lead = isImaged ? 1 : FINGERPRINT_LEAD;
     let merged = first;
+    const words = liveWords;
+    const headWords = words === undefined ? 4 : LIVE_HEAD_WORDS;
+    const stepWords = words === undefined ? 3 : LIVE_STEP_WORDS;
     const getMergedPage = () =>
       merged < statistics.distinct ? pageIndexes.data[merged - base] : keys.pages.length - 1;
     const getMergedEnd = () =>
@@ -13153,12 +13347,16 @@ const search = (
         else if (isFingerprintedOnRead) addFingerprint(compiled.decode(merging));
         statistics.generated += records[record + 2];
         const sentStates = records[record + 3];
-        record += 4;
+        const head = record;
+        record += headWords;
         let newStates = 0;
         for (let sent = 0; sent < sentStates; sent++) {
-          const length = records[record++] | 0;
-          const low = records[record++] | 0;
-          const high = records[record++] | 0;
+          const length = records[record] | 0;
+          const low = records[record + 1] | 0;
+          const high = records[record + 2] | 0;
+          const step = record;
+          record += stepWords;
+          if (words !== undefined && length <= 0) continue;
           let isNew = false;
           if ((low | high) === 0) {
             if (table.zeroIndex === -1) {
@@ -13179,6 +13377,7 @@ const search = (
               if ((storedLow | storedHigh) === 0) {
                 hashes[slotBase] = low;
                 hashes[slotBase + 1] = high;
+                if (table.indices) table.indices[slotBase >> 1] = statistics.distinct;
                 if (++statistics.distinct > table.capacity) {
                   growTable(table);
                   hashes = table.hashes;
@@ -13202,6 +13401,12 @@ const search = (
             }
             pushWord(starts, keys.size);
             pushWord(pageIndexes, keys.pages.length - 1);
+            if (words !== undefined) {
+              pushWord(words.starts, keys.size);
+              pushWord(words.pages, keys.pages.length - 1);
+              pushWord(words.states, records[step + 4]);
+              pushWord(liveFingerprints, records[step + 5]);
+            }
             keys.size += length;
             newStates++;
             if (level.depth >= statistics.depth) statistics.depth = level.depth + 1;
@@ -13210,6 +13415,9 @@ const search = (
             }
           }
           byte += length;
+        }
+        if (live && words !== undefined) {
+          addLiveState(words, live, index, records, head, sentStates);
         }
         outDegrees[newStates < OUT_DEGREE_BUCKETS ? newStates : OUT_DEGREE_BUCKETS - 1]++;
         if (isPathKept) pushFinds(finds, newStates);
@@ -13233,10 +13441,7 @@ const search = (
       }
       const mergedPage = getMergedPage();
       if (recycled < mergedPage && isFingerprinted && !isFingerprintedOnRead) fingerprintMerged();
-      for (; recycled < mergedPage; recycled++) {
-        keys.spares.push(keys.pages[recycled]);
-        keys.pages[recycled] = EMPTY_PAGE;
-      }
+      for (; recycled < mergedPage; recycled++) releasePage(recycled);
     }
     active.stop();
     reader.page = recycled;
@@ -13262,6 +13467,7 @@ const search = (
         isEncoded,
         isImaged,
         isDeadlockChecked: check.isDeadlockChecked,
+        live: livePlan,
         maximumSetSize: getMaximumSetSize(),
       };
       active.load(workerProgram);
@@ -13275,6 +13481,10 @@ const search = (
       : undefined;
     mainExpander?.loadRecords(recPools);
     pool = undefined;
+    if (livePlan !== undefined) {
+      liveWords = readLiveWords(livePlan);
+      isPageKept = check.liveness?.some((solution) => solution.tableau !== undefined) === true;
+    }
     return searchInWorkers(index + 1, active, mainExpander) - 1;
   };
   if (useFastSuccessor) {
