@@ -176,6 +176,7 @@ export interface TypedChunk {
   first: number;
   count: number;
   depth: number;
+  isFingerprinted: boolean;
   bytes: Uint8Array<SharedArrayBuffer>;
   coordHashes?: Int32Array<SharedArrayBuffer>;
   coordMask?: number;
@@ -186,6 +187,7 @@ export interface TypedChunk {
 export interface TypedChunkResult {
   first: number;
   isFailed: boolean;
+  isFingerprinted: boolean;
   records: Int32Array<SharedArrayBuffer>;
   bytes: Uint8Array<SharedArrayBuffer>;
   inputBytes: Uint8Array<SharedArrayBuffer>;
@@ -2004,7 +2006,8 @@ const createExpand = (
     try {
       for (let offset = 0; offset < chunk.count; offset++) {
         const state = compiled.decode(cursor);
-        if (fingerprint) fingerprint(worker.isImaged ? compiled.represent(state) : state);
+        if (fingerprint && chunk.isFingerprinted)
+          fingerprint(worker.isImaged ? compiled.represent(state) : state);
         level.value = chunk.depth + 1;
         workerCtx.parent = state;
         holdsActionProperties = hasActionProperties
@@ -2029,6 +2032,7 @@ const createExpand = (
     return {
       first: chunk.first,
       isFailed,
+      isFingerprinted: chunk.isFingerprinted,
       records: records.data,
       bytes: bytes.data,
       inputBytes: chunk.bytes,

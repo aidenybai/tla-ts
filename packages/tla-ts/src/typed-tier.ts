@@ -13001,10 +13001,6 @@ const search = (
     active: TypedWorkers,
     mainExpander: ReturnType<typeof createChunkExpander> | undefined,
   ) => {
-    if (isFingerprinted && !isFingerprintedOnRead) {
-      addFingerprints(0, reader.position);
-      isFingerprintedOnRead = true;
-    }
     const starts: Words = { data: new Int32Array(1 << 12), size: 0 };
     const pageIndexes: Words = { data: new Int32Array(1 << 12), size: 0 };
     const cursor = { data: reader.data, position: reader.position };
@@ -13077,6 +13073,7 @@ const search = (
         first: dispatched,
         count: end - dispatched,
         depth: startDepth + dispatchLevel,
+        isFingerprinted: isFingerprintedOnRead,
         bytes: inputBytes,
         coordHashes: table.sharedHashes,
         coordMask: table.mask,
@@ -13107,7 +13104,26 @@ const search = (
       return true;
     };
     let merged = first;
+    const getMergedPage = () =>
+      merged < statistics.distinct ? pageIndexes.data[merged - base] : keys.pages.length - 1;
+    const getMergedEnd = () =>
+      merged < statistics.distinct ? starts.data[merged - base] : keys.size;
+    const fingerprintMerged = () => {
+      const mergedPage = getMergedPage();
+      for (let page = recycled; page <= mergedPage; page++) {
+        reader.data = keys.pages[page];
+        addFingerprints(0, page === mergedPage ? getMergedEnd() : keys.ends[page]);
+      }
+      isFingerprintedOnRead = true;
+    };
     while (merged < statistics.distinct) {
+      if (
+        isFingerprinted &&
+        !isFingerprintedOnRead &&
+        isActualProbabilityShown(statistics.distinct, statistics.generated)
+      ) {
+        fingerprintMerged();
+      }
       dispatch(merged === dispatched);
       const chunkEnd = chunks.get(merged);
       if (chunkEnd === undefined) break;
@@ -13120,6 +13136,7 @@ const search = (
       let hashes = table.hashes;
       let mask = table.mask;
       let mask2 = (mask << 1) | 1;
+      const merging = { data: result.inputBytes, position: 0 };
       let record = 0;
       let byte = 0;
       for (let index = merged; index < chunkEnd; index++) {
@@ -13128,7 +13145,8 @@ const search = (
           level.depth++;
           level.end = statistics.distinct;
         }
-        if (workerFingerprinter) addFingerprintWords(records[record], records[record + 1]);
+        if (result.isFingerprinted) addFingerprintWords(records[record], records[record + 1]);
+        else if (isFingerprintedOnRead) addFingerprint(compiled.decode(merging));
         statistics.generated += records[record + 2];
         const sentStates = records[record + 3];
         record += 4;
@@ -13209,8 +13227,8 @@ const search = (
         pageIndexes.size -= merged - base;
         base = merged;
       }
-      const mergedPage =
-        merged < statistics.distinct ? pageIndexes.data[merged - base] : keys.pages.length - 1;
+      const mergedPage = getMergedPage();
+      if (recycled < mergedPage && isFingerprinted && !isFingerprintedOnRead) fingerprintMerged();
       for (; recycled < mergedPage; recycled++) {
         keys.spares.push(keys.pages[recycled]);
         keys.pages[recycled] = EMPTY_PAGE;
@@ -13219,7 +13237,7 @@ const search = (
     active.stop();
     reader.page = recycled;
     reader.data = keys.pages[recycled];
-    reader.position = merged < statistics.distinct ? starts.data[merged - base] : keys.size;
+    reader.position = getMergedEnd();
     return merged;
   };
   const expandInWorkers = (index: number, active: TypedWorkers) => {
