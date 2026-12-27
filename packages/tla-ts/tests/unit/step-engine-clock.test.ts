@@ -68,13 +68,26 @@ export const run = () => {
   });
 });
 
-describe("subtracts times the host's clock gives natively", () => {
+it("joins a Date and a number natively as Node does", async () => {
+  const native = await checkBothEngines(`let text = "";
+export const run = () => {
+  text = new Date(5) + 1;
+};
+export const holds = () => text === "" || text === ${JSON.stringify(`${new Date(5).toString()}1`)};
+`);
+  expect(native.status).toBe("success");
+});
+
+describe("adds and subtracts times the host's clock gives natively", () => {
   it.each([
     "now - last > 100",
     "1000 - now < 0",
     "last - 5 - now > -20",
     "now - now === 0",
     "now - 9007199254740991 < 0",
+    "now + 100 < last",
+    "last + (now - last) >= 5",
+    "-0 + now > -5",
   ])("gives what JS.tla gives in %s", async (comparison) => {
     const native = await checkBothEngines(getComparison("Date.now()", comparison));
     expect(native.status).toBe("success");
@@ -87,8 +100,14 @@ describe("subtracts times the host's clock gives natively", () => {
     ["now - undefined", undefined],
     ["now - null", undefined],
     ["performance.now() - performance.now()", undefined],
-  ])("leaves %s to JS.tla", async (difference, message) => {
-    const native = await checkBothEngines(getComparison("Date.now()", `${difference} > 100`));
+    ["now + 0.5", "can't read the host's clock"],
+    ["now + now", "can't read the host's clock"],
+    ["now + ''", "can't read the host's clock"],
+    ["new Date(now) + 5", "can't read the host's clock"],
+    ["new Date(5) + now", "can't read the host's clock"],
+    ["now + undefined", undefined],
+  ])("leaves %s to JS.tla", async (sum, message) => {
+    const native = await checkBothEngines(getComparison("Date.now()", `Number(${sum}) > 100`));
     if (message === undefined) expect(native.status).toBe("success");
     else expect(native.message).toContain(message);
     expect(getClockCrossings(native)).toContain("BinaryRightThen@ESRuntime");

@@ -96,6 +96,7 @@ import {
   type Slot,
 } from "./native-code";
 import {
+  addClockTimes,
   CLOCK_RANGE_C,
   CLOCK_TOP_C,
   CLOCK_ZERO_NATIVE,
@@ -107,7 +108,6 @@ import {
   FIELD_BOUNDS,
   FIELD_CLOCK,
   isClockTimeLess,
-  subtractClockTimes,
 } from "./native-clock";
 import {
   acquireEnvBindingMap,
@@ -3859,9 +3859,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (isBigInt(left) && isBigInt(right)) {
       return applyBigInt(getBigInt(left), operator, getBigInt(right));
     }
-    if (operator === "-") {
-      const difference = subtractClockTimes(left, right);
-      if (difference !== undefined) return difference;
+    if (operator === "+" || operator === "-") {
+      const time = addClockTimes(left, operator, right);
+      if (time !== undefined) return time;
     }
     return NONE;
   };
