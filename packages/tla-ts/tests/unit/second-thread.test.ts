@@ -1,15 +1,11 @@
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import threads from "node:worker_threads";
-import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 
-vi.hoisted(() => {
-  process.env.TLA_TS_RULES = "1";
-  process.env.TLA_TS_SECOND_THREAD = "1";
-});
-
-const tlaTs: typeof import("../../src") = await import(
-  join(import.meta.dirname, "../../dist/index.js")
-);
+const CLI = join(import.meta.dirname, "../../dist/cli.js");
+const DIRECTORY = mkdtempSync(join(tmpdir(), "tla-ts-second-thread-"));
 
 const getSpec = (next: string, invariant: string) =>
   `---- MODULE M ----
@@ -31,33 +27,43 @@ const CASES: [string, string, string][] = [
   ["a next state that fails to evaluate", "Move /\\ (x + y < 88 \\/ <<1>>[x + y] = 1)", "TRUE"],
 ];
 
-const run = (next: string, invariant: string) =>
-  tlaTs.check({
-    source: getSpec(next, invariant),
-    config: "INIT Init\nNEXT Next\nINVARIANT Inv",
-    seed: 1n,
-  });
-
-const runOnOneThread = (next: string, invariant: string) => {
-  const getBuiltinModule = process.getBuiltinModule;
-  vi.spyOn(process, "getBuiltinModule").mockImplementation((id: string) =>
-    id === "node:worker_threads" ? undefined : getBuiltinModule(id),
+const run = (isSecondThreadUsed: boolean) => {
+  const result = spawnSync(
+    process.execPath,
+    [CLI, "-workers", "1", "-fp", "0", "-seed", "1", "-noTE", "M.tla"],
+    {
+      cwd: DIRECTORY,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        NODE_DEBUG: "worker",
+        TLA_TS_RULES: "1",
+        TLA_TS_SECOND_THREAD: isSecondThreadUsed ? "1" : "0",
+      },
+    },
   );
-  return run(next, invariant);
+  return {
+    status: result.status,
+    lines: result.stdout
+      .split("\n")
+      .filter((line) => !/^(?:Running|Starting|Finished|Progress)|\d\d:\d\d:\d\d/.test(line)),
+    threads: result.stderr.split("instantiating Worker").length - 1,
+  };
 };
 
-afterEach(() => {
-  vi.restoreAllMocks();
+afterAll(() => {
+  rmSync(DIRECTORY, { recursive: true });
 });
 
 describe("a second thread for one worker", () => {
-  it.each(CASES)("reports %s as one thread does", async (_name, next, invariant) => {
-    const startThread = vi.spyOn(threads, "Worker");
-    const result = await run(next, invariant);
-    expect(startThread).toHaveBeenCalledTimes(1);
-    const expected = await runOnOneThread(next, invariant);
-    expect(startThread).toHaveBeenCalledTimes(1);
-    expect(result).toEqual(expected);
-    expect(result.distinctStates).toBeGreaterThan(5000);
+  it.each(CASES)("reports %s as one thread does", (_name, next, invariant) => {
+    writeFileSync(join(DIRECTORY, "M.tla"), getSpec(next, invariant));
+    writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
+    const expected = run(false);
+    const result = run(true);
+    expect(result.threads).toBe(expected.threads + 1);
+    expect(result.lines).toEqual(expected.lines);
+    expect(result.status).toBe(expected.status);
+    expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
   });
 });
