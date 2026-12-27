@@ -1,10 +1,16 @@
 import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../../compile";
-import { TlaTypeScriptError } from "../../errors";
+import { TlaTypeScriptError, TlaUnsettledCheckError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { createNames } from "../names";
 import { getModuleName, type ProofSpec } from "../proof";
-import { getDomain, isBooleanType, isNumberType, isStringType } from "../proof-domains";
+import {
+  getDomain,
+  isBooleanType,
+  isMaybeBooleanType,
+  isNumberType,
+  isStringType,
+} from "../proof-domains";
 import { mentions } from "../proof-loops";
 import {
   formatCall,
@@ -27,6 +33,8 @@ import {
   type Value,
 } from "../proof-values";
 import { createProgram, getProgramLibrary } from "../program";
+import { getValueSymbol } from "../proof-translate";
+import { isSearchLimit } from "../spec/tags";
 import { isTlaString } from "../spec/units";
 import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
@@ -103,6 +111,7 @@ interface ProgramFunction {
   value: JsObject;
   parameters: (Parameter & { type: ts.Type })[];
   isBoolean: boolean;
+  isMaybeBoolean: boolean;
 }
 
 interface Link {
@@ -303,7 +312,12 @@ const readFunctions = (
   getParameterDomain: (type: ts.Type, node: ts.Node) => string,
 ): ProgramFunction[] => {
   const module = checker.getSymbolAtLocation(entry);
-  const symbols = module === undefined ? [] : checker.getExportsOfModule(module);
+  const symbols = (module === undefined ? [] : checker.getExportsOfModule(module)).filter(
+    (symbol) => {
+      const declaration = getValueSymbol(checker, symbol)?.declarations?.[0];
+      return declaration === undefined || !isSearchLimit(declaration);
+    },
+  );
   const names = new Map(
     symbols.flatMap((symbol): [string, string][] =>
       exports.has(symbol.name) ? [[symbol.name, getFresh(symbol.name)]] : [],
@@ -342,13 +356,15 @@ const readFunctions = (
         type,
       };
     });
+    const returnType = signatures[0].getReturnType();
     return [
       {
         name,
         node,
         value,
         parameters,
-        isBoolean: isBooleanType(signatures[0].getReturnType()),
+        isBoolean: isBooleanType(returnType),
+        isMaybeBoolean: parameters.length === 0 && isMaybeBooleanType(returnType),
       },
     ];
   });
@@ -931,6 +947,17 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         text: `${formatCall(invariant)} ==\n  ${body}`,
       });
       continue;
+    }
+    if (!isWriting && programFunction.isMaybeBoolean) {
+      const returned = joinPaths(paths, (outcome) =>
+        outcome?.result === false ||
+        (outcome?.result instanceof Symbolic && outcome.result.type === "boolean")
+          ? getBoolean(outcome.result)
+          : TRUE,
+      );
+      if (returned.text !== TRUE.text) {
+        throw new TlaUnsettledCheckError(programFunction.name, programFunction.node);
+      }
     }
     if (!isWriting && !isThrowing) continue;
     const isThrown = joinPaths(paths, (outcome) => (outcome === undefined ? TRUE : FALSE));
