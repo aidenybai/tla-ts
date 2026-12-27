@@ -4576,6 +4576,98 @@ log.push("promise");`,
   });
 });
 
+describe("answers which names a module of Node has", () => {
+  const MODULES = [
+    "child_process",
+    "dns",
+    "dns/promises",
+    "fs",
+    "fs/promises",
+    "http",
+    "https",
+    "net",
+    "os",
+    "perf_hooks",
+    "tty",
+    "url",
+    "v8",
+    "worker_threads",
+  ];
+  const getFiles = (missing: string) => ({
+    "package.json": '{ "type": "module" }',
+    "main.js": getMain(
+      `${MODULES.map((name, index) => `import module${index} from "node:${name}";`).join("\n")}
+const log = [];
+for (const module of [${MODULES.map((_name, index) => `module${index}`).join(", ")}])
+  log.push([
+    "default" in module, "__esModule" in module, module.missing, module.__esModule, Symbol.toStringTag in module,
+    "toString" in module, "constructor" in module, "__proto__" in module, "hasOwnProperty" in module,
+    module.toString === Object.prototype.toString, module.constructor === Object, module.__proto__ === Object.prototype,
+    module.hasOwnProperty === Object.prototype.hasOwnProperty, String(module), module.valueOf() === module,
+  ].map(String).join());
+log.push("request" in module5, "isMainThread" in module13, new Set(log).size);`,
+      `${`${missing},undefined,undefined,false,${"true,".repeat(8)}[object Object],true,`.repeat(MODULES.length)}true,true,1`,
+    ),
+  });
+
+  it("agrees with Node", async () => {
+    const result = await checkEntry(getFiles("false,false"), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects a name that no module has", async () => {
+    const result = await checkEntry(getFiles("true,false"), "main.js");
+    expect(result.node).toBe(1);
+    expect(result.message).toContain(THREW);
+  });
+
+  it.each([
+    [
+      "Rollup",
+      "(module) => (module && typeof module === 'object' && 'default' in module ? module.default : module)",
+    ],
+    [
+      "TypeScript",
+      "(module) => (module && module.__esModule ? module : { default: module }).default",
+    ],
+    ["Babel", "(module) => (module && module.__esModule ? module : { default: module }).default"],
+  ])("loads http with the code that %s writes for an import", async (_name, helper) => {
+    const files = {
+      "lib.cjs": `const load = ${helper};\nexports.http = load(require("http"));\n`,
+      "main.js": getMain(
+        `import http from "node:http";\nimport { http as loaded } from "./lib.cjs";\nconst log = [loaded === http];`,
+        "true",
+      ),
+      "package.json": '{ "type": "module" }',
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each([
+    ["a read of a name that depends on the thread", "worker_threads", "module.isMainThread"],
+    ["a write", "http", "module.request = () => {}"],
+    ["a write of a missing name", "http", "module.missing = 1"],
+    ["delete", "http", "delete module.request"],
+    ["Object.keys", "http", "Object.keys(module)"],
+    ["a descriptor", "http", "Object.getOwnPropertyDescriptor(module, 'request')"],
+    ["hasOwnProperty", "http", "module.hasOwnProperty('request')"],
+    ["Object.freeze", "http", "Object.freeze(module)"],
+    ["Object.setPrototypeOf", "http", "Object.setPrototypeOf(module, null)"],
+    ...["toString", "constructor", "__proto__", "missing"].flatMap((name) => [
+      [`a read of ${name} of a module with hidden names`, "module", `module.${name}`],
+      [`${name} in a module with hidden names`, "module", `"${name}" in module`],
+    ]),
+  ])("stops at %s", async (_name, name, use) => {
+    const result = await checkModules({
+      "main.js": `import module from "node:${name}";\n${use};`,
+    });
+    expect(result.message).toContain(
+      `tla-ts can't run Node's ${name}, which reads or changes the host`,
+    );
+  });
+});
+
 describe("reads the prototype of Node's http.ServerResponse", () => {
   const PROTOTYPE = "http.ServerResponse.prototype";
 
