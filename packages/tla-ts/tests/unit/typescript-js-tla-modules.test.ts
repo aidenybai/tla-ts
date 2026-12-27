@@ -4769,6 +4769,58 @@ const log = [copied.default === fs, copied.readFile === fs.readFile, Object.keys
   });
 });
 
+describe("reads the stream method of Blob's prototype", () => {
+  it("runs fetch-blob's test for a Blob without stream", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "polyfill.cjs": `const { Blob } = require("buffer");
+exports.isMissing = Blob && !Blob.prototype.stream;
+if (exports.isMissing) Blob.prototype.stream = function stream() {};
+`,
+      "main.js": getMain(
+        `import { isMissing } from "./polyfill.cjs";
+const { stream } = Blob.prototype;
+const log = [isMissing, typeof stream, stream.name, stream.length, stream === Blob.prototype.stream];
+log.push(Object.create(Blob.prototype) instanceof Blob, {} instanceof Blob);`,
+        "false,function,stream,0,true,true,false",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("reads stream of node:buffer's Blob after a program replaces the global", async () => {
+    const files = {
+      "main.js": getMain(
+        `const { Blob: saved } = globalThis;
+globalThis.Blob = class {};
+const { Blob: found } = require("node:buffer");
+const log = [found === saved, typeof found.prototype.stream, typeof Blob.prototype.stream];`,
+        "true,function,undefined",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each([
+    ["a call", "Blob.prototype.stream();", "Blob.prototype.stream"],
+    ["a read of a function's method", "stream.call;", "Blob.prototype.stream"],
+    ["a write", "Blob.prototype.stream = () => {};", "Blob"],
+    ["in", '"stream" in Blob.prototype;', "Blob"],
+    ["an accessor", "Blob.prototype.size;", "Blob"],
+    ["a missing name", "Blob.prototype.missing;", "Blob"],
+    ["a new Blob", "new Blob([]);", "Blob"],
+  ])("stops at %s", async (_name, use, stop) => {
+    const result = await checkModules({
+      "main.js": `const { stream } = Blob.prototype;\n${use}`,
+    });
+    expect(result.message).toContain(
+      `tla-ts can't run the host's ${stop}, which JS.tla leaves out`,
+    );
+  });
+});
+
 describe("shares the global object's classes with Node's modules", () => {
   it.each([
     ["buffer", "Blob,File,atob,btoa"],
