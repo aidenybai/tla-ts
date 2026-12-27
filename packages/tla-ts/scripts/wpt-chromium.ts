@@ -17,6 +17,7 @@ import {
 import {
   getObservedId,
   getObservedMarkup,
+  MODEL_FONT_RULE,
   type Observation,
   type ObservedReport,
 } from "./web-observer";
@@ -135,7 +136,36 @@ const isExplained = (id: string, difference: Difference) =>
       one.browser === difference.browser,
   );
 
-const compareObservations = (model: Observation, browser: Observation): Difference[] => {
+const compareLogs = (id: string, model: readonly string[], browser: readonly string[]) => {
+  const isExtra = (own: string, other: string) =>
+    isExplained(id, { kind: "log", at: "", model: own, browser: other });
+  let modelIndex = 0;
+  let browserIndex = 0;
+  while (modelIndex < model.length || browserIndex < browser.length) {
+    const own = model[modelIndex] ?? "nothing";
+    const other = browser[browserIndex] ?? "nothing";
+    const isSame = isSameText(own, other);
+    const isModelExtra = !isSame && isExtra(own, "nothing");
+    const isBrowserExtra = !isSame && !isModelExtra && isExtra("nothing", other);
+    if (!isSame && !isModelExtra && !isBrowserExtra) {
+      return {
+        kind: "log" as const,
+        at: `entry ${modelIndex} after ${model[modelIndex - 1] ?? "the start"}`,
+        model: own,
+        browser: other,
+      };
+    }
+    if (!isBrowserExtra) modelIndex += 1;
+    if (!isModelExtra) browserIndex += 1;
+  }
+  return undefined;
+};
+
+const compareObservations = (
+  id: string,
+  model: Observation,
+  browser: Observation,
+): Difference[] => {
   const differences: Difference[] = [];
   for (const path of new Set([...Object.keys(browser.rects), ...Object.keys(model.rects)])) {
     const own = model.rects[path];
@@ -170,18 +200,14 @@ const compareObservations = (model: Observation, browser: Observation): Differen
       }
     }
   }
-  const size = Math.max(model.log.length, browser.log.length);
-  for (let index = 0; index < size; index += 1) {
-    if (isSameText(model.log[index] ?? "", browser.log[index] ?? "")) continue;
-    differences.push({
-      kind: "log",
-      at: `entry ${index} after ${browser.log[index - 1] ?? "the start"}`,
-      model: model.log[index] ?? "nothing",
-      browser: browser.log[index] ?? "nothing",
-    });
-    break;
+  for (const failure of browser.log.filter((entry) => entry.startsWith("error "))) {
+    differences.push({ kind: "stop", at: "a script", model: "", browser: failure });
   }
-  return differences;
+  if (process.argv.includes("--logs")) {
+    console.log(`DOM.tla\n${model.log.join("\n")}\nChromium\n${browser.log.join("\n")}`);
+  }
+  const difference = compareLogs(id, model.log, browser.log);
+  return difference === undefined ? differences : [...differences, difference];
 };
 
 const answerRoute = async (route: Route, id: string) => {
@@ -211,7 +237,15 @@ const answerRoute = async (route: Route, id: string) => {
 
 const viewInBrowser = async (page: Page, id: string): Promise<BrowserView> => {
   const screenshots = new Map<string, Uint8Array>();
-  await page.exposeFunction("getModelFont", () => getModelFont().toString("base64"));
+  await page.addInitScript(`{
+    const bytes = Uint8Array.from(atob("${getModelFont().toString("base64")}"), (letter) => letter.charCodeAt(0));
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(${JSON.stringify(MODEL_FONT_RULE)});
+    document.adoptedStyleSheets = [sheet];
+    for (const style of ["normal", "italic"]) {
+      document.fonts.add(new FontFace("ModelDefault", bytes, { style, weight: "1 1000" }));
+    }
+  }`);
   await page.exposeFunction("tlaUser", async (act: { name?: string }) => {
     const png = await page.screenshot({ type: "png" });
     const picture = decodePng(png);
@@ -250,11 +284,16 @@ const buildApps = () => {
       "build",
       ...readdirSync(directory).map((name) => join(directory, name)),
       "--target=browser",
+      "--format=iife",
+      "--jsx-runtime=automatic",
       '--define=process.env.NODE_ENV="production"',
       "--outdir",
       APPS_DIRECTORY,
     ],
-    { stdio: ["ignore", "ignore", "inherit"] },
+    {
+      env: { ...process.env, NODE_ENV: "production" },
+      stdio: ["ignore", "ignore", "inherit"],
+    },
   );
   if (build.status !== 0) throw new ScriptUsageError("Bun can't bundle the pages' apps");
 };
@@ -310,11 +349,14 @@ const runComparison = async () => {
               {
                 kind: "stop" as const,
                 at: id,
-                model: model === undefined ? "nothing" : "a report",
-                browser: observed === undefined ? "nothing" : "a report",
+                model: model === undefined ? (own.error ?? "nothing") : "a report",
+                browser: observed === undefined ? (view.report.error ?? "nothing") : "a report",
               },
             ]
-          : [...compareObservations(model, observed), ...comparePictures(own.sketches[id], pixels)];
+          : [
+              ...compareObservations(id, model, observed),
+              ...comparePictures(own.sketches[id], pixels),
+            ];
       addRecord({ id, differences: differences.filter((one) => !isExplained(id, one)) });
     }
     await context.close();

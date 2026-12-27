@@ -6,5 +6,77 @@
     "model": "left",
     "browser": "start",
     "reason": "The HTML Standard's style sheet gives li elements text-align: match-parent, which computes to left or right (https://html.spec.whatwg.org/multipage/rendering.html#lists, https://drafts.csswg.org/css-text-4/#valdef-text-align-match-parent)"
+  },
+  {
+    "page": "",
+    "kind": "style",
+    "at": " flex-basis",
+    "model": "0px",
+    "browser": "0%",
+    "reason": "CSS Flexbox 1: a flex-basis that the flex shorthand leaves out is 0, not 0% (https://drafts.csswg.org/css-flexbox-1/#flex-property)"
+  },
+  {
+    "page": "",
+    "kind": "style",
+    "at": " text-align",
+    "model": "center",
+    "browser": "-webkit-center",
+    "reason": "The HTML Standard's style sheet (https://html.spec.whatwg.org/multipage/rendering.html#tables-2) centers a caption with the standard keyword."
+  },
+  {
+    "page": "",
+    "kind": "style",
+    "at": " align-content",
+    "model": "center",
+    "browser": "normal",
+    "reason": "The HTML Standard's style sheet (https://html.spec.whatwg.org/multipage/rendering.html#form-controls) centers the content of buttons with align-content."
+  },
+  {
+    "page": "",
+    "kind": "style",
+    "at": " align-content",
+    "model": "unsafe center",
+    "browser": "normal",
+    "reason": "The HTML Standard's style sheet (https://html.spec.whatwg.org/multipage/rendering.html#form-controls) centers the content of text fields with align-content."
+  },
+  {
+    "page": "__pages/dashboard.html",
+    "kind": "style",
+    "at": " height",
+    "model": "129px",
+    "browser": "148px",
+    "reason": "A table's height is that of its grid box, without its caption (https://drafts.csswg.org/css-tables-3/#table-structure)."
+  },
+  {
+    "page": "__pages/form.html",
+    "kind": "log",
+    "at": "",
+    "model": "input at html:0>body:1>form:0>fieldset:2>label:1>input:0",
+    "browser": "nothing",
+    "reason": "HTML fires input and change at a radio button that a click finds checked (https://html.spec.whatwg.org/multipage/input.html#radio-button-state-(type=radio))"
+  },
+  {
+    "page": "__pages/form.html",
+    "kind": "log",
+    "at": "",
+    "model": "change at html:0>body:1>form:0>fieldset:2>label:1>input:0",
+    "browser": "nothing",
+    "reason": "HTML fires input and change at a radio button that a click finds checked (https://html.spec.whatwg.org/multipage/input.html#radio-button-state-(type=radio))"
+  },
+  {
+    "page": "__pages/solid.html",
+    "kind": "log",
+    "at": "",
+    "model": "nothing",
+    "browser": "blur at html:0>body:1>div:0>div:0>div:1>button:2",
+    "reason": "HTML fires no blur or focusout at a focused element that a script removes (https://html.spec.whatwg.org/multipage/infrastructure.html#node-remove-focus-fixup)"
+  },
+  {
+    "page": "__pages/solid.html",
+    "kind": "log",
+    "at": "",
+    "model": "nothing",
+    "browser": "focusout at html:0>body:1>div:0>div:0>div:1>button:2",
+    "reason": "HTML fires no blur or focusout at a focused element that a script removes (https://html.spec.whatwg.org/multipage/infrastructure.html#node-remove-focus-fixup)"
   }
 ]

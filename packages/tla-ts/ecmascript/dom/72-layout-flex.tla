@@ -44,14 +44,14 @@ FlexBaseline(items, own) ==
   IN IF items = <<>> THEN Absent ELSE IF In(own) # <<>> THEN Of(In(own)[1], own) ELSE IF In(other) # <<>> THEN Of(In(other)[1], other) ELSE IF based # <<>> THEN Of(End(based), own) ELSE End(items).bottom
 FlexIsStretched(box, item, edges, cross, room) ==
   /\ FlexAlign(box, item) \in {N("normal"), N("stretch")} /\ FlexAuto(FlexMargins(edges, cross)) = 0
-  /\ (item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[FlexSideNames[cross]] = N("auto") /\ item.display # N("embedded")))
+  /\ (item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[FlexSideNames[cross]] = N("auto")))
 \* An item's width when it's the cross size: what's asked, the whole line when it stretches, or what fits its content.
 FlexWide(g, box, item, edges, room) ==
   LET asked == FlexAsked(g, item, edges, 1, room)
       free == LayoutMax(LayoutOr(room[1], LayoutLimit) - FlexExtra(edges)[1] - FlexSpace(FlexMargins(edges, 1)), 0)
       span == LayoutSpan(g, item)
       isFilled == FlexIsStretched(box, item, edges, 1, room) /\ room[1] # Absent
-      size == IF item.display = N("embedded") THEN LayoutEmbeddedSize(g, item, edges, room[1], room[2]).w ELSE IF asked # Absent /\ ~isFilled THEN asked
+      size == IF item.display = N("embedded") /\ ~isFilled THEN LayoutEmbeddedSize(g, item, edges, room[1], room[2]).w ELSE IF asked # Absent /\ ~isFilled THEN asked
               ELSE FlexCalced(item, edges, 1, room, IF isFilled THEN free ELSE LayoutMin(LayoutMax(span[1], free), span[2]))
   IN FlexClamp(g, item, edges, 1, room, size)
 \* Step 3: the flex base size and the hypothetical main size.

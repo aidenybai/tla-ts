@@ -220,6 +220,8 @@ const getAlpha = (color: Color, row: Row) => (color.kind === "plain" ? color.alp
 
 const NO_INK = new Set([" ", "\u00a0", "\u3000", "\u200b", "\u00ad", "\n", "\t", "\r"]);
 
+const BULLET_RE = /[\u2022\u25e6\u25aa\u25b8\u25be]/;
+
 const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean) => {
   const letters = [...row.letters].filter((letter) => !/[\u200b\u00ad]/.test(letter));
   const color = parseColor(row.color);
@@ -229,6 +231,11 @@ const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean) => {
   const emSize = Number.parseFloat(row.font);
   if (row.line !== "none") {
     const ink = getUnknownInk(canvas, `text-decoration-line: ${row.line}`, row);
+    visitPixels(row, (spot) => putInk(canvas, spot, ink, 1));
+    return;
+  }
+  if (hasBoxLetters && BULLET_RE.test(row.letters)) {
+    const ink = getUnknownInk(canvas, "a list's bullet", row);
     visitPixels(row, (spot) => putInk(canvas, spot, ink, 1));
     return;
   }

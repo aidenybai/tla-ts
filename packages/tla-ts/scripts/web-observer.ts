@@ -4,9 +4,13 @@ export interface Observation {
   log: string[];
 }
 
+export const MODEL_FONT_RULE =
+  ":where(html, input, button, select, textarea, code, kbd, samp, tt, pre) { font-family: ModelDefault }";
+
 export interface ObservedReport {
   observations: Record<string, Observation>;
   sketches: Record<string, string>;
+  error?: string;
 }
 
 const OBSERVED_NAME = "__observed";
@@ -122,16 +126,8 @@ const act = async (view, log) => {
     const view = frame.contentWindow;
     const doc = frame.contentDocument;
     const style = doc.createElementNS("http://www.w3.org/1999/xhtml", "style");
-    style.textContent = ":where(html, input, button, select, textarea, code, kbd, samp, tt, pre) { font-family: ModelDefault }";
+    style.textContent = ${JSON.stringify(MODEL_FONT_RULE)};
     doc.documentElement.append(style);
-    if (window.getModelFont !== undefined) {
-      const bytes = Uint8Array.from(atob(await getModelFont()), (letter) => letter.charCodeAt(0));
-      for (const style of ["normal", "italic"]) {
-        const face = new view.FontFace("ModelDefault", bytes, { style, weight: "1 1000" });
-        doc.fonts.add(face);
-        await face.load();
-      }
-    }
     await doc.fonts.ready;
     await draw();
     await draw();

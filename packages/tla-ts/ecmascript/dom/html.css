@@ -792,3 +792,83 @@ legend[align="center" i] {
 legend[align="right" i] {
   justify-self: right;
 }
+
+input:not(
+  [type="image" i],
+  [type="file" i],
+  [type="range" i],
+  [type="checkbox" i],
+  [type="radio" i]
+),
+textarea,
+select {
+  background-color: Field;
+  cursor: text;
+}
+input,
+textarea,
+select {
+  color: FieldText;
+}
+textarea {
+  overflow: auto;
+}
+input[type="radio" i] {
+  border-radius: 50%;
+}
+input,
+textarea,
+select {
+  border-color: light-dark(#767676, #858585);
+}
+button,
+input:is([type="color" i], [type="reset" i], [type="button" i], [type="submit" i]) {
+  color: ButtonText;
+  background-color: ButtonFace;
+  border-color: ButtonBorder;
+}
+label,
+select,
+button,
+input:is(
+  [type="reset" i],
+  [type="button" i],
+  [type="submit" i],
+  [type="checkbox" i],
+  [type="radio" i],
+  [type="range" i],
+  [type="color" i],
+  [type="file" i]
+) {
+  cursor: default;
+}
+input:is([type="reset" i], [type="button" i], [type="submit" i]):disabled,
+button:disabled {
+  color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0.3));
+  background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(19, 1, 1, 0.3));
+  border-color: light-dark(rgba(118, 118, 118, 0.3), rgba(195, 195, 195, 0.3));
+}
+input:not(
+    [type="image" i],
+    [type="file" i],
+    [type="range" i],
+    [type="checkbox" i],
+    [type="radio" i],
+    [type="color" i],
+    [type="reset" i],
+    [type="button" i],
+    [type="submit" i]
+  ):disabled,
+textarea:disabled {
+  color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170));
+  background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(59, 59, 59, 0.3));
+  border-color: rgba(118, 118, 118, 0.3);
+  cursor: default;
+}
+input:is([type="checkbox" i], [type="radio" i]):disabled {
+  color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170));
+}
+select:disabled {
+  color: GrayText;
+  border-color: rgba(118, 118, 118, 0.3);
+}

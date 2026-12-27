@@ -1544,7 +1544,7 @@ export const createEnvironment = (
     }
     return undefined;
   };
-  const preparedTextModules: PreparedModule[] = [];
+  const runtimeVariableTexts: string[] = [];
   const preparedValues: ReadonlyMap<Definition, Value>[] = [];
   const preparedFactPacks: PackedPreparedFacts[] = [];
   const preparedFactEntries = new Map<Definition, number>();
@@ -3614,7 +3614,8 @@ export const createEnvironment = (
     scope.errors.push(...resolved.errors);
     const accepted = isAccepted ? order.getPreparedModule(parsed.name) : undefined;
     const acceptedLevels = accepted?.levels ?? plainLevels;
-    if (accepted) preparedTextModules.push(accepted);
+    if (accepted && accepted.hasRuntimeVariables !== false)
+      runtimeVariableTexts.push(accepted.text);
     if (accepted?.values) preparedValues.push(accepted.values);
     if (ownPrepared?.letOwners) letOwners.add(ownPrepared.letOwners);
     const acceptedFacts = getPackedPreparedFacts(accepted?.facts);
@@ -4460,10 +4461,7 @@ export const createEnvironment = (
   const runtimeVariableName = new RegExp(`\\b(?:${runtimeVariables.join("|")})\\b`);
   const isPreparedLevelsLinked =
     runtimeVariables.length === 0 ||
-    preparedTextModules.every(
-      (prepared) =>
-        prepared.hasRuntimeVariables === false || !runtimeVariableName.test(prepared.text),
-    );
+    !runtimeVariableTexts.some((text) => runtimeVariableName.test(text));
   const getPreparedLevels = (name: string) =>
     isPreparedLevelsLinked ? getOwnPreparedLevels(name) : undefined;
   const analyzer = createLevelAnalyzer({

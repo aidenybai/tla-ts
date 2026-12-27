@@ -167,7 +167,9 @@ export const createPictureReader = (): ReadPicture => {
   const getBytes = (url: string) => {
     const data = /^data:([^,]*),(.*)$/s.exec(url);
     if (data !== null) {
-      const body = decodeURIComponent(data[2]);
+      const body = data[2].replaceAll(/%([\da-f]{2})/gi, (_whole, digits: string) =>
+        String.fromCharCode(Number.parseInt(digits, 16)),
+      );
       return Buffer.from(body, data[1].endsWith(";base64") ? "base64" : "latin1");
     }
     const path = URL.canParse(url) ? decodeURIComponent(new URL(url).pathname.slice(1)) : "";
@@ -451,6 +453,15 @@ const getResources = (id: string, markup: string): PageResource[] => {
     }
   }
   return [...resources.values()];
+};
+
+export const getTestedObjects = (id: string) => {
+  const source = readSource(getTestFile(id.replace(/[?#].*$/, "")));
+  if (!source.includes("/idlharness.js")) return [];
+  const sections = [...source.matchAll(/add_objects\(([^]*?)\}\s*\)/g)];
+  return sections.flatMap((section) =>
+    [...section[1].matchAll(/(["'])(.*?)\1/g)].map((match) => match[2]),
+  );
 };
 
 const TREE_TESTS = "html/syntax/parsing/resources";

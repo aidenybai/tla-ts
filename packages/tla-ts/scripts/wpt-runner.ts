@@ -11,8 +11,14 @@ import { foldNames } from "../src/typescript/spec/library";
 import { getLearnedSource } from "../src/typescript/spec/eval-code";
 import type { PageResource } from "../src/typescript/spec/page";
 import { getScriptSteps, prepareRuntime, prepareWeb } from "../src/typescript/spec/prepare";
-import { createRecord, getSequenceElements, stringToUnits, type Value } from "../src/values";
-import { getPage, getMissingResource } from "./wpt-files";
+import {
+  createRecord,
+  createSet,
+  getSequenceElements,
+  stringToUnits,
+  type Value,
+} from "../src/values";
+import { getPage, getMissingResource, getTestedObjects } from "./wpt-files";
 import { type Subtest, getBatch, getBatched, getOwnMarkup } from "./wpt-reftests";
 import {
   getObservedId,
@@ -88,6 +94,17 @@ const getNextStamped = (key: Value | undefined): Value[] => {
   );
 };
 
+const getObjectKey = (source: string) =>
+  createRecord([
+    ["goal", "eval"],
+    ["source", stringToUnits(source)],
+    ["strict", true],
+    ["newTarget", true],
+    ["superProperty", false],
+    ["superCall", false],
+    ["privateNames", createSet([])],
+  ]);
+
 const createRunner = () => {
   const runtime = prepareRuntime(ECMASCRIPT_DIRECTORY);
   const web = prepareWeb(
@@ -161,7 +178,11 @@ const createRunner = () => {
       ? { kind: "stopped", id, reason }
       : run(id, [...learned, missing], sources);
   };
-  return (id: string) => run(id, [], []);
+  return (id: string) => {
+    const isWritten = (getObservedMarkup(id) ?? getOwnMarkup(id)) !== undefined;
+    const objects = isWritten ? [] : [...new Set(getTestedObjects(id))];
+    return run(id, [], objects.map(getObjectKey));
+  };
 };
 
 export const runWorker = async (
