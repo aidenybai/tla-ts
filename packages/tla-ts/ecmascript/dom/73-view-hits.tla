@@ -6,7 +6,7 @@ MaxOrder == 2147483647
 ViewIsItem(s, got, node) ==
   LET up == LayoutUp(s, node)
       display == IF up = Null THEN <<>> ELSE IF LayoutTarget(up) \in DOMAIN got.cx.known THEN LayoutValues(got, up)[N("display")] ELSE <<>>
-  IN IF display = N("contents") THEN ViewIsItem(s, got, up) ELSE display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")}
+  IN IF display = N("contents") THEN ViewIsItem(s, got, up) ELSE display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")}
 ViewKey(s, got, node) ==
   LET order == got.cx.known[LayoutTarget(node)].order
       v == LayoutValues(got, node)
@@ -16,7 +16,7 @@ ViewKey(s, got, node) ==
       isPlaced == v[N("position")] # N("static")
       isItem == ~isPlaced /\ ViewIsItem(s, got, node)
       z == IF v[N("z-index")] = N("auto") \/ ~(isPlaced \/ isItem) THEN 0 ELSE index.i
-      isAtom == isItem \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid")}
+      isAtom == isItem \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid"), N("inline-grid-lanes")}
   IN IF node.type # "pseudo" /\ (IF node.type = "pseudo" THEN FALSE ELSE ~WebIs(s, node, "Element")) THEN above
      ELSE IF LayoutIsTop(s, node) THEN
        LET list == WebTopLayer(s, got.doc)
@@ -26,7 +26,7 @@ ViewKey(s, got, node) ==
      ELSE IF LayoutIsStacked(v) \/ (isItem /\ v[N("z-index")] # N("auto")) THEN LET inner == above.context \o <<z, 1, order>> IN [context |-> inner, own |-> inner]
      ELSE IF isPlaced THEN [above EXCEPT !.own = above.context \o <<0, 1, order>>]
      ELSE IF v[N("float")] # N("none") /\ ~isItem THEN [above EXCEPT !.own = @ \o <<0, -2, order>>] ELSE IF isAtom THEN [above EXCEPT !.own = @ \o <<0, -1, order>>] ELSE above
-ViewStartsLayer(got, node) == LET v == LayoutValues(got, node) IN LayoutIsStacked(v) \/ v[N("position")] # N("static") \/ v[N("float")] # N("none") \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid")} \/ ViewIsItem(got.s, got, node)
+ViewStartsLayer(got, node) == LET v == LayoutValues(got, node) IN LayoutIsStacked(v) \/ v[N("position")] # N("static") \/ v[N("float")] # N("none") \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid"), N("inline-grid-lanes")} \/ ViewIsItem(got.s, got, node)
 \* The element that takes a hit on a fragment.
 ViewTaker(s, frag) == IF frag.node.type = "pseudo" THEN frag.node.of ELSE IF frag.k = "text" THEN LET up == WebFlatParent(s, frag.node) IN IF WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up ELSE frag.node
 \* The last element before a node in its parent, with the last one in it, whose box paints before the node's text.

@@ -242,7 +242,10 @@ LayoutFlex(g, box, x, y, w, h, floats) ==
       \* The lines and their items as they're seen.
       seen == IF v[N("flex-wrap")] = N("wrap-reverse") THEN Reverse(done.marks) ELSE done.marks
       Marks(line) == IF isBack THEN Reverse(line) ELSE line
-      Based(own) == IF seen = <<>> THEN Absent ELSE FlexBaseline(Marks(seen[IF own = "first" THEN 1 ELSE Len(seen)]), own)
+      Based(own) ==
+        LET line == Marks(seen[IF own = "first" THEN 1 ELSE Len(seen)])
+            end == line[IF own = "first" THEN 1 ELSE Len(line)]
+        IN IF seen = <<>> THEN Absent ELSE IF isRow THEN FlexBaseline(line, own) ELSE LayoutOr(end[own], end.bottom)
       Wait(kid) ==
         LET main == FlexSpread(LayoutWord(v, N("justify-content")), 2, 1, isBack)[1]
             align == IF FlexGroup(box, kid) = "last" THEN N("self-end") ELSE FlexAlign(box, kid)

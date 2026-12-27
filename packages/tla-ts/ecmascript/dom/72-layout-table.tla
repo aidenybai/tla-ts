@@ -180,7 +180,7 @@ TableCaptionSpan(g, grid) == WebFold(LAMBDA acc, caption : LET span == LayoutOut
 \* The least and most content widths of a table.
 TableIsHeld(g, box) ==
   LET ups == IF box.node = Null THEN <<>> ELSE Tail(LayoutUps(g.s, box.node)) IN
-  \E i \in DOMAIN ups : LayoutValues(g, ups[i])[N("display")] \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("table-cell")}
+  \E i \in DOMAIN ups : LayoutValues(g, ups[i])[N("display")] \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes"), N("table-cell")}
 TableSpan(g, box) ==
   LET grid == TableGrid(g, box)
       edges == TableEdges(g, box, grid, 0)

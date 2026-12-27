@@ -189,7 +189,7 @@ LayoutPlainBoxes(g, node, v, raw, kids, isElement, isEmbedded, Made(_), Part(_))
        [] display = N("ruby") -> <<[k |-> "inline", node |-> node, v |-> v, kids |-> RubyKids(kids, v), isFirst |-> TRUE, isLast |-> TRUE]>>
        [] display = N("block ruby") -> <<[Made("block") EXCEPT !.kids = RubyKids(kids, LayoutBare @@ v)]>>
        [] display \in RubyInner -> <<[Made("ruby") EXCEPT !.kids = kids]>>
-       [] display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")} -> <<[Made(IF display \in {N("flex"), N("grid")} THEN "block" ELSE "atom") EXCEPT !.kids = kids]>>
+       [] display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} -> <<[Made(IF display \in {N("flex"), N("grid"), N("grid-lanes")} THEN "block" ELSE "atom") EXCEPT !.kids = kids]>>
        [] display \in {N("inline-block"), N("inline flow-root list-item")} -> <<Made("atom")>>
        [] isTable -> LET box == [Made(IF display = N("table") THEN "block" ELSE "atom") EXCEPT !.kids = TableRootKids(raw, v)] IN <<IF display = N("table") THEN QuirkTable(g, node, box) ELSE box>>
        [] display \in TableGroups -> Part(TableFixed(raw, {N("table-row")}, N("table-row"), v))
@@ -822,8 +822,10 @@ LayoutAlone(g, given, w, h) ==
       top == LayoutOr(edges.margin[1], 0)
       placed == LayoutPlace(g, box, left, top, size, LayoutBlockHeight(g, box, edges, size, h), <<>>, w)
       moved == LayoutMoved(box, placed, w, h)
+      source == box.v[N("baseline-source")]
+      isFirst == source = N("first") \/ (source = N("auto") /\ (LayoutIsTable(box) \/ LayoutIsFlex(box) \/ LayoutIsGrid(box)))
   IN IF RubyIsGroup(given) THEN RubyAlone(g, given, h) ELSE [frags |-> moved.frags, pending |-> moved.pending, w |-> left + size + LayoutInset(edges, 2) + LayoutInset(edges, 4) + LayoutOr(edges.margin[2], 0), h |-> placed.bottom + LayoutOr(edges.margin[3], 0),
-      base |-> IF LayoutIsTable(box) \/ LayoutIsFlex(box) \/ LayoutIsGrid(box) THEN placed.first ELSE IF box.display = N("embedded") THEN LayoutControlBase(g, box, edges, placed.bottom) ELSE IF LayoutIsScroller(g, box) /\ LayoutScrollsOn(box.v, 2) THEN Absent ELSE placed.last]
+      base |-> IF box.display = N("embedded") THEN LayoutControlBase(g, box, edges, placed.bottom) ELSE IF isFirst THEN placed.first ELSE IF source = N("auto") /\ LayoutIsScroller(g, box) /\ LayoutScrollsOn(box.v, 2) THEN Absent ELSE placed.last]
 \* The baseline of a control's text, which is in its middle, and the bottom of a checkbox's border. HTML leaves both to the host.
 LayoutControlBase(g, box, edges, bottom) ==
   LET type == IF WebIsHtml(g.s, box.node, {N("input")}) THEN WebInputType(g.s, box.node) ELSE <<>>
@@ -832,7 +834,8 @@ LayoutControlBase(g, box, edges, bottom) ==
       isBare == type \in {N("checkbox"), N("radio")} /\ CssComputed(g.s, g.cx, LayoutTarget(box.node), N("appearance")) = N("none")
       inner == LayoutBlockHeight(g, box, edges, 0, Absent)
       tall == IF inner = Absent THEN font.line ELSE inner
-  IN IF isBare THEN Absent ELSE IF type \in {N("checkbox"), N("radio")} THEN bottom ELSE IF ~isText THEN Absent
+      isArea == WebIsHtml(g.s, box.node, {N("textarea")}) /\ box.v[N("baseline-source")] = N("first")
+  IN IF isArea THEN bottom - edges.border[3] - edges.padding[3] - tall + font.ascent + LayoutHeadroom(font) ELSE IF isBare THEN Absent ELSE IF type \in {N("checkbox"), N("radio")} THEN bottom ELSE IF ~isText THEN Absent
      ELSE bottom - edges.border[3] - edges.padding[3] - tall + (tall - font.line) \div 2 + font.ascent + LayoutHeadroom(font)
 LayoutFloat(g, acc, kid, x, y, w, h) ==
   LET alone == LayoutAlone(g, kid, w, h)
@@ -1175,14 +1178,23 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
         IN CASE at = N("baseline") -> up.shift [] at = N("sub") -> up.shift + up.font.size \div 5 [] at = N("super") -> up.shift - up.font.size \div 3
              [] at = N("middle") -> up.shift - up.font.high \div 2 + (above - below) \div 2 [] at = N("text-top") -> up.shift - up.font.ascent + above [] at = N("text-bottom") -> up.shift + up.font.descent - below
              [] length # Absent -> up.shift - length [] OTHER -> up.shift
-      top == [box |-> box, shift |-> 0, font |-> root, x |-> 0, isFirst |-> TRUE, by |-> <<0, 0>>]
+      \* The boxes that align with an edge of the line have a baseline of their own: the first of these groups holds the others.
+      Edge(style) == LET at == LayoutAlign(style) IN IF at \in {N("top"), N("bottom")} THEN at ELSE <<>>
+      Group(above, below, edge) == [above |-> above, below |-> below, edge |-> edge]
+      top == [box |-> box, shift |-> 0, font |-> root, x |-> 0, isFirst |-> TRUE, by |-> <<0, 0>>, own |-> 1]
       left == band[1] + offset + (IF isRight THEN 0 ELSE acc.indent)
-      begun == [x |-> left, stack |-> <<top>> \o (IF acc.isMixed THEN <<>> ELSE [i \in DOMAIN acc.open |-> [acc.open[i] EXCEPT !.x = left, !.isFirst = FALSE]]), parts |-> <<>>, above |-> 0 - LayoutLimit, below |-> 0 - LayoutLimit, tall |-> 0]
-      Grow(state, above, below) == [state EXCEPT !.above = LayoutMax(@, above), !.below = LayoutMax(@, below)]
-      Held(state, one) == Grow(state, Above(one.font) - one.shift, one.font.line - Above(one.font) + one.shift)
+      bare == [x |-> left, stack |-> <<top>>, parts |-> <<>>, groups |-> <<Group(0 - LayoutLimit, 0 - LayoutLimit, <<>>)>>]
+      Reopen(state, one) ==
+        LET edge == Edge(one.box.v)
+        IN [state EXCEPT !.stack = Append(@, [one EXCEPT !.x = left, !.isFirst = FALSE, !.own = IF edge = <<>> THEN state.stack[Len(state.stack)].own ELSE Len(state.groups) + 1]),
+                         !.groups = IF edge = <<>> THEN @ ELSE Append(@, Group(0 - LayoutLimit, 0 - LayoutLimit, edge))]
+      reopened == WebFold(Reopen, bare, acc.open)
+      begun == IF acc.isMixed THEN bare ELSE reopened
+      Grow(state, own, above, below) == [state EXCEPT !.groups = [@ EXCEPT ![own] = Group(LayoutMax(@.above, above), LayoutMax(@.below, below), @.edge)]]
+      Held(state, one) == Grow(state, one.own, Above(one.font) - one.shift, one.font.line - Above(one.font) + one.shift)
       \* Outside standards mode, an inline box and the block itself take room in a line only for their own text and edges (Quirks Mode §3.3 and §3.4).
       isLoose == g.quirks # "no-quirks"
-      Drawn(one, right, isEnd) == [k |-> "inline", ends |-> <<one.isFirst, isEnd>>, node |-> one.box.node, x |-> one.x, w |-> right - one.x, shift |-> one.shift, font |-> one.font, by |-> one.by, edges |-> LayoutEdges(one.box.v, w)]
+      Drawn(one, right, isEnd) == [k |-> "inline", ends |-> <<one.isFirst, isEnd>>, node |-> one.box.node, x |-> one.x, w |-> right - one.x, shift |-> one.shift, own |-> one.own, font |-> one.font, by |-> one.by, edges |-> LayoutEdges(one.box.v, w)]
       Step(state, item) ==
         LET up == state.stack[Len(state.stack)]
             after == state.x + item.w
@@ -1191,34 +1203,42 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
             laid == item.laid
             above == IF laid.base = Absent THEN IF root.up = "none" THEN laid.h ELSE laid.h \div 2 ELSE IF isFlipped THEN laid.h - laid.base ELSE laid.base
             low == Shift(up, item.box.v, above, laid.h - above)
-            isEdged == LayoutAlign(item.box.v) \in {N("top"), N("bottom")}
-        IN CASE item.k = "open" -> IF isEdged THEN WebStopWhere("a page that aligns an inline box with its line's edge") ELSE
-                  LET opened == [state EXCEPT !.x = after, !.stack = Append(@, [box |-> item.box, shift |-> place, font |-> font, x |-> IF item.isEdge THEN state.x + LayoutOr(item.edges.margin[4], 0) ELSE state.x, isFirst |-> item.isEdge, by |-> LET own == LayoutNudge(item.box.v, w, Absent) IN <<up.by[1] + own[1], up.by[2] + own[2]>>])] IN IF isLoose /\ LayoutInset(item.edges, 2) + LayoutInset(item.edges, 4) = 0 THEN opened ELSE Grow(opened, Above(font) - place, font.line - Above(font) + place)
+            edge == Edge(item.box.v)
+            isEdged == edge # <<>>
+            group == IF isEdged THEN Len(state.groups) + 1 ELSE up.own
+            grouped == IF isEdged THEN [state EXCEPT !.groups = Append(@, Group(0 - LayoutLimit, 0 - LayoutLimit, edge))] ELSE state
+        IN CASE item.k = "open" ->
+                  LET sunk == IF isEdged THEN 0 ELSE place
+                      opened == [grouped EXCEPT !.x = after, !.stack = Append(@, [box |-> item.box, own |-> group, shift |-> sunk, font |-> font, x |-> IF item.isEdge THEN state.x + LayoutOr(item.edges.margin[4], 0) ELSE state.x, isFirst |-> item.isEdge, by |-> LET own == LayoutNudge(item.box.v, w, Absent) IN <<up.by[1] + own[1], up.by[2] + own[2]>>])]
+                  IN IF isLoose /\ LayoutInset(item.edges, 2) + LayoutInset(item.edges, 4) = 0 THEN opened ELSE Grow(opened, group, Above(font) - sunk, font.line - Above(font) + sunk)
              [] item.k = "close" -> [state EXCEPT !.x = after, !.stack = SubSeq(@, 1, Len(@) - 1), !.parts = Append(@, Drawn(up, IF item.isEdge THEN after - LayoutOr(item.edges.margin[2], 0) ELSE after, item.isEdge))]
-             [] item.k = "atom" -> IF isEdged THEN [state EXCEPT !.x = after, !.tall = LayoutMax(@, laid.h), !.parts = Append(@, [k |-> "edged", item |-> item, x |-> state.x, by |-> up.by])]
-                                   ELSE Grow([state EXCEPT !.x = after, !.parts = Append(@, [k |-> "atom", item |-> item, x |-> state.x, by |-> up.by, up |-> above - low])], above - low, laid.h - above + low)
+             [] item.k = "atom" -> LET rise == IF isEdged THEN laid.h ELSE above - low IN
+                  Grow([grouped EXCEPT !.x = after, !.parts = Append(@, [k |-> "atom", item |-> item, x |-> state.x, by |-> up.by, own |-> group, up |-> rise])], group, rise, laid.h - rise)
              [] item.k = "loose" -> state
-             [] OTHER -> LET isAlone == state.above = 0 - LayoutLimit /\ state.tall = 0 IN
-                  [IF isLoose /\ (IF item.k = "break" THEN isAlone ELSE item.k # "space" \/ item.isKept \/ item.to > item.from) THEN Held(state, up) ELSE state EXCEPT !.x = after, !.parts = Append(@, [k |-> "text", node |-> item.node, case |-> item.v[N("text-transform")], isShut |-> item.k = "space" /\ ~item.isKept, x |-> state.x, w |-> item.w, hyphen |-> IF item.isHyphened THEN item.hyphen ELSE 0, told |-> item.told, from |-> item.from, to |-> item.to, shift |-> up.shift, by |-> up.by, font |-> LayoutFont(item.v), isBack |-> IF acc.isMixed THEN item.level % 2 = 1 ELSE FALSE])]
+             [] OTHER -> LET isAlone == Len(state.groups) = 1 /\ state.groups[1].above = 0 - LayoutLimit IN
+                  [IF isLoose /\ (IF item.k = "break" THEN isAlone ELSE item.k # "space" \/ item.isKept \/ item.to > item.from) THEN Held(state, up) ELSE state EXCEPT !.x = after, !.parts = Append(@, [k |-> "text", node |-> item.node, case |-> item.v[N("text-transform")], isShut |-> item.k = "space" /\ ~item.isKept, x |-> state.x, w |-> item.w, hyphen |-> IF item.isHyphened THEN item.hyphen ELSE 0, told |-> item.told, from |-> item.from, to |-> item.to, shift |-> up.shift, own |-> up.own, by |-> up.by, font |-> LayoutFont(item.v), isBack |-> IF acc.isMixed THEN item.level % 2 = 1 ELSE FALSE])]
       full == WebFold(Step, IF isLoose THEN begun ELSE WebFold(Held, begun, begun.stack), line)
-      done == IF full.above = 0 - LayoutLimit THEN [full EXCEPT !.above = 0, !.below = 0] ELSE full
-      height == LayoutMax(done.above + done.below, done.tall)
-      base == acc.bottom + done.above
-      own == acc.bottom + (IF isFlipped THEN height - done.above ELSE done.above)
+      groups == [i \in DOMAIN full.groups |-> IF full.groups[i].above = 0 - LayoutLimit THEN Group(0, 0, full.groups[i].edge) ELSE full.groups[i]] \o <<>>
+      Taller(state, one) == IF one.edge = <<>> \/ one.above + one.below <= state.tall THEN state ELSE [tall |-> one.above + one.below, edge |-> one.edge]
+      tallest == WebFold(Taller, [tall |-> 0, edge |-> <<>>], groups)
+      \* A line grows upward for a box at its bottom that is taller than the rest (CSS Inline 3 §2.2 leaves this open).
+      high == IF tallest.edge = N("bottom") THEN LayoutMax(groups[1].above, tallest.tall - groups[1].below) ELSE groups[1].above
+      height == LayoutMax(high + groups[1].below, tallest.tall)
+      Base(part) == acc.bottom + (CASE part.own = 1 -> high [] groups[part.own].edge = N("top") -> groups[part.own].above [] OTHER -> height - groups[part.own].below)
+      own == acc.bottom + (IF isFlipped THEN height - high ELSE high)
       Down(edge, deep) == IF isFlipped THEN 2 * acc.bottom + height - edge - deep ELSE edge
       Mark(state, item) == IF item.k \in {"open", "close"} THEN [Step(state, item) EXCEPT !.parts = <<>>] ELSE state
-      marked == IF acc.isMixed THEN WebFold(Mark, [begun EXCEPT !.stack = @ \o acc.open], told) ELSE done
+      marked == IF acc.isMixed THEN WebFold(Mark, reopened, told) ELSE full
       still == Tail(marked.stack) \o <<>>
-      parts == IF acc.isMixed THEN done.parts ELSE done.parts \o [i \in DOMAIN still |-> Drawn(still[i], done.x, FALSE)]
+      parts == IF acc.isMixed THEN full.parts ELSE full.parts \o [i \in DOMAIN still |-> Drawn(still[i], full.x, FALSE)]
       Placed(part) ==
         CASE isEmpty /\ part.k = "inline" -> <<LayoutBorderBox(part.node, part.x, acc.bottom, 0, 0)>>
-          [] part.k = "text" -> LET y == Down(base + part.shift - part.font.ascent, part.font.ascent + part.font.descent) IN
+          [] part.k = "text" -> LET y == Down(Base(part) + part.shift - part.font.ascent, part.font.ascent + part.font.descent) IN
                <<[node |-> part.node, k |-> "text", case |-> part.case, line |-> <<band[1] - part.x, acc.bottom - y, band[2] - band[1], height>>, x |-> part.x, y |-> y, w |-> part.w, h |-> part.font.ascent + part.font.descent, clip |-> <<>>, mode |-> v[N("writing-mode")], isShut |-> part.isShut, hyphen |-> part.hyphen, font |-> part.font, told |-> part.told, from |-> part.from, to |-> part.to, isBack |-> part.isBack]>>
-          [] part.k = "inline" -> <<LET tall == part.font.ascent + part.font.descent + LayoutInset(part.edges, 1) + LayoutInset(part.edges, 3) IN [LayoutBorderBox(part.node, part.x, Down(base + part.shift - part.font.ascent - LayoutInset(part.edges, upper), tall), part.w, tall) EXCEPT !.ends = part.ends]>>
-          [] part.k = "atom" -> LayoutShift(part.item.laid.frags, part.x, Down(base - part.up, part.item.laid.h))
-          [] OTHER -> LayoutShift(part.item.laid.frags, part.x, Down(IF LayoutAlign(part.item.box.v) = N("top") THEN acc.bottom ELSE acc.bottom + height - part.item.laid.h, part.item.laid.h))
+          [] part.k = "inline" -> <<LET tall == part.font.ascent + part.font.descent + LayoutInset(part.edges, 1) + LayoutInset(part.edges, 3) IN [LayoutBorderBox(part.node, part.x, Down(Base(part) + part.shift - part.font.ascent - LayoutInset(part.edges, upper), tall), part.w, tall) EXCEPT !.ends = part.ends]>>
+          [] OTHER -> LayoutShift(part.item.laid.frags, part.x, Down(Base(part) - part.up, part.item.laid.h))
       Frags(part) == LayoutShift(Placed(part), part.by[1], part.by[2])
-      Waits(part) == IF part.k = "atom" THEN LayoutShiftWaiting(part.item.laid.pending, part.x + part.by[1], Down(base - part.up, part.item.laid.h) + part.by[2]) ELSE <<>>
+      Waits(part) == IF part.k = "atom" THEN LayoutShiftWaiting(part.item.laid.pending, part.x + part.by[1], Down(Base(part) - part.up, part.item.laid.h) + part.by[2]) ELSE <<>>
       flat == [i \in DOMAIN parts |-> parts[i]] \o <<>>
   IN [acc EXCEPT !.line = <<>>, !.indent = 0, !.open = still, !.frags = @ \o ConcatMap(flat, Frags), !.pending = @ \o ConcatMap(flat, Waits), !.bottom = IF isEmpty THEN @ ELSE @ + height, !.first = IF isEmpty \/ @ # Absent THEN @ ELSE own, !.last = IF isEmpty THEN @ ELSE own]
 \* A line without the collapsible spaces at its end.

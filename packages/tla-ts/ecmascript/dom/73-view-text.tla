@@ -96,7 +96,7 @@ TextWalk(s, cx, acc, node) ==
       Next(state) == IF (IF display = N("table-cell") THEN TextHasCell(s, cx, WebLink(s, node, "next")) ELSE TextHasNext(s, cx, node, display, TextHolder(s, cx, node, display))) THEN TextBreak(state, IF display = N("table-row") THEN <<10>> ELSE <<9>>) ELSE [state EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
       fresh == [acc EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
   IN CASE ~isKnown \/ isOut -> acc
-       [] isText -> IF v[N("visibility")] # N("visible") \/ (isBlank /\ (TextIsTabled(display) \/ (display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")}))) \/ (units = <<>>) \/ isBarred THEN acc
+       [] isText -> IF v[N("visibility")] # N("visible") \/ (isBlank /\ (TextIsTabled(display) \/ (display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")}))) \/ (units = <<>>) \/ isBarred THEN acc
                     ELSE IF collapse \in {N("preserve"), N("break-spaces")} THEN [TextPut(TextFlush(acc), units) EXCEPT !.isStart = units[Len(units)] = 10] ELSE TextCollapse(acc, units, 1, collapse = N("preserve-breaks"))
        [] display = N("none") -> acc
        [] isHidden /\ ~TextIsReplaced(s, node) -> Inside(acc)
@@ -110,7 +110,7 @@ TextWalk(s, cx, acc, node) ==
        [] display = N("contents") -> Inside(acc)
        [] display = N("table-cell") \/ (display = N("table-row") /\ TextHolder(s, cx, node, display) # Null) -> Next(Inside(fresh))
        [] TextIsBlock(display) \/ options \/ count = 2 -> TextLines(Inside(TextLines(acc, count)), count)
-       [] display \in {N("inline-block"), N("inline-flex"), N("inline-grid"), N("inline-table")} -> [Inside([TextFlush(acc) EXCEPT !.isStart = TRUE]) EXCEPT !.isHeld = FALSE, !.isStart = FALSE]
+       [] display \in {N("inline-block"), N("inline-flex"), N("inline-grid"), N("inline-grid-lanes"), N("inline-table")} -> [Inside([TextFlush(acc) EXCEPT !.isStart = TRUE]) EXCEPT !.isHeld = FALSE, !.isStart = FALSE]
        [] display \in TableParts -> Inside(fresh)
        [] OTHER -> Inside(acc)
 \* The texts, with each run of required breaks between them as its greatest.

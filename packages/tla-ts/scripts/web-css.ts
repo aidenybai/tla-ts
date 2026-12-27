@@ -247,6 +247,7 @@ const GIVEN_STYLES = new Map([
 ]);
 
 const GIVEN_TYPES: readonly [string, string][] = [
+  ["display-inside", "flow | flow-root | table | flex | grid | grid-lanes | ruby"],
   ["cursor-image", "[ <url> | <url-set> | <light-dark-image> ] <number>{2}?"],
   ["timeline-range-center-subject", "source | target"],
   [

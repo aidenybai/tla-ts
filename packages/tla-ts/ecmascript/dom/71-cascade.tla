@@ -862,7 +862,7 @@ CssIsBlockified(s, cx, target) ==
   LET parent == CssParentOf(s, target)
       up == IF parent = Absent THEN <<>> ELSE CssBoxDisplay(s, cx, parent)
   IN \/ CssIsTop(s, target) \/ CssSpecifiedWord(s, cx, target, N("position")) \in {N("absolute"), N("fixed")} \/ CssSpecifiedWord(s, cx, target, N("float")) # N("none") \/ parent = Absent
-     \/ up \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")}
+     \/ up \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")}
 \* The display of the nearest box from a target up.
 CssBoxDisplay(s, cx, target) ==
   LET up == CssParentOf(s, target)
@@ -878,7 +878,7 @@ CssLineOf(display) ==
     [] display \in {N("table"), N("flex"), N("grid"), N("grid-lanes")} -> N("inline-") \o display [] OTHER -> display
 CssBlockOf(display) ==
   CASE display \in {N("inline"), N("inline-block"), N("table-row-group"), N("table-column"), N("table-column-group"), N("table-header-group"), N("table-footer-group"), N("table-row"), N("table-cell"), N("table-caption"), N("ruby-base"), N("ruby-text"), N("ruby-base-container"), N("ruby-text-container")} -> N("block")
-    [] display = N("inline-table") -> N("table") [] display = N("inline-flex") -> N("flex") [] display = N("inline-grid") -> N("grid") [] display = N("ruby") -> N("block ruby") [] display = N("math") -> N("block math") [] OTHER -> display
+    [] display = N("inline-table") -> N("table") [] display = N("inline-flex") -> N("flex") [] display = N("inline-grid") -> N("grid") [] display = N("inline-grid-lanes") -> N("grid-lanes") [] display = N("ruby") -> N("block ruby") [] display = N("math") -> N("block math") [] OTHER -> display
 \* Resolved values (CSSOM §9), which getComputedStyle gives.
 CssColorProperties ==
   {N("background-color"), N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color"), N("caret-color"), N("color"), N("outline-color"), N("column-rule-color"), N("row-rule-color"),
@@ -901,7 +901,7 @@ CssResolved(s, cx, target, given, got) ==
       isInset == name \in {N("top"), N("right"), N("bottom"), N("left")}
       isSize == name \in {N("width"), N("height")}
       parent == CssParentOf(s, target)
-      isItem == parent # Absent /\ (IF parent = Absent THEN FALSE ELSE CssBoxDisplay(s, cx, parent) \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid")})
+      isItem == parent # Absent /\ (IF parent = Absent THEN FALSE ELSE CssBoxDisplay(s, cx, parent) \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")})
       Limit(side) == CssComputed(s, cx, target, side \o name)
       \* A length is a box's size where nothing limits it, stretches it or adds up to more.
       isKept == ~isItem /\ display \notin TableParts \cup {N("table"), N("inline-table")} /\ Limit(N("min-")) \in {N("auto"), N("0px")} /\ Limit(N("max-")) = N("none")
@@ -927,10 +927,11 @@ CssResolved(s, cx, target, given, got) ==
        [] name \in CssBorderSides -> IF CssComputed(s, cx, target, SubSeq(name, 1, Len(name) - 5) \o N("style")) \in {N("none"), N("hidden")} THEN N("0px") ELSE text
        [] name = N("line-height") /\ text # N("normal") -> CssNumberText(CssLineHeight(s, cx, target)) \o N("px")
        [] isSize /\ target.pseudo = <<>> /\ ShapeIsSized(s, target.node) -> IF CssHasBox(s, cx, target) THEN ShapeUsed(got, target.node, name) ELSE text
-       [] name \in {N("grid-template-columns"), N("grid-template-rows")} /\ display \in {N("grid"), N("inline-grid")} ->
+       [] name \in {N("grid-template-columns"), N("grid-template-rows")} /\ display \in {N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} ->
             LET node == IF target.pseudo = <<>> THEN target.node ELSE LayoutPseudo(target.node, target.pseudo)
                 own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k = "box")
-            IN IF ~CssHasBox(s, cx, target) THEN text ELSE IF own = <<>> THEN text ELSE GridListed(own[1].grid, IF name = N("grid-template-columns") THEN 1 ELSE 2, LayoutValues(got, node)[N("-zoom")])
+                axis == IF name = N("grid-template-columns") THEN 1 ELSE 2
+            IN IF ~CssHasBox(s, cx, target) THEN text ELSE IF own = <<>> THEN text ELSE IF ~own[1].grid.isListed[axis] THEN text ELSE GridListed(own[1].grid, axis, LayoutValues(got, node)[N("-zoom")])
        [] name \in CssLaidOut /\ ~isPlain -> IF CssHasBox(s, cx, target) THEN ViewUsed(got, IF target.pseudo = <<>> THEN target.node ELSE LayoutPseudo(target.node, target.pseudo), name, text) ELSE text
        [] OTHER -> text
 CssComputedNames == LET names == {name \in DOMAIN WebStyles : WebStyles[name].longhands = <<>> /\ WebStyles[name].alias = <<>>} IN CssSortedNames(names)
