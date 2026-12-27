@@ -1,11 +1,13 @@
-import queryString, { formats, parse, stringify } from "qs";
+import queryString, { parse, stringify } from "qs";
 
-declare module "qs" {
-  const formats: { default: string; formatters: { RFC1738: (value: string) => string } };
+interface Formats {
+  default: string;
+  formatters: { RFC1738: (value: string) => string };
 }
 
 type ArrayFormat = "indices" | "brackets" | "repeat" | "comma";
 
+const formats: Formats = Reflect.get(queryString, "formats");
 let list: string[] = ["a"];
 let arrayFormat: ArrayFormat = "indices";
 let isDotted = false;

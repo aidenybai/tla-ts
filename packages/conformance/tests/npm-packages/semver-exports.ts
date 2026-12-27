@@ -1,11 +1,5 @@
 import semver, { Comparator, Range, SemVer } from "semver";
 
-declare module "semver" {
-  const re: RegExp[];
-  const src: string[];
-  const tokens: { FULL: number };
-}
-
 type Version = "1.2.3" | "1.2.3-beta.1" | "1.2.3-beta.2" | "1.10.0" | "2.0.0+build.5";
 
 const ORDERED: readonly Version[] = [
@@ -15,6 +9,10 @@ const ORDERED: readonly Version[] = [
   "1.10.0",
   "2.0.0+build.5",
 ];
+
+const patterns: RegExp[] = Reflect.get(semver, "re");
+const sources: string[] = Reflect.get(semver, "src");
+const tokens: { FULL: number } = Reflect.get(semver, "tokens");
 
 let version: Version = "1.2.3";
 let isEveryOrderRight = true;
@@ -59,8 +57,8 @@ export const readParts = () => {
     semver.coerce(`v${core} is out`)?.version === core &&
     parsed.version === (tag === null ? core : `${core}-${tag.join(".")}`) &&
     semver.valid("1.2") === null &&
-    semver.re[semver.tokens.FULL].test(version) &&
-    semver.src[semver.tokens.FULL] === semver.re[semver.tokens.FULL].source &&
+    patterns[tokens.FULL].test(version) &&
+    sources[tokens.FULL] === patterns[tokens.FULL].source &&
     semver.SEMVER_SPEC_VERSION === "2.0.0";
 };
 

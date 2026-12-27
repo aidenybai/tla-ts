@@ -60,8 +60,27 @@ export const goBack = () => {
   time = previous.getTime();
 };
 
+const MOVES = [
+  ["addSecond", "subtractSecond"],
+  ["addMinute", "subtractMinute"],
+  ["addHour", "subtractHour"],
+  ["addDay", "subtractDay"],
+  ["addMonth", "subtractMonth"],
+  ["addYear", "subtractYear"],
+] as const;
+
+const doesEveryUnitMove = () =>
+  MOVES.every((names) => {
+    const later = new CronDate(new Date(time), "UTC");
+    later[names[0]]();
+    const earlier = new CronDate(later);
+    earlier[names[1]]();
+    return later.getTime() > time && earlier.getTime() < later.getTime();
+  });
+
 export const readText = () => {
   isEveryTextRight =
+    doesEveryUnitMove() &&
     fields.stringify(true) === TEXT &&
     CronExpressionParser.parse(TEXT, getOptions()).stringify(true) === TEXT &&
     Reflect.get(cronParser, "default") === CronExpressionParser &&
