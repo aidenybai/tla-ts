@@ -124,7 +124,6 @@ const isComparing = (stepEngine: StepEngine, context: Context) =>
   STEP_ENGINE_MODE !== "on" && getProgram(stepEngine, context).isComparing;
 
 const runNative = (
-  stepEngine: StepEngine,
   engine: EngineProgram,
   state: Value,
   run: (natives: NativePorts) => Slot | typeof NOT_COMPILED,
@@ -219,7 +218,6 @@ const NOT_COMPILED: unique symbol = Symbol("not compiled");
 const EXPORTS_PREFIX = "module.exports.";
 
 const runModelCall = (
-  stepEngine: StepEngine,
   hook: string,
   args: Value[],
   engine: EngineProgram,
@@ -233,7 +231,6 @@ const runModelCall = (
     return undefined;
   }
   return runNative(
-    stepEngine,
     engine,
     called === undefined ? args[0] : getFieldOf(called, FIELDS.s),
     (natives) => {
@@ -287,17 +284,11 @@ const getConverted = (result: Slot): Value => {
 const isNativeConverter = (fragment: Fragment | null): fragment is Fragment =>
   fragment !== null && fragment.rep === "record" && !fragment.isCrossing;
 
-const runConverter = (
-  stepEngine: StepEngine,
-  engine: EngineProgram,
-  name: string,
-  args: Value[],
-) => {
+const runConverter = (engine: EngineProgram, name: string, args: Value[]) => {
   const key = `${name}@ProgramCode`;
   const known = engine.natives?.fragments.get(key);
   if (known !== undefined && !isNativeConverter(known)) return undefined;
   return runNative(
-    stepEngine,
     engine,
     args[0],
     (natives) => {
@@ -323,7 +314,7 @@ const convert = (
 ) => {
   const engine = getProgram(stepEngine, context);
   const source = isNested || context.next === undefined ? undefined : context.state;
-  if (source === undefined) return runConverter(stepEngine, engine, name, args);
+  if (source === undefined) return runConverter(engine, name, args);
   const found = stepEngine.conversions.find(source, converter, args[0], args[1]);
   if (found !== undefined) {
     addCount(counts.entries, "Convert reused");
@@ -332,7 +323,7 @@ const convert = (
   const runtime = context.environment.runtime;
   const fallbacks = stepEngine.fallbacks;
   const printed = runtime.printed;
-  const converted = runConverter(stepEngine, engine, name, args);
+  const converted = runConverter(engine, name, args);
   if (
     converted !== undefined &&
     stepEngine.fallbacks === fallbacks &&
@@ -430,7 +421,6 @@ const runConvertedStep = (
   let before: Value = args[0];
   let forced: Value = false;
   return runNative(
-    stepEngine,
     engine,
     found === undefined ? args[0] : getFieldOf(found, FIELDS.s),
     (natives) => {
@@ -470,7 +460,7 @@ const runConvertedStep = (
 type RunHook = (stepEngine: StepEngine, args: Value[], context: Context) => Value | undefined;
 
 const runModuleNode: RunHook = (stepEngine, args, context) =>
-  runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
+  runNative(getProgram(stepEngine, context), args[0], (natives) => {
     const runModule = natives.ports.get("RunModuleNode");
     if (runModule === undefined) return NOT_COMPILED;
     addCount(counts.entries, "RunModuleNode");
@@ -479,7 +469,7 @@ const runModuleNode: RunHook = (stepEngine, args, context) =>
 
 const runWholeLoop: RunHook = (stepEngine, args, context) =>
   args[4] === 0
-    ? runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
+    ? runNative(getProgram(stepEngine, context), args[0], (natives) => {
         if (isSuspendingLoop(natives, args[2])) return NOT_COMPILED;
         addCount(counts.entries, "LoopFrom");
         return runLoop(natives, fromTla(args[1]), args[2], fromTla(args[3]));
@@ -489,7 +479,6 @@ const runWholeLoop: RunHook = (stepEngine, args, context) =>
 const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], context: Context) =>
   name === "AssumedOf" || name === "ActionCall"
     ? runModelCall(
-        stepEngine,
         name,
         args,
         getProgram(stepEngine, context),
@@ -497,7 +486,7 @@ const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], cont
           ? (result) => getAssumed(getProgram(stepEngine, context), args, result)
           : undefined,
       )
-    : runNative(stepEngine, getProgram(stepEngine, context), args[0], (natives) => {
+    : runNative(getProgram(stepEngine, context), args[0], (natives) => {
         const isWhole = name === "Program" || name === "EvalRun";
         const id = isWhole ? 0 : getHookId(name, args);
         const fragment = isWhole
