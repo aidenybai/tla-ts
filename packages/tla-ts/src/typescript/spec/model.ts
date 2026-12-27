@@ -18,6 +18,7 @@ import {
   getChangedObject,
   getExitCondition,
   getLoweredBindings,
+  isAlwaysReadingClock,
   isMatching,
   LOWERED_DEFINITIONS,
 } from "./lowered";
@@ -72,7 +73,12 @@ import {
 import { getModuleFormat } from "./resolve";
 import { prepareRefinements, type PreparedRefinement } from "./refinement";
 import { stripTypes } from "./strip-types";
-import { getTypeCheckSteps, moveTypeChecks, type ProgramTypeChecks } from "./type-checks";
+import {
+  getTypeCheckSteps,
+  moveTypeChecks,
+  type ProgramTypeChecks,
+  TYPE_CHECK_STEPS,
+} from "./type-checks";
 import {
   type LimitedInstance,
   getClassInstances,
@@ -994,6 +1000,8 @@ const LOCAL_NAMES = new Set(
 
 const TABLE = "$tlaTsTable";
 
+const NOTHING = "$tlaTsNothing";
+
 const CONSTANT = "$tlaTsConstant";
 
 const PROMISED = "$tlaTsPromised";
@@ -1035,6 +1043,12 @@ const holdsFunction = (node: unknown): boolean =>
       isTagged(node, "promised") ||
       getConstructed(node) !== undefined)) ||
     Object.values(node).some(holdsFunction));
+
+const isUndefinedOnly = (set: Expression) =>
+  set.kind === "SetEnumeration" &&
+  set.elements.length === 1 &&
+  set.elements[0].kind === "Identifier" &&
+  set.elements[0].name === "Undefined";
 
 const INITIAL = "$tlaTsInitial";
 
@@ -1184,6 +1198,8 @@ interface ModelOptions {
   isBounded?: boolean;
   /** Whether the run needs every class, so that a stop can't leave one out and check again. */
   isClassKept?: boolean;
+  /** Whether a type stayed unresolved without the packages in the project's types, so the model loads them. */
+  isLoadingTypes?: boolean;
 }
 
 const STATELESS_GLOBALS = new Set(["console", "structuredClone", "atob", "btoa"]);
@@ -1282,7 +1298,15 @@ const planModel = (
     limitedInstances: options.limitedInstances,
     isModule: isModuleFile,
     isTypeChecked: options.isTypeChecked,
+    isLoadingTypes: options.isLoadingTypes,
   });
+  if (today.kind === "unresolved") {
+    return planModel(written, fileName, runtime, {
+      ...options,
+      compiledText: compiled,
+      isLoadingTypes: true,
+    });
+  }
   if (today.kind === "unbuilt") {
     return planModel(written, fileName, runtime, {
       ...options,
@@ -1866,6 +1890,20 @@ const planModel = (
     if (isGuard || isTagged(domain, "callback")) {
       const table = domain.kind === "SetMap" ? domain.bounds[0].set : domain;
       if (table.kind !== "FunctionSet") return unsupported(domain, type);
+      if (!isGuard && isUndefinedOnly(table.range)) {
+        if (!entries.has(NOTHING)) {
+          appended.push(`const ${NOTHING} = () => (key) => undefined;`);
+          entries.add(NOTHING);
+        }
+        return lowerAs(
+          define(
+            "Convert",
+            (name) =>
+              `${name}(s, x) ==\n  LET r == Completed(ModelCall(s, ${getUnitsOf(NOTHING)}, <<>>))\n  IN [s |-> r.s, v |-> Val(r)]`,
+          ),
+          undefined,
+        );
+      }
       const keys = getConverter(table.domain);
       const values = isGuard ? undefined : getConverter(table.range);
       if (!entries.has(TABLE)) {
@@ -2086,15 +2124,24 @@ const planModel = (
     }
     if (domain.kind === "Apply" && domain.operator === "\\cup") {
       const parts = getUnion(domain).map((argument) => ({
-        set: printExpression(renameModelValues(argument)),
+        domain: argument,
         converter: getConverter(argument),
+        constructor: getConstructed(argument.kind === "SetFilter" ? argument.bound.set : argument)
+          ?.name,
       }));
+      const isNamed =
+        parts.every((part) => part.constructor !== undefined) &&
+        new Set(parts.map((part) => part.constructor)).size === parts.length;
+      const tested = isNamed ? "DOMAIN x.constructed =" : "x \\in";
       // TLC evaluates each set once as a constant. They share a line, keeping ProgramCode's lines.
       const innerUnion = define("Convert", (name) => {
         const sets = parts
           .slice(0, -1)
-          .map((part, index) => `${name}In${index + 1} == ${part.set}`);
-        return `${sets.join(" ")}\n${name}(s, x) == ${parts.map((part, index) => (index === parts.length - 1 ? `${part.converter.name}(s, x)` : `IF x \\in ${name}In${index + 1} THEN ${part.converter.name}(s, x) ELSE `)).join("")}`;
+          .map(
+            (part, index) =>
+              `${name}In${index + 1} == ${isNamed ? `DOMAIN [${part.constructor} |-> TRUE]` : printExpression(renameModelValues(part.domain))}`,
+          );
+        return `${sets.join(" ")}\n${name}(s, x) == ${parts.map((part, index) => (index === parts.length - 1 ? `${part.converter.name}(s, x)` : `IF ${tested} ${name}In${index + 1} THEN ${part.converter.name}(s, x) ELSE `)).join("")}`;
       });
       return lowerAs(
         innerUnion,
@@ -2498,6 +2545,16 @@ const planModel = (
           ![...loweredInstance.parameters.values()].includes(binding)))
     );
   });
+  const isStepReadingClock = (name: string) => {
+    const node = exported.get(name)?.node;
+    return (
+      node !== undefined &&
+      "body" in node &&
+      node.body !== undefined &&
+      node.asteriskToken === undefined &&
+      isAlwaysReadingClock(node.body)
+    );
+  };
   const lowerable =
     (isModule && !isLowerableModule) ||
     isCommonJs ||
@@ -2506,7 +2563,8 @@ const planModel = (
     options.isService === true ||
     isRenamed ||
     isDriven ||
-    today.prevConstBindings.length > 0
+    today.prevConstBindings.length > 0 ||
+    actions.some((action) => isStepReadingClock(action[0]))
       ? undefined
       : getLoweredBindings(loweredFile, new Set(choices.map((choice) => choice.name)));
   const lowered =
@@ -3913,6 +3971,7 @@ const planModel = (
           ]
         : []),
       ...(stops.length === 0 ? [] : [UNSETTLED_CHECKS]),
+      ...(typeChecks === undefined ? [] : [TYPE_CHECK_STEPS]),
       ...steps,
       `ModelAlias == ApplyTo(${alias}, ${variable})`,
     ];
@@ -3936,6 +3995,7 @@ const planModel = (
       "ModelCallBuiltin",
       "ModelIsCalledByCheck",
       "SetToSeq",
+      ...(typeChecks === undefined ? [] : ["ChangedOf"]),
       ...modelHeader,
       ...modelLoad,
       ...loweredTail,
@@ -4048,6 +4108,9 @@ const planModel = (
       ...(config.checkDeadlock && actions.length > 0 && !isMounting
         ? []
         : ["CHECK_DEADLOCK FALSE"]),
+      ...(typeChecks === undefined
+        ? []
+        : ["CONSTANT IsChanged <- CheckedIsChanged", "CONSTANT ChangedOf <- CheckedChangedOf"]),
       "ALIAS ModelAlias",
       "",
     ];

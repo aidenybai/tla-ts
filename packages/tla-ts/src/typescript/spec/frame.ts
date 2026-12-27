@@ -572,7 +572,31 @@ const FIELD_MARK = "\u0001";
 
 const NAME_MARK = "\u0002";
 
-const QUOTED_OR_NAME = /"(?:\\.|[^"\\])*"|\b[A-Za-z_]\w*/g;
+const BOUND_PREFIXES = [
+  "argument",
+  "element",
+  "field",
+  "index",
+  "inner",
+  "integer",
+  "keys",
+  "length",
+  "reason",
+  "record",
+  "signals",
+  "table",
+  "value",
+] as const;
+
+type BoundPrefix = (typeof BOUND_PREFIXES)[number];
+
+const QUOTED = String.raw`"[^"\\]*(?:\\.[^"\\]*)*"?`;
+
+const QUOTED_OR_NAME = new RegExp(String.raw`${QUOTED}|\b[A-Za-z_]\w*`, "g");
+
+const QUOTED_OR_BOUND = new RegExp(String.raw`${QUOTED}|${NAME_MARK}\d+${NAME_MARK}`, "g");
+
+const NUMBERED_BOUND_NAME = new RegExp(String.raw`\b(?:${BOUND_PREFIXES.join("|")})_\d`);
 
 const MOST_FIELD_SUFFIX = `_${Number.MAX_SAFE_INTEGER}`.length;
 
@@ -748,6 +772,10 @@ const isNumericKey = (key: string) => /^(?:0|-?[1-9]\d*)$/.test(key) && isTlcInt
 
 const isFieldName = (key: string) => /^\w*[A-Za-z]\w*$/.test(key) && !KEYWORDS.has(key);
 
+// HACK: TypeScript gives an expression that it can't resolve its own any, which only its name tells from the keyword's.
+const isUnresolvedType = (type: ts.Type) =>
+  "intrinsicName" in type && type.intrinsicName === "error";
+
 const isInfinite = (domain: string | Infinite): domain is Infinite => typeof domain !== "string";
 
 const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "reason" in domain;
@@ -758,6 +786,8 @@ const isInterfaceType = (type: ts.Type): type is ts.InterfaceType =>
 const isTupleTarget = (type: ts.GenericType): type is ts.TupleType =>
   (type.objectFlags & ts.ObjectFlags.Tuple) !== 0;
 
+const UNCHECKED_SETTLED_FLAGS =
+  ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeVariable | ts.TypeFlags.Void;
 export const ANY_TERM = '[kind |-> "any"]';
 
 const TYPE_KINDS = [
@@ -887,6 +917,7 @@ interface FrameOptions {
   // Whether Node runs the file as an ES module, whose bindings exist only once it loads.
   isModule?: boolean;
   isTypeChecked?: boolean;
+  isLoadingTypes?: boolean;
 }
 
 export const frameModel = (source: string, fileName: string, options: FrameOptions = {}) => {
@@ -898,7 +929,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const isService = options.isService ?? false;
   const instances = options.instances ?? [];
   const unbuiltInstances = options.unbuiltInstances ?? new Map<string, string>();
-  const program = createProgram(source, fileName.replaceAll("\\", "/"), options.library, system);
+  const program = createProgram(
+    source,
+    fileName.replaceAll("\\", "/"),
+    options.library,
+    system,
+    options,
+  );
   const sourceFile = program.sourceFile;
   const checker = program.checker;
   const names = createNames(new Set([...MODEL_NAMES, ...(options.reserved ?? [])]));
@@ -1777,10 +1814,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? text
       : `${text.slice(0, MOST_TYPE_CHARACTERS - 3)}...`;
   };
-  const getInfinite = (type: ts.Type, reason: string): Infinite => ({
-    type,
-    reason: `isn't finite: ${reason}`,
-  });
+  let hasUnresolvedType = false;
+  const getInfinite = (type: ts.Type, reason: string): Infinite => {
+    hasUnresolvedType ||= isUnresolvedType(type);
+    return { type, reason: `isn't finite: ${reason}` };
+  };
   const getMessage = (infinite: Infinite) =>
     infinite.type === undefined
       ? infinite.reason
@@ -1835,14 +1873,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const addEffect = (effect: DomainEffect) => {
     if (domainFrames.length > 0) domainEffects.push(effect);
   };
-  const boundPrefixes: string[] = [];
+  const boundPrefixes: BoundPrefix[] = [];
   const boundIndexes: number[] = [];
-  const reserveBoundName = (prefix: string) => {
+  const reserveBoundName = (prefix: BoundPrefix) => {
     boundPrefixes.push(prefix);
     boundIndexes.push(names.getFreshIndex(prefix));
   };
   const markBoundName = (id: number) => `${NAME_MARK}${id}${NAME_MARK}`;
-  const getBoundName = (prefix: string) => {
+  const getBoundName = (prefix: BoundPrefix) => {
     const id = boundPrefixes.length;
     reserveBoundName(prefix);
     return markBoundName(id);
@@ -1855,7 +1893,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const firstName = boundPrefixes.length - boundIndexes.length;
       return getFreshName(boundPrefixes[id], boundIndexes[id - firstName]);
     });
-  const hideBoundNames = (text: string) => {
+  const hideBoundWords = (text: string) => {
     const bound = new Set<string>();
     const written = replaceTokens(text, NAME_MARK, (token) => {
       const name = writeBoundNames(token);
@@ -1864,6 +1902,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     });
     if (bound.size === 0) return written;
     return written.replaceAll(QUOTED_OR_NAME, (word) => (bound.has(word) ? NAME_MARK : word));
+  };
+  const hideBoundNames = (text: string) => {
+    const firstName = boundPrefixes.length - boundIndexes.length;
+    let hasUnnumberedName = false;
+    const hidden = text.replaceAll(QUOTED_OR_BOUND, (found) => {
+      if (found.startsWith('"')) return found;
+      hasUnnumberedName ||= boundIndexes[Number(found.slice(1, -1)) - firstName] === 0;
+      return NAME_MARK;
+    });
+    return hasUnnumberedName || NUMBERED_BOUND_NAME.test(hidden) ? hideBoundWords(text) : hidden;
   };
   const assumed = RUNGS.map(() => new Set<string>());
   const addAssumed = (group: number, note: string) => {
@@ -2716,7 +2764,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       .flatMap((property) =>
         checker.getTypeOfSymbol(property).getCallSignatures()[0].getParameters(),
       );
-    const getCalled = (name: string, parameter: string, parameterType: ts.Type, values: string) => {
+    const getCalled = (
+      name: string,
+      parameter: BoundPrefix,
+      parameterType: ts.Type,
+      values: string,
+    ) => {
       const field = getField(
         {
           path: ["globalThis", "AbortSignal", name],
@@ -3804,11 +3857,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const getReturnTerm = (definition: Exported) => {
     const returned = getReturnType(definition);
     const written = definition.node.type ?? ts.getJSDocReturnType(definition.node);
-    if (
-      written === undefined ||
-      returned === undefined ||
-      (program.options.strictNullChecks ?? program.options.strict) !== true
-    ) {
+    if (written === undefined || returned === undefined || !program.hasNullChecks) {
       return [];
     }
     const inner = getTypeTerm(
@@ -3823,7 +3872,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? []
       : [[definition.name, { term, written: written.getText().replace(/\s+/g, " ") }] as const];
   };
-  const hasNullChecks = (program.options.strictNullChecks ?? program.options.strict) === true;
   const getWrittenText = (node: ts.TypeNode) => node.getText().replace(/\s+/g, " ");
   const getWrittenType = (type: ts.Type, node: ts.TypeNode, isOptional: boolean) => {
     const term = getTypeTerm(type, []).text;
@@ -3838,8 +3886,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           written: getWrittenText(node),
         };
   };
+  const getUnionMembers = (type: ts.Type) => (type.isUnion() ? type.types : [type]);
+  const getSettledType = (type: ts.Type) => checker.getAwaitedType(type) ?? type;
+  const isThenable = (type: ts.Type) => getSettledType(type) !== type;
+  const isCheckedThenable = (type: ts.Type) =>
+    isThenable(type) && getTypeTerm(getSettledType(type), []).text !== ANY_TERM;
+  const isPromiseType = (type: ts.Type): boolean =>
+    type.getSymbol()?.name === "Promise" ||
+    ((isTypeReference(type) ? type.target : type).getBaseTypes() ?? []).some(isPromiseType);
+  const getUnionTerm = (types: readonly ts.Type[]) => {
+    const terms = types.map((type) => getTypeTerm(type, []).text);
+    if (terms.includes(ANY_TERM)) return ANY_TERM;
+    return terms.length === 1
+      ? terms[0]
+      : getTypeTermReference(`[kind |-> "union", types |-> <<${terms.join(", ")}>>]`);
+  };
   const typeChecks =
-    options.isTypeChecked === true && hasNullChecks
+    options.isTypeChecked === true && program.hasNullChecks
       ? collectTypeChecks({
           sourceFiles: program.sourceFiles,
           getPath: (path) => system.realpath(system.resolvePath(path)),
@@ -3851,23 +3914,35 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               ? getWrittenType(checker.getTypeArguments(type)[0], node, false)
               : undefined;
           },
-          getReturned: (node) => {
+          getReturn: (node) => {
             const written = node.type ?? ts.getJSDocReturnType(node);
             const signature = checker.getSignatureFromDeclaration(node);
-            if (written === undefined || signature === undefined) return undefined;
+            if (written === undefined || signature === undefined) {
+              return { returned: undefined, settled: undefined };
+            }
             const type = checker.getReturnTypeOfSignature(signature);
-            return getWrittenType(
-              isAwaited(node) ? (checker.getAwaitedType(type) ?? type) : type,
-              written,
-              false,
-            );
+            const members = getUnionMembers(type);
+            const term = getUnionTerm(members.filter(isThenable).map(getSettledType));
+            return {
+              returned: isAwaited(node) ? undefined : getWrittenType(type, written, false),
+              settled:
+                term === ANY_TERM || !members.some(isThenable)
+                  ? undefined
+                  : {
+                      term,
+                      written: getWrittenText(written),
+                      unpromised: getUnionTerm(members.filter((member) => !isThenable(member))),
+                    },
+            };
           },
           isUnsettled: (node) => {
             const written = node.type ?? ts.getJSDocReturnType(node);
-            if (written === undefined || isAwaited(node)) return false;
-            const type = checker.getTypeFromTypeNode(written);
-            const settled = checker.getAwaitedType(type) ?? type;
-            return settled !== type && getTypeTerm(settled, []).text !== ANY_TERM;
+            if (written === undefined) return false;
+            return getUnionMembers(checker.getTypeFromTypeNode(written)).some(
+              (member) =>
+                (isCheckedThenable(member) && !isPromiseType(member)) ||
+                getTypeTerm(getSettledType(member), []).types.some(isCheckedThenable),
+            );
           },
         })
       : undefined;
@@ -4086,9 +4161,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         "WeakSet",
         "WeakMap",
       ]);
+      const isKeyed = isSetType(checker, type) || isMap || isWeak;
       const isTested = {
+        delete: isKeyed,
         get: isMap,
-        has: isSetType(checker, type) || isMap || isWeak,
+        has: isKeyed,
         includes: isArray,
       }[test.method];
       if (!isTested) return [];
@@ -4357,14 +4434,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ]),
   ];
   const notes: string[] = [];
-  if (options.isTypeChecked === true && !hasNullChecks) {
+  if (options.isTypeChecked === true && !program.hasNullChecks) {
     notes.push(
       "tla-ts checks no type of this program, whose TypeScript project turns strictNullChecks off",
     );
   }
   if (typeChecks !== undefined && typeChecks.unsettled.length > 0) {
     notes.push(
-      `tla-ts checks no value that a promise settles to where a function that isn't async returns the promise: ${typeChecks.unsettled.join(", ")}`,
+      `tla-ts checks no value that a promise settles to where a function returns the promise inside another value, or returns a thenable that may not be a Promise: ${typeChecks.unsettled.join(", ")}`,
     );
   }
   for (const brand of brands) {
@@ -4521,6 +4598,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }
   }
+  if (hasUnresolvedType && options.isLoadingTypes !== true) {
+    return { kind: "unresolved" as const };
+  }
   if (unbuilt.size > unbuiltInstances.size) {
     return {
       kind: "unbuilt" as const,
@@ -4655,6 +4735,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (reason === undefined && isStep && !isPartlyChecked(definition)) steps.push(definition);
     return reason === undefined;
   });
+  if (hasUnresolvedType && options.isLoadingTypes !== true) {
+    return { kind: "unresolved" as const };
+  }
   const called = callable.filter((definition) => !isPartlyChecked(definition));
   if (!hasState && called.some((definition) => components.has(definition))) {
     steps.push(
@@ -5147,6 +5230,34 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const returned = (options.isTypeChecked === true ? [] : called)
     .filter((definition) => !components.has(definition) && !hooks.has(definition))
     .flatMap(getReturnTerm);
+  const returnedNames = new Set(returned.map((entry) => entry[0]));
+  const comparedNames = new Set(sections.get("ASSUME"));
+  const uncompared = called.filter((definition) => {
+    const type = getReturnType(definition);
+    if (
+      type === undefined ||
+      !returnedNames.has(definition.name) ||
+      getTag(definition) !== undefined ||
+      predicates.includes(`${definition.name} == TRUE`)
+    ) {
+      return false;
+    }
+    return comparedNames.has(definition.name)
+      ? !isAwaited(definition.node) &&
+          getUnionMembers(type).some(
+            (member) =>
+              isPromiseType(member) &&
+              getUnionMembers(getSettledType(member)).every(
+                (settled) => (settled.flags & UNCHECKED_SETTLED_FLAGS) === 0,
+              ),
+          )
+      : (getSettledType(type).flags & ts.TypeFlags.Void) === 0;
+  });
+  if (uncompared.length > 0) {
+    notes.push(
+      `tla-ts checks the declared return type of these functions only with -checkTypes: ${uncompared.map(getShownName).join(", ")}`,
+    );
+  }
   const calledNodes = new Set<ts.Node>(callable.map((definition) => definition.node));
   const factories = called.flatMap((definition) => {
     const type = getReturnType(definition);
@@ -5292,6 +5403,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
                 checked.returned === undefined
                   ? undefined
                   : { ...checked.returned, term: getNamedTypeTerm(checked.returned.term) },
+              settled:
+                checked.settled === undefined
+                  ? undefined
+                  : {
+                      ...checked.settled,
+                      term: getNamedTypeTerm(checked.settled.term),
+                      unpromised: getNamedTypeTerm(checked.settled.unpromised),
+                    },
             })),
             casts: typeChecks.casts.map((cast) => ({
               ...cast,

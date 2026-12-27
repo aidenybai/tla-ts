@@ -537,6 +537,51 @@ export const count = (size: 1 | 2): number => {
     expect(native).toMatchObject({ status: "success", distinct });
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
+
+  describe.each(["on", "differential"] as const)(
+    "in a model with state, as a check that must change nothing, in the %s mode",
+    (mode) => {
+      const getSource = (declared: string, body: string) =>
+        `${declared}
+let count = 0;
+export const add = () => {
+  count = (count + 1) % 3;
+};
+export const measure = (text: "a" | "b"): number => {
+  ${body}
+};
+`;
+
+      it("stops where the call changes an older object", async () => {
+        const source = getSource("const words = /a/g;", "words.test(text);\n  return text.length;");
+        const native = await checkModel(source, mode);
+        expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+        expect(native.message).toContain(
+          "tla-ts can't check measure as a function that changes nothing: its call changes the program's state",
+        );
+        expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+      });
+
+      it.each([
+        [
+          "gives a WeakMap an entry for a key that it made",
+          "const cache = new WeakMap<object, number>();",
+          "const key = { text };\n  cache.set(key, text.length);\n  return cache.get(key) ?? 0;",
+        ],
+        [
+          "only makes objects",
+          "",
+          "const parts = [{ text }, { text }];\n  parts.push({ text });\n  return parts.length;",
+        ],
+      ])("passes where the call %s", async (_title, declared, body) => {
+        const source = getSource(declared, body);
+        const native = await checkModel(source, mode);
+        expect(getEntries(native, "AssumedOf")).toBeGreaterThan(0);
+        expect(native).toMatchObject({ status: "success", distinct: 3 });
+        expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+      });
+    },
+  );
 });
 
 describe("shares property buckets across steps", () => {
@@ -704,6 +749,46 @@ describe("stops where V8 may throw RangeError for an array longer than 2^27", ()
   it("rejects another result for the sparse arrays", async () => {
     const source = getSparseSource("0,1,1,2");
     expect(() => runInNewContext(source)).toThrow("0,1,,2");
+    expect((await checkTest262Script(source, "differential")).status).toBe("error");
+  });
+});
+
+describe("pushes past what an array inherits", () => {
+  const getSource = (expected: string) => `
+    let log = "";
+    const plain = [0];
+    log += plain.push(1) + "," + plain.push(2, 3) + "," + plain.push() + ":" + plain.join();
+    Object.defineProperty(Object.prototype, "1", {
+      configurable: true,
+      set(value) { log += ";object " + value; },
+    });
+    const one = [0];
+    const two = [0];
+    const lengths = one.push("a") + "," + two.push("b", "c");
+    log += ";" + lengths + Object.hasOwn(one, "1") + Object.hasOwn(two, "1") + two[2];
+    delete Object.prototype[1];
+    Object.defineProperty(Array.prototype, "1", { configurable: true, value: 0, writable: false });
+    for (const target of [[0], Object.freeze([]), Object.defineProperty([], "length", { writable: false })]) {
+      try { target.push("d"); } catch (error) { log += ";" + error.name + target.length; }
+    }
+    delete Array.prototype[1];
+    if (log !== "${expected}") throw new Error(log);
+  `;
+  const expected =
+    "2,4,4:0,1,2,3;object a;object b;2,3falsefalsec;TypeError1;TypeError0;TypeError0";
+
+  it("calls an inherited setter and stops at a read-only index", async () => {
+    const source = getSource(expected);
+    expect(() => runInNewContext(source)).not.toThrow();
+    const native = await checkTest262Script(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Program compared")).toBe(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkTest262Script(source, "off")));
+  });
+
+  it("rejects a log that skips the inherited setter", async () => {
+    const source = getSource(expected.replace(";object a", ""));
+    expect(() => runInNewContext(source)).toThrow(expected);
     expect((await checkTest262Script(source, "differential")).status).toBe("error");
   });
 });
@@ -1189,11 +1274,36 @@ describe("runs the hooks of Node's Buffer module natively", () => {
     expect(getEntries(native, "Program compared")).toBeGreaterThan(0);
     expect(getCounts(native)).toEqual(["success", 3, 7, undefined]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(6), "off")));
-    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual([["ModuleBuiltin@ESRuntime", 1]]);
+    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual([]);
   });
 
   it("rejects a wrong invariant", async () => {
     const native = await checkModel(getSource(7), "differential");
+    expect(native.status).toBe("invariant-violation");
+  });
+
+  const getPooledSource = (length: number) => `
+    let read = "";
+    export const make = (size: 3 | 300) => {
+      const bytes = Buffer.allocUnsafe(size);
+      bytes.fill(98);
+      const codes = Buffer.from([107, 101]);
+      codes[0] = 75;
+      read = bytes.toString() + Buffer.from("key").toString() + codes.toString() + Buffer.allocUnsafe(8, 32).fill(99).toString();
+    };
+    export const isRead = () => read === "" || read === "bbbkeyKecccccccc" || read.length === ${length};
+  `;
+
+  it("makes the memory of a small Buffer natively", async () => {
+    const native = await checkModel(getPooledSource(313), "differential");
+    expect(getEntries(native, "Program compared")).toBeGreaterThan(0);
+    expect(getCounts(native)).toEqual(["success", 3, 7, undefined]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getPooledSource(313), "off")));
+    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual([]);
+  });
+
+  it("rejects a wrong length of what small Buffers hold", async () => {
+    const native = await checkModel(getPooledSource(312), "differential");
     expect(native.status).toBe("invariant-violation");
   });
 });
@@ -3949,6 +4059,59 @@ export const click = (n: 0 | 1) => {
   );
 });
 
+describe("runs eval code natively, as JS.tla runs it", () => {
+  const getSource = (last: string, extra: number) => `let kept: number[] = [];
+const run = (n: number): string =>
+  eval("for (let turn = 0; turn < 4; turn++) { kept.push(turn); if (turn === n) ${last}; } 'done';");
+export const step = (n: 0 | 1 | 2) => {
+  kept = [];
+  let outcome = "";
+  try {
+    outcome = run(n);
+  } catch (error) {
+    outcome = (error as Error).message;
+  }
+  const seen = outcome + " " + kept.length;
+  if (seen !== "at " + n + " " + (n + ${extra})) throw new Error("wrong: " + seen);
+};
+`;
+  const THROW = "throw new RangeError('at ' + turn)";
+  const runNode = (source: string) =>
+    spawnSync(
+      process.execPath,
+      [
+        "--input-type=module-typescript",
+        "-e",
+        `${source}for (const n of [0, 1, 2] as const) step(n);`,
+      ],
+      { encoding: "utf8" },
+    );
+  const checkBoth = async (source: string) => {
+    const native = await checkModel(source, "differential");
+    const counts = getCounts(await checkModel(source, "off"));
+    expect(getCounts(native)).toEqual(counts);
+    const alone = await checkModel(source, "on");
+    expect(getCounts(alone)).toEqual(counts);
+    expect(new Map(alone.entries).get("EvalRun")).toBeGreaterThan(0);
+    return native;
+  };
+
+  it("keeps what the code wrote before it threw", async () => {
+    expect(runNode(getSource(THROW, 1)).status).toBe(0);
+    expect(await checkBoth(getSource(THROW, 1))).toMatchObject({ status: "success" });
+  });
+
+  it("rejects another count of writes before the throw", async () => {
+    expect(runNode(getSource(THROW, 2)).stderr).toContain("Error: wrong: at 0 1");
+    expect((await checkBoth(getSource(THROW, 2))).message).toContain("wrong: at 0 1");
+  });
+
+  it("stops partway at code that tla-ts can't run", async () => {
+    const source = getSource("setTimeout(function () {}, 2147483648)", 1);
+    expect((await checkBoth(source)).message).toContain("tla-ts can't run a timer of a delay");
+  });
+});
+
 describe("replays a failure in JS.tla", () => {
   const source = `"use strict";
 function make() {
@@ -5189,6 +5352,64 @@ describe("closes an iterator without a return method natively", () => {
     const native = await checkModel(getSource(1107), "differential");
     expect(native.message).toContain("too much: 1108");
     expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource(1107), "off")));
+  });
+});
+
+describe("loops over a Map's and a Set's iterators natively", () => {
+  const getSource = (expected: string) =>
+    `const map = new Map([["a", 1], ["b", 2], ["c", 3]]);
+const set = new Set(["x", "y"]);
+const seen = [];
+for (const [key, value] of map) {
+  seen.push(key + value);
+  if (key === "a") map.delete("b");
+  if (key === "c" && value === 3) map.set("d", 4);
+}
+for (const key of map.keys()) seen.push(key);
+for (const value of map.values()) seen.push(value);
+for (const [key, value] of set.entries()) seen.push(key + value);
+const values = set.values();
+for (const value of values) {
+  seen.push(value);
+  break;
+}
+seen.push(...values);
+set.add("z");
+seen.push([...values].length, values.next().done);
+const mapNext = map[Symbol.iterator]().next;
+const borrowed = { [Symbol.iterator]: () => ({ __proto__: set.values(), next: mapNext }) };
+try {
+  for (const value of borrowed) seen.push(value);
+} catch (error) {
+  seen.push(error instanceof TypeError);
+}
+const prototype = Object.getPrototypeOf(set.values());
+const next = prototype.next;
+prototype.next = function () {
+  const result = next.call(this);
+  return { value: result.value + "!", done: result.done };
+};
+seen.push(...set);
+prototype.next = next;
+const text = seen.join(" ");
+if (text !== "${expected}") throw new Error(text);
+`;
+  const EXPECTED = "a1 c3 d4 a c d 1 3 4 xx yy x y 0 true true x! y! z!";
+
+  it("agrees with Node and JS.tla", async () => {
+    expect(spawnSync(process.execPath, ["-e", getSource(EXPECTED)]).status).toBe(0);
+    const native = await checkTest262Script(getSource(EXPECTED), "differential");
+    expect(native.status).toBe("success");
+    const off = await checkTest262Script(getSource(EXPECTED), "off");
+    expect(getCounts(native)).toEqual(getCounts(off));
+  });
+
+  it("throws where Node throws on another result", async () => {
+    const wrong = getSource(EXPECTED.replace("y 0", "y 1 z"));
+    const node = spawnSync(process.execPath, ["-e", wrong], { encoding: "utf8" });
+    expect(node.stderr).toContain(`Error: ${EXPECTED}`);
+    const native = await checkTest262Script(wrong, "differential");
+    expect(native.message).toContain("the script threw an exception");
   });
 });
 

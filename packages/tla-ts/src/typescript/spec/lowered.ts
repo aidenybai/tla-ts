@@ -403,6 +403,67 @@ const isWrapper = (node: ts.Node) =>
 const isExtended = (node: ts.Node) =>
   ts.isExpressionWithTypeArguments(node.parent) && ts.isHeritageClause(node.parent.parent);
 
+const SHORT_CIRCUITS = new Set([
+  SK.AmpersandAmpersandToken,
+  SK.BarBarToken,
+  SK.QuestionQuestionToken,
+  SK.AmpersandAmpersandEqualsToken,
+  SK.BarBarEqualsToken,
+  SK.QuestionQuestionEqualsToken,
+]);
+
+const isClockRead = (node: ts.Node) =>
+  ts.isCallExpression(node)
+    ? ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "now" &&
+      ts.isIdentifier(node.expression.expression) &&
+      (node.expression.expression.text === "Date" ||
+        node.expression.expression.text === "performance")
+    : ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "Date" &&
+      (node.arguments ?? []).length === 0;
+
+const isLeaving = (node: ts.Node): boolean =>
+  ts.isReturnStatement(node) ||
+  ts.isThrowStatement(node) ||
+  ts.isBreakOrContinueStatement(node) ||
+  ts.isAwaitExpression(node) ||
+  (!ts.isFunctionLike(node) && (forEachChild(node, isLeaving) ?? false));
+
+const getChildren = (node: ts.Node) => {
+  const children: ts.Node[] = [];
+  forEachChild(node, (child) => {
+    children.push(child);
+  });
+  return children;
+};
+
+const getAlwaysEvaluated = (node: ts.Node): readonly ts.Node[] => {
+  if (ts.isFunctionLike(node) || ts.isClassLike(node)) return [];
+  if (ts.isBlock(node)) {
+    const last = node.statements.findIndex(isLeaving);
+    return last === -1 ? node.statements : node.statements.slice(0, last + 1);
+  }
+  if (ts.isConditionalExpression(node)) return [node.condition];
+  if (ts.isBinaryExpression(node) && SHORT_CIRCUITS.has(node.operatorToken.kind)) {
+    return [node.left];
+  }
+  if (ts.isForStatement(node)) return node.initializer === undefined ? [] : [node.initializer];
+  if (ts.isTryStatement(node)) return [node.tryBlock];
+  return ts.isOptionalChain(node) ||
+    ts.isIfStatement(node) ||
+    ts.isWhileStatement(node) ||
+    ts.isForInStatement(node) ||
+    ts.isForOfStatement(node) ||
+    ts.isSwitchStatement(node)
+    ? [node.expression]
+    : getChildren(node);
+};
+
+export const isAlwaysReadingClock = (node: ts.Node): boolean =>
+  isClockRead(node) || getAlwaysEvaluated(node).some(isAlwaysReadingClock);
+
 export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<string>) => {
   const imported = new Set<string>();
   const functions = new Set<string>();
@@ -907,7 +968,8 @@ export const getLoweredBindings = (file: ts.SourceFile, chosen: ReadonlySet<stri
       (isReading(binding.initializer) ||
         isSharing(binding.initializer) ||
         isHeldOnHeap(binding.initializer) ||
-        isMakingFunctions(binding.initializer)),
+        isMakingFunctions(binding.initializer) ||
+        isAlwaysReadingClock(binding.initializer)),
   ) || bindings.length === 0
     ? undefined
     : { names: bindings.map((binding) => binding.name), kept: [...kept.keys()], held };
