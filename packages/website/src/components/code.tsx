@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { APPLE_PLATFORM, createPartsContext } from "@/lib/utils";
-import type { LineNote } from "@/lib/run-worker";
+import type { LineNote } from "@/lib/run-check";
 import type { Search, SearchState } from "@/lib/search";
 import { getLineHoveredName } from "@/lib/line-marks";
 import type { OutputRow } from "@/lib/output-rows";

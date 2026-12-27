@@ -788,6 +788,7 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
         fnDepth++;
         for (let p = 0; p < node.parameters.length; p++) {
           const param = node.parameters[p];
+          visit(param.name, param);
           if (param.initializer !== undefined) visit(param.initializer, param);
         }
         if (node.body !== undefined) visit(node.body, node);
@@ -805,6 +806,7 @@ const analyzeSourceFile = (sf: ts.SourceFile): FileShakeAst => {
           for (let k = 0; k < names.length; k++) scope.add(names[k]);
         }
         shadowStack.push(scope);
+        if (cc.variableDeclaration !== undefined) visit(cc.variableDeclaration, cc);
         visit(cc.block, cc);
         shadowStack.pop();
         return;
@@ -1123,6 +1125,23 @@ const setRangeAndParent = <T extends ts.Node>(node: T, orig: ts.Node): T => {
   return node;
 };
 
+const hasDynamicCode = (sourceFile: ts.SourceFile): boolean => {
+  const pending: ts.Node[] = [sourceFile];
+  for (let node = pending.pop(); node !== undefined; node = pending.pop()) {
+    if (
+      node.kind === SK.WithStatement ||
+      ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && node.text === "eval") ||
+      (ts.isCallExpression(node) && node.expression.kind === SK.ImportKeyword)
+    ) {
+      return true;
+    }
+    ts.forEachChild(node, (child) => {
+      pending.push(child);
+    });
+  }
+  return false;
+};
+
 export const pruneModuleGraph = (
   files: ProgramFile[],
   entryBindings?: readonly string[],
@@ -1141,12 +1160,18 @@ export const pruneModuleGraph = (
     if (file.isRejected === true) return files;
     if (file.failures !== undefined && file.failures.size > 0) return files;
     if (file.missingRequires !== undefined && file.missingRequires.size > 0) return files;
+    if (file.kind === "host") return files;
     if (file.kind !== "module") {
       if (
         file.kind !== "json" &&
         /\b(?:import\s*\(|eval\b|with\b)/.test(file.rawText ?? file.sourceFile.text)
       ) {
-        return files;
+        if (file.ensureSourceFile !== undefined) {
+          file.sourceFile = file.ensureSourceFile();
+          file.ensureSourceFile = undefined;
+        }
+        if (hasDynamicCode(file.sourceFile)) return files;
+        anyMutatesBuiltins = true;
       }
       if (file.kind !== "json") anyMutatesBuiltins = true;
       continue;

@@ -16,6 +16,8 @@ const INTERPRETED_SET_SIZE = 1_000_000;
 
 const SET_BOUND_FAILURE = `${WRONG_INVOCATION_EXCEPTION}Attempted to construct a set with too many elements (>1000000).`;
 
+const RAISED_SET_BOUND_FAILURE = SET_BOUND_FAILURE.replace("1000000", "1000001");
+
 const getModuleLoader = (directory: string) => (module: string) => {
   const path = join(directory, `${module}.tla`);
   return existsSync(path) ? readFileSync(path, "utf8") : undefined;
@@ -1705,6 +1707,26 @@ Next ==
         await checkOnTier({
           source: `---- MODULE BoundedSet ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ ({} \\subseteq ${set}) /\\ x' = 1\n====`,
           config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        }),
+      ).toEqual({ isTierDeclined, counts, message });
+    },
+  );
+
+  it.each([
+    ["{i \\in 1 .. 1000001 : TRUE}", 1_000_001, false, [2, 2, 2], undefined],
+    ["{i \\in 1 .. 1000002 : TRUE}", 1_000_001, true, [1, 1, 1], RAISED_SET_BOUND_FAILURE],
+    ["{i % 2 : i \\in 1 .. 1000001}", 1_000_001, false, [2, 2, 2], undefined],
+    ["{i % 2 : i \\in 1 .. 1000002}", 1_000_001, true, [1, 1, 1], RAISED_SET_BOUND_FAILURE],
+    ["{x} \\cup (1 .. 1000001)", 1_000_001, true, [1, 1, 1], RAISED_SET_BOUND_FAILURE],
+    ["{x} \\cup (1 .. 1100000)", 2_147_483_647, true, [2, 2, 2], undefined],
+  ])(
+    "stays on the tier for %s only while its elements fit a -maxSetSize of %i and it doesn't expand a long interval",
+    async (set, maxSetSize, isTierDeclined, counts, message) => {
+      expect(
+        await checkOnTier({
+          source: `---- MODULE RaisedBound ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x = 0 /\\ ({} \\subseteq ${set}) /\\ x' = 1\n====`,
+          config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+          maxSetSize,
         }),
       ).toEqual({ isTierDeclined, counts, message });
     },

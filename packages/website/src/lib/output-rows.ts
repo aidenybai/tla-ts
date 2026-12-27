@@ -1,4 +1,4 @@
-import type { RunResult } from "./run-worker";
+import type { RunResult } from "./run-check";
 import type { Mark, Token } from "./site-data";
 
 const MODEL_NAMES = ["Init", "Next", "Spec"];
