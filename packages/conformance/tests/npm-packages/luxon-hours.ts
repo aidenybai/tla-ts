@@ -15,14 +15,17 @@ export const isSpentKept = () => spent >= 0;
 export const isTotalRight = () =>
   read().as("minutes") === spent && read().toMillis() === spent * 60_000;
 
+const normalize = () => Duration.fromObject({ hours: 0, minutes: spent }).normalize();
+
 export const isNormal = () => {
-  const normal = Duration.fromObject({ hours: 0, minutes: spent }).normalize();
+  const normal = normalize();
   return normal.minutes >= 0 && normal.minutes < 60 && normal.hours * 60 + normal.minutes === spent;
 };
 
 export const isShifted = () => {
   const shifted = read().shiftTo("hours", "minutes");
-  return shifted.minutes < 60 && shifted.as("minutes") === spent;
+  const normal = normalize();
+  return shifted.hours === normal.hours && shifted.minutes === normal.minutes;
 };
 
 export const isSumRight = () => {
