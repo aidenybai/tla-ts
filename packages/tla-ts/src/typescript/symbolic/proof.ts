@@ -61,6 +61,7 @@ import {
   type JsValue,
   type Member,
   type MemberKey,
+  type Range,
   type Stored,
 } from "./values";
 
@@ -79,6 +80,7 @@ class Restart {}
 interface Decision {
   test: Value;
   key: string;
+  range: Range | undefined;
   isTaken: boolean;
 }
 
@@ -223,6 +225,51 @@ const getInvariantText = (paths: readonly Path[]) =>
     2,
   );
 
+/** What the decisions of a path tell about a number: its bounds, and the values that it doesn't have. */
+const getKnownRange = (decisions: readonly Decision[], term: string): Range => {
+  const known: Range = { term };
+  const excluded = new Set<bigint>();
+  const raise = (low: bigint) => {
+    if (known.low === undefined || low > known.low) known.low = low;
+  };
+  const lower = (high: bigint) => {
+    if (known.high === undefined || high < known.high) known.high = high;
+  };
+  for (const decision of decisions) {
+    const range = decision.range;
+    if (range?.term !== term) continue;
+    if (decision.isTaken) {
+      if (range.low !== undefined) raise(range.low);
+      if (range.high !== undefined) lower(range.high);
+    } else if (range.low === undefined) {
+      if (range.high !== undefined) raise(range.high + 1n);
+    } else if (range.high === undefined) lower(range.low - 1n);
+    else excluded.add(range.low);
+  }
+  while (known.low !== undefined && excluded.has(known.low)) known.low++;
+  while (known.high !== undefined && excluded.has(known.high)) known.high--;
+  return known;
+};
+
+/** Whether the decisions of a path settle a test, before the test is negated. */
+const findKnown = (decisions: readonly Decision[], test: Symbolic): boolean | undefined => {
+  const same = decisions.find((decision) => decision.key === test.key);
+  if (same !== undefined) return same.isTaken;
+  const range = test.range;
+  if (range === undefined) return undefined;
+  const known = getKnownRange(decisions, range.term);
+  if (
+    (range.low !== undefined && known.high !== undefined && known.high < range.low) ||
+    (range.high !== undefined && known.low !== undefined && known.low > range.high)
+  ) {
+    return false;
+  }
+  return (range.low === undefined || (known.low !== undefined && known.low >= range.low)) &&
+    (range.high === undefined || (known.high !== undefined && known.high <= range.high))
+    ? true
+    : undefined;
+};
+
 const createExplorer = (entry: ts.SourceFile) => {
   let decisions: Decision[] | undefined;
   let position = 0;
@@ -231,8 +278,8 @@ const createExplorer = (entry: ts.SourceFile) => {
     if (decisions === undefined) {
       throw new TlaTypeScriptError("tla-ts can't prove a test outside an exported function", entry);
     }
-    const known = decisions.slice(0, position).find((decision) => decision.key === test.key);
-    if (known !== undefined) return known.isTaken !== test.isNegated;
+    const known = findKnown(decisions.slice(0, position), test);
+    if (known !== undefined) return known !== test.isNegated;
     if (position === decisions.length) {
       if (position === MOST_DECISIONS) {
         throw new Overflow(
@@ -246,6 +293,7 @@ const createExplorer = (entry: ts.SourceFile) => {
       decisions.push({
         test: test.isNegated ? getNot(value) : value,
         key: test.key,
+        range: test.range,
         isTaken: true,
       });
     }
@@ -254,10 +302,7 @@ const createExplorer = (entry: ts.SourceFile) => {
 
   const isKnownTrue = (test: JsValue) =>
     test === true ||
-    (test instanceof Symbolic &&
-      (decisions ?? []).some(
-        (decision) => decision.key === test.key && decision.isTaken !== test.isNegated,
-      ));
+    (test instanceof Symbolic && findKnown(decisions ?? [], test) === !test.isNegated);
 
   const explore = (run: () => Outcome): Path[] => {
     const paths: Path[] = [];

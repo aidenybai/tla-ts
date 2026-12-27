@@ -17,17 +17,32 @@ export type MemberKey = Key | PrivateName;
 
 export type SymbolicType = "number" | "boolean" | "string";
 
+/** The integers from low to high for which a test of a term holds, before the test is negated. */
+export interface Range {
+  term: string;
+  low?: bigint;
+  high?: bigint;
+}
+
 /** A number, boolean or string that depends on the state or a parameter. A number is an integer. */
 export class Symbolic {
   readonly type: SymbolicType;
   readonly value: Value;
   readonly key: string;
   readonly isNegated: boolean;
-  constructor(type: SymbolicType, value: Value, key = value.text, isNegated = false) {
+  readonly range: Range | undefined;
+  constructor(
+    type: SymbolicType,
+    value: Value,
+    key = value.text,
+    isNegated = false,
+    range?: Range,
+  ) {
     this.type = type;
     this.value = value;
     this.key = key;
     this.isNegated = isNegated;
+    this.range = range;
   }
 }
 
