@@ -84,7 +84,7 @@ describe.concurrent("npm packages", () => {
     ["valibot-schemas.ts", 4],
     ["valibot-tools.ts", 2],
     ["yocto-queue.ts", 40],
-    ["zod-async.ts", 8],
+    ["zod-async.ts", 4],
     ["zod-formats.ts", 2],
     ["zod-parse.ts", 18],
     ["zod-tools.ts", 2],
