@@ -1,6 +1,7 @@
 import type { Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
-import { JsObject, type JsValue } from "./values";
+import { quoteTextParts } from "./texts";
+import { JsObject, Symbolic, type JsValue } from "./values";
 
 const MOST_NESTED = 400;
 
@@ -18,6 +19,11 @@ export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
       .filter((key) => typeof key === "string" && heap.getOwn(object, key)?.isEnumerable === true)
       .map(String);
 
+  const joinAll = (parts: readonly JsValue[]) => parts.reduce(heap.joinTexts, "");
+
+  const separate = (parts: readonly JsValue[], separator: string) =>
+    parts.flatMap((part, index) => (index === 0 ? [part] : [separator, part]));
+
   const stringify = (value: JsValue, replacer: JsValue, gap: string) => {
     const allowed =
       replacer instanceof JsObject && replacer.call === undefined && isList(replacer)
@@ -25,7 +31,7 @@ export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
         : undefined;
     const open: JsObject[] = [];
 
-    const write = (holder: JsObject, key: string): string | undefined => {
+    const write = (holder: JsObject, key: string): JsValue => {
       let inner = heap.get(holder, key);
       if (inner instanceof JsObject || typeof inner === "bigint") {
         const convert = heap.get(inner, "toJSON");
@@ -36,7 +42,11 @@ export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
         if (typeof inner === "bigint") {
           throw heap.createError("TypeError", "Do not know how to serialize a BigInt");
         }
-        return JSON.stringify(heap.toConcrete(inner, "text that depends on the state"));
+        if (inner instanceof Symbolic && inner.type === "number") return heap.joinTexts("", inner);
+        const quoted = quoteTextParts(inner);
+        return quoted === undefined
+          ? JSON.stringify(heap.toConcrete(inner, "text that depends on the state"))
+          : joinAll(quoted);
       }
       if (inner.call !== undefined) return undefined;
       if (open.includes(inner)) {
@@ -49,13 +59,17 @@ export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
       return text;
     };
 
-    const wrap = (start: string, parts: readonly string[], end: string) => {
+    const wrap = (start: string, parts: readonly JsValue[], end: string) => {
       const indent = gap.repeat(open.length);
       return parts.length === 0
         ? `${start}${end}`
         : gap === ""
-          ? `${start}${parts.join(",")}${end}`
-          : `${start}\n${indent}${parts.join(`,\n${indent}`)}\n${gap.repeat(open.length - 1)}${end}`;
+          ? joinAll([start, ...separate(parts, ","), end])
+          : joinAll([
+              `${start}\n${indent}`,
+              ...separate(parts, `,\n${indent}`),
+              `\n${gap.repeat(open.length - 1)}${end}`,
+            ]);
     };
 
     const writeList = (list: JsObject) =>
@@ -73,7 +87,9 @@ export const addJson = (heap: Heap, globals: JsObject, tools: Tools) => {
         "{",
         (allowed ?? listKeys(object)).flatMap((key) => {
           const text = write(object, key);
-          return text === undefined ? [] : [`${JSON.stringify(key)}:${gap && " "}${text}`];
+          return text === undefined
+            ? []
+            : [heap.joinTexts(`${JSON.stringify(key)}:${gap && " "}`, text)];
         }),
         "}",
       );

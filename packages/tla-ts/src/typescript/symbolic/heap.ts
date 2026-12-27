@@ -2,6 +2,7 @@ import type ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
+import { comparePartedTexts, createInteger, getTextParts, joinTextParts } from "./texts";
 import { createUnknownTest, getEquality, getQuotientEquality, getText } from "./arithmetic";
 import {
   createDataProperty,
@@ -838,6 +839,15 @@ export const createHeap = (
   const equals = (left: JsValue, right: JsValue): JsValue => {
     if (isPrimitive(left) && isPrimitive(right)) return left === right;
     if (getTypeName(left) !== getTypeName(right)) return false;
+    const comparison = comparePartedTexts(left, right);
+    if (comparison !== undefined) {
+      return (
+        comparison.isAlike &&
+        comparison.pairs.every(([first, second]) =>
+          test(equals(createInteger(first), createInteger(second))),
+        )
+      );
+    }
     if (isUnknown(left) || isUnknown(right)) return createUnknownTest("===", left, right);
     if ([left, right].some((value) => typeof value === "number" && !Number.isFinite(value))) {
       return false;
@@ -913,7 +923,12 @@ export const createHeap = (
     }
     const terms = unread.map(getText).join(" ");
     carried.push(terms);
-    return createUnknownText(unknownCount++, terms);
+    const [first, second] = parts.map(getTextParts);
+    return createUnknownText(
+      unknownCount++,
+      terms,
+      first && second && joinTextParts(first, second),
+    );
   };
 
   const isText = (value: JsValue) =>
