@@ -363,6 +363,7 @@ export const getLearnedSource = (key: Value | undefined): LearnedSource => {
     goal === "util" ||
     goal === "stream" ||
     goal === "timers" ||
+    goal === "http" ||
     goal === "crypto" ||
     goal === "zlib" ||
     goal === "brotliDecoder" ||
