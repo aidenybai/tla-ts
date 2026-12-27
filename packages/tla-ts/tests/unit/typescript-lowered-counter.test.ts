@@ -2,6 +2,13 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vite-plus/test";
+import { getJsTlaRuntime } from "../../src/compile";
+import { parseConfig } from "../../src/config";
+import { createFullFormEnvironment } from "../../src/endless-counter";
+import { natives } from "../../src/js-tla-native";
+import { printDefinition } from "../../src/printer";
+import { createCheckEnvironment } from "../../src/search";
+import { compileModelToJsTla } from "../../src/typescript/spec/model";
 import { type CheckSettings, createStepEngineHarness, getCounts } from "./step-engine-harness";
 import { runCli } from "./typescript-cli-harness";
 
@@ -15,6 +22,9 @@ const checkEarly = (source: string, settings?: CheckSettings) =>
   });
 const checkLate = (source: string) =>
   late.checkModel(source, "default", undefined, undefined, { isLowerable: true });
+
+const checkFull = (source: string) =>
+  early.checkModel(source, "default", undefined, undefined, { maxStoredValues: 100_000 });
 
 const directory = mkdtempSync(join(tmpdir(), "tla-ts-lowered-counter-"));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -324,6 +334,378 @@ export const isLow = () => mode < 3;
   ])("and starts no proof under %s", async (_title, settings) => {
     const source = `${ADD}export const isFine = () => true;\n`;
     expect(await checkEarly(source, settings)).toMatchObject({
+      status: "stopped",
+      message: expect.stringContaining("within 100000 stored values"),
+    });
+  });
+});
+
+const TICK = `export const tick = () => {
+  count = next(count);
+};
+`;
+const NEXT = "const next = (value: number) => value + 1;\n";
+const IS_FINE = "export const isFine = () => true;\n";
+const getHelped = (helpers: string, invariant = IS_FINE, start = 0) =>
+  `let count = ${start};\n${helpers}${TICK}${invariant}`;
+const getHelper = (body: string, start = 0) =>
+  getHelped(`const next = (value: number) => ${body};\n`, IS_FINE, start);
+const getChecked = (helper: string, invariant: string, start = 0) =>
+  getHelped(`${NEXT}${helper}\n`, `export const isFine = () => ${invariant};\n`, start);
+
+describe("proves a counter that goes through a helper of numbers", () => {
+  it.each([
+    ["adds 1", getHelper("value + 1"), true],
+    ["takes 3 away", getHelper("value - 3"), false],
+    ["adds the counter on the right", getHelper("2 + value"), true],
+    [
+      "takes two numbers",
+      getHelped("const next = (value: number, by = 2) => value + by;\n").replace(
+        "next(count)",
+        "next(count, 3)",
+      ),
+      true,
+    ],
+    [
+      "calls another helper",
+      getHelped(
+        "const add = (value: number) => value + 1;\nconst next = (value: number) => add(add(value));\n",
+      ),
+      true,
+    ],
+    [
+      "has a loop that doesn't read the counter",
+      getHelper(
+        "{\n  let sum = 0;\n  for (let index = 0; index < 3; index++) sum += 1;\n  return value + sum;\n}",
+      ),
+      true,
+    ],
+    ["runs beside a mode", `${getHelped(NEXT)}${MODE}`, true],
+    [
+      "also keeps its argument",
+      getHelped(
+        "let seen = 0;\nconst next = (value: number) => {\n  seen = value;\n  return value + 1;\n};\n",
+      ),
+      true,
+    ],
+    [
+      "ignores the counter in an invariant",
+      getChecked(
+        "const pickFirst = (first: number, _second: number) => first;",
+        "pickFirst(1, count) === 1",
+      ),
+      true,
+    ],
+    [
+      "returns the number whose type an invariant reads",
+      getChecked("", 'typeof next(count) === "number"'),
+      true,
+    ],
+  ])("that %s", async (_title, source, isCountingUp) => {
+    expect(await checkEarly(source)).toMatchObject({
+      status: "success",
+      isLowered: true,
+      counter: { name: "count", isCountingUp },
+    });
+  });
+
+  it("after the proof with compact steps fails halfway", async () => {
+    const source = `let isOn = false;
+export const turn = () => {
+  isOn = !isOn;
+};
+export const isBoolean = () => isOn || !isOn;
+${getHelped(NEXT)}`;
+    const result = await checkEarly(source);
+    expect(result).toMatchObject({
+      status: "success",
+      isLowered: true,
+      counter: { name: "count" },
+    });
+    const expected = await checkFull(source);
+    expect(expected).toMatchObject({ isLowered: false, counter: { name: "count" } });
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.queued).toBe(expected.queued);
+  });
+
+  it("and finds a fault that doesn't read the counter", async () => {
+    const source = `let mode = 0;
+export const turn = (by: 1 | 2) => {
+  mode = Math.min(mode + by, 5);
+};
+export const isLow = () => mode < 5;
+${getHelped(NEXT)}`;
+    const result = await checkEarly(source);
+    const expected = await checkLate(source);
+    expect(expected).toMatchObject({ status: "invariant-violation", isLowered: true });
+    expect(result).toMatchObject({ status: "invariant-violation", isLowered: true });
+    expect(result.trace).toEqual(expected.trace);
+    expect(result.message).toBe(expected.message);
+  });
+
+  it("and runs no compact step or check on any integer", async () => {
+    const source = `let last = 0;
+let count = 0;
+export const isKept = () => true;
+export const keep = () => {
+  last = count;
+};
+${NEXT}${TICK.replace(";", ";\n  last = 0;")}`;
+    const getGuard = (name: string): [string, string] => [
+      `${name}(a) ==\n  LET n == `,
+      `${name}(a) ==\n  LET n == IF IsCount(a[1].count) THEN Assert(FALSE, "tla-ts ran a compact form") ELSE `,
+    ];
+    for (const name of ["NativeStep2", "NativeStep4", "NativeCheck6"]) {
+      const result = await early.checkModel(source, "default", undefined, getGuard(name), {
+        isLowerable: true,
+        maxStoredValues: 100_000,
+      });
+      expect(result).toMatchObject({ status: "success", counter: { name: "count" } });
+    }
+  });
+});
+
+const compileSmall = async (source: string) => {
+  const compiled = compileModelToJsTla(source, "spec.ts", await getJsTlaRuntime(), {
+    isLowerable: true,
+    isStrict: true,
+  });
+  if (compiled.isScript) throw new Error("spec.ts has no model");
+  return compiled;
+};
+
+describe("finds the full form of every compact step and check", () => {
+  it.each([
+    ["a counter", getHelped(NEXT), ["tick", "isFine"]],
+    [
+      "actions and invariants with parameters",
+      `${DIGIT}let count = 0;
+let last = 0;
+export const add = (first: Digit, second: Digit) => {
+  count += first;
+  last = second;
+};
+export const reset = (value: boolean) => {
+  if (value) last = 0;
+};
+export const isNumber = (value: Digit) => last + value >= 0;
+`,
+      ["add", "reset", "isNumber"],
+    ],
+    [
+      "objects, collections and a class",
+      `class Store {
+  items = new Map<string, number>();
+  seen = new Set<number>();
+  put(key: string) {
+    this.items.set(key, (this.items.get(key) ?? 0) + 1);
+    this.seen.add(1);
+  }
+}
+const store = new Store();
+export const put = (key: "a" | "b") => {
+  store.put(key);
+};
+export const drop = () => {
+  store.items.delete("a");
+};
+export const isSmall = () => store.seen.size < 2;
+export const isKnown = (key: "a" | "b") => (store.items.get(key) ?? 0) >= 0;
+`,
+      ["put", "drop", "isSmall", "isKnown"],
+    ],
+  ])("of %s", async (_title, source, names) => {
+    const compiled = await compileSmall(source);
+    const environment = createCheckEnvironment(
+      parseConfig(compiled.config),
+      {
+        source: compiled.source,
+        loadModule: compiled.loadModule,
+        natives,
+        preparedModules: compiled.preparedModules,
+      },
+      () => {},
+    ).specification.environment;
+    const getText = (name: string) => {
+      const definition = environment.definitions.get(name);
+      return definition === undefined ? "" : printDefinition(definition);
+    };
+    const fullForm = createFullFormEnvironment(environment);
+    for (const name of names) {
+      const applied = /ApplyTo@ESRuntime\((\w+@ProgramCode), /.exec(getText(`${name}@ProgramCode`));
+      const operator = applied?.[1] ?? "";
+      expect(getText(operator)).toContain('"bail"');
+      const full = fullForm?.substitutions.get(operator) ?? "";
+      expect(getText(operator)).toContain(`THEN ${full}(a)`);
+      expect(full).toMatch(/^(?:Step|Check)\d+@ProgramCode$/);
+    }
+  });
+});
+
+describe("through the command line", () => {
+  const manyCalls = getHelped(NEXT).replace(
+    "() => {\n  count = next(count)",
+    TEN_THOUSAND_CALLS.replace("store.count++", "count = next(count)"),
+  );
+  const proved = "tla-ts stopped because count counts up for ever and nothing reads it.";
+
+  it("proves a counter of a helper with 1 and 4 workers", () => {
+    const single = checkCli(`${DIGIT}${manyCalls}`, 1);
+    expect(single).toMatchObject({ status: 0, stderr: "" });
+    expect(single.stdout).toContain(proved);
+    expect(checkCli(`${DIGIT}${manyCalls}`, 4)).toEqual(single);
+  });
+
+  it("proves it under a config of the user, whose substitution both searches read", async () => {
+    const source = `${DIGIT}${manyCalls}${MODE}export const isLow = () => mode < 2;\n`;
+    const config = (await compileSmall(source)).config.replace("INVARIANT isLow\n", "");
+    writeFileSync(join(directory, "own.ts"), source);
+    const checkOwn = (text: string) => {
+      writeFileSync(join(directory, "own.cfg"), text);
+      return runCli(directory, ["-strictThrows", "-config", "own.cfg", "own.ts"]);
+    };
+    expect(checkOwn(config)).toMatchObject({ status: 0, stdout: expect.stringContaining(proved) });
+    const replaced = checkOwn(`${config}CONSTANT isMode <- isLow\n`);
+    expect(replaced.stdout).toContain("Error: Invariant isMode is violated.");
+    expect(replaced.stdout).not.toContain("tla-ts stopped");
+  });
+
+  it("proves it for one file of a group and checks the other", () => {
+    writeFileSync(join(directory, "first.ts"), `${DIGIT}${manyCalls}`);
+    writeFileSync(join(directory, "second.ts"), MODE);
+    for (const files of [
+      ["first.ts", "second.ts"],
+      ["second.ts", "first.ts"],
+    ]) {
+      const result = runCli(directory, ["-strictThrows", "-shared", ...files]);
+      expect(result).toMatchObject({ status: 0, stderr: "" });
+      const parts = new Map(
+        result.stdout
+          .split(/^Checking /m)
+          .slice(1)
+          .map((part) => [part.split("\n")[0], part]),
+      );
+      expect(parts.get("first.ts")).toContain(proved);
+      expect(parts.get("second.ts")).not.toContain("tla-ts stopped");
+      expect(parts.get("second.ts")).toContain("3 distinct states found");
+    }
+  });
+});
+
+describe("changes no result where a helper reads the counter", () => {
+  it.each([
+    [
+      "value < 8 in an invariant",
+      getChecked("const isLow = (value: number) => value < 8;", "isLow(count)"),
+    ],
+    [
+      "value === 8 in an invariant",
+      getChecked("const isEight = (value: number) => value === 8;", "!isEight(count)"),
+    ],
+    [
+      "Object.is",
+      getChecked("const isEight = (value: number) => Object.is(value, 8);", "!isEight(count)"),
+    ],
+    [
+      "String",
+      getChecked("const size = (value: number) => String(value).length;", "size(count) < 2"),
+    ],
+    [
+      "Number.isSafeInteger",
+      getChecked(
+        "const isSafe = (value: number) => Number.isSafeInteger(value);",
+        "isSafe(count)",
+        9007199254740985,
+      ),
+    ],
+    [
+      "typeof a result that isn't always a number",
+      getHelped(
+        "const next = (value: number) => (value > 7 ? null : value + 1) as number;\n",
+        'export const isFine = () => typeof next(count) === "number";\n',
+      ),
+    ],
+    ["a cap", getHelper("(value < 9 ? value + 1 : value)")],
+    ["a cap of Math.min", getHelper("Math.min(value + 1, 9)")],
+    ["a remainder", getHelper("(value + 1) % 9")],
+    ["a mask", getHelper("(value + 1) & 7")],
+    ["2^53", getHelper("value + 1", 9007199254740985)],
+    ["-2^53", getHelper("value - 1", -9007199254740985)],
+    [
+      "an invariant that is false only at 2^53",
+      getChecked("", "count !== 9007199254740992", 9007199254740985),
+    ],
+    [
+      "a list",
+      getHelped(
+        "const list = [1, 1, 1, 1, 1, 1, 1, 1];\nconst next = (value: number) => value + list[value];\n",
+      ),
+    ],
+    [
+      "a throw at one value",
+      getHelper('{\n  if (value === 8) throw new Error("eight");\n  return value + 1;\n}'),
+    ],
+    [
+      "a variable that keeps the argument",
+      getHelped(
+        "let seen = 0;\nconst next = (value: number) => {\n  seen = value;\n  return value + 1;\n};\n",
+        "export const isFine = () => seen < 8;\n",
+      ),
+    ],
+    [
+      "a list that takes the argument",
+      getHelped(
+        "const list: number[] = [];\nconst next = (value: number) => {\n  list.push(value);\n  return value + 1;\n};\n",
+        "export const isFine = () => list.length < 8;\n",
+      ),
+    ],
+    [
+      "two counters",
+      getChecked(
+        "let other = 0;\nconst isNear = (left: number, right: number) => left - right < 8;\nexport const step = () => {\n  other = next(other);\n};",
+        "isNear(count, other)",
+      ),
+    ],
+    [
+      "a second action",
+      getChecked(
+        "let mode = 0;\nexport const read = () => {\n  mode = next(count) > 8 ? 1 : 0;\n};",
+        "mode === 0",
+      ),
+    ],
+  ])("through %s", async (_title, source) => {
+    const expected = await checkLate(source);
+    expect(expected.isLowered).toBe(true);
+    const result = await checkEarly(source);
+    expect(result).toMatchObject({ isLowered: true, counter: undefined });
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.queued).toBe(expected.queued);
+    expect(result.trace).toEqual(expected.trace);
+  });
+
+  it.each([
+    ["a comparison", getHelper("(value > 7 ? value + 2 : value + 1)")],
+    ["Number.isSafeInteger", getHelper("(Number.isSafeInteger(value) ? value + 1 : 0)")],
+    [
+      "Object.is",
+      getChecked("const isMinus = (value: number) => Object.is(value, -0);", "!isMinus(count)", -8),
+    ],
+    ["a half", getHelper("value + 0.5")],
+    ["Math.floor", getHelper("Math.floor(value) + 1")],
+    [
+      "a difference with itself",
+      getChecked("const zero = (value: number) => value - value;", "zero(count) === 0"),
+    ],
+    ["a sum that JavaScript rounds", getHelper("value + 9007199254740991")],
+    [
+      "two counters",
+      getHelped(
+        `let other = 3;\n${NEXT}`,
+        "const isLess = (left: number, right: number) => left < right;\nexport const isFine = () => isLess(count, other);\n",
+      ).replace("next(count);", "next(count);\n  other = next(other);"),
+    ],
+  ])("and counts on where the proof fails on %s", async (_title, source) => {
+    expect(await checkEarly(source)).toMatchObject({
       status: "stopped",
       message: expect.stringContaining("within 100000 stored values"),
     });
