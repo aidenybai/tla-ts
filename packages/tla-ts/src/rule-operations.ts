@@ -112,6 +112,7 @@ export const Operation = {
   AddBit: 108,
   FlipBit: 109,
   FlipBitAndJump: 110,
+  UnboxOperand: 111,
 } as const;
 
 export const ItemKind = { Number: 0, Boolean: 1, Array: 2 } as const;
@@ -162,6 +163,7 @@ for (const operation of [
   Operation.LoadBoolean,
   Operation.Length,
   Operation.Unbox,
+  Operation.UnboxOperand,
   Operation.Call,
   Operation.HasItem,
   Operation.HasItems,

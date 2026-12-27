@@ -755,6 +755,7 @@ for (const [operation, fields] of [
   [Operation.LoadBoolean, 0b100],
   [Operation.Length, 0b100],
   [Operation.Unbox, 0b100],
+  [Operation.UnboxOperand, 0b100],
   [Operation.Truth, 0b100],
   [Operation.Call, 0b100],
   [Operation.JumpSameArray, 0b110],
@@ -2411,6 +2412,12 @@ class RuleCompiler {
     }
     if (operator === "-" && (this.isMixed(left) || this.isMixed(right))) {
       return this.compute(Operation.MixedSubtract, this.getBoxed(left), this.getBoxed(right));
+    }
+    if (left.kind === "array" && this.isMixed(left)) {
+      return this.combine(operator, this.compute(Operation.UnboxOperand, left.register), right);
+    }
+    if (right.kind === "array" && this.isMixed(right)) {
+      return this.combine(operator, left, this.compute(Operation.UnboxOperand, right.register));
     }
     if (this.isBoolean(left)) return this.combine(operator, this.getCount(left), right);
     if (this.isBoolean(right)) return this.combine(operator, left, this.getCount(right));

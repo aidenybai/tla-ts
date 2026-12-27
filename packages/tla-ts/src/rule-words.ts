@@ -307,6 +307,16 @@ export const runWords = (
         registers[target] = item;
         break;
       }
+      case 111 satisfies typeof Operation.UnboxOperand: {
+        const item = references[first];
+        if (typeof item === "boolean") {
+          registers[target] = item ? 1 : 0;
+          break;
+        }
+        if (typeof item !== "number" || item !== (item | 0)) return offset;
+        registers[target] = item;
+        break;
+      }
       case 70 satisfies typeof Operation.LoadBoolean: {
         const items = references[first];
         if (!Array.isArray(items)) return offset;

@@ -267,6 +267,9 @@ describe("rule engine", () => {
       "const n = state[1].flat(); emit([n, state[1].slice()], false);",
       "let x = 1; if (state[0].length > 2) x = state[0]; emit([[x === 1 ? 7 : x[1]], state[1]], false);",
     ];
+    const booleanSources = [
+      "const t = [true, 3, false, state[0]]; let c = 0; for (let i = 0; i < 3; i++) c = c * 5 + 2 * t[i] + (t[i] + 0); emit([[c, 4 & t[1], 1 << t[0]], state[1]], false);",
+    ];
     const labeledSources = [
       "const r = []; for (let m = state[0][0] * 5 | -2147483648, q = 0; m !== 0; m >>>= 1, q++) if ((m & 1) !== 0) { if (q === 2) continue; if (q > 30) break; r.push(q); } emit([r, state[1]], false);",
       "const r = []; for (let m = state[0][0] * 5, q = 0; m !== 0; m >>>= 1, q++) if ((m & 1) !== 0) r.push(m + q); emit([r, state[1]], false);",
@@ -325,6 +328,7 @@ describe("rule engine", () => {
       ...sameSources,
       ...helperSources,
       ...mixedSources,
+      ...booleanSources,
       ...labeledSources,
       ...movedSources,
       ...maskSources,
