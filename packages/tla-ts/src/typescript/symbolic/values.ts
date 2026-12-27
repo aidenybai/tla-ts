@@ -247,6 +247,15 @@ export const isUnknown = (value: Stored) =>
   (value instanceof Symbolic && value.value.text.includes(UNKNOWN)) ||
   (value instanceof Quotient && value.dividend.text.includes(UNKNOWN));
 
+const UNKNOWN_TEXT = "text ";
+
+/** Text made of terms of the state, which a program can carry but not read. */
+export const createUnknownText = (id: number, terms: string) =>
+  createUnknown(`${UNKNOWN_TEXT}${id} of ${terms}`, "string");
+
+export const isUnknownText = (value: Stored) =>
+  value instanceof Symbolic && value.value.text.includes(`${UNKNOWN}${UNKNOWN_TEXT}`);
+
 /** Whether two values are the same value, by the text of what depends on the state. */
 export const isSame = (left: Stored, right: Stored) =>
   left instanceof Symbolic && right instanceof Symbolic

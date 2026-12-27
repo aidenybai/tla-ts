@@ -2,16 +2,18 @@ import type ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
-import { createUnknownTest, getEquality } from "./arithmetic";
+import { createUnknownTest, getEquality, getText } from "./arithmetic";
 import {
   createDataProperty,
   getElements,
   createUnknown,
+  createUnknownText,
   getOrderedKeys,
   isPrimitive,
   isSame,
   getTypeName,
   isUnknown,
+  isUnknownText,
   JsObject,
   PrivateName,
   Quotient,
@@ -55,6 +57,8 @@ export class Thrown {
 }
 
 const MOST_CALLS = 400;
+
+const STATE_TEXT = "text that depends on the state";
 
 const UNROUNDED = "a comparison with a quotient: round it with Math.trunc or Math.floor";
 
@@ -132,14 +136,23 @@ export const createHeap = (
   let objects = new Map<JsObject, ObjectState>();
   const frozen = new Set<JsObject>();
 
+  const requireReadable = (value: Stored) => {
+    if (!isUnknownText(value)) return;
+    listPlaces(getText(value));
+    throw refuse(STATE_TEXT);
+  };
+
   const requireKnown = (value: Stored) => {
+    requireReadable(value);
     if (isUnknown(value)) throw refuse("a use of a time or a random value that the host picks");
   };
 
-  const decide = (test: Symbolic) =>
-    isUnknown(test)
+  const decide = (test: Symbolic) => {
+    requireReadable(test);
+    return isUnknown(test)
       ? decideKnown(getUnknown(test.key, "isChosen")) !== test.isNegated
       : decideKnown(test);
+  };
 
   const written = new Set<JsObject>();
 
@@ -380,11 +393,7 @@ export const createHeap = (
     if (value instanceof JsObject || isPrimitive(value)) return value;
     if (value instanceof Symbolic && value.type === "boolean") return decide(value);
     requireKnown(value);
-    listPlaces(
-      value instanceof Symbolic
-        ? value.value.text
-        : `${value.dividend.text} / ${typeof value.divisor === "bigint" ? value.divisor : value.divisor.text}`,
-    );
+    listPlaces(getText(value));
     throw refuse(what);
   };
 
@@ -876,11 +885,25 @@ export const createHeap = (
   };
 
   const toText = (value: JsValue): string => {
-    const primitive = toConcrete(toPrimitive(value, "string"), "text that depends on the state");
+    const primitive = toConcrete(toPrimitive(value, "string"), STATE_TEXT);
     if (typeof primitive === "symbol") {
       throw createError("TypeError", "Cannot convert a Symbol value to a string");
     }
     return String(primitive);
+  };
+
+  /** Joins the text of two values, which the program can't read when it depends on the state. */
+  const joinTexts = (left: JsValue, right: JsValue): JsValue => {
+    const parts = [left, right].map((value) => toPrimitive(value, "string"));
+    const unread = parts.filter(
+      (part) => part instanceof Quotient || (part instanceof Symbolic && part.type !== "boolean"),
+    );
+    if (unread.length === 0 || parts.some((part) => typeof part === "symbol")) {
+      return parts.map(toText).join("");
+    }
+    return unread.every((part) => isUnknown(part) && !isUnknownText(part))
+      ? createUnknown(unknownCount++, "string")
+      : createUnknownText(unknownCount++, unread.map(getText).join(" "));
   };
 
   const isText = (value: JsValue) =>
@@ -942,6 +965,7 @@ export const createHeap = (
     createObject,
     createPrivateName: (text: string) => new PrivateName(count++, text),
     createUnknown: (type: SymbolicType) => createUnknown(unknownCount++, type),
+    requireReadable,
     requireKnown,
     resolve,
     toConcrete,
@@ -1008,6 +1032,7 @@ export const createHeap = (
     findEntry,
     toPrimitive,
     toText,
+    joinTexts,
     isText,
     toKey,
     setBinding,

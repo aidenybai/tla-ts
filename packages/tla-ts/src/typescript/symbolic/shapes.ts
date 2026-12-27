@@ -268,6 +268,7 @@ export const createShapes = (
       return { kind: "choice", members: [snapshots.copyValue(stored)], isNumbered: false };
     }
     if (!(stored instanceof JsObject) && isUnknown(stored)) {
+      heap.requireReadable(stored);
       return {
         kind: "unknown",
         type: stored instanceof Symbolic ? stored.type : "number",
