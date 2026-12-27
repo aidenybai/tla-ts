@@ -141,6 +141,8 @@ export class TlaConfigError extends TlaError {
 }
 
 export class TlaEvaluationError extends TlaError {
+  declare unsortedSet?: object;
+
   constructor(message: string | (() => string), cause?: unknown) {
     super(typeof message === "string" ? message : "", cause);
     this.name = "TlaEvaluationError";
@@ -230,6 +232,18 @@ export class TlaHeapBudgetError extends TlaError {
   }
 }
 
+export class TlaEndlessLoopError extends TlaError {
+  exportIndex: number | undefined = undefined;
+  readonly reason: string;
+
+  constructor(place: string) {
+    const reason = `the loop on ${place} repeats the same turn and only adds to an array, until Node throws or runs out of memory`;
+    super(`tla-ts can't finish a call: ${reason}`);
+    this.name = "TlaEndlessLoopError";
+    this.reason = reason;
+  }
+}
+
 export class TlaSequenceLimitError extends TlaError {
   constructor(length: number, most: number) {
     super(`tla-ts can't hold a sequence of ${length} elements, which holds at most ${most}`);
@@ -255,6 +269,13 @@ export class TlaDumpLimitError extends TlaError {
     );
     this.name = "TlaDumpLimitError";
     this.states = states;
+  }
+}
+
+export class TlaDumpSizeError extends TlaError {
+  constructor(limit: number) {
+    super(`tla-ts can't write a dump longer than ${limit} bytes`);
+    this.name = "TlaDumpSizeError";
   }
 }
 
@@ -311,12 +332,23 @@ export class TlaModuleError extends TlaEvaluationError {
   }
 }
 
+export class TlaNullPointerError extends TlaEvaluationError {}
+
 export class TlaAssertionError extends TlaModuleError {
   isStringMessage: boolean;
 
   constructor(message: string, isStringMessage: boolean) {
     super(message, EXIT_STATUS.assertViolation);
     this.isStringMessage = isStringMessage;
+  }
+}
+
+export class TlaCounterProofError extends TlaError {
+  constructor() {
+    super(
+      "tla-ts found a fault with a counter unknown that no real state has. Please report this program at https://github.com/aidenybai/tla-ts/issues",
+    );
+    this.name = "TlaCounterProofError";
   }
 }
 
@@ -331,6 +363,13 @@ export class TlaStepEngineFallback extends TlaError {
   constructor(message: string) {
     super(message);
     this.name = "TlaStepEngineFallback";
+  }
+}
+
+export class TlaStepEngineSuspensionError extends TlaError {
+  constructor(operator: string) {
+    super(`The step engine would run ${operator}, which can suspend, as if it can't`);
+    this.name = "TlaStepEngineSuspensionError";
   }
 }
 
@@ -477,133 +516,17 @@ export class TlaMethodError extends TlaProverError {
   }
 }
 
-export class TlaZenonError extends TlaError {
-  constructor(message: string, cause?: unknown) {
-    super(message, cause);
-    this.name = "TlaZenonError";
+export class TlaMissingBackendError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaMissingBackendError";
   }
 }
-
-type IsabelleException = "ERROR" | "TERM" | "TYPE" | "THM" | "Interrupt";
-
-// Not an Error, so V8 captures no stack trace: Isabelle's tactics raise these millions of times per proof.
-export class TlaIsabelleError {
-  readonly name = "TlaIsabelleError";
-  readonly exception: IsabelleException;
-  readonly message: string;
-
-  constructor(exception: IsabelleException, message: string) {
-    this.exception = exception;
-    this.message = message;
-  }
-}
-
-export const isIsabelleError = (error: unknown, exception: IsabelleException): boolean =>
-  error instanceof TlaIsabelleError && error.exception === exception;
 
 export class TlaUnsupportedError extends TlaError {
   constructor(message: string, cause?: unknown) {
     super(message, cause);
     this.name = "TlaUnsupportedError";
-  }
-}
-
-export class SmtUnsupportedError extends TlaError {
-  constructor(message: string, cause?: unknown) {
-    super(message, cause);
-    this.name = "SmtUnsupportedError";
-  }
-}
-
-export class SmtCanceledError extends TlaError {
-  constructor() {
-    super("the SMT solver was canceled");
-    this.name = "SmtCanceledError";
-  }
-}
-
-export class SmtMemoryOutError extends TlaError {
-  constructor() {
-    super("out of memory");
-    this.name = "SmtMemoryOutError";
-  }
-}
-
-// V8's limits of 2^30 BigInt bits, 2^29 - 24 chars and 2^27 elements, where Z3 under 1 GB runs out of memory.
-const V8_SIZE_LIMIT_MESSAGES = new Set([
-  "Maximum BigInt size exceeded",
-  "Invalid string length",
-  "Invalid array length",
-]);
-
-export const toSmtMemoryOutError = (error: unknown) =>
-  error instanceof RangeError && V8_SIZE_LIMIT_MESSAGES.has(error.message)
-    ? new SmtMemoryOutError()
-    : error;
-
-export class SmtRewriterCanceledError extends SmtCanceledError {
-  constructor() {
-    super();
-    this.name = "SmtRewriterCanceledError";
-  }
-}
-
-export class SmtSatCanceledError extends SmtCanceledError {
-  constructor() {
-    super();
-    this.name = "SmtSatCanceledError";
-  }
-}
-
-export class SmtTacticError extends TlaError {
-  constructor(message: string) {
-    super(message);
-    this.name = "SmtTacticError";
-  }
-}
-
-export class SmtDefaultError extends TlaError {
-  constructor(message: string) {
-    super(message);
-    this.name = "SmtDefaultError";
-  }
-}
-
-export class SmtInvariantError extends TlaError {
-  constructor(message: string) {
-    super(message);
-    this.name = "SmtInvariantError";
-  }
-}
-
-export class NlsatUnsupportedError extends TlaError {
-  constructor(reason: string) {
-    super(`nlsat does not implement ${reason}`);
-    this.name = "NlsatUnsupportedError";
-  }
-}
-
-export class PddMemoryOutError extends TlaError {
-  constructor() {
-    super("the pdd manager ran out of nodes");
-    this.name = "PddMemoryOutError";
-  }
-}
-
-export interface SmtPosition {
-  line: number;
-  column: number;
-}
-
-export class SmtParseError extends TlaError {
-  line: number;
-  column: number;
-
-  constructor(message: string, position: SmtPosition) {
-    super(message);
-    this.name = "SmtParseError";
-    this.line = position.line;
-    this.column = position.column;
   }
 }
 
@@ -663,6 +586,24 @@ export class TlaTypeScriptError extends TlaError {
         : `${sourceFile.fileName}:${position.line + 1}:${position.character + 1} ${message}`,
     );
     this.name = "TlaTypeScriptError";
+  }
+}
+
+export class TlaTakenNameError extends TlaTypeScriptError {
+  taken: string;
+
+  constructor(taken: string, reason: string) {
+    super(`tla-ts can't name ${taken} in TLA+, which ${reason}`);
+    this.name = "TlaTypeScriptError";
+    this.taken = taken;
+  }
+}
+
+export class TlaComparisonError extends TlaTypeScriptError {
+  constructor(message: string, node?: ts.Node) {
+    super(message, node);
+    this.name = "TlaComparisonError";
+    setExitCode(this, EXIT_STATUS.specEvaluationFailure);
   }
 }
 

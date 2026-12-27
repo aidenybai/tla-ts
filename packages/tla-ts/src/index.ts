@@ -12,6 +12,7 @@ export type {
 export { compile } from "./compile";
 export type { CompileOptions, CompiledSpec } from "./compile";
 export { parseConfig } from "./config";
+export { TLA } from "./contracts/language";
 export type { CoverageReport } from "./coverage";
 export type { ConfigValue, ConstantAssignment, ModelConfig, Substitution } from "./config";
 export {
@@ -23,6 +24,8 @@ export {
 } from "./errors";
 export { check } from "./parallel";
 export { parseModule } from "./parser";
+export type { Backend } from "./prover/backends";
+export type { BackendLimit } from "./prover/prep/methods";
 export { prove } from "./prover/prove";
 export type {
   ProofObligation,

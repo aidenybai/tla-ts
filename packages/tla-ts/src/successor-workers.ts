@@ -100,6 +100,7 @@ interface WorkerSettings extends Pick<
   | "isTool"
   | "traceSpec"
   | "isSanyReported"
+  | "isSanyAccepted"
   | "isWarningEnabled"
   | "version"
   | "moduleOperators"

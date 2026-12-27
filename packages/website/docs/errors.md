@@ -101,7 +101,7 @@ IOUtils!Serialize does not support DELETE_ON_CLOSE
 
 ## Errors with other names
 
-The package throws subclasses of `TlaError` that it doesn't export. Their `name` differs, and `instanceof TlaError` is still `true`. Two of them came up in the runs for this page.
+The package throws subclasses of `TlaError` that it doesn't export. Their `name` differs, and `instanceof TlaError` is still `true`. Three of them came up in the runs for this page.
 
 `compile` throws an error named `TlaTypeScriptError` for a file the TypeScript parser rejects. The source `let count = ;` gives this message:
 
@@ -109,10 +109,22 @@ The package throws subclasses of `TlaError` that it doesn't export. Their `name`
 counter.ts:1:13 Expression expected.
 ```
 
+`prove` throws the same error for a TypeScript file it can't prove, such as one without a top-level `let`:
+
+```text
+counter.ts:1:1 tla-ts finds no state to prove: declare the state with a top-level let
+```
+
 `prove` throws an error named `TlaProofError` for a module that doesn't parse:
 
 ```text
 Could not parse "Bad.tla" successfully.
+```
+
+`prove` throws an error named `TlaMissingBackendError` if its `backends` option names a prover that isn't installed:
+
+```text
+Zenon is not installed. It comes with TLAPS: get TLAPS from https://github.com/tlaplus/tlapm/releases and put tlapm on the PATH.
 ```
 
 ## Exit codes in the CLI

@@ -167,7 +167,8 @@ const createTimeline = (random: () => number, program: Program) => {
     const value = nudge(isDate && random() < 0.3 ? -anchor : anchor);
     times.push(
       isDate
-        ? Math.round(Math.max(-DATE_TOP, Math.min(DATE_TOP, value)))
+        ? // Node's Date.now() never gives -0, as Math.round does from -0.5 to 0.
+          Math.round(Math.max(-DATE_TOP, Math.min(DATE_TOP, value))) + 0
         : Math.min(PERF_TOP, Math.max(0, value)),
     );
   }
@@ -258,6 +259,13 @@ const FRACTIONS: Program[] = [
     source:
       'let o = "";\nconst t0 = performance.now();\nconst t1 = performance.now();\no += (t1 - t0 < 0.5) ? "1" : "0";\no += (0.25 >= t1 - t0) ? "1" : "0";\nthrow o;',
   },
+  {
+    clock: "date",
+    reads: 2,
+    constants: [0.5],
+    source:
+      'let o = "";\nconst t0 = Date.now();\nconst t1 = Date.now();\no += (t0 === 0.5) ? "1" : "0";\no += (t1 - t0 !== 0.5) ? "1" : "0";\no += (t0 < 0.5) ? "1" : "0";\nthrow o;',
+  },
 ];
 
 describe("forks a check where the host's clock's times meet a fraction of a millisecond", () => {
@@ -269,6 +277,62 @@ describe("forks a check where the host's clock's times meet a fraction of a mill
     },
   );
 });
+
+const LOOKUPS = [
+  [
+    "a switch",
+    'switch (t0) {\n  case "0":\n    o += "text";\n  case 0:\n    o += "a";\n    break;\n  default:\n    o += "b";\n  case t1:\n    o += "c";\n    break;\n  case 1000:\n    o += "d";\n}\no += t0 === 1000 ? "1" : "0";\no += t0 < t1 ? "1" : "0";',
+  ],
+  [
+    "a switch in a generator",
+    'const pick = function* () {\n  switch (t0) {\n    case yield:\n      o += "a";\n      break;\n    case 1000:\n      o += "b";\n      break;\n    default:\n      o += "c";\n  }\n};\nconst picked = pick();\npicked.next();\npicked.next(t1);\no += t0 === t1 ? "1" : "0";\no += t0 > 1000 ? "1" : "0";',
+  ],
+  [
+    "includes",
+    'o += [0, NaN, "5", 1000].includes(t0) ? "1" : "0";\no += [t1, 5].includes(t0) ? "1" : "0";\no += [t0].includes(NaN) ? "1" : "0";\no += t0 === 1000 ? "1" : "0";\no += t0 <= t1 ? "1" : "0";',
+  ],
+  [
+    "indexOf and lastIndexOf",
+    'o += [0, t1, 1000, 0].indexOf(t0);\no += [0, t1, 1000, 0].lastIndexOf(t0);\no += [t1, , ...Array(70).fill("5"), 1000].indexOf(t0);\no += [1000, , ...Array(70).fill("5"), t1].lastIndexOf(t0);\no += [t0, t1].indexOf(1000);\no += t0 === t1 ? "1" : "0";',
+  ],
+  [
+    "Object.is",
+    'o += Object.is(t0, 0) ? "1" : "0";\no += Object.is(-0, t0) ? "1" : "0";\no += Object.is(t1 - t0, 0) ? "1" : "0";\no += Object.is(t1 - t0, -0) ? "1" : "0";\no += Object.is(0 - t0, -0) ? "1" : "0";\no += Object.is(-(t0 - t0), -0) ? "1" : "0";\no += Object.is(t0, NaN) || Object.is("0", t0) ? "1" : "0";\no += Object.is(t0, t1) ? "1" : "0";\no += t0 === 0 ? "1" : "0";',
+  ],
+  [
+    "a Map",
+    'const names = new Map([\n  [0, "a"],\n  ["0", "b"],\n  [t1, "c"],\n]);\no += names.size;\no += names.get(t0);\no += names.has(1000) ? "1" : "0";\nnames.set(t0, "d");\no += [...names.values()].join("");\no += names.delete(0) ? "1" : "0";\no += names.size;\no += names.get(t1);\no += t0 < t1 ? "1" : "0";',
+  ],
+  [
+    "a Set",
+    'const seen = new Set([t0, 5]);\no += seen.size;\nseen.add(t1);\no += seen.size;\no += seen.has(0) ? "1" : "0";\no += seen.delete(t1) ? "1" : "0";\no += seen.has(t0) ? "1" : "0";\no += seen.size;\nseen.clear();\no += seen.has(t0) ? "1" : "0";\no += t0 === 5 ? "1" : "0";',
+  ],
+] as const;
+
+describe("forks a check where a lookup compares the host's clock's times", () => {
+  describe.each(["perf", "date"] as const)("of %s reads", (clock) => {
+    it.each(LOOKUPS)("explores each outcome Node reaches in %s", async (_name, body) => {
+      const read = clock === "perf" ? "performance.now()" : "Date.now()";
+      const result = await checkProgram(1, {
+        clock,
+        reads: 2,
+        constants: [5, 1000],
+        source: `let o = "";\nconst t0 = ${read};\nconst t1 = ${read};\n${body}\nthrow o;`,
+      });
+      expect(result).toEqual({ ...result, unexplored: [], unwitnessed: [] });
+    });
+  });
+});
+
+it.each(["-0 - t0", "0 * -t0", "Math.round(-t0)", "-t0 % 1", "-t0"])(
+  "stops at %s, whose sign Object.is reads where the time is 0",
+  async (expression) => {
+    const outcome = await checkBranches(
+      `const t0 = performance.now();\nthrow Object.is(${expression}, -0) ? "1" : "0";`,
+    );
+    expect(outcome.message).toContain("can't read the host's clock");
+  },
+);
 
 const getSumProgram = (reads: number, body: string): Program => ({
   clock: "perf",

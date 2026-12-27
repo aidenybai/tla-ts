@@ -76,7 +76,7 @@ const baseline: Record<string, Verdict> = existsSync(baselinePath)
 
 const getMessages = (test: SuiteTest, transcript: string) => {
   if (test.kind === "tlc") return getMessageCodes(transcript);
-  return test.kind === "backend" ? transcript.split("\n")[0] : getTlapmStatuses(transcript);
+  return getTlapmStatuses(transcript);
 };
 
 const getVerdict = (

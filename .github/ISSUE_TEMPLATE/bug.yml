@@ -1,0 +1,33 @@
+name: Add a bug to the index
+description: Report a bug in an npm package for tla-ts.com/bugs
+title: "[bug index]: "
+body:
+  - type: markdown
+    attributes:
+      value: Don't report a security vulnerability here. Send it privately through the package's security policy.
+  - type: input
+    id: package
+    attributes:
+      label: Package and version
+      placeholder: semver@7.8.6
+    validations:
+      required: true
+  - type: textarea
+    id: rule
+    attributes:
+      label: What must always be true
+      description: Link the docs or the test that says so.
+    validations:
+      required: true
+  - type: textarea
+    id: failure
+    attributes:
+      label: Code that breaks it
+      description: Include what it returns and what it should return.
+    validations:
+      required: true
+  - type: textarea
+    id: model
+    attributes:
+      label: TLA-ts model and output
+      description: Leave this empty if you haven't written one.

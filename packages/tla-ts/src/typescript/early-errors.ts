@@ -36,7 +36,7 @@ const rejectLexicalWithBody = (node: ts.Node) => {
   throw createRejection("A declaration can't be the body of a statement", node);
 };
 
-const getAssignedTarget = (node: ts.Node) => {
+export const getAssignedTarget = (node: ts.Node) => {
   const kind = node.kind;
   if (kind === SK_BINARY_EXPRESSION) {
     const binary = node as ts.BinaryExpression;

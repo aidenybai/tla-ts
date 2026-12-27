@@ -1,4 +1,4 @@
-import { TlaDumpLimitError } from "./errors";
+import { TlaDumpLimitError, TlaDumpSizeError } from "./errors";
 import { getHashMapOrder, getJavaHashCode, getLongHash } from "./java-hash";
 import type { TlcVersion } from "./tlc/version";
 import { formatState, type Value } from "./values";
@@ -19,7 +19,8 @@ export interface StateDump {
 }
 
 export interface GraphState {
-  fingerprint: bigint;
+  // TLC's DotStateWriter evaluates the VIEW each time it fingerprints a state.
+  getFingerprint: () => bigint;
   level: number;
   getRecord: () => Record<string, Value>;
   getAlias: () => Record<string, Value> | undefined;
@@ -56,7 +57,57 @@ export interface StateWriter {
   close: () => void;
 }
 
-type WriteFile = ((path: string, content: string) => void) | undefined;
+type WriteFile = ((path: string, content: string | Uint8Array) => void) | undefined;
+
+type DumpPiece = string | Uint8Array;
+
+interface DumpText {
+  append: (text: string) => void;
+  getPieces: () => DumpPiece[];
+}
+
+const PIECE_LENGTH = 2 ** 20;
+// Deviation from TLC: it writes a dump of any length, but Node's writeSync refuses a longer buffer.
+const MAX_DUMP_BYTES = 2 ** 31 - 1;
+const ENCODER = new TextEncoder();
+
+const createDumpText = (): DumpText => {
+  const pieces: Uint8Array[] = [];
+  let texts: string[] = [];
+  let textLength = 0;
+  let byteCount = 0;
+  return {
+    append: (text) => {
+      texts.push(text);
+      textLength += text.length;
+      if (textLength < PIECE_LENGTH) return;
+      const piece = ENCODER.encode(texts.join(""));
+      texts = [];
+      textLength = 0;
+      pieces.push(piece);
+      byteCount += piece.length;
+      if (byteCount > MAX_DUMP_BYTES) throw new TlaDumpSizeError(MAX_DUMP_BYTES);
+    },
+    getPieces: () => [...pieces, texts.join("")],
+  };
+};
+
+const joinPieces = (pieces: readonly DumpPiece[]) => {
+  if (pieces.every((piece) => typeof piece === "string")) return pieces.join("");
+  const encoded = pieces.map((piece) =>
+    typeof piece === "string" ? ENCODER.encode(piece) : piece,
+  );
+  const byteCount = encoded.reduce((sum, piece) => sum + piece.length, 0);
+  if (byteCount > MAX_DUMP_BYTES) throw new TlaDumpSizeError(MAX_DUMP_BYTES);
+  if (encoded.length === 1) return encoded[0];
+  const bytes = new Uint8Array(byteCount);
+  let offset = 0;
+  for (const piece of encoded) {
+    bytes.set(piece, offset);
+    offset += piece.length;
+  }
+  return bytes;
+};
 
 const COLOR_SCHEME = "paired12";
 
@@ -68,9 +119,12 @@ const getLabelRecord = (state: GraphState) => state.getAlias() ?? state.getRecor
 const toDotLabel = (text: string) => escapeDotString(text).replaceAll("\n", "\\n");
 
 const createPlainWriter = (dump: StateDump, writeFile: WriteFile): StateWriter => {
-  const states: string[] = [];
-  const writeState = (state: GraphState) =>
-    states.push(`State ${states.length + 1}:\n${formatState(state.getRecord())}\n`);
+  const text = createDumpText();
+  let stateCount = 0;
+  const writeState = (state: GraphState) => {
+    stateCount++;
+    text.append(`State ${stateCount}:\n${formatState(state.getRecord())}\n`);
+  };
   const writeSuccessor = (_state: GraphState, successor: GraphState, isSeen: boolean) => {
     if (!isSeen) writeState(successor);
   };
@@ -80,7 +134,7 @@ const createPlainWriter = (dump: StateDump, writeFile: WriteFile): StateWriter =
     writeUnlabeledSuccessor: writeSuccessor,
     writeConstrained: () => {},
     writeStuttering: writeState,
-    close: () => writeFile?.(dump.path, states.join("")),
+    close: () => writeFile?.(dump.path, joinPieces(text.getPieces())),
   };
 };
 
@@ -108,31 +162,30 @@ const createDotWriter = (
   header: string,
 ): StateWriter => {
   const is174 = version === "1.7.4";
-  const lines = [header];
+  const text = createDumpText();
+  text.append(header);
   const maxLength = dump.maxLength ?? Infinity;
   let length = header.length;
   let stateCount = 0;
   const addLine = (line: string) => {
-    lines.push(line);
     length += line.length;
-    if (length <= maxLength) return;
-    lines.length = 0;
-    throw new TlaDumpLimitError(maxLength, stateCount);
+    if (length > maxLength) throw new TlaDumpLimitError(maxLength, stateCount);
+    text.append(line);
   };
   const ranks = new Map<number, Set<bigint>>();
   const colors = new Map<string, number>();
   // Deviation from TLC: it keys an edge by the XOR of its fingerprints, which merges distinct edges.
   const edges = new Set<string>();
-  const isDuplicate = (state: GraphState, successor: GraphState) => {
+  const isDuplicate = (source: bigint, target: bigint) => {
     if (!dump.strict) return false;
-    const key = `${state.fingerprint} ${successor.fingerprint}`;
+    const key = `${source} ${target}`;
     if (edges.has(key)) return true;
     edges.add(key);
     return false;
   };
   const addRank = (state: GraphState) => {
     const rank = ranks.get(state.level) ?? new Set();
-    ranks.set(state.level, rank.add(state.fingerprint));
+    ranks.set(state.level, rank.add(state.getFingerprint()));
   };
   const getColor = (action: GraphAction | undefined) => {
     if (!action) return 1;
@@ -163,7 +216,10 @@ const createDotWriter = (
     ].join("");
   const writeSnapshot = () => {
     if (dump.snapshot) {
-      writeFile?.(dump.path.replaceAll(".dot", "_snapshot.dot"), lines.join("") + getEnding());
+      writeFile?.(
+        dump.path.replaceAll(".dot", "_snapshot.dot"),
+        joinPieces([...text.getPieces(), getEnding()]),
+      );
     }
   };
   const writeEdge = (
@@ -174,13 +230,15 @@ const createDotWriter = (
     action?: GraphAction,
     constraint?: string,
   ) => {
-    if (isDuplicate(state, successor)) return;
+    const target = successor.getFingerprint();
+    const source = state.getFingerprint();
+    if (isDuplicate(source, target)) return;
     const color = dump.colorize ? String(getColor(action)) : "black";
     const name =
       dump.actionLabels && action ? escapeDotString(is174 ? action.name : action.signature) : "";
     const label = constraint === undefined ? name : `${name}\n${constraint}`;
     const attributes = isLabeled ? ` [label="${label}",color="${color}",fontcolor="${color}"]` : "";
-    addLine(`${state.fingerprint} -> ${successor.fingerprint}${attributes};\n`);
+    addLine(`${source} -> ${target}${attributes};\n`);
     if (!isSeen) {
       stateCount++;
       const tooltip = is174 ? "" : `,tooltip="${toDotLabel(formatState(successor.getRecord()))}"`;
@@ -194,7 +252,7 @@ const createDotWriter = (
           : getLabelRecord(state);
       const innerLabel = formatState(alias ?? successor.getRecord(), previous);
       const fill = constraint === undefined ? "" : ",style = filled, fillcolor=lightyellow";
-      addLine(`${successor.fingerprint} [label="${toDotLabel(innerLabel)}"${tooltip}${fill}];\n`);
+      addLine(`${target} [label="${toDotLabel(innerLabel)}"${tooltip}${fill}];\n`);
     }
     addRank(state);
     writeSnapshot();
@@ -203,7 +261,7 @@ const createDotWriter = (
     writeInitialState: (state) => {
       stateCount++;
       addLine(
-        `${state.fingerprint} [label="${toDotLabel(formatState(getLabelRecord(state)))}",style = filled]\n`,
+        `${state.getFingerprint()} [label="${toDotLabel(formatState(getLabelRecord(state)))}",style = filled]\n`,
       );
       addRank(state);
       writeSnapshot();
@@ -215,15 +273,17 @@ const createDotWriter = (
     writeConstrained: (state, successor, action, constraint) =>
       writeEdge(state, successor, false, true, action, constraint),
     writeStuttering: (state) => {
-      if (!(is174 || dump.stuttering) || isDuplicate(state, state)) return;
-      addLine(
-        `${state.fingerprint} -> ${state.fingerprint} [style="dashed"${is174 ? "" : ',color="lightgray"'}];\n`,
-      );
+      if (!(is174 || dump.stuttering)) return;
+      const target = state.getFingerprint();
+      const source = state.getFingerprint();
+      if (isDuplicate(source, target)) return;
+      addLine(`${source} -> ${target} [style="dashed"${is174 ? "" : ',color="lightgray"'}];\n`);
       addRank(state);
       writeSnapshot();
     },
     close: () => {
-      if (length <= maxLength) writeFile?.(dump.path, lines.join("") + getEnding());
+      if (length > maxLength) return;
+      writeFile?.(dump.path, joinPieces([...text.getPieces(), getEnding()]));
     },
   };
 };
@@ -284,12 +344,12 @@ export const createLivenessDump = (
 ): LivenessDump => {
   const path = dump.path.replaceAll(".dot", "_liveness.dot");
   const header = getGraphHeader("", false, version);
-  const graphs: string[] = [];
+  const graphs: DumpPiece[] = [];
   const closers: (() => void)[] = [];
   const createWriter = (isTableau: boolean): LivenessWriter => {
     const position = graphs.push(header) - 1;
     writeFile?.(path, header);
-    const setGraph = (_path: string, graph: string) => {
+    const setGraph = (_path: string, graph: DumpPiece) => {
       graphs[position] = graph;
     };
     if (!isTableau) {
@@ -306,15 +366,16 @@ export const createLivenessDump = (
           writer.writeUnlabeledSuccessor(state, successor, isSeen),
       };
     }
-    const lines = [header];
-    closers.push(() => setGraph(path, `${lines.join("")}}\n}`));
+    const text = createDumpText();
+    text.append(header);
+    closers.push(() => setGraph(path, joinPieces([...text.getPieces(), "}\n}"])));
     const getNode = (state: GraphState, tableauNode: number) =>
-      `"${state.fingerprint}.${tableauNode}"`;
+      `"${state.getFingerprint()}.${tableauNode}"`;
     const getLabel = (state: GraphState, tableauNode: number) =>
-      `${toDotLabel(formatState(state.getRecord()))}\n#${state.fingerprint}.${tableauNode}#`;
+      `${toDotLabel(formatState(state.getRecord()))}\n#${state.getFingerprint()}.${tableauNode}#`;
     return {
       writeInitialState: (state, tableauNode) =>
-        lines.push(
+        text.append(
           `${getNode(state, tableauNode)} [style = filled] [label="${getLabel(state, tableauNode)}"]\n`,
         ),
       writeSuccessor: (
@@ -327,10 +388,10 @@ export const createLivenessDump = (
         isDotted,
       ) => {
         const target = getNode(successor, successorNode);
-        lines.push(
+        text.append(
           `${getNode(state, tableauNode)} -> ${target}${isDotted ? ' [style="dotted"]' : ""}${actionChecks === "" ? "" : ` [label="${actionChecks}"]`};\n`,
         );
-        if (!isSeen) lines.push(`${target} [label="${getLabel(successor, successorNode)}"];\n`);
+        if (!isSeen) text.append(`${target} [label="${getLabel(successor, successorNode)}"];\n`);
       },
     };
   };
@@ -340,7 +401,10 @@ export const createLivenessDump = (
       if (graphs.length === 0) return;
       for (const close of closers) close();
       // Deviation from TLC: the writers of its branches overwrite one another in the file, which leaves the tail of an earlier branch's graph past the end of a later one's.
-      writeFile?.(path, graphs.join("\n"));
+      writeFile?.(
+        path,
+        joinPieces(graphs.flatMap((graph, index) => (index === 0 ? [graph] : ["\n", graph]))),
+      );
     },
   };
 };

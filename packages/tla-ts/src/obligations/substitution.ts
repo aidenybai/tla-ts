@@ -13,12 +13,31 @@ import {
   type Sequent,
 } from "./expression";
 
+export interface TableSubstitution {
+  kind: "Table";
+  inLen: number;
+  outLen: number;
+  outPos: readonly number[];
+  exprs: (ExprCore | undefined)[];
+  rawExprs?: readonly (Expr | undefined)[];
+  tailDelta: number;
+  isIdentity: boolean;
+}
+
 export type Substitution =
   | { kind: "Shift"; amount: number }
   | { kind: "Local"; count: number; args: Expr[]; location: Locus | undefined }
   | { kind: "Cons"; expression: Expr; rest: Substitution }
   | { kind: "Compose"; outer: Substitution; inner: Substitution }
-  | { kind: "Bump"; amount: number; rest: Substitution };
+  | { kind: "Bump"; amount: number; rest: Substitution }
+  | TableSubstitution;
+
+export const isIdentitySubstitution = (substitution: Substitution): boolean =>
+  (substitution.kind === "Shift" && substitution.amount === 0) ||
+  (substitution.kind === "Table" && substitution.isIdentity) ||
+  (substitution.kind === "Bump" &&
+    substitution.rest.kind === "Shift" &&
+    substitution.rest.amount === 0);
 
 export const shift = (amount: number): Substitution => ({ kind: "Shift", amount });
 
@@ -87,6 +106,39 @@ const applyIndexAt = (
         outerShift += current.amount;
         current = current.rest;
         break;
+      case "Table": {
+        if (idx > current.inLen) {
+          return makeShiftedIx(idx + current.tailDelta + outerShift, from);
+        }
+        const slot = current.inLen - idx;
+        const pos = current.outPos[slot];
+        if (pos >= 0) {
+          return makeShiftedIx(current.outLen - pos + outerShift, from);
+        }
+        let expr = current.exprs[slot];
+        if (expr === undefined) {
+          const raw = current.rawExprs![slot]!;
+          const slotOutLen = ~pos;
+          if (slotOutLen === slot) {
+            expr = stripProps(raw);
+          } else {
+            const prefixSub: TableSubstitution = {
+              kind: "Table",
+              inLen: slot,
+              outLen: slotOutLen,
+              outPos: current.outPos,
+              exprs: current.exprs,
+              rawExprs: current.rawExprs,
+              tailDelta: slotOutLen - slot,
+              isIdentity: false,
+            };
+            expr = stripProps(substituteExprAt(prefixSub, 0, raw));
+          }
+          current.exprs[slot] = expr;
+        }
+        const totalShift = current.outLen - ~pos + outerShift;
+        return placeAt(totalShift === 0 ? expr : shiftAt(totalShift, 0, expr), from);
+      }
       case "Compose": {
         if (current.outer.kind === "Shift") {
           outerShift += current.outer.amount;
@@ -421,6 +473,7 @@ const substituteExprsAt = (
 };
 
 export const substituteExprs = (substitution: Substitution, expressions: Expr[]) => {
+  if (substitution.kind === "Table" && substitution.isIdentity) return expressions;
   if (substitution.kind === "Shift") {
     return substitution.amount === 0
       ? expressions
@@ -490,7 +543,7 @@ const substituteDefnAt = (substitution: Substitution, cutoff: number, definition
 };
 
 export const substituteDefn = (substitution: Substitution, definition: Defn): Defn =>
-  substituteDefnAt(substitution, 0, definition);
+  isIdentitySubstitution(substitution) ? definition : substituteDefnAt(substitution, 0, definition);
 
 const substituteHypAt = (substitution: Substitution, cutoff: number, hyp: Hyp): Hyp => {
   switch (hyp.kind) {
@@ -513,6 +566,7 @@ const substituteHypAt = (substitution: Substitution, cutoff: number, hyp: Hyp): 
 };
 
 export const substituteHyp = (substitution: Substitution, hyp: Hyp): Hyp => {
+  if (substitution.kind === "Table" && substitution.isIdentity) return hyp;
   if (substitution.kind === "Shift") {
     return substitution.amount === 0 ? hyp : shiftHypAt(substitution.amount, 0, hyp);
   }
@@ -545,6 +599,7 @@ const substituteSequentAt = (
 };
 
 export const substituteSequent = (substitution: Substitution, sequent: Sequent): Sequent => {
+  if (substitution.kind === "Table" && substitution.isIdentity) return sequent;
   if (substitution.kind === "Shift") {
     return substitution.amount === 0 ? sequent : shiftSequentAt(substitution.amount, 0, sequent);
   }
@@ -761,6 +816,7 @@ const substituteExprAt = (substitution: Substitution, cutoff: number, expression
 };
 
 export const substituteExpr = (substitution: Substitution, expression: Expr): Expr => {
+  if (substitution.kind === "Table" && substitution.isIdentity) return expression;
   if (substitution.kind === "Shift") {
     return substitution.amount === 0 ? expression : shiftAt(substitution.amount, 0, expression);
   }

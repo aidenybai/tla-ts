@@ -72,7 +72,7 @@ CallObject(s, f, this, args) ==
   CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \o args)
-    [] o.class = "proxy" -> ProxyCall(s, f, this, args)
+    [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))
 \* Returns to the caller's realm and active calls after a call that started in state caller.
@@ -90,8 +90,12 @@ ConstructObject(s, f, args, newTarget) ==
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
-    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget)
+    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, <<>>)
     [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushCaller(s, f, args), f, args, newTarget))
+
+\* Call and Construct for the call or the new at site, whose position only an error's stack reads.
+CallAt(s, f, this, args, site) == Call(s, f, this, args)
+ConstructAt(s, f, args, newTarget, site) == Construct(s, f, args, newTarget)
 
 \* PrepareForOrdinaryCall (§10.2.1.1), returning [s, ctx].
 PrepareForOrdinaryCall(s, f, newTarget) ==

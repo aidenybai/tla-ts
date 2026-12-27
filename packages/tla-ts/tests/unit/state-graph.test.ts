@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,6 +64,51 @@ describe("check dumps the state graph like TLC's -dump", () => {
       "tla-ts can't dump a state graph within 100 characters: its dump passed them at 1 states",
     );
     expect(written.size).toBe(0);
+  });
+
+  it.each([
+    {
+      file: "LongStates.dot",
+      dump: { path: "LongStates.dot", dot: true },
+      hash: "0bae5ff7ae17db8bc9530f8340c5cecf4dbc980ff892cde985384ceaa4280e9c",
+    },
+    {
+      file: "LongStates_liveness.dot",
+      dump: { path: "LongStates.dot", dot: true },
+      hash: "cac583d242f397ebabbfc937b1b2a189096c0a074c4d51d571d1c006e7df9007",
+    },
+    {
+      file: "LongStates.dump",
+      dump: { path: "LongStates.dump" },
+      hash: "69c995ab52cca1e5b9f600ed06157b0b988213667959791c688a19105f5c1b1d",
+    },
+  ])("passes a long $file as bytes, equal to TLC's", async (long) => {
+    const contents = new Map<string, string | Uint8Array>();
+    await dumpFixture("state-graph", "LongStates", long.dump, {
+      writeFile: (path, content) => contents.set(path, content),
+    });
+    const content = contents.get(long.file) ?? "";
+    expect(content).toBeInstanceOf(Uint8Array);
+    expect(createHash("sha256").update(content).digest("hex")).toBe(long.hash);
+  });
+
+  it("keeps a surrogate pair whole where a long dump is cut into bytes", async () => {
+    const contents = new Map<string, string | Uint8Array>();
+    await dumpFixture(
+      "state-graph",
+      "Pairs",
+      { path: "Pairs.dump" },
+      { writeFile: (path, content) => contents.set(path, content) },
+    );
+    const content = contents.get("Pairs.dump") ?? "";
+    expect(
+      Buffer.from(content)
+        .toString()
+        .codePointAt(2 ** 20 - 1),
+    ).toBe(0x1f600);
+    expect(createHash("sha256").update(content).digest("hex")).toBe(
+      "fa8e4eee2b12afe92bcc1dc1395140fe1107ecac7275424c83fcf89a392de866",
+    );
   });
 
   it("fingerprints the states with the polynomial that -fp picks", async () => {
@@ -253,6 +299,51 @@ describe("check dumps the state graph like TLC's -dump", () => {
     ]);
     expect(result.coverage?.relations.at(-1)).toMatchObject({ distinct: 1, generated: 3 });
   });
+
+  it.each([
+    ["a list of states", {}, "", "0@1 1@2 2@3 0@3"],
+    [
+      "a state graph",
+      { dot: true },
+      "",
+      "0@1 0@1 0@1 1@2 1@2 0@1 0@1 2@3 2@3 1@2 1@2 0@3 0@3 1@2 1@2",
+    ],
+    [
+      "a state graph with stuttering steps and excluded successors",
+      { dot: true, stuttering: true, constrained: true },
+      "",
+      "0@1 0@1 0@1 1@2 1@2 0@1 0@1 2@3 2@3 1@2 1@2 0@3 0@3 1@2 1@2 3@4 2@3 2@3",
+    ],
+    [
+      "a behavior graph with a tableau",
+      { dot: true },
+      "PROPERTY Eventual",
+      "0@1 0@1 0@1 0@1 0@1 1@2 1@2 0@1 0@1 0@1 1@2 1@2 0@1 1@2 0@1 0@1 0@1 0@1 2@3 2@3 1@2 1@2 0@3 0@3 1@2 1@2 1@2 1@2 1@2 1@2 1@2 2@3 2@3 1@2 2@3 0@3 0@3 1@2 0@3 2@3 2@3 2@3 2@3 2@3",
+    ],
+    [
+      "a behavior graph without a tableau",
+      { dot: true },
+      "PROPERTY Repeated",
+      "0@1 0@1 0@1 0@1 0@1 1@2 1@2 0@1 0@1 0@1 1@2 1@2 0@1 0@1 0@1 0@1 0@1 0@1 2@3 2@3 1@2 1@2 0@3 0@3 1@2 1@2 1@2 1@2 1@2 1@2 1@2 2@3 2@3 1@2 1@2 0@3 0@3 1@2 1@2 2@3 2@3 2@3 2@3 2@3",
+    ],
+  ])(
+    "evaluates the VIEW each time TLC fingerprints a state to write %s",
+    async (_title, dump, config, expected) => {
+      const prints: string[] = [];
+      await check({
+        source:
+          "---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = x + 1 \\/ (x = 1 /\\ x' = 0)\nSpec == Init /\\ [][Next]_x\nView == <<x, PrintT(<<x, TLCGet(\"level\")>>)>>\nSmall == x < 3\nEventual == <>(x = 9)\nRepeated == []<><<x' > x>>_x\n====",
+        config: `SPECIFICATION Spec\nVIEW View\nCONSTRAINT Small\nCHECK_DEADLOCK FALSE\n${config}`,
+        dump: { path: "M.dot", ...dump },
+        writeFile: () => {},
+        onPrint: (text) => prints.push(text.replace(/^<<(\d+), (\d+)>>$/, "$1@$2")),
+        onProgress: (progress) => {
+          if (progress.kind === "liveness-started") prints.push("checks");
+        },
+      });
+      expect([...prints, "checks"].join(" ").split(" checks")[0]).toBe(expected);
+    },
+  );
 
   it("writes an edge once with strict", async () => {
     const dump = await dumpFixture("state-graph", "Doubled", {

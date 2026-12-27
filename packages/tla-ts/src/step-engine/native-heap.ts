@@ -17,6 +17,7 @@ import {
   setRecordFields,
   stringToUnits,
   TextUnits,
+  toFiniteFunction,
   truncatePage,
   updateFunction,
   VALUE_LAZY_RANGE,
@@ -252,6 +253,9 @@ class NRandomKey {
 
 type HeapKey = NKey | NRandomKey;
 
+const FIELD_MARKER = createField("marker");
+const FIELD_STACK = createField("stack");
+
 const compareIndexKeys = (left: string, right: string) => Number(left) - Number(right);
 
 const isNativeKey = (key: HeapKey): key is NKey =>
@@ -259,6 +263,11 @@ const isNativeKey = (key: HeapKey): key is NKey =>
 
 const getKeyTla = (key: HeapKey) =>
   typeof key === "string" ? keyToTla(key) : key instanceof NRandomKey ? key.value : key.tla;
+
+const isStackPart = (part: Value) => {
+  const marker = getField(part, FIELD_MARKER);
+  return marker !== undefined && getField(marker, FIELD_STACK) !== undefined;
+};
 
 export const isRandomStringKey = (value: NativeValue): value is Value => {
   if (
@@ -274,6 +283,7 @@ export const isRandomStringKey = (value: NativeValue): value is Value => {
   const partsField = getField(value, FIELDS.parts);
   if (partsField === undefined) return false;
   const parts = getList(partsField);
+  if (parts.some(isStackPart)) return false;
   for (let index = 0; index < parts.length; index++) {
     const units = getField(parts[index], FIELDS.units);
     if (units === undefined) continue;
@@ -1364,6 +1374,23 @@ const getEnvironmentParts = (row: EnvironmentRow): SharedParts => {
   return { keys: [], items };
 };
 
+const getWritableLength = (length: NDesc | undefined) =>
+  length?.writable === true && typeof length.value === "number" ? length.value : undefined;
+
+export const getPushedLength = (record: Value) => {
+  const isRow = record instanceof ObjectRow;
+  if ((isRow ? record.objectClass : getField(record, FIELDS.class)) !== "array") return undefined;
+  if (isRow && record.namedBucket !== undefined) {
+    return record.ext && record.namedBucket.size === 1
+      ? getWritableLength(record.namedBucket.get("length"))
+      : undefined;
+  }
+  const named = lookup(getFieldOf(record, FIELDS.props), NAMED);
+  return getField(record, FIELDS.ext) === true && isFunctionValue(named) && named.range.length === 1
+    ? getWritableLength(descriptorFromTla(named.range[0]))
+    : undefined;
+};
+
 class EnvironmentRow extends LazyRangeFunction implements FunctionValue {
   readonly kind = "Function";
   domain: Value[];
@@ -1507,6 +1534,7 @@ export class NativeHeap {
   fields = new Map<string, Value>();
   completion = new NCompletion("normal", undefined, 0);
   readonly iterateCompletion = new NCompletion("iterate", undefined, 0, undefined);
+  suspendedFrames: Value[] = [];
   frame: NativeValue[] | undefined = undefined;
   frameTla: Value | undefined = undefined;
   callers: NFrame | Value = 0;
@@ -2240,9 +2268,13 @@ export class NativeHeap {
   }
 
   private syncIntrinsics() {
-    const realm = this.getField(FIELDS.realm);
-    if (realm !== this.intrinsicRealm) {
-      this.intrinsicRealm = realm;
+    const field = this.getField(FIELDS.realm);
+    if (field !== this.intrinsicRealm) {
+      this.intrinsicRealm = field;
+      const realm =
+        typeof field === "object" && field.kind === "LazyFunction" && !field.isApplicationObserved
+          ? toFiniteFunction(field)
+          : field;
       if (typeof realm === "object" && realm.kind === "Function") {
         const map = new Map<string, number>();
         for (let index = 0; index < realm.domain.length; index++) {
@@ -2968,6 +3000,13 @@ export class NativeHeap {
     }
     buckets.set(bucket, written);
     return written;
+  }
+
+  getMostBuckets(id: number) {
+    this.checkObject(id);
+    const source = this.propsTla[id];
+    if (!isFunctionValue(source)) throw new TlaStepEngineFallback("a lazy function");
+    return source.domain.length + (this.buckets[id]?.size ?? 0) + 1;
   }
 
   getIndexKeys(id: number): string[] {
@@ -3866,6 +3905,27 @@ export class NativeHeap {
     this.sharedBindings[id] = row.bindings;
     this.isEnvironmentShared[id] = true;
     return row;
+  }
+
+  materializeWrites(): FunctionValue {
+    return this.getStateWith(
+      this.materializeHeap(
+        getFieldOf(this.state, FIELDS.objs),
+        this.objectPages,
+        this.baseObjectSize,
+        Math.min(this.baseObjectSize, this.objectSize),
+        this.dirtyObjects,
+        true,
+      ),
+      this.materializeHeap(
+        getFieldOf(this.state, FIELDS.envs),
+        this.environmentPages,
+        this.baseEnvironmentSize,
+        Math.min(this.baseEnvironmentSize, this.environmentSize),
+        this.dirtyEnvironments,
+        false,
+      ),
+    );
   }
 
   materialize(): FunctionValue {

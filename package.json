@@ -11,8 +11,7 @@
     "lint": "vp run @tla-ts/lint-plugin#build && vp lint",
     "lint:changed": "vp run @tla-ts/lint-plugin#build && bun packages/lint-plugin/scripts/lint-changed.ts",
     "check": "vp run @tla-ts/lint-plugin#build && vp check --quiet",
-    "typecheck": "pnpm run build && pnpm run typecheck:packages",
-    "typecheck:packages": "pnpm --filter tla --filter @tla-ts/website --filter @tla-ts/conformance --filter @tla-ts/lint-plugin typecheck",
+    "typecheck": "pnpm --filter tla --filter @tla-ts/website --filter @tla-ts/conformance --filter @tla-ts/lint-plugin typecheck",
     "changeset": "nr build && changeset",
     "version": "changeset version",
     "release": "changeset publish"

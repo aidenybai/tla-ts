@@ -679,19 +679,31 @@ describe("tlapm computes a method from a pragma", () => {
     ]);
   });
 
-  it.each([
-    ["cvc3", "cvc4"],
-    ["cvc33", "cvc4"],
-    ["yices3", "yices"],
-  ])("reads the old-style method %s as tlapm's %s with its 5 s limit", (name, prover) => {
+  const getOldMethodLines = (name: string) => {
     const directory = writeModule(
       "Old",
       `---- MODULE Old ----\nEXTENDS Naturals\nTHEOREM \\A x \\in Nat : x + 0 = x\n  OBVIOUS (*{ by (${name}) }*)\n====\n`,
     );
-    expect(getResultLines(runTlapmIn(directory, [...PROVE, "Old.tla"]).stderr)).toEqual([
+    return getResultLines(runTlapmIn(directory, [...PROVE, "Old.tla"]).stderr);
+  };
+
+  // Deviation from tlapm: it runs these with CVC4, which cvc5 replaced.
+  it.each(["cvc3", "cvc33"])("reads the old-style method %s as cvc5 with its 5 s limit", (name) => {
+    expect(getOldMethodLines(name)).toEqual([
+      "@!!status:to be proved",
+      "@!!status:proved",
+      "@!!prover:cvc5",
+      "@!!meth:time-limit: 5",
+      "@!!already:false",
+      "[INFO]: All 1 obligation proved.",
+    ]);
+  });
+
+  it("reads the old-style method yices3 as tlapm's yices with its 5 s limit", () => {
+    expect(getOldMethodLines("yices3")).toEqual([
       "@!!status:to be proved",
       "@!!status:failed",
-      `@!!prover:${prover}`,
+      "@!!prover:yices",
       "@!!meth:time-limit: 5",
       "@!!already:false",
       "[ERROR]: Could not prove or check:",

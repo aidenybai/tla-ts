@@ -1,12 +1,15 @@
+import { Session } from "node:inspector/promises";
 import { describe, expect, it } from "vite-plus/test";
 import { check, formatValue } from "../../src";
+import { prettyPrint } from "../../src/pretty-print";
 import type { TlcVersion } from "../../src/tlc/version";
 
-const checkPrinting = async (body: string, config = "") => {
+const checkPrinting = async (body: string, config = "", coverage?: number) => {
   const printed: string[] = [];
   const result = await check({
     source: `---- MODULE M ----\nEXTENDS Integers, TLC\n${body}\n====`,
     config,
+    coverage,
     onPrint: (text) => printed.push(text),
   });
   return { result, printed };
@@ -611,6 +614,36 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it.each([
+    ["(\\E e \\in {r} \\X {1, 2} : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["(\\A e \\in {r} \\X (1 .. 2) : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["(\\E e \\in [g : {r}, h : {1, 2}] : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["(\\E e \\in {1} \\X {r} \\X {1, 2} : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["(\\E e \\in ({r} \\X {1, 2}) \\cup {} : TRUE)", "[b |-> 2, a |-> 1]"],
+    ["{e[2] : e \\in {r} \\X {1, 2}} # {}", "[b |-> 2, a |-> 1]"],
+    ["DOMAIN [e \\in {r} \\X {1, 2} |-> 1] # {}", "[b |-> 2, a |-> 1]"],
+    ["(\\E e \\in {r} \\X {1} : TRUE)", "[a |-> 1, b |-> 2]"],
+    ["(\\E e \\in {1, 2} \\X {r} : TRUE)", "[a |-> 1, b |-> 2]"],
+    ["(CHOOSE e \\in {r} \\X {1, 2} : TRUE)[2] = 1", "[a |-> 1, b |-> 2]"],
+    [
+      "LET S == {r} T == {1, 2} IN (\\E e \\in S, f \\in T : TRUE) /\\ (\\E e \\in S \\X T : TRUE)",
+      "[a |-> 1, b |-> 2]",
+    ],
+    [
+      "LET S == {r} T == {1, 2} IN (\\E f \\in T : TRUE) /\\ (\\E e \\in S \\X T : TRUE)",
+      "[b |-> 2, a |-> 1]",
+    ],
+  ])(
+    "prints a record as %s, as TLC's toSetEnum sorts a set of tuples or records only where a part is unsorted",
+    async (condition, record) => {
+      const body = [
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        `ASSUME LET r == Pair(2, 1) IN (${condition}) /\\ PrintT(ToString(r))`,
+      ].join("\n");
+      expect((await checkPrinting(body)).printed).toEqual([`"${record}"`]);
+    },
+  );
+
   it("leaves a record in written order when \\ or \\cap keeps the tuple holding it, as TLC's SetEnumValue#diff and #cap ask only the right operand", async () => {
     const body = [
       "yy == 0",
@@ -1049,6 +1082,120 @@ describe("printing matches TLC", () => {
     ]);
   });
 
+  it.each([
+    ["ToString(W)", "[a |-> 1, b |-> 2]"],
+    ["{} = W", "[b |-> 2, a |-> 1]"],
+    ["ToString({<<W>>, <<{}>>})", "[b |-> 2, a |-> 1]"],
+  ])(
+    "sorts the elements of a tuple set in %s only where its parts aren't sorted yet, as TLC's toSetEnum marks the set it builds",
+    async (expression, record) => {
+      const output = await checkPrinting(
+        `Pair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) W == {r} \\X {1, 2} IN PrintT(${expression}) /\\ PrintT(ToString(W))`,
+      );
+      expect(output.printed[1]).toBe(`"{<<${record}, 1>>, <<${record}, 2>>}"`);
+    },
+  );
+
+  it.each([
+    "{x \\in ({r} \\X {1, 2}) \\X {1} : FALSE} = {}",
+    "{x \\in {1} \\X ({r} \\X {1, 2}) : FALSE} = {}",
+    "{x \\in ({r} \\X {1, 2}) \\X {1} : x[1][2] = 1} # {}",
+    "{x \\in [a : {r} \\X {1, 2}] : FALSE} = {}",
+    "{x \\in [{1} -> {r} \\X {1, 2}] : FALSE} = {}",
+  ])(
+    "keeps the record in %s in written order, as TLC's SetPredValue#elements sorts no product inside a product",
+    async (expression) => {
+      const output = await checkPrinting(
+        `Pair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) IN ${expression} /\\ PrintT(ToString(r))`,
+      );
+      expect(output.printed).toEqual(['"[a |-> 1, b |-> 2]"']);
+    },
+  );
+
+  it.each([
+    ["{r} \\X {1, 2}", "{x \\in W : TRUE}"],
+    ["{r} \\X {1, 2}", "W \\ {}"],
+    ["{r} \\X {1, 2}", "{x \\in W \\ {} : TRUE}"],
+    ["[g : {r}, h : {1, 2}]", "{x \\in W : TRUE}"],
+    ["[{r} -> {1, 2}]", "{x \\in W : TRUE}"],
+  ])(
+    "keeps the records in W == %s in written order in %s once Cardinality(W) has sorted W's parts, as TLC's toSetEnum does",
+    async (set, expression) => {
+      const values = `LET r == Pair(2, 1) W == ${set} IN`;
+      const body = [
+        "Card == INSTANCE FiniteSets",
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        `ASSUME ${values} PrintT(ToString(${expression})) /\\ PrintT(ToString(r))`,
+        `ASSUME ${values} Card!Cardinality(W) = 2 /\\ PrintT(ToString(${expression})) /\\ PrintT(ToString(r))`,
+      ].join("\n");
+      for (const coverage of [undefined, 1]) {
+        const printed = (await checkPrinting(body, "", coverage)).printed;
+        expect([printed[1], printed[3]]).toEqual(['"[b |-> 2, a |-> 1]"', '"[a |-> 1, b |-> 2]"']);
+      }
+    },
+  );
+
+  it.each([
+    ["W = {} /\\ PrintT(W)", "FALSE", "[a |-> 1, b |-> 2]"],
+    ["W = {} /\\ PrintT({W})", "FALSE", "[a |-> 1, b |-> 2]"],
+    ["W = {} /\\ Ext!TLCFP(W) # 0", "FALSE", "[a |-> 1, b |-> 2]"],
+    ["Ext!TLCFP(<<W>>) # 0", "FALSE", "[b |-> 2, a |-> 1]"],
+    ["W # {} /\\ PrintT(W)", "TRUE", "[b |-> 2, a |-> 1]"],
+    ["PrintT(W)", "FALSE", "[b |-> 2, a |-> 1]"],
+  ])(
+    "sorts only the elements that a converted filter kept in %s where P is %s, as TLC's convertAndCache replaces inVal",
+    async (expression, predicate, record) => {
+      const output = await checkPrinting(
+        `Ext == INSTANCE TLCExt\nPair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) W == {x \\in {r} \\X {1} : ${predicate}} IN ${expression} /\\ PrintT(ToString(r))`,
+      );
+      expect(output.printed.at(-1)).toBe(`"${record}"`);
+    },
+  );
+
+  it.each([
+    ["{r} \\X {1, 2}", "[b |-> 2, a |-> 1]"],
+    ["{1, 2} \\X {r}", "[a |-> 1, b |-> 2]"],
+    ["{1, 2} \\X {r} \\X {3, 4}", "[b |-> 2, a |-> 1]"],
+    ["{1} \\X ({r} \\X {1, 2})", "[b |-> 2, a |-> 1]"],
+    ["[a : {1, 2}, b : {r}]", "[b |-> 2, a |-> 1]"],
+    ["[{r} -> {1, 2}]", "[b |-> 2, a |-> 1]"],
+    ["[{1, 2} -> {r}]", "[a |-> 1, b |-> 2]"],
+  ])(
+    "sorts a record that two keys of [e \\in %s |-> 1] compare with itself, as TLC's FcnLambdaValue#toFcnRcd does",
+    async (domain, record) => {
+      const output = await checkPrinting(
+        `Pair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) f == [e \\in ${domain} |-> 1] IN f # <<>> /\\ PrintT(ToString(r))`,
+      );
+      expect(output.printed).toEqual([`"${record}"`]);
+    },
+  );
+
+  it.each([
+    ["S \\X T", "{r} \\X {1, 2}", "{<<W>>, <<W>>}"],
+    ["a record set", "[g : {r}, h : {1, 2}]", "{<<W>>, <<W>>}"],
+    ["a function set", "[{1, 2} -> {r}]", "{<<W>>, <<W>>}"],
+    ["a filter", "{e \\in {r} \\X {1, 2} : TRUE}", "{<<W>>, <<W>>}"],
+    ["a filter next to a set", "{e \\in {r} \\X {1, 2} : TRUE}", "{W, {}}"],
+    ["SUBSET", "SUBSET ({r} \\X {1, 2})", "{<<W>>, <<W>>}"],
+    ["two equal SUBSETs", "SUBSET {r}", "{<<W>>, <<SUBSET {r}>>}"],
+    ["UNION", "UNION {{r} \\X {1, 2}}", "{<<W>>, <<W>>}"],
+    ["\\cup", "({r} \\X {1, 2}) \\cup ({s} \\X {1, 2})", "{<<W>>, <<W>>}"],
+  ])(
+    "sorts a set literal that holds %s only once an operation reads the literal, as TLC's SetEnumValue normalizes late",
+    async (_kind, lazySet, literal) => {
+      const values = `LET r == Pair(2, 1) s == Pair(4, 3) W == ${lazySet} IN`;
+      const body = [
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        `ASSUME ${values} DOMAIN <<${literal}>> # {} /\\ PrintT(ToString(r))`,
+        `ASSUME ${values} (\\E e \\in ${literal} : TRUE) /\\ PrintT(ToString(r))`,
+      ].join("\n");
+      expect((await checkPrinting(body)).printed).toEqual([
+        '"[a |-> 1, b |-> 2]"',
+        '"[b |-> 2, a |-> 1]"',
+      ]);
+    },
+  );
+
   it("sorts a set literal that a function applies to the identical key, as TLC's FcnRcdValue#select calls equals", async () => {
     const output = await checkPrinting(
       [
@@ -1429,8 +1576,41 @@ describe("line breaking matches TLC's pretty printer", () => {
       '<<"a\\"b", "cccccccccccccccccccccccccccccccccccccccccccc", "dddddddddddddddddddddddddddddd">>',
       '<<"a\\"b", "cccccccccccccccccccccccccccccccccccccccccccc", "dddddddddddddddddddddddddddddd">>',
     ],
+    [
+      '[x \\in {"key_1", "key_2", "key 3"} |-> <<"an_item", "<_>", "a string of text">>]',
+      '( "key_1" :> <<"an_item", "<_>", "a string of text">> @@\n  "key_2" :> <<"an_item", "<_>", "a string of text">> @@\n  "key 3" :> <<"an_item", "<_>", "a string of text">> )',
+    ],
+    [
+      '[x \\in 1..3 |-> [field_a |-> x, fieldb |-> "a string of text"]]',
+      '<<[field_a |-> 1, fieldb |-> "a string of text"], [field_a |-> 2, fieldb |-> "a string of text"], [field_a |-> 3, fieldb |-> "a string of text"]>>',
+    ],
   ])("prints %s across lines", async (expression, text) => {
     expect((await checkPrinting(`ASSUME PrintT(${expression})`)).printed).toEqual([text]);
+  });
+
+  it.each([
+    ["a value that fits on one line", '[a |-> "s_t", b |-> <<"u">>]'],
+    [
+      "a value with an underscore in a name, where TLC's parser fails",
+      `<<${'[a |-> "s_t", b |-> <<"u">>], '.repeat(1000)}[c_d |-> 1]>>`,
+    ],
+  ])("prints %s as it is without parsing it", async (_kind, text) => {
+    const session = new Session();
+    session.connect();
+    await session.post("Profiler.enable");
+    await session.post("Profiler.startPreciseCoverage", { callCount: true, detailed: false });
+    const printed = prettyPrint(text);
+    const coverage = await session.post("Profiler.takePreciseCoverage");
+    session.disconnect();
+    const callCounts = new Map(
+      coverage.result
+        .filter((script) => script.url.endsWith("pretty-print.ts"))
+        .flatMap((script) => script.functions)
+        .map((block) => [block.functionName, block.ranges[0].count]),
+    );
+    expect(printed).toBe(text);
+    expect(callCounts.get("prettyPrint")).toBe(1);
+    expect(callCounts.get("parsePrinted") ?? 0).toBe(0);
   });
 
   const FUNCTION_LINES = Array.from(

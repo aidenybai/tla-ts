@@ -91,12 +91,16 @@ const getMalformedLength = (bytes: Uint8Array, sp: number, nb: 3 | 4) => {
   return isNotContinuation(bytes[sp + 2]) ? 2 : 3;
 };
 
-export const decodeJavaUtf8 = (bytes: Uint8Array) => {
+export const decodeJavaUtf8 = (
+  bytes: Uint8Array,
+  createMalformedError?: (length: number) => Error,
+) => {
   const units = new Uint16Array(bytes.length);
   const sl = bytes.length;
   let sp = 0;
   let dp = 0;
-  const replace = (length: number) => {
+  const replace = (length: number, malformedLength = 1) => {
+    if (createMalformedError) throw createMalformedError(malformedLength);
     units[dp++] = REPLACEMENT_CHARACTER;
     sp += length;
   };
@@ -120,8 +124,8 @@ export const decodeJavaUtf8 = (bytes: Uint8Array) => {
         const b2 = bytes[sp + 1];
         const b3 = bytes[sp + 2];
         const c = ((b1 & 0xf) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f);
-        if (isMalformed3(b1, b2, b3)) replace(getMalformedLength(bytes, sp, 3));
-        else if (c >= 0xd800 && c <= 0xdfff) replace(3);
+        if (isMalformed3(b1, b2, b3)) replace(getMalformedLength(bytes, sp, 3), 3);
+        else if (c >= 0xd800 && c <= 0xdfff) replace(3, 3);
         else {
           units[dp++] = c;
           sp += 3;
@@ -142,7 +146,7 @@ export const decodeJavaUtf8 = (bytes: Uint8Array) => {
         const b4 = bytes[sp + 3];
         const uc = ((b1 & 0x7) << 18) | ((b2 & 0x3f) << 12) | ((b3 & 0x3f) << 6) | (b4 & 0x3f);
         if (isMalformed4(b2, b3, b4) || uc < 0x10000 || uc > 0x10ffff) {
-          replace(getMalformedLength(bytes, sp, 4));
+          replace(getMalformedLength(bytes, sp, 4), 4);
         } else {
           units[dp++] = 0xd7c0 + (uc >> 10);
           units[dp++] = 0xdc00 + (uc & 0x3ff);

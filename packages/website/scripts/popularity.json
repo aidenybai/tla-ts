@@ -3278,5 +3278,13 @@
   "jalali-date": {
     "downloads": 1402,
     "stars": 94
+  },
+  "date-holidays-parser": {
+    "downloads": 7570151,
+    "stars": 65
+  },
+  "path-intersection": {
+    "downloads": 2526417,
+    "stars": 122
   }
 }

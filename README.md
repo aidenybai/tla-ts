@@ -77,9 +77,12 @@ npx tla counter.ts
 # check a TLA+ spec
 npx tla Counter.tla
 
-# prove a TLA+ module with TLAPM
+# prove a TLA+ module, or the invariants of a TypeScript file
 npx tla tlapm Module.tla
+npx tla tlapm counter.ts
 ```
+
+`tla tlapm` runs the provers on your machine, such as Z3 and Zenon. [Proving TLA+ and TypeScript](https://tla-ts.com/docs/proving) shows how to install them.
 
 For a TLA+ spec, TLA-ts reads `Counter.cfg` from the same folder and takes TLC's options.
 

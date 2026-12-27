@@ -5,14 +5,13 @@ import { getPresent } from "../get-present";
 import { hasModifier } from "./context";
 import { createNames, getFreshName } from "./names";
 import { isBooleanType } from "./proof-domains";
+import { formatProofModule, PROOF_NAMES, type Definition } from "./proof-module";
+import { findSharedValue } from "./proof-sharing";
 import {
   createTranslator,
   describe,
   getValueSymbol,
   MUTATORS,
-  PROOF_NAMES,
-  type Definition,
-  type Operator,
   type ProofConstant,
   type ProofFunction,
   type ProofModule,
@@ -25,7 +24,7 @@ import { getProgramSystem, type ProgramSystem } from "./system";
 
 const Kind = ts.SyntaxKind;
 
-interface ProofSpec {
+export interface ProofSpec {
   name: string;
   source: string;
 }
@@ -67,24 +66,11 @@ const isLiteralObject = (node: ts.Expression) =>
   ts.isObjectLiteralExpression(node) ||
   ts.isNewExpression(node);
 
-const getModuleName = (fileName: string) =>
+export const getModuleName = (fileName: string) =>
   getFreshName(
     getPresent(fileName.split(/[\\/]/).at(-1)).replace(/\.(?:tla\.)?[cm]?[jt]sx?$/, ""),
     0,
   );
-
-const formatList = (name: string, bullet: string, items: readonly string[]) =>
-  items.length === 1
-    ? `${name} == ${items[0]}`
-    : `${name} == ${items.map((item) => `${bullet} ${item}`).join(`\n${" ".repeat(name.length + 4)}`)}`;
-
-const formatBounds = (operator: Operator) =>
-  operator.parameters.map((parameter) => `${parameter.name} \\in ${parameter.domain}`).join(", ");
-
-const formatCall = (operator: Operator) =>
-  operator.parameters.length === 0
-    ? operator.name
-    : `${operator.name}(${operator.parameters.map((parameter) => parameter.name).join(", ")})`;
 
 const getModuleFiles = (entry: ts.SourceFile, checker: ts.TypeChecker, system: ProgramSystem) => {
   const resolveModule = createModuleResolver(entry.fileName, system);
@@ -262,6 +248,13 @@ const readProofModule = (
     );
   }
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
+  const shared = findSharedValue({ checker, files, stateSymbols, getSymbol: getValue });
+  if (shared !== undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't prove a program that may store ${describe(shared)} while something else holds the same object, where a write into one changes both: store a copy`,
+      shared,
+    );
+  }
   const declaredSymbols = new Set(declared.map((declaredFunction) => declaredFunction.symbol));
   const exported = new Set<ts.Symbol>();
   const entrySymbol = checker.getSymbolAtLocation(entry);
@@ -379,76 +372,20 @@ const printProofModule = (name: string, module: ProofModule, entry: ts.SourceFil
   const invariants = functions
     .filter(isInvariant)
     .map((proofFunction) => translator.defineOperator(proofFunction, invariantDefinitions));
-  const helpers = translator.getHelperDefinitions();
-  const definitionNames = [...helpers, ...translator.definitions, ...invariantDefinitions].map(
-    (definition) => definition.name,
-  );
-  const variableNames = module.variables.map((variable) => variable.name);
-  const formatDefs = (...names: string[]) => `DEF ${[...names, ...definitionNames].join(", ")}`;
-  const invariantTexts = invariants.map((invariant) =>
-    invariant.parameters.length === 0
-      ? invariant.name
-      : `\\A ${formatBounds(invariant)} : ${formatCall(invariant)}`,
-  );
-  const steps = [
-    ...actions.map((action, index) => {
-      const assumed =
-        action.parameters.length === 0
-          ? action.name
-          : `NEW ${action.parameters.map((parameter) => `${parameter.name} \\in ${parameter.domain}`).join(", NEW ")}, ${formatCall(action)}`;
-      return `  <2>${index + 1}. ASSUME ${assumed} PROVE Inv'\n    BY <2>${index + 1} ${formatDefs("Inv", "TypeOK", action.name, "vars")}`;
-    }),
-    `  <2>${actions.length + 1}. CASE UNCHANGED vars\n    BY <2>${actions.length + 1} ${formatDefs("Inv", "TypeOK", "vars")}`,
-  ];
-  const sections = [
-    `---- MODULE ${name} ----\nEXTENDS Integers, Sequences, FiniteSets, TLAPS`,
-    `VARIABLE${variableNames.length === 1 ? "" : "S"} ${variableNames.join(", ")}`,
-    `vars == <<${variableNames.join(", ")}>>`,
-    ...helpers.map((helper) => helper.text),
-    ...translator.definitions.map((definition) => definition.text),
-    formatList(
-      "TypeOK",
-      "/\\",
-      module.variables.map(
-        (variable) => `${variable.name} \\in ${translator.getVariableDomain(variable)}`,
-      ),
-    ),
-    formatList(
-      "Init",
-      "/\\",
-      module.variables.map((variable) => translator.getInit(variable)),
-    ),
-    ...actions.map((action) => action.text),
-    formatList(
-      "Next",
-      "\\/",
-      actions.length === 0
-        ? ["UNCHANGED vars"]
-        : actions.map((action) =>
-            action.parameters.length === 0
-              ? action.name
-              : `\\E ${formatBounds(action)} : ${formatCall(action)}`,
-          ),
-    ),
-    "Spec == Init /\\ [][Next]_vars",
-    ...invariantDefinitions.map((definition) => definition.text),
-    formatList("Inv", "/\\", ["TypeOK", ...invariantTexts]),
-    [
-      "THEOREM Invariance == Spec => []Inv",
-      `<1>1. Init => Inv\n  BY ${formatDefs("Init", "Inv", "TypeOK")}`,
-      "<1>2. Inv /\\ [Next]_vars => Inv'",
-      "  <2> SUFFICES ASSUME Inv, [Next]_vars PROVE Inv' OBVIOUS",
-      ...steps,
-      `  <2>. QED BY ${steps.map((_step, index) => `<2>${index + 1}`).join(", ")} DEF Next`,
-      "<1>. QED BY <1>1, <1>2, PTL DEF Spec",
-    ].join("\n"),
-    ...invariantTexts.map(
-      (invariant) =>
-        `THEOREM Spec => []${invariant.startsWith("\\A") ? `(${invariant})` : invariant} BY Invariance, PTL DEF Inv`,
-    ),
-    "====",
-  ];
-  return `${sections.join("\n\n")}\n`;
+  const variables = module.variables.map((variable) => ({
+    name: variable.name,
+    domain: translator.getVariableDomain(variable),
+    init: translator.getInit(variable),
+  }));
+  return formatProofModule({
+    name,
+    variables,
+    definitions: translator.definitions,
+    actions,
+    invariantDefinitions,
+    invariants,
+    isEachInvariantProved: false,
+  });
 };
 
 export const compileProofSpec = (options: CompileOptions): ProofSpec => {

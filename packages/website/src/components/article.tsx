@@ -251,7 +251,6 @@ const ArticleListen = (props: ListenProps) => {
             time={currentTime}
             duration={props.duration}
             marks={[]}
-            isDisabled={false}
             onSeek={(seconds) => {
               if (audioRef.current) audioRef.current.currentTime = seconds;
               setCurrentTime(seconds);
