@@ -1,4 +1,5 @@
 import type { Hash, Hmac } from "node:crypto";
+import { isUint8Array } from "../../realm-checks";
 import type { Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
 import type { TypedArrays } from "./typed-arrays";
@@ -19,7 +20,7 @@ const TIMED: readonly string[] = ["format", "formatToParts"];
 /** Adds the host's objects whose methods give the same result for the same arguments, which the host runs. */
 export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArrays) => {
   const fromHost = (value: unknown, name: string): JsValue => {
-    if (value instanceof Uint8Array) return typedArrays.createCopy(value);
+    if (isUint8Array(value)) return typedArrays.createCopy(value);
     return typeof value === "object" &&
       value !== null &&
       IMMUTABLE.some((constructor) => value instanceof constructor)

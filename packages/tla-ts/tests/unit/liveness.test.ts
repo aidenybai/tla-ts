@@ -197,6 +197,72 @@ Live == []<>(token = 1)
     expect(printed).toEqual(Array(9).fill('"a"'));
   });
 
+  it.each([
+    [
+      "an action",
+      "\\A c \\in {5, 6} : WF_x(PrintT(c) /\\ Next)",
+      "<>(x = 1)",
+      [5, 5, 6, 6, 5, 6, 5, 5, 6, 6, 5, 6],
+    ],
+    [
+      "a state predicate",
+      "WF_x(Next)",
+      "\\A c \\in {5, 6} : (x = 0 /\\ PrintT(c)) ~> (x = 1)",
+      [5, 6, 5, 6, 5, 6, 5, 6],
+    ],
+    [
+      "a function that a variable holds",
+      "WF_x(Next)",
+      "\\A f \\in {[n \\in Nat |-> PrintT(n)]} : <>(x = 1 /\\ f[x]) /\\ []<>(f[x])",
+      [1, 0, 0, 1, 1, 1],
+    ],
+  ])(
+    "prints from %s under a quantifier each time a liveness check evaluates it, as TLC does",
+    async (_name, fairness, property, expected) => {
+      for (const coverage of [undefined, 1]) {
+        const printed: number[] = [];
+        await check({
+          source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = (x + 1) % 2\nSpec == Init /\\ [][Next]_x /\\ ${fairness}\nProp == ${property}\n====`,
+          config: "SPECIFICATION Spec\nPROPERTY Prop",
+          coverage,
+          onPrint: (text) => printed.push(Number(text)),
+        });
+        expect(printed).toEqual(expected);
+      }
+    },
+  );
+
+  it("evaluates ENABLED once for each action and state under -coverage where it charges no value", async () => {
+    const session = new Session();
+    session.connect();
+    await session.post("Profiler.enable");
+    await session.post("Profiler.startPreciseCoverage", { callCount: true, detailed: false });
+    const result = await check({
+      source: `---- MODULE Ring ----
+EXTENDS Naturals, TLC
+VARIABLES token, tick
+vars == <<token, tick>>
+Shown == PrintT(token)
+Pass(node) == token = node /\\ token' = (node % 4) + 1 /\\ UNCHANGED tick
+Tick == tick' = 1 - tick /\\ UNCHANGED token
+Next == Tick \\/ \\E node \\in 1..4 : Pass(node)
+Spec == token = 1 /\\ tick = 0 /\\ [][Next]_vars /\\ \\A node \\in 1..4 : SF_vars(Pass(node))
+Live == []<>(token = 1)
+====`,
+      config: "SPECIFICATION Spec\nPROPERTY Live",
+      livenessCheck: "final",
+      coverage: 1,
+    });
+    const coverage = await session.post("Profiler.takePreciseCoverage");
+    session.disconnect();
+    const calls = coverage.result
+      .filter((script) => script.url.endsWith("/src/tlc/replay.ts"))
+      .flatMap((script) => script.functions)
+      .filter((block) => block.functionName === "replayEnabled")
+      .reduce((count, block) => count + block.ranges[0].count, 0);
+    expect([result.status, result.distinctStates, calls]).toEqual(["success", 8, 32]);
+  });
+
   it("checks the steps of each action before it generates the next action's steps for a state it reaches again in the tableau, as TLC does", async () => {
     const printed: string[] = [];
     await check({
