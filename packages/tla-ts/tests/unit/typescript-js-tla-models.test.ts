@@ -425,10 +425,13 @@ export const isRight = () => sold + stock === 2;
     const NODE = 'import { setTimeout as sleep } from "node:timers/promises";';
     const PROMISIFIED =
       'import { promisify } from "node:util";\nconst sleep = promisify(setTimeout);';
+    const CUSTOM =
+      'const sleep = Reflect.get(setTimeout, Symbol.for("nodejs.util.promisify.custom"));';
 
     it.each([
       ["timers/promises", NODE],
       ["util.promisify", PROMISIFIED],
+      ["util.promisify.custom", CUSTOM],
     ])("with %s", async (_title, sleep) => {
       const own = getCounts(await checkModel(getSource(OWN, "stock - 1")));
       expect(own[0]).toBe("success");
