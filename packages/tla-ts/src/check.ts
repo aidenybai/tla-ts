@@ -3013,6 +3013,7 @@ const searchStates = (
       Object.assign(current, { index: parentIndex, candidate: undefined, isExpanding: true });
       if (violating && violated) {
         const found = lookUpSuccessor(states[parentIndex], violating.successor);
+        unstoredFingerprint = found.isInModel ? found.fingerprintState : undefined;
         current.candidate = violating.successor.state;
         current.candidateLevel = depths[parentIndex] + 1;
         return withOutDegrees(
