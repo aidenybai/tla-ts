@@ -4475,7 +4475,6 @@ log.push(prototype.end === prototype.write, prototype === ServerResponse.prototy
     ["a new property", "response.status = () => {}", PROTOTYPE],
     ["a new property of an heir", "Object.create(response).status = 1", PROTOTYPE],
     ["new", "new ServerResponse({})", "http.ServerResponse"],
-    ["instanceof", "({}) instanceof ServerResponse", "http.ServerResponse"],
   ])("stops at %s", async (_name, use, stop) => {
     const result = await checkModules({
       "main.js": `import { ServerResponse } from "node:http";\nconst response = ServerResponse.prototype;\n${use};`,
@@ -4547,6 +4546,75 @@ const log = [canAppend, response.sent, gunzipSync(Buffer.concat(response.chunks)
       exit,
       exit === 0 ? undefined : expect.stringContaining(THREW),
     ]);
+  });
+});
+
+describe("tells what is an instance of a class of a module that reads the host", () => {
+  const IMPORTS = `import fs from "node:fs";
+import http from "node:http";
+import net from "node:net";
+import { Readable } from "node:stream";
+import tty from "node:tty";`;
+
+  it.each([
+    ["agrees with Node", "false,false,false,false,false,true,true,true", 0],
+    ["rejects false for an heir", "false,false,false,false,false,false,true,true", 1],
+  ])("%s", async (_name, expected, exit) => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `${IMPORTS}
+class Source extends Readable {}
+class File extends fs.ReadStream {}
+const log = [
+  {} instanceof fs.ReadStream,
+  "text" instanceof net.Socket,
+  new Source() instanceof fs.ReadStream,
+  new Source() instanceof net.Socket,
+  {} instanceof http.ServerResponse,
+  Object.create(File.prototype) instanceof fs.ReadStream,
+  Object.create(http.ServerResponse.prototype) instanceof http.ServerResponse,
+  new Source() instanceof Readable,
+];`,
+        expected,
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([
+      exit,
+      exit === 0 ? undefined : expect.stringContaining(THREW),
+    ]);
+  });
+
+  const HEIR = "class Terminal extends tty.ReadStream {}\nObject.create(Terminal.prototype)";
+  it.each([
+    [
+      "a class with its own Symbol.hasInstance",
+      "({}) instanceof fs.WriteStream",
+      "Node's fs.WriteStream",
+    ],
+    [
+      "an heir of a class that extends the class",
+      `${HEIR} instanceof net.Socket`,
+      "Node's tty.ReadStream",
+    ],
+    [
+      "an heir of an alias",
+      "Object.create(net.Stream.prototype) instanceof net.Socket",
+      "Node's net.Stream",
+    ],
+    ["a function that isn't a class", "({}) instanceof fs.readFile", "Node's fs.readFile"],
+    ["an agent", "http.globalAgent instanceof http.Agent", "Node's http.globalAgent"],
+    ...["stdin", "stdout", "stderr"].flatMap((name) =>
+      ["net.Socket", "tty.WriteStream", "fs.ReadStream"].map((stream) => [
+        `process.${name} and ${stream}`,
+        `process.${name} instanceof ${stream}`,
+        `the host's process.${name}`,
+      ]),
+    ),
+  ])("stops at %s", async (_name, use, stop) => {
+    const result = await checkModules({ "main.js": `${IMPORTS}\n${use};` });
+    expect(result.message).toContain(`tla-ts can't run ${stop}, which `);
   });
 });
 

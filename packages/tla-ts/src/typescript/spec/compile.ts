@@ -4168,10 +4168,16 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
     if (id === "tty" && key === "isatty") return { key, text: IS_TTY };
     const value: unknown = Reflect.get(host, key);
     const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
+    const isWalked =
+      stop === "host" &&
+      typeof value === "function" &&
+      Reflect.get(value, Symbol.hasInstance) === Function.prototype[Symbol.hasInstance]
+        ? ", true"
+        : "";
     if (`${id}.${key}` === RESPONSE) {
       return {
         key,
-        text: `${key}: ${stub}, function () {}, ${getReader("{}", "responseMethods", "stopResponse")})`,
+        text: `${key}: ${stub}, function () {}, ${getReader("{}", "responseMethods", "stopResponse")}${isWalked})`,
       };
     }
     return {
@@ -4184,7 +4190,7 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
             : value !== undefined && process.getBuiltinModule(`node:${id}/${key}`) === value
               ? `get ${key}() { return require(${JSON.stringify(`node:${id}/${key}`)}); }`
               : isClass(value)
-                ? `${key}: ${stub}, function () {}, ${stub}, {}))`
+                ? `${key}: ${stub}, function () {}, ${stub}, {})${isWalked})`
                 : typeof value === "function"
                   ? `${key}: ${stub}, function () {})`
                   : typeof value === "object" && value !== null
@@ -4203,9 +4209,9 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
     names,
     isComplete: names.length === values.length,
     text: `"use strict";
-const stub = (name, target, prototype) => {
+const stub = (name, target, prototype${stop === "host" ? ", isWalked" : ""}) => {
   const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
-  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: prototype === undefined ? stop : (_target, key) => (key === "prototype" ? prototype : stop())` : `${trap}: stop`)).join(", ")} });
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: prototype === undefined ? stop : (_target, key) => (key === "prototype" ? prototype : ${stop === "host" ? "key === Symbol.hasInstance && isWalked ? Function.prototype[Symbol.hasInstance] : " : ""}stop())` : `${trap}: stop`)).join(", ")} });
 };
 ${id === "http" ? getResponseMethods() : ""}const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
 const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
