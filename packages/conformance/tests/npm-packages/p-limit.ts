@@ -9,15 +9,15 @@ let finished = "";
 const work = async (name: number, ticks: number) => {
   running += 1;
   peak = Math.max(peak, running);
-  for (let tick = 0; tick < ticks; tick++) await null;
+  for (let tick = 0; tick < ticks; tick++) await Promise.resolve();
   running -= 1;
   finished += name;
   return name * 2;
 };
 
 let size = 0;
-let areResultsOrdered = true;
-let areCountsRight = true;
+let isOrderKept = true;
+let isCountRight = true;
 
 export const setConcurrency = (next: 1 | 2 | 3) => {
   limit.concurrency = next;
@@ -32,10 +32,10 @@ export const run = async (count: 0 | 1 | 2 | 3 | 4) => {
   finished = "";
   const names = [1, 2, 3, 4].slice(0, count);
   const results = names.map((name) => limit(work, name, 5 - name));
-  areCountsRight =
+  isCountRight =
     limit.activeCount === Math.min(count, limit.concurrency) &&
     limit.pendingCount === Math.max(0, count - limit.concurrency);
-  areResultsOrdered = (await Promise.all(results)).join() === names.map((name) => name * 2).join();
+  isOrderKept = (await Promise.all(results)).join() === names.map((name) => name * 2).join();
 };
 
 export const isLimitKept = () => peak === Math.min(size, limit.concurrency);
@@ -44,7 +44,7 @@ export const isEveryTaskFinished = () => finished.length === size && running ===
 
 export const isLimiterIdle = () => limit.activeCount === 0 && limit.pendingCount === 0;
 
-export const areTasksCounted = () => areCountsRight && areResultsOrdered;
+export const areTasksCounted = () => isCountRight && isOrderKept;
 
 const isRefused = (create: () => unknown) => {
   try {
@@ -71,7 +71,7 @@ const checkFailure = async () => {
       throw new RangeError("first");
     }),
     limiter(async () => {
-      await null;
+      await Promise.resolve();
       throw new RangeError("second");
     }),
     limiter(() => "third"),
@@ -96,7 +96,7 @@ const checkGrowth = async () => {
   const task = async () => {
     active += 1;
     most = Math.max(most, active);
-    for (let tick = 0; tick < 6; tick++) await null;
+    for (let tick = 0; tick < 6; tick++) await Promise.resolve();
     active -= 1;
   };
   const tasks = [limiter(task), limiter(task), limiter(task), limiter(task)];
@@ -131,10 +131,10 @@ const checkFunction = async () => {
   return sums.join() === "3,7" && (await dropped) === 11;
 };
 
-let areFeaturesRight = true;
+let isFeatureRight = true;
 
 export const readFeatures = async () => {
-  areFeaturesRight =
+  isFeatureRight =
     areOptionsChecked() &&
     (await checkFailure()) &&
     (await checkClear()) &&
@@ -143,4 +143,4 @@ export const readFeatures = async () => {
     (await checkFunction());
 };
 
-export const areFeaturesKept = () => areFeaturesRight;
+export const areFeaturesKept = () => isFeatureRight;
