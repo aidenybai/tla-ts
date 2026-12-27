@@ -235,7 +235,7 @@ ViewShow(s, this, how) ==
       rect == <<LayoutUnits(around[1]) - margins[4], LayoutUnits(around[2]) - margins[1], LayoutUnits(around[3]) + margins[2], LayoutUnits(around[4]) + margins[3]>>
       done == ViewReveal([s |-> got.s, promises |-> <<>>], got, this, rect, [area |-> this, margins |-> margins] @@ how)
       waits == SelectSeq(done.promises, LAMBDA v : IsPromise(done.s, v))
-  IN IF got.own = <<>> THEN ViewScrolled(got.s) ELSE IF waits = <<>> THEN ViewScrolled(done.s) ELSE IF Len(waits) = 1 THEN Ok(done.s, waits[1]) ELSE ViewAwait(done.s, waits)
+  IN IF got.own = <<>> \/ SkipAt(got, this) = "hidden" THEN ViewScrolled(got.s) ELSE IF waits = <<>> THEN ViewScrolled(done.s) ELSE IF Len(waits) = 1 THEN Ok(done.s, waits[1]) ELSE ViewAwait(done.s, waits)
 \* Scrolls until a box of what an element holds, as <<left, top, right, bottom>> in its viewport, is in view.
 ViewShowWithin(got, element, box, how) ==
   LET rect == [i \in 1..4 |-> LayoutUnits(box[i])] \o <<>>

@@ -119,15 +119,16 @@ LayoutGenerated(g, node, name) ==
   IN IF target \notin DOMAIN g.cx.known THEN <<>> ELSE IF v[N("content")] \in {N("none"), N("normal")} THEN <<>>
      ELSE LayoutBoxesOf(g, made, v, LayoutValues(g, node)[N("writing-mode")], (IF TallyIsInside(v) THEN TallyMark(g, made) ELSE <<>>) \o TallyBoxes(g, made, v, pieces))
 LayoutListForms == {N("list-item"), N("flow-root list-item"), N("inline list-item"), N("inline flow-root list-item")}
-\* What is in a details element: its first summary or a text that stands for it, and the rest in a block while it's open (HTML §15.5.4).
+\* What is in a details element: its first summary or a text that stands for it, and the rest in its slot (HTML §15.5.4).
 LayoutIsUnsummed(s, node) == IF WebIsHtml(s, node, {N("details")}) THEN WebHtmlFrom(s, O(s, node).slots.first, {N("summary")}) = Null ELSE FALSE
 LayoutFolded(g, node, v, Boxes(_)) ==
   LET isOpen == WebHasAttr(g.s, node, N("open"))
       summary == WebHtmlFrom(g.s, O(g.s, node).slots.first, {N("summary")})
       rest == ConcatMap(SelectSeq(LayoutKids(g.s, node), LAMBDA kid : kid # summary), Boxes)
       Block(kids) == <<[k |-> "block", node |-> Null, v |-> LayoutBare @@ v, kids |-> LayoutRuns(RubyAdopted(kids, N("block"), v), v), flow |-> "flow", display |-> N("anonymous")]>>
+      slot == LayoutPseudo(node, DetailsContent)
       told == [k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, start |-> 1, units |-> <<IF isOpen THEN 9662 ELSE 9656, 32>> \o N("Details")]
-  IN (IF summary = Null THEN Block(<<told>>) ELSE Boxes(summary)) \o (IF isOpen THEN Block(rest) ELSE <<>>)
+  IN (IF summary = Null THEN Block(<<told>>) ELSE Boxes(summary)) \o LayoutBoxesOf(g, slot, LayoutValues(g, slot), v[N("writing-mode")], rest)
 LayoutBoxes(g, node, up) ==
   LET v == LayoutValues(g, node)
       text == O(g.s, node).slots.data
@@ -495,8 +496,9 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       own == IF box.node = Null THEN <<>> ELSE <<[LayoutFrame(box.node, box.v, x, y, pw + edges.border[2] + edges.border[4], height + sides, edges) EXCEPT !.after = <<LayoutOr(edges.margin[2], 0), LayoutOr(edges.margin[3], 0)>>, !.border = plain.border,
                !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]]) @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])>> \o marker
       margin == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[3], 0))
-      \* A scroll container keeps its baselines in its border box (CSS Align §9.1).
-      Based(base) == IF base = Absent \/ ~isScroller THEN base ELSE LayoutMax(y, LayoutMin(base, y + height + sides))
+      \* A box with layout containment has no baseline (CSS Containment 2 §3.2), and a scroll container keeps its own in its border box (CSS Align §9.1).
+      isBaseless == IF box.node = Null THEN FALSE ELSE Range(WebSplit(box.v[N("contain")], 1, 1, <<>>)) \cap {N("layout"), N("strict"), N("content")} # {}
+      Based(base) == IF base = Absent \/ isBaseless THEN Absent ELSE IF ~isScroller THEN base ELSE LayoutMax(y, LayoutMin(base, y + height + sides))
   IN [frags |-> own \o title.frags \o titles.frags \o ported.frags, pending |-> titles.pending \o held.pending, floats |-> IF isRoot THEN floats ELSE inner.floats, bottom |-> y + height + sides,
       trail |-> IF isLeft THEN LayoutJoin(margin, inner.trail) ELSE margin, first |-> Based(inner.first), last |-> Based(inner.last)]
 \* A fieldset's first legend in its flow, which is in its border, or 0.
@@ -539,13 +541,12 @@ LayoutNext(g, box, acc, kid, x, w, h) ==
       cleared == LayoutCleared(acc.floats, clear, plain)
       isCleared == cleared > plain
       isRoot == ~LayoutIsOpenBox(g, kid)
-      Wide(room) == LayoutBlockWidth(g, box, kid, edges, room, h)
-      whole == Wide(w)
-      size == whole.w + LayoutInset(edges, 2) + LayoutInset(edges, 4)
-      fit == IF isRoot /\ acc.floats # <<>> THEN LayoutFit(acc.floats, cleared, size, 1, x, x + w) ELSE [y |-> cleared, left |-> x, right |-> x + w]
-      used == IF fit.left = x /\ fit.right = x + w THEN whole ELSE Wide(fit.right - fit.left)
-      height == IF isAnonymous THEN Absent ELSE LayoutBlockHeight(g, kid, edges, used.w, h)
-      placed == LayoutPlace(g, kid, fit.left + used.x, fit.y, used.w, height, acc.floats, w)
+      whole == LayoutBlockWidth(g, box, kid, edges, w, h)
+      Placed(fit, used) == [fit |-> fit, used |-> used, placed |-> LayoutPlace(g, kid, fit.left + used.x, fit.y, used.w, IF isAnonymous THEN Absent ELSE LayoutBlockHeight(g, kid, edges, used.w, h), acc.floats, w)]
+      alone == Placed([y |-> cleared, left |-> x, right |-> x + w], whole)
+      set == IF isRoot /\ acc.floats # <<>> THEN LayoutBeside(g, box, kid, edges, acc.floats, cleared, x, w, h, whole, Placed) ELSE alone
+      used == set.used
+      placed == set.placed
       \* A block that scrolls has its last baseline at its end.
       isEnded == LayoutIsScroller(g, kid) /\ ~LayoutIsFlex(kid) /\ ~LayoutIsGrid(kid)
       placedAt == LayoutMoved(kid, placed, w, h)
@@ -556,6 +557,20 @@ LayoutNext(g, box, acc, kid, x, w, h) ==
        [] kid.flow = "float" -> LayoutFloat(g, acc, kid, x, acc.bottom + (IF acc.isOpen THEN 0 ELSE above), w, h) @@ [isOpen |-> acc.isOpen]
        [] isHollow /\ ~isCleared -> [acc EXCEPT !.frags = @ \o moved.frags, !.pending = @ \o moved.pending, !.floats = placed.floats, !.trail = IF acc.isOpen THEN @ ELSE LayoutJoin(@, LayoutThrough(g, kid, w))]
        [] OTHER -> [frags |-> acc.frags \o moved.frags, pending |-> acc.pending \o moved.pending, floats |-> placed.floats, bottom |-> placed.bottom, trail |-> placed.trail, first |-> IF acc.first = Absent THEN placed.first ELSE acc.first, last |-> IF isEnded THEN placed.bottom + LayoutOr(edges.margin[3], 0) ELSE IF placed.last = Absent THEN acc.last ELSE placed.last, isOpen |-> FALSE]
+\* A formatting context beside floats (CSS 2 §9.5), which goes where the least that it needs fits. The floats take up its margins. Its height
+\* shows whether it reaches floats further down.
+LayoutBeside(g, box, kid, edges, floats, y, x, w, h, whole, Placed(_, _)) ==
+  LET isShare == FetchFind(kid.v[N("width")], <<37>>, 1) # 0
+      width == LayoutLength(N("width"), kid.v[N("width")], w)
+      own == IF ~isShare \/ width = Absent THEN kid ELSE [kid EXCEPT !.v = (N("width") :> CssNumberText(LayoutNum(width)) \o N("px")) @@ @]
+      Left(margin, taken) == IF margin = Absent \/ taken = 0 THEN margin ELSE LayoutMax(margin - taken, 0)
+      Wide(from, to) == LayoutBlockWidth(g, box, own, [edges EXCEPT !.margin[4] = Left(@, from - x), !.margin[2] = Left(@, x + w - to)], to - from, h)
+      least == LayoutInset(edges, 2) + LayoutInset(edges, 4) + (IF kid.display = N("embedded") THEN whole.w ELSE LayoutBlockWidth(g, box, own, edges, 0, h).w)
+      Fitted(tall) == LET fit == LayoutFit(floats, y, least, tall, x, x + w) IN Placed(fit, IF fit.left = x /\ fit.right = x + w THEN whole ELSE Wide(fit.left, fit.right))
+      begun == Fitted(1)
+      tall == LayoutMax(begun.placed.bottom - begun.fit.y, 1)
+      band == LayoutBand(floats, begun.fit.y, tall, x, x + w)
+  IN IF band[1] = begun.fit.left /\ band[2] = begun.fit.right THEN begun ELSE Fitted(tall)
 \* A positioned box at its static position in a block container, whose rectangle there has no height (CSS Positioned Layout 3 §3.5.3).
 LayoutStatic(box, kid, x, y, w) ==
   LET aligns == <<LayoutToward(box, kid, 1), LayoutToward(box, kid, 2)>>
@@ -753,10 +768,11 @@ LayoutAlone(g, given, w, h) ==
 LayoutControlBase(g, box, edges, bottom) ==
   LET type == IF WebIsHtml(g.s, box.node, {N("input")}) THEN WebInputType(g.s, box.node) ELSE <<>>
       font == LayoutFont(box.v)
-      isText == type \in LayoutSizedTypes \cup {N("number")} \/ WebIsHtml(g.s, box.node, {N("select")})
+      isText == type \in LayoutSizedTypes \cup {N("number"), N("date"), N("month"), N("week"), N("time"), N("datetime-local"), N("file"), N("submit"), N("reset"), N("button")} \/ WebIsHtml(g.s, box.node, {N("select")})
+      isBare == type \in {N("checkbox"), N("radio")} /\ CssComputed(g.s, g.cx, LayoutTarget(box.node), N("appearance")) = N("none")
       inner == LayoutBlockHeight(g, box, edges, 0, Absent)
       tall == IF inner = Absent THEN font.line ELSE inner
-  IN IF type \in {N("checkbox"), N("radio")} THEN bottom ELSE IF ~isText THEN Absent
+  IN IF isBare THEN Absent ELSE IF type \in {N("checkbox"), N("radio")} THEN bottom ELSE IF ~isText THEN Absent
      ELSE bottom - edges.border[3] - edges.padding[3] - tall + (tall - font.line) \div 2 + font.ascent + LayoutHeadroom(font)
 LayoutFloat(g, acc, kid, x, y, w, h) ==
   LET alone == LayoutAlone(g, kid, w, h)
@@ -804,7 +820,8 @@ LayoutPositioned(g, holder, one, x, y, w, h) ==
       top == IF isTop THEN 0 ELSE y
       wide == IF isTop THEN g.view[1] ELSE w
       tall == IF isTop THEN g.view[2] ELSE h
-      pinned == AspectPinned(holder, one.box, wide, tall)
+      settled == [LayoutSettled([one.box EXCEPT !.flow = "flow"], wide, tall) EXCEPT !.flow = one.box.flow]
+      pinned == AspectPinned(holder, settled, wide, tall)
       edges == LayoutEdges(pinned.v, wide)
       extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
       \* What a box that its insets stretch fills (CSS Positioned Layout 3 §4.1).

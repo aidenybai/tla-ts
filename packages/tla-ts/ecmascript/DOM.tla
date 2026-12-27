@@ -3636,6 +3636,7 @@ RECURSIVE CssEachLonghand(_, _)
 RECURSIVE CssTokensOf(_)
 RECURSIVE CssInitially(_)
 RECURSIVE CssInitialOf(_)
+RECURSIVE CssSizesIn(_)
 RECURSIVE WebStyleValue(_, _)
 RECURSIVE CssIsRounded(_)
 RECURSIVE CssIsWide(_)
@@ -5851,6 +5852,7 @@ RECURSIVE LayoutTarget(_)
 RECURSIVE LayoutElement(_)
 RECURSIVE LayoutIsTop(_, _)
 RECURSIVE LayoutUp(_, _)
+RECURSIVE LayoutOver(_, _)
 RECURSIVE LayoutUps(_, _)
 RECURSIVE LayoutKids(_, _)
 RECURSIVE LayoutShadows(_, _, _)
@@ -6325,6 +6327,33 @@ RECURSIVE Screen_get_colorDepth(_, _)
 RECURSIVE Screen_get_pixelDepth(_, _)
 RECURSIVE Screen_get_isExtended(_, _)
 RECURSIVE Screen_get_orientation(_, _)
+RECURSIVE SkipIsSlotted(_, _, _)
+RECURSIVE SkipWay(_, _, _, _)
+RECURSIVE SkipWithin(_, _)
+RECURSIVE SkipOf(_, _)
+RECURSIVE SkipFlow(_, _)
+RECURSIVE SkipRecalls(_, _)
+RECURSIVE SkipUsed(_, _, _, _)
+RECURSIVE SkipAt(_, _)
+RECURSIVE SkipStyled(_, _, _)
+RECURSIVE SkipRests(_, _)
+RECURSIVE SkipMutes(_, _)
+RECURSIVE SkipHold(_, _)
+RECURSIVE SkipSent(_)
+RECURSIVE SkipNoticed(_, _)
+RECURSIVE SkipIsClose(_, _)
+RECURSIVE SkipStale(_)
+RECURSIVE SkipIsUsed(_, _)
+RECURSIVE SkipIsSelected(_, _)
+RECURSIVE WebHoldsAny(_, _, _)
+RECURSIVE SkipTell(_, _, _)
+RECURSIVE SkipRemember(_, _, _)
+RECURSIVE SkipSized(_, _)
+RECURSIVE SkipParted(_)
+RECURSIVE SkipNote(_, _, _)
+RECURSIVE SkipTurn(_)
+RECURSIVE SkipLook(_)
+RECURSIVE SkipFind(_, _)
 RECURSIVE ShapeGot(_, _)
 RECURSIVE ShapeSpace(_, _)
 RECURSIVE ShapeIsSized(_, _)
@@ -6745,7 +6774,6 @@ RECURSIVE HTMLElement_get_offsetWidth(_, _)
 RECURSIVE HTMLElement_get_offsetHeight(_, _)
 RECURSIVE ViewIsListed(_, _)
 RECURSIVE Element_checkVisibility(_, _, _)
-RECURSIVE ViewIsFar(_, _)
 RECURSIVE Window_get_visualViewport(_, _)
 RECURSIVE VisualViewport_get_offsetLeft(_, _)
 RECURSIVE VisualViewport_get_offsetTop(_, _)
@@ -35410,7 +35438,7 @@ CssFunctionList ==
      <<"running()", [k |-> "function", name |-> N("running"), shown |-> N("running"), item |-> [k |-> "type", name |-> "custom-ident", least |-> Absent, most |-> Absent]]>>,
      <<"fade()", [k |-> "function", name |-> N("fade"), shown |-> N("fade"), item |-> [k |-> "type", name |-> "length-percentage", least |-> Absent, most |-> Absent]]>> >>
 CssAnySheet == N("*|*::backdrop { position: fixed; inset: 0; } *|* { overlay: none !important; } *|*:is(dialog:modal, [popover]:popover-open, :fullscreen) { overlay: auto !important; } *|*:not(:root):fullscreen { position: fixed !important; inset: 0 !important; margin: 0 !important; box-sizing: border-box !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important; width: 100% !important; height: 100% !important; transform: none !important; object-fit: contain; } *|*:not(:root):fullscreen::backdrop { background: black; } ")
-CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title { display: none; } [hidden]:not([hidden=\"until-found\" i]):not(embed) { display: none; } [hidden=\"until-found\" i]:not(embed) { content-visibility: hidden; } embed[hidden] { display: inline; height: 0; width: 0; } body { margin: 8px; } input[type=\"hidden\" i] { display: none !important; } @media (scripting) { noscript { display: none !important; } } html, body { display: block; } address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block; } blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em; } blockquote, figure { margin-inline: 40px; } address { font-style: italic; } listing, plaintext, pre, xmp { font-family: monospace; white-space: pre; } dialog:not([open]) { display: none; } dialog { position: absolute; inset-inline-start: 0; inset-inline-end: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 1em; background-color: Canvas; color: CanvasText; } dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); } iframe:fullscreen { border: none !important; padding: 0 !important; } dialog::backdrop { background: rgba(0, 0, 0, 0.1); } [popover]:not(:popover-open):not(dialog[open]) { display: none; } dialog:popover-open { display: block; } [popover] { position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em; overflow: auto; color: CanvasText; background-color: Canvas; } :popover-open::backdrop { position: fixed; inset: 0; pointer-events: none !important; background-color: transparent; } slot { display: contents; } cite, dfn, em, i, var { font-style: italic; } b, strong { font-weight: bolder; } code, kbd, samp, tt { font-family: monospace; } big { font-size: larger; } small { font-size: smaller; } sub { vertical-align: sub; } sup { vertical-align: super; } sub, sup { line-height: normal; font-size: smaller; } ruby { display: ruby; } rb { display: ruby-base; white-space: nowrap; } rt { display: ruby-text; } rbc { display: ruby-base-container; } rtc { display: ruby-text-container; } ruby, rb, rt, rbc, rtc { unicode-bidi: isolate; } rtc, rt { font-variant-east-asian: ruby; text-justify: ruby; text-emphasis: none; white-space: nowrap; line-height: 1; } rtc, :not(rtc) > rt { font-size: 50%; } :link { color: LinkText; } :visited { color: VisitedText; } :any-link:active { color: ActiveText; } :any-link { text-decoration: underline; cursor: pointer; } :focus-visible { outline: auto; } mark { background: yellow; color: black; } abbr[title], acronym[title] { text-decoration: dotted underline; } ins, u { text-decoration: underline; } del, s, strike { text-decoration: line-through; } q::before { content: open-quote; } q::after { content: close-quote; } br { display-outside: newline; } nobr { white-space: nowrap; } wbr { display-outside: break-opportunity; } nobr wbr { white-space: normal; } [dir]:dir(ltr), bdi:dir(ltr), input[type=\"tel\" i]:dir(ltr) { direction: ltr; } [dir]:dir(rtl), bdi:dir(rtl) { direction: rtl; } address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, bdi, output, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i] { unicode-bidi: isolate; } bdo, bdo[dir] { unicode-bidi: isolate-override; } input[dir=\"auto\" i]:is([type=\"search\" i], [type=\"tel\" i], [type=\"url\" i], [type=\"email\" i]), textarea[dir=\"auto\" i], pre[dir=\"auto\" i] { unicode-bidi: plaintext; } article, aside, :heading, hgroup, nav, section { display: block; } :heading { font-weight: bold; } :heading(1) { margin-block: 0.67em; font-size: 2em; } :heading(2) { margin-block: 0.83em; font-size: 1.5em; } :heading(3) { margin-block: 1em; font-size: 1.17em; } :heading(4) { margin-block: 1.33em; font-size: 1em; } :heading(5) { margin-block: 1.67em; font-size: 0.83em; } :heading(6, 7, 8, 9) { margin-block: 2.33em; font-size: 0.67em; } dir, dd, dl, dt, menu, ol, ul { display: block; } li { display: list-item; text-align: match-parent; } ::marker, ::before::marker, ::after::marker { unicode-bidi: isolate; font-variant-numeric: tabular-nums; white-space: pre; text-transform: none; text-indent: 0; } :root::spelling-error { text-decoration: spelling-error; } :root::grammar-error { text-decoration: grammar-error; } dir, dl, menu, ol, ul { margin-block: 1em; } :is(dir, dl, menu, ol, ul) :is(dir, dl, menu, ol, ul) { margin-block: 0; } dd { margin-inline-start: 40px; } dir, menu, ol, ul { padding-inline-start: 40px; } ol, ul, menu { counter-reset: list-item; } ol { list-style-type: decimal; } dir, menu, ul { list-style-type: disc; } :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: circle; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: square; } table { display: table; } caption { display: table-caption; } colgroup, colgroup[hidden] { display: table-column-group; } col, col[hidden] { display: table-column; } thead, thead[hidden] { display: table-header-group; } tbody, tbody[hidden] { display: table-row-group; } tfoot, tfoot[hidden] { display: table-footer-group; } tr, tr[hidden] { display: table-row; } td, th { display: table-cell; } colgroup[hidden], col[hidden], thead[hidden], tbody[hidden], tfoot[hidden], tr[hidden] { visibility: collapse; } table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; } td, th { padding: 1px; } th { font-weight: bold; } caption { text-align: center; } thead, tbody, tfoot, table > tr { vertical-align: middle; } tr, td, th { vertical-align: inherit; } thead, tbody, tfoot, tr { border-color: inherit; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i], table[frame=\"void\" i], table[frame=\"above\" i], table[frame=\"below\" i], table[frame=\"hsides\" i], table[frame=\"lhs\" i], table[frame=\"rhs\" i], table[frame=\"vsides\" i], table[frame=\"box\" i], table[frame=\"border\" i], table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-color: black; } input, select, button, textarea { font: 13.3333px sans-serif; } input, button, textarea { letter-spacing: initial; word-spacing: initial; line-height: initial; } input, select, button, textarea { text-transform: initial; text-indent: initial; text-shadow: initial; appearance: auto; } input:not([type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { overflow: clip !important; overflow-clip-margin: 0 !important; } input[type=\"image\" i] { overflow-clip-margin: content-box !important; } input, select, textarea { text-align: initial; } :autofill { field-sizing: fixed !important; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]), button { text-align: center; } input, button, textarea { display: inline-block; } input[type=\"hidden\" i], input[type=\"file\" i], input[type=\"image\" i] { appearance: none; } input:is( [type=\"radio\" i], [type=\"checkbox\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"color\" i], [type=\"search\" i] ), select, button { box-sizing: border-box; } textarea { white-space: pre-wrap; } input:not([type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { align-content: unsafe center; } input { border: 2px inset ButtonBorder; padding: 1px 2px; } textarea { border: 1px solid ButtonBorder; padding: 2px; } select { border: 1px solid ButtonBorder; } button, input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { border: 2px outset ButtonBorder; padding: 1px 6px; } input[type=\"color\" i] { border: 1px solid ButtonBorder; } input:is( [type=\"hidden\" i], [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ) { border: none; padding: 0; } input:is([type=\"checkbox\" i], [type=\"radio\" i]) { margin: 3px 3px 3px 4px; } input[type=\"radio\" i] { margin: 3px 3px 0 5px; } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { align-content: center; } hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; } iframe { border: 2px inset; } video { object-fit: contain; } img:is([sizes=\"auto\" i], [sizes^=\"auto,\" i]) { contain: size !important; contain-intrinsic-size: 300px 150px; } details, summary { display: block; } details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside; } details[open] > summary:first-of-type { list-style-type: disclosure-open; } marquee { display: inline-block; text-align: initial; overflow: hidden !important; } option { display: block; } optgroup { display: block; font-weight: bolder; } select selectedcontent > option:not(:checked) { display: none; } select { align-content: center; } select { letter-spacing: initial; word-spacing: initial; line-height: initial; } select { display: inline-block; } :is(table, thead, tbody, tfoot, tr) > form { display: none !important; } geolocation, install { display: inline-block; color: buttontext; background-color: buttonface; line-height: normal !important; white-space: nowrap !important; user-select: none !important; appearance: auto !important; box-sizing: content-box !important; vertical-align: middle !important; text-emphasis: initial !important; text-shadow: initial !important; } meter, progress { display: inline-block; vertical-align: -0.2em; appearance: auto; } fieldset { display: block; margin-inline: 2px; border: groove 2px ThreeDFace; padding-block: 0.35em 0.625em; padding-inline: 0.75em; min-inline-size: min-content; } legend { padding-inline: 2px; } legend[align=\"left\" i] { justify-self: left; } legend[align=\"center\" i] { justify-self: center; } legend[align=\"right\" i] { justify-self: right; } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ), textarea, select { background-color: Field; cursor: text; } input, textarea, select { color: FieldText; } textarea { overflow: auto; } input[type=\"radio\" i] { border-radius: 50%; } input, textarea, select { border-color: light-dark(#767676, #858585); } button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { color: ButtonText; background-color: ButtonFace; border-color: ButtonBorder; } label, select, button, input:is( [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"range\" i], [type=\"color\" i], [type=\"file\" i] ) { cursor: default; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]):disabled, button:disabled { color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0.3)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(19, 1, 1, 0.3)); border-color: light-dark(rgba(118, 118, 118, 0.3), rgba(195, 195, 195, 0.3)); } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i] ):disabled, textarea:disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(59, 59, 59, 0.3)); border-color: rgba(118, 118, 118, 0.3); cursor: default; } input:is([type=\"checkbox\" i], [type=\"radio\" i]):disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); } select:disabled { color: GrayText; border-color: rgba(118, 118, 118, 0.3); } ")
+CssHtmlSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; area, base, basefont, datalist, head, link, meta, noembed, noframes, param, rp, script, style, template, title { display: none; } [hidden]:not([hidden=\"until-found\" i]):not(embed) { display: none; } [hidden=\"until-found\" i]:not(embed) { content-visibility: hidden; } embed[hidden] { display: inline; height: 0; width: 0; } body { margin: 8px; } input[type=\"hidden\" i] { display: none !important; } @media (scripting) { noscript { display: none !important; } } html, body { display: block; } address, blockquote, center, dialog, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, search, xmp { display: block; } blockquote, figure, listing, p, plaintext, pre, xmp { margin-block: 1em; } blockquote, figure { margin-inline: 40px; } address { font-style: italic; } listing, plaintext, pre, xmp { font-family: monospace; white-space: pre; } dialog:not([open]) { display: none; } dialog { position: absolute; inset-inline-start: 0; inset-inline-end: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 1em; background-color: Canvas; color: CanvasText; } dialog:modal { position: fixed; overflow: auto; inset-block: 0; max-width: calc(100% - 6px - 2em); max-height: calc(100% - 6px - 2em); } iframe:fullscreen { border: none !important; padding: 0 !important; } dialog::backdrop { background: rgba(0, 0, 0, 0.1); } [popover]:not(:popover-open):not(dialog[open]) { display: none; } dialog:popover-open { display: block; } [popover] { position: fixed; inset: 0; width: fit-content; height: fit-content; margin: auto; border: solid; padding: 0.25em; overflow: auto; color: CanvasText; background-color: Canvas; } :popover-open::backdrop { position: fixed; inset: 0; pointer-events: none !important; background-color: transparent; } slot { display: contents; } cite, dfn, em, i, var { font-style: italic; } b, strong { font-weight: bolder; } code, kbd, samp, tt { font-family: monospace; } big { font-size: larger; } small { font-size: smaller; } sub { vertical-align: sub; } sup { vertical-align: super; } sub, sup { line-height: normal; font-size: smaller; } ruby { display: ruby; } rb { display: ruby-base; white-space: nowrap; } rt { display: ruby-text; } rbc { display: ruby-base-container; } rtc { display: ruby-text-container; } ruby, rb, rt, rbc, rtc { unicode-bidi: isolate; } rtc, rt { font-variant-east-asian: ruby; text-justify: ruby; text-emphasis: none; white-space: nowrap; line-height: 1; } rtc, :not(rtc) > rt { font-size: 50%; } :link { color: LinkText; } :visited { color: VisitedText; } :any-link:active { color: ActiveText; } :any-link { text-decoration: underline; cursor: pointer; } :focus-visible { outline: auto; } mark { background: yellow; color: black; } abbr[title], acronym[title] { text-decoration: dotted underline; } ins, u { text-decoration: underline; } del, s, strike { text-decoration: line-through; } q::before { content: open-quote; } q::after { content: close-quote; } br { display-outside: newline; } nobr { white-space: nowrap; } wbr { display-outside: break-opportunity; } nobr wbr { white-space: normal; } [dir]:dir(ltr), bdi:dir(ltr), input[type=\"tel\" i]:dir(ltr) { direction: ltr; } [dir]:dir(rtl), bdi:dir(rtl) { direction: rtl; } address, blockquote, center, div, figure, figcaption, footer, form, header, hr, legend, listing, main, p, plaintext, pre, summary, xmp, article, aside, :heading, hgroup, nav, search, section, table, caption, colgroup, col, thead, tbody, tfoot, tr, td, th, dir, dd, dl, dt, menu, ol, ul, li, bdi, output, [dir=\"ltr\" i], [dir=\"rtl\" i], [dir=\"auto\" i] { unicode-bidi: isolate; } bdo, bdo[dir] { unicode-bidi: isolate-override; } input[dir=\"auto\" i]:is([type=\"search\" i], [type=\"tel\" i], [type=\"url\" i], [type=\"email\" i]), textarea[dir=\"auto\" i], pre[dir=\"auto\" i] { unicode-bidi: plaintext; } article, aside, :heading, hgroup, nav, section { display: block; } :heading { font-weight: bold; } :heading(1) { margin-block: 0.67em; font-size: 2em; } :heading(2) { margin-block: 0.83em; font-size: 1.5em; } :heading(3) { margin-block: 1em; font-size: 1.17em; } :heading(4) { margin-block: 1.33em; font-size: 1em; } :heading(5) { margin-block: 1.67em; font-size: 0.83em; } :heading(6, 7, 8, 9) { margin-block: 2.33em; font-size: 0.67em; } dir, dd, dl, dt, menu, ol, ul { display: block; } li { display: list-item; text-align: match-parent; } ::marker, ::before::marker, ::after::marker { unicode-bidi: isolate; font-variant-numeric: tabular-nums; white-space: pre; text-transform: none; text-indent: 0; } :root::spelling-error { text-decoration: spelling-error; } :root::grammar-error { text-decoration: grammar-error; } dir, dl, menu, ol, ul { margin-block: 1em; } :is(dir, dl, menu, ol, ul) :is(dir, dl, menu, ol, ul) { margin-block: 0; } dd { margin-inline-start: 40px; } dir, menu, ol, ul { padding-inline-start: 40px; } ol, ul, menu { counter-reset: list-item; } ol { list-style-type: decimal; } dir, menu, ul { list-style-type: disc; } :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: circle; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul) :is(dir, menu, ul) { list-style-type: square; } table { display: table; } caption { display: table-caption; } colgroup, colgroup[hidden] { display: table-column-group; } col, col[hidden] { display: table-column; } thead, thead[hidden] { display: table-header-group; } tbody, tbody[hidden] { display: table-row-group; } tfoot, tfoot[hidden] { display: table-footer-group; } tr, tr[hidden] { display: table-row; } td, th { display: table-cell; } colgroup[hidden], col[hidden], thead[hidden], tbody[hidden], tfoot[hidden], tr[hidden] { visibility: collapse; } table { box-sizing: border-box; border-spacing: 2px; border-collapse: separate; text-indent: initial; } td, th { padding: 1px; } th { font-weight: bold; } caption { text-align: center; } thead, tbody, tfoot, table > tr { vertical-align: middle; } tr, td, th { vertical-align: inherit; } thead, tbody, tfoot, tr { border-color: inherit; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i], table[frame=\"void\" i], table[frame=\"above\" i], table[frame=\"below\" i], table[frame=\"hsides\" i], table[frame=\"lhs\" i], table[frame=\"rhs\" i], table[frame=\"vsides\" i], table[frame=\"box\" i], table[frame=\"border\" i], table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-color: black; } input, select, button, textarea { font: 13.3333px sans-serif; } input, button, textarea { letter-spacing: initial; word-spacing: initial; line-height: initial; } input, select, button, textarea { text-transform: initial; text-indent: initial; text-shadow: initial; appearance: auto; } input:not([type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { overflow: clip !important; overflow-clip-margin: 0 !important; } input[type=\"image\" i] { overflow-clip-margin: content-box !important; } input, select, textarea { text-align: initial; } :autofill { field-sizing: fixed !important; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]), button { text-align: center; } input, button, textarea { display: inline-block; } input[type=\"hidden\" i], input[type=\"file\" i], input[type=\"image\" i] { appearance: none; } input:is( [type=\"radio\" i], [type=\"checkbox\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"color\" i], [type=\"search\" i] ), select, button { box-sizing: border-box; } textarea { white-space: pre-wrap; } input:not([type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i]) { align-content: unsafe center; } input { border: 2px inset ButtonBorder; padding: 1px 2px; } textarea { border: 1px solid ButtonBorder; padding: 2px; } select { border: 1px solid ButtonBorder; } button, input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { border: 2px outset ButtonBorder; padding: 1px 6px; } input[type=\"color\" i] { border: 1px solid ButtonBorder; } input:is( [type=\"hidden\" i], [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ) { border: none; padding: 0; } input:is([type=\"checkbox\" i], [type=\"radio\" i]) { margin: 3px 3px 3px 4px; } input[type=\"radio\" i] { margin: 3px 3px 0 5px; } button, ::file-selector-button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { align-content: center; } hr { color: gray; border-style: inset; border-width: 1px; margin-block: 0.5em; margin-inline: auto; overflow: hidden; } iframe { border: 2px inset; } video { object-fit: contain; } img:is([sizes=\"auto\" i], [sizes^=\"auto,\" i]) { contain: size !important; contain-intrinsic-size: 300px 150px; } details, summary { display: block; } details > summary:first-of-type { display: list-item; counter-increment: list-item 0; list-style: disclosure-closed inside; } details::details-content { display: block; content-visibility: hidden; } details[open]::details-content { content-visibility: visible; } details[open] > summary:first-of-type { list-style-type: disclosure-open; } marquee { display: inline-block; text-align: initial; overflow: hidden !important; } option { display: block; } optgroup { display: block; font-weight: bolder; } select selectedcontent > option:not(:checked) { display: none; } select { align-content: center; } select { letter-spacing: initial; word-spacing: initial; line-height: initial; } select { display: inline-block; } :is(table, thead, tbody, tfoot, tr) > form { display: none !important; } geolocation, install { display: inline-block; color: buttontext; background-color: buttonface; line-height: normal !important; white-space: nowrap !important; user-select: none !important; appearance: auto !important; box-sizing: content-box !important; vertical-align: middle !important; text-emphasis: initial !important; text-shadow: initial !important; } meter, progress { display: inline-block; vertical-align: -0.2em; appearance: auto; } fieldset { display: block; margin-inline: 2px; border: groove 2px ThreeDFace; padding-block: 0.35em 0.625em; padding-inline: 0.75em; min-inline-size: min-content; } legend { padding-inline: 2px; } legend[align=\"left\" i] { justify-self: left; } legend[align=\"center\" i] { justify-self: center; } legend[align=\"right\" i] { justify-self: right; } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i] ), textarea, select { background-color: Field; cursor: text; } input, textarea, select { color: FieldText; } textarea { overflow: auto; } input[type=\"radio\" i] { border-radius: 50%; } input, textarea, select { border-color: light-dark(#767676, #858585); } button, input:is([type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]) { color: ButtonText; background-color: ButtonFace; border-color: ButtonBorder; } label, select, button, input:is( [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"range\" i], [type=\"color\" i], [type=\"file\" i] ) { cursor: default; } input:is([type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i]):disabled, button:disabled { color: light-dark(rgba(16, 16, 16, 0.3), rgba(255, 255, 255, 0.3)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(19, 1, 1, 0.3)); border-color: light-dark(rgba(118, 118, 118, 0.3), rgba(195, 195, 195, 0.3)); } input:not( [type=\"image\" i], [type=\"file\" i], [type=\"range\" i], [type=\"checkbox\" i], [type=\"radio\" i], [type=\"color\" i], [type=\"reset\" i], [type=\"button\" i], [type=\"submit\" i] ):disabled, textarea:disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); background-color: light-dark(rgba(239, 239, 239, 0.3), rgba(59, 59, 59, 0.3)); border-color: rgba(118, 118, 118, 0.3); cursor: default; } input:is([type=\"checkbox\" i], [type=\"radio\" i]):disabled { color: light-dark(rgb(84, 84, 84), rgb(170, 170, 170)); } select:disabled { color: GrayText; border-color: rgba(118, 118, 118, 0.3); } ")
 CssQuirksSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; form { margin-block-end: 1em; } li { list-style-position: inside; } li :is(dir, menu, ol, ul) { list-style-position: outside; } :is(dir, menu, ol, ul) :is(dir, menu, ol, ul, li) { list-style-position: unset; } table { color: initial; font-weight: initial; font-style: initial; font-variant: initial; font-size: initial; line-height: initial; white-space: initial; text-align: initial; } input:not([type=\"image\" i]), textarea { box-sizing: border-box; } img[align=\"left\" i] { margin-right: 3px; } img[align=\"right\" i] { margin-left: 3px; } ")
 CssHintSheet == N("@namespace \"http://www.w3.org/1999/xhtml\"; pre[wrap] { white-space: pre-wrap; } br[clear=\"left\" i] { clear: left; } br[clear=\"right\" i] { clear: right; } br[clear=\"all\" i], br[clear=\"both\" i] { clear: both; } ol[type=\"1\"], li[type=\"1\"] { list-style-type: decimal; } ol[type=\"a\" s], li[type=\"a\" s] { list-style-type: lower-alpha; } ol[type=\"A\" s], li[type=\"A\" s] { list-style-type: upper-alpha; } ol[type=\"i\" s], li[type=\"i\" s] { list-style-type: lower-roman; } ol[type=\"I\" s], li[type=\"I\" s] { list-style-type: upper-roman; } ul[type=\"none\" i], li[type=\"none\" i] { list-style-type: none; } ul[type=\"disc\" i], li[type=\"disc\" i] { list-style-type: disc; } ul[type=\"circle\" i], li[type=\"circle\" i] { list-style-type: circle; } ul[type=\"square\" i], li[type=\"square\" i] { list-style-type: square; } table[align=\"left\" i] { float: left; } table[align=\"right\" i] { float: right; } table[align=\"center\" i] { margin-inline: auto; } thead[align=\"absmiddle\" i], tbody[align=\"absmiddle\" i], tfoot[align=\"absmiddle\" i], tr[align=\"absmiddle\" i], td[align=\"absmiddle\" i], th[align=\"absmiddle\" i] { text-align: center; } caption[align=\"bottom\" i] { caption-side: bottom; } p[align=\"left\" i], h1[align=\"left\" i], h2[align=\"left\" i], h3[align=\"left\" i], h4[align=\"left\" i], h5[align=\"left\" i], h6[align=\"left\" i] { text-align: left; } p[align=\"right\" i], h1[align=\"right\" i], h2[align=\"right\" i], h3[align=\"right\" i], h4[align=\"right\" i], h5[align=\"right\" i], h6[align=\"right\" i] { text-align: right; } p[align=\"center\" i], h1[align=\"center\" i], h2[align=\"center\" i], h3[align=\"center\" i], h4[align=\"center\" i], h5[align=\"center\" i], h6[align=\"center\" i] { text-align: center; } p[align=\"justify\" i], h1[align=\"justify\" i], h2[align=\"justify\" i], h3[align=\"justify\" i], h4[align=\"justify\" i], h5[align=\"justify\" i], h6[align=\"justify\" i] { text-align: justify; } thead[valign=\"top\" i], tbody[valign=\"top\" i], tfoot[valign=\"top\" i], tr[valign=\"top\" i], td[valign=\"top\" i], th[valign=\"top\" i] { vertical-align: top; } thead[valign=\"middle\" i], tbody[valign=\"middle\" i], tfoot[valign=\"middle\" i], tr[valign=\"middle\" i], td[valign=\"middle\" i], th[valign=\"middle\" i] { vertical-align: middle; } thead[valign=\"bottom\" i], tbody[valign=\"bottom\" i], tfoot[valign=\"bottom\" i], tr[valign=\"bottom\" i], td[valign=\"bottom\" i], th[valign=\"bottom\" i] { vertical-align: bottom; } thead[valign=\"baseline\" i], tbody[valign=\"baseline\" i], tfoot[valign=\"baseline\" i], tr[valign=\"baseline\" i], td[valign=\"baseline\" i], th[valign=\"baseline\" i] { vertical-align: baseline; } td[nowrap], th[nowrap] { white-space: nowrap; } table[rules=\"none\" i], table[rules=\"groups\" i], table[rules=\"rows\" i], table[rules=\"cols\" i], table[rules=\"all\" i] { border-style: hidden; border-collapse: collapse; } table[border] { border-style: outset; } table[frame=\"void\" i] { border-style: hidden; } table[frame=\"above\" i] { border-style: outset hidden hidden hidden; } table[frame=\"below\" i] { border-style: hidden hidden outset hidden; } table[frame=\"hsides\" i] { border-style: outset hidden outset hidden; } table[frame=\"lhs\" i] { border-style: hidden hidden hidden outset; } table[frame=\"rhs\" i] { border-style: hidden outset hidden hidden; } table[frame=\"vsides\" i] { border-style: hidden outset; } table[frame=\"box\" i], table[frame=\"border\" i] { border-style: outset; } table[border] > tr > td, table[border] > tr > th, table[border] > thead > tr > td, table[border] > thead > tr > th, table[border] > tbody > tr > td, table[border] > tbody > tr > th, table[border] > tfoot > tr > td, table[border] > tfoot > tr > th { border-width: 1px; border-style: inset; } table[rules=\"none\" i] > tr > td, table[rules=\"none\" i] > tr > th, table[rules=\"none\" i] > thead > tr > td, table[rules=\"none\" i] > thead > tr > th, table[rules=\"none\" i] > tbody > tr > td, table[rules=\"none\" i] > tbody > tr > th, table[rules=\"none\" i] > tfoot > tr > td, table[rules=\"none\" i] > tfoot > tr > th, table[rules=\"groups\" i] > tr > td, table[rules=\"groups\" i] > tr > th, table[rules=\"groups\" i] > thead > tr > td, table[rules=\"groups\" i] > thead > tr > th, table[rules=\"groups\" i] > tbody > tr > td, table[rules=\"groups\" i] > tbody > tr > th, table[rules=\"groups\" i] > tfoot > tr > td, table[rules=\"groups\" i] > tfoot > tr > th, table[rules=\"rows\" i] > tr > td, table[rules=\"rows\" i] > tr > th, table[rules=\"rows\" i] > thead > tr > td, table[rules=\"rows\" i] > thead > tr > th, table[rules=\"rows\" i] > tbody > tr > td, table[rules=\"rows\" i] > tbody > tr > th, table[rules=\"rows\" i] > tfoot > tr > td, table[rules=\"rows\" i] > tfoot > tr > th { border-width: 1px; border-style: none; } table[rules=\"cols\" i] > tr > td, table[rules=\"cols\" i] > tr > th, table[rules=\"cols\" i] > thead > tr > td, table[rules=\"cols\" i] > thead > tr > th, table[rules=\"cols\" i] > tbody > tr > td, table[rules=\"cols\" i] > tbody > tr > th, table[rules=\"cols\" i] > tfoot > tr > td, table[rules=\"cols\" i] > tfoot > tr > th { border-width: 1px; border-block-style: none; border-inline-style: solid; } table[rules=\"all\" i] > tr > td, table[rules=\"all\" i] > tr > th, table[rules=\"all\" i] > thead > tr > td, table[rules=\"all\" i] > thead > tr > th, table[rules=\"all\" i] > tbody > tr > td, table[rules=\"all\" i] > tbody > tr > th, table[rules=\"all\" i] > tfoot > tr > td, table[rules=\"all\" i] > tfoot > tr > th { border-width: 1px; border-style: solid; } table[rules=\"groups\" i] > colgroup { border-inline-width: 1px; border-inline-style: solid; } table[rules=\"groups\" i] > thead, table[rules=\"groups\" i] > tbody, table[rules=\"groups\" i] > tfoot { border-block-width: 1px; border-block-style: solid; } table[rules=\"rows\" i] > tr, table[rules=\"rows\" i] > thead > tr, table[rules=\"rows\" i] > tbody > tr, table[rules=\"rows\" i] > tfoot > tr { border-block-width: 1px; border-block-style: solid; } hr[align=\"left\" i] { margin-left: 0; margin-right: auto; } hr[align=\"right\" i] { margin-left: auto; margin-right: 0; } hr[align=\"center\" i] { margin-left: auto; margin-right: auto; } hr[color], hr[noshade] { border-style: solid; } embed[align=\"left\" i], iframe[align=\"left\" i], img[align=\"left\" i], input[type=\"image\" i][align=\"left\" i], object[align=\"left\" i] { float: left; } embed[align=\"right\" i], iframe[align=\"right\" i], img[align=\"right\" i], input[type=\"image\" i][align=\"right\" i], object[align=\"right\" i] { float: right; } embed[align=\"top\" i], iframe[align=\"top\" i], img[align=\"top\" i], input[type=\"image\" i][align=\"top\" i], object[align=\"top\" i] { vertical-align: top; } embed[align=\"baseline\" i], iframe[align=\"baseline\" i], img[align=\"baseline\" i], input[type=\"image\" i][align=\"baseline\" i], object[align=\"baseline\" i] { vertical-align: baseline; } embed[align=\"texttop\" i], iframe[align=\"texttop\" i], img[align=\"texttop\" i], input[type=\"image\" i][align=\"texttop\" i], object[align=\"texttop\" i] { vertical-align: text-top; } embed[align=\"absmiddle\" i], iframe[align=\"absmiddle\" i], img[align=\"absmiddle\" i], input[type=\"image\" i][align=\"absmiddle\" i], object[align=\"absmiddle\" i], embed[align=\"abscenter\" i], iframe[align=\"abscenter\" i], img[align=\"abscenter\" i], input[type=\"image\" i][align=\"abscenter\" i], object[align=\"abscenter\" i] { vertical-align: middle; } embed[align=\"bottom\" i], iframe[align=\"bottom\" i], img[align=\"bottom\" i], input[type=\"image\" i][align=\"bottom\" i], object[align=\"bottom\" i] { vertical-align: bottom; } ")
 CssSvgSheet == N("@namespace \"http://www.w3.org/2000/svg\"; svg:not(:root), image, marker, pattern, symbol { overflow: hidden; } *:not(svg), *:not(foreignObject) > svg { transform-origin: 0 0; } :link, :visited { cursor: pointer; } :host(use) > symbol { display: inline !important; } defs, clipPath, mask, marker, desc, title, linearGradient, metadata, pattern, radialGradient, script, style, symbol { display: none !important; } ")
@@ -35451,7 +35479,7 @@ IdpStart == [linked |-> <<>>, known |-> <<>>, jobs |-> <<>>, next |-> 1, isHasty
 UserStart == [pointers |-> <<>>, mouse |-> Null, isMouseAgain |-> FALSE, mouseLine |-> <<>>, downs |-> <<>>, active |-> Null, clicked |-> Absent, keys |-> {}, nextPointer |-> 2, isSelecting |-> FALSE, dragged |-> Null, drag |-> Absent, panned |-> <<>>]
 ScriptPlain == [url |-> Absent, base |-> Absent, isMuted |-> FALSE, credentials |-> N("same-origin"), policy |-> <<>>]
 WebAgentStart ==
-  [tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
+  [hasSkips |-> FALSE, skippers |-> <<>>, sizers |-> <<>>, muted |-> <<>>, tour |-> Absent, trove |-> TroveStart, pick |-> [names |-> <<>>], vouchers |-> <<>>, sealed |-> {}, serving |-> Absent, scripted |-> <<>>, sources |-> <<>>, gear |-> <<>>, seekers |-> <<>>, painters |-> <<>>, notices |-> <<>>, pushes |-> <<>>, hauls |-> <<>>, clip |-> ClipStart, vault |-> [held |-> <<>>, silenced |-> <<>>, seen |-> <<>>], wallet |-> [next |-> 1, held |-> <<>>], brokers |-> IdpStart, isGuarded |-> FALSE, till |-> [mode |-> N("none"), bound |-> <<>>], wallets |-> [acts |-> <<>>, active |-> <<>>], clusters |-> <<>>, domains |-> <<>>, embeds |-> {}, autos |-> {}, isMirroring |-> FALSE, hasMedia |-> FALSE, floor |-> Absent, held |-> Absent, wasm |-> Empty, grants |-> <<>>, sensors |-> <<>>, sensing |-> <<>>, place |-> [code |-> 2, data |-> <<>>], placing |-> <<>>, pressure |-> Absent, pressing |-> <<>>, posture |-> N("continuous"), tastes |-> <<>>, screen |-> [held |-> N("landscape-primary"), natural |-> N("landscape"), lock |-> Absent], hasMotion |-> FALSE, hasDrawings |-> FALSE, isTiming |-> FALSE, actedAt |-> Absent, hasFaces |-> FALSE, hasAliases |-> FALSE, hasGates |-> FALSE, profilers |-> <<>>, uprooted |-> {}, touched |-> {}, laids |-> <<>>, veiled |-> {}, isStyling |-> FALSE, owned |-> <<>>, past |-> <<>>, styled |-> {}, moving |-> <<>>, timelines |-> <<>>, motionEvents |-> <<>>, frameAt |-> 0, hasSnaps |-> FALSE, snaps |-> {}, settled |-> {}, hasStands |-> FALSE, stands |-> <<>>, user |-> UserStart, userName |-> Absent, pointerLock |-> Absent, isFulling |-> FALSE, shooting |-> <<>>, layouts |-> <<>>, isWatching |-> FALSE, medias |-> <<>>, resizers |-> <<>>, intersectors |-> <<>>, lazies |-> <<>>, isCompiling |-> FALSE, hostMessage |-> Absent, timeOrigin |-> Absent, tasks |-> <<>>, time |-> 1, tenths |-> 0, posts |-> <<>>, workers |-> <<>>, hasWorkers |-> FALSE, handshakes |-> <<>>, thrown |-> Absent, locks |-> [held |-> <<>>, queue |-> <<>>], idb |-> [databases |-> <<>>, links |-> <<>>, live |-> <<>>, opens |-> <<>>, fresh |-> <<>>], cached |-> <<>>, rejecting |-> <<>>, hasCookieStore |-> FALSE, areas |-> <<>>, frames |-> <<>>, nextFrame |-> 1, nesting |-> 0, sequence |-> 0, depth |-> 0, entered |-> <<>>, isCheckpoint |-> FALSE,
    isReporting |-> FALSE, hasRims |-> FALSE, leaving |-> 0, hasForeign |-> FALSE, errors |-> <<>>, ranges |-> <<>>, iterators |-> <<>>, isFocusShown |-> TRUE, isFocusing |-> FALSE, front |-> 1, hasShadows |-> FALSE, signals |-> <<>>, hasFrames |-> FALSE, scriptPage |-> 1, script |-> ScriptPlain, scripts |-> <<>>, parsed |-> <<>>, evalFile |-> 0, loadError |-> <<>>, loadEnd |-> 0, loadTo |-> Absent, random |-> Absent, ports |-> <<>>, blobs |-> <<>>, channels |-> <<>>, constructing |-> <<>>, hasScoped |-> FALSE, definitions |-> <<>>, reactions |-> <<>>,
    backup |-> <<>>, isBackupRunning |-> FALSE, cacheLists |-> <<>>, cacheNames |-> <<>>, disk |-> [nodes |-> <<>>, roots |-> <<>>], buckets |-> <<>>, shelves |-> <<>>, hasObservers |-> FALSE, hasIterators |-> FALSE, isNotifyQueued |-> FALSE, pendingObservers |-> {}, hasNamed |-> FALSE, hasAssociated |-> FALSE, hasOverlays |-> FALSE, cookies |-> <<>>, logins |-> <<>>, preflights |-> <<>>, hostStore |-> <<>>, netDelay |-> 0, isHeld |-> FALSE, hasForms |-> FALSE, hasMirrors |-> FALSE, hasParserForm |-> FALSE, hasBase |-> FALSE]
 WebServedStart == [controller |-> 0, id |-> <<>>, workers |-> <<>>, regs |-> <<>>, hub |-> Null, queue |-> <<>>, isOpen |-> FALSE]
@@ -37804,7 +37832,7 @@ LayoutNames ==
    N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("transform-origin"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
    N("isolation"), N("mix-blend-mode"), N("clip-path"), N("list-style-type"), N("list-style-image"), N("list-style-position"), N("aspect-ratio"), N("scroll-behavior"), N("transform-style"), N("text-transform"),
    N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left"), N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left"),
-   N("scroll-snap-type"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-initial-target"), N("container-type"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
+   N("scroll-snap-type"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-initial-target"), N("container-type"), N("content-visibility"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
    N("grid-auto-rows"), N("grid-auto-flow"), N("grid-column-start"), N("grid-column-end"), N("grid-row-start"), N("grid-row-end"), N("justify-items"), N("justify-self")}
 LayoutTangled == {N("display")}
 LayoutPairs == (N("overflow-x") :> N("overflow-y")) @@ (N("overflow-y") :> N("overflow-x"))
@@ -37841,13 +37869,15 @@ LayoutBare == (N("-calcs") :> <<>>) @@ WebFold(LAMBDA acc, name : (name :> CssIn
 LayoutEmbedded == {N("img"), N("iframe"), N("frame"), N("frameset"), N("canvas"), N("video"), N("embed"), N("object"), N("input"), N("textarea"), N("select"), N("meter"), N("progress"), N("audio"), N("portal")} \cup GateNames \cup CaptureButtons
 LayoutNowhere == <<Null, Null>>
 LayoutListForms == {N("list-item"), N("flow-root list-item"), N("inline list-item"), N("inline flow-root list-item")}
+DetailsContent == N("::details-content")
 LayoutFolded(g, node, v, Boxes(_)) ==
   LET isOpen == WebHasAttr(g.s, node, N("open"))
       summary == WebHtmlFrom(g.s, O(g.s, node).slots.first, {N("summary")})
       rest == ConcatMap(SelectSeq(LayoutKids(g.s, node), LAMBDA kid : kid # summary), Boxes)
       Block(kids) == <<[k |-> "block", node |-> Null, v |-> LayoutBare @@ v, kids |-> LayoutRuns(RubyAdopted(kids, N("block"), v), v), flow |-> "flow", display |-> N("anonymous")]>>
+      slot == LayoutPseudo(node, DetailsContent)
       told == [k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, start |-> 1, units |-> <<IF isOpen THEN 9662 ELSE 9656, 32>> \o N("Details")]
-  IN (IF summary = Null THEN Block(<<told>>) ELSE Boxes(summary)) \o (IF isOpen THEN Block(rest) ELSE <<>>)
+  IN (IF summary = Null THEN Block(<<told>>) ELSE Boxes(summary)) \o LayoutBoxesOf(g, slot, LayoutValues(g, slot), v[N("writing-mode")], rest)
 LayoutPlainBoxes(g, node, v, raw, kids, isElement, isEmbedded, Made(_), Part(_)) ==
   LET display == v[N("display")]
       isTable == display \in {N("table"), N("inline-table")}
@@ -37874,6 +37904,18 @@ LayoutPlainBoxes(g, node, v, raw, kids, isElement, isEmbedded, Made(_), Part(_))
        [] OTHER -> WebStopWhere("a page that lays out a box of another display type")
 LayoutNoMargin == [most |-> 0, least |-> 0]
 LayoutFlush == <<0, 0, 0, 0>>
+LayoutBeside(g, box, kid, edges, floats, y, x, w, h, whole, Placed(_, _)) ==
+  LET isShare == FetchFind(kid.v[N("width")], <<37>>, 1) # 0
+      width == LayoutLength(N("width"), kid.v[N("width")], w)
+      own == IF ~isShare \/ width = Absent THEN kid ELSE [kid EXCEPT !.v = (N("width") :> CssNumberText(LayoutNum(width)) \o N("px")) @@ @]
+      Left(margin, taken) == IF margin = Absent \/ taken = 0 THEN margin ELSE LayoutMax(margin - taken, 0)
+      Wide(from, to) == LayoutBlockWidth(g, box, own, [edges EXCEPT !.margin[4] = Left(@, from - x), !.margin[2] = Left(@, x + w - to)], to - from, h)
+      least == LayoutInset(edges, 2) + LayoutInset(edges, 4) + (IF kid.display = N("embedded") THEN whole.w ELSE LayoutBlockWidth(g, box, own, edges, 0, h).w)
+      Fitted(tall) == LET fit == LayoutFit(floats, y, least, tall, x, x + w) IN Placed(fit, IF fit.left = x /\ fit.right = x + w THEN whole ELSE Wide(fit.left, fit.right))
+      begun == Fitted(1)
+      tall == LayoutMax(begun.placed.bottom - begun.fit.y, 1)
+      band == LayoutBand(floats, begun.fit.y, tall, x, x + w)
+  IN IF band[1] = begun.fit.left /\ band[2] = begun.fit.right THEN begun ELSE Fitted(tall)
 LayoutCharacters(font, count) == LET Whole(units) == ((units + 32) \div 64) * 64 IN (count - 1) * Whole(font.advance) + LayoutMax(Whole(font.advance), Whole(font.size))
 LayoutSizedTypes == {N("text"), N("search"), N("tel"), N("url"), N("email"), N("password")}
 ShapeGeometry == {N("rect"), N("circle"), N("ellipse"), N("line"), N("polyline"), N("polygon"), N("path")}
@@ -37908,6 +37950,8 @@ PassageBlocks == {N("block"), N("table"), N("flow-root"), N("grid"), N("flex"), 
 PseudoAbiding ==
   {N("after"), N("backdrop"), N("before"), N("checkmark"), N("marker"), N("picker-icon"), N("placeholder"), N("scroll-button"), N("scroll-marker"), N("scroll-marker-group"), N("view-transition"),
    N("view-transition-group"), N("view-transition-image-pair"), N("view-transition-new"), N("view-transition-old")}
+SkipSizes == <<N("contain-intrinsic-width"), N("contain-intrinsic-height")>>
+SkipNames == {N("content-visibility"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("contain-intrinsic-inline-size"), N("contain-intrinsic-block-size")}
 ShapeAsk(s, this, init, Test(_, _)) ==
   LET got == ShapeGot(s, this)
       p == <<init["x"].value, init["y"].value>>
@@ -52267,9 +52311,9 @@ WebRunFrameTask(s) ==
       begun == AutofocusRun(SwapReveal(s))
       told == FullRun(MotionFrame(IF isWatching THEN ViewResized(begun) ELSE begun))
       shot == ShotsRun(told)
-      called == WebRunFrames(shot, WebState(shot).nextFrame)
+      called == SkipTurn(WebRunFrames(shot, WebState(shot).nextFrame))
       ran == StandLook(SnapLook(MotionAllStyled(IF WebState(called).moving = <<>> THEN called ELSE WebUnsized(called))))
-      s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF WebState(ran).isWatching THEN GateLook(ViewObserved(ran)) ELSE ran))))
+      s1 == TimelineSettled(FontsSettled(FocusFixed(UserSettled(IF WebState(ran).isWatching THEN GateLook(ViewObserved(SkipLook(ran))) ELSE ran))))
       s2 == MotionShownNow(s1)
       s3 == LET painted == PaintsRun(ImagesWatched(EmbedWatched(s2))) IN IF WebState(painted).isTiming THEN SightsRun(painted, WebClockNumber(called)) ELSE painted
   IN IF WebState(s3).frames = <<>> /\ ~ShotsAreDue(s3) /\ ~(WebState(s3).isWatching /\ ViewIsUntold(s3)) THEN s3 ELSE WebFrameLater(s3)
@@ -59901,7 +59945,7 @@ WebSelect(s, this, range, isBackward, isDirected) ==
       old == WebPage(s).selected
       Points(r) == <<O(s, r).slots.start, O(s, r).slots.end>>
       isSame == old = range \/ (old # Null /\ range # Null /\ Points(old) = Points(range))
-  IN Ok(IF isSame THEN s1 ELSE WebNoteSelection(s1), Undefined)
+  IN Ok(IF isSame THEN s1 ELSE SkipStale(WebNoteSelection(s1)), Undefined)
 WebSelectPoints(s, this, start, end, isBackward, isDirected) ==
   LET made == WebNewRange(s, start, end) IN WebSelect(made.s, this, Val(made), isBackward, isDirected)
 WebIsInPage(s, node) == WebRootHost(s, node) = WebPage(s).document
@@ -60644,6 +60688,8 @@ CssEachLonghand(name, value) == LET style == WebStyles[name] IN IF style.longhan
 CssTokensOf(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
 CssInitially(name) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> CssInitialOf(name)]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> CssInitialOf(style.longhands[i])]]
 CssInitialOf(name) == WebLower(WebStyles[name].initial)
+CssSizesIn(ts) ==
+  IF ts = <<>> THEN <<>> ELSE LET size == IF Len(ts) > 1 /\ ts[1].t = "ident" THEN IF WebLower(ts[1].v) = N("auto") THEN 2 ELSE 1 ELSE 1 IN <<SubSeq(ts, 1, size)>> \o CssSizesIn(SubSeq(ts, size + 1, Len(ts)))
 WebStyleValue(name, tokens) ==
   LET style == WebStyles[name]
       isSubstituted == CssHasSubstitution(tokens)
@@ -60654,7 +60700,8 @@ WebStyleValue(name, tokens) ==
       from == [name |-> name, value |-> text]
       parts == IF style.syntax = Absent THEN IF Len(ts) = 1 THEN <<CssRawPart(ts[1])>> ELSE Absent ELSE CssGivenParts(name, ts)
       sides == Len(style.subs)
-      box == [i \in 1..sides |-> WebStyleValue(style.subs[i], <<ts[CASE i <= Len(ts) -> i [] i = 4 /\ Len(ts) > 1 -> 2 [] i = 4 -> 1 [] OTHER -> 1]>>)]
+      sized == IF name = N("contain-intrinsic-size") THEN CssSizesIn(ts) ELSE [i \in DOMAIN ts |-> <<ts[i]>>]
+      box == [i \in 1..sides |-> WebStyleValue(style.subs[i], sized[CASE i <= Len(sized) -> i [] i = 4 /\ Len(sized) > 1 -> 2 [] i = 4 -> 1 [] OTHER -> 1])]
       found == CssShorthand(name, ts)
       resets == ConcatMap(style.resets, CssInitially)
   IN CASE ts = <<>> -> Absent
@@ -60662,7 +60709,7 @@ WebStyleValue(name, tokens) ==
        [] isSubstituted /\ ~CssAreWellVars(ts) -> Absent
        [] isSubstituted -> IF style.longhands = <<>> THEN <<[name |-> name, value |-> text]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> <<>>, from |-> from]] \o ConcatMap(style.resets, LAMBDA reset : LET each == CssInitially(reset) IN [i \in DOMAIN each |-> [name |-> each[i].name, value |-> <<>>, from |-> from]])
        [] sides = 0 -> IF parts = Absent THEN Absent ELSE <<[name |-> name, value |-> CssText(CssShortest(name, parts))] @@ (IF CssIsRounded(parts) THEN [exact |-> text] ELSE <<>>) @@ (IF name \in CssShortened THEN [typed |-> text] ELSE <<>>)>>
-       [] style.isBox \/ name = N("inset") -> IF Len(ts) > sides \/ \E i \in 1..sides : (box[i] = Absent \/ (Len(ts) > 1 /\ CssIsWide(ts[1]))) THEN Absent ELSE ConcatMap(box, LAMBDA one : one)
+       [] style.isBox \/ name = N("inset") -> IF Len(sized) > sides \/ \E i \in 1..sides : (box[i] = Absent \/ (Len(ts) > 1 /\ CssIsWide(ts[1]))) THEN Absent ELSE ConcatMap(box, LAMBDA one : one)
        [] name = N("font") /\ Len(ts) = 1 /\ ts[1].t = "ident" ->
             IF WebLower(ts[1].v) \notin {N("caption"), N("icon"), N("menu"), N("message-box"), N("small-caption"), N("status-bar")} THEN Absent
             ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> <<>>, from |-> [name |-> name, value |-> WebLower(ts[1].v)]]]
@@ -61372,7 +61419,7 @@ WebIsFocusable(s, element) ==
                     [] WebIsHtml(s, element, {N("summary")}) -> Val(HTMLOrSVGOrMathMLElement_get_tabIndex(s, element)) = IntV(0)
                     [] OTHER -> WebIsEditingHost(s, element)
   IN (isIndexed \/ isNative) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebHasRendering(s, element, TRUE)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
-FocusIsVisible(s, element) == LET ready == CssReady(s, element) IN CssComputed(ready.s, ready.cx, LayoutTarget(element), N("visibility")) = N("visible")
+FocusIsVisible(s, element) == LET ready == CssReady(s, element) IN CssComputed(ready.s, ready.cx, LayoutTarget(element), N("visibility")) = N("visible") /\ SkipStyled(ready.s, ready.cx, LayoutTarget(element)) # "hidden"
 FocusScrolls(s, element) ==
   LET ready == CssReady(s, element)
       Asks(name) == CssComputed(ready.s, ready.cx, LayoutTarget(element), name) \in {N("auto"), N("scroll")}
@@ -61433,11 +61480,11 @@ WebMoveFocus(s, to) ==
       noted == IF nav = Null THEN s ELSE NaviSet(s, nav, [isFocusMoved |-> TRUE])
       turn == WebNextId(noted)
       Turned(acc, entry) == IF entry.node = Null THEN SetWebPageAt(acc, entry.id, [focusedAt |-> turn.v]) ELSE acc
-      cleared == WebFold(LAMBDA acc, entry : SetWebPageAt(acc, entry.id, [focused |-> Null]), SetWebState(WebFold(Turned, turn.s, goal), [isFocusing |-> TRUE]), old)
+      cleared == WebFold(LAMBDA acc, entry : SetWebPageAt(acc, entry.id, [focused |-> Null]), SetWebState(SkipStale(WebFold(Turned, turn.s, goal)), [isFocusing |-> TRUE]), old)
       freed == IF was = <<>> THEN cleared ELSE IF goal = <<>> THEN DeedsUnkeyed(cleared, was[1].id) ELSE IF was[1].id # goal[1].id THEN DeedsUnkeyed(cleared, was[1].id) ELSE cleared
       blurred == FocusBlurred(freed, old, FocusOuter(new))
       quiet == WebFold(LAMBDA acc, entry : IF entry.node = Null THEN acc ELSE SetWebPageAt(acc, entry.id, [focused |-> entry.node]), cleared, new)
-  IN IF was = goal THEN s ELSE IF WebState(s).front # top THEN quiet
+  IN IF was = goal THEN s ELSE IF WebState(s).front # top THEN SkipStale(quiet)
      ELSE IF FocusNow(blurred, top) # SubSeq(was, Len(old) + 1, Len(was)) \/ WebPageAt(blurred, id).isClosed THEN blurred ELSE ClipSeen(FocusGained(blurred, new, top, FocusOuter(old)))
 FocusFront(s, top) ==
   LET front == WebState(s).front
@@ -66558,7 +66605,7 @@ CssIsCyclic(matches, name) == LET refs == CssRefsOf(matches, name) IN refs # {} 
 CssParentOf(s, target) ==
   LET up == WebFlatParent(s, target.node)
       parent == IF up # Null /\ WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up
-  IN IF target.pseudo # <<>> THEN [target EXCEPT !.pseudo = PseudoOuter(@)] ELSE IF parent = Null THEN Absent ELSE IF WebIs(s, parent, "Element") THEN [node |-> parent, pseudo |-> <<>>] ELSE Absent
+  IN IF target.pseudo # <<>> THEN [target EXCEPT !.pseudo = PseudoOuter(@)] ELSE IF parent = Null THEN Absent ELSE IF WebIs(s, parent, "Element") THEN [node |-> parent, pseudo |-> IF SkipIsSlotted(s, parent, target.node) THEN DetailsContent ELSE <<>>] ELSE Absent
 CssRootOf(cx, s) == [node |-> WebDocumentElement(s, cx.doc), pseudo |-> <<>>]
 CssComputed(s, cx, target, given) ==
   LET name == CssPhysicalName(s, cx, target, given)
@@ -70193,7 +70240,7 @@ LayoutKnown(s, cx, target) ==
       fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN N("-display") :> CssSpecifiedWord(s, matched, target, N("display")) ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> [matches |-> matches, moves |-> moves, values |-> values, used |-> (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
+  IN [matched EXCEPT !.known = (target :> [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ used, order |-> cx.count]) @@ @, !.count = @ + 1]
 LayoutZoomOf(text) ==
   LET first == CssTokensOf(text)[1]
       n == StrToNum(first.raw)
@@ -70210,9 +70257,10 @@ LayoutElement(node) == IF node.type = "pseudo" THEN node.of ELSE node
 LayoutIsTop(s, node) ==
   IF ~WebState(s).hasOverlays THEN FALSE ELSE IF node.type = "pseudo" THEN node.name = N("::backdrop") ELSE IF ~WebIs(s, node, "Element") THEN FALSE
   ELSE LET doc == O(s, node).slots.doc IN node \in Range(WebTopLayer(s, doc)) /\ node # WebDocumentElement(s, doc)
-LayoutUp(s, node) == IF LayoutIsTop(s, node) THEN Null ELSE IF node.type = "pseudo" THEN node.of ELSE WebFlatParent(s, node)
+LayoutUp(s, node) == IF LayoutIsTop(s, node) THEN Null ELSE IF node.type = "pseudo" THEN node.of ELSE LayoutOver(s, node)
+LayoutOver(s, node) == LET up == WebFlatParent(s, node) IN IF up = Null THEN Null ELSE IF SkipIsSlotted(s, up, node) THEN LayoutPseudo(up, DetailsContent) ELSE up
 LayoutUps(s, node) ==
-  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF PseudoLast(node.name) = N("marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, node.of) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, WebFlatParent(s, node))
+  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF PseudoLast(node.name) = N("marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, node.of) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, LayoutOver(s, node))
 LayoutKids(s, node) ==
   LET shadow == IF WebIs(s, node, "Element") THEN WebShadowOf(s, node) ELSE Null
       taken == IF WebIs(s, node, "Element") /\ WebIsSlot(s, node) THEN WebSlotNodes(s, node) ELSE <<>>
@@ -70222,10 +70270,14 @@ LayoutShadows(s, node, acc) ==
       outer == IF WebIs(s, node, "SVGUseElement") THEN OuterOf(s, node).document ELSE Null
       kids == SelectSeq(LayoutKids(s, node), LAMBDA kid : WebIs(s, kid, "Element"))
   IN WebFold(LAMBDA found, kid : LayoutShadows(s, kid, found), (IF shadow = Null THEN acc ELSE acc \cup {shadow}) \cup (IF outer = Null THEN {} ELSE {outer}), kids)
-LayoutCanContain(s, node, display) == display \notin TableParts \cup {N("table"), N("inline-table"), N("contents"), N("inline")} /\ (ShapeLocal(s, node) = <<>> \/ ShapeIsOuter(s, node))
+LayoutCanContain(s, node, display) ==
+  LET isReplaced == ShapeIsOuter(s, node) \/ (WebIsHtml(s, node, LayoutEmbedded) /\ ~EmbedIsPlain(s, node)) IN
+  display \notin TableParts \cup RubyInner \cup {N("table"), N("inline-table"), N("contents"), N("ruby"), N("inline list-item")} /\ (display # N("inline") \/ isReplaced) /\ (ShapeLocal(s, node) = <<>> \/ ShapeIsOuter(s, node))
 LayoutStyles(s, cx, node) ==
   LET target == [node |-> node, pseudo |-> <<>>]
-      own == LayoutKnown(s, cx, target)
+      styled == LayoutKnown(s, cx, target)
+      noted == IF SkipOf(styled.known[target].used, N("-skips")) \in {"auto", "kept"} THEN [styled EXCEPT !.skippers = Append(@, node)] ELSE styled
+      own == IF SkipRecalls(styled.known[target].values, 1) \/ SkipRecalls(styled.known[target].values, 2) THEN [noted EXCEPT !.sizers = Append(@, node)] ELSE noted
       isShown == own.known[target].values[N("display")] # N("none")
       kids == SelectSeq(LayoutKids(s, node), LAMBDA kid : WebIs(s, kid, "Element"))
       Listed(acc, one) == IF acc.known[one].used[N("display")] \in LayoutListForms THEN LayoutKnown(s, acc, TallyMarkOf(one)) ELSE acc
@@ -70234,7 +70286,8 @@ LayoutStyles(s, cx, node) ==
         IF (name \notin acc.pseudos /\ ~WebIsHtml(s, node, {N("q")})) THEN acc ELSE IF CssMatchesFor(s, acc, one) = <<>> THEN acc ELSE Listed(LayoutKnown(s, acc, one), one)
       backed == IF LayoutIsTop(s, node) THEN LayoutKnown(s, own, [node |-> node, pseudo |-> N("::backdrop")]) ELSE Listed(own, target)
       begun == Marked(Marked(Marked(backed, N("::first-line")), N("::first-letter")), N("::before"))
-      done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), begun, kids)
+      slotted == IF ~WebIsHtml(s, node, {N("details")}) THEN begun ELSE IF WebShadowOf(s, node) # Null THEN begun ELSE LayoutKnown(s, begun, [node |-> node, pseudo |-> DetailsContent])
+      done == WebFold(LAMBDA acc, kid : LayoutStyles(s, acc, kid), slotted, kids)
       \* What is in a container waits for its size.
       isOpen == node \notin DOMAIN cx.sizes /\ LayoutCanContain(s, node, own.known[target].values[N("display")]) /\ Range(WebSplit(own.known[target].values[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("inline-size")} # {}
   IN IF ~isShown THEN own ELSE IF isOpen THEN [backed EXCEPT !.open = @ \cup {node}] ELSE Marked(done, N("::after"))
@@ -70253,7 +70306,7 @@ LayoutReady(s, root, sizes) ==
       initial == WebFold(LAMBDA acc, name : (name :> CssComputedText(ready.s, bare, top, name, CssInitialOf(name), base)) @@ acc, <<>>, names)
       laid == ready.cx.laid
       pseudos == UNION {{laid[tree].entries[i].pseudo : i \in DOMAIN laid[tree].entries} : tree \in DOMAIN laid}
-      cx == ready.cx @@ [names |-> names, initial |-> initial, count |-> 0, pseudos |-> pseudos, open |-> {}, hasFonts |-> hasFonts]
+      cx == ready.cx @@ [names |-> names, initial |-> initial, count |-> 0, pseudos |-> pseudos, open |-> {}, skippers |-> <<>>, sizers |-> <<>>, hasFonts |-> hasFonts]
   IN [s |-> ready.s, cx |-> LayoutStyles(ready.s, cx, root)]
 LayoutWillChange(v, names) == Range(WebSplit(CssCommaless(v[N("will-change")]), 1, 1, <<>>)) \cap names # {}
 CssCommaless(units) == [i \in DOMAIN units |-> IF units[i] = 44 THEN 32 ELSE units[i]] \o <<>>
@@ -71030,8 +71083,9 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       own == IF box.node = Null THEN <<>> ELSE <<[LayoutFrame(box.node, box.v, x, y, pw + edges.border[2] + edges.border[4], height + sides, edges) EXCEPT !.after = <<LayoutOr(edges.margin[2], 0), LayoutOr(edges.margin[3], 0)>>, !.border = plain.border,
                !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]]) @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])>> \o marker
       margin == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[3], 0))
-      \* A scroll container keeps its baselines in its border box (CSS Align §9.1).
-      Based(base) == IF base = Absent \/ ~isScroller THEN base ELSE LayoutMax(y, LayoutMin(base, y + height + sides))
+      \* A box with layout containment has no baseline (CSS Containment 2 §3.2), and a scroll container keeps its own in its border box (CSS Align §9.1).
+      isBaseless == IF box.node = Null THEN FALSE ELSE Range(WebSplit(box.v[N("contain")], 1, 1, <<>>)) \cap {N("layout"), N("strict"), N("content")} # {}
+      Based(base) == IF base = Absent \/ isBaseless THEN Absent ELSE IF ~isScroller THEN base ELSE LayoutMax(y, LayoutMin(base, y + height + sides))
   IN [frags |-> own \o title.frags \o titles.frags \o ported.frags, pending |-> titles.pending \o held.pending, floats |-> IF isRoot THEN floats ELSE inner.floats, bottom |-> y + height + sides,
       trail |-> IF isLeft THEN LayoutJoin(margin, inner.trail) ELSE margin, first |-> Based(inner.first), last |-> Based(inner.last)]
 LayoutLegend(g, box) ==
@@ -71071,13 +71125,12 @@ LayoutNext(g, box, acc, kid, x, w, h) ==
       cleared == LayoutCleared(acc.floats, clear, plain)
       isCleared == cleared > plain
       isRoot == ~LayoutIsOpenBox(g, kid)
-      Wide(room) == LayoutBlockWidth(g, box, kid, edges, room, h)
-      whole == Wide(w)
-      size == whole.w + LayoutInset(edges, 2) + LayoutInset(edges, 4)
-      fit == IF isRoot /\ acc.floats # <<>> THEN LayoutFit(acc.floats, cleared, size, 1, x, x + w) ELSE [y |-> cleared, left |-> x, right |-> x + w]
-      used == IF fit.left = x /\ fit.right = x + w THEN whole ELSE Wide(fit.right - fit.left)
-      height == IF isAnonymous THEN Absent ELSE LayoutBlockHeight(g, kid, edges, used.w, h)
-      placed == LayoutPlace(g, kid, fit.left + used.x, fit.y, used.w, height, acc.floats, w)
+      whole == LayoutBlockWidth(g, box, kid, edges, w, h)
+      Placed(fit, used) == [fit |-> fit, used |-> used, placed |-> LayoutPlace(g, kid, fit.left + used.x, fit.y, used.w, IF isAnonymous THEN Absent ELSE LayoutBlockHeight(g, kid, edges, used.w, h), acc.floats, w)]
+      alone == Placed([y |-> cleared, left |-> x, right |-> x + w], whole)
+      set == IF isRoot /\ acc.floats # <<>> THEN LayoutBeside(g, box, kid, edges, acc.floats, cleared, x, w, h, whole, Placed) ELSE alone
+      used == set.used
+      placed == set.placed
       \* A block that scrolls has its last baseline at its end.
       isEnded == LayoutIsScroller(g, kid) /\ ~LayoutIsFlex(kid) /\ ~LayoutIsGrid(kid)
       placedAt == LayoutMoved(kid, placed, w, h)
@@ -71267,10 +71320,11 @@ LayoutAlone(g, given, w, h) ==
 LayoutControlBase(g, box, edges, bottom) ==
   LET type == IF WebIsHtml(g.s, box.node, {N("input")}) THEN WebInputType(g.s, box.node) ELSE <<>>
       font == LayoutFont(box.v)
-      isText == type \in LayoutSizedTypes \cup {N("number")} \/ WebIsHtml(g.s, box.node, {N("select")})
+      isText == type \in LayoutSizedTypes \cup {N("number"), N("date"), N("month"), N("week"), N("time"), N("datetime-local"), N("file"), N("submit"), N("reset"), N("button")} \/ WebIsHtml(g.s, box.node, {N("select")})
+      isBare == type \in {N("checkbox"), N("radio")} /\ CssComputed(g.s, g.cx, LayoutTarget(box.node), N("appearance")) = N("none")
       inner == LayoutBlockHeight(g, box, edges, 0, Absent)
       tall == IF inner = Absent THEN font.line ELSE inner
-  IN IF type \in {N("checkbox"), N("radio")} THEN bottom ELSE IF ~isText THEN Absent
+  IN IF isBare THEN Absent ELSE IF type \in {N("checkbox"), N("radio")} THEN bottom ELSE IF ~isText THEN Absent
      ELSE bottom - edges.border[3] - edges.padding[3] - tall + (tall - font.line) \div 2 + font.ascent + LayoutHeadroom(font)
 LayoutFloat(g, acc, kid, x, y, w, h) ==
   LET alone == LayoutAlone(g, kid, w, h)
@@ -71313,7 +71367,8 @@ LayoutPositioned(g, holder, one, x, y, w, h) ==
       top == IF isTop THEN 0 ELSE y
       wide == IF isTop THEN g.view[1] ELSE w
       tall == IF isTop THEN g.view[2] ELSE h
-      pinned == AspectPinned(holder, one.box, wide, tall)
+      settled == [LayoutSettled([one.box EXCEPT !.flow = "flow"], wide, tall) EXCEPT !.flow = one.box.flow]
+      pinned == AspectPinned(holder, settled, wide, tall)
       edges == LayoutEdges(pinned.v, wide)
       extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
       \* What a box that its insets stretch fills (CSS Positioned Layout 3 §4.1).
@@ -72795,6 +72850,122 @@ Screen_get_colorDepth(s, this) == Ok(s, IntV(24))
 Screen_get_pixelDepth(s, this) == Ok(s, IntV(24))
 Screen_get_isExtended(s, this) == Ok(s, False)
 Screen_get_orientation(s, this) == WebSame(s, this, "orientation", "ScreenOrientation", DeviceTarget @@ [realm |-> WebHomeOf(s, this)])
+SkipIsSlotted(s, up, node) == IF ~WebIsHtml(s, up, {N("details")}) THEN FALSE ELSE WebShadowOf(s, up) = Null /\ node # WebHtmlFrom(s, O(s, up).slots.first, {N("summary")})
+SkipWay(s, target, word, display) ==
+  IF word = N("visible") \/ target.pseudo \notin {<<>>, DetailsContent} THEN "none"
+  ELSE IF display = N("none") \/ (target.pseudo = <<>> /\ ~LayoutCanContain(s, target.node, display)) \/ (target.pseudo # <<>> /\ display \in {N("contents"), N("inline")}) THEN "none"
+  ELSE IF word = N("hidden") THEN "hidden" ELSE IF target.pseudo # <<>> THEN "kept" ELSE IF WebSlotOr(s, target.node, "isNear", FALSE) \/ SkipIsUsed(s, target.node) THEN "kept" ELSE "auto"
+SkipWithin(way, outer) == IF way = "hidden" \/ outer = "hidden" THEN "hidden" ELSE IF way = "auto" \/ outer = "auto" THEN "auto" ELSE "none"
+SkipOf(v, name) == IF name \in DOMAIN v THEN v[name] ELSE "none"
+SkipFlow(values, axis) == IF values[N("writing-mode")] = N("horizontal-tb") THEN axis ELSE 3 - axis
+SkipRecalls(values, axis) == FetchStarts(values[SkipSizes[axis]], N("auto"))
+SkipUsed(s, target, values, above) ==
+  LET way == SkipWay(s, target, values[N("content-visibility")], values[N("display")])
+      outer == IF above = Absent THEN "none" ELSE SkipWithin(SkipOf(above.used, N("-skips")), SkipOf(above.used, N("-skipped")))
+      last == WebSlotOr(s, target.node, "remembered", Absent)
+      Recalled(i) == IF way \notin {"hidden", "auto"} \/ last = Absent THEN <<>> ELSE IF last[SkipFlow(values, i)] = Absent \/ ~SkipRecalls(values, i) THEN <<>> ELSE SkipSizes[i] :> CssNumberText(LayoutNum(last[SkipFlow(values, i)])) \o N("px")
+      contained == (IF values[N("contain")] = N("none") THEN <<>> ELSE values[N("contain")] \o <<32>>) \o N("layout style paint") \o (IF way = "kept" THEN <<>> ELSE N(" size"))
+  \* In the top layer, what is in a hidden element makes no box (§4.4).
+  IN (IF outer = "hidden" /\ LayoutIsTop(s, target.node) THEN N("display") :> N("none") ELSE <<>>) @@ (IF way = "none" THEN <<>> ELSE (N("-skips") :> way) @@ (N("contain") :> contained) @@ Recalled(1) @@ Recalled(2)) @@ (IF outer = "none" THEN <<>> ELSE N("-skipped") :> outer)
+SkipAt(got, node) ==
+  LET target == LayoutTarget(node)
+      up == CssParentOf(got.s, target)
+  IN IF got.cx = Absent THEN "none" ELSE IF target \in DOMAIN got.cx.known THEN SkipOf(got.cx.known[target].used, N("-skipped"))
+     ELSE IF up = Absent THEN "none" ELSE IF up \notin DOMAIN got.cx.known THEN "none" ELSE LET v == got.cx.known[up].used IN SkipWithin(SkipOf(v, N("-skips")), SkipOf(v, N("-skipped")))
+SkipStyled(s, cx, target) ==
+  LET up == CssParentOf(s, target) IN
+  IF up = Absent THEN "none" ELSE SkipWithin(SkipWay(s, up, CssComputed(s, cx, up, N("content-visibility")), CssComputed(s, cx, up, N("display"))), SkipStyled(s, cx, up))
+SkipRests(s, anim) ==
+  LET owner == O(s, anim).slots.owner
+      state == WebState(s)
+      ready == CssReady(s, owner.node)
+  IN IF owner = Absent \/ ~(state.hasSkips \/ state.hasForms) THEN FALSE ELSE IF ~WebIsConnected(s, owner.node) THEN FALSE ELSE SkipStyled(ready.s, ready.cx, owner) # "none"
+SkipMutes(s, element) ==
+  LET ready == CssReady(s, element)
+      target == LayoutTarget(element)
+      doc == O(s, element).slots.doc
+      container == WebPageAt(s, WebPageOf(s, doc)).container
+      isOwn == SkipWay(ready.s, target, CssComputed(ready.s, ready.cx, target, N("content-visibility")), CssComputed(ready.s, ready.cx, target, N("display"))) = "hidden"
+  IN IF ~WebIsConnected(s, element) \/ ~WebIsActive(s, doc) THEN FALSE ELSE isOwn \/ SkipStyled(ready.s, ready.cx, target) = "hidden" \/ (IF container = Null THEN FALSE ELSE SkipMutes(s, container))
+SkipHold(s, task) == SkipNoticed(SetWebState(s, [muted |-> Append(WebState(s).muted, task)]), TRUE)
+SkipSent(s) ==
+  LET muted == WebState(s).muted
+      Send(acc, task) == WebInPage(acc, WebPageOfNode(acc, task.element), LAMBDA t : [s |-> WebAddTimer(t, PosZero, task).s]).s
+      free == SelectSeq(muted, LAMBDA task : WebPageOfNode(s, task.element) # 0 /\ ~SkipMutes(s, task.element))
+  IN IF muted = <<>> \/ free = <<>> THEN s ELSE WebFold(Send, SetWebState(s, [muted |-> SelectSeq(muted, LAMBDA task : task \notin Range(free))]), free)
+SkipNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasSkips THEN s ELSE ViewWatch(SetWebState(s, [hasSkips |-> TRUE]))
+SkipIsClose(got, node) ==
+  LET s == got.s
+      views == ViewsOf(s, ViewDocs(s, got.doc))
+      top == views[Len(views)]
+      Half(units) == [n |-> NumDiv(NumMul(LayoutNum(units), NumFromInt(3)), NumFromInt(2)), isPart |-> FALSE]
+      margin == <<Half(top.view[2]), Half(top.view[1]), Half(top.view[2]), Half(top.view[1])>>
+  IN ViewFound(views, s, [root |-> Null, home |-> WebPageOf(s, got.doc), rootMargin |-> margin, scrollMargin |-> ViewMargin(<<>>)], node).isIn
+SkipStale(s) == IF WebState(s).hasSkips THEN WebUnlaid(s) ELSE s
+SkipIsUsed(s, node) ==
+  LET tops == WebTopLayer(s, O(s, node).slots.doc)
+  IN WebHoldsFocus(s, node) \/ (\E i \in DOMAIN tops : WebHoldsAny(s, node, tops[i])) \/ SkipIsSelected(s, node)
+SkipIsSelected(s, node) ==
+  LET id == WebPageOfNode(s, node)
+      range == IF id = 0 THEN Null ELSE WebPageAt(s, id).selected
+      start == O(s, range).slots.start
+      end == O(s, range).slots.end
+      at == WebPoint(node, 0)
+  IN IF range = Null THEN FALSE ELSE IF start = end THEN FALSE
+     ELSE WebHoldsAny(s, node, start.node) \/ WebHoldsAny(s, node, end.node) \/ (IF WebRoot(s, node) # WebRoot(s, start.node) THEN FALSE ELSE WebPosition(s, at, start) = 1 /\ WebPosition(s, at, end) = -1)
+WebHoldsAny(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ WebHoldsAny(s, node, WebFlatParent(s, below))
+SkipTell(s, node, isSkipped) ==
+  WebInPage(s, WebPageOfNode(s, node), LAMBDA t : [s |-> WebAddTimer(t, PosZero, [kind |-> "event", target |-> node, iface |-> "ContentVisibilityAutoStateChangeEvent", type |-> N("contentvisibilityautostatechange"), init |-> [skipped |-> Bool(isSkipped), bubbles |-> True, cancelable |-> True]]).s]).s
+SkipRemember(s, got, node) ==
+  LET v == got.cx.known[LayoutTarget(node)].used
+      own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k = "box")
+      isHeld == LayoutCanContain(s, node, v[N("display")]) /\ Range(WebSplit(v[N("contain")] \o <<32>> \o v[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("strict")} # {}
+      known == WebSlotOr(s, node, "remembered", Absent)
+      last == IF known = Absent THEN <<Absent, Absent>> ELSE known
+      Inner(box, axis) == IF axis = 1 THEN box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4] ELSE box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3]
+      Size(flow) == LET axis == SkipFlow(v, flow) IN IF ~SkipRecalls(v, axis) THEN Absent ELSE IF own = <<>> \/ isHeld THEN last[flow] ELSE IF flow = 1 THEN Inner(own[1], axis) ELSE WebFold(LAMBDA sum, box : sum + Inner(box, axis), 0, own)
+      size == <<Size(1), Size(2)>>
+  IN IF size = last THEN s ELSE SetSlots(s, node, [remembered |-> size])
+SkipSized(s, doc) ==
+  LET got == ViewOf(s, doc)
+      now == IF got.cx = Absent THEN <<>> ELSE got.cx.sizers
+      IsHere(node) == O(got.s, node).slots.doc = doc
+      sizers == WebState(got.s).sizers
+      Asks(node, axis) == FetchStarts(CssComputed(got.s, got.cx, LayoutTarget(node), SkipSizes[axis]), N("auto"))
+      IsLost(node) == IF got.cx = Absent THEN FALSE ELSE ~(Asks(node, 1) \/ Asks(node, 2))
+      others == SelectSeq(sizers, LAMBDA node : IsHere(node) /\ node \notin Range(now))
+      lost == SelectSeq(others, IsLost)
+      kept == SelectSeq(sizers, LAMBDA node : node \notin Range(now) /\ node \notin Range(lost))
+      cleared == WebFold(LAMBDA acc, node : SetSlots(acc, node, [remembered |-> Absent]), got.s, lost)
+  IN IF now = <<>> /\ sizers = <<>> THEN got.s ELSE WebFold(LAMBDA acc, node : SkipRemember(acc, got, node), SetWebState(cleared, [sizers |-> kept \o now]), now)
+SkipParted(s) ==
+  LET gone == SelectSeq(WebState(s).sizers, LAMBDA node : ~WebIsConnected(s, node))
+  IN IF gone = <<>> THEN s ELSE WebFold(LAMBDA acc, node : SetSlots(acc, node, [remembered |-> Absent]), SetWebState(s, [sizers |-> SelectSeq(WebState(s).sizers, LAMBDA node : WebIsConnected(s, node))]), gone)
+SkipNote(s, node, isNew) ==
+  LET isNow == WebSlotOr(s, node, "isNear", FALSE) \/ SkipIsUsed(s, node) IN
+  IF ~isNew /\ isNow = WebSlotOr(s, node, "isRelevant", FALSE) THEN s ELSE SkipTell(SetSlots(s, node, [isRelevant |-> isNow]), node, ~isNow)
+SkipTurn(s) ==
+  LET Turn(acc, node) ==
+        LET isClose == WebSlotOr(acc, node, "isClose", FALSE) IN SkipNote(IF isClose = WebSlotOr(acc, node, "isNear", FALSE) THEN acc ELSE WebUnlaid(SetSlots(acc, node, [isNear |-> isClose])), node, FALSE)
+  IN WebFold(Turn, s, SelectSeq(WebState(s).skippers, LAMBDA node : WebIsConnected(s, node)))
+SkipLook(s) == IF ~WebState(s).hasSkips THEN s ELSE SkipSent(WebFold(LAMBDA acc, doc : WebInPage(acc, WebPageOf(acc, doc), LAMBDA t : [s |-> SkipFind(t, doc)]).s, SkipParted(s), MotionDocuments(s)))
+SkipFind(s, doc) ==
+  LET got == ViewOf(s, doc)
+      now == IF got.cx = Absent THEN <<>> ELSE got.cx.skippers
+      state == WebState(got.s)
+      IsHere(node) == O(got.s, node).slots.doc = doc
+      known == Range(SelectSeq(state.skippers, IsHere))
+      Forget(acc, node) == SetSlots(acc, node, [isRelevant |-> FALSE, isNear |-> FALSE, isClose |-> FALSE])
+      gone == SelectSeq(state.skippers, LAMBDA node : IsHere(node) /\ node \notin Range(now))
+      left == WebFold(Forget, SetWebState(got.s, [skippers |-> SelectSeq(state.skippers, LAMBDA node : ~IsHere(node)) \o now]), gone)
+      Find(acc, node) ==
+        LET isClose == SkipIsClose(got, node)
+            isShown == SkipOf(LayoutValues(got, node), N("-skips")) = "kept"
+            noted == SetSlots(acc.s, node, [isClose |-> isClose])
+        IN IF node \notin known THEN [s |-> SkipNote(SetSlots(noted, node, [isNear |-> isClose]), node, TRUE), isAgain |-> acc.isAgain \/ (isClose /\ ~isShown), isLate |-> acc.isLate]
+           ELSE [acc EXCEPT !.s = noted, !.isLate = @ \/ isClose # WebSlotOr(noted, node, "isNear", FALSE) \/ isShown # WebSlotOr(noted, node, "isRelevant", FALSE)]
+      found == WebFold(Find, [s |-> left, isAgain |-> FALSE, isLate |-> FALSE], now)
+  IN IF found.isAgain THEN SkipFind(WebUnlaid(found.s), doc) ELSE IF found.isLate THEN SkipSized(WebFrameLater(found.s), doc) ELSE SkipSized(found.s, doc)
 ShapeGot(s, node) == ViewOf(s, node)
 ShapeSpace(g, node) ==
   LET up == ShapeSpace(g, WebFlatParent(g.s, node))
@@ -72879,7 +73050,7 @@ ShapeMeets(got, outer, node, init, isWhole) ==
                  \/ ShapeIsStroked(got, node) /\ \E i \in DOMAIN edges : PathCrosses(edges[i][1], edges[i][2], grown)
   IN IF box = Absent THEN FALSE
      ELSE IF isWhole THEN ~NumLess(box[1], left) /\ ~NumLess(box[2], top) /\ ~NumLess(right, box[3]) /\ ~NumLess(bottom, box[4])
-     ELSE NumLess(box[1], right) /\ NumLess(left, box[3]) /\ NumLess(box[2], bottom) /\ NumLess(top, box[4]) /\ isDrawn
+     ELSE NumLess(box[1], grown[3]) /\ NumLess(grown[1], box[3]) /\ NumLess(box[2], grown[4]) /\ NumLess(grown[2], box[4]) /\ isDrawn
           /\ (IF clip = Absent THEN TRUE ELSE NumLess(clip[1], right) /\ NumLess(left, clip[3]) /\ NumLess(clip[2], bottom) /\ NumLess(top, clip[4]))
 ShapeFound(s, this, a, isWhole) ==
   LET got == ShapeGot(s, this)
@@ -73171,7 +73342,7 @@ ViewHitFrags(got, x, y) ==
                      ELSE LET own == RimFrags(got, up)[1] IN IF ~RimIsDrawn(s, up) THEN RimIsClipped(got, up, At(up), RimSize(RimEdge(own)), {}) ELSE RimIsClipped(got, up, ShapePointAt(own, At(up)), ShapeSpace(got, up).view, {})
       Holds(frag) == ~IsLetter(frag) /\ IsIn(frag, At(frag.node)) /\ (\A i \in DOMAIN frag.clip : RimKeeps(got, frag.clip[i], At(frag.clip[i][1]))) /\ LET ups == LayoutUps(s, frag.node) IN \A i \in DOMAIN ups : IsShown(ups[i])
       Takes(frag) == IF "lin" \in DOMAIN frag THEN ShapeIsHit(got, frag, At(frag.node)) ELSE LET v == LayoutValues(got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node) IN v[N("pointer-events")] # N("none") /\ v[N("visibility")] = N("visible") /\ v[N("display")] \notin {N("table-column"), N("table-column-group")}
-      hit == SelectSeq([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>, LAMBDA one : Holds(one.frag) /\ Takes(one.frag) /\ ~WebIsInert(s, ViewTaker(s, one.frag)))
+      hit == SelectSeq([i \in DOMAIN got.frags |-> [frag |-> got.frags[i], at |-> i]] \o <<>>, LAMBDA one : SkipAt(got, one.frag.node) = "none" /\ Holds(one.frag) /\ Takes(one.frag) /\ ~WebIsInert(s, ViewTaker(s, one.frag)))
       keyed == [i \in DOMAIN hit |-> [frag |-> hit[i].frag, key |-> ViewOrder(got, hit[i].frag, hit[i].at)]] \o <<>>
       Insert(acc, one) == LET k == Cardinality({i \in DOMAIN acc : LexLess(one.key, acc[i].key)}) IN SubSeq(acc, 1, k) \o <<one>> \o SubSeq(acc, k + 1, Len(acc))
       sorted == WebFold(Insert, <<>>, keyed)
@@ -73379,7 +73550,7 @@ ViewResizing(s, page, depth) ==
   LET observers == SelectSeq(WebState(s).resizers, LAMBDA one : WebHomeOf(s, one) = page /\ O(s, one).slots.targets # <<>>)
       views == ViewsOf(s, WebUnique(ConcatMap(observers, LAMBDA one : LET targets == O(s, one).slots.targets IN [i \in DOMAIN targets |-> O(s, targets[i].node).slots.doc] \o <<>>), 1, <<>>))
       Look(target) == LET sizes == ViewSizes(ViewIn(views, s, target.node), target.node) IN [node |-> target.node, sizes |-> sizes, size |-> ViewSizeFor(sizes, target.box), last |-> target.last, deep |-> ViewDepth(s, target.node)]
-      Gather(one) == LET targets == O(s, one).slots.targets IN [one |-> one, changes |-> SelectSeq([i \in DOMAIN targets |-> Look(targets[i])] \o <<>>, LAMBDA look : look.size # look.last)]
+      Gather(one) == LET targets == O(s, one).slots.targets IN [one |-> one, changes |-> SelectSeq([i \in DOMAIN targets |-> Look(targets[i])] \o <<>>, LAMBDA look : look.size # look.last /\ SkipAt(ViewIn(views, s, look.node), look.node) = "none")]
       gathered == [i \in DOMAIN observers |-> Gather(observers[i])] \o <<>>
       isLeft == \E i \in DOMAIN gathered : gathered[i].changes # <<>>
       active == SelectSeq([i \in DOMAIN gathered |-> [gathered[i] EXCEPT !.changes = SelectSeq(@, LAMBDA look : look.deep > depth)]] \o <<>>, LAMBDA one : one.changes # <<>>)
@@ -73478,7 +73649,7 @@ ViewClimb(views, s, acc, doc, rootDoc, margin) ==
       mapped == ViewMapped(step, seen.rect)
       inMargin == IF margin = Absent THEN Absent ELSE IF NavIsNear(s, acc.page, WebPageOf(s, O(s, container).slots.doc)) THEN margin ELSE Absent
       moved == [seen EXCEPT !.rect = mapped, !.m = MatrixTimes(step, @), !.isIn = @ /\ (turn = Absent \/ ViewIsThin(seen.rect) \/ ~ViewIsThin(mapped))]
-  IN IF doc = rootDoc THEN acc ELSE IF container = Null THEN [acc EXCEPT !.isIn = FALSE] ELSE IF outer.own = <<>> THEN [acc EXCEPT !.isIn = FALSE]
+  IN IF doc = rootDoc THEN acc ELSE IF container = Null THEN [acc EXCEPT !.isIn = FALSE] ELSE IF outer.own = <<>> \/ SkipAt(outer, container) # "none" THEN [acc EXCEPT !.isIn = FALSE]
      ELSE ViewClimb(views, s, ViewMasked(outer, ViewClipped(outer, moved, box.clip, Null, inMargin), container, Null), O(s, container).slots.doc, rootDoc, inMargin)
 ViewIsHeldBy(s, got, node, root) == LET holder == ViewHolder(s, got, node) IN IF holder = Null THEN FALSE ELSE holder = root \/ ViewIsHeldBy(s, got, holder, root)
 ViewFound(views, s, observer, node) ==
@@ -73506,7 +73677,7 @@ ViewFound(views, s, observer, node) ==
       climbed == IF isBox THEN clipped ELSE ViewClimb(views, s, clipped, got.doc, rootDoc, margin)
       crossed == ViewCross(climbed, bounds)
       back == IF got.doc = rootDoc THEN crossed.rect ELSE ViewMapped(MatrixInverse(crossed.m), crossed.rect)
-      isIn == got.own # <<>> /\ isAbove /\ (IF got.own # <<>> /\ isAbove THEN crossed.isIn ELSE FALSE)
+      isIn == got.own # <<>> /\ isAbove /\ (IF got.own # <<>> /\ isAbove THEN crossed.isIn /\ SkipAt(got, node) = "none" ELSE FALSE)
       told == IF isNear THEN bounds ELSE Null
       isAsked == got.own # <<>> /\ (isBox => got.doc = rootDoc)
   IN IF ~isAsked THEN [box |-> none, rect |-> none, isIn |-> FALSE, bounds |-> IF told = Null THEN Null ELSE none] ELSE [box |-> box, rect |-> IF isIn THEN back ELSE none, isIn |-> isIn, bounds |-> told]
@@ -74270,7 +74441,7 @@ ViewShow(s, this, how) ==
       rect == <<LayoutUnits(around[1]) - margins[4], LayoutUnits(around[2]) - margins[1], LayoutUnits(around[3]) + margins[2], LayoutUnits(around[4]) + margins[3]>>
       done == ViewReveal([s |-> got.s, promises |-> <<>>], got, this, rect, [area |-> this, margins |-> margins] @@ how)
       waits == SelectSeq(done.promises, LAMBDA v : IsPromise(done.s, v))
-  IN IF got.own = <<>> THEN ViewScrolled(got.s) ELSE IF waits = <<>> THEN ViewScrolled(done.s) ELSE IF Len(waits) = 1 THEN Ok(done.s, waits[1]) ELSE ViewAwait(done.s, waits)
+  IN IF got.own = <<>> \/ SkipAt(got, this) = "hidden" THEN ViewScrolled(got.s) ELSE IF waits = <<>> THEN ViewScrolled(done.s) ELSE IF Len(waits) = 1 THEN Ok(done.s, waits[1]) ELSE ViewAwait(done.s, waits)
 ViewShowWithin(got, element, box, how) ==
   LET rect == [i \in 1..4 |-> LayoutUnits(box[i])] \o <<>>
       start == [s |-> got.s, promises |-> <<>>]
@@ -74322,8 +74493,9 @@ SketchFrag(got, at) ==
       Sides(kind, end) == SketchList([i \in 1..4 |-> QuoteJSONString(Value(kind \o LayoutSides[i] \o end))] \o <<>>)
       name == O(s, element).slots.local
       source == IF name = N("img") THEN ImageOf(s, element).current.url ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
-      isPicture == name \in {N("img"), N("canvas")} /\ node.type # "pseudo"
-      drawn == CASE node.type = "pseudo" -> <<>> [] isShape -> IF name \in SketchShapes \cup {N("svg"), <<103>>} /\ (Value(N("stroke")) = N("none") \/ name \notin SketchShapes) THEN <<>> ELSE name \o <<58>> \o Value(N("fill")) \o Value(N("stroke"))
+      isBare == SkipOf(LayoutValues(got, node), N("-skips")) \in {"hidden", "auto"}
+      isPicture == name \in {N("img"), N("canvas")} /\ node.type # "pseudo" /\ ~isBare
+      drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchShapes \cup {N("svg"), <<103>>} /\ (Value(N("stroke")) = N("none") \/ name \notin SketchShapes) THEN <<>> ELSE name \o <<58>> \o Value(N("fill")) \o Value(N("stroke"))
                  [] name \in SketchKinds /\ ~isPicture -> name \o <<58>> \o source [] OTHER -> <<>>
       Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
       picture == IF isShape \/ isText \/ ~isPicture THEN N("null") ELSE Texts(<<<<N("source"), IF name = N("img") THEN source ELSE CanvasUrl(s, element)>>, <<N("fit"), Value(N("object-fit"))>>, <<N("position"), Value(N("object-position"))>>>>)
@@ -74352,7 +74524,7 @@ SketchFrag(got, at) ==
      ELSE <<<<123>> \o JoinUnits([i \in DOMAIN (common \o told) |-> <<34>> \o (common \o told)[i][1] \o <<34, 58>> \o (common \o told)[i][2]] \o <<>>, <<44>>) \o <<125>>>>
 SketchOf(s, id) ==
   LET got == ViewOf(s, WebPageAt(s, id).document)
-  IN Ok(got.s, Str(SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : SketchFrag(got, at)))))
+  IN Ok(got.s, Str(SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : IF SkipAt(got, got.frags[at].node) = "none" THEN SketchFrag(got, at) ELSE <<>>))))
 SnapIsTall(v) == v[N("writing-mode")] # N("horizontal-tb")
 SnapIsBack(v, i) ==
   LET mode == v[N("writing-mode")]
@@ -74484,8 +74656,8 @@ SnapIsBefore(s, one, other) ==
       least == IntegerMin(Len(ups), Len(others))
       apart == {i \in 1..least : ups[i] # others[i]}
       at == CHOOSE i \in apart : \A k \in apart : i <= k
-      kids == LayoutKids(s, ups[at - 1])
-      Rank(node) == IF node.type # "pseudo" THEN WebFirstOf(kids, {node}, 1) ELSE IF node.name = N("::after") THEN Len(kids) + 2 ELSE 0
+      kids == LayoutKids(s, LayoutElement(ups[at - 1]))
+      Rank(node) == IF node.type # "pseudo" THEN WebFirstOf(kids, {node}, 1) ELSE IF node.name = N("::after") THEN Len(kids) + 2 ELSE IF node.name = DetailsContent THEN Len(kids) + 1 ELSE 0
   IN IF apart = {} THEN Len(ups) < Len(others) ELSE IF at = 1 THEN FALSE ELSE Rank(ups[at]) < Rank(others[at])
 SnapTargets(s, doc, lists) ==
   LET focused == WebFocusedOf(s, doc)
@@ -74761,8 +74933,8 @@ TextWalk(s, cx, acc, node) ==
       isBlank == \A i \in DOMAIN units : LayoutIsSpace(units[i])
       isBarred == IF acc.range = Absent THEN FALSE ELSE WebIsInert(s, node) \/ UserIsUnselectable(s, cx, node)
       isHidden == v[N("visibility")] # N("visible")
-      IsFolded(kid) == WebIsHtml(s, node, {N("details")}) /\ ~WebHasAttr(s, node, N("open")) /\ kid # WebHtmlFrom(s, WebLink(s, node, "first"), {N("summary")})
-      Inside(state) == WebFold(LAMBDA inner, kid : TextWalk(s, cx, inner, kid), state, SelectSeq(TextKids(s, node), LAMBDA kid : ~IsFolded(kid)))
+      IsSkipped(kid) == SkipAt([s |-> s, cx |-> cx], kid) # "none"
+      Inside(state) == WebFold(LAMBDA inner, kid : TextWalk(s, cx, inner, kid), state, SelectSeq(TextKids(s, node), LAMBDA kid : ~IsSkipped(kid)))
       options == WebIsHtml(s, node, {N("option"), N("optgroup")})
       count == IF WebIsHtml(s, node, {N("p")}) THEN 2 ELSE 1
       Next(state) == IF (IF display = N("table-cell") THEN TextHasCell(s, cx, WebLink(s, node, "next")) ELSE TextHasNext(s, cx, node, display, TextHolder(s, cx, node, display))) THEN TextBreak(state, IF display = N("table-row") THEN <<10>> ELSE <<9>>) ELSE [state EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
@@ -74799,7 +74971,7 @@ TextRendered(s, element) ==
   LET ready == TextReady(s, O(s, element).slots.doc)
       isShown == LayoutTarget(element) \in DOMAIN ready.cx.known /\ (IF LayoutTarget(element) \in DOMAIN ready.cx.known THEN ready.cx.known[LayoutTarget(element)].used[N("display")] \notin {N("none")} ELSE FALSE)
       walked == WebFold(LAMBDA acc, kid : TextWalk(ready.s, ready.cx, acc, kid), TextStart(Absent, ready.frags), TextKids(s, element))
-  IN IF isShown /\ TextIsReplaced(s, element) THEN Ok(ready.s, EmptyStr) ELSE IF isShown THEN Ok(ready.s, Str(TextJoined(walked.items))) ELSE Node_get_textContent(s, element)
+  IN IF isShown /\ (TextIsReplaced(s, element) \/ SkipAt([s |-> ready.s, cx |-> ready.cx], element) # "none") THEN Ok(ready.s, EmptyStr) ELSE IF isShown THEN Ok(ready.s, Str(TextJoined(walked.items))) ELSE Node_get_textContent(s, element)
 ViewOf(s, node) ==
   LET doc == ViewDocument(s, node)
       isLaid == WebIsActive(s, doc) /\ (doc = node \/ WebIsConnected(s, LayoutElement(node)))
@@ -75024,18 +75196,12 @@ ViewIsListed(got, node) ==
 Element_checkVisibility(s, this, a) ==
   LET got == ViewOf(s, this)
       Asks(name) == WebHasOption(a[1], name) /\ a[1][name] = True
-      Contents(node) == CssComputed(got.s, got.cx, [node |-> node, pseudo |-> <<>>], N("content-visibility"))
       IsOn(node, Test(_)) == SelectSeq(LayoutUps(got.s, node), Test) # <<>>
-      ups == LayoutUps(got.s, this)
-      IsFolded(i) == WebIsHtml(got.s, ups[i], {N("details")}) /\ ~WebHasAttr(got.s, ups[i], N("open")) /\ i > 1
-                     /\ (IF i > 1 THEN ups[i - 1] # WebHtmlFrom(got.s, WebLink(got.s, ups[i], "first"), {N("summary")}) ELSE FALSE)
-      isShown == (got.own # <<>> \/ (got.cx # Absent /\ (IF got.cx = Absent THEN FALSE ELSE ViewIsListed(got, this)))) /\ ~IsOn(WebFlatParent(got.s, this), LAMBDA at : Contents(at) = N("hidden")) /\ ~\E i \in DOMAIN ups : IsFolded(i)
+      isShown == (got.own # <<>> \/ (got.cx # Absent /\ (IF got.cx = Absent THEN FALSE ELSE ViewIsListed(got, this)))) /\ SkipAt(got, this) # "hidden"
       isClear == (Asks("opacityProperty") \/ Asks("checkOpacity")) /\ IsOn(this, LAMBDA at : NumIsZero(CssClamp(MatrixFactor(CssTokensOf(LayoutValues(got, at)[N("opacity")])[1]), 0, 1)))
       isInvisible == (Asks("visibilityProperty") \/ Asks("checkVisibilityCSS")) /\ LayoutValues(got, this)[N("visibility")] # N("visible")
-      isSkipped == Asks("contentVisibilityAuto") /\ IsOn(WebFlatParent(got.s, this), LAMBDA at : Contents(at) = N("auto") /\ ViewIsFar(got, at))
+      isSkipped == Asks("contentVisibilityAuto") /\ SkipAt(got, this) # "none"
   IN Ok(got.s, Bool(IF ~isShown THEN FALSE ELSE ~isClear /\ ~isInvisible /\ ~isSkipped))
-ViewIsFar(got, node) ==
-  LET box == ViewPlain(SelectSeq(got.frags, LAMBDA one : one.node = node)) IN box.x >= got.view[1] \/ box.y >= got.view[2] \/ box.x + box.w <= 0 \/ box.y + box.h <= 0
 Window_get_visualViewport(s, this) == IF WebIsActive(s, WebPage(s).document) THEN WebSame(s, WebPage(s).document, "visualViewport", "VisualViewport", [doc |-> WebPage(s).document]) ELSE Ok(s, Null)
 VisualViewport_get_offsetLeft(s, this) == Ok(s, IntV(0))
 VisualViewport_get_offsetTop(s, this) == Ok(s, IntV(0))
@@ -77204,7 +77370,7 @@ MotionFrame(given) ==
   LET s == TimelineSampled(given, FALSE)
       moving == WebState(s).moving
       s1 == WebFold(MotionReady, s, moving)
-      s2 == WebFold(LAMBDA t, anim : MotionUpdated(t, anim, FALSE, FALSE), s1, WebState(s1).moving)
+      s2 == WebFold(LAMBDA t, anim : IF SkipRests(t, anim) THEN t ELSE MotionUpdated(t, anim, FALSE, FALSE), s1, WebState(s1).moving)
       s3 == WebCheckpoint(MotionReplaced(MotionPhased(s2)))
       events == WebState(s3).motionEvents
   IN IF moving = <<>> /\ WebState(s).motionEvents = <<>> THEN s ELSE WebFold(MotionSend, SetWebState(s3, [motionEvents |-> <<>>]), MotionEventsSorted(s3, events))
@@ -78004,8 +78170,8 @@ DrawnIsNamed(block) == \E i \in DOMAIN block : DrawnIsGiven(block[i])
 DrawnIsHint(local, value) == local = N("background") \/ (local \in DrawnReferring \cup {N("mask")} /\ DrawnIsInText(value))
 DrawnNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasDrawings THEN s ELSE SetWebState(s, [hasDrawings |-> TRUE])
 DrawnBlock(s, block) ==
-  DrawnNoticed(MotionNoticed(RimNoticed(SnapNoticed(s, \E i \in DOMAIN block : block[i].name \in SnapNames), \E i \in DOMAIN block : block[i].name \in RimNames), MotionIsNamed(block)), \E i \in DOMAIN block : DrawnIsGiven(block[i]) \/ (WebIsCustomStyle(block[i].name) /\ DrawnIsInText(block[i].value)))
-DrawnText(s, units) == DrawnNoticed(MotionNoticed(RimNoticed(SnapNoticed(s, \E name \in SnapNames : FetchFind(units, name, 1) # 0), RimIsInText(units)), MotionIsInText(units)), DrawnIsInText(units))
+  DrawnNoticed(MotionNoticed(RimNoticed(SnapNoticed(SkipNoticed(s, \E i \in DOMAIN block : block[i].name \in SkipNames), \E i \in DOMAIN block : block[i].name \in SnapNames), \E i \in DOMAIN block : block[i].name \in RimNames), MotionIsNamed(block)), \E i \in DOMAIN block : DrawnIsGiven(block[i]) \/ (WebIsCustomStyle(block[i].name) /\ DrawnIsInText(block[i].value)))
+DrawnText(s, units) == DrawnNoticed(MotionNoticed(RimNoticed(SnapNoticed(SkipNoticed(s, \E name \in {N("content-visibility"), N("contain-intrinsic")} : FetchFind(units, name, 1) # 0), \E name \in SnapNames : FetchFind(units, name, 1) # 0), RimIsInText(units)), MotionIsInText(units)), DrawnIsInText(units))
 DrawnIn(tokens) ==
   ConcatMap(tokens, LAMBDA token :
     LET part == CssUrlPart(token) IN
@@ -78452,7 +78618,7 @@ MotionIsUntold(s) ==
             now == MotionSeenNow(s, anim)
         IN IF slots.pending # "none" THEN FALSE ELSE now.phase # slots.seen.phase \/ now.index # slots.seen.index
   IN \E i \in DOMAIN owned : Changed(owned[i])
-MotionPhased(s) == WebFold(MotionNotice, s, WebState(s).owned)
+MotionPhased(s) == WebFold(LAMBDA t, anim : IF SkipRests(t, anim) THEN t ELSE MotionNotice(t, anim), s, WebState(s).owned)
 MotionGone(s, anim) ==
   LET slots == O(s, anim).slots
       at == TimelineClock(s, slots.timeline)
@@ -93488,7 +93654,7 @@ MediaRunTask(s, task) ==
   LET element == task.element
       m == MediaOf(s, element)
       Fired(type) == WebFire(s, element, type).s
-  IN CASE task.step = "fire" -> WebFire(s, task.target, task.type).s
+  IN CASE task.step = "fire" -> IF SkipMutes(s, element) THEN SkipHold(s, task) ELSE WebFire(s, task.target, task.type).s
        [] task.step = "event" -> WebFireWith(s, task.target, "TrackEvent", task.type, [track |-> task.track]).s
        [] task.step = "undelay" -> MediaDelays(s, element, FALSE)
        [] task.step = "got" -> MediaGot(s, task)

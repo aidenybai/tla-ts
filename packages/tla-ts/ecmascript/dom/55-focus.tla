@@ -34,7 +34,7 @@ WebIsFocusable(s, element) ==
                     [] WebIsHtml(s, element, {N("summary")}) -> Val(HTMLOrSVGOrMathMLElement_get_tabIndex(s, element)) = IntV(0)
                     [] OTHER -> WebIsEditingHost(s, element)
   IN (isIndexed \/ isNative) /\ ~WebIsDisabled(s, element) /\ (IF WebIsHtml(s, element, {N("area")}) THEN MapIsShown(s, element) ELSE WebHasRendering(s, element, TRUE)) /\ ~WebIsInert(s, element) /\ (WebIsHtml(s, element, {N("area")}) \/ FocusIsVisible(s, element))
-FocusIsVisible(s, element) == LET ready == CssReady(s, element) IN CssComputed(ready.s, ready.cx, LayoutTarget(element), N("visibility")) = N("visible")
+FocusIsVisible(s, element) == LET ready == CssReady(s, element) IN CssComputed(ready.s, ready.cx, LayoutTarget(element), N("visibility")) = N("visible") /\ SkipStyled(ready.s, ready.cx, LayoutTarget(element)) # "hidden"
 \* Whether an element has a region that a user can scroll, which only a script or a driver focuses (§6.6.2).
 FocusScrolls(s, element) ==
   LET ready == CssReady(s, element)
@@ -102,11 +102,11 @@ WebMoveFocus(s, to) ==
       noted == IF nav = Null THEN s ELSE NaviSet(s, nav, [isFocusMoved |-> TRUE])
       turn == WebNextId(noted)
       Turned(acc, entry) == IF entry.node = Null THEN SetWebPageAt(acc, entry.id, [focusedAt |-> turn.v]) ELSE acc
-      cleared == WebFold(LAMBDA acc, entry : SetWebPageAt(acc, entry.id, [focused |-> Null]), SetWebState(WebFold(Turned, turn.s, goal), [isFocusing |-> TRUE]), old)
+      cleared == WebFold(LAMBDA acc, entry : SetWebPageAt(acc, entry.id, [focused |-> Null]), SetWebState(SkipStale(WebFold(Turned, turn.s, goal)), [isFocusing |-> TRUE]), old)
       freed == IF was = <<>> THEN cleared ELSE IF goal = <<>> THEN DeedsUnkeyed(cleared, was[1].id) ELSE IF was[1].id # goal[1].id THEN DeedsUnkeyed(cleared, was[1].id) ELSE cleared
       blurred == FocusBlurred(freed, old, FocusOuter(new))
       quiet == WebFold(LAMBDA acc, entry : IF entry.node = Null THEN acc ELSE SetWebPageAt(acc, entry.id, [focused |-> entry.node]), cleared, new)
-  IN IF was = goal THEN s ELSE IF WebState(s).front # top THEN quiet
+  IN IF was = goal THEN s ELSE IF WebState(s).front # top THEN SkipStale(quiet)
      ELSE IF FocusNow(blurred, top) # SubSeq(was, Len(old) + 1, Len(was)) \/ WebPageAt(blurred, id).isClosed THEN blurred ELSE ClipSeen(FocusGained(blurred, new, top, FocusOuter(old)))
 \* Gives the system focus to a window, or to none for 0.
 FocusFront(s, top) ==

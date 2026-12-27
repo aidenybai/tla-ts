@@ -415,7 +415,7 @@ MotionIsUntold(s) ==
             now == MotionSeenNow(s, anim)
         IN IF slots.pending # "none" THEN FALSE ELSE now.phase # slots.seen.phase \/ now.index # slots.seen.index
   IN \E i \in DOMAIN owned : Changed(owned[i])
-MotionPhased(s) == WebFold(MotionNotice, s, WebState(s).owned)
+MotionPhased(s) == WebFold(LAMBDA t, anim : IF SkipRests(t, anim) THEN t ELSE MotionNotice(t, anim), s, WebState(s).owned)
 \* Tells of an animation that is about to be canceled.
 MotionGone(s, anim) ==
   LET slots == O(s, anim).slots

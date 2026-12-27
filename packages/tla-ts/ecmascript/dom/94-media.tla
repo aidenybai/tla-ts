@@ -305,7 +305,7 @@ MediaRunTask(s, task) ==
   LET element == task.element
       m == MediaOf(s, element)
       Fired(type) == WebFire(s, element, type).s
-  IN CASE task.step = "fire" -> WebFire(s, task.target, task.type).s
+  IN CASE task.step = "fire" -> IF SkipMutes(s, element) THEN SkipHold(s, task) ELSE WebFire(s, task.target, task.type).s
        [] task.step = "event" -> WebFireWith(s, task.target, "TrackEvent", task.type, [track |-> task.track]).s
        [] task.step = "undelay" -> MediaDelays(s, element, FALSE)
        [] task.step = "got" -> MediaGot(s, task)

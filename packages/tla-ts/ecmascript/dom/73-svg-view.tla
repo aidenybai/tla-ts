@@ -95,7 +95,7 @@ ShapeMeets(got, outer, node, init, isWhole) ==
                  \/ ShapeIsStroked(got, node) /\ \E i \in DOMAIN edges : PathCrosses(edges[i][1], edges[i][2], grown)
   IN IF box = Absent THEN FALSE
      ELSE IF isWhole THEN ~NumLess(box[1], left) /\ ~NumLess(box[2], top) /\ ~NumLess(right, box[3]) /\ ~NumLess(bottom, box[4])
-     ELSE NumLess(box[1], right) /\ NumLess(left, box[3]) /\ NumLess(box[2], bottom) /\ NumLess(top, box[4]) /\ isDrawn
+     ELSE NumLess(box[1], grown[3]) /\ NumLess(grown[1], box[3]) /\ NumLess(box[2], grown[4]) /\ NumLess(grown[2], box[4]) /\ isDrawn
           /\ (IF clip = Absent THEN TRUE ELSE NumLess(clip[1], right) /\ NumLess(left, clip[3]) /\ NumLess(clip[2], bottom) /\ NumLess(top, clip[4]))
 ShapeFound(s, this, a, isWhole) ==
   LET got == ShapeGot(s, this)

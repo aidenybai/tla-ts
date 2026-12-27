@@ -12,7 +12,7 @@ WebSelect(s, this, range, isBackward, isDirected) ==
       old == WebPage(s).selected
       Points(r) == <<O(s, r).slots.start, O(s, r).slots.end>>
       isSame == old = range \/ (old # Null /\ range # Null /\ Points(old) = Points(range))
-  IN Ok(IF isSame THEN s1 ELSE WebNoteSelection(s1), Undefined)
+  IN Ok(IF isSame THEN s1 ELSE SkipStale(WebNoteSelection(s1)), Undefined)
 WebSelectPoints(s, this, start, end, isBackward, isDirected) ==
   LET made == WebNewRange(s, start, end) IN WebSelect(made.s, this, Val(made), isBackward, isDirected)
 WebIsInPage(s, node) == WebRootHost(s, node) = WebPage(s).document

@@ -80,7 +80,7 @@ ViewResizing(s, page, depth) ==
   LET observers == SelectSeq(WebState(s).resizers, LAMBDA one : WebHomeOf(s, one) = page /\ O(s, one).slots.targets # <<>>)
       views == ViewsOf(s, WebUnique(ConcatMap(observers, LAMBDA one : LET targets == O(s, one).slots.targets IN [i \in DOMAIN targets |-> O(s, targets[i].node).slots.doc] \o <<>>), 1, <<>>))
       Look(target) == LET sizes == ViewSizes(ViewIn(views, s, target.node), target.node) IN [node |-> target.node, sizes |-> sizes, size |-> ViewSizeFor(sizes, target.box), last |-> target.last, deep |-> ViewDepth(s, target.node)]
-      Gather(one) == LET targets == O(s, one).slots.targets IN [one |-> one, changes |-> SelectSeq([i \in DOMAIN targets |-> Look(targets[i])] \o <<>>, LAMBDA look : look.size # look.last)]
+      Gather(one) == LET targets == O(s, one).slots.targets IN [one |-> one, changes |-> SelectSeq([i \in DOMAIN targets |-> Look(targets[i])] \o <<>>, LAMBDA look : look.size # look.last /\ SkipAt(ViewIn(views, s, look.node), look.node) = "none")]
       gathered == [i \in DOMAIN observers |-> Gather(observers[i])] \o <<>>
       isLeft == \E i \in DOMAIN gathered : gathered[i].changes # <<>>
       active == SelectSeq([i \in DOMAIN gathered |-> [gathered[i] EXCEPT !.changes = SelectSeq(@, LAMBDA look : look.deep > depth)]] \o <<>>, LAMBDA one : one.changes # <<>>)
@@ -188,7 +188,7 @@ ViewClimb(views, s, acc, doc, rootDoc, margin) ==
       mapped == ViewMapped(step, seen.rect)
       inMargin == IF margin = Absent THEN Absent ELSE IF NavIsNear(s, acc.page, WebPageOf(s, O(s, container).slots.doc)) THEN margin ELSE Absent
       moved == [seen EXCEPT !.rect = mapped, !.m = MatrixTimes(step, @), !.isIn = @ /\ (turn = Absent \/ ViewIsThin(seen.rect) \/ ~ViewIsThin(mapped))]
-  IN IF doc = rootDoc THEN acc ELSE IF container = Null THEN [acc EXCEPT !.isIn = FALSE] ELSE IF outer.own = <<>> THEN [acc EXCEPT !.isIn = FALSE]
+  IN IF doc = rootDoc THEN acc ELSE IF container = Null THEN [acc EXCEPT !.isIn = FALSE] ELSE IF outer.own = <<>> \/ SkipAt(outer, container) # "none" THEN [acc EXCEPT !.isIn = FALSE]
      ELSE ViewClimb(views, s, ViewMasked(outer, ViewClipped(outer, moved, box.clip, Null, inMargin), container, Null), O(s, container).slots.doc, rootDoc, inMargin)
 ViewIsHeldBy(s, got, node, root) == LET holder == ViewHolder(s, got, node) IN IF holder = Null THEN FALSE ELSE holder = root \/ ViewIsHeldBy(s, got, holder, root)
 \* What an observer finds of a target: [box, rect, isIn, bounds], whose bounds are Null for a target of another origin. An observer is [root, home, rootMargin, scrollMargin].
@@ -217,7 +217,7 @@ ViewFound(views, s, observer, node) ==
       climbed == IF isBox THEN clipped ELSE ViewClimb(views, s, clipped, got.doc, rootDoc, margin)
       crossed == ViewCross(climbed, bounds)
       back == IF got.doc = rootDoc THEN crossed.rect ELSE ViewMapped(MatrixInverse(crossed.m), crossed.rect)
-      isIn == got.own # <<>> /\ isAbove /\ (IF got.own # <<>> /\ isAbove THEN crossed.isIn ELSE FALSE)
+      isIn == got.own # <<>> /\ isAbove /\ (IF got.own # <<>> /\ isAbove THEN crossed.isIn /\ SkipAt(got, node) = "none" ELSE FALSE)
       told == IF isNear THEN bounds ELSE Null
       isAsked == got.own # <<>> /\ (isBox => got.doc = rootDoc)
   IN IF ~isAsked THEN [box |-> none, rect |-> none, isIn |-> FALSE, bounds |-> IF told = Null THEN Null ELSE none] ELSE [box |-> box, rect |-> IF isIn THEN back ELSE none, isIn |-> isIn, bounds |-> told]

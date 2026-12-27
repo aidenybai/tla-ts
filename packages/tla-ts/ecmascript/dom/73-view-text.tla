@@ -89,8 +89,8 @@ TextWalk(s, cx, acc, node) ==
       isBlank == \A i \in DOMAIN units : LayoutIsSpace(units[i])
       isBarred == IF acc.range = Absent THEN FALSE ELSE WebIsInert(s, node) \/ UserIsUnselectable(s, cx, node)
       isHidden == v[N("visibility")] # N("visible")
-      IsFolded(kid) == WebIsHtml(s, node, {N("details")}) /\ ~WebHasAttr(s, node, N("open")) /\ kid # WebHtmlFrom(s, WebLink(s, node, "first"), {N("summary")})
-      Inside(state) == WebFold(LAMBDA inner, kid : TextWalk(s, cx, inner, kid), state, SelectSeq(TextKids(s, node), LAMBDA kid : ~IsFolded(kid)))
+      IsSkipped(kid) == SkipAt([s |-> s, cx |-> cx], kid) # "none"
+      Inside(state) == WebFold(LAMBDA inner, kid : TextWalk(s, cx, inner, kid), state, SelectSeq(TextKids(s, node), LAMBDA kid : ~IsSkipped(kid)))
       options == WebIsHtml(s, node, {N("option"), N("optgroup")})
       count == IF WebIsHtml(s, node, {N("p")}) THEN 2 ELSE 1
       Next(state) == IF (IF display = N("table-cell") THEN TextHasCell(s, cx, WebLink(s, node, "next")) ELSE TextHasNext(s, cx, node, display, TextHolder(s, cx, node, display))) THEN TextBreak(state, IF display = N("table-row") THEN <<10>> ELSE <<9>>) ELSE [state EXCEPT !.isHeld = FALSE, !.isStart = TRUE]
@@ -129,4 +129,4 @@ TextRendered(s, element) ==
   LET ready == TextReady(s, O(s, element).slots.doc)
       isShown == LayoutTarget(element) \in DOMAIN ready.cx.known /\ (IF LayoutTarget(element) \in DOMAIN ready.cx.known THEN ready.cx.known[LayoutTarget(element)].used[N("display")] \notin {N("none")} ELSE FALSE)
       walked == WebFold(LAMBDA acc, kid : TextWalk(ready.s, ready.cx, acc, kid), TextStart(Absent, ready.frags), TextKids(s, element))
-  IN IF isShown /\ TextIsReplaced(s, element) THEN Ok(ready.s, EmptyStr) ELSE IF isShown THEN Ok(ready.s, Str(TextJoined(walked.items))) ELSE Node_get_textContent(s, element)
+  IN IF isShown /\ (TextIsReplaced(s, element) \/ SkipAt([s |-> ready.s, cx |-> ready.cx], element) # "none") THEN Ok(ready.s, EmptyStr) ELSE IF isShown THEN Ok(ready.s, Str(TextJoined(walked.items))) ELSE Node_get_textContent(s, element)

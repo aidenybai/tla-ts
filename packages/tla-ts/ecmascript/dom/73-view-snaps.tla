@@ -155,8 +155,8 @@ SnapIsBefore(s, one, other) ==
       least == IntegerMin(Len(ups), Len(others))
       apart == {i \in 1..least : ups[i] # others[i]}
       at == CHOOSE i \in apart : \A k \in apart : i <= k
-      kids == LayoutKids(s, ups[at - 1])
-      Rank(node) == IF node.type # "pseudo" THEN WebFirstOf(kids, {node}, 1) ELSE IF node.name = N("::after") THEN Len(kids) + 2 ELSE 0
+      kids == LayoutKids(s, LayoutElement(ups[at - 1]))
+      Rank(node) == IF node.type # "pseudo" THEN WebFirstOf(kids, {node}, 1) ELSE IF node.name = N("::after") THEN Len(kids) + 2 ELSE IF node.name = DetailsContent THEN Len(kids) + 1 ELSE 0
   IN IF apart = {} THEN Len(ups) < Len(others) ELSE IF at = 1 THEN FALSE ELSE Rank(ups[at]) < Rank(others[at])
 \* The box that a container is snapped to on each axis, of those that it's aligned with (§6.2.1), as <<x, y>> with Null for none.
 SnapTargets(s, doc, lists) ==

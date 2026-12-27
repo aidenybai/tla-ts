@@ -249,19 +249,12 @@ ViewIsListed(got, node) ==
 Element_checkVisibility(s, this, a) ==
   LET got == ViewOf(s, this)
       Asks(name) == WebHasOption(a[1], name) /\ a[1][name] = True
-      Contents(node) == CssComputed(got.s, got.cx, [node |-> node, pseudo |-> <<>>], N("content-visibility"))
       IsOn(node, Test(_)) == SelectSeq(LayoutUps(got.s, node), Test) # <<>>
-      ups == LayoutUps(got.s, this)
-      IsFolded(i) == WebIsHtml(got.s, ups[i], {N("details")}) /\ ~WebHasAttr(got.s, ups[i], N("open")) /\ i > 1
-                     /\ (IF i > 1 THEN ups[i - 1] # WebHtmlFrom(got.s, WebLink(got.s, ups[i], "first"), {N("summary")}) ELSE FALSE)
-      isShown == (got.own # <<>> \/ (got.cx # Absent /\ (IF got.cx = Absent THEN FALSE ELSE ViewIsListed(got, this)))) /\ ~IsOn(WebFlatParent(got.s, this), LAMBDA at : Contents(at) = N("hidden")) /\ ~\E i \in DOMAIN ups : IsFolded(i)
+      isShown == (got.own # <<>> \/ (got.cx # Absent /\ (IF got.cx = Absent THEN FALSE ELSE ViewIsListed(got, this)))) /\ SkipAt(got, this) # "hidden"
       isClear == (Asks("opacityProperty") \/ Asks("checkOpacity")) /\ IsOn(this, LAMBDA at : NumIsZero(CssClamp(MatrixFactor(CssTokensOf(LayoutValues(got, at)[N("opacity")])[1]), 0, 1)))
       isInvisible == (Asks("visibilityProperty") \/ Asks("checkVisibilityCSS")) /\ LayoutValues(got, this)[N("visibility")] # N("visible")
-      isSkipped == Asks("contentVisibilityAuto") /\ IsOn(WebFlatParent(got.s, this), LAMBDA at : Contents(at) = N("auto") /\ ViewIsFar(got, at))
+      isSkipped == Asks("contentVisibilityAuto") /\ SkipAt(got, this) # "none"
   IN Ok(got.s, Bool(IF ~isShown THEN FALSE ELSE ~isClear /\ ~isInvisible /\ ~isSkipped))
-\* Whether an element is out of the viewport.
-ViewIsFar(got, node) ==
-  LET box == ViewPlain(SelectSeq(got.frags, LAMBDA one : one.node = node)) IN box.x >= got.view[1] \/ box.y >= got.view[2] \/ box.x + box.w <= 0 \/ box.y + box.h <= 0
 
 \* The visual viewport (§11), which the host never zooms or pans on its own.
 Window_get_visualViewport(s, this) == IF WebIsActive(s, WebPage(s).document) THEN WebSame(s, WebPage(s).document, "visualViewport", "VisualViewport", [doc |-> WebPage(s).document]) ELSE Ok(s, Null)

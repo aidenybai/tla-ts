@@ -656,7 +656,7 @@ MotionFrame(given) ==
   LET s == TimelineSampled(given, FALSE)
       moving == WebState(s).moving
       s1 == WebFold(MotionReady, s, moving)
-      s2 == WebFold(LAMBDA t, anim : MotionUpdated(t, anim, FALSE, FALSE), s1, WebState(s1).moving)
+      s2 == WebFold(LAMBDA t, anim : IF SkipRests(t, anim) THEN t ELSE MotionUpdated(t, anim, FALSE, FALSE), s1, WebState(s1).moving)
       s3 == WebCheckpoint(MotionReplaced(MotionPhased(s2)))
       events == WebState(s3).motionEvents
   IN IF moving = <<>> /\ WebState(s).motionEvents = <<>> THEN s ELSE WebFold(MotionSend, SetWebState(s3, [motionEvents |-> <<>>]), MotionEventsSorted(s3, events))

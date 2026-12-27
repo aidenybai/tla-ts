@@ -713,6 +713,13 @@ details > summary:first-of-type {
   counter-increment: list-item 0;
   list-style: disclosure-closed inside;
 }
+details::details-content {
+  display: block;
+  content-visibility: hidden;
+}
+details[open]::details-content {
+  content-visibility: visible;
+}
 details[open] > summary:first-of-type {
   list-style-type: disclosure-open;
 }

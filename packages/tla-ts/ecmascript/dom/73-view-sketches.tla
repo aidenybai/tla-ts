@@ -60,8 +60,9 @@ SketchFrag(got, at) ==
       Sides(kind, end) == SketchList([i \in 1..4 |-> QuoteJSONString(Value(kind \o LayoutSides[i] \o end))] \o <<>>)
       name == O(s, element).slots.local
       source == IF name = N("img") THEN ImageOf(s, element).current.url ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
-      isPicture == name \in {N("img"), N("canvas")} /\ node.type # "pseudo"
-      drawn == CASE node.type = "pseudo" -> <<>> [] isShape -> IF name \in SketchShapes \cup {N("svg"), <<103>>} /\ (Value(N("stroke")) = N("none") \/ name \notin SketchShapes) THEN <<>> ELSE name \o <<58>> \o Value(N("fill")) \o Value(N("stroke"))
+      isBare == SkipOf(LayoutValues(got, node), N("-skips")) \in {"hidden", "auto"}
+      isPicture == name \in {N("img"), N("canvas")} /\ node.type # "pseudo" /\ ~isBare
+      drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchShapes \cup {N("svg"), <<103>>} /\ (Value(N("stroke")) = N("none") \/ name \notin SketchShapes) THEN <<>> ELSE name \o <<58>> \o Value(N("fill")) \o Value(N("stroke"))
                  [] name \in SketchKinds /\ ~isPicture -> name \o <<58>> \o source [] OTHER -> <<>>
       Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
       picture == IF isShape \/ isText \/ ~isPicture THEN N("null") ELSE Texts(<<<<N("source"), IF name = N("img") THEN source ELSE CanvasUrl(s, element)>>, <<N("fit"), Value(N("object-fit"))>>, <<N("position"), Value(N("object-position"))>>>>)
@@ -90,4 +91,4 @@ SketchFrag(got, at) ==
      ELSE <<<<123>> \o JoinUnits([i \in DOMAIN (common \o told) |-> <<34>> \o (common \o told)[i][1] \o <<34, 58>> \o (common \o told)[i][2]] \o <<>>, <<44>>) \o <<125>>>>
 SketchOf(s, id) ==
   LET got == ViewOf(s, WebPageAt(s, id).document)
-  IN Ok(got.s, Str(SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : SketchFrag(got, at)))))
+  IN Ok(got.s, Str(SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : IF SkipAt(got, got.frags[at].node) = "none" THEN SketchFrag(got, at) ELSE <<>>))))

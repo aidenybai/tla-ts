@@ -46,6 +46,9 @@ CssEachLonghand(name, value) == LET style == WebStyles[name] IN IF style.longhan
 CssTokensOf(units) == CssTokens(CssPrepared(units), 1, 0, <<>>).v
 CssInitially(name) == LET style == WebStyles[name] IN IF style.longhands = <<>> THEN <<[name |-> name, value |-> CssInitialOf(name)]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> CssInitialOf(style.longhands[i])]]
 CssInitialOf(name) == WebLower(WebStyles[name].initial)
+\* The sizes of contain-intrinsic-size, each of which may start with auto.
+CssSizesIn(ts) ==
+  IF ts = <<>> THEN <<>> ELSE LET size == IF Len(ts) > 1 /\ ts[1].t = "ident" THEN IF WebLower(ts[1].v) = N("auto") THEN 2 ELSE 1 ELSE 1 IN <<SubSeq(ts, 1, size)>> \o CssSizesIn(SubSeq(ts, size + 1, Len(ts)))
 WebStyleValue(name, tokens) ==
   LET style == WebStyles[name]
       isSubstituted == CssHasSubstitution(tokens)
@@ -56,7 +59,8 @@ WebStyleValue(name, tokens) ==
       from == [name |-> name, value |-> text]
       parts == IF style.syntax = Absent THEN IF Len(ts) = 1 THEN <<CssRawPart(ts[1])>> ELSE Absent ELSE CssGivenParts(name, ts)
       sides == Len(style.subs)
-      box == [i \in 1..sides |-> WebStyleValue(style.subs[i], <<ts[CASE i <= Len(ts) -> i [] i = 4 /\ Len(ts) > 1 -> 2 [] i = 4 -> 1 [] OTHER -> 1]>>)]
+      sized == IF name = N("contain-intrinsic-size") THEN CssSizesIn(ts) ELSE [i \in DOMAIN ts |-> <<ts[i]>>]
+      box == [i \in 1..sides |-> WebStyleValue(style.subs[i], sized[CASE i <= Len(sized) -> i [] i = 4 /\ Len(sized) > 1 -> 2 [] i = 4 -> 1 [] OTHER -> 1])]
       found == CssShorthand(name, ts)
       resets == ConcatMap(style.resets, CssInitially)
   IN CASE ts = <<>> -> Absent
@@ -64,7 +68,7 @@ WebStyleValue(name, tokens) ==
        [] isSubstituted /\ ~CssAreWellVars(ts) -> Absent
        [] isSubstituted -> IF style.longhands = <<>> THEN <<[name |-> name, value |-> text]>> ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> <<>>, from |-> from]] \o ConcatMap(style.resets, LAMBDA reset : LET each == CssInitially(reset) IN [i \in DOMAIN each |-> [name |-> each[i].name, value |-> <<>>, from |-> from]])
        [] sides = 0 -> IF parts = Absent THEN Absent ELSE <<[name |-> name, value |-> CssText(CssShortest(name, parts))] @@ (IF CssIsRounded(parts) THEN [exact |-> text] ELSE <<>>) @@ (IF name \in CssShortened THEN [typed |-> text] ELSE <<>>)>>
-       [] style.isBox \/ name = N("inset") -> IF Len(ts) > sides \/ \E i \in 1..sides : (box[i] = Absent \/ (Len(ts) > 1 /\ CssIsWide(ts[1]))) THEN Absent ELSE ConcatMap(box, LAMBDA one : one)
+       [] style.isBox \/ name = N("inset") -> IF Len(sized) > sides \/ \E i \in 1..sides : (box[i] = Absent \/ (Len(ts) > 1 /\ CssIsWide(ts[1]))) THEN Absent ELSE ConcatMap(box, LAMBDA one : one)
        [] name = N("font") /\ Len(ts) = 1 /\ ts[1].t = "ident" ->
             IF WebLower(ts[1].v) \notin {N("caption"), N("icon"), N("menu"), N("message-box"), N("small-caption"), N("status-bar")} THEN Absent
             ELSE [i \in DOMAIN style.longhands |-> [name |-> style.longhands[i], value |-> <<>>, from |-> [name |-> name, value |-> WebLower(ts[1].v)]]]
