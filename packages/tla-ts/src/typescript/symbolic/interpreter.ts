@@ -38,6 +38,8 @@ import {
 
 const Kind = ts.SyntaxKind;
 
+const IMPORT_META: readonly string[] = ["dirname", "filename", "main", "resolve", "url"];
+
 type Completion =
   | { kind: "return"; value: JsValue }
   | { kind: "break" | "continue"; label: string | undefined };
@@ -1134,6 +1136,14 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         const key = readKey(node, scope);
         if (key instanceof PrivateName) throw heap.refuse(node.getText());
         return { value: heap.get(parent, key, receiver), receiver };
+      }
+      if (
+        ts.isMetaProperty(node.expression) &&
+        node.expression.keywordToken === Kind.ImportKeyword &&
+        ts.isPropertyAccessExpression(node) &&
+        !IMPORT_META.includes(node.name.text)
+      ) {
+        return { value: undefined, receiver: undefined };
       }
       const object = evaluateLink(node.expression, scope);
       if (object === undefined) return undefined;

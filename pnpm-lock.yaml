@@ -47,6 +47,12 @@ importers:
       '@types/qs':
         specifier: 6.15.1
         version: 6.15.1
+      '@types/react':
+        specifier: 19.3.3
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.3)
       '@types/semver':
         specifier: 7.8.0
         version: 7.8.0
@@ -89,6 +95,12 @@ importers:
       qs:
         specifier: 6.17.2
         version: 6.17.2
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
       semver:
         specifier: 7.8.6
         version: 7.8.6
@@ -98,6 +110,9 @@ importers:
       typescript:
         specifier: ^7.1.2
         version: 7.1.2
+      use-sync-external-store:
+        specifier: 1.7.0
+        version: 1.7.0(react@19.3.1)
       uuid:
         specifier: 14.0.3
         version: 14.0.3
@@ -4468,6 +4483,10 @@ snapshots:
   '@types/react-dom@19.3.0(@types/react@19.3.0)':
     dependencies:
       '@types/react': 19.3.0
+
+  '@types/react-dom@19.3.0(@types/react@19.3.3)':
+    dependencies:
+      '@types/react': 19.3.3
 
   '@types/react@19.3.0':
     dependencies:

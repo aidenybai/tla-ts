@@ -465,6 +465,15 @@ export const createHeap = (
   const readHost = (host: object, key: Key): Property | undefined => {
     const descriptor = Object.getOwnPropertyDescriptor(host, key);
     if (descriptor === undefined) return undefined;
+    if (descriptor.get !== undefined && host !== globalThis) {
+      return {
+        kind: "accessor",
+        get: getHosted(descriptor.get, String(key)),
+        set: descriptor.set === undefined ? undefined : getHosted(descriptor.set, String(key)),
+        isEnumerable: descriptor.enumerable === true,
+        isConfigurable: descriptor.configurable === true,
+      };
+    }
     const value: unknown = host === globalThis ? Reflect.get(host, key) : descriptor.value;
     const isObject = typeof value === "function" || (typeof value === "object" && value !== null);
     const isConstant =
@@ -737,6 +746,19 @@ export const createHeap = (
     return value;
   };
 
+  const seal = (value: JsValue) => {
+    if (!(value instanceof JsObject) || isLocked(value)) return value;
+    if (value.proxy !== undefined || isSharable(value)) {
+      throw refuse("Object.seal of a proxy or of an object of the state");
+    }
+    value.isExtensible = false;
+    for (const [key, property] of value.properties) {
+      if (key instanceof PrivateName) continue;
+      value.properties.set(key, { ...property, isConfigurable: false });
+    }
+    return value;
+  };
+
   const isNegativeZero = (value: JsValue) =>
     value instanceof Symbolic
       ? decide(getUnknown(`${value.value.text} is -0`, "isNegativeZero"))
@@ -914,6 +936,7 @@ export const createHeap = (
     isLocked,
     isFrozen,
     freeze,
+    seal,
     isNegativeZero,
     equals,
     test,
