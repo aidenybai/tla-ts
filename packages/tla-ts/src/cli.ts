@@ -49,6 +49,7 @@ const startWorker = (argv: string[], workerData: object) => {
     argv,
     env: threads.SHARE_ENV,
     workerData: {
+      isOwnThread: true,
       mainGlobals: Object.getOwnPropertyNames(globalThis),
       mainProcessKeys: listProcessKeys(),
       ...workerData,

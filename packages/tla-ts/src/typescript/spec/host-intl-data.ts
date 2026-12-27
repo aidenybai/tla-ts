@@ -1,3 +1,4 @@
+import { HOST_BUILTINS } from "./host-builtins";
 import { getUnitsOf, joinInHalves } from "./units";
 import type { HostRealm } from "./realm";
 import { CALENDAR_TABLES } from "../calendars";
@@ -210,7 +211,7 @@ export const getHostTimeZones = (
   }
   if (hasSupportedValuesOf && realm.getLocale !== undefined) {
     const supported = (cachedSupportedTimeZones ??= (
-      realm.intl?.getSupportedValues("timeZone") ?? Intl.supportedValuesOf("timeZone")
+      realm.intl?.getSupportedValues("timeZone") ?? HOST_BUILTINS.Intl.supportedValuesOf("timeZone")
     ).map((zone) => zone.toLowerCase()));
     for (let i = 0; i < supported.length; i++) {
       const zone = supported[i];

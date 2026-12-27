@@ -59,6 +59,7 @@ const SOURCE_IDS = [
   ...STREAM_SOURCE_IDS,
   ...CRYPTO_SOURCE_IDS,
   "zlib",
+  "timers/promises",
 ] as const;
 
 const EXPORTING_IDS = [
@@ -86,6 +87,8 @@ const EXPORTING_IDS = [
   "stream",
   "stream/promises",
   "crypto",
+  "timers",
+  "timers/promises",
 ] as const;
 
 export type NodeSourceId = (typeof SOURCE_IDS)[number];
@@ -97,6 +100,8 @@ export interface NodeExport {
     | "global"
     | "self"
     | "submodule"
+    | "alias"
+    | "parent"
     | "class"
     | "function"
     | "array"
@@ -104,7 +109,16 @@ export interface NodeExport {
     | "value"
     | "other";
   isFunction: boolean;
+  /** Whether instanceof walks the prototypes of what it tests, as for a function without its own test. */
+  isWalked: boolean;
+  /** The first key of the module that holds the same value. */
+  firstKey: string;
   value: string;
+}
+
+export interface HttpResponseMethods {
+  names: string[];
+  aliases: [string, string][];
 }
 
 export interface NodeCrypto {
@@ -119,6 +133,7 @@ export interface NodeLibrary {
   globals: string;
   crypto: NodeCrypto;
   zlibConstants: Record<string, number>;
+  httpResponseMethods: HttpResponseMethods;
 }
 
 const isClass = (value: unknown) =>
@@ -135,11 +150,42 @@ const getValueCode = (value: unknown) =>
         : String(value)
       : undefined;
 
+const getFirstKeys = (entries: readonly (readonly [string, unknown])[]) =>
+  new Map(entries.toReversed().map((entry) => [entry[1], entry[0]]));
+
+const isReference = (value: unknown) =>
+  typeof value === "function" || (typeof value === "object" && value !== null);
+
+const readHttpResponseMethods = (): HttpResponseMethods => {
+  const http = process.getBuiltinModule("node:http");
+  const methods = Object.entries({
+    ...Object.getOwnPropertyDescriptors(http.OutgoingMessage.prototype),
+    ...Object.getOwnPropertyDescriptors(http.ServerResponse.prototype),
+  }).flatMap((entry): [string, unknown][] =>
+    entry[0] !== "constructor" && typeof entry[1].value === "function"
+      ? [[entry[0], entry[1].value]]
+      : [],
+  );
+  const firstKeys = getFirstKeys(methods);
+  return {
+    names: [...firstKeys.values()].toReversed(),
+    aliases: methods.flatMap((method): [string, string][] => {
+      const first = firstKeys.get(method[1]) ?? method[0];
+      return first === method[0] ? [] : [[method[0], first]];
+    }),
+  };
+};
+
 const readExports = (id: NodeModuleId): NodeExport[] => {
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
+  const firstKeys = getFirstKeys(Object.entries(host));
+  const parent = id.split("/")[0];
+  const parentModule: unknown =
+    parent === id ? undefined : process.getBuiltinModule(`node:${parent}`);
   return Object.keys(host).map((key) => {
     const value: unknown = Reflect.get(host, key);
     const code = getValueCode(value);
+    const firstKey = (isReference(value) ? firstKeys.get(value) : undefined) ?? key;
     return {
       key,
       kind:
@@ -149,18 +195,28 @@ const readExports = (id: NodeModuleId): NodeExport[] => {
             ? "self"
             : value !== undefined && process.getBuiltinModule(`node:${id}/${key}`) === value
               ? "submodule"
-              : isClass(value)
-                ? "class"
-                : typeof value === "function"
-                  ? "function"
-                  : typeof value === "object" && value !== null
-                    ? Array.isArray(value)
-                      ? "array"
-                      : "object"
-                    : code === undefined
-                      ? "other"
-                      : "value",
+              : firstKey !== key
+                ? "alias"
+                : isReference(value) &&
+                    parentModule !== undefined &&
+                    Reflect.get(Object(parentModule), key) === value
+                  ? "parent"
+                  : isClass(value)
+                    ? "class"
+                    : typeof value === "function"
+                      ? "function"
+                      : isReference(value)
+                        ? Array.isArray(value)
+                          ? "array"
+                          : "object"
+                        : code === undefined
+                          ? "other"
+                          : "value",
       isFunction: typeof value === "function",
+      isWalked:
+        typeof value === "function" &&
+        Reflect.get(value, Symbol.hasInstance) === Function.prototype[Symbol.hasInstance],
+      firstKey,
       value: code ?? "undefined",
     };
   });
@@ -286,6 +342,7 @@ const readLibrary = (throwSites: ThrowSites) => ({
   globals: readGlobals(),
   crypto: readCrypto(),
   zlibConstants: readZlibConstants(),
+  httpResponseMethods: readHttpResponseMethods(),
 });
 
 // Bun has none of the files of Node's library, and its modules export other names, so the build records Node's.
@@ -355,6 +412,9 @@ export const getNodeCrypto = (system: ProgramSystem) => getRecorded(system)?.cry
 
 export const getZlibConstants = (system: ProgramSystem) =>
   getRecorded(system)?.zlibConstants ?? readZlibConstants();
+
+export const getHttpResponseMethods = (system: ProgramSystem) =>
+  getRecorded(system)?.httpResponseMethods ?? readHttpResponseMethods();
 
 export const getThrowSites = (system: ProgramSystem) => getRecorded(system)?.throwSites;
 
