@@ -4005,6 +4005,23 @@ export const double = (value: 1 | 2): number => value * 2;
       expect(result.status).toBe(10);
     });
 
+    it.each([
+      ["a listed box", 'typeof item.value === "string"', '{ value: "a", read: () => "a" }'],
+      ["a factory's box", "item.value === 99", "api.boxNumber()"],
+      ["a listed tray", "item.value === true", "{ value: true, read: () => true }"],
+      ["a factory's tray", "item.value === false", "api.trayFalse()"],
+    ])(
+      "finds the fault with %s where the fields of both types hold different kinds of values",
+      (_value, test, argument) => {
+        const result = check(
+          `export interface Box<out A> {\n  readonly value: A;\n  read(): A;\n}\nexport interface Tray<out A> {\n  readonly value: A;\n  read(): A;\n}\nexport const boxNumber = (): Box<number> => ({ value: 99, read: () => 99 });\nexport const trayFalse = (): Tray<false> => ({ value: false, read: () => false });\nexport const decode = <A extends string | number, B extends boolean>(item: Box<A> | Tray<B>) =>\n  (${test} ? undefined : item)!.value;\n`,
+          `api.decode(${argument})`,
+        );
+        expect(result.stdout).toContain(`"decode throws: ${fault}"`);
+        expect(result.status).toBe(10);
+      },
+    );
+
     it("leaves unused values out of the notes with a box that it reaches twice", () => {
       const result = check(
         'export interface Box<T extends "empty" | "full"> extends Iterable<number> {\n  readonly value: T;\n  readonly sizes: readonly number[];\n}\nexport interface Crate<T extends "empty" | "full"> {\n  readonly box: Box<T>;\n}\nexport const boxEmpty = (): Box<"empty"> => ({\n  value: "empty",\n  sizes: [],\n  *[Symbol.iterator]() {},\n});\nexport const decode = <T extends "empty" | "full">(left: Crate<T>, right: Crate<T>) =>\n  (left.box.value === "empty" ? right.box : undefined)!.value;\n',

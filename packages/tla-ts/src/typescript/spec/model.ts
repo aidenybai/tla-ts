@@ -1045,6 +1045,21 @@ const getConstructed = (domain: Expression) => {
     : undefined;
 };
 
+const getTagPath = (domain: Expression) => {
+  const field =
+    domain.kind === "SetMap" &&
+    domain.expression.kind === "Record" &&
+    domain.expression.fields.length === 1
+      ? domain.expression.fields[0]
+      : undefined;
+  if (field?.name === "number" || field?.name === "string") return field.name;
+  return field?.name === "listed" &&
+    field.value.kind === "Record" &&
+    field.value.fields.length === 1
+    ? `listed.${field.value.fields[0].name}`
+    : undefined;
+};
+
 const holdsFunction = (node: unknown): boolean =>
   typeof node === "object" &&
   node !== null &&
@@ -1905,12 +1920,12 @@ const planModel = (
     if (domain.kind === "Identifier" && domain.name === "BOOLEAN") return plain("Bool(x)");
     if (domain.kind === "Apply" && domain.operator === "..") return plain("IntV(x)");
     if (isTagged(domain, "bigint")) return plain("BigInt(BigIntFromInt(x.bigint))");
-    const kind = ["number", "string"].find((candidate) => isTagged(domain, candidate));
-    if (kind !== undefined && domain.kind === "SetMap") {
+    const tagPath = getTagPath(domain);
+    if (tagPath !== undefined && domain.kind === "SetMap") {
       const inner = getConverter(domain.bounds[0].set);
       return lowerAs(
-        define("Convert", (name) => `${name}(s, x) == ${inner.name}(s, x.${kind})`),
-        inner.lowered === undefined ? undefined : `${inner.lowered}(x.${kind})`,
+        define("Convert", (name) => `${name}(s, x) == ${inner.name}(s, x.${tagPath})`),
+        inner.lowered === undefined ? undefined : `${inner.lowered}(x.${tagPath})`,
       );
     }
     if (isTagged(domain, "unknown")) {
