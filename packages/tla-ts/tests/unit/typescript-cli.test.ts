@@ -4439,6 +4439,21 @@ ${last}
     );
   });
 
+  it("checks a class with hundreds of starting objects within a small heap, as they share it", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "doc.ts"),
+      "export class Doc {\n  closed: Record<string, unknown>;\n  indent = 0;\n  constructor(closed: Record<string, unknown> = {}) {\n    this.closed = closed;\n  }\n  indented() {\n    this.indent += 1;\n    this.indent -= 1;\n  }\n}\n",
+    );
+    const result = spawnSync(
+      process.execPath,
+      ["--max-old-space-size=165", DIST_CLI, "-workers", "1", "doc.ts"],
+      { cwd: directory, encoding: "utf8" },
+    );
+    expect(getExit(result)).toEqual([0, ""]);
+    expect(result.stdout).toContain("1026 states generated, 513 distinct states found");
+  });
+
   describe("stops only the export whose check runs out of the heap that Node gives it", () => {
     const getModule = (isExported: boolean) =>
       `${isExported ? "export " : ""}const diverge = (isLooped: boolean): number => {\n  const out: unknown[] = [];\n  while (isLooped) out.push(out.slice());\n  return out.length;\n};\n\nexport const thrower = (isThrown: boolean): number => {\n  if (isThrown) throw new RangeError("thrown");\n  return 1;\n};\n`;
