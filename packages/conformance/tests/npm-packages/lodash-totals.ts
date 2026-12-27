@@ -91,7 +91,8 @@ export const isOrderRight = () => {
   const falling = orderBy(listRows(), ["held", "name"], ["desc", "asc"]);
   return (
     rising[0].held <= rising[1].held &&
-    falling[0].held >= falling[1].held &&
+    falling[0].held === rising[1].held &&
+    falling[1].held === rising[0].held &&
     (scores.ada !== scores.bob || (rising[0].name === "ada" && falling[0].name === "ada"))
   );
 };

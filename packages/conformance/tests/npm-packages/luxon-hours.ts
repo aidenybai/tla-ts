@@ -19,7 +19,8 @@ const normalize = () => Duration.fromObject({ hours: 0, minutes: spent }).normal
 
 export const isNormal = () => {
   const normal = normalize();
-  return normal.minutes >= 0 && normal.minutes < 60 && normal.hours * 60 + normal.minutes === spent;
+  const hours = Math.floor(spent / 60);
+  return normal.hours === hours && normal.minutes === spent - hours * 60;
 };
 
 export const isShifted = () => {
