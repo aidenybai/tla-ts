@@ -33,6 +33,7 @@ import {
   type CoverageKind,
 } from "./coverage";
 import {
+  getDefinitionLevel,
   getReadVariables,
   isExpressionImpure,
   isImpureDefinition,
@@ -430,6 +431,26 @@ export interface StartupCacheSession {
   readonly save: (initialStates?: readonly Value[][]) => void;
 }
 
+// SANY levels the source definitions, not what a configuration replaces them with.
+const mayReachAction = (definition: Definition, environment: Environment) => {
+  if (
+    environment.configuredDefinitions.size > 0 ||
+    getDefinitionLevel(definition, environment) >= ACTION_LEVEL
+  ) {
+    return true;
+  }
+  for (const name of environment.constants.keys()) {
+    if (environment.definitions.has(name)) return true;
+  }
+  for (const name of environment.substitutions.keys()) {
+    const replaced = environment.definitions.get(name) ?? environment.replacedDefinitions.get(name);
+    if (replaced !== undefined && getDefinitionLevel(replaced, environment) >= ACTION_LEVEL) {
+      return true;
+    }
+  }
+  return false;
+};
+
 export const reportStartup = (
   specification: StartupSpecification,
   config: ModelConfig,
@@ -674,7 +695,7 @@ export const reportStartup = (
       onProgress?.({ kind: "constant-level-invariant", name });
       continue;
     }
-    if (loadedFromCache) continue;
+    if (loadedFromCache || !mayReachAction(definition, environment)) continue;
     const levels = environment.sanyLevels.analyzeDefinition(definition, new Map());
     if (levels.level >= ACTION_LEVEL) {
       const note =

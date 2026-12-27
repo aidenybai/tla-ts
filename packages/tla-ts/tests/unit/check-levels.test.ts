@@ -65,6 +65,34 @@ describe("level checking matches SANY", () => {
     expect((await getSectionSpec("G")).status).toBe("success");
   });
 
+  const checkReplaced = (invariant: string, constant: string) =>
+    check({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nMoved == x' > x\nStill == x >= 0\nLater(y) == y' > y\nApplied(Op(_)) == Op(x)\nKept(Op(_)) == x >= 0\nOuter == Moved\nCounted(a) == IF x' > x THEN a ELSE 0\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nInv == ${invariant}\n====`,
+      config: `INIT Init\nNEXT Next\nINVARIANT Inv\nCONSTANT ${constant}\nCHECK_DEADLOCK FALSE`,
+    });
+
+  it.each([
+    ["Moved", "Moved <- Still"],
+    ["Outer", "Moved <- Still"],
+    ["Applied(Later)", "Applied <- Kept"],
+    ["Moved /\\ x >= 0", "Moved = TRUE"],
+    ["Counted(1) + x >= 3", "Counted(1) = 3"],
+  ])("levels the source of %s under CONSTANT %s, as TLC does", async (invariant, constant) => {
+    await expect(checkReplaced(invariant, constant)).rejects.toThrow(
+      "The invariant Inv is not a state predicate (one with no primes or temporal operators).",
+    );
+  });
+
+  it.each([
+    ["Moved", "Moved = TRUE"],
+    ["x < 2 => ENABLED Next", "Moved <- Still"],
+  ])("accepts %s under CONSTANT %s, as TLC does", async (invariant, constant) => {
+    expect(await checkReplaced(invariant, constant)).toMatchObject({
+      status: "success",
+      distinctStates: 3,
+    });
+  });
+
   it("levels a tuple of half a million elements", async () => {
     const result = await checkDefinition(
       `<<${Array.from({ length: 500_000 }, () => "1").join(", ")}>>`,
