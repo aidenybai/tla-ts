@@ -258,89 +258,24 @@ const createDefaults = (): TlcArguments => ({
   communityTraceModules: [],
 });
 
-const SWITCHES = new Map<string, (parsed: TlcArguments) => void>([
-  ["-modelcheck", () => {}],
-  [
-    "-difftrace",
-    (parsed) => {
-      parsed.isDiffTrace = true;
-    },
-  ],
-  [
-    "-deadlock",
-    (parsed) => {
-      parsed.isDeadlockChecked = false;
-    },
-  ],
-  [
-    "-checkDeadlock",
-    (parsed) => {
-      parsed.isModuleDeadlockChecked = true;
-    },
-  ],
-  ["-cleanup", () => {}],
-  [
-    "-frame",
-    (parsed) => {
-      parsed.isFramePrinted = true;
-    },
-  ],
-  [
-    "-strictThrows",
-    (parsed) => {
-      parsed.isStrictThrows = true;
-    },
-  ],
-  [
-    "-checkTypes",
-    (parsed) => {
-      parsed.isTypeChecked = true;
-    },
-  ],
-  [
-    "-github",
-    (parsed) => {
-      parsed.isGithub = true;
-    },
-  ],
-  [
-    "-shared",
-    (parsed) => {
-      parsed.isShared = true;
-    },
-  ],
-  [
-    "-nowarning",
-    (parsed) => {
-      parsed.isWarningEnabled = false;
-    },
-  ],
-  ["-gzip", () => {}],
-  [
-    "-terse",
-    (parsed) => {
-      parsed.isLazyValueExpanded = false;
-    },
-  ],
-  [
-    "-continue",
-    (parsed) => {
-      parsed.isContinued = true;
-    },
-  ],
-  [
-    "-view",
-    (parsed) => {
-      parsed.isViewPrinted = true;
-    },
-  ],
-  ["-debug", () => {}],
-  [
-    "-tool",
-    (parsed) => {
-      parsed.isTool = true;
-    },
-  ],
+const SWITCHES = new Map<string, Partial<TlcArguments>>([
+  ["-modelcheck", {}],
+  ["-difftrace", { isDiffTrace: true }],
+  ["-deadlock", { isDeadlockChecked: false }],
+  ["-checkDeadlock", { isModuleDeadlockChecked: true }],
+  ["-cleanup", {}],
+  ["-frame", { isFramePrinted: true }],
+  ["-strictThrows", { isStrictThrows: true }],
+  ["-checkTypes", { isTypeChecked: true }],
+  ["-github", { isGithub: true }],
+  ["-shared", { isShared: true }],
+  ["-nowarning", { isWarningEnabled: false }],
+  ["-gzip", {}],
+  ["-terse", { isLazyValueExpanded: false }],
+  ["-continue", { isContinued: true }],
+  ["-view", { isViewPrinted: true }],
+  ["-debug", {}],
+  ["-tool", { isTool: true }],
 ]);
 
 interface ArgumentEffects {
@@ -660,9 +595,9 @@ const parseArguments = (
   const take = () => args[argumentIndex++];
   while (argumentIndex < args.length) {
     const flag = take();
-    const applySwitch = SWITCHES.get(flag);
-    if (applySwitch) {
-      applySwitch(parsed);
+    const switched = SWITCHES.get(flag);
+    if (switched) {
+      Object.assign(parsed, switched);
       continue;
     }
     const valueFlag = VALUE_FLAGS.get(flag);
