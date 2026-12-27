@@ -3945,6 +3945,30 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       expect(result.trace?.at(-1)).toEqual({ balance: "-1" });
     });
 
+    it.each([
+      ["a promise job", "Promise.resolve().then(() => { balance -= amount; });"],
+      ["a timer", "setTimeout(() => { balance -= amount; }, 0);"],
+    ])("runs %s that the action queued before it threw, as Node does", async (name, queued) => {
+      const source = getSource(
+        `${queued}\n        if (balance < amount) throw new Error("insufficient funds");`,
+      );
+      const path = join(directory, `${name.replaceAll(" ", "-")}.ts`);
+      writeFileSync(path, source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(pathToFileURL(path).href)});\ntry { m.withdraw(3); } catch {}\nawait new Promise((resolve) => setTimeout(resolve, 5));\nconsole.log(m.nonNegative());`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(node.stdout).toBe("false\n");
+      const result = await checkModel(source, "spec.ts", "canonical", undefined, undefined, false);
+      expect(result.status).toBe("invariant-violation");
+      expect(result.trace?.at(-1)).toEqual({ balance: "-1" });
+    });
+
     it("makes no step where the action throws before it writes", async () => {
       const result = await checkModel(
         getSource(
@@ -4523,6 +4547,24 @@ export const isRight = () => order === "" || (${claim});
         ]),
       ).not.toEqual(["deadlock", 6, 6]);
     });
+  });
+
+  it("decompresses Brotli in an invariant, which leaves the state as it was", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-brotli-invariant-"));
+    const source = `import { brotliDecompressSync } from "node:zlib";
+let count = 0;
+export const add = () => {
+  if (count < 2) count += 1;
+};
+export const isHello = () =>
+  brotliDecompressSync(Buffer.from("iwWAaGVsbG8sIHdvcmxkAw==", "base64")).toString() ===
+  "hello, world";
+`;
+    const path = join(directory, "spec.ts");
+    writeFileSync(path, source);
+    const result = await checkModel(source, path);
+    rmSync(directory, { recursive: true, force: true });
+    expectCounts(result).toEqual(["deadlock", 3, 3]);
   });
 
   it("describes a reference the canonical walk dropped", async () => {

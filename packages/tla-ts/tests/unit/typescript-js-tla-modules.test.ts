@@ -5028,6 +5028,73 @@ await new Promise((resolve) => stream.on("end", resolve).end("two"));
 log.push(Buffer.concat(chunks).toString("hex"), stream.bytesWritten);`,
       expected: "one one one,78dacacf4b55c8876000000000ffff010300fcff74776f271b0561,14",
     },
+    {
+      name: "Node's test-zlib-brotli-from-string",
+      imports: `import { brotliDecompress } from "node:zlib";`,
+      cases: `const { promise, resolve } = Promise.withResolvers();
+brotliDecompress(
+  Buffer.from(
+    "G/gBQBwHdky2aHV5KK9Snf05//1pPdmNw/7232fnIm1IBK1AA8RsN8OB8Nb7Lpgk3UWWUlzQXZyHQeBBbXMTQXC1j7wg3LJs9LqOGHRH2bj/a2iCTLLx8hBOyTqgoVuD1e+Qqdnf1rkUNyrWq6LtOhWgxP3QUwdhKGdZm3rJWaDDBV7+pDk1MIkrmjp4ma2xVi5MsgJScA3tP1I7mXeby6MELozrwoBQDmVTnEAicZNj4lkGqntJe2qSnGyeMmcFgraK94vCg/4iLuTw5RhKhnVY++dZ6niUBmRqIutsjf5TzwF5iAg8a9UkjF52eZ0tB2vo6v8SqVfNMkBmmhxr0NT9LkYF69aEjlYzj7IEKmEUQf1HBogRYhFIt4ymRNEgHAIzOyNEsQM=",
+    "base64",
+  ),
+  (error, text) => {
+    log.push(error, text.toString());
+    resolve();
+  },
+);
+await promise;`,
+      expected:
+        ",ΩΩLorem ipsum dolor sit amet, consectetur adipiscing elit. Morbi faucibus, purus at gravida dictum, libero arcu convallis lacus, in commodo libero metus eu nisi. Nullam commodo, neque nec porta placerat, nisi est fermentum augue, vitae gravida tellus sapien sit amet tellus. Aenean non diam orci. Proin quis elit turpis. Suspendisse non diam ipsum. Suspendisse nec ullamcorper odio. Vestibulum arcu mi, sodales non suscipit id, ultrices ut massa. Sed ac sem sit amet arcu malesuada fermentum. Nunc sed. ",
+    },
+    {
+      name: "a stream of Brotli chunks",
+      imports: `import { createBrotliDecompress } from "node:zlib";`,
+      cases: `const packed = Buffer.from("iwWAaGVsbG8sIHdvcmxkAw==", "base64");
+const stream = createBrotliDecompress();
+stream.on("data", (chunk) => log.push(chunk.toString()));
+stream.write(packed.subarray(0, 6));
+await new Promise((resolve) => stream.on("end", resolve).end(packed.subarray(6)));
+log.push(stream.bytesWritten, stream instanceof createBrotliDecompress().constructor);`,
+      expected: "hel,lo, world,16,true",
+    },
+    {
+      name: "a Brotli dictionary and the errors of Brotli",
+      imports: `import * as zlib from "node:zlib";`,
+      cases: `${SHOW}const packed = Buffer.from("iwWAaGVsbG8sIHdvcmxkAw==", "base64");
+const shared = Buffer.from("G7UA+I3UWM3M0XSb17v7FRo0CJOlBVEutFFgmYAiHF1jjB5impDHxJEks8zNXLQaSvx7pjqa+AA=", "base64");
+const dictionary = Buffer.from("Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.");
+show(() => zlib.brotliDecompressSync(shared, { dictionary }).toString().slice(120));
+show(() => zlib.brotliDecompressSync(shared));
+show(() => zlib.brotliDecompressSync(shared, { dictionary: "text" }));
+show(() => zlib.brotliDecompressSync(packed.subarray(0, 9)));
+show(() => zlib.brotliDecompressSync(Buffer.from([1, 2, 3, 4])));
+show(() => zlib.brotliDecompressSync(Buffer.concat([packed, packed])));
+show(() => zlib.brotliDecompressSync(packed, { maxOutputLength: 5 }));
+show(() => zlib.createBrotliDecompress({ params: { 10000: 0 } }));
+show(() => zlib.createBrotliDecompress({ params: { 0: 0, "00": 0 } }));
+show(() => zlib.createBrotliDecompress({ params: { 5: 1 } }));
+show(() => zlib.brotliDecompressSync(packed, { flush: zlib.constants.Z_FINISH }));`,
+      expected:
+        "ua. Duis aute irure dolor in reprehenderit in voluptate velit.,Error:ERR__ERROR_FORMAT_DICTIONARY:-12:Decompression failed,TypeError:ERR_INVALID_ARG_TYPE::The 'options.dictionary' property must be an instance of Buffer, TypedArray, DataView, or ArrayBuffer. Received type string ('text'),Error:Z_BUF_ERROR:-5:unexpected end of file,Error:Z_BUF_ERROR:-5:unexpected end of file,hello, world,RangeError:ERR_BUFFER_TOO_LARGE::Cannot create a Buffer larger than 5 bytes,RangeError:ERR_BROTLI_INVALID_PARAM::10000 is not a valid Brotli parameter,RangeError:ERR_BROTLI_INVALID_PARAM::00 is not a valid Brotli parameter,Error:ERR_ZLIB_INITIALIZATION_FAILED::Initialization failed,RangeError:ERR_OUT_OF_RANGE::The value of 'options.flush' is out of range. It must be >= 0 and <= 3. Received 4",
+    },
+    {
+      name: "Brotli streams after a getter that throws and in an option that Node reads later",
+      imports: `import { brotliDecompressSync } from "node:zlib";`,
+      cases: `${SHOW}const packed = Buffer.from("iwWAaGVsbG8sIHdvcmxkAw==", "base64");
+const throwing = {
+  get dictionary() {
+    throw new RangeError("read");
+  },
+};
+const nested = {
+  get chunkSize() {
+    return brotliDecompressSync(packed).length + 100;
+  },
+};
+show(() => brotliDecompressSync(packed, throwing));
+show(() => brotliDecompressSync(packed, nested));`,
+      expected: "RangeError:::read,hello, world",
+    },
   ];
   const getFiles = (program: (typeof PROGRAMS)[number], expected = program.expected) => ({
     "package.json": '{ "type": "module" }',
@@ -5062,6 +5129,14 @@ log.push(Buffer.concat(chunks).toString("hex"), stream.bytesWritten);`,
 
   it.each([
     ['brotliCompressSync("a")', "Node's zlib.BrotliCompress, which it doesn't model yet"],
+    ...["params", "dictionary"].map((option): [string, string] => [
+      `brotliDecompressSync(input, { get ${option}() { zlib.createBrotliDecompress(); } })`,
+      "Node's Brotli stream that another one's options create, which it doesn't model yet",
+    ]),
+    [
+      "brotliDecompressSync(input, { params: { get 1() { zlib.createBrotliDecompress(); } } })",
+      "Node's Brotli stream that another one's options create, which it doesn't model yet",
+    ],
     ['zstdCompressSync("a")', "Node's zlib.ZstdCompress, which it doesn't model yet"],
     ['ZipEntry.createSync("a", input)', "Node's zlib ZIP archives, which it doesn't model yet"],
     [
