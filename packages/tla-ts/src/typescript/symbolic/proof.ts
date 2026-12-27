@@ -444,6 +444,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       );
     }
   })();
+  if (loaded.isWaiting()) {
+    throw new TlaTypeScriptError("tla-ts can't prove a top-level await that never settles", entry);
+  }
   heap.settle();
   const snapshots = createSnapshots(heap);
   const references = createReferences(heap, snapshots);
@@ -502,7 +505,13 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         .join(", ")}]`;
     };
 
-    const functions = readFunctions(entry, checker, loaded, names.getFresh, getParameterDomain);
+    const functions = readFunctions(
+      entry,
+      checker,
+      loaded.exports,
+      names.getFresh,
+      getParameterDomain,
+    );
     const places: Place[] = [];
 
     const findPlace = (cell: Cell) => places.find((place) => isSameCell(place.cell, cell));
