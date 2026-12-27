@@ -1326,6 +1326,66 @@ describe("run a program on the files that a host passes, as Node runs it on them
     });
   });
 
+  describe("stop at a heap budget where eval runs a loop itself", () => {
+    const LOOPS = [
+      ["a direct eval", "eval"],
+      ["an indirect eval", "(0, eval)"],
+    ];
+    const getSource = (call: string, condition: string, expected: string) =>
+      `const length = ${call}("var out = []; while (${condition}) out.push({}); out.length");\nif (length !== ${expected}) throw new Error(\`made \${length}\`);\nexport {};\n`;
+    const getBudgeted = (source: string) =>
+      getBrowserOutcome(source, "loop.ts", true, true, undefined, false, {
+        maxHeapObjects: 20_000,
+        heldExports: [],
+      });
+
+    it.each(LOOPS)("stops an endless loop in %s", async (_name, call) => {
+      const source = getSource(call, "true", "0");
+      expect(
+        runNode({ "loop.mts": source }, "loop.mts", {
+          ...process.env,
+          NODE_OPTIONS: "--max-old-space-size=20",
+        }).stderr,
+      ).toContain("JavaScript heap out of memory");
+      expect((await getBudgeted(source)).error).toMatchObject({ name: "TlaHeapBudgetError" });
+    });
+
+    it.each(LOOPS)("passes a loop within the budget in %s", async (_name, call) => {
+      const source = getSource(call, "out.length < 1000", "1000");
+      expect(runNode({ "loop.mts": source }, "loop.mts").status).toBe(0);
+      expect(await getBudgeted(source)).toMatchObject({ status: "success" });
+    });
+
+    it.each(LOOPS)("rejects another length after a loop in %s", async (_name, call) => {
+      const source = getSource(call, "out.length < 1000", "999");
+      expect(runNode({ "loop.mts": source }, "loop.mts").stderr).toContain("Error: made 1000");
+      expect(getFailure(await getBudgeted(source))).toContain("made 1000");
+    });
+  });
+
+  describe("count the objects among a check's arguments in a heap budget", () => {
+    const getBudgeted = (count: number) => {
+      const names = Array.from({ length: count }, (_value, index) => `"field${index}"`).join(" | ");
+      return getBrowserOutcome(
+        `type Fields<Value> = Record<${names}, Value>;\nexport const read = (rows: Fields<Fields<Fields<0>>>): number => rows.field0.field0.field0;\n`,
+        "rows.ts",
+        true,
+        true,
+        undefined,
+        false,
+        { maxHeapObjects: 1_300, heldExports: [] },
+      );
+    };
+
+    it("stops at an argument of 421 objects", async () => {
+      expect((await getBudgeted(20)).error).toMatchObject({ name: "TlaHeapBudgetError" });
+    });
+
+    it("passes an argument of 7 objects", async () => {
+      expect(await getBudgeted(2)).toMatchObject({ status: "success" });
+    });
+  });
+
   describe("reject a time zone that Node rejects on a browser's worker, as the CLI does", () => {
     const getSource = (expected: string) =>
       `let named = "accepted";\ntry {\n  new Intl.DateTimeFormat("en-US", { timeZone: "Mars/Olympus" });\n} catch (error) {\n  named = error.name;\n}\nif (named !== ${JSON.stringify(expected)}) throw new Error(named);\n`;

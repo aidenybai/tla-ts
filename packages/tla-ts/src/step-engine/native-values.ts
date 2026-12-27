@@ -263,6 +263,22 @@ export const numberToTla = (number: number): Value => {
   return makeTyped(["number", makeNumber(["fin", number < 0, 0, createTuple(limbs), exponent])]);
 };
 
+export const numberFromRecord = (record: Value): number => {
+  const kind = getField(record, FIELDS.k);
+  if (kind === "int") return getNumber(getField(record, FIELDS.i));
+  if (kind === "nzero") return -0;
+  if (kind === "nan") return Number.NaN;
+  const isNegative = getField(record, FIELDS.neg) === true;
+  if (kind === "inf") return isNegative ? -Infinity : Infinity;
+  const limbs = getList(getFieldOf(record, FIELDS.m));
+  let mantissa = 0;
+  for (let index = limbs.length - 1; index >= 0; index--) {
+    mantissa = mantissa * 32768 + getNumber(limbs[index]);
+  }
+  const magnitude = mantissa * 2 ** getNumber(getField(record, FIELDS.e));
+  return isNegative ? -magnitude : magnitude;
+};
+
 export const numberFromTla = (record: Value): number => {
   const constants = registers.constants;
   if (
@@ -289,19 +305,7 @@ export const numberFromTla = (record: Value): number => {
     const magnitude = mantissa * 2 ** getNumber(range[constants.numberSlotE]);
     return isNegative ? -magnitude : magnitude;
   }
-  const kind = getField(record, FIELDS.k);
-  if (kind === "int") return getNumber(getField(record, FIELDS.i));
-  if (kind === "nzero") return -0;
-  if (kind === "nan") return Number.NaN;
-  const isNegative = getField(record, FIELDS.neg) === true;
-  if (kind === "inf") return isNegative ? -Infinity : Infinity;
-  const limbs = getList(getFieldOf(record, FIELDS.m));
-  let mantissa = 0;
-  for (let index = limbs.length - 1; index >= 0; index--) {
-    mantissa = mantissa * 32768 + getNumber(limbs[index]);
-  }
-  const magnitude = mantissa * 2 ** getNumber(getField(record, FIELDS.e));
-  return isNegative ? -magnitude : magnitude;
+  return numberFromRecord(record);
 };
 
 const assertCodeUnits: (elements: Value[]) => asserts elements is number[] = (elements) => {
@@ -732,7 +736,7 @@ export const getBucket = (key: string) => {
 
 export type NKey = string | NSym;
 
-const getPropertyKey = (value: NativeValue): NKey => {
+export const getPropertyKey = (value: NativeValue): NKey => {
   if (typeof value !== "string" && !(value instanceof NSym)) {
     throw new TlaStepEngineFallback("a property key that isn't one");
   }

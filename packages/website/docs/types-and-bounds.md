@@ -225,4 +225,6 @@ For a function that returns a promise, `-checkTypes` checks the value that the p
 
 A note names the functions in the first two cases.
 
+TLA-ts makes none of these checks in a TypeScript project that turns `strictNullChecks` off, because every type there also allows `null` and `undefined`. `-checkTypes` prints a note there.
+
 Next, read [Limits](/docs/limits) to see what the bounds mean for a passing run.

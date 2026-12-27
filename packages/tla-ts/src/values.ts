@@ -169,8 +169,13 @@ export interface LazyFunctionSource {
   body: string;
 }
 
-export interface ValueCostModel {
+interface CostTable {
   secondary: number[];
+  counted: number;
+}
+
+export interface ValueCostModel {
+  costs: CostTable;
   node: number;
 }
 
@@ -3054,7 +3059,7 @@ export const toFunctionRecord = (value: FunctionValue | LazyFunctionValue) => {
     value.functionClass !== undefined
   ) {
     stopFirstAttempt();
-    value.costModel.secondary[value.costModel.node] += value.range.length;
+    addCost(value.costModel.costs, value.costModel.node, value.range.length);
   }
   // TLC's RecordValue#toFcnRcd normalizes the record in place.
   if (value.kind === "Function" && value.functionClass === "record") value.writtenKeys = undefined;
@@ -3073,7 +3078,7 @@ const chargeConversionFromFunction = (value: FunctionValue | LazyFunctionValue) 
   const costModel = getConvertedCostModel(value);
   if (costModel === undefined) return;
   stopFirstAttempt();
-  costModel.secondary[costModel.node] += value.range.length;
+  addCost(costModel.costs, costModel.node, value.range.length);
 };
 
 export const getTupleCostModel = (value: Value | undefined) => {
@@ -3702,6 +3707,7 @@ const normalizeChildrenWithin = (
       return normalizeDeeplyWithin(value.domain, depth + 1, pending, walked);
     }
     case "FilteredSet":
+      return normalizeDeeplyWithin(getFilterInput(value), depth + 1, pending, walked);
     case "Subset":
     case "KSubset":
     case "Union":
@@ -5346,6 +5352,10 @@ const describeUnenumerableIntersection = (value: SetOperationValue) =>
 const describeUnenumerableDifference = (value: SetOperationValue) =>
   `Attempted to enumerate S \\ T when S:\n${prettyPrint(formatValue(value.left))}\nis not enumerable.`;
 
+// TLC's toSetEnum marks a filter, an intersection or a difference as normalized when the sets it reads are, and then never sorts it.
+const sortUnlessNormalized = (elements: Value[], isNormalized: boolean) =>
+  isNormalized ? elements : toFiniteSet(createEnumeratedSet(elements)).elements;
+
 const enumerateSetOperation = (value: SetOperationValue, opened: OpenedStream | undefined) => {
   if (value.operator === "\\cap" && !isTlcEnumerable(value.left) && !isTlcEnumerable(value.right)) {
     throw createAttemptError(describeUnenumerableIntersection, value);
@@ -5357,6 +5367,7 @@ const enumerateSetOperation = (value: SetOperationValue, opened: OpenedStream | 
   const isLeftEnumerated = value.operator === "\\" || isTlcEnumerable(value.left);
   const enumerated = isLeftEnumerated ? value.left : value.right;
   const other = isLeftEnumerated ? value.right : value.left;
+  const isNormalized = isConvertedNormalizedLikeTlc(value);
   const kept: Value[] = [];
   const keep = (element: Value) => {
     if (isElementOf(element, other) === (value.operator === "\\cap")) {
@@ -5367,7 +5378,7 @@ const enumerateSetOperation = (value: SetOperationValue, opened: OpenedStream | 
   if (typeof enumerated === "object" && enumerated.kind === "Interval")
     forEachElement(enumerated, keep);
   else someOpenedElement(enumerated, opened ?? openSetStream(enumerated), keep);
-  return toFiniteSet(createEnumeratedSet(kept)).elements;
+  return sortUnlessNormalized(kept, isNormalized);
 };
 
 // TLC's toSetEnum leaves [S -> T], [l : S] or S \X T unsorted when its sets read as normalized before it enumerates them, as Value#isNormalized reads them.
@@ -5381,6 +5392,12 @@ const isNormalizedLikeTlc = (value: Value): boolean => {
       return true;
     case "FilteredSet":
       return isNormalizedLikeTlc(value.base);
+    case "SetOperation":
+      return (
+        value.operator !== "\\cup" &&
+        isNormalizedLikeTlc(value.left) &&
+        (value.operator === "\\" || isNormalizedLikeTlc(value.right))
+      );
     case "FunctionSet":
       return isNormalizedLikeTlc(value.domain) && isNormalizedLikeTlc(value.range);
     case "RecordSet":
@@ -5447,11 +5464,35 @@ const showsComponentSort = (sets: Value[], isConverted: boolean) => {
   return false;
 };
 
+// TLC can't compare a record with a tuple of the same size, so sorted elements between two records of one size hold no tuple.
+const isRecordRun = (first: Value | undefined, last: Value | undefined) =>
+  typeof first === "object" &&
+  typeof last === "object" &&
+  first.kind === "Function" &&
+  last.kind === "Function" &&
+  first.functionClass === "record" &&
+  last.functionClass === "record" &&
+  first.range.length === last.range.length;
+
+const mixesTuplesAndFunctions = (elements: Value[]) => {
+  if (isRecordRun(elements[0], elements[elements.length - 1])) return false;
+  let hasTuple = false;
+  let hasFunction = false;
+  for (let index = 0; index < elements.length; index++) {
+    const element = elements[index];
+    if (typeof element !== "object" || element.kind !== "Function") return false;
+    if (element.functionClass === "tuple") hasTuple = true;
+    else hasFunction = true;
+    if (hasTuple && hasFunction) return true;
+  }
+  return false;
+};
+
 const showsSort = (value: Value, isConverted: boolean): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "Set":
-      return hasSortedPart(value.elements, isConverted);
+      return mixesTuplesAndFunctions(value.elements) || hasSortedPart(value.elements, isConverted);
     case "MixedSet":
       return true;
     case "FilteredSet":
@@ -5488,12 +5529,8 @@ const isConvertedSortedLikeTlc = (value: Value) => {
     case "RecordSet":
       return isSortedLikeTlc(value, true);
     case "FilteredSet":
-      isNormalizedLikeTlc(value);
-      return true;
     case "SetOperation":
-      if (value.operator !== "\\cup" && isNormalizedLikeTlc(value.left)) {
-        if (value.operator === "\\cap") isNormalizedLikeTlc(value.right);
-      }
+      isNormalizedLikeTlc(value);
       return true;
     case "MixedSet":
     case "Union":
@@ -5510,11 +5547,6 @@ const isConvertedNormalizedLikeTlc = (value: Value) => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "SetOperation":
-      return (
-        value.operator !== "\\cup" &&
-        isNormalizedLikeTlc(value.left) &&
-        (value.operator === "\\" || isNormalizedLikeTlc(value.right))
-      );
     case "FilteredSet":
     case "FunctionSet":
     case "RecordSet":
@@ -5565,12 +5597,7 @@ const collectUnboundedSet = (
   literalSort = "none";
   let elements: Value[];
   try {
-    elements = enumerateSet(
-      value,
-      false,
-      isSorted ? undefined : getUnsortedUnboundedComponent,
-      opened,
-    );
+    elements = enumerateSet(value, false, getUnsortedUnboundedComponent, opened);
   } finally {
     literalSort = outerSort;
   }
@@ -5728,6 +5755,7 @@ const enumerateSet = (
       if (!isSetValue(value.base) || isOverriddenSet(value.base)) {
         throw createAttemptError(describeUnenumerableFilterBase, value);
       }
+      const isNormalized = isConvertedNormalizedLikeTlc(value);
       const pass = value.startPass?.(true);
       const test = pass?.test ?? getPlainTest(value);
       const kept: Value[] = [];
@@ -5738,7 +5766,7 @@ const enumerateSet = (
         return false;
       });
       pass?.end();
-      return toFiniteSet(createEnumeratedSet(kept)).elements;
+      return sortUnlessNormalized(kept, isNormalized);
     }
     case "Union":
       return enumerateUnion(value, opened);
@@ -6213,6 +6241,7 @@ const openProductParts = (stream: ProductStream | ChargedProductStream) => {
   if (isOverriddenSet(value.domain)) {
     throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
   }
+  markSortedSet(value.domain);
   stream.domain =
     stream.kind === "ChargedProduct"
       ? getChargedDomain(value.domain)
@@ -6464,7 +6493,7 @@ const somePulledElement = (stream: ElementStream, visit: (element: Value) => boo
 
 export interface ChargeTable {
   values: WeakMap<object, number>;
-  secondary: number[];
+  costs: CostTable;
   costModels: ValueCostModel[];
   isMember: typeof isElementOf;
   convertCharged: (
@@ -6477,6 +6506,11 @@ export interface ChargeTable {
   isFinite: (set: Value) => boolean;
   hasHashedSet: boolean;
 }
+
+export const addCost = (costs: CostTable, node: number, cost: number) => {
+  costs.secondary[node] += cost;
+  costs.counted += cost;
+};
 
 interface PlainStream {
   kind: "Plain";
@@ -6896,13 +6930,13 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
     case "Plain":
       return getNextElement(stream.part);
     case "ChargedLeaf":
-      charges.secondary[stream.node]++;
+      addCost(charges.costs, stream.node, 1);
       return getNextElement(stream.part);
     case "ChargedProduct": {
       if (stream.isDone) return undefined;
       const elements = [...stream.current];
       if (stream.node !== undefined) {
-        charges.secondary[stream.node] += Math.max(stream.parts.length, 1);
+        addCost(charges.costs, stream.node, Math.max(stream.parts.length, 1));
       }
       stream.isDone = stream.parts.length === 0;
       for (let index = stream.parts.length - 1; index >= 0 && !stream.isDone; index--) {
@@ -6925,7 +6959,7 @@ const getNextChargedElement = (charges: ChargeTable, stream: ChargedStream): Val
       );
     }
     case "ChargedUnion":
-      if (stream.node !== undefined) charges.secondary[stream.node]++;
+      if (stream.node !== undefined) addCost(charges.costs, stream.node, 1);
       return (
         getNextChargedElement(charges, stream.left) ?? getNextChargedElement(charges, stream.right)
       );
@@ -6956,7 +6990,7 @@ const getNextFilteredElement = (charges: ChargeTable, stream: ChargedFilterStrea
     element !== undefined;
     element = getNextChargedElement(charges, stream.base)
   ) {
-    charges.secondary[stream.node]++;
+    addCost(charges.costs, stream.node, 1);
     if (stream.set.test(element, false)) return element;
   }
   return undefined;
@@ -6976,7 +7010,7 @@ const getNextUnionedElement = (
     }
     if (stream.part !== undefined) frames++;
   }
-  if (stream.node !== undefined) charges.secondary[stream.node] += frames;
+  if (stream.node !== undefined) addCost(charges.costs, stream.node, frames);
   return element;
 };
 
@@ -7003,6 +7037,7 @@ const drainChargedFilter = (charges: ChargeTable, value: FilteredSetValue, isKep
     return undefined;
   }
   stopFirstAttempt();
+  const isNormalized = isConvertedNormalizedLikeTlc(value);
   const sets = setTrace.sets;
   sets?.push(value);
   const elements = drainChargedStream(charges, {
@@ -7012,8 +7047,9 @@ const drainChargedFilter = (charges: ChargeTable, value: FilteredSetValue, isKep
     base: openChargedPart(charges, value.base),
   });
   sets?.pop();
-  charges.secondary[node] += elements.length;
-  const set = createSortedSet(toFiniteSet(createEnumeratedSet(elements)).elements);
+  addCost(charges.costs, node, elements.length);
+  const set = createSortedSet(sortUnlessNormalized(elements, isNormalized));
+  setNormalized(set, isNormalized);
   if (isKept) value.enumerated = set;
   return set.elements;
 };
@@ -7122,20 +7158,23 @@ export const drainChargedSet = (
           ? getChargedProduct(charges, value)
           : undefined;
   if (drained === undefined) return undefined;
-  const isApart = isCartesianProduct(drained) && isStreamedApart(drained);
+  const isApart =
+    isCartesianProduct(drained) && (isStreamedApart(drained) || !isConvertedSortedLikeTlc(drained));
+  const isNormalized = isConvertedNormalizedLikeTlc(drained);
   const sets = setTrace.sets;
   sets?.push(value);
   const stream = openChargedPart(charges, drained);
   sets?.pop();
   const elements = drainChargedStream(charges, stream);
-  if (node !== undefined) charges.secondary[node] += elements.length;
+  if (node !== undefined) addCost(charges.costs, node, elements.length);
   if (isCached) normalizeElements(elements);
   const set =
     drained.kind === "SetOperation" || drained.kind === "Union"
-      ? createSortedSet(toFiniteSet(createEnumeratedSet(elements)).elements)
+      ? createSortedSet(sortUnlessNormalized(elements, isNormalized))
       : drained.kind === "RecordSet" && !isApart
         ? createSet(elements)
         : createConvertedSet(elements, !isApart);
+  setNormalized(set, isNormalized);
   if (isKept) drained.enumerated = set;
   return set.elements;
 };
@@ -7394,9 +7433,11 @@ export const isSettledValue = (value: Value): boolean => {
   }
 };
 
-const canMixElements = (value: Value): boolean => {
+export const canMixElements = (value: Value): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
+    case "Set":
+      return mixesTuplesAndFunctions(value.elements);
     case "MixedSet":
     case "SetOperation":
     case "Union":
@@ -7939,7 +7980,7 @@ const getAppliedSequenceElements = (value: LazyFunctionValue) => {
     elements.push(applyFunctionWith(value, keys[index], undefined, isMember, undefined));
   }
   if (isCountedLazyFunction(value) && value.costModel.node >= 0) {
-    value.costModel.charges.secondary[value.costModel.node] += keys.length;
+    addCost(value.costModel.charges.costs, value.costModel.node, keys.length);
   }
   return elements;
 };
@@ -7995,7 +8036,7 @@ export const getSequenceElements = (value: Value): Value[] | undefined => {
   const functionValue = toFiniteFunction(value);
   if (!isSortedSequenceDomain(functionValue.domain)) return undefined;
   if (isCountedLazyFunction(value) && value.costModel.node >= 0) {
-    value.costModel.charges.secondary[value.costModel.node] += functionValue.range.length;
+    addCost(value.costModel.charges.costs, value.costModel.node, functionValue.range.length);
   }
   return functionValue.range;
 };
@@ -8179,9 +8220,24 @@ const isInWrittenElements = (element: Value, members: Value[]) => {
   return false;
 };
 
+// TLC's ValueVec#search starts at the upper middle element, unlike the Arrays.binarySearch of FcnRcdValue#select, and -coverage counts what it compares.
+const isInSortedElements = (element: Value, elements: Value[]) => {
+  if (typeof element === "string") return findSortedIndex(elements, element) !== -1;
+  let low = 0;
+  let high = elements.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const comparison = compareValues(elements[middle], element);
+    if (comparison === 0) return true;
+    if (comparison < 0) low = middle + 1;
+    else high = middle;
+  }
+  return false;
+};
+
 const isInSortedSet = (element: Value, set: SetValue) =>
   isNormalizedSet(set) || isScalarValue(element)
-    ? findSortedIndex(set.elements, element) !== -1
+    ? isInSortedElements(element, set.elements)
     : isInWrittenElements(element, getWrittenElements(set));
 
 const isInSortedSetLikeTlc = (element: Value, set: SetValue) =>
@@ -8599,7 +8655,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
       model && !domains ? drainObservedDomain(model.charges, value.domain) : undefined;
     const source =
       domains || drained ? value.domain : shareSubsetBase(value.domain, model?.charges);
-    const isMixed = model !== undefined && canMixElements(source);
+    const isMixed = model !== undefined && canMixElements(value.domain);
     const domain =
       drained ??
       (domains
@@ -8639,7 +8695,7 @@ export const toFiniteFunction = (value: Value): FunctionValue => {
     if (!drained) {
       model?.chargeConstruction(model.charges, model.node, domains ?? [source], domain.length);
     } else if (model && model.node >= 0) {
-      model.charges.secondary[model.node] += domain.length;
+      addCost(model.charges.costs, model.node, domain.length);
     }
     // TLC's FcnRcdValue#normalize compares the keys even when they are drawn in order, which charges tuples and functions.
     value.enumerated =
@@ -10941,9 +10997,11 @@ const copyValue = (
       case "Subset":
       case "KSubset":
       case "Union":
-      case "FilteredSet":
       case "SequenceSet":
         copyInner(copier, value.base, isWrittenOrderKept, false);
+        break;
+      case "FilteredSet":
+        copyInner(copier, getFilterInput(value), isWrittenOrderKept, false);
         break;
     }
   }

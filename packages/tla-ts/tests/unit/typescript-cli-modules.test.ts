@@ -1010,6 +1010,25 @@ registerHooks({
     },
   );
 
+  it.each([
+    ["never", 0],
+    ["epoch", 12],
+    ["later", 12],
+  ])(
+    "takes each way that Node takes where another file's switch reads a time (not %s)",
+    (kind, status) => {
+      const directory = writeBundlerProject({
+        "kind.ts":
+          'export const getKind = (time: number) => {\n  switch (time) {\n    case 0:\n      return "epoch";\n    default:\n      return "later";\n  }\n};\n',
+        "main.ts": `import { getKind } from "./kind.ts";\nlet kind = "none";\nexport const run = () => {\n  kind = getKind(Date.now());\n};\nexport const isRight = () => kind !== "${kind}";\n`,
+        "clock.mjs":
+          'const main = await import("./main.ts");\nconst times = [0, 1];\nconst rights = times.map((time) => {\n  Date.now = () => time;\n  main.run();\n  return main.isRight();\n});\nprocess.exitCode = rights.includes(false) ? 12 : 0;\n',
+      });
+      expect(runNode(directory, "clock.mjs").status).toBe(status);
+      expect(runCli(directory, ["main.ts"]).status).toBe(status);
+    },
+  );
+
   describe("runs a file that tsc compiles as the ES module it writes", () => {
     const write = (options: string, source: string, manifest = "{}\n") => {
       const directory = join(copyFixtures("passing"), "app");

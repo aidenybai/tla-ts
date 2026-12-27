@@ -306,15 +306,16 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     if (report) output({ kind: "coverage", coverage: report });
   };
   let evaluatedNode: TraceNode | undefined;
+  let expandedNode: TraceNode | undefined;
   let walkedNodes = new Map<(Value | undefined)[], TraceNode>();
   const getNode = (state: (Value | undefined)[]) =>
     state === evaluatedNode?.state
       ? evaluatedNode
-      : state === evaluatedNode?.predecessor?.state
-        ? evaluatedNode.predecessor
+      : state === expandedNode?.state
+        ? expandedNode
         : walkedNodes.get(state);
   const walkTrace = (trace: TraceNode[]) => {
-    walkedNodes = new Map(trace.map((node) => [node.state, node]));
+    walkedNodes = new Map(trace.map((node) => [node.incomplete ?? node.state, node]));
     return trace;
   };
   const description = prepared.getDescription();
@@ -334,6 +335,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         runtime.getFingerprint,
         (node) => {
           evaluatedNode = node;
+          expandedNode = node.predecessor;
           return search.getReward(node.predecessor?.state, node.state, RL_REWARD);
         },
       ),
@@ -403,7 +405,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     }
   };
   let evaluatedAction: SpecAction | undefined;
-  runtime.getSuccessorAction = () => evaluatedAction;
+  runtime.getSuccessorAction = (_state, next) => evaluatedAction ?? getNode(next)?.action;
   runtime.getLevel = (state) => getNode(state)?.level ?? 0;
   runtime.getSimulationValue = (key, state) => {
     const node = state && getNode(state);
@@ -481,6 +483,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
   runtime.isStarted = true;
   runtime.getBehavior = (state) => {
     const node = getNode(state);
+    // Deviation from TLC: TLCExt#getTrace throws a NullPointerException on a state of the initial predicate, which has no action yet.
     if (!node) return [state];
     const trace = getTrace(node, search.getTlcOrder());
     if (walkedNodes.get(state) !== node) walkTrace(trace);
@@ -753,6 +756,7 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
     runtime.deferred = undefined;
     evaluatedAction = action;
     evaluatedNode = current;
+    expandedNode = current;
     const visit = (successor: Successor) => {
       const node = toNode(successor.state, action, current);
       node.deferred = runtime.deferred;
@@ -787,8 +791,8 @@ export const simulate = (options: SimulationOptions & CliSettings): number => {
         return true;
       }
       if (shouldCheckCandidates && !satisfiesConstraints(node.state, current.state)) return false;
+      if (coverage && coveredAction && !is174) coverage.costs.secondary[coveredAction.node]++;
       if (keptSuccessors.length === getSetBound()) throw new TlaTooManyStatesError();
-      if (coverage && coveredAction && !is174) coverage.secondary[coveredAction.node]++;
       keptSuccessors.push(node);
       if (generator) generator.kept++;
       return false;

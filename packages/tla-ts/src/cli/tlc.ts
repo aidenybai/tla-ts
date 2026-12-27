@@ -101,11 +101,13 @@ import type { CompiledInput } from "./typescript";
 import type { LimitedInstance } from "../typescript/spec/instances";
 import {
   clearHeldOutput,
+  getHeldExitCode,
   getHeldExports,
+  getHeldFile,
   type HeldOutput,
   holdNextFile,
+  isHeadingShown,
   isHolding,
-  keepHeldOutput,
   markCheckedExport,
   releaseHeldOutput,
   reportFileChecked,
@@ -881,12 +883,8 @@ const checkSpec = async (
         ? EXIT_STATUS.specEvaluationFailure
         : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {
-      if (
-        innerError instanceof TlaEndlessLoopError &&
-        innerError.exportIndex !== undefined &&
-        held !== undefined &&
-        clearHeldOutput(held)
-      ) {
+      if (innerError instanceof TlaEndlessLoopError && innerError.exportIndex !== undefined) {
+        if (held !== undefined) clearHeldOutput(held);
         return { endlessExport: innerError.exportIndex, reason: innerError.reason };
       }
       if (!isSanyPrinted) return checkParsedSpec(undefined);
@@ -967,7 +965,8 @@ export const checkSpecs = async (
     dump.path = dump.path.replaceAll("${metadir}", createMetadir(parsed));
   }
   const dumpPath = dump?.path;
-  if (dumpPath !== undefined) {
+  const resumedFile = held === undefined ? 0 : getHeldFile(held);
+  if (dumpPath !== undefined && resumedFile === 0) {
     try {
       fileSystem.writeFileSync(dumpPath, dump?.dot ? getDotHeader(dump, version) : "");
     } catch (error) {
@@ -1022,7 +1021,7 @@ export const checkSpecs = async (
   const paths = [...new Set(specPaths.map(findSpec))];
   // Most of a TypeScript check's code runs a few times, which V8 runs without feedback.
   if (paths.some(isProgram)) setFlagsFromString("--no-lazy-feedback-allocation");
-  const exitCodes: number[] = [];
+  const exitCodes: number[] = held === undefined ? [] : [getHeldExitCode(held)];
   const userFile = parsed.userFile;
   const shareFiles = async <Result>(programPaths: readonly string[], run: () => Promise<Result>) =>
     programPaths.length > 1 ? (await import("../typescript/program")).shareParsedFiles(run) : run();
@@ -1036,16 +1035,16 @@ export const checkSpecs = async (
     if (held !== undefined) releaseHeldOutput(held);
     return checkSharedGroups(process.argv.slice(2), paths);
   }
-  const groupPaths =
-    group === undefined ? paths : paths.slice(group.first, group.first + group.count);
+  const first = group?.first ?? resumedFile;
+  const groupPaths = paths.slice(first, group && first + group.count);
   const programPaths = groupPaths.filter(isProgram);
-  if (held !== undefined) setHeldFiles(held, groupPaths.length);
+  if (held !== undefined) setHeldFiles(held, paths.length);
   const checkGroup = () =>
     shareFiles(programPaths, async () => {
       for (const [offset, path] of groupPaths.entries()) {
-        const index = offset + (group?.first ?? 0);
-        if (held !== undefined && offset > 0) holdNextFile(held);
-        if (index > 0) console.log("");
+        const index = first + offset;
+        const isHeaded = held !== undefined && isHeadingShown(held, index);
+        if (index > 0 && !isHeaded) console.log("");
         const printed: string[] = [];
         const printer = createMessagePrinter({
           isTool: parsed.isTool,
@@ -1063,12 +1062,14 @@ export const checkSpecs = async (
         const exitCode = await reportErrors(async () => {
           const isTypeScript = isProgram(path);
           if (paths.length > 1) {
-            console.log(
-              isTypeScript
-                ? `Checking ${basename(path)}`
-                : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
-            );
-            if (held !== undefined) keepHeldOutput(held);
+            if (!isHeaded) {
+              console.log(
+                isTypeScript
+                  ? `Checking ${basename(path)}`
+                  : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
+              );
+            }
+            if (held !== undefined) holdNextFile(held, index);
           }
           if (path.endsWith(".tla.ts")) {
             const contracts = await import("./contracts");
@@ -1109,8 +1110,7 @@ export const checkSpecs = async (
             limitedInstances?: ReadonlyMap<string, LimitedInstance>,
             endlessExports: ReadonlyMap<number, string> = new Map(),
           ): Promise<number> => {
-            const isRestarted = !isLowerable || limitedInstances !== undefined;
-            const isWelcomeShown = isRestarted && held !== undefined && !isHolding(held);
+            const isWelcomeShown = held !== undefined && !isHolding(held);
             const compiled = isTypeScript
               ? await (
                   await import("./typescript")
@@ -1119,7 +1119,10 @@ export const checkSpecs = async (
                   isStrict: parsed.isStrictThrows,
                   isTypeChecked: parsed.isTypeChecked,
                   calls: parsed.calls,
-                  heldExports: new Map([...getHeldExports(), ...endlessExports]),
+                  heldExports: new Map([
+                    ...(offset === 0 ? getHeldExports() : []),
+                    ...endlessExports,
+                  ]),
                   isLowerable,
                   limitedInstances,
                   isClassKept:
@@ -1134,7 +1137,7 @@ export const checkSpecs = async (
               held !== undefined &&
               !isHeldToProgress(compiled) &&
               compiled?.limitedClasses === undefined &&
-              (groupPaths.length > 1 || (compiled?.exportTables?.size ?? 0) === 0)
+              (compiled?.exportTables?.size ?? 0) === 0
             ) {
               releaseHeldOutput(held);
             }
@@ -1213,7 +1216,7 @@ export const checkSpecs = async (
             console.log(annotation);
           }
         }
-        if (held?.kind === "piped") reportFileChecked(exitCode);
+        if (held !== undefined) reportFileChecked(held, exitCode);
       }
       return exitCodes;
     });

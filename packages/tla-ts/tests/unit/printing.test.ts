@@ -4,11 +4,12 @@ import { check, formatValue } from "../../src";
 import { prettyPrint } from "../../src/pretty-print";
 import type { TlcVersion } from "../../src/tlc/version";
 
-const checkPrinting = async (body: string, config = "") => {
+const checkPrinting = async (body: string, config = "", coverage?: number) => {
   const printed: string[] = [];
   const result = await check({
     source: `---- MODULE M ----\nEXTENDS Integers, TLC\n${body}\n====`,
     config,
+    coverage,
     onPrint: (text) => printed.push(text),
   });
   return { result, printed };
@@ -1092,6 +1093,62 @@ describe("printing matches TLC", () => {
         `Pair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) W == {r} \\X {1, 2} IN PrintT(${expression}) /\\ PrintT(ToString(W))`,
       );
       expect(output.printed[1]).toBe(`"{<<${record}, 1>>, <<${record}, 2>>}"`);
+    },
+  );
+
+  it.each([
+    "{x \\in ({r} \\X {1, 2}) \\X {1} : FALSE} = {}",
+    "{x \\in {1} \\X ({r} \\X {1, 2}) : FALSE} = {}",
+    "{x \\in ({r} \\X {1, 2}) \\X {1} : x[1][2] = 1} # {}",
+    "{x \\in [a : {r} \\X {1, 2}] : FALSE} = {}",
+    "{x \\in [{1} -> {r} \\X {1, 2}] : FALSE} = {}",
+  ])(
+    "keeps the record in %s in written order, as TLC's SetPredValue#elements sorts no product inside a product",
+    async (expression) => {
+      const output = await checkPrinting(
+        `Pair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) IN ${expression} /\\ PrintT(ToString(r))`,
+      );
+      expect(output.printed).toEqual(['"[a |-> 1, b |-> 2]"']);
+    },
+  );
+
+  it.each([
+    ["{r} \\X {1, 2}", "{x \\in W : TRUE}"],
+    ["{r} \\X {1, 2}", "W \\ {}"],
+    ["{r} \\X {1, 2}", "{x \\in W \\ {} : TRUE}"],
+    ["[g : {r}, h : {1, 2}]", "{x \\in W : TRUE}"],
+    ["[{r} -> {1, 2}]", "{x \\in W : TRUE}"],
+  ])(
+    "keeps the records in W == %s in written order in %s once Cardinality(W) has sorted W's parts, as TLC's toSetEnum does",
+    async (set, expression) => {
+      const values = `LET r == Pair(2, 1) W == ${set} IN`;
+      const body = [
+        "Card == INSTANCE FiniteSets",
+        "Pair(b, a) == [a |-> a, b |-> b]",
+        `ASSUME ${values} PrintT(ToString(${expression})) /\\ PrintT(ToString(r))`,
+        `ASSUME ${values} Card!Cardinality(W) = 2 /\\ PrintT(ToString(${expression})) /\\ PrintT(ToString(r))`,
+      ].join("\n");
+      for (const coverage of [undefined, 1]) {
+        const printed = (await checkPrinting(body, "", coverage)).printed;
+        expect([printed[1], printed[3]]).toEqual(['"[b |-> 2, a |-> 1]"', '"[a |-> 1, b |-> 2]"']);
+      }
+    },
+  );
+
+  it.each([
+    ["W = {} /\\ PrintT(W)", "FALSE", "[a |-> 1, b |-> 2]"],
+    ["W = {} /\\ PrintT({W})", "FALSE", "[a |-> 1, b |-> 2]"],
+    ["W = {} /\\ Ext!TLCFP(W) # 0", "FALSE", "[a |-> 1, b |-> 2]"],
+    ["Ext!TLCFP(<<W>>) # 0", "FALSE", "[b |-> 2, a |-> 1]"],
+    ["W # {} /\\ PrintT(W)", "TRUE", "[b |-> 2, a |-> 1]"],
+    ["PrintT(W)", "FALSE", "[b |-> 2, a |-> 1]"],
+  ])(
+    "sorts only the elements that a converted filter kept in %s where P is %s, as TLC's convertAndCache replaces inVal",
+    async (expression, predicate, record) => {
+      const output = await checkPrinting(
+        `Ext == INSTANCE TLCExt\nPair(b, a) == [a |-> a, b |-> b]\nASSUME LET r == Pair(2, 1) W == {x \\in {r} \\X {1} : ${predicate}} IN ${expression} /\\ PrintT(ToString(r))`,
+      );
+      expect(output.printed.at(-1)).toBe(`"${record}"`);
     },
   );
 

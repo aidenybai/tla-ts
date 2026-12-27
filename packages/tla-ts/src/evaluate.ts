@@ -69,6 +69,7 @@ import { resolveSynonym } from "./tlc/jar-data";
 import { isEvalException, MESSAGE_CODE } from "./tlc/messages";
 import type { InstanceLevels, LevelAnalyzer, OperatorLevels, SectionMember } from "./levels";
 import { drawRandomSubset, getRandomSetOfSubsets } from "./randomization";
+import { isError } from "./realm-checks";
 import { EMPTY_STATE, type CheckerRuntime } from "./runtime";
 import {
   hasEffectfulDefinition,
@@ -103,6 +104,7 @@ import { getKeyName, untracedExpressions } from "./resolve";
 import type { Runner } from "./successors";
 import type { isElementOf } from "./values";
 import {
+  addCost,
   applyFunction,
   applyFunctionWith,
   describeMissingArgument,
@@ -117,6 +119,7 @@ import {
   isBeyondSetBound,
   MAXIMUM_ARRAY_LENGTH,
   createRecord,
+  canMixElements,
   createConstructedFunction,
   createEnumeratedSet,
   createFunctionSet,
@@ -3377,11 +3380,6 @@ export const hasReplayedStartupValue = (environment: Environment) =>
     return startup !== undefined && hasLazyPart(startup);
   });
 
-export const hasRepeatedEffects = (environment: Environment) =>
-  [...environment.facts.ids.keys()].some((definition) =>
-    isImpureDefinition(definition, environment, "repeated"),
-  );
-
 interface RebindableFilteredSet extends FilteredSetValue {
   rebind: (environment: Environment, input: Value) => Value;
 }
@@ -3537,8 +3535,8 @@ const traceEvaluator =
       }
       return value;
     } catch (error) {
-      const failed = error instanceof Error ? callStack.failures.get(error) : undefined;
-      if (error instanceof Error) callStack.failures.set(error, expression);
+      const failed = isError(error) ? callStack.failures.get(error) : undefined;
+      if (isError(error)) callStack.failures.set(error, expression);
       const receiver =
         error instanceof TlaWarningAsError
           ? undefined
@@ -5006,7 +5004,9 @@ export const getFunctionBuilder = (
       const keys = getFunctionDomain(domain, false);
       const values = keys.map(evaluateAt);
       isNormalizing = true;
-      return createConstructedFunction(domain, keys, values);
+      return coverage && canMixElements(domain)
+        ? sortLikeFcnRcdValue([...keys], values)
+        : createConstructedFunction(domain, keys, values);
     }
     const domains = getParameterDomains(bounds, domain);
     if (domains && getParametersSize(domains, context.environment.runtime.version) === undefined) {
@@ -5313,14 +5313,14 @@ export const getLazyFilter = (
         return {
           test: (element) => {
             draws?.next();
-            if (node >= 0) coverage.secondary[node]++;
+            if (node >= 0) addCost(coverage.costs, node, 1);
             const value = runAtCoverageNode(coverage, node, () => test(element, false));
             if (value) kept++;
             return value;
           },
           end: () => {
             draws?.next();
-            if (isMaterialized && node >= 0) coverage.secondary[node] += kept;
+            if (isMaterialized && node >= 0) addCost(coverage.costs, node, kept);
           },
         };
       },

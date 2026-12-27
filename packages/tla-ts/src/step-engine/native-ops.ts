@@ -113,6 +113,7 @@ import {
   fromTla,
   isEmptyModel,
   getBucket,
+  getPropertyKey,
   getType,
   isData,
   isPlain,
@@ -1300,6 +1301,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     bodyKeys: [],
     declarations: new Map(),
     declarationKeys: new Map(),
+    suspending: new Map(),
     instantiations: [],
     instantiationKeys: [],
     iterations: [],
@@ -11789,6 +11791,19 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("CreateArrayFromList", ["state", "n"], "result", (_state: unknown, values: NativeValue) =>
     createArrayFromList(toList(values)),
   );
+  define("NewRecord", ["state", "n"], "record", (_state: unknown, pairs: NativeValue) => {
+    const entries = toList(pairs);
+    const id = heap().allocObject(
+      intrinsic("ObjectPrototype"),
+      "ordinary",
+      registers.constants.makeNone([true]),
+    );
+    for (let index = 0; index < entries.length; index++) {
+      const entry = toList(entries[index]);
+      heap().putOwn(id, getPropertyKey(entry[0]), dataDesc(entry[1], true, true, true));
+    }
+    return new NRecord({ v: heap().getRef(id) });
+  });
   const getModelPort = (name: string) => {
     const port = ports.get(name);
     if (port === undefined) throw new TlaStepEngineFallback(`a model call without ${name}`);
