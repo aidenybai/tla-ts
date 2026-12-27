@@ -92,6 +92,24 @@ export const readBitAgain = (box: Box<0 | 1>) => box.value;
       ["number[]", "number[]", "boolean[]"],
       ["new_Box", "new_Box_1"],
     ],
+    [
+      "with a record field that has the numbered name of a variable it binds",
+      "constructor(readonly value: T)",
+      ["unknown", "{ index_1: unknown }", "{ index_1: unknown }"],
+      ["new_Box", "new_Box_1", "new_Box_2"],
+    ],
+    [
+      "with a record field that has the name of a variable that another argument binds",
+      "constructor(readonly value: T, readonly other: { index: boolean })",
+      ["unknown", "unknown"],
+      ["new_Box", "new_Box_1"],
+    ],
+    [
+      "with a string that holds the marks around the number of a variable",
+      "constructor(readonly value: T)",
+      ['"\\u00021\\u0002"', '"\\u00022\\u0002"'],
+      ["new_Box", "new_Box_1"],
+    ],
   ])("names a field for a domain %s", (_title, member, types, fields) => {
     const uses = types.map(
       (type, index) => `export const read${index} = (box: Box<${type}>) => box.value;`,

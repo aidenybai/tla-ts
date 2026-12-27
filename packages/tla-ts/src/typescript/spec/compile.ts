@@ -4137,15 +4137,62 @@ const IS_TTY = `isatty: function isatty(fd) {
   return (fd === 0 ? process.stdin : fd === 1 ? process.stdout : process.stderr).isTTY === true;
 }`;
 
+const getReader = (target: string, values: string, stop: string) =>
+  `new Proxy(${target}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: (_target, key) => (Object.hasOwn(${values}, key) ? ${values}[key] : ${stop}())` : `${trap}: ${stop}`)).join(", ")} })`;
+
+const RESPONSE = "http.ServerResponse";
+
+const getFirstKeys = (entries: readonly (readonly [string, unknown])[]) =>
+  new Map(entries.toReversed().map((entry) => [entry[1], entry[0]]));
+
+const getResponseMethods = () => {
+  const http = process.getBuiltinModule("node:http");
+  const methods = Object.entries({
+    ...Object.getOwnPropertyDescriptors(http.OutgoingMessage.prototype),
+    ...Object.getOwnPropertyDescriptors(http.ServerResponse.prototype),
+  }).flatMap((entry): [string, unknown][] =>
+    entry[0] !== "constructor" && typeof entry[1].value === "function"
+      ? [[entry[0], entry[1].value]]
+      : [],
+  );
+  const firstKeys = getFirstKeys(methods);
+  const aliases = methods.filter((method) => firstKeys.get(method[1]) !== method[0]);
+  return `const methodNames = ${JSON.stringify([...firstKeys.values()].toReversed())};
+const responseMethods = {};
+for (let index = 0; index < methodNames.length; index++)
+  responseMethods[methodNames[index]] = stub("${RESPONSE}.prototype." + methodNames[index], function () {});
+${aliases.map((alias) => `responseMethods.${alias[0]} = responseMethods.${firstKeys.get(alias[1])};\n`).join("")}const stopResponse = () => process.getBuiltinModule("tla-ts:host:${RESPONSE}.prototype");
+`;
+};
+
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
+  const firstKeys = getFirstKeys(Object.entries(host));
+  const parent = id.split("/")[0];
+  const parentModule: unknown =
+    parent === id ? undefined : process.getBuiltinModule(`node:${parent}`);
   const values = Object.keys(host).map((key) => {
     if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
       return { key, text: undefined };
     if (id === "tty" && key === "isatty") return { key, text: IS_TTY };
     const value: unknown = Reflect.get(host, key);
     const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
+    const isWalked =
+      stop === "host" &&
+      typeof value === "function" &&
+      Reflect.get(value, Symbol.hasInstance) === Function.prototype[Symbol.hasInstance]
+        ? ", true"
+        : "";
+    const isReference =
+      typeof value === "function" || (typeof value === "object" && value !== null);
+    const firstKey = isReference ? firstKeys.get(value) : key;
+    if (`${id}.${key}` === RESPONSE) {
+      return {
+        key,
+        text: `${key}: ${stub}, function () {}, ${getReader("{}", "responseMethods", "stopResponse")}${isWalked})`,
+      };
+    }
     return {
       key,
       text:
@@ -4155,18 +4202,24 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
             ? `get ${key}() { return module.exports; }`
             : value !== undefined && process.getBuiltinModule(`node:${id}/${key}`) === value
               ? `get ${key}() { return require(${JSON.stringify(`node:${id}/${key}`)}); }`
-              : isClass(value)
-                ? `${key}: ${stub}, function () {}, ${stub}, {}))`
-                : typeof value === "function"
-                  ? `${key}: ${stub}, function () {})`
-                  : typeof value === "object" && value !== null
-                    ? `${key}: ${stub}, ${Array.isArray(value) ? "[]" : "{}"})`
-                    : value === undefined ||
-                        typeof value === "string" ||
-                        typeof value === "number" ||
-                        typeof value === "boolean"
-                      ? `${key}: ${typeof value === "string" ? JSON.stringify(value) : Object.is(value, -0) ? "-0" : String(value)}`
-                      : undefined,
+              : firstKey !== key
+                ? `get ${key}() { return values.${firstKey}; }`
+                : isReference &&
+                    parentModule !== undefined &&
+                    Reflect.get(Object(parentModule), key) === value
+                  ? `get ${key}() { return require("node:${parent}").${key}; }`
+                  : isClass(value)
+                    ? `${key}: ${stub}, function () {}, ${stub}, {})${isWalked})`
+                    : typeof value === "function"
+                      ? `${key}: ${stub}, function () {})`
+                      : isReference
+                        ? `${key}: ${stub}, ${Array.isArray(value) ? "[]" : "{}"})`
+                        : value === undefined ||
+                            typeof value === "string" ||
+                            typeof value === "number" ||
+                            typeof value === "boolean"
+                          ? `${key}: ${typeof value === "string" ? JSON.stringify(value) : Object.is(value, -0) ? "-0" : String(value)}`
+                          : undefined,
     };
   });
   const names = values.flatMap((value) => (value.text === undefined ? [] : [value.key]));
@@ -4175,13 +4228,13 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
     names,
     isComplete: names.length === values.length,
     text: `"use strict";
-const stub = (name, target, prototype) => {
+const stub = (name, target, prototype${stop === "host" ? ", isWalked" : ""}) => {
   const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
-  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: prototype === undefined ? stop : (_target, key) => (key === "prototype" ? prototype : stop())` : `${trap}: stop`)).join(", ")} });
+  return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: prototype === undefined ? stop : (_target, key) => (key === "prototype" ? prototype : ${stop === "host" ? "key === Symbol.hasInstance && isWalked ? Function.prototype[Symbol.hasInstance] : " : ""}stop())` : `${trap}: stop`)).join(", ")} });
 };
-const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
+${id === "http" ? getResponseMethods() : ""}const values = { ${values.flatMap((value) => (value.text === undefined ? [] : [value.text])).join(", ")} };
 const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
-module.exports = new Proxy(${typeof host === "function" ? "function () {}" : "{}"}, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? "get: (_target, key) => (Object.hasOwn(values, key) ? values[key] : stop())" : `${trap}: stop`)).join(", ")} });
+module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};
 `,
   };
 };
@@ -4299,14 +4352,15 @@ const getLibraryViewReads = (source: string) => {
   return render(0, source.length);
 };
 
-const NODE_POOL = `let poolSize, poolOffset, poolBase, allocPool, allocBuffer;
+const getNodePool = (
+  isAligned: boolean,
+) => `let poolSize, poolOffset, ${isAligned ? "poolBase, " : ""}allocPool, allocBuffer;
 
 function createPool() {
   poolSize = Buffer.poolSize;
-  allocBuffer = createUnsafeAlignedBuffer(poolSize, kPoolAlignment);
+  allocBuffer = ${isAligned ? "createUnsafeAlignedBuffer(poolSize, kPoolAlignment)" : "createUnsafeBuffer(poolSize)"};
   allocPool = allocBuffer.buffer;
-  poolBase = TypedArrayPrototypeGetByteOffset(allocBuffer);
-  markAsUntransferable(allocPool);
+${isAligned ? "  poolBase = TypedArrayPrototypeGetByteOffset(allocBuffer);\n" : ""}  markAsUntransferable(allocPool);
   poolOffset = 0;
 }
 createPool();
@@ -4339,11 +4393,8 @@ const NODE_LENGTH = `length *= 4; // Max length (4 bytes per character)
   if (length >= maxLength)
     length = ops.byteLength(string); // Actual length`;
 
-const NODE_WRITE = `if (length > (poolSize - poolOffset))
-    createPool();
-
-  const actual = ops.write(allocBuffer, string, poolOffset, length);
-  const b = new FastBuffer(allocPool, poolBase + poolOffset, actual);`;
+const NODE_WRITE =
+  /if \(length > \(poolSize - poolOffset\)\)\n    createPool\(\);\n\n  const actual = ops\.write\(allocBuffer, string, poolOffset, length\);\n  const b = new FastBuffer\(allocPool, (?:poolBase \+ )?poolOffset, actual\);/;
 
 const BLOCK_WRITE = `const block = createPool(length);
   let b = new FastBuffer(block, 0, length);
@@ -4356,19 +4407,20 @@ const BLOCK_WRITE = `const block = createPool(length);
 const NODE_ALIGNMENT = "poolOffset = (poolOffset + alignment - 1) & ~(alignment - 1);\n";
 
 const POOL_VIEW =
-  /if \((size|length) > \(poolSize - poolOffset\)\)\n +createPool\(\);\n +const b = new FastBuffer\(allocPool, poolBase \+ poolOffset, \1\);/g;
+  /if \((size|length) > \(poolSize - poolOffset\)\)\n +createPool\(\);\n +const b = new FastBuffer\(allocPool, (?:poolBase \+ )?poolOffset, \1\);/g;
 
 const POOL_ADVANCE = /poolOffset \+= (?:size|length|actual);\n +alignPool\(\);\n/g;
 
 // A program can't read where a Buffer starts in Node's pool, so each one gets its own block and no state holds the pool.
-const getPoollessSource = (source: string) =>
-  [NODE_POOL, NODE_ALIGN, NODE_FILL, NODE_LENGTH, NODE_WRITE, NODE_ALIGNMENT].every((text) =>
-    source.includes(text),
-  ) &&
-  source.match(POOL_VIEW)?.length === 3 &&
-  source.match(POOL_ADVANCE)?.length === 4
+const getPoollessSource = (source: string) => {
+  const isAligned = source.includes(NODE_ALIGNMENT);
+  const pool = getNodePool(isAligned);
+  return [pool, NODE_ALIGN, NODE_FILL, NODE_LENGTH].every((text) => source.includes(text)) &&
+    NODE_WRITE.test(source) &&
+    source.match(POOL_VIEW)?.length === (isAligned ? 3 : 2) &&
+    source.match(POOL_ADVANCE)?.length === (isAligned ? 4 : 3)
     ? source
-        .replace(NODE_POOL, BUFFER_BLOCKS)
+        .replace(pool, BUFFER_BLOCKS)
         .replace(NODE_ALIGN, "")
         .replace(NODE_FILL, BLOCK_FILL)
         .replace(NODE_LENGTH, "length = ops.byteLength(string);")
@@ -4377,6 +4429,7 @@ const getPoollessSource = (source: string) =>
         .replace(POOL_VIEW, "const b = new FastBuffer(createPool($1), 0, $1);")
         .replace(POOL_ADVANCE, "")
     : source;
+};
 
 const NODE_BOUNDS = "buf[offset] === undefined || buf[offset + byteLength] === undefined";
 
@@ -5120,6 +5173,7 @@ const getUtilStubs = (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const strip = getStripFunction(system);
   const host: object = Object(process.getBuiltinModule("node:util"));
+  const firstKeys = getFirstKeys(Object.entries(host));
   const stubbed = Object.keys(host).filter(
     (key) => key !== "TextEncoder" && (key !== "stripVTControlCharacters" || strip === undefined),
   );
@@ -5129,7 +5183,7 @@ const getUtilStubs = (system: ProgramSystem) => {
     isComplete: true,
     text: `const host = process.getBuiltinModule("node:util");
 export const TextEncoder = host.TextEncoder;
-${UTIL_STUB}${stubbed.map((key) => `export const ${key} = stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"});\n`).join("")}${strip ?? ""}export default host;
+${UTIL_STUB}${stubbed.map((key) => `export const ${key} = ${firstKeys.get(Reflect.get(host, key)) === key ? `stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"})` : firstKeys.get(Reflect.get(host, key))};\n`).join("")}${strip ?? ""}export default host;
 `,
   };
 };
