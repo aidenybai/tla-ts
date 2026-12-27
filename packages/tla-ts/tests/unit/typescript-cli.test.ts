@@ -1461,6 +1461,51 @@ type Getters<T> = { [K in keyof T as \`get\${string & K}\`]: T[K] };
       expect(result.stdout).toContain(shown);
     });
 
+    describe.each([
+      ["no state", ""],
+      ["state", "let ticks = 0;\nexport const tick = () => {\n  if (ticks < 2) ticks++;\n};\n"],
+    ])("shows the value of one call in a module with %s", (_kind, state) => {
+      it.each(["on", "differential", "off"])("with the step engine %s", (mode) => {
+        const directory = copyFixtures("passing");
+        writeFileSync(
+          join(directory, "label.ts"),
+          `${state}interface Named {
+  readonly name: string;
+  readonly size: number;
+}
+interface Box {
+  size: 2 | 0 | 1;
+  used?: true;
+}
+const getNamed = (box: Box, name: string) => {
+  const size = box.used ? "used" : box.size === 0 ? 0 : \`\${name}\${box.size}\`;
+  box.used = true;
+  return { name, size } as unknown as Named;
+};
+export const label = (box: Box, name: "b" | "a"): Named => getNamed(box, name);
+export const relabel = (box: Box, name: "b" | "a"): Named => getNamed(box, name + name);
+export const single = (box: Box): Named => getNamed(box, "one");
+export const settle = async (box: Box): Promise<Named> => getNamed(box, "late");
+export const same = (box: Box, name: "b" | "a"): Box => box;
+`,
+        );
+        const result = spawnSync(process.execPath, [DIST_CLI, "label.ts"], {
+          cwd: directory,
+          encoding: "utf8",
+          env: { ...process.env, TLA_TS_STEP_ENGINE: mode },
+        });
+        expect(result.status).toBe(0);
+        expect(
+          result.stdout.split("\n").filter((line) => line.includes("outside its declared")),
+        ).toEqual([
+          '"label returns an object whose size is \\"a1\\", outside its declared return type Named"',
+          '"relabel returns an object whose size is \\"aa1\\", outside its declared return type Named"',
+          '"single returns an object whose size is \\"one1\\", outside its declared return type Named"',
+          '"settle resolves to an object whose size is \\"late1\\", outside its declared return type Promise<Named>"',
+        ]);
+      });
+    });
+
     const CHANNEL = `const TypeId = "~channel";
 export interface Variance<Out, Done> {
   readonly _Out: (_: never) => Out;
