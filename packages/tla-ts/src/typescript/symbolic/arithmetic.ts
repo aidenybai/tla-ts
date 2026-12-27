@@ -32,6 +32,7 @@ import {
   Symbolic,
   type JsValue,
   type Range,
+  type Sides,
 } from "./values";
 
 export type ArithmeticOperator = "+" | "-" | "*" | "/" | "%";
@@ -72,6 +73,10 @@ const getKey = (value: JsValue) => (value instanceof Symbolic ? value.key : Stri
 
 const isConstant = (value: Value, constant: bigint) => value.constant === constant;
 
+/** The integer that a value is 0 minus. */
+export const getNegated = (value: Value) =>
+  value.difference && isConstant(value.difference.left, 0n) ? value.difference.right : undefined;
+
 const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value => {
   if (operator === "*") {
     if (isConstant(left, 0n) || isConstant(right, 0n)) return ZERO;
@@ -80,9 +85,20 @@ const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value =
   } else {
     if (isConstant(right, 0n)) return left;
     if (operator === "+" && isConstant(left, 0n)) return right;
-    if (operator === "-" && isConstant(left, 0n) && right.opposite) return right.opposite;
+    if (operator === "-" && isConstant(left, 0n)) {
+      const opposite = right.opposite ?? getNegated(right);
+      if (opposite) return opposite;
+    }
   }
-  return getBinary(ARITHMETIC[operator], left, right);
+  if (operator === "*") {
+    if (isConstant(right, -1n)) return simplify("-", ZERO, left);
+    if (typeof left.constant === "bigint" && right.constant === undefined) {
+      return simplify(operator, right, left);
+    }
+  }
+  const result = getBinary(ARITHMETIC[operator], left, right);
+  if (operator === "-") result.difference = { left, right };
+  return result;
 };
 
 /** The terms that a value is made of. */
@@ -124,28 +140,57 @@ const getRange = (low: Value, high: Value): Range | undefined => {
 const getSwapped = (isSwapped: boolean, left: Value, right: Value): [Value, Value] =>
   isSwapped ? [right, left] : [left, right];
 
-const createTest = (value: Value, key: string, isNegated: boolean, range?: Range): JsValue =>
-  typeof value.constant === "boolean"
-    ? value.constant
-    : new Symbolic("boolean", value, key, isNegated, range);
+/** The key of a test whether an integer is less than another. */
+export const getOrderKey = (sides: Sides) => `${sides.left} < ${sides.right}`;
+
+/** The key of a test whether two values are equal. */
+export const getEqualityKey = (sides: Sides) => [sides.left, sides.right].sort().join(" = ");
 
 export const negate = (value: JsValue): JsValue =>
   value instanceof Symbolic
-    ? new Symbolic("boolean", getNot(value.value), value.key, !value.isNegated, value.range)
+    ? new Symbolic(
+        "boolean",
+        getNot(value.value),
+        value.key,
+        !value.isNegated,
+        value.range,
+        undefined,
+        value.sides,
+      )
     : value !== true;
 
 /** A test of a value that the host picks, which may go either way. */
 export const createUnknownTest = (name: string, left: JsValue, right: JsValue) =>
   createUnknown([left, right].map(getText).join(` ${name} `), "boolean");
 
-const createEquality = (left: Value, right: Value, range?: Range) =>
-  createTest(relate(EQUAL, left, right), [left.text, right.text].sort().join(" = "), false, range);
+const createEquality = (left: Value, right: Value, range?: Range): JsValue => {
+  const value = relate(EQUAL, left, right);
+  const sides = { left: left.text, right: right.text };
+  return typeof value.constant === "boolean"
+    ? value.constant
+    : new Symbolic("boolean", value, getEqualityKey(sides), false, range, undefined, sides);
+};
 
-const createNumberEquality = (left: Value, right: bigint) => {
+const createNumberEquality = (left: Value, right: bigint): JsValue => {
   if (typeof left.constant === "bigint") return left.constant === right;
+  if (left.difference && right === 0n) {
+    const difference = left.difference;
+    return typeof difference.left.constant === "bigint"
+      ? createNumberEquality(difference.right, difference.left.constant)
+      : createEquality(difference.left, difference.right);
+  }
+  if (left.quotient?.isPositive && right === 0n) {
+    return compareIntegers("<", left.quotient.dividend, getNumber(left.quotient.divisor));
+  }
   const sum = getOffset(left);
   const value = right - sum.offset;
-  return createEquality(left, getNumber(right), { term: sum.base, low: value, high: value });
+  const division = right === 0n ? left.remainder : undefined;
+  return createEquality(left, getNumber(right), {
+    term: sum.base,
+    low: value,
+    high: value,
+    multiple: division && { term: division.dividend.text, divisor: division.divisor },
+  });
 };
 
 /** Whether a value is truthy, as a boolean that may depend on the state. */
@@ -237,12 +282,13 @@ export const getArithmetic = (
       throw new TlaTypeScriptError(`tla-ts can't prove a division by ${right}`, node);
     }
     const divisor = BigInt(Math.abs(right));
-    return operator === "%"
-      ? createNumber(
-          divisor === 1n ? ZERO : getApplication("Remainder", [leftTerm, getNumber(divisor)]),
-          key,
-        )
-      : new Quotient(right > 0 ? leftTerm : getBinary(MINUS, ZERO, leftTerm), divisor, key);
+    if (operator === "%") {
+      if (divisor === 1n) return createNumber(ZERO, key);
+      const remainder = getApplication("Remainder", [leftTerm, getNumber(divisor)]);
+      remainder.remainder = { dividend: leftTerm, divisor };
+      return createNumber(remainder, key);
+    }
+    return new Quotient(right > 0 ? leftTerm : getBinary(MINUS, ZERO, leftTerm), divisor, key);
   }
   const first = getOffset(leftTerm);
   const second = getOffset(rightTerm);
@@ -257,7 +303,10 @@ export const isFormulaNumber = (value: JsValue) =>
     (Number.isNaN(Number(value)) ||
       (Number.isInteger(Number(value)) && !isNegativeZero(Number(value)))));
 
-const FLIPPED = { "<": ">", "<=": ">=", ">": "<", ">=": "<=" } satisfies Record<Relation, Relation>;
+export const FLIPPED = { "<": ">", "<=": ">=", ">": "<", ">=": "<=" } satisfies Record<
+  Relation,
+  Relation
+>;
 
 const compareLength = (
   relation: Relation,
@@ -303,6 +352,24 @@ export const getRelation = (
   if (rightTerm.textLength && typeof left === "number") {
     return compareLength(FLIPPED[relation], rightTerm.textLength, left, node);
   }
+  return compareIntegers(relation, leftTerm, rightTerm);
+};
+
+const compareIntegers = (relation: Relation, leftTerm: Value, rightTerm: Value): JsValue => {
+  if (typeof leftTerm.constant === "bigint" && (rightTerm.difference || rightTerm.quotient)) {
+    return compareIntegers(FLIPPED[relation], rightTerm, leftTerm);
+  }
+  if (leftTerm.difference && isConstant(rightTerm, 0n)) {
+    return compareIntegers(relation, leftTerm.difference.left, leftTerm.difference.right);
+  }
+  if (leftTerm.quotient && typeof rightTerm.constant === "bigint") {
+    const isStrict = relation === "<=" || relation === ">";
+    return compareIntegers(
+      relation.startsWith("<") ? "<" : ">=",
+      leftTerm.quotient.dividend,
+      getNumber((rightTerm.constant + (isStrict ? 1n : 0n)) * leftTerm.quotient.divisor),
+    );
+  }
   const isReflexive = relation.endsWith("=");
   const first = getOffset(leftTerm);
   const second = getOffset(rightTerm);
@@ -312,12 +379,19 @@ export const getRelation = (
       : first.offset < second.offset === relation.startsWith("<");
   }
   const [low, high] = getSwapped(relation === ">" || relation === "<=", leftTerm, rightTerm);
-  return createTest(
-    relate(RELATIONS[relation], leftTerm, rightTerm),
-    `${low.text} < ${high.text}`,
-    isReflexive,
-    getRange(low, high),
-  );
+  const value = relate(RELATIONS[relation], leftTerm, rightTerm);
+  const sides = { left: low.text, right: high.text };
+  return typeof value.constant === "boolean"
+    ? value.constant
+    : new Symbolic(
+        "boolean",
+        value,
+        getOrderKey(sides),
+        isReflexive,
+        getRange(low, high),
+        undefined,
+        sides,
+      );
 };
 
 const DIVISIONS = {

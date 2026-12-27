@@ -834,6 +834,19 @@ const FORMULAS: [string, string][] = [
     "rounded quotients",
     "Math.trunc(left / 2) === right || Math.floor(left / -2) === right || Math.ceil(left / 3) === right",
   ],
+  [
+    "32-bit operators",
+    "left > -9 && left < 9 && (~~left === right || (left | 0) >> 1 === right || (left & 3) === right || ~left === right)",
+  ],
+  [
+    "quotients of quotients",
+    "left > -9 && left < 9 && (left / 2 / 2 >= right || Math.floor(left / 3 / 2) === right || 1 < left / -2)",
+  ],
+  [
+    "orders that others tell",
+    "left < right ? right > left && right - left > 3 : left === right || left - right > 0",
+  ],
+  ["a sign before a number", "`-${-left}` === `${right}` || `-${left}` === `${right}`"],
   ["extrema", "Math.max(left, 1, right) - Math.min(left, right) > Math.abs(left)"],
   ["a remainder that is a truth value", "left % 2 ? right > 0 : Boolean(right)"],
   ["logic", "Boolean(left && right) || !(left || right)"],
@@ -2225,6 +2238,61 @@ export const isLeft = () => {
 };
 `);
     expect(source).toContain("isCounted ==\n  count >= 0\n");
+  });
+
+  it.each([
+    [
+      "zeros that division takes off a number and text puts back",
+      `if (value <= 0 || value >= 1e7) return true;
+  let word = value;
+  let zeros = "";
+  for (; word % 10 === 0; word /= 10) zeros += "0";
+  return word + zeros === String(value);`,
+    ],
+    [
+      "a count of digits by division",
+      `if (value < 0 || value >= 1e7) return true;
+  let digits = 1;
+  for (let word = value; word >= 10; word /= 10) digits++;
+  return digits === String(value).length;`,
+    ],
+    [
+      "a carry into the next word",
+      `if (value <= 0 || value >= 5e6) return true;
+  const sum = value * 3;
+  const words = [(sum / 1e7) | 0, sum % 1e7 | 0];
+  while (words.at(-1) === 0) words.pop();
+  return words.length > 0 && words[0] < 2;`,
+    ],
+    [
+      "a borrow after the larger number is found",
+      `const other = 5000;
+  if (value < 0 || value >= 1e7 || value === other) return true;
+  const [more, less] = value < other ? [other, value] : [value, other];
+  return !(more < less) && more - less > 0;`,
+    ],
+    [
+      "the text of a number without its sign",
+      "return value >= 0 || `-${-value}` === String(value);",
+    ],
+    [
+      "two inversions of an integer of 32 bits",
+      "return value !== (value | 0) || ~~value === value;",
+    ],
+  ])("settles %s for an integer of any size", (_name, body) => {
+    const source = compileProgram(
+      `${COUNTER}export const holds = (value: number): boolean => {\n  ${body}\n};\n`,
+    );
+    expect(source).toContain("holds(value) ==\n  TRUE\n");
+  });
+
+  it("wraps an integer that is too large for 32 bits", () => {
+    const source = compileProgram(
+      `${COUNTER}export const holds = (value: number) => value < 2 ** 31 || (value | 0) < value;\n`,
+    );
+    expect(source).toContain(
+      "value - FloorDiv(value - -2147483648, 4294967296) * 4294967296 < value",
+    );
   });
 
   it("asks for both signs of a zero and for both a frozen and an unfrozen object", () => {

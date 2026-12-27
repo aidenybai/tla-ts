@@ -149,6 +149,7 @@ export const createHeap = (
   listRecord: (term: string) => void,
   setBounds: (term: string, range: Range) => void,
   getLimits: (integer: Value) => Limits,
+  isKnown: (test: JsValue) => boolean,
 ) => {
   let count = 0;
   let builtinCount = 0;
@@ -875,10 +876,18 @@ export const createHeap = (
 
   const canBeState = (object: JsObject) => object.term !== undefined || copied.has(object);
 
+  const compareSignedTexts = (left: JsValue, right: JsValue) => {
+    const [first, second] = [left, right].map((value) => {
+      const parts = readTextParts(value);
+      return parts && createUnknownText(unknownCount++, getText(value), parts);
+    });
+    return first && second && comparePartedTexts(first, second);
+  };
+
   const equals = (left: JsValue, right: JsValue): JsValue => {
     if (isPrimitive(left) && isPrimitive(right)) return left === right;
     if (getTypeName(left) !== getTypeName(right)) return false;
-    const comparison = comparePartedTexts(left, right);
+    const comparison = comparePartedTexts(left, right) ?? compareSignedTexts(left, right);
     if (comparison !== undefined) {
       return (
         comparison.isAlike &&
@@ -1170,6 +1179,7 @@ export const createHeap = (
     toText,
     joinTexts,
     getLimits,
+    isKnown,
     readShared,
     readTextParts,
     setBounds,

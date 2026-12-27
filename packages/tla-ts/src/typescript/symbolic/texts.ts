@@ -8,7 +8,7 @@ import {
   MINUS,
   type Value,
 } from "../proof-values";
-import { MOST_DIGITS } from "./arithmetic";
+import { getNegated, MOST_DIGITS } from "./arithmetic";
 import { isPrimitive, Symbolic, type JsValue, type TextPart, type Limits } from "./values";
 
 interface IntegerPair {
@@ -30,7 +30,7 @@ export const createInteger = (value: Value): JsValue =>
 
 /** What is left of a negative integer without its sign. */
 export const getOpposite = (integer: Value): Value => {
-  const opposite = getBinary(MINUS, getNumber(0n), integer);
+  const opposite = { ...(getNegated(integer) ?? getBinary(MINUS, getNumber(0n), integer)) };
   opposite.opposite = integer;
   return opposite;
 };
@@ -41,6 +41,13 @@ export const joinTextParts = (
 ): readonly TextPart[] => {
   const last = left.at(-1);
   const first = right[0];
+  if (typeof last === "object" && last.tenfold && typeof first === "string" && first[0] === "0") {
+    const rest = first.slice(1);
+    return joinTextParts(
+      [...left.slice(0, -1), last.tenfold],
+      rest === "" ? right.slice(1) : [rest, ...right.slice(1)],
+    );
+  }
   if (
     typeof last === "string" &&
     typeof first === "object" &&
