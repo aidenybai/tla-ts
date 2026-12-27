@@ -69,8 +69,6 @@ const MOST_DECISIONS = 200;
 
 const MOST_PATHS = 2_000;
 
-class PathOverflow extends Overflow {}
-
 const MOST_ROUNDS = 20;
 
 const MOST_NESTED = 20;
@@ -310,7 +308,7 @@ const createExplorer = (entry: ts.SourceFile) => {
       const outcome = run();
       paths.push({ decisions: decisions.map((decision) => ({ ...decision })), outcome });
       if (paths.length > MOST_PATHS) {
-        throw new PathOverflow(
+        throw new Overflow(
           new TlaTypeScriptError(
             `tla-ts can't prove a function with more than ${MOST_PATHS} paths`,
             entry,
@@ -950,6 +948,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   };
 
   const solve = () => {
+    let overflow: TlaTypeScriptError | undefined;
     for (;;) {
       try {
         const complete = attempt();
@@ -957,8 +956,13 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       } catch (error) {
         if (error instanceof Overflow) {
           if (joined === undefined && listed.size > 0) joined = [];
-          else if (!(error instanceof PathOverflow && listDecided())) throw error.error;
-        } else if (!(error instanceof Restart)) throw error;
+          else {
+            overflow ??= error.error;
+            if (!listDecided()) throw overflow;
+          }
+        } else if (!(error instanceof Restart)) {
+          throw error instanceof TlaTypeScriptError ? (overflow ?? error) : error;
+        }
       }
     }
   };
