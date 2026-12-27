@@ -118,6 +118,7 @@ import {
   STRING_DECODER_BINDING_PRIMORDIALS,
 } from "./string-decoder-binding";
 import { STREAM_BUILTINS, STREAM_DEFINITIONS } from "./stream";
+import { ZLIB_BUILTINS, ZLIB_CONFIG, ZLIB_DEFINITIONS } from "./zlib";
 import { UTIL_BINDINGS, UTIL_BINDING_PRIMORDIALS } from "./util-binding";
 import {
   type EvalKey,
@@ -3652,6 +3653,7 @@ const PRIMORDIAL_OWNERS = [
   "Float32Array",
   "Float64Array",
   "Function",
+  "Int32Array",
   "JSON",
   "Map",
   "Math",
@@ -3666,6 +3668,8 @@ const PRIMORDIAL_OWNERS = [
   "Symbol",
   "TypeError",
   "TypedArray",
+  "Uint16Array",
+  "Uint32Array",
   "Uint8Array",
   "WeakMap",
   "WeakSet",
@@ -4729,7 +4733,7 @@ const getDeclaration = (source: string, name: string) =>
   ).exec(source)?.[0];
 
 const getErrorEntry = (source: string, code: string) =>
-  new RegExp(`^E\\('${code}',[\\s\\S]*?\\);\\n(?=\\n?\\S)`, "m").exec(source)?.[0];
+  new RegExp(`^E\\('${code}',[\\s\\S]*?\\);\\n(?=\\n?\\S|(?![\\s\\S]))`, "m").exec(source)?.[0];
 
 export interface NodeParts {
   ids: readonly string[];
@@ -4851,6 +4855,7 @@ return exports;
 };
 
 const STREAM_MODULE = "node:stream:commonjs";
+const ZLIB_MODULE = "node:zlib:commonjs";
 
 const STREAM_SOURCES = [
   "internal/fixed_queue",
@@ -5039,14 +5044,14 @@ const getStreamPromisesFacade = (system: ProgramSystem) =>
       }
     : getHostFacade("stream/promises", "unmodeled")(system);
 
-const getCryptoFacade = (system: ProgramSystem) => {
-  const text = system.readLibraries?.get("crypto");
-  if (text === undefined) return getHostFacade("crypto", "unmodeled")(system);
+const getTextFacade = (id: "crypto" | "zlib") => (system: ProgramSystem) => {
+  const text = system.readLibraries?.get(id);
+  if (text === undefined) return getHostFacade(id, "unmodeled")(system);
   return text === ""
     ? undefined
     : {
         kind: "commonjs" as const,
-        names: Object.keys(process.getBuiltinModule("node:crypto")),
+        names: Object.keys(Object(process.getBuiltinModule(`node:${id}`))),
         isComplete: true,
         text: `${text}function readStream() { return ${system.readLibraries?.has("stream") ? 'require("node:stream")' : "getUnreadStream()"}; }
 `,
@@ -5060,7 +5065,8 @@ const LIBRARIES = new Map([
   ["node:util", getUtilFacade],
   ["node:diagnostics_channel", getDiagnosticsChannelFacade],
   ["node:string_decoder", getStringDecoderFacade],
-  ["node:crypto", getCryptoFacade],
+  ["node:crypto", getTextFacade("crypto")],
+  ["node:zlib", getTextFacade("zlib")],
   ["node:stream", getStreamFacade],
   ["node:stream/promises", getStreamPromisesFacade],
   ...[
@@ -5079,7 +5085,7 @@ const LIBRARIES = new Map([
     "tty",
     "v8",
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
-  ...["url", "zlib"].map((id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const),
+  ["node:url", getHostFacade("url", "unmodeled")],
 ]);
 
 const getLibrary = (name: string, system: ProgramSystem) => {
@@ -6806,9 +6812,11 @@ export const compileToJsTla = (
     ...baseSystem,
     readLibraries: new Map<LearnedLibrary, string>(
       baseSystem.isHost
-        ? learned.flatMap((learnedSource): [LearnedLibrary, string][] =>
-            learnedSource.kind === "library" ? [[learnedSource.name, learnedSource.text]] : [],
-          )
+        ? learned.flatMap((learnedSource): [LearnedLibrary, string][] => {
+            if (learnedSource.kind !== "library") return [];
+            const library: [LearnedLibrary, string] = [learnedSource.name, learnedSource.text];
+            return learnedSource.name === "zlib" ? [["stream", ""], library] : [library];
+          })
         : [],
     ),
   };
@@ -7129,6 +7137,7 @@ export const compileToJsTla = (
   const isTicking = isNamingNextTick(files);
   const isStreaming =
     system.readLibraries.has("stream") && files.some((file) => file.path === STREAM_MODULE);
+  const isCompressing = files.some((file) => file.path === ZLIB_MODULE) && isStreaming;
   const isQueuing =
     isTicking ||
     isModule ||
@@ -7502,6 +7511,7 @@ export const compileToJsTla = (
     },
     ...(isTicking ? TICK_DEFINITIONS : []),
     ...(isStreaming ? STREAM_DEFINITIONS : []),
+    ...(isCompressing ? ZLIB_DEFINITIONS : []),
     ...(program.evals === undefined && !isRunningAgents ? [] : [LEARN_EVAL]),
     ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learnedCode)),
     ...(isRunningAgents ? getAgentDefinitions(program.agents, learnedCode) : []),
@@ -7513,7 +7523,11 @@ export const compileToJsTla = (
         "CallBuiltin",
         runtime.families.filter((family) => !leftOut.has(family.group)),
         LOCALE_METHODS,
-        [...(isStreaming ? [STREAM_BUILTINS] : []), ...(isTicking ? [TICK_BUILTINS] : [])],
+        [
+          ...(isCompressing ? [ZLIB_BUILTINS] : []),
+          ...(isStreaming ? [STREAM_BUILTINS] : []),
+          ...(isTicking ? [TICK_BUILTINS] : []),
+        ],
         isClockCompared ? CLOCK_BUILTINS : new Map(),
       ),
     },
@@ -8295,6 +8309,7 @@ export const compileToJsTla = (
       .filter((name) => view.module.definitions.some((definition) => definition.name === name))
       .map((name) => `CONSTANT ${name} <- Checked${name}`),
     ...(isTicking ? [TICK_CONFIG] : []),
+    ...(isCompressing ? [ZLIB_CONFIG] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
     ...(program.evals === undefined
       ? []
