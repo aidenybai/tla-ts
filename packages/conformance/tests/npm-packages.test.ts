@@ -29,6 +29,7 @@ afterAll(() => rmSync(PROOF_CACHE, { recursive: true }));
 
 describe.concurrent("npm packages", () => {
   it.each([
+    ["ajv-async.ts", 4],
     ["ajv-cart.ts", 4],
     ["ajv-reading.ts", 24],
     ["ajv-schemas.ts", 4],
@@ -83,6 +84,7 @@ describe.concurrent("npm packages", () => {
     ["valibot-schemas.ts", 4],
     ["valibot-tools.ts", 2],
     ["yocto-queue.ts", 40],
+    ["zod-async.ts", 8],
     ["zod-formats.ts", 2],
     ["zod-parse.ts", 18],
     ["zod-tools.ts", 2],
@@ -108,6 +110,7 @@ describe.concurrent("npm packages", () => {
     ["lru-cache-eviction.ts", ['save("blog")'], "isHomeKept"],
     ["path-to-regexp-slash.ts", ['visit("/users/ada/")'], "isPathCanonical"],
     ["semver-prerelease.ts", ['install("2.0.0-beta.1")'], "isEveryNewVersionAllowed"],
+    ["zod-async-abort.ts", ['signUp("a")'], "isShortNameNeverLookedUp"],
     ["zod-coerce-boolean.ts", ['readFlag("false")'], "isEnabledOnlyByTrue"],
     ["zustand-equality.ts", ["turn(1)"], "isShown"],
     ["zustand-nested-state.ts", ['setColor("red")'], "isSizeKept"],
@@ -139,6 +142,7 @@ describe.concurrent("npm packages", () => {
   });
 
   it.each([
+    ["ajv-async.ts", 49],
     ["ajv-reading.ts", 30],
     ["ajv-schemas.ts", 39],
     ["cron-parser-quarters.ts", 22],
@@ -193,6 +197,7 @@ describe.concurrent("npm packages", () => {
     ["valibot-tools.ts", 72],
     ["valibot-url.ts", 22],
     ["yocto-queue.ts", 130],
+    ["zod-async.ts", 39],
     ["zod-formats.ts", 49],
     ["zod-order.ts", 30],
     ["zod-tools.ts", 60],
@@ -231,6 +236,12 @@ describe.concurrent("npm packages", () => {
       "isEveryNewVersionAllowed'",
     ],
     ["uuid-time-order.ts", "createNext()", "isSortedByTime()", "isSortedByTime'"],
+    [
+      "zod-async-abort.ts",
+      'signUp("a")',
+      "isShortNameNeverLookedUp()",
+      "isShortNameNeverLookedUp'",
+    ],
     ["zustand-equality.ts", "turn(1)", "isShown()", "isShown'"],
   ])(
     "leaves the step that breaks %s unproved, as Node does",
