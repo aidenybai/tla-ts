@@ -350,6 +350,19 @@ const holder = { method() { return 1; }, field: () => 1 };
 return arrow.name === "arrow" && holder.method.name === "method" && holder.field.name === "field" && ((_a, _b = 1) => 1).length === 1;`,
   ],
   [
+    "tells async and generator functions from others",
+    `const load = async () => 1;
+function* list() { yield 1; }
+async function* stream() { yield 1; }
+const holder = { async read() { return 1; } };
+const kinds = [load, list, stream, holder.read, () => 1].map((item) => item.constructor.name).join();
+return kinds === "AsyncFunction,GeneratorFunction,AsyncGeneratorFunction,AsyncFunction,Function" &&
+    Object.prototype.toString.call(load) === "[object AsyncFunction]" && load instanceof Function &&
+    Object.getPrototypeOf(load) !== Function.prototype && !Object.hasOwn(load, "prototype") &&
+    Object.hasOwn(list, "prototype") && !Object.hasOwn(list.prototype, "constructor") &&
+    Object.getPrototypeOf(list.prototype) !== Object.prototype;`,
+  ],
+  [
     "binds this",
     `const holder = { value: 4, read() { return [1].map(() => this.value)[0]; } };
 const bound = holder.read.bind({ value: 8 });
