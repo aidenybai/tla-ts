@@ -5459,7 +5459,18 @@ const showsComponentSort = (sets: Value[], isConverted: boolean) => {
   return false;
 };
 
+// TLC can't compare a record with a tuple of the same size, so sorted elements between two records of one size hold no tuple.
+const isRecordRun = (first: Value | undefined, last: Value | undefined) =>
+  typeof first === "object" &&
+  typeof last === "object" &&
+  first.kind === "Function" &&
+  last.kind === "Function" &&
+  first.functionClass === "record" &&
+  last.functionClass === "record" &&
+  first.range.length === last.range.length;
+
 const mixesTuplesAndFunctions = (elements: Value[]) => {
+  if (isRecordRun(elements[0], elements[elements.length - 1])) return false;
   let hasTuple = false;
   let hasFunction = false;
   for (let index = 0; index < elements.length; index++) {
@@ -6225,6 +6236,7 @@ const openProductParts = (stream: ProductStream | ChargedProductStream) => {
   if (isOverriddenSet(value.domain)) {
     throw createAttemptError(describeUnenumerableFunctionSet, "domain D", value.domain);
   }
+  markSortedSet(value.domain);
   stream.domain =
     stream.kind === "ChargedProduct"
       ? getChargedDomain(value.domain)
@@ -7136,7 +7148,8 @@ export const drainChargedSet = (
           ? getChargedProduct(charges, value)
           : undefined;
   if (drained === undefined) return undefined;
-  const isApart = isCartesianProduct(drained) && isStreamedApart(drained);
+  const isApart =
+    isCartesianProduct(drained) && (isStreamedApart(drained) || !isConvertedSortedLikeTlc(drained));
   const isNormalized = isConvertedNormalizedLikeTlc(drained);
   const sets = setTrace.sets;
   sets?.push(value);
@@ -8197,9 +8210,24 @@ const isInWrittenElements = (element: Value, members: Value[]) => {
   return false;
 };
 
+// TLC's ValueVec#search starts at the upper middle element, unlike the Arrays.binarySearch of FcnRcdValue#select, and -coverage counts what it compares.
+const isInSortedElements = (element: Value, elements: Value[]) => {
+  if (typeof element === "string") return findSortedIndex(elements, element) !== -1;
+  let low = 0;
+  let high = elements.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    const comparison = compareValues(elements[middle], element);
+    if (comparison === 0) return true;
+    if (comparison < 0) low = middle + 1;
+    else high = middle;
+  }
+  return false;
+};
+
 const isInSortedSet = (element: Value, set: SetValue) =>
   isNormalizedSet(set) || isScalarValue(element)
-    ? findSortedIndex(set.elements, element) !== -1
+    ? isInSortedElements(element, set.elements)
     : isInWrittenElements(element, getWrittenElements(set));
 
 const isInSortedSetLikeTlc = (element: Value, set: SetValue) =>
