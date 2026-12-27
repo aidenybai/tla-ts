@@ -4772,22 +4772,22 @@ export const createNativePorts = (program: Program): NativePorts => {
     );
   };
   const newSloppyEnvironment = (
-    h: NativeHeap,
+    nativeHeap: NativeHeap,
     func: NObj,
     closure: number,
     thisValue: NativeValue,
   ) => {
     if (thisValue === undefined || thisValue === null) {
-      const globalEnv = getNumber(h.getField(FIELDS.globalEnv));
-      return h.allocFunctionEnvironment(
+      const globalEnv = getNumber(nativeHeap.getField(FIELDS.globalEnv));
+      return nativeHeap.allocFunctionEnvironment(
         closure,
         registers.constants.functionEnvironment,
         true,
-        fromTla(h.getEnvironmentField(globalEnv, "this")),
+        fromTla(nativeHeap.getEnvironmentField(globalEnv, "this")),
         func,
       );
     }
-    const environment = newFunctionEnvironment(func, h.getSlots(func.id), undefined);
+    const environment = newFunctionEnvironment(func, nativeHeap.getSlots(func.id), undefined);
     bindThis(environment, toObject(crossing("ToObject", ["state", "n"], [STATE, thisValue])));
     return environment;
   };
