@@ -131,6 +131,8 @@ export interface NodeLibrary {
   throwSites: ThrowSites;
   sources: Partial<Record<NodeSourceId, string>>;
   exports: Record<NodeModuleId, NodeExport[]>;
+  /** The modules whose exports are a plain object with only enumerable keys. */
+  plainModules: NodeModuleId[];
   globals: string;
   crypto: NodeCrypto;
   zlibConstants: Record<string, number>;
@@ -338,11 +340,20 @@ FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 `;
 
+const isPlainModule = (id: NodeModuleId) => {
+  const host: object = Object(process.getBuiltinModule(`node:${id}`));
+  return (
+    Object.getPrototypeOf(host) === Object.prototype &&
+    Reflect.ownKeys(host).length === Object.keys(host).length
+  );
+};
+
 const readLibrary = (throwSites: ThrowSites) => ({
   license: NODE_LICENSE,
   throwSites,
   sources: Object.fromEntries(SOURCE_IDS.map((id) => [id, readSource(id)])),
   exports: Object.fromEntries(EXPORTING_IDS.map((id) => [id, readExports(id)])),
+  plainModules: EXPORTING_IDS.filter(isPlainModule),
   globals: readGlobals(),
   crypto: readCrypto(),
   zlibConstants: readZlibConstants(),
@@ -407,6 +418,9 @@ export const getNodeExports = (id: NodeModuleId, system: ProgramSystem): readonl
     return code === undefined || code === "undefined" ? entry : { ...entry, value: code };
   });
 };
+
+export const hasPlainExports = (id: NodeModuleId, system: ProgramSystem): boolean =>
+  getRecorded(system)?.plainModules.includes(id) ?? isPlainModule(id);
 
 export const getExportNames = (id: NodeModuleId, system: ProgramSystem) =>
   getNodeExports(id, system).map((entry) => entry.key);
