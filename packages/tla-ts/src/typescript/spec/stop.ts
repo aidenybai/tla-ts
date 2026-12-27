@@ -27,11 +27,6 @@ export const getAssertText = (message: string) => {
 
 export const UNNAMED_STOP = "tla-ts can't call a function that its script names nowhere else";
 
-export const isUnnamedStop = (message: string) => getAssertText(message) === UNNAMED_STOP;
-
-export const isClockEqualityStop = (message: string) =>
-  getAssertText(message) === CLOCK_EQUALITY_STOP;
-
 export const ENVIRONMENT_STOP =
   "tla-ts can't read this part of process.env without the learnKeys of the compiled spec";
 
@@ -94,9 +89,8 @@ const UNPORTED_EXPORT =
 
 const getLibraryStop = (text: string) => LIBRARY_STOPS.find((stop) => stop.pattern.test(text));
 
-export const getStoppedLibrary = (message: string) => {
-  const text = isReferenceNode() ? getAssertText(message) : undefined;
-  const stop = text === undefined ? undefined : getLibraryStop(text);
+const getStoppedLibrary = (text: string) => {
+  const stop = isReferenceNode() ? getLibraryStop(text) : undefined;
   if (stop === undefined || Number(process.versions.node.split(".")[1]) < stop.firstMinor) {
     return undefined;
   }
@@ -141,16 +135,26 @@ export const nameNeededRelease = (
   };
 };
 
-export const getLibraryKey = async (library: LearnedLibrary) =>
+export type StopGoal = "names" | "clock" | "environment" | LearnedLibrary;
+
+export const getStopGoal = (message: string): StopGoal | undefined => {
+  const text = getAssertText(message);
+  if (text === undefined) return undefined;
+  if (text === UNNAMED_STOP) return "names";
+  if (text === CLOCK_EQUALITY_STOP) return "clock";
+  return text === ENVIRONMENT_STOP ? "environment" : getStoppedLibrary(text);
+};
+
+export const getGoalKey = async (goal: StopGoal) =>
   createRecord([
-    ["goal", library],
+    ["goal", goal],
     [
       "text",
-      library === "crypto"
+      goal === "crypto"
         ? (await import("./crypto")).getCryptoText()
-        : library === "zlib"
+        : goal === "zlib"
           ? (await import("./zlib-facade")).getZlibText()
-          : library === "brotliDecoder"
+          : goal === "brotliDecoder"
             ? (await import("./brotli")).getBrotliDecoderText()
             : "",
     ],

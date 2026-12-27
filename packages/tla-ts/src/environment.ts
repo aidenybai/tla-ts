@@ -219,6 +219,7 @@ interface EnvironmentOptions {
   exportChecks?: ExportChecks;
   onTaskLeft?: TaskListener;
   maxHeapObjects?: number;
+  shouldLearnStop?: (message: string) => boolean;
   systemProperties?: ReadonlyMap<string, string>;
   environmentVariables?: ReadonlyMap<string, string>;
   runtimeInvariants?: RuntimeInvariant[];
@@ -1641,6 +1642,7 @@ export const createEnvironment = (
   runtime.files = options.files;
   runtime.readLine = options.readLine;
   runtime.maxHeapObjects = options.maxHeapObjects;
+  runtime.shouldLearnStop = options.shouldLearnStop;
   const exportChecks = options.exportChecks;
   if (exportChecks !== undefined) {
     const evaluateAtStartup = runtime.evaluateAtStartup;
