@@ -56,7 +56,7 @@ const HIGH = 1;
 const LOW = 0;
 
 const toItems = (value: Plain): Plain[] => {
-  if (typeof value !== "object") throw DEOPT;
+  if (!Array.isArray(value)) throw DEOPT;
   return value;
 };
 

@@ -667,6 +667,23 @@ const testLoopsLast = (code: number[]) => {
   return code;
 };
 
+const startLists = (code: number[]) => {
+  const started = code.slice();
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    if (code[offset] !== Operation.Move) continue;
+    const isCopied = code[offset + OP_STRIDE] === Operation.MoveArray;
+    const length = offset + (isCopied ? 2 : 1) * OP_STRIDE;
+    const jump = length + OP_STRIDE;
+    if (code[length] !== Operation.Length || code[jump] !== Operation.JumpAtLeast) continue;
+    if (isCopied && code[length + 2] !== code[offset + OP_STRIDE + 1]) continue;
+    const index = code[offset + 1];
+    const count = code[length + 1];
+    if (code[jump + 1] !== index || code[jump + 2] !== count || index === count) continue;
+    started[offset] = isCopied ? Operation.StartListCopy : Operation.StartList;
+  }
+  return started;
+};
+
 const ARRAY_RESULTS = new Uint8Array(128);
 for (const operation of [
   Operation.LoadArray,
@@ -861,11 +878,13 @@ class RuleCompiler {
         const constants = this.constants;
         const getUsed = (paths: number[], offset: number) => this.getUsedRegisters(paths, offset);
         return {
-          code,
+          code: startLists(code),
           getFasterCode: () =>
-            frames.length > 0
-              ? code
-              : testLoopsLast(specializePaths(fused, size, constants, getUsed)),
+            startLists(
+              frames.length > 0
+                ? code
+                : testLoopsLast(specializePaths(fused, size, constants, getUsed)),
+            ),
           registers: this.registers,
           references: this.references,
           tables: this.tables,

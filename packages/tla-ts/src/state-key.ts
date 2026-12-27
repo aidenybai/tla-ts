@@ -69,7 +69,7 @@ export interface StateKeyPlan {
 }
 
 const getItems = (value: Plain): Plain[] => {
-  if (typeof value !== "object") throw DEOPT;
+  if (!Array.isArray(value)) throw DEOPT;
   return value;
 };
 

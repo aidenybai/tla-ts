@@ -267,7 +267,7 @@ export const runWords = (
       }
       case 46 satisfies typeof Operation.LoadItem: {
         const items = references[first];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         const item = items[registers[second]];
         if (typeof item !== "number" || item !== (item | 0)) return offset;
         registers[target] = item;
@@ -275,15 +275,15 @@ export const runWords = (
       }
       case 47 satisfies typeof Operation.LoadArray: {
         const items = references[first];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         const item = items[registers[second]];
-        if (typeof item !== "object") return offset;
+        if (!Array.isArray(item)) return offset;
         references[target] = item;
         break;
       }
       case 48 satisfies typeof Operation.Length: {
         const items = references[first];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         registers[target] = items.length;
         break;
       }
@@ -295,7 +295,7 @@ export const runWords = (
         break;
       case 63 satisfies typeof Operation.LoadMixed: {
         const items = references[first];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         const item = items[registers[second]];
         if (item === undefined) return offset;
         references[target] = item;
@@ -309,7 +309,7 @@ export const runWords = (
       }
       case 70 satisfies typeof Operation.LoadBoolean: {
         const items = references[first];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         const item = items[registers[second]];
         if (typeof item !== "boolean") return offset;
         registers[target] = item ? 1 : 0;
@@ -327,7 +327,7 @@ export const runWords = (
       }
       case 72 satisfies typeof Operation.NextItem: {
         const items = references[code[offset + 4]];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         const index = (registers[target] | 0) + (registers[second] | 0);
         if (index !== (index | 0)) return offset;
         registers[target] = index;
@@ -350,7 +350,7 @@ export const runWords = (
       }
       case 74 satisfies typeof Operation.LoadItemNear: {
         const items = references[first];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         const item = items[(registers[second] | 0) + code[offset + 4]];
         if (typeof item !== "number" || item !== (item | 0)) return offset;
         registers[target] = item;
@@ -358,7 +358,7 @@ export const runWords = (
       }
       case 75 satisfies typeof Operation.JumpItemEqual: {
         const items = references[target];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         const item = items[(registers[first] | 0) + second];
         if (typeof item !== "number" || item !== (item | 0)) return offset;
         if ((item | 0) === (registers[code[offset + 4]] | 0)) {
@@ -369,7 +369,7 @@ export const runWords = (
       }
       case 76 satisfies typeof Operation.JumpItemNotEqual: {
         const items = references[target];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         const item = items[(registers[first] | 0) + second];
         if (typeof item !== "number" || item !== (item | 0)) return offset;
         if ((item | 0) !== (registers[code[offset + 4]] | 0)) {
@@ -380,7 +380,7 @@ export const runWords = (
       }
       case 77 satisfies typeof Operation.LoadTableItem: {
         const items = references[first];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         const item = items[registers[second]];
         if (typeof item !== "number" || item !== (item | 0)) return offset;
         registers[target] = readWord(tables[code[offset + 4]], item);
@@ -388,7 +388,7 @@ export const runWords = (
       }
       case 79 satisfies typeof Operation.LoadTagged: {
         const items = references[first];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         const tag = items[registers[second]];
         if (typeof tag !== "number" || tag !== (tag | 0)) return offset;
         const item = items[readWord(tables[code[offset + 4]], tag)];
@@ -399,7 +399,7 @@ export const runWords = (
       case 80 satisfies typeof Operation.FindEqualItem:
       case 81 satisfies typeof Operation.FindOtherItem: {
         const items = references[code[offset + 7]];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         const distance = code[offset + 9] | 0;
         const wanted = registers[code[offset + 10]] | 0;
         const isEqual = code[offset] === (80 satisfies typeof Operation.FindEqualItem);
@@ -420,7 +420,7 @@ export const runWords = (
       }
       case 82 satisfies typeof Operation.FindTagged: {
         const list = references[first];
-        if (typeof list !== "object") return offset;
+        if (!Array.isArray(list)) return offset;
         const length = list.length;
         const next = code[offset + 5] | 0;
         const step = registers[code[next + 3]] | 0;
@@ -431,7 +431,7 @@ export const runWords = (
         let isFound = false;
         while (!isFound) {
           const item = list[index];
-          if (typeof item !== "object") return offset;
+          if (!Array.isArray(item)) return offset;
           const tag = item[position];
           if (typeof tag !== "number" || tag !== (tag | 0)) return offset;
           const value = item[readWord(table, tag)];
@@ -453,7 +453,7 @@ export const runWords = (
       }
       case 102 satisfies typeof Operation.FindTaggedPair: {
         const list = references[first];
-        if (typeof list !== "object") return offset;
+        if (!Array.isArray(list)) return offset;
         const length = list.length;
         const next = code[offset + 5] | 0;
         const step = registers[code[next + 3]] | 0;
@@ -472,7 +472,7 @@ export const runWords = (
         let found = 0;
         while (found === 0) {
           const item = list[index];
-          if (typeof item !== "object") return offset;
+          if (!Array.isArray(item)) return offset;
           const tag = item[position];
           if (typeof tag !== "number" || tag !== (tag | 0)) return offset;
           const value = item[readWord(table, tag)];
@@ -514,7 +514,7 @@ export const runWords = (
       }
       case 83 satisfies typeof Operation.FindRecord: {
         const list = references[first];
-        if (typeof list !== "object") return offset;
+        if (!Array.isArray(list)) return offset;
         const length = list.length;
         const next = code[offset + 5] | 0;
         const step = registers[code[next + 3]] | 0;
@@ -524,7 +524,7 @@ export const runWords = (
         let isFound = false;
         while (!isFound) {
           const item = list[index];
-          if (typeof item !== "object") return offset;
+          if (!Array.isArray(item)) return offset;
           const value = item[position];
           if (typeof value !== "number" || value !== (value | 0)) return offset;
           if ((value | 0) === wanted) {
@@ -579,7 +579,7 @@ export const runWords = (
         break;
       case 54 satisfies typeof Operation.PushItem: {
         const items = references[target];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         items.push(
           second === ItemKind.Array
             ? references[first]
@@ -599,7 +599,7 @@ export const runWords = (
         break;
       case 52 satisfies typeof Operation.StoreItem: {
         const items = references[target];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         const kind = code[offset + 4] | 0;
         items[registers[first]] =
           kind === ItemKind.Array
@@ -611,20 +611,20 @@ export const runWords = (
       }
       case 50 satisfies typeof Operation.CopyArray: {
         const items = references[first];
-        if (typeof items !== "object") return offset;
+        if (!Array.isArray(items)) return offset;
         references[target] = items.slice();
         break;
       }
       case 89 satisfies typeof Operation.AdvanceDigits: {
         const digits = references[first];
-        if (typeof digits !== "object") return offset;
+        if (!Array.isArray(digits)) return offset;
         references[target] = advanceDigits(digits, registers[second] | 0);
         break;
       }
       case 90 satisfies typeof Operation.PickItems: {
         const items = references[first];
         const digits = references[second];
-        if (typeof items !== "object" || typeof digits !== "object") return offset;
+        if (!Array.isArray(items) || !Array.isArray(digits)) return offset;
         references[target] = pickItems(items, digits);
         break;
       }
@@ -632,7 +632,7 @@ export const runWords = (
         const digits = references[first];
         const items = references[second];
         const picked = references[code[offset + 4]];
-        if (typeof digits !== "object" || typeof items !== "object" || typeof picked !== "object") {
+        if (!Array.isArray(digits) || !Array.isArray(items) || !Array.isArray(picked)) {
           return offset;
         }
         references[target] = advanceItems(digits, items, picked);
@@ -662,7 +662,7 @@ export const runWords = (
         break;
       case 93 satisfies typeof Operation.SubsetMask: {
         const bits = references[first];
-        if (typeof bits !== "object") return offset;
+        if (!Array.isArray(bits)) return offset;
         const last = bits.length - 1;
         let subset = 0;
         for (let rest = registers[second] | 0; rest !== 0; rest &= rest - 1) {
@@ -719,7 +719,7 @@ export const runWords = (
       case 51 satisfies typeof Operation.SetItem: {
         const items = references[first];
         const index = registers[second] | 0;
-        if (typeof items !== "object" || index < 0 || index >= items.length) return offset;
+        if (!Array.isArray(items) || index < 0 || index >= items.length) return offset;
         const kind = code[offset + 5] | 0;
         const from = code[offset + 4] | 0;
         const item =
@@ -739,7 +739,7 @@ export const runWords = (
       }
       case 97 satisfies typeof Operation.HasItem: {
         const items = references[first];
-        if (typeof items !== "object" || items.length > MAXIMUM_SHORT_SET) return offset;
+        if (!Array.isArray(items) || items.length > MAXIMUM_SHORT_SET) return offset;
         const item = getItem(registers, references, code[offset + 4] | 0, second);
         registers[target] = findSame(items, item) === -1 ? 0 : 1;
         break;
@@ -747,14 +747,14 @@ export const runWords = (
       case 98 satisfies typeof Operation.HasItems: {
         const wanted = references[first];
         const items = references[second];
-        if (typeof items !== "object" || typeof wanted !== "object") return offset;
+        if (!Array.isArray(items) || !Array.isArray(wanted)) return offset;
         if (items.length > MAXIMUM_SHORT_SET && wanted.length > 0) return offset;
         registers[target] = hasEvery(items, wanted) ? 1 : 0;
         break;
       }
       case 99 satisfies typeof Operation.WithoutItem: {
         const items = references[first];
-        if (typeof items !== "object" || items.length > MAXIMUM_SCANNED_SET) return offset;
+        if (!Array.isArray(items) || items.length > MAXIMUM_SCANNED_SET) return offset;
         const item = getItem(registers, references, code[offset + 4] | 0, second);
         references[target] = withoutItem(items, item);
         break;
@@ -801,9 +801,30 @@ export const runWords = (
       }
       case 100 satisfies typeof Operation.WithItem: {
         const items = references[first];
-        if (typeof items !== "object" || items.length > 0) return offset;
+        if (!Array.isArray(items) || items.length > 0) return offset;
         references[target] = [getItem(registers, references, code[offset + 4] | 0, second)];
         break;
+      }
+      case 104 satisfies typeof Operation.StartList: {
+        const index = registers[first] | 0;
+        registers[target] = index;
+        const items = references[code[offset + 8]];
+        if (!Array.isArray(items)) break;
+        const length = items.length;
+        registers[code[offset + 7]] = length;
+        offset = (index >= length ? code[offset + 17] : offset + 3 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 105 satisfies typeof Operation.StartListCopy: {
+        const index = registers[first] | 0;
+        registers[target] = index;
+        const items = references[code[offset + 8]];
+        if (!Array.isArray(items)) break;
+        references[code[offset + 7]] = items;
+        const length = items.length;
+        registers[code[offset + 13]] = length;
+        offset = (index >= length ? code[offset + 23] : offset + 4 * OP_STRIDE) | 0;
+        continue;
       }
       default:
         return offset;

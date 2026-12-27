@@ -105,6 +105,8 @@ export const Operation = {
   Fail: 101,
   FindTaggedPair: 102,
   FirstId: 103,
+  StartList: 104,
+  StartListCopy: 105,
 } as const;
 
 export const ItemKind = { Number: 0, Boolean: 1, Array: 2 } as const;

@@ -66,7 +66,7 @@ export interface CodecPlan {
 }
 
 const getItems = (value: Plain): Plain[] => {
-  if (typeof value !== "object") throw DEOPT;
+  if (!Array.isArray(value)) throw DEOPT;
   return value;
 };
 
@@ -347,7 +347,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
     return writer;
   };
   const isCurrent = (index: number, value: Plain) =>
-    stateCount !== 0 && typeof value === "object" && value === current[index];
+    stateCount !== 0 && Array.isArray(value) && value === current[index];
   const hashVariable = (index: number, value: Plain, output: StateWriter | undefined) => {
     const variable = variables[index];
     const first = firstSeeds[index];

@@ -85,7 +85,7 @@ export class PlainFunction {
 }
 
 const getItems = (value: Plain): Plain[] => {
-  if (typeof value !== "object") throw DEOPT;
+  if (!Array.isArray(value)) throw DEOPT;
   return value;
 };
 
@@ -293,14 +293,14 @@ const compareAt = (flat: FlatOrder, node: number, left: Plain, right: Plain): nu
   if (left === right) return 0;
   const nodes = flat.nodes;
   const kind = nodes[node] | 0;
-  if (typeof left !== "object" || typeof right !== "object") {
+  if (!Array.isArray(left) || !Array.isArray(right)) {
     if (kind === OrderCode.Option) return HELPERS.compareOption(flat.ranks, left, right);
     if (kind === OrderCode.Tuple && nodes[node + 1] === 1) {
-      if (typeof left === "object") return 1;
-      if (typeof right === "object") return -1;
+      if (Array.isArray(left)) return 1;
+      if (Array.isArray(right)) return -1;
       return flat.ranks[Number(left)] - flat.ranks[Number(right)];
     }
-    if (typeof left === "object" || typeof right === "object") throw DEOPT;
+    if (Array.isArray(left) || Array.isArray(right)) throw DEOPT;
     return compareWords(flat, node, Number(left), Number(right));
   }
   switch (kind) {
@@ -356,7 +356,7 @@ export const createComparison = (ranks: Int32Array, order: PlainOrder) => {
   if (kind === OrderCode.List) {
     return (left: Plain, right: Plain) => {
       if (left === right) return 0;
-      if (typeof left !== "object" || typeof right !== "object") throw DEOPT;
+      if (!Array.isArray(left) || !Array.isArray(right)) throw DEOPT;
       return compareLists(flat, 0, left, right);
     };
   }
@@ -393,12 +393,12 @@ const isExactOrder = (order: PlainOrder): boolean => {
 
 /** Returns the position of an item in a short set, or -1. */
 export const findSame = (items: Plain[], item: Plain) => {
-  if (typeof item === "object" && item.length > 0) {
+  if (Array.isArray(item) && item.length > 0) {
     const first = item[0];
-    const isNested = typeof first === "object";
+    const isNested = Array.isArray(first);
     for (let index = 0; index < items.length; index++) {
       const other = items[index];
-      if (typeof other !== "object" || (!isNested && other[0] !== first)) continue;
+      if (!Array.isArray(other) || (!isNested && other[0] !== first)) continue;
       if (isSame(other, item)) return index;
     }
     return -1;
@@ -421,7 +421,7 @@ export const hasEvery = (items: Plain[], wanted: Plain[]) => {
 export const withoutItem = (items: Plain[], item: Plain) => {
   let position = 0;
   while (position < items.length && items[position] !== item) position++;
-  if (position === items.length && typeof item === "object") position = findSame(items, item);
+  if (position === items.length && Array.isArray(item)) position = findSame(items, item);
   if (position === -1 || position === items.length) return items;
   const result: Plain[] = [];
   for (let index = 0; index < items.length; index++) {
@@ -440,12 +440,12 @@ const itemKeys = new Int32Array(MAXIMUM_INSERTION_SORT);
 
 const packItems = (items: Plain[]) => {
   const first = items[0];
-  if (typeof first !== "object") return false;
+  if (!Array.isArray(first)) return false;
   const width = first.length;
   if (width === 0 || width > MAXIMUM_PACKED_NUMBERS) return false;
   for (let index = 0; index < items.length; index++) {
     const item = items[index];
-    if (typeof item !== "object" || item.length !== width) return false;
+    if (!Array.isArray(item) || item.length !== width) return false;
     let key = 0;
     for (let position = 0; position < width; position++) {
       const number = item[position];
@@ -837,7 +837,7 @@ export const ARRAY_FUNCTIONS = new Map<string, PlainFunction>([
   [
     "pickFirst",
     new PlainFunction("first", (items, positions) =>
-      typeof positions === "object" ? pickItems(getItems(items), positions) : [],
+      Array.isArray(positions) ? pickItems(getItems(items), positions) : [],
     ),
   ],
   ["advanceItems", ADVANCE_ITEMS],
