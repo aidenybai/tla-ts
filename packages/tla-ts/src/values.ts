@@ -7482,7 +7482,7 @@ export const canMixElements = (value: Value): boolean => {
   if (typeof value !== "object") return false;
   switch (value.kind) {
     case "Set":
-      return mixesTuplesAndFunctions(value.elements);
+      return mixesTuplesAndFunctions(value.elements) || hasLazyPart(value);
     case "MixedSet":
     case "SetOperation":
     case "Union":

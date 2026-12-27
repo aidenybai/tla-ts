@@ -45,6 +45,8 @@ const ZLIB_PARTS: NodeParts = {
     "ArrayBufferIsView",
     "DataViewPrototypeGetByteLength",
     "Int32Array",
+    "MathClz32",
+    "MathFloor",
     "MathImul",
     "ObjectAssign",
     "ObjectDefineProperty",
@@ -52,6 +54,7 @@ const ZLIB_PARTS: NodeParts = {
     "ReflectApply",
     "ReflectConstruct",
     "ReflectGet",
+    "StringPrototypeCharCodeAt",
     "TypedArrayPrototypeCopyWithin",
     "TypedArrayPrototypeFill",
     "TypedArrayPrototypeGetByteLength",
@@ -67,6 +70,35 @@ const ZLIB_PARTS: NodeParts = {
 
 const GZIP_OS_CODES: Partial<Record<NodeJS.Platform, number>> = { darwin: 19, win32: 10 };
 
+// Node's Brotli streams share one array for their parameters, which a stream that another one's options create would change.
+const BROTLI_PATCHES: readonly (readonly [text: string, replacement: string])[] = [
+  [
+    "const brotliInitParamsArray = new Uint32Array(kMaxBrotliParam + 1);",
+    `let isReadingBrotliOptions = false;
+const createBrotliParams = () => {
+  if (isReadingBrotliOptions) unmodeled("Brotli stream that another one's options create");
+  return new Uint32Array(kMaxBrotliParam + 1).fill(-1);
+};`,
+  ],
+  [
+    "  brotliInitParamsArray.fill(-1);\n  if (opts?.params) {",
+    `  const brotliInitParamsArray = createBrotliParams();
+  let handle;
+  try {
+  isReadingBrotliOptions = true;
+  if (opts?.params) {`,
+  ],
+  ["brotliInitParamsArray.fill(-1);", "const brotliInitParamsArray = createBrotliParams();"],
+  ["  const handle = mode === BROTLI_DECODE ?", "  handle = mode === BROTLI_DECODE ?"],
+  [
+    "  ZlibBase.call(this, opts, mode, handle, brotliDefaultOpts);",
+    `  } finally {
+    isReadingBrotliOptions = false;
+  }
+  ZlibBase.call(this, opts, mode, handle, brotliDefaultOpts);`,
+  ],
+];
+
 // Node's own lib/zlib.js, over the binding that zlib-binding.ts ports.
 export const getZlibText = () => {
   const system = getHostSystem();
@@ -74,7 +106,7 @@ export const getZlibText = () => {
   if (parts === undefined) return "";
   const resetStop =
     Number(getNodeProcess().versions.node?.split(".")[1]) < 14
-      ? `Zlib.prototype.reset = () => unmodeled("zlib reset");\n`
+      ? `CompressionStream.prototype.reset = () => unmodeled("zlib reset");\n`
       : "";
   return `${parts.prelude}const {
   ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
@@ -97,7 +129,7 @@ const bindings = {
   constants: { zlib: zlibConstants },
   zlib: {
     Zlib,
-    BrotliDecoder: getUnported("BrotliDecompress"),
+    BrotliDecoder: readBrotliDecoder(),
     BrotliEncoder: getUnported("BrotliCompress"),
     ZstdCompress: getUnported("ZstdCompress"),
     ZstdDecompress: getUnported("ZstdDecompress"),
@@ -145,7 +177,10 @@ const internal = {
 ${getNodeModules(
   ZLIB_PARTS.ids,
   parts.sources.map((source) =>
-    source.replace("syncScratchBuffer ?? ", "").replaceAll(/^ +syncScratchBuffer = \w+;\n/gm, ""),
+    BROTLI_PATCHES.reduce(
+      (text, patch) => text.replace(patch[0], patch[1]),
+      source.replace("syncScratchBuffer ?? ", "").replaceAll(/^ +syncScratchBuffer = \w+;\n/gm, ""),
+    ),
   ),
 )}module.exports = requireInternal("zlib");
 `;
