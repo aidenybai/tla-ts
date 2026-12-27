@@ -12,6 +12,8 @@ import {
 import { listNothing, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { createTools, type Construct, type Method, type Methods } from "./builtin-tools";
 import { createIterator, iterate, iterateBuiltin } from "./iteration";
+import { addGenerators } from "./generators";
+import { addPromises } from "./promises";
 import {
   createDataProperty,
   getIntegerTerm,
@@ -1088,6 +1090,8 @@ export const createGlobals = (
   addJson(heap, globals, tools);
   addDates(heap, tools);
   addUrls(heap, tools);
+  const promises = addPromises(heap, globals, tools);
+  const generators = addGenerators(heap, tools, promises);
 
   tools.addHostMethods(
     globals,
@@ -1169,6 +1173,8 @@ export const createGlobals = (
     createPattern,
     toNumber,
     fromHost: tools.fromHost,
+    generators,
+    runJobs: promises.runJobs,
   };
 };
 

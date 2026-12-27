@@ -344,15 +344,15 @@ const readFunctions = (
         type,
       };
     });
-    return [
-      {
-        name,
+    const type = signatures[0].getReturnType();
+    const awaited = checker.getAwaitedType(type);
+    if (awaited !== undefined && awaited !== type && isBooleanType(awaited)) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't prove the check ${symbol.name}, which returns a promise: return a boolean`,
         node,
-        value,
-        parameters,
-        isBoolean: isBooleanType(signatures[0].getReturnType()),
-      },
-    ];
+      );
+    }
+    return [{ name, node, value, parameters, isBoolean: isBooleanType(type) }];
   });
 };
 
@@ -423,7 +423,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   heap.settleBuiltins();
   const loaded = (() => {
     try {
-      return runModules(entry, system, heap, realm, interpreter);
+      return realm.runJobs(() => runModules(entry, system, heap, realm, interpreter));
     } catch (error) {
       if (!(error instanceof Thrown)) throw error;
       throw new TlaTypeScriptError(
@@ -717,16 +717,18 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     };
 
     const callFunction = (programFunction: ProgramFunction) =>
-      heap.call(
-        programFunction.value,
-        undefined,
-        programFunction.parameters.map((parameter, index) =>
-          heap.resolve(
-            openParameter(
-              parameter.type,
-              parameter.name,
-              { owner: programFunction.value, path: `argument ${index}` },
-              programFunction.node,
+      realm.runJobs(() =>
+        heap.call(
+          programFunction.value,
+          undefined,
+          programFunction.parameters.map((parameter, index) =>
+            heap.resolve(
+              openParameter(
+                parameter.type,
+                parameter.name,
+                { owner: programFunction.value, path: `argument ${index}` },
+                programFunction.node,
+              ),
             ),
           ),
         ),

@@ -74,6 +74,7 @@ const PROTOTYPES = [
   "WeakSet",
   "RegExp",
   "Date",
+  "Promise",
   "URL",
   "String",
   "Number",
@@ -906,8 +907,12 @@ export const createHeap = (
     setProperty(object, name, property);
   };
 
+  const emptyContext: ReadonlyMap<JsObject, JsValue> = new Map();
+
   const heap = {
     node: start,
+    /** The value that each AsyncLocalStorage holds, which a promise job reads as its reaction was added. */
+    context: emptyContext,
     createObject,
     createPrivateName: (text: string) => new PrivateName(count++, text),
     createUnknown: (type: SymbolicType) => createUnknown(unknownCount++, type),

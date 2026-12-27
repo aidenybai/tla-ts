@@ -129,6 +129,9 @@ export const createSnapshots = (heap: Heap) => {
     if (object.proxy !== undefined) throw heap.refuse("a proxy in the state");
     if (object.call !== undefined && object.getClosure === undefined)
       throw heap.refuse("a function that a step makes in the state");
+    if (object.isPending) {
+      throw heap.refuse("a pending promise or a generator that a step leaves in the state");
+    }
     if (object.mapped !== undefined) throw heap.refuse("a function's arguments in the state");
     if (object.typed !== undefined && object.typed.owner !== object) {
       throw heap.refuse("a view of another typed array in the state");
