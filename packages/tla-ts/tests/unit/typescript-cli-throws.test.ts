@@ -241,3 +241,17 @@ describe("notes no error", () => {
     expect(checked.status).toBe(14);
   });
 });
+
+describe("notes what a function without state throws", () => {
+  it.each([
+    ["a time", "Date.now()", "a value from the host"],
+    ["an object", "{ at: Date.now() }", "an object without a stored message"],
+    ["a DOMException", 'new DOMException("gone", "AbortError")', "gone"],
+  ])("%s", (_title, thrown, note) => {
+    const checked = check(
+      `export const read = (choice: 1 | 2): number => {\n  if (choice === 2) throw ${thrown};\n  return choice;\n};\n`,
+    );
+    expect(checked.notes).toEqual([`"read throws (not a violation): ${note}"`]);
+    expect(checked.status).toBe(0);
+  });
+});
