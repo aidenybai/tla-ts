@@ -7,7 +7,7 @@ import {
   type RuleExpression,
   type RuleStatement,
 } from "./rule-syntax";
-import { isEqualLikeTlc, type FunctionValue } from "./values";
+import { isEqualLikeTlc, SortedFunction, type FunctionValue } from "./values";
 
 type Frame = unknown[];
 type Run = (frame: Frame) => unknown;
@@ -572,6 +572,18 @@ const isSlots = (value: unknown): value is number[] => Array.isArray(value);
 const isShaped = (value: unknown): value is FunctionValue =>
   typeof value === "object" && value !== null;
 
+const selectField = (value: unknown, slots: number[], select: Callable): unknown => {
+  if (value instanceof SortedFunction) {
+    const slot = value.shape > 0 ? slots[value.shape] : -1;
+    return slot >= 0 ? value.range[slot] : select(value);
+  }
+  if (isShaped(value) && value.shape > 0) {
+    const slot = slots[value.shape];
+    if (slot >= 0) return value.range[slot];
+  }
+  return select(value);
+};
+
 const getCallable = (value: unknown): Callable => {
   if (isCallable(value)) return value;
   throw new TlaError(`${String(value)} is not a function`);
@@ -850,8 +862,7 @@ class Linker {
       const source = this.getRun(inputs[0].record);
       return (frame) => {
         const record = local === -1 ? source(frame) : frame[local];
-        const slot = isShaped(record) && record.shape > 0 ? slots[record.shape] : -1;
-        const value = slot >= 0 && isShaped(record) ? record.range[slot] : select(record);
+        const value = selectField(record, slots, select);
         return typeof value === "string" ? value === right : isTrue(compare(value, right));
       };
     }
@@ -1045,32 +1056,20 @@ class Linker {
     if (local !== -1) {
       return (frame) => {
         const value = frame[local];
-        if (isShaped(value) && value.shape > 0) {
-          const slot = slots[value.shape];
-          if (slot >= 0) return value.range[slot];
-        }
-        return select(value);
+        return selectField(value, slots, select);
       };
     }
     const thunk = this.getThunkLocal(code.record);
     if (thunk !== -1) {
       return (frame) => {
         const value = getCallable(frame[thunk])();
-        if (isShaped(value) && value.shape > 0) {
-          const slot = slots[value.shape];
-          if (slot >= 0) return value.range[slot];
-        }
-        return select(value);
+        return selectField(value, slots, select);
       };
     }
     const record = this.getRun(code.record);
     return (frame) => {
       const value = record(frame);
-      if (isShaped(value) && value.shape > 0) {
-        const slot = slots[value.shape];
-        if (slot >= 0) return value.range[slot];
-      }
-      return select(value);
+      return selectField(value, slots, select);
     };
   }
 
