@@ -23,7 +23,7 @@ const getReport = async (options: CheckOptions) => {
     message: result.failure?.message,
     counts: [result.generatedStates, result.distinctStates, result.depth],
     trace: (result.failure?.trace ?? result.violation?.trace ?? []).map((entry) =>
-      Object.values(entry.state).map(formatValue),
+      Object.values(entry.state).map((value) => formatValue(value)),
     ),
   };
 };

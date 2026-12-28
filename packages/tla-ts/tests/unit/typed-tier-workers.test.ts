@@ -34,7 +34,7 @@ const getProgram = (source = IDLE): TypedWorkerProgram => ({
   hasRecords: false,
   fingerprinter: undefined,
   isEncoded: true,
-  isImaged: false,
+  isRepresented: false,
   isDeadlockChecked: false,
   live: undefined,
 });
