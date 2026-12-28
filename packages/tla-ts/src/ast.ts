@@ -811,6 +811,32 @@ export const forEachChild = (expression: Expression, visit: (child: Expression) 
   }
 };
 
+type Branching = Expression & { kind: "If" | "Let" };
+
+export const getLastChild = (expression: Branching) =>
+  expression.kind === "If" ? expression.alternative : expression.body;
+
+export const someChildBeforeLast = (
+  expression: Branching,
+  predicate: (child: Expression) => boolean,
+): boolean => {
+  if (expression.kind === "If") {
+    return predicate(expression.condition) || predicate(expression.consequent);
+  }
+  const definitions = expression.definitions;
+  for (let index = 0; index < definitions.length; index++) {
+    const definition = definitions[index];
+    if (definition.kind === "Function") {
+      const bounds = definition.bounds;
+      for (let bIndex = 0; bIndex < bounds.length; bIndex++) {
+        if (predicate(bounds[bIndex].set)) return true;
+      }
+    }
+    if (predicate(definition.body)) return true;
+  }
+  return false;
+};
+
 export const someChild = (
   expression: Expression,
   predicate: (child: Expression) => boolean,
@@ -851,31 +877,14 @@ export const someChild = (
     case "Selection":
       return predicate(expression.expression);
     case "If":
-      return (
-        predicate(expression.condition) ||
-        predicate(expression.consequent) ||
-        predicate(expression.alternative)
-      );
+    case "Let":
+      return someChildBeforeLast(expression, predicate) || predicate(getLastChild(expression));
     case "Case": {
       const arms = expression.arms;
       for (let index = 0; index < arms.length; index++) {
         if (predicate(arms[index].condition) || predicate(arms[index].body)) return true;
       }
       return expression.other !== undefined && predicate(expression.other);
-    }
-    case "Let": {
-      const definitions = expression.definitions;
-      for (let index = 0; index < definitions.length; index++) {
-        const definition = definitions[index];
-        if (definition.kind === "Function") {
-          const bounds = definition.bounds;
-          for (let bIndex = 0; bIndex < bounds.length; bIndex++) {
-            if (predicate(bounds[bIndex].set)) return true;
-          }
-        }
-        if (predicate(definition.body)) return true;
-      }
-      return predicate(expression.body);
     }
     case "Forall":
     case "Exists":
