@@ -1,8 +1,14 @@
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
-import { getInstanceMethods } from "../../src/typescript/context";
+import { getClassMembers } from "../../src/typescript/context";
 import { createProgram } from "../../src/typescript/program";
 import { getEndlessGrowth, isReadOnly } from "../../src/typescript/spec/instances";
+
+const getFirstMethod = (file: ts.SourceFile) => {
+  const statement = file.statements[file.statements.length - 1];
+  if (!ts.isClassDeclaration(statement)) throw new Error("The test's file doesn't end in a class");
+  return getClassMembers(statement).filter((member) => ts.isMethodDeclaration(member.node))[0];
+};
 
 const getGrowth = (members: string, header = "export class Model") => {
   const file = ts.createSourceFile(
@@ -11,7 +17,9 @@ const getGrowth = (members: string, header = "export class Model") => {
     ts.ScriptTarget.ESNext,
     true,
   );
-  return getEndlessGrowth(getInstanceMethods(file, file.statements[file.statements.length - 1])[0]);
+  const node = getFirstMethod(file).node;
+  if (!ts.isMethodDeclaration(node)) throw new Error("The test's class starts with no method");
+  return getEndlessGrowth(node);
 };
 
 describe("getEndlessGrowth", () => {
@@ -100,9 +108,7 @@ describe("getEndlessGrowth", () => {
 describe("isReadOnly", () => {
   const isFirstReadOnly = (members: string, before = "") => {
     const program = createProgram(`${before} export class Model { ${members} }`, "model.ts");
-    const statements = program.sourceFile.statements;
-    const method = getInstanceMethods(program.sourceFile, statements[statements.length - 1])[0];
-    return isReadOnly(method, program.checker);
+    return isReadOnly(getFirstMethod(program.sourceFile), program.checker);
   };
 
   it.each([

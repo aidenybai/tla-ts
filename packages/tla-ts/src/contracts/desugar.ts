@@ -71,6 +71,8 @@ const CALL_HELPERS = new Map([
 
 const ANSWERS = new Set(["eq", "exists", "forall", "modifies", "unchanged"]);
 
+const ASSUMING = new Set(["assume", "contract", "exists", "forall", "loopInvariant"]);
+
 const NEW_ONLY = new Set([
   "assumes",
   "constraint",
@@ -98,6 +100,30 @@ const getLanguageImport = (statement: ts.Statement) => {
   return bindings !== undefined && ts.isNamedImports(bindings)
     ? bindings.elements.find((element) => (element.propertyName ?? element.name).text === "TLA")
     : undefined;
+};
+
+const isPackageUse = (statement: ts.Statement) => {
+  if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) return false;
+  const specifier = statement.moduleSpecifier;
+  if (
+    specifier === undefined ||
+    !ts.isStringLiteral(specifier) ||
+    !LANGUAGE_MODULES.includes(specifier.text)
+  ) {
+    return false;
+  }
+  const clause = ts.isImportDeclaration(statement) ? statement.importClause : statement;
+  const bindings = ts.isImportDeclaration(statement)
+    ? statement.importClause?.namedBindings
+    : statement.exportClause;
+  const elements: readonly (ts.ImportSpecifier | ts.ExportSpecifier)[] =
+    bindings !== undefined && (ts.isNamedImports(bindings) || ts.isNamedExports(bindings))
+      ? bindings.elements
+      : [];
+  const isTypeOnly =
+    clause?.isTypeOnly === true ||
+    (elements.length > 0 && elements.every((element) => element.isTypeOnly));
+  return !isTypeOnly;
 };
 
 const getOperator = (node: ts.Node, languageName: string) =>
@@ -297,16 +323,6 @@ const quoteInTag = (text: string) =>
 
 const hasSpread = (call: ts.CallExpression) => call.arguments.some(ts.isSpreadElement);
 
-/** Lists the laws and the contracts of a file that assume something, by the names that a check reports as met. */
-export const listAssuming = (source: string, fileName: string) => [
-  ...new Set(
-    Array.from(
-      desugar(source, fileName, "check").matchAll(/\$tlaMet\("([^"]+)"/g),
-      (match) => match[1],
-    ),
-  ),
-];
-
 /** Lowers a file's TLA statements to exported functions that the checker and the prover read, and leaves every line where it is. */
 export const desugar = (source: string, fileName: string, purpose: DesugarPurpose): string => {
   if (!/\bTLA\b/.test(source)) return source;
@@ -314,8 +330,19 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   const file = parse(source, fileName);
   const languageImport = file.statements.find((statement) => getLanguageImport(statement));
   const element = languageImport && getLanguageImport(languageImport);
+  if (fileName.endsWith(".tla.ts") && element && !isRunnableLanguageFile(source, fileName)) {
+    return source;
+  }
+  const packageUse = file.statements.find(
+    (statement) => statement !== languageImport && isPackageUse(statement),
+  );
+  if (packageUse !== undefined) {
+    throw new TlaTypeScriptError(
+      'tla-ts can\'t check a file that runs the tla package: write import { TLA } from "tla", and import nothing else from it but types',
+      packageUse,
+    );
+  }
   if (languageImport === undefined || element === undefined) return source;
-  if (!isRunnableLanguageFile(source, fileName)) return source;
   const languageName = element.name.text;
   const edits: Edit[] = [];
   const tail: string[] = [];
@@ -646,6 +673,21 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     return lower(node);
   };
 
+  const rejectAssumption = (statement: Statement) => {
+    const visit = (node: ts.Node): void => {
+      const operator = getOperator(node, languageName);
+      if (operator === "forall" || operator === "exists") return;
+      if (operator === "assume") {
+        throw new TlaTypeScriptError(
+          `TLA.${statement.operator} can't assume anything: put TLA.assume in a contract, in TLA.forall or in TLA.exists`,
+          node,
+        );
+      }
+      ts.forEachChild(node, visit);
+    };
+    ts.forEachChild(statement.call, visit);
+  };
+
   const define = (statement: Statement, tag: string, value: string) =>
     replace(
       statement.node.getStart(file),
@@ -888,6 +930,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   };
 
   const loopCounts = new Map<ts.Node, number>();
+  const bareLoops = new Set<string>();
 
   const findFunction = (node: ts.Expression) => {
     const target = skipParentheses(node);
@@ -988,6 +1031,29 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     return "";
   };
 
+  const lowerBareLoop = (loop: Statement, subject: ts.Expression) => {
+    const name = subject.getText(file);
+    const owner = file.statements.find(
+      (statement) =>
+        (ts.isFunctionDeclaration(statement) && statement.name?.text === name) ||
+        (ts.isVariableStatement(statement) &&
+          statement.declarationList.declarations.some(
+            (declaration) => declaration.name.getText(file) === name,
+          )),
+    );
+    const hasContract = file.statements.some((node) => {
+      const statement = getStatement(node);
+      return (
+        statement?.operator === "contract" &&
+        (statement.name === name || statement.call.arguments[0]?.getText(file) === name)
+      );
+    });
+    if (owner === undefined || hasContract || bareLoops.has(name)) return "";
+    if (!isExportedStatement(owner) && !isExportedName(owner, name)) return "";
+    bareLoops.add(name);
+    return `${getBreak(loop.node.getStart(file))}${getTag("contract")} export const ${getFreshName(`${name}Loops`)} = (...args: Parameters<typeof ${name}>): boolean => $tlaContract(${name}, undefined, args, () => true); `;
+  };
+
   const lowerSymmetric = (statement: Statement) => {
     for (const type of statement.call.typeArguments ?? []) {
       const alias = file.statements.find(
@@ -1006,6 +1072,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     const node = statement.node;
     const call = statement.call;
     const operator = statement.operator;
+    if (!ASSUMING.has(operator)) rejectAssumption(statement);
     if (mode === "prove" && SEARCH_LIMITS.has(operator)) {
       const isCallable =
         ts.isVariableStatement(node) && (operator === "constraint" || operator === "view");
@@ -1051,7 +1118,9 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       define(
         statement,
         `assume ${quoteInTag((callback?.body ?? formula).getText(file).replace(/\s+/g, " "))}`,
-        callback === undefined ? `(): boolean => ${lower(formula)}` : lower(callback),
+        callback === undefined
+          ? `(): boolean => { const held: unknown = ${lower(formula)}; return (typeof held === "function" ? held() : held) === true; }`
+          : lower(callback),
       );
     } else if (operator === "loopInvariant") {
       const subject = call.arguments[0];
@@ -1064,7 +1133,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
         statement.node.getStart(file),
         statement.node.end,
         mode === "prove"
-          ? `$tlaLoop(${subject.getText(file)}, ${lowerSpec(spec, getContextType(isEntityName(subject) ? subject.getText(file) : undefined, undefined))});`
+          ? `${lowerBareLoop(statement, subject)}$tlaLoop(${subject.getText(file)}, ${lowerSpec(spec, getContextType(isEntityName(subject) ? subject.getText(file) : undefined, undefined))});`
           : lowerLoopCheck(subject, spec),
       );
     } else if (operator === "values") {
@@ -1084,6 +1153,17 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       continue;
     }
     const visit = (child: ts.Node): void => {
+      if (
+        ts.isVariableDeclaration(child) &&
+        child.initializer !== undefined &&
+        ts.isIdentifier(child.initializer) &&
+        child.initializer.text === languageName
+      ) {
+        throw new TlaTypeScriptError(
+          "tla-ts can't use TLA as a value: call its functions as TLA.forall(…)",
+          child,
+        );
+      }
       const operator = getOperator(child, languageName);
       if (operator !== undefined && ts.isCallExpression(child)) {
         replace(child.getStart(file), child.end, lowerCall(child, operator));

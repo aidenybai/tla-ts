@@ -1266,10 +1266,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   if (variables.length === 0 && places.length > 0) {
     throw heap.refuse("a state that holds only times and random values, which the host picks");
   }
-  const theoremFunctions = [...proof.runs.keys()].filter((programFunction) =>
-    isFree(programFunction.kind),
+  const hasClaim = [...proof.runs.keys()].some(
+    (programFunction) =>
+      isFree(programFunction.kind) || (isLanguageFile && programFunction.isBoolean),
   );
-  if (variables.length === 0 && theoremFunctions.length === 0) {
+  if (variables.length === 0 && !hasClaim) {
     throw new TlaTypeScriptError(
       "tla-ts finds no state to prove: no exported function changes any",
       entry,
@@ -1344,6 +1345,15 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       ),
     );
     const isThrowing = paths.some((path) => path.outcome === undefined);
+    if (
+      !isFree(programFunction.kind) &&
+      paths.some((path) => path.outcome?.isAssumedAway === true)
+    ) {
+      throw new TlaTypeScriptError(
+        `${programFunction.name} can't assume anything: put TLA.assume in a contract, in TLA.forall or in TLA.exists`,
+        programFunction.node,
+      );
+    }
     if (programFunction.isBoolean) {
       if (isWriting && !isFree(programFunction.kind)) {
         throw new TlaTypeScriptError(
@@ -1368,8 +1378,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         const invariant = { ...createOperator(programFunction, claim.body), name: claim.name };
         const text = `${formatCall(invariant)} ==\n  ${claim.body}`;
         const isStateful = variables.some((place) => mentions(claim.body, place.name));
-        if (isFree(programFunction.kind) && !(programFunction.kind === "law" && isStateful)) {
-          if (programFunction.kind === "assume") {
+        if (
+          variables.length === 0 ||
+          (isFree(programFunction.kind) && !(programFunction.kind === "law" && isStateful))
+        ) {
+          if (programFunction.kind === "assume" && !isStateful) {
             if (claim.body !== TRUE.text) {
               throw new TlaTypeScriptError(
                 `TLA.assume says what isn't so as the program loads: ${programFunction.text}`,
@@ -1383,7 +1396,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           theorems.push({
             ...invariant,
             text,
-            scope: programFunction.kind === "init" ? "initial" : isStateful ? "typed" : "constant",
+            scope:
+              programFunction.kind === "init" || programFunction.kind === "assume"
+                ? "initial"
+                : isStateful
+                  ? "typed"
+                  : "constant",
           });
           continue;
         }
