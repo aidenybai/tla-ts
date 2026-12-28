@@ -472,9 +472,21 @@ export class RecPool {
       this.maxLen = data.maxLen;
       this.words = words;
       this.shape = data.shape;
-      this.filters = data.filters;
-      this.columns = data.columns;
-      this.groups = data.groups;
+      this.filters = data.filters.map((filter) => ({
+        positions: filter.positions,
+        value: filter.value,
+        words: filter.words,
+      }));
+      this.columns = data.columns.map((column) => ({
+        positions: column.positions,
+        least: column.least,
+        values: column.values,
+      }));
+      this.groups = data.groups.map((group) => ({
+        key: group.key,
+        first: group.first,
+        members: group.members,
+      }));
       this.groupWords = data.groupWords;
       this.groupMissing = data.groupMissing;
       this.frozen = true;
@@ -2281,6 +2293,9 @@ const createExpand = (
   const hasActionProperties = compiled.actionProperties !== undefined;
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
+  const isEncoded = worker.isEncoded;
+  const isImaged = worker.isImaged;
+  const isDeadlockChecked = worker.isDeadlockChecked;
   const workerCtx: WorkerEmitContext = {
     sent,
     sentCount: 0,
@@ -2298,16 +2313,13 @@ const createExpand = (
   };
   const createWorkerNext = compiled.createWorkerNext;
   const fastWorkerNext =
-    worker.isEncoded &&
-    !hasModelConstraints &&
-    !hasActionProperties &&
-    createWorkerNext !== undefined
+    isEncoded && !hasModelConstraints && !hasActionProperties && createWorkerNext !== undefined
       ? createWorkerNext(workerCtx)
       : undefined;
   const createWorkerEmit = compiled.createWorkerEmit;
   const fastWorkerEmit =
     fastWorkerNext === undefined &&
-    worker.isEncoded &&
+    isEncoded &&
     !hasModelConstraints &&
     !hasActionProperties &&
     createWorkerEmit !== undefined
@@ -2375,7 +2387,7 @@ const createExpand = (
     } else if (isUnchanged) {
       return;
     }
-    hashState(compiled, worker.isEncoded, successor, scratch, hash);
+    hashState(compiled, isEncoded, successor, scratch, hash);
     if (isSent(hash[0], hash[1])) return;
     const isOk =
       invariantCount === 0
@@ -2425,7 +2437,7 @@ const createExpand = (
         return;
       }
       const stepBits = evaluator.getStepBits(parent, successor);
-      hashState(compiled, worker.isEncoded, successor, scratch, hash);
+      hashState(compiled, isEncoded, successor, scratch, hash);
       if (isSent(hash[0], hash[1])) {
         pushLiveStep(0, stepBits, 0, 0);
         return;
@@ -2473,14 +2485,15 @@ const createExpand = (
     bytes.size = 0;
     workerCtx.coordMask = chunk.coordMask ?? 0;
     workerCtx.first = chunk.first;
+    const stateCount = chunk.count;
     let isFailed = false;
     let isRecordMissing = false;
     const cursor = { data: chunk.bytes, position: 0 };
     try {
-      for (let offset = 0; offset < chunk.count; offset++) {
+      for (let offset = 0; offset < stateCount; offset++) {
         const state = compiled.decode(cursor);
         if (fingerprint && chunk.isFingerprinted)
-          fingerprint(worker.isImaged ? compiled.represent(state) : state);
+          fingerprint(isImaged ? compiled.represent(state) : state);
         level.value = chunk.depth + 1;
         workerCtx.parent = state;
         holdsActionProperties = hasActionProperties
@@ -2502,7 +2515,7 @@ const createExpand = (
           records.data[head + 5] = stepBits;
         } else if (fastWorkerNext !== undefined) fastWorkerNext(state);
         else compiled.next(state, stepEmit);
-        if (workerCtx.successors === 0 && worker.isDeadlockChecked) throw DEOPT;
+        if (workerCtx.successors === 0 && isDeadlockChecked) throw DEOPT;
         records.data[head + 2] = compiled.composed[0] + workerCtx.successors;
         records.data[head + 3] = (records.size - head - headWords) / stepWords;
       }

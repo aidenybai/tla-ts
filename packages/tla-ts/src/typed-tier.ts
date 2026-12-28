@@ -12188,16 +12188,21 @@ const compileSpec = (
   };
   const unpack = (body: string) => getReads(body, parameters, "state");
   const getStep = (body: string) => `${unpack(body)} ${getReads(body, successor, "next")} ${body}`;
-  const getUnchanged = (body: string, hasParentVar?: string, isUnpacked?: boolean) => {
+  const getReadVariables = (body: string) => {
+    if (/\b(state|parent|J)\b/.test(body)) return undefined;
     const reads = new Set(
       [...body.matchAll(/\b[vV](\d+)(?:_\d+)?\b/g)]
         .map((match) => Number(match[1]))
         .filter((index) => index < program.variableTypes.length),
     );
+    return [...reads];
+  };
+  const getUnchanged = (body: string, hasParentVar?: string, isUnpacked?: boolean) => {
+    const reads = getReadVariables(body);
     const parentCheck = hasParentVar ?? "parent !== undefined";
-    return /\b(state|parent|J)\b/.test(body)
+    return reads === undefined
       ? undefined
-      : `${parentCheck}${[...reads].map((index) => ` && ${isUnpacked ? `v${index}` : `state[${index}]`} === parent[${index}]`).join("")}`;
+      : `${parentCheck}${reads.map((index) => ` && ${isUnpacked ? `v${index}` : `state[${index}]`} === parent[${index}]`).join("")}`;
   };
   const getAddedCheck = (body: string, hasParent: string) => {
     const read = /^\(*[vV](\d+)\.every\(/.exec(body);
@@ -12215,10 +12220,12 @@ const compileSpec = (
     const records = `(${hasParent} ? ${pool}.subtract(v${index}, parent[${index}]) : ${pool}.expand(v${index}))`;
     return body.replace(`V${index}.`, `${records}.`);
   };
+  const predicateReads: (number[] | undefined)[] = [];
   const getStatePredicate = (conjuncts: Compiled[]) => {
     const bodies = conjuncts.map((conjunct) => conjunct.emit());
     const joined = bodies.join(" ");
     const unchanged = getUnchanged(joined);
+    predicateReads.push(getReadVariables(joined));
     if (bodies.length === 1) {
       const guard = unchanged === undefined ? "" : `if (${unchanged}) return true;`;
       const body = getAddedCheck(bodies[0], "parent !== undefined");
@@ -13040,7 +13047,9 @@ const compileSpec = (
     init: initCode,
     next: `${unpack(nextCode)} ${nextCode}`,
     invariants: invariantCodes,
+    invariantReads: predicateReads.slice(0, invariants.length),
     constraints: constraintCodes,
+    constraintReads: predicateReads.slice(invariants.length),
     actionConstraints: actionConstraintCodes,
     actionProperties: actionPropertyRule,
     liveAtoms: liveAtomCodes,

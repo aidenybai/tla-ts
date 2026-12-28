@@ -178,6 +178,25 @@ describe("state codec", () => {
     },
   );
 
+  it("writes and reads with a plan from another thread that contains itself", () => {
+    const tree = createPlan(PlanKind.Tagged, [], { isRecursive: true });
+    const variables: VariablePlan[] = [
+      { plan: { ...tree, shapes: [[SCALAR], []] }, hashKind: HashKind.Bytes },
+    ];
+    variables[0].plan.shapes[1].push(variables[0].plan, variables[0].plan);
+    const state: Plain[] = [[1, [1, [0, 5], [0, 300]], [0, 7]]];
+    const [first, second] = [variables, structuredClone(variables)].map((plans) => {
+      const codec = createStateCodec(plans, false);
+      const arena = createArena();
+      const hash = new Int32Array(2);
+      codec.hash(state, arena, hash);
+      codec.encode(state, arena);
+      expect(codec.decode({ data: arena.data, position: arena.start })).toEqual(state);
+      return [[...hash], [...arena.data.subarray(arena.start, arena.size)]];
+    });
+    expect(second).toEqual(first);
+  });
+
   it("hashes the parts that a step changed as it hashes the whole state", () => {
     const message = createPlan(PlanKind.Fixed, [SCALAR, MIXED, BOOLEAN]);
     const queue = createPlan(PlanKind.List, [message]);
