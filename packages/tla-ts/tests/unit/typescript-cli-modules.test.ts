@@ -272,6 +272,36 @@ describe("the CLI with TypeScript files", () => {
       expect(result.stderr).toBe(node.stderr);
     });
 
+    it.each([
+      ["a package's own name whose target isn't there", "main.mjs", "own/lost"],
+      ["a private import whose target isn't there", "main.mjs", "#lost"],
+      ["a scope without a name", "main.mjs", "@/.source"],
+      ["a directory", "main.mjs", "./dir"],
+      ["a file without its extension", "main.mjs", "./other"],
+      ["a file without its extension, from another directory", "bundler/main.mjs", "../other"],
+      ["a file of the working directory without its extension", "inferred/main.mjs", "./other"],
+    ])("prints Node's error for an import of %s", (_value, file, specifier) => {
+      const directory = write(file, `import ${JSON.stringify(specifier)};\n`);
+      const root = file.includes("/") ? dirname(directory) : directory;
+      writeFileSync(
+        join(root, "package.json"),
+        '{ "name": "own", "exports": { "./lost": "./lost.js" }, "imports": { "#lost": "./lost.js" } }\n',
+      );
+      const node = runNode(root, file);
+      const result = runCli(root, [file]);
+      expect(node.status).toBe(1);
+      expect(getExit(result)).toEqual(getExit(node));
+    });
+
+    it("prints Node's error for an import in a package of CommonJS modules", () => {
+      const directory = write("main.js", 'import { two } from "./other.js";\nconsole.log(two);\n');
+      writeFileSync(join(directory, "package.json"), '{ "type": "commonjs" }\n');
+      const node = runNode(directory, "main.js");
+      const result = runCli(directory, ["main.js"]);
+      expect(node.status).toBe(1);
+      expect(getWarnedExit(result)).toEqual(getWarnedExit(node));
+    });
+
     it("prints the nested require stack for the request that actually fails", () => {
       const directory = write("main.cjs", 'require("./child.cjs");\n');
       for (const request of ["./missing.cjs", "./another.cjs"]) {

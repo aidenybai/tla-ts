@@ -1,5 +1,6 @@
 import ts from "@typescript/typescript6";
 import type { IntlAgreement } from "./host-intl-agreement";
+import { getCanonicalLocales, isLocaleSupported } from "./locale-names";
 import { HOST_BUILTINS } from "./host-builtins";
 import { getUnitsOf, joinInHalves } from "./units";
 import {
@@ -1012,7 +1013,7 @@ const getCanonical = (locales: string | string[] | undefined) => {
     if (canonicalLocaleCache.has(locales)) return canonicalLocaleCache.get(locales);
     let result: string[] | undefined;
     try {
-      result = HOST_BUILTINS.Intl.getCanonicalLocales(locales);
+      result = getCanonicalLocales(locales);
     } catch (error) {
       if (!isHostRejection(error)) throw error;
       result = undefined;
@@ -1026,7 +1027,7 @@ const getCanonical = (locales: string | string[] | undefined) => {
   if (canonicalLocaleListCache.has(listKey)) return canonicalLocaleListCache.get(listKey);
   let result: string[] | undefined;
   try {
-    result = HOST_BUILTINS.Intl.getCanonicalLocales(locales);
+    result = getCanonicalLocales(locales);
   } catch (error) {
     if (!isHostRejection(error)) throw error;
     result = undefined;
@@ -1787,7 +1788,9 @@ const isLocaleMethodKnown = (tag: string, method: string, agreement: IntlAgreeme
   if (agreement === undefined) return true;
   const canonical = getCanonical(tag)?.[0];
   return (
-    (canonical === undefined || canonical.split("-")[0] === tag.split("-")[0].toLowerCase()) &&
+    (canonical === undefined ||
+      (canonical.split("-")[0] === tag.split("-")[0].toLowerCase() &&
+        canonical === HOST_BUILTINS.Intl.getCanonicalLocales(tag)[0])) &&
     !DIFFERING_LOCALE_METHODS.includes(method)
   );
 };
@@ -2207,11 +2210,11 @@ const getDecodedAnswer = (
   const name = key[0];
   if (name === "currencyDigits") {
     const code = getText(key[1]);
-    return code === undefined || !/^[A-Z]{3}$/.test(code) || !isCurrencyKnown(code, agreement)
+    return code === undefined || !/^[A-Z]{3}$/.test(code)
       ? undefined
       : {
           key: `<<"currencyDigits", ${getUnitsOf(code)}>>`,
-          answer: `[found |-> "digits", digits |-> ${new HOST_BUILTINS.Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions().maximumFractionDigits}]`,
+          answer: `[found |-> "digits", digits |-> ${agreement?.getCurrencyDigits(code) ?? getCurrencyDigits(code)}]`,
         };
   }
   const config = getList(key[1]);
@@ -2286,10 +2289,6 @@ export const getIntlAnswer = (
     : undefined;
   return found !== undefined && isKey(found.key) ? found.answer : undefined;
 };
-
-const isCurrencyKnown = (code: string, agreement: IntlAgreement | undefined) =>
-  agreement?.isKnown("NumberFormat", ["en"], { style: "currency", currency: code }, "options") !==
-  false;
 
 const MAX_CURRENCY_DIGITS_CACHE = 2048;
 const currencyDigitsCache = new Map<string, number>();
@@ -2523,11 +2522,7 @@ const computeServiceEntriesKey = (
   words: ReadonlySet<string>,
   literals: Literals,
   bagKeys: readonly string[],
-  supportedLocales: readonly (readonly [
-    string,
-    readonly string[],
-    string | string[] | undefined,
-  ])[],
+  supportedLocales: readonly (readonly [string, readonly string[]])[],
   remainingBudget: number,
 ): string | undefined => {
   if (service.name === "Collator" && remainingBudget > 0) return undefined;
@@ -2856,7 +2851,7 @@ export const getHostIntl = (
       ? bags.map(() => undefined)
       : bags.map((bag, idx) => getCachedRead(service, bag, bagKeys[idx]));
     const seenRequested = new Set<string>();
-    const supportedLocales: [string, readonly string[], string | string[] | undefined][] = [];
+    const supportedLocales: [string, string[]][] = [];
     for (const locales of getLocaleCandidates(service, literals)) {
       const requested = getCanonical(locales);
       if (requested === undefined) continue;
@@ -2869,7 +2864,7 @@ export const getHostIntl = (
         if (isUnsupported === undefined) {
           isUnsupported = ["best fit", "lookup"].every(
             (localeMatcher) =>
-              Constructor.supportedLocalesOf(locales, { localeMatcher }).length === 0,
+              !requested.some((tag) => isLocaleSupported(service.name, tag, localeMatcher)),
           );
           if (unsupportedLocaleCache.size < MAX_SUPPORTED_LOCALE_CACHE) {
             unsupportedLocaleCache.set(supportKey, isUnsupported);
@@ -2881,7 +2876,7 @@ export const getHostIntl = (
           continue;
         }
       }
-      supportedLocales.push([requestedKey, requested, locales]);
+      supportedLocales.push([requestedKey, requested]);
     }
     const remainingBudget = Math.max(0, MOST_ENTRIES - entries.size);
     const svcCacheKey =
@@ -2916,8 +2911,7 @@ export const getHostIntl = (
       for (const text of literals.strings) {
         if (!/^[A-Za-z]{3}$/.test(text)) continue;
         const upper = text.toUpperCase();
-        if (!isCurrencyKnown(upper, agreement)) continue;
-        const digits = getCurrencyDigits(upper);
+        const digits = agreement?.getCurrencyDigits(upper) ?? getCurrencyDigits(upper);
         recordEntry(
           `<<"currencyDigits", ${getUnitsOf(upper)}>>`,
           `[found |-> "digits", digits |-> ${digits}]`,
@@ -2928,7 +2922,7 @@ export const getHostIntl = (
       string,
       { object: object; resolvedEntry: string; isAnswering: boolean }
     >();
-    for (const [requestedKey, requested, rawLocales] of supportedLocales) {
+    for (const [requestedKey, requested] of supportedLocales) {
       const units = requested.map(getUnitsOf).join(", ");
       for (const [position, bag] of bags.entries()) {
         if (
@@ -2943,7 +2937,7 @@ export const getHostIntl = (
           let object: LocaleInformation | undefined;
           let errorName: string | undefined;
           try {
-            object = construct(Constructor, rawLocales, requested.length === 0, bag, agreement);
+            object = construct(Constructor, requested, requested.length === 0, bag, agreement);
           } catch (error) {
             errorName = getErrorName(error);
           }
