@@ -109,17 +109,24 @@ export const createIntegerSums = (heap: Heap, arithmetic: LimitedArithmetic) => 
   const writeProduct = (value: Value, factor: bigint) =>
     arithmetic.calculate("*", new Symbolic("number", value), writeInteger(factor));
 
-  const divideSum = (sum: IntegerSum, divisor: bigint): IntegerSum => {
+  const divideEvenly = (sum: IntegerSum, divisor: bigint): IntegerSum | undefined => {
     const whole = getWholes(sum, divisor);
     const rest = addSums(sum, whole, -divisor);
     if (rest.terms.size === 0) return whole;
     const limits = arithmetic.getLimits(writeSum(rest));
-    if (limits.low !== undefined && limits.high !== undefined) {
-      const least = divide(limits.low, divisor, "floor");
-      if (least === divide(limits.high, divisor, "floor")) {
-        return addSums(whole, getConstantSum(least));
-      }
-    }
+    if (limits.low === undefined || limits.high === undefined) return undefined;
+    const least = divide(limits.low, divisor, "floor");
+    return least === divide(limits.high, divisor, "floor")
+      ? addSums(whole, getConstantSum(least))
+      : undefined;
+  };
+
+  const divideSum = (sum: IntegerSum, divisor: bigint): IntegerSum => {
+    const even = divideEvenly(sum, divisor);
+    if (even !== undefined) return even;
+    const whole = getWholes(sum, divisor);
+    const rest = addSums(sum, whole, -divisor);
+    const limits = arithmetic.getLimits(writeSum(rest));
     const common = getCommonDivisor(getCommonFactor(rest), divisor);
     const reduced = divideTerms(rest, common);
     const only = getOnlyTerm(reduced);
@@ -150,5 +157,5 @@ export const createIntegerSums = (heap: Heap, arithmetic: LimitedArithmetic) => 
       : getRelation(">=", writeSum(rest), writeInteger(bound), heap.node);
   };
 
-  return { divideSum, isSumAtLeast, readSum, writeSum };
+  return { divideEvenly, divideSum, isSumAtLeast, readSum, writeSum };
 };

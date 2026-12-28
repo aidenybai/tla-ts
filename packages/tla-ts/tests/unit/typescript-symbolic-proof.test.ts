@@ -2650,12 +2650,39 @@ export const isLeft = () => {
     ).toContain("isKept ==\n  TRUE\n");
   });
 
+  it("finds that a time leaves the range of Date after steps of days and hours", () => {
+    expect(
+      compileProgram(`${COUNTER}export const isKept = () => {
+  if (count < 0 || count > 11) return true;
+  const date = new Date(8_639_999_999_999_999 - count * 86_400_000);
+  date.setUTCHours(count - 4, 1);
+  date.setUTCDate(16);
+  return Number.isNaN(date.getUTCMonth());
+};
+`),
+    ).toContain("isKept ==\n  TRUE\n");
+  });
+
   it("drops the sign of 0 from a time", () => {
     expect(
       compileProgram(
         `${COUNTER}export const isKept = () => Object.is(new Date(count).getTime(), count);\n`,
       ),
     ).not.toContain("isKept ==\n  TRUE\n");
+  });
+
+  it.each([
+    "Number(count > -20) === 1",
+    "Number(count - 7 > 0) === 0",
+    "Math.floor((count * 14 + 9) / 7) === count * 2 + 1",
+    "Math.floor((count * 60 + 21) / 60) === count",
+    "Math.floor((count * 60 - 21) / 60) === count - 1",
+  ])("knows without a solver that %s", (claim) => {
+    expect(
+      compileProgram(
+        `${COUNTER}export const isKept = () => count < -9 || count > 7 || ${claim};\n`,
+      ),
+    ).toContain("isKept ==\n  TRUE\n");
   });
 
   it("knows the size of a number that isn't negative", () => {
