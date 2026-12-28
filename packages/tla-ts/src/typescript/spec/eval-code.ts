@@ -363,6 +363,7 @@ export const getLearnedSource = (key: Value | undefined): LearnedSource => {
     goal === "util" ||
     goal === "assert" ||
     goal === "assertErrors" ||
+    goal === "comparisons" ||
     goal === "stream" ||
     goal === "timers" ||
     goal === "http" ||
