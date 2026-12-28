@@ -835,7 +835,7 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] name \in {N("column-rule-width"), N("row-rule-width")} -> CssThickParts(parts)
        [] isWidth /\ isWord -> CssAdjusted(s, cx, target, name, Px(NumFromInt(CssThickness[first.v])))
        [] isWidth /\ first.t = "number" -> CssThickParts(parts)
-       [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> IF name = N("word-spacing") THEN Px(PosZero) ELSE parts
+       [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> Px(PosZero)
        [] name = N("display") /\ CssIsMathless(s, target, parts) -> CssAdjusted(s, cx, target, name, <<CssWord(IF CssWord(N("block")) \in Range(parts) THEN N("block") ELSE N("inline"))>>)
        [] name = N("display") /\ target.pseudo # <<>> /\ PseudoDisplay(s, cx, target) # Absent -> Word(PseudoDisplay(s, cx, target))
        [] name = N("display") -> IF isWord /\ (first.v = N("contents") \/ CssBlockOf(first.v) # first.v) /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ (parent = Absent \/ CssIsTop(s, target)) THEN N("block") ELSE CssBlockOf(first.v)) ELSE IF isWord /\ CssLineOf(first.v) # first.v THEN IF CssIsInlinified(s, cx, target) THEN Word(CssLineOf(first.v)) ELSE parts ELSE IF first.v = N("inline") /\ parent # Absent THEN IF CssComputed(s, cx, parent, N("writing-mode")) = CssComputed(s, cx, target, N("writing-mode")) THEN parts ELSE Word(N("inline-block")) ELSE parts
@@ -846,9 +846,9 @@ CssAdjusted(s, cx, target, name, parts) ==
             LET across == Specified(IF name = N("overflow-x") THEN N("overflow-y") ELSE N("overflow-x")) IN
             IF first.v = N("visible") /\ across \in Scroll THEN Word(N("auto")) ELSE parts
        [] name \in {N("text-align"), N("text-align-last")} /\ isWord /\ first.v = N("match-parent") ->
-            LET up == IF parent = Absent THEN N("start") ELSE CssComputed(s, cx, parent, name)
-                isRight == parent # Absent /\ (IF parent = Absent THEN FALSE ELSE CssComputed(s, cx, parent, N("direction")) = N("rtl"))
-            IN Word(IF up \in {N("start"), N("end")} THEN IF (up = N("start")) # isRight THEN N("left") ELSE N("right") ELSE up)
+            LET up == CssComputed(s, cx, parent, name)
+                isRight == CssComputed(s, cx, parent, N("direction")) = N("rtl")
+            IN Word(IF parent = Absent THEN N("start") ELSE IF up \in {N("start"), N("end")} THEN IF (up = N("start")) # isRight THEN N("left") ELSE N("right") ELSE up)
        [] OTHER -> parts
 \* A keyword as the cascade gives it, before the rules that make properties depend on each other.
 CssSpecifiedWord(s, cx, target, name) ==

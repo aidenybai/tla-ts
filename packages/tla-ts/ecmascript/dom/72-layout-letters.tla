@@ -33,7 +33,7 @@ LetterClose(units, i, end) ==
 \* The units of a text that are its first letter, as <<first, after the last>>, or Absent (§2.2.1).
 LetterSpan(box, isDutch) ==
   LET units == box.units
-      first == LayoutSpacesEnd(units, box.start, ~LayoutCollapses(box.v))
+      first == LayoutSpacesEnd(units, box.start, ~LayoutCollapses(box.v), FALSE)
       at == IF first > Len(units) THEN first ELSE IF LetterIsMark(LetterCode(units, first)) THEN LetterBegin(units, first) ELSE first
       cp == LetterCode(units, at)
       next == LetterNext(units, at)

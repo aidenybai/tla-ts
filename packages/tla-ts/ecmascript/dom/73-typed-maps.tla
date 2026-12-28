@@ -89,7 +89,7 @@ TypedComputed(s, cx, target, name) ==
   LET registered == CssRegistration(cx, name)
       isRaw == WebIsCustomStyle(name) /\ (IF registered = Absent THEN TRUE ELSE registered.node = Empty)
       value == IF WebIsCustomStyle(name) THEN CssCustomText(s, cx, target, name)
-               ELSE IF WebHasLonghands(name) THEN WebStyleShort(CssBlockOfAll(name, LAMBDA longhand : CssComputed(s, cx, target, longhand)), name) ELSE CssComputed(s, cx, target, name)
+               ELSE IF WebHasLonghands(name) THEN WebStyleShort(CssBlockOfAll(name, LAMBDA longhand : CssComputed(s, cx, target, longhand)), name) ELSE LET text == CssComputed(s, cx, target, name) IN IF name = N("letter-spacing") /\ text = N("0px") THEN N("normal") ELSE text
   IN [s |-> s, v |-> value, isRaw |-> isRaw]
 \* The text that a map has for a property, or Absent. A paint callback's map has its values in the slot styles.
 TypedHeld(s, this, name) ==

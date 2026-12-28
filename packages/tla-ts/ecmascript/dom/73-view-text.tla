@@ -6,7 +6,7 @@ TextLines(acc, n) == [acc EXCEPT !.items = Append(@, [n |-> n, units |-> <<>>]),
 TextBreak(acc, units) == [TextPut([acc EXCEPT !.isHeld = FALSE], units) EXCEPT !.isStart = TRUE]
 TextCollapse(acc, units, i, keepsLines) ==
   IF i > Len(units) THEN acc ELSE
-  LET end == IF LayoutIsSpace(units[i]) THEN LayoutSpacesEnd(units, i, FALSE) ELSE WebFirstOf(units, {9, 10, 12, 13, 32}, i)
+  LET end == IF LayoutIsSpace(units[i]) THEN LayoutSpacesEnd(units, i, FALSE, FALSE) ELSE WebFirstOf(units, {9, 10, 12, 13, 32}, i)
       lines == IF keepsLines THEN SelectSeq(SubSeq(units, i, end - 1), LAMBDA unit : unit = 10) ELSE <<>>
       next == IF ~LayoutIsSpace(units[i]) THEN [TextPut(TextFlush(acc), SubSeq(units, i, end - 1)) EXCEPT !.isStart = FALSE] ELSE IF lines # <<>> THEN TextBreak(acc, lines) ELSE [acc EXCEPT !.isHeld = @ \/ ~acc.isStart]
   IN TextCollapse(next, units, end, keepsLines)
