@@ -13327,7 +13327,7 @@ const search = (
     }
     if (graph.addState(index, index, liveSuccessors)) throw DEOPT;
   };
-  const startedAt = performance.now();
+  const startedAt = workers === undefined ? 0 : performance.now();
   let stateMs = 0;
   let isHandoffRetried = false;
   let earliestHandoff = 0;
