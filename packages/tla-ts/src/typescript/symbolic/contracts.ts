@@ -9,6 +9,7 @@ import {
   Choice,
   createDataProperty,
   getElements,
+  isOpaque,
   JsObject,
   PrivateName,
   Quotient,
@@ -570,7 +571,14 @@ export const createContracts = (options: ContractsOptions) => {
     return heap.runAt(from, () => copy(heap.call(reader, undefined, [])));
   };
 
-  const isDeepEqual = (left: Stored, right: Stored, seen: readonly JsObject[] = []): boolean => {
+  const isPlainObject = (value: JsValue) =>
+    value instanceof JsObject && value.call === undefined && !isOpaque(value);
+
+  const isDeepEqual = (
+    left: Stored,
+    right: Stored,
+    seen: readonly (readonly [JsObject, JsObject])[] = [],
+  ): boolean => {
     const first = heap.resolve(left);
     const second = heap.resolve(right);
     if (first === second) return true;
@@ -578,9 +586,9 @@ export const createContracts = (options: ContractsOptions) => {
       return isEqual(first, second);
     if (first.call !== undefined || second.call !== undefined) return isEqual(first, second);
     if (first.className !== second.className || first.prototype !== second.prototype) return false;
-    if (seen.includes(first)) return true;
+    if (seen.some((pair) => pair[0] === first && pair[1] === second)) return true;
     const isSameInner = (innerLeft: Stored, innerRight: Stored) =>
-      isDeepEqual(innerLeft, innerRight, [...seen, first]);
+      isDeepEqual(innerLeft, innerRight, [...seen, [first, second]]);
     if (first.base !== undefined && second.base !== undefined) {
       return isSameBase(first.base, second.base, isSameInner);
     }
@@ -908,6 +916,9 @@ export const createContracts = (options: ContractsOptions) => {
       return isDescribedByType(args[0]) || isDescribedByType(args[1])
         ? isDeepEqual(args[0], args[1])
         : undefined;
+    }
+    if (name === "one") {
+      return args.every(isPlainObject) ? args[0] === args[1] : heap.equals(args[0], args[1]);
     }
     if (name === "assume") return assume(args[0], args[1]);
     if (name === "forall") return heap.call(args[0], undefined, openParameters(args[0]));
