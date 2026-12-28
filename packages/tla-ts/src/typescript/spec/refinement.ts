@@ -5,7 +5,13 @@ import { parseConfig } from "../../config";
 import { TlaTypeScriptError } from "../../errors";
 import { parseModule } from "../../parser";
 import type { GraphState, StateGraph } from "../../state-graph";
-import { formatValue, isFunctionValue, toFiniteFunction, type Value } from "../../values";
+import {
+  ALIAS_EVAL_ERROR,
+  formatValue,
+  isFunctionValue,
+  toFiniteFunction,
+  type Value,
+} from "../../values";
 import { getParentDirectory, getPathRoot, joinPath } from "../../paths";
 import type { ProgramSystem } from "../system";
 import type { JsTlaSpec } from "./compile";
@@ -22,6 +28,7 @@ export interface PreparedRefinement {
   readonly nextName: string;
   readonly hasLiveness: boolean;
   readonly fingerprint: string;
+  readonly isExact: boolean;
   readonly extraConfigLines: readonly string[];
   readonly loadModule: (name: string) => string | undefined;
 }
@@ -215,6 +222,7 @@ const prepareTlaRefinement = (
     nextName,
     hasLiveness: specHasLiveness(parsed, spec),
     fingerprint: hashParts(fingerprintParts),
+    isExact: false,
     extraConfigLines,
     loadModule,
   };
@@ -311,6 +319,9 @@ const prepareTsRefinement = (
           `TLA.refines target ${refinement.target} produced a state without an alias record`,
         );
       }
+      if (ALIAS_EVAL_ERROR in record) {
+        throw new TlaTypeScriptError(String(record[ALIAS_EVAL_ERROR]));
+      }
     }
     const formatted = formatRecordValue(record, variables);
     stateByFp.set(fingerprint, formatted);
@@ -397,6 +408,7 @@ const prepareTsRefinement = (
     nextName: "Next",
     hasLiveness: false,
     fingerprint: hashParts(["ts", targetPath, refinement.spec ?? "", abstractModuleSource]),
+    isExact: true,
     extraConfigLines: [],
     loadModule: (name) => (name === moduleName ? abstractModuleSource : undefined),
   };
