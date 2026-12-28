@@ -1205,7 +1205,7 @@ export const createHeap = (
   };
 
   const isNegativeZero = (value: JsValue) =>
-    value instanceof Symbolic
+    value instanceof Symbolic || value instanceof Quotient
       ? decide(getUnknown(`${value.key} is -0`, "isNegativeZero"))
       : Object.is(value, -0);
 

@@ -2,6 +2,7 @@ import { getPresent } from "../../get-present";
 import {
   getArithmetic,
   FLIPPED,
+  getKey,
   getOffset,
   getRelation,
   getRounded,
@@ -10,6 +11,7 @@ import {
   type Rounding,
 } from "./arithmetic";
 import type { Heap } from "./heap";
+import { getNumber, type Value } from "../proof-values";
 import { getQuotientLimits, getResultLimits, isWithin } from "./limits";
 import { getIntegerTerm, isUnknown, Quotient, Symbolic, type JsValue, type Limits } from "./values";
 
@@ -31,6 +33,9 @@ export const createBoundedArithmetic = (heap: Heap) => {
   const limit = (value: JsValue, limits: Limits): JsValue => {
     if (!(value instanceof Symbolic)) return value;
     if (limits.low === undefined && limits.high === undefined) return value;
+    if (limits.low === 0n && limits.high === 0n) {
+      return new Symbolic("number", getNumber(0n), value.key);
+    }
     if (limits.low === limits.high) return Number(limits.low);
     const sum = getOffset(value.value);
     heap.setBounds(sum.base, {
@@ -57,7 +62,11 @@ export const createBoundedArithmetic = (heap: Heap) => {
         const known = heap.getLimits(left.value);
         const low = getQuotientLimits(known, divisor, "ceil").low;
         const high = getQuotientLimits(known, divisor, "floor").high;
-        const quotient = getRounded("floor", new Quotient(left.value, divisor), heap.node);
+        const quotient = getRounded(
+          "floor",
+          new Quotient(left.value, divisor, `(${left.key}) / ${right}`),
+          heap.node,
+        );
         const isNonzero = (low !== undefined && low > 0n) || (high !== undefined && high < 0n);
         if (divisor === 10n && isNonzero && quotient instanceof Symbolic) {
           quotient.value.tenfold = left.value;
@@ -138,13 +147,14 @@ export const createBoundedArithmetic = (heap: Heap) => {
   const invert = (value: JsValue): JsValue => {
     if (!isNumber(value)) return undefined;
     if (value instanceof Symbolic && value.value.inverted) {
-      return new Symbolic("number", value.value.inverted);
+      return nameNumber(value.value.inverted, `~${value.key}`);
     }
     const whole = toInt32(value);
     if (!(whole instanceof Symbolic)) return ~Number(whole);
     const inverted = calculate("-", -1, whole);
-    if (inverted instanceof Symbolic) inverted.value.inverted = whole.value;
-    return inverted;
+    if (!(inverted instanceof Symbolic)) return inverted;
+    inverted.value.inverted = whole.value;
+    return nameNumber(inverted.value, `~${value.key}`);
   };
 
   const applyBitwise = (
@@ -152,9 +162,20 @@ export const createBoundedArithmetic = (heap: Heap) => {
     left: JsValue,
     right: JsValue,
   ): JsValue | undefined => {
+    const result = findBitwise(symbol, left, right);
+    return result instanceof Symbolic
+      ? nameNumber(result.value, `${getKey(left)} ${symbol} ${getKey(right)}`)
+      : result;
+  };
+
+  const findBitwise = (
+    symbol: string | undefined,
+    left: JsValue,
+    right: JsValue,
+  ): JsValue | undefined => {
     if (!isNumber(left)) {
       return (symbol === "|" || symbol === "&" || symbol === "^") && isNumber(right)
-        ? applyBitwise(symbol, right, left)
+        ? findBitwise(symbol, right, left)
         : undefined;
     }
     if (typeof right !== "number") return undefined;
@@ -186,6 +207,12 @@ export const createBoundedArithmetic = (heap: Heap) => {
 
   return { applyBitwise, calculate, divideExactly, invert, relateQuotient, round };
 };
+
+/** The number of a term, whose key tells it from an equal number that may be -0. */
+const nameNumber = (value: Value, key: string): JsValue =>
+  typeof value.constant === "bigint" && value.constant !== 0n
+    ? Number(value.constant)
+    : new Symbolic("number", value, key);
 
 const isNumber = (value: JsValue): value is Symbolic | Quotient =>
   !isUnknown(value) &&
