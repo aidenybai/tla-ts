@@ -56,6 +56,8 @@ export interface SpecRules {
   key: StateKeyPlan | undefined;
   /** Absent without `SYMMETRY`, or when the generated code finds the image of a state that stands for it. */
   image: StateImagePlan | undefined;
+  /** Emits the value of a `VIEW` that isn't a list of variables. */
+  view: { source: string; shapes: RuleShape[] } | undefined;
 }
 
 const RULE_BODY = toRule(FINGERPRINT_BODY);
@@ -72,16 +74,32 @@ const areSame = (reads: number[], state: Plain[], parent: Plain[]) => {
   return true;
 };
 
-const createRuleKeys = (rules: SpecRules, inputs: CodeInputs, compiled: CompiledSpec) => {
+const createRuleKeys = (
+  rules: SpecRules,
+  inputs: CodeInputs,
+  compiled: CompiledSpec,
+  view: CompiledSpec["view"],
+) => {
+  const getImage =
+    rules.image === undefined ? undefined : createRepresentative(rules.image, inputs);
+  let viewed = NO_VALUES;
+  const keepView = (state: Plain[]) => {
+    viewed = state;
+  };
   const represent =
-    rules.image === undefined ? compiled.represent : createRepresentative(rules.image, inputs);
+    view === undefined
+      ? (getImage ?? compiled.represent)
+      : (state: Plain[]) => {
+          view(getImage === undefined ? state : getImage(state), keepView);
+          return viewed;
+        };
   if (rules.key === undefined) return { represent };
   if (rules.key.isSymmetric) return { represent, hashKey: createKeyHasher(rules.key, inputs) };
   const hashView = createViewHasher(rules.key);
   return {
     represent,
     hashKey:
-      rules.image === undefined
+      rules.image === undefined && view === undefined
         ? hashView
         : (state: Plain[], arena: Arena, hash: Int32Array) =>
             hashView(represent(state), arena, hash),
@@ -282,11 +300,14 @@ const createRuleSteps = (
     source: string,
     states: string[],
     original: (state: Plain[], emit: EmitState) => void,
+    emittedShapes?: RuleShape[],
   ) => {
     let onState: EmitState = ignoreEmit;
     let isRunning = false;
-    const runner = createRunner(source, { states, isStateEmitted: true }, (state, isUnchanged) =>
-      onState(state, isUnchanged),
+    const runner = createRunner(
+      source,
+      { states, isStateEmitted: true, emittedShapes },
+      (state, isUnchanged) => onState(state, isUnchanged),
     );
     if (runner === undefined) return original;
     const input = new RuleInputs(runner, 0, isArray);
@@ -338,6 +359,10 @@ const createRuleSteps = (
       ? undefined
       : createChangePredicate(rules.actionProperties, (state, next) => property(state)(next));
   return {
+    view:
+      compiled.view && rules.view !== undefined
+        ? createEmitter(rules.view.source, ["state"], compiled.view, rules.view.shapes)
+        : undefined,
     init: emitInitial && ((emit) => emitInitial(NO_VALUES, emit)),
     next: createEmitter(rules.next, ["state"], compiled.next),
     invariants: compiled.invariants.map((invariant, index) =>
@@ -374,16 +399,19 @@ export const createRuledSpec = (
   recPools: RecPool[],
   compiled: CompiledSpec,
   level: RuleLevel,
-): CompiledSpec => ({
-  ...compiled,
-  ...(rules.codec && createCodec(rules.codec)),
-  ...createRuleKeys(rules, inputs, compiled),
-  ...createRuleSteps(rules, inputs, recPools, compiled, level),
-  createFastEmit: undefined,
-  createFastNext: undefined,
-  createWorkerEmit: undefined,
-  createWorkerNext: undefined,
-});
+): CompiledSpec => {
+  const steps = createRuleSteps(rules, inputs, recPools, compiled, level);
+  return {
+    ...compiled,
+    ...(rules.codec && createCodec(rules.codec)),
+    ...createRuleKeys(rules, inputs, compiled, steps.view),
+    ...steps,
+    createFastEmit: undefined,
+    createFastNext: undefined,
+    createWorkerEmit: undefined,
+    createWorkerNext: undefined,
+  };
+};
 
 const compileWordSearch = (
   rules: SpecRules,

@@ -188,8 +188,9 @@ export interface CompiledSpec {
   writeKey: (state: Plain[], arena: Arena) => void;
   /** Hashes the key of a state without writing it. */
   hashKey?: (state: Plain[], arena: Arena, hash: Int32Array) => void;
-  // The smallest image of a state, in the order TLC compares states in.
+  /** What TLC fingerprints for a state: the view, if any, of its smallest image. */
   represent: (state: Plain[]) => Plain[];
+  view?: (state: Plain[], emit: (state: Plain[], isUnchanged: boolean) => void) => void;
   code: SpecCode;
   workerSource?: string;
   /** What the rule engine runs in place of the generated code. */
@@ -221,7 +222,7 @@ export interface TypedWorkerProgram {
   hasRecords: boolean;
   fingerprinter: FingerprinterCode | undefined;
   isEncoded: boolean;
-  isImaged: boolean;
+  isRepresented: boolean;
   isDeadlockChecked: boolean;
   live: LivePlan | undefined;
   maximumSetSize?: number;
@@ -1979,6 +1980,12 @@ export const HELPERS = {
     if (isLeftAtom || isRightAtom) return isLeftAtom ? -1 : 1;
     return left - right;
   },
+  sameClashing: (left: number, right: number) =>
+    left === right || (left >= ATOM_BASE !== right >= ATOM_BASE ? HELPERS.deopt() : false),
+  compareClashing: (ranks: Int32Array, left: number, right: number) =>
+    left >= ATOM_BASE !== right >= ATOM_BASE
+      ? HELPERS.deopt()
+      : HELPERS.compareMixed(ranks, left, right),
   compareOption: (ranks: Int32Array, left: Plain, right: Plain) => {
     if (typeof left === "number" && typeof right === "number") return ranks[left] - ranks[right];
     if (typeof left === "number" || typeof right === "number") {
@@ -2301,7 +2308,7 @@ const createExpand = (
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
   const isEncoded = worker.isEncoded;
-  const isImaged = worker.isImaged;
+  const isRepresented = worker.isRepresented;
   const isDeadlockChecked = worker.isDeadlockChecked;
   const workerCtx: WorkerEmitContext = {
     sent,
@@ -2502,7 +2509,7 @@ const createExpand = (
       for (; count < stateCount; count++) {
         const state = compiled.decode(cursor);
         if (fingerprint && chunk.isFingerprinted)
-          fingerprint(isImaged ? compiled.represent(state) : state);
+          fingerprint(isRepresented ? compiled.represent(state) : state);
         level.value = chunk.depth + 1;
         workerCtx.parent = state;
         holdsActionProperties = hasActionProperties

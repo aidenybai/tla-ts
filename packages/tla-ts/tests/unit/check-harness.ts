@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { check, type CheckOptions } from "../../src";
+import { checkSequentially } from "../../src/check";
 import type { TlcVersion } from "../../src/tlc/version";
 
 export const FIXTURES = join(import.meta.dirname, "../fixtures");
@@ -79,3 +80,23 @@ export const formatCoverage = (result: Awaited<ReturnType<typeof check>>) =>
         `${"|".repeat(expression.depth)}${expression.location}: ${expression.count}${expression.cost > 0 ? `:${expression.cost}` : ""}`,
     ),
   );
+
+/** Checks a specification, and tells whether the compiled checker left it to the interpreter. */
+export const checkOnTier = async (options: CheckOptions) => {
+  let isTierDeclined = false;
+  const markTierDeclined = () => {
+    isTierDeclined = true;
+    return undefined;
+  };
+  const result = await checkSequentially(
+    options,
+    0,
+    { now: () => 0 },
+    { checkInParallel: markTierDeclined },
+  );
+  return {
+    isTierDeclined,
+    counts: [result.generatedStates, result.distinctStates, result.depth],
+    message: result.failure?.message,
+  };
+};

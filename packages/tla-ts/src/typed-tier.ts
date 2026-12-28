@@ -238,6 +238,8 @@ interface StrType {
 interface MixType {
   kind: "Mix";
   target: MixType | undefined;
+  hasString: boolean;
+  isSettled: boolean;
 }
 
 interface OptType {
@@ -474,7 +476,24 @@ const addAtom = (type: StrType, plains: Plains, value: Value) => {
   checkAtoms(type);
   return getAtom(plains, value);
 };
-const createMix = (): MixType => ({ kind: "Mix", target: undefined });
+const createMix = (): MixType => ({
+  kind: "Mix",
+  target: undefined,
+  hasString: false,
+  isSettled: false,
+});
+
+const holdString = (type: MixType) => {
+  if (type.isSettled && !type.hasString) throw UNSUPPORTED;
+  type.hasString = true;
+};
+
+// TLC raises an error for an integer that it compares with a string.
+const isClashingScalar = (type: Type) => {
+  if (type.kind !== "Mix") return false;
+  type.isSettled = true;
+  return type.hasString;
+};
 
 const createOption = (): OptType => ({ kind: "Opt", target: undefined });
 const NULL_FIELD = "\u0000";
@@ -672,14 +691,20 @@ const unify = (left: Type, right: Type): void => {
     if (leftType.kind === "Int" && rightType.kind === "Int") {
       leftType.isSequenceKey ||= rightType.isSequenceKey;
     }
+    if (leftType.kind === "Mix" && rightType.kind === "Mix") {
+      if (rightType.hasString) holdString(leftType);
+      if (leftType.hasString) holdString(rightType);
+      leftType.isSettled ||= rightType.isSettled;
+    }
     if (leftType.kind === rightType.kind) {
       rightType.target = leftType;
       return;
     }
     for (const type of [leftType, rightType]) {
-      if (type.kind === "Str" && (type.hasString || type.modelValueTypes.size > 0))
-        throw UNSUPPORTED;
-      if (type !== mix) type.target = mix;
+      if (type === mix) continue;
+      if (type.kind === "Str" && type.modelValueTypes.size > 0) throw UNSUPPORTED;
+      if (type.kind === "Str" && type.hasString) holdString(mix);
+      type.target = mix;
     }
     return;
   }
@@ -823,15 +848,26 @@ const isRecursive = (record: RecType) => {
 const isMixedKeyed = (type: Type): type is MapType =>
   type.kind === "Map" && resolveType(type.keys.element).kind === "Mix";
 
-const hasMixedKeys = (type: Type) => {
+const hasInside = (type: Type, isSought: (inner: Type) => boolean) => {
   const visited = new Set<Type>();
-  const isMixedInside = (inner: Type): boolean => {
+  const isInside = (inner: Type): boolean => {
     const resolved = resolveType(inner);
     if (visited.has(resolved)) return false;
     visited.add(resolved);
-    return isMixedKeyed(resolved) || getInnerTypes(resolved).some(isMixedInside);
+    return isSought(resolved) || getInnerTypes(resolved).some(isInside);
   };
-  return isMixedInside(type);
+  return isInside(type);
+};
+
+const hasMixedKeys = (type: Type) => hasInside(type, isMixedKeyed);
+
+const isClashing = (type: Type) => hasInside(type, isClashingScalar);
+
+const getClashGuard = (name: string, isAtomExpected: boolean) =>
+  `(${name} ${isAtomExpected ? ">=" : "<"} ${ATOM_BASE} || H.deopt())`;
+
+const rejectClashingKeys = (type: Type) => {
+  if (isClashing(type)) throw UNSUPPORTED;
 };
 
 const rejectMixedKeys = (type: Type) => {
@@ -1142,7 +1178,11 @@ const getOptionAtom = (plains: Plains, value: Value) => {
   throw UNSUPPORTED;
 };
 
-const getMixedAtom = (plains: Plains, value: Value) => {
+const getMixedAtom = (type: MixType, plains: Plains, value: Value) => {
+  if (typeof value === "string") {
+    holdString(type);
+    return ATOM_BASE + getAtom(plains, value);
+  }
   if (typeof value === "object" && value.kind === "ModelValue" && value.type === undefined) {
     return ATOM_BASE + getAtom(plains, value);
   }
@@ -1500,7 +1540,7 @@ const toPlain = (value: Value, type: Type, plains: Plains): Plain => {
     return typeof value === "boolean" ? value : getOptionAtom(plains, value);
   if (resolved.kind === "Str") return addAtom(resolved, plains, value);
   if (resolved.kind === "Mix")
-    return typeof value === "number" ? value : getMixedAtom(plains, value);
+    return typeof value === "number" ? value : getMixedAtom(resolved, plains, value);
   if (resolved.kind === "Set") {
     if (!isMask(resolved, plains)) {
       return getElements(value).map((inner) => toPlain(inner, resolved.element, plains));
@@ -1798,7 +1838,9 @@ const getPlainOrder = (type: Type, plains: Plains, orders: Map<Type, PlainOrder>
   const getOrder = (inner: Type) => getPlainOrder(inner, plains, orders);
   const create = (): PlainOrder => {
     if (resolved.kind === "Str") return { kind: "rank" };
-    if (resolved.kind === "Mix") return { kind: "mixed" };
+    if (resolved.kind === "Mix") {
+      return { kind: isClashingScalar(resolved) ? "clashing" : "mixed" };
+    }
     if (resolved.kind === "Opt") return { kind: "option" };
     if (resolved.kind === "Set") {
       if (isIntMask(resolved, plains)) return { kind: "mask" };
@@ -3264,10 +3306,13 @@ interface Program {
   names: { count: number };
   inlining: Definition[];
   inlineCount: number;
-  recursions: Map<Definition, Recursion>;
-  hoisted: Map<Definition, HoistedRecursion>;
+  recursions: Record<RecursionMode, Map<Definition, Recursion>>;
+  hoisted: Record<RecursionMode, Map<Definition, HoistedRecursion>>;
+  lambdas: Map<Definition, Compiled>;
   operators: RuleOperator[];
   ways: Map<Definition, string>;
+  /** The type of a `VIEW` that isn't a list of variables. */
+  viewType: Type | undefined;
   isGuessing: boolean;
   level: { value: number };
   isRunOnce: boolean;
@@ -3289,12 +3334,15 @@ interface Selection {
   isDone: boolean;
 }
 
+type RecursionMode = "value" | "ways";
+
 interface Recursion {
   name: string;
   params: Type[];
   result: Type;
   isPassed: boolean[];
   isHoisted: boolean;
+  declare: (() => void) | undefined;
 }
 
 interface HoistedRecursion {
@@ -3405,7 +3453,11 @@ const getCompareCode = (program: Program, type: Type, left: string, right: strin
   const resolved = closeType(type);
   if (resolved.kind === "Int" || resolved.kind === "Bool") return `(${left}) - (${right})`;
   if (resolved.kind === "Str") return `R[${left}] - R[${right}]`;
-  if (resolved.kind === "Mix") return `H.compareMixed(R, ${left}, ${right})`;
+  if (resolved.kind === "Mix") {
+    return isClashingScalar(resolved)
+      ? `H.compareClashing(R, ${left}, ${right})`
+      : `H.compareMixed(R, ${left}, ${right})`;
+  }
   if (resolved.kind === "Opt") return `H.compareOption(R, ${left}, ${right})`;
   if (resolved.kind === "Set" && isIntMask(resolved, program.plains)) {
     return `H.compareMasks(${left}, ${right})`;
@@ -3428,7 +3480,11 @@ const KEY_CLASH_CODE = "if (H.isKeyClash(l[0], r[0])) H.deopt(); ";
 
 const getSameCode = (program: Program, type: Type, left: string, right: string) => {
   const resolved = closeType(type);
+  if (isClashingScalar(resolved)) return `H.sameClashing(${left}, ${right})`;
   if (isScalarType(resolved, program.plains)) return `(${left}) === (${right})`;
+  if (isClashing(resolved)) {
+    return `${getComparerCode(program, resolved)}(${left}, ${right}) === 0`;
+  }
   const element =
     resolved.kind === "Fn"
       ? resolved.range
@@ -3589,6 +3645,7 @@ const getComparerCode = (program: Program, type: Type): string => {
     }
     // TLC orders functions by their domains, which it orders as sets, and then by their values.
     if (resolved.kind === "Map") {
+      rejectClashingKeys(resolved.keys);
       return `${isMixedKeyed(resolved) ? KEY_CLASH_CODE : ""}${getChain([
         { type: resolved.keys, position: 0 },
         { type: resolved.values, position: 1 },
@@ -3682,11 +3739,21 @@ const COMPARER_HELPERS = {
 type ComparerHelper = keyof typeof COMPARER_HELPERS;
 
 // Each type gets its own functions that compare its values, so V8 sees one comparator at each call.
+const KEY_HELPERS = new Set<ComparerHelper>([
+  "sortMap",
+  "findKey",
+  "findScannedKey",
+  "lookup",
+  "lookupScanned",
+  "combine",
+]);
+
 const getComparerHelperCode = (program: Program, type: Type, helper: ComparerHelper) => {
   const resolved = closeType(type);
   const names = program.comparers.helpers.get(helper) ?? new Map<Type, string>();
   const known = names.get(resolved);
   if (known) return known;
+  if (KEY_HELPERS.has(helper)) rejectClashingKeys(resolved);
   const name = `${helper}${names.size}`;
   program.comparers.helpers.set(helper, names.set(resolved, name));
   program.comparers.functions.push(
@@ -3858,6 +3925,7 @@ const getColumnIndex = (program: Program, code: string, least: number) => {
 };
 
 const getIndexCode = (program: Program, type: FnType, code: string) => {
+  rejectClashingKeys(type.key);
   const keys = getKeys(program, type);
   const isArithmetic = !hasSeveralForms(type.key);
   const isMixed = resolveType(type.key).kind === "Mix";
@@ -4242,8 +4310,9 @@ const compileRecursion = (
   definition: OperatorDefinition,
   scope: TierScope,
   frame: Frame,
+  mode: RecursionMode,
 ): Compiled => {
-  const known = program.recursions.get(definition);
+  const known = program.recursions[mode].get(definition);
   const isNested = known !== undefined && program.inlining.includes(definition);
   const isPassed = isNested
     ? known.isPassed
@@ -4273,15 +4342,25 @@ const compileRecursion = (
       const argument = args[index];
       unify(known.params[index], argument.type);
     }
-    return { type: known.result, emit: () => getCall(known.name) };
+    return {
+      type: known.result,
+      emit: () => {
+        known.declare?.();
+        return getCall(known.name);
+      },
+    };
   }
   const isHoisted =
     !isPassed.includes(true) &&
     [...scope.keys()].every((name) => definition.params.some((param) => param.name === name)) &&
     frame.substitutions === undefined &&
     isConstantLevel(definition, program.environment) &&
-    program.inlining.every((inlined) => program.recursions.get(inlined)?.isHoisted !== false);
-  const shared = program.hoisted.get(definition);
+    program.inlining.every(
+      (inlined) =>
+        program.recursions.value.get(inlined)?.isHoisted !== false &&
+        program.recursions.ways.get(inlined)?.isHoisted !== false,
+    );
+  const shared = program.hoisted[mode].get(definition);
   if (
     isHoisted &&
     shared &&
@@ -4301,28 +4380,27 @@ const compileRecursion = (
       },
     };
   }
-  const recursion = {
+  const recursion: Recursion = {
     name: getName(program, "r"),
     params: args.map((argument) => argument.type),
     result: createVar(),
     isPassed,
     isHoisted,
+    declare: undefined,
   };
-  program.recursions.set(definition, recursion);
+  program.recursions[mode].set(definition, recursion);
+  program.recursions[mode === "ways" ? "value" : "ways"].delete(definition);
   const names = args.map(() => getName(program, "p"));
   const bodyScope = params.reduce(
     (inner, param, index) => bindCode(inner, param.name, recursion.params[index], names[index]),
     scope,
   );
+  const bodyFrame = { ...frame, scope: bodyScope, loop: isHoisted ? undefined : frame.loop };
+  if (mode === "ways") unify(recursion.result, createInt());
   const body = inline(program, definition, () =>
-    expectType(
-      compileValue(program, definition.body, {
-        ...frame,
-        scope: bodyScope,
-        loop: isHoisted ? undefined : frame.loop,
-      }),
-      recursion.result,
-    ),
+    mode === "ways"
+      ? getCount(compileWays(program, definition.body, bodyFrame))
+      : expectType(compileValue(program, definition.body, bodyFrame), recursion.result),
   );
   if (!isHoisted) {
     return {
@@ -4339,7 +4417,8 @@ const compileRecursion = (
     program.comparers.functions.push(code);
     program.operators.push({ name: recursion.name, code });
   };
-  program.hoisted.set(definition, { recursion, declare });
+  recursion.declare = declare;
+  program.hoisted[mode].set(definition, { recursion, declare });
   return {
     type: recursion.result,
     emit: () => {
@@ -6053,6 +6132,8 @@ const compileRecordGroups = (
   const loops = compileLoops();
   const found = findRecordGroups(program, expression, frame);
   if (found === undefined) return loops;
+  const count = found.tables[0].length;
+  if (found.tables.some((table) => table.length !== count)) return loops;
   const set = compileValue(program, found.set, frame);
   const element = getSetElement(set);
   const known = new Set<Value>();
@@ -6065,7 +6146,6 @@ const compileRecordGroups = (
     }
   }
   for (const record of known) unify(compileConstant(program, record).type, element);
-  const count = found.tables[0].length;
   const strides = found.loops.map((_loop, index) =>
     found.loops.slice(index + 1).reduce((product, loop) => product * loop.keys.length, count),
   );
@@ -6968,7 +7048,7 @@ const compileMembership = (
         emit: () => {
           const bound = getBinding(program, "e", element.emit());
           const checks = [
-            ...(resolveType(element.type).kind === "Mix" ? [`${bound.name} < ${ATOM_BASE}`] : []),
+            ...getIntegerChecks(element.type, bound.name),
             ...(value.name === "Nat" ? [`${bound.name} >= 0`] : []),
           ];
           return bound.wrap(checks.length === 0 ? "true" : checks.join(" && "));
@@ -6981,7 +7061,12 @@ const compileMembership = (
         type: createBool(),
         emit: () => {
           const bound = getBinding(program, "e", element.emit());
-          return bound.wrap(`${bound.name} >= ${value.low} && ${bound.name} <= ${value.high}`);
+          return bound.wrap(
+            [
+              ...getIntegerChecks(element.type, bound.name),
+              `${bound.name} >= ${value.low} && ${bound.name} <= ${value.high}`,
+            ].join(" && "),
+          );
         },
       };
     }
@@ -7001,7 +7086,12 @@ const compileMembership = (
         type: createBool(),
         emit: () => {
           const bound = getBinding(program, "e", element.emit());
-          return bound.wrap(`${bound.name} >= ${bounds.low} && ${bound.name} <= ${bounds.high}`);
+          return bound.wrap(
+            [
+              ...getIntegerChecks(element.type, bound.name),
+              `${bound.name} >= ${bounds.low} && ${bound.name} <= ${bounds.high}`,
+            ].join(" && "),
+          );
         },
       };
     }
@@ -7029,6 +7119,16 @@ const compileMembership = (
         type.kind === "Mix" ||
         type.kind === "Bool" ||
         (type.kind === "Set" && isMask(type, program.plains));
+      if (isClashingScalar(type)) {
+        const isAtomExpected = typeof elements[0] !== "number";
+        const set = `S[${program.constantSets.push(new Map(plains.map((plain) => [Number(plain), [plain]]))) - 1}]`;
+        return (name) => `${getClashGuard(name, isAtomExpected)} && ${set}.has(${name})`;
+      }
+      if (isClashing(type)) {
+        const member = getComparerHelperCode(program, type, "member");
+        const set = addConstant(program, plains);
+        return (name) => `${member}(${set}, ${name})`;
+      }
       if (isScalar && plains.length <= MAXIMUM_COMPARISONS) {
         return (name) => plains.map((plain) => `${name} === ${plain}`).join(" || ");
       }
@@ -7231,6 +7331,12 @@ const compileMemberships = (
 
 const SIMPLE_EXPR = /^(?:[A-Za-z_$][A-Za-z0-9_$]*|-?\d+|true|false)$/;
 
+const getIntegerChecks = (type: Type, name: string) => {
+  const resolved = resolveType(type);
+  if (resolved.kind !== "Mix") return [];
+  return [isClashingScalar(resolved) ? getClashGuard(name, false) : `${name} < ${ATOM_BASE}`];
+};
+
 const compileSetMembership = (program: Program, element: Compiled, set: Compiled): Compiled => {
   unify(set.type, { kind: "Set", element: element.type });
   return {
@@ -7327,6 +7433,7 @@ const isPrimitive = (type: Type) =>
   ["Int", "Mix", "Str", "Bool", "Opt"].includes(resolveType(type).kind);
 
 const getLookupCode = (program: Program, map: MapType, code: string, key: string) => {
+  rejectClashingKeys(map.keys);
   if (isMapKeyMask(map.keys, program.plains)) return `H.lookupMask(${code}, ${key})`;
   const helper = isPrimitive(map.keys.element) ? "lookupScanned" : "lookup";
   return `${getComparerHelperCode(program, map.keys.element, helper)}(${code}, ${key})`;
@@ -7539,6 +7646,23 @@ const compileApplication = (
   throw UNSUPPORTED;
 };
 
+// TLC goes on once for each way that the body of an applied function holds.
+const rejectSelfBranching = (
+  program: Program,
+  expression: Expression & { kind: "FunctionApplication" },
+  frame: Frame,
+) => {
+  if (expression.function.kind !== "Identifier") return;
+  const definition = getNamedFunction(program, expression.function.name, frame.scope);
+  if (
+    definition?.kind === "Function" &&
+    definition.isSelfReferential === true &&
+    isBranching(program, definition.body, frame.scope)
+  ) {
+    throw UNSUPPORTED;
+  }
+};
+
 const getFunctionExpansion = (
   program: Program,
   expression: Expression & { kind: "FunctionApplication" },
@@ -7560,7 +7684,8 @@ const getFunctionExpansion = (
       ? expandFunction(program, expression, frame, definition, construction)
       : undefined;
   }
-  if (definition.isSelfReferential || !isExpandable(definition.bounds, expression.args)) {
+  if (definition.isSelfReferential) return undefined;
+  if (!isExpandable(definition.bounds, expression.args)) {
     if (isBound) return undefined;
     throw UNSUPPORTED;
   }
@@ -7726,6 +7851,17 @@ const compileExcept = (
       }
       if (step.kind === "Field") throw UNSUPPORTED;
       if (resolved.kind === "Var") guessFunction(program, type);
+      const place =
+        step.args.length === 1 && step.args[0].kind === "Number" ? step.args[0].value : 0;
+      if (resolved.kind === "Tup" && place >= 1 && place <= resolved.elements.length) {
+        steps.push(() => {
+          const tuple = resolveType(type);
+          if (tuple.kind === "Tup" && (tuple.isNullable || place > tuple.minimum))
+            throw UNSUPPORTED;
+          return { index: String(place - 1), isSparse: false, pack: undefined };
+        });
+        return resolved.elements[place - 1];
+      }
       const argument = compileValue(program, getArgument(step.args, expression.location), frame);
       if (resolved.kind === "Rec") {
         const range = compileRecordKey(type, argument.type);
@@ -8530,6 +8666,15 @@ const compileBuiltin = (
             const resolved = closeType(other.type);
             rejectMixedKeys(resolved);
             const plain = toPlain(tuple, resolved, program.plains);
+            if (isClashing(resolved)) {
+              const same = getSameCode(
+                program,
+                resolved,
+                other.emit(),
+                getPlainCode(program, plain),
+              );
+              return `${isEqual ? "" : "!"}(${same})`;
+            }
             if (
               (resolved.kind !== "Seq" && resolved.kind !== "Tup") ||
               getMap(resolved) ||
@@ -8632,12 +8777,10 @@ const compileBuiltin = (
         const type = createText();
         unify(left.type, type);
         unify(right.type, type);
-        return binary(
-          left,
-          right,
-          type,
-          (leftCode, rightCode) => `H.join(TX, ${leftCode}, ${rightCode})`,
-        );
+        return binary(left, right, type, (leftCode, rightCode) => {
+          if (!isString(type)) throw UNSUPPORTED;
+          return `H.join(TX, ${leftCode}, ${rightCode})`;
+        });
       }
       unify(left.type, { kind: "Seq", element: createVar() });
       unify(right.type, left.type);
@@ -8664,7 +8807,13 @@ const compileBuiltin = (
     if (operator === "Len") {
       if (isString(operand.type)) {
         unify(operand.type, createText());
-        return { type: createInt(), emit: () => `H.textLength(TX, ${operand.emit()})` };
+        return {
+          type: createInt(),
+          emit: () => {
+            if (!isString(operand.type)) throw UNSUPPORTED;
+            return `H.textLength(TX, ${operand.emit()})`;
+          },
+        };
       }
       unify(operand.type, { kind: "Seq", element: sequence });
       return {
@@ -8820,7 +8969,7 @@ const compileOperation = (program: Program, expression: Expression, frame: Frame
       }
       const body =
         definition.kind === "Operator" && definition.isRecursive
-          ? compileRecursion(program, definition, expansion.scope, frame)
+          ? compileRecursion(program, definition, expansion.scope, frame, "value")
           : inline(program, definition, () =>
               compileValue(program, definition.body, { ...frame, scope: expansion.scope }),
             );
@@ -9150,7 +9299,7 @@ const compileOperation = (program: Program, expression: Expression, frame: Frame
       const bound = bounds[0];
       const pattern = bound.pattern;
       if (isRecursiveConstruction(expression)) {
-        return compileLambda(program, createLambda(), bounds, expression.body, frame);
+        return compileSelfLambda(program, expression, frame);
       }
       if (bounds.length === 1 && !isConstantExpression(program, bound.set, frame.scope)) {
         if (pattern.kind === "Name")
@@ -9363,6 +9512,45 @@ const compileLambda = (
     emit: () =>
       `((${argument}) => ${isTuple ? `(${getTuple()}).length === ${names.length} && ` : ""}${memberships.map((membership) => `(${membership.emit()})`).join(" && ")} ? ${result.emit()} : H.deopt())`,
   };
+};
+
+const compileSelfLambda = (
+  program: Program,
+  construction: FunctionConstructionExpression,
+  frame: Frame,
+): Compiled => {
+  const definition = construction.definition;
+  if (definition === undefined) throw UNSUPPORTED;
+  const isHoisted =
+    frame.scope.size === 0 &&
+    frame.substitutions === undefined &&
+    isConstantLevel(definition, program.environment) &&
+    !isImpureDefinition(definition, program.environment);
+  const known = isHoisted ? program.lambdas.get(definition) : undefined;
+  if (known !== undefined) return known;
+  const name = getName(program, "r");
+  const type = createLambda();
+  const compiled: Compiled = { type, emit: () => name };
+  const lambda = compileLambda(program, type, construction.bounds, construction.body, {
+    ...frame,
+    scope: withBinding(frame.scope, definition.name, {
+      kind: "Code",
+      compiled,
+      source: undefined,
+      isSelf: true,
+    }),
+    loop: isHoisted ? undefined : frame.loop,
+  });
+  if (!isHoisted) return { type, emit: () => `((${name}) => (${name} = ${lambda.emit()}))()` };
+  const declare = once(() => {
+    const code = `const ${name} = ${lambda.emit()};`;
+    program.comparers.functions.push(code);
+    program.operators.push({ name, code });
+    return name;
+  });
+  const hoisted: Compiled = { type, emit: declare };
+  program.lambdas.set(definition, hoisted);
+  return hoisted;
 };
 
 const bindFunction = (
@@ -9611,6 +9799,9 @@ const bindActionLet = (program: Program, expression: LetExpression, frame: Frame
 
 const hasOneWay = (ways: Compiled) => ways.type.kind === "Bool";
 
+const getCount = (ways: Compiled): Compiled =>
+  hasOneWay(ways) ? { type: createInt(), emit: () => `(${ways.emit()} ? 1 : 0)` } : ways;
+
 const repeatStep = (program: Program, ways: Compiled, tail: () => string) => () => {
   if (hasOneWay(ways)) return `if (${ways.emit()}) { ${tail()} }`;
   const count = getName(program, "w");
@@ -9774,6 +9965,9 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
     }
     case "Apply": {
       const expansion = getExpansion(program, expression, frame);
+      if (expansion?.definition.isRecursive === true) {
+        return compileRecursion(program, expansion.definition, expansion.scope, frame, "ways");
+      }
       if (expansion) {
         return inline(program, expansion.definition, () =>
           getWays(expansion.definition.body, expansion.scope),
@@ -9790,7 +9984,10 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
       const letFunction = getBranchingFunction(program, expression, frame);
       if (letFunction) return compileFunctionWays(program, letFunction, expression, frame);
       const expansion = getFunctionExpansion(program, expression, frame);
-      if (!expansion) break;
+      if (!expansion) {
+        rejectSelfBranching(program, expression, frame);
+        break;
+      }
       const ways = inline(program, expansion.definition, () =>
         getWays(expansion.body, expansion.scope),
       );
@@ -10078,7 +10275,10 @@ const compileStep = (
         );
       }
       const expansion = getFunctionExpansion(program, expression, frame);
-      if (!expansion) break;
+      if (!expansion) {
+        rejectSelfBranching(program, expression, frame);
+        break;
+      }
       const body = continueInto(expansion.definition, expansion.body, expansion.scope);
       return () => `{ ${expansion.declare()} ${body()} }`;
     }
@@ -10092,6 +10292,16 @@ const compileStep = (
     }
     case "Apply": {
       const expansion = getExpansion(program, expression, frame);
+      if (
+        expansion?.definition.isRecursive === true &&
+        !isAction(program, expression, frame.scope)
+      ) {
+        return repeatStep(
+          program,
+          compileRecursion(program, expansion.definition, expansion.scope, frame, "ways"),
+          compileStep(program, rest, primed, mode),
+        );
+      }
       if (expansion) {
         return continueInto(expansion.definition, expansion.definition.body, expansion.scope);
       }
@@ -10531,7 +10741,7 @@ const getPlainReader = (
       return (cursor) => {
         const isAtom = readScalar(cursor) === 1;
         const scalar = readScalar(cursor);
-        return isAtom ? getMixedAtom(plains, plains.values[scalar]) : scalar;
+        return isAtom ? getMixedAtom(resolved, plains, plains.values[scalar]) : scalar;
       };
     case "Map": {
       const readKey = getPlainReader(resolved.keys.element, plains, readers);
@@ -11954,6 +12164,32 @@ const compileInit = (program: Program, check: TypedCheck, unprimed: undefined[])
   }
 };
 
+const isVariableList = (program: Program, view: Expression) => {
+  try {
+    return getProjectedVariables(program, view, new Map()).length > 0;
+  } catch (error) {
+    if (error === UNSUPPORTED) return false;
+    throw error;
+  }
+};
+
+const compileView = (program: Program, view: Expression, unprimed: undefined[]) => {
+  if (
+    isExpressionImpure([view], program.environment, "any") ||
+    isExpressionImpure([view], program.environment, "replayed")
+  ) {
+    throw UNSUPPORTED;
+  }
+  const compiled = compileValue(program, view, {
+    scope: new Map(),
+    primed: unprimed,
+    variables: getVariableCodes(program),
+    isNext: false,
+  });
+  program.viewType = compiled.type;
+  return compiled;
+};
+
 const compileSpec = (
   program: Program,
   check: TypedCheck,
@@ -11997,6 +12233,11 @@ const compileSpec = (
       ? body.operands.flatMap((operand) => compilePredicate(operand, definition?.scope ?? scope))
       : [expectBool(compileValue(program, expression, frame))];
   };
+  const isViewListed = check.view !== undefined && isVariableList(program, check.view);
+  const view =
+    check.view === undefined || isViewListed
+      ? undefined
+      : compileView(program, check.view, unprimed);
   const invariants = check.invariants.map((expression) => compilePredicate(expression));
   const constraints = check.constraints.map((expression) => compilePredicate(expression));
   const successor = program.variableTypes.map(() => getName(program, "n"));
@@ -12458,7 +12699,9 @@ const compileSpec = (
       : (hasVariableSize(program.variableTypes[index]) ? MAXIMUM_INTEGER : 0) +
         getFixedSize(program.variableTypes[index]);
   const keyOrder = check.view
-    ? [...new Set(getProjectedVariables(program, check.view, new Map()))]
+    ? isViewListed
+      ? [...new Set(getProjectedVariables(program, check.view, new Map()))]
+      : []
     : program.variableTypes
         .map((_value, index) => index)
         .sort((left, right) => getKeyCost(left) - getKeyCost(right));
@@ -12487,9 +12730,15 @@ const compileSpec = (
       `{ const b = n - W.start - m; ${writer} if (c === 0) { c = H.compareBytes(d, W.start + m + b, n, d, W.start + b); if (c > 0) continue images; } }`,
   );
   const smallest = program.variableTypes.map(() => getName(program, "u"));
-  const viewWriters = keyOrder.map((index) =>
-    getWriter(codec, program.variableTypes[index], smallest[index]),
-  );
+  const viewCode = view?.emit();
+  const viewBody =
+    viewCode === undefined ? undefined : `${unpack(viewCode)} emit([${viewCode}], false);`;
+  const represented = `[${smallest.join(", ")}]`;
+  const viewed = getName(program, "w");
+  const viewWriters =
+    view === undefined
+      ? keyOrder.map((index) => getWriter(codec, program.variableTypes[index], smallest[index]))
+      : [`const ${viewed} = getView(${represented}); ${getWriter(codec, view.type, viewed)}`];
   const pending = program.variableTypes.map(() => getName(program, "g"));
   const built = getName(program, "b");
   const imageComparisons = (images.length === 0 ? [] : check.variableOrder).map((index) => {
@@ -12644,7 +12893,8 @@ const compileSpec = (
   const actionPropertyRule = hasActionProperties
     ? `(state, next) => { ${propertySource} ${propertyCheck} }`
     : undefined;
-  const keyCode = check.view && images.length > 0 ? viewKeyCode : symmetricKeyCode;
+  const keyCode =
+    view !== undefined || (check.view && images.length > 0) ? viewKeyCode : symmetricKeyCode;
   const isDecodeInPlace = check.liveness === undefined;
   const hasWorkers = check.workers > 1 && check.liveness === undefined;
   const isFastWorkerEmit = !isHashUsingArena && !/\bW\b/.test(stateWriterCode);
@@ -12681,7 +12931,7 @@ const compileSpec = (
           _sent.hasZero = true;
         } else {
           const _ch = _ctx.coordHashes;
-          if (_ch !== undefined && (a | b) !== 0) {
+          if (_ch !== undefined && a !== 0 && b !== 0) {
             const _cm = _ctx.coordMask;
             const _cm2 = (_cm << 1) | 1;
             for (let _cb = (a & _cm) << 1; ; _cb = (_cb + 2) & _cm2) {
@@ -12831,6 +13081,7 @@ const compileSpec = (
   const rv = (first) => { let zigzag = first & 127; let shift = 7; let byte; do { byte = d[i++]; zigzag |= (byte & 127) << shift; shift += 7; } while (byte >= 128); return (zigzag >>> 1) ^ -(zigzag & 1); };
   ${codec.functions.join("\n")}
   ${program.comparers.functions.join("\n")}
+  ${viewCode === undefined ? "" : `const getView = (state) => { ${unpack(viewCode)} return ${viewCode}; };`}
   ${invariantCodes.map((invariant, index) => `const _inv${index} = ${invariant};`).join("\n  ")}
   const _invs = [${invariantCodes.map((_code, index) => `_inv${index}`).join(", ")}];`;
   const source = `${preamble}
@@ -12896,8 +13147,9 @@ const compileSpec = (
     represent: (state) => {
       ${unpack(smallestCode)}
       ${smallestCode}
-      return [${smallest.join(", ")}];
+      return ${view === undefined ? represented : `[getView(${represented})]`};
     },
+    ${viewBody === undefined ? "" : `view: (state, emit) => { ${viewBody} },`}
   };`;
   const isMinimalWorker =
     isFastWorkerEmit &&
@@ -12984,8 +13236,9 @@ const compileSpec = (
     represent: (state) => {
       ${unpack(smallestCode)}
       ${smallestCode}
-      return [${smallest.join(", ")}];
+      return ${view === undefined ? represented : `[getView(${represented})]`};
     },
+    ${viewBody === undefined ? "" : `view: (state, emit) => { ${viewBody} },`}
   };`;
   const atoms = images.map((table) =>
     Int32Array.from(program.plains.values, (value, id) => {
@@ -13036,16 +13289,11 @@ const compileSpec = (
     !isInterpreted || !isKeyWritten
       ? undefined
       : {
-          variables: keyOrder,
-          plans: keyOrder.map((index) =>
-            getKeyPlan(
-              codec,
-              isSymmetricKey ? images : [],
-              program.variableTypes[index],
-              plans,
-              keyPlans,
-            ),
-          ),
+          variables: view === undefined ? keyOrder : [0],
+          plans: (view === undefined
+            ? keyOrder.map((index) => program.variableTypes[index])
+            : [view.type]
+          ).map((type) => getKeyPlan(codec, isSymmetricKey ? images : [], type, plans, keyPlans)),
           signatures: isSymmetricKey
             ? program.variableTypes.map((type) => getSignaturePlan(program, planSites, type))
             : [],
@@ -13073,6 +13321,10 @@ const compileSpec = (
     operators: program.operators,
     codec: codecPlan,
     key: keyPlan,
+    view:
+      view === undefined || viewBody === undefined
+        ? undefined
+        : { source: viewBody, shapes: getRuleShapes([view.type], program.plains) },
     image:
       isInterpreted && images.length > 0
         ? getStateImagePlan(program, images, check.variableOrder)
@@ -13246,10 +13498,12 @@ const createProgram = (
     names: { count: 0 },
     inlining: [],
     inlineCount: 0,
-    recursions: new Map(),
-    hoisted: new Map(),
+    recursions: { value: new Map(), ways: new Map() },
+    hoisted: { value: new Map(), ways: new Map() },
+    lambdas: new Map(),
     operators: [],
     ways: new Map(),
+    viewType: undefined,
     isGuessing: plains.isGuessed,
     level: { value: 1 },
     isRunOnce,
@@ -13612,6 +13866,7 @@ const search = (
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
+  const isRepresented = isImaged || program.viewType !== undefined;
   const isMainExpanding =
     check.workers === 1 ||
     check.liveness !== undefined ||
@@ -13688,8 +13943,12 @@ const search = (
   };
   // TLC fingerprints the view of a state in place of the state.
   const stateFingerprinter = createStateFingerprinter(
-    program.variableTypes,
-    check.view ? [getProjection(program, check.view, new Map())] : check.variableOrder,
+    program.viewType === undefined ? program.variableTypes : [program.viewType],
+    program.viewType !== undefined
+      ? [0]
+      : check.view
+        ? [getProjection(program, check.view, new Map())]
+        : check.variableOrder,
     program.plains,
     check.engine,
   );
@@ -13704,7 +13963,7 @@ const search = (
     fingerprints.size += 2;
   };
   const fingerprintState = (state: Plain[]) =>
-    stateFingerprinter.fingerprint(isImaged ? compiled.represent(state) : state);
+    stateFingerprinter.fingerprint(isRepresented ? compiled.represent(state) : state);
   const addFingerprint = (state: Plain[]) => {
     fingerprintState(state);
     addFingerprintWords(stateFingerprinter.words[0], stateFingerprinter.words[1]);
@@ -13724,7 +13983,7 @@ const search = (
     hasRecords: program.plains.recPoolList.length > 0,
     fingerprinter: workerFingerprinter,
     isEncoded,
-    isImaged,
+    isRepresented,
     isDeadlockChecked: check.isDeadlockChecked,
     live: livePlan,
     maximumSetSize: getMaximumSetSize(),

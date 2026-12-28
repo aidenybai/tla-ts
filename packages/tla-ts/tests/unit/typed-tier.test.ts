@@ -3,11 +3,11 @@ import { Session } from "node:inspector/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { check, type CheckProgress, formatValue } from "../../src";
-import { type CheckOptions, checkSequentially, type SearchStatistics } from "../../src/check";
+import { checkSequentially, type SearchStatistics } from "../../src/check";
 import { checkWithClock } from "../../src/parallel";
 import { UNEXPECTED_EXCEPTION, WRONG_INVOCATION_EXCEPTION } from "../../src/errors";
 import { getActualProbability } from "../../src/tlc/summary";
-import { formatCallStackLines } from "./check-harness";
+import { checkOnTier, formatCallStackLines } from "./check-harness";
 
 const FIXTURES = join(import.meta.dirname, "../fixtures/typed-tier");
 
@@ -45,25 +45,6 @@ const checkFixture = (
   isTyped = true,
   maxSetSize = isTyped ? undefined : INTERPRETED_SET_SIZE,
 ) => check({ ...readFixture(FIXTURES, name), isWarningEnabled, maxSetSize });
-
-const checkOnTier = async (options: CheckOptions) => {
-  let isTierDeclined = false;
-  const markTierDeclined = () => {
-    isTierDeclined = true;
-    return undefined;
-  };
-  const result = await checkSequentially(
-    options,
-    0,
-    { now: () => 0 },
-    { checkInParallel: markTierDeclined },
-  );
-  return {
-    isTierDeclined,
-    counts: [result.generatedStates, result.distinctStates, result.depth],
-    message: result.failure?.message,
-  };
-};
 
 describe("typed tier matches TLC", () => {
   it.each([

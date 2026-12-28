@@ -19,6 +19,7 @@ export type PlainOrder =
   | { kind: "number" }
   | { kind: "rank" }
   | { kind: "mixed" }
+  | { kind: "clashing" }
   | { kind: "option" }
   | { kind: "mask" }
   | { kind: "atomMask" }
@@ -105,6 +106,7 @@ const OrderCode = {
   Tagged: 12,
   Unknown: 13,
   Numbers: 14,
+  Clashing: 15,
 } as const;
 
 interface FlatOrder {
@@ -139,6 +141,9 @@ class OrderWriter {
         break;
       case "mixed":
         this.nodes.push(OrderCode.Mixed);
+        break;
+      case "clashing":
+        this.nodes.push(OrderCode.Clashing);
         break;
       case "option":
         this.nodes.push(OrderCode.Option);
@@ -277,6 +282,8 @@ const compareWords = (flat: FlatOrder, node: number, left: number, right: number
       return ranks[left] - ranks[right];
     case 2 satisfies typeof OrderCode.Mixed:
       return HELPERS.compareMixed(ranks, left, right);
+    case 15 satisfies typeof OrderCode.Clashing:
+      return HELPERS.compareClashing(ranks, left, right);
     case 4 satisfies typeof OrderCode.Mask:
       return HELPERS.compareMasks(left, right);
     case 5 satisfies typeof OrderCode.AtomMask:

@@ -117,6 +117,8 @@ export interface RuleScope {
   hashTables?: HashTables;
   /** Set if `emit` takes a whole state, and not the words of one. */
   isStateEmitted?: boolean;
+  /** The shapes of an emitted state, if they aren't those of the states that the rule reads. */
+  emittedShapes?: RuleShape[];
   /** A name that holds a list of values. Its place comes after the states. */
   list?: string;
 }
@@ -256,6 +258,8 @@ const PURE_HELPERS = new Set([
   "getSequenceLength",
   "isSubsetOfInterval",
   "compareMixed",
+  "sameClashing",
+  "compareClashing",
   "compareOption",
   "compareStrMasks",
   "countFunctions",
@@ -311,6 +315,7 @@ const BOOLEAN_HELPERS = new Set([
   "allInMask",
   "isIn",
   "isSubsetOfInterval",
+  "sameClashing",
 ]);
 const ARITHMETIC = new Map([
   ["+", Operation.Add],
@@ -3430,7 +3435,8 @@ class RuleCompiler {
       : (inputs[0].kind === "array" ? inputs[0].items : inputs.slice(0, -1)).map((input) =>
           this.getOperand(input, { kind: "array", items: inputs }),
         );
-    const entries = this.scope.shapes.map((shape, index) => {
+    const shapes = this.scope.emittedShapes ?? this.scope.shapes;
+    const entries = shapes.map((shape, index) => {
       const value = outputs[index];
       if (value === undefined) throw new UnsupportedRule("missing output");
       if (value.kind === "constant" && value.value === undefined) {
