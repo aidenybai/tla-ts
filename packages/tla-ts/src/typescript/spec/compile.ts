@@ -6912,14 +6912,13 @@ const ENTRY_MODULE_FRAMES = [
   "async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
 ];
 
-const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
-  file.kind === "script"
-    ? "Empty"
-    : getUnitsOf(
-        file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
-          ? system.getNativePath(system.resolvePath(file.path))
-          : pathToFileURL(system.resolvePath(file.path)).href,
-      );
+const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) => {
+  if (file.kind === "script" || file.path.startsWith("node:")) return undefined;
+  const path = system.resolvePath(file.path);
+  return file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
+    ? system.getNativePath(path)
+    : pathToFileURL(path).href;
+};
 
 const getHostBuiltinModule = (
   files: readonly ProgramFile[],
@@ -7342,7 +7341,7 @@ const computeProgramImageKey = (
       file.isRejected === true ? "1" : "0",
       String(file.facade ?? -1),
       manifests[i] ?? "",
-      getHostFileLocation(file, system),
+      getHostFileLocation(file, system) ?? "",
       JSON.stringify(
         [...file.targets.entries()].toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
       ),
@@ -8034,19 +8033,13 @@ export const compileToJsTla = (
         onLine(
           withInnerLines(
             caseOf(
-              files.map(
-                (file, index) =>
-                  [
-                    apply("=", ["file", numeral(fileIds[index])]),
-                    file.kind === "script"
-                      ? ref("Empty")
-                      : codeUnits(
-                          file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
-                            ? system.getNativePath(system.resolvePath(file.path))
-                            : pathToFileURL(system.resolvePath(file.path)).href,
-                        ),
-                  ] as const,
-              ),
+              files.map((file, index) => {
+                const location = getHostFileLocation(file, system);
+                return [
+                  apply("=", ["file", numeral(fileIds[index])]),
+                  location === undefined ? ref("Empty") : codeUnits(location),
+                ] as const;
+              }),
             ),
             4,
           ),

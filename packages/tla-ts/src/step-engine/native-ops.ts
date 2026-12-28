@@ -618,6 +618,7 @@ const FIELD_ASYNC_RESOURCE = createField("asyncResource");
 const FIELD_STACK = createField("stack");
 const FIELD_TRACE = createField("trace");
 const FIELD_HEADER = createField("header");
+const FIELD_HOST_MESSAGE = createField("hostMessage");
 const FIELD_DROPPED = createField("dropped");
 const FIELD_LIMIT = createField("limit");
 const FIELD_AT = createField("at");
@@ -5137,7 +5138,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (GET_EXOTIC.has(cls)) return NONE;
         const own = h.getOwn(cur.id, prop);
         if (own !== undefined) return isData(own) ? own.value : NONE;
-        if (prop === "message" && getField(h.getSlots(cur.id), FIELDS.hostMessage) !== undefined)
+        if (prop === "message" && getField(h.getSlots(cur.id), FIELD_HOST_MESSAGE) !== undefined)
           return NONE;
         cur = h.getProto(cur.id);
       }
