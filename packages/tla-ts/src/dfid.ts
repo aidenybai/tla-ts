@@ -502,8 +502,8 @@ export const checkDepthFirst = (options: DepthFirstOptions): number => {
           runtime.getLevel = () => index + 1;
           search.fingerprintView(state);
         }
-        // TLC's MCState formats the state that StatePrinter prints again.
-        if (isInvariant) formatState(records[index], undefined, index + 1);
+        // TLC's MCState formats the state's values that StatePrinter prints again.
+        if (isInvariant) search.formatValues(state);
         output({ kind: "state", number: index + 1, text: stateText, isInvariant });
       }
     } catch (error) {
