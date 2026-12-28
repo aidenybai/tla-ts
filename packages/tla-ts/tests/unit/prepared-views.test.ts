@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { getJsTlaRuntime } from "../../src/compile";
+import { compile, getJsTlaRuntime } from "../../src/compile";
 import { check } from "../../src/parallel";
 
 const checkView = async (names: string[], expression: string) => {
@@ -31,4 +31,15 @@ const ONE = '[type |-> "number", value |-> [k |-> "fin", s |-> 0, m |-> <<1>>, e
 it("checks a program whose view adds a definition after the ones an earlier program used", async () => {
   expect(await checkView(["IsNumber"], `IsNumber(${ONE})`)).toEqual(["success", 2]);
   expect(await checkView(["IsNumber", "CountStep"], `CountStep(${ONE})`)).toEqual(["success", 2]);
+});
+
+it("checks a program that replaces with a function after one that replaces with a pattern", async () => {
+  const checkProgram = async (source: string) =>
+    (await check(await compile({ source, fileName: "script.js" }))).status;
+  expect(await checkProgram('"foo-x-bar".replace(/((((((((((x))))))))))/, "|$10|");')).toBe(
+    "success",
+  );
+  expect(await checkProgram('"ab".replace(/./gv, (match, index) => `[${match}:${index}]`);')).toBe(
+    "success",
+  );
 });
