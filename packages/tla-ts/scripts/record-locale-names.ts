@@ -57,14 +57,14 @@ const regions = getAliases([
   ...getPairs(UPPER, UPPER),
   ...Array.from({ length: 1000 }, (_value, index) => String(index).padStart(3, "0")),
 ]);
-const split = Object.entries(regions).flatMap(([region, usual]) =>
+const split = Object.entries(regions).flatMap((entry) =>
   codes
     .filter((code) => !(code in languages))
     .flatMap((code) => {
-      const canonical = getCanonical(`${code}-${region}`);
-      return canonical === undefined || canonical === `${code}-${usual}`
+      const canonical = getCanonical(`${code}-${entry[0]}`);
+      return canonical === undefined || canonical === `${code}-${entry[1]}`
         ? []
-        : [{ tag: `${code}-${region}`, canonical }];
+        : [{ tag: `${code}-${entry[0]}`, canonical }];
     }),
 );
 const isRegion = (entry: { tag: string; canonical: string }) =>
