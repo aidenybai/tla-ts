@@ -89,6 +89,9 @@ const work = async (data: WorkerData) => {
         leftTasks.add(binding);
         isShown = true;
       },
+      onLawMet: () => {
+        isShown = true;
+      },
       onPlainModule: start.settings.isSanyAccepted
         ? undefined
         : (module) => {

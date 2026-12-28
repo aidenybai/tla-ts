@@ -303,6 +303,11 @@ export interface NativePorts {
   declarations: Map<number, Fragment | null>;
   declarationKeys: Map<number, string | null>;
   suspending: Map<string, boolean>;
+  getAsyncCode?: (key: string) => Fragment | null;
+  getSuspendingLoop?: (key: string) => Fragment | null;
+  getAwaitResumption?: (
+    func: NativeValue,
+  ) => ((method: string, args: NativeValue[]) => undefined) | undefined;
   instantiations: (Fragment | null)[];
   instantiationKeys: (string | null)[];
   iterations: (Fragment | null)[];
@@ -514,7 +519,14 @@ const getDispatched = (
   }
   const canSuspend =
     key !== null && !isLoop && isSuspendingKey(natives, key.replace(/^Code/, "AsyncBody"));
-  const fragment = key === null || canSuspend ? null : getFragment(natives, key, isLoop);
+  const fragment =
+    key === null
+      ? null
+      : canSuspend
+        ? (natives.getAsyncCode?.(key) ?? null)
+        : isLoop && isSuspendingKey(natives, key)
+          ? (natives.getSuspendingLoop?.(key) ?? null)
+          : getFragment(natives, key, isLoop);
   ensureDenseTable(table, id);
   table[id] = fragment;
   return fragment;
@@ -601,7 +613,7 @@ const createRegExp = (slots: Value[]) => {
   return heap.getRef(id);
 };
 
-const tryFinallyThen = (completion: NCompletion, result: Slot) => {
+export const tryFinallyThen = (completion: NCompletion, result: Slot) => {
   if (result === ABRUPT) {
     const thrown = registers.nativeHeap.completion;
     return thrown.value === EMPTY ? abrupt(updateEmpty(thrown, undefined)) : ABRUPT;
@@ -631,7 +643,7 @@ const getCompletion = (result: Slot) =>
     ? registers.nativeHeap.completion
     : new NCompletion("normal", toNative(result), registers.constants.empty);
 
-const completionToTla = (completion: NCompletion) =>
+export const completionToTla = (completion: NCompletion) =>
   registers.constants.makeCompletion([completion.type, toTla(completion.value), completion.target]);
 
 const toResultRecord = (state: Value, completion: NCompletion) =>
@@ -643,7 +655,7 @@ const toResultRecord = (state: Value, completion: NCompletion) =>
       ])
     : registers.constants.makeResult([state, completionToTla(completion)]);
 
-const completionFromTla = (record: Value) => {
+export const completionFromTla = (record: Value) => {
   const type = getString(getFieldOf(record, FIELDS.type));
   if (type === "suspend") throw new TlaStepEngineFallback("a suspension");
   return new NCompletion(
@@ -1345,7 +1357,7 @@ const compileLocal = (
   return { rep: local.rep, js: getLocalSlotJs(slot) };
 };
 
-const compileCompletion = (
+export const compileCompletion = (
   unit: Unit,
   scope: Map<string, Local>,
   expression: Expression,
@@ -12043,6 +12055,15 @@ export const runLoop = (
         : toResult(fragRun(HELPERS, fragRefs, STATE, context, loopValue, value));
       if (result !== ABRUPT) return result;
       const completion = registers.nativeHeap.completion;
+      if (completion.type === "suspend") {
+        registers.nativeHeap.suspendedFrames.push(
+          createRecord([
+            ["step", "LoopFromThen"],
+            ["args", createTuple([loop, 0])],
+          ]),
+        );
+        return ABRUPT;
+      }
       if (completion.type !== "iterate") return ABRUPT;
       context = completion.ctx;
       value = completion.value;
