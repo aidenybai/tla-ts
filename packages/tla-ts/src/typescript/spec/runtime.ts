@@ -1995,6 +1995,7 @@ export const INTERPRETER = new Set([
 ]);
 
 const LOCAL_TIME_STOP = `Assert(FALSE, "tla-ts can't tell the host's local time, whose time zone isn't UTC. Set TZ=UTC to check the program in UTC")`;
+const SAME_TYPE_READERS = new Set(["SameValue", "SameValueZero", "IsStrictlyEqual"]);
 const HOST_TIME_READERS = [
   ["ToBooleanValue", "<<v>>"],
   ["PrimitiveToNumber", "<<v>>"],
@@ -3102,7 +3103,11 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
       if (definition === undefined || !definition.text.startsWith(`${reader[0]}(`)) {
         throw new TlaError(`JS.tla's ${reader[0]} no longer reads as the compiled spec patches it`);
       }
-      return `${definition.text.replace(" ==", ` ==\n  IF HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`)}`;
+      const sameType = SAME_TYPE_READERS.has(reader[0]) ? "x.type = y.type /\\ " : "";
+      return definition.text.replace(
+        " ==",
+        ` ==\n  IF ${sameType}HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`,
+      );
     }),
   ]
     .map(getGeneratedDefinition)

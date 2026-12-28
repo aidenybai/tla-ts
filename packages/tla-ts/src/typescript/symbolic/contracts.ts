@@ -5,10 +5,12 @@ import { getArithmetic, getTruth } from "./arithmetic";
 import { Pending, Thrown, type Heap, type ObjectState } from "./heap";
 import type { LoopRule } from "./interpreter";
 import { createChoice, type OpenedValues } from "./opened-values";
+import { listSettledAssumptions } from "./settled-assumptions";
 import {
   Choice,
   createDataProperty,
   getElements,
+  isOpaque,
   JsObject,
   PrivateName,
   Quotient,
@@ -109,11 +111,16 @@ export const createContracts = (options: ContractsOptions) => {
   const loopCells = new Map<string, Map<string, string>>();
   const loadedBindings = new Map<string, Binding>();
   let counts: number[] = [];
+  let freezeCounts: number[] = [];
   let activations: Activation[] = [];
   let loopFrames: LoopFrame[] = [];
   let callCount = 0;
   let isAssuming = false;
+  let quantifierCount = 0;
+  let lawQuantifierCount = 0;
+  let isMet = false;
   let isBroken = false;
+  let settledAssumptions: ReadonlySet<string> | undefined;
   let start = 0;
 
   const isTrue = (value: JsValue) => heap.test(getTruth(value));
@@ -124,6 +131,7 @@ export const createContracts = (options: ContractsOptions) => {
   const mark = () => {
     const position = heap.mark();
     counts[position] = heap.getCount();
+    freezeCounts[position] = heap.getFreezeCount();
     return position;
   };
 
@@ -364,12 +372,15 @@ export const createContracts = (options: ContractsOptions) => {
 
   const isSameProperty = (left: Property | undefined, right: Property | undefined) =>
     left === right ||
-    (left?.kind === "data" && right?.kind === "data"
-      ? isEqual(left.value, right.value)
-      : left?.kind === "accessor" &&
-        right?.kind === "accessor" &&
-        left.get === right.get &&
-        left.set === right.set);
+    (left !== undefined &&
+      right !== undefined &&
+      left.isEnumerable === right.isEnumerable &&
+      left.isConfigurable === right.isConfigurable &&
+      (left.kind === "data"
+        ? right.kind === "data" &&
+          left.isWritable === right.isWritable &&
+          isEqual(left.value, right.value)
+        : right.kind === "accessor" && left.get === right.get && left.set === right.set));
 
   const getBaseOffset = (base: ArrayBase) => base.added.length - base.removed;
 
@@ -473,6 +484,9 @@ export const createContracts = (options: ContractsOptions) => {
     item.id < counts[position] || item.opened !== undefined;
 
   const isFramed = (before: number, after: number, getCells: JsValue) => {
+    if (freezeCounts[before] !== freezeCounts[after]) {
+      throw heap.refuse("TLA.modifies of a call that freezes an object that it didn't make");
+    }
     const listed = heap.runAt(before, () =>
       readCells(heap.call(getCells, undefined, [])).map((cell) => ({ cell, held: readCell(cell) })),
     );
@@ -570,7 +584,14 @@ export const createContracts = (options: ContractsOptions) => {
     return heap.runAt(from, () => copy(heap.call(reader, undefined, [])));
   };
 
-  const isDeepEqual = (left: Stored, right: Stored, seen: readonly JsObject[] = []): boolean => {
+  const isPlainObject = (value: JsValue) =>
+    value instanceof JsObject && value.call === undefined && !isOpaque(value);
+
+  const isDeepEqual = (
+    left: Stored,
+    right: Stored,
+    seen: readonly (readonly [JsObject, JsObject])[] = [],
+  ): boolean => {
     const first = heap.resolve(left);
     const second = heap.resolve(right);
     if (first === second) return true;
@@ -578,9 +599,9 @@ export const createContracts = (options: ContractsOptions) => {
       return isEqual(first, second);
     if (first.call !== undefined || second.call !== undefined) return isEqual(first, second);
     if (first.className !== second.className || first.prototype !== second.prototype) return false;
-    if (seen.includes(first)) return true;
+    if (seen.some((pair) => pair[0] === first && pair[1] === second)) return true;
     const isSameInner = (innerLeft: Stored, innerRight: Stored) =>
-      isDeepEqual(innerLeft, innerRight, [...seen, first]);
+      isDeepEqual(innerLeft, innerRight, [...seen, [first, second]]);
     if (first.base !== undefined && second.base !== undefined) {
       return isSameBase(first.base, second.base, isSameInner);
     }
@@ -627,12 +648,40 @@ export const createContracts = (options: ContractsOptions) => {
   };
 
   const assume = (holds: JsValue, text: JsValue) => {
+    if (
+      settledAssumptions !== undefined &&
+      quantifierCount === 0 &&
+      !settledAssumptions.has(heap.toText(text))
+    ) {
+      return true;
+    }
     if (!isTrue(heap.equals(holds, true))) {
-      if (isAssuming) throw new Unmet();
+      if (isAssuming || quantifierCount > 0) throw new Unmet();
       throw new Vacuous(true);
     }
-    if (!isAssuming) options.addAssumption(heap.toText(text));
+    if (!isAssuming && quantifierCount <= lawQuantifierCount) {
+      options.addAssumption(heap.toText(text));
+    }
     return true;
+  };
+
+  const runQuantified = (run: JsValue, unmet: JsValue) => {
+    quantifierCount += 1;
+    try {
+      return heap.call(run, undefined, []);
+    } catch (error) {
+      if (!(error instanceof Unmet)) throw error;
+      return unmet;
+    } finally {
+      quantifierCount -= 1;
+    }
+  };
+
+  const runLaw = (run: JsValue) => {
+    lawQuantifierCount = 1;
+    const holds = heap.call(run, undefined, []);
+    if (!isMet) throw new Vacuous(true);
+    return holds;
   };
 
   const enter = (args: readonly JsValue[]) => {
@@ -652,6 +701,8 @@ export const createContracts = (options: ContractsOptions) => {
     activations.push(activation);
     const pending = heap.createOpaque("how a call ended");
     heap.pending = pending;
+    const node = getFunctionNode(spec);
+    settledAssumptions = node === undefined ? new Set() : listSettledAssumptions(node, checker);
     const call = heap.createPlain([
       ["subject", subject],
       ["self", self],
@@ -663,9 +714,10 @@ export const createContracts = (options: ContractsOptions) => {
     try {
       heap.runAt(mark(), () => evaluate({ spec, holds }, call));
     } catch (error) {
-      if (!(error instanceof Pending)) throw error;
+      if (!(error instanceof Pending) && !(error instanceof Thrown)) throw error;
     } finally {
       heap.pending = undefined;
+      settledAssumptions = undefined;
     }
     activation.isRunning = true;
     return undefined;
@@ -909,7 +961,16 @@ export const createContracts = (options: ContractsOptions) => {
         ? isDeepEqual(args[0], args[1])
         : undefined;
     }
+    if (name === "one") {
+      return args.every(isPlainObject) ? args[0] === args[1] : heap.equals(args[0], args[1]);
+    }
     if (name === "assume") return assume(args[0], args[1]);
+    if (name === "try") return runQuantified(args[0], args[1]);
+    if (name === "law") return runLaw(args[0]);
+    if (name === "met") {
+      isMet = true;
+      return undefined;
+    }
     if (name === "forall") return heap.call(args[0], undefined, openParameters(args[0]));
     if (name === "enter") return enter(args);
     if (name === "leave") {
@@ -928,10 +989,14 @@ export const createContracts = (options: ContractsOptions) => {
     didBreak: () => isBroken,
     reset: () => {
       counts = [];
+      freezeCounts = [];
       activations = [];
       loopFrames = [];
       callCount = 0;
       isAssuming = false;
+      quantifierCount = 0;
+      lawQuantifierCount = 0;
+      isMet = false;
       isBroken = false;
       start = heap.getCount();
       values.reset();
