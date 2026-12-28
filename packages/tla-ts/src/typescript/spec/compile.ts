@@ -6871,7 +6871,8 @@ const getBindings = (text: string) => {
 };
 
 const getEntryFramesText = (files: readonly ProgramFile[], system: ProgramSystem) => {
-  if (!system.isHost || files[0].kind !== "module") return "Empty";
+  if (files[0].kind !== "module") return "Empty";
+  if (!system.isHost) return "<<>>";
   const isTyped = isLinkedSyncEntry(files[0].path, system);
   const isWarned =
     isTypelessModule(files[0].path, system) || files.some((file) => file.warning !== undefined);
