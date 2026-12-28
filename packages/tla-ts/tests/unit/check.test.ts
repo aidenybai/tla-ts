@@ -9761,6 +9761,84 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     expect(await getNextCoverageLines(`x' = 0 /\\ ${next}`)).toEqual(lines);
   });
 
+  it.each<[string, string[]]>([
+    [
+      "[g : UNION {2, <<1>>} \\X {}, h : {1}]",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 65 of module M: 2",
+        "|line 5, col 19 to line 5, col 61 of module M: 2",
+        "||line 5, col 24 to line 5, col 60 of module M: 2",
+        "|||line 5, col 29 to line 5, col 50 of module M: 2",
+        "||||line 5, col 35 to line 5, col 50 of module M: 2:2",
+        "|||||line 5, col 35 to line 5, col 44 of module M: 2",
+        "|||||line 5, col 49 to line 5, col 50 of module M: 2",
+        "|||line 5, col 53 to line 5, col 59 of module M: 2",
+      ],
+    ],
+    [
+      "(UNION {2, <<1>>} \\X {}) \\X {1}",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 59 of module M: 2",
+        "|line 5, col 19 to line 5, col 55 of module M: 2",
+        "||line 5, col 24 to line 5, col 54 of module M: 2",
+        "|||line 5, col 25 to line 5, col 46 of module M: 2",
+        "||||line 5, col 31 to line 5, col 46 of module M: 2:2",
+        "|||||line 5, col 31 to line 5, col 40 of module M: 2",
+        "|||||line 5, col 45 to line 5, col 46 of module M: 2",
+        "|||line 5, col 52 to line 5, col 54 of module M: 2",
+      ],
+    ],
+    [
+      "{1} \\X (UNION {2, <<1>>} \\X {})",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 59 of module M: 2",
+        "|line 5, col 19 to line 5, col 55 of module M: 2",
+        "||line 5, col 24 to line 5, col 54 of module M: 2",
+        "|||line 5, col 24 to line 5, col 26 of module M: 2",
+        "|||line 5, col 32 to line 5, col 53 of module M: 2",
+        "||||line 5, col 38 to line 5, col 53 of module M: 2:2",
+        "|||||line 5, col 38 to line 5, col 47 of module M: 2",
+        "|||||line 5, col 52 to line 5, col 53 of module M: 2",
+      ],
+    ],
+  ])(
+    "sorts no component of a product that has an empty one under coverage: Head(%s)",
+    async (argument, lines) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ Head(${argument}) = 1\n====`,
+        config: "INIT Init\nNEXT Next",
+        coverage: 1,
+      });
+      expect(result.failure?.message).toBe(
+        "The argument of Head should be a sequence, but instead it is:\n{}",
+      );
+      expect(formatCoverage(result)?.at(-1)).toEqual(lines);
+    },
+  );
+
+  it("sizes no domain of an empty set of functions under coverage", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ {} = [{z \\in [(({1, 2} \\ {1}) \\X {2, <<1>>}) -> {}] : TRUE} -> {1}]\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+    });
+    expect([result.status, formatCoverage(result)?.at(-1)]).toEqual([
+      "deadlock",
+      [
+        "line 5, col 9 to line 5, col 14 of module M: 0",
+        "line 5, col 19 to line 5, col 85 of module M: 1",
+        "|line 5, col 19 to line 5, col 20 of module M: 1",
+        "|line 5, col 24 to line 5, col 85 of module M: 1:2",
+        "||line 5, col 25 to line 5, col 77 of module M: 1",
+        "||line 5, col 82 to line 5, col 84 of module M: 1",
+      ],
+    ]);
+  });
+
   it("counts the body of a lazy function under its constructor, and not in the rerun for a call stack, as TLC's FcnLambdaValue does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE E ----\nEXTENDS Integers\nVARIABLES x\nInit == x = 2\nNext == x' = 0 /\\ [i \\in {x} |-> <<i>>[4]][x] = 0\n====",

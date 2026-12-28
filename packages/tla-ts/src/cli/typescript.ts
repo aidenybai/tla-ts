@@ -74,6 +74,7 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   notes: string[];
   warnings?: readonly NodeWarning[];
   exportCounts?: ExportCounts;
+  assuming?: readonly string[];
   frame?: string;
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
@@ -1002,6 +1003,7 @@ const tryLoadCachedEntry = async (
     notes: [...image.notes],
     warnings: image.warnings,
     exportCounts: image.exportCounts,
+    assuming: image.assuming,
     frame: image.frame,
     exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
     shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
@@ -1161,6 +1163,7 @@ const compileJsTlaEntry = async (
         notes: model.notes,
         warnings,
         exportCounts: model.exportCounts,
+        assuming: model.assuming,
         frame: model.frame,
         exportTables: model.exportTables === undefined ? undefined : [...model.exportTables],
         shownNames: model.shownNames === undefined ? undefined : [...model.shownNames],
@@ -1185,6 +1188,7 @@ const compileJsTlaEntry = async (
     notes: model.notes,
     warnings,
     exportCounts: model.exportCounts,
+    assuming: model.assuming,
     frame: model.isScript ? undefined : model.frame,
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
@@ -1431,11 +1435,14 @@ export const compileServiceDirectory = async (
       `tla-ts can't check ${directory} as a service: it holds a file named ${SERVICE_ENTRY}, the name of the entry that tla-ts makes`,
     );
   }
+  const { createLanguageSystem } = await import("../contracts/language-system");
+  const { getHostSystem } = await import("../typescript/system");
+  const system = createLanguageSystem(getHostSystem(), "check");
   const model = (await import("../typescript/spec/model")).compileModelToJsTla(
     getServiceEntry(files),
     path,
     await getJsTlaRuntime(),
-    { ...options, isService: true },
+    { ...options, system, isService: true },
   );
   if (model.isScript) {
     throw new TlaTypeScriptError(`tla-ts can't check ${directory}: it exports no function`);
@@ -1452,6 +1459,7 @@ export const compileServiceDirectory = async (
     isScript: false,
     notes: model.notes,
     frame: model.frame,
+    assuming: model.assuming,
     exportTables: model.exportTables,
     shownNames: model.shownNames,
     thrownPrefixes: model.thrownPrefixes,

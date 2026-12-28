@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../compile";
-import { TlaTypeScriptError, TlaUnsettledCheckError } from "../errors";
+import { TlaExportedLawError, TlaTypeScriptError, TlaUnsettledCheckError } from "../errors";
 import { getPresent } from "../get-present";
 import { hasModifier } from "./context";
 import { createNames, getFreshName } from "./names";
@@ -11,6 +11,8 @@ import {
   createTranslator,
   describe,
   getValueSymbol,
+  listExports,
+  listMarkedExports,
   MUTATORS,
   type ProofConstant,
   type ProofFunction,
@@ -37,7 +39,21 @@ export interface ProofSpec {
   undescribed?: readonly string[];
   /** The properties that the proof leaves to the model checker. */
   unproved?: readonly string[];
+  /** The laws and contracts that assume something, each with a module that proves that nothing meets it. */
+  assuming?: readonly AssumingLaw[];
 }
+
+export interface AssumingLaw {
+  name: string;
+  node: ts.Node;
+  /** A module that proves that nothing meets what the law assumes. */
+  source: string;
+  /** A module that holds where some small values meet it. */
+  example: string;
+}
+
+export const getUnmetMessage = (name: string) =>
+  `No input meets what ${name} assumes, so a proof of it would say nothing`;
 
 const getWrittenRoot = (node: ts.Node): ts.Expression | undefined => {
   if (
@@ -410,10 +426,25 @@ const printProofModule = (name: string, module: ProofModule, entry: ts.SourceFil
   });
 };
 
+const TRANSLATED_TAGS = new Set(["invariant", "fair", "strongFair"]);
+
 export const compileProofSpec = (options: CompileOptions): ProofSpec => {
   const fileName = (options.fileName ?? "spec.ts").replaceAll("\\", "/");
   const system = createLanguageSystem(getProgramSystem(options, fileName), "prove-import");
   const program = createProgram(options.source, fileName, getProgramLibrary(options), system);
+  const law = listMarkedExports(program.sourceFile, program.checker).find((marked) =>
+    [...marked.tags.keys()].some((tag) => !TRANSLATED_TAGS.has(tag)),
+  );
+  if (law !== undefined) throw new TlaExportedLawError(law.name, law.node);
+  const held = listExports(program.sourceFile, program.checker).find((listed) =>
+    listed.path.includes("."),
+  );
+  if (held !== undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't prove ${held.path}, which a namespace holds`,
+      held.symbol.declarations?.[0] ?? program.sourceFile,
+    );
+  }
   const name = getModuleName(fileName);
   return {
     name,

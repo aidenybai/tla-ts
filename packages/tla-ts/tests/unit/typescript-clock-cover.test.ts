@@ -2,7 +2,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createContext, Script } from "node:vm";
 import { describe, expect, it } from "vite-plus/test";
-import { createClockCover } from "../../src/clock-cover";
+import { createClockCover, hasNewTime } from "../../src/clock-cover";
+import { proveCounter } from "../../src/endless-counter";
 import { getStateHash } from "../../src/fingerprints";
 import { check } from "../../src/parallel";
 import { createRecord, createTuple, type Value } from "../../src/values";
@@ -12,6 +13,10 @@ import { copyFixtures, runCli } from "./typescript-cli-harness";
 
 const harness = createStepEngineHarness();
 const early = createStepEngineHarness(1);
+const later = createStepEngineHarness(undefined, 600);
+const soon = createStepEngineHarness(undefined, undefined, 15);
+const once = createStepEngineHarness(undefined, undefined, 60);
+const twice = createStepEngineHarness(undefined, 200, 60);
 const NO_DEADLOCK = "CHECK_DEADLOCK FALSE";
 const checkModel = (source: string, settings?: CheckSettings) =>
   harness.checkModel(source, "default", undefined, undefined, {
@@ -95,6 +100,51 @@ const throttle = new Throttle();
 export const run = () => {
   throttle.run();
 };
+`;
+
+const STORED_TIME = `let last = 0;
+let previous = 0;
+let runs = 0;
+export const run = () => {
+  if (runs === 3) return;
+  previous = last;
+  last = Date.now();
+  runs++;
+};
+export const holds = () => runs <= 3 && typeof previous === "number";
+`;
+
+const CREATED_CODE = `let last = 0;
+let runs = 0;
+export const run = () => {
+  if (runs === 3) return;
+  last = Date.now();
+  if (runs === 2 && new Function("return " + runs)() !== 2) return;
+  runs++;
+};
+export const holds = () => runs <= 3 && typeof last === "number";
+`;
+
+const COMPARED_TIME = `let isLate = false;
+export const run = () => {
+  isLate = Date.now() > 1000;
+};
+export const holds = () => typeof isLate === "boolean";
+`;
+
+const LOADED_TIME = `const started = Date.now();
+let runs = 0;
+export const run = () => {
+  if (runs < 3) runs++;
+};
+export const holds = () => runs <= 3 && typeof started === "number";
+`;
+
+const NO_TIME = `let runs = 0;
+export const run = () => {
+  if (runs < 3) runs++;
+};
+export const holds = () => runs <= 3;
 `;
 
 const getInvariant = (condition: string) => `export const holds = () => ${condition};\n`;
@@ -197,6 +247,226 @@ it("reports a failure that the proof about a counter finds beside a stored time"
   expect(result.distinct).toBeLessThan(whole.distinct);
 });
 
+const STORE = `class Store {
+  count = 0;
+}
+const store = new Store();
+`;
+const ADD = `export const add = () => {
+  store.count++;
+};
+`;
+const COUNTED_RUNS = STORE + THROTTLE.replace("calls = 1", "calls = 1;\n    store.count++");
+const COUNTED_CALLS = STORE + THROTTLE.replace(/};\n$/, "  store.count++;\n};\n");
+const COUNTED_LIMITER = STORE + LIMITER.replace(/};\n$/, "  store.count++;\n};\n");
+const TURN = `let mode = 0;
+let copy = 0;
+export const turn = () => {
+  mode = (mode + 1) % 3;
+  copy = mode;
+};
+`;
+const getRuns = (condition: string) => `${STORE}const first = 0;
+const deadline = 10_000;
+const isOpen = (time: number) => time < deadline;
+let last = 0;
+let budget = 100;
+${TURN}export const run = () => {
+  const now = Date.now();
+  if (${condition} && now - last > 100) {
+    last = now;
+    store.count++;
+  }
+};
+`;
+const ALTERNATING_RUNS = `${STORE}let last = 0;
+let isReady = false;
+${TURN}export const rest = () => {
+  if (isReady) return;
+  last = performance.now();
+  isReady = true;
+};
+export const run = () => {
+  const now = performance.now();
+  if (isReady && now < 10_000 && now - last > 100) {
+    isReady = false;
+    store.count++;
+  }
+};
+`;
+const checkCounted = (source: string, engine = early) =>
+  engine.checkModel(source, "default", undefined, undefined, {
+    config: NO_DEADLOCK,
+    maxStoredValues: 200_000,
+  });
+
+describe("proves that nothing reads a counter beside a stored time", () => {
+  it.each([
+    ["a throttle with the counter in a step of its own", STORE + THROTTLE + ADD, "calls <= 1"],
+    [
+      "a throttle that starts at the current time",
+      STORE + THROTTLE.replace("let last = 0", "let last = Date.now()") + ADD,
+      "calls <= 1",
+    ],
+    ["a throttle that counts each call", COUNTED_CALLS, "calls <= 1"],
+    ["a throttle that counts each run", COUNTED_RUNS, "calls <= 1"],
+    ["a rate limiter that counts each call", COUNTED_LIMITER, "used <= 2"],
+  ])("in %s", async (_title, source, condition) => {
+    expect(await checkCounted(source + getInvariant(condition))).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it.each([
+    ["an unset time", COUNTED_LIMITER],
+    ["the current time", COUNTED_LIMITER.replace("windowStart = 0", "windowStart = Date.now()")],
+  ])("in a rate limiter with many states in the queue, from %s", async (_title, source) => {
+    const model = source + getInvariant("used <= 2");
+    expect(await checkCounted(model, later)).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it("with a later try, after an early one picks another number", async () => {
+    const source = `${STORE}const last = Date.now();
+let phase = 0;
+export const wait = () => {
+  if (phase < 80) phase++;
+  else if (Date.now() >= last) store.count++;
+};
+`;
+    expect(await checkCounted(source, twice)).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+    expect((await checkCounted(source, once)).message).toContain("within 200000 stored values");
+  });
+
+  it("early, where each new state comes from one without a time", async () => {
+    expect(await checkCounted(COUNTED_CALLS, once)).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it("early, and finds a failure of such a model in the proof", async () => {
+    const model =
+      COUNTED_CALLS.replace("calls = 1", "calls = Math.min(calls + 1, 5)") +
+      getInvariant("calls <= 4");
+    const result = await checkCounted(model, soon);
+    expect(result.status).toBe("invariant-violation");
+    expect(result.trace).toEqual((await checkModel(model, { coverage: 1 })).trace);
+    expect(result.distinct).toBeLessThan((await checkModel(model)).distinct);
+  });
+
+  it("but not early where an invariant of such a model reads the counter", async () => {
+    const model = COUNTED_CALLS + getInvariant("store.count < 12");
+    const result = await checkCounted(model, soon);
+    expect(result.status).toBe("invariant-violation");
+    expect(result.trace).toEqual((await checkModel(model, { coverage: 1 })).trace);
+  });
+
+  it("but not early in a model that stores no time", async () => {
+    const source = STORE + TURN + ADD;
+    expect((await checkCounted(source, once)).message).toContain("within 200000 stored values");
+    expect(await checkCounted(source, twice)).toMatchObject({ status: "success" });
+  });
+
+  it.each([
+    ["Date.now() can never reach", getRuns("now < Number.MAX_SAFE_INTEGER")],
+    [
+      "Date.now() can go back from",
+      getRuns("now - first < 10_000").replace("first = 0", "first = Date.now()"),
+    ],
+  ])("where the runs have a limit that %s", async (_title, source) => {
+    expect(await checkCounted(source, twice)).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it.each([
+    ["a number", getRuns("now < 10_000")],
+    ["a number on the left", getRuns("10_000 > now")],
+    ["a variable", getRuns("now < deadline")],
+    ["a call", getRuns("isOpen(now)")],
+    ["a sum", getRuns("now + 5_000 < 15_000")],
+    [
+      "a stored time",
+      getRuns("now - first < 10_000")
+        .replace("first = 0", "first = performance.now()")
+        .replace("Date.now()", "performance.now()"),
+    ],
+    [
+      "a number above 2 ** 20",
+      getRuns("now < 1_200_000")
+        .replace("last > 100", "last > 12_000")
+        .replace("Date.now()", "performance.now()"),
+    ],
+    ["the counter", getRuns("store.count < 100")],
+    ["a budget", getRuns("budget > 0").replace("last = now;", "last = now;\n    budget--;")],
+    ["another action's turn", ALTERNATING_RUNS],
+  ])("but not where %s ends the runs, whose states it all finds", async (_title, source) => {
+    const result = await checkCounted(source, twice);
+    const whole = await checkModel(source);
+    expect(result).toMatchObject({ status: "success", counter: undefined });
+    expect([result.generated, result.distinct]).toEqual([whole.generated, whole.distinct]);
+    expect(whole.distinct).toBeGreaterThan(250);
+  });
+
+  it("but not where a copy falls further behind the counter", async () => {
+    const source = `${STORE}let last = Date.now();
+let seen = 0;
+${ADD}export const look = () => {
+  seen = store.count;
+};
+`;
+    expect((await checkCounted(source)).message).toContain("within 200000 stored values");
+  });
+
+  it.each([
+    ["in a step of its own", STORE + THROTTLE + ADD],
+    ["in each run", COUNTED_RUNS],
+  ])("but not where an invariant reads one that goes up %s", async (_title, source) => {
+    const model = source + getInvariant("store.count < 6");
+    const result = await checkCounted(model);
+    expect(result.status).toBe("invariant-violation");
+    expect(result.trace).toHaveLength(7);
+    expect(result.trace).toEqual((await checkModel(model, { coverage: 1 })).trace);
+  });
+
+  it.each([
+    ["the looser time first", [0, 100]],
+    ["the tighter time first", [100, 0]],
+  ])("and finds the failure of a step after it, with %s", async (_title, times) => {
+    const steps = times.map(
+      (time, index) => `export const read${index} = () => {
+  const now = Date.now();
+  if (now > ${time}) {
+    last = now;
+    isSet = true;
+  }
+};
+`,
+    );
+    const source = `${STORE}let last = 0;
+let isSet = false;
+let isArmed = false;
+${steps.join("")}${ADD}export const arm = () => {
+  if (isSet) isArmed = !isArmed;
+};
+export const fail = () => {
+  if (isArmed) throw new Error("armed");
+};
+`;
+    const result = await checkCounted(source);
+    expect(result.message).toContain("armed");
+    expect(result.trace).toEqual((await checkModel(source, { coverage: 1 })).trace);
+  });
+});
+
 describe("keeps every state where a run needs each of them", () => {
   it.each<[string, CheckSettings]>([
     ["-continue", { isContinued: true }],
@@ -236,7 +506,7 @@ const createBound = (units: number, isInclusive: boolean) =>
 
 const UNBOUNDED = createRecord([["inf", true]]);
 
-const createState = (bound: Value, last = 1, calls = 0): Value[] => [
+const createState = (bound: Value, last = 1, calls: Value = 0): Value[] => [
   createRecord([
     ["calls", calls],
     [
@@ -292,6 +562,60 @@ describe("covers a state by one with looser bounds and nothing else different", 
     }
     const other = found.get(hash) ?? 0;
     expect(isCovered(createState(bound, 1, calls), createState(bound, 1, other))).toBe(false);
+  });
+});
+
+it("sees a new time where the state before it has another time or none", () => {
+  const state = createState(createBound(3, true));
+  const untimed: Value[] = [createRecord([["calls", 0]])];
+  expect(hasNewTime(state, state)).toBe(false);
+  expect(hasNewTime(state, createState(createBound(5, true)))).toBe(true);
+  expect(hasNewTime(state, untimed)).toBe(true);
+  expect(hasNewTime(untimed, state)).toBe(false);
+});
+
+const createNumber = (integer: number) =>
+  createRecord([
+    ["type", "number"],
+    [
+      "value",
+      createRecord([
+        ["k", "int"],
+        ["i", integer],
+      ]),
+    ],
+  ]);
+const createUnknown = (offset: number) =>
+  createRecord([
+    ["type", "number"],
+    ["host", "count"],
+    ["by", offset],
+  ]);
+
+describe("proves a counter where each queued state covers the one before it", () => {
+  it.each([
+    ["up to 10,000 of them", 10_000, { kind: "proved", fault: undefined }],
+    ["but not more", 10_001, { kind: "unproved" }],
+  ])("%s", (_title, count, proof) => {
+    const roots = Array.from({ length: count }, (_value, index) => ({
+      state: createState(createBound(index + 1, true), 1, createNumber(index)),
+      level: 1,
+    }));
+    const proved = proveCounter(
+      { variable: 0, path: ["calls"], step: 1 },
+      {
+        roots,
+        expand: (_states, _levels, position, _isSeen, onSuccessor) => {
+          const bound = createBound(position + 1, true);
+          onSuccessor({ state: createState(bound, 1, createUnknown(1)), action: undefined });
+          return 1;
+        },
+        isViolated: () => false,
+        isDeadlockChecked: true,
+        createCover: createClockCover,
+      },
+    );
+    expect(proved).toEqual(proof);
   });
 });
 
@@ -380,5 +704,90 @@ describe("still reaches every value that Node reaches on random timelines", () =
       const result = await checkModel(source + getInvariant(`!(${isShown})`));
       expect([shown, result.status]).toEqual([shown, "invariant-violation"]);
     }
+  });
+});
+
+describe("warns once about what keeps every state, when a step stores a time", () => {
+  const getNotes = (source: string, args: string[]) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "step.ts"), source);
+    const result = runCli(directory, ["-noGenerateSpecTE", ...args, "step.ts"]);
+    expect(result.stdout).toContain("distinct states found, 0 states left on queue.");
+    return result.stderr.split("\n").filter((line) => line.includes("keeps every state"));
+  };
+  const getNote = (keeper: string) =>
+    `Warning: ${keeper} keeps every state, so a check that stores a time may not end.`;
+
+  it.each([
+    ["-coverage", ["-coverage", "1", "-workers", "1"]],
+    ["-coverage", ["-coverage", "1", "-workers", "4"]],
+    ["-continue", ["-continue", "-workers", "1"]],
+    ["-continue", ["-continue", "-workers", "4"]],
+    ["-checkDeadlock", ["-checkDeadlock"]],
+    ["-dump", ["-dump", "states"]],
+  ])("with %s in %j", (option, args) => {
+    expect(getNotes(STORED_TIME, args)).toEqual([getNote(option)]);
+  });
+
+  it.each([
+    [
+      "the property isDone",
+      "TLA.fair(run); export const isDone = TLA.eventually(() => runs === 3);",
+      "1",
+    ],
+    [
+      "the property alwaysAt12",
+      "TLA.always((before: { runs: number }) => before.runs <= runs);",
+      "1",
+    ],
+    [
+      "the property alwaysAt12",
+      "TLA.always((before: { runs: number }) => before.runs <= runs);",
+      "4",
+    ],
+    [
+      "the constraint constraintAt12",
+      "TLA.constraint((before: { runs: number }) => before.runs !== 5);",
+      "1",
+    ],
+    ["TLA.view or TLA.symmetric", "TLA.view(() => runs);", "1"],
+    [
+      "TLA.view or TLA.symmetric",
+      'type User = "u1" | "u2"; TLA.symmetric<User>(); let user: User | null = null; export const pick = (picked: User) => { user = picked; };',
+      "1",
+    ],
+  ])("with %s in %j on %s workers", (keeper, statement, workers) => {
+    const source = `import { TLA } from "tla";\n${STORED_TIME}${statement}\n`;
+    expect(getNotes(source, ["-workers", workers])).toEqual([getNote(keeper)]);
+  });
+
+  it("with the check of a service's calls", () => {
+    const directory = copyFixtures("service");
+    writeFileSync(
+      join(directory, "src/runs.ts"),
+      `import { update } from "../store.ts";
+let completedAt = 0;
+export const complete = async (id: "a") => {
+  await update(id, "completed");
+  completedAt = Date.now();
+};
+export const getAge = async () => (completedAt === 0 ? "new" : "old");
+`,
+    );
+    const result = runCli(directory, ["-noGenerateSpecTE", "src"]);
+    expect(result.stderr).toContain(getNote("the invariant Linearizable"));
+  });
+
+  it("in a check that starts again to compile code that a step creates", () => {
+    expect(getNotes(CREATED_CODE, ["-coverage", "1"])).toEqual([getNote("-coverage")]);
+  });
+
+  it.each([
+    ["nothing keeps the states", STORED_TIME, []],
+    ["a step reads a time and stores none", COMPARED_TIME, ["-coverage", "1"]],
+    ["only the load reads the clock", LOADED_TIME, ["-coverage", "1"]],
+    ["a model reads no clock", NO_TIME, ["-coverage", "1"]],
+  ])("but not where %s", (_title, source, args) => {
+    expect(getNotes(source, args)).toEqual([]);
   });
 });
