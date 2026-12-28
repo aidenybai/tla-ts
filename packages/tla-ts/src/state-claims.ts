@@ -11,10 +11,7 @@ export const MERGED = 0;
 export const createStateClaims = () =>
   new Int32Array(new SharedArrayBuffer(4 * CLAIM_WORDS * CLAIM_COUNT));
 
-/**
- * Whether a chunk at this position or before it sends the state. Threads write without locks, so each
- * word depends on the position and the other half of the hash: words of different writes don't match.
- */
+/** Whether this chunk or an earlier one sends the state. Threads race, so each word depends on the others. */
 export const isClaimed = (claims: Int32Array, low: number, high: number, position: number) => {
   const base = (high & CLAIM_MASK) * CLAIM_WORDS;
   const claimed = claims[base + 2] | 0;

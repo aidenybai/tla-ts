@@ -12,7 +12,12 @@ const MAXIMUM_LENGTH = 64;
 const MAXIMUM_MASK = 256;
 const MAXIMUM_WORDS = 1 << 17;
 const MAXIMUM_PARTS = 256;
-const MAXIMUM_RUNS = 32;
+const MAXIMUM_RUNS = 48;
+const MAXIMUM_VARYING_RUNS = 16;
+const GROUP_LISTS = 3;
+const GROUP_ITEMS = 8;
+const GROUP_LENGTHS = GROUP_ITEMS + 1;
+const SEGMENT_STRIDE = 3;
 const RUN_SIZE = 4096;
 const BIT_COUNT = 64;
 
@@ -21,7 +26,7 @@ type Extension = [length: number, high: number, low: number];
 const LeafKind = { Scalar: 0, Bits: 1, Length: 2, Joined: 3 } as const;
 const LEAF_STRIDE = 8;
 
-const PartKind = { Fixed: 0, Varying: 1, Value: 2, Items: 3, List: 4 } as const;
+const PartKind = { Fixed: 0, Varying: 1, Value: 2, Items: 3, List: 4, Group: 5 } as const;
 const PART_STRIDE = 9;
 
 interface Leaf {
@@ -39,8 +44,30 @@ type Piece =
 
 type Entries = Extract<Piece, { kind: "entries" }>;
 
+type ItemsPiece = Exclude<Piece, Entries>;
+
+interface GroupedList {
+  header: Entries[];
+  piece: ItemsPiece;
+}
+
+interface ElementTable {
+  start: number;
+  stride: number;
+  /** The hash of the constant parts of an item, for each number of items that follow it. */
+  constants: Extension[];
+  /** The hash of the index of an item, for each index and number of items that follow it. */
+  leads: Extension[][];
+}
+
+const getSize = (pieces: Entries[]) =>
+  pieces.reduce((length, piece) => length + piece.entries[0][0], 0);
+
 const isFixed = (piece: Entries) =>
   piece.entries.every((entry) => entry[0] === piece.entries[0][0]);
+
+const isConstant = (piece: Piece) =>
+  piece.kind === "entries" && piece.leaf === undefined && isFixed(piece);
 
 class Mover {
   readonly bits: Int32Array;
@@ -101,6 +128,7 @@ class ProgramBuilder {
   readonly runs: number[];
   readonly runStarts: Map<number, number>;
   readonly nodes: HashNode[];
+  readonly elements: Map<HashNode, Map<number, ElementTable>>;
   isSupported: boolean;
 
   constructor(hasher: StateHasher, state: Plain[]) {
@@ -114,6 +142,7 @@ class ProgramBuilder {
     this.runs = [];
     this.runStarts = new Map();
     this.nodes = [];
+    this.elements = new Map();
     this.isSupported = true;
   }
 
@@ -360,7 +389,7 @@ class ProgramBuilder {
       ...this.runStarts.keys(),
       ...piece.entries.map((entry) => lead + entry[0]),
     ]);
-    return lengths.size <= MAXIMUM_RUNS / 2;
+    return lengths.size <= MAXIMUM_VARYING_RUNS;
   }
 
   addVarying(pieces: Entries[], piece: Entries) {
@@ -388,34 +417,205 @@ class ProgramBuilder {
     this.addLeaf(piece.leaf, 0, piece.leaf.count);
   }
 
-  addItems(piece: Exclude<Piece, Entries>) {
-    const node = piece.node;
-    const holder = piece.holder;
-    const item = piece.item;
-    const element = node.items[0];
-    const isRecord = element.kind === HashPlanKind.Fields;
-    const items = this.getHolder(holder, item);
+  getElement(piece: ItemsPiece) {
     const count = this.parents.length;
+    const element = piece.node.items[0];
+    const isRecord = element.kind === HashPlanKind.Fields;
+    const items = this.getHolder(piece.holder, piece.item);
+    const known = this.parents.length;
     const pieces = this.flatten(element, items, -1);
-    const slot = isRecord ? this.getHolder(items, -1) : -1;
     const fixed = pieces.filter((inner) => inner.kind === "entries");
     const isSimple =
       fixed.length === pieces.length &&
       fixed.every(isFixed) &&
       fixed.every((inner) => inner.leaf === undefined || inner.leaf.kind <= LeafKind.Bits) &&
-      this.parents.length === count + (isRecord ? 1 : 0);
-    if (isSimple) {
-      const lead = node.kind === HashPlanKind.Sequence ? 5 : 0;
-      this.addPart(PartKind.List, items, slot, ...this.addFixed(fixed, lead));
-      return;
-    }
+      this.parents.length === known + (isRecord ? 1 : 0);
     this.parents.length = count;
     this.holderItems.length = count;
-    this.addPart(PartKind.Items, this.nodes.length, holder, item);
-    this.nodes.push(node);
+    return isSimple ? { fixed, isRecord } : undefined;
+  }
+
+  getMover(distance: number) {
+    const mover = new Mover(this.hasher.slices);
+    mover.advance(distance);
+    return mover;
+  }
+
+  getElementTable(node: HashNode, fixed: Entries[], lead: number, distance: number) {
+    const element = node.items[0];
+    const tables = this.elements.get(element) ?? new Map<number, ElementTable>();
+    this.elements.set(element, tables);
+    const known = tables.get(distance);
+    if (known !== undefined) return known;
+    const size = getSize(fixed) + lead;
+    const start = this.words.length;
+    const constants: Extension[] = [];
+    const leads: Extension[][] = Array.from({ length: GROUP_ITEMS }, () => []);
+    for (let following = 0; following < GROUP_ITEMS; following++) {
+      const mover = this.getMover(distance + following * size);
+      let high = 0;
+      let low = 0;
+      for (let index = fixed.length - 1; index >= 0; index--) {
+        const entries = fixed[index].entries;
+        for (const entry of entries) {
+          const moved = mover.move(entry);
+          if (fixed[index].leaf === undefined) {
+            high ^= moved[1];
+            low ^= moved[2];
+          } else {
+            this.words.push(moved[1], moved[2]);
+          }
+        }
+        mover.advance(entries[0][0]);
+      }
+      constants.push([0, high, low]);
+      for (let index = 0; index < GROUP_ITEMS; index++) {
+        const words = this.measure((hasher) => hasher.addInteger(index + 1));
+        leads[index].push(lead > 0 ? mover.move([lead, ...words]) : [0, 0, 0]);
+      }
+    }
+    const stride = (this.words.length - start) / GROUP_ITEMS;
+    const table = { start, stride, constants, leads };
+    tables.set(distance, table);
+    return table;
+  }
+
+  addHeaders(header: Entries[], table: ElementTable, distance: number, size: number) {
+    const start = this.words.length;
+    for (let place = 0; place < 2 * GROUP_LENGTHS * GROUP_LENGTHS; place++) this.words.push(0);
+    for (let total = 0; total < GROUP_LENGTHS; total++) {
+      const mover = this.getMover(distance + total * size);
+      const lengths = header[header.length - 1].entries.map((entry) => mover.move(entry));
+      let high = 0;
+      let low = 0;
+      for (let index = header.length - 1; index > 0; index--) {
+        mover.advance(header[index].entries[0][0]);
+        const moved = mover.move(header[index - 1].entries[0]);
+        high ^= moved[1];
+        low ^= moved[2];
+      }
+      for (let length = 0; length <= total; length++) {
+        const place = start + 2 * (length * GROUP_LENGTHS + total - length);
+        let itemsHigh = high ^ lengths[length][1];
+        let itemsLow = low ^ lengths[length][2];
+        for (let index = 0; index < length; index++) {
+          const following = total - 1 - index;
+          itemsHigh ^= table.constants[following][1] ^ table.leads[index][following][1];
+          itemsLow ^= table.constants[following][2] ^ table.leads[index][following][2];
+        }
+        this.words[place] = itemsHigh;
+        this.words[place + 1] = itemsLow;
+      }
+    }
+    return start;
+  }
+
+  addGroup(lists: GroupedList[]) {
+    const node = lists[0].piece.node;
+    const element = this.getElement(lists[0].piece);
+    const isFirst = this.parts.length === 0;
+    if (element === undefined) return -1;
+    const fixed = element.fixed;
+    const lead = node.kind === HashPlanKind.Sequence ? 5 : 0;
+    const size = getSize(fixed) + lead;
+    const headers = lists.reduce((length, list) => length + getSize(list.header), 0);
+    const lengths = Array.from(
+      { length: GROUP_LENGTHS },
+      (_entry, total) => headers + total * size,
+    );
+    const added = lengths.filter((length) => !isFirst && !this.runStarts.has(length)).length;
+    if (this.runStarts.size + added > MAXIMUM_RUNS / 2) return -1;
+    const firstLeaf = this.leaves.length;
+    let offset = 0;
+    for (let index = fixed.length - 1; index >= 0; index--) {
+      const leaf = fixed[index].leaf;
+      if (leaf === undefined) continue;
+      this.addLeaf(leaf, offset, offset + 2 * leaf.count);
+      offset += 2 * fixed[index].entries.length;
+    }
+    const endLeaf = this.leaves.length;
+    const segments: number[] = [];
+    let distance = 0;
+    let stride = 0;
+    for (let index = lists.length - 1; index >= 0; index--) {
+      const list = lists[index];
+      const table = this.getElementTable(node, fixed, lead, distance);
+      const header = this.addHeaders(list.header, table, distance, size);
+      segments.push(this.getHolder(list.piece.holder, list.piece.item), table.start, header);
+      stride = table.stride;
+      distance += getSize(list.header);
+    }
+    const first = this.words.length;
+    for (const word of segments) this.words.push(word);
+    for (const length of lengths) this.words.push(isFirst ? -1 : this.getRun(length));
+    const part = this.parts.length;
+    this.addPart(PartKind.Group, first, lists.length, firstLeaf, endLeaf, stride);
+    return part;
+  }
+
+  addItems(piece: ItemsPiece) {
+    const node = piece.node;
+    const element = this.getElement(piece);
+    if (element === undefined) {
+      this.addPart(PartKind.Items, this.nodes.length, piece.holder, piece.item);
+      this.nodes.push(node);
+      return;
+    }
+    const items = this.getHolder(piece.holder, piece.item);
+    const slot = element.isRecord ? this.getHolder(items, -1) : -1;
+    const lead = node.kind === HashPlanKind.Sequence ? 5 : 0;
+    this.addPart(PartKind.List, items, slot, ...this.addFixed(element.fixed, lead));
+  }
+
+  isGroupable(header: Entries[], piece: Piece): piece is ItemsPiece {
+    const leaf = header[header.length - 1]?.leaf;
+    return (
+      piece.kind === "items" &&
+      leaf?.kind === LeafKind.Length &&
+      leaf.holder === piece.holder &&
+      leaf.item === piece.item &&
+      header.every((earlier, index) => index === header.length - 1 || earlier.leaf === undefined)
+    );
+  }
+
+  getLists(pieces: Piece[], first: number) {
+    const lists: GroupedList[] = [];
+    let header: Entries[] = [];
+    for (let index = first; index < pieces.length && lists.length < GROUP_LISTS; index++) {
+      const piece = pieces[index];
+      if (piece.kind === "entries") {
+        if (!isFixed(piece)) break;
+        header.push(piece);
+        continue;
+      }
+      if (!this.isGroupable(header, piece)) break;
+      if (lists.length > 0 && lists[0].piece.node !== piece.node) break;
+      lists.push({ header, piece });
+      header = [];
+    }
+    return lists;
   }
 
   addPieces(pieces: Piece[]) {
+    const groups: { part: number; end: number }[] = [];
+    let start = 0;
+    for (let index = 0; index < pieces.length; index++) {
+      if (index > start && isConstant(pieces[index - 1])) continue;
+      const lists = this.getLists(pieces, index);
+      if (lists.length === 0) continue;
+      const end = index + lists.reduce((count, list) => count + list.header.length + 1, 0);
+      this.addSeparately(pieces.slice(start, index));
+      const part = this.addGroup(lists);
+      this.addSeparately(pieces.slice(index, end));
+      if (part >= 0) groups.push({ part, end: this.parts.length });
+      start = end;
+      index = end - 1;
+    }
+    this.addSeparately(pieces.slice(start));
+    for (const group of groups) this.parts[group.part + 6] = group.end;
+  }
+
+  addSeparately(pieces: Piece[]) {
     let pending: Entries[] = [];
     const flush = () => {
       if (pending.length > 0) this.addPart(PartKind.Fixed, ...this.addFixed(pending, 0));
@@ -577,6 +777,60 @@ export class FingerprintProgram {
     return true;
   }
 
+  addGroup(registers: Int32Array, part: number) {
+    const parts = this.parts;
+    const leaves = this.leaves;
+    const words = this.words;
+    const first = parts[part + 1] | 0;
+    const end = (first + Math.imul(parts[part + 2], SEGMENT_STRIDE)) | 0;
+    const firstLeaf = parts[part + 3] | 0;
+    const endLeaf = parts[part + 4] | 0;
+    const stride = parts[part + 5] | 0;
+    let high = 0;
+    let low = 0;
+    let following = 0;
+    for (let segment = first; segment < end; segment = (segment + SEGMENT_STRIDE) | 0) {
+      const items = this.holders[words[segment]];
+      const length = items.length;
+      if (following + length > GROUP_ITEMS) return false;
+      const header =
+        (words[segment + 2] + ((Math.imul(length, GROUP_LENGTHS) + following) << 1)) | 0;
+      high ^= words[header];
+      low ^= words[header + 1];
+      let table = (words[segment + 1] + Math.imul(following, stride)) | 0;
+      for (let index = length - 1; index >= 0; index--) {
+        const item = items[index];
+        for (let leaf = firstLeaf; leaf < endLeaf; leaf = (leaf + LEAF_STRIDE) | 0) {
+          const position = leaves[leaf + 2] | 0;
+          const value = position < 0 ? item : Array.isArray(item) ? item[position] : undefined;
+          const word = typeof value === "number" ? value | 0 : value === true ? 1 : 0;
+          if (typeof value !== "number" && typeof value !== "boolean") return false;
+          const count = leaves[leaf + 4] | 0;
+          let entry = 0;
+          if (leaves[leaf] === LeafKind.Bits) {
+            entry = (word >>> leaves[leaf + 3]) & count;
+          } else if (word < ATOM_BASE) {
+            entry = typeof value === "boolean" ? word : (word - leaves[leaf + 3]) | 0;
+            if (entry < 0 || entry >= count) return false;
+          } else {
+            entry = (word - ATOM_BASE) | 0;
+            if (entry >= (leaves[leaf + 7] | 0)) return false;
+            entry = (entry + count) | 0;
+          }
+          const place = (table + (leaves[leaf + 5] | 0) + (entry << 1)) | 0;
+          high ^= words[place];
+          low ^= words[place + 1];
+        }
+        table = (table + stride) | 0;
+      }
+      following = (following + length) | 0;
+    }
+    if (part > 0) hashRun(registers, HIGH, LOW, this.runs, words[end + following] | 0);
+    registers[HIGH] ^= high;
+    registers[LOW] ^= low;
+    return true;
+  }
+
   run(hasher: StateHasher, state: Plain[]) {
     const parts = this.parts;
     const holders = this.holders;
@@ -611,6 +865,8 @@ export class FingerprintProgram {
         registers[LOW] ^= this.words[place + 2];
       } else if (kind === PartKind.List) {
         if (!this.addList(registers, part)) return false;
+      } else if (kind === PartKind.Group) {
+        if (this.addGroup(registers, part)) part = (parts[part + 6] - PART_STRIDE) | 0;
       } else {
         const node = this.nodes[parts[part + 1]];
         const value = holders[parts[part + 2]][parts[part + 3]];
