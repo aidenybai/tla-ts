@@ -4279,6 +4279,7 @@ const planModel = (
       isScript: false,
       learnKeys: (keys) => finish(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
+      orderView: (config.view ?? generatedViewName) === undefined ? compiled.orderView : undefined,
       notes:
         unshown.length === 0
           ? notes
