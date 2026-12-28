@@ -1614,6 +1614,14 @@ export const holds = () => ${test} || count === count;
     ).toThrow("tla-ts can't prove a value that depends on the state");
   });
 
+  it("doesn't take a number after a $ in what replace writes for its digits", () => {
+    expect(() =>
+      compileProgram(
+        `${COUNTER}export const holds = () => "a1".replace(/(\\d)/, \`$\${count}\`) === \`a$\${count}\`;\n`,
+      ),
+    ).toThrow("takes more than 200 values");
+  });
+
   it("knows that no number has the text of an integer that a double can't hold", () => {
     const source = `${COUNTER}export const holds = () => \`\${count}\` !== "9007199254740993";\n`;
     expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
@@ -1629,6 +1637,10 @@ export const holds = () => ${test} || count === count;
     "Number(`-${major}.00 `) === -major && Number.parseInt(`+${major}`) === major",
     "version.replace(/(\\d+)\\.(\\d+)/, '$2-$1') === `${patch}-${major}`",
     "version.replaceAll(/\\d+/g, (digits) => `<${digits}>`) === `<${major}>.<${patch}>`",
+    "'{{count}} days'.replace('{{count}}', major.toString()) === `${major} days`",
+    "'a-b-c'.replaceAll('-', `${major}.`) === `a${major}.b${major}.c`",
+    "'a1b22'.replace(/\\d+/g, String(patch)) === `a${patch}b${patch}`",
+    "version.replace('.', `-${major}-`) === `${major}-${major}-${patch}`",
     "version.match(/\\d+/g)?.join() === `${major},${patch}` && version.match(/x/) === null",
     "[...`v${major}`.matchAll(/v(\\d+)/g)][0][1] === `${major}`",
     "version.indexOf('v') === -1 && `v${major}`.search(/\\d/) === 1",
