@@ -2579,6 +2579,27 @@ export const isLeft = () => {
     ).toContain("isSigned(isNegativeZero) ==");
   });
 
+  it.each(["count + -0 === count", "count - -0 === count", "Object.is(count + -0, count)"])(
+    "knows that %s",
+    (claim) => {
+      expect(compileProgram(`${COUNTER}export const isKept = () => ${claim};\n`)).toContain(
+        "isKept ==\n  TRUE\n",
+      );
+    },
+  );
+
+  it("asks for the sign of a number without -0", () => {
+    expect(
+      compileProgram(`${COUNTER}export const isKept = () => Object.is(count - -0, count);\n`),
+    ).not.toContain("isKept ==\n  TRUE\n");
+  });
+
+  it.each(["NaN - count", "count * NaN", "count / NaN", "NaN % count"])("computes %s", (sum) => {
+    expect(
+      compileProgram(`${COUNTER}export const isKept = () => Number.isNaN(${sum});\n`),
+    ).toContain("isKept ==\n  TRUE\n");
+  });
+
   it("asks for both signs of a zero and for both a frozen and an unfrozen object", () => {
     const source = compileProgram(`let state = { count: 0 };
 export const step = () => {
