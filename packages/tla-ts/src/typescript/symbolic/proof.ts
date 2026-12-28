@@ -82,6 +82,8 @@ const MOST_DECISIONS = 200;
 
 const MOST_PATHS = 2_000;
 
+const MOST_REPEATS = 100_000;
+
 class PathOverflow extends Overflow {}
 
 const MOST_ROUNDS = 20;
@@ -251,8 +253,8 @@ const getInvariantText = (paths: readonly Path[]) =>
     2,
   );
 
-const getKnownRange = (decisions: readonly Decision[], term: string): Range => {
-  const known: Range = { term };
+const getKnownRange = (decisions: readonly Decision[], bounds: Range): Range => {
+  const known = { ...bounds };
   const excluded = new Set<bigint>();
   const raise = (low: bigint) => {
     if (known.low === undefined || low > known.low) known.low = low;
@@ -262,7 +264,7 @@ const getKnownRange = (decisions: readonly Decision[], term: string): Range => {
   };
   for (const decision of decisions) {
     const range = decision.range;
-    if (range?.term !== term) continue;
+    if (range?.term !== bounds.term) continue;
     if (decision.isTaken) {
       if (range.low !== undefined) raise(range.low);
       if (range.high !== undefined) lower(range.high);
@@ -276,12 +278,16 @@ const getKnownRange = (decisions: readonly Decision[], term: string): Range => {
   return known;
 };
 
-const findKnown = (decisions: readonly Decision[], test: Symbolic): boolean | undefined => {
+const findKnown = (
+  decisions: readonly Decision[],
+  bounds: ReadonlyMap<string, Range>,
+  test: Symbolic,
+): boolean | undefined => {
   const same = decisions.find((decision) => decision.key === test.key);
   if (same !== undefined) return same.isTaken;
   const range = test.range;
   if (range === undefined) return undefined;
-  const known = getKnownRange(decisions, range.term);
+  const known = getKnownRange(decisions, bounds.get(range.term) ?? { term: range.term });
   if (
     (range.low !== undefined && known.high !== undefined && known.high < range.low) ||
     (range.high !== undefined && known.low !== undefined && known.low > range.high)
@@ -295,15 +301,27 @@ const findKnown = (decisions: readonly Decision[], test: Symbolic): boolean | un
 };
 
 const createExplorer = (entry: ts.SourceFile) => {
+  const bounds = new Map<string, Range>();
   let decisions: Decision[] | undefined;
   let position = 0;
+  let repeats = 0;
 
   const decide = (test: Symbolic) => {
     if (decisions === undefined) {
       throw new TlaTypeScriptError("tla-ts can't prove a test outside an exported function", entry);
     }
-    const known = findKnown(decisions.slice(0, position), test);
-    if (known !== undefined) return known !== test.isNegated;
+    const known = findKnown(decisions.slice(0, position), bounds, test);
+    if (known !== undefined) {
+      if (++repeats > MOST_REPEATS) {
+        throw new PathOverflow(
+          new TlaTypeScriptError(
+            `tla-ts can't prove a function that repeats a choice more than ${MOST_REPEATS} times: give each loop an end`,
+            entry,
+          ),
+        );
+      }
+      return known !== test.isNegated;
+    }
     if (position === decisions.length) {
       if (position === MOST_DECISIONS) {
         throw new Overflow(
@@ -326,13 +344,15 @@ const createExplorer = (entry: ts.SourceFile) => {
 
   const isKnownTrue = (test: JsValue) =>
     test === true ||
-    (test instanceof Symbolic && findKnown(decisions ?? [], test) === !test.isNegated);
+    (test instanceof Symbolic && findKnown(decisions ?? [], bounds, test) === !test.isNegated);
 
   const explore = (run: () => Outcome): Path[] => {
     const paths: Path[] = [];
     decisions = [];
     for (;;) {
       position = 0;
+      repeats = 0;
+      bounds.clear();
       const outcome = run();
       paths.push({ decisions: decisions.map((decision) => ({ ...decision })), outcome });
       if (paths.length > MOST_PATHS) {
@@ -360,7 +380,7 @@ const createExplorer = (entry: ts.SourceFile) => {
       .map((decision) => `${decision.isTaken ? "" : "~"}${decision.key}`)
       .join(" & ");
 
-  return { decide, explore, isKnownTrue, listTests, getPath };
+  return { bounds, decide, explore, isKnownTrue, listTests, getPath };
 };
 
 type SkipReason = "temporal" | "class" | "unread" | "unsupported";
@@ -847,6 +867,14 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       if (isBooleanType(type)) return new Symbolic("boolean", simple(term));
       if (isStringType(type)) return new Symbolic("string", simple(term));
       if (isEveryMember(type, (member) => (member.flags & ts.TypeFlags.NumberLike) !== 0)) {
+        const numbers = listTypeValues(checker, type)?.map(Number);
+        if (numbers !== undefined) {
+          explorer.bounds.set(term, {
+            term,
+            low: BigInt(Math.min(...numbers)),
+            high: BigInt(Math.max(...numbers)),
+          });
+        }
         return new Symbolic("number", simple(term));
       }
       throw new TlaTypeScriptError(
