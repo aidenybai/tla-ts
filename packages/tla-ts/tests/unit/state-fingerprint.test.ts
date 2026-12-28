@@ -471,4 +471,36 @@ describe("lists of a state that it has seen often", () => {
       }
     }
   });
+
+  it("tells a queue from a set of the same items as TLC does", () => {
+    const numbers = createPlan(HashPlanKind.Set, [], [INTEGER]);
+    const queue = createPlan(HashPlanKind.Sequence, [], [INTEGER]);
+    for (const isSetFirst of [true, false]) {
+      const plans = isSetFirst ? [numbers, queue] : [queue, numbers];
+      const tables = getTables(plans);
+      const words = new Int32Array(2);
+      const start = [0, tables.initialHigh, tables.initialLow];
+      const steps = [
+        createStep(start, true, plans[0]),
+        { ...createStep(getExtension("second"), false, plans[1]), variable: 1 },
+      ];
+      const fingerprint = createPlanFingerprinter(steps, tables, words, []);
+      const toValue = (items: number[], isSet: boolean) =>
+        isSet ? createSet(items) : createTuple(items);
+      for (let run = 0; run < 4096; run++) fingerprint([[], []]);
+      for (let first = 0; first < 5; first++) {
+        for (let second = 0; second < 5; second++) {
+          const state = [first, second].map((length) =>
+            Array.from({ length }, (_entry, index) => index + 1),
+          );
+          fingerprint(state);
+          const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
+          extendFingerprint(expected, toValue(state[0], isSetFirst));
+          extendFingerprint(expected, "second");
+          extendFingerprint(expected, toValue(state[1], !isSetFirst));
+          expect([...words]).toEqual([...expected]);
+        }
+      }
+    }
+  });
 });

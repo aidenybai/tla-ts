@@ -128,7 +128,7 @@ class ProgramBuilder {
   readonly runs: number[];
   readonly runStarts: Map<number, number>;
   readonly nodes: HashNode[];
-  readonly elements: Map<HashNode, Map<number, ElementTable>>;
+  readonly elementTables: Map<HashNode, Map<number, ElementTable>>;
   isSupported: boolean;
 
   constructor(hasher: StateHasher, state: Plain[]) {
@@ -142,7 +142,7 @@ class ProgramBuilder {
     this.runs = [];
     this.runStarts = new Map();
     this.nodes = [];
-    this.elements = new Map();
+    this.elementTables = new Map();
     this.isSupported = true;
   }
 
@@ -442,9 +442,8 @@ class ProgramBuilder {
   }
 
   getElementTable(node: HashNode, fixed: Entries[], lead: number, distance: number) {
-    const element = node.items[0];
-    const tables = this.elements.get(element) ?? new Map<number, ElementTable>();
-    this.elements.set(element, tables);
+    const tables = this.elementTables.get(node) ?? new Map<number, ElementTable>();
+    this.elementTables.set(node, tables);
     const known = tables.get(distance);
     if (known !== undefined) return known;
     const size = getSize(fixed) + lead;
