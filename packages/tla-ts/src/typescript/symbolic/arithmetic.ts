@@ -141,6 +141,12 @@ export const getTruth = (value: JsValue): JsValue => {
   );
 };
 
+/** What === gives a quotient and a number, when a formula of integers can tell. */
+export const getQuotientEquality = (quotient: Quotient, number: number): JsValue | undefined =>
+  Number.isInteger(number) && typeof quotient.divisor === "bigint"
+    ? createNumberEquality(quotient.dividend, quotient.divisor * BigInt(number))
+    : undefined;
+
 /** What === gives two values of which one depends on the state. */
 export const getEquality = (left: JsValue, right: JsValue, node: ts.Node): JsValue => {
   if (left instanceof Symbolic && right instanceof Symbolic) {
@@ -214,6 +220,9 @@ export const getArithmetic = (
       ? createNumber(getApplication("Remainder", [leftTerm, getNumber(divisor)]))
       : new Quotient(right > 0 ? leftTerm : getBinary(MINUS, ZERO, leftTerm), divisor);
   }
+  const first = getOffset(leftTerm);
+  const second = getOffset(rightTerm);
+  if (operator === "-" && first.base === second.base) return Number(first.offset - second.offset);
   return createNumber(getBinary(ARITHMETIC[operator], leftTerm, rightTerm));
 };
 

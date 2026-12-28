@@ -3,7 +3,13 @@ import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
-import { createUnknownTest, getEquality, getRelation, getText } from "./arithmetic";
+import {
+  createUnknownTest,
+  getEquality,
+  getQuotientEquality,
+  getRelation,
+  getText,
+} from "./arithmetic";
 import {
   createDataProperty,
   getElements,
@@ -1196,6 +1202,10 @@ export const createHeap = (
     if ([left, right].some((value) => typeof value === "number" && !Number.isFinite(value))) {
       return false;
     }
+    if (left instanceof Quotient && typeof right === "number") {
+      return getQuotientEquality(left, right) ?? equals(toConcrete(left, UNROUNDED), right);
+    }
+    if (typeof left === "number" && right instanceof Quotient) return equals(right, left);
     if (left instanceof Quotient || right instanceof Quotient) {
       return equals(toConcrete(left, UNROUNDED), toConcrete(right, UNROUNDED));
     }
