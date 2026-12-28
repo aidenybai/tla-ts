@@ -15933,5 +15933,1060 @@
     "test": "css/css-multicol/parsing/column-pseudo-invalid.html",
     "subtest": "\"::column:hover\" should be an invalid selector",
     "reason": "Any pseudo-element can be followed by the user action pseudo-classes (https://drafts.csswg.org/selectors-4/#pseudo-element-states). The test expects ::column to refuse them."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "3041  HIRAGANA LETTER SMALL A may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "3043  HIRAGANA LETTER SMALL I may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "3045  HIRAGANA LETTER SMALL U may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "3047  HIRAGANA LETTER SMALL E may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "3049  HIRAGANA LETTER SMALL O may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "3063  HIRAGANA LETTER SMALL TU may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "3083  HIRAGANA LETTER SMALL YA may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "3085  HIRAGANA LETTER SMALL YU may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "3087  HIRAGANA LETTER SMALL YO may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "308E  HIRAGANA LETTER SMALL WA may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "3095  HIRAGANA LETTER SMALL KA may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "3096  HIRAGANA LETTER SMALL KE may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "30A1  KATAKANA LETTER SMALL A may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "30A3  KATAKANA LETTER SMALL I may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "30A5  KATAKANA LETTER SMALL U may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "30A7  KATAKANA LETTER SMALL E may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "30A9  KATAKANA LETTER SMALL O may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "30C3  KATAKANA LETTER SMALL TU may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "30E3  KATAKANA LETTER SMALL YA may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "30E5  KATAKANA LETTER SMALL YU may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "30E7  KATAKANA LETTER SMALL YO may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "30EE  KATAKANA LETTER SMALL WA may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "30F5  KATAKANA LETTER SMALL KA may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "30F6  KATAKANA LETTER SMALL KE may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "30FC  KATAKANA-HIRAGANA PROLONGED SOUND MARK may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31F0  KATAKANA LETTER SMALL KU may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31F1  KATAKANA LETTER SMALL SI may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31F2  KATAKANA LETTER SMALL SU may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31F3  KATAKANA LETTER SMALL TO may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31F4  KATAKANA LETTER SMALL NU may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31F5  KATAKANA LETTER SMALL HA may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31F6  KATAKANA LETTER SMALL HI may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31F7  KATAKANA LETTER SMALL HU may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31F8  KATAKANA LETTER SMALL HE may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31F9  KATAKANA LETTER SMALL HO may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31FA  KATAKANA LETTER SMALL MU may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31FB  KATAKANA LETTER SMALL RA may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31FC  KATAKANA LETTER SMALL RI may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31FD  KATAKANA LETTER SMALL RU may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31FE  KATAKANA LETTER SMALL RE may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "31FF  KATAKANA LETTER SMALL RO may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "FF67  HALFWIDTH KATAKANA LETTER SMALL A may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "FF68  HALFWIDTH KATAKANA LETTER SMALL I may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "FF69  HALFWIDTH KATAKANA LETTER SMALL U may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "FF6A  HALFWIDTH KATAKANA LETTER SMALL E may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "FF6B  HALFWIDTH KATAKANA LETTER SMALL O may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "FF6C  HALFWIDTH KATAKANA LETTER SMALL YA may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "FF6D  HALFWIDTH KATAKANA LETTER SMALL YU may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "FF6E  HALFWIDTH KATAKANA LETTER SMALL YO may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "FF6F  HALFWIDTH KATAKANA LETTER SMALL TU may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-cj-normal.html",
+    "subtest": "FF70  HALFWIDTH KATAKANA-HIRAGANA PROLONGED SOUND MARK may appear at line start if ja and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-in-loose.html",
+    "subtest": "2024  ONE DOT LEADER may appear at line start if ja and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-in-loose.html",
+    "subtest": "2025  TWO DOT LEADER may appear at line start if ja and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-in-loose.html",
+    "subtest": "2026  HORIZONTAL ELLIPSIS may appear at line start if ja and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-in-loose.html",
+    "subtest": "22EF  MIDLINE HORIZONTAL ELLIPSIS may appear at line start if ja and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-in-loose.html",
+    "subtest": "FE19  PRESENTATION FORM FOR VERTICAL HORIZONTAL ELLIPSIS may appear at line start if ja and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-normal.html",
+    "subtest": "00B1  PLUS-MINUS SIGN may NOT appear at line start if ja and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-normal.html",
+    "subtest": "20AC  EURO SIGN may NOT appear at line start if ja and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-normal.html",
+    "subtest": "2116  NUMERO SIGN may NOT appear at line start if ja and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-normal.html",
+    "subtest": "FE69  SMALL DOLLAR SIGN may NOT appear at line start if ja and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-normal.html",
+    "subtest": "FF04  FULLWIDTH DOLLAR SIGN may NOT appear at line start if ja and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-normal.html",
+    "subtest": "FFE1  FULLWIDTH POUND SIGN may NOT appear at line start if ja and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-normal.html",
+    "subtest": "FFE5  FULLWIDTH YEN SIGN may NOT appear at line start if ja and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-normal.html",
+    "subtest": "FFE6  FULLWIDTH WON SIGN may NOT appear at line start if ja and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-strict.html",
+    "subtest": "00B1  PLUS-MINUS SIGN may NOT appear at line start if ja and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-strict.html",
+    "subtest": "20AC  EURO SIGN may NOT appear at line start if ja and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-strict.html",
+    "subtest": "2116  NUMERO SIGN may NOT appear at line start if ja and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-strict.html",
+    "subtest": "FE69  SMALL DOLLAR SIGN may NOT appear at line start if ja and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-strict.html",
+    "subtest": "FF04  FULLWIDTH DOLLAR SIGN may NOT appear at line start if ja and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-strict.html",
+    "subtest": "FFE1  FULLWIDTH POUND SIGN may NOT appear at line start if ja and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-strict.html",
+    "subtest": "FFE5  FULLWIDTH YEN SIGN may NOT appear at line start if ja and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/ja/css-text-line-break-ja-pr-strict.html",
+    "subtest": "FFE6  FULLWIDTH WON SIGN may NOT appear at line start if ja and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-in-loose.html",
+    "subtest": "2024  ONE DOT LEADER may appear at line start if zh and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-in-loose.html",
+    "subtest": "2025  TWO DOT LEADER may appear at line start if zh and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-in-loose.html",
+    "subtest": "2026  HORIZONTAL ELLIPSIS may appear at line start if zh and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-in-loose.html",
+    "subtest": "22EF  MIDLINE HORIZONTAL ELLIPSIS may appear at line start if zh and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-in-loose.html",
+    "subtest": "FE19  PRESENTATION FORM FOR VERTICAL HORIZONTAL ELLIPSIS may appear at line start if zh and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-normal.html",
+    "subtest": "00B1  PLUS-MINUS SIGN may NOT appear at line start if zh and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-normal.html",
+    "subtest": "20AC  EURO SIGN may NOT appear at line start if zh and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-normal.html",
+    "subtest": "2116  NUMERO SIGN may NOT appear at line start if zh and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-normal.html",
+    "subtest": "FE69  SMALL DOLLAR SIGN may NOT appear at line start if zh and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-normal.html",
+    "subtest": "FF04  FULLWIDTH DOLLAR SIGN may NOT appear at line start if zh and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-normal.html",
+    "subtest": "FFE1  FULLWIDTH POUND SIGN may NOT appear at line start if zh and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-normal.html",
+    "subtest": "FFE5  FULLWIDTH YEN SIGN may NOT appear at line start if zh and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-normal.html",
+    "subtest": "FFE6  FULLWIDTH WON SIGN may NOT appear at line start if zh and normal",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-strict.html",
+    "subtest": "00B1  PLUS-MINUS SIGN may NOT appear at line start if zh and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-strict.html",
+    "subtest": "20AC  EURO SIGN may NOT appear at line start if zh and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-strict.html",
+    "subtest": "2116  NUMERO SIGN may NOT appear at line start if zh and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-strict.html",
+    "subtest": "FE69  SMALL DOLLAR SIGN may NOT appear at line start if zh and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-strict.html",
+    "subtest": "FF04  FULLWIDTH DOLLAR SIGN may NOT appear at line start if zh and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-strict.html",
+    "subtest": "FFE1  FULLWIDTH POUND SIGN may NOT appear at line start if zh and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-strict.html",
+    "subtest": "FFE5  FULLWIDTH YEN SIGN may NOT appear at line start if zh and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/zh/css-text-line-break-zh-pr-strict.html",
+    "subtest": "FFE6  FULLWIDTH WON SIGN may NOT appear at line start if zh and strict",
+    "reason": "A line can end between an ideograph and a prefix, since LB23a only keeps a prefix with the ideograph after it (https://www.unicode.org/reports/tr14/#LB23a). The test expects no break before the prefix."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "3041  HIRAGANA LETTER SMALL A may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "3043  HIRAGANA LETTER SMALL I may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "3045  HIRAGANA LETTER SMALL U may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "3047  HIRAGANA LETTER SMALL E may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "3049  HIRAGANA LETTER SMALL O may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "3063  HIRAGANA LETTER SMALL TU may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "3083  HIRAGANA LETTER SMALL YA may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "3085  HIRAGANA LETTER SMALL YU may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "3087  HIRAGANA LETTER SMALL YO may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "308E  HIRAGANA LETTER SMALL WA may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "3095  HIRAGANA LETTER SMALL KA may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "3096  HIRAGANA LETTER SMALL KE may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "30A1  KATAKANA LETTER SMALL A may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "30A3  KATAKANA LETTER SMALL I may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "30A5  KATAKANA LETTER SMALL U may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "30A7  KATAKANA LETTER SMALL E may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "30A9  KATAKANA LETTER SMALL O may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "30C3  KATAKANA LETTER SMALL TU may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "30E3  KATAKANA LETTER SMALL YA may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "30E5  KATAKANA LETTER SMALL YU may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "30E7  KATAKANA LETTER SMALL YO may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "30EE  KATAKANA LETTER SMALL WA may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "30F5  KATAKANA LETTER SMALL KA may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "30F6  KATAKANA LETTER SMALL KE may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "30FC  KATAKANA-HIRAGANA PROLONGED SOUND MARK may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31F0  KATAKANA LETTER SMALL KU may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31F1  KATAKANA LETTER SMALL SI may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31F2  KATAKANA LETTER SMALL SU may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31F3  KATAKANA LETTER SMALL TO may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31F4  KATAKANA LETTER SMALL NU may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31F5  KATAKANA LETTER SMALL HA may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31F6  KATAKANA LETTER SMALL HI may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31F7  KATAKANA LETTER SMALL HU may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31F8  KATAKANA LETTER SMALL HE may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31F9  KATAKANA LETTER SMALL HO may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31FA  KATAKANA LETTER SMALL MU may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31FB  KATAKANA LETTER SMALL RA may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31FC  KATAKANA LETTER SMALL RI may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31FD  KATAKANA LETTER SMALL RU may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31FE  KATAKANA LETTER SMALL RE may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "31FF  KATAKANA LETTER SMALL RO may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "FF67  HALFWIDTH KATAKANA LETTER SMALL A may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "FF68  HALFWIDTH KATAKANA LETTER SMALL I may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "FF69  HALFWIDTH KATAKANA LETTER SMALL U may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "FF6A  HALFWIDTH KATAKANA LETTER SMALL E may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "FF6B  HALFWIDTH KATAKANA LETTER SMALL O may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "FF6C  HALFWIDTH KATAKANA LETTER SMALL YA may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "FF6D  HALFWIDTH KATAKANA LETTER SMALL YU may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "FF6E  HALFWIDTH KATAKANA LETTER SMALL YO may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "FF6F  HALFWIDTH KATAKANA LETTER SMALL TU may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-cj-normal.html",
+    "subtest": "FF70  HALFWIDTH KATAKANA-HIRAGANA PROLONGED SOUND MARK may appear at line start if de and normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-in-loose.html",
+    "subtest": "2024  ONE DOT LEADER may appear at line start if de and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-in-loose.html",
+    "subtest": "2025  TWO DOT LEADER may appear at line start if de and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-in-loose.html",
+    "subtest": "2026  HORIZONTAL ELLIPSIS may appear at line start if de and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-in-loose.html",
+    "subtest": "22EF  MIDLINE HORIZONTAL ELLIPSIS may appear at line start if de and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/other-lang/css-text-line-break-de-in-loose.html",
+    "subtest": "FE19  PRESENTATION FORM FOR VERTICAL HORIZONTAL ELLIPSIS may appear at line start if de and loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "3041  HIRAGANA LETTER SMALL A may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "3043  HIRAGANA LETTER SMALL I may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "3045  HIRAGANA LETTER SMALL U may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "3047  HIRAGANA LETTER SMALL E may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "3049  HIRAGANA LETTER SMALL O may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "3063  HIRAGANA LETTER SMALL TU may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "3083  HIRAGANA LETTER SMALL YA may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "3085  HIRAGANA LETTER SMALL YU may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "3087  HIRAGANA LETTER SMALL YO may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "308E  HIRAGANA LETTER SMALL WA may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "3095  HIRAGANA LETTER SMALL KA may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "3096  HIRAGANA LETTER SMALL KE may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "30A1  KATAKANA LETTER SMALL A may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "30A3  KATAKANA LETTER SMALL I may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "30A5  KATAKANA LETTER SMALL U may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "30A7  KATAKANA LETTER SMALL E may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "30A9  KATAKANA LETTER SMALL O may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "30C3  KATAKANA LETTER SMALL TU may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "30E3  KATAKANA LETTER SMALL YA may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "30E5  KATAKANA LETTER SMALL YU may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "30E7  KATAKANA LETTER SMALL YO may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "30EE  KATAKANA LETTER SMALL WA may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "30F5  KATAKANA LETTER SMALL KA may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "30F6  KATAKANA LETTER SMALL KE may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "30FC  KATAKANA-HIRAGANA PROLONGED SOUND MARK may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31F0  KATAKANA LETTER SMALL KU may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31F1  KATAKANA LETTER SMALL SI may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31F2  KATAKANA LETTER SMALL SU may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31F3  KATAKANA LETTER SMALL TO may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31F4  KATAKANA LETTER SMALL NU may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31F5  KATAKANA LETTER SMALL HA may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31F6  KATAKANA LETTER SMALL HI may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31F7  KATAKANA LETTER SMALL HU may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31F8  KATAKANA LETTER SMALL HE may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31F9  KATAKANA LETTER SMALL HO may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31FA  KATAKANA LETTER SMALL MU may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31FB  KATAKANA LETTER SMALL RA may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31FC  KATAKANA LETTER SMALL RI may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31FD  KATAKANA LETTER SMALL RU may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31FE  KATAKANA LETTER SMALL RE may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "31FF  KATAKANA LETTER SMALL RO may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "FF67  HALFWIDTH KATAKANA LETTER SMALL A may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "FF68  HALFWIDTH KATAKANA LETTER SMALL I may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "FF69  HALFWIDTH KATAKANA LETTER SMALL U may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "FF6A  HALFWIDTH KATAKANA LETTER SMALL E may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "FF6B  HALFWIDTH KATAKANA LETTER SMALL O may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "FF6C  HALFWIDTH KATAKANA LETTER SMALL YA may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "FF6D  HALFWIDTH KATAKANA LETTER SMALL YU may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "FF6E  HALFWIDTH KATAKANA LETTER SMALL YO may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "FF6F  HALFWIDTH KATAKANA LETTER SMALL TU may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-cj-normal.html",
+    "subtest": "FF70  HALFWIDTH KATAKANA-HIRAGANA PROLONGED SOUND MARK may appear at line start if normal",
+    "reason": "Breaks before characters of the class CJ are forbidden for normal line breaking and allowed for loose (https://drafts.csswg.org/css-text-4/#line-break-property). The test still expects them for normal."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-in-loose.html",
+    "subtest": "2024  ONE DOT LEADER may appear at line start if loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-in-loose.html",
+    "subtest": "2025  TWO DOT LEADER may appear at line start if loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-in-loose.html",
+    "subtest": "2026  HORIZONTAL ELLIPSIS may appear at line start if loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-in-loose.html",
+    "subtest": "22EF  MIDLINE HORIZONTAL ELLIPSIS may appear at line start if loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/i18n/unknown-lang/css-text-line-break-in-loose.html",
+    "subtest": "FE19  PRESENTATION FORM FOR VERTICAL HORIZONTAL ELLIPSIS may appear at line start if loose",
+    "reason": "Loose line breaking allows breaks between inseparable characters (https://drafts.csswg.org/css-text-4/#line-break-property). The test expects one before the first of them."
+  },
+  {
+    "test": "css/css-text/parsing/text-spacing-trim-invalid.html",
+    "subtest": "e.style['text-spacing-trim'] = \"allow-end\" should not set the property value",
+    "reason": "The value can be a keyword for the end alone or with one for the start, such as allow-end (https://drafts.csswg.org/css-text-4/#text-spacing-trim-property)."
+  },
+  {
+    "test": "css/css-text/parsing/text-spacing-trim-invalid.html",
+    "subtest": "e.style['text-spacing-trim'] = \"allow-end space-first\" should not set the property value",
+    "reason": "The value can be a keyword for the end alone or with one for the start, such as allow-end (https://drafts.csswg.org/css-text-4/#text-spacing-trim-property)."
+  },
+  {
+    "test": "css/css-text/parsing/text-spacing-trim-invalid.html",
+    "subtest": "e.style['text-spacing-trim'] = \"space-first allow-end\" should not set the property value",
+    "reason": "The value can be a keyword for the end alone or with one for the start, such as allow-end (https://drafts.csswg.org/css-text-4/#text-spacing-trim-property)."
+  },
+  {
+    "test": "css/CSS2/tables/column-visibility-004.xht",
+    "subtest": "looks like its reference: 30000 pixels differ, the first at 112,53",
+    "reason": "A cell that spans a collapsed column keeps showing its content from the start (https://drafts.csswg.org/css-tables-3/#visibility-collapse-cell-rendering). The test expects the end of it."
+  },
+  {
+    "test": "css/css-tables/visibility-collapse-colspan-003.html",
+    "subtest": "looks like its reference: 10555 pixels differ, the first at 77,10",
+    "reason": "The longer text of the spanning cell makes the columns wider before one collapses, so they are wider than in the reference (https://drafts.csswg.org/css-tables-3/#computing-column-measures)."
+  },
+  {
+    "test": "css/css-tables/visibility-collapse-rowspan-005.html",
+    "subtest": "looks like its reference: 112 pixels differ, the first at 204,157",
+    "reason": "The content is clipped to the border box of the cell (https://drafts.csswg.org/css-tables-3/#visibility-collapse-cell-rendering), which still shows the top of the second paragraph. The reference hides that paragraph."
   }
 ]

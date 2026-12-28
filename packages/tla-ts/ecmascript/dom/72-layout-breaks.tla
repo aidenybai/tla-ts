@@ -169,7 +169,10 @@ BreakRuns(g, items, v) ==
       cuts == IF isPlain THEN Absent ELSE BreakCuts(g, items, v)
       isStiff == BreakGives(v) = "none" /\ \A i \in DOMAIN items : IF items[i].k \in {"run", "open"} THEN BreakGives(items[i].box.v) = "none" ELSE TRUE
       joints == IF isStiff THEN <<>> ELSE BreakJoints(items, v)
-      Seamed(list, i) == IF isStiff \/ list = <<>> THEN list ELSE IF list[1].k = "text" THEN [list EXCEPT ![1].seam = BreakGives(joints[i])] ELSE list
+      \* Texts that are apart only for justification part where a character ends.
+      IsApart(list, k) == list[k].k = "text" /\ list[k - 1].k = "text" /\ list[k].from \in Range(BreakClusters(list[k].told, list[k - 1].from, LayoutMin(list[k].from + 2, list[k].to)))
+      Seamed(list, i) == IF isStiff THEN list ELSE [k \in DOMAIN list |-> IF k = 1 THEN IF list[1].k = "text" THEN [list[1] EXCEPT !.seam = BreakGives(joints[i])] ELSE list[1]
+                                                     ELSE IF IsApart(list, k) THEN [list[k] EXCEPT !.seam = BreakGives(list[k].v)] ELSE list[k]] \o <<>>
       Of(i) ==
         LET item == items[i]
             box == item.box

@@ -34,11 +34,13 @@ CssPlacedWith(name, parts, Of(_)) ==
   LET hasDepth == name = N("transform-origin") /\ Len(parts) = 3 IN
   IF Len(parts) = 1 /\ CssIsWordOf(parts[1], {N("auto"), N("normal")}) THEN parts ELSE IF hasDepth THEN Of(SubSeq(parts, 1, 2)) \o <<parts[3]>> ELSE Of(parts)
 
+\* Whether a gradient's first layer begins with more than a color stop.
+CssLeads(first) == first.t \in {"number", "math"} \/ CssIsWordOf(first, {N("to"), N("at"), N("in"), N("from"), N("circle"), N("ellipse"), N("closest-side"), N("closest-corner"), N("farthest-side"), N("farthest-corner")})
 \* A gradient's arguments (CSS Images 4 §3), where a shape, a size, a center and a way to mix that are the defaults are left out.
 CssGradientArgs(name, args) ==
   LET layers == CssPartLayers(args)
       first == layers[1][1]
-      hasLead == first.t \in {"number", "math"} \/ CssIsWordOf(first, {N("to"), N("at"), N("in"), N("from"), N("circle"), N("ellipse"), N("closest-side"), N("closest-corner"), N("farthest-side"), N("farthest-corner")})
+      hasLead == CssLeads(first)
       lead == IF hasLead THEN layers[1] ELSE <<>>
       stops == IF hasLead THEN SubSeq(args, Len(lead) + 2, Len(args)) ELSE args
       IsModern(part) == \/ part.t = "color" /\ (IF part.t = "color" THEN part.color.space # N("rgb") ELSE FALSE)
@@ -180,7 +182,7 @@ CssIsBadFunction(property, part) ==
        [] name = N("circle") -> Len(before) > 1
        [] name \in CssRadialGradients ->
             LET isEllipse == \E i \in DOMAIN lead : lead[i] = CssWord(N("ellipse")) IN
-            (isCircle /\ Len(before) > 1) \/ (isEllipse /\ Len(before) = 1 /\ before[1].t # "word") \/ (~isEllipse /\ Len(before) = 1 /\ (IF before[1].t = "number" THEN before[1].unit = <<37>> ELSE FALSE))
+            CssLeads(args[1]) /\ ((isCircle /\ Len(before) > 1) \/ (isEllipse /\ Len(before) = 1 /\ before[1].t # "word") \/ (~isEllipse /\ Len(before) = 1 /\ (IF before[1].t = "number" THEN before[1].unit = <<37>> ELSE FALSE)))
        [] name = N("polygon") -> \E i \in rounds : NumLess(args[i + 1].n, PosZero)
        \* A path that starts anew at its end shows whether all of it was read.
        [] name = N("path") -> property # <<100>> /\ (texts = <<>> \/ (IF texts = <<>> THEN FALSE ELSE LET read == PathParse(texts[1].v) IN read = <<>> \/ Len(PathParse(texts[1].v \o N(" M0 0"))) = Len(read)))

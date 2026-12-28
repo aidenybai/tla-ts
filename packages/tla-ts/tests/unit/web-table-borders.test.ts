@@ -30,4 +30,18 @@ describe.each([true, false])("collapsed borders, native: %s", (isNative) => {
     );
     expect(winners).toEqual(["2", "3", "3", "4", "0", "1", "0", "TRUE"]);
   });
+
+  it("takes tracks that aren't visible away with their gaps", async () => {
+    const places = await print(
+      [
+        "[i \\in 1..4 |-> TableBefore(<<10, 20, 30>>, {2}, i, 3)] \\o <<>>",
+        "TableAcross(<<10, 20, 30>>, {}, 1, 3, 3)",
+        "TableAcross(<<10, 20, 30>>, {2}, 1, 3, 3)",
+        "TableAcross(<<10, 20, 30>>, {2, 3}, 1, 3, 3)",
+        "TableAcross(<<10, 20, 30>>, {2}, 2, 1, 3)",
+      ],
+      isNative,
+    );
+    expect(places).toEqual(["<<3, 16, 16, 49>>", "66", "43", "10", "0"]);
+  });
 });
