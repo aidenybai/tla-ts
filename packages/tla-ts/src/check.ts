@@ -1,6 +1,6 @@
 import type { Expression, Module } from "./ast";
 import { flushPendingFragmentCaches } from "./typescript/spec/module-unit";
-import { createClockCover, hideClockBounds } from "./clock-cover";
+import { createClockCover, hasNewTime, hideClockBounds } from "./clock-cover";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
@@ -262,6 +262,8 @@ export interface CheckOptions {
   learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec | Promise<LearnedSpec>;
   /** The host's answer, as TLA+, to a key of HostLearn that the spec's tables leave out. */
   answerHost?: (key: Value) => string | undefined;
+  /** The view that hides only the order in which node:zlib's work finished, where the compiler added one. */
+  orderView?: string;
 }
 
 export interface LearnedSpec {
@@ -272,6 +274,7 @@ export interface LearnedSpec {
   getWorkerProgram?: () => WorkerProgram;
   learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec | Promise<LearnedSpec>;
   answerHost?: (key: Value) => string | undefined;
+  orderView?: string;
 }
 
 export interface TraceSpecOptions {
@@ -358,6 +361,7 @@ export type CheckProgress =
   | { kind: "liveness-skipped"; statistics: SearchStatistics }
   | { kind: "sequential-fallback"; string: string }
   | { kind: "one-worker" }
+  | { kind: "states-kept"; name: string }
   | EndlessCounter
   | EvaluationWarning
   | ViolationProgress
@@ -637,6 +641,21 @@ interface TypedStep {
   successor: Successor;
   action: SpecAction | undefined;
 }
+
+const hasGivenView = (options: CheckOptions, config: ModelConfig, search: Search) =>
+  search.isViewed && (options.orderView === undefined || config.view !== options.orderView);
+
+const getStateKeeper = (options: CheckOptions, config: ModelConfig, search: Search) => {
+  if (options.coverage !== undefined) return "-coverage";
+  if (options.isContinued === true) return "-continue";
+  if (config.checkDeadlock) return "-checkDeadlock";
+  if (config.properties.length > 0) return `the property ${config.properties[0]}`;
+  if (config.actionConstraints.length > 0) return `the constraint ${config.actionConstraints[0]}`;
+  if (search.isSymmetric || hasGivenView(options, config, search))
+    return "TLA.view or TLA.symmetric";
+  if (options.dump !== undefined) return "-dump";
+  return options.stateGraph === undefined ? undefined : "the invariant Linearizable";
+};
 
 const searchStates = (
   options: CheckOptions & CliSettings,
@@ -1345,17 +1364,11 @@ const searchStates = (
   const depths: number[] = [];
   let hasExcludedState = false;
   const seenStates = createStateTable(fingerprintStates);
+  const stateKeeper = getStateKeeper(options, config, search);
+  let unnotedKeeper = options.natives === undefined ? undefined : stateKeeper;
   // Deviation from TLC: TLC keeps a state whose times a stored state allows too, so the states of a throttle never end.
   let clockCover =
-    options.natives !== undefined &&
-    options.isContinued !== true &&
-    config.properties.length === 0 &&
-    config.actionConstraints.length === 0 &&
-    !config.checkDeadlock &&
-    !search.isSymmetric &&
-    !search.isViewed &&
-    stateWriter === undefined &&
-    coverage === undefined
+    options.natives !== undefined && stateKeeper === undefined
       ? createClockCover(states)
       : undefined;
   const exploredStates: Value[][] = [];
@@ -1649,6 +1662,10 @@ const searchStates = (
     const depth = parent === -1 ? 1 : depths[parent] + 1;
     kept.count += state.length + 1;
     clockCover?.add(state, states.length);
+    if (unnotedKeeper !== undefined && parent !== -1 && hasNewTime(state, states[parent])) {
+      options.onProgress?.({ kind: "states-kept", name: unnotedKeeper });
+      unnotedKeeper = undefined;
+    }
     states.push(state);
     fingerprintStates.push(
       fingerprintState === state ? state : canonicalizeState(fingerprintState),
@@ -3113,7 +3130,7 @@ const searchStates = (
     !liveness &&
     !search.isConstrained &&
     !search.isSymmetric &&
-    !search.isViewed &&
+    !hasGivenView(options, config, search) &&
     !hasPostconditions &&
     !options.isContinued &&
     config.properties.length === 0 &&
