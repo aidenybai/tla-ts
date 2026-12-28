@@ -455,6 +455,41 @@ export const add = TLA.contract(
     expect(result.status).toBe(75);
   });
 
+  it.each([
+    ["a static field", "class Held {\n  static total = 0;\n}", "Held.total = 1;", 3],
+    [
+      "an attribute of a property",
+      "const held = { total: 0 };",
+      'Object.defineProperty(held, "total", { enumerable: false });',
+      3,
+    ],
+    ["the lock of an object", "const held = { total: 0 };", "Object.freeze(held);", 255],
+  ])("sees a write to %s that TLA.modifies leaves out", async (_title, held, write, status) => {
+    const results = await runBoth({
+      "main.ts": `${held}
+export const change = () => {
+  ${write}
+};
+TLA.contract(change, ({ exit }) => exit.ok && TLA.modifies(() => []));
+`,
+    });
+    expect(results.checked.output).toContain("Error: Invariant changeContract is violated");
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(status);
+  });
+
+  it("doesn't prove that a function keeps an argument that it freezes", async () => {
+    const results = await runBoth({
+      "main.ts": `export const lock = (held: { total: 0 | 1 }) => {
+  Object.freeze(held);
+};
+TLA.contract(lock, ({ exit }) => exit.ok && TLA.modifies(() => []));
+`,
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
+  });
+
   it("proves a law whose name the search for an example uses", async () => {
     const folder = writeFiles({
       "main.ts": `export const half = (value: number) => value * 2;
