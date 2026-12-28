@@ -182,6 +182,7 @@ export interface WorkerResult {
   strings: string[];
   marks: number[];
   flags: number;
+  events: string[] | undefined;
 }
 
 interface WorkerWithheld {
@@ -260,6 +261,7 @@ export interface SuccessorLaunch {
     first: number,
     leastWaiting: number,
     expandAhead: ExpandAhead,
+    reportedEvents: ReadonlySet<string>,
   ) => SuccessorWorkers;
   stop: () => void;
 }
@@ -311,7 +313,7 @@ const launchSuccessorWorkers = (
     void supervisor.terminate();
   };
   return {
-    start: (startup, seeds, states, levels, first, leastWaiting, expandAhead) => {
+    start: (startup, seeds, states, levels, first, leastWaiting, expandAhead, reportedEvents) => {
       const message: WorkerStartup = {
         ...startup,
         strings: getRankedStrings(),
@@ -330,6 +332,7 @@ const launchSuccessorWorkers = (
         first,
         leastWaiting,
         expandAhead,
+        reportedEvents,
       );
     },
     stop,
@@ -345,7 +348,7 @@ interface LaunchedWorkers {
   stop: () => void;
 }
 
-const startSuccessorWorkers = (
+export const startSuccessorWorkers = (
   launched: LaunchedWorkers,
   seeds: Seeds,
   states: readonly Value[][],
@@ -353,6 +356,7 @@ const startSuccessorWorkers = (
   first: number,
   leastWaiting: number,
   expandAhead: ExpandAhead,
+  reportedEvents: ReadonlySet<string>,
 ): SuccessorWorkers => {
   const control = launched.control;
   const window = launched.window;
@@ -495,7 +499,12 @@ const startSuccessorWorkers = (
           : result?.epoch === previousTable?.epoch
             ? previousTable
             : undefined;
-      if (result?.successors === undefined || result.flags !== getValueFlags() || !base) {
+      if (
+        result?.successors === undefined ||
+        result.flags !== getValueFlags() ||
+        !base ||
+        result.events?.some((event) => !reportedEvents.has(event)) === true
+      ) {
         return undefined;
       }
       const successors = result.successors;

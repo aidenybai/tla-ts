@@ -1,3 +1,4 @@
+import { isLocaleSupported } from "./locale-names";
 type Bag = Record<string, unknown>;
 type Plan = [option: string, values: readonly unknown[]][];
 export type AnswerGroup = "text" | "options";
@@ -5,12 +6,18 @@ export type AnswerGroup = "text" | "options";
 export interface RecordedIntl {
   /** The hashes of Node's answers, by service and locale, or the locale that has the same ones. */
   hashes: Record<string, string>;
+  /** The hashes of Node's answers to the options in BASIC_PLANS, by service and any other language. */
+  basicHashes: Record<string, string>;
   /** The locale that each service resolves a locale to, where it's another one. */
   resolved: Record<string, string>;
   /** The hash of each time zone's offsets and names. */
   zones: Record<string, string>;
   /** What Intl.supportedValuesOf gives. */
   values: Record<string, readonly string[]>;
+  /** What getWeekInfo gives each language alone and each region, as the first day and then the weekend's. */
+  weeks: Record<string, readonly number[]>;
+  /** The fraction digits of each currency that has other than two. */
+  currencyDigits: Record<string, number>;
 }
 
 export interface IntlAgreement {
@@ -18,9 +25,14 @@ export interface IntlAgreement {
   locale: string;
   isKnown: (service: string, locales: readonly string[], bag: Bag, group: AnswerGroup) => boolean;
   getSupportedValues: (key: string) => readonly string[] | undefined;
+  /** What Node's getWeekInfo gives a locale's tag. */
+  getWeekInfo: (tag: string) => { firstDay: number; weekend: readonly number[] } | undefined;
+  /** The fraction digits that Node gives a currency's code. */
+  getCurrencyDigits: (code: string) => number;
 }
 
 const HASH_LENGTH = 4;
+const DEFAULT_CURRENCY_DIGITS = 2;
 const GROUPS: readonly AnswerGroup[] = ["text", "options"];
 const DIGITS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const NONE = undefined;
@@ -35,6 +47,15 @@ const CURRENCIES =
   );
 const UNITS =
   "acre bit byte celsius centimeter day degree fahrenheit fluid-ounce foot gallon gigabit gigabyte gram hectare hour inch kilobit kilobyte kilogram kilometer liter megabit megabyte meter microsecond mile mile-scandinavian milliliter millimeter millisecond minute month nanosecond ounce percent petabyte pound second stone terabit terabyte week yard year kilometer-per-hour mile-per-hour meter-per-second liter-per-kilometer mile-per-gallon".split(
+    " ",
+  );
+
+const CALENDARS =
+  "buddhist chinese coptic dangi ethioaa ethiopic gregory hebrew indian islamic-civil islamic-tbla islamic-umalqura iso8601 japanese persian roc".split(
+    " ",
+  );
+const NUMBERING_SYSTEMS =
+  "latn arab arabext beng deva fullwide gujr guru hanidec khmr knda laoo mlym mymr orya tamldec telu thai tibt".split(
     " ",
   );
 
@@ -69,6 +90,53 @@ const PLANS: Record<string, readonly Plan[]> = {
       ["second", NUMERIC],
       ["hour12", HOUR_12],
     ],
+    [
+      ["hourCycle", ["h11", "h12", "h23", "h24"]],
+      ["year", [NONE, "numeric"]],
+      ["month", [NONE, "numeric"]],
+      ["day", [NONE, "numeric"]],
+      ["hour", [NONE, "numeric"]],
+      ["minute", [NONE, "numeric"]],
+      ["second", [NONE, "numeric"]],
+    ],
+    [
+      ["fractionalSecondDigits", [1, 2, 3]],
+      ["hour", [NONE, "numeric"]],
+      ["minute", [NONE, "numeric"]],
+      ["second", [NONE, "numeric"]],
+    ],
+    [
+      ["dayPeriod", ["long", "short", "narrow"]],
+      ["hour", [NONE, "numeric"]],
+      ["minute", [NONE, "numeric"]],
+    ],
+    [
+      ["era", ["long", "short", "narrow"]],
+      ["year", [NONE, "numeric"]],
+      ["month", [NONE, "numeric", "long"]],
+      ["day", [NONE, "numeric"]],
+    ],
+    [
+      ["timeZoneName", ["short"]],
+      ["year", ["numeric"]],
+      ["month", ["numeric"]],
+      ["day", ["numeric"]],
+      ["hour", ["numeric"]],
+      ["minute", ["numeric"]],
+      ["second", ["numeric"]],
+      ["hour12", HOUR_12],
+    ],
+    [
+      ["calendar", CALENDARS],
+      ["year", [NONE, "numeric"]],
+      ["month", [NONE, "numeric", "long"]],
+      ["day", [NONE, "numeric"]],
+    ],
+    [
+      ["calendar", CALENDARS],
+      ["dateStyle", ["full", "long", "medium", "short"]],
+    ],
+    [["numberingSystem", NUMBERING_SYSTEMS]],
   ],
   NumberFormat: [
     [
@@ -91,6 +159,10 @@ const PLANS: Record<string, readonly Plan[]> = {
     ],
     [["minimumIntegerDigits", [1, 2, 3, 4]]],
     [
+      ["style", [NONE, "percent"]],
+      ["notation", ["scientific", "engineering"]],
+    ],
+    [
       ["style", ["currency"]],
       ["currency", CURRENCIES],
       ["currencyDisplay", [NONE, "narrowSymbol", "code", "name"]],
@@ -108,6 +180,10 @@ const PLANS: Record<string, readonly Plan[]> = {
       ["unit", UNITS],
       ["unitDisplay", LENGTHS],
     ],
+    [
+      ["numberingSystem", NUMBERING_SYSTEMS],
+      ["style", [NONE, "percent"]],
+    ],
   ],
   PluralRules: [[["type", [NONE, "cardinal", "ordinal"]]]],
   ListFormat: [
@@ -121,6 +197,7 @@ const PLANS: Record<string, readonly Plan[]> = {
       ["numeric", [NONE, "always", "auto"]],
       ["style", LENGTHS],
     ],
+    [["numberingSystem", NUMBERING_SYSTEMS]],
   ],
   DisplayNames: [
     [
@@ -136,8 +213,18 @@ const PLANS: Record<string, readonly Plan[]> = {
       ["sensitivity", [NONE, "base", "accent", "case", "variant"]],
       ["usage", [NONE, "sort", "search"]],
     ],
+    [
+      ["caseFirst", ["upper", "lower", "false"]],
+      ["numeric", [NONE, true, false]],
+    ],
   ],
   Segmenter: [[["granularity", [NONE, "grapheme", "word", "sentence"]]]],
+};
+
+const BASIC_PLANS: Record<string, readonly Plan[]> = {
+  NumberFormat: [[["style", [NONE, "percent"]]]],
+  PluralRules: PLANS.PluralRules,
+  DurationFormat: PLANS.DurationFormat,
 };
 
 const TIMES = [0, 951_782_400_000, 1_612_346_400_000, 1_757_249_109_987];
@@ -253,7 +340,7 @@ const getGroupHash = (service: string, locale: string, bag: Bag, group: AnswerGr
   );
 };
 
-const getResolvedLocale = (service: string, locale: string) => {
+const getResolvedLocale = (service: string, locale: string | readonly string[]) => {
   const Constructor: unknown = Reflect.get(Intl, service);
   if (typeof Constructor !== "function") return undefined;
   const bag = service === "DisplayNames" ? { type: "region" } : {};
@@ -294,21 +381,69 @@ const getZoneHash = (zone: string) => {
   }
 };
 
+const recordCurrencyDigits = () => {
+  const letters = Array.from({ length: 26 }, (_letter, index) => DIGITS[index]);
+  const codes = letters.flatMap((first) =>
+    letters.flatMap((second) => letters.map((third) => first + second + third)),
+  );
+  return Object.fromEntries(
+    codes.flatMap((currency) => {
+      const format = new Intl.NumberFormat("en", { style: "currency", currency });
+      const digits = format.resolvedOptions().maximumFractionDigits ?? DEFAULT_CURRENCY_DIGITS;
+      return digits === DEFAULT_CURRENCY_DIGITS ? [] : [[currency, digits]];
+    }),
+  );
+};
+
+const recordWeeks = (languages: readonly string[]) => {
+  const letters = Array.from({ length: 26 }, (_letter, index) => DIGITS[index]);
+  const regions = letters.flatMap((first) => letters.map((second) => first + second));
+  const getWeek = (tag: string) => {
+    const week = Object(call(new Intl.Locale(tag), "getWeekInfo"));
+    return [week.firstDay, ...week.weekend];
+  };
+  return Object.fromEntries([
+    ...languages.map((language) => [language, getWeek(language)]),
+    ...["001", "150", "419", ...regions]
+      .filter((region) => new Intl.Locale(`en-${region}`).region === region)
+      .map((region) => [region, getWeek(`en-${region}`)]),
+  ]);
+};
+
+const getPlanHashes = (service: string, locale: string, plans: readonly Plan[]) => {
+  let made = "";
+  for (const plan of plans) {
+    const size = getSize(plan);
+    for (let index = 0; index < size; index++) {
+      const bag = getPlanBag(plan, index);
+      for (const group of GROUPS) made += getGroupHash(service, locale, bag, group);
+    }
+  }
+  return made;
+};
+
 /** The answers of the Node that runs it. */
-export const recordIntl = (locales: readonly string[]): RecordedIntl => {
+export const recordIntl = (
+  locales: readonly string[],
+  languages: readonly string[],
+): RecordedIntl => {
   const hashes: Record<string, string> = {};
+  const basicHashes: Record<string, string> = {};
+  for (const service of Object.keys(BASIC_PLANS)) {
+    for (const language of languages) {
+      if (locales.includes(language) || getResolvedLocale(service, language) !== language) continue;
+      basicHashes[`${service} ${language}`] = getPlanHashes(
+        service,
+        language,
+        BASIC_PLANS[service],
+      );
+    }
+  }
   const resolved: Record<string, string> = {};
   for (const service of Object.keys(PLANS)) {
     const owners = new Map<string, string>();
     for (const locale of locales) {
-      let made = "";
-      for (const plan of PLANS[service]) {
-        const size = getSize(plan);
-        for (let index = 0; index < size; index++) {
-          const bag = getPlanBag(plan, index);
-          for (const group of GROUPS) made += getGroupHash(service, locale, bag, group);
-        }
-      }
+      const made = getPlanHashes(service, locale, PLANS[service]);
       const owner = owners.get(made);
       hashes[`${service} ${locale}`] = owner ?? made;
       if (owner === undefined) owners.set(made, locale);
@@ -321,7 +456,15 @@ export const recordIntl = (locales: readonly string[]): RecordedIntl => {
     values[key] = Intl.supportedValuesOf(key);
   }
   const zones = Object.fromEntries(values.timeZone.map((zone) => [zone, getZoneHash(zone)]));
-  return { hashes, resolved, zones, values };
+  return {
+    hashes,
+    basicHashes,
+    resolved,
+    zones,
+    values,
+    weeks: recordWeeks(languages),
+    currencyDigits: recordCurrencyDigits(),
+  };
 };
 
 const DEFAULTS: Record<string, Bag> = {
@@ -335,6 +478,7 @@ const DEFAULTS: Record<string, Bag> = {
   },
   DateTimeFormat: { localeMatcher: "best fit", formatMatcher: "best fit" },
   Collator: { localeMatcher: "best fit" },
+  PluralRules: { localeMatcher: "best fit", notation: "standard" },
 };
 
 const getZonelessBag = (service: string, bag: Bag) => {
@@ -347,10 +491,10 @@ const getZonelessBag = (service: string, bag: Bag) => {
   );
 };
 
-const getPosition = (service: string, bag: Bag) => {
+const getPosition = (plans: readonly Plan[], bag: Bag) => {
   const count = Object.keys(bag).length;
   let start = 0;
-  for (const plan of PLANS[service]) {
+  for (const plan of plans) {
     let index = 0;
     let scale = 1;
     let known = 0;
@@ -370,6 +514,46 @@ const getPosition = (service: string, bag: Bag) => {
   return undefined;
 };
 
+const DIGIT_OPTIONS = new Set([
+  "minimumIntegerDigits",
+  "minimumFractionDigits",
+  "maximumFractionDigits",
+  "minimumSignificantDigits",
+  "maximumSignificantDigits",
+  "roundingIncrement",
+  "roundingMode",
+  "roundingPriority",
+  "signDisplay",
+  "trailingZeroDisplay",
+  "useGrouping",
+]);
+
+const getDigitlessBag = (service: string, bag: Bag) => {
+  // V8 gives another roundingPriority than its own option where it strips zeros.
+  if (service !== "NumberFormat" && service !== "PluralRules") return undefined;
+  if (bag.trailingZeroDisplay === "stripIfInteger") return undefined;
+  const kept = Object.entries(bag).filter(
+    (entry) =>
+      !DIGIT_OPTIONS.has(entry[0]) || (entry[0] === "useGrouping" && bag.notation === "compact"),
+  );
+  return kept.length === Object.keys(bag).length ? undefined : Object.fromEntries(kept);
+};
+
+const UNICODE_OPTIONS: Record<string, Record<string, string>> = {
+  NumberFormat: { nu: "numberingSystem" },
+  RelativeTimeFormat: { nu: "numberingSystem" },
+  DateTimeFormat: { ca: "calendar", hc: "hourCycle", nu: "numberingSystem" },
+  Collator: { kf: "caseFirst", kn: "numeric" },
+};
+
+const getKeyword = (service: string, tag: string) => {
+  const parts = /^(.+?)-u-([a-z][a-z\d])(?:-(.+))?$/.exec(tag);
+  const option = parts === null ? undefined : UNICODE_OPTIONS[service]?.[parts[2]];
+  if (parts === null || option === undefined) return undefined;
+  const value = option === "numeric" ? parts[3] !== "false" : parts[3];
+  return { tag: parts[1], option, value };
+};
+
 const isNamingZone = (bag: Bag) =>
   bag.timeZoneName !== undefined || bag.timeStyle === "full" || bag.timeStyle === "long";
 
@@ -383,26 +567,52 @@ export const createIntlAgreement = (recorded: RecordedIntl, locale: string): Int
   return {
     locale,
     isKnown: (service, locales, bag, group) => {
-      if (locales.length > 1 || PLANS[service] === undefined) return false;
-      const tag = locales[0] ?? locale;
+      if (PLANS[service] === undefined) return false;
+      const matcher = String(bag.localeMatcher ?? "best fit");
+      const used = locales.find((name) => isLocaleSupported(service, name, matcher)) ?? locale;
+      const keyword = getKeyword(service, used);
+      if (keyword !== undefined && bag[keyword.option] !== undefined) return false;
+      const tag = keyword?.tag ?? used;
+      const isOnlyLocale = locales.length === 0 || (locales.length === 1 && locales[0] === used);
+      if (!isOnlyLocale && getResolvedLocale(service, locales) !== getResolvedLocale(service, used))
+        return false;
       const key = `${service} ${tag}`;
-      const own = recorded.hashes[key];
+      const basic = recorded.basicHashes[key];
+      const own = recorded.hashes[key] ?? basic;
       if (own === undefined) return false;
+      const plans = basic === undefined ? PLANS[service] : BASIC_PLANS[service];
       const hashes = recorded.hashes[`${service} ${own}`] ?? own;
       if (
         group === "options" &&
-        getResolvedLocale(service, tag) !== (recorded.resolved[key] ?? tag)
+        getResolvedLocale(service, used) !==
+          (keyword === undefined ? (recorded.resolved[key] ?? tag) : used)
       )
         return false;
       const timeZone = bag.timeZone;
       const options = getZonelessBag(service, bag);
+      if (keyword !== undefined) options[keyword.option] = keyword.value;
       if (timeZone !== undefined && !isZoneAgreed(timeZone, options, tag)) return false;
-      const position = getPosition(service, options);
-      if (position === undefined) return false;
-      const start = (position * GROUPS.length + GROUPS.indexOf(group)) * HASH_LENGTH;
-      const hash = getGroupHash(service, tag, options, group);
-      return hashes.slice(start, start + HASH_LENGTH) === hash;
+      const isAgreed = (agreed: Bag, answers: AnswerGroup) => {
+        const position = getPosition(plans, agreed);
+        if (position === undefined) return undefined;
+        const start = (position * GROUPS.length + GROUPS.indexOf(answers)) * HASH_LENGTH;
+        const hash = getGroupHash(service, tag, agreed, answers);
+        return hashes.slice(start, start + HASH_LENGTH) === hash;
+      };
+      const isOwnAgreed = isAgreed(options, group);
+      if (isOwnAgreed !== undefined) return isOwnAgreed;
+      const digitless = getDigitlessBag(service, options);
+      return (
+        digitless !== undefined && GROUPS.every((answers) => isAgreed(digitless, answers) === true)
+      );
     },
     getSupportedValues: (key) => recorded.values[key],
+    getWeekInfo: (tag) => {
+      const parts = /^([a-z]{2,3})(-[A-Z][a-z]{3})?(?:-([A-Z]{2}|\d{3}))?$/.exec(tag);
+      if (parts === null || (parts[2] !== undefined && parts[3] === undefined)) return undefined;
+      const week = recorded.weeks[parts[3] ?? parts[1]];
+      return week === undefined ? undefined : { firstDay: week[0], weekend: week.slice(1) };
+    },
+    getCurrencyDigits: (code) => recorded.currencyDigits[code] ?? DEFAULT_CURRENCY_DIGITS,
   };
 };

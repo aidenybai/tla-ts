@@ -4698,13 +4698,13 @@ export const isNewest = () => version === 0 || cached === "CwKAZmluYWwD";
       ).toEqual(["invariant-violation", 1, 1]);
     });
 
-    it("stops where a step reads the TextDecoder that it makes", async () => {
+    it("stops where a step reads the AbortController that it makes", async () => {
       const result = await checkModel(
-        getSource('new TextDecoder().encoding !== "wrong"'),
+        getSource('new AbortController().reason !== "wrong"'),
         "spec.mjs",
       );
       expect(result.status).not.toBe("invariant-violation");
-      expect(result.message).toContain("tla-ts can't run the host's TextDecoder");
+      expect(result.message).toContain("tla-ts can't run the host's AbortController");
     });
 
     it("numbers the state natively as ESCanonical does", async () => {

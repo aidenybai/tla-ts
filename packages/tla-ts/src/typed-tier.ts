@@ -12083,7 +12083,7 @@ const compileSpec = (
       hash[1] = b;
     },
     createFastEmit: ${isHashUsingArena ? "undefined" : `(_ctx/*: FastEmitContext*/) => {${buildFastEmitBody(false)} return _emit; }`},
-    createFastNext: ${isHashUsingArena ? "undefined" : `(_ctx/*: FastEmitContext*/) => {${buildFastEmitBody(isScalarEmit)} const emit = _emit; return (state/*: Plain[]*/) => { ${unpack(nextCode)} ${nextCode} }; }`},
+    createFastNext: ${isHashUsingArena ? "undefined" : `(_ctx/*: FastEmitContext*/) => {${buildFastEmitBody(isScalarEmit)} const emit = _emit; return (state/*: Plain[]*/) => { _hashes = _table.hashes; _mask = _table.mask; _mask2 = (_mask << 1) | 1; _capacity = _table.capacity; ${unpack(nextCode)} ${nextCode} }; }`},
     decode: (cursor/*: Cursor*/) => {
       d = cursor.data;
       i = cursor.position;

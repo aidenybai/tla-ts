@@ -564,6 +564,45 @@ describe("rule engine", () => {
     }
   });
 
+  it("finds every record whose field is its own position in a list", () => {
+    const source = `const r = []; for (let i = 0, a = state[0], q; i < a.length && ((q = a[i]), true); i++) { if (q[D[0][q[0]]] === i) r.push(q); } emit([r], false);`;
+    const record = {
+      kind: "array" as const,
+      item: MIXED,
+      fields: [{ kind: "word" as const }],
+    };
+    const program = compileRule(source, {
+      constants: { H: HELPERS, D: [Int32Array.of(1, 2)] },
+      states: ["state"],
+      shapes: [{ kind: "array", item: record, fields: [] }],
+      isStateEmitted: true,
+    });
+    const found: Plain[] = [];
+    const runner = createRuleRunner(
+      program,
+      new Int32Array(0),
+      () => {},
+      (next) => found.push(structuredClone(next)),
+    );
+    runner.references[0] = [
+      [0, 5],
+      [0, 1],
+      [1, 0, 2],
+      [1, 3, 0],
+      [0, 4],
+    ];
+    runner.run();
+    expect(found).toEqual([
+      [
+        [
+          [0, 1],
+          [1, 0, 2],
+          [0, 4],
+        ],
+      ],
+    ]);
+  });
+
   it.each([
     ["a constant", "", "7"],
     ["a variable", "for (let k = 6; k < 9; k++)", "k"],
