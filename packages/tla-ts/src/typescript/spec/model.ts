@@ -112,6 +112,7 @@ interface JsTlaModel extends JsTlaSpec {
   frame: string;
   exportTables: ReadonlyMap<string, number>;
   shownNames: ReadonlyMap<string, string>;
+  thrownPrefixes: ReadonlyMap<string, string>;
   isStateless: boolean;
   callNames: ReadonlyMap<string, string>;
   literalCalls: LiteralCalls;
@@ -271,13 +272,13 @@ IsReactError(r) ==
 IsMountable(thrown) == thrown = <<>> \/ IsReactError(thrown[1])
 \* The text of an engine's error, as Node prints it: the error's name, then its message.
 EngineText(r) == IF IsHostMessage(r) THEN CheckText(r) ELSE ThrownErrorName(r) \o ": " \o ThrownText(r)
-\* The text of what a check's call threw, or of the reason of a promise that it left rejected with no
-\* handler, as a violation or a note shows it.
 OutcomeText(r) ==
   (IF IsUnhandled(r) THEN "a promise is left rejected with no handler: " ELSE "")
   \o (IF IsEngineError(r) THEN EngineText(r) ELSE CheckText(r))
-\* The text of what the user's event a, <<state, kind, target, value>>, threw, or of the reason of a
-\* promise that it left rejected with no handler, as a violation shows it.
+\* OutcomeText for a note, which runs none of the program's code and reads no value of the host, as either could stop the check.
+RECURSIVE StoredMessage(_, _, _)
+StoredMessage(s, v, holder) == LET o == O(s, holder) d == OrdinaryGetOwnProperty(o, SV("message")) message == Get(s, v, SV("message")) IN CASE o.class = "proxy" -> IF IsObject(o.slots.target) /\ O(s, o.slots.target).slots = [hostName |-> N("DOMException")] THEN Val(message) ELSE Undefined [] d # Absent -> IF IsDataDescriptor(d) THEN d.value ELSE LET c == OrdinaryGetOwnProperty(O(s, Intrinsic(s, "GlobalObject")), SV("DOMException")) p == IF c # Absent /\ IsDataDescriptor(c) /\ IsObject(c.value) THEN OrdinaryGetOwnProperty(O(s, c.value), SV("prototype")) ELSE Absent IN IF p # Absent /\ IsDataDescriptor(p) /\ p.value = holder THEN Val(message) ELSE Undefined [] o.proto = Null -> Undefined [] OTHER -> StoredMessage(s, v, o.proto)
+NoteText(r) == LET v == r.c.value m == IF IsObject(v) THEN StoredMessage(r.s, v, v) ELSE v IN CASE "host" \in DOMAIN m -> IF IsObject(v) THEN "an object whose message is a value from the host" ELSE "a value from the host" [] IsObject(v) /\ ~IsString(m) -> "an object without a stored message" [] OTHER -> OutcomeText(r)
 EventText(a, r) ==
   LET name == a[2] \o " " \o a[3] \o (IF a[2] = "change" THEN " " \o ToString(a[4]) ELSE "")
       text == IF IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" THEN EngineText(r) ELSE CheckText(r)
@@ -2908,6 +2909,7 @@ const planModel = (
       (binding === "*default*" ? "default" : (binding ?? name))
     );
   };
+  const getThrownVerb = (name: string) => (today.awaited.has(name) ? "rejects" : "throws");
   const getLocation = (name: string) => {
     const declared = today.nodes.get(name);
     return declared === undefined
@@ -3463,7 +3465,7 @@ const planModel = (
           : "v";
       const returns = today.returns.get(name);
       const isAwaited = today.awaited.has(name);
-      const thrownVerb = isAwaited ? "rejects" : "throws";
+      const thrownVerb = getThrownVerb(name);
       const strayed =
         returns === undefined
           ? ""
@@ -4137,6 +4139,7 @@ const planModel = (
       "ModelCallBuiltin",
       "ModelIsCalledByCheck",
       "SetToSeq",
+      "NoteText",
       ...(typeChecks === undefined ? [] : ["ChangedOf"]),
       ...modelHeader,
       ...modelLoad,
@@ -4204,6 +4207,14 @@ const planModel = (
       );
       return hasWriterOfModuleVariable(moduleFile, program.getTypeChecker());
     };
+    const calledNames = [
+      ...actions.map((action) => action[0]),
+      ...config.invariants,
+      ...config.properties,
+      ...module.assumptions.flatMap((assumption) =>
+        assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
+      ),
+    ];
     const unshown = compiled.serviceFiles.flatMap((serviceFile) =>
       serviceFile.path.startsWith("/") &&
       serviceFile.path !== fileName &&
@@ -4294,17 +4305,20 @@ const planModel = (
       shownNames: new Map(
         [...config.invariants, ...config.properties].map((name) => [name, getShownName(name)]),
       ),
+      thrownPrefixes: new Map(
+        isStrict
+          ? []
+          : calledNames
+              .filter((name) => !today.components.has(name))
+              .map((name) => [
+                getBoundText(name),
+                `${getShownName(name)} ${getThrownVerb(name)} (not a violation): `,
+              ]),
+      ),
       isStateless,
       callNames: new Map([
         [MODULE_LOAD, fileName],
-        ...[
-          ...actions.map((action) => action[0]),
-          ...config.invariants,
-          ...config.properties,
-          ...module.assumptions.flatMap((assumption) =>
-            assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
-          ),
-        ].map((name): [string, string] => {
+        ...calledNames.map((name): [string, string] => {
           const location = getLocation(name);
           return [
             getBoundText(name),

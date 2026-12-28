@@ -43,6 +43,8 @@ export interface TlcArguments {
   isCheckpointRequested: boolean;
   mode: "model-check" | "simulate" | "generate";
   dfidDepth: number | undefined;
+  /** A file of states that real code recorded, which the check follows instead of searching. */
+  tracePath: string | undefined;
   traceDepth: number;
   traceCount: bigint | undefined;
   scheduler: "random" | "rl" | "rlaction";
@@ -232,6 +234,7 @@ const createDefaults = (): TlcArguments => ({
   isCheckpointRequested: false,
   mode: "model-check",
   dfidDepth: undefined,
+  tracePath: undefined,
   traceDepth: 100,
   traceCount: undefined,
   scheduler: "random",
@@ -507,6 +510,15 @@ const VALUE_FLAGS = new Map<string, ValueFlag>([
           parsed.calls = calls;
         },
       ),
+    },
+  ],
+  [
+    "--trace",
+    {
+      missing: "Error: expect a file name for --trace option.",
+      apply: (parsed, path) => {
+        parsed.tracePath = path;
+      },
     },
   ],
   [
@@ -853,6 +865,14 @@ const parseArguments = (
     }
     if (flag.startsWith("-")) return reject(`Error: unrecognized option: ${flag}`);
     parsed.specs.push(flag);
+  }
+  if (
+    parsed.tracePath !== undefined &&
+    (parsed.mode !== "model-check" || parsed.dfidDepth !== undefined || parsed.dump !== undefined)
+  ) {
+    return reject(
+      "Error: --trace follows one behavior, so it doesn't work with -simulate, -generate, -dfid or -dump.",
+    );
   }
   if (!parsed.isWarningEnabled && suppressedCodes.tlc.length + suppressedCodes.sany.length > 0) {
     return reject(

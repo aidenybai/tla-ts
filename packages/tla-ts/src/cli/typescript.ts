@@ -78,6 +78,7 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   frame?: string;
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
+  thrownPrefixes?: ReadonlyMap<string, string>;
   isStateless?: boolean;
   callNames?: ReadonlyMap<string, string>;
   literalCalls?: LiteralCalls;
@@ -1013,6 +1014,7 @@ const tryLoadCachedEntry = async (
     frame: image.frame,
     exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
     shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
+    thrownPrefixes: new Map(image.thrownPrefixes),
     isStateless: image.isStateless,
     callNames: image.callNames === undefined ? undefined : new Map(image.callNames),
     literalCalls: new Map(image.literalCalls),
@@ -1175,6 +1177,7 @@ const compileJsTlaEntry = async (
         frame: model.frame,
         exportTables: model.exportTables === undefined ? undefined : [...model.exportTables],
         shownNames: model.shownNames === undefined ? undefined : [...model.shownNames],
+        thrownPrefixes: [...model.thrownPrefixes],
         isStateless: model.isStateless,
         callNames: [...model.callNames],
         literalCalls: [...model.literalCalls],
@@ -1200,6 +1203,7 @@ const compileJsTlaEntry = async (
     frame: model.isScript ? undefined : model.frame,
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
+    thrownPrefixes: model.isScript ? undefined : model.thrownPrefixes,
     isStateless: !model.isScript && model.isStateless,
     callNames: model.isScript ? undefined : model.callNames,
     literalCalls: model.isScript ? undefined : model.literalCalls,
@@ -1474,6 +1478,7 @@ export const compileServiceDirectory = async (
     assuming: model.assuming,
     exportTables: model.exportTables,
     shownNames: model.shownNames,
+    thrownPrefixes: model.thrownPrefixes,
     isStateless: model.isStateless,
     callNames: model.callNames,
     literalCalls: model.literalCalls,

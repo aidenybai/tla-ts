@@ -21,6 +21,7 @@ import type {
   Violation,
 } from "../check";
 import type { DepthFirstOutput } from "../dfid";
+import { formatObserved } from "../observed-values";
 import { getTraceFailure } from "../check-failure";
 import { getTracePrintFailure, isTraceStateFailure, TlaEvaluationError } from "../errors";
 import { EXIT_STATUS, setExitCode } from "../exit-codes";
@@ -32,6 +33,7 @@ import {
   getOutDegreeSummary,
 } from "../tlc/summary";
 import type { TlcVersion } from "../tlc/version";
+import type { TraceMismatch } from "../trace-validation";
 import {
   createMessagePrinter,
   formatTlcDate,
@@ -503,6 +505,7 @@ const printViolation = (
     },
     // TLC returns TLC_ASSUMPTION_FALSE for a FALSE _PERIODIC without printing its message.
     "periodic-violation": undefined,
+    "trace-mismatch": undefined,
   }[status];
   const isProperty = status === "property-violation";
   const isLasso = loopStart !== undefined && !isProperty;
@@ -655,11 +658,26 @@ const printEndlessCounter = (printer: MessagePrinter, counter: EndlessCounter) =
   );
 };
 
+const printMismatch = (printer: MessagePrinter, mismatch: TraceMismatch) => {
+  const action = mismatch.action === undefined ? "" : ` (${mismatch.action})`;
+  const values = Object.entries(mismatch.state).map(
+    (entry) => `${entry[0]} = ${formatObserved(entry[1])}`,
+  );
+  printer.print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, mismatch.message);
+  printer.print(
+    MESSAGE_CODE.general,
+    MESSAGE_LEVEL.none,
+    `Step ${mismatch.step} of the trace${action}:\n${values.length === 0 ? "no variables" : values.join("\n")}\n`,
+  );
+  printTrace(printer, mismatch.trace, "error-trace", false);
+};
+
 export const printResult = (
   result: CheckResult,
   printer: MessagePrinter,
   timing: Timing,
   endlessCounter?: EndlessCounter,
+  traceLength?: number,
 ) => {
   const print = printer.print;
   if (endlessCounter !== undefined && result.status === "success")
@@ -677,6 +695,14 @@ export const printResult = (
     const additionalViolation = result.additionalViolation;
     if (additionalViolation) printViolation("property-violation", additionalViolation, printer);
     if (result.liveCallStack) printNestedExpressions(printer, result.liveCallStack);
+  } else if (result.mismatch) {
+    printMismatch(printer, result.mismatch);
+  } else if (traceLength !== undefined) {
+    print(
+      MESSAGE_CODE.success,
+      MESSAGE_LEVEL.none,
+      `The spec allows the trace: a behavior of the spec matches ${traceLength === 1 ? "its 1 step" : `all of its ${traceLength} steps`}.`,
+    );
   } else if (result.status === "success") {
     printLivenessEnd(printer, timing);
     printSuccess(
@@ -702,6 +728,7 @@ export const printResult = (
     MESSAGE_LEVEL.none,
     `${result.generatedStates} states generated, ${result.distinctStates} distinct states found, ${result.queuedStates} states left on queue.`,
   );
+  if (traceLength !== undefined) return;
   const is174 = printer.version === "1.7.4";
   const outDegrees = is174 ? (result.outDegrees ?? result.violationOutDegrees) : result.outDegrees;
   if (!is174 || outDegrees) {
@@ -742,6 +769,14 @@ export const printStartupBanner = (printer: MessagePrinter, args: SeededArgument
       MESSAGE_CODE.depthFirstModelChecking,
       MESSAGE_LEVEL.none,
       `Running depth-first search Model-Checking with fp ${args.fingerprintIndex} and seed ${args.seed} with ${workers}).`,
+    );
+    return;
+  }
+  if (args.tracePath !== undefined) {
+    printer.print(
+      MESSAGE_CODE.modelChecking,
+      MESSAGE_LEVEL.none,
+      `Checking the trace in ${args.tracePath}.`,
     );
     return;
   }

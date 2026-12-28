@@ -9,6 +9,7 @@ export const EXIT_STATUS = {
   safetyViolation: 12,
   livenessViolation: 13,
   assertViolation: 14,
+  traceMismatch: 15,
   specEvaluationFailure: 75,
   safetyEvaluationFailure: 76,
   livenessEvaluationFailure: 77,

@@ -47,6 +47,8 @@ export const URL_SOURCE_IDS = [
   "internal/url",
 ] as const;
 
+export const ENCODING_SOURCE_IDS = ["internal/encoding/util", "internal/encoding"] as const;
+
 // The files of Node's own library that a program's built-in modules run.
 const SOURCE_IDS = [
   "path",
@@ -67,6 +69,7 @@ const SOURCE_IDS = [
   ...STREAM_SOURCE_IDS,
   ...CRYPTO_SOURCE_IDS,
   ...URL_SOURCE_IDS,
+  ...ENCODING_SOURCE_IDS,
   "url",
   "internal/http/common",
   "internal/http/outgoing",

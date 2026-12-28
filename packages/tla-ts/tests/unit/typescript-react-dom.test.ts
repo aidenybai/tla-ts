@@ -152,4 +152,49 @@ export const Menu`,
       "tla-ts can't run the browser's EventTarget.dispatchEvent, which its DOM model leaves out",
     );
   });
+
+  const OBJECTS: ComponentStep[] = [
+    { kind: "mount", name: "Objects" },
+    ...["element", "text", "document", "window", "global", "event", "created", "style"].map(
+      (_subject, index): ComponentStep => ({ kind: "fire", event: `click button ${index + 1}` }),
+    ),
+  ];
+
+  it.each(["on", "off", "differential"])(
+    "reads the members of Object.prototype from the browser's objects as Chrome does, with the step engine %s",
+    (stepEngine) => {
+      const outcome = checkComponents("objects.tsx", OBJECTS, [], "production", stepEngine);
+      expect(outcome.node).toEqual([]);
+      expect(outcome.difference).toBeUndefined();
+      expect(outcome.stop).toBeUndefined();
+      expect(outcome.thrown).toEqual([]);
+      expect(outcome.verdict).toBe(PASSING);
+    },
+  );
+
+  it.each([
+    ["element", "Symbol.toStringTag"],
+    ["text", "Symbol.toStringTag"],
+    ["document", "Symbol.toStringTag"],
+    ["window", "window.toString"],
+    ["global", "window.toString"],
+    ["created", "Symbol.toStringTag"],
+  ])("stops where a program turns the browser's %s into a string, at %s", (name, member) => {
+    const outcome = checkComponents("objects.tsx", OBJECTS, [
+      [
+        "const found = ",
+        `if (name === "${name}") String(getSubject(event));\n        const found = `,
+      ],
+    ]);
+    expect(outcome.stop).toBe(
+      `tla-ts can't run the browser's ${member}, which its DOM model leaves out`,
+    );
+  });
+
+  it("stops at a member that only some elements have", () => {
+    const outcome = checkComponents("objects.tsx", OBJECTS, [['"noSuchMember" in', '"href" in']]);
+    expect(outcome.stop).toMatch(
+      /^tla-ts can't run the browser's \w+\.href, which its DOM model leaves out$/,
+    );
+  });
 });
