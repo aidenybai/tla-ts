@@ -769,6 +769,18 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     );
   };
 
+  const fairActions = new Map(
+    file.statements.flatMap((node) => {
+      const call = ts.isExpressionStatement(node) ? skipParentheses(node.expression) : undefined;
+      const operator = call === undefined ? undefined : getOperator(call, languageName);
+      return call !== undefined &&
+        ts.isCallExpression(call) &&
+        (operator === "fair" || operator === "strongFair")
+        ? call.arguments.map((action) => [skipParentheses(action).getText(file), operator] as const)
+        : [];
+    }),
+  );
+
   const lowerContract = (statement: Statement) => {
     const call = statement.call;
     const subject = call.arguments[0];
@@ -816,7 +828,8 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     }
     const type = isEntity ? target.getText(file) : subjectName;
     const receiver = method === undefined ? "" : `self: ${method.owner}, `;
-    const declared = `${isExportedStatement(statement.node) && isNamed ? "export " : ""}const ${subjectName} = ${isEntity && method !== undefined ? target.getText(file) : lower(subject)};`;
+    const fairness = isNamed ? fairActions.get(statement.name) : undefined;
+    const declared = `${fairness === undefined ? "" : `\n${getTag(fairness)} `}${isExportedStatement(statement.node) && isNamed ? "export " : ""}const ${subjectName} = ${isEntity && method !== undefined ? target.getText(file) : lower(subject)};`;
     replace(
       statement.node.getStart(file),
       statement.node.end,
@@ -880,7 +893,9 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
           action,
         );
       }
-      addTag(node, statement.operator);
+      const isContract =
+        ts.isVariableStatement(node) && getStatement(node)?.operator === "contract";
+      if (!isContract) addTag(node, statement.operator);
     }
     replace(statement.node.getStart(file), statement.node.end, "");
   };

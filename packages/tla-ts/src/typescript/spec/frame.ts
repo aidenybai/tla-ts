@@ -11,9 +11,11 @@ import {
   getCommonJsExports,
   type CommonJsFunction,
   getAnyFunction,
+  getBaseName,
   getBoundNames,
   getClassMembers,
   getExportedClasses,
+  type ClassMember,
   hasExports,
   hasModifier,
   isGlobalType,
@@ -1602,11 +1604,32 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             imported: { file: binding.file, name: binding.name, path },
           })),
   );
+  const getInherited = (statement: ts.ClassLikeDeclaration): ClassMember[] => {
+    if (getBaseName(statement) === undefined || statement.name === undefined) return [];
+    const symbol = getSymbol(statement.name);
+    if (symbol === undefined) return [];
+    return [
+      ...checker.getPropertiesOfType(checker.getDeclaredTypeOfSymbol(symbol)),
+      ...checker.getPropertiesOfType(checker.getTypeOfSymbol(symbol)),
+    ].flatMap((property) =>
+      (property.declarations ?? []).flatMap((declaration) => {
+        const parent = declaration.parent;
+        const file = declaration.getSourceFile();
+        return parent === statement ||
+          !ts.isClassLike(parent) ||
+          file.isDeclarationFile ||
+          file.fileName.includes("/node_modules/")
+          ? []
+          : getClassMembers(parent).filter((member) => member.declaration === declaration);
+      }),
+    );
+  };
   const memberNodes = new Map<ts.Node, Set<ts.Node>>();
   const instancesByName = new Map(instances.map((instance) => [instance.name, instance]));
   const classMembers = getExportedClasses(sourceFile).flatMap((statement) => {
     const instance = instancesByName.get(statement.name.text);
-    const members = getClassMembers(statement).filter(
+    const inherited = getInherited(statement);
+    const members = [...getClassMembers(statement), ...inherited].filter(
       (member) => member.isStatic || instance !== undefined,
     );
     memberNodes.set(statement, new Set(members.map((member) => member.declaration)));
@@ -1616,21 +1639,26 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return members.map((member) => ({
       member,
       statement,
+      isInherited: inherited.includes(member),
       instance: member.isStatic ? undefined : instance,
       group: member.isStatic ? `${statement.name.text}'s static members` : statement.name.text,
       name: `${member.isStatic && instanceNames.has(member.name) ? "static " : ""}${statement.name.text}.${member.name}`,
     }));
   });
   const hasStaticMember = classMembers.some((found) => found.member.isStatic);
-  const getOverload = (found: (typeof classMembers)[number]) => {
-    const isOverloaded = found.statement.members.some(
-      (other) =>
-        ts.isMethodDeclaration(other) &&
-        other.body === undefined &&
-        hasModifier(other, ts.SyntaxKind.StaticKeyword) === found.member.isStatic &&
-        other.name.getText() === found.member.declaration.name?.getText(),
-    );
-    const symbol = isOverloaded ? getSymbol(found.statement.name) : undefined;
+  const getMemberSignature = (found: (typeof classMembers)[number]) => {
+    const owner = found.member.declaration.parent;
+    const isOverloaded =
+      ts.isClassLike(owner) &&
+      owner.members.some(
+        (other) =>
+          ts.isMethodDeclaration(other) &&
+          other.body === undefined &&
+          hasModifier(other, ts.SyntaxKind.StaticKeyword) === found.member.isStatic &&
+          other.name.getText() === found.member.declaration.name?.getText(),
+      );
+    const isResolved = isOverloaded || (found.isInherited && found.member.kind === "method");
+    const symbol = isResolved ? getSymbol(found.statement.name) : undefined;
     const property =
       symbol &&
       checker.getPropertyOfType(
@@ -1639,7 +1667,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           : checker.getDeclaredTypeOfSymbol(symbol),
         found.member.name,
       );
-    return property && getCalledSignature(checker.getTypeOfSymbol(property));
+    const signature = property && getCalledSignature(checker.getTypeOfSymbol(property));
+    return signature === undefined || isOverloaded ? signature : { ...signature, note: "" };
   };
   const exported = [
     ...boundExported,
@@ -1647,7 +1676,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ...Array.from(commonJs.functions.values(), getPropertyExport),
     ...classMembers.flatMap((found): Exported[] => {
       const node = found.member.node;
-      const signature = getOverload(found);
+      const signature = getMemberSignature(found);
       const declared = signature?.value.getDeclaration();
       return !ts.isGetAccessorDeclaration(node) && node.asteriskToken !== undefined
         ? []
@@ -2636,6 +2665,32 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       });
     return isCoveredFrom(0, parts);
   };
+  const isEmptied = (argument: ts.Type, target: ts.Type): boolean => {
+    if (argument === target || target.flags & ts.TypeFlags.Never) return false;
+    if (argument.flags & ts.TypeFlags.Never) return true;
+    const targetArguments = getTypeArguments(target);
+    const givenArguments = getGivenArguments(argument, target);
+    if (givenArguments === undefined) return false;
+    return givenArguments.some(
+      (inner, position) =>
+        position < targetArguments.length && isEmptied(inner, targetArguments[position]),
+    );
+  };
+  const isFilled = (type: ts.Type, parts: readonly ConstructedPart[]) =>
+    getTypeArguments(type).every((target, position) => {
+      const end = getSubstitutionEnd(target).type;
+      const listed = getConstraint(end) ?? end;
+      return (listed.isUnion() ? listed.types : [listed]).every((member) =>
+        parts.some((part) => {
+          const argument = getGivenArguments(part.constructor.returned, type)?.[position];
+          return (
+            argument === undefined ||
+            part.constructor.typeParameters.includes(argument) ||
+            (!isEmptied(argument, member) && checker.isTypeAssignableTo(member, argument))
+          );
+        }),
+      );
+    });
   const listedIds = new Map<ts.Type, number>();
   let constructingCount = 0;
   let isRunAllowed = true;
@@ -2908,6 +2963,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         group,
         `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}`,
       );
+      if ((uncoveredMask & (1 << index)) === 0 && !isFilled(type, parts)) {
+        addAssumed(group, PARTIAL_NOTE);
+      }
       const texts = parts.map((part) => {
         const bound = part.domains.map(() => getBoundName("argument"));
         const record = `[constructed |-> [${getRungField(part.constructor, part.domains, group)} |-> <<${bound.join(", ")}>>]]`;
@@ -5180,8 +5238,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ((isComponent || isHook) && react?.isMountable !== true
         ? `it's a React ${isComponent ? "component" : "hook, which only a component's render calls"}, and tla-ts renders one only in an ES module that resolves react, react-dom, react-dom/client and react-dom/server`
         : undefined);
-    const signatureText =
-      definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
+    const signatureNote = definition.signature?.note ?? "";
+    const signatureText = signatureNote === "" ? "" : ` by ${signatureNote}`;
     const taking = hasSampleNote(taken)
       ? `${signatureText === "" ? "" : ","} ${facts.isPartial ? "only " : ""}with ${taken.join("; ")}`
       : "";
@@ -5260,7 +5318,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const growths = new Map<ts.Node, string>(
     classMembers.flatMap((found) => {
       const node = found.member.node;
-      const growth = ts.isMethodDeclaration(node) ? getEndlessGrowth(node) : undefined;
+      const growth =
+        ts.isMethodDeclaration(node) && !found.isInherited ? getEndlessGrowth(node) : undefined;
       return growth === undefined ? [] : [[node, growth] as const];
     }),
   );
