@@ -204,13 +204,21 @@ const isBehindCondition = (node: ts.Node): boolean => {
   const parent = node.parent;
   if (ts.isFunctionLike(node) || ts.isSourceFile(node)) return false;
   return (
-    ((ts.isIfStatement(parent) || ts.isWhileStatement(parent)) && node !== parent.expression) ||
-    (ts.isForStatement(parent) && node !== parent.initializer && node !== parent.condition) ||
+    (ts.isIfStatement(parent) && node !== parent.expression) ||
+    (ts.isWhileStatement(parent) &&
+      node !== parent.expression &&
+      parent.expression.kind !== ts.SyntaxKind.TrueKeyword) ||
+    (ts.isForStatement(parent) &&
+      parent.condition !== undefined &&
+      node !== parent.initializer &&
+      node !== parent.condition) ||
     ((ts.isForInStatement(parent) || ts.isForOfStatement(parent)) && node === parent.statement) ||
     (ts.isConditionalExpression(parent) && node !== parent.condition) ||
     (ts.isBinaryExpression(parent) &&
       node === parent.right &&
       SHORT_CIRCUITS.has(parent.operatorToken.kind)) ||
+    (ts.isOptionalChain(parent) && node !== parent.expression) ||
+    ((ts.isParameter(parent) || ts.isBindingElement(parent)) && node === parent.initializer) ||
     ts.isDefaultClause(parent) ||
     (ts.isCaseClause(parent) && node !== parent.expression) ||
     ts.isCatchClause(parent) ||

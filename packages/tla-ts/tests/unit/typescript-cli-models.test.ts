@@ -2850,6 +2850,8 @@ export const measure = (box: Box) => {
       "switch (isReady) { case true: shout(5); }",
       "try { run(); } catch { shout(5); }",
       "if (!isReady) return; shout(5);",
+      "isReady?.run(shout(5));",
+      "const read = (text = shout(5)) => text; read(1);",
     ])("says that the program makes a call only behind a condition, in %s", (statement) => {
       const directory = writePackage({
         "test/shout.js": `import { shout } from "../lib.js";\nexport const run = (isReady) => {\n  ${statement}\n};\n`,
@@ -2864,6 +2866,11 @@ export const measure = (box: Box) => {
       "if (shout(5)) run();",
       "[1].map(() => shout(5));",
       "const read = () => { return 1; }; shout(5);",
+      "while (true) shout(5);",
+      "for (;;) shout(5);",
+      "class Reader { text = shout(5); }",
+      "if (isReady) shout(5); shout(5);",
+      "shout(5); if (isReady) shout(5);",
     ])("doesn't say so for the call in %s", (statement) => {
       const directory = writePackage({
         "test/shout.js": `import { shout } from "../lib.js";\nexport const run = () => {\n  ${statement}\n};\n`,
@@ -2871,6 +2878,25 @@ export const measure = (box: Box) => {
       const result = runCli(directory, ["lib.js"]);
       expect(result.status).toBe(10);
       expect(result.stdout).not.toContain("behind a condition");
+    });
+
+    it.each([
+      ["if (isReady) shout(5);", "shout(5);", false],
+      ["shout(5);", "if (isReady) shout(5);", false],
+      ["if (isReady) shout(5);", "if (isReady) shout(5);", true],
+    ])("compares equal calls in two files, %s and %s", (first, second, isNoted) => {
+      const getFile = (statement: string) =>
+        `import { shout } from "../lib.js";\nexport const run = (isReady) => {\n  ${statement}\n};\n`;
+      const directory = writePackage({
+        "test/first.js": getFile(first),
+        "test/second.js": getFile(second),
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout.includes("behind a condition")).toBe(isNoted);
+      expect(
+        result.stdout.includes('only behind a condition: test/first.js:3, test/second.js:3"\n'),
+      ).toBe(isNoted);
     });
 
     it("says so only for the call that it names", () => {

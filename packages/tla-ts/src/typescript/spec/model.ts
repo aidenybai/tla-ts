@@ -3471,13 +3471,15 @@ const planModel = (
         : bounds.length === 1
           ? "<<v>>"
           : "v";
-      const conditions = (today.callSites.get(name) ?? []).flatMap((site, index) =>
-        site.isConditional
-          ? [
-              `v = ${index + 1} -> ${JSON.stringify(`the program makes this call only behind a condition: ${site.origin}`)}`,
-            ]
-          : [],
+      const siteGroups = Map.groupBy((today.callSites.get(name) ?? []).entries(), (entry) =>
+        JSON.stringify(entry[1].args),
       );
+      const conditions = [...siteGroups.values()]
+        .filter((group) => group.every((entry) => entry[1].isConditional))
+        .map(
+          (group) =>
+            `v \\in {${group.map((entry) => entry[0] + 1).join(", ")}} -> ${JSON.stringify(`the program makes this call only behind a condition: ${group.map((entry) => entry[1].origin).join(", ")}`)}`,
+        );
       const returns = today.returns.get(name);
       const isAwaited = today.awaited.has(name);
       const thrownVerb = getThrownVerb(name);
