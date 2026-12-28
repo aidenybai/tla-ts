@@ -232,6 +232,34 @@ export const law = TLA.forall((value: 0 | 1) => value < 2);
     expect(results.proved.status).toBe(0);
   });
 
+  it.each([
+    ["catch {", "return false;", 0, 0],
+    ["catch (error) {", "return error === undefined;", 0, 0],
+    ["catch ({ message }: any) {", "return message === 'none';", 0, 0],
+    ["catch {", "return false;", 12, 3],
+  ])(
+    "skips a value that TLA.assume leaves out inside try and %s %s",
+    async (clause, body, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `const need = (value: number) => {
+  if (value === ${checkStatus === 0 ? 7 : 2}) throw new Error("odd");
+  return value > 0;
+};
+export const law = TLA.forall((value: 0 | 1 | 2) => {
+  try {
+    TLA.assume(value > 0);
+    return need(value);
+  } ${clause}
+    ${body}
+  }
+});
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
   it("refuses a contract of a class that nothing makes", async () => {
     const result = await check("counter", [
       ["export class Counter", "class Counter"],
