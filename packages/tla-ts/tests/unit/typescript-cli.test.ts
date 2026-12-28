@@ -1821,6 +1821,25 @@ export const nest = (): Level0 => (${"{ next: [".repeat(12)}{ value: 1 as never 
       expect(result.stdout).not.toContain("levels deep");
     });
 
+    it("says that it cuts a chain of more than eight generic interfaces", () => {
+      const directory = copyFixtures("passing");
+      const levels = Array.from({ length: 12 }, (_level, index) => index);
+      writeFileSync(
+        join(directory, "chain.ts"),
+        `type List<T> = readonly T[];
+${levels.map((level) => `interface Level${level}<T> { next: List<Level${level + 1}<T>> }`).join("\n")}
+interface Level12<T> { value: T }
+export const nest = (): Level0<string> => (${"{ next: [".repeat(12)}{ value: 1 as never }${"] }".repeat(12)});
+`,
+      );
+      const result = runCli(directory, ["chain.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts checks values of the type List only 8 levels deep: it accepts any value nested deeper\n",
+      );
+      expect(result.stdout).not.toContain("outside its declared return type");
+    });
+
     it("says that it accepts any value below the eighth level of a type that grows", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
