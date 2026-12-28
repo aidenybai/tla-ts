@@ -10,7 +10,7 @@ import {
   type InitialStates,
   type SearchStatistics,
 } from "./check";
-import { getCountedExports } from "./compile";
+import { getAcceptedCompiledSpec } from "./compile";
 import type { ModelConfig } from "./config";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import type { RuntimeInvariant } from "./environment";
@@ -286,11 +286,12 @@ export const checkWithClock = async (
       ? (await import("./successor-workers")).successorWorkerLauncher
       : options.successorWorkers;
   const result = await checkLearning({ ...options, natives, successorWorkers });
-  const exported =
+  const accepted =
     result.status === "success" && options.preparedModules !== undefined
-      ? getCountedExports(options.preparedModules)
+      ? getAcceptedCompiledSpec(options.preparedModules)
       : undefined;
-  if (exported === undefined || exported.source !== options.source) return result;
+  const exported = accepted?.source === options.source ? accepted?.exports : undefined;
+  if (exported === undefined) return result;
   const uncalled = getExportLines(
     { ...exported.counts, called: exported.counts.called - skippedLines.length },
     exported.name,

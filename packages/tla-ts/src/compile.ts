@@ -28,16 +28,10 @@ export interface CompiledSpec {
 }
 
 interface CountedExports {
-  source: string;
   counts: ExportCounts;
   name: string;
   notes: readonly string[];
 }
-
-const countedExports = new WeakMap<readonly PreparedModule[], CountedExports>();
-
-export const getCountedExports = (preparedModules: readonly PreparedModule[]) =>
-  countedExports.get(preparedModules);
 
 const acceptedCompiledSpecs = new WeakMap<
   readonly PreparedModule[],
@@ -48,6 +42,7 @@ const acceptedCompiledSpecs = new WeakMap<
     readonly loadModule?: CompiledSpec["loadModule"];
     /** Compiles the program for the full engine where the fast one stopped with this message. */
     readonly recompile?: (stopMessage: string) => CompiledSpec | undefined;
+    readonly exports?: CountedExports;
   }
 >();
 
@@ -137,13 +132,16 @@ export const compile = async (options: CompileOptions): Promise<CompiledSpec> =>
   const runtime = await getJsTlaRuntime();
   const api = await import("./typescript/spec/api");
   const compiled = api.compileJsTla(options, runtime, { isEnvironmentLearned: true });
-  if (compiled.exportCounts !== undefined) {
+  const accepted = acceptedCompiledSpecs.get(compiled.preparedModules);
+  if (accepted !== undefined && compiled.exportCounts !== undefined) {
     const fileName = getSlashPath(options.fileName ?? "spec.ts");
-    countedExports.set(compiled.preparedModules, {
-      source: compiled.source,
-      counts: compiled.exportCounts,
-      name: fileName.slice(fileName.lastIndexOf("/") + 1),
-      notes: compiled.notes,
+    acceptedCompiledSpecs.set(compiled.preparedModules, {
+      ...accepted,
+      exports: {
+        counts: compiled.exportCounts,
+        name: fileName.slice(fileName.lastIndexOf("/") + 1),
+        notes: compiled.notes,
+      },
     });
   }
   return compiled;
