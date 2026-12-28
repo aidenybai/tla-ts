@@ -2032,6 +2032,21 @@ const getComparableSize = (set: Value): number | undefined => {
   return size === undefined || size > getMaximumSetSize() ? undefined : size;
 };
 
+const compareConvertedSets = (left: ObjectValue, right: ObjectValue, isEquality: boolean) => {
+  const leftSize = getComparableSize(left);
+  const rightSize = leftSize === undefined ? undefined : getComparableSize(right);
+  if (leftSize !== undefined && rightSize !== undefined && leftSize !== rightSize) {
+    cacheSet(left);
+    return leftSize - rightSize;
+  }
+  const leftCharged = left.kind === "Set" ? undefined : getChargedSet(left);
+  const rightCharged = right.kind === "Set" ? undefined : getChargedSet(right);
+  const leftSet = leftCharged ? toFramedSet(leftCharged, true, toCachedSet) : toCachedSet(left);
+  const rightSet = toArgumentSet(right, rightCharged);
+  if (!isEquality) return compareSets(leftSet, rightSet);
+  return areSetsEqual(leftSet, rightSet) ? 0 : 1;
+};
+
 export const compareValues = (left: Value, right: Value): number => {
   if (left === right) {
     compareWithItself(left, false);
@@ -2090,18 +2105,7 @@ export const compareValues = (left: Value, right: Value): number => {
       const difference = left.elements.length - getCardinality(right);
       if (difference !== 0) return difference;
     }
-    if (isLeftSet) {
-      const leftSize = getComparableSize(left);
-      const rightSize = leftSize === undefined ? undefined : getComparableSize(right);
-      if (leftSize !== undefined && rightSize !== undefined && leftSize !== rightSize) {
-        cacheSet(left);
-        return leftSize - rightSize;
-      }
-      const leftCharged = leftKind === "Set" ? undefined : getChargedSet(left);
-      const rightCharged = rightKind === "Set" ? undefined : getChargedSet(right);
-      const leftSet = leftCharged ? toFramedSet(leftCharged, true, toCachedSet) : toCachedSet(left);
-      return compareSets(leftSet, toArgumentSet(right, rightCharged));
-    }
+    if (isLeftSet) return compareConvertedSets(left, right, false);
     if (leftKind === "Function" && isTupleAgainstConvertedLambda(left, right)) {
       return compareFunctionLikeTlc(left, right, false);
     }
@@ -2748,8 +2752,11 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   if (left.kind === "Function" && isTupleAgainstConvertedLambda(left, right)) {
     return compareFunctionLikeTlc(left, right, true) === 0;
   }
-  return isFunctionValue(left) && isFunctionValue(right)
-    ? compareFunctions(toFiniteFunction(left), toFiniteFunction(right), true) === 0
+  if (isFunctionValue(left) && isFunctionValue(right)) {
+    return compareFunctions(toFiniteFunction(left), toFiniteFunction(right), true) === 0;
+  }
+  return isSetValue(left) && isSetValue(right)
+    ? compareConvertedSets(left, right, true) === 0
     : compareValues(left, right) === 0;
 };
 

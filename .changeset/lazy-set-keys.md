@@ -2,4 +2,4 @@
 "tla": patch
 ---
 
-Applying, updating or combining functions now fails as TLC does when an earlier key can't be compared with the key it looks for, such as `[{"a"} -> {1}]` with `[{1} -> {1, 2}]`.
+Comparing two sets with `=`, or looking up a function key, now fails as TLC does on elements that can't be compared, such as `(UNION SUBSET {{1} \X {1, 2}}) = UNION SUBSET {{"a"} \X {1}}`.
