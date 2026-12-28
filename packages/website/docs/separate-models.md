@@ -178,6 +178,8 @@ History$this = [index |-> -1, entries |-> <<"a">>]
 
 Change the guard in `undo` to `this.index > 0` and the run passes with 11 distinct states.
 
+TLA-ts doesn't call getters, setters, static methods, inherited methods, overloaded methods, or fields that hold a function. It prints a line that names them. To check one, call it from a method or an exported function.
+
 A method that returns a boolean isn't an invariant. TLA-ts only checks that it doesn't throw. To check a rule about the instance, hold it in a `let` and export a function, as in the `Account` model.
 
 ## Async functions

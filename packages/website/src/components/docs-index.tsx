@@ -32,7 +32,7 @@ const PAGES: DocsPage[] = [
     title: "Temporal properties",
     summary: (
       <>
-        Tags such as <InlineCode>@always</InlineCode> and <InlineCode>@fair</InlineCode>
+        Rules such as <InlineCode>TLA.always</InlineCode> and <InlineCode>TLA.fair</InlineCode>
       </>
     ),
   },
