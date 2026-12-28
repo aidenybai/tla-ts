@@ -163,6 +163,34 @@ const GROWING_SPECS: [string, string, string][] = [
   ["a broken invariant of a late state", "FALSE", "~(x = 88 /\\ y = 41 /\\ z = 42)"],
 ];
 
+const HIDING = `---- MODULE M ----
+EXTENDS Integers, FiniteSets, TLC
+CONSTANTS Names
+VARIABLES x, y, z, held, hidden
+vars == <<x, y, z, held, hidden>>
+Images == Permutations(Names)
+Init == x = 0 /\\ y = 0 /\\ z = 0 /\\ held = {} /\\ hidden = 0
+Climb == x < 20 /\\ x' = x + 1 /\\ hidden' = (hidden + 1) % 3 /\\ UNCHANGED <<y, z, held>>
+Next == \\/ Climb
+        \\/ y < 20 /\\ y' = y + 1 /\\ hidden' = 0 /\\ UNCHANGED <<x, z, held>>
+        \\/ z < 20 /\\ z' = z + 1 /\\ UNCHANGED <<x, y, held, hidden>>
+        \\/ x % 4 = y % 4 /\\ x > 0 /\\ \\E name \\in Names: held' = held \\cup {name} /\\ UNCHANGED <<x, y, z, hidden>>
+        \\/ x = 20 /\\ hidden' = 2 /\\ UNCHANGED <<x, y, z, held>>
+Spec == Init /\\ [][Next]_vars /\\ WF_vars(Next) /\\ SF_vars(Climb)
+Reordered == <<hidden, z, y, x, held>>
+Shown == <<x, y, z, held>>
+Computed == <<x, y, z, held, hidden = 2>>
+Property == PROPERTY_HERE
+====`;
+
+const KEYS = ["VIEW Reordered", "VIEW Shown", "VIEW Computed", "SYMMETRY Images"];
+
+const HIDING_PROPERTIES: [string, string][] = [
+  ["a property that holds", "(hidden = 0 \\/ x = 20) ~> (hidden = 2)"],
+  ["a broken property", "(hidden = 2) ~> (hidden = 0 \\/ held = {})"],
+  ["a property of steps", "[]<><<hidden' # hidden>>_hidden"],
+];
+
 const run = (helpers: number, file = "M.tla", workers = 1, rules = "1") => {
   const result = spawnSync(
     process.execPath,
@@ -244,6 +272,24 @@ describe.each([1, 2])("%i more threads for one worker", (helpers) => {
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
+  });
+});
+
+describe.each(KEYS)("more threads for one worker under %s", (key) => {
+  it.each(HIDING_PROPERTIES)("reports %s as one thread does", (_name, property) => {
+    writeFileSync(join(DIRECTORY, "M.tla"), HIDING.replace("PROPERTY_HERE", property));
+    writeFileSync(
+      join(DIRECTORY, "M.cfg"),
+      `SPECIFICATION Spec\nCONSTANTS Names = {a, b, c, d}\n${key}\nPROPERTY Property\nCHECK_DEADLOCK FALSE\n`,
+    );
+    const expected = run(0);
+    const result = run(2);
+    expect(result.threads).toBeGreaterThan(expected.threads);
+    expect(result.lines).toEqual(expected.lines);
+    expect(result.status).toBe(expected.status);
+    expect(result.lines.join("\n")).toMatch(
+      /\d+ states generated|Failed to recover the next state/,
+    );
   });
 });
 

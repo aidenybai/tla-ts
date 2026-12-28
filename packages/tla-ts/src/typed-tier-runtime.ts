@@ -203,6 +203,8 @@ export interface CompiledSpec {
 
 /** The atoms of temporal properties by where they are evaluated, each with a bit of its own in the word for that place. */
 export interface LivePlan {
+  /** Whether two states with the same index are always the same state. */
+  isIndexExact: boolean;
   bindings: LiveBinding[];
   stateAtoms: number[];
   sourceAtoms: number[];
@@ -2219,6 +2221,7 @@ export type ReplaceSearch = (
 
 export const LIVE_HEAD_WORDS = 6;
 export const LIVE_STEP_WORDS = 6;
+export const IDENTITY_WORDS = 2;
 export const UNCHANGED_LENGTH = -1;
 
 export const createLiveEvaluator = (compiled: CompiledSpec, plan: LivePlan) => {
@@ -2424,8 +2427,18 @@ const createExpand = (
   const live = worker.live && createLiveEvaluator(compiled, worker.live);
   const isTakingSteps = worker.live !== undefined && worker.live.takers.length > 0;
   let takenBits = 0;
+  const isIndexExact = worker.live?.isIndexExact !== false;
+  const identityWords = isIndexExact ? 0 : IDENTITY_WORDS;
+  const headWords = live === undefined ? 4 : LIVE_HEAD_WORDS + identityWords;
+  const stepWords = live === undefined ? 3 : LIVE_STEP_WORDS + identityWords;
+  const identity = new Int32Array(2);
+  const pushIdentity = (start: number, state: Plain[]) => {
+    compiled.hash(state, scratch, identity);
+    records.data[start] = identity[0];
+    records.data[start + 1] = identity[1];
+  };
   const pushLiveStep = (length: number, stepBits: number, stateBits: number, print: number) => {
-    if (records.size + LIVE_STEP_WORDS > records.data.length) growSharedWords(records);
+    if (records.size + stepWords > records.data.length) growSharedWords(records);
     const data = records.data;
     const start = records.size;
     data[start] = length;
@@ -2434,7 +2447,7 @@ const createExpand = (
     data[start + 3] = stepBits;
     data[start + 4] = stateBits;
     data[start + 5] = print;
-    records.size = start + LIVE_STEP_WORDS;
+    records.size = start + stepWords;
   };
   const emitLive = (evaluator: ReturnType<typeof createLiveEvaluator>) => {
     return (successor: Plain[], isUnchanged: boolean) => {
@@ -2453,21 +2466,22 @@ const createExpand = (
       const stepBits = evaluator.getStepBits(parent, successor);
       hashState(compiled, isEncoded, successor, scratch, hash);
       if (isSent(hash[0], hash[1])) {
-        pushLiveStep(0, stepBits, 0, 0);
+        const seenBits = isIndexExact ? 0 : evaluator.getStateBits(successor);
+        pushLiveStep(0, stepBits, seenBits, 0);
+        if (!isIndexExact) pushIdentity(records.size - IDENTITY_WORDS, successor);
         return;
       }
       if (!holdsInvariants(compiled, successor, parent)) throw DEOPT;
       const stateBits = evaluator.getStateBits(successor);
-      fingerprint?.(successor);
+      fingerprint?.(isRepresented ? compiled.represent(successor) : successor);
       compiled.encode(successor, scratch);
       const length = scratch.size - scratch.start;
       sendBytes(length);
       pushLiveStep(length, stepBits, stateBits, words[0]);
+      if (!isIndexExact) pushIdentity(records.size - IDENTITY_WORDS, successor);
     };
   };
   const stepEmit = live === undefined ? (fastWorkerEmit ?? emit) : emitLive(live);
-  const headWords = live === undefined ? 4 : LIVE_HEAD_WORDS;
-  const stepWords = live === undefined ? 3 : LIVE_STEP_WORDS;
   const checkInitialStates = (chunk: TypedChunk): TypedChunkResult => {
     const cursor = { data: chunk.bytes, position: 0 };
     let isFailed = false;
@@ -2529,6 +2543,7 @@ const createExpand = (
           const stepBits = live.getStepBits(state, state);
           records.data[head + 4] = (sourceBits << 16) | takenBits;
           records.data[head + 5] = stepBits;
+          if (!isIndexExact) pushIdentity(head + LIVE_HEAD_WORDS, state);
         } else if (fastWorkerNext !== undefined) fastWorkerNext(state);
         else compiled.next(state, stepEmit);
         if (workerCtx.successors === 0 && isDeadlockChecked) throw DEOPT;

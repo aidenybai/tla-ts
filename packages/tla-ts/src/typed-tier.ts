@@ -66,6 +66,7 @@ import {
   type ZeroRuns,
   createChunkExpander,
   createLiveEvaluator,
+  IDENTITY_WORDS,
   LIVE_HEAD_WORDS,
   LIVE_STEP_WORDS,
   UNCHANGED_LENGTH,
@@ -13406,6 +13407,7 @@ const getLivePlan = (
   sharedAtoms: number[],
   takers: { position: number; change: number }[][],
   isTakingSteps: boolean,
+  isIndexExact: boolean,
 ): LivePlan | undefined => {
   const successorAtoms = getSuccessorAtoms(solutions);
   const stateAtoms: number[] = [];
@@ -13435,6 +13437,7 @@ const getLivePlan = (
     return undefined;
   }
   return {
+    isIndexExact,
     bindings,
     stateAtoms,
     sourceAtoms,
@@ -13456,6 +13459,11 @@ interface LiveWords {
   states: Words;
   /** What holds in the step from the expanded state to each of its successors. */
   steps: Int32Array;
+  /** What holds in each successor and what tells it from the others, if its index doesn't. */
+  successorStates: Int32Array;
+  identities: Int32Array;
+  successors: Plain[][] | undefined;
+  expanded: number;
   source: number;
   pages: Words;
   starts: Words;
@@ -13884,12 +13892,21 @@ const search = (
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
   const isRepresented = isImaged || program.viewType !== undefined;
+  const projection =
+    check.view !== undefined && program.viewType === undefined
+      ? getProjection(program, check.view, new Map())
+      : undefined;
+  const isIndexExact =
+    isEncoded ||
+    (!isImaged &&
+      projection !== undefined &&
+      new Set(getVariables(projection)).size === program.variableTypes.length);
   const isMainExpanding =
     check.workers === 1 ||
     check.liveness !== undefined ||
     (compiled.rules !== undefined && getHelperThreads() > 0);
   const livePlan =
-    check.liveness && startedWorkers && isEncoded
+    check.liveness && startedWorkers
       ? getLivePlan(
           check.liveness,
           atoms,
@@ -13899,6 +13916,7 @@ const search = (
             action.map((taker) => ({ position: taker.position, change: taker.change })),
           ),
           isTakingSteps,
+          isIndexExact,
         )
       : undefined;
   const workers =
@@ -13963,9 +13981,9 @@ const search = (
     program.viewType === undefined ? program.variableTypes : [program.viewType],
     program.viewType !== undefined
       ? [0]
-      : check.view
-        ? [getProjection(program, check.view, new Map())]
-        : check.variableOrder,
+      : projection === undefined
+        ? check.variableOrder
+        : [projection],
     program.plains,
     check.engine,
   );
@@ -14129,7 +14147,7 @@ const search = (
   const livePlaces = atoms.map((_atom, position) => {
     if (livePlan === undefined) return { words: "state", bit: 0 };
     const state = livePlan.stateAtoms.indexOf(position);
-    if (state !== -1) return { words: "state", bit: state };
+    if (state !== -1) return { words: isIndexExact ? "state" : "successor", bit: state };
     const source = livePlan.sourceAtoms.indexOf(position);
     if (source !== -1) return { words: "source", bit: source + MAXIMUM_SOURCE_BITS };
     const taken = livePlan.takenAtoms.indexOf(position);
@@ -14148,7 +14166,9 @@ const search = (
         ? words.steps[index]
         : place.words === "state"
           ? words.states.data[index]
-          : words.source;
+          : place.words === "successor"
+            ? words.successorStates[index]
+            : words.source;
     return ((word >>> place.bit) & 1) === 1;
   };
   const readKeptState = (index: number) => {
@@ -14157,6 +14177,30 @@ const search = (
       data: keys.pages[liveWords.pages.data[index]],
       position: liveWords.starts.data[index],
     });
+  };
+  const getSuccessorState = (position: number) => {
+    if (liveWords === undefined) throw DEOPT;
+    if (liveWords.successors === undefined) {
+      const state = readKeptState(liveWords.expanded);
+      const successors: Plain[][] = [];
+      program.level.value = getDepth(liveWords.expanded) + 1;
+      compiled.next(state, (successor) => {
+        if (isInModel(compiled, successor, state)) successors.push(successor.slice());
+      });
+      successors.push(state);
+      liveWords.successors = successors;
+    }
+    return liveWords.successors[position];
+  };
+  const isSameState = (left: Plain[] | number, right: Plain[] | number) => {
+    if (typeof left !== "number" && typeof right !== "number") return isSame(left, right);
+    if (typeof left !== "number" || typeof right !== "number") throw DEOPT;
+    if (liveWords === undefined) throw DEOPT;
+    const identities = liveWords.identities;
+    return (
+      identities[2 * left] === identities[2 * right] &&
+      identities[2 * left + 1] === identities[2 * right + 1]
+    );
   };
   const live =
     check.liveness &&
@@ -14184,8 +14228,8 @@ const search = (
             : undefined,
         isShared: true,
         isLevelRead: false,
-        isIndexExact: isEncoded,
-        isSame: isEncoded ? () => true : isSame,
+        isIndexExact,
+        isSame: isIndexExact ? () => true : isSameState,
         setSource: () => {},
       },
       {
@@ -14194,7 +14238,10 @@ const search = (
             ? pendingFingerprints[-2 - successor.index]
             : liveFingerprints.data[successor.index],
         getLevel: (index) => getDepth(index),
-        readState: (index, state) => (typeof state === "number" ? readKeptState(index) : state),
+        readState: (index, state) => {
+          if (typeof state !== "number") return state;
+          return isIndexExact ? readKeptState(index) : getSuccessorState(state);
+        },
         forEachActionSuccessors: (source, onSuccessors) => {
           const state = source.state;
           if (typeof state === "number") throw DEOPT;
@@ -14452,6 +14499,10 @@ const search = (
     const words: LiveWords = {
       states: { data: new Int32Array(1 << 12), size: 0 },
       steps: new Int32Array(1 << 12),
+      successorStates: new Int32Array(isIndexExact ? 0 : 1 << 12),
+      identities: new Int32Array(isIndexExact ? 0 : 1 << 13),
+      successors: undefined,
+      expanded: -1,
       source: 0,
       pages: { data: new Int32Array(1 << 12), size: 0 },
       starts: { data: new Int32Array(1 << 12), size: 0 },
@@ -14499,6 +14550,66 @@ const search = (
     }
     if (graph.addState(index, index, liveSuccessors)) throw DEOPT;
   };
+  const setSuccessorWords = (
+    words: LiveWords,
+    position: number,
+    step: number,
+    state: number,
+    first: number,
+    second: number,
+  ) => {
+    words.steps[position] = step;
+    words.successorStates[position] = state;
+    words.identities[2 * position] = first;
+    words.identities[2 * position + 1] = second;
+  };
+  const addSharedLiveState = (
+    words: LiveWords,
+    graph: NonNullable<typeof live>,
+    index: number,
+    records: Int32Array,
+    start: number,
+    count: number,
+  ) => {
+    if (words.steps.length <= count) {
+      words.steps = new Int32Array(2 * count);
+      words.successorStates = new Int32Array(2 * count);
+      words.identities = new Int32Array(4 * count);
+    }
+    words.source = records[start + 4];
+    words.expanded = index;
+    words.successors = undefined;
+    const ownStep = records[start + 5];
+    const ownState = words.states.data[index];
+    const ownFirst = records[start + LIVE_HEAD_WORDS];
+    const ownSecond = records[start + LIVE_HEAD_WORDS + 1];
+    setSuccessorWords(words, count, ownStep, ownState, ownFirst, ownSecond);
+    liveSuccessors.length = 0;
+    let record = start + LIVE_HEAD_WORDS + IDENTITY_WORDS;
+    for (let step = 0; step < count; step++) {
+      let target = index;
+      if (records[record] === UNCHANGED_LENGTH) {
+        setSuccessorWords(words, step, ownStep, ownState, ownFirst, ownSecond);
+      } else {
+        keyHash[0] = records[record + 1];
+        keyHash[1] = records[record + 2];
+        target = findState(false);
+        if (target === -1) throw DEOPT;
+        setSuccessorWords(
+          words,
+          step,
+          records[record + 3],
+          records[record + 4],
+          records[record + LIVE_STEP_WORDS],
+          records[record + LIVE_STEP_WORDS + 1],
+        );
+      }
+      liveSuccessors.push({ index: target, state: step });
+      record += LIVE_STEP_WORDS + IDENTITY_WORDS;
+    }
+    if (graph.addState(index, count, liveSuccessors)) throw DEOPT;
+  };
+  const addWorkerState = isIndexExact ? addLiveState : addSharedLiveState;
   const startedAt = workers === undefined ? 0 : performance.now();
   let stateMs = 0;
   let isHandoffRetried = false;
@@ -14526,8 +14637,9 @@ const search = (
     const freeChunks: TypedChunkResult[] = [];
     const claims = createStateClaims();
     const words = liveWords;
-    const headWords = words === undefined ? 4 : LIVE_HEAD_WORDS;
-    const stepWords = words === undefined ? 3 : LIVE_STEP_WORDS;
+    const identityWords = isIndexExact ? 0 : IDENTITY_WORDS;
+    const headWords = words === undefined ? 4 : LIVE_HEAD_WORDS + identityWords;
+    const stepWords = words === undefined ? 3 : LIVE_STEP_WORDS + identityWords;
     const lead = isImaged ? 1 : FINGERPRINT_LEAD;
     const parties = isMainExpanding ? active.count + 1 : active.count;
     const maximumPending = isMainExpanding ? SECOND_THREAD_PENDING_CHUNKS : MAXIMUM_PENDING_CHUNKS;
@@ -14751,6 +14863,12 @@ const search = (
               pushWord(words.states, records[step + 4]);
               pushWord(liveFingerprints, records[step + 5]);
             }
+            if (pendingIndexes.size > 0) {
+              keyHash[0] = low;
+              keyHash[1] = high;
+              const pending = pendingIndexes.get(getKeyHash());
+              if (pending !== undefined) live?.storeState(pending, statistics.distinct - 1);
+            }
             keys.size += length;
             newStates++;
             if (level.depth >= statistics.depth) statistics.depth = level.depth + 1;
@@ -14758,7 +14876,7 @@ const search = (
           byte += length;
         }
         if (live && words !== undefined) {
-          addLiveState(words, live, index, records, head, sentStates);
+          addWorkerState(words, live, index, records, head, sentStates);
         }
         outDegrees[newStates < OUT_DEGREE_BUCKETS ? newStates : OUT_DEGREE_BUCKETS - 1]++;
         if (isPathKept) pushFinds(finds, newStates);
