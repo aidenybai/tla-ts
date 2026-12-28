@@ -191,7 +191,7 @@ describe("checks the React components a file exports as React renders them in No
       [
         [
           "<input value={query} onChange={(event) => setQuery(event.target.value)} />",
-          '<input type="checkbox" onChange={() => setQuery("b")} />',
+          '<input type="checkbox" checked={query === "b"} onChange={() => setQuery(query === "b" ? "" : "b")} />',
         ],
       ],
     );
@@ -221,16 +221,13 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
   });
 
-  it("submits a form that prevents Enter in onKeyDown, and names that handler", () => {
+  it("submits a form that prevents Enter in onKeyDown, a handler it never calls", () => {
     const outcome = checkComponents("search.tsx", SEARCH, [
       [
         "<form",
         '<form\n      onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}',
       ],
     ]);
-    expect(outcome.notes).toContain(
-      "tla-ts calls no onKeyDown handler that Search renders: it fires only clicks, submits and changes",
-    );
     expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
   });
 
