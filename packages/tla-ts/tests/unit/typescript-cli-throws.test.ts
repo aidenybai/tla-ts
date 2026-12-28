@@ -73,6 +73,51 @@ describe("notes an error that a function throws in a state and that is no violat
       'export const reset = (): void => {\n  if (count === 2) throw new Error("two");\n  count = 0;\n};\n',
       '"reset throws (not a violation): two"',
     ],
+    [
+      "that is a time",
+      "export const read = (): number => {\n  if (count === 2) throw Date.now();\n  return count;\n};\n",
+      '"read throws (not a violation): a value from the host"',
+    ],
+    [
+      "that is a random number",
+      "const chosen = Math.random();\nexport const read = (): number => {\n  if (count === 2) throw chosen;\n  return count;\n};\n",
+      '"read throws (not a violation): a value from the host"',
+    ],
+    [
+      "that is a random text",
+      "const chosen = Math.random();\nexport const read = (): number => {\n  if (count === 2) throw chosen.toString(36);\n  return count;\n};\n",
+      '"read throws (not a violation): a value from the host"',
+    ],
+    [
+      "whose message is a time",
+      'export const read = (): number => {\n  if (count === 2) throw Object.assign(new Error("two"), { message: Date.now() });\n  return count;\n};\n',
+      '"read throws (not a violation): an object whose message is a value from the host"',
+    ],
+    [
+      "whose class sets a time as its message",
+      "class Late extends Error {\n  message = Date.now() as never;\n}\nexport const read = (): number => {\n  if (count === 2) throw new Late();\n  return count;\n};\n",
+      '"read throws (not a violation): an object whose message is a value from the host"',
+    ],
+    [
+      "whose text reads the clock",
+      "export const read = (): number => {\n  if (count === 2) throw { toString: () => String(Date.now()) };\n  return count;\n};\n",
+      '"read throws (not a violation): an object without a stored message"',
+    ],
+    [
+      "whose message is a getter that calls the host",
+      'export const read = (): number => {\n  if (count === 2) throw {\n    get message() {\n      return fetch("https://example.com");\n    },\n  };\n  return count;\n};\n',
+      '"read throws (not a violation): an object without a stored message"',
+    ],
+    [
+      "without a prototype",
+      "export const read = (): number => {\n  if (count === 2) throw Object.create(null);\n  return count;\n};\n",
+      '"read throws (not a violation): an object without a stored message"',
+    ],
+    [
+      "that is a symbol",
+      'export const read = (): number => {\n  if (count === 2) throw Symbol("two");\n  return count;\n};\n',
+      '"read throws (not a violation): a value that isn\'t a string"',
+    ],
   ])("%s", (_title, source, note) => {
     const checked = check(COUNTER + source);
     expect(checked.notes).toEqual([note]);

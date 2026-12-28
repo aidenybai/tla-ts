@@ -964,6 +964,23 @@ SettledFaultStepOf(s, name, args, documented) ==
          ELSE IF r.c.type # "throw" /\ Val(r) = False THEN Assert(FALSE, UnsettledText(name))
          ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
 
+const NOTE_TEXT = foldNames(String.raw`RECURSIVE StoredMessage(_, _)
+StoredMessage(s, v) ==
+  LET o == O(s, v)
+      d == OrdinaryGetOwnProperty(o, SV("message"))
+  IN CASE o.class = "proxy" -> Undefined
+       [] d # Absent -> IF IsDataDescriptor(d) THEN d.value ELSE Undefined
+       [] o.proto = Null -> Undefined
+       [] OTHER -> StoredMessage(s, o.proto)
+\* OutcomeText for a note, which runs none of the program's code and reads no value of the host, as
+\* either could stop the check.
+NoteText(r) ==
+  LET v == r.c.value
+      m == IF IsObject(v) THEN StoredMessage(r.s, v) ELSE v
+  IN CASE "host" \in DOMAIN m -> IF IsObject(v) THEN "an object whose message is a value from the host" ELSE "a value from the host"
+       [] IsObject(v) /\ ~IsString(m) -> "an object without a stored message"
+       [] OTHER -> OutcomeText(r)`);
+
 type CheckKind =
   | "FaultReturnsOf"
   | "FaultStepOf"
@@ -4173,6 +4190,7 @@ const planModel = (
           .filter((name) => checkStepNames.has(name))
           .map((name) => `ASSUME ${assumedNames.get(name) ?? name}`)
       : []),
+    ...(isStrict ? [] : [NOTE_TEXT]),
   ];
   const finish = (compiled: JsTlaSpec): JsTlaModel => {
     const shown = new Set(shownIds);

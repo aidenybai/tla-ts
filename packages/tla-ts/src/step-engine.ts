@@ -363,15 +363,15 @@ const isStepKind = (kind: string): kind is StepKind =>
   kind === "CheckStepOf" || kind === "FaultStepOf" || kind === "SettledStepOf";
 
 const reportThrow = (context: Context, binding: Value, thrown: Value) => {
-  const outcomeText = context.environment.definitions.get("OutcomeText@ProgramCode");
+  const noteText = context.environment.definitions.get("NoteText@ProgramCode");
   if (
-    outcomeText?.kind !== "Operator" ||
+    noteText?.kind !== "Operator" ||
     context.state === undefined ||
     isBeforeChecker(context.state)
   )
     return;
-  const note = context.environment.runtime.onThrow?.(unitsToString(binding));
-  if (note !== undefined) note(callOperatorCode(outcomeText, context, [thrown]));
+  const report = context.environment.runtime.onThrow?.(unitsToString(binding));
+  if (report !== undefined) report(callOperatorCode(noteText, context, [thrown]));
 };
 
 const getStepped = (
