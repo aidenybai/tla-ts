@@ -552,7 +552,7 @@ const moveBox = (code: number[], next: number, isTarget: Uint8Array) => {
   for (let offset = start; offset < last; offset += OP_STRIDE) {
     if (offset !== start && isTarget[offset] === 1) return;
     if (code[offset] === Operation.Box) {
-      if (code[offset + 3] === ItemKind.Array) return;
+      if (code[offset + 3] === ItemKind.Array || code[offset + 2] === code[next + 1]) return;
       for (let test = start; test < offset; test += OP_STRIDE) {
         const isWritten = code[test] === Operation.LoadTableItem;
         if (isWritten && code[test + 1] === code[offset + 2]) return;
