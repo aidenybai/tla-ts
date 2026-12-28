@@ -14879,7 +14879,6 @@ const search = (
     return isMainExpanding && !live ? skipMerged(index) : finishAhead(ahead.mergeAll());
   };
   const getLassoResult = (lasso: Lasso, queued: number) => {
-    if (isImaged) throw DEOPT;
     const parents = new Int32Array(statistics.distinct);
     let expanded = 0;
     let child = initialStates.distinct;

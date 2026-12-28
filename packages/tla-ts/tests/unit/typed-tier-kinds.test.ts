@@ -208,6 +208,28 @@ Inv == n < 4`,
     );
   });
 
+  it.each(["SYMMETRY Perms\n", ""])(
+    "reports a violated temporal property without a second search with the config %j",
+    async (symmetry) => {
+      const report = await expectSame(
+        `CONSTANTS P, None
+VARIABLES own, bag
+Perms == Permutations(P)
+Init == own = None /\\ bag = {}
+Next == \\E p, q \\in P : \\/ own = None /\\ own' = p /\\ UNCHANGED bag
+                        \\/ own = p /\\ bag' = bag \\cup {q} /\\ own' = q
+                        \\/ own = p /\\ p \\in bag /\\ own' = None /\\ bag' = bag \\ {p}
+Spec == Init /\\ [][Next]_<<own, bag>> /\\ WF_<<own, bag>>(Next)
+Inv == TRUE
+Full == []<>(bag = {})`,
+        false,
+        `SPECIFICATION Spec\nINVARIANT Inv\nPROPERTY Full\nCHECK_DEADLOCK FALSE\n${symmetry}CONSTANTS P = {p1, p2, p3} None = None\n`,
+      );
+      expect(report.status).toBe("liveness-violation");
+      expect(report.trace.length).toBeGreaterThan(1);
+    },
+  );
+
   it("changes a place of a tuple that holds a model value and integers", async () => {
     await expectSame(
       `CONSTANTS P, None
