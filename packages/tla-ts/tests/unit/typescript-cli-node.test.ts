@@ -737,8 +737,6 @@ ${check}
     });
 
     const STUBS = [
-      ["assert", "ok", "assert.ok"],
-      ["assert/strict", "ok", "assert.ok"],
       ["cluster", "fork", "cluster.fork"],
       ["dgram", "createSocket", "dgram.createSocket"],
       ["http2", "connect", "http2.connect"],
@@ -752,6 +750,7 @@ ${check}
       ["tls", "connect", "tls.connect"],
       ["vm", "runInThisContext", "vm.runInThisContext"],
     ] as const;
+    const LISTED = ["assert", "assert/strict", ...STUBS.map((stub) => stub[0])];
 
     it.each([false, true])(
       "lists the names of the modules that it only loads, wrongly: %s",
@@ -759,7 +758,7 @@ ${check}
         const directory = writeFacts(
           "loads.mjs",
           (check) =>
-            `${STUBS.map((stub, index) => `import * as all${index} from "node:${stub[0]}";\n`).join("")}const facts = [${STUBS.map((_stub, index) => `Object.getOwnPropertyNames(all${index}), typeof all${index}.default`).join(", ")}].map(String).join("|");\n${check}\n`,
+            `${LISTED.map((id, index) => `import * as all${index} from "node:${id}";\n`).join("")}const facts = [${LISTED.map((_id, index) => `Object.getOwnPropertyNames(all${index}), typeof all${index}.default`).join(", ")}].map(String).join("|");\n${check}\n`,
           isWrong,
         );
         const node = getExit(runNode(directory, "loads.mjs"));

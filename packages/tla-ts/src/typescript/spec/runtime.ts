@@ -12,6 +12,7 @@ import {
   type Library,
 } from "./library";
 import type { RuntimeRealm } from "./realm";
+import { STACK_HEADER } from "./stack-header";
 export { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 export { getHostCalendars, getHostDateFormat, getHostTimeZones } from "./host-intl-data";
 
@@ -536,12 +537,12 @@ const DEFINITIONS = [
   IN ProxyCreate(AllowTraps(DefineTraps(stop.s, Val(handler), Val(stop), CommonJsTraps), Val(handler), allowed),
                  target, Val(handler))`,
   `DomMissing(s, kind) ==
-  LET handler == OrdinaryObjectCreate(s, Null)
+  LET target == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
+      handler == OrdinaryObjectCreate(target.s, Null)
       traps == AllowTraps(handler.s, Val(handler),
                  <<[trap |-> SV("get"), method |-> "domGet", data |-> kind],
-                   [trap |-> SV("set"), method |-> "domSet", data |-> kind],
-                   [trap |-> SV("has"), method |-> "domHas", data |-> kind]>>)
-  IN ProxyCreate(traps, Intrinsic(s, "ObjectPrototype"), Val(handler))`,
+                   [trap |-> SV("set"), method |-> "domSet", data |-> kind], [trap |-> SV("has"), method |-> "domHas", data |-> kind]>>)
+  IN ProxyCreate(traps, Val(target), Val(handler))`,
   `DomOwnText(s, v, k) ==
   LET d == OrdinaryGetOwnProperty(O(s, v), k) IN
   IF d # Absent /\\ IsDataDescriptor(d) /\\ IsString(d.value) /\\ ~IsRandomString(d.value) THEN d.value.value ELSE Empty`,
@@ -554,9 +555,9 @@ const DEFINITIONS = [
                  [] namespace # Empty /\\ local # Empty -> <<namespace \\o <<32>> \\o local, namespace>>
                  [] namespace = Empty /\\ name # Empty -> <<name, <<>>>>
                  [] OTHER -> <<N("#node"), <<>>>>
-  IN IF ~IsString(key) THEN {} ELSE HostDomOwners(kinds[1], kinds[2], key)`,
+  IN IF key = SymToStringTag THEN {[name |-> "Symbol", isOptional |-> FALSE]} ELSE IF ~IsString(key) THEN {} ELSE HostDomOwners(kinds[1], kinds[2], key)`,
   `DomStop(owners, key) ==
-  Assert(FALSE, "tla-ts can't run the browser's " \\o (CHOOSE owner \\in owners : TRUE).name \\o "." \\o UnitsText(key.value) \\o ", which its DOM model leaves out")`,
+  Assert(FALSE, "tla-ts can't run the browser's " \\o (CHOOSE owner \\in owners : TRUE).name \\o "." \\o (IF IsString(key) THEN UnitsText(key.value) ELSE "toStringTag") \\o ", which its DOM model leaves out")`,
   `CommonJsTraps ==
   <<SV("getPrototypeOf"), SV("setPrototypeOf"), SV("isExtensible"), SV("preventExtensions"), SV("getOwnPropertyDescriptor"),
     SV("defineProperty"), SV("has"), SV("get"), SV("set"), SV("deleteProperty"), SV("ownKeys"), SV("apply"), SV("construct")>>`,
@@ -1685,17 +1686,7 @@ const STACK_DEFINITIONS = [
   Ok(header.s, IF walked.isPlaced THEN Str(Val(header).value \\o JoinFrames(walked.lines)) ELSE UnknownStack(Val(header).value \\o JoinFrames(<<<<>>>>)))`,
   `TraceTop(t) == IF "at" \\in DOMAIN t THEN t.at ELSE <<>>`,
   `TraceFrames(t, isText) == [skipping |-> "at" \\notin DOMAIN t, count |-> 0, isPlaced |-> TRUE, isText |-> isText, lines |-> <<>>, positions |-> <<>>]`,
-  `StackHeader(s, error, t) ==
-  IF t.realm # 1 \\/ s.realmId # 1 THEN Assert(FALSE, "tla-ts can't read the stack of an error of another realm as Node writes it") ELSE
-  LET e == Get(s, Intrinsic(s, "GlobalObject"), SV("Error")) IN IF IsAbrupt(e) THEN e ELSE
-  LET p == CASE IsNullish(Val(e)) -> Ok(e.s, Undefined)
-              [] IsObject(Val(e)) -> Get(e.s, Val(e), SV("prepareStackTrace"))
-              [] OTHER -> Assert(FALSE, "tla-ts can't read prepareStackTrace of a global Error that isn't an object") IN
-  IF IsAbrupt(p) THEN p ELSE
-  LET q == Get(p.s, Intrinsic(p.s, "Error"), SV("prepareStackTrace")) IN IF IsAbrupt(q) THEN q ELSE
-  IF IsCallable(q.s, Val(p)) \\/ IsCallable(q.s, Val(q)) THEN Assert(FALSE, "tla-ts can't run a program's Error.prepareStackTrace") ELSE
-  IF ProxyOnChain(q.s, error) THEN Assert(FALSE, "tla-ts can't ask a proxy whether an error is one of Node's") ELSE
-  ErrorBuiltin(q.s, Undefined, "toString", error, <<>>, Undefined)`,
+  STACK_HEADER,
   `ProxyOnChain(s, o) == o # Null /\\ (O(s, o).class = "proxy" \\/ ProxyOnChain(s, O(s, o).proto))`,
   `JoinFrames(lines) == IF lines = <<>> THEN <<>> ELSE <<10>> \\o N("    at ") \\o Head(lines) \\o JoinFrames(Tail(lines))`,
   `HiddenBuiltins == {<<"Function", "call">>, <<"Function", "apply">>, <<"Reflect", "apply">>, <<"Reflect", "construct">>}`,
@@ -2018,6 +2009,7 @@ export const INTERPRETER = new Set([
 ]);
 
 const LOCAL_TIME_STOP = `Assert(FALSE, "tla-ts can't tell the host's local time, whose time zone isn't UTC. Set TZ=UTC to check the program in UTC")`;
+const SAME_TYPE_READERS = new Set(["SameValue", "SameValueZero", "IsStrictlyEqual"]);
 const HOST_TIME_READERS = [
   ["ToBooleanValue", "<<v>>"],
   ["PrimitiveToNumber", "<<v>>"],
@@ -2529,9 +2521,9 @@ const HOST_PATCHES = [
          LET owners == DomOwners(s, data, Arg(args, 4), Arg(args, 2)) IN
          IF owners # {} THEN DomStop(owners, Arg(args, 2)) ELSE SetV(s, Arg(args, 1), Arg(args, 2), Arg(args, 3), Arg(args, 4))
     [] m = "domHas" ->
-         LET owners == DomOwners(s, data, Undefined, Arg(args, 2)) IN
-         IF owners = {} THEN HasProperty(s, Arg(args, 1), Arg(args, 2))
-         ELSE IF data # SV("node") /\\ \\A owner \\in owners : ~owner.isOptional THEN Ok(s, True)
+         LET owners == DomOwners(s, data, Undefined, Arg(args, 2))
+             inherited == HasProperty(s, Arg(args, 1), Arg(args, 2)) IN
+         IF owners = {} \\/ Val(inherited) = True THEN inherited ELSE IF data # SV("node") /\\ \\A owner \\in owners : ~owner.isOptional THEN Ok(s, True)
          ELSE DomStop(owners, Arg(args, 2))
     [] m = "performanceGet" ->
          IF Arg(args, 2) # SV("now") THEN HostStop(N("performance")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
@@ -3126,7 +3118,11 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
       if (definition === undefined || !definition.text.startsWith(`${reader[0]}(`)) {
         throw new TlaError(`JS.tla's ${reader[0]} no longer reads as the compiled spec patches it`);
       }
-      return `${definition.text.replace(" ==", ` ==\n  IF HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`)}`;
+      const sameType = SAME_TYPE_READERS.has(reader[0]) ? "x.type = y.type /\\ " : "";
+      return definition.text.replace(
+        " ==",
+        ` ==\n  IF ${sameType}HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`,
+      );
     }),
   ]
     .map(getGeneratedDefinition)

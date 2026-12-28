@@ -68,11 +68,14 @@ interface ParsedProject {
 
 export type LearnedLibrary =
   | "util"
+  | "assert"
+  | "assertErrors"
   | "stream"
   | "timers"
   | "http"
   | "url"
   | "urlParse"
+  | "encoding"
   | "crypto"
   | "zlib"
   | "brotliDecoder"

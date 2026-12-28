@@ -21,6 +21,7 @@ import {
   WITH_STATEMENT_CANDIDATE,
 } from "../early-errors";
 import { isDeadCode, isProcessDeclared } from "../common-js";
+import { ASSERT_BUILTINS, ASSERT_CONFIG, ASSERT_DEFINITIONS } from "./assert-hooks";
 import { getManifestPath, pathToFileURL } from "../../paths";
 import { findTimerValue } from "../context";
 import { getCompiledText, getRunProgram, getRunSourceFile, parseFile } from "../program";
@@ -3928,11 +3929,14 @@ const DOM_EXCEPTION_MODULE = "node:internal/per_context/domexception";
 
 const URL_MODULE = "node:internal/url:commonjs";
 
+const ENCODING_MODULE = "node:internal/encoding:commonjs";
+
 const GLOBAL_MODULES = new Map([
   [EVENT_TARGET_MODULE, { names: [...EVENT_TARGET_GLOBALS], isAccessor: false }],
   [DOM_EXCEPTION_MODULE, { names: [...DOM_EXCEPTION_GLOBALS], isAccessor: false }],
   ["node:buffer:commonjs", { names: ["Buffer"], isAccessor: true }],
   [URL_MODULE, { names: ["URL", "URLSearchParams"], isAccessor: false }],
+  [ENCODING_MODULE, { names: ["TextDecoder"], isAccessor: false }],
 ]);
 
 const EVENT_TARGET_ID = "tla-ts:event_target";
@@ -4384,6 +4388,18 @@ const getUrlFacade = (system: ProgramSystem) => {
         text,
       };
 };
+
+const getEncodingFacade = (system: ProgramSystem) => {
+  const text = system.readLibraries?.get("encoding");
+  return text === undefined || text === ""
+    ? undefined
+    : { kind: "commonjs" as const, names: ["TextDecoder"], isComplete: true, text };
+};
+
+const NEEDED_LIBRARIES = new Map<LearnedLibrary, LearnedLibrary>([
+  ["zlib", "stream"],
+  ["encoding", "util"],
+]);
 
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
@@ -4880,12 +4896,13 @@ const UTIL_LOADED_URL = `get URL() { return require("node:internal/url").URL; },
 const getUtilInternals = (
   keys: string,
   url: string,
+  decoder: string,
 ) => `  "internal/assert": ObjectAssign((value) => { if (!value) stop(); }, { fail: stop }),
   "internal/bootstrap/realm": { BuiltinModule: { exists: leave } },
   "internal/buffer": { hexSlice },
   ${keys},
   "internal/encoding": {
-    TextDecoder: nodeGlobals.TextDecoder,
+    ${decoder},
     get TextEncoder() { return process.getBuiltinModule("tla-ts:util").TextEncoder; },
   },
   "internal/errors": {
@@ -4990,7 +5007,7 @@ const utilProcess = {
   cwd: () => process.cwd(),
 };
 const internal = {
-${getUtilInternals(system.readLibraries?.has("crypto") ? UTIL_CRYPTO_KEYS : UTIL_KEYS, getUrlFacade(system) === undefined ? UTIL_URL : UTIL_LOADED_URL)}};
+${getUtilInternals(system.readLibraries?.has("crypto") ? UTIL_CRYPTO_KEYS : UTIL_KEYS, getUrlFacade(system) === undefined ? UTIL_URL : UTIL_LOADED_URL, getEncodingFacade(system) === undefined ? "TextDecoder: nodeGlobals.TextDecoder" : 'get TextDecoder() { return require("node:internal/encoding").TextDecoder; }')}};
 const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
 ${sources
   .map(
@@ -5021,7 +5038,7 @@ const ERRORS_DECLARATIONS = [
   "formatList",
 ];
 
-const getDeclaration = (source: string, name: string) =>
+export const getDeclaration = (source: string, name: string) =>
   new RegExp(
     `^(?:const|let|function|class) ${name}\\b(?:.*;$| = hideStackFrames\\(\\n[\\s\\S]*?\\n(?:  \\})?\\);$|[\\s\\S]*?\\n[\\])}].*(?<!\\{)$)`,
     "m",
@@ -5030,9 +5047,21 @@ const getDeclaration = (source: string, name: string) =>
 const getErrorEntry = (source: string, code: string) =>
   new RegExp(`^E\\('${code}',[\\s\\S]*?\\);\\n(?=\\n?\\S|(?![\\s\\S]))`, "m").exec(source)?.[0];
 
+const BUFFER_VIEWS = `const { Buffer } = require("node:buffer");
+const FastBuffer = Buffer[Symbol.species];
+const isPlainBufferClass = () => ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
+${LIB_VIEW_GET}`;
+
+const ERRORS_STAND_INS = `const SystemError = undefined;
+const HideStackFramesError = undefined;
+const assert = ObjectAssign((value) => { if (!value) stop(); }, { fail: stop });
+const lazyInternalUtilInspect = () => require("node:util");
+`;
+
 export interface NodeParts {
   ids: readonly string[];
-  errors: readonly string[];
+  isWithoutBuffer?: boolean;
+  errors: readonly string[] | undefined;
   declarations: Readonly<Record<string, readonly string[]>>;
   primordials: readonly string[];
 }
@@ -5046,8 +5075,12 @@ export const getNodeParts = (options: NodeParts, system: ProgramSystem) => {
     names: options.declarations[id],
   }));
   const parts = [
-    ...ERRORS_DECLARATIONS.map((name) => getDeclaration(errorsSource, name)),
-    ...options.errors.map((code) => getErrorEntry(errorsSource, code)),
+    ...(options.errors === undefined
+      ? []
+      : [
+          ...ERRORS_DECLARATIONS.map((name) => getDeclaration(errorsSource, name)),
+          ...options.errors.map((code) => getErrorEntry(errorsSource, code)),
+        ]),
     ...declared.flatMap((entry) => entry.names.map((name) => getDeclaration(entry.source, name))),
   ];
   const code = parts.join("\n");
@@ -5080,14 +5113,7 @@ function stop() { process.getBuiltinModule("tla-ts:stop"); }
 const primordials = { ${safe.primordials.join(", ")} };
 const { ${[...new Set([...safe.used, ...names])].filter((name) => !name.startsWith("Safe") && !Reflect.has(globalThis, name)).join(", ")} } = primordials;
 ${safe.code}const { ${names.filter((name) => name.startsWith("Safe")).join(", ")} } = primordials;
-const { Buffer } = require("node:buffer");
-const FastBuffer = Buffer[Symbol.species];
-const isPlainBufferClass = () => ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
-${LIB_VIEW_GET}const SystemError = undefined;
-const HideStackFramesError = undefined;
-const assert = ObjectAssign((value) => { if (!value) stop(); }, { fail: stop });
-const lazyInternalUtilInspect = () => require("node:util");
-${code.replaceAll("require('internal/v8/startup_snapshot').namespace.isBuildingSnapshot()", "false")}
+${options.isWithoutBuffer ? "" : BUFFER_VIEWS}${options.errors === undefined ? "" : ERRORS_STAND_INS}${code.replaceAll("require('internal/v8/startup_snapshot').namespace.isBuildingSnapshot()", "false")}
 `,
   };
 };
@@ -5156,6 +5182,7 @@ return exports;
 const STREAM_MODULE = "node:stream:commonjs";
 const ZLIB_MODULE = "node:zlib:commonjs";
 const TIMERS_MODULE = "node:timers:commonjs";
+const ASSERT_MODULE = "node:assert:commonjs";
 const TIMERS_PROMISES_MODULE = "node:timers/promises:commonjs";
 
 const STREAM_SOURCES = [
@@ -5464,6 +5491,26 @@ const getMemberFacade = (parent: string, member: string) => (system: ProgramSyst
       }
     : undefined;
 
+const getLearnedAssert = (system: ProgramSystem) =>
+  system.readLibraries?.get("assertErrors") ?? system.readLibraries?.get("assert") ?? "";
+
+const getAssertFacade = (system: ProgramSystem) => {
+  const text = getLearnedAssert(system);
+  return text === ""
+    ? getHostFacade("assert", "unmodeled")(system)
+    : {
+        kind: "commonjs" as const,
+        names: Object.keys(Object(process.getBuiltinModule("node:assert"))),
+        isComplete: true,
+        text,
+      };
+};
+
+const getStrictAssertFacade = (system: ProgramSystem) =>
+  getLearnedAssert(system) === ""
+    ? getHostFacade("assert/strict", "unmodeled")(system)
+    : getMemberFacade("assert", "strict")(system);
+
 const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:buffer", getBufferFacade],
@@ -5502,7 +5549,9 @@ const LIBRARIES = new Map([
     "tls",
     "vm",
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
-  ...["url", "assert", "assert/strict", "querystring", "stream/consumers", "stream/web"].map(
+  ["node:assert", getAssertFacade],
+  ["node:assert/strict", getStrictAssertFacade],
+  ...["url", "querystring", "stream/consumers", "stream/web"].map(
     (id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const,
   ),
   ["node:path/posix", getMemberFacade("path", "posix")],
@@ -5511,6 +5560,7 @@ const LIBRARIES = new Map([
   [PACKAGED_PUNYCODE, getPunycodeFacade],
   [HTTP_HEADERS_MODULE, getHttpHeadersFacade],
   ["node:internal/url", getUrlFacade],
+  ["node:internal/encoding", getEncodingFacade],
 ]);
 
 const getLibrary = (name: string, system: ProgramSystem) => {
@@ -6059,6 +6109,7 @@ const loadFiles = (
     numbers.set(TIMERS_PROMISES_MODULE, 2);
   }
   if (getUrlFacade(system) !== undefined) numbers.set(URL_MODULE, numbers.size + 1);
+  if (getEncodingFacade(system) !== undefined) numbers.set(ENCODING_MODULE, numbers.size + 1);
   const files: ProgramFile[] = [];
   const esmImported = new Set<string>([entry]);
   const cjsTexts = new Map<string, string>();
@@ -6889,6 +6940,11 @@ const getHostBuiltinModule = (
     ...(numbers.has(getBuiltinModuleFile("node:events")) && !ids.has(EVENT_TARGET_ID)
       ? [`id = ${getUnitsOf(EVENT_TARGET_ID)} -> ${numbers.get(EVENT_TARGET_MODULE) ?? 0}`]
       : []),
+    ...(numbers.has(ENCODING_MODULE) && !ids.has("node:util")
+      ? [
+          `id = ${getUnitsOf("node:util")} -> ${numbers.get(getBuiltinModuleFile("node:util")) ?? 0}`,
+        ]
+      : []),
   ];
   return cases.length === 0
     ? "HostBuiltinModule(id) == -2"
@@ -7342,7 +7398,8 @@ export const compileToJsTla = (
         ? learned.flatMap((learnedSource): [LearnedLibrary, string][] => {
             if (learnedSource.kind !== "library") return [];
             const library: [LearnedLibrary, string] = [learnedSource.name, learnedSource.text];
-            return learnedSource.name === "zlib" ? [["stream", ""], library] : [library];
+            const needed = NEEDED_LIBRARIES.get(learnedSource.name);
+            return needed === undefined ? [library] : [[needed, ""], library];
           })
         : [],
     ),
@@ -7694,6 +7751,8 @@ export const compileToJsTla = (
     system.readLibraries.has("stream") && files.some((file) => file.path === STREAM_MODULE);
   const isZlibLoaded = files.some((file) => file.path === ZLIB_MODULE);
   const isCompressing = isZlibLoaded && isStreaming;
+  const isAsserting =
+    getLearnedAssert(system) !== "" && files.some((file) => file.path === ASSERT_MODULE);
   const hasUnreadExport = files.some((file) => file.path.endsWith(UNREAD_SUFFIX));
   const isLoadingTimers = files.some((file) => file.path === TIMERS_MODULE);
   const nodeGlobalNames = [
@@ -8116,6 +8175,7 @@ export const compileToJsTla = (
       ? [...ZLIB_DEFINITIONS, ...getOrderDefinitions(getTrackedEnv("UV_THREADPOOL_SIZE"))]
       : []),
     ...(hasUnreadExport ? [UNREAD_DEFINITION] : []),
+    ...(isAsserting ? ASSERT_DEFINITIONS : []),
     ...(nodeGlobalNames.length > 0 ? getNodeGlobalsDefinitions(nodeGlobalNames) : []),
     ...(isReadingBlobStream ? [BLOB_DEFINITION] : []),
     ...(hasTimerCustom
@@ -8142,6 +8202,7 @@ export const compileToJsTla = (
           ...(hasTimerCustom ? [TIMER_CUSTOM_BUILTINS] : []),
           ...(files.some((file) => file.path === URL_MODULE) ? [URL_BUILTINS] : []),
           ...(isTicking ? [TICK_BUILTINS] : []),
+          ...(isAsserting ? [ASSERT_BUILTINS] : []),
         ],
         isClockCompared ? CLOCK_BUILTINS : new Map(),
       ),
@@ -8928,6 +8989,7 @@ export const compileToJsTla = (
     ...(isMeetingUntakenTime ? [NANOSECOND_CONFIG] : []),
     ...(isCompressing ? [ZLIB_CONFIG] : []),
     ...(hasUnreadExport ? [UNREAD_CONFIG] : []),
+    ...(isAsserting ? [ASSERT_CONFIG] : []),
     ...(isZlibLoaded && steps.includes(`\n${ORDER_VIEW} == `) ? [`VIEW ${ORDER_VIEW}`] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
     ...(program.evals === undefined
