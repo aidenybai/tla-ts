@@ -2506,6 +2506,25 @@ export const isLeft = () => {
     expect(source).toContain("isKept(left, right) ==\n  TRUE\n");
   });
 
+  it.each([
+    "count < 0 || count > 99 || Math.floor(count / 10) !== 4 || count % 10 !== 2 || count === 42",
+    "count > 0 || Math.floor(-count / 10) !== 4 || -count % 10 !== 2 || count === -42",
+    "count < 100 || count > 199 || Math.floor(count / 10) % 10 !== 2 || count % 10 !== 7 || count === 127",
+    "Math.floor(count / 10) !== -3 || (count >= -30 && count <= -21)",
+  ])("finds a number from its digits in %s", (claim) => {
+    expect(compileProgram(`${COUNTER}export const isFound = () => ${claim};\n`)).toContain(
+      "isFound ==\n  TRUE\n",
+    );
+  });
+
+  it("doesn't find a number from its last digit alone", () => {
+    const claim = "count < 0 || count > 109 || count % 10 !== 2 || count < 100";
+    expect(new Function("count", `return ${claim}`)(102)).toBe(false);
+    expect(compileProgram(`${COUNTER}export const isFound = () => ${claim};\n`)).not.toContain(
+      "isFound ==\n  TRUE\n",
+    );
+  });
+
   it("doesn't take a digit of a number for the digit of its opposite", () => {
     const claim = "Math.floor(count / 10) % 10 !== 0 || Math.floor(-count / 10) % 10 === 0";
     expect(new Function("count", `return ${claim}`)(5)).toBe(false);
