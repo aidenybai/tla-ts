@@ -159,6 +159,8 @@ export interface CompiledSpec {
   workerSource?: string;
   /** What the rule engine runs in place of the generated code. */
   rules?: SpecRules;
+  /** The length of every encoded state, when all have the same. */
+  stateBytes?: number;
 }
 
 /** The atoms of temporal properties by where they are evaluated, each with a bit of its own in the word for that place. */

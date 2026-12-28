@@ -12297,6 +12297,7 @@ const compileSpec = (
     code,
     workerSource,
     rules: isInterpreted ? rules : undefined,
+    stateBytes: isAllScalarWords ? scalarWordBytes : undefined,
   };
 };
 
@@ -12892,6 +12893,7 @@ const search = (
     fingerprintState(state);
     liveFingerprints.data[liveFingerprints.size++] = stateFingerprinter.words[0];
   };
+  let ahead: ReturnType<typeof createAhead> | undefined;
   const visit = (state: Plain[], parent?: Plain[], isUnchanged = false) => {
     if (!isInModel(compiled, state, parent)) return -1;
     if (isUnchanged) return expanding.index;
@@ -12900,6 +12902,7 @@ const search = (
     if (found !== -1) return found;
     if (check.liveness) addLiveFingerprint(state);
     compiled.encode(state, keys);
+    ahead?.addStart();
     return statistics.distinct - 1;
   };
   const readState = () => {
@@ -13176,6 +13179,7 @@ const search = (
     expansion.newStates++;
     if (level.depth + 1 > statistics.depth) statistics.depth = level.depth + 1;
     compiled.encode(successor, keys);
+    ahead?.addStart();
     const isOk =
       invariantCount === 0
         ? true
@@ -13344,6 +13348,10 @@ const search = (
     let ownFirst = -1;
     let ownStartedAt = 0;
     let waits = 0;
+    const addStart = () => {
+      pushWord(starts, keys.start);
+      pushWord(pageIndexes, keys.pages.length - 1);
+    };
     const readStarts = () => {
       while (base + starts.size < statistics.distinct) {
         if (unread.position === keys.ends[unread.page]) {
@@ -13353,7 +13361,8 @@ const search = (
         }
         pushWord(starts, unread.position);
         pushWord(pageIndexes, unread.page);
-        compiled.decode(unread);
+        if (compiled.stateBytes === undefined) compiled.decode(unread);
+        else unread.position += compiled.stateBytes;
       }
     };
     const moveReader = (merged: number) => {
@@ -13642,15 +13651,15 @@ const search = (
       mergeAt = -1;
       return merged;
     };
-    return { mergeAll, mergeAhead };
+    return { addStart, mergeAll, mergeAhead };
   };
-  let ahead: ReturnType<typeof createAhead> | undefined;
   const finishAhead = (merged: number) => {
     if (isHandoffRetried) {
       pool = workers;
       workerProgram = undefined;
       earliestHandoff = 2 * merged;
     }
+    if (mergeAt === -1) ahead = undefined;
     return merged - 1;
   };
   const skipMerged = (index: number) =>
