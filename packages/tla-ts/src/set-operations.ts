@@ -1,6 +1,7 @@
 import { TlaSetBoundError } from "./errors";
 import {
   addBoundedElement,
+  canMixElements,
   compareValues,
   computeLikeTlcOnFailure,
   createEnumeratedSet,
@@ -37,6 +38,9 @@ type ReducibleSet = SetValue | MixedSetValue | IntervalValue;
 
 const isNormalizedReducible = (set: ReducibleSet) =>
   set.kind === "Interval" || isNormalizedSet(set);
+
+const getWrittenSize = (set: ReducibleSet) =>
+  set.kind === "Interval" ? getCardinality(set) : getWrittenElements(set).length;
 
 const combineReducible = (
   operator: SetOperationValue["operator"],
@@ -98,7 +102,11 @@ export const combineSets = (
     !isFilteredInWrittenOrder &&
     !hasTypedModelValues() &&
     !isBeyondSetBound(left) &&
-    !isBeyondSetBound(right)
+    !isBeyondSetBound(right) &&
+    // TLC sorts the set that SetEnumValue#cup builds, and -coverage counts each tuple that the sort compares with a function.
+    (isMember === isElementOf ||
+      getWrittenSize(left) + getWrittenSize(right) < 2 ||
+      !(canMixElements(left) || canMixElements(right)))
   ) {
     if (operator === "\\cup" && isEmptySet(left)) return right;
     const merge =

@@ -236,7 +236,7 @@ describe("npm CI plans", () => {
   it("runs the whole corpus in one job when an engine change requires the full suite", () => {
     const plan = getPlan(["packages/tla-ts/src/evaluate.ts"]);
     const jobs = JSON.parse(plan.get("test-jobs") ?? "");
-    expect(jobs).toHaveLength(9);
+    expect(jobs).toHaveLength(10);
     expect(jobs).toContainEqual({
       task: "test corpus 1/1",
       command:
@@ -285,6 +285,17 @@ describe("npm CI plans", () => {
     expect(plan.get("tlapm-shards")).toBe("[]");
   });
 
+  it("builds the CLI for the slow Z3 test when the study model changes", () => {
+    const plan = getPlan(["packages/conformance/measurements/model.ts"]);
+    expect(JSON.parse(plan.get("test-jobs") ?? "")).toEqual([
+      {
+        task: "test",
+        command:
+          "TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/website-properties.test.ts tests/unit/npm-measurements.test.ts tests/unit/npm-measurements-slow-z3.test.ts",
+      },
+    ]);
+  });
+
   it("keeps all tests and checker conformance when a study accompanies an engine change", () => {
     const plan = getPlan([
       "packages/conformance/npm-studies.ts",
@@ -302,6 +313,21 @@ describe("npm CI plans", () => {
     expectFullConformance(plan);
     expect(plan.get("tlc-shards")).toBe("[]");
     expect(plan.get("tlapm-shards")).toBe("[]");
+  });
+
+  it("runs the conformance tests in their own job when an engine change needs every test", () => {
+    const plan = getPlan(["packages/tla-ts/src/typescript/spec/frame.ts"]);
+    const jobs: { task: string; command: string }[] = JSON.parse(plan.get("test-jobs") ?? "");
+    const command = "pnpm --filter @tla-ts/conformance test";
+    expect(jobs.filter((job) => job.command.includes(command))).toEqual([
+      {
+        task: "test conformance",
+        command: `TLA_TS_TEST_BUILD=runtime pnpm --filter tla exec vp test run --maxWorkers=4 tests/unit/npm-conformance.test.ts && ${command}`,
+      },
+    ]);
+    expect(
+      jobs.filter((job) => job.command.includes("--exclude tests/unit/npm-conformance.test.ts")),
+    ).toHaveLength(2);
   });
 
   it("keeps checker conformance when npm notes accompany an engine change", () => {

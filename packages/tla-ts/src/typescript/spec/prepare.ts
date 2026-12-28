@@ -48,14 +48,21 @@ import {
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
 import { getBufferMemoryDefinitions } from "./buffer-memory";
+import { STATE_MARK_DEFINITIONS } from "./state-marks";
+import { UTIL_SLOT_DEFINITIONS } from "./util-slots";
 import { getClockDefinitions } from "./clock";
+import { getCounterDefinitions } from "./counter";
 import { getRandomDefinitions } from "./random";
 import {
+  getOwnGlobals,
   getRealmQuery,
   getRuntimeRealmKey,
+  type HostGlobal,
   type HostRealm,
   hasHostTemporalZonedDateTime,
   isRejectedZone,
+  isReferenceNode,
+  REFERENCE_NODE,
   type RuntimeRealm,
 } from "./realm";
 import {
@@ -163,8 +170,14 @@ const getOverrides = (library: Library, realm: RuntimeRealm) => {
   const base = getBaseOverrides(library, realm);
   const messages = [...base, ...getMessageDefinitions(library, base)];
   const clocked = [...messages, ...getClockDefinitions(library, messages)];
-  const overrides = [...clocked, ...getBufferMemoryDefinitions(library, clocked)];
-  return [...overrides, ...getRandomDefinitions(library, overrides)];
+  const buffered = [
+    ...clocked,
+    ...getBufferMemoryDefinitions(library, clocked),
+    ...STATE_MARK_DEFINITIONS,
+    ...UTIL_SLOT_DEFINITIONS,
+  ];
+  const overrides = [...buffered, ...getRandomDefinitions(library, buffered)];
+  return [...overrides, ...getCounterDefinitions(library, overrides)];
 };
 
 const getBaseOverrides = (library: Library, realm: RuntimeRealm) => [
@@ -448,14 +461,11 @@ const prepareLibrary = (library: Library, realm: RuntimeRealm): RuntimeParts => 
   };
 };
 
-// The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
-const REFERENCE_NODE = "26";
-
-const prepareDirectory = (directory: string) => {
+const prepareDirectory = (directory: string, globals: readonly HostGlobal[]) => {
   const innerFiles = readJsTlaFiles(directory);
   const library = createLibrary(innerFiles);
   const realmQuery = getRealmQuery(library);
-  const realm = recordNodeRealm(realmQuery);
+  const realm = recordNodeRealm(realmQuery, globals);
   return { files: innerFiles, realmQuery, realm, parts: prepareLibrary(library, realm) };
 };
 
@@ -465,16 +475,16 @@ const getPreparedHost = (
 ): PreparedHost => {
   const parts = prepared.parts;
   const graph = encodePreparedModules(parts.modules);
-  const moduleGlobalRecords: Record<string, string | null> = {};
-  for (const global of prepared.realm.moduleGlobals) {
-    if (global.name === "localStorage") continue;
-    moduleGlobalRecords[global.name] = global.record ?? null;
-  }
+  const records = new Map(
+    prepared.realm.moduleGlobals.map((global) => [global.name, global.record]),
+  );
   return {
     textsHash: getJsTlaTextsHash(readJsTlaTexts(directory)),
     realmKey: getRuntimeRealmKey(prepared.realm),
     nodeVersion: globalThis.process?.versions.node,
-    moduleGlobalRecords,
+    moduleGlobalRecords: Object.fromEntries(
+      prepared.realm.moduleGlobalNames.map((name) => [name, records.get(name) ?? null]),
+    ),
     realmQuery: prepared.realmQuery,
     families: parts.families,
     gates: parts.gates,
@@ -486,13 +496,12 @@ const getPreparedHost = (
 };
 
 export const recordJsTlaHost = (directory: string): Required<JsTlaHost> => {
-  const version = globalThis.process?.versions.node ?? "";
-  if (version.split(".")[0] !== REFERENCE_NODE) {
+  if (!isReferenceNode()) {
     throw new TlaError(
-      `tla-ts can't record the host on Node ${version}; it needs Node ${REFERENCE_NODE}`,
+      `tla-ts can't record the host on Node ${globalThis.process?.versions.node ?? ""}; it needs Node ${REFERENCE_NODE}`,
     );
   }
-  const prepared = prepareDirectory(directory);
+  const prepared = prepareDirectory(directory, getOwnGlobals());
   return {
     files: prepared.files,
     realm: prepared.realm,
@@ -638,14 +647,18 @@ export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) 
   fileSystem.writeFileSync(path.join(directory, REALM_FILE), JSON.stringify(host.realm));
 };
 
-export const prepareRuntime = (directory: string, built = readBuiltRuntime(directory)) => {
+export const prepareRuntime = (
+  directory: string,
+  globals: readonly HostGlobal[] = getOwnGlobals(),
+  built = readBuiltRuntime(directory, globals),
+) => {
   if (built !== undefined) return startRuntime(built);
-  const live = prepareDirectory(directory);
+  const live = prepareDirectory(directory, globals);
   return createJsTlaRuntime(live.parts, live.realm);
 };
 
 export const prepareDifferentialRuntime = (directory: string) => {
-  const live = prepareDirectory(directory);
+  const live = prepareDirectory(directory, getOwnGlobals());
   const built = readPreparedHost(true)?.prepared;
   const difference = Object.entries(getPreparedHost(directory, live)).find(
     (entry) => JSON.stringify(entry[1]) !== JSON.stringify(built && Reflect.get(built, entry[0])),

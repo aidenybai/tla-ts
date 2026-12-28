@@ -7,6 +7,11 @@ import { Result } from "./result";
 import { StateGraph } from "@/components/state-graph";
 import { Verdict } from "@/components/verdict";
 
+const ORIGIN_NOTES = {
+  recorded: "Recorded when this page was built",
+  confirmed: "Recorded at build time, confirmed by your browser",
+};
+
 export const PlaygroundResult = () => {
   const playground = usePlayground();
   const isResultOpen = useIsResultOpen();
@@ -71,6 +76,9 @@ export const PlaygroundResult = () => {
                   <p className="wrap-anywhere whitespace-pre-wrap text-muted-foreground select-text">
                     {result.detail}
                   </p>
+                )}
+                {playground.origin !== undefined && playground.origin !== "checked" && (
+                  <p className="text-xs text-faint">{ORIGIN_NOTES[playground.origin]}</p>
                 )}
               </Result.Section>
               {result.heldLines !== undefined && result.heldLines.length > 0 && (

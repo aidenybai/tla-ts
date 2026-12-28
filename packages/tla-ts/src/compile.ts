@@ -110,15 +110,17 @@ export const getJsTlaRuntime = async () => {
     return jsTlaRuntime;
   }
   const fast = await import("./typescript/spec/prepare-fast");
-  const built = fast.readBuiltRuntime(directory);
+  const host = fast.readBuiltHost(directory);
+  const globals = await fast.getHostGlobals(host?.prepared);
+  const built = fast.readBuiltRuntime(directory, globals, host);
   jsTlaRuntime = built?.isRealmRecorded
     ? fast.createJsTlaRuntime(built.parts, built.realm)
-    : (await import("./typescript/spec/prepare")).prepareRuntime(directory, built);
+    : (await import("./typescript/spec/prepare")).prepareRuntime(directory, globals, built);
   return jsTlaRuntime;
 };
 
 export const compile = async (options: CompileOptions): Promise<CompiledSpec> => {
   const runtime = await getJsTlaRuntime();
   const api = await import("./typescript/spec/api");
-  return api.compileJsTla(options, runtime);
+  return api.compileJsTla(options, runtime, { isEnvironmentLearned: true });
 };

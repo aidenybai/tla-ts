@@ -1,6 +1,7 @@
 import type { Hash, Hmac } from "node:crypto";
+import { isUint8Array } from "../../realm-checks";
 import type { Tools } from "./builtin-tools";
-import type { Heap } from "./heap";
+import { listNothing, type Heap } from "./heap";
 import type { TypedArrays } from "./typed-arrays";
 import { JsObject, type JsValue } from "./values";
 
@@ -19,7 +20,7 @@ const TIMED: readonly string[] = ["format", "formatToParts"];
 /** Adds the host's objects whose methods give the same result for the same arguments, which the host runs. */
 export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArrays) => {
   const fromHost = (value: unknown, name: string): JsValue => {
-    if (value instanceof Uint8Array) return typedArrays.createCopy(value);
+    if (isUint8Array(value)) return typedArrays.createCopy(value);
     return typeof value === "object" &&
       value !== null &&
       IMMUTABLE.some((constructor) => value instanceof constructor)
@@ -33,18 +34,23 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
   };
 
   const createMethod = (name: string, method: Function, bound?: object) =>
-    heap.createFunction(name, method.length, (receiver, args) => {
-      const host = bound ?? requireHost(receiver);
-      if (host instanceof Intl.DateTimeFormat && TIMED.includes(name) && args[0] === undefined) {
-        if (name === "format") return heap.createUnknown("string");
-        throw heap.refuse("a read of the time now");
-      }
-      const inputs = args.map(tools.toHost);
-      return fromHost(
-        tools.runHost(name, () => Reflect.apply(method, host, inputs)),
-        name,
-      );
-    });
+    heap.createFunction(
+      name,
+      method.length,
+      (receiver, args) => {
+        const host = bound ?? requireHost(receiver);
+        if (host instanceof Intl.DateTimeFormat && TIMED.includes(name) && args[0] === undefined) {
+          if (name === "format") return heap.createUnknown("string");
+          throw heap.refuse("a read of the time now");
+        }
+        const inputs = args.map(tools.toHost);
+        return fromHost(
+          tools.runHost(name, () => Reflect.apply(method, host, inputs)),
+          name,
+        );
+      },
+      listNothing,
+    );
 
   const addClass = (constructor: Function) => {
     const name = constructor.name;
@@ -118,7 +124,8 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
       tools.addMethods(object, {
         createHash: (_receiver, args) =>
           createHasher(tools.runHost("createHash", () => crypto.createHash(heap.toText(args[0])))),
-        randomUUID: () => heap.createUnknown("string"),
+        randomUUID: () =>
+          heap.readHost("crypto.randomUUID()", "00000000-0000-4000-8000-000000000000"),
       });
     }
     if (name === "diagnostics_channel") {
@@ -142,10 +149,10 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
   };
 
   tools.addMethods(heap.getHosted(crypto, "crypto"), {
-    randomUUID: () => heap.createUnknown("string"),
+    randomUUID: () => heap.readHost("crypto.randomUUID()", "00000000-0000-4000-8000-000000000000"),
   });
   tools.addMethods(heap.getHosted(performance, "performance"), {
-    now: () => heap.createUnknown("number"),
+    now: () => heap.readHost("performance.now()", 0),
   });
   return getHostModule;
 };

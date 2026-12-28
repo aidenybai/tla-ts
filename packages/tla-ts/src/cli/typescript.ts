@@ -32,6 +32,7 @@ import { CHARACTERS, getEncodedUnits, getUnitsOf, isTlaString } from "../typescr
 import { CANONICAL_MODULE } from "../typescript/spec/canonical";
 import { NATIVE_MODULE } from "../typescript/spec/native-module";
 import { ROOT } from "../typescript/spec/prepare-fast";
+import { hasNodeFlags } from "../typescript/spec/realm";
 import { getAssertText, getTlcText, TLA_ESCAPES } from "../typescript/spec/stop";
 import { layOutDeferredProgramCode, layOutLazyProgramCode } from "../typescript/spec/program-code";
 import { createCachedHostAnswer } from "../typescript/spec/host-answer";
@@ -54,6 +55,7 @@ import {
 import { getManifestPath, getSlashPath, splitNodeLines } from "../paths";
 import type { Value } from "../values";
 import type { ProgramFile } from "../typescript/spec/specialize";
+import type { LiteralCalls } from "../literals";
 import type { ProgramSystem } from "../typescript/system";
 import type { ExportCounts } from "../typescript/spec/frame";
 import type { LimitedInstance } from "../typescript/spec/instances";
@@ -75,6 +77,9 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   frame?: string;
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
+  isStateless?: boolean;
+  callNames?: ReadonlyMap<string, string>;
+  literalCalls?: LiteralCalls;
   isLowered?: boolean;
   isStartLooping?: boolean;
   limitedClasses?: LimitedClasses;
@@ -100,10 +105,6 @@ const MISSING_REQUIRE_PREFIX =
   "tla-ts can't print Node's CommonJS error without its loader frames\n";
 
 const IMPORTED_LINE_PREFIX = "tla-ts can't show this line of an imported file\n";
-
-const hasNodeFlags = () =>
-  Boolean(process.env.NODE_OPTIONS) ||
-  process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument));
 
 const getMissingRequireText = (text: string) => {
   if (hasNodeFlags()) return undefined;
@@ -316,7 +317,7 @@ RECURSIVE NodeDataGet(_, _, _)
 NodeDataGet(s, o, k) ==
   IF o = Null THEN Undefined ELSE
   LET d == OrdinaryGetOwnProperty(O(s, o), k) IN
-  IF d = Absent THEN NodeDataGet(s, O(s, o).proto, k) ELSE IF IsDataDescriptor(d) THEN d.value ELSE Empty
+  IF d = Absent THEN NodeDataGet(s, O(s, o).proto, k) ELSE IF IsDataDescriptor(d) /\ (d.value = Empty \/ ~IsRandomValue(d.value)) THEN d.value ELSE Empty
 \* getNodeConstructorName: the name of the first constructor of the prototypes of v, or Empty.
 RECURSIVE NodeConstructorName(_, _, _)
 NodeConstructorName(s, v, p) ==
@@ -347,7 +348,7 @@ NodeImproveStack(stack, constructor, name, tag) ==
 \* The stack that Node's inspect reads, but for its frames past the first, or Empty.
 NodeErrorStack(s, v) ==
   LET o == O(s, v) IN
-  IF "stack" \in DOMAIN o.slots THEN (IF IsString(o.slots.stack) THEN o.slots.stack.value ELSE Empty)
+  IF "stack" \in DOMAIN o.slots THEN (IF IsString(o.slots.stack) /\ ~IsRandomValue(o.slots.stack) THEN o.slots.stack.value ELSE Empty)
   ELSE IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace THEN Empty ELSE
   LET t == o.slots.trace
       h == IF t.limit < 0 THEN ErrorBuiltin(s, Undefined, "toString", v, <<>>, Undefined) ELSE StackHeader(s, v, t)
@@ -362,7 +363,8 @@ NodeInspectKey(k, d) ==
     [] k.value # <<>> /\ NodeIsKeyStart(k.value[1]) /\ (\A i \in DOMAIN k.value : NodeIsKeyStart(k.value[i]) \/ (k.value[i] >= 48 /\ k.value[i] <= 57)) -> k.value
     [] OTHER -> <<39>> \o k.value \o <<39>>
 NodeInspectValue(v) ==
-  CASE IsString(v) -> IF NodeIsPlain(v.value) THEN <<39>> \o v.value \o <<39>> ELSE Empty
+  CASE IsRandomValue(v) -> Empty
+    [] IsString(v) -> IF NodeIsPlain(v.value) THEN <<39>> \o v.value \o <<39>> ELSE Empty
     [] v.type = "number" /\ v.value = NegZero -> N("-0")
     [] v.type = "bigint" -> PrimitiveToUnits(v) \o N("n")
     [] v.type \in {"number", "boolean", "undefined", "null"} -> PrimitiveToUnits(v)
@@ -645,11 +647,13 @@ const getTypelessWarnings = async (
 interface EntryOptions {
   setBound?: number;
   isStrict?: boolean;
+  isTypeChecked?: boolean;
   calls?: number;
   heldExports?: ReadonlyMap<number, string>;
   isLowerable?: boolean;
   limitedInstances?: ReadonlyMap<string, LimitedInstance>;
   isBounded?: boolean;
+  isEnvironmentLearned?: boolean;
   isClassKept?: boolean;
 }
 
@@ -678,7 +682,9 @@ const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): stri
       process.env.LANG ?? "",
       String(options.setBound ?? ""),
       options.isStrict === true ? "1" : "0",
+      options.isTypeChecked === true ? "1" : "0",
       options.isLowerable === false ? "0" : "1",
+      options.isEnvironmentLearned === true ? "1" : "0",
     ].join("\0"),
   );
 
@@ -998,6 +1004,9 @@ const tryLoadCachedEntry = async (
     frame: image.frame,
     exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
     shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
+    isStateless: image.isStateless,
+    callNames: image.callNames === undefined ? undefined : new Map(image.callNames),
+    literalCalls: new Map(image.literalCalls),
     isLowered: image.isLowered,
     isStartLooping: image.isStartLooping,
   };
@@ -1016,12 +1025,15 @@ const compileJsTlaEntry = async (
   const baseSystem = (await import("../typescript/system")).getHostSystem();
   const shouldRecord = allowSaveEntryCache && isEntryCacheAllowed(options);
   const recorder = shouldRecord ? createRecordingSystem(baseSystem) : undefined;
-  const system = recorder === undefined ? baseSystem : recorder.system;
+  const { createLanguageSystem } = await import("../contracts/language-system");
+  const system = createLanguageSystem(recorder?.system ?? baseSystem, "check");
   const { getCompiledText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
-  const source = fileSystem.readFileSync(path, "utf8");
-  recorder?.recordReadFile(path, source);
+  const written = fileSystem.readFileSync(path, "utf8");
+  recorder?.recordReadFile(path, written);
+  const { desugar } = await import("../contracts/desugar");
+  const source = desugar(written, path, "check");
   const text = getCompiledText(path, source, system);
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
   const code = /\.[cm]?ts$/.test(path) ? stripTypes(sourceFile) : text;
@@ -1127,6 +1139,7 @@ const compileJsTlaEntry = async (
           entries: [],
         },
         system,
+        isEnvironmentLearned: options.isEnvironmentLearned,
       })
     : model;
   const warnings = await getTypelessWarnings(path, text, spec.typelessModules, system);
@@ -1149,6 +1162,9 @@ const compileJsTlaEntry = async (
         frame: model.frame,
         exportTables: model.exportTables === undefined ? undefined : [...model.exportTables],
         shownNames: model.shownNames === undefined ? undefined : [...model.shownNames],
+        isStateless: model.isStateless,
+        callNames: [...model.callNames],
+        literalCalls: [...model.literalCalls],
         ...deps,
       });
     }
@@ -1169,6 +1185,9 @@ const compileJsTlaEntry = async (
     frame: model.isScript ? undefined : model.frame,
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
+    isStateless: !model.isScript && model.isStateless,
+    callNames: model.isScript ? undefined : model.callNames,
+    literalCalls: model.isScript ? undefined : model.literalCalls,
     isLowered: !model.isScript && model.isLowered,
     isStartLooping: !model.isScript && model.isStartLooping,
     limitedClasses: model.isScript ? undefined : model.limitedClasses,
@@ -1222,11 +1241,29 @@ const getStrippingSnippet = (text: string, start: number, end: number) => {
   ].join("\n");
 };
 
+const getStrippingNotes = async (error: TlaStrippingError, file: string) => {
+  const { getCompilingProject, isCompilable } = await import("../typescript/program");
+  const { getHostSystem } = await import("../typescript/system");
+  const system = getHostSystem();
+  const text = fileSystem.readFileSync(error.fileName, "utf8");
+  return error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" &&
+    isCompilable(error.fileName, text, system) &&
+    getCompilingProject(error.fileName, text, system) === undefined
+    ? [
+        `Node can't run this syntax. If your project compiles ${file}, add a tsconfig.json that includes it, and tla-ts will compile it too.`,
+      ]
+    : [];
+};
+
 const compileRejection = async (path: string, error: TlaStrippingError) => {
   const realPath = fileSystem.realpathSync(path);
   if (fileSystem.realpathSync(error.fileName) !== realPath) {
+    const notes = await getStrippingNotes(error, error.fileName);
     throw new TlaTypeScriptError(
-      `tla-ts can't print Node's report of a module that ${path} loads: ${error.message}`,
+      [
+        `tla-ts can't print Node's report of a module that ${path} loads: ${error.message}`,
+        ...notes,
+      ].join("\n"),
     );
   }
   const text = fileSystem.readFileSync(path, "utf8");
@@ -1239,7 +1276,10 @@ const compileRejection = async (path: string, error: TlaStrippingError) => {
   const line = text.slice(0, error.start).split("\n").length;
   const location = `${pathToFileURL(realPath).href}:${line}`;
   const message = `${location}\n${snippet}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
-  return compileNodeExit(path, message);
+  return {
+    ...(await compileNodeExit(path, message)),
+    notes: await getStrippingNotes(error, "this file"),
+  };
 };
 
 const compileNodeExit = async (path: string, stderr: string) => {
@@ -1410,6 +1450,9 @@ export const compileServiceDirectory = async (
     frame: model.frame,
     exportTables: model.exportTables,
     shownNames: model.shownNames,
+    isStateless: model.isStateless,
+    callNames: model.callNames,
+    literalCalls: model.literalCalls,
     isLowered: model.isLowered,
     serviceVariables: model.serviceVariables,
     callLimit: model.callLimit,

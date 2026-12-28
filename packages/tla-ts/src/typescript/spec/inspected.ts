@@ -27,9 +27,8 @@ ListedText(parts) == Head(parts) \o (IF Len(parts) = 1 THEN "" ELSE ", " \o List
 \* A value that Shown can't show, in the form that Node's util.inspect gives it, where path holds the objects around it.
 RECURSIVE InspectedText(_, _, _)
 InspectedText(s, v, path) ==
-  CASE IsRandomValue(v) ->
-         Assert(FALSE, "tla-ts can't show a value made from Math.random, which the host picks at random")
-    [] IsClock(v) -> ClockStop
+  CASE IsRandomValue(v) -> RandomShowStop(<<v>>)
+    [] IsClock(v) -> ClockShownText(s.time, v)
     [] v.type \in {"undefined", "null"} -> v.type
     [] v.type = "boolean" -> IF v.value THEN "true" ELSE "false"
     [] v.type = "number" -> IF v.value = NegZero THEN "-0" ELSE UnitsText(NumToString(v.value))

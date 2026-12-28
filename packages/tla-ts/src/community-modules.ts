@@ -52,9 +52,9 @@ import {
   getElementIndexLikeTlc,
   getSequenceElements,
   getValueKey,
+  isEnumeratedSet,
   isFunctionValue,
-  isOverriddenSet,
-  isSetValue,
+  isTlcEnumerable,
   MAXIMUM_INTEGER,
   normalizeShallowly,
   rankString,
@@ -152,10 +152,16 @@ const createIoUtilsOperators = (
   ),
 ];
 
-const toSetEnumeration = (value: Value | undefined) =>
-  value !== undefined && isSetValue(value) && !isOverriddenSet(value)
-    ? toSetEnumLikeTlc(value)
-    : undefined;
+const toSetEnumeration = (value: Value | undefined) => {
+  if (value === undefined || !isTlcEnumerable(value)) return undefined;
+  return isEnumeratedSet(value) ? value : toSetEnumLikeTlc(value);
+};
+
+const toNormalizedSet = (value: Value) => {
+  const set = toFiniteSet(toSetEnumLikeTlc(value));
+  normalizeShallowly(set);
+  return set;
+};
 
 const getField = (record: FunctionValue, name: string) => {
   const index = findSortedIndex(record.domain, name);
@@ -169,14 +175,12 @@ const getGraphElements = (graph: FunctionValue, name: string) => {
       'Cannot invoke "tlc2.value.impl.Value.toSetEnum()" because the return value of "tlc2.value.impl.RecordValue.select(tlc2.value.impl.Value)" is null',
     );
   }
-  const set = toSetEnumeration(field);
-  if (set === undefined) {
+  if (!isTlcEnumerable(field)) {
     throw new TlaNullPointerError(
       'Cannot invoke "tlc2.value.impl.Value.normalize()" because the return value of "tlc2.value.impl.Value.toSetEnum()" is null',
     );
   }
-  normalizeShallowly(set);
-  return set.elements;
+  return toNormalizedSet(field).elements;
 };
 
 interface Graph {
@@ -233,16 +237,9 @@ const chargeDraws = (coverage: Coverage | undefined, set: Value, draws: number) 
   if (coverage) costCoverage(coverage, set, draws);
 };
 
-const toNormalizedSet = (value: Value) => {
-  const set = toFiniteSet(toSetEnumLikeTlc(value));
-  normalizeShallowly(set);
-  return set;
-};
-
 const getSetEndpoints = (edge: Value, coverage: Coverage | undefined) => {
-  const set = toSetEnumeration(edge);
-  if (set === undefined) return undefined;
-  normalizeShallowly(set);
+  if (!isTlcEnumerable(edge)) return undefined;
+  const set = toNormalizedSet(edge);
   if (set.elements.length === 0 || set.elements.length > 2) return undefined;
   chargeDraws(coverage, edge, 2);
   return [set.elements[0], set.elements[set.elements.length - 1]];

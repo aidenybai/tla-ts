@@ -25,6 +25,7 @@ import {
   DEOPT,
   fillRankByteTable,
   FN_WIDE,
+  getMaximumListedValues,
   hashPlain,
   hashState,
   HELPERS,
@@ -153,6 +154,8 @@ import {
   type Value,
   isCartesianProduct,
   type IntervalValue,
+  isNormalizedSet,
+  setNormalized,
 } from "./values";
 
 configureTypedTierRuntime({
@@ -272,6 +275,7 @@ interface Compiled {
   emit: () => string;
   isInfallible?: () => boolean;
   emitEqualTo?: (other: string) => string | undefined;
+  isUnheldAtom?: () => boolean;
   recordParts?: () => { prefix: number[]; items: string[]; itemTypes: Type["kind"][] } | undefined;
 }
 
@@ -1304,7 +1308,7 @@ const getMaskHasExpr = (
 };
 
 const getElements = (value: Value) => {
-  if (isEnumerable(value) && getSize(value) <= getMaximumSetSize()) {
+  if (isEnumerable(value) && getSize(value) <= getMaximumListedValues()) {
     return toFiniteSet(value).elements;
   }
   throw UNSUPPORTED;
@@ -1324,13 +1328,13 @@ const getSize = (value: Value): number => {
     case "ProductSet":
       return value.factors.reduce((size: number, set) => size * getSize(set), 1);
     case "Union":
-      if (getSize(value.base) > getMaximumSetSize()) throw UNSUPPORTED;
+      if (getSize(value.base) > getMaximumListedValues()) throw UNSUPPORTED;
       break;
     case "SetOperation":
       if (
         value.operator === "\\cup"
-          ? Math.max(getSize(value.left), getSize(value.right)) > getMaximumSetSize()
-          : isEnumerable(value.left) && getSize(value.left) > getMaximumSetSize()
+          ? Math.max(getSize(value.left), getSize(value.right)) > getMaximumListedValues()
+          : isEnumerable(value.left) && getSize(value.left) > getMaximumListedValues()
       ) {
         throw UNSUPPORTED;
       }
@@ -2568,18 +2572,23 @@ const getConstantType = (program: Program, value: Value) => {
   return type;
 };
 
+const canHoldModelValue = (type: Type) => {
+  const resolved = resolveType(type);
+  return !isStructure(resolved) || (resolved.kind === "Tup" && resolved.isNullable);
+};
+
 const compileConstant = (program: Program, value: Value): Compiled => {
   if (isSetValue(value) && getSize(value) > MAXIMUM_CONSTANT_SET) throw UNSUPPORTED;
   const type = getConstantType(program, value);
   if (type.kind === "Str" && type.isStandIn) {
     return {
       type,
-      emit: once(() => {
-        const resolved = resolveType(type);
-        return isStructure(resolved) && !(resolved.kind === "Tup" && resolved.isNullable)
-          ? "H.deopt()"
-          : getPlainCode(program, toPlain(value, type, program.plains));
-      }),
+      emit: once(() =>
+        canHoldModelValue(type)
+          ? getPlainCode(program, toPlain(value, type, program.plains))
+          : "H.deopt()",
+      ),
+      isUnheldAtom: () => type.modelValueTypes.size === 0 && !canHoldModelValue(type),
     };
   }
   if (type.kind === "Set" && hasStreamedDuplicates(value)) throw UNSUPPORTED;
@@ -4039,7 +4048,7 @@ const compileInitialBound = (
     );
   }
   if (isFiltered) throw UNSUPPORTED;
-  if (getStreamedSize(value) > getMaximumSetSize()) throw DEOPT;
+  if (getStreamedSize(value) > getMaximumListedValues()) throw DEOPT;
   return getConstantBound(program, getStreamedElements(value), false);
 };
 
@@ -7069,6 +7078,9 @@ const compileBuiltin = (
       return {
         type: createBool(),
         emit: () => {
+          // TLC finds an untyped model value unequal to any function or set.
+          const other = left.isUnheldAtom?.() ? right : right.isUnheldAtom?.() ? left : undefined;
+          if (other) return `(${other.emit()}, ${!isEqual})`;
           const leftCode = left.emit();
           const same =
             right.emitEqualTo?.(leftCode) ??
@@ -11261,6 +11273,11 @@ const getRankOrder = (ranks: Int32Array) => {
   return order;
 };
 
+const getUnsortedSets = (value: Value): SetValue[] =>
+  typeof value === "object" && value.kind === "Set" && !isNormalizedSet(value)
+    ? [value, ...value.elements.flatMap(getUnsortedSets)]
+    : [];
+
 const runPasses = <Result>(
   environment: Environment,
   pass: (plains: Plains) => Result,
@@ -11268,10 +11285,22 @@ const runPasses = <Result>(
   const runtime = environment.runtime;
   const warn = runtime.warn;
   runtime.warn = HELPERS.deopt;
+  // TLC keeps the set a configuration gives a definition as written until something enumerates it.
+  const unsortedSets = [
+    ...environment.constants.values(),
+    ...environment.bodyValues.values(),
+  ].flatMap(getUnsortedSets);
+  const runUnsorted = (plains: Plains) => {
+    try {
+      return pass(plains);
+    } finally {
+      for (const set of unsortedSets) setNormalized(set, false);
+    }
+  };
   const run = (plains: Plains): Result => {
     for (const text of plains.joined) getAtom(plains, rankString(text));
     try {
-      return pass(plains);
+      return runUnsorted(plains);
     } catch (error) {
       const retry = (flags: Partial<Plains>) =>
         run({

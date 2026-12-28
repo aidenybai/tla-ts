@@ -123,7 +123,7 @@ LElement(v, i) ==
   ELSE LBail
 LAreText(a, b) == (a.type = "string" \/ b.type = "string") /\ LIsPrimitive(a) /\ LIsPrimitive(b)
 LArith(op, a, b) ==
-  IF LNumber(a) /\ LNumber(b) THEN Num(NumberOperation(a.value, op, b.value))
+  IF LNumber(a) /\ LNumber(b) THEN IF IsCount(a) \/ IsCount(b) THEN LBail ELSE Num(NumberOperation(a.value, op, b.value))
   ELSE IF op = "+" /\ a.type = "string" /\ b.type = "string" THEN Str(a.value \o b.value)
   ELSE IF op = "+" /\ LAreText(a, b) THEN Str(PrimitiveToUnits(a) \o PrimitiveToUnits(b))
   ELSE LBail
@@ -151,7 +151,7 @@ LLoose(a, b) ==
 LNegate(v) == IF LNumber(v) THEN Num(NumUnaryMinus(v.value)) ELSE LBail
 LPlus(v) == IF LNumber(v) THEN v ELSE LBail
 LBitwiseNot(v) == IF LNumber(v) THEN Num(NumBitwiseNOT(v.value)) ELSE LBail
-LIncrement(v, d) == IF LNumber(v) THEN Num(NumAdd(v.value, NumFromInt(d))) ELSE LBail
+LIncrement(v, d) == IF LNumber(v) /\ ~IsCount(v) THEN Num(NumAdd(v.value, NumFromInt(d))) ELSE LBail
 LEmptyObject == [type |-> "lobject", keys |-> <<>>, vals |-> <<>>]
 \* The keys of an ordinary object with a new one: an index goes among the indices, which come first
 \* in ascending order, and any other key goes last.

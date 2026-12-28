@@ -170,8 +170,8 @@ TLA-ts also skips a function whose parameters make more than 1,000,000 argument 
 
 Some parameters make TLA-ts narrow the bounds instead of skipping the function. The run prints a note when it does. A passing run then covers only the narrower values:
 
-- A parameter of a function type becomes a table from its first argument to its result. The note says `callbacks as tables of their first argument`.
-- A function with a callback, a method, a type parameter or a class instance among its parameters gets at most 10,000 argument lists. Past that, TLA-ts tries arrays up to 2 long with numbers from -1 to 1, then arrays up to 1 long with the numbers 0 and 1.
+- A parameter of a function type becomes a table from its first argument to its result. The note says `callbacks as tables of their first argument`. For an argument that the table doesn't list, the function returns the result of one listed argument. A type predicate, such as `(value: number) => value is 0 | 1`, tests every argument against its type instead.
+- A function with a callback, a method, a type parameter or a class instance among its parameters gets at most 10,000 argument lists. Past that, TLA-ts tries arrays up to 2 long with numbers from -1 to 1, then arrays up to 1 long with the numbers 0 and 1. The constructor of an exported class follows the same rule.
 - An object type with more than 1,000,000 values gets the numbers from -1 to 1 in its fields.
 
 This function sets `hit` only for an array of 3 numbers:
@@ -205,5 +205,34 @@ TLA-ts also compares what a function returns with its declared return type. A mi
 ```text
 "stale returns undefined, outside its declared return type string"
 ```
+
+A run without `-checkTypes` makes this comparison only for a function that uses no state and isn't a class method. It checks what a promise settles to only where the function is `async`. A note names the functions that it doesn't compare in full:
+
+```text
+tla-ts checks the declared return type of these functions only with -checkTypes: add, Store.read
+```
+
+Where the return type names a type parameter, TLA-ts checks it for the type that it uses for that parameter. That is the parameter's constraint, or `number` for a parameter without one. The message says so:
+
+```text
+"cast returns an object, outside its declared return type T for T = number"
+```
+
+TLA-ts resolves a mapped type such as `Partial<T>` for the same type. As in TypeScript, `Partial<T>` is `number` where `T` is `number`. With `-checkTypes`, a function can be called with any type for `T`. That check allows a value where TLA-ts can't resolve the mapped type for every `T`.
+
+Where the parameter has no constraint and no value of that type is passed in, any returned value is allowed. A run with `-checkTypes` fails on such a mismatch, but only in an exported function that uses no state and isn't a class method.
+
+The note leaves out a function that returns `void` or `Promise<void>`, though it can still return a wrong value through `any`. `-checkTypes` checks it.
+
+For a function that returns a promise, `-checkTypes` checks the value that the promise settles to, whether or not the function is `async`. It doesn't check what a promise settles to in these places:
+
+- inside another value that a function returns, such as `{ value: Promise<number> }`
+- in a thenable that may not be a `Promise`, such as a `PromiseLike<number>`
+- in an argument
+- in a cast through `any` or `unknown`
+
+A note names the functions in the first two cases.
+
+TLA-ts makes none of these checks in a TypeScript project that turns `strictNullChecks` off, because every type there also allows `null` and `undefined`. `-checkTypes` prints a note there.
 
 Next, read [Limits](/docs/limits) to see what the bounds mean for a passing run.
