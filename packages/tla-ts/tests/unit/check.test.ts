@@ -27409,6 +27409,136 @@ describe("f @@ g matches TLC", () => {
   });
 
   it.each([
+    '({e \\in {{1} \\X {1, 2}} \\X {1} : TRUE}) = {e \\in {{"a"} \\X {1}} \\X {1} : TRUE}',
+    '(UNION {({{1} \\X {1, 2}} \\X {1})}) = UNION {({{"a"} \\X {1}} \\X {1})}',
+    '(UNION SUBSET {{1} \\X {1, 2}}) = UNION SUBSET {{"a"} \\X {1}}',
+  ])("compares the elements of two sets with equality, as TLC does, in %s", async (equation) => {
+    const result = await check({
+      source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ ${equation}\n====`,
+      config: "INIT Init\nNEXT Next",
+    });
+    expect([result.status, result.failure?.message]).toEqual([
+      "error",
+      `${UNEXPECTED_EXCEPTION}Attempted to check equality of integer 1 with non-integer:\n"a"`,
+    ]);
+  });
+
+  it.each([
+    [
+      '{[{1} -> {1, 2}], [{"a"} -> {1}]}',
+      "\\A q \\in DOMAIN y : y[q] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{<<[{1} -> {1, 2}]>>, <<[{"a"} -> {1}]>>}',
+      "\\A q \\in DOMAIN y : y[<<q[1]>>] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{<<[{1} -> {1, 2}]>>, <<[{"a"} -> {1}]>>}',
+      "\\A q \\in DOMAIN y : y[q] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{<<<<{"a"} \\X {1}>>>>, <<<<{1} \\X {1, 2}>>>>, <<<<{1, 2, 3}>>>>}',
+      "\\A q \\in DOMAIN y : y[<<q[1]>>] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{[i \\in {<<{"a"} \\X {1}>>} |-> 1], [i \\in {<<{1} \\X {1, 2}>>} |-> 1], [i \\in {<<{1, 2, 3}>>} |-> 1]}',
+      "\\A q \\in DOMAIN y : y[[i \\in DOMAIN q |-> 1]] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{{<<{"a"} \\X {1}>>}, {<<{1} \\X {1, 2}>>}, {<<{1, 2, 3}>>}}',
+      "\\A q \\in DOMAIN y : y[{e \\in q : TRUE}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{{{"a"} \\X {1}}, {{1} \\X {1, 2}}, {{1, 2, 3}}}',
+      "\\A q \\in DOMAIN y : y[{e \\in q : TRUE}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{{{<<{"a"} \\X {1}>>}}, {{<<{1} \\X {1, 2}>>}}, {{<<{1, 2, 3}>>}}}',
+      "\\A q \\in DOMAIN y : y[{e \\in q : TRUE}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{<<[{"a"} -> {1}]>>, <<{<<1>>, <<2>>}>>, <<[{1} -> 1..5]>>}',
+      "y[<<[{1} -> {1, 2}]>>] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{<<{"a"} \\X {1}>>, <<{1} \\X {1, 2}>>}',
+      "y[<<{1} \\X {1, 2}>>] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{[f |-> [{"a"} -> {1}]], [f |-> [{1} -> {1, 2}]]}',
+      "[y EXCEPT ![[f |-> [{1} -> {1, 2}]]] = 1] = y",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{<<1, [{"a"} -> {1, 2, 3}]>>, <<1, [{1} -> {1, 2}]>>}',
+      "(y @@ y)[<<1, [{1} -> {1, 2}]>>] = 1",
+      'Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{[i \\in {[{1} -> {1, 2}]} |-> 1], [i \\in {[{"a"} -> {1}]} |-> 1]}',
+      "\\A q \\in DOMAIN y : (([i \\in DOMAIN q |-> 1] :> 1) @@ y)[[i \\in DOMAIN q |-> 1]] = 1",
+      'Attempted to apply the operator overridden by the Java method\npublic static tlc2.value.impl.Value tlc2.module.TLC.CombineFcn(tlc2.value.impl.Value,tlc2.value.impl.Value),\nbut it produced the following error:\nAttempted to check equality of integer 1 with non-integer:\n"a"',
+    ],
+    [
+      '{{{"a"} \\X {1}}, {{1} \\X {1, 2}}}',
+      "y[{{1} \\X {1, 2}}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{{e \\in {{"a"} \\X {1}} \\X {1} : TRUE}, {e \\in {{1} \\X {1, 2}} \\X {1} : TRUE}}',
+      "y[{e \\in {{1} \\X {1, 2}} \\X {1} : TRUE}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{{e \\in [{1} -> {{"a"} \\X {1}}] : TRUE}, {e \\in [{1} -> {{1} \\X {1, 2}}] : TRUE}}',
+      "y[{e \\in [{1} -> {{1} \\X {1, 2}}] : TRUE}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{{e \\in [g : {{"a"} \\X {1}}] : TRUE}, {e \\in [g : {{1} \\X {1, 2}}] : TRUE}}',
+      "y[{e \\in [g : {{1} \\X {1, 2}}] : TRUE}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{UNION {({{"a"} \\X {1}} \\X {1})}, UNION {({{1} \\X {1, 2}} \\X {1})}}',
+      "y[UNION {({{1} \\X {1, 2}} \\X {1})}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{(SUBSET {<<{"a"} \\X {1}>>}) \\ {{}}, (SUBSET {<<{1} \\X {1, 2}>>}) \\ {{}}}',
+      "y[(SUBSET {<<{1} \\X {1, 2}>>}) \\ {{}}] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+    [
+      '{SUBSET ({"a"} \\X {1}), SUBSET ({1} \\X {1, 2})}',
+      "y[SUBSET ({1} \\X {1, 2})] = 1",
+      'Attempted to check equality of string "a" with non-string:\n1',
+    ],
+  ])(
+    "fails as TLC does on a key that an earlier key can't be compared with, in [k \\in %s |-> 1] and %s",
+    async (keys, expression, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLES x, y\nInit == x = 0 /\\ y = [k \\in ${keys} |-> 1]\nNext == ${expression} /\\ x' = 0 /\\ y' = y\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect([result.status, result.failure?.message]).toEqual([
+        "error",
+        `${UNEXPECTED_EXCEPTION}${message}`,
+      ]);
+    },
+  );
+
+  it.each([
     ["([a |-> 1] :> 1 @@ (3 :> 1 @@ 4 :> 1) :> 2)[[a |-> 1]]", "1"],
     ["LET f == [a |-> 1] :> 2 @@ <<1, 2>> :> 1 IN f[[a |-> 1]] + 1", "3"],
     ["LET f == [a |-> 1] :> 2 @@ <<1, 2>> :> 1 IN [f EXCEPT ![[a |-> 1]] = 3][[a |-> 1]]", "3"],
