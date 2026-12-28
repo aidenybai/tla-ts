@@ -103,7 +103,7 @@ const hasLivenessInExpression = (
   }
 };
 
-const specHasLiveness = (parsed: Module, specName: string | undefined): boolean => {
+export const specHasLiveness = (parsed: Module, specName: string | undefined): boolean => {
   if (specName === undefined) return false;
   const operators = new Map<string, Expression>();
   for (const def of parsed.definitions) {

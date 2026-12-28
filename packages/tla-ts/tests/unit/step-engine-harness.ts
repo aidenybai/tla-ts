@@ -16,6 +16,7 @@ export interface EngineResult {
   /** Each step of the trace with its location, then the locations of the error's call stack. */
   locations: string[];
   prints: string[];
+  overflowPoints: number;
   entries: [string, number][];
   fallbacks: [string, number][];
   crossings: [string, number][];
@@ -45,6 +46,8 @@ export interface CheckSettings
   isTypeChecked?: boolean;
   /** True to run the model on the fast path where it can, as the command line does. */
   isLowerable?: boolean;
+  /** The point of the native code where a stack overflow is thrown, of the overflowPoints that the check passes. */
+  overflowAt?: number;
 }
 
 interface StepEngineHarness {
@@ -74,6 +77,15 @@ const createWorker = (
   // HACK: a proof about an endless counter starts at a count of calls that takes a test too long to reach.
   export const load = async (url, context, next) => {
     const loaded = await next(url, context);
+    const overflow = url.endsWith("/src/step-engine/native-code.ts")
+      ? "  natives.fragments.set(key, placeholder);\\\\n"
+      : url.endsWith("/src/step-engine/native-heap.ts") ? "    this.objectClass[id] = cls;\\\\n" : undefined;
+    // HACK: a stack overflow comes at a point of the native code that depends on the machine, so a test throws one at a count of these points.
+    if (overflow !== undefined) {
+      const source = String(loaded.source);
+      if (!source.includes(overflow)) throw new Error("no place for an overflow in " + url);
+      return { ...loaded, source: source.replaceAll(overflow, overflow + "globalThis.overflow();\\\\n") };
+    }
     if (!url.endsWith("/src/endless-counter.ts")) return loaded;
     return { ...loaded, source: String(loaded.source).replace("COUNTED_SUCCESSORS = 10_000", "COUNTED_SUCCESSORS = " + \` + workerData.countedSuccessors + \`).replace("COUNTED_STATES = 500_000", "COUNTED_STATES = " + \` + workerData.countedStates + \`).replace("COUNTED_CLOCK_STATES = 100_000", "COUNTED_CLOCK_STATES = " + \` + workerData.countedClockStates + \`) };
   };\`));
@@ -87,7 +99,11 @@ const createWorker = (
     import(workerData.source + "/typescript/spec/worker-program.ts"),
     import(workerData.source + "/successor-workers.ts"),
     import(workerData.source + "/contracts/desugar.ts"),
-  ]).then(([parallel, model, prepare, engine, values, compile, workerProgram, successorWorkers, language]) => ({
+  ]).then((modules) => {
+    // HACK: ProgramCode holds the environment of a model that reads process, so every mode needs the same one.
+    delete process.env.TLA_TS_STEP_ENGINE;
+    return modules;
+  }).then(([parallel, model, prepare, engine, values, compile, workerProgram, successorWorkers, language]) => ({
     desugar: language.desugar,
     check: parallel.check,
     compileModelToJsTla: model.compileModelToJsTla,
@@ -125,6 +141,11 @@ const createWorker = (
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
     const counts = loaded.counts;
+    let overflowPoints = 0;
+    globalThis.overflow = () => {
+      overflowPoints += 1;
+      if (overflowPoints === spec.settings?.overflowAt) throw new RangeError("Maximum call stack size exceeded");
+    };
     const run = async (limitedInstances) => {
       counts.entries.clear();
       counts.fallbacks.clear();
@@ -183,6 +204,7 @@ const createWorker = (
           ...(result.failure?.callStack ?? []).map((expression) => JSON.stringify(expression.location)),
         ],
         prints,
+        overflowPoints,
         entries: [...counts.entries],
         fallbacks: [...counts.fallbacks],
         crossings: [...counts.crossings],
@@ -197,7 +219,7 @@ const createWorker = (
     try {
       await run();
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], overflowPoints, entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
     }
   });`,
     {

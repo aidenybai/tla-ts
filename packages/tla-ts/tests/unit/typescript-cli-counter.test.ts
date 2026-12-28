@@ -83,6 +83,54 @@ export const isShallow = () => depth < 2;
     );
   });
 
+  it("finds the fault of a call that reads it only in a late state, with 4 workers", () => {
+    const result = check(
+      `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+const store = { count: 0 };
+export const add = (first: Digit, second: Digit, third: Digit, fourth: Digit) => {
+  store.count++;
+};
+let mode = 0;
+export const turn = () => {
+  mode = Math.min(mode + 1, 3);
+};
+export const read = () => {
+  if (mode === 3 && store.count === 0) throw new Error("reached");
+};
+`,
+      4,
+    );
+    expect(result.status).toBe(14);
+    expect(result.stdout).toContain('"read throws: reached');
+  });
+
+  it("counts a contract as met that the first unknown state meets", () => {
+    const result = check(
+      `import { TLA } from "tla";
+let mode = "none";
+export const turn = () => {
+  mode = mode === "none" ? "one" : "two";
+};
+${TEN_THOUSAND_CALLS}class Box {
+  get(text: string) {
+    return text;
+  }
+}
+TLA.contract(Box.prototype.get, ({ args, exit }) => {
+  TLA.assume(args[0] === "one");
+  return exit.ok && exit.value === "one";
+});
+const box = new Box();
+export const pick = () => {
+  box.get(mode);
+};
+`,
+      1,
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("store.count counts up for ever");
+  });
+
   it.each([
     [
       "a call that waits for 1000",
