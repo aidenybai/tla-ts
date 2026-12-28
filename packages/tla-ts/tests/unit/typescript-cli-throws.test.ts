@@ -76,7 +76,7 @@ describe("notes an error that a function throws in a state and that is no violat
     [
       "that is a time",
       "export const read = (): number => {\n  if (count === 2) throw Date.now();\n  return count;\n};\n",
-      '"read throws (not a violation): a value from the host"',
+      '"read throws (not a violation): a time from the host\'s clock"',
     ],
     [
       "that is a random number, drawn at load as a draw in each call never ends (#3589)",
@@ -91,12 +91,12 @@ describe("notes an error that a function throws in a state and that is no violat
     [
       "whose message is a time",
       'export const read = (): number => {\n  if (count === 2) throw Object.assign(new Error("two"), { message: Date.now() });\n  return count;\n};\n',
-      '"read throws (not a violation): an object whose message is a value from the host"',
+      '"read throws (not a violation): an object whose message is a time from the host\'s clock"',
     ],
     [
       "whose class sets a time as its message",
       "class Late extends Error {\n  message = Date.now() as never;\n}\nexport const read = (): number => {\n  if (count === 2) throw new Late();\n  return count;\n};\n",
-      '"read throws (not a violation): an object whose message is a value from the host"',
+      '"read throws (not a violation): an object whose message is a time from the host\'s clock"',
     ],
     [
       "whose text reads the clock",
@@ -316,7 +316,7 @@ describe("notes no error", () => {
 
 describe("notes what a function without state throws", () => {
   it.each([
-    ["a time", "Date.now()", "a value from the host"],
+    ["a time", "Date.now()", "a time from the host's clock"],
     ["an object", "{ at: Date.now() }", "an object without a stored message"],
     ["a DOMException", 'new DOMException("gone", "AbortError")', "gone"],
   ])("%s", (_title, thrown, note) => {
@@ -325,5 +325,42 @@ describe("notes what a function without state throws", () => {
     );
     expect(checked.notes).toEqual([`"read throws (not a violation): ${note}"`]);
     expect(checked.status).toBe(0);
+  });
+});
+
+describe("fails a function that throws a value of the host, with -strictThrows", () => {
+  it.each([
+    ["a time", "Date.now()", "a time from the host's clock"],
+    ["a random number", "Math.random()", "a value from the host"],
+    [
+      "an error whose message is a time",
+      'Object.assign(new Error("two"), { message: Date.now() })',
+      "an object whose message is a time from the host's clock",
+    ],
+  ])("%s", (_title, thrown, text) => {
+    const checked = check(
+      `export const read = (choice: 1 | 2): number => {\n  if (choice === 2) throw ${thrown};\n  return choice;\n};\n`,
+      ["-strictThrows", "-workers", "1"],
+    );
+    expect(checked.stdout).toContain(`"read throws: ${text}"`);
+    expect(checked.status).toBe(10);
+  });
+
+  it("a time in a state", () => {
+    const checked = check(
+      `${COUNTER}export const read = (): number => {\n  if (count === 2) throw Date.now();\n  return count;\n};\n`,
+      ["-strictThrows", "-workers", "1"],
+    );
+    expect(checked.stdout).toContain('"a time from the host\'s clock"');
+    expect(checked.status).toBe(14);
+  });
+
+  it("and stops where the thrown object's own toString reads the time", () => {
+    const checked = check(
+      "export const read = (choice: 1 | 2): number => {\n  if (choice === 2) throw { toString: () => String(Date.now()) };\n  return choice;\n};\n",
+      ["-strictThrows", "-workers", "1"],
+    );
+    expect(checked.stdout).toContain("tla-ts can't read the host's clock");
+    expect(checked.status).toBe(75);
   });
 });
