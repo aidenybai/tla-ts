@@ -57,14 +57,16 @@ export const joinTextParts = (
 };
 
 /** How many digits a positive integer has. */
-export const countDigits = (integer: Value) =>
+export const countDigits = (integer: Value, limits: Limits) =>
   Array.from({ length: MOST_DIGITS - 1 }, (_value, index) => MOST_DIGITS - 1 - index).reduce(
-    (count, digits) =>
-      getConditional(
-        getBinary(LESS, integer, getNumber(10n ** BigInt(digits))),
-        getNumber(BigInt(digits)),
-        count,
-      ),
+    (count, digits) => {
+      const least = 10n ** BigInt(digits);
+      if (limits.low !== undefined && limits.low >= least) return count;
+      const known = getNumber(BigInt(digits));
+      return limits.high !== undefined && limits.high < least
+        ? known
+        : getConditional(getBinary(LESS, integer, getNumber(least)), known, count);
+    },
     getNumber(BigInt(MOST_DIGITS)),
   );
 

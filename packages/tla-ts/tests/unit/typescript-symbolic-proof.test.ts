@@ -1626,6 +1626,8 @@ export const holds = () => ${test} || count === count;
     "`${major}`.charCodeAt(0) >= 48 && `${major}`.charCodeAt(0) < 58 && `${major}`[0] > '-'",
     "[...version].filter((letter) => letter === '.').length === 1 && `v${major}`[30] === undefined",
     "/^\\d+$/.test(major) && (version as unknown as RegExp).source === undefined",
+    "major > 999 || (() => { const digits = /\\d+/g; const found: string[] = []; for (let match = digits.exec(version); match !== null; match = digits.exec(version)) found.push(match[0]); return found.join('.') === version && digits.lastIndex === 0; })()",
+    "/^\\d{1,16}$/.test(`${major}`) === major < 1e16",
     "Math.sign(major) === (major > 0 ? 1 : 0) && Math.sign(-1 - patch) === -1",
     "(() => { let end = 0; while (/\\d/.test(version[end])) end++; return version.slice(0, end); })() === `${major}`",
     "new Uint8Array(200).fill(7)[`${major}`.charCodeAt(0)] === 7",
