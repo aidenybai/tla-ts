@@ -1478,6 +1478,58 @@ export const law = TLA.forall((value: 0 | 1) => {
   });
 });
 
+describe("TLA.loopInvariant of a loop that writes an object of the module", () => {
+  const boxed = `const box = { total: 0 };
+export const fill = (size: 1 | 2 | 3) => {
+  let index = 0;
+  box.total = 0;
+  while (index < size) {
+    index += 1;
+    box.total += 1;
+  }
+};
+`;
+  const listed = `const box: { list: number[] } = { list: [] };
+export const fill = (size: 1 | 2 | 3) => {
+  let index = 0;
+  box.list = [];
+  while (index < size) {
+    index += 1;
+    box.list.push(index);
+  }
+};
+`;
+
+  it.each([
+    ["a property", boxed, "box.total === locals.index", "box.total === size", 0, 0],
+    ["a property", boxed, "box.total === locals.index", "box.total === 3", 12, 3],
+    ["a property that it says nothing about", boxed, "true", "box.total === 0", 12, 3],
+    ["a new array", listed, "box.list.length === locals.index", "box.list.length === size", 0, 0],
+    ["a new array", listed, "box.list.length === locals.index", "box.list[0] === 2", 12, 3],
+  ])("covers %s: %#", async (_title, source, invariant, claim, checkStatus, proveStatus) => {
+    const results = await runBoth({
+      "main.ts": `${source}TLA.loopInvariant(
+  fill,
+  ({ args: [size], locals }) => locals.index >= 0 && locals.index <= size && ${invariant},
+);
+TLA.contract(fill, ({ args: [size], exit }) => exit.ok && ${claim});
+`,
+    });
+    expect(results.checked.status).toBe(checkStatus);
+    expect(results.proved.status).toBe(proveStatus);
+  });
+
+  it("rejects a contract that calls the object unchanged", async () => {
+    const results = await runBoth({
+      "main.ts": `${boxed}TLA.loopInvariant(fill, ({ locals }) => locals.index >= 0);
+TLA.contract(fill, () => TLA.unchanged(() => box.total));
+`,
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
+  });
+});
+
 describe("a TLA.forall inside a law", () => {
   it.each([
     ["!TLA.forall((inner: boolean) => inner)", 0, 0],
