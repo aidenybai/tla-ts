@@ -34,7 +34,7 @@ import { readMemberTests, readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { createNativeUnits } from "./native-units";
 import { NATIVE_MODULE } from "./native-module";
-import type { LiteralValue } from "./call-sites";
+import { formatLiteral, type LiteralValue } from "./call-sites";
 import { printCode } from "./code-tree";
 import {
   compileToJsTla,
@@ -109,9 +109,10 @@ interface JsTlaModel extends JsTlaSpec {
   frame: string;
   exportTables: ReadonlyMap<string, number>;
   shownNames: ReadonlyMap<string, string>;
+  thrownPrefixes: ReadonlyMap<string, string>;
   isStateless: boolean;
   callNames: ReadonlyMap<string, string>;
-  thrownPrefixes: ReadonlyMap<string, string>;
+  callLabels: ReadonlyMap<string, string>;
   stateVariables: readonly string[];
   hasView: boolean;
   isLowered: boolean;
@@ -3456,7 +3457,11 @@ const planModel = (
         : `{v \\in t : IsFault(${calls}[v].thrown[1], ${getDocumented(name)})}`;
       const strayText = strayTexts.get(name);
       const shownName = getShownName(name);
-      const shownArguments = bounds.length === 1 ? "<<v>>" : "v";
+      const shownArguments = today.callSites.has(name)
+        ? `LET c == ${getCallSiteArguments(name)}(StepStart(${getState(started)}), v) IN [i \\in DOMAIN c.args |-> Shown(c.s, c.args[i], 0)]`
+        : bounds.length === 1
+          ? "<<v>>"
+          : "v";
       const returns = today.returns.get(name);
       const isAwaited = today.awaited.has(name);
       const thrownVerb = getThrownVerb(name);
@@ -4263,6 +4268,14 @@ const planModel = (
       shownNames: new Map(
         [...config.invariants, ...config.properties].map((name) => [name, getShownName(name)]),
       ),
+      thrownPrefixes: new Map(
+        isStrict
+          ? []
+          : calledNames.map((name) => [
+              getBoundText(name),
+              `${getShownName(name)} ${getThrownVerb(name)} (not a violation): `,
+            ]),
+      ),
       isStateless,
       callNames: new Map([
         [MODULE_LOAD, fileName],
@@ -4274,13 +4287,13 @@ const planModel = (
           ];
         }),
       ]),
-      thrownPrefixes: new Map(
-        isStrict
-          ? []
-          : calledNames.map((name) => [
-              getBoundText(name),
-              `${getShownName(name)} ${getThrownVerb(name)} (not a violation): `,
-            ]),
+      callLabels: new Map(
+        [...today.callSites].flatMap((called) =>
+          called[1].map((site, index): [string, string] => [
+            `${called[0]}(${index + 1})`,
+            `${called[0]}${site.args.length === 0 ? "" : `(${site.args.map(formatLiteral).join(",")})`}`,
+          ]),
+        ),
       ),
       stateVariables: today.variables.map((v) => v.name),
       hasView: config.view !== undefined,

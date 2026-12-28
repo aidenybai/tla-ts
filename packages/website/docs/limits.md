@@ -126,6 +126,14 @@ A file that TLA-ts can't turn into a model fails with a `TlaTypeScriptError`, th
 TlaTypeScriptError: typo.ts:3:5 Unknown tag: @fiar
 ```
 
+An exported class or object gets a line that names each member TLA-ts skips:
+
+```text
+tla-ts calls no get value, static create, or [Symbol.iterator] of Form
+```
+
+TLA-ts doesn't call a function, method, or getter of a value that your function returns. It prints a line only for the methods, and for a returned function that keeps state. It also builds new arguments for each call, so it never passes one object as two arguments, and never changes an object after the call that took it.
+
 Read the lines before the header on every run. A skipped action means the states behind it were never visited.
 
 ## The run is only as good as your invariants

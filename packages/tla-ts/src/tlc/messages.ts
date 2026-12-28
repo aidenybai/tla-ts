@@ -125,6 +125,7 @@ export interface MessagePrinter {
   isTool: boolean;
   isDiffTrace: boolean;
   version: TlcVersion;
+  callLabels?: ReadonlyMap<string, string>;
   print: (code: number, level: MessageLevel, text: string) => void;
   printOutput: (text: string) => void;
 }
