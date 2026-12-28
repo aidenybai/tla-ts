@@ -426,7 +426,10 @@ const IMPORT_CONDITIONS = new Set(["node", "import", "module-sync", "node-addons
 const REQUIRE_CONDITIONS = new Set(["require", "node", "node-addons", "module-sync"]);
 
 const PACKAGE_SPECIFIER =
-  /^(@[^./\\%:][^/\\%:]*\/[^/\\%:]+|@\/[^/\\%:]+|[^./\\%:@#][^/\\%:]*)(\/[^\\%:]*)?$/;
+  /^(@[^./\\%][^/\\%]*\/[^/\\%]+|@\/[^/\\%]+|[^./\\%@#][^/\\%]*)(\/[^\\%]*)?$/;
+
+const getPackageParts = (specifier: string) =>
+  URL.canParse(specifier) ? null : PACKAGE_SPECIFIER.exec(specifier);
 
 interface PackageConfig {
   name: string | undefined;
@@ -710,7 +713,7 @@ const resolvePackage = (
     }
     return resolvePackage(system, literal, `${scope}/package.json`, isRequire, file.specifier);
   }
-  const parts = PACKAGE_SPECIFIER.exec(specifier);
+  const parts = getPackageParts(specifier);
   if (parts === null) {
     if (system.isHost) return { file: undefined, isMissing: !URL.canParse(specifier) };
     throw new TlaTypeScriptError(`tla-ts can't resolve ${specifier} without Node`, literal);
@@ -860,7 +863,7 @@ const getImportFailure = (
 ): ResolutionFailure | undefined => {
   const specifier = literal.text;
   const path = resolved.missingPath;
-  const name = PACKAGE_SPECIFIER.exec(specifier)?.[1];
+  const name = getPackageParts(specifier)?.[1];
   if (path === undefined && (resolved.isAbsent !== true || name === undefined)) return undefined;
   if (path === undefined && hasGlobalModules(system)) return undefined;
   const base = getNativePath(containingFile);
