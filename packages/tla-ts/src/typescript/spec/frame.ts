@@ -5686,7 +5686,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ),
   ]);
   const refinements: ModelRefinement[] = [];
+  const targets = new Map<string, string>();
   const translateProperty = (definition: Exported, tag: string) => {
+    if (tag === "target") return;
     const node = definition.node;
     const hasPreviousState = PREVIOUS_STATE_TAGS.has(tag);
     const isQuantified = TEMPORAL_TAGS.has(tag) || INVARIANT_TAGS.has(tag) || tag === "leadsTo";
@@ -5732,10 +5734,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       list("PROPERTIES", definition.name);
     }
     if (tag === "leadsTo") {
-      const target = (definition.tags.get("leadsTo") ?? "").split(/\s/)[0];
-      if (!helpers.some((declared) => declared.name === target)) {
-        throw new TlaTypeScriptError(`TLA.leadsTo names an unknown function: ${target}`, node);
+      const name = (definition.tags.get("leadsTo") ?? "").split(/\s/)[0];
+      const target = exported.find(
+        (candidate) =>
+          candidate.node.getSourceFile() === node.getSourceFile() &&
+          candidate.identifier.getText() === name,
+      );
+      if (target === undefined) {
+        throw new TlaTypeScriptError(`TLA.leadsTo names an unknown function: ${name}`, node);
       }
+      targets.set(definition.name, target.name);
       define(quantify("\\A", bounds, "TRUE ~> TRUE"));
       list("PROPERTIES", definition.name);
     }
@@ -6126,6 +6134,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     refinements,
     prevConstBindings: [...prevConstBindings],
     importedStepNames,
+    targets,
     shownInstances,
     unsettled,
     awaited: new Set(
