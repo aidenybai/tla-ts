@@ -1344,6 +1344,15 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       ),
     );
     const isThrowing = paths.some((path) => path.outcome === undefined);
+    if (
+      !isFree(programFunction.kind) &&
+      paths.some((path) => path.outcome?.isAssumedAway === true)
+    ) {
+      throw new TlaTypeScriptError(
+        `${programFunction.name} can't assume anything: put TLA.assume in a contract, in TLA.forall or in TLA.exists`,
+        programFunction.node,
+      );
+    }
     if (programFunction.isBoolean) {
       if (isWriting && !isFree(programFunction.kind)) {
         throw new TlaTypeScriptError(
@@ -1369,7 +1378,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         const text = `${formatCall(invariant)} ==\n  ${claim.body}`;
         const isStateful = variables.some((place) => mentions(claim.body, place.name));
         if (isFree(programFunction.kind) && !(programFunction.kind === "law" && isStateful)) {
-          if (programFunction.kind === "assume") {
+          if (programFunction.kind === "assume" && !isStateful) {
             if (claim.body !== TRUE.text) {
               throw new TlaTypeScriptError(
                 `TLA.assume says what isn't so as the program loads: ${programFunction.text}`,
@@ -1383,7 +1392,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           theorems.push({
             ...invariant,
             text,
-            scope: programFunction.kind === "init" ? "initial" : isStateful ? "typed" : "constant",
+            scope:
+              programFunction.kind === "init" || programFunction.kind === "assume"
+                ? "initial"
+                : isStateful
+                  ? "typed"
+                  : "constant",
           });
           continue;
         }

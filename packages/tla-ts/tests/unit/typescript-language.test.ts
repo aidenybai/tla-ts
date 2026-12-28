@@ -594,6 +594,67 @@ TLA.contract(count, ({ exit }) => exit.ok && exit.value === 99);
     expect(result.status).toBe(3);
   });
 
+  it.each([
+    ["a function that holds", "const fact = () => total === 0;\nTLA.assume(fact);", 0, 0],
+    ["a function that fails", "const fact = () => total === 1;\nTLA.assume(fact);", 12, 3],
+    ["a fact about the state that holds", "TLA.assume(() => total === 0);", 0, 0],
+    ["a fact about the state that fails", "TLA.assume(() => total === 1);", 12, 3],
+  ])("checks %s as the program loads", async (_title, assumption, checkStatus, proveStatus) => {
+    const results = await runBoth({
+      "main.ts": `let total: 0 | 1 = 0;
+${assumption}
+export const change = () => {
+  total = 1;
+};
+TLA.invariant(() => total < 2);
+`,
+    });
+    expect(results.checked.status).toBe(checkStatus);
+    expect(results.proved.status).toBe(proveStatus);
+  });
+
+  it.each([
+    [
+      "TLA.invariant",
+      "TLA.invariant(() => {\n  TLA.assume(total < 1);\n  return total === 0;\n});",
+    ],
+    [
+      "TLA.always",
+      "TLA.always((before: { total: number }) => {\n  TLA.assume(before.total === 1);\n  return total === 1;\n});",
+    ],
+  ])("refuses an assumption in %s, which would hide a state", async (operator, law) => {
+    const results = await runBoth({
+      "main.ts": `let total: 0 | 1 = 0;
+export const change = () => {
+  total = 1;
+};
+${law}
+`,
+    });
+    expect(results.checked.output).toContain(`${operator} can't assume anything`);
+    expect(results.checked.status).toBe(255);
+    expect(results.proved.output).toContain(`${operator} can't assume anything`);
+    expect(results.proved.status).toBe(255);
+  });
+
+  it("proves no invariant whose helper assumes a state away", async () => {
+    const results = await runBoth({
+      "main.ts": `let total: 0 | 1 = 0;
+export const change = () => {
+  total = 1;
+};
+const isFirst = () => {
+  TLA.assume(total === 0);
+  return total === 0;
+};
+TLA.invariant(() => isFirst());
+`,
+    });
+    expect(results.checked.status).not.toBe(0);
+    expect(results.proved.output).toContain("can't assume anything");
+    expect(results.proved.status).toBe(255);
+  });
+
   it("runs an imported function that has a contract, rather than trust the contract", async () => {
     const half = `export const half = TLA.contract(
   (value: number) => Math.trunc(value / 2),
