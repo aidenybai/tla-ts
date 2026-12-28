@@ -198,6 +198,7 @@ export const createHeap = (
   let bindings = new Map<Binding, Stored>();
   let objects = new Map<JsObject, ObjectState>();
   const frozen = new Set<JsObject>();
+  let freezeCount = 0;
 
   let epochs: Epoch[] = [];
   let visits: Visit[] = [];
@@ -1080,12 +1081,14 @@ export const createHeap = (
     if (!(value instanceof JsObject) || isLocked(value)) return value;
     if (value.proxy !== undefined) throw refuse("Object.freeze of a proxy");
     if (isSharable(value)) {
+      freezeCount += 1;
       if (value.term === undefined) frozen.add(value);
       return value;
     }
     if (value.typed !== undefined && value.typed.elements.length > 0) {
       throw createError("TypeError", "Cannot freeze array buffer views with elements");
     }
+    touch(value);
     value.isExtensible = false;
     for (const [key, property] of value.properties) {
       if (key instanceof PrivateName) continue;
@@ -1250,6 +1253,7 @@ export const createHeap = (
     getDifference,
     getLabel,
     getCount: () => count,
+    getFreezeCount: () => freezeCount,
     createOpaque,
     requireDescribed,
     isNullish,

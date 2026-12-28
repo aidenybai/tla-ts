@@ -428,24 +428,30 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       );
     }
     used.add("quantifier");
-    const isTyped = callback.parameters.every((parameter) => parameter.type !== undefined);
+    const isTyped =
+      callback.parameters.every((parameter) => parameter.type !== undefined) &&
+      (sets.length === 0 ||
+        (count > 0 && sets.every((set) => getOperator(set, languageName) === "values")));
     const isLaw = lawName !== undefined && operator === "forall";
     if (mode === "prove" && operator === "forall" && isTyped) {
       const typed = `$tlaForallTyped(${lower(holds)})`;
       return isLaw ? typed : `$tlaAssuming(() => ${typed})`;
     }
-    const listed = callback.parameters.map((parameter, index) => {
-      const set = sets.length === 1 ? sets[0] : sets[index];
-      if (set !== undefined) return lowerSet(set);
-      const type = resolveAlias(parameter.type);
-      if (type !== undefined && isLiteralTypeNode(type)) {
-        return `[${listLiteralTexts(type).join(", ")}]`;
-      }
-      throw new TlaTypeScriptError(
-        `Give TLA.${operator} the values to try, as TLA.values(…), before the function: tla-ts can't list every ${parameter.type?.getText() ?? "value"}`,
-        parameter,
-      );
-    });
+    const listed =
+      sets.length > 0
+        ? Array.from({ length: Math.max(count, 1) }, (_value, index) =>
+            lowerSet(sets.length === 1 ? sets[0] : sets[index]),
+          )
+        : callback.parameters.map((parameter) => {
+            const type = resolveAlias(parameter.type);
+            if (type !== undefined && isLiteralTypeNode(type)) {
+              return `[${listLiteralTexts(type).join(", ")}]`;
+            }
+            throw new TlaTypeScriptError(
+              `Give TLA.${operator} the values to try, as TLA.values(…), before the function: tla-ts can't list every ${parameter.type?.getText() ?? "value"}`,
+              parameter,
+            );
+          });
     const helper = getPresent(HELPERS.get(operator));
     if (!isLaw || !isAssuming(callback)) {
       return `${helper}([${listed.join(", ")}], ${lower(holds)})`;
@@ -672,6 +678,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       callback === undefined ||
       statement.operator === "exists" ||
       (sets.length > 0 && !isListed) ||
+      (sets.length > 0 && callback.parameters.length === 0) ||
       (sets.length > 1 && sets.length !== callback.parameters.length)
     ) {
       define(
@@ -935,24 +942,38 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     tail.push(
       `function ${specName}(context, call) { return ${lowerSpec(spec, "")}(context, call); }`,
     );
+    const contract = file.statements
+      .map(getStatement)
+      .find(
+        (statement) =>
+          statement?.operator === "contract" &&
+          statement.call.arguments.length === 2 &&
+          isAssuming(statement.call.arguments[1]) &&
+          findFunction(statement.call.arguments[0]) === owner,
+      );
+    const contractName = contract === undefined ? undefined : getFreshName("$tlaLoopContract");
+    if (contract !== undefined) {
+      tail.push(
+        `function ${contractName}(context, call) { return ${lowerSpec(contract.call.arguments[1], "")}(context, call); }`,
+      );
+    }
     const locals = [
       ...new Set([
         ...owner.parameters.flatMap((parameter) => listNames(parameter.name)),
         ...listLoopNames(loop, body.parent),
       ]),
     ];
-    const turn = `$tlaTurn(${JSON.stringify(name)}, $tlaStart, ${ts.isArrowFunction(owner) ? "undefined" : "this"}, { ${locals.join(", ")} }, ${specName})`;
+    const turn = `$tlaTurn(${JSON.stringify(name)}, $tlaStart, ${ts.isArrowFunction(owner) ? "undefined" : "this"}, { ${locals.join(", ")} }, ${specName}, ${contractName})`;
     if (ts.isDoStatement(loop)) {
       const start = loop.statement.getStart(file);
       edits.push({ start, end: start, text: `{ ${turn}; ` });
       edits.push({ start: loop.statement.end, end: loop.statement.end, text: " }" });
       return "";
     }
-    const isFor = ts.isForStatement(loop);
-    const condition = isFor
-      ? loop.condition
-      : ts.isWhileStatement(loop)
-        ? loop.expression
+    const condition = ts.isWhileStatement(loop)
+      ? loop.expression
+      : ts.isForStatement(loop)
+        ? loop.condition
         : undefined;
     if (condition !== undefined) {
       const start = condition.getStart(file);
@@ -960,7 +981,9 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       edits.push({ start: condition.end, end: condition.end, text: "))" });
       return "";
     }
-    const separator = source.indexOf(";", isFor ? loop.initializer?.end : loop.getStart(file)) + 1;
+    const separator = getPresent(
+      loop.getChildren(file).find((child) => child.kind === Kind.SemicolonToken),
+    ).end;
     edits.push({ start: separator, end: separator, text: ` (${turn}, true)` });
     return "";
   };

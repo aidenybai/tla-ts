@@ -37,6 +37,7 @@ const PATH_CHARACTER = /[\0\t\n\r "#%?[\\\]^|~]/;
 const WINDOWS_DRIVE_LETTER = /^[A-Za-z][:|](?:$|[/\\?#])/;
 const NORMALIZED_WINDOWS_DRIVE_LETTER = /^[A-Za-z]:$/;
 const DOUBLE_DOT_SEGMENT = /^(?:\.|%2e){2}$/i;
+const XN_LABEL = /(?:^|\.)xn--/;
 const SINGLE_DOT_SEGMENT = /^(?:\.|%2e)$/i;
 const isMatch = (pattern, text) => RegExpPrototypeExec(pattern, text) !== null;
 const isSpecial = (url) => url.type !== NOT_SPECIAL;
@@ -661,9 +662,25 @@ const urlBinding = {
     return publish(url);
   },
   domainToASCII: convertDomain,
+  toASCII(host) {
+    if (isMatch(/[^\0-\x7f]/, host)) unmodeled("url.parse of a non-ASCII host");
+    return StringPrototypeToLowerCase(host);
+  },
+  format(href, hasHash, isUnicode, hasSearch, hasAuth) {
+    const url = parseUrl(href);
+    if (url === undefined) return href;
+    if (!hasHash) url.hash = undefined;
+    if (isUnicode && url.host !== undefined && isMatch(XN_LABEL, url.host)) unmodeled("url.format of an xn-- host in Unicode");
+    if (!hasSearch) url.query = undefined;
+    if (!hasAuth) {
+      url.username = "";
+      url.password = "";
+    }
+    return getHref(url);
+  },
   domainToUnicode(domain) {
     const host = convertDomain(domain);
-    if (isMatch(/(?:^|\.)xn--/, host)) unmodeled("url.domainToUnicode of an xn-- name");
+    if (isMatch(XN_LABEL, host)) unmodeled("url.domainToUnicode of an xn-- name");
     return host;
   },
 };

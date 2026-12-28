@@ -1427,11 +1427,14 @@ export const compileServiceDirectory = async (
       `tla-ts can't check ${directory} as a service: it holds a file named ${SERVICE_ENTRY}, the name of the entry that tla-ts makes`,
     );
   }
+  const { createLanguageSystem } = await import("../contracts/language-system");
+  const { getHostSystem } = await import("../typescript/system");
+  const system = createLanguageSystem(getHostSystem(), "check");
   const model = (await import("../typescript/spec/model")).compileModelToJsTla(
     getServiceEntry(files),
     path,
     await getJsTlaRuntime(),
-    { ...options, isService: true },
+    { ...options, system, isService: true },
   );
   if (model.isScript) {
     throw new TlaTypeScriptError(`tla-ts can't check ${directory}: it exports no function`);
