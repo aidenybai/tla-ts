@@ -3353,6 +3353,86 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
   });
 
+  // https://github.com/aidenybai/tla-ts/issues/3687
+  it.each([
+    ["throws an error after it read its stack", "made.stack;\nthrow made;", "module"],
+    ["throws an error whose stack it set", 'made.stack = "mine";\nthrow made;', "module"],
+    [
+      "throws an error after a read through a child",
+      "Object.create(made).stack;\nthrow made;",
+      "module",
+    ],
+    ["throws such an error after an await", "await 0;\nmade.stack;\nthrow made;", "async"],
+    [
+      "throws such an error in a file with an await",
+      "made.stack;\nif (made.cause) await 0;\nthrow made;",
+      "async",
+    ],
+    ["rejects a promise with such an error", "made.stack;\nPromise.reject(made);", "rejection"],
+    [
+      "throws an error without frames",
+      'Error.stackTraceLimit = 0;\nthrow new Error("none");',
+      "module",
+    ],
+    [
+      "rejects a promise with an error without frames",
+      'Error.stackTraceLimit = 0;\nPromise.reject(new Error("none"));',
+      "rejection",
+    ],
+    [
+      "throws a ReferenceError after it read its stack",
+      "try { missing; } catch (error) { error.stack; throw error; }",
+      "module",
+    ],
+    [
+      "throws the error of a call after it read its stack",
+      "try { made(); } catch (error) { error.stack; throw error; }",
+      "module",
+    ],
+    ["throws a number", "throw 5;", "module"],
+    ["throws a number after an await", "await 0;\nthrow 5;", "async"],
+    ["rejects a promise with a number", "Promise.reject(5);", "primitive"],
+    [
+      "throws an error after a second capture",
+      "made.stack;\nError.captureStackTrace(made);\nthrow made;",
+      "main.mjs",
+    ],
+    [
+      "throws a read from null after it read its stack",
+      "try { null.key; } catch (error) { error.stack; throw error; }",
+      "main.mjs",
+    ],
+    ["throws an error whose message it read", "made.message;\nthrow made;", "main.mjs"],
+  ])("says where Node does that a module %s", (_name, source, place) => {
+    const places = new Map([
+      ["module", /^\n?node:internal\/modules\/esm\/module_job:\d+\n/],
+      ["async", /^\n?node:internal\/modules\/run_main:\d+\n/],
+      ["rejection", /^node:internal\/process\/promises:\d+\n {4}triggerUncaughtException\(err/],
+      ["primitive", /^node:internal\/process\/promises:\d+\n {6}new UnhandledPromiseRejection/],
+      ["main.mjs", /^file:.*main\.mjs:\d+\n/],
+    ]);
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "main.mjs"), `const made = new Error("made");\n${source}\n`);
+    const node = runNode(directory, "main.mjs");
+    expect(node.stderr).toMatch(places.get(place) ?? "");
+    expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
+  });
+
+  it.each([
+    ["the module threw", "throw 5;\n"],
+    ["the entry threw", ""],
+  ])("stops where it can't tell whether %s a number after import()", (_name, source) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "part.mjs"), source);
+    writeFileSync(join(directory, "main.mjs"), 'await import("./part.mjs");\nthrow 5;\n');
+    expect(runNode(directory, "main.mjs").status).toBe(1);
+    const result = runCli(directory, ["main.mjs"]);
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain(
+      "tla-ts can't print what Node prints for this uncaught exception",
+    );
+  });
+
   it("stops where a script leaves an error uncaught whose properties Node prints", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
