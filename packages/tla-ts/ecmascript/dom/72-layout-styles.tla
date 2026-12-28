@@ -10,6 +10,8 @@ LayoutNames ==
    N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left"), N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left"),
    N("scroll-snap-type"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-initial-target"), N("container-type"), N("content-visibility"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
    N("grid-auto-rows"), N("grid-auto-flow"), N("grid-column-start"), N("grid-column-end"), N("grid-row-start"), N("grid-row-end"), N("justify-items"), N("justify-self"), N("fit-tolerance")}
+\* What the text of a first letter or a first line is painted with, which its element's style doesn't tell.
+LayoutInks == {N("color"), N("font-weight"), N("font-style")}
 \* Names whose computed value may differ from its initial or inherited one without a declaration.
 LayoutTangled == {N("display")}
 LayoutPairs == (N("overflow-x") :> N("overflow-y")) @@ (N("overflow-y") :> N("overflow-x"))
@@ -156,14 +158,14 @@ LayoutReady(s, root, sizes) ==
       kept == WebSlotOr(styled.s, doc, "fonts", Absent)
       ready == IF hasRules /\ kept = Absent THEN [styled EXCEPT !.s = WebFrameLater(WebInPage(@, WebPageOf(@, doc), LAMBDA t : FontSetFor(t, doc)).s)] ELSE styled
       hasFonts == kept # Absent /\ (IF kept = Absent THEN FALSE ELSE LET faces == FontFacesIn(styled.s, kept) IN \E i \in DOMAIN faces : O(styled.s, faces[i]).slots.status = "loaded")
-      names == SetToSeqFrom(LayoutNames \cap DOMAIN WebStyles, <<>>) \o <<>>
+      laid == ready.cx.laid
+      pseudos == UNION {{laid[tree].entries[i].pseudo : i \in DOMAIN laid[tree].entries} : tree \in DOMAIN laid}
+      names == SetToSeqFrom((LayoutNames \cap DOMAIN WebStyles) \cup (IF pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN {} ELSE LayoutInks), <<>>) \o <<>>
       top == [node |-> root, pseudo |-> <<>>]
       base == WebBaseUrl(ready.s, ready.cx.doc)
       bare == [ready.cx EXCEPT !.known = top :> [matches |-> <<>>, values |-> <<>>, moves |-> <<>>]]
       past == IF hasFonts THEN Absent ELSE RecallFormer(ready.s, ready.cx, base)
       initial == IF past # Absent THEN past.initial ELSE WebFold(LAMBDA acc, name : (name :> CssComputedText(ready.s, bare, top, name, CssInitialOf(name), base)) @@ acc, <<>>, names)
-      laid == ready.cx.laid
-      pseudos == UNION {{laid[tree].entries[i].pseudo : i \in DOMAIN laid[tree].entries} : tree \in DOMAIN laid}
       cx == ready.cx @@ [names |-> names, initial |-> initial, count |-> 0, pseudos |-> pseudos, open |-> {}, skippers |-> <<>>, sizers |-> <<>>, hasFonts |-> hasFonts, base |-> base, former |-> IF past = Absent THEN <<>> ELSE past.known]
   IN [s |-> ready.s, cx |-> [LayoutStyles(ready.s, cx, root) EXCEPT !.former = <<>>]]
 

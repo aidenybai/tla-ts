@@ -63,7 +63,8 @@ SketchPiece(got, at, frag) ==
       element == LayoutElement(node)
       isShape == "lin" \in DOMAIN frag
       isText == frag.k = "text"
-      Value(name) == IF isShape \/ (isText /\ ShapeLocal(s, element) # <<>>) THEN ShapeValue(got, node, name) ELSE RimValue(got, node, name)
+      worn == IF "worn" \in DOMAIN frag THEN frag.worn ELSE Absent
+      Value(name) == IF (IF worn = Absent THEN FALSE ELSE name \in DOMAIN worn) THEN worn[name] ELSE IF isShape \/ (isText /\ ShapeLocal(s, element) # <<>>) THEN ShapeValue(got, node, name) ELSE RimValue(got, node, name)
       ups == LayoutUps(s, node)
       alpha == WebFold(LAMBDA product, up : NumMul(product, MatrixFactor(CssTokensOf(LayoutValues(got, up)[N("opacity")])[1])), OneNum, ups)
       cover == ConcatMap(ups, LAMBDA up : SketchUnusual(got, up, SketchCovers) \o SketchClipUrl(got, up))
