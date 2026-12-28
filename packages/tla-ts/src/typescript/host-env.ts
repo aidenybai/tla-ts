@@ -38,6 +38,15 @@ const getHostStream = (descriptor: number, stream: NodeJS.WriteStream): HostStre
   };
 };
 
+// https://github.com/oven-sh/bun/issues/51833
+const getEnvironmentNames = () => {
+  const names: unknown = Reflect.get(
+    Object(process.getBuiltinModule("node:worker_threads").workerData),
+    "mainEnvironmentNames",
+  );
+  return Array.isArray(names) ? names.map(String) : Object.keys(process.env);
+};
+
 // A Node worker's process lacks some of the main thread's methods, such as _debugProcess.
 const getProcessKeys = (keys: string[]) => {
   if (process.versions.bun !== undefined) return keys;
@@ -63,9 +72,10 @@ export const getLiveHostProcess = (): HostProcess => {
     arch: process.arch,
     version: node.version,
     cwd: process.cwd(),
-    env: Object.entries(process.env).flatMap((entry): [string, string][] =>
-      entry[1] === undefined ? [] : [[entry[0], entry[1]]],
-    ),
+    env: getEnvironmentNames().flatMap((name): [string, string][] => {
+      const value = process.env[name];
+      return value === undefined ? [] : [[name, value]];
+    }),
     versions: Object.entries(node.versions).flatMap((entry): [string, string][] =>
       entry[1] === undefined ? [] : [[entry[0], entry[1]]],
     ),
