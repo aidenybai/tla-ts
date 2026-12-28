@@ -31,6 +31,9 @@ export type LeftTask = "timer" | "immediate" | "message" | "work" | "waiters";
 /** Receives the binding that a call names, or MODULE_LOAD for the code of the module, the first task that it left, and whether it ran in a state of the search. */
 export type TaskListener = (binding: string, task: LeftTask, isInSearch: boolean) => void;
 
+/** Receives the binding that a call in the search names, and the text of the error that it throws and that is no violation. */
+export type ThrowListener = (binding: string, getText: () => Value) => void;
+
 export interface CheckerRuntime {
   getLevel: (state: (Value | undefined)[]) => number;
   getBehavior: (state: Value[]) => Value[][];
@@ -94,6 +97,8 @@ export interface CheckerRuntime {
   evalControl: EvalControl;
   leftTask: LeftTask | undefined;
   onTaskLeft: TaskListener | undefined;
+  calledBinding: Value | undefined;
+  onThrow: ThrowListener | undefined;
 }
 
 export const reportLeftTask = (
@@ -264,6 +269,8 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     evalControl: "Clear",
     leftTask: undefined,
     onTaskLeft: undefined,
+    calledBinding: undefined,
+    onThrow: undefined,
   };
   return runtime;
 };

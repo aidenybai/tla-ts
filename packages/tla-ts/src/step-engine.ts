@@ -6,7 +6,7 @@ import {
   TlaWithheldValueError,
 } from "./errors";
 import { alignCapturedStates, isCheckKept } from "./js-tla-canonical";
-import { reportLeftTask } from "./runtime";
+import { isBeforeChecker, reportLeftTask } from "./runtime";
 import {
   applyFunction,
   createRecord,
@@ -362,8 +362,23 @@ const CONVERTED_STEP = /^(Check\d+)(CheckStepOf|FaultStepOf|SettledStepOf)(Conve
 const isStepKind = (kind: string): kind is StepKind =>
   kind === "CheckStepOf" || kind === "FaultStepOf" || kind === "SettledStepOf";
 
+const reportThrow = (context: Context, binding: Value, thrown: Value) => {
+  const outcomeText = context.environment.definitions.get("OutcomeText@ProgramCode");
+  if (
+    outcomeText?.kind !== "Operator" ||
+    context.state === undefined ||
+    isBeforeChecker(context.state)
+  )
+    return;
+  context.environment.runtime.onThrow?.(unitsToString(binding), () =>
+    callOperatorCode(outcomeText, context, [thrown]),
+  );
+};
+
 const getStepped = (
   engine: EngineProgram,
+  context: Context,
+  binding: Value,
   kind: StepKind,
   before: Value,
   forced: Value,
@@ -389,6 +404,7 @@ const getStepped = (
     if (callTla(engine.program, "IsFault@ProgramCode", [thrown, documented]) !== false) {
       throw new TlaStepEngineFallback("a check step that throws a fault");
     }
+    reportThrow(context, binding, thrown);
   } else if (
     kind === "SettledStepOf" &&
     valuesEqual(toTla(toNative(result)), registers.constants.falseValue)
@@ -469,7 +485,7 @@ const runConvertedStep = (
       reportLeftTask(context.environment.runtime, unitsToString(args[1]), context.state);
       return result;
     },
-    (result) => getStepped(engine, step.kind, before, forced, documented, result),
+    (result) => getStepped(engine, context, args[1], step.kind, before, forced, documented, result),
   );
 };
 
@@ -710,8 +726,27 @@ const reportTasks = (modelCall: Builtin): Builtin => ({
     const runtime = context?.environment.runtime;
     if (runtime?.leftTask !== undefined)
       reportLeftTask(runtime, unitsToString(args[1]), context?.state);
+    if (runtime !== undefined) runtime.calledBinding = args[1];
     return result;
   },
+});
+
+const createFaultTest = (
+  replaced: (name: string, args: Value[], context: Context | undefined) => Value,
+): Builtin => ({
+  kind: "Builtin",
+  name: "IsFault",
+  arity: 2,
+  evaluate: (args, context) => {
+    const isFault = replaced("IsFault", args, context);
+    const binding = context?.environment.runtime.calledBinding;
+    if (isFault === false && context !== undefined && binding !== undefined)
+      reportThrow(context, binding, args[0]);
+    return isFault;
+  },
+  evaluateUnary: undefined,
+  evaluateBinary: undefined,
+  isReplacedBodyAnalyzed: true,
 });
 
 export const createStepEngineRuntimeOperators = (
@@ -761,7 +796,7 @@ export const createStepEngineOperators = (
       ]);
     }
   }
-  return [
+  const operators = [
     ...hooks.map((hook): [string, number, ConvertedStep | undefined] => [...hook, undefined]),
     ...convertedSteps,
   ].map((hook, hookIndex) => {
@@ -864,4 +899,5 @@ export const createStepEngineOperators = (
     };
     return hook[0] === "ActionCall" || hook[0] === "AssumedOf" ? reportTasks(builtin) : builtin;
   });
+  return [...operators, createFaultTest(replaced)];
 };

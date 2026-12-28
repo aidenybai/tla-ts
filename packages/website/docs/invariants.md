@@ -126,6 +126,12 @@ export const aliceBalance = () => {
 };
 ```
 
+TLA-ts prints one line for each function that throws an error of its own:
+
+```text
+"aliceBalance throws (not a violation): alice has no account"
+```
+
 Pass `-strictThrows` to fail on every thrown value:
 
 ```shell

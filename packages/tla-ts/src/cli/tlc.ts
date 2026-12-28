@@ -645,6 +645,13 @@ const checkSpec = async (
           ? createReplayPrinter(printer)
           : undefined;
       const shown = replay?.printer ?? printer;
+      const throwNotes =
+        compiled?.thrownPrefixes === undefined
+          ? undefined
+          : (await import("./throw-notes")).createThrowNotes(
+              compiled.thrownPrefixes,
+              printer.printOutput,
+            );
       const options: CheckOptions & CliSettings = {
         learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
         answerHost: compiled?.answerHost,
@@ -719,11 +726,13 @@ const checkSpec = async (
                 compiled.isStateless === true,
                 console.log,
               ),
+        onThrow: throwNotes?.onThrow,
         onPrint:
           counted === undefined
             ? shown.printOutput
             : (text) => {
                 if (text.startsWith(`"${counted.frame.SKIPPED_EXPORT}`)) skippedExports += 1;
+                throwNotes?.markPrinted(text);
                 shown.printOutput(text);
               },
         source,

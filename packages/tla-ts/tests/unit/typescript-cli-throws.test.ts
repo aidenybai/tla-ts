@@ -1,0 +1,120 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vite-plus/test";
+import { runCli } from "./typescript-cli-harness";
+
+const directory = mkdtempSync(join(tmpdir(), "tla-ts-throws-"));
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const check = (source: string, args: string[] = ["-workers", "1"], file = "spec.ts") => {
+  writeFileSync(join(directory, file), source);
+  const result = runCli(directory, [...args, file]);
+  return {
+    status: result.status,
+    stdout: result.stdout,
+    notes: result.stdout.split("\n").filter((line) => line.includes("(not a violation)")),
+  };
+};
+
+const COUNTER = `let count = 0;
+export const bump = (): void => {
+  count = (count + 1) % 3;
+};
+`;
+
+describe("notes an error that a function throws in a state and that is no violation", () => {
+  const PARSE = `${COUNTER}export const parse = (text: string): number => {
+  if (text !== "") throw new Error(\`bad \${text}\`);
+  return count;
+};
+`;
+
+  it.each([
+    ["-workers", "1"],
+    ["-workers", "4"],
+    ["-dfid", "4"],
+  ])("once for each function, with %s %s", (...args) => {
+    const checked = check(PARSE, args);
+    expect(checked.notes).toEqual(['"parse throws (not a violation): bad a"']);
+    expect(checked.status).toBe(0);
+  });
+
+  it("once for each function, with -simulate", () => {
+    const checked = check(PARSE, ["-simulate", "num=20", "-depth", "5"]);
+    expect(checked.notes).toHaveLength(1);
+    expect(checked.notes[0]).toMatch(/^"parse throws \(not a violation\): bad .*"$/);
+    expect(checked.status).toBe(0);
+  });
+
+  it.each([
+    [
+      "that it throws only in a later state",
+      'export const read = (): number => {\n  if (count === 2) throw new Error("two");\n  return count;\n};\n',
+      '"read throws (not a violation): two"',
+    ],
+    [
+      "of a class that the engine uses too",
+      'export const read = (): number => {\n  if (count === 2) throw new TypeError("two");\n  return count;\n};\n',
+      '"read throws (not a violation): two"',
+    ],
+    [
+      "that the engine raises and @throws documents",
+      "const missing = undefined as { size: number } | undefined;\n/** @throws {TypeError} */\nexport const read = (): number => (count === 2 ? missing!.size : count);\n",
+      "\"read throws (not a violation): TypeError: Cannot read properties of undefined (reading 'size')\"",
+    ],
+    [
+      "that a promise rejects with",
+      'export const read = async (): Promise<number> => {\n  if (count === 2) throw new Error("two");\n  return count;\n};\n',
+      '"read rejects (not a violation): two"',
+    ],
+    [
+      "that an action throws",
+      'export const reset = (): void => {\n  if (count === 2) throw new Error("two");\n  count = 0;\n};\n',
+      '"reset throws (not a violation): two"',
+    ],
+  ])("%s", (_title, source, note) => {
+    const checked = check(COUNTER + source);
+    expect(checked.notes).toEqual([note]);
+    expect(checked.status).toBe(0);
+    expect(checked.stdout).toContain("3 distinct states found, 0 states left on queue.");
+  });
+
+  const FLAG = `declare global {
+  var flag: string | undefined;
+}
+export const set = (value: "a" | "b"): void => {
+  globalThis.flag = value;
+};
+`;
+
+  it.each([
+    ["in a state of globalThis", 'globalThis.flag === "b"', "b"],
+    ["once where the first call throws it too", 'globalThis.flag !== "a"', "undefined"],
+  ])("%s", (_title, condition, thrown) => {
+    const checked = check(
+      `${FLAG}export const read = (): void => {\n  if (${condition}) throw new Error(String(globalThis.flag));\n};\n`,
+    );
+    expect(checked.notes).toEqual([`"read throws (not a violation): ${thrown}"`]);
+    expect(checked.status).toBe(0);
+  });
+});
+
+describe("notes no error", () => {
+  const THROWS =
+    'export const read = (): number => {\n  if (count === 2) throw new Error("two");\n  return count;\n};\n';
+
+  it("that -strictThrows makes a violation", () => {
+    const checked = check(COUNTER + THROWS, ["-strictThrows"]);
+    expect(checked.notes).toEqual([]);
+    expect(checked.status).toBe(14);
+  });
+
+  it("that fails the run", () => {
+    const checked = check(
+      `${COUNTER}const missing = undefined as { size: number } | undefined;\nexport const read = (): number => (count === 2 ? missing!.size : count);\n`,
+    );
+    expect(checked.notes).toEqual([]);
+    expect(checked.status).toBe(14);
+  });
+});

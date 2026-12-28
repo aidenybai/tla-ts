@@ -111,6 +111,7 @@ interface JsTlaModel extends JsTlaSpec {
   shownNames: ReadonlyMap<string, string>;
   isStateless: boolean;
   callNames: ReadonlyMap<string, string>;
+  thrownPrefixes: ReadonlyMap<string, string>;
   stateVariables: readonly string[];
   hasView: boolean;
   isLowered: boolean;
@@ -2946,6 +2947,7 @@ const planModel = (
       (binding === "*default*" ? "default" : (binding ?? name))
     );
   };
+  const getThrownVerb = (name: string) => (today.awaited.has(name) ? "rejects" : "throws");
   const getLocation = (name: string) => {
     const declared = today.nodes.get(name);
     return declared === undefined
@@ -3457,7 +3459,7 @@ const planModel = (
       const shownArguments = bounds.length === 1 ? "<<v>>" : "v";
       const returns = today.returns.get(name);
       const isAwaited = today.awaited.has(name);
-      const thrownVerb = isAwaited ? "rejects" : "throws";
+      const thrownVerb = getThrownVerb(name);
       const strayed =
         returns === undefined
           ? ""
@@ -4165,6 +4167,14 @@ const planModel = (
       );
       return hasWriterOfModuleVariable(moduleFile, program.getTypeChecker());
     };
+    const calledNames = [
+      ...actions.map((action) => action[0]),
+      ...config.invariants,
+      ...config.properties,
+      ...module.assumptions.flatMap((assumption) =>
+        assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
+      ),
+    ];
     const unshown = compiled.serviceFiles.flatMap((serviceFile) =>
       serviceFile.path.startsWith("/") &&
       serviceFile.path !== fileName &&
@@ -4256,14 +4266,7 @@ const planModel = (
       isStateless,
       callNames: new Map([
         [MODULE_LOAD, fileName],
-        ...[
-          ...actions.map((action) => action[0]),
-          ...config.invariants,
-          ...config.properties,
-          ...module.assumptions.flatMap((assumption) =>
-            assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
-          ),
-        ].map((name): [string, string] => {
+        ...calledNames.map((name): [string, string] => {
           const location = getLocation(name);
           return [
             getBoundText(name),
@@ -4271,6 +4274,14 @@ const planModel = (
           ];
         }),
       ]),
+      thrownPrefixes: new Map(
+        isStrict
+          ? []
+          : calledNames.map((name) => [
+              getBoundText(name),
+              `${getShownName(name)} ${getThrownVerb(name)} (not a violation): `,
+            ]),
+      ),
       stateVariables: today.variables.map((v) => v.name),
       hasView: config.view !== undefined,
       isLowered: lowered !== undefined,

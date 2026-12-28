@@ -78,6 +78,7 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   shownNames?: ReadonlyMap<string, string>;
   isStateless?: boolean;
   callNames?: ReadonlyMap<string, string>;
+  thrownPrefixes?: ReadonlyMap<string, string>;
   isLowered?: boolean;
   isStartLooping?: boolean;
   limitedClasses?: LimitedClasses;
@@ -1004,6 +1005,7 @@ const tryLoadCachedEntry = async (
     shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
     isStateless: image.isStateless,
     callNames: image.callNames === undefined ? undefined : new Map(image.callNames),
+    thrownPrefixes: new Map(image.thrownPrefixes),
     isLowered: image.isLowered,
     isStartLooping: image.isStartLooping,
   };
@@ -1158,6 +1160,7 @@ const compileJsTlaEntry = async (
         shownNames: model.shownNames === undefined ? undefined : [...model.shownNames],
         isStateless: model.isStateless,
         callNames: [...model.callNames],
+        thrownPrefixes: [...model.thrownPrefixes],
         ...deps,
       });
     }
@@ -1180,6 +1183,7 @@ const compileJsTlaEntry = async (
     shownNames: model.isScript ? undefined : model.shownNames,
     isStateless: !model.isScript && model.isStateless,
     callNames: model.isScript ? undefined : model.callNames,
+    thrownPrefixes: model.isScript ? undefined : model.thrownPrefixes,
     isLowered: !model.isScript && model.isLowered,
     isStartLooping: !model.isScript && model.isStartLooping,
     limitedClasses: model.isScript ? undefined : model.limitedClasses,
@@ -1444,6 +1448,7 @@ export const compileServiceDirectory = async (
     shownNames: model.shownNames,
     isStateless: model.isStateless,
     callNames: model.callNames,
+    thrownPrefixes: model.thrownPrefixes,
     isLowered: model.isLowered,
     serviceVariables: model.serviceVariables,
     callLimit: model.callLimit,

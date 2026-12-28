@@ -72,7 +72,12 @@ const work = async (data: WorkerData) => {
   const modules = new Map(start.modules);
   const classes = new Map(start.classes);
   let isShown = false;
-  const leftTasks = new Set<string>();
+  const reported = new Set<string>();
+  const reportOnce = (event: string) => {
+    if (reported.has(event)) return;
+    reported.add(event);
+    isShown = true;
+  };
   const created = createCheckEnvironment(
     start.config,
     {
@@ -84,11 +89,8 @@ const work = async (data: WorkerData) => {
       preparedModules,
       natives,
       localFacts: start.program.localFacts,
-      onTaskLeft: (binding) => {
-        if (leftTasks.has(binding)) return;
-        leftTasks.add(binding);
-        isShown = true;
-      },
+      onTaskLeft: (binding) => reportOnce(`task ${binding}`),
+      onThrow: (binding) => reportOnce(`throw ${binding}`),
       onPlainModule: start.settings.isSanyAccepted
         ? undefined
         : (module) => {
