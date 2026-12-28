@@ -7,6 +7,7 @@ import {
   type Environment,
 } from "./evaluate";
 import {
+  isStackOverflow,
   TlaError,
   TlaStepEngineDifferenceError,
   TlaStepEngineFallback,
@@ -81,7 +82,7 @@ import {
 
 export const IS_STEP_ENGINE_ON = STEP_ENGINE_MODE !== "off";
 
-interface EngineProgram {
+export interface EngineProgram {
   program: Program;
   constants: Constants;
   natives: NativePorts | undefined;
@@ -139,7 +140,7 @@ const isComparing = (stepEngine: StepEngine, context: Context) =>
 const finishResult = (result: Slot): Value =>
   toResultTla(registers.nativeHeap.materialize(), result);
 
-const runNative = <Finished>(
+export const runNative = <Finished>(
   engine: EngineProgram,
   state: Value,
   run: (natives: NativePorts) => Slot | typeof NOT_COMPILED,
@@ -163,9 +164,15 @@ const runNative = <Finished>(
     const result = run(engine.natives);
     return result === NOT_COMPILED ? undefined : finish(result);
   } catch (error) {
+    if (engine.nativeDepth > 1) savedHeap.discard();
+    // TLC goes on after a stack overflow at start-up, so the next call starts without native state that this one left half made.
+    if (isStackOverflow(error)) {
+      engine.heap = undefined;
+      engine.natives = undefined;
+      engine.program.inferred.clear();
+    }
     if (!(error instanceof TlaStepEngineFallback)) throw error;
     addCount(counts.fallbacks, `native: ${error.message}`);
-    if (engine.nativeDepth > 1) savedHeap.discard();
     return undefined;
   } finally {
     registers.nativeHeap = savedHeap;
