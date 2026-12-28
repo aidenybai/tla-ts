@@ -30,8 +30,8 @@ export interface Multiple {
 
 export interface Range extends Limits {
   term: string;
-  /** What is a multiple of the divisor where the term is 0. */
-  multiple?: Multiple;
+  /** What is a multiple of a divisor where the term is 0. */
+  multiples?: readonly Multiple[];
 }
 
 /** The texts of the two integers that a test compares. */

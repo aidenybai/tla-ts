@@ -2279,6 +2279,16 @@ export const isLeft = () => {
       "two inversions of an integer of 32 bits",
       "return value !== (value | 0) || ~~value === value;",
     ],
+    [
+      "a range without a multiple of 100",
+      "return value < 901 || value > 999 || value % 10 !== 0 || (value / 10) % 10 !== 0;",
+    ],
+    [
+      "the only multiple of 100 in a range",
+      `if (value < 100 || value > 198) return true;
+  return value % 10 !== 0 || (value / 10) % 10 !== 0 || value === 100;`,
+    ],
+    ["a difference with its sign changed", "return 0 - (value - count) === count - value;"],
   ])("settles %s for an integer of any size", (_name, body) => {
     const source = compileProgram(
       `${COUNTER}export const holds = (value: number): boolean => {\n  ${body}\n};\n`,

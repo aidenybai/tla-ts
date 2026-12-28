@@ -33,6 +33,7 @@ import {
   type JsValue,
   type Range,
   type Sides,
+  type Multiple,
 } from "./values";
 
 export type ArithmeticOperator = "+" | "-" | "*" | "/" | "%";
@@ -88,6 +89,7 @@ const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value =
     if (operator === "-" && isConstant(left, 0n)) {
       const opposite = right.opposite ?? getNegated(right);
       if (opposite) return opposite;
+      if (right.difference) return simplify("-", right.difference.right, right.difference.left);
     }
   }
   if (operator === "*" && isConstant(right, -1n)) return simplify("-", ZERO, left);
@@ -114,6 +116,11 @@ const relate = (operator: BinaryOperator, left: Value, right: Value): Value => {
   negated.negated = value;
   return value;
 };
+
+const listMultiples = (dividend: Value, divisor: bigint): readonly Multiple[] => [
+  { term: dividend.text, divisor },
+  ...(dividend.tenfold ? listMultiples(dividend.tenfold, divisor * 10n) : []),
+];
 
 export const getOffset = (value: Value) => {
   const difference = /^(\d+) - (.+)$/.exec(value.text);
@@ -187,7 +194,7 @@ const createNumberEquality = (left: Value, right: bigint): JsValue => {
     term: sum.base,
     low: value,
     high: value,
-    multiple: division && { term: division.dividend.text, divisor: division.divisor },
+    multiples: division && listMultiples(division.dividend, division.divisor),
   });
 };
 

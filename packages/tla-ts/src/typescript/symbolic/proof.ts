@@ -284,8 +284,10 @@ const getKnownRange = (decisions: readonly Decision[], bounds: Range): Range => 
   const divisors: bigint[] = [];
   for (const decision of decisions) {
     const range = decision.range;
-    if (range?.multiple?.term === bounds.term && decision.isTaken) {
-      divisors.push(range.multiple.divisor);
+    if (range?.multiples !== undefined && decision.isTaken) {
+      for (const multiple of range.multiples) {
+        if (multiple.term === bounds.term) divisors.push(multiple.divisor);
+      }
     }
     if (range?.term !== bounds.term) continue;
     if (decision.isTaken) {
@@ -330,7 +332,18 @@ const findKnown = (
   if (orders?.length === 1) return true;
   const range = test.range;
   if (range === undefined) return undefined;
-  const known = getKnownRange(decisions, bounds.get(range.term) ?? { term: range.term });
+  const getKnown = (term: string) => getKnownRange(decisions, bounds.get(term) ?? { term });
+  for (const { term, divisor } of range.multiples ?? []) {
+    const dividend = getKnown(term);
+    if (
+      dividend.low !== undefined &&
+      dividend.high !== undefined &&
+      divide(dividend.low, divisor, "ceil") * divisor > dividend.high
+    ) {
+      return false;
+    }
+  }
+  const known = getKnown(range.term);
   if (
     (range.low !== undefined && known.high !== undefined && known.high < range.low) ||
     (range.high !== undefined && known.low !== undefined && known.low > range.high)
