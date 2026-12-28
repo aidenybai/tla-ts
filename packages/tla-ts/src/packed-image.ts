@@ -111,7 +111,6 @@ export class PackedSet {
     this.size = 0;
   }
 
-  /** Reads a set, or returns false if its records don't fit in numbers. */
   load(value: Plain): boolean {
     if (!Array.isArray(value) || value.length > MAXIMUM_ITEMS) return false;
     let end = 0;
@@ -176,7 +175,6 @@ export class PackedSet {
     }
   }
 
-  /** Makes an image the one that others are compared with. */
   keep(images: Int32Array, start: number) {
     this.computeKeys(images, start);
     this.sortKeys();

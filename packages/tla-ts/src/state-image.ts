@@ -248,7 +248,10 @@ const getImageRanks = (ranks: Int32Array, tables: Int32Array[]) => {
 };
 
 /** Finds the image of a state that TLC keeps under `SYMMETRY`, which is the smallest. */
-export const createRepresentative = (plan: StateImagePlan, inputs: CodeInputs) => {
+export const createRepresentative = (
+  plan: StateImagePlan,
+  inputs: Pick<CodeInputs, "atoms" | "ranks">,
+) => {
   const variables = plan.variables;
   const count = variables.length;
   const imageCount = inputs.atoms.length;

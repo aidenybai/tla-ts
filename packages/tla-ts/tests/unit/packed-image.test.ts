@@ -3,7 +3,7 @@ import { createPackedSet } from "../../src/packed-image";
 import { createComparison, type PlainOrder } from "../../src/plain-order";
 import { ImageKind } from "../../src/rule-plans";
 import { createRepresentative, type ImagePlan } from "../../src/state-image";
-import type { CodeInputs, Plain } from "../../src/typed-tier-runtime";
+import type { Plain } from "../../src/typed-tier-runtime";
 
 const RANKS = Int32Array.of(2, 0, 4, 1, 3);
 const IMAGES = [
@@ -108,10 +108,13 @@ describe("packed images", () => {
       });
       return permuted.sort(compareItems);
     };
-    const represent = createRepresentative({ variables: [0, 1], plans: [plan, plan] }, {
-      ranks: RANKS,
-      atoms: IMAGES,
-    } as CodeInputs);
+    const represent = createRepresentative(
+      { variables: [0, 1], plans: [plan, plan] },
+      {
+        ranks: RANKS,
+        atoms: IMAGES,
+      },
+    );
     const createItems = (largest: number) => {
       const items: Plain[] = [];
       for (let count = random(9); count > 0; count--) {
@@ -145,7 +148,10 @@ describe("packed images", () => {
     expect(createPackedSet(createSet(createPart(ATOM)), RANKS)).toBeUndefined();
     const tied = createTagged([[ATOM], [NUMBER]], [0, 0, 0, 0]);
     expect(createPackedSet(createSet(tied), RANKS)).toBeUndefined();
-    const wide = createFields(new Array<number>(8).fill(NUMBER), [0, 1, 2, 3, 4, 5, 6, 7]);
+    const wide = createFields(
+      Array.from({ length: 8 }, () => NUMBER),
+      [0, 1, 2, 3, 4, 5, 6, 7],
+    );
     expect(createPackedSet(createSet(wide), RANKS)).toBeUndefined();
   });
 });
