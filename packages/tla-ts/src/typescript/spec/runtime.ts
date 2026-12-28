@@ -613,6 +613,9 @@ const DEFINITIONS = [
                                                                      [trap |-> SV("set"), method |-> "performanceSet"]>>)
                  [] p.kind = "navigator" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "navigatorGet"]>>)
+                 [] p.name = N("AbortSignal") ->
+                      LET class == ProxyCreate(target.s, Val(target), handler)
+                      IN Ok(HiddenSet(class.s, handler, SV("signalClass"), Val(class)), Val(class))
                  [] OTHER -> ProxyCreate(target.s, Val(target), handler)
       getter == IF p.kind = "accessor" THEN Ok(value.s, Val(stop))
                 ELSE CreateBuiltinFunction(value.s, <<"Module", "hostGlobal">>, 0, <<>>, Val(value))
@@ -713,7 +716,8 @@ const DEFINITIONS = [
   LET target == Alloc(SignalMethods(s), MakeObject(Null, "ordinary", [hostName |-> N("AbortSignal")]))
       filled == HiddenFields(target.s, target.v, <<<<SV("aborted"), aborted>>, <<SV("reason"), reason>>, <<SV("events"), Undefined>>,
                                                        <<SV("dependents"), Undefined>>>>)
-  IN StoppingProxy(filled, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"], [trap |-> SV("has"), method |-> "abortSignalHas"]>>)`,
+  IN StoppingProxy(filled, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"], [trap |-> SV("has"), method |-> "abortSignalHas"],
+                                                         [trap |-> SV("getPrototypeOf"), method |-> "abortSignalPrototype"]>>)`,
   `HiddenGet(s, o, key) == OwnDataValue(O(s, o), key)`,
   `HiddenSet(s, o, key, value) == CreateDataProperty(s, o, key, value).s`,
   `HiddenFields(s, o, pairs) ==
@@ -804,7 +808,7 @@ const DEFINITIONS = [
   ELSE LET o == O(s, v) IN
   CASE o.class \\in {"function", "builtin", "bound"} ->
          LET text == FunctionBuiltin(s, v, "toString", v, <<>>, Undefined) IN ThrowDataClone(text.s, Val(text).value \\o N(" could not be cloned."))
-    [] IsHeaders(s, v) -> ThrowDataClone(s, N("Cannot clone object of unsupported type."))
+    [] IsHeaders(s, v) \\/ PrivateElementFind(s, v, UnclonableName) # Empty -> ThrowDataClone(s, N("Cannot clone object of unsupported type."))
     [] o.class = "array" \\/ (o.class = "ordinary" /\\ "none" \\in DOMAIN o.slots) ->
          LET to == IF o.class = "array" THEN ArrayCreateLength(s, OwnDataValue(o, SV("length")).value)
                    ELSE OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
@@ -1038,6 +1042,7 @@ const DEFINITIONS = [
   `HeadersTargetName == [type |-> "private", id |-> -3, description |-> N("#target")]`,
   `HeadersKindName == [type |-> "private", id |-> -4, description |-> N("#kind")]`,
   `HeadersIndexName == [type |-> "private", id |-> -5, description |-> N("#index")]`,
+  `UnclonableName == [type |-> "private", id |-> -6, description |-> N("#unclonable")]`,
   `HeadersConstructor(s) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "headers">>, 0, N("Headers"), TRUE, Empty, s.realmId))
       p == OrdinaryObjectCreate(f.s, Intrinsic(s, "ObjectPrototype"))
@@ -1371,7 +1376,8 @@ const DEFINITIONS = [
       methods == IF name # N("AbortController") THEN o.s ELSE
                  LET abort == CreateBuiltinFunction(o.s, <<"Module", "controllerAbort">>, 0, N("abort"), Empty)
                  IN CreateDataProperty(abort.s, Val(o), SV("abort"), Val(abort)).s
-      prototype == StoppingProxy(methods, Val(o), name, <<>>)
+      prototype == StoppingProxy(methods, Val(o), name,
+                                 IF name # N("AbortSignal") THEN <<>> ELSE <<[trap |-> SV("get"), method |-> "signalPrototypeGet"]>>)
       d == DefinePropertyOrThrow(prototype.s, f, SV("prototype"), DataDesc(Val(prototype), FALSE, FALSE, FALSE))
   IN HostStatics(d.s, f, name)`,
   `HostStatics(s, f, name) ==
@@ -2741,7 +2747,13 @@ const HOST_PATCHES = [
            [] Arg(args, 2) = SV("aborted") \\/ Arg(args, 2) = SV("reason") -> Ok(s, OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2)))
            [] Arg(args, 2) \\in {SV("throwIfAborted"), SV("addEventListener"), SV("removeEventListener")} ->
                 Ok(s, HiddenGet(s, HiddenGet(s, s.hostHandler, SV("signalMethods")), Arg(args, 2)))
+           [] Arg(args, 2) = SymToStringTag -> Ok(s, SV("AbortSignal"))
            [] OTHER -> HostStop(N("AbortSignal"))
+    [] m = "abortSignalPrototype" ->
+         LET class == HiddenGet(s, s.hostHandler, SV("signalClass"))
+         IN IF class = Absent THEN HostStop(N("AbortSignal")) ELSE Ok(s, OwnDataValue(O(s, O(s, class).slots.target), SV("prototype")))
+    [] m = "signalPrototypeGet" ->
+         IF Arg(args, 2) # SV("constructor") THEN HostStop(N("AbortSignal")) ELSE Ok(s, HiddenGet(s, s.hostHandler, SV("signalClass")))
     [] m = "abortSignalHas" -> IF Arg(args, 2) # SV("aborted") THEN HostStop(N("AbortSignal")) ELSE Ok(s, True)
     [] m = "domExceptionGet" ->
          CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("DOMException"))
@@ -3062,6 +3074,7 @@ const HOST_PATCHES = [
     [] m = "hostTrap" -> HostTargetStop(s, Arg(args, 1))
     [] m = "hostGet" ->
          IF Arg(args, 2) = SymHasInstance /\\ IsCallable(s, Arg(args, 1)) THEN Get(s, Intrinsic(s, "FunctionPrototype"), SymHasInstance) ELSE
+         IF Arg(args, 2) = SV("name") /\\ IsCallable(s, Arg(args, 1)) /\\ O(s, Arg(args, 1)).slots.data = N("AbortSignal") THEN Ok(s, SV("AbortSignal")) ELSE
          LET own == IF Arg(args, 2) = SV("name") \\/ Arg(args, 2) = SV("length") THEN Absent ELSE OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2))
          IN IF own = Absent THEN HostTargetStop(s, Arg(args, 1)) ELSE Ok(s, own)
     [] m = "hrtimeGet" -> IF Arg(args, 2) # SV("bigint") THEN HostStop(N("process.hrtime")) ELSE Ok(s, data)`,
