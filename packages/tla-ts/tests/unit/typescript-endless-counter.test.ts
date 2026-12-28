@@ -1296,6 +1296,11 @@ ${members}`;
       const source = `${STORE}export const add = async () => {\n  ${body}\n};\n`;
       expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
     });
+
+    it("stops where the model calls an async function that returns the counter itself", async () => {
+      const source = `${STORE}export const add = async () => store.count++;\n`;
+      expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+    });
   });
 
   it.each([
