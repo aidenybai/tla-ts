@@ -283,8 +283,10 @@ export interface TestedStep {
 }
 
 interface ExportFacts {
+  rung: Rung;
   parameters: Parameter[];
   domains: (Domain | Infinite)[];
+  nameStarts: readonly number[];
   assumed: string[];
   isPartial: boolean;
   guarded: ReadonlyMap<Parameter, Guard>;
@@ -3864,10 +3866,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const getType = (node: ts.ParameterDeclaration | ts.VariableDeclaration) =>
     checker.getTypeAtLocation(node.name);
   // The values that a parameter of an exported function ranges over, which TLC lists.
-  const getDomain = (parameter: Parameter) => {
+  const getDomain = (facts: ExportFacts, parameter: Parameter, index: number) => {
     const node = parameter.node;
-    const domain = findDomain(parameter.type, { node: node.type, props: parameter.props });
-    if (!isInfinite(domain)) return writeBoundNames(domain);
+    const domain = getListedText(parameter.type, facts.domains[index]);
+    if (!isInfinite(domain)) {
+      const firstName = facts.nameStarts[index];
+      const group = 1 << RUNGS.indexOf(facts.rung);
+      const freshIndexes = new Int32Array(facts.nameStarts[index + 1] - firstName);
+      for (let position = 0; position < freshIndexes.length; position++) {
+        const name = boundNames[firstName + position];
+        if ((name & group) !== 0)
+          freshIndexes[position] = names.getFreshIndex(getBoundPrefix(name));
+      }
+      return replaceTokens(resolveFields(domain), NAME_MARK, (token) => {
+        const id = Number(token.slice(1, -1));
+        return getFreshName(getBoundPrefix(boundNames[id]), freshIndexes[id - firstName]);
+      });
+    }
     const name = isIdentifier(node.name) ? node.name.text : undefined;
     if (name === undefined) throw new TlaTypeScriptError(getMessage(domain), node);
     throw new TlaTypeScriptError(
@@ -4851,20 +4866,26 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       assumed[index].clear();
       deferredFields[index] = [];
     }
-    const domains = parameters.map((parameter) =>
-      parameter.node.dotDotDotToken === undefined
-        ? findSizedDomain(parameter.type, mask, {
-            node: parameter.node.type,
-            props: parameter.props,
-          })
-        : findListedDomain(parameter.type, mask, { node: parameter.node.type }),
-    );
+    const nameStarts = [boundNames.length];
+    const domains = parameters.map((parameter) => {
+      const found =
+        parameter.node.dotDotDotToken === undefined
+          ? findSizedDomain(parameter.type, mask, {
+              node: parameter.node.type,
+              props: parameter.props,
+            })
+          : findListedDomain(parameter.type, mask, { node: parameter.node.type });
+      nameStarts.push(boundNames.length);
+      return found;
+    });
     const guarded: ReadonlyMap<Parameter, Guard> = isStep
       ? readGuards(definition, parameters)
       : new Map();
     return (index: number): ExportFacts => ({
+      rung: RUNGS[index],
       parameters,
       domains: domains.map((domain) => domain[index]),
+      nameStarts,
       assumed: [
         ...new Set(getAssumed(index).map((note) => writeBoundNames(resolveFields(note)))),
       ].toSorted((left, right) => Number(right.includes(" := ")) - Number(left.includes(" := "))),
@@ -4878,7 +4899,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     taken.some(
       (entry) => !entry.startsWith("arrays up to length") && !entry.startsWith("numbers in "),
     );
-  const rungs = new Map<Exported, Rung>();
+  const factsByExport = new Map<Exported, ExportFacts>();
   const steps: Exported[] = [];
   const callSites = new Map<string, CallSite[]>();
   const partlyCalled = new Set<Exported>();
@@ -5077,7 +5098,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return !isInstantiated(facts.assumed) || getListCount(facts) <= INSTANTIATED_LISTS;
     });
     rung = fitting ?? RUNGS[RUNGS.length - 1];
-    rungs.set(definition, rung);
+    factsByExport.set(definition, facts);
     const isShortenable =
       !isComponent &&
       !isHook &&
@@ -5094,8 +5115,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     if (kept < facts.parameters.length) {
       facts = {
+        rung: facts.rung,
         parameters: facts.parameters.slice(0, kept),
         domains: facts.domains.slice(0, kept),
+        nameStarts: facts.nameStarts,
         assumed: facts.assumed,
         isPartial: facts.isPartial,
         guarded: facts.guarded,
@@ -5299,6 +5322,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const unlistedNotes: string[] = [];
   const translateStep = (
     definition: Exported,
+    facts: ExportFacts,
     name = definition.name,
     tested: ReadonlyMap<string, TestedCollection[]> = new Map(),
   ) => {
@@ -5327,8 +5351,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       if (kind !== undefined) fairness.push(`${kind}(${head})`);
       return;
     }
-    const domains = parameters.map((parameter) =>
-      chosen.has(parameter) ? GUARDED : getDomain(parameter),
+    const domains = parameters.map((parameter, index) =>
+      chosen.has(parameter) ? GUARDED : getDomain(facts, parameter, index),
     );
     const independent = parameters.flatMap((parameter, index) =>
       chosen.get(parameter)?.isDependent === true
@@ -5392,7 +5416,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   };
   const testedSteps = new Map<string, TestedStep>();
-  const translateTestedSteps = (definition: Exported) => {
+  const translateTestedSteps = (definition: Exported, facts: ExportFacts) => {
     const tested = new Map<string, TestedCollection[]>();
     for (const test of readTests(definition)) {
       if (test.untried !== undefined) continue;
@@ -5406,17 +5430,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const shown = exportNames.get(definition.name);
       if (shown !== undefined) exportNames.set(name, shown);
       testedSteps.set(name, { action: definition.name, collections: picked });
-      translateStep(definition, name, picked);
+      translateStep(definition, facts, name, picked);
     }
   };
-  const translateCall = (definition: Exported) => {
+  const translateCall = (definition: Exported, facts: ExportFacts) => {
     const sites = callSites.get(definition.name);
     predicates.push(
       `${definition.name} == ${quantify(
         "\\A",
         sites === undefined
           ? declareParameters(definition).map(
-              (parameter) => `${parameter.tla} \\in ${getDomain(parameter)}`,
+              (parameter, index) => `${parameter.tla} \\in ${getDomain(facts, parameter, index)}`,
             )
           : [`${names.getFresh("call")} \\in 1..${sites.length}`],
         "LET result == TRUE IN result = result",
@@ -5506,7 +5530,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   }
   const refinements: ModelRefinement[] = [];
-  const translateProperty = (definition: Exported, tag: string) => {
+  const translateProperty = (definition: Exported, tag: string, facts: ExportFacts) => {
     const node = definition.node;
     const hasPreviousState = PREVIOUS_STATE_TAGS.has(tag);
     const isQuantified = TEMPORAL_TAGS.has(tag) || INVARIANT_TAGS.has(tag) || tag === "leadsTo";
@@ -5534,7 +5558,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     const bounds = isQuantified
       ? declareParameters(definition).map(
-          (parameter) => `${parameter.tla} \\in ${getDomain(parameter)}`,
+          (parameter, index) => `${parameter.tla} \\in ${getDomain(facts, parameter, index)}`,
         )
       : [];
     const define = (body: string) => predicates.push(`${definition.name} == ${body}`);
@@ -5591,12 +5615,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
   };
   const unsettled = new Set<string>();
-  for (const definition of called) {
+  for (const [definition, facts] of factsByExport) {
+    if (!called.includes(definition)) continue;
     boundIndexes.length = 0;
-    rung = rungs.get(definition) ?? RUNGS[0];
+    rung = facts.rung;
     const tag = getTag(definition);
     if (tag !== undefined) {
-      translateProperty(definition, tag);
+      translateProperty(definition, tag, facts);
       continue;
     }
     for (const test of readTests(definition)) {
@@ -5606,12 +5631,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }
     if (steps.includes(definition)) {
-      translateStep(definition);
-      translateTestedSteps(definition);
+      translateStep(definition, facts);
+      translateTestedSteps(definition, facts);
       continue;
     }
     if (hooks.has(definition)) {
-      translateCall(definition);
+      translateCall(definition, facts);
       continue;
     }
     const returnType = getReturnType(definition);
@@ -5654,7 +5679,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           `tla-ts checks ${getShownName(definition)} only for a throw: it returns a boolean but takes parameters, and only a function with none is an invariant`,
         );
       }
-      translateCall(definition);
+      translateCall(definition, facts);
       continue;
     }
     predicates.push(`${definition.name} == TRUE`);
