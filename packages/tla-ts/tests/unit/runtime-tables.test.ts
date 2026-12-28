@@ -10,8 +10,8 @@ export const add = () => {
   if (total < 2) total += 1;
 };
 `;
-const REFINEMENT = `${COUNTER}/** @refines ./Abstract.tla */
-export const refines = () => ({ total });
+const REFINEMENT = `import { TLA } from "tla";
+${COUNTER}export const refines = TLA.refines("./Abstract.tla", () => ({ total }));
 `;
 const ABSTRACT = `---- MODULE Abstract ----
 EXTENDS Integers

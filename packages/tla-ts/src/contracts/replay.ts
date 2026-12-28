@@ -139,7 +139,7 @@ const run = (name: string, args: readonly unknown[], body: () => unknown) => {
   calls = [];
 };
 ${wrappers.join("\n")}
-/** @refines ./TlaTsContract.tla ContractSpec */
+/** @tla$refines ./TlaTsContract.tla ContractSpec */
 export const contract = () => ({ contractCall, contractDepth${variables.map((variable) => `, ${variable.name}: subject.${variable.exported}`).join("")} });
 `;
   const steps = replayed.map((contract) => {
