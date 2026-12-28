@@ -886,8 +886,11 @@ const checkSpec = async (
       // V8's Sparkplug repays its cost on workers, which each warm up their own copy of the generated functions.
       if (args.workers > 1) setFlagsFromString("--sparkplug");
       const callGraph =
-        compiled?.serviceVariables &&
-        (await import("../typescript/spec/linearize")).createCallGraph(compiled.serviceVariables);
+        compiled?.serviceVariables === undefined || args.tracePath !== undefined
+          ? undefined
+          : (await import("../typescript/spec/linearize")).createCallGraph(
+              compiled.serviceVariables,
+            );
       const trace =
         args.tracePath === undefined
           ? undefined
@@ -895,6 +898,7 @@ const checkSpec = async (
       const checked = await check({
         ...options,
         trace,
+        isService: compiled?.serviceVariables !== undefined,
         stateGraph: callGraph?.stateGraph,
         onLongSearch: optimizeEverywhere,
       }).finally(optimizeEverywhere);
@@ -1161,12 +1165,9 @@ export const checkSpecs = async (
               if (held !== undefined) releaseHeldOutput(held);
               const program = contracts.readLanguageFile(path);
               if ((await import("../contracts/program")).isContractProgram(program)) {
-                if (parsed.tracePath !== undefined) {
-                  throw new TlaTypeScriptError(
-                    "tla-ts can't check a trace against contracts: they describe calls, not steps from one state to the next",
-                  );
-                }
-                return contracts.checkContracts(program, parsed.workers);
+                return parsed.tracePath === undefined
+                  ? contracts.checkContracts(program, parsed.workers)
+                  : contracts.checkContractTrace(program, parsed.tracePath);
               }
               return contracts.checkSpecification(
                 program,
@@ -1191,11 +1192,6 @@ export const checkSpecs = async (
           ) {
             throw new TlaTypeScriptError(
               "tla-ts can't check a service's calls in simulation or depth-first search: it compares them with the whole state graph",
-            );
-          }
-          if (isService(path) && parsed.tracePath !== undefined) {
-            throw new TlaTypeScriptError(
-              "tla-ts can't check a trace against a service: a trace holds a model's variables, and a service's state is its calls",
             );
           }
           const shownNotes = new Set<string>();
@@ -1226,6 +1222,7 @@ export const checkSpecs = async (
                     parsed.dfidDepth !== undefined ||
                     parsed.tracePath !== undefined ||
                     parsed.moduleOperators.length > 0,
+                  isTraced: parsed.tracePath !== undefined,
                   isEnvironmentLearned:
                     parsed.mode === "model-check" && parsed.dfidDepth === undefined,
                 })
