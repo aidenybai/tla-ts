@@ -1258,6 +1258,35 @@ export const isSmall = () => total >= 0 && total <= 5;
     expect(result.distinctStates).toBe(6);
   });
 
+  it("runs what follows a top-level await after the jobs that wait", () => {
+    const program = `const log: string[] = [];
+void Promise.resolve().then(() => log.push("job"));
+log.push("start");
+const first = await Promise.resolve(2);
+log.push("after");
+try {
+  await Promise.reject(new Error("no"));
+} catch (error) {
+  log.push(error instanceof Error ? error.message : "");
+}
+for (const value of [1, 2]) log.push(String(await value));
+await new Promise((resolve) => setTimeout(resolve, 5));
+log.push("timer");
+let count = 0;
+export const step = () => {
+  count = (count + first) % 6;
+};
+`;
+    const definitions = getDefinitions(
+      compileProgram(`${program}export const isEven = () => count % 2 === 0;
+export const isOrdered = () => log.join() === "start,job,after,no,1,2,timer";
+export const isEarly = () => log.join() === "start,after,job,no,1,2,timer";
+`),
+    );
+    expect(definitions).toContain("isOrdered ==\n  TRUE");
+    expect(definitions).toContain("isEarly ==\n  FALSE");
+  });
+
   it("proves a step that sets Error.stackTraceLimit and sets it back", async () => {
     const result = await checkModule(
       compileProgram(`let count = 0;
@@ -1820,6 +1849,22 @@ export default tools;
     expect(source).toContain("isLow ==\n  count <= 3\n");
   });
 
+  it("refuses a top-level await in a module that the program imports", () => {
+    const files = {
+      "/node_modules/late/package.json":
+        '{"name":"late","type":"module","exports":"./index.js","types":"index.d.ts"}',
+      "/node_modules/late/index.js": "export const limit = await Promise.resolve(3);\n",
+      "/node_modules/late/index.d.ts": "export declare const limit: number;\n",
+    };
+    expect(() =>
+      compileSymbolicProofSpec({
+        source: `import { limit } from "late";\n${COUNTER}export const isCounted = () => count >= 0 && limit === 3;\n`,
+        fileName: "/spec.ts",
+        files: new Map(Object.entries(files)),
+      }),
+    ).toThrow("tla-ts can't prove an await at the top level of an imported module");
+  });
+
   it("rejects a require of a module that it can't tell is missing", () => {
     expect(() =>
       compileSymbolicProofSpec({
@@ -2147,6 +2192,16 @@ export const step = () => {
 export const isCounted = () => count >= 0;
 `,
       "a decorator or an accessor field of a class",
+    ],
+    [
+      "a top-level await that never settles",
+      `await new Promise(() => {});\n${COUNTER}export const isCounted = () => count >= 0;\n`,
+      "a top-level await that never settles",
+    ],
+    [
+      "a top-level await that rejects",
+      `await Promise.reject(new Error("no"));\n${COUNTER}export const isCounted = () => count >= 0;\n`,
+      "a program that throws as it loads",
     ],
   ])("refuses %s", (_name, source, message) => {
     expect(() => compileProgram(source)).toThrow(`tla-ts can't prove ${message}`);

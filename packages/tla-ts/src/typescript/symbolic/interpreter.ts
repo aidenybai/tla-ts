@@ -2160,5 +2160,13 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     declareBinding: declare,
     readBinding,
     executeModule: (file: ts.SourceFile, scope: Scope) => executeAll(file.statements, scope),
+    executeAwaitingModule: (file: ts.SourceFile, scope: Scope, finish: () => void) => {
+      const run = function* (): Resumable<JsValue> {
+        yield* suspension.executeAll(file.statements, scope);
+        finish();
+        return undefined;
+      };
+      realm.generators.runAsync(run());
+    },
   };
 };

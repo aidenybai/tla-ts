@@ -644,6 +644,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       );
     }
   })();
+  if (loaded.isWaiting()) {
+    throw new TlaTypeScriptError("tla-ts can't prove a top-level await that never settles", entry);
+  }
   heap.settle();
   const snapshots = createSnapshots(heap);
   const references = createReferences(heap, snapshots);
@@ -707,7 +710,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const functions = readFunctions(
       entry,
       checker,
-      loaded,
+      loaded.exports,
       names.getFresh,
       getParameterDomain,
       (name, reason) => skipped.set(name, reason),

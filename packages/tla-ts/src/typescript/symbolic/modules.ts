@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isNodeModule } from "../common-js";
-import { getBoundNames, hasModifier } from "../context";
+import { getBoundNames, hasModifier, hasTopLevelAwait } from "../context";
 import { parseFile } from "../program";
 import { parseCommonJs } from "../spec/cjs-lexer";
 import { createModuleResolver, getModuleFormat } from "../spec/resolve";
@@ -92,6 +92,7 @@ export const runModules = (
   const resolveModule = createModuleResolver(entry.fileName, system);
   const modules = new Map<string, Module>();
   let pending: EcmaModule[] = [];
+  let isWaiting = false;
 
   const readFile = (path: string, literal: ts.StringLiteral) => {
     const text = system.readFile(path);
@@ -451,7 +452,17 @@ export const runModules = (
     if (module.kind === "commonjs") executeCommonJs(module);
     else if (module.kind === "module" && !module.isExecuted) {
       module.isExecuted = true;
-      interpreter.executeModule(module.file, module.scope);
+      if (!hasTopLevelAwait(module.file)) {
+        interpreter.executeModule(module.file, module.scope);
+        return;
+      }
+      if (module.file !== entry) {
+        throw heap.refuse("an await at the top level of an imported module");
+      }
+      isWaiting = true;
+      interpreter.executeAwaitingModule(module.file, module.scope, () => {
+        isWaiting = false;
+      });
     }
   };
 
@@ -470,10 +481,11 @@ export const runModules = (
   const main = load(entry.fileName, entry);
   linkPending();
   executeGraph(main, new Set());
-  return new Map(
+  const exports = new Map(
     [...new Set(getExportNames(main))].flatMap((name): [string, Binding][] => {
       const binding = resolveExport(main, name);
       return binding === undefined ? [] : [[name, binding]];
     }),
   );
+  return { exports, isWaiting: () => isWaiting };
 };

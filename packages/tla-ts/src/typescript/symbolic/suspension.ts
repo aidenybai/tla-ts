@@ -582,5 +582,5 @@ export const createSuspension = (heap: Heap, evaluator: Evaluator) => {
     }
   };
 
-  return { runBody };
+  return { runBody, executeAll };
 };
