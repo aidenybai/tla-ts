@@ -321,12 +321,21 @@ const readGlobals = (): string =>
     .getBuiltinModule("node:vm")
     .runInNewContext("Object.getOwnPropertyNames(globalThis).join()");
 
+/** Where Node throws an exception without frames again. */
+export interface RethrowLocations {
+  module: string | undefined;
+  asyncModule: string | undefined;
+  rejection: string | undefined;
+  rejectedPrimitive: string | undefined;
+}
+
 export interface ThrowSites {
   package: string | undefined;
   module: string | undefined;
   directory: string | undefined;
   hint: string | undefined;
   rethrow: string | undefined;
+  rethrows: RethrowLocations;
 }
 
 export interface NodeProcess {
