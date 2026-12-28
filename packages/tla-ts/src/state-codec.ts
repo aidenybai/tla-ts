@@ -303,7 +303,117 @@ const hashFields = (
   hash[1] = mixHash(second);
 };
 
-/** Writes, hashes and reads states in the format of the generated code. */
+const MAXIMUM_LEAVES = 256;
+
+const isScalarPlan = (plan: StatePlan) => plan.kind <= PlanKind.Mixed;
+
+/** A record of a value, or an array of a fixed number of parts. */
+interface HashPart {
+  leaf: number;
+  fields: StatePlan[];
+  parts: HashPart[];
+}
+
+/** Hashes nested records as the sum of their hashes, so that a change only hashes the records that it made. */
+class PartHasher {
+  readonly root: HashPart;
+  readonly seeds: Int32Array;
+  readonly known: Int32Array;
+  readonly part: Int32Array;
+  first: number;
+  second: number;
+  knownFirst: number;
+  knownSecond: number;
+  knownState: number;
+
+  constructor(root: HashPart, leafCount: number, firstSeed: number, secondSeed: number) {
+    this.root = root;
+    this.seeds = new Int32Array(2 * leafCount);
+    this.known = new Int32Array(2 * leafCount);
+    this.part = new Int32Array(2);
+    this.first = 0;
+    this.second = 0;
+    this.knownFirst = 0;
+    this.knownSecond = 0;
+    this.knownState = 0;
+    for (let leaf = 0; leaf < leafCount; leaf++) {
+      this.seeds[2 * leaf] = mixHash(firstSeed + Math.imul(leaf + 1, 0x9e3779b1));
+      this.seeds[2 * leaf + 1] = mixHash(secondSeed + Math.imul(leaf + 1, 0x85ebca77));
+    }
+  }
+
+  addAll(node: HashPart, value: Plain) {
+    const items = getItems(value);
+    const parts = node.parts;
+    if (parts.length > 0) {
+      for (let index = 0; index < parts.length; index++) this.addAll(parts[index], items[index]);
+      return;
+    }
+    const place = 2 * node.leaf;
+    hashFields(node.fields, items, this.seeds[place], this.seeds[place + 1], this.part);
+    this.known[place] = this.part[0];
+    this.known[place + 1] = this.part[1];
+    this.first = (this.first + this.part[0]) | 0;
+    this.second = (this.second + this.part[1]) | 0;
+  }
+
+  addChanges(node: HashPart, value: Plain, earlier: Plain) {
+    if (value === earlier) return;
+    const items = getItems(value);
+    const parts = node.parts;
+    if (parts.length > 0) {
+      const earlierItems = getItems(earlier);
+      for (let index = 0; index < parts.length; index++) {
+        this.addChanges(parts[index], items[index], earlierItems[index]);
+      }
+      return;
+    }
+    const place = 2 * node.leaf;
+    hashFields(node.fields, items, this.seeds[place], this.seeds[place + 1], this.part);
+    this.first = (this.first + this.part[0] - this.known[place]) | 0;
+    this.second = (this.second + this.part[1] - this.known[place + 1]) | 0;
+  }
+
+  /** Hashes a value, given the same variable of the state that was read last. */
+  hash(value: Plain, earlier: Plain, stateCount: number) {
+    if (stateCount !== 0 && this.knownState === stateCount) {
+      this.first = this.knownFirst;
+      this.second = this.knownSecond;
+      this.addChanges(this.root, value, earlier);
+      return;
+    }
+    this.first = 0;
+    this.second = 0;
+    this.addAll(this.root, stateCount === 0 ? value : earlier);
+    if (stateCount === 0) return;
+    this.knownFirst = this.first;
+    this.knownSecond = this.second;
+    this.knownState = stateCount;
+    this.addChanges(this.root, value, earlier);
+  }
+}
+
+const createPartHasher = (plan: StatePlan, firstSeed: number, secondSeed: number) => {
+  let leafCount = 0;
+  const createPart = (inner: StatePlan): HashPart | undefined => {
+    if (inner.kind !== PlanKind.Fixed || inner.items.length === 0) return undefined;
+    if (inner.items.every(isScalarPlan))
+      return { leaf: leafCount++, fields: inner.items, parts: [] };
+    const parts: HashPart[] = [];
+    for (const item of inner.items) {
+      const part = createPart(item);
+      if (part === undefined) return undefined;
+      parts.push(part);
+    }
+    return { leaf: -1, fields: [], parts };
+  };
+  const root = createPart(plan);
+  return root === undefined || leafCount < 2 || leafCount > MAXIMUM_LEAVES
+    ? undefined
+    : new PartHasher(root, leafCount, firstSeed, secondSeed);
+};
+
+/** Writes and reads states in the format of the generated code, and hashes them. */
 export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean): StateCodec => {
   const count = variables.length;
   const firstSeeds = Int32Array.from(variables, (_variable, index) => mixHash(0x811c9dc5 ^ index));
@@ -313,7 +423,14 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
   const knownStates = new Int32Array(count);
   const part = new Int32Array(2);
   const reader = new StateReader();
-  const isArenaUsed = variables.some((variable) => variable.hashKind === HashKind.Bytes);
+  const hashers = variables.map((variable, index) =>
+    variable.hashKind === HashKind.Bytes
+      ? createPartHasher(variable.plan, firstSeeds[index], secondSeeds[index])
+      : undefined,
+  );
+  const isArenaUsed = variables.some(
+    (variable, index) => variable.hashKind === HashKind.Bytes && hashers[index] === undefined,
+  );
   let writer: StateWriter | undefined;
   let source: Uint8Array = new Uint8Array(0);
   let current: Plain[] = variables.map(() => 0);
@@ -389,6 +506,13 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
       let second = 0;
       for (let index = 0; index < count; index++) {
         const value = state[index];
+        const hasher = hashers[index];
+        if (hasher !== undefined) {
+          hasher.hash(value, current[index], stateCount);
+          first = (first + hasher.first) | 0;
+          second = (second + hasher.second) | 0;
+          continue;
+        }
         if (!isCurrent(index, value)) {
           hashVariable(index, value, output);
           first = (first + part[0]) | 0;
