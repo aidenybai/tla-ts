@@ -1193,6 +1193,57 @@ TLA.always((before: { count: number }) => count - before.count !== 1);
   });
 });
 
+describe("TLA.leadsTo", () => {
+  it.each([
+    ["holds", "opened > 0", 0],
+    ["fails", "opened === 2", 13],
+  ])(
+    "checks a law that %s in its file, through a re-export and in a directory",
+    async (_title, effect, status) => {
+      const door = `let opened: 0 | 1 | 2 = 0;
+export const open = () => {
+  opened = 1;
+};
+TLA.leadsTo(
+  () => opened === 1,
+  () => {
+    // The door stays open.
+    return ${effect};
+  },
+);
+`;
+      const folder = writeFiles({ "door.ts": door, "main.ts": 'export * from "./door.ts";\n' });
+      const service = writeFiles({ "main.ts": door });
+      const results = await Promise.all([
+        run(folder, ["-workers", "1", "door.ts"]),
+        run(folder, ["-workers", "1", "main.ts"]),
+        run(service, ["-workers", "1", "."]),
+      ]);
+      expect(results.map((result) => result.status)).toEqual([status, status, status]);
+    },
+  );
+
+  it.each([
+    ["holds", "lit.has(room)", 0],
+    ["fails", "!lit.has(room)", 13],
+  ])("checks a law that %s for each value of a parameter", async (_title, effect, status) => {
+    const rooms = `type Room = "hall" | "attic";
+const lit = new Set<Room>();
+export const light = (room: Room) => {
+  lit.add(room);
+};
+const isDone = (room: Room) => ${effect};
+export const settles = TLA.leadsTo((room: Room) => lit.has(room), isDone);
+`;
+    const folder = writeFiles({ "rooms.ts": rooms, "main.ts": 'export * from "./rooms.ts";\n' });
+    const results = await Promise.all([
+      run(folder, ["-workers", "1", "rooms.ts"]),
+      run(folder, ["-workers", "1", "main.ts"]),
+    ]);
+    expect(results.map((result) => result.status)).toEqual([status, status]);
+  });
+});
+
 describe("a property of state that no action changes", () => {
   it.each([
     ["TLA.eventually", "TLA.eventually(() => box.total === 1);", 13],
