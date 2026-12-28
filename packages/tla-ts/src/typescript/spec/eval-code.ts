@@ -362,6 +362,7 @@ export const getLearnedSource = (key: Value | undefined): LearnedSource => {
   if (
     goal === "util" ||
     goal === "assert" ||
+    goal === "assertErrors" ||
     goal === "stream" ||
     goal === "timers" ||
     goal === "http" ||

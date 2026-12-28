@@ -5035,10 +5035,16 @@ const FastBuffer = Buffer[Symbol.species];
 const isPlainBufferClass = () => ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
 ${LIB_VIEW_GET}`;
 
+const ERRORS_STAND_INS = `const SystemError = undefined;
+const HideStackFramesError = undefined;
+const assert = ObjectAssign((value) => { if (!value) stop(); }, { fail: stop });
+const lazyInternalUtilInspect = () => require("node:util");
+`;
+
 export interface NodeParts {
   ids: readonly string[];
   isWithoutBuffer?: boolean;
-  errors: readonly string[];
+  errors: readonly string[] | undefined;
   declarations: Readonly<Record<string, readonly string[]>>;
   primordials: readonly string[];
 }
@@ -5052,8 +5058,12 @@ export const getNodeParts = (options: NodeParts, system: ProgramSystem) => {
     names: options.declarations[id],
   }));
   const parts = [
-    ...ERRORS_DECLARATIONS.map((name) => getDeclaration(errorsSource, name)),
-    ...options.errors.map((code) => getErrorEntry(errorsSource, code)),
+    ...(options.errors === undefined
+      ? []
+      : [
+          ...ERRORS_DECLARATIONS.map((name) => getDeclaration(errorsSource, name)),
+          ...options.errors.map((code) => getErrorEntry(errorsSource, code)),
+        ]),
     ...declared.flatMap((entry) => entry.names.map((name) => getDeclaration(entry.source, name))),
   ];
   const code = parts.join("\n");
@@ -5086,11 +5096,7 @@ function stop() { process.getBuiltinModule("tla-ts:stop"); }
 const primordials = { ${safe.primordials.join(", ")} };
 const { ${[...new Set([...safe.used, ...names])].filter((name) => !name.startsWith("Safe") && !Reflect.has(globalThis, name)).join(", ")} } = primordials;
 ${safe.code}const { ${names.filter((name) => name.startsWith("Safe")).join(", ")} } = primordials;
-${options.isWithoutBuffer ? "" : BUFFER_VIEWS}const SystemError = undefined;
-const HideStackFramesError = undefined;
-const assert = ObjectAssign((value) => { if (!value) stop(); }, { fail: stop });
-const lazyInternalUtilInspect = () => require("node:util");
-${code.replaceAll("require('internal/v8/startup_snapshot').namespace.isBuildingSnapshot()", "false")}
+${options.isWithoutBuffer ? "" : BUFFER_VIEWS}${options.errors === undefined ? "" : ERRORS_STAND_INS}${code.replaceAll("require('internal/v8/startup_snapshot').namespace.isBuildingSnapshot()", "false")}
 `,
   };
 };
@@ -5468,8 +5474,11 @@ const getMemberFacade = (parent: string, member: string) => (system: ProgramSyst
       }
     : undefined;
 
+const getLearnedAssert = (system: ProgramSystem) =>
+  system.readLibraries?.get("assertErrors") ?? system.readLibraries?.get("assert") ?? "";
+
 const getAssertFacade = (system: ProgramSystem) => {
-  const text = system.readLibraries?.get("assert") ?? "";
+  const text = getLearnedAssert(system);
   return text === ""
     ? getHostFacade("assert", "unmodeled")(system)
     : {
@@ -5481,7 +5490,7 @@ const getAssertFacade = (system: ProgramSystem) => {
 };
 
 const getStrictAssertFacade = (system: ProgramSystem) =>
-  (system.readLibraries?.get("assert") ?? "") === ""
+  getLearnedAssert(system) === ""
     ? getHostFacade("assert/strict", "unmodeled")(system)
     : getMemberFacade("assert", "strict")(system);
 
@@ -7717,8 +7726,7 @@ export const compileToJsTla = (
   const isZlibLoaded = files.some((file) => file.path === ZLIB_MODULE);
   const isCompressing = isZlibLoaded && isStreaming;
   const isAsserting =
-    (system.readLibraries.get("assert") ?? "") !== "" &&
-    files.some((file) => file.path === ASSERT_MODULE);
+    getLearnedAssert(system) !== "" && files.some((file) => file.path === ASSERT_MODULE);
   const hasUnreadExport = files.some((file) => file.path.endsWith(UNREAD_SUFFIX));
   const isLoadingTimers = files.some((file) => file.path === TIMERS_MODULE);
   const nodeGlobalNames = [

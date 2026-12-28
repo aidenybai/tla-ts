@@ -1,17 +1,36 @@
 import { getHostSystem } from "../system";
 import { getDeclaration, getNodeModules, getNodeParts, type NodeParts } from "./compile";
 
+const ASSERT_IDS = ["internal/assert/assertion_error", "internal/assert/utils", "assert"];
+const ASSERT_PRIMORDIALS = [
+  "ArrayIsArray",
+  "ObjectAssign",
+  "ObjectGetPrototypeOf",
+  "ReflectGet",
+  "StringPrototypeIncludes",
+  "SymbolFor",
+];
+const ERRORS = [
+  "ERR_AMBIGUOUS_ARGUMENT",
+  "ERR_CONSTRUCT_CALL_REQUIRED",
+  "ERR_INVALID_ARG_TYPE",
+  "ERR_INVALID_ARG_VALUE",
+  "ERR_INVALID_RETURN_VALUE",
+  "ERR_MISSING_ARGS",
+];
+
 const ASSERT_PARTS: NodeParts = {
-  ids: ["internal/assert/assertion_error", "internal/assert/utils", "assert"],
+  ids: ASSERT_IDS,
   isWithoutBuffer: true,
-  errors: [
-    "ERR_AMBIGUOUS_ARGUMENT",
-    "ERR_CONSTRUCT_CALL_REQUIRED",
-    "ERR_INVALID_ARG_TYPE",
-    "ERR_INVALID_ARG_VALUE",
-    "ERR_INVALID_RETURN_VALUE",
-    "ERR_MISSING_ARGS",
-  ],
+  errors: undefined,
+  declarations: { "internal/util": ["isError", "setOwnProperty"] },
+  primordials: ASSERT_PRIMORDIALS,
+};
+
+const ASSERT_ERRORS_PARTS: NodeParts = {
+  ids: ASSERT_IDS,
+  isWithoutBuffer: true,
+  errors: ERRORS,
   declarations: {
     "internal/errors": ["hideStackFrames"],
     "internal/util": ["isError", "setOwnProperty"],
@@ -25,14 +44,34 @@ const ASSERT_PARTS: NodeParts = {
       "validateOneOf",
     ],
   },
-  primordials: [
-    "ObjectAssign",
-    "ObjectGetPrototypeOf",
-    "ReflectGet",
-    "StringPrototypeIncludes",
-    "SymbolFor",
-  ],
+  primordials: ASSERT_PRIMORDIALS,
 };
+
+const ERROR_CHECKS = [
+  "Comparison",
+  "compareExceptionKey",
+  "expectedException",
+  "getActual",
+  "expectsError",
+  "hasMatchingError",
+  "expectsNoError",
+  "internalMatch",
+];
+
+const LEARNED_ERRORS = `const {
+  ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
+  ERR_INVALID_ARG_VALUE: { HideStackFramesError: ERR_INVALID_ARG_VALUE },
+} = codes;
+`;
+
+const UNLEARNED_ERRORS = `function learnErrors() { unmodeled("check of an error"); }
+const codes = { ${ERRORS.map((code) => `${code}: learnErrors`).join(", ")} };
+const validateFunction = learnErrors;
+const validateOneOf = learnErrors;
+const validateObject = (value) => {
+  if (value === null || typeof value !== "object" || ArrayIsArray(value)) learnErrors();
+};
+`;
 
 const UNREAD_MESSAGE = "tla-ts:unread message";
 
@@ -53,31 +92,32 @@ const ASSERTION_CHANGES = [
   ["this.stack; // eslint-disable-line no-unused-expressions", "keepStackHeader(this);"],
 ] as const;
 
-const getChangedSource = (source: string) =>
+const getChangedSource = (source: string, declarations: readonly (readonly [string, string])[]) =>
   ASSERTION_CHANGES.reduce(
     (text, change) => text.replace(change[0], change[1]),
-    MESSAGE_DECLARATIONS.reduce(
+    declarations.reduce(
       (text, change) => text.replace(getDeclaration(text, change[0]) ?? change[0], change[1]),
       source,
     ),
   );
 
 // Node's own lib/assert.js and the modules under it. A message that Node builds with util.inspect or from the source is left unread.
-export const getAssertModuleText = () => {
-  const parts = getNodeParts(ASSERT_PARTS, getHostSystem());
+export const getAssertModuleText = (library: "assert" | "assertErrors") => {
+  const isWhole = library === "assertErrors";
+  const parts = getNodeParts(isWhole ? ASSERT_ERRORS_PARTS : ASSERT_PARTS, getHostSystem());
+  const declarations = [
+    ...MESSAGE_DECLARATIONS,
+    ...(isWhole ? [] : ERROR_CHECKS.map((name) => [name, `const ${name} = learnErrors;`] as const)),
+  ];
   const source = parts?.sources.join("\n");
   if (
     parts === undefined ||
-    MESSAGE_DECLARATIONS.some((change) => getDeclaration(source ?? "", change[0]) === undefined) ||
+    declarations.some((change) => getDeclaration(source ?? "", change[0]) === undefined) ||
     ASSERTION_CHANGES.some((change) => source?.includes(change[0]) !== true)
   ) {
     return "";
   }
-  return `${parts.prelude}const {
-  ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
-  ERR_INVALID_ARG_VALUE: { HideStackFramesError: ERR_INVALID_ARG_VALUE },
-} = codes;
-const ErrorCaptureStackTrace = Error.captureStackTrace;
+  return `${parts.prelude}${isWhole ? LEARNED_ERRORS : UNLEARNED_ERRORS}const ErrorCaptureStackTrace = Error.captureStackTrace;
 primordials.ErrorCaptureStackTrace = ErrorCaptureStackTrace;
 function leave() { process.getBuiltinModule("tla-ts:leave"); }
 function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
@@ -106,6 +146,9 @@ const internal = {
   },
   "internal/validators": { validateFunction, validateObject, validateOneOf },
 };
-${getNodeModules(ASSERT_PARTS.ids, parts.sources.map(getChangedSource))}module.exports = requireInternal("assert");
+${getNodeModules(
+  ASSERT_IDS,
+  parts.sources.map((source) => getChangedSource(source, declarations)),
+)}module.exports = requireInternal("assert");
 `;
 };
