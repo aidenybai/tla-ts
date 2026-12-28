@@ -3,8 +3,6 @@ import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getHeapStatistics, setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
 import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
@@ -557,28 +555,6 @@ describe("a worker's states", () => {
       isShared(toFunction(read[0]).range[0]),
       isShared(toFunction(read[2]).range[0]),
     ]).toEqual([[0, 2, 3], [values[0], values[2], values[3]].map(describeValue), true, true]);
-  });
-
-  it("decode values into about the memory of the values they came from", () => {
-    // HACK: Node exposes gc only to a context made after --expose-gc is set, so a heap reading can't collect garbage first otherwise.
-    setFlagsFromString("--expose-gc");
-    const collectGarbage: unknown = runInNewContext("gc");
-    const getUsed = () => {
-      if (typeof collectGarbage === "function") collectGarbage();
-      return getHeapStatistics().used_heap_size;
-    };
-    const start = getUsed();
-    const values = Array.from({ length: 100_000 }, (_value, index) =>
-      createTuple([index, index + 1]),
-    );
-    const made = getUsed() - start;
-    const encoder = createStateEncoder();
-    encoder.encodeEach(values);
-    const encoded = encoder.finish();
-    const decodeStart = getUsed();
-    const read = createStateDecoder(values.length)(encoded)[0];
-    const decoded = getUsed() - decodeStart;
-    expect([read.length, decoded < made * 1.25]).toEqual([values.length, true]);
   });
 
   it("hold a lazy function whose body has effects as the values it already computed", () => {

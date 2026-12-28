@@ -88,6 +88,7 @@ import {
   type CostedSetValue,
   type IntervalValue,
   type LazySubsets,
+  type ObjectValue,
   type SetOperationValue,
   type SetValue,
   type UnionValue,
@@ -1425,12 +1426,13 @@ const createProductEnumerator = (
   };
 };
 
-const EMPTY_RANGE_SIZES: readonly number[] = [0];
+const EMPTY_SIZES: readonly number[] = [0];
 
 const getComponentSizes = (set: CartesianProduct, size: number | undefined) => {
+  if (isEmptyProduct(set)) return EMPTY_SIZES;
   // TLC's function set enumerator stops at the first empty range, whatever the domain size.
   if (set.kind === "FunctionSet" && (size === 0 || getStreamedSize(set) === 0)) {
-    return EMPTY_RANGE_SIZES;
+    return EMPTY_SIZES;
   }
   const width =
     set.kind === "FunctionSet"
@@ -1525,11 +1527,7 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
     !isCartesianProduct(set) ||
     set.cost?.isConverted === false
   ) {
-    return typeof set === "object" &&
-      set.kind === "FunctionSet" &&
-      getKnownSize(set.domain) === undefined
-      ? undefined
-      : createProductSetEnumerator(coverage, set, undefined);
+    return hasUnsizedDomain(set) ? undefined : createProductSetEnumerator(coverage, set, undefined);
   }
   return createListEnumerator(
     coverage,
@@ -1538,11 +1536,22 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
   );
 };
 
+// TLC finds an empty component of a product before it sorts any of them, and a sort can fail.
+const isEmptyProduct = (set: ObjectValue) =>
+  shouldCheckProductEmptiness() && isCartesianProduct(set) && isEmptySet(set);
+
+const hasUnsizedDomain = (set: Value) =>
+  typeof set === "object" &&
+  set.kind === "FunctionSet" &&
+  !isEmptyProduct(set) &&
+  getKnownSize(set.domain) === undefined;
+
 const getKnownSize = (set: Value): number | undefined => {
   if (typeof set !== "object") return undefined;
   if ("isCached" in set && set.isCached && set.enumerated !== undefined) {
     return set.enumerated.elements.length;
   }
+  if (isEmptyProduct(set)) return 0;
   switch (set.kind) {
     case "Set":
     case "MixedSet":
@@ -1937,10 +1946,7 @@ const convertCharged = (
   const converted = convert(set, isSortedRead);
   const size = converted.elements.length;
   const node = getValueNode(coverage, set);
-  const draws =
-    set.kind === "FunctionSet" && getKnownSize(set.domain) === undefined
-      ? undefined
-      : createProductSetEnumerator(coverage, set, size);
+  const draws = hasUnsizedDomain(set) ? undefined : createProductSetEnumerator(coverage, set, size);
   if (draws === undefined) return converted;
   for (let position = 0; position <= size; position++) draws.next();
   if (node !== undefined) addCost(coverage.costs, node, size);
