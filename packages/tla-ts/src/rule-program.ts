@@ -2602,7 +2602,7 @@ class RuleCompiler {
       } else {
         const last = this.getLast(Operation.BitAnd, left);
         const [leftWord, rightWord] = [this.getBits(left), this.getBits(right)];
-        if (last === -1) {
+        if (last === -1 || this.code.length !== last + OP_STRIDE) {
           this.addJump(other, Operation.JumpNotEqual, leftWord, rightWord);
         } else {
           const [value, mask] = [this.code[last + 2], this.code[last + 3]];
