@@ -20,7 +20,6 @@ const PLAIN_PROTOTYPES = [
   createField("SetPrototype"),
   createField("MapPrototype"),
 ];
-const SHOWN_CLASSES = new Set<Value>(["ordinary", "array", "set", "map"]);
 const FUNCTION_CLASSES = new Set<Value>(["function", "builtin", "bound"]);
 
 const createKey = (name: string) =>
@@ -36,13 +35,16 @@ const PROTOTYPE_KEY = createKey("prototype");
 
 interface ShownState {
   getObject: (id: number) => Value;
-  realm: Value;
+  plainPrototypes: Value[];
 }
 
-const createShownState = (state: Value): ShownState => ({
-  getObject: createHeapReader(get(state, FIELDS.objs)),
-  realm: get(state, FIELDS.realm),
-});
+const createShownState = (state: Value): ShownState => {
+  const realm = get(state, FIELDS.realm);
+  return {
+    getObject: createHeapReader(get(state, FIELDS.objs)),
+    plainPrototypes: PLAIN_PROTOTYPES.map((field) => get(realm, field)),
+  };
+};
 
 const isMark = (value: Value) => typeof value === "object" && value.kind === "ModelValue";
 
@@ -58,13 +60,6 @@ const getNamedValue = (object: Value, key: Value) => {
   if (position === -1) return undefined;
   const value = get(bucket.range[position], FIELDS.value);
   return isMark(value) ? undefined : value;
-};
-
-const isPlainPrototype = (state: ShownState, id: Value) => {
-  for (let index = 0; index < PLAIN_PROTOTYPES.length; index++) {
-    if (get(state.realm, PLAIN_PROTOTYPES[index]) === id) return true;
-  }
-  return false;
 };
 
 const getConstructor = (state: ShownState, prototypeId: Value) => {
@@ -85,7 +80,7 @@ const doesInheritOnlyFunctions = (state: ShownState, object: Value) => {
   let reference = get(object, FIELDS.proto);
   while (get(reference, FIELDS.type) !== "null") {
     const id = get(reference, FIELDS.id);
-    if (isPlainPrototype(state, id)) return true;
+    if (state.plainPrototypes.includes(id)) return true;
     const prototype = state.getObject(Number(id));
     if (get(prototype, FIELDS.class) === "proxy") return false;
     if (getConstructor(state, id) === undefined) return false;
@@ -126,20 +121,6 @@ const isDenseArray = (object: Value) => {
   return get(number, FIELDS.k) === "int" && get(number, FIELDS.i) === count;
 };
 
-const isShownWhole = (state: ShownState, object: Value) => {
-  const shownClass = get(object, FIELDS.class);
-  const slots = get(object, FIELDS.slots);
-  return (
-    SHOWN_CLASSES.has(shownClass) &&
-    (shownClass !== "ordinary" || hasField(slots, NONE)) &&
-    (shownClass !== "array" || isDenseArray(object)) &&
-    !hasField(slots, ARGUMENTS_DATA) &&
-    !hasField(object, FIELDS.randomKeys) &&
-    !hasPrivateField(object) &&
-    doesInheritOnlyFunctions(state, object)
-  );
-};
-
 const areClassesSame = (
   left: ShownState,
   leftProto: Value,
@@ -151,9 +132,9 @@ const areClassesSame = (
   if (leftType === "null") return true;
   const leftId = get(leftProto, FIELDS.id);
   const rightId = get(rightProto, FIELDS.id);
-  const isLeftPlain = isPlainPrototype(left, leftId);
-  if (isLeftPlain || isPlainPrototype(right, rightId)) {
-    return isLeftPlain && isPlainPrototype(right, rightId);
+  const isLeftPlain = left.plainPrototypes.includes(leftId);
+  if (isLeftPlain || right.plainPrototypes.includes(rightId)) {
+    return isLeftPlain && right.plainPrototypes.includes(rightId);
   }
   const leftConstructor = getConstructor(left, leftId);
   const rightConstructor = getConstructor(right, rightId);
@@ -226,6 +207,66 @@ const findEntry = (entries: Value[], key: Value, start: number) => {
   return -1;
 };
 
+const arePropertiesWhole = (state: ShownState, object: Value, isArray: boolean, depth: number) => {
+  const props = toFiniteFunction(get(object, FIELDS.props));
+  for (let position = 0; position < props.domain.length; position++) {
+    if (isArray && props.domain[position] === NAMED_BUCKET) continue;
+    const bucket = toFiniteFunction(props.range[position]);
+    for (let index = 0; index < bucket.domain.length; index++) {
+      const descriptor = bucket.range[index];
+      if (!isArray) {
+        if (get(bucket.domain[index], FIELDS.type) !== "string") return false;
+        if (get(get(descriptor, FIELDS.enumerable), FIELDS.value) !== true) return false;
+      }
+      if (!isShownWhole(state, get(descriptor, FIELDS.value), depth)) return false;
+    }
+  }
+  return true;
+};
+
+const areEntriesWhole = (state: ShownState, entries: Value[], depth: number) => {
+  if (!hasExactKeys(entries)) return false;
+  for (let index = 0; index < entries.length; index++) {
+    if (!isMark(entries[index]) && !isShownWhole(state, get(entries[index], FIELDS.value), depth)) {
+      return false;
+    }
+  }
+  return true;
+};
+
+const isShownWhole = (state: ShownState, value: Value, depth: number): boolean => {
+  if (depth > DEEPEST_SHOWN || isMark(value)) return false;
+  const type = get(value, FIELDS.type);
+  if (type === "undefined" || type === "null" || type === "boolean") return true;
+  if (type === "string" || type === "number") return !isHostValue(value);
+  if (type !== "object") return false;
+  const object = getObjectOf(state, value);
+  const slots = get(object, FIELDS.slots);
+  if (
+    hasField(slots, ARGUMENTS_DATA) ||
+    hasField(object, FIELDS.randomKeys) ||
+    hasPrivateField(object) ||
+    !doesInheritOnlyFunctions(state, object)
+  ) {
+    return false;
+  }
+  switch (get(object, FIELDS.class)) {
+    case "ordinary":
+      return hasField(slots, NONE) && arePropertiesWhole(state, object, false, depth + 1);
+    case "array":
+      return isDenseArray(object) && arePropertiesWhole(state, object, true, depth + 1);
+    case "set":
+      return hasNoProperty(object) && hasExactElements(object);
+    case "map":
+      return (
+        hasNoProperty(object) &&
+        areEntriesWhole(state, getList(get(slots, FIELDS.mapData)), depth + 1)
+      );
+    default:
+      return false;
+  }
+};
+
 const areEntriesKept = (
   left: ShownState,
   leftObject: Value,
@@ -277,8 +318,6 @@ const arePropertiesKept = (
     for (let index = 0; index < leftBucket.domain.length; index++) {
       const key = leftBucket.domain[index];
       const descriptor = leftBucket.range[index];
-      if (get(key, FIELDS.type) !== "string") return false;
-      if (!isArray && get(get(descriptor, FIELDS.enumerable), FIELDS.value) !== true) return false;
       const rightIndex =
         rightBucket.domain[index] === key ? index : findKeyPosition(rightBucket, key);
       if (
@@ -305,7 +344,8 @@ const areKindsKept = (
   rightValue: Value,
   depth: number,
 ): boolean => {
-  if (depth > DEEPEST_SHOWN || isMark(leftValue) || isMark(rightValue)) return false;
+  if (depth > DEEPEST_SHOWN) return false;
+  if (leftValue === rightValue && get(leftValue, FIELDS.type) !== "object") return true;
   const leftType = get(leftValue, FIELDS.type);
   const rightType = get(rightValue, FIELDS.type);
   if (leftType !== rightType) {
@@ -314,13 +354,11 @@ const areKindsKept = (
     return true;
   }
   if (leftType === "undefined" || leftType === "null" || leftType === "boolean") return true;
-  if (leftType === "string") return !isHostValue(leftValue) && !isHostValue(rightValue);
+  if (leftType === "string") return true;
   if (leftType === "number") {
     return (
-      !isHostValue(leftValue) &&
-      !isHostValue(rightValue) &&
       (get(get(leftValue, FIELDS.value), FIELDS.k) === "nzero") ===
-        (get(get(rightValue, FIELDS.value), FIELDS.k) === "nzero")
+      (get(get(rightValue, FIELDS.value), FIELDS.k) === "nzero")
     );
   }
   if (leftType !== "object") return false;
@@ -329,44 +367,41 @@ const areKindsKept = (
   const shownClass = get(leftObject, FIELDS.class);
   if (
     shownClass !== get(rightObject, FIELDS.class) ||
-    !isShownWhole(left, leftObject) ||
-    !isShownWhole(right, rightObject) ||
     !areClassesSame(left, get(leftObject, FIELDS.proto), right, get(rightObject, FIELDS.proto))
   ) {
     return false;
   }
-  if (shownClass === "set") {
-    return (
-      hasNoProperty(leftObject) && hasExactElements(leftObject) && hasExactElements(rightObject)
-    );
+  if (shownClass === "set") return hasExactElements(leftObject) && hasExactElements(rightObject);
+  if (shownClass === "map") {
+    return areEntriesKept(left, leftObject, right, rightObject, depth + 1);
   }
-  return shownClass === "map"
-    ? hasNoProperty(leftObject) && areEntriesKept(left, leftObject, right, rightObject, depth + 1)
-    : arePropertiesKept(left, leftObject, right, rightObject, depth + 1);
-};
-
-export const areStateKindsKept = (
-  leftState: Value,
-  leftValue: Value,
-  rightState: Value,
-  rightValue: Value,
-) => {
-  const left = createShownState(leftState);
-  return areKindsKept(
-    left,
-    leftValue,
-    leftState === rightState ? left : createShownState(rightState),
-    rightValue,
-    0,
+  return (
+    (shownClass !== "array" || (isDenseArray(leftObject) && isDenseArray(rightObject))) &&
+    arePropertiesKept(left, leftObject, right, rightObject, depth + 1)
   );
 };
 
 export const JS_TLA_REFINED_OPERATORS = [
-  defineLazyOperator("KindsKept", 5, (args) => {
-    const getArgument = (index: number) => getThunk(args, index, "KindsKept")();
-    return (
-      areStateKindsKept(getArgument(0), getArgument(1), getArgument(2), getArgument(3)) ||
-      getThunk(args, 4, "KindsKept")()
-    );
-  }),
+  defineLazyOperator(
+    "ShownWhole",
+    3,
+    (args) =>
+      isShownWhole(
+        createShownState(getThunk(args, 0, "ShownWhole")()),
+        getThunk(args, 1, "ShownWhole")(),
+        0,
+      ) || getThunk(args, 2, "ShownWhole")(),
+  ),
+  defineLazyOperator(
+    "KindsKept",
+    5,
+    (args) =>
+      areKindsKept(
+        createShownState(getThunk(args, 0, "KindsKept")()),
+        getThunk(args, 1, "KindsKept")(),
+        createShownState(getThunk(args, 2, "KindsKept")()),
+        getThunk(args, 3, "KindsKept")(),
+        0,
+      ) || getThunk(args, 4, "KindsKept")(),
+  ),
 ];

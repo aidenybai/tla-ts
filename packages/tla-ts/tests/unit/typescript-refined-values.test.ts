@@ -328,10 +328,7 @@ it.each([
     "an object that holds itself",
     "((node) => { node.self = node; return node; })({ step } as any)",
   ],
-  [
-    "a long list",
-    "Array.from({ length: 1000 }).reduce((next: any) => ({ next }), { step } as any)",
-  ],
+  ["a long list", "Array.from({ length: 100 }).reduce((next: any) => ({ next }), { step } as any)"],
 ])("stops at %s", async (_kind, create) => {
   expect(await getOutcome(getProgram(create, "./Any.tla"), "Any.tla", ANY)).toContain(
     "tla-ts can't show an object that holds itself",

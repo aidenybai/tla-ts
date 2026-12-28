@@ -120,7 +120,7 @@ ${name}(s, v, place, depth) ==
   );
   const isComplete = define(
     "RefinedComplete",
-    (name) => `${name}(s, v, place) == KindsKept(s, v, s, v, ${isWhole}(s, v, place, 0))`,
+    (name) => `${name}(s, v, place) == ShownWhole(s, v, ${isWhole}(s, v, place, 0))`,
   );
   const field = define(
     "RefinedField",
