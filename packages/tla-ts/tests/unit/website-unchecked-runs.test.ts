@@ -72,7 +72,12 @@ describe("the playground and the command line agree on", () => {
     const both = await runBoth(fileName, source);
     expect(both.cli.status).toBe(75);
     expect(both.cli.stdout).toContain(detail);
-    expect(both.shown).toMatchObject({ status: "unchecked", title: "Nothing to check", detail });
+    expect(both.shown).toMatchObject({
+      status: "unchecked",
+      title: "Nothing to check",
+      detail,
+      skippedLines: both.cli.stdout.match(/tla-ts calls no [^"\n]*/g),
+    });
   });
 
   it.each([
@@ -115,11 +120,40 @@ TLA.contract(half, ({ args, exit }) => {
   });
 
   it.each([
-    ["can't call", "symbol-and-add.ts", SYMBOL],
-    ["skips once their class throws", "token-and-add.ts", TOKEN],
-  ])("a function that it calls beside others that it %s", async (_title, fileName, skipped) => {
-    const both = await runBoth(fileName, `let total = 0;\n${skipped}${ADD}`);
-    expect(both.cli.status).toBe(0);
-    expect(both.shown).toMatchObject({ status: "passed", title: "No error found" });
-  });
+    [
+      "can't call",
+      "symbol-and-add.ts",
+      SYMBOL,
+      [
+        "tla-ts calls no describeSymbol: its parameter item takes values it can't list: symbol isn't finite: use a union of literals, or records, tuples, and sets of them",
+      ],
+    ],
+    [
+      "skips once their class throws",
+      "token-and-add.ts",
+      TOKEN,
+      [
+        "tla-ts calls no read: its parameter token takes no value, as every call of new Token throws: no token",
+      ],
+    ],
+    [
+      "finds in an exported object",
+      "parts-and-add.ts",
+      "export const parts = { read: () => total };\n",
+      ["tla-ts calls no read of parts"],
+    ],
+    ["calls too", "add.ts", "export const isSmall = () => total < 3;\n", []],
+  ])(
+    "a function that it calls beside others that it %s",
+    async (_title, fileName, others, skippedLines) => {
+      const both = await runBoth(fileName, `let total = 0;\n${others}${ADD}`);
+      expect(both.cli.status).toBe(0);
+      expect(both.cli.stdout.match(/tla-ts calls no [^"\n]*/g) ?? []).toEqual(skippedLines);
+      expect(both.shown).toMatchObject({
+        status: "passed",
+        title: "No error found",
+        skippedLines,
+      });
+    },
+  );
 });

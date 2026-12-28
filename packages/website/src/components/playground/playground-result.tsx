@@ -81,9 +81,9 @@ export const PlaygroundResult = () => {
                   <p className="text-xs text-faint">{ORIGIN_NOTES[playground.origin]}</p>
                 )}
               </Result.Section>
-              {result.heldLines !== undefined && result.heldLines.length > 0 && (
+              {result.skippedLines !== undefined && result.skippedLines.length > 0 && (
                 <Result.Section title="Not checked">
-                  {result.heldLines.map((line) => (
+                  {result.skippedLines.map((line) => (
                     <p key={line} className="text-muted-foreground">
                       {line}
                     </p>
