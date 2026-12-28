@@ -2150,6 +2150,32 @@ export class Draft {
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
 
+    it("calls no method of a class whose constructor has too many argument lists", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "failures.ts"),
+        `export class Failure {
+  private count = 0;
+  constructor(first: unknown, second: unknown, third: unknown, fourth: unknown, fifth: unknown) {
+    this.count = [first, second, third, fourth, fifth].length;
+  }
+  size(): number {
+    return this.count;
+  }
+}
+export const getSize = (): number => 1;
+`,
+      );
+      const result = runCli(directory, ["failures.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        'tla-ts calls no Failure.size: the parameters of new Failure make 16,807 argument lists with unknown := undefined, null, 0, "", true, {}, [], more than the 10,000 it calls with values in place of a type\n',
+      );
+      expect(result.stdout).toContain(
+        "tla-ts checks 1 of the 2 functions that failures.ts exports",
+      );
+    });
+
     it("calls no method of a class whose constructor takes a callback, which only the loaded module builds", () => {
       const directory = copyFixtures("passing");
       writeFileSync(

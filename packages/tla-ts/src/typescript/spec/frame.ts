@@ -4941,42 +4941,69 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       instance.parameters.map((parameter) => [parameter.binding, { instance, parameter }] as const),
     ),
   );
-  const constructedDomains = new Map(
-    variables.flatMap((variable) => {
+  const getUnchosenReason = (domain: string | Infinite, taken: readonly string[]) => {
+    if (isInfinite(domain)) return getMessage(domain);
+    return /\{\[(?:callback|guard|constant|promised) \|-> /.test(domain) ||
+      [...domain.matchAll(/\[constructed \|-> \[(\S+) \|->/g)].some(
+        (match) =>
+          options.isModule === true || constructors.get(match[1])?.path[0] !== "globalThis",
+      )
+      ? `only the loaded module can build ${taken.join("; ")}`
+      : undefined;
+  };
+  const getConstructedLists = (instance: ClassInstance) => {
+    const parameters = variables.flatMap((variable) => {
       const constructed = instanceParameters.get(variable.declared.name);
       const declaration = variable.declared.declaration;
-      if (constructed === undefined || !isVariableDeclaration(declaration)) return [];
+      if (constructed?.instance !== instance || !isVariableDeclaration(declaration)) return [];
+      const type = getType(declaration);
       assumed[RUNGS.indexOf(rung)].clear();
-      const found = findDomain(getType(declaration), { node: declaration.type });
+      const sized = findRungDomain(type, { node: declaration.type });
+      const found = getListedText(type, sized);
+      const domain = isInfinite(found) ? found : writeBoundNames(found);
+      const taken = getAssumed(RUNGS.indexOf(rung)).map(writeBoundNames);
+      const unchosen = getUnchosenReason(domain, taken);
       return [
-        [
-          variable.declared.name,
-          {
-            ...constructed,
-            domain: isInfinite(found) ? found : writeBoundNames(found),
-            taken: getAssumed(RUNGS.indexOf(rung)).map(writeBoundNames),
-          },
-        ] as const,
+        {
+          binding: variable.declared.name,
+          parameter: constructed.parameter,
+          domain,
+          taken,
+          unchosen,
+          size: unchosen !== undefined || isUnlisted(sized) ? 1 : sized.size,
+        },
       ];
+    });
+    const taken = [
+      ...new Set(
+        parameters.flatMap((constructed) =>
+          constructed.unchosen === undefined ? constructed.taken : [],
+        ),
+      ),
+    ];
+    return {
+      parameters,
+      taken,
+      count: parameters.reduce((product, constructed) => product * constructed.size, 1),
+      most: isInstantiated(taken) ? INSTANTIATED_LISTS : setBound,
+    };
+  };
+  const constructedLists = new Map(
+    instances.map((instance) => {
+      let lists = getConstructedLists(instance);
+      for (const candidate of RUNGS.slice(1)) {
+        if (!isInstantiated(lists.taken) || lists.count <= lists.most) break;
+        rung = candidate;
+        lists = getConstructedLists(instance);
+      }
+      rung = RUNGS[0];
+      return [instance, lists] as const;
     }),
   );
-  const unchosen = new Map(
-    [...constructedDomains.values()].flatMap((constructed) => {
-      const domain = constructed.domain;
-      if (isInfinite(domain)) return [[constructed, getMessage(domain)] as const];
-      return /\{\[(?:callback|guard|constant|promised) \|-> /.test(domain) ||
-        [...domain.matchAll(/\[constructed \|-> \[(\S+) \|->/g)].some(
-          (match) =>
-            options.isModule === true || constructors.get(match[1])?.path[0] !== "globalThis",
-        )
-        ? [
-            [
-              constructed,
-              `only the loaded module can build ${constructed.taken.join("; ")}`,
-            ] as const,
-          ]
-        : [];
-    }),
+  const constructedDomains = new Map(
+    [...constructedLists.values()].flatMap((lists) =>
+      lists.parameters.map((constructed) => [constructed.binding, constructed] as const),
+    ),
   );
   const unbuilt = new Map(
     instances.flatMap((instance) => {
@@ -4984,11 +5011,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return reason === undefined ? [] : [[instance, reason] as const];
     }),
   );
-  for (const [constructed, reason] of unchosen) {
-    if (constructed.parameter.isRequired && !unbuilt.has(constructed.instance)) {
+  for (const [instance, lists] of constructedLists) {
+    if (unbuilt.has(instance)) continue;
+    const required = lists.parameters.find(
+      (constructed) => constructed.parameter.isRequired && constructed.unchosen !== undefined,
+    );
+    if (required !== undefined) {
       unbuilt.set(
-        constructed.instance,
-        `tla-ts can't choose every value of the parameter ${constructed.parameter.name} of new ${constructed.instance.name}: ${reason}`,
+        instance,
+        `tla-ts can't choose every value of the parameter ${required.parameter.name} of new ${instance.name}: ${required.unchosen}`,
+      );
+    } else if (lists.count > lists.most) {
+      const samples = hasSampleNote(lists.taken) ? ` with ${lists.taken.join("; ")}` : "";
+      unbuilt.set(
+        instance,
+        `the parameters of new ${instance.name} make ${lists.count.toLocaleString("en-US")} argument lists${samples}, more than the ${lists.most.toLocaleString("en-US")} it ${isInstantiated(lists.taken) ? "calls with values in place of a type" : "lists"}`,
       );
     }
   }
@@ -5001,21 +5038,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       unbuilt: new Map([...unbuilt].map((entry) => [entry[0].name, entry[1]])),
     };
   }
-  for (const instance of instances) {
+  for (const [instance, lists] of constructedLists) {
     if (unbuilt.has(instance)) continue;
-    const parameters = [...constructedDomains.values()].filter(
-      (constructed) => constructed.instance === instance,
-    );
-    const taken = parameters.flatMap((constructed) =>
-      unchosen.has(constructed) ? [] : constructed.taken,
-    );
-    if (hasSampleNote(taken))
-      notes.push(`tla-ts calls new ${instance.name} with ${taken.join("; ")}`);
-    for (const constructed of parameters) {
-      const reason = unchosen.get(constructed);
-      if (reason !== undefined) {
+    if (hasSampleNote(lists.taken))
+      notes.push(`tla-ts calls new ${instance.name} with ${lists.taken.join("; ")}`);
+    for (const constructed of lists.parameters) {
+      if (constructed.unchosen !== undefined) {
         notes.push(
-          `tla-ts calls new ${instance.name} without ${constructed.parameter.name}: ${reason}`,
+          `tla-ts calls new ${instance.name} without ${constructed.parameter.name}: ${constructed.unchosen}`,
         );
       }
     }
@@ -5237,8 +5267,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   for (const variable of variables) {
     const declaration = variable.declared.declaration;
     const constructed = constructedDomains.get(variable.declared.name);
-    if (constructed !== undefined) {
-      if (!unbuilt.has(constructed.instance) && !unchosen.has(constructed)) {
+    const instance = instanceParameters.get(variable.declared.name)?.instance;
+    if (constructed !== undefined && instance !== undefined) {
+      if (!unbuilt.has(instance) && constructed.unchosen === undefined) {
         init.push(`${variable.name} \\in ${constructed.domain}`);
       }
     } else if (isVariableDeclaration(declaration) && declaration.initializer === undefined) {
