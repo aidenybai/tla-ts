@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
@@ -30,6 +30,28 @@ NotSolved == big # 4
 ====
 `;
 
+const STORE = `import { request } from "tla-ts:io";
+let stock = 1;
+let sold = 0;
+export const readStock = () => request("read stock", () => stock);
+export const sell = () =>
+  request("sell", () => {
+    stock -= 1;
+    sold += 1;
+  });
+export const countSold = () => sold;
+`;
+
+const SHOP = `import { countSold, readStock, sell } from "../store.ts";
+export const buy = async () => {
+  const stock = await readStock();
+  if (stock === 0) return false;
+  await sell();
+  return true;
+};
+export const neverOversold = () => countSold() <= 1;
+`;
+
 const toLines = (steps: unknown[]) => steps.map((step) => JSON.stringify(step)).join("\n");
 
 describe("--trace", () => {
@@ -40,6 +62,9 @@ describe("--trace", () => {
     writeFileSync(join(directory, "lock.tla.ts"), LOCK);
     writeFileSync(join(directory, "Jugs.tla"), JUGS);
     writeFileSync(join(directory, "Jugs.cfg"), "INIT Init\nNEXT Next\nINVARIANT NotSolved\n");
+    mkdirSync(join(directory, "src"));
+    writeFileSync(join(directory, "store.ts"), STORE);
+    writeFileSync(join(directory, "src/shop.ts"), SHOP);
   });
 
   afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -141,5 +166,45 @@ describe("--trace", () => {
     const missing = runCli(directory, ["lock.tla.ts", "--trace"]);
     expect(missing.stdout).toContain("expect a file name for --trace option");
     expect(missing.status).toBe(1);
+  });
+
+  describe("with a service directory", () => {
+    const start = { "store.stock": 1, running: [] };
+    const buy = { action: "shop_buy" };
+
+    it("follows calls, requests and the variables of the files they use", () => {
+      const steps = [
+        start,
+        { action: "shop_buy", state: { running: ["shop.buy()"], openRequests: ["read stock"] } },
+        { action: "CompleteRequest", state: { openRequests: ["sell"] } },
+        { "store.stock": 0, returned: ["shop.buy() returns TRUE"] },
+      ];
+      const result = runTrace("src", toLines(steps));
+      expect(result.stdout).toContain("matches all of its 4 steps");
+      expect(result.status).toBe(0);
+    });
+
+    it("finds the race that a trace recorded", () => {
+      const read = { action: "CompleteRequest", state: { "store.stock": 1 } };
+      const steps = [start, buy, buy, read, read, { "store.stock": 0 }, { "store.stock": -1 }];
+      const result = runTrace("src", toLines(steps));
+      expect(result.stdout).toContain("Error: Invariant shop.neverOversold is violated.");
+      expect(result.status).toBe(12);
+    });
+
+    it("rejects a result that the service can't return", () => {
+      const steps = [start, buy, { returned: ["shop.buy() returns FALSE"] }];
+      const result = runTrace("src", toLines(steps));
+      expect(result.stdout).toContain("Error: No step of the spec leads from step 1");
+      expect(result.status).toBe(15);
+    });
+
+    it("starts as many calls at once as -calls sets", () => {
+      const text = toLines([start, buy, buy, buy]);
+      const result = runTrace("src", text);
+      expect(result.stdout).toContain("shop_buy can't happen after step 2.");
+      expect(result.status).toBe(15);
+      expect(runTrace("src", text, ["-calls", "3"]).status).toBe(0);
+    });
   });
 });

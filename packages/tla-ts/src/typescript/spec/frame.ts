@@ -1008,6 +1008,8 @@ interface FrameOptions {
   heldExports?: ReadonlyMap<number, string>;
   compiled?: ts.SourceFile;
   isService?: boolean;
+  /** Finds the variables of the files that the entry imports, as a service does. */
+  isTraced?: boolean;
   instances?: readonly ClassInstance[];
   unbuiltInstances?: ReadonlyMap<string, string>;
   limitedInstances?: ReadonlyMap<string, LimitedInstance>;
@@ -1024,6 +1026,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const compiled =
     options.compiled ?? parseFile(fileName, getCompiledText(fileName, source, system));
   const isService = options.isService ?? false;
+  const isEveryFileShown = isService || options.isTraced === true;
   const instances = options.instances ?? [];
   const unbuiltInstances = options.unbuiltInstances ?? new Map<string, string>();
   const program = createProgram(
@@ -1132,7 +1135,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           )))
     );
   };
-  const serviceFiles = isService
+  const shownFiles = isEveryFileShown
     ? program.sourceFiles.filter(
         (file) => file !== sourceFile && !file.fileName.includes("/node_modules/"),
       )
@@ -1146,11 +1149,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const owners = findWrites(node).map((owner) => owner.name);
       for (const root of [...roots, ...owners]) {
         const found =
-          isIdentifier(root) && (isService || declaredNames.has(root.text))
+          isIdentifier(root) && (isEveryFileShown || declaredNames.has(root.text))
             ? getSymbol(root)
             : undefined;
         const symbol =
-          isService && found !== undefined && (found.flags & ts.SymbolFlags.Alias) !== 0
+          isEveryFileShown && found !== undefined && (found.flags & ts.SymbolFlags.Alias) !== 0
             ? checker.getAliasedSymbol(found)
             : found;
         if (symbol !== undefined && isLiteralObject(symbol)) changed.add(symbol);
@@ -1159,7 +1162,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ts.forEachChild(node, (child) => findChanged(child, isInFunction || isFunctionLike(node)));
   };
   findChanged(sourceFile, false);
-  for (const serviceFile of serviceFiles) findChanged(serviceFile, false);
+  for (const shownFile of shownFiles) findChanged(shownFile, false);
   const isValueVariable = (node: ts.Node | undefined): node is ts.VariableDeclaration => {
     if (node === undefined || !isVariableDeclaration(node)) return false;
     const initializer = node.initializer === undefined ? undefined : skipCasts(node.initializer);
@@ -6112,7 +6115,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     source: parseModule(text),
     config,
     variables: stateNames.map((name): StateVariable => ({ name })),
-    moduleVariables: serviceFiles.map((file) => ({
+    moduleVariables: shownFiles.map((file) => ({
       path: file.fileName,
       names: file.statements
         .flatMap(getDeclared)

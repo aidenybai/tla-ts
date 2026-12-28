@@ -60,6 +60,7 @@ interface ProgramSources {
   isLowerable?: boolean;
   isLoopNative?: boolean;
   isEnvironmentLearned?: boolean;
+  isTraced?: boolean;
 }
 
 export const compileJsTla = (
@@ -84,6 +85,7 @@ export const compileJsTla = (
       isLoopNative: sources.isLoopNative,
       isEnvironmentLearned: sources.isEnvironmentLearned,
       isClassKept: true,
+      isTraced: sources.isTraced,
     });
   const isScriptFile = model.isScript;
   const spec = isScriptFile
@@ -110,6 +112,9 @@ export const compileJsTla = (
         !model.isScript && model.isLowered && isLoweredStop(stopMessage)
           ? compileJsTla(options, runtime, { ...sources, isLowerable: false }, heldExports)
           : undefined,
+      model.isScript
+        ? undefined
+        : () => compileJsTla(options, runtime, { ...sources, isTraced: true }, heldExports),
     );
     return {
       name: compiled.name,

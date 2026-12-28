@@ -8,7 +8,13 @@ import {
   toProgramError,
 } from "./errors";
 import { fingerprintModelState, getModelStateHash, isSameState } from "./fingerprints";
-import { checkObserved, isPlainObject, matchesValue } from "./observed-values";
+import {
+  checkObserved,
+  isPlainObject,
+  matchesPart,
+  matchesValue,
+  OBSERVED_ALIAS,
+} from "./observed-values";
 import { getRootKey } from "./root-key";
 import { type CliSettings, findAssumptionViolation, prepareSearch } from "./search";
 import {
@@ -63,12 +69,7 @@ interface ClosestState {
 
 const isWrapperKey = (key: string) => key === "state" || key === "action";
 
-const readStep = (
-  step: unknown,
-  index: number,
-  variables: ReadonlySet<string>,
-  isProgram: boolean,
-): ReadStep => {
+const readStep = (step: unknown, index: number, variables: ReadonlySet<string>): ReadStep => {
   if (!isPlainObject(step)) {
     throw new TlaTraceError(
       `Step ${index} of the trace isn't an object of variables, or { state, action }`,
@@ -76,7 +77,7 @@ const readStep = (
   }
   const createVariableError = (name: string) =>
     new TlaTraceError(
-      `Step ${index} of the trace holds ${JSON.stringify(name)}, which isn't a variable of the spec. Its variables are ${[...variables].join(", ")}.${isProgram ? " A TypeScript model has the variables that its own file declares, not those of a file it imports." : ""} A step is an object of variables, or { state, action }.`,
+      `Step ${index} of the trace holds ${JSON.stringify(name)}, which isn't a variable of the spec. Its variables are ${[...variables].join(", ")}. A step is an object of variables, or { state, action }.`,
     );
   const unknown = Object.keys(step).filter((key) => !variables.has(key));
   const isWrapped = unknown.length > 0 && Object.keys(step).every(isWrapperKey);
@@ -101,11 +102,6 @@ const readStep = (
   }
   return { state, action };
 };
-
-const getMisses = (step: ReadStep, record: Record<string, Value>) =>
-  Object.keys(step.state).filter(
-    (name) => !Object.hasOwn(record, name) || !matchesValue(step.state[name], record[name]),
-  );
 
 const getTakenName = (node: TraceNode) => {
   if (node.action === undefined) return undefined;
@@ -148,6 +144,9 @@ export const validateTrace = (
     throw new TlaTraceError("The spec has no initial states, so it has no behavior to compare");
   }
   const programAlias = options.preparedModules === undefined ? undefined : prepared.config.alias;
+  const isProgramTraced =
+    programAlias !== undefined &&
+    environment.definitions.has(getRootKey(OBSERVED_ALIAS, environment));
   const order = search.getTlcOrder();
   const actions = prepared.getDescription().actions;
   const hasName = (action: SpecAction, name: string) =>
@@ -197,9 +196,7 @@ export const validateTrace = (
 
   const readSteps = (record: Record<string, Value>) => {
     const variables = new Set(Object.keys(record));
-    const read = trace.map((step, index) =>
-      readStep(step, index, variables, programAlias !== undefined),
-    );
+    const read = trace.map((step, index) => readStep(step, index, variables));
     if (read[0].action !== undefined) {
       throw new TlaTraceError(
         `Step 0 of the trace names the action ${JSON.stringify(read[0].action)}, but no action reaches an initial state`,
@@ -243,7 +240,16 @@ export const validateTrace = (
       level: (source?.level ?? 0) + 1,
     };
     if (step.action !== undefined && !isNamed(node, step.action)) return false;
-    const misses = getMisses(step, record);
+    const unequal = Object.keys(step.state).filter(
+      (miss) => !Object.hasOwn(record, miss) || !matchesValue(step.state[miss], record[miss]),
+    );
+    const parts =
+      unequal.length > 0 && isProgramTraced
+        ? search.evaluateAlias(OBSERVED_ALIAS, state, undefined)
+        : {};
+    const misses = unequal.filter(
+      (miss) => !Object.hasOwn(parts, miss) || !matchesPart(step.state[miss], parts[miss]),
+    );
     if (closest === undefined || misses.length < closest.misses) {
       const values = misses.map(
         (miss) =>
@@ -286,6 +292,7 @@ export const validateTrace = (
       if (
         isCallIdle &&
         programAlias !== undefined &&
+        options.isService !== true &&
         taken !== undefined &&
         violated === undefined
       ) {

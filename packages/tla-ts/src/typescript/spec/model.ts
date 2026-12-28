@@ -16,6 +16,8 @@ import {
 } from "../context";
 import { getCompiledText, getDomDeclarationText, parseFile, type Library } from "../program";
 import { CANONICAL_MODULE } from "./canonical";
+import { OBSERVED_VALUE } from "./inspected";
+import { OBSERVED_ALIAS } from "../../observed-values";
 import {
   getChangedObject,
   getExitCondition,
@@ -1225,6 +1227,8 @@ interface ModelOptions {
   heldExports?: ReadonlyMap<number, string>;
   /** Calls each exported async function as an action that starts a call, and completes tla-ts:io's requests. */
   isService?: boolean;
+  /** Shows the variables of the files that the entry imports, and the parts of each value, for a comparison with a trace. */
+  isTraced?: boolean;
   /** The most calls of each exported async function that run at once in a service. */
   calls?: number;
   compiledText?: string;
@@ -1338,6 +1342,7 @@ const planModel = (
     heldExports: options.heldExports,
     compiled: file,
     isService: options.isService,
+    isTraced: options.isTraced,
     instances,
     unbuiltInstances,
     limitedInstances: options.limitedInstances,
@@ -2901,10 +2906,10 @@ const planModel = (
       : getLeadingArguments(action, exported.get(action)?.parameters.length ?? 0, state, values);
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
   const calls = getFreeName("serviceCalls");
-  const getServiceStep = (outcomes: string, names: readonly string[]) => {
+  const getServiceStep = (outcomes: string, names: readonly string[], isStart = false) => {
     let outcome = "o";
     while (names.includes(outcome)) outcome += "_";
-    return `\\E ${outcome} \\in ${outcomes} : IoStepped(${outcome}) /\\ ${variable}' = ${outcome}.s /\\ ${calls}' = IoCalls(${calls}, ${outcome})`;
+    return `\\E ${outcome} \\in ${outcomes} : IoStepped(${outcome}) /\\ ${isStart ? `${outcome}.started # <<>> /\\ ` : ""}${variable}' = ${outcome}.s /\\ ${calls}' = IoCalls(${calls}, ${outcome})`;
   };
   const getShownName = (name: string) => {
     const binding = bindings.get(name);
@@ -2959,7 +2964,7 @@ const planModel = (
     );
     if (startIndex !== undefined) {
       serviceActions.push(
-        `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds)}${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
+        `${guarded === undefined ? action : guarded.operator}${bounds.length === 0 ? "" : `(${bounds.join(", ")})`} == ${getServiceStep(`ApplyTo(${step}, <<${variable}${bounds.map((bound) => `, ${bound}`).join("")}>>)`, bounds, options.isTraced === true)}${guarded === undefined ? "" : ` ${action} == ${guarded.body}`}`,
       );
       continue;
     }
@@ -3911,30 +3916,52 @@ const planModel = (
   ];
   const directory = fileName.slice(0, fileName.lastIndexOf("/") + 1);
   const shownIds = getModuleKeys(today.moduleVariables, system).map(getModuleId);
-  const moduleFields = getModuleLabels(
+  const moduleLabels = getModuleLabels(
     today.moduleVariables.map((entry) => entry.path),
     directory,
-  ).flatMap((label, index) => {
-    const id = shownIds[index];
-    return today.moduleVariables[index].names.map(
-      (name) =>
-        ` @@ ModuleVariable(s, ${id}, ${getUnitsOf(name)}, ${JSON.stringify(`${label}.${name}`)}, ShownValue)`,
+  );
+  const getModuleFields = (show: string) =>
+    today.moduleVariables.flatMap((entry, index) =>
+      entry.names.map(
+        (name) =>
+          `ModuleVariable(s, ${shownIds[index]}, ${getUnitsOf(name)}, ${JSON.stringify(`${moduleLabels[index]}.${name}`)}, ${show})`,
+      ),
     );
-  });
+  const moduleFields = getModuleFields("ShownValue");
   const isSpelled = fields.every((field) => /^(?![WS]F_)\w*[A-Za-z]\w*$/.test(field.name));
   const alias = define(
     "Shown",
     (name) =>
       `${name}(m) == LET s == ${getState("m")}${isMounting ? `\n      r == Completed(ModelCall(s, ${getUnitsOf(DRIVER.view)}, <<>>))\n      view == Shown(r.s, Val(r), 0)\n ` : ""} IN ${
-        fields.length === 0
+        fields.length + moduleFields.length === 0
           ? "[heap |-> s.objs.size]"
-          : isSpelled
-            ? `[${fields.map((field) => `${field.name} |-> ${field.value}`).join(", ")}]${moduleFields.join("")}`
-            : fields
-                .map((field) => `(${JSON.stringify(field.name)} :> ${field.value})`)
-                .join(" @@ ")
+          : [
+              ...(isSpelled && fields.length > 0
+                ? [`[${fields.map((field) => `${field.name} |-> ${field.value}`).join(", ")}]`]
+                : fields.map((field) => `(${JSON.stringify(field.name)} :> ${field.value})`)),
+              ...moduleFields,
+            ].join(" @@ ")
       }`,
   );
+  const observedNames = [
+    ...today.variables.map(
+      (innerVariable) => bindings.get(innerVariable.name) ?? innerVariable.name,
+    ),
+    ...today.shownInstances,
+  ];
+  const observedSteps =
+    options.isTraced === true
+      ? [
+          OBSERVED_VALUE,
+          `${OBSERVED_ALIAS} == LET s == ${getState(variable)} IN ${[
+            "<<>>",
+            ...observedNames.map(
+              (name) => `(${JSON.stringify(name)} :> ObservedBinding(s, ${getUnitsOf(name)}))`,
+            ),
+            ...getModuleFields("ObservedValue"),
+          ].join(" @@ ")}`,
+        ]
+      : [];
   const declarations = file.statements.flatMap((statement) =>
     ts.isVariableStatement(statement) ? statement.declarationList.declarations : [],
   );
@@ -4124,6 +4151,7 @@ const planModel = (
       ...(typeChecks === undefined ? [] : [TYPE_CHECK_STEPS]),
       ...steps,
       `ModelAlias == ApplyTo(${alias}, ${variable})`,
+      ...observedSteps,
     ];
     const loweredTail =
       lowered === undefined

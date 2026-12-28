@@ -229,6 +229,8 @@ export interface CliSettings {
   /** Receives each law and contract whose assumptions a call met, once. */
   onLawMet?: (name: string) => void;
   literalCalls?: LiteralCalls;
+  /** Whether a call that has no step can't start, as in a service, rather than changes nothing. */
+  isService?: boolean;
 }
 
 interface EnvironmentSettings
