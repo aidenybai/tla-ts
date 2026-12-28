@@ -45,7 +45,7 @@ const KEY_PLACES: Place[] = [
     store: (value) => `{
     const key = ${value};
     NAME = (async () => {
-      const { [key]: read = await gate, ...rest }: any = {};
+      const { [key]: read, [(await gate) + "other"]: other, ...rest }: any = { [key]: 1 };
       return { [key]: read, rest };
     })();
   }`,
