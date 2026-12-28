@@ -65,10 +65,12 @@ TableGrid(g, box) ==
       At(col) == col - Cardinality({one \in merged : one <= col})
       Narrowed(cell) == [cell EXCEPT !.col = At(@), !.cols = At(cell.col + @ - 1) - At(cell.col) + 1]
       cells == IF merged = {} THEN done.cells ELSE [i \in DOMAIN done.cells |-> Narrowed(done.cells[i])] \o <<>>
-  IN [captions |-> Of({N("table-caption")}), loose |-> SelectSeq(box.kids, LayoutIsLoose), rows |-> rows, sections |-> sections, ends |-> ends, cells |-> cells, columns |-> columns,
+      made ==
+     [captions |-> Of({N("table-caption")}), loose |-> SelectSeq(box.kids, LayoutIsLoose), rows |-> rows, sections |-> sections, ends |-> ends, cells |-> cells, columns |-> columns,
       strips |-> WebFold(Strip, [at |-> 0, out |-> <<>>], Of({N("table-column"), N("table-column-group")})).out,
       \* A row's missing cells start in their columns too.
       origins |-> {At(col) : col \in {one \in 1..count : one \in starts \/ \E row \in DOMAIN rows : <<row, one>> \notin done.taken}}, count |-> count - Cardinality(merged)]
+  IN IF TableIsCollapsed(box) THEN made @@ [rims |-> TableRims(box, made)] ELSE made
 TableIsCollapsed(box) == box.v[N("border-collapse")] = N("collapse")
 TableSpacing(box) ==
   LET words == WebSplit(box.v[N("border-spacing")], 1, 1, <<>>)
@@ -79,22 +81,23 @@ TableOwn(box) == IF box.node = Null THEN TableNone ELSE LayoutEdges(box.v, 0)
 \* The edges of a cell: in the collapsed mode, half of the widest border on each side (§4.4).
 TableCellEdges(box, grid, cell) ==
   LET own == TableOwn(cell.box)
-      lastRow == cell.row + cell.rows - 1
-      lastCol == cell.col + cell.cols - 1
-      IsBeside(other, side) ==
-        LET isAcross == other.row <= lastRow /\ cell.row <= other.row + other.rows - 1
-            isAlong == other.col <= lastCol /\ cell.col <= other.col + other.cols - 1
-        IN CASE side = 1 -> isAlong /\ other.row + other.rows = cell.row [] side = 2 -> isAcross /\ other.col = lastCol + 1 [] side = 3 -> isAlong /\ other.row = lastRow + 1 [] OTHER -> isAcross /\ other.col + other.cols = cell.col
-      isOuter(side) == CASE side = 1 -> cell.row = 1 [] side = 2 -> lastCol = grid.count [] side = 3 -> lastRow = Len(grid.rows) [] OTHER -> cell.col = 1
-      Opposite(side) == ((side + 1) % 4) + 1
-      Widest(side) == WebFold(LAMBDA acc, other : IF IsBeside(other, side) THEN LayoutMax(acc, TableOwn(other.box).border[Opposite(side)]) ELSE acc, IF isOuter(side) THEN LayoutMax(own.border[side], TableOwn(box).border[side]) ELSE own.border[side], grid.cells)
-  IN [margin |-> <<0, 0, 0, 0>>, padding |-> own.padding, border |-> IF TableIsCollapsed(box) THEN [side \in 1..4 |-> Widest(side) \div 2] \o <<>> ELSE own.border]
+      rows == cell.row..(cell.row + cell.rows - 1)
+      cols == cell.col..(cell.col + cell.cols - 1)
+      begin == TableHalf(grid.rims.along, {cell.col - 1} \X rows)
+      end == TableHalf(grid.rims.along, {cell.col + cell.cols - 1} \X rows)
+      isRight == box.v[N("direction")] = N("rtl")
+      joined == <<TableHalf(grid.rims.across, {cell.row - 1} \X cols), IF isRight THEN begin ELSE end, TableHalf(grid.rims.across, {cell.row + cell.rows - 1} \X cols), IF isRight THEN end ELSE begin>>
+  IN [margin |-> <<0, 0, 0, 0>>, padding |-> own.padding, border |-> IF TableIsCollapsed(box) THEN joined ELSE own.border]
 \* The edges of the grid box, whose collapsed borders are half of the widest ones along each side.
 TableEdges(g, box, grid, room) ==
   LET own == IF box.node = Null THEN TableNone ELSE LayoutEdges(box.v, room)
-      At(side) == SelectSeq(grid.cells, LAMBDA cell : CASE side = 1 -> cell.row = 1 [] side = 2 -> cell.col + cell.cols - 1 = grid.count [] side = 3 -> cell.row + cell.rows - 1 = Len(grid.rows) [] OTHER -> cell.col = 1)
-      Half(side) == WebFold(LAMBDA acc, cell : LayoutMax(acc, TableCellEdges(box, grid, cell).border[side]), own.border[side], At(side))
-  IN IF TableIsCollapsed(box) THEN [margin |-> own.margin, padding |-> <<0, 0, 0, 0>>, border |-> [side \in 1..4 |-> Half(side)] \o <<>>] ELSE own
+      rows == 1..Len(grid.rows)
+      cols == 1..grid.count
+      begin == TableHalf(grid.rims.along, {0} \X rows)
+      end == TableHalf(grid.rims.along, {grid.count} \X rows)
+      isRight == box.v[N("direction")] = N("rtl")
+      joined == <<TableHalf(grid.rims.across, {0} \X cols), IF isRight THEN begin ELSE end, TableHalf(grid.rims.across, {Len(grid.rows)} \X cols), IF isRight THEN end ELSE begin>>
+  IN IF TableIsCollapsed(box) THEN [margin |-> own.margin, padding |-> <<0, 0, 0, 0>>, border |-> IF rows = {} \/ cols = {} THEN own.border ELSE joined] ELSE own
 
 \* Column measures (§5.2), each [min, max, percent, isFixed], whose percentages are in hundredths of a percent.
 TablePercent(v) ==
@@ -350,7 +353,10 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       placed == [i \in DOMAIN cells |-> Celled(cells[i])] \o <<>>
       height == LayoutInset(edges, 1) + LayoutInset(edges, 3) + tall + grown
       lower == WebFold(Captioned, [none EXCEPT !.y = top + height], SelectSeq(grid.captions, IsLow))
-      frame == IF box.node = Null THEN <<>> ELSE <<[LayoutFrame(box.node, box.v, x, top, whole, height, edges) EXCEPT !.margin = [i \in 1..4 |-> LayoutOr(own.margin[i], 0)] \o <<>>, !.after = <<LayoutOr(own.margin[2], 0), LayoutOr(own.margin[3], 0)>>]>>
+      LineLeft(line) == LET offset == LayoutSum([i \in 1..line |-> widths[i]] \o <<>>) IN IF isRight THEN left + inner - offset ELSE left + offset
+      LineTop(line) == IF line = 0 THEN start ELSE RowTop(line) + Deep(line, 1)
+      frame == IF box.node = Null THEN <<>> ELSE <<[LayoutFrame(box.node, box.v, x, top, whole, height, edges) EXCEPT !.margin = [i \in 1..4 |-> LayoutOr(own.margin[i], 0)] \o <<>>, !.after = <<LayoutOr(own.margin[2], 0), LayoutOr(own.margin[3], 0)>>]
+                @@ (IF ~TableIsCollapsed(box) THEN <<>> ELSE [rims |-> [lines |-> TableRimLines(grid, LineLeft, LineTop), way |-> ModeStraight, own |-> <<x, top, whole, height>>]])>>
       pending == upper.pending \o ConcatMap(placed, LAMBDA one : one.pending) \o lower.pending \o ([i \in DOMAIN grid.loose |-> [box |-> [grid.loose[i] EXCEPT !.flow = "positioned"], x |-> left, y |-> start, right |-> left + inner, isRight |-> isRight, within |-> Null, rect |-> Absent]] \o <<>>)
       isHolder == box.node # Null /\ (IF box.node = Null THEN FALSE ELSE LayoutHolds(box.v))
       held == IF isHolder THEN LayoutHeld(g, box, pending, x + edges.border[4], top + edges.border[1], whole - edges.border[2] - edges.border[4], height - edges.border[1] - edges.border[3], Absent) ELSE [frags |-> <<>>, pending |-> pending]

@@ -1,9 +1,6 @@
 import { inflateSync } from "node:zlib";
-
-export interface Shade {
-  value: number;
-  alpha: number;
-}
+import { createGradient, getLength, splitTop } from "./wpt-gradients";
+import type { Area, Shade } from "./wpt-gradients";
 
 export interface Picture {
   width: number;
@@ -27,6 +24,8 @@ export interface Drawing {
 
 export interface Backdrop {
   images: string;
+  /** How the model draws each image that is an SVG file, at the size of its tiles. */
+  drawings: (Drawing | null)[];
   across: string;
   down: string;
   sizes: string;
@@ -37,16 +36,6 @@ export interface Backdrop {
 export interface Layer {
   origin: string;
   getShade: (area: Area, across: number, down: number) => Shade | undefined;
-}
-
-interface Area {
-  width: number;
-  height: number;
-}
-
-interface Stop {
-  place: number;
-  channels: number[];
 }
 
 const PNG_SIGNATURE = "\x89PNG\r\n\x1a\n";
@@ -136,106 +125,6 @@ export const decodePng = (png: Buffer): Picture | undefined => {
   return { width, height, octets };
 };
 
-const splitTop = (text: string, mark: string) => {
-  const parts: string[] = [];
-  let depth = 0;
-  let start = 0;
-  for (let index = 0; index < text.length; index += 1) {
-    if (text[index] === "(") depth += 1;
-    if (text[index] === ")") depth -= 1;
-    if (text[index] !== mark || depth > 0) continue;
-    parts.push(text.slice(start, index).trim());
-    start = index + 1;
-  }
-  return [...parts, text.slice(start).trim()].filter((part) => part !== "");
-};
-
-const getLength = (text: string, whole: number) => {
-  const number = /^(-?[\d.]+(?:e-?\d+)?)(px|%)$/.exec(text);
-  if (number === null) return undefined;
-  return number[2] === "%" ? (Number(number[1]) / 100) * whole : Number(number[1]);
-};
-
-const getChannels = (text: string) => {
-  if (text === "transparent") return [0, 0, 0, 0];
-  const color = /^rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)$/.exec(text);
-  return color === null
-    ? undefined
-    : [Number(color[1]), Number(color[2]), Number(color[3]), Number(color[4] ?? 1)];
-};
-
-const DIRECTIONS = new Map([
-  ["to top", 0],
-  ["to right", 90],
-  ["to bottom", 180],
-  ["to left", 270],
-]);
-
-const getStops = (parts: readonly string[], length: number): Stop[] | undefined => {
-  const stops: { place: number | undefined; channels: number[] }[] = [];
-  for (const part of parts) {
-    const words = splitTop(part, " ");
-    const channels = getChannels(words[0]);
-    const places = words.slice(1).map((word) => getLength(word, length));
-    if (channels === undefined || places.includes(undefined)) return undefined;
-    for (const place of places.length === 0 ? [undefined] : places) stops.push({ place, channels });
-  }
-  if (stops.length < 2) return undefined;
-  stops[0].place ??= 0;
-  stops[stops.length - 1].place ??= length;
-  const placed: Stop[] = [];
-  for (const [index, stop] of stops.entries()) {
-    const before = placed.at(-1)?.place ?? Number.NEGATIVE_INFINITY;
-    const next = stops.findIndex((other, place) => place >= index && other.place !== undefined);
-    const ahead = stops[next]?.place ?? length;
-    const place = stop.place ?? before + (ahead - before) / (next - index + 1);
-    placed.push({ place: Math.max(before, place), channels: stop.channels });
-  }
-  return placed;
-};
-
-const mixStops = (stops: readonly Stop[], place: number): Shade => {
-  const next = stops.findIndex((stop) => stop.place > place);
-  const right = next === -1 ? stops[stops.length - 1] : stops[next];
-  const left = next === -1 ? right : stops[Math.max(0, next - 1)];
-  const share =
-    right.place === left.place ? 0 : Math.max(0, (place - left.place) / (right.place - left.place));
-  const alpha = left.channels[3] * (1 - share) + right.channels[3] * share;
-  const value = [0, 1, 2].reduce((sum, index) => {
-    const mixed =
-      left.channels[index] * left.channels[3] * (1 - share) +
-      right.channels[index] * right.channels[3] * share;
-    return sum * 256 + (alpha === 0 ? 0 : Math.round(mixed / alpha));
-  }, 0);
-  return { value, alpha };
-};
-
-const createGradient = (text: string) => {
-  const gradient = /^(repeating-)?linear-gradient\((.*)\)$/.exec(text);
-  if (gradient === null) return undefined;
-  const parts = splitTop(gradient[2], ",");
-  const angle = DIRECTIONS.get(parts[0]) ?? /^(-?[\d.]+)deg$/.exec(parts[0])?.[1];
-  const turn = (Number(angle ?? 180) * Math.PI) / 180;
-  const given = angle === undefined ? parts : parts.slice(1);
-  if (getStops(given, 1) === undefined) return undefined;
-  const wide = Math.sin(turn);
-  const tall = -Math.cos(turn);
-  let sized: Stop[] | undefined;
-  let last = -1;
-  return (area: Area, across: number, down: number) => {
-    const length = Math.abs(area.width * wide) + Math.abs(area.height * tall);
-    if (length !== last) sized = getStops(given, length);
-    last = length;
-    if (sized === undefined) return undefined;
-    const place = (across - area.width / 2) * wide + (down - area.height / 2) * tall + length / 2;
-    const start = sized[0].place;
-    const period = sized[sized.length - 1].place - start;
-    const isRepeated = gradient[1] !== undefined && period > 0;
-    const turned = (((place - start) % period) + period) % period;
-    return mixStops(sized, isRepeated ? start + turned : place);
-  };
-};
-
 const getPictureShade = (picture: Picture, area: Area, across: number, down: number) => {
   const column = Math.min(picture.width - 1, Math.floor((across / area.width) * picture.width));
   const row = Math.min(picture.height - 1, Math.floor((down / area.height) * picture.height));
@@ -294,16 +183,79 @@ const getTile = (size: string, area: Area, natural: Area | undefined): Area | un
   };
 };
 
-const getOffsets = (position: string, area: Area, tile: Area) => {
-  const words = splitTop(position, " ");
-  const across = getLength(words[0], area.width - tile.width);
-  const down = getLength(words[1] ?? "50%", area.height - tile.height);
+const getOffset = (position: string, room: number) => {
+  const [side, distance] = splitTop(position, " ");
+  if (distance === undefined) return getLength(side, room);
+  const length = getLength(distance, room);
+  if (length === undefined) return undefined;
+  return side === "right" || side === "bottom" ? room - length : length;
+};
+
+const getOffsets = (positions: readonly string[], area: Area, tile: Area) => {
+  const across = getOffset(positions[0], area.width - tile.width);
+  const down = getOffset(positions[1] ?? "50%", area.height - tile.height);
   return across === undefined || down === undefined ? undefined : { across, down };
 };
 
 const getOwnUrl = (text: string) => /^url\("(.*)"\)$/.exec(text)?.[1];
 
 const getTurned = (offset: number, size: number) => ((offset % size) + size) % size;
+
+const getRounded = (repeat: string, room: number, size: number) =>
+  repeat === "round" && size > 0 ? room / Math.max(1, Math.round(room / size)) : size;
+
+const getRoundedTile = (repeats: readonly string[], size: string, area: Area, tile: Area) => {
+  const width = getRounded(repeats[0], area.width, tile.width);
+  const height = getRounded(repeats[1], area.height, tile.height);
+  const words = splitTop(size, " ");
+  const isWideFree = words[0] === "auto";
+  const isTallFree =
+    (words[1] ?? "auto") === "auto" && words[0] !== "cover" && words[0] !== "contain";
+  if (repeats[0] === "round" && repeats[1] !== "round" && isTallFree) {
+    return { width, height: (tile.height * width) / tile.width };
+  }
+  if (repeats[1] === "round" && repeats[0] !== "round" && isWideFree) {
+    return { width: (tile.width * height) / tile.height, height };
+  }
+  return { width, height };
+};
+
+const getTilePlace = (
+  repeat: string,
+  room: number,
+  size: number,
+  offset: number,
+  place: number,
+) => {
+  const count = Math.floor(room / size + 1e-6);
+  const isSpaced = repeat === "space" && count > 1;
+  const step = isSpaced ? size + (room - count * size) / (count - 1) : size;
+  const isSingle = repeat === "no-repeat" || (repeat === "space" && !isSpaced);
+  const inside = isSpaced ? getTurned(place, step) : place - offset;
+  const turned = isSingle || isSpaced ? inside : getTurned(inside, size);
+  return turned < 0 || turned >= size ? undefined : turned;
+};
+
+const getRepeats = (repeat: string) => {
+  if (repeat === "repeat-x") return ["repeat", "no-repeat"];
+  if (repeat === "repeat-y") return ["no-repeat", "repeat"];
+  const words = splitTop(repeat, " ");
+  return [words[0], words[1] ?? words[0]];
+};
+
+export const getDraw = (
+  image: string,
+  readPicture: (url: string) => Picture | undefined,
+  drawing: Drawing | null,
+) => {
+  if (drawing !== null) {
+    return (_area: Area, across: number, down: number) => getDrawingShade(drawing, across, down);
+  }
+  const url = getOwnUrl(image);
+  const picture = url === undefined ? undefined : readPicture(url);
+  if (picture === undefined) return createGradient(image);
+  return (area: Area, across: number, down: number) => getPictureShade(picture, area, across, down);
+};
 
 export const getLayers = (
   backdrop: Backdrop,
@@ -319,39 +271,31 @@ export const getLayers = (
   const layers: Layer[] = [];
   for (const [index, image] of splitTop(backdrop.images, ",").entries()) {
     if (image === "none") continue;
+    const drawing = backdrop.drawings[index] ?? null;
     const url = getOwnUrl(image);
     const picture = url === undefined ? undefined : readPicture(url);
-    const gradient = createGradient(image);
-    const draw =
-      picture === undefined
-        ? gradient
-        : (area: Area, across: number, down: number) =>
-            getPictureShade(picture, area, across, down);
-    const position = `${acrosses[index % acrosses.length]} ${downs[index % downs.length]}`;
+    const draw = getDraw(image, readPicture, drawing);
+    const positions = [acrosses[index % acrosses.length], downs[index % downs.length]];
     const size = sizes[index % sizes.length];
-    const repeat = repeats[index % repeats.length];
-    if (draw === undefined || /round|space/.test(repeat)) return undefined;
+    const ways = getRepeats(repeats[index % repeats.length]);
+    if (draw === undefined) return undefined;
     const sample = { width: 100, height: 100 };
     if (getTile(size, sample, picture) === undefined) return undefined;
-    if (getOffsets(position, sample, sample) === undefined) return undefined;
-    const isAcross =
-      repeat === "repeat" || repeat.startsWith("repeat-x") || repeat.startsWith("repeat ");
-    const isDown =
-      repeat === "repeat" || repeat.startsWith("repeat-y") || repeat.endsWith(" repeat");
+    if (getOffsets(positions, sample, sample) === undefined) return undefined;
     layers.unshift({
       origin: origins[index % origins.length],
       getShade: (area, across, down) => {
-        const tile = getTile(size, area, picture);
-        const offsets = tile && getOffsets(position, area, tile);
-        if (tile === undefined || offsets === undefined) return undefined;
-        if (tile.width <= 0 || tile.height <= 0) return undefined;
-        const right = across - offsets.across;
-        const below = down - offsets.down;
-        const inX = isAcross ? getTurned(right, tile.width) : right;
-        const inY = isDown ? getTurned(below, tile.height) : below;
-        return inX < 0 || inX >= tile.width || inY < 0 || inY >= tile.height
-          ? undefined
-          : draw(tile, inX, inY);
+        const own =
+          drawing === null
+            ? getTile(size, area, picture)
+            : { width: drawing.size[0], height: drawing.size[1] };
+        if (own === undefined || own.width <= 0 || own.height <= 0) return undefined;
+        const tile = getRoundedTile(ways, size, area, own);
+        const offsets = getOffsets(positions, area, tile);
+        if (offsets === undefined) return undefined;
+        const inX = getTilePlace(ways[0], area.width, tile.width, offsets.across, across);
+        const inY = getTilePlace(ways[1], area.height, tile.height, offsets.down, down);
+        return inX === undefined || inY === undefined ? undefined : draw(tile, inX, inY);
       },
     });
   }
@@ -360,11 +304,12 @@ export const getLayers = (
 
 export const getDrawn = (drawing: Drawing, position: string): Layer | undefined => {
   const size = { width: drawing.size[0], height: drawing.size[1] };
-  if (getOffsets(position, size, size) === undefined) return undefined;
+  const positions = splitTop(position, " ");
+  if (getOffsets(positions, size, size) === undefined) return undefined;
   return {
     origin: "content-box",
     getShade: (area, across, down) => {
-      const offsets = getOffsets(position, area, size);
+      const offsets = getOffsets(positions, area, size);
       if (offsets === undefined) return undefined;
       const inX = across - offsets.across;
       const inY = down - offsets.down;
@@ -376,7 +321,8 @@ export const getDrawn = (drawing: Drawing, position: string): Layer | undefined 
 };
 
 export const getContent = (picture: Picture, fit: string, position: string): Layer | undefined => {
-  if (getOffsets(position, picture, picture) === undefined) return undefined;
+  const positions = splitTop(position, " ");
+  if (getOffsets(positions, picture, picture) === undefined) return undefined;
   const getSize = (area: Area): Area => {
     if (fit === "fill") return area;
     const small = getTile("contain", area, picture) ?? area;
@@ -387,7 +333,7 @@ export const getContent = (picture: Picture, fit: string, position: string): Lay
     origin: "content-box",
     getShade: (area, across, down) => {
       const size = getSize(area);
-      const offsets = getOffsets(position, area, size);
+      const offsets = getOffsets(positions, area, size);
       if (offsets === undefined) return undefined;
       const inX = across - offsets.across;
       const inY = down - offsets.down;
