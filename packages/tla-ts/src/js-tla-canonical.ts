@@ -1378,6 +1378,7 @@ const resourceRefs = (resource: Value, realm: Realm, refs: number[], path: Path)
 const argRefs = (kind: FrameArg, value: Value, realm: Realm, refs: number[], path: Path) => {
   switch (kind) {
     case "state":
+    case "opaque":
       throw createUnkeptError("a suspended call that holds a state");
     case "class":
       throw createUnkeptError("a suspended class definition");
@@ -2687,7 +2688,7 @@ const getSlotEdges = (page: CanonicalPage, slot: number) =>
 const areSameEdges = (refs: number[], edges: Int32Array) =>
   refs.length === edges.length && refs.every((ref, index) => ref === edges[index]);
 
-const CAPTURES_OF_STATE = new Set<FrameArg>(STATE_CAPTURES);
+const CAPTURES_OF_STATE = new Set<FrameArg>([...STATE_CAPTURES, "opaque"]);
 
 const mapTuplePairs = (
   native: Value,
@@ -2875,6 +2876,7 @@ const createSuspendedChanges = (
       case "callee":
         return except(value, stateCaptureChanges[kind]);
       case "state":
+      case "opaque":
       case "class":
       case "plain":
       case "node":

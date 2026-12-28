@@ -59,7 +59,12 @@ interface StepEngineHarness {
   checkSloppyScript: (source: string, mode: Mode) => Promise<EngineResult>;
 }
 
-const createWorker = (mode: Mode, countedSuccessors: number) => {
+const createWorker = (
+  mode: Mode,
+  countedSuccessors: number,
+  countedStates: number,
+  countedClockStates: number,
+) => {
   const worker = new Worker(
     `const { register } = require("node:module");
   const { parentPort, workerData } = require("node:worker_threads");
@@ -70,7 +75,7 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
   export const load = async (url, context, next) => {
     const loaded = await next(url, context);
     if (!url.endsWith("/src/endless-counter.ts")) return loaded;
-    return { ...loaded, source: String(loaded.source).replace("COUNTED_SUCCESSORS = 10_000", "COUNTED_SUCCESSORS = " + \` + workerData.countedSuccessors + \`) };
+    return { ...loaded, source: String(loaded.source).replace("COUNTED_SUCCESSORS = 10_000", "COUNTED_SUCCESSORS = " + \` + workerData.countedSuccessors + \`).replace("COUNTED_STATES = 500_000", "COUNTED_STATES = " + \` + workerData.countedStates + \`).replace("COUNTED_CLOCK_STATES = 100_000", "COUNTED_CLOCK_STATES = " + \` + workerData.countedClockStates + \`) };
   };\`));
   const loading = Promise.all([
     import(workerData.source + "/parallel.ts"),
@@ -120,24 +125,28 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
     const counts = loaded.counts;
-    counts.entries.clear();
-    counts.fallbacks.clear();
-    counts.crossings.clear();
-    counts.pureCrossingSites.clear();
-    try {
+    const run = async (limitedInstances) => {
+      counts.entries.clear();
+      counts.fallbacks.clear();
+      counts.crossings.clear();
+      counts.pureCrossingSites.clear();
       const compiled = spec.isTest262Host
         ? loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: false, model: { steps: loaded.steps, entries: [], isTest262Host: true } })
-        : loaded.compileModelToJsTla(loaded.desugar(spec.source, spec.fileName, "check"), spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true, isLowerable: spec.settings?.isLowerable ?? false, isTypeChecked: spec.settings?.isTypeChecked ?? false });
+        : loaded.compileModelToJsTla(loaded.desugar(spec.source, spec.fileName, "check"), spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true, isLowerable: spec.settings?.isLowerable ?? false, isTypeChecked: spec.settings?.isTypeChecked ?? false, limitedInstances });
       const code = compiled.loadModule("ProgramCode");
       const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
       let counter;
       const prints = [];
       const offers = [];
+      const configure = (given) => ({
+        ...given,
+        config: [given.config, spec.settings?.config ?? ""].join("\\n"),
+        learnKeys: (keys) => configure(given.learnKeys(keys)),
+      });
       const result = await loaded.check({
-        ...compiled,
         ...spec.settings,
-        config: [compiled.config, spec.settings?.config ?? ""].join("\\n"),
+        ...configure(compiled),
         preparedModules: compiled.preparedModules.filter((prepared) => changed === code || prepared.name !== "ProgramCode"),
         loadModule: (name) => (name === "ProgramCode" ? changed : compiled.loadModule(name)),
         ...(spec.settings?.workers === undefined
@@ -152,6 +161,13 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
           if (progress.kind === "endless-counter") counter = progress;
         },
       });
+      const limited = compiled.limitedClasses;
+      if (limited?.isDroppable === true && result.status === "success" && result.distinctStates > limited.mostStates) {
+        return run(new Map([
+          ...(limitedInstances ?? []),
+          ...Array.from(limited.growths, (entry) => [entry[0], { growth: entry[1], states: result.distinctStates }]),
+        ]));
+      }
       parentPort.postMessage({
         id: spec.id,
         status: result.status,
@@ -177,6 +193,9 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
         rankedCount: loaded.getRankedCount(),
         unorderedString: loaded.getUnorderedString(),
       });
+    };
+    try {
+      await run();
     } catch (error) {
       parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
     }
@@ -193,6 +212,8 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
         source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
         directory: join(import.meta.dirname, "../../ecmascript"),
         countedSuccessors,
+        countedStates,
+        countedClockStates,
       },
       resourceLimits: { stackSizeMb: 256 },
     },
@@ -223,12 +244,17 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
   };
 };
 
-export const createStepEngineHarness = (countedSuccessors = 10_000): StepEngineHarness => {
+export const createStepEngineHarness = (
+  countedSuccessors = 10_000,
+  countedStates = 500_000,
+  countedClockStates = 100_000,
+): StepEngineHarness => {
   const workers = new Map<Mode, ReturnType<typeof createWorker>>();
   afterAll(() => Promise.all([...workers.values()].map((entry) => entry.worker.terminate())));
 
   const getWorker = (mode: Mode) => {
-    const worker = workers.get(mode) ?? createWorker(mode, countedSuccessors);
+    const worker =
+      workers.get(mode) ?? createWorker(mode, countedSuccessors, countedStates, countedClockStates);
     workers.set(mode, worker);
     return worker;
   };
