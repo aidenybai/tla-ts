@@ -218,6 +218,33 @@ describe("rule engine", () => {
     expect(() => runner.run()).toThrow();
   });
 
+  it("compares two fields of the same word as the generated code does", () => {
+    const loops = "for (let q = 1; q <= 3; q++) for (let p = 1; p <= 3; p++) ";
+    const getField = (word: string, index: string, bits: number) =>
+      `((${word} >>> (((${index}) - 1) * ${bits})) & ${2 ** bits - 1})`;
+    for (const bits of [1, 3, 8]) {
+      for (const operator of ["===", "!==", "<", "<=", ">", ">="]) {
+        for (const [left, right] of [
+          ["a", "a"],
+          ["a", "b"],
+          ["b", "a"],
+        ]) {
+          const test = `${getField(left, "q", bits)} ${operator} ${getField(right, "p", bits)}`;
+          const source = `const a = (state[0] | 0), b = (state[1] | 0); ${loops} { if (${test}) { emit(a, q, p); } }`;
+          for (const state of [
+            [0, 0, 0],
+            [0x03_03_03, 0x03_04_03, 0],
+            [0x04_03_03, 0x03_03_04, 0],
+            [0x03_04_04, 0o123, 0],
+            [0o1_1212, 0o2_2121, 0],
+          ]) {
+            expect(runRule(source, state), source).toEqual(runCode(source, state));
+          }
+        }
+      }
+    }
+  });
+
   it("computes the same arrays as the generated code", () => {
     const list = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
     const lists = { kind: "array" as const, item: list, fields: [] };
