@@ -338,19 +338,6 @@ TLA.forall(
   (day: number, rest: number) => {
     if (!isMoment(day, rest)) return true;
     const time = getTimeOf(day, rest);
-    return (
-      (getISOWeek(time) - 1) * 7 * DAY ===
-      startOfISOWeek(time).getTime() - startOfISOWeekYear(time).getTime()
-    );
-  },
-);
-
-TLA.forall(
-  TLA.values(0, 58, 59, 425, 730, 1095),
-  TLA.values(0, 86_399_999),
-  (day: number, rest: number) => {
-    if (!isMoment(day, rest)) return true;
-    const time = getTimeOf(day, rest);
     return getISOWeeksInYear(time) === (time < Date.UTC(2025, 11, 29) ? 52 : 53);
   },
 );

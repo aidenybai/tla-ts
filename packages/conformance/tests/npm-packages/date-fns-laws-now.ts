@@ -188,10 +188,20 @@ TLA.forall(
 TLA.forall(
   TLA.values(0, 1, 2, 3, 4, 5, 6),
   TLA.values(0, 86_399_999),
-  TLA.values(-86_400_001, -1, 0, 5, 400_000_000),
+  TLA.values(-259_200_000, 0, 345_599_999),
+  (day: Weekday, rest: number, time: number) => {
+    if (rest < 0 || rest >= DAY || time < -3 * DAY || time >= 4 * DAY) return true;
+    return readAt((day - 3) * DAY + rest, () => isThisISOWeek(time));
+  },
+);
+
+TLA.forall(
+  TLA.values(0, 1, 2, 3, 4, 5, 6),
+  TLA.values(0, 86_399_999),
+  TLA.values(-400_000_000, -259_200_001, 345_600_000, 400_000_000),
   (day: Weekday, rest: number, time: number) => {
     if (rest < 0 || rest >= DAY || !isNear(time)) return true;
-    const now = (day - 3) * DAY + rest;
-    return readAt(now, () => isThisISOWeek(time)) === (time >= -3 * DAY && time < 4 * DAY);
+    if (time >= -3 * DAY && time < 4 * DAY) return true;
+    return !readAt((day - 3) * DAY + rest, () => isThisISOWeek(time));
   },
 );

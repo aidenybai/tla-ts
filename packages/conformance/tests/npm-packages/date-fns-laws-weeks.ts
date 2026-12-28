@@ -5,6 +5,7 @@ import {
   endOfISOWeek,
   getDay,
   getISODay,
+  getISOWeek,
   isFriday,
   isMonday,
   isSameISOWeek,
@@ -35,12 +36,14 @@ import {
   setDay,
   setISODay,
   startOfISOWeek,
+  startOfISOWeekYear,
   subBusinessDays,
 } from "date-fns";
 import { TLA } from "tla";
 
 type Weekday = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 const DAY = 86_400_000;
+const MONDAY = Date.UTC(2023, 0, 2);
 const getNextDays = (from: number, day: number) => {
   const days = day - from;
   return days <= 0 ? days + 7 : days;
@@ -412,5 +415,30 @@ TLA.forall(
     const date = getDateOf(week, day, rest);
     const time = date.getTime();
     return eachWeekendOfInterval({ start: time - rest, end: time - rest + 6 * DAY }).length === 2;
+  },
+);
+
+TLA.forall(
+  TLA.values(0, 51, 52, 104, 155),
+  TLA.values(0, 1, 2, 3, 4, 5, 6),
+  TLA.values(0, 86_399_999),
+  (week: number, day: Weekday, rest: number) => {
+    if (week < 0 || week >= 156 || rest < 0 || rest >= DAY) return true;
+    const time = MONDAY + (week * 7 + day) * DAY + rest;
+    return getISOWeek(time) === (week % 52) + 1;
+  },
+);
+
+TLA.forall(
+  TLA.values(0, 51, 52, 104, 155),
+  TLA.values(0, 1, 2, 3, 4, 5, 6),
+  TLA.values(0, 86_399_999),
+  (week: number, day: Weekday, rest: number) => {
+    if (week < 0 || week >= 156 || rest < 0 || rest >= DAY) return true;
+    const time = MONDAY + (week * 7 + day) * DAY + rest;
+    return (
+      (getISOWeek(time) - 1) * 7 * DAY ===
+      startOfISOWeek(time).getTime() - startOfISOWeekYear(time).getTime()
+    );
   },
 );
