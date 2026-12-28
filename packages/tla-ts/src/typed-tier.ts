@@ -7533,7 +7533,18 @@ interface Step {
   index: string;
   isSparse: boolean;
   pack: FnPack | undefined;
+  /** How many items the container always has. */
+  size?: number;
 }
+
+const getBoundsCheck = (program: Program, step: Step, index: string, length: string) => {
+  const literal = /^\d+$/.test(step.index) ? Number(step.index) : undefined;
+  const range =
+    literal === undefined ? getIndexRange(program, step.index) : ([literal, literal] as const);
+  const isInside =
+    step.size !== undefined && range !== undefined && range[0] >= 0 && range[1] < step.size;
+  return isInside ? "" : ` if (${index} < 0 || ${index} >= ${length}) H.deopt();`;
+};
 
 const usesExceptAt = (expression: Expression): boolean => {
   if (expression.kind === "ExceptAt") return true;
@@ -7591,6 +7602,7 @@ const compileExcept = (
           index: getFieldIndexCode(program, type, field, container),
           isSparse: false,
           pack: undefined,
+          size: record.shapes.length === 1 ? record.shapes[0].length : undefined,
         }));
         return getFieldType(record, field);
       }
@@ -7629,6 +7641,7 @@ const compileExcept = (
               index: getIndexCode(program, known, argument.emit()),
               isSparse: false,
               pack: getFnPack(known, program.plains),
+              size: known.domain.length,
             };
           throw UNSUPPORTED;
         });
@@ -7771,6 +7784,10 @@ const compileExcept = (
       }
       const result = getName(program, "x");
       let shared: string | undefined;
+      const getOldCode = (position: number, target: string) =>
+        usesExceptAt(expression.updates[position].value)
+          ? `const ${updates[position].old} = ${target}; `
+          : "";
       const canShare = !isExpressionImpure([expression], program.environment, "any");
       const statements: string[] = [];
       for (const [position, update] of updates.entries()) {
@@ -7787,7 +7804,7 @@ const compileExcept = (
           if (!located.isSparse && located.pack === undefined) {
             const index = getName(program, "i");
             const target = `${shared}[${index}]`;
-            const code = `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${shared}.length) H.deopt(); const ${update.old} = ${target}; ${target} = ${update.value.emit()}; }`;
+            const code = `{ const ${index} = ${located.index};${getBoundsCheck(program, located, index, `${shared}.length`)} ${getOldCode(position, target)}${target} = ${update.value.emit()}; }`;
             const block = statements[statements.length - 1];
             statements[statements.length - 1] = `${block.slice(0, -1)}${code} }`;
             continue;
@@ -7810,7 +7827,7 @@ const compileExcept = (
                 : "";
               const index = getName(program, "i");
               return {
-                code: `${current.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); `,
+                code: `${current.code}${copy}${copyValues}const ${index} = ${located.index};${getBoundsCheck(program, located, index, `${values}.length`)} `,
                 target: `${values}[${index}]`,
               };
             },
@@ -7847,7 +7864,7 @@ const compileExcept = (
         const index = getName(program, "i");
         const target = `${values}[${index}]`;
         statements.push(
-          `{ ${prefix.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); const ${update.old} = ${target}; ${target} = ${update.value.emit()}; }`,
+          `{ ${prefix.code}${copy}${copyValues}const ${index} = ${located.index};${getBoundsCheck(program, located, index, `${values}.length`)} ${getOldCode(position, target)}${target} = ${update.value.emit()}; }`,
         );
       }
       return `(() => { const ${result} = (${base.emit()}).slice(); ${statements.join(" ")} return ${result}; })()`;

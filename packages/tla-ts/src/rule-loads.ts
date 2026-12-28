@@ -228,8 +228,28 @@ interface Result {
   sources: number[];
 }
 
+const isWordTest = (operation: number) =>
+  operation === Operation.JumpLess ||
+  operation === Operation.JumpAtLeast ||
+  operation === Operation.JumpEqual ||
+  operation === Operation.JumpNotEqual;
+
+interface Test {
+  isTaken: boolean;
+  sources: number[];
+}
+
+const removeSources = (known: Map<string, Test | Result>, changed: number) => {
+  for (const [key, item] of known) {
+    const isResult = "register" in item && item.register === changed;
+    if (isResult || item.sources.includes(changed)) known.delete(key);
+  }
+};
+
 /** What is known at a place in the code. */
 interface Known {
+  /** Which way each test went. */
+  tests: Map<string, Test>;
   results: Map<string, Result>;
   /** The register that each copy came from. */
   sources: Map<number, number>;
@@ -274,6 +294,8 @@ export const reuseResults = (code: number[], registers: RuleRegisters, inputs: n
   const passed = new Map<number, Known>();
   let results = new Map<string, Result>();
   let sources = new Map<number, number>();
+  let tests = new Map<string, Test>();
+  const isRemoved = new Uint8Array(effects.length);
   let isPassed = false;
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
     const operation = code[offset];
@@ -286,9 +308,32 @@ export const reuseResults = (code: number[], registers: RuleRegisters, inputs: n
       const known = isJoined ? undefined : passed.get(offset);
       results = known?.results ?? new Map();
       sources = known?.sources ?? new Map();
+      tests = known?.tests ?? new Map();
     }
     readFirst(reused, offset, registers, sources);
     const effect = getEffect(reused, offset, registers);
+    if (isWordTest(operation)) {
+      const target = reused[offset + 5];
+      const key = reused.slice(offset, offset + 3).join();
+      const earlier = tests.get(key);
+      if (earlier === undefined) {
+        passed.set(target, {
+          results: new Map(results),
+          sources: new Map(sources),
+          tests: new Map(tests).set(key, { isTaken: true, sources: effect.used }),
+        });
+        tests.set(key, { isTaken: false, sources: effect.used });
+        isPassed = true;
+      } else if (earlier.isTaken) {
+        reused.splice(offset, OP_STRIDE, Operation.Jump, 0, 0, 0, 0, target);
+        passed.set(target, { results, sources, tests });
+        isPassed = false;
+      } else {
+        isRemoved[offset / OP_STRIDE] = 1;
+        isPassed = true;
+      }
+      continue;
+    }
     const isReusable =
       isComputed(operation) ||
       operation === Operation.MixedSubtract ||
@@ -307,9 +352,8 @@ export const reuseResults = (code: number[], registers: RuleRegisters, inputs: n
     }
     for (const changed of effect.changed) {
       if (known?.register === changed) continue;
-      for (const [other, result] of results) {
-        if (result.register === changed || result.sources.includes(changed)) results.delete(other);
-      }
+      removeSources(results, changed);
+      removeSources(tests, changed);
       for (const [copy, source] of sources) {
         if (copy === changed || source === changed) sources.delete(copy);
       }
@@ -319,7 +363,11 @@ export const reuseResults = (code: number[], registers: RuleRegisters, inputs: n
       results.set(key, { register, sources: effect.used });
     }
     if (hasTarget(operation) && operation !== Operation.SaveFrame) {
-      passed.set(code[offset + 5], { results: new Map(results), sources: new Map(sources) });
+      passed.set(code[offset + 5], {
+        results: new Map(results),
+        sources: new Map(sources),
+        tests: new Map(tests),
+      });
     }
     isPassed =
       operation !== Operation.Jump &&
@@ -327,5 +375,5 @@ export const reuseResults = (code: number[], registers: RuleRegisters, inputs: n
       operation !== Operation.RestoreFrame &&
       successors[offset / OP_STRIDE].length > 0;
   }
-  return reused;
+  return removeOperations(reused, (offset) => isRemoved[offset / OP_STRIDE] === 0);
 };
