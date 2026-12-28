@@ -37,7 +37,7 @@ ReferenceRefs(ref, r) ==
   IF ref = Empty \/ ref.type # "reference" THEN MaybeRef(ref, r)
   ELSE (IF ref.base.type = "env" THEN EnvironmentRef(ref.base.env, r) ELSE MaybeRef(ref.base, r)) \o MaybeRef(ref.this, r)
 ArgRefs(kind, a, r) ==
-  CASE kind = ${kind("state")} -> ModelStop("a suspended call that holds a state")
+  CASE kind = ${kind("state")} -> ModelStop("a suspended call that holds a state") [] kind = ${kind("opaque")} -> ModelStop("a suspended call that holds a state")
     [] kind = ${kind("value")} -> MaybeRef(a, r)
     [] kind = ${kind("values")} -> ValueRefs(a, r)
     [] kind = ${kind("environment")} -> EnvironmentRef(a, r)
