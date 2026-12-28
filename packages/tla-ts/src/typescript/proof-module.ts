@@ -38,6 +38,11 @@ export const PROOF_NAMES: ReadonlySet<string> = new Set([
   ...HELPERS.map((helper) => helper.name),
 ]);
 
+/** A formula that is proved on its own: for every value, for every state that has the right types, or for the initial states. */
+export interface Theorem extends Action {
+  scope: "constant" | "typed" | "initial";
+}
+
 interface ModuleVariable {
   name: string;
   domain: string;
@@ -51,6 +56,7 @@ export interface ModuleParts {
   actions: readonly Action[];
   invariantDefinitions: readonly Definition[];
   invariants: readonly Operator[];
+  theorems?: readonly Theorem[];
   isEachInvariantProved: boolean;
 }
 
@@ -77,12 +83,36 @@ export const formatCall = (operator: Operator) =>
     ? operator.name
     : `${operator.name}(${operator.parameters.map((parameter) => parameter.name).join(", ")})`;
 
+const formatTheorem = (theorem: Theorem, helpers: readonly string[]) => {
+  const claim =
+    theorem.parameters.length === 0
+      ? formatCall(theorem)
+      : `\\A ${formatBounds(theorem)} : ${formatCall(theorem)}`;
+  const premise = theorem.scope === "typed" ? "TypeOK" : theorem.scope === "initial" ? "Init" : "";
+  const names = [theorem.name, ...(premise === "" ? [] : [premise]), ...helpers];
+  return `${theorem.text}\n\nTHEOREM ${premise === "" ? claim : `${premise} => ${theorem.parameters.length === 0 ? claim : `(${claim})`}`}\n  BY DEF ${names.join(", ")}`;
+};
+
+const formatLawModule = (parts: ModuleParts) => {
+  const theorems = parts.theorems ?? [];
+  const helpers = getHelpers(theorems.map((theorem) => theorem.text));
+  const names = helpers.map((helper) => helper.name);
+  return `${[
+    `---- MODULE ${parts.name} ----\nEXTENDS Integers, Sequences, FiniteSets, TLAPS`,
+    ...helpers.map((helper) => helper.text),
+    ...theorems.map((theorem) => formatTheorem(theorem, names)),
+    "====",
+  ].join("\n\n")}\n`;
+};
+
 /** Writes a module whose theorems state that each invariant holds in every state of the program. */
 export const formatProofModule = (parts: ModuleParts) => {
+  if (parts.variables.length === 0) return formatLawModule(parts);
   const actions = parts.actions;
+  const theorems = parts.theorems ?? [];
   const definitions = [
     ...getHelpers(
-      [...parts.definitions, ...actions, ...parts.invariantDefinitions]
+      [...parts.definitions, ...actions, ...parts.invariantDefinitions, ...theorems]
         .map((definition) => definition.text)
         .concat(parts.variables.map((variable) => variable.init)),
     ),
@@ -162,6 +192,12 @@ export const formatProofModule = (parts: ModuleParts) => {
     ...invariantTexts.map(
       (invariant) =>
         `THEOREM Spec => []${invariant.startsWith("\\A") ? `(${invariant})` : invariant} BY Invariance, PTL DEF Inv`,
+    ),
+    ...theorems.map((theorem) =>
+      formatTheorem(
+        theorem,
+        definitions.map((definition) => definition.name),
+      ),
     ),
     "====",
   ];

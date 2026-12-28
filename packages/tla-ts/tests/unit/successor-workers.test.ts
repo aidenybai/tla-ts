@@ -734,9 +734,12 @@ describe("the states a search hands to its workers", () => {
     for (const state of states) pace.add(now, state[0], state[1]);
   };
 
-  it("are none while fewer states wait than there are workers", () => {
-    const pace = createHandoffPace(2, 4);
-    expect([3, 4].map((waitingStates) => pace.isDue(0, waitingStates))).toEqual([false, true]);
+  it.each([2, 4])("are none while fewer than %i states wait, where that is the least", (least) => {
+    const pace = createHandoffPace(2, least);
+    expect([least - 1, least].map((waitingStates) => pace.isDue(0, waitingStates))).toEqual([
+      false,
+      true,
+    ]);
   });
 
   it("go on while the search waits for less time than the workers need", () => {
@@ -1427,6 +1430,23 @@ describe("a check on several workers", () => {
     expect(getShown(one.stdout)).toContain(
       "1093 states generated, 1093 distinct states found, 0 states left on queue.",
     );
+  });
+
+  it("reports what one worker does where a worker first computes the name of a variable", () => {
+    const variables = { FOO: "foo" };
+    const one = checkWorkers("environment.ts", ["-workers", "1"], variables);
+    const several = checkWorkers("environment.ts", ["-workers", "4"], variables);
+    expect([several.status, getShown(several.stdout)]).toEqual([12, getShown(one.stdout)]);
+    expect(several.stdout).toContain("Error: Invariant isUnread is violated.");
+    expect(several.stdout).toContain('seen = "foo"');
+  });
+
+  it("reports what one worker does where a worker first calls a Node library", () => {
+    const one = checkWorkers("library.ts", ["-workers", "1"]);
+    const several = checkWorkers("library.ts", ["-workers", "2"]);
+    expect([several.status, getShown(several.stdout)]).toEqual([12, getShown(one.stdout)]);
+    expect(several.stdout).toContain("Error: Invariant isUnseen is violated.");
+    expect(several.stdout).toContain('seen = "{ x: 16, y: 15 }"');
   });
 
   describe("reads the closures that a step keeps of an earlier state", () => {
