@@ -138,7 +138,7 @@ const internal = {
   "internal/errors/error_source": {},
   "internal/util": { isError, setOwnProperty },
   "internal/util/colors": { refresh: () => {} },
-  get "internal/util/comparisons"() { return unmodeled("deep comparison"); },
+  get "internal/util/comparisons"() { return require("node:internal/util/comparisons"); },
   "internal/util/inspect": {
     inspect: ObjectAssign(() => UNREAD_MESSAGE, { custom: SymbolFor("nodejs.util.inspect.custom") }),
     format: (...args) => require("node:util").format(...args),
