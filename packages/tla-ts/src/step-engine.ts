@@ -203,7 +203,9 @@ const getAssumed = (
   const heap = registers.nativeHeap;
   const isThrown = result === ABRUPT && heap.completion.type === "throw";
   const isKept = heap.isWritten ? isCheckKept(args[0], heap.materializeWrites()) : true;
-  if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
+  if (isKept === undefined && !isThrown) {
+    throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
+  }
   const isHeld = isThrown || isReturnHeld(engine, result, args[3]);
   return createRecord([
     [
