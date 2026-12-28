@@ -48,6 +48,47 @@ describe("compares times the host's clock gives natively", () => {
     expect(getClockCrossings(native)).toEqual([]);
   });
 
+  it.each([
+    [
+      "two Date.now() reads",
+      `const first = Date.now();
+  const second = Date.now();`,
+      "first > second",
+      "first < second",
+      "second > first || first > second",
+    ],
+    [
+      "two performance.now() reads",
+      `const first = performance.now();
+  const second = performance.now();`,
+      "first > second",
+      "first < second",
+      "second > first || first > second",
+    ],
+    [
+      "a whole millisecond",
+      "const now = Date.now();",
+      "now > 5.5",
+      "now < 5",
+      "now > 5 || now < 5",
+    ],
+  ])(
+    "keeps %s equal once neither can be greater",
+    async (_name, reads, isGreater, isLess, isApart) => {
+      const native = await checkBothEngines(`let order = "";
+export const run = () => {
+  ${reads}
+  if (${isGreater}) order = "greater";
+  else if (${isLess}) order = "less";
+  else order = ${isApart} ? "apart" : "equal";
+};
+export const holds = () => order !== "apart";
+`);
+      expect(native.status).toBe("success");
+      expect(getClockCrossings(native)).toEqual([]);
+    },
+  );
+
   it("leaves a sum that Node rounds to JS.tla", async () => {
     const native = await checkBothEngines(
       getComparison("performance.now()", "now + 5000 > last + 5000"),
