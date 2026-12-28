@@ -11,8 +11,11 @@ import {
   getCommonJsExports,
   type CommonJsFunction,
   getAnyFunction,
+  getBaseName,
   getBoundNames,
-  getInstanceMethods,
+  getClassMembers,
+  getExportedClasses,
+  type ClassMember,
   hasExports,
   hasModifier,
   isGlobalType,
@@ -51,6 +54,7 @@ import { getReturnedMethods } from "./returned-methods";
 import { EITHER_FORMAT, getSkippedMemberNotes } from "./skipped-members";
 import { getUnfiredHandlers } from "./unfired-handlers";
 import {
+  type CalledMember,
   type ClassInstance,
   type LimitedInstance,
   getEndlessGrowth,
@@ -161,7 +165,12 @@ export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefin
   };
 };
 
-type BindingNode = ts.Identifier | ts.FunctionDeclaration | ts.ExportAssignment;
+type BindingNode =
+  | ts.PropertyName
+  | FunctionNode
+  | ts.MethodDeclaration
+  | ts.GetAccessorDeclaration
+  | ts.ExportAssignment;
 
 interface MappedType extends ts.ObjectType {
   constraintType?: ts.Type;
@@ -220,7 +229,7 @@ interface Exported {
   signature?: { value: ts.Signature; note: string; isArityDispatched: boolean };
   label?: string;
   imported?: { file: ts.SourceFile; name: string; path: string };
-  method?: { instance: ClassInstance; name: string };
+  method?: CalledMember;
 }
 
 export interface ModelRefinement {
@@ -1297,7 +1306,26 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       declaration.members.some(
         (member) => (ts.getCombinedModifierFlags(member) & ts.ModifierFlags.Static) !== 0,
       ));
-  const readsImportedState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
+  const holdsState = (declaration: ts.Declaration) => {
+    const node =
+      isVariableDeclaration(declaration) && declaration.initializer !== undefined
+        ? skipCasts(declaration.initializer)
+        : declaration;
+    return ts.isClassLike(node)
+      ? node.members.some(
+          (member) =>
+            ts.isClassStaticBlockDeclaration(member) ||
+            (ts.isPropertyDeclaration(member) && hasModifier(member, ts.SyntaxKind.StaticKeyword)),
+        )
+      : isStateHolder(declaration);
+  };
+  const isImportedHolder = (declaration: ts.Declaration) =>
+    declaration.getSourceFile() !== sourceFile && isStateHolder(declaration);
+  const readsHolder = (
+    node: ts.Node,
+    visited: Set<ts.Node>,
+    isHolder: (declaration: ts.Declaration) => boolean,
+  ): boolean => {
     if (
       isCallExpression(node) &&
       (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
@@ -1324,12 +1352,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ) === undefined
       ) {
         visited.add(declaration);
-        if (declaration.getSourceFile() !== sourceFile && isStateHolder(declaration)) return true;
-        if (readsImportedState(declaration, visited)) return true;
+        if (isHolder(declaration) || readsHolder(declaration, visited, isHolder)) return true;
       }
     }
     return (
-      ts.forEachChild(node, (child) => readsImportedState(child, visited) || undefined) ?? false
+      ts.forEachChild(node, (child) => readsHolder(child, visited, isHolder) || undefined) ?? false
     );
   };
   const readsState = (node: ts.Node, visited: Set<ts.Node>): boolean => {
@@ -1369,6 +1396,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     return ts.forEachChild(node, (child) => readsState(child, visited) || undefined) ?? false;
   };
+  const hasThis = (node: ts.Node): boolean =>
+    node.kind === ts.SyntaxKind.ThisKeyword ||
+    node.kind === ts.SyntaxKind.SuperKeyword ||
+    (ts.forEachChild(node, (child) => hasThis(child) || undefined) ?? false);
   const helpers = declarations.filter((declared) => !isLet(declared));
   const commonJs = getCommonJsExports(sourceFile);
   const listedNames: (readonly [ts.Symbol, string])[] = [
@@ -1573,36 +1604,101 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             imported: { file: binding.file, name: binding.name, path },
           })),
   );
-  const instanceMethods = instances.flatMap((instance) =>
-    sourceFile.statements.flatMap((statement) =>
-      isClassDeclaration(statement) && statement.name?.text === instance.name
-        ? getInstanceMethods(sourceFile, statement).map((method) => ({
-            name: `${instance.name}.${method.name.text}`,
-            instance,
-            node: method,
-          }))
-        : [],
-    ),
-  );
+  const getInherited = (statement: ts.ClassLikeDeclaration): ClassMember[] => {
+    if (getBaseName(statement) === undefined || statement.name === undefined) return [];
+    const symbol = getSymbol(statement.name);
+    if (symbol === undefined) return [];
+    return [
+      ...checker.getPropertiesOfType(checker.getDeclaredTypeOfSymbol(symbol)),
+      ...checker.getPropertiesOfType(checker.getTypeOfSymbol(symbol)),
+    ].flatMap((property) =>
+      (property.declarations ?? []).flatMap((declaration) => {
+        const parent = declaration.parent;
+        const file = declaration.getSourceFile();
+        return parent === statement ||
+          !ts.isClassLike(parent) ||
+          file.isDeclarationFile ||
+          file.fileName.includes("/node_modules/")
+          ? []
+          : getClassMembers(parent).filter((member) => member.declaration === declaration);
+      }),
+    );
+  };
+  const memberNodes = new Map<ts.Node, Set<ts.Node>>();
+  const instancesByName = new Map(instances.map((instance) => [instance.name, instance]));
+  const classMembers = getExportedClasses(sourceFile).flatMap((statement) => {
+    const instance = instancesByName.get(statement.name.text);
+    const inherited = getInherited(statement);
+    const members = [...getClassMembers(statement), ...inherited].filter(
+      (member) => member.isStatic || instance !== undefined,
+    );
+    memberNodes.set(statement, new Set(members.map((member) => member.declaration)));
+    const instanceNames = new Set(
+      members.flatMap((member) => (member.isStatic ? [] : [member.name])),
+    );
+    return members.map((member) => ({
+      member,
+      statement,
+      isInherited: inherited.includes(member),
+      instance: member.isStatic ? undefined : instance,
+      group: member.isStatic ? `${statement.name.text}'s static members` : statement.name.text,
+      name: `${member.isStatic && instanceNames.has(member.name) ? "static " : ""}${statement.name.text}.${member.name}`,
+    }));
+  });
+  const hasStaticMember = classMembers.some((found) => found.member.isStatic);
+  const getMemberSignature = (found: (typeof classMembers)[number]) => {
+    const owner = found.member.declaration.parent;
+    const isOverloaded =
+      ts.isClassLike(owner) &&
+      owner.members.some(
+        (other) =>
+          ts.isMethodDeclaration(other) &&
+          other.body === undefined &&
+          hasModifier(other, ts.SyntaxKind.StaticKeyword) === found.member.isStatic &&
+          other.name.getText() === found.member.declaration.name?.getText(),
+      );
+    const isResolved = isOverloaded || (found.isInherited && found.member.kind === "method");
+    const symbol = isResolved ? getSymbol(found.statement.name) : undefined;
+    const property =
+      symbol &&
+      checker.getPropertyOfType(
+        found.member.isStatic
+          ? checker.getTypeOfSymbol(symbol)
+          : checker.getDeclaredTypeOfSymbol(symbol),
+        found.member.name,
+      );
+    const signature = property && getCalledSignature(checker.getTypeOfSymbol(property));
+    return signature === undefined || isOverloaded ? signature : { ...signature, note: "" };
+  };
   const exported = [
     ...boundExported,
     ...reexported,
     ...Array.from(commonJs.functions.values(), getPropertyExport),
-    ...instanceMethods.flatMap((method): Exported[] =>
-      method.node.asteriskToken === undefined
-        ? [
+    ...classMembers.flatMap((found): Exported[] => {
+      const node = found.member.node;
+      const signature = getMemberSignature(found);
+      const declared = signature?.value.getDeclaration();
+      return !ts.isGetAccessorDeclaration(node) && node.asteriskToken !== undefined
+        ? []
+        : [
             {
-              name: method.name,
-              declaration: method.node,
-              identifier: method.node.name,
-              node: method.node,
-              body: method.node.body,
-              tags: getTags(method.node),
-              method: { instance: method.instance, name: method.node.name.text },
+              name: found.name,
+              declaration: found.member.declaration,
+              identifier: found.member.declaration.name ?? node,
+              node: declared ?? node,
+              body: found.member.body,
+              tags: getTags(found.member.declaration),
+              signature,
+              method: {
+                group: found.group,
+                instance: found.instance,
+                target: found.instance?.instance ?? found.statement.name.text,
+                name: found.member.name,
+                isGetter: found.member.kind === "getter",
+              },
             },
-          ]
-        : [],
-    ),
+          ];
+    }),
   ];
   const boundDeclarations = new Set(boundExported.map((definition) => definition.declaration));
   const unplainExported = [
@@ -1615,7 +1711,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ? [{ name: declared.name, node: found }]
         : [];
     }),
-    ...instanceMethods.filter((method) => method.node.asteriskToken !== undefined),
+    ...classMembers.flatMap((found) => {
+      const node = found.member.node;
+      return !ts.isGetAccessorDeclaration(node) && node.asteriskToken !== undefined
+        ? [{ name: found.name, node }]
+        : [];
+    }),
   ];
   const getCalleeNames = (definition: Exported) => [
     ...(isIdentifier(definition.identifier) && definition.method === undefined
@@ -1638,10 +1739,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     string,
     { specifier: string; name: string; path: string; node: Exported["node"]; statement: ts.Node }
   >();
-  const methods = new Map<
-    string,
-    { instance: string; name: string; path: string; node: Exported["node"] }
-  >();
+  const methods = new Map<string, CalledMember & { path: string; node: Exported["node"] }>();
   const exportNames = new Map<string, string>();
   for (const definition of exported) {
     const name = getExportName(definition.name);
@@ -1661,8 +1759,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const binding = `$tlaTsMethod${methods.size}`;
       bindings.set(name, binding);
       methods.set(binding, {
-        instance: definition.method.instance.instance,
-        name: definition.method.name,
+        ...definition.method,
         path: definition.name,
         node: definition.node,
       });
@@ -4880,7 +4977,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const partlyCalled = new Set<Exported>();
   const isPartlyChecked = (definition: Exported) =>
     definition.method !== undefined &&
-    options.limitedInstances?.has(definition.method.instance.name) === true;
+    options.limitedInstances?.has(definition.method.group) === true;
   const isExiting = !isProcessDeclared(sourceFile);
   const exits = exported.filter((definition) => {
     const body = definition.body;
@@ -5101,7 +5198,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const count = getListCount(facts);
     const reason =
       options.heldExports?.get(exportIndex) ??
-      (definition.method === undefined ? undefined : unbuilt.get(definition.method.instance)) ??
+      (definition.method?.instance === undefined
+        ? undefined
+        : unbuilt.get(definition.method.instance)) ??
       (propsPlan.kind === "stopped" ? propsPlan.reason : undefined) ??
       getUncalledReason(definition, facts) ??
       (fitting === undefined
@@ -5110,8 +5209,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ((isComponent || isHook) && react?.isMountable !== true
         ? `it's a React ${isComponent ? "component" : "hook, which only a component's render calls"}, and tla-ts renders one only in an ES module that resolves react, react-dom, react-dom/client and react-dom/server`
         : undefined);
-    const signatureText =
-      definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
+    const signatureNote = definition.signature?.note ?? "";
+    const signatureText = signatureNote === "" ? "" : ` by ${signatureNote}`;
     const taking = hasSampleNote(taken)
       ? `${signatureText === "" ? "" : ","} ${facts.isPartial ? "only " : ""}with ${taken.join("; ")}`
       : "";
@@ -5188,15 +5287,19 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   }
   const growths = new Map<ts.Node, string>(
-    instanceMethods.flatMap((method) => {
-      const growth = getEndlessGrowth(method.node);
-      return growth === undefined ? [] : [[method.node, growth] as const];
+    classMembers.flatMap((found) => {
+      const node = found.member.node;
+      const growth =
+        ts.isMethodDeclaration(node) && !found.isInherited ? getEndlessGrowth(node) : undefined;
+      return growth === undefined ? [] : [[node, growth] as const];
     }),
   );
   for (const [name, limited] of options.limitedInstances ?? []) {
-    const classMethods = callable.filter((definition) => definition.method?.instance.name === name);
-    const growing = classMethods.filter((definition) => growths.has(definition.node));
-    const others = classMethods.filter((definition) => !growths.has(definition.node));
+    const classMethods = callable.filter((definition) => definition.method?.group === name);
+    const growing = classMethods.filter(
+      (definition) => definition.method?.instance === undefined || growths.has(definition.node),
+    );
+    const others = classMethods.filter((definition) => !growing.includes(definition));
     const count = limited.states.toLocaleString("en-US");
     const everyNew = `${others.map(getShownName).join(", ")} on every new instance but not in every later state`;
     notes.push(
@@ -5204,8 +5307,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   }
   if (options.limitedInstances !== undefined) {
+    const limitedNames = [...options.limitedInstances.keys()];
+    const builtNames = limitedNames.filter((name) =>
+      instances.some((instance) => instance.name === name),
+    );
+    const constraints = [
+      ...(builtNames.length === 0
+        ? []
+        : [`TLA.constraint((instance: ${builtNames.join(" | ")}) => …)`]),
+      ...(builtNames.length === limitedNames.length ? [] : ["TLA.constraint(() => …)"]),
+    ];
     notes.push(
-      `To choose the states that tla-ts checks instead, write TLA.constraint((instance: ${[...options.limitedInstances.keys()].join(" | ")}) => …) that returns true in them and false in the others`,
+      `To choose the states that tla-ts checks instead, write ${constraints.join(" and ")} that returns true in them and false in the others`,
     );
   }
   for (const [type, trees] of domainRows) {
@@ -5421,10 +5534,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     list(
       !components.has(definition) &&
         !hooks.has(definition) &&
-        (definition.method !== undefined ||
+        (definition.method?.instance !== undefined ||
           readsState(definition.declaration, new Set([definition.declaration])) ||
           (hasState &&
-            readsImportedState(definition.declaration, new Set([definition.declaration]))))
+            ((definition.method !== undefined && hasThis(definition.body)) ||
+              readsHolder(
+                definition.declaration,
+                new Set([definition.declaration]),
+                hasStaticMember ? holdsState : isImportedHolder,
+              ))))
         ? "INVARIANTS"
         : "ASSUME",
       definition.name,
@@ -5842,7 +5960,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             (definition) => definition.node,
           ),
         ),
-        methods: new Set<ts.Node>(instanceMethods.map((method) => method.node)),
+        members: memberNodes,
       },
     ),
     ...called.flatMap((definition) => {
@@ -5892,15 +6010,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     });
   }
   const readOnly = new Set<ts.Node>(
-    instanceMethods.flatMap((method) => (isReadOnly(method.node, checker) ? [method.node] : [])),
+    classMembers.flatMap((found) => (isReadOnly(found.member, checker) ? [found.member.body] : [])),
   );
   const classGrowths = new Map<string, string | undefined>(
-    instances.flatMap((instance) => {
-      const classMethods = called.filter((definition) => definition.method?.instance === instance);
+    [...new Set(classMembers.map((found) => found.group))].flatMap((name) => {
+      const classMethods = called.filter((definition) => definition.method?.group === name);
       const found = classMethods.find((definition) => growths.has(definition.node));
-      return classMethods.every((definition) => readOnly.has(definition.node))
+      return classMethods.every((definition) => readOnly.has(definition.body))
         ? []
-        : [[instance.name, found && `${getShownName(found)} ${growths.get(found.node)}`] as const];
+        : [[name, found && `${getShownName(found)} ${growths.get(found.node)}`] as const];
     }),
   );
   return {

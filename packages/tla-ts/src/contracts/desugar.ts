@@ -71,6 +71,8 @@ const CALL_HELPERS = new Map([
 
 const ANSWERS = new Set(["eq", "exists", "forall", "modifies", "unchanged"]);
 
+const ASSUMING = new Set(["assume", "contract", "exists", "forall", "loopInvariant"]);
+
 const NEW_ONLY = new Set([
   "assumes",
   "constraint",
@@ -671,6 +673,21 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     return lower(node);
   };
 
+  const rejectAssumption = (statement: Statement) => {
+    const visit = (node: ts.Node): void => {
+      const operator = getOperator(node, languageName);
+      if (operator === "forall" || operator === "exists") return;
+      if (operator === "assume") {
+        throw new TlaTypeScriptError(
+          `TLA.${statement.operator} can't assume anything: put TLA.assume in a contract, in TLA.forall or in TLA.exists`,
+          node,
+        );
+      }
+      ts.forEachChild(node, visit);
+    };
+    ts.forEachChild(statement.call, visit);
+  };
+
   const define = (statement: Statement, tag: string, value: string) =>
     replace(
       statement.node.getStart(file),
@@ -1070,6 +1087,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     const node = statement.node;
     const call = statement.call;
     const operator = statement.operator;
+    if (!ASSUMING.has(operator)) rejectAssumption(statement);
     if (mode === "prove" && SEARCH_LIMITS.has(operator)) {
       const isCallable =
         ts.isVariableStatement(node) && (operator === "constraint" || operator === "view");
@@ -1115,7 +1133,9 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       define(
         statement,
         `assume ${quoteInTag((callback?.body ?? formula).getText(file).replace(/\s+/g, " "))}`,
-        callback === undefined ? `(): boolean => ${lower(formula)}` : lower(callback),
+        callback === undefined
+          ? `(): boolean => { const held: unknown = ${lower(formula)}; return (typeof held === "function" ? held() : held) === true; }`
+          : lower(callback),
       );
     } else if (operator === "loopInvariant") {
       const subject = call.arguments[0];
