@@ -3710,6 +3710,18 @@ const findClosing = (code: string, start: number) => {
   return position - 1;
 };
 
+const skipSameItems = (code: string, type: Type, parent: string, plains: Plains): string => {
+  const resolved = resolveType(type);
+  const match = /^(\(*[a-z]\d+\.every\()\(([a-z]\d+)\) => (?!\{)/.exec(code);
+  if (match === null || resolved.kind !== "Fn" || getFnPack(resolved, plains)) return code;
+  const end = findClosing(code, match[1].length);
+  if (!/^\)*$/.test(code.slice(end + 1))) return code;
+  const item = match[2];
+  const earlier = `${parent}[${item}i]`;
+  const test = skipSameItems(code.slice(match[0].length, end), resolved.range, earlier, plains);
+  return `${match[1]}(${item}, ${item}i) => ${item} === ${earlier} || (${test})${code.slice(end)}`;
+};
+
 const unwrapIife = (expression: string): string | undefined => {
   if (!expression.startsWith("(() => {") || !expression.endsWith("})()")) return undefined;
   let depth = 0;
@@ -12010,12 +12022,17 @@ const compileSpec = (
   };
   /** Checks only the records that the parent state doesn't have, whose records all passed. */
   const getAddedCheck = (body: string, hasParent: string) => {
-    const read = /^\(*V(\d+)\.every\(/.exec(body);
+    const read = /^\(*[vV](\d+)\.every\(/.exec(body);
     if (read === null || getUnchanged(body) === undefined) return body;
     if (body.match(/\b[vV]\d+(?:_\d+)?\b/g)?.length !== 1) return body;
     const start = read[0].length;
     if (!/^\)*$/.test(body.slice(findClosing(body, start) + 1))) return body;
     const index = Number(read[1]);
+    if (!body.includes("V")) {
+      const type = program.variableTypes[index];
+      const check = skipSameItems(body, type, `parent[${index}]`, program.plains);
+      return check === body ? body : `(${hasParent} ? ${check} : ${body})`;
+    }
     const pool = `RP[${widePools[index]}]`;
     const records = `(${hasParent} ? ${pool}.subtract(v${index}, parent[${index}]) : ${pool}.expand(v${index}))`;
     return body.replace(`V${index}.`, `${records}.`);
