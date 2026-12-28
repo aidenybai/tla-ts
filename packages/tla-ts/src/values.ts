@@ -1006,7 +1006,6 @@ const compareFunctions = (
     } else if (!isSameRecordShape && hasCompoundKeys(leftDomain)) {
       for (let index = 0; index < leftDomain.length; index++) {
         const key = leftDomain[index];
-        if (attempt === "locating") stopAtLazySet(key);
         if (
           typeof key !== "object" ||
           ((key.kind === "Function" || key.kind === "Set") &&
@@ -1024,11 +1023,11 @@ const compareFunctions = (
     const leftValue = leftRange[index];
     const rightValue = rightRange[index];
     if (leftValue === rightValue) {
-      if (typeof leftValue !== "object" || leftValue.kind === "ModelValue") continue;
-      if (attempt === "locating") stopAtLazySet(leftValue);
       if (
-        (leftValue.kind === "Function" || leftValue.kind === "Set") &&
-        (leftValue.flags & VALUE_SELF_COMPARED) !== 0
+        typeof leftValue !== "object" ||
+        leftValue.kind === "ModelValue" ||
+        ((leftValue.kind === "Function" || leftValue.kind === "Set") &&
+          (leftValue.flags & VALUE_SELF_COMPARED) !== 0)
       ) {
         continue;
       }
@@ -1754,7 +1753,7 @@ const isOverriddenComparison = (left: Value, right: Value) =>
   );
 
 // TLC formats a message as it throws, which can run a spec's Print, so a first attempt that may be retried defers it.
-let attempt: "none" | "deferring" | "locating" | "stopping" = "none";
+let attempt: "none" | "deferring" | "stopping" = "none";
 // V8 frees an array's backing store when its length drops to 0, so the log keeps its own count and clears slots in place.
 const attemptSortedSets: Array<SetValue | undefined> = [];
 let attemptSortedCount = 0;
@@ -1905,12 +1904,7 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
     case "LazyFunction":
       return compareWithItself(toFiniteFunction(value), isEquality);
     case "Function": {
-      if ((value.flags & VALUE_SELF_COMPARED) !== 0 || isHashed(value)) {
-        if (attempt === "locating" && (value.flags & VALUE_SCALAR_RANGE) === 0) {
-          stopAtLazySet(value);
-        }
-        return true;
-      }
+      if ((value.flags & VALUE_SELF_COMPARED) !== 0 || isHashed(value)) return true;
       if (value.functionClass === "record") value.flags |= VALUE_NORMALIZED;
       if (value.writtenKeys !== undefined) {
         if (literalSort === "building") {
@@ -1934,10 +1928,7 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       return isInnerSettled;
     }
     case "Set": {
-      if ((value.flags & VALUE_SELF_COMPARED) !== 0 || isHashed(value)) {
-        if (attempt === "locating") stopAtLazySet(value);
-        return true;
-      }
+      if ((value.flags & VALUE_SELF_COMPARED) !== 0 || isHashed(value)) return true;
       if ((value.flags & VALUE_NORMALIZED) === 0 && literalSort === "building") {
         throw new TlaEvaluationError("The set literal holds an unsorted set");
       }
@@ -1954,7 +1945,6 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
       return isInnerSettled;
     }
   }
-  if (attempt === "locating") stopAtLazySet(value);
   const sets = setTrace.sets;
   sets?.push(value);
   const isSettled = compareLazySetWithItself(value, isEquality);
@@ -2078,9 +2068,6 @@ export const compareValues = (left: Value, right: Value): number => {
     if (literalSort === "building") {
       stopSortOfLazySet(left);
       stopSortOfLazySet(right);
-    }
-    if (attempt === "locating" && (isComparedByComponent(left) || isComparedByComponent(right))) {
-      throw new TlaEvaluationError("The key holds a set that TLC compares by component");
     }
     if (isPowerSet(left) && isPowerSet(right)) {
       const difference = comparePowerSets(left, right);
@@ -3331,42 +3318,56 @@ const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean)
   );
 };
 
-// TLC's SetOfFcnsValue, SetOfRcdsValue, SetOfTuplesValue and SubsetValue test equality by component, which can fail on two sets that compareTo tells apart by size.
-const isComparedByComponent = (value: ObjectValue) =>
-  isCartesianProduct(value) || isPowerSet(value);
-
-const holdsLazySet = (value: Value): boolean => {
-  if (typeof value !== "object") return false;
-  if (value.kind === "LazyFunction") {
-    return value.enumerated === undefined || holdsLazySet(value.enumerated);
+const hasComponentSetWithin = (set: Value): boolean => {
+  if (typeof set !== "object") return false;
+  switch (set.kind) {
+    case "Set":
+      return hasCompoundKeys(set.elements) && set.elements.some(holdsComponentSet);
+    case "MixedSet":
+      return set.elements.some(holdsComponentSet);
+    case "Subset":
+    case "KSubset":
+    case "FilteredSet":
+      return hasComponentSetWithin(set.base);
+    case "FunctionSet":
+      return hasComponentSetWithin(set.domain) || hasComponentSetWithin(set.range);
+    case "RecordSet":
+      return set.sets.some(hasComponentSetWithin);
+    case "ProductSet":
+      return set.factors.some(hasComponentSetWithin);
+    case "SetOperation":
+      return hasComponentSetWithin(set.left) || hasComponentSetWithin(set.right);
+    case "Union":
+      return !isEnumeratedSet(set.base) || set.base.elements.some(hasComponentSetWithin);
+    default:
+      return false;
   }
-  if (value.kind === "Function") {
-    const isTuple = value.functionClass === "tuple";
-    if ((value.flags & (VALUE_TEXT_UNITS | VALUE_SCALAR_RANGE)) === 0) {
-      const range = value.range;
-      let isScalar = true;
-      for (let index = 0; index < range.length; index++) {
-        const item = range[index];
-        if (typeof item !== "object") continue;
-        if (holdsLazySet(item)) return true;
-        isScalar = false;
-      }
-      if (isTuple && isScalar) value.flags |= VALUE_SCALAR_RANGE;
-    }
-    return (
-      !isTuple &&
-      value.functionClass !== "record" &&
-      hasCompoundKeys(value.domain) &&
-      value.domain.some(holdsLazySet)
-    );
-  }
-  return value.kind === "Set"
-    ? hasCompoundKeys(value.elements) && value.elements.some(holdsLazySet)
-    : isLazySet(value);
 };
 
-const stopAtLazySet = (value: Value) => {
-  if (holdsLazySet(value)) throw new TlaEvaluationError("The key holds a lazy set");
+// TLC's SetOfFcnsValue, SetOfRcdsValue, SetOfTuplesValue and SubsetValue test equality by component, which can fail on two sets that compareTo tells apart by size.
+const holdsComponentSet = (value: Value): boolean => {
+  if (typeof value !== "object") return false;
+  if (!isFunctionValue(value)) {
+    return isCartesianProduct(value) || isPowerSet(value) || hasComponentSetWithin(value);
+  }
+  const functionValue = toFiniteFunction(value);
+  const isTuple = functionValue.functionClass === "tuple";
+  if ((functionValue.flags & (VALUE_TEXT_UNITS | VALUE_SCALAR_RANGE)) === 0) {
+    const range = functionValue.range;
+    let isScalar = true;
+    for (let index = 0; index < range.length; index++) {
+      if (typeof range[index] !== "object") continue;
+      if (holdsComponentSet(range[index])) return true;
+      isScalar = false;
+    }
+    if (isTuple && isScalar) functionValue.flags |= VALUE_SCALAR_RANGE;
+  }
+  return (
+    !isTuple &&
+    functionValue.functionClass !== "record" &&
+    hasCompoundKeys(functionValue.domain) &&
+    functionValue.domain.some(holdsComponentSet)
+  );
 };
 
 const compareOrEqualLikeTlc = (left: Value, right: Value, isEquality: boolean): number => {
@@ -4344,19 +4345,18 @@ const combineFunctionsLikeTlc = (left: FunctionValue, right: FunctionValue) => {
   return createWrittenFunction(pairs);
 };
 
+const attemptCombine = (left: FunctionValue, right: FunctionValue) => {
+  const shorter = left.domain.length < right.domain.length ? left : right;
+  if (shorter.domain.some(holdsComponentSet)) stopFirstAttempt();
+  return combineSortedFunctions(left, right);
+};
+
 export const combineFunctions = (left: FunctionValue, right: FunctionValue): FunctionValue => {
   if (left.domain.length + right.domain.length > getMaximumSetSize()) {
     return combineFunctionsLikeTlc(left, right);
   }
-  const isCompound = hasCompoundKeys(left.domain) && hasCompoundKeys(right.domain);
-  if (
-    isCompound &&
-    (left.domain.length < right.domain.length ? left : right).domain.some(holdsLazySet)
-  ) {
-    return combineFunctionsLikeTlc(left, right);
-  }
-  return isCompound
-    ? computeLikeTlcOnFailure(combineSortedFunctions, combineFunctionsLikeTlc, left, right)
+  return hasCompoundKeys(left.domain) && hasCompoundKeys(right.domain)
+    ? computeLikeTlcOnFailure(attemptCombine, combineFunctionsLikeTlc, left, right)
     : combineSortedFunctions(left, right);
 };
 
@@ -8230,11 +8230,10 @@ export const computeOnFailure = <Left, Right, Result>(
   onFailure: (left: Left, right: Right) => Result,
   left: Left,
   right: Right,
-  kind: "deferring" | "locating" = "deferring",
 ): Result => {
   const mark = markTrace();
   const outerAttempt = attempt;
-  attempt = kind;
+  attempt = "deferring";
   try {
     const result = compute(left, right);
     attempt = outerAttempt;
@@ -8922,6 +8921,9 @@ const LINEAR_SEARCH_LIMIT = 32;
 const findDomainIndex = (functionValue: FunctionValue, argument: Value) =>
   findSortedIndex(functionValue.domain, argument);
 
+const findPlainKeyIndex = (functionValue: FunctionValue, argument: Value) =>
+  holdsComponentSet(argument) ? undefined : findDomainIndex(functionValue, argument);
+
 const isBinarySearched = (functionValue: FunctionValue) =>
   !isVersion174 &&
   functionValue.domain.length >= LINEAR_SEARCH_LIMIT &&
@@ -8973,17 +8975,14 @@ export const findKeyIndexLikeTlc = (
     return findKeyLikeTlc(functionValue, argument);
   }
   const identical = findIdenticalKey(domain, argument);
-  if (
-    typeof argument === "object" &&
-    (isComparedByComponent(argument) || (identical > 0 && holdsLazySet(argument)))
-  ) {
-    return computeLikeTlcOnFailure(attemptSelect, findKeyLikeTlc, functionValue, argument);
-  }
-  if (identical !== -1) {
+  if (identical !== -1 && !holdsComponentSet(argument)) {
     if (typeof argument === "object") compareWithItself(argument, true);
     return identical;
   }
-  return computeOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument, "locating");
+  return (
+    computeOnFailure(findPlainKeyIndex, findKeyLikeTlc, functionValue, argument) ??
+    computeLikeTlcOnFailure(attemptSelect, findKeyLikeTlc, functionValue, argument)
+  );
 };
 
 const attemptSelect = (functionValue: FunctionValue, argument: Value) => {
@@ -9045,11 +9044,10 @@ export const findDomainPosition = (functionValue: FunctionValue, key: Value) => 
   }
   return typeof key === "object" && key.kind === "Function" && !(domain instanceof IntervalElements)
     ? computeOnFailure<FunctionValue, Value, number | undefined>(
-        findDomainIndex,
+        findPlainKeyIndex,
         () => undefined,
         functionValue,
         key,
-        "locating",
       )
     : undefined;
 };
