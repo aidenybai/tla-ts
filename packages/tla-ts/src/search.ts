@@ -1287,6 +1287,7 @@ export interface Search {
   getViewState: (state: Value[], viewEnvironment?: Environment) => Value[];
   toFingerprintState: (viewState: Value[]) => Value[];
   fingerprintView: (state: Value[]) => void;
+  formatValues: (state: (Value | undefined)[]) => void;
   getViewFingerprint: (viewState: Value[]) => bigint;
   toTlcFingerprint: (fingerprintState: Value[]) => bigint;
   getStoredFingerprints: (states: Value[][], fingerprintStates: Value[][]) => BigInt64Array;
@@ -2382,6 +2383,12 @@ export const createSearch = (
     },
     getFingerprintState: (state) => toFingerprintState(getViewState(state)),
     getViewState,
+    formatValues: (state) => {
+      for (const index of getTlcOrder()) {
+        const value = state[index];
+        if (value !== undefined) formatValue(value);
+      }
+    },
     fingerprintView: (state) => {
       for (const item of getViewState(state)) markFingerprinted(item);
     },
