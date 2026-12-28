@@ -115,6 +115,7 @@ export const getTruth = (value: JsValue): JsValue => {
   if (value instanceof Quotient) return negate(createEquality(value.dividend, ZERO));
   if (!(value instanceof Symbolic)) return Boolean(value);
   if (value.type === "boolean") return value;
+  if (value.type === "opaque") return createUnknownTest("is true", value, undefined);
   return negate(createEquality(value.value, value.type === "number" ? ZERO : simple('""')));
 };
 
@@ -146,6 +147,12 @@ export const getEquality = (left: JsValue, right: JsValue, node: ts.Node): JsVal
 const toNumber = (value: JsValue, node: ts.Node): JsValue => {
   if (!(value instanceof Symbolic) || value.type === "number") {
     return isPrimitive(value) && typeof value !== "number" ? Number(value) : value;
+  }
+  if (value.type === "opaque") {
+    throw new TlaTypeScriptError(
+      `tla-ts can't prove arithmetic on ${value.value.text.slice(1)}, whose type says nothing about it`,
+      node,
+    );
   }
   if (value.type === "string") {
     throw new TlaTypeScriptError("tla-ts can't prove a string's conversion to a number", node);

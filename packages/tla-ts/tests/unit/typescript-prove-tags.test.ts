@@ -5,36 +5,33 @@ const DIST = join(import.meta.dirname, "../../dist/index.js");
 
 const tlaTs: typeof import("../../src") = await import(DIST);
 
-const ACCOUNT = `let earned = 0;
+const ACCOUNT = `import { TLA } from "tla";
+let earned = 0;
 let held = 0;
 export const earn = (size: number) => {
   if (size <= 0) return;
   earned += size;
   held += size;
 };
-/** @constraint */
-export const isSmall = () => earned < 5;
-/** @actionConstraint */
-export const isShortStep = (before: { earned: number }) => earned - before.earned < 3;
-/** @view */
-export const isAnyHeld = () => held > 0;
+export const isSmall = TLA.constraint(() => earned < 5);
+export const isShortStep = TLA.constraint((before: { earned: number }) => earned - before.earned < 3);
+export const isAnyHeld = TLA.view(() => held > 0);
 export const isHeldKept = () => held === earned && held >= 0;
 `;
 
-const THROUGH_PACKAGES = `const Account = class { earned = 0; held = 0; };
+const THROUGH_PACKAGES = `import { TLA } from "tla";
+const Account = class { earned = 0; held = 0; };
 const account = new Account();
 export const earn = (size: number) => {
   if (size <= 0) return;
   account.earned += size;
   account.held += size;
 };
-/** @constraint */
-export const isSmall = () => account.earned < 5;
-/** @view */
-export const view = () => {
+export const isSmall = TLA.constraint(() => account.earned < 5);
+export const view = TLA.view(() => {
   if (account.held > 3) throw new Error("too much to show");
   return { held: account.held };
-};
+});
 export const isHeldKept = () => account.held === account.earned && account.held >= 0;
 `;
 

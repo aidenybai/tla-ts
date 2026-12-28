@@ -46,7 +46,13 @@ import { getHostSystem, type LearnedLibrary, type ProgramSystem } from "../syste
 import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
-import { CLOCK_BUILTINS, CLOCK_LOOKUPS } from "./clock";
+import {
+  CLOCK_BUILTINS,
+  CLOCK_LOOKUPS,
+  hasUntakenTime,
+  NANOSECOND_CONFIG,
+  NANOSECOND_DEFINITIONS,
+} from "./clock";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare-fast";
 import { type HostRealm, isBuiltinModule, isReferenceNode } from "./realm";
@@ -242,7 +248,7 @@ interface JsTlaSteps {
   assumptions?: readonly string[];
   typeChecks?: ProgramTypeChecks;
   domTables?: DomTables;
-  /** Content fingerprint of any @refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
+  /** Content fingerprint of any TLA.refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
   refinementKey?: string;
   /** Resolves tla-ts:io, whose requests a service's model completes. */
   isService?: boolean;
@@ -5723,7 +5729,7 @@ export const rejectModuleEntry = (
     const isFile = system.fileExists(fileName);
     const path = isFile ? system.realpath(system.resolvePath(fileName)) : fileName;
     const text = compiledText ?? getCompiledText(path, source.toWellFormed(), system);
-    if (system.isHost) getRunProgram(fileName);
+    if (system.isHost) getRunProgram(fileName, {}, system);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
     const transpiled = transpileFile(path, text, kind, names, { parsedFiles: system.parsedFiles });
     if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code)) return;
@@ -7591,6 +7597,9 @@ export const compileToJsTla = (
     );
   }
   const isTicking = isNamingNextTick(files);
+  const isMeetingUntakenTime =
+    words.has("performance") &&
+    files.some((file) => hasUntakenTime(file.rawText ?? file.sourceFile.text));
   const isStreaming =
     system.readLibraries.has("stream") && files.some((file) => file.path === STREAM_MODULE);
   const isZlibLoaded = files.some((file) => file.path === ZLIB_MODULE);
@@ -8026,6 +8035,7 @@ export const compileToJsTla = (
     ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learnedCode)),
     ...(isRunningAgents ? getAgentDefinitions(program.agents, learnedCode) : []),
     ...(isClockCompared ? CLOCK_LOOKUPS : []),
+    ...(isMeetingUntakenTime ? NANOSECOND_DEFINITIONS : []),
     {
       name: "CallBuiltin",
       arity: 6,
@@ -8823,6 +8833,7 @@ export const compileToJsTla = (
       .filter((name) => view.module.definitions.some((definition) => definition.name === name))
       .map((name) => `CONSTANT ${name} <- Checked${name}`),
     ...(isTicking ? [TICK_CONFIG] : []),
+    ...(isMeetingUntakenTime ? [NANOSECOND_CONFIG] : []),
     ...(isCompressing ? [ZLIB_CONFIG] : []),
     ...(steps.includes(`\n${ORDER_VIEW} == `) ? [`VIEW ${ORDER_VIEW}`] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
