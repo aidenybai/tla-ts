@@ -2,6 +2,7 @@ import type ts from "@typescript/typescript6";
 import { getPresent } from "../../get-present";
 import type { Digits, Value } from "../proof-values";
 import { getArithmetic, getOffset, getRelation, MOST_DIGITS, negate } from "./arithmetic";
+import { getPowerOfTen } from "./limits";
 import {
   createDigits,
   createInteger,
@@ -52,7 +53,22 @@ export const createTextDigits = (knowledge: Knowledge) => {
   const getDigitCount = (integer: Value) =>
     integer.width ?? getKnownLength(knowledge.getLimits(integer));
 
-  const cutDigits = (digits: Digits): Value | undefined => {
+  const liftDigits = (digits: Digits): Digits => {
+    const quotient = digits.integer.quotient;
+    if (!quotient?.isPositive || getPowerOfTen(quotient.divisor) !== quotient.divisor)
+      return digits;
+    const length = getDigitCount(digits.integer);
+    const cut = String(quotient.divisor).length - 1;
+    return length !== undefined && getDigitCount(quotient.dividend) === length + cut
+      ? liftDigits({ ...digits, integer: quotient.dividend })
+      : digits;
+  };
+
+  const getDigits = (part: TextPart | undefined) =>
+    typeof part === "object" && part.digits ? liftDigits(part.digits) : undefined;
+
+  const cutDigits = (written: Digits): Value | undefined => {
+    const digits = liftDigits(written);
     const length = getDigitCount(digits.integer);
     if (length === undefined || digits.to > length) return undefined;
     if (length === MOST_DIGITS && digits.integer.width === undefined) {
@@ -117,15 +133,35 @@ export const createTextDigits = (knowledge: Knowledge) => {
       : UNLIKE;
   };
 
+  const padIntegers = (parts: Parts) => {
+    const padded: TextPart[] = [];
+    for (const part of parts) {
+      const length =
+        typeof part === "object" && part.width === undefined ? getDigitCount(part) : undefined;
+      if (typeof part !== "object" || length === undefined) {
+        padded.push(part);
+        continue;
+      }
+      const before = padded.at(-1);
+      const zeros = typeof before === "string" ? (/0+$/.exec(before)?.[0].length ?? 0) : 0;
+      if (typeof before === "string" && zeros > 0) {
+        padded.pop();
+        if (zeros < before.length) padded.push(before.slice(0, -zeros));
+      }
+      padded.push({ ...part, width: zeros + length });
+    }
+    return padded;
+  };
+
   const compare = (left: Parts, right: Parts) =>
     knowledge.compareParts(left, right) ??
     knowledge.compareParts(joinLetters(left, 1), joinLetters(right, 1)) ??
     comparePadded(left, right) ??
-    comparePadded(right, left);
+    comparePadded(right, left) ??
+    knowledge.compareParts(padIntegers(left), padIntegers(right));
 
   const joinZeros = (joined: Parts, next: string): Parts => {
-    const last = joined.at(-1);
-    const digits = typeof last === "object" ? last.digits : undefined;
+    const digits = getDigits(joined.at(-1));
     if (digits === undefined || next[0] !== "0") return [...joined, next];
     const integer = digits.integer;
     const zeros = /^0+/.exec(next)?.[0].length ?? 0;
@@ -162,8 +198,8 @@ export const createTextDigits = (knowledge: Knowledge) => {
     const part = padding?.padded ?? next;
     const previous = before.at(-1);
     if (typeof previous !== "object" || part.width === undefined) return [...joined, next];
-    const first = previous.digits;
-    const second = part.digits;
+    const first = getDigits(previous);
+    const second = getDigits(part);
     const merged =
       first &&
       second &&
