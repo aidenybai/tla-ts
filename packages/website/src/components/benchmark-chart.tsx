@@ -2,6 +2,7 @@ import { Fragment, useRef } from "react";
 import { cn } from "cn";
 import { benchmarks } from "virtual:site-data";
 import { useInView } from "@/hooks/use-in-view";
+import { formatRatio } from "@/lib/checkers";
 
 const RACE_MS = 3000;
 
@@ -24,7 +25,11 @@ export const BenchmarkChart = () => {
           <div className="flex flex-wrap justify-between gap-x-4 text-faint max-sm:col-span-2 max-sm:-mb-1.5 max-sm:not-first:mt-1.5 sm:contents">
             <span className="leading-5">{benchmark.name}</span>
             <span className="leading-5 sm:text-right">
-              {benchmark.tlaTsSeconds}&nbsp;s vs TLC’s {benchmark.tlcSeconds}&nbsp;s
+              {benchmark.tlaTsSeconds.toFixed(3)}&nbsp;s vs TLC’s{" "}
+              {benchmark.didTlcTimeOut
+                ? `> ${benchmark.tlcSeconds}`
+                : benchmark.tlcSeconds.toFixed(3)}
+              &nbsp;s
             </span>
           </div>
           <div className="relative my-1.5 h-2 bg-accent forced-colors:outline forced-colors:outline-[CanvasText]">
@@ -50,7 +55,8 @@ export const BenchmarkChart = () => {
               !isInView && "opacity-0",
             )}
           >
-            {benchmark.speedup}
+            {benchmark.didTlcTimeOut && "> "}
+            {formatRatio(benchmark.tlcSeconds / benchmark.tlaTsSeconds)}
           </span>
         </Fragment>
       ))}

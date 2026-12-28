@@ -17,6 +17,7 @@ const checkModel = async (name: string, source: string, isLowerable = true) => {
   const path = join(directory, `${name}.ts`);
   writeFileSync(path, source);
   const goals: unknown[] = [];
+  const prints: string[] = [];
   const calls = [0];
   const recordGoals = (learnKeys: CheckOptions["learnKeys"]): CheckOptions["learnKeys"] =>
     learnKeys &&
@@ -46,9 +47,9 @@ const checkModel = async (name: string, source: string, isLowerable = true) => {
     ...compiled,
     learnKeys: recordGoals(compiled.learnKeys),
     natives: countedNatives,
-    onPrint: () => {},
+    onPrint: (text) => prints.push(text),
   });
-  return { goals, firstCalls: calls[0], message: result.failure?.message, result };
+  return { goals, prints, firstCalls: calls[0], message: result.failure?.message, result };
 };
 
 describe("a model that stops at a Node library", () => {
@@ -66,6 +67,77 @@ export const isRight = () => text === "" || text === "{ value: 1 }";
       firstCalls: 1,
       result: { status: "success", distinctStates: 2 },
     });
+  });
+
+  it("reads node:http's tables only for a model that uses them", async () => {
+    const getSource = (use: string) => `import http from "node:http";
+let code = 200;
+export const fail = () => { code = 404; };
+export const isRight = () => ${use};
+`;
+    const used = await checkModel(
+      "table",
+      getSource('http.STATUS_CODES[code] !== "Missing"'),
+      false,
+    );
+    expect(used).toMatchObject({
+      goals: ["http"],
+      result: { status: "success", distinctStates: 2 },
+    });
+    const wrong = await checkModel(
+      "table",
+      getSource('http.STATUS_CODES[code] !== "Not Found"'),
+      false,
+    );
+    expect(wrong.result.violation?.name).toBe("isRight");
+    const unused = await checkModel("table", getSource("code > 0 && http !== undefined"), false);
+    expect(unused).toMatchObject({ goals: [], result: { status: "success", distinctStates: 2 } });
+  });
+
+  it("runs URLSearchParams only for a model that uses it", async () => {
+    const getSource = (method: string) => `const query = new URLSearchParams("page=1");
+let requests = 0;
+export const next = () => {
+  requests = (requests + 1) % 3;
+  query.${method}("page", String(requests + 1));
+};
+export const hasOnePage = () => query.getAll("page").length === 1;
+export const isRepeated = () => query.toString() === new URLSearchParams(query.toString()).toString();
+`;
+    const right = await checkModel("query", getSource("set"), false);
+    expect(right).toMatchObject({
+      goals: ["url"],
+      result: { status: "success", distinctStates: 3 },
+    });
+    const wrong = await checkModel("query", getSource("append"), false);
+    expect(wrong.result.violation?.name).toBe("hasOnePage");
+    const unused = await checkModel(
+      "query",
+      `let count = 0;
+export const next = () => { count = 1; };
+export const isPlain = () => !(Object(count) instanceof URLSearchParams);
+`,
+      false,
+    );
+    expect(unused).toMatchObject({ goals: [], result: { status: "success", distinctStates: 2 } });
+  });
+
+  it("runs URL for a model whose invariants read a changed URL", async () => {
+    const getSource = (method: string) => `const url = new URL("https://shop.example/list");
+export const next = () => {
+  url.searchParams.${method}("page", String((Number(url.searchParams.get("page")) + 1) % 3));
+};
+export const clear = () => { url.search = ""; };
+export const agrees = () => url.href === "https://shop.example/list" + (url.searchParams.size > 0 ? "?" + url.searchParams : "");
+export const hasOnePage = (): boolean => new URL(url).searchParams.getAll("page").length < 2;
+`;
+    const right = await checkModel("url", getSource("set"), false);
+    expect(right).toMatchObject({
+      goals: ["url"],
+      result: { status: "success", distinctStates: 4 },
+    });
+    const wrong = await checkModel("url", getSource("append"), false);
+    expect(wrong.result.violation?.name).toBe("hasOnePage");
   });
 
   it("runs the step once where an invariant stops in the state it leads to", async () => {
@@ -100,6 +172,23 @@ export const isRight = () => text !== "a";
       goals: ["crypto", "util"],
       result: { status: "success", distinctStates: 2 },
     });
+  });
+
+  it("prints each note once where an export stops before another's note", async () => {
+    const checked = await checkModel(
+      "notes",
+      `import { format } from "node:util";
+export const first = (value: 0 | 1) => { if (value === 1) throw new Error(format("%d", 1)); };
+export const second = (value: 0 | 1) => { if (value === 1) throw new Error("2"); };
+export const third = (value: 0 | 1) => { if (value === 1) throw new Error(format("%d", 3)); };
+`,
+    );
+    expect(checked.goals).toEqual(["util"]);
+    expect(checked.prints.toSorted()).toEqual([
+      '"first throws (not a violation): 1"',
+      '"second throws (not a violation): 2"',
+      '"third throws (not a violation): 3"',
+    ]);
   });
 
   it("compiles nothing for a program's own error with the words of a stop", async () => {

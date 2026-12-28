@@ -389,6 +389,7 @@ interface TypedCheck {
   liveness: Solution[] | undefined;
   actions: SpecAction[] | undefined;
   livenessCheck: "default" | "final" | "off";
+  isHandedOver: boolean;
   workers: number;
   /** Absent when generated code runs, as it does on Node.js. */
   engine: RuleEngine | undefined;
@@ -399,7 +400,7 @@ interface TypedCheck {
     graph: PeriodicGraph | undefined,
   ) => void;
   reportProgress:
-    | ((generated: number, distinct: number, queued: number, depth: number) => void)
+    | ((generated: number, distinct: number, queued: number, depth: number) => Lasso | undefined)
     | undefined;
 }
 
@@ -410,6 +411,7 @@ export interface TypedResult {
   depth: number;
   initialStates: { generated: number; distinct: number };
   outDegrees: number[];
+  graphStates: number;
   deadlock: TypedPath | undefined;
   violation: TypedViolation | undefined;
   lasso: TypedLasso | undefined;
@@ -821,16 +823,19 @@ const isRecursive = (record: RecType) => {
 const isMixedKeyed = (type: Type): type is MapType =>
   type.kind === "Map" && resolveType(type.keys.element).kind === "Mix";
 
-const rejectMixedKeys = (type: Type) => {
+const hasMixedKeys = (type: Type) => {
   const visited = new Set<Type>();
-  const visit = (inner: Type) => {
+  const isMixedInside = (inner: Type): boolean => {
     const resolved = resolveType(inner);
-    if (visited.has(resolved)) return;
+    if (visited.has(resolved)) return false;
     visited.add(resolved);
-    if (isMixedKeyed(resolved)) throw UNSUPPORTED;
-    for (const innerType of getInnerTypes(resolved)) visit(innerType);
+    return isMixedKeyed(resolved) || getInnerTypes(resolved).some(isMixedInside);
   };
-  visit(type);
+  return isMixedInside(type);
+};
+
+const rejectMixedKeys = (type: Type) => {
+  if (hasMixedKeys(type)) throw UNSUPPORTED;
 };
 
 const MAXIMUM_TYPE_DEPTH = 100;
@@ -1860,8 +1865,9 @@ const getPlainFunctions = (program: Program): PlainFunctionPlan[] => {
   const add = (type: Type, name: string, helper: string) =>
     functions.push({ name, helper, order: getPlainOrder(type, program.plains, orders) });
   for (const [type, name] of program.comparers.names) add(type, name, "compare");
-  for (const name of program.comparers.equalities.values()) {
-    functions.push({ name, helper: "same", order: undefined });
+  for (const [type, name] of program.comparers.equalities) {
+    if (hasMixedKeys(type)) add(type, name, "same");
+    else functions.push({ name, helper: "same", order: undefined });
   }
   for (const [helper, names] of program.comparers.helpers) {
     for (const [type, name] of names) {
@@ -3418,14 +3424,11 @@ interface Slot {
   position: number;
 }
 
+const KEY_CLASH_CODE = "if (H.isKeyClash(l[0], r[0])) H.deopt(); ";
+
 const getSameCode = (program: Program, type: Type, left: string, right: string) => {
   const resolved = closeType(type);
   if (isScalarType(resolved, program.plains)) return `(${left}) === (${right})`;
-  if (isMixedKeyed(resolved)) {
-    rejectMixedKeys(resolved.values);
-    return `H.sameMixedKeyed(${left}, ${right})`;
-  }
-  rejectMixedKeys(resolved);
   const element =
     resolved.kind === "Fn"
       ? resolved.range
@@ -3457,11 +3460,12 @@ const getEqualityCode = (program: Program, type: Type): string => {
       return `return ${getChain(type.elements.map((innerType, position) => ({ type: innerType, position })))};`;
     }
     if (type.kind === "Map") {
-      return `return ${getChain([
+      return `${isMixedKeyed(type) ? KEY_CLASH_CODE : ""}return ${getChain([
         { type: type.keys, position: 0 },
         { type: type.values, position: 1 },
       ])};`;
     }
+    rejectMixedKeys(type);
     if (type.kind !== "Rec") return "return H.same(l, r);";
     const offset = type.shapes.length === 1 ? 0 : 1;
     const chains = type.shapes.map((shape) =>
@@ -3585,12 +3589,10 @@ const getComparerCode = (program: Program, type: Type): string => {
     }
     // TLC orders functions by their domains, which it orders as sets, and then by their values.
     if (resolved.kind === "Map") {
-      return `${isMixedKeyed(resolved) ? "if (H.isKeyClash(l[0], r[0])) H.deopt(); " : ""}${getChain(
-        [
-          { type: resolved.keys, position: 0 },
-          { type: resolved.values, position: 1 },
-        ],
-      )}`;
+      return `${isMixedKeyed(resolved) ? KEY_CLASH_CODE : ""}${getChain([
+        { type: resolved.keys, position: 0 },
+        { type: resolved.values, position: 1 },
+      ])}`;
     }
     if (resolved.kind !== "Rec") return `return ${getCompareCode(program, resolved, "l", "r")};`;
     const offset = resolved.shapes.length === 1 ? 0 : 1;
@@ -8065,7 +8067,6 @@ const compileExcept = (
         getFnPack(resolved, program.plains) !== undefined
       )
         return undefined;
-      rejectMixedKeys(resolved);
       const update = updates[0];
       const element = resolved.kind === "Fn" ? resolved.range : resolved.element;
       const left = getName(program, "t");
@@ -13750,6 +13751,19 @@ const search = (
     liveFingerprints.data[liveFingerprints.size++] = stateFingerprinter.words[0];
   };
   let ahead: ReturnType<typeof createAhead> | undefined;
+  const pendingIndexes = new Map<bigint, number>();
+  const pendingFingerprints: number[] = [];
+  const getKeyHash = () => (BigInt(keyHash[1]) << 32n) | BigInt(keyHash[0] >>> 0);
+  const getPendingIndex = (state: Plain[]) => {
+    const hash = getKeyHash();
+    const known = pendingIndexes.get(hash);
+    if (known !== undefined) return known;
+    const pending = -2 - pendingFingerprints.length;
+    pendingIndexes.set(hash, pending);
+    fingerprintState(state);
+    pendingFingerprints.push(stateFingerprinter.words[0]);
+    return pending;
+  };
   const visit = (state: Plain[], parent?: Plain[], isUnchanged = false) => {
     if (!isInModel(compiled, state, parent)) return -1;
     if (isUnchanged) return expanding.index;
@@ -13757,6 +13771,10 @@ const search = (
     const found = findState(true);
     if (found !== -1) return found;
     if (check.liveness) addLiveFingerprint(state);
+    if (pendingIndexes.size > 0) {
+      const pending = pendingIndexes.get(getKeyHash());
+      if (pending !== undefined) live?.storeState(pending, statistics.distinct - 1);
+    }
     compiled.encode(state, keys);
     ahead?.addStart();
     return statistics.distinct - 1;
@@ -13890,12 +13908,15 @@ const search = (
             : undefined,
         isShared: true,
         isLevelRead: false,
-        isIndexExact: !isImaged && check.view === undefined,
-        isSame: isImaged ? isSame : () => true,
+        isIndexExact: isEncoded,
+        isSame: isEncoded ? () => true : isSame,
         setSource: () => {},
       },
       {
-        getFingerprint: (successor) => liveFingerprints.data[successor.index],
+        getFingerprint: (successor) =>
+          successor.index < 0
+            ? pendingFingerprints[-2 - successor.index]
+            : liveFingerprints.data[successor.index],
         getLevel: (index) => getDepth(index),
         readState: (index, state) => (typeof state === "number" ? readKeptState(index) : state),
         forEachActionSuccessors: (source, onSuccessors) => {
@@ -13906,8 +13927,8 @@ const search = (
           compiled.next(state, (successor) => {
             if (!isInModel(compiled, successor, state)) return;
             hashState(compiled, isEncoded, successor, keys, keyHash);
-            const innerIndex = findState(false);
-            if (innerIndex === -1) throw DEOPT;
+            const found = findState(false);
+            const innerIndex = found === -1 ? getPendingIndex(successor) : found;
             successors.push({ index: innerIndex, state: successor.slice() });
           });
           onSuccessors(successors);
@@ -13968,8 +13989,9 @@ const search = (
       branches: live.branches,
       getStateCounts: live.getStateCounts,
       findViolation: () => {
-        if (live.findViolation()) throw DEOPT;
-        return undefined;
+        const lasso = live.findViolation();
+        if (lasso && !check.isHandedOver) throw DEOPT;
+        return lasso;
       },
     },
   );
@@ -14111,6 +14133,7 @@ const search = (
     depth: statistics.depth,
     initialStates,
     outDegrees,
+    graphStates: live?.getStateCounts().reduce((sum, count) => sum + count, 0) ?? 0,
     ...paths,
     forEachFingerprintRun: (innerVisit) => {
       for (let page = reader.page; page < keys.pages.length; page++) {
@@ -14596,6 +14619,50 @@ const search = (
     ahead = createAhead(index + 1, active, mainExpander);
     return isMainExpanding && !live ? skipMerged(index) : finishAhead(ahead.mergeAll());
   };
+  const getLassoResult = (lasso: Lasso, queued: number) => {
+    if (isImaged) throw DEOPT;
+    const parents = new Int32Array(statistics.distinct);
+    let expanded = 0;
+    let child = initialStates.distinct;
+    for (let bit = 0; bit < finds.size; bit++) {
+      if (((finds.data[bit >> 5] >>> (bit & 31)) & 1) === 0) expanded++;
+      else parents[child++] = expanded;
+    }
+    const found = new Map<number, { index: number; parent: number; state: Plain[] }>();
+    for (const target of [...lasso.prefix, ...lasso.cycle]) {
+      if (found.has(target)) continue;
+      const indexes = [target];
+      let last = target;
+      while (last >= initialStates.distinct && !found.has(last)) {
+        last = parents[last];
+        indexes.push(last);
+      }
+      indexes.reverse();
+      const known = found.get(indexes[0]);
+      for (const [position, state] of getPath(indexes, known?.state).entries()) {
+        if (position === 0 && known) continue;
+        found.set(indexes[position], {
+          index: indexes[position],
+          parent: indexes[position - 1] ?? -1,
+          state,
+        });
+      }
+    }
+    return getResult(queued, {
+      deadlock: undefined,
+      violation: undefined,
+      lasso: {
+        ...lasso,
+        states: [...found.values()]
+          .toSorted((left, right) => left.index - right.index)
+          .map((entry) => ({
+            index: entry.index,
+            parent: entry.parent,
+            isState: (values: Value[]) => isPlainState(entry.state, values),
+          })),
+      },
+    });
+  };
   if (useFastSuccessor) {
     const isDeadlockChecked = check.isDeadlockChecked;
     const decodeState = compiled.decode;
@@ -14700,7 +14767,7 @@ const search = (
         if (error !== STOP) throw error;
       }
       statistics.generated += expansion.successors;
-      const isPeriodic = check.livenessCheck === "default";
+      const isPeriodic = check.livenessCheck === "default" && !check.isHandedOver;
       if (violations.length > 0) {
         if (
           live &&
@@ -14738,13 +14805,14 @@ const search = (
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
       if ((index & 63) === 63) {
-        check.reportProgress?.(
+        const lasso = check.reportProgress?.(
           statistics.generated,
           statistics.distinct,
           // TLC reports progress while its worker expands the next state, which has left the queue.
           Math.max(statistics.distinct - index - 2, 0),
           statistics.depth,
         );
+        if (lasso) return getLassoResult(lasso, statistics.distinct - index - 1);
         if (pool) index = expandInWorkers(index, pool);
       }
       if (index + 1 === mergeAt) index = skipMerged(index);
@@ -14754,46 +14822,5 @@ const search = (
   if (lasso === undefined) {
     return getResult(0, { deadlock: undefined, violation: undefined, lasso: undefined });
   }
-  if (isImaged) throw DEOPT;
-  const parents = new Int32Array(statistics.distinct);
-  let expanded = 0;
-  let child = initialStates.distinct;
-  for (let bit = 0; bit < finds.size; bit++) {
-    if (((finds.data[bit >> 5] >>> (bit & 31)) & 1) === 0) expanded++;
-    else parents[child++] = expanded;
-  }
-  const found = new Map<number, { index: number; parent: number; state: Plain[] }>();
-  for (const target of [...lasso.prefix, ...lasso.cycle]) {
-    if (found.has(target)) continue;
-    const indexes = [target];
-    let last = target;
-    while (last >= initialStates.distinct && !found.has(last)) {
-      last = parents[last];
-      indexes.push(last);
-    }
-    indexes.reverse();
-    const known = found.get(indexes[0]);
-    for (const [position, state] of getPath(indexes, known?.state).entries()) {
-      if (position === 0 && known) continue;
-      found.set(indexes[position], {
-        index: indexes[position],
-        parent: indexes[position - 1] ?? -1,
-        state,
-      });
-    }
-  }
-  return getResult(0, {
-    deadlock: undefined,
-    violation: undefined,
-    lasso: {
-      ...lasso,
-      states: [...found.values()]
-        .toSorted((left, right) => left.index - right.index)
-        .map((entry) => ({
-          index: entry.index,
-          parent: entry.parent,
-          isState: (values: Value[]) => isPlainState(entry.state, values),
-        })),
-    },
-  });
+  return getLassoResult(lasso, 0);
 };

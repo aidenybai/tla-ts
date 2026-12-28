@@ -1908,8 +1908,6 @@ export const HELPERS = {
   },
   same: isSame,
   isKeyClash,
-  sameMixedKeyed: (left: [number[], Plain[]], right: [number[], Plain[]]) =>
-    isKeyClash(left[0], right[0]) ? HELPERS.deopt() : isSame(left, right),
   sameScalars: (left: Plain[], right: Plain[]) => {
     if (left === right) return true;
     if (left.length !== right.length) return false;

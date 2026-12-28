@@ -101,6 +101,7 @@ import {
   type JavaProperties,
 } from "./shared";
 import { type CompiledSpec, markAcceptedCompiledSpec } from "../compile";
+import { getUnmetLaws } from "../contracts/lowered-tags";
 import type { CompiledInput } from "./typescript";
 import type { LimitedInstance } from "../typescript/spec/instances";
 import { isSecondThreadUsed } from "../second-thread";
@@ -452,6 +453,9 @@ const checkSpec = async (
           name: basename(compiled.path),
           frame: await import("../typescript/spec/export-lines"),
         };
+  const metLaws = new Set<string>();
+  const getUnmetLines = () =>
+    getUnmetLaws(compiled?.assuming ?? [], metLaws).map((law) => `Error: ${law.text}`);
   let skippedExports = 0;
   const getExportLinesOfRun = () =>
     counted?.frame.getExportLines(
@@ -634,6 +638,7 @@ const checkSpec = async (
           getWorkerProgram: workerPrograms?.encodeWorkerModules(input.preparedModules),
           learnKeys: learnInput && (async (keys) => getLearnedSpec(await learnInput(keys))),
           answerHost: input.answerHost,
+          orderView: input.orderView,
         };
       };
       if (compiled !== undefined) {
@@ -649,6 +654,7 @@ const checkSpec = async (
       const options: CheckOptions & CliSettings = {
         learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
         answerHost: compiled?.answerHost,
+        orderView: compiled?.orderView,
         workers: args.workers,
         shouldDeferWorkers: !args.hasWorkersOption || args.workers === 1,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
@@ -712,6 +718,7 @@ const checkSpec = async (
                 tables: compiled.exportTables,
                 mark: (index) => markCheckedExport(held, index),
               },
+        literalCalls: compiled?.literalCalls,
         onTaskLeft:
           compiled?.callNames === undefined
             ? undefined
@@ -720,6 +727,7 @@ const checkSpec = async (
                 compiled.isStateless === true,
                 console.log,
               ),
+        onLawMet: (name) => metLaws.add(name),
         onPrint:
           counted === undefined
             ? shown.printOutput
@@ -828,9 +836,11 @@ const checkSpec = async (
           }),
         );
         if (didLoweredStop) return dropLoweredRun();
+        const unmetLines = status === EXIT_STATUS.success ? getUnmetLines() : [];
+        for (const line of unmetLines) console.log(line);
         printFinished();
         writeTraceExplorationSpec(recordedTraceSpec);
-        return status;
+        return unmetLines.length > 0 ? EXIT_STATUS.specEvaluationFailure : status;
       }
       if (args.dfidDepth !== undefined) {
         const maxDepth = args.dfidDepth;
@@ -846,15 +856,19 @@ const checkSpec = async (
               if (outputPrinter === undefined) return;
               const exportLines = output.kind === "success" ? getExportLinesOfRun() : undefined;
               if (exportLines?.uncalled !== undefined) console.log(exportLines.uncalled);
-              else printDepthFirst(outputPrinter, output, timing.startTime);
+              else if (output.kind !== "success" || getUnmetLines().length === 0)
+                printDepthFirst(outputPrinter, output, timing.startTime);
               if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
             },
           }),
         );
         if (didLoweredStop) return dropLoweredRun();
+        const unmetLines = status === EXIT_STATUS.success ? getUnmetLines() : [];
+        for (const line of unmetLines) console.log(line);
         printFinished();
         writeTraceExplorationSpec(recordedTraceSpec);
-        return status === EXIT_STATUS.success && getExportLinesOfRun()?.uncalled !== undefined
+        return status === EXIT_STATUS.success &&
+          (getExportLinesOfRun()?.uncalled !== undefined || unmetLines.length > 0)
           ? EXIT_STATUS.specEvaluationFailure
           : status;
       }
@@ -895,6 +909,12 @@ const checkSpec = async (
       const exportLines = result.status === "success" ? getExportLinesOfRun() : undefined;
       if (exportLines?.uncalled !== undefined) {
         console.log(exportLines.uncalled);
+        printFinished();
+        return EXIT_STATUS.specEvaluationFailure;
+      }
+      const unmetLines = result.status === "success" ? getUnmetLines() : [];
+      if (unmetLines.length > 0) {
+        for (const line of unmetLines) console.log(line);
         printFinished();
         return EXIT_STATUS.specEvaluationFailure;
       }
@@ -1118,7 +1138,7 @@ export const checkSpecs = async (
           }
           if (path.endsWith(".tla.ts")) {
             const contracts = await import("./contracts");
-            if (contracts.isLanguageFile(path)) {
+            if (contracts.isSpecificationFile(path)) {
               if (held !== undefined) releaseHeldOutput(held);
               const program = contracts.readLanguageFile(path);
               if ((await import("../contracts/program")).isContractProgram(program)) {

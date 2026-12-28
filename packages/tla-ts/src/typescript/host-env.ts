@@ -59,6 +59,13 @@ const getProcessKeys = (keys: string[]) => {
   return getMainNames("mainProcessKeys") ?? keys;
 };
 
+export const getProcessExports = (isCommonJsEntry: boolean) => {
+  const node = getNodeProcess();
+  return getProcessKeys(node.keys).filter((key) =>
+    key === "mainModule" ? isCommonJsEntry : !node.hiddenKeys.includes(key),
+  );
+};
+
 export const getLiveHostProcess = (): HostProcess => {
   const node = getNodeProcess();
   return {

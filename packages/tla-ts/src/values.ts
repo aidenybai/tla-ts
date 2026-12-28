@@ -1871,6 +1871,9 @@ const createComparisonError = (left: Value, right: Value) =>
 const describeOverriddenSets = (left: Value, right: Value) =>
   `Attempted to compare ${prettyPrint(formatValue(left))} with the value\n${prettyPrint(formatValue(right))}`;
 
+const createOverriddenComparisonError = (left: Value, right: Value) =>
+  new TlaModuleError(getAttemptMessage(describeOverriddenSets, left, right));
+
 const compareOverriddenSets = (
   left: Value,
   right: Value,
@@ -1887,16 +1890,10 @@ const compareOverriddenSets = (
   if ((leftName === "Nat" && rightName === "Int") || (leftName === "Int" && rightName === "Nat")) {
     return leftName === "Nat" ? -1 : 1;
   }
-  throw new TlaModuleError(getAttemptMessage(describeOverriddenSets, left, right));
+  throw createOverriddenComparisonError(left, right);
 };
 
 export const ANY_SET: InfiniteSetValue = { kind: "InfiniteSet", name: "Any" };
-
-const describeAnyComparison = (other: Value) =>
-  `Attempted to compare ANY with the value\n${prettyPrint(formatValue(other))}`;
-
-const createAnyComparisonError = (other: Value) =>
-  new TlaModuleError(getAttemptMessage(describeAnyComparison, other));
 
 const isHashed = (value: SetValue | FunctionValue) =>
   value.fingerprint !== 0 || (value.hash !== 0 && value.hash !== UNFINGERPRINTABLE_HASH);
@@ -1914,7 +1911,7 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
     case "SequenceSet":
       return compareWithItself(value.base, false);
     case "InfiniteSet":
-      if (value === ANY_SET) throw createAnyComparisonError(value);
+      if (value === ANY_SET) throw createOverriddenComparisonError(value, value);
       return true;
     case "LazyFunction":
       return compareWithItself(toFiniteFunction(value), isEquality);
@@ -2077,8 +2074,6 @@ export const compareValues = (left: Value, right: Value): number => {
       checkModelValueTypes(left, right, false);
       return leftKind === "ModelValue" ? -1 : 1;
     }
-    if (left === ANY_SET || right === ANY_SET)
-      throw createAnyComparisonError(left === ANY_SET ? right : left);
     if (leftKind === "SequenceSet" && rightKind === "SequenceSet") {
       return compareReceiver(left.base, right.base);
     }
@@ -10119,10 +10114,13 @@ export const getFingerprintError = (value: Value) => {
 export const getFingerprintFailure = <Input>(
   fingerprint: (input: Input) => unknown,
   input: Input,
+  callStack: TracedCallStack,
 ) => {
   const outerSets = setTrace.sets;
+  const outerCallStack = setTrace.callStack;
   const receivers: Value[] = [];
   setTrace.sets = receivers;
+  setTrace.callStack = callStack;
   try {
     fingerprint(input);
     return undefined;
@@ -10131,6 +10129,7 @@ export const getFingerprintFailure = <Input>(
     return { error, receivers };
   } finally {
     setTrace.sets = outerSets;
+    setTrace.callStack = outerCallStack;
   }
 };
 

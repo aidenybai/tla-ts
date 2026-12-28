@@ -722,12 +722,63 @@ export const MISSING: Plain[] = [];
 
 export const SAME = new PlainFunction("boolean", (left, right) => isSame(left, right));
 
+const areFieldsSame = (fields: PlainOrderField[], left: Plain[], right: Plain[]) => {
+  const ordered = fields.toSorted((first, second) => first.position - second.position);
+  for (const field of ordered) {
+    if (!isSameKeyed(field.order, left[field.position], right[field.position])) return false;
+  }
+  return true;
+};
+
+/** Compares as the generated code does, which stops at two functions that TLC can't compare. */
+const isSameKeyed = (order: PlainOrder, left: Plain, right: Plain): boolean => {
+  if (left === right) return true;
+  if (!Array.isArray(left) || !Array.isArray(right)) return false;
+  switch (order.kind) {
+    case "link":
+      return order.order === undefined
+        ? isSame(left, right)
+        : isSameKeyed(order.order, left, right);
+    case "list":
+      if (left.length !== right.length) return false;
+      for (let index = 0; index < left.length; index++) {
+        if (!isSameKeyed(order.item, left[index], right[index])) return false;
+      }
+      return true;
+    case "tuple":
+      if (order.isNullable) return isSame(left, right);
+      for (let index = 0; index < order.items.length; index++) {
+        if (!isSameKeyed(order.items[index], left[index], right[index])) return false;
+      }
+      return true;
+    case "map":
+      if (order.isMixedKeyed && HELPERS.isKeyClash(getWords(left[0]), getWords(right[0]))) {
+        throw DEOPT;
+      }
+      return (
+        isSameKeyed(order.keys, left[0], right[0]) && isSameKeyed(order.values, left[1], right[1])
+      );
+    case "fields":
+      return areFieldsSame(order.fields, left, right);
+    case "tagged":
+      return left[0] === right[0] && areFieldsSame(order.shapes[Number(left[0])], left, right);
+  }
+  return isSame(left, right);
+};
+
 export const createPlainFunctions = (ranks: Int32Array, plans: PlainFunctionPlan[]) => {
   const functions: Record<string, PlainFunction> = {};
   const created = new Map<PlainOrder, ReturnType<typeof createSetFunctions>>();
   for (const plan of plans) {
     if (plan.order === undefined) {
       functions[plan.name] = SAME;
+      continue;
+    }
+    if (plan.helper === "same") {
+      const order = plan.order;
+      functions[plan.name] = new PlainFunction("boolean", (left, right) =>
+        isSameKeyed(order, left, right),
+      );
       continue;
     }
     const known = created.get(plan.order) ?? createSetFunctions(ranks, plan.order);
@@ -815,14 +866,6 @@ export const ARRAY_FUNCTIONS = new Map<string, PlainFunction>([
     new PlainFunction("boolean", (left, right) =>
       HELPERS.sameScalars(getItems(left), getItems(right)),
     ),
-  ],
-  [
-    "sameMixedKeyed",
-    new PlainFunction("boolean", (left, right) => {
-      if (HELPERS.isKeyClash(getWords(getItems(left)[0]), getWords(getItems(right)[0])))
-        throw DEOPT;
-      return isSame(left, right);
-    }),
   ],
   ["bits", new PlainFunction("words", (mask) => HELPERS.bits(Number(mask)))],
   [

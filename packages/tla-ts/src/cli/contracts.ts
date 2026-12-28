@@ -1,42 +1,21 @@
-import ts from "@typescript/typescript6";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeSpecModules } from "../contracts/module-writer";
 import { TlaTypeScriptError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
-import {
-  LANGUAGE_MODULES,
-  readContractModule,
-  readSpecProgram,
-  type SpecProgram,
-} from "../contracts/program";
+import { readContractModule, readSpecProgram, type SpecProgram } from "../contracts/program";
+import { hasLanguageImport, isRunnableLanguageFile } from "../contracts/desugar";
 import { fileSystem } from "../file-system";
 
 const LANGUAGE_PATH = fileURLToPath(new URL("../src/contracts/language.ts", import.meta.url));
 
-const isLanguageImport = (statement: ts.Statement) => {
-  if (
-    !ts.isImportDeclaration(statement) ||
-    !ts.isStringLiteral(statement.moduleSpecifier) ||
-    !LANGUAGE_MODULES.includes(statement.moduleSpecifier.text)
-  ) {
-    return false;
-  }
-  const bindings = statement.importClause?.namedBindings;
-  return (
-    bindings !== undefined &&
-    ts.isNamedImports(bindings) &&
-    bindings.elements.some((element) => (element.propertyName ?? element.name).text === "TLA")
-  );
+/** Whether a file states formulas over a state, which tla-ts translates to TLA+, rather than contracts in TypeScript that runs. */
+export const isSpecificationFile = (path: string) => {
+  if (!path.endsWith(".tla.ts") || !fileSystem.existsSync(path)) return false;
+  const source = fileSystem.readFileSync(path, "utf8");
+  return hasLanguageImport(source, path) && !isRunnableLanguageFile(source, path);
 };
-
-export const isLanguageFile = (path: string) =>
-  path.endsWith(".tla.ts") &&
-  fileSystem.existsSync(path) &&
-  ts
-    .createSourceFile(path, fileSystem.readFileSync(path, "utf8"), ts.ScriptTarget.ESNext)
-    .statements.some(isLanguageImport);
 
 export const readLanguageFile = (path: string) =>
   readSpecProgram(fileSystem.realpathSync(path), LANGUAGE_PATH);

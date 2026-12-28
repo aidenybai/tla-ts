@@ -1570,8 +1570,9 @@ export const createLiveGraph = <State>(
       actionBatches.push(results);
       for (let position = 0; position < nextStates.length; position++) {
         const successor = nextStates[position];
-        const successorRow = isIndexExact ? getStateRows(successor.index + 1) : createRows(1);
-        const successorOffset = isIndexExact ? successor.index * stateAtoms.size : 0;
+        const hasRow = isIndexExact && successor.index >= 0;
+        const successorRow = hasRow ? getStateRows(successor.index + 1) : createRows(1);
+        const successorOffset = hasRow ? successor.index * stateAtoms.size : 0;
         checkAction(
           behavior,
           source,

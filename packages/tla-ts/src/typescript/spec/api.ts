@@ -1,8 +1,10 @@
 import ts from "@typescript/typescript6";
 import { markAcceptedCompiledSpec, type CompiledSpec, type CompileOptions } from "../../compile";
+import { desugar } from "../../contracts/desugar";
 import { isEsModule } from "../context";
 import { getProgramLibrary, type Library } from "../program";
 import { getSlashPath } from "../../paths";
+import { createLanguageSystem } from "../../contracts/language-system";
 import { getProgramSystem, type ProgramSystem } from "../system";
 import { getClockRuns } from "./clock";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
@@ -49,6 +51,7 @@ interface JsTlaCompiled extends CompiledSpec {
   exportCounts: ExportCounts | undefined;
   exportTables: ReadonlyMap<string, number> | undefined;
   notes: readonly string[];
+  assuming: readonly string[];
 }
 
 interface ProgramSources {
@@ -60,14 +63,16 @@ interface ProgramSources {
 }
 
 export const compileJsTla = (
-  options: CompileOptions,
+  written: CompileOptions,
   runtime: JsTlaRuntime,
   sources: ProgramSources = {},
   heldExports?: ReadonlyMap<number, string>,
 ): JsTlaCompiled => {
-  const fileName = getSlashPath(options.fileName ?? "spec.ts");
+  const fileName = getSlashPath(written.fileName ?? "spec.ts");
+  const options = { ...written, source: desugar(written.source, fileName, "check") };
   const library = sources.library ?? getProgramLibrary(options);
-  const system = sources.system ?? getProgramSystem(options, fileName);
+  const system =
+    sources.system ?? createLanguageSystem(getProgramSystem(options, fileName), "check");
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);
   const model =
     getScriptEntry(sourceFile) ??
@@ -78,6 +83,7 @@ export const compileJsTla = (
       isLowerable: sources.isLowerable,
       isLoopNative: sources.isLoopNative,
       isEnvironmentLearned: sources.isEnvironmentLearned,
+      isClassKept: true,
     });
   const isScriptFile = model.isScript;
   const spec = isScriptFile
@@ -98,7 +104,7 @@ export const compileJsTla = (
       compiled.preparedModules,
       compiled.source,
       config,
-      options,
+      written,
       compiled.loadModule,
       (stopMessage) =>
         !model.isScript && model.isLowered && isLoweredStop(stopMessage)
@@ -114,6 +120,7 @@ export const compileJsTla = (
       preparedModules: compiled.preparedModules,
       learnKeys: (keys) => getCompiled(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
+      orderView: compiled.orderView,
     };
   };
   return {
@@ -122,6 +129,7 @@ export const compileJsTla = (
     exportCounts: model.exportCounts,
     exportTables: isScriptFile ? undefined : model.exportTables,
     notes: model.notes,
+    assuming: model.assuming,
     regions: spec.regions.flatMap((region) => {
       const declaration = sourceFile.statements.find((statement) =>
         ts.isVariableStatement(statement)

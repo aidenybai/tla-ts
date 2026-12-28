@@ -640,6 +640,23 @@ export class TlaTakenNameError extends TlaTypeScriptError {
   }
 }
 
+export class TlaExportedLawError extends TlaTypeScriptError {
+  constructor(name: string, node: ts.Node) {
+    super(`tla-ts can't translate the law ${name}`, node);
+    this.name = "TlaTypeScriptError";
+  }
+}
+
+export class TlaUnsettledCheckError extends TlaTypeScriptError {
+  constructor(name: string, node: ts.Node) {
+    super(
+      `tla-ts can't tell whether ${name} is an invariant: it may return false, and its return type may be a boolean but needn't be. Give it the return type boolean to prove that it holds, or another type to leave it out of the proof`,
+      node,
+    );
+    this.name = "TlaTypeScriptError";
+  }
+}
+
 export class TlaComparisonError extends TlaTypeScriptError {
   constructor(message: string, node?: ts.Node) {
     super(message, node);
