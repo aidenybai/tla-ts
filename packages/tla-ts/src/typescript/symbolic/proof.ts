@@ -329,7 +329,8 @@ type SkipReason = "temporal" | "class" | "unread" | "unsupported";
 
 const SEARCHED_TAGS = [...TEMPORAL_TAGS.keys(), "always", "leadsTo", "refines"];
 
-const isClassSymbol = (symbol: ts.Symbol) => (symbol.flags & ts.SymbolFlags.Class) !== 0;
+const isClassSymbol = (checker: ts.TypeChecker, symbol: ts.Symbol) =>
+  ((getValueSymbol(checker, symbol)?.flags ?? 0) & ts.SymbolFlags.Class) !== 0;
 
 const listTypeValues = (checker: ts.TypeChecker, type: ts.Type): JsValue[] | undefined => {
   if (type.isUnion()) {
@@ -433,7 +434,12 @@ const readFunctions = (
       return [];
     }
     if (hasFree && !(value instanceof JsObject)) return [];
-    if (hasFree && value instanceof JsObject && value.isConstructor && isClassSymbol(symbol)) {
+    if (
+      hasFree &&
+      value instanceof JsObject &&
+      value.isConstructor &&
+      isClassSymbol(checker, symbol)
+    ) {
       skip(held.path, "class");
       return [];
     }

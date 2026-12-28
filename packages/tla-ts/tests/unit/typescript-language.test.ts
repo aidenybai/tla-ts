@@ -1350,7 +1350,11 @@ TLA.contract(model.bump, ({ args: [step], exit }) => exit.value === step);
   }
 }
 const cart = new Cart();
-export const put = (step: 0 | 1) => cart.add(step);
+export let count: 0 | 1 | 2 = 0;
+export const put = (step: 0 | 1) => {
+  count = step;
+  return cart.add(step);
+};
 `;
 
     it("doesn't pass when nothing calls the method", async () => {
@@ -1371,14 +1375,31 @@ TLA.contract(Cart.prototype.add, ({ exit }) => exit.value === 7);
     ])("checks the calls of a function when it %s", async (_title, contract, isHolding) => {
       const results = await runBoth({
         "model.ts": cart,
-        "main.ts": `import { Cart, put } from "./model.ts";
+        "main.ts": `import { Cart, count, put } from "./model.ts";
 TLA.contract(Cart.prototype.add, ({ exit }) => ${contract});
 TLA.contract(put, ({ exit }) => exit.ok);
+TLA.invariant(() => count < 2);
 `,
       });
       expect(results.checked.status === 0).toBe(isHolding);
       expect(results.proved.status === 0).toBe(isHolding);
     });
+  });
+
+  it("proves an invariant of a file that exports an imported class by name", async () => {
+    const results = await runBoth({
+      "model.ts": `${model}export class Cart {
+  size = 0;
+}
+`,
+      "main.ts": `import { count } from "./model.ts";
+export { bump, Cart } from "./model.ts";
+export const law = TLA.forall((step: 0 | 1) => step < 2);
+TLA.invariant(() => count <= 2);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
   });
 
   it("calls only the file's own exports when it has any", async () => {
