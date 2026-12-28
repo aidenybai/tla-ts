@@ -325,6 +325,8 @@ interface Compiled {
   isInfallible?: () => boolean;
   emitEqualTo?: (other: string) => string | undefined;
   isUnheldAtom?: () => boolean;
+  /** The words of a set of records, if a variable holds it as words. */
+  emitWords?: () => string | undefined;
   recordParts?: () => { prefix: number[]; items: string[]; itemTypes: Type["kind"][] } | undefined;
 }
 
@@ -1011,6 +1013,8 @@ interface Plains {
   isMaskUsed: boolean;
   isStrMaskUsed: boolean;
   isRecMaskUsed: boolean;
+  /** The words of a variable that holds a set of records, or 0 if it's an array of them. */
+  recordWords: number;
   isPackedFnUsed: boolean;
   recPools: Map<RecType, RecPool>;
   recPoolList: RecPool[];
@@ -1082,7 +1086,12 @@ const getRecPool = (type: Type, plains: Plains): RecPool => {
     const len = offset + element.shapes[index].length;
     if (len > maxLen) maxLen = len;
   }
-  const pool = new RecPool(maxLen, createRecComparator(element, plains.values));
+  const pool = new RecPool(
+    maxLen,
+    createRecComparator(element, plains.values),
+    undefined,
+    plains.isRecMaskUsed ? 1 : plains.recordWords,
+  );
   plains.recPools.set(element, pool);
   plains.recPoolList.push(pool);
   return pool;
@@ -1146,6 +1155,42 @@ const isRecMask = (type: Type, plains: Plains) => {
   if (!plains.isRecMaskUsed) return false;
   const element = closeType(resolved.element);
   return element.kind === "Rec" && isScalarRecType(element);
+};
+
+/** Finds the pool of a variable that holds a set of records as words. */
+const getWidePoolIndex = (type: Type, plains: Plains): number | undefined => {
+  if (plains.recordWords === 0) return undefined;
+  const resolved = resolveType(type);
+  if (resolved.kind !== "Set") return undefined;
+  const element = closeType(resolved.element);
+  if (element.kind !== "Rec" || !isScalarRecType(element)) return undefined;
+  return getRecPoolIndex(resolved, plains);
+};
+
+const WORDS_TYPE: Type = { kind: "Seq", element: createInt() };
+
+/** The type of what a state holds for a variable. */
+const getStoredType = (type: Type, plains: Plains): Type =>
+  getWidePoolIndex(type, plains) === undefined ? type : WORDS_TYPE;
+
+const createStoredReader = (type: Type, plains: Plains) => {
+  const read = createValueReader(type, plains);
+  const index = getWidePoolIndex(type, plains);
+  if (index === undefined) return read;
+  const pool = plains.recPoolList[index];
+  return (plain: Plain) => read(expandWords(pool, plain));
+};
+
+const expandWords = (pool: RecPool, words: Plain) => {
+  if (!Array.isArray(words)) throw DEOPT;
+  return pool.expand(words);
+};
+
+const packRecords = (type: Type, plains: Plains, value: Plain): Plain => {
+  const index = getWidePoolIndex(type, plains);
+  if (index === undefined) return value;
+  if (!Array.isArray(value)) throw DEOPT;
+  return plains.recPoolList[index].pack(value);
 };
 
 const isMask = (type: Type, plains: Plains) =>
@@ -2152,7 +2197,16 @@ const createHashPlanner = (
     plans.set(resolved, plan);
     return plan;
   };
-  return { getPlan, pools };
+  const getStoredPlan = (type: Type): HashPlan => {
+    const index = getWidePoolIndex(type, plains);
+    if (index === undefined) return getPlan(type);
+    const resolved = resolveType(type);
+    if (resolved.kind !== "Set") throw UNSUPPORTED;
+    const pool = plains.recPoolList[index];
+    pools.push({ pool, read: createValueReader(resolved.element, plains) });
+    return createPlan(HashPlanKind.WideRecords, NO_WORDS, [], NO_WORDS, index);
+  };
+  return { getStoredPlan, pools };
 };
 
 const getHashSteps = (
@@ -2196,7 +2250,7 @@ const getHashSteps = (
       return;
     }
     if (typeof projection === "number") {
-      flush(projection, planner.getPlan(types[projection]));
+      flush(projection, planner.getStoredPlan(types[projection]));
       return;
     }
     if (pending.length > 0) flush(0, undefined);
@@ -3074,9 +3128,13 @@ const createGeneratedFingerprinter = (
     return undefined;
   };
   const getFixedTerms = (projection: Projection) => getProjectionTerms(types, projection, plains);
+  const getVariableCode = (type: Type, code: string) => {
+    const pool = getWidePoolIndex(type, plains);
+    return getCode(type, pool === undefined ? code : `RP[${pool}].expand(${code})`);
+  };
   const getProjectionCode = (projection: Projection): string =>
     typeof projection === "number"
-      ? getCode(types[projection], `s[${projection}]`)
+      ? getVariableCode(types[projection], `s[${projection}]`)
       : `${code.function(String(projection.length))} ${projection.map((item, index) => `${code.integer(String(index + 1))} ${getProjectionCode(item)}`).join(" ")}`;
   const tables = getFingerprintTables();
   const parts: string[] = [];
@@ -3157,7 +3215,10 @@ ${[...functions].map((entry) => `const ${entry[1]} = (q) => { ${withRule("", "le
     ...getZeroRunTables(runs, longest),
     ranks,
     rankOrder,
-    shapes: getRuleShapes(types, plains),
+    shapes: getRuleShapes(
+      types.map((type) => getStoredType(type, plains)),
+      plains,
+    ),
     steps: undefined,
   };
   return {
@@ -3970,6 +4031,36 @@ interface StateFunctionBindings {
 const getVariableCodes = (program: Program) =>
   program.variableTypes.map((_value, index) => `v${index}`);
 
+const getVariableRead = (program: Program, index: number, code: string): Compiled => {
+  const type = getVariableType(program, index);
+  const getPool = () =>
+    code === UNASSIGNED_CODE ? undefined : getWidePoolIndex(type, program.plains);
+  return {
+    type,
+    emit: () => {
+      const pool = getPool();
+      if (pool === undefined) return code;
+      return /^v\d+$/.test(code) ? code.replace("v", "V") : `RP[${pool}].expand(${code})`;
+    },
+    emitWords: () => (getPool() === undefined ? undefined : code),
+  };
+};
+
+/** The code for what a state holds for a variable. */
+const getStoredCode = (program: Program, index: number, value: Compiled) => {
+  const words = value.emitWords?.();
+  if (words !== undefined) return words;
+  const pool = getWidePoolIndex(getVariableType(program, index), program.plains);
+  return pool === undefined ? value.emit() : `RP[${pool}].pack(${value.emit()})`;
+};
+
+const getSameVariableCode = (program: Program, index: number, left: string, right: string) => {
+  const type = getVariableType(program, index);
+  return getWidePoolIndex(type, program.plains) === undefined
+    ? getSameCode(program, type, left, right)
+    : `H.sameScalars(${left}, ${right})`;
+};
+
 const getVariableType = (program: Program, index: number) =>
   index < program.variableTypes.length
     ? program.variableTypes[index]
@@ -4521,8 +4612,7 @@ const compileIdentifier = (program: Program, name: string, frame: Frame): Compil
   const global = findGlobalName(name, program.environment);
   if (global?.kind === "Variable") {
     return {
-      type: getVariableType(program, global.index),
-      emit: () => frame.variables[global.index],
+      ...getVariableRead(program, global.index, frame.variables[global.index]),
       isInfallible: () => frame.variables[global.index] !== UNASSIGNED_CODE,
     };
   }
@@ -4620,6 +4710,30 @@ const binary = (
   type: Type,
   format: (left: string, right: string) => string,
 ): Compiled => ({ type, emit: () => format(left.emit(), right.emit()) });
+
+/** Changes one record of a set, as words if a variable holds the set as words. */
+const withWords = (
+  program: Program,
+  method: "withRecord" | "withoutRecord",
+  set: Compiled,
+  item: Compiled,
+  format: (set: string) => string,
+): Compiled => {
+  const emitWords = () => {
+    const words = set.emitWords?.();
+    if (words === undefined) return undefined;
+    return `RP[${getWidePoolIndex(set.type, program.plains)}].${method}(${words}, ${item.emit()})`;
+  };
+  return {
+    type: set.type,
+    emit: () => {
+      const words = emitWords();
+      if (words === undefined) return format(set.emit());
+      return `RP[${getWidePoolIndex(set.type, program.plains)}].expand(${words})`;
+    },
+    emitWords,
+  };
+};
 
 const getSetElement = (compiled: Compiled) => {
   const element: Type = createVar();
@@ -6681,6 +6795,11 @@ const compileSetMembership = (program: Program, element: Compiled, set: Compiled
       if (isMask(set.type, program.plains)) {
         return getMaskHasExpr(program, set.type, set.emit(), element);
       }
+      const words = set.emitWords?.();
+      if (words !== undefined) {
+        const pool = getWidePoolIndex(set.type, program.plains);
+        return `RP[${pool}].hasRecord(${words}, ${element.emit()})`;
+      }
       const memberFn = getComparerHelperCode(program, element.type, "member");
       const setCode = set.emit();
       const parts =
@@ -7669,7 +7788,7 @@ const compileBuiltin = (
     const left = compileValue(program, set, frame);
     const element = getSetElement(left);
     const right = expectType(compileValue(program, singleton.elements[0], frame), element);
-    return binary(left, right, left.type, (leftCode) =>
+    return withWords(program, "withoutRecord", left, right, (leftCode) =>
       isMask(left.type, program.plains)
         ? `((${leftCode}) & ~${getMaskExcludeExpr(program, left.type, right)})`
         : `${getComparerHelperCode(program, element, "exclude")}(${leftCode}, ${right.emit()})`,
@@ -7680,7 +7799,7 @@ const compileBuiltin = (
       const left = compileValue(program, set, frame);
       const element = getSetElement(left);
       const item = expectType(compileValue(program, singleton.elements[0], frame), element);
-      return binary(left, item, left.type, (leftCode) =>
+      return withWords(program, "withRecord", left, item, (leftCode) =>
         isMask(left.type, program.plains)
           ? `((${leftCode}) | ${getMaskBitExpr(program, left.type, item)})`
           : `${getComparerHelperCode(program, element, "union")}Add(${leftCode}, ${item.emit()})`,
@@ -7690,7 +7809,7 @@ const compileBuiltin = (
       const right = compileValue(program, singleton, frame);
       const element = getSetElement(right);
       const item = expectType(compileValue(program, set.elements[0], frame), element);
-      return binary(item, right, right.type, (_itemCode, rightCode) =>
+      return withWords(program, "withRecord", right, item, (rightCode) =>
         isMask(right.type, program.plains)
           ? `(${getMaskBitExpr(program, right.type, item)} | (${rightCode}))`
           : `${getComparerHelperCode(program, element, "union")}Add(${rightCode}, ${item.emit()})`,
@@ -8519,7 +8638,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       if (binding || global?.kind !== "Variable") throw UNSUPPORTED;
       const code = frame.primed[global.index];
       if (code === undefined) throw UNSUPPORTED;
-      return { type: getVariableType(program, global.index), emit: () => code };
+      return getVariableRead(program, global.index, code);
     }
     case "Unchanged":
       return compileUnchanged(program, expression.expression, frame);
@@ -8527,7 +8646,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
       if (!frame.isNext) return compileValue(program, expression.substitution, frame);
       const index = program.environment.variableIndex.get(expression.name);
       if (index === undefined) throw UNSUPPORTED;
-      return { type: getVariableType(program, index), emit: () => frame.variables[index] };
+      return getVariableRead(program, index, frame.variables[index]);
     }
     case "Enabled": {
       if (
@@ -9159,12 +9278,7 @@ const compileStep = (
         type: createBool(),
         emit: () => {
           const checks = indexes.map((index) =>
-            getSameCode(
-              program,
-              getVariableType(program, index),
-              `${primed[index]}`,
-              frame.variables[index],
-            ),
+            getSameVariableCode(program, index, `${primed[index]}`, frame.variables[index]),
           );
           return checks.length === 0 ? "true" : `(${checks.join(" && ")} || H.deopt())`;
         },
@@ -9429,14 +9543,9 @@ const compileStep = (
       });
       return () => {
         const checks = checked.map((check) =>
-          getSameCode(
-            program,
-            getVariableType(program, check.index),
-            check.code,
-            getCurrent(check.index),
-          ),
+          getSameVariableCode(program, check.index, check.code, getCurrent(check.index)),
         );
-        return `{ ${values.map((value) => getConstantStatement(value.name, value.value.emit())).join(" ")} ${
+        return `{ ${values.map((value) => getConstantStatement(value.name, getStoredCode(program, value.index, value.value))).join(" ")} ${
           checks.length === 0 ? tail() : `if (${checks.join(" && ")}) { ${tail()} } else H.deopt();`
         } }`;
       };
@@ -9597,7 +9706,8 @@ const compileAssignment = (
   if (expression.operator === "=") {
     const value = expectType(compileValue(program, expression.args[1], frame), type);
     const tail = compileStep(program, rest, assigned, mode);
-    return () => `{ ${getConstantStatement(name, value.emit())} ${tail()} }`;
+    return () =>
+      `{ ${getConstantStatement(name, getStoredCode(program, index, value))} ${tail()} }`;
   }
   rejectStreamedBound(program, expression.args[1], frame.scope);
   const loop = (mode === "Init" ? compileInitialBound : compileBound)(
@@ -9607,7 +9717,12 @@ const compileAssignment = (
   );
   unify(loop.element, type);
   const tail = compileStep(program, rest, assigned, mode);
-  return () => `${loop.header(name)} { ${tail()} }`;
+  return () => {
+    const pool = getWidePoolIndex(type, program.plains);
+    if (pool === undefined) return `${loop.header(name)} { ${tail()} }`;
+    const records = getName(program, "q");
+    return `${loop.header(records)} { const ${name} = RP[${pool}].pack(${records}); ${tail()} }`;
+  };
 };
 
 type Projection = number | Projection[];
@@ -11411,25 +11526,39 @@ const compileSpec = (
       }
     }
   }
+  const storedTypes = program.variableTypes.map((type) => getStoredType(type, program.plains));
+  const widePools = program.variableTypes.map((type) => getWidePoolIndex(type, program.plains));
+  for (const [index, pool] of widePools.entries()) {
+    const type = resolveType(program.variableTypes[index]);
+    if (pool === undefined || type.kind !== "Set") continue;
+    program.plains.recPoolList[pool].shape = getRuleShapes([type], program.plains)[0];
+  }
   const parameters = program.variableTypes.map((_value, index) => `v${index}`);
   // V8's interpreter destructures an array through its iterator, so unpack only what a body names.
   const getReads = (body: string, names: string[], source: string) => {
-    const used = new Set(body.match(/\b[nv]\d+\b/g));
+    const used = new Set(body.match(/\b[nvV]\d+\b/g)?.map((name) => name.replace("V", "v")));
     const reads = names.flatMap((name, index) => {
       if (!used.has(name)) return [];
       const read = `${source}[${index}]`;
       const isAssigned = source === "state";
       return [
-        `${name} = ${isAssigned ? castPlain(program.variableTypes[index], read, program.plains) : read}`,
+        `${name} = ${isAssigned ? castPlain(storedTypes[index], read, program.plains) : read}`,
       ];
     });
+    if (source === "state") {
+      for (const [index, pool] of widePools.entries()) {
+        if (new RegExp(`\\bV${index}\\b`).test(body)) {
+          reads.push(`V${index} = RP[${pool}].expand(v${index})`);
+        }
+      }
+    }
     return reads.length === 0 ? "" : `const ${reads.join(", ")};`;
   };
   const unpack = (body: string) => getReads(body, parameters, "state");
   const getStep = (body: string) => `${unpack(body)} ${getReads(body, successor, "next")} ${body}`;
   const getUnchanged = (body: string, hasParentVar?: string, isUnpacked?: boolean) => {
     const reads = new Set(
-      [...body.matchAll(/\bv(\d+)\b/g)]
+      [...body.matchAll(/\b[vV](\d+)\b/g)]
         .map((match) => Number(match[1]))
         .filter((index) => index < program.variableTypes.length),
     );
@@ -11471,10 +11600,10 @@ const compileSpec = (
     readers: new Map(),
     keyWriters: [new Map(), new Map()],
   };
-  const writers = program.variableTypes.map((type, index) => getWriter(codec, type, `v${index}`));
-  const readers = program.variableTypes.map((type) => getReader(codec, type));
+  const writers = storedTypes.map((type, index) => getWriter(codec, type, `v${index}`));
+  const readers = storedTypes.map((type) => getReader(codec, type));
   let isStateSliceUsed = false;
-  const stateWriterCode = program.variableTypes
+  const stateWriterCode = storedTypes
     .map((type, index) => {
       const isSmall = !hasVariableSize(type) && getFixedSize(type) <= MAXIMUM_WRITTEN_SIZE;
       if (
@@ -11578,9 +11707,7 @@ const compileSpec = (
     return helper === "hashIntMatrix" ? HashKind.Matrix : HashKind.Bytes;
   };
   let isHashUsingArena = false;
-  const allInlineScalars = program.variableTypes.map((type, index) =>
-    getInlineScalar(type, `v${index}`),
-  );
+  const allInlineScalars = storedTypes.map((type, index) => getInlineScalar(type, `v${index}`));
   const isAllScalarHash =
     allInlineScalars.length > 0 &&
     allInlineScalars.every((item): item is string => item !== undefined);
@@ -11611,7 +11738,7 @@ const compileSpec = (
             const word = getName(program, "w");
             return `{ const ${word} = ${scalar}; t = Math.imul(${word} ^ ${firstSeed}, 0x85ebca6b); t = Math.imul(t ^ (t >>> 13), 0xc2b2ae35); a = (a + (t ^ (t >>> 16))) | 0; t = Math.imul(${word} ^ ${secondSeed}, 0x27d4eb2d); t = Math.imul(t ^ (t >>> 15), 0x165667b1); b = (b + (t ^ (t >>> 16))) | 0; }`;
           }
-          const resolved = resolveType(program.variableTypes[index]);
+          const resolved = resolveType(storedTypes[index]);
           isStateSliceUsed = true;
           if (
             resolved.kind === "Rec" &&
@@ -11777,7 +11904,7 @@ const compileSpec = (
   const isAllScalarWords =
     program.variableTypes.length > 0 &&
     !isStateSliceUsed &&
-    program.variableTypes.every((type) => isIntLikeType(type) || resolveType(type).kind === "Bool");
+    storedTypes.every((type) => isIntLikeType(type) || resolveType(type).kind === "Bool");
   const scalarWordBytes = program.variableTypes.length * 4;
   const isScalarEmit = isAllScalarWords && program.variableTypes.length <= 8 && !isHashUsingArena;
   program.isScalarEmit = isScalarEmit;
@@ -12228,7 +12355,7 @@ const compileSpec = (
         areWordsBooleans: isAllScalarWords ? areWordsBooleans : undefined,
         variables: isAllScalarWords
           ? []
-          : program.variableTypes.map((type) => ({
+          : storedTypes.map((type) => ({
               plan: getStatePlan(codec, type, plans),
               hashKind: getHashKind(type),
             })),
@@ -12270,7 +12397,7 @@ const compileSpec = (
     liveChanges: liveChangeCodes,
     areWordsBooleans,
     isWordSearch: isRuled,
-    shapes: getRuleShapes(program.variableTypes, program.plains),
+    shapes: getRuleShapes(storedTypes, program.plains),
     functions: isInterpreted ? getPlainFunctions(program) : [],
     operators: program.operators,
     codec: codecPlan,
@@ -12323,6 +12450,9 @@ const getCodeInputs = (
     texts: program.plains.values.map((value) => (typeof value === "string" ? value : undefined)),
   };
 };
+
+const MINIMUM_RECORD_WORDS = 2;
+const MAXIMUM_RECORD_WORDS = 4;
 
 const getTableCapacity = (mask: number) => (mask + 1) * TABLE_LOAD;
 
@@ -12524,7 +12654,13 @@ const runPasses = <Result>(
         }
       }
       if (error === FN_WIDE && plains.isPackedFnUsed) return retry({ isPackedFnUsed: false });
-      if (error === REC_WIDE && plains.isRecMaskUsed) return retry({ isRecMaskUsed: false });
+      if (error === REC_WIDE && plains.isRecMaskUsed) {
+        return retry({ isRecMaskUsed: false, recordWords: MINIMUM_RECORD_WORDS });
+      }
+      if (error === REC_WIDE && plains.recordWords > 0) {
+        const words = 2 * plains.recordWords;
+        return retry({ recordWords: words > MAXIMUM_RECORD_WORDS ? 0 : words });
+      }
       if (error === WIDE && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
       if (error === WIDE && plains.isMaskUsed) return retry({ isMaskUsed: false });
       if (error === SPARSE && !plains.isSparse) return retry({ isSparse: true });
@@ -12544,6 +12680,7 @@ const runPasses = <Result>(
       isMaskUsed: true,
       isStrMaskUsed: true,
       isRecMaskUsed: true,
+      recordWords: 0,
       isPackedFnUsed: true,
       recPools: new Map(),
       recPoolList: [],
@@ -12676,6 +12813,8 @@ const search = (
 ): TypedResult | TlaError => {
   if ((check.symmetry?.length ?? 0) > 0 && plains.isPackedFnUsed) throw FN_WIDE;
   if ((check.symmetry?.length ?? 0) > 0 && plains.isRecMaskUsed) throw REC_WIDE;
+  const isKeyMade = (check.symmetry?.length ?? 0) > 0 || check.view !== undefined;
+  if (isKeyMade && plains.recordWords > 0) throw REC_WIDE;
   if ((check.symmetry?.length ?? 0) > 0 && plains.isStrMaskUsed) throw WIDE;
   // TLC's permute can swap a model value for one of another type, whose comparisons with the state's other values throw.
   for (const images of check.symmetry ?? []) {
@@ -12776,7 +12915,11 @@ const search = (
     // eslint-disable-next-line unicorn/no-new-array
     const state = new Array<Plain>(variableReaders.length);
     for (let variable = 0; variable < state.length; variable++) {
-      state[variable] = variableReaders[variable](cursor);
+      state[variable] = packRecords(
+        program.variableTypes[variable],
+        program.plains,
+        variableReaders[variable](cursor),
+      );
     }
     return state;
   };
@@ -13098,7 +13241,7 @@ const search = (
     );
   const holdsInitialPredicates = compiled.init ? check.holdsInitialPredicates : undefined;
   const valueReaders = holdsInitialPredicates
-    ? program.variableTypes.map((type) => createValueReader(type, program.plains))
+    ? program.variableTypes.map((type) => createStoredReader(type, program.plains))
     : [];
   const areChecksShared =
     pool !== undefined &&
@@ -13269,7 +13412,14 @@ const search = (
     : onSuccessor;
   const isPlainState = (plain: Plain[], values: Value[]) =>
     values.every((value, variable) =>
-      isSame(toPlain(value, program.variableTypes[variable], program.plains), plain[variable]),
+      isSame(
+        packRecords(
+          program.variableTypes[variable],
+          program.plains,
+          toPlain(value, program.variableTypes[variable], program.plains),
+        ),
+        plain[variable],
+      ),
     );
   const getTypedPath = (path: Plain[][]): TypedPath => ({
     length: path.length,

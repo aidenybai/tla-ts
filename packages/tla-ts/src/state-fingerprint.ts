@@ -1,5 +1,12 @@
 import { HashPlanKind } from "./rule-plans";
-import { createRecordHash, hashRun, hashScalar, hashTagged, hashZeros } from "./rule-hash";
+import {
+  createRecordHash,
+  createWideRecordHash,
+  hashRun,
+  hashScalar,
+  hashTagged,
+  hashZeros,
+} from "./rule-hash";
 import { ATOM_BASE, DEOPT, type Plain, type RecPool } from "./typed-tier-runtime";
 import { FCN_RCD_VALUE, INT_VALUE, SET_ENUM_VALUE } from "./tlc/value-tags";
 
@@ -121,6 +128,7 @@ class StateHasher {
   runs: Int32Array;
   runStarts: Int32Array;
   records: ReturnType<typeof createRecordHash>[];
+  wideRecords: ReturnType<typeof createWideRecordHash>[];
 
   constructor(tables: FingerprintTables, words: Int32Array, recPools: RecPool[]) {
     this.words = words;
@@ -128,6 +136,7 @@ class StateHasher {
     this.runs = tables.zeroRuns;
     this.runStarts = tables.zeroRunStarts;
     this.records = recPools.map((pool) => createRecordHash(pool, tables.slices));
+    this.wideRecords = recPools.map((pool) => createWideRecordHash(pool, tables.slices));
   }
 
   createCopy() {
@@ -415,6 +424,9 @@ class StateHasher {
         return;
       case 18 satisfies typeof HashPlanKind.JoinedBits:
         this.addJoinedBits(plan, toWord(value));
+        return;
+      case 19 satisfies typeof HashPlanKind.WideRecords:
+        this.wideRecords[plan.base](this.words, HIGH, LOW, toItems(value));
         return;
     }
     throw DEOPT;

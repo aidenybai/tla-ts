@@ -250,6 +250,10 @@ const LIST_ITEMS = new Map<string, RuleShape>([
   ["subsetMasks", { kind: "word" }],
   ["subsetStrMasks", { kind: "word" }],
   ["elements", MIXED],
+  ["expand", MIXED],
+  ["pack", { kind: "word" }],
+  ["withRecord", { kind: "word" }],
+  ["withoutRecord", { kind: "word" }],
   ["functionsOn", MIXED],
   ["sequences", MIXED],
 ]);
@@ -269,6 +273,7 @@ const RECORD_HELPERS = new Set([
   "rankMask",
   "getFirstId",
   "compareMasks",
+  "hasRecord",
 ]);
 const FIXED_TABLES = new Set(["sequenceKeys", "fast2", "fast3", "EMPTY"]);
 const MAXIMUM_SHAPE_DEPTH = 8;
@@ -3544,7 +3549,10 @@ class RuleCompiler {
             : this.getInteger(value),
     );
     if (listed !== undefined) {
-      const list = this.createArray({ kind: "array", item: listed, fields: [] });
+      const shape = method === "expand" && target instanceof RecPool ? target.shape : undefined;
+      const list = this.createArray(
+        shape?.kind === "array" ? shape : { kind: "array", item: listed, fields: [] },
+      );
       this.add(Operation.CallArray, list.register, this.calls.length);
       this.calls.push({ target, method, inputs });
       return list;

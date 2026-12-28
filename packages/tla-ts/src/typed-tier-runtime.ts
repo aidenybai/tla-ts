@@ -47,6 +47,8 @@ export interface RecPoolData {
   runTables: Int32Array[];
   count: number;
   maxLen: number;
+  words: number;
+  shape: RuleShape | undefined;
 }
 
 export interface KeyPosition {
@@ -262,7 +264,6 @@ export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
 export const PAGE_SIZE = 1 << 24;
 export const RESERVED_BYTES = 1 << 18;
 const REC_POOL_SLOTS = 64;
-const REC_POOL_MASK = REC_POOL_SLOTS - 1;
 const MINIMUM_SORTED_IMAGES = 24;
 
 let activeMaximumSetSize = 1_000_000;
@@ -378,7 +379,12 @@ export class RecPool {
   runTables: Int32Array[];
   count: number;
   maxLen: number;
+  /** The number of words of a set. A set of one word is a number, and others are arrays of words. */
+  words: number;
+  /** The shape of an array of records. */
+  shape: RuleShape | undefined;
   frozen: boolean;
+  readonly ranked: Int32Array;
   readonly #compare: ((left: Plain[], right: Plain[]) => number) | undefined;
   readValue: ((plain: Plain) => unknown) | undefined;
 
@@ -386,15 +392,18 @@ export class RecPool {
     maxLen: number,
     compare?: (left: Plain[], right: Plain[]) => number,
     data?: RecPoolData,
+    words = data?.words ?? 1,
   ) {
     this.#compare = compare;
+    const capacity = words === 1 ? MASK_BITS : words * 32;
     this.rankTable0 = new Int32Array(256);
     this.rankTable1 = new Int32Array(256);
     this.rankTable2 = new Int32Array(256);
     this.rankTable3 = new Int32Array(256);
-    this.rankFpExt = new Int32Array(MASK_BITS * 2);
-    this.rankFpLen = new Int32Array(MASK_BITS);
-    this.rankRuns = new Int32Array(MASK_BITS).fill(-1);
+    this.rankFpExt = new Int32Array(capacity * 2);
+    this.rankFpLen = new Int32Array(capacity);
+    this.rankRuns = new Int32Array(capacity).fill(-1);
+    this.ranked = new Int32Array(words);
     this.fast2 = new Int32Array(128);
     this.fast3 = new Int32Array(1024);
     this.fpChunkMode = 0;
@@ -418,6 +427,8 @@ export class RecPool {
       this.runTables = data.runTables;
       this.count = data.count;
       this.maxLen = data.maxLen;
+      this.words = words;
+      this.shape = data.shape;
       this.frozen = true;
       this.#rebuildRanks(false);
       for (let id = 0; id < this.count; id++) {
@@ -458,12 +469,14 @@ export class RecPool {
     } else {
       this.records = [];
       this.maxLen = Math.max(1, maxLen);
-      this.keys = new Int32Array(MASK_BITS * this.maxLen);
-      this.lens = new Uint8Array(MASK_BITS);
-      this.order = new Int32Array(MASK_BITS);
-      this.ranks = new Int32Array(MASK_BITS);
-      this.slots = new Int32Array(REC_POOL_SLOTS).fill(-1);
-      this.fpExt = new Int32Array(MASK_BITS * 3);
+      this.words = words;
+      this.shape = undefined;
+      this.keys = new Int32Array(capacity * this.maxLen);
+      this.lens = new Uint8Array(capacity);
+      this.order = new Int32Array(capacity);
+      this.ranks = new Int32Array(capacity);
+      this.slots = new Int32Array(words === 1 ? REC_POOL_SLOTS : words * 128).fill(-1);
+      this.fpExt = new Int32Array(capacity * 3);
       this.runLengths = [];
       this.runTables = [];
       this.count = 0;
@@ -490,6 +503,8 @@ export class RecPool {
       runTables: this.runTables,
       count: this.count,
       maxLen: this.maxLen,
+      words: this.words,
+      shape: this.shape,
     };
   }
 
@@ -523,7 +538,11 @@ export class RecPool {
       this.fpChunkMode = 0;
       return;
     }
-    if (activeCombineExtensions === undefined || activeGetSetHeaderExtension === undefined) {
+    if (
+      this.words > 1 ||
+      activeCombineExtensions === undefined ||
+      activeGetSetHeaderExtension === undefined
+    ) {
       this.fpChunkMode = 3;
       return;
     }
@@ -679,10 +698,12 @@ export class RecPool {
 
   #rebuildRanks(shouldCreate: boolean) {
     const count = this.count;
-    fillRankByteTable(this.rankTable0, this.ranks, count, 0);
-    if (count > 8) fillRankByteTable(this.rankTable1, this.ranks, count, 8);
-    if (count > 16) fillRankByteTable(this.rankTable2, this.ranks, count, 16);
-    if (count > 24) fillRankByteTable(this.rankTable3, this.ranks, count, 24);
+    if (this.words === 1) {
+      fillRankByteTable(this.rankTable0, this.ranks, count, 0);
+      if (count > 8) fillRankByteTable(this.rankTable1, this.ranks, count, 8);
+      if (count > 16) fillRankByteTable(this.rankTable2, this.ranks, count, 16);
+      if (count > 24) fillRankByteTable(this.rankTable3, this.ranks, count, 24);
+    }
     for (let rank = 0; rank < count; rank++) {
       const id = this.order[rank];
       const base = id * 3;
@@ -715,15 +736,17 @@ export class RecPool {
   }
 
   #insert(record: Plain[], hash: number): number {
-    if (this.frozen || this.count >= MASK_BITS || this.#compare === undefined) throw REC_WIDE;
+    const isFull = this.count >= (this.words === 1 ? MASK_BITS : this.words * 32);
+    if (this.frozen || isFull || this.#compare === undefined) throw REC_WIDE;
     const id = this.count++;
     const length = record.length;
     this.records.push(record);
     this.lens[id] = length;
     const base = id * this.maxLen;
     for (let index = 0; index < length; index++) this.keys[base + index] = toKeyInt(record[index]);
-    let slot = hash & REC_POOL_MASK;
-    while (this.slots[slot] !== -1) slot = (slot + 1) & REC_POOL_MASK;
+    const slotMask = this.slots.length - 1;
+    let slot = hash & slotMask;
+    while (this.slots[slot] !== -1) slot = (slot + 1) & slotMask;
     this.slots[slot] = id;
     if (length === 2) {
       const a = record[0];
@@ -774,10 +797,11 @@ export class RecPool {
       hash = Math.imul(hash ^ toKeyInt(record[index]), 0x01000193);
     }
     const slots = this.slots;
+    const slotMask = slots.length - 1;
     const keys = this.keys;
     const lens = this.lens;
     const stride = this.maxLen;
-    for (let slot = hash & REC_POOL_MASK; ; slot = (slot + 1) & REC_POOL_MASK) {
+    for (let slot = hash & slotMask; ; slot = (slot + 1) & slotMask) {
       const id = slots[slot];
       if (id === -1) return -1;
       if (lens[id] !== length) continue;
@@ -798,10 +822,11 @@ export class RecPool {
     const secondKey = toKeyInt(second);
     const hash = Math.imul(Math.imul(2 ^ firstKey, 0x01000193) ^ secondKey, 0x01000193);
     const slots = this.slots;
+    const slotMask = slots.length - 1;
     const keys = this.keys;
     const lens = this.lens;
     const stride = this.maxLen;
-    for (let slot = hash & REC_POOL_MASK; ; slot = (slot + 1) & REC_POOL_MASK) {
+    for (let slot = hash & slotMask; ; slot = (slot + 1) & slotMask) {
       const id = slots[slot];
       if (id === -1) return -1;
       const base = id * stride;
@@ -818,10 +843,11 @@ export class RecPool {
       0x01000193,
     );
     const slots = this.slots;
+    const slotMask = slots.length - 1;
     const keys = this.keys;
     const lens = this.lens;
     const stride = this.maxLen;
-    for (let slot = hash & REC_POOL_MASK; ; slot = (slot + 1) & REC_POOL_MASK) {
+    for (let slot = hash & slotMask; ; slot = (slot + 1) & slotMask) {
       const id = slots[slot];
       if (id === -1) return -1;
       const base = id * stride;
@@ -834,6 +860,88 @@ export class RecPool {
         return id;
       }
     }
+  }
+
+  getId(record: Plain[]): number {
+    const known = this.lookup(record);
+    if (known !== -1) return known;
+    const length = record.length;
+    let hash = length;
+    for (let index = 0; index < length; index++) {
+      hash = Math.imul(hash ^ toKeyInt(record[index]), 0x01000193);
+    }
+    return this.#insert(record, hash);
+  }
+
+  /** The words of a set with one more record. */
+  withRecord(set: Plain[], record: Plain[]): Plain[] {
+    const id = this.getId(record);
+    const word = Number(set[id >>> 5]) | 0;
+    const joined = word | (1 << (id & 31));
+    if (joined === word) return set;
+    const words = set.slice();
+    words[id >>> 5] = joined;
+    return words;
+  }
+
+  /** The words of a set without one of its records. */
+  withoutRecord(set: Plain[], record: Plain[]): Plain[] {
+    const id = this.lookup(record);
+    if (id === -1) return set;
+    const word = Number(set[id >>> 5]) | 0;
+    const rest = word & ~(1 << (id & 31));
+    if (rest === word) return set;
+    const words = set.slice();
+    words[id >>> 5] = rest;
+    return words;
+  }
+
+  hasRecord(set: Plain[], record: Plain[]): boolean {
+    const id = this.lookup(record);
+    return id !== -1 && ((Number(set[id >>> 5]) >>> (id & 31)) & 1) !== 0;
+  }
+
+  /** The words of a set of records. */
+  pack(records: Plain[]): Plain[] {
+    const words: number[] = [];
+    for (let index = 0; index < this.words; index++) words.push(0);
+    for (let index = 0; index < records.length; index++) {
+      const record = records[index];
+      if (!Array.isArray(record)) throw REC_WIDE;
+      const id = this.getId(record);
+      words[id >>> 5] |= 1 << (id & 31);
+    }
+    return words;
+  }
+
+  /** Marks the ranks of the records of a set, and returns how many it has. */
+  rankWords(set: Plain[], ranked: Int32Array): number {
+    const ranks = this.ranks;
+    ranked.fill(0);
+    let count = 0;
+    for (let index = 0; index < ranked.length; index++) {
+      for (let rest = Number(set[index]) | 0; rest !== 0; rest &= rest - 1) {
+        const rank = ranks[(index << 5) + 31 - Math.clz32(rest & -rest)];
+        ranked[rank >>> 5] |= 1 << (rank & 31);
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /** The records of a set in TLC's order. */
+  expand(set: Plain[]): Plain[] {
+    const ranked = this.ranked;
+    this.rankWords(set, ranked);
+    const items: Plain[] = [];
+    const order = this.order;
+    const records = this.records;
+    for (let index = 0; index < ranked.length; index++) {
+      for (let rest = ranked[index]; rest !== 0; rest &= rest - 1) {
+        items.push(records[order[(index << 5) + 31 - Math.clz32(rest & -rest)]]);
+      }
+    }
+    return items;
   }
 
   has(mask: number, record: Plain[]): boolean {
