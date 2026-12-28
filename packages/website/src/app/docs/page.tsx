@@ -14,6 +14,7 @@ const Page = (props: PageProps) => {
   const slug = getDocsSlug(props.route);
   if (!(slug in chapters)) return <NotFound />;
   const chapter = chapters[slug];
+  const isBenchmarks = slug === "benchmarks";
   return (
     <Docs.Root>
       <Docs.Pages slug={slug} titles={TITLES} />
@@ -21,13 +22,15 @@ const Page = (props: PageProps) => {
         <Docs.Title>
           <TitleText text={chapter.title} />
         </Docs.Title>
-        <Docs.Summary>
-          <ContentBlocks blocks={[{ kind: "paragraph", text: chapter.summary }]} />
-        </Docs.Summary>
+        {!isBenchmarks && (
+          <Docs.Summary>
+            <ContentBlocks blocks={[{ kind: "paragraph", text: chapter.summary }]} />
+          </Docs.Summary>
+        )}
         <Docs.Body>
           <ContentBlocks blocks={chapter.blocks} />
-          {slug === "benchmarks" ? (
-            <Benchmarks sections={chapter.sections} />
+          {isBenchmarks ? (
+            <Benchmarks summary={chapter.summary} sections={chapter.sections} />
           ) : (
             <Content sections={chapter.sections} />
           )}

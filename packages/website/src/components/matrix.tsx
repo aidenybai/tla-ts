@@ -85,14 +85,9 @@ const MatrixRow = (props: RowProps) => (
       <button
         type="button"
         aria-pressed={props.isSorted}
-        className="flex w-full cursor-pointer flex-col rounded-xs @min-[36rem]:items-start text-start focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-faint @max-[36rem]:min-h-11 @max-[36rem]:flex-row @max-[36rem]:items-center @max-[36rem]:justify-between @max-[36rem]:gap-3 @max-[36rem]:px-4 @max-[36rem]:focus-visible:-outline-offset-2"
+        className="group/sort flex w-full cursor-pointer flex-col rounded-xs @min-[36rem]:items-start text-start focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-faint @max-[36rem]:min-h-11 @max-[36rem]:flex-row @max-[36rem]:items-center @max-[36rem]:justify-between @max-[36rem]:gap-3 @max-[36rem]:px-4 @max-[36rem]:focus-visible:-outline-offset-2"
       >
-        <span
-          className={cn(
-            "text-sm text-foreground decoration-faint decoration-dotted underline-offset-3 group-hover:underline @min-[36rem]:text-[0.8125rem]/4.5",
-            props.isSorted ? "font-semibold" : "@max-[36rem]:font-medium",
-          )}
-        >
+        <span className="text-sm text-foreground decoration-faint decoration-dotted underline-offset-3 group-hover:underline group-aria-pressed/sort:font-semibold @min-[36rem]:text-[0.8125rem]/4.5 @max-[36rem]:group-not-aria-pressed/sort:font-medium">
           {props.name}
         </span>
         <NumberText className="text-xs/4 text-faint">{props.detail}</NumberText>

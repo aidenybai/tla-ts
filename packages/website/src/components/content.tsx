@@ -8,7 +8,6 @@ import { cn } from "cn";
 import { getInlineParts } from "@/lib/inline-parts";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
-import { NumberText } from "@/components/ui/number-text";
 import { Spinner } from "@/components/ui/spinner";
 import { Table } from "@/components/ui/table";
 
@@ -19,7 +18,6 @@ interface TextProps {
 }
 
 const UNIT_SPACE = /(?<=\d) (?=(?:s|ms|KB|MB|GB)\b)/g;
-const NUMBER_CELL = /^[\d.,]+(?: s|×)?$/;
 
 const Text = (props: TextProps) =>
   getInlineParts(props.text).map((part) => {
@@ -176,10 +174,6 @@ const Block = (props: BlockProps) => {
                       <div className="sm:w-max sm:max-w-72">
                         <Text text={entry.cell} />
                       </div>
-                    ) : NUMBER_CELL.test(entry.cell) ? (
-                      <NumberText>
-                        <Text text={entry.cell} />
-                      </NumberText>
                     ) : (
                       <Text text={entry.cell} />
                     )}

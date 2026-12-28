@@ -1,14 +1,8 @@
 # Benchmarks
 
-I timed six TLA+ model checkers on the same 10 models.
-
-tlx is the fastest overall. TLA-ts ranks fourth with 1 worker and fifth with 4, and it's faster than TLC on all 10 models. The mean is how many times slower a checker is than the fastest one on each model.
-
-## Results
-
 10 TLA+ models · Apple M5 Max · Benchmarked 2026-12-27
 
-Each time is wall time for the full process, including startup, and the median of 3 runs. A run that took more than 90 s is a timeout, and the geometric mean of the times counts it as 90 s. Peak RAM is the highest resident set size (RSS) across the models a checker finished. Every run that finished found the same number of distinct states.
+## Results
 
 ### Time with 1 worker
 
@@ -70,25 +64,9 @@ Each time is wall time for the full process, including startup, and the median o
 | MCLamportMutex |  275.4 | 1,607.1 |      176.8 |  137.6 | 111.4 |     34.3 |
 | PaxosCommit    |  412.2 | 1,864.2 |      708.7 |  330.9 | 134.1 |     51.3 |
 
-## Where TLA-ts wins and loses
+## Method
 
-### Wins
-
-- TLA-ts is faster than TLC on all 10 models, from 3.3× on Queue to 29.8× on FastPaxos with 1 worker. It uses less memory on every model where TLC finished.
-- With 1 worker, it beats EveryState on 6 of 10 models and has the fastest time of all six checkers on FastPaxos.
-- On PaxosCommit, the largest model here, 4 workers make it 3.21× faster than 1 worker.
-
-### Gaps
-
-- With 1 worker, tlx is faster than TLA-ts on 8 models and warpspec is faster on 6. With 4 workers, tlx is faster on all 10.
-- With 4 workers, TLA-ts beats EveryState on only 3 models. It gains almost nothing from them on Queue, Philosophers, FastPaxos and EWD840.
-- TLA-ts needs more memory on small models. Queue peaks at 121.1 MB with 1 worker, and EveryState and Manyan each peak at 7.9 MB.
-
-If raw speed is all you need, try tlx or warpspec first.
-
-## How I ran the checkers
-
-These are the versions and settings:
+Each time is wall time including startup, and the median of 3 runs. A run over 90 s is a timeout, and the mean counts it as 90 s.
 
 | Checker                                                | Version                        | Settings                                  |
 | ------------------------------------------------------ | ------------------------------ | ----------------------------------------- |
@@ -98,54 +76,3 @@ These are the versions and settings:
 | [Manyan](https://github.com/soasme/manyan)             | 0.37.1 at `3cd7aae5`           |                                           |
 | [tlx](https://github.com/tlaplus-x/tlx)                | `8167b02`                      | `-tlc`                                    |
 | [warpspec](https://github.com/praveenperera/warpspec)  | 0.5.0 at `0588179`             | `--cpu`                                   |
-
-The machine is an Apple M5 Max with 18 cores and 64 GB of memory, on macOS arm64 (Darwin 25.3.0). The runs took place from 6:54 PM to 7:29 PM PT. The machine wasn't idle: the load average was 4.81 at the start and 5.14 at the end. Treat small differences as ties.
-
-Three models come from the TLA-ts repository: [Queue](https://github.com/aidenybai/tla-ts/tree/main/packages/tla-ts/benchmarks/queue), [Philosophers](https://github.com/aidenybai/tla-ts/tree/main/packages/tla-ts/benchmarks/philosophers) and [Commit](https://github.com/aidenybai/tla-ts/tree/main/packages/tla-ts/benchmarks/commit). The other seven come from `tlaplus/Examples` at commit `59fd4c8`:
-
-- [FastPaxos](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/SimplifiedFastPaxos)
-- [GameOfLife](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/GameOfLife)
-- [EWD840](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/ewd840) with `N = 7`, which also checks liveness and `TDSpec`
-- [MCbtree](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/btree)
-- [MCBakery](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/Bakery-Boulangerie)
-- [MCLamportMutex](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/lamport_mutex)
-- [PaxosCommit](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/transaction_commit)
-
-MCbtree needs two more modules: `Relation.tla` from [CommunityModules](https://github.com/tlaplus/CommunityModules), and `TLAPS.tla`. TLA-ts ignores the `TLA_LIBRARY` environment variable, so I passed their location with `-DTLA-Library`. MCbtree passes with that option.
-
-## Earlier runs against TLC
-
-These are older runs on an Apple M4 Pro, with an earlier version of TLA-ts. Don't compare them with the times above. They cover only TLC, but they include 542 conformance models. Each time is wall time including startup, and the median of 3 runs. Both checkers report the same state counts on every model.
-
-### One worker
-
-| Spec                                                                                                         | Distinct states |     TLC |  TLA-ts | Speedup |
-| ------------------------------------------------------------------------------------------------------------ | --------------: | ------: | ------: | ------: |
-| [Two-phase commit](https://github.com/aidenybai/tla-ts/tree/main/packages/tla-ts/benchmarks/commit)          |         282,251 |  4.32 s |  2.01 s |    2.2× |
-| [Dining philosophers](https://github.com/aidenybai/tla-ts/tree/main/packages/tla-ts/benchmarks/philosophers) |         128,889 |  1.06 s |  0.71 s |    1.5× |
-| [Bounded queue](https://github.com/aidenybai/tla-ts/tree/main/packages/tla-ts/benchmarks/queue)              |          44,044 |  0.37 s |  0.17 s |    2.2× |
-| 542 conformance models                                                                                       |                 | 986.6 s | 403.3 s |    2.4× |
-
-### Eight workers
-
-| Spec                                                                                                                  | Distinct states |     TLC | TLA-ts | Speedup |
-| --------------------------------------------------------------------------------------------------------------------- | --------------: | ------: | -----: | ------: |
-| [Raft with reconfiguration](https://github.com/will62794/tla-web/blob/8193eb0/specs/RaftWithReconfigSingleServer.tla) |         298,493 | 10.50 s | 8.96 s |    1.2× |
-| [Sailfish](https://github.com/tlaplus/Examples/tree/0cab2b3/specifications/dag-consensus)                             |         109,604 |  4.34 s | 4.07 s |    1.1× |
-| [Fast Paxos](https://github.com/tlaplus/Examples/tree/0cab2b3/specifications/SimplifiedFastPaxos)                     |          25,617 |  3.91 s | 2.57 s |    1.5× |
-| [Buffered random access file](https://github.com/tlaplus/Examples/tree/0cab2b3/specifications/braf)                   |           3,316 |  4.70 s | 3.61 s |    1.3× |
-
-## Rerun the benchmarks
-
-These commands time TLA-ts against TLC. They don't run the other four checkers.
-
-Clone the repository and install it as [Contributing](/docs/contributing) describes. Set `TLA2TOOLS_JAR` to the path of TLC's `tla2tools.jar`, then run one of these commands:
-
-```shell
-pnpm --filter tla bench
-pnpm --filter tla bench:corpus
-```
-
-Both commands build the package first. Queue, Philosophers and Commit are in `packages/tla-ts/benchmarks`, each as a `.tla` file with its `.cfg`.
-
-To time a spec of your own, run `npx tla Spec.tla`. The `Finished in` line at the end of the output gives the time in whole seconds.

@@ -133,7 +133,7 @@ Wall time on 4 workers, measured the same way.
 | [MCLamportMutex](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/lamport_mutex)   |         724,274 |  3.995 s | 0.800 s |   4.99× |
 | [PaxosCommit](https://github.com/tlaplus/Examples/tree/59fd4c8/specifications/transaction_commit) |       1,321,761 | 34.531 s | 3.187 s |   10.8× |
 
-tlx, EveryState, Manyan and warpspec are faster than TLA-ts on some of these models. [Benchmarks](https://tla-ts.com/docs/benchmarks) compares all six checkers, with peak memory, versions and earlier runs on 542 conformance models.
+tlx, EveryState, Manyan and warpspec are faster than TLA-ts on some of these models. [Benchmarks](https://tla-ts.com/docs/benchmarks) compares all six checkers, with peak memory and versions.
 
 ## Development
 

@@ -93,7 +93,7 @@ The repository holds conformance suites that compare TLA-ts with recorded result
 - `pnpm --filter @tla-ts/conformance conformance` runs the TLC and tlapm suites in `packages/conformance` against the built CLI.
 - `pnpm --filter @tla-ts/conformance conformance:npm` checks the source files of 100 npm packages at pinned revisions.
 
-[Benchmarks](/docs/benchmarks) adds a claim about counts. Every run that finished, on 10 models and six TLA+ checkers, found the same number of distinct states. TLC and TLA-ts also report the same state counts on its older runs, which cover 7 named specs and 542 conformance models.
+On the 10 models in [Benchmarks](/docs/benchmarks), TLA-ts found the same number of distinct states as TLC in every run that finished.
 
 ## Next step
 

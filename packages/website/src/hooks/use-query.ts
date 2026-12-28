@@ -11,7 +11,7 @@ const subscribeToQuery = (onChange: () => void) => {
   };
 };
 
-const setParameter = (name: string, value: string | undefined) => {
+export const setQueryParameter = (name: string, value: string | undefined) => {
   const url = new URL(location.href);
   if (value === undefined) url.searchParams.delete(name);
   else url.searchParams.set(name, value);
@@ -19,13 +19,9 @@ const setParameter = (name: string, value: string | undefined) => {
   dispatchEvent(new Event(QUERY_EVENT));
 };
 
-export const useQuery = () => ({
-  parameters: new URLSearchParams(
-    useSyncExternalStore(
-      subscribeToQuery,
-      () => location.search,
-      () => "",
-    ),
-  ),
-  setParameter,
-});
+export const useQuery = () =>
+  useSyncExternalStore(
+    subscribeToQuery,
+    () => location.search,
+    () => (typeof location === "undefined" ? "" : location.search),
+  );
