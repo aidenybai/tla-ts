@@ -207,4 +207,32 @@ describe.concurrent("npm packages", () => {
       ).toBe("true\nfalse\n");
     },
   );
+
+  it.each([
+    ["lodash-laws.ts", "3 obligations"],
+    ["semver-laws.ts", "1 obligation"],
+    ["zod-laws.ts", "2 obligations"],
+  ])("checks and proves the laws of %s", async (file, obligations) => {
+    const [checked, proved] = await Promise.all([
+      checkNpmFile(DIRECTORY, file),
+      proveNpmFile(file),
+    ]);
+    expect(checked.stdout).toContain("Model checking completed. No error has been found.");
+    expect(checked.exit).toBe(0);
+    expect(proved).toContain(`[INFO]: All ${obligations} proved.\n`);
+  });
+
+  it.each([
+    ["lodash-laws-reversed.ts", "forallAt13", "1/3 obligations"],
+    ["semver-laws-prerelease.ts", "forallAt7", "1/1 obligation"],
+    ["zod-laws-exclusive.ts", "forallAt11", "1/2 obligations"],
+  ])("neither checks nor proves the wrong law of %s", async (file, law, obligations) => {
+    const [checked, proved] = await Promise.all([
+      checkNpmFile(DIRECTORY, file),
+      proveNpmFile(file),
+    ]);
+    expect(checked.stdout).toContain(`Error: Invariant ${law} is violated`);
+    expect(checked.exit).toBe(12);
+    expect(proved).toContain(`[ERROR]: ${obligations} failed.\n`);
+  });
 });

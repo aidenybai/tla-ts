@@ -189,7 +189,8 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
       tools.addMethods(object, {
         createHash: (_receiver, args) =>
           createHasher(tools.runHost("createHash", () => crypto.createHash(heap.toText(args[0])))),
-        randomUUID: () => heap.createUnknown("string"),
+        randomUUID: () =>
+          heap.readHost("crypto.randomUUID()", "00000000-0000-4000-8000-000000000000"),
       });
     }
     if (name === "diagnostics_channel") {
@@ -213,7 +214,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
   };
 
   tools.addMethods(heap.getHosted(crypto, "crypto"), {
-    randomUUID: () => heap.createUnknown("string"),
+    randomUUID: () => heap.readHost("crypto.randomUUID()", "00000000-0000-4000-8000-000000000000"),
   });
   const write = (_receiver: JsValue, args: readonly JsValue[]) => {
     if (args.some((value) => value instanceof JsObject)) {
@@ -253,7 +254,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     warn: write,
   });
   tools.addMethods(heap.getHosted(performance, "performance"), {
-    now: () => heap.createUnknown("number"),
+    now: () => heap.readHost("performance.now()", 0),
   });
   return getHostModule;
 };
