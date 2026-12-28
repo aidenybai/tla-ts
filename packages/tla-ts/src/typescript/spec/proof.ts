@@ -6,6 +6,7 @@ import { getPresent } from "../../get-present";
 import { parse } from "../../parser";
 import { getFreshName } from "../names";
 import { createProgram, getProgramLibrary } from "../program";
+import { createLanguageSystem } from "../../contracts/language-system";
 import { getProgramSystem } from "../system";
 import {
   ARRAY_WRITE_DEFINITIONS,
@@ -196,7 +197,7 @@ const getProgramModules = (program: CompileOptions): ProgramModule[] => {
     program.source,
     fileName,
     getProgramLibrary(program),
-    getProgramSystem(program, fileName),
+    createLanguageSystem(getProgramSystem(program, fileName), "prove-import"),
   );
   return created.sourceFiles.map((sourceFile) => ({
     checker: created.checker,

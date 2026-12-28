@@ -30,10 +30,18 @@ import { getMayReadArguments } from "./eval-code";
 import { hasIdentifier, readMemberTests, readStepGuards, type StepGuard } from "./guards";
 import { getOuterParts } from "./locals";
 import { createStateWrites } from "./state-writes";
-import { getTags, PREDICATE_TAGS, PREVIOUS_STATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
+import {
+  getTags,
+  INVARIANT_TAGS,
+  PREDICATE_TAGS,
+  PREVIOUS_STATE_TAGS,
+  TEMPORAL_TAGS,
+  VALUE_TAGS,
+} from "./tags";
 import { getUnitsOf } from "./units";
 import { type CallSite, findCallSites } from "./call-sites";
 import { isPrimitiveType } from "../proof-domains";
+import { MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports, type ExportBinding } from "./module-exports";
@@ -1049,7 +1057,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   );
   for (const [statement, statementTags] of tags) {
     if (statementTags.has("symmetric") && !isTypeAliasDeclaration(statement)) {
-      throw new TlaTypeScriptError("@symmetric can only tag a type alias", statement);
+      throw new TlaTypeScriptError("TLA.symmetric takes a type alias", statement);
     }
   }
   const symmetric = getSymmetricTypes(sourceFile, checker, tags);
@@ -5165,7 +5173,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   }
   if (options.limitedInstances !== undefined) {
     notes.push(
-      `To choose the states that tla-ts checks instead, add a method with the tag @constraint to ${[...options.limitedInstances.keys()].join(" or ")} that returns true in them and false in the others`,
+      `To choose the states that tla-ts checks instead, write TLA.constraint((instance: ${[...options.limitedInstances.keys()].join(" | ")}) => …) that returns true in them and false in the others`,
     );
   }
   for (const [type, trees] of domainRows) {
@@ -5432,17 +5440,48 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       })
       .filter((name) => unchangedNames.has(name)),
   );
+  const monitored = sourceFile.statements.flatMap((statement) => {
+    const call =
+      ts.isExpressionStatement(statement) && ts.isBinaryExpression(statement.expression)
+        ? statement.expression.right
+        : undefined;
+    return call !== undefined &&
+      isCallExpression(call) &&
+      call.expression.getText() === MONITOR_NAME &&
+      ts.isStringLiteral(call.arguments[0])
+      ? [call.arguments[0].text]
+      : [];
+  });
+  for (const statement of sourceFile.statements) {
+    const call = ts.isExpressionStatement(statement) ? statement.expression : undefined;
+    if (
+      call !== undefined &&
+      isCallExpression(call) &&
+      call.expression.getText() === NOTE_NAME &&
+      ts.isStringLiteral(call.arguments[0])
+    ) {
+      notes.push(call.arguments[0].text);
+    }
+  }
+  if (monitored.length > 0) {
+    notes.push(
+      `tla-ts checks these contracts of methods on every call that the model makes: ${monitored.join(", ")}`,
+    );
+  }
   const refinements: ModelRefinement[] = [];
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
     const hasPreviousState = PREVIOUS_STATE_TAGS.has(tag);
-    const isQuantified = TEMPORAL_TAGS.has(tag) || tag === "leadsTo";
+    const isQuantified = TEMPORAL_TAGS.has(tag) || INVARIANT_TAGS.has(tag) || tag === "leadsTo";
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
-      throw new TlaTypeScriptError(`@${tag} functions can't take parameters`, node.parameters[0]);
+      throw new TlaTypeScriptError(
+        `The function that TLA.${tag} takes can't have parameters`,
+        node.parameters[0],
+      );
     }
     if (tag === "always" && node.parameters.length === 0) {
       throw new TlaTypeScriptError(
-        "Remove @always: tla-ts checks an exported function without parameters in every state",
+        "Give TLA.always a function that takes the state before the step, or use TLA.invariant",
         node,
       );
     }
@@ -5462,6 +5501,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         )
       : [];
     const define = (body: string) => predicates.push(`${definition.name} == ${body}`);
+    if (INVARIANT_TAGS.has(tag)) {
+      define(quantify("\\A", bounds, "TRUE"));
+      list("INVARIANTS", definition.name);
+    }
+    if (tag === "init" || tag === "assume") {
+      define("TRUE");
+      list("INVARIANTS", definition.name);
+    }
     const operator = TEMPORAL_TAGS.get(tag);
     if (operator !== undefined) {
       define(quantify("\\A", bounds, operator("TRUE")));
@@ -5470,7 +5517,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (tag === "leadsTo") {
       const target = (definition.tags.get("leadsTo") ?? "").split(/\s/)[0];
       if (!helpers.some((declared) => declared.name === target)) {
-        throw new TlaTypeScriptError(`@leadsTo names an unknown function: ${target}`, node);
+        throw new TlaTypeScriptError(`TLA.leadsTo names an unknown function: ${target}`, node);
       }
       define(quantify("\\A", bounds, "TRUE ~> TRUE"));
       list("PROPERTIES", definition.name);
@@ -5481,7 +5528,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     if (tag === "view") {
       if ((sections.get("VIEW")?.length ?? 0) > 0) {
-        throw new TlaTypeScriptError("A model can have only one @view function", node);
+        throw new TlaTypeScriptError("A model can have only one TLA.view", node);
       }
       define("TRUE");
       list("VIEW", definition.name);
@@ -5491,7 +5538,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const parts = comment === "" ? [] : comment.split(/\s+/);
       const target = parts[0];
       if (target === undefined || target === "") {
-        throw new TlaTypeScriptError("@refines must name an abstract .tla or .tla.ts file", node);
+        throw new TlaTypeScriptError(
+          "TLA.refines must name an abstract .tla or .tla.ts file",
+          node,
+        );
       }
       refinements.push({ name: definition.name, target, spec: parts[1] });
       define("[][TRUE]_vars");
@@ -6173,7 +6223,7 @@ const getSymmetricTypes = (
     if (!isUnionTypeNode(statement.type)) {
       if (isExplicit) {
         throw new TlaTypeScriptError(
-          "@symmetric requires a union of distinct string literals",
+          "TLA.symmetric takes a union of distinct string literals",
           statement,
         );
       }
@@ -6190,7 +6240,7 @@ const getSymmetricTypes = (
     if (new Set(values).size !== statement.type.types.length || values.length < 2) {
       if (isExplicit) {
         throw new TlaTypeScriptError(
-          "@symmetric requires a union of at least two distinct identifier string literals",
+          "TLA.symmetric takes a union of at least two distinct identifier string literals",
           statement,
         );
       }

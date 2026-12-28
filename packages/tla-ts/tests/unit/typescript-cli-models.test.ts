@@ -3399,8 +3399,8 @@ export const measure = (box: Box) => {
 
   describe("makes a step fair for each value that the set its guard reads can hold", () => {
     const getSource = (type: string, values: string, body: string, extra: string) =>
-      `const initial = ["root", "guest"];\nlet users = new Set<${type}>(${values});\n/** @fair */\nexport const remove = (u: ${type}) => {\n  if (!users.has(u)) return;\n  ${body}\n};\n${extra}`;
-    const emptied = "/** @eventually */\nexport const emptied = () => users.size === 0;\n";
+      `import { TLA } from "tla";\nconst initial = ["root", "guest"];\nlet users = new Set<${type}>(${values});\nexport const remove = (u: ${type}) => {\n  if (!users.has(u)) return;\n  ${body}\n};\nTLA.fair(remove);\n${extra}`;
+    const emptied = "export const emptied = TLA.eventually(() => users.size === 0);\n";
     const note =
       "tla-ts makes remove fair for some value of u, not for each one: it can't list every value that users holds\n";
     const checkSource = (source: string) => {
@@ -3542,7 +3542,8 @@ export const measure = (box: Box) => {
     const directory = copyFixtures("passing");
     writeFileSync(
       join(directory, "restore.ts"),
-      "let users = new Set<number>([1, 2]);\n/** @fair */\nexport const remove = (u: number) => {\n  if (!users.has(u)) return;\n  users.delete(u);\n};\nexport const restore = () => {\n  if (users.has(1)) return;\n  users.add(1);\n};\n/** @eventually */\nexport const twoGone = () => !users.has(2);\n",
+      'import { TLA } from "tla";\n' +
+        "let users = new Set<number>([1, 2]);\nexport const remove = (u: number) => {\n  if (!users.has(u)) return;\n  users.delete(u);\n};\nTLA.fair(remove);\nexport const restore = () => {\n  if (users.has(1)) return;\n  users.add(1);\n};\nexport const twoGone = TLA.eventually(() => !users.has(2));\n",
     );
     const result = runCli(directory, ["restore.ts"]);
     expect(result.stdout).toContain("Model checking completed. No error has been found.\n");

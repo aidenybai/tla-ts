@@ -2,9 +2,8 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { getPresent } from "../get-present";
 import { createNames, type Names } from "../typescript/names";
+import { LANGUAGE_MODULES } from "./language";
 import { getValueSymbol, readSubject, type ModuleFunction } from "./subject";
-
-export const LANGUAGE_MODULES = ["tla", "tla-ts"];
 
 const SPEC_SUFFIX = ".tla.ts";
 
@@ -116,11 +115,11 @@ export const getOperatorName = (
   const node = skipWrappers(outer);
   if (!ts.isPropertyAccessExpression(node)) return undefined;
   const symbol = getValueSymbol(program.checker, node);
-  const owner = symbol?.valueDeclaration?.parent;
-  return owner?.getSourceFile() === program.languageFile &&
-    ts.isInterfaceDeclaration(owner) &&
-    owner.name.text === "Language"
-    ? symbol?.name
+  const declaration = symbol?.valueDeclaration;
+  return declaration !== undefined &&
+    ts.isVariableDeclaration(declaration) &&
+    declaration.getSourceFile() === program.languageFile
+    ? node.name.text
     : undefined;
 };
 
@@ -137,7 +136,7 @@ const loadProgram = (specPath: string, languagePath: string) => {
     paths: Object.fromEntries(LANGUAGE_MODULES.map((name) => [name, [languagePath]])),
   });
   const specFile = program.getSourceFile(specPath);
-  const languageFile = program.getSourceFile(languagePath);
+  const languageFile = program.getSourceFile(languagePath.replace(/language\.ts$/, "operators.ts"));
   if (specFile === undefined) throw new TlaTypeScriptError(`Can't read ${specPath}`);
   if (languageFile === undefined) {
     throw new TlaTypeScriptError(`Import TLA from "${LANGUAGE_MODULES[0]}"`, specFile);

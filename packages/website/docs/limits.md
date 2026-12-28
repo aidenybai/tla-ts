@@ -94,9 +94,9 @@ Error: The first argument of Assert evaluated to FALSE; the second argument was:
 "tla-ts can't check a model whose states never end: an action counts count on at each step, and the check stopped after every state within 20 steps"
 ```
 
-TLA-ts recognizes this counting pattern. A model whose state grows another way can run until you stop it. Give every action that grows the state a guard, or cut the search with `@constraint` from [Temporal properties](/docs/temporal-properties).
+TLA-ts recognizes this counting pattern. A model whose state grows another way can run until you stop it. Give every action that grows the state a guard, or cut the search with `TLA.constraint` from [Temporal properties](/docs/temporal-properties).
 
-An exported class has a limit instead. If its methods can change state and the check passes 1,000 states, TLA-ts stops and leaves the class out. It then checks the other exports and exits with code 75. To check more states, add a `@constraint` method to the class that returns `true` for each state you want.
+An exported class has a limit instead. If its methods can change state and the check passes 1,000 states, TLA-ts stops and leaves the class out. It then checks the other exports and exits with code 75. To check more states, pass `TLA.constraint` a function that takes an instance, such as `(cart: Cart) => cart.size < 5`, and returns `true` for each state you want.
 
 ## Code TLA-ts doesn't call
 
