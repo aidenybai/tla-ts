@@ -17,6 +17,7 @@ export interface EngineResult {
   locations: string[];
   prints: string[];
   overflowPoints: number;
+  metLaws: string[];
   entries: [string, number][];
   fallbacks: [string, number][];
   crossings: [string, number][];
@@ -48,6 +49,8 @@ export interface CheckSettings
   isLowerable?: boolean;
   /** The point of the native code where a stack overflow is thrown, of the overflowPoints that the check passes. */
   overflowAt?: number;
+  /** True to expand states on the worker threads, not only to record which states they would get. */
+  isThreaded?: boolean;
 }
 
 interface StepEngineHarness {
@@ -159,6 +162,7 @@ const createWorker = (
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
       let counter;
       const prints = [];
+      const metLaws = [];
       const offers = [];
       const configure = (given) => ({
         ...given,
@@ -174,9 +178,10 @@ const createWorker = (
           ? { workers: 1 }
           : {
               getWorkerProgram: loaded.encodeWorkerModules(compiled.preparedModules),
-              successorWorkers: createOfferRecorder(loaded, offers),
+              successorWorkers: spec.settings.isThreaded ? undefined : createOfferRecorder(loaded, offers),
             }),
         onPrint: (text) => prints.push(text),
+        onLawMet: (name) => metLaws.push(name),
         writeFile: () => {},
         onProgress: (progress) => {
           if (progress.kind === "endless-counter") counter = progress;
@@ -205,6 +210,7 @@ const createWorker = (
         ],
         prints,
         overflowPoints,
+        metLaws,
         entries: [...counts.entries],
         fallbacks: [...counts.fallbacks],
         crossings: [...counts.crossings],
@@ -219,7 +225,7 @@ const createWorker = (
     try {
       await run();
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], overflowPoints, entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], overflowPoints, metLaws: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
     }
   });`,
     {

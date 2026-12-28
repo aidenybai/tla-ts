@@ -1000,6 +1000,56 @@ export const add = () => {
   });
 });
 
+describe("a law beside a proof that fails", () => {
+  const TURN = `let mode = 0;
+export const turn = () => {
+  mode = (mode + 1) % 3;
+};
+`;
+
+  it.each([
+    ["a comparison of the counter that no state meets", "store.count === 7", []],
+    ["a text of the counter that no state meets", "String(store.count) === '7'", []],
+    ["a key of the counter that no state meets", "new Set([7]).has(store.count)", []],
+    ["a comparison that the last state meets", "store.count === 2", ["spec.ts:law"]],
+  ])("is met only by a real state, in %s", async (_title, assumption, metLaws) => {
+    const source = `import { TLA } from "tla";
+${STORE}${TURN}export const add = () => {
+  if (store.count < 2) store.count++;
+};
+export const law = TLA.forall((value: 0 | 1) => {
+  TLA.assume(${assumption});
+  return value < 2;
+});
+`;
+    expect(await checkEarly(source)).toMatchObject({ status: "success", distinct: 9, metLaws });
+  });
+
+  it("is met only by a real state, in a contract that a worker checks", async () => {
+    const source = `import { TLA } from "tla";
+${STORE}let stage: "a" | "b" | "c" | "d" = "a";
+export const pick = (next: "a" | "b" | "c" | "d") => {
+  stage = next;
+};
+export const reset = () => {
+  stage = "a";
+};
+TLA.contract(reset, ({ pre, exit }) => {
+  TLA.assume(pre(() => stage !== "a" && stage !== "b" && stage !== "c" && store.count === 7));
+  return exit.ok;
+});
+export const add = () => {
+  if (stage === "a" && store.count < 2) store.count++;
+};
+`;
+    expect(await checkEarly(source, "default", { workers: 4, isThreaded: true })).toMatchObject({
+      status: "success",
+      distinct: 12,
+      metLaws: [],
+    });
+  });
+});
+
 describe("doesn't start or finish a proof", () => {
   it("where ++ stops changing the number", async () => {
     expect(await checkEarly(getStart("9007199254740989", "++"))).toMatchObject({
