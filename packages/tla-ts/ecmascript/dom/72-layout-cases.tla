@@ -9,7 +9,7 @@ CasingWide(cp, isKept) ==
   LET at == {i \in DOMAIN CasingWides : CasingWides[i][1] = cp} IN
   CASE cp \in 33..126 -> cp + 65248 [] cp = 32 -> IF isKept THEN 12288 ELSE 32
     [] cp \in 65441..65470 -> cp - 52848 [] cp \in 65474..65479 -> cp - 52851 [] cp \in 65482..65487 -> cp - 52853 [] cp \in 65490..65495 -> cp - 52855 [] cp \in 65498..65500 -> cp - 52857
-    [] cp \in 65377..65439 -> StringToCodePoints(Normalize(<<cp>>, "NFKC"), 0, <<>>)[1] [] at # {} -> CasingWides[CHOOSE i \in at : TRUE][2] [] OTHER -> cp
+    [] cp \in 65377..65439 -> StringToCodePoints(Normalize(<<cp>>, "NFKC"))[1] [] at # {} -> CasingWides[CHOOSE i \in at : TRUE][2] [] OTHER -> cp
 CasingUpper(cp) == LET mapped == UnicodeMapping(UnicodeUppercaseRuns, UnicodeUppercaseSpecial, cp) IN IF mapped = <<>> THEN <<cp>> ELSE mapped
 CasingLower(cp) == LET mapped == UnicodeMapping(UnicodeLowercaseRuns, UnicodeLowercaseSpecial, cp) IN IF mapped = <<>> THEN <<cp>> ELSE mapped
 \* The title case of a code point, which is its upper case but for digraphs, ligatures, Georgian and the Greek iota below a letter.
@@ -19,7 +19,7 @@ CasingTitle(cp) ==
       rest == ConcatMap(Tail(upper), CasingLower)
       joined == <<upper[1]>> \o (IF hasIota THEN SubSeq(upper, 2, Len(upper) - 1) \o <<837>> ELSE rest)
   IN CASE cp \in 452..460 -> <<453 + 3 * ((cp - 452) \div 3)>> [] cp \in 497..499 -> <<498>> [] cp \in 4304..4351 \/ cp = 329 -> <<cp>>
-       [] Len(upper) = 1 -> upper [] hasIota /\ Len(upper) = 2 -> StringToCodePoints(Normalize(CodePointsToUnits(joined), "NFC"), 0, <<>>) [] OTHER -> joined
+       [] Len(upper) = 1 -> upper [] hasIota /\ Len(upper) = 2 -> StringToCodePoints(Normalize(CodePointsToUnits(joined), "NFC")) [] OTHER -> joined
 CasingIsMark(cp) == CombiningClass(cp) # 0
 CasingIsLetter(cp) == cp # 95 /\ (IF cp < 128 THEN cp \in (48..57) \cup (65..90) \cup (97..122) ELSE RxInRanges(CasingLetters, cp) \/ RxInRanges(CasingNumbers, cp))
 CasingLetters == LetterCategory(N("L"))
@@ -32,7 +32,7 @@ CasingBase(cps, i) == IF i < 1 THEN 0 ELSE IF CasingIsMark(cps[i]) THEN CasingBa
 \* Greek in capitals has no accents but a dialytika, which also tells apart two vowels of which the first had one. A lone eta keeps its accent.
 CasingAccents == {768, 769, 770, 771, 772, 774, 785, 787, 788, 834, 835}
 CasingIsGreek(cp) == cp \in 880..1023 \/ cp \in 7936..8191
-CasingLetter(cps, i) == LET Marks[k \in i..(Len(cps) + 1)] == IF k > Len(cps) THEN i ELSE IF CasingIsMark(cps[k]) THEN Marks[k + 1] ELSE k - 1 IN StringToCodePoints(Normalize(CodePointsToUnits(SubSeq(cps, i, Marks[i + 1])), "NFD"), 0, <<>>)
+CasingLetter(cps, i) == LET Marks[k \in i..(Len(cps) + 1)] == IF k > Len(cps) THEN i ELSE IF CasingIsMark(cps[k]) THEN Marks[k + 1] ELSE k - 1 IN StringToCodePoints(Normalize(CodePointsToUnits(SubSeq(cps, i, Marks[i + 1])), "NFD"))
 CasingGreek(cps, i) ==
   LET letter == CasingLetter(cps, i)
       before == CasingBase(cps, i - 1)
@@ -42,7 +42,7 @@ CasingGreek(cps, i) ==
       isLone == letter = <<951, 769>> /\ ~IsCasedBefore(cps, i - 1) /\ ~IsCasedAfter(cps, i + 1)
       upper == CasingUpper(letter[1])
       hasDots == 776 \in Range(letter) \/ (upper[1] \in {921, 933} /\ isParted)
-      base == IF isLone THEN <<905>> ELSE StringToCodePoints(Normalize(CodePointsToUnits(upper \o (IF hasDots THEN <<776>> ELSE <<>>)), "NFC"), 0, <<>>)
+      base == IF isLone THEN <<905>> ELSE StringToCodePoints(Normalize(CodePointsToUnits(upper \o (IF hasDots THEN <<776>> ELSE <<>>)), "NFC"))
   IN base \o (IF 837 \in Range(letter) THEN <<921>> ELSE <<>>)
 CasingInUpper(cps, i, language) ==
   LET cp == cps[i]
@@ -71,7 +71,7 @@ CasingStarts(cps, isWithin) ==
 \* What each unit of a text turns into, as a list of lists of units: the second half of a pair into nothing.
 CasingOf(units, case, language, isWithin, isKept) ==
   LET words == Range(WebSplit(case, 1, 1, <<>>))
-      cps == StringToCodePoints(units, 0, <<>>)
+      cps == StringToCodePoints(units)
       starts == CasingStarts(cps, isWithin)
       \* The Dutch digraph has two capitals.
       IsPaired(i) == language = N("nl") /\ i > 1 /\ cps[i] = 106 /\ i - 1 \in starts /\ (IF i > 1 THEN cps[i - 1] \in {73, 105} ELSE FALSE)

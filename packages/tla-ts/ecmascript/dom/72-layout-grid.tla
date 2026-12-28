@@ -448,8 +448,9 @@ GridAcrossWord(box) ==
       isRight == box.v[N("direction")] = N("rtl")
   IN CASE word = N("left") -> IF isRight THEN N("end") ELSE N("start") [] word = N("right") -> IF isRight THEN N("start") ELSE N("end") [] word = N("flow-end") -> N("end") [] OTHER -> word
 \* Lays a grid's content out in its content box. A height that depends on its rows settles the percentages in them afterwards (§7.2.1).
-LayoutGrid(g, box, x, y, w, given, floats) ==
-  LET kids == FlexKids(box)
+LayoutGrid(strips, box, x, y, w, given, floats) ==
+  LET g == StripFree(strips)
+      kids == FlexKids(box)
       items == kids.items
       sides == FlexExtra(LayoutEdges(box.v, 0))[2]
       Laid(h, tried) ==
@@ -502,9 +503,11 @@ LayoutGrid(g, box, x, y, w, given, floats) ==
       plan == done.plan
       isRight == box.v[N("direction")] = N("rtl")
       tops == GridStarts(plan.tracks[2], done.heights, h, plan.gaps[2], LET word == LayoutWord(box.v, N("align-content")) IN IF word = N("flow-end") THEN N("end") ELSE word, LayoutIsSafe(box.v, N("align-content")))
-      Settled(acc, i) ==
+      isPaged == strips.strip # Absent /\ items # <<>>
+      isStacked == isLanes /\ LanesAxis(box) = 1
+      Settled(shifts, acc, i) ==
         LET one == done.measured[i]
-            isStacked == isLanes /\ LanesAxis(box) = 1
+            shift == IF shifts = <<>> THEN [by |-> 0, grow |-> 0] ELSE shifts[i]
             rows == IF isStacked THEN <<tops[1] + one.at, one.deep>> ELSE GridArea(tops, done.heights, GridSpans(plan.placement, i, 2))
             \* The containing block of an item in grid lanes is the container's content box on the stacking axis (Grid 3 §4.4.1).
             hold == IF ~isLanes THEN <<one.area[2], rows[2]>> ELSE IF isStacked THEN <<one.area[2], given>> ELSE <<w, rows[2]>>
@@ -540,15 +543,39 @@ LayoutGrid(g, box, x, y, w, given, floats) ==
               IN CASE FlexAuto(margins) = 0 -> margins [] margins[1] # Absent -> <<margins[1], LayoutMax(spare, 0)>> [] OTHER -> <<offsets[axis], LayoutOr(margins[2], spare - offsets[axis])>>
             areaLeft == IF isRight THEN w - areas[1][1] - areas[1][2] ELSE areas[1][1]
             left == x + areaLeft + LayoutOr(edges.margin[4], 0) + offsets[1]
-            top == y + rows[1] + LayoutOr(edges.margin[1], 0) + offsets[2]
-            placed == LayoutPlace(g, [item EXCEPT !.flow = "item"], left, top, size[1], size[2], <<>>, hold[1])
+            top == y + rows[1] + LayoutOr(edges.margin[1], 0) + offsets[2] + shift.by
+            placed == LayoutPlace(IF shifts = <<>> THEN g ELSE strips, [item EXCEPT !.flow = "item"], left, top, size[1], size[2] + shift.grow, <<>>, hold[1])
             moved == LayoutMoved(item, placed, hold[1], hold[2])
             sidesAcross == Margins(1)
             sidesDown == Margins(2)
             spot == plan.placement.placed[i]
         IN [frags |-> acc.frags \o LayoutMargined(moved.frags, <<sidesDown[1], sidesAcross[2], sidesDown[2], sidesAcross[1]>>), pending |-> acc.pending \o moved.pending,
+            spots |-> IF ~isPaged THEN acc.spots ELSE Append(acc.spots, [box |-> item, x |-> left, y |-> top, w |-> size[1], h |-> size[2], extra |-> own[2], isAuto |-> (IF item.node = Null THEN TRUE ELSE asked = Absent \/ item.v[N("height")] = N("auto")) /\ item.display # N("embedded"), room |-> hold[1], isWhole |-> isTall, from |-> spot[2][1], to |-> spot[2][2] - 1]),
             marks |-> Append(acc.marks, [group |-> CASE one.leans[2].side = "low" -> "first" [] one.leans[2].side = "high" -> "last" [] OTHER -> "none", first |-> placed.first, last |-> placed.last, bottom |-> ModeUnder(box, top, placed.bottom), from |-> spot[2][1], to |-> spot[2][2] - 1, col |-> spot[1][1], isEnd |-> IF isLanes THEN <<one.isFirst, one.isLast>> ELSE <<FALSE, FALSE>>])]
-      put == WebFold(Settled, [frags |-> <<>>, pending |-> <<>>, marks |-> <<>>], GridUpTo(Len(items)))
+      Put(shifts) == WebFold(LAMBDA acc, i : Settled(shifts, acc, i), [frags |-> <<>>, pending |-> <<>>, marks |-> <<>>, spots |-> <<>>], GridUpTo(Len(items)))
+      whole == Put(<<>>)
+      \* In a strip the rows break one after the other. An item of more than one row is as tall as they get.
+      Begins(row) == SelectSeq(GridUpTo(Len(items)), LAMBDA i : whole.spots[i].from - plan.placement.low[2] + 1 = row /\ whole.spots[i].to = whole.spots[i].from)
+      \* Each track of stacked grid lanes breaks by itself (Grid 3 §7.1).
+      order == SortSeq(GridUpTo(Len(items)), LAMBDA one, other : done.measured[one].at < done.measured[other].at \/ (done.measured[one].at = done.measured[other].at /\ one < other))
+      Lanes(i) == LET span == plan.placement.placed[i][1] IN span[1]..(span[2] - 1)
+      Under(k) == SelectSeq(GridUpTo(k - 1), LAMBDA one : \E lane \in Lanes(order[k]) \cap Lanes(order[one]) : ~\E other \in (one + 1)..(k - 1) : lane \in Lanes(order[other]))
+      Low(i) == LET spot == whole.spots[i] IN spot.y + spot.h + spot.extra + LayoutOr(done.measured[i].edges.margin[3], 0) + LayoutGap(box.v, N("row-gap"), given)
+      Laned(k) == LET i == order[k]
+                      above == LayoutOr(done.measured[i].edges.margin[1], 0)
+                  IN [top |-> whole.spots[i].y - above, above |-> above, items |-> <<whole.spots[i]>>, prior |-> Under(k), low |-> Low(i)]
+      laned == [k \in DOMAIN order |-> Laned(k)] \o <<>>
+      paged == StripPaged(strips, IF isStacked THEN laned ELSE StripChained([row \in DOMAIN tops |-> LET own == Begins(row) IN [top |-> y + tops[row], above |-> 0, items |-> [k \in DOMAIN own |-> whole.spots[own[k]]] \o <<>>]] \o <<>>))
+      lanes == IF isStacked THEN [i \in DOMAIN items |-> paged.rows[CHOOSE k \in DOMAIN order : order[k] = i]] \o <<>> ELSE <<>>
+      Shifted(i) ==
+        LET spot == whole.spots[i]
+            row == paged.rows[spot.from - plan.placement.low[2] + 1]
+            last == paged.rows[spot.to - plan.placement.low[2] + 1]
+            k == Cardinality({other \in 1..i : whole.spots[other].from = spot.from /\ whole.spots[other].to = spot.from})
+        IN IF isStacked THEN [by |-> lanes[i].by, grow |-> lanes[i].grow] ELSE [by |-> row.by, grow |-> IF spot.isWhole THEN last.by + last.grow - row.by ELSE IF spot.from = spot.to THEN row.grows[k] ELSE 0]
+      grown == IF ~isPaged \/ given # Absent THEN 0 ELSE IF ~isStacked THEN paged.by
+               ELSE LayoutMax(WebFold(LAMBDA most, i : LET spot == whole.spots[i] IN LayoutMax(most, spot.y + spot.h + spot.extra + LayoutOr(done.measured[i].edges.margin[3], 0) + lanes[i].by + lanes[i].grow), y + h, GridUpTo(Len(items))) - y - h, 0)
+      put == IF isPaged THEN Put([i \in DOMAIN items |-> Shifted(i)] \o <<>>) ELSE whole
       \* The baselines come from the items of the first and last rows that have any, by column (§10.6).
       Based(own) ==
         LET side == IF own = "first" THEN "from" ELSE "to"
@@ -566,7 +593,7 @@ LayoutGrid(g, box, x, y, w, given, floats) ==
                     rect |-> [w |-> w, h |-> h, node |-> box.node, aligns |-> <<LayoutToward(box, kid, 1), LayoutToward(box, kid, 2)>>]]
       waits == [i \in DOMAIN kids.loose |-> Wait([kids.loose[i] EXCEPT !.flow = "positioned"])] \o <<>>
       grid == [x |-> x, y |-> y, w |-> w, isRight |-> isRight, low |-> plan.placement.low, lines |-> plan.lines, names |-> <<plan.explicit[1].names, plan.explicit[2].names>>, starts |-> <<done.lefts, tops>>, sizes |-> <<done.widths, done.heights>>, isListed |-> IF isLanes THEN <<LanesAxis(box) = 1, LanesAxis(box) = 2>> ELSE <<TRUE, TRUE>>]
-  IN LayoutDone(put.frags, put.pending \o waits, floats, y + h, LayoutNoMargin, Based("first"), Based("last")) @@ [grid |-> grid]
+  IN LayoutDone(put.frags \o (IF isPaged THEN paged.cuts ELSE <<>>), put.pending \o waits, floats, y + h + grown, LayoutNoMargin, Based("first"), Based("last")) @@ [grid |-> grid] @@ (IF isPaged THEN [early |-> paged.early, asks |-> paged.asks] ELSE <<>>)
 \* The bounds of a scrolling grid's padding box with its tracks, and its padding around them (§5.3).
 GridReach(grid, bounds, padding) ==
   LET Ends(axis) == LET count == Len(grid.sizes[axis]) IN IF count = 0 THEN <<0, 0>> ELSE <<grid.starts[axis][1], grid.starts[axis][count] + grid.sizes[axis][count]>>

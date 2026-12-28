@@ -1,0 +1,49 @@
+import { expect, it } from "vite-plus/test";
+import { print } from "./web-harness";
+
+const getStrip = (leads: string, tall: number, short = "Absent", longs = "<<>>") =>
+  `[from |-> 0, leads |-> ${leads}, tall |-> ${tall}, isWhole |-> FALSE, short |-> ${short}, longs |-> ${longs}]`;
+
+const TWO_TALL = getStrip("<<[n |-> 2, tall |-> 100]>>", 50);
+
+const LONG = getStrip("<<>>", 100, "Absent", "<<[i |-> 1, by |-> 30]>>");
+
+const CASES: readonly (readonly [string, string])[] = [
+  [`StripAt(${TWO_TALL}, 150)`, "[from |-> 100, i |-> 1, to |-> 200, next |-> 200]"],
+  [`StripAt(${TWO_TALL}, 250)`, "[from |-> 250, i |-> 3, to |-> 300, next |-> 300]"],
+  [`StripOf(${TWO_TALL}, 3)`, "[from |-> 250, to |-> 300, next |-> 300]"],
+  [`StripEnd(${TWO_TALL}, 80, 20)`, "Absent"],
+  [`StripEnd(${TWO_TALL}, 80, 30)`, "100"],
+  [`StripEnd(${TWO_TALL}, 100, 130)`, "Absent"],
+  [
+    `StripEnd(${getStrip("<<[n |-> 1, tall |-> 100], [n |-> 2, tall |-> 40]>>", 100)}, 80, 90)`,
+    "180",
+  ],
+  [`StripEnd(${getStrip("<<>>", 100, "[i |-> 0, room |-> 49, lack |-> 10]")}, 20, 30)`, "100"],
+  [`StripEnd(${getStrip("<<>>", 100, "[i |-> 0, room |-> 49, lack |-> 10]")}, 120, 30)`, "Absent"],
+  [`StripTaller(${getStrip("<<[n |-> 1, tall |-> 50]>>", 100)}, 10)`, "50"],
+  [`StripAt(${LONG}, 210)`, "[from |-> 100, i |-> 1, to |-> 200, next |-> 230]"],
+  [`StripAt(${LONG}, 230)`, "[from |-> 230, i |-> 2, to |-> 330, next |-> 330]"],
+  [`StripEnd(${LONG}, 150, 60)`, "230"],
+  [`StripLack(${LONG}, 150, 260)`, "60"],
+  [`StripLonger(${LONG}, <<StripNote("long", 110, "plain", 30)>>)`, "Absent"],
+  [`StripLonger(${LONG}, <<StripNote("long", 110, "plain", 40)>>)`, "<<[i |-> 1, by |-> 40]>>"],
+  [`StripRooms(${getStrip("<<>>", 6400)}, 0, 0, 1280, 12800, TRUE)`, "<<5120, 5120>>"],
+  [`StripRooms(${getStrip("<<>>", 6400)}, 0, 0, 1280, 6400, FALSE)`, "<<5120, 1280>>"],
+  [`ColumnsShare(<<[h |-> 300, n |-> 1], [h |-> 100, n |-> 1]>>, 4)`, "100"],
+  [`ColumnsShare(<<[h |-> 300, n |-> 1]>>, 2)`, "150"],
+];
+
+it("finds the columns that content goes to", async () => {
+  const printed = await print(
+    CASES.map((one) => one[0]),
+    false,
+  );
+  expect(printed).toEqual(CASES.map((one) => one[1]));
+});
+
+it("reads the code points of surrogate pairs and of lone surrogates", async () => {
+  expect(
+    await print(["StringToCodePoints(<<97, 55357, 56832, 55357, 98, 56832>>)"], false),
+  ).toEqual(["<<97, 128512, 55357, 98, 56832>>"]);
+});

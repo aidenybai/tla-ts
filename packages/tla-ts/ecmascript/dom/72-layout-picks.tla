@@ -46,4 +46,4 @@ FieldBox(g, kid) ==
            @@ (IF WebIsHtml(g.s, node, {N("input")}) THEN (N("white-space-collapse") :> N("preserve")) @@ (N("text-wrap-mode") :> N("nowrap")) ELSE <<>>) @@ LayoutBare @@ kid.v
   IN [k |-> "block", node |-> Null, v |-> v, flow |-> "flow", display |-> N("anonymous"),
       kids |-> IF units = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> LayoutPseudo(node, N("::marker")), v |-> v, start |-> 1, units |-> units]>>]
-FieldTall(g, kid, w) == LayoutMax(LayoutFont(kid.v).line, LayoutPlace(g, FieldBox(g, kid), 0, 0, w, Absent, <<>>, w).bottom)
+FieldTall(g, kid, w) == LayoutMax(LayoutFont(kid.v).line, LayoutPlace(StripFree(g), FieldBox(g, kid), 0, 0, w, Absent, <<>>, w).bottom)

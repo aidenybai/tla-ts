@@ -52,7 +52,7 @@ ResizeObserver_unobserve(s, this, a) == Ok(SetSlots(s, this, [targets |-> ViewWi
 ResizeObserver_disconnect(s, this, a) == Ok(SetSlots(s, this, [targets |-> <<>>]), Undefined)
 \* The sizes of an element's boxes, as [border, content, pixel, x, y].
 ViewSizes(got, node) ==
-  LET box == got.own[1]
+  LET box == ViewStitched(got, got.own)
       isVertical == LayoutValues(got, node)[N("writing-mode")] # N("horizontal-tb")
       Turned(w, h) == IF isVertical THEN <<h, w>> ELSE <<w, h>>
       Of(units) == ViewUnzoomed(got, node, units)

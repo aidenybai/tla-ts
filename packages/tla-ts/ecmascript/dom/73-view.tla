@@ -102,9 +102,18 @@ ViewIsIdleRoot(s, got, element) == ViewIsQuirky(s, got.doc) /\ element = WebDocu
 ViewIsBlock(got) == got.own # <<>> /\ (IF got.own = <<>> THEN FALSE ELSE got.own[1].k = "box" /\ ("lin" \notin DOMAIN got.own[1] \/ ShapeLocal(got.s, got.own[1].node) = N("foreignObject")))
 \* A text field scrolls its content box along the line, so its padding there is outside of what a client size covers.
 ViewIsField(s, element) == WebIsHtml(s, element, {N("input")}) /\ WebLower(WebAttrOr(s, element, N("type"), N("text"))) \notin {N("checkbox"), N("radio"), N("button"), N("submit"), N("reset"), N("image"), N("file"), N("color"), N("range"), N("hidden")}
+\* A box that columns or a spanner cut is as large as its pieces one after the other.
+ViewStitched(got, own) ==
+  LET box == own[1]
+      parts == SelectSeq(own, LAMBDA one : one.k = "box")
+      isDown == LayoutValues(got, box.node)[N("writing-mode")] = N("horizontal-tb")
+      last == parts[Len(parts)]
+      Sum(Of(_)) == LayoutSum([i \in DOMAIN parts |-> Of(parts[i])] \o <<>>)
+  IN IF Len(parts) < 2 \/ box.k # "box" THEN box ELSE IF ViewIsTable(got, box.node) THEN box
+     ELSE IF isDown THEN [box EXCEPT !.h = Sum(LAMBDA one : one.h), !.border[3] = last.border[3]] ELSE [box EXCEPT !.w = Sum(LAMBDA one : one.w), !.border[2] = LayoutMax(@, last.border[2]), !.border[4] = LayoutMax(@, last.border[4])]
 ViewClient(s, this, i) ==
   LET got == ViewOf(s, this)
-      box == got.own[1]
+      box == ViewStitched(got, got.own)
       padded == IF i = 1 /\ ViewIsField(s, this) THEN box.padding[2] + box.padding[4] ELSE 0
       size == IF i = 1 THEN box.w - box.border[2] - box.border[4] - padded ELSE box.h - box.border[1] - box.border[3]
       whole == ViewPlain(got.own)
@@ -160,7 +169,7 @@ HTMLElement_get_scrollParent(s, this) ==
 ViewSticksTo(got, node) == LET holder == ViewHolder(got.s, got, node) IN IF holder = Null THEN holder ELSE IF ViewIsScroller(got, holder) THEN holder ELSE ViewSticksTo(got, holder)
 ViewUsed(got, node, name, text) ==
   LET own == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k # "marker")
-      box == own[1]
+      box == ViewStitched(got, own)
       v == LayoutValues(got, node)
       holder == ViewHolder(got.s, got, node)
       lines == IF holder = Null THEN <<>> ELSE SelectSeq(got.frags, LAMBDA one : one.node = holder /\ one.k = "inline")
@@ -235,7 +244,7 @@ ViewOffset(s, this, i) ==
   IN IF got.own = <<>> \/ this = WebBody(got.s, got.doc) THEN Ok(got.s, IntV(0)) ELSE Ok(got.s, ViewPixel(ViewUnzoomed(got, this, whole)))
 HTMLElement_get_offsetLeft(s, this) == ViewOffset(s, this, 1)
 HTMLElement_get_offsetTop(s, this) == ViewOffset(s, this, 2)
-ViewOffsetSize(s, this, i) == LET got == ViewOf(s, this) IN LET box == ViewPlain(got.own) IN Ok(got.s, IF got.own = <<>> THEN IntV(0) ELSE ViewPixel(ViewUnzoomed(got, this, IF i = 1 THEN box.w ELSE box.h)))
+ViewOffsetSize(s, this, i) == LET got == ViewOf(s, this) IN LET box == IF ViewIsTable(got, this) \/ ~ViewIsBlock(got) THEN ViewPlain(got.own) ELSE ViewStitched(got, got.own) IN Ok(got.s, IF got.own = <<>> THEN IntV(0) ELSE ViewPixel(ViewUnzoomed(got, this, IF i = 1 THEN box.w ELSE box.h)))
 HTMLElement_get_offsetWidth(s, this) == ViewOffsetSize(s, this, 1)
 HTMLElement_get_offsetHeight(s, this) == ViewOffsetSize(s, this, 2)
 

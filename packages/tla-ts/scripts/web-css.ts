@@ -195,6 +195,7 @@ const readColorWords = (data: CssData) =>
     .flatMap((type) => (type.syntax ?? "").toLowerCase().match(/[a-z]+/g) ?? [])
     .concat("transparent", "currentcolor");
 
+const GIVEN_RESETS = new Map([["columns", ["column-wrap"]]]);
 const GIVEN_INITIALS = new Map([
   ["animation-delay", "0s"],
   ["font-family", "serif"],
@@ -442,7 +443,7 @@ export const readStyleData = (): StyleData => {
     isInherited: property.inherited === "yes",
     subs: getSubs(property.name),
     longhands: longhands.get(property.name) ?? [],
-    resets: property.resetLonghands?.filter(isSupported) ?? [],
+    resets: (GIVEN_RESETS.get(property.name) ?? property.resetLonghands ?? []).filter(isSupported),
     shorthands: getShorthands(property.name),
     isBox:
       (property.longhands?.length === 4 && /^\S.*\{1,4\}$/.test(property.syntax ?? "")) ||

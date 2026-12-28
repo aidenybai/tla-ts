@@ -244,7 +244,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             wide == LayoutMax(Across(widths, cell.col, cell.cols, gaps[1]) - LayoutInset(sides, 2) - LayoutInset(sides, 4), 0)
             extra == LayoutInset(sides, 1) + LayoutInset(sides, 3)
             asked == IF cell.box.node = Null THEN Absent ELSE LayoutSize(IF g.quirks = "quirks" THEN (N("box-sizing") :> N("border-box")) @@ cell.box.v ELSE cell.box.v, N("height"), Absent, extra)
-            filled == LayoutFill([g EXCEPT !.tall = Absent], IF ~isTall /\ asked = Absent THEN cell.box ELSE [cell.box EXCEPT !.kids = TableLoose(@)], 0, 0, wide, Absent, <<>>, FALSE)
+            filled == LayoutFill([StripFree(g) EXCEPT !.tall = Absent], IF ~isTall /\ asked = Absent THEN cell.box ELSE [cell.box EXCEPT !.kids = TableLoose(@)], 0, 0, wide, Absent, <<>>, FALSE)
             tall == Tall(filled)
         IN cell @@ [edges |-> sides, w |-> wide, content |-> tall, base |-> LayoutInset(sides, 1) + LayoutOr(filled.first, tall), outer |-> LayoutMax(tall, LayoutOr(asked, 0)) + extra, isAsked |-> asked # Absent]
       cells == [i \in DOMAIN grid.cells |-> Measured(grid.cells[i])] \o <<>>
@@ -271,10 +271,44 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       growing == IF frees = {} THEN DOMAIN grid.rows ELSE frees
       weight == LayoutSum([row \in DOMAIN grid.rows |-> IF row \in growing THEN least[row] ELSE 0] \o <<>>)
       heights == [row \in DOMAIN grid.rows |-> least[row] + (IF row \notin growing THEN 0 ELSE IF weight = 0 THEN (tall - natural) \div Cardinality(growing) ELSE TableShare(tall - natural, least[row], weight))] \o <<>>
-      RowTop(row) == start + Before(heights, row, gaps[2])
       ColumnLeft(col, count) == LET offset == Before(widths, col, gaps[1]) IN IF isRight THEN left + inner - offset - Across(widths, col, count, gaps[1]) ELSE left + offset
+      \* In a strip, a row goes to the next column where its cells can't begin, and it grows with the breaks in them.
+      Words(row, name) == (IF grid.rows[row].node = Null THEN {} ELSE {grid.rows[row].v[name]}) \cup (UNION {LET section == grid.sections[i] IN
+        IF section.box.node = Null \/ section.rows = <<>> \/ row # (IF name = N("break-before") THEN grid.ends[i] - Len(section.rows) + 1 ELSE grid.ends[i]) THEN {} ELSE {section.box.v[name]} : i \in DOMAIN grid.sections})
+        \cup (UNION {IF cells[i].box.node # Null /\ row = (IF name = N("break-before") THEN cells[i].row ELSE cells[i].row + cells[i].rows - 1) THEN {cells[i].box.v[name]} ELSE {} : i \in DOMAIN cells})
+      Paged(pushes, acc, row) ==
+        LET mine == SelectSeq(cells, LAMBDA cell : cell.row = row /\ cell.rows = 1)
+            isKept == (IF grid.rows[row].node = Null THEN FALSE ELSE StripIsKept(grid.rows[row])) \/ \E i \in DOMAIN mine : StripIsKept(mine[i].box)
+            At(from) ==
+              LET Filled(state, cell) ==
+                    LET laid == LayoutFill([g EXCEPT !.tall = Absent], cell.box, ColumnLeft(cell.col, cell.cols) + LayoutInset(cell.edges, 4), from + LayoutInset(cell.edges, 1), cell.w, IF isTall \/ cell.isAsked THEN heights[row] - LayoutInset(cell.edges, 1) - LayoutInset(cell.edges, 3) ELSE Absent, <<>>, FALSE)
+                        early == IF "early" \in DOMAIN laid THEN laid.early ELSE Absent
+                    IN [h |-> LayoutMax(state.h, Tall(laid) + LayoutInset(cell.edges, 3) - from), early |-> IF early = Absent THEN state.early ELSE LayoutMax(early, LayoutOr(state.early, 0))]
+              IN WebFold(Filled, [h |-> heights[row], early |-> Absent], mine) @@ [at |-> from]
+            at == StripAt(g.strip, acc.top)
+            isForced == row > 1 /\ (StripForces(Words(row, N("break-before"))) \/ StripForces(Words(row - 1, N("break-after"))))
+            isHeld == row > 1 /\ (StripAvoids(Words(row, N("break-before"))) \/ StripAvoids(Words(row - 1, N("break-after"))))
+            here == At(acc.top)
+            end == IF isKept \/ StripIsShort(g.strip, acc.top, acc.top + here.h) THEN StripEnd(g.strip, acc.top, here.h) ELSE IF here.early # Absent /\ acc.top > at.from THEN at.next ELSE Absent
+            isPushed == row \in DOMAIN pushes
+            isExact == acc.top = at.from /\ at.i # 0 /\ ~g.strip.isWhole
+            isSplit == isHeld /\ ~isForced /\ (end # Absent \/ isExact)
+            lack == IF here.early # Absent THEN here.early ELSE IF end # Absent THEN StripLack(g.strip, acc.top, acc.top + here.h) ELSE IF isPushed THEN pushes[row] ELSE LayoutMax(here.h, 1)
+            next == IF isForced THEN IF g.strip.isWhole \/ acc.top = at.from THEN acc.top ELSE at.next ELSE IF isPushed THEN at.next ELSE end
+            isMoved == row > 1 /\ next # Absent
+            done == IF isMoved THEN At(next) ELSE here
+            cut == IF ~isMoved THEN <<>> ELSE <<StripCut(next, IF isForced THEN "forced" ELSE IF isHeld THEN "flaw" ELSE "plain", IF isForced THEN Absent ELSE lack)>>
+        IN IF acc.again # Absent THEN acc ELSE [top |-> done.at + done.h + gaps[2], rows |-> Append(acc.rows, [at |-> done.at, h |-> done.h]), early |-> IF (row = 1 /\ end # Absent) \/ (isSplit /\ acc.free = Absent /\ acc.early = Absent) THEN lack ELSE acc.early,
+            free |-> IF isHeld \/ row = 1 THEN acc.free ELSE [row |-> row, top |-> acc.top, i |-> at.i], again |-> IF isSplit THEN StripAgain(acc.free, IF isExact THEN StripAt(g.strip, acc.top - 1) ELSE at, lack, pushes) ELSE Absent,
+            cuts |-> acc.cuts \o cut \o StripFlaws(g.strip, done.at, done.at + done.h, <<0, 0>>, isKept) \o (IF done.early = Absent THEN <<>> ELSE <<StripCut(done.at, "flaw", done.early)>>)]
+      isPaged == g.strip # Absent
+      RowsPassed(pushes) == WebFold(LAMBDA acc, row : Paged(pushes, acc, row), [top |-> start + gaps[2], rows |-> <<>>, early |-> Absent, cuts |-> <<>>, free |-> Absent, again |-> Absent], [row \in DOMAIN grid.rows |-> row] \o <<>>)
+      paged == StripRetried(Len(grid.rows), RowsPassed)
+      RowTop(row) == IF isPaged THEN paged.rows[row].at ELSE start + Before(heights, row, gaps[2])
+      Deep(row, count) == IF isPaged THEN LET last == paged.rows[row + count - 1] IN last.at + last.h - paged.rows[row].at ELSE Across(heights, row, count, gaps[2])
+      grown == IF ~isPaged \/ grid.rows = <<>> THEN 0 ELSE RowTop(1) + Deep(1, Len(grid.rows)) - start - gaps[2] - Across(heights, 1, Len(grid.rows), gaps[2])
       Celled(cell) ==
-        LET outer == Across(heights, cell.row, cell.rows, gaps[2])
+        LET outer == Deep(cell.row, cell.rows)
             cx == ColumnLeft(cell.col, cell.cols)
             cy == RowTop(cell.row)
             extra == LayoutInset(cell.edges, 1) + LayoutInset(cell.edges, 3)
@@ -286,7 +320,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             isUnsafe == IF cell.box.node = Null THEN FALSE ELSE FetchStarts(cell.box.v[N("align-content")], N("unsafe "))
             spare == IF isUnsafe THEN slack ELSE LayoutMax(slack, 0)
             drop == CASE align = N("top") -> 0 [] align = N("middle") -> spare \div 2 [] align = N("bottom") -> spare [] OTHER -> RowBase(cell.row) - cell.base
-            filled == IF drop = 0 THEN laid ELSE [laid EXCEPT !.frags = LayoutShift(@, 0, drop), !.pending = LayoutShiftWaiting(@, 0, drop), !.bottom = @ + drop]
+            filled == IF drop = 0 \/ (IF isPaged THEN StripAt(g.strip, cy).i # StripAt(g.strip, cy + LayoutMax(outer, 1) - 1).i ELSE FALSE) THEN laid ELSE [laid EXCEPT !.frags = LayoutShift(@, 0, drop), !.pending = LayoutShiftWaiting(@, 0, drop), !.bottom = @ + drop]
             isHolder == cell.box.node # Null /\ (IF cell.box.node = Null THEN FALSE ELSE LayoutHolds(cell.box.v))
             wide == cell.w + LayoutInset(cell.edges, 2) + LayoutInset(cell.edges, 4)
             held == IF isHolder THEN LayoutHeld(g, cell.box, filled.pending, cx + cell.edges.border[4], cy + cell.edges.border[1], wide - cell.edges.border[2] - cell.edges.border[4], outer - cell.edges.border[1] - cell.edges.border[3], Absent) ELSE [frags |-> <<>>, pending |-> filled.pending]
@@ -297,23 +331,24 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             reach == ModeReach(g, content, cell.box.node, <<bounds[1], bounds[2], bounds[3], low>>)
             ported == LayoutPorted(g, cell.box, content, bounds, reach, LayoutRange(reach, bounds, isLeftward, FALSE), cell.edges)
             frag == [LayoutFrame(cell.box.node, cell.box.v, cx, cy, wide, outer, cell.edges) EXCEPT !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])
+              @@ (IF ~isPaged THEN <<>> ELSE IF \E i \in DOMAIN laid.frags : laid.frags[i].k = "long" THEN <<>> ELSE [isAside |-> TRUE])
         IN LayoutMoved(cell.box, [frags |-> IF cell.box.node = Null THEN content ELSE <<frag>> \o ported.frags, pending |-> held.pending], w, h)
       full == LayoutMax(inner - 2 * gaps[1], 0)
-      grounds == [i \in DOMAIN cells |-> LET cell == cells[i] IN [row |-> cell.row, col |-> cell.col, x |-> ColumnLeft(cell.col, cell.cols), y |-> RowTop(cell.row), w |-> cell.w + LayoutInset(cell.edges, 2) + LayoutInset(cell.edges, 4), h |-> Across(heights, cell.row, cell.rows, gaps[2])]] \o <<>>
+      grounds == [i \in DOMAIN cells |-> LET cell == cells[i] IN [row |-> cell.row, col |-> cell.col, x |-> ColumnLeft(cell.col, cell.cols), y |-> RowTop(cell.row), w |-> cell.w + LayoutInset(cell.edges, 2) + LayoutInset(cell.edges, 4), h |-> Deep(cell.row, cell.rows)]] \o <<>>
       \* A part of a table shows its background in the cells that start in it.
       Grounded(frag, name, first, final) == [ground |-> [cells |-> grounds, name |-> name, first |-> first, final |-> final, way |-> ModeStraight, own |-> <<frag.x, frag.y, frag.w, frag.h>>]] @@ frag
-      rowFrags == ConcatMap([row \in DOMAIN grid.rows |-> row] \o <<>>, LAMBDA row : IF grid.rows[row].node = Null THEN <<>> ELSE <<Grounded(LayoutFrame(grid.rows[row].node, grid.rows[row].v, left + gaps[1], RowTop(row), full, heights[row], TableNone), "row", row, row)>>)
+      rowFrags == ConcatMap([row \in DOMAIN grid.rows |-> row] \o <<>>, LAMBDA row : IF grid.rows[row].node = Null THEN <<>> ELSE <<Grounded(LayoutFrame(grid.rows[row].node, grid.rows[row].v, left + gaps[1], RowTop(row), full, Deep(row, 1), TableNone), "row", row, row)>>)
       groupFrags == ConcatMap([i \in DOMAIN grid.sections |-> i] \o <<>>, LAMBDA i :
         LET section == grid.sections[i]
             last == grid.ends[i]
             first == last - Len(section.rows) + 1
         IN IF section.box.node = Null \/ section.box.display = N("table-row") THEN <<>>
-           ELSE <<Grounded(LayoutFrame(section.box.node, section.box.v, left + gaps[1], IF section.rows = <<>> THEN start + gaps[2] ELSE RowTop(first), full, IF section.rows = <<>> THEN 0 ELSE Across(heights, first, last - first + 1, gaps[2]), TableNone), "row", first, last)>>)
-      deep == IF grid.rows = <<>> THEN 0 ELSE Across(heights, 1, Len(grid.rows), gaps[2])
+           ELSE <<Grounded(LayoutFrame(section.box.node, section.box.v, left + gaps[1], IF section.rows = <<>> THEN start + gaps[2] ELSE RowTop(first), full, IF section.rows = <<>> THEN 0 ELSE Deep(first, last - first + 1), TableNone), "row", first, last)>>)
+      deep == IF grid.rows = <<>> THEN 0 ELSE Deep(1, Len(grid.rows))
       stripFrags == ConcatMap(grid.strips, LAMBDA strip : IF strip.box.node = Null THEN <<>> ELSE
         <<Grounded(LayoutFrame(strip.box.node, strip.box.v, ColumnLeft(strip.from, strip.to - strip.from + 1), start + gaps[2], Across(widths, strip.from, strip.to - strip.from + 1, gaps[1]), deep, TableNone), "col", strip.from, strip.to)>>)
       placed == [i \in DOMAIN cells |-> Celled(cells[i])] \o <<>>
-      height == LayoutInset(edges, 1) + LayoutInset(edges, 3) + tall
+      height == LayoutInset(edges, 1) + LayoutInset(edges, 3) + tall + grown
       lower == WebFold(Captioned, [none EXCEPT !.y = top + height], SelectSeq(grid.captions, IsLow))
       frame == IF box.node = Null THEN <<>> ELSE <<[LayoutFrame(box.node, box.v, x, top, whole, height, edges) EXCEPT !.margin = [i \in 1..4 |-> LayoutOr(own.margin[i], 0)] \o <<>>, !.after = <<LayoutOr(own.margin[2], 0), LayoutOr(own.margin[3], 0)>>]>>
       pending == upper.pending \o ConcatMap(placed, LAMBDA one : one.pending) \o lower.pending \o ([i \in DOMAIN grid.loose |-> [box |-> [grid.loose[i] EXCEPT !.flow = "positioned"], x |-> left, y |-> start, right |-> left + inner, isRight |-> isRight, within |-> Null, rect |-> Absent]] \o <<>>)
@@ -323,8 +358,8 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
       Based(row) ==
         LET mine == SelectSeq(cells, LAMBDA cell : cell.row = row) IN
         RowTop(row) + (IF \E i \in DOMAIN mine : IsBased(mine[i]) THEN RowBase(row) ELSE IF mine = <<>> THEN 0
-                       ELSE WebFold(LAMBDA acc, cell : LayoutMax(acc, Across(heights, row, cell.rows, gaps[2]) - LayoutInset(cell.edges, 3)), 0, mine))
+                       ELSE WebFold(LAMBDA acc, cell : LayoutMax(acc, Deep(row, cell.rows) - LayoutInset(cell.edges, 3)), 0, mine))
       first == IF grid.rows = <<>> THEN top + height ELSE Based(1)
       last == IF grid.rows = <<>> THEN top + height ELSE Based(Len(grid.rows))
-  IN LayoutDone(frame \o upper.own \o lower.own \o upper.frags \o stripFrags \o groupFrags \o rowFrags \o ConcatMap(placed, LAMBDA one : one.frags) \o lower.frags \o held.frags, held.pending, floats, lower.y,
-                IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(own.margin[3], 0)), first, last)
+  IN LayoutDone(frame \o upper.own \o lower.own \o upper.frags \o stripFrags \o groupFrags \o rowFrags \o ConcatMap(placed, LAMBDA one : one.frags) \o lower.frags \o held.frags \o (IF isPaged THEN paged.cuts ELSE <<>>), held.pending, floats, lower.y,
+                IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(own.margin[3], 0)), first, last) @@ (IF isPaged THEN [early |-> paged.early] ELSE <<>>)

@@ -152,8 +152,10 @@ FlexSpread(word, free, count, isReversed) ==
        [] word = N("space-evenly") -> IF free < 0 THEN <<0, 0>> ELSE <<shared \div (count + 1), shared \div (count + 1)>>
        [] OTHER -> <<0, 0>>
 \* Lays a flex container's content out in its content box.
-LayoutFlex(g, box, x, y, w, h, floats) ==
-  LET v == box.v
+LayoutFlex(strips, box, x, y, w, h, floats) ==
+  LET g == StripFree(strips)
+      isPaged == strips.strip # Absent
+      v == box.v
       isRow == v[N("flex-direction")] \in {N("row"), N("row-reverse")}
       m == IF isRow THEN 1 ELSE 2
       c == 3 - m
@@ -201,8 +203,8 @@ LayoutFlex(g, box, x, y, w, h, floats) ==
       Line(i) == crosses[i] + (IF isStretched THEN ((cross - used) * i) \div count - ((cross - used) * (i - 1)) \div count ELSE 0)
       spread == IF isWrapped /\ ~isStretched THEN FlexSpread(IF used > cross /\ LayoutIsSafe(v, N("align-content")) THEN N("start") ELSE content, cross - used, count, FALSE) ELSE <<0, 0>>
       starts == [i \in DOMAIN lines |-> spread[1] + LayoutSum([k \in 1..(i - 1) |-> Line(k) + gaps[c] + spread[2]] \o <<>>)] \o <<>>
-      \* Steps 11 to 16: places a line's items.
-      Placed(acc, i) ==
+      \* Steps 11 to 16: places a line's items, with how far each moves and grows in a strip.
+      Placed(shifts, acc, i) ==
         LET line == sized[i]
             tall == Line(i)
             free == size - LayoutSum([k \in DOMAIN line |-> line[k].main + line[k].outer] \o <<>>) - gaps[m] * (Len(line) - 1)
@@ -229,16 +231,35 @@ LayoutFlex(g, box, x, y, w, h, floats) ==
                   mainAt == IF isMainBack THEN size - at - item.main - own[m] ELSE at
                   crossAt == (IF isCrossBack THEN cross - starts[i] - tall ELSE starts[i]) + LayoutOr(ends[1], 0) + offset
                   left == x + (IF isRow THEN mainAt ELSE crossAt)
-                  top == y + (IF isRow THEN crossAt ELSE mainAt)
-                  placed == LayoutPlace(g, [item.box EXCEPT !.flow = "item"], left, top, IF isRow THEN item.main ELSE deep, IF isRow THEN deep ELSE item.main, <<>>, w)
+                  top == y + (IF isRow THEN crossAt ELSE mainAt) + (IF shifts = <<>> THEN 0 ELSE shifts[i][Len(state.marks[i]) + 1].by)
+                  \* What the breaks in a strip do to the item.
+                  shift == IF shifts = <<>> THEN [by |-> 0, grow |-> 0] ELSE shifts[i][Len(state.marks[i]) + 1]
+                  isAuto == IF item.box.node = Null THEN TRUE ELSE item.box.display # N("embedded") /\ (FlexAsked(g, item.box, item.edges, 2, room) = Absent \/ item.box.v[N("height")] = N("auto"))
+                  spot == [box |-> item.box, x |-> left, y |-> top, w |-> IF isRow THEN item.main ELSE deep, h |-> IF isRow THEN deep ELSE item.main, extra |-> own[2], isAuto |-> isAuto, room |-> w, isWhole |-> isRow /\ isWhole, above |-> LayoutOr(IF isRow THEN ends[1] ELSE before, 0)]
+                  \* An item's height isn't definite where neither the container nor the item has one (§9.8).
+                  isLoose == ~isRow /\ h = Absent /\ (IF item.box.node = Null THEN TRUE ELSE FlexAsked(g, item.box, item.edges, 2, room) = Absent /\ LayoutLength(N("flex-basis"), item.box.v[N("flex-basis")], Absent) = Absent)
+                  placed == LayoutPlace(IF shifts = <<>> THEN g ELSE strips, (IF isLoose THEN [isLoose |-> TRUE] ELSE <<>>) @@ [item.box EXCEPT !.flow = "item"], left, top, IF isRow THEN item.main ELSE deep, (IF isRow THEN deep ELSE item.main) + shift.grow, <<>>, w)
                   placedAt == LayoutMoved(item.box, placed, w, h)
                   mains == IF isMainBack THEN <<after, before>> ELSE <<before, after>>
                   settledAcross == CASE FlexAuto(ends) = 0 -> ends [] ends[1] # Absent -> <<ends[1], LayoutMax(spare, 0)>> [] OTHER -> <<offset, LayoutOr(ends[2], LayoutMax(spare, 0) - offset)>>
                   settled == IF isRow THEN <<settledAcross[1], mains[2], settledAcross[2], mains[1]>> ELSE <<mains[1], settledAcross[2], mains[2], settledAcross[1]>>
                   moved == [placedAt EXCEPT !.frags = LayoutMargined(@, settled)]
-              IN [state EXCEPT !.at = at + item.main + own[m] + after + gaps[m] + around[2], !.frags = @ \o moved.frags, !.pending = @ \o moved.pending, !.marks[i] = Append(@, [group |-> item.group, first |-> placed.first, last |-> placed.last, bottom |-> ModeUnder(box, top, placed.bottom)])]
+              IN [state EXCEPT !.at = at + item.main + own[m] + after + gaps[m] + around[2], !.frags = @ \o moved.frags, !.pending = @ \o moved.pending, !.spots[i] = IF isPaged THEN Append(@, spot) ELSE @, !.marks[i] = Append(@, [group |-> item.group, first |-> placed.first, last |-> placed.last, bottom |-> ModeUnder(box, top, placed.bottom)])]
         IN WebFold(One, [acc EXCEPT !.at = around[1]], line)
-      done == WebFold(Placed, [at |-> 0, frags |-> <<>>, pending |-> <<>>, marks |-> [i \in DOMAIN sized |-> <<>>] \o <<>>], [i \in DOMAIN sized |-> i] \o <<>>)
+      nones == [i \in DOMAIN sized |-> <<>>] \o <<>>
+      Put(shifts) == WebFold(LAMBDA acc, i : Placed(shifts, acc, i), [at |-> 0, frags |-> <<>>, pending |-> <<>>, marks |-> nones, spots |-> nones], [i \in DOMAIN sized |-> i] \o <<>>)
+      whole == Put(<<>>)
+      \* Lines of a row break one after the other, and each line of a column by itself.
+      Turned(list, isTurnedBack) == IF isTurnedBack THEN Reverse(list) ELSE list
+      paged == IF isRow THEN <<StripPaged(strips, StripChained(Turned([i \in DOMAIN whole.spots |-> [top |-> y + (IF isCrossBack THEN cross - starts[i] - Line(i) ELSE starts[i]), above |-> 0, items |-> whole.spots[i]]] \o <<>>, isCrossBack)))>>
+               ELSE [i \in DOMAIN whole.spots |-> StripPaged(strips, StripChained(Turned([k \in DOMAIN whole.spots[i] |-> [top |-> whole.spots[i][k].y - whole.spots[i][k].above, above |-> whole.spots[i][k].above, items |-> <<whole.spots[i][k]>>]] \o <<>>, isMainBack)))] \o <<>>
+      Shifted(i) ==
+        LET rows == Turned(paged[IF isRow THEN 1 ELSE i].rows, IF isRow THEN isCrossBack ELSE isMainBack)
+        IN [k \in DOMAIN whole.spots[i] |-> IF ~isRow THEN [by |-> rows[k].by, grow |-> rows[k].grow] ELSE [by |-> rows[i].by, grow |-> IF whole.spots[i][k].isWhole THEN rows[i].grow ELSE rows[i].grows[k]]] \o <<>>
+      done == IF ~isPaged \/ sized = <<>> THEN whole ELSE Put([i \in DOMAIN sized |-> Shifted(i)] \o <<>>)
+      grown == IF ~isPaged \/ h # Absent THEN 0 ELSE WebFold(LAMBDA acc, one : LayoutMax(acc, one.by), 0, paged)
+      cuts == IF ~isPaged THEN <<>> ELSE ConcatMap(paged, LAMBDA one : one.cuts)
+      early == IF ~isPaged THEN Absent ELSE WebFold(LAMBDA acc, one : IF acc = Absent \/ one.early = Absent THEN Absent ELSE LayoutMax(acc, one.early), 0, paged)
       \* The lines and their items as they're seen.
       seen == IF v[N("flex-wrap")] = N("wrap-reverse") THEN Reverse(done.marks) ELSE done.marks
       Marks(line) == IF isBack THEN Reverse(line) ELSE line
@@ -257,7 +278,7 @@ LayoutFlex(g, box, x, y, w, h, floats) ==
         IN [box |-> kid, x |-> x, y |-> y, right |-> x + w, isRight |-> FALSE, within |-> Null,
             rect |-> [w |-> w, h |-> IF isRow THEN cross ELSE size, node |-> box.node, aligns |-> <<Toward(1), Toward(2)>>]]
       waits == [i \in DOMAIN kids.loose |-> Wait([kids.loose[i] EXCEPT !.flow = "positioned"])] \o <<>>
-  IN LayoutDone(done.frags, done.pending \o waits, floats, y + (IF isRow THEN cross ELSE size), LayoutNoMargin, Based("first"), Based("last"))
+  IN LayoutDone(done.frags \o cuts, done.pending \o waits, floats, y + (IF isRow THEN cross ELSE size) + grown, LayoutNoMargin, Based("first"), Based("last")) @@ (IF isPaged THEN [early |-> IF paged = <<>> THEN Absent ELSE early, asks |-> IF isRow /\ paged # <<>> THEN paged[1].asks ELSE <<{}, {}>>] ELSE <<>>)
 FlexIsWrapping(box) == LayoutIsFlex(box) /\ box.v[N("flex-direction")] \in {N("column"), N("column-reverse")} /\ box.v[N("flex-wrap")] # N("nowrap")
 \* The least height of a column that wraps, which is that of its tallest item (§9.9.1).
 FlexLeast(g, box, w) ==
