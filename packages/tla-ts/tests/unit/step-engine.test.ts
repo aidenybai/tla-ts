@@ -206,7 +206,7 @@ let total = 0;
 let total = 0;
 `,
     getSource: (most: number) => `export const add = (ticket: Ticket) => {
-  if (ticket.openedAt >= 0 && ticket.draw < 1) total = (total + ticket.count) % 4;
+  if (ticket.openedAt >= 0 && typeof ticket.draw === "number") total = (total + ticket.count) % 4;
   if (total > ${most}) throw new Error("too far: " + total);
 };
 `,
