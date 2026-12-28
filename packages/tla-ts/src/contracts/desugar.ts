@@ -292,6 +292,9 @@ const listLoopNames = (loop: ts.IterationStatement, owner: ts.Node) => {
   return [...names];
 };
 
+const quoteInTag = (text: string) =>
+  JSON.stringify(text).replaceAll("*/", "*\\/").replaceAll("@", "\\u0040");
+
 const hasSpread = (call: ts.CallExpression) => call.arguments.some(ts.isSpreadElement);
 
 /** Lists the laws and the contracts of a file that assume something, by the names that a check reports as met. */
@@ -426,8 +429,10 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     }
     used.add("quantifier");
     const isTyped = callback.parameters.every((parameter) => parameter.type !== undefined);
+    const isLaw = lawName !== undefined && operator === "forall";
     if (mode === "prove" && operator === "forall" && isTyped) {
-      return `$tlaForallTyped(${lower(holds)})`;
+      const typed = `$tlaForallTyped(${lower(holds)})`;
+      return isLaw ? typed : `$tlaAssuming(() => ${typed})`;
     }
     const listed = callback.parameters.map((parameter, index) => {
       const set = sets.length === 1 ? sets[0] : sets[index];
@@ -441,11 +446,13 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
         parameter,
       );
     });
-    const lowered =
-      lawName === undefined || operator === "exists" || !isAssuming(callback)
-        ? lower(holds)
-        : `(...values) => ${wrapMet(lawName, `(${lower(holds)})(...values)`)}`;
-    return `${getPresent(HELPERS.get(operator))}([${listed.join(", ")}], ${lowered})`;
+    const helper = getPresent(HELPERS.get(operator));
+    if (!isLaw || !isAssuming(callback)) {
+      return `${helper}([${listed.join(", ")}], ${lower(holds)})`;
+    }
+    const met = `(...values${mode === "check" ? "" : ": any[]"}) => ${wrapMet(lawName, `(${lower(holds)})(...values)`)}`;
+    const law = `${helper}([${listed.join(", ")}], ${met})`;
+    return mode === "check" ? law : `$tlaLaw(() => ${law})`;
   };
 
   const lowerCells = (call: ts.CallExpression) => {
@@ -542,7 +549,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     const helper = HELPERS.get(operator);
     if (operator === "assume" && mode === "prove") {
       used.add("assume");
-      return `$tlaAssume(${call.arguments.map(lower).join(", ")}, ${JSON.stringify(call.arguments[0]?.getText(file).replace(/\s+/g, " ") ?? "")})`;
+      return `$tlaAssume(${call.arguments.map(lower).join(", ")}, ${JSON.stringify((getCallback(call.arguments[0])?.body ?? call.arguments[0])?.getText(file).replace(/\s+/g, " ") ?? "")})`;
     }
     if (helper !== undefined) {
       used.add(operator === "assume" ? "assume" : "equality");
@@ -670,11 +677,10 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       define(
         statement,
         "law",
-        `(): boolean => ${lowerQuantifier(call, statement.operator, mode === "check" ? statement.name : undefined)}`,
+        `(): boolean => ${lowerQuantifier(call, statement.operator, statement.name)}`,
       );
       return;
     }
-    const holds = `$tlaAssuming`;
     used.add("assume");
     const parameters = callback.parameters.map((parameter, index) => {
       const set = sets.length === 1 ? sets[0] : sets[index];
@@ -710,7 +716,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     define(
       statement,
       "law",
-      `(${parameters.map((parameter) => parameter.declared).join(", ")}): boolean => ${holds}(() => ${mode === "check" && isAssuming(callback) ? wrapMet(statement.name, applied) : applied})`,
+      `(${parameters.map((parameter) => parameter.declared).join(", ")}): boolean => ${mode === "prove" ? `${applied} === true` : `$tlaAssuming(() => ${isAssuming(callback) ? wrapMet(statement.name, applied) : applied})`}`,
     );
   };
 
@@ -1022,7 +1028,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       used.add("assume");
       define(
         statement,
-        `assume ${JSON.stringify((callback?.body ?? formula).getText(file).replace(/\s+/g, " "))}`,
+        `assume ${quoteInTag((callback?.body ?? formula).getText(file).replace(/\s+/g, " "))}`,
         callback === undefined ? `(): boolean => ${lower(formula)}` : lower(callback),
       );
     } else if (operator === "loopInvariant") {
