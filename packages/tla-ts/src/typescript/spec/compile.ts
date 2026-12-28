@@ -5653,7 +5653,8 @@ const getBuiltinSpecifier = (
   if (
     system.isHost &&
     !literal.text.startsWith("node:") &&
-    !process.getBuiltinModule("node:module").isBuiltin(literal.text)
+    (literal.getSourceFile().fileName.startsWith("node:") ||
+      !process.getBuiltinModule("node:module").isBuiltin(literal.text))
   ) {
     return undefined;
   }
