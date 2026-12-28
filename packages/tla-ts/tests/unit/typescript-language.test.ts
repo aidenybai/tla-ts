@@ -413,6 +413,27 @@ TLA.contract(count, ({ args, exit }) => {
     },
   );
 
+  it.each([
+    ["holds", "beside a law", "=== 1", "TLA.forall((value: 0 | 1) => value < 2);\n", 0, 0],
+    ["fails", "beside a law", "=== 2", "TLA.forall((value: 0 | 1) => value < 2);\n", 12, 3],
+    ["holds", "alone", "=== 1", "", 0, 0],
+    ["fails", "alone", "=== 2", "", 12, 3],
+  ])(
+    "reads an invariant that %s %s in a program whose state never changes",
+    async (_label, _place, test, law, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `let total = 1;
+export const keep = () => {
+  total %= 2;
+};
+TLA.invariant(() => total ${test});
+${law}`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
   it("doesn't prove a contract by a loop invariant that is false as the loop starts", async () => {
     const folder = writeFiles({
       "main.ts": `export const count = (limit: number, low: number) => {
