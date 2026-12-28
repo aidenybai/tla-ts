@@ -54,6 +54,7 @@ export interface CheckerRuntime {
   runWithStartupRandom: <Result>(evaluate: () => Result) => Result;
   runWithCurrentState: <Result>(state: Value[] | undefined, evaluate: () => Result) => Result;
   runWithEvalControl: <Result>(control: EvalControl, evaluate: () => Result) => Result;
+  runWithoutNotes: <Result>(evaluate: () => Result) => Result;
   getSimulationValue:
     | ((key: string, state: (Value | undefined)[] | undefined) => Value | undefined)
     | undefined;
@@ -115,7 +116,6 @@ export const reportLeftTask = (
   const isInSearch = state !== undefined && !isBeforeChecker(state);
   if (isInSearch) runtime.reportedEvents.add(`task ${binding}`);
   runtime.onTaskLeft?.(binding, runtime.leftTask, isInSearch);
-  runtime.leftTask = undefined;
 };
 
 export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerRuntime => {
@@ -225,6 +225,25 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
         return evaluate();
       } finally {
         runtime.evalControl = outer;
+      }
+    },
+    runWithoutNotes: (evaluate) => {
+      const outer = {
+        onTaskLeft: runtime.onTaskLeft,
+        onThrow: runtime.onThrow,
+        reportedEvents: runtime.reportedEvents,
+        metLaws: runtime.metLaws,
+        onLawMet: runtime.onLawMet,
+      };
+      runtime.onTaskLeft = undefined;
+      runtime.onThrow = undefined;
+      runtime.reportedEvents = new Set();
+      runtime.metLaws = new Set();
+      runtime.onLawMet = undefined;
+      try {
+        return evaluate();
+      } finally {
+        Object.assign(runtime, outer);
       }
     },
     runWithStartupRandom: (evaluate) => {
