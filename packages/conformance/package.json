@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "imports": {
-    "#fixed-host": "./tests/npm-packages/fixed-host.ts"
+    "#fixed-host": "./tests/npm-packages/fixed-host.ts",
+    "#virtual-clock": "./tests/npm-packages/virtual-clock.ts"
   },
   "scripts": {
     "conformance": "bun scripts/run.ts conformance",
