@@ -1126,6 +1126,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       if (relation !== undefined) return compare(relation, first, second);
       return getPresent(NUMERIC.get(kind))(Number(first), Number(second));
     }
+    if (relation !== undefined && heap.isText(first) && heap.isText(second)) {
+      const order = realm.compareCharacters(relation, first, second);
+      if (order !== undefined) return order;
+    }
     const mask = typeof first === "number" ? first : second;
     if (
       kind === Kind.AmpersandToken &&
@@ -1254,20 +1258,22 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       const object = evaluateLink(node.expression, scope);
       if (object === undefined) return undefined;
       if (node.questionDotToken !== undefined && isNullish(object.value)) return undefined;
-      if (
-        ts.isElementAccessExpression(node) &&
-        object.value instanceof JsObject &&
-        object.value.base !== undefined
-      ) {
-        const index = evaluate(node.argumentExpression, scope);
-        heap.node = node;
-        if (index instanceof Symbolic && index.type === "number") {
-          return { value: heap.readElement(object.value, index), receiver: object.value };
-        }
-        return { value: read(object.value, heap.toKey(index)), receiver: object.value };
-      }
-      const key = readKey(node, scope);
+      const index = ts.isElementAccessExpression(node)
+        ? evaluate(node.argumentExpression, scope)
+        : undefined;
       heap.node = node;
+      if (
+        object.value instanceof JsObject &&
+        object.value.base !== undefined &&
+        index !== undefined
+      ) {
+        return index instanceof Symbolic && index.type === "number"
+          ? { value: heap.readElement(object.value, index), receiver: object.value }
+          : { value: read(object.value, heap.toKey(index)), receiver: object.value };
+      }
+      const shared = heap.readShared(object.value, index);
+      if (shared !== undefined) return { value: shared, receiver: object.value };
+      const key = ts.isElementAccessExpression(node) ? heap.toKey(index) : readKey(node, scope);
       return { value: read(object.value, key), receiver: object.value };
     }
     if (ts.isCallExpression(node)) {

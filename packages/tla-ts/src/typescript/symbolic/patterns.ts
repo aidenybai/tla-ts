@@ -1,6 +1,7 @@
 import type { Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
 import { createIterator } from "./iteration";
+import type { TextMethods } from "./text-methods";
 import { createDataProperty, JsObject, type JsValue } from "./values";
 
 const FLAGS = [
@@ -36,7 +37,7 @@ const getMatches = (text: string, pattern: RegExp | string, isEvery: boolean) =>
 };
 
 /** Adds RegExp, and String's methods that take one, which run the host's on text that the state doesn't change. */
-export const addPatterns = (heap: Heap, tools: Tools) => {
+export const addPatterns = (heap: Heap, tools: Tools, texts: TextMethods) => {
   const createPattern = (source: string, flags: string) => {
     const pattern = heap.createObject("RegExp", heap.getPrototype("RegExp"));
     pattern.properties.set("lastIndex", {
@@ -105,10 +106,14 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
   }
   tools.addMethods(prototype, {
     exec: (receiver, args) => {
+      const match = texts.execute(receiver, args[0]);
+      if (match !== undefined) return match;
       const text = heap.toText(args[0]);
       return createMatch(runPattern(receiver, (pattern) => pattern.exec(text)));
     },
     test: (receiver, args) => {
+      const match = texts.execute(receiver, args[0]);
+      if (match !== undefined) return match !== null;
       const text = heap.toText(args[0]);
       return runPattern(receiver, (pattern) => pattern.test(text));
     },
@@ -147,14 +152,15 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
       pattern === undefined
         ? getMatches(text, searched, isEvery)
         : runPattern(pattern, (search) => getMatches(text, search, isEvery));
-    let result = "";
+    let result: JsValue = "";
     let end = 0;
     for (const match of matches) {
       const parts = [match.text, ...match.parts.map(tools.fromHost)];
-      result += text.slice(end, match.start) + heap.toText(heap.call(target, undefined, parts));
+      const written = heap.call(target, undefined, parts);
+      result = heap.joinTexts(heap.joinTexts(result, text.slice(end, match.start)), written);
       end = match.start + match.text.length;
     }
-    return result + text.slice(end);
+    return heap.joinTexts(result, text.slice(end));
   };
 
   tools.addMethods(heap.getPrototype("String"), {
@@ -194,6 +200,8 @@ export const addPatterns = (heap: Heap, tools: Tools) => {
         : tools.fromHost(text.split(heap.toText(args[0]), limit));
     },
   });
+
+  texts.extendStrings();
 
   return createPattern;
 };

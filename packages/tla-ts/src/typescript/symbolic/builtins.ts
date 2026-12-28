@@ -12,7 +12,7 @@ import {
 } from "./arithmetic";
 import { listNothing, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { createTools, type Construct, type Method, type Methods } from "./builtin-tools";
-import { createIterator, iterate, iterateBuiltin } from "./iteration";
+import { createIterator, iterate, iterateBuiltin, listCharacters } from "./iteration";
 import { addEvents } from "./events";
 import { addGenerators } from "./generators";
 import { addPromises } from "./promises";
@@ -36,6 +36,7 @@ import { addUrls } from "./urls";
 import { addHostObjects } from "./host-objects";
 import { addJson } from "./json";
 import { addPatterns } from "./patterns";
+import { createTextMethods } from "./text-methods";
 import { addTypedArrays } from "./typed-arrays";
 
 const ERRORS: readonly ErrorName[] = [
@@ -934,6 +935,7 @@ export const createGlobals = (
     throw heap.refuse("a primitive's object");
   });
 
+  const texts = createTextMethods(heap, tools);
   const isInteger: Method = (_receiver, args) =>
     args[0] instanceof Quotient
       ? createUnknownTest("is an integer", args[0], undefined)
@@ -955,7 +957,10 @@ export const createGlobals = (
     }
     if (isPrimitive(primitive)) return Number(primitive);
     if (heap.isText(primitive)) {
-      return Number(heap.toConcrete(primitive, "a string's conversion to a number"));
+      return (
+        texts.readNumber(primitive) ??
+        Number(heap.toConcrete(primitive, "a string's conversion to a number"))
+      );
     }
     return primitive instanceof Quotient ||
       (primitive instanceof Symbolic && primitive.type === "number")
@@ -1074,7 +1079,7 @@ export const createGlobals = (
     strings.prototype,
     Symbol.iterator,
     heap.createFunction("[Symbol.iterator]", 0, (receiver) =>
-      createIterator(heap, heap.toText(receiver)[Symbol.iterator]()),
+      createIterator(heap, listCharacters(heap, receiver)),
     ),
   );
   const integers = tools.addConstructor(
@@ -1139,6 +1144,18 @@ export const createGlobals = (
         : Math[rounding](Number(value));
     };
   tools.addMethods(math, {
+    sign: (_receiver, args) => {
+      const value = toNumber(args[0]);
+      if (isUnknown(value)) return heap.createUnknown("number");
+      if (isPrimitive(value)) return Math.sign(Number(value));
+      const number =
+        value instanceof Quotient && typeof value.divisor === "bigint"
+          ? new Symbolic("number", value.dividend)
+          : value;
+      if (!(number instanceof Symbolic)) return Math.sign(Number(heap.toConcrete(number)));
+      if (heap.test(getRelation(">", number, 0, heap.node))) return 1;
+      return heap.test(getRelation("<", number, 0, heap.node)) ? -1 : value;
+    },
     max: getExtremum("max"),
     min: getExtremum("min"),
     trunc: getRounding("trunc"),
@@ -1162,9 +1179,9 @@ export const createGlobals = (
   tools.addHostMethods(math, Math, true, "number");
   heap.defineHidden(globals, "Math", math);
 
-  const createPattern = addPatterns(heap, tools);
+  const createPattern = addPatterns(heap, tools, texts);
   const getHostModule = addHostObjects(heap, tools, addTypedArrays(heap, globals, tools));
-  addJson(heap, globals, tools);
+  addJson(heap, globals, tools, texts);
   addDates(heap, tools);
   addUrls(heap, tools);
   addEvents(heap, tools, isTruthy);
@@ -1187,6 +1204,14 @@ export const createGlobals = (
     },
     true,
   );
+  for (const name of ["parseInt", "parseFloat"]) {
+    tools.extendMethod(globals, name, (_receiver, args) =>
+      args[1] === undefined || args[1] === 10
+        ? texts.parseNumber(args[0], name === "parseInt")
+        : undefined,
+    );
+    heap.defineHidden(numbers.constructor, name, heap.get(globals, name));
+  }
   for (const [name, value] of [
     ["undefined", undefined],
     ["NaN", NaN],
@@ -1256,6 +1281,7 @@ export const createGlobals = (
     getHostModule,
     createArguments,
     createPattern,
+    compareCharacters: texts.compareCharacters,
     toNumber,
     fromHost: tools.fromHost,
     generators,

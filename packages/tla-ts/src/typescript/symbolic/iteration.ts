@@ -57,10 +57,23 @@ export const createIterator = (heap: Heap, values: Iterator<JsValue>) => {
   return iterator;
 };
 
+export const listCharacters = function* (heap: Heap, text: JsValue): Generator<JsValue, void> {
+  const parts = typeof text === "string" ? undefined : heap.readTextParts(text);
+  if (parts?.some((part) => typeof part === "string" && /[\ud800-\udfff]/.test(part)) !== false) {
+    yield* heap.toText(text);
+    return;
+  }
+  for (let index = 0; ; index++) {
+    const character = heap.get(text, String(index));
+    if (character === undefined) return;
+    yield character;
+  }
+};
+
 /** The values that for...of and a spread take from a value. */
 export const iterate = function* (heap: Heap, value: JsValue): Generator<JsValue, void> {
   if (heap.isText(value)) {
-    yield* heap.toText(value);
+    yield* listCharacters(heap, value);
     return;
   }
   const iterator = heap.call(heap.get(value, Symbol.iterator), value, []);

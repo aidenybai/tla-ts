@@ -1,5 +1,15 @@
-import { getNumber, type Value } from "../proof-values";
-import { isPrimitive, Symbolic, type JsValue, type TextPart } from "./values";
+import { getPresent } from "../../get-present";
+import {
+  getApplication,
+  getBinary,
+  getConditional,
+  getNumber,
+  LESS,
+  MINUS,
+  type Value,
+} from "../proof-values";
+import { MOST_DIGITS } from "./arithmetic";
+import { isPrimitive, Symbolic, type JsValue, type TextPart, type Limits } from "./values";
 
 interface IntegerPair {
   left: Value;
@@ -18,12 +28,65 @@ const INTEGER = /^(?:0|-?[1-9]\d*)$/;
 export const createInteger = (value: Value): JsValue =>
   typeof value.constant === "bigint" ? Number(value.constant) : new Symbolic("number", value);
 
-export const joinTextParts = (left: readonly TextPart[], right: readonly TextPart[]) => {
+/** What is left of a negative integer without its sign. */
+export const getOpposite = (integer: Value): Value => {
+  const opposite = getBinary(MINUS, getNumber(0n), integer);
+  opposite.opposite = integer;
+  return opposite;
+};
+
+export const joinTextParts = (
+  left: readonly TextPart[],
+  right: readonly TextPart[],
+): readonly TextPart[] => {
   const last = left.at(-1);
   const first = right[0];
+  if (
+    typeof last === "string" &&
+    typeof first === "object" &&
+    first.opposite &&
+    last.endsWith("-")
+  ) {
+    const before = last.slice(0, -1);
+    const rest = [first.opposite, ...right.slice(1)];
+    return [...left.slice(0, -1), ...(before === "" ? rest : [before, ...rest])];
+  }
   return typeof last === "string" && typeof first === "string"
     ? [...left.slice(0, -1), last + first, ...right.slice(1)]
     : [...left, ...right];
+};
+
+/** How many digits a positive integer has. */
+export const countDigits = (integer: Value) =>
+  Array.from({ length: MOST_DIGITS - 1 }, (_value, index) => MOST_DIGITS - 1 - index).reduce(
+    (count, digits) =>
+      getConditional(
+        getBinary(LESS, integer, getNumber(10n ** BigInt(digits))),
+        getNumber(BigInt(digits)),
+        count,
+      ),
+    getNumber(BigInt(MOST_DIGITS)),
+  );
+
+/** The digit after some others of a positive integer that has it. */
+export const getDigit = (integer: Value, position: number, limits: Limits): Value => {
+  const digit = Array.from(
+    { length: MOST_DIGITS - position },
+    (_value, index) => MOST_DIGITS - 1 - position - index,
+  ).reduce<Value | undefined>((others, after) => {
+    const least = 10n ** BigInt(position + after + 1);
+    if (others !== undefined && limits.low !== undefined && limits.low >= least) return others;
+    const value = getApplication("Remainder", [
+      after === 0
+        ? integer
+        : getApplication("FloorDiv", [integer, getNumber(10n ** BigInt(after))]),
+      getNumber(10n),
+    ]);
+    return others === undefined || (limits.high !== undefined && limits.high < least)
+      ? value
+      : getConditional(getBinary(LESS, integer, getNumber(least)), value, others);
+  }, undefined);
+  return { ...getPresent(digit), isDigit: true };
 };
 
 /** The parts of the text of a value, when it is made of characters and whole integers only. */

@@ -21,10 +21,13 @@ export type FormulaType = "number" | "boolean" | "string";
 export type SymbolicType = FormulaType | "opaque";
 
 /** The integers from low to high for which a test of a term holds, before the test is negated. */
-export interface Range {
-  term: string;
+export interface Limits {
   low?: bigint;
   high?: bigint;
+}
+
+export interface Range extends Limits {
+  term: string;
 }
 
 /** A piece of a text: characters, or the integer whose digits they are. */

@@ -19,6 +19,7 @@ import {
   getNumber,
   simple,
   type BinaryOperator,
+  type TextLength,
   type Value,
 } from "../proof-values";
 import {
@@ -60,6 +61,9 @@ const RELATIONS = { "<": LESS, "<=": AT_MOST, ">": MORE, ">=": AT_LEAST } satisf
 const ZERO = getNumber(0n);
 const ONE = getNumber(1n);
 
+/** No integer's text has more digits: JavaScript writes a larger one with an exponent. */
+export const MOST_DIGITS = 21;
+
 const isNegativeZero = (value: JsValue) => Object.is(value, -0);
 
 const createNumber = (value: Value, key?: string) => new Symbolic("number", value, key);
@@ -76,6 +80,7 @@ const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value =
   } else {
     if (isConstant(right, 0n)) return left;
     if (operator === "+" && isConstant(left, 0n)) return right;
+    if (operator === "-" && isConstant(left, 0n) && right.opposite) return right.opposite;
   }
   return getBinary(ARITHMETIC[operator], left, right);
 };
@@ -96,7 +101,7 @@ const relate = (operator: BinaryOperator, left: Value, right: Value): Value => {
   return value;
 };
 
-const getOffset = (value: Value) => {
+export const getOffset = (value: Value) => {
   const difference = /^(\d+) - (.+)$/.exec(value.text);
   if (difference !== null && value.operator === "-") {
     return { base: `-(${difference[2]})`, offset: BigInt(difference[1]) };
@@ -259,6 +264,23 @@ export const isFormulaNumber = (value: JsValue) =>
     (Number.isNaN(Number(value)) ||
       (Number.isInteger(Number(value)) && !isNegativeZero(Number(value)))));
 
+const FLIPPED = { "<": ">", "<=": ">=", ">": "<", ">=": "<=" } satisfies Record<Relation, Relation>;
+
+const compareLength = (
+  relation: Relation,
+  length: TextLength,
+  number: number,
+  node: ts.Node,
+): JsValue => {
+  const isStrict = relation === "<=" || relation === ">";
+  const digits = number - length.letters + (isStrict ? 1 : 0);
+  const isLong =
+    digits <= 1 ||
+    (digits <= MOST_DIGITS &&
+      getRelation(">=", new Symbolic("number", length.integer), 10 ** (digits - 1), node));
+  return relation.startsWith(">") ? isLong : negate(isLong);
+};
+
 /** What a relation gives two numbers of which one depends on the state. */
 export const getRelation = (
   relation: Relation,
@@ -281,6 +303,12 @@ export const getRelation = (
       `tla-ts can't prove ${relation} of a number that may not be an integer`,
       node,
     );
+  }
+  if (leftTerm.textLength && typeof right === "number") {
+    return compareLength(relation, leftTerm.textLength, right, node);
+  }
+  if (rightTerm.textLength && typeof left === "number") {
+    return compareLength(FLIPPED[relation], rightTerm.textLength, left, node);
   }
   const isReflexive = relation.endsWith("=");
   const first = getOffset(leftTerm);

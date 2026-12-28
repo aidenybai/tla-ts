@@ -39,7 +39,7 @@ import { getTags, isSearchLimit, TEMPORAL_TAGS } from "../spec/tags";
 import { isTlaString } from "../spec/units";
 import { createLanguageSystem } from "../../contracts/language-system";
 import { getProgramSystem } from "../system";
-import { getTruth } from "./arithmetic";
+import { getOffset, getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
 import { createHeap, Thrown, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
@@ -76,6 +76,7 @@ import {
   type MemberKey,
   type Range,
   type Stored,
+  type Limits,
 } from "./values";
 
 const MOST_DECISIONS = 200;
@@ -374,13 +375,25 @@ const createExplorer = (entry: ts.SourceFile) => {
 
   const listTests = () => (decisions ?? []).slice(0, position).map((decision) => decision.test);
 
+  const getLimits = (integer: Value): Limits => {
+    const sum = getOffset(integer);
+    const known = getKnownRange(
+      (decisions ?? []).slice(0, position),
+      bounds.get(sum.base) ?? { term: sum.base },
+    );
+    return {
+      low: known.low === undefined ? undefined : known.low + sum.offset,
+      high: known.high === undefined ? undefined : known.high + sum.offset,
+    };
+  };
+
   const getPath = () =>
     (decisions ?? [])
       .slice(0, position)
       .map((decision) => `${decision.isTaken ? "" : "~"}${decision.key}`)
       .join(" & ");
 
-  return { bounds, decide, explore, isKnownTrue, listTests, getPath };
+  return { bounds, decide, explore, getLimits, isKnownTrue, listTests, getPath };
 };
 
 type SkipReason = "temporal" | "class" | "unread" | "unsupported";
@@ -667,6 +680,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       const origin = records.get(term);
       if (origin !== undefined) list(origin);
     },
+    (term, range) => explorer.bounds.set(term, range),
+    explorer.getLimits,
     isLanguageFile
       ? (name, value) => pinned.add(`${name} is ${JSON.stringify(value)} as the program loads`)
       : undefined,
