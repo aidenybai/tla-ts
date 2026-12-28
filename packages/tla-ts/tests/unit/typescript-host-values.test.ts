@@ -95,12 +95,17 @@ describe.each(VALUES)("gives %s", (value) => {
     expect(result.distinct).toBe(2);
   });
 
-  it("no equal of another type in a proxy's frozen target", async () => {
+  it.each([
+    ["read from", `new Proxy(Object.freeze({ at: null }), { get: () => ${value} }).at;`],
+    [
+      "written to",
+      `(new Proxy(Object.freeze({ at: null }), { set: () => true }) as any).at = ${value};`,
+    ],
+  ])("no equal of another type %s a proxy's frozen target", async (_name, statement) => {
     const result = await checkBothEngines(
       "()",
-      `const proxy: any = new Proxy(Object.freeze({ at: null }), { get: () => ${value} });
-  try {
-    proxy.at;
+      `try {
+    ${statement}
   } catch (error) {
     if (error instanceof TypeError) return;
   }
@@ -142,9 +147,12 @@ describe.each([
       `Object.defineProperty(Object.freeze({ at: ${held} }), "at", { value: ${value} });`,
     ],
     [
-      "in a proxy's frozen target",
-      `const proxy: any = new Proxy(Object.freeze({ at: ${held} }), { get: () => ${value} });
-  proxy.at;`,
+      "read from a proxy's frozen target",
+      `new Proxy(Object.freeze({ at: ${held} }), { get: () => ${value} }).at;`,
+    ],
+    [
+      "written to a proxy's frozen target",
+      `(new Proxy(Object.freeze({ at: ${held} }), { set: () => true }) as any).at = ${value};`,
     ],
   ])("%s", async (_name, statement) => {
     const result = await checkBothEngines("()", statement);
@@ -152,10 +160,12 @@ describe.each([
   });
 });
 
-it.each(["0.5", "Math.random()"])("still stops at Math.random() === %s", async (other) => {
-  const result = await checkBothEngines(
-    "()",
-    `if (Math.random() === ${other}) throw new Error("equal");`,
-  );
+it.each([
+  "if (Math.random() === 0.5) throw new Error();",
+  "if (Math.random() === Math.random()) throw new Error();",
+  "switch (Math.random()) { case 0.5: throw new Error(); }",
+  "switch (Math.random()) { case Math.random(): throw new Error(); }",
+])("still stops at %s", async (statement) => {
+  const result = await checkBothEngines("()", statement);
   expect(result.message).toContain(RANDOM_STOP);
 });
