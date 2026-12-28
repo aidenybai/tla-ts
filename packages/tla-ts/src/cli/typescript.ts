@@ -1024,12 +1024,15 @@ const compileJsTlaEntry = async (
   const baseSystem = (await import("../typescript/system")).getHostSystem();
   const shouldRecord = allowSaveEntryCache && isEntryCacheAllowed(options);
   const recorder = shouldRecord ? createRecordingSystem(baseSystem) : undefined;
-  const system = recorder === undefined ? baseSystem : recorder.system;
+  const { createLanguageSystem } = await import("../contracts/language-system");
+  const system = createLanguageSystem(recorder?.system ?? baseSystem, "check");
   const { getCompiledText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
-  const source = fileSystem.readFileSync(path, "utf8");
-  recorder?.recordReadFile(path, source);
+  const written = fileSystem.readFileSync(path, "utf8");
+  recorder?.recordReadFile(path, written);
+  const { desugar } = await import("../contracts/desugar");
+  const source = desugar(written, path, "check");
   const text = getCompiledText(path, source, system);
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
   const code = /\.[cm]?ts$/.test(path) ? stripTypes(sourceFile) : text;

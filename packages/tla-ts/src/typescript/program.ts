@@ -5,6 +5,7 @@ import { createJavaScriptFile, getDeclaredFormat, resolveModule } from "./common
 import { isJavaScriptFile } from "./context";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
 import { hasNonErasableSyntax } from "./spec/strip-types";
+import { LOWERED_TAG_PREFIX } from "../contracts/lowered-tags";
 import { mayReadJsDoc } from "./spec/tags";
 import { createSingleFileReadDirectory, getHostSystem, type ProgramSystem } from "./system";
 
@@ -941,7 +942,7 @@ const hasDirectCountedMutation = (body: ts.ConciseBody): boolean => {
 const canUseCorePreludeForPrimitiveExports = (sourceFile: ts.SourceFile): boolean => {
   if (sourceFile.typeReferenceDirectives.length > 0) return false;
   if (/\.[jt]sx$/.test(sourceFile.fileName)) return false;
-  if (sourceFile.text.includes("@symmetric")) return false;
+  if (sourceFile.text.includes(`@${LOWERED_TAG_PREFIX}symmetric`)) return false;
   let exportedCount = 0;
   const isSafePrimitiveFunction = (
     fn: ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression,
@@ -2110,7 +2111,7 @@ const createRootsProgram = (
       ? fileName.startsWith(`${libraryHost.getDefaultLibLocation?.()}/`)
       : libraries.has(fileName);
   const host: ts.CompilerHost = system.isHost
-    ? { ...libraryHost, realpath: system.realpath }
+    ? { ...libraryHost, readFile: system.readFile, realpath: system.realpath }
     : {
         ...libraryHost,
         getSourceFile: (fileName, languageVersion) => {
@@ -2420,14 +2421,17 @@ const createRootsProgram = (
   return created;
 };
 
-export const getRunProgram = (fileName: string, loading: TypeLoading = {}) => {
+export const getRunProgram = (
+  fileName: string,
+  loading: TypeLoading = {},
+  system = getHostSystem(),
+) => {
   if (runProjects === undefined) return undefined;
   const path = fileName.replaceAll("\\", "/");
   const run = runProjects.get(path);
   if (run !== undefined && (loading.isLoadingTypes !== true || run.isLoadingTypes === true)) {
     return run.program;
   }
-  const system = getHostSystem();
   const program = createRootsProgram(
     [path],
     getProject(path, system),
@@ -2479,7 +2483,7 @@ export const createProgram = (
   loading: TypeLoading = {},
 ) => {
   const run =
-    library === defaultLibrary && system.isHost ? getRunProgram(path, loading) : undefined;
+    library === defaultLibrary && system.isHost ? getRunProgram(path, loading, system) : undefined;
   const runFile = run?.getSourceFile(path);
   const project = getCallerProject(path, library, system);
   const program =
