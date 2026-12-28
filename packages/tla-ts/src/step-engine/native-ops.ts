@@ -618,7 +618,6 @@ const FIELD_ASYNC_RESOURCE = createField("asyncResource");
 const FIELD_STACK = createField("stack");
 const FIELD_TRACE = createField("trace");
 const FIELD_HEADER = createField("header");
-const FIELD_HOST_MESSAGE = createField("hostMessage");
 const FIELD_DROPPED = createField("dropped");
 const FIELD_LIMIT = createField("limit");
 const FIELD_AT = createField("at");
@@ -1497,11 +1496,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         objectClass === "typedArray"
           ? key !== "length"
           : objectClass !== "string" && GET_EXOTIC.has(objectClass);
-      const isUnread =
+      const hasHostMessage =
         objectClass === "error" &&
         key === "message" &&
-        getField(heap().getSlots(current.id), FIELD_HOST_MESSAGE) !== undefined;
-      if (isExotic || isUnread) {
+        getField(heap().getSlots(current.id), FIELDS.hostMessage) !== undefined;
+      if (isExotic || hasHostMessage) {
         return crossing("GetV", ["state", "n", "n", "n"], [STATE, current, key, receiver]);
       }
       const descriptor =
@@ -3463,6 +3462,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, outer: Value) =>
       new NRecord({ e: new Raw(allocDeclarative(getNumber(outer))) }),
   );
+  define("NewCatchEnvironment", ["state", "raw"], "record", (_state: unknown, outer: Value) => {
+    const id = registers.nativeHeap.allocEnvironment(
+      "catch",
+      getNumber(outer),
+      registers.constants.declarativeEnvironment,
+      ["catch", outer],
+    );
+    return new NRecord({ e: new Raw(id) });
+  });
   define(
     "CreateImmutableBinding",
     ["state", "raw", "units", "raw"],
@@ -4623,7 +4631,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           if (canSkipFrame) {
             let hasHostArg = false;
             for (let i = 0; i < list.length; i++) {
-              if (isHostValue(list[i])) {
+              if (isHostValue(list[i]) && !isClockTime(list[i])) {
                 hasHostArg = true;
                 break;
               }
@@ -5129,7 +5137,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (GET_EXOTIC.has(cls)) return NONE;
         const own = h.getOwn(cur.id, prop);
         if (own !== undefined) return isData(own) ? own.value : NONE;
-        if (prop === "message" && getField(h.getSlots(cur.id), FIELD_HOST_MESSAGE) !== undefined)
+        if (prop === "message" && getField(h.getSlots(cur.id), FIELDS.hostMessage) !== undefined)
           return NONE;
         cur = h.getProto(cur.id);
       }
@@ -8898,6 +8906,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     receiver: NativeValue,
     key: NativeValue,
   ): "empty" | "nonOptional" | "stop" | undefined => {
+    if (key === toStringTagSymbol) return "nonOptional";
     if (typeof key !== "string") {
       if (!isRandomStringKey(key)) return "empty";
       const tables = getDomTables();
@@ -8983,15 +8992,16 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const kind = fromTla(getFieldOf(trapSlots, FIELDS.data));
     if (hasDomOwners(kind, receiver, key) !== "empty") return false;
-    const targetClass = heap().getClass(target.id);
-    if (
-      GET_EXOTIC.has(targetClass) ||
-      targetClass === "error" ||
-      heap().getProto(target.id) !== null
+    for (
+      let object: NativeValue = target;
+      object instanceof NObj;
+      object = heap().getProto(object.id)
     ) {
-      return false;
+      const objectClass = heap().getClass(object.id);
+      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return false;
+      if (heap().getOwnRandom(object.id, key) !== undefined) return false;
     }
-    return heap().getOwnRandom(target.id, key) === undefined;
+    return true;
   };
   const readPureDenseArray = (list: NativeValue): NativeValue[] | undefined => {
     if (!(list instanceof NObj) || heap().getClass(list.id) !== "array") return undefined;
@@ -9214,9 +9224,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (method === "domHas") {
       const kind = fromTla(getFieldOf(heap().getSlots(func.id), FIELDS.data));
       const status = hasDomOwners(kind, undefined, second);
-      if (status === "empty" && first instanceof NObj && isKey(second)) {
-        return hasProperty(first, second) ?? NONE;
-      }
+      const isInherited =
+        first instanceof NObj && isKey(second) ? hasProperty(first, second) : undefined;
+      if (status === "empty" || isInherited === true) return isInherited ?? NONE;
       if (status === "nonOptional" && kind !== "node") return true;
       return NONE;
     }
@@ -9423,6 +9433,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
         if (modName === "tla-ts:dom") {
           const kindVal = toTla(values.length > 1 ? values[1] : undefined);
+          const targetId = heap().allocObject(
+            intrinsic("ObjectPrototype"),
+            "ordinary",
+            registers.constants.makeNone([true]),
+          );
           const handlerId = heap().allocObject(
             null,
             "ordinary",
@@ -9444,7 +9459,6 @@ export const createNativePorts = (program: Program): NativePorts => {
             heap().putOwn(handlerId, domTraps[i][0], dataDesc(trapFn, true, true, true));
           }
           const handler = heap().getRef(handlerId);
-          const objProto = intrinsic("ObjectPrototype");
           return heap().getRef(
             heap().allocObject(
               null,
@@ -9453,7 +9467,7 @@ export const createNativePorts = (program: Program): NativePorts => {
                 ["callable", false],
                 ["constructor", false],
                 ["handler", toTla(handler)],
-                ["target", toTla(objProto)],
+                ["target", toTla(heap().getRef(targetId))],
               ]),
             ),
           );
@@ -11183,6 +11197,74 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return callTla(program, stackTraceLimitKey, [1]);
   };
+  const getBuiltinName = (value: Value) => {
+    const func = fromTla(value);
+    if (!(func instanceof NObj) || heap().getClass(func.id) !== "builtin") return "";
+    const info = getBuiltinCallInfo(heap().getSlots(func.id));
+    return `${info.builtin}.${info.method}`;
+  };
+  const mayHaveAsyncFrames = (start: Value): boolean | typeof NONE => {
+    let promise = start;
+    for (let count = heap().objectSize; count >= 0; count--) {
+      const target = fromTla(promise);
+      if (!(target instanceof NObj) || heap().getClass(target.id) !== "promise") return false;
+      const slots = heap().getSlots(target.id);
+      const reactions = getList(getFieldOf(slots, RM_FIELDS.fulfillReactions));
+      if (getFieldOf(slots, RM_FIELDS.state) !== "pending" || reactions.length !== 1) return false;
+      const reaction = reactions[0];
+      const handler = getFieldOf(reaction, RM_FIELDS.handler);
+      const name = getBuiltinName(handler);
+      if (
+        name === "Await.fulfilled" ||
+        name === "Promise.allResolve" ||
+        name === "Promise.allSettledResolve"
+      ) {
+        return true;
+      }
+      const rejected = getList(getFieldOf(slots, RM_FIELDS.rejectReactions))[0];
+      if (getBuiltinName(getFieldOf(rejected, RM_FIELDS.handler)) === "Promise.anyReject") {
+        return true;
+      }
+      if (name === "Promise.resolveFunction") {
+        const cell = getFieldOf(heap().getSlots(getId(fromTla(handler))), FIELDS.data);
+        promise = getFieldOf(heap().getSlots(getId(fromTla(cell))), RM_FIELDS.promise);
+        if (isEmptyModel(promise)) return true;
+        continue;
+      }
+      const capability = getFieldOf(reaction, RM_FIELDS.capability);
+      if (isEmptyModel(capability)) return false;
+      promise = getFieldOf(capability, RM_FIELDS.promise);
+    }
+    return NONE;
+  };
+  const getStackTask = (callers: Value): Value | typeof NONE => {
+    const task = heap().getField(FIELDS.task);
+    if (getField(task, FIELDS.kind) !== "reaction") return task;
+    let frame = callers;
+    for (
+      let next = getFieldOf(frame, FIELDS.next);
+      !valuesEqual(next, registers.constants.nullValue);
+      next = getFieldOf(frame, FIELDS.next)
+    ) {
+      frame = next;
+    }
+    const handler = getFieldOf(frame, FIELDS.f);
+    const name = getBuiltinName(handler);
+    let promise = getFieldOf(task, RM_FIELDS.promise);
+    if (name === "Await.fulfilled" || name === "Await.rejected") {
+      const data = getFieldOf(heap().getSlots(getId(fromTla(handler))), FIELDS.data);
+      const owner = getFieldOf(data, FIELDS.owner);
+      if (getFieldOf(owner, FIELDS.kind) !== "async") return NONE;
+      promise = getFieldOf(getFieldOf(owner, RM_FIELDS.capability), RM_FIELDS.promise);
+    }
+    const isFollowed = mayHaveAsyncFrames(promise);
+    return isFollowed === NONE
+      ? NONE
+      : createRecord([
+          ["kind", "reaction"],
+          ["mayHaveAsyncFrames", isFollowed],
+        ]);
+  };
   const constructError = (
     func: NObj,
     args: NativeValue[],
@@ -11219,8 +11301,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const limit = getStackTraceLimit();
     if (limit === NONE) return NONE;
-    const task = heap().getField(FIELDS.task);
-    if (getField(task, FIELDS.kind) === "reaction") return NONE;
+    const callers = heap().getCallersTla();
+    const task = getStackTask(callers);
+    if (task === NONE) return NONE;
     const empty = registers.constants.empty;
     const id = heap().allocObject(prototype.value, "error", createRecord([["data", empty]]));
     const stack = heap().getSlots(intrinsic("ErrorPrototype").id);
@@ -11241,7 +11324,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (ownCause !== undefined)
       heap().putOwn(id, "cause", dataDesc(ownCause.value, true, false, true));
     const trace = createRecord([
-      ["callers", heap().getCallersTla()],
+      ["callers", callers],
       ["target", toTla(target)],
       ["limit", limit],
       ["task", task],

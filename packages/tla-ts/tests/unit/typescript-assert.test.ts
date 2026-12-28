@@ -41,14 +41,14 @@ const run = (call: () => unknown, isRead = true) => {
 };
 `;
 
-const expectAsNode = async (calls: readonly string[]) => {
+const expectAsNode = async (calls: readonly string[], least = calls.length) => {
   const source = `${LOG}${calls.join("\n")}\nthrow new Error("BEGIN " + encodeURIComponent(log.join("\\n")) + " END");\n`;
   const checked = await checkFile(source, "log.mts");
   const getLog = (text = "") =>
     decodeURIComponent(/BEGIN (\S*) END/.exec(text)?.[1] ?? "").split("\n");
   const node = runNode(join(checked.path, ".."), "log.mts");
   const expected = getLog(node.stderr);
-  expect(expected.length).toBeGreaterThanOrEqual(calls.length);
+  expect(expected.length).toBeGreaterThanOrEqual(least);
   expect(getLog(checked.result.failure?.message)).toEqual(expected);
 };
 
@@ -97,6 +97,60 @@ describe("node:assert, run from Node's own source", () => {
       'run(() => assert.ifError(new Error("held")), false);',
       "run(() => assert.ifError(null), false);",
     ]);
+  });
+
+  it("runs the program's own code as often as Node does while it writes a message", async () => {
+    await expectAsNode(
+      [
+        'let reads = "";',
+        'const count = (call: () => unknown) => { reads = ""; try { call(); } catch (error) { log.push(reads + Object(error).code); } };',
+        `const make = {
+        own: () => ({ get held() { reads += "a"; return 1; } }),
+        hidden: () => Object.defineProperty({}, "held", { get() { reads += "x"; return 1; } }),
+        deep: () => ({ list: [new Map([["key", new Set([{ get held() { reads += "d"; return 1; } }])]])] }),
+        tag: () => new (class { get [Symbol.toStringTag]() { reads += "t"; return "T"; } })(),
+        inherited: () => new (class { get size() { reads += "s"; return 1; } })(),
+        link: () => new (class { get href() { reads += "h"; return undefined; } })(),
+        maker: () => ({ constructor: class { static [Symbol.hasInstance]() { reads += "i"; return false; } } }),
+        title: () => ({ constructor: class { static get name() { reads += "n"; return "N"; } } }),
+        proxy: () => new Proxy({ held: 1 }, { get(target, key) { reads += "g"; return Reflect.get(target, key); }, ownKeys(target) { reads += "k"; return Reflect.ownKeys(target); } }),
+        under: () => Object.create(new Proxy({}, { get(target, key) { reads += "u"; return Reflect.get(target, key); } })),
+        custom: () => ({ [Symbol.for("nodejs.util.inspect.custom")]() { reads += "c"; return "C"; } }),
+      };`,
+        ...[
+          "own",
+          "hidden",
+          "deep",
+          "tag",
+          "inherited",
+          "link",
+          "maker",
+          "title",
+          "proxy",
+          "under",
+        ].map((kind) => `count(() => assert.strictEqual(make.${kind}(), make.${kind}()));`),
+        "count(() => assert.strictEqual(make.custom(), 1));",
+        "count(() => assert.ifError(make.custom()));",
+        'count(() => assert.strictEqual(make.own(), 1, "mine"));',
+        'count(() => assert.equal(make.own(), 1, "mine"));',
+        "count(() => { const held = make.own(); assert.notStrictEqual(held, held); });",
+      ],
+      15,
+    );
+  });
+
+  it("inspects nothing by itself, so it reaches errors that util.inspect stops at", async () => {
+    await expectAsNode(
+      [
+        "class Failure extends Error { name = 'Failure'; }",
+        "run(() => assert.strictEqual(new Failure('a'), new TypeError('a', { cause: { b: 1 } })), false);",
+        "run(() => assert.equal(1, { error: new RangeError('a'), list: [1] }), false);",
+        "run(() => assert.equal(1, new Float32Array(2)), false);",
+        "run(() => assert.equal(1, new DataView(new ArrayBuffer(2))), false);",
+        "run(() => assert.equal(1, /a/g), false);",
+      ],
+      5,
+    );
   });
 
   it("checks what a call throws, and what a promise rejects with, as Node does", async () => {
@@ -175,11 +229,20 @@ ${read}
   });
 });
 
-it("stops by name at a deep comparison, and where Node prints its own source", async () => {
+it("stops by name at a deep comparison", async () => {
   const deep = await checkFile('import assert from "node:assert";\nassert.deepEqual([1], [1]);\n');
   expect(deep.result.failure?.message).toContain("tla-ts can't run Node's deep comparison");
-  const printed = await checkFile('import assert from "node:assert";\nassert(false, "own");\n');
-  expect(printed.result.failure?.message).toContain(UNPRINTED);
+});
+
+it("prints where Node throws an uncaught assertion again", async () => {
+  const checked = await checkFile(
+    'import assert from "node:assert";\nassert(false, "own");\n',
+    "own.mts",
+  );
+  const node = runNode(join(checked.path, ".."), "own.mts").stderr;
+  const head = node.slice(0, node.indexOf("\n    at "));
+  expect(head).toContain("AssertionError [ERR_ASSERTION]: own");
+  expect(checked.result.failure?.message).toContain(JSON.stringify(head).slice(1, -1));
 });
 
 describe("the parts of node:assert that a check learns", () => {
