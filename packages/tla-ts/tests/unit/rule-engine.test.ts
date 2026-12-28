@@ -220,6 +220,9 @@ const runCode = (source: string, state: number[]) => {
   return found;
 };
 
+const READ_ALL =
+  "for (let j = 0, b = state[0], p; j < b.length && ((p = b[j]), true); j++) { if (p[0] === 9) r.push(p); } ";
+
 describe("rule engine", () => {
   it("emits the same states as the generated code", () => {
     let compared = 0;
@@ -671,71 +674,84 @@ describe("rule engine", () => {
   });
 
   it.each([
-    ["a constant", "", "7"],
-    ["a variable", "for (let k = 6; k < 9; k++)", "k"],
-  ])("searches records by two fields for %s as the generated code does", (_name, loop, wanted) => {
-    const source = `const r = []; ${loop} { for (let i = 0, a = state[0], q; i < a.length && ((q = a[i]), true); i++) {
+    ["a constant", "", "7", 1],
+    ["a variable", "for (let k = 6; k < 9; k++)", "k", 1],
+    ["a constant after other loops over the list", READ_ALL + READ_ALL, "7", 1],
+    [
+      "a variable after other loops over the list",
+      `${READ_ALL}for (let k = 6; k < 9; k++)`,
+      "k",
+      1,
+    ],
+    ["its position", "", "i", 0],
+    ["its position after other loops over the list", READ_ALL, "i", 0],
+  ])(
+    "searches records by two fields for %s as the generated code does",
+    (_name, loop, wanted, pairCount) => {
+      const source = `const r = []; ${loop} { for (let i = 0, a = state[0], q; i < a.length && ((q = a[i]), true); i++) {
       if (q[D[0][q[0]]] === 20 && (D[1][q[0]] >= 0 ? q[D[1][q[0]]] : H.deopt()) === ${wanted}) r.push(q); } }
       emit([r], false);`;
-    const constants = { H: HELPERS, D: [Int32Array.of(1, 1, 2), Int32Array.of(2, 3, -1)] };
-    const record = { kind: "array" as const, item: MIXED, fields: [{ kind: "word" as const }] };
-    const program = compileRule(source, {
-      constants,
-      states: ["state"],
-      shapes: [{ kind: "array", item: record, fields: [] }],
-      isStateEmitted: true,
-    });
-    const faster = program.getFasterCode();
-    const isPair = (operation: number, offset: number) =>
-      offset % OP_STRIDE === 0 && operation === Operation.FindTaggedPair;
-    expect(faster.fused.some(isPair)).toBe(true);
-    // eslint-disable-next-line no-new-func
-    const generated = new Function("H", "D", "state", "emit", source);
-    const getResult = (run: (found: Plain[]) => void) => {
-      const found: Plain[] = [];
-      try {
-        run(found);
-      } catch (error) {
-        return error;
+      const constants = { H: HELPERS, D: [Int32Array.of(1, 1, 2), Int32Array.of(2, 3, -1)] };
+      const record = { kind: "array" as const, item: MIXED, fields: [{ kind: "word" as const }] };
+      const program = compileRule(source, {
+        constants,
+        states: ["state"],
+        shapes: [{ kind: "array", item: record, fields: [] }],
+        isStateEmitted: true,
+      });
+      const faster = program.getFasterCode();
+      const isPair = (operation: number, offset: number) =>
+        offset % OP_STRIDE === 0 && operation === Operation.FindTaggedPair;
+      expect(faster.fused.filter(isPair).length).toBeGreaterThanOrEqual(pairCount);
+      // eslint-disable-next-line no-new-func
+      const generated = new Function("H", "D", "state", "emit", source);
+      const getResult = (run: (found: Plain[]) => void) => {
+        const found: Plain[] = [];
+        try {
+          run(found);
+        } catch (error) {
+          return error;
+        }
+        return found;
+      };
+      const records: Plain[] = [
+        [0, 20, 7],
+        [0, 20, 8],
+        [0, 21, 7],
+        [1, 20, 3, 7],
+        [1, 20, 7, 3],
+        [1, 19, 7, 7],
+        [2, 20, 19],
+        [2, 7, 20],
+      ];
+      if (wanted === "i") records.unshift([0, 20, 0], [0, 20, 1], [1, 20, 9, 2], [0, 20, 3]);
+      const random = createRandom(5);
+      let failed = 0;
+      for (let round = 0; round < 500; round++) {
+        const kinds = round % 4 === 0 ? records.length : records.length - 1;
+        const items = Array.from({ length: random(9) }, () => records[random(kinds)]);
+        const expected = getResult((found) =>
+          generated(HELPERS, constants.D, [items], (next: Plain[]) => found.push(next)),
+        );
+        if (!Array.isArray(expected)) failed++;
+        for (const code of [program, faster]) {
+          const result = getResult((found) => {
+            const runner = createRuleRunner(
+              { ...program, ...code },
+              new Int32Array(0),
+              () => {},
+              (next) => found.push(structuredClone(next)),
+            );
+            runner.references[0] = items;
+            runner.run();
+          });
+          expect(result).toEqual(expected);
+        }
       }
-      return found;
-    };
-    const records: Plain[] = [
-      [0, 20, 7],
-      [0, 20, 8],
-      [0, 21, 7],
-      [1, 20, 3, 7],
-      [1, 20, 7, 3],
-      [1, 19, 7, 7],
-      [2, 20, 19],
-      [2, 7, 20],
-    ];
-    const random = createRandom(5);
-    let failed = 0;
-    for (let round = 0; round < 500; round++) {
-      const kinds = round % 4 === 0 ? records.length : records.length - 1;
-      const items = Array.from({ length: random(9) }, () => records[random(kinds)]);
-      const expected = getResult((found) =>
-        generated(HELPERS, constants.D, [items], (next: Plain[]) => found.push(next)),
-      );
-      if (!Array.isArray(expected)) failed++;
-      for (const code of [program, faster]) {
-        const result = getResult((found) => {
-          const runner = createRuleRunner(
-            { ...program, ...code },
-            new Int32Array(0),
-            () => {},
-            (next) => found.push(structuredClone(next)),
-          );
-          runner.references[0] = items;
-          runner.run();
-        });
-        expect(result).toEqual(expected);
-      }
-    }
-    expect(failed).toBeGreaterThan(50);
-    expect(failed).toBeLessThan(400);
-  });
+      expect(failed).toBeGreaterThan(20);
+      expect(failed).toBeLessThan(400);
+    },
+  );
 
   it("drops the tests that a path has already decided", () => {
     const source = `const a = (state[0] | 0), b = (state[1] | 0), c = (state[2] | 0);
