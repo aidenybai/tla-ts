@@ -3365,6 +3365,22 @@ export const read = <Value>(hub: Hub<Value>): number => {
       );
     });
 
+    it("calls a function on fewer values where its union inside another union makes too many argument lists", () => {
+      const checks = runModel(
+        `interface Entry { labels?: (string | number)[] }
+export const compare = (left: Entry, right: Entry): number => {
+  if (left.labels?.[0] === "a") throw new Error("compare");
+  return 0;
+};
+`,
+        '[{ labels: ["a"] }]',
+        "compare",
+      );
+      expect(checks.thrown).toBe('["compare"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"compare throws: compare"');
+    });
+
     it("calls no function whose union inside another union makes too many argument lists", () => {
       const checks = runModel(
         `interface Entry { major: number; labels?: (string | number)[] }
