@@ -254,6 +254,19 @@ export const isBounded = () => count < 3;
     expect(checked.goals).toEqual(["assert", "assertErrors"]);
   });
 
+  it("are the whole at once where throws is the first call", async () => {
+    const checked = await checkLearned(`import assert from "node:assert";
+let count = 0;
+export const add = () => {
+  assert.throws(() => { throw new TypeError("bad"); }, TypeError);
+  count = (count + 1) % 3;
+};
+export const isBounded = () => count < 3;
+`);
+    expect(checked.result).toMatchObject({ status: "success", distinctStates: 3 });
+    expect(checked.goals).toEqual(["assertErrors"]);
+  });
+
   it("grow by the rest at rejects, after a wait", async () => {
     const checked = await checkLearned(`${CORE}let isDone = false;
 export const wait = async () => {
