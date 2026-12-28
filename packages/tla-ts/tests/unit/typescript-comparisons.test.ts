@@ -202,18 +202,22 @@ describe("node:assert's deep comparison, run from Node's own source", () => {
     ]);
   });
 
-  it.each([
-    [
-      "an object that holds Buffer as its constructor",
-      "{ constructor: Buffer }, { constructor: Buffer }",
-    ],
-    ["keys", '...[1, 2].map(() => createSecretKey(Buffer.from("a")))'],
-  ])("stops by name at %s", async (name, pair) => {
-    const source = `import { createSecretKey } from "node:crypto";\nimport assert from "node:assert";\nvoid createSecretKey;\nassert.deepStrictEqual(${pair});\n`;
-    expect((await checkFile(source, "stop.mts")).result.failure?.message).toContain(
+  const expectStop = (source: string, name: string) =>
+    expect(checkWithCli(source).stdout).toContain(
       `tla-ts can't run Node's deep comparison of ${name}`,
     );
-  });
+
+  it("stops by name at an object that holds Buffer as its constructor", () =>
+    expectStop(
+      'import assert from "node:assert";\nassert.deepStrictEqual({ constructor: Buffer }, { constructor: Buffer });\n',
+      "an object that holds Buffer as its constructor",
+    ));
+
+  it("stops by name at keys", () =>
+    expectStop(
+      'import { deepStrictEqual } from "node:assert";\nimport { createSecretKey } from "node:crypto";\nconst key = createSecretKey("61", "hex");\ndeepStrictEqual(key, createSecretKey("61", "hex"));\n',
+      "keys",
+    ));
 });
 
 describe("a comparison of a cycle, which changes Node's later answers", () => {

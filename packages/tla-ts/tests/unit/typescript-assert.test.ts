@@ -112,6 +112,7 @@ describe("node:assert, run from Node's own source", () => {
         inherited: () => new (class { get size() { reads += "s"; return 1; } })(),
         link: () => new (class { get href() { reads += "h"; return undefined; } })(),
         maker: () => ({ constructor: class { static [Symbol.hasInstance]() { reads += "i"; return false; } } }),
+        checker: () => new (class Checker { static [Symbol.hasInstance]() { reads += "j"; return false; } })(),
         title: () => ({ constructor: class { static get name() { reads += "n"; return "N"; } } }),
         proxy: () => new Proxy({ held: 1 }, { get(target, key) { reads += "g"; return Reflect.get(target, key); }, ownKeys(target) { reads += "k"; return Reflect.ownKeys(target); } }),
         under: () => Object.create(new Proxy({}, { get(target, key) { reads += "u"; return Reflect.get(target, key); } })),
@@ -125,6 +126,7 @@ describe("node:assert, run from Node's own source", () => {
           "inherited",
           "link",
           "maker",
+          "checker",
           "title",
           "proxy",
           "under",
@@ -135,7 +137,7 @@ describe("node:assert, run from Node's own source", () => {
         'count(() => assert.equal(make.own(), 1, "mine"));',
         "count(() => { const held = make.own(); assert.notStrictEqual(held, held); });",
       ],
-      15,
+      16,
     );
   });
 
@@ -145,6 +147,7 @@ describe("node:assert, run from Node's own source", () => {
         "class Failure extends Error { name = 'Failure'; }",
         "run(() => assert.strictEqual(new Failure('a'), new TypeError('a', { cause: { b: 1 } })), false);",
         "run(() => assert.equal(1, { error: new RangeError('a'), list: [1] }), false);",
+        "run(() => assert.equal(1, { [Symbol.for('nodejs.util.inspect.custom')]: () => 'C', view: new DataView(new ArrayBuffer(2)) }), false);",
         "run(() => assert.equal(1, new Float32Array(2)), false);",
         "run(() => assert.equal(1, new DataView(new ArrayBuffer(2))), false);",
         "run(() => assert.equal(1, /a/g), false);",
