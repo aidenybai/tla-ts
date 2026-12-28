@@ -203,6 +203,32 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.stop).toBe(SCHEDULER_CLOCK);
   });
 
+  it.each([
+    [
+      "a transition",
+      [
+        ["import { useEffect", "import { startTransition, useEffect"],
+        [
+          "setCount((count + 1) % 2);",
+          "setCount((count + 1) % 2);\n        startTransition(() => setCount(0));",
+        ],
+      ],
+    ],
+    [
+      "a deferred value",
+      [
+        ["import { useEffect", "import { useDeferredValue, useEffect"],
+        ["  useLayoutEffect(", "  const late = useDeferredValue(count);\n  useLayoutEffect("],
+        ["{count}\n    </button>", "{count} {late}\n    </button>"],
+      ],
+    ],
+  ] satisfies [string, [string, string][]][])(
+    "names React's scheduler where it orders the task of %s",
+    (_task, replaced) => {
+      expect(checkComponents("effects.tsx", BOTH, replaced).stop).toBe(SCHEDULER_CLOCK);
+    },
+  );
+
   it("runs the effect within the commit where it's a layout effect", () => {
     const outcome = checkComponents("effects.tsx", BOTH, [
       ["  useEffect(() => {", "  useLayoutEffect(() => {"],

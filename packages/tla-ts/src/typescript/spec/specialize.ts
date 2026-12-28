@@ -4066,28 +4066,27 @@ export const specialize = (
     }
     const evaluated = left("s", "ctx");
     const compared = applyStatic1(TEXT_VAL, "r");
-    const isScheduling =
-      arithmetic === undefined && SCHEDULER_PATH.test(files[currentFile - 1]?.path ?? "");
-    const applyThen = (result: Operand) =>
-      apply(then[0], [
-        isScheduling ? apply("SchedulerTime", [compared]) : compared,
-        string(then[1]),
-        result,
-      ]);
+    const isScheduling = SCHEDULER_PATH.test(files[currentFile - 1]?.path ?? "");
+    const next = right("r.s", "ctx");
     return defineCode(
       "Binary",
       checked(
         "r",
         evaluated,
-        isScheduling && equality !== undefined
-          ? checked(
-              "q",
-              right("r.s", "ctx"),
-              applyThen(
+        apply(then[0], [
+          isScheduling && relational !== undefined ? apply("SchedulerTime", [compared]) : compared,
+          string(then[1]),
+          isScheduling &&
+          equality !== undefined &&
+          ts.isNumericLiteral(node.left) &&
+          ts.isIdentifier(node.right)
+            ? checked(
+                "q",
+                next,
                 applyStatic2(TEXT_OK, "q.s", apply("SchedulerTime", [applyStatic1(TEXT_VAL, "q")])),
-              ),
-            )
-          : applyThen(right("r.s", "ctx")),
+              )
+            : next,
+        ]),
       ),
     );
   };
