@@ -1194,6 +1194,26 @@ TLA.leadsTo(
       expect(results.map((result) => result.status)).toEqual([status, status, status]);
     },
   );
+
+  it.each([
+    ["holds", "lit.has(room)", 0],
+    ["fails", "!lit.has(room)", 13],
+  ])("checks a law that %s for each value of a parameter", async (_title, effect, status) => {
+    const rooms = `type Room = "hall" | "attic";
+const lit = new Set<Room>();
+export const light = (room: Room) => {
+  lit.add(room);
+};
+const isDone = (room: Room) => ${effect};
+export const settles = TLA.leadsTo((room: Room) => lit.has(room), isDone);
+`;
+    const folder = writeFiles({ "rooms.ts": rooms, "main.ts": 'export * from "./rooms.ts";\n' });
+    const results = await Promise.all([
+      run(folder, ["-workers", "1", "rooms.ts"]),
+      run(folder, ["-workers", "1", "main.ts"]),
+    ]);
+    expect(results.map((result) => result.status)).toEqual([status, status]);
+  });
 });
 
 describe("a property of state that no action changes", () => {

@@ -5688,6 +5688,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const refinements: ModelRefinement[] = [];
   const targets = new Map<string, string>();
   const translateProperty = (definition: Exported, tag: string) => {
+    if (tag === "target") return;
     const node = definition.node;
     const hasPreviousState = PREVIOUS_STATE_TAGS.has(tag);
     const isQuantified = TEMPORAL_TAGS.has(tag) || INVARIANT_TAGS.has(tag) || tag === "leadsTo";
