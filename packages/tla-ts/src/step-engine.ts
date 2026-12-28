@@ -752,14 +752,13 @@ const setChoices = (state: Value, forced: Value, taken: Value) => {
       );
 };
 
-const runStep = (
+const decideStep = (
   stepEngine: StepEngine,
   name: string,
   values: Value[],
   callReplaced: () => Value,
   context: Context,
 ): Value => {
-  if (isComparing(stepEngine, context)) return callReplaced();
   const engine = getProgram(stepEngine, context);
   const empty = engine.constants.emptyTuple;
   const state = getFieldOf(values[2], FIELDS.s);
@@ -795,6 +794,21 @@ const runStep = (
   return STEP_ENGINE_MODE === "on" || (STEP_ENGINE_MODE === "differential" && isNested)
     ? native
     : compareWithTla(stepEngine, name, native, callReplaced, context);
+};
+
+const runStep = (
+  stepEngine: StepEngine,
+  name: string,
+  values: Value[],
+  callReplaced: () => Value,
+  context: Context,
+) => {
+  if (isComparing(stepEngine, context)) return callReplaced();
+  try {
+    return decideStep(stepEngine, name, values, callReplaced, context);
+  } finally {
+    context.environment.runtime.leftTask = undefined;
+  }
 };
 
 const STEP_VALUE_COUNT = 3;
