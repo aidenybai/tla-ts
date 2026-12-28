@@ -1123,13 +1123,15 @@ export const createGlobals = (
             Number(heap.toConcrete(right, what)),
           );
         }
-        return new Symbolic(
-          "number",
-          getApplication(helper, [
-            getPresent(getIntegerTerm(left)),
-            getPresent(getIntegerTerm(right)),
-          ]),
-        );
+        const extremum = {
+          name,
+          left: getPresent(getIntegerTerm(left)),
+          right: getPresent(getIntegerTerm(right)),
+        };
+        return new Symbolic("number", {
+          ...getApplication(helper, [extremum.left, extremum.right]),
+          extremum,
+        });
       }, identity);
   };
   const getRounding =

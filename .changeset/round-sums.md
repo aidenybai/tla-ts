@@ -2,4 +2,4 @@
 "tla": patch
 ---
 
-`tla tlapm` takes whole multiples out of a rounded division, so it proves that `Math.floor((count - 21) / 7)` is `Math.floor(count / 7) - 3`.
+`tla tlapm` proves more programs that compute with dates: it decides the time of day of a date without its whole days, and reads the days that `Math.min` and `Math.max` give.

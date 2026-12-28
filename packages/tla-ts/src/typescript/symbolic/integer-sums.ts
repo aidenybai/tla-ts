@@ -58,6 +58,12 @@ const writeInteger = (integer: bigint): JsValue =>
     ? Number(integer)
     : new Symbolic("number", getNumber(integer));
 
+/** How many whole divisors each part of a sum has. */
+export const getWholes = (sum: IntegerSum, divisor: bigint) => {
+  const wholes = [...sum.terms].filter((entry) => entry[1].factor % divisor === 0n);
+  return divideTerms({ terms: new Map(wholes), offset: sum.offset }, divisor);
+};
+
 /** Reads integers as sums, divides them rounded down and compares them, without what their terms have in common. */
 export const createIntegerSums = (heap: Heap, arithmetic: LimitedArithmetic) => {
   const readTerm = (value: Value): IntegerSum => {
@@ -104,8 +110,7 @@ export const createIntegerSums = (heap: Heap, arithmetic: LimitedArithmetic) => 
     arithmetic.calculate("*", new Symbolic("number", value), writeInteger(factor));
 
   const divideSum = (sum: IntegerSum, divisor: bigint): IntegerSum => {
-    const wholes = [...sum.terms].filter((entry) => entry[1].factor % divisor === 0n);
-    const whole = divideTerms({ terms: new Map(wholes), offset: sum.offset }, divisor);
+    const whole = getWholes(sum, divisor);
     const rest = addSums(sum, whole, -divisor);
     if (rest.terms.size === 0) return whole;
     const limits = arithmetic.getLimits(writeSum(rest));
@@ -145,20 +150,5 @@ export const createIntegerSums = (heap: Heap, arithmetic: LimitedArithmetic) => 
       : getRelation(">=", writeSum(rest), writeInteger(bound), heap.node);
   };
 
-  const divideExactly = (dividend: JsValue, divisor: bigint): JsValue | undefined => {
-    const sum = readSum(dividend);
-    return sum.offset % divisor === 0n && getCommonFactor(sum) % divisor === 0n
-      ? writeSum(divideTerms(sum, divisor))
-      : undefined;
-  };
-
-  const divideWholes = (dividend: Value, divisor: bigint): JsValue | undefined => {
-    const sum = readTerm(dividend);
-    const isShifted = sum.offset < 0n || sum.offset >= divisor;
-    return isShifted || [...sum.terms.values()].some((term) => term.factor % divisor === 0n)
-      ? writeSum(divideSum(sum, divisor))
-      : undefined;
-  };
-
-  return { divideExactly, divideSum, divideWholes, isSumAtLeast, readSum, writeSum };
+  return { divideSum, isSumAtLeast, readSum, writeSum };
 };

@@ -12,6 +12,12 @@ export interface TextLength {
   letters: number;
 }
 
+export interface Extremum {
+  readonly name: "max" | "min";
+  readonly left: Value;
+  readonly right: Value;
+}
+
 export interface Value {
   text: string;
   precedence: number;
@@ -30,6 +36,8 @@ export interface Value {
   opposite?: Value;
   /** The integer whose size without a sign this is. */
   absolute?: Value;
+  /** The two integers that this one is the larger or smaller of. */
+  extremum?: Extremum;
   /** The 32-bit integer whose bits this one has inverted. */
   inverted?: Value;
   /** The two integers that this one is the difference of. */
