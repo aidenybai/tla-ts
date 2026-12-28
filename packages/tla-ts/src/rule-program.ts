@@ -78,6 +78,7 @@ export interface RuleCode {
 }
 
 export interface RuleProgram extends RuleCode {
+  source: string;
   /** The number of operations. */
   size: number;
   /** Compiles the rule again, for a rule that runs often. */
@@ -969,7 +970,7 @@ class RuleCompiler {
     this.levelRegister = -1;
   }
 
-  compile(): RuleProgram {
+  compile(): Omit<RuleProgram, "source"> {
     for (let restart = 0; restart < MAXIMUM_RESTARTS; restart++) {
       try {
         this.start();
@@ -3648,5 +3649,7 @@ const addOperators = (source: string, operators: RuleOperator[]) => {
   return code;
 };
 
-export const compileRule = (source: string, scope: RuleScope): RuleProgram =>
-  new RuleCompiler(scope, parseRule(addOperators(toRule(source), scope.operators ?? []))).compile();
+export const compileRule = (source: string, scope: RuleScope): RuleProgram => {
+  const statements = parseRule(addOperators(toRule(source), scope.operators ?? []));
+  return { source, ...new RuleCompiler(scope, statements).compile() };
+};

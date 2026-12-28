@@ -1,5 +1,6 @@
 import { claimState, isClaimed, MERGED } from "./state-claims";
 import { createGenerated, type GeneratedUnit } from "./generated-code";
+import type { FasterRule } from "./rule-engine";
 import type { RuleShape } from "./rule-program";
 import type { SpecRules } from "./rule-search";
 import type { HashStep } from "./state-hasher";
@@ -2185,7 +2186,8 @@ export const createChunkExpander = (
       expand ??= create();
       return expand(chunk);
     },
-    loadRecords: (pools: RecPoolData[]) => {
+    loadRecords: (pools: RecPoolData[], fasterRules: FasterRule[] = []) => {
+      worker.rules?.fasterRules.push(...fasterRules);
       for (const data of pools) recPools.push(new RecPool(data.maxLen, undefined, data));
     },
   };

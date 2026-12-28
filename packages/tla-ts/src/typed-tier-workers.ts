@@ -5,6 +5,7 @@ import type {
   TypedChunkResult,
   TypedWorkerProgram,
 } from "./typed-tier-runtime";
+import type { FasterRule } from "./rule-engine";
 import { CHECK_STACK_MB, getWorkerThreads } from "./worker";
 
 export interface TypedWorkerData {
@@ -22,6 +23,7 @@ interface TypedProgramMessage {
 interface TypedRecordsMessage {
   kind: "records";
   pools: RecPoolData[];
+  fasterRules: FasterRule[];
 }
 
 export type TypedWorkerMessage = TypedProgramMessage | TypedRecordsMessage | TypedChunk;
@@ -30,7 +32,7 @@ export interface TypedWorkers {
   count: number;
   /** Replaces the threads that still expand states of a search that started over. */
   load: (program: TypedWorkerProgram) => void;
-  loadRecords: (pools: RecPoolData[]) => void;
+  loadRecords: (pools: RecPoolData[], fasterRules: FasterRule[]) => void;
   isReady: () => boolean;
   send: (worker: number, chunk: TypedChunk) => void;
   getPending: (worker: number) => number;
@@ -108,8 +110,8 @@ export const createTypedWorkers = (
         } satisfies TypedProgramMessage);
       }
     },
-    loadRecords: (pools) => {
-      const message: TypedRecordsMessage = { kind: "records", pools };
+    loadRecords: (pools, fasterRules) => {
+      const message: TypedRecordsMessage = { kind: "records", pools, fasterRules };
       for (const worker of workers) worker.worker.postMessage(message);
     },
     isReady: () => {

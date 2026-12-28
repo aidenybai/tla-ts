@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { createSetFunctions, type PlainOrder } from "../../src/plain-order";
-import { createRuleRunner, type RuleRunner } from "../../src/rule-engine";
+import { createRuleRunner, type FasterRule, type RuleRunner } from "../../src/rule-engine";
 import { Operation, OP_STRIDE } from "../../src/rule-operations";
 import { compileRule, type RuleCode } from "../../src/rule-program";
 import { MIXED, RuleLevel } from "../../src/rule-plans";
@@ -805,6 +805,44 @@ describe("rule engine", () => {
       runner.run();
       expect(found).toEqual(run % 3 === 1 ? [5, 6] : []);
     }
+  });
+
+  it("shares the faster code of a rule with the threads that run the same rule", () => {
+    const Odd = { has: (word: number) => word % 2 === 1 };
+    const Large = { has: (word: number) => word > 4 };
+    const fasterRules: FasterRule[] = [];
+    const createPoolRunner = (pool: string) => {
+      const program = compileRule(`return ${pool}.has(state[0]) || state[0] === 2;`, {
+        constants: { Odd, Large },
+        states: ["state"],
+        shapes: [{ kind: "word" }],
+      });
+      let compiled = 0;
+      const getFasterCode = () => {
+        compiled++;
+        return program.getFasterCode();
+      };
+      const ignore = () => {};
+      const runner = createRuleRunner(
+        { ...program, getFasterCode },
+        new Int32Array(0),
+        ignore,
+        ignore,
+        fasterRules,
+      );
+      return (isHeld: (word: number) => boolean) => {
+        for (let run = 0; run < 5000; run++) {
+          runner.registers[0] = run % 8;
+          expect(runner.run() !== 0).toBe(isHeld(run % 8) || run % 8 === 2);
+        }
+        return compiled;
+      };
+    };
+    expect(createPoolRunner("Odd")(Odd.has)).toBe(1);
+    const shared = structuredClone(fasterRules);
+    expect(createPoolRunner("Odd")(Odd.has)).toBe(0);
+    expect(createPoolRunner("Large")(Large.has)).toBe(1);
+    expect(fasterRules.map((rule) => rule.plain)).toEqual([shared[0].plain, shared[0].plain]);
   });
 
   it("reads the level of each run without calling a function", () => {

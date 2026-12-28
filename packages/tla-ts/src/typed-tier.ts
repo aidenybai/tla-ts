@@ -12961,6 +12961,7 @@ const compileSpec = (
     liveChanges: liveChangeCodes,
     areWordsBooleans,
     isWordSearch: isRuled,
+    fasterRules: [],
     shapes: getRuleShapes(storedTypes, program.plains),
     functions: isInterpreted ? getPlainFunctions(program) : [],
     operators: program.operators,
@@ -14455,7 +14456,8 @@ const search = (
     }
     if (!active.isReady()) return index;
     const recPools = program.plains.recPoolList.map((recPool) => recPool.getWorkerData());
-    if (recPools.length > 0) active.loadRecords(recPools);
+    const fasterRules = compiled.rules?.fasterRules ?? [];
+    if (recPools.length + fasterRules.length > 0) active.loadRecords(recPools, fasterRules);
     const mainExpander =
       isMainExpanding && live
         ? createChunkExpander(workerProgram, check.engine?.replaceSearch)

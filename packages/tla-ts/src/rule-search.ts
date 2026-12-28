@@ -22,7 +22,7 @@ import {
   type WorkerEmitContext,
 } from "./typed-tier-runtime";
 import { compileRule, type RuleScope, type RuleShape, type RuleOperator } from "./rule-program";
-import { createRuleRunner, type RuleRunner } from "./rule-engine";
+import { createRuleRunner, type FasterRule, type RuleRunner } from "./rule-engine";
 import { toRule } from "./rule-markers";
 
 /** The rules of a specification, as data that a worker can receive. */
@@ -45,6 +45,8 @@ export interface SpecRules {
   areWordsBooleans: boolean[];
   /** Whether a state is its words, so that a search can hash and store what the engine emits. */
   isWordSearch: boolean;
+  /** The faster code of the rules that ran often, which the main thread shares with its workers. */
+  fasterRules: FasterRule[];
   /** Absent when the generated code reads and writes the states. */
   codec: CodecPlan | undefined;
   /** Absent when no `VIEW` or `SYMMETRY` decides which states are new, or when the generated code writes the key. */
@@ -182,6 +184,7 @@ const createRuleSteps = (
         new Int32Array(0),
         ignoreEmit,
         onState,
+        rules.fasterRules,
       ),
     );
   const createStatePredicate = (source: string, original: (typeof compiled.invariants)[number]) => {
@@ -351,6 +354,8 @@ const compileWordSearch = (
         }),
         new Int32Array(0),
         ignoreEmit,
+        ignoreEmit,
+        rules.fasterRules,
       ),
     ),
   );
@@ -471,7 +476,7 @@ export const createRuleWorkerNext = (
     claimState(claims, low, high, first);
     sendState(low, high);
   };
-  const runner = createRuleRunner(search.next, emitted, emit);
+  const runner = createRuleRunner(search.next, emitted, emit, emit, rules.fasterRules);
   const registers = runner.registers;
   return (state) => {
     const hashes = context.coordHashes;
@@ -577,7 +582,7 @@ export const createRuleNext = (
       }
     }
   };
-  const runner = createRuleRunner(search.next, emitted, emit);
+  const runner = createRuleRunner(search.next, emitted, emit, emit, rules.fasterRules);
   const registers = runner.registers;
   return (state) => {
     hashes = table.hashes;
