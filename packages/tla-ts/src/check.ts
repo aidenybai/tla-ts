@@ -58,8 +58,11 @@ import {
   type CounterProof,
   createFullFormEnvironment,
   type CounterSearch,
+  type CounterTries,
   findCounter,
   getCounterName,
+  isSameNumber,
+  MOST_TRIED_COUNTERS,
   proveCounter,
 } from "./endless-counter";
 import { isEndlessAnytime } from "./endless-clock";
@@ -3156,7 +3159,7 @@ const searchStates = (
       else worker.namedRegisters.set(key, value);
     }
   };
-  let counterTries =
+  const provableTries =
     environment.runtimeModules.size > 0 &&
     !isNextSplit &&
     !coverage &&
@@ -3172,7 +3175,11 @@ const searchStates = (
     config.periodic === undefined
       ? COUNTER_TRIES
       : 0;
-  let clockCounterTries = clockCover === undefined ? 0 : counterTries;
+  const counterTries: CounterTries = { left: provableTries, failed: [] };
+  const clockCounterTries: CounterTries = {
+    left: clockCover === undefined ? 0 : provableTries,
+    failed: [],
+  };
   const runAside = <Result>(run: () => Result) => {
     const rankedCount = getRankedCount();
     const askedCount = options.hostKeys?.length ?? 0;
@@ -3191,15 +3198,19 @@ const searchStates = (
         forEachSuccessor(next, start, environment, visit, spec.scope);
       }),
     ).result;
-  const findFirstCounter = (parent: Value[], first: number) => {
+  const findFirstCounter = (parent: Value[], first: number, failed: readonly Counter[]) => {
+    const hasFailed = (counter: Counter) =>
+      failed.some((failedCounter) => isSameNumber(failedCounter, counter));
     for (let index = first; index < states.length; index++) {
       const counter = findCounter(parent, states[index]);
-      if (counter !== undefined) return { counter, before: parent, after: states[index] };
-      if (clockCover === undefined) continue;
+      if (counter !== undefined && !hasFailed(counter)) {
+        return { counter, before: parent, after: states[index] };
+      }
+      if (counter !== undefined || clockCover === undefined) continue;
       const before = hideClockBounds(parent);
       const after = hideClockBounds(states[index]);
       const timed = findCounter(before, after);
-      if (timed !== undefined && canGoOn(timed, states[index])) {
+      if (timed !== undefined && !hasFailed(timed) && canGoOn(timed, states[index])) {
         return { counter: timed, before, after };
       }
     }
@@ -3432,16 +3443,14 @@ const searchStates = (
         runtime.generatedStates >= COUNTED_STATES;
       const isEarly =
         !isCounted &&
-        clockCounterTries > 0 &&
+        clockCounterTries.left > 0 &&
         runtime.generatedStates >= COUNTED_CLOCK_STATES &&
         clockCover?.hasStates() === true;
-      if (newStateCount > 0 && (isEarly || (isCounted && counterTries > 0))) {
-        if (isEarly) clockCounterTries--;
-        else counterTries--;
-        const found = findFirstCounter(states[index], states.length - newStateCount);
+      if (newStateCount > 0 && (isEarly || (isCounted && counterTries.left > 0))) {
+        const tries = isEarly ? clockCounterTries : counterTries;
+        tries.left--;
+        const found = findFirstCounter(states[index], states.length - newStateCount, tries.failed);
         if (found !== undefined) {
-          if (isEarly) clockCounterTries = 0;
-          else counterTries = 0;
           const counter = found.counter;
           const proof = proveEndlessCounter(counter, index + 1);
           if (proof.kind === "proved" && proof.fault !== undefined) {
@@ -3455,6 +3464,8 @@ const searchStates = (
             });
             return createResult("success");
           }
+          tries.failed.push(counter);
+          if (tries.failed.length === MOST_TRIED_COUNTERS) tries.left = 0;
         }
       }
       newStateCount = 0;
