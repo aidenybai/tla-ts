@@ -10052,6 +10052,203 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     ]);
   });
 
+  it.each<[string, string, string, string[][]]>([
+    [
+      "applies a function to a set of records",
+      "[z \\in {[b : [a : {1}] \\ {}]} |-> 1]",
+      "y[[b : [a : {1}] \\ {}]] = 1",
+      [
+        [
+          "line 4, col 18 to line 4, col 57 of module M: 1",
+          "|line 4, col 22 to line 4, col 57 of module M: 1:1",
+          "||line 4, col 29 to line 4, col 50 of module M: 1:2",
+          "|||line 4, col 30 to line 4, col 49 of module M: 1:2",
+          "||||line 4, col 35 to line 4, col 48 of module M: 1",
+          "|||||line 4, col 35 to line 4, col 43 of module M: 1:4",
+          "||||||line 4, col 36 to line 4, col 42 of module M: 1:8",
+          "|||||line 4, col 47 to line 4, col 48 of module M: 1",
+        ],
+        [
+          "line 5, col 9 to line 5, col 13 of module M: 3",
+          "|line 5, col 9 to line 5, col 9 of module M: 2",
+          "line 5, col 18 to line 5, col 23 of module M: 1",
+          "line 5, col 28 to line 5, col 33 of module M: 1",
+          "line 5, col 38 to line 5, col 64 of module M: 1",
+          "|line 5, col 38 to line 5, col 60 of module M: 1",
+          "||line 5, col 38 to line 5, col 38 of module M: 1",
+          "||line 5, col 40 to line 5, col 59 of module M: 1",
+          "|||line 5, col 45 to line 5, col 58 of module M: 1",
+          "||||line 5, col 45 to line 5, col 53 of module M: 1:2",
+          "|||||line 5, col 46 to line 5, col 52 of module M: 1:4",
+          "||||line 5, col 57 to line 5, col 58 of module M: 1",
+        ],
+      ],
+    ],
+    [
+      "updates a function at a key that another kind of function equals",
+      "[z \\in {<<1, 2>>} |-> 1]",
+      "[y EXCEPT ![[i \\in {1, 2} |-> i]] = 2] # y",
+      [
+        [
+          "line 4, col 18 to line 4, col 45 of module M: 1",
+          "|line 4, col 22 to line 4, col 45 of module M: 1:1",
+          "||line 4, col 29 to line 4, col 38 of module M: 1:2",
+        ],
+        [
+          "line 5, col 9 to line 5, col 13 of module M: 3",
+          "|line 5, col 9 to line 5, col 9 of module M: 2",
+          "line 5, col 18 to line 5, col 23 of module M: 1",
+          "line 5, col 28 to line 5, col 33 of module M: 1",
+          "line 5, col 38 to line 5, col 79 of module M: 1",
+          "|line 5, col 38 to line 5, col 75 of module M: 1",
+          "||line 5, col 39 to line 5, col 39 of module M: 1",
+          "||line 5, col 50 to line 5, col 69 of module M: 1:4",
+          "|||line 5, col 68 to line 5, col 68 of module M: 2",
+          "|||line 5, col 57 to line 5, col 62 of module M: 1:3",
+          "|line 5, col 79 to line 5, col 79 of module M: 1",
+        ],
+      ],
+    ],
+    [
+      "applies a function with 41 keys",
+      "[z \\in ({<<9, i>> : i \\in 1..40} \\cup {[i \\in {1, 2} |-> i]}) |-> 1]",
+      "y[<<1, 2>>] = 1",
+      [
+        [
+          "line 4, col 18 to line 4, col 89 of module M: 1",
+          "|line 4, col 22 to line 4, col 89 of module M: 1:41",
+          "||line 4, col 30 to line 4, col 81 of module M: 1",
+          "|||line 4, col 30 to line 4, col 53 of module M: 1",
+          "||||line 4, col 31 to line 4, col 38 of module M: 40:92",
+          "|||||line 4, col 36 to line 4, col 36 of module M: 40",
+          "||||line 4, col 48 to line 4, col 52 of module M: 1",
+          "|||line 4, col 60 to line 4, col 81 of module M: 1:2",
+          "||||line 4, col 61 to line 4, col 80 of module M: 1:82",
+          "|||||line 4, col 79 to line 4, col 79 of module M: 2",
+          "|||||line 4, col 68 to line 4, col 73 of module M: 1:3",
+        ],
+        [
+          "line 5, col 9 to line 5, col 13 of module M: 3",
+          "|line 5, col 9 to line 5, col 9 of module M: 2",
+          "line 5, col 18 to line 5, col 23 of module M: 1",
+          "line 5, col 28 to line 5, col 33 of module M: 1",
+          "line 5, col 38 to line 5, col 52 of module M: 1",
+          "|line 5, col 38 to line 5, col 48 of module M: 1",
+          "||line 5, col 38 to line 5, col 38 of module M: 1",
+          "||line 5, col 40 to line 5, col 47 of module M: 1:4",
+        ],
+      ],
+    ],
+    [
+      "applies a function of two arguments to a set of tuples",
+      "[k \\in {{[i \\in {1} |-> 1]}, ({1} \\X {1})}, j \\in {1, 2} |-> j]",
+      "y[{<<1>>}, 2] = 2",
+      [
+        [
+          "line 4, col 18 to line 4, col 84 of module M: 1",
+          "|line 4, col 22 to line 4, col 84 of module M: 1:4",
+          "||line 4, col 83 to line 4, col 83 of module M: 4",
+          "||line 4, col 29 to line 4, col 63 of module M: 1:7",
+          "|||line 4, col 30 to line 4, col 48 of module M: 1",
+          "||||line 4, col 31 to line 4, col 47 of module M: 1:2",
+          "|||line 4, col 52 to line 4, col 61 of module M: 1:9",
+          "||||line 4, col 52 to line 4, col 54 of module M: 1:2",
+          "||||line 4, col 59 to line 4, col 61 of module M: 1:3",
+          "||line 4, col 72 to line 4, col 77 of module M: 1:3",
+        ],
+        [
+          "line 5, col 9 to line 5, col 13 of module M: 3",
+          "|line 5, col 9 to line 5, col 9 of module M: 2",
+          "line 5, col 18 to line 5, col 23 of module M: 1",
+          "line 5, col 28 to line 5, col 33 of module M: 1",
+          "line 5, col 38 to line 5, col 54 of module M: 1",
+          "|line 5, col 38 to line 5, col 50 of module M: 1",
+          "||line 5, col 38 to line 5, col 38 of module M: 1",
+          "||line 5, col 38 to line 5, col 50 of module M: 1",
+          "|||line 5, col 40 to line 5, col 46 of module M: 1",
+          "||||line 5, col 41 to line 5, col 45 of module M: 1:2",
+        ],
+      ],
+    ],
+    [
+      "applies a function to each of its keys",
+      "[k \\in {[i \\in {1, 2} |-> i], <<2, 1>>} |-> 1]",
+      "\\A q \\in DOMAIN y : y[q] = 1",
+      [
+        [
+          "line 4, col 18 to line 4, col 67 of module M: 1",
+          "|line 4, col 22 to line 4, col 67 of module M: 1:2",
+          "||line 4, col 29 to line 4, col 60 of module M: 1:3",
+          "|||line 4, col 30 to line 4, col 49 of module M: 1:4",
+          "||||line 4, col 48 to line 4, col 48 of module M: 2",
+          "||||line 4, col 37 to line 4, col 42 of module M: 1:3",
+          "|||line 4, col 52 to line 4, col 59 of module M: 1:4",
+        ],
+        [
+          "line 5, col 9 to line 5, col 13 of module M: 3",
+          "|line 5, col 9 to line 5, col 9 of module M: 2",
+          "line 5, col 18 to line 5, col 23 of module M: 1",
+          "line 5, col 28 to line 5, col 33 of module M: 1",
+          "line 5, col 38 to line 5, col 65 of module M: 1",
+          "|line 5, col 58 to line 5, col 65 of module M: 2",
+          "|line 5, col 47 to line 5, col 54 of module M: 1",
+        ],
+      ],
+    ],
+    [
+      "applies a function with 32 sets of records as keys to each of them",
+      "[k \\in {[b : [a : {i}] \\ {}] : i \\in 1..32} |-> 1]",
+      "\\A q \\in DOMAIN y : y[q] = 1",
+      [
+        [
+          "line 4, col 18 to line 4, col 71 of module M: 1",
+          "|line 4, col 22 to line 4, col 71 of module M: 1:32",
+          "||line 4, col 29 to line 4, col 64 of module M: 1:33",
+          "|||line 4, col 30 to line 4, col 49 of module M: 32:66",
+          "||||line 4, col 35 to line 4, col 48 of module M: 32",
+          "|||||line 4, col 35 to line 4, col 43 of module M: 32:162",
+          "||||||line 4, col 40 to line 4, col 42 of module M: 32:324",
+          "|||||||line 4, col 41 to line 4, col 41 of module M: 32",
+          "|||||line 4, col 47 to line 4, col 48 of module M: 32",
+          "|||line 4, col 59 to line 4, col 63 of module M: 1",
+        ],
+        [
+          "line 5, col 9 to line 5, col 13 of module M: 3",
+          "|line 5, col 9 to line 5, col 9 of module M: 2",
+          "line 5, col 18 to line 5, col 23 of module M: 1",
+          "line 5, col 28 to line 5, col 33 of module M: 1",
+          "line 5, col 38 to line 5, col 65 of module M: 1",
+          "|line 5, col 58 to line 5, col 65 of module M: 32",
+          "|line 5, col 47 to line 5, col 54 of module M: 1",
+        ],
+      ],
+    ],
+  ])("counts what TLC compares when a step %s", async (_step, initial, next, lines) => {
+    expect(
+      await getCoverageLines(
+        `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = ${initial}\nNext == x = 0 /\\ x' = 1 /\\ y' = y /\\ ${next}\n====`,
+        "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      ),
+    ).toEqual(lines);
+  });
+
+  it.each([
+    ["applies a function", "y[[{1} -> {1, 2}]] = 1 /\\ y' = y"],
+    ["updates a function", "y' = [y EXCEPT ![[{1} -> {1, 2}]] = 1]"],
+  ])(
+    "fails under -coverage as TLC does when a step %s with a key that an earlier key can't be compared with",
+    async (_step, next) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = [k \\in {[{1} -> {1, 2}], [{"a"} -> {1}]} |-> 1]\nNext == x' = 0 /\\ ${next}\n====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        coverage: 1,
+      });
+      expect(result.failure?.message).toBe(
+        'TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nSee the User Output or TLC Console for clues to what happened.\nThe exception was a java.lang.RuntimeException\n: Attempted to check equality of string "a" with non-string:\n1',
+      );
+    },
+  );
+
   it("charges a set of records per record a successor or quantifier draws, as TLC's SetOfRcdsValue does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE E ----\nEXTENDS Integers\nVARIABLE x\nInit == x \\in [a : 0..1, b : BOOLEAN]\nNext == \\/ x.a = 0 /\\ x' \\in [a : {x.a, 1}, b : {TRUE}]\n        \\/ x.a = 1 /\\ x' = [a |-> 1 - x.a, b |-> x.b]\n        \\/ \\E r \\in [b : {x.b}, a : 0..1] : x' = r\n====",
@@ -13599,6 +13796,23 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "|||||line 5, col 78 to line 5, col 85 of module M: 1",
       ],
     ],
+    [
+      "a union with an empty set",
+      "x' = Cardinality({w \\in {<<1, 2>>, [i \\in {1, 3} |-> i]} : TRUE} \\cup {})",
+      [
+        "line 5, col 9 to line 5, col 81 of module M: 2",
+        "|line 5, col 14 to line 5, col 81 of module M: 2",
+        "||line 5, col 26 to line 5, col 80 of module M: 2",
+        "|||line 5, col 26 to line 5, col 72 of module M: 2",
+        "||||line 5, col 68 to line 5, col 71 of module M: 4",
+        "||||line 5, col 33 to line 5, col 64 of module M: 2:6",
+        "|||||line 5, col 34 to line 5, col 41 of module M: 2:8",
+        "|||||line 5, col 44 to line 5, col 63 of module M: 2:4",
+        "||||||line 5, col 62 to line 5, col 62 of module M: 4",
+        "||||||line 5, col 51 to line 5, col 56 of module M: 2:6",
+        "|||line 5, col 79 to line 5, col 80 of module M: 2:2",
+      ],
+    ],
   ])(
     "charges a filter's set as TLC's enumerator draws it under -coverage, for %s",
     async (_site, next, expected) => {
@@ -14490,6 +14704,88 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
         "|||line 5, col 22 to line 5, col 31 of module M: 2",
         "|||line 5, col 39 to line 5, col 42 of module M: 2:28",
         "||||line 5, col 40 to line 5, col 41 of module M: 2",
+      ],
+    ],
+    [
+      "the domain of a function",
+      "x' = Cardinality(DOMAIN [k \\in DOMAIN [j \\in {SUBSET {1, 2}, {{}}} |-> 0] |-> 0])",
+      [
+        "line 5, col 9 to line 5, col 89 of module M: 2",
+        "|line 5, col 14 to line 5, col 89 of module M: 2",
+        "||line 5, col 26 to line 5, col 88 of module M: 2",
+        "|||line 5, col 33 to line 5, col 88 of module M: 2:4",
+        "||||line 5, col 40 to line 5, col 81 of module M: 2",
+        "|||||line 5, col 47 to line 5, col 81 of module M: 2:4",
+        "||||||line 5, col 54 to line 5, col 74 of module M: 2:6",
+        "|||||||line 5, col 55 to line 5, col 67 of module M: 2:24",
+        "||||||||line 5, col 62 to line 5, col 67 of module M: 2",
+        "|||||||line 5, col 70 to line 5, col 73 of module M: 2",
+      ],
+    ],
+    [
+      "a filter that keeps a set of sets",
+      "x' = Cardinality(DOMAIN [k \\in {j \\in {SUBSET {1, 2}, {{}}} : TRUE} |-> 0])",
+      [
+        "line 5, col 9 to line 5, col 83 of module M: 2",
+        "|line 5, col 14 to line 5, col 83 of module M: 2",
+        "||line 5, col 26 to line 5, col 82 of module M: 2",
+        "|||line 5, col 33 to line 5, col 82 of module M: 2:4",
+        "||||line 5, col 40 to line 5, col 75 of module M: 2:6",
+        "|||||line 5, col 71 to line 5, col 74 of module M: 4",
+        "|||||line 5, col 47 to line 5, col 67 of module M: 2:6",
+        "||||||line 5, col 48 to line 5, col 60 of module M: 2:16",
+        "|||||||line 5, col 55 to line 5, col 60 of module M: 2",
+        "||||||line 5, col 63 to line 5, col 66 of module M: 2",
+      ],
+    ],
+    [
+      "a filter that keeps a tuple with a set of sets",
+      "x' = Cardinality(DOMAIN [k \\in {j \\in {<<1, SUBSET {1, 2}>>, <<1, {{}}>>} : TRUE} |-> 0])",
+      [
+        "line 5, col 9 to line 5, col 97 of module M: 2",
+        "|line 5, col 14 to line 5, col 97 of module M: 2",
+        "||line 5, col 26 to line 5, col 96 of module M: 2",
+        "|||line 5, col 33 to line 5, col 96 of module M: 2:4",
+        "||||line 5, col 40 to line 5, col 89 of module M: 2:6",
+        "|||||line 5, col 85 to line 5, col 88 of module M: 4",
+        "|||||line 5, col 47 to line 5, col 81 of module M: 2:6",
+        "||||||line 5, col 48 to line 5, col 67 of module M: 2",
+        "|||||||line 5, col 53 to line 5, col 65 of module M: 2:16",
+        "||||||||line 5, col 60 to line 5, col 65 of module M: 2",
+        "||||||line 5, col 70 to line 5, col 80 of module M: 2",
+      ],
+    ],
+    [
+      "two parameters, one over a filter",
+      "x' = Cardinality(DOMAIN [k \\in {j \\in {SUBSET {1, 2}, {{}}} : TRUE}, m \\in {1, 2} |-> 0])",
+      [
+        "line 5, col 9 to line 5, col 97 of module M: 2",
+        "|line 5, col 14 to line 5, col 97 of module M: 2",
+        "||line 5, col 26 to line 5, col 96 of module M: 2",
+        "|||line 5, col 33 to line 5, col 96 of module M: 2:8",
+        "||||line 5, col 40 to line 5, col 75 of module M: 2:14",
+        "|||||line 5, col 71 to line 5, col 74 of module M: 4",
+        "|||||line 5, col 47 to line 5, col 67 of module M: 2:6",
+        "||||||line 5, col 48 to line 5, col 60 of module M: 2:32",
+        "|||||||line 5, col 55 to line 5, col 60 of module M: 2",
+        "||||||line 5, col 63 to line 5, col 66 of module M: 2",
+        "||||line 5, col 84 to line 5, col 89 of module M: 2:6",
+      ],
+    ],
+    [
+      "two parameters over one filter",
+      "x' = Cardinality(DOMAIN [k, m \\in {j \\in {SUBSET {1}, {{}}} : TRUE} |-> 0])",
+      [
+        "line 5, col 9 to line 5, col 83 of module M: 2",
+        "|line 5, col 14 to line 5, col 83 of module M: 2",
+        "||line 5, col 26 to line 5, col 82 of module M: 2",
+        "|||line 5, col 33 to line 5, col 82 of module M: 2:8",
+        "||||line 5, col 43 to line 5, col 75 of module M: 2:20",
+        "|||||line 5, col 71 to line 5, col 74 of module M: 4",
+        "|||||line 5, col 50 to line 5, col 67 of module M: 2:6",
+        "||||||line 5, col 51 to line 5, col 60 of module M: 2:24",
+        "|||||||line 5, col 58 to line 5, col 60 of module M: 2",
+        "||||||line 5, col 63 to line 5, col 66 of module M: 2",
       ],
     ],
     [

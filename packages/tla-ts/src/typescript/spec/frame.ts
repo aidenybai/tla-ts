@@ -30,16 +30,26 @@ import { getMayReadArguments } from "./eval-code";
 import { hasIdentifier, readMemberTests, readStepGuards, type StepGuard } from "./guards";
 import { getOuterParts } from "./locals";
 import { createStateWrites } from "./state-writes";
-import { getTags, PREDICATE_TAGS, PREVIOUS_STATE_TAGS, TEMPORAL_TAGS, VALUE_TAGS } from "./tags";
+import {
+  getTags,
+  INVARIANT_TAGS,
+  PREDICATE_TAGS,
+  PREVIOUS_STATE_TAGS,
+  TEMPORAL_TAGS,
+  VALUE_TAGS,
+} from "./tags";
 import { getUnitsOf } from "./units";
-import { type CallSite, createCallSiteFinder } from "./call-sites";
+import { type CallSite, findCallSites } from "./call-sites";
 import { isPrimitiveType } from "../proof-domains";
+import { MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
-import { createModuleExports } from "./module-exports";
+import { createModuleExports, type ExportBinding } from "./module-exports";
 import { createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
+import { EITHER_FORMAT, getSkippedMemberNotes } from "./skipped-members";
+import { getUnfiredHandlers } from "./unfired-handlers";
 import {
   type ClassInstance,
   type LimitedInstance,
@@ -144,12 +154,33 @@ export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefin
     isScript: true,
     notes: [],
     exportCounts: hasExports(sourceFile, commonJs)
-      ? { called: 0, functions: 0, calledOnLiterals: 0, partlyChecked: 0 }
+      ? { called: 0, functions: 0, partlyCalled: 0, calledOnLiterals: 0, partlyChecked: 0 }
       : undefined,
   };
 };
 
 type BindingNode = ts.Identifier | ts.FunctionDeclaration | ts.ExportAssignment;
+
+interface MappedType extends ts.ObjectType {
+  constraintType?: ts.Type;
+  modifiersType: ts.Type;
+}
+
+interface MappedParameter {
+  parameter: ts.Type;
+  isWhole: boolean;
+  isStripped: boolean;
+}
+
+interface TypePair {
+  value: ts.Type;
+  type: ts.Type;
+}
+
+interface TypeTermRules {
+  known: Map<ts.Type, TypeTerm[]>;
+  getChosen: (parameter: ts.Type) => ts.Type | undefined;
+}
 
 interface TypeTerm {
   text: string;
@@ -161,6 +192,9 @@ interface TypeTerm {
 
 const hasOuterSymbol = (outer: readonly ts.Type[], symbol: ts.Symbol | undefined) =>
   outer.some((innerType) => innerType.getSymbol() === symbol);
+
+const hasPair = (pairs: readonly TypePair[], pair: TypePair) =>
+  pairs.some((other) => other.value === pair.value && other.type === pair.type);
 
 const isSameOuter = (typeTerm: TypeTerm, outer: readonly ts.Type[]) =>
   typeTerm.types.every((query, index) => outer.includes(query) === typeTerm.isOuterType[index]) &&
@@ -252,6 +286,7 @@ interface ExportFacts {
   parameters: Parameter[];
   domains: (Domain | Infinite)[];
   assumed: string[];
+  isPartial: boolean;
   guarded: ReadonlyMap<Parameter, Guard>;
 }
 
@@ -297,15 +332,32 @@ interface Constructor extends CalledPath {
   typeParameters: readonly ts.Type[];
 }
 
+interface Factory extends Constructor {
+  symbol: ts.Symbol | undefined;
+}
+
 interface ConstructedPart {
+  symbol: ts.Symbol | undefined;
   constructor: Constructor;
   domains: Domain[];
+}
+
+interface Construction {
+  domains: readonly (Domain | undefined)[];
+  partialMask: number;
 }
 
 interface DeferredField {
   token: string;
   constructor: Constructor;
   domains: readonly Domain[];
+}
+
+interface UntypedCall {
+  node: ts.Node;
+  names: ReadonlySet<string>;
+  noteIndex: number;
+  note: string;
 }
 
 interface Substitution {
@@ -534,9 +586,14 @@ const NO_DOMAINS: Domain[] = [];
 
 const NOT_LISTED: (Domain | Infinite)[] = [];
 
-const NOT_CONSTRUCTED: (Domain | undefined)[] = RUNGS.map(() => undefined);
+const NOT_CONSTRUCTED: Construction = {
+  domains: RUNGS.map(() => undefined),
+  partialMask: 0,
+};
 
 const NO_PARTS: ConstructedPart[] = [];
+
+const PARTIAL_NOTE = "only";
 
 const LISTED_PROPS: ListedProps = { kind: "listed" };
 
@@ -795,6 +852,21 @@ const isUnlisted = (domain: Domain | Infinite): domain is Infinite => "reason" i
 const isInterfaceType = (type: ts.Type): type is ts.InterfaceType =>
   isObjectType(type) && (type.objectFlags & ts.ObjectFlags.ClassOrInterface) !== 0;
 
+// HACK: only these internal fields say which type parameter a mapped type maps over.
+const isMappedType = (type: ts.Type): type is MappedType =>
+  isObjectType(type) && (type.objectFlags & ts.ObjectFlags.Mapped) !== 0 && "modifiersType" in type;
+
+const isKeyOfType = (type: ts.Type): type is ts.IndexType =>
+  (type.flags & ts.TypeFlags.Index) !== 0;
+
+const hasOpenKeys = (keys: ts.Type): boolean =>
+  keys.isUnionOrIntersection()
+    ? keys.types.some(hasOpenKeys)
+    : (keys.flags & (ts.TypeFlags.InstantiableNonPrimitive | ts.TypeFlags.Index)) !== 0;
+
+const isOptionalProperty = (property: ts.Symbol) =>
+  (property.flags & ts.SymbolFlags.Optional) !== 0;
+
 const isTupleTarget = (type: ts.GenericType): type is ts.TupleType =>
   (type.objectFlags & ts.ObjectFlags.Tuple) !== 0;
 
@@ -985,7 +1057,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   );
   for (const [statement, statementTags] of tags) {
     if (statementTags.has("symmetric") && !isTypeAliasDeclaration(statement)) {
-      throw new TlaTypeScriptError("@symmetric can only tag a type alias", statement);
+      throw new TlaTypeScriptError("TLA.symmetric takes a type alias", statement);
     }
   }
   const symmetric = getSymmetricTypes(sourceFile, checker, tags);
@@ -1464,41 +1536,41 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return `${steps === 0 ? "./" : "../".repeat(steps)}${target.slice(common).join("/")}`;
   };
   const moduleExports = createModuleExports(checker);
-  const getReexported = (
+  const mapExports = <Mapped>(
     file: ts.SourceFile,
     path: readonly string[],
     namespaces: readonly ts.SourceFile[],
-  ): Exported[] =>
+    getMapped: (binding: ExportBinding, path: string) => Mapped[],
+  ): Mapped[] =>
     moduleExports.getExportedNames(file).flatMap((name) => {
       const resolution = moduleExports.resolveExport(file, name);
       if (resolution?.kind === "namespace") {
         return namespaces.includes(resolution.file)
           ? []
-          : getReexported(resolution.file, [...path, name], [...namespaces, resolution.file]);
+          : mapExports(
+              resolution.file,
+              [...path, name],
+              [...namespaces, resolution.file],
+              getMapped,
+            );
       }
-      if (
-        resolution?.kind !== "binding" ||
-        resolution.file === sourceFile ||
-        resolution.file.isDeclarationFile
-      ) {
-        return [];
-      }
-      const local = resolution.local;
-      return resolution.file.statements
-        .flatMap(getDeclared)
-        .filter((declared) => declared.name === local)
-        .flatMap(getExported)
-        .map((definition) => ({
-          ...definition,
-          name: [...path, name].join("."),
-          imported: {
-            file: resolution.file,
-            name: resolution.name,
-            path: [...path, name].join("."),
-          },
-        }));
+      return resolution?.kind !== "binding" || resolution.file.isDeclarationFile
+        ? []
+        : getMapped(resolution, [...path, name].join("."));
     });
-  const reexported = getReexported(sourceFile, [], [sourceFile]);
+  const reexported = mapExports(sourceFile, [], [sourceFile], (binding, path) =>
+    binding.file === sourceFile
+      ? []
+      : binding.file.statements
+          .flatMap(getDeclared)
+          .filter((declared) => declared.name === binding.local)
+          .flatMap(getExported)
+          .map((definition) => ({
+            ...definition,
+            name: path,
+            imported: { file: binding.file, name: binding.name, path },
+          })),
+  );
   const instanceMethods = instances.flatMap((instance) =>
     sourceFile.statements.flatMap((statement) =>
       isClassDeclaration(statement) && statement.name?.text === instance.name
@@ -1555,14 +1627,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   ];
   const calleeNames = new Map(
     exported.map((definition) => [definition, new Set(getCalleeNames(definition))]),
-  );
-  const findCallSites = createCallSiteFinder(
-    program,
-    source,
-    program.sourceFile.fileName,
-    new Set(exported.flatMap(getCalleeNames)),
-    options.library,
-    system,
   );
   const getExportName = (base: string): string => {
     const name = names.getFresh(base);
@@ -1850,6 +1914,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ).reduce((sum, count) => sum + count, 0),
     };
   };
+  const numberTypes = new Set<ts.Type>();
+  const testedTypes = new Set<ts.Type>();
   const domainFrames: DomainFrame[] = [];
   const domainEffects: DomainEffect[] = [];
   const domainRows = new Map<ts.Type, DomainRowTree[]>();
@@ -1948,11 +2014,25 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return hasUnnumberedName || NUMBERED_BOUND_NAME.test(hidden) ? hideBoundWords(text) : hidden;
   };
   const assumed = RUNGS.map(() => new Set<string>());
+  const getAssumed = (index: number) => [...assumed[index]].filter((note) => note !== PARTIAL_NOTE);
   const addAssumed = (group: number, note: string) => {
     for (let index = 0; index < RUNGS.length; index++) {
       if (group & (1 << index)) assumed[index].add(note);
     }
     addEffect({ kind: "note", group, note });
+  };
+  const dropAssumed = (mask: number, takenCounts: readonly number[], effectStart: number) => {
+    for (let index = 0; index < RUNGS.length; index++) {
+      const notes = assumed[index];
+      if ((mask & (1 << index)) === 0 || notes.size === takenCounts[index]) continue;
+      for (const note of [...notes].slice(takenCounts[index])) notes.delete(note);
+    }
+    for (let index = effectStart; index < domainEffects.length; index++) {
+      const effect = domainEffects[index];
+      if (effect.kind === "note" && effect.group & mask) {
+        domainEffects[index] = { ...effect, group: effect.group & ~mask };
+      }
+    }
   };
   const addUnsure = (group: number) => {
     unsureRungs |= group;
@@ -2133,11 +2213,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? getSpreadLists(rest.name, rest.type).map((spread) => [...declared.slice(0, -1), ...spread])
       : [declared];
   };
-  const getCandidates = (path: readonly string[], symbol: ts.Symbol): Constructor[] => {
+  const getCandidates = (path: readonly string[], symbol: ts.Symbol): Factory[] => {
     const value = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
     if ((value.flags & ts.SymbolFlags.Value) === 0 || path.length > MOST_PATH_LENGTH) return [];
     const type = checker.getTypeOfSymbol(value);
-    const fromSignature = (signature: ts.Signature, isNew: boolean): Constructor[] =>
+    const fromSignature = (signature: ts.Signature, isNew: boolean): Factory[] =>
       getArgumentLists(
         signature.getParameters().map((parameter) => {
           const declaration = parameter.valueDeclaration;
@@ -2152,6 +2232,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           };
         }),
       ).map((parameters) => ({
+        symbol: value,
         path,
         isNew,
         parameters,
@@ -2184,7 +2265,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const getConstructorGroups = () => {
     const own = [
-      ...exported.flatMap((definition): Constructor[] => {
+      ...exported.flatMap((definition): Factory[] => {
         const returned = getReturnType(definition);
         const signature =
           definition.signature?.value ?? checker.getSignatureFromDeclaration(definition.node);
@@ -2199,6 +2280,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
                 isOptional: checker.isOptionalParameter(parameter.node),
               })),
             ).map((parameters) => ({
+              symbol: getSymbol(definition.identifier),
               ...(definition.imported === undefined
                 ? { path: [getBindingName(definition.identifier)] }
                 : {
@@ -2340,7 +2422,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         getTypeArguments(parameter.type).at(0) === constructor.returned
       );
     });
-    const getRun = (constructor: Constructor): Constructor[] => {
+    const getRun = (constructor: Factory): Factory[] => {
       const given = getTypeArguments(constructor.returned);
       const runner = runners.find((candidate) => {
         const taken = candidate.parameters[0].type;
@@ -2384,14 +2466,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const end = getSubstitutionEnd(type);
     return end.isOpen ? (getConstraint(end.type) ?? end.type) : end.type;
   };
+  const getGivenArguments = (returned: ts.Type, type: ts.Type) =>
+    getTarget(returned) === getTarget(type)
+      ? getTypeArguments(returned)
+      : isTypeReference(returned) && returned.target.getSymbol() === getTarget(type)
+        ? checker.getTypeArguments(returned)
+        : undefined;
   const getInstantiation = (constructor: Constructor, type: ts.Type) => {
     const returned = constructor.returned;
-    const given =
-      getTarget(returned) === getTarget(type)
-        ? getTypeArguments(returned)
-        : isTypeReference(returned) && returned.target.getSymbol() === getTarget(type)
-          ? checker.getTypeArguments(returned)
-          : undefined;
+    const given = getGivenArguments(returned, type);
     if (given === undefined) {
       return checker.isTypeAssignableTo(returned, type) ? new Map<ts.Type, ts.Type>() : undefined;
     }
@@ -2434,6 +2517,56 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     return instantiation;
   };
+  const hasDeferredPart = (type: ts.Type, seen: Set<ts.Type>): boolean => {
+    if (seen.has(type) || type.flags & ts.TypeFlags.TypeParameter) return false;
+    seen.add(type);
+    if (type.flags & ts.TypeFlags.Instantiable) return true;
+    if (type.isUnionOrIntersection()) {
+      return type.types.some((member) => hasDeferredPart(member, seen));
+    }
+    if (getTypeArguments(type).some((argument) => hasDeferredPart(argument, seen))) return true;
+    return (
+      isObjectType(type) &&
+      (type.objectFlags & (ts.ObjectFlags.Anonymous | ts.ObjectFlags.Mapped)) !== 0 &&
+      (type
+        .getProperties()
+        .some((property) => hasDeferredPart(checker.getTypeOfSymbol(property), seen)) ||
+        type
+          .getCallSignatures()
+          .some(
+            (signature) =>
+              hasDeferredPart(signature.getReturnType(), seen) ||
+              signature.parameters.some((parameter) =>
+                hasDeferredPart(checker.getTypeOfSymbol(parameter), seen),
+              ),
+          ))
+    );
+  };
+  const isCovered = (type: ts.Type, parts: readonly ConstructedPart[]) => {
+    const open = getTypeArguments(type).flatMap((target, position) => {
+      const end = getSubstitutionEnd(target);
+      const constraint = end.isOpen ? getConstraint(end.type) : undefined;
+      if (constraint === undefined && !hasDeferredPart(end.type, new Set())) return [];
+      const listed = constraint ?? getConstraint(end.type) ?? end.type;
+      return [{ position, members: listed.isUnion() ? listed.types : [listed] }];
+    });
+    const isCoveredFrom = (index: number, left: readonly ConstructedPart[]): boolean =>
+      index === open.length ||
+      open[index].members.every((member) => {
+        const covering = left.filter((part) => {
+          const returned = part.constructor.returned;
+          const argument = getGivenArguments(returned, type)?.[open[index].position];
+          return argument === undefined
+            ? checker.isTypeAssignableTo(type, returned)
+            : (argument.flags & ts.TypeFlags.Never) !== 0 ||
+                part.constructor.typeParameters.includes(argument) ||
+                checker.isTypeAssignableTo(member, argument);
+        });
+        return covering.length > 0 && isCoveredFrom(index + 1, covering);
+      });
+    return isCoveredFrom(0, parts);
+  };
+  const listedIds = new Map<ts.Type, number>();
   let constructingCount = 0;
   let isRunAllowed = true;
   let expandingCount = 0;
@@ -2571,7 +2704,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }
   };
-  const getConstructedDomain = (type: ts.Type, mask: number): (Domain | undefined)[] => {
+  const getConstruction = (type: ts.Type, mask: number): Construction => {
     const symbol = getTarget(type);
     readConstructedCut(symbol);
     if (
@@ -2584,9 +2717,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ) {
       return NOT_CONSTRUCTED;
     }
-    const getParts = (group: readonly Constructor[], partsMask: number) => {
-      let found = RUNGS.map(() => NO_PARTS);
+    let found = RUNGS.map(() => NO_PARTS);
+    let uncoveredMask = mask;
+    const addParts = (group: readonly Factory[]) => {
+      const held = found;
       for (const constructor of group) {
+        const missing = getRungMask(uncoveredMask, (index) =>
+          held[index].every((part) => part.symbol !== constructor.symbol),
+        );
+        if (missing === 0) continue;
         const instantiation = getInstantiation(constructor, type);
         if (instantiation === undefined || !constructor.path.every((part) => isFieldName(part))) {
           continue;
@@ -2629,17 +2768,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           });
           const shorter = largeMask === 0 ? undefined : getShorter(largeMask);
           const failedMask = getRungMask(calledMask, (index) => !Array.isArray(domains[index]));
-          for (let index = 0; index < RUNGS.length; index++) {
-            const notes = assumed[index];
-            if ((failedMask & (1 << index)) === 0 || notes.size === takenCounts[index]) continue;
-            for (const note of [...notes].slice(takenCounts[index])) notes.delete(note);
-          }
-          for (let index = effectStart; index < domainEffects.length; index++) {
-            const effect = domainEffects[index];
-            if (effect.kind === "note" && effect.group & failedMask) {
-              domainEffects[index] = { ...effect, group: effect.group & ~failedMask };
-            }
-          }
+          if (failedMask !== 0) dropAssumed(failedMask, takenCounts, effectStart);
           const shortest = failedMask === 0 ? undefined : getShorter(failedMask);
           return mapRungs(calledMask, [domains, shorter, shortest], (index) => {
             const called = domains[index];
@@ -2647,65 +2776,63 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             const fewer = shorter?.[index] ?? NO_PARTS;
             return fewer.length > 0
               ? fewer
-              : [{ constructor: { ...constructor, parameters }, domains: called }];
+              : [
+                  {
+                    symbol: constructor.symbol,
+                    constructor: { ...constructor, parameters },
+                    domains: called,
+                  },
+                ];
           });
         };
-        const called = getCalled(constructor.parameters.length, partsMask);
+        const called = getCalled(constructor.parameters.length, missing);
         for (const entry of previous) {
           if (entry[1] === undefined) substitutions.delete(entry[0]);
           else substitutions.set(entry[0], entry[1]);
         }
         const before = found;
-        found = mapRungs(partsMask, [before, called], (index) =>
+        const joined = mapRungs(missing, [before, called], (index) =>
           called[index].length === 0 ? before[index] : [...before[index], ...called[index]],
         );
+        found = before.map((parts, index) => (missing & (1 << index) ? joined[index] : parts));
       }
-      return found;
+      const grownMask = getRungMask(uncoveredMask, (index) => found[index] !== held[index]);
+      const covered = mapRungs(grownMask, [found], (index) => isCovered(type, found[index]));
+      uncoveredMask &= ~getRungMask(grownMask, (index) => covered[index]);
     };
-    const getGroupParts = (isRun: boolean, groupMask: number) => {
-      let found = RUNGS.map(() => NO_PARTS);
+    const addGroups = (isRun: boolean) => {
       for (const isExact of [true, false]) {
         for (const group of constructorGroups) {
+          if (uncoveredMask === 0) return;
           const typeConstructors = group
             .get(symbol)
             ?.filter((constructor) => (constructor.runner !== undefined) === isRun);
           if (
-            typeConstructors === undefined ||
+            typeConstructors !== undefined &&
             typeConstructors.some((constructor) =>
               getOwnTargets(constructor.returned).includes(symbol),
-            ) !== isExact
+            ) === isExact
           ) {
-            continue;
+            addParts(typeConstructors);
           }
-          const missing = getRungMask(groupMask, (index) => found[index].length === 0);
-          if (missing === 0) break;
-          const parts = getParts(typeConstructors, missing);
-          const before = found;
-          found = mapRungs(groupMask, [before, parts], (index) =>
-            before[index].length > 0 ? before[index] : parts[index],
-          );
         }
       }
-      return found;
     };
     const isRunning = isRunAllowed;
     isRunAllowed = false;
-    const direct = getGroupParts(false, mask);
+    addGroups(false);
     isRunAllowed = isRunning;
-    const unwrappedMask = isRunning ? getRungMask(mask, (index) => direct[index].length === 0) : 0;
-    const unwrapped = unwrappedMask === 0 ? undefined : getGroupParts(false, unwrappedMask);
-    const runMask = getRungMask(unwrappedMask, (index) => unwrapped?.[index].length === 0);
-    const run = runMask === 0 ? undefined : getGroupParts(true, runMask);
+    if (isRunning) {
+      addGroups(false);
+      addGroups(true);
+    }
     const getLabel = (constructor: Constructor) =>
       getCallText(
         constructor,
         `(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`,
       );
-    return mapRungs(mask, [direct, unwrapped, run], (index, group) => {
-      const parts =
-        [direct, unwrapped, run]
-          .map((found) => found?.[index] ?? NO_PARTS)
-          .find((found) => found.length > 0) ?? NO_PARTS;
+    const domains = mapRungs(mask, [found], (index, group) => {
+      const parts = found[index];
       if (parts.length === 0) return undefined;
       addAssumed(
         group,
@@ -2727,6 +2854,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         isTagged: true,
       };
     });
+    return {
+      domains,
+      partialMask: getRungMask(uncoveredMask, (index) => found[index].length > 0),
+    };
   };
   const hasMethods = (type: ts.Type): boolean =>
     type.isUnion()
@@ -2779,14 +2910,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isTagged: true,
     };
   };
-  const getAbortSignalDomain = (type: ts.Type, symbol: ts.Symbol, mask: number): Domain => {
-    const [signals] = checker
+  const findSignalsParameter = (symbol: ts.Symbol) =>
+    checker
       .getTypeOfSymbol(symbol)
       .getProperties()
       .filter((property) => property.name === "any")
-      .flatMap((property) =>
-        checker.getTypeOfSymbol(property).getCallSignatures()[0].getParameters(),
-      );
+      .flatMap((property) => checker.getTypeOfSymbol(property).getCallSignatures())
+      .flatMap((signature) => signature.getParameters())
+      .at(0);
+  const getAbortSignalDomain = (type: ts.Type, signals: ts.Symbol, mask: number): Domain => {
     const getCalled = (
       name: string,
       parameter: BoundPrefix,
@@ -3087,24 +3219,41 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       for (const frame of domainFrames) {
         if (constructingCount === 0 || frame.constructingDepth > 0) frame.isOuter = true;
       }
-      if (constructingCount === 0) {
-        return getUniform(getAbortSignalDomain(type, abortSignalSymbol, mask));
-      }
+      const signals = constructingCount === 0 ? findSignalsParameter(abortSignalSymbol) : undefined;
+      if (signals !== undefined) return getUniform(getAbortSignalDomain(type, signals, mask));
     }
     const isConstructing = hasMethods(type) && isSampling;
-    const constructed = isConstructing ? getConstructedDomain(type, mask) : NOT_CONSTRUCTED;
-    const listedMask = getRungMask(mask, (index) => constructed[index] === undefined);
-    const expanded = listedMask === 0 ? NOT_LISTED : findListedDomain(type, listedMask, search);
-    const retriedMask =
-      isConstructing || !isSampling
-        ? 0
-        : getRungMask(listedMask, (index) => isUnlisted(expanded[index]));
-    const retried = retriedMask === 0 ? NOT_CONSTRUCTED : getConstructedDomain(type, retriedMask);
-    return mapRungs(
+    const constructed = isConstructing ? getConstruction(type, mask) : NOT_CONSTRUCTED;
+    const listedMask = getRungMask(
       mask,
-      [constructed, expanded, retried],
-      (index) => constructed[index] ?? retried[index] ?? expanded[index],
+      (index) =>
+        constructed.domains[index] === undefined || (constructed.partialMask & (1 << index)) !== 0,
     );
+    const takenCounts = assumed.map((notes) => notes.size);
+    const effectStart = domainEffects.length;
+    const expanded = listedMask === 0 ? NOT_LISTED : findListedDomain(type, listedMask, search);
+    const unlistedMask = getRungMask(listedMask, (index) => isUnlisted(expanded[index]));
+    const retried =
+      isConstructing || !isSampling || unlistedMask === 0
+        ? NOT_CONSTRUCTED
+        : getConstruction(type, unlistedMask);
+    const partialMask = unlistedMask & (constructed.partialMask | retried.partialMask);
+    if (isConstructing && partialMask !== 0) dropAssumed(partialMask, takenCounts, effectStart);
+    if (partialMask !== 0) addAssumed(partialMask, PARTIAL_NOTE);
+    return mapRungs(mask, [constructed.domains, expanded, retried.domains], (index) => {
+      const built = constructed.domains[index];
+      const listed = expanded[index];
+      if (built === undefined) return retried.domains[index] ?? listed;
+      if ((constructed.partialMask & (1 << index)) === 0 || isUnlisted(listed)) return built;
+      const listedId = listedIds.get(type) ?? listedIds.size;
+      listedIds.set(type, listedId);
+      const value = getBoundName("value");
+      return {
+        text: `(${built.text}) \\cup ({[listed |-> [type${listedId} |-> ${value}]] : ${value} \\in (${listed.text})})`,
+        size: built.size + listed.size,
+        isTagged: true,
+      };
+    });
   };
   const isSampled = (type: ts.Type) =>
     (type.flags &
@@ -3179,6 +3328,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     if (type.flags & ts.TypeFlags.TypeParameter) {
       const constraint = getConstraint(type);
+      if (constraint === undefined) numberTypes.add(type);
       const domains =
         constraint === undefined
           ? RUNGS.map((sampled) => ({
@@ -3439,7 +3589,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       });
       const predicate = checker.getTypePredicateOfSignature(callback);
       if (predicate?.kind === ts.TypePredicateKind.Identifier && predicate.parameterIndex === 0) {
-        const guard = getInlineTypeTerm(getTypeTerm(getListed(predicate.type), []).text);
+        const tested = getTypeTerm(getListed(predicate.type), []);
+        for (const inner of tested.types) testedTypes.add(inner);
+        const guard = getInlineTypeTerm(tested.text);
         return mapRungs(mask, [keys], (index, group): Domain | Infinite => {
           const keyDomain = keys[index];
           if (isUnlisted(keyDomain)) return keyDomain;
@@ -3761,13 +3913,130 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     { kind: "bigint", type: checker.getBigIntType() },
     { kind: "symbol", type: checker.getESSymbolType() },
   ];
-  const getPrimitiveKinds = (type: ts.Type) =>
-    primitiveTypes.flatMap((primitive) =>
-      checker.isTypeAssignableTo(primitive.type, type) ? [primitive.kind] : [],
+  // HACK: getPropertyOfType escapes a name, so it never finds a symbol's key.
+  const getSameProperty = (type: ts.Type, property: ts.Symbol) =>
+    property.name.startsWith("__@")
+      ? checker
+          .getPropertiesOfType(type)
+          .find((other) => other.escapedName === property.escapedName)
+      : checker.getPropertyOfType(type, property.name);
+  const hasRequiredProperties = (type: ts.Type, properties: readonly ts.Symbol[]) =>
+    properties.every(
+      (property) => isOptionalProperty(property) || getSameProperty(type, property) !== undefined,
     );
+  const getMappedParameter = (type: MappedType): MappedParameter | undefined => {
+    const node = type.getSymbol()?.declarations?.find(isMappedTypeNode);
+    const written = node?.typeParameter.constraint;
+    const isWhole =
+      written !== undefined &&
+      isTypeOperatorNode(written) &&
+      written.operator === ts.SyntaxKind.KeyOfKeyword &&
+      (checker.getTypeFromTypeNode(written.type).flags & ts.TypeFlags.TypeParameter) !== 0;
+    const isStripped = node?.questionToken?.kind === ts.SyntaxKind.MinusToken;
+    const keys = type.constraintType;
+    const mappedSource =
+      type.modifiersType.flags & ts.TypeFlags.Unknown && keys !== undefined && isKeyOfType(keys)
+        ? keys.type
+        : type.modifiersType;
+    if (mappedSource.flags & ts.TypeFlags.TypeParameter) {
+      return { parameter: mappedSource, isWhole, isStripped };
+    }
+    const inner = isMappedType(mappedSource) ? getMappedParameter(mappedSource) : undefined;
+    return inner === undefined
+      ? undefined
+      : {
+          parameter: inner.parameter,
+          isWhole: isWhole && inner.isWhole,
+          isStripped: isStripped || inner.isStripped,
+        };
+  };
+  const isAssignableForSome = (
+    value: ts.Type,
+    type: ts.Type,
+    getChosen: TypeTermRules["getChosen"],
+    outer: readonly ts.Type[] = [],
+    accepted: TypePair[] = [],
+    steps: readonly TypePair[] = [],
+  ): boolean => {
+    const pair = { value, type };
+    const isMemberAllowed = (inner: ts.Type, target: ts.Type) =>
+      isAssignableForSome(inner, target, getChosen, [...outer, type], accepted);
+    const isPartAllowed = (part: ts.Type, target: ts.Type) =>
+      isAssignableForSome(part, target, getChosen, outer, accepted, [...steps, pair]);
+    if (checker.isTypeAssignableTo(value, type)) return true;
+    if (hasPair(steps, pair)) return false;
+    if (hasPair(accepted, pair)) return true;
+    if (type.flags & ts.TypeFlags.Instantiable) {
+      const bound =
+        (type.flags & ts.TypeFlags.TypeParameter ? getChosen(type) : undefined) ??
+        getConstraint(type);
+      return bound === undefined || bound === type || isPartAllowed(value, bound);
+    }
+    const properties = checker.getPropertiesOfType(type);
+    if (isObjectType(type)) {
+      const mapped = isMappedType(type) ? getMappedParameter(type) : undefined;
+      if (mapped?.isWhole === true && isPartAllowed(value, mapped.parameter)) return true;
+      if (!hasRequiredProperties(value, properties)) return false;
+    }
+    if (value.isUnion()) return value.types.every((member) => isPartAllowed(member, type));
+    if (type.isUnion()) return type.types.some((member) => isPartAllowed(value, member));
+    if (type.isIntersection()) return type.types.every((part) => isPartAllowed(value, part));
+    if (!isObjectType(type) || value.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)) {
+      return false;
+    }
+    const symbol = type.getSymbol();
+    if (symbol !== undefined && outer.filter((entry) => entry.getSymbol() === symbol).length > 2) {
+      return true;
+    }
+    const infos = checker.getIndexInfosOfType(type);
+    const valueInfos = checker.getIndexInfosOfType(value);
+    const acceptedCount = accepted.push(pair) - 1;
+    const isAccepted =
+      (isTypeReference(value) &&
+        isTypeReference(type) &&
+        value.target === type.target &&
+        checker
+          .getTypeArguments(value)
+          .every((argument, index) =>
+            isMemberAllowed(argument, checker.getTypeArguments(type)[index]),
+          )) ||
+      (type.getConstructSignatures().length === 0 &&
+        type
+          .getCallSignatures()
+          .every((signature) =>
+            value
+              .getCallSignatures()
+              .some((other) => isMemberAllowed(other.getReturnType(), signature.getReturnType())),
+          ) &&
+        (properties.length === 0 ||
+          infos.length > 0 ||
+          properties.some((property) => getSameProperty(value, property) !== undefined)) &&
+        properties.every((property) => {
+          const other = getSameProperty(value, property);
+          return (
+            other === undefined ||
+            isMemberAllowed(checker.getTypeOfSymbol(other), checker.getTypeOfSymbol(property))
+          );
+        }) &&
+        infos.every((info) =>
+          valueInfos.some(
+            (other) => other.keyType === info.keyType && isMemberAllowed(other.type, info.type),
+          ),
+        ));
+    if (!isAccepted) accepted.length = acceptedCount;
+    return isAccepted;
+  };
   const brands = new Set<string>();
   const isPrimitive = (type: ts.Type) => TYPE_KINDS.some((entry) => type.flags & entry.flag);
-  const typeTerms = new Map<ts.Type, TypeTerm[]>();
+  const openRules: TypeTermRules = { known: new Map(), getChosen: () => undefined };
+  const chosenRules: TypeTermRules = {
+    known: new Map(),
+    getChosen: (parameter) =>
+      testedTypes.has(parameter)
+        ? undefined
+        : (getConstraint(parameter) ??
+          (numberTypes.has(parameter) ? checker.getNumberType() : undefined)),
+  };
   const typeTermIndexes = new Map<string, number>();
   const typeTermBodies: string[] = [];
   const getTypeTermReference = (text: string) => {
@@ -3779,16 +4048,25 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     text.replace(/@(\d+)@/g, (_match, index: string) => getReplaced(Number(index)));
   const getInlineTypeTerm = (text: string): string =>
     replaceTypeTermReferences(text, (index) => getInlineTypeTerm(typeTermBodies[index]));
-  const getTypeTerm = (type: ts.Type, outer: readonly ts.Type[]): TypeTerm => {
-    for (const known of typeTerms.get(type) ?? []) if (isSameOuter(known, outer)) return known;
+  const getTypeTerm = (type: ts.Type, outer: readonly ts.Type[], rules = openRules): TypeTerm => {
+    for (const known of rules.known.get(type) ?? []) if (isSameOuter(known, outer)) return known;
     const types = new Set([type]);
     const symbols = new Set<ts.Symbol | undefined>();
     const getInner = (inner: ts.Type) => {
-      const innerTerm = getTypeTerm(inner, [...outer, type]);
+      const innerTerm = getTypeTerm(inner, [...outer, type], rules);
       for (const query of innerTerm.types) if (query !== type) types.add(query);
       for (const query of innerTerm.symbols) if (query !== type.getSymbol()) symbols.add(query);
       return innerTerm.text;
     };
+    const getPrimitiveKinds = () =>
+      primitiveTypes.flatMap((primitive) =>
+        isAssignableForSome(primitive.type, type, (parameter) => {
+          types.add(parameter);
+          return rules.getChosen(parameter);
+        })
+          ? [primitive.kind]
+          : [],
+      );
     const getTerms = (kind: string, members: readonly ts.Type[]) => {
       const terms = members.map(getInner);
       return kind === "union" && terms.includes(ANY_TERM)
@@ -3798,9 +4076,22 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const getText = () => {
       if (
         outer.includes(type) ||
-        type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeVariable)
+        type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.IndexedAccess)
       ) {
         return ANY_TERM;
+      }
+      if (type.flags & ts.TypeFlags.TypeParameter) {
+        const chosen = rules.getChosen(type);
+        return chosen === undefined ? ANY_TERM : getInner(chosen);
+      }
+      const awaited =
+        type.aliasSymbol !== undefined &&
+        type.aliasSymbol === checker.resolveName("Awaited", undefined, ts.SymbolFlags.Type, false)
+          ? type.aliasTypeArguments?.[0]
+          : undefined;
+      if (awaited !== undefined && awaited.flags & ts.TypeFlags.TypeParameter) {
+        const chosen = rules.getChosen(awaited);
+        return chosen === undefined || isThenable(chosen) ? ANY_TERM : getInner(awaited);
       }
       if (type.flags & ts.TypeFlags.Never) return getTerms("union", []);
       if (type.isUnion()) return getTerms("union", type.types);
@@ -3813,13 +4104,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           (part) => !isPrimitive(part) && checker.getPropertiesOfType(part).length > 0,
         );
         if (isBrand) brands.add(checker.typeToString(type));
+        for (const part of type.types) {
+          if (part.flags & ts.TypeFlags.TypeParameter) types.add(part);
+          const mapped = isMappedType(part) ? getMappedParameter(part) : undefined;
+          if (mapped !== undefined) types.add(mapped.parameter);
+        }
         return getTerms("all", primitives);
       }
       if (type.isStringLiteral()) {
         return `[kind |-> "literal", value |-> Str(${getUnitsOf(type.value)})]`;
       }
-      if (type.isNumberLiteral() && isTlcInteger(type.value)) {
-        return `[kind |-> "literal", value |-> IntV(${type.value})]`;
+      if (type.isNumberLiteral()) {
+        return `[kind |-> "literal", value |-> ${isTlcInteger(type.value) ? `IntV(${type.value})` : `Num(StringToNumber(${getUnitsOf(String(type.value))}))`}]`;
+      }
+      if (type.flags & ts.TypeFlags.BigIntLiteral) {
+        return `[kind |-> "literal", value |-> StringToBigInt(${getUnitsOf(checker.typeToString(type).slice(0, -1))})]`;
       }
       if (type.flags & ts.TypeFlags.BooleanLiteral) {
         return `[kind |-> "literal", value |-> Bool(${checker.typeToString(type) === "true" ? "TRUE" : "FALSE"})]`;
@@ -3833,27 +4132,94 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         return getTypeTermReference(`[kind |-> "array", element |-> ${getInner(elements[0])}]`);
       }
       if (isTypeReference(type) && isTupleTarget(type.target)) {
-        return type.target.elementFlags.every((flag) => flag === ts.ElementFlags.Required)
-          ? getTypeTermReference(
-              `[kind |-> "tuple", types |-> <<${elements.map(getInner).join(", ")}>>]`,
-            )
-          : getTypeTermReference(`[kind |-> "array", element |-> ${getTerms("union", elements)}]`);
+        const flags = type.target.elementFlags;
+        if (flags.every((flag) => flag === ts.ElementFlags.Required)) {
+          return getTypeTermReference(
+            `[kind |-> "tuple", types |-> <<${elements.map(getInner).join(", ")}>>]`,
+          );
+        }
+        const element = flags.includes(ts.ElementFlags.Variadic)
+          ? ANY_TERM
+          : getTerms("union", elements);
+        return getTypeTermReference(`[kind |-> "array", element |-> ${element}]`);
       }
-      const symbol = type.getSymbol();
-      if (
-        (symbol?.declarations ?? []).every(
-          (declaration) => declaration.getSourceFile().isDeclarationFile,
-        )
-      ) {
-        return getKindTerm(["object", "function", ...getPrimitiveKinds(type)]);
-      }
-      symbols.add(symbol);
-      if (hasOuterSymbol(outer, symbol)) return ANY_TERM;
       const properties = type
         .getProperties()
         .filter((property) => !property.name.startsWith("__@") && !property.name.startsWith("#"));
-      return getTypeTermReference(
-        `[kind |-> "object", keys |-> <<${properties.map((property) => `Str(${getUnitsOf(property.name)})`).join(", ")}>>, types |-> <<${properties.map((property) => getInner(checker.getTypeOfSymbol(property))).join(", ")}>>, primitives |-> ${getKindSet(getPrimitiveKinds(type))}]`,
+      const symbol = type.getSymbol();
+      const isMapped = isMappedType(type);
+      const typeDeclarations =
+        isMapped && properties.length > 0
+          ? properties.flatMap((property) => property.declarations ?? [])
+          : (symbol?.declarations ?? []);
+      const isDeclared =
+        (typeDeclarations.length > 0 || !isMapped) &&
+        typeDeclarations.every((declaration) => declaration.getSourceFile().isDeclarationFile);
+      const getObjectTerm = (
+        getPropertyTerm: (property: ts.Symbol) => string,
+        primitives: readonly string[],
+      ) => {
+        if (isDeclared) return getKindTerm(["object", "function", ...primitives]);
+        symbols.add(symbol);
+        return hasOuterSymbol(outer, symbol)
+          ? ANY_TERM
+          : getTypeTermReference(
+              `[kind |-> "object", keys |-> <<${properties.map((property) => `Str(${getUnitsOf(property.name)})`).join(", ")}>>, types |-> <<${properties.map(getPropertyTerm).join(", ")}>>, primitives |-> ${getKindSet(primitives)}]`,
+            );
+      };
+      const mapped = isMapped ? getMappedParameter(type) : undefined;
+      if (mapped !== undefined) {
+        types.add(mapped.parameter);
+        const chosen = rules.getChosen(mapped.parameter);
+        const bound = chosen ?? getConstraint(mapped.parameter);
+        if (bound === undefined) return ANY_TERM;
+        const isOpen = chosen === undefined;
+        const resolved = checker.getApparentType(type);
+        if (resolved !== type) return isOpen && mapped.isStripped ? ANY_TERM : getInner(resolved);
+        if (
+          mapped.isWhole &&
+          getUnionMembers(bound).every(
+            (member) => isPrimitive(member) && !(member.flags & ts.TypeFlags.NonPrimitive),
+          )
+        ) {
+          return getInner(bound);
+        }
+        if (!(bound.isIntersection() ? bound.types : [bound]).every(isObjectType)) return ANY_TERM;
+        const boundProperties = checker.getPropertiesOfType(bound);
+        const array = checker.resolveName("Array", undefined, ts.SymbolFlags.Type, false);
+        const others = [
+          ...primitiveTypes.map((primitive) => primitive.type),
+          ...(array === undefined ? [] : [checker.getDeclaredTypeOfSymbol(array)]),
+        ];
+        if (isOpen && others.some((other) => hasRequiredProperties(other, boundProperties))) {
+          return ANY_TERM;
+        }
+        return getObjectTerm((property) => {
+          const boundProperty = checker.getPropertyOfType(bound, property.name);
+          const isKept = boundProperty !== undefined && !isOptionalProperty(boundProperty);
+          if (isOpen && !isOptionalProperty(property) && !isKept) return ANY_TERM;
+          const propertyType = checker.getTypeOfSymbol(property);
+          const term = getInner(propertyType);
+          if (term !== ANY_TERM) return term;
+          const base = checker.getBaseConstraintOfType(propertyType) ?? propertyType;
+          return mapped.isStripped &&
+            !isOptionalProperty(property) &&
+            boundProperty !== undefined &&
+            !isKept &&
+            base.isUnion()
+            ? getTerms(
+                "union",
+                base.types.filter((member) => !(member.flags & ts.TypeFlags.Undefined)),
+              )
+            : getInner(base);
+        }, getPrimitiveKinds());
+      }
+      if (isMapped && type.constraintType !== undefined && hasOpenKeys(type.constraintType)) {
+        return ANY_TERM;
+      }
+      return getObjectTerm(
+        (property) => getInner(checker.getTypeOfSymbol(property)),
+        getPrimitiveKinds(),
       );
     };
     const text = getText();
@@ -3864,26 +4230,34 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       symbols: [...symbols],
       isOuterSymbol: [...symbols].map((query) => hasOuterSymbol(outer, query)),
     };
-    typeTerms.set(type, [...(typeTerms.get(type) ?? []), typeTerm]);
+    rules.known.set(type, [...(rules.known.get(type) ?? []), typeTerm]);
     return typeTerm;
   };
-  const getReturnTerm = (definition: Exported) => {
+  const getReturnTerm = (definition: Exported, rules: TypeTermRules) => {
     const returned = getReturnType(definition);
     const written = definition.node.type ?? ts.getJSDocReturnType(definition.node);
     if (written === undefined || returned === undefined || !program.hasNullChecks) {
       return [];
     }
-    const inner = getTypeTerm(
+    const checked = getTypeTerm(
       isAwaited(definition.node) ? (checker.getAwaitedType(returned) ?? returned) : returned,
       [],
-    ).text;
+      rules,
+    );
+    const inner = checked.text;
     const term =
       inner === ANY_TERM || !isAwaited(definition.node)
         ? inner
         : getTypeTermReference(`[kind |-> "awaited", type |-> ${inner}]`);
-    return term === ANY_TERM
-      ? []
-      : [[definition.name, { term, written: written.getText().replace(/\s+/g, " ") }] as const];
+    const chosen = checked.types.flatMap((type) => {
+      const choice = type.flags & ts.TypeFlags.TypeParameter ? rules.getChosen(type) : undefined;
+      return choice === undefined
+        ? []
+        : [`${checker.typeToString(type)} = ${checker.typeToString(choice)}`];
+    });
+    if (term === ANY_TERM || (options.isTypeChecked === true && chosen.length === 0)) return [];
+    const shown = `${getWrittenText(written)}${chosen.length === 0 ? "" : ` for ${chosen.join(" and ")}`}`;
+    return [[definition.name, { term, written: shown }] as const];
   };
   const getWrittenText = (node: ts.TypeNode) => node.getText().replace(/\s+/g, " ");
   const getWrittenType = (type: ts.Type, node: ts.TypeNode, isOptional: boolean) => {
@@ -3966,7 +4340,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       : [];
   };
   const constructorGroups = getConstructorGroups().map((group) => {
-    const made = new Map<ts.Symbol | undefined, Constructor[]>();
+    const made = new Map<ts.Symbol | undefined, Factory[]>();
     for (const constructor of group) {
       for (const target of new Set([
         ...getOwnTargets(constructor.returned),
@@ -4486,8 +4860,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       parameters,
       domains: domains.map((domain) => domain[index]),
       assumed: [
-        ...new Set([...assumed[index]].map((note) => writeBoundNames(resolveFields(note)))),
+        ...new Set(getAssumed(index).map((note) => writeBoundNames(resolveFields(note)))),
       ].toSorted((left, right) => Number(right.includes(" := ")) - Number(left.includes(" := "))),
+      isPartial: assumed[index].has(PARTIAL_NOTE),
       guarded,
     });
   };
@@ -4500,6 +4875,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const rungs = new Map<Exported, Rung>();
   const steps: Exported[] = [];
   const callSites = new Map<string, CallSite[]>();
+  const partlyCalled = new Set<Exported>();
   const isPartlyChecked = (definition: Exported) =>
     definition.method !== undefined &&
     options.limitedInstances?.has(definition.method.instance.name) === true;
@@ -4559,43 +4935,69 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       instance.parameters.map((parameter) => [parameter.binding, { instance, parameter }] as const),
     ),
   );
-  const constructedDomains = new Map(
-    variables.flatMap((variable) => {
+  const getUnchosenReason = (domain: string | Infinite, taken: readonly string[]) => {
+    if (isInfinite(domain)) return getMessage(domain);
+    return /\{\[(?:callback|guard|constant|promised) \|-> /.test(domain) ||
+      [...domain.matchAll(/\[constructed \|-> \[(\S+) \|->/g)].some(
+        (match) =>
+          options.isModule === true || constructors.get(match[1])?.path[0] !== "globalThis",
+      )
+      ? `only the loaded module can build ${taken.join("; ")}`
+      : undefined;
+  };
+  const getConstructedLists = (instance: ClassInstance) => {
+    const parameters = variables.flatMap((variable) => {
       const constructed = instanceParameters.get(variable.declared.name);
       const declaration = variable.declared.declaration;
-      if (constructed === undefined || !isVariableDeclaration(declaration)) return [];
-      const variableNotes = assumed[RUNGS.indexOf(rung)];
-      variableNotes.clear();
-      const found = findDomain(getType(declaration), { node: declaration.type });
+      if (constructed?.instance !== instance || !isVariableDeclaration(declaration)) return [];
+      const type = getType(declaration);
+      assumed[RUNGS.indexOf(rung)].clear();
+      const sized = findRungDomain(type, { node: declaration.type });
+      const found = getListedText(type, sized);
+      const domain = isInfinite(found) ? found : writeBoundNames(found);
+      const taken = getAssumed(RUNGS.indexOf(rung)).map(writeBoundNames);
+      const unchosen = getUnchosenReason(domain, taken);
       return [
-        [
-          variable.declared.name,
-          {
-            ...constructed,
-            domain: isInfinite(found) ? found : writeBoundNames(found),
-            taken: [...variableNotes].map(writeBoundNames),
-          },
-        ] as const,
+        {
+          binding: variable.declared.name,
+          parameter: constructed.parameter,
+          domain,
+          taken,
+          unchosen,
+          size: unchosen !== undefined || isUnlisted(sized) ? 1 : sized.size,
+        },
       ];
+    });
+    const taken = [
+      ...new Set(
+        parameters.flatMap((constructed) =>
+          constructed.unchosen === undefined ? constructed.taken : [],
+        ),
+      ),
+    ];
+    return {
+      parameters,
+      taken,
+      count: parameters.reduce((product, constructed) => product * constructed.size, 1),
+      most: isInstantiated(taken) ? INSTANTIATED_LISTS : setBound,
+    };
+  };
+  const constructedLists = new Map(
+    instances.map((instance) => {
+      let lists = getConstructedLists(instance);
+      for (const candidate of RUNGS.slice(1)) {
+        if (!isInstantiated(lists.taken) || lists.count <= lists.most) break;
+        rung = candidate;
+        lists = getConstructedLists(instance);
+      }
+      rung = RUNGS[0];
+      return [instance, lists] as const;
     }),
   );
-  const unchosen = new Map(
-    [...constructedDomains.values()].flatMap((constructed) => {
-      const domain = constructed.domain;
-      if (isInfinite(domain)) return [[constructed, getMessage(domain)] as const];
-      return /\{\[(?:callback|guard|constant|promised) \|-> /.test(domain) ||
-        [...domain.matchAll(/\[constructed \|-> \[(\S+) \|->/g)].some(
-          (match) =>
-            options.isModule === true || constructors.get(match[1])?.path[0] !== "globalThis",
-        )
-        ? [
-            [
-              constructed,
-              `only the loaded module can build ${constructed.taken.join("; ")}`,
-            ] as const,
-          ]
-        : [];
-    }),
+  const constructedDomains = new Map(
+    [...constructedLists.values()].flatMap((lists) =>
+      lists.parameters.map((constructed) => [constructed.binding, constructed] as const),
+    ),
   );
   const unbuilt = new Map(
     instances.flatMap((instance) => {
@@ -4603,11 +5005,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       return reason === undefined ? [] : [[instance, reason] as const];
     }),
   );
-  for (const [constructed, reason] of unchosen) {
-    if (constructed.parameter.isRequired && !unbuilt.has(constructed.instance)) {
+  for (const [instance, lists] of constructedLists) {
+    if (unbuilt.has(instance)) continue;
+    const required = lists.parameters.find(
+      (constructed) => constructed.parameter.isRequired && constructed.unchosen !== undefined,
+    );
+    if (required !== undefined) {
       unbuilt.set(
-        constructed.instance,
-        `tla-ts can't choose every value of the parameter ${constructed.parameter.name} of new ${constructed.instance.name}: ${reason}`,
+        instance,
+        `tla-ts can't choose every value of the parameter ${required.parameter.name} of new ${instance.name}: ${required.unchosen}`,
+      );
+    } else if (lists.count > lists.most) {
+      const samples = hasSampleNote(lists.taken) ? ` with ${lists.taken.join("; ")}` : "";
+      unbuilt.set(
+        instance,
+        `the parameters of new ${instance.name} make ${lists.count.toLocaleString("en-US")} argument lists${samples}, more than the ${lists.most.toLocaleString("en-US")} it ${isInstantiated(lists.taken) ? "calls with values in place of a type" : "lists"}`,
       );
     }
   }
@@ -4620,26 +5032,20 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       unbuilt: new Map([...unbuilt].map((entry) => [entry[0].name, entry[1]])),
     };
   }
-  for (const instance of instances) {
+  for (const [instance, lists] of constructedLists) {
     if (unbuilt.has(instance)) continue;
-    const parameters = [...constructedDomains.values()].filter(
-      (constructed) => constructed.instance === instance,
-    );
-    const taken = parameters.flatMap((constructed) =>
-      unchosen.has(constructed) ? [] : constructed.taken,
-    );
-    if (hasSampleNote(taken))
-      notes.push(`tla-ts calls new ${instance.name} with ${taken.join("; ")}`);
-    for (const constructed of parameters) {
-      const reason = unchosen.get(constructed);
-      if (reason !== undefined) {
+    if (hasSampleNote(lists.taken))
+      notes.push(`tla-ts calls new ${instance.name} with ${lists.taken.join("; ")}`);
+    for (const constructed of lists.parameters) {
+      if (constructed.unchosen !== undefined) {
         notes.push(
-          `tla-ts calls new ${instance.name} without ${constructed.parameter.name}: ${reason}`,
+          `tla-ts calls new ${instance.name} without ${constructed.parameter.name}: ${constructed.unchosen}`,
         );
       }
     }
   }
-  const callable = exported.filter((definition, exportIndex) => {
+  const untypedCalls = new Map<Exported, UntypedCall>();
+  const attempted = exported.filter((definition, exportIndex) => {
     boundIndexes.length = 0;
     if (exits.includes(definition)) return false;
     const isStep = isStepExport(definition);
@@ -4685,6 +5091,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         parameters: facts.parameters.slice(0, kept),
         domains: facts.domains.slice(0, kept),
         assumed: facts.assumed,
+        isPartial: facts.isPartial,
         guarded: facts.guarded,
       };
     }
@@ -4704,7 +5111,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const signatureText =
       definition.signature === undefined ? "" : ` by ${definition.signature.note}`;
     const taking = hasSampleNote(taken)
-      ? `${signatureText === "" ? "" : ","} with ${taken.join("; ")}`
+      ? `${signatureText === "" ? "" : ","} ${facts.isPartial ? "only " : ""}with ${taken.join("; ")}`
       : "";
     const props = getParameters(definition).at(0);
     const untyped =
@@ -4713,16 +5120,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         : findUnlisted(facts)?.parameter;
     const untypedKind =
       untyped === undefined ? undefined : getUnlistedKind(untyped.type, untyped.node.type);
-    const sites =
-      untypedKind !== UNTYPED_KIND && untypedKind !== ANY_KIND
-        ? []
-        : findCallSites(definition.node, calleeNames.get(definition) ?? new Set());
-    if (untyped !== undefined && sites.length > 0) {
-      callSites.set(definition.name, sites);
-      notes.push(
-        `tla-ts calls ${shownName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${untypedKind}: ${sites.map((site) => site.origin).join(", ")}`,
-      );
-      return true;
+    if (untyped !== undefined && (untypedKind === UNTYPED_KIND || untypedKind === ANY_KIND)) {
+      untypedCalls.set(definition, {
+        node: definition.node,
+        names: calleeNames.get(definition) ?? new Set(),
+        noteIndex: notes.length,
+        note: `tla-ts calls ${shownName}${signatureText} only on the program's own literal calls, as its parameter ${untyped.name} is ${untypedKind}`,
+      });
     }
     if (reason !== undefined)
       notes.push(
@@ -4738,6 +5142,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     else if (signatureText !== "" || taking !== "")
       notes.push(`tla-ts calls ${shownName}${signatureText}${taking}`);
+    if (reason === undefined && facts.isPartial) partlyCalled.add(definition);
     if (reason === undefined && leftOut.length > 0) {
       keptCounts.set(definition, kept);
       notes.push(...leftOut);
@@ -4746,11 +5151,31 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       notes.push(...getPropsNotes(shownName, propsPlan));
     }
     if (reason === undefined && isStep && !isPartlyChecked(definition)) steps.push(definition);
-    return reason === undefined;
+    return reason === undefined || untypedCalls.has(definition);
   });
   if (hasUnresolvedType && options.isLoadingTypes !== true) {
     return { kind: "unresolved" as const };
   }
+  const untyped = [...untypedCalls];
+  const untypedSites = findCallSites({
+    checked: program,
+    source,
+    path: program.sourceFile.fileName,
+    targets: untyped.map((entry) => entry[1]),
+    names: new Set(exported.flatMap(getCalleeNames)),
+    library: options.library,
+    system,
+  });
+  for (let index = 0; index < untyped.length; index++) {
+    const [definition, call] = untyped[index];
+    const sites = untypedSites[index];
+    if (sites.length === 0) continue;
+    callSites.set(definition.name, sites);
+    notes[call.noteIndex] = `${call.note}: ${sites.map((site) => site.origin).join(", ")}`;
+  }
+  const callable = attempted.filter(
+    (definition) => !untypedCalls.has(definition) || callSites.has(definition.name),
+  );
   const called = callable.filter((definition) => !isPartlyChecked(definition));
   if (!hasState && called.some((definition) => components.has(definition))) {
     steps.push(
@@ -4778,7 +5203,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   }
   if (options.limitedInstances !== undefined) {
     notes.push(
-      `To choose the states that tla-ts checks instead, add a method with the tag @constraint to ${[...options.limitedInstances.keys()].join(" or ")} that returns true in them and false in the others`,
+      `To choose the states that tla-ts checks instead, write TLA.constraint((instance: ${[...options.limitedInstances.keys()].join(" | ")}) => …) that returns true in them and false in the others`,
     );
   }
   for (const [type, trees] of domainRows) {
@@ -4836,15 +5261,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   for (const variable of variables) {
     const declaration = variable.declared.declaration;
     const constructed = constructedDomains.get(variable.declared.name);
-    if (constructed !== undefined) {
-      if (!unbuilt.has(constructed.instance) && !unchosen.has(constructed)) {
+    const instance = instanceParameters.get(variable.declared.name)?.instance;
+    if (constructed !== undefined && instance !== undefined) {
+      if (!unbuilt.has(instance) && constructed.unchosen === undefined) {
         init.push(`${variable.name} \\in ${constructed.domain}`);
       }
     } else if (isVariableDeclaration(declaration) && declaration.initializer === undefined) {
-      const variableNotes = assumed[RUNGS.indexOf(rung)];
-      variableNotes.clear();
+      assumed[RUNGS.indexOf(rung)].clear();
       const domain = findDomain(getType(declaration), { node: declaration.type });
-      const taken = [...variableNotes].map(writeBoundNames);
+      const taken = getAssumed(RUNGS.indexOf(rung)).map(writeBoundNames);
       if (isInfinite(domain)) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${getMessage(domain)}`,
@@ -5046,17 +5471,48 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       })
       .filter((name) => unchangedNames.has(name)),
   );
+  const monitored = sourceFile.statements.flatMap((statement) => {
+    const call =
+      ts.isExpressionStatement(statement) && ts.isBinaryExpression(statement.expression)
+        ? statement.expression.right
+        : undefined;
+    return call !== undefined &&
+      isCallExpression(call) &&
+      call.expression.getText() === MONITOR_NAME &&
+      ts.isStringLiteral(call.arguments[0])
+      ? [call.arguments[0].text]
+      : [];
+  });
+  for (const statement of sourceFile.statements) {
+    const call = ts.isExpressionStatement(statement) ? statement.expression : undefined;
+    if (
+      call !== undefined &&
+      isCallExpression(call) &&
+      call.expression.getText() === NOTE_NAME &&
+      ts.isStringLiteral(call.arguments[0])
+    ) {
+      notes.push(call.arguments[0].text);
+    }
+  }
+  if (monitored.length > 0) {
+    notes.push(
+      `tla-ts checks these contracts of methods on every call that the model makes: ${monitored.join(", ")}`,
+    );
+  }
   const refinements: ModelRefinement[] = [];
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
     const hasPreviousState = PREVIOUS_STATE_TAGS.has(tag);
-    const isQuantified = TEMPORAL_TAGS.has(tag) || tag === "leadsTo";
+    const isQuantified = TEMPORAL_TAGS.has(tag) || INVARIANT_TAGS.has(tag) || tag === "leadsTo";
     if (!hasPreviousState && !isQuantified && node.parameters.length > 0) {
-      throw new TlaTypeScriptError(`@${tag} functions can't take parameters`, node.parameters[0]);
+      throw new TlaTypeScriptError(
+        `The function that TLA.${tag} takes can't have parameters`,
+        node.parameters[0],
+      );
     }
     if (tag === "always" && node.parameters.length === 0) {
       throw new TlaTypeScriptError(
-        "Remove @always: tla-ts checks an exported function without parameters in every state",
+        "Give TLA.always a function that takes the state before the step, or use TLA.invariant",
         node,
       );
     }
@@ -5076,6 +5532,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         )
       : [];
     const define = (body: string) => predicates.push(`${definition.name} == ${body}`);
+    if (INVARIANT_TAGS.has(tag)) {
+      define(quantify("\\A", bounds, "TRUE"));
+      list("INVARIANTS", definition.name);
+    }
+    if (tag === "init" || tag === "assume") {
+      define("TRUE");
+      list("INVARIANTS", definition.name);
+    }
     const operator = TEMPORAL_TAGS.get(tag);
     if (operator !== undefined) {
       define(quantify("\\A", bounds, operator("TRUE")));
@@ -5084,7 +5548,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (tag === "leadsTo") {
       const target = (definition.tags.get("leadsTo") ?? "").split(/\s/)[0];
       if (!helpers.some((declared) => declared.name === target)) {
-        throw new TlaTypeScriptError(`@leadsTo names an unknown function: ${target}`, node);
+        throw new TlaTypeScriptError(`TLA.leadsTo names an unknown function: ${target}`, node);
       }
       define(quantify("\\A", bounds, "TRUE ~> TRUE"));
       list("PROPERTIES", definition.name);
@@ -5095,7 +5559,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     if (tag === "view") {
       if ((sections.get("VIEW")?.length ?? 0) > 0) {
-        throw new TlaTypeScriptError("A model can have only one @view function", node);
+        throw new TlaTypeScriptError("A model can have only one TLA.view", node);
       }
       define("TRUE");
       list("VIEW", definition.name);
@@ -5105,7 +5569,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const parts = comment === "" ? [] : comment.split(/\s+/);
       const target = parts[0];
       if (target === undefined || target === "") {
-        throw new TlaTypeScriptError("@refines must name an abstract .tla or .tla.ts file", node);
+        throw new TlaTypeScriptError(
+          "TLA.refines must name an abstract .tla or .tla.ts file",
+          node,
+        );
       }
       refinements.push({ name: definition.name, target, spec: parts[1] });
       define("[][TRUE]_vars");
@@ -5241,16 +5708,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   }
   const isGuarded = next.some((step) => step.includes(GUARDED));
   const stateNames = variables.map((variable) => variable.name);
-  const returned = (options.isTypeChecked === true ? [] : called)
-    .filter((definition) => !components.has(definition) && !hooks.has(definition))
-    .flatMap(getReturnTerm);
-  const returnedNames = new Set(returned.map((entry) => entry[0]));
+  const returning = called.filter(
+    (definition) => !components.has(definition) && !hooks.has(definition),
+  );
+  const returned = returning.flatMap((definition) =>
+    getReturnTerm(definition, callSites.has(definition.name) ? openRules : chosenRules),
+  );
+  const openNames = new Set(
+    returning.flatMap((definition) =>
+      getReturnTerm(definition, openRules).map((entry) => entry[0]),
+    ),
+  );
   const comparedNames = new Set(sections.get("ASSUME"));
   const uncompared = called.filter((definition) => {
     const type = getReturnType(definition);
     if (
       type === undefined ||
-      !returnedNames.has(definition.name) ||
+      !openNames.has(definition.name) ||
       getTag(definition) !== undefined ||
       predicates.includes(`${definition.name} == TRUE`)
     ) {
@@ -5314,6 +5788,35 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       `tla-ts calls ${getShownName(factory.definition)}, but not ${factory.uncalled.join(" or ")}`,
     );
   }
+  notes.push(
+    ...getSkippedMemberNotes(
+      checker,
+      mapExports(sourceFile, [], [sourceFile], (binding, path) => {
+        const module = checker.getSymbolAtLocation(binding.file);
+        const symbol = module && checker.tryGetMemberInModuleExports(binding.name, module);
+        return symbol === undefined ? [] : [{ name: path, symbol }];
+      }),
+      {
+        sourceFile,
+        functions: new Set<ts.Node>(
+          [...boundExported, ...reexported, ...unplainExported].map(
+            (definition) => definition.node,
+          ),
+        ),
+        methods: new Set<ts.Node>(instanceMethods.map((method) => method.node)),
+      },
+    ),
+    ...called.flatMap((definition) => {
+      const unfired = components.has(definition)
+        ? getUnfiredHandlers(checker, definition.node)
+        : [];
+      return unfired.length === 0
+        ? []
+        : [
+            `${SKIPPED_EXPORT}${EITHER_FORMAT.format(unfired)} handler that ${getShownName(definition)} renders: it fires only clicks, submits and changes`,
+          ];
+    }),
+  );
   const typeTermNames = typeTermBodies.map(() => names.getFresh("TypeTerm"));
   const getNamedTypeTerm = (text: string) =>
     replaceTypeTermReferences(text, (index) => typeTermNames[index]);
@@ -5366,8 +5869,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     isScript: called.length === 0,
     exportCounts: hasExports(sourceFile, commonJs)
       ? {
-          called: called.length,
+          called: called.filter((definition) => !partlyCalled.has(definition)).length,
           functions: exported.length + unplainExported.length,
+          partlyCalled: called.filter((definition) => partlyCalled.has(definition)).length,
           calledOnLiterals: called.filter((definition) => callSites.has(definition.name)).length,
           partlyChecked: callable.length - called.length,
         }
@@ -5750,7 +6254,7 @@ const getSymmetricTypes = (
     if (!isUnionTypeNode(statement.type)) {
       if (isExplicit) {
         throw new TlaTypeScriptError(
-          "@symmetric requires a union of distinct string literals",
+          "TLA.symmetric takes a union of distinct string literals",
           statement,
         );
       }
@@ -5767,7 +6271,7 @@ const getSymmetricTypes = (
     if (new Set(values).size !== statement.type.types.length || values.length < 2) {
       if (isExplicit) {
         throw new TlaTypeScriptError(
-          "@symmetric requires a union of at least two distinct identifier string literals",
+          "TLA.symmetric takes a union of at least two distinct identifier string literals",
           statement,
         );
       }

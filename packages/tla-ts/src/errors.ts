@@ -180,6 +180,21 @@ export class TlaOutOfMemoryError extends TlaError {
   }
 }
 
+export class TlaArrayLimitError extends TlaOutOfMemoryError {
+  readonly length: number;
+  readonly most: number;
+
+  constructor(
+    length: number,
+    most: number,
+    message?: "Java heap space" | "Requested array size exceeds VM limit",
+  ) {
+    super(message);
+    this.length = length;
+    this.most = most;
+  }
+}
+
 export const isVirtualMachineError = (error: unknown) =>
   isStackOverflow(error) || error instanceof TlaOutOfMemoryError;
 
@@ -247,7 +262,9 @@ export class TlaEndlessLoopError extends TlaError {
 
 export class TlaSequenceLimitError extends TlaError {
   constructor(length: number, most: number) {
-    super(`tla-ts can't hold a sequence of ${length} elements, which holds at most ${most}`);
+    super(
+      `tla-ts can't hold a sequence of ${length === Infinity ? "more than 1e308" : length} elements, which holds at most ${most}`,
+    );
     this.name = "TlaSequenceLimitError";
   }
 }
@@ -294,6 +311,29 @@ export class TlaHeadedError extends TlaEvaluationError {
     this.inner = inner;
   }
 }
+
+export class TlaJavaLimitError extends TlaEvaluationError {
+  readonly limit: TlaArrayLimitError;
+
+  constructor(message: string, limit: TlaArrayLimitError) {
+    super(message);
+    this.limit = limit;
+  }
+}
+
+export const findArrayLimit = (error: unknown): TlaArrayLimitError | undefined => {
+  if (error instanceof TlaArrayLimitError) return error;
+  if (error instanceof TlaJavaLimitError) return error.limit;
+  return error instanceof TlaHeadedError ? findArrayLimit(error.inner) : undefined;
+};
+
+export const toProgramError = <Caught>(
+  error: Caught,
+  runtimeModules: ReadonlySet<string>,
+): Caught | TlaSequenceLimitError => {
+  const limit = runtimeModules.size === 0 ? undefined : findArrayLimit(error);
+  return limit === undefined ? error : new TlaSequenceLimitError(limit.length, limit.most);
+};
 
 export class TlaBoundValueError extends TlaEvaluationError {}
 
@@ -597,6 +637,16 @@ export class TlaTakenNameError extends TlaTypeScriptError {
     super(`tla-ts can't name ${taken} in TLA+, which ${reason}`);
     this.name = "TlaTypeScriptError";
     this.taken = taken;
+  }
+}
+
+export class TlaUnsettledCheckError extends TlaTypeScriptError {
+  constructor(name: string, node: ts.Node) {
+    super(
+      `tla-ts can't tell whether ${name} is an invariant: it may return false, and its return type may be a boolean but needn't be. Give it the return type boolean to prove that it holds, or another type to leave it out of the proof`,
+      node,
+    );
+    this.name = "TlaTypeScriptError";
   }
 }
 

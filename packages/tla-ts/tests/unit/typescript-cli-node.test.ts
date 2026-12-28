@@ -1175,6 +1175,7 @@ registerHooks({
     const loaded = nextLoad(url, context);
     if (String(loaded.source).includes("const SHA2_HIGH")) writeSync(2, "crypto");
     if (String(loaded.source).includes("altered version of zlib")) writeSync(2, "zlib");
+    if (String(loaded.source).includes("altered version of brotli")) writeSync(2, "brotli");
     return loaded;
   },
 });`;
@@ -1192,6 +1193,14 @@ registerHooks({
             'require("zlib").inflateSync(require("zlib").deflateSync("900150983cd24fb0d6963f7d28e17f72")).toString()',
           ),
         ).toEqual([0, "zlib"]);
+      });
+
+      it("loads zlib and its Brotli decoder to decompress Brotli", () => {
+        expect(
+          run(
+            'require("zlib").brotliDecompressSync(Buffer.from("Gx8A+EWPeb6DzL63pGSBKBpYAXagjjeeezGliqX9jUsH", "base64")).toString()',
+          ),
+        ).toEqual([0, "zlibbrotli"]);
       });
 
       it("loads crypto to hash", () => {
@@ -1278,17 +1287,43 @@ registerHooks({
     });
 
     it.each([
+      ["<= count", 0],
+      ["< 3", 12],
+    ])("checks a package that Rollup built with http (%s)", (bound, status) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "lib.cjs"),
+        `const load = (module) => (module && typeof module === "object" && "default" in module ? module.default : module);
+const http = load(require("http"));
+exports.show = String;
+exports.send = (url) => http.request(url);
+`,
+      );
+      writeFileSync(
+        join(directory, "a.ts"),
+        `import { show } from "./lib.cjs";
+let count = 0;
+let text = "";
+export const add = (): void => { if (count < 3) count += 1; };
+export const print = (): void => { text = show(count); };
+export const isRight = (): boolean => Number(text) ${bound};
+`,
+      );
+      expect(runCli(directory, ["a.ts"]).status).toBe(status);
+    });
+
+    it.each([
       [
         'import { getHeapStatistics } from "node:v8";\ngetHeapStatistics();\n',
         "tla-ts can't run Node's v8.getHeapStatistics, which reads or changes the host",
       ],
       [
-        'import { fileURLToPath } from "node:url";\nfileURLToPath("file:///a");\n',
-        "tla-ts can't run Node's url.fileURLToPath, which it doesn't model yet",
+        'import { fileURLToPathBuffer } from "node:url";\nfileURLToPathBuffer("file:///a");\n',
+        "tla-ts can't run Node's url.fileURLToPathBuffer, which it doesn't model yet",
       ],
       [
-        'import { brotliCompressSync } from "node:zlib";\nbrotliCompressSync("a");\n',
-        "tla-ts can't run Node's zlib.BrotliCompress, which it doesn't model yet",
+        'import { zstdCompressSync } from "node:zlib";\nzstdCompressSync("a");\n',
+        "tla-ts can't run Node's zlib.ZstdCompress, which it doesn't model yet",
       ],
     ])("stops where a program runs %s", (source, stop) => {
       const directory = copyFixtures("passing");
@@ -1623,6 +1658,43 @@ registerHooks({
       expect(result.stdout).toContain(
         "tla-ts takes the run where the host's clock gives -(performance.now() read 2 - performance.now() read 1) < -0.05",
       );
+    });
+  });
+
+  describe("finishes zlib's work in an order that Node's thread pool allows", () => {
+    const runGzip = (threads: string) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "gzip.cjs"),
+        `const { gzip } = require("node:zlib");
+const order = [];
+const add = (letter) => {
+  order.push(letter);
+  if (order.join("") === "ba") throw new Error("the second call finished first");
+};
+gzip("a", () => add("a"));
+gzip("b", () => add("b"));
+`,
+      );
+      return spawnSync(process.execPath, [DIST_CLI, "gzip.cjs"], {
+        cwd: directory,
+        encoding: "utf8",
+        env: { ...process.env, UV_THREADPOOL_SIZE: threads },
+      });
+    };
+
+    it("starts two calls at once on two threads", () => {
+      const result = runGzip("2");
+      expect([result.status, result.stdout]).toEqual([
+        1,
+        expect.stringContaining(
+          "tla-ts takes the run where gzip call 2 finishes, then gzip call 1 finishes",
+        ),
+      ]);
+    });
+
+    it("starts one call after the other on one thread", () => {
+      expect(getExit(runGzip("1"))).toEqual([0, ""]);
     });
   });
 
@@ -2304,7 +2376,7 @@ describe("the CLI where V8 has no Uint8Array base64 methods, as on Node 24", () 
   const directory = copyFixtures("passing");
   writeFileSync(join(directory, "counter.ts"), COUNTER);
   const units = join(directory, "units");
-  mkdirSync(units);
+  mkdirSync(units, { mode: 0o700 });
   const withoutBase64 = runCounter(directory, units, ["--no-js-base-64"]);
 
   it("finds the violated invariant that it finds with them", () => {

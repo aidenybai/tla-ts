@@ -3,6 +3,7 @@ import { createJavaRandom, type JavaRandom } from "./tlc/random";
 import { createFunction, createRecord, type Value } from "./values";
 import type { EvalControl, State } from "./evaluate";
 import type { FileSystem } from "./json";
+import type { LiteralCalls } from "./literals";
 import type { LiveSource } from "./liveness-checker";
 import type { SpecAction } from "./spec-description";
 import type { TlcVersion } from "./tlc/version";
@@ -23,6 +24,13 @@ interface KeptStateObject {
   searchState: Value[];
   current: StateObject | undefined;
 }
+
+export const MODULE_LOAD = "";
+
+export type LeftTask = "timer" | "immediate" | "message" | "work" | "waiters";
+
+/** Receives the binding that a call names, or MODULE_LOAD for the code of the module, the first task that it left, and whether it ran in a state of the search. */
+export type TaskListener = (binding: string, task: LeftTask, isInSearch: boolean) => void;
 
 export interface CheckerRuntime {
   getLevel: (state: (Value | undefined)[]) => number;
@@ -64,6 +72,8 @@ export interface CheckerRuntime {
   seed: bigint;
   workers: number;
   maxHeapObjects: number | undefined;
+  shouldLearnStop: ((message: string) => boolean) | undefined;
+  isStopLearned: (message: string) => boolean;
   isSeen: (state: Value[]) => boolean;
   markExplored: ((state: Value[]) => void) | undefined;
   getSuccessorAction: (state: Value[], next: Value[]) => SpecAction | undefined;
@@ -83,7 +93,22 @@ export interface CheckerRuntime {
   checkDeadlock: boolean;
   startedAt: number;
   evalControl: EvalControl;
+  leftTask: LeftTask | undefined;
+  onTaskLeft: TaskListener | undefined;
+  metLaws: Set<string>;
+  onLawMet: ((name: string) => void) | undefined;
+  literalCalls: LiteralCalls | undefined;
 }
+
+export const reportLeftTask = (
+  runtime: CheckerRuntime,
+  binding: string,
+  state: (Value | undefined)[] | undefined,
+) => {
+  if (runtime.leftTask === undefined) return;
+  runtime.onTaskLeft?.(binding, runtime.leftTask, state !== undefined && !isBeforeChecker(state));
+  runtime.leftTask = undefined;
+};
 
 export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerRuntime => {
   const startupRandom = createJavaRandom(seed);
@@ -224,6 +249,8 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     seed,
     workers: 1,
     maxHeapObjects: undefined,
+    shouldLearnStop: undefined,
+    isStopLearned: (message) => !isStartup && runtime.shouldLearnStop?.(message) === true,
     generatedStates: 0,
     distinctStates: 0,
     initialStates: 0,
@@ -239,6 +266,11 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     checkDeadlock: shouldCheckDeadlock,
     startedAt: Date.now(),
     evalControl: "Clear",
+    leftTask: undefined,
+    onTaskLeft: undefined,
+    metLaws: new Set(),
+    onLawMet: undefined,
+    literalCalls: undefined,
   };
   return runtime;
 };

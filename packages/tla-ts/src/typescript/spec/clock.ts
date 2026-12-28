@@ -19,9 +19,15 @@ export const CLOCK_FORK_STOP =
 export const SCHEDULER_FORK_STOP =
   "tla-ts can't tell which way a comparison of times the host's clock gives goes in React's scheduler outside a step or a load, which alone take each way. React schedules work after an effect or a removed element, for example";
 
-const MOST_CLOCK_FORKS = 16;
+export const MOST_CLOCK_FORKS = 16;
 
 const CLOCK_FORKS_STOP = `tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than ${MOST_CLOCK_FORKS} times`;
+
+const CLOCK_OUTCOMES = String.raw`  {o \in ClockOrders :
+     CASE o = "lt" -> ClockAdmits(t, u, v, ClockBound(BigIntNeg(c), FALSE))
+       [] o = "gt" -> ClockAdmits(t, v, u, ClockBound(c, FALSE))
+       [] OTHER -> ClockFit(t, u, v, ClockBound(c, TRUE)).c = c
+                   /\ ClockAdmits(t, u, v, ClockBound(BigIntAdd(BigIntNeg(c), m), TRUE)) /\ ClockAdmits(t, v, u, ClockBound(BigIntAdd(c, m), TRUE))}`;
 
 const DEFINITIONS = String.raw`ClockStop == ${CLOCK_STOP}
 ClockForkStop(inScheduler) == Assert(FALSE, IF inScheduler THEN "${SCHEDULER_FORK_STOP}" ELSE "${CLOCK_FORK_STOP}")
@@ -155,11 +161,7 @@ ClockNumberOf(v) ==
     [] OTHER -> PrimitiveToNumber(v)
 ClockIsNaN(v) == ~IsClock(v) /\ "host" \notin DOMAIN v /\ v.type # "bigint" /\ NumIsNaN(PrimitiveToNumber(v).value)
 ClockOutcomes(t, u, v, c, m) ==
-  {o \in ClockOrders :
-     CASE o = "lt" -> ClockAdmits(t, u, v, ClockBound(BigIntNeg(c), FALSE))
-       [] o = "gt" -> ClockAdmits(t, v, u, ClockBound(c, FALSE))
-       [] OTHER -> ClockFit(t, u, v, ClockBound(c, TRUE)).c = c
-                   /\ ClockAdmits(t, u, v, ClockBound(BigIntAdd(BigIntNeg(c), m), TRUE)) /\ ClockAdmits(t, v, u, ClockBound(BigIntAdd(c, m), TRUE))}
+${CLOCK_OUTCOMES}
 ClockApply(t, u, v, c, run, m) ==
   CASE run = {"lt"} -> ClockConstrain(t, u, v, ClockBound(BigIntNeg(c), FALSE))
     [] run = {"gt"} -> ClockConstrain(t, v, u, ClockBound(c, FALSE))
@@ -340,20 +342,34 @@ ClockTrace(s) ==
   IF s.time.taken = <<>> THEN TRUE
   ELSE PrintT("tla-ts takes the run where the host's clock gives "
               \o ClockJoin([i \in DOMAIN s.time.taken |-> (IF i = 1 THEN "" ELSE ", ") \o ClockFactText(s.time, s.time.taken[i].fact)]))
-ClockShownText(t, v) ==
-  LET f == [p |-> v.p, n |-> v.n, c |-> v.c]
-      isAlone == Len(t.nodes) = 1 /\ t.nodes[1].kind = "read" /\ v.n = 0 /\ v.c = BigIntZero
+ClockIsRead(t, x) == x # 0 /\ t.nodes[x].kind = "read"
+ClockIsOwnBound(t, x, y) ==
+  LET between == {w \in DOMAIN t.nodes : ClockIsRead(t, w) /\ ((x < w /\ w < y) \/ (y < w /\ w < x))}
+  IN \A w \in {0} \cup between : ClockTighter(t.bounds[x][y], ClockSum(t.bounds[x][w], t.bounds[w][y]))
+ClockIsRepeated(t, p) ==
+  /\ t.nodes[p].clock = "perf"
+  /\ \E x \in 1..(p - 1) : /\ ClockIsRead(t, x) /\ t.bounds[x][p] # ClockZero /\ ClockIsOwnBound(t, x, p)
+                          /\ t.bounds[0][p] = ClockSum(t.bounds[0][x], t.bounds[x][p])
+                          /\ (t.bounds[0][x] = ClockZero \/ ClockIsRepeated(t, x))
+ClockLimitsText(t, v, q) ==
+  LET f == [p |-> v.p, n |-> IF q = 0 THEN v.n ELSE q, c |-> v.c]
       low == ClockLow(t, f)
       high == ClockHigh(t, f)
       isNear(b) == ~ClockIsInf(b) /\ BNCompare(b.c.mag, BNPow2(53)) < 0
-      hasLow == isNear(low) /\ ~(v.clock = "perf" /\ low = ClockZero)
-      above == IF low.ns THEN ClockIntText(BigIntNeg(low.c)) \o " or more" ELSE "above " \o ClockIntText(BigIntNeg(low.c))
-      below == IF high.ns THEN ClockIntText(high.c) \o " or less" ELSE "below " \o ClockIntText(high.c)
-      limits == IF hasLow /\ isNear(high) THEN above \o " and " \o below ELSE IF hasLow THEN above ELSE IF isNear(high) THEN below ELSE ""
-      isFirstIncluded == IF hasLow THEN low.ns ELSE isNear(high) /\ high.ns
-  IN (IF ~isAlone THEN ClockTermText(t, v.p, v.n, v.c)
-      ELSE IF v.clock = "perf" THEN "a time from performance.now()" ELSE "a time from Date.now()")
-     \o (IF limits = "" THEN "" ELSE IF ~isAlone THEN ", " ELSE IF isFirstIncluded THEN " of " ELSE " ") \o limits`;
+      hasLow == /\ isNear(low) /\ ~(v.clock = "perf" /\ t.bounds[f.n][f.p] = ClockZero)
+                /\ IF q = 0 THEN ~(v.n = 0 /\ ClockIsRead(t, v.p) /\ ClockIsRepeated(t, v.p)) ELSE ClockIsOwnBound(t, q, v.p)
+      hasHigh == isNear(high) /\ (q = 0 \/ ClockIsOwnBound(t, v.p, q))
+      isNext(b) == q # 0 /\ v.clock = "date" /\ b.c = BigIntNeg(ClockUnit)
+      at(c) == IF q = 0 THEN ClockIntText(c) ELSE ClockTermText(t, q, 0, c)
+      above == IF isNext(low) THEN "above " \o at(BigIntZero)
+               ELSE IF low.ns THEN at(BigIntNeg(low.c)) \o " or more" ELSE "above " \o at(BigIntNeg(low.c))
+      below == IF isNext(high) THEN "below " \o at(BigIntZero)
+               ELSE IF high.ns THEN at(high.c) \o " or less" ELSE "below " \o at(high.c)
+  IN IF hasHigh /\ ClockSum(low, high) = ClockZero THEN ", equal to " \o at(high.c)
+     ELSE (IF hasLow THEN ", " \o above ELSE "") \o (IF hasHigh THEN (IF hasLow THEN " and " ELSE ", ") \o below ELSE "")
+ClockShownText(t, v) ==
+  ClockTermText(t, v.p, v.n, v.c) \o ClockLimitsText(t, v, 0)
+  \o ClockJoin([q \in 1..(v.p - 1) |-> IF v.n = 0 /\ ClockIsRead(t, v.p) /\ ClockIsRead(t, q) THEN ClockLimitsText(t, v, q) ELSE ""])`;
 
 export const CLOCK_CANONICAL = String.raw`IsLoadFound(ends, end) == \E i \in DOMAIN ends : ends[i] = end
 ClockRealm(s) == [objects |-> s.objs.size, environments |-> s.envs.size, clocks |-> TRUE]
@@ -561,6 +577,26 @@ ClockArrayBuiltin(s, f, m, this, args, nt) ==
   ELSE LET o == ToObject(s, this) IN IF IsAbrupt(o) THEN o
   ELSE LET len == LengthOfArrayLike(o.s, Val(o)) IN IF IsAbrupt(len) THEN len
   ELSE ClockArrayMethod(len.s, Val(o), Val(len).value, m, args)`
+  .split(/\n(?=[A-Z])/)
+  .map(getGeneratedDefinition);
+
+const UNTAKEN_FRACTION = /\.\d{6,8}5(?!\d)/g;
+
+export const hasUntakenTime = (text: string) =>
+  text
+    .match(UNTAKEN_FRACTION)
+    ?.some((innerFraction) => Number.isInteger(Number(innerFraction) * 512)) === true;
+
+export const NANOSECOND_CONFIG = "CONSTANT ClockOutcomes <- NanosecondOutcomes";
+
+export const NANOSECOND_DEFINITIONS = String.raw`NanosecondIsUntaken(t, u, v, c) ==
+  /\ (u = 0 /\ ClockIsRead(t, v)) \/ (v = 0 /\ ClockIsRead(t, u))
+  /\ BigIntShift(BigIntShift(c, -3), 3) # c
+  /\ BNCompare(c.mag, BNPow2(40)) < 0
+NanosecondOutcomes(t, u, v, c, m) ==
+  LET outcomes ==
+${CLOCK_OUTCOMES}
+  IN IF m = BigIntZero /\ outcomes # {"eq"} /\ NanosecondIsUntaken(t, u, v, c) THEN outcomes \ {"eq"} ELSE outcomes`
   .split(/\n(?=[A-Z])/)
   .map(getGeneratedDefinition);
 

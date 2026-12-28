@@ -1,0 +1,580 @@
+import { execFile } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { build } from "vite-plus";
+import { afterAll, describe, expect, it } from "vite-plus/test";
+import { TLA } from "../../src";
+import { DIST_CLI } from "./cli-harness";
+
+type Edit = readonly [text: string, replacement: string];
+
+const FIXTURES = join(import.meta.dirname, "../fixtures/typescript/language");
+const directory = mkdtempSync(join(tmpdir(), "tla-ts-language-"));
+let runCount = 0;
+
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+const run = (folder: string, args: readonly string[]) =>
+  new Promise<{ status: number | string | null | undefined; output: string }>((resolve) => {
+    execFile(process.execPath, [DIST_CLI, ...args], { cwd: folder }, (error, stdout, stderr) =>
+      resolve({ status: error === null ? 0 : error.code, output: `${stdout}${stderr}` }),
+    );
+  });
+
+const writeProgram = (name: string, edits: readonly Edit[]) => {
+  runCount += 1;
+  const folder = join(directory, `run-${runCount}`);
+  cpSync(join(FIXTURES, `${name}.ts`), join(folder, `${name}.ts`));
+  const path = join(folder, `${name}.ts`);
+  const source = edits.reduce(
+    (text, edit) => {
+      expect(text).toContain(edit[0]);
+      return text.replace(edit[0], edit[1]);
+    },
+    readFileSync(path, "utf8"),
+  );
+  writeFileSync(path, source);
+  return folder;
+};
+
+const writeFiles = (files: Readonly<Record<string, string>>) => {
+  runCount += 1;
+  const folder = join(directory, `run-${runCount}`);
+  mkdirSync(folder);
+  for (const [name, source] of Object.entries(files)) {
+    writeFileSync(join(folder, name), `import { TLA } from "tla";\n${source}`);
+  }
+  return folder;
+};
+
+const runBoth = async (files: Readonly<Record<string, string>>) => {
+  const folder = writeFiles(files);
+  const [checked, proved] = await Promise.all([
+    run(folder, ["-workers", "1", "main.ts"]),
+    run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]),
+  ]);
+  return { checked, proved };
+};
+
+const check = (name: string, edits: readonly Edit[] = []) =>
+  run(writeProgram(name, edits), ["-workers", "1", `${name}.ts`]);
+
+const prove = (name: string, edits: readonly Edit[] = []) => {
+  const folder = writeProgram(name, edits);
+  return run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), `${name}.ts`]);
+};
+
+const PROGRAMS = [
+  ["laws", 3],
+  ["bank", 46],
+  ["countdown", 31],
+  ["counter", 2],
+  ["runner", 16],
+  ["fiber", 5],
+] as const;
+
+const BUGS: readonly (readonly [bug: string, name: string, edits: readonly Edit[]])[] = [
+  [
+    "a cache that keeps the wrong value",
+    "laws",
+    [
+      ["cache.set(value, value * 2)", "cache.set(value, value)"],
+      ["return value * 2;", "return value;"],
+    ],
+  ],
+  [
+    "a law that only some numbers follow",
+    "laws",
+    [["left + right === right + left", "left - right === right - left"]],
+  ],
+  [
+    "a function that changes the state before it throws",
+    "bank",
+    [
+      [
+        '  if (amount > balance) throw new Error("The balance is too low");\n  balance -= amount;',
+        '  balance -= amount;\n  if (balance < 0) throw new Error("The balance is too low");',
+      ],
+    ],
+  ],
+  ["a program that starts in another state", "bank", [["let balance = 2;", "let balance = 3;"]]],
+  ["a step that breaks an invariant", "bank", [["balance >= 0", "balance > 0"]]],
+  [
+    "a contract that leaves out a write",
+    "bank",
+    [["TLA.modifies(() => [balance])", "TLA.modifies(() => [])"]],
+  ],
+  ["a loop that breaks its invariant", "counter", [["this.total += 1;", "this.total += 2;"]]],
+  [
+    "a method that gives another value than its contract",
+    "counter",
+    [["return this.total;", "return this.total + 1;"]],
+  ],
+  [
+    "a method that passes a callback the wrong value",
+    "runner",
+    [["run(run(value))", "run(run(value) + 1)"]],
+  ],
+  [
+    "a callback that throws what the contract rules out in the caller",
+    "runner",
+    [["calls.length === (calls[0].exit.ok ? 2 : 1)", "calls.length === 2"]],
+  ],
+  [
+    "a fiber that forgets what it yields with",
+    "fiber",
+    [["this._yielded = value;", "this._yielded = undefined;"]],
+  ],
+  [
+    "a fiber that calls a frame with another value",
+    "fiber",
+    [["cont.contA(value, this)", "cont.contA(value + 1, this)"]],
+  ],
+  [
+    "a fiber that counts after it tests",
+    "fiber",
+    [["++this.currentOpCount", "this.currentOpCount++"]],
+  ],
+  ["a function that runs its callback twice", "fiber", [["=> thunk();", "=> (thunk(), thunk());"]]],
+  ["a loop that skips turns", "fiber", [["turns += 1;", "turns += 2;"]]],
+];
+
+describe.concurrent("the TLA language in ordinary TypeScript", () => {
+  it.each(PROGRAMS)("checks %s", async (name) => {
+    const result = await check(name);
+    expect(result.output).toContain("Model checking completed. No error has been found.\n");
+    expect(result.status).toBe(0);
+  });
+
+  it.each(PROGRAMS)("proves %s", async (name, obligations) => {
+    const result = await prove(name);
+    expect(result.output).toMatch(
+      new RegExp(`\\[INFO\\]: All ${obligations} obligations? proved\\.\n`),
+    );
+    expect(result.status).toBe(0);
+  });
+
+  it.each(BUGS)("finds %s when it checks", async (_bug, name, edits) => {
+    const result = await check(name, edits);
+    expect(result.output).toContain("Error: ");
+    expect([12, 14, 75]).toContain(result.status);
+  });
+
+  it.each(BUGS)("doesn't prove %s", async (_bug, name, edits) => {
+    const result = await prove(name, edits);
+    expect(result.output).toMatch(/\[ERROR\]: \d+\/\d+ obligations? failed\.\n/);
+    expect(result.status).toBe(3);
+  });
+
+  it("finds a temporal property that the program breaks", async () => {
+    const result = await check("countdown", [["TLA.fair(step);", ""]]);
+    expect(result.output).toContain(
+      "Error: Temporal properties eventuallyAt19 and eventuallyAt20 were violated.\n",
+    );
+    expect(result.status).toBe(13);
+  });
+
+  it("says which properties a proof leaves to tla", async () => {
+    const result = await prove("countdown");
+    expect(result.output).toContain(
+      "not proved: eventuallyAt19, a property of behaviors, which tla checks\n",
+    );
+  });
+
+  it("prints what a proof assumes", async () => {
+    const result = await prove("runner");
+    expect(result.output).toContain(
+      "assumed: Runner_twiceContract: each call of run satisfies (call.exit.ok || call.exit.error instanceof RangeError) && TLA.modifies(() => [])\n",
+    );
+  });
+
+  it("refuses a contract of a class that nothing makes", async () => {
+    const result = await check("counter", [
+      ["export class Counter", "class Counter"],
+      ["TLA.constraint((counter: Counter) => counter.total < 4);", ""],
+    ]);
+    expect(result.output).toContain(
+      "Nothing makes a Counter, so no call would check this contract: export the class, and tla-ts calls its methods\n",
+    );
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    ["modifies", "TLA.modifies(() => [box.left]);"],
+    ["unchanged", "TLA.unchanged(() => box.right);"],
+    ["eq", "(TLA.eq(box.left, args[0]) && box.right === 0);"],
+    ["forall", "void TLA.forall((value: 0 | 1) => value === args[0]);"],
+  ])("refuses a TLA.%s whose answer a contract drops", async (operator, claim) => {
+    const results = await runBoth({
+      "main.ts": `const box = { left: 0, right: 0 };
+export const bump = (value: 0 | 1) => {
+  box.left = value;
+  box.right += 1;
+};
+TLA.contract(bump, ({ args }) => {
+  ${claim}
+  return box.left === args[0];
+});
+`,
+    });
+    for (const result of [results.checked, results.proved]) {
+      expect(result.output).toContain(
+        `TLA.${operator} returns whether its claim holds, and nothing reads the answer here`,
+      );
+      expect(result.status).toBe(255);
+    }
+  });
+
+  it.each([
+    ["proves", "locals.total * 2 === locals.index * (locals.index - 1)", 0],
+    ["doesn't prove", "locals.total === locals.index * 2", 3],
+  ])("%s a loop of an exported function by its invariant", async (_title, invariant, status) => {
+    const folder = writeFiles({
+      "main.ts": `export const count = (limit: number) => {
+  let total = 0;
+  let index = 0;
+  while (index < limit) {
+    total += index;
+    index += 1;
+  }
+  return total;
+};
+TLA.loopInvariant(
+  count,
+  ({ args, locals }) =>
+    ${invariant} && locals.index >= 0 && locals.index <= Math.max(args[0], 0),
+);
+TLA.contract(
+  count,
+  ({ args, exit }) => exit.ok && (args[0] <= 0 || exit.value * 2 === args[0] * (args[0] - 1)),
+);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(
+      "assumed: count changes nothing that the laws and the contracts read\n",
+    );
+    expect(result.status).toBe(status);
+  });
+
+  it.each([
+    [
+      "a contract",
+      "halfContract",
+      `export const half = (value: number) => value * 2;
+TLA.contract(half, ({ args, exit }) => {
+  TLA.assume(args[0] > 1 && args[0] < 1);
+  return exit.ok && exit.value === 99;
+});
+`,
+    ],
+    [
+      "a contract of a method",
+      "Box_addContract",
+      `export class Box {
+  total = 0;
+  add(value: 1 | 2) {
+    this.total = (this.total + value) % 3;
+    return this.total;
+  }
+}
+TLA.contract(Box.prototype.add, ({ args, exit }) => {
+  TLA.assume(args[0] > 1 && args[0] < 1);
+  return exit.ok && exit.value === 99;
+});
+`,
+    ],
+    [
+      "a contract of a callback",
+      "twiceContract",
+      `export const twice = (step: () => 1 | 2) => step() + step();
+TLA.contract(twice, ({ args, exit }) => {
+  TLA.assumes(
+    args[0],
+    ({ exit: end }) => TLA.modifies(() => []) && end.ok && end.value === 1 && end.value !== 1,
+  );
+  return exit.ok && exit.value === 99;
+});
+`,
+    ],
+    [
+      "a law about the state",
+      "law",
+      `let total = 0;
+export const add = () => {
+  total = (total + 1) % 3;
+};
+export const law = TLA.forall((value: 0 | 1 | 2) => {
+  TLA.assume(total + value > 1 && total + value < 1);
+  return total === 99;
+});
+`,
+    ],
+    [
+      "a law over listed values",
+      "law",
+      `const sizes = [1, 2, 3];
+export const law = TLA.forall(TLA.values(...sizes), (size) => {
+  TLA.assume(size > 1 && size < 1);
+  return size === 99;
+});
+`,
+    ],
+  ])("refuses %s whose assumptions can never all be true", async (_title, name, code) => {
+    const results = await runBoth({ "main.ts": code });
+    expect(results.checked.output).toContain(
+      `Error: No call that tla-ts makes meets what ${name} assumes, so a check of it says nothing\n`,
+    );
+    expect(results.checked.output).not.toContain("No error has been found");
+    expect(results.checked.status).toBe(75);
+    expect(results.proved.output).toContain(
+      `No input meets what ${name} assumes, so a proof of it would say nothing`,
+    );
+    expect(results.proved.status).toBe(255);
+  });
+
+  it("checks and proves a contract whose assumptions some call meets", async () => {
+    const results = await runBoth({
+      "main.ts": `export const half = (value: number) => value * 2;
+TLA.contract(half, ({ args, exit }) => {
+  TLA.assume(args[0] > 1 && args[0] < 3);
+  return exit.ok && exit.value === 4;
+});
+`,
+    });
+    expect(results.checked.output).toContain("No error has been found");
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.output).toContain("assumed: halfContract: args[0] > 1 && args[0] < 3\n");
+    expect(results.proved.status).toBe(0);
+  });
+
+  it.each([
+    ["-workers", "4"],
+    ["-dfid", "3"],
+    ["-simulate", "num=2", "-depth", "5"],
+  ])("refuses assumptions that no call meets under %s %s", async (...args) => {
+    const folder = writeFiles({
+      "main.ts": `let total = 0;
+export const add = TLA.contract(
+  (value: 1 | 2) => {
+    total = (total + value) % 40;
+    return total;
+  },
+  ({ exit }) => {
+    TLA.assume(total > 50);
+    return exit.ok && exit.value === 99;
+  },
+);
+`,
+    });
+    const result = await run(folder, [...args, "main.ts"]);
+    expect(result.output).toContain(
+      "Error: No call that tla-ts makes meets what addContract assumes",
+    );
+    expect(result.status).toBe(75);
+  });
+
+  it("proves a law whose name the search for an example uses", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const half = (value: number) => value * 2;
+export const ExampleInt = TLA.forall((ExampleNat: number) => {
+  TLA.assume(ExampleNat > 1 && ExampleNat < 3);
+  return half(ExampleNat) === 4;
+});
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("[INFO]: All 1 obligation proved.\n");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    ["proves", 0, 0],
+    ["doesn't prove", -5, 3],
+  ])(
+    "%s a loop invariant that needs a limit of 0 or more, from a limit of %i",
+    async (_title, least, status) => {
+      const folder = writeFiles({
+        "main.ts": `export const count = (limit: number) => {
+  let index = 0;
+  while (index < limit) index += 1;
+  return index;
+};
+TLA.loopInvariant(count, ({ args, locals }) => locals.index >= 0 && locals.index <= args[0]);
+TLA.contract(count, ({ args, exit }) => {
+  TLA.assume(args[0] >= ${least});
+  return exit.ok && exit.value === args[0];
+});
+`,
+      });
+      const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+      expect(result.status).toBe(status);
+    },
+  );
+
+  it("doesn't prove a contract by a loop invariant that is false as the loop starts", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const count = (limit: number, low: number) => {
+  let index = 0;
+  while (index < limit) index += 1;
+  return index + low;
+};
+TLA.loopInvariant(
+  count,
+  ({ args, locals }) => locals.index > args[1] && locals.index < args[1] - 1,
+);
+TLA.contract(count, ({ exit }) => exit.ok && exit.value === 99);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toMatch(/\[ERROR\]: 1\/\d+ obligations? failed\./);
+    expect(result.status).toBe(3);
+  });
+
+  it("runs an imported function that has a contract, rather than trust the contract", async () => {
+    const half = `export const half = TLA.contract(
+  (value: number) => Math.trunc(value / 2),
+  ({ args: [value], exit }) =>
+    TLA.modifies(() => []) && exit.ok && exit.value === value,
+);
+`;
+    const results = await runBoth({
+      "half.ts": half,
+      "main.ts": `import { half } from "./half.ts";
+export const isSame = TLA.forall((value: 0 | 1 | 2 | 3) => half(value) === value);
+`,
+    });
+    expect(results.checked.output).toContain("Error: Invariant isSame is violated");
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
+  });
+
+  it("reads a clock and a random value as the program loads as the values that it prints", async () => {
+    const folder = writeFiles({
+      "main.ts": `const started = Date.now();
+const seed = Math.random();
+let ticks = 0;
+export const tick = () => {
+  ticks += 1;
+};
+export const isStarted = TLA.invariant(() => ticks >= 0 && started >= 0 && seed < 1);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(
+      "assumed: Date.now() is 1735689600000 as the program loads\nassumed: Math.random() is 0.5 as the program loads\n",
+    );
+    expect(result.status).toBe(0);
+  });
+
+  it("proves nothing about one random value that a function reads", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const isLucky = TLA.forall((_value: 1 | 2) => Math.random() < 0.75);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).not.toContain("assumed: Math.random()");
+    expect(result.status).toBe(3);
+  });
+
+  it("leaves an export that it can't model out of a proof of laws, and says so", async () => {
+    const folder = writeFiles({
+      "main.ts": `interface Tree {
+  left?: Tree;
+  value: number;
+}
+export const getValue = (tree: Tree) => tree.value;
+export const isEven = TLA.forall((value: number) => (value * 2) % 2 === 0);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(
+      "assumed: getValue changes nothing that the laws and the contracts read\n",
+    );
+    expect(result.status).toBe(0);
+  });
+
+  it("refuses to leave a step that it can't model out of a proof of an invariant", async () => {
+    const folder = writeFiles({
+      "main.ts": `interface Tree {
+  left?: Tree;
+  value: number;
+}
+let total = 0;
+export const add = (_tree: Tree) => {
+  total -= 1;
+};
+export const isKept = TLA.invariant(() => total >= 0);
+export const isEven = TLA.forall((value: 1 | 2) => (value * 2) % 2 === 0);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain(
+      "tla-ts can't prove an optional field: give left a value in every Tree",
+    );
+    expect(result.status).toBe(255);
+  });
+
+  it.each([
+    ["holds", "value === count", 0, 0],
+    ["fails", "value === count + 1", 12, 3],
+  ])(
+    "reads TLA.exists over a declared type and TLA.domain where the law %s",
+    async (_label, test, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `type Count = 0 | 1 | 2 | 3;
+let count = 0;
+const box = { first: 1, second: 2 };
+export const add = () => {
+  count = (count + 1) % 4;
+};
+export const isListed = TLA.invariant(() => TLA.exists((value: Count) => ${test}));
+export const hasKeys = TLA.invariant(() => TLA.eq(TLA.domain(box), ["first", "second"]));
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+});
+
+describe("the TLA module that a program runs with", () => {
+  it("returns each function as it is and checks nothing", async () => {
+    const double = (value: number) => value * 2;
+    expect(TLA.contract(double, () => false)).toBe(double);
+    expect(() => {
+      TLA.invariant(() => false);
+      TLA.init(() => false);
+      TLA.forall((_value: number) => false);
+      TLA.always(TLA.eventually(() => false));
+      TLA.fair(double);
+      TLA.assume(() => false);
+    }).not.toThrow();
+  });
+
+  it("adds nothing to a production bundle", async () => {
+    const program = "const add = (left, right) => left + right;\nconsole.log(add(1, 2));\n";
+    const folder = writeFiles({
+      "with.js": `TLA.contract(add, ({ args, exit }) => exit.value === args[0] + args[1]);
+TLA.invariant(() => add(1, 2) === 3);
+TLA.fair(add);
+${program}`,
+    });
+    writeFileSync(join(folder, "without.js"), program);
+    const [withLaws, withoutLaws] = await Promise.all(
+      ["with.js", "without.js"].map(async (file) => {
+        const bundled = await build({
+          configFile: false,
+          logLevel: "silent",
+          root: folder,
+          resolve: { alias: { tla: join(import.meta.dirname, "../../dist/index.js") } },
+          build: { write: false, rollupOptions: { input: join(folder, file) } },
+        });
+        if (!("output" in bundled)) throw new Error("Expected one bundle");
+        return bundled.output[0].code;
+      }),
+    );
+    expect(withLaws).toBe(withoutLaws);
+  });
+});

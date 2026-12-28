@@ -15,6 +15,7 @@ import {
   TlaConfigError,
   TlaError,
   TlaEndlessLoopError,
+  TlaEvalSourceError,
   TlaEvaluationError,
   TlaFeatureUnsupportedError,
   TlaFileError,
@@ -37,7 +38,10 @@ import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
 import { CHECK_STACK_MB } from "../worker";
 import { checkSharedGroups, getSharedGroup } from "./shared-groups";
+import type { DepthFirstOutput } from "../dfid";
 import type { CliSettings } from "../search";
+import type { SimulationOutput } from "../simulate";
+import { createReplayPrinter } from "./replay-printer";
 import { getDotHeader, type StateDump } from "../state-graph";
 import {
   getSanyStandardModuleText,
@@ -447,6 +451,22 @@ const checkSpec = async (
           name: basename(compiled.path),
           frame: await import("../typescript/spec/export-lines"),
         };
+  const metLaws = new Set<string>();
+  const written =
+    compiled !== undefined && fileSystem.existsSync(compiled.path)
+      ? fileSystem.readFileSync(compiled.path, "utf8")
+      : "";
+  const assuming =
+    compiled !== undefined && /\bassumes?\b/.test(written)
+      ? (await import("../contracts/desugar")).listAssuming(written, compiled.path)
+      : [];
+  const getUnmetLines = () =>
+    assuming
+      .filter((name) => !metLaws.has(name))
+      .map(
+        (name) =>
+          `Error: No call that tla-ts makes meets what ${name.slice(name.indexOf(":") + 1)} assumes, so a check of it says nothing`,
+      );
   let skippedExports = 0;
   const getExportLinesOfRun = () =>
     counted?.frame.getExportLines(
@@ -636,6 +656,11 @@ const checkSpec = async (
       }
       const learnCompiled = compiled?.learnKeys;
       const natives = compiled && (await import("../js-tla-native")).natives;
+      const replay =
+        learnCompiled !== undefined && (args.mode !== "model-check" || args.dfidDepth !== undefined)
+          ? createReplayPrinter(printer)
+          : undefined;
+      const shown = replay?.printer ?? printer;
       const options: CheckOptions & CliSettings = {
         learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
         answerHost: compiled?.answerHost,
@@ -693,7 +718,7 @@ const checkSpec = async (
           ) {
             releaseHeldOutput(held);
           }
-          printCheckProgress(printer, progress, timing, directory);
+          printCheckProgress(shown, progress, timing, directory);
         },
         exportChecks:
           held === undefined || compiled?.exportTables === undefined
@@ -702,12 +727,22 @@ const checkSpec = async (
                 tables: compiled.exportTables,
                 mark: (index) => markCheckedExport(held, index),
               },
+        literalCalls: compiled?.literalCalls,
+        onTaskLeft:
+          compiled?.callNames === undefined
+            ? undefined
+            : (await import("./task-notes")).createTaskNotes(
+                compiled.callNames,
+                compiled.isStateless === true,
+                console.log,
+              ),
+        onLawMet: (name) => metLaws.add(name),
         onPrint:
           counted === undefined
-            ? printer.printOutput
+            ? shown.printOutput
             : (text) => {
                 if (text.startsWith(`"${counted.frame.SKIPPED_EXPORT}`)) skippedExports += 1;
-                printer.printOutput(text);
+                shown.printOutput(text);
               },
         source,
         config,
@@ -762,54 +797,87 @@ const checkSpec = async (
       // Deviation from TLC: its recorder appends every trace it prints to one trace spec, as under -continue or after a simulation error, which is no behavior of the spec, so tla-ts writes the last trace's.
       let recordedTraceSpec: string | undefined;
       let didLoweredStop = false;
-      if (args.mode !== "model-check") {
-        const status = (await import("../simulate")).simulate({
-          ...options,
-          traceDepth: args.traceDepth,
-          traceCount: args.traceCount,
-          aril: args.aril,
-          isGenerating: args.mode === "generate",
-          scheduler: args.scheduler,
-          isDiffTrace: args.isDiffTrace,
-          actionStatistics: args.actionStatistics,
-          behaviorFile: args.behaviorFile,
-          shownNames: compiled?.shownNames,
-          onSimulation: (output) => {
-            if (output.kind === "message" && isLoweredStop?.(output.message) === true) {
-              didLoweredStop = true;
-            }
-            if (didLoweredStop) return;
-            if (output.kind === "trace-spec") recordedTraceSpec = output.text;
-            else printSimulation(printer, output, timing.startTime);
-          },
+      const getOutputPrinter = (
+        output: SimulationOutput | DepthFirstOutput,
+        attempt: Pick<CliSettings, "shouldLearnStop">,
+      ) => {
+        if (output.kind === "message") {
+          if (attempt.shouldLearnStop?.(output.message) === true) {
+            throw new TlaEvalSourceError(output.message, undefined);
+          }
+          if (isLoweredStop?.(output.message) === true) didLoweredStop = true;
+        }
+        if (didLoweredStop) return undefined;
+        if (output.kind === "trace-spec") {
+          recordedTraceSpec = output.text;
+          return undefined;
+        }
+        if (output.kind !== "progress" && output.kind !== "coverage") return shown;
+        return replay?.isRepeating() === true ? undefined : printer;
+      };
+      const runAttempts = async (run: (attempt: CheckOptions & CliSettings) => number) =>
+        (await import("../learning")).runLearning(options, (attempt) => {
+          replay?.restart();
+          skippedExports = 0;
+          recordedTraceSpec = undefined;
+          return run(attempt);
         });
+      if (args.mode !== "model-check") {
+        const simulate = (await import("../simulate")).simulate;
+        const status = await runAttempts((attempt) =>
+          simulate({
+            ...attempt,
+            traceDepth: args.traceDepth,
+            traceCount: args.traceCount,
+            aril: args.aril,
+            isGenerating: args.mode === "generate",
+            scheduler: args.scheduler,
+            isDiffTrace: args.isDiffTrace,
+            actionStatistics: args.actionStatistics,
+            behaviorFile: args.behaviorFile,
+            shownNames: compiled?.shownNames,
+            onSimulation: (output) => {
+              const outputPrinter = getOutputPrinter(output, attempt);
+              if (outputPrinter !== undefined) {
+                printSimulation(outputPrinter, output, timing.startTime);
+              }
+            },
+          }),
+        );
         if (didLoweredStop) return dropLoweredRun();
+        const unmetLines = status === EXIT_STATUS.success ? getUnmetLines() : [];
+        for (const line of unmetLines) console.log(line);
         printFinished();
         writeTraceExplorationSpec(recordedTraceSpec);
-        return status;
+        return unmetLines.length > 0 ? EXIT_STATUS.specEvaluationFailure : status;
       }
       if (args.dfidDepth !== undefined) {
-        const status = (await import("../dfid")).checkDepthFirst({
-          ...options,
-          maxDepth: args.dfidDepth,
-          isDiffTrace: args.isDiffTrace,
-          shownNames: compiled?.shownNames,
-          onOutput: (output) => {
-            if (output.kind === "message" && isLoweredStop?.(output.message) === true) {
-              didLoweredStop = true;
-            }
-            if (didLoweredStop) return;
-            const exportLines = output.kind === "success" ? getExportLinesOfRun() : undefined;
-            if (output.kind === "trace-spec") recordedTraceSpec = output.text;
-            else if (exportLines?.uncalled !== undefined) console.log(exportLines.uncalled);
-            else printDepthFirst(printer, output, timing.startTime);
-            if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
-          },
-        });
+        const maxDepth = args.dfidDepth;
+        const checkDepthFirst = (await import("../dfid")).checkDepthFirst;
+        const status = await runAttempts((attempt) =>
+          checkDepthFirst({
+            ...attempt,
+            maxDepth,
+            isDiffTrace: args.isDiffTrace,
+            shownNames: compiled?.shownNames,
+            onOutput: (output) => {
+              const outputPrinter = getOutputPrinter(output, attempt);
+              if (outputPrinter === undefined) return;
+              const exportLines = output.kind === "success" ? getExportLinesOfRun() : undefined;
+              if (exportLines?.uncalled !== undefined) console.log(exportLines.uncalled);
+              else if (output.kind !== "success" || getUnmetLines().length === 0)
+                printDepthFirst(outputPrinter, output, timing.startTime);
+              if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
+            },
+          }),
+        );
         if (didLoweredStop) return dropLoweredRun();
+        const unmetLines = status === EXIT_STATUS.success ? getUnmetLines() : [];
+        for (const line of unmetLines) console.log(line);
         printFinished();
         writeTraceExplorationSpec(recordedTraceSpec);
-        return status === EXIT_STATUS.success && getExportLinesOfRun()?.uncalled !== undefined
+        return status === EXIT_STATUS.success &&
+          (getExportLinesOfRun()?.uncalled !== undefined || unmetLines.length > 0)
           ? EXIT_STATUS.specEvaluationFailure
           : status;
       }
@@ -850,6 +918,12 @@ const checkSpec = async (
       const exportLines = result.status === "success" ? getExportLinesOfRun() : undefined;
       if (exportLines?.uncalled !== undefined) {
         console.log(exportLines.uncalled);
+        printFinished();
+        return EXIT_STATUS.specEvaluationFailure;
+      }
+      const unmetLines = result.status === "success" ? getUnmetLines() : [];
+      if (unmetLines.length > 0) {
+        for (const line of unmetLines) console.log(line);
         printFinished();
         return EXIT_STATUS.specEvaluationFailure;
       }
@@ -1073,7 +1147,7 @@ export const checkSpecs = async (
           }
           if (path.endsWith(".tla.ts")) {
             const contracts = await import("./contracts");
-            if (contracts.isLanguageFile(path)) {
+            if (contracts.isSpecificationFile(path)) {
               if (held !== undefined) releaseHeldOutput(held);
               const program = contracts.readLanguageFile(path);
               if ((await import("../contracts/program")).isContractProgram(program)) {
@@ -1131,6 +1205,8 @@ export const checkSpecs = async (
                     parsed.mode !== "model-check" ||
                     parsed.dfidDepth !== undefined ||
                     parsed.moduleOperators.length > 0,
+                  isEnvironmentLearned:
+                    parsed.mode === "model-check" && parsed.dfidDepth === undefined,
                 })
               : undefined;
             if (
@@ -1165,7 +1241,7 @@ export const checkSpecs = async (
               compiled?.specPath ?? path,
               drawSeeds(
                 parsed,
-                compiled === undefined
+                compiled === undefined || parsed.dfidDepth !== undefined
                   ? 1
                   : (await import("./typescript")).getProgramWorkers(compiled),
               ),

@@ -672,6 +672,50 @@ describe("evaluation errors match TLC", () => {
     },
   );
 
+  it.each([
+    [
+      "{{s \\in SUBSET {1} : 1 \\div 0 = 1}, {2}}",
+      [
+        "Line 5, column 35 to line 5, column 46 in M",
+        "Line 5, column 35 to line 5, column 42 in M",
+      ],
+    ],
+    [
+      "{<<{s \\in SUBSET {1} : 1 \\div 0 = 1}>>, <<{2}>>}",
+      [
+        "Line 5, column 37 to line 5, column 48 in M",
+        "Line 5, column 37 to line 5, column 44 in M",
+      ],
+    ],
+    [
+      '[a |-> {{s \\in (SUBSET {1}) \\ {{}} : s > "a"}, {2}}]',
+      ["Line 5, column 51 to line 5, column 57 in M"],
+    ],
+    [
+      "<<{{s \\in SUBSET {1} : PrintT(s)}, {2}}, {s \\in SUBSET {1} : 1 \\div 0 = 1}>>",
+      [
+        "Line 5, column 75 to line 5, column 86 in M",
+        "Line 5, column 75 to line 5, column 82 in M",
+      ],
+    ],
+    [
+      "<<{{s \\in SUBSET {1} : PrintT(s)}, {2}}, {{s \\in SUBSET {1} : 1 \\div 0 = 1}, {2}}>>",
+      [
+        "Line 5, column 76 to line 5, column 87 in M",
+        "Line 5, column 76 to line 5, column 83 in M",
+      ],
+    ],
+  ])(
+    "lists the positions of the predicate that fails once as TLC fingerprints a state with %s",
+    async (value, frames) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x' = ${value}\n====`,
+        config: "INIT Init\nNEXT Next",
+      });
+      expect(formatCallStackLines(result)).toEqual(frames);
+    },
+  );
+
   it.each(["1..36", "1..2147483647"])(
     "fails to fingerprint SUBSET UNION (%s) at its first element that is no set, as for any interval",
     async (interval) => {

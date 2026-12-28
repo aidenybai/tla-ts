@@ -96,6 +96,26 @@ describe("Node's buffer module in a check on another release of Node", () => {
   });
 });
 
+describe("a name of node:http that only some releases of Node have", () => {
+  it.each([
+    ["with it", "http.isValidHeaderName ??= () => true;", true],
+    ["without it", "delete http.isValidHeaderName;", false],
+  ])("is answered on a release %s as that release does", (_title, edit, isFound) => {
+    writeFileSync(join(DIRECTORY, "named.mjs"), `import http from "node:http";\n${edit}\n`);
+    const run = (isExpected: boolean) => {
+      writeFileSync(
+        join(DIRECTORY, "naming.cjs"),
+        `const http = require("http");\nconst found = "isValidHeaderName" in http && typeof http.isValidHeaderName === "function";\nexports.isRight = () => found === ${isExpected};\n`,
+      );
+      return spawnSync(process.execPath, ["--import", "./named.mjs", DIST_CLI, "naming.cjs"], {
+        cwd: DIRECTORY,
+        encoding: "utf8",
+      }).status;
+    };
+    expect([run(isFound), run(!isFound)]).toEqual([0, 12]);
+  });
+});
+
 describe("a built-in module that needs a newer release of Node", () => {
   const run = (version: string, program: string, ...options: string[]) => {
     writeFileSync(
@@ -137,6 +157,12 @@ describe("a built-in module that needs a newer release of Node", () => {
       "zlib.crc32",
       "26",
     ],
+    [
+      "24.24.0",
+      `import { brotliCompressSync } from "node:zlib";\nconst text = String(brotliCompressSync("a"));`,
+      "zlib.brotliCompressSync",
+      "26",
+    ],
   ])("on %s, names the release after the stop", (version, program, name, release) => {
     const result = run(version, program);
     expect(result.status).toBe(75);
@@ -151,10 +177,10 @@ describe("a built-in module that needs a newer release of Node", () => {
     );
   });
 
-  it("on 24.24.0, promises no release for Brotli", () => {
-    const program = `import { brotliCompressSync } from "node:zlib";\nconst text = String(brotliCompressSync("a"));`;
+  it("on 24.24.0, promises no release for Zstandard", () => {
+    const program = `import { zstdCompressSync } from "node:zlib";\nconst text = String(zstdCompressSync("a"));`;
     expect(run("24.24.0", program).stdout).toContain(
-      `"tla-ts can't run Node's zlib.brotliCompressSync, which it doesn't model yet"`,
+      `"tla-ts can't run Node's zlib.zstdCompressSync, which it doesn't model yet"`,
     );
   });
 
@@ -250,7 +276,7 @@ describe("Node's util module in a check on an older release of Node 26", () => {
 
   it.each([
     ["new ArrayBuffer(1)", "tla-ts can't run Node's util.inspect of an ArrayBuffer"],
-    ['new URL("https://example.com")', "tla-ts can't run the host's URL"],
+    ['new BroadcastChannel("news")', "tla-ts can't run the host's BroadcastChannel"],
   ])("stops at an inspected %s", (use, stop) => {
     const result = runInspect(use);
     expect(result.status).toBe(75);
