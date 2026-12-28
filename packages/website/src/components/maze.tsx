@@ -176,7 +176,7 @@ export const Maze = (props: MazeProps) => {
         </div>
         <div
           hidden={!hasKeys}
-          className="hidden grid-cols-3 gap-1 self-center max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:grid max-sm:content-center pointer-coarse:grid"
+          className="hidden grid-cols-3 gap-1 self-center max-sm:absolute max-sm:top-1/2 max-sm:right-0 max-sm:grid max-sm:-translate-y-1/2 max-sm:self-auto pointer-coarse:grid"
         >
           {DIRECTIONS.map((direction) => (
             <Button

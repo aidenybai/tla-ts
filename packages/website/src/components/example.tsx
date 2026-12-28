@@ -52,7 +52,7 @@ const TOUR_STICKER_SRC = `${import.meta.env.BASE_URL}tour-me.webp`;
 const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6, 7]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
-const UNLOADED_TITLE = "The result didn’t load. Check your connection, then try again.";
+const UNLOADED_TITLE = "The result didn’t load. Try again.";
 const getHeartKeys = (start: Square) => {
   const keysTo = new Map<string, string[]>([[`${start.x} ${start.y}`, []]]);
   const waiting = [start];
@@ -400,7 +400,7 @@ interface UnloadedChartProps {
 }
 
 const UnloadedChart = (props: UnloadedChartProps) =>
-  props.search && (
+  props.search === undefined ? null : (
     <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-faint">
       The statechart didn’t load. Reload the page to try again.
     </p>
