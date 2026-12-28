@@ -323,6 +323,11 @@ describe.concurrent("npm packages", () => {
   );
 
   it.each([
+    ["ajv-laws-2019.ts", "4 obligations"],
+    ["ajv-laws-2020.ts", "5 obligations"],
+    ["ajv-laws-jtd.ts", "5 obligations"],
+    ["ajv-laws-standalone.ts", "3 obligations"],
+    ["ajv-laws-text.ts", "6 obligations"],
     ["decimal-laws.ts", "25 obligations"],
     ["decimal-laws-functions.ts", "6 obligations"],
     ["decimal-laws-pairs.ts", "17 obligations"],
@@ -341,6 +346,7 @@ describe.concurrent("npm packages", () => {
   });
 
   it.each([
+    ["ajv-laws-byte.ts", "forallAt6", "1/1 obligation"],
     ["decimal-laws-rounded.ts", "forallAt4", "1/1 obligation"],
     ["lodash-laws-reversed.ts", "forallAt13", "1/3 obligations"],
     ["semver-laws-prerelease.ts", "forallAt7", "1/1 obligation"],
