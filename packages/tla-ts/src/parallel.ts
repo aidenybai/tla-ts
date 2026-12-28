@@ -10,9 +10,11 @@ import {
   type InitialStates,
   type SearchStatistics,
 } from "./check";
+import { getAcceptedCompiledSpec } from "./compile";
 import type { ModelConfig } from "./config";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import type { RuntimeInvariant } from "./environment";
+import { EXIT_STATUS } from "./exit-codes";
 import {
   createSharedFingerprints,
   getSharedFingerprintBuffers,
@@ -34,8 +36,10 @@ import {
 } from "./search";
 import { getSpecDescription } from "./spec-description";
 import { forEachInitialState } from "./successors";
+import { getFailureMessage } from "./tlc/messages";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import type { EncodedStates, StateEncoder } from "./transfer";
+import { getExportLines, SKIPPED_EXPORT } from "./typescript/spec/export-lines";
 import { createCanonicalizer, getSequenceElements, getUnorderedString, type Value } from "./values";
 import { spawnWorkers } from "./worker";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
@@ -104,12 +108,33 @@ export const check = (options: CheckOptions & CliSettings): Promise<CheckResult>
   // TLC times its periodic work in whole milliseconds of wall time, from System.currentTimeMillis().
   checkWithClock(options, Date);
 
+const listChecks = (config: ModelConfig) => [
+  ...config.invariants,
+  ...config.properties,
+  ...config.postconditions,
+  ...config.possible,
+  config.periodic,
+];
+
+const hasAddedCheck = (options: CheckOptions & CliSettings, compiledConfig: string) => {
+  if ((options.runtimeInvariants ?? []).length > 0) return true;
+  const compiledChecks = listChecks(
+    getModelConfig({ config: compiledConfig, version: options.version }),
+  );
+  return listChecks(getModelConfig(options)).some((name) => !compiledChecks.includes(name));
+};
+
 export const checkWithClock = async (
   options: CheckOptions & CliSettings,
   clock: Clock,
 ): Promise<CheckResult> => {
   const startedAt = clock.now();
-  const print = options.onPrint ?? console.log;
+  const givenPrint = options.onPrint ?? console.log;
+  const skippedLines: string[] = [];
+  const print = (text: string) => {
+    if (text.startsWith(`"${SKIPPED_EXPORT}`)) skippedLines.push(text.slice(1, -1));
+    givenPrint(text);
+  };
   let printedCount = 0;
   const learnedGoals = new Set<string>();
   const getKey = (progress: CheckProgress) =>
@@ -276,7 +301,31 @@ export const checkWithClock = async (
     options.successorWorkers === undefined && options.getWorkerProgram !== undefined
       ? (await import("./successor-workers")).successorWorkerLauncher
       : options.successorWorkers;
-  return checkLearning({ ...options, natives, successorWorkers });
+  const result = await checkLearning({ ...options, natives, successorWorkers });
+  const accepted =
+    result.status === "success" && options.preparedModules !== undefined
+      ? getAcceptedCompiledSpec(options.preparedModules)
+      : undefined;
+  if (accepted?.exports === undefined || accepted.source !== options.source) return result;
+  if (hasAddedCheck(options, accepted.config)) return result;
+  const exported = accepted.exports;
+  const uncalled = getExportLines(
+    { ...exported.counts, called: exported.counts.called - skippedLines.length },
+    exported.name,
+  ).uncalled;
+  if (uncalled === undefined) return result;
+  const message = [...exported.notes, ...skippedLines, uncalled].join("\n");
+  return {
+    ...result,
+    status: "error",
+    failure: {
+      ...getFailureMessage(new TlaEvaluationError(message), false),
+      trace: [],
+      initialState: undefined,
+      exitCode: EXIT_STATUS.specEvaluationFailure,
+      callStack: undefined,
+    },
+  };
 };
 
 const checkWithWorkers = async (
