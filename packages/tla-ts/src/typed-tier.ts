@@ -870,6 +870,13 @@ const rejectClashingKeys = (type: Type) => {
   if (isClashing(type)) throw UNSUPPORTED;
 };
 
+const isClashingSet = (type: Type) => type.kind === "Set" && isClashing(type.element);
+
+// TLC compares two sets by their sizes or by their parts, whichever its classes for them do first.
+const rejectClashingSets = (type: Type) => {
+  if (hasInside(type, isClashingSet)) throw UNSUPPORTED;
+};
+
 const rejectMixedKeys = (type: Type) => {
   if (hasMixedKeys(type)) throw UNSUPPORTED;
 };
@@ -6984,6 +6991,7 @@ const compileMembership = (
               shape.map((field) => toPlain(field, atom, program.plains)),
             ),
           );
+          rejectClashingKeys(element.type);
           const shape = record.shapes.length > 1 ? `${name}r[0]` : "0";
           const test = `${names}[${shape}].includes(${name})`;
           // TLC fails to take the domain of a model value.
@@ -7098,6 +7106,7 @@ const compileMembership = (
     const getTest = once((): ((name: string) => string) => {
       const type = closeType(element.type);
       const plains = elements.map((inner) => toPlain(inner, type, program.plains));
+      rejectClashingSets(type);
       const bitmap = getRecordBitmap(type, plains);
       if (bitmap) {
         const code = `B[${program.bitmaps.push(bitmap.bits) - 1}]`;
@@ -7120,6 +7129,8 @@ const compileMembership = (
         type.kind === "Bool" ||
         (type.kind === "Set" && isMask(type, program.plains));
       if (isClashingScalar(type)) {
+        const hasInteger = elements.some((inner) => typeof inner === "number");
+        if (hasInteger && elements.some((inner) => typeof inner === "string")) throw UNSUPPORTED;
         const isAtomExpected = typeof elements[0] !== "number";
         const set = `S[${program.constantSets.push(new Map(plains.map((plain) => [Number(plain), [plain]]))) - 1}]`;
         return (name) => `${getClashGuard(name, isAtomExpected)} && ${set}.has(${name})`;
@@ -7322,6 +7333,7 @@ const compileMemberships = (
   return {
     type: createBool(),
     emit: () => {
+      rejectClashingKeys(element.type);
       const parameters = [name, ...built.map((value) => value.name)];
       const codes = [element.emit(), ...built.map((value) => value.value.emit())];
       return `((${parameters.join(", ")}) => ${format(tests.map((test) => test.emit()))})(${codes.join(", ")})`;
@@ -7342,6 +7354,7 @@ const compileSetMembership = (program: Program, element: Compiled, set: Compiled
   return {
     type: createBool(),
     emit: () => {
+      rejectClashingSets(element.type);
       if (isMask(set.type, program.plains)) {
         return getMaskHasExpr(program, set.type, set.emit(), element);
       }
@@ -7383,10 +7396,12 @@ const compileSetMembership = (program: Program, element: Compiled, set: Compiled
 
 const compileSubset = (program: Program, left: Compiled, right: Compiled): Compiled => ({
   type: createBool(),
-  emit: () =>
-    isMask(left.type, program.plains)
+  emit: () => {
+    rejectClashingSets(left.type);
+    return isMask(left.type, program.plains)
       ? `((${left.emit()}) & ~(${right.emit()})) === 0`
-      : `${getComparerHelperCode(program, getSetElement(left), "subset")}(${left.emit()}, ${right.emit()})`,
+      : `${getComparerHelperCode(program, getSetElement(left), "subset")}(${left.emit()}, ${right.emit()})`;
+  },
 });
 
 const MAXIMUM_BITMAP = 1 << 20;
@@ -8666,6 +8681,7 @@ const compileBuiltin = (
             const resolved = closeType(other.type);
             rejectMixedKeys(resolved);
             const plain = toPlain(tuple, resolved, program.plains);
+            rejectClashingSets(resolved);
             if (isClashing(resolved)) {
               const same = getSameCode(
                 program,
@@ -8698,6 +8714,7 @@ const compileBuiltin = (
           const other = left.isUnheldAtom?.() ? right : right.isUnheldAtom?.() ? left : undefined;
           if (other) return `(${other.emit()}, ${!isEqual})`;
           const leftCode = left.emit();
+          rejectClashingSets(left.type);
           const same =
             right.emitEqualTo?.(leftCode) ??
             getSameCode(program, left.type, leftCode, right.emit());

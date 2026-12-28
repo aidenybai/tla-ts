@@ -70,6 +70,18 @@ describe("typed tier", () => {
     expect(report.message).toMatch(/Attempted to |should be an integer/);
   });
 
+  it.each([
+    "3 \\in DOMAIN [a |-> r.b]",
+    '1 \\in Int \\cup {"none"}',
+    '<<{1} \\X {1, 2}>> # <<{"x"} \\X {1}>>',
+    '{r.a} = {"x", "y"}',
+    '{r.a} \\in {{"x"}, {"y", "z"}}',
+    '\\E w \\in {{"x", "y"}} : {r.a} \\subseteq w',
+    "\\E w \\in [a : {1}] : r.a \\in DOMAIN w",
+  ])("leaves %s to the interpreter, as TLC's sets decide what it compares", async (invariant) => {
+    await expectSame(`${MIXED}Inv == (${invariant}) \\/ TRUE`, true);
+  });
+
   it("gives the same error, trace and exit code with four workers", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-kinds-"));
     writeFileSync(join(directory, "M.tla"), getModule(`${MIXED}Inv == r.a = 1 \\/ TRUE`));
