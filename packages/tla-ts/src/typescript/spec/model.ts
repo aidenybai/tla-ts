@@ -234,14 +234,14 @@ ${getClockRuns("IF call = <<>> THEN ApplyTo(RunProgram, t) ELSE ActionCall(t, ca
 \* Whether a step threw an error that JS.tla made, with the message that Node writes, which no
 \* program reads.
 IsHostMessage(r) == IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" /\ "hostMessage" \in DOMAIN O(r.s, r.c.value).slots
-\* The name of the constructor of what a step threw, as Node prints it before the message.
+IsFromHost(v) == "host" \in DOMAIN v /\ v.host \in {"clock", "random"}
 ThrownErrorName(r) == UnitsToString(ThrownNameUnits(ThrownName(r.s, r.c.value)))
 HostText(v) == IF ClockIn(<<v>>) THEN "a time from the host's clock" ELSE "a value from the host"
 ThrownText(r) ==
   LET v == r.c.value
       m == IF IsObject(v) THEN Get(r.s, v, SV("message")) ELSE Ok(r.s, Undefined)
       t == IF ~IsAbrupt(m) /\ IsString(Val(m)) THEN m ELSE ToStr(r.s, v)
-  IN IF "host" \in DOMAIN v THEN HostText(v) ELSE IF ~IsAbrupt(m) /\ "host" \in DOMAIN Val(m) THEN "an object whose message is " \o HostText(Val(m)) ELSE IF ~IsAbrupt(t) /\ IsString(Val(t)) THEN UnitsToString(Val(t).value) ELSE "a value that isn't a string"
+  IN IF IsFromHost(v) THEN HostText(v) ELSE IF ~IsAbrupt(m) /\ IsFromHost(Val(m)) THEN "an object whose message is " \o HostText(Val(m)) ELSE IF ~IsAbrupt(t) /\ IsString(Val(t)) THEN UnitsToString(Val(t).value) ELSE "a value that isn't a string"
 \* The text of what a check's call threw, which names an error whose message Node writes.
 CheckText(r) == IF IsHostMessage(r) THEN ThrownErrorName(r) \o ", with the message that Node writes" ELSE ThrownText(r)
 \* Whether a step threw an error that the engine raised itself, rather than one the program made.
