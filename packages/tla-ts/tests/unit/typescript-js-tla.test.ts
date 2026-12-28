@@ -3898,10 +3898,31 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkScript(getSource(expected))).message).toContain(THREW);
       });
 
-      it("stops at a format of the time now", async () => {
-        expect((await checkScript("new Intl.DateTimeFormat().format();")).message).toContain(
-          "tla-ts can't",
-        );
+      it.each([
+        ["reads", "now.length;", "tla-ts can't read a text of the time now"],
+        [
+          "compares",
+          "now === format.format();",
+          "tla-ts can't tell whether a text of the time now",
+        ],
+      ])("stops where a program %s a format of the time now", async (_verb, use, message) => {
+        const source = `const format = new Intl.DateTimeFormat(); const now = format.format(); ${use}`;
+        expect((await checkScript(source)).message).toContain(message);
+      });
+
+      it("runs a program that formats the time now to check a time zone, as Luxon does", async () => {
+        const source = `
+          const isZone = (timeZone: string) => {
+            try {
+              new Intl.DateTimeFormat("en-US", { timeZone }).format();
+              return true;
+            } catch {
+              return false;
+            }
+          };
+          if (!isZone("UTC") || isZone("nowhere")) throw new Error("wrong");
+        `;
+        expect((await checkScript(source)).message).toBeUndefined();
       });
     },
   );
