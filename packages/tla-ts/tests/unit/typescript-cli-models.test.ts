@@ -3561,7 +3561,7 @@ export const make = (): Box<number> => ({ value: 99, read: () => 99 });
       );
       expect(checks.result.status).toBe(0);
       expect(checks.result.stdout).toContain(
-        "tla-ts calls no pick: its parameter item takes values it can't list: Box<A> | { listed: 1; } mixes values that TLC can't compare, such as a string and a number\n",
+        "tla-ts calls no pick: its parameter item is a union with an object with methods, whose values tla-ts can't list\n",
       );
     });
 
