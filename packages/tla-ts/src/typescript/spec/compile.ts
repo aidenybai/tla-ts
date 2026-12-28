@@ -3695,9 +3695,11 @@ const PRIMORDIAL_OWNERS = [
   "DataView",
   "Date",
   "Error",
+  "Float16Array",
   "Float32Array",
   "Float64Array",
   "Function",
+  "Int16Array",
   "Int32Array",
   "Int8Array",
   "JSON",
@@ -3718,6 +3720,7 @@ const PRIMORDIAL_OWNERS = [
   "Uint16Array",
   "Uint32Array",
   "Uint8Array",
+  "Uint8ClampedArray",
   "WeakMap",
   "WeakSet",
   "decodeURIComponent",
@@ -3728,9 +3731,11 @@ const getPrimordialOwner = (owner: string) =>
   owner === "TypedArray" ? "Reflect.getPrototypeOf(Uint8Array)" : owner;
 
 const getDestructured = (source: string, from: string) =>
-  [...(new RegExp(`const \\{([^}]*)\\} = ${from};`).exec(source)?.[1] ?? "").matchAll(/\w+/g)].map(
-    (match) => match[0],
-  );
+  [
+    ...(new RegExp(`const \\{([^}]*)\\} = ${from};`).exec(source)?.[1] ?? "").matchAll(
+      /(?<!: )\b\w+/g,
+    ),
+  ].map((match) => match[0]);
 
 const VARARGS_METHODS = new Set([
   "ArrayOf",
@@ -5516,6 +5521,17 @@ const getStrictAssertFacade = (system: ProgramSystem) =>
     ? getHostFacade("assert/strict", "unmodeled")(system)
     : getMemberFacade("assert", "strict")(system);
 
+const COMPARISON_NAMES = ["isDeepEqual", "isDeepStrictEqual", "isPartialStrictEqual"];
+
+const getComparisonsFacade = (system: ProgramSystem) => ({
+  kind: "commonjs" as const,
+  names: COMPARISON_NAMES,
+  isComplete: true,
+  text:
+    system.readLibraries?.get("comparisons") ||
+    `const stop = () => process.getBuiltinModule("tla-ts:unmodeled:deep comparison");\nmodule.exports = { ${COMPARISON_NAMES.map((name) => `${name}: stop`).join(", ")} };\n`,
+});
+
 const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:buffer", getBufferFacade],
@@ -5565,6 +5581,7 @@ const LIBRARIES = new Map([
   [PACKAGED_PUNYCODE, getPunycodeFacade],
   [HTTP_HEADERS_MODULE, getHttpHeadersFacade],
   ["node:internal/url", getUrlFacade],
+  ["node:internal/util/comparisons", getComparisonsFacade],
   ["node:internal/encoding", getEncodingFacade],
 ]);
 
