@@ -30,19 +30,32 @@ afterAll(() => rmSync(PROOF_CACHE, { recursive: true }));
 describe.concurrent("npm packages", () => {
   it.each([
     ["ajv-cart.ts", 4],
+    ["ajv-reading.ts", 24],
+    ["cron-parser-schedule.ts", 7],
     ["date-fns-months.ts", 10],
+    ["decimal-tenths.ts", 11],
     ["decimal-total.ts", 11],
+    ["eventemitter3-emitter.ts", 14],
     ["eventemitter3-once.ts", 6],
+    ["immer-drafts.ts", 48],
     ["immer-patches.ts", 42],
+    ["immer-stock.ts", 23],
     ["lodash-camel-case.ts", 5],
+    ["lodash-clamp.ts", 11],
     ["lodash-entry.ts", 295],
     ["lodash-merge.ts", 16],
     ["lodash-sets.ts", 126],
     ["lru-cache-visits.ts", 245],
     ["luxon-months.ts", 32],
     ["path-to-regexp-routes.ts", 12],
+    ["qs-filters.ts", 10],
+    ["qs-options.ts", 160],
+    ["semver-exports.ts", 5],
     ["semver-releases.ts", 27],
     ["superjson-map.ts", 13],
+    ["superjson-values.ts", 14],
+    ["uuid-ids.ts", 23],
+    ["valibot-limit.ts", 3],
     ["zod-parse.ts", 18],
     ["zustand-store.ts", 68],
     ["zustand-stores.ts", 15],
@@ -94,18 +107,28 @@ describe.concurrent("npm packages", () => {
   it.each([
     ["ajv-reading.ts", 30],
     ["cron-parser-quarters.ts", 22],
+    ["cron-parser-schedule.ts", 79],
+    ["date-fns-months.ts", 44],
     ["date-fns-units.ts", 49],
     ["decimal-tenths.ts", 22],
     ["decimal-total.ts", 22],
+    ["eventemitter3-emitter.ts", 305],
     ["eventemitter3-once.ts", 39],
+    ["immer-drafts.ts", 200],
     ["immer-stock.ts", 58],
+    ["lodash-camel-case.ts", 30],
     ["lodash-clamp.ts", 39],
     ["lru-cache-pages.ts", 44],
+    ["lru-cache-visits.ts", 44],
     ["luxon-months.ts", 22],
     ["path-to-regexp-routes.ts", 49],
     ["qs-filters.ts", 22],
+    ["qs-options.ts", 130],
     ["semver-releases.ts", 22],
+    ["semver-exports.ts", 49],
     ["superjson-map.ts", 22],
+    ["superjson-url.ts", 22],
+    ["superjson-values.ts", 39],
     ["uuid-ids.ts", 76],
     ["valibot-limit.ts", 22],
     ["zod-order.ts", 30],
@@ -148,4 +171,32 @@ describe.concurrent("npm packages", () => {
       ).toBe("true\nfalse\n");
     },
   );
+
+  it.each([
+    ["lodash-laws.ts", "3 obligations"],
+    ["semver-laws.ts", "1 obligation"],
+    ["zod-laws.ts", "2 obligations"],
+  ])("checks and proves the laws of %s", async (file, obligations) => {
+    const [checked, proved] = await Promise.all([
+      checkNpmFile(DIRECTORY, file),
+      proveNpmFile(file),
+    ]);
+    expect(checked.stdout).toContain("Model checking completed. No error has been found.");
+    expect(checked.exit).toBe(0);
+    expect(proved).toContain(`[INFO]: All ${obligations} proved.\n`);
+  });
+
+  it.each([
+    ["lodash-laws-reversed.ts", "forallAt13", "1/3 obligations"],
+    ["semver-laws-prerelease.ts", "forallAt7", "1/1 obligation"],
+    ["zod-laws-exclusive.ts", "forallAt11", "1/2 obligations"],
+  ])("neither checks nor proves the wrong law of %s", async (file, law, obligations) => {
+    const [checked, proved] = await Promise.all([
+      checkNpmFile(DIRECTORY, file),
+      proveNpmFile(file),
+    ]);
+    expect(checked.stdout).toContain(`Error: Invariant ${law} is violated`);
+    expect(checked.exit).toBe(12);
+    expect(proved).toContain(`[ERROR]: ${obligations} failed.\n`);
+  });
 });

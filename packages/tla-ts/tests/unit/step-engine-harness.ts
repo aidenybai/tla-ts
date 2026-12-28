@@ -59,7 +59,12 @@ interface StepEngineHarness {
   checkSloppyScript: (source: string, mode: Mode) => Promise<EngineResult>;
 }
 
-const createWorker = (mode: Mode, countedSuccessors: number) => {
+const createWorker = (
+  mode: Mode,
+  countedSuccessors: number,
+  countedStates: number,
+  countedClockStates: number,
+) => {
   const worker = new Worker(
     `const { register } = require("node:module");
   const { parentPort, workerData } = require("node:worker_threads");
@@ -70,7 +75,7 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
   export const load = async (url, context, next) => {
     const loaded = await next(url, context);
     if (!url.endsWith("/src/endless-counter.ts")) return loaded;
-    return { ...loaded, source: String(loaded.source).replace("COUNTED_SUCCESSORS = 10_000", "COUNTED_SUCCESSORS = " + \` + workerData.countedSuccessors + \`) };
+    return { ...loaded, source: String(loaded.source).replace("COUNTED_SUCCESSORS = 10_000", "COUNTED_SUCCESSORS = " + \` + workerData.countedSuccessors + \`).replace("COUNTED_STATES = 500_000", "COUNTED_STATES = " + \` + workerData.countedStates + \`).replace("COUNTED_CLOCK_STATES = 100_000", "COUNTED_CLOCK_STATES = " + \` + workerData.countedClockStates + \`) };
   };\`));
   const loading = Promise.all([
     import(workerData.source + "/parallel.ts"),
@@ -81,7 +86,9 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
     import(workerData.source + "/typescript/spec/compile.ts"),
     import(workerData.source + "/typescript/spec/worker-program.ts"),
     import(workerData.source + "/successor-workers.ts"),
-  ]).then(([parallel, model, prepare, engine, values, compile, workerProgram, successorWorkers]) => ({
+    import(workerData.source + "/contracts/desugar.ts"),
+  ]).then(([parallel, model, prepare, engine, values, compile, workerProgram, successorWorkers, language]) => ({
+    desugar: language.desugar,
     check: parallel.check,
     compileModelToJsTla: model.compileModelToJsTla,
     compileToJsTla: compile.compileToJsTla,
@@ -125,7 +132,7 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
     try {
       const compiled = spec.isTest262Host
         ? loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: false, model: { steps: loaded.steps, entries: [], isTest262Host: true } })
-        : loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true, isLowerable: spec.settings?.isLowerable ?? false, isTypeChecked: spec.settings?.isTypeChecked ?? false });
+        : loaded.compileModelToJsTla(loaded.desugar(spec.source, spec.fileName, "check"), spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true, isLowerable: spec.settings?.isLowerable ?? false, isTypeChecked: spec.settings?.isTypeChecked ?? false });
       const code = compiled.loadModule("ProgramCode");
       const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
@@ -191,6 +198,8 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
         source: pathToFileURL(join(import.meta.dirname, "../../src")).href,
         directory: join(import.meta.dirname, "../../ecmascript"),
         countedSuccessors,
+        countedStates,
+        countedClockStates,
       },
       resourceLimits: { stackSizeMb: 256 },
     },
@@ -221,12 +230,17 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
   };
 };
 
-export const createStepEngineHarness = (countedSuccessors = 10_000): StepEngineHarness => {
+export const createStepEngineHarness = (
+  countedSuccessors = 10_000,
+  countedStates = 500_000,
+  countedClockStates = 100_000,
+): StepEngineHarness => {
   const workers = new Map<Mode, ReturnType<typeof createWorker>>();
   afterAll(() => Promise.all([...workers.values()].map((entry) => entry.worker.terminate())));
 
   const getWorker = (mode: Mode) => {
-    const worker = workers.get(mode) ?? createWorker(mode, countedSuccessors);
+    const worker =
+      workers.get(mode) ?? createWorker(mode, countedSuccessors, countedStates, countedClockStates);
     workers.set(mode, worker);
     return worker;
   };

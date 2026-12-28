@@ -70,6 +70,8 @@ export type LearnedLibrary =
   | "util"
   | "stream"
   | "timers"
+  | "http"
+  | "url"
   | "crypto"
   | "zlib"
   | "brotliDecoder"

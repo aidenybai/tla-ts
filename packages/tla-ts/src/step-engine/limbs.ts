@@ -1,6 +1,7 @@
 import type { Value } from "../values";
 import { getNumber } from "./heap";
 
+export const MOST_NATIVE_LIMBS = 71_000_000;
 const LIMB_DIGITS = 3;
 const LIMBS_IN_NUMBER = 3;
 const ZERO = 48;

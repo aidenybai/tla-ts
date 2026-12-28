@@ -19,9 +19,15 @@ export const CLOCK_FORK_STOP =
 export const SCHEDULER_FORK_STOP =
   "tla-ts can't tell which way a comparison of times the host's clock gives goes in React's scheduler outside a step or a load, which alone take each way. React schedules work after an effect or a removed element, for example";
 
-const MOST_CLOCK_FORKS = 16;
+export const MOST_CLOCK_FORKS = 16;
 
 const CLOCK_FORKS_STOP = `tla-ts can't take each way of a step or a load whose comparisons of times the host's clock gives fork more than ${MOST_CLOCK_FORKS} times`;
+
+const CLOCK_OUTCOMES = String.raw`  {o \in ClockOrders :
+     CASE o = "lt" -> ClockAdmits(t, u, v, ClockBound(BigIntNeg(c), FALSE))
+       [] o = "gt" -> ClockAdmits(t, v, u, ClockBound(c, FALSE))
+       [] OTHER -> ClockFit(t, u, v, ClockBound(c, TRUE)).c = c
+                   /\ ClockAdmits(t, u, v, ClockBound(BigIntAdd(BigIntNeg(c), m), TRUE)) /\ ClockAdmits(t, v, u, ClockBound(BigIntAdd(c, m), TRUE))}`;
 
 const DEFINITIONS = String.raw`ClockStop == ${CLOCK_STOP}
 ClockForkStop(inScheduler) == Assert(FALSE, IF inScheduler THEN "${SCHEDULER_FORK_STOP}" ELSE "${CLOCK_FORK_STOP}")
@@ -155,11 +161,7 @@ ClockNumberOf(v) ==
     [] OTHER -> PrimitiveToNumber(v)
 ClockIsNaN(v) == ~IsClock(v) /\ "host" \notin DOMAIN v /\ v.type # "bigint" /\ NumIsNaN(PrimitiveToNumber(v).value)
 ClockOutcomes(t, u, v, c, m) ==
-  {o \in ClockOrders :
-     CASE o = "lt" -> ClockAdmits(t, u, v, ClockBound(BigIntNeg(c), FALSE))
-       [] o = "gt" -> ClockAdmits(t, v, u, ClockBound(c, FALSE))
-       [] OTHER -> ClockFit(t, u, v, ClockBound(c, TRUE)).c = c
-                   /\ ClockAdmits(t, u, v, ClockBound(BigIntAdd(BigIntNeg(c), m), TRUE)) /\ ClockAdmits(t, v, u, ClockBound(BigIntAdd(c, m), TRUE))}
+${CLOCK_OUTCOMES}
 ClockApply(t, u, v, c, run, m) ==
   CASE run = {"lt"} -> ClockConstrain(t, u, v, ClockBound(BigIntNeg(c), FALSE))
     [] run = {"gt"} -> ClockConstrain(t, v, u, ClockBound(c, FALSE))
@@ -575,6 +577,26 @@ ClockArrayBuiltin(s, f, m, this, args, nt) ==
   ELSE LET o == ToObject(s, this) IN IF IsAbrupt(o) THEN o
   ELSE LET len == LengthOfArrayLike(o.s, Val(o)) IN IF IsAbrupt(len) THEN len
   ELSE ClockArrayMethod(len.s, Val(o), Val(len).value, m, args)`
+  .split(/\n(?=[A-Z])/)
+  .map(getGeneratedDefinition);
+
+const UNTAKEN_FRACTION = /\.\d{6,8}5(?!\d)/g;
+
+export const hasUntakenTime = (text: string) =>
+  text
+    .match(UNTAKEN_FRACTION)
+    ?.some((innerFraction) => Number.isInteger(Number(innerFraction) * 512)) === true;
+
+export const NANOSECOND_CONFIG = "CONSTANT ClockOutcomes <- NanosecondOutcomes";
+
+export const NANOSECOND_DEFINITIONS = String.raw`NanosecondIsUntaken(t, u, v, c) ==
+  /\ (u = 0 /\ ClockIsRead(t, v)) \/ (v = 0 /\ ClockIsRead(t, u))
+  /\ BigIntShift(BigIntShift(c, -3), 3) # c
+  /\ BNCompare(c.mag, BNPow2(40)) < 0
+NanosecondOutcomes(t, u, v, c, m) ==
+  LET outcomes ==
+${CLOCK_OUTCOMES}
+  IN IF m = BigIntZero /\ outcomes # {"eq"} /\ NanosecondIsUntaken(t, u, v, c) THEN outcomes \ {"eq"} ELSE outcomes`
   .split(/\n(?=[A-Z])/)
   .map(getGeneratedDefinition);
 
