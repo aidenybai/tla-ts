@@ -1,3 +1,4 @@
+import { claimState, isClaimed, MERGED } from "./state-claims";
 import { createGenerated, type GeneratedUnit } from "./generated-code";
 import type { RuleShape } from "./rule-program";
 import type { SpecRules } from "./rule-search";
@@ -138,6 +139,9 @@ export interface WorkerEmitContext {
   sentCount: number;
   coordHashes: Int32Array<SharedArrayBuffer> | undefined;
   coordMask: number;
+  claims: Int32Array;
+  /** The first state of the chunk. */
+  first: number;
   records: { data: Int32Array<SharedArrayBuffer>; size: number };
   bytes: { data: Uint8Array<SharedArrayBuffer>; size: number };
   parent: Plain[];
@@ -221,6 +225,7 @@ export interface TypedChunk {
   bytes: Uint8Array<SharedArrayBuffer>;
   coordHashes?: Int32Array<SharedArrayBuffer>;
   coordMask?: number;
+  claims?: Int32Array<SharedArrayBuffer>;
   recycledRecords?: Int32Array<SharedArrayBuffer>;
   recycledBytes?: Uint8Array<SharedArrayBuffer>;
 }
@@ -2217,6 +2222,8 @@ const createExpand = (
     sentCount: 0,
     coordHashes: undefined,
     coordMask: 0,
+    claims: new Int32Array(0),
+    first: 0,
     records,
     bytes,
     parent: [],
@@ -2249,29 +2256,42 @@ const createExpand = (
       sent.hasZero = true;
       return false;
     }
+    const claims = workerCtx.claims;
+    const first = workerCtx.first;
+    if (isClaimed(claims, low, high, first)) return true;
     const coordHashes = workerCtx.coordHashes;
     if (coordHashes !== undefined && low !== 0 && high !== 0) {
       const coordMask2 = (workerCtx.coordMask << 1) | 1;
       for (let base = (low & workerCtx.coordMask) << 1; ; base = (base + 2) & coordMask2) {
         const storedLow = coordHashes[base];
         const storedHigh = coordHashes[base + 1];
-        if (storedLow === low && storedHigh === high) return true;
+        if (storedLow === low && storedHigh === high) {
+          claimState(claims, low, high, MERGED);
+          return true;
+        }
         if (storedLow === 0 && storedHigh === 0) break;
       }
     }
-    const slots = sent.slots;
-    for (let slot = low & sent.mask; ; slot = (slot + 1) & sent.mask) {
-      const base = slot << 1;
-      const storedLow = slots[base];
-      const storedHigh = slots[base + 1];
-      if (storedLow === 0 && storedHigh === 0) {
-        slots[base] = low;
-        slots[base + 1] = high;
-        if (++workerCtx.sentCount * 2 > sent.mask + 1) growHashSetTable(sent);
-        return false;
-      }
-      if (storedLow === low && storedHigh === high) return true;
+    claimState(claims, low, high, first);
+    return false;
+  };
+  let page = bytes.data;
+  let pageWords = new Int32Array(page.buffer);
+  const sendBytes = (length: number) => {
+    while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
+    if (bytes.data !== page) {
+      page = bytes.data;
+      pageWords = new Int32Array(page.buffer);
     }
+    const encoded = scratch.words;
+    const target = bytes.size >> 2;
+    const start = scratch.start >> 2;
+    const count = length >> 2;
+    for (let offset = 0; offset < count; offset++) {
+      pageWords[target + offset] = encoded[start + offset];
+    }
+    bytes.size += length;
+    scratch.size = scratch.start;
   };
   const emit = (successor: Plain[], isUnchanged: boolean) => {
     workerCtx.successors++;
@@ -2302,16 +2322,7 @@ const createExpand = (
     if (!isOk) throw DEOPT;
     compiled.encode(successor, scratch);
     const length = scratch.size - scratch.start;
-    while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
-    const data = bytes.data;
-    const encoded = scratch.data;
-    const baseOffset = bytes.size;
-    const startOffset = scratch.start;
-    for (let offset = 0; offset < length; offset++) {
-      data[baseOffset + offset] = encoded[startOffset + offset];
-    }
-    bytes.size = baseOffset + length;
-    scratch.size = startOffset;
+    sendBytes(length);
     if (records.size + 3 > records.data.length) growSharedWords(records);
     const rec = records.data;
     const r = records.size;
@@ -2359,15 +2370,8 @@ const createExpand = (
       const stateBits = evaluator.getStateBits(successor);
       fingerprint?.(successor);
       compiled.encode(successor, scratch);
-      const start = scratch.start;
-      const length = scratch.size - start;
-      while (bytes.size + length > bytes.data.length) growSharedBytes(bytes);
-      const data = bytes.data;
-      const encoded = scratch.data;
-      const end = bytes.size;
-      for (let offset = 0; offset < length; offset++) data[end + offset] = encoded[start + offset];
-      bytes.size = end + length;
-      scratch.size = start;
+      const length = scratch.size - scratch.start;
+      sendBytes(length);
       pushLiveStep(length, stepBits, stateBits, words[0]);
     };
   };
@@ -2403,6 +2407,8 @@ const createExpand = (
     bytes.size = 0;
     workerCtx.coordHashes = chunk.coordHashes;
     workerCtx.coordMask = chunk.coordMask ?? 0;
+    workerCtx.claims = chunk.claims ?? workerCtx.claims;
+    workerCtx.first = chunk.first;
     let isFailed = false;
     let isRecordMissing = false;
     const cursor = { data: chunk.bytes, position: 0 };

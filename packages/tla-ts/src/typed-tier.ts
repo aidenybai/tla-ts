@@ -1,3 +1,4 @@
+import { createStateClaims } from "./state-claims";
 import {
   getArgumentName,
   getChildren,
@@ -14105,6 +14106,7 @@ const search = (
     const unread = { page: reader.page, data: reader.data, position: reader.position };
     const chunks = new Map<number, number>();
     const freeChunks: TypedChunkResult[] = [];
+    const claims = createStateClaims();
     const words = liveWords;
     const headWords = words === undefined ? 4 : LIVE_HEAD_WORDS;
     const stepWords = words === undefined ? 3 : LIVE_STEP_WORDS;
@@ -14208,6 +14210,7 @@ const search = (
         bytes: inputBytes,
         coordHashes: table.sharedHashes,
         coordMask: table.mask,
+        claims,
         recycledRecords: buffers?.records,
         recycledBytes: buffers?.bytes,
       };

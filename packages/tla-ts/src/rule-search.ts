@@ -1,3 +1,4 @@
+import { claimState, isClaimed, MERGED } from "./state-claims";
 import { attempt, FINGERPRINT_BODY, RuleLevel } from "./rule-plans";
 import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
 import { createPlanFingerprinter } from "./state-fingerprint";
@@ -404,8 +405,8 @@ export const createRuleWorkerNext = (
   const hash = new Int32Array(2);
   let page = bytes.data;
   let pageWords = new Int32Array(page.buffer);
-  let slots = sent.slots;
-  let sentMask = sent.mask;
+  let claims = context.claims;
+  let first = 0;
   let merged: Int32Array = new Int32Array(0);
   let mergedMask = -1;
   const getState = () =>
@@ -454,32 +455,21 @@ export const createRuleWorkerNext = (
       sendState(low, high);
       return;
     }
+    if (isClaimed(claims, low, high, first)) return;
     if (mergedMask !== -1 && low !== 0 && high !== 0) {
       const mergedWrap = (mergedMask << 1) | 1;
       for (let base = (low & mergedMask) << 1; ; base = (base + 2) & mergedWrap) {
         const storedLow = merged[base] | 0;
         const storedHigh = merged[base + 1] | 0;
-        if (storedLow === low && storedHigh === high) return;
+        if (storedLow === low && storedHigh === high) {
+          claimState(claims, low, high, MERGED);
+          return;
+        }
         if (storedLow === 0 && storedHigh === 0) break;
       }
     }
-    const wrap = (sentMask << 1) | 1;
-    for (let base = (low & sentMask) << 1; ; base = (base + 2) & wrap) {
-      const storedLow = slots[base] | 0;
-      const storedHigh = slots[base + 1] | 0;
-      if (storedLow === low && storedHigh === high) return;
-      if ((storedLow | storedHigh) === 0) {
-        slots[base] = low;
-        slots[base + 1] = high;
-        if (++context.sentCount * 2 > sentMask + 1) {
-          context.growSent(sent);
-          slots = sent.slots;
-          sentMask = sent.mask;
-        }
-        sendState(low, high);
-        return;
-      }
-    }
+    claimState(claims, low, high, first);
+    sendState(low, high);
   };
   const runner = createRuleRunner(search.next, emitted, emit);
   const registers = runner.registers;
@@ -487,6 +477,8 @@ export const createRuleWorkerNext = (
     const hashes = context.coordHashes;
     mergedMask = hashes === undefined ? -1 : context.coordMask;
     if (hashes !== undefined) merged = hashes;
+    claims = context.claims;
+    first = context.first;
     for (let word = 0; word < width; word++) {
       const value = Number(state[word]) | 0;
       registers[word] = value;
