@@ -867,12 +867,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       if (isBooleanType(type)) return new Symbolic("boolean", simple(term));
       if (isStringType(type)) return new Symbolic("string", simple(term));
       if (isEveryMember(type, (member) => (member.flags & ts.TypeFlags.NumberLike) !== 0)) {
-        const values = listTypeValues(checker, type)?.map(Number);
-        if (values !== undefined) {
+        const numbers = listTypeValues(checker, type)?.map(Number);
+        if (numbers !== undefined) {
           explorer.bounds.set(term, {
             term,
-            low: BigInt(Math.min(...values)),
-            high: BigInt(Math.max(...values)),
+            low: BigInt(Math.min(...numbers)),
+            high: BigInt(Math.max(...numbers)),
           });
         }
         return new Symbolic("number", simple(term));
