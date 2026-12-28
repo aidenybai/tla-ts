@@ -135,6 +135,8 @@ export const checkWithClock = async (
     givenPrint(text);
   };
   let printedCount = 0;
+  const printedTexts = new Map<string, number>();
+  let repeatedTexts = new Map<string, number>();
   const learnedGoals = new Set<string>();
   const getKey = (progress: CheckProgress) =>
     [
@@ -153,6 +155,12 @@ export const checkWithClock = async (
         printCount++;
         if (printCount <= printedCount || hostKeys.length > 0) return;
         printedCount = printCount;
+        const repeats = repeatedTexts.get(text) ?? 0;
+        if (repeats > 0) {
+          repeatedTexts.set(text, repeats - 1);
+          return;
+        }
+        if (options.learnKeys) printedTexts.set(text, (printedTexts.get(text) ?? 0) + 1);
         print(text);
       },
       onProgress: (progress) => {
@@ -245,6 +253,8 @@ export const checkWithClock = async (
   const checkLearning = async (
     learnedOptions: CheckOptions & CliSettings,
   ): Promise<CheckResult> => {
+    printedCount = 0;
+    repeatedTexts = new Map(printedTexts);
     const learner = await createLearner(learnedOptions, learnedGoals);
     const attemptOptions = learner.options;
     const learning = learner.learning;
