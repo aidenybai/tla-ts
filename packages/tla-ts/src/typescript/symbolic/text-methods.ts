@@ -244,6 +244,16 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
       },
     ],
     [
+      "substr",
+      (text, args) => {
+        const first = readIndex(args[0], 0);
+        const length = Math.max(0, readIndex(args[1], Infinity));
+        const from = first < 0 && text.countUntil(-first) < -first ? 0 : first;
+        const until = from + length;
+        return slice(text, from, from < 0 && until >= 0 ? Infinity : until);
+      },
+    ],
+    [
       "charAt",
       (text, args) => {
         const index = readIndex(args[0], 0);
