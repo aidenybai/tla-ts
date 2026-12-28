@@ -435,12 +435,16 @@ const joinLimits = (left: Limits, right: Limits): Limits => ({
   high: getLower(left.high, right.high),
 });
 
+const getBlockStart = (limits: Limits, size: bigint) => {
+  if (limits.low === undefined || limits.high === undefined) return undefined;
+  const start = divide(limits.low, size, "floor") * size;
+  return limits.high < start + size ? start : undefined;
+};
+
 const getRemainderLimits = (dividend: Limits, divisor: bigint): Limits => {
-  if (dividend.low === undefined || dividend.high === undefined) return {};
-  const start = divide(dividend.low, divisor, "floor") * divisor;
-  return dividend.low >= 0n && dividend.high < start + divisor
-    ? { low: dividend.low - start, high: dividend.high - start }
-    : {};
+  const start = getBlockStart(dividend, divisor);
+  if (start === undefined || dividend.low === undefined || dividend.high === undefined) return {};
+  return dividend.low >= 0n ? { low: dividend.low - start, high: dividend.high - start } : {};
 };
 
 const getOrderLimits = (decisions: readonly Decision[], difference: Difference): Limits => {
@@ -457,7 +461,68 @@ const getOrderLimits = (decisions: readonly Decision[], difference: Difference):
   };
 };
 
+const flipLimits = (limits: Limits) => getResultLimits("-", { low: 0n, high: 0n }, limits);
+
+interface Digit {
+  value: Value;
+  dividend: Value;
+  from: bigint;
+  modulus: bigint | undefined;
+}
+
+const getDigit = (value: Value): Digit | undefined => {
+  if (value.quotient) {
+    return {
+      value,
+      dividend: value.quotient.dividend,
+      from: value.quotient.divisor,
+      modulus: undefined,
+    };
+  }
+  if (!value.remainder?.isPositive) return undefined;
+  const modulus = value.remainder.divisor;
+  const dividend = value.remainder.dividend;
+  return dividend.quotient
+    ? { value, dividend: dividend.quotient.dividend, from: dividend.quotient.divisor, modulus }
+    : { value, dividend, from: 1n, modulus };
+};
+
+const joinDigit = (integer: Limits, digit: Digit, known: Limits): Limits => {
+  const start =
+    digit.modulus === undefined
+      ? 0n
+      : getBlockStart(getQuotientLimits(integer, digit.from, "floor"), digit.modulus);
+  if (start === undefined) return integer;
+  return joinLimits(integer, {
+    low: known.low === undefined ? undefined : (start + known.low) * digit.from,
+    high: known.high === undefined ? undefined : (start + known.high + 1n) * digit.from - 1n,
+  });
+};
+
 const getIntegerLimits = (
+  decisions: readonly Decision[],
+  bounds: ReadonlyMap<string, Range>,
+  integer: Value,
+): Limits => {
+  const digits = decisions
+    .flatMap((decision) => decision.range?.integer ?? [])
+    .flatMap((value) => getDigit(value) ?? [])
+    .toSorted((left, right) => Number(right.from - left.from));
+  return digits.reduce(
+    (limits, digit) => {
+      const isDividend = digit.dividend.text === integer.text;
+      if (!isDividend && getNegated(digit.dividend)?.text !== integer.text) return limits;
+      const term = digit.value.text;
+      const known = getKnownRange(decisions, bounds.get(term) ?? { term });
+      return isDividend
+        ? joinDigit(limits, digit, known)
+        : flipLimits(joinDigit(flipLimits(limits), digit, known));
+    },
+    getFormulaLimits(decisions, bounds, integer),
+  );
+};
+
+const getFormulaLimits = (
   decisions: readonly Decision[],
   bounds: ReadonlyMap<string, Range>,
   integer: Value,
