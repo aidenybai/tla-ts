@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { TlaTypeScriptError } from "../../src/errors";
 import { getObligations } from "../../src/obligations";
 import { TLAPM_LIBRARY } from "../../src/prover/tlapm-library";
 import { getProgramProof } from "../../src/typescript/program-proof";
@@ -62,6 +63,35 @@ describe("getProgramProof picks the proof of a program", () => {
       modules: new Map(),
       isCompiled: false,
     });
+  });
+
+  it.each([
+    ["any", "JSON.parse(String(count < 2))"],
+    ["unknown", "count < 2"],
+    ["boolean | undefined", "(count > 5 ? undefined : count < 2)"],
+  ])("refuses a check of type %s that may return false", async (type, body) => {
+    const source = `${COUNTER}export const isLow = (): ${type} => ${body};\n`;
+    await expect(getProgramProof({ source, fileName: "counter.ts" })).rejects.toThrow(
+      "tla-ts can't tell whether isLow is an invariant: it may return false",
+    );
+  });
+
+  it("refuses such a check of a program that only JS.tla covers", async () => {
+    const source = `${CLOSURE}export const isLow = (): unknown => count < 2;\n`;
+    await expect(getProgramProof({ source, fileName: "closure.ts" })).rejects.toThrow(
+      TlaTypeScriptError,
+    );
+  });
+
+  it.each([
+    ["unknown", "count"],
+    ["any", "[count][0]"],
+    ["boolean | undefined", "(count >= 0 ? undefined : true)"],
+  ])("leaves out a getter of type %s that never returns false", async (type, body) => {
+    const source = `${COUNTER}export const getCount = (): ${type} => ${body};\n`;
+    const proof = await getProgramProof({ source, fileName: "counter.ts" });
+    expect(proof.isCompiled).toBe(false);
+    expect(proof.source).toMatch(/^Inv == \/\\ TypeOK\n +\/\\ isCounted\n\n/m);
   });
 
   it("writes a proof through JS.tla that parses for a program that the translation rejects", async () => {

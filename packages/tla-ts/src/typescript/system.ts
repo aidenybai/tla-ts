@@ -66,7 +66,15 @@ interface ParsedProject {
   fileNames: ReadonlySet<string>;
 }
 
-export type LearnedLibrary = "util" | "stream" | "timers" | "crypto" | "zlib";
+export type LearnedLibrary =
+  | "util"
+  | "stream"
+  | "timers"
+  | "http"
+  | "crypto"
+  | "zlib"
+  | "brotliDecoder"
+  | "brotliEncoder";
 
 export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.

@@ -6,6 +6,7 @@ import {
   TlaWithheldValueError,
 } from "./errors";
 import { alignCapturedStates, isCheckKept } from "./js-tla-canonical";
+import { reportLeftTask } from "./runtime";
 import {
   applyFunction,
   createRecord,
@@ -161,14 +162,14 @@ const runNative = (
 const isReturnHeld = (engine: EngineProgram, result: Slot, returns: Value) => {
   const kind = applyFunction(returns, "kind");
   if (kind === "any") return true;
-  if (result === ABRUPT) return false;
   const isOfType = engine.natives?.ports.get("IsOfType");
-  if (kind !== "awaited") return isOfType?.run(STATE, result, returns) === true;
+  if (result === ABRUPT || isOfType === undefined) return undefined;
+  if (kind !== "awaited") return isOfType.run(STATE, result, returns) === true;
   if (!(result instanceof NObj)) throw new TlaStepEngineFallback("an async call of no promise");
   const slots = registers.nativeHeap.getSlots(result.id);
   return (
     getFieldOf(slots, FIELDS.state) !== "fulfilled" ||
-    isOfType?.run(
+    isOfType.run(
       STATE,
       fromTla(getFieldOf(slots, FIELDS.result)),
       applyFunction(returns, "type"),
@@ -176,19 +177,40 @@ const isReturnHeld = (engine: EngineProgram, result: Slot, returns: Value) => {
   );
 };
 
-const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value => {
+const getReturned = (
+  engine: EngineProgram,
+  args: Value[],
+  result: Slot,
+  isHeld: boolean | undefined,
+  isFlagged: boolean,
+) => {
+  if (isHeld === true) return isFlagged ? false : "";
+  addCount(counts.entries, "ReturnedOf");
+  if (isHeld === false && isFlagged) return true;
+  const text = callTla(engine.program, "ReturnedOf@ProgramCode", [
+    toResultTla(registers.nativeHeap.materialize(), result),
+    args[3],
+  ]);
+  return isFlagged ? text !== "" : text;
+};
+
+const getAssumed = (
+  engine: EngineProgram,
+  args: Value[],
+  result: Slot,
+  isFlagged: boolean,
+): Value => {
   const heap = registers.nativeHeap;
   if (result === ABRUPT && heap.completion.type === "throw") {
     return createRecord([
       ["changed", false],
-      ["returned", ""],
+      ["returned", isFlagged ? false : ""],
       ["thrown", createTuple([toResultTla(heap.materialize(), result)])],
     ]);
   }
   const isKept = heap.isWritten ? isCheckKept(args[0], heap.materializeWrites()) : true;
   if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
   const isHeld = isReturnHeld(engine, result, args[3]);
-  if (!isHeld) addCount(counts.entries, "ReturnedOf");
   return createRecord([
     [
       "changed",
@@ -200,15 +222,7 @@ const getAssumed = (engine: EngineProgram, args: Value[], result: Slot): Value =
           [args[0], toResultTla(heap.materialize(), result)],
         ),
     ],
-    [
-      "returned",
-      isHeld
-        ? ""
-        : callTla(engine.program, "ReturnedOf@ProgramCode", [
-            toResultTla(heap.materialize(), result),
-            args[3],
-          ]),
-    ],
+    ["returned", getReturned(engine, args, result, isHeld, isFlagged)],
     ["thrown", createTuple([])],
   ]);
 };
@@ -451,7 +465,9 @@ const runConvertedStep = (
       }
       if (nextTime !== time) heap.setField("time", nextTime);
       addCount(counts.entries, "ConvertedStep");
-      return modelCall.run(STATE, args[1], [...toList(fromTla(args[2])), value]);
+      const result = modelCall.run(STATE, args[1], [...toList(fromTla(args[2])), value]);
+      reportLeftTask(context.environment.runtime, unitsToString(args[1]), context.state);
+      return result;
     },
     (result) => getStepped(engine, step.kind, before, forced, documented, result),
   );
@@ -477,14 +493,15 @@ const runWholeLoop: RunHook = (stepEngine, args, context) =>
     : undefined;
 
 const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], context: Context) =>
-  name === "AssumedOf" || name === "ActionCall"
+  name === "AssumedOf" || name === "FlaggedOf" || name === "ActionCall"
     ? runModelCall(
         name,
         args,
         getProgram(stepEngine, context),
-        name === "AssumedOf"
-          ? (result) => getAssumed(getProgram(stepEngine, context), args, result)
-          : undefined,
+        name === "ActionCall"
+          ? undefined
+          : (result) =>
+              getAssumed(getProgram(stepEngine, context), args, result, name === "FlaggedOf"),
       )
     : runNative(getProgram(stepEngine, context), args[0], (natives) => {
         const isWhole = name === "Program" || name === "EvalRun";
@@ -611,6 +628,7 @@ const HOOKS: [string, number][] = [
   ["ProgramModuleDeclarations", 3],
   ["EvalRun", 3],
   ["AssumedOf", 4],
+  ["FlaggedOf", 4],
   ["ActionCall", 3],
 ];
 
@@ -685,6 +703,17 @@ const CONVERTER = /^Convert\d+$/;
 
 const isConverter = (name: string) => CONVERTER.test(name);
 
+const reportTasks = (modelCall: Builtin): Builtin => ({
+  ...modelCall,
+  evaluate: (args, context) => {
+    const result = modelCall.evaluate(args, context);
+    const runtime = context?.environment.runtime;
+    if (runtime?.leftTask !== undefined)
+      reportLeftTask(runtime, unitsToString(args[1]), context?.state);
+    return result;
+  },
+});
+
 export const createStepEngineRuntimeOperators = (
   replaced: (name: string, args: Value[], context: Context | undefined) => Value,
 ): Builtin[] => [
@@ -738,7 +767,7 @@ export const createStepEngineOperators = (
   ].map((hook, hookIndex) => {
     const isHookConverter = isConverter(hook[0]);
     const step = hook[2];
-    return {
+    const builtin: Builtin = {
       kind: "Builtin",
       name: hook[0],
       arity: hook[1],
@@ -833,5 +862,6 @@ export const createStepEngineOperators = (
       evaluateBinary: undefined,
       isReplacedBodyAnalyzed: step !== undefined,
     };
+    return hook[0] === "ActionCall" || hook[0] === "AssumedOf" ? reportTasks(builtin) : builtin;
   });
 };
