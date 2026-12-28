@@ -243,13 +243,13 @@ export const wrongRing = (): Item => {
 declare enum Size { Small, Large }
 interface Tagged<Tag> { tag: Tag; value: number; inner: Tree[] }
 const leaf = { tag: "leaf", value: 1, inner: [] };
+export const wrong = (): Tagged<"branch"> => as({ tag: "branch", value: 1, inner: [leaf, { tag: "leaf", value: "2", inner: [] }] });
+export const wrongSmall = (): Tagged<"leaf"> => as({ tag: "leaf", value: 1, inner: [{ tag: 0, value: 1, inner: [{ tag: "branch", value: "2", inner: [] }] }] });
 export const correct = (): Tree => as({ tag: "branch", value: 1, inner: [leaf, { tag: 0, value: 2, inner: [leaf] }] });
-export const wrong = (): Tree => as({ tag: "branch", value: 1, inner: [leaf, { tag: "leaf", value: "2", inner: [] }] });
-export const wrongSmall = (): Tree => as({ tag: "leaf", value: 1, inner: [{ tag: 0, value: 1, inner: [{ tag: "branch", value: "2", inner: [] }] }] });
 `;
     expect(await getComparedReturned(source)).toEqual([
-      "wrong: an object",
-      "wrongSmall: an object",
+      "wrong: an object whose inner[1] is an object",
+      "wrongSmall: an object whose inner[0].inner[0] is an object",
     ]);
   });
 
@@ -280,20 +280,16 @@ export const wrong = (): Level2 => as({ left: { left: { value: 1 }, right: { val
     ]);
   });
 
-  it("in a type with 3,000 tags", () => {
+  it("in a type 16,000 levels deep, in a union that accepts any value", () => {
     const tags = Array.from(
-      { length: 3000 },
-      (_value, index) => `t${index}: "t${(index + 1) % 3000}"`,
+      { length: 400 },
+      (_value, index) => `t${index}: "t${(index + 1) % 400}"`,
     );
     const source = `interface Step { ${tags.join("; ")} }
-interface State<Tag extends keyof Step> { value: number; next: State<Step[Tag]> | null }
-export const wrong = (): State<"t0"> => as({ value: 1, next: { value: 2, next: { value: "3", next: null } } });
+interface State<Tag extends keyof Step> { next: State<Step[Tag]>${"[]".repeat(40)} }
+export const read = <Item>(item: Item): Item | State<"t0"> => item;
 `;
-    const result = check(source);
-    expect(result.status).toBe(0);
-    expect(getReturned(result.stdout.split("\n"))).toEqual([
-      'wrong: an object whose next.next.value is "3"',
-    ]);
+    expect(check(source).status).toBe(0);
   });
 
   const getListReturned = (length: number, last: string) => {
@@ -430,6 +426,36 @@ export const deeper = (): Path<"a"> => as(${getNested(13, '"13"')});
       `wrong: an object whose ${"next.".repeat(11)}value is "12"`,
     ]);
     expect(result.stdout).toContain(getNote("Path"));
+  });
+
+  it("shares its 8 levels with the types it holds that hold it in turn", () => {
+    const result = check(`interface First<T> { left: Second<T[]> | null; right: Second<() => T> | null }
+interface Second<T> { left: Third<T[]> | null; right: Third<() => T> | null }
+interface Third<T> { value: number; left: First<T[]> | null; right: First<() => T> | null }
+export const wrong = (): First<number> => as({ left: { left: { value: "1", left: null, right: null }, right: null }, right: null });
+`);
+    expect(result.status).toBe(0);
+    expect(getReturned(result.stdout.split("\n"))).toEqual([
+      'wrong: an object whose left.left.value is "1"',
+    ]);
+    expect(result.stdout).toContain(getNote("First"));
+  });
+
+  it("is checked to the end where types without arguments lie between its levels", () => {
+    const links = Array.from(
+      { length: 12 },
+      (_value, index) => `interface Link${index} { next: Box<Link${index + 1}> }\n`,
+    );
+    const result = check(`interface Box<T> { value: T }
+interface Two<Left, Right> { left: Left; right: Right }
+${links.join("")}interface Link12 { next: Box<Two<string, Two<string, number>>> }
+export const wrong = (): Link0 => as(${"{ next: { value: ".repeat(13)}{ left: "a", right: { left: 1, right: 1 } }${" } }".repeat(13)});
+`);
+    expect(result.status).toBe(0);
+    expect(getReturned(result.stdout.split("\n"))).toEqual([
+      `wrong: an object whose ${"next.value.".repeat(13)}right.left is 1`,
+    ]);
+    expect(result.stdout).not.toContain("levels deep");
   });
 
   it.each([

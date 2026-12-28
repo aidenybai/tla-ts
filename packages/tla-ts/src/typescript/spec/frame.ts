@@ -154,8 +154,11 @@ type BindingNode = ts.Identifier | ts.FunctionDeclaration | ts.ExportAssignment;
 interface BuiltType {
   type: ts.Type;
   place: ts.Symbol | ts.Node | undefined;
+  level: number;
+  segment: number;
   text: Generator<ts.Type, string, string>;
   firstBuilt: number;
+  hasStoppedType: boolean;
 }
 
 interface Declared {
@@ -3777,10 +3780,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const isPrimitive = (type: ts.Type) => TYPE_KINDS.some((entry) => type.flags & entry.flag);
   const typeTerms = new Map<ts.Type, string | undefined>();
   const innerTypes = new Map<ts.Type, ts.Type[]>();
-  const builtTypes: ts.Type[] = [];
   const recursiveIndexes = new Map<ts.Type, number>();
   const recursiveTerms: string[] = [];
-  let stoppedDepth = Infinity;
   const stoppedTypes = new Set<string>();
   const typeTermIndexes = new Map<string, number>();
   const typeTermBodies: string[] = [];
@@ -3845,6 +3846,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     type.aliasSymbol !== undefined ||
     (((type.getSymbol()?.flags ?? 0) & (ts.SymbolFlags.Class | ts.SymbolFlags.Interface)) !== 0 &&
       !isListType(type));
+  const hasNoTypeArguments = (type: ts.Type) =>
+    type.aliasSymbol === undefined
+      ? type.isClassOrInterface()
+      : type.aliasTypeArguments === undefined;
   const addTypeParts = (type: ts.Type, parts: Set<ts.Type>) => {
     if (parts.has(type)) return;
     parts.add(type);
@@ -3876,16 +3881,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return getTypeSize(inner, known) > getTypeSize(outer, known);
   };
   const isStoppedAt = (outer: readonly BuiltType[], depth: number) => {
-    let start = depth;
-    for (let level = 0; level < MOST_GROWN_LEVELS && start >= 0; level++) {
-      start = outer.findLastIndex(
-        (entry, index) => index < start && entry.place === outer[depth].place,
-      );
-    }
-    if (start < 0) return false;
+    const built = outer[depth];
+    const start = outer.findLastIndex(
+      (entry, index) =>
+        index >= built.segment &&
+        entry.place === built.place &&
+        built.level - entry.level >= MOST_GROWN_LEVELS,
+    );
+    if (start === -1) return false;
     const named = getNamedType(outer, start);
     if (!isLargerType(getNamedType(outer, depth), named)) return false;
-    stoppedDepth = Math.min(stoppedDepth, start);
+    outer[built.segment].hasStoppedType = true;
     stoppedTypes.add(
       named?.aliasSymbol?.name ??
         named?.getSymbol()?.name ??
@@ -3976,6 +3982,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const getTypeTerm = (root: ts.Type): string => {
     const outer: BuiltType[] = [];
+    const builtTypes: ts.Type[] = [];
     const getStartedTerm = (type: ts.Type) => {
       const known = typeTerms.get(type);
       if (known !== undefined) return known;
@@ -3986,15 +3993,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
       typeTerms.set(type, undefined);
       innerTypes.set(type, []);
+      const holder = outer.at(-1);
+      const place = isListType(type)
+        ? isTypeReference(type)
+          ? type.node
+          : undefined
+        : type.getSymbol();
       outer.push({
         type,
-        place: isListType(type)
-          ? isTypeReference(type)
-            ? type.node
-            : undefined
-          : type.getSymbol(),
+        place,
+        level: (holder?.level ?? 0) + (place === undefined ? 0 : 1),
+        segment:
+          holder === undefined || hasNoTypeArguments(type) ? outer.length : holder.segment,
         text: buildTypeText(type, outer, outer.length),
         firstBuilt: builtTypes.length,
+        hasStoppedType: false,
       });
       return "";
     };
@@ -4009,19 +4022,20 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       outer.pop();
       const recursiveIndex = recursiveIndexes.get(built.type);
       if (recursiveIndex !== undefined) recursiveTerms[recursiveIndex] = step.value;
-      if (stoppedDepth === outer.length) {
+      if (built.segment === outer.length) {
         for (const inner of builtTypes.splice(built.firstBuilt)) {
+          if (!built.hasStoppedType) continue;
           typeTerms.delete(inner);
           recursiveIndexes.delete(inner);
         }
-        stoppedDepth = Infinity;
+      } else {
+        builtTypes.push(built.type);
       }
       term =
         recursiveIndex === undefined || step.value === ANY_TERM
           ? step.value
           : `~${recursiveIndex}~`;
       typeTerms.set(built.type, term);
-      builtTypes.push(built.type);
     }
     return term;
   };
