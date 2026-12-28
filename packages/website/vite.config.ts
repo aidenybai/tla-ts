@@ -20,7 +20,15 @@ import { getCheckerTable, getSection, TIMEOUT_SECONDS, TLA_TS, TLC } from "./src
 import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
-import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "./src/lib/docs";
+import { getReleases } from "./src/lib/changelog";
+import {
+  CHANGELOG_SLUG,
+  DOCS_GROUPS,
+  DOCS_ROUTE,
+  DOCS_SLUGS,
+  getDocsRoute,
+  getDocsSlug,
+} from "./src/lib/docs";
 import { getSearch, getTraceSearch } from "./src/lib/search";
 import { getFileName, getProgramPaths, readProgram } from "./scripts/programs";
 import { recordRun } from "./scripts/record-run";
@@ -264,6 +272,8 @@ const getSnippets = (highlight: Awaited<ReturnType<typeof createHighlighter>>) =
 const ORIGIN = "https://tla-ts.com";
 const DOCS = "virtual:docs";
 const DOCS_URL = new URL("./docs/", import.meta.url);
+const CHANGELOG = "virtual:changelog";
+const CHANGELOG_URL = new URL("../../CHANGELOG.md", import.meta.url);
 const BENCHMARKS_PATH = fileURLToPath(new URL("benchmarks.md", DOCS_URL));
 const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
 
@@ -306,7 +316,20 @@ const BUG_SLUGS = [...FEATURED_BUGS.map((bug) => bug.slug), ...NPM_BUGS.keys()].
   (slug) => !WITHDRAWN_SLUGS.has(slug),
 );
 
+const getDocsUrl = (slug: string) =>
+  slug === CHANGELOG_SLUG ? CHANGELOG_URL : new URL(`${slug}.md`, DOCS_URL);
+
+const readChangelogChapter = () => {
+  const releases = getReleases(readFileSync(CHANGELOG_URL, "utf8"), () => []);
+  return {
+    title: "Changelog",
+    summary: `Every release of TLA-ts, from ${releases.at(-1)?.version} to ${releases[0].version}.`,
+    body: "",
+  };
+};
+
 const readChapter = (slug: string, directory: URL) => {
+  if (slug === CHANGELOG_SLUG) return readChangelogChapter();
   const study = directory === BUGS_URL ? NPM_BUGS.get(slug) : undefined;
   if (study) return study;
   const groups = CHAPTER.exec(readFileSync(new URL(`${slug}.md`, directory), "utf8"))?.groups;
@@ -390,12 +413,15 @@ const getLlms = () =>
 
 const docs = (): Plugin => ({
   name: "docs",
-  resolveId: (id) => (id === DOCS ? `\0${DOCS}` : undefined),
+  resolveId: (id) => (id === DOCS || id === CHANGELOG ? `\0${id}` : undefined),
   async load(id) {
-    if (id !== `\0${DOCS}`) return undefined;
-    for (const slug of DOCS_SLUGS)
-      this.addWatchFile(fileURLToPath(new URL(`${slug}.md`, DOCS_URL)));
+    if (id !== `\0${DOCS}` && id !== `\0${CHANGELOG}`) return undefined;
+    for (const slug of DOCS_SLUGS) this.addWatchFile(fileURLToPath(getDocsUrl(slug)));
     const highlight = await createHighlighter();
+    if (id === `\0${CHANGELOG}`)
+      return `export const releases = ${JSON.stringify(
+        getReleases(readFileSync(CHANGELOG_URL, "utf8"), (body) => getBlocks(body, highlight)),
+      )};`;
     return `export const chapters = ${JSON.stringify(
       Object.fromEntries(DOCS_SLUGS.map((slug) => [slug, getChapter(slug, DOCS_URL, highlight)])),
     )};`;
@@ -1014,7 +1040,7 @@ const pages = (): Plugin => ({
       this.emitFile({
         type: "asset",
         fileName: getChapterFile(slug),
-        source: readFileSync(new URL(`${slug}.md`, DOCS_URL), "utf8").replace(
+        source: readFileSync(getDocsUrl(slug), "utf8").replace(
           DOCS_LINK,
           `](${ORIGIN}$<route>.md$<hash>)`,
         ),

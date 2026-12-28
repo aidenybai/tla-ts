@@ -239,7 +239,13 @@ export interface Builtin {
   evaluateLazy?: (args: Expression[], context: Context) => Value;
   kept?: KeptEvaluation;
   evaluateValues?: (args: Value[], context: Context) => Value | undefined;
+  around?: AroundEvaluation;
   signature?: string;
+}
+
+export interface AroundEvaluation {
+  valueCount: number;
+  evaluate: (values: Value[], callReplaced: () => Value, context: Context) => Value;
 }
 
 export interface KeptEvaluation {
