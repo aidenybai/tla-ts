@@ -924,6 +924,34 @@ export const step = () => {
 
 const LISTED: [string, string, number][] = [
   [
+    "a parameter that a loop tests on too many paths",
+    `let first: 0 | 1 | 2 | 3 = 0;
+let isRight = true;
+export const step = (next: 0 | 1 | 2 | 3) => {
+  let text = "";
+  for (let index = 0; index < 12; index++) text += (next + index) % 3 === 0 ? "a" : "b";
+  isRight = text.length === 12;
+  first = next;
+};
+export const isLong = () => isRight && first >= 0;
+`,
+    4,
+  ],
+  [
+    "a parameter whose formula doubles in a loop",
+    `let count: 0 | 1 | 2 = 0;
+let isRight = true;
+export const step = (next: 0 | 1 | 2) => {
+  let time: number = next;
+  for (let index = 0; index < 30; index++) time += time;
+  isRight = time === next * 2 ** 30;
+  count = next;
+};
+export const isDoubled = () => isRight;
+`,
+    3,
+  ],
+  [
     "text of a number",
     `let count = 0;
 export const step = () => {

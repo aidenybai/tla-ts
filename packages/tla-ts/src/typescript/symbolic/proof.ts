@@ -81,6 +81,8 @@ const MOST_DECISIONS = 200;
 
 const MOST_PATHS = 2_000;
 
+class PathOverflow extends Overflow {}
+
 const MOST_ROUNDS = 20;
 
 const MOST_NESTED = 20;
@@ -291,7 +293,7 @@ const createExplorer = (entry: ts.SourceFile) => {
       const outcome = run();
       paths.push({ decisions: decisions.map((decision) => ({ ...decision })), outcome });
       if (paths.length > MOST_PATHS) {
-        throw new Overflow(
+        throw new PathOverflow(
           new TlaTypeScriptError(
             `tla-ts can't prove a function with more than ${MOST_PATHS} paths`,
             entry,
@@ -540,6 +542,14 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const paths = listed.get(origin.owner) ?? new Set();
     listed.set(origin.owner, paths.add(origin.path));
     isStale = true;
+  };
+
+  const listDecided = () => {
+    const decided = [...terms].filter((term) =>
+      explorer.listTests().some((test) => mentions(test.text, term[0])),
+    );
+    for (const term of decided) addListed(term[1]);
+    return decided.length > 0;
   };
 
   const isListed = (origin: Origin) => {
@@ -1018,15 +1028,6 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         ),
       );
 
-    const listDecided = () => {
-      const decided = [...terms].filter((term) =>
-        explorer.listTests().some((test) => mentions(test.text, term[0])),
-      );
-      if (decided.length === 0) return;
-      for (const term of decided) addListed(term[1]);
-      throw new Restart();
-    };
-
     const noteLoaded = (programFunction: ProgramFunction) => {
       const changed = heap.getChanges();
       const cells: Cell[] = [
@@ -1076,7 +1077,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           }
           if (error instanceof Refuted) return { result: false, changes: [] };
           if (error instanceof Vacuous) return { result: true, changes: [], isVacuous: true };
-          if (error instanceof TlaTypeScriptError) listDecided();
+          if (error instanceof TlaTypeScriptError && listDecided()) throw new Restart();
           throw error;
         } finally {
           heap.restore();
@@ -1237,8 +1238,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         if (complete !== undefined) return complete;
       } catch (error) {
         if (error instanceof Overflow) {
-          if (joined !== undefined || listed.size === 0) throw error.error;
-          joined = [];
+          if (joined === undefined && listed.size > 0) joined = [];
+          else if (!(error instanceof PathOverflow && listDecided())) throw error.error;
         } else if (!(error instanceof Restart)) throw error;
       }
     }
