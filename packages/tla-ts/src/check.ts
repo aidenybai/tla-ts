@@ -183,6 +183,7 @@ import {
 import type { TlcVersion } from "./tlc/version";
 import type { PreparedModule } from "./tlc/order";
 import type { SuccessorLaunch, SuccessorWorkers } from "./successor-workers";
+import type { ObservedStep, TraceMismatch } from "./trace-validation";
 import type { PlainRecord } from "./plain-module";
 import type { WorkerProgram } from "./typescript/spec/worker-program";
 import type { TypedResult } from "./typed-tier";
@@ -231,6 +232,8 @@ export interface CheckOptions {
   isDiffTrace?: boolean;
   /** TLC's -maxSetSize: the most elements TLC enumerates into a set, or states into a list of them. */
   maxSetSize?: number;
+  /** The states that real code recorded, which the check follows instead of searching. A step constrains only the variables it holds. */
+  trace?: readonly ObservedStep[];
   /** TLC's -dump: writes the reachable states, or with `dot` the state graph, through writeFile, which gets a long one as bytes. */
   dump?: StateDump;
   /** Receives the state graph, which the check of a service's calls reads after the search. */
@@ -381,6 +384,7 @@ export type CheckStatus =
   | "liveness-violation"
   | "postcondition-violation"
   | "periodic-violation"
+  | "trace-mismatch"
   | "deadlock"
   | "error";
 
@@ -474,6 +478,8 @@ export interface CheckResult {
   /** Above 0 after a success that a proof about an endless counter ended, which counts only the states before it. */
   queuedStates: number;
   depth: number;
+  /** Where the spec stops allowing the `trace` option, with the status "trace-mismatch". */
+  mismatch?: TraceMismatch;
   /** Once TLC computed all the initial states without a violation or an error. */
   initialStates: InitialStates | undefined;
   /** How many expanded states found each number of new states, when TLC prints the outdegree. */
@@ -2508,6 +2514,7 @@ const searchStates = (
         startLevels,
         index,
         leastWaiting,
+        runtime.reportedEvents,
       )
     );
   };

@@ -2612,6 +2612,71 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       const callee = getConstantCallee(name, args.length);
       return callee && apply(callee, args, exceptAt);
     };
+    const walkDefinitions = (
+      expression: Expression & { kind: "Let" },
+      exceptAt: number | undefined,
+    ) => {
+      if (expression.recursive || expression.instances) return false;
+      const depth = locals.length;
+      for (const inner of expression.definitions)
+        locals.push({ kind: "Pending", name: inner.name });
+      for (let index = 0; index < expression.definitions.length; index++) {
+        const inner = expression.definitions[index];
+        const outerAllParams = allParams;
+        const outerOwnAllParams = ownAllParams;
+        const outerNonLeibnizParams = nonLeibnizParams;
+        allParams = undefined;
+        ownAllParams = undefined;
+        nonLeibnizParams = undefined;
+        const params =
+          inner.kind === "Operator" && inner.params.length === 0
+            ? walk(inner.body, exceptAt)
+            : undefined;
+        locals[depth + index] = {
+          kind: "Let",
+          name: inner.name,
+          params: params ?? 0,
+          applied,
+          allParams,
+          nonLeibnizParams,
+        };
+        allParams = outerAllParams;
+        ownAllParams = outerOwnAllParams;
+        nonLeibnizParams = outerNonLeibnizParams;
+        if (params === undefined) return false;
+      }
+      return true;
+    };
+    const walkBranches = (
+      expression: Expression & { kind: "If" | "Let" },
+      exceptAt: number | undefined,
+    ) => {
+      const depth = locals.length;
+      let last: Expression = expression;
+      let params = 0;
+      let appliedParams = 0;
+      let isApplying = false;
+      let hasBranch = false;
+      while (last.kind === "If" || last.kind === "Let") {
+        if (last.kind === "Let") {
+          if (!walkDefinitions(last, exceptAt)) return undefined;
+          last = last.body;
+          continue;
+        }
+        const branch = apply(IF_LEVELS, [last.condition, last.consequent], exceptAt);
+        if (branch === undefined) return undefined;
+        params |= branch;
+        if (applied !== undefined) isApplying = true;
+        appliedParams |= applied ?? branch;
+        hasBranch = true;
+        last = last.alternative;
+      }
+      const rest = hasBranch ? apply(IF_LEVELS, [last], exceptAt) : walk(last, exceptAt);
+      locals.length = depth;
+      if (rest === undefined) return undefined;
+      if (isApplying || applied !== undefined) applied = appliedParams | (applied ?? rest);
+      return params | rest;
+    };
     const walk = (expression: Expression, exceptAt: number | undefined): number | undefined => {
       switch (expression.kind) {
         case "Number":
@@ -2636,11 +2701,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
             exceptAt,
           );
         case "If":
-          return apply(
-            IF_LEVELS,
-            [expression.condition, expression.consequent, expression.alternative],
-            exceptAt,
-          );
+        case "Let":
+          return walkBranches(expression, exceptAt);
         case "Case":
           return apply(
             CASE_LEVELS,
@@ -2650,43 +2712,6 @@ export const createLevelAnalyzer = (context: LevelContext) => {
             ],
             exceptAt,
           );
-        case "Let": {
-          if (expression.recursive || expression.instances) return undefined;
-          const depth = locals.length;
-          for (const inner of expression.definitions)
-            locals.push({ kind: "Pending", name: inner.name });
-          for (let index = 0; index < expression.definitions.length; index++) {
-            const inner = expression.definitions[index];
-            const outerAllParams = allParams;
-            const outerOwnAllParams = ownAllParams;
-            const outerNonLeibnizParams = nonLeibnizParams;
-            allParams = undefined;
-            ownAllParams = undefined;
-            nonLeibnizParams = undefined;
-            const params =
-              inner.kind === "Operator" && inner.params.length === 0
-                ? walk(inner.body, exceptAt)
-                : undefined;
-            locals[depth + index] = {
-              kind: "Let",
-              name: inner.name,
-              params: params ?? 0,
-              applied,
-              allParams,
-              nonLeibnizParams,
-            };
-            allParams = outerAllParams;
-            ownAllParams = outerOwnAllParams;
-            nonLeibnizParams = outerNonLeibnizParams;
-            if (params === undefined) {
-              locals.length = depth;
-              return undefined;
-            }
-          }
-          const body = walk(expression.body, exceptAt);
-          locals.length = depth;
-          return body;
-        }
         case "Forall":
         case "Exists":
           return applyBound(

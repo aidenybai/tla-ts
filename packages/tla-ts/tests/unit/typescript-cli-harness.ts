@@ -32,7 +32,11 @@ export const writeCallers = (directory: string, text: string) => {
 };
 
 export const runCli = (directory: string, args: string[]) =>
-  spawnSync(process.execPath, [DIST_CLI, ...args], { cwd: directory, encoding: "utf8" });
+  spawnSync(process.execPath, [DIST_CLI, ...args], {
+    cwd: directory,
+    encoding: "utf8",
+    maxBuffer: 1 << 26,
+  });
 
 export const getExit = (result: ReturnType<typeof runCli>) => [
   result.status,

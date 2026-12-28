@@ -79,7 +79,7 @@ export const DocsLink = () => (
 
 export const BenchmarksLink = () => (
   <a href="/docs/benchmarks" className={ARROW_LINK_CLASS_NAME}>
-    Compare TLA-ts with five other TLA+ checkers
+    All benchmarks
     <IconArrowRightShort aria-hidden className="size-3.5" />
   </a>
 );

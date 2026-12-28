@@ -3928,11 +3928,14 @@ const DOM_EXCEPTION_MODULE = "node:internal/per_context/domexception";
 
 const URL_MODULE = "node:internal/url:commonjs";
 
+const ENCODING_MODULE = "node:internal/encoding:commonjs";
+
 const GLOBAL_MODULES = new Map([
   [EVENT_TARGET_MODULE, { names: [...EVENT_TARGET_GLOBALS], isAccessor: false }],
   [DOM_EXCEPTION_MODULE, { names: [...DOM_EXCEPTION_GLOBALS], isAccessor: false }],
   ["node:buffer:commonjs", { names: ["Buffer"], isAccessor: true }],
   [URL_MODULE, { names: ["URL", "URLSearchParams"], isAccessor: false }],
+  [ENCODING_MODULE, { names: ["TextDecoder"], isAccessor: false }],
 ]);
 
 const EVENT_TARGET_ID = "tla-ts:event_target";
@@ -4384,6 +4387,18 @@ const getUrlFacade = (system: ProgramSystem) => {
         text,
       };
 };
+
+const getEncodingFacade = (system: ProgramSystem) => {
+  const text = system.readLibraries?.get("encoding");
+  return text === undefined || text === ""
+    ? undefined
+    : { kind: "commonjs" as const, names: ["TextDecoder"], isComplete: true, text };
+};
+
+const NEEDED_LIBRARIES = new Map<LearnedLibrary, LearnedLibrary>([
+  ["zlib", "stream"],
+  ["encoding", "util"],
+]);
 
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
@@ -4880,12 +4895,13 @@ const UTIL_LOADED_URL = `get URL() { return require("node:internal/url").URL; },
 const getUtilInternals = (
   keys: string,
   url: string,
+  decoder: string,
 ) => `  "internal/assert": ObjectAssign((value) => { if (!value) stop(); }, { fail: stop }),
   "internal/bootstrap/realm": { BuiltinModule: { exists: leave } },
   "internal/buffer": { hexSlice },
   ${keys},
   "internal/encoding": {
-    TextDecoder: nodeGlobals.TextDecoder,
+    ${decoder},
     get TextEncoder() { return process.getBuiltinModule("tla-ts:util").TextEncoder; },
   },
   "internal/errors": {
@@ -4990,7 +5006,7 @@ const utilProcess = {
   cwd: () => process.cwd(),
 };
 const internal = {
-${getUtilInternals(system.readLibraries?.has("crypto") ? UTIL_CRYPTO_KEYS : UTIL_KEYS, getUrlFacade(system) === undefined ? UTIL_URL : UTIL_LOADED_URL)}};
+${getUtilInternals(system.readLibraries?.has("crypto") ? UTIL_CRYPTO_KEYS : UTIL_KEYS, getUrlFacade(system) === undefined ? UTIL_URL : UTIL_LOADED_URL, getEncodingFacade(system) === undefined ? "TextDecoder: nodeGlobals.TextDecoder" : 'get TextDecoder() { return require("node:internal/encoding").TextDecoder; }')}};
 const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
 ${sources
   .map(
@@ -5511,6 +5527,7 @@ const LIBRARIES = new Map([
   [PACKAGED_PUNYCODE, getPunycodeFacade],
   [HTTP_HEADERS_MODULE, getHttpHeadersFacade],
   ["node:internal/url", getUrlFacade],
+  ["node:internal/encoding", getEncodingFacade],
 ]);
 
 const getLibrary = (name: string, system: ProgramSystem) => {
@@ -6059,6 +6076,7 @@ const loadFiles = (
     numbers.set(TIMERS_PROMISES_MODULE, 2);
   }
   if (getUrlFacade(system) !== undefined) numbers.set(URL_MODULE, numbers.size + 1);
+  if (getEncodingFacade(system) !== undefined) numbers.set(ENCODING_MODULE, numbers.size + 1);
   const files: ProgramFile[] = [];
   const esmImported = new Set<string>([entry]);
   const cjsTexts = new Map<string, string>();
@@ -6857,14 +6875,13 @@ const ENTRY_MODULE_FRAMES = [
   "async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
 ];
 
-const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) =>
-  file.kind === "script"
-    ? "Empty"
-    : getUnitsOf(
-        file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
-          ? system.getNativePath(system.resolvePath(file.path))
-          : pathToFileURL(system.resolvePath(file.path)).href,
-      );
+const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) => {
+  if (file.kind === "script" || file.path.startsWith("node:")) return undefined;
+  const path = system.resolvePath(file.path);
+  return file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
+    ? system.getNativePath(path)
+    : pathToFileURL(path).href;
+};
 
 const getHostBuiltinModule = (
   files: readonly ProgramFile[],
@@ -6888,6 +6905,11 @@ const getHostBuiltinModule = (
     ),
     ...(numbers.has(getBuiltinModuleFile("node:events")) && !ids.has(EVENT_TARGET_ID)
       ? [`id = ${getUnitsOf(EVENT_TARGET_ID)} -> ${numbers.get(EVENT_TARGET_MODULE) ?? 0}`]
+      : []),
+    ...(numbers.has(ENCODING_MODULE) && !ids.has("node:util")
+      ? [
+          `id = ${getUnitsOf("node:util")} -> ${numbers.get(getBuiltinModuleFile("node:util")) ?? 0}`,
+        ]
       : []),
   ];
   return cases.length === 0
@@ -7282,7 +7304,7 @@ const computeProgramImageKey = (
       file.isRejected === true ? "1" : "0",
       String(file.facade ?? -1),
       manifests[i] ?? "",
-      getHostFileLocation(file, system),
+      getHostFileLocation(file, system) ?? "",
       JSON.stringify(
         [...file.targets.entries()].toSorted((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
       ),
@@ -7342,7 +7364,8 @@ export const compileToJsTla = (
         ? learned.flatMap((learnedSource): [LearnedLibrary, string][] => {
             if (learnedSource.kind !== "library") return [];
             const library: [LearnedLibrary, string] = [learnedSource.name, learnedSource.text];
-            return learnedSource.name === "zlib" ? [["stream", ""], library] : [library];
+            const needed = NEEDED_LIBRARIES.get(learnedSource.name);
+            return needed === undefined ? [library] : [[needed, ""], library];
           })
         : [],
     ),
@@ -7971,19 +7994,13 @@ export const compileToJsTla = (
         onLine(
           withInnerLines(
             caseOf(
-              files.map(
-                (file, index) =>
-                  [
-                    apply("=", ["file", numeral(fileIds[index])]),
-                    file.kind === "script"
-                      ? ref("Empty")
-                      : codeUnits(
-                          file.kind === "commonjs" && !/\.[cm]?ts$/.test(file.path)
-                            ? system.getNativePath(system.resolvePath(file.path))
-                            : pathToFileURL(system.resolvePath(file.path)).href,
-                        ),
-                  ] as const,
-              ),
+              files.map((file, index) => {
+                const location = getHostFileLocation(file, system);
+                return [
+                  apply("=", ["file", numeral(fileIds[index])]),
+                  location === undefined ? ref("Empty") : codeUnits(location),
+                ] as const;
+              }),
             ),
             4,
           ),

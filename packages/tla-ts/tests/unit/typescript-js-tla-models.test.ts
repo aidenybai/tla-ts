@@ -1053,6 +1053,77 @@ export const isRight = () => sold + stock === 2;
       ]);
       expect(result.message).toContain("the native canonical form differs");
     });
+
+    const getKeySource = (assign: string) => `
+      const box: any = {
+        async wait() {
+          ${assign.replace("KEY", 'makeKey("a") as unknown as string').replace("LATE", 'await new Promise<string>((resolve) => { release = () => resolve("kept"); })')};
+        },
+      };
+      let release: (() => void) | undefined;
+      const makeKey = (name: string) => ({ toString: () => name });
+      const isWritten = () => Reflect.ownKeys(box).length > 1;
+      export const startFirst = () => {
+        if (release !== undefined || isWritten()) return;
+        makeKey("unused");
+        void box.wait();
+      };
+      export const startLast = () => {
+        if (release !== undefined || isWritten()) return;
+        void box.wait();
+        makeKey("unused");
+      };
+      export const finish = () => {
+        makeKey("other");
+        release?.();
+        release = undefined;
+      };
+      export const isKeyKept = () =>
+        Reflect.ownKeys(box).every((key) =>
+          typeof key === "symbol" ? key.description === "a" : key === "a" || key === "wait");
+    `;
+
+    it.each([
+      "this[KEY] = LATE",
+      "this[KEY] += LATE",
+      "this[KEY] ??= LATE",
+      "super[KEY] = LATE",
+      'this[Symbol("a")] = LATE',
+    ])("keeps the key of a call that waits in %s", async (assign) => {
+      const source = getKeySource(assign);
+      const path = join(directory, "key.ts");
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["startFirst", "finish", "startLast"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isKeyKept: true })),
+      );
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 3, 6]);
+    });
+
+    it("finds that a call writes the name of an object key after it waits", async () => {
+      const source = getKeySource("this[KEY] = LATE").replace(
+        /export const isKeyKept[^]*/,
+        'export const isUnwritten = () => !("a" in box);',
+      );
+      expect((await checkModel(source, "spec.ts", "compared")).status).toBe("invariant-violation");
+    });
+
+    it("fails where the walk skips the object key of a waiting assignment", async () => {
+      const source = getKeySource("this[KEY] = LATE");
+      const result = await checkModel(source, "spec.ts", "compared", [
+        String.raw`\o PlainMaybeRef(ref.name, r)`,
+        "",
+      ]);
+      expect(result.message).toContain("which is not in the domain of the function");
+    });
+
+    it("fails where the rename skips the object key of a waiting assignment", async () => {
+      const source = getKeySource("this[KEY] = LATE");
+      const result = await checkModel(source, "spec.ts", "compared", [
+        "!.name = PlainRenameMaybe(@, number, r), ",
+        "",
+      ]);
+      expect(result.message).toContain("the native canonical form differs");
+    });
   });
 
   describe("starts a service's exported async calls and completes their requests in any order", () => {
@@ -4698,13 +4769,13 @@ export const isNewest = () => version === 0 || cached === "CwKAZmluYWwD";
       ).toEqual(["invariant-violation", 1, 1]);
     });
 
-    it("stops where a step reads the TextDecoder that it makes", async () => {
+    it("stops where a step reads the AbortController that it makes", async () => {
       const result = await checkModel(
-        getSource('new TextDecoder().encoding !== "wrong"'),
+        getSource('new AbortController().reason !== "wrong"'),
         "spec.mjs",
       );
       expect(result.status).not.toBe("invariant-violation");
-      expect(result.message).toContain("tla-ts can't run the host's TextDecoder");
+      expect(result.message).toContain("tla-ts can't run the host's AbortController");
     });
 
     it("numbers the state natively as ESCanonical does", async () => {

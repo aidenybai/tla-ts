@@ -617,6 +617,7 @@ const FIELD_OPS = createField("ops");
 const FIELD_ASYNC_RESOURCE = createField("asyncResource");
 const FIELD_STACK = createField("stack");
 const FIELD_TRACE = createField("trace");
+const FIELD_HOST_MESSAGE = createField("hostMessage");
 const FIELD_DROPPED = createField("dropped");
 const FIELD_LIMIT = createField("limit");
 const FIELD_AT = createField("at");
@@ -5136,6 +5137,8 @@ export const createNativePorts = (program: Program): NativePorts => {
         if (GET_EXOTIC.has(cls)) return NONE;
         const own = h.getOwn(cur.id, prop);
         if (own !== undefined) return isData(own) ? own.value : NONE;
+        if (prop === "message" && getField(h.getSlots(cur.id), FIELD_HOST_MESSAGE) !== undefined)
+          return NONE;
         cur = h.getProto(cur.id);
       }
       return undefined;
@@ -8903,6 +8906,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     receiver: NativeValue,
     key: NativeValue,
   ): "empty" | "nonOptional" | "stop" | undefined => {
+    if (key === toStringTagSymbol) return "nonOptional";
     if (typeof key !== "string") {
       if (!isRandomStringKey(key)) return "empty";
       const tables = getDomTables();
@@ -8988,15 +8992,16 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const kind = fromTla(getFieldOf(trapSlots, FIELDS.data));
     if (hasDomOwners(kind, receiver, key) !== "empty") return false;
-    const targetClass = heap().getClass(target.id);
-    if (
-      GET_EXOTIC.has(targetClass) ||
-      targetClass === "error" ||
-      heap().getProto(target.id) !== null
+    for (
+      let object: NativeValue = target;
+      object instanceof NObj;
+      object = heap().getProto(object.id)
     ) {
-      return false;
+      const objectClass = heap().getClass(object.id);
+      if (GET_EXOTIC.has(objectClass) || objectClass === "error") return false;
+      if (heap().getOwnRandom(object.id, key) !== undefined) return false;
     }
-    return heap().getOwnRandom(target.id, key) === undefined;
+    return true;
   };
   const readPureDenseArray = (list: NativeValue): NativeValue[] | undefined => {
     if (!(list instanceof NObj) || heap().getClass(list.id) !== "array") return undefined;
@@ -9219,9 +9224,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (method === "domHas") {
       const kind = fromTla(getFieldOf(heap().getSlots(func.id), FIELDS.data));
       const status = hasDomOwners(kind, undefined, second);
-      if (status === "empty" && first instanceof NObj && isKey(second)) {
-        return hasProperty(first, second) ?? NONE;
-      }
+      const isInherited =
+        first instanceof NObj && isKey(second) ? hasProperty(first, second) : undefined;
+      if (status === "empty" || isInherited === true) return isInherited ?? NONE;
       if (status === "nonOptional" && kind !== "node") return true;
       return NONE;
     }
@@ -9428,6 +9433,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         }
         if (modName === "tla-ts:dom") {
           const kindVal = toTla(values.length > 1 ? values[1] : undefined);
+          const targetId = heap().allocObject(
+            intrinsic("ObjectPrototype"),
+            "ordinary",
+            registers.constants.makeNone([true]),
+          );
           const handlerId = heap().allocObject(
             null,
             "ordinary",
@@ -9449,7 +9459,6 @@ export const createNativePorts = (program: Program): NativePorts => {
             heap().putOwn(handlerId, domTraps[i][0], dataDesc(trapFn, true, true, true));
           }
           const handler = heap().getRef(handlerId);
-          const objProto = intrinsic("ObjectPrototype");
           return heap().getRef(
             heap().allocObject(
               null,
@@ -9458,7 +9467,7 @@ export const createNativePorts = (program: Program): NativePorts => {
                 ["callable", false],
                 ["constructor", false],
                 ["handler", toTla(handler)],
-                ["target", toTla(objProto)],
+                ["target", toTla(heap().getRef(targetId))],
               ]),
             ),
           );
