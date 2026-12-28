@@ -860,6 +860,37 @@ export const step = () => {
     expect(result.status).toBe(status);
   });
 
+  it.each([
+    ["a directory", "."],
+    ["a file that re-exports it", "main.ts"],
+  ])("refuses assumptions that no call meets in %s", async (_title, target) => {
+    const folder = writeFiles({
+      "model.ts": `${MODEL}TLA.contract(step, ({ exit }) => {
+  TLA.assume(count > 5);
+  return exit.ok;
+});
+`,
+      ...(target === "." ? {} : { "main.ts": 'export * from "./model.ts";\n' }),
+    });
+    const result = await run(folder, ["-workers", "1", target]);
+    expect(result.output).toContain("No call that tla-ts makes meets what stepContract assumes");
+    expect(result.status).toBe(75);
+  });
+
+  it("says nothing about the assumptions of a contract that the entry doesn't export", async () => {
+    const folder = writeFiles({
+      "model.ts": `${MODEL}TLA.contract(step, ({ exit }) => {
+  TLA.assume(count > 5);
+  return exit.ok;
+});
+`,
+      "main.ts": 'export { step } from "./model.ts";\n',
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.output).not.toContain("No call that tla-ts makes");
+    expect(result.status).toBe(0);
+  });
+
   it("reads an imported variable before a step", async () => {
     const folder = writeFiles({
       "state.ts": MODEL.replace("let count", "export let count"),

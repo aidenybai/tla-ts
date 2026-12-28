@@ -106,6 +106,7 @@ interface JsTlaModel extends JsTlaSpec {
   isScript: false;
   notes: string[];
   exportCounts: ExportCounts | undefined;
+  assuming: readonly string[];
   frame: string;
   exportTables: ReadonlyMap<string, number>;
   shownNames: ReadonlyMap<string, string>;
@@ -1398,6 +1399,7 @@ const planModel = (
       isScript: true,
       notes: today.notes,
       exportCounts: today.exportCounts,
+      assuming: today.assuming,
     };
   }
   const stripped = /\.[cm]?ts$/.test(fileName) ? stripTypes(file) : text;
@@ -4270,6 +4272,7 @@ const planModel = (
               `tla-ts doesn't show the variables of these modules in a trace: ${unshown.join(", ")}`,
             ],
       exportCounts: today.exportCounts,
+      assuming: today.assuming,
       frame: `${today.text}\n${today.config}`,
       exportTables,
       shownNames: new Map(
