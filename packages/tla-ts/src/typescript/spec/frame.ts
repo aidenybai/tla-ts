@@ -742,6 +742,7 @@ const BOUND_PREFIXES = [
   "signals",
   "table",
   "value",
+  "marked_value",
 ] as const;
 
 type BoundPrefix = (typeof BOUND_PREFIXES)[number];
@@ -3725,7 +3726,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             ? `${getValueKind(otherTypes[position].member)}${position + 1}`
             : getKindTag(position);
           if (tag === undefined) return other;
-          const value = getBoundName("value", group);
+          const value = getBoundName(isMarked ? "marked_value" : "value", group);
           return {
             text: `{[${tag} |-> ${value}] : ${value} \\in (${other.text})}`,
             size: other.size,

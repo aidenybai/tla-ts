@@ -450,6 +450,29 @@ export const run = () => { const counter = create(); counter.add(); return count
   });
 });
 
+describe("number the values of a type as if no union before it were marked", () => {
+  it.each([
+    ["a function without a call", '["a"] | { 1: "a" }', ", other: symbol", ["value", "value_1"]],
+    ["a function with a call", '["a"] | { 1: "a" }', "", ["value", "value_1"]],
+    [
+      "a union that it lists only a second time",
+      '["a", string | number] | { 1: "a" }',
+      ", other: symbol",
+      ["value_2", "value_3"],
+    ],
+  ])("after %s", (_label, union, parameters, names) => {
+    const frame = frameModel(
+      `export const skip = (value: ${union}${parameters}) => 0;
+export const keep = <Kept extends string | number>(kept: Kept) => 0;
+`,
+      "/project/keep.ts",
+    );
+    if (frame.kind !== "framed") throw new Error("The test can't frame a function it can't call");
+    const note = frame.notes.find((line) => line.startsWith("tla-ts calls keep"));
+    expect(note?.match(/value\w*(?= \\in)/g)).toEqual(names);
+  });
+});
+
 describe("choose the start values of a variable without an initializer", () => {
   it.each([
     ["on at most 10,000 values of a union that TLC compares", "", []],
