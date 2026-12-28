@@ -1,6 +1,12 @@
 import { hasTarget, OP_STRIDE, Operation } from "./rule-operations";
 import { getOperandKind, OperandKind, type RuleRegisters } from "./rule-operands";
-import { type Effect, getEffects, getSuccessors, removeOperations } from "./rule-liveness";
+import {
+  type Effect,
+  getEffect,
+  getEffects,
+  getSuccessors,
+  removeOperations,
+} from "./rule-liveness";
 
 const MAXIMUM_WORDS = 1 << 22;
 const UNKNOWN = -1;
@@ -143,6 +149,27 @@ export const reuseLoads = (code: number[], registers: RuleRegisters, inputs: num
   return removeOperations(result, (offset) => !isRepeated(offset / OP_STRIDE));
 };
 
+/** The operations that can run after each one that can run, where a call that throws has none. */
+const getReturningSuccessors = (code: number[], registers: RuleRegisters) => {
+  const successors = getSuccessors(code);
+  const reached = successors.map<number[]>(() => []);
+  const isReached = new Uint8Array(successors.length);
+  isReached[0] = 1;
+  const pending = [0];
+  for (let index = pending.pop(); index !== undefined; index = pending.pop()) {
+    const operation = code[index * OP_STRIDE];
+    const isCall = operation === Operation.Call || operation === Operation.CallArray;
+    if (isCall && registers.throwingCalls[code[index * OP_STRIDE + 2]] === 1) continue;
+    reached[index] = successors[index];
+    for (const next of successors[index]) {
+      if (next >= successors.length || isReached[next] === 1) continue;
+      isReached[next] = 1;
+      pending.push(next);
+    }
+  }
+  return { successors: reached, isReached };
+};
+
 const isComputed = (operation: number) =>
   operation === Operation.BitAnd ||
   operation === Operation.BitOr ||
@@ -157,6 +184,11 @@ const isComputed = (operation: number) =>
 
 const isSharedLoad = (operation: number) =>
   isLoad(operation) || operation === Operation.LoadTagged || operation === Operation.MoveArray;
+
+const isFound = (operation: number) =>
+  operation === Operation.FindRecord ||
+  operation === Operation.FindTagged ||
+  operation === Operation.FindTaggedPair;
 
 const getSharedArrays = (
   code: number[],
@@ -175,7 +207,11 @@ const getSharedArrays = (
   for (let isChanged = true; isChanged;) {
     isChanged = false;
     for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-      const isKept = isSharedLoad(code[offset]) && isShared[words + code[offset + 2]] === 1;
+      const isKept =
+        code[offset] === Operation.CallArray
+          ? registers.sharedCalls[code[offset + 2]] === 1
+          : (isSharedLoad(code[offset]) || isFound(code[offset])) &&
+            isShared[words + code[offset + 2]] === 1;
       if (isKept) continue;
       for (const register of effects[offset / OP_STRIDE].changed) {
         if (isShared[register] === 0) continue;
@@ -192,26 +228,75 @@ interface Result {
   sources: number[];
 }
 
+/** What is known at a place in the code. */
+interface Known {
+  results: Map<string, Result>;
+  /** The register that each copy came from. */
+  sources: Map<number, number>;
+}
+
+const isFixedLoad = (code: number[], offset: number, registers: RuleRegisters) => {
+  const operation = code[offset];
+  if (operation === Operation.Load) return registers.fixedTables[code[offset + 2]] === 1;
+  return (
+    (operation === Operation.LoadTagged || operation === Operation.LoadTableItem) &&
+    registers.fixedTables[code[offset + 4]] === 1
+  );
+};
+
+/** Reads registers in place of their copies. */
+const readFirst = (
+  code: number[],
+  offset: number,
+  registers: RuleRegisters,
+  sources: Map<number, number>,
+) => {
+  if (sources.size === 0 || isFound(code[offset])) return;
+  for (let field = 1; field < 5; field++) {
+    const kind = getOperandKind(code, offset, field);
+    if (kind !== OperandKind.Word && kind !== OperandKind.Array) continue;
+    const base = kind === OperandKind.Array ? registers.words : 0;
+    const source = sources.get(base + code[offset + field]);
+    if (source !== undefined) code[offset + field] = source - base;
+  }
+};
+
 /** Copies the results that a register has already, instead of working them out again. */
 export const reuseResults = (code: number[], registers: RuleRegisters, inputs: number) => {
   const words = registers.words;
   const effects = getEffects(code, registers);
   const isShared = getSharedArrays(code, registers, effects, inputs);
   const entries = new Int32Array(effects.length + 1);
-  for (const successors of getSuccessors(code)) for (const next of successors) entries[next]++;
+  const { successors, isReached } = getReturningSuccessors(code, registers);
+  for (const following of successors) for (const next of following) entries[next]++;
   entries[0]++;
   const reused = code.slice();
-  const passed = new Map<number, Map<string, Result>>();
+  const passed = new Map<number, Known>();
   let results = new Map<string, Result>();
+  let sources = new Map<number, number>();
   let isPassed = false;
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
     const operation = code[offset];
-    if (entries[offset / OP_STRIDE] !== 1) results = new Map();
-    else if (!isPassed) results = passed.get(offset) ?? new Map();
-    const effect = effects[offset / OP_STRIDE];
+    if (isReached[offset / OP_STRIDE] === 0) {
+      isPassed = false;
+      continue;
+    }
+    const isJoined = entries[offset / OP_STRIDE] !== 1;
+    if (isJoined || !isPassed) {
+      const known = isJoined ? undefined : passed.get(offset);
+      results = known?.results ?? new Map();
+      sources = known?.sources ?? new Map();
+    }
+    readFirst(reused, offset, registers, sources);
+    const effect = getEffect(reused, offset, registers);
     const isReusable =
-      isComputed(operation) || (isLoad(operation) && isShared[words + code[offset + 2]] === 1);
-    const key = isReusable ? [operation, ...code.slice(offset + 2, offset + 5)].join() : "";
+      isComputed(operation) ||
+      operation === Operation.MixedSubtract ||
+      operation === Operation.Unbox ||
+      (operation === Operation.Load && isFixedLoad(code, offset, registers)) ||
+      ((isLoad(operation) || isFixedLoad(code, offset, registers)) &&
+        isShared[words + code[offset + 2]] === 1);
+    const key = isReusable ? [operation, ...reused.slice(offset + 2, offset + 5)].join() : "";
     const known = isReusable ? results.get(key) : undefined;
     const register = effect.changed[0];
     if (known !== undefined) {
@@ -225,17 +310,22 @@ export const reuseResults = (code: number[], registers: RuleRegisters, inputs: n
       for (const [other, result] of results) {
         if (result.register === changed || result.sources.includes(changed)) results.delete(other);
       }
+      for (const [copy, source] of sources) {
+        if (copy === changed || source === changed) sources.delete(copy);
+      }
     }
+    if (known !== undefined && known.register !== register) sources.set(register, known.register);
     if (isReusable && known === undefined && !effect.used.includes(register)) {
       results.set(key, { register, sources: effect.used });
     }
     if (hasTarget(operation) && operation !== Operation.SaveFrame) {
-      passed.set(code[offset + 5], new Map(results));
+      passed.set(code[offset + 5], { results: new Map(results), sources: new Map(sources) });
     }
     isPassed =
       operation !== Operation.Jump &&
       operation !== Operation.Return &&
-      operation !== Operation.RestoreFrame;
+      operation !== Operation.RestoreFrame &&
+      successors[offset / OP_STRIDE].length > 0;
   }
   return reused;
 };

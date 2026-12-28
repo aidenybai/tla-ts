@@ -259,6 +259,7 @@ const LIST_ITEMS = new Map<string, RuleShape>([
   ["functionsOn", MIXED],
   ["sequences", MIXED],
 ]);
+const POOL_LISTS = new Set(["expand", "select"]);
 const ARRAY_HELPERS = new Set(["append", "tail", "setAt"]);
 const CONSTANT_HELPERS = new Set([...PURE_HELPERS, ...ARRAY_HELPERS]);
 const RECORD_HELPERS = new Set([
@@ -1981,11 +1982,21 @@ class RuleCompiler {
     const constants = new Uint8Array(size);
     for (const constant of this.constants.keys()) constants[constant] = 1;
     for (const constant of this.constantReferences.values()) constants[words + constant] = 1;
+    const positions = this.scope.constants.D;
     return {
       words,
       size,
       constants,
       frames: this.frames,
+      fixedTables: Uint8Array.from(this.tables, (table) =>
+        Array.isArray(positions) && positions.includes(table) ? 1 : 0,
+      ),
+      throwingCalls: Uint8Array.from(this.calls, (call) =>
+        call.target === this.scope.constants.H && THROWING_HELPERS.has(call.method) ? 1 : 0,
+      ),
+      sharedCalls: Uint8Array.from(this.calls, (call) =>
+        call.target instanceof RecPool && POOL_LISTS.has(call.method) ? 1 : 0,
+      ),
       getHiddenReads: (code, offset) => this.getHiddenReads(code, offset),
     };
   }
@@ -3553,7 +3564,7 @@ class RuleCompiler {
             : this.getInteger(value),
     );
     if (listed !== undefined) {
-      const isExpanded = method === "expand" || method === "select" || method === "subtract";
+      const isExpanded = POOL_LISTS.has(method) || method === "subtract";
       const shape = isExpanded && target instanceof RecPool ? target.shape : undefined;
       const list = this.createArray(
         shape?.kind === "array" ? shape : { kind: "array", item: listed, fields: [] },

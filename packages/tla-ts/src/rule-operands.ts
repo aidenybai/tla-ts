@@ -216,6 +216,12 @@ export interface RuleRegisters {
   constants: Uint8Array;
   /** The first and last register of each frame, for the words and then for the references. */
   frames: number[];
+  /** The tables that nothing changes. */
+  fixedTables: Uint8Array;
+  /** The calls that never return. */
+  throwingCalls: Uint8Array;
+  /** The calls that give an array that nothing changes. */
+  sharedCalls: Uint8Array;
   /** What an operation reads through a table, such as the values of a state that it emits. */
   getHiddenReads: (code: number[], offset: number) => number[];
 }

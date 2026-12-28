@@ -451,7 +451,9 @@ export const specializePaths = (
   registers: RuleRegisters,
   inputs: number,
 ) => {
-  if (code.length > MAXIMUM_SPECIALIZED_CODE) return code;
+  if (code.length > MAXIMUM_SPECIALIZED_CODE) {
+    return removeUnused(reuseResults(code, registers, inputs), registers);
+  }
   const compile = (isFieldTracked: boolean) => {
     const paths = new PathCompiler(code, registers.words, constants, isFieldTracked).compile();
     const reused = reuseResults(simplifyJumps(paths), registers, inputs);

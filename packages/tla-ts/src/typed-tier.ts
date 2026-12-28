@@ -3763,7 +3763,12 @@ const getFieldIndexCode = (program: Program, type: Type, field: string, code: st
   const positions = Int32Array.from(record.shapes, (shape) =>
     shape.includes(field) ? shape.indexOf(field) + 1 : -1,
   );
-  return `D[${program.indexes.push(positions) - 1}][${code}[0]]`;
+  const known = program.indexes.findIndex(
+    (index) =>
+      index.length === positions.length &&
+      index.every((position, shape) => position === positions[shape]),
+  );
+  return `D[${known === -1 ? program.indexes.push(positions) - 1 : known}][${code}[0]]`;
 };
 
 const getKeys = (program: Program, type: FnType) =>
