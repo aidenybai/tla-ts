@@ -168,6 +168,7 @@ TLA-ts reads a step as a state if every key is a variable of the spec. A spec ca
 These rules decide whether the spec allows a trace:
 
 - A step constrains only the variables it holds. Leave out a variable that you can't observe.
+- A TypeScript model has the variables that its own file declares at the top level and its exports use. A step can't hold a variable of an imported file.
 - Step 0 must match an initial state, so it can't name an action.
 - Each later step matches one step of the spec. Record a state after every action, because TLA-ts doesn't fill in steps between two records.
 - A step without an action can also leave every variable as it was.

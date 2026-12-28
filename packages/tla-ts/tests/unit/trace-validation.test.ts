@@ -195,6 +195,12 @@ export const remove = (user: string) => { if (!users.has(user)) return; users.de
     expect(result.status).toBe("success");
   });
 
+  it("says which variables a model has where a step holds another", async () => {
+    await expect(checkLock([{ holder: null, owner: "a" }])).rejects.toThrow(
+      "Its variables are holder, waiting, grants. A TypeScript model has the variables that its own file declares, not those of a file it imports.",
+    );
+  });
+
   it("compares each kind of value that a program holds", async () => {
     const spec = await compile({
       source: `

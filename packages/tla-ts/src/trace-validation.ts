@@ -63,7 +63,12 @@ interface ClosestState {
 
 const isWrapperKey = (key: string) => key === "state" || key === "action";
 
-const readStep = (step: unknown, index: number, variables: ReadonlySet<string>): ReadStep => {
+const readStep = (
+  step: unknown,
+  index: number,
+  variables: ReadonlySet<string>,
+  isProgram: boolean,
+): ReadStep => {
   if (!isPlainObject(step)) {
     throw new TlaTraceError(
       `Step ${index} of the trace isn't an object of variables, or { state, action }`,
@@ -71,7 +76,7 @@ const readStep = (step: unknown, index: number, variables: ReadonlySet<string>):
   }
   const createVariableError = (name: string) =>
     new TlaTraceError(
-      `Step ${index} of the trace holds ${JSON.stringify(name)}, which isn't a variable of the spec. Its variables are ${[...variables].join(", ")}. A step is an object of variables, or { state, action }.`,
+      `Step ${index} of the trace holds ${JSON.stringify(name)}, which isn't a variable of the spec. Its variables are ${[...variables].join(", ")}.${isProgram ? " A TypeScript model has the variables that its own file declares, not those of a file it imports." : ""} A step is an object of variables, or { state, action }.`,
     );
   const unknown = Object.keys(step).filter((key) => !variables.has(key));
   const isWrapped = unknown.length > 0 && Object.keys(step).every(isWrapperKey);
@@ -192,7 +197,9 @@ export const validateTrace = (
 
   const readSteps = (record: Record<string, Value>) => {
     const variables = new Set(Object.keys(record));
-    const read = trace.map((step, index) => readStep(step, index, variables));
+    const read = trace.map((step, index) =>
+      readStep(step, index, variables, programAlias !== undefined),
+    );
     if (read[0].action !== undefined) {
       throw new TlaTraceError(
         `Step 0 of the trace names the action ${JSON.stringify(read[0].action)}, but no action reaches an initial state`,
