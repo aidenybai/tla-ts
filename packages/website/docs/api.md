@@ -198,7 +198,9 @@ This is how TLA-ts compares a JavaScript value with a value of the spec:
 
 `JSON.stringify` writes a `Set` or a `Map` as `{}`, so write a `Set` as an array and a `Map` as an object in a trace file.
 
-A TypeScript model shows a value that holds a `BigInt`, or a string with a character outside ASCII, as text. Record such a value with its properties and elements in the order that the model creates them, and keep each `Set` and `Map`.
+A trace of a TypeScript model shows some values as text, such as `"1.5"` for the number `1.5` and `"3n"` for a `BigInt`. The comparison reads the value in the program instead. The number `1.5` therefore matches `1.5`, and the string `"1.5"` doesn't. JSON has no `BigInt`, so leave a variable that holds one out of a trace file.
+
+No recorded value matches an object that holds more than its keys show, such as a `Date`, a `RegExp`, a `Promise` or an instance with a `#private` field. Leave out a variable that holds one. The message of a mismatch names the kind of object.
 
 ## `prove`
 

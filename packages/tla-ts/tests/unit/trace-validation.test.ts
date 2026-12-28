@@ -265,6 +265,206 @@ export const step = () => {
   });
 });
 
+describe("a value of a TypeScript model and a text that looks like it", () => {
+  const VALUES = `
+let fraction = 1.5; let fractionText = "1.5";
+let large = 5000000000; let largeText = "5000000000";
+let big = 3n; let bigText = "3n";
+let zero = -0; let zeroText = "-0";
+let notNumber = NaN; let notNumberText = "NaN";
+let none = null; let noneText = "null";
+let missing = undefined; let missingText = "undefined";
+let yes = true; let yesText = "true";
+let accent = "é"; let accentText = "'\\\\u00E9'";
+let empty = {}; let emptyText = "{}";
+let object = { a: 1.5, b: "2n" }; let objectText = "{ a: 1.5, b: '2n' }";
+let array = [1, 2]; let arrayText = "[ 1, 2 ]";
+let map = new Map<unknown, unknown>([[1.5, 2n]]); let mapText = "Map(1) { 1.5 => 2n }";
+let set = new Set<unknown>([1.5]); let setText = "Set(1) { 1.5 }";
+let inObject = { value: 1.5, text: "1.5" };
+let inArray = [2n, "2n"];
+let inMap = new Map<unknown, unknown>([["key", 1.5], ["text", "1.5"]]);
+let inKeys = new Map<unknown, unknown>([[1.5, "number"], ["1.5", "string"]]);
+let inSet = new Set<unknown>([NaN, "NaN"]);
+let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+`;
+
+  const RIGHT = {
+    fraction: 1.5,
+    fractionText: "1.5",
+    large: 5000000000,
+    largeText: "5000000000",
+    big: 3n,
+    bigText: "3n",
+    zero: -0,
+    zeroText: "-0",
+    notNumber: NaN,
+    notNumberText: "NaN",
+    none: null,
+    noneText: "null",
+    missing: undefined,
+    missingText: "undefined",
+    yes: true,
+    yesText: "true",
+    accent: "é",
+    accentText: "'\\u00E9'",
+    empty: {},
+    emptyText: "{}",
+    object: { a: 1.5, b: "2n" },
+    objectText: "{ a: 1.5, b: '2n' }",
+    array: [1, 2],
+    arrayText: "[ 1, 2 ]",
+    map: new Map([[1.5, 2n]]),
+    mapText: "Map(1) { 1.5 => 2n }",
+    set: new Set([1.5]),
+    setText: "Set(1) { 1.5 }",
+    inObject: { text: "1.5", value: 1.5 },
+    inArray: [2n, "2n"],
+    inMap: new Map<string, unknown>([
+      ["text", "1.5"],
+      ["key", 1.5],
+    ]),
+    inKeys: new Map<unknown, string>([
+      ["1.5", "string"],
+      [1.5, "number"],
+    ]),
+    inSet: new Set(["NaN", NaN]),
+  };
+
+  const WRONG = {
+    fraction: "1.5",
+    fractionText: 1.5,
+    large: "5000000000",
+    largeText: 5000000000,
+    big: "3n",
+    bigText: 3n,
+    zero: "-0",
+    zeroText: -0,
+    notNumber: "NaN",
+    notNumberText: NaN,
+    none: "null",
+    noneText: null,
+    missing: "undefined",
+    missingText: undefined,
+    yes: "true",
+    yesText: true,
+    accent: "'\\u00E9'",
+    accentText: "é",
+    empty: "{}",
+    emptyText: {},
+    object: "{ a: 1.5, b: '2n' }",
+    objectText: { a: 1.5, b: "2n" },
+    array: "[ 1, 2 ]",
+    arrayText: [1, 2],
+    map: "Map(1) { 1.5 => 2n }",
+    mapText: new Map([[1.5, 2n]]),
+    set: "Set(1) { 1.5 }",
+    setText: new Set([1.5]),
+    inObject: { text: "1.5", value: "1.5" },
+    inArray: ["2n", "2n"],
+    inMap: new Map([
+      ["text", 1.5],
+      ["key", 1.5],
+    ]),
+    inKeys: new Map<unknown, string>([
+      [1.5, "string"],
+      ["1.5", "number"],
+    ]),
+    inSet: new Set(["NaN"]),
+  };
+
+  const compileValues = () => compile({ source: VALUES, fileName: "values.tla.ts" });
+
+  it("accepts each value of the right type", async () => {
+    const result = await check({ ...(await compileValues()), trace: [RIGHT, RIGHT] });
+    expect(result.mismatch?.message).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
+  it("rejects each value of the other type", async () => {
+    const result = await check({ ...(await compileValues()), trace: [WRONG] });
+    expect(result.status).toBe("trace-mismatch");
+    const message = result.mismatch?.message ?? "";
+    expect(Object.keys(WRONG).filter((name) => !message.includes(` ${name} = `))).toEqual([]);
+  });
+
+  it("matches 0 with -0, which JSON writes as 0", async () => {
+    const result = await check({ ...(await compileValues()), trace: [{ zero: 0 }, { count: -0 }] });
+    expect(result.mismatch?.message).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
+  it("rejects each value with one element more", async () => {
+    const more = {
+      array: [1, 2, 3],
+      set: new Set([1.5, 2]),
+      map: new Map<number, unknown>([
+        [1.5, 2n],
+        [2, 1],
+      ]),
+      inMap: { key: 1.5, text: "1.5", more: 1 },
+      object: { a: 1.5, b: "2n", c: 0 },
+    };
+    const result = await check({ ...(await compileValues()), trace: [more] });
+    expect(result.status).toBe("trace-mismatch");
+    const message = result.mismatch?.message ?? "";
+    expect(Object.keys(more).filter((name) => !message.includes(` ${name} = `))).toEqual([]);
+  });
+});
+
+describe("an object of a TypeScript model whose keys don't show what it holds", () => {
+  const OBJECTS = `
+class Account { #balance = 1; id = 7; }
+class Meter { id = 7; #read() { return this.id; } read() { return this.#read(); } }
+let date = new Date(0); let pattern = /a/; let boxed = Object(1);
+let pending = Promise.resolve(1); let weak = new WeakMap(); let buffer = new ArrayBuffer(2);
+let account: object = new Account(); let inside = { at: [new Date(0)] };
+let meter: object = new Meter(); let failure = new Error("full");
+let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+`;
+
+  const checkObjects = async (state: Record<string, unknown>) =>
+    check({ ...(await compile({ source: OBJECTS, fileName: "objects.tla.ts" })), trace: [state] });
+
+  it("matches nothing, and the message says what tla-ts can't compare", async () => {
+    const result = await checkObjects({
+      date: {},
+      pattern: {},
+      boxed: {},
+      pending: {},
+      weak: {},
+      buffer: {},
+      account: { id: 7 },
+      inside: { at: [{}] },
+    });
+    expect(result.status).toBe("trace-mismatch");
+    expect(result.mismatch?.message.split("an initial state has ")[1]).toBe(
+      [
+        "date = <<>> (tla-ts can't compare a Date)",
+        "pattern = <<>> (tla-ts can't compare a RegExp)",
+        "boxed = <<>> (tla-ts can't compare an object of class number)",
+        "pending = <<>> (tla-ts can't compare an object of class promise)",
+        "weak = <<>> (tla-ts can't compare an object of class weakMap)",
+        "buffer = <<>> (tla-ts can't compare an object of class arrayBuffer)",
+        "account = [id |-> 7] (tla-ts can't compare an object with a private field)",
+        "inside = [at |-> <<<<>>>>] (tla-ts can't compare a Date).",
+      ].join(", "),
+    );
+  });
+
+  it("matches an instance without private fields and an error by their keys", async () => {
+    const result = await checkObjects({ meter: { id: 7 }, failure: {} });
+    expect(result.mismatch?.message).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+});
+
 describe("a trace of a TLA+ spec", () => {
   it("keeps every state that agrees with the steps so far", async () => {
     const result = await checkQueue([
@@ -373,6 +573,9 @@ describe("a trace of a TLA+ spec", () => {
     ["-1", -1, "success"],
     ["0", -0, "success"],
     ['"1"', 1, "trace-mismatch"],
+    ['"1.5"', 1.5, "trace-mismatch"],
+    ['"3n"', 3n, "trace-mismatch"],
+    ['"[ 1, 2 ]"', [1, 2], "trace-mismatch"],
   ])("compares %s with %o: %s", async (init, observed, status) => {
     expect((await checkVariable(init, observed)).status).toBe(status);
   });
