@@ -785,6 +785,28 @@ export const isFew = () => orders.open < 2;
     }
   });
 
+  it("compares an imported variable where the config was edited", async () => {
+    const spec = await compile({
+      source:
+        'import { take } from "./store.ts";\nlet visits = 0;\nexport const buy = () => { take("a"); visits = 1; };\nexport const isUnvisited = () => visits === 0;',
+      fileName: "/app/shop.tla.ts",
+      files,
+    });
+    const config = spec.config.replace("INVARIANT isUnvisited\n", "");
+    expect(config).not.toBe(spec.config);
+    const checkSteps = (stock: number, edit: { config?: string }) =>
+      check({
+        ...spec,
+        ...edit,
+        trace: [{ visits: 0 }, { visits: 1, "store.stock": stock }],
+      });
+    expect((await checkSteps(1, {})).status).toBe("invariant-violation");
+    expect((await checkSteps(1, { config })).status).toBe("success");
+    const wrong = await checkSteps(7, { config });
+    expect(wrong.status).toBe("trace-mismatch");
+    expect(wrong.mismatch?.message).toContain("store.stock = 1");
+  });
+
   it("leaves the states of a check without a trace as they were", async () => {
     const spec = await compile({
       source:
