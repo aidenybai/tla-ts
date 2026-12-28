@@ -69,6 +69,7 @@ import {
   type TypedChunk,
   type TypedWorkerProgram,
 } from "./typed-tier-runtime";
+import { createInitialChecks } from "./initial-checks";
 import { getHelperThreads } from "./second-thread";
 import { withRule } from "./rule-markers";
 import { UnsupportedRule } from "./rule-syntax";
@@ -12578,8 +12579,7 @@ export const runTypedSearch = (
   const lazyFunctions = environment.startupValues.flatMap((value) =>
     typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
   );
-  const threads =
-    check.workers === 1 ? getHelperThreads() : check.liveness === undefined ? check.workers : 0;
+  const threads = check.workers === 1 || check.liveness ? getHelperThreads() : check.workers;
   const workers = threads > 0 ? createTypedWorkers(threads) : undefined;
   try {
     const result = runPasses(environment, (plains) =>
@@ -12792,7 +12792,10 @@ const search = (
   const expanding: { state: Plain[]; index: number } = { state: [], index: -1 };
   const isEncoded = images.length === 0 && check.view === undefined;
   const isImaged = images.length > 0;
-  const isMainExpanding = check.workers === 1;
+  const isMainExpanding =
+    check.workers === 1 ||
+    check.liveness !== undefined ||
+    (compiled.rules !== undefined && getHelperThreads() > 0);
   const livePlan =
     check.liveness && startedWorkers && isEncoded
       ? getLivePlan(
@@ -12889,6 +12892,23 @@ const search = (
   const workerFingerprinter = isFingerprinted ? stateFingerprinter.code : undefined;
   let pool = isFingerprinted && workerFingerprinter === undefined ? undefined : workers;
   let workerProgram: TypedWorkerProgram | undefined;
+  const createWorkerProgram = (): TypedWorkerProgram => ({
+    code: {
+      source:
+        compiled.rules === undefined
+          ? (compiled.workerSource ?? compiled.code.source)
+          : compiled.code.source,
+      inputs: compiled.code.inputs,
+    },
+    rules: compiled.rules,
+    hasRecords: program.plains.recPoolList.length > 0,
+    fingerprinter: workerFingerprinter,
+    isEncoded,
+    isImaged,
+    isDeadlockChecked: check.isDeadlockChecked,
+    live: livePlan,
+    maximumSetSize: getMaximumSetSize(),
+  });
   let isFingerprintedOnRead = false;
   let isPageKept = pool !== undefined && livePlan !== undefined;
   const releasePage = (page: number) => {
@@ -13080,6 +13100,22 @@ const search = (
   const valueReaders = holdsInitialPredicates
     ? program.variableTypes.map((type) => createValueReader(type, program.plains))
     : [];
+  const areChecksShared =
+    pool !== undefined &&
+    isEncoded &&
+    compiled.invariants.length > 0 &&
+    program.plains.recPoolList.length === 0;
+  const initialProgram = areChecksShared ? createWorkerProgram() : undefined;
+  const initialChecks =
+    pool &&
+    initialProgram &&
+    createInitialChecks(pool, initialProgram, {
+      keys,
+      decode: compiled.decode,
+      check: (state) => {
+        if (!holdsInvariants(compiled, state)) throw STOP;
+      },
+    });
   program.level.value = 1;
   try {
     forEachInitial((state) => {
@@ -13090,11 +13126,14 @@ const search = (
       statistics.generated++;
       const stateIndex = visit(state);
       const isNew = statistics.distinct > distinct;
-      if ((isNew || stateIndex === -1) && !holdsInvariants(compiled, state)) throw STOP;
+      const isChecked = isNew ? initialChecks?.add() !== true : stateIndex === -1;
+      if (isChecked && !holdsInvariants(compiled, state)) throw STOP;
       if (!isNew) return;
       statistics.depth = 1;
       live?.addInitialState(stateIndex, state);
     });
+    initialChecks?.finish();
+    if (initialChecks?.isLoaded() === true) workerProgram = initialProgram;
   } catch (error) {
     if (error === STOP) throw DEOPT;
     throw compiled.init && (error === DEOPT || isRetried(error)) ? INIT : error;
@@ -13693,23 +13732,7 @@ const search = (
       waiting >= handoff || (isMainExpanding && waiting * stateMs >= SECOND_THREAD_HANDOFF_MS);
     if (index < earliestHandoff || !isWorthwhile) return index;
     if (workerProgram === undefined) {
-      workerProgram = {
-        code: {
-          source:
-            compiled.rules === undefined
-              ? (compiled.workerSource ?? compiled.code.source)
-              : compiled.code.source,
-          inputs: compiled.code.inputs,
-        },
-        rules: compiled.rules,
-        hasRecords: program.plains.recPoolList.length > 0,
-        fingerprinter: workerFingerprinter,
-        isEncoded,
-        isImaged,
-        isDeadlockChecked: check.isDeadlockChecked,
-        live: livePlan,
-        maximumSetSize: getMaximumSetSize(),
-      };
+      workerProgram = createWorkerProgram();
       active.load(workerProgram);
       return index;
     }

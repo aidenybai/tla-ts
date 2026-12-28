@@ -80,6 +80,24 @@ const SPECS: [string, string, string][] = [
   ["a broken invariant of records", RECORDS, "~([from |-> 9, to |-> 2] \\in sent /\\ x = 11)"],
 ];
 
+const INITIAL = `---- MODULE M ----
+EXTENDS Integers, Sequences
+VARIABLES x, y, z, items
+vars == <<x, y, z, items>>
+Init == x \\in 0..19 /\\ y \\in 0..19 /\\ z \\in 0..19 /\\ items = <<>>
+Next == \\/ x = 0 /\\ Len(items) < 2 /\\ items' = Append(items, y) /\\ UNCHANGED <<x, y, z>>
+        \\/ UNCHANGED vars
+Inv == INVARIANT_HERE
+====`;
+
+const INVARIANTS: [string, string][] = [
+  ["initial states", "x + y + z <= 57"],
+  ["a broken invariant of a late initial state", "~(x = 17 /\\ y = 3 /\\ z = 11)"],
+  ["the first of several broken invariants", "x < 12 \\/ (y + z) % 7 # 3"],
+  ["a broken invariant of the last initial state", "x + y + z < 57"],
+  ["an invariant that fails in an initial state", "x < 15 \\/ 1 \\div (y + z - 9) # 7"],
+];
+
 const getProgram = (failure: string, invariant: string) =>
   `let items: number[] = []; let total = 0; const seen = new Map<string, number>();
 export const push = (item: 0 | 1 | 2) => { if (items.length < 4) items = [...items, item]; };
@@ -98,10 +116,10 @@ const PROGRAMS: [string, string, string][] = [
   ],
 ];
 
-const run = (helpers: number, file = "M.tla") => {
+const run = (helpers: number, file = "M.tla", workers = 1) => {
   const result = spawnSync(
     process.execPath,
-    [CLI, "-workers", "1", "-fp", "0", "-seed", "1", "-noTE", file],
+    [CLI, "-workers", String(workers), "-fp", "0", "-seed", "1", "-noTE", file],
     {
       cwd: DIRECTORY,
       encoding: "utf8",
@@ -147,6 +165,24 @@ describe.each([1, 2])("%i more threads for one worker", (helpers) => {
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
+  });
+
+  it.each(INVARIANTS)("reports %s as one thread does", (_name, invariant) => {
+    writeFileSync(
+      join(DIRECTORY, "M.tla"),
+      INITIAL.replace("INVARIANT_HERE", () => invariant),
+    );
+    writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
+    const expected = run(0);
+    const result = run(helpers);
+    expect(result.lines).toEqual(expected.lines);
+    expect(result.status).toBe(expected.status);
+    expect(result.threads).toBeGreaterThan(expected.threads);
+    const several = run(0, "M.tla", 2);
+    expect(several.status).toBe(expected.status);
+    expect(several.lines.filter((line) => /^(?:Error|\/\\)/u.test(line))).toEqual(
+      expected.lines.filter((line) => /^(?:Error|\/\\)/u.test(line)),
+    );
   });
 
   it.each(PROPERTIES)("reports %s as one thread does", (_name, next, property) => {

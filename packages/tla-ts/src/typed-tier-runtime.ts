@@ -192,6 +192,8 @@ export interface TypedWorkerProgram {
 
 export interface TypedChunk {
   kind: "chunk";
+  /** Whether to check only the invariants of the states, which are initial. */
+  isInitial?: boolean;
   first: number;
   count: number;
   depth: number;
@@ -2123,7 +2125,29 @@ const createExpand = (
   const stepEmit = live === undefined ? (fastWorkerEmit ?? emit) : emitLive(live);
   const headWords = live === undefined ? 4 : LIVE_HEAD_WORDS;
   const stepWords = live === undefined ? 3 : LIVE_STEP_WORDS;
+  const checkInitialStates = (chunk: TypedChunk): TypedChunkResult => {
+    const cursor = { data: chunk.bytes, position: 0 };
+    let isFailed = false;
+    level.value = 1;
+    try {
+      for (let offset = 0; offset < chunk.count; offset++) {
+        if (!holdsInvariants(compiled, compiled.decode(cursor))) throw DEOPT;
+      }
+    } catch {
+      isFailed = true;
+    }
+    return {
+      first: chunk.first,
+      isFailed,
+      isRecordMissing: false,
+      isFingerprinted: false,
+      records: records.data,
+      bytes: bytes.data,
+      inputBytes: chunk.bytes,
+    };
+  };
   const expand = (chunk: TypedChunk): TypedChunkResult => {
+    if (chunk.isInitial === true) return checkInitialStates(chunk);
     records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
     records.size = 0;
     bytes.data = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(1 << 19));

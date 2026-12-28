@@ -36,6 +36,8 @@ export interface TypedWorkers {
   getPending: (worker: number) => number;
   /** Holds a result that the main thread made until it is received. */
   keep: (result: TypedChunkResult) => void;
+  /** Returns the result of a chunk if it's there. */
+  take: (first: number) => TypedChunkResult | undefined;
   /** Waits for a chunk, unless onWait did other work in the meantime. */
   receive: (first: number, onWait: () => boolean) => TypedChunkResult;
   stop: () => void;
@@ -72,6 +74,12 @@ export const createTypedWorkers = (
     results.clear();
     pending.fill(0);
     control = createControl();
+  };
+  const take = (first: number) => {
+    drain();
+    const result = results.get(first);
+    results.delete(first);
+    return result;
   };
   return {
     count,
@@ -119,15 +127,12 @@ export const createTypedWorkers = (
     keep: (result) => {
       results.set(result.first, result);
     },
+    take,
     receive: (first, onWait) => {
       for (;;) {
         const seen = Atomics.load(control, 0);
-        drain();
-        const result = results.get(first);
-        if (result) {
-          results.delete(first);
-          return result;
-        }
+        const result = take(first);
+        if (result) return result;
         if (!onWait()) Atomics.wait(control, 0, seen);
       }
     },
