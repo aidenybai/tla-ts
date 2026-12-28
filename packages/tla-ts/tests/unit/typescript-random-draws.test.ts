@@ -64,7 +64,11 @@ export const hold = (skipped: 0 | 1 | 2) => {
 };
 `;
 
-const getCompare = (place: Place, drawn: string, compare: string) => `let isEqual: boolean | undefined;
+const getCompare = (
+  place: Place,
+  drawn: string,
+  compare: string,
+) => `let isEqual: boolean | undefined;
 export const compare = async () => {
   if (phase !== 1) return;
   phase = 2;
@@ -137,17 +141,17 @@ export const bump = () => {
 
 describe("ends where a call draws a number that the state doesn't keep", () => {
   it.each([
-    ["an unused draw", "const read = () => {\n  const jitter = Math.random();\n  return count;\n};"],
+    [
+      "an unused draw",
+      "const read = () => {\n  const jitter = Math.random();\n  return count;\n};",
+    ],
     ["a thrown draw", "const read = () => {\n  throw Math.random();\n};"],
     ["a thrown object", "const read = () => {\n  throw { id: Math.random() };\n};"],
     [
       "an error after a draw",
       'const read = () => {\n  Math.random();\n  throw new RangeError("late");\n};',
     ],
-    [
-      "a rejection",
-      "const read = async () => {\n  const id = Math.random();\n  throw { id };\n};",
-    ],
+    ["a rejection", "const read = async () => {\n  const id = Math.random();\n  throw { id };\n};"],
     [
       "a rejection after a wait",
       "const read = async () => {\n  await undefined;\n  throw { id: Math.random() };\n};",
@@ -253,8 +257,10 @@ TLA.always((before: { count: number; id: number | undefined }) => before.count =
   expect(result.distinct).toBe(6);
 });
 
-it.each(["fair", "strongFair"])("counts a step that only replaces a draw under TLA.%s", async (fairness) => {
-  const getPick = (otherwise: string) => `import { TLA } from "tla";
+it.each(["fair", "strongFair"])(
+  "counts a step that only replaces a draw under TLA.%s",
+  async (fairness) => {
+    const getPick = (otherwise: string) => `import { TLA } from "tla";
 let id: number | undefined = undefined;
 let isDone = false;
 export const pick = () => {
@@ -265,8 +271,9 @@ export const pick = () => {
 TLA.${fairness}(pick);
 export const isEventuallyDone = TLA.eventually(() => isDone);
 `;
-  const replaced = await checkModel(getPick("id = Math.random()"));
-  expect(replaced.status).toBe("liveness-violation");
-  const kept = await checkModel(getPick("return"));
-  expect(kept.status).toBe("success");
-});
+    const replaced = await checkModel(getPick("id = Math.random()"));
+    expect(replaced.status).toBe("liveness-violation");
+    const kept = await checkModel(getPick("return"));
+    expect(kept.status).toBe("success");
+  },
+);
