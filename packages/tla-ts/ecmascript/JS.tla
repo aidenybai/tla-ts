@@ -1543,7 +1543,8 @@ RECURSIVE ReadyRequests(_, _, _, _)
 RECURSIVE GatherAsyncDependencies(_, _, _)
 RECURSIVE GatherAsyncRequests(_, _, _, _, _)
 RECURSIVE ModuleLink(_, _)
-RECURSIVE SetStatuses(_, _, _)
+RECURSIVE SetStatuses(_, _, _, _)
+RECURSIVE ModulesWith(_, _)
 RECURSIVE SyntheticLink(_, _)
 RECURSIVE InnerModuleLinking(_, _, _, _)
 RECURSIVE LinkRequests(_, _, _, _, _)
@@ -17540,13 +17541,16 @@ GatherAsyncRequests(s, m, phases, seen, acc) ==
 ModuleLink(s, m) ==
   IF ModuleAt(s, m).kind = "synthetic" THEN Ok(SyntheticLink(s, m), Empty) ELSE
   LET r == InnerModuleLinking(s, m, <<>>, 0) IN
-  IF IsAbrupt(r) THEN Abrupt(SetStatuses(r.s, "linking", [status |-> "unlinked"]), r.c) ELSE Ok(r.s, Empty)
-\* The modules with the status from, with fields set. Only the modules on the DFS stack have
-\* status "linking" or "evaluating".
-SetStatuses(s, from, fields) ==
+  IF IsAbrupt(r) THEN Abrupt(SetStatuses(r.s, "linking", ModulesWith(s, "linking"), [status |-> "unlinked"]), r.c) ELSE Ok(r.s, Empty)
+\* The modules with the status from, with fields set, except those of outer, which had it before. Only
+\* the modules on the DFS stack have status "linking" or "evaluating", and an outer one may catch the
+\* error of a module that it requires.
+SetStatuses(s, from, outer, fields) ==
   LET modules == s.modules IN
   [s EXCEPT !.modules = [m \in DOMAIN modules |->
-                           IF modules[m].kind = "source" /\ modules[m].status = from THEN fields @@ modules[m] ELSE modules[m]]]
+                           IF modules[m].kind = "source" /\ modules[m].status = from /\ m \notin outer
+                           THEN fields @@ modules[m] ELSE modules[m]]]
+ModulesWith(s, status) == {m \in DOMAIN s.modules : s.modules[m].status = status}
 SyntheticLink(s, m) ==
   LET env == NewModuleEnvironment(s, s.globalEnv, m)
       created == CreateMutableBinding(env.s, env.e, N("default"), FALSE)
@@ -17633,7 +17637,8 @@ ModuleEvaluate(s, m0) ==
      LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
          r == InnerModuleEvaluation(SetModule(cap.s, m, [capability |-> Val(cap)]), m, <<>>, 0)
          settled == CASE IsAbrupt(r) ->
-                           Call(SetStatuses(r.s, "evaluating", [status |-> "evaluated", error |-> r.c.value]),
+                           Call(SetStatuses(r.s, "evaluating", ModulesWith(s, "evaluating"),
+                                            [status |-> "evaluated", error |-> r.c.value]),
                                 Val(cap).reject, Undefined, <<r.c.value>>)
                       [] ModuleAt(r.s, m).status = "evaluated" -> Call(r.s, Val(cap).resolve, Undefined, <<Undefined>>)
                       [] OTHER -> Ok(r.s, Undefined)
