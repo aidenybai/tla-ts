@@ -16,8 +16,8 @@ One-line meanings of the terms these docs use, in the sense TLA-ts uses them. Th
 | Distinct states | The number of different states a check found. Two paths to the same state count once                                                     |
 | Deadlock        | A state from which no action can take a step                                                                                             |
 | Safety          | A property that one finite trace can break. An invariant is a safety property                                                            |
-| Liveness        | A property that says something happens at some point, such as `@eventually`. Only a run that goes on forever can break it                |
-| Fairness        | A rule that leaves out runs where an action could run forever but never does. `@fair` and `@strongFair` set it                           |
+| Liveness        | A property that says something happens at some point, such as `TLA.eventually`. Only a run that goes on forever can break it             |
+| Fairness        | A rule that leaves out runs where an action could run forever but never does. `TLA.fair` and `TLA.strongFair` set it                     |
 | Constraint      | A condition that bounds the search. TLA-ts doesn't search past a state where it's false                                                  |
 | Model           | The finite system that one check searches. It is a spec with a value for each constant, or a TypeScript file with bounded types          |
 | Spec            | A description of a system as its initial states and its steps, written in TLA+                                                           |
