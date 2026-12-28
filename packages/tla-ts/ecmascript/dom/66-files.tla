@@ -202,7 +202,7 @@ FormData_new(s, this, a) ==
   LET form == IF a[1] = Absent THEN Null ELSE a[1]
       submitter == a[2]
       isButton == submitter # Null /\ WebIsSubmitButton(s, submitter)
-      list == FormEntries(s, form, submitter)
+      list == FormEntries(s, form, submitter, "UTF-8")
   IN IF form = Null THEN Ok(SetSlots(s, this, [entries |-> <<>>]), this)
      ELSE IF submitter # Null /\ ~isButton THEN ThrowTypeError(s)
      ELSE IF submitter # Null /\ WebFormOwner(s, submitter) # form THEN WebThrow(s, "NotFoundError")
@@ -229,13 +229,13 @@ FormData_has(s, this, a) == Ok(s, Bool(FormDataFound(s, this, a) # <<>>))
 FormData_pairs(s, this) == LET entries == Slots(s, this).entries IN [i \in DOMAIN entries |-> <<Str(entries[i].name), entries[i].value>>]
 
 \* Constructs the entry list (HTML §4.10.22.4) into [s, v], where v is Absent for a form that is at it already.
-FormEntries(s, form, submitter) ==
+FormEntries(s, form, submitter, charset) ==
   LET controls == WebControls(s, form, {N("button"), N("fieldset"), N("input"), N("select"), N("textarea")})
-      list == FormEntriesOf(SetSlots(s, form, [isListing |-> TRUE]), controls, submitter, <<>>)
+      list == FormEntriesOf(SetSlots(s, form, [isListing |-> TRUE]), controls, submitter, charset, <<>>)
       data == WebAlloc(list.s, "FormData", [entries |-> list.v])
       fired == WebFireWith(data.s, form, "FormDataEvent", N("formdata"), [bubbles |-> True, formData |-> data.v])
   IN IF WebFlag(s, form, "isListing") THEN [s |-> s, v |-> Absent] ELSE [s |-> SetSlots(fired.s, form, [isListing |-> FALSE]), v |-> Slots(fired.s, data.v).entries]
-FormEntriesOf(s, controls, submitter, acc) ==
+FormEntriesOf(s, controls, submitter, charset, acc) ==
   IF controls = <<>> THEN [s |-> s, v |-> acc] ELSE
   LET field == Head(controls)
       type == IF WebIsHtml(s, field, {N("input")}) THEN WebInputType(s, field) ELSE <<>>
@@ -256,7 +256,7 @@ FormEntriesOf(s, controls, submitter, acc) ==
       found == CASE WebIsAssociated(s, field) -> own [] WebIsHtml(s, field, {N("fieldset")}) -> <<>> [] WebIsHtml(s, field, {N("select")}) -> [i \in DOMAIN options |-> Entry(name, WebOptionValue(s, options[i]))]
                  [] type \in {N("checkbox"), N("radio")} -> <<Entry(name, IF value = Absent THEN N("on") ELSE value)>>
                  [] type = N("file") -> IF files = <<>> THEN <<[name |-> WebScalar(name), value |-> empty.v]>> ELSE [i \in DOMAIN files |-> [name |-> WebScalar(name), value |-> files[i]]]
-                 [] type = N("hidden") /\ WebLower(name) = N("_charset_") -> <<Entry(name, N("UTF-8"))>>
+                 [] type = N("hidden") /\ WebLower(name) = N("_charset_") -> <<Entry(name, EncodingNamed[charset].units)>>
                  [] WebIsHtml(s, field, {N("textarea")}) -> <<Entry(name, Val(HTMLTextAreaElement_get_value(s, field)).value)>>
                  [] WebIsHtml(s, field, {N("button")}) -> <<Entry(name, IF value = Absent THEN <<>> ELSE value)>>
                  [] OTHER -> <<Entry(name, Val(HTMLInputElement_get_value(s, field)).value)>>
@@ -264,7 +264,7 @@ FormEntriesOf(s, controls, submitter, acc) ==
       isAuto == WebIsHtml(s, field, {N("textarea")}) \/ type \in WebAutoDirTypes
       side == IF dirname = <<>> \/ ~isAuto THEN <<>> ELSE <<Entry(dirname, WebDirection(s, field))>>
       s1 == IF type = N("file") /\ files = <<>> /\ ~isSkipped /\ name # <<>> THEN empty.s ELSE s
-  IN FormEntriesOf(s1, Tail(controls), submitter, acc \o (CASE isSkipped -> <<>> [] type = N("image") -> point [] name = <<>> -> <<>> [] OTHER -> found \o side))
+  IN FormEntriesOf(s1, Tail(controls), submitter, charset, acc \o (CASE isSkipped -> <<>> [] type = N("image") -> point [] name = <<>> -> <<>> [] OTHER -> found \o side))
 WebSlotOr(s, v, name, default) == LET slots == O(s, v).slots IN IF name \in DOMAIN slots THEN slots[name] ELSE default
 WebScalar(units) == ToWellFormed(units, 0, <<>>)
 WebIsOptionDisabled(s, option) ==

@@ -36,7 +36,7 @@ CredPassword(s, this, data) == CredFill(s, this, SV("password"), data, {"id", "o
 CredFederated(s, this, data) == CredFill(SetSlots(s, this, [protocol |-> WebFieldOr(data, "protocol", Null)]), this, SV("federated"), data, {"id", "provider"})
 \* Makes a credential of the fields of a form that their autofill detail tokens name.
 CredForm(s, this, form) ==
-  LET entries == FormEntries(s, form, Null)
+  LET entries == FormEntries(s, form, Null, "UTF-8")
       fields == WebControls(s, form, {N("button"), N("input"), N("select"), N("textarea")})
       Member(token) ==
         CASE token \in {N("new-password"), N("current-password")} -> "password" [] token = N("photo") -> "iconURL" [] token \in {N("name"), N("nickname")} -> "name" [] token = N("username") -> "id" [] OTHER -> ""

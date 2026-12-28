@@ -143,14 +143,14 @@ FetchNewlines(units, i, acc) ==
   IF i > Len(units) THEN acc
   ELSE IF units[i] = 13 THEN FetchNewlines(units, IF i < Len(units) /\ units[i + 1] = 10 THEN i + 2 ELSE i + 1, acc \o <<13, 10>>)
   ELSE FetchNewlines(units, i + 1, IF units[i] = 10 THEN acc \o <<13, 10>> ELSE Append(acc, units[i]))
-FetchMultipart(s, entries, boundary) ==
+FetchMultipart(s, entries, boundary, charset) ==
   LET Part(entry) ==
         LET file == O(s, entry.value).slots
             isText == entry.value.type = "string"
-            name == N("Content-Disposition: form-data; name=\"") \o WebUtf8Encode(FetchEscape(FetchNewlines(entry.name, 1, <<>>))) \o <<34>>
+            name == N("Content-Disposition: form-data; name=\"") \o FetchEscape(EncodingHtml(charset, FetchNewlines(entry.name, 1, <<>>))) \o <<34>>
         IN N("--") \o boundary \o <<13, 10>> \o name
-           \o (IF isText THEN <<13, 10, 13, 10>> \o WebUtf8Encode(FetchNewlines(entry.value.value, 1, <<>>))
-               ELSE N("; filename=\"") \o WebUtf8Encode(FetchEscape(file.name.value)) \o <<34, 13, 10>> \o N("Content-Type: ")
+           \o (IF isText THEN <<13, 10, 13, 10>> \o EncodingHtml(charset, FetchNewlines(entry.value.value, 1, <<>>))
+               ELSE N("; filename=\"") \o FetchEscape(EncodingHtml(charset, file.name.value)) \o <<34, 13, 10>> \o N("Content-Type: ")
                     \o (IF file.mime = <<>> THEN N("application/octet-stream") ELSE file.mime) \o <<13, 10, 13, 10>> \o file.bytes)
            \o <<13, 10>>
   IN ConcatMap(entries, Part) \o N("--") \o boundary \o N("--") \o <<13, 10>>
@@ -162,7 +162,7 @@ FetchExtract(s, v, isKeptAlive) ==
       slots == O(s, v).slots
   IN CASE ~IsObject(v) -> FetchOfBytes(s, WebUtf8Encode(v.value), N("text/plain;charset=UTF-8"))
        [] WebIs(s, v, "Blob") -> FetchOfBytes(s, slots.bytes, IF slots.mime = <<>> THEN Absent ELSE slots.mime)
-       [] WebIs(s, v, "FormData") -> FetchOfBytes(id.s, FetchMultipart(s, slots.entries, boundary), N("multipart/form-data; boundary=") \o boundary)
+       [] WebIs(s, v, "FormData") -> FetchOfBytes(id.s, FetchMultipart(s, slots.entries, boundary, "UTF-8"), N("multipart/form-data; boundary=") \o boundary)
        [] WebIs(s, v, "URLSearchParams") -> FetchOfBytes(s, WebWriteForm(slots.pairs), N("application/x-www-form-urlencoded;charset=UTF-8"))
        [] WebIs(s, v, "ReadableStream") ->
             IF isKeptAlive \/ slots.isDisturbed \/ ReadableIsLocked(s, v) THEN ThrowTypeError(s) ELSE Ok(s, [body |-> [stream |-> v, source |-> Absent], type |-> Absent])

@@ -1288,6 +1288,7 @@ RECURSIVE WebUtf8Lead(_, _, _)
 RECURSIVE WebUtf8At(_, _)
 RECURSIVE WebUtf8Decode(_)
 RECURSIVE WebPercentEncode(_, _)
+RECURSIVE WebEscapeOctets(_, _)
 RECURSIVE WebPercentDecodeFrom(_, _, _)
 RECURSIVE WebPercentDecode(_)
 RECURSIVE WebParseHost(_, _)
@@ -1348,8 +1349,9 @@ RECURSIVE WebUrlOrigin(_)
 RECURSIVE WebWriteOrigin(_)
 RECURSIVE WebFormDecode(_)
 RECURSIVE WebParseForm(_)
-RECURSIVE WebFormEncode(_)
+RECURSIVE WebFormEncode(_, _)
 RECURSIVE WebWriteForm(_)
+RECURSIVE WebWriteFormAs(_, _)
 RECURSIVE WebApiParseUrl(_)
 RECURSIVE WebQueryPairs(_)
 RECURSIVE WebInitUrl(_, _, _)
@@ -2865,7 +2867,7 @@ RECURSIVE Headers_set(_, _, _)
 RECURSIVE Headers_pairs(_, _)
 RECURSIVE FetchEscape(_)
 RECURSIVE FetchNewlines(_, _, _)
-RECURSIVE FetchMultipart(_, _, _)
+RECURSIVE FetchMultipart(_, _, _, _)
 RECURSIVE FetchOfBytes(_, _, _)
 RECURSIVE FetchExtract(_, _, _)
 RECURSIVE FetchBody(_, _)
@@ -4332,6 +4334,7 @@ RECURSIVE EncodingPutGb(_, _)
 RECURSIVE EncodingPut(_, _)
 RECURSIVE EncodingPutJp(_, _, _, _)
 RECURSIVE EncodingOutput(_)
+RECURSIVE EncodingHtml(_, _)
 RECURSIVE WebSourceBytes(_, _)
 RECURSIVE WebIsSource(_, _)
 RECURSIVE EncodingFeed(_, _, _, _)
@@ -4447,8 +4450,8 @@ RECURSIVE FormData_get(_, _, _)
 RECURSIVE FormData_getAll(_, _, _)
 RECURSIVE FormData_has(_, _, _)
 RECURSIVE FormData_pairs(_, _)
-RECURSIVE FormEntries(_, _, _)
-RECURSIVE FormEntriesOf(_, _, _, _)
+RECURSIVE FormEntries(_, _, _, _)
+RECURSIVE FormEntriesOf(_, _, _, _, _)
 RECURSIVE WebSlotOr(_, _, _, _)
 RECURSIVE WebScalar(_)
 RECURSIVE WebIsOptionDisabled(_, _)
@@ -9840,6 +9843,7 @@ RECURSIVE NavFollow(_, _, _, _, _)
 RECURSIVE NavDownload(_, _, _)
 RECURSIVE WebFollow(_, _, _)
 RECURSIVE NavRunFollow(_, _, _)
+RECURSIVE NavFormCharset(_, _)
 RECURSIVE NavSubmit(_, _, _, _)
 RECURSIVE FormNewlines(_)
 RECURSIVE HTMLFormElement_submit(_, _, _)
@@ -53643,9 +53647,10 @@ WebUtf8Decode(bytes) ==
   IF \A i \in DOMAIN bytes : bytes[i] < 128 THEN bytes ELSE FoldLeftSeq([i \in DOMAIN bytes |-> WebUtf8At(bytes, i)])
 WebPercentEncode(units, set) ==
   IF \A i \in DOMAIN units : units[i] < 127 /\ units[i] \notin set THEN units
-  ELSE LET bytes == WebUtf8Encode(units)
-           Escape1(byte) == IF byte > 126 \/ byte \in set THEN <<37, HexDigit(byte \div 16), HexDigit(byte % 16)>> ELSE <<byte>>
-       IN ConcatMap(bytes, Escape1)
+  ELSE WebEscapeOctets(WebUtf8Encode(units), set)
+WebEscapeOctets(bytes, set) ==
+  LET Escape1(byte) == IF byte > 126 \/ byte \in set THEN <<37, HexDigit(byte \div 16), HexDigit(byte % 16)>> ELSE <<byte>>
+  IN ConcatMap(bytes, Escape1)
 WebPercentDecodeFrom(bytes, i, decoded) ==
   LET end == WebFind(bytes, {37}, i) IN
   IF end > Len(bytes) THEN decoded \o WebFrom(bytes, i)
@@ -53934,9 +53939,11 @@ WebParseForm(units) ==
       parts == SelectSeq(WebSplitOn(units, 38), HasText)
       Pair(part) == LET end == WebFind(part, {61}, 1) IN <<WebFormDecode(SubSeq(part, 1, end - 1)), WebFormDecode(WebFrom(part, end + 1))>>
   IN [i \in DOMAIN parts |-> Pair(parts[i])]
-WebFormEncode(units) ==
-  LET encoded == WebPercentEncode(units, WebFormSet \ {32}) IN [i \in DOMAIN encoded |-> IF encoded[i] = 32 THEN 43 ELSE encoded[i]]
-WebWriteForm(pairs) == JoinUnits([i \in DOMAIN pairs |-> WebFormEncode(pairs[i][1]) \o <<61>> \o WebFormEncode(pairs[i][2])], <<38>>)
+WebFormEncode(units, charset) ==
+  LET encoded == IF charset = "UTF-8" THEN WebPercentEncode(units, WebFormSet \ {32}) ELSE WebEscapeOctets(EncodingHtml(charset, units), WebFormSet \ {32}) IN [i \in DOMAIN encoded |-> IF encoded[i] = 32 THEN 43 ELSE encoded[i]]
+WebWriteForm(pairs) == WebWriteFormAs(pairs, "UTF-8")
+WebWriteFormAs(pairs, charset) ==
+  JoinUnits([i \in DOMAIN pairs |-> WebFormEncode(pairs[i][1], charset) \o <<61>> \o WebFormEncode(pairs[i][2], charset)], <<38>>)
 WebApiParseUrl(a) ==
   LET base == IF a[2] = Absent THEN Empty ELSE WebParseUrl(a[2].value, Empty) IN
   IF a[2] = Absent THEN WebParseUrl(a[1].value, Empty)
@@ -59135,14 +59142,14 @@ FetchNewlines(units, i, acc) ==
   IF i > Len(units) THEN acc
   ELSE IF units[i] = 13 THEN FetchNewlines(units, IF i < Len(units) /\ units[i + 1] = 10 THEN i + 2 ELSE i + 1, acc \o <<13, 10>>)
   ELSE FetchNewlines(units, i + 1, IF units[i] = 10 THEN acc \o <<13, 10>> ELSE Append(acc, units[i]))
-FetchMultipart(s, entries, boundary) ==
+FetchMultipart(s, entries, boundary, charset) ==
   LET Part(entry) ==
         LET file == O(s, entry.value).slots
             isText == entry.value.type = "string"
-            name == N("Content-Disposition: form-data; name=\"") \o WebUtf8Encode(FetchEscape(FetchNewlines(entry.name, 1, <<>>))) \o <<34>>
+            name == N("Content-Disposition: form-data; name=\"") \o FetchEscape(EncodingHtml(charset, FetchNewlines(entry.name, 1, <<>>))) \o <<34>>
         IN N("--") \o boundary \o <<13, 10>> \o name
-           \o (IF isText THEN <<13, 10, 13, 10>> \o WebUtf8Encode(FetchNewlines(entry.value.value, 1, <<>>))
-               ELSE N("; filename=\"") \o WebUtf8Encode(FetchEscape(file.name.value)) \o <<34, 13, 10>> \o N("Content-Type: ")
+           \o (IF isText THEN <<13, 10, 13, 10>> \o EncodingHtml(charset, FetchNewlines(entry.value.value, 1, <<>>))
+               ELSE N("; filename=\"") \o FetchEscape(EncodingHtml(charset, file.name.value)) \o <<34, 13, 10>> \o N("Content-Type: ")
                     \o (IF file.mime = <<>> THEN N("application/octet-stream") ELSE file.mime) \o <<13, 10, 13, 10>> \o file.bytes)
            \o <<13, 10>>
   IN ConcatMap(entries, Part) \o N("--") \o boundary \o N("--") \o <<13, 10>>
@@ -59154,7 +59161,7 @@ FetchExtract(s, v, isKeptAlive) ==
       slots == O(s, v).slots
   IN CASE ~IsObject(v) -> FetchOfBytes(s, WebUtf8Encode(v.value), N("text/plain;charset=UTF-8"))
        [] WebIs(s, v, "Blob") -> FetchOfBytes(s, slots.bytes, IF slots.mime = <<>> THEN Absent ELSE slots.mime)
-       [] WebIs(s, v, "FormData") -> FetchOfBytes(id.s, FetchMultipart(s, slots.entries, boundary), N("multipart/form-data; boundary=") \o boundary)
+       [] WebIs(s, v, "FormData") -> FetchOfBytes(id.s, FetchMultipart(s, slots.entries, boundary, "UTF-8"), N("multipart/form-data; boundary=") \o boundary)
        [] WebIs(s, v, "URLSearchParams") -> FetchOfBytes(s, WebWriteForm(slots.pairs), N("application/x-www-form-urlencoded;charset=UTF-8"))
        [] WebIs(s, v, "ReadableStream") ->
             IF isKeptAlive \/ slots.isDisturbed \/ ReadableIsLocked(s, v) THEN ThrowTypeError(s) ELSE Ok(s, [body |-> [stream |-> v, source |-> Absent], type |-> Absent])
@@ -66044,6 +66051,7 @@ EncodingPutJp(points, i, mode, acc) ==
        [] mode # "jis" -> EncodingPutJp(points, i, "jis", acc \o <<27, 36, 66>>)
        [] OTHER -> EncodingPutJp(points, i + 1, mode, acc \o <<(p \div 94) + 33, (p % 94) + 33>>)
 EncodingOutput(name) == IF name \in {"replacement", "UTF-16LE", "UTF-16BE"} THEN "UTF-8" ELSE name
+EncodingHtml(name, units) == EncodingEncode(name, units, LAMBDA point : N("&#") \o IntUnits(point) \o N(";"))
 WebSourceBytes(s, v) ==
   LET view == StreamViewOf(s, v) IN
   IF O(s, v).class # "arrayBuffer" THEN (IF view.length = 0 THEN <<>> ELSE BufferBytes(s, view.buffer, view.offset, view.length))
@@ -66405,7 +66413,7 @@ FormData_new(s, this, a) ==
   LET form == IF a[1] = Absent THEN Null ELSE a[1]
       submitter == a[2]
       isButton == submitter # Null /\ WebIsSubmitButton(s, submitter)
-      list == FormEntries(s, form, submitter)
+      list == FormEntries(s, form, submitter, "UTF-8")
   IN IF form = Null THEN Ok(SetSlots(s, this, [entries |-> <<>>]), this)
      ELSE IF submitter # Null /\ ~isButton THEN ThrowTypeError(s)
      ELSE IF submitter # Null /\ WebFormOwner(s, submitter) # form THEN WebThrow(s, "NotFoundError")
@@ -66430,13 +66438,13 @@ FormData_get(s, this, a) == LET found == FormDataFound(s, this, a) IN Ok(s, IF f
 FormData_getAll(s, this, a) == LET found == FormDataFound(s, this, a) IN CreateArrayFromList(s, [i \in DOMAIN found |-> found[i].value])
 FormData_has(s, this, a) == Ok(s, Bool(FormDataFound(s, this, a) # <<>>))
 FormData_pairs(s, this) == LET entries == Slots(s, this).entries IN [i \in DOMAIN entries |-> <<Str(entries[i].name), entries[i].value>>]
-FormEntries(s, form, submitter) ==
+FormEntries(s, form, submitter, charset) ==
   LET controls == WebControls(s, form, {N("button"), N("fieldset"), N("input"), N("select"), N("textarea")})
-      list == FormEntriesOf(SetSlots(s, form, [isListing |-> TRUE]), controls, submitter, <<>>)
+      list == FormEntriesOf(SetSlots(s, form, [isListing |-> TRUE]), controls, submitter, charset, <<>>)
       data == WebAlloc(list.s, "FormData", [entries |-> list.v])
       fired == WebFireWith(data.s, form, "FormDataEvent", N("formdata"), [bubbles |-> True, formData |-> data.v])
   IN IF WebFlag(s, form, "isListing") THEN [s |-> s, v |-> Absent] ELSE [s |-> SetSlots(fired.s, form, [isListing |-> FALSE]), v |-> Slots(fired.s, data.v).entries]
-FormEntriesOf(s, controls, submitter, acc) ==
+FormEntriesOf(s, controls, submitter, charset, acc) ==
   IF controls = <<>> THEN [s |-> s, v |-> acc] ELSE
   LET field == Head(controls)
       type == IF WebIsHtml(s, field, {N("input")}) THEN WebInputType(s, field) ELSE <<>>
@@ -66457,7 +66465,7 @@ FormEntriesOf(s, controls, submitter, acc) ==
       found == CASE WebIsAssociated(s, field) -> own [] WebIsHtml(s, field, {N("fieldset")}) -> <<>> [] WebIsHtml(s, field, {N("select")}) -> [i \in DOMAIN options |-> Entry(name, WebOptionValue(s, options[i]))]
                  [] type \in {N("checkbox"), N("radio")} -> <<Entry(name, IF value = Absent THEN N("on") ELSE value)>>
                  [] type = N("file") -> IF files = <<>> THEN <<[name |-> WebScalar(name), value |-> empty.v]>> ELSE [i \in DOMAIN files |-> [name |-> WebScalar(name), value |-> files[i]]]
-                 [] type = N("hidden") /\ WebLower(name) = N("_charset_") -> <<Entry(name, N("UTF-8"))>>
+                 [] type = N("hidden") /\ WebLower(name) = N("_charset_") -> <<Entry(name, EncodingNamed[charset].units)>>
                  [] WebIsHtml(s, field, {N("textarea")}) -> <<Entry(name, Val(HTMLTextAreaElement_get_value(s, field)).value)>>
                  [] WebIsHtml(s, field, {N("button")}) -> <<Entry(name, IF value = Absent THEN <<>> ELSE value)>>
                  [] OTHER -> <<Entry(name, Val(HTMLInputElement_get_value(s, field)).value)>>
@@ -66465,7 +66473,7 @@ FormEntriesOf(s, controls, submitter, acc) ==
       isAuto == WebIsHtml(s, field, {N("textarea")}) \/ type \in WebAutoDirTypes
       side == IF dirname = <<>> \/ ~isAuto THEN <<>> ELSE <<Entry(dirname, WebDirection(s, field))>>
       s1 == IF type = N("file") /\ files = <<>> /\ ~isSkipped /\ name # <<>> THEN empty.s ELSE s
-  IN FormEntriesOf(s1, Tail(controls), submitter, acc \o (CASE isSkipped -> <<>> [] type = N("image") -> point [] name = <<>> -> <<>> [] OTHER -> found \o side))
+  IN FormEntriesOf(s1, Tail(controls), submitter, charset, acc \o (CASE isSkipped -> <<>> [] type = N("image") -> point [] name = <<>> -> <<>> [] OTHER -> found \o side))
 WebSlotOr(s, v, name, default) == LET slots == O(s, v).slots IN IF name \in DOMAIN slots THEN slots[name] ELSE default
 WebScalar(units) == ToWellFormed(units, 0, <<>>)
 WebIsOptionDisabled(s, option) ==
@@ -88761,7 +88769,7 @@ CredFill(s, this, type, data, required) ==
 CredPassword(s, this, data) == CredFill(s, this, SV("password"), data, {"id", "origin", "password"})
 CredFederated(s, this, data) == CredFill(SetSlots(s, this, [protocol |-> WebFieldOr(data, "protocol", Null)]), this, SV("federated"), data, {"id", "provider"})
 CredForm(s, this, form) ==
-  LET entries == FormEntries(s, form, Null)
+  LET entries == FormEntries(s, form, Null, "UTF-8")
       fields == WebControls(s, form, {N("button"), N("input"), N("select"), N("textarea")})
       Member(token) ==
         CASE token \in {N("new-password"), N("current-password")} -> "password" [] token = N("photo") -> "iconURL" [] token \in {N("name"), N("nickname")} -> "name" [] token = N("username") -> "id" [] OTHER -> ""
@@ -91412,10 +91420,16 @@ WebFollow(s, link, isByUser) ==
   IN IF ~url.ok THEN s ELSE IF WebHasAttr(s, link, N("download")) THEN IF "downloads" \in WebPage(s).flags THEN told ELSE IF asked.v THEN NavDownload(asked.s, link, url.url) ELSE asked.s ELSE NavFollow(told, link, url.url, NavTargetOf(s, link, Absent), [NavPlain EXCEPT !.isByUser = isByUser])
 NavRunFollow(s, task, order) ==
   IF WebSlotOr(s, task.form, "planned", 0) # order THEN s ELSE WebInPage(s, task.client, LAMBDA t : [s |-> NavGo(t, task.target, task.url, task.how)]).s
+NavFormCharset(s, form) ==
+  LET given == WebAttrOrAbsent(s, form, N("accept-charset"))
+      labels == IF given = Absent THEN <<>> ELSE WebTokens(given)
+      known == SelectSeq([i \in DOMAIN labels |-> EncodingGet(labels[i])], LAMBDA name : name # Absent)
+  IN EncodingOutput(CASE given = Absent -> WebCharset(s, O(s, form).slots.doc) [] known = <<>> -> "UTF-8" [] OTHER -> known[1])
 NavSubmit(s, form, submitter, isByUser) ==
   LET doc == O(s, form).slots.doc
       Of(name) == IF submitter # form /\ WebHasAttr(s, submitter, N("form") \o name) THEN WebAttrOf(s, submitter, N("form") \o name) ELSE WebAttrOf(s, form, name)
-      list == FormEntries(s, form, submitter)
+      charset == NavFormCharset(s, form)
+      list == FormEntries(s, form, submitter, charset)
       word == WebLower(Of(N("method")))
       method == IF word \in {N("post"), N("dialog")} THEN word ELSE N("get")
       action == IF Of(N("action")) = <<>> THEN O(s, doc).slots.url ELSE Of(N("action"))
@@ -91423,14 +91437,14 @@ NavSubmit(s, form, submitter, isByUser) ==
       url == parsed.url
       Text(entry) == IF IsObject(entry.value) THEN O(list.s, entry.value).slots.name.value ELSE entry.value.value
       pairs == [i \in DOMAIN list.v |-> <<FormNewlines(list.v[i].name), FormNewlines(Text(list.v[i]))>>]
-      query == WebWriteForm(pairs)
+      query == WebWriteFormAs(pairs, charset)
       plain == ConcatMap(pairs, LAMBDA pair : pair[1] \o <<61>> \o pair[2] \o <<13, 10>>)
       kind == WebLower(Of(N("enctype")))
       id == WebNextId(list.s)
       digits == IntUnits(id.v)
       boundary == N("----tla-ts-form-boundary-") \o Repeat(48, 16 - Len(digits)) \o digits
-      body == CASE kind = N("multipart/form-data") -> [type |-> N("multipart/form-data; boundary=") \o boundary, bytes |-> FetchMultipart(id.s, list.v, boundary)]
-                [] kind = N("text/plain") -> [type |-> kind, bytes |-> WebUtf8Encode(plain)]
+      body == CASE kind = N("multipart/form-data") -> [type |-> N("multipart/form-data; boundary=") \o boundary, bytes |-> FetchMultipart(id.s, list.v, boundary, charset)]
+                [] kind = N("text/plain") -> [type |-> kind, bytes |-> EncodingHtml(charset, plain)]
                 [] OTHER -> [type |-> N("application/x-www-form-urlencoded"), bytes |-> query]
       isHttp == url.scheme \in {N("http"), N("https")}
       isMail == url.scheme = N("mailto")

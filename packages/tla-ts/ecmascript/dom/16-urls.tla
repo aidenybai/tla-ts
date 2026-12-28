@@ -55,9 +55,10 @@ WebComponentSet == WebUserinfoSet \cup Range(N("$%&+,"))
 WebFormSet == WebComponentSet \cup Range(N("!'()~"))
 WebPercentEncode(units, set) ==
   IF \A i \in DOMAIN units : units[i] < 127 /\ units[i] \notin set THEN units
-  ELSE LET bytes == WebUtf8Encode(units)
-           Escape1(byte) == IF byte > 126 \/ byte \in set THEN <<37, HexDigit(byte \div 16), HexDigit(byte % 16)>> ELSE <<byte>>
-       IN ConcatMap(bytes, Escape1)
+  ELSE WebEscapeOctets(WebUtf8Encode(units), set)
+WebEscapeOctets(bytes, set) ==
+  LET Escape1(byte) == IF byte > 126 \/ byte \in set THEN <<37, HexDigit(byte \div 16), HexDigit(byte % 16)>> ELSE <<byte>>
+  IN ConcatMap(bytes, Escape1)
 WebPercentDecodeFrom(bytes, i, decoded) ==
   LET end == WebFind(bytes, {37}, i) IN
   IF end > Len(bytes) THEN decoded \o WebFrom(bytes, i)
@@ -380,9 +381,11 @@ WebParseForm(units) ==
       parts == SelectSeq(WebSplitOn(units, 38), HasText)
       Pair(part) == LET end == WebFind(part, {61}, 1) IN <<WebFormDecode(SubSeq(part, 1, end - 1)), WebFormDecode(WebFrom(part, end + 1))>>
   IN [i \in DOMAIN parts |-> Pair(parts[i])]
-WebFormEncode(units) ==
-  LET encoded == WebPercentEncode(units, WebFormSet \ {32}) IN [i \in DOMAIN encoded |-> IF encoded[i] = 32 THEN 43 ELSE encoded[i]]
-WebWriteForm(pairs) == JoinUnits([i \in DOMAIN pairs |-> WebFormEncode(pairs[i][1]) \o <<61>> \o WebFormEncode(pairs[i][2])], <<38>>)
+WebFormEncode(units, charset) ==
+  LET encoded == IF charset = "UTF-8" THEN WebPercentEncode(units, WebFormSet \ {32}) ELSE WebEscapeOctets(EncodingHtml(charset, units), WebFormSet \ {32}) IN [i \in DOMAIN encoded |-> IF encoded[i] = 32 THEN 43 ELSE encoded[i]]
+WebWriteForm(pairs) == WebWriteFormAs(pairs, "UTF-8")
+WebWriteFormAs(pairs, charset) ==
+  JoinUnits([i \in DOMAIN pairs |-> WebFormEncode(pairs[i][1], charset) \o <<61>> \o WebFormEncode(pairs[i][2], charset)], <<38>>)
 
 \* The URL class (§6.1).
 WebApiParseUrl(a) ==

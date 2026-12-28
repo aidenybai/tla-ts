@@ -675,10 +675,17 @@ WebFollow(s, link, isByUser) ==
 NavRunFollow(s, task, order) ==
   IF WebSlotOr(s, task.form, "planned", 0) # order THEN s ELSE WebInPage(s, task.client, LAMBDA t : [s |-> NavGo(t, task.target, task.url, task.how)]).s
 \* Submits a form whose submit event let it, or that a script submitted.
+\* The encoding that a form is submitted in (HTML §4.10.22.5).
+NavFormCharset(s, form) ==
+  LET given == WebAttrOrAbsent(s, form, N("accept-charset"))
+      labels == IF given = Absent THEN <<>> ELSE WebTokens(given)
+      known == SelectSeq([i \in DOMAIN labels |-> EncodingGet(labels[i])], LAMBDA name : name # Absent)
+  IN EncodingOutput(CASE given = Absent -> WebCharset(s, O(s, form).slots.doc) [] known = <<>> -> "UTF-8" [] OTHER -> known[1])
 NavSubmit(s, form, submitter, isByUser) ==
   LET doc == O(s, form).slots.doc
       Of(name) == IF submitter # form /\ WebHasAttr(s, submitter, N("form") \o name) THEN WebAttrOf(s, submitter, N("form") \o name) ELSE WebAttrOf(s, form, name)
-      list == FormEntries(s, form, submitter)
+      charset == NavFormCharset(s, form)
+      list == FormEntries(s, form, submitter, charset)
       word == WebLower(Of(N("method")))
       method == IF word \in {N("post"), N("dialog")} THEN word ELSE N("get")
       action == IF Of(N("action")) = <<>> THEN O(s, doc).slots.url ELSE Of(N("action"))
@@ -686,14 +693,14 @@ NavSubmit(s, form, submitter, isByUser) ==
       url == parsed.url
       Text(entry) == IF IsObject(entry.value) THEN O(list.s, entry.value).slots.name.value ELSE entry.value.value
       pairs == [i \in DOMAIN list.v |-> <<FormNewlines(list.v[i].name), FormNewlines(Text(list.v[i]))>>]
-      query == WebWriteForm(pairs)
+      query == WebWriteFormAs(pairs, charset)
       plain == ConcatMap(pairs, LAMBDA pair : pair[1] \o <<61>> \o pair[2] \o <<13, 10>>)
       kind == WebLower(Of(N("enctype")))
       id == WebNextId(list.s)
       digits == IntUnits(id.v)
       boundary == N("----tla-ts-form-boundary-") \o Repeat(48, 16 - Len(digits)) \o digits
-      body == CASE kind = N("multipart/form-data") -> [type |-> N("multipart/form-data; boundary=") \o boundary, bytes |-> FetchMultipart(id.s, list.v, boundary)]
-                [] kind = N("text/plain") -> [type |-> kind, bytes |-> WebUtf8Encode(plain)]
+      body == CASE kind = N("multipart/form-data") -> [type |-> N("multipart/form-data; boundary=") \o boundary, bytes |-> FetchMultipart(id.s, list.v, boundary, charset)]
+                [] kind = N("text/plain") -> [type |-> kind, bytes |-> EncodingHtml(charset, plain)]
                 [] OTHER -> [type |-> N("application/x-www-form-urlencoded"), bytes |-> query]
       isHttp == url.scheme \in {N("http"), N("https")}
       isMail == url.scheme = N("mailto")

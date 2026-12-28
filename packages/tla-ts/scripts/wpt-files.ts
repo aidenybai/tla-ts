@@ -333,7 +333,7 @@ export const readResource = (path: string, origin: string): PageResource[] => {
   if (!isMarkup && !isUtf8(readBytes(path)))
     return [{ url, type, source: readBytes(path), headers }];
   const charset = isMarkup ? getCharset(path, headers ?? []) : "utf-8";
-  if (charset === "windows-1252" && !isAscii(readBytes(path)))
+  if (charset !== "utf-8" && !isAscii(readBytes(path)))
     return [{ url, type, source: readBytes(path), headers }];
   const source = readSource(path, charset, isMarkup ? undefined : new URL(url));
   return isMarkup && source.includes("{{location[")

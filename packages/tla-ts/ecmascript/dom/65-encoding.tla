@@ -201,6 +201,9 @@ EncodingEncode(name, units, Miss(_)) ==
        [] \A i \in DOMAIN units : units[i] < 128 -> units
        [] OTHER -> ConcatMap(WebCodePoints(units), One)
 
+\* Encodes a string with a character reference for each code point that the encoding doesn't have.
+EncodingHtml(name, units) == EncodingEncode(name, units, LAMBDA point : N("&#") \o IntUnits(point) \o N(";"))
+
 \* The octets that a buffer source holds.
 WebSourceBytes(s, v) ==
   LET view == StreamViewOf(s, v) IN
