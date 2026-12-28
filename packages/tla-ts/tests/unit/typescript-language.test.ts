@@ -350,6 +350,86 @@ TLA.contract(half, ({ args, exit }) => {
   });
 
   it.each([
+    [
+      "TLA.exists",
+      `export const law = TLA.forall(
+  (left: 0 | 1) =>
+    left === 1 ||
+    TLA.exists((right: 0 | 1) => {
+      TLA.assume(right > left);
+      return false;
+    }),
+);
+`,
+    ],
+    [
+      "TLA.forall",
+      `export const law = TLA.forall(
+  (left: 0 | 1 | 2) =>
+    TLA.forall((right: 0 | 1 | 2) => {
+      TLA.assume(right > left);
+      return true;
+    }) && left !== 2,
+);
+`,
+    ],
+    [
+      "TLA.forall over listed values",
+      `export const law = TLA.forall(
+  (left: 0 | 1 | 2) =>
+    TLA.forall(TLA.values(0, 1, 2), (right) => {
+      TLA.assume(right > left);
+      return true;
+    }) && left !== 2,
+);
+`,
+    ],
+  ])("skips only the values that an inner %s assumes away", async (_title, code) => {
+    const results = await runBoth({ "main.ts": code });
+    expect(results.checked.output).toContain("Error: Invariant law is violated");
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.output).toMatch(/\[ERROR\]: 1\/1 obligation failed\./);
+    expect(results.proved.output).not.toContain("assumed: law: right > left");
+    expect(results.proved.status).toBe(3);
+  });
+
+  it("checks and proves a law whose inner TLA.exists assumes away some values", async () => {
+    const results = await runBoth({
+      "main.ts": `export const law = TLA.forall(
+  (left: 0 | 1 | 2) =>
+    left === 2 ||
+    TLA.exists((right: 0 | 1 | 2) => {
+      TLA.assume(right > left);
+      return right === left + 1;
+    }),
+);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
+  it.each([
+    ["holds", "exit.value >= 2", 0, 0],
+    ["fails", "exit.value >= 4", 12, 3],
+  ])(
+    "reads a function that TLA.assume takes in a contract that %s",
+    async (_label, claim, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `export const double = (value: 0 | 1 | 2) => value * 2;
+TLA.contract(double, ({ args, exit }) => {
+  TLA.assume(() => args[0] > 0);
+  return exit.ok && ${claim};
+});
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.output).toContain("assumed: doubleContract: args[0] > 0\n");
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
+  it.each([
     ["-workers", "4"],
     ["-dfid", "3"],
     ["-simulate", "num=2", "-depth", "5"],
@@ -414,25 +494,19 @@ TLA.contract(count, ({ args, exit }) => {
   );
 
   it.each([
-    ["holds", "beside a law", "=== 1", "TLA.forall((value: 0 | 1) => value < 2);\n", 0, 0],
-    ["fails", "beside a law", "=== 2", "TLA.forall((value: 0 | 1) => value < 2);\n", 12, 3],
-    ["holds", "alone", "=== 1", "", 0, 0],
-    ["fails", "alone", "=== 2", "", 12, 3],
-  ])(
-    "reads an invariant that %s %s in a program whose state never changes",
-    async (_label, _place, test, law, checkStatus, proveStatus) => {
-      const results = await runBoth({
-        "main.ts": `let total = 1;
-export const keep = () => {
-  total %= 2;
-};
-TLA.invariant(() => total ${test});
-${law}`,
-      });
-      expect(results.checked.status).toBe(checkStatus);
-      expect(results.proved.status).toBe(proveStatus);
-    },
-  );
+    ["the end of a comment", "/^a*/.test(mail)"],
+    ["the start of a JSDoc tag", 'mail !== "a @b"'],
+  ])("reads an assumption that contains %s", async (_title, fact) => {
+    const results = await runBoth({
+      "main.ts": `const mail = "a";
+TLA.assume(() => ${fact});
+TLA.forall((value: 0 | 1) => value < 2);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.output).toContain(`assumed: ${fact}, as the program loads\n`);
+    expect(results.proved.status).toBe(0);
+  });
 
   it("doesn't prove a contract by a loop invariant that is false as the loop starts", async () => {
     const folder = writeFiles({
@@ -515,6 +589,27 @@ export const isEven = TLA.forall((value: number) => (value * 2) % 2 === 0);
     );
     expect(result.status).toBe(0);
   });
+
+  it.each([
+    ["holds", "beside a law", "=== 1", "TLA.forall((value: 0 | 1) => value < 2);\n", 0, 0],
+    ["fails", "beside a law", "=== 2", "TLA.forall((value: 0 | 1) => value < 2);\n", 12, 3],
+    ["holds", "alone", "=== 1", "", 0, 0],
+    ["fails", "alone", "=== 2", "", 12, 3],
+  ])(
+    "reads an invariant that %s %s in a program whose state never changes",
+    async (_label, _place, test, law, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `let total = 1;
+export const keep = () => {
+  total %= 2;
+};
+TLA.invariant(() => total ${test});
+${law}`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
 
   it("refuses to leave a step that it can't model out of a proof of an invariant", async () => {
     const folder = writeFiles({
