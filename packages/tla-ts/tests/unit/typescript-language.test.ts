@@ -1323,6 +1323,47 @@ TLA.eventually(() => opened === 2);
   });
 });
 
+describe("a function that changes the state and then throws", () => {
+  it.each([
+    ["on one path", "if (amount === 1) return held;\n  held = amount;\n  throw new Error();"],
+    ["on every path", "held = amount;\n  throw new Error();"],
+  ])("breaks an invariant %s, in its file and through a re-export", async (_title, body) => {
+    const folder = writeFiles({
+      "stock.ts": `let held: 0 | 1 | 2 = 0;
+export const reserve = (amount: 1 | 2): number => {
+  ${body}
+};
+TLA.invariant(() => held === 0);
+`,
+      "main.ts": 'export * from "./stock.ts";\n',
+    });
+    const results = await Promise.all([
+      run(folder, ["-workers", "1", "stock.ts"]),
+      run(folder, ["-workers", "1", "main.ts"]),
+    ]);
+    expect(results.map((result) => result.status)).toEqual([12, 12]);
+  });
+
+  it("reaches the state that a law assumes through a re-export", async () => {
+    const folder = writeFiles({
+      "stock.ts": `let held: 0 | 1 = 0;
+export const reserve = (amount: 1): number => {
+  held = amount;
+  throw new Error("no stock");
+};
+export const law = TLA.forall((value: 0 | 1) => {
+  TLA.assume(held === 1);
+  return held + value > 0;
+});
+`,
+      "main.ts": 'export * from "./stock.ts";\n',
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.output).toContain("2 distinct states found");
+    expect(result.status).toBe(0);
+  });
+});
+
 describe("a TLA.forall inside a law", () => {
   it.each([
     ["!TLA.forall((inner: boolean) => inner)", 0, 0],
