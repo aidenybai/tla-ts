@@ -48,7 +48,12 @@ const worker = new Worker(
     import(workerData.source + "/typescript/spec/prepare.ts"),
     import(workerData.source + "/js-tla-canonical.ts"),
     import(workerData.source + "/typescript/spec/linearize.ts"),
-  ]).then(([parallel, values, model, prepare, canonical, linearize]) => ({
+    import(workerData.source + "/contracts/desugar.ts"),
+    import(workerData.source + "/contracts/language-system.ts"),
+    import(workerData.source + "/typescript/system.ts"),
+  ]).then(([parallel, values, model, prepare, canonical, linearize, language, languageSystem, system]) => ({
+    desugar: language.desugar,
+    getSystem: () => languageSystem.createLanguageSystem(system.getHostSystem(), "check"),
     check: parallel.check,
     createCallGraph: linearize.createCallGraph,
     canonicalCounts: canonical.canonicalCounts,
@@ -61,7 +66,7 @@ const worker = new Worker(
     const loaded = await loading;
     try {
       const isHeap = spec.mode === "raw" || spec.mode === "compared";
-      const model = loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isLowerable: !isHeap, isStrict: spec.isStrict, isService: spec.calls !== undefined, calls: spec.calls });
+      const model = loaded.compileModelToJsTla(loaded.desugar(spec.source, spec.fileName, "check"), spec.fileName, loaded.runtime, { system: loaded.getSystem(), isLowerable: !isHeap, isStrict: spec.isStrict, isService: spec.calls !== undefined, calls: spec.calls });
       // spec.mutation replaces text in ESCanonicalPlain where the model compares canonical forms,
       // and in the model's code otherwise.
       const isCompared = spec.mode === "compared";
@@ -3945,6 +3950,30 @@ export const isDisposedAfterBody = () => log === "" || log === "${expected}";
       expect(result.trace?.at(-1)).toEqual({ balance: "-1" });
     });
 
+    it.each([
+      ["a promise job", "Promise.resolve().then(() => { balance -= amount; });"],
+      ["a timer", "setTimeout(() => { balance -= amount; }, 0);"],
+    ])("runs %s that the action queued before it threw, as Node does", async (name, queued) => {
+      const source = getSource(
+        `${queued}\n        if (balance < amount) throw new Error("insufficient funds");`,
+      );
+      const path = join(directory, `${name.replaceAll(" ", "-")}.ts`);
+      writeFileSync(path, source);
+      const node = spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `const m = await import(${JSON.stringify(pathToFileURL(path).href)});\ntry { m.withdraw(3); } catch {}\nawait new Promise((resolve) => setTimeout(resolve, 5));\nconsole.log(m.nonNegative());`,
+        ],
+        { encoding: "utf8" },
+      );
+      expect(node.stdout).toBe("false\n");
+      const result = await checkModel(source, "spec.ts", "canonical", undefined, undefined, false);
+      expect(result.status).toBe("invariant-violation");
+      expect(result.trace?.at(-1)).toEqual({ balance: "-1" });
+    });
+
     it("makes no step where the action throws before it writes", async () => {
       const result = await checkModel(
         getSource(
@@ -4525,6 +4554,63 @@ export const isRight = () => order === "" || (${claim});
     });
   });
 
+  it("decompresses Brotli in an invariant, which leaves the state as it was", async () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-brotli-invariant-"));
+    const source = `import { brotliDecompressSync } from "node:zlib";
+let count = 0;
+export const add = () => {
+  if (count < 2) count += 1;
+};
+export const isHello = () =>
+  brotliDecompressSync(Buffer.from("iwWAaGVsbG8sIHdvcmxkAw==", "base64")).toString() ===
+  "hello, world";
+`;
+    const path = join(directory, "spec.ts");
+    writeFileSync(path, source);
+    const result = await checkModel(source, path);
+    rmSync(directory, { recursive: true, force: true });
+    expectCounts(result).toEqual(["deadlock", 3, 3]);
+  });
+
+  describe("keeps the newest page in a cache of Brotli bytes", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-brotli-cache-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const checkCache = (guard: string) => {
+      const source = `import { brotliCompress, constants } from "node:zlib";
+const params = { [constants.BROTLI_PARAM_QUALITY]: 4 };
+let version = 0;
+let cached = "";
+const publish = (page: string) => {
+  const mine = ++version;
+  brotliCompress(page, { params }, (_error, packed) => {
+    ${guard}cached = packed.toString("base64");
+  });
+};
+export const edit = () => {
+  if (version > 0) return;
+  publish("draft");
+  publish("final");
+};
+export const isNewest = () => version === 0 || cached === "CwKAZmluYWwD";
+`;
+      const path = join(directory, `${createHash("sha1").update(source).digest("hex")}.ts`);
+      writeFileSync(path, source);
+      return checkModel(source, path);
+    };
+
+    it("in either order of the two calls", async () => {
+      expectCounts(await checkCache("if (mine === version) ")).toEqual(["deadlock", 2, 3]);
+    });
+
+    it("and finds the order that keeps an old page", async () => {
+      const result = await checkCache("");
+      expect([result.status, result.trace?.at(-1)?.["task order"]]).toEqual([
+        "invariant-violation",
+        '"brotliCompress call 2 finishes, then brotliCompress call 1 finishes"',
+      ]);
+    });
+  });
+
   it("describes a reference the canonical walk dropped", async () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-js-tla-dropped-"));
     const source = `let count = 0;\nfunction tick() {\n  if (count < 2) count += 1;\n}\nexports.tick = tick;\n`;
@@ -4770,12 +4856,12 @@ export const isRight = () => order === "" || (${claim});
   describe("reads the tags of a function that a module re-exports from another .ts file", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-imported-tags-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const counter = `let count = 0;
+    const counter = `import { TLA } from "tla";
+let count = 0;
 export const increment = () => {
   count += 1;
 };
-/** @constraint */
-export const small = () => count < 3;
+export const small = TLA.constraint(() => count < 3);
 `;
     writeFileSync(join(directory, "c.ts"), counter);
 
@@ -4783,7 +4869,7 @@ export const small = () => count < 3;
       ["star.ts", 'export * as m from "./c.ts";\n'],
       ["named.ts", 'export { increment, small } from "./c.ts";\n'],
     ])(
-      "takes %s's re-exported @constraint as a constraint, as the file itself does",
+      "takes %s's re-exported TLA.constraint as a constraint, as the file itself does",
       async (file, source) => {
         const direct = await checkModel(counter, join(directory, "c.ts"));
         expect(getCounts(direct)).toEqual(["success", 3, 4]);
@@ -5296,16 +5382,20 @@ export const small = () => count < 2;
     });
   });
 
-  it("asks to remove @always from a function without parameters, which an invariant checks", async () => {
-    const result = await checkModel(`
+  it("checks TLA.always of a function without parameters as an invariant", async () => {
+    const getSource = (most: number) => `
+      import { TLA } from "tla";
       let count = 0;
       export const step = () => {
         count = 1 - count;
       };
-      /** @always */
-      export const isBit = () => count <= 1;
-    `);
-    expect(result.message).toContain("Remove @always");
+      export const isAtMost = TLA.always(() => count <= ${most});
+    `;
+    expectCounts(await checkModel(getSource(1))).toEqual(["success", 2, 3]);
+    expect(await checkModel(getSource(0))).toMatchObject({
+      status: "invariant-violation",
+      name: "isAtMost",
+    });
   });
 
   describe("checks the initial state with a throw at the top of the module", () => {
@@ -10031,11 +10121,11 @@ export const small = () => count < 2;
     });
 
     it("reports an unmet liveness property beside a function that only reads", async () => {
-      const result = await checkModel(`${reading}
+      const result = await checkModel(`import { TLA } from "tla";
+${reading}
         let ticks = 0;
         export const tick = () => { ticks = 1 - ticks; };
-        /** @eventually */
-        export const isDone = () => count === 2;
+        export const isDone = TLA.eventually(() => count === 2);
       `);
       expectCounts(result).toEqual(["liveness-violation", 6, 11]);
     });
@@ -10530,20 +10620,20 @@ export const isOpen = () => !isDone;
   });
 
   describe("takes no step on a call that writes nothing, as today's compiler and Node's runs do", () => {
-    const fairness = (tag: string) => `
+    const fairness = (operator: "fair" | "strongFair") => `
+      import { TLA } from "tla";
       export const stop = () => process.exit();
       let x: 0 | 1 = 0;
       let y: 0 | 1 = 0;
-      ${tag}
       export const work = () => {
         if (x === 1) y = 1;
       };
-      /** @fair */
+      TLA.${operator}(work);
       export const spin = () => {
         x = x === 0 ? 1 : 0;
       };
-      /** @eventually */
-      export const isWorked = () => y === 1;
+      TLA.fair(spin);
+      export const isWorked = TLA.eventually(() => y === 1);
     `;
 
     it("deadlocks where the only call writes nothing, and steps where it writes what it holds", async () => {
@@ -10563,12 +10653,8 @@ export const isOpen = () => !isDone;
     });
 
     it("needs strong fairness for a call that writes in every other state", async () => {
-      expectCounts(await checkModel(fairness("/** @fair */"))).toEqual([
-        "liveness-violation",
-        4,
-        7,
-      ]);
-      expectCounts(await checkModel(fairness("/** @strongFair */"))).toEqual(["success", 4, 7]);
+      expectCounts(await checkModel(fairness("fair"))).toEqual(["liveness-violation", 4, 7]);
+      expectCounts(await checkModel(fairness("strongFair"))).toEqual(["success", 4, 7]);
     });
 
     it("tells a step that a call writing nothing takes", async () => {
@@ -11057,16 +11143,16 @@ ASSUME \A i \in DOMAIN PoolKeyLists : LET keys == PoolKeyLists[i] IN
 
     it("checks every state of a model with a temporal property, which TLC can't reduce", async () => {
       const source = `
+        import { TLA } from "tla";
         type Name = "a" | "b";
         export const stop = () => process.exit();
         let first: Name | undefined = undefined;
-        /** @fair */
         export const pick = (name: Name) => {
           if (first !== undefined) return;
           first = name;
         };
-        /** @eventually */
-        export const isPicked = () => first !== undefined;
+        TLA.fair(pick);
+        export const isPicked = TLA.eventually(() => first !== undefined);
       `;
       const result = await checkModel(source);
       expect([result.status, result.distinct]).toEqual(["success", 3]);

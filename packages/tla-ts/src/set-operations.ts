@@ -39,6 +39,9 @@ type ReducibleSet = SetValue | MixedSetValue | IntervalValue;
 const isNormalizedReducible = (set: ReducibleSet) =>
   set.kind === "Interval" || isNormalizedSet(set);
 
+const getWrittenSize = (set: ReducibleSet) =>
+  set.kind === "Interval" ? getCardinality(set) : getWrittenElements(set).length;
+
 const combineReducible = (
   operator: SetOperationValue["operator"],
   set: ReducibleSet,
@@ -101,7 +104,9 @@ export const combineSets = (
     !isBeyondSetBound(left) &&
     !isBeyondSetBound(right) &&
     // TLC sorts the set that SetEnumValue#cup builds, and -coverage counts each tuple that the sort compares with a function.
-    (isMember === isElementOf || !(canMixElements(left) || canMixElements(right)))
+    (isMember === isElementOf ||
+      getWrittenSize(left) + getWrittenSize(right) < 2 ||
+      !(canMixElements(left) || canMixElements(right)))
   ) {
     if (operator === "\\cup" && isEmptySet(left)) return right;
     const merge =
