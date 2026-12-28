@@ -5,7 +5,6 @@ import {
   isFunctionValue,
   isModelValue,
   isSetValue,
-  isTlcInteger,
   toFiniteFunction,
   toFiniteSet,
   type Value,
@@ -22,8 +21,6 @@ const SHORT_ESCAPES = new Map([
   ["'", "\\'"],
   ["\\", "\\\\"],
 ]);
-
-const UNSHOWN_CHARACTER = /[^\t\n\f\r\x20-\x7e]/;
 
 export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" &&
@@ -90,7 +87,7 @@ const quote = (text: string) => {
 const list = (open: string, parts: string[], close: string) =>
   parts.length === 0 ? `${open}${close}` : `${open} ${parts.join(", ")} ${close}`;
 
-/** Formats an observed value as the model of a TypeScript program shows one that has no TLA+ value, such as a BigInt. */
+/** Formats an observed value as Node's util.inspect does. */
 export const formatObserved = (value: unknown): string => {
   if (typeof value === "string") return quote(value);
   if (typeof value === "bigint") return `${value}n`;
@@ -120,12 +117,16 @@ export const formatObserved = (value: unknown): string => {
 
 const isUndefined = (value: Value) => isModelValue(value) && value.name === "Undefined";
 
-const matchesElements = (observed: unknown[], elements: readonly Value[]) => {
+export const matchesElements = (
+  observed: unknown[],
+  elements: readonly Value[],
+  matches: (observed: unknown, value: Value) => boolean,
+) => {
   const rest = [...elements];
   return (
     observed.length === rest.length &&
     observed.every((element) => {
-      const index = rest.findIndex((value) => matchesStructure(element, value));
+      const index = rest.findIndex((value) => matches(element, value));
       if (index !== -1) rest.splice(index, 1);
       return index !== -1;
     })
@@ -133,12 +134,13 @@ const matchesElements = (observed: unknown[], elements: readonly Value[]) => {
 };
 
 const matchesArray = (observed: unknown[], value: Value) => {
-  if (isSetValue(value)) return matchesElements(observed, toFiniteSet(value).elements);
+  if (isSetValue(value))
+    return matchesElements(observed, toFiniteSet(value).elements, matchesValue);
   const elements = getSequenceElements(value);
   return (
     elements !== undefined &&
     observed.length === elements.length &&
-    elements.every((element, index) => matchesStructure(observed[index], element))
+    elements.every((element, index) => matchesValue(observed[index], element))
   );
 };
 
@@ -149,8 +151,7 @@ const matchesMap = (observed: ReadonlyMap<unknown, unknown>, value: Value) => {
     observed.size === pairs.domain.length &&
     pairs.domain.every((key, index) =>
       Array.from(observed).some(
-        (entry) =>
-          matchesStructure(entry[0], key) && matchesStructure(entry[1], pairs.range[index]),
+        (entry) => matchesValue(entry[0], key) && matchesValue(entry[1], pairs.range[index]),
       ),
     )
   );
@@ -168,18 +169,16 @@ const matchesObject = (observed: Record<string, unknown>, value: Value) => {
   return (
     Object.entries(observed).every((entry) => {
       const held = values.get(entry[0]);
-      return held === undefined ? entry[1] === undefined : matchesStructure(entry[1], held);
+      return held === undefined ? entry[1] === undefined : matchesValue(entry[1], held);
     }) && [...values].every((entry) => Object.hasOwn(observed, entry[0]) || isUndefined(entry[1]))
   );
 };
 
-const matchesStructure = (observed: unknown, value: Value): boolean => {
+/** Whether a value that real code recorded is the value of a variable of a TLA+ spec. */
+export const matchesValue = (observed: unknown, value: Value): boolean => {
   if (observed === undefined) return isUndefined(value);
   if (observed === null) return isModelValue(value) && value.name === "Null";
-  if (typeof observed === "boolean") return observed === value;
-  if (typeof observed === "number") {
-    return isTlcInteger(observed) ? observed === value : String(observed) === value;
-  }
+  if (typeof observed === "boolean" || typeof observed === "number") return observed === value;
   if (typeof observed === "string") {
     return isModelValue(value)
       ? value.name === observed && observed !== "Null" && observed !== "Undefined"
@@ -187,17 +186,10 @@ const matchesStructure = (observed: unknown, value: Value): boolean => {
   }
   if (Array.isArray(observed)) return matchesArray(observed, value);
   if (observed instanceof Set) {
-    return isSetValue(value) && matchesElements([...observed], toFiniteSet(value).elements);
+    return (
+      isSetValue(value) && matchesElements([...observed], toFiniteSet(value).elements, matchesValue)
+    );
   }
   if (observed instanceof Map) return matchesMap(observed, value);
   return isPlainObject(observed) && matchesObject(observed, value);
 };
-
-/** Whether a value that real code recorded is the value of a variable, as a trace shows it. */
-export const matchesValue = (observed: unknown, value: Value) =>
-  matchesStructure(observed, value) ||
-  (typeof value === "string" &&
-    (typeof observed === "string"
-      ? UNSHOWN_CHARACTER.test(observed)
-      : typeof observed === "object" || typeof observed === "bigint") &&
-    formatObserved(observed) === value);

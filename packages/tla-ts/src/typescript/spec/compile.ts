@@ -107,7 +107,7 @@ import {
 import { layOutLazyProgramCode, layOutProgramCode } from "./program-code";
 import { getEncodedUnits, getUnitsOf, getUnitsText } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
-import { buildDomDefinitions, DOM_MODEL, DOM_MODULE, type DomTables } from "./react";
+import { buildDomDefinitions, DOM_MODULE, type DomTables } from "./react";
 import { pruneModuleGraph } from "./tree-shake";
 import { IO_MODEL, IO_MODULE } from "./io";
 import { NODE_IMPORT } from "./node-import";
@@ -157,6 +157,7 @@ import {
   LEARN_EVAL,
   type LearnedSource,
 } from "./eval-code";
+import { getEntryFrames } from "./entry-frames";
 import { getConstantString, isNamingGlobal, isReadingAnyGlobal } from "./global-object";
 import { getEnvironmentReads } from "./environment-reads";
 import { getHostIntl, getIntlAnswer, serializeFileLiterals } from "./intl";
@@ -255,6 +256,7 @@ interface JsTlaSteps {
   extensions?: readonly string[];
   assumptions?: readonly string[];
   typeChecks?: ProgramTypeChecks;
+  domModel?: string;
   domTables?: DomTables;
   /** Content fingerprint of any TLA.refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
   refinementKey?: string;
@@ -5896,7 +5898,13 @@ const loadFiles = (
   isModule: boolean,
   host: Pick<
     JsTlaSteps,
-    "isTest262Host" | "candidates" | "domTables" | "isStrict" | "isCompiled" | "isService"
+    | "isTest262Host"
+    | "candidates"
+    | "domModel"
+    | "domTables"
+    | "isStrict"
+    | "isCompiled"
+    | "isService"
   >,
   names: ParsedNames,
   system: ProgramSystem,
@@ -6161,8 +6169,8 @@ const loadFiles = (
     const text =
       builtin !== undefined
         ? builtin.text
-        : path === DOM_MODULE
-          ? DOM_MODEL
+        : path === DOM_MODULE && host.domModel !== undefined
+          ? host.domModel
           : path === IO_MODULE
             ? IO_MODEL
             : original !== undefined
@@ -6547,7 +6555,7 @@ const loadFiles = (
                 !isCallExpression(literal.parent) &&
                 literal.text === DOM_MODULE &&
                 path === entry &&
-                host.domTables !== undefined
+                host.domModel !== undefined
               ? DOM_MODULE
               : kind === "module" &&
                   !isCallExpression(literal.parent) &&
@@ -6869,11 +6877,18 @@ const getBindings = (text: string) => {
   );
 };
 
-const ENTRY_MODULE_FRAMES = [
-  "ModuleJob.run (node:internal/modules/esm/module_job:569:25)",
-  "async node:internal/modules/esm/loader:650:26",
-  "async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
-];
+const getEntryFramesText = (files: readonly ProgramFile[], system: ProgramSystem) => {
+  if (files[0].kind !== "module") return "Empty";
+  if (!system.isHost) return "<<>>";
+  const isTyped = isLinkedSyncEntry(files[0].path, system);
+  const isWarned =
+    isTypelessModule(files[0].path, system) || files.some((file) => file.warning !== undefined);
+  const [synchronous, asynchronous] = [false, true].map((isAsync) => {
+    const frames = getEntryFrames({ isTyped, isWarned, isAsync });
+    return frames === undefined ? "Empty" : `<<${frames.map(getUnitsOf).join(", ")}>>`;
+  });
+  return `IF isAsync THEN ${asynchronous} ELSE ${synchronous}`;
+};
 
 const getHostFileLocation = (file: ProgramFile, system: ProgramSystem) => {
   if (file.kind === "script" || file.path.startsWith("node:")) return undefined;
@@ -7285,6 +7300,7 @@ const computeProgramImageKey = (
     getHostProcessKey(files, system.getNativePath(system.resolvePath(fileName)), system),
     JSON.stringify(system.getNavigator() ?? null),
     system.getEnvironmentVariable("NODE_ENV") ?? "",
+    getEntryFramesText(files, system),
     String(files.length),
   ];
   const manifests = getTypeModuleManifests(files, system);
@@ -8100,7 +8116,7 @@ export const compileToJsTla = (
     {
       name: "HostEntryFrames",
       arity: 1,
-      text: `HostEntryFrames(file) == ${files[0].kind === "module" ? `<<${ENTRY_MODULE_FRAMES.map(getUnitsOf).join(", ")}>>` : "Empty"}`,
+      text: `HostEntryFrames(isAsync) == ${getEntryFramesText(files, system)}`,
     },
     {
       name: "RunProgram",

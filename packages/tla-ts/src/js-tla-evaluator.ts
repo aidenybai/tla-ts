@@ -657,6 +657,18 @@ const compileBuiltinCall = (
     const closure = replaced === undefined ? undefined : getReplacedClosure(replaced);
     if (closure === undefined) throw new Unsupported(`the lazy builtin ${builtin.name}`);
     const callee = getNativeOperator(unit.registry, closure);
+    if (builtin.around !== undefined) {
+      const count = builtin.around.valueCount;
+      const values = args.slice(0, count).map(() => createLocal(unit, block));
+      const assigned = values.map(
+        (value, index) => `${value} = ${compileExpression(unit, block, scope, args[index])}`,
+      );
+      const called = [
+        ...values.map((value, index) => (callee.strict[index] ? value : `() => ${value}`)),
+        ...compileArguments(unit, block, scope, args.slice(count), callee.strict.slice(count)),
+      ];
+      return `(${assigned.join(", ")}, ${addReference(unit, builtin.around)}.evaluate([${values.join(", ")}], () => ${addReference(unit, callee.slot)}.call(${called.join(", ")}), R.context))`;
+    }
     if (builtin.evaluateValues !== undefined) {
       const values = args.map(() => createLocal(unit, block));
       const assigned = args.map(
