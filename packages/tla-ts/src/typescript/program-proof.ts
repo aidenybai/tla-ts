@@ -1,8 +1,13 @@
 import { getJsTlaRuntime, type CompileOptions } from "../compile";
 import { desugar } from "../contracts/desugar";
 import { LOWERED_TAG_PREFIX } from "../contracts/lowered-tags";
-import { TlaLinkError, TlaTypeScriptError, TlaUnsettledCheckError } from "../errors";
-import { compileProofSpec, type ProofSpec } from "./proof";
+import {
+  TlaEvaluationError,
+  TlaLinkError,
+  TlaTypeScriptError,
+  TlaUnsettledCheckError,
+} from "../errors";
+import { compileProofSpec, getUnmetMessage, type AssumingLaw, type ProofSpec } from "./proof";
 
 export interface ProgramProof extends ProofSpec {
   /** The modules that only this proof extends, by name. */
@@ -37,6 +42,32 @@ const proveCompiled = async (program: CompileOptions) => {
   } catch (error) {
     if (error instanceof TlaTypeScriptError || error instanceof TlaLinkError) return undefined;
     throw error;
+  }
+};
+
+const hasExample = async (law: AssumingLaw) => {
+  const { check } = await import("../parallel");
+  try {
+    return (await check({ source: law.example, config: "" })).status === "success";
+  } catch (error) {
+    if (error instanceof TlaEvaluationError) return false;
+    throw error;
+  }
+};
+
+/** Throws where a prover shows that nothing meets what a law or a contract assumes. */
+export const requireMetAssumptions = async (proof: ProgramProof, workers: number | undefined) => {
+  for (const law of proof.assuming ?? []) {
+    if (await hasExample(law)) continue;
+    const { prove } = await import("../prover/prove");
+    const result = await prove({ source: law.source, workers, cache: false });
+    if (
+      result.obligations.every(
+        (obligation) => obligation.status === "proved" || obligation.status === "trivial",
+      )
+    ) {
+      throw new TlaTypeScriptError(getUnmetMessage(law.name), law.node);
+    }
   }
 };
 

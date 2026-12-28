@@ -13,18 +13,21 @@ function $tlaForall(sets, holds) { return $tlaEvery(sets, (...args) => $tlaAssum
 function $tlaExists(sets, holds) { return !$tlaEvery(sets, (...args) => $tlaTry(() => holds(...args), false) !== true, []); }`;
 
 const ASSUMPTION_CODE = `
-function $tlaAssume(holds) { if (holds !== true) throw Symbol.for("tla-ts:unmet"); return true; }
+function $tlaAssume(holds) { if ((typeof holds === "function" ? holds() : holds) !== true) throw Symbol.for("tla-ts:unmet"); return true; }
 function $tlaTry(run, unmet) {
   try { return run(); } catch (error) { if (error === Symbol.for("tla-ts:unmet")) return unmet; throw error; }
 }
 function $tlaAssuming(run) { return $tlaTry(run, true) === true; }
+function $tlaMet(name, holds) { process.getBuiltinModule("tla-ts:state", "met", name); return holds; }
 function $tlaEq(left, right) { return $tlaIsAlike(left, right, []); }`;
 
 const PROOF_CODE = `
-function $tlaAssume(holds, text) { return process.getBuiltinModule("tla-ts:state", "assume", holds, text); }
-function $tlaTry(run, unmet) { return run(); }
-function $tlaAssuming(run) { return run() === true; }
-function $tlaForallTyped(holds) { return process.getBuiltinModule("tla-ts:state", "forall", holds); }
+function $tlaAssume(holds, text) { return process.getBuiltinModule("tla-ts:state", "assume", typeof holds === "function" ? holds() : holds, text); }
+function $tlaTry(run, unmet) { return process.getBuiltinModule("tla-ts:state", "try", run, unmet); }
+function $tlaAssuming(run) { return $tlaTry(run, true) === true; }
+function $tlaMet(name, holds) { process.getBuiltinModule("tla-ts:state", "met"); return holds; }
+function $tlaLaw(run) { return process.getBuiltinModule("tla-ts:state", "law", run); }
+function $tlaForallTyped(holds) { return $tlaAt($tlaMark(), () => process.getBuiltinModule("tla-ts:state", "forall", holds)); }
 function $tlaEq(left, right) {
   const known = process.getBuiltinModule("tla-ts:state", "equal", left, right);
   return known === undefined ? $tlaIsAlike(left, right, []) : known;
@@ -42,7 +45,7 @@ function $tlaContract(subject, self, args, spec) {
   const $exit = $tlaRun(subject, self, args);
   process.getBuiltinModule("tla-ts:state", "leave");
   const $after = $tlaMark();
-  return $tlaAssuming(() => $tlaHolds({ subject, self, args, exit: $exit, before: $before, after: $after }, spec));
+  return $tlaHolds({ subject, self, args, exit: $exit, before: $before, after: $after }, spec) === true;
 }`;
 
 const EQUALITY_CODE = `

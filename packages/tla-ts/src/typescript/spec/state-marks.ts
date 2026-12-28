@@ -55,12 +55,14 @@ StateFrame(s, before, after, list, names) ==
 ReplaceCall(s, f, g) ==
   IF ~IsCallable(s, f) THEN Assert(FALSE, "TLA.assumes takes a function") ELSE
   LET a == Alloc(s, O(s, f)) IN Ok(SetO(a.s, f, [O(s, f) EXCEPT !.class = "function", !.slots = O(s, g).slots]), a.v)
+MetCall(s, name) == Ok(s, Undefined)
 MarkCall(s, m, args) ==
   CASE m = "mark" -> StateMark(s)
     [] m = "at" -> StateAt(s, Arg(args, 1), Arg(args, 2))
     [] m = "changed" -> Ok(s, Bool(StateChanged(s, Arg(args, 1), Arg(args, 2))))
     [] m = "frame" -> Ok(s, Bool(StateFrame(s, Arg(args, 1), Arg(args, 2), Arg(args, 3), Arg(args, 4))))
     [] m = "replace" -> ReplaceCall(s, Arg(args, 1), Arg(args, 2))
+    [] m = "met" -> MetCall(s, Arg(args, 1))
     [] m = "fail" -> Assert(FALSE, UnitsText(Arg(args, 1).value))`;
 
 export const STATE_MARK_DEFINITIONS: GeneratedDefinition[] =
