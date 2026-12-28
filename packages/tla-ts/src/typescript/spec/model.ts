@@ -64,6 +64,7 @@ import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
+import { defineViewValue } from "./view";
 import { getIoDriverCode, IO_CALLS, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
 import {
   DRIVER,
@@ -621,44 +622,6 @@ const getSymmetricDefinitions = (symmetric: string[][], includeViewSym = false) 
     ...viewSym,
   ];
 };
-
-const getViewValue = (name: string, isSymmetric: boolean) =>
-  foldNames(String.raw`RECURSIVE ${name}(_, _, _)
-${name}(s, v, depth) ==
-  IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
-  LET text(units) == ${isSymmetric ? "LET sym == SymmetricOf(units) IN IF sym # Empty THEN sym ELSE units" : "units"}
-      part(w) == ${name}(s, w, depth + 1)
-  IN CASE IsRandomValue(v) -> RandomShowStop(<<v>>)
-    [] IsClock(v) -> ClockStop
-    [] v.type \in {"undefined", "null"} -> <<v.type>>
-    [] v.type = "string" -> <<"string", text(v.value)>>
-    [] v.type \in {"boolean", "number", "bigint"} -> <<v.type, v.value>>
-    [] v.type = "object" ->
-         LET o == O(s, v)
-             data(k) == o.props[PropBucket(k)][k].value
-             shown(k) == IF data(k) = Absent THEN Assert(FALSE, "tla-ts can't show an accessor") ELSE part(data(k))
-             bag(values) ==
-               LET kept == Range(values) IN
-               IF Cardinality(kept) = Len(values) THEN <<kept>>
-               ELSE <<kept, [x \in kept |-> Cardinality({i \in DOMAIN values : values[i] = x})]>>
-             fields ==
-               LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
-               IN {<<text(keys[i].value), shown(keys[i])>> : i \in DOMAIN keys}
-         IN CASE o.class = "array" ->
-                   LET key(i) == Str(NumToString(NumFromInt(i - 1)))
-                   IN <<"array", [i \in 1..NumToInt(data(SV("length")).value) |-> IF HasProp(o, key(i)) THEN shown(key(i)) ELSE <<"hole">>]>>
-              [] o.class = "set" ->
-                   LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty) IN <<"set", bag([i \in DOMAIN elements |-> part(elements[i])])>>
-              [] o.class = "map" ->
-                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
-                   IN <<"map", bag([i \in DOMAIN entries |-> <<part(entries[i].key), part(entries[i].value)>>])>>
-              [] o.class \in {"function", "builtin", "bound"} -> <<"function", Val(ToStr(s, data(SV("name")))).value>>
-              [] "randomKeys" \in DOMAIN o ->
-                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
-              [] o.class = "date" ->
-                   LET time == o.slots.data IN <<"date", IF IsClock(time) \/ IsRandomValue(time) THEN <<>> ELSE <<time.value>>, fields>>
-              [] OTHER -> <<o.class, fields>>
-    [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol yet")`);
 
 const getHeapSymmetricDefinitions = (symmetric: string[][]) => [
   `SymmetricHeapSets == <<${symmetric
@@ -3573,9 +3536,7 @@ const planModel = (
     entries.add(viewName);
     defined.add(viewName);
     const viewValue =
-      options.refiningStack === undefined
-        ? define("ViewValue", (operatorName) => getViewValue(operatorName, useViewSymmetry))
-        : "Shown";
+      options.refiningStack === undefined ? defineViewValue(define, useViewSymmetry) : "Shown";
     const viewOp = define("ViewOf", (operatorName) => {
       const value = `${viewValue}(r.s, Val(r), 0)`;
       return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
