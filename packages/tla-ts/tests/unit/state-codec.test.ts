@@ -181,4 +181,48 @@ describe("state codec", () => {
     }
     expect(hashes.size).toBe(successors.length);
   });
+
+  it("tells a string from the integer with the same number in records that it hashes by parts", () => {
+    const record = createPlan(PlanKind.Fixed, [MIXED]);
+    const codec = createStateCodec(
+      [
+        { plan: createPlan(PlanKind.Fixed, [record, record]), hashKind: HashKind.Bytes },
+        {
+          plan: createPlan(PlanKind.Fixed, [
+            createPlan(PlanKind.List, [record]),
+            createPlan(PlanKind.List, [record]),
+          ]),
+          hashKind: HashKind.Bytes,
+        },
+      ],
+      true,
+    );
+    const arena = createArena();
+    const words = [0, 1, ATOM_BASE, ATOM_BASE + 1];
+    const hash = new Int32Array(2);
+    const hashes = new Set<string>();
+    for (const first of words) {
+      for (const second of words) {
+        codec.hash(
+          [
+            [[first], [second]],
+            [[[0]], []],
+          ],
+          arena,
+          hash,
+        );
+        hashes.add(hash.join());
+        codec.hash(
+          [
+            [[0], [0]],
+            [[[first], [second]], [[1]]],
+          ],
+          arena,
+          hash,
+        );
+        hashes.add(hash.join());
+      }
+    }
+    expect(hashes.size).toBe(2 * words.length ** 2);
+  });
 });

@@ -728,11 +728,11 @@ export class FingerprintProgram {
         const count = leaves[leaf + 4] | 0;
         if (kind === LeafKind.Bits) {
           entry = (word >>> first) & count;
-        } else if (word < ATOM_BASE) {
+        } else if (value < ATOM_BASE) {
           entry = (word - first) | 0;
           if (entry >= count) return false;
         } else {
-          entry = (word - ATOM_BASE) | 0;
+          entry = (value - ATOM_BASE) | 0;
           if (entry >= (leaves[leaf + 7] | 0)) return false;
           entry = (entry + count) | 0;
         }
@@ -809,11 +809,11 @@ export class FingerprintProgram {
           let entry = 0;
           if (leaves[leaf] === LeafKind.Bits) {
             entry = (word >>> leaves[leaf + 3]) & count;
-          } else if (word < ATOM_BASE) {
+          } else if (typeof value === "boolean" || value < ATOM_BASE) {
             entry = typeof value === "boolean" ? word : (word - leaves[leaf + 3]) | 0;
             if (entry < 0 || entry >= count) return false;
           } else {
-            entry = (word - ATOM_BASE) | 0;
+            entry = (value - ATOM_BASE) | 0;
             if (entry >= (leaves[leaf + 7] | 0)) return false;
             entry = (entry + count) | 0;
           }

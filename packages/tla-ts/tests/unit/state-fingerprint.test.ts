@@ -427,4 +427,48 @@ describe("lists of a state that it has seen often", () => {
       expect([...words]).toEqual([...expected]);
     }
   });
+
+  it("tells a string from the integer with the same number as TLC does", () => {
+    const stored: Value[] = [1000, 1001, 1002];
+    const mixed = createPlan(HashPlanKind.Mixed, stored.map(getExtension));
+    const pair = channels(["a", "b"], mixed);
+    const queues = channels(["a", "b"], createPlan(HashPlanKind.Sequence, [], [mixed]));
+    const tables = getTables([pair, queues]);
+    const words = new Int32Array(2);
+    const start = [0, tables.initialHigh, tables.initialLow];
+    const steps = [
+      createStep(start, true, pair),
+      { ...createStep(getExtension("queues"), false, queues), variable: 1 },
+    ];
+    const fingerprint = createPlanFingerprinter(steps, tables, words, []);
+    const toValue = (word: number) => (word < ATOM_BASE ? word : stored[word - ATOM_BASE]);
+    const toFunction = (first: Value, second: Value) =>
+      createFunction([
+        ["a", first],
+        ["b", second],
+      ]);
+    for (let run = 0; run < 4096; run++) {
+      fingerprint([
+        [0, 0],
+        [[], []],
+      ]);
+    }
+    const items = [0, 1, 2, ATOM_BASE, ATOM_BASE + 1, ATOM_BASE + 2];
+    for (const first of items) {
+      for (const second of items) {
+        fingerprint([
+          [first, second],
+          [[second, first], [first]],
+        ]);
+        const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
+        extendFingerprint(expected, toFunction(toValue(first), toValue(second)));
+        extendFingerprint(expected, "queues");
+        extendFingerprint(
+          expected,
+          toFunction(createTuple([toValue(second), toValue(first)]), createTuple([toValue(first)])),
+        );
+        expect([...words]).toEqual([...expected]);
+      }
+    }
+  });
 });
