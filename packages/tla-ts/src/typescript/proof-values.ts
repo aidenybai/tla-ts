@@ -34,6 +34,8 @@ export interface Value {
   inverted?: Value;
   /** The two integers that this one is the difference of. */
   difference?: Difference;
+  /** The two integers that this one is the sum of. */
+  sum?: Sum;
   /** An integer and a constant that this one is the sum of. */
   shift?: Shift;
   /** An integer and a constant that this one is the product of. */
@@ -76,6 +78,11 @@ export interface Division {
 }
 
 export interface Difference {
+  left: Value;
+  right: Value;
+}
+
+export interface Sum {
   left: Value;
   right: Value;
 }

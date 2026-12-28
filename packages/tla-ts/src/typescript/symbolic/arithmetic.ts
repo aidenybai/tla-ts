@@ -193,6 +193,7 @@ const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value =
   if (sum) return sum;
   const result = getBinary(ARITHMETIC[operator], left, right);
   if (operator === "-") result.difference = { left, right };
+  if (operator === "+") result.sum = { left, right };
   if (operator !== "*" && typeof right.constant === "bigint") {
     result.shift = { integer: left, offset: operator === "+" ? right.constant : -right.constant };
   }

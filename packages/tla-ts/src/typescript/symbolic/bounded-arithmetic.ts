@@ -15,6 +15,7 @@ import {
   type Rounding,
 } from "./arithmetic";
 import type { Heap } from "./heap";
+import { createIntegerSums } from "./integer-sums";
 import {
   getCommonDivisor,
   getPowerOfTen,
@@ -292,14 +293,19 @@ export const createBoundedArithmetic = (heap: Heap) => {
       : round("floor", new Quotient(whole.value, 2n ** BigInt(bits & 31)));
   };
 
+  const sums = createIntegerSums(heap, { calculate, getLimits, limit });
+
   return {
     applyBitwise,
     calculate,
     divideExactly,
+    getLimits,
     invert,
+    limit,
     relateQuotient,
     round,
     roundHalf,
+    sums,
     takeQuotientRemainder,
   };
 };

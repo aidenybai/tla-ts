@@ -171,8 +171,9 @@ export const createSnapshots = (heap: Heap) => {
       parts.push(`${elements.constructor.name} ${elements.join()}`);
     }
     if (object.className === "Date") {
-      target.time = object.time;
-      parts.push(String(object.time));
+      const time = heap.toConcrete(object.time, "a Date of the state");
+      target.time = time;
+      parts.push(String(time));
     }
     if (object.pattern !== undefined) {
       target.pattern = object.pattern;

@@ -2579,6 +2579,72 @@ export const isLeft = () => {
     ).toContain("isSigned(isNegativeZero) ==");
   });
 
+  it.each([
+    ["the time of a date", "new Date(count).getTime() === count"],
+    ["a time cut to whole milliseconds", "new Date(count / 2).getTime() === Math.trunc(count / 2)"],
+    [
+      "no time after the last one",
+      "Number.isNaN(new Date(count + 8.64e15).getTime()) || count === 0",
+    ],
+    ["the time of day", "new Date(count * 3_600_000).getUTCHours() === count"],
+    ["the day of the week", "new Date(count * 86_400_000).getUTCDay() === (count + 4) % 7"],
+    ["the day of the month", "new Date(count * 86_400_000).getUTCDate() === count + 1"],
+    ["a day before 1970", "new Date(count * 86_400_000 - 864_000_000).getUTCDate() === count + 22"],
+    [
+      "the day after a leap day",
+      "new Date(Date.UTC(2024, 1, 29 + count)).getUTCMonth() === (count > 0 ? 2 : 1)",
+    ],
+    ["a year of two digits", "new Date(Date.UTC(90 + count, 0)).getUTCFullYear() === 1990 + count"],
+    [
+      "the time in a day that a program sets",
+      "new Date(5).setUTCHours(count, 0) === count * 3_600_000 + 5",
+    ],
+    ["the day that a program sets", "new Date(5).setUTCDate(count + 1) === count * 86_400_000 + 5"],
+    [
+      "the end of a month that a program sets",
+      "new Date(0).setUTCMonth(count + 1, 0) === Date.UTC(1970, count + 1, 0)",
+    ],
+  ])("computes %s", (_name, claim) => {
+    expect(
+      compileProgram(
+        `${COUNTER}export const isKept = () => count < 0 || count > 9 || (${claim});\n`,
+      ),
+    ).toContain("isKept ==\n  TRUE\n");
+  });
+
+  it.each([
+    ["the start of an hour", "setUTCMinutes(0, 0, 0)", "Math.floor(count / 3_600_000) * 3_600_000"],
+    [
+      "the start of a day",
+      "setUTCHours(0, 0, 0, 0)",
+      "Math.floor(count / 86_400_000) * 86_400_000",
+    ],
+    ["three days later", "setUTCDate(date.getUTCDate() + 3)", "count + 259_200_000"],
+    [
+      "the start of a week",
+      "setUTCHours(-24 * date.getUTCDay(), 0, 0, 0)",
+      "Math.floor((count + 345_600_000) / 604_800_000) * 604_800_000 - 345_600_000",
+    ],
+  ])("finds %s for times of either sign", (_name, call, expected) => {
+    expect(
+      compileProgram(`${COUNTER}export const isKept = () => {
+  if (Math.abs(count) > 4_000_000_000) return true;
+  const date = new Date(count);
+  date.${call};
+  return date.getTime() === ${expected};
+};
+`),
+    ).toContain("isKept ==\n  TRUE\n");
+  });
+
+  it("drops the sign of 0 from a time", () => {
+    expect(
+      compileProgram(
+        `${COUNTER}export const isKept = () => Object.is(new Date(count).getTime(), count);\n`,
+      ),
+    ).not.toContain("isKept ==\n  TRUE\n");
+  });
+
   it.each(["count + -0 === count", "count - -0 === count", "Object.is(count + -0, count)"])(
     "knows that %s",
     (claim) => {
@@ -2598,6 +2664,40 @@ export const isLeft = () => {
     expect(
       compileProgram(`${COUNTER}export const isKept = () => Number.isNaN(${sum});\n`),
     ).toContain("isKept ==\n  TRUE\n");
+  });
+
+  it.each([
+    ["the first days", "new Date(count).setUTCFullYear(-271821, 3, 25)"],
+    ["the last days", "new Date(count).setUTCFullYear(275760, 9, -30)"],
+    ["a year that V8 refuses", "new Date(count).setUTCFullYear(1000001, 0, -364519000)"],
+    ["a month that V8 refuses", "new Date(count).setUTCMonth(10000001, -304368000)"],
+    ["an argument too many", "new Date(count).setUTCHours(1, 2, 3, 4, NaN)"],
+    ["a day of -0", "new Date(count).setUTCDate(-0)"],
+    [
+      "a time whose parts add up to more than 2 ** 53",
+      "new Date(8639980560000001 - count * 86400000).setUTCSeconds(15)",
+    ],
+  ])("computes %s like Node", (_name, call) => {
+    const time: unknown = new Function("count", `return ${call};`)(7);
+    const expected = Number.isNaN(time) ? "Number.isNaN(time)" : `time === ${time}`;
+    expect(
+      compileProgram(`${COUNTER}export const isKept = () => {
+  if (count !== 7) return true;
+  const time = ${call};
+  return ${expected};
+};
+`),
+    ).toContain("isKept ==\n  TRUE\n");
+  });
+
+  it("keeps a date that changes", () => {
+    const source = compileProgram(`${COUNTER}export const isKept = () => {
+  const date = new Date(count);
+  date.setTime(date.getTime() + 5);
+  return date.getTime() === count + 6;
+};
+`);
+    expect(source).not.toContain("isKept ==\n  TRUE\n");
   });
 
   it("asks for both signs of a zero and for both a frozen and an unfrozen object", () => {
