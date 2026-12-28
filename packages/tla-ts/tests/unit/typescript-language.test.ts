@@ -1193,6 +1193,63 @@ TLA.always((before: { count: number }) => count - before.count !== 1);
   });
 });
 
+describe("TLA.view in a directory", () => {
+  const checkService = (source: string) =>
+    run(writeFiles({ "main.ts": source }), ["-workers", "1", "."]);
+  const getStates = (output: string) =>
+    Number(/([0-9]+) distinct states found/.exec(output)?.[1] ?? Number.NaN);
+  const counter = `let count: 0 | 1 | 2 = 0;
+let calls = 0;
+export const add = async () => {
+  calls = (calls + 1) % 5;
+  const seen = count;
+  await null;
+  count = ((seen + 1) % 3) as 0 | 1 | 2;
+  return count;
+};
+`;
+
+  it("counts states that differ only outside the view as one", async () => {
+    const [full, viewed] = await Promise.all([
+      checkService(counter),
+      checkService(`${counter}TLA.view(() => count);\n`),
+    ]);
+    expect(full.status).toBe(0);
+    expect(viewed.status).toBe(0);
+    expect(getStates(viewed.output)).toBeLessThan(getStates(full.output));
+  });
+
+  it.each([
+    [
+      "a lost update",
+      `${counter.replace("await null", 'await request("read", () => undefined)')}TLA.view(() => count);\n`,
+      "main.add() returns 1",
+    ],
+    [
+      "a read of a balance that is later put back",
+      `let balance: 0 | 1 = 0;
+export const read = async () => {
+  const seen = balance;
+  await request("log", () => undefined);
+  return seen;
+};
+export const attempt = async () => {
+  balance = 1;
+  await request("charge", () => undefined);
+  balance = 0;
+};
+TLA.view(() => balance);
+`,
+      "main.read() returns 1",
+    ],
+  ])("still finds %s", async (_title, source, returned) => {
+    const result = await checkService(`import { request } from "tla-ts:io";\n${source}`);
+    expect(result.status).toBe(12);
+    expect(result.output).toContain("Invariant Linearizable is violated.");
+    expect(result.output).toContain(returned);
+  });
+});
+
 describe("TLA.leadsTo", () => {
   it.each([
     ["holds", "opened > 0", 0],
