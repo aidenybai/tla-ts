@@ -3606,12 +3606,12 @@ const planModel = (
       const mapOp = define(
         "RefinementMap",
         (operatorName) =>
-          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n      nodes == ${getFields((field) => `${refined.node}(r.s, ${getValue(field)})`)}\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE IF ~${refined.isComplete}(r.s, ${getValue(field)}, ${JSON.stringify(getPlace(field))}, 0) THEN <<>> ELSE `).join("")}[nodes |-> nodes, shown |-> ${refinement.isExact ? getFields((field) => `nodes.${field}.shown`) : "mapped"}])`,
+          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE IF ~${refined.isComplete}(r.s, ${getValue(field)}, ${JSON.stringify(getPlace(field))}) THEN <<>> ELSE `).join("")}[s |-> r.s, values |-> ${getFields(getValue)}, shown |-> ${refinement.isExact ? getFields((field) => `${refined.node}(r.s, ${getValue(field)}).shown`) : "mapped"}])`,
       );
       const keptOp = define(
         "RefinementKept",
         (operatorName) =>
-          `${operatorName}(a) ==\n  LET before == ${mapOp}(a[1]).nodes\n      after == ${mapOp}(a[2]).nodes\n  IN ${refinement.variables.map((field) => `/\\ LET pair == ${swap}(before.${field}, after.${field}) IN IF pair = <<>> THEN TRUE ELSE Assert(FALSE, ${JSON.stringify(`tla-ts can't tell the change of ${getPlace(field)}: `)} \\o pair[1] \\o " and " \\o pair[2] \\o " have one TLA+ value")`).join("\n     ")}`,
+          `${operatorName}(a) ==\n  LET before == ${mapOp}(a[1])\n      after == ${mapOp}(a[2])\n  IN ${refinement.variables.map((field) => `/\\ KindsKept(before.s, before.values.${field}, after.s, after.values.${field}, LET pair == ${swap}(${refined.node}(before.s, before.values.${field}), ${refined.node}(after.s, after.values.${field})) IN IF pair = <<>> THEN TRUE ELSE Assert(FALSE, ${JSON.stringify(`tla-ts can't tell the change of ${getPlace(field)}: `)} \\o pair[1] \\o " and " \\o pair[2] \\o " have one TLA+ value"))`).join("\n     ")}`,
       );
       const stateOp = getFreeName(`RefinementState${refinement.index + 1}`);
       const instanceOp = getFreeName(`RefinementInstance${refinement.index + 1}`);

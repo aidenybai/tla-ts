@@ -497,6 +497,7 @@ CanonicalSymHeap(s, initial, sets) == s
 RefinementStepHolds(edgePairs, from, to) ==
   \E i \in DOMAIN edgePairs : edgePairs[i][1] = from /\ to \in edgePairs[i][2]
 RefinementValue(tag, state, value) == value
+KindsKept(s, v, t, w, kept) == kept
 ShownOr(value, text) == value
 ${INSPECTED_TEXT}
 ====

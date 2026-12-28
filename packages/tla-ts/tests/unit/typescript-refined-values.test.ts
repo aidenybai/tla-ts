@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { desugar } from "../../src/contracts/desugar";
 import { createLanguageSystem } from "../../src/contracts/language-system";
 import { check } from "../../src/parallel";
@@ -7,11 +7,7 @@ import { compileModelToJsTla } from "../../src/typescript/spec/model";
 import { prepareRuntime } from "../../src/typescript/spec/prepare";
 import { createMemorySystem } from "../../src/typescript/system";
 
-let runtime: ReturnType<typeof prepareRuntime>;
-
-beforeAll(() => {
-  runtime = prepareRuntime(join(import.meta.dirname, "../../ecmascript"));
-}, 60_000);
+const runtime = prepareRuntime(join(import.meta.dirname, "../../ecmascript"));
 
 const getOutcome = async (source: string, target: string, abstract: string) => {
   const fileName = "model.ts";
@@ -23,7 +19,9 @@ const getOutcome = async (source: string, target: string, abstract: string) => {
   if (compiled.isScript) throw new Error("Expected a stateful model, got a script");
   const result = await check({
     ...compiled,
-    config: `${compiled.config}\nCHECK_DEADLOCK FALSE`,
+    config: compiled.config.includes("CHECK_DEADLOCK")
+      ? compiled.config
+      : `${compiled.config}\nCHECK_DEADLOCK FALSE`,
     workers: 1,
     onPrint: () => {},
   });
@@ -307,22 +305,48 @@ const SWAPPED: Pair[] = [
 ];
 
 describe("a value that a step replaces in TLA.refines", () => {
-  it.each([...HIDDEN, ...SWAPPED])("is told apart in Node: $kind", ({ create, read }) => {
-    const [first, second] = getInNode(create, read);
+  it.each([...HIDDEN, ...SWAPPED])("is told apart in Node: $kind", (pair) => {
+    const [first, second] = getInNode(pair.create, pair.read);
     expect(Object.is(first, second)).toBe(false);
   });
 
-  it.each(HIDDEN)("stops at $kind", async ({ create, reason }) => {
-    expect(await getOutcome(getProgram(create, "./Fixed.tla"), "Fixed.tla", FIXED)).toContain(
-      `tla-ts can't show held in refines, which TLA.refines takes: it holds ${reason}`,
+  it.each(HIDDEN)("stops at $kind", async (pair) => {
+    expect(await getOutcome(getProgram(pair.create, "./Fixed.tla"), "Fixed.tla", FIXED)).toContain(
+      `tla-ts can't show held in refines, which TLA.refines takes: it holds ${pair.reason}`,
     );
   });
 
-  it.each(SWAPPED)("stops at a step between $kind", async ({ create, reason }) => {
-    expect(await getOutcome(getProgram(create, "./Any.tla"), "Any.tla", ANY)).toContain(
-      `tla-ts can't tell the change of held in refines, which TLA.refines takes: ${reason} have one TLA+ value`,
+  it.each(SWAPPED)("stops at a step between $kind", async (pair) => {
+    expect(await getOutcome(getProgram(pair.create, "./Any.tla"), "Any.tla", ANY)).toContain(
+      `tla-ts can't tell the change of held in refines, which TLA.refines takes: ${pair.reason} have one TLA+ value`,
     );
   });
+});
+
+it.each([
+  [
+    "an object that holds itself",
+    "((node) => { node.self = node; return node; })({ step } as any)",
+  ],
+  [
+    "a long list",
+    "Array.from({ length: 1000 }).reduce((next: any) => ({ next }), { step } as any)",
+  ],
+])("stops at %s", async (_kind, create) => {
+  expect(await getOutcome(getProgram(create, "./Any.tla"), "Any.tla", ANY)).toContain(
+    "tla-ts can't show an object that holds itself",
+  );
+});
+
+it("stops at a symbol", async () => {
+  expect(await getOutcome(getProgram("[symbol, step]", "./Any.tla"), "Any.tla", ANY)).toContain(
+    "tla-ts can't show a symbol",
+  );
+});
+
+it("shows an object in two places like two equal objects", async () => {
+  const create = "((part) => step === 1 ? [part, part] : [part, { a: 1 }])({ a: 1 })";
+  expect(await getOutcome(getProgram(create, "./Fixed.tla"), "Fixed.tla", FIXED)).toBe("success");
 });
 
 it("stops at a hidden change that another value separates", async () => {
@@ -352,10 +376,7 @@ export const refines = TLA.refines("./Held.tla", () => ({ held }));
 
 it.each([
   ["./Any.tla", ANY],
-  [
-    "./abstract.ts",
-    "let held: any = [[]];\nexport const replace = () => {\n  held = [new Array(1)];\n};\n",
-  ],
+  ["./abstract.ts", "let held = 1;\nexport const replace = () => {\n  held = 2;\n};\n"],
 ])("stops at a getter with the target %s", async (target, abstract) => {
   const program = getProgram("[{ get step() { return 1; } }]", target);
   expect(await getOutcome(program, target.slice(2), abstract)).toContain(

@@ -93,8 +93,8 @@ ${name}(s, v) ==
                           key(k) == IF k[1] = "integer" THEN Str(NumToString(NumFromInt(k[2]))) ELSE Str(StringUnits(k[2]))
                       IN branch(class("an object"), ${getForm("object", "function")}, [k \in names |-> ${name}(s, data(key(k)))], <<>>)`;
   });
-  const isComplete = defineText(
-    "RefinedComplete",
+  const isWhole = defineText(
+    "RefinedWhole",
     (name) => String.raw`RECURSIVE ${name}(_, _, _, _)
 ${name}(s, v, place, depth) ==
   IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
@@ -118,6 +118,10 @@ ${name}(s, v, place, depth) ==
                         IN apart([i \in DOMAIN entries |-> entries[i].key], "Map with keys") /\ all([i \in DOMAIN entries |-> entries[i].value])
                    [] OTHER -> all([i \in DOMAIN keys |-> o.props[PropBucket(keys[i])][keys[i]].value])`,
   );
+  const isComplete = define(
+    "RefinedComplete",
+    (name) => `${name}(s, v, place) == KindsKept(s, v, s, v, ${isWhole}(s, v, place, 0))`,
+  );
   const field = define(
     "RefinedField",
     (name) => String.raw`${name}(s, v, units) ==
@@ -130,13 +134,13 @@ ${name}(s, v, place, depth) ==
 };
 
 export const defineAbstractValues = (define: Define, place: string) => {
-  const { isComplete, node, field } = defineRefinedValue(define, true);
+  const refined = defineRefinedValue(define, true);
   const binding = define(
     "RefinedBinding",
     (name) => String.raw`${name}(s, units) ==
   LET v == BindingValue(s, units)
       value == IF IsAbrupt(v) THEN Undefined ELSE Val(v)
-  IN IF ${isComplete}(v.s, value, UnitsToString(units) \o ${JSON.stringify(place)}, 0) THEN ${node}(v.s, value).shown ELSE Empty`,
+  IN IF ${refined.isComplete}(v.s, value, UnitsToString(units) \o ${JSON.stringify(place)}) THEN ${refined.node}(v.s, value).shown ELSE Empty`,
   );
   const view = define(
     "RefinedView",
@@ -148,8 +152,8 @@ export const defineAbstractValues = (define: Define, place: string) => {
               ELSE IF o.class = "ordinary" THEN OwnKeysOf(o) ELSE <<>>
   IN IF keys # <<>> /\ \A i \in DOMAIN keys : IsString(keys[i]) /\ ~IsArrayIndex(keys[i])
      THEN [f \in DOMAIN shown |->
-             LET value == ${field}(s, v, StringUnits(f))
-             IN IF ${isComplete}(s, value, f \o ${JSON.stringify(place)}, 0) THEN ${node}(s, value).shown ELSE Empty]
+             LET value == ${refined.field}(s, v, StringUnits(f))
+             IN IF ${refined.isComplete}(s, value, f \o ${JSON.stringify(place)}) THEN ${refined.node}(s, value).shown ELSE Empty]
      ELSE shown`,
   );
   return { binding, view };
