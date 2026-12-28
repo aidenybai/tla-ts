@@ -607,7 +607,7 @@ const LOCALE_METHODS = new Set([
   "toLocaleTimeString",
   "localeCompare",
 ]);
-const PROGRAM_METHODS = new Set([...LOCALE_METHODS, "processGet", "nextTick"]);
+const PROGRAM_METHODS = new Set([...LOCALE_METHODS, "processGet", "nextTick", "getBuiltinModule"]);
 
 const FIELD_LAST = createField("last");
 const FIELD_RANDOMS = createField("randoms");
@@ -1497,7 +1497,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         objectClass === "typedArray"
           ? key !== "length"
           : objectClass !== "string" && GET_EXOTIC.has(objectClass);
-      if (isExotic || (objectClass === "error" && key === "message")) {
+      const isUnread =
+        objectClass === "error" &&
+        key === "message" &&
+        getField(heap().getSlots(current.id), FIELD_HOST_MESSAGE) !== undefined;
+      if (isExotic || isUnread) {
         return crossing("GetV", ["state", "n", "n", "n"], [STATE, current, key, receiver]);
       }
       const descriptor =

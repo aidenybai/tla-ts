@@ -1,15 +1,23 @@
 import { STACK_HEADER } from "./stack-header";
-import { getStreamCall } from "./stream";
 
-const getAssertCall = (name: string, operator: string) =>
-  String.raw`  IF ${getStreamCall(name)} THEN HostMethod(s, N("${name}"), 1, TRUE, N("process.nextTick"), "nextTick", N("${name}")) ELSE
-  IF id = <<"Module", "nextTick">> /\ O(s, f).slots.data = N("${name}") THEN ${operator}(s, OrdinaryGetOwnProperty(O(s, Arg(args, 3)), SV("0")).value) ELSE`;
-
-export const ASSERT_BUILTINS = `${getAssertCall("unreadMessage", "LeaveMessageUnread")}\n${getAssertCall("stackHeader", "KeepStackHeader")}`;
+export const ASSERT_BUILTINS = String.raw`  IF id = <<"Module", "getBuiltinModule">> /\ AssertHook(s, args) = N("tla-ts:unreadMessage") THEN LeaveMessageUnread(s, AssertHookError(s, args)) ELSE
+  IF id = <<"Module", "getBuiltinModule">> /\ AssertHook(s, args) = N("tla-ts:stackHeader") THEN KeepStackHeader(s, AssertHookError(s, args)) ELSE`;
 
 export const ASSERT_CONFIG = "CONSTANT StackHeader <- AssertStackHeader";
 
 export const ASSERT_DEFINITIONS = [
+  {
+    name: "AssertHook",
+    arity: 2,
+    text: String.raw`AssertHook(s, args) ==
+  LET name == OrdinaryGetOwnProperty(O(s, Arg(args, 3)), SV("0")) IN
+  IF name = Absent \/ ~IsString(name.value) THEN <<>> ELSE name.value.value`,
+  },
+  {
+    name: "AssertHookError",
+    arity: 2,
+    text: String.raw`AssertHookError(s, args) == OrdinaryGetOwnProperty(O(s, Arg(args, 3)), SV("1")).value`,
+  },
   {
     name: "LeaveMessageUnread",
     arity: 2,

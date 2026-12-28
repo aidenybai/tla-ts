@@ -6,7 +6,6 @@ const ASSERT_PRIMORDIALS = [
   "ArrayIsArray",
   "ObjectAssign",
   "ObjectGetPrototypeOf",
-  "ReflectGet",
   "StringPrototypeIncludes",
   "SymbolFor",
 ];
@@ -125,7 +124,7 @@ const isType = (value, type) => process.getBuiltinModule("tla-ts:object", value,
 const isNativeError = (value) => isType(value, "NativeError");
 const UNREAD_MESSAGE = "${UNREAD_MESSAGE}";
 const keepStackHeader = (error) => {
-  ReflectGet(process, "nextTick", StringPrototypeIncludes(error.message, UNREAD_MESSAGE) ? "tla-ts:unreadMessage" : "tla-ts:stackHeader")(error);
+  process.getBuiltinModule(StringPrototypeIncludes(error.message, UNREAD_MESSAGE) ? "tla-ts:unreadMessage" : "tla-ts:stackHeader", error);
 };
 const nodeProcess = {};
 const internal = {
