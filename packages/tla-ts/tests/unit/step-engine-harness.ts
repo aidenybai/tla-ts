@@ -21,6 +21,8 @@ export interface EngineResult {
   crossings: [string, number][];
   pureCrossingSites: [string, number][];
   isHeapKept: boolean;
+  /** For each start of several workers, how many states waited each time the check offered them some. */
+  offers: number[][];
   isLowered: boolean;
   rankedCount: number;
   unorderedString: string | undefined;
@@ -30,7 +32,10 @@ export type Mode = "default" | "off" | "on" | "differential" | "differential-nes
 
 export interface CheckSettings
   extends
-    Pick<CheckOptions, "coverage" | "dump" | "isContinued" | "maxStoredValues">,
+    Pick<
+      CheckOptions,
+      "coverage" | "dump" | "isContinued" | "maxHeapObjects" | "maxStoredValues" | "workers"
+    >,
     Pick<CliSettings, "runtimeInvariants"> {
   /** Lines to add to the model's configuration. */
   config?: string;
@@ -51,6 +56,7 @@ interface StepEngineHarness {
     settings?: CheckSettings,
   ) => Promise<EngineResult>;
   checkTest262Script: (source: string, mode: Mode) => Promise<EngineResult>;
+  checkSloppyScript: (source: string, mode: Mode) => Promise<EngineResult>;
 }
 
 const createWorker = (mode: Mode, countedSuccessors: number) => {
@@ -73,7 +79,9 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
     import(workerData.source + "/step-engine/engine.ts"),
     import(workerData.source + "/values.ts"),
     import(workerData.source + "/typescript/spec/compile.ts"),
-  ]).then(([parallel, model, prepare, engine, values, compile]) => ({
+    import(workerData.source + "/typescript/spec/worker-program.ts"),
+    import(workerData.source + "/successor-workers.ts"),
+  ]).then(([parallel, model, prepare, engine, values, compile, workerProgram, successorWorkers]) => ({
     check: parallel.check,
     compileModelToJsTla: model.compileModelToJsTla,
     compileToJsTla: compile.compileToJsTla,
@@ -84,7 +92,29 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
     formatValue: values.formatValue,
     getRankedCount: values.getRankedCount,
     getUnorderedString: values.getUnorderedString,
+    encodeWorkerModules: workerProgram.encodeWorkerModules,
+    createHandoffPace: successorWorkers.createHandoffPace,
+    encodeValues: successorWorkers.successorWorkerLauncher.encodeValues,
   }));
+  const createOfferRecorder = (loaded, offers) => ({
+    encodeValues: loaded.encodeValues,
+    launch: () => ({
+      start: (_startup, _seeds, states, _levels, _first, leastWaiting) => {
+        const pace = loaded.createHandoffPace(1, leastWaiting);
+        const offered = [];
+        offers.push(offered);
+        return {
+          take: (index) => {
+            if (pace.isDue(0, states.length - index)) offered.push(states.length - index);
+            return undefined;
+          },
+          addSeen: () => {},
+          stop: () => {},
+        };
+      },
+      stop: () => {},
+    }),
+  });
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
     const counts = loaded.counts;
@@ -101,13 +131,19 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
       let counter;
       const prints = [];
+      const offers = [];
       const result = await loaded.check({
         ...compiled,
         ...spec.settings,
         config: [compiled.config, spec.settings?.config ?? ""].join("\\n"),
         preparedModules: compiled.preparedModules.filter((prepared) => changed === code || prepared.name !== "ProgramCode"),
         loadModule: (name) => (name === "ProgramCode" ? changed : compiled.loadModule(name)),
-        workers: 1,
+        ...(spec.settings?.workers === undefined
+          ? { workers: 1 }
+          : {
+              getWorkerProgram: loaded.encodeWorkerModules(compiled.preparedModules),
+              successorWorkers: createOfferRecorder(loaded, offers),
+            }),
         onPrint: (text) => prints.push(text),
         writeFile: () => {},
         onProgress: (progress) => {
@@ -134,12 +170,13 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
         crossings: [...counts.crossings],
         pureCrossingSites: [...counts.pureCrossingSites],
         isHeapKept: loaded.registers.nativeHeap !== undefined,
+        offers,
         isLowered: compiled.isLowered,
         rankedCount: loaded.getRankedCount(),
         unorderedString: loaded.getUnorderedString(),
       });
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, isLowered: false });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
     }
   });`,
     {
@@ -199,6 +236,7 @@ export const createStepEngineHarness = (countedSuccessors = 10_000): StepEngineH
       getWorker(mode).check(source, fileName, change, false, settings),
     checkTest262Script: (source, mode) =>
       getWorker(mode).check(`"use strict";\n${source}`, "spec.ts", undefined, true),
+    checkSloppyScript: (source, mode) => getWorker(mode).check(source, "spec.cjs", undefined, true),
   };
 };
 

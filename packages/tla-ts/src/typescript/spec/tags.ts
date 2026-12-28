@@ -68,6 +68,11 @@ export const getTags = (node: ts.Node) =>
     }),
   );
 
+export const isSearchLimit = (node: ts.Node) => {
+  const tags = getTags(node);
+  return tags.has("view") || [...PREDICATE_TAGS.keys()].some((name) => tags.has(name));
+};
+
 const DOCUMENTED_ERROR =
   /(?:@throws\s*\{?\s*|\bThrows\s+(?:an?\s+)?`?)([A-Z]\w*Error)\b|@throws\s*\{\s*(never)\s*\}/g;
 

@@ -516,6 +516,32 @@ describe("-checkTypes", () => {
     expect(result.stdout).not.toContain("keep returns");
   });
 
+  it.each([
+    [
+      "one argument",
+      "export const cast = <T>(value: T): T => (value === 0 ? value : String(value)) as T;\n",
+      "[model.cast(0), model.cast(1)]",
+      '[0,"1"]',
+      '"cast returns \\"1\\", outside its declared return type T for T = number"\n[function |-> "cast", arguments |-> <<1>>, at |-> "model.ts:1"]',
+    ],
+    [
+      "two arguments",
+      "export const join = <T>(left: T, right: T): T =>\n  (left === 0 || left === right ? left : `${left},${right}`) as T;\n",
+      "[model.join(0, 1), model.join(1, 0)]",
+      '[0,"1,0"]',
+      '"join returns \\"1,0\\", outside its declared return type T for T = number"\n[function |-> "join", arguments |-> <<1, 0>>, at |-> "model.ts:1"]',
+    ],
+  ])(
+    "shows the arguments and the value of the same call with %s, where an earlier call returns a value of its type",
+    (_arguments, source, calls, returned, shown) => {
+      const directory = writeModel(source);
+      expect(runNode(directory, calls)).toBe(returned);
+      const result = checkTypes(directory);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(shown);
+    },
+  );
+
   it("passes each value that a mapped type over a type parameter allows for some type", () => {
     const directory = writeModel(`type Same<T> = { [K in keyof T]: T[K] };
 type Texts<T> = { [K in keyof T]: string };
