@@ -1,3 +1,5 @@
+import { TLA } from "tla";
+
 // A port of EWD840.tla from tlaplus/Examples.
 type Node = 0 | 1 | 2;
 type Color = "white" | "black";
@@ -16,7 +18,6 @@ let color!: State["color"];
 let tpos!: Node;
 let tcolor: Color = "black";
 
-/** @fair */
 export const initiateProbe = () => {
   if (tpos !== 0) return;
   if (tcolor === "black" || color[0] === "black") {
@@ -25,8 +26,8 @@ export const initiateProbe = () => {
     color[0] = "white";
   }
 };
+TLA.fair(initiateProbe);
 
-/** @fair */
 export const passToken = (node: Node) => {
   if (node === 0 || tpos !== node) return;
   if (!active[node] || color[node] === "black" || tcolor === "black") {
@@ -35,6 +36,7 @@ export const passToken = (node: Node) => {
     color[node] = "white";
   }
 };
+TLA.fair(passToken);
 
 export const sendMsg = (sender: Node, receiver: Node) => {
   if (!active[sender] || receiver === sender) return;
@@ -73,12 +75,10 @@ export const inv = () =>
   color.slice(0, tpos + 1).some((nodeColor) => nodeColor === "black") ||
   tcolor === "black";
 
-/** @leadsTo terminationDetected */
-export const liveness = () => isTerminated(active);
+export const liveness = TLA.leadsTo(() => isTerminated(active), terminationDetected);
 
 // TDSpec, the refinement of SyncTerminationDetection: its steps, and its fairness.
-/** @always */
-export const tdNext = (before: State) => {
+export const tdNext = TLA.always((before: State) => {
   const wasDetected = isTerminationDetected({
     active: before.active,
     color: before.color,
@@ -99,9 +99,10 @@ export const tdNext = (before: State) => {
       isDetected === wasDetected) ||
     (isTerminated(before.active) && isDetected && isSameArray(active, before.active))
   );
-};
+});
 
-/** @alwaysEventually */
-export const tdFairness = () => !isTerminated(active) || terminationDetected();
+export const tdFairness = TLA.always(
+  TLA.eventually(() => !isTerminated(active) || terminationDetected()),
+);
 
 export const stop = () => process.exit();
