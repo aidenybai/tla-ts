@@ -72,8 +72,7 @@ describe("node:assert, run from Node's own source", () => {
 
   it("throws the error that the caller gives as the message", async () => {
     await expectAsNode([
-      'const own = new TypeError("own");',
-      "const isOwn = (call: () => unknown) => { try { call(); } catch (error) { log.push(String(error === own) + Object(error).message); } };",
+      'const own = new TypeError("own"); const isOwn = (call: () => unknown) => { try { call(); } catch (error) { log.push(String(error === own) + Object(error).message); } }; isOwn(() => { throw own; });',
       "isOwn(() => assert(false, own));",
       "isOwn(() => assert.ok(0, own));",
       "isOwn(() => assert.equal(1, 2, own));",
