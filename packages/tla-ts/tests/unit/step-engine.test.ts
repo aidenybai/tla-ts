@@ -1434,11 +1434,11 @@ describe("reads a view's place in its memory as JS.tla does", () => {
 
   it.each([
     [65536, []],
-    [65537, [["ModuleBuiltin@ESRuntime", 2]]],
+    [65537, [["ProgramCallBuiltin@ProgramCode", 2]]],
   ])("makes unwritten memory of %i bytes with the crossings %j", async (size, crossings) => {
     const source = getUnwritten(size, "seen = bytes.length;");
     const native = await checkModel(source, "default");
-    expect(getCrossed(native, ["ModuleBuiltin"])).toEqual(crossings);
+    expect(getCrossed(native, ["ModuleBuiltin", "ProgramCallBuiltin"])).toEqual(crossings);
     expect(getCounts(native)).toEqual(["success", 2, 3, undefined]);
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
   });
