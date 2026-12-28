@@ -22,7 +22,7 @@ export const ASSERT_DEFINITIONS = [
     name: "LeaveMessageUnread",
     arity: 2,
     text: String.raw`LeaveMessageUnread(s, error) ==
-  Ok(SetO(s, error, [DropProp(O(s, error), SV("message")) EXCEPT !.slots = [hostMessage |-> TRUE] @@ @]), Undefined)`,
+  Ok(SetO(s, error, [O(s, error) EXCEPT !.slots = [hostMessage |-> TRUE] @@ @]), Undefined)`,
   },
   {
     name: "KeepStackHeader",
