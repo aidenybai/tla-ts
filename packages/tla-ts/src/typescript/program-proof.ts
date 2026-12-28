@@ -1,5 +1,7 @@
 import { getJsTlaRuntime, type CompileOptions } from "../compile";
-import { TlaLinkError, TlaTypeScriptError } from "../errors";
+import { desugar } from "../contracts/desugar";
+import { LOWERED_TAG_PREFIX } from "../contracts/lowered-tags";
+import { TlaLinkError, TlaTypeScriptError, TlaUnsettledCheckError } from "../errors";
 import { compileProofSpec, type ProofSpec } from "./proof";
 
 export interface ProgramProof extends ProofSpec {
@@ -8,6 +10,10 @@ export interface ProgramProof extends ProofSpec {
   /** Whether the proof is over the spec that compile() wrote, whose recursive operators stay opaque, instead of a translation of the TypeScript. */
   isCompiled: boolean;
 }
+
+const THEOREM_TAG = new RegExp(
+  `@${LOWERED_TAG_PREFIX.replace("$", "\\$")}(?!(?:invariant|fair|strongFair)\\b)`,
+);
 
 const translate = (
   compileSpec: (program: CompileOptions) => ProofSpec,
@@ -35,7 +41,16 @@ const proveCompiled = async (program: CompileOptions) => {
 };
 
 /** Writes a proof of a program's invariants over a translation of its TypeScript, or through JS.tla where the translation doesn't cover the program. Throws the translation's error where neither covers it. */
-export const getProgramProof = async (program: CompileOptions): Promise<ProgramProof> => {
+export const getProgramProof = async (written: CompileOptions): Promise<ProgramProof> => {
+  const program = {
+    ...written,
+    source: desugar(written.source, written.fileName ?? "spec.ts", "prove"),
+  };
+  const isLowered = program.source !== written.source;
+  if (isLowered && THEOREM_TAG.test(program.source)) {
+    const { compileSymbolicProofSpec } = await import("./symbolic/proof");
+    return { ...compileSymbolicProofSpec(program), modules: new Map(), isCompiled: false };
+  }
   const translation = translate(compileProofSpec, program);
   if (!(translation instanceof TlaTypeScriptError))
     return { ...translation, modules: new Map(), isCompiled: false };
@@ -43,7 +58,8 @@ export const getProgramProof = async (program: CompileOptions): Promise<ProgramP
   const symbolic = translate(compileSymbolicProofSpec, program);
   if (!(symbolic instanceof TlaTypeScriptError))
     return { ...symbolic, modules: new Map(), isCompiled: false };
-  const proof = await proveCompiled(program);
-  if (proof === undefined) throw translation;
+  if (symbolic instanceof TlaUnsettledCheckError) throw symbolic;
+  const proof = isLowered ? undefined : await proveCompiled(program);
+  if (proof === undefined) throw isLowered ? symbolic : translation;
   return { ...proof, isCompiled: true };
 };
