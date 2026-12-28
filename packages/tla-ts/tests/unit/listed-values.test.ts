@@ -4,6 +4,7 @@ import { UNEXPECTED_EXCEPTION } from "../../src/errors";
 import {
   areAmbiguous,
   areComparable,
+  CONSTRUCTED,
   getPrimitives,
   getSequence,
   getTable,
@@ -62,6 +63,21 @@ it("finds null beside a set only inside two members, where TLC looks for it in S
   expect(areComparable([nulls, sets])).toBe(true);
   expect(areComparable([getTable(['"a"'], getUnionValues([nulls, sets]))])).toBe(true);
   expect(areComparable([getTable(['"a"'], nulls), getTable(['"a"'], sets)])).toBe(false);
+});
+
+it("compares a Map's values with the fields that its keys name", () => {
+  const map: ListedValues = {
+    kind: "map",
+    key: getPrimitives(['"a"']),
+    value: getPrimitives(["1"]),
+  };
+  const texts = getPrimitives(['"a"']);
+  expect(areComparable([map, getTable(['"a"'], texts)])).toBe(false);
+  expect(areComparable([map, getTable(['"b"'], texts)])).toBe(true);
+});
+
+it("finds one JavaScript value for each value that a constructor makes", () => {
+  expect(areAmbiguous([CONSTRUCTED, CONSTRUCTED])).toBe(false);
 });
 
 describe("refuses the sets of a Set whose own elements mix a number, a boolean, sets and tuples", () => {

@@ -426,6 +426,29 @@ export const run = () => { const counter = create(); counter.add(); return count
   });
 });
 
+describe("choose the start values of a variable without an initializer", () => {
+  it.each([
+    ["on at most 10,000 values of a union that TLC compares", "", []],
+    [
+      "at undefined where such a union has more values",
+      " fourth: Digit;",
+      [
+        "tla-ts starts entry at undefined, as Node does: it has 80,000 values, more than the 10,000 that tla-ts lists for a union of mixed values inside another union",
+      ],
+    ],
+  ])("starts it %s", (_label, field, notes) => {
+    const frame = frameModel(
+      `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+type Item = bigint | { a: 1 };
+let entry: { first: Digit; second: Digit; third: Digit;${field} item: Item };
+export const clear = () => { entry.first = 0; };
+`,
+      "/project/entry.ts",
+    );
+    expect(frame.kind === "framed" && frame.notes).toEqual(notes);
+  });
+});
+
 describe("choose the arguments of an exported class's constructor", () => {
   const frameClass = (parameters: string) => {
     const path = "/project/form.ts";
