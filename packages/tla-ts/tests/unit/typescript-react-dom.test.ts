@@ -197,4 +197,51 @@ export const Menu`,
       /^tla-ts can't run the browser's \w+\.href, which its DOM model leaves out$/,
     );
   });
+
+  const MEMBERS: ComponentStep[] = [
+    { kind: "mount", name: "Members" },
+    { kind: "fire", event: "click button 1" },
+  ];
+
+  it.each(["on", "off", "differential"])(
+    "reads a style object and a mouse click as Chrome does, with the step engine %s",
+    (stepEngine) => {
+      const outcome = checkComponents("members.tsx", MEMBERS, [], "production", stepEngine);
+      expect(outcome.node).toEqual([]);
+      expect(outcome.difference).toBeUndefined();
+      expect(outcome.stop).toBeUndefined();
+      expect(outcome.thrown).toEqual([]);
+      expect(outcome.verdict).toBe(PASSING);
+    },
+  );
+
+  it.each([
+    ["event.currentTarget.style.cssText", "CSSStyleDeclarationBase.cssText"],
+    ["event.currentTarget.style.length", "CSSStyleDeclarationBase.length"],
+    [
+      '(event.currentTarget.style.margin = "1px") + event.currentTarget.style.marginTop',
+      "CSSStyleProperties.marginTop",
+    ],
+    [
+      'Object.assign(event.currentTarget.style, { color: "#fff" }).color',
+      "CSSStyleProperties.color",
+    ],
+    ['Object.assign(event.currentTarget.style, { width: "0" }).width', "CSSStyleProperties.width"],
+    ['Object.assign(event.currentTarget.style, { flex: "none" }).flex', "CSSStyleProperties.flex"],
+    [
+      'event.currentTarget.style.setProperty("color", "red", "important")',
+      "CSSStyleDeclarationBase.setProperty",
+    ],
+    ['typeof event.clientX === "number"', "MouseEvent.clientX"],
+    ["event.pageY === 0", "MouseEvent.pageY"],
+    ["event.nativeEvent.offsetX", "MouseEvent.offsetX"],
+    ["event.nativeEvent.stopImmediatePropagation()", "Event.stopImmediatePropagation"],
+  ])("stops at %s, which the DOM model leaves out", (expression, member) => {
+    const outcome = checkComponents("members.tsx", MEMBERS, [
+      ["const style = ", `void (${expression});\n      const style = `],
+    ]);
+    expect(outcome.stop).toBe(
+      `tla-ts can't run the browser's ${member}, which its DOM model leaves out`,
+    );
+  });
 });

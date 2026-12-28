@@ -7085,6 +7085,65 @@ describe("compiles CommonJS modules as Node loads them", () => {
     });
   });
 
+  // https://github.com/aidenybai/tla-ts/issues/3730
+  describe("goes on with the modules that import one that catches the error of a require", () => {
+    const getCatching = (body: string, expected: string) => ({
+      "package.json": '{ "type": "module" }',
+      "main.js": `import "./log.js";
+        ${body}
+        const result = log.join();
+        if (result !== "${expected}") throw new Error(result);`,
+      "log.js": "globalThis.log = [];",
+      "throws.mjs": 'log.push("loads"); throw new Error("failed");',
+      "catches.cjs": `try { require("./throws.mjs"); } catch (error) { log.push(error.message); }
+        exports.name = "caught";`,
+      "imports.js": 'import { name } from "./catches.cjs"; log.push(name); export { name };',
+      "awaits.js": 'import { name } from "./catches.cjs"; await null; log.push(name);',
+      "twice.cjs": `require("./catches.cjs");
+        try { require("./throws.mjs"); } catch (error) { log.push(error.message); }`,
+      "left.js": `import { right } from "./right.js"; import { name } from "./catches.cjs";
+        export function getName() { return name; } log.push(right);`,
+      "right.js":
+        'import { getName } from "./left.js"; export const right = "right-" + typeof getName;',
+      "fails-in-a-cycle.mjs": 'import "./cycles.mjs"; throw new Error("cycle");',
+      "cycles.mjs": 'import "./fails-in-a-cycle.mjs"; log.push("cycles");',
+      "catches-a-cycle.cjs": `try { require("./fails-in-a-cycle.mjs"); } catch (error) { log.push(error.message); }
+        try { require("./cycles.mjs"); } catch (error) { log.push(error.message); }`,
+    });
+
+    it.each([
+      ["once", 'import "./imports.js";', "loads,failed,caught"],
+      [
+        "at a second require",
+        'import "./twice.cjs"; import "./imports.js";',
+        "loads,failed,failed,caught",
+      ],
+      ["where an importer awaits", 'import "./awaits.js";', "loads,failed,caught"],
+      [
+        "where the importers form a cycle",
+        'import { getName } from "./left.js"; log.push(getName());',
+        "loads,failed,right-function,caught",
+      ],
+      [
+        "where a cycle fails",
+        'import "./catches-a-cycle.cjs"; import "./imports.js";',
+        "cycles,cycle,cycle,loads,failed,caught",
+      ],
+      [
+        "where an import() then fails too",
+        'import "./imports.js"; try { await import("./throws.mjs"); } catch (error) { log.push(error.message); }',
+        "loads,failed,caught,failed",
+      ],
+    ])("%s", async (_name, body, expected) => {
+      expect((await checkModules(getCatching(body, expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const result = await checkModules(getCatching('import "./imports.js";', "loads,failed"));
+      expect(result.message).toContain(THREW);
+    });
+  });
+
   describe("loads a JSON file for an import of type json and a require, sharing its value", () => {
     const getJson = (expected: string) => ({
       ...getFiles("", ""),
