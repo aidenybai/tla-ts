@@ -1335,6 +1335,29 @@ export const settles = TLA.leadsTo((room: Room) => lit.has(room), isDone);
   });
 });
 
+describe("a contract that runs a function with a loop again on the earlier state", () => {
+  it.each([
+    ["===", 0, 0],
+    ["!==", 12, 3],
+  ])("compares the results with %s", async (operator, checkStatus, proveStatus) => {
+    const results = await runBoth({
+      "main.ts": `export const double = (value: 7 | 8) => {
+  let index = 0;
+  while (index < 2) index += 1;
+  return [value].map((item) => item * 2)[0];
+};
+TLA.loopInvariant(double, ({ locals }) => locals.index >= 0);
+TLA.contract(
+  double,
+  ({ args: [value], exit, pre }) => exit.ok && pre(() => double(value)) ${operator} exit.value,
+);
+`,
+    });
+    expect(results.checked.status).toBe(checkStatus);
+    expect(results.proved.status).toBe(proveStatus);
+  });
+});
+
 describe("a property of state that no action changes", () => {
   it.each([
     ["TLA.eventually", "TLA.eventually(() => box.total === 1);", 13],
