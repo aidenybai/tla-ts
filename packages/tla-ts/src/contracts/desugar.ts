@@ -905,6 +905,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   };
 
   const loopCounts = new Map<ts.Node, number>();
+  const bareLoops = new Set<string>();
 
   const findFunction = (node: ts.Expression) => {
     const target = skipParentheses(node);
@@ -959,13 +960,28 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     tail.push(
       `function ${specName}(context, call) { return ${lowerSpec(spec, "")}(context, call); }`,
     );
+    const contract = file.statements
+      .map(getStatement)
+      .find(
+        (statement) =>
+          statement?.operator === "contract" &&
+          statement.call.arguments.length === 2 &&
+          isAssuming(statement.call.arguments[1]) &&
+          findFunction(statement.call.arguments[0]) === owner,
+      );
+    const contractName = contract === undefined ? undefined : getFreshName("$tlaLoopContract");
+    if (contract !== undefined) {
+      tail.push(
+        `function ${contractName}(context, call) { return ${lowerSpec(contract.call.arguments[1], "")}(context, call); }`,
+      );
+    }
     const locals = [
       ...new Set([
         ...owner.parameters.flatMap((parameter) => listNames(parameter.name)),
         ...listLoopNames(loop, body.parent),
       ]),
     ];
-    const turn = `$tlaTurn(${JSON.stringify(name)}, $tlaStart, ${ts.isArrowFunction(owner) ? "undefined" : "this"}, { ${locals.join(", ")} }, ${specName})`;
+    const turn = `$tlaTurn(${JSON.stringify(name)}, $tlaStart, ${ts.isArrowFunction(owner) ? "undefined" : "this"}, { ${locals.join(", ")} }, ${specName}, ${contractName})`;
     if (ts.isDoStatement(loop)) {
       const start = loop.statement.getStart(file);
       edits.push({ start, end: start, text: `{ ${turn}; ` });
@@ -988,6 +1004,29 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     ).end;
     edits.push({ start: separator, end: separator, text: ` (${turn}, true)` });
     return "";
+  };
+
+  const lowerBareLoop = (loop: Statement, subject: ts.Expression) => {
+    const name = subject.getText(file);
+    const owner = file.statements.find(
+      (statement) =>
+        (ts.isFunctionDeclaration(statement) && statement.name?.text === name) ||
+        (ts.isVariableStatement(statement) &&
+          statement.declarationList.declarations.some(
+            (declaration) => declaration.name.getText(file) === name,
+          )),
+    );
+    const hasContract = file.statements.some((node) => {
+      const statement = getStatement(node);
+      return (
+        statement?.operator === "contract" &&
+        (statement.name === name || statement.call.arguments[0]?.getText(file) === name)
+      );
+    });
+    if (owner === undefined || hasContract || bareLoops.has(name)) return "";
+    if (!isExportedStatement(owner) && !isExportedName(owner, name)) return "";
+    bareLoops.add(name);
+    return `${getBreak(loop.node.getStart(file))}${getTag("contract")} export const ${getFreshName(`${name}Loops`)} = (...args: Parameters<typeof ${name}>): boolean => $tlaContract(${name}, undefined, args, () => true); `;
   };
 
   const lowerSymmetric = (statement: Statement) => {
@@ -1069,7 +1108,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
         statement.node.getStart(file),
         statement.node.end,
         mode === "prove"
-          ? `$tlaLoop(${subject.getText(file)}, ${lowerSpec(spec, getContextType(isEntityName(subject) ? subject.getText(file) : undefined, undefined))});`
+          ? `${lowerBareLoop(statement, subject)}$tlaLoop(${subject.getText(file)}, ${lowerSpec(spec, getContextType(isEntityName(subject) ? subject.getText(file) : undefined, undefined))});`
           : lowerLoopCheck(subject, spec),
       );
     } else if (operator === "values") {
