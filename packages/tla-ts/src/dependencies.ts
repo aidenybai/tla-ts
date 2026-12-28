@@ -3285,7 +3285,7 @@ export const createDefinitionFacts = (
           const prefixTextIds = directLazyStored.code.textIds;
           const isTailActionKey = (k: string): boolean => {
             if (
-              !/^(?:Check\d+(?:(?:CheckStepOf|FaultStepOf|SettledStepOf)Convert\d+)?|Convert\d+)(?:@ProgramCode)?$/.test(
+              !/^(?:Check\d+(?:(?:CheckStepOf|FaultStepOf|SettledStepOf)Convert\d+)?|Convert\d+|Construct\d+)(?:@ProgramCode)?$/.test(
                 k,
               )
             ) {
