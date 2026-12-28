@@ -189,7 +189,8 @@ export const isStarted = () => x >= 0;
 - An exported function that returns a boolean and changes no state is an invariant. A file without one proves only that each variable keeps its type.
 - The file needs state. Without any, the run stops with `tla-ts finds no state to prove: declare the state with a top-level let`.
 - `number` means the integers. The proof doesn't cover fractions, and `/` stops the run unless you write `Math.floor(a / b)`.
-- The proof ignores JSDoc tags. It treats an `@eventually` or `@always` function as an invariant, so check [temporal properties](/docs/temporal-properties) with `npx tla file.ts` instead.
+- The proof leaves out `@constraint`, `@actionConstraint` and `@view` functions, which only limit the search of `npx tla file.ts`. It covers the states past them too.
+- The proof ignores the other JSDoc tags. It treats an `@eventually` or `@always` function as an invariant, so check [temporal properties](/docs/temporal-properties) with `npx tla file.ts` instead.
 
 TLA-ts first translates your code straight to TLA+. If that translation doesn't cover the code, TLA-ts proves the module that a check would run. That takes many more obligations, because the module also describes how JavaScript objects work. One file with 2 actions and two variables that name the same object took 18,005 obligations. The run took 1 min 12 s on 4 cores.
 

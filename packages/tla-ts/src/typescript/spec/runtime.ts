@@ -793,17 +793,18 @@ const DEFINITIONS = [
   `ThrowInvalidCharacter(s, message) ==
   LET e == DOMExceptionObject(s, [name |-> SV("InvalidCharacterError"), message |-> Str(message), code |-> IntV(5)])
   IN ThrowValue(e.s, Val(e))`,
-  `ThrowDataClone(s, units) ==
-  LET e == DOMExceptionObject(s, [name |-> SV("DataCloneError"), message |-> Str(units \\o N(" could not be cloned.")), code |-> IntV(25)])
+  `ThrowDataClone(s, message) ==
+  LET e == DOMExceptionObject(s, [name |-> SV("DataCloneError"), message |-> Str(message), code |-> IntV(25)])
   IN ThrowValue(e.s, Val(e))`,
   `StructuredClone(s, v, seen) ==
-  IF IsSymbol(v) THEN ThrowDataClone(s, SymbolDescriptiveString(s, v).value)
+  IF IsSymbol(v) THEN ThrowDataClone(s, SymbolDescriptiveString(s, v).value \\o N(" could not be cloned."))
   ELSE IF ~IsObject(v) THEN Ok(s, [value |-> v, seen |-> seen])
   ELSE IF \\E i \\in DOMAIN seen : seen[i][1] = v
   THEN Ok(s, [value |-> seen[CHOOSE i \\in DOMAIN seen : seen[i][1] = v][2], seen |-> seen])
   ELSE LET o == O(s, v) IN
   CASE o.class \\in {"function", "builtin", "bound"} ->
-         LET text == FunctionBuiltin(s, v, "toString", v, <<>>, Undefined) IN ThrowDataClone(text.s, Val(text).value)
+         LET text == FunctionBuiltin(s, v, "toString", v, <<>>, Undefined) IN ThrowDataClone(text.s, Val(text).value \\o N(" could not be cloned."))
+    [] IsHeaders(s, v) -> ThrowDataClone(s, N("Cannot clone object of unsupported type."))
     [] o.class = "array" \\/ (o.class = "ordinary" /\\ "none" \\in DOMAIN o.slots) ->
          LET to == IF o.class = "array" THEN ArrayCreateLength(s, OwnDataValue(o, SV("length")).value)
                    ELSE OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))

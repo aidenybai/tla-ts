@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { stripTypes } from "../spec/strip-types";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { getBoundNames, hasModifier, skipCasts } from "../context";
@@ -579,10 +580,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   };
 
   const getSourceText = (node: ts.Node) => () => {
-    if (/\.[cm]?tsx?$/.test(node.getSourceFile().fileName)) {
-      throw heap.refuse("the text of a function whose types Node removes");
-    }
-    return node.getText().replace(/^static\s+/, "");
+    const file = node.getSourceFile();
+    const text = /\.[cm]?tsx?$/.test(file.fileName) ? stripTypes(file) : file.text;
+    return text.slice(node.getStart(), node.end).replace(/^static\s+/, "");
   };
 
   const createClosure = (node: FunctionLike, scope: Scope, options: FunctionOptions): Closure => {
@@ -671,6 +671,24 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         };
         const result = runFunction(node, scope, frame, args);
         return newTarget !== undefined && !(result instanceof JsObject) ? made : result;
+      },
+      () => {
+        const usage = readUsage(node);
+        const frame = scope.frame;
+        const isFrameRead = isArrow && (usage.hasThis || usage.hasSuper || usage.isCallRead);
+        return [
+          options.home,
+          ...(isFrameRead
+            ? [
+                frame.receiver,
+                frame.callee,
+                frame.newTarget,
+                frame.home,
+                frame.argumentList,
+                ...(frame.args ?? []),
+              ]
+            : []),
+        ];
       },
     );
     created.source = getSourceText(node);
@@ -882,6 +900,14 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         if (result instanceof JsObject) return result;
         return getReceiver(createScope(undefined, frame));
       },
+      () => [
+        prototype,
+        ...getPresent(classes.get(created)).methods.flatMap((method) =>
+          method.property.kind === "data"
+            ? [heap.resolve(method.property.value)]
+            : [method.property.get, method.property.set],
+        ),
+      ],
     );
     created.isConstructor = true;
     created.source = getSourceText(node);

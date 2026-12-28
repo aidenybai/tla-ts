@@ -56,6 +56,7 @@ interface StepEngineHarness {
     settings?: CheckSettings,
   ) => Promise<EngineResult>;
   checkTest262Script: (source: string, mode: Mode) => Promise<EngineResult>;
+  checkSloppyScript: (source: string, mode: Mode) => Promise<EngineResult>;
 }
 
 const createWorker = (
@@ -247,6 +248,7 @@ export const createStepEngineHarness = (
       getWorker(mode).check(source, fileName, change, false, settings),
     checkTest262Script: (source, mode) =>
       getWorker(mode).check(`"use strict";\n${source}`, "spec.ts", undefined, true),
+    checkSloppyScript: (source, mode) => getWorker(mode).check(source, "spec.cjs", undefined, true),
   };
 };
 

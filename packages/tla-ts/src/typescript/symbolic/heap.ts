@@ -74,6 +74,7 @@ const PROTOTYPES = [
   "WeakSet",
   "RegExp",
   "Date",
+  "URL",
   "String",
   "Number",
   "Boolean",
@@ -103,6 +104,11 @@ const copyState = (object: JsObject): ObjectState => ({
   time: object.time,
 });
 
+const HOST_STACK = Symbol("stack");
+
+/** What a function captures whose call reads only its arguments, or refuses. */
+export const listNothing = () => [];
+
 const HOST_CONSTANTS: readonly Key[] = ["name", "length", Symbol.toStringTag];
 
 const isNumericKey = (key: string) => key === "-0" || String(Number(key)) === key;
@@ -116,7 +122,9 @@ export const createHeap = (
   listRecord: (term: string) => void,
 ) => {
   let count = 0;
+  let builtinCount = 0;
   let boundary = 0;
+  const loaded: (JsObject | Binding)[] = [];
   let unknownCount = 0;
   let unknownBoundary = 0;
   let bindings = new Map<Binding, Stored>();
@@ -138,8 +146,11 @@ export const createHeap = (
 
   const hosted = new Map<object, JsObject>();
 
-  const createObject = (className: ObjectClass, prototype: JsObject | null) =>
-    new JsObject(count++, className, prototype);
+  const createObject = (className: ObjectClass, prototype: JsObject | null) => {
+    const object = new JsObject(count++, className, prototype);
+    if (boundary === 0) loaded.push(object);
+    return object;
+  };
 
   const objectPrototype = createObject("Object", null);
   const functionPrototype = createObject("Function", objectPrototype);
@@ -207,9 +218,15 @@ export const createHeap = (
     return array;
   };
 
-  const createFunction = (name: string, length: number, call: Call) => {
+  const createFunction = (
+    name: string,
+    length: number,
+    call: Call,
+    listCaptured?: () => readonly JsValue[],
+  ) => {
     const created = createObject("Function", functionPrototype);
     created.call = call;
+    created.listCaptured = listCaptured;
     for (const [key, value] of [
       ["length", length],
       ["name", name],
@@ -225,19 +242,66 @@ export const createHeap = (
     return created;
   };
 
+  const stackName = new PrivateName(count++, "stack");
+
+  const getStackHolder = (receiver: JsValue) => {
+    let holder = receiver instanceof JsObject ? receiver : null;
+    while (holder !== null && !holder.properties.has(stackName)) holder = holder.prototype;
+    return holder;
+  };
+
+  const stackAccessor: Property = {
+    kind: "accessor",
+    get: createFunction("stack", 0, (receiver) => {
+      const property = getStackHolder(receiver)?.properties.get(stackName);
+      const value = property?.kind === "data" ? resolve(property.value) : undefined;
+      if (value === HOST_STACK) throw refuse("a stack trace");
+      return value;
+    }),
+    set: createFunction("stack", 1, (receiver, args) => {
+      const holder = getStackHolder(receiver);
+      if (holder !== null) setProperty(holder, stackName, createDataProperty(args[0]));
+      return undefined;
+    }),
+    isEnumerable: false,
+    isConfigurable: true,
+  };
+
+  const addStack = (object: JsObject) => {
+    setProperty(object, "stack", stackAccessor);
+    setProperty(object, stackName, createDataProperty(HOST_STACK));
+  };
+
   const createError = (name: ErrorName, message: string) => {
     const error = createObject("Error", getPrototype(name));
-    for (const key of ["stack", "message"]) {
-      error.properties.set(key, {
-        kind: "accessor",
-        get: createFunction(key, 0, () => {
-          throw refuse(`a read of the ${key} that JavaScript gives an error: ${message}`);
-        }),
-        set: undefined,
-        isEnumerable: false,
-        isConfigurable: true,
-      });
-    }
+    addStack(error);
+    error.properties.set("message", {
+      kind: "accessor",
+      get: createFunction(
+        "message",
+        0,
+        () => {
+          throw refuse(`a read of the message that JavaScript gives an error: ${message}`);
+        },
+        listNothing,
+      ),
+      set: createFunction(
+        "message",
+        1,
+        (receiver, args) => {
+          if (receiver instanceof JsObject) {
+            setProperty(receiver, "message", {
+              ...createDataProperty(args[0]),
+              isEnumerable: receiver !== error,
+            });
+          }
+          return undefined;
+        },
+        listNothing,
+      ),
+      isEnumerable: false,
+      isConfigurable: true,
+    });
     return new Thrown(error, heap.node);
   };
 
@@ -416,6 +480,7 @@ export const createHeap = (
       created.call = () => {
         throw refuse(`a call of the host's ${name}`);
       };
+      created.listCaptured = listNothing;
     }
     const prototype: unknown = Object.getPrototypeOf(host);
     if (typeof prototype === "function" || (typeof prototype === "object" && prototype !== null)) {
@@ -539,12 +604,19 @@ export const createHeap = (
     return getOrderedKeys(object);
   };
 
-  const setLength = (array: JsObject, length: number) => {
+  const shorten = (array: JsObject, length: number) => {
+    let kept = length;
+    for (const [key, property] of array.properties) {
+      if (typeof key === "string" && /^\d+$/.test(key) && !property.isConfigurable) {
+        kept = Math.max(kept, Number(key) + 1);
+      }
+    }
     for (const key of array.properties.keys()) {
-      if (typeof key === "string" && /^\d+$/.test(key) && Number(key) >= length) {
+      if (typeof key === "string" && /^\d+$/.test(key) && Number(key) >= kept) {
         array.properties.delete(key);
       }
     }
+    return kept;
   };
 
   const define = (object: JsObject, key: Key, property: Property): boolean => {
@@ -575,9 +647,9 @@ export const createHeap = (
           throw createError("RangeError", "Invalid array length");
         }
         touch(object);
-        setLength(object, Number(next));
-        object.properties.set(key, { ...property, value: Number(next) });
-        return true;
+        const kept = shorten(object, Number(next));
+        object.properties.set(key, { ...property, value: kept });
+        return kept === Number(next);
       } else if (
         /^\d+$/.test(key) &&
         length?.kind === "data" &&
@@ -831,13 +903,23 @@ export const createHeap = (
     requireKnownLock,
     createDescriptor,
     createId: () => count++,
-    createBinding: (name: string, kind: Binding["kind"]): Binding => ({
-      id: count++,
-      name,
-      value: undefined,
-      isInitialized: false,
-      kind,
-    }),
+    createBinding: (name: string, kind: Binding["kind"]): Binding => {
+      const binding: Binding = {
+        id: count++,
+        name,
+        value: undefined,
+        isInitialized: false,
+        kind,
+      };
+      if (boundary === 0) loaded.push(binding);
+      return binding;
+    },
+    loaded,
+    addStack,
+    isBuiltin: (object: JsObject) => object.id < builtinCount,
+    settleBuiltins: () => {
+      builtinCount = count;
+    },
     bindHost,
     getHosted,
     matchHost,
@@ -848,6 +930,7 @@ export const createHeap = (
     getPrototypeOf,
     refuse,
     touch,
+    setProperty,
     call,
     construct,
     readDescriptor,
