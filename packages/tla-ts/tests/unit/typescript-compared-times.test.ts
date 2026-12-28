@@ -156,6 +156,58 @@ export const isEventuallyLate = TLA.eventually(() => isLate);
     expect(kept.status).toBe("success");
     expect(kept.distinct).toBe(3);
   });
+
+  it("but ends a throttle whose fair action no property needs", async () => {
+    const result = await checkModel(`let last = 0;
+let runs = 0;
+export const call = () => {
+  const now = performance.now();
+  if (now - last < 100) return;
+  last = now;
+  runs = (runs + 1) % 3;
+};
+TLA.fair(call);
+export const isInRange = () => runs < 3;
+`);
+    expect(result.status).toBe("success");
+    expect(result.distinct).toBe(4);
+  });
+});
+
+describe("still ends", () => {
+  it("a cache with a check of the state before", async () => {
+    const result = await checkModel(`const items = new Map<string, number>();
+let hits = 0;
+export const set = (key: "a" | "b") => {
+  items.set(key, Date.now() + 1000);
+};
+export const get = (key: "a" | "b") => {
+  const until = items.get(key);
+  if (until === undefined) return;
+  if (Date.now() >= until) items.delete(key);
+  else hits = (hits + 1) % 4;
+};
+TLA.always((before: { hits: number }) => before.hits <= hits || hits === 0);
+`);
+    expect(result.status).toBe("success");
+    expect(result.distinct).toBe(76);
+  });
+
+  it("a timeout with fair actions and a liveness property", async () => {
+    const result = await checkModel(`let seenAt: number | undefined = undefined;
+export const see = () => {
+  seenAt = Date.now();
+};
+export const forget = () => {
+  if (seenAt !== undefined && Date.now() - seenAt > 1000) seenAt = undefined;
+};
+TLA.fair(see);
+TLA.fair(forget);
+export const isSeen = TLA.eventually(() => seenAt !== undefined);
+`);
+    expect(result.status).toBe("success");
+    expect(result.distinct).toBe(3);
+  });
 });
 
 describe("compares a time with the one before the step in a run of", () => {

@@ -2672,12 +2672,6 @@ const planModel = (
     isHolding: held.size > 0,
   };
   const getState = (state: string) => (lowered === undefined ? state : `ModelState(${state})`);
-  const isKeepingReadNumbers =
-    specHasLiveness(module, "Spec") ||
-    [
-      ...config.actionConstraints,
-      ...config.properties.filter((name) => exported.get(name)?.tags.has("always") === true),
-    ].some((name) => exported.get(name)?.parameters.length !== 0);
   const refiningStack = options.refiningStack ?? new Set([system.resolvePath(fileName)]);
   const preparedRefinements: PreparedRefinement[] =
     today.refinements.length === 0
@@ -2723,6 +2717,12 @@ const planModel = (
     }
     return false;
   });
+  const isKeepingReadNumbers =
+    (hasTemporalProperty && specHasLiveness(module, "Spec")) ||
+    [
+      ...config.actionConstraints,
+      ...config.properties.filter((name) => exported.get(name)?.tags.has("always") === true),
+    ].some((name) => exported.get(name)?.parameters.length !== 0);
   const eligibleSymmetric =
     lowered === undefined || loweredInstance !== undefined
       ? today.symmetric.filter((type) => type.explicit === true)
