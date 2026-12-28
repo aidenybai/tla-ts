@@ -6,6 +6,7 @@ const ASSERT_PRIMORDIALS = [
   "ArrayIsArray",
   "ObjectAssign",
   "ObjectGetPrototypeOf",
+  "ObjectPrototypeHasOwnProperty",
   "StringPrototypeIncludes",
   "SymbolFor",
 ];
@@ -91,6 +92,8 @@ const ASSERTION_CHANGES = [
   ["this.stack; // eslint-disable-line no-unused-expressions", "keepStackHeader(this);"],
 ] as const;
 
+const MESSAGE_ARGUMENT = /\bsuper\((.+)\);$/gm;
+
 const getChangedSource = (source: string, declarations: readonly (readonly [string, string])[]) =>
   ASSERTION_CHANGES.reduce(
     (text, change) => text.replace(change[0], change[1]),
@@ -98,7 +101,7 @@ const getChangedSource = (source: string, declarations: readonly (readonly [stri
       (text, change) => text.replace(getDeclaration(text, change[0]) ?? change[0], change[1]),
       source,
     ),
-  );
+  ).replace(MESSAGE_ARGUMENT, "super(getReadMessage($1));");
 
 // Node's own lib/assert.js and the modules under it. A message that Node builds with util.inspect or from the source is left unread.
 export const getAssertModuleText = (library: "assert" | "assertErrors") => {
@@ -123,10 +126,9 @@ function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name);
 const isType = (value, type) => process.getBuiltinModule("tla-ts:object", value, type);
 const isNativeError = (value) => isType(value, "NativeError");
 const UNREAD_MESSAGE = "${UNREAD_MESSAGE}";
+const getReadMessage = (message) => StringPrototypeIncludes(message, UNREAD_MESSAGE) ? undefined : message;
 const keepStackHeader = (error) => {
-  if (!StringPrototypeIncludes(error.message, UNREAD_MESSAGE)) return process.getBuiltinModule("tla-ts:stackHeader", error);
-  delete error.message;
-  process.getBuiltinModule("tla-ts:unreadMessage", error);
+  process.getBuiltinModule(ObjectPrototypeHasOwnProperty(error, "message") ? "tla-ts:stackHeader" : "tla-ts:unreadMessage", error);
 };
 const nodeProcess = {};
 const internal = {
