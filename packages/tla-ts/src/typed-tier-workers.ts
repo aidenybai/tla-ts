@@ -100,7 +100,10 @@ export const createTypedWorkers = (count: number): TypedWorkers | undefined => {
       // Transferring a buffer detaches it, which deoptimizes every function V8 compiled to read typed arrays.
       workers[worker].worker.postMessage(chunk);
     },
-    getPending: (worker) => pending[worker],
+    getPending: (worker) => {
+      drain();
+      return pending[worker];
+    },
     keep: (result) => {
       results.set(result.first, result);
     },

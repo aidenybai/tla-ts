@@ -12082,7 +12082,7 @@ const compileSpec = (
       hash[1] = b;
     },
     createFastEmit: ${isHashUsingArena ? "undefined" : `(_ctx/*: FastEmitContext*/) => {${buildFastEmitBody(false)} return _emit; }`},
-    createFastNext: ${isHashUsingArena ? "undefined" : `(_ctx/*: FastEmitContext*/) => {${buildFastEmitBody(isScalarEmit)} const emit = _emit; return (state/*: Plain[]*/) => { ${unpack(nextCode)} ${nextCode} }; }`},
+    createFastNext: ${isHashUsingArena ? "undefined" : `(_ctx/*: FastEmitContext*/) => {${buildFastEmitBody(isScalarEmit)} const emit = _emit; return (state/*: Plain[]*/) => { _hashes = _table.hashes; _mask = _table.mask; _mask2 = (_mask << 1) | 1; _capacity = _table.capacity; ${unpack(nextCode)} ${nextCode} }; }`},
     decode: (cursor/*: Cursor*/) => {
       d = cursor.data;
       i = cursor.position;
@@ -12646,6 +12646,9 @@ const SECOND_THREAD_PENDING_CHUNKS = 2;
 const SECOND_THREAD_HANDOFF_MS = 20;
 const SECOND_THREAD_CHUNK_MS = 4;
 const MINIMUM_CHUNK_STATES = 8;
+const MINIMUM_CHUNK_MS = 0.5;
+const MINIMUM_OWN_SHARE = 0.05;
+const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
@@ -13315,58 +13318,82 @@ const search = (
   let stateMs = 0;
   let isHandoffRetried = false;
   let earliestHandoff = 0;
-  const searchInWorkers = (
+  let mergeAt = -1;
+  const getRecordCount = () =>
+    program.plains.recPoolList.reduce((count, recPool) => count + recPool.count, 0);
+  const createAhead = (
     first: number,
     active: TypedWorkers,
     mainExpander: ReturnType<typeof createChunkExpander> | undefined,
   ) => {
     const starts: Words = { data: new Int32Array(1 << 12), size: 0 };
     const pageIndexes: Words = { data: new Int32Array(1 << 12), size: 0 };
-    const cursor = { data: reader.data, position: reader.position };
-    for (let page = reader.page; starts.size < statistics.distinct - first;) {
-      if (cursor.position === keys.ends[page]) {
-        page++;
-        cursor.data = keys.pages[page];
-        cursor.position = 0;
-      }
-      pushWord(starts, cursor.position);
-      pushWord(pageIndexes, page);
-      compiled.decode(cursor);
-    }
-    const startDepth = first < level.end ? level.depth : level.depth + 1;
-    const levelStarts =
-      first < level.end && level.end < statistics.distinct ? [first, level.end] : [first];
+    const unread = { page: reader.page, data: reader.data, position: reader.position };
     const chunks = new Map<number, number>();
     const freeChunks: TypedChunkResult[] = [];
-    let base = first;
-    let dispatched = first;
-    let dispatchLevel = 0;
-    let recycled = reader.page;
+    const words = liveWords;
+    const headWords = words === undefined ? 4 : LIVE_HEAD_WORDS;
+    const stepWords = words === undefined ? 3 : LIVE_STEP_WORDS;
+    const lead = isImaged ? 1 : FINGERPRINT_LEAD;
     const parties = isMainExpanding ? 2 : active.count;
     const maximumPending = isMainExpanding ? SECOND_THREAD_PENDING_CHUNKS : MAXIMUM_PENDING_CHUNKS;
-    const getChunkStates = () => {
-      if (!isMainExpanding) return CHUNK_STATES;
-      const states = Math.ceil(SECOND_THREAD_CHUNK_MS / Math.max(stateMs, 1e-3));
-      return Math.max(MINIMUM_CHUNK_STATES, Math.min(CHUNK_STATES, states));
+    const recordCount = getRecordCount();
+    let base = first;
+    let dispatched = first;
+    let ownShare = 1;
+    let ownFirst = -1;
+    let ownStartedAt = 0;
+    let waits = 0;
+    const readStarts = () => {
+      while (base + starts.size < statistics.distinct) {
+        if (unread.position === keys.ends[unread.page]) {
+          unread.page++;
+          unread.data = keys.pages[unread.page];
+          unread.position = 0;
+        }
+        pushWord(starts, unread.position);
+        pushWord(pageIndexes, unread.page);
+        compiled.decode(unread);
+      }
     };
-    const takeChunk = (isForced: boolean): TypedChunk | undefined => {
+    const moveReader = (merged: number) => {
+      const isQueueEmpty = merged >= statistics.distinct;
+      const page = isQueueEmpty ? keys.pages.length - 1 : pageIndexes.data[merged - base];
+      const position = isQueueEmpty ? keys.size : starts.data[merged - base];
+      const isDue =
+        page > reader.page ||
+        isActualProbabilityShown(statistics.distinct * lead, statistics.generated * lead);
+      const isFingerprintedNow = isFingerprinted && !isFingerprintedOnRead && isDue;
+      while (reader.page < page) {
+        if (isFingerprintedNow) addFingerprints(0, keys.ends[reader.page]);
+        releasePage(reader.page);
+        reader.page++;
+        reader.data = keys.pages[reader.page];
+      }
+      if (isFingerprintedNow) {
+        addFingerprints(0, position);
+        isFingerprintedOnRead = true;
+      }
+      reader.position = position;
+      if (merged - base <= starts.size >> 1) return;
+      starts.data.copyWithin(0, merged - base, starts.size);
+      pageIndexes.data.copyWithin(0, merged - base, pageIndexes.size);
+      starts.size -= merged - base;
+      pageIndexes.size -= merged - base;
+      base = merged;
+    };
+    const getLevelEnd = () => (dispatched < level.end ? level.end : statistics.distinct);
+    const getStatesIn = (milliseconds: number) =>
+      Math.min(CHUNK_STATES, Math.ceil(milliseconds / Math.max(stateMs, 1e-3)));
+    const chunkStates = () =>
+      isMainExpanding
+        ? Math.max(MINIMUM_CHUNK_STATES, getStatesIn(SECOND_THREAD_CHUNK_MS))
+        : CHUNK_STATES;
+    const takeChunk = (size: number, isPartial: boolean): TypedChunk | undefined => {
       if (dispatched >= statistics.distinct || chunks.size >= MAXIMUM_UNMERGED_CHUNKS) {
         return undefined;
       }
-      while (
-        dispatchLevel + 1 < levelStarts.length &&
-        levelStarts[dispatchLevel + 1] <= dispatched
-      ) {
-        dispatchLevel++;
-      }
-      const levelEnd =
-        dispatchLevel + 1 < levelStarts.length
-          ? levelStarts[dispatchLevel + 1]
-          : statistics.distinct;
-      const chunkStates = getChunkStates();
-      const size = isForced
-        ? Math.min(chunkStates, Math.ceil((levelEnd - dispatched) / parties))
-        : chunkStates;
+      const levelEnd = getLevelEnd();
       const chunkPage = pageIndexes.data[dispatched - base];
       let end = dispatched + 1;
       while (
@@ -13376,7 +13403,7 @@ const search = (
       ) {
         end++;
       }
-      if (!isForced && end - dispatched < size && end === statistics.distinct) return undefined;
+      if (!isPartial && end - dispatched < size && end === statistics.distinct) return undefined;
       const byteStart = starts.data[dispatched - base];
       const byteEnd =
         end < statistics.distinct && pageIndexes.data[end - base] === chunkPage
@@ -13397,7 +13424,7 @@ const search = (
         kind: "chunk",
         first: dispatched,
         count: end - dispatched,
-        depth: startDepth + dispatchLevel,
+        depth: dispatched < level.end ? level.depth : level.depth + 1,
         isFingerprinted: isFingerprintedOnRead,
         bytes: inputBytes,
         coordHashes: table.sharedHashes,
@@ -13409,59 +13436,35 @@ const search = (
       dispatched = end;
       return chunk;
     };
-    const dispatch = (isForced: boolean) => {
+    const dispatch = (isPartial: boolean) => {
       for (;;) {
         let worker = 0;
         for (let other = 1; other < active.count; other++) {
           if (active.getPending(other) < active.getPending(worker)) worker = other;
         }
         if (active.getPending(worker) >= maximumPending) return;
-        const chunk = takeChunk(isForced);
+        const chunk = takeChunk(isPartial ? getPartSize() : chunkStates(), isPartial);
         if (chunk === undefined) return;
         active.send(worker, chunk);
       }
     };
+    const getPartSize = () =>
+      Math.min(chunkStates(), Math.ceil((getLevelEnd() - dispatched) / parties));
     const expandWhileWaiting = () => {
       dispatch(false);
-      const chunk = mainExpander && takeChunk(true);
+      const chunk = mainExpander && takeChunk(getPartSize(), true);
       if (mainExpander === undefined || chunk === undefined) return false;
       const expandedAt = performance.now();
       active.keep(mainExpander.expand(chunk));
       stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
       return true;
     };
-    const lead = isImaged ? 1 : FINGERPRINT_LEAD;
-    let merged = first;
-    const words = liveWords;
-    const headWords = words === undefined ? 4 : LIVE_HEAD_WORDS;
-    const stepWords = words === undefined ? 3 : LIVE_STEP_WORDS;
-    const getMergedPage = () =>
-      merged < statistics.distinct ? pageIndexes.data[merged - base] : keys.pages.length - 1;
-    const getMergedEnd = () =>
-      merged < statistics.distinct ? starts.data[merged - base] : keys.size;
-    const fingerprintMerged = () => {
-      const mergedPage = getMergedPage();
-      for (let page = recycled; page <= mergedPage; page++) {
-        reader.data = keys.pages[page];
-        addFingerprints(0, page === mergedPage ? getMergedEnd() : keys.ends[page]);
-      }
-      isFingerprintedOnRead = true;
-    };
-    while (merged < statistics.distinct) {
-      if (
-        isFingerprinted &&
-        !isFingerprintedOnRead &&
-        isActualProbabilityShown(statistics.distinct * lead, statistics.generated * lead)
-      ) {
-        fingerprintMerged();
-      }
-      dispatch(merged === dispatched);
-      const chunkEnd = chunks.get(merged);
-      if (chunkEnd === undefined) break;
-      const result = active.receive(merged, expandWhileWaiting);
+    const mergeChunk = (merged: number, onWait: () => boolean) => {
+      const chunkEnd = chunks.get(merged) ?? merged;
+      const result = active.receive(merged, onWait);
       if (result.isFailed) {
         isHandoffRetried = result.isRecordMissing && (livePlan === undefined || isPageKept);
-        break;
+        return merged;
       }
       chunks.delete(merged);
       const records = result.records;
@@ -13546,9 +13549,6 @@ const search = (
             keys.size += length;
             newStates++;
             if (level.depth >= statistics.depth) statistics.depth = level.depth + 1;
-            if (startDepth + levelStarts.length === level.depth + 1) {
-              levelStarts.push(statistics.distinct - 1);
-            }
           }
           byte += length;
         }
@@ -13567,24 +13567,94 @@ const search = (
         }
       }
       freeChunks.push(result);
-      merged = chunkEnd;
-      if (merged - base > starts.size >> 1) {
-        starts.data.copyWithin(0, merged - base, starts.size);
-        pageIndexes.data.copyWithin(0, merged - base, pageIndexes.size);
-        starts.size -= merged - base;
-        pageIndexes.size -= merged - base;
-        base = merged;
+      unread.page = keys.pages.length - 1;
+      unread.data = keys.pages[unread.page];
+      unread.position = keys.size;
+      moveReader(chunkEnd);
+      return chunkEnd;
+    };
+    const mergeAll = () => {
+      let merged = first;
+      readStarts();
+      moveReader(merged);
+      while (merged < statistics.distinct) {
+        dispatch(merged === dispatched);
+        if (!chunks.has(merged)) break;
+        const chunkEnd = mergeChunk(merged, expandWhileWaiting);
+        if (chunkEnd === merged) break;
+        merged = chunkEnd;
       }
-      const mergedPage = getMergedPage();
-      if (recycled < mergedPage && isFingerprinted && !isFingerprintedOnRead) fingerprintMerged();
-      for (; recycled < mergedPage; recycled++) releasePage(recycled);
-    }
-    active.stop();
-    reader.page = recycled;
-    reader.data = keys.pages[recycled];
-    reader.position = getMergedEnd();
-    return merged;
+      active.stop();
+      return merged;
+    };
+    /** Leaves states for the main thread before each chunk, so both threads finish together. */
+    const dispatchAhead = () => {
+      if (chunks.size > 0 && active.getPending(0) === 0) {
+        ownShare = Math.max(ownShare * 0.9, MINIMUM_OWN_SHARE);
+      }
+      while (active.getPending(0) < maximumPending) {
+        const levelEnd = getLevelEnd();
+        const states = chunkStates();
+        const left = levelEnd - dispatched;
+        const part = Math.min(states, Math.floor(left / (1 + ownShare)));
+        if (part < Math.max(MINIMUM_CHUNK_STATES, getStatesIn(MINIMUM_CHUNK_MS))) {
+          if (levelEnd === statistics.distinct) return;
+          dispatched = levelEnd;
+          continue;
+        }
+        dispatched += Math.min(left - part, Math.ceil(states * ownShare));
+        const chunk = takeChunk(part, true);
+        if (chunk === undefined) return;
+        active.send(0, chunk);
+      }
+    };
+    const countWait = () => {
+      waits++;
+      return false;
+    };
+    /** Merges the chunks that start at a state, and returns the state that the main thread expands. */
+    const mergeAhead = (from: number) => {
+      let merged = from;
+      readStarts();
+      if (merged > ownFirst && ownFirst !== -1) {
+        stateMs = (stateMs + (performance.now() - ownStartedAt) / (merged - ownFirst)) / 2;
+      }
+      while (merged < statistics.distinct) {
+        isHandoffRetried = getRecordCount() !== recordCount;
+        if (isHandoffRetried) break;
+        dispatched = Math.max(dispatched, merged);
+        moveReader(merged);
+        dispatchAhead();
+        if (!chunks.has(merged)) {
+          const [next] = chunks.keys();
+          ownFirst = merged;
+          ownStartedAt = performance.now();
+          mergeAt = next ?? merged + Math.max(MINIMUM_CHUNK_STATES, getStatesIn(MINIMUM_CHUNK_MS));
+          return merged;
+        }
+        waits = 0;
+        const chunkEnd = mergeChunk(merged, countWait);
+        if (chunkEnd === merged) break;
+        merged = chunkEnd;
+        if (waits > 0) ownShare = Math.min(ownShare * 1.1, MAXIMUM_OWN_SHARE);
+      }
+      active.stop();
+      mergeAt = -1;
+      return merged;
+    };
+    return { mergeAll, mergeAhead };
   };
+  let ahead: ReturnType<typeof createAhead> | undefined;
+  const finishAhead = (merged: number) => {
+    if (isHandoffRetried) {
+      pool = workers;
+      workerProgram = undefined;
+      earliestHandoff = 2 * merged;
+    }
+    return merged - 1;
+  };
+  const skipMerged = (index: number) =>
+    ahead === undefined ? index : finishAhead(ahead.mergeAhead(index + 1));
   const expandInWorkers = (index: number, active: TypedWorkers) => {
     const waiting = statistics.distinct - index - 1;
     const handoff = isMainExpanding ? SECOND_THREAD_HANDOFF : WORKER_HANDOFF_CHUNK * active.count;
@@ -13616,9 +13686,10 @@ const search = (
     if (!active.isReady()) return index;
     const recPools = program.plains.recPoolList.map((recPool) => recPool.getWorkerData());
     if (recPools.length > 0) active.loadRecords(recPools);
-    const mainExpander = isMainExpanding
-      ? createChunkExpander(workerProgram, check.engine?.replaceSearch)
-      : undefined;
+    const mainExpander =
+      isMainExpanding && live
+        ? createChunkExpander(workerProgram, check.engine?.replaceSearch)
+        : undefined;
     mainExpander?.loadRecords(recPools);
     pool = undefined;
     if (livePlan !== undefined) {
@@ -13626,13 +13697,8 @@ const search = (
       isPageKept = check.liveness?.some((solution) => solution.tableau !== undefined) === true;
     }
     isHandoffRetried = false;
-    const merged = searchInWorkers(index + 1, active, mainExpander);
-    if (isHandoffRetried) {
-      pool = active;
-      workerProgram = undefined;
-      earliestHandoff = 2 * merged;
-    }
-    return merged - 1;
+    ahead = createAhead(index + 1, active, mainExpander);
+    return isMainExpanding && !live ? skipMerged(index) : finishAhead(ahead.mergeAll());
   };
   if (useFastSuccessor) {
     const isDeadlockChecked = check.isDeadlockChecked;
@@ -13713,6 +13779,7 @@ const search = (
         );
         if (pool) index = expandInWorkers(index, pool);
       }
+      if (index + 1 === mergeAt) index = skipMerged(index);
     }
   } else {
     for (let index = 0; index < statistics.distinct; index++) {
@@ -13784,6 +13851,7 @@ const search = (
         );
         if (pool) index = expandInWorkers(index, pool);
       }
+      if (index + 1 === mergeAt) index = skipMerged(index);
     }
   }
   const lasso = check.livenessCheck === "off" ? undefined : live?.findViolation();
