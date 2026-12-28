@@ -1139,6 +1139,76 @@ export const holds = (): boolean => double.toString() === "(value        )      
     expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
   });
 
+  it("writes to the console and runs its tasks as Node does", () => {
+    const source = `${COUNTER}const task = console.createTask("work");
+const doesThrow = (run: () => unknown) => {
+  try {
+    run();
+    return false;
+  } catch (error) {
+    return error instanceof Error && !(error instanceof TypeError);
+  }
+};
+export const holds = (): boolean =>
+  console.error("%s", "shown") === undefined &&
+  Object.keys(task).join() === "run" &&
+  task.run(() => 5) === 5 &&
+  doesThrow(() => console.createTask("")) &&
+  doesThrow(() => Reflect.apply(task.run, task, [1])) &&
+  doesThrow(() => Reflect.apply(task.run, {}, [() => 5]));
+`;
+    expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
+  });
+
+  it.each([
+    [
+      "a sealed object",
+      `const box: { size: number; extra?: number } = Object.seal({ size: 1 });
+const isAdded = Reflect.set(box, "extra", 1);
+const isRemoved = Reflect.deleteProperty(box, "size");
+export const holds = (): boolean =>
+  !isAdded && !isRemoved && Reflect.set(box, "size", 1) && !Object.isExtensible(box);`,
+    ],
+    [
+      "a store of AsyncLocalStorage",
+      `import { AsyncLocalStorage } from "node:async_hooks";
+const storage = new AsyncLocalStorage<number>();
+const read = (extra: number) => (storage.getStore() ?? 0) + extra;
+const fail = () => {
+  throw new Error("failed");
+};
+const runFailure = () => {
+  try {
+    storage.run(3, fail);
+  } catch {
+    return storage.getStore();
+  }
+};
+export const holds = (): boolean =>
+  storage.run(1, () => storage.run(2, read, 5) + read(0)) === 8 &&
+  storage.run(1, function (this: unknown) {
+    return this === null;
+  }) &&
+  runFailure() === undefined &&
+  storage.getStore() === undefined;`,
+    ],
+    [
+      "a property that import.meta doesn't have",
+      `export const holds = (): boolean => Reflect.get(Object, "env") === import.meta.env;`,
+    ],
+    [
+      "whether the host's object has a getter",
+      `export const holds = (): boolean => Object.hasOwn(ArrayBuffer.prototype, "detached");`,
+    ],
+  ])("reads %s as Node does", (_title, source) => {
+    expect(compileProgram(`${COUNTER}${source}\n`)).toContain("\nholds ==\n  TRUE\n");
+  });
+
+  it("refuses a value of import.meta that depends on the module's place", () => {
+    const source = `${COUNTER}export const holds = (): boolean => import.meta.url !== "";\n`;
+    expect(() => compileProgram(source)).toThrow("tla-ts can't prove import.meta");
+  });
+
   it("keeps two objects that a step swaps", async () => {
     const result = await checkModule(
       compileProgram(`let left = { value: 0 };

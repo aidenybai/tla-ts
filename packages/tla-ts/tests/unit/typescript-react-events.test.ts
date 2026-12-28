@@ -73,6 +73,30 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("names the handlers of an element in a file that needs none of React's types", () => {
+    const outcome = checkComponents(
+      "search.tsx",
+      [
+        { kind: "mount", name: "Search" },
+        { kind: "fire", event: 'change input 2 "a"', holds: "neverSendsB" },
+      ],
+      [
+        [
+          'let sent = "";',
+          'let sent = "";\nconst Box = (props: any) => <p>{props.text}</p>;\nconst kit = { Box };',
+        ],
+        ["<form", "<form onKeyDown={(event) => event.preventDefault()}"],
+        ["sent = query;", "sent = query;\nJSON.stringify({ onLoad: query });"],
+        ["<p>{query}</p>", "<Box text={query} onOpen={() => 1} /><kit.Box onClose={() => 1} />"],
+      ],
+    );
+    expect(outcome.node).toEqual(['change input 2 "a": neverSendsB is true']);
+    expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([
+      "tla-ts calls no onKeyDown handler that Search renders: it fires only clicks, submits and changes",
+    ]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
   it("shows no user event for a step of an exported function", () => {
     const outcome = checkComponents("ping.tsx", [
       { kind: "mount", name: "Page" },

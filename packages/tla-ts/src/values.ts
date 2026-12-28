@@ -1961,6 +1961,12 @@ const stopSortOfLazySet = (value: Value) => {
   }
 };
 
+const stopSortOfLazySets = (left: Value, right: Value) => {
+  if (literalSort !== "building") return;
+  stopSortOfLazySet(left);
+  stopSortOfLazySet(right);
+};
+
 const compareLazySetWithItself = (value: ObjectValue, isEquality: boolean): boolean => {
   if (literalSort === "building") stopSortOfLazySet(value);
   switch (value.kind) {
@@ -2032,6 +2038,21 @@ const getComparableSize = (set: Value): number | undefined => {
   return size === undefined || size > getMaximumSetSize() ? undefined : size;
 };
 
+const compareConvertedSets = (left: ObjectValue, right: ObjectValue, isEquality: boolean) => {
+  const leftSize = getComparableSize(left);
+  const rightSize = leftSize === undefined ? undefined : getComparableSize(right);
+  if (leftSize !== undefined && rightSize !== undefined && leftSize !== rightSize) {
+    cacheSet(left);
+    return leftSize - rightSize;
+  }
+  const leftCharged = left.kind === "Set" ? undefined : getChargedSet(left);
+  const rightCharged = right.kind === "Set" ? undefined : getChargedSet(right);
+  const leftSet = leftCharged ? toFramedSet(leftCharged, true, toCachedSet) : toCachedSet(left);
+  const rightSet = toArgumentSet(right, rightCharged);
+  if (!isEquality) return compareSets(leftSet, rightSet);
+  return areSetsEqual(leftSet, rightSet) ? 0 : 1;
+};
+
 export const compareValues = (left: Value, right: Value): number => {
   if (left === right) {
     compareWithItself(left, false);
@@ -2065,10 +2086,7 @@ export const compareValues = (left: Value, right: Value): number => {
     if (leftKind === "SequenceSet" && rightKind === "SequenceSet") {
       return compareReceiver(left.base, right.base);
     }
-    if (literalSort === "building") {
-      stopSortOfLazySet(left);
-      stopSortOfLazySet(right);
-    }
+    stopSortOfLazySets(left, right);
     if (isPowerSet(left) && isPowerSet(right)) {
       const difference = comparePowerSets(left, right);
       if (difference !== undefined) return difference;
@@ -2090,18 +2108,7 @@ export const compareValues = (left: Value, right: Value): number => {
       const difference = left.elements.length - getCardinality(right);
       if (difference !== 0) return difference;
     }
-    if (isLeftSet) {
-      const leftSize = getComparableSize(left);
-      const rightSize = leftSize === undefined ? undefined : getComparableSize(right);
-      if (leftSize !== undefined && rightSize !== undefined && leftSize !== rightSize) {
-        cacheSet(left);
-        return leftSize - rightSize;
-      }
-      const leftCharged = leftKind === "Set" ? undefined : getChargedSet(left);
-      const rightCharged = rightKind === "Set" ? undefined : getChargedSet(right);
-      const leftSet = leftCharged ? toFramedSet(leftCharged, true, toCachedSet) : toCachedSet(left);
-      return compareSets(leftSet, toArgumentSet(right, rightCharged));
-    }
+    if (isLeftSet) return compareConvertedSets(left, right, false);
     if (leftKind === "Function" && isTupleAgainstConvertedLambda(left, right)) {
       return compareFunctionLikeTlc(left, right, false);
     }
@@ -2372,14 +2379,15 @@ const isObservedLambda = (value: Value) =>
   value.enumerated === undefined;
 
 // TLC's TupleValue converts the other side with toTuple, which applies a lazy function again on every comparison and collects a domain other than an interval under -maxSetSize.
+const isLambdaPastBound = (value: LazyFunctionValue) =>
+  value.enumerated === undefined &&
+  !(typeof value.domain === "object" && value.domain.kind === "Interval") &&
+  isStreamedPastBound(value.domain);
+
 const isTupleAgainstConvertedLambda = (left: FunctionValue, right: Value) =>
   left.functionClass === "tuple" &&
   (isObservedLambda(right) ||
-    (typeof right === "object" &&
-      right.kind === "LazyFunction" &&
-      right.enumerated === undefined &&
-      !(typeof right.domain === "object" && right.domain.kind === "Interval") &&
-      isStreamedPastBound(right.domain)));
+    (typeof right === "object" && right.kind === "LazyFunction" && isLambdaPastBound(right)));
 
 const isCachedSet = (value: ObjectValue) => isLazySet(value) && value.isCached === true;
 
@@ -2747,6 +2755,16 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   }
   if (left.kind === "Function" && isTupleAgainstConvertedLambda(left, right)) {
     return compareFunctionLikeTlc(left, right, true) === 0;
+  }
+  if (isFunctionValue(left) && isFunctionValue(right)) {
+    return compareFunctions(toFiniteFunction(left), toFiniteFunction(right), true) === 0;
+  }
+  if (left.kind === "SequenceSet" && right.kind === "SequenceSet") {
+    return compareReceiver(left.base, right.base) === 0;
+  }
+  if (isSetValue(left) && isSetValue(right)) {
+    stopSortOfLazySets(left, right);
+    return compareConvertedSets(left, right, true) === 0;
   }
   return compareValues(left, right) === 0;
 };
@@ -3313,6 +3331,58 @@ const compareSetLikeTlc = (left: ObjectValue, right: Value, isEquality: boolean)
   return (
     sets.elements.length - sets.otherElements.length ||
     compareElementsLikeTlc(sets.elements, sets.otherElements, isEquality)
+  );
+};
+
+const hasComponentSetWithin = (set: Value): boolean => {
+  if (typeof set !== "object") return false;
+  switch (set.kind) {
+    case "Set":
+      return hasCompoundKeys(set.elements) && set.elements.some(holdsComponentSet);
+    case "MixedSet":
+      return set.elements.some(holdsComponentSet);
+    case "Subset":
+    case "KSubset":
+    case "FilteredSet":
+      return hasComponentSetWithin(set.base);
+    case "FunctionSet":
+      return hasComponentSetWithin(set.domain) || hasComponentSetWithin(set.range);
+    case "RecordSet":
+      return set.sets.some(hasComponentSetWithin);
+    case "ProductSet":
+      return set.factors.some(hasComponentSetWithin);
+    case "SetOperation":
+      return hasComponentSetWithin(set.left) || hasComponentSetWithin(set.right);
+    case "Union":
+      return !isEnumeratedSet(set.base) || set.base.elements.some(hasComponentSetWithin);
+    default:
+      return false;
+  }
+};
+
+// TLC's SetOfFcnsValue, SetOfRcdsValue, SetOfTuplesValue and SubsetValue test equality by component, which can fail on two sets that compareTo tells apart by size.
+const holdsComponentSet = (value: Value): boolean => {
+  if (typeof value !== "object") return false;
+  if (value.kind === "Function") return hasComponentSetInFunction(value);
+  if (value.kind === "LazyFunction") {
+    return isLambdaPastBound(value) || hasComponentSetInFunction(toFiniteFunction(value));
+  }
+  return isCartesianProduct(value) || isPowerSet(value) || hasComponentSetWithin(value);
+};
+
+const hasComponentSetInFunction = (value: FunctionValue): boolean => {
+  if ((value.flags & (VALUE_TEXT_UNITS | VALUE_SCALAR_RANGE)) === 0) {
+    const range = value.range;
+    for (let index = 0; index < range.length; index++) {
+      if (holdsComponentSet(range[index])) return true;
+    }
+  }
+  const functionClass = value.functionClass;
+  return (
+    functionClass !== "tuple" &&
+    functionClass !== "record" &&
+    hasCompoundKeys(value.domain) &&
+    value.domain.some(holdsComponentSet)
   );
 };
 
@@ -4291,12 +4361,18 @@ const combineFunctionsLikeTlc = (left: FunctionValue, right: FunctionValue) => {
   return createWrittenFunction(pairs);
 };
 
+const attemptCombine = (left: FunctionValue, right: FunctionValue) => {
+  const shorter = left.domain.length < right.domain.length ? left : right;
+  if (shorter.domain.some(holdsComponentSet)) stopFirstAttempt();
+  return combineSortedFunctions(left, right);
+};
+
 export const combineFunctions = (left: FunctionValue, right: FunctionValue): FunctionValue => {
   if (left.domain.length + right.domain.length > getMaximumSetSize()) {
     return combineFunctionsLikeTlc(left, right);
   }
   return hasCompoundKeys(left.domain) && hasCompoundKeys(right.domain)
-    ? computeLikeTlcOnFailure(combineSortedFunctions, combineFunctionsLikeTlc, left, right)
+    ? computeLikeTlcOnFailure(attemptCombine, combineFunctionsLikeTlc, left, right)
     : combineSortedFunctions(left, right);
 };
 
@@ -8861,6 +8937,9 @@ const LINEAR_SEARCH_LIMIT = 32;
 const findDomainIndex = (functionValue: FunctionValue, argument: Value) =>
   findSortedIndex(functionValue.domain, argument);
 
+const findPlainKeyIndex = (functionValue: FunctionValue, argument: Value) =>
+  holdsComponentSet(argument) ? undefined : findDomainIndex(functionValue, argument);
+
 const isBinarySearched = (functionValue: FunctionValue) =>
   !isVersion174 &&
   functionValue.domain.length >= LINEAR_SEARCH_LIMIT &&
@@ -8912,11 +8991,14 @@ export const findKeyIndexLikeTlc = (
     return findKeyLikeTlc(functionValue, argument);
   }
   const identical = findIdenticalKey(domain, argument);
-  if (identical !== -1) {
+  if (identical !== -1 && !holdsComponentSet(argument)) {
     if (typeof argument === "object") compareWithItself(argument, true);
     return identical;
   }
-  return computeOnFailure(findDomainIndex, findKeyLikeTlc, functionValue, argument);
+  return (
+    computeOnFailure(findPlainKeyIndex, findKeyLikeTlc, functionValue, argument) ??
+    computeLikeTlcOnFailure(attemptSelect, findKeyLikeTlc, functionValue, argument)
+  );
 };
 
 const attemptSelect = (functionValue: FunctionValue, argument: Value) => {
@@ -8978,7 +9060,7 @@ export const findDomainPosition = (functionValue: FunctionValue, key: Value) => 
   }
   return typeof key === "object" && key.kind === "Function" && !(domain instanceof IntervalElements)
     ? computeOnFailure<FunctionValue, Value, number | undefined>(
-        findDomainIndex,
+        findPlainKeyIndex,
         () => undefined,
         functionValue,
         key,
