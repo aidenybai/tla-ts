@@ -84,6 +84,7 @@ const createRequireLiteral = (path: string, specifier: string) => {
 /** Runs a program's module and every module that it imports, and gives the entry's exports. */
 export const runModules = (
   entry: ts.SourceFile,
+  sourceFiles: readonly ts.SourceFile[],
   system: ProgramSystem,
   heap: Heap,
   realm: Realm,
@@ -121,7 +122,7 @@ export const runModules = (
     if (known !== undefined) return known;
     const text = readFile(path, literal);
     return !path.endsWith(".json") && getModuleFormat(path, text, system) === "module"
-      ? load(path, parseFile(path, text))
+      ? load(path, sourceFiles.find((file) => file.fileName === path) ?? parseFile(path, text))
       : addCommonJs(path);
   };
 
