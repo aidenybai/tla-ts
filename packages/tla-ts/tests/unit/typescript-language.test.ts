@@ -379,19 +379,23 @@ export const add = TLA.contract(
     "names only the contract that no call meets beside one met in a late state, with -workers %s",
     async (workers) => {
       const folder = writeFiles({
-        "main.ts": `let total = 0;
-const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
-export const add = (value: 1 | 2 | 3 | 4) => {
-  total = (total + value) % 600;
-  return total;
-};
-export const read = (page: 1) => total * page;
-TLA.contract(add, ({ exit }) => {
-  TLA.assume(total === 580);
-  return exit.ok && exit.value === 580;
+        "main.ts": `const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
+class Box {
+  total = 0;
+  add(value: 1 | 2 | 3 | 4) {
+    this.total = (this.total + value) % 300;
+    return this.total;
+  }
+}
+TLA.contract(Box.prototype.add, ({ args, exit }) => {
+  TLA.assume(exit.ok && exit.value === 290 && args[0] === 4);
+  return exit.ok && exit.value === 290;
 });
+const box = new Box();
+export const add = (value: 1 | 2 | 3 | 4) => box.add(value);
+export const read = (page: 1) => box.total * page;
 TLA.contract(read, ({ exit }) => {
-  TLA.assume(total > 600);
+  TLA.assume(box.total > 300);
   return exit.ok && exit.value === 99;
 });
 export const isFine = () => parts.length === 1;
