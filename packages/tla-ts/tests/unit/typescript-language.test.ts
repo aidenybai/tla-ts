@@ -1141,6 +1141,57 @@ ${property}
   });
 });
 
+describe("TLA.fair", () => {
+  const OPENED = "export const open = (door: 1 | 2) => {\n  opened = door;\n};";
+  const OPENED_BY_CONTRACT =
+    "export const open = TLA.contract((door: 1 | 2) => {\n  opened = door;\n}, ({ exit }) => exit.ok);";
+
+  it.each([
+    ["an action", OPENED, "TLA.fair(open);", 0],
+    ["an action without fairness", OPENED, "", 13],
+    ["an action with its contract", OPENED_BY_CONTRACT, "TLA.fair(open);", 0],
+    ["an action with its contract and no fairness", OPENED_BY_CONTRACT, "", 13],
+  ])(
+    "makes %s happen, in its file and through a re-export",
+    async (_title, action, fairness, status) => {
+      const folder = writeFiles({
+        "door.ts": `let opened: 0 | 1 | 2 = 0;
+${action}
+${fairness}
+TLA.eventually(() => opened > 0);
+`,
+        "main.ts": 'export * from "./door.ts";\n',
+      });
+      const results = await Promise.all(
+        ["door.ts", "main.ts"].map((file) => run(folder, ["-workers", "1", file])),
+      );
+      expect(results.map((result) => result.status)).toEqual([status, status]);
+    },
+  );
+
+  it.each([
+    ["TLA.strongFair", 0],
+    ["TLA.fair", 13],
+  ])("reads %s through a re-export", async (operator, status) => {
+    const folder = writeFiles({
+      "door.ts": `let opened: 0 | 1 | 2 = 0;
+export const flip = () => {
+  if (opened < 2) opened = opened === 0 ? 1 : 0;
+};
+export const finish = () => {
+  if (opened === 1) opened = 2;
+};
+TLA.fair(flip);
+${operator}(finish);
+TLA.eventually(() => opened === 2);
+`,
+      "main.ts": 'export * from "./door.ts";\n',
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.status).toBe(status);
+  });
+});
+
 describe("the TLA module that a program runs with", () => {
   it("returns each function as it is and checks nothing", async () => {
     const double = (value: number) => value * 2;
