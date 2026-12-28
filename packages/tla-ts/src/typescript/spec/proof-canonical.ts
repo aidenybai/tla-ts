@@ -64,7 +64,7 @@ export const CANONICAL_LEMMAS = String.raw`LEMMA JsIntsPlain == \A v \in JsInts 
   BY JsIntsMember
 LEMMA JsBoolsPlain == \A v \in JsBools : v.type # "object"
   BY JsBoolsMember
-LEMMA JsPlainKept == \A v, number, r : v.type # "object" /\ r.clocks = FALSE => MaybeRef(v, r) = <<>> /\ RenameMaybe(v, number, r) = v
+LEMMA JsPlainKept == \A v, number, r : v.type # "object" /\ r.tag = "" => MaybeRef(v, r) = <<>> /\ RenameMaybe(v, number, r) = v
   BY DEF MaybeRef, ObjectRef, RenameMaybe, RenameValue
 LEMMA JsFolded == \A K : \A q \in Seq(Seq(K)) : JsDomain_FoldLeftSeq(q) /\ FoldLeftSeq(q) \in Seq(K)
   <1> TAKE K
@@ -121,8 +121,8 @@ LEMMA JsFoldedEmpty == \A q \in Seq(Seq({})) : FoldLeftSeq(q) = <<>>
   <1> SUFFICES ASSUME NEW q \in Seq(Seq({})) PROVE FoldLeftSeq(q) = <<>> OBVIOUS
   <1>1. FoldLeftSeq(q) \in Seq({}) BY JsFolded
   <1> QED BY <1>1, JsEmptySeq
-LEMMA JsPlainRefs == \A S : \A e \in Seq(S) : \A r : (\A v \in S : v.type # "object") /\ r.clocks = FALSE => ValueRefs(e, r) = <<>>
-  <1> SUFFICES ASSUME NEW S, NEW e \in Seq(S), NEW r, \A v \in S : v.type # "object", r.clocks = FALSE PROVE ValueRefs(e, r) = <<>> OBVIOUS
+LEMMA JsPlainRefs == \A S : \A e \in Seq(S) : \A r : (\A v \in S : v.type # "object") /\ r.tag = "" => ValueRefs(e, r) = <<>>
+  <1> SUFFICES ASSUME NEW S, NEW e \in Seq(S), NEW r, \A v \in S : v.type # "object", r.tag = "" PROVE ValueRefs(e, r) = <<>> OBVIOUS
   <1> DEFINE f == [i \in DOMAIN e |-> MaybeRef(e[i], r)]
   <1>1. DOMAIN e = 1..Len(e) /\ Len(e) \in Nat OBVIOUS
   <1>2. \A i \in 1..Len(e) : f[i] = <<>>
@@ -132,8 +132,8 @@ LEMMA JsPlainRefs == \A S : \A e \in Seq(S) : \A r : (\A v \in S : v.type # "obj
   <1>4. f \in Seq(Seq({})) BY <1>1, <1>2
   <1> HIDE DEF f
   <1> QED BY <1>3, <1>4, JsFoldedEmpty
-LEMMA JsPlainRenamed == \A S : \A e \in Seq(S) : \A number, r : (\A v \in S : v.type # "object") /\ r.clocks = FALSE => RenameValues(e, number, r) = e
-  <1> SUFFICES ASSUME NEW S, NEW e \in Seq(S), NEW number, NEW r, \A v \in S : v.type # "object", r.clocks = FALSE PROVE RenameValues(e, number, r) = e OBVIOUS
+LEMMA JsPlainRenamed == \A S : \A e \in Seq(S) : \A number, r : (\A v \in S : v.type # "object") /\ r.tag = "" => RenameValues(e, number, r) = e
+  <1> SUFFICES ASSUME NEW S, NEW e \in Seq(S), NEW number, NEW r, \A v \in S : v.type # "object", r.tag = "" PROVE RenameValues(e, number, r) = e OBVIOUS
   <1>1. \A i \in DOMAIN e : RenameMaybe(e[i], number, r) = e[i] BY JsPlainKept
   <1>2. e = [i \in DOMAIN e |-> e[i]] OBVIOUS
   <1> QED BY <1>1, <1>2 DEF RenameValues
@@ -155,7 +155,7 @@ LEMMA JsHeldAll == \A S : \A e \in Seq(S) : Empty \notin S => SelectSeq(e, LAMBD
   <1>4. Len(e) \in Nat /\ SubSeq(e, 1, Len(e)) = e OBVIOUS
   <1> QED BY <1>3, <1>4 DEF P
 JsBareObject(o, r, number) ==
-  /\ o.privs = <<>> /\ MaybeRef(o.proto, r) = <<>> /\ RenameMaybe(o.proto, number, r) = o.proto /\ r.clocks = FALSE
+  /\ o.privs = <<>> /\ MaybeRef(o.proto, r) = <<>> /\ RenameMaybe(o.proto, number, r) = o.proto /\ r.tag = ""
   /\ {"proto", "props", "privs", "slots"} \subseteq DOMAIN o /\ o = [jsField \in DOMAIN o |-> o[jsField]]
 LEMMA JsNoneFolded == FoldLeftSeq(<<>>) = <<>> /\ <<>> \o <<>> = <<>>
   <1>1. <<>> \in Seq(Seq({})) OBVIOUS
@@ -320,10 +320,10 @@ LEMMA JsBucketEntry == \A e, b, x : JsLength(e) /\ b \in JsBuckets(e) /\ x \in D
   <1>5. UnitsValue(x.value) = j BY <1>2, <1>3, JsIndexKeys DEF JsKey
   <1>6. JsBucket(e, b)[x] = DataDesc(e[UnitsValue(x.value) + 1], TRUE, TRUE, TRUE) BY Zenon DEF JsBucket
   <1> QED BY <1>2, <1>4, <1>5, <1>6
-LEMMA JsDataKept == \A v, number, r : v.type # "object" /\ r.clocks = FALSE =>
+LEMMA JsDataKept == \A v, number, r : v.type # "object" /\ r.tag = "" =>
     /\ DescriptorRefs(DataDesc(v, TRUE, TRUE, TRUE), r) = <<>>
     /\ RenameDescriptor(DataDesc(v, TRUE, TRUE, TRUE), number, r) = DataDesc(v, TRUE, TRUE, TRUE)
-  <1> SUFFICES ASSUME NEW v, NEW number, NEW r, v.type # "object", r.clocks = FALSE
+  <1> SUFFICES ASSUME NEW v, NEW number, NEW r, v.type # "object", r.tag = ""
       PROVE /\ DescriptorRefs(DataDesc(v, TRUE, TRUE, TRUE), r) = <<>>
             /\ RenameDescriptor(DataDesc(v, TRUE, TRUE, TRUE), number, r) = DataDesc(v, TRUE, TRUE, TRUE)
     OBVIOUS

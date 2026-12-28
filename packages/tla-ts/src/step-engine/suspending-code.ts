@@ -47,6 +47,7 @@ type Result = NativeValue | typeof ABRUPT;
 
 const ARG_REPS = new Map<FrameArg, Rep>([
   ["plain", "raw"],
+  ["key", "raw"],
   ["value", "n"],
   ["context", "n"],
   ["iterator", "raw"],
