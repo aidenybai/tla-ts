@@ -5433,8 +5433,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? [{ definition, parameter: definition.node.parameters[0] }]
       : [],
   );
-  const getImportNames = () =>
-    sourceFile.statements.flatMap((statement) => {
+  const getImportNames = (file: ts.SourceFile) =>
+    file.statements.flatMap((statement) => {
       const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
       const named = clause?.namedBindings;
       return [
@@ -5458,18 +5458,40 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           ...helpers
             .filter((declared) => isValueVariable(declared.declaration))
             .map((declared) => declared.name),
-          ...getImportNames(),
+          ...getImportNames(sourceFile),
         ],
   );
+  const getPreviousNames = (
+    previous: { definition: Exported; parameter: ts.ParameterDeclaration },
+    held: ReadonlySet<string>,
+  ) => {
+    const type = getType(previous.parameter);
+    const read =
+      type.flags & ts.TypeFlags.Any
+        ? [...(getReadProps(previous.definition, previous.parameter) ?? held)]
+        : type.getProperties().map((property) => property.name);
+    return read.filter((name) => held.has(name));
+  };
+  const isOwnStep = (definition: Exported) => definition.node.getSourceFile() === sourceFile;
   const prevConstBindings = new Set(
     previousStates
-      .flatMap((previous) => {
-        const type = getType(previous.parameter);
-        return type.flags & ts.TypeFlags.Any
-          ? [...(getReadProps(previous.definition, previous.parameter) ?? unchangedNames)]
-          : type.getProperties().map((property) => property.name);
-      })
-      .filter((name) => unchangedNames.has(name)),
+      .filter((previous) => isOwnStep(previous.definition))
+      .flatMap((previous) => getPreviousNames(previous, unchangedNames)),
+  );
+  const importedStepNames = new Map(
+    previousStates
+      .filter((previous) => !isOwnStep(previous.definition))
+      .map((previous) => {
+        const file = previous.definition.node.getSourceFile();
+        const held = new Set([
+          ...file.statements
+            .flatMap(getDeclared)
+            .filter((declared) => isValueVariable(declared.declaration))
+            .map((declared) => declared.name),
+          ...getImportNames(file),
+        ]);
+        return [previous.definition.name, getPreviousNames(previous, held)] as const;
+      }),
   );
   const monitored = sourceFile.statements.flatMap((statement) => {
     const call =
@@ -5938,6 +5960,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     symmetric,
     refinements,
     prevConstBindings: [...prevConstBindings],
+    importedStepNames,
     shownInstances,
     unsettled,
     awaited: new Set(
