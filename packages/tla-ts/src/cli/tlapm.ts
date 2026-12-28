@@ -269,6 +269,12 @@ const compilePrograms = async (files: readonly string[]) => {
       fileName: path,
     });
     isCompiled ||= proof.isCompiled;
+    for (const text of proof.assumptions ?? []) console.log(`assumed: ${text}`);
+    for (const text of proof.checks ?? []) console.log(`checked: ${text}`);
+    for (const text of proof.undescribed ?? []) console.log(`must not happen: ${text}`);
+    for (const name of proof.unproved ?? []) {
+      console.log(`not proved: ${name}, a property of behaviors, which tla checks`);
+    }
     programs.set(path, { file: `${proof.name}.tla`, path, source: proof.source });
     for (const [name, source] of proof.modules)
       programs.set(name, { file: `${name}.tla`, path: undefined, source });
