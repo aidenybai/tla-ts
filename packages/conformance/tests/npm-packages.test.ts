@@ -323,6 +323,9 @@ describe.concurrent("npm packages", () => {
   );
 
   it.each([
+    ["decimal-laws.ts", "25 obligations"],
+    ["decimal-laws-pairs.ts", "17 obligations"],
+    ["decimal-laws-text.ts", "13 obligations"],
     ["lodash-laws.ts", "3 obligations"],
     ["semver-laws.ts", "1 obligation"],
     ["zod-laws.ts", "2 obligations"],
@@ -337,6 +340,7 @@ describe.concurrent("npm packages", () => {
   });
 
   it.each([
+    ["decimal-laws-rounded.ts", "forallAt4", "1/1 obligation"],
     ["lodash-laws-reversed.ts", "forallAt13", "1/3 obligations"],
     ["semver-laws-prerelease.ts", "forallAt7", "1/1 obligation"],
     ["zod-laws-exclusive.ts", "forallAt11", "1/2 obligations"],
