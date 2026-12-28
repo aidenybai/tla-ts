@@ -880,7 +880,8 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
 
     it.each([
-      ["AbortSignal.name", "AbortSignal"],
+      ["AbortSignal.length", "AbortSignal"],
+      ["AbortSignal.prototype.aborted", "AbortSignal"],
       ["AbortSignal.abort = null", "AbortSignal"],
     ])("stops at %s", async (use, name) => {
       expect((await checkModules({ "main.js": `${use};` })).message).toContain(
@@ -915,9 +916,93 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
 
     it("stops at the prototype of a host object", async () => {
       expect(
-        (await checkModules({ "main.js": "new AbortController().signal instanceof AbortSignal;" }))
+        (await checkModules({ "main.js": "new AbortController().signal instanceof EventTarget;" }))
           .message,
       ).toContain("tla-ts can't run the host's AbortSignal,");
+    });
+  });
+
+  describe("tells an AbortSignal by its class, as node-fetch 2 and 3 do", () => {
+    const getSignals = (expected: string) => ({
+      "main.js": getMain(
+        `const isSignal2 = (signal) => {
+          const proto = signal && typeof signal === "object" && Object.getPrototypeOf(signal);
+          return !!(proto && proto.constructor.name === "AbortSignal");
+        };
+        const isSignal3 = (object) => typeof object === "object" &&
+          (object[Symbol.toStringTag] === "AbortSignal" || object[Symbol.toStringTag] === "EventTarget");
+        const { signal } = new AbortController();
+        const log = [];
+        for (const value of [signal, AbortSignal.abort(), AbortSignal.any([signal]), {}, "AbortSignal"])
+          log.push([isSignal2(value), isSignal3(value), value instanceof AbortSignal].join("|"));
+        log.push(Object.getPrototypeOf(signal) === AbortSignal.prototype, AbortSignal.prototype.constructor === AbortSignal);
+        log.push(Object.prototype.toString.call(signal), signal.aborted);`,
+        expected,
+      ),
+    });
+
+    it("agrees with Node", async () => {
+      expect(
+        (
+          await checkModules(
+            getSignals(
+              "true|true|true,true|true|true,true|true|true,false|false|false,false|false|false,true,true,[object AbortSignal],false",
+            ),
+          )
+        ).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (
+          await checkModules(
+            getSignals(
+              "true|true|true,true|true|true,true|true|false,false|false|false,false|false|false,true,true,[object AbortSignal],false",
+            ),
+          )
+        ).message,
+      ).toContain(THREW);
+    });
+
+    const getLookalikes = (expected: string) => ({
+      "main.js": getMain(
+        `const Host = globalThis.AbortSignal;
+        const { signal } = new AbortController();
+        const getNames = (value) => [value instanceof Host, Object.getPrototypeOf(value).constructor.name, String(value[Symbol.toStringTag])].join("|");
+        class Child extends Host { static abort() { return "mine"; } aborted() { return "own"; } }
+        const Unnamed = (() => class extends Host {})();
+        const log = [getNames({ aborted: false, addEventListener() {} })];
+        { class AbortSignal { get [Symbol.toStringTag]() { return "Mine"; } } log.push(getNames(new AbortSignal())); }
+        log.push(Child.name, Child.abort(), Child.any === Host.any, Child.prototype.constructor === Child, Child.prototype.aborted());
+        log.push(Object.getPrototypeOf(Child) === Host, Object.getPrototypeOf(Child.prototype) === Host.prototype, Unnamed.name === "");
+        log.push(Object.create(Child.prototype) instanceof Host, signal instanceof Object.assign(() => {}, { prototype: Host.prototype }));
+        globalThis.AbortSignal = Child;
+        log.push(getNames(signal), Object.getPrototypeOf(signal).constructor === Host);`,
+        expected,
+      ),
+    });
+
+    const LOOKALIKES =
+      "false|Object|undefined,false|AbortSignal|Mine,Child,mine,true,true,own,true,true,true,true,true,true|AbortSignal|AbortSignal";
+
+    it("agrees with Node on objects and classes that look like a signal", async () => {
+      expect((await checkModules(getLookalikes(`${LOOKALIKES},true`))).message).toBeUndefined();
+    });
+
+    it("rejects another result for them", async () => {
+      expect((await checkModules(getLookalikes(`${LOOKALIKES},false`))).message).toContain(THREW);
+    });
+
+    it.each([
+      "Object.getPrototypeOf(new AbortController().signal)",
+      "new AbortController().signal.constructor === AbortSignal",
+      "new (class extends AbortSignal {})()",
+      "Object.create(new AbortController().signal)[Symbol.toStringTag] === AbortSignal.prototype",
+    ])("stops at %s", async (use) => {
+      expect((await checkModules({ "main.js": `${use};` })).message).toContain(
+        "tla-ts can't run the host's AbortSignal,",
+      );
     });
   });
 
@@ -3298,6 +3383,8 @@ attempt(() => structuredClone(Math.max));
 attempt(() => structuredClone((() => 1).bind(null)));
 attempt(() => structuredClone(Symbol("q")));
 attempt(() => structuredClone(new Map([["key", Symbol()]])));
+attempt(() => structuredClone(new Headers({ a: "b" })));
+attempt(() => structuredClone([{ headers: new (class extends Headers {})() }]));
 attempt(() => structuredClone({ get a() { throw new RangeError("mine"); } }));
 attempt(() => [structuredClone(1, null), structuredClone("s"), Object.is(structuredClone(-0), -0), structuredClone(5n) === 5n]);
 const expected = ${JSON.stringify(expected)};
@@ -3328,6 +3415,8 @@ if (JSON.stringify(log) !== JSON.stringify(expected)) throw new Error(JSON.strin
     "DataCloneError:function () { [native code] } could not be cloned.:25",
     "DataCloneError:Symbol(q) could not be cloned.:25",
     "DataCloneError:Symbol() could not be cloned.:25",
+    "DataCloneError:Cannot clone object of unsupported type.:25",
+    "DataCloneError:Cannot clone object of unsupported type.:25",
     "RangeError:mine:undefined",
     '[1,"s",true,true]',
   ];
@@ -4644,14 +4733,115 @@ log.push("request" in module5, "isMainThread" in module13, new Set(log).size);`,
     expect([result.node, result.message]).toEqual([0, undefined]);
   });
 
+  const getListFiles = (missing: string) => {
+    const modules = MODULES.filter((name) => name !== "worker_threads");
+    const getAnswer = (name: string) => {
+      const host: object = Object(process.getBuiltinModule(`node:${name}`));
+      const entries = Object.entries(Object.getOwnPropertyDescriptors(host));
+      return [
+        entries.length,
+        ...entries.map((entry) =>
+          [
+            entry[0],
+            typeof entry[1].get,
+            typeof entry[1].set,
+            entry[1].writable,
+            entry[1].enumerable,
+            entry[1].configurable,
+            "value" in entry[1],
+          ].join(),
+        ),
+        missing,
+      ].join();
+    };
+    return {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `${modules.map((name, index) => `import module${index} from "node:${name}";`).join("\n")}
+const log = [];
+for (const module of [${modules.map((_name, index) => `module${index}`).join(", ")}]) {
+  const names = Object.getOwnPropertyNames(module);
+  log.push(names.length);
+  for (const name of names) {
+    const found = Object.getOwnPropertyDescriptor(module, name);
+    log.push([name, typeof found.get, typeof found.set, found.writable, found.enumerable, found.configurable, "value" in found && found.value === module[name]].join());
+  }
+  log.push(String(module.hasOwnProperty("missing") || Object.getOwnPropertyDescriptor(module, "missing") !== undefined));
+}`,
+        modules.map(getAnswer).join(),
+      ),
+    };
+  };
+
+  it("lists the names and descriptors that Node lists", async () => {
+    const result = await checkEntry(getListFiles("false"), "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("rejects a descriptor of a name that no module has", async () => {
+    const result = await checkEntry(getListFiles("true"), "main.js");
+    expect(result.node).toBe(1);
+    expect(result.message).toContain(THREW);
+  });
+
+  it.each([
+    [
+      "esbuild",
+      `const copy = (to, from) => {
+  for (const key of Object.getOwnPropertyNames(from))
+    if (!Object.prototype.hasOwnProperty.call(to, key))
+      Object.defineProperty(to, key, { get: () => from[key], enumerable: Object.getOwnPropertyDescriptor(from, key).enumerable });
+  return to;
+};
+const load = (module) =>
+  copy(Object.defineProperty(Object.create(Object.getPrototypeOf(module)), "default", { value: module, enumerable: true }), module);`,
+    ],
+    [
+      "TypeScript",
+      `const load = (module) => {
+  const result = {};
+  for (const key of Object.getOwnPropertyNames(module)) {
+    const found = Object.getOwnPropertyDescriptor(module, key);
+    const isCopied = !found || ("get" in found ? !module.__esModule : found.writable || found.configurable);
+    Object.defineProperty(result, key, isCopied ? { enumerable: true, get: () => module[key] } : found);
+  }
+  return Object.defineProperty(result, "default", { enumerable: true, value: module });
+};`,
+    ],
+  ])("copies fs with the code that %s writes for import *", async (_name, helper) => {
+    const files = {
+      "lib.cjs": `${helper}\nexports.fs = load(require("fs"));\n`,
+      "main.js": getMain(
+        `import fs from "node:fs";
+import { fs as copied } from "./lib.cjs";
+const log = [copied.default === fs, copied.readFile === fs.readFile, Object.keys(copied).length === Object.keys(fs).length + 1];`,
+        "true,true,true",
+      ),
+      "package.json": '{ "type": "module" }',
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("stops at a call of an accessor's getter", async () => {
+    const result = await checkModules({
+      "main.js":
+        'import http from "node:http";\nObject.getOwnPropertyDescriptor(http, "globalAgent").get();',
+    });
+    expect(result.message).toContain("tla-ts can't run Node's http.globalAgent");
+  });
+
   it.each([
     ["a read of a name that depends on the thread", "worker_threads", "module.isMainThread"],
     ["a write", "http", "module.request = () => {}"],
     ["a write of a missing name", "http", "module.missing = 1"],
     ["delete", "http", "delete module.request"],
-    ["Object.keys", "http", "Object.keys(module)"],
-    ["a descriptor", "http", "Object.getOwnPropertyDescriptor(module, 'request')"],
-    ["hasOwnProperty", "http", "module.hasOwnProperty('request')"],
+    ["Object.defineProperty", "http", "Object.defineProperty(module, 'request', { value: 1 })"],
+    [
+      "a name of worker_threads that depends on the thread",
+      "worker_threads",
+      "Object.entries(module)",
+    ],
     ["Object.freeze", "http", "Object.freeze(module)"],
     ["Object.setPrototypeOf", "http", "Object.setPrototypeOf(module, null)"],
     ...["toString", "constructor", "__proto__", "missing"].flatMap((name) => [
@@ -4665,6 +4855,193 @@ log.push("request" in module5, "isMainThread" in module13, new Set(log).size);`,
     expect(result.message).toContain(
       `tla-ts can't run Node's ${name}, which reads or changes the host`,
     );
+  });
+});
+
+describe("reads the stream method of Blob's prototype", () => {
+  it("runs fetch-blob's test for a Blob without stream", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "polyfill.cjs": `const { Blob } = require("buffer");
+exports.isMissing = Blob && !Blob.prototype.stream;
+if (exports.isMissing) Blob.prototype.stream = function stream() {};
+`,
+      "main.js": getMain(
+        `import { isMissing } from "./polyfill.cjs";
+const { stream } = Blob.prototype;
+const log = [isMissing, typeof stream, stream.name, stream.length, stream === Blob.prototype.stream];
+log.push(Object.create(Blob.prototype) instanceof Blob, {} instanceof Blob);`,
+        "false,function,stream,0,true,true,false",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("reads stream of node:buffer's Blob after a program replaces the global", async () => {
+    const files = {
+      "main.js": getMain(
+        `const { Blob: saved } = globalThis;
+globalThis.Blob = class {};
+const { Blob: found } = require("node:buffer");
+const log = [found === saved, typeof found.prototype.stream, typeof Blob.prototype.stream];`,
+        "true,function,undefined",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each([
+    ["a call", "Blob.prototype.stream();", "Blob.prototype.stream"],
+    ["a read of a function's method", "stream.call;", "Blob.prototype.stream"],
+    ["a write", "Blob.prototype.stream = () => {};", "Blob"],
+    ["in", '"stream" in Blob.prototype;', "Blob"],
+    ["an accessor", "Blob.prototype.size;", "Blob"],
+    ["a missing name", "Blob.prototype.missing;", "Blob"],
+    ["a new Blob", "new Blob([]);", "Blob"],
+  ])("stops at %s", async (_name, use, stop) => {
+    const result = await checkModules({
+      "main.js": `const { stream } = Blob.prototype;\n${use}`,
+    });
+    expect(result.message).toContain(
+      `tla-ts can't run the host's ${stop}, which JS.tla leaves out`,
+    );
+  });
+});
+
+describe("shares the global object's classes with Node's modules", () => {
+  it.each([
+    ["buffer", "Blob,File,atob,btoa"],
+    ["crypto", "crypto=webcrypto"],
+    ["http", "MessageEvent"],
+    ["perf_hooks", "performance"],
+    ["timers", "setTimeout,clearTimeout"],
+    ["url", "URL,URLSearchParams"],
+    ["util", "TextDecoder"],
+    ["worker_threads", "MessageChannel"],
+  ])("reads Node's object from node:%s after a program replaces the global", async (id, shared) => {
+    const pairs = shared.split(",").map((pair) => pair.split("="));
+    const files = {
+      "main.js": getMain(
+        `${pairs.map((pair) => `const saved_${pair[0]} = globalThis.${pair[0]};`).join("\n")}
+const log = [${pairs.map((pair) => `require("node:${id}").${pair.at(-1)} === globalThis.${pair[0]}`).join(", ")}];
+${pairs.map((pair) => `Object.defineProperty(globalThis, "${pair[0]}", { value: class {}, configurable: true });`).join("\n")}
+log.push(${pairs.map((pair) => `require("node:${id}").${pair.at(-1)} === saved_${pair[0]}`).join(", ")});`,
+        [...pairs, ...pairs].map(() => "true").join(),
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("reads Node's object from a module that loads before the global changes", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": getMain(
+        `import url from "node:url";
+import { TextDecoder as Decoder } from "node:util";
+const { URL } = globalThis;
+globalThis.URL = class {};
+const log = [url.URL === URL, url.URL === globalThis.URL, Decoder === TextDecoder];`,
+        "true,false,true",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("throws the global atob's error from node:buffer", async () => {
+    const files = {
+      "main.js": getMain(
+        `const { atob, btoa } = require("node:buffer");
+const getError = (run) => { try { return run(); } catch (error) { return error.name + error.code; } };
+const log = [atob(" Y W J j "), btoa("abc"), getError(() => atob("a")), getError(() => btoa("\\u0100"))];`,
+        "abc,YWJj,InvalidCharacterError5,InvalidCharacterError5",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+});
+
+describe("runs Node's punycode in a package under node_modules", () => {
+  const LIBRARY = `const punycode = require("punycode");
+const run = (use) => { try { return use(); } catch (error) { return \`\${error.name}: \${error.message}\`; } };
+exports.log = [
+  ...["", "a", "\\u00fc", "b\\u00fccher", "ab-", "\\u4ed6\\u4eec\\u4e3a\\u4ec0\\u4e48\\u4e0d\\u8bf4\\u4e2d\\u6587", "Pro\\u010dprost\\u011bnemluv\\u00ed\\u010desky", "3\\u5e74B\\u7d44\\u91d1\\u516b\\u5148\\u751f", "-> $1.00 <-", "\\u{1f600}x", "\\ud800"].map((text) => { const code = punycode.encode(text); return \`\${code}|\${punycode.decode(code) === text}\`; }),
+  ...["\\u00fc", "a!", "99999999", "ab-\\u00fc"].map((text) => run(() => punycode.decode(text))),
+  punycode.toASCII("m\\u00fc@b\\u00fccher\\u3002example"), punycode.toUnicode("xn--bcher-kva.example"), punycode.toASCII("plain.example"),
+  punycode.ucs2.decode("a\\u{1f600}\\ud800").join("+"), punycode.ucs2.encode([97, 128512]) === "a\\u{1f600}", punycode.version, Object.keys(punycode).join("+"),
+].map(String);
+`;
+  const PACKAGE = "node_modules/names/index.js";
+  const LOG = [
+    "|true",
+    "a-|true",
+    "tda|true",
+    "bcher-kva|true",
+    "ab--|true",
+    "ihqwcrb4cv8a8dqg056pqjye|true",
+    "Proprostnemluvesky-uyb24dma41a|true",
+    "3B-ww4c5e180e575a65lsy2b|true",
+    "-> $1.00 <--|true",
+    "x-iv3s|true",
+    "ib9b|true",
+    "RangeError: Invalid input",
+    "RangeError: Invalid input",
+    "RangeError: Overflow: input needs wider integers to process",
+    "RangeError: Invalid input",
+    "m\u00fc@xn--bcher-kva.example",
+    "b\u00fccher.example",
+    "plain.example",
+    "97+128512+55296",
+    "true",
+    "2.1.0",
+    "version+ucs2+decode+encode+toASCII+toUnicode",
+  ];
+  const getFiles = (log: readonly string[]) => ({
+    [PACKAGE]: LIBRARY,
+    "main.js": `import { log } from "names";
+const expected = ${JSON.stringify(log)};
+const index = log.findIndex((text, position) => text !== expected[position]);
+if (index !== -1 || log.length !== expected.length) throw new Error(index + ": " + log[index]);`,
+  });
+
+  it("encodes and decodes as Node does", async () => {
+    expect((await checkModules(getFiles(LOG))).message).toBeUndefined();
+  });
+
+  it("rejects another result", async () => {
+    const wrong = LOG.map((text) => text.replace("bcher-kva|true", "bcher-kva|false"));
+    expect((await checkModules(getFiles(wrong))).message).toContain(THREW);
+  });
+
+  const LOAD = "tla-ts can't load the module punycode";
+  it.each([
+    [
+      "a require outside node_modules",
+      { "main.js": 'import "./names.cjs";', "names.cjs": 'require("punycode");' },
+    ],
+    [
+      "getBuiltinModule",
+      { "main.js": 'import "names";\nprocess.getBuiltinModule("punycode");', [PACKAGE]: LIBRARY },
+    ],
+    [
+      "getBuiltinModule in a package",
+      { "main.js": 'import "names";', [PACKAGE]: 'process.getBuiltinModule("punycode");' },
+    ],
+  ])("stops where Node warns that it is deprecated: %s", async (_name, files) => {
+    expect((await checkModules(files)).message).toContain(LOAD);
+  });
+
+  it("stops at an import in a package, which Node warns about too", async () => {
+    const files = {
+      "main.js": 'import "names";',
+      "node_modules/names/index.mjs": 'import "punycode";',
+      "node_modules/names/package.json": '{ "exports": "./index.mjs" }',
+    };
+    expect((await checkModules(files)).message).toContain(LOAD);
   });
 });
 
@@ -4876,6 +5253,161 @@ const log = [
   ])("stops at %s", async (_name, use, stop) => {
     const result = await checkModules({ "main.js": `${IMPORTS}\n${use};` });
     expect(result.message).toContain(`tla-ts can't run ${stop}, which `);
+  });
+});
+
+describe("runs Node's URLSearchParams", () => {
+  const RUN = `const log = [];
+const run = (use) => {
+  try {
+    log.push(String(use()));
+  } catch (error) {
+    log.push([error.name, error.code, error.message].join("~"));
+  }
+};
+const create = (init) => new URLSearchParams(init);
+`;
+  const INPUTS = `for (const text of ["", "?", "??a", "=", "&&&", "a=b=c", "a&b=1&=2", "+a+=+b+", "%", "%2", "%zz=%41", "a=%FF%41%zz%e2%82", "%E2%82%AC=\u20ac", "\\ud800=\\udc00", "a=\\u0000\\u007f~!*()'-._", "%F0%9F%98%80", "a=1;b=2", "#x=1", "a=%2B%20%26%3D"])
+  run(() => JSON.stringify([create(text).size, ...create(text)]) + create(text));
+const iterable = (list) => Object.assign(() => {}, { [Symbol.iterator]: () => list[Symbol.iterator]() });
+for (const init of [undefined, null, 0, 5n, [["a", 1], ["b", null]], { a: 1, b: undefined, 2: 3 }, new Map([["m", "n"]]), create("q=1&q=2"), new Headers({ B: "c", a: "d" }), Object("s=1"), function named() {}, iterable([iterable(["key", "val"])]), { "\\uFFFDx": "first", "\\uD835x": "last", after: 3 }, [["a"]], [1], ["ab"], [null], [["a", "b", "c"]], { [Symbol.iterator]: 1 }, { [Symbol.iterator]: null, a: 1 }, Symbol("s"), { a: Symbol("t") }, { get a() { throw new RangeError("mine"); } }])
+  run(() => create(init));
+`;
+  const MEMBERS = `for (const name of Reflect.ownKeys(URLSearchParams.prototype)) {
+  const descriptor = Object.getOwnPropertyDescriptor(URLSearchParams.prototype, name);
+  const member = descriptor.value ?? descriptor.get;
+  log.push([String(name), descriptor.enumerable, descriptor.configurable, descriptor.writable, member.name, member.length].join());
+  if (typeof member !== "function" || name === "constructor") continue;
+  run(() => member.call(create("a=1")));
+  for (const receiver of [undefined, 1, Object.create(URLSearchParams.prototype)]) run(() => member.call(receiver, "a", "b"));
+}
+run(() => URLSearchParams("a"));
+const edited = create("z=1&a=2&z=0&\\u{1F308}=1&\\uFB03=2&a=1");
+edited.sort();
+run(() => edited);
+edited.delete("a", 1);
+edited.set("z", "x y");
+edited.append("c", { toString: () => "\\ud800" });
+run(() => [edited, edited.has("a", "2"), edited.has("a", undefined), edited.has("b"), edited.get("b"), edited.getAll("z")].join("|"));
+const many = create();
+for (let count = 0; count < 60; count++) many.append("k" + ((count * 37) % 11), count);
+many.sort();
+run(() => many);
+run(() => {
+  const params = create("a=1&b=2&c=3");
+  const seen = [];
+  for (const [key] of params) { seen.push(key); if (key === "a") params.delete("b"); }
+  params.forEach(function (value, key, object) { seen.push(value + key + (object === params) + this); if (key === "a") params.append("d", 4); }, "self");
+  return seen;
+});
+const iterator = create("a=1&b=2").entries();
+const base = Object.getPrototypeOf(Object.getPrototypeOf(iterator));
+run(() => JSON.stringify([iterator.next(), Object.prototype.toString.call(iterator), iterator[Symbol.iterator]() === iterator, base === Object.getPrototypeOf(Object.getPrototypeOf([].values()))]));
+run(() => iterator.next.call({}));
+class Query extends URLSearchParams { first() { return this.get("a") + "!"; } }
+run(() => [new Query("a=1").first(), new Query(create("x=1")), new Query() instanceof URLSearchParams, {} instanceof URLSearchParams]);
+for (const value of [create("a=1"), [{ query: new Query() }]]) run(() => structuredClone(value));
+run(() => JSON.stringify([create("a=1"), structuredClone(iterator), { ...create("a=1") }]));
+const global = Object.getOwnPropertyDescriptor(globalThis, "URLSearchParams");
+run(() => [global.writable, global.enumerable, global.configurable, url.URLSearchParams === URLSearchParams]);
+`;
+  const INSPECTED = `const long = create("abcdefghijklmnopqrst=abcdefghijklmnopqrstuvwxyz&bbbbbbbbbbbbbbbbbbbb=cccccccccccccccccccccccc");
+for (const value of [create("a=1&b=x%20y&a=2"), create(), { a: { b: { c: create("a=1") } } }, long, create("a=1&b=2").entries(), create("a=1&b=2").keys(), create("a=1").values()])
+  run(() => inspect(value));
+`;
+  it.each([
+    ["inputs", INPUTS],
+    ["methods and iterators", MEMBERS],
+    ["text in util.inspect", INSPECTED],
+  ])("gives Node's answers and errors for its %s", async (_name, uses) => {
+    const log: unknown = new Function("url", "inspect", `${RUN}${uses}return log;`)(
+      process.getBuiltinModule("node:url"),
+      process.getBuiltinModule("node:util").inspect,
+    );
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": `import url from "node:url";
+import { inspect } from "node:util";
+${RUN}${uses}const expected = ${JSON.stringify(log)};
+const index = expected.findIndex((text, position) => text !== log[position]);
+if (index !== -1 || log.length !== expected.length) throw new Error(index + ": " + log[index]);`,
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("stops at URL beside it", async () => {
+    const result = await checkModules({
+      "main.js": 'if (new URLSearchParams("a=1").get("a") === "1") new URL("https://example.org");',
+    });
+    expect(result.message).toContain("tla-ts can't run the host's URL, which JS.tla leaves out");
+  });
+});
+
+describe("runs the header checks and reads the tables of node:http", () => {
+  const CASES = `const run = (use) => {
+  try {
+    return String(use());
+  } catch (error) {
+    return [String(error), error.name, error.code, Object.keys(error), error instanceof TypeError].join("~");
+  }
+};
+const log = [];
+for (const code of [0, 9, 10, 13, 31, 32, 33, 34, 40, 47, 48, 58, 64, 65, 91, 94, 123, 124, 126, 127, 128, 255, 256, 0xd800]) {
+  const unit = String.fromCharCode(code);
+  log.push(run(() => http.validateHeaderName(unit)), run(() => http.validateHeaderName("abcdefghij" + unit)));
+  log.push(run(() => http.validateHeaderValue("x", "a" + unit)), run(() => http.validateHeaderValue("x", unit, true)));
+}
+for (const value of ["", undefined, null, 1, true, {}, ["a"], ["\\n"], Symbol("a")]) {
+  log.push(run(() => http.validateHeaderName(value)), run(() => http.validateHeaderName(value, "Trailer")));
+  log.push(run(() => http.validateHeaderValue("x", value)), run(() => http.validateHeaderValue(value, "\\n")));
+}
+for (const value of ["", "a", "a b", undefined, Symbol("a")]) {
+  log.push(run(() => http.isValidHeaderName(value)));
+  for (const httpValidation of [undefined, "strict", "relaxed", "other", null])
+    log.push(run(() => http.isValidHeaderValue(value + "\\u0001", { httpValidation })));
+}
+log.push(run(() => http.isValidHeaderValue("a", null)), http.METHODS.join(), JSON.stringify(http.STATUS_CODES));
+for (const name of ["validateHeaderName", "validateHeaderValue"])
+  log.push(JSON.stringify(Object.getOwnPropertyDescriptors(http[name])));
+`;
+  it("gives Node's answers and errors", async () => {
+    const log: unknown = new Function("http", `${CASES}return log;`)(
+      process.getBuiltinModule("node:http"),
+    );
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": `import http from "node:http";
+${CASES}const expected = ${JSON.stringify(log)};
+const index = expected.findIndex((text, position) => text !== log[position]);
+if (index !== -1 || log.length !== expected.length) throw new Error(index + ": " + log[index]);`,
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it("shares each table and function between the module's readers", async () => {
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "table.cjs": 'exports.http = require("http");\nexports.http.STATUS_CODES[404] = "Gone";',
+      "main.js": getMain(
+        `import { http } from "./table.cjs";
+import { METHODS, STATUS_CODES, validateHeaderName } from "node:http";
+const log = [STATUS_CODES === http.STATUS_CODES, METHODS === http.METHODS, validateHeaderName === http.validateHeaderName, STATUS_CODES[404]];`,
+        "true,true,true,Gone",
+      ),
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each(["request", "createServer"])("stops at http.%s beside them", async (name) => {
+    const result = await checkModules({
+      "main.js": `import http from "node:http";\nif (http.STATUS_CODES[200] === "OK") http.${name}();`,
+    });
+    expect(result.message).toContain(
+      `tla-ts can't run Node's http.${name}, which reads or changes the host`,
+    );
   });
 });
 

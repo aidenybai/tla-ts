@@ -11,3 +11,10 @@ export class UnsupportedProseError extends Error {
     this.name = "UnsupportedProseError";
   }
 }
+
+export class MissingTableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MissingTableError";
+  }
+}

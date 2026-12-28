@@ -46,7 +46,13 @@ import { getHostSystem, type LearnedLibrary, type ProgramSystem } from "../syste
 import type { PreparedModule } from "../../tlc/order";
 import { isMisread, readJavaScript } from "./javascript-syntax";
 import { decodeCodeUnits, formatValue, getSequenceElements, type Value } from "../../values";
-import { CLOCK_BUILTINS, CLOCK_LOOKUPS } from "./clock";
+import {
+  CLOCK_BUILTINS,
+  CLOCK_LOOKUPS,
+  hasUntakenTime,
+  NANOSECOND_CONFIG,
+  NANOSECOND_DEFINITIONS,
+} from "./clock";
 import { foldNames, getCallBuiltin, HOOKS } from "./library";
 import { AGENT_CONFIG, CONFIG, type JsTlaRuntime, ROOT, SCRIPT_STEPS } from "./prepare-fast";
 import { type HostRealm, isBuiltinModule, isReferenceNode } from "./realm";
@@ -54,13 +60,7 @@ import { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from
 import { getHostIntlDataSync } from "./host-intl-loader";
 import { defineHostTimeZone } from "./time-zone-code";
 import { TICK_BUILTINS, TICK_CONFIG, TICK_DEFINITIONS } from "./tick";
-import {
-  getTimerCustomDefinitions,
-  isTimerValueRead,
-  TIMER_CUSTOM_BUILTINS,
-  TIMERS_BUILTINS,
-  TIMERS_DEFINITIONS,
-} from "./timers";
+import { getTimerCustomDefinitions, isTimerValueRead, TIMER_CUSTOM_BUILTINS } from "./timers";
 import type { Expression, SourceRange } from "../../ast";
 import { parenthesizedRanges } from "../../parser";
 import {
@@ -125,6 +125,14 @@ import {
   STRING_DECODER_BINDING,
   STRING_DECODER_BINDING_PRIMORDIALS,
 } from "./string-decoder-binding";
+import {
+  BLOB_DEFINITION,
+  getNodeGlobalNames,
+  getNodeGlobalsDefinitions,
+  NODE_GLOBALS,
+  NODE_GLOBALS_BUILTINS,
+  URL_BUILTINS,
+} from "./node-globals";
 import { STREAM_BUILTINS, STREAM_DEFINITIONS } from "./stream";
 import { ZLIB_BUILTINS, ZLIB_CONFIG, ZLIB_DEFINITIONS } from "./zlib";
 import { getOrderDefinitions, getOrderedSteps, ORDER_VIEW } from "./zlib-order";
@@ -240,7 +248,7 @@ interface JsTlaSteps {
   assumptions?: readonly string[];
   typeChecks?: ProgramTypeChecks;
   domTables?: DomTables;
-  /** Content fingerprint of any @refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
+  /** Content fingerprint of any TLA.refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
   refinementKey?: string;
   /** Resolves tla-ts:io, whose requests a service's model completes. */
   isService?: boolean;
@@ -3681,6 +3689,7 @@ const PRIMORDIAL_OWNERS = [
   "Float64Array",
   "Function",
   "Int32Array",
+  "Int8Array",
   "JSON",
   "Map",
   "Math",
@@ -3695,11 +3704,13 @@ const PRIMORDIAL_OWNERS = [
   "Symbol",
   "TypeError",
   "TypedArray",
+  "URIError",
   "Uint16Array",
   "Uint32Array",
   "Uint8Array",
   "WeakMap",
   "WeakSet",
+  "decodeURIComponent",
 ];
 
 const getPrimordialOwner = (owner: string) =>
@@ -3727,6 +3738,9 @@ const VARARGS_METHODS = new Set([
 const getPrimordial = (name: string) => {
   if (name === "AsyncIteratorPrototype") {
     return `${name}: Reflect.getPrototypeOf(Reflect.getPrototypeOf(async function* () {}).prototype)`;
+  }
+  if (name === "IteratorPrototype") {
+    return `${name}: Reflect.getPrototypeOf(Reflect.getPrototypeOf([][Symbol.iterator]()))`;
   }
   if (name === "ErrorCaptureStackTrace") return `${name}: leave`;
   const iterated = /^(Map|Set)IteratorPrototypeNext$/.exec(name);
@@ -3886,14 +3900,30 @@ const getPathFacade = (system: ProgramSystem) => {
   );
 };
 
+const PACKAGED_PUNYCODE = "node:internal/packaged_punycode";
+
+const getPunycodeFacade = (system: ProgramSystem) => {
+  const source = getNodeSource("punycode", system);
+  return source === undefined
+    ? undefined
+    : getLibraryFacade(
+        "punycode",
+        `const internalBinding = () => ({ isInsideNodeModules: () => true });\n${source}`,
+        "",
+      );
+};
+
 const EVENT_TARGET_MODULE = "node:internal/event_target";
 
 const DOM_EXCEPTION_MODULE = "node:internal/per_context/domexception";
+
+const URL_MODULE = "node:internal/url:commonjs";
 
 const GLOBAL_MODULES = new Map([
   [EVENT_TARGET_MODULE, { names: [...EVENT_TARGET_GLOBALS], isAccessor: false }],
   [DOM_EXCEPTION_MODULE, { names: [...DOM_EXCEPTION_GLOBALS], isAccessor: false }],
   ["node:buffer:commonjs", { names: ["Buffer"], isAccessor: true }],
+  [URL_MODULE, { names: ["URLSearchParams"], isAccessor: false }],
 ]);
 
 const EVENT_TARGET_ID = "tla-ts:event_target";
@@ -4176,7 +4206,24 @@ export const PROXY_TRAPS = [
   "setPrototypeOf",
 ];
 
-const PLAIN_READS = new Set(["get", "getPrototypeOf", "has"]);
+const PLAIN_READS = new Set(["get", "getPrototypeOf", "has", "ownKeys"]);
+
+const getNamesReader = (id: string, host: object) => {
+  const entries = Object.entries(Object.getOwnPropertyDescriptors(host));
+  const accessors = entries.filter((entry) => entry[1].get !== undefined);
+  const locked = entries.filter(
+    (entry) => entry[1].get === undefined && !(entry[1].writable && entry[1].configurable),
+  );
+  return `${locked.map((entry) => `Object.defineProperty(values, "${entry[0]}", { value: values.${entry[0]}, writable: ${entry[1].writable}, configurable: ${entry[1].configurable} });\n`).join("")}const accessors = { ${accessors.map((entry) => `${entry[0]}: { get: stub("${id}.${entry[0]}", function () {}), set: ${entry[1].set === undefined ? "undefined" : `stub("${id}.${entry[0]}", function () {})`}, enumerable: true, configurable: true }`).join(", ")} };
+const getDescriptor = (_target, key) => {
+  if (Object.hasOwn(accessors, key)) return accessors[key];
+  const descriptor = Object.getOwnPropertyDescriptor(values, key);
+  return descriptor === undefined || "value" in descriptor
+    ? descriptor
+    : { value: values[key], writable: true, enumerable: true, configurable: true };
+};
+module.exports = new Proxy(values, { getOwnPropertyDescriptor: getDescriptor, ${PROXY_TRAPS.flatMap((trap) => (PLAIN_READS.has(trap) || trap === "getOwnPropertyDescriptor" ? [] : [`${trap}: stop`])).join(", ")} });`;
+};
 
 const THREAD_DEPENDENT_EXPORTS = new Set([
   "isMainThread",
@@ -4227,6 +4274,92 @@ ${aliases.map((alias) => `responseMethods.${alias[0]} = responseMethods.${firstK
 `;
 };
 
+const HTTP_HEADERS_MODULE = "node:internal/http/headers";
+
+const HTTP_HEADERS = new Set([
+  "METHODS",
+  "STATUS_CODES",
+  "isValidHeaderName",
+  "isValidHeaderValue",
+  "validateHeaderName",
+  "validateHeaderValue",
+]);
+
+const getHttpHeadersFacade = (system: ProgramSystem) => {
+  if (!system.isHost || system.readLibraries?.has("http") !== true) return undefined;
+  const http: object = Object(process.getBuiltinModule("node:http"));
+  const names = [...HTTP_HEADERS].filter((name) => Reflect.has(http, name));
+  const folder =
+    getNodeSource("internal/http/outgoing", system) === undefined ? "_http_" : "internal/http/";
+  const parts = getNodeParts(
+    {
+      ids: [],
+      errors: [
+        "ERR_HTTP_INVALID_HEADER_VALUE",
+        "ERR_INVALID_ARG_TYPE",
+        "ERR_INVALID_ARG_VALUE",
+        "ERR_INVALID_CHAR",
+        "ERR_INVALID_HTTP_TOKEN",
+      ],
+      declarations: {
+        "internal/errors": ["hideStackFrames"],
+        "internal/util": ["kEmptyObject", "assignFunctionName"],
+        "internal/validators": [
+          "kValidateObjectNone",
+          "kValidateObjectAllowNullable",
+          "kValidateObjectAllowArray",
+          "kValidateObjectAllowFunction",
+          "validateObject",
+          "validateOneOf",
+        ],
+        [`${folder}common`]: [
+          "tokenRegExp",
+          "validTokenChars",
+          "checkIsHttpToken",
+          "strictHeaderCharRegex",
+          "lenientHeaderCharRegex",
+          "checkInvalidHeaderChar",
+        ],
+        [`${folder}outgoing`]: [
+          ...(names.includes("isValidHeaderValue") ? ["kHttpValidationValues"] : []),
+          ...names.filter((name) => name.endsWith("HeaderName") || name.endsWith("HeaderValue")),
+        ],
+      },
+      primordials: ["ObjectAssign", "ObjectGetPrototypeOf"],
+    },
+    system,
+  );
+  return parts === undefined
+    ? undefined
+    : {
+        kind: "commonjs" as const,
+        names,
+        isComplete: true,
+        text: `${parts.prelude}const {
+  ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
+  ERR_INVALID_ARG_VALUE: { HideStackFramesError: ERR_INVALID_ARG_VALUE },
+  ERR_HTTP_INVALID_HEADER_VALUE,
+  ERR_INVALID_CHAR,
+  ERR_INVALID_HTTP_TOKEN,
+} = codes;
+const ErrorCaptureStackTrace = Error.captureStackTrace;
+const debug = () => {};
+const METHODS = ${JSON.stringify(Reflect.get(http, "METHODS"))};
+const STATUS_CODES = ${JSON.stringify(Reflect.get(http, "STATUS_CODES"))};
+module.exports = { ${names.join(", ")} };
+`,
+      };
+};
+
+const URL_EXPORTS = new Set(["URLSearchParams"]);
+
+const getUrlFacade = (system: ProgramSystem) => {
+  const text = system.readLibraries?.get("url");
+  return text === undefined || text === ""
+    ? undefined
+    : { kind: "commonjs" as const, names: [...URL_EXPORTS], isComplete: true, text };
+};
+
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
@@ -4234,11 +4367,20 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
   const parent = id.split("/")[0];
   const parentModule: unknown =
     parent === id ? undefined : process.getBuiltinModule(`node:${parent}`);
+  const loaded =
+    id === "http" && getHttpHeadersFacade(system) !== undefined
+      ? { module: HTTP_HEADERS_MODULE, names: HTTP_HEADERS }
+      : id === "url" && getUrlFacade(system) !== undefined
+        ? { module: "node:internal/url", names: URL_EXPORTS }
+        : undefined;
   const values = Object.keys(host).map((key) => {
     if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
       return { key, text: undefined };
     if (id === "tty" && key === "isatty") return { key, text: IS_TTY };
     const value: unknown = Reflect.get(host, key);
+    if (loaded?.names.has(key) === true) {
+      return { key, text: `get ${key}() { return loaded.${key}; }` };
+    }
     const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
     const isWalked =
       stop === "host" &&
@@ -4249,6 +4391,7 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
     const isReference =
       typeof value === "function" || (typeof value === "object" && value !== null);
     const firstKey = isReference ? firstKeys.get(value) : key;
+    const globalName = `${id}.${key}` === "crypto.webcrypto" ? "crypto" : key;
     if (`${id}.${key}` === RESPONSE) {
       return {
         key,
@@ -4258,8 +4401,8 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
     return {
       key,
       text:
-        value !== undefined && Reflect.get(globalThis, key) === value
-          ? `get ${key}() { return globalThis.${key}; }`
+        value !== undefined && Reflect.get(globalThis, globalName) === value
+          ? `get ${key}() { return nodeGlobals.${globalName}; }`
           : value === host
             ? `get ${key}() { return module.exports; }`
             : value !== undefined && process.getBuiltinModule(`node:${id}/${key}`) === value
@@ -4293,13 +4436,13 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
     names,
     isComplete: names.length === values.length,
     text: `"use strict";
-const stub = (name, target, prototype${stop === "host" ? ", isWalked" : ""}) => {
+${values.some((value) => value.text?.includes("nodeGlobals.")) ? NODE_GLOBALS : ""}const stub = (name, target, prototype${stop === "host" ? ", isWalked" : ""}) => {
   const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
   return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: prototype === undefined ? stop : (_target, key) => (key === "prototype" ? prototype : ${stop === "host" ? "key === Symbol.hasInstance && isWalked ? Function.prototype[Symbol.hasInstance] : " : ""}stop())` : `${trap}: stop`)).join(", ")} });
 };
-${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
+${loaded === undefined ? "" : `const loaded = require(${JSON.stringify(loaded.module)});\n`}${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
 const values = { ${values.map((value) => value.text ?? `get ${value.key}() { return stop(); }`).join(", ")} };
-module.exports = ${isPlain ? `new Proxy(values, { ${PROXY_TRAPS.flatMap((trap) => (PLAIN_READS.has(trap) ? [] : [`${trap}: stop`])).join(", ")} })` : getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};
+${isPlain ? getNamesReader(id, host) : `module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};`}
 `,
   };
 };
@@ -4369,8 +4512,8 @@ const BUFFER_INTERNALS = `  "internal/util": {
   }),
   "internal/v8/startup_snapshot": { namespace: { addDeserializeCallback: leave, isBuildingSnapshot: () => false } },
   "internal/options": { getOptionValue: leave },
-  "internal/blob": { Blob: stub("buffer.Blob"), resolveObjectURL: stub("buffer.resolveObjectURL") },
-  "internal/file": { File: stub("buffer.File") },`;
+  "internal/blob": { Blob: nodeGlobals.Blob, resolveObjectURL: stub("buffer.resolveObjectURL") },
+  "internal/file": { File: nodeGlobals.File },`;
 
 // Node's own lib/buffer.js and lib/internal/buffer.js on the buffer binding that buffer-binding.ts ports.
 const VIEW_PRIMORDIALS = new Map([
@@ -4565,7 +4708,7 @@ const getBufferFacade = (system: ProgramSystem) => {
     names: Object.keys(Object(process.getBuiltinModule("node:buffer"))),
     isComplete: true,
     text: `"use strict";
-const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
+${NODE_GLOBALS}const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
 function stop() { process.getBuiltinModule("tla-ts:stop"); }
 function leave() { process.getBuiltinModule("tla-ts:leave"); }
 function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
@@ -4625,6 +4768,8 @@ module.exports = ((require, module, internalBinding) => {
 ${getLibraryViewReads(getPoollessSource(source))}
 return module.exports;
 })(requireInternal, { exports: {} }, internalBinding);
+module.exports.atob = nodeGlobals.atob;
+module.exports.btoa = nodeGlobals.btoa;
 `,
   };
 };
@@ -4707,7 +4852,7 @@ const getUtilInternals = (
   "internal/buffer": { hexSlice },
   ${keys},
   "internal/encoding": {
-    get TextDecoder() { return stub("TextDecoder", function () {}); },
+    TextDecoder: nodeGlobals.TextDecoder,
     get TextEncoder() { return process.getBuiltinModule("tla-ts:util").TextEncoder; },
   },
   "internal/errors": {
@@ -4774,7 +4919,7 @@ const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
 function stop() { process.getBuiltinModule("tla-ts:stop"); }
 function leave() { process.getBuiltinModule("tla-ts:leave"); }
 function unmodeled(name) { process.getBuiltinModule("tla-ts:unmodeled:" + name); }
-${UTIL_STUB}const primordials = { ${safe.primordials.join(", ")} };
+${UTIL_STUB}${NODE_GLOBALS}const primordials = { ${safe.primordials.join(", ")} };
 const { ${[...new Set([...safe.used, ...UTIL_BINDING_PRIMORDIALS, "ObjectAssign"])].filter((name) => !Reflect.has(globalThis, name)).join(", ")} } = primordials;
 ${safe.code}primordials.SafeStringIterator = leave;
 primordials.uncurryThis = uncurryThis;
@@ -5199,8 +5344,7 @@ const getTimersFacade = (system: ProgramSystem) =>
         kind: "commonjs" as const,
         names: Object.keys(Object(process.getBuiltinModule("node:timers"))),
         isComplete: true,
-        text: `const { setTimeout, clearTimeout, setImmediate, clearImmediate, setInterval, clearInterval } = Reflect.get(process, "nextTick", "tla-ts:timers");
-module.exports = { setTimeout, clearTimeout, setImmediate, clearImmediate, setInterval, clearInterval };
+        text: `${NODE_GLOBALS}module.exports = { ${["setTimeout", "clearTimeout", "setImmediate", "clearImmediate", "setInterval", "clearInterval"].map((name) => `${name}: nodeGlobals.${name}`).join(", ")} };
 Object.defineProperty(module.exports, "promises", {
   configurable: true,
   enumerable: true,
@@ -5308,6 +5452,9 @@ const LIBRARIES = new Map([
     "v8",
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
   ["node:url", getHostFacade("url", "unmodeled")],
+  [PACKAGED_PUNYCODE, getPunycodeFacade],
+  [HTTP_HEADERS_MODULE, getHttpHeadersFacade],
+  ["node:internal/url", getUrlFacade],
 ]);
 
 const getLibrary = (name: string, system: ProgramSystem) => {
@@ -5344,14 +5491,18 @@ const getUtilStubs = (system: ProgramSystem) => {
   const host: object = Object(process.getBuiltinModule("node:util"));
   const firstKeys = getFirstKeys(Object.entries(host));
   const stubbed = Object.keys(host).filter(
-    (key) => key !== "TextEncoder" && (key !== "stripVTControlCharacters" || strip === undefined),
+    (key) =>
+      key !== "TextEncoder" &&
+      key !== "TextDecoder" &&
+      (key !== "stripVTControlCharacters" || strip === undefined),
   );
   return {
     kind: "module" as const,
     names: Object.keys(host),
     isComplete: true,
     text: `const host = process.getBuiltinModule("node:util");
-export const TextEncoder = host.TextEncoder;
+${NODE_GLOBALS}export const TextEncoder = host.TextEncoder;
+export const TextDecoder = nodeGlobals.TextDecoder;
 ${UTIL_STUB}${stubbed.map((key) => `export const ${key} = ${firstKeys.get(Reflect.get(host, key)) === key ? `stub(${JSON.stringify(key)}, ${typeof Reflect.get(host, key) === "function" ? "function () {}" : "{}"})` : firstKeys.get(Reflect.get(host, key))};\n`).join("")}${strip ?? ""}export default host;
 `,
   };
@@ -5400,8 +5551,14 @@ const getRuntimeImports = (literal: ts.StringLiteralLike) =>
     );
 
 const getBuiltinSpecifier = (literal: ts.StringLiteralLike, system: ProgramSystem) => {
-  const named = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   const isCall = isCallExpression(literal.parent);
+  const builtin = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
+  // Node warns that punycode is deprecated, except where a file under node_modules requires it.
+  const isPackaged =
+    builtin === "node:punycode" &&
+    isCall &&
+    /[\\/]node_modules[\\/]/.test(literal.getSourceFile().fileName);
+  const named = isPackaged ? PACKAGED_PUNYCODE : builtin;
   const name = isCall && LIBRARIES.has(named) ? `${named}:commonjs` : named;
   const facade = getBuiltinFacade(name, system);
   if (facade === undefined || (isCall && facade.kind === "module")) return undefined;
@@ -5548,7 +5705,7 @@ export const rejectModuleEntry = (
     const isFile = system.fileExists(fileName);
     const path = isFile ? system.realpath(system.resolvePath(fileName)) : fileName;
     const text = compiledText ?? getCompiledText(path, source.toWellFormed(), system);
-    if (system.isHost) getRunProgram(fileName);
+    if (system.isHost) getRunProgram(fileName, {}, system);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
     const transpiled = transpileFile(path, text, kind, names, { parsedFiles: system.parsedFiles });
     if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code)) return;
@@ -5789,6 +5946,7 @@ const loadFiles = (
   ) {
     numbers.set(TIMERS_PROMISES_MODULE, 2);
   }
+  if (getUrlFacade(system) !== undefined) numbers.set(URL_MODULE, numbers.size + 1);
   const files: ProgramFile[] = [];
   const esmImported = new Set<string>([entry]);
   const cjsTexts = new Map<string, string>();
@@ -7415,11 +7573,31 @@ export const compileToJsTla = (
     );
   }
   const isTicking = isNamingNextTick(files);
+  const isMeetingUntakenTime =
+    words.has("performance") &&
+    files.some((file) => hasUntakenTime(file.rawText ?? file.sourceFile.text));
   const isStreaming =
     system.readLibraries.has("stream") && files.some((file) => file.path === STREAM_MODULE);
   const isZlibLoaded = files.some((file) => file.path === ZLIB_MODULE);
   const isCompressing = isZlibLoaded && isStreaming;
   const isLoadingTimers = files.some((file) => file.path === TIMERS_MODULE);
+  const nodeGlobalNames = [
+    ...new Set(
+      files.flatMap((file) =>
+        file.path.startsWith("node:")
+          ? getNodeGlobalNames(file.rawText ?? file.sourceFile.text)
+          : [],
+      ),
+    ),
+  ];
+  const isReadingBlobStream =
+    isModule &&
+    words.has("Blob") &&
+    words.has("stream") &&
+    files.some(
+      (file) =>
+        !file.path.startsWith("node:") && /\bBlob\b/.test(file.rawText ?? file.sourceFile.text),
+    );
   const hasTimerCustom =
     isModule &&
     (isLoadingTimers ||
@@ -7505,11 +7683,13 @@ export const compileToJsTla = (
   const hostIndex = files.findIndex((file) => file.kind === "host");
   const hostFile = hostIndex === -1 ? 0 : fileIds[hostIndex];
   const wrapTicks = (text: string) => (isTicking ? `TickSetup(${text})` : text);
-  const wrapTimers = (text: string) => (isLoadingTimers ? `TimersSetup(${text})` : text);
+  const wrapGlobals = (text: string) =>
+    nodeGlobalNames.length > 0 ? `NodeGlobalsSetup(${text})` : text;
+  const wrapBlob = (text: string) => (isReadingBlobStream ? `BlobSetup(${text})` : text);
   const wrapHost = (text: string) =>
     hasTimerCustom
-      ? `TimerCustomSetup(${wrapTimers(wrapTicks(text))})`
-      : wrapTimers(wrapTicks(text));
+      ? `TimerCustomSetup(${wrapGlobals(wrapBlob(wrapTicks(text)))})`
+      : wrapGlobals(wrapBlob(wrapTicks(text)));
   const defineHost = files.reduce(
     (text, file, index) => {
       const globals = GLOBAL_MODULES.get(file.path);
@@ -7820,7 +8000,8 @@ export const compileToJsTla = (
     ...(isCompressing
       ? [...ZLIB_DEFINITIONS, ...getOrderDefinitions(getTrackedEnv("UV_THREADPOOL_SIZE"))]
       : []),
-    ...(isLoadingTimers ? TIMERS_DEFINITIONS : []),
+    ...(nodeGlobalNames.length > 0 ? getNodeGlobalsDefinitions(nodeGlobalNames) : []),
+    ...(isReadingBlobStream ? [BLOB_DEFINITION] : []),
     ...(hasTimerCustom
       ? getTimerCustomDefinitions(
           fileIds[files.findIndex((file) => file.path === TIMERS_PROMISES_MODULE)] ?? 0,
@@ -7830,6 +8011,7 @@ export const compileToJsTla = (
     ...(program.evals === undefined ? [] : getEvalDefinitions(program.evals, learnedCode)),
     ...(isRunningAgents ? getAgentDefinitions(program.agents, learnedCode) : []),
     ...(isClockCompared ? CLOCK_LOOKUPS : []),
+    ...(isMeetingUntakenTime ? NANOSECOND_DEFINITIONS : []),
     {
       name: "CallBuiltin",
       arity: 6,
@@ -7840,8 +8022,9 @@ export const compileToJsTla = (
         [
           ...(isCompressing ? [ZLIB_BUILTINS] : []),
           ...(isStreaming ? [STREAM_BUILTINS] : []),
-          ...(isLoadingTimers ? [TIMERS_BUILTINS] : []),
+          ...(nodeGlobalNames.length > 0 ? [NODE_GLOBALS_BUILTINS] : []),
           ...(hasTimerCustom ? [TIMER_CUSTOM_BUILTINS] : []),
+          ...(files.some((file) => file.path === URL_MODULE) ? [URL_BUILTINS] : []),
           ...(isTicking ? [TICK_BUILTINS] : []),
         ],
         isClockCompared ? CLOCK_BUILTINS : new Map(),
@@ -8626,6 +8809,7 @@ export const compileToJsTla = (
       .filter((name) => view.module.definitions.some((definition) => definition.name === name))
       .map((name) => `CONSTANT ${name} <- Checked${name}`),
     ...(isTicking ? [TICK_CONFIG] : []),
+    ...(isMeetingUntakenTime ? [NANOSECOND_CONFIG] : []),
     ...(isCompressing ? [ZLIB_CONFIG] : []),
     ...(steps.includes(`\n${ORDER_VIEW} == `) ? [`VIEW ${ORDER_VIEW}`] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
