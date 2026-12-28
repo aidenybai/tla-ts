@@ -80,6 +80,7 @@ describe("node:assert's deep comparison, run from Node's own source", () => {
       "[, 1, , 2], [, 1, 3, 2]",
       "Object.assign([1], { x: 1 }), [1]",
       "Object.assign([1], { [Symbol.iterator]: 1 }), [1]",
+      "Array.from({ length: 600 }, () => [1]), Array.from({ length: 600 }, () => [1])",
     ]);
   });
 
@@ -105,6 +106,8 @@ describe("node:assert's deep comparison, run from Node's own source", () => {
       'new TypeError("a"), new RangeError("a")',
       'new Error("a", { cause: undefined }), new Error("a")',
       'new Error("a"), { message: "a" }',
+      'Object.setPrototypeOf(new Error("a"), null), Object.setPrototypeOf(new Error("a"), null)',
+      'Object.setPrototypeOf(new Error("a"), null), Object.setPrototypeOf(new Error("b"), null)',
       "new Date(5), new Date(6)",
       "new Date(NaN), new Date(NaN)",
       "/a/g, /a/i",
@@ -121,6 +124,7 @@ describe("node:assert's deep comparison, run from Node's own source", () => {
     await comparePairs([
       "new Uint8Array([1, 2, 3]), new Uint8Array([1, 3])",
       "new Uint8Array([1]), new Int8Array([1])",
+      'Object.defineProperty(new Uint8Array([1]), "byteLength", { value: 2 }), new Uint8Array([1, 2])',
       "new Float32Array([0, 1]), new Float32Array([-0, 1])",
       "new Float64Array([NaN]), new Float64Array([NaN])",
       "new DataView(new Uint8Array([1, 2]).buffer, 1), new DataView(new Uint8Array([2]).buffer)",
