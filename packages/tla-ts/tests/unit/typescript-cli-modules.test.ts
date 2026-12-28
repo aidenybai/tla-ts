@@ -3368,6 +3368,11 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
       "main.mjs",
     ],
     [
+      "throws an error that no console method formats",
+      'console.assert(true, made);\nconsole.log(Object.defineProperty({}, "made", { value: made }));\nthrow made;',
+      "main.mjs",
+    ],
+    [
       "throws a ReferenceError after it read its stack",
       "try { missing; } catch (error) { error.stack; throw error; }",
       "module",
@@ -3410,7 +3415,7 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     "console.log({ made });",
     "console.log(new Map([[made, 1]]), new Set([1]));",
     'console.log(new Error("outer", { cause: made }));',
-    "console.assert(true, made);",
+    "console.assert(false, made);",
   ])("stops where it can't tell whether Node formats the thrown error at %s", (source) => {
     const directory = copyFixtures("passing");
     writeFileSync(
