@@ -370,7 +370,10 @@ const reportThrow = (context: Context, binding: Value, thrown: Value) => {
     isBeforeChecker(context.state)
   )
     return;
-  const report = context.environment.runtime.onThrow?.(unitsToString(binding));
+  const runtime = context.environment.runtime;
+  const name = unitsToString(binding);
+  runtime.reportedEvents.add(`throw ${name}`);
+  const report = runtime.onThrow?.(name);
   if (report !== undefined) report(callOperatorCode(noteText, context, [thrown]));
 };
 

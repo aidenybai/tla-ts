@@ -100,6 +100,7 @@ export interface CheckerRuntime {
   onTaskLeft: TaskListener | undefined;
   thrownBinding: Value | undefined;
   onThrow: ThrowListener | undefined;
+  reportedEvents: Set<string>;
   literalCalls: LiteralCalls | undefined;
 }
 
@@ -109,7 +110,9 @@ export const reportLeftTask = (
   state: (Value | undefined)[] | undefined,
 ) => {
   if (runtime.leftTask === undefined) return;
-  runtime.onTaskLeft?.(binding, runtime.leftTask, state !== undefined && !isBeforeChecker(state));
+  const isInSearch = state !== undefined && !isBeforeChecker(state);
+  if (isInSearch) runtime.reportedEvents.add(`task ${binding}`);
+  runtime.onTaskLeft?.(binding, runtime.leftTask, isInSearch);
   runtime.leftTask = undefined;
 };
 
@@ -273,6 +276,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     onTaskLeft: undefined,
     thrownBinding: undefined,
     onThrow: undefined,
+    reportedEvents: new Set(),
     literalCalls: undefined,
   };
   return runtime;

@@ -184,6 +184,45 @@ export const isFine = () => parts.length === 1;
   });
 });
 
+describe("notes in the same order", () => {
+  it.each(["1", "4"])(
+    "a throw in each state, a timer in each state and a throw in a late state, with -workers %s",
+    (workers) => {
+      const checked = check(
+        `export const store = { count: 0, isDone: false };
+const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
+export const add = (step: 1 | 2 | 3 | 4) => {
+  store.count = (store.count + step) % 600;
+};
+export const read = (page: 1): number => {
+  throw new Error("any");
+};
+export const wake = () => {
+  setTimeout(() => (store.isDone = true), 10);
+};
+export const readLate = (page: 1): number => {
+  if (store.count === 580) throw new Error("late");
+  return page;
+};
+export const isFine = () => parts.length === 1;
+`,
+        ["-workers", workers],
+      );
+      expect(
+        checked.stdout
+          .split("\n")
+          .filter((line) => /not a violation|sets a timer|distinct states found, 0/.test(line)),
+      ).toEqual([
+        '"read throws (not a violation): any"',
+        "wake at spec.ts:9 sets a timer. tla-ts runs the callback before the next action, so it doesn't check what happens when another action runs first",
+        '"readLate throws (not a violation): late"',
+        "6001 states generated, 1200 distinct states found, 0 states left on queue.",
+      ]);
+      expect(checked.status).toBe(0);
+    },
+  );
+});
+
 describe("notes no error", () => {
   const THROWS =
     'export const read = (): number => {\n  if (count === 2) throw new Error("two");\n  return count;\n};\n';

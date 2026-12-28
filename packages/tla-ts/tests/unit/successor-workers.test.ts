@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { MessageChannel, Worker } from "node:worker_threads";
+import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
 import {
@@ -49,6 +49,7 @@ import {
   extendStringOrder,
   createHandoffPace,
   postPlainRecord,
+  startSuccessorWorkers,
   type WorkerMessage,
   type WorkerStart,
   type WorkerStartup,
@@ -57,6 +58,7 @@ import {
 } from "../../src/successor-workers";
 import { check, checkWithClock } from "../../src/parallel";
 import {
+  CLAIM,
   getClaimWord,
   getControlLength,
   getStatusWord,
@@ -1284,8 +1286,9 @@ const expandGridState = async (
     environment: Environment,
     next: Expression,
   ) => ReadonlySet<Definition> = getWorkerReach,
+  file = "grid.ts",
 ) => {
-  const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+  const compiled = await compileTypeScriptFile(join(WORKERS, file));
   const config = parseConfig(compiled.config);
   const laidOut = compiled.preparedModules.find((prepared) => prepared.layout !== undefined);
   const records: (() => PlainRecord)[] = [];
@@ -1318,7 +1321,7 @@ const expandGridState = async (
   );
   const init = search.spec.init;
   const next = search.spec.next;
-  if (init === undefined || next === undefined) throw new Error("grid.ts has an Init and a Next");
+  if (init === undefined || next === undefined) throw new Error(`${file} has an Init and a Next`);
   const state = getInitialStates(init, environment, search.spec.scope)[0];
   const values = encodeWorkerValues(
     compiled.preparedModules,
@@ -1399,6 +1402,7 @@ const expandGridState = async (
     status,
     withheld: message?.kind === "withheld" ? message.definition : undefined,
     index: result?.index,
+    events: result?.events,
     successors: result?.successors?.map(
       (encoded, position) =>
         encoded !== undefined &&
@@ -1556,9 +1560,70 @@ export const isBelowCorner = () => x + y < 2 * size;
     expect(await expandGridState(true)).toEqual({
       status: WORKER_READY,
       index: 0,
+      events: undefined,
       successors: [true, true, true, true],
       expected: 4,
     });
+  });
+
+  it("send the notes of a state's calls with its successors", async () => {
+    const expanded = await expandGridState(true, getWorkerReach, "notes.ts");
+    expect(expanded.events).toEqual(["task wake", "throw read"]);
+    expect(expanded.successors).toEqual([true]);
+  });
+
+  it("have a state expanded again only where the search hasn't reported one of its notes", () => {
+    const noted = [
+      undefined,
+      ["throw read"],
+      ["throw read", "task wake"],
+      ["task wake"],
+      ["throw read"],
+    ];
+    const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
+    control[CLAIM] = noted.length;
+    const channel = new MessageChannel();
+    const reportedEvents = new Set(["throw read"]);
+    const workers = startSuccessorWorkers(
+      {
+        control,
+        window: 16,
+        seen: createSeenFingerprints(),
+        ports: [channel.port1],
+        receive: receiveMessageOnPort,
+        stop: () => {},
+      },
+      { objects: [], numbers: new Map() },
+      noted.map((_events, index) => [index]),
+      noted.map(() => 1),
+      0,
+      1,
+      reportedEvents,
+    );
+    noted.forEach((events, index) => {
+      channel.port2.postMessage({
+        kind: "expanded",
+        index,
+        epoch: 0,
+        expansionTime: 1,
+        successors: [],
+        hashes: undefined,
+        fingerprints: undefined,
+        actions: [],
+        strings: [],
+        marks: [],
+        flags: getValueFlags(),
+        events,
+      } satisfies WorkerMessage);
+    });
+    const expandedAgain: number[] = [];
+    noted.forEach((events, index) => {
+      if (workers.take(index) !== undefined) return;
+      expandedAgain.push(index);
+      for (const event of events ?? []) reportedEvents.add(event);
+    });
+    channel.port1.close();
+    expect(expandedAgain).toEqual([2]);
   });
 
   it("stop at a value a worker reads and wasn't sent, and post its name to the search", async () => {
