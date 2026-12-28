@@ -191,13 +191,114 @@ export class StateWriter {
   }
 }
 
+const MAXIMUM_READ_PARTS = 256;
+
+interface ReadPart {
+  plan: StatePlan;
+  parts: ReadPart[];
+  /** Where the bytes of the earlier value start in those of the array that holds it. */
+  start: number;
+  length: number;
+}
+
+const createReadPart = (plan: StatePlan, budget: { parts: number }): ReadPart => {
+  budget.parts--;
+  const isSplit =
+    plan.kind === PlanKind.Fixed &&
+    plan.items.length <= budget.parts &&
+    plan.items.every((item) => item.kind > PlanKind.Mixed);
+  return {
+    plan,
+    parts: isSplit ? plan.items.map((item) => createReadPart(item, budget)) : [],
+    start: 0,
+    length: 0,
+  };
+};
+
 class StateReader {
   data: Uint8Array;
   offset: number;
+  earlier: Uint8Array;
+  earlierWords: Int32Array;
+  source: Uint8Array;
+  sourceWords: Int32Array;
 
   constructor() {
     this.data = new Uint8Array(0);
     this.offset = 0;
+    this.earlierWords = new Int32Array(64);
+    this.earlier = new Uint8Array(this.earlierWords.buffer);
+    this.source = this.data;
+    this.sourceWords = new Int32Array(0);
+  }
+
+  keep(start: number, end: number) {
+    const data = this.data;
+    if (data !== this.source) {
+      this.source = data;
+      this.sourceWords = new Int32Array(data.buffer, data.byteOffset, data.byteLength >> 2);
+    }
+    const first = start >> 2;
+    const count = (end - start + 3) >> 2;
+    if (count > this.earlierWords.length) {
+      this.earlierWords = new Int32Array(2 * count);
+      this.earlier = new Uint8Array(this.earlierWords.buffer);
+    }
+    const words = this.sourceWords;
+    const kept = this.earlierWords;
+    for (let index = 0; index < count; index++) kept[index] = words[first + index];
+  }
+
+  isRepeated(start: number, length: number) {
+    const data = this.data;
+    const earlier = this.earlier;
+    const offset = this.offset;
+    if (offset + length > data.length) return false;
+    for (let index = 0; index < length; index++) {
+      if (data[offset + index] !== earlier[start + index]) return false;
+    }
+    return true;
+  }
+
+  readPart(part: ReadPart, earlierStart: number, value: Plain): Plain {
+    if (this.isRepeated(earlierStart, part.length)) {
+      this.offset += part.length;
+      return value;
+    }
+    const start = this.offset;
+    const parts = part.parts;
+    if (parts.length === 0) {
+      const read = this.read(part.plan);
+      part.length = this.offset - start;
+      return read;
+    }
+    const values = getItems(value);
+    const items: Plain[] = [];
+    for (let index = 0; index < parts.length; index++) {
+      const inner = parts[index];
+      const innerStart = this.offset - start;
+      items[index] = this.readPart(inner, earlierStart + inner.start, values[index]);
+      inner.start = innerStart;
+    }
+    part.length = this.offset - start;
+    return items;
+  }
+
+  readFirst(part: ReadPart): Plain {
+    const start = this.offset;
+    const parts = part.parts;
+    if (parts.length === 0) {
+      const read = this.read(part.plan);
+      part.length = this.offset - start;
+      return read;
+    }
+    const items: Plain[] = [];
+    for (let index = 0; index < parts.length; index++) {
+      parts[index].start = this.offset - start;
+      items[index] = this.readFirst(parts[index]);
+    }
+    part.length = this.offset - start;
+    return items;
   }
 
   readNumber() {
@@ -375,6 +476,7 @@ class PartHasher {
   knownFirst: number;
   knownSecond: number;
   knownState: number;
+  knownValue: Plain | undefined;
 
   constructor(root: HashPart, leafCount: number, firstSeed: number, secondSeed: number) {
     this.root = root;
@@ -386,6 +488,7 @@ class PartHasher {
     this.knownFirst = 0;
     this.knownSecond = 0;
     this.knownState = 0;
+    this.knownValue = undefined;
     for (let leaf = 0; leaf < leafCount; leaf++) {
       this.seeds[2 * leaf] = mixHash(firstSeed + Math.imul(leaf + 1, 0x9e3779b1));
       this.seeds[2 * leaf + 1] = mixHash(secondSeed + Math.imul(leaf + 1, 0x85ebca77));
@@ -432,6 +535,25 @@ class PartHasher {
     this.second = (this.second + this.part[1] - this.known[place + 1]) | 0;
   }
 
+  learnChanges(node: HashPart, value: Plain, known: Plain) {
+    if (value === known) return;
+    const items = getItems(value);
+    const parts = node.parts;
+    if (parts.length > 0) {
+      const knownItems = getItems(known);
+      for (let index = 0; index < parts.length; index++) {
+        this.learnChanges(parts[index], items[index], knownItems[index]);
+      }
+      return;
+    }
+    const place = 2 * node.leaf;
+    this.hashLeaf(node, items);
+    this.first = (this.first + this.part[0] - this.known[place]) | 0;
+    this.second = (this.second + this.part[1] - this.known[place + 1]) | 0;
+    this.known[place] = this.part[0];
+    this.known[place + 1] = this.part[1];
+  }
+
   hash(value: Plain, earlier: Plain, stateCount: number) {
     if (stateCount !== 0 && this.knownState === stateCount) {
       this.first = this.knownFirst;
@@ -439,13 +561,22 @@ class PartHasher {
       this.addChanges(this.root, value, earlier);
       return;
     }
-    this.first = 0;
-    this.second = 0;
-    this.addAll(this.root, stateCount === 0 ? value : earlier);
-    if (stateCount === 0) return;
+    const known = this.knownValue;
+    this.knownValue = undefined;
+    if (stateCount === 0 || known === undefined) {
+      this.first = 0;
+      this.second = 0;
+      this.addAll(this.root, stateCount === 0 ? value : earlier);
+      if (stateCount === 0) return;
+    } else {
+      this.first = this.knownFirst;
+      this.second = this.knownSecond;
+      this.learnChanges(this.root, earlier, known);
+    }
     this.knownFirst = this.first;
     this.knownSecond = this.second;
     this.knownState = stateCount;
+    this.knownValue = earlier;
     this.addChanges(this.root, value, earlier);
   }
 }
@@ -481,6 +612,13 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
   const starts = new Int32Array(count + 1);
   const knownHashes = new Int32Array(2 * count);
   const knownStates = new Int32Array(count);
+  const knownValues: (Plain | undefined)[] = variables.map(() => undefined);
+  const budget = { parts: MAXIMUM_READ_PARTS };
+  const readParts = variables.map((variable) =>
+    variable.plan.kind > PlanKind.Mixed ? createReadPart(variable.plan, budget) : undefined,
+  );
+  let isRepeatable = false;
+  let earlierStart = 0;
   const part = new Int32Array(2);
   const reader = new StateReader();
   const hashers = variables.map((variable, index) =>
@@ -579,11 +717,15 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
           second = (second + part[1]) | 0;
           continue;
         }
+        if (knownStates[index] !== stateCount && knownValues[index] === value) {
+          knownStates[index] = stateCount;
+        }
         if (knownStates[index] !== stateCount) {
           hashVariable(index, value, output);
           knownHashes[2 * index] = part[0];
           knownHashes[2 * index + 1] = part[1];
           knownStates[index] = stateCount;
+          knownValues[index] = value;
         }
         first = (first + knownHashes[2 * index]) | 0;
         second = (second + knownHashes[2 * index + 1]) | 0;
@@ -599,11 +741,20 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
       source = cursor.data;
       reader.data = cursor.data;
       reader.offset = cursor.position;
+      const isRepeating = isRepeatable;
+      isRepeatable = false;
       for (let index = 0; index < count; index++) {
+        const readPart = readParts[index];
+        const start = starts[index] - earlierStart;
         starts[index] = reader.offset;
-        state[index] = reader.read(variables[index].plan);
+        if (readPart === undefined) state[index] = reader.read(variables[index].plan);
+        else if (isRepeating) state[index] = reader.readPart(readPart, start, current[index]);
+        else state[index] = reader.readFirst(readPart);
       }
       starts[count] = reader.offset;
+      reader.keep(cursor.position, reader.offset);
+      earlierStart = cursor.position;
+      isRepeatable = true;
       cursor.position = (reader.offset + 3) & ~3;
       current = state;
       return state;
