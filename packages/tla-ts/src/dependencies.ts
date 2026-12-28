@@ -7724,6 +7724,7 @@ const EFFECT_FLAGS = {
   leveled: LEVEL_READ,
   tlcEval: TLC_EVAL,
   nonPrintEffect: NON_PRINT_EFFECT | RANDOM | LEVEL_READ | TRACE_READ,
+  replayedUnprinted: NON_PRINT_EFFECT | RANDOM,
 };
 
 export const isExpressionImpure = (

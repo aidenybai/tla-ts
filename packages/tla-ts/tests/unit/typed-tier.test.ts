@@ -1060,6 +1060,37 @@ Next ==
     );
   });
 
+  it.each([
+    ["in Init", 'PrintT("start") /\\ x \\in 0..2 /\\ PrintT(x)', "TRUE", "x <= 90", false],
+    ["in a branch never taken", "x = 0", "TRUE", 'x <= 90 \\/ PrintT("high")', false],
+    ["in a late step", "x = 0", 'x = 70 => PrintT("late")', "x <= 90", true],
+    ["in Init and a late step", 'Print("start", x = 0)', 'x = 70 => PrintT("late")', "TRUE", true],
+    ["in Init before a violation", 'Print("start", x = 0)', "TRUE", "x < 60", true],
+    ["in a violated invariant", "x = 0", "TRUE", 'x < 60 \\/ Print("bad", FALSE)', true],
+  ])(
+    "prints what Print writes %s once, as the interpreter does",
+    async (_name, init, step, invariant, isDeclined) => {
+      const source = `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == ${init}\nNext == (${step}) /\\ x' = IF x = 80 THEN x ELSE x + 1\nInv == ${invariant}\n====`;
+      const run = async (maxSetSize: number | undefined) => {
+        const lines: string[] = [];
+        const result = await checkOnTier({
+          source,
+          config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+          maxSetSize,
+          onPrint: (line) => lines.push(String(line)),
+        });
+        return { lines, result };
+      };
+      const typed = await run(undefined);
+      const interpreted = await run(INTERPRETED_SET_SIZE);
+      expect(typed.lines).toEqual(interpreted.lines);
+      expect(typed.result.counts).toEqual(interpreted.result.counts);
+      expect(typed.result.message).toBe(interpreted.result.message);
+      expect(interpreted.result.isTierDeclined).toBe(true);
+      expect(typed.result.isTierDeclined).toBe(isDeclined);
+    },
+  );
+
   it("enumerates an Init that fails before its first state once, as TLC evaluates Init once", async () => {
     const session = new Session();
     session.connect();

@@ -3374,10 +3374,16 @@ export const isImpure = (environment: Environment) =>
 const isReplayed = (definition: Definition, environment: Environment) =>
   !hasStartupValue(definition, environment);
 
+/** Whether evaluating a definition again shows, other than by what an operator above constant level prints. */
 export const hasReplayedDefinition = (environment: Environment) =>
+  hasReplayedConstant(environment) ||
   environment.facts
     .getReplayedDefinitions()
-    .some((definition) => isReplayed(definition, environment));
+    .some(
+      (definition) =>
+        isImpureDefinition(definition, environment, "replayedUnprinted") &&
+        isReplayed(definition, environment),
+    );
 
 export const hasReplayedConstant = (environment: Environment) =>
   environment.facts

@@ -386,6 +386,8 @@ interface TypedCheck {
   workers: number;
   /** Absent when generated code runs, as it does on Node.js. */
   engine: RuleEngine | undefined;
+  /** Holds what enumerating the initial states prints until they are reported. */
+  captureInitialOutput: (enumerate: (markState: () => void) => void) => void;
   reportInitialStates: (
     initialStates: TypedResult["initialStates"],
     graph: PeriodicGraph | undefined,
@@ -7562,6 +7564,10 @@ const compileBuiltin = (
           : `((${condition.emit()}) ? ((${message.emit()}), true) : H.deopt())`,
     };
   }
+  if ((operator === "Print" && args.length === 2) || (operator === "PrintT" && args.length === 1)) {
+    const type = operator === "Print" ? compileValue(program, args[1], frame).type : createBool();
+    return { type, emit: () => "H.deopt()" };
+  }
   if (operator === "SelectSeq" && args.length === 2) {
     const sequence = compileValue(program, args[0], frame);
     const element: Type = createVar();
@@ -12687,23 +12693,26 @@ const search = (
     const isInterpreterStart = lazyFunctions.every((value) => value.enumerated === undefined);
     let isStateVisited = false;
     try {
-      forEachInitialState(
-        check.init,
-        environment,
-        (state) => {
-          isStateVisited = true;
-          if (!check.acceptsInitialState(state)) throw DEOPT;
-          pushWord(initialStarts, initialBytes.size);
-          for (let index = 0; index < state.length; index++) {
-            const value = state[index];
+      check.captureInitialOutput((markState) =>
+        forEachInitialState(
+          check.init,
+          environment,
+          (state) => {
+            isStateVisited = true;
+            markState();
+            if (!check.acceptsInitialState(state)) throw DEOPT;
+            pushWord(initialStarts, initialBytes.size);
+            for (let index = 0; index < state.length; index++) {
+              const value = state[index];
 
-            unifyValue(program.variableTypes[index], value, program.plains);
-            writeValue(initialBytes, value, program.plains);
-          }
-          return false;
-        },
-        check.scope,
-        check.initPredicates,
+              unifyValue(program.variableTypes[index], value, program.plains);
+              writeValue(initialBytes, value, program.plains);
+            }
+            return false;
+          },
+          check.scope,
+          check.initPredicates,
+        ),
       );
     } catch (error) {
       if (
@@ -13600,7 +13609,6 @@ const search = (
       active.stop();
       return merged;
     };
-    /** Leaves states for the main thread before each chunk, so all threads finish together. */
     const dispatchAhead = () => {
       if (chunks.size > 0 && active.getPending(getIdlestWorker()) === 0) {
         ownShare = Math.max(ownShare * 0.9, MINIMUM_OWN_SHARE);
@@ -13627,7 +13635,6 @@ const search = (
       waits++;
       return false;
     };
-    /** Merges the chunks that start at a state, and returns the state that the main thread expands. */
     const mergeAhead = (from: number) => {
       let merged = from;
       readStarts();

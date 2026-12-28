@@ -2331,7 +2331,7 @@ export const createSearch = (
                 ...getLiveExpressions(liveness ?? []),
               ],
               environment,
-              "replayed",
+              "replayedUnprinted",
             ));
       return hasReplayedEffects || symmetryGroup?.some((images) => !isPermutation(images))
         ? undefined

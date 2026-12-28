@@ -663,7 +663,12 @@ const searchStates = (
 ): CheckResult | Promise<CheckResult> => {
   const loadedFrom = options.shouldDeferWorkers ? clock.now() : undefined;
   const config = getModelConfig(options);
-  const output = createOutputCapture(options.onPrint ?? console.log);
+  const onPrint = options.onPrint ?? console.log;
+  let repeatedLines = 0;
+  const output = createOutputCapture((text) => {
+    if (repeatedLines > 0) repeatedLines--;
+    else onPrint(text);
+  });
   const captureOutput = output.captureOutput;
   const printOutput = (lines: OutputLine[]) => {
     for (const line of lines) {
@@ -2194,6 +2199,9 @@ const searchStates = (
     options.onLongSearch?.();
   };
   let isTypedInitialReported = false;
+  let initialOutput: OutputLine[] = [];
+  let initialProgress: { line: number; count: number }[] = [];
+  let shownLines = 0;
   let typedPeriodic: PeriodicWork | undefined;
   let typedGraph: PeriodicGraph | undefined;
   const typedChecks =
@@ -2215,13 +2223,35 @@ const searchStates = (
       livenessCheck: options.livenessCheck ?? "default",
       workers: options.workers ?? 1,
       engine,
+      captureInitialOutput: (enumerate) => {
+        initialProgress = [];
+        let visited = 0;
+        const markState = () => {
+          reportInitialStatesProgress(visited++, (progress) => {
+            const line = output.getCapturedLines()?.length ?? 0;
+            initialProgress.push({ line, count: progress.count });
+          });
+        };
+        initialOutput = captureOutput(() => enumerate(markState)).lines;
+      },
       reportInitialStates: (initialStates, graph) => {
         typedGraph = graph;
         computedInitialStates = initialStates;
         if (isTypedInitialReported) return;
         isTypedInitialReported = true;
-        for (let count = 2; count < initialStates.generated; count *= 2) {
-          reportInitialStatesProgress(count, options.onProgress);
+        shownLines = initialOutput.length;
+        if (shownLines > 0) {
+          let shown = 0;
+          for (const mark of initialProgress) {
+            printOutput(initialOutput.slice(shown, mark.line));
+            reportInitialStatesProgress(mark.count, options.onProgress);
+            shown = mark.line;
+          }
+          printOutput(initialOutput.slice(shown));
+        } else {
+          for (let count = 2; count < initialStates.generated; count *= 2) {
+            reportInitialStatesProgress(count, options.onProgress);
+          }
         }
         options.onProgress?.({ kind: "initial-states-computed", initialStates });
         typedPeriodic = createPeriodicWork();
@@ -2246,11 +2276,12 @@ const searchStates = (
     });
   const typed =
     typedSearch instanceof TlaError ||
-    (options.isContinued &&
+    ((options.isContinued || shownLines > 0) &&
       typedSearch &&
       (typedSearch.violation || typedSearch.deadlock || typedSearch.lasso))
       ? undefined
       : typedSearch;
+  if (typed === undefined) repeatedLines = shownLines;
   const parallel =
     typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {
