@@ -1412,6 +1412,23 @@ TLA.contract(keep, ({ args: [value], exit }) => {
     expect(results.checked.status).toBe(0);
     expect(results.proved.status).toBe(0);
   });
+
+  it.each([
+    ["(inner: boolean) => !inner || inner", 0],
+    ["(inner: 0 | 1) => inner < 2", 0],
+    ["(inner: number) => inner + value === value + inner", 0],
+    ["(inner: 0 | 1) => inner < 1", 3],
+  ])("decides %s in a file that another re-exports", async (inner, status) => {
+    const folder = writeFiles({
+      "laws.ts": `export const law = TLA.forall((value: 0 | 1) => TLA.forall(${inner}));\n`,
+      "main.ts": 'export * from "./laws.ts";\n',
+    });
+    const results = await Promise.all([
+      run(folder, ["tlapm", "--cache-dir", "laws-cache", "laws.ts"]),
+      run(folder, ["tlapm", "--cache-dir", "main-cache", "main.ts"]),
+    ]);
+    expect(results.map((result) => result.status)).toEqual([status, status]);
+  });
 });
 
 describe("a directory whose calls take text that TLA+ strings can't hold", () => {
