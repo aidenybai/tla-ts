@@ -197,3 +197,40 @@ export const has = (key: "a" | "b") => {
     },
   );
 });
+
+describe("stores a time the host's clock gives in a Map natively", () => {
+  const getBuiltinCrossings = (result: EngineResult) =>
+    result.crossings.filter((entry) => entry[0].includes("CallBuiltin@"));
+
+  it("where no key is a time", async () => {
+    const native = await checkBothEngines(`const items = new Map<string, number>();
+export const set = (key: "a" | "b") => {
+  if (items.set(key, Date.now()) !== items) throw new Error("wrong");
+};
+export const read = (key: "a" | "b") => {
+  const time = items.get(key);
+  if ((time === undefined) === items.has(key)) throw new Error("wrong");
+  if (time !== undefined && time > 1000) items.delete(key);
+};
+export const holds = () => items.size <= 2;
+`);
+    expect(native.status).toBe("success");
+    expect(getBuiltinCrossings(native)).toEqual([]);
+  });
+
+  it.each([
+    ["the key is a time", "items.set(Date.now(), Date.now())"],
+    ["an earlier key is a time", "items.set(Date.now(), 1);\n  items.set(5, Date.now())"],
+    ["the value is random", 'items.set("a", Math.random())'],
+    ["Number.isInteger reads the time", 'if (Number.isInteger(Date.now())) items.set("a", 1)'],
+  ])("but not where %s", async (_name, statement) => {
+    const native = await checkBothEngines(`let count = 0;
+export const run = () => {
+  const items = new Map<unknown, number>();
+  ${statement};
+  count = items.size;
+};
+`);
+    expect(getBuiltinCrossings(native)).not.toEqual([]);
+  });
+});
