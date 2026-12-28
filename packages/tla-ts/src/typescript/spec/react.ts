@@ -187,6 +187,15 @@ const skipDomStatement = (
   return index;
 };
 
+const HOST_INTERFACES = [
+  "Event",
+  "ErrorEvent",
+  "InputEvent",
+  "PointerEvent",
+  "SubmitEvent",
+  "CSSStyleDeclaration",
+];
+
 interface SerializedDomTables {
   kinds: [string, string[]][];
   members: [string, string[]][];
@@ -518,8 +527,7 @@ export const getDomTablesFromText = (text: string): DomTables => {
   const kinds = new Map<string, Set<string>>(nodeKinds);
   kinds.set("#node", allNodeOwners);
   kinds.set("window", windowOwners);
-  kinds.set("Event", getAncestors("Event"));
-  kinds.set("ErrorEvent", getAncestors("ErrorEvent"));
+  for (const name of HOST_INTERFACES) kinds.set(name, getAncestors(name));
   const ownerSet = new Set<string>();
   for (const names of kinds.values()) {
     for (const name of names) ownerSet.add(name);
@@ -681,8 +689,7 @@ export const getDomTables = (declarations: ts.SourceFile): DomTables => {
   const kinds = new Map<string, Set<string>>(nodeKinds);
   kinds.set("#node", allNodeOwners);
   kinds.set("window", windowOwners);
-  kinds.set("Event", getAncestors("Event"));
-  kinds.set("ErrorEvent", getAncestors("ErrorEvent"));
+  for (const name of HOST_INTERFACES) kinds.set(name, getAncestors(name));
   const ownerSet = new Set<string>();
   for (const names of kinds.values()) {
     for (const name of names) ownerSet.add(name);
@@ -920,10 +927,59 @@ const findMatch = (node, member, selector, elements) => {
   return elements.find((element) => parts.every((part) => matchesPart(element, part, stop))) ?? null;
 };
 
+const styleMissing = process.getBuiltinModule("tla-ts:dom", "CSSStyleDeclaration") ?? Object.prototype;
+const UNMODELED_STYLES = ["cssText", "getPropertyPriority", "item", "length", "parentRule"];
+
+const isStyleProperty = (key) =>
+  typeof key === "string" &&
+  !UNMODELED_STYLES.includes(key) &&
+  !(key in Object.prototype) &&
+  (styleMissing === Object.prototype || key in styleMissing);
+
+const getStyleKey = (name) => {
+  if (name.startsWith("--")) return name;
+  const key = name.toLowerCase().replace(/^-(?=webkit-)/, "").replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase());
+  return key === "float" ? "cssFloat" : key;
+};
+
+const stylePrototype = {
+  setProperty(name, value, priority) {
+    if (priority !== undefined && priority !== "") return styleMissing.setProperty;
+    const key = getStyleKey(name);
+    if (key.startsWith("--") || isStyleProperty(key)) {
+      if (value === "" || value === null) delete this[key];
+      else setOwn(this, { [key]: String(value).trim() });
+    }
+  },
+  getPropertyValue(name) {
+    const key = getStyleKey(name);
+    return key.startsWith("--") ? (this[key] ?? "") : isStyleProperty(key) ? this[key] : "";
+  },
+  removeProperty(name) {
+    const value = this.getPropertyValue(name);
+    delete this[getStyleKey(name)];
+    return value;
+  },
+};
+Object.setPrototypeOf(
+  stylePrototype,
+  new Proxy(Object.create(styleMissing), {
+    get(target, key, style) {
+      const isUnset = Object.keys(style).every((name) => name.startsWith("--") || style[name] === "");
+      return isStyleProperty(key) && isUnset ? "" : Reflect.get(target, key, style);
+    },
+    set(target, key, value, style) {
+      if (!isStyleProperty(key)) return Reflect.set(target, key, value, style);
+      setOwn(style, { [key]: value });
+      return true;
+    },
+  }),
+);
+
 class Element extends Node {
   constructor(tagName, ownerDocument, namespaceURI) {
     super(1, tagName.toUpperCase(), ownerDocument, null);
-    setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: {} });
+    setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: Object.create(stylePrototype) });
     if (this.tagName === "INPUT") setOwn(this, { type: "text", value: "", checked: false });
     if (this.tagName === "TEXTAREA") setOwn(this, { type: "textarea", rawValue: "", isDirty: false });
     if (this.tagName === "SELECT") setOwn(this, { value: "" });
@@ -1275,8 +1331,43 @@ const runListeners = (event, isReported) => {
   return event;
 };
 
-const dispatch = (target, type) =>
-  runListeners({
+const getInterface = (name) => process.getBuiltinModule("tla-ts:dom", name) ?? Object.prototype;
+
+const INTERFACES = {
+  change: eventMissing,
+  click: getInterface("PointerEvent"),
+  input: getInterface("InputEvent"),
+  submit: getInterface("SubmitEvent"),
+};
+
+const CLICK = {
+  altKey: false,
+  button: 0,
+  buttons: 0,
+  ctrlKey: false,
+  detail: 1,
+  metaKey: false,
+  movementX: 0,
+  movementY: 0,
+  relatedTarget: null,
+  shiftKey: false,
+  view: window,
+};
+for (const name of ["clientX", "clientY", "pageX", "pageY", "screenX", "screenY"])
+  CLICK[name] = new Proxy({}, { get: () => INTERFACES.click[name] });
+
+const getSubmitter = (form) => {
+  const button = getElements(form).find((element) =>
+    element.tagName === "BUTTON"
+      ? !["button", "reset"].includes(element.getAttribute("type")?.toLowerCase())
+      : element.tagName === "INPUT" && ["image", "submit"].includes(element.type),
+  );
+  return button === undefined || button.hasAttribute("disabled") ? null : button;
+};
+
+const dispatch = (target, type) => {
+  const event = Object.create(INTERFACES[type]);
+  setOwn(event, {
     type,
     target,
     srcElement: target,
@@ -1294,7 +1385,10 @@ const dispatch = (target, type) =>
     preventDefault() {
       this.defaultPrevented = true;
     },
-  }, false);
+    ...(type === "click" ? CLICK : type === "submit" ? { submitter: getSubmitter(target) } : {}),
+  });
+  return runListeners(event, false);
+};
 
 export const fire = (kind, label, value) => {
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
