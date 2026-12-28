@@ -19,7 +19,7 @@ interface TextProps {
 
 const UNIT_SPACE = /(?<=\d) (?=(?:s|ms|KB|MB|GB)\b)/g;
 
-const Text = (props: TextProps) =>
+export const Text = (props: TextProps) =>
   getInlineParts(props.text).map((part) => {
     if (part.href !== undefined)
       return (

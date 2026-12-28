@@ -99,7 +99,11 @@ const createWorker = (
     import(workerData.source + "/typescript/spec/worker-program.ts"),
     import(workerData.source + "/successor-workers.ts"),
     import(workerData.source + "/contracts/desugar.ts"),
-  ]).then(([parallel, model, prepare, engine, values, compile, workerProgram, successorWorkers, language]) => ({
+  ]).then((modules) => {
+    // HACK: ProgramCode holds the environment of a model that reads process, so every mode needs the same one.
+    delete process.env.TLA_TS_STEP_ENGINE;
+    return modules;
+  }).then(([parallel, model, prepare, engine, values, compile, workerProgram, successorWorkers, language]) => ({
     desugar: language.desugar,
     check: parallel.check,
     compileModelToJsTla: model.compileModelToJsTla,
