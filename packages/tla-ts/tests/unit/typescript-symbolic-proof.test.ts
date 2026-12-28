@@ -1648,6 +1648,8 @@ export const holds = () => ${test} || count === count;
     "`a.${version}`.indexOf('.', 2) === `a.${major}`.length && 'a.b'.concat(version).indexOf('.', -5) === 1",
     "`a.${version}`.lastIndexOf('.') === `a.${major}`.length && `a.${version}`.lastIndexOf('.', 2) === 1",
     "version.lastIndexOf('/') === -1 && `/${version}`.lastIndexOf('/', -1) === 0",
+    "`cafe\\u0301${version}`.normalize() === `caf\\u00e9${version}`",
+    "`${version}\\u00e9`.normalize('NFD') === `${version}e\\u0301` && version.normalize('NFKC') === version",
     "version.length > 2 && version.length < 60 && `v${major}`.startsWith('v')",
     "(`${major}`.length === 2) === (major > 9 && major < 100)",
     "`${major}`.padStart(2, '0') === (major < 10 ? `0${major}` : `${major}`)",
