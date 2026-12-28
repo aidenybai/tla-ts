@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { compileAndCheck, recheckWithNewConfig } from "./compile-worker";
+import { compileAndCheck, compileAndCheckEdited, recheckWithNewConfig } from "./compile-worker";
 
 const DIE_HARD = join(import.meta.dirname, "../fixtures/typescript/examples/die-hard/die-hard.ts");
 
@@ -72,5 +72,62 @@ ${getCounter(1500, 1400)}TLA.constraint((counter: Counter) => counter.count < 12
       status: "success",
       distinctStates: 901,
     });
+  });
+});
+
+describe("a file whose exports can't be called", () => {
+  const FAULTY = `const user = undefined as { n: number } | undefined;
+export const read = (item: symbol) => user!.n;
+`;
+  const UNCALLED =
+    "tla-ts can't check any export of uncalled.ts: it calls no function that it exports, for the reasons above";
+
+  it("isn't reported as checked", async () => {
+    const checked = await compileAndCheck(FAULTY, "/tla-ts/uncalled.ts");
+    expect(checked.status).toBe("error");
+    expect(checked.failure).toMatch(/^tla-ts calls no read: /);
+    expect(checked.failure?.endsWith(`\n${UNCALLED}`)).toBe(true);
+  });
+
+  it("is reported as checked where one of them can be called", async () => {
+    const source = `${FAULTY}export const one = () => 1;\n`;
+    expect(await compileAndCheck(source, "uncalled.ts")).toMatchObject({ status: "success" });
+  });
+
+  it("isn't reported as checked where the check builds no argument for them", async () => {
+    const source = `export class Token {
+  constructor() {
+    throw new Error("no token");
+  }
+}
+export const read = (token: Token) => token;
+`;
+    const checked = await compileAndCheck(source, "uncalled.ts");
+    expect(checked.status).toBe("error");
+    expect(checked.failure).toContain(UNCALLED);
+  });
+
+  it("is reported as checked where its module gains an invariant to check", async () => {
+    const checked = await compileAndCheckEdited(FAULTY, "uncalled.ts", [
+      { part: "source", text: "\n====", replacement: "\nAdded == 1 = 1\n====" },
+      {
+        part: "config",
+        text: "SPECIFICATION Spec",
+        replacement: "SPECIFICATION Spec\nINVARIANT Added",
+      },
+    ]);
+    expect(checked).toMatchObject({ status: "success" });
+  });
+
+  it("keeps a fault of its top-level code", async () => {
+    const checked = await compileAndCheck(`${FAULTY}read(Symbol());\n`, "uncalled.ts");
+    expect(checked.status).not.toBe("success");
+    expect(checked.failure).toContain("Cannot read properties of undefined (reading 'n')");
+    expect(checked.failure).not.toContain(UNCALLED);
+  });
+
+  it("is reported as checked where it exports nothing and its top-level code runs", async () => {
+    const source = "if ([1, 2].length !== 2) throw new Error();\n";
+    expect(await compileAndCheck(source, "main.ts")).toMatchObject({ status: "success" });
   });
 });
