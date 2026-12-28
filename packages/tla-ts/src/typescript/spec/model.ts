@@ -65,7 +65,8 @@ import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
-import { getIoDriverCode, IO_CALLS, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
+import { defineViewValue } from "./view";
+import { getIoCalls, getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
 import {
   DRIVER,
   DRIVER_CODE,
@@ -283,7 +284,7 @@ EventText(a, r) ==
       text == IF IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" THEN EngineText(r) ELSE CheckText(r)
   IN IF IsUnhandled(r) THEN name \o " leaves a promise rejected with no handler: " \o text
      ELSE name \o " throws: " \o text
-Completed(r) == IF r.c.type = "throw" THEN Assert(FALSE, ThrownText(r)) ELSE r
+Completed(r) == IF r.c.type = "throw" THEN Assert(FALSE, CheckText(r)) ELSE r
 \* A step's state, which starts counting the writes to what exists.
 StepStart(s) == [s EXCEPT !.written = FALSE, !.writeMark = [objects |-> s.objs.size, environments |-> s.envs.size]]
 \* Whether the records of heap h up to mark are those of before, or Kept of them.
@@ -395,11 +396,11 @@ ReturnedOf(r, returns) ==
       t == IF returns.kind = "awaited" THEN returns.type ELSE returns
   IN IF v = <<>> \/ IsOfType(r.s, v[1], t) THEN "" ELSE ReturnedText(r.s, v[1]) \o StrayText(r.s, v[1], t, "")
 StrayOf(s, name, args, returns) == ReturnedOf(ModelCall(s, name, args), returns)
-FlaggedOf(s, name, args, returns) == LET r == ModelCall(s, name, args) IN [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r), returned |-> ReturnedOf(r, returns) # ""]
-\* What a call of name that an assumption checks throws, <<r>> or <<>>, whether it returns and changes what existed, and ReturnedOf it.
+FlaggedOf(s, name, args, returns) == LET r == ModelCall(s, name, args) IN [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> IsChanged(s, r), returned |-> ReturnedOf(r, returns) # ""]
+\* What a call of name that an assumption checks throws, <<r>> or <<>>, whether it changes what existed, and ReturnedOf it.
 AssumedOf(s, name, args, returns) ==
   LET r == ModelCall(s, name, args) IN
-  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
+  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> IsChanged(s, r),
    returned |-> ReturnedOf(r, returns)]
 ConvertedFlaggedOf(c, name, returns) == LET outcome == FlaggedOf(c.s, name, c.args, returns) IN [thrown |-> outcome.thrown, changed |-> outcome.changed, returned |-> outcome.returned, converted |-> c]
 \* AssumedOf of the arguments that c converts, [s, args], with them, which later checks of the same domains call with.
@@ -623,44 +624,6 @@ const getSymmetricDefinitions = (symmetric: string[][], includeViewSym = false) 
     ...viewSym,
   ];
 };
-
-const getViewValue = (name: string, isSymmetric: boolean) =>
-  foldNames(String.raw`RECURSIVE ${name}(_, _, _)
-${name}(s, v, depth) ==
-  IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
-  LET text(units) == ${isSymmetric ? "LET sym == SymmetricOf(units) IN IF sym # Empty THEN sym ELSE units" : "units"}
-      part(w) == ${name}(s, w, depth + 1)
-  IN CASE IsRandomValue(v) -> RandomShowStop(<<v>>)
-    [] IsClock(v) -> ClockStop
-    [] v.type \in {"undefined", "null"} -> <<v.type>>
-    [] v.type = "string" -> <<"string", text(v.value)>>
-    [] v.type \in {"boolean", "number", "bigint"} -> <<v.type, v.value>>
-    [] v.type = "object" ->
-         LET o == O(s, v)
-             data(k) == o.props[PropBucket(k)][k].value
-             shown(k) == IF data(k) = Absent THEN Assert(FALSE, "tla-ts can't show an accessor") ELSE part(data(k))
-             bag(values) ==
-               LET kept == Range(values) IN
-               IF Cardinality(kept) = Len(values) THEN <<kept>>
-               ELSE <<kept, [x \in kept |-> Cardinality({i \in DOMAIN values : values[i] = x})]>>
-             fields ==
-               LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
-               IN {<<text(keys[i].value), shown(keys[i])>> : i \in DOMAIN keys}
-         IN CASE o.class = "array" ->
-                   LET key(i) == Str(NumToString(NumFromInt(i - 1)))
-                   IN <<"array", [i \in 1..NumToInt(data(SV("length")).value) |-> IF HasProp(o, key(i)) THEN shown(key(i)) ELSE <<"hole">>]>>
-              [] o.class = "set" ->
-                   LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty) IN <<"set", bag([i \in DOMAIN elements |-> part(elements[i])])>>
-              [] o.class = "map" ->
-                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
-                   IN <<"map", bag([i \in DOMAIN entries |-> <<part(entries[i].key), part(entries[i].value)>>])>>
-              [] o.class \in {"function", "builtin", "bound"} -> <<"function", Val(ToStr(s, data(SV("name")))).value>>
-              [] "randomKeys" \in DOMAIN o ->
-                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
-              [] o.class = "date" ->
-                   LET time == o.slots.data IN <<"date", IF IsClock(time) \/ IsRandomValue(time) THEN <<>> ELSE <<time.value>>, fields>>
-              [] OTHER -> <<o.class, fields>>
-    [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol yet")`);
 
 const getHeapSymmetricDefinitions = (symmetric: string[][]) => [
   `SymmetricHeapSets == <<${symmetric
@@ -914,7 +877,7 @@ ExitStep(s, e) ==
   ELSE IF e.written THEN Assert(FALSE, "tla-ts can't model an action that changes the state and then calls process.exit")
   ELSE {StepEnd(s)}
 StepOf(s, name, converted, a, shown, at) ==
-  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s) ELSE IF r.c.type = "throw" THEN Assert(FALSE, shown \o ThrownText(r) \o " (arguments " \o ToString(SubSeq(a, 2, Len(a))) \o at \o ")")
+  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s) ELSE IF r.c.type = "throw" THEN Assert(FALSE, shown \o CheckText(r) \o " (arguments " \o ToString(SubSeq(a, 2, Len(a))) \o at \o ")")
          ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
 \* A step that stops where it throws a fault, and where it throws another error, which a check's call
 \* counts as no violation, leaves the state that its writes before the throw made, as Node keeps them.
@@ -946,12 +909,12 @@ const STEP_OF_BLOCKS = parseStaticBlocks(STEP_OF);
 const UNSETTLED_CHECKS = String.raw`\* AssumedOf for a function whose return type may be a boolean, with whether it returns false.
 SettledAssumedOf(s, name, args, returns) ==
   LET r == ModelCall(s, name, args) IN
-  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
+  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> IsChanged(s, r),
    returned |-> ReturnedOf(r, returns), isFalse |-> r.c.type # "throw" /\ Val(r) = False]
 \* AssumedOf for an async function whose promise may hold a boolean, with whether that is false.
 AwaitedSettledAssumedOf(s, name, args, returns) ==
   LET r == ModelCall(s, name, args) IN
-  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
+  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> IsChanged(s, r),
    returned |-> ReturnedOf(r, returns), isFalse |-> r.c.type # "throw" /\ IsFulfilledFalse(r)]
 \* FaultStepOf for an async function, which stops where its promise is fulfilled with false too.
 AwaitedFaultStepOf(s, name, args, documented) ==
@@ -1959,7 +1922,7 @@ const planModel = (
         define(
           "Convert",
           (name) =>
-            `${name}(s, x) ==\n  LET r == IF s = ${getStepStart()} /\\ x \\in DOMAIN ${table.built} THEN ${table.built}[x] ELSE ${table.construct}(s, x)\n  IN IF r.c.type = "throw" THEN Assert(FALSE, "tla-ts can't construct a value whose constructor throws: " \\o ThrownText(r)) ELSE [s |-> r.s, v |-> Val(r)]`,
+            `${name}(s, x) ==\n  LET r == IF s = ${getStepStart()} /\\ x \\in DOMAIN ${table.built} THEN ${table.built}[x] ELSE ${table.construct}(s, x)\n  IN IF r.c.type = "throw" THEN Assert(FALSE, "tla-ts can't construct a value whose constructor throws: " \\o CheckText(r)) ELSE [s |-> r.s, v |-> Val(r)]`,
         ),
         undefined,
       );
@@ -2932,10 +2895,6 @@ const planModel = (
       : getLeadingArguments(action, exported.get(action)?.parameters.length ?? 0, state, values);
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
   const calls = getFreeName("serviceCalls");
-  const idleInit =
-    options.isService === true
-      ? ` /\\ ${calls} = [isIdle |-> ApplyTo(IoLabels, ${variable}) = <<>>, running |-> <<>>, returned |-> <<>>]`
-      : "";
   const getServiceStep = (outcomes: string, names: readonly string[]) => {
     let outcome = "o";
     while (names.includes(outcome)) outcome += "_";
@@ -2990,7 +2949,7 @@ const planModel = (
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, ${shownArguments}, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
+        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(converted.s, ${startIndex}, converted.args)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, ${shownArguments}, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
     );
     if (startIndex !== undefined) {
       serviceActions.push(
@@ -3521,7 +3480,7 @@ const planModel = (
         (operatorName) =>
           `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned${strayText === undefined ? ' # ""' : ""}}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
       );
-      const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
+      const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed${isStateless ? "" : ` /\\ ${calls}[v].thrown = <<>>`})`;
       const location = getLocation(name);
       const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}]) ELSE PrintT(${outcome}[4])`;
       if (isStateless) {
@@ -3596,19 +3555,21 @@ const planModel = (
     steps.push(`${name} == ${defineStepCheck(name)}`);
   }
   let generatedViewName: string | undefined;
+  let serviceView: string | undefined;
   if (config.view !== undefined) {
     const viewName = config.view;
     entries.add(viewName);
     defined.add(viewName);
     const viewValue =
-      options.refiningStack === undefined
-        ? define("ViewValue", (operatorName) => getViewValue(operatorName, useViewSymmetry))
-        : "Shown";
+      options.refiningStack === undefined ? defineViewValue(define, useViewSymmetry) : "Shown";
     const viewOp = define("ViewOf", (operatorName) => {
       const value = `${viewValue}(r.s, Val(r), 0)`;
       return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
     });
-    steps.push(`${viewName} == ApplyTo(${viewOp}, ${variable})`);
+    if (options.isService === true) serviceView = viewOp;
+    steps.push(
+      `${viewName} == ${options.isService === true ? calls : `ApplyTo(${viewOp}, ${variable})`}`,
+    );
   } else if (useHeapSymmetry) {
     generatedViewName = getFreeName("TsSymmetricView");
     const symHeapOp = define(
@@ -3618,6 +3579,10 @@ const planModel = (
     );
     steps.push(`${generatedViewName} == ApplyTo(${symHeapOp}, ${variable})`);
   }
+  const idleInit =
+    options.isService === true
+      ? ` /\\ ${calls} = [isIdle |-> ApplyTo(IoLabels, ${variable}) = <<>>, running |-> <<>>, returned |-> <<>>${serviceView === undefined ? "" : `, view |-> <<ApplyTo(${serviceView}, ${variable})>>`}]`
+      : "";
   for (const name of config.properties) {
     const definition = definitions.get(name);
     const tags = exported.get(name)?.tags;
@@ -3838,7 +3803,7 @@ const planModel = (
   if (options.isService === true) {
     const complete = getFreeName("CompleteRequest");
     steps.push(
-      IO_CALLS,
+      getIoCalls(serviceView),
       ...serviceActions,
       `${complete} == \\E i \\in 1..Len(ApplyTo(IoLabels, ${variable})) : ${getServiceStep(`ApplyTo(IoComplete, <<${variable}, i>>)`, ["i"])}`,
     );
@@ -4325,6 +4290,7 @@ const planModel = (
       isScript: false,
       learnKeys: (keys) => finish(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
+      orderView: (config.view ?? generatedViewName) === undefined ? compiled.orderView : undefined,
       notes:
         unshown.length === 0
           ? notes
@@ -4367,7 +4333,10 @@ const planModel = (
       hasView: config.view !== undefined,
       isLowered: lowered !== undefined,
       isStartLooping: lowered !== undefined && createNativeUnits(file, system).isStartLooping(),
-      serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
+      serviceVariables:
+        options.isService === true
+          ? { heap: variable, calls, hasView: serviceView !== undefined }
+          : undefined,
       callLimit: options.isService === true ? callLimit : undefined,
       limitedClasses,
       entryCache:

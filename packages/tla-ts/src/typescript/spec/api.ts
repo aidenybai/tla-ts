@@ -51,6 +51,7 @@ interface JsTlaCompiled extends CompiledSpec {
   exportCounts: ExportCounts | undefined;
   exportTables: ReadonlyMap<string, number> | undefined;
   notes: readonly string[];
+  assuming: readonly string[];
 }
 
 interface ProgramSources {
@@ -119,6 +120,7 @@ export const compileJsTla = (
       preparedModules: compiled.preparedModules,
       learnKeys: (keys) => getCompiled(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
+      orderView: compiled.orderView,
     };
   };
   return {
@@ -127,6 +129,7 @@ export const compileJsTla = (
     exportCounts: model.exportCounts,
     exportTables: isScriptFile ? undefined : model.exportTables,
     notes: model.notes,
+    assuming: model.assuming,
     regions: spec.regions.flatMap((region) => {
       const declaration = sourceFile.statements.find((statement) =>
         ts.isVariableStatement(statement)

@@ -25,12 +25,15 @@ export interface CompiledSpec {
   learnKeys?: (keys: readonly (Value | undefined)[]) => CompiledSpec | Promise<CompiledSpec>;
   /** The host's answer, as TLA+, to a key of HostLearn that the spec's tables leave out. */
   answerHost?: (key: Value) => string | undefined;
+  /** The view that hides only the order in which node:zlib's work finished, where the compiler added one. */
+  orderView?: string;
 }
 
-interface CountedExports {
-  counts: ExportCounts;
+interface CheckedProgram {
+  exportCounts: ExportCounts | undefined;
   name: string;
   notes: readonly string[];
+  assuming: readonly string[];
 }
 
 const acceptedCompiledSpecs = new WeakMap<
@@ -42,7 +45,7 @@ const acceptedCompiledSpecs = new WeakMap<
     readonly loadModule?: CompiledSpec["loadModule"];
     /** Compiles the program for the full engine where the fast one stopped with this message. */
     readonly recompile?: (stopMessage: string) => CompiledSpec | undefined;
-    readonly exports?: CountedExports;
+    readonly checked?: CheckedProgram;
   }
 >();
 
@@ -133,14 +136,15 @@ export const compile = async (options: CompileOptions): Promise<CompiledSpec> =>
   const api = await import("./typescript/spec/api");
   const compiled = api.compileJsTla(options, runtime, { isEnvironmentLearned: true });
   const accepted = acceptedCompiledSpecs.get(compiled.preparedModules);
-  if (accepted !== undefined && compiled.exportCounts !== undefined) {
+  if (accepted !== undefined) {
     const fileName = getSlashPath(options.fileName ?? "spec.ts");
     acceptedCompiledSpecs.set(compiled.preparedModules, {
       ...accepted,
-      exports: {
-        counts: compiled.exportCounts,
+      checked: {
+        exportCounts: compiled.exportCounts,
         name: fileName.slice(fileName.lastIndexOf("/") + 1),
         notes: compiled.notes,
+        assuming: compiled.assuming,
       },
     });
   }

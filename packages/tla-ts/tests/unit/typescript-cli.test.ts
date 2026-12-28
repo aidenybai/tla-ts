@@ -267,6 +267,39 @@ ${method}}
     });
   });
 
+  describe("names an error that Node makes, and exits as for one that the program makes", () => {
+    const COUNT =
+      "let count = 0;\nexport const step = () => {\n  count = (count + 1) % 4;\n  STEP\n};\n";
+    const LAW =
+      'import { TLA } from "tla";\nexport const law = TLA.forall((value: 0 | 1) => {\n  FAIL\n  return value < 2;\n});\n';
+    const FAIL = 'if (count === 3) decodeURIComponent("%");';
+
+    it.each([
+      [
+        "an invariant",
+        `${COUNT.replace("  STEP\n", "")}export const isSmall = () => {\n  ${FAIL}\n  return true;\n};\n`,
+        76,
+      ],
+      ["a step", COUNT.replace("STEP", FAIL), 14],
+      ["a law", LAW.replace("FAIL", FAIL.replace("count === 3", "value === 1")), 75],
+      ["the top level", `const count = 3;\n${FAIL}\nexport const getCount = () => count;\n`, 10],
+    ])("thrown in %s", (_place, source, status) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "decode.ts"), source);
+      const decoded = runCli(directory, ["-strictThrows", "decode.ts"]);
+      expect(decoded.stdout).toMatch(/URIError, with the message that Node writes/);
+      expect(decoded.stdout).not.toContain("tla-ts can't");
+      expect(decoded.status).toBe(status);
+      writeFileSync(
+        join(directory, "decode.ts"),
+        source.replace('decodeURIComponent("%")', 'throw new Error("odd")'),
+      );
+      const thrown = runCli(directory, ["-strictThrows", "decode.ts"]);
+      expect(thrown.stdout).toMatch(/odd/);
+      expect(thrown.status).toBe(status);
+    });
+  });
+
   describe("exits as a check it can't finish where a call reads what tla-ts leaves out", () => {
     const RANDOM =
       '"tla-ts can\'t read a value made from Math.random, which the host picks at random"';
