@@ -588,8 +588,8 @@
   );
   @supports (animation-timeline: scroll()) {
     animation:
-      fade-start linear both,
-      fade-end linear both;
+      fade-start 1s linear both,
+      fade-end 1s linear both;
     animation-timeline: scroll(self y);
     animation-range:
       0 2rem,
@@ -606,8 +606,8 @@
   );
   @supports (animation-timeline: scroll()) {
     animation:
-      fade-start linear both,
-      fade-end linear both;
+      fade-start 1s linear both,
+      fade-end 1s linear both;
     animation-timeline: scroll(self x);
     animation-range:
       0 2rem,
