@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vite-plus/test";
 import { createSetFunctions, type PlainOrder } from "../../src/plain-order";
-import { createRuleRunner } from "../../src/rule-engine";
+import { createRuleRunner, type FasterRule, type RuleRunner } from "../../src/rule-engine";
 import { Operation, OP_STRIDE } from "../../src/rule-operations";
-import { compileRule } from "../../src/rule-program";
+import { compileRule, type RuleCode } from "../../src/rule-program";
 import { MIXED, RuleLevel } from "../../src/rule-plans";
 import { UnsupportedRule } from "../../src/rule-syntax";
 import { HELPERS, RecPool, type Plain } from "../../src/typed-tier-runtime";
@@ -73,7 +73,7 @@ const createProgramSource = (random: (limit: number) => number) => {
   const getStatement = (depth: number): string => {
     if (depth === 0) return `emit(${getNumber(2)}, ${getNumber(1)}, c, false);`;
     const inner = () => getStatement(depth - 1);
-    switch (random(6)) {
+    switch (random(8)) {
       case 0:
         return `if (${getBoolean(2)}) { ${inner()} } else { ${inner()} }`;
       case 1: {
@@ -90,11 +90,102 @@ const createProgramSource = (random: (limit: number) => number) => {
         return `{ let x = ${getNumber(1)}; if (${getBoolean(1)}) x = ${getNumber(1)}; emit(x, b, c, false); }`;
       case 4:
         return `for (let r = ${getNumber(1)} & 255; r !== 0; r &= r - 1) { emit(r, 31 - Math.clz32(r & -r), c, false); }`;
+      case 5:
+        return `{ let x = ${getNumber(1)}; for (let r = x & 4095; r !== 0; r &= r - 1) { const y = x; x = ${getNumber(1)} ^ r; emit(x, y, r, false); } emit(x, ${getNumber(1)}, c, false); }`;
+      case 6:
+        return `{ const x = (${getNumber(1)} & 4095) | ${random(64)}; for (let r = x; r !== 0; r &= r - 1) { emit(r, 31 - Math.clz32(r & -r), x, false); } emit(x, ${getNumber(1)}, c, false); }`;
       default:
         return `if (((x) => { if (${getBoolean(1)}) return x < 9; return ${getBoolean(1)}; })(${getNumber(1)})) { ${inner()} }`;
     }
   };
   return `const a = (state[0] | 0), b = (state[1] | 0), c = (state[2] | 0); ${getStatement(3)} ${getStatement(2)}`;
+};
+
+const createArraySource = (random: (limit: number) => number) => {
+  const words = ["x", "y", "i"];
+  const lists = ["rows"];
+  const items = ["row"];
+  let count = 0;
+  const pick = (names: string[]) => names[random(names.length)];
+  const getIndex = () => {
+    switch (random(8)) {
+      case 0:
+        return pick(words);
+      case 1:
+        return `(${pick(words)}) - 1`;
+      case 2:
+      case 3:
+        return String(random(2));
+      default:
+        return `${pick(words)} & 1`;
+    }
+  };
+  const getRead = () => {
+    if (random(2) === 0) return `(${pick(items)}[${getIndex()}] ?? H.deopt())`;
+    return `((${pick(lists)}[${getIndex()}] ?? H.deopt())[${random(2)}] ?? H.deopt())`;
+  };
+  const getWord = () => {
+    if (random(3) !== 0) return getRead();
+    return random(2) === 0 ? pick(words) : `${pick(random(2) === 0 ? lists : items)}.length`;
+  };
+  const getTest = () => {
+    const list = pick(random(2) === 0 ? lists : items);
+    const index = pick(words);
+    switch (random(4)) {
+      case 0:
+        return `(${index} < 0 || ${index} >= ${list}.length)`;
+      case 1:
+        return `(${index} >= 0 && ${index} < ${list}.length)`;
+      default:
+        return `(${getWord()} ${pick(["===", "!==", "<", "<=", ">="])} ${getWord()})`;
+    }
+  };
+  const getStatement = (depth: number): string => {
+    const name = `v${count++}`;
+    const inner = () => (depth === 0 ? "" : getStatement(depth - 1));
+    switch (random(depth === 0 ? 5 : 9)) {
+      case 0: {
+        const word = getWord();
+        words.push(name);
+        return `const ${name} = ${word};`;
+      }
+      case 1: {
+        const read = `${pick(lists)}[${getIndex()}]`;
+        items.push(name);
+        return `const ${name} = ${read} ?? H.deopt();`;
+      }
+      case 2:
+        return `x = ${getWord()} & ${random(4)};`;
+      case 3: {
+        const list = pick(lists);
+        const code = `const ${name} = (() => { const k = ${getIndex()}; if (k < 0 || k >= ${list}.length) H.deopt(); if (${getTest()}) return ${list}; const c = ${list}.slice(); c[k] = [${getWord()}, ${getWord()}]; return c; })();`;
+        lists.push(name);
+        return code;
+      }
+      case 4:
+        return `emit([${pick(lists)}, [${getWord()}, ${pick(words)}]], false);`;
+      default: {
+        const scopes = [words.length, lists.length, items.length];
+        const restore = () => {
+          words.length = scopes[0];
+          lists.length = scopes[1];
+          items.length = scopes[2];
+        };
+        const isLoop = random(3) === 0;
+        const test = isLoop
+          ? `for (let i = 0; i < ${pick(lists)}.length; i++)`
+          : `if (${getTest()})`;
+        const body = `${test} { ${inner()} ${inner()} }`;
+        restore();
+        if (isLoop) return body;
+        const other = `else { ${inner()} }`;
+        restore();
+        return `${body} ${other}`;
+      }
+    }
+  };
+  const body = Array.from({ length: 6 }, () => getStatement(2)).join(" ");
+  return `const rows = state[0]; const row = state[1]; const i = 1; const y = row[0]; let x = row[1]; ${body} emit([rows, [x, y]], false);`;
 };
 
 const runRule = (source: string, state: number[]) => {
@@ -109,7 +200,7 @@ const runRule = (source: string, state: number[]) => {
   runner.registers.set(state);
   runner.run();
   const first = found.splice(0);
-  const faster = createRuleRunner({ ...program, code: program.getFasterCode() }, emitted, () =>
+  const faster = createRuleRunner({ ...program, ...program.getFasterCode() }, emitted, () =>
     found.push([...emitted]),
   );
   for (let run = 0; run < 2; run++) {
@@ -128,6 +219,9 @@ const runCode = (source: string, state: number[]) => {
   run(HELPERS, TABLE, (...words: number[]) => found.push(words.slice(0, 3)), state);
   return found;
 };
+
+const READ_ALL =
+  "for (let j = 0, b = state[0], p; j < b.length && ((p = b[j]), true); j++) { if (p[0] === 9) r.push(p); } ";
 
 describe("rule engine", () => {
   it("emits the same states as the generated code", () => {
@@ -370,7 +464,20 @@ describe("rule engine", () => {
       "let c = 0; for (let i = 0; i < state[0].length; i++) for (let j = 0; j < i; j++) { if (state[0][j] === 2) break; c = c * 2 + j + 1; } emit([[c], state[1]], false);",
       "let i = 0; for (; i < state[1].length; i++) if (state[1][i].length === 1) break; emit([[i, state[1].length], state[1]], false);",
     ];
+    const constantSources = [
+      "const K = [[1, 2], [3, 1], [2, 2]]; const sum = (s) => s.length === 0 ? 0 : (() => { let l; const lf = () => s[0]; return H.add(((l ??= lf())[0] === state[0][0] ? 10 : (l ??= lf())[1]), sum(H.tail(s))); })(); emit([[sum(K), sum([])], state[1]], sum(H.tail(K)) > 9);",
+      "const K = [1, 2, 3, 4, 5, 6, 7, 8, 9]; const sum = (s) => s.length === 0 ? state[0].length : s[0] * sum(H.tail(s)) - 1; emit([[sum(H.tail(H.tail(K)))], state[1]], false);",
+      "const T = H.append([4, 5, 6, 7, 8, 9, 10, 11, 12], 13); const long = (s) => s.length === 0 ? 1 : state[0][1] + long(H.tail(s)); emit([[long(T.concat(T))], state[1]], false);",
+      "let x = 1; const read = () => x; const y = read(); x = state[0][0]; const z = read(); x = 7; emit([[y, z, read()], state[1]], false);",
+      "let x = 1; const bump = () => { x += 2; return x; }; const y = bump(); const z = bump(); emit([[x, y, z], state[1]], false);",
+      "let x = 1; const read = () => x; if (state[0][0] === 3) x = 2; const y = read(); let z = 0; for (let i = 0; i < state[0].length; i++) { x = i; z = z * 4 + read(); } emit([[x, y, z, read()], state[1]], false);",
+      "const pick = (n) => { const r = []; for (let i = 0, q; i < n && ((q = i * i), true); i++) { if (q === 4) continue; if (q > 20) break; { const q = 1; r.push(q); } r.push(q); } return r; }; const k = pick(9); let c = 0; for (let i = 0; i < k.length; i++) c = c * 3 + k[i] + state[0][0]; emit([k, [[c]]], false);",
+      "const safe = (n) => { if (n > 1) return -n; else return H.deopt(); }; const both = (n) => (n > 5 || n === 2) && !(n === 7) ? n >>> 1 : ~n; emit([[safe(3), both(2), both(7), both(8), both(-1)], state[1]], false);",
+      "let k; const kf = () => [2, 3]; let r = 0; if (state[0].length > 2) r = (k ??= kf())[1]; r = r + (k ??= kf())[0]; emit([[r], state[1]], false);",
+      "const add = (a, b) => H.add(a, b); const f = () => add(2147483647, 1); emit([[add(2, 3), state[0][0] < 100 ? 1 : f()], state[1]], false);",
+    ];
     sources.push(
+      ...constantSources,
       ...sameSources,
       ...helperSources,
       ...mixedSources,
@@ -420,9 +527,9 @@ describe("rule engine", () => {
         for (let offset = 0; offset < program.code.length; offset += OP_STRIDE) {
           operations.add(program.code[offset]);
         }
-        const run = (code: number[]) => {
+        const run = (code: RuleCode) => {
           const runner = createRuleRunner(
-            { ...program, code },
+            { ...program, ...code },
             new Int32Array(0),
             () => {},
             (next, isUnchanged) => found.push(structuredClone([next, isUnchanged])),
@@ -439,7 +546,7 @@ describe("rule engine", () => {
         runSource(HELPERS, state, (next: Plain[], isUnchanged: boolean) =>
           expected.push(structuredClone([next, isUnchanged])),
         );
-        expect(run(program.code), source).toEqual(expected);
+        expect(run(program), source).toEqual(expected);
         expect(run(program.getFasterCode()), source).toEqual(expected);
       }
     }
@@ -464,10 +571,12 @@ describe("rule engine", () => {
     );
     expect(isJoined).toBe(true);
     const shared = [1, 2];
-    for (const code of [program.code, program.getFasterCode()]) {
+    for (const code of [program, program.getFasterCode()]) {
       const found: number[] = [];
       const emitted = new Int32Array(1);
-      const runner = createRuleRunner({ ...program, code }, emitted, () => found.push(emitted[0]));
+      const runner = createRuleRunner({ ...program, ...code }, emitted, () =>
+        found.push(emitted[0]),
+      );
       runner.references[0] = [
         [1, shared],
         [2, 7],
@@ -590,7 +699,7 @@ describe("rule engine", () => {
       });
       expect(program.code).toContain(Operation.FirstId);
       const runner = createRuleRunner(
-        isFaster ? { ...program, code: program.getFasterCode() } : program,
+        isFaster ? { ...program, ...program.getFasterCode() } : program,
         new Int32Array(0),
         () => {},
         (state) => found.push([...state]),
@@ -650,71 +759,84 @@ describe("rule engine", () => {
   });
 
   it.each([
-    ["a constant", "", "7"],
-    ["a variable", "for (let k = 6; k < 9; k++)", "k"],
-  ])("searches records by two fields for %s as the generated code does", (_name, loop, wanted) => {
-    const source = `const r = []; ${loop} { for (let i = 0, a = state[0], q; i < a.length && ((q = a[i]), true); i++) {
+    ["a constant", "", "7", 1],
+    ["a variable", "for (let k = 6; k < 9; k++)", "k", 1],
+    ["a constant after other loops over the list", READ_ALL + READ_ALL, "7", 1],
+    [
+      "a variable after other loops over the list",
+      `${READ_ALL}for (let k = 6; k < 9; k++)`,
+      "k",
+      1,
+    ],
+    ["its position", "", "i", 0],
+    ["its position after other loops over the list", READ_ALL, "i", 0],
+  ])(
+    "searches records by two fields for %s as the generated code does",
+    (_name, loop, wanted, pairCount) => {
+      const source = `const r = []; ${loop} { for (let i = 0, a = state[0], q; i < a.length && ((q = a[i]), true); i++) {
       if (q[D[0][q[0]]] === 20 && (D[1][q[0]] >= 0 ? q[D[1][q[0]]] : H.deopt()) === ${wanted}) r.push(q); } }
       emit([r], false);`;
-    const constants = { H: HELPERS, D: [Int32Array.of(1, 1, 2), Int32Array.of(2, 3, -1)] };
-    const record = { kind: "array" as const, item: MIXED, fields: [{ kind: "word" as const }] };
-    const program = compileRule(source, {
-      constants,
-      states: ["state"],
-      shapes: [{ kind: "array", item: record, fields: [] }],
-      isStateEmitted: true,
-    });
-    const faster = program.getFasterCode();
-    const isPair = (operation: number, offset: number) =>
-      offset % OP_STRIDE === 0 && operation === Operation.FindTaggedPair;
-    expect(faster.some(isPair)).toBe(true);
-    // eslint-disable-next-line no-new-func
-    const generated = new Function("H", "D", "state", "emit", source);
-    const getResult = (run: (found: Plain[]) => void) => {
-      const found: Plain[] = [];
-      try {
-        run(found);
-      } catch (error) {
-        return error;
+      const constants = { H: HELPERS, D: [Int32Array.of(1, 1, 2), Int32Array.of(2, 3, -1)] };
+      const record = { kind: "array" as const, item: MIXED, fields: [{ kind: "word" as const }] };
+      const program = compileRule(source, {
+        constants,
+        states: ["state"],
+        shapes: [{ kind: "array", item: record, fields: [] }],
+        isStateEmitted: true,
+      });
+      const faster = program.getFasterCode();
+      const isPair = (operation: number, offset: number) =>
+        offset % OP_STRIDE === 0 && operation === Operation.FindTaggedPair;
+      expect(faster.fused.filter(isPair).length).toBeGreaterThanOrEqual(pairCount);
+      // eslint-disable-next-line no-new-func
+      const generated = new Function("H", "D", "state", "emit", source);
+      const getResult = (run: (found: Plain[]) => void) => {
+        const found: Plain[] = [];
+        try {
+          run(found);
+        } catch (error) {
+          return error;
+        }
+        return found;
+      };
+      const records: Plain[] = [
+        [0, 20, 7],
+        [0, 20, 8],
+        [0, 21, 7],
+        [1, 20, 3, 7],
+        [1, 20, 7, 3],
+        [1, 19, 7, 7],
+        [2, 20, 19],
+        [2, 7, 20],
+      ];
+      if (wanted === "i") records.unshift([0, 20, 0], [0, 20, 1], [1, 20, 9, 2], [0, 20, 3]);
+      const random = createRandom(5);
+      let failed = 0;
+      for (let round = 0; round < 500; round++) {
+        const kinds = round % 4 === 0 ? records.length : records.length - 1;
+        const items = Array.from({ length: random(9) }, () => records[random(kinds)]);
+        const expected = getResult((found) =>
+          generated(HELPERS, constants.D, [items], (next: Plain[]) => found.push(next)),
+        );
+        if (!Array.isArray(expected)) failed++;
+        for (const code of [program, faster]) {
+          const result = getResult((found) => {
+            const runner = createRuleRunner(
+              { ...program, ...code },
+              new Int32Array(0),
+              () => {},
+              (next) => found.push(structuredClone(next)),
+            );
+            runner.references[0] = items;
+            runner.run();
+          });
+          expect(result).toEqual(expected);
+        }
       }
-      return found;
-    };
-    const records: Plain[] = [
-      [0, 20, 7],
-      [0, 20, 8],
-      [0, 21, 7],
-      [1, 20, 3, 7],
-      [1, 20, 7, 3],
-      [1, 19, 7, 7],
-      [2, 20, 19],
-      [2, 7, 20],
-    ];
-    const random = createRandom(5);
-    let failed = 0;
-    for (let round = 0; round < 500; round++) {
-      const kinds = round % 4 === 0 ? records.length : records.length - 1;
-      const items = Array.from({ length: random(9) }, () => records[random(kinds)]);
-      const expected = getResult((found) =>
-        generated(HELPERS, constants.D, [items], (next: Plain[]) => found.push(next)),
-      );
-      if (!Array.isArray(expected)) failed++;
-      for (const code of [program.code, faster]) {
-        const result = getResult((found) => {
-          const runner = createRuleRunner(
-            { ...program, code },
-            new Int32Array(0),
-            () => {},
-            (next) => found.push(structuredClone(next)),
-          );
-          runner.references[0] = items;
-          runner.run();
-        });
-        expect(result).toEqual(expected);
-      }
-    }
-    expect(failed).toBeGreaterThan(50);
-    expect(failed).toBeLessThan(400);
-  });
+      expect(failed).toBeGreaterThan(20);
+      expect(failed).toBeLessThan(400);
+    },
+  );
 
   it("drops the tests that a path has already decided", () => {
     const source = `const a = (state[0] | 0), b = (state[1] | 0), c = (state[2] | 0);
@@ -745,8 +867,8 @@ describe("rule engine", () => {
       states: ["state"],
       shapes: [{ kind: "word" }],
     });
-    for (const code of [program.code, program.getFasterCode()]) {
-      const runner = createRuleRunner({ ...program, code }, new Int32Array(0), () => {});
+    for (const code of [program, program.getFasterCode()]) {
+      const runner = createRuleRunner({ ...program, ...code }, new Int32Array(0), () => {});
       runner.registers[0] = 1;
       expect(runner.run()).toBe(1);
       runner.registers[0] = 2;
@@ -770,6 +892,73 @@ describe("rule engine", () => {
     }
   });
 
+  it("shares the faster code of a rule with the threads that run the same rule", () => {
+    const Odd = { has: (word: number) => word % 2 === 1 };
+    const Large = { has: (word: number) => word > 4 };
+    const fasterRules: FasterRule[] = [];
+    const createPoolRunner = (pool: string) => {
+      const program = compileRule(`return ${pool}.has(state[0]) || state[0] === 2;`, {
+        constants: { Odd, Large },
+        states: ["state"],
+        shapes: [{ kind: "word" }],
+      });
+      let compiled = 0;
+      const getFasterCode = () => {
+        compiled++;
+        return program.getFasterCode();
+      };
+      const ignore = () => {};
+      const runner = createRuleRunner(
+        { ...program, getFasterCode },
+        new Int32Array(0),
+        ignore,
+        ignore,
+        fasterRules,
+      );
+      return (isHeld: (word: number) => boolean) => {
+        for (let run = 0; run < 5000; run++) {
+          runner.registers[0] = run % 8;
+          expect(runner.run() !== 0).toBe(isHeld(run % 8) || run % 8 === 2);
+        }
+        return compiled;
+      };
+    };
+    expect(createPoolRunner("Odd")(Odd.has)).toBe(1);
+    const shared = structuredClone(fasterRules);
+    expect(createPoolRunner("Odd")(Odd.has)).toBe(0);
+    expect(createPoolRunner("Large")(Large.has)).toBe(1);
+    expect(fasterRules.map((rule) => rule.plain)).toEqual([shared[0].plain, shared[0].plain]);
+  });
+
+  it("prepares the faster code of the rules that run often, once", () => {
+    const program = compileRule("return (state[0] & 7) > 4;", {
+      constants: {},
+      states: ["state"],
+      shapes: [{ kind: "word" }],
+    });
+    let compiled = 0;
+    const getFasterCode = () => {
+      compiled++;
+      return program.getFasterCode();
+    };
+    const runner = createRuleRunner({ ...program, getFasterCode }, new Int32Array(0), () => {});
+    const runTimes = (runs: number) => {
+      for (let run = 0; run < runs; run++) {
+        runner.registers[0] = run;
+        expect(runner.run() !== 0).toBe(run % 8 > 4);
+      }
+    };
+    runner.prepare(1e9);
+    runTimes(100);
+    runner.prepare(19);
+    expect(compiled).toBe(0);
+    runner.prepare(20);
+    expect(compiled).toBe(1);
+    runTimes(5000);
+    runner.prepare(20);
+    expect(compiled).toBe(1);
+  });
+
   it("reads the level of each run without calling a function", () => {
     const level = { value: 1 };
     const program = compileRule(
@@ -781,7 +970,7 @@ describe("rule engine", () => {
       },
     );
     expect(program.calls).toHaveLength(0);
-    expect(program.readStates).toBe(1);
+    expect(program.readInputs).toEqual([0]);
     const runner = createRuleRunner(program, new Int32Array(0), () => {});
     for (let word = 0; word < 12; word++) {
       for (let depth = 1; depth < 12; depth++) {
@@ -799,6 +988,9 @@ describe("rule engine", () => {
       "((r) => ((r = (n, a) => ((n === a) ? (true) : ((n <= 0) ? (false) : (r(n - 2, a))))), r(state[0], state[1]) || r(state[1], 3)))()",
       "((r) => ((r = (n, a) => ((n <= 0) ? (a + 0) : (r(n - 1, a * 2 + n)))), r(state[0], state[1]) > 9))()",
       "((r) => ((r = (n) => ((n <= 0) ? ([]) : (H.append(r(n - 1), n)))), (r(state[0])).length > state[1]))()",
+      "((r) => ((r = (n, a) => ((n < 2) ? (n + a) : (r(n - 1, a) * 2 + r(n - 2, a + n) + n * a))), r(state[0], state[1]) > 40))()",
+      "((r) => ((r = (n, a) => { for (let i = 0; i < n; i++) { const k = n * 3 + i; if (((k ^ a) & 1) === 0 && r(n - i - 1, a + i) && k !== a + 7) return true; if (k === a * 2) return true; } return false; }), r(state[0], state[1])))()",
+      "((r) => ((r = (n) => ((n <= 0) ? ([]) : (H.append(H.append(r(n - 1), n), r(n - 2).length)))), (r(state[0])).length > state[1] && (r(state[0]))[0] === 1))()",
       "Pool.has(state[0] > state[1], state[1])",
     ];
     const Pool = { has: (isMore: Plain, word: Plain) => isMore === true && word !== 2 };
@@ -808,16 +1000,482 @@ describe("rule engine", () => {
         states: ["state"],
         shapes: [{ kind: "word" }, { kind: "word" }],
       });
-      const runner = createRuleRunner(program, new Int32Array(0), () => {});
+      const runners = [program, program.getFasterCode()].map((code) =>
+        createRuleRunner({ ...program, ...code }, new Int32Array(0), () => {}),
+      );
       // eslint-disable-next-line no-new-func
       const run = new Function("H", "Pool", "state", `return ${source};`);
       for (let first = 0; first < 8; first++) {
         for (let second = 0; second < 8; second++) {
-          runner.registers.set([first, second]);
           const expected: unknown = run(HELPERS, Pool, [first, second]);
-          expect(runner.run() !== 0, `${source} ${first} ${second}`).toBe(expected);
+          for (const runner of runners) {
+            runner.registers.set([first, second]);
+            expect(runner.run() !== 0, `${source} ${first} ${second}`).toBe(expected);
+          }
         }
       }
     }
+  });
+
+  it("joins the operations that read, test and copy items", () => {
+    const words = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
+    const lists = { kind: "array" as const, item: words, fields: [] };
+    const records = { kind: "array" as const, item: MIXED, fields: [] };
+    const cases = [
+      {
+        source:
+          "const a = state[0][0], b = state[0][1]; for (let i = 0; i < 9; i++) if (i >= a && i <= b) emit([[i], state[1]], false);",
+        joined: Operation.JumpOutside,
+      },
+      {
+        source:
+          "const w = state[0][0], a = state[0][1], b = state[0][2]; for (let i = 0; i < 4; i++) { const v = w >>> 1 & 7; if (v >= a && v <= b) emit([[v, i], state[1]], false); }",
+        joined: Operation.JumpFieldOutside,
+      },
+      {
+        source:
+          "const a = state[0][1], b = state[0][2]; for (let i = 0; i < state[0].length; i++) { const v = state[0][i]; if (v >= a && v <= b) emit([[v, i], state[1]], false); }",
+        joined: Operation.JumpItemOutside,
+      },
+      {
+        source:
+          "for (let i = 0; i < state[0].length; i++) { const x = state[0][i]; emit([[x], [[x, i, x, i, x, i, x], [i], [], [x, i, 1, 2, 3], [x, 4, i, 6], [x, i, 9], [i, x], [i, x, i, x, 5, 5]]], false); }",
+        joined: Operation.MakeArray,
+      },
+      {
+        source:
+          "for (let i = 0; i < state[1].length; i++) { const n = state[1].slice(); const r = n[i].slice(); n[i] = r; r[0] = i; emit([state[0], n], false); emit([state[0], state[1]], false); }",
+        joined: undefined,
+      },
+      {
+        source:
+          "const n = state[0].slice(); for (let i = 0; i < 6; i++) { if (i >= n.length) n.push(i * 2); n[0] = n[i]; } emit([n, state[1]], false);",
+        joined: Operation.JumpShorter,
+      },
+    ];
+    const states: Plain[][] = [
+      [
+        [2, 5, 7],
+        [[4, 4], [5]],
+      ],
+      [[5, 2, 6, 3], [[1]]],
+      [[0, 0, 0], []],
+      [
+        [-3, -3, 2_147_483_647],
+        [[1], [2], [3, 4]],
+      ],
+    ];
+    for (const entry of cases) {
+      const source = entry.source;
+      const joined = entry.joined;
+      const program = compileRule(source, {
+        constants: { H: HELPERS, Math },
+        states: ["state"],
+        shapes: [words, lists],
+        isStateEmitted: true,
+      });
+      const codes = [program, program.getFasterCode()];
+      if (joined !== undefined) {
+        const hasJoined = codes.some((code) =>
+          code.code.some((operation, offset) => offset % OP_STRIDE === 0 && operation === joined),
+        );
+        expect(hasJoined, source).toBe(true);
+      }
+      for (const state of states) {
+        const before = structuredClone(state);
+        const expected: unknown[] = [];
+        // eslint-disable-next-line no-new-func
+        new Function("H", "state", "emit", source)(HELPERS, state, (next: Plain[]) =>
+          expected.push(structuredClone(next)),
+        );
+        for (const code of codes) {
+          const found: unknown[] = [];
+          const runner = createRuleRunner(
+            { ...program, ...code },
+            new Int32Array(0),
+            () => {},
+            (next) => found.push(structuredClone(next)),
+          );
+          for (const [position, value] of state.entries()) {
+            if (Array.isArray(value)) runner.references[position] = value;
+          }
+          runner.run();
+          expect(found, source).toEqual(expected);
+          expect(state).toEqual(before);
+        }
+      }
+    }
+    const program = compileRule(
+      "const all = state[0]; let sum = 0; for (let i = 0; i < all.length; i++) { const r = all[i], p = F[r[0]]; if (p >= 1) sum = sum * 4 + (r[p] === 7 ? 1 : 2); if (p >= 1 && r[p] === 7) sum = sum + 1; } emit(sum, false);",
+      {
+        constants: { F: Int32Array.of(-1, 1, 2) },
+        states: ["state"],
+        shapes: [{ kind: "array", item: records, fields: [] }],
+      },
+    );
+    for (const code of [program, program.getFasterCode()]) {
+      const emitted = new Int32Array(1);
+      const found: number[] = [];
+      const runner = createRuleRunner({ ...program, ...code }, emitted, () =>
+        found.push(emitted[0]),
+      );
+      runner.references[0] = [
+        [0, 7],
+        [1, 7],
+        [2, 7, true],
+        [2, true, 7],
+      ];
+      runner.run();
+      expect(found).toEqual([42]);
+      runner.references[0] = [[2, 7]];
+      expect(() => runner.run()).toThrow();
+    }
+  });
+
+  it("reads an item again after the rule changes a copy of its array", () => {
+    const words = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
+    const sources = [
+      "const n = state[0].slice(); const x = n[0]; n[0] = x + 1; const y = n[0]; n[0] = y + state[0][0]; emit([n.concat([x, y, n[0], state[0][0]])], false);",
+      "const n = state[0].slice(); for (let i = 1; i < n.length; i++) { n[i] = n[i - 1] + n[i]; if (n[i] > 6) n[0] = n[i]; } emit([n.concat([n[0], n.length])], false);",
+      "const n = state[0].slice(); const k = n.length; n.push(k); if (state[0].length === k) n.push(n.length); emit([n], n.length === k);",
+      "let a = state[0]; const x = a[0]; if (x > 2) a = [9, 8, 7]; emit([[x, a[0], a.length, state[0][0], a[0] + a[1]]], false);",
+      "let i = 0; const x = state[0][i]; i = 1; const y = state[0][i]; if (x < y) i = 0; emit([[x, y, state[0][i], state[0][1], state[0][0]]], false);",
+      "for (let i = 0; i < 2; i++) { if (state[0].length > 2) emit([[state[0][2], i]], false); emit([[state[0][0], state[0].length]], false); }",
+    ];
+    for (const source of sources) {
+      const program = compileRule(source, {
+        constants: { H: HELPERS, Math },
+        states: ["state"],
+        shapes: [words],
+        isStateEmitted: true,
+      });
+      for (const items of [
+        [1, 2],
+        [3, 2, 5],
+        [4, 4, 0, 9],
+      ]) {
+        const expected: unknown[] = [];
+        // eslint-disable-next-line no-new-func
+        new Function("H", "state", "emit", source)(HELPERS, [items], (next: Plain[]) =>
+          expected.push(structuredClone(next)),
+        );
+        for (const code of [program, program.getFasterCode()]) {
+          const found: unknown[] = [];
+          const runner = createRuleRunner(
+            { ...program, ...code },
+            new Int32Array(0),
+            () => {},
+            (next) => found.push(structuredClone(next)),
+          );
+          runner.references[0] = items;
+          runner.run();
+          expect(found, source).toEqual(expected);
+        }
+      }
+    }
+  });
+
+  it("finds, adds and tests pooled records in loops as the generated code does", () => {
+    const source = `const all = state[0]; let set = state[1]; let seen = 0;
+      for (let i = 0; i < all.length; i++) {
+        const item = all[i], kind = item[0], key = item[1];
+        if (kind > 1) {
+          const made = [kind, key, true];
+          set = RP[0].withRecord(set, made);
+        }
+        const other = [key, kind];
+        if (RP[0].hasRecord(set, other)) seen |= 1 << i;
+        const kept = [3, key];
+        const next = RP[0].withRecord(set, kept);
+        if (key === 2) emit([[[key, seen]], next], false);
+      }
+      emit([[[0, seen]], set], false);`;
+    const pair = {
+      kind: "array" as const,
+      item: undefined,
+      fields: [{ kind: "word" as const }, { kind: "word" as const }],
+    };
+    const createPool = () => {
+      const compare = (left: Plain[], right: Plain[]) =>
+        left.length - right.length ||
+        Number(left[0]) - Number(right[0]) ||
+        Number(left[1]) - Number(right[1]);
+      const pool = new RecPool(3, compare, undefined, 2);
+      pool.getId([2, 1]);
+      return pool;
+    };
+    const pools = [createPool(), createPool(), createPool()];
+    const [plain, faster] = pools.slice(1).map((pool) =>
+      compileRule(source, {
+        constants: { H: HELPERS, RP: [pool] },
+        states: ["state"],
+        shapes: [
+          { kind: "array", item: pair, fields: [] },
+          { kind: "array", item: { kind: "word" }, fields: [] },
+        ],
+        isStateEmitted: true,
+      }),
+    );
+    const code = faster.getFasterCode();
+    const operations = new Set(code.fused.filter((_operation, offset) => offset % OP_STRIDE === 0));
+    expect(operations).toContain(Operation.WithPushed);
+    expect(operations).toContain(Operation.HasPushed);
+    // eslint-disable-next-line no-new-func
+    const generated = new Function("H", "RP", "state", "emit", source);
+    const random = createRandom(11);
+    for (let round = 0; round < 200; round++) {
+      const items = Array.from({ length: random(8) }, () => [random(5), random(4)]);
+      const expected: unknown[] = [];
+      generated(HELPERS, [pools[0]], [items, [1, 0]], (next: Plain[]) =>
+        expected.push(structuredClone(next)),
+      );
+      for (const program of [plain, { ...faster, ...code }]) {
+        const found: unknown[] = [];
+        const runner = createRuleRunner(
+          program,
+          new Int32Array(0),
+          () => {},
+          (next) => found.push(structuredClone(next)),
+        );
+        runner.references[0] = items;
+        runner.references[1] = [1, 0];
+        runner.run();
+        expect(found, JSON.stringify(items)).toEqual(expected);
+      }
+    }
+    expect(pools[2].records).toEqual(pools[0].records);
+  });
+
+  it.each([
+    [
+      "nested loops over the ids of one set",
+      `for (let i = 0, a = RP[0].selectIds(state[0], 0), j; i < a.length && ((j = a[i]), true); i++) {
+        for (let k = 0, b = RP[0].selectIds(state[0], 1), n; k < b.length && ((n = b[k]), true); k++) {
+          if (RP[0].getField(0, n) !== RP[0].getField(1, j)) emit([state[0], [j, n, RP[0].getField(1, n)]], false);
+        }
+      }`,
+    ],
+    [
+      "a field that some records don't have",
+      `for (let i = 0, a = RP[0].selectIds(state[0], 1), j; i < a.length && ((j = a[i]), true); i++) {
+        emit([state[0], [RP[0].getField(1, j), RP[0].getField(2, j)]], false);
+      }`,
+    ],
+    [
+      "records that the loop adds",
+      `for (let i = 0, a = RP[0].selectIds(state[0], 0), j; i < a.length && ((j = a[i]), true); i++) {
+        const next = RP[0].withRecord(state[0], [0, RP[0].getField(1, j) + 4, 1]);
+        for (let k = 0, b = RP[0].selectIds(next, 0), n; k < b.length && ((n = b[k]), true); k++) emit([next, [n, RP[0].getField(1, n)]], false);
+      }`,
+    ],
+    [
+      "an operator that calls itself in a loop over ids",
+      `const f0 = (d, x) => { let r = x; for (let i = 0, a = RP[0].selectIds(state[0], d), j; i < a.length && ((j = a[i]), true); i++) {
+        r = d === 0 ? r : H.add(H.multiply(f0(d - 1, r) & 1023, 3), RP[0].getField(1, j)); } return r; };
+      emit([state[0], [f0(1, 5), f0(0, 6)]], false);`,
+    ],
+  ])("reads the fields of records by id for %s", (_name, source) => {
+    const compare = (left: Plain[], right: Plain[]) =>
+      Number(left[0]) - Number(right[0]) ||
+      Number(left[1]) - Number(right[1]) ||
+      Number(left[2] ?? 0) - Number(right[2] ?? 0);
+    const createPool = () => {
+      const pool = new RecPool(3, compare, undefined, 3);
+      pool.getId([1, 2]);
+      pool.getFilter([0, 0], 0);
+      pool.getFilter([1, 1], 2);
+      pool.getColumn([0, 0], 0);
+      pool.getColumn([1, 1], 1);
+      pool.getColumn([2, -1], 0);
+      return pool;
+    };
+    const pools = [createPool(), createPool(), createPool()];
+    const words = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
+    const compile = (pool: RecPool) =>
+      compileRule(source, {
+        constants: { H: HELPERS, RP: [pool] },
+        states: ["state"],
+        shapes: [words, words],
+        isStateEmitted: true,
+      });
+    const plain = compile(pools[1]);
+    const faster = compile(pools[2]);
+    const code = faster.getFasterCode();
+    // eslint-disable-next-line no-new-func
+    const generated = new Function("H", "RP", "state", "emit", source);
+    const random = createRandom(23);
+    for (let round = 0; round < 60; round++) {
+      const records = Array.from({ length: random(7) }, () =>
+        random(3) === 0 ? [1, random(4)] : [0, random(4), random(3)],
+      );
+      const collect = (
+        pool: RecPool,
+        run: (set: Plain[], emit: (next: Plain[]) => void) => void,
+      ) => {
+        const found: unknown[] = [];
+        try {
+          run(pool.pack(records), (next) => found.push(structuredClone(next)));
+        } catch (error) {
+          found.push(String(error));
+        }
+        return found;
+      };
+      const expected = collect(pools[0], (set, emit) =>
+        generated(HELPERS, [pools[0]], [set, []], emit),
+      );
+      for (const [index, program] of [plain, { ...faster, ...code }].entries()) {
+        const found = collect(pools[index + 1], (set, emit) => {
+          const runner = createRuleRunner(program, new Int32Array(0), () => {}, emit);
+          runner.references[0] = set;
+          runner.references[1] = [];
+          runner.run();
+        });
+        expect(found, JSON.stringify(records)).toEqual(expected);
+      }
+    }
+  });
+
+  it("keeps the fields of records by id as their pool grows, in the order of a sorted set", () => {
+    const pool = new RecPool(
+      3,
+      (left, right) => Number(right[1]) - Number(left[1]) || Number(left[0]) - Number(right[0]),
+      undefined,
+      2,
+    );
+    const first = pool.getId([0, 7, true]);
+    const filter = pool.getFilter([1, 1], 7);
+    const flags = pool.getColumn([2, -1], 0);
+    const indexes = pool.getColumn([1, 1], 7);
+    expect(pool.getColumn([2, -1], 0)).toBe(flags);
+    expect(pool.getColumn([1, 1], 0)).not.toBe(indexes);
+    const second = pool.getId([1, 9]);
+    const third = pool.getId([1, 7]);
+    const fourth = pool.getId([0, 2 ** 33, false]);
+    expect(pool.getField(flags, first)).toBe(1);
+    expect(pool.getField(flags, fourth)).toBe(0);
+    expect(() => pool.getField(flags, second)).toThrow();
+    expect(() => pool.getField(indexes, fourth)).toThrow();
+    expect(pool.getField(indexes, second)).toBe(2);
+    const set = pool.pack([
+      [1, 7],
+      [1, 9],
+      [0, 7, true],
+    ]);
+    expect(pool.selectIds(set, filter)).toEqual([first, third]);
+    const ids = new Int32Array(8);
+    expect(pool.writeIds(set, filter, ids)).toBe(2);
+    expect(pool.copyIds(ids, 2)).toEqual([first, third]);
+    const copy = new RecPool(3, undefined, structuredClone(pool.getWorkerData()));
+    expect(copy.getField(indexes, second)).toBe(2);
+    expect(copy.selectIds(set, filter)).toEqual([first, third]);
+  });
+
+  it.each([1, 3])(
+    "gives a worker's pool of %d words the records found since it started",
+    (words) => {
+      const pool = new RecPool(
+        3,
+        (left, right) => Number(right[1]) - Number(left[1]) || Number(left[0]) - Number(right[0]),
+        undefined,
+        words,
+      );
+      const getRecord = (id: number) =>
+        id % 3 === 0 ? [id % 4, id % 32] : [id % 4, id % 16, id % 5];
+      const filter = pool.getFilter([1, 1], 7);
+      const column = pool.getColumn([2, 2], 1);
+      pool.getId(getRecord(0));
+      const copy = new RecPool(3, undefined, structuredClone(pool.getWorkerData()));
+      const found = [getRecord(0)];
+      for (let id = 1; id < 30; id++) {
+        const record = getRecord(id);
+        expect(() => copy.getId([9, id])).toThrow();
+        expect(copy.lookup(record)).toBe(pool.lookup(record));
+        pool.getId(record);
+        found.push(record);
+        if (id % 4 !== 1) continue;
+        const version = copy.tablesVersion;
+        copy.grow(structuredClone(pool.getWorkerData()));
+        expect(copy.tablesVersion).not.toBe(version);
+        expect(found.map((item) => copy.lookup(item))).toEqual(
+          found.map((item) => pool.lookup(item)),
+        );
+        expect(copy.columns[column].values).toEqual(pool.columns[column].values);
+        expect(copy.rankFpExt).toEqual(pool.rankFpExt);
+        if (words === 1) {
+          const mask = found.reduce((bits, item) => bits | pool.maskOf(item), 0);
+          expect(copy.elements(mask)).toEqual(pool.elements(mask));
+          expect(copy.fast2).toEqual(pool.fast2);
+          expect(copy.fast3).toEqual(pool.fast3);
+          continue;
+        }
+        const set = pool.pack(found);
+        expect(copy.expand(set)).toEqual(pool.expand(set));
+        expect(copy.selectIds(set, filter)).toEqual(pool.selectIds(set, filter));
+      }
+    },
+  );
+
+  it("runs programs over arrays as the generated code does, also when they fail", () => {
+    const list = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
+    const lists = { kind: "array" as const, item: list, fields: [] };
+    let compared = 0;
+    let failed = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const random = createRandom(seed);
+      const source = createArraySource(random);
+      const states = Array.from({ length: 6 }, () => [
+        Array.from({ length: random(3) + 2 }, () => [random(4), random(4)]),
+        [random(3), random(4)],
+      ]);
+      const collect = (run: (emit: (next: Plain[]) => void) => void) => {
+        const found: unknown[] = [];
+        try {
+          run((next) => found.push(structuredClone(next)));
+        } catch (error) {
+          found.push(error);
+        }
+        return found;
+      };
+      let runners: RuleRunner[];
+      let onState = (_next: Plain[]) => {};
+      try {
+        const program = compileRule(source, {
+          constants: { H: HELPERS },
+          states: ["state"],
+          shapes: [lists, list],
+          isStateEmitted: true,
+        });
+        runners = [program, { ...program, ...program.getFasterCode() }].map((code) =>
+          createRuleRunner(
+            code,
+            new Int32Array(0),
+            () => {},
+            (next) => onState(next),
+          ),
+        );
+      } catch (error) {
+        if (error instanceof UnsupportedRule) continue;
+        throw new Error(source, { cause: error });
+      }
+      // eslint-disable-next-line no-new-func
+      const generated = new Function("H", "state", "emit", source);
+      for (const state of states) {
+        const expected = collect((emit) => generated(HELPERS, state, emit));
+        for (const runner of runners) {
+          const found = collect((emit) => {
+            onState = emit;
+            runner.references[0] = state[0];
+            runner.references[1] = state[1];
+            runner.run();
+          });
+          expect(found, `${source} ${JSON.stringify(state)}`).toEqual(expected);
+        }
+        compared++;
+        if (!Array.isArray(expected.at(-1))) failed++;
+      }
+    }
+    expect(compared).toBeGreaterThan(1000);
+    expect(failed).toBeGreaterThan(200);
+    expect(compared - failed).toBeGreaterThan(200);
   });
 });

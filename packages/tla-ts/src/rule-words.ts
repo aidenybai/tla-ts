@@ -8,8 +8,18 @@ import {
   withoutItem,
 } from "./plain-order";
 import { ItemKind, type Operation, OP_STRIDE } from "./rule-operations";
-import { countBits, isSame, MASK_BITS, type Plain } from "./typed-tier-runtime";
+import {
+  countBits,
+  DEOPT,
+  isSame,
+  MASK_BITS,
+  toKeyInt,
+  type Plain,
+  type RecPool,
+} from "./typed-tier-runtime";
 
+const HAS_PUSHED = 127 satisfies typeof Operation.HasPushed;
+const STORE_ITEM = 52 satisfies typeof Operation.StoreItem;
 const MAXIMUM_SHORT_SET = 8;
 const MAXIMUM_SCANNED_SET = 16;
 
@@ -37,6 +47,79 @@ const getItem = (registers: Int32Array, references: Plain[], kind: number, index
   return kind === ItemKind.Boolean ? registers[index] !== 0 : registers[index];
 };
 
+const makeArray = (
+  code: Int32Array,
+  registers: Int32Array,
+  references: Plain[],
+  offset: number,
+  count: number,
+): Plain[] => {
+  const getPushed = (place: number) => {
+    const push = (offset + place * OP_STRIDE) | 0;
+    return getItem(registers, references, code[push + 3] | 0, code[push + 2] | 0);
+  };
+  switch (count) {
+    case 1:
+      return [getPushed(1)];
+    case 2:
+      return [getPushed(1), getPushed(2)];
+    case 3:
+      return [getPushed(1), getPushed(2), getPushed(3)];
+    case 4:
+      return [getPushed(1), getPushed(2), getPushed(3), getPushed(4)];
+    case 5:
+      return [getPushed(1), getPushed(2), getPushed(3), getPushed(4), getPushed(5)];
+  }
+  const items = [
+    getPushed(1),
+    getPushed(2),
+    getPushed(3),
+    getPushed(4),
+    getPushed(5),
+    getPushed(6),
+  ];
+  for (let place = 7; place <= count; place++) items.push(getPushed(place));
+  return items;
+};
+
+const findPushed = (
+  pool: RecPool,
+  code: Int32Array,
+  registers: Int32Array,
+  references: Plain[],
+  offset: number,
+  count: number,
+): number => {
+  const pushed = pool.pushed;
+  let hash = count;
+  let push = offset | 0;
+  for (let index = 0; index < count; index++) {
+    push = (push + OP_STRIDE) | 0;
+    const item = code[push + 2] | 0;
+    const kind = code[push + 3] | 0;
+    const key =
+      kind === ItemKind.Array
+        ? toKeyInt(references[item])
+        : kind === ItemKind.Boolean && registers[item] !== 0
+          ? 1
+          : registers[item] | 0;
+    pushed[index] = key;
+    hash = Math.imul(hash ^ key, 0x01000193);
+  }
+  const slots = pool.slots;
+  const keys = pool.keys;
+  const mask = slots.length - 1;
+  for (let slot = hash & mask; ; slot = (slot + 1) & mask) {
+    const id = slots[slot] | 0;
+    if (id === -1) return -1;
+    if (pool.lens[id] !== count) continue;
+    const base = Math.imul(id, pool.maxLen);
+    let index = 0;
+    while (index < count && keys[base + index] === pushed[index]) index++;
+    if (index === count) return id;
+  }
+};
+
 /** Runs operations until one that calls other code or fails, and returns its offset. */
 export const runWords = (
   code: Int32Array,
@@ -46,6 +129,8 @@ export const runWords = (
   slices: Int32Array,
   runs: Int32Array,
   runStarts: Int32Array,
+  calls: (() => unknown)[],
+  pools: (RecPool | undefined)[],
   start: number,
 ): number => {
   let offset = start;
@@ -180,6 +265,44 @@ export const runWords = (
         }
         break;
       }
+      case 58 satisfies typeof Operation.Call: {
+        const value = calls[first]();
+        const word = typeof value === "boolean" ? (value ? 1 : 0) : value;
+        if (typeof word !== "number" || word !== (word | 0)) throw DEOPT;
+        registers[target] = word;
+        break;
+      }
+      case 62 satisfies typeof Operation.CallArray: {
+        const value = calls[first]();
+        const isPlain =
+          Array.isArray(value) || typeof value === "number" || typeof value === "boolean";
+        if (!isPlain) throw DEOPT;
+        references[target] = value;
+        break;
+      }
+      case 67 satisfies typeof Operation.MixedSubtract: {
+        const left = references[first];
+        const right = references[second];
+        if (typeof left !== "number" || typeof right !== "number") return offset;
+        const value = left - right;
+        if (value !== (value | 0)) return offset;
+        registers[target] = value;
+        break;
+      }
+      case 53 satisfies typeof Operation.AppendItem: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const copy = items.slice();
+        copy.push(getItem(registers, references, code[offset + 4] | 0, second));
+        references[target] = copy;
+        break;
+      }
+      case 55 satisfies typeof Operation.TailArray: {
+        const items = references[first];
+        if (!Array.isArray(items) || items.length === 0) return offset;
+        references[target] = items.slice(1);
+        break;
+      }
       case 18 satisfies typeof Operation.JumpDifferentArray:
         if (references[target] !== references[first]) {
           offset = code[offset + 5] | 0;
@@ -252,7 +375,7 @@ export const runWords = (
         break;
       case 37 satisfies typeof Operation.LoadOrCall: {
         const value = readWord(tables[first], registers[second]);
-        if (value === 0) return offset;
+        if (value === (code[offset + 5] | 0)) return offset;
         registers[target] = value;
         break;
       }
@@ -431,8 +554,9 @@ export const runWords = (
       case 82 satisfies typeof Operation.FindTagged: {
         const list = references[first];
         if (!Array.isArray(list)) return offset;
-        const length = list.length;
         const next = code[offset + 5] | 0;
+        const isCounted = code[next] === (73 satisfies typeof Operation.NextWord);
+        const length = isCounted ? registers[code[next + 2]] | 0 : list.length;
         const step = registers[code[next + 3]] | 0;
         const position = registers[code[offset + 9]] | 0;
         const table = tables[code[offset + 10]];
@@ -464,8 +588,9 @@ export const runWords = (
       case 102 satisfies typeof Operation.FindTaggedPair: {
         const list = references[first];
         if (!Array.isArray(list)) return offset;
-        const length = list.length;
         const next = code[offset + 5] | 0;
+        const isCounted = code[next] === (73 satisfies typeof Operation.NextWord);
+        const length = isCounted ? registers[code[next + 2]] | 0 : list.length;
         const step = registers[code[next + 3]] | 0;
         const position = registers[code[offset + 9]] | 0;
         const table = tables[code[offset + 10]];
@@ -525,8 +650,9 @@ export const runWords = (
       case 83 satisfies typeof Operation.FindRecord: {
         const list = references[first];
         if (!Array.isArray(list)) return offset;
-        const length = list.length;
         const next = code[offset + 5] | 0;
+        const isCounted = code[next] === (73 satisfies typeof Operation.NextWord);
+        const length = isCounted ? registers[code[next + 2]] | 0 : list.length;
         const step = registers[code[next + 3]] | 0;
         const position = ((registers[code[offset + 8]] | 0) + code[offset + 9]) | 0;
         const wanted = registers[code[offset + 10]] | 0;
@@ -610,14 +736,88 @@ export const runWords = (
       case 52 satisfies typeof Operation.StoreItem: {
         const items = references[target];
         if (!Array.isArray(items)) return offset;
-        const kind = code[offset + 4] | 0;
-        items[registers[first]] =
-          kind === ItemKind.Array
-            ? references[second]
-            : kind === ItemKind.Boolean
-              ? registers[second] !== 0
-              : registers[second];
-        break;
+        let store = offset;
+        do {
+          const kind = code[store + 4] | 0;
+          const source = code[store + 3] | 0;
+          items[registers[code[store + 2]]] =
+            kind === ItemKind.Array
+              ? references[source]
+              : kind === ItemKind.Boolean
+                ? registers[source] !== 0
+                : registers[source];
+          store = (store + OP_STRIDE) | 0;
+        } while (code[store] === STORE_ITEM && code[store + 1] === target);
+        offset = store;
+        continue;
+      }
+      case 119 satisfies typeof Operation.LoadNestedArray: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const inner = items[registers[second]];
+        if (!Array.isArray(inner)) return offset;
+        const item = inner[registers[code[offset + 4]]];
+        if (!Array.isArray(item)) return offset;
+        references[target] = item;
+        offset = (offset + 2 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 120 satisfies typeof Operation.LoadNestedItem: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const inner = items[registers[second]];
+        if (!Array.isArray(inner)) return offset;
+        const item = inner[registers[code[offset + 4]]];
+        if (typeof item !== "number" || item !== (item | 0)) return offset;
+        registers[target] = item;
+        offset = (offset + 2 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 121 satisfies typeof Operation.LoadDeepItem: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const outer = items[registers[second]];
+        if (!Array.isArray(outer)) return offset;
+        const inner = outer[registers[code[offset + 4]]];
+        if (!Array.isArray(inner)) return offset;
+        const item = inner[registers[code[offset + 5]]];
+        if (typeof item !== "number" || item !== (item | 0)) return offset;
+        registers[target] = item;
+        offset = (offset + 3 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 122 satisfies typeof Operation.JumpMixedLessWord: {
+        const left = references[target];
+        if (typeof left !== "number") return offset;
+        const isLess = left < registers[first];
+        offset = (isLess ? code[offset + 5] : offset + 2 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 123 satisfies typeof Operation.JumpMixedAtLeastWord: {
+        const left = references[target];
+        if (typeof left !== "number") return offset;
+        const isAtLeast = left >= registers[first];
+        offset = (isAtLeast ? code[offset + 5] : offset + 2 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 128 satisfies typeof Operation.JumpMixedNotWord: {
+        const left = references[target];
+        const isEqual = typeof left === "number" && left === registers[first];
+        offset = (isEqual ? offset + 2 * OP_STRIDE : code[offset + 5]) | 0;
+        continue;
+      }
+      case 124 satisfies typeof Operation.MoveAndJump:
+        registers[target] = registers[first] | 0;
+        offset = code[offset + 5] | 0;
+        continue;
+      case 125 satisfies typeof Operation.UnboxAndStore: {
+        const item = references[first];
+        const items = references[code[offset + 7] | 0];
+        if (typeof item !== "number" || item !== (item | 0) || !Array.isArray(items)) return offset;
+        registers[target] = item;
+        items[registers[code[offset + 8]]] = item;
+        offset = (offset + 2 * OP_STRIDE) | 0;
+        continue;
       }
       case 50 satisfies typeof Operation.CopyArray: {
         const items = references[first];
@@ -875,6 +1075,94 @@ export const runWords = (
         registers[code[offset + 7] | 0] = rest;
         const isDone = rest === (registers[code[offset + 14] | 0] | 0);
         offset = (isDone ? offset + 3 * OP_STRIDE : code[offset + 17]) | 0;
+        continue;
+      }
+      case 112 satisfies typeof Operation.JumpOutside: {
+        const value = registers[target] | 0;
+        if (value < (registers[first] | 0)) offset = code[offset + 5] | 0;
+        else if ((registers[code[offset + 7] | 0] | 0) < value) offset = code[offset + 11] | 0;
+        else offset = (offset + 2 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 113 satisfies typeof Operation.JumpFieldOutside: {
+        const value = (registers[first] >>> second) & code[offset + 4];
+        registers[target] = value;
+        if (value < (registers[code[offset + 8] | 0] | 0)) offset = code[offset + 11] | 0;
+        else if ((registers[code[offset + 13] | 0] | 0) < value) offset = code[offset + 17] | 0;
+        else offset = (offset + 3 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 114 satisfies typeof Operation.JumpItemOutside: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const item = items[registers[second]];
+        if (typeof item !== "number" || item !== (item | 0)) return offset;
+        const value = item | 0;
+        registers[target] = value;
+        if (value < (registers[code[offset + 8] | 0] | 0)) offset = code[offset + 11] | 0;
+        else if ((registers[code[offset + 13] | 0] | 0) < value) offset = code[offset + 17] | 0;
+        else offset = (offset + 3 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 115 satisfies typeof Operation.LoadField: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const tag = items[registers[second]];
+        if (typeof tag !== "number" || tag !== (tag | 0)) return offset;
+        const place = readWord(tables[code[offset + 4]], tag);
+        registers[target] = place;
+        if (place < (registers[code[offset + 8] | 0] | 0)) {
+          offset = code[offset + 11] | 0;
+          continue;
+        }
+        const item = items[place];
+        if (item === undefined) return offset;
+        references[code[offset + 13] | 0] = item;
+        offset = (offset + 3 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 116 satisfies typeof Operation.MakeArray:
+        references[target] = makeArray(code, registers, references, offset, first);
+        offset = (offset + (first + 1) * OP_STRIDE) | 0;
+        continue;
+      case 126 satisfies typeof Operation.WithPushed:
+      case 127 satisfies typeof Operation.HasPushed: {
+        const pool = pools[code[offset + 4]];
+        const set = references[second];
+        if (pool === undefined || !Array.isArray(set)) return offset;
+        const id = findPushed(pool, code, registers, references, offset, first);
+        const call = (offset + (first + 1) * OP_STRIDE) | 0;
+        if (id === -1) {
+          references[target] = makeArray(code, registers, references, offset, first);
+          offset = call;
+          continue;
+        }
+        const result = code[call + 1] | 0;
+        if (code[offset] === HAS_PUSHED) registers[result] = pool.hasId(set, id) ? 1 : 0;
+        else references[result] = pool.withId(set, id);
+        offset = (call + OP_STRIDE) | 0;
+        continue;
+      }
+      case 117 satisfies typeof Operation.CopyItem: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const index = registers[second] | 0;
+        const item = items[index];
+        if (!Array.isArray(item)) return offset;
+        const copy = item.slice();
+        references[target] = item;
+        references[code[offset + 7] | 0] = copy;
+        items[index] = copy;
+        offset = (offset + 3 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 118 satisfies typeof Operation.JumpShorter: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const length = items.length;
+        registers[target] = length;
+        const isInside = (registers[code[offset + 7] | 0] | 0) < length;
+        offset = (isInside ? code[offset + 11] : offset + 2 * OP_STRIDE) | 0;
         continue;
       }
       default:

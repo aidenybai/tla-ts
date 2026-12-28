@@ -113,6 +113,23 @@ export const Operation = {
   FlipBit: 109,
   FlipBitAndJump: 110,
   UnboxOperand: 111,
+  JumpOutside: 112,
+  JumpFieldOutside: 113,
+  JumpItemOutside: 114,
+  LoadField: 115,
+  MakeArray: 116,
+  CopyItem: 117,
+  JumpShorter: 118,
+  LoadNestedArray: 119,
+  LoadNestedItem: 120,
+  LoadDeepItem: 121,
+  JumpMixedLessWord: 122,
+  JumpMixedAtLeastWord: 123,
+  MoveAndJump: 124,
+  UnboxAndStore: 125,
+  WithPushed: 126,
+  HasPushed: 127,
+  JumpMixedNotWord: 128,
 } as const;
 
 export const ItemKind = { Number: 0, Boolean: 1, Array: 2 } as const;

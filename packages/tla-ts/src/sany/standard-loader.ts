@@ -1,3 +1,4 @@
+import { isCompiledBinary } from "../compiled-binary";
 import { TlaError } from "../errors";
 import type { TlcVersion } from "../tlc/version";
 import {
@@ -17,6 +18,15 @@ export {
 
 export type SanyStandardDataModule = typeof import("./standard-data");
 
+const SOURCE_PATH = "./standard-data.ts";
+const DATA_PATHS = [
+  "./sany-standard-data.js",
+  "./sany-standard-data.cjs",
+  SOURCE_PATH,
+  "../../dist/sany-standard-data.cjs",
+  "./standard-data",
+];
+
 let loaded: SanyStandardDataModule | undefined;
 let storedTokensByText: Map<string, string> | undefined;
 let storedTextsByText: Map<string, string> | undefined;
@@ -30,13 +40,8 @@ export const getSanyStandardDataSync = (): SanyStandardDataModule => {
   const nodeModule = globalThis.process?.getBuiltinModule?.("node:module");
   if (nodeModule !== undefined) {
     const req = nodeModule.createRequire(import.meta.url);
-    for (const candidate of [
-      "./sany-standard-data.js",
-      "./sany-standard-data.cjs",
-      "./standard-data.ts",
-      "../../dist/sany-standard-data.cjs",
-      "./standard-data",
-    ]) {
+    // A native executable holds the source, and Bun takes 12 ms to find that another path is missing.
+    for (const candidate of isCompiledBinary() ? [SOURCE_PATH] : DATA_PATHS) {
       try {
         loaded = req(candidate) as SanyStandardDataModule;
         if (loaded !== undefined) return loaded;

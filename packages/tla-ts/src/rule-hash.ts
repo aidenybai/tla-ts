@@ -1,5 +1,5 @@
 import { SET_ENUM_VALUE } from "./tlc/value-tags";
-import type { RecPool } from "./typed-tier-runtime";
+import type { Plain, RecPool } from "./typed-tier-runtime";
 
 const EMPTY = new Int32Array(0);
 
@@ -123,7 +123,8 @@ export const hashTerms = (
   registers[low] = lowWord;
 };
 
-const hashZeros = (
+/** Appends zero bytes to a hash. */
+export const hashZeros = (
   registers: Int32Array,
   high: number,
   low: number,
@@ -152,6 +153,35 @@ export const hashScalar = (
   else hashZeros(registers, high, low, slices, length);
   registers[high] ^= table[entry + 1];
   registers[low] ^= table[entry + 2];
+};
+
+/** Hashes a set of records that has several words, with one bit for each record of the pool. */
+export const createWideRecordHash = (pool: RecPool, slices: Int32Array) => {
+  let version = -1;
+  let runs: Int32Array = EMPTY;
+  const ranked = new Int32Array(pool.words);
+  return (registers: Int32Array, high: number, low: number, set: Plain[]) => {
+    if (pool.tablesVersion !== version) {
+      version = pool.tablesVersion;
+      runs = pool.getRunWords();
+    }
+    const count = pool.rankWords(set, ranked);
+    const starts = pool.rankRuns;
+    const lengths = pool.rankFpLen;
+    const extensions = pool.rankFpExt;
+    hashByte(registers, high, low, slices, SET_ENUM_VALUE);
+    hashWord(registers, high, low, slices, count);
+    for (let index = 0; index < ranked.length; index++) {
+      for (let rest = ranked[index]; rest !== 0; rest &= rest - 1) {
+        const rank = ((index << 5) + 31 - Math.clz32(rest & -rest)) | 0;
+        const start = starts[rank] | 0;
+        if (start >= 0) hashRun(registers, high, low, runs, start);
+        else hashZeros(registers, high, low, slices, lengths[rank]);
+        registers[high] ^= extensions[rank << 1];
+        registers[low] ^= extensions[(rank << 1) | 1];
+      }
+    }
+  };
 };
 
 /** Hashes a set of records, whose mask has one bit for each record of the pool. */

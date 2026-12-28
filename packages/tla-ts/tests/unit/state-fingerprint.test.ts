@@ -1,6 +1,7 @@
-import { expect, it } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 import { HashPlanKind } from "../../src/rule-plans";
-import { createPlanFingerprinter, type HashPlan, type HashStep } from "../../src/state-fingerprint";
+import { createPlanFingerprinter } from "../../src/state-fingerprint";
+import type { HashPlan, HashStep } from "../../src/state-hasher";
 import {
   combineExtensions,
   extendFingerprint,
@@ -260,4 +261,252 @@ it("adds the bits of several variables at once", () => {
     extendFingerprint(expected, Number(state[0]));
     expect([...words]).toEqual([...expected]);
   }
+});
+
+it("fingerprints records of a shape that it has seen often as TLC does", () => {
+  const texts = ["a", "b", "much longer"];
+  const table = texts.map(getExtension);
+  const fields = createPlan(
+    HashPlanKind.Fields,
+    [
+      join(getFunctionHeaderExtension(3), getExtension("count")),
+      getExtension("name"),
+      getExtension("value"),
+    ],
+    [INTEGER, createPlan(HashPlanKind.Entry, table), createPlan(HashPlanKind.Mixed, table)],
+    [2, 0, 1],
+  );
+  const tables = getTables([fields]);
+  const words = new Int32Array(2);
+  const start = [0, tables.initialHigh, tables.initialLow];
+  const fingerprint = createPlanFingerprinter([createStep(start, true, fields)], tables, words, []);
+  for (let run = 0; run < 5000; run++) fingerprint([[1, ATOM_BASE + 1, 7]]);
+  for (const name of [0, 1, 2]) {
+    for (const value of [ATOM_BASE, ATOM_BASE + 2, 5, -1]) {
+      for (const count of [-17, -16, 0, 111, 112, 2_147_483_647, -2_147_483_648]) {
+        fingerprint([[name, value, count]]);
+        const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
+        extendFingerprint(
+          expected,
+          createRecord([
+            ["count", count],
+            ["name", texts[name]],
+            ["value", value < ATOM_BASE ? value : texts[value - ATOM_BASE]],
+          ]),
+        );
+        expect([...words]).toEqual([...expected]);
+      }
+    }
+  }
+});
+
+const createRandom = (seed: number) => {
+  let word = seed;
+  return (count: number) => {
+    word = (Math.imul(word, 1_103_515_245) + 12_345) >>> 0;
+    return (word >>> 8) % count;
+  };
+};
+
+describe("lists of a state that it has seen often", () => {
+  const texts = ["ack", "req", "rel"];
+  const createMessage = (type: number) =>
+    createPlan(
+      HashPlanKind.Fields,
+      [join(getFunctionHeaderExtension(2), getExtension("clock")), getExtension("type")],
+      [INTEGER, createPlan(type, texts.map(getExtension))],
+      [1, 0],
+    );
+  const channels = (names: string[], item: HashPlan) =>
+    createPlan(
+      HashPlanKind.Function,
+      names.map((name, index) =>
+        index === 0
+          ? join(getFunctionHeaderExtension(names.length), getExtension(name))
+          : getExtension(name),
+      ),
+      [item],
+    );
+
+  it.each([
+    [1, "text"],
+    [2, "text"],
+    [3, "text"],
+    [4, "text"],
+    [7, "text"],
+    [3, "mixed"],
+  ])("fingerprints %i queues of records with a %s field as TLC does", (count, field) => {
+    const isMixed = field === "mixed";
+    const firstText = isMixed ? ATOM_BASE : 0;
+    const message = createMessage(isMixed ? HashPlanKind.Mixed : HashPlanKind.Entry);
+    const toMessage = (item: number[]) =>
+      createRecord([
+        ["clock", item[1]],
+        ["type", isMixed && item[0] < ATOM_BASE ? item[0] : texts[item[0] - firstText]],
+      ]);
+    const names = Array.from({ length: count }, (_name, index) => "abcdefg"[index]);
+    const plan = channels(names, createPlan(HashPlanKind.Sequence, [], [message]));
+    const tables = getTables([plan]);
+    const words = new Int32Array(2);
+    const start = [0, tables.initialHigh, tables.initialLow];
+    const steps = [
+      createStep(start, true, plan),
+      { ...createStep(getExtension("next"), false, plan), variable: 1 },
+      { ...createStep(getExtension("last"), false, INTEGER), variable: 2 },
+    ];
+    const fingerprint = createPlanFingerprinter(steps, tables, words, []);
+    const random = createRandom(count);
+    const clocks = [-17, -16, 0, 1, 2, 3, 111, 112, 2_147_483_647];
+    const createQueues = (longest: number) =>
+      names.map(() =>
+        Array.from({ length: random(longest + 1) }, () => [
+          isMixed && random(20) === 0 ? 4 : firstText + random(texts.length),
+          random(20) === 0 ? clocks[random(clocks.length)] : random(8),
+        ]),
+      );
+    for (let run = 0; run < 4096; run++) fingerprint([names.map(() => []), names.map(() => []), 1]);
+    let first = createQueues(2);
+    let second = createQueues(2);
+    const repeat = (queues: number[][][], earlier: number[][][]) =>
+      random(4) === 0
+        ? earlier
+        : queues.map((queue, index) => (random(3) === 0 ? earlier[index] : queue));
+    for (let run = 0; run < 1200; run++) {
+      first = repeat(createQueues([2, 3, 5, 12][random(4)]), first);
+      second = repeat(createQueues([3, 2, 9, 70][random(4)]), second);
+      fingerprint([first, second, run % 100]);
+      const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
+      const toValue = (queues: number[][][]) =>
+        createFunction(
+          queues.map((queue, index): [Value, Value] => [
+            names[index],
+            createTuple(queue.map(toMessage)),
+          ]),
+        );
+      extendFingerprint(expected, toValue(first));
+      extendFingerprint(expected, "next");
+      extendFingerprint(expected, toValue(second));
+      extendFingerprint(expected, "last");
+      extendFingerprint(expected, run % 100);
+      expect([...words]).toEqual([...expected]);
+    }
+  });
+
+  it("fingerprints sets of integers and queues of booleans as TLC does", () => {
+    const sets = channels(["a", "b"], createPlan(HashPlanKind.Set, [], [INTEGER]));
+    const flags = channels(["a", "b", "c"], createPlan(HashPlanKind.Sequence, [], [BOOLEAN]));
+    const tables = getTables([sets, flags]);
+    const words = new Int32Array(2);
+    const start = [0, tables.initialHigh, tables.initialLow];
+    const steps = [
+      createStep(start, true, sets),
+      { ...createStep(getExtension("flags"), false, flags), variable: 1 },
+    ];
+    const fingerprint = createPlanFingerprinter(steps, tables, words, []);
+    for (let run = 0; run < 4096; run++) {
+      fingerprint([
+        [[], []],
+        [[], [], []],
+      ]);
+    }
+    const random = createRandom(9);
+    for (let run = 0; run < 400; run++) {
+      const integers = [0, 1].map(() =>
+        Array.from({ length: random(7) }, (_item, index) => index * 3 + random(3) - 4),
+      );
+      const queues = [0, 1, 2].map(() => Array.from({ length: random(5) }, () => random(2) === 1));
+      fingerprint([integers, queues]);
+      const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
+      extendFingerprint(
+        expected,
+        createFunction(
+          integers.map((items, index): [Value, Value] => ["ab"[index], createSet(items)]),
+        ),
+      );
+      extendFingerprint(expected, "flags");
+      extendFingerprint(
+        expected,
+        createFunction(
+          queues.map((items, index): [Value, Value] => ["abc"[index], createTuple(items)]),
+        ),
+      );
+      expect([...words]).toEqual([...expected]);
+    }
+  });
+
+  it("tells a string from the integer with the same number as TLC does", () => {
+    const stored: Value[] = [1000, 1001, 1002];
+    const mixed = createPlan(HashPlanKind.Mixed, stored.map(getExtension));
+    const pair = channels(["a", "b"], mixed);
+    const queues = channels(["a", "b"], createPlan(HashPlanKind.Sequence, [], [mixed]));
+    const tables = getTables([pair, queues]);
+    const words = new Int32Array(2);
+    const start = [0, tables.initialHigh, tables.initialLow];
+    const steps = [
+      createStep(start, true, pair),
+      { ...createStep(getExtension("queues"), false, queues), variable: 1 },
+    ];
+    const fingerprint = createPlanFingerprinter(steps, tables, words, []);
+    const toValue = (word: number) => (word < ATOM_BASE ? word : stored[word - ATOM_BASE]);
+    const toFunction = (first: Value, second: Value) =>
+      createFunction([
+        ["a", first],
+        ["b", second],
+      ]);
+    for (let run = 0; run < 4096; run++) {
+      fingerprint([
+        [0, 0],
+        [[], []],
+      ]);
+    }
+    const items = [0, 1, 2, ATOM_BASE, ATOM_BASE + 1, ATOM_BASE + 2];
+    for (const first of items) {
+      for (const second of items) {
+        fingerprint([
+          [first, second],
+          [[second, first], [first]],
+        ]);
+        const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
+        extendFingerprint(expected, toFunction(toValue(first), toValue(second)));
+        extendFingerprint(expected, "queues");
+        extendFingerprint(
+          expected,
+          toFunction(createTuple([toValue(second), toValue(first)]), createTuple([toValue(first)])),
+        );
+        expect([...words]).toEqual([...expected]);
+      }
+    }
+  });
+
+  it("tells a queue from a set of the same items as TLC does", () => {
+    const numbers = createPlan(HashPlanKind.Set, [], [INTEGER]);
+    const queue = createPlan(HashPlanKind.Sequence, [], [INTEGER]);
+    for (const isSetFirst of [true, false]) {
+      const plans = isSetFirst ? [numbers, queue] : [queue, numbers];
+      const tables = getTables(plans);
+      const words = new Int32Array(2);
+      const start = [0, tables.initialHigh, tables.initialLow];
+      const steps = [
+        createStep(start, true, plans[0]),
+        { ...createStep(getExtension("second"), false, plans[1]), variable: 1 },
+      ];
+      const fingerprint = createPlanFingerprinter(steps, tables, words, []);
+      const toValue = (items: number[], isSet: boolean) =>
+        isSet ? createSet(items) : createTuple(items);
+      for (let run = 0; run < 4096; run++) fingerprint([[], []]);
+      for (let first = 0; first < 5; first++) {
+        for (let second = 0; second < 5; second++) {
+          const state = [first, second].map((length) =>
+            Array.from({ length }, (_entry, index) => index + 1),
+          );
+          fingerprint(state);
+          const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
+          extendFingerprint(expected, toValue(state[0], isSetFirst));
+          extendFingerprint(expected, "second");
+          extendFingerprint(expected, toValue(state[1], !isSetFirst));
+          expect([...words]).toEqual([...expected]);
+        }
+      }
+    }
+  });
 });

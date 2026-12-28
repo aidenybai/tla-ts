@@ -692,7 +692,12 @@ const searchStates = (
 ): CheckResult | Promise<CheckResult> => {
   const loadedFrom = options.shouldDeferWorkers ? clock.now() : undefined;
   const config = getModelConfig(options);
-  const output = createOutputCapture(options.onPrint ?? console.log);
+  const onPrint = options.onPrint ?? console.log;
+  let repeatedLines = 0;
+  const output = createOutputCapture((text) => {
+    if (repeatedLines > 0) repeatedLines--;
+    else onPrint(text);
+  });
   const captureOutput = output.captureOutput;
   const printOutput = (lines: OutputLine[]) => {
     for (const line of lines) {
@@ -908,7 +913,7 @@ const searchStates = (
       specification.assumptions,
       environment,
       (expression) =>
-        typedTier !== undefined && typedTier.holdsTypedAssumption(environment, expression),
+        typedTier !== undefined && typedTier.holdsTypedAssumption(environment, expression, engine),
     );
   const hasPostconditions =
     config.postconditions.length > 0 ||
@@ -2221,6 +2226,9 @@ const searchStates = (
     options.onLongSearch?.();
   };
   let isTypedInitialReported = false;
+  let initialOutput: OutputLine[] = [];
+  let initialProgress: { line: number; count: number }[] = [];
+  let shownLines = 0;
   let typedPeriodic: PeriodicWork | undefined;
   let typedGraph: PeriodicGraph | undefined;
   const isTierDeferred = search.isViewed && liveness !== undefined;
@@ -2244,13 +2252,38 @@ const searchStates = (
       isHandedOver: isTierDeferred,
       workers: options.workers ?? 1,
       engine,
+      captureInitialOutput: (enumerate) => {
+        initialProgress = [];
+        let visited = 0;
+        const markState = () => {
+          reportInitialStatesProgress(visited++, (progress) => {
+            const line = output.getCapturedLines()?.length ?? 0;
+            initialProgress.push({ line, count: progress.count });
+          });
+        };
+        captureOutput(() => {
+          initialOutput = output.getCapturedLines() ?? [];
+          enumerate(markState);
+        });
+      },
       reportInitialStates: (initialStates, graph) => {
         typedGraph = graph;
         computedInitialStates = initialStates;
         if (isTypedInitialReported) return;
         isTypedInitialReported = true;
-        for (let count = 2; count < initialStates.generated; count *= 2) {
-          reportInitialStatesProgress(count, options.onProgress);
+        shownLines = initialOutput.length;
+        if (shownLines > 0) {
+          let shown = 0;
+          for (const mark of initialProgress) {
+            printOutput(initialOutput.slice(shown, mark.line));
+            reportInitialStatesProgress(mark.count, options.onProgress);
+            shown = mark.line;
+          }
+          printOutput(initialOutput.slice(shown));
+        } else {
+          for (let count = 2; count < initialStates.generated; count *= 2) {
+            reportInitialStatesProgress(count, options.onProgress);
+          }
         }
         options.onProgress?.({ kind: "initial-states-computed", initialStates });
         typedPeriodic = createPeriodicWork();
@@ -2282,11 +2315,15 @@ const searchStates = (
   };
   const getAcceptedSearch = (searched: TypedResult | TlaError | undefined) =>
     searched instanceof TlaError ||
-    (options.isContinued && searched && (searched.violation || searched.deadlock || searched.lasso))
+    ((options.isContinued || shownLines > 0) &&
+      searched &&
+      (searched.violation || searched.deadlock || searched.lasso))
       ? undefined
       : searched;
   const typedSearch = isTierDeferred ? undefined : runTypedSearch();
   const typed = getAcceptedSearch(typedSearch);
+  if (typed === undefined) repeatedLines = shownLines;
+  if (typedSearch instanceof TlaError) printOutput(initialOutput);
   const parallel =
     typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {

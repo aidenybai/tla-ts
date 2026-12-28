@@ -112,9 +112,28 @@ describe("a search under a VIEW that the interpreter hands over to the typed tie
   );
 
   it.each(ENDINGS)(
+    "reports %s under a VIEW that computes a value as the interpreter does",
+    async (_title, config, status, counts) => {
+      const computed = config.replace("VIEW View", "VIEW ComputedView");
+      const checked = await checkLaps(computed, { livenessCheck: "final" });
+      expect([checked.report.status, checked.report.counts, checked.isInterpreted]).toEqual([
+        status,
+        counts,
+        false,
+      ]);
+      const interpreted = await checkLaps(computed, {
+        livenessCheck: "final",
+        maxSetSize: INTERPRETED_SET_SIZE,
+      });
+      expect(interpreted.isInterpreted).toBe(true);
+      expect(checked.report).toEqual(interpreted.report);
+    },
+  );
+
+  it.each(ENDINGS)(
     "goes on from the interpreter's own states under a VIEW that the tier can't compile, and reports %s",
     async (_title, config, status, counts) => {
-      const checked = await checkLaps(config.replace("VIEW View", "VIEW ComputedView"), {
+      const checked = await checkLaps(config.replace("VIEW View", "VIEW UntypedView"), {
         livenessCheck: "final",
       });
       expect([checked.report.status, checked.report.counts, checked.isInterpreted]).toEqual([

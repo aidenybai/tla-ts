@@ -39,6 +39,94 @@ const PROPERTIES: [string, string, string][] = [
   ["a property that fails to evaluate", NEXT, "[]<>(x + y < 50 \\/ 1 \\div (55 - x - y) # 7)"],
 ];
 
+const NUMBERS = `---- MODULE M ----
+EXTENDS Integers
+VARIABLES x, y, z, isDone
+Init == x = 0 /\\ y = 0 /\\ z = 0 /\\ isDone = FALSE
+Next == \\/ x < 64 /\\ x' = x + 1 /\\ UNCHANGED <<y, z, isDone>>
+        \\/ y < 64 /\\ y' = y + 1 /\\ UNCHANGED <<x, z, isDone>>
+        \\/ z < 64 /\\ z' = z + 1 /\\ UNCHANGED <<x, y, isDone>>
+        \\/ x > y /\\ isDone' = ~isDone /\\ UNCHANGED <<x, y, z>>
+        \\/ UNCHANGED <<x, y, z, isDone>>
+Inv == INVARIANT_HERE
+====`;
+
+const RECORDS = `---- MODULE M ----
+EXTENDS Integers, FiniteSets
+VARIABLES sent, x
+Init == sent = {} /\\ x = 0
+Next == \\/ x < 14 /\\ x' = x + 1 /\\ UNCHANGED sent
+        \\/ \\E y \\in 0..3: Cardinality(sent) < 3 /\\ sent' = sent \\cup {[from |-> x, to |-> y]} /\\ UNCHANGED x
+        \\/ UNCHANGED <<sent, x>>
+Inv == INVARIANT_HERE
+====`;
+
+const FEW_RECORDS = `---- MODULE M ----
+EXTENDS Integers, FiniteSets
+VARIABLES sent, x, y, z
+Init == sent = {} /\\ x = 0 /\\ y = 0 /\\ z = 0
+Next == \\/ x < 40 /\\ x' = x + 1 /\\ UNCHANGED <<sent, y, z>>
+        \\/ y < 20 /\\ y' = y + 1 /\\ UNCHANGED <<sent, x, z>>
+        \\/ z < 20 /\\ z' = z + 1 /\\ UNCHANGED <<sent, x, y>>
+        \\/ x % 8 = 7 /\\ y > 15 /\\ sent' = sent \\cup {[from |-> x, to |-> "all"]} /\\ UNCHANGED <<x, y, z>>
+        \\/ UNCHANGED <<sent, x, y, z>>
+Inv == INVARIANT_HERE
+====`;
+
+const SETS = `---- MODULE M ----
+EXTENDS Integers, FiniteSets
+VARIABLES seen, names, x, y, z
+Init == seen = {} /\\ names = {} /\\ x = 0 /\\ y = 0 /\\ z = 0
+Next == \\/ x < 45 /\\ x' = x + 1 /\\ UNCHANGED <<seen, names, y, z>>
+        \\/ y < 20 /\\ y' = y + 1 /\\ UNCHANGED <<seen, names, x, z>>
+        \\/ z < 20 /\\ z' = z + 1 /\\ UNCHANGED <<seen, names, x, y>>
+        \\/ x % 15 = 14 /\\ seen' = seen \\cup {x} /\\ UNCHANGED <<names, x, y, z>>
+        \\/ y > 17 /\\ \\E name \\in {"a", "b"}: names' = names \\cup {name} /\\ UNCHANGED <<seen, x, y, z>>
+        \\/ UNCHANGED <<seen, names, x, y, z>>
+Inv == INVARIANT_HERE
+====`;
+
+const WIDENING = `---- MODULE M ----
+EXTENDS Integers
+VARIABLES x, y, z, f
+Init == x = 0 /\\ y = 0 /\\ z = 0 /\\ f = [k \\in 1..2 |-> 0]
+Next == \\/ x < 36 /\\ x' = x + 1 /\\ f' = [f EXCEPT ![1] = LIMIT_HERE] /\\ UNCHANGED <<y, z>>
+        \\/ y < 36 /\\ y' = y + 1 /\\ f' = [f EXCEPT ![2] = y + 1] /\\ UNCHANGED <<x, z>>
+        \\/ z < 36 /\\ z' = z + 1 /\\ UNCHANGED <<x, y, f>>
+Inv == INVARIANT_HERE
+====`;
+
+const SPECS: [string, string, string][] = [
+  ["values that grow too large", WIDENING.replace("LIMIT_HERE", "8 * x"), "f[2] <= 36"],
+  ["values that turn negative", WIDENING.replace("LIMIT_HERE", "20 - x"), "f[2] <= 36"],
+  ["every state of numbers", NUMBERS, "x + y + z <= 192"],
+  ["a broken invariant of numbers", NUMBERS, "~(x = 61 /\\ y = 57 /\\ z = 58 /\\ isDone)"],
+  ["every state of sets of large numbers", SETS, "Cardinality(seen) + Cardinality(names) <= 5"],
+  ["a broken invariant of sets", SETS, '~(44 \\in seen /\\ names = {"b"} /\\ y = 19)'],
+  ["every state of records found on the way", RECORDS, "Cardinality(sent) <= 3"],
+  ["every state of a few records", FEW_RECORDS, "Cardinality(sent) <= 5"],
+  ["a broken invariant of a few records", FEW_RECORDS, "Cardinality(sent) < 5 \\/ x + y < 70"],
+  ["a broken invariant of records", RECORDS, "~([from |-> 9, to |-> 2] \\in sent /\\ x = 11)"],
+];
+
+const INITIAL = `---- MODULE M ----
+EXTENDS Integers, Sequences
+VARIABLES x, y, z, items
+vars == <<x, y, z, items>>
+Init == x \\in 0..19 /\\ y \\in 0..19 /\\ z \\in 0..19 /\\ items = <<>>
+Next == \\/ x = 0 /\\ Len(items) < 2 /\\ items' = Append(items, y) /\\ UNCHANGED <<x, y, z>>
+        \\/ UNCHANGED vars
+Inv == INVARIANT_HERE
+====`;
+
+const INVARIANTS: [string, string][] = [
+  ["initial states", "x + y + z <= 57"],
+  ["a broken invariant of a late initial state", "~(x = 17 /\\ y = 3 /\\ z = 11)"],
+  ["the first of several broken invariants", "x < 12 \\/ (y + z) % 7 # 3"],
+  ["a broken invariant of the last initial state", "x + y + z < 57"],
+  ["an invariant that fails in an initial state", "x < 15 \\/ 1 \\div (y + z - 9) # 7"],
+];
+
 const getProgram = (failure: string, invariant: string) =>
   `let items: number[] = []; let total = 0; const seen = new Map<string, number>();
 export const push = (item: 0 | 1 | 2) => { if (items.length < 4) items = [...items, item]; };
@@ -75,7 +163,35 @@ const GROWING_SPECS: [string, string, string][] = [
   ["a broken invariant of a late state", "FALSE", "~(x = 88 /\\ y = 41 /\\ z = 42)"],
 ];
 
-const run = (isSecondThreadUsed: boolean, file = "M.tla", workers = 1, rules = "1") => {
+const HIDING = `---- MODULE M ----
+EXTENDS Integers, FiniteSets, TLC
+CONSTANTS Names
+VARIABLES x, y, z, held, hidden
+vars == <<x, y, z, held, hidden>>
+Images == Permutations(Names)
+Init == x = 0 /\\ y = 0 /\\ z = 0 /\\ held = {} /\\ hidden = 0
+Climb == x < 20 /\\ x' = x + 1 /\\ hidden' = (hidden + 1) % 3 /\\ UNCHANGED <<y, z, held>>
+Next == \\/ Climb
+        \\/ y < 20 /\\ y' = y + 1 /\\ hidden' = 0 /\\ UNCHANGED <<x, z, held>>
+        \\/ z < 20 /\\ z' = z + 1 /\\ UNCHANGED <<x, y, held, hidden>>
+        \\/ x % 4 = y % 4 /\\ x > 0 /\\ \\E name \\in Names: held' = held \\cup {name} /\\ UNCHANGED <<x, y, z, hidden>>
+        \\/ x = 20 /\\ hidden' = 2 /\\ UNCHANGED <<x, y, z, held>>
+Spec == Init /\\ [][Next]_vars /\\ WF_vars(Next) /\\ SF_vars(Climb)
+Reordered == <<hidden, z, y, x, held>>
+Shown == <<x, y, z, held>>
+Computed == <<x, y, z, held, hidden = 2>>
+Property == PROPERTY_HERE
+====`;
+
+const KEYS = ["VIEW Reordered", "VIEW Shown", "VIEW Computed", "SYMMETRY Images"];
+
+const HIDING_PROPERTIES: [string, string][] = [
+  ["a property that holds", "(hidden = 0 \\/ x = 20) ~> (hidden = 2)"],
+  ["a broken property", "(hidden = 2) ~> (hidden = 0 \\/ held = {})"],
+  ["a property of steps", "[]<><<hidden' # hidden>>_hidden"],
+];
+
+const run = (helpers: number, file = "M.tla", workers = 1, rules = "1") => {
   const result = spawnSync(
     process.execPath,
     [CLI, "-workers", String(workers), "-fp", "0", "-seed", "1", "-noTE", file],
@@ -87,7 +203,7 @@ const run = (isSecondThreadUsed: boolean, file = "M.tla", workers = 1, rules = "
         ...process.env,
         NODE_DEBUG: "worker",
         TLA_TS_RULES: rules,
-        TLA_TS_SECOND_THREAD: isSecondThreadUsed ? "1" : "0",
+        TLA_TS_SECOND_THREAD: String(helpers),
       },
     },
   );
@@ -104,34 +220,84 @@ afterAll(() => {
   rmSync(DIRECTORY, { recursive: true });
 });
 
-describe("a second thread for one worker", () => {
+describe.each([1, 2])("%i more threads for one worker", (helpers) => {
   it.each(CASES)("reports %s as one thread does", (_name, next, invariant) => {
     writeFileSync(join(DIRECTORY, "M.tla"), getSpec(next, invariant));
     writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
-    const expected = run(false);
-    const result = run(true);
-    expect(result.threads).toBe(expected.threads + 1);
+    const expected = run(0);
+    const result = run(helpers);
+    expect(result.threads).toBe(expected.threads + helpers);
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
+  });
+
+  it.each(SPECS)("reports %s as one thread does", (name, spec, invariant) => {
+    writeFileSync(join(DIRECTORY, "M.tla"), spec.replace("INVARIANT_HERE", invariant));
+    writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
+    const expected = run(0);
+    const result = run(helpers);
+    if (/records/.test(name)) expect(result.threads).toBe(expected.threads + helpers);
+    else expect(result.threads).toBeGreaterThanOrEqual(expected.threads + helpers);
+    expect(result.lines).toEqual(expected.lines);
+    expect(result.status).toBe(expected.status);
+    expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
+  });
+
+  it.each(INVARIANTS)("reports %s as one thread does", (_name, invariant) => {
+    writeFileSync(
+      join(DIRECTORY, "M.tla"),
+      INITIAL.replace("INVARIANT_HERE", () => invariant),
+    );
+    writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
+    const expected = run(0);
+    const result = run(helpers);
+    expect(result.lines).toEqual(expected.lines);
+    expect(result.status).toBe(expected.status);
+    expect(result.threads).toBeGreaterThan(expected.threads);
+    const several = run(0, "M.tla", 2);
+    expect(several.status).toBe(expected.status);
+    expect(several.lines.filter((line) => /^(?:Error|\/\\)/u.test(line))).toEqual(
+      expected.lines.filter((line) => /^(?:Error|\/\\)/u.test(line)),
+    );
   });
 
   it.each(PROPERTIES)("reports %s as one thread does", (_name, next, property) => {
     const spec = getSpec(next, "TRUE").replace("====", `Property == ${property}\n====`);
     writeFileSync(join(DIRECTORY, "M.tla"), spec.replaceAll("60", "35"));
     writeFileSync(join(DIRECTORY, "M.cfg"), "SPECIFICATION Fair\nPROPERTY Property\n");
-    const expected = run(false);
-    const result = run(true);
-    expect(result.threads).toBe(expected.threads + 1);
+    const expected = run(0);
+    const result = run(helpers);
+    expect(result.threads).toBe(expected.threads + helpers);
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
   });
+});
 
+describe.each(KEYS)("more threads for one worker under %s", (key) => {
+  it.each(HIDING_PROPERTIES)("reports %s as one thread does", (_name, property) => {
+    writeFileSync(join(DIRECTORY, "M.tla"), HIDING.replace("PROPERTY_HERE", property));
+    writeFileSync(
+      join(DIRECTORY, "M.cfg"),
+      `SPECIFICATION Spec\nCONSTANTS Names = {a, b, c, d}\n${key}\nPROPERTY Property\nCHECK_DEADLOCK FALSE\n`,
+    );
+    const expected = run(0);
+    const result = run(2);
+    expect(result.threads).toBeGreaterThan(expected.threads);
+    expect(result.lines).toEqual(expected.lines);
+    expect(result.status).toBe(expected.status);
+    expect(result.lines.join("\n")).toMatch(
+      /\d+ states generated|Failed to recover the next state/,
+    );
+  });
+});
+
+describe("more threads for one worker of a program", () => {
   it.each(PROGRAMS)("reports %s of a program as one thread does", (_name, failure, invariant) => {
     writeFileSync(join(DIRECTORY, "P.ts"), getProgram(failure, invariant));
-    const expected = run(false, "P.ts");
-    const result = run(true, "P.ts");
+    const expected = run(0, "P.ts");
+    const result = run(1, "P.ts");
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
@@ -144,9 +310,9 @@ describe("a second thread for one worker", () => {
       join(DIRECTORY, "M.cfg"),
       "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
     );
-    const expected = run(false);
+    const expected = run(0);
     expect(expected.lines.join("\n")).toMatch(/\d+ states generated/);
-    for (const result of [run(true), run(false, "M.tla", 4), run(false, "M.tla", 4, "0")]) {
+    for (const result of [run(1), run(2), run(0, "M.tla", 4), run(0, "M.tla", 4, "0")]) {
       expect(result.lines).toEqual(expected.lines);
       expect(result.status).toBe(expected.status);
     }

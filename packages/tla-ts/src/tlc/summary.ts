@@ -72,6 +72,66 @@ export const getActualProbability = (distance: bigint) => {
   return Number(`${quotient + (isRoundedUp ? 1n : 0n)}e-${exponent + 1}`);
 };
 
+const LEAST_BUCKETED = 64;
+const MAXIMUM_BUCKET = 32;
+const ITEMS_PER_BUCKET = 4;
+const LONGEST_NARROW_GAP = 1 << 20;
+
+const sortFingerprints = (run: BigInt64Array, sorted: Int32Array): Int32Array => {
+  const count = run.length;
+  const words = new Int32Array(run.buffer, run.byteOffset, 2 * count);
+  if (count < LEAST_BUCKETED) {
+    run.sort();
+    return words;
+  }
+  let least = words[1];
+  let greatest = least;
+  for (let index = 3; index < words.length; index += 2) {
+    const high = words[index];
+    if (high < least) least = high;
+    if (high > greatest) greatest = high;
+  }
+  const bits = 32 - Math.clz32(count / ITEMS_PER_BUCKET);
+  const shift = Math.max(32 - Math.clz32(greatest - least) - bits, 0);
+  const ends = new Int32Array(((greatest - least) >>> shift) + 2);
+  for (let index = 1; index < words.length; index += 2) {
+    ends[((words[index] - least) >>> shift) + 1]++;
+  }
+  for (let bucket = 1; bucket < ends.length; bucket++) {
+    if (ends[bucket] > MAXIMUM_BUCKET) {
+      run.sort();
+      return words;
+    }
+    ends[bucket] += ends[bucket - 1];
+  }
+  for (let index = 0; index < words.length; index += 2) {
+    const low = words[index];
+    const high = words[index + 1];
+    const bucket = (high - least) >>> shift;
+    const position = ends[bucket]++;
+    sorted[2 * position] = low;
+    sorted[2 * position + 1] = high;
+  }
+  for (let index = 2; index < words.length; index += 2) {
+    const low = sorted[index];
+    const high = sorted[index + 1];
+    let place = index;
+    while (
+      place > 0 &&
+      (sorted[place - 1] > high ||
+        (sorted[place - 1] === high && sorted[place - 2] >>> 0 > low >>> 0))
+    ) {
+      sorted[place] = sorted[place - 2];
+      sorted[place + 1] = sorted[place - 1];
+      place -= 2;
+    }
+    if (place === index) continue;
+    sorted[place] = low;
+    sorted[place + 1] = high;
+  }
+  return sorted;
+};
+
 export const getFingerprintDistance = (
   distinctStates: number,
   generatedStates: number,
@@ -79,32 +139,39 @@ export const getFingerprintDistance = (
 ) => {
   if (!isActualProbabilityShown(distinctStates, generatedStates)) return undefined;
   let narrowest = Number.POSITIVE_INFINITY;
+  let narrowestHigh = LONGEST_NARROW_GAP;
   let widest = 0x7fff_ffff_ffff_ffffn;
   let previous: bigint | undefined;
+  let scratch = new Int32Array(0);
+  const getFingerprint = (words: Int32Array, index: number) =>
+    (BigInt(words[2 * index + 1]) << 32n) | BigInt(words[2 * index] >>> 0);
   forEachRun((run) => {
-    if (run.length === 0) return;
-    const fingerprints = run.sort();
-    if (previous !== undefined && previous < 0n === fingerprints[0] < 0n) {
-      const gap = fingerprints[0] - previous;
+    const count = run.length;
+    if (count === 0) return;
+    if (scratch.length < 2 * count) scratch = new Int32Array(2 * count);
+    const words = sortFingerprints(run, scratch);
+    const first = getFingerprint(words, 0);
+    if (previous !== undefined && previous < 0n === first < 0n) {
+      const gap = first - previous;
       if (gap < widest) widest = gap;
     }
-    previous = fingerprints[fingerprints.length - 1];
-    const words = new Int32Array(
-      fingerprints.buffer,
-      fingerprints.byteOffset,
-      fingerprints.length * 2,
-    );
-    for (let index = 1; index < fingerprints.length; index++) {
+    previous = getFingerprint(words, count - 1);
+    let previousHigh = words[1];
+    for (let index = 1; index < count; index++) {
       const high = words[2 * index + 1];
-      const previousHigh = words[2 * index - 1];
-      if (high < 0 !== previousHigh < 0) continue;
       const highGap = high - previousHigh;
-      if (highGap <= 0x10_0000) {
+      const isSameHalf = (high ^ previousHigh) >= 0;
+      previousHigh = high;
+      if (!isSameHalf) continue;
+      if (highGap <= narrowestHigh) {
         const gap =
           highGap * 0x1_0000_0000 + (words[2 * index] >>> 0) - (words[2 * index - 2] >>> 0);
-        narrowest = Math.min(narrowest, gap);
-      } else {
-        const gap = fingerprints[index] - fingerprints[index - 1];
+        if (gap < narrowest) {
+          narrowest = gap;
+          narrowestHigh = highGap + 1;
+        }
+      } else if (highGap > LONGEST_NARROW_GAP) {
+        const gap = getFingerprint(words, index) - getFingerprint(words, index - 1);
         if (gap < widest) widest = gap;
       }
     }

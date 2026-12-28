@@ -42,6 +42,7 @@ import {
   isWideDefinition,
   isWideString,
   type LocalFacts,
+  isNonconstant,
 } from "./dependencies";
 import {
   createEnvironment,
@@ -752,6 +753,20 @@ const getConjuncts = (expression: Expression, environment: Environment): Express
   }
   return [expression];
 };
+
+const getUnprintedParts = (expression: Expression, environment: Environment): Expression[] =>
+  getConjuncts(expression, environment).flatMap((part) => {
+    if (part.kind === "Or")
+      return part.operands.flatMap((operand) => getUnprintedParts(operand, environment));
+    if (part.kind === "If") {
+      return [part.condition, part.consequent, part.alternative].flatMap((branch) =>
+        getUnprintedParts(branch, environment),
+      );
+    }
+    if (part.kind !== "Apply" || isNonconstant(part, environment)) return [part];
+    const operator = getBuiltinName(part.operator, environment);
+    return operator === "Print" || operator === "PrintT" ? part.args : [part];
+  });
 
 const createTheoremError = (theorem: TheoremReference, usage: string) =>
   new TlaConfigError(
@@ -2326,9 +2341,11 @@ export const createSearch = (
           : hasReplayedConstant(environment) ||
             isExpressionImpure(
               [
-                spec.init,
+                ...getUnprintedParts(spec.init, environment),
                 spec.next,
-                ...invariantExpressions,
+                ...invariantExpressions.flatMap((invariant) =>
+                  getUnprintedParts(invariant, environment),
+                ),
                 ...constraintExpressions,
                 ...actionConstraintExpressions,
                 ...initialExpressions,
