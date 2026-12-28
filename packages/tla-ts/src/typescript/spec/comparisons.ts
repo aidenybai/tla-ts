@@ -29,7 +29,10 @@ const COMPARISON_PARTS: NodeParts = {
   ],
 };
 
+const MOST_LEVELS = 500;
+
 const COMPARISON_CHANGES = [
+  ["const originalSize = set.size;", "const originalSize = set.size;\n  checkDepth(originalSize);"],
   [
     "} else if (ObjectGetPrototypeOf(val1) !== ObjectGetPrototypeOf(val2)) {",
     "} else if (hasOwnBuffer(val1) || ObjectGetPrototypeOf(val1) !== ObjectGetPrototypeOf(val2)) {",
@@ -42,6 +45,7 @@ const COMPARISON_CHANGES = [
     "function handleCycles(",
     `function comparePair(val1, val2, mode, keys1, keys2, memos, iterationType) {
   const pairs = memos.pairs;
+  checkDepth(pairs.length);
   for (let index = 0; index < pairs.length; index += 2) {
     if (pairs[index] === val1 && pairs[index + 1] === val2) throw pairs;
   }
@@ -100,6 +104,8 @@ ${TYPES.map((type) => `  is${type}: (value) => isType(value, "${type}"),\n`).joi
   isKeyObject: (value) => value[Symbol.toStringTag] === "KeyObject" && unmodeled("deep comparison of keys"),
 };
 const hasOwnBuffer = (value) => ObjectPrototypeHasOwnProperty(value, "constructor") && value.constructor?.name === "Buffer" && unmodeled("deep comparison of an object that holds Buffer as its constructor");
+// Node overflows its stack from about 780 levels on, or from 3,300 once V8 has optimized the comparison.
+const checkDepth = (size) => { if (size > ${2 * MOST_LEVELS}) unmodeled("deep comparison of values with more than ${MOST_LEVELS} levels"); };
 ${IS_INDEX}const getOwnNonIndexProperties = (value, filter) => {
   const keys = ReflectOwnKeys(value);
   const names = [];
