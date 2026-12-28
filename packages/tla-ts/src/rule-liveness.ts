@@ -51,10 +51,19 @@ export class Liveness {
     this.words = words;
     this.width = width;
     this.bits = bits;
+    const visits = new Int32Array(count);
+    const changes = new Int32Array(count + 1);
+    let visit = 0;
     for (let isChanged = true; isChanged;) {
       isChanged = false;
       for (let index = count - 1; index >= 0; index--) {
         const following = successors[index];
+        let isStale = visits[index] === 0;
+        for (let place = 0; !isStale && place < following.length; place++) {
+          isStale = changes[following[place]] >= visits[index];
+        }
+        if (!isStale) continue;
+        visits[index] = ++visit;
         current.fill(0);
         for (let place = 0; place < following.length; place++) {
           const from = following[place] * width;
@@ -79,6 +88,7 @@ export class Liveness {
         for (let word = 0; word < width; word++) {
           if (words[start + word] === current[word]) continue;
           words[start + word] = current[word];
+          changes[index] = visit;
           isChanged = true;
         }
       }

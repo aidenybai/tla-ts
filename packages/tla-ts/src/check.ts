@@ -884,7 +884,7 @@ const searchStates = (
       specification.assumptions,
       environment,
       (expression) =>
-        typedTier !== undefined && typedTier.holdsTypedAssumption(environment, expression),
+        typedTier !== undefined && typedTier.holdsTypedAssumption(environment, expression, engine),
     );
   const hasPostconditions =
     config.postconditions.length > 0 ||

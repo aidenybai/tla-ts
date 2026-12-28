@@ -156,6 +156,8 @@ interface Recursion {
   result: RuleShape | undefined;
   /** Whether no call has shown that result yet. */
   isGuess: boolean;
+  /** How many of `RESULT_GUESSES` were wrong. */
+  wrongGuesses: number;
 }
 
 interface RecursionParameter {
@@ -186,6 +188,9 @@ const MAXIMUM_CODE = 1 << 17;
 const MAXIMUM_WORK = 1 << 19;
 const MAXIMUM_TURNS = 64;
 const MAXIMUM_RESTARTS = 400;
+const UNKNOWN_ARRAY: ArrayShape = { kind: "array", item: undefined, fields: [] };
+const RESULT_GUESSES: RuleShape[] = [{ kind: "word" }, { kind: "boolean" }, UNKNOWN_ARRAY];
+const BOOLEAN_OPERATORS = new Set(["===", "!==", "<", ">", "<=", ">=", "&&", "||"]);
 const MAXIMUM_CALL_DEPTH = 64;
 const MAXIMUM_INLINE_TURNS = 2;
 
@@ -396,50 +401,108 @@ const getConstantShape = (value: unknown): RuleShape => {
 
 const isWide = (value: unknown) => typeof value === "number" && !isWord(value);
 
-const addAssigned = (node: unknown, names: Set<string>) => {
-  if (typeof node !== "object" || node === null) return;
-  if (Array.isArray(node)) {
-    for (const item of node) addAssigned(item, names);
-    return;
-  }
-  const target: unknown = Reflect.get(node, "target");
-  if (
-    typeof target === "object" &&
-    target !== null &&
-    Reflect.get(target, "kind") === "name" &&
-    Reflect.get(node, "operator") !== "??"
-  ) {
-    names.add(String(Reflect.get(target, "name")));
-  }
-  for (const child of Object.values(node)) addAssigned(child, names);
+type RuleNode = RuleExpression | RuleStatement;
+type RuleFunction = RuleExpression & { kind: "function" };
+
+const someNode = (nodes: RuleNode[], test: (node: RuleNode) => boolean): boolean => {
+  for (let index = 0; index < nodes.length; index++) if (test(nodes[index])) return true;
+  return false;
 };
 
-const getAssigned = (...nodes: unknown[]) => {
+const someChild = (node: RuleNode, test: (child: RuleNode) => boolean): boolean => {
+  const isFound = (child: RuleNode | undefined) => child !== undefined && test(child);
+  switch (node.kind) {
+    case "unary":
+      return test(node.operand);
+    case "binary":
+      return test(node.left) || test(node.right);
+    case "conditional":
+      return test(node.test) || test(node.pass) || test(node.fail);
+    case "assign":
+      return test(node.target) || test(node.value);
+    case "member":
+      return test(node.object);
+    case "index":
+      return test(node.object) || test(node.index);
+    case "call":
+      return test(node.callee) || someNode(node.inputs, test);
+    case "array":
+      return someNode(node.items, test);
+    case "function":
+    case "block":
+      return someNode(node.body, test);
+    case "declare":
+      return node.declarations.some((declaration) => isFound(declaration.value));
+    case "if":
+      return test(node.test) || test(node.pass) || isFound(node.fail);
+    case "for":
+      return isFound(node.start) || isFound(node.test) || isFound(node.step) || test(node.body);
+    case "switch":
+      return (
+        test(node.value) ||
+        node.cases.some((item) => isFound(item.value) || someNode(item.body, test))
+      );
+    case "return":
+      return isFound(node.value);
+    case "labeled":
+      return test(node.body);
+    case "evaluate":
+      return test(node.expression);
+    default:
+      return false;
+  }
+};
+
+const getAssigned = (...nodes: (RuleNode | undefined)[]) => {
   const names = new Set<string>();
-  addAssigned(nodes, names);
+  const visit = (node: RuleNode): boolean => {
+    if (node.kind === "assign" && node.target.kind === "name" && node.operator !== "??") {
+      names.add(node.target.name);
+    }
+    return someChild(node, visit);
+  };
+  for (const node of nodes) if (node !== undefined) visit(node);
   return names;
 };
 
-const isOnlyIndexed = (node: unknown, name: string): boolean => {
-  if (typeof node !== "object" || node === null) return true;
-  if (Array.isArray(node)) return node.every((item) => isOnlyIndexed(item, name));
-  if (Reflect.get(node, "kind") === "name") return Reflect.get(node, "name") !== name;
-  const object: unknown = Reflect.get(node, "object");
-  const index: unknown = Reflect.get(node, "index");
-  const isRead =
-    typeof object === "object" &&
-    object !== null &&
-    Reflect.get(object, "kind") === "name" &&
-    typeof index === "object" &&
-    index !== null &&
-    Reflect.get(index, "kind") === "constant";
-  return isRead || Object.values(node).every((child) => isOnlyIndexed(child, name));
+const isOnlyIndexed = (nodes: RuleNode[], name: string): boolean => {
+  const isOther = (node: RuleNode): boolean => {
+    if (node.kind === "name") return node.name === name;
+    if (node.kind === "index" && node.object.kind === "name" && node.index.kind === "constant") {
+      return false;
+    }
+    return someChild(node, isOther);
+  };
+  return !someNode(nodes, isOther);
 };
 
-const hasName = (node: unknown, name: string): boolean => {
-  if (typeof node !== "object" || node === null) return false;
-  if (Reflect.get(node, "kind") === "name" && Reflect.get(node, "name") === name) return true;
-  return Object.values(node).some((child) => hasName(child, name));
+const hasName = (root: RuleNode, name: string): boolean => {
+  const isNamed = (node: RuleNode): boolean =>
+    node.kind === "name" ? node.name === name : someChild(node, isNamed);
+  return isNamed(root);
+};
+
+const getReturned = (definition: RuleFunction): RuleFunction => {
+  const last = definition.body.at(-1);
+  return last?.kind === "return" && last.value?.kind === "function" ? last.value : definition;
+};
+
+const getSelfCallers = (statements: RuleStatement[]) => {
+  const callers: RuleFunction[] = [];
+  const add = (name: string, value: RuleExpression | undefined) => {
+    if (value?.kind !== "function") return;
+    const definition = getReturned(value);
+    if (definition.body.some((statement) => hasName(statement, name))) callers.push(definition);
+  };
+  const visit = (node: RuleNode): boolean => {
+    if (node.kind === "assign" && node.target.kind === "name") add(node.target.name, node.value);
+    if (node.kind === "declare") {
+      for (const declaration of node.declarations) add(declaration.name, declaration.value);
+    }
+    return someChild(node, visit);
+  };
+  someNode(statements, visit);
+  return callers;
 };
 
 const isConstant = (node: RuleExpression | undefined, value: number) =>
@@ -882,13 +945,17 @@ class RuleCompiler {
 
   makeDynamic(variable: Variable) {
     this.addDynamic(variable.node);
-    const value = variable.isStale ? undefined : variable.value;
+    const value = variable.value;
+    const isStale = variable.isStale;
     variable.register = this.getNamedRegister();
     variable.reference = this.getNamedReference();
     variable.value = undefined;
     variable.isStale = false;
     if (this.boxed.has(variable.node)) variable.shape = MIXED;
-    if (value !== undefined) this.write(variable, value);
+    else if (isStale && value !== undefined && this.isArray(value)) {
+      variable.shape = this.getArray(value).shape;
+    }
+    if (value !== undefined && !isStale) this.write(variable, value);
   }
 
   restartBoxed(node: object): never {
@@ -1561,7 +1628,12 @@ class RuleCompiler {
 
   addRecursive(definition: RuleExpression & { kind: "function" }) {
     const parameters = definition.parameters.map((name) => ({ name, shape: undefined }));
-    this.recursive.set(definition, { parameters, result: undefined, isGuess: true });
+    this.recursive.set(definition, {
+      parameters,
+      result: undefined,
+      isGuess: true,
+      wrongGuesses: 0,
+    });
   }
 
   findRoutine(value: Value & { kind: "function" }) {
@@ -1583,6 +1655,9 @@ class RuleCompiler {
     const definition = value.definition;
     if (this.calling.filter((caller) => caller === definition).length > MAXIMUM_INLINE_TURNS) {
       this.addRecursive(definition);
+      for (const caller of getSelfCallers(this.statements)) {
+        if (!this.recursive.has(caller)) this.addRecursive(caller);
+      }
       throw new Restart();
     }
     if (this.exits.length > MAXIMUM_CALL_DEPTH) throw new UnsupportedRule("call depth");
@@ -1630,7 +1705,12 @@ class RuleCompiler {
       const found: RuleShape | undefined =
         known.exit.shape ??
         (isBoolean === undefined ? undefined : { kind: isBoolean ? "boolean" : "word" });
-      known.expected ??= found ?? this.recursive.get(definition)?.result ?? { kind: "word" };
+      const recursion = this.recursive.get(definition);
+      known.expected ??= found ??
+        recursion?.result ??
+        (recursion?.wrongGuesses === 0 ? this.guessReturned(definition.body) : undefined) ?? {
+          kind: "word",
+        };
       const returned = this.enter(known, values);
       this.addJump(known.entry, Operation.Jump);
       this.place(returned);
@@ -1638,7 +1718,7 @@ class RuleCompiler {
     }
     const outside = this.scopes;
     this.scopes = value.scopes;
-    for (const name of getAssigned(definition.body)) {
+    for (const name of getAssigned(...definition.body)) {
       const variable = this.scopes.findLast((scope) => scope.has(name))?.get(name);
       if (variable !== undefined && variable.register === -1) this.makeDynamic(variable);
     }
@@ -1933,6 +2013,47 @@ class RuleCompiler {
     return joined;
   }
 
+  guessReturned(body: RuleStatement[]): RuleShape | undefined {
+    const last = body.at(-1);
+    return last?.kind === "return" && last.value !== undefined ? this.guess(last.value) : undefined;
+  }
+
+  guess(expression: RuleExpression): RuleShape | undefined {
+    switch (expression.kind) {
+      case "constant":
+        return { kind: typeof expression.value === "boolean" ? "boolean" : "word" };
+      case "array":
+        return UNKNOWN_ARRAY;
+      case "conditional":
+        return this.guess(expression.pass) ?? this.guess(expression.fail);
+      case "binary":
+        return { kind: BOOLEAN_OPERATORS.has(expression.operator) ? "boolean" : "word" };
+      case "name": {
+        const variable = this.scopes
+          .findLast((scope) => scope.has(expression.name))
+          ?.get(expression.name);
+        if (variable?.shape !== undefined) return variable.shape;
+        if (variable?.isBoolean === true) return { kind: "boolean" };
+        const value = variable?.value;
+        return value === undefined || value.kind === "function"
+          ? undefined
+          : this.getItemShape(value);
+      }
+      case "call": {
+        const callee = expression.callee;
+        if (callee.kind === "function") return this.guessReturned(callee.body);
+        if (callee.kind !== "name") return undefined;
+        const variable = this.scopes.findLast((scope) => scope.has(callee.name))?.get(callee.name);
+        const target = variable?.value?.kind === "constant" ? variable.value.value : undefined;
+        if (!(target instanceof PlainFunction)) return undefined;
+        if (target.result === "boolean") return { kind: "boolean" };
+        if (target.result !== "first" && target.result !== "joined") return undefined;
+        return this.guess(expression.inputs[0]) ?? UNKNOWN_ARRAY;
+      }
+    }
+    return undefined;
+  }
+
   compileRecursion(routine: Subroutine, body: RuleStatement[]) {
     try {
       this.branch(() => this.compileStatements(body));
@@ -1940,11 +2061,11 @@ class RuleCompiler {
       const recursion = this.recursive.get(routine.definition);
       const isGuessed = routine.expected !== undefined && recursion?.isGuess === true;
       if (!(error instanceof UnsupportedRule) || !isGuessed || recursion === undefined) throw error;
-      const isFirst = recursion.result === undefined;
-      recursion.isGuess = isFirst;
-      recursion.result = isFirst
-        ? { kind: "boolean" }
-        : { kind: "array", item: undefined, fields: [] };
+      const wrong = routine.expected?.kind;
+      do {
+        recursion.result = RESULT_GUESSES[recursion.wrongGuesses++];
+      } while (recursion.result?.kind === wrong && recursion.wrongGuesses < RESULT_GUESSES.length);
+      recursion.isGuess = recursion.wrongGuesses < RESULT_GUESSES.length;
       throw new Restart();
     }
   }

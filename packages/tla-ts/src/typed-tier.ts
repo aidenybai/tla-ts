@@ -3946,6 +3946,8 @@ interface SetLoop {
   reusedHeader?: (name: string) => string;
   /** Tests the elements during the loop, for code that visits all of them and does nothing else. */
   fusedHeader?: (name: string) => string | undefined;
+  /** Whether it gives its elements once each, in the order of the set. */
+  isSorted?: boolean;
   isBounded: boolean;
   /** Gives the bit of an element in the set's mask. */
   getBitCode?: (name: string) => string | undefined;
@@ -4839,6 +4841,7 @@ const getFunctionSetBound = (
       return getIndexedLoop(program, name, `H.${functions}(${elements}, ${getLimits()})`);
     },
     isBounded: true,
+    isSorted: isListed && type.kind === "Seq" && resolveType(type.element).kind === "Int",
     getSizeCode: () => `H.countFunctions(${getRangeCode()}, ${getLimits()})`,
   };
 };
@@ -8579,7 +8582,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         emit: () =>
           isMask(type, program.plains)
             ? `(() => { let ${result} = 0; ${loop.header(element)} { ${result} |= ${isRecMask(type, program.plains) ? `RP[${getRecPoolIndex(type, program.plains)}].bit(${element})` : `H.bit(${element})`}; } return ${result}; })()`
-            : `(() => { const ${result} = []; ${loop.header(element)} { ${loop.isBounded ? `${result}.push(${element})` : getBoundedPush(result, element)}; } return ${getComparerHelperCode(program, loop.element, "normalize")}(${result}); })()`,
+            : `(() => { const ${result} = []; ${loop.header(element)} { ${loop.isBounded ? `${result}.push(${element})` : getBoundedPush(result, element)}; } return ${loop.isSorted === true ? result : `${getComparerHelperCode(program, loop.element, "normalize")}(${result})`}; })()`,
       };
     }
     default:
@@ -12609,7 +12612,7 @@ const isCompiledConstant = (environment: Environment, expression: Expression) =>
 const compileConstantExpression = (program: Program, expression: Expression) =>
   compileValue(program, expression, { scope: new Map(), primed: [], variables: [], isNext: false });
 
-const runConstant = (program: Program, compiled: Compiled) => {
+const runConstant = (program: Program, compiled: Compiled, engine?: RuleEngine) => {
   const body = compiled.emit();
   const source = `let d, n, i, t, W, Y, E = [], e = 0;
   const U = new Int32Array(2);
@@ -12618,18 +12621,31 @@ const runConstant = (program: Program, compiled: Compiled) => {
   const V = new Int32Array(R.length);
   ${program.comparers.functions.join("\n")}
   return ${body};`;
-  return runSource<Plain>(
-    { source, inputs: getCodeInputs(program, [], []) },
-    program.level,
-    program.plains.recPoolList,
-  );
+  const code = { source, inputs: getCodeInputs(program, [], []) };
+  const recPools = program.plains.recPoolList;
+  const holds =
+    engine !== undefined && areRulesUsed(getSpecUnit(code))
+      ? engine.evaluateRule(
+          `return ${body};`,
+          { functions: getPlainFunctions(program), operators: program.operators },
+          code.inputs,
+          recPools,
+          new RuleLevel(program.level),
+        )
+      : undefined;
+  return holds ?? runSource<Plain>(code, program.level, recPools);
 };
 
-export const holdsTypedAssumption = (environment: Environment, expression: Expression): boolean =>
+export const holdsTypedAssumption = (
+  environment: Environment,
+  expression: Expression,
+  engine: RuleEngine | undefined,
+): boolean =>
   isCompiledConstant(environment, expression) &&
   runPasses(environment, (plains): unknown => {
     const program = createProgram(environment, plains, [], [], true);
-    return runConstant(program, expectBool(compileConstantExpression(program, expression)));
+    const compiled = expectBool(compileConstantExpression(program, expression));
+    return runConstant(program, compiled, engine);
   }) === true;
 
 export const enumerateTypedFilter = (

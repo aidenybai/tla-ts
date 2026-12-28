@@ -125,7 +125,7 @@ export const createInterpretedFingerprinter = (
 const getConstants = (
   inputs: CodeInputs,
   recPools: RecPool[],
-  compiled: CompiledSpec,
+  compiled: Pick<CompiledSpec, "taken" | "composed">,
   functions: PlainFunctionPlan[],
   level: RuleLevel,
 ): Record<string, unknown> => ({
@@ -354,6 +354,30 @@ const compileWordSearch = (
     ),
   );
   return { next, invariants };
+};
+
+/** Evaluates a constant predicate, or returns undefined if the engine can't. */
+export const evaluateRule = (
+  source: string,
+  rules: Pick<SpecRules, "functions" | "operators">,
+  inputs: CodeInputs,
+  recPools: RecPool[],
+  level: RuleLevel,
+): boolean | undefined => {
+  const counts = { taken: new Int32Array(1), composed: new Int32Array(1) };
+  const runner = attempt(() =>
+    createRuleRunner(
+      compileRule(source, {
+        operators: rules.operators,
+        constants: getConstants(inputs, recPools, counts, rules.functions, level),
+        states: [],
+        shapes: [],
+      }),
+      new Int32Array(0),
+      ignoreEmit,
+    ),
+  );
+  return runner && runner.run() !== 0;
 };
 
 /** Expands a state in a worker as `createRuleNext` does in a search of one thread. */
