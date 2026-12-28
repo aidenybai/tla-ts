@@ -2,6 +2,7 @@ import { getPresent } from "../../get-present";
 import type { Method, Tools } from "./builtin-tools";
 import { Thrown, type Heap } from "./heap";
 import { iterate } from "./iteration";
+import type { Timers } from "./timers";
 import { createDataProperty, JsObject, type JsValue } from "./values";
 
 type Settle = (value: JsValue) => void;
@@ -30,7 +31,7 @@ type Combinator = "all" | "allSettled" | "any" | "race";
 export type Promises = ReturnType<typeof addPromises>;
 
 /** Adds Promise and queueMicrotask, whose jobs a step runs before it ends. */
-export const addPromises = (heap: Heap, globals: JsObject, tools: Tools) => {
+export const addPromises = (heap: Heap, globals: JsObject, tools: Tools, timers: Timers) => {
   const fulfilled = heap.createPrivateName("fulfilled");
   const rejected = heap.createPrivateName("rejected");
   const pending = new WeakMap<JsObject, Reaction[]>();
@@ -358,6 +359,22 @@ export const addPromises = (heap: Heap, globals: JsObject, tools: Tools) => {
     },
   });
 
+  const drainJobs = () => {
+    for (let index = 0; index < jobs.length; index++) {
+      heap.context = jobs[index].context;
+      jobs[index].run();
+    }
+    jobs = [];
+    heap.context = new Map();
+    for (const promise of unhandled) {
+      const property = promise.properties.get(rejected);
+      throw new Thrown(
+        property?.kind === "data" ? heap.resolve(property.value) : undefined,
+        heap.node,
+      );
+    }
+  };
+
   return {
     create,
     resolve,
@@ -368,19 +385,10 @@ export const addPromises = (heap: Heap, globals: JsObject, tools: Tools) => {
       jobs = [];
       unhandled.clear();
       heap.context = new Map();
+      timers.clear();
       const result = run();
-      for (let index = 0; index < jobs.length; index++) {
-        heap.context = jobs[index].context;
-        jobs[index].run();
-      }
-      heap.context = new Map();
-      for (const promise of unhandled) {
-        const property = promise.properties.get(rejected);
-        throw new Thrown(
-          property?.kind === "data" ? heap.resolve(property.value) : undefined,
-          heap.node,
-        );
-      }
+      do drainJobs();
+      while (timers.fireNext());
       return result;
     },
   };

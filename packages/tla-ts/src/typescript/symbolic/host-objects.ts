@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
 import type { Hash, Hmac } from "node:crypto";
 import { isUint8Array } from "../../realm-checks";
 import type { Tools } from "./builtin-tools";
@@ -145,6 +145,16 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     return channel;
   };
 
+  const runInContext = (context: Heap["context"], run: () => JsValue) => {
+    const previous = heap.context;
+    heap.context = context;
+    try {
+      return run();
+    } finally {
+      heap.context = previous;
+    }
+  };
+
   const addStorages = (object: JsObject) => {
     const storages = new WeakSet<JsObject>();
     const requireStorage = (receiver: JsValue): JsObject => {
@@ -166,19 +176,45 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
       getStore: (receiver) => heap.context.get(requireStorage(receiver)),
       run: (receiver, args) => {
         const storage = requireStorage(receiver);
-        const previous = heap.context;
-        heap.context = new Map([...previous, [storage, args[0]]]);
-        try {
-          return heap.call(args[1], null, args.slice(2));
-        } finally {
-          heap.context = previous;
+        return runInContext(new Map([...heap.context, [storage, args[0]]]), () =>
+          heap.call(args[1], null, args.slice(2)),
+        );
+      },
+    });
+  };
+
+  const addResources = () => {
+    const contexts = new WeakMap<JsObject, Heap["context"]>();
+    const hosted = heap.getHosted(AsyncResource, "AsyncResource");
+    const prototype = heap.getHosted(AsyncResource.prototype, "AsyncResource's prototype");
+    hosted.call = (_receiver, args, newTarget) => {
+      if (newTarget !== hosted || !heap.isText(args[0]) || args[1] !== undefined) {
+        throw heap.refuse("an AsyncResource with options or of another class");
+      }
+      const resource = heap.createObject("Object", prototype);
+      contexts.set(resource, heap.context);
+      return resource;
+    };
+    tools.addMethods(prototype, {
+      runInAsyncScope: (receiver, args) => {
+        const context =
+          receiver instanceof JsObject && !heap.isOld(receiver)
+            ? contexts.get(receiver)
+            : undefined;
+        if (context === undefined) {
+          throw heap.refuse("an AsyncResource that outlives its step");
         }
+        return runInContext(context, () => heap.call(args[0], args[1], args.slice(2)));
       },
     });
   };
 
   const addModule = (name: string, host: object, object: JsObject) => {
-    if (name === "async_hooks") addStorages(object);
+    if (name === "async_hooks") {
+      addStorages(object);
+      addResources();
+    }
+    if (name === "events") tools.addMethods(object, { setMaxListeners: () => undefined });
     if (name === "path") tools.addHostMethods(object, host, true);
     if (name === "crypto") {
       const crypto = process.getBuiltinModule("crypto");

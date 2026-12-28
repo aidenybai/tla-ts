@@ -13,6 +13,7 @@ import {
 import { listNothing, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { createTools, type Construct, type Method, type Methods } from "./builtin-tools";
 import { createIterator, iterate, iterateBuiltin } from "./iteration";
+import { addEvents } from "./events";
 import { addGenerators } from "./generators";
 import { addPromises } from "./promises";
 import {
@@ -30,6 +31,7 @@ import {
   type ObjectClass,
 } from "./values";
 import { addDates } from "./dates";
+import { addTimers } from "./timers";
 import { addUrls } from "./urls";
 import { addHostObjects } from "./host-objects";
 import { addJson } from "./json";
@@ -453,14 +455,14 @@ export const createGlobals = (
     "Array",
     1,
     (_receiver, args, newTarget) => {
-      requireOwnTarget(newTarget, arrays.constructor);
+      const prototype = tools.getNewPrototype(newTarget ?? arrays.constructor, "Array");
       const isLength =
         typeof args[0] === "number" ||
         args[0] instanceof Quotient ||
         (args[0] instanceof Symbolic && args[0].type === "number");
-      if (args.length !== 1 || !isLength) return heap.createArray(args);
-      const array = heap.createArray([]);
-      heap.set(array, "length", args[0]);
+      const array = heap.createArray(args.length === 1 && isLength ? [] : args);
+      array.prototype = prototype;
+      if (args.length === 1 && isLength) heap.set(array, "length", args[0]);
       return array;
     },
     Array,
@@ -1137,7 +1139,8 @@ export const createGlobals = (
   addJson(heap, globals, tools);
   addDates(heap, tools);
   addUrls(heap, tools);
-  const promises = addPromises(heap, globals, tools);
+  addEvents(heap, tools, isTruthy);
+  const promises = addPromises(heap, globals, tools, addTimers(heap, globals, tools));
   const generators = addGenerators(heap, tools, promises);
 
   tools.addHostMethods(
