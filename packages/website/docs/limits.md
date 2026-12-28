@@ -120,6 +120,8 @@ When no function is left, the run says so and exits with status 75:
 tla-ts can't check any export of any.ts: it calls no function that it exports, for the reasons above
 ```
 
+The library's `check` function returns the status `"error"` for such a file. Its `failure.message` holds the reasons and this line.
+
 A file that TLA-ts can't turn into a model fails with a `TlaTypeScriptError`, the file position and exit status 255. A misspelled tag is one case:
 
 ```text

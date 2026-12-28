@@ -24,6 +24,7 @@ import { DOCS_GROUPS, DOCS_ROUTE, DOCS_SLUGS, getDocsRoute, getDocsSlug } from "
 import { getSearch, getTraceSearch } from "./src/lib/search";
 import { getFileName, getProgramPaths, readProgram } from "./scripts/programs";
 import { recordRun } from "./scripts/record-run";
+import { MOST_START, placeStartCode } from "./src/hooks/use-start-scrub";
 import { type BugPoint, getBugPoints } from "./scripts/bug-embeddings";
 import { getBugTrace } from "./scripts/bug-trace";
 import { BUG_CATEGORIES } from "./scripts/bug-categories";
@@ -706,16 +707,44 @@ const compilations = (): Plugin => ({
 
 const RUN = "virtual:run/";
 
+const EXAMPLE_RUNS = "virtual:example-runs";
+
+const getStartPrograms = () => {
+  const program = readProgram(EXAMPLE_PATHS[0]);
+  const places = Array.from({ length: MOST_START + 1 }, (_place, index) => index);
+  return places.flatMap((y) =>
+    places.map((x) => ({
+      start: `${x} ${y}`,
+      program: { ...program, source: placeStartCode(program.source, { x, y }) },
+    })),
+  );
+};
+
+const getRunProgram = (id: string) => {
+  const path = getProgramPaths().find((found) => `\0${RUN}${getFileName(found)}` === id);
+  if (path !== undefined) return readProgram(path);
+  return getStartPrograms().find((found) => `\0${RUN}${found.start}` === id)?.program;
+};
+
 const recordedRuns = (): Plugin => {
   let lastRun = Promise.resolve("");
   return {
     name: "recorded-runs",
-    resolveId: (id) => (id.startsWith(RUN) ? `\0${id}` : undefined),
+    resolveId: (id) => (id === EXAMPLE_RUNS || id.startsWith(RUN) ? `\0${id}` : undefined),
     async load(id) {
-      const path = getProgramPaths().find((found) => `\0${RUN}${getFileName(found)}` === id);
-      if (path === undefined) return undefined;
+      if (id === `\0${EXAMPLE_RUNS}`) {
+        return `export const exampleRuns = {${getStartPrograms()
+          .map((found) => found.start)
+          .map(
+            (start) =>
+              `${JSON.stringify(start)}: () => import(${JSON.stringify(RUN + start)}).then((loaded) => loaded.default)`,
+          )
+          .join(",")}};`;
+      }
+      const program = getRunProgram(id);
+      if (program === undefined) return undefined;
       lastRun = lastRun.then(() =>
-        recordRun(readProgram(path), {
+        recordRun(program, {
           compile: compileJsTla,
           getExportLines,
           runtime: getJsTlaRuntime(),
