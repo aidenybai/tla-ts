@@ -1457,7 +1457,7 @@ describe("a check on several workers", () => {
       "No call that tla-ts makes meets what rightContract assumes, so a check of it says nothing";
 
     it.each([
-      ["only calls into the last state meet", "x === size && y === size", 0, "success", undefined],
+      ["only the calls in one late state meet", "x === 14 && y === 14", 0, "success", undefined],
       ["no call meets", "x > size", 75, "error", UNMET],
     ])(
       "%s as one worker and the library do",
