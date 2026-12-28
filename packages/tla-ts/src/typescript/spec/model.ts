@@ -76,7 +76,7 @@ import {
   getReactProject,
 } from "./react";
 import { getModuleFormat } from "./resolve";
-import { prepareRefinements, type PreparedRefinement } from "./refinement";
+import { prepareRefinements, type PreparedRefinement, specHasLiveness } from "./refinement";
 import { stripTypes } from "./strip-types";
 import {
   getTypeCheckSteps,
@@ -575,7 +575,7 @@ CopyIn(s, from, v, depth) ==
        [] OTHER -> Assert(FALSE, "tla-ts can't copy this object of the state before a step yet")
 \* The object of the values that names have in from, the state before a step, in the scope of ctx, made in s.
 BeforeOf(s, from, ctx, names) ==
-  LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(GetValue(from, Val(ResolveBinding(from, ctx, names[i], TRUE))))], 0)
+  LET values == CopyList([s EXCEPT !.time = ClockWithBefore(@, from.time)], from, [i \in DOMAIN names |-> Val(GetValue(from, Val(ResolveBinding(from, ctx, names[i], TRUE))))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
 
 const printExpression = (expression: Expression) =>
@@ -2689,6 +2689,12 @@ const planModel = (
     }
     return false;
   });
+  const isKeepingReadNumbers =
+    (hasTemporalProperty && specHasLiveness(module, "Spec")) ||
+    [
+      ...config.actionConstraints,
+      ...config.properties.filter((name) => exported.get(name)?.tags.has("always") === true),
+    ].some((name) => exported.get(name)?.parameters.length !== 0);
   const eligibleSymmetric =
     lowered === undefined || loweredInstance !== undefined
       ? today.symmetric.filter((type) => type.explicit === true)
@@ -4133,7 +4139,7 @@ const planModel = (
         ? [
             ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
-            "StepEnd(s) == ClockStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
+            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))`,
             "StartState(s) == StepEnd(ModelStart(s))",
           ]
         : [

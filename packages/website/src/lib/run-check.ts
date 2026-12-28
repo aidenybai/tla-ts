@@ -92,6 +92,7 @@ const getTitle = (result: CheckResult) => {
     "liveness-violation": `Property ${name} is violated`,
     "postcondition-violation": `Postcondition ${name} is false`,
     "periodic-violation": "Periodic is false",
+    "trace-mismatch": "The spec doesn't allow the trace",
     deadlock: "Deadlock reached",
   }[result.status];
 };
