@@ -106,7 +106,8 @@ import {
 import { layOutLazyProgramCode, layOutProgramCode } from "./program-code";
 import { getEncodedUnits, getUnitsOf, getUnitsText } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
-import { buildDomDefinitions, DOM_MODULE, type DomTables } from "./react";
+import { findPackageNames, getNamingPackage } from "./dom-names";
+import { buildDomDefinitions, COORDINATES, DOM_MODULE, type DomTables } from "./react";
 import { pruneModuleGraph } from "./tree-shake";
 import { IO_MODEL, IO_MODULE } from "./io";
 import { NODE_IMPORT } from "./node-import";
@@ -227,6 +228,7 @@ export interface JsTlaSpec {
   codeLength: number;
   typelessModules: readonly TypelessModule[];
   serviceFiles: readonly ProgramFile[];
+  notes: readonly string[];
   learnKeys: (keys: readonly (Value | undefined)[]) => JsTlaSpec;
   answerHost: ((key: Value) => string | undefined) | undefined;
   entryCache?: JsTlaEntryCacheInfo;
@@ -247,7 +249,7 @@ interface JsTlaSteps {
   extensions?: readonly string[];
   assumptions?: readonly string[];
   typeChecks?: ProgramTypeChecks;
-  domModel?: string;
+  domModel?: (packageCoordinates: readonly string[]) => string;
   domTables?: DomTables;
   /** Content fingerprint of any TLA.refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
   refinementKey?: string;
@@ -5768,14 +5770,9 @@ const loadFiles = (
   isModule: boolean,
   host: Pick<
     JsTlaSteps,
-    | "isTest262Host"
-    | "candidates"
-    | "domModel"
-    | "domTables"
-    | "isStrict"
-    | "isCompiled"
-    | "isService"
+    "isTest262Host" | "candidates" | "domTables" | "isStrict" | "isCompiled" | "isService"
   >,
+  domModel: string | undefined,
   names: ParsedNames,
   system: ProgramSystem,
   realm: HostRealm,
@@ -6037,8 +6034,8 @@ const loadFiles = (
     const text =
       builtin !== undefined
         ? builtin.text
-        : path === DOM_MODULE && host.domModel !== undefined
-          ? host.domModel
+        : path === DOM_MODULE && domModel !== undefined
+          ? domModel
           : path === IO_MODULE
             ? IO_MODEL
             : original !== undefined
@@ -6423,7 +6420,7 @@ const loadFiles = (
                 !isCallExpression(literal.parent) &&
                 literal.text === DOM_MODULE &&
                 path === entry &&
-                host.domModel !== undefined
+                domModel !== undefined
               ? DOM_MODULE
               : kind === "module" &&
                   !isCallExpression(literal.parent) &&
@@ -7285,23 +7282,41 @@ export const compileToJsTla = (
     : undefined;
   let precomputedSteps: string | undefined;
   let serviceFiles: readonly ProgramFile[] = [];
+  let notes: readonly string[] = [];
   const compiled = atSourceLocations(fileName, system, (names) => {
-    const load = (isPruned: boolean) =>
-      loadFiles(
-        source.toWellFormed(),
-        fileName,
-        isModule,
-        model,
-        names,
-        system,
-        runtime.realm,
-        isPruned,
-      );
-    const pruned = getOutcome(() => load(true));
-    const loaded =
-      "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
+    const loadProgram = (packageCoordinates: readonly string[]) => {
+      const domModel = model.domModel?.(packageCoordinates);
+      const load = (isPruned: boolean) =>
+        loadFiles(
+          source.toWellFormed(),
+          fileName,
+          isModule,
+          model,
+          domModel,
+          names,
+          system,
+          runtime.realm,
+          isPruned,
+        );
+      const pruned = getOutcome(() => load(true));
+      return "value" in pruned && (!pruned.value.isPruning || isHostProcess(pruned.value.files))
         ? pruned.value.files
         : load(false).files;
+    };
+    const loadedFirst = loadProgram([]);
+    const shaken =
+      model.domModel !== undefined &&
+      loadedFirst.some((file) => getNamingPackage(file, COORDINATES) !== undefined)
+        ? pruneModuleGraph(loadedFirst, model.entries)
+        : undefined;
+    const coordinates = shaken === undefined ? undefined : findPackageNames(shaken, COORDINATES);
+    const isStopped = coordinates !== undefined && coordinates.tested.length > 0;
+    const loaded = isStopped ? loadProgram(coordinates.tested) : loadedFirst;
+    if (coordinates !== undefined && !isStopped && coordinates.packages.length > 0) {
+      notes = [
+        `tla-ts leaves out where on the page a click happened: ${LIST_FORMAT.format(coordinates.packages)} ${coordinates.packages.length === 1 ? "reads" : "read"} ${LIST_FORMAT.format(coordinates.names)}, and no check covers a branch that depends on where that is`,
+      ];
+    }
     options.releaseParsedFiles?.();
     system.parsedFiles.clear();
     if (model.isService === true) serviceFiles = loaded;
@@ -7386,7 +7401,12 @@ export const compileToJsTla = (
         }
       }
     }
-    const activeFiles = learnedCode.length === 0 ? pruneModuleGraph(loaded, model.entries) : loaded;
+    const activeFiles =
+      learnedCode.length > 0
+        ? loaded
+        : shaken === undefined || isStopped
+          ? pruneModuleGraph(loaded, model.entries)
+          : shaken;
     if (activeFiles !== loaded && typeof model.steps !== "string") {
       precomputedSteps = undefined;
     }
@@ -7487,6 +7507,7 @@ export const compileToJsTla = (
       preparedModules: [...runtime.modules, view, code.programCode],
       typelessModules: cachedTypelessModules ?? [],
       serviceFiles,
+      notes,
       learnKeys: (keys) =>
         compileToJsTla(source, fileName, runtime, {
           isModule,
@@ -8921,6 +8942,7 @@ export const compileToJsTla = (
     ],
     typelessModules: compiled.typelessModules,
     serviceFiles,
+    notes,
     learnKeys: (keys) =>
       compileToJsTla(source, fileName, runtime, {
         isModule,
