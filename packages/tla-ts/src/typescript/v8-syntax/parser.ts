@@ -313,7 +313,7 @@ const getArrow = (source: string, location: Location) => {
   let end = start;
   while (end < source.length && !isLineTerminator(source.charCodeAt(end))) end += 1;
   const pointer =
-    location.end > end
+    location.end > end || location.start > location.end
       ? ""
       : source.slice(start, location.start).replace(/[^\t]/g, " ") +
         "^".repeat(location.end - location.start);
