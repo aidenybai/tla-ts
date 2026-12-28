@@ -7167,8 +7167,8 @@ export const isRight = () => log.length === 0 || log.join() === ${JSON.stringify
     [
       "in a reaction whose promise two others wait for",
       `const made = Promise.resolve(1).then(() => { note(make("g")); });
-  void made.then(() => {});
-  void (async () => { await made; })();`,
+  void (async () => { await made; })();
+  void made.then(() => {});`,
     ],
     [
       "in a reaction that an async function waits for",

@@ -4530,7 +4530,7 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       {
         name: "a reaction whose promise two others wait for",
         program:
-          'let result = "";\nconst made = Promise.resolve().then(() => { result = new Error("two").stack ?? ""; });\nmade.then(() => {});\n(async () => { await made; })();\nawait null;',
+          'let result = "";\nconst made = Promise.resolve().then(() => { result = new Error("two").stack ?? ""; });\n(async () => { await made; })();\nmade.then(() => {});\nawait null;',
         expected: "Error: two\n    at file:///tla-ts/stack.ts:2:54",
       },
       {
