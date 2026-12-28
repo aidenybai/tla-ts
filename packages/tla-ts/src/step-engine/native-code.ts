@@ -11103,6 +11103,17 @@ const hydrateMemFragment = (
   };
 };
 
+const createPlaceholder = (key: string, rep: Fragment["rep"]): Fragment => ({
+  rep,
+  slotCount: 0,
+  arity: 0,
+  isCrossing: false,
+  refs: [],
+  run: () => {
+    throw new TlaStepEngineFallback(`${key}, which has no finished native code`);
+  },
+});
+
 const isFragmentHeld = (natives: NativePorts, fragment: Fragment) => {
   for (const holder of natives.fragments.values()) {
     if (holder?.refs.includes(fragment)) return true;
@@ -11214,16 +11225,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       lazyTree = lazy.tree;
     }
   }
-  const placeholder: Fragment = {
-    rep,
-    slotCount: 0,
-    arity: 0,
-    isCrossing: false,
-    refs: [],
-    run: () => {
-      throw new TlaStepEngineFallback(`${key}, which has no finished native code`);
-    },
-  };
+  const placeholder = createPlaceholder(key, rep);
   fragmentKeyByObj.set(placeholder, key);
   natives.fragments.set(key, placeholder);
   let compiled: Fragment | null = null;
