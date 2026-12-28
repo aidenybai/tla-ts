@@ -264,6 +264,37 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
   });
 
+  const GROUPS: ComponentStep[] = [
+    { kind: "mount", name: "Controlled" },
+    { kind: "mount", name: "Uncontrolled", props: { isKept: false } },
+    { kind: "mount", name: "Uncontrolled", props: { isKept: true } },
+  ];
+
+  const RADIOS = GROUPS.flatMap((mount): ComponentStep[] => [
+    mount,
+    ...["click input 2", "click input 3", "click input 3", "click input 2"].flatMap(
+      (event): ComponentStep[] => [{ kind: "fire", event }, { kind: "view" }],
+    ),
+  ]);
+
+  it("picks the second radio button of a group", () => {
+    const outcome = checkComponents("radios.tsx", RADIOS);
+    expect(outcome.events).toEqual(["mount Controlled", "click input 3"]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe("Error: Invariant neverPicksLarge is violated.");
+  });
+
+  it("keeps one radio button of a group picked, and reports each pick once", () => {
+    const outcome = checkComponents("radios.tsx", RADIOS, [
+      ["export const neverPicksLarge", "const neverPicksLarge"],
+    ]);
+    expect(outcome.node.map((html) => /<p>(.*?)<\/p>/.exec(html)?.[1])).toEqual(
+      GROUPS.flatMap(() => ["small", "large", "large", "small"]),
+    );
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   it("clicks the top element of a portal into the body", () => {
     const outcome = checkComponents("portal.tsx", [
       { kind: "mount", name: "Modal" },
