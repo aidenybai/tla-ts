@@ -9,11 +9,11 @@ import compare from "semver/functions/compare.js";
 import compareBuild from "semver/functions/compare-build.js";
 import compareLoose from "semver/functions/compare-loose.js";
 import diff from "semver/functions/diff.js";
-import eq from "semver/functions/eq.js";
-import gt from "semver/functions/gt.js";
+import isEqual from "semver/functions/eq.js";
+import isGreater from "semver/functions/gt.js";
 import gte from "semver/functions/gte.js";
 import inc from "semver/functions/inc.js";
-import lt from "semver/functions/lt.js";
+import isLess from "semver/functions/lt.js";
 import lte from "semver/functions/lte.js";
 import major from "semver/functions/major.js";
 import minor from "semver/functions/minor.js";
@@ -53,11 +53,11 @@ const files = {
   compareBuild,
   compareLoose,
   diff,
-  eq,
-  gt,
+  eq: isEqual,
+  gt: isGreater,
   gte,
   inc,
-  lt,
+  lt: isLess,
   lte,
   major,
   minor,
@@ -139,11 +139,11 @@ TLA.forall(PARTS, PARTS, PARTS, (first: number, second: number, third: number) =
   const version = `${first}.${second}.${third}`;
   const next = `${first}.${second}.${third + 1}`;
   return (
-    gt(next, version) &&
+    isGreater(next, version) &&
     gte(version, version) &&
-    lt(version, next) &&
+    isLess(version, next) &&
     lte(version, version) &&
-    eq(version, version) &&
+    isEqual(version, version) &&
     neq(version, next)
   );
 });
