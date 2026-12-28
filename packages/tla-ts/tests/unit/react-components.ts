@@ -11,13 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import {
-  DOM_MODEL,
-  DOM_MODULE,
-  DRIVER,
-  DRIVER_CODE,
-  DRIVER_IMPORT,
-} from "../../src/typescript/spec/react";
+import { addFocus, getDriverCode, getFocusUse } from "../../src/typescript/spec/dom-focus";
+import { DOM_MODEL, DOM_MODULE, DRIVER, DRIVER_IMPORT } from "../../src/typescript/spec/react";
 import { DIST_CLI } from "./cli-harness";
 
 const INDEX = pathToFileURL(join(import.meta.dirname, "../../dist/index.js")).href;
@@ -66,10 +61,13 @@ export const checkComponents = (
         })
         .outputText.replace('from "tla"', `from ${JSON.stringify(INDEX)}`),
     );
-    writeFileSync(join(directory, "dom.mjs"), DOM_MODEL);
+    const focusUse = getFocusUse([
+      ts.createSourceFile(file, source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TSX),
+    ]);
+    writeFileSync(join(directory, "dom.mjs"), addFocus(DOM_MODEL, focusUse));
     writeFileSync(
       join(directory, "driver.mjs"),
-      `${DRIVER_IMPORT.replace(DOM_MODULE, "./dom.mjs")}${DRIVER_CODE}\nexport { ${Object.values(DRIVER).join(", ")} };\n`,
+      `${DRIVER_IMPORT.replace(DOM_MODULE, "./dom.mjs")}${getDriverCode(focusUse)}\nexport { ${Object.values(DRIVER).join(", ")} };\n`,
     );
     const environment = { ...process.env, NODE_ENV: nodeEnv };
     const node = spawnSync(process.execPath, ["--input-type=module"], {

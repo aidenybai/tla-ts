@@ -57,17 +57,24 @@ describe("checks the React components a file exports as React renders them in No
   });
 
   it("names the handlers that no event it fires calls", () => {
-    const outcome = checkComponents("handlers.tsx", [
-      { kind: "mount", name: "Field" },
-      { kind: "fire", event: "click input 2" },
-      { kind: "fire", event: 'change input 2 "a"' },
-      { kind: "view" },
-    ]);
+    const outcome = checkComponents(
+      "handlers.tsx",
+      [
+        { kind: "mount", name: "Field" },
+        { kind: "fire", event: "click input 2" },
+        { kind: "fire", event: 'change input 2 "a"' },
+        { kind: "view" },
+      ],
+      [
+        ["onFocus=", "onKeyUp="],
+        ["onBlur=", "onPaste="],
+      ],
+    );
     expect(outcome.node).toEqual([
       "<form><input></input><span>idle</span><b>wheel</b><p></p></form>",
     ]);
     expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([
-      "tla-ts calls no onFocus, onBlur, onKeyDown, onPointerDownCapture, onWheel, or onCopy handler that Field renders: it fires only clicks, submits and changes",
+      "tla-ts calls no onKeyUp, onPaste, onKeyDown, onPointerDownCapture, onWheel, or onCopy handler that Field renders: it fires only clicks, submits and changes",
     ]);
     expect(outcome.thrown).toEqual([]);
     expect(outcome.verdict).toBe(PASSING);

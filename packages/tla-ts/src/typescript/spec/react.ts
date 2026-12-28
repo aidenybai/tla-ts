@@ -191,7 +191,9 @@ const skipDomStatement = (
 const HOST_INTERFACES = [
   "Event",
   "ErrorEvent",
+  "FocusEvent",
   "InputEvent",
+  "MouseEvent",
   "PointerEvent",
   "SubmitEvent",
   "CSSStyleDeclaration",
