@@ -425,24 +425,30 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       );
     }
     used.add("quantifier");
-    const isTyped = callback.parameters.every((parameter) => parameter.type !== undefined);
+    const isTyped =
+      callback.parameters.every((parameter) => parameter.type !== undefined) &&
+      (sets.length === 0 ||
+        (count > 0 && sets.every((set) => getOperator(set, languageName) === "values")));
     const isLaw = lawName !== undefined && operator === "forall";
     if (mode === "prove" && operator === "forall" && isTyped) {
       const typed = `$tlaForallTyped(${lower(holds)})`;
       return isLaw ? typed : `$tlaAssuming(() => ${typed})`;
     }
-    const listed = callback.parameters.map((parameter, index) => {
-      const set = sets.length === 1 ? sets[0] : sets[index];
-      if (set !== undefined) return lowerSet(set);
-      const type = resolveAlias(parameter.type);
-      if (type !== undefined && isLiteralTypeNode(type)) {
-        return `[${listLiteralTexts(type).join(", ")}]`;
-      }
-      throw new TlaTypeScriptError(
-        `Give TLA.${operator} the values to try, as TLA.values(…), before the function: tla-ts can't list every ${parameter.type?.getText() ?? "value"}`,
-        parameter,
-      );
-    });
+    const listed =
+      sets.length > 0
+        ? Array.from({ length: Math.max(count, 1) }, (_value, index) =>
+            lowerSet(sets.length === 1 ? sets[0] : sets[index]),
+          )
+        : callback.parameters.map((parameter) => {
+            const type = resolveAlias(parameter.type);
+            if (type !== undefined && isLiteralTypeNode(type)) {
+              return `[${listLiteralTexts(type).join(", ")}]`;
+            }
+            throw new TlaTypeScriptError(
+              `Give TLA.${operator} the values to try, as TLA.values(…), before the function: tla-ts can't list every ${parameter.type?.getText() ?? "value"}`,
+              parameter,
+            );
+          });
     const helper = getPresent(HELPERS.get(operator));
     if (!isLaw || !isAssuming(callback)) {
       return `${helper}([${listed.join(", ")}], ${lower(holds)})`;
@@ -669,6 +675,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       callback === undefined ||
       statement.operator === "exists" ||
       (sets.length > 0 && !isListed) ||
+      (sets.length > 0 && callback.parameters.length === 0) ||
       (sets.length > 1 && sets.length !== callback.parameters.length)
     ) {
       define(
