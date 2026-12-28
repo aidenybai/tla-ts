@@ -146,7 +146,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
         const previous = getStore(storage);
         heap.setProperty(storage, store, createDataProperty(args[0]));
         try {
-          return heap.call(args[1], undefined, args.slice(2));
+          return heap.call(args[1], null, args.slice(2));
         } finally {
           heap.setProperty(storage, store, createDataProperty(previous));
         }
