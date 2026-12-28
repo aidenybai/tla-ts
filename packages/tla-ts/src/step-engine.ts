@@ -725,7 +725,12 @@ const reportTasks = (modelCall: Builtin): Builtin => ({
     const runtime = context?.environment.runtime;
     if (runtime?.leftTask !== undefined)
       reportLeftTask(runtime, unitsToString(args[1]), context?.state);
-    if (runtime !== undefined) runtime.calledBinding = args[1];
+    if (
+      runtime !== undefined &&
+      modelCall.name === "ActionCall" &&
+      getFieldOf(getFieldOf(result, FIELDS.c), FIELDS.type) === "throw"
+    )
+      runtime.thrownBinding = args[1];
     return result;
   },
 });
@@ -738,9 +743,10 @@ const createFaultTest = (
   arity: 2,
   evaluate: (args, context) => {
     const isFault = replaced("IsFault", args, context);
-    const binding = context?.environment.runtime.calledBinding;
-    if (isFault === false && context !== undefined && binding !== undefined)
-      reportThrow(context, binding, args[0]);
+    if (context === undefined) return isFault;
+    const binding = context.environment.runtime.thrownBinding;
+    context.environment.runtime.thrownBinding = undefined;
+    if (isFault === false && binding !== undefined) reportThrow(context, binding, args[0]);
     return isFault;
   },
   evaluateUnary: undefined,

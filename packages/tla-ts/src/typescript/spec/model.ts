@@ -4271,10 +4271,12 @@ const planModel = (
       thrownPrefixes: new Map(
         isStrict
           ? []
-          : calledNames.map((name) => [
-              getBoundText(name),
-              `${getShownName(name)} ${getThrownVerb(name)} (not a violation): `,
-            ]),
+          : calledNames
+              .filter((name) => !today.components.has(name))
+              .map((name) => [
+                getBoundText(name),
+                `${getShownName(name)} ${getThrownVerb(name)} (not a violation): `,
+              ]),
       ),
       isStateless,
       callNames: new Map([

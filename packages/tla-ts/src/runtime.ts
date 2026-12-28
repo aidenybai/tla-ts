@@ -97,7 +97,7 @@ export interface CheckerRuntime {
   evalControl: EvalControl;
   leftTask: LeftTask | undefined;
   onTaskLeft: TaskListener | undefined;
-  calledBinding: Value | undefined;
+  thrownBinding: Value | undefined;
   onThrow: ThrowListener | undefined;
 }
 
@@ -269,7 +269,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     evalControl: "Clear",
     leftTask: undefined,
     onTaskLeft: undefined,
-    calledBinding: undefined,
+    thrownBinding: undefined,
     onThrow: undefined,
   };
   return runtime;
