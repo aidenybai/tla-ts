@@ -72,13 +72,13 @@ Each time is wall time for the full process, including startup, and the median o
 
 ## Where TLA-ts wins and loses
 
-These are the wins:
+### Wins
 
 - TLA-ts is faster than TLC on all 10 models, from 3.3× on Queue to 29.8× on FastPaxos with 1 worker. It uses less memory on every model where TLC finished.
 - With 1 worker, it beats EveryState on 6 of 10 models and has the fastest time of all six checkers on FastPaxos.
 - On PaxosCommit, the largest model here, 4 workers make it 3.21× faster than 1 worker.
 
-These are the gaps:
+### Gaps
 
 - With 1 worker, tlx is faster than TLA-ts on 8 models and warpspec is faster on 6. With 4 workers, tlx is faster on all 10.
 - With 4 workers, TLA-ts beats EveryState on only 3 models. It gains almost nothing from them on Queue, Philosophers, FastPaxos and EWD840.

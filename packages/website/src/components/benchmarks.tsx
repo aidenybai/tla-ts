@@ -1,9 +1,11 @@
-import { useState } from "react";
 import { ContentBlocks } from "@/components/content";
 import { Leaderboard } from "@/components/leaderboard";
 import { Matrix } from "@/components/matrix";
 import { Section } from "@/components/section";
+import { NumberText } from "@/components/ui/number-text";
 import { ToggleGroup } from "@/components/ui/toggle-group";
+import { useIsHydrated } from "@/hooks/use-is-hydrated";
+import { useQuery } from "@/hooks/use-query";
 import {
   formatRatio,
   getCheckerTable,
@@ -21,6 +23,8 @@ const RESULTS_TITLE = "Results";
 
 const UNITS = { time: "s", memory: "MB" } satisfies Record<Measure, string>;
 const UNIT_NAMES = { time: "Seconds", memory: "Peak MB" } satisfies Record<Measure, string>;
+
+const HIDE_UNTIL_RESTORED = `if(location.search)document.currentScript.parentElement.style.visibility="hidden"`;
 
 const listFormat = new Intl.ListFormat("en-US");
 
@@ -45,7 +49,7 @@ const Ranking = (props: FigureProps) => {
             share={standing.mean / slowest}
             mean={formatRatio(standing.mean)}
             finished={`${standing.finishedCount}/${times.rows.length}`}
-            peakMemory={`${Math.round(standing.peakMemory).toLocaleString("en-US")} MB`}
+            peakMemory={`${Math.round(standing.peakMemory).toLocaleString("en-US")}\u00a0MB`}
             isHighlighted={standing.checker === TLA_TS}
           />
         ))}
@@ -55,9 +59,10 @@ const Ranking = (props: FigureProps) => {
 };
 
 const Breakdown = (props: FigureProps) => {
-  const [measure, setMeasure] = useState<Measure>("time");
-  const [sortModel, setSortModel] = useState<string>();
+  const query = useQuery();
+  const measure: Measure = query.parameters.get("measure") === "memory" ? "memory" : "time";
   const times = getCheckerTable(props.section, "time", props.workers);
+  const sortModel = times.rows.find((row) => row.model === query.parameters.get("model"))?.model;
   const matrix = getMatrix(
     getCheckerTable(props.section, measure, props.workers),
     measure,
@@ -74,7 +79,9 @@ const Breakdown = (props: FigureProps) => {
           label="Measure"
           variant="pill"
           value={measure}
-          onValueChange={(value) => setMeasure(value === "time" ? "time" : "memory")}
+          onValueChange={(value) =>
+            query.setParameter("measure", value === "memory" ? value : undefined)
+          }
         >
           <ToggleGroup.Item value="time">Time</ToggleGroup.Item>
           <ToggleGroup.Item value="memory">Peak RAM</ToggleGroup.Item>
@@ -93,22 +100,23 @@ const Breakdown = (props: FigureProps) => {
             <Matrix.Row
               key={row.model}
               name={row.model}
-              detail={times.rows[index].states}
+              detail={`${times.rows[index].states} states`}
               isSorted={sortModel === row.model}
-              onSort={() => setSortModel(sortModel === row.model ? undefined : row.model)}
+              onSort={() =>
+                query.setParameter("model", sortModel === row.model ? undefined : row.model)
+              }
             >
               {row.cells.map((cell) => (
                 <Matrix.Cell
                   key={cell.checker}
+                  checker={cell.checker}
                   isHighlighted={cell.checker === TLA_TS}
                   isTimeout={cell.text === undefined}
                   timesLowest={cell.timesLowest}
                 >
-                  {cell.text === undefined ? (
-                    "Timeout"
-                  ) : (
-                    <Matrix.Amount unit={UNITS[measure]}>{cell.text}</Matrix.Amount>
-                  )}
+                  <Matrix.Amount>
+                    {cell.text === undefined ? "Timeout" : `${cell.text}\u00a0${UNITS[measure]}`}
+                  </Matrix.Amount>
                   {cell.ratio !== undefined && <Matrix.Ratio>{cell.ratio}</Matrix.Ratio>}
                 </Matrix.Cell>
               ))}
@@ -118,25 +126,26 @@ const Breakdown = (props: FigureProps) => {
             name="Geom. mean"
             detail={`${matrix.meanModelCount} models`}
             isSorted={sortModel === undefined}
-            onSort={() => setSortModel(undefined)}
+            onSort={() => query.setParameter("model", undefined)}
           >
             {matrix.mean.map((cell) => (
               <Matrix.Cell
                 key={cell.checker}
+                checker={cell.checker}
                 isHighlighted={cell.checker === TLA_TS}
                 timesLowest={cell.timesLowest}
               >
-                {cell.text}
+                <Matrix.Amount>{cell.text}</Matrix.Amount>
               </Matrix.Cell>
             ))}
           </Matrix.Row>
         </Matrix.Body>
       </Matrix.Root>
       <p className="text-sm text-pretty text-faint">
-        The number under each model is its distinct states. Select a model to sort the checkers by
-        it.
+        Sorted by {sortModel ?? "geometric mean"}. Select a model to sort this table by it. The
+        ranking above always uses the geometric mean of the times.
         {measure === "memory" &&
-          ` The mean leaves out ${listFormat.format(matrix.timeoutModels)}, where a checker timed out.`}
+          ` The mean here leaves out ${listFormat.format(matrix.timeoutModels)}, where a checker timed out.`}
       </p>
     </figure>
   );
@@ -147,25 +156,41 @@ interface ResultsProps {
 }
 
 const Results = (props: ResultsProps) => {
-  const [workers, setWorkers] = useState<WorkerCount>("1");
+  const query = useQuery();
+  const isHydrated = useIsHydrated();
+  const workers: WorkerCount = query.parameters.get("workers") === "4" ? "4" : "1";
   const introduction = props.section.blocks.slice(
     0,
     props.section.blocks.findIndex((block) => block.kind === "heading"),
   );
   return (
-    <>
+    <div
+      suppressHydrationWarning
+      style={{ visibility: isHydrated ? "visible" : undefined }}
+      className="flex flex-col gap-4 [&>section]:mt-6"
+    >
+      {!isHydrated && <script dangerouslySetInnerHTML={{ __html: HIDE_UNTIL_RESTORED }} />}
       <div className="mt-4 flex flex-col gap-4">
         <ToggleGroup.Root
           label="Workers"
           variant="pill"
           value={workers}
-          onValueChange={(value) => setWorkers(value === "1" ? "1" : "4")}
+          onValueChange={(value) =>
+            query.setParameter("workers", value === "4" ? value : undefined)
+          }
         >
-          <ToggleGroup.Item value="1">{getWorkerLabel("1")}</ToggleGroup.Item>
-          <ToggleGroup.Item value="4">{getWorkerLabel("4")}</ToggleGroup.Item>
+          <ToggleGroup.Item value="1">
+            <NumberText>{getWorkerLabel("1")}</NumberText>
+          </ToggleGroup.Item>
+          <ToggleGroup.Item value="4">
+            <NumberText>{getWorkerLabel("4")}</NumberText>
+          </ToggleGroup.Item>
         </ToggleGroup.Root>
         <Ranking section={props.section} workers={workers} />
-        <div className="text-xs text-faint max-sm:tracking-tight sm:text-sm">
+        <div
+          dir="ltr"
+          className="rtl:text-right text-xs text-faint max-sm:tracking-tight sm:text-sm"
+        >
           <ContentBlocks blocks={introduction.slice(0, 1)} />
         </div>
       </div>
@@ -176,7 +201,7 @@ const Results = (props: ResultsProps) => {
           <ContentBlocks blocks={introduction.slice(1)} />
         </div>
       </Section.Root>
-    </>
+    </div>
   );
 };
 

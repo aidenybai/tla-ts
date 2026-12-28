@@ -1,5 +1,6 @@
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { cn } from "cn";
+import { NumberText } from "@/components/ui/number-text";
 
 const HEAT_STOPS = [1, 3, 10, 30];
 
@@ -11,18 +12,6 @@ const getHeatColor = (timesLowest: number) => {
   return `color-mix(in oklab, var(--heat-${index + 2}) ${(share * 100).toFixed(1)}%, var(--heat-${index + 1}))`;
 };
 
-interface BreakableNameProps {
-  children: string;
-}
-
-const BreakableName = (props: BreakableNameProps) =>
-  props.children.split(/(?<=[a-z])(?=[A-Z])/).map((part, index) => (
-    <Fragment key={part}>
-      {index > 0 && <wbr />}
-      {part}
-    </Fragment>
-  ));
-
 interface PartProps {
   children: ReactNode;
 }
@@ -32,20 +21,22 @@ interface RootProps extends PartProps {
 }
 
 const MatrixRoot = (props: RootProps) => (
-  <div className="overflow-x-auto max-sm:-mx-6">
-    <table className="w-full min-w-[23.4rem] table-fixed border-collapse tabular-nums">
-      <caption className="sr-only">{props.caption}</caption>
-      {props.children}
-    </table>
+  <div className="@container">
+    <div className="@max-[36rem]:overflow-hidden @max-[36rem]:rounded-[0.875rem] @max-[36rem]:border">
+      <table className="w-full border-collapse tabular-nums @max-[36rem]:block @min-[36rem]:table-fixed">
+        <caption className="sr-only">{props.caption}</caption>
+        {props.children}
+      </table>
+    </div>
   </div>
 );
 
 const MatrixHead = (props: PartProps) => (
-  <thead className="proportional-nums">
+  <thead className="proportional-nums @max-[36rem]:hidden">
     <tr className="border-b border-input">
       <th
         scope="col"
-        className="w-[4.75rem] pb-2 text-left align-bottom text-[0.625rem]/3.5 font-normal text-faint max-sm:pl-2 sm:w-32 sm:text-[0.8125rem]/4.5"
+        className="w-32 pb-2 text-start align-bottom text-[0.8125rem]/4.5 font-normal text-faint"
       >
         Model
       </th>
@@ -63,15 +54,17 @@ const MatrixHeadCell = (props: HeadCellProps) => (
   <th
     scope="col"
     className={cn(
-      "pr-1 pb-2 text-right align-bottom text-[0.625rem]/3.5 sm:pr-1.5 sm:text-[0.8125rem]/4.5",
+      "pe-1.5 pb-2 text-end align-bottom text-[0.8125rem]/4.5",
       props.isHighlighted ? "font-semibold text-foreground" : "font-normal text-faint",
     )}
   >
-    <BreakableName>{props.children}</BreakableName>
+    {props.children}
   </th>
 );
 
-const MatrixBody = (props: PartProps) => <tbody>{props.children}</tbody>;
+const MatrixBody = (props: PartProps) => (
+  <tbody className="@max-[36rem]:block">{props.children}</tbody>
+);
 
 interface RowProps extends PartProps {
   name: string;
@@ -81,25 +74,28 @@ interface RowProps extends PartProps {
 }
 
 const MatrixRow = (props: RowProps) => (
-  <tr onClick={props.onSort} className="group cursor-pointer border-b">
+  <tr
+    onClick={props.onSort}
+    className="group cursor-pointer border-b @max-[36rem]:block @max-[36rem]:pb-2 @max-[36rem]:last:border-b-0"
+  >
     <th
       scope="row"
-      className="sticky left-0 z-10 bg-background py-1 pr-1 text-left align-middle font-normal max-sm:pl-2"
+      className="py-1 pe-1 text-start align-middle font-normal @max-[36rem]:block @max-[36rem]:p-0"
     >
       <button
         type="button"
         aria-pressed={props.isSorted}
-        className="flex w-full cursor-pointer flex-col rounded-xs text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-faint"
+        className="flex w-full cursor-pointer flex-col rounded-xs @min-[36rem]:items-start text-start focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-faint @max-[36rem]:min-h-11 @max-[36rem]:flex-row @max-[36rem]:items-center @max-[36rem]:justify-between @max-[36rem]:gap-3 @max-[36rem]:px-4 @max-[36rem]:focus-visible:-outline-offset-2"
       >
         <span
           className={cn(
-            "text-[0.6875rem]/4 text-foreground decoration-faint decoration-dotted underline-offset-3 group-hover:underline sm:text-[0.8125rem]/4.5",
-            props.isSorted && "font-semibold",
+            "text-sm text-foreground decoration-faint decoration-dotted underline-offset-3 group-hover:underline @min-[36rem]:text-[0.8125rem]/4.5",
+            props.isSorted ? "font-semibold" : "@max-[36rem]:font-medium",
           )}
         >
-          <BreakableName>{props.name}</BreakableName>
+          {props.name}
         </span>
-        <span className="text-[0.625rem]/3.5 text-faint sm:text-xs/4">{props.detail}</span>
+        <NumberText className="text-xs/4 text-faint">{props.detail}</NumberText>
       </button>
     </th>
     {props.children}
@@ -107,6 +103,7 @@ const MatrixRow = (props: RowProps) => (
 );
 
 interface CellProps {
+  checker: string;
   isHighlighted: boolean;
   isTimeout?: boolean;
   timesLowest: number | undefined;
@@ -122,31 +119,28 @@ const MatrixCell = (props: CellProps) => (
           : getHeatColor(props.timesLowest),
     }}
     className={cn(
-      "h-11 pr-1 text-right align-middle text-[0.6875rem]/4 sm:pr-1.5 sm:text-[0.8125rem]/4.5",
+      "h-11 pe-1.5 text-end align-middle text-[0.8125rem]/4.5 @max-[36rem]:flex @max-[36rem]:h-8 @max-[36rem]:items-center @max-[36rem]:gap-2 @max-[36rem]:px-4",
       props.isHighlighted ? "font-semibold text-foreground" : "text-prose",
       props.isTimeout && "timeout-hatch text-muted-foreground",
     )}
   >
+    <span className="me-auto proportional-nums @min-[36rem]:hidden">{props.checker}</span>
     {props.children}
   </td>
 );
 
-interface AmountProps {
-  children: string;
-  unit: string;
-}
-
-const MatrixAmount = (props: AmountProps) => (
-  <span className="block whitespace-nowrap [word-spacing:-0.08em] sm:tracking-tight">
-    {props.children}
-    <span className="max-sm:hidden">&nbsp;{props.unit}</span>
-  </span>
+const MatrixAmount = (props: PartProps) => (
+  <div>
+    <NumberText className="[word-spacing:-0.08em] @min-[36rem]:tracking-tight">
+      {props.children}
+    </NumberText>
+  </div>
 );
 
 const MatrixRatio = (props: PartProps) => (
-  <span className="block text-[0.625rem]/3.5 font-normal whitespace-nowrap text-muted-foreground sm:text-xs/4">
-    {props.children}
-  </span>
+  <div className="text-xs/4 font-normal text-muted-foreground @max-[36rem]:w-14">
+    <NumberText>{props.children}</NumberText>
+  </div>
 );
 
 export const Matrix = {
