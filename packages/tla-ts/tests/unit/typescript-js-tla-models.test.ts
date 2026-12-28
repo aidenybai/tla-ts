@@ -6354,7 +6354,7 @@ export const small = () => count < 2;
     it("stops where with throws past the end, as Node throws", async () => {
       expect((await exploreInNode(outside, "spec.ts")).status).toBe("error");
       expect((await checkModel(outside, "spec.ts")).message).toContain(
-        "tla-ts can't read the message that Node writes for an error it throws",
+        "RangeError, with the message that Node writes",
       );
     });
 
