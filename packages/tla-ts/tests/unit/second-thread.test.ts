@@ -43,9 +43,9 @@ const NUMBERS = `---- MODULE M ----
 EXTENDS Integers
 VARIABLES x, y, z, isDone
 Init == x = 0 /\\ y = 0 /\\ z = 0 /\\ isDone = FALSE
-Next == \\/ x < 48 /\\ x' = x + 1 /\\ UNCHANGED <<y, z, isDone>>
-        \\/ y < 48 /\\ y' = y + 1 /\\ UNCHANGED <<x, z, isDone>>
-        \\/ z < 48 /\\ z' = z + 1 /\\ UNCHANGED <<x, y, isDone>>
+Next == \\/ x < 64 /\\ x' = x + 1 /\\ UNCHANGED <<y, z, isDone>>
+        \\/ y < 64 /\\ y' = y + 1 /\\ UNCHANGED <<x, z, isDone>>
+        \\/ z < 64 /\\ z' = z + 1 /\\ UNCHANGED <<x, y, isDone>>
         \\/ x > y /\\ isDone' = ~isDone /\\ UNCHANGED <<x, y, z>>
         \\/ UNCHANGED <<x, y, z, isDone>>
 Inv == INVARIANT_HERE
@@ -62,8 +62,8 @@ Inv == INVARIANT_HERE
 ====`;
 
 const SPECS: [string, string, string][] = [
-  ["every state of numbers", NUMBERS, "x + y + z <= 144"],
-  ["a broken invariant of numbers", NUMBERS, "~(x = 45 /\\ y = 40 /\\ z = 41 /\\ isDone)"],
+  ["every state of numbers", NUMBERS, "x + y + z <= 192"],
+  ["a broken invariant of numbers", NUMBERS, "~(x = 61 /\\ y = 57 /\\ z = 58 /\\ isDone)"],
   ["every state of records found on the way", RECORDS, "Cardinality(sent) <= 3"],
   ["a broken invariant of records", RECORDS, "~([from |-> 9, to |-> 2] \\in sent /\\ x = 11)"],
 ];
