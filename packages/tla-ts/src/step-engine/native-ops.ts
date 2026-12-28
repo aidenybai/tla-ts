@@ -40,7 +40,7 @@ import {
 } from "../values";
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
-import { joinLimbs, splitLimbs } from "./limbs";
+import { MOST_NATIVE_LIMBS } from "./limbs";
 import { createSuspendingCode, isSuspended, passFrame, suspend } from "./suspending-code";
 import { STEP_ENGINE_MODE } from "./mode";
 import {
@@ -96,6 +96,21 @@ import {
   type Slot,
 } from "./native-code";
 import {
+  addClockTimes,
+  CLOCK_RANGE_C,
+  CLOCK_TOP_C,
+  CLOCK_ZERO_NATIVE,
+  clockBoundFromTla,
+  type ClockBoundNative,
+  clockBoundToTla,
+  clockMinNative,
+  clockSumNative,
+  FIELD_BOUNDS,
+  FIELD_CLOCK,
+  isClockTime,
+  isClockTimeLess,
+} from "./native-clock";
+import {
   acquireEnvBindingMap,
   BudgetedNativeHeap,
   getFrameTla,
@@ -130,6 +145,8 @@ import {
   numberFromTla,
   numberToTla,
   Raw,
+  rawBigIntFromTla,
+  rawBigIntToTla,
   namesToUnits,
   toList,
   toTla,
@@ -464,7 +481,6 @@ const TEXT_ENCODER_SLOTS = createRecord([["hostName", stringToUnits("TextEncoder
 const UTF8_ENCODER = new TextEncoder();
 const MAX_DATA_BLOCK_BYTES = 67_108_864;
 const MOST_ZEROED_BYTES = 65_536;
-const MOST_NATIVE_LIMBS = 71_000_000;
 const MOST_NATIVE_FACTOR_BITS = 2 ** 29 - 64;
 const MOST_NATIVE_POWER_BITS = 15 * MOST_NATIVE_LIMBS;
 const MOST_NATIVE_SHIFT = 1_000_000n;
@@ -482,23 +498,6 @@ const isBigInt = (value: NativeValue): value is Value =>
   value !== null &&
   "kind" in value &&
   getField(value, FIELDS.type) === "bigint";
-
-const rawBigIntFromTla = (bigint: Value): bigint => {
-  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
-  if (limbs.length > MOST_NATIVE_LIMBS) {
-    throw new TlaStepEngineFallback("a BigInt close to V8's size limit");
-  }
-  const magnitude = joinLimbs(limbs);
-  return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
-};
-
-const rawBigIntToTla = (value: bigint): Value => {
-  const isNegative = value < 0n;
-  return registers.constants.makeBigInt([
-    isNegative,
-    createTuple(splitLimbs(isNegative ? -value : value)),
-  ]);
-};
 
 const getBigInt = (value: Value) => rawBigIntFromTla(getFieldOf(value, FIELDS.value));
 
@@ -608,13 +607,9 @@ const LOCALE_METHODS = new Set([
 ]);
 const PROGRAM_METHODS = new Set([...LOCALE_METHODS, "processGet", "nextTick"]);
 
-const FIELD_BOUNDS = createField("bounds");
 const FIELD_LAST = createField("last");
-const FIELD_CLOCK = createField("clock");
 const FIELD_RANDOMS = createField("randoms");
 const FIELD_RANDOM_STATE = createField("randomState");
-const FIELD_NS = createField("ns");
-const FIELD_INF = createField("inf");
 const FIELD_MARKER = createField("marker");
 const FIELD_OPS = createField("ops");
 const FIELD_ASYNC_RESOURCE = createField("asyncResource");
@@ -787,69 +782,6 @@ const VARYING_PROCESS_KEYS = new Set([
   "availableMemory",
   "constrainedMemory",
 ]);
-
-const CLOCK_RANGE_C = (86400000n * 100000000n) << 9n;
-const CLOCK_TOP_C = (1n << 73n) / 1000000n + 1n;
-
-interface ClockBoundNative {
-  readonly isInf: boolean;
-  readonly c: bigint;
-  readonly ns: boolean;
-  tla: Value | undefined;
-}
-
-const CLOCK_INF_NATIVE: ClockBoundNative = {
-  isInf: true,
-  c: 0n,
-  ns: false,
-  tla: undefined,
-};
-
-const CLOCK_ZERO_NATIVE: ClockBoundNative = {
-  isInf: false,
-  c: 0n,
-  ns: true,
-  tla: undefined,
-};
-
-const clockBoundFromTla = (value: Value): ClockBoundNative => {
-  if (getField(value, FIELD_INF) !== undefined) {
-    return { isInf: true, c: 0n, ns: false, tla: value };
-  }
-  return {
-    isInf: false,
-    c: rawBigIntFromTla(getFieldOf(value, FIELDS.c)),
-    ns: getField(value, FIELD_NS) === true,
-    tla: value,
-  };
-};
-
-const clockBoundToTla = (bound: ClockBoundNative): Value => {
-  if (bound.tla !== undefined) return bound.tla;
-  const tla = bound.isInf
-    ? createRecord([["inf", true]])
-    : createRecord([
-        ["c", rawBigIntToTla(bound.c)],
-        ["ns", bound.ns],
-      ]);
-  bound.tla = tla;
-  return tla;
-};
-
-const clockSumNative = (a: ClockBoundNative, b: ClockBoundNative): ClockBoundNative =>
-  a.isInf || b.isInf
-    ? CLOCK_INF_NATIVE
-    : { isInf: false, c: a.c + b.c, ns: a.ns && b.ns, tla: undefined };
-
-const clockTighterNative = (a: ClockBoundNative, b: ClockBoundNative): boolean => {
-  if (a.isInf) return false;
-  if (b.isInf) return true;
-  if (a.c !== b.c) return a.c < b.c;
-  return !a.ns && b.ns;
-};
-
-const clockMinNative = (a: ClockBoundNative, b: ClockBoundNative): ClockBoundNative =>
-  clockTighterNative(b, a) ? b : a;
 
 interface IteratorStep {
   value: NativeValue;
@@ -2914,6 +2846,12 @@ export const createNativePorts = (program: Program): NativePorts => {
           const eq = isStrictlyEqual(left, result);
           return operator === "===" ? eq : !eq;
         }
+        if (
+          (isClockTime(left) && rightPlain && typeof result !== "number") ||
+          (leftPlain && typeof left !== "number" && isClockTime(result))
+        ) {
+          return operator === "!==";
+        }
       }
       if (
         (operator === "==" || operator === "!=") &&
@@ -2940,6 +2878,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       return crossing("EqualityRightThen", ["n", "raw", "result"], [left, operator, result]);
     },
   );
+  const isClockOutcomesReplaced =
+    program.context.environment.substitutions.has("ClockOutcomes@ESRuntime");
   define(
     "RelationalRightThen",
     ["n", "raw", "result"],
@@ -3038,6 +2978,16 @@ export const createNativePorts = (program: Program): NativePorts => {
             return !isBigIntLess(left, right);
           default:
         }
+      }
+      if (
+        !isClockOutcomesReplaced &&
+        (operator === "<" || operator === ">" || operator === "<=" || operator === ">=")
+      ) {
+        const isLess =
+          operator === "<" || operator === ">="
+            ? isClockTimeLess(heap(), left, right)
+            : isClockTimeLess(heap(), right, left);
+        if (isLess !== undefined) return isLess === (operator === "<" || operator === ">");
       }
       return crossing("RelationalRightThen", ["n", "raw", "result"], [left, operator, right]);
     },
@@ -3915,6 +3865,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     if (isBigInt(left) && isBigInt(right)) {
       return applyBigInt(getBigInt(left), operator, getBigInt(right));
+    }
+    if (operator === "+" || operator === "-") {
+      const time = addClockTimes(left, operator, right);
+      if (time !== undefined) return time;
     }
     return NONE;
   };
