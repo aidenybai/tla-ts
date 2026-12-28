@@ -5772,8 +5772,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
   };
   const unsettled = new Set<string>();
-  for (const [definition, facts] of factsByExport) {
-    if (!called.includes(definition)) continue;
+  for (const definition of called) {
+    const facts = factsByExport.get(definition);
+    if (facts === undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts has no values for the parameters of ${getShownName(definition)}`,
+        definition.node,
+      );
+    }
     boundIndexes.length = 0;
     rung = facts.rung;
     const tag = getTag(definition);
