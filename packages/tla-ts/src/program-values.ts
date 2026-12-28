@@ -42,6 +42,7 @@ Typed(s, v, depth) ==
                    IN [type |-> "object", value |-> [i \in DOMAIN keys |-> <<keys[i], data(keys[i])>>]]
               [] OTHER -> unknown("an object of class " \o o.class)
     [] OTHER -> v
+TypedValue(s, v) == Typed(s, v, 0)
 TypedBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN [type |-> "undefined"] ELSE Typed(v.s, Val(v), 0)
 ====`);
 
@@ -71,7 +72,10 @@ export const addProgramValues = <Options extends CheckOptions>(
 
 /** The alias of a TypeScript model, with the type of each value that a variable of the program holds. */
 export const createTypedAlias = (alias: string, environment: Environment): Expression => {
-  const names = new Map([["ShownBinding@ProgramCode", "TypedBinding@ProgramValues"]]);
+  const names = new Map([
+    ["ShownBinding@ProgramCode", "TypedBinding@ProgramValues"],
+    ["ShownValue@ProgramCode", "TypedValue@ProgramValues"],
+  ]);
   const body = getConfigDefinition("alias", alias, environment).body;
   for (const child of getChildren(body)) {
     const definition = child.kind === "Identifier" && environment.definitions.get(child.name);
@@ -145,7 +149,10 @@ export const matchesProgramValue = (observed: unknown, value: Value): boolean =>
   const entries = () => elements().map(getElements);
   switch (getField(value, "type")) {
     case undefined:
-      return matchesValue(observed, value);
+      return (
+        !(isPlainObject(observed) && getSequenceElements(value) !== undefined) &&
+        matchesValue(observed, value)
+      );
     case "undefined":
       return observed === undefined;
     case "null":
