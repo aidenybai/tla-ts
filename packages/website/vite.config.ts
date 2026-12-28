@@ -16,6 +16,7 @@ import { createLibrary } from "../tla-ts/src/typescript/program";
 import { compileJsTla } from "../tla-ts/src/typescript/spec/api";
 import { getExportLines } from "../tla-ts/src/typescript/spec/frame";
 import { createMemorySystem, type ProgramSystem } from "../tla-ts/src/typescript/system";
+import { getCheckerTable, getSection, TIMEOUT_SECONDS, TLA_TS, TLC } from "./src/lib/checkers";
 import { createHighlighter } from "./src/lib/highlighter";
 import { LOGO_PATH } from "./src/lib/logo";
 import { fillRoot } from "./src/lib/page-html";
@@ -64,8 +65,6 @@ const EXAMPLE_TEST = `test("the heart is safe", () => {
   expect(heartIsSafe()).toBe(true);
 });
 // ✓ 1 test passed`;
-const BENCHMARK_ROW =
-  /^\| (?:\[(?<linked>[^\]]+)\]\([^)]*\)|(?<plain>[^|[]+?)) +\|[^|]*\| +(?<tlc>[\d.]+) s \| +(?<tlaTs>[\d.]+) s \| +(?<speedup>[\d.]+×) \|$/;
 
 let jsTlaRuntime: JsTlaRuntime | undefined;
 const getJsTlaRuntime = () => (jsTlaRuntime ??= prepareHostRuntime(JSON.parse(getJsTlaHost())));
@@ -122,24 +121,6 @@ const getOutline = (path: string, highlight: Awaited<ReturnType<typeof createHig
           : `+\t${row.lineCount}`,
     )
     .join("\n");
-};
-
-const getBenchmarks = (): Benchmark[] => {
-  const readme = readFileSync(README_URL, "utf8");
-  const table = readme.slice(readme.indexOf("## Benchmarks")).split("\n\n")[2];
-  return table.split("\n").flatMap((row) => {
-    const groups = BENCHMARK_ROW.exec(row)?.groups;
-    return groups
-      ? [
-          {
-            name: groups.linked ?? groups.plain,
-            tlcSeconds: Number(groups.tlc),
-            tlaTsSeconds: Number(groups.tlaTs),
-            speedup: groups.speedup,
-          },
-        ]
-      : [];
-  });
 };
 
 const PROMPT = /```text\n(?<prompt>[\s\S]*?)\n```/;
@@ -282,6 +263,7 @@ const getSnippets = (highlight: Awaited<ReturnType<typeof createHighlighter>>) =
 const ORIGIN = "https://tla-ts.com";
 const DOCS = "virtual:docs";
 const DOCS_URL = new URL("./docs/", import.meta.url);
+const BENCHMARKS_PATH = fileURLToPath(new URL("benchmarks.md", DOCS_URL));
 const CHAPTER = /^# (?<title>.+)\n\n(?<summary>.+)\n(?<body>[\s\S]*)$/;
 
 const BUGS_MODULE = "virtual:bugs";
@@ -368,6 +350,23 @@ const getChapter = (
       blocks: getBlocks(part.slice(part.indexOf("\n")), highlight),
     })),
   };
+};
+
+const getBenchmarks = (highlight: Awaited<ReturnType<typeof createHighlighter>>): Benchmark[] => {
+  const results = getSection(getChapter("benchmarks", DOCS_URL, highlight).sections, "Results");
+  return getCheckerTable(results, "time", "1").rows.flatMap((row) => {
+    const tlc = row.cells.get(TLC);
+    const tlaTs = row.cells.get(TLA_TS)?.amount;
+    if (tlc === undefined || tlaTs === undefined) return [];
+    return [
+      {
+        name: row.model,
+        tlcSeconds: tlc.amount ?? TIMEOUT_SECONDS,
+        tlaTsSeconds: tlaTs,
+        didTlcTimeOut: tlc.amount === undefined,
+      },
+    ];
+  });
 };
 
 const DOCS_LINK = /\]\((?<route>\/docs(?:\/[a-z-]+)?)(?<hash>#[^)]*)?\)/g;
@@ -561,7 +560,8 @@ const siteData = (): Plugin => ({
   async load(id) {
     if (id !== `\0${SITE_DATA}`) return undefined;
     const paths = EXAMPLE_PATHS.map((path) => fileURLToPath(new URL(path, import.meta.url)));
-    for (const path of [...paths, fileURLToPath(README_URL), ...BUG_PATHS]) this.addWatchFile(path);
+    for (const path of [...paths, fileURLToPath(README_URL), BENCHMARKS_PATH, ...BUG_PATHS])
+      this.addWatchFile(path);
     const highlight = await createHighlighter();
     const npmHighlights = HIGHLIGHT_SLUGS.flatMap((slug) => {
       const entry = NPM_SOURCES.find((item) => item.slug === slug);
@@ -574,7 +574,7 @@ const siteData = (): Plugin => ({
       `export const featuredBugs = ${JSON.stringify(FEATURED_SOURCES.map((bug) => ({ ...getBugListing(bug), logo: PROJECT_LOGOS.get(bug.project) })))};`,
       `export const npmHighlights = ${JSON.stringify(npmHighlights)};`,
       `export const npmBugCount = ${LISTED_NPM_BUGS.length};`,
-      `export const benchmarks = ${JSON.stringify(getBenchmarks())};`,
+      `export const benchmarks = ${JSON.stringify(getBenchmarks(highlight))};`,
       `export const prompt = ${JSON.stringify(PROMPT.exec(readFileSync(README_URL, "utf8"))?.groups?.prompt)};`,
       `export const install = ${JSON.stringify(highlight("npm install tla", "shellscript"))};`,
       `export const reference = ${JSON.stringify(getReference(highlight))};`,

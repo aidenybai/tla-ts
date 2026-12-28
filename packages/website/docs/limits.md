@@ -96,7 +96,7 @@ Error: The first argument of Assert evaluated to FALSE; the second argument was:
 
 TLA-ts recognizes this counting pattern. A model whose state grows another way can run until you stop it. Give every action that grows the state a guard, or cut the search with `TLA.constraint` from [Temporal properties](/docs/temporal-properties).
 
-An exported class has a limit instead. If its methods can change state and the check passes 1,000 states, TLA-ts stops and leaves the class out. It then checks the other exports and exits with code 75. When static members make the states grow, TLA-ts leaves out only the static members and still checks the instance. To check more states, pass `TLA.constraint` a function that takes an instance, such as `(cart: Cart) => cart.size < 5`, and returns `true` for each state you want. For static fields, pass it a function without parameters, such as `() => Cart.count < 5`.
+An exported class has a limit instead. If its methods can change state and the check passes 1,000 states, TLA-ts stops and leaves the class out. It then checks the other exports and exits with code 75. When static members make the states grow, TLA-ts leaves out only the static members and still checks the instance. The library's `check` function and the playground don't check the rest of the file. They stop at the limit with an error. To check more states, pass `TLA.constraint` a function that takes an instance, such as `(cart: Cart) => cart.size < 5`, and returns `true` for each state you want. For static fields, pass it a function without parameters, such as `() => Cart.count < 5`.
 
 ## Code TLA-ts doesn't call
 

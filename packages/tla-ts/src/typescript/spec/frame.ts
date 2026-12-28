@@ -44,7 +44,7 @@ import {
 import { getUnitsOf } from "./units";
 import { type CallSite, findCallSites } from "./call-sites";
 import { isPrimitiveType } from "../proof-domains";
-import { MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
+import { listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports, type ExportBinding } from "./module-exports";
@@ -149,6 +149,7 @@ export interface JsTlaScript {
   isScript: true;
   notes: string[];
   exportCounts: ExportCounts | undefined;
+  assuming: readonly string[];
 }
 
 export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefined => {
@@ -157,6 +158,7 @@ export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefin
   return {
     isScript: true,
     notes: [],
+    assuming: [],
     exportCounts: hasExports(sourceFile, commonJs)
       ? { called: 0, functions: 0, partlyCalled: 0, calledOnLiterals: 0, partlyChecked: 0 }
       : undefined,
@@ -3007,14 +3009,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isTagged: true,
     };
   };
-  const getAbortSignalDomain = (type: ts.Type, symbol: ts.Symbol, mask: number): Domain => {
-    const [signals] = checker
+  const findSignalsParameter = (symbol: ts.Symbol) =>
+    checker
       .getTypeOfSymbol(symbol)
       .getProperties()
       .filter((property) => property.name === "any")
-      .flatMap((property) =>
-        checker.getTypeOfSymbol(property).getCallSignatures()[0].getParameters(),
-      );
+      .flatMap((property) => checker.getTypeOfSymbol(property).getCallSignatures())
+      .flatMap((signature) => signature.getParameters())
+      .at(0);
+  const getAbortSignalDomain = (type: ts.Type, signals: ts.Symbol, mask: number): Domain => {
     const getCalled = (
       name: string,
       parameter: BoundPrefix,
@@ -3315,9 +3318,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       for (const frame of domainFrames) {
         if (constructingCount === 0 || frame.constructingDepth > 0) frame.isOuter = true;
       }
-      if (constructingCount === 0) {
-        return getUniform(getAbortSignalDomain(type, abortSignalSymbol, mask));
-      }
+      const signals = constructingCount === 0 ? findSignalsParameter(abortSignalSymbol) : undefined;
+      if (signals !== undefined) return getUniform(getAbortSignalDomain(type, signals, mask));
     }
     const isConstructing = hasMethods(type) && isSampling;
     const constructed = isConstructing ? getConstruction(type, mask) : NOT_CONSTRUCTED;
@@ -5551,8 +5553,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? [{ definition, parameter: definition.node.parameters[0] }]
       : [],
   );
-  const getImportNames = () =>
-    sourceFile.statements.flatMap((statement) => {
+  const getImportNames = (file: ts.SourceFile) =>
+    file.statements.flatMap((statement) => {
       const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
       const named = clause?.namedBindings;
       return [
@@ -5576,18 +5578,40 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           ...helpers
             .filter((declared) => isValueVariable(declared.declaration))
             .map((declared) => declared.name),
-          ...getImportNames(),
+          ...getImportNames(sourceFile),
         ],
   );
+  const getPreviousNames = (
+    previous: { definition: Exported; parameter: ts.ParameterDeclaration },
+    held: ReadonlySet<string>,
+  ) => {
+    const type = getType(previous.parameter);
+    const read =
+      type.flags & ts.TypeFlags.Any
+        ? [...(getReadProps(previous.definition, previous.parameter) ?? held)]
+        : type.getProperties().map((property) => property.name);
+    return read.filter((name) => held.has(name));
+  };
+  const isOwnStep = (definition: Exported) => definition.node.getSourceFile() === sourceFile;
   const prevConstBindings = new Set(
     previousStates
-      .flatMap((previous) => {
-        const type = getType(previous.parameter);
-        return type.flags & ts.TypeFlags.Any
-          ? [...(getReadProps(previous.definition, previous.parameter) ?? unchangedNames)]
-          : type.getProperties().map((property) => property.name);
-      })
-      .filter((name) => unchangedNames.has(name)),
+      .filter((previous) => isOwnStep(previous.definition))
+      .flatMap((previous) => getPreviousNames(previous, unchangedNames)),
+  );
+  const importedStepNames = new Map(
+    previousStates
+      .filter((previous) => !isOwnStep(previous.definition))
+      .map((previous) => {
+        const file = previous.definition.node.getSourceFile();
+        const held = new Set([
+          ...file.statements
+            .flatMap(getDeclared)
+            .filter((declared) => isValueVariable(declared.declaration))
+            .map((declared) => declared.name),
+          ...getImportNames(file),
+        ]);
+        return [previous.definition.name, getPreviousNames(previous, held)] as const;
+      }),
   );
   const monitored = sourceFile.statements.flatMap((statement) => {
     const call =
@@ -5617,6 +5641,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       `tla-ts checks these contracts of methods on every call that the model makes: ${monitored.join(", ")}`,
     );
   }
+  const importedDefinitions = exported.filter(
+    (definition) => definition.node.getSourceFile() !== sourceFile,
+  );
+  const importedFiles = new Set(
+    importedDefinitions.map((definition) => definition.node.getSourceFile()),
+  );
+  const assuming = listMet([
+    sourceFile.text,
+    ...importedDefinitions.map((definition) => definition.node.getText()),
+    ...[...importedFiles].flatMap((file) =>
+      file.statements
+        .map((statement) => statement.getText())
+        .filter((statement) => statement.includes(`${MONITOR_NAME}(`)),
+    ),
+  ]);
   const refinements: ModelRefinement[] = [];
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
@@ -5985,6 +6024,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   return {
     kind: "framed" as const,
     isScript: called.length === 0,
+    assuming,
     exportCounts: hasExports(sourceFile, commonJs)
       ? {
           called: called.filter((definition) => !partlyCalled.has(definition)).length,
@@ -6056,6 +6096,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     symmetric,
     refinements,
     prevConstBindings: [...prevConstBindings],
+    importedStepNames,
     shownInstances,
     unsettled,
     awaited: new Set(

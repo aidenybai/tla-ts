@@ -13,7 +13,7 @@ import {
   STATE_CODE,
 } from "./helper-code";
 import { LANGUAGE_MODULES } from "./language";
-import { LOWERED_TAG_PREFIX, MONITOR_NAME, NOTE_NAME } from "./lowered-tags";
+import { LOWERED_TAG_PREFIX, MET_NAME, MONITOR_NAME, NOTE_NAME } from "./lowered-tags";
 
 const Kind = ts.SyntaxKind;
 
@@ -169,6 +169,7 @@ export const isRunnableLanguageFile = (source: string, fileName: string) => {
         operator === "assume" &&
         call !== undefined &&
         ts.isExpressionStatement(call.parent) &&
+        ts.isSourceFile(call.parent.parent) &&
         getCallback(call.arguments[0]) === undefined
       )
         hasOld = true;
@@ -291,6 +292,9 @@ const listLoopNames = (loop: ts.IterationStatement, owner: ts.Node) => {
   return [...names];
 };
 
+const quoteInTag = (text: string) =>
+  JSON.stringify(text).replaceAll("*/", "*\\/").replaceAll("@", "\\u0040");
+
 const hasSpread = (call: ts.CallExpression) => call.arguments.some(ts.isSpreadElement);
 
 /** Lowers a file's TLA statements to exported functions that the checker and the prover read, and leaves every line where it is. */
@@ -392,7 +396,14 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     return `[...${lower(node)}]`;
   };
 
-  const lowerQuantifier = (call: ts.CallExpression, operator: string) => {
+  const isAssuming = (node: ts.Node) =>
+    findCalls(node, "assume", true).length > 0 ||
+    findCalls(node, "assumes", true).some((call) => call.arguments.length > 1);
+
+  const wrapMet = (name: string, holds: string) =>
+    `${MET_NAME}(${JSON.stringify(`${fileName.replace(/^.*[\\/]/, "")}:${name}`)}, ${holds})`;
+
+  const lowerQuantifier = (call: ts.CallExpression, operator: string, lawName?: string) => {
     const holds = getPresent(call.arguments.at(-1));
     const callback = getCallback(holds);
     const sets = call.arguments.slice(0, -1);
@@ -407,23 +418,37 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       );
     }
     used.add("quantifier");
-    const isTyped = callback.parameters.every((parameter) => parameter.type !== undefined);
+    const isTyped =
+      callback.parameters.every((parameter) => parameter.type !== undefined) &&
+      (sets.length === 0 ||
+        (count > 0 && sets.every((set) => getOperator(set, languageName) === "values")));
+    const isLaw = lawName !== undefined && operator === "forall";
     if (mode === "prove" && operator === "forall" && isTyped) {
-      return `$tlaForallTyped(${lower(holds)})`;
+      const typed = `$tlaForallTyped(${lower(holds)})`;
+      return isLaw ? typed : `$tlaAssuming(() => ${typed})`;
     }
-    const listed = callback.parameters.map((parameter, index) => {
-      const set = sets.length === 1 ? sets[0] : sets[index];
-      if (set !== undefined) return lowerSet(set);
-      const type = resolveAlias(parameter.type);
-      if (type !== undefined && isLiteralTypeNode(type)) {
-        return `[${listLiteralTexts(type).join(", ")}]`;
-      }
-      throw new TlaTypeScriptError(
-        `Give TLA.${operator} the values to try, as TLA.values(…), before the function: tla-ts can't list every ${parameter.type?.getText() ?? "value"}`,
-        parameter,
-      );
-    });
-    return `${getPresent(HELPERS.get(operator))}([${listed.join(", ")}], ${lower(holds)})`;
+    const listed =
+      sets.length > 0
+        ? Array.from({ length: Math.max(count, 1) }, (_value, index) =>
+            lowerSet(sets.length === 1 ? sets[0] : sets[index]),
+          )
+        : callback.parameters.map((parameter) => {
+            const type = resolveAlias(parameter.type);
+            if (type !== undefined && isLiteralTypeNode(type)) {
+              return `[${listLiteralTexts(type).join(", ")}]`;
+            }
+            throw new TlaTypeScriptError(
+              `Give TLA.${operator} the values to try, as TLA.values(…), before the function: tla-ts can't list every ${parameter.type?.getText() ?? "value"}`,
+              parameter,
+            );
+          });
+    const helper = getPresent(HELPERS.get(operator));
+    if (!isLaw || !isAssuming(callback)) {
+      return `${helper}([${listed.join(", ")}], ${lower(holds)})`;
+    }
+    const met = `(...values${mode === "check" ? "" : ": any[]"}) => ${wrapMet(lawName, `(${lower(holds)})(...values)`)}`;
+    const law = `${helper}([${listed.join(", ")}], ${met})`;
+    return mode === "check" ? law : `$tlaLaw(() => ${law})`;
   };
 
   const lowerCells = (call: ts.CallExpression) => {
@@ -520,7 +545,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     const helper = HELPERS.get(operator);
     if (operator === "assume" && mode === "prove") {
       used.add("assume");
-      return `$tlaAssume(${call.arguments.map(lower).join(", ")}, ${JSON.stringify(call.arguments[0]?.getText(file).replace(/\s+/g, " ") ?? "")})`;
+      return `$tlaAssume(${call.arguments.map(lower).join(", ")}, ${JSON.stringify((getCallback(call.arguments[0])?.body ?? call.arguments[0])?.getText(file).replace(/\s+/g, " ") ?? "")})`;
     }
     if (helper !== undefined) {
       used.add(operator === "assume" ? "assume" : "equality");
@@ -643,12 +668,16 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       callback === undefined ||
       statement.operator === "exists" ||
       (sets.length > 0 && !isListed) ||
+      (sets.length > 0 && callback.parameters.length === 0) ||
       (sets.length > 1 && sets.length !== callback.parameters.length)
     ) {
-      define(statement, "law", `(): boolean => ${lowerQuantifier(call, statement.operator)}`);
+      define(
+        statement,
+        "law",
+        `(): boolean => ${lowerQuantifier(call, statement.operator, statement.name)}`,
+      );
       return;
     }
-    const holds = `$tlaAssuming`;
     used.add("assume");
     const parameters = callback.parameters.map((parameter, index) => {
       const set = sets.length === 1 ? sets[0] : sets[index];
@@ -680,10 +709,11 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     const pattern = callback.parameters
       .map((parameter) => source.slice(parameter.name.pos, parameter.name.end).trim())
       .join(", ");
+    const applied = `((${pattern}) => ${lowerBody(callback)})(${parameters.map((parameter) => parameter.passed).join(", ")})`;
     define(
       statement,
       "law",
-      `(${parameters.map((parameter) => parameter.declared).join(", ")}): boolean => ${holds}(() => ((${pattern}) => ${lowerBody(callback)})(${parameters.map((parameter) => parameter.passed).join(", ")}))`,
+      `(${parameters.map((parameter) => parameter.declared).join(", ")}): boolean => ${mode === "prove" ? `${applied} === true` : `$tlaAssuming(() => ${isAssuming(callback) ? wrapMet(statement.name, applied) : applied})`}`,
     );
   };
 
@@ -712,7 +742,11 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     const isEntity = isEntityName(target);
     const subjectText = isEntity ? target.getText(file) : subjectName;
     const contextType = getContextType(subjectText, method?.owner);
-    const lowered = lowerSpec(spec, contextType);
+    const loweredSpec = lowerSpec(spec, contextType);
+    const lowered =
+      mode === "check" && isAssuming(spec)
+        ? `((context, call) => ${wrapMet(contractName, `${loweredSpec}(context, call)`)})`
+        : loweredSpec;
     if (method !== undefined && mode === "check") {
       const owner = classes.get(method.owner);
       if (owner !== undefined && !isExportedName(owner, method.owner) && !isMade(method.owner)) {
@@ -844,6 +878,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   };
 
   const loopCounts = new Map<ts.Node, number>();
+  const bareLoops = new Set<string>();
 
   const findFunction = (node: ts.Expression) => {
     const target = skipParentheses(node);
@@ -898,24 +933,38 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     tail.push(
       `function ${specName}(context, call) { return ${lowerSpec(spec, "")}(context, call); }`,
     );
+    const contract = file.statements
+      .map(getStatement)
+      .find(
+        (statement) =>
+          statement?.operator === "contract" &&
+          statement.call.arguments.length === 2 &&
+          isAssuming(statement.call.arguments[1]) &&
+          findFunction(statement.call.arguments[0]) === owner,
+      );
+    const contractName = contract === undefined ? undefined : getFreshName("$tlaLoopContract");
+    if (contract !== undefined) {
+      tail.push(
+        `function ${contractName}(context, call) { return ${lowerSpec(contract.call.arguments[1], "")}(context, call); }`,
+      );
+    }
     const locals = [
       ...new Set([
         ...owner.parameters.flatMap((parameter) => listNames(parameter.name)),
         ...listLoopNames(loop, body.parent),
       ]),
     ];
-    const turn = `$tlaTurn(${JSON.stringify(name)}, $tlaStart, ${ts.isArrowFunction(owner) ? "undefined" : "this"}, { ${locals.join(", ")} }, ${specName})`;
+    const turn = `$tlaTurn(${JSON.stringify(name)}, $tlaStart, ${ts.isArrowFunction(owner) ? "undefined" : "this"}, { ${locals.join(", ")} }, ${specName}, ${contractName})`;
     if (ts.isDoStatement(loop)) {
       const start = loop.statement.getStart(file);
       edits.push({ start, end: start, text: `{ ${turn}; ` });
       edits.push({ start: loop.statement.end, end: loop.statement.end, text: " }" });
       return "";
     }
-    const isFor = ts.isForStatement(loop);
-    const condition = isFor
-      ? loop.condition
-      : ts.isWhileStatement(loop)
-        ? loop.expression
+    const condition = ts.isWhileStatement(loop)
+      ? loop.expression
+      : ts.isForStatement(loop)
+        ? loop.condition
         : undefined;
     if (condition !== undefined) {
       const start = condition.getStart(file);
@@ -923,9 +972,34 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       edits.push({ start: condition.end, end: condition.end, text: "))" });
       return "";
     }
-    const separator = source.indexOf(";", isFor ? loop.initializer?.end : loop.getStart(file)) + 1;
+    const separator = getPresent(
+      loop.getChildren(file).find((child) => child.kind === Kind.SemicolonToken),
+    ).end;
     edits.push({ start: separator, end: separator, text: ` (${turn}, true)` });
     return "";
+  };
+
+  const lowerBareLoop = (loop: Statement, subject: ts.Expression) => {
+    const name = subject.getText(file);
+    const owner = file.statements.find(
+      (statement) =>
+        (ts.isFunctionDeclaration(statement) && statement.name?.text === name) ||
+        (ts.isVariableStatement(statement) &&
+          statement.declarationList.declarations.some(
+            (declaration) => declaration.name.getText(file) === name,
+          )),
+    );
+    const hasContract = file.statements.some((node) => {
+      const statement = getStatement(node);
+      return (
+        statement?.operator === "contract" &&
+        (statement.name === name || statement.call.arguments[0]?.getText(file) === name)
+      );
+    });
+    if (owner === undefined || hasContract || bareLoops.has(name)) return "";
+    if (!isExportedStatement(owner) && !isExportedName(owner, name)) return "";
+    bareLoops.add(name);
+    return `${getBreak(loop.node.getStart(file))}${getTag("contract")} export const ${getFreshName(`${name}Loops`)} = (...args: Parameters<typeof ${name}>): boolean => $tlaContract(${name}, undefined, args, () => true); `;
   };
 
   const lowerSymmetric = (statement: Statement) => {
@@ -990,7 +1064,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       used.add("assume");
       define(
         statement,
-        `assume ${JSON.stringify((callback?.body ?? formula).getText(file).replace(/\s+/g, " "))}`,
+        `assume ${quoteInTag((callback?.body ?? formula).getText(file).replace(/\s+/g, " "))}`,
         callback === undefined ? `(): boolean => ${lower(formula)}` : lower(callback),
       );
     } else if (operator === "loopInvariant") {
@@ -1004,7 +1078,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
         statement.node.getStart(file),
         statement.node.end,
         mode === "prove"
-          ? `$tlaLoop(${subject.getText(file)}, ${lowerSpec(spec, getContextType(isEntityName(subject) ? subject.getText(file) : undefined, undefined))});`
+          ? `${lowerBareLoop(statement, subject)}$tlaLoop(${subject.getText(file)}, ${lowerSpec(spec, getContextType(isEntityName(subject) ? subject.getText(file) : undefined, undefined))});`
           : lowerLoopCheck(subject, spec),
       );
     } else if (operator === "values") {
