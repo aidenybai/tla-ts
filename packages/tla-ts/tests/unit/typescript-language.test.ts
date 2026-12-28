@@ -553,6 +553,32 @@ TLA.contract(change, ({ exit }) => exit.ok && TLA.modifies(() => []));
     expect(results.proved.status).toBe(status);
   });
 
+  it.each([
+    ["Set", "add", "new Set<number>([2])", "held.add(3)"],
+    ["Set", "delete", "new Set<number>([2])", "held.delete(2)"],
+    ["Set", "clear", "new Set<number>([2])", "held.clear()"],
+    ["Map", "set", "new Map<number, number>([[2, 3]])", "held.set(2, 4)"],
+    ["Map", "delete", "new Map<number, number>([[2, 3]])", "held.delete(2)"],
+    ["Map", "clear", "new Map<number, number>([[2, 3]])", "held.clear()"],
+  ])(
+    "sees a write to a %s by %s in a contract that calls the function again in pre",
+    async (_kind, _method, held, write) => {
+      const results = await runBoth({
+        "main.ts": `const held = ${held};
+export const change = () => {
+  ${write};
+};
+TLA.contract(change, ({ exit, pre }) => {
+  pre(() => change());
+  return exit.ok && TLA.modifies(() => []);
+});
+`,
+      });
+      expect(results.checked.status).toBe(12);
+      expect(results.proved.status).toBe(3);
+    },
+  );
+
   it("doesn't prove that a function keeps an argument that it freezes", async () => {
     const results = await runBoth({
       "main.ts": `export const lock = (held: { total: 0 | 1 }) => {
@@ -1111,6 +1137,57 @@ ${property}
     });
     const result = await run(folder, ["-workers", "1", "main.ts"]);
     expect(result.output).not.toContain("0 distinct states generated");
+    expect(result.status).toBe(status);
+  });
+});
+
+describe("TLA.fair", () => {
+  const OPENED = "export const open = (door: 1 | 2) => {\n  opened = door;\n};";
+  const OPENED_BY_CONTRACT =
+    "export const open = TLA.contract((door: 1 | 2) => {\n  opened = door;\n}, ({ exit }) => exit.ok);";
+
+  it.each([
+    ["an action", OPENED, "TLA.fair(open);", 0],
+    ["an action without fairness", OPENED, "", 13],
+    ["an action with its contract", OPENED_BY_CONTRACT, "TLA.fair(open);", 0],
+    ["an action with its contract and no fairness", OPENED_BY_CONTRACT, "", 13],
+  ])(
+    "makes %s happen, in its file and through a re-export",
+    async (_title, action, fairness, status) => {
+      const folder = writeFiles({
+        "door.ts": `let opened: 0 | 1 | 2 = 0;
+${action}
+${fairness}
+TLA.eventually(() => opened > 0);
+`,
+        "main.ts": 'export * from "./door.ts";\n',
+      });
+      const results = await Promise.all(
+        ["door.ts", "main.ts"].map((file) => run(folder, ["-workers", "1", file])),
+      );
+      expect(results.map((result) => result.status)).toEqual([status, status]);
+    },
+  );
+
+  it.each([
+    ["TLA.strongFair", 0],
+    ["TLA.fair", 13],
+  ])("reads %s through a re-export", async (operator, status) => {
+    const folder = writeFiles({
+      "door.ts": `let opened: 0 | 1 | 2 = 0;
+export const flip = () => {
+  if (opened < 2) opened = opened === 0 ? 1 : 0;
+};
+export const finish = () => {
+  if (opened === 1) opened = 2;
+};
+TLA.fair(flip);
+${operator}(finish);
+TLA.eventually(() => opened === 2);
+`,
+      "main.ts": 'export * from "./door.ts";\n',
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
     expect(result.status).toBe(status);
   });
 });
