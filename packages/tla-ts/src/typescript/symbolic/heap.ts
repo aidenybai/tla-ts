@@ -604,12 +604,19 @@ export const createHeap = (
     return getOrderedKeys(object);
   };
 
-  const setLength = (array: JsObject, length: number) => {
+  const shorten = (array: JsObject, length: number) => {
+    let kept = length;
+    for (const [key, property] of array.properties) {
+      if (typeof key === "string" && /^\d+$/.test(key) && !property.isConfigurable) {
+        kept = Math.max(kept, Number(key) + 1);
+      }
+    }
     for (const key of array.properties.keys()) {
-      if (typeof key === "string" && /^\d+$/.test(key) && Number(key) >= length) {
+      if (typeof key === "string" && /^\d+$/.test(key) && Number(key) >= kept) {
         array.properties.delete(key);
       }
     }
+    return kept;
   };
 
   const define = (object: JsObject, key: Key, property: Property): boolean => {
@@ -640,9 +647,9 @@ export const createHeap = (
           throw createError("RangeError", "Invalid array length");
         }
         touch(object);
-        setLength(object, Number(next));
-        object.properties.set(key, { ...property, value: Number(next) });
-        return true;
+        const kept = shorten(object, Number(next));
+        object.properties.set(key, { ...property, value: kept });
+        return kept === Number(next);
       } else if (
         /^\d+$/.test(key) &&
         length?.kind === "data" &&
