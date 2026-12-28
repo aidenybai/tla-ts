@@ -88,7 +88,7 @@ PaintAsks(got, target) ==
         IN ConcatMap([i \in DOMAIN layers |-> i], Ask)
   IN IF boxes = <<>> THEN <<>> ELSE SelectSeq(ConcatMap(SetToSeqFrom(PaintNames, <<>>), Of), LAMBDA ask : ask.sides[1] > 0 /\ ask.sides[2] > 0)
 PaintBeside(name, word) == (IF name = N("mask-image") THEN N("mask-") ELSE N("background-")) \o word
-\* The concrete size of an image without a size of its own (CSS Images 3 §5.3) in the area of its origin box.
+\* The concrete size of an image without a size of its own (CSS Images 3 §4.3) in the area of its origin box.
 PaintSides(box, name, origin, size) ==
   LET kind == IF origin = <<>> THEN N("border-box") ELSE origin[1].v
       Less(whole, i, j) == whole - (IF kind = N("border-box") THEN 0 ELSE box.border[i] + box.border[j]) - (IF kind = N("content-box") THEN box.padding[i] + box.padding[j] ELSE 0)

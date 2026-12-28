@@ -151,8 +151,9 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       isTick == IF raw = <<>> \/ ~isElement \/ display = N("inline") THEN FALSE ELSE IF ~WebIsHtml(g.s, node, {N("input")}) THEN FALSE ELSE WebInputType(g.s, node) \in {N("checkbox"), N("radio")} /\ CssComputed(g.s, g.cx, LayoutTarget(node), N("appearance")) = N("none")
       isTable == display \in {N("table"), N("inline-table")}
       isImage == isElement /\ (IF isElement THEN ShapeIsOuter(g.s, node) ELSE FALSE)
-      isEmbedded == isImage \/ (isElement /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded) /\ ~EmbedIsPlain(g.s, node) /\ ~isTick ELSE FALSE))
-      isControl == isEmbedded /\ ~isImage /\ (IF isElement THEN WebIsHtml(g.s, node, {N("input"), N("textarea"), N("select"), N("meter"), N("progress")} \cup GateNames \cup CaptureButtons) ELSE FALSE)
+      stands == StandOf(node, given)
+      isEmbedded == stands # Absent \/ isImage \/ (isElement /\ (IF isElement THEN WebIsHtml(g.s, node, LayoutEmbedded) /\ ~EmbedIsPlain(g.s, node) /\ ~isTick ELSE FALSE))
+      isControl == isEmbedded /\ stands = Absent /\ ~isImage /\ (IF isElement THEN WebIsHtml(g.s, node, {N("input"), N("textarea"), N("select"), N("meter"), N("progress")} \cup GateNames \cup CaptureButtons) ELSE FALSE)
       mode == IF isEmbedded /\ ~isControl THEN N("horizontal-tb") ELSE given[N("writing-mode")]
       way == ModeWay(mode, space)
       v == LET turned == ModeValues(ModeWay(N("horizontal-tb"), mode), given) IN IF mode = given[N("writing-mode")] THEN turned ELSE [turned EXCEPT ![N("writing-mode")] = mode]
@@ -166,7 +167,7 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       marker == IF display \notin LayoutListForms \/ TallyIsInside(v) THEN <<>> ELSE LET mark == TallyMark(g, node) IN IF mark = <<>> THEN <<>> ELSE [mark |-> mark[1]]
       Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(kids, v), flow |-> flow, display |-> display] @@ marker @@ (IF isTick THEN [held |-> LET side == LayoutUnits(NumMul(NumFromInt(13), v[N("-zoom")])) IN <<side, side>>] ELSE <<>>) @@ (IF ~isElement THEN <<>> ELSE IF PickIsList(g.s, node) THEN [rows |-> NumToInt(WebDisplaySize(g.s, node))] ELSE <<>>)
       Part(inside) == <<[Made("part") EXCEPT !.kids = inside]>>
-      plain == LayoutPlainBoxes(g, node, v, held, kids, isElement, isEmbedded, Made, Part)
+      plain == LayoutPlainBoxes(g, node, v, held, kids, isElement, IF stands # Absent THEN [stands |-> stands] ELSE IF isEmbedded THEN <<>> ELSE Absent, Made, Part)
       boxes == IF ~isElement \/ g.cx.pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN plain ELSE [i \in DOMAIN plain |-> LetterFitted(g, node, plain[i])] \o <<>>
   IN IF display = N("none") THEN <<>> ELSE IF mode = space \/ display = N("contents") THEN boxes ELSE [i \in DOMAIN boxes |-> Seen(boxes[i])] \o <<>>
 \* The boxes in a fieldset, of which the rendered legend comes first (HTML §15.3.13).
@@ -174,15 +175,16 @@ LayoutLed(g, node, kids) ==
   LET i == LayoutLegend(g, [node |-> node, kids |-> kids]) IN IF i <= 1 THEN kids ELSE <<kids[i]>> \o SubSeq(kids, 1, i - 1) \o SubSeq(kids, i + 1, Len(kids))
 \* Whether a control stretches as a box with content does.
 LayoutFills(g, node) == WebIsHtml(g.s, node, {N("textarea"), N("select")}) \/ (IF WebIsHtml(g.s, node, {N("input")}) THEN WebInputType(g.s, node) \notin {N("image"), N("color")} ELSE FALSE)
-LayoutPlainBoxes(g, node, v, raw, kids, isElement, isEmbedded, Made(_), Part(_)) ==
+LayoutPlainBoxes(g, node, v, raw, kids, isElement, embedded, Made(_), Part(_)) ==
   LET display == v[N("display")]
+      isEmbedded == embedded # Absent
       isTable == display \in {N("table"), N("inline-table")}
       flow == LayoutFlow(v)
       isInline == display \in {N("inline"), N("inline list-item")} /\ flow = "flow"
   IN CASE display = N("none") -> <<>>
        [] (IF isElement THEN WebIsHtml(g.s, node, {N("br")}) ELSE FALSE) -> <<[k |-> "break", node |-> node, v |-> v]>>
        [] display = N("contents") -> IF isEmbedded THEN <<>> ELSE kids
-       [] isEmbedded -> <<[Made(IF display = N("block") \/ flow # "flow" \/ WebIsHtml(g.s, node, {N("frame"), N("frameset")}) THEN "block" ELSE "atom") EXCEPT !.kids = <<>>, !.display = N("embedded")] @@ (IF LayoutFills(g, node) THEN [isFilling |-> TRUE] ELSE <<>>)>>
+       [] isEmbedded -> <<[Made(IF display = N("block") \/ flow # "flow" \/ WebIsHtml(g.s, node, {N("frame"), N("frameset")}) THEN "block" ELSE "atom") EXCEPT !.kids = <<>>, !.display = N("embedded")] @@ (IF embedded = <<>> /\ LayoutFills(g, node) THEN [isFilling |-> TRUE] ELSE embedded)>>
        [] (IF isElement THEN O(g.s, node).slots.ns = WebSvgNamespace ELSE FALSE) -> <<>>
        [] isInline -> LayoutSplit([k |-> "inline", node |-> node, v |-> v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE])
        [] display \in {N("block"), N("flow-root"), N("list-item"), N("flow-root list-item")} -> <<Made("block")>>
@@ -311,7 +313,7 @@ LayoutOut(one) == [one EXCEPT !.x = @ - one.out[4], !.y = @ - one.out[1], !.w = 
 LayoutRange(reach, box, isLeftward, isUpward) ==
   <<IF isLeftward THEN reach[1] - box[1] ELSE 0, IF isUpward THEN reach[2] - box[2] ELSE 0, IF isLeftward THEN 0 ELSE reach[3] - box[3], IF isUpward THEN 0 ELSE reach[4] - box[4]>>
 LayoutWithin(at, range) == <<LayoutMax(range[1], LayoutMin(at[1], range[3])), LayoutMax(range[2], LayoutMin(at[2], range[4]))>>
-LayoutScrollOf(g, node, range) == LayoutWithin(ModePoint(ModeWay(N("horizontal-tb"), g.mode), IF node.type = "pseudo" THEN <<0, 0>> ELSE WebSlotOr(g.s, node, "scroll", <<0, 0>>)), range)
+LayoutScrollOf(g, node, range) == LayoutWithin(ModePoint(ModeWay(N("horizontal-tb"), g.mode), IF node.type = "pseudo" THEN WebFieldOr(WebSlotOr(g.s, node.of, "innerScrolls", <<>>), node.name, <<0, 0>>) ELSE WebSlotOr(g.s, node, "scroll", <<0, 0>>)), range)
 LayoutStick(past, beyond, from, to, down, up) ==
   LET low == IF from = Absent THEN 0 ELSE LayoutMax(0, LayoutMin(past, down))
       high == IF to = Absent THEN 0 ELSE LayoutMax(0, LayoutMin(beyond, up))
@@ -506,7 +508,7 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       spare == IF drop >= 0 THEN ranged ELSE [ranged EXCEPT ![2] = LayoutMin(@, drop)]
       ported == LayoutPorted(g, box, content, bounds, reach, spare, edges)
       marker == IF ~hasMark THEN <<>> ELSE LayoutShift(marked.frags, IF box.v[N("direction")] = N("rtl") THEN px + pw + edges.border[2] ELSE x - marked.w, IF inner.first = Absent THEN top + drop ELSE inner.first - LayoutOr(marked.base, marked.h))
-      own == IF box.node = Null THEN <<>> ELSE <<[LayoutFrame(box.node, box.v, x, y, pw + edges.border[2] + edges.border[4], height + sides, edges) EXCEPT !.after = <<LayoutOr(edges.margin[2], 0), LayoutOr(edges.margin[3], 0)>>, !.border = plain.border,
+      own == IF box.node = Null THEN <<>> ELSE <<(IF "stands" \in DOMAIN box THEN [stands |-> box.stands] ELSE <<>>) @@ [LayoutFrame(box.node, box.v, x, y, pw + edges.border[2] + edges.border[4], height + sides, edges) EXCEPT !.after = <<LayoutOr(edges.margin[2], 0), LayoutOr(edges.margin[3], 0)>>, !.border = plain.border,
                !.area = ported.area, !.range = ported.range, !.scroll = ported.scroll] @@ (IF grid = Absent THEN <<>> ELSE [grid |-> grid]) @@ (IF legend = 0 THEN <<>> ELSE [titled |-> edges.border[1]]) @@ (IF "decor" \notin DOMAIN filled THEN <<>> ELSE IF filled.decor.gaps = <<>> THEN <<>> ELSE [decor |-> GapsShifted(filled.decor, 0 - x, 0 - y)]) @@ (IF ported.out = LayoutFlush THEN <<>> ELSE [out |-> ported.out])>> \o marker
       margin == IF box.node = Null THEN LayoutNoMargin ELSE LayoutMargin(LayoutOr(edges.margin[3], 0))
       \* A box with layout containment has no baseline (CSS Containment 2 §3.2), and a scroll container keeps its own in its border box (CSS Align §9.1).
@@ -752,13 +754,16 @@ LayoutNatural(g, kid) ==
       Side(name, default) == LET n == WebParseInteger(WebAttrOr(g.s, node, name, <<>>)) IN 64 * (IF n = Absent THEN default ELSE IF n.k # "int" \/ n.i < 0 THEN default ELSE n.i)
       box == SvgBoxOf(g.s, node)
       hasRatio == IF box = Absent THEN FALSE ELSE NumLess(PosZero, box[3]) /\ NumLess(PosZero, box[4]) /\ SvgAspect(g.s, node)[1] # 1
-  IN CASE FieldIsFree(g, node) -> Sized(LayoutMax(LayoutSpan(g, FieldBox(g, kid))[2], 64), font.line, FALSE)
+      Pictured(own) ==
+        IF own = Absent THEN Sized(0, 0, FALSE) ELSE (IF ~own.isScaled THEN <<>> ELSE IF NumIsZero(own.width) \/ NumIsZero(own.height) THEN [shares |-> <<LayoutUnits(NumMul(own.ratio, NumFromInt(1000))), 64000>>] ELSE <<>>) @@ [isFilling |-> own.isFilling] @@ Zoomed(LayoutUnits(own.width), LayoutUnits(own.height), own.isScaled)
+  IN CASE "stands" \in DOMAIN kid -> Pictured(StandSize(g, kid.stands))
+       [] FieldIsFree(g, node) -> Sized(LayoutMax(LayoutSpan(g, FieldBox(g, kid))[2], 64), font.line, FALSE)
        [] ShapeLocal(g.s, node) = N("svg") ->
             IF node = g.root THEN Sized(g.view[1], g.view[2], FALSE)
             ELSE IF hasRatio THEN Sized(64 * 300, LayoutUnits(NumDiv(NumMul(NumFromInt(300), box[4]), box[3])), TRUE) ELSE Zoomed(64 * 300, 64 * 150, FALSE)
        [] WebIsHtml(g.s, node, {N("frame")}) -> Sized(0, 0, FALSE)
        [] WebIsHtml(g.s, node, {N("frameset")}) -> Sized(g.view[1], g.view[2], FALSE)
-       [] WebIsHtml(g.s, node, {N("img")}) -> IF image = Absent THEN Sized(0, 0, FALSE) ELSE (IF ~image.isScaled THEN <<>> ELSE IF NumIsZero(image.width) \/ NumIsZero(image.height) THEN [shares |-> <<LayoutUnits(NumMul(image.ratio, NumFromInt(1000))), 64000>>] ELSE <<>>) @@ [isFilling |-> image.isFilling] @@ Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), image.isScaled)
+       [] WebIsHtml(g.s, node, {N("img")}) -> Pictured(image)
        [] WebIsHtml(g.s, node, {N("canvas")}) -> LET own == WebSlotOr(g.s, node, "canvas", Absent) IN
             IF (IF own = Absent THEN FALSE ELSE own.mode = "placeholder") THEN LET shown == CanvasOf(g.s, node).image IN Zoomed(64 * shown.width, 64 * shown.height, TRUE) ELSE Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
        [] WebIsHtml(g.s, node, {N("video")}) -> IF video = Absent THEN Zoomed(64 * 300, 64 * 150, TRUE) ELSE Zoomed(LayoutUnits(video.width), LayoutUnits(video.height), TRUE)

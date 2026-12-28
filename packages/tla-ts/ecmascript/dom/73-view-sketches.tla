@@ -73,16 +73,20 @@ SketchPiece(got, at, frag) ==
       Insets == [i \in 1..4 |-> LET one == N("padding-") \o LayoutSides[i] IN CssPixelsOf(ViewUsed(got, frag.node, one, Value(one)))] \o <<>>
       Sides(kind, end) == SketchList([i \in 1..4 |-> QuoteJSONString(Value(kind \o LayoutSides[i] \o end))] \o <<>>)
       name == O(s, element).slots.local
-      source == IF name = N("img") THEN ImageOf(s, element).current.url ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
+      stands == IF "stands" \in DOMAIN frag THEN frag.stands ELSE Absent
+      isPainted == IF stands = Absent THEN FALSE ELSE stands.k = "paint"
+      request == IF stands # Absent THEN StandRequest(got, stands) ELSE ImageOf(s, element).current
+      hasRequest == ~isPainted /\ (stands # Absent \/ name = N("img"))
+      source == IF isPainted THEN <<>> ELSE IF hasRequest THEN request.url ELSE IF name = N("canvas") THEN CanvasUrl(s, element) ELSE WebAttrOf(s, element, N("src")) \o WebAttrOf(s, element, N("value"))
       isBare == SkipOf(LayoutValues(got, node), N("-skips")) \in {"hidden", "auto"}
-      isPicture == name \in {N("img"), N("canvas")} /\ node.type # "pseudo" /\ ~isBare
+      isPicture == ~isBare /\ (stands # Absent \/ (name \in {N("img"), N("canvas")} /\ node.type # "pseudo"))
       drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchShapes \cup {N("svg"), <<103>>} /\ (Value(N("stroke")) = N("none") \/ name \notin SketchShapes) THEN <<>> ELSE name \o <<58>> \o Value(N("fill")) \o Value(N("stroke"))
                  [] name \in SketchKinds /\ ~isPicture -> name \o <<58>> \o source [] OTHER -> <<>>
       Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
       Room(i, one, other) == LayoutNum(LayoutMax((IF i = 1 THEN frag.w ELSE frag.h) - frag.border[one] - frag.border[other] - frag.padding[one] - frag.padding[other], 0))
-      drawing == IF name # N("img") \/ frag.k # "box" THEN N("null") ELSE SketchDrawing(s, element, <<Room(1, 2, 4), Room(2, 1, 3)>>, Value(N("object-fit")))
-      picture == IF isShape \/ isText \/ ~isPicture THEN N("null")
-                 ELSE SketchObject(<<<<N("source"), QuoteJSONString(IF name = N("img") THEN source ELSE CanvasUrl(s, element))>>, <<N("fit"), QuoteJSONString(Value(N("object-fit")))>>, <<N("position"), QuoteJSONString(Value(N("object-position")))>>, <<N("drawing"), drawing>>>>)
+      drawing == IF ~hasRequest \/ frag.k # "box" THEN N("null") ELSE SketchDrawing(s, element, request, <<Room(1, 2, 4), Room(2, 1, 3)>>, Value(N("object-fit")))
+      picture == IF isShape \/ isText \/ ~isPicture THEN N("null") ELSE IF (IF stands = Absent \/ isPainted THEN FALSE ELSE request.data = Absent) THEN N("null")
+                 ELSE SketchObject(<<<<N("source"), QuoteJSONString(source)>>, <<N("paint"), QuoteJSONString(IF isPainted THEN stands.paint ELSE <<>>)>>, <<N("fit"), QuoteJSONString(Value(N("object-fit")))>>, <<N("position"), QuoteJSONString(Value(N("object-position")))>>, <<N("drawing"), drawing>>>>)
       backdrop == IF isShape \/ isText THEN N("null") ELSE IF Value(N("background-image")) = N("none") THEN N("null")
                   ELSE Texts(<<<<N("images"), Value(N("background-image"))>>, <<N("across"), Value(N("background-position-x"))>>, <<N("down"), Value(N("background-position-y"))>>, <<N("sizes"), Value(N("background-size"))>>, <<N("repeats"), Value(N("background-repeat"))>>, <<N("origins"), Value(N("background-origin"))>>>>)
       isCollapsed == Value(N("border-collapse")) = N("collapse") /\ Value(N("display")) \in {N("table"), N("inline-table"), N("table-cell")}
@@ -108,16 +112,15 @@ SketchPiece(got, at, frag) ==
   IN IF frag.k = "marker" \/ Value(N("visibility")) # N("visible") \/ (IF isText THEN frag.isShut \/ letters = <<>> ELSE FALSE) THEN <<>>
      ELSE <<SketchObject(common \o told)>> \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>)
 \* The size that an image is drawn at in a content box, before "object-position" places it (CSS Images 3 §4.5).
-SketchFitted(s, element, box, fit) ==
-  LET ratio == ImageOf(s, element).current.data.ratio
-      natural == CanvasSize(s, element, box)
+SketchFitted(request, box, fit) ==
+  LET ratio == request.data.ratio
+      natural == CanvasSize(request, box)
       Whole(isCover) == IF ratio = Absent THEN box ELSE IF NumLess(NumDiv(box[1], box[2]), ratio) # isCover THEN <<box[1], NumDiv(box[1], ratio)>> ELSE <<NumMul(box[2], ratio), box[2]>>
   IN CASE fit = N("contain") -> Whole(FALSE) [] fit = N("cover") -> Whole(TRUE) [] fit = N("none") -> natural
        [] fit = N("scale-down") -> IF NumLess(Whole(FALSE)[1], natural[1]) THEN Whole(FALSE) ELSE natural [] OTHER -> box
 \* What an SVG image draws, as shapes of edges like those of a canvas, or null where it needs more than plain colors.
-SketchDrawing(s, element, box, fit) ==
-  LET request == ImageOf(s, element).current
-      size == SketchFitted(s, element, box, fit)
+SketchDrawing(s, element, request, box, fit) ==
+  LET size == SketchFitted(request, box, fit)
       sides == <<IntegerMax(1, CanvasCeil(size[1])), IntegerMax(1, CanvasCeil(size[2]))>>
       text == WebUtf8Decode(request.data.bytes)
       isKnown == \A word \in {N("<text"), N("<image"), N("<pattern"), N("filter"), N("mask"), N("clip-path"), N("<foreignObject")} : FetchFind(text, word, 1) = 0

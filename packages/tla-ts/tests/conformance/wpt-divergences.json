@@ -15928,5 +15928,10 @@
     "test": "css/css-grid/grid-definition/grid-template-rows-fit-content-001.html",
     "subtest": "looks like its reference: 7629 pixels differ, the first at 118,170",
     "reason": "Space that the affected tracks can't take within their limits goes to the other spanned tracks first (https://drafts.csswg.org/css-grid-2/#extra-space)."
+  },
+  {
+    "test": "css/css-multicol/parsing/column-pseudo-invalid.html",
+    "subtest": "\"::column:hover\" should be an invalid selector",
+    "reason": "Any pseudo-element can be followed by the user action pseudo-classes (https://drafts.csswg.org/selectors-4/#pseudo-element-states). The test expects ::column to refuse them."
   }
 ]

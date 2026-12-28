@@ -46,6 +46,7 @@ ViewMove(s, got, target, x, y, behavior, kind, area) ==
       hinted == IF noted.isChanging THEN ViewTell(noted.s, got.doc, target, [told EXCEPT !.isEnd = FALSE, !.isMoved = FALSE]) ELSE noted.s
       put == IF WebSlotOr(noted.s, target, "scroll", Absent) = next THEN noted.s ELSE SetSlots(noted.s, target, [scroll |-> next])
   IN IF isGliding THEN ViewGlides(SnapWatch(hinted, got.doc), got.doc, target, next) ELSE ViewScrolled(IF isStill /\ ~noted.isChanging /\ ~noted.isChanged THEN put ELSE ViewTell(SnapWatch(put, got.doc), got.doc, target, told))
+ViewHasBox(got, node) == \E i \in DOMAIN got.frags : got.frags[i].node = node /\ got.frags[i].k = "box"
 ViewFrameOf(got, node) == SelectSeq(got.frags, LAMBDA one : one.node = node /\ one.k = "box")[1]
 \* The events of a scroll fire at the page's next chance to render (§13.1). Each target that waits is [node, isEnd, isMoved, isChanging, isChanged].
 ViewTell(s, doc, target, told) ==

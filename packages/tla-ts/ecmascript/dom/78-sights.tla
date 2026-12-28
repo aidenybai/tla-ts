@@ -99,7 +99,7 @@ SightOwn(got, node, box) ==
      THEN IF media.hasPoster \/ media.ready < 2 THEN Made(N("poster ") \o slots.poster.url, slots.poster.url, slots.poster.at, slots.poster, OneNum, Len(slots.poster.bytes)) ELSE <<>>
      ELSE IF media.ready < 2 THEN <<>> ELSE IF media.file.width = 0 \/ media.source = <<>> THEN <<>>
      ELSE Made(N("video ") \o media.source, media.source, Absent, [width |-> NumFromInt(media.file.width), height |-> NumFromInt(media.file.height), ratio |-> PosZero], OneNum, media.file.size)
-\* The size that an image gets in an area (CSS Images 3 §5.5).
+\* The size that an image gets in an area (CSS Images 3 §4.5).
 SightFit(fit, natural, sides) ==
   LET x == NumDivide(sides[1], natural.width)
       y == NumDivide(sides[2], natural.height)

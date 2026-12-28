@@ -36,6 +36,7 @@ interface TextRow extends SketchRow {
 
 interface Content {
   source: string;
+  paint: string;
   fit: string;
   position: string;
   drawing: Drawing | null;
@@ -303,6 +304,17 @@ const getImages = (row: BoxRow, readPicture: ReadPicture): Layer[] | string => {
 
 const getOwnContent = (row: BoxRow, readPicture: ReadPicture): Layer | string | undefined => {
   if (row.content === null) return undefined;
+  if (row.content.paint !== "") {
+    const backdrop = {
+      images: row.content.paint,
+      across: "0%",
+      down: "0%",
+      sizes: "auto",
+      repeats: "no-repeat",
+      origins: "content-box",
+    };
+    return getLayers(backdrop, readPicture)?.[0] ?? `a picture: ${row.content.paint}`;
+  }
   const picture = readPicture(row.content.source);
   const content =
     row.content.drawing === null

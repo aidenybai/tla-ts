@@ -999,8 +999,8 @@ CssIsNamed(x) ==
   IF x.args = Absent THEN TRUE ELSE Len(args) = 1 /\ args[1].t = "ident" /\ (x.name = N("picker") => WebLower(args[1].v) = N("select"))
 Window_getComputedStyle(s, this, a) ==
   LET text == IF Len(a) < 2 THEN <<>> ELSE IF a[2] \in {Absent, Null} THEN <<>> ELSE a[2].value
-      isLoose == text # <<>> /\ text[Len(text)] \in WebSpaces
-      list == IF isLoose THEN Absent ELSE CssParse(text)
+      tokens == CssTokensOf(text)
+      list == IF CssIsType(tokens, Len(tokens), "space") THEN Absent ELSE CssParse(text)
       isAsked == text # <<>> /\ text[1] = 58
       last == IF list = Absent THEN Absent ELSE list[1][Len(list[1])].simple
       isWell == list # Absent /\ (IF last = Absent THEN FALSE ELSE Len(list) = 1 /\ Len(list[1]) = 1 /\ last[1].k = "element" /\ last[1].name \notin {N("slotted"), N("part")} /\ ~FetchStarts(last[1].name, N("-webkit-")) /\ CssIsNamed(last[1]))

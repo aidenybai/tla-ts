@@ -6,7 +6,7 @@ CanvasUsable(s, v, room) ==
       own == CanvasOf(s, v)
       request == ImageOf(s, v).current
       natural == ImageNatural(s, v)
-      size == IF request.data.isVector THEN CanvasSize(s, v, room) ELSE Absent
+      size == IF request.data.isVector THEN CanvasSize(request, room) ELSE Absent
       picture == PictureDecode(request.data.bytes)
       s1 == ImagePut(s, v, [current |-> [request EXCEPT !.data = [picture |-> picture] @@ @]])
       kept == WebFieldOr(request.data, "picture", Absent)

@@ -449,7 +449,23 @@ UserWheel(s, id, act) ==
       fields == [deltaX |-> act.deltaX, deltaY |-> act.deltaY, deltaMode |-> IntV(0), clientX |-> Num(MathFloor(hit.x)), clientY |-> Num(MathFloor(hit.y)), screenX |-> Num(MathFloor(at.x)), screenY |-> Num(MathFloor(at.y)),
                  view |-> WebWindowAt(s, hit.id), bubbles |-> True, cancelable |-> Bool(WebHears(s, target, N("wheel"))), composed |-> True] @@ UserModifiers(s)
       told == WebFireWith(hit.s, target, "WheelEvent", N("wheel"), fields)
-  IN IF target = Null THEN hit.s ELSE IF Val(told) = False THEN told.s ELSE UserScroll(told.s, target, LayoutUnits(act.deltaX.value), LayoutUnits(act.deltaY.value))
+      moves == <<LayoutUnits(act.deltaX.value), LayoutUnits(act.deltaY.value)>>
+      inner == IF lock = Absent /\ WebIsActive(told.s, WebPageAt(told.s, hit.id).document) THEN UserScrollInner(told.s, WebPageAt(told.s, hit.id).document, <<hit.x, hit.y>>, moves) ELSE Absent
+  IN IF target = Null THEN hit.s ELSE IF Val(told) = False THEN told.s ELSE IF inner # Absent THEN inner ELSE UserScroll(told.s, target, moves[1], moves[2])
+\* Scrolls the box of a pseudo-element at a point, whose element gets the events, or Absent where none there can move.
+UserScrollInner(s, doc, at, moves) ==
+  LET got == ViewOf(s, doc)
+      frags == ViewHitFrags(got, at[1], at[2])
+      nodes == SelectSeq(LayoutUps(got.s, frags[1].node), LAMBDA one : one.type = "pseudo" /\ LayoutElement(one) = LayoutElement(frags[1].node) /\ ViewHasBox(got, one))
+      Next(node) ==
+        LET own == ViewFrameOf(got, node)
+            Moved(axis) == own.scroll[axis] + (IF own.v[IF axis = 1 THEN N("overflow-x") ELSE N("overflow-y")] \in {N("auto"), N("scroll")} THEN moves[axis] ELSE 0)
+        IN LayoutWithin(<<Moved(1), Moved(2)>>, own.range)
+      open == SelectSeq(nodes, LAMBDA one : Next(one) # ViewFrameOf(got, one).scroll)
+      element == open[1].of
+      set == SetSlots(got.s, element, [innerScrolls |-> (open[1].name :> Next(open[1])) @@ WebSlotOr(got.s, element, "innerScrolls", <<>>)])
+  IN IF got.cx = Absent THEN Absent ELSE IF frags = <<>> THEN Absent ELSE IF open = <<>> THEN Absent
+     ELSE ViewScrolled(ViewTell(set, doc, element, [isEnd |-> TRUE, isMoved |-> TRUE, isChanging |-> FALSE, isChanged |-> FALSE])).s
 UserScroll(s, node, dx, dy) == UserScrollBy(s, node, dx, dy, N("instant"))
 \* Ends a user's scroll of a target, which snaps from where it is.
 UserLifted(s, doc, target) ==

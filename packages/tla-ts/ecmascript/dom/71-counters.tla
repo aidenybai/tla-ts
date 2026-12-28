@@ -176,7 +176,7 @@ TallyQuotes(g, target) ==
   LET text == CssComputed(g.s, g.cx, target, N("quotes"))
       tokens == CssNoSpace(CssTokensOf(text))
   IN IF text = N("auto") THEN <<<<8220>>, <<8221>>, <<8216>>, <<8217>>>> ELSE IF text = N("none") THEN <<>> ELSE [i \in DOMAIN tokens |-> tokens[i].v] \o <<>>
-\* What the content property of a target makes, as [pieces, depth, counters], with pieces of [k "text", units] and [k "image", url]. What is
+\* What the content property of a target makes, as [pieces, depth, counters], with pieces of [k "text", units] and images. What is
 \* after a slash is only read out.
 TallyContent(g, target, counters, depth) ==
   LET tokens == CssNoSpace(CssTokensOf(g.cx.known[target].used[N("content")]))
@@ -197,13 +197,13 @@ TallyContent(g, target, counters, depth) ==
         IN Text([acc EXCEPT !.counters = set], IF isAll THEN SvgJoin([i \in DOMAIN all |-> Of(all[i])] \o <<>>, CssNoSpace(args[2])[1].v) ELSE Of(all[Len(all)]))
       Put(acc, token) ==
         LET word == IF token.t \in {"ident", "function"} THEN WebLower(token.v) ELSE <<>>
-            url == CssUrlPart(token)
+            image == StandImage(token)
         IN CASE token.t = "string" -> Text(acc, token.v)
              [] token.t = "ident" /\ word \in {N("open-quote"), N("no-open-quote")} -> [(IF word = N("open-quote") THEN Text(acc, Mark(acc.depth, FALSE)) ELSE acc) EXCEPT !.depth = @ + 1]
              [] token.t = "ident" /\ word \in {N("close-quote"), N("no-close-quote")} -> IF acc.depth = 0 THEN acc ELSE [(IF word = N("close-quote") THEN Text(acc, Mark(acc.depth - 1, TRUE)) ELSE acc) EXCEPT !.depth = @ - 1]
              [] token.t = "function" /\ word \in {N("counter"), N("counters")} -> Counted(acc, token)
              [] token.t = "function" /\ word = N("attr") -> Text(acc, WebAttrOr(g.s, target.node, CssRawText(CssTrim(token.args)), <<>>))
-             [] token.t \in {"url", "function"} -> IF url = Absent THEN WebStopWhere("a page whose generated content isn't text or a file's image") ELSE [acc EXCEPT !.pieces = Append(@, [k |-> "image", url |-> url.v])]
+             [] token.t \in {"url", "function"} -> IF image = Absent THEN WebStopWhere("a page whose generated content isn't text or an image") ELSE [acc EXCEPT !.pieces = Append(@, image)]
              [] OTHER -> acc
   IN WebFold(Put, [pieces |-> <<>>, depth |-> depth, counters |-> counters], shown)
 TallyMarkOf(target) == [target EXCEPT !.pseudo = @ \o N("::marker")]
@@ -266,13 +266,10 @@ TallySize(g, url) ==
       data == ImageData(g.s, answer)
   IN IF answer = Absent THEN Absent ELSE IF data = Absent THEN Absent ELSE ImageSizeOf(data, OneNum)
 TallyBoxes(g, node, v, pieces) ==
-  LET Join(acc, piece) == IF piece.k = "image" \/ acc = <<>> THEN Append(acc, piece) ELSE IF acc[Len(acc)].k = "image" THEN Append(acc, piece) ELSE [acc EXCEPT ![Len(acc)].units = @ \o piece.units]
-      Side(n) == LayoutUnits(NumMul(n, v[N("-zoom")]))
+  LET Join(acc, piece) == IF piece.k # "text" \/ acc = <<>> THEN Append(acc, piece) ELSE IF acc[Len(acc)].k # "text" THEN Append(acc, piece) ELSE [acc EXCEPT ![Len(acc)].units = @ \o piece.units]
       Of(piece) ==
-        LET size == TallySize(g, piece.url) IN
         IF piece.k = "text" THEN IF piece.units = <<>> THEN <<>> ELSE <<[k |-> "text", node |-> node, v |-> v, start |-> 1, units |-> piece.units]>>
-        ELSE IF size = Absent THEN <<>>
-        ELSE <<[k |-> "atom", node |-> Null, v |-> (N("display") :> N("inline-block")) @@ LayoutBare @@ v, kids |-> <<>>, flow |-> "flow", display |-> N("inline-block"), held |-> <<Side(size.width), Side(size.height)>>]>>
+        ELSE StandBoxes(g, node, piece)
   IN ConcatMap(WebFold(Join, <<>>, pieces), Of)
 TallyIsInside(v) == v[N("list-style-position")] = N("inside") \/ v[N("display")] = N("inline list-item")
 \* The box of a list item's marker, which is in its first line or outside of it, or <<>>.

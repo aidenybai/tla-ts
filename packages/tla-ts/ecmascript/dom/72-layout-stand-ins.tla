@@ -1,0 +1,31 @@
+\* Images that the content property puts in place of an element, or among the text that a pseudo-element makes (CSS Content 3 §2).
+\* The image that a token names, as [k "image", url], or [k "paint", paint] for one that is drawn from its text, or Absent.
+StandImage(token) ==
+  LET url == CssUrlPart(token)
+      word == WebLower(token.v)
+      best == DrawnBest(token)
+  IN IF token.t \notin {"url", "function"} THEN Absent ELSE IF url # Absent THEN [k |-> "image", url |-> url.v]
+     ELSE CASE word \in {N("image-set"), N("-webkit-image-set")} -> IF best = <<>> THEN Absent ELSE StandImage(best[1])
+            [] FetchFind(word, N("gradient"), 1) # 0 -> [k |-> "paint", paint |-> CssRawText(<<token>>)] [] OTHER -> Absent
+StandHasImage(text) == ~WebHasNone(text, {40})
+\* What stands for a node's own content, or Absent. A file's image is only a part of the content of a pseudo-element, since pages rely on
+\* that (https://github.com/w3c/csswg-drafts/issues/2889).
+StandOf(node, v) ==
+  LET tokens == CssNoSpace(CssTokensOf(v[N("content")]))
+      slash == WebFirstOf([i \in DOMAIN tokens |-> CssIsChar(tokens, i, 47)] \o <<>>, {TRUE}, 1)
+      shown == IF slash = 0 THEN tokens ELSE SubSeq(tokens, 1, slash - 1)
+      image == StandImage(shown[1])
+  IN IF ~StandHasImage(v[N("content")]) THEN Absent ELSE IF Len(shown) # 1 \/ image = Absent THEN Absent ELSE IF node.type = "pseudo" /\ image.k = "image" THEN Absent ELSE image
+StandMark(target) == [target EXCEPT !.pseudo = @ \o N("::-image")]
+\* The natural size of an image, as that of an img element. One that isn't there has none.
+StandSize(g, image) == IF image.k = "paint" THEN [isScaled |-> FALSE, isFilling |-> FALSE, ratio |-> Absent, width |-> NumFromInt(300), height |-> NumFromInt(150)] ELSE TallySize(g, image.url)
+\* The box of an image among other content.
+StandBoxes(g, node, image) ==
+  LET mark == StandMark(LayoutTarget(node))
+      v == LayoutValues(g, LayoutPseudo(mark.node, mark.pseudo))
+      box == [k |-> "atom", node |-> LayoutPseudo(mark.node, mark.pseudo), v |-> [v EXCEPT ![N("writing-mode")] = N("horizontal-tb")], kids |-> <<>>, flow |-> "flow", display |-> N("embedded"), stands |-> image]
+  IN IF StandSize(g, image) = Absent THEN <<>> ELSE <<ModeSeen(box, ModeWay(N("horizontal-tb"), v[N("writing-mode")]))>>
+\* The image as an img element would have it, whose data is Absent where it isn't there.
+StandRequest(g, image) ==
+  LET answer == TallyPicture(g, image.url)
+  IN [url |-> WebWriteUrl(WebParseUrl(image.url, WebBaseUrl(g.s, g.cx.doc)).url), density |-> OneNum, state |-> "available", data |-> IF answer = Absent THEN Absent ELSE ImageData(g.s, answer)]

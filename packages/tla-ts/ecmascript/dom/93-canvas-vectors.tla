@@ -10,9 +10,8 @@ CanvasVector(s, element, request, size) ==
   IN [k |-> "vector", width |-> CanvasCeil(size[1]), height |-> CanvasCeil(size[2]), bytes |-> request.data.bytes, view |-> IF at = 0 THEN text ELSE SubSeq(text, 1, at - 1),
       params |-> VectorParams(own \o (IF at = 0 THEN <<>> ELSE CssTokensOf(WebFrom(text, at + 3))))]
 \* The concrete object size of an image (CSS Images 3 §4.3), where room is the default one, or Absent for none.
-CanvasSize(s, element, room) ==
-  LET request == ImageOf(s, element).current
-      data == request.data
+CanvasSize(request, room) ==
+  LET data == request.data
       Dense(side) == IF side = Absent THEN Absent ELSE NumDiv(side, request.density)
       wide == Dense(data.width)
       high == Dense(data.height)
