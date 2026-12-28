@@ -7,7 +7,7 @@ interface ChangeProps {
 }
 
 const ChangelogSource = (props: ChangeProps) => (
-  <span className="ms-1.5 inline-flex items-center gap-1 align-middle text-xs whitespace-nowrap">
+  <span className="inline-flex items-center gap-1 align-middle text-xs whitespace-nowrap">
     {props.change.author !== undefined && (
       <img
         src={`https://github.com/${props.change.author}.png?size=40`}
@@ -21,7 +21,7 @@ const ChangelogSource = (props: ChangeProps) => (
     {props.change.pullRequest && (
       <a
         href={props.change.pullRequest.href}
-        className="rounded-xs text-faint tabular-nums transition-colors duration-150 ease-out hover:text-prose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint pointer-coarse:py-1.5"
+        className="relative rounded-xs text-faint tabular-nums transition-colors duration-150 ease-out hover:text-prose focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-faint pointer-coarse:after:absolute pointer-coarse:after:-inset-x-2 pointer-coarse:after:-inset-y-3.5"
       >
         #{props.change.pullRequest.number}
       </a>
@@ -31,8 +31,7 @@ const ChangelogSource = (props: ChangeProps) => (
 
 const ChangelogChange = (props: ChangeProps) => (
   <li>
-    <Text text={props.change.text} />
-    <ChangelogSource change={props.change} />
+    <Text text={props.change.text} /> <ChangelogSource change={props.change} />
     {props.change.blocks.length > 0 && (
       <div className="mt-2 flex flex-col gap-2">
         <ContentBlocks blocks={props.change.blocks} />
@@ -73,23 +72,25 @@ interface VersionsProps {
 }
 
 const ChangelogVersions = (props: VersionsProps) => (
-  <nav
-    aria-label="Versions"
-    className="sticky top-28 col-start-3 row-span-2 row-start-1 max-h-[calc(100dvh-12rem)] self-start overflow-y-auto overscroll-contain max-lg:hidden"
-  >
-    <ul className="flex flex-col">
-      {props.releases.map((release) => (
-        <li key={release.version}>
-          <a
-            href={`#${release.version}`}
-            className="flex min-h-7 w-max items-center rounded-xs py-1 text-sm text-faint tabular-nums transition-colors duration-150 ease-out hover:text-prose focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint"
-          >
-            {release.version}
-          </a>
-        </li>
-      ))}
-    </ul>
-  </nav>
+  <div className="max-lg:mt-4 lg:absolute lg:inset-y-0 lg:left-full lg:ml-12">
+    <nav
+      aria-label="Versions"
+      className="overscroll-contain max-lg:scroll-fade-x max-lg:-mx-6 max-lg:overflow-x-auto max-lg:px-6 max-lg:[scrollbar-width:none] lg:sticky lg:top-28 lg:max-h-[calc(100dvh-12rem)] lg:scroll-fade-y lg:overflow-y-auto"
+    >
+      <ul className="flex max-lg:w-max max-lg:gap-4 lg:flex-col">
+        {props.releases.map((release) => (
+          <li key={release.version}>
+            <a
+              href={`#${release.version}`}
+              className="flex min-h-7 w-max items-center rounded-xs py-1 text-sm pointer-coarse:min-h-11 text-faint tabular-nums transition-colors duration-150 ease-out hover:text-prose focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-faint"
+            >
+              {release.version}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </div>
 );
 
 export const Changelog = {

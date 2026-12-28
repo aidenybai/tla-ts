@@ -555,6 +555,66 @@
   }
 }
 
+@property --fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes fade-start {
+  to {
+    --fade-start: 2rem;
+  }
+}
+
+@keyframes fade-end {
+  from {
+    --fade-end: 2rem;
+  }
+}
+
+@utility scroll-fade-y {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black var(--fade-start) calc(100% - var(--fade-end)),
+    transparent
+  );
+  @supports (animation-timeline: scroll()) {
+    animation:
+      fade-start linear both,
+      fade-end linear both;
+    animation-timeline: scroll(self y);
+    animation-range:
+      0 2rem,
+      calc(100% - 2rem) 100%;
+  }
+}
+
+@utility scroll-fade-x {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black var(--fade-start) calc(100% - var(--fade-end)),
+    transparent
+  );
+  @supports (animation-timeline: scroll()) {
+    animation:
+      fade-start linear both,
+      fade-end linear both;
+    animation-timeline: scroll(self x);
+    animation-range:
+      0 2rem,
+      calc(100% - 2rem) 100%;
+  }
+}
+
 @utility timeout-hatch {
   background: repeating-linear-gradient(135deg, transparent 0 5px, var(--muted) 5px 7px);
 }

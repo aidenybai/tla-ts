@@ -25,7 +25,7 @@ const Page = (props: PageProps) => {
   return (
     <Docs.Root>
       <Docs.Pages slug={slug} titles={TITLES} />
-      <div id="content">
+      <div id="content" className="relative">
         <Docs.Title>
           <TitleText text={chapter.title} />
         </Docs.Title>
@@ -34,6 +34,7 @@ const Page = (props: PageProps) => {
             <ContentBlocks blocks={[{ kind: "paragraph", text: chapter.summary }]} />
           </Docs.Summary>
         )}
+        {isChangelog && <Changelog.Versions releases={releases} />}
         <Docs.Body>
           <ContentBlocks blocks={chapter.blocks} />
           {isBenchmarks ? (
@@ -48,7 +49,6 @@ const Page = (props: PageProps) => {
         </Docs.Body>
         <Docs.Turn slug={slug} titles={TITLES} />
       </div>
-      {isChangelog && <Changelog.Versions releases={releases} />}
       <Footer />
     </Docs.Root>
   );
