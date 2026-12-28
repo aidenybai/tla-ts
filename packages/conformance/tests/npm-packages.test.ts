@@ -330,6 +330,7 @@ describe.concurrent("npm packages", () => {
     ["ajv-laws-text.ts", "6 obligations"],
     ["date-fns-laws-calendar.ts", "35 obligations"],
     ["date-fns-laws-now.ts", "16 obligations"],
+    ["date-fns-laws-texts.ts", "23 obligations"],
     ["date-fns-laws-times.ts", "12 obligations"],
     ["date-fns-laws-units.ts", "14 obligations"],
     ["date-fns-laws-weeks.ts", "29 obligations"],
