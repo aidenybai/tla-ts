@@ -1,6 +1,6 @@
 import { ItemKind, type Operation, OP_STRIDE } from "./rule-operations";
 import type { RuleCall, RuleProgram } from "./rule-program";
-import { countBits, DEOPT, HELPERS, type Plain } from "./typed-tier-runtime";
+import { countBits, DEOPT, HELPERS, RecPool, type Plain } from "./typed-tier-runtime";
 import { createRecordHash } from "./rule-hash";
 import { runWords } from "./rule-words";
 
@@ -118,7 +118,7 @@ export const createRuleRunner = (
 ): RuleRunner => {
   const hasFrames = program.hasFrames;
   let plainCode = new Int32Array(program.code);
-  let code = program.isFused ? new Int32Array(program.fuse(program.code)) : plainCode;
+  let code = new Int32Array(program.fused);
   let runsUntilFaster = RUNS_UNTIL_FASTER;
   const stack = program.registers.length;
   const registers = new Int32Array(stack + (hasFrames ? STACK_WORDS : 0));
@@ -129,6 +129,7 @@ export const createRuleRunner = (
     table instanceof Int32Array ? table : new Int32Array(table),
   );
   const calls = program.calls.map((call) => createCall(call, registers, references));
+  const pools = program.calls.map(({ target }) => (target instanceof RecPool ? target : undefined));
   const slices = program.hashTables?.slices ?? EMPTY;
   const runs = program.hashTables?.runs ?? EMPTY;
   const runStarts = program.hashTables?.runStarts ?? EMPTY;
@@ -146,8 +147,8 @@ export const createRuleRunner = (
     if (level !== undefined) registers[levelRegister] = level.value;
     if (--runsUntilFaster === 0) {
       const faster = program.getFasterCode();
-      plainCode = new Int32Array(faster);
-      code = new Int32Array(program.fuse(faster));
+      plainCode = new Int32Array(faster.code);
+      code = new Int32Array(faster.fused);
     }
     let offset = 0;
     if (hasFrames) {
@@ -164,6 +165,7 @@ export const createRuleRunner = (
         runs,
         runStarts,
         calls,
+        pools,
         offset,
       );
       const target = plainCode[offset + 1] | 0;

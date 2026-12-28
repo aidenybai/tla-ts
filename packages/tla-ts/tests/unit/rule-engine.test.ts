@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { createSetFunctions, type PlainOrder } from "../../src/plain-order";
 import { createRuleRunner } from "../../src/rule-engine";
 import { Operation, OP_STRIDE } from "../../src/rule-operations";
-import { compileRule } from "../../src/rule-program";
+import { compileRule, type RuleCode } from "../../src/rule-program";
 import { MIXED, RuleLevel } from "../../src/rule-plans";
 import { UnsupportedRule } from "../../src/rule-syntax";
 import { HELPERS, RecPool, type Plain } from "../../src/typed-tier-runtime";
@@ -113,7 +113,7 @@ const runRule = (source: string, state: number[]) => {
   runner.registers.set(state);
   runner.run();
   const first = found.splice(0);
-  const faster = createRuleRunner({ ...program, code: program.getFasterCode() }, emitted, () =>
+  const faster = createRuleRunner({ ...program, ...program.getFasterCode() }, emitted, () =>
     found.push([...emitted]),
   );
   for (let run = 0; run < 2; run++) {
@@ -391,9 +391,9 @@ describe("rule engine", () => {
         for (let offset = 0; offset < program.code.length; offset += OP_STRIDE) {
           operations.add(program.code[offset]);
         }
-        const run = (code: number[]) => {
+        const run = (code: RuleCode) => {
           const runner = createRuleRunner(
-            { ...program, code },
+            { ...program, ...code },
             new Int32Array(0),
             () => {},
             (next, isUnchanged) => found.push(structuredClone([next, isUnchanged])),
@@ -410,7 +410,7 @@ describe("rule engine", () => {
         runSource(HELPERS, state, (next: Plain[], isUnchanged: boolean) =>
           expected.push(structuredClone([next, isUnchanged])),
         );
-        expect(run(program.code), source).toEqual(expected);
+        expect(run(program), source).toEqual(expected);
         expect(run(program.getFasterCode()), source).toEqual(expected);
       }
     }
@@ -435,10 +435,12 @@ describe("rule engine", () => {
     );
     expect(isJoined).toBe(true);
     const shared = [1, 2];
-    for (const code of [program.code, program.getFasterCode()]) {
+    for (const code of [program, program.getFasterCode()]) {
       const found: number[] = [];
       const emitted = new Int32Array(1);
-      const runner = createRuleRunner({ ...program, code }, emitted, () => found.push(emitted[0]));
+      const runner = createRuleRunner({ ...program, ...code }, emitted, () =>
+        found.push(emitted[0]),
+      );
       runner.references[0] = [
         [1, shared],
         [2, 7],
@@ -561,7 +563,7 @@ describe("rule engine", () => {
       });
       expect(program.code).toContain(Operation.FirstId);
       const runner = createRuleRunner(
-        isFaster ? { ...program, code: program.getFasterCode() } : program,
+        isFaster ? { ...program, ...program.getFasterCode() } : program,
         new Int32Array(0),
         () => {},
         (state) => found.push([...state]),
@@ -599,7 +601,7 @@ describe("rule engine", () => {
     const faster = program.getFasterCode();
     const isPair = (operation: number, offset: number) =>
       offset % OP_STRIDE === 0 && operation === Operation.FindTaggedPair;
-    expect(faster.some(isPair)).toBe(true);
+    expect(faster.fused.some(isPair)).toBe(true);
     // eslint-disable-next-line no-new-func
     const generated = new Function("H", "D", "state", "emit", source);
     const getResult = (run: (found: Plain[]) => void) => {
@@ -630,10 +632,10 @@ describe("rule engine", () => {
         generated(HELPERS, constants.D, [items], (next: Plain[]) => found.push(next)),
       );
       if (!Array.isArray(expected)) failed++;
-      for (const code of [program.code, faster]) {
+      for (const code of [program, faster]) {
         const result = getResult((found) => {
           const runner = createRuleRunner(
-            { ...program, code },
+            { ...program, ...code },
             new Int32Array(0),
             () => {},
             (next) => found.push(structuredClone(next)),
@@ -677,8 +679,8 @@ describe("rule engine", () => {
       states: ["state"],
       shapes: [{ kind: "word" }],
     });
-    for (const code of [program.code, program.getFasterCode()]) {
-      const runner = createRuleRunner({ ...program, code }, new Int32Array(0), () => {});
+    for (const code of [program, program.getFasterCode()]) {
+      const runner = createRuleRunner({ ...program, ...code }, new Int32Array(0), () => {});
       runner.registers[0] = 1;
       expect(runner.run()).toBe(1);
       runner.registers[0] = 2;
@@ -743,8 +745,8 @@ describe("rule engine", () => {
         states: ["state"],
         shapes: [{ kind: "word" }, { kind: "word" }],
       });
-      const runners = [program.code, program.getFasterCode()].map((code) =>
-        createRuleRunner({ ...program, code }, new Int32Array(0), () => {}),
+      const runners = [program, program.getFasterCode()].map((code) =>
+        createRuleRunner({ ...program, ...code }, new Int32Array(0), () => {}),
       );
       // eslint-disable-next-line no-new-func
       const run = new Function("H", "Pool", "state", `return ${source};`);
@@ -817,10 +819,10 @@ describe("rule engine", () => {
         shapes: [words, lists],
         isStateEmitted: true,
       });
-      const codes = [program.code, program.getFasterCode()];
+      const codes = [program, program.getFasterCode()];
       if (joined !== undefined) {
         const hasJoined = codes.some((code) =>
-          code.some((operation, offset) => offset % OP_STRIDE === 0 && operation === joined),
+          code.code.some((operation, offset) => offset % OP_STRIDE === 0 && operation === joined),
         );
         expect(hasJoined, source).toBe(true);
       }
@@ -834,7 +836,7 @@ describe("rule engine", () => {
         for (const code of codes) {
           const found: unknown[] = [];
           const runner = createRuleRunner(
-            { ...program, code },
+            { ...program, ...code },
             new Int32Array(0),
             () => {},
             (next) => found.push(structuredClone(next)),
@@ -856,10 +858,12 @@ describe("rule engine", () => {
         shapes: [{ kind: "array", item: records, fields: [] }],
       },
     );
-    for (const code of [program.code, program.getFasterCode()]) {
+    for (const code of [program, program.getFasterCode()]) {
       const emitted = new Int32Array(1);
       const found: number[] = [];
-      const runner = createRuleRunner({ ...program, code }, emitted, () => found.push(emitted[0]));
+      const runner = createRuleRunner({ ...program, ...code }, emitted, () =>
+        found.push(emitted[0]),
+      );
       runner.references[0] = [
         [0, 7],
         [1, 7],
@@ -900,10 +904,10 @@ describe("rule engine", () => {
         new Function("H", "state", "emit", source)(HELPERS, [items], (next: Plain[]) =>
           expected.push(structuredClone(next)),
         );
-        for (const code of [program.code, program.getFasterCode()]) {
+        for (const code of [program, program.getFasterCode()]) {
           const found: unknown[] = [];
           const runner = createRuleRunner(
-            { ...program, code },
+            { ...program, ...code },
             new Int32Array(0),
             () => {},
             (next) => found.push(structuredClone(next)),
@@ -914,5 +918,76 @@ describe("rule engine", () => {
         }
       }
     }
+  });
+
+  it("finds, adds and tests pooled records in loops as the generated code does", () => {
+    const source = `const all = state[0]; let set = state[1]; let seen = 0;
+      for (let i = 0; i < all.length; i++) {
+        const item = all[i], kind = item[0], key = item[1];
+        if (kind > 1) {
+          const made = [kind, key, true];
+          set = RP[0].withRecord(set, made);
+        }
+        const other = [key, kind];
+        if (RP[0].hasRecord(set, other)) seen |= 1 << i;
+        const kept = [3, key];
+        const next = RP[0].withRecord(set, kept);
+        if (key === 2) emit([[[key, seen]], next], false);
+      }
+      emit([[[0, seen]], set], false);`;
+    const pair = {
+      kind: "array" as const,
+      item: undefined,
+      fields: [{ kind: "word" as const }, { kind: "word" as const }],
+    };
+    const createPool = () => {
+      const compare = (left: Plain[], right: Plain[]) =>
+        left.length - right.length ||
+        Number(left[0]) - Number(right[0]) ||
+        Number(left[1]) - Number(right[1]);
+      const pool = new RecPool(3, compare, undefined, 2);
+      pool.getId([2, 1]);
+      return pool;
+    };
+    const pools = [createPool(), createPool(), createPool()];
+    const [plain, faster] = pools.slice(1).map((pool) =>
+      compileRule(source, {
+        constants: { H: HELPERS, RP: [pool] },
+        states: ["state"],
+        shapes: [
+          { kind: "array", item: pair, fields: [] },
+          { kind: "array", item: { kind: "word" }, fields: [] },
+        ],
+        isStateEmitted: true,
+      }),
+    );
+    const code = faster.getFasterCode();
+    const operations = new Set(code.fused.filter((_operation, offset) => offset % OP_STRIDE === 0));
+    expect(operations).toContain(Operation.WithPushed);
+    expect(operations).toContain(Operation.HasPushed);
+    // eslint-disable-next-line no-new-func
+    const generated = new Function("H", "RP", "state", "emit", source);
+    const random = createRandom(11);
+    for (let round = 0; round < 200; round++) {
+      const items = Array.from({ length: random(8) }, () => [random(5), random(4)]);
+      const expected: unknown[] = [];
+      generated(HELPERS, [pools[0]], [items, [1, 0]], (next: Plain[]) =>
+        expected.push(structuredClone(next)),
+      );
+      for (const program of [plain, { ...faster, ...code }]) {
+        const found: unknown[] = [];
+        const runner = createRuleRunner(
+          program,
+          new Int32Array(0),
+          () => {},
+          (next) => found.push(structuredClone(next)),
+        );
+        runner.references[0] = items;
+        runner.references[1] = [1, 0];
+        runner.run();
+        expect(found, JSON.stringify(items)).toEqual(expected);
+      }
+    }
+    expect(pools[2].records).toEqual(pools[0].records);
   });
 });

@@ -1,22 +1,25 @@
 import { getEffects, Liveness } from "./rule-liveness";
 import { ItemKind, OP_STRIDE, Operation } from "./rule-operations";
+import type { RuleCall } from "./rule-program";
 import type { RuleRegisters } from "./rule-operands";
 
 const isMixedJump = (operation: number) =>
   operation === Operation.JumpMixedLess || operation === Operation.JumpMixedAtLeast;
 
-/**
- * Lets one operation do the work of the ones after it. The later operations stay where they are,
- * for the jumps that lead to them.
- */
-export const fuseOperations = (code: number[], registers: RuleRegisters) => {
+/** Lets one operation do the work of the ones after it, which stay for the jumps to them. */
+export const fuseOperations = (
+  code: number[],
+  source: number[],
+  registers: RuleRegisters,
+  calls: Pick<RuleCall, "method" | "inputs">[],
+) => {
   const words = registers.words;
-  const effects = getEffects(code, registers);
-  const live = new Liveness(code, new Uint8Array(registers.size).fill(1), effects);
+  const effects = getEffects(source, registers);
+  const live = new Liveness(source, new Uint8Array(registers.size).fill(1), effects);
   const isUnread = (offset: number, reference: number) =>
     !live.has(offset / OP_STRIDE, words + reference);
   const result = code.slice();
-  const end = code.length - 3 * OP_STRIDE;
+  const end = source.length - 3 * OP_STRIDE;
   for (let offset = 0; offset < end; offset += OP_STRIDE) {
     const [operation, target, first, second] = code.slice(offset, offset + 4);
     const next = offset + OP_STRIDE;
@@ -54,6 +57,22 @@ export const fuseOperations = (code: number[], registers: RuleRegisters) => {
       result[offset + 1] = code[next + 1];
       result[offset + 2] = first;
       result[offset + 5] = code[next + 5];
+      continue;
+    }
+    if (operation === Operation.MakeArray) {
+      const call = offset + (first + 1) * OP_STRIDE;
+      const isWord = code[call] === Operation.Call;
+      if (!isWord && code[call] !== Operation.CallArray) continue;
+      const { method, inputs } = calls[code[call + 2]];
+      if (method !== (isWord ? "hasRecord" : "withRecord")) continue;
+      const [set, record] = inputs;
+      const isPushed =
+        typeof record === "object" && "reference" in record && record.reference === target;
+      if (!isPushed || typeof set !== "object" || !("reference" in set)) continue;
+      if (!isUnread(call + OP_STRIDE, target)) continue;
+      result[offset] = isWord ? Operation.HasPushed : Operation.WithPushed;
+      result[offset + 3] = set.reference;
+      result[offset + 4] = code[call + 2];
       continue;
     }
     if (operation === Operation.Move && following === Operation.Jump) {

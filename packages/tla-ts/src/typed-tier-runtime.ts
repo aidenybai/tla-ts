@@ -407,6 +407,8 @@ export class RecPool {
   groupMissing: number[];
   frozen: boolean;
   readonly ranked: Int32Array;
+  /** The keys of a record that the pool may not have yet. */
+  readonly pushed: Int32Array;
   readonly #compare: ((left: Plain[], right: Plain[]) => number) | undefined;
   readValue: ((plain: Plain) => unknown) | undefined;
 
@@ -426,6 +428,7 @@ export class RecPool {
     this.rankFpLen = new Int32Array(capacity);
     this.rankRuns = new Int32Array(capacity).fill(-1);
     this.ranked = new Int32Array(words);
+    this.pushed = new Int32Array(maxLen);
     this.fast2 = new Int32Array(128);
     this.fast3 = new Int32Array(1024);
     this.fpChunkMode = 0;
@@ -989,7 +992,10 @@ export class RecPool {
 
   /** The words of a set with one more record. */
   withRecord(set: Plain[], record: Plain[]): Plain[] {
-    const id = this.getId(record);
+    return this.withId(set, this.getId(record));
+  }
+
+  withId(set: Plain[], id: number): Plain[] {
     const word = Number(set[id >>> 5]) | 0;
     const joined = word | (1 << (id & 31));
     if (joined === word) return set;
@@ -1011,7 +1017,10 @@ export class RecPool {
   }
 
   hasRecord(set: Plain[], record: Plain[]): boolean {
-    const id = this.lookup(record);
+    return this.hasId(set, this.lookup(record));
+  }
+
+  hasId(set: Plain[], id: number): boolean {
     return id !== -1 && ((Number(set[id >>> 5]) >>> (id & 31)) & 1) !== 0;
   }
 

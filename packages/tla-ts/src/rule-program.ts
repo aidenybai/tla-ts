@@ -70,16 +70,18 @@ export interface ArrayShape {
   isMixed?: boolean;
 }
 
-export interface RuleProgram {
+export interface RuleCode {
   /** The operations, then the positions of the registers and references that each recursive call saves. */
   code: number[];
+  /** The same operations, where some do the work of the ones after them. */
+  fused: number[];
+}
+
+export interface RuleProgram extends RuleCode {
   /** The number of operations. */
   size: number;
   /** Compiles the rule again, for a rule that runs often. */
-  getFasterCode: () => number[];
-  /** Lets some operations of the faster code do the work of others. */
-  fuse: (operations: number[]) => number[];
-  isFused: boolean;
+  getFasterCode: () => RuleCode;
   registers: number[];
   references: (Plain | undefined)[];
   tables: (Int32Array | Uint8Array)[];
@@ -979,14 +981,15 @@ class RuleCompiler {
         const getFasterCode = () => {
           const paths = specializePaths(fused, this.constants, registers, inputs);
           const copied = mergeCopies(testLoopsLast(paths), registers);
-          return this.saveFrames(copied, registers);
+          const faster = this.saveFrames(copied, registers);
+          return { code: faster, fused: fuseOperations(faster, copied, registers, this.calls) };
         };
+        const plain = this.saveFrames(code, registers);
         return {
-          code: this.saveFrames(code, registers),
+          code: plain,
+          fused: plain,
           size: code.length / OP_STRIDE,
           getFasterCode,
-          fuse: (operations) => fuseOperations(operations, registers),
-          isFused: false,
           registers: this.registers,
           references: this.references,
           tables: this.tables,

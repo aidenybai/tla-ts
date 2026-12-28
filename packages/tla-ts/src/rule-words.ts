@@ -8,8 +8,17 @@ import {
   withoutItem,
 } from "./plain-order";
 import { ItemKind, type Operation, OP_STRIDE } from "./rule-operations";
-import { countBits, DEOPT, isSame, MASK_BITS, type Plain } from "./typed-tier-runtime";
+import {
+  countBits,
+  DEOPT,
+  isSame,
+  MASK_BITS,
+  toKeyInt,
+  type Plain,
+  type RecPool,
+} from "./typed-tier-runtime";
 
+const HAS_PUSHED = 127 satisfies typeof Operation.HasPushed;
 const STORE_ITEM = 52 satisfies typeof Operation.StoreItem;
 const MAXIMUM_SHORT_SET = 8;
 const MAXIMUM_SCANNED_SET = 16;
@@ -73,6 +82,44 @@ const makeArray = (
   return items;
 };
 
+const findPushed = (
+  pool: RecPool,
+  code: Int32Array,
+  registers: Int32Array,
+  references: Plain[],
+  offset: number,
+  count: number,
+): number => {
+  const pushed = pool.pushed;
+  let hash = count;
+  let push = offset | 0;
+  for (let index = 0; index < count; index++) {
+    push = (push + OP_STRIDE) | 0;
+    const item = code[push + 2] | 0;
+    const kind = code[push + 3] | 0;
+    const key =
+      kind === ItemKind.Array
+        ? toKeyInt(references[item])
+        : kind === ItemKind.Boolean && registers[item] !== 0
+          ? 1
+          : registers[item] | 0;
+    pushed[index] = key;
+    hash = Math.imul(hash ^ key, 0x01000193);
+  }
+  const slots = pool.slots;
+  const keys = pool.keys;
+  const mask = slots.length - 1;
+  for (let slot = hash & mask; ; slot = (slot + 1) & mask) {
+    const id = slots[slot] | 0;
+    if (id === -1) return -1;
+    if (pool.lens[id] !== count) continue;
+    const base = Math.imul(id, pool.maxLen);
+    let index = 0;
+    while (index < count && keys[base + index] === pushed[index]) index++;
+    if (index === count) return id;
+  }
+};
+
 /** Runs operations until one that calls other code or fails, and returns its offset. */
 export const runWords = (
   code: Int32Array,
@@ -83,6 +130,7 @@ export const runWords = (
   runs: Int32Array,
   runStarts: Int32Array,
   calls: (() => unknown)[],
+  pools: (RecPool | undefined)[],
   start: number,
 ): number => {
   let offset = start;
@@ -1068,6 +1116,24 @@ export const runWords = (
         references[target] = makeArray(code, registers, references, offset, first);
         offset = (offset + (first + 1) * OP_STRIDE) | 0;
         continue;
+      case 126 satisfies typeof Operation.WithPushed:
+      case 127 satisfies typeof Operation.HasPushed: {
+        const pool = pools[code[offset + 4]];
+        const set = references[second];
+        if (pool === undefined || !Array.isArray(set)) return offset;
+        const id = findPushed(pool, code, registers, references, offset, first);
+        const call = (offset + (first + 1) * OP_STRIDE) | 0;
+        if (id === -1) {
+          references[target] = makeArray(code, registers, references, offset, first);
+          offset = call;
+          continue;
+        }
+        const result = code[call + 1] | 0;
+        if (code[offset] === HAS_PUSHED) registers[result] = pool.hasId(set, id) ? 1 : 0;
+        else references[result] = pool.withId(set, id);
+        offset = (call + OP_STRIDE) | 0;
+        continue;
+      }
       case 117 satisfies typeof Operation.CopyItem: {
         const items = references[first];
         if (!Array.isArray(items)) return offset;
