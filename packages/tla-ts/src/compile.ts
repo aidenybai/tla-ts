@@ -27,17 +27,18 @@ export interface CompiledSpec {
   answerHost?: (key: Value) => string | undefined;
 }
 
-interface CountedExports {
+export interface CheckedProgram {
   source: string;
-  counts: ExportCounts;
+  exportCounts: ExportCounts | undefined;
   name: string;
   notes: readonly string[];
+  assuming: readonly string[];
 }
 
-const countedExports = new WeakMap<readonly PreparedModule[], CountedExports>();
+const checkedPrograms = new WeakMap<readonly PreparedModule[], CheckedProgram>();
 
-export const getCountedExports = (preparedModules: readonly PreparedModule[]) =>
-  countedExports.get(preparedModules);
+export const getCheckedProgram = (preparedModules: readonly PreparedModule[]) =>
+  checkedPrograms.get(preparedModules);
 
 const acceptedCompiledSpecs = new WeakMap<
   readonly PreparedModule[],
@@ -137,14 +138,13 @@ export const compile = async (options: CompileOptions): Promise<CompiledSpec> =>
   const runtime = await getJsTlaRuntime();
   const api = await import("./typescript/spec/api");
   const compiled = api.compileJsTla(options, runtime, { isEnvironmentLearned: true });
-  if (compiled.exportCounts !== undefined) {
-    const fileName = getSlashPath(options.fileName ?? "spec.ts");
-    countedExports.set(compiled.preparedModules, {
-      source: compiled.source,
-      counts: compiled.exportCounts,
-      name: fileName.slice(fileName.lastIndexOf("/") + 1),
-      notes: compiled.notes,
-    });
-  }
+  const fileName = getSlashPath(options.fileName ?? "spec.ts");
+  checkedPrograms.set(compiled.preparedModules, {
+    source: compiled.source,
+    exportCounts: compiled.exportCounts,
+    name: fileName.slice(fileName.lastIndexOf("/") + 1),
+    notes: compiled.notes,
+    assuming: (await import("./contracts/desugar")).listAssuming(options.source, fileName),
+  });
   return compiled;
 };

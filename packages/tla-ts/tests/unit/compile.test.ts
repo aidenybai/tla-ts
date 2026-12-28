@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { compileAndCheck, compileAndCheckEdited, recheckWithNewConfig } from "./compile-worker";
+import {
+  compileAndCheck,
+  compileAndCheckEdited,
+  compileAndCheckWithWorkers,
+  recheckWithNewConfig,
+} from "./compile-worker";
 
 const DIE_HARD = join(import.meta.dirname, "../fixtures/typescript/examples/die-hard/die-hard.ts");
 
@@ -129,5 +134,58 @@ export const read = (token: Token) => token;
   it("is reported as checked where it exports nothing and its top-level code runs", async () => {
     const source = "if ([1, 2].length !== 2) throw new Error();\n";
     expect(await compileAndCheck(source, "main.ts")).toMatchObject({ status: "success" });
+  });
+});
+
+describe("a law whose assumptions", () => {
+  const getLaw = (assumption: string, claim: string) => `import { TLA } from "tla";
+let total = 0;
+export const add = () => {
+  total = (total + 1) % 5;
+};
+export const law = TLA.forall((value: 0 | 1 | 2) => {
+  TLA.assume(${assumption});
+  return ${claim};
+});
+`;
+  const UNMET = "No call that tla-ts makes meets what law assumes, so a check of it says nothing";
+
+  it("no call meets isn't reported as checked", async () => {
+    const source = getLaw("total + value > 1 && total + value < 1", "total === 99");
+    expect(await compileAndCheck(source, "/tla-ts/law.ts")).toMatchObject({
+      status: "error",
+      failure: UNMET,
+    });
+  });
+
+  it.each([1, 2])(
+    "only the last state meets is reported as checked with workers: %i",
+    async (workers) => {
+      const source = getLaw("total === 4 && value === 2", "total === 4");
+      expect(await compileAndCheckWithWorkers(source, "law.ts", workers)).toMatchObject({
+        status: "success",
+        distinctStates: 5,
+      });
+    },
+  );
+
+  it("some call meets is still reported as violated", async () => {
+    const source = getLaw("total === 4 && value === 2", "total === 99");
+    expect(await compileAndCheck(source, "law.ts")).toMatchObject({
+      status: "invariant-violation",
+    });
+  });
+
+  it("no call meets is named beside a contract that some call meets", async () => {
+    const source = `${getLaw("value > 2", "total === 99")}export const half = (value: number) => value / 2;
+TLA.contract(half, ({ args, exit }) => {
+  TLA.assume(args[0] === 2);
+  return exit.ok && exit.value === 1;
+});
+`;
+    expect(await compileAndCheck(source, "law.ts")).toMatchObject({
+      status: "error",
+      failure: UNMET,
+    });
   });
 });

@@ -12,3 +12,11 @@ export const MET_NAME = "$tlaMet";
 
 /** The module whose functions the helpers of a lowered program call. */
 export const STATE_MODULE = "tla-ts:state";
+
+export const getUnmetLaws = (assuming: readonly string[], metLaws: ReadonlySet<string>) =>
+  assuming
+    .filter((name) => !metLaws.has(name))
+    .map(
+      (name) =>
+        `No call that tla-ts makes meets what ${name.slice(name.indexOf(":") + 1)} assumes, so a check of it says nothing`,
+    );

@@ -10,8 +10,9 @@ import {
   type InitialStates,
   type SearchStatistics,
 } from "./check";
-import { getCountedExports } from "./compile";
+import { type CheckedProgram, getCheckedProgram } from "./compile";
 import type { ModelConfig } from "./config";
+import { getUnmetLaws } from "./contracts/lowered-tags";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import type { RuntimeInvariant } from "./environment";
 import { EXIT_STATUS } from "./exit-codes";
@@ -108,6 +109,21 @@ export const check = (options: CheckOptions & CliSettings): Promise<CheckResult>
   // TLC times its periodic work in whole milliseconds of wall time, from System.currentTimeMillis().
   checkWithClock(options, Date);
 
+const getUncheckedMessage = (
+  program: CheckedProgram,
+  skippedLines: readonly string[],
+  metLaws: ReadonlySet<string>,
+) => {
+  const counts = program.exportCounts;
+  const uncalled =
+    counts &&
+    getExportLines({ ...counts, called: counts.called - skippedLines.length }, program.name)
+      .uncalled;
+  if (uncalled !== undefined) return [...program.notes, ...skippedLines, uncalled].join("\n");
+  const unmetLaws = getUnmetLaws(program.assuming, metLaws);
+  return unmetLaws.length === 0 ? undefined : unmetLaws.join("\n");
+};
+
 export const checkWithClock = async (
   options: CheckOptions & CliSettings,
   clock: Clock,
@@ -115,6 +131,7 @@ export const checkWithClock = async (
   const startedAt = clock.now();
   const givenPrint = options.onPrint ?? console.log;
   const skippedLines: string[] = [];
+  const metLaws = new Set<string>();
   const print = (text: string) => {
     if (text.startsWith(`"${SKIPPED_EXPORT}`)) skippedLines.push(text.slice(1, -1));
     givenPrint(text);
@@ -285,18 +302,22 @@ export const checkWithClock = async (
     options.successorWorkers === undefined && options.getWorkerProgram !== undefined
       ? (await import("./successor-workers")).successorWorkerLauncher
       : options.successorWorkers;
-  const result = await checkLearning({ ...options, natives, successorWorkers });
-  const exported =
+  const result = await checkLearning({
+    ...options,
+    natives,
+    successorWorkers,
+    onLawMet: (name) => {
+      metLaws.add(name);
+      options.onLawMet?.(name);
+    },
+  });
+  const program =
     result.status === "success" && options.preparedModules !== undefined
-      ? getCountedExports(options.preparedModules)
+      ? getCheckedProgram(options.preparedModules)
       : undefined;
-  if (exported === undefined || exported.source !== options.source) return result;
-  const uncalled = getExportLines(
-    { ...exported.counts, called: exported.counts.called - skippedLines.length },
-    exported.name,
-  ).uncalled;
-  if (uncalled === undefined) return result;
-  const message = [...exported.notes, ...skippedLines, uncalled].join("\n");
+  if (program === undefined || program.source !== options.source) return result;
+  const message = getUncheckedMessage(program, skippedLines, metLaws);
+  if (message === undefined) return result;
   return {
     ...result,
     status: "error",

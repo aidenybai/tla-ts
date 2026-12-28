@@ -45,7 +45,7 @@ parentPort.on("message", async (request) => {
     }
     if (request.isRechecked) await loaded.check({ ...spec, onPrint: () => {} });
     const config = request.isRechecked ? spec.config + "\\n" : spec.config;
-    const result = await loaded.check({ ...spec, config, onPrint: () => {} });
+    const result = await loaded.check({ ...spec, config, workers: request.workers, onPrint: () => {} });
     parentPort.postMessage({
       id: request.id,
       checked: {
@@ -96,6 +96,9 @@ export const compileAndCheck = (
   fileName: string,
   libraries?: ReadonlyMap<string, string>,
 ) => post({ source, fileName, libraries });
+
+export const compileAndCheckWithWorkers = (source: string, fileName: string, workers: number) =>
+  post({ source, fileName, workers });
 
 export interface SpecChange {
   part: "source" | "config";
