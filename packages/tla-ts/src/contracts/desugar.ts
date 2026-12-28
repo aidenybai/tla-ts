@@ -942,11 +942,10 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       edits.push({ start: loop.statement.end, end: loop.statement.end, text: " }" });
       return "";
     }
-    const isFor = ts.isForStatement(loop);
-    const condition = isFor
-      ? loop.condition
-      : ts.isWhileStatement(loop)
-        ? loop.expression
+    const condition = ts.isWhileStatement(loop)
+      ? loop.expression
+      : ts.isForStatement(loop)
+        ? loop.condition
         : undefined;
     if (condition !== undefined) {
       const start = condition.getStart(file);
@@ -954,7 +953,9 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       edits.push({ start: condition.end, end: condition.end, text: "))" });
       return "";
     }
-    const separator = source.indexOf(";", isFor ? loop.initializer?.end : loop.getStart(file)) + 1;
+    const separator = getPresent(
+      loop.getChildren(file).find((child) => child.kind === Kind.SemicolonToken),
+    ).end;
     edits.push({ start: separator, end: separator, text: ` (${turn}, true)` });
     return "";
   };
