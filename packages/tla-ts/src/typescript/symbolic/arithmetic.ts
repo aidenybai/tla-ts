@@ -482,6 +482,9 @@ export const divideDown = (division: Division): Value => {
   const dividend = division.dividend;
   const divisor = division.divisor;
   if (divisor === 1n) return dividend;
+  if (typeof dividend.constant === "bigint") {
+    return getNumber(divide(dividend.constant, divisor, "floor"));
+  }
   if (dividend.quotient) {
     return divideDown({ ...dividend.quotient, divisor: dividend.quotient.divisor * divisor });
   }
@@ -740,10 +743,13 @@ export const getRounded = (
       node,
     );
   }
+  const dividend = value.dividend.constant;
   return createNumber(
-    rounding === "floor"
-      ? divideDown({ dividend: value.dividend, divisor: value.divisor, isPositive: false })
-      : getApplication(DIVISIONS[rounding], [value.dividend, getNumber(value.divisor)]),
+    typeof dividend === "bigint"
+      ? getNumber(divide(dividend, value.divisor, rounding))
+      : rounding === "floor"
+        ? divideDown({ dividend: value.dividend, divisor: value.divisor, isPositive: false })
+        : getApplication(DIVISIONS[rounding], [value.dividend, getNumber(value.divisor)]),
     `${rounding} ${value.key}`,
   );
 };

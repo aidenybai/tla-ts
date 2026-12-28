@@ -2522,6 +2522,13 @@ export const isLeft = () => {
     ).toContain("isSmall ==\n  TRUE\n");
   });
 
+  it.each(["trunc", "floor", "ceil"])("rounds a quotient of 0 with Math.%s", (name) => {
+    const source = compileProgram(
+      `${COUNTER}export const isKept = () => count < 0 || count > 0 || Math.${name}((count * 2) / 60) === count;\n`,
+    );
+    expect(source).toContain("isKept ==\n  TRUE\n");
+  });
+
   it("asks for the sign of a quotient that is 0", () => {
     expect(
       compileProgram(`${COUNTER}export const isSigned = () => Object.is(count / -10, 0);\n`),
