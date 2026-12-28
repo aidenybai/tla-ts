@@ -1441,7 +1441,11 @@ export const compileServiceDirectory = async (
     { ...options, system, isService: true },
   );
   if (model.isScript) {
-    throw new TlaTypeScriptError(`tla-ts can't check ${directory}: it exports no function`);
+    const { SKIPPED_EXPORT } = await import("../typescript/spec/export-lines");
+    const skipped = model.notes.filter((note) => note.startsWith(SKIPPED_EXPORT));
+    throw new TlaTypeScriptError(
+      `tla-ts can't check ${directory}: ${skipped.length === 0 ? "it exports no function" : `it can call none of the functions\n${skipped.join("\n")}`}`,
+    );
   }
   return {
     path,
