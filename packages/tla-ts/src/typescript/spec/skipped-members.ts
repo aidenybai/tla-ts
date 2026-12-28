@@ -66,6 +66,29 @@ export const getSkippedMemberNotes = (
     const functions = getFunctions(type);
     return functions.length > 0 && !functions.some((node) => called.functions.has(node));
   };
+  const getOutsideOwners = (statement: ts.ClassLikeDeclaration, type: ts.Type) => {
+    const base = statement.heritageClauses?.find(
+      (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
+    )?.types[0].expression;
+    if (base === undefined) return [];
+    if (checker.getTypeAtLocation(base).flags & ts.TypeFlags.Any) return [base.getText()];
+    return [
+      ...new Set(
+        checker.getPropertiesOfType(type).flatMap((property) => {
+          const declarations = property.declarations ?? [];
+          return declarations.length === 0 ||
+            declarations.some(isInProgram) ||
+            checker.getTypeOfSymbol(property).getCallSignatures().length === 0
+            ? []
+            : declarations.flatMap((node) =>
+                ts.isClassLike(node.parent) || ts.isInterfaceDeclaration(node.parent)
+                  ? (node.parent.name?.text ?? [])
+                  : [],
+              );
+        }),
+      ),
+    ];
+  };
   const isAssignedFunction = (field: ts.Declaration) =>
     ts.isClassLike(field.parent) &&
     field.parent.members.some(
@@ -176,6 +199,15 @@ export const getSkippedMemberNotes = (
         : [declaration, type.symbol?.valueDeclaration].find(
             (node) => node !== undefined && ts.isClassLike(node),
           );
+    const outsideOwners =
+      construct === undefined || classNode === undefined
+        ? []
+        : getOutsideOwners(classNode, construct.getReturnType());
+    if (outsideOwners.length > 0) {
+      notes.push(
+        `${SKIPPED_EXPORT}method that ${value.name} inherits from ${EITHER_FORMAT.format(outsideOwners)}`,
+      );
+    }
     const instanceMembers =
       construct === undefined || classNode === undefined
         ? []

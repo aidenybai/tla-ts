@@ -80,8 +80,60 @@ describe("calls every public member of an exported class", () => {
       `export class Counter { ${COUNT} add = (): void => { if (this.count < 3) this.count += 1; }; ${CHECK} }`,
       `${THREE_ADDS}counter.check();\n`,
     ],
+    [
+      "a method that it inherits",
+      `class Base { ${COUNT} ${ADD} }\nexport class Counter extends Base { ${CHECK} }`,
+      `${THREE_ADDS}counter.check();\n`,
+    ],
+    [
+      "only methods that it inherits",
+      `class Base { ${COUNT} ${ADD} ${CHECK} }\nexport class Counter extends Base {}`,
+      `${THREE_ADDS}counter.check();\n`,
+    ],
+    [
+      "an inherited method whose parameter has the type that the class gives it",
+      `class Base<Step extends number> { ${COUNT} add(by: Step): void { if (this.count < 3) this.count += by; } }\nexport class Counter extends Base<1 | 2> { ${CHECK} }`,
+      "const counter = new Counter();\ncounter.add(1);\ncounter.add(2);\ncounter.check();\n",
+    ],
+    [
+      "a method that it inherits from an abstract class",
+      `abstract class Base { ${COUNT} abstract readonly most: number; add(): void { if (this.count < 3) this.count += 1; if (this.count === this.most) user!.n; } }\nexport class Counter extends Base { readonly most = 3; }`,
+      THREE_ADDS,
+    ],
+    [
+      "a getter that it inherits",
+      `class Base { ${COUNT} get next(): number { if (this.count < 3) this.count += 1; return this.count; } }\nexport class Counter extends Base { ${CHECK} }`,
+      "const counter = new Counter();\ncounter.next;\ncounter.next;\ncounter.next;\ncounter.check();\n",
+    ],
+    [
+      "a static method that it inherits",
+      "class Base { static count = 0; static add(): void { if (Base.count < 3) Base.count += 1; } }\nexport class Counter extends Base { check(): number { if (Base.count === 3) user!.n; return Base.count; } }",
+      "Counter.add();\nCounter.add();\nCounter.add();\nnew Counter().check();\n",
+    ],
   ])("finds a fault that Node reaches through %s", (_title, source, calls) => {
     const result = runBoth(source, calls);
+    expect(result.node.stderr).toContain(FAULT);
+    expect(result.checked.status).toBe(14);
+    expect(result.checked.stdout).toContain(FAULT);
+  });
+
+  it("finds a fault that Node reaches through a method from another file", () => {
+    const result = runBoth(
+      `import { Base } from "./lib/base.ts";\nexport class Counter extends Base { ${CHECK} }`,
+      `${THREE_ADDS}counter.check();\n`,
+      { "lib/base.ts": `export class Base { ${COUNT} ${ADD} }\n` },
+    );
+    expect(result.node.stderr).toContain(FAULT);
+    expect(result.checked.status).toBe(14);
+    expect(result.checked.stdout).toContain(FAULT);
+  });
+
+  it("finds a fault that Node reaches through a method of a default import", () => {
+    const result = runBoth(
+      `import Base from "./lib/base.ts";\nexport class Counter extends Base { ${CHECK} }`,
+      `${THREE_ADDS}counter.check();\n`,
+      { "lib/base.ts": `export default class Base { ${COUNT} ${ADD} }\n` },
+    );
     expect(result.node.stderr).toContain(FAULT);
     expect(result.checked.status).toBe(14);
     expect(result.checked.stdout).toContain(FAULT);
@@ -107,6 +159,10 @@ describe("calls every public member of an exported class", () => {
     [
       "a class expression",
       `const Total = class { static value = 0; };\nexport class Counter { add(): void { if (Total.value < 3) Total.value += 1; } static check(): number { if (Total.value === 3) ${LOCAL_FAULT}; return 1; } }`,
+    ],
+    [
+      "a base class",
+      "class Base { static total = 0; }\nexport class Counter extends Base { add(): void { if (Base.total < 3) Base.total += 1; } static check(): number { if (Counter.total === 3) user!.n; return 1; } }",
     ],
     [
       "this",
@@ -154,6 +210,16 @@ describe("calls every public member of an exported class", () => {
       "const counter = new Counter();\ncounter.next(1);\ncounter.next(1);\ncounter.next(1);\nCounter.next;\n",
     ],
     [
+      "a static method beside an inherited method of its name",
+      `class Base { ${COUNT} size(): number { return this.count; } }\nexport class Counter extends Base { static size(by: 0 | 1): number { if (by === 1) user!.n; return by; } }`,
+      "Counter.size(1);\n",
+    ],
+    [
+      "an inherited method beside a static method of its name",
+      `class Base { ${COUNT} ${ADD} size(): number { if (this.count === 3) user!.n; return this.count; } }\nexport class Counter extends Base { static size(by: 0 | 1): number { return by; } }`,
+      `${THREE_ADDS}counter.size();\n`,
+    ],
+    [
       "a class whose name an export of another name takes",
       `export const Counter_add = (): number => 1;\nexport class Counter { ${COUNT} ${ADD} static add(): number { return 1; } ${CHECK} }\nexport class Counter_static { size(): number { return 1; } }`,
       `${THREE_ADDS}counter.check();\n`,
@@ -196,8 +262,16 @@ describe("calls every public member of an exported class", () => {
 
   it.each([
     [
+      "a method that the class overrides",
+      "class Base { add(): void { user!.n; } }\nexport class Counter extends Base { override add(): void {} }",
+    ],
+    [
       "a protected or private method",
       "export class Counter { size(): number { return 1; } protected add(): void { user!.n; } private drop(): void { user!.n; } static #drop(): void { user!.n; } }",
+    ],
+    [
+      "a protected method that it inherits",
+      "class Base { protected add(): void { user!.n; } }\nexport class Counter extends Base { size(): number { return 1; } }",
     ],
     [
       "a class that the file doesn't export",
@@ -253,6 +327,16 @@ describe("stops the static members of a class at the limit of its states", () =>
     expect(result.status).toBe(75);
     expect(result.stdout).toContain(
       "tla-ts can't check any export of model.ts in every state, for the reasons above",
+    );
+  });
+
+  it("claims no growth for a method that the class inherits", () => {
+    const result = runCheck(
+      `class Base { ${COUNT} add(): void { this.count += 1; } }\nexport class Counter extends Base {}`,
+    );
+    expect(result.status).toBe(75);
+    expect(result.stdout).toContain(
+      "tla-ts stopped a check with Counter at 1,001 states, and there may be more. It called Counter.add on every new instance but not in every later state, so it may have missed a fault",
     );
   });
 
