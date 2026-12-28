@@ -243,10 +243,21 @@ export const law = TLA.forall((value: 0 | 1 | 2) => {
   });
 
   it("no call meets is left alone where the caller takes the law out of the config", async () => {
-    const checked = await compileAndCheckEdited(getLaw("value > 2", "total === 99"), "law.ts", [
-      { part: "config", text: "INVARIANT law\n", replacement: "" },
-    ]);
-    expect(checked).toMatchObject({ status: "success" });
+    const removed = [{ part: "config" as const, text: "INVARIANT law\n", replacement: "" }];
+    const source = getLaw("value > 2", "total === 99");
+    expect(await compileAndCheckEdited(source, "law.ts", removed)).toMatchObject({
+      status: "success",
+    });
+    const contract = `export const half = (value: 2 | 4) => value / 2;
+TLA.contract(half, ({ args, exit }) => {
+  TLA.assume(args[0] > 4);
+  return exit.ok;
+});
+`;
+    expect(await compileAndCheckEdited(source + contract, "law.ts", removed)).toMatchObject({
+      status: "error",
+      failure: UNMET.replace("law", "halfContract"),
+    });
   });
 
   it("some call meets is still reported as violated", async () => {

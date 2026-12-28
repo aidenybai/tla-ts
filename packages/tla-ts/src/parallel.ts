@@ -117,9 +117,9 @@ const listChecks = (config: ModelConfig) => [
   config.periodic,
 ];
 
-const hasCheckBeyond = (config: ModelConfig, other: ModelConfig) => {
+const listChecksBeyond = (config: ModelConfig, other: ModelConfig) => {
   const checks = listChecks(other);
-  return listChecks(config).some((name) => !checks.includes(name));
+  return listChecks(config).filter((name) => !checks.includes(name));
 };
 
 export const checkWithClock = async (
@@ -318,19 +318,21 @@ export const checkWithClock = async (
   const config = getModelConfig(options);
   const compiledConfig = getModelConfig({ config: accepted.config, version: options.version });
   const isCheckAdded =
-    (options.runtimeInvariants ?? []).length > 0 || hasCheckBeyond(config, compiledConfig);
+    (options.runtimeInvariants ?? []).length > 0 ||
+    listChecksBeyond(config, compiledConfig).length > 0;
   const counts = program.exportCounts;
   const uncalled =
     counts === undefined || isCheckAdded
       ? undefined
       : getExportLines({ ...counts, called: counts.called - skippedLines.length }, program.name)
           .uncalled;
+  const removedChecks = listChecksBeyond(compiledConfig, config);
   const lines =
     uncalled !== undefined
       ? [...program.notes, ...skippedLines, uncalled]
-      : hasCheckBeyond(compiledConfig, config)
-        ? []
-        : getUnmetLaws(program.assuming, metLaws);
+      : getUnmetLaws(program.assuming, metLaws)
+          .filter((law) => !removedChecks.includes(law.name))
+          .map((law) => law.text);
   if (lines.length === 0) return result;
   return {
     ...result,

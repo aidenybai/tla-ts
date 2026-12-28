@@ -454,7 +454,7 @@ const checkSpec = async (
         };
   const metLaws = new Set<string>();
   const getUnmetLines = () =>
-    getUnmetLaws(compiled?.assuming ?? [], metLaws).map((line) => `Error: ${line}`);
+    getUnmetLaws(compiled?.assuming ?? [], metLaws).map((law) => `Error: ${law.text}`);
   let skippedExports = 0;
   const getExportLinesOfRun = () =>
     counted?.frame.getExportLines(
