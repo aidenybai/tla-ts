@@ -190,6 +190,9 @@ const isTest = (operation: number) =>
 const isFieldTest = (operation: number) =>
   operation === Operation.JumpFieldEqual || operation === Operation.JumpFieldNotEqual;
 
+const isTableTest = (operation: number) =>
+  operation === Operation.JumpNoTableBits || operation === Operation.JumpAnyTableBits;
+
 interface RuleTest {
   /** The jump that is taken if the test holds, and its registers and numbers. */
   code: number[];
@@ -238,7 +241,7 @@ class PathCompiler {
     const fields = new Map<string, number[]>();
     for (let offset = 0; offset < this.code.length; offset += OP_STRIDE) {
       const operation = this.code[offset];
-      if (!isTest(operation)) continue;
+      if (!isTest(operation) || isTableTest(operation)) continue;
       const isOpposite = operation % 2 === 0;
       const held = isOpposite ? operation - 1 : operation;
       const code = [held, ...this.code.slice(offset + 1, offset + 5)];
