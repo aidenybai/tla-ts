@@ -3847,6 +3847,30 @@ export const make = (): Box<number> => ({ value: 99, read: () => 99 });
         '{ item: () => "x" }',
         'value.item() === "x"',
       ],
+      [
+        "a field with a Set and one with null",
+        "{ item: Set<1> } | { item: null }",
+        "{ item: null }",
+        "value.item === null",
+      ],
+      [
+        "arrays of a Set and of null",
+        "Set<1>[] | null[]",
+        "[null]",
+        "value.length === 1 && value[0] === null",
+      ],
+      [
+        "Maps of a Set and of null",
+        "Map<1, Set<1>> | Map<1, null>",
+        "new Map([[1, null]])",
+        "value.get(1) === null",
+      ],
+      [
+        "Sets of a Set and of null",
+        "Set<Set<1>> | Set<null>",
+        "new Set([null])",
+        "[...value][0] === null",
+      ],
     ])("calls a function on %s", (_value, type, thrown, test) => {
       const checks = runModel(
         `export const read = (value: ${type}): number => {

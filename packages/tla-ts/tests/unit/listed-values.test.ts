@@ -56,6 +56,14 @@ it("finds literals that TLC can't compare in one member", () => {
   expect(areComparable([getPrimitives(['"a"', '"b"', "Null"])])).toBe(true);
 });
 
+it("finds null beside a set only inside two members, where TLC looks for it in SUBSET", () => {
+  const nulls = getPrimitives(["Null"]);
+  const sets: ListedValues = { kind: "set", element: getPrimitives(["1"]) };
+  expect(areComparable([nulls, sets])).toBe(true);
+  expect(areComparable([getTable(['"a"'], getUnionValues([nulls, sets]))])).toBe(true);
+  expect(areComparable([getTable(['"a"'], nulls), getTable(['"a"'], sets)])).toBe(false);
+});
+
 describe("refuses the sets of a Set whose own elements mix a number, a boolean, sets and tuples", () => {
   it("as values that TLC can't compare", () => {
     const first = getPrimitives(['"b"', "Undefined"]);

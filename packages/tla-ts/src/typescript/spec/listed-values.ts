@@ -110,6 +110,18 @@ const getKeys = (values: MapValues | FunctionValues): ListedValues =>
 const getMembers = (values: ListedValues): readonly ListedValues[] =>
   values.kind === "union" ? values.members.flatMap(getMembers) : [values];
 
+// TLC stops when it tests whether a model value is an element of SUBSET S
+const areInnerComparable = (values: readonly ListedValues[]) => {
+  const members = values.flatMap(getMembers);
+  const holdsSet = members.some((member) => member.kind === "set");
+  const holdsModelValue = members.some(
+    (member) =>
+      member.kind === "primitive" &&
+      member.texts.some((text) => getPrimitiveKind(text) === PRIMITIVE_KINDS.model),
+  );
+  return !(holdsSet && holdsModelValue) && areComparable(values);
+};
+
 export const areComparable = (values: readonly ListedValues[]): boolean => {
   const members = new Set(values.flatMap(getMembers));
   let kinds = 0;
@@ -126,9 +138,9 @@ export const areComparable = (values: readonly ListedValues[]): boolean => {
   if ((kinds & (kinds - 1)) !== 0) return false;
   if (kinds !== 0 && elements.length + functionCount > 0) return false;
   if (elements.length + functionCount < 2) return true;
-  if (elements.length > 0) return functionCount === 0 && areComparable(elements);
-  if (!areComparable([...maps, ...functions].map(getKeys))) return false;
-  if (maps.length > 0 && !areComparable(maps.map((map) => map.value))) return false;
+  if (elements.length > 0) return functionCount === 0 && areInnerComparable(elements);
+  if (!areInnerComparable([...maps, ...functions].map(getKeys))) return false;
+  if (maps.length > 0 && !areInnerComparable(maps.map((map) => map.value))) return false;
   const shared = new Map<string, ListedValues[]>();
   for (const member of functions) {
     for (const [key, entry] of member.entries) {
@@ -140,7 +152,7 @@ export const areComparable = (values: readonly ListedValues[]): boolean => {
   for (const map of maps) {
     for (const key of getPrimitiveTexts(map.key)) shared.get(key)?.push(map.value);
   }
-  return [...shared.values()].every(areComparable);
+  return [...shared.values()].every(areInnerComparable);
 };
 
 const getMapOverlap = (
