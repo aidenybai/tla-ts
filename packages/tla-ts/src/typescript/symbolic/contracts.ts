@@ -114,6 +114,9 @@ export const createContracts = (options: ContractsOptions) => {
   let loopFrames: LoopFrame[] = [];
   let callCount = 0;
   let isAssuming = false;
+  let quantifierCount = 0;
+  let lawQuantifierCount = 0;
+  let isMet = false;
   let isBroken = false;
   let start = 0;
 
@@ -636,11 +639,32 @@ export const createContracts = (options: ContractsOptions) => {
 
   const assume = (holds: JsValue, text: JsValue) => {
     if (!isTrue(heap.equals(holds, true))) {
-      if (isAssuming) throw new Unmet();
+      if (isAssuming || quantifierCount > 0) throw new Unmet();
       throw new Vacuous(true);
     }
-    if (!isAssuming) options.addAssumption(heap.toText(text));
+    if (!isAssuming && quantifierCount <= lawQuantifierCount) {
+      options.addAssumption(heap.toText(text));
+    }
     return true;
+  };
+
+  const runQuantified = (run: JsValue, unmet: JsValue) => {
+    quantifierCount += 1;
+    try {
+      return heap.call(run, undefined, []);
+    } catch (error) {
+      if (!(error instanceof Unmet)) throw error;
+      return unmet;
+    } finally {
+      quantifierCount -= 1;
+    }
+  };
+
+  const runLaw = (run: JsValue) => {
+    lawQuantifierCount = 1;
+    const holds = heap.call(run, undefined, []);
+    if (!isMet) throw new Vacuous(true);
+    return holds;
   };
 
   const enter = (args: readonly JsValue[]) => {
@@ -921,6 +945,12 @@ export const createContracts = (options: ContractsOptions) => {
       return args.every(isPlainObject) ? args[0] === args[1] : heap.equals(args[0], args[1]);
     }
     if (name === "assume") return assume(args[0], args[1]);
+    if (name === "try") return runQuantified(args[0], args[1]);
+    if (name === "law") return runLaw(args[0]);
+    if (name === "met") {
+      isMet = true;
+      return undefined;
+    }
     if (name === "forall") return heap.call(args[0], undefined, openParameters(args[0]));
     if (name === "enter") return enter(args);
     if (name === "leave") {
@@ -943,6 +973,9 @@ export const createContracts = (options: ContractsOptions) => {
       loopFrames = [];
       callCount = 0;
       isAssuming = false;
+      quantifierCount = 0;
+      lawQuantifierCount = 0;
+      isMet = false;
       isBroken = false;
       start = heap.getCount();
       values.reset();

@@ -350,6 +350,86 @@ TLA.contract(half, ({ args, exit }) => {
   });
 
   it.each([
+    [
+      "TLA.exists",
+      `export const law = TLA.forall(
+  (left: 0 | 1) =>
+    left === 1 ||
+    TLA.exists((right: 0 | 1) => {
+      TLA.assume(right > left);
+      return false;
+    }),
+);
+`,
+    ],
+    [
+      "TLA.forall",
+      `export const law = TLA.forall(
+  (left: 0 | 1 | 2) =>
+    TLA.forall((right: 0 | 1 | 2) => {
+      TLA.assume(right > left);
+      return true;
+    }) && left !== 2,
+);
+`,
+    ],
+    [
+      "TLA.forall over listed values",
+      `export const law = TLA.forall(
+  (left: 0 | 1 | 2) =>
+    TLA.forall(TLA.values(0, 1, 2), (right) => {
+      TLA.assume(right > left);
+      return true;
+    }) && left !== 2,
+);
+`,
+    ],
+  ])("skips only the values that an inner %s assumes away", async (_title, code) => {
+    const results = await runBoth({ "main.ts": code });
+    expect(results.checked.output).toContain("Error: Invariant law is violated");
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.output).toMatch(/\[ERROR\]: 1\/1 obligation failed\./);
+    expect(results.proved.output).not.toContain("assumed: law: right > left");
+    expect(results.proved.status).toBe(3);
+  });
+
+  it("checks and proves a law whose inner TLA.exists assumes away some values", async () => {
+    const results = await runBoth({
+      "main.ts": `export const law = TLA.forall(
+  (left: 0 | 1 | 2) =>
+    left === 2 ||
+    TLA.exists((right: 0 | 1 | 2) => {
+      TLA.assume(right > left);
+      return right === left + 1;
+    }),
+);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
+  it.each([
+    ["holds", "exit.value >= 2", 0, 0],
+    ["fails", "exit.value >= 4", 12, 3],
+  ])(
+    "reads a function that TLA.assume takes in a contract that %s",
+    async (_label, claim, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `export const double = (value: 0 | 1 | 2) => value * 2;
+TLA.contract(double, ({ args, exit }) => {
+  TLA.assume(() => args[0] > 0);
+  return exit.ok && ${claim};
+});
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.output).toContain("assumed: doubleContract: args[0] > 0\n");
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
+  it.each([
     ["-workers", "4"],
     ["-dfid", "3"],
     ["-simulate", "num=2", "-depth", "5"],
