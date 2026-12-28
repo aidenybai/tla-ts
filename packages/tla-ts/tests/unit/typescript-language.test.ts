@@ -1244,6 +1244,82 @@ TLA.eventually(() => opened === 2);
   });
 });
 
+describe("a directory whose calls take text that TLA+ strings can't hold", () => {
+  const checkService = (source: string) =>
+    run(writeFiles({ "main.ts": source }), ["-workers", "1", "."]);
+  const getStates = (output: string) => /[0-9]+ distinct states found/.exec(output)?.[0];
+
+  it.each([
+    [
+      "an argument and a result",
+      `let name = "";
+export const set = (next: "é" | "😀") => {
+  name = next;
+  return next;
+};
+`,
+    ],
+    [
+      "an object",
+      `let seen: 0 | 1 = 0;
+export const put = (box: { tag: "é" | "😀"; list: ["é"] }) => {
+  seen = 1;
+  return box.tag;
+};
+`,
+    ],
+    [
+      "an async call",
+      `let last = "";
+export const set = async (next: "é" | "😀") => {
+  last = next;
+  await null;
+  return last;
+};
+`,
+    ],
+    [
+      "an error",
+      `let count: 0 | 1 = 0;
+export const go = (name: "é" | "😀") => {
+  count = 1;
+  throw Object.assign(new Error(name), { detail: name });
+};
+`,
+    ],
+  ])("finds the states that plain text gives for %s", async (_title, source) => {
+    const [odd, plain] = await Promise.all([
+      checkService(source),
+      checkService(source.replaceAll("é", "d").replaceAll("😀", "e")),
+    ]);
+    expect(odd.status).toBe(0);
+    expect(plain.status).toBe(0);
+    expect(getStates(odd.output)).toBeDefined();
+    expect(getStates(odd.output)).toBe(getStates(plain.output));
+  });
+
+  it.each([
+    [
+      "é",
+      String.raw`main.go('\\u00E9') throws Error [detail |-> '\\u00E9'] with the message '\\u00E9'`,
+    ],
+    [
+      String.raw`'\\u00E9'`,
+      String.raw`main.go(\"'\\\\u00E9'\") throws Error [detail |-> \"'\\\\u00E9'\"]: '\\u00E9'`,
+    ],
+  ])("shows %s apart from the text of its escape", async (name, label) => {
+    const result = await checkService(`let count: 0 | 1 = 0;
+export const go = (name: "${name}") => {
+  count = 1;
+  throw Object.assign(new Error(name), { detail: name });
+};
+TLA.invariant(() => count === 0);
+`);
+    expect(result.status).toBe(12);
+    expect(result.output).toContain(`"${label}"`);
+  });
+});
+
 describe("the TLA module that a program runs with", () => {
   it("returns each function as it is and checks nothing", async () => {
     const double = (value: number) => value * 2;
