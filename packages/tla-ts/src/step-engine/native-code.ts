@@ -11103,6 +11103,13 @@ const hydrateMemFragment = (
   };
 };
 
+const isFragmentHeld = (natives: NativePorts, fragment: Fragment) => {
+  for (const holder of natives.fragments.values()) {
+    if (holder?.refs.includes(fragment)) return true;
+  }
+  return false;
+};
+
 export const getFragment = (natives: NativePorts, key: string, isLoop = false): Fragment | null => {
   const found = natives.fragments.get(key);
   if (found !== undefined) return found;
@@ -11192,7 +11199,9 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
     arity: 0,
     isCrossing: false,
     refs: [],
-    run: () => ABRUPT,
+    run: () => {
+      throw new TlaStepEngineFallback(`${key}, which has no finished native code`);
+    },
   };
   fragmentKeyByObj.set(placeholder, key);
   natives.fragments.set(key, placeholder);
@@ -11538,6 +11547,9 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
         }
       }
     }
+  }
+  if (compiled !== null && compiled.rep !== rep && isFragmentHeld(natives, placeholder)) {
+    compiled = null;
   }
   if (compiled === null) {
     natives.fragments.set(key, null);
