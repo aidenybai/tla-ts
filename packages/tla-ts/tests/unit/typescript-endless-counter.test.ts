@@ -962,16 +962,29 @@ ${toggles.join("")}export const add = () => {
   if (getOn() === 0) store.count++;
 };
 `;
+  const start = `let phase = 0;
+export const add = () => {
+  if (phase < 20) phase++;
+  else store.count++;
+};
+`;
   it.each([
     ["a setting that an earlier call changes", STORE + turn + ADD],
     ["a setting that a later call changes", STORE + ADD + turn],
     ["a mark that changes before the counter in each state", STORE + mark],
     ["seven switches that change before the counter in each state", STORE + star],
+    ["a phase that changes 20 times before the counter", STORE + start],
   ])("beside %s", async (_title, source) => {
     expect(await checkEarly(source)).toMatchObject({
       status: "success",
       counter: { name: "store.count", isCountingUp: true },
     });
+  });
+
+  it("at the same state, so the order of the calls changes no count", async () => {
+    const turnFirst = await checkEarly(STORE + turn + ADD);
+    const addFirst = await checkEarly(STORE + ADD + turn);
+    expect(getCounts(turnFirst)).toEqual(getCounts(addFirst));
   });
 
   it("and finds a fault that doesn't read the counter", async () => {

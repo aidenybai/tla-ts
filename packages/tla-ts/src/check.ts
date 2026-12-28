@@ -3198,23 +3198,20 @@ const searchStates = (
         forEachSuccessor(next, start, environment, visit, spec.scope);
       }),
     ).result;
-  const findFirstCounter = (parent: Value[], first: number, failed: readonly Counter[]) => {
+  const findUntriedCounter = (parent: Value[], state: Value[], failed: readonly Counter[]) => {
     const hasFailed = (counter: Counter) =>
       failed.some((failedCounter) => isSameNumber(failedCounter, counter));
-    for (let index = first; index < states.length; index++) {
-      const counter = findCounter(parent, states[index]);
-      if (counter !== undefined && !hasFailed(counter)) {
-        return { counter, before: parent, after: states[index] };
-      }
-      if (counter !== undefined || clockCover === undefined) continue;
-      const before = hideClockBounds(parent);
-      const after = hideClockBounds(states[index]);
-      const timed = findCounter(before, after);
-      if (timed !== undefined && !hasFailed(timed) && canGoOn(timed, states[index])) {
-        return { counter: timed, before, after };
-      }
+    const counter = findCounter(parent, state);
+    if (counter !== undefined) {
+      return hasFailed(counter) ? undefined : { counter, before: parent, after: state };
     }
-    return undefined;
+    if (clockCover === undefined) return undefined;
+    const before = hideClockBounds(parent);
+    const after = hideClockBounds(state);
+    const timed = findCounter(before, after);
+    return timed !== undefined && !hasFailed(timed) && canGoOn(timed, state)
+      ? { counter: timed, before, after }
+      : undefined;
   };
   const getHeap = (state: Value[]) =>
     environment.runtimeModules.has("ESNative")
@@ -3449,8 +3446,9 @@ const searchStates = (
       if (newStateCount > 0 && (isEarly || (isCounted && counterTries.left > 0))) {
         const tries = isEarly ? clockCounterTries : counterTries;
         tries.left--;
-        const found = findFirstCounter(states[index], states.length - newStateCount, tries.failed);
-        if (found !== undefined) {
+        for (let position = states.length - newStateCount; position < states.length; position++) {
+          const found = findUntriedCounter(states[index], states[position], tries.failed);
+          if (found === undefined) continue;
           const counter = found.counter;
           const proof = proveEndlessCounter(counter, index + 1);
           if (proof.kind === "proved" && proof.fault !== undefined) {
@@ -3465,7 +3463,10 @@ const searchStates = (
             return createResult("success");
           }
           tries.failed.push(counter);
-          if (tries.failed.length === MOST_TRIED_COUNTERS) tries.left = 0;
+          if (tries.failed.length === MOST_TRIED_COUNTERS) {
+            tries.left = 0;
+            break;
+          }
         }
       }
       newStateCount = 0;
