@@ -1603,8 +1603,12 @@ const planModel = (
         `import { ${/^[A-Za-z_$][\w$]*$/.test(entry[1].name) ? entry[1].name : JSON.stringify(entry[1].name)} as ${entry[0]} } from ${JSON.stringify(entry[1].specifier)};`,
     ),
     ...[...today.methods].flatMap((entry) =>
-      builtInstances.some((instance) => instance.instance === entry[1].instance)
-        ? [getMethodCode(entry[0], entry[1].instance, entry[1].name)]
+      (
+        entry[1].instance === undefined
+          ? options.limitedInstances?.has(entry[1].group) !== true
+          : builtInstances.some((instance) => instance.name === entry[1].group)
+      )
+        ? [getMethodCode(entry[0], entry[1])]
         : [],
     ),
   ];
@@ -4014,7 +4018,11 @@ const planModel = (
   }
   const classLimit = getFreeName("ClassLimit");
   const grown = [...today.classGrowths].filter((entry) => entry[1] !== undefined);
-  const growths = new Map(grown.length > 0 ? grown : today.classGrowths);
+  const built = new Set(instances.map((innerInstance) => innerInstance.name));
+  const statics = [...today.classGrowths].filter((entry) => !built.has(entry[0]));
+  const growths = new Map(
+    grown.length > 0 ? grown : statics.length > 0 ? statics : today.classGrowths,
+  );
   const limit = MOST_CLASS_STATES.toLocaleString("en-US");
   const limitedClasses: LimitedClasses | undefined = !isClassLimited
     ? undefined
