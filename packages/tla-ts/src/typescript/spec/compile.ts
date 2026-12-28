@@ -21,6 +21,7 @@ import {
   WITH_STATEMENT_CANDIDATE,
 } from "../early-errors";
 import { isDeadCode, isProcessDeclared } from "../common-js";
+import { ASSERT_BUILTINS, ASSERT_CONFIG, ASSERT_DEFINITIONS } from "./assert-hooks";
 import { getManifestPath, pathToFileURL } from "../../paths";
 import { findTimerValue } from "../context";
 import { getCompiledText, getRunProgram, getRunSourceFile, parseFile } from "../program";
@@ -5020,7 +5021,7 @@ const ERRORS_DECLARATIONS = [
   "formatList",
 ];
 
-const getDeclaration = (source: string, name: string) =>
+export const getDeclaration = (source: string, name: string) =>
   new RegExp(
     `^(?:const|let|function|class) ${name}\\b(?:.*;$| = hideStackFrames\\(\\n[\\s\\S]*?\\n(?:  \\})?\\);$|[\\s\\S]*?\\n[\\])}].*(?<!\\{)$)`,
     "m",
@@ -5155,6 +5156,7 @@ return exports;
 const STREAM_MODULE = "node:stream:commonjs";
 const ZLIB_MODULE = "node:zlib:commonjs";
 const TIMERS_MODULE = "node:timers:commonjs";
+const ASSERT_MODULE = "node:assert:commonjs";
 const TIMERS_PROMISES_MODULE = "node:timers/promises:commonjs";
 
 const STREAM_SOURCES = [
@@ -5463,6 +5465,23 @@ const getMemberFacade = (parent: string, member: string) => (system: ProgramSyst
       }
     : undefined;
 
+const getAssertFacade = (system: ProgramSystem) => {
+  const text = system.readLibraries?.get("assert") ?? "";
+  return text === ""
+    ? getHostFacade("assert", "unmodeled")(system)
+    : {
+        kind: "commonjs" as const,
+        names: Object.keys(Object(process.getBuiltinModule("node:assert"))),
+        isComplete: true,
+        text,
+      };
+};
+
+const getStrictAssertFacade = (system: ProgramSystem) =>
+  (system.readLibraries?.get("assert") ?? "") === ""
+    ? getHostFacade("assert/strict", "unmodeled")(system)
+    : getMemberFacade("assert", "strict")(system);
+
 const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:buffer", getBufferFacade],
@@ -5501,7 +5520,9 @@ const LIBRARIES = new Map([
     "tls",
     "vm",
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
-  ...["url", "assert", "assert/strict", "querystring", "stream/consumers", "stream/web"].map(
+  ["node:assert", getAssertFacade],
+  ["node:assert/strict", getStrictAssertFacade],
+  ...["url", "querystring", "stream/consumers", "stream/web"].map(
     (id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const,
   ),
   ["node:path/posix", getMemberFacade("path", "posix")],
@@ -7692,6 +7713,9 @@ export const compileToJsTla = (
     system.readLibraries.has("stream") && files.some((file) => file.path === STREAM_MODULE);
   const isZlibLoaded = files.some((file) => file.path === ZLIB_MODULE);
   const isCompressing = isZlibLoaded && isStreaming;
+  const isAsserting =
+    (system.readLibraries.get("assert") ?? "") !== "" &&
+    files.some((file) => file.path === ASSERT_MODULE);
   const hasUnreadExport = files.some((file) => file.path.endsWith(UNREAD_SUFFIX));
   const isLoadingTimers = files.some((file) => file.path === TIMERS_MODULE);
   const nodeGlobalNames = [
@@ -8114,6 +8138,7 @@ export const compileToJsTla = (
       ? [...ZLIB_DEFINITIONS, ...getOrderDefinitions(getTrackedEnv("UV_THREADPOOL_SIZE"))]
       : []),
     ...(hasUnreadExport ? [UNREAD_DEFINITION] : []),
+    ...(isAsserting ? ASSERT_DEFINITIONS : []),
     ...(nodeGlobalNames.length > 0 ? getNodeGlobalsDefinitions(nodeGlobalNames) : []),
     ...(isReadingBlobStream ? [BLOB_DEFINITION] : []),
     ...(hasTimerCustom
@@ -8140,6 +8165,7 @@ export const compileToJsTla = (
           ...(hasTimerCustom ? [TIMER_CUSTOM_BUILTINS] : []),
           ...(files.some((file) => file.path === URL_MODULE) ? [URL_BUILTINS] : []),
           ...(isTicking ? [TICK_BUILTINS] : []),
+          ...(isAsserting ? [ASSERT_BUILTINS] : []),
         ],
         isClockCompared ? CLOCK_BUILTINS : new Map(),
       ),
@@ -8926,6 +8952,7 @@ export const compileToJsTla = (
     ...(isMeetingUntakenTime ? [NANOSECOND_CONFIG] : []),
     ...(isCompressing ? [ZLIB_CONFIG] : []),
     ...(hasUnreadExport ? [UNREAD_CONFIG] : []),
+    ...(isAsserting ? [ASSERT_CONFIG] : []),
     ...(steps.includes(`\n${ORDER_VIEW} == `) ? [`VIEW ${ORDER_VIEW}`] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
     ...(program.evals === undefined

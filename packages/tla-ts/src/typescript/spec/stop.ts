@@ -51,6 +51,11 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
       /^tla-ts can't run (?:the host's util, which JS\.tla leaves out|Node's util\.\w+, which it doesn't model yet)$/,
   },
   {
+    library: "assert",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run Node's assert(?:\/strict)?(?:\.\w+)?, which it doesn't model yet$/,
+  },
+  {
     library: "stream",
     firstMinor: 0,
     pattern:
@@ -182,15 +187,17 @@ export const getGoalKey = async (goal: StopGoal) =>
       "text",
       goal === "crypto"
         ? (await import("./crypto")).getCryptoText()
-        : goal === "zlib"
-          ? (await import("./zlib-facade")).getZlibText()
-          : goal === "url" || goal === "urlParse"
-            ? (await import("./url")).getUrlText(goal)
-            : goal === "brotliDecoder"
-              ? (await import("./brotli")).getBrotliDecoderText()
-              : goal === "brotliEncoder"
-                ? (await import("./brotli")).getBrotliEncoderText()
-                : "",
+        : goal === "assert"
+          ? (await import("./assert")).getAssertModuleText()
+          : goal === "zlib"
+            ? (await import("./zlib-facade")).getZlibText()
+            : goal === "url" || goal === "urlParse"
+              ? (await import("./url")).getUrlText(goal)
+              : goal === "brotliDecoder"
+                ? (await import("./brotli")).getBrotliDecoderText()
+                : goal === "brotliEncoder"
+                  ? (await import("./brotli")).getBrotliEncoderText()
+                  : "",
     ],
   ]);
 
