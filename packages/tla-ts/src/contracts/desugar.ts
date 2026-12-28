@@ -394,6 +394,34 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       .getModifiers(statement)
       ?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) === true;
 
+  const listRethrows = (clause: ts.CatchClause): Edit[] => {
+    const binding = clause.variableDeclaration;
+    const open = clause.block.getStart(file);
+    const caught =
+      binding !== undefined && ts.isIdentifier(binding.name) ? binding.name.text : "$tlaCaught";
+    const pattern =
+      binding === undefined || ts.isIdentifier(binding.name)
+        ? ""
+        : ` const ${binding.getText(file)} = ${caught};`;
+    return [
+      ...(binding === undefined ? [{ start: open, end: open, text: `(${caught}) ` }] : []),
+      ...(pattern === ""
+        ? []
+        : [
+            {
+              start: getPresent(binding).getStart(file),
+              end: getPresent(binding).end,
+              text: caught,
+            },
+          ]),
+      {
+        start: open + 1,
+        end: open + 1,
+        text: ` if (${caught} === Symbol.for("tla-ts:unmet")) throw ${caught};${pattern}`,
+      },
+    ];
+  };
+
   const lower = (node: ts.Node): string => {
     const inner: Edit[] = [];
     const visit = (child: ts.Node): void => {
@@ -408,6 +436,9 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
         return;
       }
       if (operator === undefined || !ts.isCallExpression(child)) {
+        if (mode === "check" && ts.isCatchClause(child) && isAssuming(file)) {
+          inner.push(...listRethrows(child));
+        }
         if (
           ts.isPropertyAccessExpression(child) &&
           ts.isIdentifier(child.expression) &&
@@ -769,6 +800,18 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     );
   };
 
+  const fairActions = new Map(
+    file.statements.flatMap((node) => {
+      const call = ts.isExpressionStatement(node) ? skipParentheses(node.expression) : undefined;
+      const operator = call === undefined ? undefined : getOperator(call, languageName);
+      return call !== undefined &&
+        ts.isCallExpression(call) &&
+        (operator === "fair" || operator === "strongFair")
+        ? call.arguments.map((action) => [skipParentheses(action).getText(file), operator] as const)
+        : [];
+    }),
+  );
+
   const lowerContract = (statement: Statement) => {
     const call = statement.call;
     const subject = call.arguments[0];
@@ -816,7 +859,8 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     }
     const type = isEntity ? target.getText(file) : subjectName;
     const receiver = method === undefined ? "" : `self: ${method.owner}, `;
-    const declared = `${isExportedStatement(statement.node) && isNamed ? "export " : ""}const ${subjectName} = ${isEntity && method !== undefined ? target.getText(file) : lower(subject)};`;
+    const fairness = isNamed ? fairActions.get(statement.name) : undefined;
+    const declared = `${fairness === undefined ? "" : `\n${getTag(fairness)} `}${isExportedStatement(statement.node) && isNamed ? "export " : ""}const ${subjectName} = ${isEntity && method !== undefined ? target.getText(file) : lower(subject)};`;
     replace(
       statement.node.getStart(file),
       statement.node.end,
@@ -880,7 +924,9 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
           action,
         );
       }
-      addTag(node, statement.operator);
+      const isContract =
+        ts.isVariableStatement(node) && getStatement(node)?.operator === "contract";
+      if (!isContract) addTag(node, statement.operator);
     }
     replace(statement.node.getStart(file), statement.node.end, "");
   };
