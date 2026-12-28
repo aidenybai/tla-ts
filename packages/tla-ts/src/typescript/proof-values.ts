@@ -28,6 +28,8 @@ export interface Value {
   negated?: Value;
   /** The integer that this one is without its sign. */
   opposite?: Value;
+  /** The integer whose size without a sign this is. */
+  absolute?: Value;
   /** The 32-bit integer whose bits this one has inverted. */
   inverted?: Value;
   /** The two integers that this one is the difference of. */

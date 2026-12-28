@@ -1173,7 +1173,10 @@ export const createGlobals = (
       const value = toNumber(args[0]);
       if (isUnknown(value)) return heap.createUnknown("number");
       return value instanceof Symbolic
-        ? new Symbolic("number", getApplication("Abs", [value.value]))
+        ? new Symbolic("number", {
+            ...getApplication("Abs", [value.value]),
+            absolute: value.value,
+          })
         : Math.abs(Number(value));
     }),
   });

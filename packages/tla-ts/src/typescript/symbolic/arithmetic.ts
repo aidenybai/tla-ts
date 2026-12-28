@@ -77,9 +77,87 @@ export const getKey = (value: JsValue) =>
 
 const isConstant = (value: Value, constant: bigint) => value.constant === constant;
 
+interface Line {
+  base: Value;
+  isNegated: boolean;
+  offset: bigint;
+}
+
+const getLine = (value: Value): Line => {
+  if (value.shift) {
+    return { base: value.shift.integer, isNegated: false, offset: value.shift.offset };
+  }
+  if (typeof value.difference?.left.constant === "bigint") {
+    return {
+      base: value.difference.right,
+      isNegated: true,
+      offset: value.difference.left.constant,
+    };
+  }
+  const factor = value.product && getNegated(value.product.factor);
+  return value.product && factor
+    ? {
+        base: simplify("*", factor, getNumber(value.product.multiplier)),
+        isNegated: true,
+        offset: 0n,
+      }
+    : { base: value, isNegated: false, offset: 0n };
+};
+
+const isOpposite = (line: Line) => line.isNegated && line.offset === 0n;
+
 /** The integer that a value is 0 minus. */
-export const getNegated = (value: Value) =>
-  value.difference && isConstant(value.difference.left, 0n) ? value.difference.right : undefined;
+export const getNegated = (value: Value): Value | undefined => {
+  const line = getLine(value);
+  return isOpposite(line) ? line.base : undefined;
+};
+
+const addOffset = (base: Value, offset: bigint) =>
+  offset < 0n ? simplify("-", base, getNumber(-offset)) : simplify("+", base, getNumber(offset));
+
+/** A constant minus an integer. */
+export const subtractFrom = (offset: bigint, base: Value): Value => {
+  const line = getLine(base);
+  if (line.isNegated) return addOffset(line.base, offset - line.offset);
+  if (base.shift) return subtractFrom(offset - base.shift.offset, base.shift.integer);
+  if (base.difference) {
+    return addOffset(simplify("-", base.difference.right, base.difference.left), offset);
+  }
+  if (offset === 0n && base.product) {
+    return simplify("*", subtractFrom(0n, base.product.factor), getNumber(base.product.multiplier));
+  }
+  const left = getNumber(offset);
+  return { ...getBinary(MINUS, left, base), difference: { left, right: base } };
+};
+
+const addBases = (left: Value, right: Value) =>
+  left.text < right.text ? simplify("+", left, right) : simplify("+", right, left);
+
+const simplifySum = (operator: "+" | "-", left: Value, right: Value): Value | undefined => {
+  const second = getLine(right);
+  const isAdded = operator === "+";
+  if (typeof left.constant === "bigint" && !isAdded) {
+    return second.isNegated
+      ? addOffset(second.base, left.constant - second.offset)
+      : subtractFrom(left.constant - second.offset, second.base);
+  }
+  const first = getLine(left);
+  if (typeof right.constant === "bigint") {
+    return first.isNegated
+      ? subtractFrom(first.offset + (isAdded ? right.constant : -right.constant), first.base)
+      : undefined;
+  }
+  if (!isOpposite(first) && !isOpposite(second)) return undefined;
+  const offset = first.offset + (isAdded ? second.offset : -second.offset);
+  if (second.isNegated === isAdded) {
+    return first.isNegated
+      ? subtractFrom(offset, addBases(first.base, second.base))
+      : addOffset(simplify("-", first.base, second.base), offset);
+  }
+  return first.isNegated
+    ? addOffset(simplify("-", second.base, first.base), offset)
+    : addOffset(addBases(first.base, second.base), offset);
+};
 
 const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value => {
   if (operator === "*") {
@@ -89,13 +167,14 @@ const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value =
   } else {
     if (isConstant(right, 0n)) return left;
     if (operator === "+" && isConstant(left, 0n)) return right;
-    if (operator === "-" && isConstant(left, 0n)) {
-      const opposite = right.opposite ?? getNegated(right);
-      if (opposite) return opposite;
-      if (right.difference) return simplify("-", right.difference.right, right.difference.left);
+    if (typeof right.constant === "bigint" && right.constant < 0n) {
+      return simplify(operator === "+" ? "-" : "+", left, getNumber(-right.constant));
     }
+    if (operator === "-" && left.text === right.text) return ZERO;
   }
-  if (operator === "*" && isConstant(right, -1n)) return simplify("-", ZERO, left);
+  if (operator === "*" && typeof right.constant === "bigint" && right.constant < 0n) {
+    return simplify("*", subtractFrom(0n, left), getNumber(-right.constant));
+  }
   if (operator !== "-" && typeof left.constant === "bigint" && right.constant === undefined) {
     return simplify(operator, right, left);
   }
@@ -110,6 +189,8 @@ const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value =
   if (whole) return whole;
   const rest = operator === "-" ? getRest(left, right) : undefined;
   if (rest?.isPositive) return rest.remainder;
+  const sum = operator === "*" ? undefined : simplifySum(operator, left, right);
+  if (sum) return sum;
   const result = getBinary(ARITHMETIC[operator], left, right);
   if (operator === "-") result.difference = { left, right };
   if (operator !== "*" && typeof right.constant === "bigint") {
@@ -166,6 +247,8 @@ const listBlocks = (dividend: Value, divisor: bigint): readonly Block[] => {
 };
 
 export const getOffset = (value: Value) => {
+  const line = getLine(value);
+  if (line.isNegated) return { base: `-(${line.base.text})`, offset: line.offset };
   const difference = /^(\d+) - (.+)$/.exec(value.text);
   if (difference !== null && value.operator === "-") {
     return { base: `-(${difference[2]})`, offset: BigInt(difference[1]) };
@@ -186,8 +269,15 @@ const getRange = (low: Value, high: Value): Range | undefined => {
     return { term: sum.base, integer: getBase(high), low: BigInt(low.text) - sum.offset + 1n };
   }
   if (!/^-?\d+$/.test(high.text)) return undefined;
-  const sum = getOffset(low);
-  return { term: sum.base, integer: getBase(low), high: BigInt(high.text) - sum.offset - 1n };
+  const most = BigInt(high.text) - 1n;
+  const integer = low.absolute ?? low;
+  const sum = getOffset(integer);
+  return {
+    term: sum.base,
+    integer: getBase(integer),
+    low: low.absolute && -most - sum.offset,
+    high: most - sum.offset,
+  };
 };
 
 const getSwapped = (isSwapped: boolean, left: Value, right: Value): [Value, Value] =>
@@ -226,11 +316,10 @@ const createEquality = (left: Value, right: Value, range?: Range): JsValue => {
 
 const createNumberEquality = (left: Value, right: bigint): JsValue => {
   if (typeof left.constant === "bigint") return left.constant === right;
+  const line = getLine(left);
+  if (line.isNegated) return createNumberEquality(line.base, line.offset - right);
   if (left.difference && right === 0n) {
-    const difference = left.difference;
-    return typeof difference.left.constant === "bigint"
-      ? createNumberEquality(difference.right, difference.left.constant)
-      : createEquality(difference.left, difference.right);
+    return createEquality(left.difference.left, left.difference.right);
   }
   if (left.quotient?.isPositive && right === 0n) {
     return compareIntegers("<", left.quotient.dividend, getNumber(left.quotient.divisor));
@@ -302,16 +391,37 @@ const compareRounded = (part: Value, whole: Value): JsValue | undefined => {
 
 const compareProducts = (left: Value, right: Value): JsValue => {
   if (left.text === right.text) return true;
-  const compared = compareRounded(left, right) ?? compareRounded(right, left);
-  if (compared !== undefined) return compared;
+  const first = getLine(left);
+  const second = getLine(right);
+  if (first.isNegated && second.isNegated) {
+    return compareProducts(
+      addOffset(second.base, first.offset),
+      addOffset(first.base, second.offset),
+    );
+  }
+  const rounded =
+    compareRounded(left, right) ??
+    compareRounded(right, left) ??
+    (first.isNegated || second.isNegated
+      ? (compareRounded(simplify("-", ZERO, left), simplify("-", ZERO, right)) ??
+        compareRounded(simplify("-", ZERO, right), simplify("-", ZERO, left)))
+      : undefined);
+  if (rounded !== undefined) return rounded;
   const common = getCommonDivisor(left.product?.multiplier ?? 1n, right.product?.multiplier ?? 1n);
-  if (common === 1n) return createEquality(left, right);
-  const [first, second] = [left, right].map((value) =>
+  if (common === 1n) {
+    return first.isNegated || second.isNegated
+      ? createNumberEquality(
+          addBases(first.base, second.base),
+          first.isNegated ? first.offset - second.offset : second.offset - first.offset,
+        )
+      : createEquality(left, right);
+  }
+  const [firstPart, secondPart] = [left, right].map((value) =>
     value.product
       ? simplify("*", value.product.factor, getNumber(value.product.multiplier / common))
       : value,
   );
-  return compareProducts(first, second);
+  return compareProducts(firstPart, secondPart);
 };
 
 /** What === gives two values of which one depends on the state. */
@@ -424,7 +534,7 @@ export const getArithmetic = (
       if (divisor === 1n) return createNumber(ZERO, key);
       return createNumber(takeRemainder({ dividend: leftTerm, divisor, isPositive: false }), key);
     }
-    return new Quotient(right > 0 ? leftTerm : getBinary(MINUS, ZERO, leftTerm), divisor, key);
+    return new Quotient(right > 0 ? leftTerm : subtractFrom(0n, leftTerm), divisor, key);
   }
   const first = getOffset(leftTerm);
   const second = getOffset(rightTerm);
@@ -510,19 +620,47 @@ export const getRelation = (
 const compareIntegers = (relation: Relation, leftTerm: Value, rightTerm: Value): JsValue => {
   if (
     typeof leftTerm.constant === "bigint" &&
-    (rightTerm.difference || rightTerm.quotient || rightTerm.product)
+    (rightTerm.difference || rightTerm.quotient || rightTerm.product || rightTerm.absolute)
   ) {
     return compareIntegers(FLIPPED[relation], rightTerm, leftTerm);
   }
   if (leftTerm.difference && isConstant(rightTerm, 0n)) {
     return compareIntegers(relation, leftTerm.difference.left, leftTerm.difference.right);
   }
+  if (typeof leftTerm.constant === "bigint" && typeof rightTerm.constant === "bigint") {
+    return leftTerm.constant === rightTerm.constant
+      ? relation.endsWith("=")
+      : leftTerm.constant < rightTerm.constant === relation.startsWith("<");
+  }
+  const leftLine = getLine(leftTerm);
+  const rightLine = getLine(rightTerm);
+  if (leftLine.isNegated && typeof rightTerm.constant === "bigint") {
+    return compareIntegers(
+      FLIPPED[relation],
+      leftLine.base,
+      getNumber(leftLine.offset - rightTerm.constant),
+    );
+  }
+  if (leftLine.isNegated && rightLine.isNegated) {
+    return compareIntegers(
+      relation,
+      addOffset(rightLine.base, leftLine.offset),
+      addOffset(leftLine.base, rightLine.offset),
+    );
+  }
+  const isPast = relation === "<=" || relation === ">";
+  if (leftTerm.absolute && typeof rightTerm.constant === "bigint" && isPast) {
+    return compareIntegers(
+      relation === "<=" ? "<" : ">=",
+      leftTerm,
+      getNumber(rightTerm.constant + 1n),
+    );
+  }
   if (leftTerm.quotient && typeof rightTerm.constant === "bigint") {
-    const isStrict = relation === "<=" || relation === ">";
     return compareIntegers(
       relation.startsWith("<") ? "<" : ">=",
       leftTerm.quotient.dividend,
-      getNumber((rightTerm.constant + (isStrict ? 1n : 0n)) * leftTerm.quotient.divisor),
+      getNumber((rightTerm.constant + (isPast ? 1n : 0n)) * leftTerm.quotient.divisor),
     );
   }
   if (getRest(rightTerm, leftTerm) !== undefined) {
@@ -547,6 +685,17 @@ const compareIntegers = (relation: Relation, leftTerm: Value, rightTerm: Value):
           isPositive ? product.multiplier : -product.multiplier,
           isLess === isPositive ? "ceil" : "floor",
         ),
+      ),
+    );
+  }
+  if (leftLine.isNegated !== rightLine.isNegated && typeof leftTerm.constant !== "bigint") {
+    return compareIntegers(
+      leftLine.isNegated ? FLIPPED[relation] : relation,
+      addBases(leftLine.base, rightLine.base),
+      getNumber(
+        leftLine.isNegated
+          ? leftLine.offset - rightLine.offset
+          : rightLine.offset - leftLine.offset,
       ),
     );
   }

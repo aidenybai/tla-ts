@@ -2202,7 +2202,7 @@ export const isStarted = () => !isSame(count, 0) && isSame(0, 0);
   it.each([
     ["a quotient with an integer", "count / 1000 === 2", "count = 2000"],
     ["a product over its own factor with an integer", "(count * 1000) / 1000 === 2", "count = 2"],
-    ["an integer with a negative quotient", "3 !== count / -2", "0 - count # 6"],
+    ["an integer with a negative quotient", "3 !== count / -2", "count # -6"],
     ["the difference of a number and itself", "(count + 5) - (count + 2) === 3", "TRUE"],
     ["what a rounding leaves", "(count * 10 - Math.trunc(count) * 10) / 10 === 0", "TRUE"],
   ])("compares %s", (_title, law, expected) => {
@@ -2426,7 +2426,7 @@ export const isLeft = () => {
     const source = compileProgram(
       `${COUNTER}export const holds = (value: number) => value < 2 ** 31 || (value | 0) < 7;\n`,
     );
-    expect(source).toContain("value - FloorDiv(value - -2147483648, 4294967296) * 4294967296 < 7");
+    expect(source).toContain("value - FloorDiv(value + 2147483648, 4294967296) * 4294967296 < 7");
   });
 
   it.each(["Math.random() | 0", "Math.random() & 1", "Math.random() >>> 1"])(
@@ -2459,6 +2459,76 @@ export const isLeft = () => {
     expect(
       compileProgram(`${COUNTER}export const isSigned = () => count !== 0 || ${claim};\n`),
     ).toMatch(/^isSigned.* ==\n(?! {2}TRUE\n)/m);
+  });
+
+  it.each([
+    "Math.abs(count) >= 9 || (count > -9 && count < 9)",
+    "Math.abs(count - 2) > 9 || (count >= -7 && count <= 11)",
+    "Math.abs(count) < 9 || count < 0 || count >= 9",
+    "Math.abs(count) < 9 || count > 0 || count <= -9",
+  ])("knows the limits of a number from its size in %s", (claim) => {
+    expect(compileProgram(`${COUNTER}export const isLimited = () => ${claim};\n`)).toContain(
+      "isLimited ==\n  TRUE\n",
+    );
+  });
+
+  it.each([
+    "-(-count + 125) === count - 125",
+    "count - -count === count + count",
+    "count > 0 || Math.trunc(count / 7) === -Math.floor(-count / 7)",
+    "count > 0 || count % 7 === -(-count % 7)",
+    "count % 10 !== 0 || -count % 5 === 0",
+    "count > 0 || count % 10 !== 0 || Math.trunc(count / 10) * 1000 === count * 100",
+    "count > 0 || count % 10 !== 0 || Math.trunc(-count / 10) * -1000 === count * 100",
+    "-count >= 10 || count > -10",
+    "-count < -5 === count > 5",
+  ])("proves %s for both signs", (claim) => {
+    expect(compileProgram(`${COUNTER}export const isKept = () => ${claim};\n`)).toContain(
+      "isKept ==\n  TRUE\n",
+    );
+  });
+
+  it.each([
+    "-count < other === count + other > 0",
+    "(-count === other) === (count + other === 0)",
+    "count <= 0 || other >= 0 || count + other <= 0 || (count + other) % 10 === -((-other - count) % 10)",
+  ])("proves %s for two numbers of either sign", (claim) => {
+    expect(
+      compileProgram(`${COUNTER}export const isKept = (other: number) => ${claim};\n`),
+    ).toContain("isKept(other) ==\n  TRUE\n");
+  });
+
+  it.each([
+    "count >= 0 || count <= -1000 || String(count).length <= 4",
+    "count >= 0 || count <= -100 || count > -10 || `${count},`[3] === ','",
+  ])("knows how long a negative number is in %s", (claim) => {
+    expect(compileProgram(`${COUNTER}export const isKept = () => ${claim};\n`)).toContain(
+      "isKept ==\n  TRUE\n",
+    );
+  });
+
+  it("knows the limits of a sum from the limits of its opposite", () => {
+    const source = compileProgram(
+      `${COUNTER}export const isKept = (left: number, right: number) =>
+  Math.abs(left - 50) > 49 || Math.abs(right + 50) > 49 || (-right - left < 200 && left + right > -200);\n`,
+    );
+    expect(source).toContain("isKept(left, right) ==\n  TRUE\n");
+  });
+
+  it("doesn't take a digit of a number for the digit of its opposite", () => {
+    const claim = "Math.floor(count / 10) % 10 !== 0 || Math.floor(-count / 10) % 10 === 0";
+    expect(new Function("count", `return ${claim}`)(5)).toBe(false);
+    expect(compileProgram(`${COUNTER}export const isKept = () => ${claim};\n`)).not.toContain(
+      "isKept ==\n  TRUE\n",
+    );
+  });
+
+  it("settles a bitwise result that can only be 0", () => {
+    expect(
+      compileProgram(
+        `${COUNTER}export const isSmall = () => Math.abs(count) >= 9 || ((count / 10) | 0) > -9;\n`,
+      ),
+    ).toContain("isSmall ==\n  TRUE\n");
   });
 
   it("rounds a quotient that has one value", () => {
