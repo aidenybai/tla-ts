@@ -339,6 +339,25 @@ describe("rule engine", () => {
     }
   });
 
+  it("tests a table again after the rule has written to it", () => {
+    const test = (operator: string) => `if ((a & T[b]) ${operator} 0)`;
+    const store = "const a = (state[0] | 0), b = (state[1] | 0); T[1] = 6; T[2] = 5; T[3] = 0;";
+    for (const first of ["!==", "==="]) {
+      for (const second of ["!==", "==="]) {
+        for (const change of ["T[b] = 0;", "T[b] = 7;", "T[2] = b;", "T[1] |= 1;"]) {
+          const source = `${store} ${test(first)} { ${change} ${test(second)} emit(a, b, 1); } ${test(second)} emit(a, b, 2);`;
+          const loop = `${store} for (let i = 0; i < 3; i++) { ${test(first)} { emit(a, b, i); ${change} } }`;
+          for (const state of [1, 2, 4, 7].flatMap((bits) =>
+            [1, 2, 3].map((row) => [bits, row, 0]),
+          )) {
+            expect(runRule(source, state), source).toEqual(runCode(source, state));
+            expect(runRule(loop, state), loop).toEqual(runCode(loop, state));
+          }
+        }
+      }
+    }
+  });
+
   it("computes the same arrays as the generated code", () => {
     const list = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
     const lists = { kind: "array" as const, item: list, fields: [] };
