@@ -5600,11 +5600,15 @@ export const add = (first: Box, second: Box) => first.value + second.value;
   });
 
   it("leaves JS.tla the state it started from where a conversion falls back partway", async () => {
-    const native = await checkModel(getSource("export "), "default");
-    const tla = await checkModel(getSource("export "), "off");
+    const source = getSource("export ").replace(
+      "this.value = value;",
+      'this.value = Number("0".replace(/0/, () => Object(String(value))));',
+    );
+    const native = await checkModel(source, "default");
+    const tla = await checkModel(source, "off");
     expect(getEntries(native, "Convert")).toBeGreaterThan(0);
     expect(native.fallbacks.map((entry) => entry[0])).toContain(
-      "native: a path call of a constructor or of no function",
+      "native: regexp functional replace non-primitive return",
     );
     expect(getCounts(native)).toEqual(getCounts(tla));
     expect(native.rankedCount).toBe(tla.rankedCount);
