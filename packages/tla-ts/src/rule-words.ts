@@ -799,8 +799,8 @@ export const runWords = (
       }
       case 128 satisfies typeof Operation.JumpMixedNotWord: {
         const left = references[target];
-        const isSame = typeof left === "number" && left === registers[first];
-        offset = (isSame ? offset + 2 * OP_STRIDE : code[offset + 5]) | 0;
+        const isEqual = typeof left === "number" && left === registers[first];
+        offset = (isEqual ? offset + 2 * OP_STRIDE : code[offset + 5]) | 0;
         continue;
       }
       case 124 satisfies typeof Operation.MoveAndJump:

@@ -14,7 +14,6 @@ const getFieldBase = (code: number[], offset: number, field: number, words: numb
 
 const isRead = (kind: number) => kind === OperandKind.Word || kind === OperandKind.Array;
 
-/** Visits each operation with the registers that hold a copy of another one before it. */
 const visitCopies = (
   code: number[],
   registers: RuleRegisters,
