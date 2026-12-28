@@ -226,8 +226,26 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     [
       "indexOf",
       (text, args) => {
-        const match = listTextMatches(text, new RegExp(readSearched(args)), false).matches[0];
+        const pattern = new RegExp(readSearched([args[0]]));
+        const first = text.getPlace(Math.max(0, readIndex(args[1], 0)));
+        const match = listTextMatches(text, pattern, false, first).matches[0];
         return match === undefined ? -1 : heap.get(match.before, "length");
+      },
+    ],
+    [
+      "lastIndexOf",
+      (text, args) => {
+        if (typeof args[0] !== "string" || args[0].length !== 1) throw new UnknownMatch();
+        const last = Math.max(0, readIndex(args[1], Infinity));
+        const pattern = new RegExp(readSearched([args[0]]));
+        const indices = listTextMatches(text, pattern, true).matches.map((match) =>
+          heap.get(match.before, "length"),
+        );
+        return (
+          indices.findLast(
+            (index) => last === Infinity || heap.test(getRelation("<=", index, last, heap.node)),
+          ) ?? -1
+        );
       },
     ],
     ["includes", (text, args) => hasMatch(text, readSearched(args))],
