@@ -1256,6 +1256,51 @@ describe("rule engine", () => {
     expect(copy.selectIds(set, filter)).toEqual([first, third]);
   });
 
+  it.each([1, 3])(
+    "gives a worker's pool of %d words the records found since it started",
+    (words) => {
+      const pool = new RecPool(
+        3,
+        (left, right) => Number(right[1]) - Number(left[1]) || Number(left[0]) - Number(right[0]),
+        undefined,
+        words,
+      );
+      const getRecord = (id: number) =>
+        id % 3 === 0 ? [id % 4, id % 32] : [id % 4, id % 16, id % 5];
+      const filter = pool.getFilter([1, 1], 7);
+      const column = pool.getColumn([2, 2], 1);
+      pool.getId(getRecord(0));
+      const copy = new RecPool(3, undefined, structuredClone(pool.getWorkerData()));
+      const found = [getRecord(0)];
+      for (let id = 1; id < 30; id++) {
+        const record = getRecord(id);
+        expect(() => copy.getId([9, id])).toThrow();
+        expect(copy.lookup(record)).toBe(pool.lookup(record));
+        pool.getId(record);
+        found.push(record);
+        if (id % 4 !== 1) continue;
+        const version = copy.tablesVersion;
+        copy.grow(structuredClone(pool.getWorkerData()));
+        expect(copy.tablesVersion).not.toBe(version);
+        expect(found.map((item) => copy.lookup(item))).toEqual(
+          found.map((item) => pool.lookup(item)),
+        );
+        expect(copy.columns[column].values).toEqual(pool.columns[column].values);
+        expect(copy.rankFpExt).toEqual(pool.rankFpExt);
+        if (words === 1) {
+          const mask = found.reduce((bits, item) => bits | pool.maskOf(item), 0);
+          expect(copy.elements(mask)).toEqual(pool.elements(mask));
+          expect(copy.fast2).toEqual(pool.fast2);
+          expect(copy.fast3).toEqual(pool.fast3);
+          continue;
+        }
+        const set = pool.pack(found);
+        expect(copy.expand(set)).toEqual(pool.expand(set));
+        expect(copy.selectIds(set, filter)).toEqual(pool.selectIds(set, filter));
+      }
+    },
+  );
+
   it("runs programs over arrays as the generated code does, also when they fail", () => {
     const list = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
     const lists = { kind: "array" as const, item: list, fields: [] };

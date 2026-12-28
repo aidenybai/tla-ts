@@ -1867,6 +1867,8 @@ const getPlainFunctions = (program: Program): PlainFunctionPlan[] => {
   return functions;
 };
 
+const MAXIMUM_KNOWN_LENGTH = 4;
+
 const getRuleShapes = (types: Type[], plains: Plains): RuleShape[] => {
   const shapes = new Map<Type, RuleShape>();
   const getShape = (type: Type): RuleShape => {
@@ -1881,6 +1883,7 @@ const getRuleShapes = (types: Type[], plains: Plains): RuleShape[] => {
       shape.item = getShape(resolved.element);
     } else if (resolved.kind === "Fn") {
       shape.item = getShape(resolved.range);
+      if (resolved.domain.length <= MAXIMUM_KNOWN_LENGTH) shape.length = resolved.domain.length;
     } else if (resolved.kind === "Map") {
       shape.fields = [getShape(resolved.keys), getShape(resolved.values)];
     } else if (resolved.kind === "Tup" && !resolved.isNullable) {
@@ -14195,6 +14198,14 @@ const search = (
   let mergeAt = -1;
   const getRecordCount = () =>
     program.plains.recPoolList.reduce((count, recPool) => count + recPool.count, 0);
+  let sentRules = 0;
+  const sendRecords = (active: TypedWorkers) => {
+    const recPools = program.plains.recPoolList.map((recPool) => recPool.getWorkerData());
+    const fasterRules = compiled.rules?.fasterRules.slice(sentRules) ?? [];
+    sentRules += fasterRules.length;
+    if (recPools.length + fasterRules.length > 0) active.loadRecords(recPools, fasterRules);
+    return recPools;
+  };
   const createAhead = (
     first: number,
     active: TypedWorkers,
@@ -14212,7 +14223,7 @@ const search = (
     const lead = isImaged ? 1 : FINGERPRINT_LEAD;
     const parties = isMainExpanding ? active.count + 1 : active.count;
     const maximumPending = isMainExpanding ? SECOND_THREAD_PENDING_CHUNKS : MAXIMUM_PENDING_CHUNKS;
-    const recordCount = getRecordCount();
+    let recordCount = getRecordCount();
     let base = first;
     let dispatched = first;
     let ownShare = 1;
@@ -14345,13 +14356,14 @@ const search = (
       return true;
     };
     const mergeChunk = (merged: number, onWait: () => boolean) => {
-      const chunkEnd = chunks.get(merged) ?? merged;
       const result = active.receive(merged, onWait);
-      if (result.isFailed) {
+      const isRestExpanded = result.isRecordMissing && isMainExpanding && live === undefined;
+      if (result.isFailed && !isRestExpanded) {
         isHandoffRetried = result.isRecordMissing && (livePlan === undefined || isPageKept);
         return merged;
       }
       chunks.delete(merged);
+      const chunkEnd = merged + result.count;
       const records = result.records;
       const bytes = result.bytes;
       const srcWords = new Int32Array(bytes.buffer);
@@ -14505,8 +14517,10 @@ const search = (
         stateMs = (stateMs + (performance.now() - ownStartedAt) / (merged - ownFirst)) / 2;
       }
       while (merged < statistics.distinct) {
-        isHandoffRetried = getRecordCount() !== recordCount;
-        if (isHandoffRetried) break;
+        if (getRecordCount() !== recordCount) {
+          recordCount = getRecordCount();
+          sendRecords(active);
+        }
         dispatched = Math.max(dispatched, merged);
         moveReader(merged);
         dispatchAhead();
@@ -14519,7 +14533,7 @@ const search = (
         }
         waits = 0;
         const chunkEnd = mergeChunk(merged, countWait);
-        if (chunkEnd === merged) break;
+        if (chunks.has(merged)) break;
         merged = chunkEnd;
         if (waits > 0) ownShare = Math.min(ownShare * 1.1, MAXIMUM_OWN_SHARE);
       }
@@ -14550,12 +14564,11 @@ const search = (
     if (workerProgram === undefined) {
       workerProgram = createWorkerProgram();
       active.load(workerProgram);
+      sentRules = 0;
       return index;
     }
     if (!active.isReady()) return index;
-    const recPools = program.plains.recPoolList.map((recPool) => recPool.getWorkerData());
-    const fasterRules = compiled.rules?.fasterRules ?? [];
-    if (recPools.length + fasterRules.length > 0) active.loadRecords(recPools, fasterRules);
+    const recPools = sendRecords(active);
     const mainExpander =
       isMainExpanding && live
         ? createChunkExpander(workerProgram, check.engine?.replaceSearch)

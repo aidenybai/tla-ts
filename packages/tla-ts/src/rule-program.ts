@@ -68,6 +68,8 @@ export interface ArrayShape {
   isOptional?: boolean;
   /** Set if the value can also be a number or a boolean. */
   isMixed?: boolean;
+  /** How many items the value of a state always has, if it's a function. */
+  length?: number;
 }
 
 export interface RuleCode {
@@ -124,7 +126,14 @@ type Value =
   | { kind: "register"; register: number; isBoolean: boolean; isVariable: boolean }
   | { kind: "unsigned"; register: number }
   | { kind: "field"; register: number; shift: number; mask: number }
-  | { kind: "array"; register: number; shape: ArrayShape; isVariable: boolean }
+  | {
+      kind: "array";
+      register: number;
+      shape: ArrayShape;
+      isVariable: boolean;
+      /** Set if the value is part of a state, which nothing changes. */
+      isStored?: boolean;
+    }
   | { kind: "ids"; pool: RecPool; table: number; count: number }
   | { kind: "state"; start: number }
   | { kind: "tuple"; items: Value[] }
@@ -429,6 +438,9 @@ const getConstantShape = (value: unknown): RuleShape => {
     ? { kind: "array", item: fields[0], fields: [] }
     : { kind: "array", item: undefined, fields };
 };
+
+const getStored = (value: Value): Value =>
+  value.kind === "array" ? { ...value, isStored: true } : value;
 
 const isWide = (value: unknown) => typeof value === "number" && !isWord(value);
 
@@ -2768,6 +2780,8 @@ class RuleCompiler {
       case "member": {
         const object = this.getValue(expression.object);
         if (object.kind === "array" && expression.property === "length") {
+          const length = object.isStored === true ? object.shape.length : undefined;
+          if (length !== undefined) return { kind: "constant", value: length };
           return this.compute(Operation.Length, object.register);
         }
         if (object.kind === "ids" && expression.property === "length") {
@@ -3182,13 +3196,14 @@ class RuleCompiler {
         throw new UnsupportedRule("state index");
       }
       const shape = this.scope.shapes[index.value];
-      return this.getShaped(shape, object.start + index.value);
+      return getStored(this.getShaped(shape, object.start + index.value));
     }
     if (object.kind === "array") {
       const fields = object.shape.fields;
       const shape =
         index.kind === "constant" ? (fields[Number(index.value)] ?? object.shape.item) : undefined;
-      return this.loadItem(object, index, shape ?? object.shape.item);
+      const item = this.loadItem(object, index, shape ?? object.shape.item);
+      return object.isStored === true ? getStored(item) : item;
     }
     if (object.kind !== "constant") throw new UnsupportedRule("index");
     if (object.value instanceof Uint8Array) {

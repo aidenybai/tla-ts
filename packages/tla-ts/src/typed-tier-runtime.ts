@@ -244,6 +244,8 @@ export interface TypedChunk {
 
 export interface TypedChunkResult {
   first: number;
+  /** How many of its states the worker expanded, which are all if it didn't fail. */
+  count: number;
   isFailed: boolean;
   /** Whether a state had a record that the worker's pools don't have yet. */
   isRecordMissing: boolean;
@@ -490,42 +492,7 @@ export class RecPool {
       this.groupWords = data.groupWords;
       this.groupMissing = data.groupMissing;
       this.frozen = true;
-      this.#rebuildRanks(false);
-      for (let id = 0; id < this.count; id++) {
-        const record = this.records[id];
-        if (record.length === 2) {
-          const a = record[0];
-          const b = record[1];
-          if (typeof a === "number" && typeof b === "number" && a >>> 0 < 4 && b >>> 0 < 32) {
-            this.fast2[(a << 5) | b] = 1 << id;
-          }
-        } else if (record.length === 3) {
-          const a = record[0];
-          const b = record[1];
-          const c = record[2];
-          if (
-            typeof a === "number" &&
-            typeof b === "number" &&
-            typeof c === "number" &&
-            a >>> 0 < 4 &&
-            b >>> 0 < 16 &&
-            c >>> 0 < 16
-          ) {
-            this.fast3[(a << 8) | (b << 4) | c] = 1 << id;
-          }
-        }
-      }
-      this.fpChunkMode = data.fpChunkMode;
-      this.fullLen = data.fullLen;
-      this.fullExt = data.fullExt;
-      this.nibLen = data.nibLen;
-      this.nibExt = data.nibExt;
-      if (this.fpChunkMode === 1) {
-        this.fullRuns = this.fullLen.map((length) => this.#getRunStart(length, false));
-      } else if (this.fpChunkMode === 2) {
-        this.nibRuns = this.nibLen.map((length) => this.#getRunStart(length, false));
-      }
-      this.fpDirty = false;
+      this.#loadTables(data);
     } else {
       this.records = [];
       this.maxLen = Math.max(1, maxLen);
@@ -547,6 +514,61 @@ export class RecPool {
       this.count = 0;
       this.frozen = false;
     }
+  }
+
+  #addToFastTables(record: Plain[], id: number) {
+    const first = record[0];
+    const second = record[1];
+    const third = record[2];
+    if (typeof first !== "number" || typeof second !== "number" || first >>> 0 >= 4) return;
+    if (record.length === 2 && second >>> 0 < 32) this.fast2[(first << 5) | second] = 1 << id;
+    if (record.length !== 3 || typeof third !== "number") return;
+    if (second >>> 0 < 16 && third >>> 0 < 16) {
+      this.fast3[(first << 8) | (second << 4) | third] = 1 << id;
+    }
+  }
+
+  #loadTables(data: RecPoolData) {
+    this.#rebuildRanks(false);
+    for (let id = 0; id < this.count; id++) this.#addToFastTables(this.records[id], id);
+    this.fpChunkMode = data.fpChunkMode;
+    this.fullLen = data.fullLen;
+    this.fullExt = data.fullExt;
+    this.nibLen = data.nibLen;
+    this.nibExt = data.nibExt;
+    if (this.fpChunkMode === 1) {
+      this.fullRuns = this.fullLen.map((length) => this.#getRunStart(length, false));
+    } else if (this.fpChunkMode === 2) {
+      this.nibRuns = this.nibLen.map((length) => this.#getRunStart(length, false));
+    }
+    this.fpDirty = false;
+  }
+
+  grow(data: RecPoolData) {
+    for (let id = this.count; id < data.count; id++) this.records.push(data.records[id]);
+    this.count = data.count;
+    this.keys.set(data.keys);
+    this.lens.set(data.lens);
+    this.order.set(data.order);
+    this.ranks.set(data.ranks);
+    this.slots.set(data.slots);
+    this.fpExt.set(data.fpExt);
+    this.runLengths = data.runLengths;
+    this.runTables = data.runTables;
+    for (let index = 0; index < this.filters.length; index++) {
+      this.filters[index].words.set(data.filters[index].words);
+    }
+    for (let index = 0; index < this.columns.length; index++) {
+      this.columns[index].values.set(data.columns[index].values);
+    }
+    for (let index = 0; index < this.groupWords.length; index++) {
+      this.groupWords[index] = data.groupWords[index];
+    }
+    for (let index = 0; index < this.groupMissing.length; index++) {
+      this.groupMissing[index] = data.groupMissing[index];
+    }
+    this.#loadTables(data);
+    this.tablesVersion++;
   }
 
   getWorkerData(): RecPoolData {
@@ -921,27 +943,7 @@ export class RecPool {
     let slot = hash & slotMask;
     while (this.slots[slot] !== -1) slot = (slot + 1) & slotMask;
     this.slots[slot] = id;
-    if (length === 2) {
-      const a = record[0];
-      const b = record[1];
-      if (typeof a === "number" && typeof b === "number" && a >>> 0 < 4 && b >>> 0 < 32) {
-        this.fast2[(a << 5) | b] = 1 << id;
-      }
-    } else if (length === 3) {
-      const a = record[0];
-      const b = record[1];
-      const c = record[2];
-      if (
-        typeof a === "number" &&
-        typeof b === "number" &&
-        typeof c === "number" &&
-        a >>> 0 < 4 &&
-        b >>> 0 < 16 &&
-        c >>> 0 < 16
-      ) {
-        this.fast3[(a << 8) | (b << 4) | c] = 1 << id;
-      }
-    }
+    this.#addToFastTables(record, id);
     let position = id;
     while (position > 0 && this.#compare(record, this.records[this.order[position - 1]]) < 0) {
       const moved = this.order[position - 1];
@@ -2261,7 +2263,11 @@ export const createChunkExpander = (
     },
     loadRecords: (pools: RecPoolData[], fasterRules: FasterRule[] = []) => {
       worker.rules?.fasterRules.push(...fasterRules);
-      for (const data of pools) recPools.push(new RecPool(data.maxLen, undefined, data));
+      for (let index = 0; index < pools.length; index++) {
+        const data = pools[index];
+        if (index < recPools.length) recPools[index].grow(data);
+        else recPools.push(new RecPool(data.maxLen, undefined, data));
+      }
     },
   };
 };
@@ -2467,6 +2473,7 @@ const createExpand = (
     }
     return {
       first: chunk.first,
+      count: 0,
       isFailed,
       isRecordMissing: false,
       isFingerprinted: false,
@@ -2488,9 +2495,10 @@ const createExpand = (
     const stateCount = chunk.count;
     let isFailed = false;
     let isRecordMissing = false;
+    let count = 0;
     const cursor = { data: chunk.bytes, position: 0 };
     try {
-      for (let offset = 0; offset < stateCount; offset++) {
+      for (; count < stateCount; count++) {
         const state = compiled.decode(cursor);
         if (fingerprint && chunk.isFingerprinted)
           fingerprint(isImaged ? compiled.represent(state) : state);
@@ -2525,6 +2533,7 @@ const createExpand = (
     }
     return {
       first: chunk.first,
+      count,
       isFailed,
       isRecordMissing,
       isFingerprinted: chunk.isFingerprinted,

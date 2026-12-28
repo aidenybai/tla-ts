@@ -61,6 +61,18 @@ Next == \\/ x < 14 /\\ x' = x + 1 /\\ UNCHANGED sent
 Inv == INVARIANT_HERE
 ====`;
 
+const FEW_RECORDS = `---- MODULE M ----
+EXTENDS Integers, FiniteSets
+VARIABLES sent, x, y, z
+Init == sent = {} /\\ x = 0 /\\ y = 0 /\\ z = 0
+Next == \\/ x < 40 /\\ x' = x + 1 /\\ UNCHANGED <<sent, y, z>>
+        \\/ y < 20 /\\ y' = y + 1 /\\ UNCHANGED <<sent, x, z>>
+        \\/ z < 20 /\\ z' = z + 1 /\\ UNCHANGED <<sent, x, y>>
+        \\/ x % 8 = 7 /\\ y > 15 /\\ sent' = sent \\cup {[from |-> x, to |-> "all"]} /\\ UNCHANGED <<x, y, z>>
+        \\/ UNCHANGED <<sent, x, y, z>>
+Inv == INVARIANT_HERE
+====`;
+
 const WIDENING = `---- MODULE M ----
 EXTENDS Integers
 VARIABLES x, y, z, f
@@ -77,6 +89,8 @@ const SPECS: [string, string, string][] = [
   ["every state of numbers", NUMBERS, "x + y + z <= 192"],
   ["a broken invariant of numbers", NUMBERS, "~(x = 61 /\\ y = 57 /\\ z = 58 /\\ isDone)"],
   ["every state of records found on the way", RECORDS, "Cardinality(sent) <= 3"],
+  ["every state of a few records", FEW_RECORDS, "Cardinality(sent) <= 5"],
+  ["a broken invariant of a few records", FEW_RECORDS, "Cardinality(sent) < 5 \\/ x + y < 70"],
   ["a broken invariant of records", RECORDS, "~([from |-> 9, to |-> 2] \\in sent /\\ x = 11)"],
 ];
 
@@ -156,12 +170,13 @@ describe.each([1, 2])("%i more threads for one worker", (helpers) => {
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
   });
 
-  it.each(SPECS)("reports %s as one thread does", (_name, spec, invariant) => {
+  it.each(SPECS)("reports %s as one thread does", (name, spec, invariant) => {
     writeFileSync(join(DIRECTORY, "M.tla"), spec.replace("INVARIANT_HERE", invariant));
     writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
     const expected = run(0);
     const result = run(helpers);
-    expect(result.threads).toBeGreaterThanOrEqual(expected.threads + helpers);
+    if (/records/.test(name)) expect(result.threads).toBe(expected.threads + helpers);
+    else expect(result.threads).toBeGreaterThanOrEqual(expected.threads + helpers);
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
