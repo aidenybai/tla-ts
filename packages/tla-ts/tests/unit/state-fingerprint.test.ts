@@ -365,9 +365,15 @@ describe("lists of a state that it has seen often", () => {
         ]),
       );
     for (let run = 0; run < 4096; run++) fingerprint([names.map(() => []), names.map(() => []), 1]);
-    for (let run = 0; run < 600; run++) {
-      const first = createQueues([2, 3, 5, 12][run & 3]);
-      const second = createQueues([3, 2, 9, 70][run & 3]);
+    let first = createQueues(2);
+    let second = createQueues(2);
+    const repeat = (queues: number[][][], earlier: number[][][]) =>
+      random(4) === 0
+        ? earlier
+        : queues.map((queue, index) => (random(3) === 0 ? earlier[index] : queue));
+    for (let run = 0; run < 1200; run++) {
+      first = repeat(createQueues([2, 3, 5, 12][random(4)]), first);
+      second = repeat(createQueues([3, 2, 9, 70][random(4)]), second);
       fingerprint([first, second, run % 100]);
       const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
       const toValue = (queues: number[][][]) =>
