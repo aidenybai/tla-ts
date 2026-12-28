@@ -84,7 +84,9 @@ import {
   toResult,
   toValue,
   runInstantiate,
+  completionFromTla,
   runLoop,
+  tryFinallyThen,
   setCrossingKeyObserver,
   toIterated,
   toObject,
@@ -1493,7 +1495,11 @@ export const createNativePorts = (program: Program): NativePorts => {
         objectClass === "typedArray"
           ? key !== "length"
           : objectClass !== "string" && GET_EXOTIC.has(objectClass);
-      if (isExotic || (objectClass === "error" && key === "message")) {
+      const hasHostMessage =
+        objectClass === "error" &&
+        key === "message" &&
+        getField(heap().getSlots(current.id), FIELDS.hostMessage) !== undefined;
+      if (isExotic || hasHostMessage) {
         return crossing("GetV", ["state", "n", "n", "n"], [STATE, current, key, receiver]);
       }
       const descriptor =
@@ -3455,6 +3461,15 @@ export const createNativePorts = (program: Program): NativePorts => {
     (_state: unknown, outer: Value) =>
       new NRecord({ e: new Raw(allocDeclarative(getNumber(outer))) }),
   );
+  define("NewCatchEnvironment", ["state", "raw"], "record", (_state: unknown, outer: Value) => {
+    const id = registers.nativeHeap.allocEnvironment(
+      "catch",
+      getNumber(outer),
+      registers.constants.declarativeEnvironment,
+      ["catch", outer],
+    );
+    return new NRecord({ e: new Raw(id) });
+  });
   define(
     "CreateImmutableBinding",
     ["state", "raw", "units", "raw"],
@@ -4615,7 +4630,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           if (canSkipFrame) {
             let hasHostArg = false;
             for (let i = 0; i < list.length; i++) {
-              if (isHostValue(list[i])) {
+              if (isHostValue(list[i]) && !isClockTime(list[i])) {
                 hasHostArg = true;
                 break;
               }
@@ -6998,6 +7013,21 @@ export const createNativePorts = (program: Program): NativePorts => {
     natives,
     new Map<string, (...args: Slot[]) => Result>([
       ["AwaitThen", (result) => (result === ABRUPT ? ABRUPT : suspend("await", toNative(result)))],
+      [
+        "LoopFromThen",
+        (loop, _count, result) => {
+          if (result !== ABRUPT) return toNative(result);
+          const completion = heap().completion;
+          return completion.type === "iterate"
+            ? runLoop(natives, completion.ctx, toTla(toNative(loop)), completion.value)
+            : ABRUPT;
+        },
+      ],
+      [
+        "TryFinallyThen",
+        (completion, result) =>
+          toResult(tryFinallyThen(completionFromTla(toValue(completion)), result)),
+      ],
       ["YieldThen", (_context, result) => yieldThen(toResult(result))],
       ["YieldStarThen", (context, result) => yieldStarThen(toNative(context), toResult(result))],
       [
@@ -11158,6 +11188,74 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     return callTla(program, stackTraceLimitKey, [1]);
   };
+  const getBuiltinName = (value: Value) => {
+    const func = fromTla(value);
+    if (!(func instanceof NObj) || heap().getClass(func.id) !== "builtin") return "";
+    const info = getBuiltinCallInfo(heap().getSlots(func.id));
+    return `${info.builtin}.${info.method}`;
+  };
+  const mayHaveAsyncFrames = (start: Value): boolean | typeof NONE => {
+    let promise = start;
+    for (let count = heap().objectSize; count >= 0; count--) {
+      const target = fromTla(promise);
+      if (!(target instanceof NObj) || heap().getClass(target.id) !== "promise") return false;
+      const slots = heap().getSlots(target.id);
+      const reactions = getList(getFieldOf(slots, RM_FIELDS.fulfillReactions));
+      if (getFieldOf(slots, RM_FIELDS.state) !== "pending" || reactions.length !== 1) return false;
+      const reaction = reactions[0];
+      const handler = getFieldOf(reaction, RM_FIELDS.handler);
+      const name = getBuiltinName(handler);
+      if (
+        name === "Await.fulfilled" ||
+        name === "Promise.allResolve" ||
+        name === "Promise.allSettledResolve"
+      ) {
+        return true;
+      }
+      const rejected = getList(getFieldOf(slots, RM_FIELDS.rejectReactions))[0];
+      if (getBuiltinName(getFieldOf(rejected, RM_FIELDS.handler)) === "Promise.anyReject") {
+        return true;
+      }
+      if (name === "Promise.resolveFunction") {
+        const cell = getFieldOf(heap().getSlots(getId(fromTla(handler))), FIELDS.data);
+        promise = getFieldOf(heap().getSlots(getId(fromTla(cell))), RM_FIELDS.promise);
+        if (isEmptyModel(promise)) return true;
+        continue;
+      }
+      const capability = getFieldOf(reaction, RM_FIELDS.capability);
+      if (isEmptyModel(capability)) return false;
+      promise = getFieldOf(capability, RM_FIELDS.promise);
+    }
+    return NONE;
+  };
+  const getStackTask = (callers: Value): Value | typeof NONE => {
+    const task = heap().getField(FIELDS.task);
+    if (getField(task, FIELDS.kind) !== "reaction") return task;
+    let frame = callers;
+    for (
+      let next = getFieldOf(frame, FIELDS.next);
+      !valuesEqual(next, registers.constants.nullValue);
+      next = getFieldOf(frame, FIELDS.next)
+    ) {
+      frame = next;
+    }
+    const handler = getFieldOf(frame, FIELDS.f);
+    const name = getBuiltinName(handler);
+    let promise = getFieldOf(task, RM_FIELDS.promise);
+    if (name === "Await.fulfilled" || name === "Await.rejected") {
+      const data = getFieldOf(heap().getSlots(getId(fromTla(handler))), FIELDS.data);
+      const owner = getFieldOf(data, FIELDS.owner);
+      if (getFieldOf(owner, FIELDS.kind) !== "async") return NONE;
+      promise = getFieldOf(getFieldOf(owner, RM_FIELDS.capability), RM_FIELDS.promise);
+    }
+    const isFollowed = mayHaveAsyncFrames(promise);
+    return isFollowed === NONE
+      ? NONE
+      : createRecord([
+          ["kind", "reaction"],
+          ["mayHaveAsyncFrames", isFollowed],
+        ]);
+  };
   const constructError = (
     func: NObj,
     args: NativeValue[],
@@ -11194,8 +11292,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const limit = getStackTraceLimit();
     if (limit === NONE) return NONE;
-    const task = heap().getField(FIELDS.task);
-    if (getField(task, FIELDS.kind) === "reaction") return NONE;
+    const callers = heap().getCallersTla();
+    const task = getStackTask(callers);
+    if (task === NONE) return NONE;
     const empty = registers.constants.empty;
     const id = heap().allocObject(prototype.value, "error", createRecord([["data", empty]]));
     const stack = heap().getSlots(intrinsic("ErrorPrototype").id);
@@ -11216,7 +11315,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     if (ownCause !== undefined)
       heap().putOwn(id, "cause", dataDesc(ownCause.value, true, false, true));
     const trace = createRecord([
-      ["callers", heap().getCallersTla()],
+      ["callers", callers],
       ["target", toTla(target)],
       ["limit", limit],
       ["task", task],
@@ -12029,12 +12128,22 @@ export const createNativePorts = (program: Program): NativePorts => {
       [result === ABRUPT ? heap().completion.value : result],
     );
   };
-  const asyncFunctionStep = (owner: Value, result: Result) => {
-    const completion = heap().completion;
-    if (result === ABRUPT && completion.type === "suspend") {
-      performAwait(owner, heap().suspendedFrames, completion.value);
-      return;
+  const asyncFunctionStep = (owner: Value, stepped: Result) => {
+    let result = stepped;
+    while (result === ABRUPT && isSuspended()) {
+      const frames = heap().suspendedFrames;
+      const awaited = resolvePromise(heap().completion.value);
+      if (awaited !== ABRUPT) {
+        awaitPromise(owner, frames, toObject(awaited));
+        return;
+      }
+      const steps = suspendingCode.getFrameSteps(frames);
+      if (steps === undefined) {
+        throw new TlaStepEngineFallback("a rejected await whose frames don't compile");
+      }
+      result = resumeFrames(frames, steps, ABRUPT);
     }
+    const completion = heap().completion;
     const capability = getFieldOf(owner, RM_FIELDS.capability);
     const isRejected = result === ABRUPT && completion.type !== "return";
     callFunction(
@@ -12043,17 +12152,7 @@ export const createNativePorts = (program: Program): NativePorts => {
       [result === ABRUPT ? completion.value : undefined],
     );
   };
-  const performAwait = (owner: Value, frames: Value[], value: NativeValue) => {
-    const awaited = resolvePromise(value);
-    if (awaited === ABRUPT) {
-      const steps = suspendingCode.getFrameSteps(frames);
-      if (steps === undefined) {
-        throw new TlaStepEngineFallback("a rejected await whose frames don't compile");
-      }
-      asyncFunctionStep(owner, resumeFrames(frames, steps, ABRUPT));
-      return;
-    }
-    const promise = toObject(awaited);
+  const awaitPromise = (owner: Value, frames: Value[], promise: NObj) => {
     if (getField(heap().getSlots(promise.id), RM_FIELDS.typeChecks) !== undefined) {
       throw new TlaStepEngineFallback("an await of a promise whose type is checked");
     }
@@ -12081,6 +12180,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         };
   };
   natives.getAwaitResumption = getAwaitResumption;
+  natives.getSuspendingLoop = suspendingCode.getSuspendingLoop;
   define(
     "NewPromiseCapability",
     ["state", "n"],

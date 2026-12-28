@@ -200,19 +200,46 @@ const getNodeLocation = (id: string, number: number, column: number) => {
     : `node:${id}:${number}\n${line}\n${line.slice(0, column - 1).replace(/[^\t]/g, " ")}^`;
 };
 
+const getCallLocation = (id: string, beforeCall: RegExp) => {
+  const code = getNodeCode(id) ?? "";
+  const calls = [...code.matchAll(beforeCall)];
+  if (calls.length !== 1) return undefined;
+  const lines = code.slice(0, calls[0].index + calls[0][0].length).split("\n");
+  return getNodeLocation(id, lines.length, lines[lines.length - 1].length + 1);
+};
+
+const getEntryRethrow = () =>
+  getCallLocation("internal/modules/run_main", /^ *(?=triggerUncaughtException\()/gm);
+
+export interface RethrowLocations {
+  module: string | undefined;
+  asyncModule: string | undefined;
+  rejection: string | undefined;
+  rejectedPrimitive: string | undefined;
+}
+
+export const getRethrowLocations = (): RethrowLocations => {
+  const asyncModule = getEntryRethrow();
+  return {
+    module:
+      getCallLocation(
+        "internal/modules/esm/module_job",
+        /return this\.module\.(?=evaluateSync\(\);)/g,
+      ) ?? asyncModule,
+    asyncModule,
+    rejection: getCallLocation(
+      "internal/process/promises",
+      /^ {4,}(?=triggerUncaughtException\(err, true)/gm,
+    ),
+    rejectedPrimitive: getCallLocation(
+      "internal/process/promises",
+      /^ *(?=new UnhandledPromiseRejection\(reason\);)/gm,
+    ),
+  };
+};
+
 const getThrowSource = (error: Error) => {
-  if (/\nDid you mean to import [^\n]*\?$/.test(error.message)) {
-    const id = "internal/modules/run_main";
-    const code = getNodeCode(id) ?? "";
-    const calls = [...code.matchAll(/^( *)triggerUncaughtException\(/gm)];
-    return calls.length === 1
-      ? getNodeLocation(
-          id,
-          code.slice(0, calls[0].index).split("\n").length,
-          calls[0][1].length + 1,
-        )
-      : undefined;
-  }
+  if (/\nDid you mean to import [^\n]*\?$/.test(error.message)) return getEntryRethrow();
   const frame = /(?:^|\()node:(internal\/[^:()]+):(\d+):(\d+)\)?$/.exec(
     /\n {4}at ([^\n]*)/.exec(error.stack ?? "")?.[1] ?? "",
   );

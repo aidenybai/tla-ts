@@ -843,8 +843,8 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
 
   it("stops at a new of a global that the host constructs, rather than throw", async () => {
     expect(
-      (await checkModules({ "main.js": 'const url = new URL("https://example.com");' })).message,
-    ).toContain("tla-ts can't run the host's URL");
+      (await checkModules({ "main.js": 'const channel = new BroadcastChannel("news");' })).message,
+    ).toContain("tla-ts can't run the host's BroadcastChannel");
   });
 
   describe("reads AbortSignal's static methods, which stop where they're called", () => {
@@ -1073,7 +1073,6 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
 
     it.each([
-      ["new TextDecoder().decode()", "TextDecoder"],
       ["const { abort } = new AbortController(); abort()", "AbortController"],
       ["new AbortController().signal.onabort = () => {}", "AbortSignal"],
       ["Object.create(new AbortController()).signal", "AbortController"],
@@ -1362,7 +1361,7 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
 
     it("stops at a label of another encoding", async () => {
       expect((await checkModules({ "main.js": 'new TextDecoder("utf-16le");' })).message).toContain(
-        "tla-ts can't run the host's TextDecoder",
+        "tla-ts can't run Node's TextDecoder for utf-16le",
       );
     });
 
@@ -4832,16 +4831,26 @@ const log = [copied.default === fs, copied.readFile === fs.readFile, Object.keys
   });
 
   it.each([
-    ["a read of a name that depends on the thread", "worker_threads", "module.isMainThread"],
+    ["a read of a name that depends on the thread", "module.isMainThread", "isMainThread"],
+    [
+      "a name of worker_threads that depends on the thread",
+      "Object.entries(module)",
+      "isInternalThread",
+    ],
+  ])("stops at %s", async (_name, use, member) => {
+    const result = await checkModules({
+      "main.js": `import module from "node:worker_threads";\n${use};`,
+    });
+    expect(result.message).toContain(
+      `tla-ts can't run Node's worker_threads.${member}, which it doesn't model yet`,
+    );
+  });
+
+  it.each([
     ["a write", "http", "module.request = () => {}"],
     ["a write of a missing name", "http", "module.missing = 1"],
     ["delete", "http", "delete module.request"],
     ["Object.defineProperty", "http", "Object.defineProperty(module, 'request', { value: 1 })"],
-    [
-      "a name of worker_threads that depends on the thread",
-      "worker_threads",
-      "Object.entries(module)",
-    ],
     ["Object.freeze", "http", "Object.freeze(module)"],
     ["Object.setPrototypeOf", "http", "Object.setPrototypeOf(module, null)"],
     ...["toString", "constructor", "__proto__", "missing"].flatMap((name) => [
@@ -5335,12 +5344,185 @@ if (index !== -1 || log.length !== expected.length) throw new Error(index + ": "
     const result = await checkEntry(files, "main.js");
     expect([result.node, result.message]).toEqual([0, undefined]);
   });
+});
 
-  it("stops at URL beside it", async () => {
-    const result = await checkModules({
-      "main.js": 'if (new URLSearchParams("a=1").get("a") === "1") new URL("https://example.org");',
+describe("runs Node's TextDecoder", () => {
+  const USES = `const log = [];
+const run = (use) => {
+  try {
+    log.push(inspect(use(), { breakLength: Infinity }));
+  } catch (error) {
+    log.push([error.name, error.code, error.message, Object.keys(error)].join("~"));
+  }
+};
+const list = (...values) => new Uint8Array(values);
+const INPUTS = [undefined, list(), list(0x61, 0xc3, 0xa9), list(0xef, 0xbb, 0xbf, 0x62), list(0xff, 0x61), list(0xe2, 0x82), list(0xed, 0xa0, 0x80), list(0x61, 0x62).buffer, new DataView(list(0x61, 0x62, 0x63).buffer, 1), new Uint16Array([0x6161]), Buffer.from("h\u00e9\u{1f600}"), Buffer.from("\ufeffx").subarray(1), "x", null, {}];
+for (const options of [undefined, { fatal: true }, { ignoreBOM: true }, null, 1])
+  for (const input of INPUTS) run(() => new TextDecoder("utf-8", options).decode(input));
+const text = Buffer.from("\ufeffte\u20ac\u{1f600}!");
+for (const size of [1, 2, 3, 5, 9])
+  for (const options of [{}, { fatal: true }, { ignoreBOM: true }])
+    run(() => {
+      const decoder = new TextDecoder("utf8", options);
+      const parts = [];
+      for (let start = 0; start < text.length - 1; start += size) parts.push(decoder.decode(text.subarray(start, start + size), { stream: true }));
+      return [...parts, decoder.decode(list(0xe2)), decoder.decode(list(0xef, 0xbb, 0xbf, 0x7a))].join("|");
     });
-    expect(result.message).toContain("tla-ts can't run the host's URL, which JS.tla leaves out");
+for (const label of [" UTF-8\\n", "unicode11utf8", "nope", "", 1]) run(() => new TextDecoder(label).encoding);
+for (const key of Reflect.ownKeys(TextDecoder.prototype)) {
+  const own = Object.getOwnPropertyDescriptor(TextDecoder.prototype, key);
+  const member = own.value ?? own.get;
+  run(() => [String(key), own.enumerable, own.configurable, own.writable, member.name, member.length]);
+  run(() => member.call({}));
+}
+run(() => { const decoder = new TextDecoder("utf-8", { fatal: true }); return [decoder, Object.keys(decoder), String(decoder)]; });
+run(() => [util.TextDecoder === TextDecoder, Decoder === TextDecoder, Object.getOwnPropertyDescriptor(globalThis, "TextDecoder").enumerable]);
+`;
+
+  it("gives Node's text and errors", async () => {
+    const util = process.getBuiltinModule("node:util");
+    const log: unknown = new Function("util", "inspect", "Decoder", `${USES}return log;`)(
+      util,
+      util.inspect,
+      util.TextDecoder,
+    );
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": `import util, { inspect, TextDecoder as Decoder } from "node:util";
+${USES}const expected = ${JSON.stringify(log)};
+const index = expected.findIndex((text, position) => text !== log[position]);
+if (index !== -1 || log.length !== expected.length) throw new Error(index + ": " + log[index]);`,
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each(["utf-16le", "latin1", "shift_jis"])("stops at the label %s", async (label) => {
+    const source = `const decoder = new TextDecoder();
+if (decoder.decode() === "") new TextDecoder("${label}");`;
+    const result = await checkModules({ "main.js": source });
+    expect(result.message).toMatch(
+      /tla-ts can't run Node's TextDecoder for (?:utf-16le|windows-1252|shift_jis), which it doesn't model yet/,
+    );
+  });
+});
+
+describe("runs Node's URL", () => {
+  const RUN = `const log = [];
+const run = (use) => {
+  try {
+    const result = use();
+    log.push(typeof result === "string" ? result : JSON.stringify(result));
+  } catch (error) {
+    log.push([error.name, error.code, error.message, Object.keys(error), error.input, error.base].join("~"));
+  }
+};
+const NAMES = ["href", "origin", "protocol", "username", "password", "host", "hostname", "port", "pathname", "search", "hash"];
+const read = (value) => [...NAMES.map((name) => value[name]), [...value.searchParams].join("|"), String(value)];
+`;
+  const PARTS = `for (const [text, base] of [["https://u%20x:p@Example.com:8080/a/./b/../c?x=1&y=2+3#h i"], ["../b?q", "http://h:80/a/c/d"], ["//h2\\\\p", "ws://h/a"], ["file:c:/x", "file:///d:/y"], ["#f", "data:text,a b"], ["blob:https://a:1/x"], ["blob:ftp://a/x"], ["http://0x7f.1/"], ["http://[1:0:0:2::]:81"], ["http://xn--a/"], ["a:/..//b"], ["/x"], ["/x", "y"], ["http://a b"], ["http://h:65536"], ["\\t http://h/\\n\u00e9 "]])
+  run(() => [read(base === undefined ? new URL(text) : new URL(text, base)), URL.canParse(text, base), URL.parse(text, base)]);
+for (const [name, value] of [["protocol", "http"], ["protocol", "ftp:x"], ["protocol", "mailto"], ["host", "z:9"], ["hostname", "z:9"], ["hostname", "[::1]"], ["port", "443"], ["port", "9x"], ["port", ""], ["username", "a:b"], ["password", ""], ["pathname", "/x/../\u00e9?"], ["search", "k=v w"], ["search", ""], ["hash", "#"], ["hash", "z"], ["href", "zz"], ["href", "b:c"]])
+  run(() => {
+    const url = new URL("https://u:p@h:8/a?x=1#y");
+    const params = url.searchParams;
+    url[name] = value;
+    return [read(url), String(params), params === url.searchParams];
+  });
+run(() => {
+  const url = new URL("http://h/?a=1&a=2&b=%zz");
+  const texts = [];
+  url.searchParams.delete("a");
+  texts.push(url.href);
+  url.searchParams.delete("b");
+  texts.push(url.href, url.search);
+  url.searchParams.append("c", "\\ud800");
+  url.hash = "d";
+  return [...texts, url];
+});
+`;
+  const MEMBERS = `for (const owner of [URL, URL.prototype])
+  for (const name of Reflect.ownKeys(owner)) {
+    const descriptor = Object.getOwnPropertyDescriptor(owner, name);
+    const member = descriptor.value ?? descriptor.get;
+    log.push([String(name), descriptor.enumerable, descriptor.configurable, descriptor.writable, descriptor.set?.name, member.name, member.length].join());
+  }
+const global = Object.getOwnPropertyDescriptor(globalThis, "URL");
+run(() => [global.writable, global.enumerable, global.configurable, url.URL === URL, Object.keys(new URL("a:b"))]);
+class Page extends URL { extra = 1; get first() { return this.searchParams.get("a"); } }
+run(() => [new Page("http://h/?a=1").first, Object.keys(new Page("a:b")), new Page("a:b") instanceof URL, new URL(new Page("http://h/")).href]);
+run(() => new URL());
+run(() => URL.canParse());
+run(() => URL.parse());
+for (const value of [new URL("a:b"), { in: new URL("a:b") }])
+  try { structuredClone(value); } catch (error) { log.push([error.name, error.message, error.code].join("~")); }
+for (const value of [new URL("https://u:p@h:81/p?q=1#z"), { a: [new URL("a:b")] }, new Page("http://h/"), { a: { b: new URL("a:b") } }]) run(() => inspect(value, { depth: 1 }));
+run(() => inspect(new URL("a:b"), { customInspect: false }));
+`;
+  const FILES = `for (const path of ["/a b/c#d?e%", "/a/../b\\\\c/", "/\u00e9~|^[]\\n\\t", "C:\\\\a b\\\\c", "\\\\\\\\server\\\\share\\\\x y", "\\\\\\\\server"])
+  for (const windows of [false, true]) run(() => (windows || path[0] === "/" ? url.pathToFileURL(path, { windows }).href : ""));
+for (const text of ["file:///a%20b/%C3%A9", "file:///a%2Fb", "file://host/a", "http://a/b", "file:///C:/a%5Cb", "file:///C:/a/b", "x", 1])
+  for (const windows of [false, true]) run(() => url.fileURLToPath(text, { windows }));
+run(() => url.fileURLToPath(new URL("file:///q?x#y")));
+for (const name of ["pathToFileURL", "fileURLToPath", "urlToHttpOptions", "domainToASCII", "domainToUnicode"]) log.push([url[name].name, url[name].length].join());
+run(() => url.pathToFileURL(["\\\\\\\\server\\\\share\\\\x"], { windows: true }));
+run(() => url.urlToHttpOptions(new URL("http://u%20x:p@[::1]:81/a/b?c#d")));
+run(() => url.urlToHttpOptions(1));
+for (const domain of ["EX%41MPLE.com", "xn--invalid.com", "a b", "", "1.2.3"]) run(() => url.domainToASCII(domain));
+run(() => url.domainToUnicode("Example.COM"));
+run(() => url.domainToASCII());
+`;
+  const LEGACY = `for (const text of ["http://user:pa%20ss@Example.com:80/p/a/t/h?q=s&a=1#hash", "//host/path", "/a?b", "javascript:alert(1)", " http://a.com/ \\t", "http://a b/", "mailto:x@y", "http://[::1]:3/x", "x:y@z", "HTTP:\\\\h\\\\p?\\\\", "http://h:99x/", "http://[1\\0]/", "https://evil.com:.example.com", "xn--a.com"])
+  for (const isParsed of [false, true]) run(() => [url.parse(text, isParsed, isParsed), url.format(url.parse(text, isParsed))]);
+for (const pair of [["/one/two/three", "four"], ["http://example.com/one", "/two"], ["http://a.com/b/c/d", "../../x?y#z"], ["http://a.com/b", "//c/d"], ["mailto:a@b", "c@d"], ["", "x"], ["http://a/b", ""]])
+  run(() => [url.resolve(...pair), url.resolveObject(...pair)]);
+run(() => url.format({ protocol: "http", host: "h:1", pathname: "x", query: { a: [1, 2], b: "c d" }, hash: "h" }));
+for (const options of [undefined, {}, { auth: false }, { fragment: false, unicode: true }, { search: false }, 1])
+  for (const text of ["http://u:p@h:1/x?y#z", "tel:1?2#3", "a:/.//b"]) run(() => url.format(new URL(text), options));
+for (const name of ["Url", "parse", "resolve", "resolveObject", "format", "pathToFileURL"]) log.push([url[name].name, url[name].length].join());
+run(() => [new url.Url(), url.parse("http://a") instanceof url.Url, url.URL === URL, url.pathToFileURL("/a b").href]);
+for (const value of [undefined, 1, {}]) run(() => url.parse(value));
+run(() => url.format(null));
+`;
+  it.each([
+    ["parts and setters", PARTS],
+    ["members and text in util.inspect", MEMBERS],
+    ["file paths and domains", FILES],
+    ["url.parse, url.format and url.resolve", LEGACY],
+  ])("gives Node's answers and errors for its %s", async (_name, uses) => {
+    const log: unknown = new Function("url", "inspect", `${RUN}${uses}return log;`)(
+      process.getBuiltinModule("node:url"),
+      process.getBuiltinModule("node:util").inspect,
+    );
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": `import url from "node:url";
+import { inspect } from "node:util";
+${RUN}${uses}const expected = ${JSON.stringify(log)};
+const index = expected.findIndex((text, position) => text !== log[position]);
+if (index !== -1 || log.length !== expected.length) throw new Error(index + ": " + log[index]);`,
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each([
+    ['new URL("https://\u00e9.com/")', "Node's URL with a non-ASCII host"],
+    ['new URL("https://%C3%A9.com/")', "Node's URL with a non-ASCII host"],
+    [
+      'new URL("a:b").host = "\u00e9"; new URL("http://a").host = "\u00e9"',
+      "Node's URL with a non-ASCII host",
+    ],
+    ['url.domainToUnicode("xn--9ca.com")', "Node's url.domainToUnicode of an xn-- name"],
+    ["URL.createObjectURL(1)", "Node's URL.createObjectURL"],
+    ['url.parse("http://\u00e9.com/")', "Node's url.parse of a non-ASCII host"],
+    [
+      'url.format(new URL("http://xn--9ca.com/"), { unicode: true })',
+      "Node's url.format of an xn-- host in Unicode",
+    ],
+  ])("stops at %s", async (source, stop) => {
+    const result = await checkModules({ "main.js": `import url from "node:url";\n${source}` });
+    expect(result.message).toContain(`tla-ts can't run ${stop}, which it doesn't model yet`);
   });
 });
 
