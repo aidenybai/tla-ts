@@ -78,9 +78,8 @@ describe("notes an error that a function throws in a state and that is no violat
       "export const read = (): number => {\n  if (count === 2) throw Date.now();\n  return count;\n};\n",
       '"read throws (not a violation): a value from the host"',
     ],
-    // The program draws the number at load: a draw in each call never ends (#3589).
     [
-      "that is a random number",
+      "that is a random number, drawn at load as a draw in each call never ends (#3589)",
       "const chosen = Math.random();\nexport const read = (): number => {\n  if (count === 2) throw chosen;\n  return count;\n};\n",
       '"read throws (not a violation): a value from the host"',
     ],

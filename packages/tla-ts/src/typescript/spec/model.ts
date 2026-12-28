@@ -269,13 +269,13 @@ IsReactError(r) ==
 IsMountable(thrown) == thrown = <<>> \/ IsReactError(thrown[1])
 \* The text of an engine's error, as Node prints it: the error's name, then its message.
 EngineText(r) == IF IsHostMessage(r) THEN CheckText(r) ELSE ThrownErrorName(r) \o ": " \o ThrownText(r)
-\* The text of what a check's call threw, or of the reason of a promise that it left rejected with no
-\* handler, as a violation or a note shows it.
 OutcomeText(r) ==
   (IF IsUnhandled(r) THEN "a promise is left rejected with no handler: " ELSE "")
   \o (IF IsEngineError(r) THEN EngineText(r) ELSE CheckText(r))
-\* The text of what the user's event a, <<state, kind, target, value>>, threw, or of the reason of a
-\* promise that it left rejected with no handler, as a violation shows it.
+\* OutcomeText for a note, which runs none of the program's code and reads no value of the host, as either could stop the check.
+RECURSIVE StoredMessage(_, _)
+StoredMessage(s, v) == LET o == O(s, v) d == OrdinaryGetOwnProperty(o, SV("message")) IN CASE o.class = "proxy" -> Undefined [] d # Absent -> IF IsDataDescriptor(d) THEN d.value ELSE Undefined [] o.proto = Null -> Undefined [] OTHER -> StoredMessage(s, o.proto)
+NoteText(r) == LET v == r.c.value m == IF IsObject(v) THEN StoredMessage(r.s, v) ELSE v IN CASE "host" \in DOMAIN m -> IF IsObject(v) THEN "an object whose message is a value from the host" ELSE "a value from the host" [] IsObject(v) /\ ~IsString(m) -> "an object without a stored message" [] OTHER -> OutcomeText(r)
 EventText(a, r) ==
   LET name == a[2] \o " " \o a[3] \o (IF a[2] = "change" THEN " " \o ToString(a[4]) ELSE "")
       text == IF IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" THEN EngineText(r) ELSE CheckText(r)
@@ -963,23 +963,6 @@ SettledFaultStepOf(s, name, args, documented) ==
          IF r.c.type = "throw" /\ IsFault(r, documented) THEN Assert(FALSE, OutcomeText(r))
          ELSE IF r.c.type # "throw" /\ Val(r) = False THEN Assert(FALSE, UnsettledText(name))
          ELSE ChangedOf(s, r) : x \in ModelRuns(s, name, args)}`;
-
-const NOTE_TEXT = foldNames(String.raw`RECURSIVE StoredMessage(_, _)
-StoredMessage(s, v) ==
-  LET o == O(s, v)
-      d == OrdinaryGetOwnProperty(o, SV("message"))
-  IN CASE o.class = "proxy" -> Undefined
-       [] d # Absent -> IF IsDataDescriptor(d) THEN d.value ELSE Undefined
-       [] o.proto = Null -> Undefined
-       [] OTHER -> StoredMessage(s, o.proto)
-\* OutcomeText for a note, which runs none of the program's code and reads no value of the host, as
-\* either could stop the check.
-NoteText(r) ==
-  LET v == r.c.value
-      m == IF IsObject(v) THEN StoredMessage(r.s, v) ELSE v
-  IN CASE "host" \in DOMAIN m -> IF IsObject(v) THEN "an object whose message is a value from the host" ELSE "a value from the host"
-       [] IsObject(v) /\ ~IsString(m) -> "an object without a stored message"
-       [] OTHER -> OutcomeText(r)`);
 
 type CheckKind =
   | "FaultReturnsOf"
@@ -4135,6 +4118,7 @@ const planModel = (
       "ModelCallBuiltin",
       "ModelIsCalledByCheck",
       "SetToSeq",
+      "NoteText",
       ...(typeChecks === undefined ? [] : ["ChangedOf"]),
       ...modelHeader,
       ...modelLoad,
@@ -4190,7 +4174,6 @@ const planModel = (
           .filter((name) => checkStepNames.has(name))
           .map((name) => `ASSUME ${assumedNames.get(name) ?? name}`)
       : []),
-    ...(isStrict ? [] : [NOTE_TEXT]),
   ];
   const finish = (compiled: JsTlaSpec): JsTlaModel => {
     const shown = new Set(shownIds);
