@@ -273,9 +273,9 @@ OutcomeText(r) ==
   (IF IsUnhandled(r) THEN "a promise is left rejected with no handler: " ELSE "")
   \o (IF IsEngineError(r) THEN EngineText(r) ELSE CheckText(r))
 \* OutcomeText for a note, which runs none of the program's code and reads no value of the host, as either could stop the check.
-RECURSIVE StoredMessage(_, _)
-StoredMessage(s, v) == LET o == O(s, v) d == OrdinaryGetOwnProperty(o, SV("message")) IN CASE o.class = "proxy" -> Undefined [] d # Absent -> IF IsDataDescriptor(d) THEN d.value ELSE Undefined [] o.proto = Null -> Undefined [] OTHER -> StoredMessage(s, o.proto)
-NoteText(r) == LET v == r.c.value m == IF IsObject(v) THEN StoredMessage(r.s, v) ELSE v IN CASE "host" \in DOMAIN m -> IF IsObject(v) THEN "an object whose message is a value from the host" ELSE "a value from the host" [] IsObject(v) /\ ~IsString(m) -> "an object without a stored message" [] OTHER -> OutcomeText(r)
+RECURSIVE StoredMessage(_, _, _)
+StoredMessage(s, v, holder) == LET o == O(s, holder) d == OrdinaryGetOwnProperty(o, SV("message")) message == Get(s, v, SV("message")) IN CASE o.class = "proxy" -> IF IsObject(o.slots.target) /\ O(s, o.slots.target).slots = [hostName |-> N("DOMException")] THEN Val(message) ELSE Undefined [] d # Absent -> IF IsDataDescriptor(d) THEN d.value ELSE LET c == OrdinaryGetOwnProperty(O(s, Intrinsic(s, "GlobalObject")), SV("DOMException")) p == IF c # Absent /\ IsDataDescriptor(c) /\ IsObject(c.value) THEN OrdinaryGetOwnProperty(O(s, c.value), SV("prototype")) ELSE Absent IN IF p # Absent /\ IsDataDescriptor(p) /\ p.value = holder THEN Val(message) ELSE Undefined [] o.proto = Null -> Undefined [] OTHER -> StoredMessage(s, v, o.proto)
+NoteText(r) == LET v == r.c.value m == IF IsObject(v) THEN StoredMessage(r.s, v, v) ELSE v IN CASE "host" \in DOMAIN m -> IF IsObject(v) THEN "an object whose message is a value from the host" ELSE "a value from the host" [] IsObject(v) /\ ~IsString(m) -> "an object without a stored message" [] OTHER -> OutcomeText(r)
 EventText(a, r) ==
   LET name == a[2] \o " " \o a[3] \o (IF a[2] = "change" THEN " " \o ToString(a[4]) ELSE "")
       text == IF IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" THEN EngineText(r) ELSE CheckText(r)

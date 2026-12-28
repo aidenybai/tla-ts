@@ -109,6 +109,11 @@ describe("notes an error that a function throws in a state and that is no violat
       '"read throws (not a violation): an object without a stored message"',
     ],
     [
+      "that is a DOMException of the program",
+      'export const read = (): number => {\n  if (count === 2) throw new DOMException("gone", "AbortError");\n  return count;\n};\n',
+      '"read throws (not a violation): gone"',
+    ],
+    [
       "without a prototype",
       "export const read = (): number => {\n  if (count === 2) throw Object.create(null);\n  return count;\n};\n",
       '"read throws (not a violation): an object without a stored message"',
@@ -132,6 +137,14 @@ export const set = (value: "a" | "b"): void => {
   globalThis.flag = value;
 };
 `;
+
+  it("that is the reason of an aborted signal", () => {
+    const checked = check(
+      `${COUNTER}export const read = (): number => {\n  if (count === 2) throw AbortSignal.abort().reason;\n  return count;\n};\n`,
+    );
+    expect(checked.notes).toEqual(['"read throws (not a violation): This operation was aborted"']);
+    expect(checked.status).toBe(0);
+  });
 
   it.each([
     ["in a state of globalThis", 'globalThis.flag === "b"', "b"],
