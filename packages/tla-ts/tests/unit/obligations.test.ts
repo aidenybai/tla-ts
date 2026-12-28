@@ -30,6 +30,27 @@ THEOREM TRUE
     ]);
   });
 
+  it("ignores the level of a definition that an ENABLEDaxioms step doesn't use", () => {
+    const [module] = getObligations(
+      [
+        {
+          file: "Test.tla",
+          source: `---- MODULE Test ----
+ENABLEDaxioms == TRUE (*{ by (prover:"enabledaxioms") }*)
+VARIABLE x
+B == (x')'
+A == x = 1
+THEOREM ENABLED (x' = 1) <=> TRUE
+<1>1. A OMITTED
+<1>2. QED BY <1>1, ENABLEDaxioms
+====`,
+        },
+      ],
+      () => undefined,
+    );
+    expect(module.obligations[0].isEnabledAxiomsSound).toBe(true);
+  });
+
   it("reads a proof of 5,000 sibling steps", () => {
     const steps = Array.from({ length: 5_000 }, (_value, index) => `<1>${index + 1}. TRUE OBVIOUS`);
     const source = `---- MODULE Test ----\nTHEOREM TRUE\n${steps.join("\n")}\n<1> QED OBVIOUS\n====\n`;
