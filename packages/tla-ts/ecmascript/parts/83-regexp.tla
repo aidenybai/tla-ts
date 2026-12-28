@@ -428,7 +428,7 @@ RegExpBuiltin(s, f, m, this, args, nt) ==
              d == O(v.s, C).slots.data
          IN Ok(SetO(v.s, C, [O(v.s, C) EXCEPT !.slots.data = [(IF d = Empty THEN LegacyRegExpNone ELSE d) EXCEPT !.input = Val(v).value]]),
                Undefined)
-    [] m = "escape" -> IF ~IsString(a1) THEN ThrowTypeError(s) ELSE Ok(s, Str(RxEscapeCodePoints(StringToCodePoints(a1.value, 0, <<>>), 1, <<>>)))
+    [] m = "escape" -> IF ~IsString(a1) THEN ThrowTypeError(s) ELSE Ok(s, Str(RxEscapeCodePoints(StringToCodePoints(a1.value), 1, <<>>)))
     \* RegExp.prototype.exec (§22.2.6.2).
     [] m = "exec" ->
          IF ~IsRegExpObject(s, this) THEN ThrowTypeError(s)

@@ -749,7 +749,7 @@ RECURSIVE RepeatUnits(_, _)
 RECURSIVE TrimString(_, _, _)
 RECURSIVE CodePointAt(_, _)
 RECURSIVE UTF16EncodeCodePoint(_)
-RECURSIVE StringToCodePoints(_, _, _)
+RECURSIVE StringToCodePoints(_)
 RECURSIVE CodePointsToUnits(_)
 RECURSIVE IsStringWellFormedUnicode(_, _)
 RECURSIVE ToWellFormed(_, _, _)
@@ -10244,7 +10244,7 @@ SerializeJSONProperty(s, state, key, holder) ==
        [] OTHER -> Ok(t, Undefined)
 \* QuoteJSONString (§25.5.2.3).
 QuoteJSONString(units) ==
-  LET cps == StringToCodePoints(units, 0, <<>>) IN
+  LET cps == StringToCodePoints(units) IN
   <<34>> \o FoldLeftSeq([i \in DOMAIN cps |->
     LET cp == cps[i] IN
     CASE cp = 8 -> <<92, 98>> [] cp = 9 -> <<92, 116>> [] cp = 10 -> <<92, 110>> [] cp = 12 -> <<92, 102>>
@@ -10509,10 +10509,11 @@ CodePointAt(units, pos) ==
 \* UTF16EncodeCodePoint (§11.1.1).
 UTF16EncodeCodePoint(cp) ==
   IF cp < 65536 THEN <<cp>> ELSE <<(cp - 65536) \div 1024 + 55296, ((cp - 65536) % 1024) + 56320>>
-\* StringToCodePoints (§11.1.5), from the 0-based position i, with lone surrogates as themselves.
-StringToCodePoints(units, i, acc) ==
-  IF i >= Len(units) THEN acc
-  ELSE LET cp == CodePointAt(units, i) IN StringToCodePoints(units, i + cp.count, Append(acc, cp.cp))
+\* StringToCodePoints (§11.1.5), with lone surrogates as themselves.
+StringToCodePoints(units) ==
+  LET IsPair(k) == units[k] \in 55296..56319 /\ units[k + 1] \in 56320..57343
+      starts == SelectSeq([k \in DOMAIN units |-> k], LAMBDA k : IF k = 1 THEN TRUE ELSE ~IsPair(k - 1))
+  IN IF \A k \in DOMAIN units : units[k] \notin 55296..57343 THEN units ELSE [k \in DOMAIN starts |-> CodePointAt(units, starts[k] - 1).cp]
 CodePointsToUnits(cps) == FoldLeftSeq([i \in DOMAIN cps |-> UTF16EncodeCodePoint(cps[i])])
 \* IsStringWellFormedUnicode (§6.1.4.2), from the 0-based position i.
 IsStringWellFormedUnicode(units, i) ==
@@ -10655,7 +10656,7 @@ StringIteratorBuiltin(s, f, m, this, args, nt) ==
 \* Unicode normalization (UAX #15) into form "NFC", "NFD", "NFKC", or "NFKD", as engine262's host
 \* does for String.prototype.normalize (§22.1.3.15).
 Normalize(units, form) ==
-  LET decomposed == CanonicalOrder(DecomposeAll(StringToCodePoints(units, 0, <<>>), form \in {"NFKC", "NFKD"}), 1, <<>>)
+  LET decomposed == CanonicalOrder(DecomposeAll(StringToCodePoints(units), form \in {"NFKC", "NFKD"}), 1, <<>>)
   IN CodePointsToUnits(IF form \in {"NFC", "NFKC"} THEN Compose(decomposed, 1, <<>>, 0, 256) ELSE decomposed)
 \* The index of the last row of a sorted table whose first field is at most key, or 0.
 UnicodeFloor(table, key, low, high) ==
@@ -10723,13 +10724,13 @@ CompositionFloor(a, b, low, high) ==
 \* Full case mapping, as engine262's host does for String.prototype.toLowerCase (§22.1.3.28) and
 \* toUpperCase (§22.1.3.30), with the Final_Sigma condition for U+03A3.
 ToLowercase(units) ==
-  LET cps == StringToCodePoints(units, 0, <<>>) IN
+  LET cps == StringToCodePoints(units) IN
   CodePointsToUnits(FoldLeftSeq([i \in DOMAIN cps |->
     IF cps[i] = 931 THEN <<IF IsCasedBefore(cps, i - 1) /\ ~IsCasedAfter(cps, i + 1) THEN 962 ELSE 963>>
     ELSE LET mapped == UnicodeMapping(UnicodeLowercaseRuns, UnicodeLowercaseSpecial, cps[i]) IN
          IF mapped = <<>> THEN <<cps[i]>> ELSE mapped]))
 ToUppercase(units) ==
-  LET cps == StringToCodePoints(units, 0, <<>>) IN
+  LET cps == StringToCodePoints(units) IN
   CodePointsToUnits(FoldLeftSeq([i \in DOMAIN cps |->
     LET mapped == UnicodeMapping(UnicodeUppercaseRuns, UnicodeUppercaseSpecial, cps[i]) IN
     IF mapped = <<>> THEN <<cps[i]>> ELSE mapped]))
@@ -15097,7 +15098,7 @@ RegExpBuiltin(s, f, m, this, args, nt) ==
              d == O(v.s, C).slots.data
          IN Ok(SetO(v.s, C, [O(v.s, C) EXCEPT !.slots.data = [(IF d = Empty THEN LegacyRegExpNone ELSE d) EXCEPT !.input = Val(v).value]]),
                Undefined)
-    [] m = "escape" -> IF ~IsString(a1) THEN ThrowTypeError(s) ELSE Ok(s, Str(RxEscapeCodePoints(StringToCodePoints(a1.value, 0, <<>>), 1, <<>>)))
+    [] m = "escape" -> IF ~IsString(a1) THEN ThrowTypeError(s) ELSE Ok(s, Str(RxEscapeCodePoints(StringToCodePoints(a1.value), 1, <<>>)))
     \* RegExp.prototype.exec (§22.2.6.2).
     [] m = "exec" ->
          IF ~IsRegExpObject(s, this) THEN ThrowTypeError(s)
