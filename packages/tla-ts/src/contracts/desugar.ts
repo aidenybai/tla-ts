@@ -297,16 +297,6 @@ const quoteInTag = (text: string) =>
 
 const hasSpread = (call: ts.CallExpression) => call.arguments.some(ts.isSpreadElement);
 
-/** Lists the laws and the contracts of a file that assume something, by the names that a check reports as met. */
-export const listAssuming = (source: string, fileName: string) => [
-  ...new Set(
-    Array.from(
-      desugar(source, fileName, "check").matchAll(/\$tlaMet\("([^"]+)"/g),
-      (match) => match[1],
-    ),
-  ),
-];
-
 /** Lowers a file's TLA statements to exported functions that the checker and the prover read, and leaves every line where it is. */
 export const desugar = (source: string, fileName: string, purpose: DesugarPurpose): string => {
   if (!/\bTLA\b/.test(source)) return source;
