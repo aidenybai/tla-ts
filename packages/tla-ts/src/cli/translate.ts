@@ -4,13 +4,13 @@ import { isContractProgram } from "../contracts/program";
 import { TlaTypeScriptError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
 import { fileSystem } from "../file-system";
-import { isLanguageFile, readLanguageFile } from "./contracts";
+import { isSpecificationFile, readLanguageFile } from "./contracts";
 import { TRANSLATE_COMMAND } from "./options";
 
 const MARK = "\\* Written by tla translate\n";
 
 const translate = (path: string) => {
-  if (!isLanguageFile(path)) {
+  if (!isSpecificationFile(path)) {
     throw new TlaTypeScriptError(`${path} isn't a .tla.ts file that imports TLA`);
   }
   const program = readLanguageFile(path);
