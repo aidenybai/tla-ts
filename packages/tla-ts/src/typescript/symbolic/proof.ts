@@ -412,7 +412,8 @@ const readFunctions = (
   const hasFree = [...kinds.values()].some((tags) => FREE_KINDS.some((kind) => tags.has(kind)));
   const isInvariantSymbol = (symbol: ts.Symbol) =>
     getPresent(kinds.get(symbol)).has("invariant") ||
-    (!FREE_KINDS.some((kind) => getPresent(kinds.get(symbol)).has(kind)) &&
+    (!getPresent(kinds.get(symbol)).has("action") &&
+      !FREE_KINDS.some((kind) => getPresent(kinds.get(symbol)).has(kind)) &&
       checker
         .getTypeOfSymbolAtLocation(symbol, entry)
         .getCallSignatures()
@@ -485,9 +486,10 @@ const readFunctions = (
     });
     const returnType = signatures[0].getReturnType();
     const isInvariant = tags.has("invariant");
+    const isBoolean = isInvariant || (!tags.has("action") && isBooleanType(returnType));
     return [
       {
-        kind: isInvariant || isBooleanType(returnType) ? "invariant" : "action",
+        kind: isBoolean ? "invariant" : "action",
         text: "",
         exportedName: held.path,
         opened: [],
@@ -495,9 +497,10 @@ const readFunctions = (
         node,
         value,
         parameters,
-        isBoolean: isInvariant || isBooleanType(returnType),
+        isBoolean,
         isDropping: isInvariant,
-        isMaybeBoolean: parameters.length === 0 && isMaybeBooleanType(returnType),
+        isMaybeBoolean:
+          !tags.has("action") && parameters.length === 0 && isMaybeBooleanType(returnType),
       },
     ];
   };

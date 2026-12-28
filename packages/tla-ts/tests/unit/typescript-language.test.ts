@@ -48,11 +48,11 @@ const writeFiles = (files: Readonly<Record<string, string>>) => {
   return folder;
 };
 
-const runBoth = async (files: Readonly<Record<string, string>>) => {
+const runBoth = async (files: Readonly<Record<string, string>>, entry = "main.ts") => {
   const folder = writeFiles(files);
   const [checked, proved] = await Promise.all([
-    run(folder, ["-workers", "1", "main.ts"]),
-    run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]),
+    run(folder, ["-workers", "1", entry]),
+    run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), entry]),
   ]);
   return { checked, proved };
 };
@@ -1281,6 +1281,79 @@ TLA.view(() => balance);
     expect(result.status).toBe(12);
     expect(result.output).toContain("Invariant Linearizable is violated.");
     expect(result.output).toContain(returned);
+  });
+});
+
+describe("a file that only states contracts of functions it imports", () => {
+  const model = `export let count: 0 | 1 | 2 = 0;
+export const bump = (step: 0 | 1) => {
+  count = ((count + step) % 3) as 0 | 1 | 2;
+  return count;
+};
+export const push = (step: 0 | 1): boolean => {
+  count = ((count + step) % 3) as 0 | 1 | 2;
+  return count > 0;
+};
+`;
+  const holding = "exit.ok && exit.value === (pre(() => count) + step) % 3";
+
+  it.each([
+    ["a contract that holds", "main.ts", "bump", holding, "count <= 2", 0, 0],
+    ["a contract that holds", "main.tla.ts", "bump", holding, "count <= 2", 0, 0],
+    [
+      "a contract that a later call breaks",
+      "main.ts",
+      "bump",
+      "exit.value === step",
+      "true",
+      12,
+      3,
+    ],
+    ["an invariant that a later call breaks", "main.ts", "bump", "exit.ok", "count < 2", 12, 3],
+    ["a call that returns false", "main.ts", "push", "exit.ok", "count <= 2", 0, 0],
+    ["a call that returns a boolean", "main.ts", "push", "exit.ok", "count < 2", 12, 3],
+  ])(
+    "calls them in each state for %s: %s",
+    async (_title, fileName, action, contract, invariant, checkStatus, proveStatus) => {
+      const results = await runBoth(
+        {
+          "model.ts": model,
+          [fileName]: `import { ${action}, count } from "./model.ts";
+TLA.contract(${action}, ({ args: [step], exit, pre }) => ${contract});
+TLA.invariant(() => ${invariant});
+`,
+        },
+        fileName,
+      );
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
+  it("calls a function of an imported namespace", async () => {
+    const results = await runBoth({
+      "model.ts": model,
+      "main.ts": `import * as model from "./model.ts";
+TLA.contract(model.bump, ({ args: [step], exit }) => exit.value === step);
+`,
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
+  });
+
+  it("calls only the file's own exports when it has any", async () => {
+    const results = await runBoth({
+      "model.ts": model,
+      "main.ts": `import { bump, count } from "./model.ts";
+export const start = (): void => {
+  if (count === 0) bump(1);
+};
+TLA.contract(bump, ({ exit }) => exit.ok);
+TLA.invariant(() => count < 2);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
   });
 });
 

@@ -1217,6 +1217,51 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     } else define(statement, operator, getPredicate(call.arguments[0], call));
   };
 
+  const isOwnExport = (node: ts.Statement) => {
+    if (ts.isExportDeclaration(node)) return !node.isTypeOnly;
+    if (ts.isExportAssignment(node)) return true;
+    if (!isExportedStatement(node)) return false;
+    if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) return false;
+    const operator = getStatement(node)?.operator;
+    return operator === undefined || operator === "contract";
+  };
+
+  const listImportedNames = (node: ts.Statement) => {
+    const clause = ts.isImportDeclaration(node) ? node.importClause : undefined;
+    const bindings = clause?.namedBindings;
+    const defaults = clause?.name === undefined ? [] : [clause.name.text];
+    if (bindings === undefined) return defaults;
+    return ts.isNamespaceImport(bindings)
+      ? [...defaults, bindings.name.text]
+      : [...defaults, ...bindings.elements.map((specifier) => specifier.name.text)];
+  };
+
+  const exportImportedActions = () => {
+    const imported = new Set(file.statements.flatMap(listImportedNames));
+    const subjects = new Set(
+      file.statements.flatMap((node) => {
+        const statement = getStatement(node);
+        const subject =
+          statement?.operator === "contract" ? statement.call.arguments[0] : undefined;
+        const target = subject === undefined ? undefined : skipParentheses(subject);
+        if (target === undefined || !isEntityName(target) || getMethodPath(target) !== undefined)
+          return [];
+        const text = target.getText(file);
+        return imported.has(text.split(".")[0]) ? [text] : [];
+      }),
+    );
+    for (const subject of subjects) {
+      const name = getFreshName(getPresent(subject.split(".").at(-1)));
+      const result = `ReturnType<typeof ${subject}>`;
+      tail.push(
+        mode === "prove"
+          ? `${getTag("action")} const ${name} = ${subject};`
+          : `const ${name} = (...args: Parameters<typeof ${subject}>) => ${subject}(...args) as [${result}] extends [boolean] ? void : ${result};`,
+        `export { ${name}${subject.includes(".") ? "" : ` as ${subject}`} };`,
+      );
+    }
+  };
+
   replace(languageImport.getStart(file), languageImport.end, "");
   for (const node of file.statements) {
     if (node === languageImport) continue;
@@ -1246,6 +1291,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     };
     visit(node);
   }
+  if (!file.statements.some(isOwnExport)) exportImportedActions();
   if (used.has("contract")) for (const name of ["equality", "assume"]) used.add(name);
   const helpers = [
     ...(used.size > 0 ? [STATE_CODE] : []),
