@@ -110,6 +110,7 @@ CssShortArgs(name, given) ==
       isNearest == \A i \in DOMAIN args : (\E k \in start : i >= k) \/ args[i] = CssWord(N("closest-side"))
   IN CASE args = <<>> -> args
        [] name = N("calc-size") -> CssSizeArgs(given)
+       [] name \in CssAnchorCalls -> IF n > 1 /\ (IF n > 1 THEN args[2].t = "name" ELSE FALSE) THEN <<args[2], args[1]>> \o SubSeq(args, 3, n) ELSE args
        [] name = N("palette-mix") -> CssPaletteMix(args)
        [] name \in {N("counter"), N("counters")} /\ isLastPlain({N("decimal")}) -> SubSeq(args, 1, n - 2)
        [] name \in CssRadialGradients \cup CssConicGradients \cup CssLinearGradients -> CssGradientArgs(name, args)
@@ -186,7 +187,6 @@ CssIsBadFunction(property, part) ==
        [] name = N("polygon") -> \E i \in rounds : NumLess(args[i + 1].n, PosZero)
        \* A path that starts anew at its end shows whether all of it was read.
        [] name = N("path") -> property # <<100>> /\ (texts = <<>> \/ (IF texts = <<>> THEN FALSE ELSE LET read == PathParse(texts[1].v) IN read = <<>> \/ Len(PathParse(texts[1].v \o N(" M0 0"))) = Len(read)))
-       [] name = N("anchor-size") -> property = N("flex-basis")
        [] name = N("light-dark") -> property = N("cursor") /\ \E i \in DOMAIN args : args[i].t = "function" /\ (IF args[i].t = "function" THEN WebLower(args[i].v) \in CssRadialGradients \cup CssConicGradients \cup CssLinearGradients ELSE FALSE)
        [] name = N("drop-shadow") -> LET far == SelectSeq(args, LAMBDA one : one.t \in {"number", "math"}) IN Len(far) = 3 /\ (IF Len(far) = 3 THEN far[3].t = "number" /\ (IF far[3].t = "number" THEN NumLess(far[3].n, PosZero) ELSE FALSE) ELSE FALSE)
        [] name = N("symbols") -> CssIsWordOf(args[1], {N("numeric"), N("alphabetic")}) /\ Len(args) < 3
@@ -265,6 +265,12 @@ CssCountersForm(name, parts) ==
 CssEmphasisForm(parts) == IF Len(parts) = 2 /\ parts[1] = CssWord(N("filled")) THEN Tail(parts) ELSE parts
 CssLimitsForm(parts) ==
   LET n == Len(parts) IN IF n = 3 /\ (IF n = 3 THEN parts[3] = parts[2] ELSE FALSE) THEN CssLimitsForm(SubSeq(parts, 1, 2)) ELSE IF n = 2 /\ (IF n = 2 THEN parts[2] = CssWord(N("auto")) ELSE FALSE) THEN <<parts[1]>> ELSE parts
+\* An area that spans the other axis, which goes without saying where the word names its own (CSS Anchor Positioning §3.1).
+CssAreaForm(parts) ==
+  LET all == CssWord(N("span-all"))
+      vague == {CssWord(word) : word \in {N("center"), N("start"), N("end"), N("span-start"), N("span-end"), N("self-start"), N("self-end"), N("span-self-start"), N("span-self-end")}}
+      rest == SelectSeq(parts, LAMBDA part : part # all)
+  IN IF Len(rest) = 1 /\ (IF Len(rest) = 1 THEN rest[1] \notin vague ELSE FALSE) THEN rest ELSE IF Len(parts) = 2 /\ (IF Len(parts) = 2 THEN parts[1] = parts[2] ELSE FALSE) THEN <<parts[1]>> ELSE parts
 CssDropWord(name) ==
   LET table ==
         (N("grid-auto-flow") :> N("row")) @@ (N("text-fit") :> N("consistent")) @@ (N("text-emphasis-position") :> N("right")) @@ (N("scroll-snap-type") :> N("proximity"))

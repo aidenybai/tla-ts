@@ -83,8 +83,10 @@ LayoutKnown(s, cx, target) ==
       used == IF zoom = OneNum THEN values ELSE [name \in DOMAIN values |-> IF FetchFind(values[name], N("px"), 1) = 0 THEN values[name] ELSE LayoutZoomed(values[name], zoom)]
       fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
       \* What a positioned box would have been, which gives its static position.
-      place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN N("-display") :> CssSpecifiedWord(s, matched, target, N("display")) ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1]
+      place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN (N("-display") :> CssSpecifiedWord(s, matched, target, N("display"))) @@ (N("-anchored") :> AnchorIsAsked(values, declared)) ELSE <<>>
+  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
+         !.anchors = IF N("anchor-name") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-name"))) @@ @ ELSE @,
+         !.confines = IF N("anchor-scope") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-scope"))) @@ @ ELSE @]
 \* The legacy boxes, which are flex containers whose properties have other names (Compatibility §3.1.2). A clamp that needs one has no effect elsewhere.
 LegacyBoxes == {N("-webkit-box"), N("-webkit-inline-box")}
 LegacyStyles(s, cx, target, values, above) ==
@@ -92,9 +94,9 @@ LegacyStyles(s, cx, target, values, above) ==
       isDown == values[N("-webkit-box-orient")] \in {N("vertical"), N("block-axis")}
       align == values[N("-webkit-box-align")]
       pack == values[N("-webkit-box-pack")]
-      Flex(word) == IF word \in {N("start"), N("end")} THEN N("flex-") \o word ELSE IF word = N("justify") THEN N("space-between") ELSE word
+      Flex(word) == IF word \in {N("start"), N("end")} THEN N("flow-") \o word ELSE IF word = N("justify") THEN N("space-between") ELSE word
       own == (N("flex-direction") :> IF isDown THEN N("column") ELSE N("row")) @@ (N("flex-wrap") :> N("nowrap")) @@ (N("align-items") :> Flex(align)) @@ (N("justify-content") :> Flex(pack))
-      item == (N("flex-grow") :> values[N("-webkit-box-flex")]) @@ (N("flex-shrink") :> values[N("-webkit-box-flex")]) @@ (N("order") :> values[N("-webkit-box-ordinal-group")])
+      item == (N("flex-grow") :> values[N("-webkit-box-flex")]) @@ (N("flex-shrink") :> values[N("-webkit-box-flex")]) @@ (N("order") :> values[N("-webkit-box-ordinal-group")]) @@ (N("align-self") :> N("auto"))
       isIdle == values[N("continue")] = N("-webkit-legacy") /\ (values[N("-webkit-box-orient")] # N("vertical") \/ CssSpecifiedWord(s, cx, target, N("display")) \notin LegacyBoxes)
   IN (IF values[N("display")] \in LegacyBoxes THEN own ELSE <<>>) @@ (IF isItem THEN item ELSE <<>>) @@ (IF isIdle THEN N("continue") :> N("normal") ELSE <<>>)
 LayoutZoomOf(text) ==
@@ -163,9 +165,9 @@ LayoutStyles(s, cx, node) ==
       isOpen == node \notin DOMAIN cx.sizes /\ LayoutCanContain(s, node, own.known[target].values[N("display")]) /\ Range(WebSplit(own.known[target].values[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("inline-size")} # {}
   IN IF ~isShown THEN own ELSE IF isOpen THEN [backed EXCEPT !.open = @ \cup {node}] ELSE Marked(done, N("::after"))
 \* What a layout of a page needs to know of its styles, whose known has every target.
-LayoutReady(s, root, sizes) ==
+LayoutReady(s, root, sizes, found) ==
   LET given == CssReadyFor(s, root, LayoutShadows(s, root, {}))
-      styled == [given EXCEPT !.cx.sizes = sizes]
+      styled == [given EXCEPT !.cx.sizes = sizes, !.cx.tries = IF found = Absent THEN @ ELSE found.tries, !.cx.ties = IF found = Absent THEN @ ELSE found.ties]
       doc == styled.cx.doc
       hasRules == \E i \in DOMAIN styled.cx.facts : styled.cx.facts[i].k = "font-face"
       kept == WebSlotOr(styled.s, doc, "fonts", Absent)

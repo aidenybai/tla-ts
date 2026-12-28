@@ -33,7 +33,7 @@ CssSizeArgs(args) == [i \in DOMAIN args |-> IF args[i].t \in {"number", "math"} 
 \* A calculation with a tree for its size.
 CssSizeWith(node, size) ==
   CASE node.k = "num" -> IF node.unit # CssSizeUnit THEN node ELSE IF node.n = OneNum THEN size ELSE [k |-> "product", items |-> <<CssNum(node.n, <<>>), size>>]
-    [] node.k = "channel" -> node
+    [] node.k \in {"channel", "part"} -> node
     [] node.k \in {"negate", "invert"} -> [node EXCEPT !.item = CssSizeWith(@, size)]
     [] OTHER -> [node EXCEPT !.items = [i \in DOMAIN @ |-> CssSizeWith(@[i], size)] \o <<>>]
 CssSizeHas(node) == CssSizeUnit \in CssTreeUnits(node)

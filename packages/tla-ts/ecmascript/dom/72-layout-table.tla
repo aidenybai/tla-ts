@@ -1,6 +1,7 @@
 \* Tables (CSS Tables 3). A table's parts are boxes of the kind part, which only a table lays out.
 TableGroups == {N("table-row-group"), N("table-header-group"), N("table-footer-group")}
 TableParts == TableGroups \cup {N("table-row"), N("table-cell"), N("table-caption"), N("table-column"), N("table-column-group")}
+TableIsTitled(box) == LayoutIsTable(box) /\ \E i \in DOMAIN box.kids : TableIsNamed(box.kids[i], {N("table-caption")})
 LayoutIsTable(box) == box.k # "text" /\ box.k # "break" /\ box.k # "inline" /\ (IF box.k \in {"text", "break", "inline"} THEN FALSE ELSE box.display \in {N("table"), N("inline-table")})
 TableIsPart(kid) == kid.k = "part"
 TableIsNamed(kid, names) == IF kid.k = "part" THEN kid.display \in names ELSE FALSE
@@ -465,7 +466,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
             filled == IF drop = 0 \/ (IF isPaged THEN StripAt(g.strip, cy).i # StripAt(g.strip, cy + LayoutMax(outer, 1) - 1).i ELSE FALSE) THEN laid ELSE [laid EXCEPT !.frags = LayoutShift(@, 0, drop), !.pending = LayoutShiftWaiting(@, 0, drop), !.bottom = @ + drop]
             isHolder == cell.box.node # Null /\ (IF cell.box.node = Null THEN FALSE ELSE LayoutHolds(cell.box.v))
             wide == Wide(cell)
-            held == IF isHolder THEN LayoutHeld(g, cell.box, filled.pending, cx + cell.edges.border[4], cy + cell.edges.border[1], wide - cell.edges.border[2] - cell.edges.border[4], outer - cell.edges.border[1] - cell.edges.border[3], Absent) ELSE [frags |-> <<>>, pending |-> filled.pending]
+            held == IF isHolder THEN LayoutHeld(g, cell.box, filled.pending, cx + cell.edges.border[4], cy + cell.edges.border[1], wide - cell.edges.border[2] - cell.edges.border[4], outer - cell.edges.border[1] - cell.edges.border[3], Absent, [frags |-> filled.frags, port |-> Absent]) ELSE [frags |-> <<>>, pending |-> filled.pending]
             content == filled.frags \o held.frags
             bounds == <<cx + cell.edges.border[4], cy + cell.edges.border[1], cx + wide - cell.edges.border[2], cy + outer - cell.edges.border[3]>>
             isLeftward == cell.box.v[N("direction")] = N("rtl")
@@ -501,7 +502,7 @@ TablePlace(g, box, x, y, w, h, floats, room) ==
                 @@ (IF ~TableIsCollapsed(box) THEN <<>> ELSE [rims |-> [lines |-> TableRimLines(grid, LineLeft, LineTop), way |-> ModeStraight, own |-> <<x, top, whole, height>>]])>>
       pending == upper.pending \o ConcatMap(placed, LAMBDA one : one.pending) \o lower.pending \o ([i \in DOMAIN grid.loose |-> [box |-> [grid.loose[i] EXCEPT !.flow = "positioned"], x |-> left, y |-> start, right |-> left + inner, isRight |-> isRight, within |-> Null, rect |-> Absent]] \o <<>>)
       isHolder == box.node # Null /\ (IF box.node = Null THEN FALSE ELSE LayoutHolds(box.v))
-      held == IF isHolder THEN LayoutHeld(g, box, pending, x + edges.border[4], top + edges.border[1], whole - edges.border[2] - edges.border[4], height - edges.border[1] - edges.border[3], Absent) ELSE [frags |-> <<>>, pending |-> pending]
+      held == IF isHolder THEN LayoutHeld(g, box, pending, x + edges.border[4], top + edges.border[1], whole - edges.border[2] - edges.border[4], height - edges.border[1] - edges.border[3], Absent, [frags |-> upper.frags \o rowFrags \o ConcatMap(placed, LAMBDA one : one.frags) \o lower.frags, port |-> Absent]) ELSE [frags |-> <<>>, pending |-> pending]
       \* The baseline of a row whose cells don't share one is the lowest end of their contents.
       Based(row) ==
         LET mine == SelectSeq(cells, LAMBDA cell : cell.row = row) IN

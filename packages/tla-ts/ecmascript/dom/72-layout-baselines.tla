@@ -8,7 +8,7 @@ BaselineAt(v, font, word) ==
       plain == Of(N("romn"), rise)
       over == Of(N("idtp"), Absent)
       under == Of(N("ideo"), Absent)
-      central == CASE over # Absent /\ under # Absent -> (over + under) \div 2 [] over # Absent -> over - font.size \div 2 [] under # Absent -> under + font.size \div 2 [] OTHER -> (font.ascent - font.descent) \div 2
+      central == CASE over # Absent /\ under # Absent -> (over + under) \div 2 [] over # Absent -> over - font.size \div 2 [] under # Absent -> under + font.size \div 2 [] OTHER -> IF font.up = "none" THEN (font.ascent - font.descent) \div 2 ELSE 0
   IN CASE word \in {N("text-top"), N("text-before-edge")} -> font.ascent
        [] word \in {N("text-bottom"), N("text-after-edge")} -> 0 - font.descent
        [] word = N("ideographic") -> IF under # Absent THEN under ELSE IF over # Absent THEN over - font.size ELSE 0 - font.descent
@@ -33,5 +33,5 @@ BaselineShift(up, style, above, below, Level(_)) ==
       moved == style[N("baseline-shift")]
       length == LayoutLength(N("baseline-shift"), moved, LayoutFont(style).line)
   IN up.shift
-     + (CASE how = N("middle") -> (above - below) \div 2 - Held(how) [] how \in {N("text-top"), N("text-before-edge")} -> above - Held(how) [] how \in {N("text-bottom"), N("text-after-edge")} -> 0 - below - Held(how) [] OTHER -> Level(word) - Held(word))
+     + (CASE how = N("middle") -> (above - below) \div 2 - up.font.high \div 2 [] how \in {N("text-top"), N("text-before-edge")} -> above - Held(how) [] how \in {N("text-bottom"), N("text-after-edge")} -> 0 - below - Held(how) [] OTHER -> Level(word) - Held(word))
      + (CASE moved = N("sub") -> up.font.size \div 5 [] moved = N("super") -> 0 - up.font.size \div 3 [] length # Absent -> 0 - length [] OTHER -> 0)

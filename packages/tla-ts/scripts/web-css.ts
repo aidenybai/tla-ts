@@ -219,6 +219,14 @@ const GIVEN_STYLES = new Map([
     "text-align",
     "start | end | left | right | center | <string> | justify | match-parent | justify-all | -webkit-left | -webkit-center | -webkit-right",
   ],
+  [
+    "align-self",
+    "auto | <overflow-position>? [ normal | <self-position> | anchor-center ] | stretch | <baseline-position>",
+  ],
+  [
+    "justify-self",
+    "auto | <overflow-position>? [ normal | <self-position> | left | right | anchor-center ] | stretch | <baseline-position>",
+  ],
   ["clip", "auto | <legacy-rect>"],
   ["color-scheme", "normal | [ light | dark | <scheme-ident> ]+ && only?"],
   ["container-name", "none | <container-ident>+"],
@@ -273,6 +281,7 @@ const GIVEN_TYPES: readonly [string, string][] = [
     "grid-line",
     "auto | <grid-ident> | [ <integer> && <grid-ident>? ] | [ span && [ <integer [1,∞]> || <grid-ident> ] ]",
   ],
+  ["anchor()", "anchor( [ <anchor-name>? && <anchor-side> ] , <length-percentage>? )"],
   ["rect()", "rect( [ <length-percentage> | auto ]{4} [ round <'border-radius'> ]? )"],
   ["legacy-rect", "rect( [ [ <length> | auto ]#{4} | [ <length> | auto ]{4} ] )"],
   [

@@ -60,9 +60,10 @@ UserKeyDown(s, id, units) ==
       isEscape == units[1] = 57356
       acted == IF isEscape THEN LockLeave(s) ELSE UserActivated(s, at.id)
       held == SetUser(acted, [keys |-> keys \cup {units[1]}])
-      down == KeySend(held, at, N("keydown"), units, units[1] \in keys)
       modifiers == UserModifiers(held)
       isPlain == modifiers.ctrlKey = False /\ modifiers.metaKey = False /\ modifiers.altKey = False
+      keyed == IF isPlain /\ KeyShown(units).name # N("Shift") THEN FocusKeyed(held) ELSE held
+      down == KeySend(keyed, at, N("keydown"), units, units[1] \in keys)
       now == UserFocus(down.s, id)
       press == IF isPlain /\ (KeyIsPrinted(units) \/ KeyIsEnter(units)) THEN KeySend(down.s, now, N("keypress"), units, units[1] \in keys) ELSE Ok(down.s, True)
       after == UserFocus(press.s, id)
@@ -71,7 +72,7 @@ UserKeyDown(s, id, units) ==
   IN IF isEscape /\ FullEscapes(s, at.id, units[1] \in keys) THEN FullExitAll(SetUser(LockLeave(s), [keys |-> keys \cup {units[1]}]), WebPageAt(s, WebTopPage(s, id)).document)
      ELSE IF Val(down) = False THEN down.s
      ELSE IF isEscape THEN IF WebPageAt(down.s, at.id).isClosed THEN down.s ELSE CloseByUser(down.s, at.id).s
-     ELSE IF Val(press) = False THEN press.s ELSE IF accessed # Null THEN WebInPage(press.s, after.id, LAMBDA t : [s |-> KeyReaches(t, accessed)]).s
+     ELSE IF Val(press) = False THEN press.s ELSE IF accessed # Null THEN WebInPage(FocusKeyed(press.s), after.id, LAMBDA t : [s |-> KeyReaches(t, accessed)]).s
      ELSE DeedActing(press.s, at.id, N("keydown"), DeedOfButton(press.s, at.id, KeyShown(units).number), LAMBDA u : WebInPage(u, after.id, LAMBDA t : [s |-> KeyActs(t, [after EXCEPT !.pressed = at.focused], units, modifiers)]).s)
 UserKeyUp(s, id, units) ==
   LET at == UserFocus(s, id)

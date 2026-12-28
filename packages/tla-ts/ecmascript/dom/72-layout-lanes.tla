@@ -22,7 +22,7 @@ LanesMeasured(g, box, given, axis, hold, way) ==
       asked == FlexAsked(ready.g, item, edges, 2, hold)
       tall == FlexClamp(ready.g, item, edges, 2, hold, IF asked # Absent THEN asked ELSE FlexTall(ready.g, item, edges, wide, hold))
       placed == LayoutPlace(ready.g, [item EXCEPT !.flow = "item"], 0, 0, wide, tall, <<>>, LayoutOr(hold[1], 0))
-  IN [edges |-> edges, w |-> wide, h |-> tall, lean |-> IF GridPrefers(box, item, axis) = "none" THEN GridUpright ELSE GridLean(box, item, axis, edges, placed, (IF axis = 1 THEN wide ELSE tall) + FlexExtra(edges)[axis])]
+  IN [edges |-> edges, w |-> wide, h |-> tall, lean |-> IF GridPrefers(box, item, axis) = "none" THEN GridUpright ELSE GridLean(box, item, axis, GridPrefers(box, item, axis), edges, placed, (IF axis = 1 THEN wide ELSE tall) + FlexExtra(edges)[axis])]
 \* A subgrid among the items at the tracks that it spans on the grid axis. Those that have an automatic position get no names (§3.2).
 LanesTied(box, item, host, axis, span, sizes, reaches, isNamed) ==
   LET Both(own) == IF axis = 1 THEN <<own, Absent>> ELSE <<Absent, own>> IN SubgridTied(box, item, host, Both(span), Both(sizes), Both(reaches), isNamed)
@@ -45,7 +45,7 @@ LanesContributions(g, box, items, asked, host, hold, way) ==
             one == LanesMeasured(g, box, given, axis, <<hold[1], Absent>>, way)
             tall == one.h + FlexExtra(one.edges)[2] + FlexSpace(FlexMargins(one.edges, 2))
             isCyclic == GridIsCyclic(items[i], axis, tracks, IF IsAuto(i) THEN [first |-> 1, last |-> Len(tracks)] ELSE span)
-            lean == IF isCyclic THEN GridUpright ELSE IF axis = 2 THEN one.lean ELSE IF GridPrefers(box, items[i], 1) = "none" THEN GridUpright ELSE GridLean(box, ready.item, 1, edges, placed, wide + FlexExtra(edges)[1])
+            lean == IF isCyclic THEN GridUpright ELSE IF axis = 2 THEN one.lean ELSE IF GridPrefers(box, items[i], 1) = "none" THEN GridUpright ELSE GridLean(box, ready.item, 1, GridPrefers(box, ready.item, 1), edges, placed, wide + FlexExtra(edges)[1])
             entry == (IF axis = 2 THEN GridContribution(g, items[i], 2, one.edges, tall, tall, lean) ELSE GridContribution(g, items[i], 1, edges, outer[1], outer[2], lean)) @@ span
             Sized(own) == own @@ [wide |-> own.last - own.first + 1, isSet |-> ~IsAuto(i)]
             shared == IF ~SubgridIsTied(given, axis) THEN <<>> ELSE SubgridEntries(ready.g, given, axis, IF axis = 2 THEN one.w ELSE Absent)

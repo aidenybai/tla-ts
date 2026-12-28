@@ -1,5 +1,5 @@
 \* Focus (HTML §6.6). The agent's focused is the element whose document's focused area it is, or
-\* Null for the viewport, and isFocusShown whether :focus-visible matches it. The agent's front is the
+\* Null for the viewport, and focusWay whether :focus-visible matches it. The agent's front is the
 \* top page whose window has the system focus, or 0.
 WebFlatParent(s, node) ==
   LET slot == WebLink(s, node, "assigned")
@@ -107,7 +107,7 @@ WebMoveFocus(s, to) ==
       blurred == FocusBlurred(freed, old, FocusOuter(new))
       quiet == WebFold(LAMBDA acc, entry : IF entry.node = Null THEN acc ELSE SetWebPageAt(acc, entry.id, [focused |-> entry.node]), cleared, new)
   IN IF was = goal THEN s ELSE IF WebState(s).front # top THEN SkipStale(quiet)
-     ELSE IF FocusNow(blurred, top) # SubSeq(was, Len(old) + 1, Len(was)) \/ WebPageAt(blurred, id).isClosed THEN blurred ELSE ClipSeen(FocusGained(blurred, new, top, FocusOuter(old)))
+     ELSE IF FocusNow(blurred, top) # SubSeq(was, Len(old) + 1, Len(was)) \/ WebPageAt(blurred, id).isClosed \/ (to # Null /\ ~WebIsConnected(blurred, to)) THEN blurred ELSE ClipSeen(FocusGained(blurred, new, top, FocusOuter(old)))
 \* Gives the system focus to a window, or to none for 0.
 FocusFront(s, top) ==
   LET front == WebState(s).front
@@ -134,9 +134,9 @@ WebFocusOn(s, this, a) ==
   LET isRoot == WebIsActive(s, WebRootHost(s, this)) /\ this = WebDocumentElement(s, O(s, this).slots.doc) /\ WebFocusArea(s, this) = Null
       area == IF WebIsActive(s, WebRootHost(s, this)) THEN IF WebFocusArea(s, this) # Null \/ WebDelegates(s, this) THEN WebFocusArea(s, this) ELSE IF FocusScrolls(s, this) THEN this ELSE Null ELSE Null
       now == WebPage(s).focused
-      isShown == IF "focusVisible" \in DOMAIN a[1] THEN a[1]["focusVisible"] # False ELSE now = Null \/ WebState(s).isFocusShown \/ EditIsText(s, area) \/ WebIsEditingHost(s, area)
+      way == IF "focusVisible" \in DOMAIN a[1] THEN IF a[1]["focusVisible"] = False THEN "hidden" ELSE "shown" ELSE IF WebState(s).isPointed THEN "plain" ELSE "shown"
       frame == IF area = Null THEN 0 ELSE WebFrameOf(s, area)
-      noted == SetWebPage(SetWebState(s, [isFocusShown |-> isShown]), [startAt |-> area])
+      noted == SetWebPage(SetWebState(s, [focusWay |-> way]), [startAt |-> area])
       isStill == IF "preventScroll" \in DOMAIN a[1] THEN a[1]["preventScroll"] = True ELSE FALSE
       Shown(state) == IF isStill \/ (~isRoot /\ WebPage(state).focused # area) THEN state ELSE ViewShow(state, IF isRoot THEN this ELSE area, [block |-> "center", inline |-> "center", behavior |-> N("auto"), isNearest |-> FALSE]).s
   IN Ok(IF isRoot THEN Shown(WebMoveFocus(SetWebPage(s, [startAt |-> Null]), Null)) ELSE IF area = Null THEN s ELSE IF area = now /\ frame = 0 THEN Shown(s) ELSE IF frame # 0 THEN WebInPage(noted, frame, LAMBDA t : [s |-> WebMoveFocus(t, Null)]).s ELSE WebFocusSelects(Shown(WebMoveFocus(noted, area)), area), Undefined)
@@ -186,6 +186,13 @@ WebFocusedOf(s, node) == LET id == WebPageOfNode(s, node) IN IF id = 0 THEN Null
 WebMatchesFocus(s, node) ==
   LET focused == WebFocusedOf(s, node) IN
   focused # Null /\ (focused = node \/ (WebShadowOf(s, node) # Null /\ WebIsIncludingAncestor(s, WebShadowOf(s, node), focused)))
+\* Whether the focus is on an element and shown. An element that a press focused shows it only where keys type into it (HTML §6.6.4).
+FocusTakesKeys(s, node) ==
+  EditIsText(s, node) \/ WebIsEditingHost(s, node) \/ (IF WebIsHtml(s, node, {N("input")}) THEN WebInputType(s, node) \in WebDateTypes \cup {N("datetime-local")} ELSE FALSE)
+FocusIsShown(s, node) ==
+  LET way == WebState(s).focusWay IN WebFocusedOf(s, node) = node /\ way # "hidden" /\ (way = "shown" \/ FocusTakesKeys(s, node))
+\* Shows where the focus is once keys are used.
+FocusKeyed(s) == IF WebState(s).focusWay = "shown" /\ ~WebState(s).isPointed THEN s ELSE SetWebState(WebUnstyled(s), [focusWay |-> "shown", isPointed |-> FALSE])
 WebHoldsFocus(s, node) == WebFocusedOf(s, node) # Null /\ WebHoldsFlat(s, node, WebFocusedOf(s, node))
 WebHoldsFlat(s, node, below) == IF below = Null THEN FALSE ELSE below = node \/ (~LayoutIsTop(s, below) /\ WebHoldsFlat(s, node, WebFlatParent(s, below)))
 

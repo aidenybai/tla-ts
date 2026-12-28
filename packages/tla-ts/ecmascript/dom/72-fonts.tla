@@ -466,7 +466,8 @@ FontNeeds(s, set) ==
       holders == {node \in {got.frags[i].node : i \in DOMAIN got.frags} : IF node.type = "pseudo" THEN LayoutTarget(node) \in DOMAIN got.cx.known ELSE WebIs(got.s, node, "Element")}
       Wanted(node, isText) ==
         LET isPseudo == node.type = "pseudo"
-            parent == IF isPseudo THEN node.of ELSE WebFlatParent(got.s, node)
+            above == IF isPseudo \/ ~isText THEN node ELSE WebFlatParent(got.s, node)
+            parent == IF above.type # "pseudo" /\ WebIsShadowRoot(got.s, above) THEN WebFlatParent(got.s, above) ELSE above
             target == IF isPseudo \/ ~isText THEN LayoutTarget(node) ELSE LayoutTarget(parent)
             faces == FontOrdered(got.s, got.cx, set)
             families == FontFamilies(got.cx.known[target].used[N("font-family")])

@@ -295,7 +295,7 @@ const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean, getVeil
     return [0, 1]
       .map((axis) => {
         const near = row.quad[start * 2 + axis];
-        return Math.round((near + ((row.quad[end * 2 + axis] - near) * along) / length) * 64);
+        return Math.round(near + ((row.quad[end * 2 + axis] - near) * along) / length);
       })
       .join(" ");
   };

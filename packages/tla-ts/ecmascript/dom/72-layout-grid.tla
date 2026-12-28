@@ -324,7 +324,7 @@ GridAlign(box, item, axis) ==
   LET own == IF item.node = Null THEN N("auto") ELSE item.v[IF axis = 1 THEN N("justify-self") ELSE N("align-self")]
       text == IF own = N("auto") THEN box.v[IF axis = 1 THEN N("justify-items") ELSE N("align-items")] ELSE own
       words == SelectSeq(WebSplit(text, 1, 1, <<>>), LAMBDA word : word \notin {N("safe"), N("unsafe"), N("legacy"), N("first")})
-      word == IF words = <<>> THEN N("normal") ELSE IF words[1] = N("last") THEN IF axis = 1 THEN N("end") ELSE N("last") ELSE words[1]
+      word == IF words = <<>> THEN N("normal") ELSE IF words[1] = N("anchor-center") THEN N("center") ELSE IF words[1] = N("last") THEN IF axis = 1 THEN N("end") ELSE N("last") ELSE words[1]
       isMirrored == axis = 1 /\ box.v[N("direction")] = N("rtl")
       \* The CSSWG resolved that normal is start on the stacking axis (https://github.com/w3c/csswg-drafts/issues/10275).
       isLoose == LayoutIsLanes(box) /\ word = N("normal") /\ (IF LayoutIsLanes(box) THEN LanesAxis(box) # axis ELSE FALSE)
@@ -362,8 +362,8 @@ GridIsCyclic(item, axis, tracks, span) ==
   IF item.node = Null THEN FALSE ELSE FetchFind(item.v[FlexSideNames[axis]], <<37>>, 1) # 0 /\ \E i \in span.first..span.last : tracks[i].least.k # "fixed" \/ tracks[i].most.k # "fixed"
 \* The side of its area that an item's baseline is held to on an axis, and how far its margin edge there is from that baseline, as [side, reach].
 \* An item without a baseline on an axis has one made from its border box, laid out at the origin (CSS Align 3 §9.1).
-GridLean(box, item, axis, edges, placed, size) ==
-  LET prefers == IF FlexAuto(FlexMargins(edges, axis)) # 0 THEN "none" ELSE GridPrefers(box, item, axis)
+GridLean(box, item, axis, given, edges, placed, size) ==
+  LET prefers == IF FlexAuto(FlexMargins(edges, axis)) # 0 THEN "none" ELSE given
       mode == box.v[N("writing-mode")]
       own == IF ModeIsTurned(item) THEN item.space ELSE mode
       isReal == ModeIsCrossed(item) = (axis = 1)
@@ -443,7 +443,7 @@ GridAcross(g, box, plan, heights) ==
             outer == LayoutOuterSpan(ready.g, item)
             size == outer[2] - FlexSpace(FlexMargins(edges, 1))
             lean == IF GridPrefers(box, item, 1) = "none" \/ GridIsCyclic(item, 1, plan.tracks[1], span) THEN GridUpright
-                    ELSE GridLean(box, item, 1, edges, LayoutPlace(ready.g, [item EXCEPT !.flow = "item"], 0, 0, size - FlexExtra(edges)[1], FlexAsked(g, item, edges, 2, <<Absent, Absent>>), <<>>, 0), size)
+                    ELSE GridLean(box, item, 1, GridPrefers(box, item, 1), edges, LayoutPlace(ready.g, [item EXCEPT !.flow = "item"], 0, 0, size - FlexExtra(edges)[1], FlexAsked(g, item, edges, 2, <<Absent, Absent>>), <<>>, 0), size)
         IN IF SubgridIsTied(item, 1) THEN SubgridEntries(ready.g, item, 1, Absent) ELSE <<GridContribution(g, item, 1, edges, outer[1], outer[2], lean) @@ span>>
   IN ConcatMap(GridUpTo(Len(plan.items)), Of)
 GridGap(box, axis, base) == LET shared == SubgridShared(box, axis) IN IF shared # Absent THEN shared.gap ELSE LayoutGap(box.v, IF axis = 1 THEN N("column-gap") ELSE N("row-gap"), base)
@@ -524,7 +524,7 @@ GridLaid(g, box, given, w, h, own, tried) ==
             asked == FlexAsked(ready.g, free, edges, 2, <<area[2], row>>)
             tall == FlexClamp(ready.g, free, edges, 2, <<area[2], row>>, IF asked # Absent THEN asked ELSE FlexTall(ready.g, free, edges, wide, <<area[2], row>>))
             placed == LayoutPlace(ready.g, [item EXCEPT !.flow = "item"], 0, 0, wide, tall, <<>>, area[2])
-            Lean(axis, size) == IF GridPrefers(box, item, axis) = "none" \/ GridIsCyclic(items[i], axis, plan.tracks[axis], GridSpans(plan.placement, i, axis)) THEN GridUpright ELSE GridLean(box, item, axis, edges, placed, size)
+            Lean(axis, size) == IF GridPrefers(box, item, axis) = "none" \/ GridIsCyclic(items[i], axis, plan.tracks[axis], GridSpans(plan.placement, i, axis)) THEN GridUpright ELSE GridLean(box, item, axis, GridPrefers(box, item, axis), edges, placed, size)
         IN [edges |-> edges, area |-> area, w |-> wide, h |-> tall, leans |-> <<Lean(1, wide + FlexExtra(edges)[1]), Lean(2, tall + FlexExtra(edges)[2])>>]
       measured == [i \in DOMAIN items |-> Measured(i)] \o <<>>
       Down(i) ==

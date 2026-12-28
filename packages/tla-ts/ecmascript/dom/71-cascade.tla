@@ -14,8 +14,11 @@ CssRegister(layers, path) ==
 CssEntry(parts, block, ctx, order) ==
   LET last == parts[Len(parts)]
       marks == SelectSeq(last.simple, LAMBDA x : x.k = "element")
-      bare == [parts EXCEPT ![Len(parts)].simple = SelectSeq(@, LAMBDA x : x.k # "element")]
-  IN [parts |-> IF marks = <<>> THEN parts ELSE bare, pseudo |-> ConcatMap(marks, CssSimpleText), element |-> IF marks = <<>> THEN Absent ELSE marks[1], spec |-> CssSpecificity(parts), block |-> CssHiddenBlock(block, ctx.names), names |-> ctx.names,
+      isPart == IF marks = <<>> THEN FALSE ELSE marks[1].name = N("part")
+      at == CHOOSE i \in DOMAIN last.simple : last.simple[i] = marks[1]
+      Plain(list) == SelectSeq(list, LAMBDA x : x.k # "element")
+      bare == [parts EXCEPT ![Len(parts)].simple = Plain(IF isPart THEN SubSeq(@, 1, at - 1) ELSE @)]
+  IN [states |-> IF isPart THEN Plain(SubSeq(last.simple, at + 1, Len(last.simple))) ELSE <<>>, parts |-> IF marks = <<>> THEN parts ELSE bare, pseudo |-> ConcatMap(marks, CssSimpleText), element |-> IF marks = <<>> THEN Absent ELSE marks[1], spec |-> CssSpecificity(parts), block |-> CssHiddenBlock(block, ctx.names), names |-> ctx.names,
       layer |-> ctx.layer, base |-> ctx.base, scopes |-> ctx.scopes, queries |-> ctx.queries, order |-> order, isStarting |-> ctx.isStarting]
 \* Puts what a combinator leads after the scope, for a selector in an @scope.
 CssLed(list) == [i \in DOMAIN list |-> IF list[i][1].comb = 32 THEN list[i] ELSE <<[comb |-> 32, simple |-> <<[k |-> "nest"]>>]>> \o list[i]]
@@ -101,7 +104,7 @@ CssReady(s, node) ==
       begun == CssReadyFor(MotionStyled(s, doc), node, {})
       ready == IF StandIsNew(begun.s, doc) THEN CssReadyFor(MotionStyled(LayoutFor(begun.s, doc).s, doc), node, {}) ELSE begun
       laid == LayoutFor(ready.s, ready.cx.doc)
-      isAsking == ready.cx.isSized /\ WebIsActive(s, ready.cx.doc)
+      isAsking == (ready.cx.isSized \/ WebState(ready.s).hasAnchors) /\ WebIsActive(s, ready.cx.doc)
   IN IF isAsking THEN [s |-> laid.s, cx |-> [ready.cx EXCEPT !.sizes = laid.sizes]] ELSE ready
 \* The registrations of @property rules by name, which count in the whole document (CSS Properties and Values §2.5).
 CssRegistry(facts) ==
@@ -127,7 +130,7 @@ CssReadyFor(s, node, trees) ==
       main == IF doc \in roots THEN CssFactsOf(laid[doc]) ELSE <<>>
       registry == CssRegistry(ConcatMap(shadows, LAMBDA root : CssFactsOf(laid[root])) \o main)
   IN IF isKept THEN [s |-> s, cx |-> Of(s, kept)]
-     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
+     ELSE [s |-> made, cx |-> Of(made, [laid |-> laid, view |-> view, icb |-> held, doc |-> doc, facts |-> main, registry |-> registry, registered |-> Absent, known |-> <<>>, anchors |-> <<>>, confines |-> <<>>, tries |-> <<>>, ties |-> <<>>, asker |-> Absent, naming |-> Absent, tree |-> Absent, hidden |-> <<>>, env |-> Absent, starting |-> Absent, moves |-> Absent, sizes |-> Absent, isSized |-> CssHasSized(laid)])]
 \* The viewport of a document: a frame's is its element's box.
 CssViewOf(s, doc) == LET view == CssOwnView(s, doc) IN IF WebState(s).hasAliases THEN view \o AliasWords(s, doc, view) ELSE view
 CssOwnView(s, doc) ==
@@ -195,7 +198,8 @@ CssBase(origin, depth, laid) == [origin |-> origin, depth |-> depth, layers |-> 
 \* What a layout's pass over the page already knows of a target: its matches and its computed values.
 CssKnown(cx, target) == IF target \in DOMAIN cx.known THEN cx.known[target] ELSE [matches |-> Absent, values |-> <<>>]
 CssMatchesOf(s, cx, target) == LET known == CssKnown(cx, target).matches IN IF known # Absent THEN known ELSE CssMatchesFor(s, cx, target)
-CssMatchesFor(s, cx, target) == PseudoAllowed(target, CssMatchesAll(s, cx, target))
+CssMatchesFor(s, cx, target) ==
+  LET own == PseudoAllowed(target, CssMatchesAll(s, cx, target)) IN IF target \notin DOMAIN cx.tries THEN own ELSE IF cx.tries[target].try = Absent THEN own ELSE Append(own, FallMatch(cx.tries[target].try))
 CssMatchesAll(s, cx, target) ==
   LET node == target.node
       slots == O(s, node).slots
@@ -216,10 +220,13 @@ CssMatchesAll(s, cx, target) ==
      \o (IF isHtml THEN CssApplies(s, cx, target, CssForType(CssHintEntries, slots.local), node, target.pseudo, CssBase(1, 0, none)) ELSE <<>>)
      \o (IF hints = <<>> THEN <<>> ELSE <<CssBase(1, 0, none) @@ [block |-> hints, inline |-> 0] @@ whole>>)
      \o CssApplies(s, cx, target, own.entries, node, target.pseudo, CssBase(2, depth, own))
-     \o (IF shadow = Null \/ shadow \notin DOMAIN cx.laid THEN <<>> ELSE CssApplies(s, cx, target, hosted, shadow, target.pseudo, CssBase(2, depth + 1, cx.laid[shadow])))
-     \o (IF slot = Null THEN <<>> ELSE CssSlottedOf(s, cx, target, slot))
-     \o (IF WebIsShadowRoot(s, root) THEN CssPartsOf(s, cx, target, O(s, root).slots.host, Range(WebSplit(WebAttrOr(s, node, N("part"), <<>>), 1, 1, <<>>))) ELSE <<>>)
+     \o (IF shadow = Null \/ shadow \notin DOMAIN cx.laid THEN <<>> ELSE CssApplies(s, cx, target, hosted, shadow, target.pseudo, CssBase(2, 1 + (IF slot = Null THEN depth ELSE CssSlottedDepth(s, slot)), cx.laid[shadow])))
+     \* A slot of a shadow tree is no slotted element itself, but what it holds is.
+     \o (IF slot = Null \/ (WebIsSlot(s, node) /\ WebIsShadowRoot(s, root)) THEN <<>> ELSE CssSlottedOf(s, cx, target, slot))
+     \o (IF WebIsShadowRoot(s, root) THEN CssPartsIn(s, cx, target, root, Range(WebSplit(WebAttrOr(s, node, N("part"), <<>>), 1, 1, <<>>))) ELSE <<>>)
      \o (IF inline = <<>> THEN <<>> ELSE <<CssBase(2, depth, none) @@ [block |-> inline, inline |-> 1] @@ whole>>)
+\* The shadow tree of a slotted element comes after those that it's slotted into in the order of trees.
+CssSlottedDepth(s, slot) == LET outer == WebLink(s, slot, "assigned") IN IF outer = Null THEN CssDepth(s, slot) ELSE CssSlottedDepth(s, outer)
 CssSlottedOf(s, cx, target, slot) ==
   LET root == WebRoot(s, slot)
       entries == IF root \in DOMAIN cx.laid THEN SelectSeq(cx.laid[root].entries, LAMBDA entry : IF entry.element = Absent THEN FALSE ELSE entry.element.name = N("slotted") /\ entry.pseudo = CssSimpleText(entry.element) \o target.pseudo) ELSE <<>>
@@ -229,18 +236,26 @@ CssSlottedOf(s, cx, target, slot) ==
      \o (IF outer = Null THEN <<>> ELSE CssSlottedOf(s, cx, target, outer))
 \* The rules for the parts of a host's shadow tree, and of the trees that those are forwarded to (CSS Shadow 1 §4).
 \* What they read of an element, they read of the host.
+CssPartFits(s, cx, target, root, host, names) ==
+  LET Fits(entry) ==
+        LET words == CssNoSpace(entry.element.args) IN
+        entry.element.name = N("part") /\ entry.pseudo = CssSimpleText(entry.element) \o target.pseudo /\ (\A i \in DOMAIN words : words[i].t = "ident" /\ words[i].v \in names)
+        /\ \A i \in DOMAIN entry.states : CssMatchesSimple(s, entry.states[i], target.node, target.node)
+      Asked(entry) == [entry EXCEPT !.pseudo = <<>>, !.block = [k \in DOMAIN @ |-> @[k] @@ [asker |-> host]] \o <<>>]
+      fitting == IF names = {} \/ root \notin DOMAIN cx.laid THEN <<>> ELSE SelectSeq(cx.laid[root].entries, LAMBDA entry : IF entry.element = Absent THEN FALSE ELSE Fits(entry))
+  IN [i \in DOMAIN fitting |-> Asked(fitting[i])] \o <<>>
+\* The tree of a part has rules for it too, for the parts of its host.
+CssPartsIn(s, cx, target, root, names) ==
+  LET host == O(s, root).slots.host
+      own == SelectSeq(CssPartFits(s, cx, target, root, host, names), LAMBDA entry : CssNamesHost(entry.parts[Len(entry.parts)].simple))
+  IN CssApplies(s, cx, target, own, root, <<>>, CssBase(2, CssDepth(s, target.node), cx.laid[root])) \o CssPartsOf(s, cx, target, host, names)
 CssPartsOf(s, cx, target, host, names) ==
   LET root == WebRoot(s, host)
-      Fits(entry) ==
-        LET words == CssNoSpace(entry.element.args) IN
-        entry.element.name = N("part") /\ entry.pseudo = CssSimpleText(entry.element) \o target.pseudo /\ \A i \in DOMAIN words : words[i].t = "ident" /\ words[i].v \in names
-      fitting == IF names = {} \/ root \notin DOMAIN cx.laid THEN <<>> ELSE SelectSeq(cx.laid[root].entries, LAMBDA entry : IF entry.element = Absent THEN FALSE ELSE Fits(entry))
       told == WebSplitOn(WebAttrOr(s, host, N("exportparts"), <<>>), 44)
       Sides(i) == LET sides == WebSplitOn(told[i], 58) IN [k \in DOMAIN sides |-> WebStrip(sides[k])]
       passed == {Sides(i) : i \in DOMAIN told}
       outer == {pair[Len(pair)] : pair \in {one \in passed : Len(one) \in {1, 2} /\ one[1] \in names /\ one[Len(one)] # <<>>}}
-      Asked(entry) == [entry EXCEPT !.pseudo = <<>>, !.block = [k \in DOMAIN @ |-> @[k] @@ [asker |-> host]] \o <<>>]
-  IN CssApplies(s, cx, target, [i \in DOMAIN fitting |-> Asked(fitting[i])], host, <<>>, CssBase(2, CssDepth(s, host), cx.laid[root]))
+  IN CssApplies(s, cx, target, CssPartFits(s, cx, target, root, host, names), host, <<>>, CssBase(2, CssDepth(s, host), cx.laid[root]))
      \o (IF outer # {} /\ WebIsShadowRoot(s, root) THEN CssPartsOf(s, cx, target, O(s, root).slots.host, outer) ELSE <<>>)
 \* Styles whose attr() and the like read the host that a part's rule is for.
 \* Its naming is the property that random functions are of.
@@ -481,7 +496,7 @@ CssIsInitial(syntax, tokens) ==
   LET ts == CssTrim(tokens)
       parts == CssAll(syntax, CssNoSpace(ts))
       isWide == Len(ts) = 1 /\ (IF Len(ts) = 1 THEN CssIsWide(ts[1]) ELSE FALSE)
-  IN IF CssHasSubstitution(ts) \/ CssIsBroken(ts) \/ isWide THEN FALSE ELSE IF syntax = Empty THEN TRUE ELSE IF parts = Absent THEN FALSE
+  IN IF CssHasSubstitution(ts) \/ CssIsBroken(ts) \/ isWide THEN FALSE ELSE IF syntax = Empty THEN TRUE ELSE IF parts = Absent \/ CssHasCall(ts, CssAnchorCalls) THEN FALSE
      ELSE CssPartUnits(parts) \subseteq DOMAIN CssAbsolute \cup CssViewUnits \cup {<<>>, <<37>>}
 CSS_registerProperty(s, this, a) ==
   LET rule == a[1]
@@ -565,7 +580,7 @@ CssCustomSettled(s, cx, target, candidates, seen) ==
       word == IF got.ok /\ Len(bare) = 1 THEN IF CssIsWide(bare[1]) THEN WebLower(bare[1].v) ELSE <<>> ELSE <<>>
   IN IF candidates = <<>> THEN Absent ELSE IF "param" \in DOMAIN Head(candidates).d THEN CssParameterSettled(s, cx, target, Head(candidates), seen) ELSE IF word \in CssRollbacks THEN CssCustomSettled(s, cx, target, CssRolledBack(candidates, word), seen) ELSE got @@ [word |-> word, base |-> Head(candidates).base] @@ (IF CssHasSubstitution(written) THEN <<>> ELSE [text |-> Head(candidates).d.value])
 CssTyped(s, cx, target, node, ts, base) ==
-  LET parts == CssAll(node, CssNoSpace(ts)) IN
+  LET parts == IF CssHasCall(ts, CssAnchorCalls) THEN Absent ELSE CssAll(node, CssNoSpace(ts)) IN
   IF node = Empty THEN CssFine(CssTrim(ts)) ELSE IF parts = Absent THEN CssUnfit(Absent) ELSE CssFine(CssTokensOf(CssText(CssPartsComputed(s, cx, target, IF cx.env = Absent THEN <<>> ELSE cx.env.root, parts, IF base = Absent THEN WebBaseUrl(s, cx.doc) ELSE base))))
 CssCustomText(s, cx, target, name) == LET got == CssCustomOf(s, cx, target, name, {}) IN IF got.ok THEN IF "text" \in DOMAIN got THEN got.text ELSE CssRawText(got.ts) ELSE Absent
 \* What is left of the candidates after the first one gives way to them (CSS Cascade 5 §7.3).
@@ -635,12 +650,14 @@ CssValued(s, cx, target, name, won) ==
       \* In quirks mode, the initial color of a table is that of the body (Quirks Mode §3.12).
       isOfBody == name = N("color") /\ (IF name = N("color") /\ target.pseudo = <<>> THEN WebMode(s, cx.doc) = "quirks" /\ WebIsHtml(s, target.node, {N("table")}) /\ WebBody(s, cx.doc) # Null ELSE FALSE)
       Initial == IF isOfBody THEN CssComputed(s, cx, [node |-> WebBody(s, cx.doc), pseudo |-> <<>>], name) ELSE CssComputedText(s, cx, target, name, CssInitialOf(name), base)
-      Inherited == IF parent = Absent THEN IF isPassed /\ name = N("color") THEN N("currentcolor") ELSE Initial ELSE CssComputed(s, cx, parent, name)
+      Inherited == IF parent = Absent THEN IF isPassed /\ name = N("color") THEN N("currentcolor") ELSE Initial
+                   ELSE IF (IF parent \in DOMAIN cx.ties THEN name \in DOMAIN cx.ties[parent] ELSE FALSE) THEN cx.ties[parent][name] ELSE CssComputed(s, cx, parent, name)
       Unset == IF isPassed \/ WebStyles[name].isInherited THEN Inherited ELSE Initial
   IN CASE won = Absent -> Unset
        [] won.value = N("initial") -> Initial
        [] won.value = N("inherit") -> Inherited
        [] won.value \in WebStyleWide -> Unset
+       [] name \in AnchorNamed /\ AnchorIsNamed(won.value) /\ CssComputed(s, cx, target, N("position")) \notin {N("absolute"), N("fixed")} -> CssComputedText(s, cx, target, name, AnchorText(won.value, Absent, name), base)
        [] OTHER -> CssComputedText(s, cx, target, name, won.value, IF won.base = Absent THEN base ELSE won.base)
 CssSystemFont(name) == IF name = N("font-size") THEN N("13px") ELSE IF name = N("font-family") THEN N("system-ui") ELSE CssInitialOf(name)
 CssPartsOfText(name, text) == LET parts == CssAll(WebStyles[name].syntax, CssNoSpace(CssTokensOf(text))) IN IF WebStyles[name].syntax = Absent THEN Absent ELSE parts
@@ -649,7 +666,7 @@ CssComputedText(s, cx, target, name, text, base) ==
       computed == CssPartsComputed(s, cx, target, name, parts, base)
   IN IF parts = Absent THEN text ELSE CssText(CssShortest(name, CssAdjusted(s, cx, target, name, computed)))
 \* The units in parts, which tell what a value depends on.
-CssTreeUnits(node) == CASE node.k = "num" -> IF node.unit = Absent THEN {} ELSE {node.unit} [] node.k = "channel" -> {CssChannelKey(node.v)} [] node.k \in {"negate", "invert"} -> CssTreeUnits(node.item) [] OTHER -> (UNION {CssTreeUnits(node.items[i]) : i \in DOMAIN node.items}) \cup (IF node.k = "call" THEN IF node.name = N("random") THEN {CssChannelKey(node.name)} ELSE {} ELSE {})
+CssTreeUnits(node) == CASE node.k = "num" -> IF node.unit = Absent THEN {} ELSE {node.unit} [] node.k = "channel" -> {CssChannelKey(node.v)} [] node.k = "part" -> {CssAnchorKey} \cup CssPartUnits(node.part.args) [] node.k \in {"negate", "invert"} -> CssTreeUnits(node.item) [] OTHER -> (UNION {CssTreeUnits(node.items[i]) : i \in DOMAIN node.items}) \cup (IF node.k = "call" THEN IF node.name = N("random") THEN {CssChannelKey(node.name)} ELSE {} ELSE {})
 CssPartUnits(parts) ==
   UNION {CASE parts[i].t = "number" -> {parts[i].unit} [] parts[i].t = "math" -> CssTreeUnits(parts[i].tree) [] parts[i].t \in {"function", "block"} -> CssPartUnits(parts[i].args)
           [] parts[i].t = "tint" -> CssTintUnits(parts[i]) [] OTHER -> {} : i \in DOMAIN parts}
@@ -703,7 +720,7 @@ CssPartsComputed(s, cx, target, name, parts, base) ==
       parent == CssParentOf(s, target)
       up == IF parent = Absent THEN CssNamedColors[N("canvastext")] ELSE CssColorOfText(CssComputed(s, cx, parent, name), CssAbsolute)
       colored == IF ~hasColor \/ name = N("color-scheme") THEN <<>> ELSE IF name = N("color") /\ ~PseudoIsPassed(target, name) THEN (CssChannelKey(N("currentcolor")) :> up) @@ scheme ELSE scheme
-      units == [unit \in used |-> <<CssUnitSize(s, cx, target, name, unit), N("px")>>] @@ colored @@ counts @@ (IF CssChannelKey(N("random")) \in all THEN CssChannelKey(N("random")) :> CssSeed(cx, target) ELSE <<>>) @@ (IF CssShareUnit \in all THEN CssShareUnit :> <<OneNum, CssShareUnit>> ELSE <<>>) @@ CssAbsolute
+      units == [unit \in used |-> <<CssUnitSize(s, cx, target, name, unit), N("px")>>] @@ colored @@ counts @@ (IF CssChannelKey(N("random")) \in all THEN CssChannelKey(N("random")) :> CssSeed(cx, target) ELSE <<>>) @@ (IF CssAnchorKey \in all THEN CssAnchorKey :> TRUE ELSE <<>>) @@ (IF CssShareUnit \in all THEN CssShareUnit :> <<OneNum, CssShareUnit>> ELSE <<>>) @@ CssAbsolute
   IN CssEachComputed(parts, units, base, name \in {N("appearance"), N("-webkit-appearance")})
 CssIsLength(unit) == unit \in WebLengthUnits
 \* What an infinite calculation is clamped to, which is whole turns for an angle (CSS Values 4 §7.1).
@@ -797,7 +814,8 @@ CssAdjusted(s, cx, target, name, parts) ==
       Depth(node) == IF node = Absent THEN PosZero ELSE StrToNum(CssComputed(s, cx, node, N("math-depth")))
       deeper == NumSub(Depth(target), Depth(parent))
       Scaled == NumMul(parentSize, NumExp(StrToNum(N("0.71")), deeper))
-  IN CASE parts = <<>> -> parts
+  IN CASE name = N("position-area") -> AnchorPlain(parts)
+       [] parts = <<>> -> parts
        [] name = N("math-depth") -> IF isWord THEN <<CssNumberOf(IF parent # Absent /\ CssComputed(s, cx, parent, N("math-style")) = N("compact") THEN NumAdd(Depth(parent), OneNum) ELSE Depth(parent), <<>>)>>
             ELSE IF first.t = "function" THEN IF first.args[1].t = "number" THEN <<CssNumberOf(NumAdd(Depth(parent), first.args[1].n), <<>>)>> ELSE parts ELSE parts
        [] name = N("font-size") /\ isWord /\ first.v = N("math") -> Px(Scaled)
@@ -975,7 +993,8 @@ CssBlockOfAll(name, Of(_)) ==
 \* What a layout that still holds knows of its elements' styles.
 CssRecalled(s, cx) ==
   LET kept == IF cx.doc \in DOMAIN WebState(s).layouts THEN WebState(s).layouts[cx.doc].cx ELSE Absent
-  IN IF kept = Absent THEN cx ELSE [cx EXCEPT !.known = kept.known]
+      tied == [target \in DOMAIN kept.ties \cap DOMAIN kept.known |-> [kept.known[target] EXCEPT !.values = kept.ties[target] @@ @]]
+  IN IF kept = Absent THEN cx ELSE [cx EXCEPT !.known = IF kept.ties = <<>> THEN kept.known ELSE tied @@ kept.known, !.tries = kept.tries]
 CssComputedGet(s, this, name) ==
   LET target == CssStyledOf(s, this)
       given == CssReady(s, target.node)

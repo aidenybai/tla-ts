@@ -102,7 +102,7 @@ TypedHeld(s, this, name) ==
       given == SelectSeq(block, LAMBDA entry : entry.name = name)
   IN IF "styles" \in DOMAIN O(s, this).slots THEN IF given = <<>> THEN Held(Absent, FALSE) ELSE Held(given[1].value, given[1].isRaw)
      ELSE IF ~WebIsComputed(s, this) THEN IF ~WebHasLonghands(name) /\ one = Absent THEN Held(Absent, FALSE) ELSE IF text = <<>> /\ ~WebIsCustomStyle(name) THEN TypedPending(s, one, name) ELSE Held(text, WebIsCustomStyle(name))
-     ELSE IF ~CssHasStyle(s, target) THEN Held(Absent, FALSE) ELSE TypedComputed(ready.s, ready.cx, target, name)
+     ELSE IF ~CssHasStyle(s, target) THEN Held(Absent, FALSE) ELSE TypedComputed(ready.s, CssRecalled(ready.s, ready.cx), target, name)
 \* A longhand that waits for the substitutions of its shorthand has only an empty value.
 TypedPending(s, one, name) == [s |-> s, v |-> IF WebHasLonghands(name) THEN Absent ELSE <<>>, isRaw |-> TRUE]
 TypedGet(s, this, name) ==

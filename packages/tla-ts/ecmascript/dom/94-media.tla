@@ -11,9 +11,16 @@ MediaNames == {N("video"), N("audio")}
 MediaIs(s, node) == WebIsHtml(s, node, MediaNames)
 MediaOf(s, element) == WebSlotOr(s, element, "media", MediaStart)
 MediaPut(s, element, fields) ==
-  LET s1 == SetSlots(SetWebState(s, [hasMedia |-> TRUE]), element, [media |-> fields @@ MediaOf(s, element)])
+  LET was == MediaOf(s, element)
+      isSeen == \E name \in {"isPaused", "isSeeking", "network", "ready", "muted"} \cap DOMAIN fields : fields[name] # was[name]
+      s1 == SetSlots(SetWebState(IF isSeen THEN WebUnstyled(s) ELSE s, [hasMedia |-> TRUE]), element, [media |-> fields @@ was])
       isHeard == SoundIsHeard(s1, element)
   IN CaptureSoon(IF isHeard = SoundIsHeard(s, element) THEN ShotChanged(s1, element) ELSE ShotChanged(SoundChanged(s1, WebPageOfNode(s1, element), isHeard), element), element)
+\* Files come whole, so that no media element is stalled.
+MediaMatches(s, name, element) ==
+  LET m == MediaOf(s, element) IN
+  CASE name = "playing" -> ~m.isPaused [] name = "paused" -> m.isPaused [] name = "seeking" -> m.isSeeking [] name = "buffering" -> ~m.isPaused /\ m.network = 2 /\ m.ready <= 2
+    [] name = "muted" -> Val(HTMLMediaElement_get_muted(s, element)) = True [] OTHER -> FALSE
 MediaTask(s, element, task) == WebAddTimer(s, NumFromInt(0), [kind |-> "media", element |-> element] @@ task).s
 MediaFire(s, element, type) == MediaTask(s, element, [step |-> "fire", target |-> element, type |-> type])
 \* Runs steps in the page of an element's document, or in the current one if it has none.

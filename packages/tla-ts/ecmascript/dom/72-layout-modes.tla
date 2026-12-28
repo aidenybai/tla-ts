@@ -78,7 +78,7 @@ ModeIsTurned(box) == "turn" \in DOMAIN box
 ModeIsCrossed(box) == IF ModeIsTurned(box) THEN box.turn.isCrossed ELSE FALSE
 \* Positioned boxes that leave the space that they would have been in. Their static position keeps the corner that it had.
 ModeWaiting(way, pending) ==
-  LET Low(isHigh) == [way |-> IF isHigh THEN "high" ELSE "low", isUnsafe |-> TRUE, isRight |-> FALSE, isStretched |-> TRUE]
+  LET Low(isHigh) == [way |-> IF isHigh THEN "high" ELSE "low", mid |-> Absent, isUnsafe |-> TRUE, isSafe |-> FALSE, isRight |-> FALSE, isStretched |-> TRUE]
       Flipped(align, sign) == IF sign = 1 THEN align ELSE [align EXCEPT !.way = CASE @ = "low" -> "high" [] @ = "high" -> "low" [] OTHER -> @, !.isRight = ~@]
       One(one) ==
         LET isPlain == one.rect = Absent
@@ -91,7 +91,10 @@ ModeWaiting(way, pending) ==
   IN IF way = ModeStraight THEN pending ELSE [i \in DOMAIN pending |-> One(pending[i])] \o <<>>
 \* What a layout knows in the space of a box.
 ModeInto(g, box) == LET view == ModeSize(ModeBack(box.turn), g.view) IN [g EXCEPT !.mode = box.space, !.view = view, !.port = view[2], !.across = view[2], !.tall = Absent]
-ModeInner(box) == [box.inner EXCEPT !.v = ModeValues(ModeBack(box.turn), box.v), !.flow = box.flow, !.k = box.k]
+ModeInner(box) ==
+  LET \* A block of another mode has a formatting context of its own (CSS Writing Modes 4 §3.2).
+      Rooted(display) == IF display = N("block") THEN N("flow-root") ELSE IF display = N("list-item") THEN N("flow-root list-item") ELSE display
+  IN [box.inner EXCEPT !.display = Rooted(@), !.v = ModeValues(ModeBack(box.turn), box.v), !.flow = box.flow, !.k = box.k]
 \* The room for lines of a box whose axes are crossed with its container's (§7.3.1).
 ModeRoom(g, box, edges) ==
   LET inner == ModeInner(box)
@@ -108,7 +111,8 @@ ModeLaid(g, box, w, h, room) ==
       own == ModeEdges(ModeBack(box.turn), edges)
       asked == IF ~box.turn.isCrossed THEN w ELSE IF h # Absent THEN h ELSE ModeRoom(g, box, edges)
       wide == IF LayoutIsTable(inner) THEN LayoutMax(asked, LayoutSpan(into, inner)[1]) ELSE asked
-      placed == LayoutPlace(into, inner, 0, 0, wide, IF box.turn.isCrossed THEN w ELSE h, <<>>, room)
+      isLoose == LayoutIsFlex(inner) /\ box.turn.isCrossed /\ w # Absent /\ box.flow \in {"flow", "float"} /\ (IF box.node = Null THEN TRUE ELSE box.v[N("width")] = N("auto"))
+      placed == LayoutPlace(into, IF isLoose THEN [isLoose |-> TRUE] @@ inner ELSE inner, 0, 0, wide, IF box.turn.isCrossed THEN w ELSE h, <<>>, room)
   IN [placed |-> placed, w |-> wide + LayoutInset(own, 2) + LayoutInset(own, 4), h |-> placed.bottom, sides |-> LayoutInset(own, 1) + LayoutInset(own, 3)]
 ModePlace(g, box, x, y, w, h, floats, room) ==
   LET way == box.turn

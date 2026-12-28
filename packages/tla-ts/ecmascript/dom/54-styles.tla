@@ -250,7 +250,7 @@ CssFlex(name, ts) ==
       got == CssGathered(<<numbers, WebStyles[N("flex-basis")].syntax>>, ts)
       Of(grow, shrink, basis) == <<[name |-> N("flex-grow"), value |-> grow], [name |-> N("flex-shrink"), value |-> shrink], [name |-> N("flex-basis"), value |-> basis]>>
   IN IF isNone THEN Of(<<48>>, <<48>>, N("auto")) ELSE IF got = Absent \/ isOff THEN Absent
-     ELSE Of(IF got[1] = Absent THEN <<49>> ELSE CssText(<<got[1][1]>>), IF got[1] = Absent THEN <<49>> ELSE IF Len(got[1]) = 2 THEN CssText(<<got[1][2]>>) ELSE <<49>>, IF got[2] = Absent THEN N("0px") ELSE CssText(got[2]))
+     ELSE Of(IF got[1] = Absent THEN <<49>> ELSE CssText(<<got[1][1]>>), IF got[1] = Absent THEN <<49>> ELSE IF Len(got[1]) = 2 THEN CssText(<<got[1][2]>>) ELSE <<49>>, IF got[2] = Absent THEN N("0%") ELSE CssText(got[2]))
 CssBorderImage(name, ts) ==
   LET subs == WebStyles[name].subs
       got == CssGathered(WebStyles[name].syntax.items, ts)
@@ -663,7 +663,7 @@ WebStyleOf(s, this) ==
 WebStyleUpdate(s, this, block) ==
   LET slots == O(s, this).slots
       kind == O(s, slots.rule).slots.k
-      kept == IF kind = "page" THEN SelectSeq(block, LAMBDA one : CssIsPaged(one.name)) ELSE IF kind = "keyframe" THEN SelectSeq(block, LAMBDA one : CssIsFramed(one.name)) ELSE block
+      kept == IF kind = "page" THEN SelectSeq(block, LAMBDA one : CssIsPaged(one.name)) ELSE IF kind = "position-try" THEN SelectSeq(block, LAMBDA one : FallIsTaken(one.name)) ELSE IF kind = "keyframe" THEN SelectSeq(block, LAMBDA one : CssIsFramed(one.name)) ELSE block
       text == WebStyleText(block)
   IN IF "rule" \in DOMAIN slots THEN Ok(SetSlots(DrawnBlock(s, kept), slots.rule, [block |-> kept]), Undefined)
      ELSE Ok(WebPutStyle(s, slots.element, text, block), Undefined)
