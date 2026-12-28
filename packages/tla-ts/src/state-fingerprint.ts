@@ -1,5 +1,5 @@
 import { HashPlanKind } from "./rule-plans";
-import { createRecordHash, hashScalar, hashTagged } from "./rule-hash";
+import { createRecordHash, hashRun, hashScalar, hashTagged, hashZeros } from "./rule-hash";
 import { ATOM_BASE, DEOPT, type Plain, type RecPool } from "./typed-tier-runtime";
 import { FCN_RCD_VALUE, INT_VALUE, SET_ENUM_VALUE } from "./tlc/value-tags";
 
@@ -51,6 +51,70 @@ const countBits = (word: number) => {
   return Math.imul((rest + (rest >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;
 };
 
+const INTEGER_BYTES = 5;
+const FIRST_INTEGER = -16;
+const INTEGER_COUNT = 128;
+const MAXIMUM_ENTRIES = 1024;
+const RUNS_UNTIL_JOINED = 4096;
+const RUN_BYTES = 8;
+
+class JoinedFields {
+  readonly runs: Int32Array;
+  readonly layout: Int32Array;
+  readonly words: Int32Array;
+
+  constructor(runs: Int32Array, layout: Int32Array, words: Int32Array) {
+    this.runs = runs;
+    this.layout = layout;
+    this.words = words;
+  }
+
+  add(registers: Int32Array, items: Plain[]) {
+    const layout = this.layout;
+    const words = this.words;
+    const length = layout.length;
+    let high = 0;
+    let low = 0;
+    for (let field = 0; field < length; field += 5) {
+      const item = items[layout[field]];
+      if (typeof item !== "number") return false;
+      const isText = item >= ATOM_BASE || layout[field + 1] === -1;
+      const place = isText ? (item >= ATOM_BASE ? item - ATOM_BASE : item) : item - FIRST_INTEGER;
+      const start = layout[field + (isText ? 3 : 1)] | 0;
+      if (start < 0 || place < 0 || place >= (layout[field + (isText ? 4 : 2)] | 0)) return false;
+      const entry = (start + Math.imul(place, 3)) | 0;
+      if (words[entry + 2] === 0) return false;
+      high ^= words[entry];
+      low ^= words[entry + 1];
+    }
+    hashRun(registers, HIGH, LOW, this.runs, 0);
+    registers[HIGH] ^= high;
+    registers[LOW] ^= low;
+    return true;
+  }
+}
+
+class HashNode {
+  readonly kind: number;
+  readonly table: Int32Array;
+  readonly layout: Int32Array;
+  readonly base: number;
+  readonly items: HashNode[];
+  joined: JoinedFields | undefined;
+  runs: number;
+
+  constructor(plan: HashPlan, nodes: Map<HashPlan, HashNode>) {
+    nodes.set(plan, this);
+    this.kind = plan.kind;
+    this.table = plan.table;
+    this.layout = plan.layout;
+    this.base = plan.base;
+    this.items = plan.items.map((item) => nodes.get(item) ?? new HashNode(item, nodes));
+    this.joined = undefined;
+    this.runs = 0;
+  }
+}
+
 class StateHasher {
   words: Int32Array;
   slices: Int32Array;
@@ -64,6 +128,11 @@ class StateHasher {
     this.runs = tables.zeroRuns;
     this.runStarts = tables.zeroRunStarts;
     this.records = recPools.map((pool) => createRecordHash(pool, tables.slices));
+  }
+
+  createCopy() {
+    const tables = { slices: this.slices, zeroRuns: this.runs, zeroRunStarts: this.runStarts };
+    return new StateHasher(tables, new Int32Array(2), []);
   }
 
   addEntry(table: Int32Array, entry: number) {
@@ -83,12 +152,12 @@ class StateHasher {
     hashTagged(this.words, HIGH, LOW, this.slices, tag, word);
   }
 
-  addMixed(plan: HashPlan, word: number) {
+  addMixed(plan: HashNode, word: number) {
     if (word < ATOM_BASE) this.addTagged(INT_VALUE, word);
     else this.addEntry(plan.table, word - ATOM_BASE);
   }
 
-  addMask(plan: HashPlan, mask: number) {
+  addMask(plan: HashNode, mask: number) {
     this.addTagged(SET_ENUM_VALUE, countBits(mask));
     if (plan.kind === HashPlanKind.Integers) {
       for (let rest = mask; rest !== 0; rest &= rest - 1) {
@@ -107,7 +176,76 @@ class StateHasher {
     }
   }
 
-  addFields(plan: HashPlan, items: Plain[]) {
+  getLength(plan: HashNode, value: Plain) {
+    if (typeof value !== "number") return -1;
+    if (plan.kind === HashPlanKind.Integer) return INTEGER_BYTES;
+    if (plan.kind === HashPlanKind.Entry) return plan.table[value * 3];
+    if (plan.kind !== HashPlanKind.Mixed) return -1;
+    return value < ATOM_BASE ? INTEGER_BYTES : plan.table[(value - ATOM_BASE) * 3];
+  }
+
+  createRuns(length: number) {
+    const words = this.words;
+    const runs = new Int32Array(RUN_BYTES * 512);
+    for (let position = 0; position < RUN_BYTES; position++) {
+      for (let byte = 0; byte < 256; byte++) {
+        const word = byte << ((position & 3) << 3);
+        words[LOW] = position < 4 ? word : 0;
+        words[HIGH] = position < 4 ? 0 : word;
+        hashZeros(words, HIGH, LOW, this.slices, length);
+        runs[(position << 8) | byte] = words[LOW];
+        runs[(position << 8) | byte | 2048] = words[HIGH];
+      }
+    }
+    return runs;
+  }
+
+  createJoined(plan: HashNode, items: Plain[]) {
+    const words = this.words;
+    const count = plan.items.length;
+    const lengths = plan.items.map((item, index) =>
+      this.getLength(item, items[plan.layout[index]]),
+    );
+    if (count === 0 || lengths.includes(-1)) return undefined;
+    const layout = new Int32Array(5 * count);
+    const entries: number[] = [];
+    let following = 0;
+    const addValue = (index: number, value: number) => {
+      const item = plan.items[index];
+      words[HIGH] = 0;
+      words[LOW] = 0;
+      if (plan.table[index * 3] !== 0) this.addEntry(plan.table, index);
+      this.add(item, value);
+      hashZeros(words, HIGH, LOW, this.slices, following);
+      const isExpected = this.getLength(item, value) === lengths[index];
+      entries.push(words[HIGH], words[LOW], isExpected ? 1 : 0);
+    };
+    for (let index = count - 1; index >= 0; index--) {
+      const item = plan.items[index];
+      const hasIntegers = item.kind !== HashPlanKind.Entry;
+      const hasTexts = item.kind !== HashPlanKind.Integer;
+      const texts = hasTexts ? Math.min(item.table.length / 3, MAXIMUM_ENTRIES) : 0;
+      const field = 5 * index;
+      layout[field] = plan.layout[index];
+      layout[field + 1] = hasIntegers ? entries.length : -1;
+      layout[field + 2] = INTEGER_COUNT;
+      for (let place = 0; hasIntegers && place < INTEGER_COUNT; place++) {
+        addValue(index, place + FIRST_INTEGER);
+      }
+      layout[field + 3] = hasTexts ? entries.length : -1;
+      layout[field + 4] = texts;
+      const firstText = item.kind === HashPlanKind.Mixed ? ATOM_BASE : 0;
+      for (let place = 0; place < texts; place++) addValue(index, place + firstText);
+      following += plan.table[index * 3] + lengths[index];
+    }
+    return new JoinedFields(this.createRuns(following), layout, new Int32Array(entries));
+  }
+
+  addFields(plan: HashNode, items: Plain[]) {
+    if (plan.joined !== undefined && plan.joined.add(this.words, items)) return;
+    if (plan.runs < RUNS_UNTIL_JOINED && ++plan.runs === RUNS_UNTIL_JOINED) {
+      plan.joined = this.createCopy().createJoined(plan, items);
+    }
     const positions = plan.layout;
     const table = plan.table;
     const plans = plan.items;
@@ -118,7 +256,7 @@ class StateHasher {
     }
   }
 
-  addJoined(plan: HashPlan, items: Plain[]) {
+  addJoined(plan: HashNode, items: Plain[]) {
     const groups = plan.layout;
     const base = plan.base;
     const length = groups.length;
@@ -133,7 +271,7 @@ class StateHasher {
     }
   }
 
-  addJoinedBits(plan: HashPlan, word: number) {
+  addJoinedBits(plan: HashNode, word: number) {
     const groups = plan.layout;
     const base = plan.base;
     const bits = groups[0];
@@ -152,7 +290,7 @@ class StateHasher {
     }
   }
 
-  addPacked(plan: HashPlan, word: number) {
+  addPacked(plan: HashNode, word: number) {
     const words = this.words;
     const slices = this.slices;
     const runs = this.runs;
@@ -166,7 +304,7 @@ class StateHasher {
     }
   }
 
-  addMap(plan: HashPlan, map: Plain[]) {
+  addMap(plan: HashNode, map: Plain[]) {
     const values = toItems(map[1]);
     const item = plan.items[plan.items.length - 1];
     if (plan.kind === HashPlanKind.MaskedMap) {
@@ -187,7 +325,7 @@ class StateHasher {
     }
   }
 
-  add(plan: HashPlan, value: Plain) {
+  add(plan: HashNode, value: Plain) {
     switch (plan.kind) {
       case 0 satisfies typeof HashPlanKind.Entry:
         this.addEntry(plan.table, toWord(value));
@@ -282,7 +420,7 @@ class StateHasher {
     throw DEOPT;
   }
 
-  addStep(step: HashStep, state: Plain[]) {
+  addStep(step: HashStep, plan: HashNode | undefined, state: Plain[]) {
     const words = this.words;
     if (step.isStart) {
       words[HIGH] = step.table[1];
@@ -304,7 +442,7 @@ class StateHasher {
     }
     words[HIGH] = high;
     words[LOW] = low;
-    if (step.plan !== undefined) this.add(step.plan, state[step.variable]);
+    if (plan !== undefined) this.add(plan, state[step.variable]);
   }
 }
 
@@ -317,8 +455,12 @@ export const createPlanFingerprinter = (
 ) => {
   const length = steps.length;
   let hasher: StateHasher | undefined;
+  const nodes = new Map<HashPlan, HashNode>();
+  const plans = steps.map((step) =>
+    step.plan === undefined ? undefined : (nodes.get(step.plan) ?? new HashNode(step.plan, nodes)),
+  );
   return (state: Plain[]) => {
     hasher ??= new StateHasher(tables, words, recPools);
-    for (let index = 0; index < length; index++) hasher.addStep(steps[index], state);
+    for (let index = 0; index < length; index++) hasher.addStep(steps[index], plans[index], state);
   };
 };

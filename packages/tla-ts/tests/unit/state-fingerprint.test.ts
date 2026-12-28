@@ -261,3 +261,40 @@ it("adds the bits of several variables at once", () => {
     expect([...words]).toEqual([...expected]);
   }
 });
+
+it("fingerprints records of a shape that it has seen often as TLC does", () => {
+  const texts = ["a", "b", "much longer"];
+  const table = texts.map(getExtension);
+  const fields = createPlan(
+    HashPlanKind.Fields,
+    [
+      join(getFunctionHeaderExtension(3), getExtension("count")),
+      getExtension("name"),
+      getExtension("value"),
+    ],
+    [INTEGER, createPlan(HashPlanKind.Entry, table), createPlan(HashPlanKind.Mixed, table)],
+    [2, 0, 1],
+  );
+  const tables = getTables([fields]);
+  const words = new Int32Array(2);
+  const start = [0, tables.initialHigh, tables.initialLow];
+  const fingerprint = createPlanFingerprinter([createStep(start, true, fields)], tables, words, []);
+  for (let run = 0; run < 5000; run++) fingerprint([[1, ATOM_BASE + 1, 7]]);
+  for (const name of [0, 1, 2]) {
+    for (const value of [ATOM_BASE, ATOM_BASE + 2, 5, -1]) {
+      for (const count of [-17, -16, 0, 111, 112, 2_147_483_647, -2_147_483_648]) {
+        fingerprint([[name, value, count]]);
+        const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
+        extendFingerprint(
+          expected,
+          createRecord([
+            ["count", count],
+            ["name", texts[name]],
+            ["value", value < ATOM_BASE ? value : texts[value - ATOM_BASE]],
+          ]),
+        );
+        expect([...words]).toEqual([...expected]);
+      }
+    }
+  }
+});

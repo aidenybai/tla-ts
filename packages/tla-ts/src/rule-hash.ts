@@ -123,7 +123,8 @@ export const hashTerms = (
   registers[low] = lowWord;
 };
 
-const hashZeros = (
+/** Appends zero bytes to a hash. */
+export const hashZeros = (
   registers: Int32Array,
   high: number,
   low: number,
