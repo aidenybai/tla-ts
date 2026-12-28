@@ -144,7 +144,7 @@ IoLabels(s) == LET r == Completed(ModelCall(s, N("${IO_DRIVER.labels}"), <<>>)) 
 IoComplete(a) == IoSettled(ModelCall(StepStart(a[1]), N("${IO_DRIVER.complete}"), <<IntV(a[2] - 1)>>), <<>>)
 IoStepped(o) == IF o.fault = "" THEN TRUE ELSE Assert(FALSE, o.fault)`);
 
-export const IO_CALLS = String.raw`RECURSIVE IoRepeated(_, _)
+export const getIoCalls = (view: string | undefined) => String.raw`RECURSIVE IoRepeated(_, _)
 IoRepeated(x, n) == IF n = 0 THEN <<>> ELSE <<x>> \o IoRepeated(x, n - 1)
 RECURSIVE IoBagSeq(_, _)
 IoBagSeq(bag, keys) == IF keys = <<>> THEN <<>> ELSE IoRepeated(Head(keys), bag[Head(keys)]) \o IoBagSeq(bag, Tail(keys))
@@ -159,4 +159,5 @@ IoRunning(running, returns) ==
   ELSE LET i == CHOOSE i \in at : TRUE IN IoRunning(SubSeq(running, 1, i - 1) \o SubSeq(running, i + 1, Len(running)), Tail(returns))
 IoCalls(previous, o) ==
   LET running == IoSorted(IoRunning(previous.running \o o.started, o.returns))
-  IN [isIdle |-> running = <<>> /\ IoLabels(o.s) = <<>>, running |-> running, returned |-> o.returns]`;
+      isIdle == running = <<>> /\ IoLabels(o.s) = <<>>
+  IN [isIdle |-> isIdle, running |-> running, returned |-> o.returns${view === undefined ? "" : `, view |-> IF isIdle THEN <<ApplyTo(${view}, o.s)>> ELSE <<"running", o.s>>`}]`;
