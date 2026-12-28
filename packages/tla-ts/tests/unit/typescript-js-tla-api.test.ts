@@ -526,8 +526,9 @@ export const isFree = () => box.seats[0].taken + box.seats[1].taken < ${most};
     });
 
     describe("of a model checked up to permutations", () => {
-      const symmetric = `/** @symmetric */
+      const symmetric = `import { TLA } from "tla";
 type User = "u1" | "u2" | "u3";
+TLA.symmetric<User>();
 interface Entry { user: User; count: number }
 const box: { entries: Entry[]; held: Entry | null } = { entries: [], held: null };
 export const add = (user: User) => {
@@ -556,7 +557,7 @@ export const isShort = () => box.entries.length < 3;
   describe("with a refinement", () => {
     const getRefinedOutcome = (module?: SpecEdit["module"]) =>
       getOutcome(
-        `${getSource(5)}/** @refines ./Abstract.tla */\nexport const refines = () => ({ total: box.seats[0].taken + box.seats[1].taken });\n`,
+        `import { TLA } from "tla";\n${getSource(5)}export const refines = TLA.refines("./Abstract.tla", () => ({ total: box.seats[0].taken + box.seats[1].taken }));\n`,
         "seats.tla.ts",
         false,
         true,
@@ -721,7 +722,7 @@ describe("check an edited spec whose program tla-ts compiles again during the ch
   describe("a refinement whose abstract module is edited", () => {
     const getEditedOutcome = (text: string, specEdit?: SpecEdit) =>
       getOutcome(
-        `let total = 0;\nexport const add = () => {\n  if (total < 2 && ${text}.length === 7) total += 1;\n};\n/** @refines ./Abstract.tla */\nexport const refines = () => ({ total });\n`,
+        `import { TLA } from "tla";\nlet total = 0;\nexport const add = () => {\n  if (total < 2 && ${text}.length === 7) total += 1;\n};\nexport const refines = TLA.refines("./Abstract.tla", () => ({ total }));\n`,
         "model.tla.ts",
         false,
         true,

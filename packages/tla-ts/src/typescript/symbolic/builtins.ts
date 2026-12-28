@@ -1,5 +1,6 @@
 import { getPresent } from "../../get-present";
 import { getLiveHostNavigator } from "../host-env";
+import { STATE_MODULE } from "../../contracts/lowered-tags";
 import { getApplication } from "../proof-values";
 import {
   createUnknownTest,
@@ -162,9 +163,13 @@ export const createGlobals = (
     );
   };
 
-  const isArray = (value: JsValue): boolean =>
-    value instanceof JsObject &&
-    (value.proxy === undefined ? value.className === "Array" : isArray(value.proxy.target));
+  const isArray = (value: JsValue): boolean => {
+    heap.requireDescribed(value);
+    return (
+      value instanceof JsObject &&
+      (value.proxy === undefined ? value.className === "Array" : isArray(value.proxy.target))
+    );
+  };
 
   const objects = tools.addConstructor(
     "Object",
@@ -391,11 +396,34 @@ export const createGlobals = (
     return [clamp(tools.toCount(start, 0)), clamp(tools.toCount(end, length))];
   };
 
-  const replaceAll = (array: JsValue, values: readonly JsValue[], start: number) => {
-    for (const [index, value] of values.entries()) {
-      if (index >= start) heap.set(array, String(index), value);
+  const removeElement = (array: JsValue, index: number) => {
+    if (!heap.remove(tools.requireObject(array), String(index))) {
+      throw heap.createError("TypeError", `Cannot delete property '${index}'`);
     }
-    heap.set(array, "length", values.length);
+  };
+
+  const replaceRange = (
+    array: JsValue,
+    values: readonly JsValue[],
+    start: number,
+    count: number,
+    added: readonly JsValue[],
+  ) => {
+    const length = values.length - count + added.length;
+    const moved = values.slice(start + count);
+    if (added.length < count) {
+      for (const [index, value] of moved.entries()) {
+        heap.set(array, String(start + added.length + index), value);
+      }
+      for (let index = values.length - 1; index >= length; index--) removeElement(array, index);
+    } else if (added.length > count) {
+      for (let index = moved.length - 1; index >= 0; index--) {
+        heap.set(array, String(start + added.length + index), moved[index]);
+      }
+    }
+    for (const [index, value] of added.entries()) heap.set(array, String(start + index), value);
+    heap.set(array, "length", length);
+    return length;
   };
 
   const flatten = (array: JsValue, depth: number): JsValue[] =>
@@ -466,31 +494,42 @@ export const createGlobals = (
     },
   });
   tools.addMethods(arrays.prototype, {
-    push: (receiver, args) => append(receiver, args),
+    push: (receiver, args) => {
+      if (!(receiver instanceof JsObject) || receiver.base === undefined) {
+        return append(receiver, args);
+      }
+      for (const value of args) heap.pushElement(receiver, value);
+      return heap.getBaseLength(receiver.base);
+    },
     pop: (receiver) => {
+      if (receiver instanceof JsObject && receiver.base !== undefined) {
+        return heap.popElement(receiver);
+      }
       const length = tools.getLength(receiver);
-      if (length === 0) return undefined;
-      const value = heap.get(receiver, String(length - 1));
-      heap.remove(tools.requireObject(receiver), String(length - 1));
-      heap.set(receiver, "length", length - 1);
+      const value = length === 0 ? undefined : heap.get(receiver, String(length - 1));
+      if (length > 0) removeElement(receiver, length - 1);
+      heap.set(receiver, "length", Math.max(length - 1, 0));
       return value;
     },
     shift: (receiver) => {
       const values = listFilled(receiver);
-      for (const [index, value] of values.slice(1).entries()) {
-        heap.set(receiver, String(index), value);
-      }
-      if (values.length > 0) heap.set(receiver, "length", values.length - 1);
+      replaceRange(receiver, values, 0, Math.min(values.length, 1), []);
       return values[0];
     },
-    unshift: (receiver, args) => {
-      const values = [...args, ...listFilled(receiver)];
-      for (const [index, value] of values.entries()) heap.set(receiver, String(index), value);
-      heap.set(receiver, "length", values.length);
-      return values.length;
-    },
+    unshift: (receiver, args) => replaceRange(receiver, listFilled(receiver), 0, 0, args),
     slice: (receiver, args) => {
       requirePlainArray(receiver);
+      if (receiver instanceof JsObject && receiver.base !== undefined) {
+        const start = tools.toCount(args[0], 0);
+        const end = args[1] === undefined ? 0 : tools.toCount(args[1], 0);
+        if (start !== 0 || (args[1] !== undefined && end >= 0)) {
+          throw heap.refuse("a slice of an array of any length, other than one from its start");
+        }
+        const copy = heap.createArray([]);
+        copy.base = receiver.base;
+        for (let count = end; count < 0; count++) heap.popElement(copy);
+        return copy;
+      }
       const values = listFilled(receiver);
       return heap.createArray(
         values.slice(tools.toCount(args[0], 0), tools.toCount(args[1], values.length)),
@@ -505,8 +544,10 @@ export const createGlobals = (
       );
     },
     reverse: (receiver) => {
-      for (const [index, value] of listFilled(receiver).reverse().entries()) {
-        heap.set(receiver, String(index), value);
+      const values = listFilled(receiver);
+      for (let lower = 0, upper = values.length - 1; lower < upper; lower++, upper--) {
+        heap.set(receiver, String(lower), values[upper]);
+        heap.set(receiver, String(upper), values[lower]);
       }
       return receiver;
     },
@@ -594,6 +635,10 @@ export const createGlobals = (
     },
     at: (receiver, args) => {
       const index = tools.toCount(args[0], 0);
+      if (index < 0 && receiver instanceof JsObject && receiver.base !== undefined) {
+        const position = getArithmetic("-", heap.getBaseLength(receiver.base), -index, heap.node);
+        return heap.readElement(receiver, position);
+      }
       return heap.get(receiver, String(index < 0 ? tools.getLength(receiver) + index : index));
     },
     fill: (receiver, args) => {
@@ -642,14 +687,16 @@ export const createGlobals = (
           : args.length === 1
             ? values.length - start
             : Math.min(Math.max(tools.toCount(args[1], 0), 0), values.length - start);
-      const removed = values.splice(start, count, ...args.slice(2));
-      if (removed.length > 0 || args.length > 2) replaceAll(receiver, values, start);
-      return heap.createArray(removed);
+      replaceRange(receiver, values, start, count, args.slice(2));
+      return heap.createArray(values.slice(start, start + count));
     },
     sort: (receiver, args) => {
       const values = listFilled(receiver);
       const sorted = sortValues(values, args[0]);
-      replaceAll(receiver, sorted, 0);
+      if (sorted.length < 2) return receiver;
+      for (const [index, value] of sorted.entries()) {
+        heap.set(receiver, String(index), value);
+      }
       return receiver;
     },
     toSorted: (receiver, args) => heap.createArray(sortValues(tools.list(receiver), args[0])),
@@ -1127,7 +1174,7 @@ export const createGlobals = (
         : Math.abs(Number(value));
     }),
   });
-  tools.addMethods(math, { random: () => heap.createUnknown("number") });
+  tools.addMethods(math, { random: () => heap.readHost("Math.random()", 0.5) });
   heap.bindHost(math, Math);
   tools.addHostMethods(math, Math, true, "number");
   heap.defineHidden(globals, "Math", math);
@@ -1181,7 +1228,10 @@ export const createGlobals = (
     ["platform", process.platform],
   ]);
   tools.addMethods(hostProcess, {
-    getBuiltinModule: (_receiver, args) => getHostModule(heap.toText(args[0])),
+    getBuiltinModule: (_receiver, args) =>
+      args[0] === STATE_MODULE && heap.runStateMethod !== undefined
+        ? heap.runStateMethod(heap.toText(args[1]), args.slice(2))
+        : getHostModule(heap.toText(args[0])),
   });
   heap.bindHost(hostProcess, process);
   heap.defineHidden(globals, "process", hostProcess);
