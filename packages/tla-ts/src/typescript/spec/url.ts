@@ -25,6 +25,7 @@ const URL_PARTS: NodeParts = {
       "kEmptyObject",
       "kEnumerableProperty",
       "removeColors",
+      "spliceOne",
     ],
     "internal/validators": [
       "kValidateObjectNone",
@@ -45,6 +46,12 @@ const URL_PARTS: NodeParts = {
     "RegExpPrototypeSymbolReplace",
     "SymbolFor",
   ],
+};
+
+const URL_PARSE_PARTS: NodeParts = {
+  ...URL_PARTS,
+  ids: [...URL_PARTS.ids, "url"],
+  declarations: { ...URL_PARTS.declarations, url: [] },
 };
 
 // Node saves a text, creates searchParams and writes changed parameters back at the next read, which would make a read change a model's state.
@@ -71,9 +78,10 @@ const URL_CHANGES = [
 const BLOCKED_BINDING = `const urlBinding = new Proxy({}, { get: () => unmodeled("URL before Node 26.8") });
 `;
 
-// Node's own lib/internal/url.js, over the binding that url-binding.ts ports.
-export const getUrlText = () => {
-  const parts = getNodeParts(URL_PARTS, getHostSystem());
+// Node's own lib/internal/url.js and, for url.parse, lib/url.js, over the binding that url-binding.ts ports.
+export const getUrlText = (library: "url" | "urlParse") => {
+  const options = library === "url" ? URL_PARTS : URL_PARSE_PARTS;
+  const parts = getNodeParts(options, getHostSystem());
   return parts === undefined
     ? ""
     : `${parts.prelude}const {
@@ -89,6 +97,9 @@ const bindings = {
   blob: { revokeObjectURL: () => unmodeled("URL.revokeObjectURL") },
   url: urlBinding,
   url_pattern: {},
+  encoding_binding: { toASCII: (host) => urlBinding.toASCII(host) },
+  // Node warns once, which would make the first url.parse call a step.
+  util: { isInsideNodeModules: () => true },
 };
 const internalBinding = (name) => bindings[name];
 const internal = {
@@ -99,21 +110,20 @@ const internal = {
   "internal/data_url": {},
   "internal/errors": { codes },
   "internal/process/per_thread": nodeProcess,
-  "internal/util": { isWindows: ${process.platform === "win32"}, getConstructorOf, kEmptyObject, kEnumerableProperty, removeColors, SideEffectFreeRegExpPrototypeSymbolReplace: RegExpPrototypeSymbolReplace },
+  "internal/util": { isWindows: ${process.platform === "win32"}, getConstructorOf, kEmptyObject, kEnumerableProperty, removeColors, spliceOne, SideEffectFreeRegExpPrototypeSymbolReplace: RegExpPrototypeSymbolReplace },
   "internal/util/inspect": { inspect },
-  "internal/validators": { kValidateObjectAllowObjects: kValidateObjectAllowArray | kValidateObjectAllowFunction, validateFunction, validateObject },
+  "internal/validators": { kValidateObjectAllowObjects: kValidateObjectAllowArray | kValidateObjectAllowFunction, validateFunction, validateObject, validateString },
   "internal/worker/js_transferable": {
     markTransferMode: (value) => ReflectGet(process, "nextTick", "tla-ts:unclonable")(value),
   },
 };
 ${getNodeModules(
-  URL_PARTS.ids,
+  options.ids,
   parts.sources.map((source) =>
     URL_CHANGES.reduce((text, change) => text.replace(change[0], change[1]), source),
   ),
 )}const internalUrl = requireInternal("internal/url");
-const _pathToFileURL = internalUrl.pathToFileURL;
 internalUrl.installObjectURLMethods();
-module.exports = { ...internalUrl, pathToFileURL };
+${library === "url" ? "const _pathToFileURL = internalUrl.pathToFileURL;\n" : ""}module.exports = { ...internalUrl, ${library === "url" ? "pathToFileURL" : '...requireInternal("url")'} };
 `;
 };

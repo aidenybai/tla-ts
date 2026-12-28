@@ -569,9 +569,9 @@ CopyIn(s, from, v, depth) ==
                 e == CopyList(s, from, [i \in DOMAIN keys |-> data(keys[i])], depth + 1)
             IN NewRecord(e.s, [i \in DOMAIN keys |-> <<keys[i], e.args[i]>>])
        [] OTHER -> Assert(FALSE, "tla-ts can't copy this object of the state before a step yet")
-\* The object of the state variables' values in from, the state before a step, made in s.
-BeforeOf(s, from, names) ==
-  LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(BindingValue(from, names[i]))], 0)
+\* The object of the values that names have in from, the state before a step, in the scope of ctx, made in s.
+BeforeOf(s, from, ctx, names) ==
+  LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(GetValue(from, Val(ResolveBinding(from, ctx, names[i], TRUE))))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
 
 const printExpression = (expression: Expression) =>
@@ -2656,6 +2656,7 @@ const planModel = (
     isRenamed ||
     isDriven ||
     today.prevConstBindings.length > 0 ||
+    today.importedStepNames.size > 0 ||
     actions.some((action) => isStepReadingClock(action[0]))
       ? undefined
       : getLoweredBindings(loweredFile, new Set(choices.map((choice) => choice.name)));
@@ -3544,10 +3545,11 @@ const planModel = (
     entries.add(name);
     defined.add(name);
     const arity = exported.get(name)?.parameters.length;
+    const importedNames = today.importedStepNames.get(name);
     const operator = define("StepCheck", (operatorName) =>
       arity === 0
-        ? `${operatorName}(a) == HoldsOf(${getState("a[2]")}, ${getUnitsOf(name)}, <<>>)`
-        : `${operatorName}(a) ==\n  LET before == ${lowered === undefined ? `BeforeOf(a[2], a[1], <<${beforeNames.map(getBinding).join(", ")}>>)` : `MaterializeValue(ModelState(a[2]), LObj(<<${shownNames.map(getUnitsOf).join(", ")}>>, <<${shownNames.map((shownName) => `a[1].${shownName}`).join(", ")}>>))`}\n  IN HoldsOf(before.s, ${getUnitsOf(name)}, <<before.v>>)`,
+        ? `${operatorName}(a) == HoldsOf(${getState("a[2]")}, ${getBinding(name)}, <<>>)`
+        : `${operatorName}(a) ==\n  LET before == ${lowered === undefined ? `BeforeOf(a[2], a[1], ${importedNames === undefined ? "ModelContext(a[1])" : `ModuleContext(Slots(a[1], Val(CalledValue(a[1], ${getBinding(name)}))).env)`}, <<${(importedNames?.map(getUnitsOf) ?? beforeNames.map(getBinding)).join(", ")}>>)` : `MaterializeValue(ModelState(a[2]), LObj(<<${shownNames.map(getUnitsOf).join(", ")}>>, <<${shownNames.map((shownName) => `a[1].${shownName}`).join(", ")}>>))`}\n  IN HoldsOf(before.s, ${getBinding(name)}, <<before.v>>)`,
     );
     const nativeOperator = arity === 0 || arity === 1 ? native?.getOperator(name) : undefined;
     const checked =
@@ -3574,7 +3576,7 @@ const planModel = (
         : "Shown";
     const viewOp = define("ViewOf", (operatorName) => {
       const value = `${viewValue}(r.s, Val(r), 0)`;
-      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
+      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
     });
     steps.push(`${viewName} == ApplyTo(${viewOp}, ${variable})`);
   } else if (useHeapSymmetry) {
@@ -3600,7 +3602,7 @@ const planModel = (
       const mapOp = define(
         "RefinementMap",
         (operatorName) =>
-          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE `).join("")}mapped)`,
+          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE `).join("")}mapped)`,
       );
       const stateOp = getFreeName(`RefinementState${refinement.index + 1}`);
       const instanceOp = getFreeName(`RefinementInstance${refinement.index + 1}`);
@@ -3638,7 +3640,7 @@ const planModel = (
       const jsTla = define(
         "Target",
         (operatorName) =>
-          `${operatorName}(a) ==\n  LET converted == ${getArguments(name, getState("a[1]"), (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN HoldsOf(converted.s, ${getUnitsOf(target)}, converted.args)`,
+          `${operatorName}(a) ==\n  LET converted == ${getArguments(name, getState("a[1]"), (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN HoldsOf(converted.s, ${getBinding(target)}, converted.args)`,
       );
       const targetCall = getNativeCall(target, "a[1]", (index) => `a[${index + 2}]`, name);
       const operator =
