@@ -2570,11 +2570,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     if (argument === target || target.flags & ts.TypeFlags.Never) return false;
     if (argument.flags & ts.TypeFlags.Never) return true;
     const targetArguments = getTypeArguments(target);
-    return (
-      getGivenArguments(argument, target)?.some(
-        (inner, position) =>
-          position < targetArguments.length && isEmptied(inner, targetArguments[position]),
-      ) === true
+    const givenArguments = getGivenArguments(argument, target);
+    if (givenArguments === undefined) return false;
+    return givenArguments.some(
+      (inner, position) =>
+        position < targetArguments.length && isEmptied(inner, targetArguments[position]),
     );
   };
   const isFilled = (type: ts.Type, parts: readonly ConstructedPart[]) =>
