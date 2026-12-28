@@ -15,7 +15,7 @@ const ChangelogSource = (props: ChangeProps) => (
         width={16}
         height={16}
         loading="lazy"
-        className="size-4 rounded-full bg-muted"
+        className="size-4 rounded-full bg-muted text-transparent"
       />
     )}
     {props.change.pullRequest && (
