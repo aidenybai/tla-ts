@@ -10,8 +10,9 @@ export const createCachedHostAnswer = (realm: HostRealm) => (key: Value) => {
   if (elements?.[0] === "locale") {
     return printCode(getLocaleEntry(realm.getLocale?.(getUnitsText(elements[1]))));
   }
-  if (elements?.[0] === "intl") {
-    throw new TlaEvalSourceError("intl", key);
+  const kind = elements?.[0];
+  if (kind === "intl" || kind === "env" || kind === "envNames") {
+    throw new TlaEvalSourceError(kind, key);
   }
   return undefined;
 };

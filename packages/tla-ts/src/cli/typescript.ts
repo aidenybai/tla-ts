@@ -55,6 +55,7 @@ import {
 import { getManifestPath, getSlashPath, splitNodeLines } from "../paths";
 import type { Value } from "../values";
 import type { ProgramFile } from "../typescript/spec/specialize";
+import type { LiteralCalls } from "../literals";
 import type { ProgramSystem } from "../typescript/system";
 import type { ExportCounts } from "../typescript/spec/frame";
 import type { LimitedInstance } from "../typescript/spec/instances";
@@ -76,6 +77,9 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   frame?: string;
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
+  isStateless?: boolean;
+  callNames?: ReadonlyMap<string, string>;
+  literalCalls?: LiteralCalls;
   isLowered?: boolean;
   isStartLooping?: boolean;
   limitedClasses?: LimitedClasses;
@@ -649,6 +653,7 @@ interface EntryOptions {
   isLowerable?: boolean;
   limitedInstances?: ReadonlyMap<string, LimitedInstance>;
   isBounded?: boolean;
+  isEnvironmentLearned?: boolean;
   isClassKept?: boolean;
 }
 
@@ -679,6 +684,7 @@ const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): stri
       options.isStrict === true ? "1" : "0",
       options.isTypeChecked === true ? "1" : "0",
       options.isLowerable === false ? "0" : "1",
+      options.isEnvironmentLearned === true ? "1" : "0",
     ].join("\0"),
   );
 
@@ -998,6 +1004,9 @@ const tryLoadCachedEntry = async (
     frame: image.frame,
     exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
     shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
+    isStateless: image.isStateless,
+    callNames: image.callNames === undefined ? undefined : new Map(image.callNames),
+    literalCalls: new Map(image.literalCalls),
     isLowered: image.isLowered,
     isStartLooping: image.isStartLooping,
   };
@@ -1016,12 +1025,15 @@ const compileJsTlaEntry = async (
   const baseSystem = (await import("../typescript/system")).getHostSystem();
   const shouldRecord = allowSaveEntryCache && isEntryCacheAllowed(options);
   const recorder = shouldRecord ? createRecordingSystem(baseSystem) : undefined;
-  const system = recorder === undefined ? baseSystem : recorder.system;
+  const { createLanguageSystem } = await import("../contracts/language-system");
+  const system = createLanguageSystem(recorder?.system ?? baseSystem, "check");
   const { getCompiledText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
-  const source = fileSystem.readFileSync(path, "utf8");
-  recorder?.recordReadFile(path, source);
+  const written = fileSystem.readFileSync(path, "utf8");
+  recorder?.recordReadFile(path, written);
+  const { desugar } = await import("../contracts/desugar");
+  const source = desugar(written, path, "check");
   const text = getCompiledText(path, source, system);
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
   const code = /\.[cm]?ts$/.test(path) ? stripTypes(sourceFile) : text;
@@ -1127,6 +1139,7 @@ const compileJsTlaEntry = async (
           entries: [],
         },
         system,
+        isEnvironmentLearned: options.isEnvironmentLearned,
       })
     : model;
   const warnings = await getTypelessWarnings(path, text, spec.typelessModules, system);
@@ -1149,6 +1162,9 @@ const compileJsTlaEntry = async (
         frame: model.frame,
         exportTables: model.exportTables === undefined ? undefined : [...model.exportTables],
         shownNames: model.shownNames === undefined ? undefined : [...model.shownNames],
+        isStateless: model.isStateless,
+        callNames: [...model.callNames],
+        literalCalls: [...model.literalCalls],
         ...deps,
       });
     }
@@ -1169,6 +1185,9 @@ const compileJsTlaEntry = async (
     frame: model.isScript ? undefined : model.frame,
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
+    isStateless: !model.isScript && model.isStateless,
+    callNames: model.isScript ? undefined : model.callNames,
+    literalCalls: model.isScript ? undefined : model.literalCalls,
     isLowered: !model.isScript && model.isLowered,
     isStartLooping: !model.isScript && model.isStartLooping,
     limitedClasses: model.isScript ? undefined : model.limitedClasses,
@@ -1431,6 +1450,9 @@ export const compileServiceDirectory = async (
     frame: model.frame,
     exportTables: model.exportTables,
     shownNames: model.shownNames,
+    isStateless: model.isStateless,
+    callNames: model.callNames,
+    literalCalls: model.literalCalls,
     isLowered: model.isLowered,
     serviceVariables: model.serviceVariables,
     callLimit: model.callLimit,
