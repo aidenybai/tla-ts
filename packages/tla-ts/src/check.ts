@@ -154,6 +154,7 @@ import {
   findMatchingSuccessor,
   forEachInitialState,
   forEachSuccessor,
+  listFinishedSuccessors,
   getInitialStates,
   type Successor,
 } from "./successors";
@@ -170,6 +171,7 @@ import { createTautologyError } from "./liveness";
 import {
   getReplayedSuccessors,
   isLiteralAction,
+  type ListFinished,
   replayInitialStates,
   walkSuccessors,
 } from "./tlc/replay";
@@ -1156,6 +1158,11 @@ const searchStates = (
       throw deferred[0];
     });
   };
+  const shouldListFinished =
+    environment.runtimeModules.size > 0 &&
+    !coverage &&
+    options.maxSetSize === undefined &&
+    !search.isNextReplayed;
   // Deviation from TLC: ModelChecker's main-thread replay throws a NullPointerException in TLCExt#getTrace, so TLC blames a constraint that reads Trace.
   // Deviation from TLC: that replay collects each action's successors in a StateVec that -maxSetSize bounds, so TLC prints the frames where the list overflows under the message of the error it replays.
   // TLC replays an error on its main thread, whose generator for random values goes on from the initial states.
@@ -1172,6 +1179,9 @@ const searchStates = (
         const actions = coverage ? coverageActions : nextActions;
         if (actions.some(isLiteralAction)) return;
         const callStack = tracing.callStack.expressions;
+        const listFinished: ListFinished | undefined = shouldListFinished
+          ? (expression, scope) => listFinishedSuccessors(expression, state, environment, scope)
+          : undefined;
         for (let actionIndex = 0; actionIndex < actions.length; actionIndex++) {
           const action = actions[actionIndex];
           const checkSuccessors = (successors: Value[][]) => {
@@ -1216,12 +1226,18 @@ const searchStates = (
               runtime.queueSize += runtime.distinctStates - distinctStates;
             }
           };
-          const replayed = getReplayedSuccessors(action, state, tracing, (successors) => {
-            const frames = callStack.splice(0);
-            checkSuccessors(successors);
-            callStack.push(...frames);
-            successors.length = 0;
-          });
+          const replayed = getReplayedSuccessors(
+            action,
+            state,
+            tracing,
+            (successors) => {
+              const frames = callStack.splice(0);
+              checkSuccessors(successors);
+              callStack.push(...frames);
+              successors.length = 0;
+            },
+            listFinished,
+          );
           checkSuccessors(replayed.successors);
           if (replayed.isIncomplete) throw STOP_REPLAY;
         }

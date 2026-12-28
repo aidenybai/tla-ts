@@ -167,7 +167,14 @@ interface Replay {
   onState: (state: Value[]) => void;
   onIncomplete: ((state: State) => boolean) | undefined;
   generator: SuccessorGenerator | undefined;
+  start: State;
+  listFinished: ListFinished | undefined;
 }
+
+export type ListFinished = (
+  expression: Expression,
+  scope: Scope | undefined,
+) => Value[][] | undefined;
 
 const withFrame = <Result>(replay: Replay, expression: Expression, run: () => Result): Result => {
   const callStack = replay.callStack;
@@ -510,6 +517,13 @@ const addState = (replay: Replay, state: Value[], node: number) => {
     restoreFrames(coverage, hidden);
   }
   return true;
+};
+
+const addFinished = (replay: Replay, expression: Expression, scope: Scope | undefined) => {
+  const successors = replay.listFinished?.(expression, scope);
+  if (successors === undefined) return undefined;
+  for (const successor of successors) replay.onState(successor);
+  return successors.length > 0;
 };
 
 const proceedItems = (
@@ -1177,7 +1191,11 @@ const visitApplication = (
       const generator = replay.generator;
       let isProduced = false;
       forEachExistentialBinding(replay, expression.bounds, context, node, (bound) => {
-        isProduced = visit(replay, expression.body, items, bound, partial, node) || isProduced;
+        const isStep = items === undefined && partial === replay.start;
+        isProduced =
+          ((isStep ? addFinished(replay, expression.body, bound) : undefined) ??
+            visit(replay, expression.body, items, bound, partial, node)) ||
+          isProduced;
         return generator !== undefined && generator.kept > 0;
       });
       return isProduced;
@@ -1492,6 +1510,7 @@ const createReplay = (
   onState: (state: Value[]) => void,
   onIncomplete?: (state: State) => boolean,
   generator?: SuccessorGenerator,
+  listFinished?: ListFinished,
 ): Replay => ({
   environment,
   callStack: environment.callStack,
@@ -1502,6 +1521,8 @@ const createReplay = (
   onState,
   onIncomplete,
   generator,
+  start: getEmptyState(environment),
+  listFinished,
 });
 
 const ENABLED_FOUND = new Error("The replay found a successor");
@@ -1529,9 +1550,9 @@ export const replayEnabled = (
   try {
     if (expression.kind === "AngleAction" && expression.location === expression.action.location) {
       const changed = createItem(replay, "Changed", expression.subscript, scope, node, undefined);
-      visit(replay, expression.action, changed, scope, getEmptyState(environment), node);
+      visit(replay, expression.action, changed, scope, replay.start, node);
     } else {
-      visit(replay, expression, undefined, scope, getEmptyState(environment), node);
+      visit(replay, expression, undefined, scope, replay.start, node);
     }
     return false;
   } catch (error) {
@@ -1558,7 +1579,7 @@ export const replayInitialStates = (
     const init = inits[index];
     rest = createItem(replay, "Predicate", init.expression, init.scope, init.node ?? -1, rest);
   }
-  visit(replay, first.expression, rest, first.scope, getEmptyState(environment), first.node ?? -1);
+  visit(replay, first.expression, rest, first.scope, replay.start, first.node ?? -1);
 };
 
 export const isLiteralAction = (action: ReplayAction) => LITERAL_KINDS.has(action.expression.kind);
@@ -1568,6 +1589,7 @@ export const getReplayedSuccessors = (
   state: Value[],
   environment: Environment,
   onFull: (successors: Value[][]) => void,
+  listFinished?: ListFinished,
 ) => {
   const successors: Value[][] = [];
   let listedCount = 0;
@@ -1596,6 +1618,8 @@ export const getReplayedSuccessors = (
       isIncomplete = true;
       return true;
     },
+    undefined,
+    listFinished,
   );
   const coverage = environment.coverage;
   if (coverage && node !== -1) coverage.primary[node] += count;
@@ -1610,6 +1634,7 @@ export const walkSuccessors = (
   onState: (state: Value[]) => void,
   onIncomplete?: (state: State) => boolean,
   generator?: SuccessorGenerator,
+  listFinished?: ListFinished,
 ) => {
   // TLC's Tool#getActions binds no LET definition, so its call stack replay builds each value again with its source.
   if (environment.callStack) {
@@ -1617,8 +1642,17 @@ export const walkSuccessors = (
       if (item.binding.kind === "Thunk") item.binding.cache = undefined;
     }
   }
-  const replay = createReplay(environment, "next", state, onState, onIncomplete, generator);
-  visit(replay, action.expression, undefined, action.scope, getEmptyState(environment), node);
+  const replay = createReplay(
+    environment,
+    "next",
+    state,
+    onState,
+    onIncomplete,
+    generator,
+    listFinished,
+  );
+  if (addFinished(replay, action.expression, action.scope) === undefined)
+    visit(replay, action.expression, undefined, action.scope, replay.start, node);
 };
 
 export const getPrimedRanges = (actions: ReplayAction[], environment: Environment) => {
