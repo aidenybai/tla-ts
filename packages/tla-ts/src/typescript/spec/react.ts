@@ -1451,7 +1451,10 @@ export const createComponentReader = (checker: ts.TypeChecker, sourceFile: ts.So
       ? checker.getAliasedSymbol(found)
       : found;
   const node = getExported(checker, react, "ReactNode");
-  const element = getExported(checker, getExported(checker, react, "JSX"), "Element");
+  const jsx =
+    getExported(checker, react, "JSX") ??
+    checker.resolveName("JSX", undefined, ts.SymbolFlags.Namespace, false);
+  const element = getExported(checker, jsx, "Element");
   const types =
     node === undefined || element === undefined
       ? undefined

@@ -67,7 +67,9 @@ const Page = () => (
             <li>TLA-ts converts it into TLA+ and formally checks every state</li>
             <li>Get any violations, with the steps that caused them</li>
           </ol>
-          <p className="text-pretty">Here&rsquo;s a TypeScript maze game example:</p>
+          <p className="w-max max-w-[calc(100%+0.75rem)] text-pretty">
+            Here&rsquo;s a TypeScript maze game example:
+          </p>
           <Example.Root>
             <Example.Source>
               <Example.Preview />

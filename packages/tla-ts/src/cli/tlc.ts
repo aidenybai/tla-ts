@@ -101,6 +101,7 @@ import {
   type JavaProperties,
 } from "./shared";
 import { type CompiledSpec, markAcceptedCompiledSpec } from "../compile";
+import { getUnmetLaws } from "../contracts/lowered-tags";
 import type { CompiledInput } from "./typescript";
 import type { LimitedInstance } from "../typescript/spec/instances";
 import {
@@ -452,21 +453,8 @@ const checkSpec = async (
           frame: await import("../typescript/spec/export-lines"),
         };
   const metLaws = new Set<string>();
-  const written =
-    compiled !== undefined && fileSystem.existsSync(compiled.path)
-      ? fileSystem.readFileSync(compiled.path, "utf8")
-      : "";
-  const assuming =
-    compiled !== undefined && /\bassumes?\b/.test(written)
-      ? (await import("../contracts/desugar")).listAssuming(written, compiled.path)
-      : [];
   const getUnmetLines = () =>
-    assuming
-      .filter((name) => !metLaws.has(name))
-      .map(
-        (name) =>
-          `Error: No call that tla-ts makes meets what ${name.slice(name.indexOf(":") + 1)} assumes, so a check of it says nothing`,
-      );
+    getUnmetLaws(compiled?.assuming ?? [], metLaws).map((law) => `Error: ${law.text}`);
   let skippedExports = 0;
   const getExportLinesOfRun = () =>
     counted?.frame.getExportLines(
