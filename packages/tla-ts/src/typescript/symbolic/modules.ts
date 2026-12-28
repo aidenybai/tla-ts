@@ -470,10 +470,17 @@ export const runModules = (
   const main = load(entry.fileName, entry);
   linkPending();
   executeGraph(main, new Set());
-  return new Map(
-    [...new Set(getExportNames(main))].flatMap((name): [string, Binding][] => {
-      const binding = resolveExport(main, name);
-      return binding === undefined ? [] : [[name, binding]];
-    }),
-  );
+  const listExports = (module: Module, holders: readonly Module[]): [string, Binding][] =>
+    [...new Set(getExportNames(module))].flatMap((name): [string, Binding][] => {
+      const binding = resolveExport(module, name);
+      if (binding === undefined) return [];
+      const namespace = [...namespaceBindings].find((known) => known[1] === binding)?.[0];
+      return namespace?.kind !== "module" || holders.includes(namespace)
+        ? [[name, binding]]
+        : listExports(namespace, [...holders, namespace]).map((held) => [
+            `${name}.${held[0]}`,
+            held[1],
+          ]);
+    });
+  return new Map(listExports(main, [main]));
 };
