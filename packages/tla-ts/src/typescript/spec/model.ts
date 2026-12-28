@@ -153,7 +153,29 @@ const MOST_CLASS_SUCCESSORS = 5 * MOST_CLASS_STATES;
 
 const DEFAULT_CALLS = 2;
 
-const MOST_EVENTS = 10;
+const UNLIMITED_EVENTS = 10;
+const MOST_EVENTS = 200;
+const MOST_COMPONENT_STATES = 2000;
+const MOST_COMPONENT_SUCCESSORS = 10_000;
+
+const quoteLimit = (reached: string) =>
+  JSON.stringify(`${reached}, some of them more than ${UNLIMITED_EVENTS} events away`);
+
+/** TLA+ text of the limit that stops the check of a mounted component, or of "" where the check goes on. */
+export const getComponentLimit = (isBounded: boolean) =>
+  (isBounded
+    ? [
+        `IF TLCGet("level") > ${UNLIMITED_EVENTS + 1} THEN "every state within ${UNLIMITED_EVENTS} events"`,
+        '""',
+      ]
+    : [
+        `IF TLCGet("level") <= ${UNLIMITED_EVENTS + 1} THEN ""`,
+        `IF TLCGet("level") > ${MOST_EVENTS + 1} THEN "every state within ${MOST_EVENTS} events"`,
+        `IF TLCGet("distinct") > ${MOST_COMPONENT_STATES} THEN ${quoteLimit(`more than ${MOST_COMPONENT_STATES.toLocaleString("en-US")} distinct states`)}`,
+        `IF TLCGet("generated") > ${MOST_COMPONENT_SUCCESSORS} THEN ${quoteLimit(`it generated more than ${MOST_COMPONENT_SUCCESSORS.toLocaleString("en-US")} states`)}`,
+        '""',
+      ]
+  ).join(" ELSE ");
 
 const MODEL_DEFINITIONS =
   foldNames(String.raw`CharacterOf == [u \in {CharacterUnits[c] : c \in DOMAIN CharacterUnits} |-> CHOOSE c \in DOMAIN CharacterUnits : CharacterUnits[c] = u]
@@ -4026,8 +4048,12 @@ const planModel = (
   ].join("\n");
   const endlessEvents = getFreeName("EndlessEvents");
   if (isMounting) {
+    const counted =
+      actions.length === 0
+        ? ""
+        : `, counting calls of ${[...new Set(actions.map((action) => getShownName(action[0])))].join(", ")}`;
     steps.push(
-      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events${actions.length === 0 ? "" : `, counting calls of ${[...new Set(actions.map((action) => getShownName(action[0])))].join(", ")}`}. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a TLA.view of what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
+      `${endlessEvents} == LET limit == ${getComponentLimit(options.isBounded === true)} IN limit = "" \\/ Assert(FALSE, "tla-ts can't tell whether the states of a mounted React component end: the check stopped after " \\o limit \\o ${JSON.stringify(`${counted}. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a TLA.view of what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
     );
   }
   if (today.endlessCount !== undefined) {
