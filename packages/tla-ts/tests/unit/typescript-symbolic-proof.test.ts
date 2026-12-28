@@ -1910,8 +1910,38 @@ export const isUnmarked = () => !isMark(count);
     const source = compileProgram(`${COUNTER}const isSame = (left: number, right: number) =>
   left === right ? left !== 0 || 1 / left === 1 / right : left !== left && right !== right;
 export const isPositive = () => count < 1 || (!isSame(count, 0) && !isSame(-0, count) && isSame(0, 0));
+export const isStarted = () => !isSame(count, 0) && isSame(0, 0);
 `);
-    expect(source).toContain("isPositive ==\n  count < 1 \\/ count # 0\n");
+    expect(source).toContain("isPositive ==\n  TRUE\n");
+    expect(source).toContain("isStarted(isNegativeZero) ==\n  count # 0 \\/ isNegativeZero\n");
+  });
+
+  it.each([
+    ["a bound", "count < 1 ? count < 5 : 0 < count", "TRUE"],
+    ["the opposite bound", "count >= 3 && 2 >= count", "FALSE"],
+    ["a bound with an offset", "count + 2 > 5 ? count - 1 >= 3 : count <= 3", "TRUE"],
+    ["an equality", "count === 4 ? count > 3 && count < 5 : count !== 4", "TRUE"],
+    ["a value next to a bound", "count >= 2 && count !== 2 ? count > 2 : true", "TRUE"],
+    ["two bounds that leave one value", "count > 1 && count < 3 ? count === 2 : true", "TRUE"],
+    ["no more than it tells", "count > 1 ? count > 2 : true", "count <= 1 \\/ count > 2"],
+  ])("knows from a test of a number %s", (_title, law, expected) => {
+    const source = compileProgram(`${COUNTER}export const holds = (): boolean => ${law};\n`);
+    expect(source).toContain(`\nholds ==\n  ${expected}\n`);
+  });
+
+  it("skips a loop that only an impossible number runs", () => {
+    const source = compileProgram(`let limit = 1;
+export const setLimit = (next: number) => {
+  if (next >= 1) limit = next;
+};
+export const isLeft = () => {
+  if (limit < 1) return true;
+  let turns = 0;
+  while (0 >= limit && turns < 9) turns++;
+  return turns === 0;
+};
+`);
+    expect(source).toContain("isLeft ==\n  TRUE\n");
   });
 
   it("compares a known number with the state by Object.is", () => {

@@ -30,6 +30,7 @@ import {
   Quotient,
   Symbolic,
   type JsValue,
+  type Range,
 } from "./values";
 
 export type ArithmeticOperator = "+" | "-" | "*" | "/" | "%";
@@ -84,25 +85,41 @@ const getOffset = (value: Value) => {
   return { base: sum[1], offset: BigInt(`${sum[2]}${sum[3]}`) };
 };
 
+const getRange = (low: Value, high: Value): Range | undefined => {
+  if (/^-?\d+$/.test(low.text)) {
+    const sum = getOffset(high);
+    return { term: sum.base, low: BigInt(low.text) - sum.offset + 1n };
+  }
+  if (!/^-?\d+$/.test(high.text)) return undefined;
+  const sum = getOffset(low);
+  return { term: sum.base, high: BigInt(high.text) - sum.offset - 1n };
+};
+
 const getSwapped = (isSwapped: boolean, left: Value, right: Value): [Value, Value] =>
   isSwapped ? [right, left] : [left, right];
 
-const createTest = (value: Value, key: string, isNegated: boolean): JsValue =>
+const createTest = (value: Value, key: string, isNegated: boolean, range?: Range): JsValue =>
   typeof value.constant === "boolean"
     ? value.constant
-    : new Symbolic("boolean", value, key, isNegated);
+    : new Symbolic("boolean", value, key, isNegated, range);
 
 export const negate = (value: JsValue): JsValue =>
   value instanceof Symbolic
-    ? new Symbolic("boolean", getNot(value.value), value.key, !value.isNegated)
+    ? new Symbolic("boolean", getNot(value.value), value.key, !value.isNegated, value.range)
     : value !== true;
 
 /** A test of a value that the host picks, which may go either way. */
 export const createUnknownTest = (name: string, left: JsValue, right: JsValue) =>
   createUnknown([left, right].map(getText).join(` ${name} `), "boolean");
 
-const createEquality = (left: Value, right: Value) =>
-  createTest(relate(EQUAL, left, right), [left.text, right.text].sort().join(" = "), false);
+const createEquality = (left: Value, right: Value, range?: Range) =>
+  createTest(relate(EQUAL, left, right), [left.text, right.text].sort().join(" = "), false, range);
+
+const createNumberEquality = (left: Value, right: bigint) => {
+  const sum = getOffset(left);
+  const value = right - sum.offset;
+  return createEquality(left, getNumber(right), { term: sum.base, low: value, high: value });
+};
 
 /** Whether a value is truthy, as a boolean that may depend on the state. */
 export const getTruth = (value: JsValue): JsValue => {
@@ -112,11 +129,15 @@ export const getTruth = (value: JsValue): JsValue => {
       ? value
       : createUnknownTest("is true", value, undefined);
   }
-  if (value instanceof Quotient) return negate(createEquality(value.dividend, ZERO));
+  if (value instanceof Quotient) return negate(createNumberEquality(value.dividend, 0n));
   if (!(value instanceof Symbolic)) return Boolean(value);
   if (value.type === "boolean") return value;
   if (value.type === "opaque") return createUnknownTest("is true", value, undefined);
-  return negate(createEquality(value.value, value.type === "number" ? ZERO : simple('""')));
+  return negate(
+    value.type === "number"
+      ? createNumberEquality(value.value, 0n)
+      : createEquality(value.value, simple('""')),
+  );
 };
 
 /** What === gives two values of which one depends on the state. */
@@ -140,8 +161,7 @@ export const getEquality = (left: JsValue, right: JsValue, node: ts.Node): JsVal
   if (typeof other === "string") {
     return createEquality(symbolic.value, simple(formatProofString(other, node)));
   }
-  const integer = getIntegerTerm(other);
-  return integer !== undefined && createEquality(symbolic.value, integer);
+  return Number.isInteger(other) && createNumberEquality(symbolic.value, BigInt(Number(other)));
 };
 
 const toNumber = (value: JsValue, node: ts.Node): JsValue => {
@@ -239,6 +259,7 @@ export const getRelation = (
     relate(RELATIONS[relation], leftTerm, rightTerm),
     `${low.text} < ${high.text}`,
     isReflexive,
+    getRange(low, high),
   );
 };
 
