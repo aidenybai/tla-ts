@@ -113,12 +113,10 @@ export const Maze = (props: MazeProps) => {
             view={
               replay?.view ?? {
                 player,
-                cameFrom: undefined,
+                cameFrom,
                 yaw: cameFrom ? Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y) : 0,
                 trail,
-                echoes: [],
                 reached: [],
-                route: undefined,
                 isHeartTaken: hasBug,
                 isStill: isReduced,
               }
@@ -142,7 +140,7 @@ export const Maze = (props: MazeProps) => {
                 boardRef.current?.focus();
               }}
               className={cn(
-                "absolute inset-0 flex cursor-pointer items-center justify-center rounded-[10px] bg-card/40 backdrop-blur-[3px] transition-opacity duration-200 ease-out motion-reduce:transition-none max-sm:hidden pointer-coarse:hidden",
+                "absolute inset-0 flex cursor-pointer items-end justify-center rounded-[10px] pb-2 transition-opacity duration-200 ease-out motion-reduce:transition-none max-sm:hidden pointer-coarse:hidden",
                 "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white",
                 isStartHidden && "pointer-events-none opacity-0",
               )}
@@ -168,18 +166,6 @@ export const Maze = (props: MazeProps) => {
               </p>
             )}
           </MazeBoard>
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(to_bottom,transparent_0_2px,rgb(0_0_0/0.3)_2px_3px)]"
-          />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 top-0 h-1/4 bg-linear-to-b from-transparent via-white/8 to-transparent motion-safe:animate-crt-roll motion-reduce:hidden"
-          />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-[inherit] bg-[radial-gradient(ellipse_at_28%_12%,rgb(255_255_255/0.12),transparent_50%)] shadow-[inset_0_0_22px_rgb(0_0_0/0.7),inset_0_0_4px_rgb(0_0_0/0.9)]"
-          />
         </div>
         <div className="flex h-5 items-center justify-between px-1.5">
           <span className="font-pixel text-[9px] text-crt-label">TLA-ts</span>
@@ -197,7 +183,7 @@ export const Maze = (props: MazeProps) => {
       {replay?.status && (
         <p
           aria-live="polite"
-          className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:px-0 sm:absolute sm:inset-x-0 sm:bottom-5 sm:rounded-b-[10px] sm:bg-card/80 sm:pt-0.5"
+          className="px-1 pb-0.5 text-xs text-pretty text-muted-foreground tabular-nums max-sm:px-0 sm:absolute sm:inset-x-0 sm:bottom-5 sm:rounded-b-[10px] sm:bg-black/60 sm:pt-0.5 sm:text-white/75"
         >
           {replay.status}
         </p>

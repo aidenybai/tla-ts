@@ -172,6 +172,7 @@ interface Labels {
   labels: Map<BugPreview, HTMLAnchorElement>;
   width: number;
   height: number;
+  isHidden: boolean;
 }
 
 export const placeLabels = (scene: Labels) => {
@@ -193,14 +194,15 @@ export const placeLabels = (scene: Labels) => {
     const gap = isActive ? ACTIVE_GAP_PX : LABEL_GAP_PX;
     const top = point.top + (isFeatured ? gap : -gap);
     const isVisible =
-      isActive ||
-      (point.left > 0 &&
-        point.left < scene.width &&
-        point.top > 0 &&
-        point.top < scene.height * 0.9 &&
-        placed.every(
-          (other) => Math.abs(other.top - top) > 30 || Math.abs(other.left - left) > 116,
-        ));
+      !scene.isHidden &&
+      (isActive ||
+        (point.left > 0 &&
+          point.left < scene.width &&
+          point.top > 0 &&
+          point.top < scene.height * 0.9 &&
+          placed.every(
+            (other) => Math.abs(other.top - top) > 30 || Math.abs(other.left - left) > 116,
+          )));
     if (isVisible) placed.push({ left, top });
     label.style.transform = `translate(${left}px, ${top}px) translate(-50%, ${isFeatured ? 0 : -100}%)`;
     label.style.opacity = isVisible ? (isActive ? "1" : `${0.825 + point.depth * 0.175}`) : "0";

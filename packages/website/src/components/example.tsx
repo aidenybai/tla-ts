@@ -28,12 +28,12 @@ import { useRun, type RunState } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
+import { Lockup } from "./lockup";
 import { Maze, type MazeCall } from "./maze";
 import { DIRECTIONS, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
 import { Code, type ModelView } from "./code";
 import type { TourStep } from "./tour";
 import { Button } from "@/components/ui/button";
-import { Link } from "@/components/ui/link";
 import { Spinner } from "@/components/ui/spinner";
 import { Verdict } from "./verdict";
 
@@ -337,7 +337,7 @@ const ExampleRoot = (props: RootProps) => {
           <div
             aria-hidden
             onClick={() => showTourStep(undefined)}
-            className="fixed inset-0 z-40 bg-background/90 transition-opacity duration-200 ease-out starting:opacity-0"
+            className="fixed inset-0 z-40 bg-black/96 transition-opacity duration-300 ease-out starting:opacity-0"
           />
         )}
         <div
@@ -351,7 +351,7 @@ const ExampleRoot = (props: RootProps) => {
           className={cn(
             "flex flex-col gap-3",
             isFull
-              ? "fixed inset-x-4 top-1/2 z-50 -translate-y-1/2 sm:inset-x-[max(2rem,calc(50vw-36rem))]"
+              ? "dark text-foreground scheme-dark fixed inset-x-4 top-1/2 z-50 -translate-y-1/2 sm:inset-x-[max(2rem,calc(50vw-36rem))]"
               : "relative sm:-mx-3",
           )}
         >
@@ -752,7 +752,7 @@ const ExampleTour = () => {
         note: "it’s already found 1000+ bugs",
         scene: (
           <Suspense>
-            <BugMap />
+            <BugMap isCounting />
           </Suspense>
         ),
         startsAt: 30,
@@ -761,12 +761,22 @@ const ExampleTour = () => {
         getTargets: (root) => [root],
       },
       {
-        title: "TLA-ts",
-        note: "Formally verify your TypeScript with TLA+.",
+        title: <Lockup />,
+        note: "Formally verified TypeScript",
         summary: (
           <>
-            Formally verify your TypeScript with{" "}
-            <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
+            <p
+              style={{ animationDelay: "1000ms" }}
+              className="font-serif text-xl text-foreground motion-safe:animate-rise-in sm:text-3xl"
+            >
+              Formally verified TypeScript
+            </p>
+            <code
+              style={{ animationDelay: "1250ms" }}
+              className="text-sm text-syntax-number motion-safe:animate-rise-in sm:text-lg"
+            >
+              npx tla [file].ts
+            </code>
           </>
         ),
         startsAt: 35.82,
