@@ -102,6 +102,30 @@ const getLanguageImport = (statement: ts.Statement) => {
     : undefined;
 };
 
+const isPackageUse = (statement: ts.Statement) => {
+  if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) return false;
+  const specifier = statement.moduleSpecifier;
+  if (
+    specifier === undefined ||
+    !ts.isStringLiteral(specifier) ||
+    !LANGUAGE_MODULES.includes(specifier.text)
+  ) {
+    return false;
+  }
+  const clause = ts.isImportDeclaration(statement) ? statement.importClause : statement;
+  const bindings = ts.isImportDeclaration(statement)
+    ? statement.importClause?.namedBindings
+    : statement.exportClause;
+  const elements: readonly (ts.ImportSpecifier | ts.ExportSpecifier)[] =
+    bindings !== undefined && (ts.isNamedImports(bindings) || ts.isNamedExports(bindings))
+      ? bindings.elements
+      : [];
+  const isTypeOnly =
+    clause?.isTypeOnly === true ||
+    (elements.length > 0 && elements.every((element) => element.isTypeOnly));
+  return !isTypeOnly;
+};
+
 const getOperator = (node: ts.Node, languageName: string) =>
   ts.isCallExpression(node) &&
   ts.isPropertyAccessExpression(node.expression) &&
@@ -299,16 +323,6 @@ const quoteInTag = (text: string) =>
 
 const hasSpread = (call: ts.CallExpression) => call.arguments.some(ts.isSpreadElement);
 
-/** Lists the laws and the contracts of a file that assume something, by the names that a check reports as met. */
-export const listAssuming = (source: string, fileName: string) => [
-  ...new Set(
-    Array.from(
-      desugar(source, fileName, "check").matchAll(/\$tlaMet\("([^"]+)"/g),
-      (match) => match[1],
-    ),
-  ),
-];
-
 /** Lowers a file's TLA statements to exported functions that the checker and the prover read, and leaves every line where it is. */
 export const desugar = (source: string, fileName: string, purpose: DesugarPurpose): string => {
   if (!/\bTLA\b/.test(source)) return source;
@@ -316,8 +330,19 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   const file = parse(source, fileName);
   const languageImport = file.statements.find((statement) => getLanguageImport(statement));
   const element = languageImport && getLanguageImport(languageImport);
+  if (fileName.endsWith(".tla.ts") && element && !isRunnableLanguageFile(source, fileName)) {
+    return source;
+  }
+  const packageUse = file.statements.find(
+    (statement) => statement !== languageImport && isPackageUse(statement),
+  );
+  if (packageUse !== undefined) {
+    throw new TlaTypeScriptError(
+      'tla-ts can\'t check a file that runs the tla package: write import { TLA } from "tla", and import nothing else from it but types',
+      packageUse,
+    );
+  }
   if (languageImport === undefined || element === undefined) return source;
-  if (!isRunnableLanguageFile(source, fileName)) return source;
   const languageName = element.name.text;
   const edits: Edit[] = [];
   const tail: string[] = [];
@@ -1128,6 +1153,17 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       continue;
     }
     const visit = (child: ts.Node): void => {
+      if (
+        ts.isVariableDeclaration(child) &&
+        child.initializer !== undefined &&
+        ts.isIdentifier(child.initializer) &&
+        child.initializer.text === languageName
+      ) {
+        throw new TlaTypeScriptError(
+          "tla-ts can't use TLA as a value: call its functions as TLA.forall(…)",
+          child,
+        );
+      }
       const operator = getOperator(child, languageName);
       if (operator !== undefined && ts.isCallExpression(child)) {
         replace(child.getStart(file), child.end, lowerCall(child, operator));
