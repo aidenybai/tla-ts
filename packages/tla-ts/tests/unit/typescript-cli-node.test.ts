@@ -643,7 +643,6 @@ describe("the CLI with TypeScript files", () => {
 
     const NAMESPACE = 'import * as all from "node:worker_threads";\n';
     const MEMBER = "worker_threads.isMainThread";
-    // Object.keys and a spread read each value, of which SHARE_ENV is the first that has no model.
     const FIRST_MEMBER = "worker_threads.SHARE_ENV";
 
     it.each([
@@ -1504,9 +1503,10 @@ export const isRight = (): boolean => Number(text) ${bound};
           join(directory, "taken.mts"),
           `${statement}\nimport { env } from "node:process";\nif (typeof env !== "${type}") throw new Error("env");\n`,
         );
+        writeFileSync(join(directory, "outer.mts"), 'import "./taken.mts";\n');
         return [
-          getExit(runNode(directory, "taken.mts")),
-          getExit(runCli(directory, ["taken.mts"])),
+          getExit(runNode(directory, "outer.mts")),
+          getExit(runCli(directory, ["outer.mts"])),
         ];
       };
       const [node, cli] = getRuns("object");
