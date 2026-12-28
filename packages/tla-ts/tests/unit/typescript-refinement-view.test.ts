@@ -209,6 +209,16 @@ export const isKnown = (): boolean => value !== 2;
     ],
     ["instances of classes with different methods", "new readers[0]()", "new readers[1]()"],
     ["objects whose added private fields differ", "stamp({}, 1)", "stamp({}, 2)"],
+    [
+      "private fields that hold Sets in another order",
+      "new Secret(new Set([1, 2]))",
+      "new Secret(new Set([2, 1]))",
+    ],
+    [
+      "private fields that hold one object twice and two equal ones",
+      "((held) => new Secret([held, held]))({ step: 1 })",
+      "new Secret([{ step: 1 }, { step: 1 }])",
+    ],
     ["functions with different code", "() => 1", "() => 2"],
     ["functions that close over different values", "count(1)", "count(2)"],
     [
@@ -254,6 +264,11 @@ export const isKnown = (): boolean => value !== 2;
       "Sets of instances in another order",
       "new Set([new Cat(), new Dog()])",
       "new Set([new Dog(), new Cat()])",
+    ],
+    [
+      "one object held twice and two equal ones",
+      "((held) => ({ first: held, second: held }))({ step: 1 })",
+      "{ first: { step: 1 }, second: { step: 1 } }",
     ],
     ["instances whose private fields are equal", "new Secret([1])", "new Secret([1])"],
     ["functions that close over equal values", "count([1])", "count([1])"],
