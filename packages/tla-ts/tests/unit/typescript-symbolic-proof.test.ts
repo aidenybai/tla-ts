@@ -2561,6 +2561,37 @@ export const isCounted = () => count >= 0;
     expect(() => compileProgram(source)).toThrow(`tla-ts can't prove ${message}`);
   });
 
+  it.each([
+    [
+      "if (count >= 0 && count < 9 && other >= 0 && other < 5 && count !== other) count += 1;",
+      "IF count >= 0 /\\ count < 9 /\\ other >= 0 /\\ other < 5 /\\ count # other THEN count + 1 ELSE count",
+    ],
+    [
+      "if (count < 0 || count >= 9) return;\n  if (other < 0 || other >= 5 || count === other) return;\n  count += 1;",
+      "IF count >= 0 /\\ count < 9 /\\ other >= 0 /\\ other < 5 /\\ count # other THEN count + 1 ELSE count",
+    ],
+    [
+      "if (count < 0 || count >= 9 || other < 0 || other >= 5 || count === other) count += 1;",
+      "IF count >= 0 /\\ count < 9 /\\ other >= 0 /\\ other < 5 /\\ count # other THEN count ELSE count + 1",
+    ],
+    [
+      "if (count < 0 || other < 5) return;\n  count += 1;",
+      "IF count < 0 THEN count ELSE IF other < 5 THEN count ELSE count + 1",
+    ],
+  ])("writes the guards of %s as one condition if they are many", async (body, next) => {
+    const module = compileProgram(`let count = 0;
+let other = 0;
+export const step = () => {
+  ${body}
+};
+export const move = (size: 1 | 2) => {
+  if (other < 6) other += size;
+};
+export const isKept = () => count >= 0;
+`);
+    expect(module.replace(/\s+/g, " ")).toContain(`count' = ${next} `);
+  });
+
   it("refuses an invariant that writes the state", () => {
     expect(() =>
       compileProgram(

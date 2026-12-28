@@ -27,8 +27,10 @@ import {
   FALSE,
   formatEquated,
   formatValue,
+  getAnd,
   getChoice,
   getNot,
+  getOr,
   simple,
   TRUE,
   type Value,
@@ -90,6 +92,9 @@ class PathOverflow extends Overflow {}
 const MOST_ROUNDS = 20;
 
 const MOST_NESTED = 20;
+
+/** The most guards of a step that stay nested, which Z3 reads faster than one condition of a few. */
+const MOST_NESTED_GUARDS = 4;
 
 class Restart {}
 
@@ -224,23 +229,60 @@ const hasSameShape = (object: JsObject, before: ObjectState) => {
 const countMembers = (places: readonly Place[]) =>
   places.reduce((count, place) => count + countShapeMembers(place.shape), 0);
 
+const isSameWhereEqual = (test: Value, whenTrue: Value, whenFalse: Value) => {
+  if (typeof whenTrue.constant !== "bigint") return false;
+  const sum = getOffset(whenFalse);
+  return test.text === `${sum.base} = ${whenTrue.constant - sum.offset}`;
+};
+
+const joinGuards = (test: Value, whenTrue: Value, whenFalse: Value): Value => {
+  if (isSameWhereEqual(test, whenTrue, whenFalse)) return whenFalse;
+  const taken = whenTrue.conditional;
+  if (taken?.whenFalse.text === whenFalse.text) {
+    return getChoice(getAnd(test, taken.condition), taken.whenTrue, whenFalse);
+  }
+  if (taken?.whenTrue.text === whenFalse.text) {
+    return getChoice(getAnd(test, getNot(taken.condition)), taken.whenFalse, whenFalse);
+  }
+  const skipped = whenFalse.conditional;
+  if (skipped?.whenFalse.text === whenTrue.text) {
+    return getChoice(getAnd(getNot(test), skipped.condition), skipped.whenTrue, whenTrue);
+  }
+  return skipped?.whenTrue.text === whenTrue.text
+    ? getChoice(getOr(test, skipped.condition), whenTrue, skipped.whenFalse)
+    : getChoice(test, whenTrue, whenFalse);
+};
+
+const hasManyGuards = (paths: readonly Path[], depth = 0): boolean => {
+  if (depth > MOST_NESTED_GUARDS) return true;
+  const taken = paths.filter((path) => path.decisions[depth]?.isTaken);
+  if (taken.length !== 1 && paths.length - taken.length !== 1) return false;
+  return hasManyGuards(
+    taken.length === 1 ? paths.filter((path) => !path.decisions[depth]?.isTaken) : taken,
+    depth + 1,
+  );
+};
+
 const joinPaths = (
   paths: readonly Path[],
   getLeaf: (outcome: Outcome) => Value,
+  join = getChoice,
   depth = 0,
 ): Value => {
   const decision = paths[0].decisions[depth];
   if (decision === undefined) return getLeaf(paths[0].outcome);
-  return getChoice(
+  return join(
     decision.test,
     joinPaths(
       paths.filter((path) => path.decisions[depth].isTaken),
       getLeaf,
+      join,
       depth + 1,
     ),
     joinPaths(
       paths.filter((path) => !path.decisions[depth].isTaken),
       getLeaf,
+      join,
       depth + 1,
     ),
   );
@@ -1491,13 +1533,15 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     }
     if (!isWriting && !isThrowing) continue;
     const isThrown = joinPaths(paths, (outcome) => (outcome === undefined ? TRUE : FALSE));
+    const join = hasManyGuards(paths) ? joinGuards : getChoice;
     const steps = variables.map((place) => {
-      const next = joinPaths(paths, (outcome) => {
+      const getNext = (outcome: Outcome) => {
         const change = outcome?.changes.find((inner) => proof.findPlace(inner.cell) === place);
         return change === undefined
           ? simple(place.name)
           : shapes.getTerm(place.shape, change.value, place.name, getOrigin(place.cell));
-      });
+      };
+      const next = joinPaths(paths, getNext, join);
       const prefix = `${place.name}' = `;
       return `/\\ ${prefix}${next.precedence === CONDITIONAL ? formatValue(next, prefix.length + (isThrowing ? 8 : 5)) : formatEquated(next)}`;
     });
