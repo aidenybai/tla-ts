@@ -154,7 +154,7 @@ const CAN_INSPECTION_RUN_CODE = `const canInspectionRunCode = (start, hasCustomI
       if (property === undefined) continue;
       const isCall = key === Symbol.hasInstance || (hasCustomInspect && key === customInspect);
       const called = isCall ? property.get ?? property.value : property.get;
-      if (typeof called === "function" && !ArrayPrototypeIncludes(builtInReads, called)) return true;
+      if (typeof called === "function" && !ArrayPrototypeIncludes(builtInReads, called) && called !== getUrlRead(key)) return true;
       add(property.value, key === "constructor");
     }
     add(ObjectGetPrototypeOf(value), true);

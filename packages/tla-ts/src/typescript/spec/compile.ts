@@ -5507,7 +5507,11 @@ const getAssertFacade = (system: ProgramSystem) => {
         kind: "commonjs" as const,
         names: Object.keys(Object(process.getBuiltinModule("node:assert"))),
         isComplete: true,
-        text,
+        text: `${text}function getUrlRead(key) {
+  const property = ${getUrlFacade(system) === undefined ? "undefined" : 'ObjectGetOwnPropertyDescriptor(require("node:internal/url").URL.prototype, key)'};
+  return property?.get ?? property?.value;
+}
+`,
       };
 };
 
