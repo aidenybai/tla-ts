@@ -257,6 +257,10 @@ const GIVEN_TYPES: readonly [string, string][] = [
   ["cursor-image", "[ <url> | <url-set> | <light-dark-image> ] <number>{2}?"],
   ["timeline-range-center-subject", "source | target"],
   [
+    "text-edge",
+    "[ [ text | ideographic | ideographic-ink | cap | ex ] [ text | ideographic | ideographic-ink | alphabetic ]? ] | alphabetic",
+  ],
+  [
     "single-animation-timeline",
     "auto | none | <dashed-ident> | <scroll()> | <view()> | <pointer()>",
   ],
@@ -347,6 +351,7 @@ const GIVEN_ALIASES = new Map(
 );
 
 const GIVEN_LONGHANDS = new Map([
+  ["text-box", ["text-box-trim", "text-box-edge"]],
   ["glyph-orientation-vertical", ["text-orientation"]],
   ["page-break-after", ["break-after"]],
   ["page-break-before", ["break-before"]],

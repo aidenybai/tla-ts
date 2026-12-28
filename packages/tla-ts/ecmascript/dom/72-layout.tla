@@ -168,7 +168,8 @@ LayoutBoxesOf(g, node, given, space, raw) ==
       Made(kind) == [k |-> kind, node |-> node, v |-> v, kids |-> LayoutRuns(kids, v), flow |-> flow, display |-> display] @@ marker @@ (IF isTick THEN [held |-> LET side == LayoutUnits(NumMul(NumFromInt(13), v[N("-zoom")])) IN <<side, side>>] ELSE <<>>) @@ (IF ~isElement THEN <<>> ELSE IF PickIsList(g.s, node) THEN [rows |-> NumToInt(WebDisplaySize(g.s, node))] ELSE <<>>)
       Part(inside) == <<[Made("part") EXCEPT !.kids = inside]>>
       plain == LayoutPlainBoxes(g, node, v, held, kids, isElement, IF stands # Absent THEN [stands |-> stands] ELSE IF isEmbedded THEN <<>> ELSE Absent, Made, Part)
-      boxes == IF ~isElement \/ g.cx.pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN plain ELSE [i \in DOMAIN plain |-> LetterFitted(g, node, plain[i])] \o <<>>
+      lettered == IF ~isElement \/ g.cx.pseudos \cap {N("::first-letter"), N("::first-line")} = {} THEN plain ELSE [i \in DOMAIN plain |-> LetterFitted(g, node, plain[i])] \o <<>>
+      boxes == IF v[N("text-box-trim")] = N("none") THEN lettered ELSE [i \in DOMAIN lettered |-> TrimFitted(lettered[i])] \o <<>>
   IN IF display = N("none") THEN <<>> ELSE IF mode = space \/ display = N("contents") THEN boxes ELSE [i \in DOMAIN boxes |-> Seen(boxes[i])] \o <<>>
 \* The boxes in a fieldset, of which the rendered legend comes first (HTML §15.3.13).
 LayoutLed(g, node, kids) ==
@@ -1111,7 +1112,7 @@ LayoutLines(g, box, x, y, w, h, floats) ==
       hasLead == "leads" \in DOMAIN box
       items == IF hasLead THEN Leveled(LayoutTidied(g, box, LetterLined(g, box), w, h)) ELSE plain
       indent == LayoutOr(LayoutLength(N("text-indent"), box.v[N("text-indent")], w), 0)
-      begun == [line |-> <<>>, indent |-> indent, open |-> <<>>, isMixed |-> isMixed, below |-> <<>>, later |-> IF hasLead THEN plain ELSE Absent, rows |-> <<>>, told |-> <<0, Absent>>] @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent)
+      begun == [line |-> <<>>, indent |-> indent, open |-> <<>>, isMixed |-> isMixed, below |-> <<>>, later |-> IF hasLead THEN plain ELSE Absent, rows |-> <<>>, told |-> <<0, Absent>>] @@ (IF "trims" \in DOMAIN box THEN [isFinal |-> FALSE, outer |-> Len(floats)] ELSE <<>>) @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent)
       Lined(at, lack) == LayoutLinesFrom(g, box, items, 1, x, w, h, [begun EXCEPT !.told = <<at, lack>>])
       done == IF g.strip = Absent THEN Lined(0, Absent) ELSE StripLined(g, box, Lined)
   IN IF g.clamp # Absent THEN ClampLined(g, box, done, x, w, h) ELSE LayoutDone(done.frags, done.pending, done.floats, done.bottom, LayoutNoMargin, done.first, done.last) @@ (IF "early" \in DOMAIN done THEN [early |-> done.early] ELSE <<>>)
@@ -1130,7 +1131,7 @@ LayoutTall(g, box, acc, x, w) ==
   IN IF ~isBeside \/ isPlain THEN least ELSE LayoutFinish(g, box, [acc EXCEPT !.floats = <<>>], x, w, TRUE).bottom - acc.bottom
 \* Ends a line, below which the floats go that had no room beside it, and the positioned boxes that would start a line.
 LayoutEnded(g, box, acc, x, w, h, isLast) ==
-  LET done == IF g.strip = Absent THEN LayoutFinish(g, box, acc, x, w, isLast) ELSE StripFinish(g, box, acc, x, w, isLast)
+  LET done == IF g.strip = Absent THEN TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast)) ELSE StripFinish(g, box, acc, x, w, isLast)
       Step(got, item) ==
         IF item.box.flow = "float" THEN LayoutFloat(g, got, item.box, x, got.bottom, w, h) @@ got
         ELSE [got EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x, y |-> got.bottom, right |-> x + w, isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent])]
@@ -1158,14 +1159,14 @@ LayoutLinesFrom(g, box, items, i, x, w, h, acc) ==
       \* A float in front of a word can take the room that the word needs.
       left == IF isBare \/ isFilled \/ isOver \/ Len(placed.floats) = Len(acc.floats) THEN room ELSE LET beside == LayoutWrap(placed.floats, acc.bottom, tall, x, x + w) IN LayoutMax(beside[2] - beside[1], 0)
       onward == IF size <= left \/ isBare \/ ~isMoving \/ left = room THEN Absent ELSE LayoutOnward(placed.floats, acc.bottom, tall)
-  IN IF i > Len(items) THEN IF acc.line = <<>> THEN acc ELSE LayoutEnded(g, box, acc, x, w, h, TRUE)
+  IN IF i > Len(items) THEN IF acc.line = <<>> THEN acc ELSE LayoutEnded(g, box, TrimNoted(box, items, i, acc), x, w, h, TRUE)
      ELSE IF isOver /\ isFilled THEN LayoutLinesAfter(g, box, items, i, x, w, h, acc, LayoutEnded(g, box, [acc EXCEPT !.line = LayoutHyphened(@)], x, w, h, FALSE))
      ELSE IF place # Absent THEN
        LayoutLinesFrom(g, box, BreakAt(g, items, place), i, x, w, h, IF acc.later = Absent THEN acc ELSE [acc EXCEPT !.later = BreakAt(g, @, <<place[1] - Len(box.leads.owners), place[2]>>)])
      ELSE IF isOver /\ isMoving /\ next # Absent /\ (band[1] # x \/ band[2] # x + w) THEN LayoutLinesFrom(g, box, items, i, x, w, h, [acc EXCEPT !.bottom = next])
      ELSE IF onward # Absent THEN LayoutLinesFrom(g, box, SubSeq(items, 1, i - 1) \o SelectSeq(chunk, LAMBDA item : item.k # "loose") \o SubSeq(items, end + 1, Len(items)), i, x, w, h, [placed EXCEPT !.bottom = onward])
      ELSE LET grown == [placed EXCEPT !.line = line] IN IF ~isForced THEN LayoutLinesFrom(g, box, items, end + 1, x, w, h, grown) ELSE
-       LET shut == LayoutEnded(g, box, grown, x, w, h, TRUE) IN LayoutLinesAfter(g, box, items, end + 1, x, w, h, acc, [shut EXCEPT !.bottom = LayoutCleared(shut.floats, chunk[CHOOSE k \in DOMAIN chunk : chunk[k].k = "break"].v[N("clear")], @)])
+       LET shut == LayoutEnded(g, box, TrimNoted(box, items, end + 1, grown), x, w, h, TRUE) IN LayoutLinesAfter(g, box, items, end + 1, x, w, h, acc, [shut EXCEPT !.bottom = LayoutCleared(shut.floats, chunk[CHOOSE k \in DOMAIN chunk : chunk[k].k = "break"].v[N("clear")], @)])
 \* A line has no collapsible space at its start.
 LayoutTrimmed(line, box) ==
   WebFold(LAMBDA acc, item : IF item.k = "space" /\ ~item.isKept /\ ~acc.isBegun THEN acc ELSE [out |-> Append(acc.out, item), isBegun |-> acc.isBegun \/ item.k \in {"text", "atom", "space"}], [out |-> <<>>, isBegun |-> FALSE], line).out
@@ -1204,7 +1205,7 @@ LayoutSpread(line, spare, isAround) ==
 \* Places the items of a line, whose boxes align at their baselines.
 LayoutFinish(g, box, acc, x, w, isLast) ==
   LET v == box.v
-      root == LayoutFont(v)
+      root == LayoutFont(LetterRoot(box, acc))
       Above(font) == font.ascent + LayoutHeadroom(font)
       hung == LayoutHung(acc.line)
       isEmpty == ~LayoutIsFilled(hung)
@@ -1254,7 +1255,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
       Held(state, one) == Grow(state, one.own, Above(one.font) - one.shift, one.font.line - Above(one.font) + one.shift)
       \* Outside standards mode, an inline box and the block itself take room in a line only for their own text and edges (Quirks Mode §3.3 and §3.4).
       isLoose == g.quirks # "no-quirks"
-      Drawn(one, right, isEnd) == [k |-> "inline", ends |-> <<one.isFirst, isEnd>>, node |-> one.box.node, x |-> one.x, w |-> right - one.x, shift |-> one.shift, own |-> one.own, font |-> one.font, by |-> one.by, edges |-> LayoutEdges(one.box.v, w)]
+      Drawn(one, right, isEnd) == [k |-> "inline", ends |-> <<one.isFirst, isEnd>>, node |-> one.box.node, x |-> one.x, w |-> right - one.x, shift |-> one.shift, own |-> one.own, font |-> TrimInline(one.box.v, one.font), by |-> one.by, edges |-> LayoutEdges(one.box.v, w)]
       Step(state, item) ==
         LET up == state.stack[Len(state.stack)]
             after == state.x + item.w

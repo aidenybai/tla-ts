@@ -54,6 +54,7 @@ CssShortest(name, parts) ==
           [] n = 4 -> <<CssWord(N("block")), CssWord(N("inline"))>> [] OTHER -> parts
   IN CASE name = N("clip") /\ parts[1].t = "function" -> <<[parts[1] EXCEPT !.args = LET sides == SelectSeq(@, LAMBDA part : part # CssChar(44)) IN SvgJoin([i \in DOMAIN sides |-> <<sides[i]>>], <<CssChar(44)>>)]>>
        [] name = N("font-feature-settings") -> CssFeatures(parts)
+       [] name \in {N("text-box-edge"), N("line-fit-edge")} /\ n = 2 -> IF Is(N("text")) /\ parts[2] = CssWord(N("alphabetic")) THEN Tail(parts) ELSE IF isTwice \/ (parts[1].v \in {N("cap"), N("ex")} /\ parts[2] = CssWord(N("text"))) THEN <<parts[1]>> ELSE parts
        [] name = N("font-family") -> [i \in DOMAIN parts |-> CssFamilyPart(parts[i])]
        [] name = N("font-size-adjust") -> IF n = 2 /\ Is(N("ex-height")) THEN Tail(parts) ELSE parts
        [] name = N("font-style") -> IF n = 2 /\ (IF n = 2 THEN parts[2].t = "number" /\ NumIsZero(parts[2].n) ELSE FALSE) THEN <<CssWord(N("normal"))>> ELSE parts

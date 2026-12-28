@@ -72,19 +72,16 @@ TableGrid(g, box) ==
             nested == WebFold(Each, [at |-> acc.at, out |-> <<>>], IF inner = <<>> THEN <<kid>> ELSE inner)
         IN [at |-> nested.at, out |-> acc.out \o (IF inner = <<>> THEN <<>> ELSE <<[box |-> kid, from |-> acc.at + 1, to |-> nested.at]>>) \o nested.out]
       count == WebFold(LAMBDA acc, cell : LayoutMax(acc, cell.col + cell.cols - 1), Len(columns), done.cells)
-      \* Columns that no box gives a size are parts of the one before if they have the same cells, and go away if they have none (§3.3).
+      \* A column that no box defines is a part of the one before if both have the same cells (CSS Tables 3 §3.3.2).
       starts == {done.cells[i].col : i \in DOMAIN done.cells}
       stops == {done.cells[i].col + done.cells[i].cols - 1 : i \in DOMAIN done.cells}
-      covered == {slot[2] : slot \in done.taken}
-      sized == WebFold(LAMBDA acc, entry : LET one == TableColumnMeasure(entry, FALSE) IN [used |-> acc.used + one.percent, out |-> Append(acc.out, one.max > 0 \/ (one.percent > 0 /\ acc.used < 10000))],
-                       [used |-> 0, out |-> <<>>], columns).out
-      merged == IF TableIsFixed(box) THEN {} ELSE {col \in 1..count : col \notin starts /\ (IF col > Len(sized) THEN TRUE ELSE ~sized[col]) /\ (col \notin covered \/ (col - 1) \notin stops)}
+      merged == IF TableIsFixed(box) THEN {} ELSE {col \in (Len(columns) + 1)..count : col \notin starts /\ (col - 1) \notin stops}
       At(col) == col - Cardinality({one \in merged : one <= col})
       Narrowed(cell) == [cell EXCEPT !.col = At(@), !.cols = At(cell.col + @ - 1) - At(cell.col) + 1]
       cells == IF merged = {} THEN done.cells ELSE [i \in DOMAIN done.cells |-> Narrowed(done.cells[i])] \o <<>>
       made ==
-     [captions |-> Of({N("table-caption")}), loose |-> SelectSeq(box.kids, LayoutIsLoose), rows |-> rows, sections |-> sections, ends |-> ends, cells |-> cells, columns |-> ConcatMap([i \in DOMAIN columns |-> i] \o <<>>, LAMBDA i : IF i \in merged THEN <<>> ELSE <<columns[i]>>),
-      strips |-> LET strips == WebFold(Strip, [at |-> 0, out |-> <<>>], Of({N("table-column"), N("table-column-group")})).out IN [i \in DOMAIN strips |-> [strips[i] EXCEPT !.from = At(@ - 1) + 1, !.to = At(@)]] \o <<>>,
+     [captions |-> Of({N("table-caption")}), loose |-> SelectSeq(box.kids, LayoutIsLoose), rows |-> rows, sections |-> sections, ends |-> ends, cells |-> cells, columns |-> columns,
+      strips |-> WebFold(Strip, [at |-> 0, out |-> <<>>], Of({N("table-column"), N("table-column-group")})).out,
       \* A row's missing cells start in their columns too.
       origins |-> {At(col) : col \in {one \in 1..count : one \in starts \/ \E row \in DOMAIN rows : <<row, one>> \notin done.taken}}, count |-> count - Cardinality(merged)]
   IN IF TableIsCollapsed(box) THEN made @@ [rims |-> TableRims(box, made)] ELSE made

@@ -8,7 +8,7 @@ ClampIs(box) ==
 \* The number of lines that a box is clamped to, or Absent.
 ClampLines(box) == LET first == CssTokensOf(box.v[N("max-lines")])[1] IN IF first.t = "number" THEN NumToInt(StrToNum(first.raw)) ELSE Absent
 ClampPlace(g, box, x, y, w, h, floats, room) ==
-  LET Laid(mode, path) == LayoutPlaceBlock([g EXCEPT !.clamp = [node |-> box.node, holder |-> box.node, mode |-> mode, path |-> path]], box, x, y, w, h, floats, room)
+  LET Laid(mode, path) == LayoutPlaceBlock([g EXCEPT !.clamp = [node |-> box.node, holder |-> box.node, isTrimmed |-> box.v[N("text-box-trim")] \in {N("trim-end"), N("trim-both")}, mode |-> mode, path |-> path]], box, x, y, w, h, floats, room)
       whole == Laid("find", <<>>)
       told == WebFieldOr(whole, "clamp", [points |-> <<>>, lines |-> 0, tall |-> 0])
       points == <<[path |-> <<IF LayoutHasLines(box) THEN 0 ELSE 1>>, lines |-> 0]>> \o told.points
@@ -46,9 +46,9 @@ ClampFill(g, box, begun, kids, x, w, h) ==
       holder == IF box.node = Null THEN clamp.holder ELSE box.node
       Within(i) ==
         LET mode == CASE clamp.mode = "find" -> "find" [] isDeep /\ i = left -> "at" [] ~isDeep /\ clamp.mode \in {"at", "end"} /\ i = last -> "end" [] OTHER -> "none"
-        IN [g EXCEPT !.clamp = IF ~LayoutIsLoose(kids[i]) /\ ~LayoutIsOpenBox(g, kids[i]) THEN Absent ELSE [clamp EXCEPT !.holder = holder, !.mode = mode, !.path = IF mode = "at" THEN Tail(@) ELSE <<>>]]
+        IN [g EXCEPT !.clamp = IF ~LayoutIsLoose(kids[i]) /\ ~LayoutIsOpenBox(g, kids[i]) THEN Absent ELSE [clamp EXCEPT !.holder = holder, !.isTrimmed = @ /\ ~TrimIsHeld(kids[i], FALSE), !.mode = mode, !.path = IF mode = "at" THEN Tail(@) ELSE <<>>]]
       Step(acc, i) ==
-        LET got == LayoutNext(Within(i), box, [acc.got EXCEPT !.clamp = Absent], kids[i], x, w, h)
+        LET got == LayoutNext(Within(i), box, [acc.got EXCEPT !.clamp = Absent], IF i = last /\ clamp.mode \in {"at", "end"} THEN TrimClamped(clamp, kids[i]) ELSE kids[i], x, w, h)
             inner == LayoutOr(WebFieldOr(got, "clamp", Absent), [points |-> <<>>, lines |-> 0, tall |-> 0])
             isNext == i \in flowing /\ acc.past # 0
             Under(point) == [path |-> <<i>> \o point.path, lines |-> acc.lines + point.lines]
@@ -66,7 +66,7 @@ ClampLined(g, box, done, x, w, h) ==
       text == ClampText(box)
       isEnding == g.clamp.mode \in {"at", "end"} /\ count # 0 /\ text # <<>>
       row == rows[count]
-      kept == IF count = 0 THEN rows[1].was ELSE IF ~isEnding THEN row.got ELSE LayoutEnded(g, box, [row.was EXCEPT !.line = ClampLine(g, box, row.was, text, x, w)], x, w, h, row.isLast)
+      kept == IF count = 0 THEN rows[1].was ELSE IF ~isEnding /\ "trims" \notin DOMAIN box THEN row.got ELSE LayoutEnded(g, box, TrimNoted(box, <<>>, 1, IF isEnding THEN [row.was EXCEPT !.line = ClampLine(g, box, row.was, text, x, w)] ELSE row.was), x, w, h, row.isLast)
       past == IF count = 0 THEN 0 ELSE Len(row.got.frags)
       told == [points |-> [k \in 1..(Len(rows) - 1) |-> [path |-> <<k>>, lines |-> k]] \o <<>>, lines |-> Len(rows)]
       cut == IF g.clamp.mode = "none" \/ rows = <<>> \/ (count = Len(rows) /\ ~isEnding) THEN done
