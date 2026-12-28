@@ -1,10 +1,10 @@
 import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../compile";
-import { TlaTypeScriptError } from "../errors";
+import { TlaTypeScriptError, TlaUnsettledCheckError } from "../errors";
 import { getPresent } from "../get-present";
 import { hasModifier } from "./context";
 import { createNames, getFreshName } from "./names";
-import { isBooleanType } from "./proof-domains";
+import { isBooleanType, isMaybeBooleanType } from "./proof-domains";
 import { formatProofModule, PROOF_NAMES, type Definition } from "./proof-module";
 import { findSharedValue } from "./proof-sharing";
 import {
@@ -20,6 +20,8 @@ import {
 import type { FunctionNode } from "./proof-tree";
 import { createProgram, getProgramLibrary } from "./program";
 import { createModuleResolver, resolveTypedModule } from "./spec/resolve";
+import { isSearchLimit } from "./spec/tags";
+import { createLanguageSystem } from "../contracts/language-system";
 import { getProgramSystem, type ProgramSystem } from "./system";
 
 const Kind = ts.SyntaxKind;
@@ -27,6 +29,14 @@ const Kind = ts.SyntaxKind;
 export interface ProofSpec {
   name: string;
   source: string;
+  /** What the theorems take for granted. */
+  assumptions?: readonly string[];
+  /** The laws that running the code settles, before a prover sees them. */
+  checks?: readonly string[];
+  /** The calls that no contract describes, on paths that the prover must show never run. */
+  undescribed?: readonly string[];
+  /** The properties that the proof leaves to the model checker. */
+  unproved?: readonly string[];
 }
 
 const getWrittenRoot = (node: ts.Node): ts.Expression | undefined => {
@@ -260,6 +270,7 @@ const readProofModule = (
   const entrySymbol = checker.getSymbolAtLocation(entry);
   for (const symbol of entrySymbol === undefined ? [] : checker.getExportsOfModule(entrySymbol)) {
     const value = getPresent(getValueSymbol(checker, symbol));
+    if (declared.some((inner) => inner.symbol === value && isSearchLimit(inner.node))) continue;
     if (declaredSymbols.has(value)) exported.add(value);
     else if (stateSymbols.has(value) || constants.has(value)) {
       throw new TlaTypeScriptError(
@@ -377,6 +388,17 @@ const printProofModule = (name: string, module: ProofModule, entry: ts.SourceFil
     domain: translator.getVariableDomain(variable),
     init: translator.getInit(variable),
   }));
+  const unsettled = functions.find((proofFunction) => {
+    const returnType = getReturnType(checker, proofFunction);
+    return (
+      proofFunction.isExported &&
+      !proofFunction.isWriting &&
+      proofFunction.node.parameters.length === 0 &&
+      returnType !== undefined &&
+      isMaybeBooleanType(returnType)
+    );
+  });
+  if (unsettled !== undefined) throw new TlaUnsettledCheckError(unsettled.name, unsettled.node);
   return formatProofModule({
     name,
     variables,
@@ -390,7 +412,7 @@ const printProofModule = (name: string, module: ProofModule, entry: ts.SourceFil
 
 export const compileProofSpec = (options: CompileOptions): ProofSpec => {
   const fileName = (options.fileName ?? "spec.ts").replaceAll("\\", "/");
-  const system = getProgramSystem(options, fileName);
+  const system = createLanguageSystem(getProgramSystem(options, fileName), "prove-import");
   const program = createProgram(options.source, fileName, getProgramLibrary(options), system);
   const name = getModuleName(fileName);
   return {
