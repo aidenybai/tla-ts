@@ -29,7 +29,7 @@ FrameWhole(s, cells, held) ==
 FrameKeys(o) == {o.keys[i] : i \in DOMAIN o.keys} \cup {OwnIndexKeys(o)[i] : i \in DOMAIN OwnIndexKeys(o)}
 FrameObjectKept(o, after, v, cells) ==
   \/ o = after
-  \/ o.class = "builtin"
+  \/ o.class = "builtin" /\ o.slots.id # <<"Class", "default">>
   \/ /\ [after EXCEPT !.props = o.props, !.keys = o.keys] = o
      /\ \A k \in FrameKeys(o) \cup FrameKeys(after) :
           \/ <<v, k>> \in cells

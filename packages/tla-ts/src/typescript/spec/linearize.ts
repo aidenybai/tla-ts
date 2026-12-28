@@ -7,6 +7,7 @@ import { getValueHash, isSameValue, type Value } from "../../values";
 export interface ServiceVariables {
   heap: string;
   calls: string;
+  hasView: boolean;
 }
 
 interface RunningCall {
@@ -57,6 +58,7 @@ const FIELDS = {
   call: createField("call"),
   slot: createField("slot"),
   result: createField("result"),
+  view: createField("view"),
 };
 
 const getShadowKey = (shadow: Shadow) =>
@@ -122,7 +124,7 @@ export const createCallGraph = (variables: ServiceVariables) => {
     const calls = record[variables.calls];
     const node: CallNode = {
       state,
-      heap: getHeapId(record[variables.heap]),
+      heap: getHeapId(variables.hasView ? getFieldOf(calls, FIELDS.view) : record[variables.heap]),
       isIdle: getFieldOf(calls, FIELDS.isIdle) === true,
       running: getList(getFieldOf(calls, FIELDS.running)).map(getRunningCall),
       returned: getList(getFieldOf(calls, FIELDS.returned)).map((returned) => ({

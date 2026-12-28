@@ -3,6 +3,7 @@ import { desugar } from "../contracts/desugar";
 import { LOWERED_TAG_PREFIX } from "../contracts/lowered-tags";
 import {
   TlaEvaluationError,
+  TlaExportedLawError,
   TlaLinkError,
   TlaTypeScriptError,
   TlaUnsettledCheckError,
@@ -90,7 +91,8 @@ export const getProgramProof = async (written: CompileOptions): Promise<ProgramP
   if (!(symbolic instanceof TlaTypeScriptError))
     return { ...symbolic, modules: new Map(), isCompiled: false };
   if (symbolic instanceof TlaUnsettledCheckError) throw symbolic;
-  const proof = isLowered ? undefined : await proveCompiled(program);
-  if (proof === undefined) throw isLowered ? symbolic : translation;
+  const hasLaw = isLowered || translation instanceof TlaExportedLawError;
+  const proof = hasLaw ? undefined : await proveCompiled(program);
+  if (proof === undefined) throw hasLaw ? symbolic : translation;
   return { ...proof, isCompiled: true };
 };

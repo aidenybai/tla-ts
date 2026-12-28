@@ -129,24 +129,28 @@ const createWorker = (
   parentPort.on("message", async (spec) => {
     const loaded = await loading;
     const counts = loaded.counts;
-    counts.entries.clear();
-    counts.fallbacks.clear();
-    counts.crossings.clear();
-    counts.pureCrossingSites.clear();
-    try {
+    const run = async (limitedInstances) => {
+      counts.entries.clear();
+      counts.fallbacks.clear();
+      counts.crossings.clear();
+      counts.pureCrossingSites.clear();
       const compiled = spec.isTest262Host
         ? loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: false, model: { steps: loaded.steps, entries: [], isTest262Host: true } })
-        : loaded.compileModelToJsTla(loaded.desugar(spec.source, spec.fileName, "check"), spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true, isLowerable: spec.settings?.isLowerable ?? false, isTypeChecked: spec.settings?.isTypeChecked ?? false });
+        : loaded.compileModelToJsTla(loaded.desugar(spec.source, spec.fileName, "check"), spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true, isLowerable: spec.settings?.isLowerable ?? false, isTypeChecked: spec.settings?.isTypeChecked ?? false, limitedInstances });
       const code = compiled.loadModule("ProgramCode");
       const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
       let counter;
       const prints = [];
       const offers = [];
+      const configure = (given) => ({
+        ...given,
+        config: [given.config, spec.settings?.config ?? ""].join("\\n"),
+        learnKeys: (keys) => configure(given.learnKeys(keys)),
+      });
       const result = await loaded.check({
-        ...compiled,
         ...spec.settings,
-        config: [compiled.config, spec.settings?.config ?? ""].join("\\n"),
+        ...configure(compiled),
         preparedModules: compiled.preparedModules.filter((prepared) => changed === code || prepared.name !== "ProgramCode"),
         loadModule: (name) => (name === "ProgramCode" ? changed : compiled.loadModule(name)),
         ...(spec.settings?.workers === undefined
@@ -161,6 +165,13 @@ const createWorker = (
           if (progress.kind === "endless-counter") counter = progress;
         },
       });
+      const limited = compiled.limitedClasses;
+      if (limited?.isDroppable === true && result.status === "success" && result.distinctStates > limited.mostStates) {
+        return run(new Map([
+          ...(limitedInstances ?? []),
+          ...Array.from(limited.growths, (entry) => [entry[0], { growth: entry[1], states: result.distinctStates }]),
+        ]));
+      }
       parentPort.postMessage({
         id: spec.id,
         status: result.status,
@@ -186,6 +197,9 @@ const createWorker = (
         rankedCount: loaded.getRankedCount(),
         unorderedString: loaded.getUnorderedString(),
       });
+    };
+    try {
+      await run();
     } catch (error) {
       parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
     }

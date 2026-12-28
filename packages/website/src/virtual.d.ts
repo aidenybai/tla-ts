@@ -34,6 +34,10 @@ declare module "virtual:compilations" {
   export const compilations: Record<string, () => Promise<import("@/lib/compilation").Precompiled>>;
 }
 
+declare module "virtual:example-runs" {
+  export const exampleRuns: Record<string, () => Promise<import("@/lib/run-check").RunResult>>;
+}
+
 declare module "virtual:outlines" {
   const outlines: Record<string, string>;
   export default outlines;

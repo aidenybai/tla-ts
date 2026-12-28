@@ -18,6 +18,7 @@ import { getModuleId, MODULE_ID_BASE } from "./module-order";
 import { getGlobalKeyWord, isGlobalObject, readGlobalObject } from "./global-object";
 import { HOOKS } from "./library";
 import { UNNAMED_STOP } from "./stop";
+import { UNREAD_PREFIX } from "./unread-exports";
 import {
   areModuleUnitsEnabled,
   type CompiledFileUnit,
@@ -6110,7 +6111,7 @@ export const specialize = (
       }
       const name = declaration.name.text;
       words.add(name);
-      if (initializer === undefined && !isLet) continue;
+      if ((initializer === undefined && !isLet) || name.startsWith(UNREAD_PREFIX)) continue;
       const lhs = `l${index + 1}`;
       const referenced = nameReference(declaration.name, scope)(state, "ctx");
       steps.push((rest) => checked(lhs, referenced, rest));
