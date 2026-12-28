@@ -101,6 +101,8 @@ export interface CheckerRuntime {
   thrownBinding: Value | undefined;
   onThrow: ThrowListener | undefined;
   reportedEvents: Set<string>;
+  metLaws: Set<string>;
+  onLawMet: ((name: string) => void) | undefined;
   literalCalls: LiteralCalls | undefined;
 }
 
@@ -277,6 +279,8 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     thrownBinding: undefined,
     onThrow: undefined,
     reportedEvents: new Set(),
+    metLaws: new Set(),
+    onLawMet: undefined,
     literalCalls: undefined,
   };
   return runtime;

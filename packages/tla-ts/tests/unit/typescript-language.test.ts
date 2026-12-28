@@ -69,7 +69,7 @@ const PROGRAMS = [
   ["laws", 3],
   ["bank", 46],
   ["countdown", 31],
-  ["counter", 1],
+  ["counter", 2],
   ["runner", 16],
   ["fiber", 5],
 ] as const;
@@ -256,6 +256,210 @@ TLA.contract(
       "assumed: count changes nothing that the laws and the contracts read\n",
     );
     expect(result.status).toBe(status);
+  });
+
+  it.each([
+    [
+      "a contract",
+      "halfContract",
+      `export const half = (value: number) => value * 2;
+TLA.contract(half, ({ args, exit }) => {
+  TLA.assume(args[0] > 1 && args[0] < 1);
+  return exit.ok && exit.value === 99;
+});
+`,
+    ],
+    [
+      "a contract of a method",
+      "Box_addContract",
+      `export class Box {
+  total = 0;
+  add(value: 1 | 2) {
+    this.total = (this.total + value) % 3;
+    return this.total;
+  }
+}
+TLA.contract(Box.prototype.add, ({ args, exit }) => {
+  TLA.assume(args[0] > 1 && args[0] < 1);
+  return exit.ok && exit.value === 99;
+});
+`,
+    ],
+    [
+      "a contract of a callback",
+      "twiceContract",
+      `export const twice = (step: () => 1 | 2) => step() + step();
+TLA.contract(twice, ({ args, exit }) => {
+  TLA.assumes(
+    args[0],
+    ({ exit: end }) => TLA.modifies(() => []) && end.ok && end.value === 1 && end.value !== 1,
+  );
+  return exit.ok && exit.value === 99;
+});
+`,
+    ],
+    [
+      "a law about the state",
+      "law",
+      `let total = 0;
+export const add = () => {
+  total = (total + 1) % 3;
+};
+export const law = TLA.forall((value: 0 | 1 | 2) => {
+  TLA.assume(total + value > 1 && total + value < 1);
+  return total === 99;
+});
+`,
+    ],
+    [
+      "a law over listed values",
+      "law",
+      `const sizes = [1, 2, 3];
+export const law = TLA.forall(TLA.values(...sizes), (size) => {
+  TLA.assume(size > 1 && size < 1);
+  return size === 99;
+});
+`,
+    ],
+  ])("refuses %s whose assumptions can never all be true", async (_title, name, code) => {
+    const results = await runBoth({ "main.ts": code });
+    expect(results.checked.output).toContain(
+      `Error: No call that tla-ts makes meets what ${name} assumes, so a check of it says nothing\n`,
+    );
+    expect(results.checked.output).not.toContain("No error has been found");
+    expect(results.checked.status).toBe(75);
+    expect(results.proved.output).toContain(
+      `No input meets what ${name} assumes, so a proof of it would say nothing`,
+    );
+    expect(results.proved.status).toBe(255);
+  });
+
+  it("checks and proves a contract whose assumptions some call meets", async () => {
+    const results = await runBoth({
+      "main.ts": `export const half = (value: number) => value * 2;
+TLA.contract(half, ({ args, exit }) => {
+  TLA.assume(args[0] > 1 && args[0] < 3);
+  return exit.ok && exit.value === 4;
+});
+`,
+    });
+    expect(results.checked.output).toContain("No error has been found");
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.output).toContain("assumed: halfContract: args[0] > 1 && args[0] < 3\n");
+    expect(results.proved.status).toBe(0);
+  });
+
+  it.each([
+    ["-workers", "4"],
+    ["-dfid", "3"],
+    ["-simulate", "num=2", "-depth", "5"],
+  ])("refuses assumptions that no call meets under %s %s", async (...args) => {
+    const folder = writeFiles({
+      "main.ts": `let total = 0;
+export const add = TLA.contract(
+  (value: 1 | 2) => {
+    total = (total + value) % 40;
+    return total;
+  },
+  ({ exit }) => {
+    TLA.assume(total > 50);
+    return exit.ok && exit.value === 99;
+  },
+);
+`,
+    });
+    const result = await run(folder, [...args, "main.ts"]);
+    expect(result.output).toContain(
+      "Error: No call that tla-ts makes meets what addContract assumes",
+    );
+    expect(result.status).toBe(75);
+  });
+
+  it.each(["1", "4"])(
+    "names only the contract that no call meets beside one met in a late state, with -workers %s",
+    async (workers) => {
+      const folder = writeFiles({
+        "main.ts": `let total = 0;
+const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
+export const add = (value: 1 | 2 | 3 | 4) => {
+  total = (total + value) % 600;
+  return total;
+};
+export const read = (page: 1) => total * page;
+TLA.contract(add, ({ exit }) => {
+  TLA.assume(total === 580);
+  return exit.ok && exit.value === 580;
+});
+TLA.contract(read, ({ exit }) => {
+  TLA.assume(total > 600);
+  return exit.ok && exit.value === 99;
+});
+export const isFine = () => parts.length === 1;
+`,
+      });
+      const result = await run(folder, ["-workers", workers, "main.ts"]);
+      expect(result.output.split("\n").filter((line) => line.startsWith("Error: "))).toEqual([
+        "Error: No call that tla-ts makes meets what readContract assumes, so a check of it says nothing",
+      ]);
+      expect(result.status).toBe(75);
+    },
+  );
+
+  it("proves a law whose name the search for an example uses", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const half = (value: number) => value * 2;
+export const ExampleInt = TLA.forall((ExampleNat: number) => {
+  TLA.assume(ExampleNat > 1 && ExampleNat < 3);
+  return half(ExampleNat) === 4;
+});
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toContain("[INFO]: All 1 obligation proved.\n");
+    expect(result.status).toBe(0);
+  });
+
+  it.each([
+    ["proves", 0, 0],
+    ["doesn't prove", -5, 3],
+  ])(
+    "%s a loop invariant that needs a limit of 0 or more, from a limit of %i",
+    async (_title, least, status) => {
+      const folder = writeFiles({
+        "main.ts": `export const count = (limit: number) => {
+  let index = 0;
+  while (index < limit) index += 1;
+  return index;
+};
+TLA.loopInvariant(count, ({ args, locals }) => locals.index >= 0 && locals.index <= args[0]);
+TLA.contract(count, ({ args, exit }) => {
+  TLA.assume(args[0] >= ${least});
+  return exit.ok && exit.value === args[0];
+});
+`,
+      });
+      const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+      expect(result.status).toBe(status);
+    },
+  );
+
+  it("doesn't prove a contract by a loop invariant that is false as the loop starts", async () => {
+    const folder = writeFiles({
+      "main.ts": `export const count = (limit: number, low: number) => {
+  let index = 0;
+  while (index < limit) index += 1;
+  return index + low;
+};
+TLA.loopInvariant(
+  count,
+  ({ args, locals }) => locals.index > args[1] && locals.index < args[1] - 1,
+);
+TLA.contract(count, ({ exit }) => exit.ok && exit.value === 99);
+`,
+    });
+    const result = await run(folder, ["tlapm", "--cache-dir", join(folder, "cache"), "main.ts"]);
+    expect(result.output).toMatch(/\[ERROR\]: 1\/\d+ obligations? failed\./);
+    expect(result.status).toBe(3);
   });
 
   it("runs an imported function that has a contract, rather than trust the contract", async () => {

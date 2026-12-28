@@ -6347,7 +6347,31 @@ function* nest(depth: number): Generator<unknown, unknown, unknown> {
 }
 const written: unknown[] = [];
 function* pairs(most: number) {
-  for (let i = 0; i < most; i++) yield i;
+  for (let i = 0; i < most; i++) {
+    const [_sent = yield i] = [];
+  }
+}
+function* loops(most: number): Generator<unknown, string, number> {
+  let sum = 0;
+  try {
+    outer: for (let row = 0; row < most; row++) {
+      for (const column of [1, 2, 3]) {
+        const sent = yield [row, column];
+        if (sent === 1) continue outer;
+        if (sent === 2) break outer;
+        if (sent === 3) return "returned";
+        sum += column;
+      }
+    }
+    while (sum < 9) {
+      const more = yield sum;
+      sum += more;
+    }
+    do yield "last"; while (sum < 0);
+  } catch (error) {
+    yield "caught " + error;
+  }
+  return "sum" + sum;
 }
 function* write(): Generator<number, number, unknown> {
   const made = { list: [0] };
@@ -6490,6 +6514,24 @@ return JSON.stringify([advance(iterator), JSON.stringify(written), advance(itera
       '[[2,false],"[{\\"list\\":[0,1]},{\\"after\\":2}]",[3,true],[{"list":[0,1]},{"after":2},[0,1]]]',
     );
     expect(getGeneratorCrossings(native).length).toBeGreaterThan(0);
+  });
+
+  it("resumes a yield inside loops", async () => {
+    const native = await checkNative(
+      `const texts = [[0, 0, 0, 1, 0, 2, 5, 5], [0, 0, 1, 0, 3], [0, 2, 9]].map((sent) => {
+  const iterator = loops(3);
+  return sent.map((value) => advance(iterator, value));
+});
+return JSON.stringify(texts);`,
+      '[[[[0,1],false],[[0,2],false],[[0,3],false],[[1,1],false],[[1,2],false],[4,false],["last",false],["sum9",true]],[[[0,1],false],[[0,2],false],[[1,1],false],[[1,2],false],["returned",true]],[[[0,1],false],[0,false],["last",false]]]',
+    );
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getGeneratorCrossings(native)).toEqual([]);
+    const thrown = await checkNative(
+      'const iterator = loops(2); advance(iterator); return JSON.stringify([iterator.throw("stop"), advance(iterator)]);',
+      '[{"value":"caught stop","done":false},["sum0",true]]',
+    );
+    expect(getNativeFallbacks(thrown)).toEqual([]);
   });
 
   it("runs a body again from its start where the program exits after a write", async () => {
@@ -6654,8 +6696,8 @@ export const isSmall = () => total < 7;
     expect(new Set(work).size).toBe(1);
   });
 
-  it("starts no loop that awaits natively", async () => {
-    const source = getSource("for (const step of [1, 2]) { await null; sum = add(sum + step); }");
+  it("starts no for await loop natively", async () => {
+    const source = getSource("for await (const step of [1, 2]) sum = add(sum + step);");
     const native = await checkModel(source, "on");
     expect(native.status).toBe("success");
     expect(native.fallbacks.map((entry) => entry[0])).not.toContain("native: a suspension");
@@ -6980,6 +7022,220 @@ const main = async () => {
 };`,
       "constructor constructor getter",
     ],
+    [
+      "resumes an await in its place among other jobs",
+      `const first = async () => {
+  note("a1");
+  await null;
+  note("a2");
+  await Promise.resolve();
+  note("a3");
+  return Promise.resolve("left");
+};
+const count = async () => {
+  for (const turn of [1, 2, 3, 4, 5, 6, 7, 8]) queueMicrotask(() => note("m" + turn));
+};
+const main = async () => {
+  const pending = first();
+  count();
+  note("sync");
+  await Promise.resolve().then(() => count());
+  const text = await pending;
+  note(text);
+  const chain = Promise.resolve();
+  chain.then(() => note("c1")).then(() => note("c2")).then(() => note("c3"));
+  await chain;
+  note("d1");
+  const inner = await tick(1);
+  note("d" + inner);
+};`,
+      "a1 sync a2 m1 m2 m3 m4 m5 m6 m7 m8 a3 m1 m2 m3 m4 m5 m6 m7 m8 left c1 d1 c2 c3 d1",
+    ],
+    [
+      "settles an async function that returns, throws and catches",
+      `const early = async (isEarly: boolean) => {
+  if (isEarly) throw new Error("early");
+  await null;
+  throw new Error("late");
+};
+const guard = async (isEarly: boolean) => {
+  try {
+    await early(isEarly);
+    note("never");
+  } catch (error) {
+    note((error as Error).message);
+    return isEarly;
+  } finally {
+    note("end");
+  }
+  return 1;
+};
+const returnsAwait = async () => {
+  try {
+    return await early(false);
+  } catch {
+    return "inner";
+  }
+};
+const returnsCall = async () => {
+  try {
+    return early(false);
+  } catch {
+    return "inner";
+  }
+};
+const awaitsTwice = async () => {
+  try {
+    const one = await tick(1);
+    const two = await tick(2);
+    throw new Error("sum" + (one + two));
+  } catch (error) {
+    note((error as Error).message);
+  }
+  const three = await tick(3);
+  return three;
+};
+const main = async () => {
+  const kept = await guard(true);
+  note(String(kept));
+  const late = await guard(false);
+  note(String(late));
+  const inner = await returnsAwait();
+  note(String(inner));
+  try {
+    await returnsCall();
+  } catch (error) {
+    note("outer " + (error as Error).message);
+  }
+  try {
+    await Promise.reject("text");
+  } catch (error) {
+    note(String(error));
+  }
+  const nothing = await (async () => {})();
+  note(typeof nothing);
+  const three = await awaitsTwice();
+  note(String(three));
+};`,
+      "early end true late end false inner outer late text undefined sum3 3",
+    ],
+    [
+      "awaits a promise with its own constructor, and thenables",
+      `const main = async () => {
+  const guarded = Promise.resolve(5);
+  Object.defineProperty(guarded, "constructor", { get: () => { throw new Error("constructor"); } });
+  try {
+    await guarded;
+  } catch (error) {
+    note((error as Error).message);
+  }
+  const moved = Promise.resolve(6);
+  moved.constructor = Object;
+  const six = await moved;
+  note(String(six));
+  const refused = { then: (_resolve: unknown, reject: (reason: string) => void) => { note("then"); reject("refused"); } };
+  try {
+    await refused;
+  } catch (error) {
+    note(String(error));
+  }
+  const nested = { then: (resolve: (value: unknown) => void) => { resolve(tick(7)); } };
+  const seven = await nested;
+  note(String(seven));
+};`,
+      "constructor 6 then refused 7",
+    ],
+    [
+      "awaits in each kind of loop",
+      `const letters = (name: string) => ({
+  [Symbol.iterator]: () => {
+    let index = 0;
+    return {
+      next: () => { index += 1; return { value: name + index, done: index > 3 }; },
+      return: () => { note("closed" + name); return {}; },
+    };
+  },
+});
+const main = async () => {
+  const reads: (() => number)[] = [];
+  outer: for (let turn = 0; turn < 4; turn++) {
+    reads.push(() => turn);
+    for (const letter of letters("x")) {
+      await null;
+      if (turn === 1) continue outer;
+      if (turn === 3) break outer;
+      note(turn + letter);
+      if (letter === "x2") break;
+    }
+    await tick(turn);
+    note("t" + turn);
+  }
+  note(reads.map((read) => read()).join());
+  let left = 3;
+  while (left > 0) {
+    left -= 1;
+    if (left === 1) continue;
+    const seen = await tick(left);
+    note("w" + seen);
+  }
+  do {
+    await null;
+    left += 1;
+  } while (left < 2);
+  note("l" + left);
+  for (const key in { a: 1, b: 2 }) {
+    await null;
+    note(key);
+  }
+};`,
+      "0x1 0x2 closedx t0 closedx 2x1 2x2 closedx t2 closedx 0,1,2,3 w2 w0 l2 a b",
+    ],
+    [
+      "leaves loops that await by return, break and throw",
+      `const closing = (name: string) => ({
+  [Symbol.iterator]: () => ({
+    next: () => ({ value: name, done: false }),
+    return: () => { note("closed" + name); return {}; },
+  }),
+});
+const find = async (most: number) => {
+  for (const name of closing("f")) {
+    for (let index = 0; ; index++) {
+      const seen = await tick(index);
+      if (seen === most) return name + seen;
+      if (seen === 2) throw new Error("past" + seen);
+    }
+  }
+};
+const drain = async () => {
+  for (const name of closing("d")) {
+    try {
+      await Promise.reject(new Error("one" + name));
+    } catch (error) {
+      note((error as Error).message);
+      break;
+    }
+  }
+  for (const name of closing("e")) await Promise.reject(new Error("two" + name));
+};
+const main = async () => {
+  const other = tick(0).then(() => note("m1")).then(() => note("m2")).then(() => note("m3"));
+  const found = await find(1);
+  note(String(found));
+  try {
+    await find(9);
+  } catch (error) {
+    note((error as Error).message);
+  }
+  try {
+    await drain();
+  } catch (error) {
+    note((error as Error).message);
+  }
+  await other;
+};`,
+      "m1 m2 m3 closedf f1 closedf past2 oned closedd closede twoe",
+    ],
   ])("%s", async (_title, program, expected) => {
     expect(runInNode(program)).toBe(expected);
     const native = await checkModel(getSource(program, expected), "differential");
@@ -7109,13 +7365,338 @@ export const isRight = () => ["", "1,5", "${last}"].includes(sums.join());
   });
 });
 
+describe("suspends and resumes async functions natively", () => {
+  const getAwaitCrossings = (result: EngineResult) =>
+    result.crossings.filter((entry) => entry[0] === "AwaitBuiltin@ESRuntime");
+
+  it("keeps a suspended call in a state and resumes it in a later action", async () => {
+    const source = `let waiting: ((value: number) => void)[] = [];
+let log: string[] = [];
+const ask = () => new Promise<number>((resolve) => { waiting.push(resolve); });
+const session = async (name: string) => {
+  const first = await ask();
+  try {
+    const second = await ask();
+    if (second > first) throw new Error("more");
+    log = [...log, name + second].slice(-2);
+  } catch (error) {
+    log = [...log, name + (error as Error).message].slice(-2);
+  }
+};
+export const start = (name: "a") => { if (waiting.length < 1) void session(name); };
+export const answer = (value: 1 | 2) => { waiting.shift()?.(value); };
+export const isShort = () => log.length < 3;
+`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getAwaitCrossings(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("goes on with a loop after each await that a later action settles", async () => {
+    const source = `let waiting: ((value: number) => void)[] = [];
+let seen: number[] = [];
+const ask = () => new Promise<number>((resolve) => { waiting.push(resolve); });
+const session = async () => {
+  for (const turn of [1, 2, 3]) {
+    const value = await ask();
+    if (value === 2) continue;
+    seen = [...seen, turn].slice(-2);
+  }
+};
+export const start = () => { if (waiting.length === 0) void session(); };
+export const answer = (value: 1 | 2) => { waiting.shift()?.(value); };
+export const isShort = () => seen.length < 3;
+`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getAwaitCrossings(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("resumes natively from a timer that JS.tla runs", async () => {
+    const program = `let log: string[] = [];
+const wait = async (name: string) => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  log.push(name);
+  await null;
+  log.push(name + name);
+};
+export const run = () => {
+  log = [];
+  void wait("x");
+  void wait("y");
+};
+`;
+    const node = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module-typescript",
+        "-e",
+        `${program}run(); setTimeout(() => console.log(log.join()), 20);`,
+      ],
+      { encoding: "utf8" },
+    ).stdout.trim();
+    expect(node).toBe("x,xx,y,yy");
+    const source = `${program}export const isNodeOrder = () => ["", "${node}"].includes(log.join());
+`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "AwaitBuiltin")).toBeGreaterThan(0);
+    expect(getAwaitCrossings(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it.each([
+    ["log.length < 4", "success"],
+    ['log.join() !== "lost job,after,end"', "invariant-violation"],
+  ])("rejects a call that a state keeps, where %s", async (condition, status) => {
+    const source = `let settlers: { resolve: (value: number) => void; reject: (reason: Error) => void }[] = [];
+let log: string[] = [];
+let steps = 0;
+const note = (text: string) => { log = [...log, text].slice(-3); };
+const ask = () => new Promise<number>((resolve, reject) => { settlers.push({ resolve, reject }); });
+const inner = async (name: string) => {
+  const first = await ask();
+  note(name + first);
+  const second = await ask();
+  return second;
+};
+const outer = async (name: string) => {
+  try {
+    const value = await inner(name);
+    note("got" + value);
+  } catch (error) {
+    note("lost " + (error as Error).message);
+    await null;
+    note("after");
+  } finally {
+    note("end");
+  }
+};
+export const start = (name: "a") => { if (settlers.length === 0 && steps < 4) { steps += 1; void outer(name); } };
+export const answer = (value: 1 | 2) => { settlers.shift()?.resolve(value); };
+export const refuse = () => { settlers.shift()?.reject(new Error("no")); };
+export const refuseLate = () => { const last = settlers.shift(); note("late"); void Promise.resolve().then(() => last?.reject(new Error("job"))); };
+export const isRight = () => ${condition};
+`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe(status);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getAwaitCrossings(native)).toEqual([]);
+    const tla = await checkModel(source, "off");
+    expect([...getCounts(native), native.trace]).toEqual([...getCounts(tla), tla.trace]);
+  });
+
+  it.each(["1 | 2", "1 | 3"])(
+    "stops as JS.tla does where a resumed call writes and then can't go on, for %s",
+    async (values) => {
+      const source = `let log: string[] = [];
+const work = async (value: 1 | 2 | 3) => {
+  log.push("a" + value);
+  if (value === 3) await new Promise((resolve) => setTimeout(resolve, 0));
+  else await null;
+  log.push("b");
+  if (value !== 1) process.stdin.read();
+  await null;
+  log.push("c");
+};
+export const run = (value: ${values}) => { log = []; void work(value); };
+export const isShort = () => log.length < 4;
+`;
+      const tla = await checkModel(source, "off");
+      expect(tla.message).toContain("tla-ts can't run the host's process.stdin");
+      for (const mode of ["on", "differential"] as const) {
+        const native = await checkModel(source, mode);
+        expect([...getCounts(native), native.message, native.trace]).toEqual([
+          ...getCounts(tla),
+          tla.message,
+          tla.trace,
+        ]);
+      }
+    },
+  );
+
+  it.each([
+    ["value", "success"],
+    ['value === 2 ? "two" : value', "error"],
+  ])(
+    "starts a step again in JS.tla where native code writes and then awaits a promise with checked types that settles to %s",
+    async (settled, status) => {
+      const source = `let release = (_value: any) => {};
+let log: string[] = [];
+const load = (): Promise<number> => new Promise<any>((resolve) => { release = resolve; });
+const work = async (isLate: boolean) => {
+  log.push("a");
+  if (isLate) await new Promise((resolve) => setTimeout(resolve, 0));
+  else await null;
+  log.push("b");
+  const value = await load();
+  log.push("c" + value);
+};
+export const run = (isLate: boolean) => { log = []; void work(isLate); };
+export const finish = (value: 1 | 2) => { if (log.length === 2) release(${settled}); };
+export const isShort = () => log.length < 4;
+`;
+      const settings = { isTypeChecked: true };
+      const native = await checkModel(source, "differential", "checked.ts", undefined, settings);
+      expect(native.status).toBe(status);
+      expect(getNativeFallbacks(native)).toContainEqual([
+        "native: an await of a promise whose type is checked",
+        expect.any(Number),
+      ]);
+      const tla = await checkModel(source, "off", "checked.ts", undefined, settings);
+      expect([...getCounts(native), native.message, native.trace]).toEqual([
+        ...getCounts(tla),
+        tla.message,
+        tla.trace,
+      ]);
+    },
+  );
+
+  it.each([
+    ["2,6,10", "success"],
+    ["2,6,11", "invariant-violation"],
+  ])(
+    "compiles again for a string that a resumed call runs, for a result of %s",
+    async (last, status) => {
+      const source = `let sums: number[] = [];
+const Make = Function;
+const work = async (count: 1 | 2, isLate: boolean) => {
+  sums.push(count);
+  if (isLate) await new Promise((resolve) => setTimeout(resolve, 0));
+  else await null;
+  sums.push(count * 3);
+  sums.push(new Make("left", "right", "return left * right")(count, 5) as number);
+};
+export const run = (count: 1 | 2, isLate: boolean) => { sums = []; void work(count, isLate); };
+export const isRight = () => ["", "1,3,5", "${last}"].includes(sums.join());
+`;
+      const native = await checkModel(source, "differential");
+      expect(native.status).toBe(status);
+      expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+    },
+  );
+
+  it.each([
+    ["log.length < 5", "success"],
+    ['log.slice(-3).join() !== "job,closed,failed"', "invariant-violation"],
+  ])("rejects a call that a state keeps in a loop, where %s", async (condition, status) => {
+    const source = `let settlers: { resolve: (value: number) => void; reject: (reason: Error) => void }[] = [];
+let log: string[] = [];
+let isStarted = false;
+const note = (text: string) => { log = [...log, text].slice(-4); };
+const ask = () => new Promise<number>((resolve, reject) => { settlers.push({ resolve, reject }); });
+const names = (list: string[]) => ({
+  [Symbol.iterator]: () => {
+    let index = 0;
+    return {
+      next: () => ({ value: list[index], done: index++ >= list.length }),
+      return: () => { note("closed"); return {}; },
+    };
+  },
+});
+const work = async () => {
+  for (const name of names(["a", "b"])) {
+    for (let turn = 0; turn < 2; turn++) {
+      try {
+        const value = await ask();
+        note(name + turn + value);
+      } catch (error) {
+        note((error as Error).message);
+        if (turn === 1) throw error;
+      }
+    }
+  }
+};
+export const start = () => { if (!isStarted) { isStarted = true; void work().then(() => note("done"), () => note("failed")); } };
+export const answer = () => { settlers.shift()?.resolve(1); };
+export const refuse = (isLate: boolean) => { const next = settlers.shift(); if (isLate) void Promise.resolve().then(() => next?.reject(new Error("job"))); else next?.reject(new Error("no")); };
+export const isRight = () => ${condition};
+`;
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe(status);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getAwaitCrossings(native)).toEqual([]);
+    const tla = await checkModel(source, "off");
+    expect([...getCounts(native), native.trace]).toEqual([...getCounts(tla), tla.trace]);
+  });
+
+  it("stops as JS.tla does where a later turn of a loop writes and then can't go on", async () => {
+    const source = `let log: string[] = [];
+const work = async (last: 1 | 2 | 3, isLate: boolean) => {
+  for (let turn = 1; turn < 4; turn++) {
+    log.push("a" + turn);
+    if (isLate) await new Promise((resolve) => setTimeout(resolve, 0));
+    else await null;
+    log.push("b" + turn);
+    if (turn === last && last < 3) process.stdin.read();
+    if (turn === last) break;
+  }
+  log.push("end");
+};
+export const run = (last: 2 | 3, isLate: boolean) => { log = []; void work(last, isLate); };
+export const isShort = () => log.length < 9;
+`;
+    const tla = await checkModel(source, "off");
+    expect(tla.message).toContain("tla-ts can't run the host's process.stdin");
+    for (const mode of ["on", "differential"] as const) {
+      const native = await checkModel(source, mode);
+      expect([...getCounts(native), native.message, native.trace]).toEqual([
+        ...getCounts(tla),
+        tla.message,
+        tla.trace,
+      ]);
+    }
+  });
+
+  it.each([
+    ["value", "success"],
+    ['value === 2 ? "two" : value', "error"],
+  ])(
+    "starts a turn of a loop again in JS.tla where it awaits a promise with checked types that settles to %s",
+    async (settled, status) => {
+      const source = `let release = (_value: any) => {};
+let log: string[] = [];
+const load = (): Promise<number> => new Promise<any>((resolve) => { release = resolve; });
+const work = async (isLate: boolean) => {
+  for (const name of ["a", "b"]) {
+    log.push(name);
+    if (isLate) await new Promise((resolve) => setTimeout(resolve, 0));
+    const value = await load();
+    log.push(name + value);
+  }
+};
+export const run = (isLate: boolean) => { if (log.length % 4 === 0) { log = []; void work(isLate); } };
+export const finish = (value: 1 | 2) => { if (log.length % 2 === 1) release(${settled}); };
+export const isShort = () => log.length < 5;
+`;
+      const settings = { isTypeChecked: true };
+      const native = await checkModel(source, "differential", "checked.ts", undefined, settings);
+      expect(native.status).toBe(status);
+      expect(getNativeFallbacks(native)).toContainEqual([
+        "native: an await of a promise whose type is checked",
+        expect.any(Number),
+      ]);
+      const tla = await checkModel(source, "off", "checked.ts", undefined, settings);
+      expect([...getCounts(native), native.message, native.trace]).toEqual([
+        ...getCounts(tla),
+        tla.message,
+        tla.trace,
+      ]);
+    },
+  );
+});
+
 describe("inlines generator and async function code natively", () => {
   const getSource = (expected: string) =>
     `const log: string[] = [];
 function* count(limit: number) {
   for (let i = 0; i < limit; i++) {
     if (i === 1) continue;
-    yield i * 10;
+    const [_sent = yield i * 10] = [];
   }
   return "end";
 }
