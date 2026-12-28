@@ -375,6 +375,36 @@ export const add = TLA.contract(
     expect(result.status).toBe(75);
   });
 
+  it.each(["1", "4"])(
+    "names only the contract that no call meets beside one met in a late state, with -workers %s",
+    async (workers) => {
+      const folder = writeFiles({
+        "main.ts": `let total = 0;
+const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
+export const add = (value: 1 | 2 | 3 | 4) => {
+  total = (total + value) % 600;
+  return total;
+};
+export const read = (page: 1) => total * page;
+TLA.contract(add, ({ exit }) => {
+  TLA.assume(total === 580);
+  return exit.ok && exit.value === 580;
+});
+TLA.contract(read, ({ exit }) => {
+  TLA.assume(total > 600);
+  return exit.ok && exit.value === 99;
+});
+export const isFine = () => parts.length === 1;
+`,
+      });
+      const result = await run(folder, ["-workers", workers, "main.ts"]);
+      expect(result.output.split("\n").filter((line) => line.startsWith("Error: "))).toEqual([
+        "Error: No call that tla-ts makes meets what readContract assumes, so a check of it says nothing",
+      ]);
+      expect(result.status).toBe(75);
+    },
+  );
+
   it("proves a law whose name the search for an example uses", async () => {
     const folder = writeFiles({
       "main.ts": `export const half = (value: number) => value * 2;
