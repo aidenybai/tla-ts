@@ -208,11 +208,30 @@ const hasOuterSymbol = (outer: readonly ts.Type[], symbol: ts.Symbol | undefined
 
 const getSourceNode = (type: ts.Type) => (isTypeReference(type) ? type.node : undefined);
 
+// HACK: TypeScript doesn't declare the id. It rises where a type grows and falls inside a type written out.
+const getTypeId = (type: ts.Type) => ("id" in type && typeof type.id === "number" ? type.id : 0);
+
+const hasNoTypeArguments = (type: ts.Type) =>
+  type.aliasSymbol === undefined
+    ? type.isClassOrInterface()
+    : type.aliasTypeArguments === undefined;
+
 const countLevels = (outer: readonly ts.Type[], node: ts.TypeNode) => {
   const first = outer.findIndex((innerType) => getSourceNode(innerType) === node);
-  return first === -1
-    ? 0
-    : outer.slice(first).filter((innerType) => getSourceNode(innerType) !== undefined).length;
+  if (first === -1) return 0;
+  let levels = 0;
+  let oldestId = Infinity;
+  for (const type of outer.slice(first)) {
+    if (hasNoTypeArguments(type)) {
+      levels = 0;
+      oldestId = Infinity;
+    }
+    if (getSourceNode(type) === undefined) continue;
+    const id = getTypeId(type);
+    levels = id < oldestId ? 1 : levels + 1;
+    oldestId = Math.min(oldestId, id);
+  }
+  return levels;
 };
 
 const hasPair = (pairs: readonly TypePair[], pair: TypePair) =>

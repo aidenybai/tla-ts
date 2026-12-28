@@ -1784,36 +1784,60 @@ export const decode = (outcome: Outcome<Rows<number>>): number => [outcome.isDon
       expect(result.stdout).toContain(violation);
     });
 
-    it("checks every level of a type that nests one alias eight times", () => {
+    it.each([
+      ["nine times", "List<List<List<List<List<List<List<List<List<string>>>>>>>>>", 9],
+      ["twelve times through a second alias", "Four<Four<Four<string>>>", 12],
+    ])("checks every level of a type that nests one alias %s", (_title, type, depth) => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "nested.ts"),
         `type List<T> = readonly T[];
-export const nest = (): List<List<List<List<List<List<List<List<string>>>>>>>> => [[[[[[[[1 as never]]]]]]]];
+type Four<T> = List<List<List<List<T>>>>;
+export const nest = (): ${type} => ${"[".repeat(depth)}1 as never${"]".repeat(depth)};
 `,
       );
       const result = runCli(directory, ["nested.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain(
-        '"nest returns an array whose [0][0][0][0][0][0][0][0] is 1, outside its declared return type List<List<List<List<List<List<List<List<string>>>>>>>>"',
+        `"nest returns an array whose ${"[0]".repeat(depth)} is 1, outside its declared return type ${type}"`,
       );
       expect(result.stdout).not.toContain("levels deep");
     });
 
-    it("says that it accepts any value below the eighth level of an alias", () => {
+    it("checks every level of a type whose inner types take no type arguments", () => {
       const directory = copyFixtures("passing");
+      const levels = Array.from({ length: 12 }, (_level, index) => index);
       writeFileSync(
-        join(directory, "nested.ts"),
+        join(directory, "chain.ts"),
         `type List<T> = readonly T[];
-export const nest = (): List<List<List<List<List<List<List<List<List<string>>>>>>>>> => [[[[[[[[[1 as never]]]]]]]]];
+${levels.map((level) => `interface Level${level} { next: List<Level${level + 1}> }`).join("\n")}
+interface Level12 { value: string }
+export const nest = (): Level0 => (${"{ next: [".repeat(12)}{ value: 1 as never }${"] }".repeat(12)});
 `,
       );
-      const result = runCli(directory, ["nested.ts"]);
+      const result = runCli(directory, ["chain.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("outside its declared return type Level0");
+      expect(result.stdout).not.toContain("levels deep");
+    });
+
+    it("says that it accepts any value below the eighth level of a type that grows", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "growing.ts"),
+        `${GROWING_TYPES}export const getRows = (): Rows<number> => [[[[[[[[1 as never]]]]]]]];
+export const getThird = (): Rows<number[][]> => [1 as never];
+`,
+      );
+      const result = runCli(directory, ["growing.ts"]);
       expect(result.status).toBe(0);
       expect(result.stdout).toContain(
-        "tla-ts checks values of the type List only 8 levels deep: it accepts any value nested deeper\n",
+        "tla-ts checks values of the type Rows only 8 levels deep: it accepts any value nested deeper\n",
       );
-      expect(result.stdout).not.toContain("outside its declared return type");
+      expect(result.stdout).not.toContain('"getRows returns');
+      expect(result.stdout).toContain(
+        '"getThird returns an array whose [0] is 1, outside its declared return type Rows<number[][]>"',
+      );
     });
 
     it("passes a primitive that its declared object type allows", () => {
