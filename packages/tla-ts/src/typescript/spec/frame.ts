@@ -199,10 +199,21 @@ interface TypeTerm {
   isOuterType: readonly boolean[];
   symbols: readonly (ts.Symbol | undefined)[];
   isOuterSymbol: readonly boolean[];
+  nodes: readonly ts.TypeNode[];
+  nodeLevels: readonly number[];
 }
 
 const hasOuterSymbol = (outer: readonly ts.Type[], symbol: ts.Symbol | undefined) =>
   outer.some((innerType) => innerType.getSymbol() === symbol);
+
+const getSourceNode = (type: ts.Type) => (isTypeReference(type) ? type.node : undefined);
+
+const countLevels = (outer: readonly ts.Type[], node: ts.TypeNode) => {
+  const first = outer.findIndex((innerType) => getSourceNode(innerType) === node);
+  return first === -1
+    ? 0
+    : outer.slice(first).filter((innerType) => getSourceNode(innerType) !== undefined).length;
+};
 
 const hasPair = (pairs: readonly TypePair[], pair: TypePair) =>
   pairs.some((other) => other.value === pair.value && other.type === pair.type);
@@ -211,7 +222,8 @@ const isSameOuter = (typeTerm: TypeTerm, outer: readonly ts.Type[]) =>
   typeTerm.types.every((query, index) => outer.includes(query) === typeTerm.isOuterType[index]) &&
   typeTerm.symbols.every(
     (query, index) => hasOuterSymbol(outer, query) === typeTerm.isOuterSymbol[index],
-  );
+  ) &&
+  typeTerm.nodes.every((query, index) => countLevels(outer, query) === typeTerm.nodeLevels[index]);
 
 interface Declared {
   name: string;
@@ -517,6 +529,7 @@ const MOST_CONSTRUCTED_DEPTH = 2;
 const MOST_PATH_LENGTH = 3;
 
 const MOST_NESTED_TYPES = 24;
+const MOST_NESTED_LEVELS = 8;
 
 export const UNKNOWN_VALUES = [
   { label: "undefined", value: "[s |-> s, v |-> Undefined]", lowered: "Undefined" },
@@ -4176,6 +4189,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return isAccepted;
   };
   const brands = new Set<string>();
+  const cutTypes = new Set<string>();
   const isPrimitive = (type: ts.Type) => TYPE_KINDS.some((entry) => type.flags & entry.flag);
   const openRules: TypeTermRules = { known: new Map(), getChosen: () => undefined };
   const chosenRules: TypeTermRules = {
@@ -4201,10 +4215,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     for (const known of rules.known.get(type) ?? []) if (isSameOuter(known, outer)) return known;
     const types = new Set([type]);
     const symbols = new Set<ts.Symbol | undefined>();
+    const nodes = new Set<ts.TypeNode>();
     const getInner = (inner: ts.Type) => {
       const innerTerm = getTypeTerm(inner, [...outer, type], rules);
       for (const query of innerTerm.types) if (query !== type) types.add(query);
       for (const query of innerTerm.symbols) if (query !== type.getSymbol()) symbols.add(query);
+      for (const query of innerTerm.nodes) nodes.add(query);
       return innerTerm.text;
     };
     const getPrimitiveKinds = () =>
@@ -4228,6 +4244,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.IndexedAccess)
       ) {
         return ANY_TERM;
+      }
+      const node = getSourceNode(type);
+      if (node !== undefined) {
+        nodes.add(node);
+        if (countLevels(outer, node) >= MOST_NESTED_LEVELS) {
+          const alias = ts.findAncestor(node, isTypeAliasDeclaration);
+          cutTypes.add((alias?.name ?? node).getText());
+          return ANY_TERM;
+        }
       }
       if (type.flags & ts.TypeFlags.TypeParameter) {
         const chosen = rules.getChosen(type);
@@ -4378,6 +4403,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       isOuterType: [...types].map((query) => outer.includes(query)),
       symbols: [...symbols],
       isOuterSymbol: [...symbols].map((query) => hasOuterSymbol(outer, query)),
+      nodes: [...nodes],
+      nodeLevels: [...nodes].map((query) => countLevels(outer, query)),
     };
     rules.known.set(type, [...(rules.known.get(type) ?? []), typeTerm]);
     return typeTerm;
@@ -5975,6 +6002,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   if (uncompared.length > 0) {
     notes.push(
       `tla-ts checks the declared return type of these functions only with -checkTypes: ${uncompared.map(getShownName).join(", ")}`,
+    );
+  }
+  for (const name of cutTypes) {
+    notes.push(
+      `tla-ts checks values of the type ${name} only ${MOST_NESTED_LEVELS} levels deep: it accepts any value nested deeper`,
     );
   }
   const calledNodes = new Set<ts.Node>(callable.map((definition) => definition.node));

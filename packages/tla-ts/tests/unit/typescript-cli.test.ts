@@ -1711,6 +1711,111 @@ export const same = <T>(x: T): T => x;
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
 
+    const GROWING_TYPES = `type Rows<T> = readonly Rows<T[]>[];
+type Pair<T> = null | readonly [Pair<T[]>, Pair<() => T>];
+type Left<T> = readonly Right<T[]>[];
+type Right<T> = readonly Left<T>[];
+type Rest<T> = T extends string ? never : T | readonly Rest<T[]>[];
+type First<T> = null | readonly [Second<T[]>, Second<() => T>];
+type Second<T> = null | readonly [Third<T[]>, Third<() => T>];
+type Third<T> = null | readonly [First<T[]>, First<() => T>];
+interface Outcome<out A> {
+  readonly value?: A;
+  isDone(): boolean;
+}
+`;
+
+    it("passes functions whose declared return types grow without end", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "growing.ts"),
+        `${GROWING_TYPES}export const getRows = (): Rows<number> => [[], [[]]];
+export const getPair = (): Pair<number> => [null, [null, null]];
+export const getLeft = (): Left<number> => [[[]]];
+export const getRest = (): Rest<number> => [[2], [[[3]]]];
+export const getFirst = (): First<number> => [null, [null, null]];
+export const fail = (): Outcome<Rows<number>> => ({ isDone: () => false });
+export const decode = (outcome: Outcome<Rows<number>>): number => [outcome.isDone()].length;
+`,
+      );
+      const result = runCli(directory, ["growing.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("tla-ts calls decode with Outcome<Rows<number>> := fail()");
+      for (const type of ["Rows", "Pair", "Left", "Rest", "First"]) {
+        const note = `tla-ts checks values of the type ${type} only 8 levels deep: it accepts any value nested deeper\n`;
+        expect(result.stdout.split(note)).toHaveLength(2);
+      }
+      expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    });
+
+    it.each([
+      [
+        "getRows",
+        "Rows<number>",
+        "[[], [1 as never]]",
+        '"getRows returns an array whose [1][0] is 1, outside its declared return type Rows<number>"',
+      ],
+      [
+        "getPair",
+        "Pair<number>",
+        "[null, 1 as never]",
+        '"getPair returns an array whose [1] is 1, outside its declared return type Pair<number>"',
+      ],
+      [
+        "getLeft",
+        "Left<number>",
+        "[[1 as never]]",
+        '"getLeft returns an array whose [0][0] is 1, outside its declared return type Left<number>"',
+      ],
+      [
+        "getRest",
+        "Rest<number>",
+        '[[2], "a" as never]',
+        '"getRest returns an array whose [1] is \\"a\\", outside its declared return type Rest<number>"',
+      ],
+    ])("reports what %s returns outside a type that grows", (name, type, value, violation) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "growing.ts"),
+        `${GROWING_TYPES}export const ${name} = (): ${type} => ${value};\n`,
+      );
+      const result = runCli(directory, ["growing.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(violation);
+    });
+
+    it("checks every level of a type that nests one alias eight times", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "nested.ts"),
+        `type List<T> = readonly T[];
+export const nest = (): List<List<List<List<List<List<List<List<string>>>>>>>> => [[[[[[[[1 as never]]]]]]]];
+`,
+      );
+      const result = runCli(directory, ["nested.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        '"nest returns an array whose [0][0][0][0][0][0][0][0] is 1, outside its declared return type List<List<List<List<List<List<List<List<string>>>>>>>>"',
+      );
+      expect(result.stdout).not.toContain("levels deep");
+    });
+
+    it("says that it accepts any value below the eighth level of an alias", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "nested.ts"),
+        `type List<T> = readonly T[];
+export const nest = (): List<List<List<List<List<List<List<List<List<string>>>>>>>>> => [[[[[[[[[1 as never]]]]]]]]];
+`,
+      );
+      const result = runCli(directory, ["nested.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        "tla-ts checks values of the type List only 8 levels deep: it accepts any value nested deeper\n",
+      );
+      expect(result.stdout).not.toContain("outside its declared return type");
+    });
+
     it("passes a primitive that its declared object type allows", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
