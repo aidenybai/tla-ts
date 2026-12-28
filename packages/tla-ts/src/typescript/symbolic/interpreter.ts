@@ -1290,8 +1290,8 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
           ? { value: heap.readElement(object.value, index), receiver: object.value }
           : { value: read(object.value, heap.toKey(index)), receiver: object.value };
       }
-      const shared = heap.readShared(object.value, index);
-      if (shared !== undefined) return { value: shared, receiver: object.value };
+      const known = heap.readFew(object.value, index);
+      if (known !== undefined) return { value: known.value, receiver: object.value };
       const key = ts.isElementAccessExpression(node) ? heap.toKey(index) : readKey(node, scope);
       return { value: read(object.value, key), receiver: object.value };
     }

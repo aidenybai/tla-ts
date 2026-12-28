@@ -2670,6 +2670,16 @@ export const isLeft = () => {
     ).not.toContain("isKept ==\n  TRUE\n");
   });
 
+  it.each([
+    ["a name", "`${['no', 'one', 'both'][count]}!`.length === (count === 0 ? 3 : count + 3)"],
+    ["an object", "[{ size: 1 }, { size: 2 }, { size: 3 }][count].size === count + 1"],
+    ["nothing after the end", "(['no', 'one'][count] === undefined) === (count === 2)"],
+  ])("reads %s at an index that has few values", (_name, claim) => {
+    expect(
+      compileProgram(`${COUNTER}export const isKept = () => count < 0 || count > 2 || ${claim};\n`),
+    ).toContain("isKept ==\n  TRUE\n");
+  });
+
   it("knows the size of a number that isn't negative", () => {
     expect(
       compileProgram(
