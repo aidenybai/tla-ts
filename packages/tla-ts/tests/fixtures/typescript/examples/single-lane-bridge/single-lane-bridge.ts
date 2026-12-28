@@ -1,3 +1,5 @@
+import { TLA } from "tla";
+
 // A port of SingleLaneBridge.tla, checked with MC.tla, from tlaplus/Examples, with one car on the
 // left and six positions where it has two cars and eight positions.
 type Car = "r1" | "r2" | "l1";
@@ -39,20 +41,19 @@ const haveSameDirection = (car: Car) =>
   (carsRight.has(car) && getCarsInBridge().isSubsetOf(carsRight)) ||
   (carsLeft.has(car) && getCarsInBridge().isSubsetOf(carsLeft));
 
-/** @fair */
 export const moveOutsideBridge = (car: Car) => {
   if (bridge.has(nextLocation(car))) return;
   changeLocation(car);
 };
+TLA.fair(moveOutsideBridge);
 
-/** @fair */
 export const moveInsideBridge = (car: Car) => {
   if (!getCarsInBridge().has(car) || !isFree(nextLocation(car))) return;
   changeLocation(car);
 };
+TLA.fair(moveInsideBridge);
 
 // Next tries EnterBridge once for each car, so it takes a car it doesn't use.
-/** @fair */
 export const enterBridge = (_car: Car) => {
   if (WaitingBeforeBridge.length === 0) return;
   const head = WaitingBeforeBridge[0];
@@ -64,6 +65,7 @@ export const enterBridge = (_car: Car) => {
     WaitingBeforeBridge.shift();
   }
 };
+TLA.fair(enterBridge);
 
 export const invariants = () =>
   cars
@@ -89,8 +91,6 @@ export const invariants = () =>
 const isInBridge = (car: Car) => bridge.has(Location[car]);
 const isOutsideBridge = (car: Car) => !isInBridge(car);
 
-/** @leadsTo isOutsideBridge */
-export const carsInBridgeExit = (car: Car) => isInBridge(car);
+export const carsInBridgeExit = TLA.leadsTo((car: Car) => isInBridge(car), isOutsideBridge);
 
-/** @leadsTo isInBridge */
-export const carsEnterBridge = (car: Car) => isOutsideBridge(car);
+export const carsEnterBridge = TLA.leadsTo((car: Car) => isOutsideBridge(car), isInBridge);
