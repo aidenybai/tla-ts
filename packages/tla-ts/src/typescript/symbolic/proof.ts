@@ -33,6 +33,7 @@ import {
   getOr,
   simple,
   TRUE,
+  type Difference,
   type Value,
 } from "../proof-values";
 import { createProgram, getProgramLibrary } from "../program";
@@ -45,7 +46,14 @@ import { getEqualityKey, getOffset, getOrderKey, getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
 import { createHeap, Thrown, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
-import { divide, getHigher, getLower } from "./limits";
+import {
+  divide,
+  getHigher,
+  getLower,
+  getQuotientLimits,
+  getResultLimits,
+  getCommonDivisor,
+} from "./limits";
 import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
 import { createContracts, Refuted, Vacuous } from "./contracts";
@@ -77,6 +85,7 @@ import {
   type JsValue,
   type Member,
   type MemberKey,
+  type Block,
   type Range,
   type Sides,
   type Stored,
@@ -95,6 +104,8 @@ const MOST_ROUNDS = 20;
 
 const MOST_NESTED = 20;
 
+const ARGUMENT = "argument ";
+
 /** The most guards of a step that stay nested, which Z3 reads faster than one condition of a few. */
 const MOST_NESTED_GUARDS = 4;
 
@@ -105,6 +116,12 @@ interface Decision {
   key: string;
   range: Range | undefined;
   isTaken: boolean;
+}
+
+interface Zeros {
+  term: string;
+  from: bigint;
+  end: bigint;
 }
 
 type PartCell =
@@ -298,6 +315,58 @@ const getInvariantText = (paths: readonly Path[]) =>
     2,
   );
 
+const getModulus = (dividend: bigint, divisor: bigint) =>
+  dividend - divide(dividend, divisor, "floor") * divisor;
+
+const getBlockEnd = (
+  decisions: readonly Decision[],
+  block: Block,
+  zeros: Zeros,
+  assumed: Block | undefined,
+) => {
+  const end = zeros.end;
+  let next = end;
+  if (block.integer.text === zeros.term) {
+    if (end % block.to !== 0n && end % block.from === 0n) next = block.to;
+  } else if (block.integer.product) {
+    const multiplier = block.integer.product.multiplier;
+    const factor = block.integer.product.factor;
+    const quotient = factor.quotient;
+    if (quotient?.dividend.text === zeros.term && end % quotient.divisor === 0n) {
+      const from = zeros.from === 1n ? 1n : end / quotient.divisor;
+      next = quotient.divisor * extendBlock(decisions, factor.text, from, assumed);
+    }
+    if (factor.text === zeros.term && zeros.from === 1n && (end * multiplier) % block.from === 0n) {
+      next = block.to / getCommonDivisor(multiplier, block.to);
+    }
+  }
+  if (next === end) return end;
+  if (zeros.from === 1n) return (end / getCommonDivisor(end, next)) * next;
+  return next > end && next % end === 0n ? next : end;
+};
+
+const extendBlock = (
+  decisions: readonly Decision[],
+  term: string,
+  from: bigint,
+  assumed?: Block,
+): bigint => {
+  const zeros: Zeros = { term, from, end: from };
+  for (;;) {
+    const start = zeros.end;
+    if (assumed !== undefined) zeros.end = getBlockEnd(decisions, assumed, zeros, assumed);
+    for (const decision of decisions) {
+      const blocks = decision.range?.blocks;
+      if (blocks === undefined || !decision.isTaken) continue;
+      for (const block of blocks) zeros.end = getBlockEnd(decisions, block, zeros, assumed);
+    }
+    if (zeros.end === start) return start;
+  }
+};
+
+const isBlockZero = (decisions: readonly Decision[], block: Block, assumed?: Block) =>
+  extendBlock(decisions, block.integer.text, block.from, assumed) % block.to === 0n;
+
 const getKnownRange = (decisions: readonly Decision[], bounds: Range): Range => {
   const known = { ...bounds };
   const excluded = new Set<bigint>();
@@ -307,14 +376,8 @@ const getKnownRange = (decisions: readonly Decision[], bounds: Range): Range => 
   const lower = (high: bigint) => {
     if (known.high === undefined || high < known.high) known.high = high;
   };
-  const divisors: bigint[] = [];
   for (const decision of decisions) {
     const range = decision.range;
-    if (range?.multiples !== undefined && decision.isTaken) {
-      for (const multiple of range.multiples) {
-        if (multiple.term === bounds.term) divisors.push(multiple.divisor);
-      }
-    }
     if (range?.term !== bounds.term) continue;
     if (decision.isTaken) {
       if (range.low !== undefined) raise(range.low);
@@ -324,7 +387,7 @@ const getKnownRange = (decisions: readonly Decision[], bounds: Range): Range => 
     } else if (range.high === undefined) lower(range.low - 1n);
     else excluded.add(range.low);
   }
-  for (const divisor of [1n, ...divisors]) {
+  for (const divisor of [1n, extendBlock(decisions, bounds.term, 1n)]) {
     if (known.low !== undefined) known.low = divide(known.low, divisor, "ceil") * divisor;
     if (known.high !== undefined) known.high = divide(known.high, divisor, "floor") * divisor;
     while (known.low !== undefined && excluded.has(known.low)) known.low += divisor;
@@ -337,13 +400,83 @@ const listOrders = (decisions: readonly Decision[], sides: Sides) => {
   const less = getOrderKey(sides);
   const more = getOrderKey({ left: sides.right, right: sides.left });
   const equal = getEqualityKey(sides);
-  return decisions.reduce(
-    (orders, decision) =>
-      decision.key === less || decision.key === more || decision.key === equal
-        ? orders.filter((order) => (order === decision.key) === decision.isTaken)
-        : orders,
-    [less, equal, more],
-  );
+  let orders = [less, equal, more];
+  for (const decision of decisions) {
+    if (decision.key !== less && decision.key !== more && decision.key !== equal) continue;
+    orders = orders.filter((order) => (order === decision.key) === decision.isTaken);
+  }
+  return orders;
+};
+
+const roundLimits = (limits: Limits, divisor: bigint): Limits => ({
+  low: limits.low === undefined ? undefined : divide(limits.low, divisor, "ceil") * divisor,
+  high: limits.high === undefined ? undefined : divide(limits.high, divisor, "floor") * divisor,
+});
+
+const joinLimits = (left: Limits, right: Limits): Limits => ({
+  low: getHigher(left.low, right.low),
+  high: getLower(left.high, right.high),
+});
+
+const getRemainderLimits = (dividend: Limits, divisor: bigint): Limits => {
+  if (dividend.low === undefined || dividend.high === undefined) return {};
+  const start = divide(dividend.low, divisor, "floor") * divisor;
+  return dividend.low >= 0n && dividend.high < start + divisor
+    ? { low: dividend.low - start, high: dividend.high - start }
+    : {};
+};
+
+const getOrderLimits = (decisions: readonly Decision[], difference: Difference): Limits => {
+  const sides = { left: difference.left.text, right: difference.right.text };
+  const orders = listOrders(decisions, sides);
+  const isEqual = orders.includes(getEqualityKey(sides));
+  return {
+    low: orders.includes(getOrderKey(sides)) ? undefined : isEqual ? 0n : 1n,
+    high: orders.includes(getOrderKey({ left: sides.right, right: sides.left }))
+      ? undefined
+      : isEqual
+        ? 0n
+        : -1n,
+  };
+};
+
+const getIntegerLimits = (
+  decisions: readonly Decision[],
+  bounds: ReadonlyMap<string, Range>,
+  integer: Value,
+): Limits => {
+  const sum = getOffset(integer);
+  const range = getKnownRange(decisions, bounds.get(sum.base) ?? { term: sum.base });
+  const known = {
+    low: range.low === undefined ? undefined : range.low + sum.offset,
+    high: range.high === undefined ? undefined : range.high + sum.offset,
+  };
+  if (integer.quotient) {
+    const divisor = integer.quotient.divisor;
+    const dividend = getIntegerLimits(decisions, bounds, integer.quotient.dividend);
+    const limits = joinLimits(known, getQuotientLimits(dividend, divisor, "floor"));
+    const zeros = extendBlock(decisions, integer.quotient.dividend.text, divisor);
+    return roundLimits(
+      roundLimits(limits, zeros / divisor),
+      extendBlock(decisions, integer.text, 1n),
+    );
+  }
+  if (integer.remainder?.isPositive) {
+    const divisor = integer.remainder.divisor;
+    const dividend = getIntegerLimits(decisions, bounds, integer.remainder.dividend);
+    return joinLimits(known, getRemainderLimits(dividend, divisor));
+  }
+  if (integer.product) {
+    const multiplier = integer.product.multiplier;
+    const factor = getIntegerLimits(decisions, bounds, integer.product.factor);
+    return joinLimits(known, getResultLimits("*", factor, { low: multiplier, high: multiplier }));
+  }
+  return integer.difference
+    ? roundLimits(
+        joinLimits(known, getOrderLimits(decisions, integer.difference)),
+        extendBlock(decisions, integer.text, 1n),
+      )
+    : known;
 };
 
 const findKnown = (
@@ -356,20 +489,43 @@ const findKnown = (
   const orders = test.sides && listOrders(decisions, test.sides);
   if (orders?.includes(test.key) === false) return false;
   if (orders?.length === 1) return true;
+  if (test.sides !== undefined) {
+    const left = getKnownRange(decisions, bounds.get(test.sides.left) ?? { term: test.sides.left });
+    const right = getKnownRange(
+      decisions,
+      bounds.get(test.sides.right) ?? { term: test.sides.right },
+    );
+    const isLess = left.high !== undefined && right.low !== undefined && left.high < right.low;
+    const isMore = left.low !== undefined && right.high !== undefined && left.low > right.high;
+    if (isLess || isMore) return isLess && test.key === getOrderKey(test.sides);
+  }
   const range = test.range;
   if (range === undefined) return undefined;
-  const getKnown = (term: string) => getKnownRange(decisions, bounds.get(term) ?? { term });
-  for (const multiple of range.multiples ?? []) {
-    const dividend = getKnown(multiple.term);
-    if (
-      dividend.low !== undefined &&
-      dividend.high !== undefined &&
-      divide(dividend.low, multiple.divisor, "ceil") * multiple.divisor > dividend.high
-    ) {
-      return false;
+  if (range.blocks !== undefined) {
+    for (const block of range.blocks) {
+      if (isBlockZero(decisions, block)) return true;
+      for (const decision of decisions) {
+        if (decision.isTaken) continue;
+        for (const other of decision.range?.blocks ?? []) {
+          if (isBlockZero(decisions, other, block)) return false;
+        }
+      }
+      const factor = block.integer.product?.factor ?? block.integer;
+      const zero = roundLimits(
+        getIntegerLimits(decisions, bounds, factor),
+        extendBlock(decisions, factor.text, 1n, block),
+      );
+      if (zero.low !== undefined && zero.high !== undefined && zero.low > zero.high) return false;
+      const limits = getIntegerLimits(decisions, bounds, block.integer);
+      if (limits.low === undefined || limits.high === undefined) continue;
+      const position = getModulus(limits.low, block.to);
+      if (position + limits.high - limits.low < block.from) return true;
+      if (position >= block.from && limits.low - position + block.to > limits.high) return false;
     }
   }
-  const known = getKnown(range.term);
+  const known = range.integer
+    ? getIntegerLimits(decisions, bounds, range.integer)
+    : getKnownRange(decisions, bounds.get(range.term) ?? { term: range.term });
   if (
     (range.low !== undefined && known.high !== undefined && known.high < range.low) ||
     (range.high !== undefined && known.low !== undefined && known.low > range.high)
@@ -456,23 +612,8 @@ const createExplorer = (entry: ts.SourceFile) => {
 
   const listTests = () => (decisions ?? []).slice(0, position).map((decision) => decision.test);
 
-  const getLimits = (integer: Value): Limits => {
-    const sum = getOffset(integer);
-    const made = (decisions ?? []).slice(0, position);
-    const known = getKnownRange(made, bounds.get(sum.base) ?? { term: sum.base });
-    const low = known.low === undefined ? undefined : known.low + sum.offset;
-    const high = known.high === undefined ? undefined : known.high + sum.offset;
-    if (!integer.difference) return { low, high };
-    const sides = { left: integer.difference.left.text, right: integer.difference.right.text };
-    const orders = listOrders(made, sides);
-    const less = orders.includes(getOrderKey(sides));
-    const equal = orders.includes(getEqualityKey(sides));
-    const more = orders.includes(getOrderKey({ left: sides.right, right: sides.left }));
-    return {
-      low: getHigher(low, less ? undefined : equal ? 0n : 1n),
-      high: getLower(high, more ? undefined : equal ? 0n : -1n),
-    };
-  };
+  const getLimits = (integer: Value) =>
+    getIntegerLimits((decisions ?? []).slice(0, position), bounds, integer);
 
   const setBounds = (term: string, range: Range) => {
     const known = bounds.get(term);
@@ -737,6 +878,14 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     );
     for (const term of decided) addListed(term[1]);
     return decided.length > 0;
+  };
+
+  const isJoiningUseless = () => {
+    const paths = [...listed.values()].flatMap((owned) => [...owned]);
+    return (
+      paths.every((path) => getRoot(path) === path) &&
+      paths.filter((path) => !path.startsWith(ARGUMENT)).length <= 1
+    );
   };
 
   const isListed = (origin: Origin) => {
@@ -1225,7 +1374,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
             openParameter(
               parameter.type,
               parameter.name,
-              { owner: programFunction.value, path: `argument ${index}` },
+              { owner: programFunction.value, path: `${ARGUMENT}${index}` },
               programFunction.node,
             ),
           ),
@@ -1452,11 +1601,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         if (complete !== undefined) return complete;
       } catch (error) {
         if (error instanceof Overflow) {
-          if (joined === undefined && listed.size > 0) joined = [];
-          else {
-            overflow ??= error.error;
-            if (!(error instanceof PathOverflow && listDecided())) throw overflow;
-          }
+          const isJoinable = joined === undefined && listed.size > 0;
+          if (isJoinable) joined = [];
+          if (isJoinable && !(error instanceof PathOverflow && isJoiningUseless())) continue;
+          overflow ??= error.error;
+          if (!(error instanceof PathOverflow && listDecided())) throw overflow;
         } else if (!(error instanceof Restart)) {
           throw error instanceof TlaTypeScriptError ? (overflow ?? error) : error;
         }

@@ -198,6 +198,9 @@ const TYPE_NAMES = [
 
 const COERCED: ReadonlySet<string> = new Set(["string", "number", "boolean"]);
 
+const isTextLength = (value: JsValue) =>
+  value instanceof Symbolic && value.value.textLength !== undefined;
+
 const isErased = (node: ts.Node) =>
   ts.isInterfaceDeclaration(node) ||
   ts.isTypeAliasDeclaration(node) ||
@@ -392,7 +395,8 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
 
   const isNullish = heap.isNullish;
 
-  const isTruthy = (value: JsValue) => heap.test(getTruth(value));
+  const isTruthy = (value: JsValue) =>
+    heap.test(isTextLength(value) ? negate(heap.equals(value, 0)) : getTruth(value));
 
   const getReceiver = (scope: Scope) => {
     if (scope.frame.isUnbound) {
@@ -1135,6 +1139,14 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       heap.requireReadable(second);
       return heap.createUnknown("number");
     }
+    const isShift =
+      operator === "+" || (operator === "-" && isPrimitive(second)) || relation !== undefined;
+    if (!isShift || !(isPrimitive(first) || isPrimitive(second))) {
+      const [before, after] = [first, second].map((value) =>
+        isTextLength(value) ? heap.toConcrete(value) : value,
+      );
+      if (before !== first || after !== second) return applyBinary(kind, before, after);
+    }
     const symbol = ts.tokenToString(kind);
     const isBitwise = operator === undefined && relation === undefined;
     if (
@@ -1163,6 +1175,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     if (operator === undefined) throw heap.refuse(symbol ?? "an operator");
     if (operator === "/" && second instanceof Symbolic && isPrimitive(first)) {
       return divideBySymbolic(Number(first), realm.toNumber(second));
+    }
+    if (operator === "%" && typeof second === "number") {
+      const remainder = realm.arithmetic.takeQuotientRemainder(first, second);
+      if (remainder !== undefined) return remainder;
     }
     if (operator === "/" && typeof second === "number") {
       const divided = realm.arithmetic.divideExactly(first, second);

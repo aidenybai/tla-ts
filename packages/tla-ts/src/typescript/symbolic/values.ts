@@ -26,15 +26,19 @@ export interface Limits {
   high?: bigint;
 }
 
-export interface Multiple {
-  term: string;
-  divisor: bigint;
+/** Some digits of an integer, which are 0 where its remainder by one integer is below another. */
+export interface Block {
+  integer: Value;
+  from: bigint;
+  to: bigint;
 }
 
 export interface Range extends Limits {
   term: string;
-  /** What is a multiple of a divisor where the term is 0. */
-  multiples?: readonly Multiple[];
+  /** The integer that the term writes, whose limits can also follow from what it is made of. */
+  integer?: Value;
+  /** The digits of other terms that are 0 exactly where the term is 0. */
+  blocks?: readonly Block[];
 }
 
 /** The texts of the two integers that a test compares. */
@@ -79,10 +83,12 @@ export class Quotient {
   readonly dividend: Value;
   readonly divisor: bigint | Value;
   readonly key: string;
-  constructor(dividend: Value, divisor: bigint | Value, key = dividend.text) {
+  readonly isRemainder: boolean;
+  constructor(dividend: Value, divisor: bigint | Value, key = dividend.text, isRemainder = false) {
     this.dividend = dividend;
     this.divisor = divisor;
     this.key = key;
+    this.isRemainder = isRemainder;
   }
 }
 

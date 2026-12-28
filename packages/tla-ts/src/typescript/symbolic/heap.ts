@@ -1,7 +1,7 @@
 import type ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
-import type { Value } from "../proof-values";
+import type { TextLength, Value } from "../proof-values";
 import { isTlaString } from "../spec/units";
 import {
   createUnknownTest,
@@ -12,10 +12,10 @@ import {
   getText,
   MOST_DIGITS,
 } from "./arithmetic";
+import { createTextDigits, type TextDigits } from "./text-digits";
 import {
   comparePartedTexts,
   countDigits,
-  getOpposite,
   createInteger,
   getTextParts,
   joinTextParts,
@@ -629,8 +629,11 @@ export const createHeap = (
     if (value instanceof JsObject || isPrimitive(value)) return value;
     requireDescribed(value);
     if (value instanceof Symbolic && value.type === "boolean") return decide(value);
+    if (value instanceof Symbolic && value.value.textLength) {
+      return settleLength(value, value.value.textLength);
+    }
     const parts = readTextParts(value);
-    if (parts?.every((part) => typeof part === "string" || part.isDigit)) {
+    if (parts?.every((part) => typeof part === "string" || part.width === 1)) {
       return parts
         .map((part) => (typeof part === "string" ? part : readDigit(createInteger(part))))
         .join("");
@@ -638,6 +641,12 @@ export const createHeap = (
     requireKnown(value);
     listPlaces(getText(value));
     throw refuse(what);
+  };
+
+  const settleLength = (value: Symbolic, length: TextLength) => {
+    let settled = length.letters + 1;
+    while (test(getRelation(">", value, settled, heap.node))) settled++;
+    return settled;
   };
 
   const readDigit = (digit: JsValue): number => {
@@ -1211,12 +1220,11 @@ export const createHeap = (
 
   const canBeState = (object: JsObject) => object.term !== undefined || copied.has(object);
 
-  const compareSignedTexts = (left: JsValue, right: JsValue) => {
-    const [first, second] = [left, right].map((value) => {
-      const parts = readTextParts(value);
-      return parts && createUnknownText(unknownCount++, getText(value), parts);
-    });
-    return first && second && comparePartedTexts(first, second, { isUnsigned: true });
+  const compareReadTexts = (left: JsValue, right: JsValue) => {
+    const [first, second] = [left, right].map(readTextParts);
+    return first === undefined || second === undefined
+      ? undefined
+      : textDigits.compare(first, second);
   };
 
   const areOpenedFunctions = (left: JsValue, right: JsValue) =>
@@ -1241,7 +1249,7 @@ export const createHeap = (
       return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
     }
     if (getTypeName(left) !== getTypeName(right)) return false;
-    const comparison = comparePartedTexts(left, right) ?? compareSignedTexts(left, right);
+    const comparison = comparePartedTexts(left, right) ?? compareReadTexts(left, right);
     if (comparison !== undefined) {
       return (
         comparison.isAlike &&
@@ -1338,30 +1346,38 @@ export const createHeap = (
     return createUnknownText(
       unknownCount++,
       terms,
-      first && second && joinTextParts(first, second),
+      first && second && textDigits.joinDigits(joinTextParts(first, second)),
     );
   };
 
+  const textDigits: TextDigits = createTextDigits({
+    getNode: () => heap.node,
+    test,
+    isKnown,
+    equals,
+    getLimits,
+    setBounds,
+    compareParts: (left, right) =>
+      comparePartedTexts(
+        createUnknownText(unknownCount++, "", left),
+        createUnknownText(unknownCount++, "", right),
+        { isUnsigned: true },
+      ),
+  });
+
   const readTextParts = (value: JsValue): readonly TextPart[] | undefined =>
     value instanceof Symbolic && value.parts !== undefined
-      ? value.parts.reduce<readonly TextPart[]>((parts, part) => {
-          if (typeof part === "string") return joinTextParts(parts, [part]);
-          if (part.isDigit) return joinTextParts(parts, [part]);
-          const integer = createInteger(part);
-          if (test(equals(integer, 0))) return joinTextParts(parts, ["0"]);
-          if (!test(getRelation("<", integer, 0, heap.node))) return joinTextParts(parts, [part]);
-          return [...joinTextParts(parts, ["-"]), getOpposite(part)];
-        }, [])
+      ? textDigits.joinDigits(textDigits.readSigns(value.parts))
       : typeof value === "string"
         ? getTextParts(value)
         : undefined;
 
   const getTextLength = (parts: readonly TextPart[]) => {
     const integers = parts.filter(
-      (part): part is Value => typeof part !== "string" && !part.isDigit,
+      (part): part is Value => typeof part !== "string" && part.width === undefined,
     );
     const letters = parts.reduce(
-      (sum, part) => sum + (typeof part === "string" ? part.length : part.isDigit ? 1 : 0),
+      (sum, part) => sum + (typeof part === "string" ? part.length : (part.width ?? 0)),
       0,
     );
     if (integers.length === 0) return letters;
@@ -1374,13 +1390,8 @@ export const createHeap = (
       );
     if (typeof digits === "number") return digits + letters;
     if (digits instanceof Symbolic) {
-      for (const term of [digits.value.text, `(${digits.value.text})`]) {
-        setBounds(term, {
-          term,
-          low: BigInt(integers.length),
-          high: BigInt(integers.length * MOST_DIGITS),
-        });
-      }
+      const least = BigInt(integers.length);
+      textDigits.limitTerm(digits.value, least, least * BigInt(MOST_DIGITS));
     }
     const length = getArithmetic("+", digits, letters, heap.node);
     if (length instanceof Symbolic && integers.length === 1) {
@@ -1566,6 +1577,8 @@ export const createHeap = (
     isKnown,
     readShared,
     readTextParts,
+    cutDigits: textDigits.cutDigits,
+    joinLetters: textDigits.joinLetters,
     setBounds,
     isText,
     toKey,

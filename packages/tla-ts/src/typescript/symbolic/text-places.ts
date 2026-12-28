@@ -12,6 +12,8 @@ export const DIGITS = "0123456789";
 export interface Place {
   part: number;
   offset: number;
+  /** How many digits of the integer come after a place between two of them. */
+  after?: number;
 }
 
 /** The offset of a place between two digits of an integer. */
@@ -22,10 +24,35 @@ export type TextPlaces = ReturnType<typeof createTextPlaces>;
 
 export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
   const hasDigitAfter = (part: Exclude<TextPart, string>, count: number) =>
-    count === 0 ||
-    (!part.isDigit &&
+    count < (part.width ?? 1) ||
+    (part.width === undefined &&
       count < MOST_DIGITS &&
       heap.test(getRelation(">=", createInteger(part), 10 ** count, heap.node)));
+
+  const countDigitsOf = (part: Exclude<TextPart, string>) => {
+    let count = 1;
+    while (hasDigitAfter(part, count)) count++;
+    return count;
+  };
+
+  const cut = (part: Exclude<TextPart, string>, from: number, until: number | undefined) => {
+    if (from === 0 && until === undefined) return part;
+    const count = countDigitsOf(part);
+    const end = until ?? count;
+    if (from === 0 && end === count) return part;
+    const integer = part.digits?.integer ?? part;
+    const start = part.digits?.from ?? 0;
+    const piece = heap.cutDigits({ integer, from: start + from, to: start + end });
+    if (piece === undefined) throw new UnknownMatch();
+    return piece;
+  };
+
+  const locate = (place: Place): Place => {
+    const part = parts[place.part];
+    if (place.offset !== MIDDLE || typeof part !== "object") return place;
+    if (place.after === undefined) throw new UnknownMatch();
+    return { part: place.part, offset: countDigitsOf(part) - place.after };
+  };
 
   const skipText = (place: Place): Place => {
     const part = parts[place.part];
@@ -46,11 +73,9 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
   const end: Place = { part: parts.length, offset: 0 };
 
   const slice = (from: Place, until: Place): JsValue => {
-    const first = settle(from);
-    const last = settle(until);
-    if (first.part === last.part && first.offset === last.offset && first.offset !== MIDDLE) {
-      return "";
-    }
+    const first = locate(settle(from));
+    const last = locate(settle(until));
+    if (first.part === last.part && first.offset >= last.offset) return "";
     let text: JsValue = "";
     for (let index = first.part; index <= last.part && index < parts.length; index++) {
       const part = parts[index];
@@ -60,8 +85,9 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
         text = heap.joinTexts(text, kept);
         continue;
       }
-      if (offset !== 0 || (index === last.part && last.offset !== 0)) throw new UnknownMatch();
-      if (index < last.part) text = heap.joinTexts(text, createInteger(part));
+      if (index === last.part && last.offset === 0) continue;
+      const piece = cut(part, offset, index === last.part ? last.offset : undefined);
+      text = heap.joinTexts(text, createInteger(piece));
     }
     return text;
   };
@@ -94,7 +120,9 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
       }
       let digits = 0;
       while (digits < left && hasDigitAfter(part, digits)) digits++;
-      if (digits === left && hasDigitAfter(part, digits)) return { part: index, offset: MIDDLE };
+      if (digits === left && hasDigitAfter(part, digits)) {
+        return { part: index, offset: MIDDLE, after: digits };
+      }
       left -= digits;
     }
     return start;
@@ -129,7 +157,19 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
     const part = parts[place.part];
     if (part === undefined) return "";
     if (typeof part === "string") return part[place.offset];
-    if (part.isDigit) return heap.joinTexts("", createInteger(part));
+    if (part.width === 1) return heap.joinTexts("", createInteger(part));
+    const offset = place.offset;
+    const known = part.digits
+      ? heap.cutDigits({
+          integer: part.digits.integer,
+          from: part.digits.from + offset,
+          to: part.digits.from + offset + 1,
+        })
+      : part.width === undefined
+        ? undefined
+        : heap.cutDigits({ integer: part, from: offset, to: offset + 1 });
+    if (known !== undefined) return heap.joinTexts("", createInteger(known));
+    if (part.width !== undefined) throw new UnknownMatch();
     const digit = getDigit(part, place.offset, heap.getLimits(part));
     const low = place.offset === 0 ? 1n : 0n;
     for (const term of [digit.text, `(${digit.text})`]) {

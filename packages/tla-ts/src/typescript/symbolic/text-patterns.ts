@@ -170,7 +170,7 @@ export const listTextMatches = (
       ? ""
       : typeof part === "string"
         ? part[settled.offset]
-        : settled.offset === 0 && !part.isDigit
+        : settled.offset === 0 && part.width === undefined
           ? DIGITS.slice(1)
           : DIGITS;
   };

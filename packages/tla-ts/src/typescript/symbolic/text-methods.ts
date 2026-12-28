@@ -131,8 +131,10 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
 
   const readIndex = (value: JsValue, missing: number) => {
     if (value === undefined) return missing;
-    if (typeof value !== "number" || Number.isNaN(value)) throw new UnknownMatch();
-    return Math.trunc(value);
+    const index =
+      value instanceof Symbolic && value.value.textLength ? heap.toConcrete(value) : value;
+    if (typeof index !== "number" || Number.isNaN(index)) throw new UnknownMatch();
+    return Math.trunc(index);
   };
 
   const getSlicePlace = (text: TextPlaces, index: number) =>
@@ -273,13 +275,14 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     }
   };
 
-  const readInteger = (parts: readonly TextPart[]) => {
+  const readInteger = (written: readonly TextPart[]) => {
+    const parts = heap.joinLetters(written, 0);
     const first = parts[0];
     const sign = typeof first === "string" ? /^\s*([+-]?)0*$/.exec(first) : ["", ""];
     const integer = parts[sign === null || typeof first !== "string" ? 0 : 1];
     if (sign === null || integer === undefined || typeof integer === "string") return undefined;
-    if (sign[1] === "-" && integer.isDigit) return undefined;
-    const value = createInteger(integer);
+    if (sign[1] === "-" && integer.width !== undefined) return undefined;
+    const value = createInteger({ ...integer, width: integer.width === 1 ? 1 : undefined });
     return {
       value: sign[1] === "-" ? getArithmetic("-", 0, value, heap.node) : value,
       rest: parts.slice(typeof first === "string" ? 2 : 1),
@@ -341,7 +344,7 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
       const json = text.parts
         .map((part, index) => {
           if (typeof part === "string") return part;
-          if (part.isDigit) throw new UnknownMatch();
+          if (part.width !== undefined) throw new UnknownMatch();
           if (/\\u[\da-f]{0,3}$/i.test(letters[index - 1] ?? "")) throw new UnknownMatch();
           const standIn = String(FIRST_STAND_IN + index);
           integers.set(standIn, createInteger(part));
@@ -391,7 +394,7 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     const codes = [left, right].map((value): JsValue => {
       if (typeof value === "string") return value.length === 1 ? value.charCodeAt(0) : undefined;
       const part = value instanceof Symbolic && value.parts?.length === 1 ? value.parts[0] : "";
-      return typeof part === "object" && part.isDigit
+      return typeof part === "object" && part.width === 1
         ? getArithmetic("+", createInteger(part), FIRST_DIGIT, heap.node)
         : undefined;
     });
