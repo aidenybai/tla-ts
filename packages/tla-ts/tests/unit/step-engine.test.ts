@@ -7148,6 +7148,11 @@ export const isRight = () => log.length === 0 || log.join() === ${JSON.stringify
       'void (async () => { await null; note(make("d")); })();',
     ],
     [
+      "after an await of an async function that another waits for",
+      `const load = async () => { await null; note(make("k")); };
+  void (async () => { await load(); })();`,
+    ],
+    [
       "in a reaction whose promise resolves another",
       `void new Promise((resolve) => {
     void Promise.resolve(1).then(() => { note(make("e")); }).then(resolve);
