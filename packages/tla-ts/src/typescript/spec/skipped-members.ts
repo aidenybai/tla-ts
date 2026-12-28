@@ -32,7 +32,8 @@ interface SkippedMembers {
 
 const isInProgram = (node: ts.Node) => !node.getSourceFile().isDeclarationFile;
 
-const hasBody = (node: ts.Node) => ts.isFunctionLike(node) && "body" in node && !!node.body;
+const hasBody = (node: ts.Node) =>
+  ts.isFunctionLike(node) && "body" in node && node.body !== undefined;
 
 const getUnbuiltReason = (node: ts.ClassLikeDeclaration, sourceFile: ts.SourceFile) => {
   if (hasModifier(node, ts.SyntaxKind.AbstractKeyword)) return ": it's abstract";
@@ -179,7 +180,8 @@ export const getSkippedMemberNotes = (
             ...getMembers(type, "static ", classNode),
           ];
     if (members.length === 0) continue;
-    const isBuilt = classNode?.members.some((member) => called.methods.has(member)) === true;
+    const isBuilt =
+      classNode !== undefined && classNode.members.some((member) => called.methods.has(member));
     if (isBuilt || members.some((member) => member.hasCode)) {
       listed.push({
         owner: (isBuilt ? classNode?.name?.text : undefined) ?? value.name,
