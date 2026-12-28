@@ -117,7 +117,8 @@ export const createRuleRunner = (
   onState: (state: Plain[], isUnchanged: boolean) => void = onEmit,
 ): RuleRunner => {
   const hasFrames = program.hasFrames;
-  let code = new Int32Array(program.code);
+  let plainCode = new Int32Array(program.code);
+  let code = program.isFused ? new Int32Array(program.fuse(program.code)) : plainCode;
   let runsUntilFaster = RUNS_UNTIL_FASTER;
   const stack = program.registers.length;
   const registers = new Int32Array(stack + (hasFrames ? STACK_WORDS : 0));
@@ -143,7 +144,11 @@ export const createRuleRunner = (
   const levelRegister = program.levelRegister;
   const run = (): number => {
     if (level !== undefined) registers[levelRegister] = level.value;
-    if (--runsUntilFaster === 0) code = new Int32Array(program.getFasterCode());
+    if (--runsUntilFaster === 0) {
+      const faster = program.getFasterCode();
+      plainCode = new Int32Array(faster);
+      code = new Int32Array(program.fuse(faster));
+    }
     let offset = 0;
     if (hasFrames) {
       registers[stack] = stack + 2;
@@ -161,29 +166,29 @@ export const createRuleRunner = (
         calls,
         offset,
       );
-      const target = code[offset + 1] | 0;
-      const first = code[offset + 2] | 0;
-      const second = code[offset + 3] | 0;
-      switch (code[offset] | 0) {
+      const target = plainCode[offset + 1] | 0;
+      const first = plainCode[offset + 2] | 0;
+      const second = plainCode[offset + 3] | 0;
+      switch (plainCode[offset] | 0) {
         case 19 satisfies typeof Operation.JumpMixedLess:
           if (Number(references[target]) < Number(references[first])) {
-            offset = code[offset + 5] | 0;
+            offset = plainCode[offset + 5] | 0;
             continue;
           }
           break;
         case 20 satisfies typeof Operation.JumpMixedAtLeast:
           if (Number(references[target]) >= Number(references[first])) {
-            offset = code[offset + 5] | 0;
+            offset = plainCode[offset + 5] | 0;
             continue;
           }
           break;
         case 37 satisfies typeof Operation.LoadOrCall: {
           const value = tables[first][registers[second]] | 0;
-          registers[target] = value === 0 ? toWord(Number(calls[code[offset + 4]]())) : value;
+          registers[target] = value === 0 ? toWord(Number(calls[plainCode[offset + 4]]())) : value;
           break;
         }
         case 44 satisfies typeof Operation.HashRecords: {
-          const records = registers[code[offset + 4]] | 0;
+          const records = registers[plainCode[offset + 4]] | 0;
           recordHashes[second](registers, target, first, records, countBits(records));
           break;
         }
@@ -193,11 +198,11 @@ export const createRuleRunner = (
           break;
         case 97 satisfies typeof Operation.HasItem:
         case 98 satisfies typeof Operation.HasItems:
-          registers[target] = toWord(Number(calls[code[offset + 5]]()));
+          registers[target] = toWord(Number(calls[plainCode[offset + 5]]()));
           break;
         case 99 satisfies typeof Operation.WithoutItem:
         case 100 satisfies typeof Operation.WithItem:
-          references[target] = toPlain(calls[code[offset + 5]]());
+          references[target] = toPlain(calls[plainCode[offset + 5]]());
           break;
         case 59 satisfies typeof Operation.Emit:
           for (let word = 0; word < width; word++)
@@ -220,9 +225,9 @@ export const createRuleRunner = (
           registers[target] = toWord(Number(references[first]) - Number(references[second]));
           break;
         case 95 satisfies typeof Operation.PackSet: {
-          const layout = code[offset + 5] | 0;
+          const layout = plainCode[offset + 5] | 0;
           const bits = layout >>> 8;
-          const value = registers[code[offset + 4]];
+          const value = registers[plainCode[offset + 4]];
           registers[target] = HELPERS.packSet(
             registers[first],
             registers[second],

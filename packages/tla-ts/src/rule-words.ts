@@ -10,6 +10,7 @@ import {
 import { ItemKind, type Operation, OP_STRIDE } from "./rule-operations";
 import { countBits, DEOPT, isSame, MASK_BITS, type Plain } from "./typed-tier-runtime";
 
+const STORE_ITEM = 52 satisfies typeof Operation.StoreItem;
 const MAXIMUM_SHORT_SET = 8;
 const MAXIMUM_SCANNED_SET = 16;
 
@@ -684,14 +685,82 @@ export const runWords = (
       case 52 satisfies typeof Operation.StoreItem: {
         const items = references[target];
         if (!Array.isArray(items)) return offset;
-        const kind = code[offset + 4] | 0;
-        items[registers[first]] =
-          kind === ItemKind.Array
-            ? references[second]
-            : kind === ItemKind.Boolean
-              ? registers[second] !== 0
-              : registers[second];
-        break;
+        let store = offset;
+        do {
+          const kind = code[store + 4] | 0;
+          const source = code[store + 3] | 0;
+          items[registers[code[store + 2]]] =
+            kind === ItemKind.Array
+              ? references[source]
+              : kind === ItemKind.Boolean
+                ? registers[source] !== 0
+                : registers[source];
+          store = (store + OP_STRIDE) | 0;
+        } while (code[store] === STORE_ITEM && code[store + 1] === target);
+        offset = store;
+        continue;
+      }
+      case 119 satisfies typeof Operation.LoadNestedArray: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const inner = items[registers[second]];
+        if (!Array.isArray(inner)) return offset;
+        const item = inner[registers[code[offset + 4]]];
+        if (!Array.isArray(item)) return offset;
+        references[target] = item;
+        offset = (offset + 2 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 120 satisfies typeof Operation.LoadNestedItem: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const inner = items[registers[second]];
+        if (!Array.isArray(inner)) return offset;
+        const item = inner[registers[code[offset + 4]]];
+        if (typeof item !== "number" || item !== (item | 0)) return offset;
+        registers[target] = item;
+        offset = (offset + 2 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 121 satisfies typeof Operation.LoadDeepItem: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const outer = items[registers[second]];
+        if (!Array.isArray(outer)) return offset;
+        const inner = outer[registers[code[offset + 4]]];
+        if (!Array.isArray(inner)) return offset;
+        const item = inner[registers[code[offset + 5]]];
+        if (typeof item !== "number" || item !== (item | 0)) return offset;
+        registers[target] = item;
+        offset = (offset + 3 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 122 satisfies typeof Operation.JumpMixedLessWord: {
+        const left = references[target];
+        if (typeof left !== "number") return offset;
+        const isLess = left < registers[first];
+        offset = (isLess ? code[offset + 5] : offset + 2 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 123 satisfies typeof Operation.JumpMixedAtLeastWord: {
+        const left = references[target];
+        if (typeof left !== "number") return offset;
+        const isAtLeast = left >= registers[first];
+        offset = (isAtLeast ? code[offset + 5] : offset + 2 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 124 satisfies typeof Operation.MoveAndJump:
+        registers[target] = registers[first] | 0;
+        offset = code[offset + 5] | 0;
+        continue;
+      case 125 satisfies typeof Operation.UnboxAndStore: {
+        const item = references[first];
+        const items = references[code[offset + 7] | 0];
+        if (typeof item !== "number" || item !== (item | 0) || !Array.isArray(items)) return offset;
+        registers[target] = item;
+        items[registers[code[offset + 8]]] = item;
+        offset = (offset + 2 * OP_STRIDE) | 0;
+        continue;
       }
       case 50 satisfies typeof Operation.CopyArray: {
         const items = references[first];

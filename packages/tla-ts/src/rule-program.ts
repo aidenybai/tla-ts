@@ -31,6 +31,7 @@ import {
 } from "./rule-constants";
 import { getEffects, Liveness } from "./rule-liveness";
 import { mergeCopies } from "./rule-copies";
+import { fuseOperations } from "./rule-fusion";
 import { reuseLoads } from "./rule-loads";
 import { specializePaths } from "./rule-paths";
 import {
@@ -76,6 +77,9 @@ export interface RuleProgram {
   size: number;
   /** Compiles the rule again, for a rule that runs often. */
   getFasterCode: () => number[];
+  /** Lets some operations of the faster code do the work of others. */
+  fuse: (operations: number[]) => number[];
+  isFused: boolean;
   registers: number[];
   references: (Plain | undefined)[];
   tables: (Int32Array | Uint8Array)[];
@@ -974,12 +978,15 @@ class RuleCompiler {
         const code = testLoopsLast(fused.slice());
         const getFasterCode = () => {
           const paths = specializePaths(fused, this.constants, registers, inputs);
-          return this.saveFrames(mergeCopies(testLoopsLast(paths), registers), registers);
+          const copied = mergeCopies(testLoopsLast(paths), registers);
+          return this.saveFrames(copied, registers);
         };
         return {
           code: this.saveFrames(code, registers),
           size: code.length / OP_STRIDE,
           getFasterCode,
+          fuse: (operations) => fuseOperations(operations, registers),
+          isFused: false,
           registers: this.registers,
           references: this.references,
           tables: this.tables,
