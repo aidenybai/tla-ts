@@ -1571,6 +1571,41 @@ export const isNumber = () => Number(\`\${count}\`) - 0 === count && ("7" + coun
     expect(result.distinctStates).toBe(4);
   });
 
+  it("knows that the state is no object which it never holds", () => {
+    const source = compileProgram(`const unused = { count: 0 };
+const table = new Map([[unused, 1]]);
+let state = { count: 0 };
+export const add = (size: number) => {
+  if (size > 0) state = { count: state.count + size };
+};
+export const isApart = () =>
+  state !== unused && !table.has(state) && !Object.is(state, Object.prototype) && state.count >= 0;
+`);
+    expect(source).toContain("TypeOK == state \\in [count: Int]\n");
+    expect(source).toContain("isApart ==\n  state.count >= 0\n");
+  });
+
+  it("refuses a comparison with an object that another part of the state brings in", () => {
+    const source = `const first = { count: 0 };
+let state = { count: 1 };
+let other = { count: 2 };
+export const add = () => {
+  state = { count: state.count + 1 };
+};
+export const reset = () => {
+  other = first;
+};
+export const move = () => {
+  state = other;
+  other = { count: 3 };
+};
+export const isApart = () => state !== first;
+`;
+    expect(() => compileProgram(source)).toThrow(
+      "tla-ts can't prove a place of the state that takes more than 200 values",
+    );
+  });
+
   it("keeps two objects that a step swaps", async () => {
     const result = await checkModule(
       compileProgram(`let left = { value: 0 };

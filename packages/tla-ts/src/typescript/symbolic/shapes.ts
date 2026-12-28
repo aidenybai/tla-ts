@@ -167,8 +167,6 @@ export const createShapes = (
   snapshots: ReturnType<typeof createSnapshots>,
   listing: Listing,
 ) => {
-  const copied = new Set<JsObject>();
-
   const isPlain = (value: JsObject) =>
     value.className === "Object" && value.prototype === heap.getPrototype("Object");
 
@@ -185,7 +183,7 @@ export const createShapes = (
 
   const getRecord = (object: JsObject, origin: Origin): RecordShape => {
     if (!isRecord(object)) return listing.list(origin);
-    if (heap.isOld(object)) copied.add(object);
+    if (heap.isOld(object)) heap.copied.add(object);
     return {
       kind: "record",
       isFrozen: heap.isLocked(object),
@@ -488,7 +486,6 @@ export const createShapes = (
 
   return {
     listHeld,
-    copied,
     createKnownChoice,
     settle,
     getShape,

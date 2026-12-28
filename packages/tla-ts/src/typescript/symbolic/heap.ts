@@ -343,6 +343,7 @@ export const createHeap = (
   };
 
   const written = new Set<JsObject>();
+  const copied = new Set<JsObject>();
   const carried: string[] = [];
 
   let depth = 0;
@@ -1167,6 +1168,8 @@ export const createHeap = (
       ? decide(getUnknown(`${value.value.text} is -0`, "isNegativeZero"))
       : Object.is(value, -0);
 
+  const canBeState = (object: JsObject) => object.term !== undefined || copied.has(object);
+
   const areOpenedFunctions = (left: JsValue, right: JsValue) =>
     left instanceof JsObject &&
     right instanceof JsObject &&
@@ -1206,8 +1209,8 @@ export const createHeap = (
       left !== right &&
       left instanceof JsObject &&
       right instanceof JsObject &&
-      ((left.term !== undefined && isSharable(right)) ||
-        (right.term !== undefined && isSharable(left)))
+      ((left.term !== undefined && canBeState(right)) ||
+        (right.term !== undefined && canBeState(left)))
     ) {
       for (const object of [left, right]) if (object.term !== undefined) listRecord(object.term);
       throw refuse("a comparison by identity of an object that the state holds");
@@ -1407,6 +1410,7 @@ export const createHeap = (
     remove,
     frozen,
     written,
+    copied,
     carried,
     isLocked,
     isFrozen,
