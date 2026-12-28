@@ -1543,6 +1543,14 @@ const getKnownSize = (set: Value): number | undefined => {
   if ("isCached" in set && set.isCached && set.enumerated !== undefined) {
     return set.enumerated.elements.length;
   }
+  if (
+    shouldCheckProductEmptiness() &&
+    isCartesianProduct(set) &&
+    hasKnownSize(set) &&
+    isEmptySet(set)
+  ) {
+    return 0;
+  }
   switch (set.kind) {
     case "Set":
     case "MixedSet":
