@@ -2,4 +2,4 @@
 "tla": patch
 ---
 
-`tla tlapm` reads the limits of a number from a test of its `Math.abs`, so a proof about negative numbers of any size needs fewer paths.
+`tla tlapm` proves sums, products, divisions and remainders of numbers of either sign, such as `Math.trunc(count / 7) === -Math.floor(-count / 7)` for `count <= 0`.
