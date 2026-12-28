@@ -1,5 +1,6 @@
 import { chapters } from "virtual:docs";
 import NotFound from "@/app/404/page";
+import { Benchmarks } from "@/components/benchmarks";
 import { Docs } from "@/components/docs";
 import { Content, ContentBlocks } from "@/components/content";
 import { Footer } from "@/components/footer";
@@ -25,7 +26,11 @@ const Page = (props: PageProps) => {
         </Docs.Summary>
         <Docs.Body>
           <ContentBlocks blocks={chapter.blocks} />
-          <Content sections={chapter.sections} />
+          {slug === "benchmarks" ? (
+            <Benchmarks sections={chapter.sections} />
+          ) : (
+            <Content sections={chapter.sections} />
+          )}
         </Docs.Body>
         <Docs.Turn slug={slug} titles={TITLES} />
       </div>
