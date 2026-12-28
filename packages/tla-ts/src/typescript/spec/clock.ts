@@ -670,7 +670,7 @@ export const CLOCK_LOADS = String.raw`LoadEnter(load, m) ==
   IN [s |-> s, frames |-> <<frame>> \o load.frames, stack |-> Append(load.stack, m), index |-> load.index + 1]
 LoadEnd(load, r) ==
   IF IsExiting(r.s) THEN ProgramEnd(r) ELSE
-  LET s == IF IsAbrupt(r) THEN SetStatuses(r.s, "evaluating", [status |-> "evaluated", error |-> r.c.value]) ELSE r.s
+  LET s == IF IsAbrupt(r) THEN SetStatuses(r.s, "evaluating", {}, [status |-> "evaluated", error |-> r.c.value]) ELSE r.s
   IN ProgramEnd(ProgramFinish(ModuleEvaluate(s, load.frames[Len(load.frames)].m)))
 LoadStep(load) ==
   LET frame == Head(load.frames) IN

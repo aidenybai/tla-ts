@@ -103,6 +103,21 @@ export const holds = () => order !== "apart";
     expect(getClockCrossings(native)).toContain("RelationalRightThen@ESRuntime");
   });
 
+  it.each(["<", ">", "<=", ">="])(
+    "leaves performance.now() %s a time between two nanoseconds to JS.tla",
+    async (operator) => {
+      const native = await checkBothEngines(`let order = "";
+export const run = () => {
+  const now = performance.now();
+  if (now ${operator} 5.001953125) order = now === 5.001953125 ? "equal" : "apart";
+};
+export const holds = () => order !== "equal";
+`);
+      expect(native.status).toBe("success");
+      expect(getClockCrossings(native)).toContain("RelationalRightThen@ESRuntime");
+    },
+  );
+
   it("stops where JS.tla stops after the sixteenth fork", async () => {
     const native = await checkModel(
       `let below = 0;
