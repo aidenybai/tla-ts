@@ -198,6 +198,30 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it.each([
+    ["", "none"],
+    ['<button type="button">Clear</button><button>Send</button>', "Send"],
+  ])(
+    "submits a form that holds %j with the submitter %s, as the Enter key does",
+    (buttons, name) => {
+      const outcome = checkComponents("search.tsx", SEARCH, [
+        [
+          "sent = query;",
+          `const { submitter } = event.nativeEvent as SubmitEvent;
+        if ((submitter?.textContent ?? "none") !== "${name}") throw new Error("another submitter");`,
+        ],
+        ["<p>{query}</p>", `<p>{query}</p>${buttons}`],
+      ]);
+      expect(outcome.node).toEqual([
+        'change input 2 "b": neverSendsB is true',
+        "submit form 1: neverSendsB is true",
+      ]);
+      expect(outcome.stop).toBeUndefined();
+      expect(outcome.thrown).toEqual([]);
+      expect(outcome.verdict).toBe(PASSING);
+    },
+  );
+
   // React calls no onChange for a hidden or an image input: https://github.com/facebook/react/blob/v19.3.1/packages/react-dom-bindings/src/events/isTextInputElement.js
   const ON_INPUT: [string, string] = [
     "onChange={(event) => setQuery(event.target.value)}",
