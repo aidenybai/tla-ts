@@ -21,19 +21,24 @@ interface Scrub {
 const getStartLine = (code: string, name: string) =>
   code.split("\n").findIndex((line) => line.startsWith(`let ${name} = `));
 
+export const placeStartCode = (code: string, start: Square) =>
+  START_NAMES.reduce(
+    (placed, name) =>
+      placed.replace(new RegExp(`^let ${name} = .*$`, "m"), `let ${name} = ${start[name]};`),
+    code,
+  );
+
 export const placeStart = (source: Source, start: Square): Source => {
-  const texts = source.code.split("\n");
   const lines = [...source.lines];
   for (const name of START_NAMES) {
     const index = getStartLine(source.code, name);
     if (index === -1) continue;
-    texts[index] = `let ${name} = ${start[name]};`;
     lines[index] = lines[index].map((token) => ({
       ...token,
       content: token.content.replace(/\d+/, String(start[name])),
     }));
   }
-  return { code: texts.join("\n"), lines };
+  return { code: placeStartCode(source.code, start), lines };
 };
 
 export const useStartScrub = (

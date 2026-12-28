@@ -14,6 +14,7 @@ import {
   type ResultOrigin,
 } from "../../../website/src/lib/js-tla-worker";
 import type { Checker, RunRequest, RunResult } from "../../../website/src/lib/run-check";
+import { getErrorResult, UNFINISHED_TITLE } from "../../../website/src/lib/run-error";
 import { compileJsTla } from "../../src/typescript/spec/api";
 import { getExportLines } from "../../src/typescript/spec/frame";
 import { createLibrary, readJsTlaFiles } from "../../src/typescript/spec/library";
@@ -196,6 +197,16 @@ describe("run a built-in playground example", () => {
     send({ unloaded: "The checker didn’t load" });
     await settle();
     expect(started.shown).toEqual([[RECORDED, "recorded"]]);
+  });
+
+  it("keeps the recorded result where the browser's check can't finish", async () => {
+    const started = run(() => Promise.resolve(RECORDED));
+    await settle();
+    send({ isLoaded: true });
+    await settle();
+    send(getErrorResult(UNFINISHED_TITLE, "Out of memory"));
+    expect(started.shown).toEqual([[RECORDED, "recorded"]]);
+    expect(started.worker.isChecking()).toBe(false);
   });
 
   it("keeps a worker that is still loading when an edit stops the run", async () => {

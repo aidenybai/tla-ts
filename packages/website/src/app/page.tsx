@@ -6,6 +6,7 @@ import { Install } from "@/components/install";
 import { ScrollFade } from "@/components/scroll-fade";
 import { Section } from "@/components/section";
 import {
+  BenchmarksLink,
   BlogLink,
   BugsButton,
   DocsLink,
@@ -66,7 +67,9 @@ const Page = () => (
             <li>TLA-ts converts it into TLA+ and formally checks every state</li>
             <li>Get any violations, with the steps that caused them</li>
           </ol>
-          <p className="text-pretty">Here&rsquo;s a TypeScript maze game example:</p>
+          <p className="w-max max-w-[calc(100%+0.75rem)] text-pretty">
+            Here&rsquo;s a TypeScript maze game example:
+          </p>
           <Example.Root>
             <Example.Source>
               <Example.Preview />
@@ -101,6 +104,7 @@ const Page = () => (
             <Link href="https://proofs.tlapl.us">TLAPM</Link> in TypeScript that runs 2× faster.
           </p>
           <BenchmarkChart />
+          <BenchmarksLink />
           <p className="text-pretty">
             TLA-ts currently maintains {getTest262Percent(TEST262_RUNS[TEST262_RUNS.length - 1])}{" "}
             conformance with <Link href="https://github.com/tc39/test262">test262</Link>.
