@@ -8,7 +8,7 @@ export const defineViewValue = (define: Define, isSymmetric: boolean) => {
   const realm = define(
     "ViewRealm",
     (name) =>
-      `${name} == [objects |-> InitialState.objs.size, environments |-> InitialState.envs.size, clocks |-> FALSE]`,
+      `${name} == [objects |-> InitialState.objs.size, environments |-> InitialState.envs.size, tag |-> ""]`,
   );
   const shows = define(
     "ViewShows",
@@ -132,7 +132,7 @@ export const defineViewValue = (define: Define, isSymmetric: boolean) => {
        [] o.class = "cell" /\ "value" \in DOMAIN o.slots -> ${shows}(o.slots.value)
        [] o.class = "builtin" /\ o.slots.data = Empty -> TRUE
        [] OTHER ->
-            /\ ObjectRefs(o, ClockRealm(s)) = <<>> \/ ClockStop
+            /\ ObjectRefs(o, TagRealm(s, "clock")) = <<>> \/ ClockStop
             /\ \/ "randoms" \notin DOMAIN O(s, Intrinsic(s, "Math")).slots
                \/ Assert(FALSE, "tla-ts can't show a suspended function in a TLA.view of a model that calls Math.random")`,
   );
