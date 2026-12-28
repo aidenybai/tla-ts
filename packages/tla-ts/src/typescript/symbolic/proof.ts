@@ -329,7 +329,8 @@ type SkipReason = "temporal" | "class" | "unread" | "unsupported";
 
 const SEARCHED_TAGS = [...TEMPORAL_TAGS.keys(), "always", "leadsTo", "refines"];
 
-const isClassSymbol = (symbol: ts.Symbol) => (symbol.flags & ts.SymbolFlags.Class) !== 0;
+const isClassSymbol = (checker: ts.TypeChecker, symbol: ts.Symbol) =>
+  ((getValueSymbol(checker, symbol)?.flags ?? 0) & ts.SymbolFlags.Class) !== 0;
 
 const listTypeValues = (checker: ts.TypeChecker, type: ts.Type): JsValue[] | undefined => {
   if (type.isUnion()) {
@@ -412,7 +413,8 @@ const readFunctions = (
   const hasFree = [...kinds.values()].some((tags) => FREE_KINDS.some((kind) => tags.has(kind)));
   const isInvariantSymbol = (symbol: ts.Symbol) =>
     getPresent(kinds.get(symbol)).has("invariant") ||
-    (!FREE_KINDS.some((kind) => getPresent(kinds.get(symbol)).has(kind)) &&
+    (!getPresent(kinds.get(symbol)).has("action") &&
+      !FREE_KINDS.some((kind) => getPresent(kinds.get(symbol)).has(kind)) &&
       checker
         .getTypeOfSymbolAtLocation(symbol, entry)
         .getCallSignatures()
@@ -432,7 +434,12 @@ const readFunctions = (
       return [];
     }
     if (hasFree && !(value instanceof JsObject)) return [];
-    if (hasFree && value instanceof JsObject && value.isConstructor && isClassSymbol(symbol)) {
+    if (
+      hasFree &&
+      value instanceof JsObject &&
+      value.isConstructor &&
+      isClassSymbol(checker, symbol)
+    ) {
       skip(held.path, "class");
       return [];
     }
@@ -485,9 +492,10 @@ const readFunctions = (
     });
     const returnType = signatures[0].getReturnType();
     const isInvariant = tags.has("invariant");
+    const isBoolean = isInvariant || (!tags.has("action") && isBooleanType(returnType));
     return [
       {
-        kind: isInvariant || isBooleanType(returnType) ? "invariant" : "action",
+        kind: isBoolean ? "invariant" : "action",
         text: "",
         exportedName: held.path,
         opened: [],
@@ -495,9 +503,10 @@ const readFunctions = (
         node,
         value,
         parameters,
-        isBoolean: isInvariant || isBooleanType(returnType),
+        isBoolean,
         isDropping: isInvariant,
-        isMaybeBoolean: parameters.length === 0 && isMaybeBooleanType(returnType),
+        isMaybeBoolean:
+          !tags.has("action") && parameters.length === 0 && isMaybeBooleanType(returnType),
       },
     ];
   };
