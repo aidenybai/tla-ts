@@ -493,6 +493,21 @@ TLA.contract(count, ({ args, exit }) => {
     },
   );
 
+  it.each([
+    ["the end of a comment", "/^a*/.test(mail)"],
+    ["the start of a JSDoc tag", 'mail !== "a @b"'],
+  ])("reads an assumption that contains %s", async (_title, fact) => {
+    const results = await runBoth({
+      "main.ts": `const mail = "a";
+TLA.assume(() => ${fact});
+TLA.forall((value: 0 | 1) => value < 2);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.output).toContain(`assumed: ${fact}, as the program loads\n`);
+    expect(results.proved.status).toBe(0);
+  });
+
   it("doesn't prove a contract by a loop invariant that is false as the loop starts", async () => {
     const folder = writeFiles({
       "main.ts": `export const count = (limit: number, low: number) => {
