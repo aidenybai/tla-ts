@@ -18,6 +18,7 @@ export const FRAME_ARG_KINDS = [
   "index",
   "list",
   "callee",
+  "opaque",
 ] as const;
 
 export type FrameArg = (typeof FRAME_ARG_KINDS)[number];

@@ -11,6 +11,7 @@ import {
 } from "../values";
 import { registers } from "./engine";
 import { FIELDS, getField, getFieldOf, getList, getNumber } from "./heap";
+import { joinLimbs, MOST_NATIVE_LIMBS, splitLimbs } from "./limbs";
 
 export const EMPTY: unique symbol = Symbol("Empty");
 export const ABSENT: unique symbol = Symbol("Absent");
@@ -427,6 +428,23 @@ export const toTla = (value: NativeValue): Value => {
   }
   if (Array.isArray(value)) return createTuple(value.map(toTla));
   return value;
+};
+
+export const rawBigIntFromTla = (bigint: Value): bigint => {
+  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
+  if (limbs.length > MOST_NATIVE_LIMBS) {
+    throw new TlaStepEngineFallback("a BigInt close to V8's size limit");
+  }
+  const magnitude = joinLimbs(limbs);
+  return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
+};
+
+export const rawBigIntToTla = (value: bigint): Value => {
+  const isNegative = value < 0n;
+  return registers.constants.makeBigInt([
+    isNegative,
+    createTuple(splitLimbs(isNegative ? -value : value)),
+  ]);
 };
 
 export const isEmptyModel = (value: Value) =>

@@ -223,6 +223,8 @@ export interface CliSettings {
   exportChecks?: ExportChecks;
   /** Receives each call that leaves a task, such as a timer, which the step then runs to its end. */
   onTaskLeft?: TaskListener;
+  /** Receives each law and contract whose assumptions a call met, once. */
+  onLawMet?: (name: string) => void;
   literalCalls?: LiteralCalls;
 }
 
@@ -602,7 +604,8 @@ export const reportStartup = (
     environment.runtime.registers.size === 0 &&
     environment.runtime.namedRegisters.size === 0 &&
     environment.runtime.properties.size === 0 &&
-    environment.runtime.possibleCounts.size === 0;
+    environment.runtime.possibleCounts.size === 0 &&
+    environment.runtime.metLaws.size === 0;
 
   let saved = false;
   const saveSnapshot = (initialStates?: readonly Value[][]) => {
@@ -1516,6 +1519,7 @@ export const createCheckEnvironment = (
     printPrompt: options.printPrompt,
     exportChecks: options.exportChecks,
     onTaskLeft: options.onTaskLeft,
+    onLawMet: options.onLawMet,
     literalCalls: options.literalCalls,
     maxHeapObjects: options.maxHeapObjects,
     shouldLearnStop: options.shouldLearnStop,

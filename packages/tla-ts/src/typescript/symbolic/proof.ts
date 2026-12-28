@@ -3,7 +3,7 @@ import type { CompileOptions } from "../../compile";
 import { TlaTypeScriptError, TlaUnsettledCheckError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { createNames } from "../names";
-import { getModuleName, type ProofSpec } from "../proof";
+import { getModuleName, getUnmetMessage, type AssumingLaw, type ProofSpec } from "../proof";
 import {
   getDomain,
   isBooleanType,
@@ -14,6 +14,8 @@ import {
 import { mentions } from "../proof-loops";
 import {
   formatCall,
+  formatExampleModule,
+  formatLawModule,
   formatProofModule,
   PROOF_NAMES,
   type Action,
@@ -147,8 +149,11 @@ interface Change {
 }
 
 interface Returned {
-  /** Whether a contract assumes the path's inputs away. */
+  /** Whether the contract says nothing about the path. */
   isVacuous?: boolean;
+  isAssumedAway?: boolean;
+  /** Whether the path ends in a loop after something that the contract needs didn't hold. */
+  isBroken?: boolean;
   result: JsValue;
   changes: readonly Change[];
 }
@@ -1050,7 +1055,16 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
               : undefined;
           }
           if (error instanceof Refuted) return { result: false, changes: [] };
-          if (error instanceof Vacuous) return { result: true, changes: [], isVacuous: true };
+          if (error instanceof Vacuous) {
+            const isBroken = !error.isAssumedAway && contracts.didBreak();
+            return {
+              result: true,
+              changes: [],
+              isVacuous: !isBroken,
+              isAssumedAway: error.isAssumedAway,
+              isBroken,
+            };
+          }
           throw error;
         } finally {
           heap.restore();
@@ -1252,10 +1266,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   if (variables.length === 0 && places.length > 0) {
     throw heap.refuse("a state that holds only times and random values, which the host picks");
   }
-  const theoremFunctions = [...proof.runs.keys()].filter((programFunction) =>
-    isFree(programFunction.kind),
+  const hasClaim = [...proof.runs.keys()].some(
+    (programFunction) =>
+      isFree(programFunction.kind) || (isLanguageFile && programFunction.isBoolean),
   );
-  if (variables.length === 0 && theoremFunctions.length === 0) {
+  if (variables.length === 0 && !hasClaim) {
     throw new TlaTypeScriptError(
       "tla-ts finds no state to prove: no exported function changes any",
       entry,
@@ -1289,6 +1304,39 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     checks.push(
       `${name} holds at the end of each of its ${count} paths, which leaves the prover nothing to show`,
     );
+  const assuming: AssumingLaw[] = [];
+  const addAssuming = (programFunction: ProgramFunction, paths: readonly Path[]) => {
+    const body = formatValue(
+      joinPaths(paths, (outcome) => (outcome?.isVacuous === true ? TRUE : FALSE)),
+      2,
+    );
+    if (body === TRUE.text) {
+      throw new TlaTypeScriptError(getUnmetMessage(programFunction.name), programFunction.node);
+    }
+    if (!paths.some((path) => path.outcome?.isAssumedAway === true)) return;
+    const operator = createOperator(programFunction, body);
+    const claim = {
+      name: operator.name,
+      parameters: [
+        ...variables
+          .filter((place) => mentions(body, place.name))
+          .map((place) => ({ name: place.name, domain: shapes.getDomain(place.shape) })),
+        ...operator.parameters,
+      ],
+    };
+    const theorem: Theorem = {
+      ...claim,
+      text: `${formatCall(claim)} ==\n  ${body}`,
+      scope: "constant",
+      method: 'SMTT("r1")',
+    };
+    assuming.push({
+      name: programFunction.name,
+      node: programFunction.node,
+      source: formatLawModule("Unmet", [theorem]),
+      example: formatExampleModule(theorem),
+    });
+  };
   const unproved: string[] = [];
   for (const [programFunction, paths] of proof.runs) {
     const isWriting = paths.some((path) =>
@@ -1297,6 +1345,15 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       ),
     );
     const isThrowing = paths.some((path) => path.outcome === undefined);
+    if (
+      !isFree(programFunction.kind) &&
+      paths.some((path) => path.outcome?.isAssumedAway === true)
+    ) {
+      throw new TlaTypeScriptError(
+        `${programFunction.name} can't assume anything: put TLA.assume in a contract, in TLA.forall or in TLA.exists`,
+        programFunction.node,
+      );
+    }
     if (programFunction.isBoolean) {
       if (isWriting && !isFree(programFunction.kind)) {
         throw new TlaTypeScriptError(
@@ -1304,41 +1361,56 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           programFunction.node,
         );
       }
-      const body = getInvariantText(paths);
-      const invariant = createOperator(programFunction, body);
-      const isStateful = variables.some((place) => mentions(body, place.name));
-      if (isFree(programFunction.kind) && !(programFunction.kind === "law" && isStateful)) {
-        const count = paths.filter((path) => path.outcome?.isVacuous !== true).length;
-        if (count === 0) {
-          throw new TlaTypeScriptError(
-            `No input meets what ${programFunction.name} assumes, so a proof of it would say nothing`,
-            programFunction.node,
-          );
-        }
-        if (programFunction.kind === "assume") {
-          if (body !== TRUE.text) {
-            throw new TlaTypeScriptError(
-              `TLA.assume says what isn't so as the program loads: ${programFunction.text}`,
-              programFunction.node,
-            );
+      if (isFree(programFunction.kind)) addAssuming(programFunction, paths);
+      const count = paths.filter((path) => path.outcome?.isVacuous !== true).length;
+      const isBroken = paths.some((path) => path.outcome?.isBroken === true);
+      const claims = [{ name: programFunction.name, body: getInvariantText(paths) }];
+      if (isBroken) {
+        claims.push({
+          name: names.getFresh(`${programFunction.name}_loops`),
+          body: formatValue(
+            joinPaths(paths, (outcome) => (outcome?.isBroken === true ? FALSE : TRUE)),
+            2,
+          ),
+        });
+      }
+      for (const claim of claims) {
+        const invariant = { ...createOperator(programFunction, claim.body), name: claim.name };
+        const text = `${formatCall(invariant)} ==\n  ${claim.body}`;
+        const isStateful = variables.some((place) => mentions(claim.body, place.name));
+        if (
+          variables.length === 0 ||
+          (isFree(programFunction.kind) && !(programFunction.kind === "law" && isStateful))
+        ) {
+          if (programFunction.kind === "assume" && !isStateful) {
+            if (claim.body !== TRUE.text) {
+              throw new TlaTypeScriptError(
+                `TLA.assume says what isn't so as the program loads: ${programFunction.text}`,
+                programFunction.node,
+              );
+            }
+            assumptions.add(`${programFunction.text}, as the program loads`);
+            continue;
           }
-          assumptions.add(`${programFunction.text}, as the program loads`);
+          if (claim.body === TRUE.text && !isBroken) addCheck(programFunction.name, count);
+          theorems.push({
+            ...invariant,
+            text,
+            scope:
+              programFunction.kind === "init" || programFunction.kind === "assume"
+                ? "initial"
+                : isStateful
+                  ? "typed"
+                  : "constant",
+          });
           continue;
         }
-        if (body === TRUE.text) addCheck(programFunction.name, count);
-        theorems.push({
-          ...invariant,
-          text: `${formatCall(invariant)} ==\n  ${body}`,
-          scope: programFunction.kind === "init" ? "initial" : isStateful ? "typed" : "constant",
-        });
-        continue;
+        if (isLanguageFile && claim.body === TRUE.text && !isBroken) {
+          addCheck(programFunction.name, paths.length);
+        }
+        invariants.push(invariant);
+        invariantDefinitions.push({ name: invariant.name, text });
       }
-      if (isLanguageFile && body === TRUE.text) addCheck(programFunction.name, paths.length);
-      invariants.push(invariant);
-      invariantDefinitions.push({
-        name: invariant.name,
-        text: `${formatCall(invariant)} ==\n  ${body}`,
-      });
       continue;
     }
     if (!isWriting && programFunction.isMaybeBoolean) {
@@ -1380,6 +1452,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     checks,
     undescribed: [...undescribed],
     unproved,
+    assuming,
     source: formatProofModule({
       name: getModuleName(fileName),
       variables: variables.map((place) => ({
