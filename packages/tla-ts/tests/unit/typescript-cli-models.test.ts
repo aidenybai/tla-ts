@@ -2839,6 +2839,50 @@ export const measure = (box: Box) => {
       );
     });
 
+    const CONDITION = '"the program makes this call only behind a condition: test/shout.js:3"\n';
+
+    it.each([
+      "if (isReady) shout(5);",
+      "isReady ? shout(5) : undefined;",
+      "isReady && shout(5);",
+      "while (isReady) shout(5);",
+      "for (const _entry of []) shout(5);",
+      "switch (isReady) { case true: shout(5); }",
+      "try { run(); } catch { shout(5); }",
+      "if (!isReady) return; shout(5);",
+    ])("says that the program makes a call only behind a condition, in %s", (statement) => {
+      const directory = writePackage({
+        "test/shout.js": `import { shout } from "../lib.js";\nexport const run = (isReady) => {\n  ${statement}\n};\n`,
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`at |-> "lib.js:1"]\n${CONDITION}`);
+    });
+
+    it.each([
+      "shout(5);",
+      "if (shout(5)) run();",
+      "[1].map(() => shout(5));",
+      "const read = () => { return 1; }; shout(5);",
+    ])("doesn't say so for the call in %s", (statement) => {
+      const directory = writePackage({
+        "test/shout.js": `import { shout } from "../lib.js";\nexport const run = () => {\n  ${statement}\n};\n`,
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).not.toContain("behind a condition");
+    });
+
+    it("says so only for the call that it names", () => {
+      const directory = writePackage({
+        "test/shout.js":
+          'import { shout } from "../lib.js";\nif (process.argv.length > 9) {\n  shout("a", 1);\n}\nshout(5);\n',
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).not.toContain("behind a condition");
+    });
+
     it("resolves a call through the declaration file beside the export", () => {
       const directory = writePackage({
         "lib.d.ts": "export declare function shout(text: string, times: number): string;\n",
