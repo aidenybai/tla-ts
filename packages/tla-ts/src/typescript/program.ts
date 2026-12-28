@@ -1,7 +1,13 @@
 import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../compile";
 import { TlaTypeScriptError } from "../errors";
-import { createJavaScriptFile, getDeclaredFormat, resolveModule } from "./common-js";
+import {
+  createJavaScriptFile,
+  getDeclaredFormat,
+  resolveImport,
+  resolveModule,
+  resolveRequire,
+} from "./common-js";
 import { isJavaScriptFile } from "./context";
 import { CORE_PRELUDE, OMITTED_MEMBERS } from "./core-prelude";
 import { hasNonErasableSyntax } from "./spec/strip-types";
@@ -2064,7 +2070,7 @@ const getProgramOptions = (project: ts.ParsedCommandLine | undefined): ts.Compil
   jsxImportSource: undefined,
 });
 
-interface ProgramText {
+export interface ProgramText {
   path: string;
   text: string;
 }
@@ -2511,6 +2517,59 @@ export const createCallerProgram = (source: string, path: string, callers: reado
     system,
     { path, text: source },
   );
+};
+
+const IMPORTED_NAME =
+  /\b(from|import|require|module|path|types)(?:[\s(=]|\/\*(?:[^*]|\*(?!\/))*\*\/|\/\/[^\n]*\n)*(["'`])([^"'`\n]+)\2/g;
+
+export interface ImportSearch {
+  entry: string;
+  files: readonly ProgramText[];
+  library?: Library;
+  system: ProgramSystem;
+}
+
+export const followImports = (given: ImportSearch) => {
+  const system = given.system;
+  const project = getCallerProject(given.entry, given.library ?? getDefaultLibrary(), system);
+  if ((project?.projectReferences ?? []).length > 0) return undefined;
+  const options = getProgramOptions(project);
+  const resolutions = ts.createModuleResolutionCache(
+    system.getCurrentDirectory(),
+    (fileName) => fileName,
+    options,
+  );
+  const files = new Map(given.files.map((file) => [system.realpath(file.path), file]));
+  const imported = new Set<string>();
+  const resolved = new Set<string>();
+  for (const file of files.values()) {
+    const isJavaScript = isJavaScriptFile(file.path);
+    const directory = file.path.slice(0, file.path.lastIndexOf("/"));
+    for (const match of file.text.matchAll(IMPORTED_NAME)) {
+      const name = match[1] === "path" && !/^[./]/.test(match[3]) ? `./${match[3]}` : match[3];
+      const key = `${isJavaScript}\0${directory}\0${name}`;
+      if (resolved.has(key)) continue;
+      resolved.add(key);
+      const typed = isJavaScript
+        ? undefined
+        : ts.resolveModuleName(name, file.path, options, system, resolutions).resolvedModule;
+      const targets =
+        typed === undefined || JAVASCRIPT_EXTENSIONS.has(typed.extension)
+          ? [
+              typed?.resolvedFileName,
+              resolveImport(system, name, file.path),
+              resolveRequire(system, name, file.path),
+            ]
+          : [typed.resolvedFileName];
+      for (const target of targets) {
+        if (target === undefined || !/\.[cm]?[jt]sx?$/.test(target)) continue;
+        const path = system.realpath(target);
+        imported.add(path);
+        if (!files.has(path)) files.set(path, { path, text: system.readFile(path) ?? "" });
+      }
+    }
+  }
+  return { files, imported };
 };
 
 export interface CallerSearch {

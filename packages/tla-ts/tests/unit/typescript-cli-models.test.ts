@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness";
+import { copyFixtures, getExit, runCli, runNode, writeCallers } from "./typescript-cli-harness";
 import { DIST_CLI } from "./cli-harness";
 
 describe("the CLI with TypeScript files", () => {
@@ -3004,6 +3004,173 @@ export const measure = (box: Box) => {
       expect(result.stdout).toContain(
         "tla-ts calls no shout: its parameter text is any, as an untyped parameter is, whose values tla-ts can't list\n",
       );
+    });
+  });
+
+  describe("finds the literal calls of one untyped export among typed ones", () => {
+    const getSites = (
+      files: Record<string, string>,
+      own = "",
+      pick = "export const pick = (value: any) => typeof value;\n",
+    ) => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "test"));
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        `${pick}export const add = (left: number) => left + 1;\n${own}`,
+      );
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      writeCallers(directory, 'import { add } from "../lib.ts";\nadd(1);\n');
+      const result = runCli(directory, ["lib.ts"]);
+      expect(getExit(result)).toEqual([0, ""]);
+      return /its parameter value is any: (.*)\n/.exec(result.stdout)?.[1];
+    };
+
+    it.each([
+      ["an export specifier", 'export { pick as choose } from "../lib.ts";\n'],
+      ["an import specifier", 'import { pick as choose } from "../lib.ts";\nexport { choose };\n'],
+      ["a constant", 'import { pick } from "../lib.ts";\nexport const choose = pick;\n'],
+      ["an import alias", 'import * as lib from "../lib.ts";\nexport import choose = lib.pick;\n'],
+    ])("follows %s that renames it", (_value, again) => {
+      expect(
+        getSites({
+          "test/again.ts": again,
+          "test/choose.ts":
+            'import { add } from "../lib.ts";\nimport { choose } from "./again.ts";\nadd(1);\nchoose("a");\n',
+        }),
+      ).toBe("test/choose.ts:4");
+    });
+
+    it.each([
+      [
+        "a default export",
+        "again.ts",
+        'import { pick } from "../lib.ts";\nexport default pick;\n',
+        'import choose from "./again.ts";',
+      ],
+      [
+        "a member of a required module",
+        "again.cjs",
+        'const lib = require("../lib.ts");\nexports.choose = lib.pick;\n',
+        'import { choose } from "./again.cjs";',
+      ],
+      [
+        "a constant from a required module",
+        "again.cjs",
+        'const choose = require("../lib.ts").pick;\nexports.choose = choose;\n',
+        'import { choose } from "./again.cjs";',
+      ],
+      [
+        "a renamed binding of a required module",
+        "again.cjs",
+        'const { pick: choose } = require("../lib.ts");\nexports.choose = choose;\n',
+        'import { choose } from "./again.cjs";',
+      ],
+      [
+        "an assignment",
+        "again.cjs",
+        'const { pick } = require("../lib.ts");\nexports.choose = pick;\n',
+        'import { choose } from "./again.cjs";',
+      ],
+    ])("follows %s in another module", (_value, name, again, imports) => {
+      expect(
+        getSites({
+          [`test/${name}`]: again,
+          "test/choose.ts": `import { add } from "../lib.ts";\n${imports}\nadd(1);\nchoose("a");\n`,
+        }),
+      ).toBe("test/choose.ts:4");
+    });
+
+    it("keeps the note in the order of the exports", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        "export const first = (value: unknown[]) => value.length;\nexport const pick = (value: any) => typeof value;\nexport const last = (value: Promise<number>) => typeof value;\n",
+      );
+      writeFileSync(join(directory, "pick.ts"), 'import { pick } from "./lib.ts";\npick("a");\n');
+      writeCallers(directory, 'import { first } from "../lib.ts";\nfirst([]);\n');
+      const result = runCli(directory, ["lib.ts"]);
+      expect(result.stdout.match(/^tla-ts calls (?:no )?\w+/gm)).toEqual([
+        "tla-ts calls first",
+        "tla-ts calls pick",
+        "tla-ts calls no last",
+      ]);
+    });
+
+    it("follows a property that renames it", () => {
+      expect(
+        getSites({
+          "test/again.ts":
+            'import { pick } from "../lib.ts";\nexport const tools = { choose: pick };\n',
+          "test/choose.ts":
+            'import { add } from "../lib.ts";\nimport * as choose from "./again.ts";\nadd(1);\nchoose.tools.choose("a");\n',
+        }),
+      ).toBe("test/choose.ts:4");
+    });
+
+    it.each([
+      ["a default export", "export default pick;\n", 'import choose, { add } from "../lib.ts";'],
+      [
+        "a second name in its own module",
+        "export { pick as choose };\n",
+        'import { add, choose } from "../lib.ts";',
+      ],
+    ])("follows %s", (_value, own, imports) => {
+      expect(getSites({ "test/choose.ts": `${imports}\nadd(1);\nchoose("a");\n` }, own)).toBe(
+        "test/choose.ts:3",
+      );
+    });
+
+    it("finds a call in a file that never names the module", () => {
+      expect(
+        getSites({
+          "test/again.ts": 'export * from "../lib.ts";\n',
+          "test/pick.ts": 'import { pick } from "./again.ts";\npick("a");\n',
+          "test/start.ts": 'import { add } from "../lib.ts";\nimport "./pick.ts";\nadd(1);\n',
+        }),
+      ).toBe("test/pick.ts:2");
+    });
+
+    it("follows a function that its module exports as the default", () => {
+      expect(
+        getSites(
+          { "test/choose.ts": 'import choose, { add } from "../lib.ts";\nadd(1);\nchoose("a");\n' },
+          "",
+          "export default function pick(value: any) {\n  return typeof value;\n}\n",
+        ),
+      ).toBe("test/choose.ts:3");
+    });
+
+    it("leaves out a call that no file naming the module loads", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        "export const pick = (value: any) => typeof value;\nexport const add = (left: number) => left + 1;\n",
+      );
+      writeCallers(directory, 'import { add } from "../lib.ts";\nadd(1);\n');
+      writeFileSync(join(directory, "again.ts"), 'export * from "./lib.ts";\n');
+      writeFileSync(join(directory, "pick.ts"), 'import { pick } from "./again.ts";\npick("a");\n');
+      expect(runCli(directory, ["lib.ts"]).stdout).toContain(
+        "tla-ts calls no pick: its parameter value is any, whose values tla-ts can't list\n",
+      );
+    });
+
+    it("lists the files in the order in which the whole package loads them", () => {
+      const getCaller = (value: string) =>
+        `import { pick } from "../lib.ts";\npick(${JSON.stringify(value)});\n`;
+      expect(getSites({ "test/b.ts": getCaller("b"), "test/c.ts": getCaller("c") })).toBe(
+        "test/b.ts:2, test/c.ts:2",
+      );
+      expect(
+        getSites({
+          "test/a.ts": 'import { add } from "../lib.ts";\nimport "./c.ts";\nadd(1);\n',
+          "test/b.ts": getCaller("b"),
+          "test/c.ts": getCaller("c"),
+        }),
+      ).toBe("test/c.ts:2, test/b.ts:2");
     });
   });
 
