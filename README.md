@@ -96,7 +96,7 @@ The [docs](https://tla-ts.com/docs) cover everything TLA-ts does:
 - [State and actions](https://tla-ts.com/docs/state-and-actions) covers `let` and `export`
 - [Invariants and checks](https://tla-ts.com/docs/invariants) covers the checks you export
 - [Types and bounds](https://tla-ts.com/docs/types-and-bounds) lists the values each type takes
-- [Temporal properties](https://tla-ts.com/docs/temporal-properties) covers tags such as `@always` and `@fair`
+- [Temporal properties](https://tla-ts.com/docs/temporal-properties) covers calls such as `TLA.always` and `TLA.fair`
 - [CLI reference](https://tla-ts.com/docs/cli) lists every option and exit status
 - [API reference](https://tla-ts.com/docs/api) covers `compile`, `check` and `prove`
 - [Errors](https://tla-ts.com/docs/errors) lists the classes TLA-ts throws
