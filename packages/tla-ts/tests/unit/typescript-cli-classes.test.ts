@@ -5,6 +5,7 @@ import { copyFixtures, runCli, runNode } from "./typescript-cli-harness";
 
 const FAULT = "TypeError: Cannot read properties of undefined (reading 'n')";
 const USER = "const user = undefined as { n: number } | undefined;\n";
+const LOCAL_FAULT = "([] as { n: number }[])[0].n";
 const COUNT = "count = 0;";
 const ADD = "add(): void { if (this.count < 3) this.count += 1; }";
 const CHECK = "check(): number { if (this.count === 3) user!.n; return this.count; }";
@@ -89,27 +90,27 @@ describe("calls every public member of an exported class", () => {
   it.each([
     [
       "another static method",
-      "export class Counter { static total = 0; add(): void { if (Counter.total < 3) Counter.total += 1; } static read(): number { return Counter.total; } static check(): number { if (Counter.read() === 3) user!.n; return 1; } }",
+      `export class Counter { static total = 0; add(): void { if (Counter.total < 3) Counter.total += 1; } static read(): number { return Counter.total; } static check(): number { if (Counter.read() === 3) ${LOCAL_FAULT}; return 1; } }`,
     ],
     [
       "a closure",
-      "const makeTotal = () => { let total = 0; return { raise: () => { if (total < 3) total += 1; }, read: () => total }; };\nconst held = makeTotal();\nexport class Counter { add(): void { held.raise(); } static check(): number { if (held.read() === 3) user!.n; return 1; } }",
+      `const makeTotal = () => { let total = 0; return { raise: () => { if (total < 3) total += 1; }, read: () => total }; };\nconst held = makeTotal();\nexport class Counter { add(): void { held.raise(); } static check(): number { if (held.read() === 3) ${LOCAL_FAULT}; return 1; } }`,
     ],
     [
       "an import",
-      'import { raise, read } from "./lib/total.ts";\nexport class Counter { add(): void { raise(); } static check(): number { if (read() === 3) user!.n; return 1; } }',
+      `import { raise, read } from "./lib/total.ts";\nexport class Counter { add(): void { raise(); } static check(): number { if (read() === 3) ${LOCAL_FAULT}; return 1; } }`,
     ],
     [
       "a second name of an object",
-      "const box = { total: 0 };\nconst boxes = [box];\nexport class Counter { add(): void { for (const item of boxes) item.total = Math.min(item.total + 1, 3); } static check(): number { if (box.total === 3) user!.n; return 1; } }",
+      `const box = { total: 0 };\nconst boxes = [box];\nexport class Counter { add(): void { for (const item of boxes) item.total = Math.min(item.total + 1, 3); } static check(): number { if (box.total === 3) ${LOCAL_FAULT}; return 1; } }`,
     ],
     [
       "a class expression",
-      "const Total = class { static value = 0; };\nexport class Counter { add(): void { if (Total.value < 3) Total.value += 1; } static check(): number { if (Total.value === 3) user!.n; return 1; } }",
+      `const Total = class { static value = 0; };\nexport class Counter { add(): void { if (Total.value < 3) Total.value += 1; } static check(): number { if (Total.value === 3) ${LOCAL_FAULT}; return 1; } }`,
     ],
     [
       "this",
-      "export class Counter { static total = 0; add(): void { if (Counter.total < 3) Counter.total += 1; } static check(): number { if (this.total === 3) user!.n; return 1; } }",
+      `export class Counter { static total = 0; add(): void { if (Counter.total < 3) Counter.total += 1; } static check(): number { if (this.total === 3) ${LOCAL_FAULT}; return 1; } }`,
     ],
   ])("calls a static method again after a change that it sees through %s", (_title, source) => {
     const result = runBoth(source, `${THREE_ADDS}Counter.check();\n`, {
@@ -123,7 +124,7 @@ describe("calls every public member of an exported class", () => {
 
   it("calls a function again after a static method changes what it reads", () => {
     const result = runBoth(
-      "let isSeen = false;\nexport const see = (): void => { isSeen = true; };\nexport class Counter { static total = 0; static add(): void { if (Counter.total < 3) Counter.total += 1; } }\nexport const check = (): number => { if (Counter.total === 3) user!.n; return 1; };",
+      `let isSeen = false;\nexport const see = (): void => { isSeen = true; };\nexport class Counter { static total = 0; static add(): void { if (Counter.total < 3) Counter.total += 1; } }\nexport const check = (): number => { if (Counter.total === 3) ${LOCAL_FAULT}; return 1; };`,
       'import { check } from "./model.ts";\nCounter.add();\nCounter.add();\nCounter.add();\ncheck();\n',
     );
     expect(result.node.stderr).toContain(FAULT);
@@ -131,14 +132,66 @@ describe("calls every public member of an exported class", () => {
     expect(result.checked.stdout).toContain(FAULT);
   });
 
-  it("tells a static method from an instance method with the same name", () => {
-    const result = runBoth(
-      `export class Counter { ${COUNT} static read(): number { return 1; } ${ADD} read(): number { if (this.count === 3) user!.n; return 1; } }`,
-      `${THREE_ADDS}counter.read();\n`,
-    );
+  it.each([
+    [
+      "a static method beside an instance method of its name",
+      "export class Counter { count: 0 | 1; constructor(count: 0 | 1) { this.count = count; } static same(left: 0 | 1, right: 0 | 1): boolean { if (left === 1 && right === 0) return user!.n === 0; return left === right; } same(other: 0 | 1): boolean { return this.count === other; } }",
+      "Counter.same(1, 0);\n",
+    ],
+    [
+      "an instance method beside a static method of its name",
+      "export class Counter { count: 0 | 1; constructor(count: 0 | 1) { this.count = count; } static same(left: 0 | 1, right: 0 | 1): boolean { return left === right; } same(other: 0 | 1): boolean { if (this.count === 1 && other === 0) return user!.n === 0; return this.count === other; } }",
+      "new Counter(1).same(0);\n",
+    ],
+    [
+      "a getter beside a static method of its name",
+      `export class Counter { ${COUNT} static size(by: 0 | 1): number { return by; } ${ADD} get size(): number { if (this.count === 3) user!.n; return this.count; } }`,
+      `${THREE_ADDS}counter.size;\n`,
+    ],
+    [
+      "a static getter beside a method of its name",
+      `export class Counter { static count = 0; static get next(): number { if (Counter.count === 3) user!.n; return Counter.count; } next(by: 1): void { if (Counter.count < 3) Counter.count += by; } }`,
+      "const counter = new Counter();\ncounter.next(1);\ncounter.next(1);\ncounter.next(1);\nCounter.next;\n",
+    ],
+    [
+      "a class whose name an export of another name takes",
+      `export const Counter_add = (): number => 1;\nexport class Counter { ${COUNT} ${ADD} static add(): number { return 1; } ${CHECK} }\nexport class Counter_static { size(): number { return 1; } }`,
+      `${THREE_ADDS}counter.check();\n`,
+    ],
+  ])("finds the fault of %s", (_title, source, calls) => {
+    const result = runBoth(source, calls);
     expect(result.node.stderr).toContain(FAULT);
     expect(result.checked.status).toBe(14);
     expect(result.checked.stdout).toContain(FAULT);
+  });
+
+  it("prints a static method and an instance method of one name as two", () => {
+    const result = runCheck(
+      "export class Counter { count = 0; static same(left: 0 | 1): boolean { return user?.n === left; } same(other: 0 | 1): boolean { return this.count === other; } }",
+    );
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("tla-ts checks static Counter.same only for a throw");
+    expect(result.stdout).toContain("tla-ts checks Counter.same only for a throw");
+  });
+
+  it("calls the last of two methods with one name, as Node does", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "model.js"),
+      "export class Counter { count = 0; add(by, to) { undefined.n; } add() { if (this.count < 3) this.count += 1; } check() { if (this.count === 3) undefined.n; return this.count; } }\n",
+    );
+    writeFileSync(
+      join(directory, "run.js"),
+      'import { Counter } from "./model.js";\nconst counter = new Counter();\nfor (let index = 0; index < 3; index++) counter.add();\nconsole.log(counter.count);\ncounter.check();\n',
+    );
+    const node = runNode(directory, "run.js");
+    expect(node.stdout).toContain("3");
+    expect(node.stderr).toContain(FAULT);
+    const checked = runCli(directory, ["model.js"]);
+    expect(checked.status).toBe(14);
+    expect(checked.stdout).toContain(FAULT);
+    expect(checked.stdout).toContain("4 distinct states found");
+    expect(checked.stdout).not.toContain("tla-ts calls no Counter.add");
   });
 
   it.each([

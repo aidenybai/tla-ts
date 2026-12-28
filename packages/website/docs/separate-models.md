@@ -178,7 +178,7 @@ History$this = [index |-> -1, entries |-> <<"a">>]
 
 Change the guard in `undo` to `this.index > 0` and the run passes with 11 distinct states.
 
-TLA-ts also calls static methods, getters, overloaded methods, and fields that hold a function. The call of an overloaded method uses its overload with the most parameters. A getter counts as a method with no parameters.
+TLA-ts also calls static methods, getters, overloaded methods, and fields that hold a function. The call of an overloaded method uses its overload with the most parameters. A getter counts as a method with no parameters. If a static method and another method share a name, TLA-ts prints the static one as `static Point.same`.
 
 TLA-ts doesn't call these members, and it prints a line about each public one:
 

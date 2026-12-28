@@ -2808,7 +2808,8 @@ const planModel = (
   const getNativeName = (name: string) => {
     const binding = bindings.get(name) ?? name;
     const method = today.methods.get(binding);
-    return method === undefined ? binding : loweredInstance?.methods.get(method.name);
+    if (method === undefined) return binding;
+    return method.instance === undefined ? undefined : loweredInstance?.methods.get(method.name);
   };
   const getNativeCall = (
     name: string,

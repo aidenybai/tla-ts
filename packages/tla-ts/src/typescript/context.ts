@@ -334,8 +334,8 @@ const isExportedByName = (sourceFile: ts.SourceFile, name: string) =>
         )),
   );
 
-export const getClassMembers = (statement: ts.ClassLikeDeclaration): ClassMember[] =>
-  statement.members.flatMap((member): ClassMember[] => {
+export const getClassMembers = (statement: ts.ClassLikeDeclaration): ClassMember[] => {
+  const found = statement.members.flatMap((member): ClassMember[] => {
     const name = member.name;
     if (
       name === undefined ||
@@ -364,6 +364,10 @@ export const getClassMembers = (statement: ts.ClassLikeDeclaration): ClassMember
       ? [{ ...base, kind: "method", node: value, body: value.body }]
       : [];
   });
+  const getSlot = (member: ClassMember) => `${member.isStatic} ${member.name}`;
+  const last = new Map(found.map((member) => [getSlot(member), member]));
+  return found.filter((member) => last.get(getSlot(member)) === member);
+};
 
 const isExportedClass = (
   sourceFile: ts.SourceFile,

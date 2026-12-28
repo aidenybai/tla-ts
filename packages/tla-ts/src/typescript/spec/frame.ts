@@ -1608,12 +1608,15 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       (member) => member.isStatic || instance !== undefined,
     );
     memberNodes.set(statement, new Set(members.map((member) => member.declaration)));
+    const instanceNames = new Set(
+      members.flatMap((member) => (member.isStatic ? [] : [member.name])),
+    );
     return members.map((member) => ({
       member,
       statement,
       instance: member.isStatic ? undefined : instance,
       group: member.isStatic ? `${statement.name.text}'s static members` : statement.name.text,
-      name: `${statement.name.text}.${member.name}`,
+      name: `${member.isStatic && instanceNames.has(member.name) ? "static " : ""}${statement.name.text}.${member.name}`,
     }));
   });
   const hasStaticMember = classMembers.some((found) => found.member.isStatic);
