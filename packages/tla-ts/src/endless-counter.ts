@@ -173,12 +173,12 @@ const forEachPart = (value: Value, visit: (part: Value, key: Value | undefined) 
   }
 };
 
-const findCounts = (root: Value) => {
+const findCounts = (root: Value, countless: Set<Value>) => {
   const holders = new Map<Value, boolean>();
   const pending: Value[] = [root];
   while (pending.length > 0) {
     const value = pending[pending.length - 1];
-    if (typeof value !== "object" || holders.get(value) === true) {
+    if (typeof value !== "object" || countless.has(value) || holders.get(value) === true) {
       pending.pop();
       continue;
     }
@@ -191,9 +191,10 @@ const findCounts = (root: Value) => {
     forEachPart(value, (part) => {
       if (typeof part !== "object") return;
       if (isEntered) isHolder ||= holders.get(part) === true;
-      else if (!holders.has(part)) pending.push(part);
+      else if (!holders.has(part) && !countless.has(part)) pending.push(part);
     });
     if (isEntered) pending.pop();
+    if (isEntered && !isHolder) countless.add(value);
     holders.set(value, isHolder);
   }
   const paths: Value[][] = [];
@@ -229,9 +230,9 @@ const replaceAt = (state: Value[], variable: number, path: Value[], replacement:
     index === variable ? updateFunction(value, path, 0, () => replacement) : value,
   );
 
-const getUnknownState = (state: Value[], counter: Counter): Value[] => {
+const getUnknownState = (state: Value[], counter: Counter, countless: Set<Value>): Value[] => {
   const copies = state.flatMap((value, variable) =>
-    findCounts(value).map((path) => ({ variable, path })),
+    findCounts(value, countless).map((path) => ({ variable, path })),
   );
   const counted = getAt(state[counter.variable], counter.path);
   if (counted === undefined) throw UNPROVED;
@@ -297,10 +298,11 @@ export const proveCounter = (counter: Counter, search: CounterSearch): CounterPr
   const origins: { parent: number; step: number }[] = [];
   const known = createSeenFingerprints();
   const generated = createSeenFingerprints();
+  const countless = new Set<Value>();
   const cover = search.createCover?.(states);
   let coveredRootCount = 0;
   const add = (state: Value[], level: number, parent: number, step: number) => {
-    const unknown = getUnknownState(state, counter);
+    const unknown = getUnknownState(state, counter, countless);
     if (!addSeenState(known, unknown) || cover?.isCovered(unknown) === true) return false;
     const coveredCount = cover?.add(unknown, states.length) ?? 0;
     if (parent === -1) coveredRootCount += coveredCount;
