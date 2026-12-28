@@ -8,6 +8,7 @@ import { applyFunction } from "../../src/values";
 import { copyFixtures, runCli, runNode } from "./typescript-cli-harness";
 
 const UNREAD = "tla-ts can't read the message that Node writes for an error it throws";
+const UNPRINTED = "tla-ts can't print what Node prints for this uncaught exception";
 
 const checkFile = async (source: string, file = "assert.ts", isLowerable = true) => {
   const path = join(copyFixtures("passing"), file);
@@ -66,6 +67,21 @@ describe("node:assert, run from Node's own source", () => {
       'run(() => assert.fail(new TypeError("mine")));',
       'run(() => assert(false, new RangeError("range")));',
       'run(() => { throw new AssertionError({ message: "made", actual: 1, expected: 2, operator: "is" }); });',
+    ]);
+  });
+
+  it("throws the error that the caller gives as the message", async () => {
+    await expectAsNode([
+      'const own = new TypeError("own");',
+      "const isOwn = (call: () => unknown) => { try { call(); } catch (error) { log.push(String(error === own) + Object(error).message); } };",
+      "isOwn(() => assert(false, own));",
+      "isOwn(() => assert.ok(0, own));",
+      "isOwn(() => assert.equal(1, 2, own));",
+      "isOwn(() => assert.strictEqual(1, 2, own));",
+      "isOwn(() => assert.notStrictEqual(1, 1, own));",
+      "isOwn(() => assert.fail(own));",
+      'isOwn(() => assert.match("a", /b/, own));',
+      "isOwn(() => assert.throws(() => {}, own));",
     ]);
   });
 
@@ -133,6 +149,9 @@ ${read}
     'Object.getOwnPropertyDescriptor(error, "message");',
     '"message" in Object.assign({}, error);',
     "error.message === error.message;",
+    'error.message = "own"; error.message;',
+    "delete error.message; error.message;",
+    '"message" in error;',
     "throw error;",
   ])("stops by name at %s", async (read) => {
     expect((await checkFile(getSource(read))).result.failure?.message).toContain(UNREAD);
@@ -141,6 +160,11 @@ ${read}
   it("stops where equal adds the difference to the caller's message", async () => {
     const source = getSource("error.message;").replace("1, 2", '1, 2, "own"');
     expect((await checkFile(source)).result.failure?.message).toContain(UNREAD);
+  });
+
+  it("stops where Node prints it as another error's cause", async () => {
+    const source = getSource('throw new Error("outer", { cause: error });');
+    expect((await checkFile(source)).result.failure?.message).toContain(UNPRINTED);
   });
 
   it("gives its other fields", async () => {
@@ -156,9 +180,7 @@ it("stops by name at a deep comparison, and where Node prints its own source", a
   const deep = await checkFile('import assert from "node:assert";\nassert.deepEqual([1], [1]);\n');
   expect(deep.result.failure?.message).toContain("tla-ts can't run Node's deep comparison");
   const printed = await checkFile('import assert from "node:assert";\nassert(false, "own");\n');
-  expect(printed.result.failure?.message).toContain(
-    "tla-ts can't print what Node prints for this uncaught exception",
-  );
+  expect(printed.result.failure?.message).toContain(UNPRINTED);
 });
 
 describe("the parts of node:assert that a check learns", () => {
