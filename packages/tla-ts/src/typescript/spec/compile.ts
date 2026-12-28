@@ -143,7 +143,7 @@ import {
   UNREAD_DEFINITION,
 } from "./unread-exports";
 import { ZLIB_BUILTINS, ZLIB_CONFIG, ZLIB_DEFINITIONS } from "./zlib";
-import { getOrderDefinitions, getOrderedSteps, ORDER_VIEW } from "./zlib-order";
+import { getOrderDefinitions, getOrderedSteps, getOrderView, ORDER_VIEW } from "./zlib-order";
 import { UTIL_BINDINGS, UTIL_BINDING_PRIMORDIALS } from "./util-binding";
 import {
   type EvalKey,
@@ -237,6 +237,7 @@ export interface JsTlaSpec {
   serviceFiles: readonly ProgramFile[];
   learnKeys: (keys: readonly (Value | undefined)[]) => JsTlaSpec;
   answerHost: ((key: Value) => string | undefined) | undefined;
+  orderView: string | undefined;
   entryCache?: JsTlaEntryCacheInfo;
 }
 
@@ -7619,6 +7620,7 @@ export const compileToJsTla = (
       name: "Program",
       source: ROOT,
       config: cachedImage.config,
+      orderView: getOrderView(cachedImage.config),
       regions: [...cachedImage.regions],
       loadModule: code.loadModule,
       codeLength: cachedImage.codeLength,
@@ -8964,7 +8966,7 @@ export const compileToJsTla = (
     ...(isCompressing ? [ZLIB_CONFIG] : []),
     ...(hasUnreadExport ? [UNREAD_CONFIG] : []),
     ...(isAsserting ? [ASSERT_CONFIG] : []),
-    ...(steps.includes(`\n${ORDER_VIEW} == `) ? [`VIEW ${ORDER_VIEW}`] : []),
+    ...(isZlibLoaded && steps.includes(`\n${ORDER_VIEW} == `) ? [`VIEW ${ORDER_VIEW}`] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
     ...(program.evals === undefined
       ? []
@@ -9057,6 +9059,7 @@ export const compileToJsTla = (
     name: "Program",
     source: ROOT,
     config: finalConfig,
+    orderView: getOrderView(finalConfig),
     regions: program.regions,
     loadModule: code.loadModule,
     codeLength: laidOut.length,

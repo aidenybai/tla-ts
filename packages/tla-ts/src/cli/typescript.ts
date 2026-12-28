@@ -990,6 +990,7 @@ const tryLoadCachedEntry = async (
     specPath: join(dirname(resolvedPath), `${image.specName}.tla`),
     source: ROOT,
     config: image.config,
+    orderView: image.orderView,
     loadModule,
     preparedModules,
     learnKeys: async (keys: readonly (Value | undefined)[]) => {
@@ -1153,6 +1154,7 @@ const compileJsTlaEntry = async (
         programImageKey: spec.entryCache.programImageKey,
         specName: spec.name,
         config: spec.config,
+        orderView: spec.orderView,
         isLowered: model.isLowered,
         isStartLooping: model.isStartLooping,
         hasProcessWord: spec.entryCache.hasProcessWord,
@@ -1181,6 +1183,7 @@ const compileJsTlaEntry = async (
     preparedModules: spec.preparedModules,
     learnKeys: spec.learnKeys,
     answerHost: spec.answerHost,
+    orderView: spec.orderView,
     isScript: model.isScript,
     notes: model.notes,
     warnings,
@@ -1441,7 +1444,11 @@ export const compileServiceDirectory = async (
     { ...options, system, isService: true },
   );
   if (model.isScript) {
-    throw new TlaTypeScriptError(`tla-ts can't check ${directory}: it exports no function`);
+    const { SKIPPED_EXPORT } = await import("../typescript/spec/export-lines");
+    const skipped = model.notes.filter((note) => note.startsWith(SKIPPED_EXPORT));
+    throw new TlaTypeScriptError(
+      `tla-ts can't check ${directory}: ${skipped.length === 0 ? "it exports no function" : `it can call none of the functions\n${skipped.join("\n")}`}`,
+    );
   }
   return {
     path,
@@ -1452,6 +1459,7 @@ export const compileServiceDirectory = async (
     preparedModules: model.preparedModules,
     learnKeys: model.learnKeys,
     answerHost: model.answerHost,
+    orderView: model.orderView,
     isScript: false,
     notes: model.notes,
     frame: model.frame,
