@@ -199,4 +199,4 @@ export const yearFirst = {
 export const locales = { ...slashed, ...dayFirst, ...dotted, ...monthFirst, ...yearFirst };
 
 export const listNames = <Locales extends object>(group: Locales) =>
-  Object.keys(group) as (keyof Locales)[];
+  Object.keys(group).filter((name): name is Extract<keyof Locales, string> => name in group);
