@@ -11110,6 +11110,27 @@ const isFragmentHeld = (natives: NativePorts, fragment: Fragment) => {
   return false;
 };
 
+const finishFragment = (
+  natives: NativePorts,
+  key: string,
+  placeholder: Fragment,
+  made: Fragment | null,
+) => {
+  if (made === null || (made.rep !== placeholder.rep && isFragmentHeld(natives, placeholder))) {
+    natives.fragments.set(key, null);
+    return null;
+  }
+  placeholder.rep = made.rep;
+  placeholder.slotCount = made.slotCount;
+  placeholder.arity = made.arity;
+  placeholder.isCrossing = made.isCrossing;
+  placeholder.isLoop = made.isLoop;
+  placeholder.refs = made.refs;
+  placeholder.run = made.run;
+  natives.fragments.set(key, placeholder);
+  return placeholder;
+};
+
 export const getFragment = (natives: NativePorts, key: string, isLoop = false): Fragment | null => {
   const found = natives.fragments.get(key);
   if (found !== undefined) return found;
@@ -11238,15 +11259,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
     if (cachedMem !== undefined) {
       const hydrated = hydrateMemFragment(cachedMem, natives);
       if (hydrated !== undefined) {
-        placeholder.rep = hydrated.rep;
-        placeholder.slotCount = hydrated.slotCount;
-        placeholder.arity = hydrated.arity;
-        placeholder.isCrossing = hydrated.isCrossing;
-        placeholder.isLoop = hydrated.isLoop;
-        placeholder.refs = hydrated.refs;
-        placeholder.run = hydrated.run;
-        natives.fragments.set(key, placeholder);
-        return placeholder;
+        return finishFragment(natives, key, placeholder, hydrated);
       }
     }
   }
@@ -11397,15 +11410,8 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
                     storedContentFragCache.delete(contentCacheKey);
                     storedContentFragCache.set(contentCacheKey, cachedHead);
                   }
-                  placeholder.rep = hydrated.rep;
-                  placeholder.slotCount = hydrated.slotCount;
-                  placeholder.arity = hydrated.arity;
-                  placeholder.isCrossing = hydrated.isCrossing;
-                  placeholder.isLoop = hydrated.isLoop;
-                  placeholder.refs = hydrated.refs;
-                  placeholder.run = hydrated.run;
-                  natives.fragments.set(key, placeholder);
-                  if (memPrefixMap !== undefined) {
+                  const finished = finishFragment(natives, key, placeholder, hydrated);
+                  if (finished !== null && memPrefixMap !== undefined) {
                     if (
                       cachedContent.hasPosRefs &&
                       posCalleeTextIds !== undefined &&
@@ -11445,7 +11451,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
                       memPrefixMap.set(key, cachedContent);
                     }
                   }
-                  return placeholder;
+                  return finished;
                 }
               }
             }
@@ -11499,15 +11505,7 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       if (cachedAst !== undefined) {
         const hydrated = hydrateMemFragment(cachedAst, natives);
         if (hydrated !== undefined) {
-          placeholder.rep = hydrated.rep;
-          placeholder.slotCount = hydrated.slotCount;
-          placeholder.arity = hydrated.arity;
-          placeholder.isCrossing = hydrated.isCrossing;
-          placeholder.isLoop = hydrated.isLoop;
-          placeholder.refs = hydrated.refs;
-          placeholder.run = hydrated.run;
-          natives.fragments.set(key, placeholder);
-          return placeholder;
+          return finishFragment(natives, key, placeholder, hydrated);
         }
       }
     }
@@ -11548,24 +11546,13 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
       }
     }
   }
-  if (compiled !== null && compiled.rep !== rep && isFragmentHeld(natives, placeholder)) {
-    compiled = null;
-  }
-  if (compiled === null) {
-    natives.fragments.set(key, null);
+  const finished = finishFragment(natives, key, placeholder, compiled);
+  if (finished === null) {
     if (memPrefixMap !== undefined) memPrefixMap.set(key, null);
     return null;
   }
-  placeholder.rep = compiled.rep;
-  placeholder.slotCount = compiled.slotCount;
-  placeholder.arity = compiled.arity;
-  placeholder.isCrossing = compiled.isCrossing;
-  placeholder.isLoop = compiled.isLoop;
-  placeholder.refs = compiled.refs;
-  placeholder.run = compiled.run;
-  natives.fragments.set(key, placeholder);
   if (memPrefixMap !== undefined || contentCacheKey !== undefined) {
-    const encoded = encodeMemRefs(compiled.refs, natives, compiledRefOverrides);
+    const encoded = encodeMemRefs(finished.refs, natives, compiledRefOverrides);
     if (encoded !== undefined) {
       let resolvedInlinedDeps:
         | {
@@ -11647,12 +11634,12 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
         }
       }
       const literalEntry: MemCachedFragment = {
-        rep: compiled.rep,
-        slotCount: compiled.slotCount,
-        arity: compiled.arity,
-        isCrossing: compiled.isCrossing,
-        isLoop: compiled.isLoop,
-        run: compiled.run,
+        rep: finished.rep,
+        slotCount: finished.slotCount,
+        arity: finished.arity,
+        isCrossing: finished.isCrossing,
+        isLoop: finished.isLoop,
+        run: finished.run,
         refs: encoded,
         inlinedDeps: resolvedInlinedDeps,
       };
@@ -11708,12 +11695,12 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
           }
           if (contentEntry !== undefined && hasPosRefs && posRefs !== undefined) {
             contentEntry = {
-              rep: compiled.rep,
-              slotCount: compiled.slotCount,
-              arity: compiled.arity,
-              isCrossing: compiled.isCrossing,
-              isLoop: compiled.isLoop,
-              run: compiled.run,
+              rep: finished.rep,
+              slotCount: finished.slotCount,
+              arity: finished.arity,
+              isCrossing: finished.isCrossing,
+              isLoop: finished.isLoop,
+              run: finished.run,
               refs: posRefs,
               hasPosRefs: true,
               inlinedDeps: resolvedInlinedDeps,
@@ -11744,9 +11731,9 @@ export const getFragment = (natives: NativePorts, key: string, isLoop = false): 
     }
   }
   if (activeRecorder !== undefined && compiledSource !== undefined) {
-    recordCompiledFragment(activeRecorder, key, placeholder, compiledSource, natives);
+    recordCompiledFragment(activeRecorder, key, finished, compiledSource, natives);
   }
-  return placeholder;
+  return finished;
 };
 
 const MAX_SHARED_DIRECT_RUNS = 16384;

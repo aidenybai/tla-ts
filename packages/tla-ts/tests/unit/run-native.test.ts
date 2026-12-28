@@ -70,7 +70,9 @@ const createEngine = () => {
 };
 
 const createRunner = () => {
-  const { engine, state } = createEngine();
+  const created = createEngine();
+  const engine = created.engine;
+  const state = created.state;
   const run = (act: () => void) =>
     runNative(
       engine,
@@ -95,17 +97,17 @@ const createRunner = () => {
 
 describe("starts a run after a stack overflow with a new heap, no fragments and no inferred kinds", () => {
   it("in a call from the evaluator", () => {
-    const { run, overflow, state } = createRunner();
-    expect(() => run(overflow)).toThrow(RangeError);
-    expect(run(() => {})).toBe(state);
+    const runner = createRunner();
+    expect(() => runner.run(runner.overflow)).toThrow(RangeError);
+    expect(runner.run(() => {})).toBe(runner.state);
   });
 
   it("in a call from another run, which goes on", () => {
-    const { run, overflow, state } = createRunner();
-    const result = run(() => {
-      expect(() => run(overflow)).toThrow(RangeError);
-      expect(run(() => {})).toBe(state);
+    const runner = createRunner();
+    const result = runner.run(() => {
+      expect(() => runner.run(runner.overflow)).toThrow(RangeError);
+      expect(runner.run(() => {})).toBe(runner.state);
     });
-    expect(result).toBe(state);
+    expect(result).toBe(runner.state);
   });
 });
