@@ -92,6 +92,7 @@ import {
   type Substitution,
 } from "./instances";
 import { getModuleOverrides, type JavaOverride } from "./java-overrides";
+import type { LiteralCalls } from "./literals";
 import { extractModule } from "./parser";
 import {
   collectSemanticErrors,
@@ -219,6 +220,7 @@ interface EnvironmentOptions {
   exportChecks?: ExportChecks;
   onTaskLeft?: TaskListener;
   onThrow?: ThrowListener;
+  literalCalls?: LiteralCalls;
   maxHeapObjects?: number;
   shouldLearnStop?: (message: string) => boolean;
   systemProperties?: ReadonlyMap<string, string>;
@@ -1676,6 +1678,7 @@ export const createEnvironment = (
     ((text, code) => options.print(formatPrompt(runtime.isTool, text, code)));
   runtime.onTaskLeft = options.onTaskLeft;
   runtime.onThrow = options.onThrow;
+  runtime.literalCalls = options.literalCalls;
   runtime.properties = new Map(options.systemProperties);
   const linkedModules = new Map<string, LinkedModule>();
   const checkedModules = new Map<string, LinkedModule>();

@@ -104,6 +104,7 @@ import {
 } from "./liveness";
 import { getLiveExpressions } from "./liveness-checker";
 import { prettyPrint, prettyPrintT } from "./pretty-print";
+import type { LiteralCalls } from "./literals";
 import { parenthesizedRanges } from "./parser";
 import {
   getActionPredicate,
@@ -225,6 +226,7 @@ export interface CliSettings {
   onTaskLeft?: TaskListener;
   /** Receives each error that a call throws in a state and that is no violation. */
   onThrow?: ThrowListener;
+  literalCalls?: LiteralCalls;
 }
 
 interface EnvironmentSettings
@@ -1518,6 +1520,7 @@ export const createCheckEnvironment = (
     exportChecks: options.exportChecks,
     onTaskLeft: options.onTaskLeft,
     onThrow: options.onThrow,
+    literalCalls: options.literalCalls,
     maxHeapObjects: options.maxHeapObjects,
     shouldLearnStop: options.shouldLearnStop,
     systemProperties: options.systemProperties,

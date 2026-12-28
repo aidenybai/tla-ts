@@ -34,7 +34,7 @@ import { readMemberTests, readStepGuards } from "./guards";
 import { getNativeFunctions, isIndexKey } from "./native";
 import { createNativeUnits } from "./native-units";
 import { NATIVE_MODULE } from "./native-module";
-import { formatLiteral, type LiteralValue } from "./call-sites";
+import type { LiteralCalls, LiteralValue } from "../../literals";
 import { printCode } from "./code-tree";
 import {
   compileToJsTla,
@@ -112,7 +112,7 @@ interface JsTlaModel extends JsTlaSpec {
   thrownPrefixes: ReadonlyMap<string, string>;
   isStateless: boolean;
   callNames: ReadonlyMap<string, string>;
-  callLabels: ReadonlyMap<string, string>;
+  literalCalls: LiteralCalls;
   stateVariables: readonly string[];
   hasView: boolean;
   isLowered: boolean;
@@ -4289,13 +4289,8 @@ const planModel = (
           ];
         }),
       ]),
-      callLabels: new Map(
-        [...today.callSites].flatMap((called) =>
-          called[1].map((site, index): [string, string] => [
-            `${called[0]}(${index + 1})`,
-            `${called[0]}${site.args.length === 0 ? "" : `(${site.args.map(formatLiteral).join(",")})`}`,
-          ]),
-        ),
+      literalCalls: new Map(
+        [...today.callSites].map((called) => [called[0], called[1].map((site) => site.args)]),
       ),
       stateVariables: today.variables.map((v) => v.name),
       hasView: config.view !== undefined,

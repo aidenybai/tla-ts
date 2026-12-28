@@ -118,7 +118,7 @@ const printTraceState = (printer: MessagePrinter, level: number, step: TraceStep
   printer.print(
     MESSAGE_CODE.statePrint2,
     MESSAGE_LEVEL.state,
-    `${level}: <${(step.label ?? step.action ?? "Initial predicate").replace(/^\S+/, (call) => printer.callLabels?.get(call) ?? call)}>\n${text}`,
+    `${level}: <${step.label ?? step.action ?? "Initial predicate"}>\n${text}`,
   );
 
 const printTrace = (

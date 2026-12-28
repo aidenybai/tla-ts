@@ -55,6 +55,7 @@ import {
 import { getManifestPath, getSlashPath, splitNodeLines } from "../paths";
 import type { Value } from "../values";
 import type { ProgramFile } from "../typescript/spec/specialize";
+import type { LiteralCalls } from "../literals";
 import type { ProgramSystem } from "../typescript/system";
 import type { ExportCounts } from "../typescript/spec/frame";
 import type { LimitedInstance } from "../typescript/spec/instances";
@@ -79,7 +80,7 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   thrownPrefixes?: ReadonlyMap<string, string>;
   isStateless?: boolean;
   callNames?: ReadonlyMap<string, string>;
-  callLabels?: ReadonlyMap<string, string>;
+  literalCalls?: LiteralCalls;
   isLowered?: boolean;
   isStartLooping?: boolean;
   limitedClasses?: LimitedClasses;
@@ -1007,7 +1008,7 @@ const tryLoadCachedEntry = async (
     thrownPrefixes: new Map(image.thrownPrefixes),
     isStateless: image.isStateless,
     callNames: image.callNames === undefined ? undefined : new Map(image.callNames),
-    callLabels: new Map(image.callLabels),
+    literalCalls: new Map(image.literalCalls),
     isLowered: image.isLowered,
     isStartLooping: image.isStartLooping,
   };
@@ -1163,7 +1164,7 @@ const compileJsTlaEntry = async (
         thrownPrefixes: [...model.thrownPrefixes],
         isStateless: model.isStateless,
         callNames: [...model.callNames],
-        callLabels: [...model.callLabels],
+        literalCalls: [...model.literalCalls],
         ...deps,
       });
     }
@@ -1187,7 +1188,7 @@ const compileJsTlaEntry = async (
     thrownPrefixes: model.isScript ? undefined : model.thrownPrefixes,
     isStateless: !model.isScript && model.isStateless,
     callNames: model.isScript ? undefined : model.callNames,
-    callLabels: model.isScript ? undefined : model.callLabels,
+    literalCalls: model.isScript ? undefined : model.literalCalls,
     isLowered: !model.isScript && model.isLowered,
     isStartLooping: !model.isScript && model.isStartLooping,
     limitedClasses: model.isScript ? undefined : model.limitedClasses,
@@ -1453,7 +1454,7 @@ export const compileServiceDirectory = async (
     thrownPrefixes: model.thrownPrefixes,
     isStateless: model.isStateless,
     callNames: model.callNames,
-    callLabels: model.callLabels,
+    literalCalls: model.literalCalls,
     isLowered: model.isLowered,
     serviceVariables: model.serviceVariables,
     callLimit: model.callLimit,
