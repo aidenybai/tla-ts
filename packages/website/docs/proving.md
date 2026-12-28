@@ -248,6 +248,8 @@ Error: No call that tla-ts makes meets what halfContract assumes, so a check of 
 TlaTypeScriptError: half.ts:3:35 No input meets what halfContract assumes, so a proof of it would say nothing
 ```
 
+The library's `check` function returns the status `"error"` for such a contract, with the first text in `failure.message`.
+
 A contract of a method reads the instance from `this`, as in `({ this: cart, post }) => …`. For a loop that runs any number of times, pass `TLA.loopInvariant` the function and what holds at the start of each turn.
 
 ### What the proof covers

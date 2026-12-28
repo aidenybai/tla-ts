@@ -610,10 +610,266 @@ describe("the CLI with TypeScript files", () => {
       );
       expect(runNode(directory, "hooks.mjs").status).toBe(0);
       const result = runCli(directory, ["hooks.mjs"]);
-      expect(result.status).not.toBe(0);
-      expect(result.stderr).toContain(
-        "tla-ts can't import createHook of node:async_hooks, of which it models AsyncLocalStorage and AsyncResource",
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts can't run Node's async_hooks.createHook, which it doesn't model yet",
       );
+    });
+  });
+
+  describe("imports a Node module of which it models a part", () => {
+    const writeFiles = (files: Record<string, string>) => {
+      const directory = copyFixtures("passing");
+      for (const entry of Object.entries(files)) writeFileSync(join(directory, entry[0]), entry[1]);
+      return directory;
+    };
+
+    // https://github.com/aidenybai/tla-ts/issues/3662
+    it.each([
+      [2, 0],
+      [1, 12],
+    ])("checks a model that doesn't use it, with a limit of %i", (limit, status) => {
+      const directory = writeFiles({
+        "unused-worker.ts":
+          'import * as WorkerThreads from "node:worker_threads";\nexport const hasWorker = () => typeof WorkerThreads.Worker === "function";\n',
+        "pure.ts":
+          'export { hasWorker } from "./unused-worker.ts";\nexport const nextCount = (n: number): number => (n < 2 ? n + 1 : n);\n',
+        "model.tla.ts": `import { nextCount } from "./pure.ts";\nexport let count = 0;\nexport function step() { count = nextCount(count); }\nexport const invariant = () => count <= ${limit};\n`,
+      });
+      const result = runCli(directory, ["model.tla.ts"]);
+      expect(result.status).toBe(status);
+      expect(result.stdout).toContain("3 distinct states found");
+    });
+
+    const NAMESPACE = 'import * as all from "node:worker_threads";\n';
+    const MEMBER = "worker_threads.isMainThread";
+    const FIRST_MEMBER = "worker_threads.SHARE_ENV";
+
+    it.each([
+      ["typeof", `${NAMESPACE}const answer = typeof all.isMainThread;`, MEMBER],
+      ["a computed key", `${NAMESPACE}const answer = all[["is", "MainThread"].join("")];`, MEMBER],
+      ["Object.keys", `${NAMESPACE}const answer = Object.keys(all).join();`, FIRST_MEMBER],
+      ["a spread", `${NAMESPACE}const answer = { ...all }.isMainThread;`, FIRST_MEMBER],
+      ["a rest pattern", `${NAMESPACE}const { Worker, ...answer } = all;`, FIRST_MEMBER],
+      [
+        "a function that takes the namespace",
+        `${NAMESPACE}const read = (value) => value.isMainThread;\nconst answer = read(all);`,
+        MEMBER,
+      ],
+      [
+        "a getter that copies the member",
+        `${NAMESPACE}const copy = {};\nfor (const key of Object.getOwnPropertyNames(all)) Object.defineProperty(copy, key, { get: () => all[key] });\nconst answer = copy.isMainThread;`,
+        MEMBER,
+      ],
+      ["its default export", `${NAMESPACE}const answer = all.default.isMainThread;`, MEMBER],
+      [
+        "a default import",
+        'import threads from "node:worker_threads";\nconst answer = threads.isMainThread;',
+        MEMBER,
+      ],
+      ["a named import", 'import { isMainThread as answer } from "node:worker_threads";', MEMBER],
+      [
+        "a namespace that another file exports",
+        'import { all } from "./exports.mjs";\nconst answer = all.isMainThread;',
+        MEMBER,
+      ],
+      [
+        "a name of every export of another file",
+        'import { isMainThread as answer } from "./exports.mjs";',
+        MEMBER,
+      ],
+      [
+        "a namespace of node:process",
+        'import * as all from "node:process";\nconst answer = all.nextTick;',
+        "process.nextTick",
+      ],
+    ])("stops where %s reads a member that has no model", (_name, text, member) => {
+      const directory = writeFiles({
+        "exports.mjs":
+          'export * from "node:worker_threads";\nexport * as all from "node:worker_threads";\n',
+        "read.mjs": `${text}\nlet isKnown = false;\ntry { isKnown = answer !== undefined; } catch {}\nif (isKnown) throw new Error("known");\n`,
+      });
+      expect(runNode(directory, "read.mjs").status).toBe(1);
+      const result = runCli(directory, ["read.mjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        `tla-ts can't run Node's ${member}, which it doesn't model yet`,
+      );
+    });
+
+    describe.each(["worker_threads", "process", "async_hooks"])("of node:%s", (id) => {
+      const getText = (check: string) =>
+        `import * as all from "node:${id}";
+const names = Object.getOwnPropertyNames(all);
+const copy = {};
+for (const key of names) Object.defineProperty(copy, key, { get: () => all[key], enumerable: true });
+let early;
+try { early = later; } catch (error) { early = error.name + error.message; }
+let later = 1;
+const facts = [names, Reflect.ownKeys(all).length, "isMainThread" in all, "nextTick" in all, "createHook" in all, "missing" in all, all.missing, Object.keys(copy).length, all[Symbol.toStringTag], typeof all.default, early, later].map(String).join("|");
+${check}
+`;
+
+      it("answers what doesn't read a member as Node does", () => {
+        const directory = writeFacts("names.mjs", getText, false);
+        expect(getExit(runNode(directory, "names.mjs"))).toEqual([0, ""]);
+        expect(getExit(runCli(directory, ["names.mjs"]))).toEqual([0, ""]);
+      });
+
+      it("fails another list", () => {
+        const directory = writeFacts("names.mjs", getText, true);
+        const node = getExit(runNode(directory, "names.mjs"));
+        expect(node[0]).toBe(1);
+        expect(getExit(runCli(directory, ["names.mjs"]))).toEqual(node);
+      });
+    });
+
+    it("lists process.mainModule where a CommonJS file is the entry", () => {
+      const getRuns = (isListed: boolean) => {
+        const directory = writeFiles({
+          "names.mjs": `import * as all from "node:process";\nexport const isListed = "mainModule" in all;\n`,
+          "entry.cjs": `if (require("./names.mjs").isListed !== ${isListed}) throw new Error("mainModule");\n`,
+        });
+        return [runNode(directory, "entry.cjs").status, runCli(directory, ["entry.cjs"]).status];
+      };
+      expect(getRuns(true)).toEqual([0, 0]);
+      expect(getRuns(false)).toEqual([1, 1]);
+    });
+
+    const STUBS = [
+      ["cluster", "fork", "cluster.fork"],
+      ["dgram", "createSocket", "dgram.createSocket"],
+      ["http2", "connect", "http2.connect"],
+      ["inspector", "url", "inspector.url"],
+      ["querystring", "parse", "querystring.parse"],
+      ["readline", "createInterface", "readline.createInterface"],
+      ["readline/promises", "createInterface", "readline/promises.createInterface"],
+      ["sea", "isSea", "sea.isSea"],
+      ["stream/consumers", "text", "stream/consumers.text"],
+      ["stream/web", "ReadableStreamTee", "stream/web.ReadableStreamTee"],
+      ["tls", "connect", "tls.connect"],
+      ["vm", "runInThisContext", "vm.runInThisContext"],
+    ] as const;
+    const LISTED = ["assert", "assert/strict", ...STUBS.map((stub) => stub[0])];
+
+    it.each([false, true])(
+      "lists the names of the modules that it only loads, wrongly: %s",
+      (isWrong) => {
+        const directory = writeFacts(
+          "loads.mjs",
+          (check) =>
+            `${LISTED.map((id, index) => `import * as all${index} from "node:${id}";\n`).join("")}const facts = [${LISTED.map((_id, index) => `Object.getOwnPropertyNames(all${index}), typeof all${index}.default`).join(", ")}].map(String).join("|");\n${check}\n`,
+          isWrong,
+        );
+        const node = getExit(runNode(directory, "loads.mjs"));
+        expect(node[0]).toBe(isWrong ? 1 : 0);
+        expect(getExit(runCli(directory, ["loads.mjs"]))).toEqual(node);
+      },
+    );
+
+    it.each(STUBS)("loads node:%s and stops where %s is read", (id, key, member) => {
+      const directory = writeFiles({
+        "member.mjs": `import { ${key} } from "node:${id}";\nlet isKnown = false;\ntry { isKnown = ${key}.length >= 0; } catch {}\nif (isKnown) throw new Error("known");\n`,
+      });
+      expect(runNode(directory, "member.mjs").status).toBe(1);
+      const result = runCli(directory, ["member.mjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(`tla-ts can't run Node's ${member}, which`);
+    });
+
+    // https://github.com/aidenybai/tla-ts/issues/3690
+    it.each([
+      [
+        "node:events",
+        'import { EventEmitter } from "node:events";\nconst call = (listener) => { new EventEmitter().on("go", listener).emit("go"); };',
+      ],
+      [
+        "node:util",
+        'import { inspect } from "node:util";\nconst call = (custom) => { inspect({ [inspect.custom]: custom }); };',
+      ],
+    ])("stops where a stack is read that runs through %s", (_name, text) => {
+      const getRun = (read: string) => {
+        const directory = writeFiles({
+          "stack.mjs": `${text}\nlet made;\ncall(() => { made = new Error("made"); });\n${read}\n`,
+        });
+        return [runNode(directory, "stack.mjs"), runCli(directory, ["stack.mjs"])];
+      };
+      const read = getRun("if (!made.stack.includes(' (node:')) throw new Error('no frame');");
+      expect(read[0].status).toBe(0);
+      expect(read[1].status).toBe(75);
+      expect(read[1].stdout).toContain(
+        "tla-ts can't read an error's stack, as it can't tell the frames that Node writes in it",
+      );
+      const unread = getRun("if (made.message !== 'made') throw new Error('other');");
+      expect(unread.map((run) => run.status)).toEqual([0, 0]);
+      const thrown = getRun("throw made;");
+      expect(getExit(thrown[1])).toEqual(getExit(thrown[0]));
+    });
+
+    it("takes node:path/posix, node:path/win32 and node:util/types from their parents", () => {
+      const getRuns = (kind: string) => {
+        const directory = writeFiles({
+          "parts.cjs": `const path = require("node:path");
+const types = require("util/types");
+const facts = [require("path/posix") === path.posix, require("path/win32") === path.win32, types === require("node:util").types, types.isDate(new Date(0)), types.isDate({}), path.posix.join("a", "..", "b")].join();
+if (facts !== "true,true,true,true,false,${kind}") throw new Error(facts);
+`,
+          "parts.mjs": `import * as posix from "node:path/posix";
+import { isDate } from "node:util/types";
+const facts = [posix.default === posix.posix, posix.join("a", "..", "b"), isDate(new Date(0))].join();
+if (facts !== "true,${kind},true") throw new Error(facts);
+`,
+        });
+        return ["parts.cjs", "parts.mjs"].map((file) => [
+          getExit(runNode(directory, file)),
+          getExit(runCli(directory, [file])),
+        ]);
+      };
+      for (const [node, cli] of getRuns("b")) {
+        expect(node).toEqual([0, ""]);
+        expect(cli).toEqual(node);
+      }
+      for (const [node, cli] of getRuns("c")) {
+        expect(node[0]).toBe(1);
+        expect(cli).toEqual(node);
+      }
+    });
+
+    it("loads a package that has the name of a module that needs node:", () => {
+      const getRuns = (name: string) => {
+        const directory = copyFixtures("passing");
+        mkdirSync(join(directory, "node_modules", "sea"), { recursive: true });
+        writeFileSync(
+          join(directory, "node_modules", "sea", "package.json"),
+          '{ "name": "sea", "type": "module", "exports": "./index.js" }\n',
+        );
+        writeFileSync(
+          join(directory, "node_modules", "sea", "index.js"),
+          'export const name = "package";\n',
+        );
+        writeFileSync(
+          join(directory, "sea.mjs"),
+          `import { name } from "sea";\nif (name !== "${name}") throw new Error(name);\n`,
+        );
+        return [getExit(runNode(directory, "sea.mjs")), getExit(runCli(directory, ["sea.mjs"]))];
+      };
+      expect(getRuns("package")).toEqual([
+        [0, ""],
+        [0, ""],
+      ]);
+      const [node, cli] = getRuns("module");
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
+    });
+
+    it("names an import that Node's module lacks", () => {
+      const directory = writeFiles({
+        "missing.mjs": 'import { missing } from "node:worker_threads";\nconsole.log(missing);\n',
+      });
+      expect(runNode(directory, "missing.mjs").status).toBe(1);
+      const result = runCli(directory, ["missing.mjs"]);
+      expect(result.status).toBe(255);
+      expect(result.stderr).toContain("tla-ts can't import missing of node:worker_threads");
     });
   });
 
@@ -1363,25 +1619,29 @@ export const isRight = (): boolean => Number(text) ${bound};
     });
 
     it.each([
-      ["an import", 'import { cpuUsage } from "node:process";', "cpuUsage", 26],
-      ["an export", 'export { cpuUsage } from "node:process";', "cpuUsage", 26],
-      ["a namespace import", 'import * as all from "node:process";', "every export", 22],
-    ])(
-      "names what %s takes before a later import of the same module",
-      (_name, statement, taken, column) => {
+      ["an import", 'import { cpuUsage } from "node:process";'],
+      ["an export", 'export { cpuUsage } from "node:process";'],
+      ["a namespace import", 'import * as all from "node:process";'],
+    ])("runs %s before a later import of the same module, as Node does", (_name, statement) => {
+      const getRuns = (type: string) => {
         const directory = copyFixtures("passing");
         writeFileSync(
           join(directory, "taken.mts"),
-          `${statement}\nimport { env } from "node:process";\nif (typeof env !== "object") throw new Error("env");\n`,
+          `${statement}\nimport { env } from "node:process";\nif (typeof env !== "${type}") throw new Error("env");\n`,
         );
-        expect(runNode(directory, "taken.mts").status).toBe(0);
-        const result = runCli(directory, ["taken.mts"]);
-        expect(result.status).toBe(255);
-        expect(result.stderr).toContain(
-          `taken.mts:1:${column} tla-ts can't import ${taken} of node:process`,
-        );
-      },
-    );
+        writeFileSync(join(directory, "outer.mts"), 'import "./taken.mts";\n');
+        return [
+          getExit(runNode(directory, "outer.mts")),
+          getExit(runCli(directory, ["outer.mts"])),
+        ];
+      };
+      const [node, cli] = getRuns("object");
+      expect(node[0]).toBe(0);
+      expect(cli).toEqual(node);
+      const [wrongNode, wrongCli] = getRuns("function");
+      expect(wrongNode[0]).toBe(1);
+      expect(wrongCli).toEqual(wrongNode);
+    });
 
     it("doesn't pass a program that Node rejects for a name of an earlier namespace import", () => {
       const directory = copyFixtures("passing");
@@ -1391,9 +1651,9 @@ export const isRight = (): boolean => Number(text) ${bound};
       );
       expect(runNode(directory, "namespace.mts").status).toBe(1);
       const result = runCli(directory, ["namespace.mts"]);
-      expect(result.status).toBe(255);
-      expect(result.stderr).toContain(
-        "namespace.mts:1:22 tla-ts can't import every export of node:process",
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts can't run Node's process.cpuUsage, which it doesn't model yet",
       );
     });
 

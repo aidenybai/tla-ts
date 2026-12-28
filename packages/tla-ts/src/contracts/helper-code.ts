@@ -154,10 +154,14 @@ function $tlaModifies(call, getCells, names) {
 
 const LOGGING_CODE = `
 function $tlaNote(text) {}
-function $tlaTurn(name, start, self, locals, spec) {
+function $tlaIsCovered(call, contract) {
+  try { return $tlaTry(() => { $tlaHolds(call, contract); return true; }, false); } catch { return true; }
+}
+function $tlaTurn(name, start, self, locals, spec, contract) {
   const $now = $tlaMark();
   const $call = { self, args: start[1], exit: undefined, before: start[0], after: $now, locals };
-  if (!$tlaAt($tlaMark(), () => $tlaAssuming(() => $tlaHolds($call, spec)))) $tlaStop("The loop invariant of " + name + " doesn't hold");
+  const isKept = $tlaAt($tlaMark(), () => $tlaAssuming(() => $tlaHolds($call, spec)) || (contract !== undefined && !$tlaIsCovered($call, contract)));
+  if (!isKept) $tlaStop("The loop invariant of " + name + " doesn't hold");
 }
 function $tlaAssumes(call, callback, spec) {
   const calls = $tlaAt(call.before, () => {

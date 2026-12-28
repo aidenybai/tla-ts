@@ -10,9 +10,12 @@ import {
   type InitialStates,
   type SearchStatistics,
 } from "./check";
+import { getAcceptedCompiledSpec } from "./compile";
 import type { ModelConfig } from "./config";
+import { getUnmetLaws } from "./contracts/lowered-tags";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import type { RuntimeInvariant } from "./environment";
+import { EXIT_STATUS } from "./exit-codes";
 import {
   createSharedFingerprints,
   getSharedFingerprintBuffers,
@@ -34,8 +37,10 @@ import {
 } from "./search";
 import { getSpecDescription } from "./spec-description";
 import { forEachInitialState } from "./successors";
+import { getFailureMessage } from "./tlc/messages";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import type { EncodedStates, StateEncoder } from "./transfer";
+import { getExportLines, SKIPPED_EXPORT } from "./typescript/spec/export-lines";
 import { createCanonicalizer, getSequenceElements, getUnorderedString, type Value } from "./values";
 import { spawnWorkers } from "./worker";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
@@ -104,13 +109,34 @@ export const check = (options: CheckOptions & CliSettings): Promise<CheckResult>
   // TLC times its periodic work in whole milliseconds of wall time, from System.currentTimeMillis().
   checkWithClock(options, Date);
 
+const listChecks = (config: ModelConfig) => [
+  ...config.invariants,
+  ...config.properties,
+  ...config.postconditions,
+  ...config.possible,
+  config.periodic,
+];
+
+const listChecksBeyond = (config: ModelConfig, other: ModelConfig) => {
+  const checks = listChecks(other);
+  return listChecks(config).filter((name) => !checks.includes(name));
+};
+
 export const checkWithClock = async (
   options: CheckOptions & CliSettings,
   clock: Clock,
 ): Promise<CheckResult> => {
   const startedAt = clock.now();
-  const print = options.onPrint ?? console.log;
+  const givenPrint = options.onPrint ?? console.log;
+  const skippedLines: string[] = [];
+  const metLaws = new Set<string>();
+  const print = (text: string) => {
+    if (text.startsWith(`"${SKIPPED_EXPORT}`)) skippedLines.push(text.slice(1, -1));
+    givenPrint(text);
+  };
   let printedCount = 0;
+  const printedTexts = new Map<string, number>();
+  let repeatedTexts = new Map<string, number>();
   const learnedGoals = new Set<string>();
   const getKey = (progress: CheckProgress) =>
     [
@@ -129,6 +155,12 @@ export const checkWithClock = async (
         printCount++;
         if (printCount <= printedCount || hostKeys.length > 0) return;
         printedCount = printCount;
+        const repeats = repeatedTexts.get(text) ?? 0;
+        if (repeats > 0) {
+          repeatedTexts.set(text, repeats - 1);
+          return;
+        }
+        if (options.learnKeys) printedTexts.set(text, (printedTexts.get(text) ?? 0) + 1);
         print(text);
       },
       onProgress: (progress) => {
@@ -164,6 +196,12 @@ export const checkWithClock = async (
   const transfer = (options.workers ?? 1) < 2 ? undefined : await import("./transfer");
   const checkAttempt = (attemptOptions: CheckOptions & CliSettings, hostKeys: readonly Value[]) => {
     const config = getModelConfig(attemptOptions);
+    const trace = attemptOptions.trace;
+    if (trace !== undefined) {
+      return import("./trace-validation").then((validation) =>
+        validation.validateTrace({ ...attemptOptions, config, ...createAttempt(hostKeys) }, trace),
+      );
+    }
     const fallBack = (createdString?: string) => {
       if (createdString !== undefined) {
         attemptOptions.onProgress?.({ kind: "sequential-fallback", string: createdString });
@@ -221,6 +259,8 @@ export const checkWithClock = async (
   const checkLearning = async (
     learnedOptions: CheckOptions & CliSettings,
   ): Promise<CheckResult> => {
+    printedCount = 0;
+    repeatedTexts = new Map(printedTexts);
     const learner = await createLearner(learnedOptions, learnedGoals);
     const attemptOptions = learner.options;
     const learning = learner.learning;
@@ -276,7 +316,53 @@ export const checkWithClock = async (
     options.successorWorkers === undefined && options.getWorkerProgram !== undefined
       ? (await import("./successor-workers")).successorWorkerLauncher
       : options.successorWorkers;
-  return checkLearning({ ...options, natives, successorWorkers });
+  const result = await checkLearning({
+    ...options,
+    natives,
+    successorWorkers,
+    onLawMet: (name) => {
+      metLaws.add(name);
+      options.onLawMet?.(name);
+    },
+  });
+  const accepted =
+    options.trace === undefined &&
+    result.status === "success" &&
+    options.preparedModules !== undefined
+      ? getAcceptedCompiledSpec(options.preparedModules)
+      : undefined;
+  if (accepted?.checked === undefined || accepted.source !== options.source) return result;
+  const program = accepted.checked;
+  const config = getModelConfig(options);
+  const compiledConfig = getModelConfig({ config: accepted.config, version: options.version });
+  const isCheckAdded =
+    (options.runtimeInvariants ?? []).length > 0 ||
+    listChecksBeyond(config, compiledConfig).length > 0;
+  const counts = program.exportCounts;
+  const uncalled =
+    counts === undefined || isCheckAdded
+      ? undefined
+      : getExportLines({ ...counts, called: counts.called - skippedLines.length }, program.name)
+          .uncalled;
+  const removedChecks = listChecksBeyond(compiledConfig, config);
+  const lines =
+    uncalled !== undefined
+      ? [...program.notes, ...skippedLines, uncalled]
+      : getUnmetLaws(program.assuming, metLaws)
+          .filter((law) => !removedChecks.includes(law.name))
+          .map((law) => law.text);
+  if (lines.length === 0) return result;
+  return {
+    ...result,
+    status: "error",
+    failure: {
+      ...getFailureMessage(new TlaEvaluationError(lines.join("\n")), false),
+      trace: [],
+      initialState: undefined,
+      exitCode: EXIT_STATUS.specEvaluationFailure,
+      callStack: undefined,
+    },
+  };
 };
 
 const checkWithWorkers = async (

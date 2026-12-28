@@ -189,6 +189,77 @@ describe.concurrent("the TLA language in ordinary TypeScript", () => {
     );
   });
 
+  it.each([
+    [
+      "a namespace import",
+      { "main.ts": 'import * as language from "tla";\nexport const held = language.TLA;\n' },
+      "main.ts:2:1 tla-ts can't check a file that runs the tla package",
+    ],
+    [
+      "a second import",
+      { "main.ts": 'import { check } from "tla";\nexport const held = check;\n' },
+      "main.ts:2:1 tla-ts can't check a file that runs the tla package",
+    ],
+    [
+      "a file that re-exports TLA",
+      {
+        "laws.ts": 'export { TLA as Laws } from "tla";\n',
+        "main.ts": 'export { Laws } from "./laws.ts";\n',
+      },
+      "laws.ts:2:1 tla-ts can't check a file that runs the tla package",
+    ],
+    [
+      "a function taken from TLA",
+      { "main.ts": "const { forall } = TLA;\nexport const law = forall(() => true);\n" },
+      "main.ts:2:7 tla-ts can't use TLA as a value",
+    ],
+  ])("says how to import TLA where it can't read %s", async (_title, files, message) => {
+    const results = await runBoth(files);
+    expect(results.checked.output).toContain(message);
+    expect(results.checked.status).toBe(255);
+    expect(results.proved.output).toContain(message);
+    expect(results.proved.status).toBe(255);
+  });
+
+  it("reads a file that also imports types from tla", async () => {
+    const results = await runBoth({
+      "main.ts": `import type { TlaError } from "tla";
+export type Held = TlaError;
+export const law = TLA.forall((value: 0 | 1) => value < 2);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
+  it.each([
+    ["catch {", "return false;", 0, 0],
+    ["catch (error) {", "return error === undefined;", 0, 0],
+    ["catch ({ message }: any) {", "return message === 'none';", 0, 0],
+    ["catch {", "return false;", 12, 3],
+  ])(
+    "skips a value that TLA.assume leaves out inside try and %s %s",
+    async (clause, body, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `const need = (value: number) => {
+  if (value === ${checkStatus === 0 ? 7 : 2}) throw new Error("odd");
+  return value > 0;
+};
+export const law = TLA.forall((value: 0 | 1 | 2) => {
+  try {
+    TLA.assume(value > 0);
+    return need(value);
+  } ${clause}
+    ${body}
+  }
+});
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
   it("refuses a contract of a class that nothing makes", async () => {
     const result = await check("counter", [
       ["export class Counter", "class Counter"],
@@ -487,6 +558,40 @@ export const add = TLA.contract(
     expect(result.status).toBe(75);
   });
 
+  it.each(["1", "4"])(
+    "names only the contract that no call meets beside one met in a late state, with -workers %s",
+    async (workers) => {
+      const folder = writeFiles({
+        "main.ts": `const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
+class Box {
+  total = 0;
+  add(value: 1 | 2 | 3 | 4) {
+    this.total = (this.total + value) % 300;
+    return this.total;
+  }
+}
+TLA.contract(Box.prototype.add, ({ args, exit }) => {
+  TLA.assume(exit.ok && exit.value === 290 && args[0] === 4);
+  return exit.ok && exit.value === 290;
+});
+const box = new Box();
+export const add = (value: 1 | 2 | 3 | 4) => box.add(value);
+export const read = (page: 1) => box.total * page;
+TLA.contract(read, ({ exit }) => {
+  TLA.assume(box.total > 300);
+  return exit.ok && exit.value === 99;
+});
+export const isFine = () => parts.length === 1;
+`,
+      });
+      const result = await run(folder, ["-workers", workers, "main.ts"]);
+      expect(result.output.split("\n").filter((line) => line.startsWith("Error: "))).toEqual([
+        "Error: No call that tla-ts makes meets what readContract assumes, so a check of it says nothing",
+      ]);
+      expect(result.status).toBe(75);
+    },
+  );
+
   it.each([
     ["a static field", "class Held {\n  static total = 0;\n}", "Held.total = 1;", 3],
     [
@@ -510,6 +615,32 @@ TLA.contract(change, ({ exit }) => exit.ok && TLA.modifies(() => []));
     expect(results.proved.status).toBe(status);
   });
 
+  it.each([
+    ["Set", "add", "new Set<number>([2])", "held.add(3)"],
+    ["Set", "delete", "new Set<number>([2])", "held.delete(2)"],
+    ["Set", "clear", "new Set<number>([2])", "held.clear()"],
+    ["Map", "set", "new Map<number, number>([[2, 3]])", "held.set(2, 4)"],
+    ["Map", "delete", "new Map<number, number>([[2, 3]])", "held.delete(2)"],
+    ["Map", "clear", "new Map<number, number>([[2, 3]])", "held.clear()"],
+  ])(
+    "sees a write to a %s by %s in a contract that calls the function again in pre",
+    async (_kind, _method, held, write) => {
+      const results = await runBoth({
+        "main.ts": `const held = ${held};
+export const change = () => {
+  ${write};
+};
+TLA.contract(change, ({ exit, pre }) => {
+  pre(() => change());
+  return exit.ok && TLA.modifies(() => []);
+});
+`,
+      });
+      expect(results.checked.status).toBe(12);
+      expect(results.proved.status).toBe(3);
+    },
+  );
+
   it("doesn't prove that a function keeps an argument that it freezes", async () => {
     const results = await runBoth({
       "main.ts": `export const lock = (held: { total: 0 | 1 }) => {
@@ -520,6 +651,63 @@ TLA.contract(lock, ({ exit }) => exit.ok && TLA.modifies(() => []));
     });
     expect(results.checked.status).toBe(12);
     expect(results.proved.status).toBe(3);
+  });
+
+  it.each([
+    ["a variable", "TLA.assume(total === 1);"],
+    ["a function of a variable", "TLA.assume(isOne());"],
+    ["a copy of a variable", "const seen = total;\n  TLA.assume(seen === 1);"],
+  ])("reads %s that a contract assumes after the call", async (_title, assumption) => {
+    const getProgram = (body: string, claim: string) => ({
+      "main.ts": `let total: 0 | 1 = 0;
+const isOne = () => total === 1;
+export const change = () => {
+  total = ${body};
+};
+TLA.contract(change, ({ pre, exit }) => {
+  ${assumption}
+  return exit.ok && ${claim};
+});
+`,
+    });
+    const broken = await runBoth(getProgram("1", "TLA.modifies(() => [])"));
+    expect(broken.checked.status).toBe(12);
+    expect(broken.proved.status).toBe(3);
+    const held = await runBoth(getProgram("total === 0 ? 1 : 0", "pre(() => total) === 0"));
+    expect(held.checked.status).toBe(0);
+    expect(held.proved.status).toBe(0);
+  });
+
+  it("doesn't assume away a call that changes its argument", async () => {
+    const results = await runBoth({
+      "main.ts": `export const fill = (held: { total: 0 | 1 }) => {
+  held.total = 1;
+};
+TLA.contract(fill, ({ args: [held], exit }) => {
+  TLA.assume(held.total === 1);
+  return exit.ok && TLA.modifies(() => []);
+});
+`,
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
+  });
+
+  it("bounds a loop by an argument that a contract assumes is small", async () => {
+    const results = await runBoth({
+      "main.ts": `export const climb = (limit: number) => {
+  let step = 0;
+  while (step < limit) step += 1;
+  return step;
+};
+TLA.contract(climb, ({ args: [limit], exit }) => {
+  TLA.assume(limit >= 0 && limit <= 3);
+  return exit.ok && exit.value === limit;
+});
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
   });
 
   it("proves a law whose name the search for an example uses", async () => {
@@ -594,6 +782,140 @@ TLA.contract(count, ({ exit }) => exit.ok && exit.value === 99);
     expect(result.status).toBe(3);
   });
 
+  it.each([
+    ["holds", "locals.step <= limit", 0, 0],
+    ["fails", "locals.step < 2", 14, 3],
+  ])(
+    "proves a loop invariant of a function without a contract that %s",
+    async (_title, claim, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `let count: 0 | 1 | 2 = 0;
+export const climb = (limit: 0 | 1 | 2) => {
+  let step = 0;
+  while (step < limit) step += 1;
+  count = limit;
+};
+TLA.loopInvariant(climb, ({ args: [limit], locals }) => locals.step >= 0 && ${claim});
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
+  it.each([
+    ["a function that holds", "const fact = () => total === 0;\nTLA.assume(fact);", 0, 0],
+    ["a function that fails", "const fact = () => total === 1;\nTLA.assume(fact);", 12, 3],
+    ["a fact about the state that holds", "TLA.assume(() => total === 0);", 0, 0],
+    ["a fact about the state that fails", "TLA.assume(() => total === 1);", 12, 3],
+  ])("checks %s as the program loads", async (_title, assumption, checkStatus, proveStatus) => {
+    const results = await runBoth({
+      "main.ts": `let total: 0 | 1 = 0;
+${assumption}
+export const change = () => {
+  total = 1;
+};
+TLA.invariant(() => total < 2);
+`,
+    });
+    expect(results.checked.status).toBe(checkStatus);
+    expect(results.proved.status).toBe(proveStatus);
+  });
+
+  it.each([
+    [
+      "TLA.invariant",
+      "TLA.invariant(() => {\n  TLA.assume(total < 1);\n  return total === 0;\n});",
+    ],
+    [
+      "TLA.always",
+      "TLA.always((before: { total: number }) => {\n  TLA.assume(before.total === 1);\n  return total === 1;\n});",
+    ],
+  ])("refuses an assumption in %s, which would hide a state", async (operator, law) => {
+    const results = await runBoth({
+      "main.ts": `let total: 0 | 1 = 0;
+export const change = () => {
+  total = 1;
+};
+${law}
+`,
+    });
+    expect(results.checked.output).toContain(`${operator} can't assume anything`);
+    expect(results.checked.status).toBe(255);
+    expect(results.proved.output).toContain(`${operator} can't assume anything`);
+    expect(results.proved.status).toBe(255);
+  });
+
+  it("proves no invariant whose helper assumes a state away", async () => {
+    const results = await runBoth({
+      "main.ts": `let total: 0 | 1 = 0;
+export const change = () => {
+  total = 1;
+};
+const isFirst = () => {
+  TLA.assume(total === 0);
+  return total === 0;
+};
+TLA.invariant(() => isFirst());
+`,
+    });
+    expect(results.checked.status).not.toBe(0);
+    expect(results.proved.output).toContain("can't assume anything");
+    expect(results.proved.status).toBe(255);
+  });
+
+  it.each([
+    ["export *", 'export * from "./door.ts";'],
+    ["export * as", 'export * as door from "./door.ts";'],
+    ["an imported namespace", 'import * as door from "./door.ts";\nexport { door };'],
+  ])("proves the laws of a file that %s exports", async (_title, statement) => {
+    const door = `let opened: 0 | 1 = 0;
+export const open = (width: 0 | 1) => {
+  opened = width;
+};
+TLA.contract(open, ({ args: [width], exit }) => exit.ok && opened === width);
+TLA.always((before: { opened: number }) => opened !== before.opened || opened >= 0);
+`;
+    const held = await runBoth({ "door.ts": door, "main.ts": `${statement}\n` });
+    expect(held.checked.status).toBe(0);
+    expect(held.proved.status).toBe(0);
+    const broken = await runBoth({
+      "door.ts": door.replace("opened === width", "opened === 0"),
+      "main.ts": `${statement}\n`,
+    });
+    expect(broken.checked.status).toBe(12);
+    expect(broken.proved.status).toBe(3);
+  });
+
+  it("proves no invariant from a property of behaviors that a re-export brings in", async () => {
+    const results = await runBoth({
+      "door.ts": `let opened: 0 | 1 = 0;
+export const open = () => {
+  opened = 1;
+};
+TLA.eventually(() => opened === 1);
+`,
+      "main.ts": 'export * from "./door.ts";\n',
+    });
+    expect(results.checked.status).toBe(13);
+    expect(results.proved.output).toContain("a property of behaviors, which tla checks");
+    expect(results.proved.status).toBe(0);
+  });
+
+  it("proves an invariant without TLA that an exported namespace holds", async () => {
+    const results = await runBoth({
+      "door.ts": `let opened: 0 | 1 = 0;
+export const open = (): void => {
+  opened = 1;
+};
+export const isClosed = (): boolean => opened === 0;
+`,
+      "main.ts": 'export * as door from "./door.ts";\n',
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
+  });
+
   it("runs an imported function that has a contract, rather than trust the contract", async () => {
     const half = `export const half = TLA.contract(
   (value: number) => Math.trunc(value / 2),
@@ -612,6 +934,37 @@ export const isSame = TLA.forall((value: 0 | 1 | 2 | 3) => half(value) === value
     expect(results.proved.status).toBe(3);
   });
 
+  it.each([
+    ["holds", "<=", 0, 0],
+    ["fails", "<", 10, 3],
+  ])(
+    "reads an invariant of a for loop without a condition that %s",
+    async (_label, comparison, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `const step = 1;
+export const count = (limit: 0 | 1 | 2) => {
+  let index = 0;
+  for (/* ; */ ; ; ) {
+    if (index >= limit) break;
+    index += step;
+  }
+  return index;
+};
+TLA.loopInvariant(
+  count,
+  ({ args, locals }) => locals.index >= 0 && locals.index ${comparison} args[0],
+);
+TLA.contract(count, ({ args, exit }) => exit.ok && exit.value === args[0]);
+`,
+      });
+      expect(results.checked.output.includes("The loop invariant of count doesn't hold")).toBe(
+        checkStatus !== 0,
+      );
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
   it("reads a clock and a random value as the program loads as the values that it prints", async () => {
     const folder = writeFiles({
       "main.ts": `const started = Date.now();
@@ -629,6 +982,30 @@ export const isStarted = TLA.invariant(() => ticks >= 0 && started >= 0 && seed 
     );
     expect(result.status).toBe(0);
   });
+
+  it.each([
+    ["holds for them", "locals.step <= limit", 0, 0],
+    ["fails for one of them", "locals.step < 3", 10, 3],
+  ])(
+    "checks a loop invariant on the calls that a contract covers, where it %s",
+    async (_title, claim, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `export const climb = (limit: number) => {
+  let step = 0;
+  while (step < limit) step += 1;
+  return step;
+};
+TLA.loopInvariant(climb, ({ args: [limit], locals }) => ${claim});
+TLA.contract(climb, ({ args: [limit], exit }) => {
+  TLA.assume(limit >= 0 && limit <= 4);
+  return exit.ok && exit.value === limit;
+});
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
 
   it("proves nothing about one random value that a function reads", async () => {
     const folder = writeFiles({
@@ -703,6 +1080,27 @@ export const isEven = TLA.forall((value: number) => (value * 2) % 2 === 0);
     expect(result.status).toBe(0);
   });
 
+  it.each([
+    ["holds", "beside a law", "=== 1", "TLA.forall((value: 0 | 1) => value < 2);\n", 0, 0],
+    ["fails", "beside a law", "=== 2", "TLA.forall((value: 0 | 1) => value < 2);\n", 12, 3],
+    ["holds", "alone", "=== 1", "", 0, 0],
+    ["fails", "alone", "=== 2", "", 12, 3],
+  ])(
+    "reads an invariant that %s %s in a program whose state never changes",
+    async (_label, _place, test, law, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `let total = 1;
+export const keep = () => {
+  total %= 2;
+};
+TLA.invariant(() => total ${test});
+${law}`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
   it("refuses to leave a step that it can't model out of a proof of an invariant", async () => {
     const folder = writeFiles({
       "main.ts": `interface Tree {
@@ -745,6 +1143,466 @@ export const hasKeys = TLA.invariant(() => TLA.eq(TLA.domain(box), ["first", "se
       expect(results.proved.status).toBe(proveStatus);
     },
   );
+});
+
+describe("a TLA law in a file that isn't the entry", () => {
+  const MODEL = `let count = 0;
+export const step = () => {
+  count = (count + 1) % 4;
+  return count;
+};
+`;
+
+  it.each([
+    ["TLA.invariant", "TLA.invariant(() => count < 2);", 12],
+    ["TLA.contract", "TLA.contract(step, ({ exit }) => exit.ok && exit.value !== 2);", 12],
+    ["TLA.forall", "export const law = TLA.forall((value: 0 | 1) => value < 1);", 12],
+    ["TLA.always", "TLA.always((before: { count: number }) => count - before.count !== 1);", 13],
+    ["a TLA.always that holds", "TLA.always((before: { count: number }) => before.count < 4);", 0],
+    [
+      "TLA.constraint",
+      "TLA.constraint((before: { count: number }) => before.count < 1);\nTLA.invariant(() => count < 3);",
+      0,
+    ],
+  ])("checks %s in a directory", async (_title, law, status) => {
+    const folder = writeFiles({ "model.ts": `${MODEL}${law}\n` });
+    const result = await run(folder, ["-workers", "1", "."]);
+    expect(result.status).toBe(status);
+  });
+
+  it.each([
+    ["fails", "count - before.count !== 1", 13],
+    ["holds", "before.count < 4", 0],
+  ])("reads the state before a step in a TLA.always that %s", async (_title, claim, status) => {
+    const folder = writeFiles({
+      "model.ts": `${MODEL}TLA.always((before: { count: number }) => ${claim});\n`,
+      "main.ts": 'export * from "./model.ts";\n',
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.status).toBe(status);
+  });
+
+  it.each([
+    ["a directory", "."],
+    ["a file that re-exports it", "main.ts"],
+  ])("refuses assumptions that no call meets in %s", async (_title, target) => {
+    const folder = writeFiles({
+      "model.ts": `${MODEL}TLA.contract(step, ({ exit }) => {
+  TLA.assume(count > 5);
+  return exit.ok;
+});
+`,
+      ...(target === "." ? {} : { "main.ts": 'export * from "./model.ts";\n' }),
+    });
+    const result = await run(folder, ["-workers", "1", target]);
+    expect(result.output).toContain("No call that tla-ts makes meets what stepContract assumes");
+    expect(result.status).toBe(75);
+  });
+
+  it("says nothing about the assumptions of a contract that the entry doesn't export", async () => {
+    const folder = writeFiles({
+      "model.ts": `${MODEL}TLA.contract(step, ({ exit }) => {
+  TLA.assume(count > 5);
+  return exit.ok;
+});
+`,
+      "main.ts": 'export { step } from "./model.ts";\n',
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.output).not.toContain("No call that tla-ts makes");
+    expect(result.status).toBe(0);
+  });
+
+  it("reads an imported variable before a step", async () => {
+    const folder = writeFiles({
+      "state.ts": MODEL.replace("let count", "export let count"),
+      "model.ts": `import { count, step } from "./state.ts";
+export { step };
+TLA.always((before: { count: number }) => count - before.count !== 1);
+`,
+      "main.ts": 'export * from "./model.ts";\n',
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.status).toBe(13);
+  });
+});
+
+describe("TLA.view in a directory", () => {
+  const checkService = (source: string) =>
+    run(writeFiles({ "main.ts": source }), ["-workers", "1", "."]);
+  const getStates = (output: string) =>
+    Number(/([0-9]+) distinct states found/.exec(output)?.[1] ?? Number.NaN);
+  const counter = `let count: 0 | 1 | 2 = 0;
+let calls = 0;
+export const add = async () => {
+  calls = (calls + 1) % 5;
+  const seen = count;
+  await null;
+  count = ((seen + 1) % 3) as 0 | 1 | 2;
+  return count;
+};
+`;
+
+  it("counts states that differ only outside the view as one", async () => {
+    const [full, viewed] = await Promise.all([
+      checkService(counter),
+      checkService(`${counter}TLA.view(() => count);\n`),
+    ]);
+    expect(full.status).toBe(0);
+    expect(viewed.status).toBe(0);
+    expect(getStates(viewed.output)).toBeLessThan(getStates(full.output));
+  });
+
+  it.each([
+    [
+      "a lost update",
+      `${counter.replace("await null", 'await request("read", () => undefined)')}TLA.view(() => count);\n`,
+      "main.add() returns 1",
+    ],
+    [
+      "a read of a balance that is later put back",
+      `let balance: 0 | 1 = 0;
+export const read = async () => {
+  const seen = balance;
+  await request("log", () => undefined);
+  return seen;
+};
+export const attempt = async () => {
+  balance = 1;
+  await request("charge", () => undefined);
+  balance = 0;
+};
+TLA.view(() => balance);
+`,
+      "main.read() returns 1",
+    ],
+  ])("still finds %s", async (_title, source, returned) => {
+    const result = await checkService(`import { request } from "tla-ts:io";\n${source}`);
+    expect(result.status).toBe(12);
+    expect(result.output).toContain("Invariant Linearizable is violated.");
+    expect(result.output).toContain(returned);
+  });
+});
+
+describe("TLA.leadsTo", () => {
+  it.each([
+    ["holds", "opened > 0", 0],
+    ["fails", "opened === 2", 13],
+  ])(
+    "checks a law that %s in its file, through a re-export and in a directory",
+    async (_title, effect, status) => {
+      const door = `let opened: 0 | 1 | 2 = 0;
+export const open = () => {
+  opened = 1;
+};
+TLA.leadsTo(
+  () => opened === 1,
+  () => {
+    // The door stays open.
+    return ${effect};
+  },
+);
+`;
+      const folder = writeFiles({ "door.ts": door, "main.ts": 'export * from "./door.ts";\n' });
+      const service = writeFiles({ "main.ts": door });
+      const results = await Promise.all([
+        run(folder, ["-workers", "1", "door.ts"]),
+        run(folder, ["-workers", "1", "main.ts"]),
+        run(service, ["-workers", "1", "."]),
+      ]);
+      expect(results.map((result) => result.status)).toEqual([status, status, status]);
+    },
+  );
+
+  it.each([
+    ["holds", "lit.has(room)", 0],
+    ["fails", "!lit.has(room)", 13],
+  ])("checks a law that %s for each value of a parameter", async (_title, effect, status) => {
+    const rooms = `type Room = "hall" | "attic";
+const lit = new Set<Room>();
+export const light = (room: Room) => {
+  lit.add(room);
+};
+const isDone = (room: Room) => ${effect};
+export const settles = TLA.leadsTo((room: Room) => lit.has(room), isDone);
+`;
+    const folder = writeFiles({ "rooms.ts": rooms, "main.ts": 'export * from "./rooms.ts";\n' });
+    const results = await Promise.all([
+      run(folder, ["-workers", "1", "rooms.ts"]),
+      run(folder, ["-workers", "1", "main.ts"]),
+    ]);
+    expect(results.map((result) => result.status)).toEqual([status, status]);
+  });
+});
+
+describe("a contract that runs a function with a loop again on the earlier state", () => {
+  it.each([
+    ["===", 0, 0],
+    ["!==", 12, 3],
+  ])("compares the results with %s", async (operator, checkStatus, proveStatus) => {
+    const results = await runBoth({
+      "main.ts": `export const double = (value: 7 | 8) => {
+  let index = 0;
+  while (index < 2) index += 1;
+  return [value].map((item) => item * 2)[0];
+};
+TLA.loopInvariant(double, ({ locals }) => locals.index >= 0);
+TLA.contract(
+  double,
+  ({ args: [value], exit, pre }) => exit.ok && pre(() => double(value)) ${operator} exit.value,
+);
+`,
+    });
+    expect(results.checked.status).toBe(checkStatus);
+    expect(results.proved.status).toBe(proveStatus);
+  });
+});
+
+describe("a property of state that no action changes", () => {
+  it.each([
+    ["TLA.eventually", "TLA.eventually(() => box.total === 1);", 13],
+    ["TLA.eventually", "TLA.eventually(() => box.total === 0);", 0],
+    ["TLA.leadsTo", "TLA.leadsTo(() => box.total === 0, () => box.total === 1);", 13],
+    ["TLA.leadsTo", "TLA.leadsTo(() => box.total === 1, () => box.total === 2);", 0],
+    ["TLA.always", "TLA.always(TLA.eventually(() => box.total === 1));", 13],
+    ["TLA.refines", 'TLA.refines("./Abstract.tla", () => ({ total: box.total }));', 13],
+  ])("checks %s in the one state: %s", async (_operator, property, status) => {
+    const folder = writeFiles({
+      "Abstract.tla": `---- MODULE Abstract ----
+VARIABLE total
+Init == total = 1
+Next == UNCHANGED total
+Spec == Init /\\ [][Next]_total
+====
+`,
+      "main.ts": `const box = { total: 0 };
+export const read = () => box.total;
+${property}
+`,
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.output).not.toContain("0 distinct states generated");
+    expect(result.status).toBe(status);
+  });
+});
+
+describe("TLA.fair", () => {
+  const OPENED = "export const open = (door: 1 | 2) => {\n  opened = door;\n};";
+  const OPENED_BY_CONTRACT =
+    "export const open = TLA.contract((door: 1 | 2) => {\n  opened = door;\n}, ({ exit }) => exit.ok);";
+
+  it.each([
+    ["an action", OPENED, "TLA.fair(open);", 0],
+    ["an action without fairness", OPENED, "", 13],
+    ["an action with its contract", OPENED_BY_CONTRACT, "TLA.fair(open);", 0],
+    ["an action with its contract and no fairness", OPENED_BY_CONTRACT, "", 13],
+  ])(
+    "makes %s happen, in its file and through a re-export",
+    async (_title, action, fairness, status) => {
+      const folder = writeFiles({
+        "door.ts": `let opened: 0 | 1 | 2 = 0;
+${action}
+${fairness}
+TLA.eventually(() => opened > 0);
+`,
+        "main.ts": 'export * from "./door.ts";\n',
+      });
+      const results = await Promise.all(
+        ["door.ts", "main.ts"].map((file) => run(folder, ["-workers", "1", file])),
+      );
+      expect(results.map((result) => result.status)).toEqual([status, status]);
+    },
+  );
+
+  it.each([
+    ["TLA.strongFair", 0],
+    ["TLA.fair", 13],
+  ])("reads %s through a re-export", async (operator, status) => {
+    const folder = writeFiles({
+      "door.ts": `let opened: 0 | 1 | 2 = 0;
+export const flip = () => {
+  if (opened < 2) opened = opened === 0 ? 1 : 0;
+};
+export const finish = () => {
+  if (opened === 1) opened = 2;
+};
+TLA.fair(flip);
+${operator}(finish);
+TLA.eventually(() => opened === 2);
+`,
+      "main.ts": 'export * from "./door.ts";\n',
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.status).toBe(status);
+  });
+});
+
+describe("a function that changes the state and then throws", () => {
+  it.each([
+    ["on one path", "if (amount === 1) return held;\n  held = amount;\n  throw new Error();"],
+    ["on every path", "held = amount;\n  throw new Error();"],
+  ])("breaks an invariant %s, in its file and through a re-export", async (_title, body) => {
+    const folder = writeFiles({
+      "stock.ts": `let held: 0 | 1 | 2 = 0;
+export const reserve = (amount: 1 | 2): number => {
+  ${body}
+};
+TLA.invariant(() => held === 0);
+`,
+      "main.ts": 'export * from "./stock.ts";\n',
+    });
+    const results = await Promise.all([
+      run(folder, ["-workers", "1", "stock.ts"]),
+      run(folder, ["-workers", "1", "main.ts"]),
+    ]);
+    expect(results.map((result) => result.status)).toEqual([12, 12]);
+  });
+
+  it("reaches the state that a law assumes through a re-export", async () => {
+    const folder = writeFiles({
+      "stock.ts": `let held: 0 | 1 = 0;
+export const reserve = (amount: 1): number => {
+  held = amount;
+  throw new Error("no stock");
+};
+export const law = TLA.forall((value: 0 | 1) => {
+  TLA.assume(held === 1);
+  return held + value > 0;
+});
+`,
+      "main.ts": 'export * from "./stock.ts";\n',
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.output).toContain("2 distinct states found");
+    expect(result.status).toBe(0);
+  });
+});
+
+describe("a TLA.forall inside a law", () => {
+  it.each([
+    ["!TLA.forall((inner: boolean) => inner)", 0, 0],
+    ["TLA.forall((inner: boolean) => inner) === false", 0, 0],
+    ["(TLA.forall((inner: 0 | 1) => inner >= value) ? 0 : 1) === value", 0, 0],
+    ["!TLA.forall(TLA.values(0, 1), (inner: number) => inner === value)", 0, 0],
+    ["!TLA.forall((inner: 0 | 1 | 2) => { TLA.assume(inner > 0); return inner > 1; })", 0, 0],
+    ["!TLA.forall((inner: boolean) => inner || !inner)", 12, 3],
+    ["!TLA.forall((inner: 0 | 1 | 2) => { TLA.assume(inner > 1); return inner > 1; })", 12, 3],
+  ])(
+    "decides a law that needs a TLA.forall to be false: %s",
+    async (law, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `export const law = TLA.forall((value: 0 | 1) => ${law});\n`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
+  it("proves a contract that assumes a TLA.forall", async () => {
+    const results = await runBoth({
+      "main.ts": `export const keep = (value: 0 | 1 | 2) => value;
+TLA.contract(keep, ({ args: [value], exit }) => {
+  TLA.assume(TLA.forall((other: 0 | 1) => value > other));
+  return exit.ok && exit.value === 2;
+});
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
+  it.each([
+    ["(inner: boolean) => !inner || inner", 0],
+    ["(inner: 0 | 1) => inner < 2", 0],
+    ["(inner: number) => inner + value === value + inner", 0],
+    ["(inner: 0 | 1) => inner < 1", 3],
+  ])("decides %s in a file that another re-exports", async (inner, status) => {
+    const folder = writeFiles({
+      "laws.ts": `export const law = TLA.forall((value: 0 | 1) => TLA.forall(${inner}));\n`,
+      "main.ts": 'export * from "./laws.ts";\n',
+    });
+    const results = await Promise.all([
+      run(folder, ["tlapm", "--cache-dir", "laws-cache", "laws.ts"]),
+      run(folder, ["tlapm", "--cache-dir", "main-cache", "main.ts"]),
+    ]);
+    expect(results.map((result) => result.status)).toEqual([status, status]);
+  });
+});
+
+describe("a directory whose calls take text that TLA+ strings can't hold", () => {
+  const checkService = (source: string) =>
+    run(writeFiles({ "main.ts": source }), ["-workers", "1", "."]);
+  const getStates = (output: string) => /[0-9]+ distinct states found/.exec(output)?.[0];
+
+  it.each([
+    [
+      "an argument and a result",
+      `let name = "";
+export const set = (next: "é" | "😀") => {
+  name = next;
+  return next;
+};
+`,
+    ],
+    [
+      "an object",
+      `let seen: 0 | 1 = 0;
+export const put = (box: { tag: "é" | "😀"; list: ["é"] }) => {
+  seen = 1;
+  return box.tag;
+};
+`,
+    ],
+    [
+      "an async call",
+      `let last = "";
+export const set = async (next: "é" | "😀") => {
+  last = next;
+  await null;
+  return last;
+};
+`,
+    ],
+    [
+      "an error",
+      `let count: 0 | 1 = 0;
+export const go = (name: "é" | "😀") => {
+  count = 1;
+  throw Object.assign(new Error(name), { detail: name });
+};
+`,
+    ],
+  ])("finds the states that plain text gives for %s", async (_title, source) => {
+    const [odd, plain] = await Promise.all([
+      checkService(source),
+      checkService(source.replaceAll("é", "d").replaceAll("😀", "e")),
+    ]);
+    expect(odd.status).toBe(0);
+    expect(plain.status).toBe(0);
+    expect(getStates(odd.output)).toBeDefined();
+    expect(getStates(odd.output)).toBe(getStates(plain.output));
+  });
+
+  it.each([
+    [
+      "é",
+      String.raw`main.go('\\u00E9') throws Error [detail |-> '\\u00E9'] with the message '\\u00E9'`,
+    ],
+    [
+      String.raw`'\\u00E9'`,
+      String.raw`main.go(\"'\\\\u00E9'\") throws Error [detail |-> \"'\\\\u00E9'\"]: '\\u00E9'`,
+    ],
+  ])("shows %s apart from the text of its escape", async (name, label) => {
+    const result = await checkService(`let count: 0 | 1 = 0;
+export const go = (name: "${name}") => {
+  count = 1;
+  throw Object.assign(new Error(name), { detail: name });
+};
+TLA.invariant(() => count === 0);
+`);
+    expect(result.status).toBe(12);
+    expect(result.output).toContain(`"${label}"`);
+  });
 });
 
 describe("the TLA module that a program runs with", () => {

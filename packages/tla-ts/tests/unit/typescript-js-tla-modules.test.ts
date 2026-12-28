@@ -1073,7 +1073,6 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
 
     it.each([
-      ["new TextDecoder().decode()", "TextDecoder"],
       ["const { abort } = new AbortController(); abort()", "AbortController"],
       ["new AbortController().signal.onabort = () => {}", "AbortSignal"],
       ["Object.create(new AbortController()).signal", "AbortController"],
@@ -1362,7 +1361,7 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
 
     it("stops at a label of another encoding", async () => {
       expect((await checkModules({ "main.js": 'new TextDecoder("utf-16le");' })).message).toContain(
-        "tla-ts can't run the host's TextDecoder",
+        "tla-ts can't run Node's TextDecoder for utf-16le",
       );
     });
 
@@ -4832,16 +4831,26 @@ const log = [copied.default === fs, copied.readFile === fs.readFile, Object.keys
   });
 
   it.each([
-    ["a read of a name that depends on the thread", "worker_threads", "module.isMainThread"],
+    ["a read of a name that depends on the thread", "module.isMainThread", "isMainThread"],
+    [
+      "a name of worker_threads that depends on the thread",
+      "Object.entries(module)",
+      "isInternalThread",
+    ],
+  ])("stops at %s", async (_name, use, member) => {
+    const result = await checkModules({
+      "main.js": `import module from "node:worker_threads";\n${use};`,
+    });
+    expect(result.message).toContain(
+      `tla-ts can't run Node's worker_threads.${member}, which it doesn't model yet`,
+    );
+  });
+
+  it.each([
     ["a write", "http", "module.request = () => {}"],
     ["a write of a missing name", "http", "module.missing = 1"],
     ["delete", "http", "delete module.request"],
     ["Object.defineProperty", "http", "Object.defineProperty(module, 'request', { value: 1 })"],
-    [
-      "a name of worker_threads that depends on the thread",
-      "worker_threads",
-      "Object.entries(module)",
-    ],
     ["Object.freeze", "http", "Object.freeze(module)"],
     ["Object.setPrototypeOf", "http", "Object.setPrototypeOf(module, null)"],
     ...["toString", "constructor", "__proto__", "missing"].flatMap((name) => [
@@ -5334,6 +5343,67 @@ if (index !== -1 || log.length !== expected.length) throw new Error(index + ": "
     };
     const result = await checkEntry(files, "main.js");
     expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+});
+
+describe("runs Node's TextDecoder", () => {
+  const USES = `const log = [];
+const run = (use) => {
+  try {
+    log.push(inspect(use(), { breakLength: Infinity }));
+  } catch (error) {
+    log.push([error.name, error.code, error.message, Object.keys(error)].join("~"));
+  }
+};
+const list = (...values) => new Uint8Array(values);
+const INPUTS = [undefined, list(), list(0x61, 0xc3, 0xa9), list(0xef, 0xbb, 0xbf, 0x62), list(0xff, 0x61), list(0xe2, 0x82), list(0xed, 0xa0, 0x80), list(0x61, 0x62).buffer, new DataView(list(0x61, 0x62, 0x63).buffer, 1), new Uint16Array([0x6161]), Buffer.from("h\u00e9\u{1f600}"), Buffer.from("\ufeffx").subarray(1), "x", null, {}];
+for (const options of [undefined, { fatal: true }, { ignoreBOM: true }, null, 1])
+  for (const input of INPUTS) run(() => new TextDecoder("utf-8", options).decode(input));
+const text = Buffer.from("\ufeffte\u20ac\u{1f600}!");
+for (const size of [1, 2, 3, 5, 9])
+  for (const options of [{}, { fatal: true }, { ignoreBOM: true }])
+    run(() => {
+      const decoder = new TextDecoder("utf8", options);
+      const parts = [];
+      for (let start = 0; start < text.length - 1; start += size) parts.push(decoder.decode(text.subarray(start, start + size), { stream: true }));
+      return [...parts, decoder.decode(list(0xe2)), decoder.decode(list(0xef, 0xbb, 0xbf, 0x7a))].join("|");
+    });
+for (const label of [" UTF-8\\n", "unicode11utf8", "nope", "", 1]) run(() => new TextDecoder(label).encoding);
+for (const key of Reflect.ownKeys(TextDecoder.prototype)) {
+  const own = Object.getOwnPropertyDescriptor(TextDecoder.prototype, key);
+  const member = own.value ?? own.get;
+  run(() => [String(key), own.enumerable, own.configurable, own.writable, member.name, member.length]);
+  run(() => member.call({}));
+}
+run(() => { const decoder = new TextDecoder("utf-8", { fatal: true }); return [decoder, Object.keys(decoder), String(decoder)]; });
+run(() => [util.TextDecoder === TextDecoder, Decoder === TextDecoder, Object.getOwnPropertyDescriptor(globalThis, "TextDecoder").enumerable]);
+`;
+
+  it("gives Node's text and errors", async () => {
+    const util = process.getBuiltinModule("node:util");
+    const log: unknown = new Function("util", "inspect", "Decoder", `${USES}return log;`)(
+      util,
+      util.inspect,
+      util.TextDecoder,
+    );
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": `import util, { inspect, TextDecoder as Decoder } from "node:util";
+${USES}const expected = ${JSON.stringify(log)};
+const index = expected.findIndex((text, position) => text !== log[position]);
+if (index !== -1 || log.length !== expected.length) throw new Error(index + ": " + log[index]);`,
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each(["utf-16le", "latin1", "shift_jis"])("stops at the label %s", async (label) => {
+    const source = `const decoder = new TextDecoder();
+if (decoder.decode() === "") new TextDecoder("${label}");`;
+    const result = await checkModules({ "main.js": source });
+    expect(result.message).toMatch(
+      /tla-ts can't run Node's TextDecoder for (?:utf-16le|windows-1252|shift_jis), which it doesn't model yet/,
+    );
   });
 });
 
@@ -7012,6 +7082,65 @@ describe("compiles CommonJS modules as Node loads them", () => {
           })
         ).message,
       ).toContain("tla-ts can't require an ES module that awaits");
+    });
+  });
+
+  // https://github.com/aidenybai/tla-ts/issues/3730
+  describe("goes on with the modules that import one that catches the error of a require", () => {
+    const getCatching = (body: string, expected: string) => ({
+      "package.json": '{ "type": "module" }',
+      "main.js": `import "./log.js";
+        ${body}
+        const result = log.join();
+        if (result !== "${expected}") throw new Error(result);`,
+      "log.js": "globalThis.log = [];",
+      "throws.mjs": 'log.push("loads"); throw new Error("failed");',
+      "catches.cjs": `try { require("./throws.mjs"); } catch (error) { log.push(error.message); }
+        exports.name = "caught";`,
+      "imports.js": 'import { name } from "./catches.cjs"; log.push(name); export { name };',
+      "awaits.js": 'import { name } from "./catches.cjs"; await null; log.push(name);',
+      "twice.cjs": `require("./catches.cjs");
+        try { require("./throws.mjs"); } catch (error) { log.push(error.message); }`,
+      "left.js": `import { right } from "./right.js"; import { name } from "./catches.cjs";
+        export function getName() { return name; } log.push(right);`,
+      "right.js":
+        'import { getName } from "./left.js"; export const right = "right-" + typeof getName;',
+      "fails-in-a-cycle.mjs": 'import "./cycles.mjs"; throw new Error("cycle");',
+      "cycles.mjs": 'import "./fails-in-a-cycle.mjs"; log.push("cycles");',
+      "catches-a-cycle.cjs": `try { require("./fails-in-a-cycle.mjs"); } catch (error) { log.push(error.message); }
+        try { require("./cycles.mjs"); } catch (error) { log.push(error.message); }`,
+    });
+
+    it.each([
+      ["once", 'import "./imports.js";', "loads,failed,caught"],
+      [
+        "at a second require",
+        'import "./twice.cjs"; import "./imports.js";',
+        "loads,failed,failed,caught",
+      ],
+      ["where an importer awaits", 'import "./awaits.js";', "loads,failed,caught"],
+      [
+        "where the importers form a cycle",
+        'import { getName } from "./left.js"; log.push(getName());',
+        "loads,failed,right-function,caught",
+      ],
+      [
+        "where a cycle fails",
+        'import "./catches-a-cycle.cjs"; import "./imports.js";',
+        "cycles,cycle,cycle,loads,failed,caught",
+      ],
+      [
+        "where an import() then fails too",
+        'import "./imports.js"; try { await import("./throws.mjs"); } catch (error) { log.push(error.message); }',
+        "loads,failed,caught,failed",
+      ],
+    ])("%s", async (_name, body, expected) => {
+      expect((await checkModules(getCatching(body, expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const result = await checkModules(getCatching('import "./imports.js";', "loads,failed"));
+      expect(result.message).toContain(THREW);
     });
   });
 

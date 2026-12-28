@@ -33,6 +33,7 @@ describe.concurrent("npm packages", () => {
     ["ajv-reading.ts", 24],
     ["cron-parser-schedule.ts", 7],
     ["date-fns-months.ts", 10],
+    ["decimal-methods.ts", 30],
     ["decimal-tenths.ts", 11],
     ["decimal-total.ts", 11],
     ["eventemitter3-emitter.ts", 14],
@@ -47,6 +48,7 @@ describe.concurrent("npm packages", () => {
     ["lodash-sets.ts", 126],
     ["lru-cache-visits.ts", 245],
     ["luxon-months.ts", 32],
+    ["luxon-zones.ts", 9],
     ["path-to-regexp-routes.ts", 12],
     ["qs-filters.ts", 10],
     ["qs-options.ts", 160],
@@ -57,11 +59,13 @@ describe.concurrent("npm packages", () => {
     ["uuid-ids.ts", 23],
     ["valibot-limit.ts", 3],
     ["zod-parse.ts", 18],
+    ["zustand-apis.ts", 180],
     ["zustand-store.ts", 68],
     ["zustand-stores.ts", 15],
     ["zustand-volume.ts", 23],
   ])("checks every state of %s", async (file, states) => {
     const result = await checkNpmFile(DIRECTORY, file);
+    expect(result.stdout).not.toContain("tla-ts calls no");
     expect(result.stdout).toContain("Model checking completed. No error has been found.");
     expect(result.stdout).toContain(` ${states} distinct states found, 0 states left on queue.`);
     expect(result.exit).toBe(0);
@@ -110,6 +114,7 @@ describe.concurrent("npm packages", () => {
     ["cron-parser-schedule.ts", 79],
     ["date-fns-months.ts", 44],
     ["date-fns-units.ts", 49],
+    ["decimal-methods.ts", 229],
     ["decimal-tenths.ts", 22],
     ["decimal-total.ts", 22],
     ["eventemitter3-emitter.ts", 305],
@@ -121,17 +126,19 @@ describe.concurrent("npm packages", () => {
     ["lru-cache-pages.ts", 44],
     ["lru-cache-visits.ts", 44],
     ["luxon-months.ts", 22],
+    ["luxon-zones.ts", 76],
     ["path-to-regexp-routes.ts", 49],
     ["qs-filters.ts", 22],
     ["qs-options.ts", 130],
-    ["semver-releases.ts", 22],
     ["semver-exports.ts", 49],
+    ["semver-releases.ts", 22],
     ["superjson-map.ts", 22],
     ["superjson-url.ts", 22],
     ["superjson-values.ts", 39],
     ["uuid-ids.ts", 76],
     ["valibot-limit.ts", 22],
     ["zod-order.ts", 30],
+    ["zustand-apis.ts", 424],
     ["zustand-ledger.ts", 58],
     ["zustand-stores.ts", 59],
     ["zustand-volume.ts", 31],

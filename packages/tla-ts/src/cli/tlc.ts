@@ -102,6 +102,7 @@ import {
   type JavaProperties,
 } from "./shared";
 import { type CompiledSpec, markAcceptedCompiledSpec } from "../compile";
+import { getUnmetLaws } from "../contracts/lowered-tags";
 import type { CompiledInput } from "./typescript";
 import type { LimitedInstance } from "../typescript/spec/instances";
 import {
@@ -128,6 +129,7 @@ const EXIT_CODES: Record<CheckStatus, number> = {
   "liveness-violation": EXIT_STATUS.livenessViolation,
   "postcondition-violation": EXIT_STATUS.assumptionViolation,
   "periodic-violation": EXIT_STATUS.assumptionViolation,
+  "trace-mismatch": EXIT_STATUS.traceMismatch,
   error: EXIT_STATUS.error,
 };
 
@@ -453,21 +455,8 @@ const checkSpec = async (
           frame: await import("../typescript/spec/export-lines"),
         };
   const metLaws = new Set<string>();
-  const written =
-    compiled !== undefined && fileSystem.existsSync(compiled.path)
-      ? fileSystem.readFileSync(compiled.path, "utf8")
-      : "";
-  const assuming =
-    compiled !== undefined && /\bassumes?\b/.test(written)
-      ? (await import("../contracts/desugar")).listAssuming(written, compiled.path)
-      : [];
   const getUnmetLines = () =>
-    assuming
-      .filter((name) => !metLaws.has(name))
-      .map(
-        (name) =>
-          `Error: No call that tla-ts makes meets what ${name.slice(name.indexOf(":") + 1)} assumes, so a check of it says nothing`,
-      );
+    getUnmetLaws(compiled?.assuming ?? [], metLaws).map((law) => `Error: ${law.text}`);
   let skippedExports = 0;
   const getExportLinesOfRun = () =>
     counted?.frame.getExportLines(
@@ -650,6 +639,7 @@ const checkSpec = async (
           getWorkerProgram: workerPrograms?.encodeWorkerModules(input.preparedModules),
           learnKeys: learnInput && (async (keys) => getLearnedSpec(await learnInput(keys))),
           answerHost: input.answerHost,
+          orderView: input.orderView,
         };
       };
       if (compiled !== undefined) {
@@ -662,9 +652,17 @@ const checkSpec = async (
           ? createReplayPrinter(printer)
           : undefined;
       const shown = replay?.printer ?? printer;
+      const throwNotes =
+        compiled?.thrownPrefixes === undefined
+          ? undefined
+          : (await import("./throw-notes")).createThrowNotes(
+              compiled.thrownPrefixes,
+              printer.printOutput,
+            );
       const options: CheckOptions & CliSettings = {
         learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
         answerHost: compiled?.answerHost,
+        orderView: compiled?.orderView,
         workers: args.workers,
         shouldDeferWorkers: !args.hasWorkersOption,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
@@ -737,12 +735,14 @@ const checkSpec = async (
                 compiled.isStateless === true,
                 console.log,
               ),
+        onThrow: throwNotes?.onThrow,
         onLawMet: (name) => metLaws.add(name),
         onPrint:
           counted === undefined
             ? shown.printOutput
             : (text) => {
                 if (text.startsWith(`"${counted.frame.SKIPPED_EXPORT}`)) skippedExports += 1;
+                throwNotes?.markPrinted(text);
                 shown.printOutput(text);
               },
         source,
@@ -889,8 +889,13 @@ const checkSpec = async (
       const callGraph =
         compiled?.serviceVariables &&
         (await import("../typescript/spec/linearize")).createCallGraph(compiled.serviceVariables);
+      const trace =
+        args.tracePath === undefined
+          ? undefined
+          : (await import("./trace-file")).readTraceFile(args.tracePath);
       const checked = await check({
         ...options,
+        trace,
         stateGraph: callGraph?.stateGraph,
         onLongSearch: optimizeEverywhere,
       }).finally(optimizeEverywhere);
@@ -916,13 +921,14 @@ const checkSpec = async (
         await printMissingConstant(stopMessage);
         return nodeExit;
       }
-      const exportLines = result.status === "success" ? getExportLinesOfRun() : undefined;
+      const isSearched = result.status === "success" && trace === undefined;
+      const exportLines = isSearched ? getExportLinesOfRun() : undefined;
       if (exportLines?.uncalled !== undefined) {
         console.log(exportLines.uncalled);
         printFinished();
         return EXIT_STATUS.specEvaluationFailure;
       }
-      const unmetLines = result.status === "success" ? getUnmetLines() : [];
+      const unmetLines = isSearched ? getUnmetLines() : [];
       if (unmetLines.length > 0) {
         for (const line of unmetLines) console.log(line);
         printFinished();
@@ -944,13 +950,13 @@ const checkSpec = async (
         printer,
         timing,
         endlessCounter,
+        trace?.length,
       );
       if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
       await printMissingConstant(stopMessage);
-      const isCutShort =
-        result.status === "success" && (compiled?.exportCounts?.partlyChecked ?? 0) > 0;
+      const isCutShort = isSearched && (compiled?.exportCounts?.partlyChecked ?? 0) > 0;
       return isCutShort ||
         (!result.violation?.hasReportedThrow &&
           stopMessage !== undefined &&
@@ -1087,6 +1093,10 @@ export const checkSpecs = async (
     console.error("Error: -config applies to one specification, but several were given.");
     return 1;
   }
+  if (parsed.tracePath !== undefined && specPaths.length > 1) {
+    console.error("Error: --trace applies to one specification, but several were given.");
+    return 1;
+  }
   const findSpec = (path: string) =>
     fileSystem.existsSync(path) || isAbsolute(path)
       ? path
@@ -1152,6 +1162,11 @@ export const checkSpecs = async (
               if (held !== undefined) releaseHeldOutput(held);
               const program = contracts.readLanguageFile(path);
               if ((await import("../contracts/program")).isContractProgram(program)) {
+                if (parsed.tracePath !== undefined) {
+                  throw new TlaTypeScriptError(
+                    "tla-ts can't check a trace against contracts: they describe calls, not steps from one state to the next",
+                  );
+                }
                 return contracts.checkContracts(program, parsed.workers);
               }
               return contracts.checkSpecification(
@@ -1177,6 +1192,11 @@ export const checkSpecs = async (
           ) {
             throw new TlaTypeScriptError(
               "tla-ts can't check a service's calls in simulation or depth-first search: it compares them with the whole state graph",
+            );
+          }
+          if (isService(path) && parsed.tracePath !== undefined) {
+            throw new TlaTypeScriptError(
+              "tla-ts can't check a trace against a service: a trace holds a model's variables, and a service's state is its calls",
             );
           }
           const shownNotes = new Set<string>();
@@ -1211,6 +1231,7 @@ export const checkSpecs = async (
                     isBounded:
                       parsed.mode !== "model-check" ||
                       parsed.dfidDepth !== undefined ||
+                      parsed.tracePath !== undefined ||
                       parsed.moduleOperators.length > 0,
                     isEnvironmentLearned:
                       parsed.mode === "model-check" && parsed.dfidDepth === undefined,

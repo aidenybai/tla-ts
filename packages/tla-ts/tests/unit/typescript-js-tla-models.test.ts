@@ -1080,6 +1080,77 @@ export const isRight = () => sold + stock === 2;
       ]);
       expect(result.message).toContain("the native canonical form differs");
     });
+
+    const getKeySource = (assign: string) => `
+      const box: any = {
+        async wait() {
+          ${assign.replace("KEY", 'makeKey("a") as unknown as string').replace("LATE", 'await new Promise<string>((resolve) => { release = () => resolve("kept"); })')};
+        },
+      };
+      let release: (() => void) | undefined;
+      const makeKey = (name: string) => ({ toString: () => name });
+      const isWritten = () => Reflect.ownKeys(box).length > 1;
+      export const startFirst = () => {
+        if (release !== undefined || isWritten()) return;
+        makeKey("unused");
+        void box.wait();
+      };
+      export const startLast = () => {
+        if (release !== undefined || isWritten()) return;
+        void box.wait();
+        makeKey("unused");
+      };
+      export const finish = () => {
+        makeKey("other");
+        release?.();
+        release = undefined;
+      };
+      export const isKeyKept = () =>
+        Reflect.ownKeys(box).every((key) =>
+          typeof key === "symbol" ? key.description === "a" : key === "a" || key === "wait");
+    `;
+
+    it.each([
+      "this[KEY] = LATE",
+      "this[KEY] += LATE",
+      "this[KEY] ??= LATE",
+      "super[KEY] = LATE",
+      'this[Symbol("a")] = LATE',
+    ])("keeps the key of a call that waits in %s", async (assign) => {
+      const source = getKeySource(assign);
+      const path = join(directory, "key.ts");
+      writeFileSync(path, source);
+      expect(runStepsInNode(path, ["startFirst", "finish", "startLast"])).toEqual(
+        Array.from({ length: 4 }, () => ({ isKeyKept: true })),
+      );
+      expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 3, 6]);
+    });
+
+    it("finds that a call writes the name of an object key after it waits", async () => {
+      const source = getKeySource("this[KEY] = LATE").replace(
+        /export const isKeyKept[^]*/,
+        'export const isUnwritten = () => !("a" in box);',
+      );
+      expect((await checkModel(source, "spec.ts", "compared")).status).toBe("invariant-violation");
+    });
+
+    it("fails where the walk skips the object key of a waiting assignment", async () => {
+      const source = getKeySource("this[KEY] = LATE");
+      const result = await checkModel(source, "spec.ts", "compared", [
+        String.raw`\o PlainMaybeRef(ref.name, r)`,
+        "",
+      ]);
+      expect(result.message).toContain("which is not in the domain of the function");
+    });
+
+    it("fails where the rename skips the object key of a waiting assignment", async () => {
+      const source = getKeySource("this[KEY] = LATE");
+      const result = await checkModel(source, "spec.ts", "compared", [
+        "!.name = PlainRenameMaybe(@, number, r), ",
+        "",
+      ]);
+      expect(result.message).toContain("the native canonical form differs");
+    });
   });
 
   describe("starts a service's exported async calls and completes their requests in any order", () => {
@@ -4718,13 +4789,13 @@ export const isNewest = () => version === 0 || cached === "CwKAZmluYWwD";
       ).toEqual(["invariant-violation", 1, 1]);
     });
 
-    it("stops where a step reads the TextDecoder that it makes", async () => {
+    it("stops where a step reads the AbortController that it makes", async () => {
       const result = await checkModel(
-        getSource('new TextDecoder().encoding !== "wrong"'),
+        getSource('new AbortController().reason !== "wrong"'),
         "spec.mjs",
       );
       expect(result.status).not.toBe("invariant-violation");
-      expect(result.message).toContain("tla-ts can't run the host's TextDecoder");
+      expect(result.message).toContain("tla-ts can't run the host's AbortController");
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
@@ -5231,11 +5302,10 @@ export const small = () => count < 2;
     const source = `
       export class Counter {
         readonly count: 0 | 1;
+        readonly next: number;
         constructor(count: 0 | 1) {
           this.count = count;
-        }
-        get next() {
-          return this.count + 1;
+          this.next = count + 1;
         }
       }
       export const read = (counter: Counter) => counter.count;
@@ -5254,6 +5324,22 @@ export const small = () => count < 2;
       expect(new Set(domains).size).toBe(1);
       expect(code).toMatch(new RegExp(`^${domains[0]} == \\{constructed `, "m"));
       expect(code.match(/^Constructs\d+\(x\) ==/gm)).toHaveLength(1);
+    });
+
+    it("builds the counters once where tla-ts checks their class too", async () => {
+      const result = await checkModel(
+        source.replace("readonly next", "get twice() { return this.count * 2; } readonly next"),
+      );
+      expect(result.status).toBe("success");
+      const code = result.code ?? "";
+      const domains = [...code.matchAll(/^Calls\d+ == .* : (Constructs\d+)\(constructed\)/gm)].map(
+        (match) => match[1],
+      );
+      expect(domains).toHaveLength(2);
+      expect(new Set(domains).size).toBe(1);
+      expect(code.match(/^Constructs\d+\(x\) ==/gm)).toHaveLength(1);
+      expect(code.match(/^Construct\d+\(s, x\) ==/gm)).toHaveLength(1);
+      expect(code.match(/^Built\d+ == /gm)).toHaveLength(1);
     });
   });
 
@@ -5574,6 +5660,31 @@ export const small = () => count < 2;
       expect(result.message).toContain(
         "tla-ts can't read the stack of an error that a model's earlier step made",
       );
+    });
+
+    it("merges an error that the console showed with one that it didn't", async () => {
+      const getLoggingSource = (logged: string) => `
+        Error.stackTraceLimit = 1;
+        let kept: Error | undefined;
+        let isRead = false;
+        export const keep = (isLogged: boolean) => {
+          if (kept !== undefined) return;
+          const error = new Error("x");
+          if (isLogged) console.log(${logged});
+          kept = error;
+        };
+        export const log = () => {
+          if (kept !== undefined) console.log({ kept });
+        };
+        export const read = () => {
+          const text = new Error("read").stack;
+          if (kept !== undefined) isRead = typeof text === "string";
+        };
+        export const isKept = () => !isRead || kept !== undefined;
+      `;
+      for (const logged of ['"no error"', "error", "{ error }"]) {
+        expectCounts(await checkModel(getLoggingSource(logged))).toEqual(["success", 3, 5]);
+      }
     });
   });
 
@@ -6359,7 +6470,7 @@ export const small = () => count < 2;
     it("stops where with throws past the end, as Node throws", async () => {
       expect((await exploreInNode(outside, "spec.ts")).status).toBe("error");
       expect((await checkModel(outside, "spec.ts")).message).toContain(
-        "tla-ts can't read the message that Node writes for an error it throws",
+        "RangeError, with the message that Node writes",
       );
     });
 

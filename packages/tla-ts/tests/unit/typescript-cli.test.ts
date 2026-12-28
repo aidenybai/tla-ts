@@ -267,6 +267,39 @@ ${method}}
     });
   });
 
+  describe("names an error that Node makes, and exits as for one that the program makes", () => {
+    const COUNT =
+      "let count = 0;\nexport const step = () => {\n  count = (count + 1) % 4;\n  STEP\n};\n";
+    const LAW =
+      'import { TLA } from "tla";\nexport const law = TLA.forall((value: 0 | 1) => {\n  FAIL\n  return value < 2;\n});\n';
+    const FAIL = 'if (count === 3) decodeURIComponent("%");';
+
+    it.each([
+      [
+        "an invariant",
+        `${COUNT.replace("  STEP\n", "")}export const isSmall = () => {\n  ${FAIL}\n  return true;\n};\n`,
+        76,
+      ],
+      ["a step", COUNT.replace("STEP", FAIL), 14],
+      ["a law", LAW.replace("FAIL", FAIL.replace("count === 3", "value === 1")), 75],
+      ["the top level", `const count = 3;\n${FAIL}\nexport const getCount = () => count;\n`, 10],
+    ])("thrown in %s", (_place, source, status) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "decode.ts"), source);
+      const decoded = runCli(directory, ["-strictThrows", "decode.ts"]);
+      expect(decoded.stdout).toMatch(/URIError, with the message that Node writes/);
+      expect(decoded.stdout).not.toContain("tla-ts can't");
+      expect(decoded.status).toBe(status);
+      writeFileSync(
+        join(directory, "decode.ts"),
+        source.replace('decodeURIComponent("%")', 'throw new Error("odd")'),
+      );
+      const thrown = runCli(directory, ["-strictThrows", "decode.ts"]);
+      expect(thrown.stdout).toMatch(/odd/);
+      expect(thrown.status).toBe(status);
+    });
+  });
+
   describe("exits as a check it can't finish where a call reads what tla-ts leaves out", () => {
     const RANDOM =
       '"tla-ts can\'t read a value made from Math.random, which the host picks at random"';
@@ -4066,6 +4099,38 @@ export const double = (value: 1 | 2): number => value * 2;
         'tla-ts calls decode only with Box<S["Type"]> := boxNumber()\n',
       );
       expect(result.status).toBe(0);
+    });
+
+    it.each([
+      ["string", "", "Outcome<never>", '"a"'],
+      ["A", "<A,>", "Outcome<never>", '"a"'],
+      ["readonly string[]", "", "Outcome<readonly never[]>", '["a"]'],
+      ["Promise<string>", "", "Outcome<Promise<never>>", 'Promise.resolve("a")'],
+      ["string | number", "", "Outcome<number>", '"a"'],
+    ])("Outcome<%s>%s from a factory that returns %s", (argument, parameters, returned, value) => {
+      const result = check(
+        `export interface Outcome<out A> {\n  readonly value?: A;\n  isDone(): boolean;\n}\nexport const fail = (): ${returned} => ({ isDone: () => false });\nexport const decode = ${parameters}(outcome: Outcome<${argument}>) =>\n  (outcome.isDone() ? undefined : outcome)!.value;\n`,
+        `api.decode({ value: ${value}, isDone: () => true })`,
+      );
+      expect(result.stdout).toContain(
+        `tla-ts calls decode only with Outcome<${argument}> := fail()\n`,
+      );
+      expect(result.stdout).toContain(
+        "tla-ts checks 1 of the 2 functions that box.ts exports: the lines above say which 1 it calls with only some parameter values",
+      );
+      expect(result.status).toBe(0);
+    });
+
+    it("doesn't say only where one factory gives each type argument and the other gives never", () => {
+      const result = check(
+        "export interface Outcome<out A, out E> {\n  readonly value?: A;\n  readonly error?: E;\n  isDone(): boolean;\n}\nexport const fail = (error: string): Outcome<never, string> => ({ error, isDone: () => false });\nexport const succeed = (value: number): Outcome<number, never> => ({ value, isDone: () => true });\nexport const decode = (outcome: Outcome<number, string>) =>\n  (outcome.isDone() ? undefined : outcome)!.value;\n",
+        "api.decode(api.succeed(0))",
+      );
+      expect(result.stdout).toContain(
+        "tla-ts calls decode with Outcome<number, string> := fail(error), succeed(value)",
+      );
+      expect(result.stdout).toContain(`"decode throws: ${fault}"`);
+      expect(result.status).toBe(10);
     });
 
     it("counts a function that can't fail as checked where its factories cover the type", () => {

@@ -378,13 +378,16 @@ GatherAsyncRequests(s, m, phases, seen, acc) ==
 ModuleLink(s, m) ==
   IF ModuleAt(s, m).kind = "synthetic" THEN Ok(SyntheticLink(s, m), Empty) ELSE
   LET r == InnerModuleLinking(s, m, <<>>, 0) IN
-  IF IsAbrupt(r) THEN Abrupt(SetStatuses(r.s, "linking", [status |-> "unlinked"]), r.c) ELSE Ok(r.s, Empty)
-\* The modules with the status from, with fields set. Only the modules on the DFS stack have
-\* status "linking" or "evaluating".
-SetStatuses(s, from, fields) ==
+  IF IsAbrupt(r) THEN Abrupt(SetStatuses(r.s, "linking", ModulesWith(s, "linking"), [status |-> "unlinked"]), r.c) ELSE Ok(r.s, Empty)
+\* The modules with the status from, with fields set, except those of outer, which had it before. Only
+\* the modules on the DFS stack have status "linking" or "evaluating", and an outer one may catch the
+\* error of a module that it requires.
+SetStatuses(s, from, outer, fields) ==
   LET modules == s.modules IN
   [s EXCEPT !.modules = [m \in DOMAIN modules |->
-                           IF modules[m].kind # "synthetic" /\ modules[m].status = from THEN fields @@ modules[m] ELSE modules[m]]]
+                           IF modules[m].kind # "synthetic" /\ modules[m].status = from /\ m \notin outer
+                           THEN fields @@ modules[m] ELSE modules[m]]]
+ModulesWith(s, status) == {m \in DOMAIN s.modules : IF s.modules[m].kind = "synthetic" THEN FALSE ELSE s.modules[m].status = status}
 SyntheticLink(s, m) ==
   LET env == NewModuleEnvironment(s, s.globalEnv, m)
       created == CreateMutableBinding(env.s, env.e, N("default"), FALSE)
@@ -478,7 +481,8 @@ ModuleEvaluate(s, m0) ==
      LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
          r == InnerModuleEvaluation(SetModule(cap.s, m, [capability |-> Val(cap)]), m, <<>>, 0)
          settled == CASE IsAbrupt(r) ->
-                           Call(SetStatuses(r.s, "evaluating", [status |-> "evaluated", error |-> r.c.value]),
+                           Call(SetStatuses(r.s, "evaluating", ModulesWith(s, "evaluating"),
+                                            [status |-> "evaluated", error |-> r.c.value]),
                                 Val(cap).reject, Undefined, <<r.c.value>>)
                       [] ModuleAt(r.s, m).status = "evaluated" -> Call(r.s, Val(cap).resolve, Undefined, <<Undefined>>)
                       [] OTHER -> Ok(r.s, Undefined)
@@ -559,13 +563,14 @@ AsyncModuleExecutionFulfilled(s, m) ==
 SettleEvaluated(s, m) ==
   LET s1 == SetModule(s, m, [asyncOrder |-> -1, status |-> "evaluated"]) IN
   IF ModuleAt(s1, m).capability = Empty THEN s1 ELSE Call(s1, ModuleAt(s1, m).capability.resolve, Undefined, <<Undefined>>).s
-\* GatherAvailableAncestors (§16.2.1.6.1.3.3), returning [s, list].
+\* GatherAvailableAncestors (§16.2.1.6.1.3.3), returning [s, list]. The specification reads the
+\* cycle root of a module that threw before its cycle was complete, which has none.
 GatherAvailableAncestors(s, m, list) == GatherFrom(s, ModuleAt(s, m).asyncParents, list)
 GatherFrom(s, parents, list) ==
   IF parents = <<>> THEN [s |-> s, list |-> list] ELSE
   LET ancestor == Head(parents)
       s1 == SetModule(s, ancestor, [pendingAsync |-> ModuleAt(s, ancestor).pendingAsync - 1])
-      more == CASE ancestor \in Range(list) \/ ModuleAt(s, ModuleAt(s, ancestor).cycleRoot).error # Empty -> [s |-> s, list |-> list]
+      more == CASE ancestor \in Range(list) \/ ModuleAt(s, ancestor).error # Empty \/ ModuleAt(s, ModuleAt(s, ancestor).cycleRoot).error # Empty -> [s |-> s, list |-> list]
                 [] ModuleAt(s1, ancestor).pendingAsync # 0 -> [s |-> s1, list |-> list]
                 [] ModuleAt(s1, ancestor).hasTLA -> [s |-> s1, list |-> Append(list, ancestor)]
                 [] OTHER -> GatherAvailableAncestors(s1, ancestor, Append(list, ancestor))
