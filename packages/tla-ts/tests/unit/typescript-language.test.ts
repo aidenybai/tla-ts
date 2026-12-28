@@ -232,6 +232,38 @@ export const law = TLA.forall((value: 0 | 1) => value < 2);
     expect(results.proved.status).toBe(0);
   });
 
+  it.each([
+    ["!TLA.forall((inner: boolean) => inner)", 0, 0],
+    ["TLA.forall((inner: boolean) => inner) === false", 0, 0],
+    ["(TLA.forall((inner: 0 | 1) => inner >= value) ? 0 : 1) === value", 0, 0],
+    ["!TLA.forall(TLA.values(0, 1), (inner: number) => inner === value)", 0, 0],
+    ["!TLA.forall((inner: 0 | 1 | 2) => { TLA.assume(inner > 0); return inner > 1; })", 0, 0],
+    ["!TLA.forall((inner: boolean) => inner || !inner)", 12, 3],
+    ["!TLA.forall((inner: 0 | 1 | 2) => { TLA.assume(inner > 1); return inner > 1; })", 12, 3],
+  ])(
+    "decides a law that needs a TLA.forall to be false: %s",
+    async (law, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `export const law = TLA.forall((value: 0 | 1) => ${law});\n`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
+  it("proves a contract that assumes a TLA.forall", async () => {
+    const results = await runBoth({
+      "main.ts": `export const keep = (value: 0 | 1 | 2) => value;
+TLA.contract(keep, ({ args: [value], exit }) => {
+  TLA.assume(TLA.forall((other: 0 | 1) => value > other));
+  return exit.ok && exit.value === 2;
+});
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
   it("refuses a contract of a class that nothing makes", async () => {
     const result = await check("counter", [
       ["export class Counter", "class Counter"],
