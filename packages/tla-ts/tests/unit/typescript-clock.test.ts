@@ -195,14 +195,14 @@ const createRunner = (source: string) => {
 
 const TIMELINES = 4000;
 
-const checkProgram = async (seed: number, program: Program) => {
+const checkProgram = async (seed: number, program: Program, toRead = (time: number) => time) => {
   const random = createUnitRandom(seed);
   const outcome = await checkBranches(program.source);
   if (outcome.message !== undefined) return { source: program.source, stop: outcome.message };
   const branches = getBranches(outcome);
   const run = createRunner(program.source);
   const concrete = new Set(
-    Array.from({ length: TIMELINES }, () => run(createTimeline(random, program))),
+    Array.from({ length: TIMELINES }, () => run(createTimeline(random, program).map(toRead))),
   );
   return {
     source: program.source,
@@ -276,6 +276,94 @@ describe("forks a check where the host's clock's times meet a fraction of a mill
       expect(result).toEqual({ ...result, unexplored: [], unwitnessed: [] });
     },
   );
+});
+
+const getWholeNanoseconds = (time: number) => Math.round(time * 1e6) / 1e6;
+
+const NANOSECONDS: [string, Program][] = [
+  [
+    "one read and a time between two nanoseconds",
+    {
+      clock: "perf",
+      reads: 1,
+      constants: [5.001953125],
+      source:
+        'let o = "";\nconst t0 = performance.now();\no += t0 <= 5.001953125 ? "1" : "0";\no += t0 === 5.001953125 ? "1" : "0";\no += 5.001953125 !== t0 ? "1" : "0";\no += t0 >= 5.001953125 ? "1" : "0";\nthrow o;',
+    },
+  ],
+  [
+    "one read and a time half a nanosecond off",
+    {
+      clock: "perf",
+      reads: 1,
+      constants: [5.0078125],
+      source:
+        'let o = "";\nconst t0 = performance.now();\no += t0 === 5.0078125 ? "1" : "0";\no += t0 < 5.0078125 ? "1" : "0";\nthrow o;',
+    },
+  ],
+  [
+    "two reads around a time between two nanoseconds",
+    {
+      clock: "perf",
+      reads: 2,
+      constants: [5.001953125],
+      source:
+        'let o = "";\nconst t0 = performance.now();\nconst t1 = performance.now();\no += t0 >= 5.001953125 ? "1" : "0";\no += t1 <= 5.001953125 ? "1" : "0";\no += t0 === t1 ? "1" : "0";\nthrow o;',
+    },
+  ],
+  [
+    "one read and whole nanoseconds",
+    {
+      clock: "perf",
+      reads: 1,
+      constants: [0.5, 5.015625, 5.001953125],
+      source:
+        'let o = "";\nconst t0 = performance.now();\no += t0 === 0.5 ? "1" : "0";\no += t0 === 5.015625 ? "1" : "0";\no += t0 === 5.001953125 ? "1" : "0";\nthrow o;',
+    },
+  ],
+  [
+    "one read that 25 days round to a time between two nanoseconds",
+    {
+      clock: "perf",
+      reads: 1,
+      constants: [2147483648.001953125],
+      source:
+        'let o = "";\nconst t0 = performance.now();\no += t0 === 2147483648.001953125 ? "1" : "0";\no += t0 < 2147483648.001953125 ? "1" : "0";\nthrow o;',
+    },
+  ],
+  [
+    "a clock that the program replaces",
+    {
+      clock: "perf",
+      reads: 1,
+      constants: [5],
+      source:
+        'let o = "";\nconst t0 = performance.now();\nconst fake = { now: () => 5.001953125 };\no += fake.now() === 5.001953125 ? "1" : "0";\nconst { now } = performance;\nperformance.now = fake.now;\no += performance.now() === 5.001953125 ? "1" : "0";\nperformance.now = now;\no += t0 === 5 ? "1" : "0";\nthrow o;',
+    },
+  ],
+];
+
+describe("forks a check only at times that whole nanoseconds of the host's clock give", () => {
+  it.each(NANOSECONDS)("explores each outcome Node reaches in %s", async (_name, program) => {
+    const result = await checkProgram(1, program, getWholeNanoseconds);
+    expect(result).toEqual({ ...result, unexplored: [], unwitnessed: [] });
+  });
+
+  it("keeps a difference of two reads that rounding can give", async () => {
+    const outcome = await checkBranches(
+      'const t0 = performance.now();\nthrow performance.now() - t0 === 5.001953125 ? "1" : "0";',
+    );
+    expect(outcome.message).toBeUndefined();
+    expect(getBranches(outcome)).toEqual(new Set(["0", "1"]));
+  });
+
+  it("goes on where only that time is left", async () => {
+    const outcome = await checkBranches(
+      'const t0 = performance.now();\nif (t0 + 5 > 14.001953125 || t0 - 5 < 6.001953125) throw "0";\nthrow t0 === 10.001953125 ? "1" : "2";',
+    );
+    expect(outcome.message).toBeUndefined();
+    expect(getBranches(outcome)).toEqual(new Set(["0", "1"]));
+  });
 });
 
 const LOOKUPS = [

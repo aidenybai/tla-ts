@@ -96,11 +96,12 @@ This block is an excerpt that starts at the first `Error:` line. The run exits w
 
 An invariant is a safety property. It says a bad state is never reached, and a finite trace is enough to show a violation.
 
-A liveness property says something does happen. Add one to the fixed counter with the `@eventually` tag:
+A liveness property says something does happen. Add one to the fixed counter with `TLA.eventually`:
 
 ```ts
-/** @eventually */
-export const reachesTwo = () => count === 2;
+import { TLA } from "tla";
+
+export const reachesTwo = TLA.eventually(() => count === 2);
 ```
 
 The run fails with status 13. This excerpt starts at the first `Error:` line:
@@ -119,17 +120,17 @@ count = 1
 State 3: Stuttering
 ```
 
-`Stuttering` means the run stays in `count = 1` forever. Nothing in the file says `increment` must be called again. Fairness is that requirement. The `@fair` tag makes TLA-ts ignore runs that could call the action forever but never do:
+`Stuttering` means the run stays in `count = 1` forever. Nothing in the file says `increment` must be called again. Fairness is that requirement. `TLA.fair` makes TLA-ts ignore runs that could call the action forever but never do:
 
 ```ts
-/** @fair */
 export const increment = (by: 1 | 2) => {
   if (count + by > 2) return;
   count += by;
 };
+TLA.fair(increment);
 ```
 
-With `@fair` on `increment`, the run passes with status 0.
+With `TLA.fair(increment)`, the run passes with status 0.
 
 ## Next step
 
