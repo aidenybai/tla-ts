@@ -13469,7 +13469,10 @@ const MAXIMUM_PENDING_CHUNKS = 4;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
 const SECOND_THREAD_HANDOFF_MS = 20;
+const LIVE_HANDOFF_MS = 30;
 const SECOND_THREAD_CHUNK_MS = 8;
+const GROWTH_STEPS = 2;
+const MINIMUM_PREPARED_WORKERS = 3;
 const MINIMUM_CHUNK_STATES = 8;
 const MINIMUM_CHUNK_MS = 0.5;
 const MINIMUM_OWN_SHARE = 0.05;
@@ -14571,9 +14574,13 @@ const search = (
       workerProgram = createWorkerProgram();
       active.load(workerProgram);
       sentRules = 0;
+      if (active.count >= MINIMUM_PREPARED_WORKERS) {
+        compiled.prepareRules?.((statistics.distinct / (index + 1)) ** GROWTH_STEPS);
+      }
       return index;
     }
     if (!active.isReady()) return index;
+    if (isMainExpanding && live && waiting * stateMs < LIVE_HANDOFF_MS) return index;
     const recPools = sendRecords(active);
     const mainExpander =
       isMainExpanding && live

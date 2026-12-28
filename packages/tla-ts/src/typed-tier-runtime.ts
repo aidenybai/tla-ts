@@ -194,6 +194,8 @@ export interface CompiledSpec {
   workerSource?: string;
   /** What the rule engine runs in place of the generated code. */
   rules?: SpecRules;
+  /** Makes the faster code of the rules that will run often, for the workers to have from the start. */
+  prepareRules?: (growth: number) => void;
   /** The length of every encoded state, when all have the same. */
   stateBytes?: number;
 }

@@ -14,6 +14,8 @@ export interface RuleRunner {
   /** How many operations the rule has. */
   size: number;
   run: () => number;
+  /** Makes the faster code now if the rule will need it when it runs this many times as often as it has. */
+  prepare: (growth: number) => void;
 }
 
 /** The code of a rule that runs often, for the threads that run the same rule. */
@@ -292,5 +294,18 @@ export const createRuleRunner = (
       offset = (offset + OP_STRIDE) | 0;
     }
   };
-  return { registers, references, readInputs: program.readInputs, size: program.size, run };
+  const prepare = (growth: number) => {
+    if (isFirstRun || runsUntilFaster <= 0) return;
+    if ((RUNS_UNTIL_FASTER - runsUntilFaster) * growth < RUNS_UNTIL_FASTER) return;
+    runsUntilFaster = 0;
+    useFasterCode();
+  };
+  return {
+    registers,
+    references,
+    readInputs: program.readInputs,
+    size: program.size,
+    run,
+    prepare,
+  };
 };
