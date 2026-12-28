@@ -853,7 +853,7 @@ export const getEvalDefinitions = (
       : "";
   const knownFunction = isPage ? "WebKnowCode(proto.s)" : "proto.s";
   const allocateParse = (before: string, after: string, fields: string) =>
-    evals.hasTemplates
+    isPage || evals.hasTemplates
       ? `AllocEnv([${after} EXCEPT !.evalCount = @ + 1], [${fields}, parse |-> ${before}.evalCount + 1])`
       : `AllocEnv(${after}, [${fields}])`;
   const compiled = evals.entries.flatMap((entry) => (entry.kind === "compiled" ? [entry] : []));

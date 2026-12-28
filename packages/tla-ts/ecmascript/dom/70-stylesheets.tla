@@ -414,9 +414,9 @@ CssCompare(op, a, b) == CASE op = N("<") -> NumLess(a, b) [] op = N("<=") -> ~Nu
 \* A view is the width, the height and the words that other features have then, such as device-posture:folded.
 CssMediaFeature(args, view) ==
   LET ts == CssNoSpace(args)
-      IsMark(i) == CssIsChar(ts, i, 60) \/ CssIsChar(ts, i, 61) \/ CssIsChar(ts, i, 62)
-      marks == {i \in DOMAIN ts : IsMark(i) /\ (i = 1 \/ ~IsMark(i - 1))}
-      OpAt(i) == IF IsMark(i + 1) THEN <<ts[i].v, ts[i + 1].v>> ELSE <<ts[i].v>>
+      IsGlyphMark(i) == CssIsChar(ts, i, 60) \/ CssIsChar(ts, i, 61) \/ CssIsChar(ts, i, 62)
+      marks == {i \in DOMAIN ts : IsGlyphMark(i) /\ (i = 1 \/ ~IsGlyphMark(i - 1))}
+      OpAt(i) == IF IsGlyphMark(i + 1) THEN <<ts[i].v, ts[i + 1].v>> ELSE <<ts[i].v>>
       name == WebLower(ts[1].v)
       isMin == Len(name) > 4 /\ SubSeq(name, 1, 4) = N("min-")
       isMax == Len(name) > 4 /\ SubSeq(name, 1, 4) = N("max-")

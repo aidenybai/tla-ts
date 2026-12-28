@@ -16,9 +16,9 @@ CssSizeNeeds(ts) ==
      ELSE IF ~isWord THEN {CssNeedsUnknown} ELSE IF named = {} \/ ~isRanged \/ (Len(ts) > 1 /\ ~CssIsChar(ts, 2, 58)) \/ Len(ts) = 2 THEN {CssNeedsUnknown} ELSE named
 \* Whether tokens are a range, whose two comparisons go the same way.
 CssIsRange(ts) ==
-  LET IsMark(i) == CssIsChar(ts, i, 60) \/ CssIsChar(ts, i, 61) \/ CssIsChar(ts, i, 62)
-      marks == SelectSeq([i \in DOMAIN ts |-> i] \o <<>>, LAMBDA i : IsMark(i) /\ (i = 1 \/ ~IsMark(i - 1)))
-      Size(i) == IF IsMark(i + 1) THEN 2 ELSE 1
+  LET IsGlyphMark(i) == CssIsChar(ts, i, 60) \/ CssIsChar(ts, i, 61) \/ CssIsChar(ts, i, 62)
+      marks == SelectSeq([i \in DOMAIN ts |-> i] \o <<>>, LAMBDA i : IsGlyphMark(i) /\ (i = 1 \/ ~IsGlyphMark(i - 1)))
+      Size(i) == IF IsGlyphMark(i + 1) THEN 2 ELSE 1
       IsSided(k) == marks[k] > (IF k = 1 THEN 1 ELSE marks[k - 1] + Size(marks[k - 1])) /\ marks[k] + Size(marks[k]) <= Len(ts)
   IN Len(marks) \in 1..2 /\ (\A k \in DOMAIN marks : IsSided(k)) /\ (\A i \in DOMAIN ts : ~CssIsChar(ts, i, 33)) /\ (Len(marks) = 2 => ts[marks[1]].v # 61 /\ ts[marks[1]].v = ts[marks[2]].v)
 \* The states that a scroll container can be asked for (CSS Conditional 5 §4.4).
@@ -53,9 +53,9 @@ CssContainerNeeds(ts) ==
   IN UNION {Of(ts[i]) : i \in DOMAIN ts}
 \* The text of a query, which keeps what it doesn't know as it was written.
 CssFeatureText(ts) ==
-  LET IsMark(i) == CssIsChar(ts, i, 60) \/ CssIsChar(ts, i, 61) \/ CssIsChar(ts, i, 62)
+  LET IsGlyphMark(i) == CssIsChar(ts, i, 60) \/ CssIsChar(ts, i, 61) \/ CssIsChar(ts, i, 62)
       Of(i) ==
-        CASE IsMark(i) -> (IF i > 1 /\ IsMark(i - 1) THEN <<>> ELSE <<32>>) \o <<ts[i].v>> \o (IF IsMark(i + 1) THEN <<>> ELSE <<32>>)
+        CASE IsGlyphMark(i) -> (IF i > 1 /\ IsGlyphMark(i - 1) THEN <<>> ELSE <<32>>) \o <<ts[i].v>> \o (IF IsGlyphMark(i + 1) THEN <<>> ELSE <<32>>)
           [] CssIsChar(ts, i, 58) -> N(": ") [] CssIsChar(ts, i, 47) -> N(" / ")
           [] ts[i].t = "ident" /\ ~WebIsCustomStyle(ts[i].v) -> WebLower(ts[i].v) [] OTHER -> CssRawText(<<ts[i]>>)
   IN ConcatMap([i \in DOMAIN ts |-> i] \o <<>>, Of)
@@ -168,9 +168,9 @@ CssStyleValue(s, cx, target, list) ==
         IF part.t = "math" THEN CssSimplified(part.tree, IF isRandom THEN (CssChannelKey(N("random")) :> CssSeed(cx, target)) @@ CssAbsolute ELSE CssAbsolute).n ELSE CssCanonical(CssAbsolute, part.n, part.unit).n
   IN IF held = Absent THEN <<>> ELSE IF Len(CssTrim(held)) # 1 THEN <<>> ELSE [name \in found |-> Of(name)]
 CssStyleRange(s, cx, target, ts) ==
-  LET IsMark(i) == CssIsChar(ts, i, 60) \/ CssIsChar(ts, i, 61) \/ CssIsChar(ts, i, 62)
-      marks == {i \in DOMAIN ts : IsMark(i) /\ (i = 1 \/ ~IsMark(i - 1))}
-      OpAt(i) == IF IsMark(i + 1) THEN <<ts[i].v, ts[i + 1].v>> ELSE <<ts[i].v>>
+  LET IsGlyphMark(i) == CssIsChar(ts, i, 60) \/ CssIsChar(ts, i, 61) \/ CssIsChar(ts, i, 62)
+      marks == {i \in DOMAIN ts : IsGlyphMark(i) /\ (i = 1 \/ ~IsGlyphMark(i - 1))}
+      OpAt(i) == IF IsGlyphMark(i + 1) THEN <<ts[i].v, ts[i + 1].v>> ELSE <<ts[i].v>>
       first == CHOOSE i \in marks : \A j \in marks : i <= j
       final == CHOOSE i \in marks : \A j \in marks : i >= j
       a == CssStyleValue(s, cx, target, SubSeq(ts, 1, first - 1))
