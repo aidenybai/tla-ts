@@ -317,13 +317,15 @@ const createExplorer = (entry: ts.SourceFile) => {
     return paths;
   };
 
+  const listTests = () => (decisions ?? []).slice(0, position).map((decision) => decision.test);
+
   const getPath = () =>
     (decisions ?? [])
       .slice(0, position)
       .map((decision) => `${decision.isTaken ? "" : "~"}${decision.key}`)
       .join(" & ");
 
-  return { decide, explore, isKnownTrue, getPath };
+  return { decide, explore, isKnownTrue, listTests, getPath };
 };
 
 type SkipReason = "temporal" | "class" | "unread" | "unsupported";
@@ -902,11 +904,14 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           held.whole.push(...snapshots.listContents(object));
           continue;
         }
+        const count = held.whole.length;
         for (const [key, property] of object.properties) {
           if (property.kind === "data") {
             shapes.listHeld(property.value, getOrigin({ kind: "property", object, key }), held);
           }
         }
+        const own = held.whole.slice(count);
+        if (new Set(own).size < own.length) list({ owner: object, path: CONTENTS });
       }
       for (const object of held.whole) {
         if (object instanceof JsObject && object.term !== undefined) heap.listRecord(object.term);
@@ -1027,6 +1032,15 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         ),
       );
 
+    const listDecided = () => {
+      const decided = [...terms].filter((term) =>
+        explorer.listTests().some((test) => mentions(test.text, term[0])),
+      );
+      if (decided.length === 0) return;
+      for (const term of decided) addListed(term[1]);
+      throw new Restart();
+    };
+
     const noteLoaded = (programFunction: ProgramFunction) => {
       const changed = heap.getChanges();
       const cells: Cell[] = [
@@ -1085,6 +1099,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
               isBroken,
             };
           }
+          if (error instanceof TlaTypeScriptError) listDecided();
           throw error;
         } finally {
           heap.restore();

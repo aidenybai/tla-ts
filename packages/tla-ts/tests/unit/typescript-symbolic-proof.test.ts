@@ -1156,6 +1156,63 @@ export const isSmall = () => isFilled && ${read} !== 2;
     expect(result.violation?.name).toBe("isSmall");
   });
 
+  it("proves a linked list whose last node two fields hold", async () => {
+    const result = await checkModule(
+      compileProgram(`class Node { next: Node | undefined; value: number; constructor(value: number) { this.value = value; } }
+class List {
+  #first: Node | undefined;
+  #last: Node | undefined;
+  size = 0;
+  add(value: number) {
+    const node = new Node(value);
+    if (this.#last === undefined) this.#first = node;
+    else this.#last.next = node;
+    this.#last = node;
+    this.size += 1;
+  }
+  take() {
+    this.#first = this.#first?.next;
+    if (this.#first === undefined) this.#last = undefined;
+    this.size = Math.max(0, this.size - 1);
+  }
+  count() {
+    let count = 0;
+    for (let node = this.#first; node !== undefined; node = node.next) count += 1;
+    return count;
+  }
+}
+const list = new List();
+export const add = (value: 1 | 2) => {
+  if (list.size < 2) list.add(value);
+};
+export const take = () => list.take();
+export const isCounted = () => list.count() === list.size;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(7);
+  });
+
+  it("lists the values that a path branches on where it can't go on", async () => {
+    const result = await checkModule(
+      compileProgram(`let limit = 1;
+let count = 0;
+export const setLimit = (next: 1 | 2) => {
+  limit = next;
+};
+export const step = () => {
+  if (limit < 1) Object.isExtensible(new Proxy({}, {}));
+  count = limit;
+};
+export const isCounted = () => count <= 2;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(6);
+  });
+
   it("proves what an async action writes after it awaits", async () => {
     const result = await checkModule(
       compileProgram(`let total = 0;
