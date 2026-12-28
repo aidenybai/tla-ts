@@ -17,6 +17,7 @@ const checkModel = async (name: string, source: string, isLowerable = true) => {
   const path = join(directory, `${name}.ts`);
   writeFileSync(path, source);
   const goals: unknown[] = [];
+  const prints: string[] = [];
   const calls = [0];
   const recordGoals = (learnKeys: CheckOptions["learnKeys"]): CheckOptions["learnKeys"] =>
     learnKeys &&
@@ -46,9 +47,9 @@ const checkModel = async (name: string, source: string, isLowerable = true) => {
     ...compiled,
     learnKeys: recordGoals(compiled.learnKeys),
     natives: countedNatives,
-    onPrint: () => {},
+    onPrint: (text) => prints.push(text),
   });
-  return { goals, firstCalls: calls[0], message: result.failure?.message, result };
+  return { goals, prints, firstCalls: calls[0], message: result.failure?.message, result };
 };
 
 describe("a model that stops at a Node library", () => {
@@ -171,6 +172,23 @@ export const isRight = () => text !== "a";
       goals: ["crypto", "util"],
       result: { status: "success", distinctStates: 2 },
     });
+  });
+
+  it("prints each note once where an export stops before another's note", async () => {
+    const checked = await checkModel(
+      "notes",
+      `import { format } from "node:util";
+export const first = (value: 0 | 1) => { if (value === 1) throw new Error(format("%d", 1)); };
+export const second = (value: 0 | 1) => { if (value === 1) throw new Error("2"); };
+export const third = (value: 0 | 1) => { if (value === 1) throw new Error(format("%d", 3)); };
+`,
+    );
+    expect(checked.goals).toEqual(["util"]);
+    expect(checked.prints.toSorted()).toEqual([
+      '"first throws (not a violation): 1"',
+      '"second throws (not a violation): 2"',
+      '"third throws (not a violation): 3"',
+    ]);
   });
 
   it("compiles nothing for a program's own error with the words of a stop", async () => {

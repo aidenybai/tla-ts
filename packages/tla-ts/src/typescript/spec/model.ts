@@ -65,6 +65,7 @@ import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
+import { defineViewValue } from "./view";
 import { getIoCalls, getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
 import {
   DRIVER,
@@ -282,7 +283,7 @@ EventText(a, r) ==
       text == IF IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" THEN EngineText(r) ELSE CheckText(r)
   IN IF IsUnhandled(r) THEN name \o " leaves a promise rejected with no handler: " \o text
      ELSE name \o " throws: " \o text
-Completed(r) == IF r.c.type = "throw" THEN Assert(FALSE, ThrownText(r)) ELSE r
+Completed(r) == IF r.c.type = "throw" THEN Assert(FALSE, CheckText(r)) ELSE r
 \* A step's state, which starts counting the writes to what exists.
 StepStart(s) == [s EXCEPT !.written = FALSE, !.writeMark = [objects |-> s.objs.size, environments |-> s.envs.size]]
 \* Whether the records of heap h up to mark are those of before, or Kept of them.
@@ -623,44 +624,6 @@ const getSymmetricDefinitions = (symmetric: string[][], includeViewSym = false) 
   ];
 };
 
-const getViewValue = (name: string, isSymmetric: boolean) =>
-  foldNames(String.raw`RECURSIVE ${name}(_, _, _)
-${name}(s, v, depth) ==
-  IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
-  LET text(units) == ${isSymmetric ? "LET sym == SymmetricOf(units) IN IF sym # Empty THEN sym ELSE units" : "units"}
-      part(w) == ${name}(s, w, depth + 1)
-  IN CASE IsRandomValue(v) -> RandomShowStop(<<v>>)
-    [] IsClock(v) -> ClockStop
-    [] v.type \in {"undefined", "null"} -> <<v.type>>
-    [] v.type = "string" -> <<"string", text(v.value)>>
-    [] v.type \in {"boolean", "number", "bigint"} -> <<v.type, v.value>>
-    [] v.type = "object" ->
-         LET o == O(s, v)
-             data(k) == o.props[PropBucket(k)][k].value
-             shown(k) == IF data(k) = Absent THEN Assert(FALSE, "tla-ts can't show an accessor") ELSE part(data(k))
-             bag(values) ==
-               LET kept == Range(values) IN
-               IF Cardinality(kept) = Len(values) THEN <<kept>>
-               ELSE <<kept, [x \in kept |-> Cardinality({i \in DOMAIN values : values[i] = x})]>>
-             fields ==
-               LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
-               IN {<<text(keys[i].value), shown(keys[i])>> : i \in DOMAIN keys}
-         IN CASE o.class = "array" ->
-                   LET key(i) == Str(NumToString(NumFromInt(i - 1)))
-                   IN <<"array", [i \in 1..NumToInt(data(SV("length")).value) |-> IF HasProp(o, key(i)) THEN shown(key(i)) ELSE <<"hole">>]>>
-              [] o.class = "set" ->
-                   LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty) IN <<"set", bag([i \in DOMAIN elements |-> part(elements[i])])>>
-              [] o.class = "map" ->
-                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
-                   IN <<"map", bag([i \in DOMAIN entries |-> <<part(entries[i].key), part(entries[i].value)>>])>>
-              [] o.class \in {"function", "builtin", "bound"} -> <<"function", Val(ToStr(s, data(SV("name")))).value>>
-              [] "randomKeys" \in DOMAIN o ->
-                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
-              [] o.class = "date" ->
-                   LET time == o.slots.data IN <<"date", IF IsClock(time) \/ IsRandomValue(time) THEN <<>> ELSE <<time.value>>, fields>>
-              [] OTHER -> <<o.class, fields>>
-    [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol yet")`);
-
 const getHeapSymmetricDefinitions = (symmetric: string[][]) => [
   `SymmetricHeapSets == <<${symmetric
     .map((values) => `<<${values.map((value) => `Str(${getUnitsOf(value)})`).join(", ")}>>`)
@@ -913,7 +876,7 @@ ExitStep(s, e) ==
   ELSE IF e.written THEN Assert(FALSE, "tla-ts can't model an action that changes the state and then calls process.exit")
   ELSE {StepEnd(s)}
 StepOf(s, name, converted, a, shown, at) ==
-  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s) ELSE IF r.c.type = "throw" THEN Assert(FALSE, shown \o ThrownText(r) \o " (arguments " \o ToString(SubSeq(a, 2, Len(a))) \o at \o ")")
+  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s) ELSE IF r.c.type = "throw" THEN Assert(FALSE, shown \o CheckText(r) \o " (arguments " \o ToString(SubSeq(a, 2, Len(a))) \o at \o ")")
          ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
 \* A step that stops where it throws a fault, and where it throws another error, which a check's call
 \* counts as no violation, leaves the state that its writes before the throw made, as Node keeps them.
@@ -1958,7 +1921,7 @@ const planModel = (
         define(
           "Convert",
           (name) =>
-            `${name}(s, x) ==\n  LET r == IF s = ${getStepStart()} /\\ x \\in DOMAIN ${table.built} THEN ${table.built}[x] ELSE ${table.construct}(s, x)\n  IN IF r.c.type = "throw" THEN Assert(FALSE, "tla-ts can't construct a value whose constructor throws: " \\o ThrownText(r)) ELSE [s |-> r.s, v |-> Val(r)]`,
+            `${name}(s, x) ==\n  LET r == IF s = ${getStepStart()} /\\ x \\in DOMAIN ${table.built} THEN ${table.built}[x] ELSE ${table.construct}(s, x)\n  IN IF r.c.type = "throw" THEN Assert(FALSE, "tla-ts can't construct a value whose constructor throws: " \\o CheckText(r)) ELSE [s |-> r.s, v |-> Val(r)]`,
         ),
         undefined,
       );
@@ -3596,9 +3559,7 @@ const planModel = (
     entries.add(viewName);
     defined.add(viewName);
     const viewValue =
-      options.refiningStack === undefined
-        ? define("ViewValue", (operatorName) => getViewValue(operatorName, useViewSymmetry))
-        : "Shown";
+      options.refiningStack === undefined ? defineViewValue(define, useViewSymmetry) : "Shown";
     const viewOp = define("ViewOf", (operatorName) => {
       const value = `${viewValue}(r.s, Val(r), 0)`;
       return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
@@ -4318,6 +4279,7 @@ const planModel = (
       isScript: false,
       learnKeys: (keys) => finish(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
+      orderView: (config.view ?? generatedViewName) === undefined ? compiled.orderView : undefined,
       notes:
         unshown.length === 0
           ? notes

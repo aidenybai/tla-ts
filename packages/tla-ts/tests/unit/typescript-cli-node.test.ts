@@ -736,6 +736,104 @@ ${check}
       expect(getRuns(false)).toEqual([1, 1]);
     });
 
+    const STUBS = [
+      ["assert", "ok", "assert.ok"],
+      ["assert/strict", "ok", "assert.ok"],
+      ["cluster", "fork", "cluster.fork"],
+      ["dgram", "createSocket", "dgram.createSocket"],
+      ["http2", "connect", "http2.connect"],
+      ["inspector", "url", "inspector.url"],
+      ["querystring", "parse", "querystring.parse"],
+      ["readline", "createInterface", "readline.createInterface"],
+      ["readline/promises", "createInterface", "readline/promises.createInterface"],
+      ["sea", "isSea", "sea.isSea"],
+      ["stream/consumers", "text", "stream/consumers.text"],
+      ["stream/web", "ReadableStreamTee", "stream/web.ReadableStreamTee"],
+      ["tls", "connect", "tls.connect"],
+      ["vm", "runInThisContext", "vm.runInThisContext"],
+    ] as const;
+
+    it.each([false, true])(
+      "lists the names of the modules that it only loads, wrongly: %s",
+      (isWrong) => {
+        const directory = writeFacts(
+          "loads.mjs",
+          (check) =>
+            `${STUBS.map((stub, index) => `import * as all${index} from "node:${stub[0]}";\n`).join("")}const facts = [${STUBS.map((_stub, index) => `Object.getOwnPropertyNames(all${index}), typeof all${index}.default`).join(", ")}].map(String).join("|");\n${check}\n`,
+          isWrong,
+        );
+        const node = getExit(runNode(directory, "loads.mjs"));
+        expect(node[0]).toBe(isWrong ? 1 : 0);
+        expect(getExit(runCli(directory, ["loads.mjs"]))).toEqual(node);
+      },
+    );
+
+    it.each(STUBS)("loads node:%s and stops where %s is read", (id, key, member) => {
+      const directory = writeFiles({
+        "member.mjs": `import { ${key} } from "node:${id}";\nlet isKnown = false;\ntry { isKnown = ${key}.length >= 0; } catch {}\nif (isKnown) throw new Error("known");\n`,
+      });
+      expect(runNode(directory, "member.mjs").status).toBe(1);
+      const result = runCli(directory, ["member.mjs"]);
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(`tla-ts can't run Node's ${member}, which`);
+    });
+
+    it("takes node:path/posix, node:path/win32 and node:util/types from their parents", () => {
+      const getRuns = (kind: string) => {
+        const directory = writeFiles({
+          "parts.cjs": `const path = require("node:path");
+const types = require("util/types");
+const facts = [require("path/posix") === path.posix, require("path/win32") === path.win32, types === require("node:util").types, types.isDate(new Date(0)), types.isDate({}), path.posix.join("a", "..", "b")].join();
+if (facts !== "true,true,true,true,false,${kind}") throw new Error(facts);
+`,
+          "parts.mjs": `import * as posix from "node:path/posix";
+import { isDate } from "node:util/types";
+const facts = [posix.default === posix.posix, posix.join("a", "..", "b"), isDate(new Date(0))].join();
+if (facts !== "true,${kind},true") throw new Error(facts);
+`,
+        });
+        return ["parts.cjs", "parts.mjs"].map((file) => [
+          getExit(runNode(directory, file)),
+          getExit(runCli(directory, [file])),
+        ]);
+      };
+      for (const [node, cli] of getRuns("b")) {
+        expect(node).toEqual([0, ""]);
+        expect(cli).toEqual(node);
+      }
+      for (const [node, cli] of getRuns("c")) {
+        expect(node[0]).toBe(1);
+        expect(cli).toEqual(node);
+      }
+    });
+
+    it("loads a package that has the name of a module that needs node:", () => {
+      const getRuns = (name: string) => {
+        const directory = copyFixtures("passing");
+        mkdirSync(join(directory, "node_modules", "sea"), { recursive: true });
+        writeFileSync(
+          join(directory, "node_modules", "sea", "package.json"),
+          '{ "name": "sea", "type": "module", "exports": "./index.js" }\n',
+        );
+        writeFileSync(
+          join(directory, "node_modules", "sea", "index.js"),
+          'export const name = "package";\n',
+        );
+        writeFileSync(
+          join(directory, "sea.mjs"),
+          `import { name } from "sea";\nif (name !== "${name}") throw new Error(name);\n`,
+        );
+        return [getExit(runNode(directory, "sea.mjs")), getExit(runCli(directory, ["sea.mjs"]))];
+      };
+      expect(getRuns("package")).toEqual([
+        [0, ""],
+        [0, ""],
+      ]);
+      const [node, cli] = getRuns("module");
+      expect(node[0]).toBe(1);
+      expect(cli).toEqual(node);
+    });
+
     it("names an import that Node's module lacks", () => {
       const directory = writeFiles({
         "missing.mjs": 'import { missing } from "node:worker_threads";\nconsole.log(missing);\n',

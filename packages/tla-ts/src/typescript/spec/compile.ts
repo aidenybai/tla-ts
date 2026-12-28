@@ -142,7 +142,7 @@ import {
   UNREAD_DEFINITION,
 } from "./unread-exports";
 import { ZLIB_BUILTINS, ZLIB_CONFIG, ZLIB_DEFINITIONS } from "./zlib";
-import { getOrderDefinitions, getOrderedSteps, ORDER_VIEW } from "./zlib-order";
+import { getOrderDefinitions, getOrderedSteps, getOrderView, ORDER_VIEW } from "./zlib-order";
 import { UTIL_BINDINGS, UTIL_BINDING_PRIMORDIALS } from "./util-binding";
 import {
   type EvalKey,
@@ -236,6 +236,7 @@ export interface JsTlaSpec {
   serviceFiles: readonly ProgramFile[];
   learnKeys: (keys: readonly (Value | undefined)[]) => JsTlaSpec;
   answerHost: ((key: Value) => string | undefined) | undefined;
+  orderView: string | undefined;
   entryCache?: JsTlaEntryCacheInfo;
 }
 
@@ -5453,6 +5454,16 @@ ${id === "zlib" ? BROTLI_LIBRARIES.map((library) => `function read${library[0]}(
       };
 };
 
+const getMemberFacade = (parent: string, member: string) => (system: ProgramSystem) =>
+  system.isHost
+    ? {
+        kind: "commonjs" as const,
+        names: Object.keys(Object(process.getBuiltinModule(`node:${parent}/${member}`))),
+        isComplete: true,
+        text: `module.exports = require("node:${parent}").${member};\n`,
+      }
+    : undefined;
+
 const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:buffer", getBufferFacade],
@@ -5481,8 +5492,22 @@ const LIBRARIES = new Map([
     "module",
     "tty",
     "v8",
+    "cluster",
+    "dgram",
+    "http2",
+    "inspector",
+    "readline",
+    "readline/promises",
+    "sea",
+    "tls",
+    "vm",
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
-  ["node:url", getHostFacade("url", "unmodeled")],
+  ...["url", "assert", "assert/strict", "querystring", "stream/consumers", "stream/web"].map(
+    (id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const,
+  ),
+  ["node:path/posix", getMemberFacade("path", "posix")],
+  ["node:path/win32", getMemberFacade("path", "win32")],
+  ["node:util/types", getMemberFacade("util", "types")],
   [PACKAGED_PUNYCODE, getPunycodeFacade],
   [HTTP_HEADERS_MODULE, getHttpHeadersFacade],
   ["node:internal/url", getUrlFacade],
@@ -5626,6 +5651,14 @@ const getBuiltinSpecifier = (
   system: ProgramSystem,
   entryKind: ProgramFile["kind"],
 ) => {
+  if (
+    system.isHost &&
+    !literal.text.startsWith("node:") &&
+    (literal.getSourceFile().fileName.startsWith("node:") ||
+      !process.getBuiltinModule("node:module").isBuiltin(literal.text))
+  ) {
+    return undefined;
+  }
   const isCall = isCallExpression(literal.parent);
   const builtin = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   // Node warns that punycode is deprecated, except where a file under node_modules requires it.
@@ -7554,6 +7587,7 @@ export const compileToJsTla = (
       name: "Program",
       source: ROOT,
       config: cachedImage.config,
+      orderView: getOrderView(cachedImage.config),
       regions: [...cachedImage.regions],
       loadModule: code.loadModule,
       codeLength: cachedImage.codeLength,
@@ -8894,7 +8928,7 @@ export const compileToJsTla = (
     ...(isMeetingUntakenTime ? [NANOSECOND_CONFIG] : []),
     ...(isCompressing ? [ZLIB_CONFIG] : []),
     ...(hasUnreadExport ? [UNREAD_CONFIG] : []),
-    ...(steps.includes(`\n${ORDER_VIEW} == `) ? [`VIEW ${ORDER_VIEW}`] : []),
+    ...(isZlibLoaded && steps.includes(`\n${ORDER_VIEW} == `) ? [`VIEW ${ORDER_VIEW}`] : []),
     ...(codeArgs === undefined ? [] : ["CONSTANT CodeArgs <- ProgramCodeArgs"]),
     ...(program.evals === undefined
       ? []
@@ -8987,6 +9021,7 @@ export const compileToJsTla = (
     name: "Program",
     source: ROOT,
     config: finalConfig,
+    orderView: getOrderView(finalConfig),
     regions: program.regions,
     loadModule: code.loadModule,
     codeLength: laidOut.length,

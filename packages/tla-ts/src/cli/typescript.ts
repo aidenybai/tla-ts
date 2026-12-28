@@ -7,10 +7,8 @@ import { pathToFileURL } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import {
   EXIT_STATUS,
-  MODULE_UNCAUGHT_LOCATION,
   TRACE_UNCAUGHT_HINT,
   UNCAUGHT_EXCEPTION_EXIT_CODE,
-  UNHANDLED_REJECTION_LOCATION,
   UNHANDLED_REJECTION_PREFIX,
   UNHANDLED_REJECTION_SUFFIX,
   UNSETTLED_AWAIT_EXIT_CODE,
@@ -61,6 +59,7 @@ import type { ExportCounts } from "../typescript/spec/frame";
 import type { LimitedInstance } from "../typescript/spec/instances";
 import type { ServiceVariables } from "../typescript/spec/linearize";
 import type { LimitedClasses } from "../typescript/spec/model";
+import type { RethrowLocations } from "../typescript/spec/resolve";
 
 interface NodeWarning {
   message: string;
@@ -440,13 +439,26 @@ NodeJsonSource(units, pos) ==
      ELSE N("<anonymous_script>:") \o NumToString(NumFromInt(1 + Cardinality({k \in 1..pos : NodeJsonIsLineEnd(units, k)}))) \o <<10>> \o line
           \o (IF column + 1 > size THEN <<>>
               ELSE <<10>> \o NodeJsonPad(line, 1, IF column < ${NODE_UNDERLINE_WIDTH} THEN column ELSE ${NODE_UNDERLINE_WIDTH}) \o (IF isCaret THEN <<94>> ELSE <<>>))
+\* V8 keeps the place of a read from undefined or null on the error, so it outlives the frames.
+NodeKeepsPlace(s, v) ==
+  LET o == O(s, v)
+      message == NodeDataGet(s, v, SV("message")) IN
+  CASE "engine" \notin DOMAIN o.slots \/ o.slots.engine # "TypeError" -> "no"
+    [] ~IsString(message) -> "unknown"
+    [] NodeStartsWith(message.value, N("Cannot read properties of ")) -> "yes"
+    [] NodeEndsWith(message.value, N(" is not a function")) \/ NodeEndsWith(message.value, N(" is not a constructor")) -> "no"
+    [] OTHER -> "unknown"
 \* Where Node says an error that a promise rejected with, or that an ES module threw, was made: the
 \* line of the text that JSON.parse stopped at, or the first frame of its stack, in a line of a file's
-\* code. Where FileLines leaves out the line, this gives its place, which getNodeExit reads.
-NodeErrorSource(s, v) ==
+\* code. V8 drops the frames once it writes the stack or a program sets it, and Node then says where
+\* it throws the error again. Where FileLines leaves out the line, this gives its place, which
+\* getNodeExit reads.
+NodeErrorSource(s, v, where) ==
   LET o == O(s, v) IN
   IF "json" \in DOMAIN o.slots THEN NodeJsonSource(o.slots.json.units, o.slots.json.pos) ELSE
-  IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace \/ o.slots.trace.limit < 1 THEN Empty ELSE
+  IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace THEN Empty ELSE
+  LET keeps == IF "stack" \notin DOMAIN o.slots /\ o.slots.trace.limit >= 1 THEN "yes" ELSE NodeKeepsPlace(s, v) IN
+  IF keeps # "yes" THEN (IF keeps = "no" THEN NodeRethrowPlace(s, where, NodeRejectionPlace) ELSE Empty) ELSE
   LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, TraceTop(o.slots.trace), TraceFrames(o.slots.trace, FALSE)) IN
   IF w.count # 1 \/ w.positions[1] = <<>> \/ PositionFile(w.positions[1]) \notin DOMAIN FileLines THEN Empty ELSE
   LET f == PositionFile(w.positions[1])
@@ -505,10 +517,13 @@ const getJsTlaScriptSteps = (
   program: readonly ProgramFile[],
   files: readonly NodeFile[],
   unsettledText: string | undefined,
+  rethrows: RethrowLocations,
 ) => {
   const hasMissingRequires = program.some((file) => (file.missingRequires?.size ?? 0) > 0);
   const getLineUnits = (line: string) => printCode(getEncodedUnits(line));
   const stop = getTlaString("tla-ts can't print what Node prints for this uncaught exception");
+  const getPlace = (location: string | undefined) =>
+    location === undefined ? "Empty" : getUnitsOf(location);
   const getPad = (line: string) => {
     if (!line.includes("\t")) return "Empty";
     const bytes = Buffer.from(line, "utf8");
@@ -548,6 +563,19 @@ NodeTextRange(units, lo, hi) ==
              right == NodeTextRange(units, mid + CodePointAt(units, mid).count, hi)
          IN IF left = Empty \\/ right = Empty THEN Empty ELSE left \\o right
 NodeText(units) == IF units = Empty THEN Empty ELSE NodeTextRange(units, 0, Len(units) - 1)
+RECURSIVE NodeEntryGraph(_, _, _)
+NodeEntryGraph(s, modules, seen) ==
+  IF modules = <<>> THEN seen ELSE
+  LET module == Head(modules) rec == ModuleAt(s, module) IN
+  NodeEntryGraph(s, Tail(modules) \\o (IF module \\in seen \\/ rec.kind # "source" THEN <<>> ELSE MapSeq(rec.requests, LAMBDA request : rec.loaded[request])), seen \\cup {module})
+\\* An error that a module of import() threw already has the place where that module ran.
+NodeRethrowPlace(s, where, promisePlace) ==
+  CASE where = Empty \\/ where.kind \\notin {"module", "rejection"} -> Empty
+    [] where.kind = "module" /\\ ~IsAsyncGraph(s, <<1>>, {}) -> ${getPlace(rethrows.module)}
+    [] ${program[0].kind === "module" ? "NodeEntryGraph(s, <<1>>, {})" : "{}"} # DOMAIN s.modules -> Empty
+    [] where.kind = "module" -> ${getPlace(rethrows.asyncModule)}
+    [] OTHER -> promisePlace
+NodeRejectionPlace == ${getPlace(rethrows.rejection)}
 ${foldNames(ERROR_TEXT)}
 ${
   hasMissingRequires
@@ -600,7 +628,8 @@ NodeUncaughtText(r) ==
       text == IF IsObject(v) \\/ IsSymbol(v) THEN Empty ELSE NodeText(PrimitiveToUnits(v))
       errorText == IF IsObject(v) THEN NodeText(NodeErrorText(r.s, v)) ELSE Empty
       source == IF IsObject(v) /\\ (IF where = Empty THEN "engine" \\in DOMAIN O(r.s, v).slots ELSE where.kind \\in {"module", "rejection"})
-                THEN NodeText(NodeErrorSource(r.s, v)) ELSE Empty
+                THEN NodeText(NodeErrorSource(r.s, v, where)) ELSE Empty
+      place == IF IsObject(v) THEN Empty ELSE NodeRethrowPlace(r.s, where, ${getPlace(rethrows.rejectedPrimitive)})
   IN CASE ${
     hasMissingRequires
       ? `where # Empty /\\ where.kind = "requireNotFound" -> NodeMissingRequireText(r.s, v, where, Empty)
@@ -614,9 +643,8 @@ NodeUncaughtText(r) ==
        [] IsObject(v) /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
        [] IsObject(v) /\\ where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> ThrowSiteLocation(where.site) \\o "\\n\\n" \\o errorText
        [] IsObject(v) -> ${stop}
-       [] where.kind = "module" -> ${getTlaString(`\n${MODULE_UNCAUGHT_LOCATION}\n`)} \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}
-       [] where.kind = "rejection" ->
-            ${getTlaString(`${UNHANDLED_REJECTION_LOCATION}\n\n${UNHANDLED_REJECTION_PREFIX}"`)} \\o text \\o ${getTlaString(`"${UNHANDLED_REJECTION_SUFFIX}`)}
+       [] where.kind = "module" /\\ place # Empty -> "\\n" \\o NodeText(place) \\o "\\n" \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}
+       [] where.kind = "rejection" /\\ place # Empty -> NodeText(place) \\o ${getTlaString(`\n\n${UNHANDLED_REJECTION_PREFIX}"`)} \\o text \\o ${getTlaString(`"${UNHANDLED_REJECTION_SUFFIX}`)}
        [] where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> "\\n" \\o ThrowSiteLocation(where.site) \\o "\\n" \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}
        [] OTHER -> ${stop}
 ${getClockRuns("ApplyTo(RunProgram, t)")}
@@ -990,6 +1018,7 @@ const tryLoadCachedEntry = async (
     specPath: join(dirname(resolvedPath), `${image.specName}.tla`),
     source: ROOT,
     config: image.config,
+    orderView: image.orderView,
     loadModule,
     preparedModules,
     learnKeys: async (keys: readonly (Value | undefined)[]) => {
@@ -1118,6 +1147,7 @@ const compileJsTlaEntry = async (
   collectAwaits(sourceFile);
   const awaited = awaits.length === 1 ? getLocation(awaits[0]) : undefined;
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
+  const { getRethrowLocations } = await import("../typescript/spec/resolve");
   const script = getScriptEntry(sourceFile);
   if (script === undefined) rejectModuleEntry(source, path, system, text);
   const model =
@@ -1137,6 +1167,7 @@ const compileJsTlaEntry = async (
               files,
               files.flatMap((file, index) => getNodeFile(file, index, fileIds[index])),
               unsettledText,
+              getRethrowLocations(),
             ),
           entries: [],
         },
@@ -1153,6 +1184,7 @@ const compileJsTlaEntry = async (
         programImageKey: spec.entryCache.programImageKey,
         specName: spec.name,
         config: spec.config,
+        orderView: spec.orderView,
         isLowered: model.isLowered,
         isStartLooping: model.isStartLooping,
         hasProcessWord: spec.entryCache.hasProcessWord,
@@ -1181,6 +1213,7 @@ const compileJsTlaEntry = async (
     preparedModules: spec.preparedModules,
     learnKeys: spec.learnKeys,
     answerHost: spec.answerHost,
+    orderView: spec.orderView,
     isScript: model.isScript,
     notes: model.notes,
     warnings,
@@ -1441,7 +1474,11 @@ export const compileServiceDirectory = async (
     { ...options, system, isService: true },
   );
   if (model.isScript) {
-    throw new TlaTypeScriptError(`tla-ts can't check ${directory}: it exports no function`);
+    const { SKIPPED_EXPORT } = await import("../typescript/spec/export-lines");
+    const skipped = model.notes.filter((note) => note.startsWith(SKIPPED_EXPORT));
+    throw new TlaTypeScriptError(
+      `tla-ts can't check ${directory}: ${skipped.length === 0 ? "it exports no function" : `it can call none of the functions\n${skipped.join("\n")}`}`,
+    );
   }
   return {
     path,
@@ -1452,6 +1489,7 @@ export const compileServiceDirectory = async (
     preparedModules: model.preparedModules,
     learnKeys: model.learnKeys,
     answerHost: model.answerHost,
+    orderView: model.orderView,
     isScript: false,
     notes: model.notes,
     frame: model.frame,

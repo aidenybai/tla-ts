@@ -38,7 +38,7 @@ export interface RunResult {
   notes: LineNote[];
   search?: Search;
   graphNote?: string;
-  heldLines?: string[];
+  skippedLines?: string[];
 }
 
 export type RunProgress = { kind: "compiling" } | { kind: "checking"; states: number | undefined };
@@ -71,6 +71,8 @@ const NO_EXPORT_DETAIL =
   "The program exports no functions. The checker calls a program's exported functions in every order, and this program only ran once from top to bottom, without an error.";
 
 const MANY_STATES_NOTE = `The statechart is left out because the check found more than ${MOST_GRAPH_STATES} states.`;
+
+const SKIPPED_NOTE = /^tla-ts (?:calls|renders) (?:no|none of) /;
 
 const CHECKED_SECTION = /^(?:INVARIANTS?|PROPERTY|PROPERTIES|POSTCONDITIONS?)\b/m;
 
@@ -142,9 +144,7 @@ const getRun = (
             fileName.slice(fileName.lastIndexOf("/") + 1),
           ).uncalled,
     exportTables: spec.exportTables,
-    heldLines: spec.notes.filter((note) =>
-      [...heldExports.values()].some((reason) => note.endsWith(`: ${reason}`)),
-    ),
+    skippedNotes: spec.notes.filter((note) => SKIPPED_NOTE.test(note)),
   };
 };
 
@@ -242,11 +242,9 @@ const getCheckResult = async (
     throw new TlaStackLimitError(WORKER_STACK, result.depth);
   }
   const uncalledLine = run.getUncalledLine(checked.skippedLines.length);
+  const skippedLines = [...run.skippedNotes, ...checked.skippedLines];
   if (result.status === "success" && uncalledLine !== undefined) {
-    return {
-      ...getUncheckedResult(uncalledLine),
-      heldLines: [...run.heldLines, ...checked.skippedLines],
-    };
+    return { ...getUncheckedResult(uncalledLine), skippedLines };
   }
   if (result.status === "success" && checked.unmetLaws.length > 0) {
     return {
@@ -254,7 +252,7 @@ const getCheckResult = async (
         checked.unmetLaws.map((law) => law.text).join("\n"),
         "Not everything was checked",
       ),
-      heldLines: run.heldLines,
+      skippedLines,
     };
   }
   if (result.status === "success" && run.spec.exportCounts === undefined)
@@ -304,7 +302,7 @@ const getCheckResult = async (
             )
           : undefined,
     graphNote: checked.graphNote,
-    heldLines: run.heldLines,
+    skippedLines,
     notes: [
       ...(lastStep === undefined || variableLine === undefined || checked.graphNote === undefined
         ? []

@@ -637,6 +637,7 @@ const checkSpec = async (
           getWorkerProgram: workerPrograms?.encodeWorkerModules(input.preparedModules),
           learnKeys: learnInput && (async (keys) => getLearnedSpec(await learnInput(keys))),
           answerHost: input.answerHost,
+          orderView: input.orderView,
         };
       };
       if (compiled !== undefined) {
@@ -652,6 +653,7 @@ const checkSpec = async (
       const options: CheckOptions & CliSettings = {
         learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
         answerHost: compiled?.answerHost,
+        orderView: compiled?.orderView,
         workers: args.workers,
         shouldDeferWorkers: !args.hasWorkersOption,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
