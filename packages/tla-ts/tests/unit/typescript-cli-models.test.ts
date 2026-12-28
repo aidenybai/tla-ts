@@ -2351,6 +2351,33 @@ ${Array.from(
     });
   });
 
+  it.each([
+    [
+      "is empty",
+      "  interface AbortSignal {}\n",
+      "tla-ts calls no isMissing: its parameter signal takes values it can't list: AbortSignal isn't finite",
+    ],
+    [
+      "has no static any",
+      "  interface AbortSignal {\n    readonly aborted: boolean;\n    throwIfAborted(): void;\n  }\n  var AbortSignal: { new (): AbortSignal; abort(reason?: any): AbortSignal };\n",
+      "tla-ts calls isMissing with methods as tables of no argument\n",
+    ],
+  ])("treats an AbortSignal type that %s as any other interface", (_name, declared, note) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "globals.d.ts"), `export {};\ndeclare global {\n${declared}}\n`);
+    writeFileSync(
+      join(directory, "model.ts"),
+      `import type {} from "./globals.d.ts";
+export const isMissing = (signal: AbortSignal) => signal === undefined;
+export const isOff = (value: boolean) => !value;
+`,
+    );
+    const result = runCli(directory, ["model.ts"]);
+    expect(result.stdout).toContain(note);
+    expect(result.stdout).toContain("No error has been found");
+    expect(result.status).toBe(0);
+  });
+
   it("builds an argument's options without an AbortSignal and still calls an AbortSignal parameter with both", () => {
     const directory = copyFixtures("passing");
     writeFileSync(
