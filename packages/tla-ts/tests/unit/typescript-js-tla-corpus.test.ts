@@ -140,8 +140,9 @@ const loading = Promise.all([
   import(workerData.source + "/typescript/spec/model.ts"),
   import(workerData.source + "/typescript/spec/prepare.ts"),
   import(workerData.source + "/typescript/spec/library.ts"),
-]).then(([parallel, values, compile, model, prepare, library]) => ({
-  parallel, values, compile, model, runtime: prepare.prepareRuntime(workerData.directory),
+  import(workerData.source + "/contracts/desugar.ts"),
+]).then(([parallel, values, compile, model, prepare, library, language]) => ({
+  parallel, values, compile, model, desugar: language.desugar, runtime: prepare.prepareRuntime(workerData.directory),
   steps: { steps: library.foldNames(SCRIPT_STEPS), entries: [] },
 }));
 loading.then(() => parentPort.postMessage({ id: -1 }));
@@ -149,7 +150,7 @@ parentPort.on("message", async (spec) => {
   const loaded = await loading;
   try {
     const compiled = spec.isModel
-      ? loaded.model.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: true })
+      ? loaded.model.compileModelToJsTla(loaded.desugar(spec.source, spec.fileName, "check"), spec.fileName, loaded.runtime, { isStrict: true })
       : loaded.compile.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: spec.isModule, model: loaded.steps });
     const result = await loaded.parallel.check({ ...compiled, workers: 1, onPrint: () => {} });
     parentPort.postMessage({

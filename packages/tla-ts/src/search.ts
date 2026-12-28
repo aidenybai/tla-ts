@@ -104,6 +104,7 @@ import {
 } from "./liveness";
 import { getLiveExpressions } from "./liveness-checker";
 import { prettyPrint, prettyPrintT } from "./pretty-print";
+import type { LiteralCalls } from "./literals";
 import { parenthesizedRanges } from "./parser";
 import {
   getActionPredicate,
@@ -222,6 +223,7 @@ export interface CliSettings {
   exportChecks?: ExportChecks;
   /** Receives each call that leaves a task, such as a timer, which the step then runs to its end. */
   onTaskLeft?: TaskListener;
+  literalCalls?: LiteralCalls;
 }
 
 interface EnvironmentSettings
@@ -1514,6 +1516,7 @@ export const createCheckEnvironment = (
     printPrompt: options.printPrompt,
     exportChecks: options.exportChecks,
     onTaskLeft: options.onTaskLeft,
+    literalCalls: options.literalCalls,
     maxHeapObjects: options.maxHeapObjects,
     shouldLearnStop: options.shouldLearnStop,
     systemProperties: options.systemProperties,

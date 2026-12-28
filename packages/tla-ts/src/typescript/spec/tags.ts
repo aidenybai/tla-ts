@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
 import { TlaTypeScriptError } from "../../errors";
 
 export const TEMPORAL_TAGS = new Map([
@@ -14,7 +15,13 @@ export const PREDICATE_TAGS = new Map([
 
 export const PREVIOUS_STATE_TAGS = new Set(["always", "actionConstraint"]);
 
+/** The predicates whose writes the check drops. */
+export const FREE_TAGS = new Set(["assume", "contract", "init", "invariant", "law"]);
+
+export const INVARIANT_TAGS = new Set(["contract", "invariant", "law"]);
+
 export const VALUE_TAGS = new Set([
+  ...FREE_TAGS,
   ...TEMPORAL_TAGS.keys(),
   ...PREDICATE_TAGS.keys(),
   "always",
@@ -36,7 +43,20 @@ const REMOVED_TAGS = new Map([
   ["postcondition", "Remove @postcondition: tla-ts doesn't check a function after the search"],
 ]);
 
-const KNOWN_TAGS = new Set([...VALUE_TAGS, "fair", "strongFair", "symmetric"]);
+const REPLACED_TAGS = new Map([
+  ["always", "Replace @always with TLA.always((before) => …)"],
+  ["eventually", "Replace @eventually with TLA.eventually(() => …)"],
+  ["alwaysEventually", "Replace @alwaysEventually with TLA.always(TLA.eventually(() => …))"],
+  ["eventuallyAlways", "Replace @eventuallyAlways with TLA.eventually(TLA.always(() => …))"],
+  ["leadsTo", "Replace @leadsTo with TLA.leadsTo(() => …, () => …)"],
+  ["fair", "Replace @fair with TLA.fair(action)"],
+  ["strongFair", "Replace @strongFair with TLA.strongFair(action)"],
+  ["constraint", "Replace @constraint with TLA.constraint(() => …)"],
+  ["actionConstraint", "Replace @actionConstraint with TLA.constraint((before) => …)"],
+  ["view", "Replace @view with TLA.view(() => …)"],
+  ["symmetric", "Replace @symmetric with TLA.symmetric<Type>()"],
+  ["refines", 'Replace @refines with TLA.refines("./Spec.tla", () => ({ … }))'],
+]);
 
 const isOneTypoApart = (name: string, other: string) => {
   const [shorter, longer] = name.length <= other.length ? [name, other] : [other, name];
@@ -52,19 +72,25 @@ const isOneTypoApart = (name: string, other: string) => {
   );
 };
 
+const isMisspelled = (name: string) =>
+  [...REPLACED_TAGS.keys()].some((known) => isOneTypoApart(name, known));
+
 export const getTags = (node: ts.Node) =>
   new Map(
     ts.getJSDocTags(node).flatMap((tag): [string, string][] => {
       const name = tag.tagName.text;
-      const removal = REMOVED_TAGS.get(name);
-      if (removal !== undefined) throw new TlaTypeScriptError(removal, tag);
-      if (!KNOWN_TAGS.has(name)) {
-        if ([...KNOWN_TAGS].some((known) => isOneTypoApart(name, known))) {
-          throw new TlaTypeScriptError(`Unknown tag: @${name}`, tag);
-        }
-        return [];
+      if (name.startsWith(LOWERED_TAG_PREFIX)) {
+        return [
+          [
+            name.slice(LOWERED_TAG_PREFIX.length),
+            ts.getTextOfJSDocComment(tag.comment)?.trim() ?? "",
+          ],
+        ];
       }
-      return [[name, ts.getTextOfJSDocComment(tag.comment)?.trim() ?? ""]];
+      const removal = REMOVED_TAGS.get(name) ?? REPLACED_TAGS.get(name);
+      if (removal !== undefined) throw new TlaTypeScriptError(removal, tag);
+      if (isMisspelled(name)) throw new TlaTypeScriptError(`Unknown tag: @${name}`, tag);
+      return [];
     }),
   );
 
@@ -90,5 +116,7 @@ export const mayReadJsDoc = (text: string) =>
   [...new Set(Array.from(text.matchAll(TAG_NAME), (match) => match[1]))].some(
     (name) =>
       REMOVED_TAGS.has(name) ||
-      [...KNOWN_TAGS].some((known) => known === name || isOneTypoApart(name, known)),
+      REPLACED_TAGS.has(name) ||
+      name.startsWith(LOWERED_TAG_PREFIX) ||
+      isMisspelled(name),
   );

@@ -974,7 +974,7 @@ describe("doesn't start or finish a proof", () => {
   });
 
   it("under a view of the number", async () => {
-    const source = `${STORE}${ADD}/** @view */\nexport const getCount = () => store.count;\n`;
+    const source = `import { TLA } from "tla";\n${STORE}${ADD}export const getCount = TLA.view(() => store.count);\n`;
     expect(await checkEarly(source)).toMatchObject(OVER_LIMIT);
   });
 
@@ -1062,7 +1062,10 @@ export const add = () => {
         "a check",
         'const getName = () => `#${store.count}`;\nexport const isNamed = () => getName().startsWith("#");\n',
       ],
-      ["a view", "/** @view */\nexport const getName = () => `#${store.count}`;\n"],
+      [
+        "a view",
+        'import { TLA } from "tla";\nexport const getName = TLA.view(() => `#${store.count}`);\n',
+      ],
       [
         "a guard",
         "const getNames = () => new Set([`#${store.count}`]);\nlet isPicked = false;\nexport const pick = (name: string) => {\n  if (!getNames().has(name)) return;\n  isPicked = !isPicked;\n};\n",
