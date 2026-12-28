@@ -5536,7 +5536,7 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
         `${loop.header(loopName)} if ((${readSequence(program, loop.element, loopName)}).length === ${pattern.names.length} || H.deopt())`,
       isBounded: loop.isBounded,
     });
-    return bindPattern(program, current, pattern.names, element, loop.element, name);
+    return bindPattern(current, pattern.names, element, loop.element, name);
   }, frame.scope);
   const loop: Loop = {
     outer: new Set(frame.scope.values()),
@@ -5554,21 +5554,14 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
   return { scope, loops, getHeaders, frame: { ...frame, scope, loop } };
 };
 
-const bindPattern = (
-  program: Program,
-  scope: TierScope,
-  names: string[],
-  element: Type,
-  tuple: Type,
-  code: string,
-) =>
+const bindPattern = (scope: TierScope, names: string[], element: Type, tuple: Type, code: string) =>
   names.reduce(
     (inner, name, index) =>
       withBinding(inner, name, {
         kind: "Code",
         compiled: {
           type: element,
-          emit: () => `(${readSequence(program, tuple, code)})[${index}]`,
+          emit: () => `${getMap(tuple) ? `${code}[1]` : code}[${index}]`,
         },
         source: undefined,
       }),
@@ -6591,7 +6584,7 @@ const compileFilterTest = (
       scope:
         pattern.kind === "Name"
           ? bindCode(frame.scope, pattern.name, element.type, name)
-          : bindPattern(program, frame.scope, pattern.names, item, element.type, name),
+          : bindPattern(frame.scope, pattern.names, item, element.type, name),
     }),
   );
   const getMatch = () =>
@@ -7060,8 +7053,7 @@ const expandFunction = (
     const element: Type = createVar();
     unify(argument.type, { kind: "Seq", element });
     return {
-      bind: (scope: TierScope) =>
-        bindPattern(program, scope, pattern.names, element, argument.type, name),
+      bind: (scope: TierScope) => bindPattern(scope, pattern.names, element, argument.type, name),
       argument,
       name,
       // TLC fails to bind the names of a tuple to an argument of another length.
@@ -8482,7 +8474,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
           scope:
             pattern.kind === "Name" && bounds.length === 1
               ? bindCode(frame.scope, pattern.name, type.key, name)
-              : bindPattern(program, frame.scope, names, element, type.key, name),
+              : bindPattern(frame.scope, names, element, type.key, name),
         }),
         range,
       );
@@ -8629,7 +8621,7 @@ const compileLambda = (
     compileValue(program, body, {
       ...frame,
       scope: isTuple
-        ? bindPattern(program, frame.scope, names, element, type.argument, argument)
+        ? bindPattern(frame.scope, names, element, type.argument, argument)
         : bindCode(frame.scope, names[0], type.argument, argument),
     }),
     type.result,
