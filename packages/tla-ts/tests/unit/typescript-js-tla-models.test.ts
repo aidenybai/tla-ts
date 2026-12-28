@@ -2033,7 +2033,12 @@ console.log(JSON.stringify([value, seen]));`),
     );
 
     it.each([
-      ["index", getArm("index", "[a EXCEPT !.s = Empty]"), getArm("index", "a"), statements.spread],
+      [
+        "index",
+        getArm("index", "[a EXCEPT !.s = Empty]"),
+        getArm("index", "a"),
+        "{ const [next = [...seen, yield seen.length]] = []; seen = next; }",
+      ],
       [
         "list",
         "!.c.value = PlainRenameValues(@, number, r)]",
