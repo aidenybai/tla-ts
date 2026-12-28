@@ -4688,6 +4688,28 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         expect((await checkModule(source)).message).toContain(stop);
       }
     });
+
+    it("stops at a stack captured again on an error whose message Node writes", async () => {
+      const caught =
+        'let error: unknown;\ntry { decodeURIComponent("%"); } catch (thrown) { error = thrown; }\nconst holder: { stack?: string; message?: string } = Object(error);\n';
+      const child = "const heir: { stack?: string } = Object.create(holder);\n";
+      const reads = [
+        `${caught}Error.captureStackTrace(holder);\nholder.stack;`,
+        `${caught}${child}Error.captureStackTrace(heir);\nheir.stack;`,
+      ];
+      for (const source of reads) {
+        expect((await checkModule(source)).message).toContain(
+          "tla-ts can't read the message that Node writes for an error it throws",
+        );
+      }
+    });
+
+    it("reads a stack captured again after the program gives the error a message", async () => {
+      const getProgram = (expected: string) =>
+        `let error: unknown;\ntry { decodeURIComponent("%"); } catch (thrown) { error = thrown; }\nconst holder: { stack?: string; message?: string } = Object(error);\nholder.message = "mine";\nError.captureStackTrace(holder);\nconst result = holder.stack?.split("\\n")[0] ?? "";\nif (result !== "${expected}") throw new Error(result);`;
+      expect((await checkModule(getProgram("URIError: mine"))).message).toBeUndefined();
+      expect((await checkModule(getProgram("URIError"))).message).toContain(THREW);
+    });
   });
 
   // Each anonymous function's frame name, as Node 26 writes it for node /tla-ts/stack.ts.
