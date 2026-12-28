@@ -123,7 +123,7 @@ class Bound { read = () => this; }
 class Dog { age = 1; }
 class Secret { #step: unknown; constructor(step: unknown) { this.#step = step; } get step() { return this.#step; } }
 class Tagged { tag: unknown; constructor(tag: unknown) { this.tag = tag; } read = () => this; }
-class Clock { static ticks = 0; static tick() { Clock.ticks = (Clock.ticks + 1) % 3; return new Clock(); } read() { return 1; } }
+const readers = [class { read() { return 1; } }, class { read() { return 2; } }];
 const speak = () => 1;
 const makeSpeak = () => () => 1;
 const count = (step: unknown) => function next() { return step; };
@@ -207,11 +207,7 @@ export const isKnown = (): boolean => value !== 2;
       "Object.assign(new Set([1]), { step: 1 })",
       "Object.assign(new Set([1]), { step: 2 })",
     ],
-    [
-      "instances of classes with different methods",
-      "new (class { read() { return 1; } })()",
-      "new (class { read() { return 2; } })()",
-    ],
+    ["instances of classes with different methods", "new readers[0]()", "new readers[1]()"],
     ["objects whose added private fields differ", "stamp({}, 1)", "stamp({}, 2)"],
     ["functions with different code", "() => 1", "() => 2"],
     ["functions that close over different values", "count(1)", "count(2)"],
@@ -265,7 +261,6 @@ export const isKnown = (): boolean => value !== 2;
     ["functions that hold each other and equal values", "holdEach(1)", "holdEach(1)"],
     ["errors with one message", 'new Error("a")', 'new Error("a")'],
     ["promises that resolve to one value", "Promise.resolve(1)", "Promise.resolve(1)"],
-    ["instances of a class whose static field changes", "Clock.tick()", "Clock.tick()"],
   ])("takes %s as one value", async (_pair, first, second) => {
     const run = await runPair(first, second);
     expect(run.result.status).toBe("success");
@@ -356,6 +351,19 @@ export const isBounded = () => getTicks() < 4;
         ],
       ]),
     );
+    expect(run.result.status).toBe("success");
+    expect(run.result.distinctStates).toBe(1);
+  });
+
+  it("leaves out the static field of a class whose instance it returns", async () => {
+    const run = await runModel(`
+import { TLA } from "tla";
+class Clock { static ticks = 0; static tick() { Clock.ticks = (Clock.ticks + 1) % 3; } read() { return Clock.ticks; } }
+const clock = new Clock();
+export const tick = () => Clock.tick();
+export const view = TLA.view(() => clock);
+export const isBounded = () => clock.read() < 3;
+`);
     expect(run.result.status).toBe("success");
     expect(run.result.distinctStates).toBe(1);
   });
