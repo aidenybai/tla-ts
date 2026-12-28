@@ -612,6 +612,37 @@ export const isSame = TLA.forall((value: 0 | 1 | 2 | 3) => half(value) === value
     expect(results.proved.status).toBe(3);
   });
 
+  it.each([
+    ["holds", "<=", 0, 0],
+    ["fails", "<", 10, 3],
+  ])(
+    "reads an invariant of a for loop without a condition that %s",
+    async (_label, comparison, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `const step = 1;
+export const count = (limit: 0 | 1 | 2) => {
+  let index = 0;
+  for (/* ; */ ; ; ) {
+    if (index >= limit) break;
+    index += step;
+  }
+  return index;
+};
+TLA.loopInvariant(
+  count,
+  ({ args, locals }) => locals.index >= 0 && locals.index ${comparison} args[0],
+);
+TLA.contract(count, ({ args, exit }) => exit.ok && exit.value === args[0]);
+`,
+      });
+      expect(results.checked.output.includes("The loop invariant of count doesn't hold")).toBe(
+        checkStatus !== 0,
+      );
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
   it("reads a clock and a random value as the program loads as the values that it prints", async () => {
     const folder = writeFiles({
       "main.ts": `const started = Date.now();
