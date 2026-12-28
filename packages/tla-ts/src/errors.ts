@@ -640,6 +640,13 @@ export class TlaTakenNameError extends TlaTypeScriptError {
   }
 }
 
+export class TlaExportedLawError extends TlaTypeScriptError {
+  constructor(name: string, node: ts.Node) {
+    super(`tla-ts can't translate the law ${name}`, node);
+    this.name = "TlaTypeScriptError";
+  }
+}
+
 export class TlaUnsettledCheckError extends TlaTypeScriptError {
   constructor(name: string, node: ts.Node) {
     super(
