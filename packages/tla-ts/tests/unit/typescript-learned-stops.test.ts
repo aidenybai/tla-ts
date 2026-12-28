@@ -93,6 +93,34 @@ export const isRight = () => ${use};
     expect(unused).toMatchObject({ goals: [], result: { status: "success", distinctStates: 2 } });
   });
 
+  it("runs URLSearchParams only for a model that uses it", async () => {
+    const getSource = (method: string) => `const query = new URLSearchParams("page=1");
+let requests = 0;
+export const next = () => {
+  requests = (requests + 1) % 3;
+  query.${method}("page", String(requests + 1));
+};
+export const hasOnePage = () => query.getAll("page").length === 1;
+export const isRepeated = () => query.toString() === new URLSearchParams(query.toString()).toString();
+`;
+    const right = await checkModel("query", getSource("set"), false);
+    expect(right).toMatchObject({
+      goals: ["url"],
+      result: { status: "success", distinctStates: 3 },
+    });
+    const wrong = await checkModel("query", getSource("append"), false);
+    expect(wrong.result.violation?.name).toBe("hasOnePage");
+    const unused = await checkModel(
+      "query",
+      `let count = 0;
+export const next = () => { count = 1; };
+export const isPlain = () => !(Object(count) instanceof URLSearchParams);
+`,
+      false,
+    );
+    expect(unused).toMatchObject({ goals: [], result: { status: "success", distinctStates: 2 } });
+  });
+
   it("runs the step once where an invariant stops in the state it leads to", async () => {
     const checked = await checkModel(
       "invariant",

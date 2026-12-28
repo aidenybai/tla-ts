@@ -804,7 +804,7 @@ const DEFINITIONS = [
   ELSE LET o == O(s, v) IN
   CASE o.class \\in {"function", "builtin", "bound"} ->
          LET text == FunctionBuiltin(s, v, "toString", v, <<>>, Undefined) IN ThrowDataClone(text.s, Val(text).value \\o N(" could not be cloned."))
-    [] IsHeaders(s, v) -> ThrowDataClone(s, N("Cannot clone object of unsupported type."))
+    [] IsHeaders(s, v) \\/ PrivateElementFind(s, v, UnclonableName) # Empty -> ThrowDataClone(s, N("Cannot clone object of unsupported type."))
     [] o.class = "array" \\/ (o.class = "ordinary" /\\ "none" \\in DOMAIN o.slots) ->
          LET to == IF o.class = "array" THEN ArrayCreateLength(s, OwnDataValue(o, SV("length")).value)
                    ELSE OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
@@ -1038,6 +1038,7 @@ const DEFINITIONS = [
   `HeadersTargetName == [type |-> "private", id |-> -3, description |-> N("#target")]`,
   `HeadersKindName == [type |-> "private", id |-> -4, description |-> N("#kind")]`,
   `HeadersIndexName == [type |-> "private", id |-> -5, description |-> N("#index")]`,
+  `UnclonableName == [type |-> "private", id |-> -6, description |-> N("#unclonable")]`,
   `HeadersConstructor(s) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "headers">>, 0, N("Headers"), TRUE, Empty, s.realmId))
       p == OrdinaryObjectCreate(f.s, Intrinsic(s, "ObjectPrototype"))
