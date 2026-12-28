@@ -52,6 +52,7 @@ const SLOW_TESTS = [
   "typescript-cli-modules",
   "typescript-cli-node",
   "typescript-cli-tasks",
+  "typescript-cli-throws",
   "typescript-clock",
   "typescript-clock-cover",
   "typescript-code-store",

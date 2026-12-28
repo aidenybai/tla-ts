@@ -558,6 +558,40 @@ export const add = TLA.contract(
     expect(result.status).toBe(75);
   });
 
+  it.each(["1", "4"])(
+    "names only the contract that no call meets beside one met in a late state, with -workers %s",
+    async (workers) => {
+      const folder = writeFiles({
+        "main.ts": `const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
+class Box {
+  total = 0;
+  add(value: 1 | 2 | 3 | 4) {
+    this.total = (this.total + value) % 300;
+    return this.total;
+  }
+}
+TLA.contract(Box.prototype.add, ({ args, exit }) => {
+  TLA.assume(exit.ok && exit.value === 290 && args[0] === 4);
+  return exit.ok && exit.value === 290;
+});
+const box = new Box();
+export const add = (value: 1 | 2 | 3 | 4) => box.add(value);
+export const read = (page: 1) => box.total * page;
+TLA.contract(read, ({ exit }) => {
+  TLA.assume(box.total > 300);
+  return exit.ok && exit.value === 99;
+});
+export const isFine = () => parts.length === 1;
+`,
+      });
+      const result = await run(folder, ["-workers", workers, "main.ts"]);
+      expect(result.output.split("\n").filter((line) => line.startsWith("Error: "))).toEqual([
+        "Error: No call that tla-ts makes meets what readContract assumes, so a check of it says nothing",
+      ]);
+      expect(result.status).toBe(75);
+    },
+  );
+
   it.each([
     ["a static field", "class Held {\n  static total = 0;\n}", "Held.total = 1;", 3],
     [

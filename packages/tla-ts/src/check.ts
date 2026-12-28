@@ -2489,6 +2489,7 @@ const searchStates = (
         startLevels,
         index,
         leastWaiting,
+        runtime.reportedEvents,
       )
     );
   };
