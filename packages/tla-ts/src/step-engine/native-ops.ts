@@ -6998,6 +6998,16 @@ export const createNativePorts = (program: Program): NativePorts => {
     natives,
     new Map<string, (...args: Slot[]) => Result>([
       ["AwaitThen", (result) => (result === ABRUPT ? ABRUPT : suspend("await", toNative(result)))],
+      [
+        "LoopFromThen",
+        (loop, _count, result) => {
+          if (result !== ABRUPT) return toNative(result);
+          const completion = heap().completion;
+          return completion.type === "iterate"
+            ? runLoop(natives, completion.ctx, toTla(toNative(loop)), completion.value)
+            : ABRUPT;
+        },
+      ],
       ["YieldThen", (_context, result) => yieldThen(toResult(result))],
       ["YieldStarThen", (context, result) => yieldStarThen(toNative(context), toResult(result))],
       [
@@ -12075,6 +12085,7 @@ export const createNativePorts = (program: Program): NativePorts => {
         };
   };
   natives.getAwaitResumption = getAwaitResumption;
+  natives.getSuspendingLoop = suspendingCode.getSuspendingLoop;
   define(
     "NewPromiseCapability",
     ["state", "n"],

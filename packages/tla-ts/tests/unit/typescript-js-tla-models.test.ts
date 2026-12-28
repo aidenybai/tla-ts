@@ -2061,11 +2061,11 @@ console.log(JSON.stringify([value, seen]));`),
   describe("keeps a generator paused in a loop after a declaration", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-held-loop-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const source = `
+    const getSource = (pause: string) => `
       function* count() {
         let n = 0;
         while (true) {
-          yield n;
+          ${pause}
           n += 1;
         }
       }
@@ -2088,6 +2088,7 @@ console.log(JSON.stringify([value, seen]));`),
     `;
 
     it("agrees with Node", async () => {
+      const source = getSource("yield n;");
       const path = join(directory, "count.ts");
       writeFileSync(path, source);
       expect(runStepsInNode(path, ["start", "bump", "next", "next"])).toEqual(
@@ -2097,6 +2098,7 @@ console.log(JSON.stringify([value, seen]));`),
     });
 
     it("merges the states that differ only in the state a paused statement list left behind", async () => {
+      const source = getSource("const [_sent = yield n] = [];");
       expectCounts(await checkModel(source, "spec.ts", "raw")).toEqual(["success", 8, 14]);
       expectCounts(await checkModel(source, "spec.ts", "compared")).toEqual(["success", 6, 11]);
     });
