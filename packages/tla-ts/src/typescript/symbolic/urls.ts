@@ -41,6 +41,11 @@ export const addUrls = (heap: Heap, tools: Tools) => {
       const texts = readTexts(args);
       return tools.runHost("URL.canParse", () => Reflect.apply(URL.canParse, URL, texts));
     },
+    parse: (_receiver, args) => {
+      const texts = readTexts(args);
+      const url = tools.runHost("URL.parse", () => Reflect.apply(URL.parse, URL, texts));
+      return url === null ? null : createUrl(url, heap.getPrototype("URL"));
+    },
   });
   for (const [name, descriptor] of Object.entries(
     Object.getOwnPropertyDescriptors(URL.prototype),

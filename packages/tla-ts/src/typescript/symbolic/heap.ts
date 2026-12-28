@@ -361,6 +361,13 @@ export const createHeap = (
 
   const isOld = (object: { id: number }) => object.id < boundary;
 
+  const recordState = (object: JsObject) => {
+    recordObject(object);
+    if (!isOld(object)) return;
+    written.add(object);
+    if (!objects.has(object)) objects.set(object, copyState(object));
+  };
+
   const touch = (object: JsObject, key?: MemberKey) => {
     if (object.term !== undefined) {
       listRecord(object.term);
@@ -371,14 +378,20 @@ export const createHeap = (
     }
     if (object.host !== undefined && boundary > 0 && key !== "stackTraceLimit")
       throw refuse("a write into one of JavaScript's own objects");
-    recordObject(object);
-    if (!isOld(object)) return;
-    written.add(object);
-    if (!objects.has(object)) objects.set(object, copyState(object));
+    recordState(object);
   };
 
+  const holdsPrimitive = (property: Property | undefined) =>
+    property?.kind === "data" && isPrimitive(property.value);
+
   const setProperty = (object: JsObject, key: MemberKey, property: Property) => {
-    touch(object, key);
+    if (
+      object.host !== undefined &&
+      holdsPrimitive(object.properties.get(key)) &&
+      holdsPrimitive(property)
+    ) {
+      recordState(object);
+    } else touch(object, key);
     object.properties.set(key, property);
   };
 

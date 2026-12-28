@@ -1156,6 +1156,41 @@ export const isSmall = () => isFilled && ${read} !== 2;
     expect(result.violation?.name).toBe("isSmall");
   });
 
+  it("proves a step that sets Error.stackTraceLimit and sets it back", async () => {
+    const result = await checkModule(
+      compileProgram(`let count = 0;
+export const setCount = (next: 0 | 1 | 2) => {
+  const limit = Error.stackTraceLimit;
+  Error.stackTraceLimit = 0;
+  count = Error.stackTraceLimit + next;
+  Error.stackTraceLimit = limit;
+};
+export const isLimitKept = () => count <= 2 && Error.stackTraceLimit === 10;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(3);
+  });
+
+  it.each([
+    ["leaves a new Error.stackTraceLimit", "Error.stackTraceLimit = next;"],
+    [
+      "replaces a method for a while",
+      "const { push } = Array.prototype; Array.prototype.push = () => 5; Array.prototype.push = push;",
+    ],
+  ])("stops at a step that %s", (_name, write) => {
+    expect(() =>
+      compileProgram(`let count = 0;
+export const setCount = (next: 0 | 1) => {
+  ${write}
+  count = next;
+};
+export const isCountSmall = () => count <= 1 && Error.stackTraceLimit < 99;
+`),
+    ).toThrow("a write into one of JavaScript's own objects");
+  });
+
   it("drops a WeakMap's entry whose key a step made and nothing holds", async () => {
     const result = await checkModule(
       compileProgram(`const notes = new WeakMap<object, number>();
@@ -1285,6 +1320,28 @@ export const holds = (): boolean =>
   Reflect.ownKeys(Object.prototype).includes("hasOwnProperty") &&
   Object.getOwnPropertySymbols(Array.prototype).length === 2 &&
   Object.keys(Object.prototype).length === 0;`,
+    ],
+    [
+      "base64 text",
+      `export const holds = (): boolean => atob("YWI=") === "ab" && btoa("ab") === "YWI=";`,
+    ],
+    [
+      "a URL that URL.parse reads or refuses",
+      `export const holds = (): boolean =>
+  URL.parse("/b", "https://example.com")?.href === "https://example.com/b" &&
+  URL.parse("https://example.com") instanceof URL &&
+  URL.parse("/b") === null &&
+  (() => {
+    let reads = 0;
+    const text = { toString: () => "https://example.com/" + ++reads };
+    const url = Reflect.apply(URL.parse, URL, [text]);
+    try {
+      Reflect.apply(URL.parse, URL, []);
+    } catch (error) {
+      return url?.pathname === "/1" && reads === 1 && error instanceof TypeError;
+    }
+    return false;
+  })();`,
     ],
     [
       "the message of JSON.parse's error",
