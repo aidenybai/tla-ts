@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createContext, Script } from "node:vm";
 import { describe, expect, it } from "vite-plus/test";
-import { createClockCover } from "../../src/clock-cover";
+import { createClockCover, hasNewTime } from "../../src/clock-cover";
 import { proveCounter } from "../../src/endless-counter";
 import { getStateHash } from "../../src/fingerprints";
 import { check } from "../../src/parallel";
@@ -57,6 +57,24 @@ export const run = () => {
 };
 `;
 
+const PACK_IMPORT = `import { deflateRaw } from "node:zlib";\n`;
+const PACK = `let size = 0;
+export const pack = () => {
+  if (size === 0) deflateRaw("a", (_error, packed) => { size = packed.length; });
+};
+`;
+const PACKED_THROTTLE = `${PACK_IMPORT}let last = 0;
+let runs = 0;
+export const run = () => {
+  const now = performance.now();
+  if (now - last < 100) return;
+  last = now;
+  runs = (runs + 1) % 3;
+};
+${PACK}`;
+
+const PACKED_SETTINGS: CheckSettings = { maxStoredValues: 3_000_000 };
+
 const DOUBLE_CLICK = `let last = 0;
 let isDouble = false;
 export const click = () => {
@@ -102,6 +120,51 @@ export const run = () => {
 };
 `;
 
+const STORED_TIME = `let last = 0;
+let previous = 0;
+let runs = 0;
+export const run = () => {
+  if (runs === 3) return;
+  previous = last;
+  last = Date.now();
+  runs++;
+};
+export const holds = () => runs <= 3 && typeof previous === "number";
+`;
+
+const CREATED_CODE = `let last = 0;
+let runs = 0;
+export const run = () => {
+  if (runs === 3) return;
+  last = Date.now();
+  if (runs === 2 && new Function("return " + runs)() !== 2) return;
+  runs++;
+};
+export const holds = () => runs <= 3 && typeof last === "number";
+`;
+
+const COMPARED_TIME = `let isLate = false;
+export const run = () => {
+  isLate = Date.now() > 1000;
+};
+export const holds = () => typeof isLate === "boolean";
+`;
+
+const LOADED_TIME = `const started = Date.now();
+let runs = 0;
+export const run = () => {
+  if (runs < 3) runs++;
+};
+export const holds = () => runs <= 3 && typeof started === "number";
+`;
+
+const NO_TIME = `let runs = 0;
+export const run = () => {
+  if (runs < 3) runs++;
+};
+export const holds = () => runs <= 3;
+`;
+
 const getInvariant = (condition: string) => `export const holds = () => ${condition};\n`;
 
 describe("ends a check whose later states allow only times that an earlier state allows", () => {
@@ -127,6 +190,15 @@ describe("ends a check whose later states allow only times that an earlier state
     });
   });
 
+  it("of a throttle beside node:zlib", async () => {
+    const source = PACKED_THROTTLE + getInvariant("runs < 3");
+    expect(await checkModel(source, PACKED_SETTINGS)).toMatchObject({
+      status: "success",
+      distinct: 8,
+      queued: 0,
+    });
+  });
+
   it("with the same counts on four workers", () => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "step.ts"), CLASS_THROTTLE + getInvariant("throttle.count < 3"));
@@ -147,6 +219,19 @@ describe("reports the failure that the whole search reports", () => {
     expect(result.status).toBe("invariant-violation");
     expect(result.trace).toHaveLength(5);
     expect(result.trace).toEqual(whole.trace);
+  });
+
+  it("of an order in which node:zlib's work finishes, beside a throttle", async () => {
+    const source = `${PACKED_THROTTLE}let done = "";
+export const packBoth = () => {
+  if (done !== "") return;
+  deflateRaw("a", () => { done += "a"; });
+  deflateRaw("b", () => { done += "b"; });
+};
+${getInvariant('done !== "ba"')}`;
+    const result = await checkModel(source, PACKED_SETTINGS);
+    expect(result.status).toBe("invariant-violation");
+    expect(result.trace.at(-1)).toContain("task order");
   });
 
   it("two steps after a state that covers a dropped one", async () => {
@@ -268,6 +353,17 @@ describe("proves that nothing reads a counter beside a stored time", () => {
     ["a rate limiter that counts each call", COUNTED_LIMITER, "used <= 2"],
   ])("in %s", async (_title, source, condition) => {
     expect(await checkCounted(source + getInvariant(condition))).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it.each([
+    ["a counter in a model", STORE + ADD],
+    ["a throttle that counts each run", COUNTED_RUNS],
+  ])("in %s that imports node:zlib and never compresses", async (_title, steps) => {
+    const source = `${PACK_IMPORT}${steps}${PACK.replace("size === 0", "size === 1")}${getInvariant("size === 0")}`;
+    expect(await checkCounted(source)).toMatchObject({
       status: "success",
       counter: { name: "store.count", isCountingUp: true },
     });
@@ -520,6 +616,15 @@ describe("covers a state by one with looser bounds and nothing else different", 
   });
 });
 
+it("sees a new time where the state before it has another time or none", () => {
+  const state = createState(createBound(3, true));
+  const untimed: Value[] = [createRecord([["calls", 0]])];
+  expect(hasNewTime(state, state)).toBe(false);
+  expect(hasNewTime(state, createState(createBound(5, true)))).toBe(true);
+  expect(hasNewTime(state, untimed)).toBe(true);
+  expect(hasNewTime(untimed, state)).toBe(false);
+});
+
 const createNumber = (integer: number) =>
   createRecord([
     ["type", "number"],
@@ -650,5 +755,96 @@ describe("still reaches every value that Node reaches on random timelines", () =
       const result = await checkModel(source + getInvariant(`!(${isShown})`));
       expect([shown, result.status]).toEqual([shown, "invariant-violation"]);
     }
+  });
+});
+
+describe("warns once about what keeps every state, when a step stores a time", () => {
+  const getNotes = (source: string, args: string[]) => {
+    const directory = copyFixtures("passing");
+    writeFileSync(join(directory, "step.ts"), source);
+    const result = runCli(directory, ["-noGenerateSpecTE", ...args, "step.ts"]);
+    expect(result.stdout).toContain("distinct states found, 0 states left on queue.");
+    return result.stderr.split("\n").filter((line) => line.includes("keeps every state"));
+  };
+  const getNote = (keeper: string) =>
+    `Warning: ${keeper} keeps every state, so a check that stores a time may not end.`;
+
+  it.each([
+    ["-coverage", ["-coverage", "1", "-workers", "1"]],
+    ["-coverage", ["-coverage", "1", "-workers", "4"]],
+    ["-continue", ["-continue", "-workers", "1"]],
+    ["-continue", ["-continue", "-workers", "4"]],
+    ["-checkDeadlock", ["-checkDeadlock"]],
+    ["-dump", ["-dump", "states"]],
+  ])("with %s in %j", (option, args) => {
+    expect(getNotes(STORED_TIME, args)).toEqual([getNote(option)]);
+  });
+
+  it.each([
+    [
+      "the property isDone",
+      "TLA.fair(run); export const isDone = TLA.eventually(() => runs === 3);",
+      "1",
+    ],
+    [
+      "the property alwaysAt12",
+      "TLA.always((before: { runs: number }) => before.runs <= runs);",
+      "1",
+    ],
+    [
+      "the property alwaysAt12",
+      "TLA.always((before: { runs: number }) => before.runs <= runs);",
+      "4",
+    ],
+    [
+      "the constraint constraintAt12",
+      "TLA.constraint((before: { runs: number }) => before.runs !== 5);",
+      "1",
+    ],
+    ["TLA.view or TLA.symmetric", "TLA.view(() => runs);", "1"],
+    ["TLA.view or TLA.symmetric", "export const OrderView = TLA.view(() => runs);", "1"],
+    [
+      "TLA.view or TLA.symmetric",
+      `${PACK_IMPORT}${PACK}export const OrderView = TLA.view(() => runs);`,
+      "1",
+    ],
+    [
+      "TLA.view or TLA.symmetric",
+      'type User = "u1" | "u2"; TLA.symmetric<User>(); let user: User | null = null; export const pick = (picked: User) => { user = picked; };',
+      "1",
+    ],
+  ])("with %s in %j on %s workers", (keeper, statement, workers) => {
+    const source = `import { TLA } from "tla";\n${STORED_TIME}${statement}\n`;
+    expect(getNotes(source, ["-workers", workers])).toEqual([getNote(keeper)]);
+  });
+
+  it("with the check of a service's calls", () => {
+    const directory = copyFixtures("service");
+    writeFileSync(
+      join(directory, "src/runs.ts"),
+      `import { update } from "../store.ts";
+let completedAt = 0;
+export const complete = async (id: "a") => {
+  await update(id, "completed");
+  completedAt = Date.now();
+};
+export const getAge = async () => (completedAt === 0 ? "new" : "old");
+`,
+    );
+    const result = runCli(directory, ["-noGenerateSpecTE", "src"]);
+    expect(result.stderr).toContain(getNote("the invariant Linearizable"));
+  });
+
+  it("in a check that starts again to compile code that a step creates", () => {
+    expect(getNotes(CREATED_CODE, ["-coverage", "1"])).toEqual([getNote("-coverage")]);
+  });
+
+  it.each([
+    ["nothing keeps the states", STORED_TIME, []],
+    ["a step reads a time and stores none", COMPARED_TIME, ["-coverage", "1"]],
+    ["only the load reads the clock", LOADED_TIME, ["-coverage", "1"]],
+    ["a model reads no clock", NO_TIME, ["-coverage", "1"]],
+  ])("but not where %s", (_title, source, args) => {
+    expect(getNotes(source, args)).toEqual([]);
   });
 });

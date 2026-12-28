@@ -4832,16 +4832,26 @@ const log = [copied.default === fs, copied.readFile === fs.readFile, Object.keys
   });
 
   it.each([
-    ["a read of a name that depends on the thread", "worker_threads", "module.isMainThread"],
+    ["a read of a name that depends on the thread", "module.isMainThread", "isMainThread"],
+    [
+      "a name of worker_threads that depends on the thread",
+      "Object.entries(module)",
+      "isInternalThread",
+    ],
+  ])("stops at %s", async (_name, use, member) => {
+    const result = await checkModules({
+      "main.js": `import module from "node:worker_threads";\n${use};`,
+    });
+    expect(result.message).toContain(
+      `tla-ts can't run Node's worker_threads.${member}, which it doesn't model yet`,
+    );
+  });
+
+  it.each([
     ["a write", "http", "module.request = () => {}"],
     ["a write of a missing name", "http", "module.missing = 1"],
     ["delete", "http", "delete module.request"],
     ["Object.defineProperty", "http", "Object.defineProperty(module, 'request', { value: 1 })"],
-    [
-      "a name of worker_threads that depends on the thread",
-      "worker_threads",
-      "Object.entries(module)",
-    ],
     ["Object.freeze", "http", "Object.freeze(module)"],
     ["Object.setPrototypeOf", "http", "Object.setPrototypeOf(module, null)"],
     ...["toString", "constructor", "__proto__", "missing"].flatMap((name) => [
@@ -5402,10 +5412,23 @@ for (const domain of ["EX%41MPLE.com", "xn--invalid.com", "a b", "", "1.2.3"]) r
 run(() => url.domainToUnicode("Example.COM"));
 run(() => url.domainToASCII());
 `;
+  const LEGACY = `for (const text of ["http://user:pa%20ss@Example.com:80/p/a/t/h?q=s&a=1#hash", "//host/path", "/a?b", "javascript:alert(1)", " http://a.com/ \\t", "http://a b/", "mailto:x@y", "http://[::1]:3/x", "x:y@z", "HTTP:\\\\h\\\\p?\\\\", "http://h:99x/", "http://[1\\0]/", "https://evil.com:.example.com", "xn--a.com"])
+  for (const isParsed of [false, true]) run(() => [url.parse(text, isParsed, isParsed), url.format(url.parse(text, isParsed))]);
+for (const pair of [["/one/two/three", "four"], ["http://example.com/one", "/two"], ["http://a.com/b/c/d", "../../x?y#z"], ["http://a.com/b", "//c/d"], ["mailto:a@b", "c@d"], ["", "x"], ["http://a/b", ""]])
+  run(() => [url.resolve(...pair), url.resolveObject(...pair)]);
+run(() => url.format({ protocol: "http", host: "h:1", pathname: "x", query: { a: [1, 2], b: "c d" }, hash: "h" }));
+for (const options of [undefined, {}, { auth: false }, { fragment: false, unicode: true }, { search: false }, 1])
+  for (const text of ["http://u:p@h:1/x?y#z", "tel:1?2#3", "a:/.//b"]) run(() => url.format(new URL(text), options));
+for (const name of ["Url", "parse", "resolve", "resolveObject", "format", "pathToFileURL"]) log.push([url[name].name, url[name].length].join());
+run(() => [new url.Url(), url.parse("http://a") instanceof url.Url, url.URL === URL, url.pathToFileURL("/a b").href]);
+for (const value of [undefined, 1, {}]) run(() => url.parse(value));
+run(() => url.format(null));
+`;
   it.each([
     ["parts and setters", PARTS],
     ["members and text in util.inspect", MEMBERS],
     ["file paths and domains", FILES],
+    ["url.parse, url.format and url.resolve", LEGACY],
   ])("gives Node's answers and errors for its %s", async (_name, uses) => {
     const log: unknown = new Function("url", "inspect", `${RUN}${uses}return log;`)(
       process.getBuiltinModule("node:url"),
@@ -5432,6 +5455,11 @@ if (index !== -1 || log.length !== expected.length) throw new Error(index + ": "
     ],
     ['url.domainToUnicode("xn--9ca.com")', "Node's url.domainToUnicode of an xn-- name"],
     ["URL.createObjectURL(1)", "Node's URL.createObjectURL"],
+    ['url.parse("http://\u00e9.com/")', "Node's url.parse of a non-ASCII host"],
+    [
+      'url.format(new URL("http://xn--9ca.com/"), { unicode: true })',
+      "Node's url.format of an xn-- host in Unicode",
+    ],
   ])("stops at %s", async (source, stop) => {
     const result = await checkModules({ "main.js": `import url from "node:url";\n${source}` });
     expect(result.message).toContain(`tla-ts can't run ${stop}, which it doesn't model yet`);
