@@ -1,3 +1,4 @@
+import { getPresent } from "../../get-present";
 import ts from "@typescript/typescript6";
 import type { Bound, Definition, Expression, QuantifierExpression } from "../../ast";
 import { parseConfig } from "../../config";
@@ -3637,7 +3638,7 @@ const planModel = (
     else if (tags.has("eventuallyAlways"))
       steps.push(`${name} == ${quantify(bounds, `<>[](${predicate})`)}`);
     else if (tags.has("leadsTo")) {
-      const target = tags.get("leadsTo")?.split(/\s/)[0] ?? "";
+      const target = getPresent(today.targets.get(name));
       entries.add(target);
       const jsTla = define(
         "Target",

@@ -1087,6 +1087,37 @@ TLA.always((before: { count: number }) => count - before.count !== 1);
   });
 });
 
+describe("TLA.leadsTo", () => {
+  it.each([
+    ["holds", "opened > 0", 0],
+    ["fails", "opened === 2", 13],
+  ])(
+    "checks a law that %s in its file, through a re-export and in a directory",
+    async (_title, effect, status) => {
+      const door = `let opened: 0 | 1 | 2 = 0;
+export const open = () => {
+  opened = 1;
+};
+TLA.leadsTo(
+  () => opened === 1,
+  () => {
+    // The door stays open.
+    return ${effect};
+  },
+);
+`;
+      const folder = writeFiles({ "door.ts": door, "main.ts": 'export * from "./door.ts";\n' });
+      const service = writeFiles({ "main.ts": door });
+      const results = await Promise.all([
+        run(folder, ["-workers", "1", "door.ts"]),
+        run(folder, ["-workers", "1", "main.ts"]),
+        run(service, ["-workers", "1", "."]),
+      ]);
+      expect(results.map((result) => result.status)).toEqual([status, status, status]);
+    },
+  );
+});
+
 describe("the TLA module that a program runs with", () => {
   it("returns each function as it is and checks nothing", async () => {
     const double = (value: number) => value * 2;

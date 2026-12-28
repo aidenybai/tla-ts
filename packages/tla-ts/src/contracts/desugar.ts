@@ -346,6 +346,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   const languageName = element.name.text;
   const edits: Edit[] = [];
   const tail: string[] = [];
+  const targets: string[] = [];
   const used = new Set<string>();
   let isInSpec = false;
   const names = new Set<string>();
@@ -1091,7 +1092,9 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     else if (operator === "symmetric") lowerSymmetric(statement);
     else if (operator === "leadsTo") {
       const target = getFreshName(`${statement.name}Target`);
-      tail.push(`const ${target} = ${getPredicate(call.arguments[1], call)};`);
+      targets.push(
+        `\n${mode === "check" ? `${getTag("target")} export ` : ""}const ${target} = ${getPredicate(call.arguments[1], call)};`,
+      );
       define(statement, `leadsTo ${target}`, getPredicate(call.arguments[0], call));
     } else if (operator === "refines") {
       const path = call.arguments[0];
@@ -1186,7 +1189,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       : []),
     ...(used.size > 0 ? [mode === "check" ? ASSUMPTION_CODE : PROOF_CODE] : []),
   ];
-  return `${applyEdits(source, edits, 0)}\n${[...tail, ...helpers].join("\n").replaceAll("\n", " ")}`;
+  return `${applyEdits(source, edits, 0)}\n${[...tail, ...helpers].join("\n").replaceAll("\n", " ")}${targets.join("")}`;
 };
 
 const applyEdits = (text: string, edits: readonly Edit[], offset: number) => {
