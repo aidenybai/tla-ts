@@ -637,6 +637,7 @@ const checkSpec = async (
           getWorkerProgram: workerPrograms?.encodeWorkerModules(input.preparedModules),
           learnKeys: learnInput && (async (keys) => getLearnedSpec(await learnInput(keys))),
           answerHost: input.answerHost,
+          orderView: input.orderView,
         };
       };
       if (compiled !== undefined) {
@@ -649,9 +650,17 @@ const checkSpec = async (
           ? createReplayPrinter(printer)
           : undefined;
       const shown = replay?.printer ?? printer;
+      const throwNotes =
+        compiled?.thrownPrefixes === undefined
+          ? undefined
+          : (await import("./throw-notes")).createThrowNotes(
+              compiled.thrownPrefixes,
+              printer.printOutput,
+            );
       const options: CheckOptions & CliSettings = {
         learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
         answerHost: compiled?.answerHost,
+        orderView: compiled?.orderView,
         workers: args.workers,
         shouldDeferWorkers: !args.hasWorkersOption,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
@@ -724,12 +733,14 @@ const checkSpec = async (
                 compiled.isStateless === true,
                 console.log,
               ),
+        onThrow: throwNotes?.onThrow,
         onLawMet: (name) => metLaws.add(name),
         onPrint:
           counted === undefined
             ? shown.printOutput
             : (text) => {
                 if (text.startsWith(`"${counted.frame.SKIPPED_EXPORT}`)) skippedExports += 1;
+                throwNotes?.markPrinted(text);
                 shown.printOutput(text);
               },
         source,

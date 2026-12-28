@@ -4429,5 +4429,21 @@ console.log(JSON.stringify(holds));`,
         `TlaTypeScriptError: ${message}\n`,
       ]);
     });
+
+    it.each([
+      ["export const limit = 3;\n", "it exports no function"],
+      [
+        'export const set = async (value: 1 | "1") => value;\n',
+        "it can call none of the functions\ntla-ts calls no main.set: its parameter value is a union of string and number, whose values TLC can't compare",
+      ],
+    ])("stops at a directory that holds %j", (source, reason) => {
+      const directory = copyFixtures("service");
+      mkdirSync(join(directory, "bare"));
+      writeFileSync(join(directory, "bare/main.ts"), source);
+      expect(getExit(runCli(directory, ["bare"]))).toEqual([
+        255,
+        `TlaTypeScriptError: tla-ts can't check bare: ${reason}\n`,
+      ]);
+    });
   });
 });
