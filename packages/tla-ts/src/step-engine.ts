@@ -75,7 +75,7 @@ import {
 
 export const IS_STEP_ENGINE_ON = STEP_ENGINE_MODE !== "off";
 
-interface EngineProgram {
+export interface EngineProgram {
   program: Program;
   constants: Constants;
   natives: NativePorts | undefined;
@@ -125,7 +125,7 @@ const getProgram = (stepEngine: StepEngine, context: Context): EngineProgram => 
 const isComparing = (stepEngine: StepEngine, context: Context) =>
   STEP_ENGINE_MODE !== "on" && getProgram(stepEngine, context).isComparing;
 
-const runNative = (
+export const runNative = (
   engine: EngineProgram,
   state: Value,
   run: (natives: NativePorts) => Slot | typeof NOT_COMPILED,
