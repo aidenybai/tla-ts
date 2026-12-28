@@ -71,6 +71,8 @@ const CALL_HELPERS = new Map([
 
 const ANSWERS = new Set(["eq", "exists", "forall", "modifies", "unchanged"]);
 
+const ASSUMING = new Set(["assume", "contract", "exists", "forall", "loopInvariant"]);
+
 const NEW_ONLY = new Set([
   "assumes",
   "constraint",
@@ -98,6 +100,30 @@ const getLanguageImport = (statement: ts.Statement) => {
   return bindings !== undefined && ts.isNamedImports(bindings)
     ? bindings.elements.find((element) => (element.propertyName ?? element.name).text === "TLA")
     : undefined;
+};
+
+const isPackageUse = (statement: ts.Statement) => {
+  if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) return false;
+  const specifier = statement.moduleSpecifier;
+  if (
+    specifier === undefined ||
+    !ts.isStringLiteral(specifier) ||
+    !LANGUAGE_MODULES.includes(specifier.text)
+  ) {
+    return false;
+  }
+  const clause = ts.isImportDeclaration(statement) ? statement.importClause : statement;
+  const bindings = ts.isImportDeclaration(statement)
+    ? statement.importClause?.namedBindings
+    : statement.exportClause;
+  const elements: readonly (ts.ImportSpecifier | ts.ExportSpecifier)[] =
+    bindings !== undefined && (ts.isNamedImports(bindings) || ts.isNamedExports(bindings))
+      ? bindings.elements
+      : [];
+  const isTypeOnly =
+    clause?.isTypeOnly === true ||
+    (elements.length > 0 && elements.every((element) => element.isTypeOnly));
+  return !isTypeOnly;
 };
 
 const getOperator = (node: ts.Node, languageName: string) =>
@@ -304,8 +330,19 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   const file = parse(source, fileName);
   const languageImport = file.statements.find((statement) => getLanguageImport(statement));
   const element = languageImport && getLanguageImport(languageImport);
+  if (fileName.endsWith(".tla.ts") && element && !isRunnableLanguageFile(source, fileName)) {
+    return source;
+  }
+  const packageUse = file.statements.find(
+    (statement) => statement !== languageImport && isPackageUse(statement),
+  );
+  if (packageUse !== undefined) {
+    throw new TlaTypeScriptError(
+      'tla-ts can\'t check a file that runs the tla package: write import { TLA } from "tla", and import nothing else from it but types',
+      packageUse,
+    );
+  }
   if (languageImport === undefined || element === undefined) return source;
-  if (!isRunnableLanguageFile(source, fileName)) return source;
   const languageName = element.name.text;
   const edits: Edit[] = [];
   const tail: string[] = [];
@@ -634,6 +671,21 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   const getPredicate = (node: ts.Expression | undefined, call: ts.CallExpression) => {
     if (node === undefined) throw new TlaTypeScriptError("Give the function to check", call);
     return lower(node);
+  };
+
+  const rejectAssumption = (statement: Statement) => {
+    const visit = (node: ts.Node): void => {
+      const operator = getOperator(node, languageName);
+      if (operator === "forall" || operator === "exists") return;
+      if (operator === "assume") {
+        throw new TlaTypeScriptError(
+          `TLA.${statement.operator} can't assume anything: put TLA.assume in a contract, in TLA.forall or in TLA.exists`,
+          node,
+        );
+      }
+      ts.forEachChild(node, visit);
+    };
+    ts.forEachChild(statement.call, visit);
   };
 
   const define = (statement: Statement, tag: string, value: string) =>
@@ -1020,6 +1072,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     const node = statement.node;
     const call = statement.call;
     const operator = statement.operator;
+    if (!ASSUMING.has(operator)) rejectAssumption(statement);
     if (mode === "prove" && SEARCH_LIMITS.has(operator)) {
       const isCallable =
         ts.isVariableStatement(node) && (operator === "constraint" || operator === "view");
@@ -1065,7 +1118,9 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       define(
         statement,
         `assume ${quoteInTag((callback?.body ?? formula).getText(file).replace(/\s+/g, " "))}`,
-        callback === undefined ? `(): boolean => ${lower(formula)}` : lower(callback),
+        callback === undefined
+          ? `(): boolean => { const held: unknown = ${lower(formula)}; return (typeof held === "function" ? held() : held) === true; }`
+          : lower(callback),
       );
     } else if (operator === "loopInvariant") {
       const subject = call.arguments[0];
@@ -1098,6 +1153,17 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       continue;
     }
     const visit = (child: ts.Node): void => {
+      if (
+        ts.isVariableDeclaration(child) &&
+        child.initializer !== undefined &&
+        ts.isIdentifier(child.initializer) &&
+        child.initializer.text === languageName
+      ) {
+        throw new TlaTypeScriptError(
+          "tla-ts can't use TLA as a value: call its functions as TLA.forall(…)",
+          child,
+        );
+      }
       const operator = getOperator(child, languageName);
       if (operator !== undefined && ts.isCallExpression(child)) {
         replace(child.getStart(file), child.end, lowerCall(child, operator));

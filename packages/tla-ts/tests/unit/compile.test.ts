@@ -55,6 +55,19 @@ export class Counter {
     expect(checked.failure).toContain(STOP);
   });
 
+  it("isn't reported as checked where a later state of its static fields has a fault", async () => {
+    const source = getCounter(1500, 1400)
+      .replace("  count = 0", "  static count = 0")
+      .replaceAll("this.count", "Counter.count")
+      .replace("  add()", "  static add()")
+      .replace("  check()", "  static check()");
+    const checked = await compileAndCheck(source, "counter.ts");
+    expect(checked.status).not.toBe("success");
+    expect(checked.failure).toContain(
+      "tla-ts can't check every state of Counter's static members: the check stopped once it had more than 1,000 states",
+    );
+  });
+
   it("is reported with a fault that an earlier state has", async () => {
     const checked = await compileAndCheck(getCounter(1500, 900), "counter.ts");
     expect(checked.status).not.toBe("success");

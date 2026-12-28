@@ -46,6 +46,7 @@ const SLOW_TESTS = [
   "successor-workers",
   "typescript-check-types",
   "typescript-cli",
+  "typescript-cli-classes",
   "typescript-cli-counter",
   "typescript-cli-models",
   "typescript-cli-modules",

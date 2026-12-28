@@ -16,7 +16,7 @@ export interface ExportedValue {
 interface CalledExports {
   sourceFile: ts.SourceFile;
   functions: ReadonlySet<ts.Node>;
-  methods: ReadonlySet<ts.Node>;
+  members: ReadonlyMap<ts.Node, ReadonlySet<ts.Node>>;
 }
 
 interface Member {
@@ -83,6 +83,8 @@ export const getSkippedMemberNotes = (
     );
   const getMembers = (type: ts.Type, prefix: string, owner: ts.Node | undefined): Member[] =>
     checker.getPropertiesOfType(type).flatMap((property): Member[] => {
+      const isCalled = (node: ts.Node) =>
+        owner !== undefined && called.members.get(owner)?.has(node) === true;
       const declarations = (property.declarations ?? []).filter(isInProgram);
       const name = declarations.length === 0 ? undefined : ts.getNameOfDeclaration(declarations[0]);
       if (
@@ -90,7 +92,7 @@ export const getSkippedMemberNotes = (
         ts.isPrivateIdentifier(name) ||
         declarations.some(
           (node) =>
-            (node.parent === owner && called.methods.has(node)) ||
+            (!ts.isAccessor(node) && isCalled(node)) ||
             hasModifier(node, ts.SyntaxKind.PrivateKeyword) ||
             hasModifier(node, ts.SyntaxKind.ProtectedKeyword),
         )
@@ -99,10 +101,12 @@ export const getSkippedMemberNotes = (
       }
       const accessors = declarations.filter(ts.isAccessor);
       if (accessors.length > 0) {
-        return accessors.map((node) => ({
-          label: `${prefix}${ts.isGetAccessor(node) ? "get" : "set"} ${name.getText()}`,
-          hasCode: node.body !== undefined,
-        }));
+        return accessors
+          .filter((node) => !isCalled(node))
+          .map((node) => ({
+            label: `${prefix}${ts.isGetAccessor(node) ? "get" : "set"} ${name.getText()}`,
+            hasCode: node.body !== undefined,
+          }));
       }
       if (!holdsUncalled(checker.getTypeOfSymbol(property))) return [];
       const isField = declarations.some(
@@ -172,22 +176,24 @@ export const getSkippedMemberNotes = (
         : [declaration, type.symbol?.valueDeclaration].find(
             (node) => node !== undefined && ts.isClassLike(node),
           );
-    const members =
+    const instanceMembers =
       construct === undefined || classNode === undefined
+        ? []
+        : getMembers(construct.getReturnType(), "", classNode);
+    const members =
+      classNode === undefined
         ? getMembers(type, "", undefined)
-        : [
-            ...getMembers(construct.getReturnType(), "", classNode),
-            ...getMembers(type, "static ", classNode),
-          ];
+        : [...instanceMembers, ...getMembers(type, "static ", classNode)];
     if (members.length === 0) continue;
-    const isBuilt =
-      classNode !== undefined && classNode.members.some((member) => called.methods.has(member));
+    const isBuilt = classNode !== undefined && (called.members.get(classNode)?.size ?? 0) > 0;
     if (isBuilt || members.some((member) => member.hasCode)) {
       listed.push({
         owner: (isBuilt ? classNode?.name?.text : undefined) ?? value.name,
         members: [...new Set(members.map((member) => member.label))],
         reason:
-          classNode === undefined || isBuilt ? "" : getUnbuiltReason(classNode, called.sourceFile),
+          classNode === undefined || (isBuilt && instanceMembers.length === 0)
+            ? ""
+            : getUnbuiltReason(classNode, called.sourceFile),
       });
     } else {
       unlisted.push(value.name);

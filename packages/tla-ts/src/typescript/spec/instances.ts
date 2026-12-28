@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { getInstanceMethods, hasModifier, type InstanceMethod } from "../context";
+import { type ClassMember, getBuiltClasses, hasModifier } from "../context";
 
 export interface InstanceParameter {
   binding: string;
@@ -14,6 +14,14 @@ export interface ClassInstance {
   thrown: string;
   declaration: ts.ConstructorDeclaration | undefined;
   parameters: InstanceParameter[];
+}
+
+export interface CalledMember {
+  group: string;
+  instance: ClassInstance | undefined;
+  target: string;
+  name: string;
+  isGetter: boolean;
 }
 
 export interface LimitedInstance {
@@ -36,9 +44,10 @@ const getIntegerValue = (node: ts.Expression): number | undefined => {
     : undefined;
 };
 
-const getOwnField = (node: ts.Expression) =>
+const getOwnField = (node: ts.Expression, owner: string | undefined) =>
   ts.isPropertyAccessExpression(node) &&
-  node.expression.kind === ts.SyntaxKind.ThisKeyword &&
+  (node.expression.kind === ts.SyntaxKind.ThisKeyword ||
+    (ts.isIdentifier(node.expression) && node.expression.text === owner)) &&
   node.questionDotToken === undefined
     ? node.name.text
     : undefined;
@@ -54,9 +63,10 @@ const isSettledValue = (node: ts.Expression, parameters: ReadonlySet<string>) =>
 const getFieldGrowth = (
   node: ts.Expression,
   parameters: ReadonlySet<string>,
+  owner: string | undefined,
 ): FieldGrowth | undefined => {
   if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
-    const field = getOwnField(node.operand);
+    const field = getOwnField(node.operand, owner);
     return field === undefined ||
       (node.operator !== ts.SyntaxKind.PlusPlusToken &&
         node.operator !== ts.SyntaxKind.MinusMinusToken)
@@ -64,7 +74,7 @@ const getFieldGrowth = (
       : { field, change: node.operator === ts.SyntaxKind.PlusPlusToken ? "larger" : "smaller" };
   }
   if (ts.isBinaryExpression(node)) {
-    const field = getOwnField(node.left);
+    const field = getOwnField(node.left, owner);
     const isAdded = node.operatorToken.kind === ts.SyntaxKind.PlusEqualsToken;
     const isSubtracted = node.operatorToken.kind === ts.SyntaxKind.MinusEqualsToken;
     const step = getIntegerValue(node.right) ?? 0;
@@ -83,7 +93,7 @@ const getFieldGrowth = (
   ) {
     return undefined;
   }
-  const field = getOwnField(node.expression.expression);
+  const field = getOwnField(node.expression.expression, owner);
   return field === undefined ? undefined : { field, change: "longer" };
 };
 
@@ -117,13 +127,26 @@ const isBuiltInPlace = (statement: ts.ClassLikeDeclaration, names: ReadonlySet<s
   );
 };
 
-const isDeclaredToGrow = (statement: ts.ClassLikeDeclaration, growth: FieldGrowth) => {
+const isNamedAtStart = (statement: ts.ClassLikeDeclaration, field: string) => {
+  const isNaming = (node: ts.Node): boolean =>
+    (ts.isPropertyAccessExpression(node) && node.name.text === field) ||
+    (ts.isStringLiteralLike(node) && node.text === field) ||
+    (!(ts.isFunctionLike(node) && !ts.isConstructorDeclaration(node)) &&
+      ts.forEachChild(node, (child) => isNaming(child) || undefined) === true);
+  return isNaming(statement.getSourceFile());
+};
+
+const isDeclaredToGrow = (
+  statement: ts.ClassLikeDeclaration,
+  growth: FieldGrowth,
+  isStatic: boolean,
+) => {
   const declared = statement.members.filter(
     (member) =>
       member.name !== undefined &&
       (ts.isIdentifier(member.name) || ts.isPrivateIdentifier(member.name)) &&
       member.name.text === growth.field &&
-      !hasModifier(member, ts.SyntaxKind.StaticKeyword),
+      hasModifier(member, ts.SyntaxKind.StaticKeyword) === isStatic,
   );
   const field = declared.at(0);
   return (
@@ -141,10 +164,12 @@ const isDeclaredToGrow = (statement: ts.ClassLikeDeclaration, growth: FieldGrowt
 };
 
 /** What each call of a method does to its instance, where the source proves that no call throws and that calls of it alone never repeat a state. */
-export const getEndlessGrowth = (method: InstanceMethod): string | undefined => {
+export const getEndlessGrowth = (method: ts.MethodDeclaration): string | undefined => {
   const statement = method.parent;
   if (
     !ts.isClassDeclaration(statement) ||
+    !ts.isIdentifier(method.name) ||
+    method.body === undefined ||
     hasDecorator(statement) ||
     hasDecorator(method) ||
     hasModifier(method, ts.SyntaxKind.AsyncKeyword) ||
@@ -166,11 +191,15 @@ export const getEndlessGrowth = (method: InstanceMethod): string | undefined => 
   ) {
     return undefined;
   }
+  const isStatic = hasModifier(method, ts.SyntaxKind.StaticKeyword);
+  const className = statement.name?.text;
+  const owner =
+    isStatic && className !== undefined && !parameters.has(className) ? className : undefined;
   const growths: FieldGrowth[] = [];
   for (const [index, inner] of method.body.statements.entries()) {
     const returned = ts.isReturnStatement(inner) ? inner.expression : undefined;
     const expression = ts.isExpressionStatement(inner) ? inner.expression : returned;
-    const growth = expression && getFieldGrowth(expression, parameters);
+    const growth = expression && getFieldGrowth(expression, parameters, owner);
     if (growth !== undefined) growths.push(growth);
     else if (
       !ts.isReturnStatement(inner) ||
@@ -188,8 +217,13 @@ export const getEndlessGrowth = (method: InstanceMethod): string | undefined => 
     growths.every((other) => other.field !== growth.field || other.change === growth.change),
   );
   return first !== undefined &&
-    growths.every((growth) => isDeclaredToGrow(statement, growth)) &&
-    isBuiltInPlace(statement, new Set([method.name.text, ...growths.map((growth) => growth.field)]))
+    growths.every((growth) => isDeclaredToGrow(statement, growth, isStatic)) &&
+    (isStatic
+      ? !growths.some((growth) => isNamedAtStart(statement, growth.field))
+      : isBuiltInPlace(
+          statement,
+          new Set([method.name.text, ...growths.map((growth) => growth.field)]),
+        ))
     ? `makes ${first.field} ${first.change} at each call`
     : undefined;
 };
@@ -225,7 +259,7 @@ const PRIMITIVE_OPERATORS = new Set([
   ts.SyntaxKind.PercentToken,
 ]);
 
-export const isReadOnly = (method: InstanceMethod, checker: ts.TypeChecker): boolean => {
+export const isReadOnly = (member: ClassMember, checker: ts.TypeChecker): boolean => {
   const isPrimitiveNode = (node: ts.Node) => isPrimitive(checker.getTypeAtLocation(node));
   const isOwnField = (node: ts.PropertyAccessExpression) =>
     node.expression.kind === ts.SyntaxKind.ThisKeyword &&
@@ -286,23 +320,20 @@ export const isReadOnly = (method: InstanceMethod, checker: ts.TypeChecker): boo
     );
   };
   return (
-    !hasDecorator(method) &&
-    !hasModifier(method, ts.SyntaxKind.AsyncKeyword) &&
-    method.asteriskToken === undefined &&
-    method.parameters.every(
+    !hasDecorator(member.declaration) &&
+    !hasModifier(member.node, ts.SyntaxKind.AsyncKeyword) &&
+    (ts.isGetAccessorDeclaration(member.node) || member.node.asteriskToken === undefined) &&
+    member.node.parameters.every(
       (parameter) =>
         ts.isIdentifier(parameter.name) &&
         (parameter.initializer === undefined || isReading(parameter.initializer)),
     ) &&
-    isReading(method.body)
+    isReading(member.body)
   );
 };
 
 export const getClassInstances = (file: ts.SourceFile): ClassInstance[] => {
-  const classes = file.statements.filter(
-    (statement): statement is ts.ClassDeclaration & { name: ts.Identifier } =>
-      getInstanceMethods(file, statement).length > 0,
-  );
+  const classes = getBuiltClasses(file);
   if (classes.length === 0) return [];
   const taken = new Set<string>();
   const collect = (node: ts.Node): void => {
@@ -383,8 +414,14 @@ export const getInstanceText = (instances: readonly ClassInstance[], isTyped: bo
     })
     .join("");
 
-export const getMethodCode = (binding: string, instance: string, method: string) =>
-  `const ${binding} = (...args) => ${instance}.${method}(...args);`;
+export const getMethodCode = (binding: string, method: CalledMember) => {
+  const member = /^[A-Za-z_$][\w$]*$/.test(method.name)
+    ? `${method.target}.${method.name}`
+    : `${method.target}[${JSON.stringify(method.name)}]`;
+  return method.isGetter
+    ? `const ${binding} = () => ${member};`
+    : `const ${binding} = (...args) => ${member}(...args);`;
+};
 
 export const getConstructedAssumptions = (instances: readonly ClassInstance[]) => {
   const names = instances.flatMap((instance) =>
