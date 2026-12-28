@@ -1,8 +1,10 @@
 import ts from "@typescript/typescript6";
 import { markAcceptedCompiledSpec, type CompiledSpec, type CompileOptions } from "../../compile";
+import { desugar } from "../../contracts/desugar";
 import { isEsModule } from "../context";
 import { getProgramLibrary, type Library } from "../program";
 import { getSlashPath } from "../../paths";
+import { createLanguageSystem } from "../../contracts/language-system";
 import { getProgramSystem, type ProgramSystem } from "../system";
 import { getClockRuns } from "./clock";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
@@ -56,17 +58,20 @@ interface ProgramSources {
   system?: ProgramSystem;
   isLowerable?: boolean;
   isLoopNative?: boolean;
+  isEnvironmentLearned?: boolean;
 }
 
 export const compileJsTla = (
-  options: CompileOptions,
+  written: CompileOptions,
   runtime: JsTlaRuntime,
   sources: ProgramSources = {},
   heldExports?: ReadonlyMap<number, string>,
 ): JsTlaCompiled => {
-  const fileName = getSlashPath(options.fileName ?? "spec.ts");
+  const fileName = getSlashPath(written.fileName ?? "spec.ts");
+  const options = { ...written, source: desugar(written.source, fileName, "check") };
   const library = sources.library ?? getProgramLibrary(options);
-  const system = sources.system ?? getProgramSystem(options, fileName);
+  const system =
+    sources.system ?? createLanguageSystem(getProgramSystem(options, fileName), "check");
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);
   const model =
     getScriptEntry(sourceFile) ??
@@ -76,6 +81,7 @@ export const compileJsTla = (
       heldExports,
       isLowerable: sources.isLowerable,
       isLoopNative: sources.isLoopNative,
+      isEnvironmentLearned: sources.isEnvironmentLearned,
     });
   const isScriptFile = model.isScript;
   const spec = isScriptFile
@@ -83,6 +89,7 @@ export const compileJsTla = (
         isModule: !system.isHost || isEsModule(sourceFile),
         model: { steps: SCRIPT_STEPS, entries: [] },
         system,
+        isEnvironmentLearned: sources.isEnvironmentLearned,
       })
     : model;
   const getCompiled = (compiled: JsTlaSpec): CompiledSpec => {
@@ -95,7 +102,7 @@ export const compileJsTla = (
       compiled.preparedModules,
       compiled.source,
       config,
-      options,
+      written,
       compiled.loadModule,
       (stopMessage) =>
         !model.isScript && model.isLowered && isLoweredStop(stopMessage)
