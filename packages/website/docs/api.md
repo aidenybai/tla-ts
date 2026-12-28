@@ -73,6 +73,7 @@ The first step of a trace is the initial state, so its `action` is `undefined`.
 | `source`                | The TLA+ module, as text or as a parsed `Module`                            |
 | `config`                | A TLC configuration, as text or as a `ModelConfig`                          |
 | `loadModule`            | Returns the source of an imported module                                    |
+| `trace`                 | States that real code recorded. The check follows them instead of searching |
 | `workers`               | The number of worker threads. Defaults to 1                                 |
 | `onPrint`               | Receives each line the check prints. Defaults to `console.log`              |
 | `onProgress`            | Receives a `CheckProgress` event as the check runs                          |
@@ -91,6 +92,7 @@ The first step of a trace is the initial state, so its `action` is `undefined`.
 | `status`            | A `CheckStatus`, listed below                                                            |
 | `violation`         | The `Violation`, or `undefined`                                                          |
 | `failure`           | An `EvaluationFailure` when evaluating the spec failed during the search, or `undefined` |
+| `mismatch`          | The first step that the spec doesn't allow, with the status `"trace-mismatch"`           |
 | `generatedStates`   | The number of states generated                                                           |
 | `distinctStates`    | The number of distinct states found                                                      |
 | `queuedStates`      | The number of states left on the queue                                                   |
@@ -105,6 +107,7 @@ The first step of a trace is the initial state, so its `action` is `undefined`.
 - `"liveness-violation"`
 - `"postcondition-violation"`
 - `"periodic-violation"`
+- `"trace-mismatch"`
 - `"deadlock"`
 - `"error"`
 
@@ -115,6 +118,87 @@ A `Violation` has a `name`, a `trace` and a `loopStart`. Each `TraceStep` of the
 | `action`          | The name of the action that took the step, or `undefined` for the initial state |
 | `label`           | TLC's name, parameters and location for the action                              |
 | `state`           | The value of each variable after the step                                       |
+
+### Validate a trace
+
+A model that is separate from your code can drift from it, and a violation of that model may then never happen in the code. To find out, record states from the real code and pass them as `trace`. The check then answers whether the spec allows that sequence of states.
+
+This script checks two steps of a lock. The second one grants the lock while another client holds it:
+
+```ts
+import { check, compile } from "tla";
+
+const source = `let holder: "a" | "b" | null = null;
+
+export const acquire = (client: "a" | "b") => {
+  if (holder !== null) return;
+  holder = client;
+};
+
+export const release = (client: "a" | "b") => {
+  if (holder !== client) return;
+  holder = null;
+};
+`;
+
+const spec = await compile({ source, fileName: "lock.tla.ts" });
+const states = [
+  { holder: null },
+  { action: "acquire", state: { holder: "a" } },
+  { action: "acquire", state: { holder: "b" } },
+];
+const result = await check({ ...spec, trace: states });
+
+console.log(result.status, result.mismatch?.step);
+console.log(result.mismatch?.message);
+```
+
+```text
+trace-mismatch 2
+The action acquire doesn't lead from step 1 of the trace to step 2. The closest that the spec comes: acquire("a") keeps holder = "a".
+```
+
+A step has one of two forms:
+
+- **A state**: an object whose keys are variables of the spec, such as `{ holder: "a" }`.
+- **A state with an action**: `{ state, action }`, where both keys are optional. `action` is a name such as `acquire`, or a name with its arguments such as `acquire("a")`.
+
+TLA-ts reads a step as a state if every key is a variable of the spec. A spec can therefore have a variable named `state` or `action`. In a spec with both, every step is a state. A key that isn't a variable makes `check` throw a `TlaError` whose `name` is `TlaTraceError`.
+
+These rules decide whether the spec allows a trace:
+
+- A step constrains only the variables it holds. Leave out a variable that you can't observe.
+- A TypeScript model has the variables that its own file declares at the top level and its exports use. A step can't hold a variable of an imported file.
+- Step 0 must match an initial state, so it can't name an action.
+- Each later step matches one step of the spec. Record a state after every action, because TLA-ts doesn't fill in steps between two records.
+- A step without an action can also leave every variable as it was.
+- A step with an action must be a step of that action. In a TypeScript model, a call that returns early also matches if the state stays the same.
+- Where several states match a step, TLA-ts follows all of them.
+
+The check reports the first of these that it finds:
+
+- `"trace-mismatch"` if no state of the spec matches a step. `mismatch` has the index of the `step` from 0, the `reason`, the observed `state` and `action`, a `message`, and a `trace` that matches the steps before it. The `reason` is `"initial-state"`, `"transition"` or `"action"`.
+- `"invariant-violation"` if a state that matches the trace so far violates an invariant. The `trace` of the violation has one state for each step.
+- `"error"` if evaluating the spec fails, as in a search.
+
+A trace check doesn't look for deadlocks and doesn't check temporal properties or postconditions. It ignores constraints, because they limit the search and not the spec.
+
+This is how TLA-ts compares a JavaScript value with a value of the spec:
+
+| JavaScript value       | Values of the spec that match                                               |
+| ---------------------- | --------------------------------------------------------------------------- |
+| Array                  | A sequence with the same elements in order, or a set with the same elements |
+| `Set`                  | A set with the same elements                                                |
+| Object                 | A record or function with the same keys                                     |
+| `Map`                  | A record or function with the same keys                                     |
+| `null`                 | The model value `Null`                                                      |
+| `undefined`, or no key | The model value `Undefined`                                                 |
+| String                 | The same string, or a model value with that name                            |
+| Other primitives       | The same value                                                              |
+
+`JSON.stringify` writes a `Set` or a `Map` as `{}`, so write a `Set` as an array and a `Map` as an object in a trace file.
+
+A TypeScript model shows a value that holds a `BigInt`, or a string with a character outside ASCII, as text. Record such a value with its properties and elements in the order that the model creates them, and keep each `Set` and `Map`.
 
 ## `prove`
 
