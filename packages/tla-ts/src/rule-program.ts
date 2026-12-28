@@ -41,7 +41,7 @@ import {
   type RuleExpression,
   type RuleStatement,
 } from "./rule-syntax";
-import { MASK_BITS, RecPool, type Plain } from "./typed-tier-runtime";
+import { HELPERS, MASK_BITS, MISSING_FIELD, RecPool, type Plain } from "./typed-tier-runtime";
 
 export interface RuleCall {
   target: object;
@@ -125,6 +125,7 @@ type Value =
   | { kind: "unsigned"; register: number }
   | { kind: "field"; register: number; shift: number; mask: number }
   | { kind: "array"; register: number; shape: ArrayShape; isVariable: boolean }
+  | { kind: "ids"; pool: RecPool; table: number; count: number }
   | { kind: "state"; start: number }
   | { kind: "tuple"; items: Value[] }
   | { kind: "function"; definition: RuleExpression & { kind: "function" }; scopes: Scope[] };
@@ -258,7 +259,6 @@ const LIST_ITEMS = new Map<string, RuleShape>([
   ["subsetStrMasks", { kind: "word" }],
   ["elements", MIXED],
   ["expand", MIXED],
-  ["select", MIXED],
   ["subtract", MIXED],
   ["pack", { kind: "word" }],
   ["withRecord", { kind: "word" }],
@@ -266,7 +266,7 @@ const LIST_ITEMS = new Map<string, RuleShape>([
   ["functionsOn", MIXED],
   ["sequences", MIXED],
 ]);
-const POOL_LISTS = new Set(["expand", "select"]);
+const POOL_LISTS = new Set(["expand", "copyIds", "selectIds"]);
 const ARRAY_HELPERS = new Set(["append", "tail", "setAt"]);
 const CONSTANT_HELPERS = new Set([...PURE_HELPERS, ...ARRAY_HELPERS]);
 const RECORD_HELPERS = new Set([
@@ -282,6 +282,8 @@ const RECORD_HELPERS = new Set([
   "maskOf3",
   "rankMask",
   "getFirstId",
+  "getField",
+  "selectIds",
   "compareMasks",
   "hasRecord",
   "countGroups",
@@ -1148,6 +1150,7 @@ class RuleCompiler {
 
   own(value: Value) {
     if (value.kind === "register" || value.kind === "unsigned") this.named.add(value.register);
+    else if (value.kind === "ids") this.named.add(value.count);
     else if (value.kind === "array") this.namedReferences.add(value.register);
   }
 
@@ -1346,6 +1349,7 @@ class RuleCompiler {
   isArray(value: Value) {
     return (
       value.kind === "array" ||
+      value.kind === "ids" ||
       (value.kind === "constant" && (Array.isArray(value.value) || isWide(value.value)))
     );
   }
@@ -1378,6 +1382,13 @@ class RuleCompiler {
 
   getArray(value: Value): Value & { kind: "array" } {
     if (value.kind === "array") return value;
+    if (value.kind === "ids") {
+      const ids = this.createArray({ kind: "array", item: { kind: "word" }, fields: [] });
+      this.add(Operation.CallArray, ids.register, this.calls.length);
+      const inputs = [{ value: this.tables[value.table] }, value.count];
+      this.calls.push({ target: value.pool, method: "copyIds", inputs });
+      return ids;
+    }
     if (value.kind !== "constant") throw new UnsupportedRule(`array ${value.kind}`);
     const constant = value.value;
     if (!Array.isArray(constant) && typeof constant !== "number") {
@@ -1999,13 +2010,19 @@ class RuleCompiler {
     for (const constant of this.constants.keys()) constants[constant] = 1;
     for (const constant of this.constantReferences.values()) constants[words + constant] = 1;
     const positions = this.scope.constants.D;
+    const pools = this.scope.constants.RP;
+    const columns = new Set<unknown>();
+    for (const pool of Array.isArray(pools) ? pools : []) {
+      if (!(pool instanceof RecPool)) continue;
+      for (const column of pool.columns) columns.add(column.values);
+    }
     return {
       words,
       size,
       constants,
       frames: this.frames,
       fixedTables: Uint8Array.from(this.tables, (table) =>
-        Array.isArray(positions) && positions.includes(table) ? 1 : 0,
+        columns.has(table) || (Array.isArray(positions) && positions.includes(table)) ? 1 : 0,
       ),
       throwingCalls: Uint8Array.from(this.calls, (call) =>
         call.target === this.scope.constants.H && THROWING_HELPERS.has(call.method) ? 1 : 0,
@@ -2753,6 +2770,14 @@ class RuleCompiler {
         if (object.kind === "array" && expression.property === "length") {
           return this.compute(Operation.Length, object.register);
         }
+        if (object.kind === "ids" && expression.property === "length") {
+          return {
+            kind: "register",
+            register: object.count,
+            isBoolean: false,
+            isVariable: false,
+          };
+        }
         if (object.kind !== "constant") throw new UnsupportedRule(expression.property);
         if (object.value instanceof RuleLevel && expression.property === "value") {
           if (this.level === undefined) {
@@ -3145,6 +3170,9 @@ class RuleCompiler {
     if (record !== undefined) return record;
     const object = this.getValue(expression.object);
     const index = this.getValue(expression.index);
+    if (object.kind === "ids") {
+      return this.compute(Operation.Load, object.table, this.getNumber(index));
+    }
     if (object.kind === "tuple") {
       const item = index.kind === "constant" ? object.items[Number(index.value)] : undefined;
       return item ?? { kind: "constant", value: undefined };
@@ -3565,6 +3593,12 @@ class RuleCompiler {
       const first = this.getNumber(values[0]);
       return this.computeBoolean(Operation.HasBit, first, this.getNumber(values[1]));
     }
+    if (target instanceof RecPool && method === "getField") {
+      return this.loadField(target, values[0], values[1]);
+    }
+    if (target instanceof RecPool && method === "selectIds") {
+      return this.selectIds(target, values[0], values[1]);
+    }
     if (target instanceof RecPool && method === "getFirstId") {
       return this.compute(Operation.FirstId, this.getNumber(values[0]), this.getRankTables(target));
     }
@@ -3580,7 +3614,7 @@ class RuleCompiler {
             : this.getInteger(value),
     );
     if (listed !== undefined) {
-      const isExpanded = POOL_LISTS.has(method) || method === "subtract";
+      const isExpanded = method === "expand" || method === "subtract";
       const shape = isExpanded && target instanceof RecPool ? target.shape : undefined;
       const list = this.createArray(
         shape?.kind === "array" ? shape : { kind: "array", item: listed, fields: [] },
@@ -3598,6 +3632,36 @@ class RuleCompiler {
       isBoolean: BOOLEAN_HELPERS.has(method),
       isVariable: false,
     };
+  }
+
+  selectIds(pool: RecPool, set: Value, filter: Value): Value {
+    if (filter.kind !== "constant") throw new UnsupportedRule("filter");
+    const reference = this.getArray(set).register;
+    if (this.subroutines.length > 0) {
+      const list = this.createArray({ kind: "array", item: { kind: "word" }, fields: [] });
+      this.add(Operation.CallArray, list.register, this.calls.length);
+      const inputs = [{ reference }, { value: filter.value }];
+      this.calls.push({ target: pool, method: "selectIds", inputs });
+      return list;
+    }
+    const ids = new Int32Array(pool.lens.length);
+    const count = this.getRegister();
+    this.add(Operation.Call, count, this.calls.length);
+    const inputs = [{ reference }, { value: filter.value }, { value: ids }];
+    this.calls.push({ target: pool, method: "writeIds", inputs });
+    return { kind: "ids", pool, table: this.getTable(ids), count };
+  }
+
+  loadField(pool: RecPool, column: Value, id: Value): Value {
+    if (column.kind !== "constant") throw new UnsupportedRule("column");
+    const table = this.getTable(pool.columns[Number(column.value)].values);
+    let missing = this.calls.findIndex(
+      (call) => call.target === HELPERS && call.method === "deopt",
+    );
+    if (missing === -1) {
+      missing = this.calls.push({ target: HELPERS, method: "deopt", inputs: [] }) - 1;
+    }
+    return this.compute(Operation.LoadOrCall, table, this.getNumber(id), missing, MISSING_FIELD);
   }
 
   callWordHelper(method: string, values: Value[]): Value | undefined {

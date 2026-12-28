@@ -375,7 +375,7 @@ export const runWords = (
         break;
       case 37 satisfies typeof Operation.LoadOrCall: {
         const value = readWord(tables[first], registers[second]);
-        if (value === 0) return offset;
+        if (value === (code[offset + 5] | 0)) return offset;
         registers[target] = value;
         break;
       }

@@ -39,6 +39,15 @@ export interface RecordFilter {
   words: Int32Array;
 }
 
+/** The value of one field by record, or MISSING_FIELD. */
+export interface RecordColumn {
+  /** Where records of each shape keep the field, or -1. */
+  positions: number[];
+  /** What is subtracted from the field, for one that is an index. */
+  least: number;
+  values: Int32Array;
+}
+
 /** Groups of records that a rule looks for together, each as the words of a set. */
 export interface RecordGroups {
   key: string;
@@ -66,6 +75,7 @@ export interface RecPoolData {
   words: number;
   shape: RuleShape | undefined;
   filters: RecordFilter[];
+  columns: RecordColumn[];
   groups: RecordGroups[];
   groupWords: number[];
   groupMissing: number[];
@@ -285,6 +295,9 @@ const MAXIMUM_LISTED_VALUES = 1 << 20;
 export const MASK_BITS = 31;
 export const MAXIMUM_INTEGER = 2147483647;
 export const MINIMUM_INTEGER = -2147483648;
+
+/** Stands for a field that a record doesn't have, or whose value a word can't hold. */
+export const MISSING_FIELD = MINIMUM_INTEGER;
 export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
 export const PAGE_SIZE = 1 << 24;
 export const RESERVED_BYTES = 1 << 18;
@@ -407,6 +420,7 @@ export class RecPool {
   words: number;
   shape: RuleShape | undefined;
   filters: RecordFilter[];
+  columns: RecordColumn[];
   groups: RecordGroups[];
   groupWords: number[];
   groupMissing: number[];
@@ -459,6 +473,7 @@ export class RecPool {
       this.words = words;
       this.shape = data.shape;
       this.filters = data.filters;
+      this.columns = data.columns;
       this.groups = data.groups;
       this.groupWords = data.groupWords;
       this.groupMissing = data.groupMissing;
@@ -505,6 +520,7 @@ export class RecPool {
       this.words = words;
       this.shape = undefined;
       this.filters = [];
+      this.columns = [];
       this.groups = [];
       this.groupWords = [];
       this.groupMissing = [];
@@ -543,6 +559,7 @@ export class RecPool {
       words: this.words,
       shape: this.shape,
       filters: this.filters,
+      columns: this.columns,
       groups: this.groups,
       groupWords: this.groupWords,
       groupMissing: this.groupMissing,
@@ -795,6 +812,32 @@ export class RecPool {
     return this.filters.push(filter) - 1;
   }
 
+  #readField(column: RecordColumn, id: number) {
+    const record = this.records[id];
+    const positions = column.positions;
+    const position = positions[positions.length === 1 ? 0 : Number(record[0])];
+    const value = position === -1 ? MISSING_FIELD : Number(record[position]) - column.least;
+    column.values[id] = value === (value | 0) ? value : MISSING_FIELD;
+  }
+
+  getColumn(positions: number[], least: number): number {
+    const known = this.columns.findIndex(
+      (column) =>
+        column.least === least &&
+        column.positions.every((position, tag) => position === positions[tag]),
+    );
+    if (known !== -1) return known;
+    const column = { positions, least, values: new Int32Array(this.lens.length) };
+    for (let id = 0; id < this.count; id++) this.#readField(column, id);
+    return this.columns.push(column) - 1;
+  }
+
+  getField(column: number, id: number): number {
+    const value = this.columns[column].values[id];
+    if (value === MISSING_FIELD) throw DEOPT;
+    return value;
+  }
+
   #join(groups: RecordGroups, id: number) {
     const record = this.records[id];
     for (let index = 0; index < groups.members.length; index++) {
@@ -858,6 +901,7 @@ export class RecPool {
     this.records.push(record);
     this.lens[id] = length;
     for (const filter of this.filters) this.#mark(filter, id);
+    for (const column of this.columns) this.#readField(column, id);
     for (const groups of this.groups) this.#join(groups, id);
     const base = id * this.maxLen;
     for (let index = 0; index < length; index++) this.keys[base + index] = toKeyInt(record[index]);
@@ -1054,8 +1098,14 @@ export class RecPool {
     return this.#getRanked();
   }
 
-  /** The records of a set that a filter keeps, in TLC's order. */
-  select(set: Plain[], filter: number): Plain[] {
+  /** The ids of the records of a set that a filter keeps, in TLC's order. */
+  selectIds(set: Plain[], filter: number): number[] {
+    const ids: number[] = [];
+    this.writeIds(set, filter, ids);
+    return ids;
+  }
+
+  writeIds(set: Plain[], filter: number, ids: Int32Array | number[]): number {
     const words = this.filters[filter].words;
     const ranks = this.ranks;
     const ranked = this.ranked;
@@ -1066,7 +1116,18 @@ export class RecPool {
         ranked[rank >>> 5] |= 1 << (rank & 31);
       }
     }
-    return this.#getRanked();
+    const order = this.order;
+    let count = 0;
+    for (let index = 0; index < ranked.length; index++) {
+      for (let rest = ranked[index]; rest !== 0; rest &= rest - 1) {
+        ids[count++] = order[(index << 5) + 31 - Math.clz32(rest & -rest)];
+      }
+    }
+    return count;
+  }
+
+  copyIds(ids: Int32Array, count: number): number[] {
+    return Array.from(ids.subarray(0, count));
   }
 
   subtract(set: Plain[], other: Plain[]): Plain[] {

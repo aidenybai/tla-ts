@@ -231,7 +231,8 @@ export const createRuleRunner = (
           break;
         case 37 satisfies typeof Operation.LoadOrCall: {
           const value = tables[first][registers[second]] | 0;
-          registers[target] = value === 0 ? toWord(Number(calls[plainCode[offset + 4]]())) : value;
+          const isMissing = value === (plainCode[offset + 5] | 0);
+          registers[target] = isMissing ? toWord(Number(calls[plainCode[offset + 4]]())) : value;
           break;
         }
         case 44 satisfies typeof Operation.HashRecords: {

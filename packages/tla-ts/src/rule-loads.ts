@@ -318,7 +318,9 @@ const getRangeTest = (
 
 const isFixedLoad = (code: number[], offset: number, registers: RuleRegisters) => {
   const operation = code[offset];
-  if (operation === Operation.Load) return registers.fixedTables[code[offset + 2]] === 1;
+  if (operation === Operation.Load || operation === Operation.LoadOrCall) {
+    return registers.fixedTables[code[offset + 2]] === 1;
+  }
   return (
     (operation === Operation.LoadTagged || operation === Operation.LoadTableItem) &&
     registers.fixedTables[code[offset + 4]] === 1
@@ -403,7 +405,8 @@ export const reuseResults = (
       isComputed(operation) ||
       operation === Operation.MixedSubtract ||
       operation === Operation.Unbox ||
-      (operation === Operation.Load && isFixedLoad(code, offset, registers)) ||
+      ((operation === Operation.Load || operation === Operation.LoadOrCall) &&
+        isFixedLoad(code, offset, registers)) ||
       ((isLoad(operation) || isFixedLoad(code, offset, registers)) &&
         isShared[words + code[offset + 2]] === 1);
     const key = isReusable ? [operation, ...reused.slice(offset + 2, offset + 5)].join() : "";
