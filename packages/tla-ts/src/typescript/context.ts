@@ -388,20 +388,49 @@ const isConstructible = (statement: ts.ClassLikeDeclaration) =>
         hasModifier(member, ts.SyntaxKind.ProtectedKeyword)),
   );
 
-const hasInstanceMember = (statement: ts.ClassLikeDeclaration) =>
-  getClassMembers(statement).some((member) => !member.isStatic);
+export const getBaseName = (statement: ts.ClassLikeDeclaration) => {
+  const base = statement.heritageClauses?.find(
+    (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
+  )?.types[0].expression;
+  return base !== undefined && ts.isIdentifier(base) ? base.text : undefined;
+};
+
+const getImportedNames = (clause: ts.ImportClause) => [
+  ...(clause.name === undefined ? [] : [clause.name.text]),
+  ...(clause.namedBindings !== undefined && ts.isNamedImports(clause.namedBindings)
+    ? clause.namedBindings.elements.map((element) => element.name.text)
+    : []),
+];
+
+const mayHoldMethods = (sourceFile: ts.SourceFile, statement: ts.ClassLikeDeclaration): boolean => {
+  if (getClassMembers(statement).some((member) => !member.isStatic)) return true;
+  const base = getBaseName(statement);
+  if (base === undefined) return false;
+  return sourceFile.statements.some((other) =>
+    ts.isImportDeclaration(other)
+      ? ts.isStringLiteral(other.moduleSpecifier) &&
+        /^\.\.?\//.test(other.moduleSpecifier.text) &&
+        other.importClause !== undefined &&
+        getImportedNames(other.importClause).includes(base)
+      : ts.isClassDeclaration(other) &&
+        other.pos < statement.pos &&
+        other.name?.text === base &&
+        mayHoldMethods(sourceFile, other),
+  );
+};
 
 export const getExportedClasses = (sourceFile: ts.SourceFile) =>
   sourceFile.statements.filter((statement) => isExportedClass(sourceFile, statement));
 
 export const getBuiltClasses = (sourceFile: ts.SourceFile) =>
   getExportedClasses(sourceFile).filter(
-    (statement) => isConstructible(statement) && hasInstanceMember(statement),
+    (statement) => isConstructible(statement) && mayHoldMethods(sourceFile, statement),
   );
 
 const hasCalledMember = (sourceFile: ts.SourceFile, statement: ts.Statement) =>
   isExportedClass(sourceFile, statement) &&
-  getClassMembers(statement).some((member) => member.isStatic || isConstructible(statement));
+  (getClassMembers(statement).some((member) => member.isStatic) ||
+    (isConstructible(statement) && mayHoldMethods(sourceFile, statement)));
 
 export const isScript = (sourceFile: ts.SourceFile, commonJs: CommonJsExports) =>
   !hasCommonJsExports(commonJs) &&
