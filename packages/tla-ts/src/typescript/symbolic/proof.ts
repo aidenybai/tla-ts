@@ -1,10 +1,16 @@
 import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../../compile";
-import { TlaTypeScriptError } from "../../errors";
+import { TlaTypeScriptError, TlaUnsettledCheckError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { createNames } from "../names";
 import { getModuleName, type ProofSpec } from "../proof";
-import { getDomain, isBooleanType, isNumberType, isStringType } from "../proof-domains";
+import {
+  getDomain,
+  isBooleanType,
+  isMaybeBooleanType,
+  isNumberType,
+  isStringType,
+} from "../proof-domains";
 import { mentions } from "../proof-loops";
 import {
   formatCall,
@@ -14,6 +20,7 @@ import {
   type Definition,
   type Operator,
   type Parameter,
+  type Theorem,
 } from "../proof-module";
 import {
   CONDITIONAL,
@@ -29,13 +36,19 @@ import {
   type Value,
 } from "../proof-values";
 import { createProgram, getProgramLibrary } from "../program";
+import { getValueSymbol } from "../proof-translate";
+import { getTags, isSearchLimit, TEMPORAL_TAGS } from "../spec/tags";
 import { isTlaString } from "../spec/units";
+import { createLanguageSystem } from "../../contracts/language-system";
 import { getProgramSystem } from "../system";
 import { getOffset, getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
 import { createHeap, Thrown, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
+import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
+import { createContracts, Refuted, Vacuous } from "./contracts";
+import { createOpenedValues } from "./opened-values";
 import { createReferences } from "./references";
 import { dropWeakEntries } from "./weak-entries";
 import {
@@ -111,12 +124,23 @@ interface Opened {
   choices: readonly Choice[];
 }
 
+type FunctionKind = "action" | "invariant" | "init" | "assume" | "law" | "contract";
+
 interface ProgramFunction {
+  kind: FunctionKind;
+  /** What an assumption says, as the program writes it. */
+  text: string;
+  exportedName: string;
   name: string;
   node: ts.Node;
   value: JsObject;
   parameters: (Parameter & { type: ts.Type })[];
+  /** The parameters of a law or a contract, whose values open part by part. */
+  opened: { name: string; type: ts.Type }[];
   isBoolean: boolean;
+  /** Whether the proof drops what the function writes. */
+  isDropping: boolean;
+  isMaybeBoolean: boolean;
 }
 
 interface Link {
@@ -136,6 +160,8 @@ interface Change {
 }
 
 interface Returned {
+  /** Whether a contract assumes the path's inputs away. */
+  isVacuous?: boolean;
   result: JsValue;
   changes: readonly Change[];
 }
@@ -403,8 +429,20 @@ const createExplorer = (entry: ts.SourceFile) => {
     };
   };
 
-  return { bounds, decide, explore, getLimits, isKnownTrue, listTests };
+  const getPath = () =>
+    (decisions ?? [])
+      .slice(0, position)
+      .map((decision) => `${decision.isTaken ? "" : "~"}${decision.key}`)
+      .join(" & ");
+
+  return { bounds, decide, explore, getLimits, isKnownTrue, listTests, getPath };
 };
+
+type SkipReason = "temporal" | "class" | "unread" | "unsupported";
+
+const SEARCHED_TAGS = [...TEMPORAL_TAGS.keys(), "always", "leadsTo", "refines"];
+
+const isClassSymbol = (symbol: ts.Symbol) => (symbol.flags & ts.SymbolFlags.Class) !== 0;
 
 const listTypeValues = (checker: ts.TypeChecker, type: ts.Type): JsValue[] | undefined => {
   if (type.isUnion()) {
@@ -419,24 +457,97 @@ const listTypeValues = (checker: ts.TypeChecker, type: ts.Type): JsValue[] | und
     : undefined;
 };
 
+const FREE_KINDS = ["init", "assume", "law", "contract"] as const;
+
+const isFree = (kind: FunctionKind) => FREE_KINDS.some((free) => free === kind);
+
+const listOpened = (checker: ts.TypeChecker, signature: ts.Signature, node: ts.Node) =>
+  signature.getParameters().flatMap((parameter) => {
+    const declaration = parameter.valueDeclaration;
+    const type = checker.getTypeOfSymbolAtLocation(parameter, declaration ?? node);
+    if (declaration === undefined || !ts.isParameter(declaration) || !declaration.dotDotDotToken) {
+      return [{ name: parameter.name, type }];
+    }
+    if (!checker.isTupleType(type)) {
+      throw new TlaTypeScriptError(
+        "tla-ts can't prove a contract of a function that takes any number of arguments",
+        declaration,
+      );
+    }
+    const names = getTupleNames(type);
+    return type
+      .getProperties()
+      .filter((property) => /^\d+$/.test(property.name))
+      .map((property) => ({
+        name: names[Number(property.name)] ?? `argument${Number(property.name) + 1}`,
+        type: checker.getTypeOfSymbol(property),
+      }));
+  });
+
+const getTupleNames = (type: ts.Type) => {
+  const target = "target" in type ? type.target : undefined;
+  const labels =
+    typeof target === "object" && target !== null && "labeledElementDeclarations" in target
+      ? target.labeledElementDeclarations
+      : undefined;
+  return (Array.isArray(labels) ? labels : []).map((label: ts.ParameterDeclaration | undefined) =>
+    label !== undefined && ts.isIdentifier(label.name) ? label.name.text : undefined,
+  );
+};
+
 const readFunctions = (
   entry: ts.SourceFile,
   checker: ts.TypeChecker,
   exports: ReadonlyMap<string, Binding>,
   getFresh: (name: string) => string,
   getParameterDomain: (type: ts.Type, node: ts.Node) => string,
+  skip: (name: string, reason: SkipReason) => void,
+  isSkipped: (name: string) => boolean,
 ): ProgramFunction[] => {
   const module = checker.getSymbolAtLocation(entry);
-  const symbols = module === undefined ? [] : checker.getExportsOfModule(module);
+  const symbols = (module === undefined ? [] : checker.getExportsOfModule(module)).filter(
+    (symbol) => {
+      const declaration = getValueSymbol(checker, symbol)?.declarations?.[0];
+      return declaration === undefined || !isSearchLimit(declaration);
+    },
+  );
   const names = new Map(
     symbols.flatMap((symbol): [string, string][] =>
       exports.has(symbol.name) ? [[symbol.name, getFresh(symbol.name)]] : [],
     ),
   );
-  return symbols.flatMap((symbol): ProgramFunction[] => {
+  const kinds = new Map(
+    symbols.map((symbol) => {
+      const declaration = getValueSymbol(checker, symbol)?.declarations?.[0];
+      return [symbol, declaration === undefined ? new Map<string, string>() : getTags(declaration)];
+    }),
+  );
+  const hasFree = [...kinds.values()].some((tags) => FREE_KINDS.some((kind) => tags.has(kind)));
+  const isInvariantSymbol = (symbol: ts.Symbol) =>
+    getPresent(kinds.get(symbol)).has("invariant") ||
+    (!FREE_KINDS.some((kind) => getPresent(kinds.get(symbol)).has(kind)) &&
+      checker
+        .getTypeOfSymbolAtLocation(symbol, entry)
+        .getCallSignatures()
+        .some(
+          (signature) =>
+            signature.parameters.length === 0 && isBooleanType(signature.getReturnType()),
+        ));
+  const isStateless = hasFree && !symbols.some(isInvariantSymbol);
+  const readFunction = (symbol: ts.Symbol): ProgramFunction[] => {
     const value = exports.get(symbol.name)?.value;
     const name = names.get(symbol.name);
-    if (name === undefined) return [];
+    const tags = getPresent(kinds.get(symbol));
+    if (name === undefined || isSkipped(symbol.name)) return [];
+    if (SEARCHED_TAGS.some((tag) => tags.has(tag))) {
+      skip(symbol.name, "temporal");
+      return [];
+    }
+    if (hasFree && !(value instanceof JsObject)) return [];
+    if (hasFree && value instanceof JsObject && value.isConstructor && isClassSymbol(symbol)) {
+      skip(symbol.name, "class");
+      return [];
+    }
     const node = symbol.declarations?.[0] ?? entry;
     const signatures = checker.getTypeOfSymbolAtLocation(symbol, node).getCallSignatures();
     if (!(value instanceof JsObject) || value.call === undefined || signatures.length !== 1) {
@@ -444,6 +555,24 @@ const readFunctions = (
         `tla-ts can't prove the exported value ${symbol.name}: export functions, and keep the state in a let`,
         node,
       );
+    }
+    const free = FREE_KINDS.find((kind) => tags.has(kind));
+    if (free !== undefined) {
+      return [
+        {
+          kind: free,
+          text: free === "assume" ? String(JSON.parse(tags.get(free) ?? '""')) : "",
+          exportedName: symbol.name,
+          name,
+          node,
+          value,
+          parameters: [],
+          opened: listOpened(checker, signatures[0], node),
+          isBoolean: true,
+          isDropping: free !== "contract",
+          isMaybeBoolean: false,
+        },
+      ];
     }
     const parameters = signatures[0].getParameters().map((parameter) => {
       const declaration = parameter.valueDeclaration;
@@ -466,15 +595,40 @@ const readFunctions = (
         type,
       };
     });
-    const type = signatures[0].getReturnType();
-    const awaited = checker.getAwaitedType(type);
-    if (awaited !== undefined && awaited !== type && isBooleanType(awaited)) {
+    const returnType = signatures[0].getReturnType();
+    const awaited = checker.getAwaitedType(returnType);
+    if (awaited !== undefined && awaited !== returnType && isBooleanType(awaited)) {
       throw new TlaTypeScriptError(
         `tla-ts can't prove the check ${symbol.name}, which returns a promise: return a boolean`,
         node,
       );
     }
-    return [{ name, node, value, parameters, isBoolean: isBooleanType(type) }];
+    const isInvariant = tags.has("invariant");
+    return [
+      {
+        kind: isInvariant || isBooleanType(returnType) ? "invariant" : "action",
+        text: "",
+        exportedName: symbol.name,
+        opened: [],
+        name,
+        node,
+        value,
+        parameters,
+        isBoolean: isInvariant || isBooleanType(returnType),
+        isDropping: isInvariant,
+        isMaybeBoolean: parameters.length === 0 && isMaybeBooleanType(returnType),
+      },
+    ];
+  };
+  return symbols.flatMap((symbol) => {
+    try {
+      return readFunction(symbol);
+    } catch (error) {
+      const isGoal = FREE_KINDS.some((kind) => getPresent(kinds.get(symbol)).has(kind));
+      if (!isStateless || isGoal || !(error instanceof TlaTypeScriptError)) throw error;
+      skip(symbol.name, "unsupported");
+      return [];
+    }
   });
 };
 
@@ -487,9 +641,10 @@ const getBoolean = (value: JsValue) =>
 /** Translates a program for a proof by running its code, and its packages' code, on values that stand for every state. */
 export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => {
   const fileName = (options.fileName ?? "spec.ts").replaceAll("\\", "/");
-  const system = getProgramSystem(options, fileName);
+  const system = createLanguageSystem(getProgramSystem(options, fileName), "prove-import");
   const program = createProgram(options.source, fileName, getProgramLibrary(options), system);
   const entry = program.sourceFile;
+  const isLanguageFile = entry.text.includes(`@${LOWERED_TAG_PREFIX}`);
   const checker = program.checker;
   const explorer = createExplorer(entry);
   const listed = new Map<object, Set<string>>();
@@ -534,6 +689,26 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     throw new Restart();
   };
 
+  const assumptions = new Set<string>();
+  const pinned = new Set<string>();
+  const undescribed = new Set<string>();
+  const skipped = new Map<string, SkipReason>();
+  let running = "";
+
+  const describeRunning = (text: string) => (running === "" ? text : `${running}: ${text}`);
+
+  const addAssumption = (text: string) => assumptions.add(describeRunning(text));
+
+  const createParameter = (path: string, domain: string) => {
+    const fact = `${path} \\in ${domain}`;
+    const known = unknowns.get(fact) ?? {
+      name: names.getFresh(path.replace(/\W+/g, "_")),
+      domain,
+    };
+    unknowns.set(fact, known);
+    return known.name;
+  };
+
   const heap = createHeap(
     entry,
     explorer.decide,
@@ -549,12 +724,37 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     },
     (term, range) => explorer.bounds.set(term, range),
     explorer.getLimits,
+    isLanguageFile
+      ? (name, value) => pinned.add(`${name} is ${JSON.stringify(value)} as the program loads`)
+      : undefined,
   );
   const realm = createGlobals(heap, system.getEnvironmentVariable("NODE_ENV"), (texts) =>
     interpreter.compileFunction(texts),
   );
   const interpreter = createInterpreter(heap, realm);
   heap.settleBuiltins();
+  const values = createOpenedValues({
+    heap,
+    checker,
+    findClass: interpreter.findClass,
+    createParameter,
+    callOpened: (callee, receiver, args) => contracts.callOpened(callee, receiver, args),
+    addAssumption,
+  });
+  let requireCovered = () => {};
+  const contracts = createContracts({
+    heap,
+    checker,
+    values,
+    addAssumption,
+    addUndescribed: (text) => undescribed.add(describeRunning(text)),
+    getPath: explorer.getPath,
+    requireCovered: () => requireCovered(),
+    restart: () => {
+      throw new Restart();
+    },
+  });
+  heap.runStateMethod = contracts.runStateMethod;
   const loaded = (() => {
     try {
       return realm.runJobs(() => runModules(entry, system, heap, realm, interpreter));
@@ -575,6 +775,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
 
   const attempt = () => {
     isStale = false;
+    assumptions.clear();
+    undescribed.clear();
     names = createNames(PROOF_NAMES);
     unknowns = new Map();
     terms = new Map();
@@ -634,6 +836,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       loaded.exports,
       names.getFresh,
       getParameterDomain,
+      (name, reason) => skipped.set(name, reason),
+      (name) => skipped.get(name) === "unread",
     );
     const places: Place[] = [];
 
@@ -871,32 +1075,133 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       return opened;
     };
 
-    const callFunction = (programFunction: ProgramFunction) =>
-      realm.runJobs(() =>
-        heap.call(
+    requireCovered = () => {
+      const changed = heap.getChanges();
+      const cells: { cell: Cell; value: Stored }[] = [
+        ...[...changed.bindings.keys()].map((binding) => ({
+          cell: { kind: "binding" as const, binding },
+          value: binding.value,
+        })),
+        ...[...changed.objects].flatMap((change) =>
+          [...change[0].properties].map((property) => ({
+            cell: { kind: "property" as const, object: change[0], key: property[0] },
+            value: property[1].kind === "data" ? property[1].value : undefined,
+          })),
+        ),
+      ];
+      for (const item of cells) {
+        const origin = getOrigin(item.cell);
+        const place = findPlace(item.cell);
+        const before =
+          item.cell.kind === "binding"
+            ? changed.bindings.get(item.cell.binding)
+            : item.cell.kind === "property"
+              ? getPresent(changed.objects.get(item.cell.object)).properties.get(item.cell.key)
+              : undefined;
+        const known =
+          before !== undefined && typeof before === "object" && before !== null && "kind" in before
+            ? before.kind === "data"
+              ? before.value
+              : undefined
+            : before;
+        if (place === undefined && isSame(known, item.value)) continue;
+        if (
+          place === undefined ||
+          !shapes.isCovering(
+            place.shape,
+            shapes.join(place.shape, shapes.getShape(item.value, origin), origin),
+          )
+        ) {
+          throw heap.refuse(
+            `a call whose contract stands for it, while ${getCellName(item.cell)} holds a value that the contract isn't proved for`,
+          );
+        }
+      }
+    };
+
+    const callFree = (programFunction: ProgramFunction) => {
+      heap.replaceCall = contracts.replaceCall;
+      interpreter.loopRules.find = contracts.getLoopRule;
+      running = programFunction.name;
+      contracts.reset();
+      try {
+        return heap.call(
           programFunction.value,
           undefined,
-          programFunction.parameters.map((parameter, index) =>
-            heap.resolve(
-              openParameter(
-                parameter.type,
-                parameter.name,
-                { owner: programFunction.value, path: `argument ${index}` },
-                programFunction.node,
-              ),
+          programFunction.opened.map((parameter) =>
+            heap.resolve(values.open(parameter.type, parameter.name)),
+          ),
+        );
+      } finally {
+        running = "";
+        heap.replaceCall = undefined;
+        interpreter.loopRules.find = undefined;
+      }
+    };
+
+    const callFunction = (programFunction: ProgramFunction) =>
+      realm.runJobs(() =>
+        programFunction.isDropping || isFree(programFunction.kind)
+          ? callFree(programFunction)
+          : callAction(programFunction),
+      );
+
+    const callAction = (programFunction: ProgramFunction) =>
+      heap.call(
+        programFunction.value,
+        undefined,
+        programFunction.parameters.map((parameter, index) =>
+          heap.resolve(
+            openParameter(
+              parameter.type,
+              parameter.name,
+              { owner: programFunction.value, path: `argument ${index}` },
+              programFunction.node,
             ),
           ),
         ),
       );
 
+    const noteLoaded = (programFunction: ProgramFunction) => {
+      const changed = heap.getChanges();
+      const cells: Cell[] = [
+        ...[...changed.bindings.keys()].map((binding): Cell => ({ kind: "binding", binding })),
+        ...[...changed.objects.keys()].map((object): Cell => ({ kind: "contents", object })),
+      ];
+      if (
+        cells.some(
+          (cell) =>
+            findPlace(cell) === undefined &&
+            !places.some(
+              (place) =>
+                "object" in place.cell && "object" in cell && place.cell.object === cell.object,
+            ),
+        )
+      ) {
+        assumptions.add(
+          `${programFunction.name}: what the code keeps between calls, such as a cache, is as it loads`,
+        );
+      }
+    };
+
     const run = (programFunction: ProgramFunction, news?: News) =>
       explorer.explore(() => {
         heap.node = programFunction.node;
+        let opened: ReturnType<typeof openPlaces> | undefined;
         try {
-          const opened = openPlaces(news);
+          opened = openPlaces(news);
           const result = callFunction(programFunction);
-          if (programFunction.isBoolean)
-            return { result: heap.test(getTruth(result)), changes: getChanges(opened, false) };
+          if (programFunction.isDropping) {
+            const holds = !contracts.didBreak() && heap.test(getTruth(result));
+            noteLoaded(programFunction);
+            return { result: holds, changes: [] };
+          }
+          if (programFunction.isBoolean) {
+            const holds =
+              !(isFree(programFunction.kind) && contracts.didBreak()) &&
+              heap.test(getTruth(result));
+            return { result: holds, changes: getChanges(opened, false) };
+          }
           return { result, changes: getChanges(opened, true) };
         } catch (error) {
           if (
@@ -905,7 +1210,13 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           ) {
             for (const text of heap.carried) listPlaces(text);
           }
-          if (error instanceof Thrown) return undefined;
+          if (error instanceof Thrown) {
+            return isLanguageFile && opened !== undefined && programFunction.kind === "action"
+              ? { result: undefined, changes: getChanges(opened, true) }
+              : undefined;
+          }
+          if (error instanceof Refuted) return { result: false, changes: [] };
+          if (error instanceof Vacuous) return { result: true, changes: [], isVacuous: true };
           if (error instanceof TlaTypeScriptError && listDecided()) throw new Restart();
           throw error;
         } finally {
@@ -1014,6 +1325,23 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
     };
 
+    const isLenient =
+      functions.some((programFunction) => isFree(programFunction.kind)) &&
+      functions.every((programFunction) => programFunction.kind !== "invariant");
+
+    const runOrSkip = (programFunction: ProgramFunction) => {
+      try {
+        return run(programFunction);
+      } catch (error) {
+        const isUnsupported =
+          error instanceof TlaTypeScriptError ||
+          (error instanceof Overflow && (joined !== undefined || listed.size === 0));
+        if (!isLenient || isFree(programFunction.kind) || !isUnsupported) throw error;
+        skipped.set(programFunction.exportedName, "unread");
+        throw new Restart();
+      }
+    };
+
     const runAll = () => {
       let round = 0;
       for (;;) {
@@ -1023,7 +1351,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         let isWider = false;
         const runs = new Map<ProgramFunction, Path[]>();
         for (const programFunction of functions) {
-          const paths = run(programFunction);
+          const paths = runOrSkip(programFunction);
           runs.set(programFunction, paths);
           const widened = widenPlaces(paths);
           if (widened.isWider) isWider = true;
@@ -1103,7 +1431,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   if (variables.length === 0 && places.length > 0) {
     throw heap.refuse("a state that holds only times and random values, which the host picks");
   }
-  if (variables.length === 0) {
+  const theoremFunctions = [...proof.runs.keys()].filter((programFunction) =>
+    isFree(programFunction.kind),
+  );
+  if (variables.length === 0 && theoremFunctions.length === 0) {
     throw new TlaTypeScriptError(
       "tla-ts finds no state to prove: no exported function changes any",
       entry,
@@ -1131,6 +1462,13 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const actions: Action[] = [];
   const invariantDefinitions: Definition[] = [];
   const invariants: Operator[] = [];
+  const theorems: Theorem[] = [];
+  const checks: string[] = [];
+  const addCheck = (name: string, count: number) =>
+    checks.push(
+      `${name} holds at the end of each of its ${count} paths, which leaves the prover nothing to show`,
+    );
+  const unproved: string[] = [];
   for (const [programFunction, paths] of proof.runs) {
     const isWriting = paths.some((path) =>
       path.outcome?.changes.some((change) =>
@@ -1139,7 +1477,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     );
     const isThrowing = paths.some((path) => path.outcome === undefined);
     if (programFunction.isBoolean) {
-      if (isWriting) {
+      if (isWriting && !isFree(programFunction.kind)) {
         throw new TlaTypeScriptError(
           `tla-ts can't tell whether ${programFunction.name} is an action or an invariant: it returns a boolean, as an invariant does, and writes the state, as an action does. Return nothing from an action, and write no state in an invariant`,
           programFunction.node,
@@ -1147,12 +1485,51 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
       const body = getInvariantText(paths);
       const invariant = createOperator(programFunction, body);
+      const isStateful = variables.some((place) => mentions(body, place.name));
+      if (isFree(programFunction.kind) && !(programFunction.kind === "law" && isStateful)) {
+        const count = paths.filter((path) => path.outcome?.isVacuous !== true).length;
+        if (count === 0) {
+          throw new TlaTypeScriptError(
+            `No input meets what ${programFunction.name} assumes, so a proof of it would say nothing`,
+            programFunction.node,
+          );
+        }
+        if (programFunction.kind === "assume") {
+          if (body !== TRUE.text) {
+            throw new TlaTypeScriptError(
+              `TLA.assume says what isn't so as the program loads: ${programFunction.text}`,
+              programFunction.node,
+            );
+          }
+          assumptions.add(`${programFunction.text}, as the program loads`);
+          continue;
+        }
+        if (body === TRUE.text) addCheck(programFunction.name, count);
+        theorems.push({
+          ...invariant,
+          text: `${formatCall(invariant)} ==\n  ${body}`,
+          scope: programFunction.kind === "init" ? "initial" : isStateful ? "typed" : "constant",
+        });
+        continue;
+      }
+      if (isLanguageFile && body === TRUE.text) addCheck(programFunction.name, paths.length);
       invariants.push(invariant);
       invariantDefinitions.push({
         name: invariant.name,
         text: `${formatCall(invariant)} ==\n  ${body}`,
       });
       continue;
+    }
+    if (!isWriting && programFunction.isMaybeBoolean) {
+      const returned = joinPaths(paths, (outcome) =>
+        outcome?.result === false ||
+        (outcome?.result instanceof Symbolic && outcome.result.type === "boolean")
+          ? getBoolean(outcome.result)
+          : TRUE,
+      );
+      if (returned.text !== TRUE.text) {
+        throw new TlaUnsettledCheckError(programFunction.name, programFunction.node);
+      }
     }
     if (!isWriting && !isThrowing) continue;
     const isThrown = joinPaths(paths, (outcome) => (outcome === undefined ? TRUE : FALSE));
@@ -1174,8 +1551,16 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const action = createOperator(programFunction, body);
     actions.push({ ...action, text: `${formatCall(action)} ==\n  ${body}` });
   }
+  for (const [name, reason] of skipped) {
+    if (reason === "temporal") unproved.push(name);
+    else assumptions.add(`${name} changes nothing that the laws and the contracts read`);
+  }
   return {
     name: getModuleName(fileName),
+    assumptions: [...pinned, ...assumptions],
+    checks,
+    undescribed: [...undescribed],
+    unproved,
     source: formatProofModule({
       name: getModuleName(fileName),
       variables: variables.map((place) => ({
@@ -1189,6 +1574,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       actions,
       invariantDefinitions,
       invariants,
+      theorems,
       isEachInvariantProved: true,
     }),
   };

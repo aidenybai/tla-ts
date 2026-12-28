@@ -1175,6 +1175,7 @@ registerHooks({
     const loaded = nextLoad(url, context);
     if (String(loaded.source).includes("const SHA2_HIGH")) writeSync(2, "crypto");
     if (String(loaded.source).includes("altered version of zlib")) writeSync(2, "zlib");
+    if (String(loaded.source).includes("altered version of brotli")) writeSync(2, "brotli");
     return loaded;
   },
 });`;
@@ -1192,6 +1193,14 @@ registerHooks({
             'require("zlib").inflateSync(require("zlib").deflateSync("900150983cd24fb0d6963f7d28e17f72")).toString()',
           ),
         ).toEqual([0, "zlib"]);
+      });
+
+      it("loads zlib and its Brotli decoder to decompress Brotli", () => {
+        expect(
+          run(
+            'require("zlib").brotliDecompressSync(Buffer.from("Gx8A+EWPeb6DzL63pGSBKBpYAXagjjeeezGliqX9jUsH", "base64")).toString()',
+          ),
+        ).toEqual([0, "zlibbrotli"]);
       });
 
       it("loads crypto to hash", () => {
@@ -1278,6 +1287,32 @@ registerHooks({
     });
 
     it.each([
+      ["<= count", 0],
+      ["< 3", 12],
+    ])("checks a package that Rollup built with http (%s)", (bound, status) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "lib.cjs"),
+        `const load = (module) => (module && typeof module === "object" && "default" in module ? module.default : module);
+const http = load(require("http"));
+exports.show = String;
+exports.send = (url) => http.request(url);
+`,
+      );
+      writeFileSync(
+        join(directory, "a.ts"),
+        `import { show } from "./lib.cjs";
+let count = 0;
+let text = "";
+export const add = (): void => { if (count < 3) count += 1; };
+export const print = (): void => { text = show(count); };
+export const isRight = (): boolean => Number(text) ${bound};
+`,
+      );
+      expect(runCli(directory, ["a.ts"]).status).toBe(status);
+    });
+
+    it.each([
       [
         'import { getHeapStatistics } from "node:v8";\ngetHeapStatistics();\n',
         "tla-ts can't run Node's v8.getHeapStatistics, which reads or changes the host",
@@ -1287,8 +1322,8 @@ registerHooks({
         "tla-ts can't run Node's url.fileURLToPath, which it doesn't model yet",
       ],
       [
-        'import { brotliCompressSync } from "node:zlib";\nbrotliCompressSync("a");\n',
-        "tla-ts can't run Node's zlib.BrotliCompress, which it doesn't model yet",
+        'import { zstdCompressSync } from "node:zlib";\nzstdCompressSync("a");\n',
+        "tla-ts can't run Node's zlib.ZstdCompress, which it doesn't model yet",
       ],
     ])("stops where a program runs %s", (source, stop) => {
       const directory = copyFixtures("passing");
