@@ -120,6 +120,7 @@ import {
   type CheckerRuntime,
   type ExportChecks,
   type TaskListener,
+  type ThrowListener,
 } from "./runtime";
 import {
   createIncompleteSuccessorError,
@@ -224,6 +225,8 @@ export interface CliSettings {
   exportChecks?: ExportChecks;
   /** Receives each call that leaves a task, such as a timer, which the step then runs to its end. */
   onTaskLeft?: TaskListener;
+  /** Receives each error that a call throws in a state and that is no violation. */
+  onThrow?: ThrowListener;
   /** Receives each law and contract whose assumptions a call met, once. */
   onLawMet?: (name: string) => void;
   literalCalls?: LiteralCalls;
@@ -1534,6 +1537,7 @@ export const createCheckEnvironment = (
     printPrompt: options.printPrompt,
     exportChecks: options.exportChecks,
     onTaskLeft: options.onTaskLeft,
+    onThrow: options.onThrow,
     onLawMet: options.onLawMet,
     literalCalls: options.literalCalls,
     maxHeapObjects: options.maxHeapObjects,

@@ -312,4 +312,21 @@ describe("state codec", () => {
     }
     expect(hashes.size).toBe(2 * words.length ** 2);
   });
+
+  it("tells a string from the integer with the same number in the fields of a record", () => {
+    const codec = createStateCodec(
+      [{ plan: createPlan(PlanKind.Fixed, [MIXED, MIXED]), hashKind: HashKind.Fields }],
+      true,
+    );
+    const words = [0, 1, ATOM_BASE, ATOM_BASE + 1];
+    const hash = new Int32Array(2);
+    const hashes = new Set<string>();
+    for (const first of words) {
+      for (const second of words) {
+        codec.hash([[first, second]], createArena(), hash);
+        hashes.add(hash.join());
+      }
+    }
+    expect(hashes.size).toBe(words.length ** 2);
+  });
 });

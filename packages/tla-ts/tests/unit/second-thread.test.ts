@@ -145,17 +145,36 @@ const PROGRAMS: [string, string, string][] = [
   ],
 ];
 
-const run = (helpers: number, file = "M.tla", workers = 1) => {
+const GROWING = `---- MODULE M ----
+EXTENDS Integers, FiniteSets
+VARIABLES sent, x, y, z
+Init == sent = {} /\\ x = 0 /\\ y = 0 /\\ z = 0
+Next == \\/ x < 90 /\\ x' = x + 1 /\\ UNCHANGED <<sent, y, z>>
+        \\/ y < 60 /\\ y' = y + 1 /\\ UNCHANGED <<sent, x, z>>
+        \\/ z < 60 /\\ z' = z + 1 /\\ UNCHANGED <<sent, x, y>>
+        \\/ GUARD_HERE /\\ sent' = sent \\cup {[from |-> y, to |-> "all"]} /\\ UNCHANGED <<x, y, z>>
+        \\/ UNCHANGED <<sent, x, y, z>>
+Inv == INVARIANT_HERE
+====`;
+
+const GROWING_SPECS: [string, string, string][] = [
+  ["records found late", "x = 85 /\\ y = z /\\ y % 20 = 1", "Cardinality(sent) <= 5"],
+  ["a broken invariant after late records", "x = 70 /\\ y = 60", "~(sent # {} /\\ x = 75)"],
+  ["a broken invariant of a late state", "FALSE", "~(x = 88 /\\ y = 41 /\\ z = 42)"],
+];
+
+const run = (helpers: number, file = "M.tla", workers = 1, rules = "1") => {
   const result = spawnSync(
     process.execPath,
     [CLI, "-workers", String(workers), "-fp", "0", "-seed", "1", "-noTE", file],
     {
       cwd: DIRECTORY,
       encoding: "utf8",
+      timeout: 60_000,
       env: {
         ...process.env,
         NODE_DEBUG: "worker",
-        TLA_TS_RULES: "1",
+        TLA_TS_RULES: rules,
         TLA_TS_SECOND_THREAD: String(helpers),
       },
     },
@@ -236,5 +255,20 @@ describe("more threads for one worker of a program", () => {
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
+  });
+
+  it.each(GROWING_SPECS)("counts the states once with %s", (_name, guard, invariant) => {
+    const spec = GROWING.replace("GUARD_HERE", guard).replace("INVARIANT_HERE", invariant);
+    writeFileSync(join(DIRECTORY, "M.tla"), spec);
+    writeFileSync(
+      join(DIRECTORY, "M.cfg"),
+      "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n",
+    );
+    const expected = run(0);
+    expect(expected.lines.join("\n")).toMatch(/\d+ states generated/);
+    for (const result of [run(1), run(2), run(0, "M.tla", 4), run(0, "M.tla", 4, "0")]) {
+      expect(result.lines).toEqual(expected.lines);
+      expect(result.status).toBe(expected.status);
+    }
   });
 });

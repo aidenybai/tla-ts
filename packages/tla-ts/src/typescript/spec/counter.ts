@@ -27,6 +27,11 @@ const DEFINITIONS = [
 ];
 
 const PATCHES: DefinitionPatch[] = [
+  ...["SameValue", "SameValueZero"].map((name) => ({
+    name,
+    from: "x.type = y.type /\\ HostValueIn(<<x, y>>)",
+    to: "HostValueIn(<<x, y>>) /\\ (x.type = y.type \\/ CountIn(<<x, y>>) \\/ IsUnread(x) \\/ IsUnread(y))",
+  })),
   {
     name: "RandomEqual",
     from: "x = y /\\ ~StackIn(<<x>>) -> TRUE",
