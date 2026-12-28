@@ -232,6 +232,34 @@ export const law = TLA.forall((value: 0 | 1) => value < 2);
     expect(results.proved.status).toBe(0);
   });
 
+  it.each([
+    ["catch {", "return false;", 0, 0],
+    ["catch (error) {", "return error === undefined;", 0, 0],
+    ["catch ({ message }: any) {", "return message === 'none';", 0, 0],
+    ["catch {", "return false;", 12, 3],
+  ])(
+    "skips a value that TLA.assume leaves out inside try and %s %s",
+    async (clause, body, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `const need = (value: number) => {
+  if (value === ${checkStatus === 0 ? 7 : 2}) throw new Error("odd");
+  return value > 0;
+};
+export const law = TLA.forall((value: 0 | 1 | 2) => {
+  try {
+    TLA.assume(value > 0);
+    return need(value);
+  } ${clause}
+    ${body}
+  }
+});
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
   it("refuses a contract of a class that nothing makes", async () => {
     const result = await check("counter", [
       ["export class Counter", "class Counter"],
@@ -1165,6 +1193,57 @@ TLA.always((before: { count: number }) => count - before.count !== 1);
   });
 });
 
+describe("TLA.leadsTo", () => {
+  it.each([
+    ["holds", "opened > 0", 0],
+    ["fails", "opened === 2", 13],
+  ])(
+    "checks a law that %s in its file, through a re-export and in a directory",
+    async (_title, effect, status) => {
+      const door = `let opened: 0 | 1 | 2 = 0;
+export const open = () => {
+  opened = 1;
+};
+TLA.leadsTo(
+  () => opened === 1,
+  () => {
+    // The door stays open.
+    return ${effect};
+  },
+);
+`;
+      const folder = writeFiles({ "door.ts": door, "main.ts": 'export * from "./door.ts";\n' });
+      const service = writeFiles({ "main.ts": door });
+      const results = await Promise.all([
+        run(folder, ["-workers", "1", "door.ts"]),
+        run(folder, ["-workers", "1", "main.ts"]),
+        run(service, ["-workers", "1", "."]),
+      ]);
+      expect(results.map((result) => result.status)).toEqual([status, status, status]);
+    },
+  );
+
+  it.each([
+    ["holds", "lit.has(room)", 0],
+    ["fails", "!lit.has(room)", 13],
+  ])("checks a law that %s for each value of a parameter", async (_title, effect, status) => {
+    const rooms = `type Room = "hall" | "attic";
+const lit = new Set<Room>();
+export const light = (room: Room) => {
+  lit.add(room);
+};
+const isDone = (room: Room) => ${effect};
+export const settles = TLA.leadsTo((room: Room) => lit.has(room), isDone);
+`;
+    const folder = writeFiles({ "rooms.ts": rooms, "main.ts": 'export * from "./rooms.ts";\n' });
+    const results = await Promise.all([
+      run(folder, ["-workers", "1", "rooms.ts"]),
+      run(folder, ["-workers", "1", "main.ts"]),
+    ]);
+    expect(results.map((result) => result.status)).toEqual([status, status]);
+  });
+});
+
 describe("a property of state that no action changes", () => {
   it.each([
     ["TLA.eventually", "TLA.eventually(() => box.total === 1);", 13],
@@ -1241,6 +1320,40 @@ TLA.eventually(() => opened === 2);
     });
     const result = await run(folder, ["-workers", "1", "main.ts"]);
     expect(result.status).toBe(status);
+  });
+});
+
+describe("a TLA.forall inside a law", () => {
+  it.each([
+    ["!TLA.forall((inner: boolean) => inner)", 0, 0],
+    ["TLA.forall((inner: boolean) => inner) === false", 0, 0],
+    ["(TLA.forall((inner: 0 | 1) => inner >= value) ? 0 : 1) === value", 0, 0],
+    ["!TLA.forall(TLA.values(0, 1), (inner: number) => inner === value)", 0, 0],
+    ["!TLA.forall((inner: 0 | 1 | 2) => { TLA.assume(inner > 0); return inner > 1; })", 0, 0],
+    ["!TLA.forall((inner: boolean) => inner || !inner)", 12, 3],
+    ["!TLA.forall((inner: 0 | 1 | 2) => { TLA.assume(inner > 1); return inner > 1; })", 12, 3],
+  ])(
+    "decides a law that needs a TLA.forall to be false: %s",
+    async (law, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `export const law = TLA.forall((value: 0 | 1) => ${law});\n`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
+  it("proves a contract that assumes a TLA.forall", async () => {
+    const results = await runBoth({
+      "main.ts": `export const keep = (value: 0 | 1 | 2) => value;
+TLA.contract(keep, ({ args: [value], exit }) => {
+  TLA.assume(TLA.forall((other: 0 | 1) => value > other));
+  return exit.ok && exit.value === 2;
+});
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
   });
 });
 
