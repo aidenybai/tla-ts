@@ -1216,6 +1216,27 @@ const NUMBERS = ${JSON.stringify(NUMBERS)};
 
 const UNLISTED = ["color", "date", "datetime-local", "file", "month", "range", "time", "week"];
 
+const UNTYPED = ["button", "checkbox", "image", "radio", "reset", "submit"];
+
+const isSubmitButton = (element) =>
+  element.tagName === "BUTTON"
+    ? !["button", "reset"].includes(element.getAttribute("type")?.toLowerCase())
+    : element.tagName === "INPUT" && ["image", "submit"].includes(element.type);
+
+const isSubmittable = (form) => {
+  const elements = [
+    ...getElements(form),
+    ...getElements(document).filter((element) => element.hasAttribute("form")),
+  ];
+  const buttons = elements.filter(isSubmitButton);
+  return buttons.length === 0
+    ? elements.filter(
+        (element) =>
+          element.tagName === "INPUT" && ![...UNTYPED, "color", "file", "hidden", "range"].includes(element.type),
+      ).length < 2
+    : buttons.some((button) => !button.hasAttribute("disabled"));
+};
+
 export const getEvents = () =>
   getRendered().flatMap((element, index) => {
     const label = \`\${element.tagName.toLowerCase()} \${index + 1}\`;
@@ -1224,8 +1245,7 @@ export const getEvents = () =>
     if (UNLISTED.includes(type)) return [["stop", label, type]];
     const isTyped =
       element.tagName === "TEXTAREA" ||
-      (element.tagName === "INPUT" &&
-        !["button", "checkbox", "image", "radio", "reset", "submit"].includes(type));
+      (element.tagName === "INPUT" && !UNTYPED.includes(type));
     const values =
       element.tagName === "SELECT"
         ? getElements(element).flatMap((option) =>
@@ -1240,7 +1260,7 @@ export const getEvents = () =>
             : TEXTS;
     return [
       ["click", label, ""],
-      ...(element.tagName === "FORM" ? [["submit", label, ""]] : []),
+      ...(element.tagName === "FORM" && isSubmittable(element) ? [["submit", label, ""]] : []),
       ...values.flatMap((value) => (value === element.value ? [] : [["change", label, value]])),
     ];
   });

@@ -138,6 +138,46 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it.each([
+    ["whose only submit button is disabled", "<button disabled>Send</button>"],
+    [
+      "that has a second field and no submit button",
+      '<input /><button type="button">Clear</button>',
+    ],
+  ])("submits no form %s, as no user can", (_form, content) => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 2), [
+      ["<p>{query}</p>", content],
+    ]);
+    expect(outcome.node).toEqual(['change input 2 "b": neverSendsB is true']);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    [
+      "with an enabled submit button behind a disabled one",
+      "<button disabled>Send</button><button>Save</button>",
+    ],
+    [
+      "whose submit button is enabled once a field has text",
+      "<button disabled={query === ''}>Send</button>",
+    ],
+    ["with one field and no submit button", '<button type="button">Clear</button>'],
+    ["with two fields and a submit button", '<input /><input type="submit" />'],
+  ])("submits a form %s", (_form, content) => {
+    const outcome = checkComponents("search.tsx", SEARCH, [["<p>{query}</p>", content]]);
+    expect(outcome.events).toEqual(["mount Search", 'change input 2 "b"', "submit form 1"]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
+  it("submits a form whose submit button is outside it", () => {
+    const outcome = checkComponents("search.tsx", SEARCH, [
+      ["<form", '<><button form="search">Send</button><form id="search"'],
+      ["</form>", "</form></>"],
+      ["<p>{query}</p>", "<button disabled>Save</button>"],
+    ]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
   it("clicks the top element of a portal into the body", () => {
     const outcome = checkComponents("portal.tsx", [
       { kind: "mount", name: "Modal" },
