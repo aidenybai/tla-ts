@@ -56,6 +56,23 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
+  it("names the handlers that no event it fires calls", () => {
+    const outcome = checkComponents("handlers.tsx", [
+      { kind: "mount", name: "Field" },
+      { kind: "fire", event: "click input 2" },
+      { kind: "fire", event: 'change input 2 "a"' },
+      { kind: "view" },
+    ]);
+    expect(outcome.node).toEqual([
+      "<form><input></input><span>idle</span><b>wheel</b><p></p></form>",
+    ]);
+    expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([
+      "tla-ts calls no onFocus, onBlur, onKeyDown, onPointerDownCapture, onWheel, or onCopy handler that Field renders: it fires only clicks, submits and changes",
+    ]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   it("shows no user event for a step of an exported function", () => {
     const outcome = checkComponents("ping.tsx", [
       { kind: "mount", name: "Page" },
