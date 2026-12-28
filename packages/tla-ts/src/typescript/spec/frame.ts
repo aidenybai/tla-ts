@@ -41,9 +41,6 @@ import {
   getTable,
   getTagged,
   getUnionValues,
-  holdsMixedTag,
-  holdsPairTag,
-  isPrimitiveKey,
   type ListedValues,
 } from "./listed-values";
 import { type CallSite, createCallSiteFinder } from "./call-sites";
@@ -472,7 +469,6 @@ interface DomainRowTree extends DomainRowNode {
   isMethod: boolean;
   props: ReadonlySet<string> | undefined;
   isSampling: boolean;
-  isMarking: boolean;
   isMixing: boolean;
   eagerRung: number;
   numberRung: number;
@@ -494,6 +490,17 @@ interface Infinite {
   reason: string;
   // Whether TLC can't compare the values, which tla-ts could list.
   isIncomparable?: boolean;
+}
+
+type ShapeKind = "model" | "boolean" | "number" | "bigint" | "string" | "set" | "function";
+
+type ShapePart = ts.Type | ShapeKind;
+
+interface Shape {
+  kind: ShapeKind;
+  keys?: ShapePart;
+  values?: ReadonlyMap<string, ShapePart>;
+  rest?: ShapePart;
 }
 
 const MUTATING_METHODS = new Set([
@@ -549,9 +556,8 @@ export const DATE_VALUES = [
 
 const TAGGED_KINDS = new Set(["number", "string", "bigint"]);
 
-const ONE_OF_PAIR = "one value of each pair in ";
-
 const MODEL_LITERALS = new Set(["Null", "Undefined"]);
+const TAGGED_SHAPE: Shape = { kind: "function", keys: "string", values: new Map() };
 
 const MOST_TYPE_CHARACTERS = 320;
 
@@ -1785,6 +1791,44 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? signatures[0]
       : undefined;
   };
+  const getShapes = (part: ShapePart, outer: readonly ts.Type[]): readonly Shape[] => {
+    if (typeof part === "string") return [part === "function" ? TAGGED_SHAPE : { kind: part }];
+    if (outer.includes(part)) return [TAGGED_SHAPE];
+    const getInner = (inner: ts.Type) => getShapes(inner, [...outer, part]);
+    const substituted = getSubstitution(part);
+    if (substituted !== undefined && substituted !== part) return getInner(substituted);
+    if (part.flags & ts.TypeFlags.TypeParameter) {
+      const constraint = getConstraint(part);
+      return constraint === undefined ? [{ kind: "number" }] : getInner(constraint);
+    }
+    if (getCallback(part) !== undefined) return [TAGGED_SHAPE];
+    if (part.isUnion()) return part.types.flatMap(getInner);
+    if (part.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void | ts.TypeFlags.Null)) {
+      return [{ kind: "model" }];
+    }
+    if (part.flags & ts.TypeFlags.BooleanLike) return [{ kind: "boolean" }];
+    if (part.flags & ts.TypeFlags.NumberLike) return [{ kind: "number" }];
+    if (part.flags & ts.TypeFlags.BigIntLike) return [{ kind: "bigint" }];
+    if (part.flags & ts.TypeFlags.StringLike) return [{ kind: "string" }];
+    const typeArguments = isTypeReference(part) ? checker.getTypeArguments(part) : [];
+    if (isSetType(checker, part)) return [{ kind: "set", rest: typeArguments[0] }];
+    if (isMapType(checker, part)) {
+      return [{ kind: "function", keys: typeArguments[0], rest: typeArguments[1] }];
+    }
+    if (checker.isArrayType(part) || isGlobalType(checker, part, ["Iterable"])) {
+      return [{ kind: "function", keys: "number", rest: typeArguments[0] }];
+    }
+    if (getKeyedValue(part) !== undefined) return [TAGGED_SHAPE];
+    const values = new Map<string, ts.Type>(
+      checker.isTupleType(part)
+        ? typeArguments.map((inner, position) => [String(position), inner])
+        : part
+            .getProperties()
+            .map((property) => [property.name, checker.getTypeOfSymbol(property)]),
+    );
+    const isNumbered = checker.isTupleType(part) || [...values.keys()].every(isNumericKey);
+    return [{ kind: "function", keys: isNumbered ? "number" : "string", values }];
+  };
   const createNestingCounter = () => {
     const nestings = new Map<ts.Type, number>();
     const getInnerTypes = (type: ts.Type): readonly ts.Type[] => {
@@ -1816,39 +1860,46 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     };
     return countNesting;
   };
-  const getHeldTypes = (type: ts.Type): readonly ts.Type[] => {
-    const substituted = getSubstitution(type);
-    if (substituted !== undefined && substituted !== type) return [substituted];
-    if (type.flags & ts.TypeFlags.TypeParameter) {
-      const constraint = getConstraint(type);
-      return constraint === undefined ? [] : [constraint];
-    }
-    if (type.isUnion()) return type.types;
-    if ((type.flags & ts.TypeFlags.Object) === 0 || getCallback(type) !== undefined) return [];
-    if (
-      isSetType(checker, type) ||
-      isMapType(checker, type) ||
-      checker.isArrayType(type) ||
-      checker.isTupleType(type) ||
-      isGlobalType(checker, type, ["Iterable"])
-    ) {
-      return getTypeArguments(type);
-    }
-    return getKeyedValue(type) === undefined
-      ? type.getProperties().map((property) => checker.getTypeOfSymbol(property))
-      : [];
-  };
-  const isEndless = (types: readonly ts.Type[]) => {
+  const getCommonKind = (members: readonly ShapePart[]) => {
     const countNesting = createNestingCounter();
-    const visited = new Set<ts.Type>();
-    const pending = [...types];
-    for (let type = pending.pop(); type !== undefined; type = pending.pop()) {
-      if (visited.has(type)) continue;
-      visited.add(type);
-      if (countNesting(type) > MOST_NESTED_TYPES) return true;
-      pending.push(...getHeldTypes(type));
+    const partIds = new Map<ShapePart, number>();
+    const visited = new Set<string>();
+    const pending = [members];
+    let commonKind: ShapeKind | undefined;
+    for (let parts = pending.pop(); parts !== undefined; parts = pending.pop()) {
+      const uniqueParts = [...new Set(parts)];
+      const ids = uniqueParts.map((part) => {
+        const id = partIds.get(part) ?? partIds.size;
+        partIds.set(part, id);
+        return id;
+      });
+      const position = ids.toSorted((left, right) => left - right).join();
+      if (visited.has(position)) continue;
+      visited.add(position);
+      if (
+        uniqueParts.some(
+          (part) => typeof part !== "string" && countNesting(part) > MOST_NESTED_TYPES,
+        )
+      ) {
+        return "endless";
+      }
+      const shapes = uniqueParts
+        .flatMap((part) => getShapes(part, []))
+        .filter((shape) => shape.kind !== "model");
+      const kind = shapes.length === 0 ? "model" : shapes[0].kind;
+      if (shapes.some((shape) => shape.kind !== kind)) return undefined;
+      commonKind ??= kind;
+      const memberNames = new Set(shapes.flatMap((shape) => [...(shape.values?.keys() ?? [])]));
+      const inner = [
+        shapes.flatMap((shape) => shape.keys ?? []),
+        shapes.flatMap((shape) => shape.rest ?? []),
+        ...[...memberNames].map((name) =>
+          shapes.flatMap((shape) => shape.values?.get(name) ?? shape.rest ?? []),
+        ),
+      ];
+      pending.push(...inner.toReversed());
     }
-    return false;
+    return commonKind;
   };
   const printer: NodePrinter = ts.createPrinter({ removeComments: true });
   const printNode = (node: ts.Node) =>
@@ -1912,7 +1963,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   let rung = RUNGS[0];
   let numberRung = 0;
   let isSampling = true;
-  let isMarking = true;
   let isMixing = false;
   let eagerRung = 0;
   const flagged = { unsure: 0, mixed: 0 };
@@ -3155,7 +3205,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             tree.isMethod === isMethod &&
             tree.props === search.props &&
             tree.isSampling === isSampling &&
-            tree.isMarking === isMarking &&
             tree.isMixing === isMixing &&
             tree.eagerRung === eagerRung &&
             tree.numberRung === numberRung &&
@@ -3237,7 +3286,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           isMethod,
           props: search.props,
           isSampling,
-          isMarking,
           isMixing,
           eagerRung,
           numberRung,
@@ -3473,34 +3521,51 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               : "",
         }))
         .toSorted((left, right) => left.place - right.place || compareNames(left.text, right.text));
-      const findOthers = (othersMask: number) =>
-        findDomains(
-          otherTypes.map((inner) => inner.member),
-          otherTypes.map((inner) => inner.node),
-          othersMask,
-          { isMethod: search.isMethod },
-        );
-      const getUnion = (others: Domain[] | Infinite, group: number): Domain | Infinite => {
+      const listedOthers = findDomains(
+        otherTypes.map((inner) => inner.member),
+        otherTypes.map((inner) => inner.node),
+        mask,
+        { isMethod: search.isMethod },
+      );
+      return mapRungs(mask, [listedOthers], (index, group): Domain | Infinite => {
+        const others = listedOthers[index];
         if (!Array.isArray(others)) return others;
         const enumerated = literalTypes.flatMap((member) => getLiteral(member) ?? []);
         const literals = enumerated.length > 0 ? [getPrimitives(enumerated)] : [];
-        const values = others.map((other) => other.values);
-        const hasSharedValue = areAmbiguous(values);
-        const isAmbiguous = hasSharedValue && isMarking;
-        const areAllComparable = areComparable([...literals, ...values]);
-        const isUnmarked = !isAmbiguous && areAllComparable;
+        const getUnionKind = (taggedTypes: readonly ts.Type[]) =>
+          getCommonKind(
+            type.types.map((member) => (taggedTypes.includes(member) ? "function" : member)),
+          );
+        const isTagged = (position: number) => others[position].isTagged === true;
+        const taggedTypes = otherTypes.flatMap((inner, position) =>
+          isTagged(position) ? [inner.member] : [],
+        );
         const hasModelLiterals = enumerated.every((member) => MODEL_LITERALS.has(member));
         const isTaggedByKind =
+          getUnionKind(taggedTypes) === undefined &&
           hasModelLiterals &&
           otherTypes.every(
-            (inner, position) =>
-              others[position].isTagged === true || TAGGED_KINDS.has(getValueKind(inner.member)),
+            (inner, position) => isTagged(position) || TAGGED_KINDS.has(getValueKind(inner.member)),
           );
-        const isMixed =
-          (!areAllComparable && !isTaggedByKind) ||
-          others.some((other) => other.isTagged !== true && holdsMixedTag(other.values));
-        const isTaggable = isTaggedByKind || (hasModelLiterals && isAmbiguous);
-        const isRefused = !isUnmarked && !isTaggable;
+        const unionKind = getUnionKind(
+          isTaggedByKind ? otherTypes.map((inner) => inner.member) : taggedTypes,
+        );
+        if (unionKind === "endless") {
+          return { type, reason: "holds types that grow without end" };
+        }
+        const getKindTag = (position: number) => {
+          const kind = getValueKind(otherTypes[position].member);
+          return !isTaggedByKind || isTagged(position) || kind === "bigint" ? undefined : kind;
+        };
+        const values = others.map((other, position) => {
+          const tag = getKindTag(position);
+          return tag === undefined ? other.values : getTagged(tag, other.values);
+        });
+        const areAllComparable = areComparable([...literals, ...values]);
+        const hasSharedValue = areAmbiguous(values);
+        const isMixed = unionKind === undefined;
+        const isMarked = hasModelLiterals && (hasSharedValue || (!isMixed && !areAllComparable));
+        const isRefused = !isMarked && !areAllComparable;
         if (isMixed && !isRefused) addFlag("mixed", group);
         if (isRefused || (isMixed && !isMixing)) {
           return {
@@ -3509,31 +3574,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             isIncomparable: true,
           };
         }
-        if (
-          isEndless(
-            otherTypes.flatMap((inner, position) =>
-              others[position].isTagged === true ? [] : [inner.member],
-            ),
-          )
-        ) {
-          return { type, reason: "holds types that grow without end" };
-        }
-        if (hasSharedValue && !isMarking) {
-          addAssumed(group, `${ONE_OF_PAIR}${printType(type)} that TLA+ writes the same way`);
-        }
-        const tagged = isUnmarked
-          ? others
-          : others.map((other, position) => {
-              const kind = getValueKind(otherTypes[position].member);
-              if (!isAmbiguous && (other.isTagged === true || kind === "bigint")) return other;
-              const tag = isAmbiguous ? `${kind}${position + 1}` : kind;
-              const value = getBoundName("value");
-              return {
-                text: `{[${tag} |-> ${value}] : ${value} \\in (${other.text})}`,
-                size: other.size,
-                values: getTagged(tag, other.values, isAmbiguous ? "pair" : "mixed"),
-              };
-            });
+        const tagged = others.map((other, position) => {
+          const tag = isMarked
+            ? `${getValueKind(otherTypes[position].member)}${position + 1}`
+            : getKindTag(position);
+          if (tag === undefined) return other;
+          const value = getBoundName("value");
+          return {
+            text: `{[${tag} |-> ${value}] : ${value} \\in (${other.text})}`,
+            size: other.size,
+            values: getTagged(tag, other.values),
+          };
+        });
         return {
           text: [
             ...(enumerated.length > 0 ? [`{${enumerated.join(", ")}}`] : []),
@@ -3544,28 +3596,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           size: tagged.reduce((size, other) => size + other.size, enumerated.length),
           values: getUnionValues([...literals, ...tagged.map((other) => other.values)]),
         };
-      };
-      const listedOthers = findOthers(mask);
-      const found = mapRungs(mask, [listedOthers], (index, group) =>
-        getUnion(listedOthers[index], group),
-      );
-      const unmarkedMask = getRungMask(mask, (index) => {
-        const others = listedOthers[index];
-        return (
-          isMarking &&
-          isUnlisted(found[index]) &&
-          Array.isArray(others) &&
-          others.some((other) => holdsPairTag(other.values))
-        );
       });
-      if (unmarkedMask === 0) return found;
-      isMarking = false;
-      const unmarkedOthers = findOthers(unmarkedMask);
-      const unmarked = mapRungs(unmarkedMask, [unmarkedOthers], (index, group) =>
-        getUnion(unmarkedOthers[index], group),
-      );
-      isMarking = true;
-      return found.map((domain, index) => (unmarkedMask & (1 << index) ? unmarked[index] : domain));
     }
     const literal = getLiteral(type);
     if (literal !== undefined) {
@@ -3710,7 +3741,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const keys = mapRungs(mask, [listedKeys], (index) => {
         const keyDomain = listedKeys[index];
         if (isUnlisted(keyDomain)) return keyDomain;
-        return isPrimitiveKey(keyDomain.values)
+        const keyKind = keyType === undefined ? "model" : getCommonKind([keyType]);
+        return ["model", "boolean", "number", "string"].includes(keyKind ?? "")
           ? keyDomain
           : getInfinite(type, "a callback's table takes only primitives as its first argument");
       });
@@ -5062,10 +5094,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     taken.some((entry) => !entry.startsWith("arrays up to length"));
   const isInstantiated = (taken: readonly string[]) =>
     taken.some(
-      (entry) =>
-        !entry.startsWith("arrays up to length") &&
-        !entry.startsWith("numbers in ") &&
-        !entry.startsWith(ONE_OF_PAIR),
+      (entry) => !entry.startsWith("arrays up to length") && !entry.startsWith("numbers in "),
     );
   const isWithinLimit = (facts: ExportFacts) =>
     getListCount(facts) <= INSTANTIATED_LISTS ||
@@ -5531,14 +5560,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: ${getMessage(domain)}`,
         );
-      } else if (hasSampleNote(taken.filter((entry) => !entry.startsWith(ONE_OF_PAIR)))) {
+      } else if (hasSampleNote(taken)) {
         notes.push(
           `tla-ts starts ${variable.declared.name} at undefined, as Node does: only a call's arguments take ${taken.join("; ")}`,
         );
       } else {
-        if (hasSampleNote(taken)) {
-          notes.push(`tla-ts starts ${variable.declared.name} with ${taken.join("; ")}`);
-        }
         init.push(`${variable.name} \\in ${domain}`);
       }
     }

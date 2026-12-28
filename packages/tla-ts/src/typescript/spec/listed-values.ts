@@ -17,7 +17,6 @@ interface MapValues {
 interface FunctionValues {
   kind: "function";
   owner: string;
-  tag?: TagKind;
   entries: ReadonlyMap<string, FunctionEntry>;
 }
 
@@ -32,8 +31,6 @@ interface FunctionEntry {
 }
 
 export type ListedValues = PrimitiveValues | SetValues | MapValues | FunctionValues | UnionValues;
-
-type TagKind = "form" | "mixed" | "pair";
 
 type Overlap = "none" | "same" | "mixed";
 
@@ -63,14 +60,9 @@ export const getSequence = (
   ),
 });
 
-export const getTagged = (
-  name: string,
-  values: ListedValues,
-  tag: TagKind = "form",
-): FunctionValues => ({
+export const getTagged = (name: string, values: ListedValues): FunctionValues => ({
   kind: "function",
   owner: name,
-  tag,
   entries: new Map([[JSON.stringify(name), { values, isOptional: false }]]),
 });
 
@@ -91,42 +83,6 @@ export const getPrimitiveTexts = (values: ListedValues): readonly string[] =>
       ? values.members.flatMap(getPrimitiveTexts)
       : [];
 
-const hasValues = (
-  values: ListedValues,
-  isFound: (found: ListedValues) => boolean,
-  isEntered: (found: ListedValues) => boolean,
-): boolean => {
-  const pending = [values];
-  const visited = new Set<ListedValues>();
-  for (let found = pending.pop(); found !== undefined; found = pending.pop()) {
-    if (visited.has(found)) continue;
-    visited.add(found);
-    if (isFound(found)) return true;
-    if (!isEntered(found)) continue;
-    if (found.kind === "set") pending.push(found.element);
-    else if (found.kind === "map") pending.push(found.key, found.value);
-    else if (found.kind === "union") pending.push(...found.members);
-    else if (found.kind === "function") {
-      for (const entry of found.entries.values()) pending.push(entry.values);
-    }
-  }
-  return false;
-};
-
-export const holdsPairTag = (values: ListedValues) =>
-  hasValues(
-    values,
-    (found) => found.kind === "function" && found.tag === "pair",
-    () => true,
-  );
-
-export const holdsMixedTag = (values: ListedValues) =>
-  hasValues(
-    values,
-    (found) => found.kind === "function" && found.tag === "mixed",
-    (found) => found.kind !== "function" || found.tag !== "form",
-  );
-
 const getPrimitiveKind = (text: string) =>
   text.startsWith('"')
     ? PRIMITIVE_KINDS.string
@@ -141,9 +97,6 @@ const getPrimitiveKinds = (values: PrimitiveValues) => {
   for (const text of values.texts) kinds |= getPrimitiveKind(text);
   return kinds;
 };
-
-export const isPrimitiveKey = (values: ListedValues): boolean =>
-  values.kind === "union" ? values.members.every(isPrimitiveKey) : values.kind === "primitive";
 
 const getKeys = (values: MapValues | FunctionValues): ListedValues =>
   values.kind === "map"

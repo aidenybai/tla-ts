@@ -3250,11 +3250,11 @@ export const read = (value) => { last = describe(value); };
       expect(stdout).toContain("TLC can't compare");
     });
 
-    it("passes one value of a pair that it can't tell apart beside a type that TLC compares it with", () => {
+    it("passes both values of a union inside another union whose members TLC compares", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
         join(directory, "model.ts"),
-        `export const read = (value: { a: ["a"] | { 1: "a" } } | { a: ["b"] }): number => {\n  if (Array.isArray(value.a) && value.a[0] === "b") throw new Error("read");\n  return 0;\n};\n`,
+        `export const read = (value: { a: ["a"] | { 1: "a" } } | { a: ["b"] }): number => {\n  if (!Array.isArray(value.a)) throw new Error("read");\n  return 0;\n};\n`,
       );
       expect(
         getNodeThrows(directory, '[{ a: ["a"] }, { a: { 1: "a" } }, { a: ["b"] }]', "read"),
@@ -3262,9 +3262,6 @@ export const read = (value) => { last = describe(value); };
       const result = runCli(directory, ["-strictThrows", "model.ts"]);
       expect(result.status).toBe(10);
       expect(result.stdout).toContain('"read throws: read"');
-      expect(result.stdout).toContain(
-        'tla-ts calls read with one value of each pair in ["a"] | { 1: "a"; } that TLA+ writes the same way',
-      );
     });
 
     it("calls no function on unions nested 12 levels deep whose members share types", () => {
@@ -3568,17 +3565,71 @@ export const make = (): Box<number> => ({ value: 99, read: () => 99 });
       expect(checks.result.stdout).toContain('"pick throws: pick"');
     });
 
-    it("calls no function on an object whose field TLC can't compare with the tag of a listed box", () => {
+    it.each([
+      [
+        "an unknown field and an array, beside a field that tells them apart",
+        '{ kind: "x"; item: unknown } | { kind: "y"; item: number[] }',
+        '{ kind: "y", item: [1] }',
+        'value.kind === "y" && value.item.length === 1',
+      ],
+      [
+        "an unknown field and an array that TLC compares first",
+        "{ done: true; value: unknown } | { done?: false; value: number[] }",
+        "{ value: [1] }",
+        "value.done !== true && value.value.length === 1",
+      ],
+      [
+        "two records whose values TLC can't compare",
+        '{ item: Record<string, 1> } | { item: Record<string, "x"> }',
+        '{ item: { "": "x" } }',
+        'value.item[""] === "x"',
+      ],
+      [
+        "a number and two records whose values TLC can't compare",
+        '{ item: number | Record<string, 1> | Record<string, "x"> }',
+        '{ item: { "": "x" } }',
+        'typeof value.item !== "number" && value.item[""] === "x"',
+      ],
+      [
+        "a tuple and an object whose first values TLC can't compare",
+        '{ kind: "x"; item: ["x"] } | { kind: "y"; item: { 1: 1 } }',
+        '{ kind: "y", item: { 1: 1 } }',
+        'value.kind === "y"',
+      ],
+      [
+        "two callbacks whose results TLC can't compare",
+        '{ item: () => 1 } | { item: () => "x" }',
+        '{ item: () => "x" }',
+        'value.item() === "x"',
+      ],
+    ])("calls a function on %s", (_value, type, thrown, test) => {
       const checks = runModel(
-        `${partlyMade}export const pick = <A extends string | number>(item: Box<A> | { listed: 1 }): number => 0;
+        `export const read = (value: ${type}): number => {
+  if (${test}) throw new Error("read");
+  return 0;
+};
 `,
-        "[]",
+        `[${thrown}]`,
+        "read",
+      );
+      expect(checks.thrown).toBe('["read"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"read throws: read"');
+    });
+
+    it("calls a function on an object whose field TLC can't compare with the tag of a listed box", () => {
+      const checks = runModel(
+        `${partlyMade}export const pick = <A extends string | number>(item: Box<A> | { listed: 1 }): number => {
+  if ("listed" in item) throw new Error("pick");
+  return 0;
+};
+`,
+        "[{ listed: 1 }]",
         "pick",
       );
-      expect(checks.result.status).toBe(0);
-      expect(checks.result.stdout).toContain(
-        "tla-ts calls no pick: its parameter item is a union with an object with methods, whose values tla-ts can't list\n",
-      );
+      expect(checks.thrown).toBe('["pick"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"pick throws: pick"');
     });
 
     it("numbers no name for a function that it doesn't call", () => {
