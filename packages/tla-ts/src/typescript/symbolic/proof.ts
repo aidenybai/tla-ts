@@ -1266,10 +1266,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   if (variables.length === 0 && places.length > 0) {
     throw heap.refuse("a state that holds only times and random values, which the host picks");
   }
-  const theoremFunctions = [...proof.runs.keys()].filter((programFunction) =>
-    isFree(programFunction.kind),
+  const hasClaim = [...proof.runs.keys()].some(
+    (programFunction) =>
+      isFree(programFunction.kind) || (isLanguageFile && programFunction.isBoolean),
   );
-  if (variables.length === 0 && theoremFunctions.length === 0) {
+  if (variables.length === 0 && !hasClaim) {
     throw new TlaTypeScriptError(
       "tla-ts finds no state to prove: no exported function changes any",
       entry,
@@ -1368,7 +1369,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         const invariant = { ...createOperator(programFunction, claim.body), name: claim.name };
         const text = `${formatCall(invariant)} ==\n  ${claim.body}`;
         const isStateful = variables.some((place) => mentions(claim.body, place.name));
-        if (isFree(programFunction.kind) && !(programFunction.kind === "law" && isStateful)) {
+        if (
+          variables.length === 0 ||
+          (isFree(programFunction.kind) && !(programFunction.kind === "law" && isStateful))
+        ) {
           if (programFunction.kind === "assume") {
             if (claim.body !== TRUE.text) {
               throw new TlaTypeScriptError(

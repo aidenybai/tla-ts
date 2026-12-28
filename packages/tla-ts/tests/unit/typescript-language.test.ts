@@ -189,6 +189,49 @@ describe.concurrent("the TLA language in ordinary TypeScript", () => {
     );
   });
 
+  it.each([
+    [
+      "a namespace import",
+      { "main.ts": 'import * as language from "tla";\nexport const held = language.TLA;\n' },
+      "main.ts:2:1 tla-ts can't check a file that runs the tla package",
+    ],
+    [
+      "a second import",
+      { "main.ts": 'import { check } from "tla";\nexport const held = check;\n' },
+      "main.ts:2:1 tla-ts can't check a file that runs the tla package",
+    ],
+    [
+      "a file that re-exports TLA",
+      {
+        "laws.ts": 'export { TLA as Laws } from "tla";\n',
+        "main.ts": 'export { Laws } from "./laws.ts";\n',
+      },
+      "laws.ts:2:1 tla-ts can't check a file that runs the tla package",
+    ],
+    [
+      "a function taken from TLA",
+      { "main.ts": "const { forall } = TLA;\nexport const law = forall(() => true);\n" },
+      "main.ts:2:7 tla-ts can't use TLA as a value",
+    ],
+  ])("says how to import TLA where it can't read %s", async (_title, files, message) => {
+    const results = await runBoth(files);
+    expect(results.checked.output).toContain(message);
+    expect(results.checked.status).toBe(255);
+    expect(results.proved.output).toContain(message);
+    expect(results.proved.status).toBe(255);
+  });
+
+  it("reads a file that also imports types from tla", async () => {
+    const results = await runBoth({
+      "main.ts": `import type { TlaError } from "tla";
+export type Held = TlaError;
+export const law = TLA.forall((value: 0 | 1) => value < 2);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
   it("refuses a contract of a class that nothing makes", async () => {
     const result = await check("counter", [
       ["export class Counter", "class Counter"],
@@ -778,6 +821,27 @@ export const isEven = TLA.forall((value: number) => (value * 2) % 2 === 0);
     );
     expect(result.status).toBe(0);
   });
+
+  it.each([
+    ["holds", "beside a law", "=== 1", "TLA.forall((value: 0 | 1) => value < 2);\n", 0, 0],
+    ["fails", "beside a law", "=== 2", "TLA.forall((value: 0 | 1) => value < 2);\n", 12, 3],
+    ["holds", "alone", "=== 1", "", 0, 0],
+    ["fails", "alone", "=== 2", "", 12, 3],
+  ])(
+    "reads an invariant that %s %s in a program whose state never changes",
+    async (_label, _place, test, law, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `let total = 1;
+export const keep = () => {
+  total %= 2;
+};
+TLA.invariant(() => total ${test});
+${law}`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
 
   it("refuses to leave a step that it can't model out of a proof of an invariant", async () => {
     const folder = writeFiles({
