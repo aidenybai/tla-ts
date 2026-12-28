@@ -37,6 +37,7 @@ const SLOW_TESTS = [
   "js-tla-native-bindings",
   "js-tla-native-errors",
   "language-specs",
+  "native-overflow",
   "npm-measurements",
   "npm-measurements-slow-z3",
   "runtime-tables",
