@@ -120,7 +120,7 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
     ],
     [
       "Join",
-      ["click b 5", "submit form 1", "click input 2", "submit form 1"],
+      ["click i 4", "submit form 1", "click input 2", "submit form 1"],
       [
         "Join",
         "Join",
@@ -144,7 +144,10 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
       useComponent("Join", ["click input 2", "submit form 1"]),
       [
         ...exportOnly("Join"),
-        ["<button onClick", "<button disabled>Off</button>\n<button onClick"],
+        [
+          "<button onClick={() => setLog",
+          "<button disabled>Off</button>\n<button onClick={() => setLog",
+        ],
       ],
     );
     expect(getShown(outcome.node)).toEqual([

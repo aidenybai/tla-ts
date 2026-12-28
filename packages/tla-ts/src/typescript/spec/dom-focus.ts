@@ -78,15 +78,14 @@ const isFocusable = (element) => {
   );
 };
 
-const getReactValue = (element, name) =>
-  element[Object.keys(element).find((key) => key.startsWith(name))];
-
-const isSelectHandled = (field) => {
-  for (let fiber = getReactValue(field, "__reactFiber$") ?? null; fiber !== null; fiber = fiber.return) {
-    if (typeof fiber.type !== "string") continue;
-    const props = getReactValue(fiber.stateNode, "__reactProps$");
-    if (typeof props.onSelect === "function" || typeof props.onSelectCapture === "function") return true;
-  }
+const isSelectIgnored = (fiber, field) => {
+  if (
+    typeof fiber.type === "string" &&
+    (typeof fiber.memoizedProps.onSelect === "function" || typeof fiber.memoizedProps.onSelectCapture === "function")
+  )
+    return false;
+  if (fiber.stateNode === field) return true;
+  for (let child = fiber.child; child !== null; child = child.sibling) if (isSelectIgnored(child, field)) return true;
   return false;
 };
 
@@ -159,7 +158,9 @@ const SELECTION = ["selectionStart", "selectionEnd"]
   .map(
     (name) => `
   get ${name}() {
-    return SELECTED_TYPES.includes(this.type) && !isSelectHandled(this) ? this.value.length : getMissing(this, "${name}");
+    return SELECTED_TYPES.includes(this.type) && roots.some((root) => isSelectIgnored(root._internalRoot.current, this))
+      ? this.value.length
+      : getMissing(this, "${name}");
   }
   set ${name}(value) {
     if (value !== this.${name}) setMissing(this, "${name}", value);
@@ -205,6 +206,18 @@ class Node {`,
   closest(selector) {`,
   ],
   ["return this.body;", "return focused ?? this.body;"],
+  [
+    "export const createContainer = () => {",
+    `const roots = [];
+
+export const createContainer = (createRoot) => {`,
+  ],
+  [
+    "  return container;",
+    `  const root = createRoot(container);
+  roots.push(root);
+  return root;`,
+  ],
   [
     `const getSubmitter = (form) => {
   const button = getElements(form).find((element) =>
@@ -334,6 +347,10 @@ export const getDriverCode = (use: FocusUse | undefined) =>
   use === undefined
     ? DRIVER_CODE
     : applyEdits(DRIVER_CODE, [
+        [
+          "const container = $tlaTsDomContainer();\n  const root = $tlaTsCreateRoot(container);",
+          "const root = $tlaTsDomContainer($tlaTsCreateRoot);",
+        ],
         [
           "$tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value))",
           "$tlaTsDomFire(kind, label, value, $tlaTsFlushSync)",
