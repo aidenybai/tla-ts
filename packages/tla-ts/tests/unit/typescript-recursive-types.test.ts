@@ -174,7 +174,7 @@ export const wrongSwapped = (): Pair<number, string> => as({ first: 1, second: "
     ],
   },
   {
-    name: "a generic type inside itself whose arguments grow only down to there",
+    name: "a generic type inside itself whose arguments grow",
     source: `export interface Nest<Item> { value: Item; next: Nest<Item[]> | null }
 export interface Boxed<Item> { value: Item; next: Boxed<{ inner: Item }> | null }
 export const good = (): Nest<number> => ({ value: 1, next: { value: [2], next: { value: [[3]], next: null } } });
@@ -182,7 +182,11 @@ export const level1 = (): Nest<number> => as({ value: "1", next: null });
 export const level2 = (): Nest<number> => as({ value: 1, next: { value: 2, next: null } });
 export const boxed = (): Boxed<number> => as({ value: "1", next: null });
 `,
-    returned: ['level1: an object whose value is "1"', 'boxed: an object whose value is "1"'],
+    returned: [
+      'level1: an object whose value is "1"',
+      "level2: an object whose next.value is 2",
+      'boxed: an object whose value is "1"',
+    ],
   },
   {
     name: "a type of its own that another type stops at",
@@ -361,70 +365,92 @@ export const read = () => parse().value;
       tla.locations,
     ]);
   });
+});
 
-  const NEST = `export interface Nest<Item> { value: Item; next: Nest<Item[]> | null }
-const parse = (text: string): Nest<number> => JSON.parse(text);
-export const read = () => parse('{"value":1,"next":{"value":2,"next":null}}').value;
-`;
+describe("a type that can grow at each level", () => {
+  const getNote = (name: string) =>
+    `tla-ts checks values of the type ${name} only 8 levels deep: it accepts any value nested deeper\n`;
+  const getNested = (depth: number, last: string) =>
+    `${"{ value: 1, next: ".repeat(depth - 1)}{ value: ${last}, next: null }${" }".repeat(depth - 1)}`;
 
-  it("says where it stops checking a type that grows", () => {
-    const result = check(NEST, ["-checkTypes"]);
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain(
-      "tla-ts checks a value of type Nest<number> only down to its next, as the type there, Nest<number[]>, can grow at each level",
+  it.each([
+    ["Rows", "type Rows<T> = readonly Rows<T[]>[];", "[[], [1]]", "[1][0]"],
+    ["Pair", "type Pair<T> = null | readonly [Pair<T[]>, Pair<() => T>];", "[null, 1]", "[1]"],
+    [
+      "Left",
+      "type Left<T> = readonly Right<T[]>[]; type Right<T> = readonly Left<T>[];",
+      "[[1]]",
+      "[0][0]",
+    ],
+    ["Some", "type Some<T> = T extends unknown ? readonly Some<T[]>[] : never;", "[[1]]", "[0][0]"],
+  ])("is checked where %s is an alias", (name, declaration, value, path) => {
+    const result = check(
+      `${declaration}\nexport const wrong = (): ${name}<number> => as(${value});\n`,
     );
+    expect(result.status).toBe(0);
+    expect(getReturned(result.stdout.split("\n"))).toEqual([`wrong: an array whose ${path} is 1`]);
+    expect(result.stdout).toContain(" only 8 levels deep: it accepts any value nested deeper\n");
   });
 
-  const PATH = `interface Path<Text extends string> { value: number; next: Path<\`\${Text}a\`> | null }
-const parse = (text: string): Path<"a"> => JSON.parse(text);
-`;
+  const NEST = "interface Nest<Item> { value: number; next: Nest<Item[]> | null }\n";
 
-  it("stops where a tag is a longer text at each level", () => {
+  it.each([[[]], [["-checkTypes"]]])("is checked for 8 levels with the options %j", (args) => {
     const result = check(
-      `${PATH}export const read = () => parse('{"value":1,"next":null}').value;\n`,
-      ["-checkTypes"],
-    );
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain(
-      'type Path<"a"> only down to its next, as the type there, Path<"aa">, can grow at each level',
-    );
-  });
-
-  it("follows a computed tag as far as the source holds its text", () => {
-    const result = check(
-      `${PATH}export const text = "aaa";
-export const read = () => parse('{"value":1,"next":{"value":2,"next":{"value":"3","next":null}}}').value;
+      `${NEST}export const wrong = (): Nest<number> => as(${getNested(8, '"8"')});
+export const deeper = (): Nest<number> => as(${getNested(9, '"9"')});
 `,
-      ["-checkTypes"],
+      args,
     );
-    expect(result.status).toBe(10);
-    expect(result.stdout).toContain(
-      'type Path<"aaa"> only down to its next, as the type there, Path<"aaaa">, can grow at each level',
-    );
-    expect(result.stdout).toContain('whose next.next.value is \\"3\\", outside its return type');
+    expect(result.stdout.split(getNote("Nest"))).toHaveLength(2);
+    expect(result.stdout).toContain(`${"next.".repeat(7)}value is \\"8\\"`);
+    expect(result.stdout).not.toContain(`${"next.".repeat(8)}value`);
   });
 
-  it("stops at a tag that only a declaration file holds", () => {
-    const directory = copyFixtures("passing");
-    writeFileSync(
-      join(directory, "tags.d.ts"),
-      'export type Oak = "oak";\nexport type Elm = "elm";\n',
+  const PATH =
+    "interface Path<Text extends string> { value: number; next: Path<`${Text}a`> | null }\n";
+
+  it("is checked for 8 levels where a computed tag gets longer", () => {
+    const result = check(
+      `${PATH}export const deeper = (): Path<"a"> => as(${getNested(9, '"9"')});\n`,
     );
+    expect(result.status).toBe(0);
+    expect(getReturned(result.stdout.split("\n"))).toEqual([]);
+    expect(result.stdout).toContain(getNote("Path"));
+  });
+
+  it("is checked as far as the source holds the text of its computed tag", () => {
+    const result = check(
+      `${PATH}export const text = "${"a".repeat(12)}";
+export const wrong = (): Path<"a"> => as(${getNested(12, '"12"')});
+export const deeper = (): Path<"a"> => as(${getNested(13, '"13"')});
+`,
+    );
+    expect(result.status).toBe(0);
+    expect(getReturned(result.stdout.split("\n"))).toEqual([
+      `wrong: an object whose ${"next.".repeat(11)}value is "12"`,
+    ]);
+    expect(result.stdout).toContain(getNote("Path"));
+  });
+
+  it.each([
+    ["the program's own source", "tags.ts", true],
+    ["a declaration file", "tags.d.ts", false],
+  ])("steps through 12 tags that are written in %s", (_place, fileName, isFollowed) => {
+    const directory = copyFixtures("passing");
+    const tags = Array.from({ length: 12 }, (_value, index) => `t${index}: "t${(index + 1) % 12}"`);
+    writeFileSync(join(directory, fileName), `export interface Step { ${tags.join("; ")} }\n`);
     writeFileSync(
       join(directory, "model.ts"),
-      `import type { Elm, Oak } from "./tags";
-interface Tagged<Tag> { tag: Tag; inner: Tree[] }
-type Tree = Tagged<Oak> | Tagged<Elm>;
-const parse = (text: string): Tree => JSON.parse(text);
-export const read = () => (parse.length > 1 ? parse("{}").tag : 1);
+      `import type { Step } from "./tags${fileName === "tags.ts" ? ".ts" : ""}";
+${AS}interface State<Tag extends keyof Step> { value: number; next: State<Step[Tag]> | null }
+export const wrong = (): State<"t0"> => as(${getNested(11, '"11"')});
 `,
     );
-    expect(runCli(directory, ["-checkTypes", "model.ts"]).stdout).toMatch(
-      /type Tagged<"\w+"> only down to its inner\[\], as the type there, Tagged<"\w+">, can grow at each level/,
+    const result = runCli(directory, ["model.ts"]);
+    expect(result.status).toBe(0);
+    expect(getReturned(result.stdout.split("\n"))).toEqual(
+      isFollowed ? [`wrong: an object whose ${"next.".repeat(10)}value is "11"`] : [],
     );
-  });
-
-  it("prints no such note without the flag", () => {
-    expect(check(NEST).stdout).not.toContain("only down to its");
+    expect(result.stdout.includes(getNote("State"))).toBe(!isFollowed);
   });
 });
