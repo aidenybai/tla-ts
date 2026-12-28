@@ -338,6 +338,31 @@ export const watch = () => {
 };
 `,
     ],
+    ...[1, 2, 3].map((faultyMode): [string, string] => [
+      `a call that reads it only in mode ${faultyMode}`,
+      `${STORE}${ADD}let mode = 0;
+export const turn = () => {
+  mode = Math.min(mode + 1, 3);
+};
+export const read = () => {
+  if (mode === ${faultyMode} && store.count === 5) throw new Error("read");
+};
+`,
+    ]),
+    [
+      "a call for its last arguments, before a call that reads it in the same state",
+      `${STORE}${ADD}let mode = 0;
+export const turn = () => {
+  mode = Math.min(mode + 1, 3);
+};
+export const check = (left: 0 | 1, right: 0 | 1) => {
+  if (mode === 1 && left === 1 && right === 1) throw new Error("mode 1");
+};
+export const read = () => {
+  if (mode === 1 && store.count === 5) throw new Error("read");
+};
+`,
+    ],
     [
       "two equal copies of the counter",
       `${STORE}let first = -1;
@@ -1338,6 +1363,21 @@ export const isShallow = () => depth < 4;
     expect(expected.status).toBe("invariant-violation");
     expect(expected.trace).toHaveLength(5);
     const result = await checkEarly(source);
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
+  });
+
+  it("finds the fault of a thrown counter", async () => {
+    const source = `${STORE}${ADD}let turns = 0;
+export const turn = () => {
+  turns++;
+  if (turns === 3) throw store.count;
+};
+`;
+    const expected = await checkLate(source);
+    expect(expected.message).toContain("turn throws: 0");
+    const result = await checkEarly(source);
+    expect(result.message).toBe(expected.message);
     expect(getCounts(result)).toEqual(getCounts(expected));
     expect(result.trace).toEqual(expected.trace);
   });
