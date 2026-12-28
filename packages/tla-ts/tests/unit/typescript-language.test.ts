@@ -553,6 +553,32 @@ TLA.contract(change, ({ exit }) => exit.ok && TLA.modifies(() => []));
     expect(results.proved.status).toBe(status);
   });
 
+  it.each([
+    ["Set", "add", "new Set<number>([2])", "held.add(3)"],
+    ["Set", "delete", "new Set<number>([2])", "held.delete(2)"],
+    ["Set", "clear", "new Set<number>([2])", "held.clear()"],
+    ["Map", "set", "new Map<number, number>([[2, 3]])", "held.set(2, 4)"],
+    ["Map", "delete", "new Map<number, number>([[2, 3]])", "held.delete(2)"],
+    ["Map", "clear", "new Map<number, number>([[2, 3]])", "held.clear()"],
+  ])(
+    "sees a write to a %s by %s in a contract that calls the function again in pre",
+    async (_kind, _method, held, write) => {
+      const results = await runBoth({
+        "main.ts": `const held = ${held};
+export const change = () => {
+  ${write};
+};
+TLA.contract(change, ({ exit, pre }) => {
+  pre(() => change());
+  return exit.ok && TLA.modifies(() => []);
+});
+`,
+      });
+      expect(results.checked.status).toBe(12);
+      expect(results.proved.status).toBe(3);
+    },
+  );
+
   it("doesn't prove that a function keeps an argument that it freezes", async () => {
     const results = await runBoth({
       "main.ts": `export const lock = (held: { total: 0 | 1 }) => {
