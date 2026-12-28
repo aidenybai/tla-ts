@@ -186,7 +186,8 @@ interface Loop {
 
 const MAXIMUM_CODE = 1 << 17;
 const MAXIMUM_WORK = 1 << 19;
-const MAXIMUM_TURNS = 64;
+const MAXIMUM_TURNS = [64, 8, 3, 0];
+const UNROLLED_CODE = 1 << 15;
 const MAXIMUM_RESTARTS = 400;
 const UNKNOWN_ARRAY: ArrayShape = { kind: "array", item: undefined, fields: [] };
 const RESULT_GUESSES: RuleShape[] = [{ kind: "word" }, { kind: "boolean" }, UNKNOWN_ARRAY];
@@ -569,6 +570,8 @@ const hasLoopExit = (statement: RuleStatement | undefined): boolean => {
 
 class Restart extends Error {}
 
+class LargeRule extends Error {}
+
 const stepLoop = (code: number[], offset: number) => {
   const step = offset - OP_STRIDE;
   const start = code[offset + 5];
@@ -809,6 +812,7 @@ class RuleCompiler {
   named: Set<number>;
   namedReferences: Set<number>;
   work: number;
+  unrolling: number;
   level: { value: number } | undefined;
   levelRegister: number;
 
@@ -846,6 +850,7 @@ class RuleCompiler {
     this.named = new Set();
     this.namedReferences = new Set();
     this.work = 0;
+    this.unrolling = 0;
     this.level = undefined;
     this.levelRegister = -1;
   }
@@ -882,6 +887,11 @@ class RuleCompiler {
           hashTables: this.scope.hashTables,
         };
       } catch (error) {
+        if (error instanceof LargeRule) {
+          this.unrolling++;
+          this.work = 0;
+          continue;
+        }
         const isRetried = this.isIncomplete && error instanceof UnsupportedRule;
         if (!(error instanceof Restart) && !isRetried) throw error;
       }
@@ -1032,8 +1042,12 @@ class RuleCompiler {
 
   add(operation: number, first = 0, second = 0, third = 0, fourth = 0, fifth = 0) {
     if (!this.isReachable) return -1;
-    if (this.code.length > MAXIMUM_CODE || ++this.work > MAXIMUM_WORK)
+    if (this.code.length > UNROLLED_CODE && this.unrolling < MAXIMUM_TURNS.length - 1) {
+      throw new LargeRule();
+    }
+    if (this.code.length > MAXIMUM_CODE || ++this.work > MAXIMUM_WORK) {
       throw new UnsupportedRule("size");
+    }
     this.code.push(operation, first, second, third, fourth, fifth);
     if (operation === Operation.Move) this.addMove(first, second);
     const isUnchecked =
@@ -1436,7 +1450,7 @@ class RuleCompiler {
   unroll(statement: RuleStatement & { kind: "for" }) {
     const exit = this.createLabel();
     for (let turn = 0; ; turn++) {
-      if (turn > MAXIMUM_TURNS) {
+      if (turn > MAXIMUM_TURNS[this.unrolling]) {
         this.addDynamic(statement);
         this.compileLoop(statement);
         return;
