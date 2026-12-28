@@ -10,7 +10,7 @@ import {
   type InitialStates,
   type SearchStatistics,
 } from "./check";
-import { type CheckedProgram, getCheckedProgram } from "./compile";
+import { type CheckedProgram, getAcceptedCompiledSpec } from "./compile";
 import type { ModelConfig } from "./config";
 import { getUnmetLaws } from "./contracts/lowered-tags";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
@@ -311,12 +311,12 @@ export const checkWithClock = async (
       options.onLawMet?.(name);
     },
   });
-  const program =
+  const accepted =
     result.status === "success" && options.preparedModules !== undefined
-      ? getCheckedProgram(options.preparedModules)
+      ? getAcceptedCompiledSpec(options.preparedModules)
       : undefined;
-  if (program === undefined || program.source !== options.source) return result;
-  const message = getUncheckedMessage(program, skippedLines, metLaws);
+  const program = accepted?.source === options.source ? accepted?.checked : undefined;
+  const message = program && getUncheckedMessage(program, skippedLines, metLaws);
   if (message === undefined) return result;
   return {
     ...result,

@@ -28,17 +28,11 @@ export interface CompiledSpec {
 }
 
 export interface CheckedProgram {
-  source: string;
   exportCounts: ExportCounts | undefined;
   name: string;
   notes: readonly string[];
   assuming: readonly string[];
 }
-
-const checkedPrograms = new WeakMap<readonly PreparedModule[], CheckedProgram>();
-
-export const getCheckedProgram = (preparedModules: readonly PreparedModule[]) =>
-  checkedPrograms.get(preparedModules);
 
 const acceptedCompiledSpecs = new WeakMap<
   readonly PreparedModule[],
@@ -49,6 +43,7 @@ const acceptedCompiledSpecs = new WeakMap<
     readonly loadModule?: CompiledSpec["loadModule"];
     /** Compiles the program for the full engine where the fast one stopped with this message. */
     readonly recompile?: (stopMessage: string) => CompiledSpec | undefined;
+    readonly checked?: CheckedProgram;
   }
 >();
 
@@ -138,13 +133,18 @@ export const compile = async (options: CompileOptions): Promise<CompiledSpec> =>
   const runtime = await getJsTlaRuntime();
   const api = await import("./typescript/spec/api");
   const compiled = api.compileJsTla(options, runtime, { isEnvironmentLearned: true });
-  const fileName = getSlashPath(options.fileName ?? "spec.ts");
-  checkedPrograms.set(compiled.preparedModules, {
-    source: compiled.source,
-    exportCounts: compiled.exportCounts,
-    name: fileName.slice(fileName.lastIndexOf("/") + 1),
-    notes: compiled.notes,
-    assuming: (await import("./contracts/desugar")).listAssuming(options.source, fileName),
-  });
+  const accepted = acceptedCompiledSpecs.get(compiled.preparedModules);
+  if (accepted !== undefined) {
+    const fileName = getSlashPath(options.fileName ?? "spec.ts");
+    acceptedCompiledSpecs.set(compiled.preparedModules, {
+      ...accepted,
+      checked: {
+        exportCounts: compiled.exportCounts,
+        name: fileName.slice(fileName.lastIndexOf("/") + 1),
+        notes: compiled.notes,
+        assuming: (await import("./contracts/desugar")).listAssuming(options.source, fileName),
+      },
+    });
+  }
   return compiled;
 };
