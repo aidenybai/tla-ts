@@ -457,7 +457,7 @@ export const findCallSites = (search: CallSearch): CallSite[][] => {
     };
     if (
       reached === undefined ||
-      [...reached.files].some(([realFile, file]) => needsWholeSearch(realFile, file))
+      [...reached.files].some((entry) => needsWholeSearch(entry[0], entry[1]))
     )
       return undefined;
     const candidates = files.filter((file) => isMentioning(file, names));

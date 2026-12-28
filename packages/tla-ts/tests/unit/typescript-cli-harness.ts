@@ -24,7 +24,6 @@ export const copyFixtures = (directory: string) => {
   return copy;
 };
 
-// tla-ts looks for a call narrowly only among at least this many possible callers.
 export const writeCallers = (directory: string, text: string) => {
   mkdirSync(join(directory, "callers"));
   for (let index = 0; index < 200; index++) {
