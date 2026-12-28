@@ -564,6 +564,14 @@ export class TlaMissingBackendError extends TlaError {
   }
 }
 
+/** Raised for a recorded trace that can't be read, or that names what the spec doesn't have. */
+export class TlaTraceError extends TlaError {
+  constructor(message: string) {
+    super(message);
+    this.name = "TlaTraceError";
+  }
+}
+
 export class TlaUnsupportedError extends TlaError {
   constructor(message: string, cause?: unknown) {
     super(message, cause);
