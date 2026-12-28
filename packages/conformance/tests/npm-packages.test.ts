@@ -357,6 +357,10 @@ describe.concurrent("npm packages", () => {
     ["decimal-laws-pairs.ts", "17 obligations"],
     ["decimal-laws-text.ts", "13 obligations"],
     ["lodash-laws.ts", "3 obligations"],
+    ["minimatch-laws-options.ts", "19 obligations"],
+    ["minimatch-laws-paths.ts", "11 obligations"],
+    ["minimatch-laws-patterns.ts", "8 obligations"],
+    ["minimatch-laws-raw.ts", "6 obligations"],
     ["semver-laws.ts", "1 obligation"],
     ["zod-laws.ts", "2 obligations"],
   ])("checks and proves the laws of %s", async (file, obligations) => {
@@ -376,6 +380,7 @@ describe.concurrent("npm packages", () => {
     ["date-fns-locale-laws-basque.ts", "forallAt8", "1/1 obligation"],
     ["decimal-laws-rounded.ts", "forallAt4", "1/1 obligation"],
     ["lodash-laws-reversed.ts", "forallAt13", "1/3 obligations"],
+    ["minimatch-laws-hidden.ts", "forallAt5", "1/1 obligation"],
     ["semver-laws-prerelease.ts", "forallAt7", "1/1 obligation"],
     ["zod-laws-exclusive.ts", "forallAt11", "1/2 obligations"],
   ])("neither checks nor proves the wrong law of %s", async (file, law, obligations) => {
