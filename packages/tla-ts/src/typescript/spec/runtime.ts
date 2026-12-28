@@ -1738,9 +1738,10 @@ const STACK_DEFINITIONS = [
          [r EXCEPT !.isPlaced = FALSE]
     [] t.task.kind = "main" ->
          LET top == VisitFrame(s, t, [kind |-> "top", pos |-> pos], r) IN
-         IF top.count >= t.limit THEN top
-         ELSE IF HostEntryFrames(1) = Empty THEN Assert(FALSE, "tla-ts can't tell the frames that Node runs this program from")
-         ELSE VisitHostFrames(s, t, HostEntryFrames(1), top)
+         IF top.count >= t.limit THEN top ELSE
+         LET frames == HostEntryFrames(IsAsyncGraph(s, <<1>>, {})) IN
+         IF frames = Empty THEN Assert(FALSE, "tla-ts can't tell the frames that Node runs this program from")
+         ELSE VisitHostFrames(s, t, frames, top)
     [] t.task.kind = "reaction" /\\ pos = <<>> ->
          IF t.task.mayHaveAsyncFrames THEN Assert(FALSE, "tla-ts can't write the async frames of a stack as Node does") ELSE r
     [] ~r.isText /\\ pos # <<>> -> VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
