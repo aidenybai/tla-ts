@@ -388,7 +388,7 @@ const formatConfigValue = (value: Value) => {
   }
 };
 
-const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
+export const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
   const key = environment.rootKeys.get(name);
   if (key === undefined) throw createUndefinedNameError(kind, name);
   if (environment.constants.has(key) || getBuiltin(key, environment)) {
