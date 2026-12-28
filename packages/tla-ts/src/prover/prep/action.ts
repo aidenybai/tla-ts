@@ -44,10 +44,11 @@ import {
 import { printExpression } from "../../obligations/printer";
 import { getMd5 } from "./md5";
 import {
-  deferredHiddenMap,
   getOrigLevelInfos,
   materializeDeferredHyp,
   type DeferredHiddenTable,
+  type NormalizedSequent,
+  type PrepSession,
 } from "./normalize";
 
 type Rewrite = (scope: Scope | undefined, expression: Expr) => Expr;
@@ -710,29 +711,21 @@ const buildLazyScope = (
   return scope;
 };
 
-let lastProcKeys: readonly Hyp[] = [];
-let lastProcDeferred: DeferredHiddenTable | undefined;
-let lastOrigInfos: LevelInfo[] = [];
-let lastCommutedHyps: Hyp[] = [];
-let lastCommutedScopes: (Scope | undefined)[] = [];
-let lastRenamedHyps: Hyp[] = [];
-let lastRenamedScopes: (Scope | undefined)[] = [];
-let lastCoalescedScopes: (Scope | undefined)[] = [];
-let lastFinalHyps: Hyp[] = [];
-
-export const processObligation = (sequent: Sequent): Sequent => {
-  const deferred = deferredHiddenMap.get(sequent);
-  const origLvl = deferred !== undefined ? getOrigLevelInfos(deferred.origContext) : undefined;
+export const processObligation = (sequent: NormalizedSequent, session: PrepSession): Sequent => {
+  const last = session.processed;
+  const deferred = sequent.deferred;
+  const origLvl =
+    deferred !== undefined ? getOrigLevelInfos(deferred.origContext, session) : undefined;
   const keys = sequent.context;
   const count = keys.length;
-  const shared = Math.min(count, lastProcKeys.length);
+  const shared = Math.min(count, last.keys.length);
   let kept = 0;
-  while (kept < shared && keys[kept] === lastProcKeys[kept]) {
-    if (deferred !== undefined || lastProcDeferred !== undefined) {
+  while (kept < shared && keys[kept] === last.keys[kept]) {
+    if (deferred !== undefined || last.deferred !== undefined) {
       const d1 = deferred !== undefined ? deferred.outToOrig[kept] : -1;
-      const d2 = lastProcDeferred !== undefined ? lastProcDeferred.outToOrig[kept] : -1;
+      const d2 = last.deferred !== undefined ? last.deferred.outToOrig[kept] : -1;
       if (d1 !== d2) break;
-      if (d1 >= 0 && deferred!.isAllNonTemporal !== lastProcDeferred!.isAllNonTemporal) break;
+      if (d1 >= 0 && deferred?.isAllNonTemporal !== last.deferred?.isAllNonTemporal) break;
     }
     kept++;
   }
@@ -753,13 +746,13 @@ export const processObligation = (sequent: Sequent): Sequent => {
   finalHyps.length = count;
 
   for (let index = 0; index < kept; index++) {
-    origInfos[index] = lastOrigInfos[index];
-    commutedHyps[index] = lastCommutedHyps[index];
-    commutedScopes[index] = lastCommutedScopes[index];
-    renamedHyps[index] = lastRenamedHyps[index];
-    renamedScopes[index] = lastRenamedScopes[index];
-    coalescedScopes[index] = lastCoalescedScopes[index];
-    finalHyps[index] = lastFinalHyps[index];
+    origInfos[index] = last.origInfos[index];
+    commutedHyps[index] = last.commutedHyps[index];
+    commutedScopes[index] = last.commutedScopes[index];
+    renamedHyps[index] = last.renamedHyps[index];
+    renamedScopes[index] = last.renamedScopes[index];
+    coalescedScopes[index] = last.coalescedScopes[index];
+    finalHyps[index] = last.finalHyps[index];
   }
 
   const preceding: LeveledHyps = { hyps: keys, infos: origInfos, size: kept };
@@ -884,15 +877,17 @@ export const processObligation = (sequent: Sequent): Sequent => {
     finalHyps[index] = coalesced;
   }
 
-  lastProcKeys = keys;
-  lastProcDeferred = deferred;
-  lastOrigInfos = origInfos;
-  lastCommutedHyps = commutedHyps;
-  lastCommutedScopes = commutedScopes;
-  lastRenamedHyps = renamedHyps;
-  lastRenamedScopes = renamedScopes;
-  lastCoalescedScopes = coalescedScopes;
-  lastFinalHyps = finalHyps;
+  session.processed = {
+    keys,
+    deferred,
+    origInfos,
+    commutedHyps,
+    commutedScopes,
+    renamedHyps,
+    renamedScopes,
+    coalescedScopes,
+    finalHyps,
+  };
 
   preceding.size = count;
   resetLevelScanFlags();

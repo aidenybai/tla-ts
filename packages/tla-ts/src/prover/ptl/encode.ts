@@ -21,7 +21,12 @@ import {
 import { getLevelInfo } from "../../obligations/levels";
 import { expandAction, expandFairness, expandLeadsto, getTime } from "../../obligations/temporal";
 import { getHashName, LEVEL_NUMBER_PREFIXES, LEVEL_PREFIXES } from "../prep/action";
-import { deferredHiddenMap, getOrigLevelInfos, materializeDeferredHyp } from "../prep/normalize";
+import {
+  getOrigLevelInfos,
+  materializeDeferredHyp,
+  type NormalizedSequent,
+  type PrepSession,
+} from "../prep/normalize";
 
 const renameSequent = (scope: Scope | undefined, sequent: Sequent): Sequent => {
   const [inner, context] = mapAccumulate(
@@ -181,7 +186,7 @@ const removeTrue = (expression: Expr): Expr | undefined => {
 
 const TRUE_TEXT = "(cc | ~ cc)";
 
-export const encodePtl = (sequent: Sequent): string => {
+export const encodePtl = (sequent: NormalizedSequent, session: PrepSession): string => {
   const print = (hyps: Hyp[], expression: Expr, isOutermost = false): string => {
     const recurse = (inner: Expr) => print(hyps, inner);
     switch (expression.kind) {
@@ -226,10 +231,10 @@ export const encodePtl = (sequent: Sequent): string => {
     }
     return getHashName(hyps, expression);
   };
-  const deferred = deferredHiddenMap.get(sequent);
-  let inputSequent = sequent;
+  const deferred = sequent.deferred;
+  let inputSequent: Sequent = sequent;
   if (deferred !== undefined) {
-    getOrigLevelInfos(deferred.origContext);
+    getOrigLevelInfos(deferred.origContext, session);
     const context = sequent.context.slice();
     for (let i = 0; i < context.length; i++) {
       if (deferred.outToOrig[i] < 0) continue;

@@ -7,6 +7,7 @@ import { getBuildId } from "../../scripts/build-id";
 import { prove, type ProofObligation, type ProveOptions } from "../../src";
 import { getObligations } from "../../src/obligations";
 import { findSolvers } from "../../src/prover/find-solvers";
+import { createPrepSession } from "../../src/prover/prep/normalize";
 import { encodeForBackend, formatNormalized, proveObligations } from "../../src/prover/prove";
 import { TLAPM_LIBRARY } from "../../src/prover/tlapm-library";
 import { getModuleLoader } from "./check-harness";
@@ -315,6 +316,7 @@ describe("an obligation that can't be expanded", () => {
         const library = TLAPM_LIBRARY.get(name);
         return library === undefined ? undefined : { file: `${name}.tla`, source: library };
       })[0].obligations.slice(-3);
+      const prep = createPrepSession();
       const format = (obligation: (typeof obligations)[number]) =>
         formatNormalized(
           obligation,
@@ -326,6 +328,7 @@ describe("an obligation that can't be expanded", () => {
             shipped: undefined,
           },
           {},
+          prep,
         );
       format(obligations[0]);
       expect(() => format(obligations[1])).toThrow("Arity mismatch");
