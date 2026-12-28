@@ -6,6 +6,7 @@ import {
   getOffset,
   getRelation,
   getRounded,
+  subtractFrom,
   divideDown,
   takeRemainder,
   type ArithmeticOperator,
@@ -35,6 +36,9 @@ const COMPUTED = {
   "/": (left, right) => left / right,
   "%": (left, right) => left % right,
 } satisfies Record<ArithmeticOperator, (left: number, right: number) => number>;
+
+const divideSize = (negative: Value, divisor: bigint) =>
+  divideDown({ dividend: subtractFrom(0n, negative), divisor, isPositive: true });
 
 /** Arithmetic that keeps the limits of its results, and drops an operation that they make useless. */
 export const createBoundedArithmetic = (heap: Heap) => {
@@ -135,6 +139,13 @@ export const createBoundedArithmetic = (heap: Heap) => {
       if (isWithin(dividend, 0n, divisor - 1n)) return left;
       const term = getIntegerTerm(left);
       if (term === undefined) return getArithmetic(operator, left, right, heap.node);
+      if (dividend.high !== undefined && dividend.high <= 0n) {
+        const opposite = { dividend: subtractFrom(0n, term), divisor, isPositive: true };
+        return limit(
+          nameNumber(subtractFrom(0n, takeRemainder(opposite)), key),
+          getResultLimits(operator, dividend, { high: divisor }),
+        );
+      }
       const isPositive = dividend.low !== undefined && dividend.low >= 0n;
       return limit(
         nameNumber(takeRemainder({ dividend: term, divisor, isPositive }), key),
@@ -151,13 +162,15 @@ export const createBoundedArithmetic = (heap: Heap) => {
     }
     const limits = heap.getLimits(value.dividend);
     const isPositive = limits.low !== undefined && limits.low >= 0n;
-    const isFloor = rounding === "floor" || (rounding === "trunc" && isPositive);
-    const rounded = isFloor
-      ? nameNumber(
-          divideDown({ dividend: value.dividend, divisor: value.divisor, isPositive }),
-          `${rounding} ${value.key}`,
-        )
-      : getRounded(rounding, value, heap.node);
+    const isNegative = limits.high !== undefined && limits.high <= 0n;
+    const key = `${rounding} ${value.key}`;
+    const divisor = value.divisor;
+    const rounded =
+      rounding === "floor" || (rounding === "trunc" && isPositive)
+        ? nameNumber(divideDown({ dividend: value.dividend, divisor, isPositive }), key)
+        : rounding === "trunc" && isNegative
+          ? nameNumber(subtractFrom(0n, divideSize(value.dividend, divisor)), key)
+          : getRounded(rounding, value, heap.node);
     return limit(rounded, getQuotientLimits(limits, value.divisor, rounding));
   };
 

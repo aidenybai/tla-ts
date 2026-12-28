@@ -2426,7 +2426,7 @@ export const isLeft = () => {
     const source = compileProgram(
       `${COUNTER}export const holds = (value: number) => value < 2 ** 31 || (value | 0) < 7;\n`,
     );
-    expect(source).toContain("value - FloorDiv(value - -2147483648, 4294967296) * 4294967296 < 7");
+    expect(source).toContain("value - FloorDiv(value + 2147483648, 4294967296) * 4294967296 < 7");
   });
 
   it.each(["Math.random() | 0", "Math.random() & 1", "Math.random() >>> 1"])(
@@ -2469,6 +2469,28 @@ export const isLeft = () => {
   ])("knows the limits of a number from its size in %s", (claim) => {
     expect(compileProgram(`${COUNTER}export const isLimited = () => ${claim};\n`)).toContain(
       "isLimited ==\n  TRUE\n",
+    );
+  });
+
+  it.each([
+    "-(-count + 125) === count - 125",
+    "count - -count === count + count",
+    "count > 0 || Math.trunc(count / 7) === -Math.floor(-count / 7)",
+    "count > 0 || count % 7 === -(-count % 7)",
+    "count % 10 !== 0 || -count % 5 === 0",
+    "-count >= 10 || count > -10",
+    "-count < -5 === count > 5",
+  ])("proves %s for both signs", (claim) => {
+    expect(compileProgram(`${COUNTER}export const isKept = () => ${claim};\n`)).toContain(
+      "isKept ==\n  TRUE\n",
+    );
+  });
+
+  it("doesn't take a digit of a number for the digit of its opposite", () => {
+    const claim = "Math.floor(count / 10) % 10 !== 0 || Math.floor(-count / 10) % 10 === 0";
+    expect(new Function("count", `return ${claim}`)(5)).toBe(false);
+    expect(compileProgram(`${COUNTER}export const isKept = () => ${claim};\n`)).not.toContain(
+      "isKept ==\n  TRUE\n",
     );
   });
 

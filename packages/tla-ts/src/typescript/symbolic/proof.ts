@@ -42,7 +42,7 @@ import { getTags, isSearchLimit, TEMPORAL_TAGS } from "../spec/tags";
 import { isTlaString } from "../spec/units";
 import { createLanguageSystem } from "../../contracts/language-system";
 import { getProgramSystem } from "../system";
-import { getEqualityKey, getOffset, getOrderKey, getTruth } from "./arithmetic";
+import { getEqualityKey, getNegated, getOffset, getOrderKey, getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
 import { createHeap, Thrown, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
@@ -318,6 +318,9 @@ const getInvariantText = (paths: readonly Path[]) =>
 const getModulus = (dividend: bigint, divisor: bigint) =>
   dividend - divide(dividend, divisor, "floor") * divisor;
 
+const getTerm = (integer: Value, from: bigint) =>
+  (from === 1n ? (getNegated(integer) ?? integer) : integer).text;
+
 const getBlockEnd = (
   decisions: readonly Decision[],
   block: Block,
@@ -326,17 +329,25 @@ const getBlockEnd = (
 ) => {
   const end = zeros.end;
   let next = end;
-  if (block.integer.text === zeros.term) {
+  if (getTerm(block.integer, zeros.from) === zeros.term) {
     if (end % block.to !== 0n && end % block.from === 0n) next = block.to;
   } else if (block.integer.product) {
     const multiplier = block.integer.product.multiplier;
     const factor = block.integer.product.factor;
     const quotient = factor.quotient;
-    if (quotient?.dividend.text === zeros.term && end % quotient.divisor === 0n) {
+    if (
+      quotient &&
+      getTerm(quotient.dividend, zeros.from) === zeros.term &&
+      end % quotient.divisor === 0n
+    ) {
       const from = zeros.from === 1n ? 1n : end / quotient.divisor;
-      next = quotient.divisor * extendBlock(decisions, factor.text, from, assumed);
+      next = quotient.divisor * extendBlock(decisions, getTerm(factor, from), from, assumed);
     }
-    if (factor.text === zeros.term && zeros.from === 1n && (end * multiplier) % block.from === 0n) {
+    if (
+      zeros.from === 1n &&
+      getTerm(factor, 1n) === zeros.term &&
+      (end * multiplier) % block.from === 0n
+    ) {
       next = block.to / getCommonDivisor(multiplier, block.to);
     }
   }
@@ -365,7 +376,7 @@ const extendBlock = (
 };
 
 const isBlockZero = (decisions: readonly Decision[], block: Block, assumed?: Block) =>
-  extendBlock(decisions, block.integer.text, block.from, assumed) % block.to === 0n;
+  extendBlock(decisions, getTerm(block.integer, block.from), block.from, assumed) % block.to === 0n;
 
 const getKnownRange = (decisions: readonly Decision[], bounds: Range): Range => {
   const known = { ...bounds };
@@ -461,10 +472,10 @@ const getIntegerLimits = (
     const divisor = integer.quotient.divisor;
     const dividend = getIntegerLimits(decisions, bounds, integer.quotient.dividend);
     const limits = joinLimits(known, getQuotientLimits(dividend, divisor, "floor"));
-    const zeros = extendBlock(decisions, integer.quotient.dividend.text, divisor);
+    const zeros = extendBlock(decisions, getTerm(integer.quotient.dividend, divisor), divisor);
     return roundLimits(
       roundLimits(limits, zeros / divisor),
-      extendBlock(decisions, integer.text, 1n),
+      extendBlock(decisions, getTerm(integer, 1n), 1n),
     );
   }
   if (integer.remainder?.isPositive) {
@@ -477,10 +488,15 @@ const getIntegerLimits = (
     const factor = getIntegerLimits(decisions, bounds, integer.product.factor);
     return joinLimits(known, getResultLimits("*", factor, { low: multiplier, high: multiplier }));
   }
+  if (typeof integer.difference?.left.constant === "bigint") {
+    const constant = integer.difference.left.constant;
+    const subtracted = getIntegerLimits(decisions, bounds, integer.difference.right);
+    return joinLimits(known, getResultLimits("-", { low: constant, high: constant }, subtracted));
+  }
   return integer.difference
     ? roundLimits(
         joinLimits(known, getOrderLimits(decisions, integer.difference)),
-        extendBlock(decisions, integer.text, 1n),
+        extendBlock(decisions, getTerm(integer, 1n), 1n),
       )
     : known;
 };
@@ -519,7 +535,7 @@ const findKnown = (
       const factor = block.integer.product?.factor ?? block.integer;
       const zero = roundLimits(
         getIntegerLimits(decisions, bounds, factor),
-        extendBlock(decisions, factor.text, 1n, block),
+        extendBlock(decisions, getTerm(factor, 1n), 1n, block),
       );
       if (zero.low !== undefined && zero.high !== undefined && zero.low > zero.high) return false;
       const limits = getIntegerLimits(decisions, bounds, block.integer);
