@@ -2895,6 +2895,29 @@ export const measure = (box: Box) => {
       expect(result.stdout).toContain(`State 2: <${label} line `);
     });
 
+    it.each([
+      [["-dump", "dot,actionlabels", "states"], "high", "states.dot", 'label="set(\\"low\\",1)"'],
+      [
+        ["-simulate", "file=run,num=1", "-depth", "2"],
+        "high",
+        "run_0_0",
+        '\\* <set("low",1) line ',
+      ],
+      [
+        ["-dumpTrace", "json", "trace.json"],
+        "low",
+        "trace.json",
+        '"context":{"arguments":["low",1]},"parameters":["arguments"]',
+      ],
+    ])("writes the arguments of a step's call with %s", (args, refused, file, text) => {
+      const directory = writePackage({
+        "lib.js": `export function set(value, count) {\n  globalThis.called = value;\n}\nexport const isFree = () => globalThis.called !== "${refused}";\n`,
+        "test/set.js": `import { set } from "../lib.js";\nset("low", 1);\n`,
+      });
+      runCli(directory, [...args, "lib.js"]);
+      expect(readFileSync(join(directory, file), "utf8")).toContain(text);
+    });
+
     it.each(["relative", "absolute"])(
       "finds the literal calls of a package inside node_modules from its %s path",
       (kind) => {
