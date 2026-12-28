@@ -333,12 +333,12 @@ const findKnown = (
   const range = test.range;
   if (range === undefined) return undefined;
   const getKnown = (term: string) => getKnownRange(decisions, bounds.get(term) ?? { term });
-  for (const { term, divisor } of range.multiples ?? []) {
-    const dividend = getKnown(term);
+  for (const multiple of range.multiples ?? []) {
+    const dividend = getKnown(multiple.term);
     if (
       dividend.low !== undefined &&
       dividend.high !== undefined &&
-      divide(dividend.low, divisor, "ceil") * divisor > dividend.high
+      divide(dividend.low, multiple.divisor, "ceil") * multiple.divisor > dividend.high
     ) {
       return false;
     }
