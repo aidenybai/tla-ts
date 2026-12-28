@@ -173,12 +173,18 @@ export const createBoundedArithmetic = (heap: Heap) => {
     const isNegative = limits.high !== undefined && limits.high <= 0n;
     const key = `${rounding} ${value.key}`;
     const divisor = value.divisor;
-    const rounded =
-      rounding === "floor" || (rounding === "trunc" && isPositive)
-        ? nameNumber(divideDown({ dividend: value.dividend, divisor, isPositive }), key)
-        : rounding === "trunc" && isNegative
-          ? nameNumber(subtractFrom(0n, divideSize(value.dividend, divisor)), key)
-          : getRounded(rounding, value, heap.node);
+    const isDown = rounding === "floor" || (rounding === "trunc" && isPositive);
+    const even = isDown
+      ? sums.divideEvenly(sums.readSum(new Symbolic("number", value.dividend)), divisor)
+      : undefined;
+    if (even !== undefined) {
+      return nameNumber(getPresent(getIntegerTerm(sums.writeSum(even))), key);
+    }
+    const rounded = isDown
+      ? nameNumber(divideDown({ dividend: value.dividend, divisor, isPositive }), key)
+      : rounding === "trunc" && isNegative
+        ? nameNumber(subtractFrom(0n, divideSize(value.dividend, divisor)), key)
+        : getRounded(rounding, value, heap.node);
     return limit(rounded, getQuotientLimits(limits, value.divisor, rounding));
   };
 

@@ -7,6 +7,7 @@ import {
   getArithmetic,
   getRelation,
   getTruth,
+  negate,
   type Rounding,
 } from "./arithmetic";
 import { listNothing, type ErrorName, type Heap, type Intrinsic } from "./heap";
@@ -963,6 +964,10 @@ export const createGlobals = (
         texts.readNumber(primitive) ??
         Number(heap.toConcrete(primitive, "a string's conversion to a number"))
       );
+    }
+    if (primitive instanceof Symbolic && primitive.range !== undefined) {
+      if (heap.isKnown(primitive)) return 1;
+      if (heap.isKnown(negate(primitive))) return 0;
     }
     return primitive instanceof Quotient ||
       (primitive instanceof Symbolic && primitive.type === "number")

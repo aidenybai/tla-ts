@@ -45,10 +45,13 @@ export const createDateTimes = (
 ) => {
   const sums = arithmetic.sums;
 
-  const isAtLeast = (value: JsValue, least: number) =>
-    typeof value === "number"
-      ? value >= least
-      : heap.test(sums.isSumAtLeast(sums.readSum(value), BigInt(least)));
+  const isAtLeast = (value: JsValue, least: number) => {
+    if (typeof value === "number") return value >= least;
+    const limits = arithmetic.getLimits(value);
+    if (limits.low !== undefined && limits.low >= BigInt(least)) return true;
+    if (limits.high !== undefined && limits.high < BigInt(least)) return false;
+    return heap.test(sums.isSumAtLeast(sums.readSum(value), BigInt(least)));
+  };
 
   const getSpan = (value: JsValue): Span | undefined => {
     const limits = arithmetic.getLimits(value);
@@ -108,12 +111,9 @@ export const createDateTimes = (
 
   const clip = (time: JsValue): JsValue => {
     if (typeof time === "number") return new Date(time).getTime();
-    return isAtLeast(time, -MOST_TIME) && !isAtLeast(time, MOST_TIME + 1)
-      ? limitTime(
-          arithmetic.calculate("+", sums.writeSum(sums.readSum(time)), 0),
-          -MOST_TIME,
-          MOST_TIME,
-        )
+    const whole = arithmetic.calculate("+", sums.writeSum(sums.readSum(time)), 0);
+    return isAtLeast(whole, -MOST_TIME) && !isAtLeast(whole, MOST_TIME + 1)
+      ? limitTime(whole, -MOST_TIME, MOST_TIME)
       : NaN;
   };
 
