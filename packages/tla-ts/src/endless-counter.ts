@@ -1,4 +1,5 @@
 import type { Definition, Expression } from "./ast";
+import type { ClockCover } from "./clock-cover";
 import { isVirtualMachineError, TlaAssertionError, TlaError } from "./errors";
 import type { Environment } from "./evaluate";
 import {
@@ -24,8 +25,10 @@ import {
 
 export const COUNTED_SUCCESSORS = 10_000;
 export const COUNTED_STATES = 500_000;
+export const COUNTED_CLOCK_STATES = 100_000;
 const MOST_COUNTED = Number.MAX_SAFE_INTEGER - COUNTED_STATES;
 const MOST_UNKNOWN_STATES = 8;
+const MOST_DISTINCT_STATES = 10_000;
 const HEAP_PAGE_SIZE = 256;
 
 export interface Counter {
@@ -171,12 +174,12 @@ const forEachPart = (value: Value, visit: (part: Value, key: Value | undefined) 
   }
 };
 
-const findCounts = (root: Value) => {
+const findCounts = (root: Value, countless: Set<Value>) => {
   const holders = new Map<Value, boolean>();
   const pending: Value[] = [root];
   while (pending.length > 0) {
     const value = pending[pending.length - 1];
-    if (typeof value !== "object" || holders.get(value) === true) {
+    if (typeof value !== "object" || countless.has(value) || holders.get(value) === true) {
       pending.pop();
       continue;
     }
@@ -189,9 +192,10 @@ const findCounts = (root: Value) => {
     forEachPart(value, (part) => {
       if (typeof part !== "object") return;
       if (isEntered) isHolder ||= holders.get(part) === true;
-      else if (!holders.has(part)) pending.push(part);
+      else if (!holders.has(part) && !countless.has(part)) pending.push(part);
     });
     if (isEntered) pending.pop();
+    if (isEntered && !isHolder) countless.add(value);
     holders.set(value, isHolder);
   }
   const paths: Value[][] = [];
@@ -227,9 +231,9 @@ const replaceAt = (state: Value[], variable: number, path: Value[], replacement:
     index === variable ? updateFunction(value, path, 0, () => replacement) : value,
   );
 
-const getUnknownState = (state: Value[], counter: Counter): Value[] => {
+const getUnknownState = (state: Value[], counter: Counter, countless: Set<Value>): Value[] => {
   const copies = state.flatMap((value, variable) =>
-    findCounts(value).map((path) => ({ variable, path })),
+    findCounts(value, countless).map((path) => ({ variable, path })),
   );
   const counted = getAt(state[counter.variable], counter.path);
   if (counted === undefined) throw UNPROVED;
@@ -277,6 +281,7 @@ export interface CounterSearch {
   ) => number;
   isViolated: (state: Value[]) => boolean;
   isDeadlockChecked: boolean;
+  createCover: ((states: Value[][]) => ClockCover) | undefined;
 }
 
 const addSeenState = (seen: SeenFingerprints, state: Value[]) => {
@@ -294,11 +299,18 @@ export const proveCounter = (counter: Counter, search: CounterSearch): CounterPr
   const origins: { parent: number; step: number }[] = [];
   const known = createSeenFingerprints();
   const generated = createSeenFingerprints();
+  const countless = new Set<Value>();
+  const cover = search.createCover?.(states);
+  let coveredRootCount = 0;
   const add = (state: Value[], level: number, parent: number, step: number) => {
-    const unknown = getUnknownState(state, counter);
+    const unknown = getUnknownState(state, counter, countless);
     if (!addSeenState(known, unknown)) return false;
-    if (states.length === MOST_UNKNOWN_STATES) throw UNPROVED;
+    if (known.size > MOST_DISTINCT_STATES) throw UNPROVED;
+    if (cover?.isCovered(unknown) === true) return false;
+    const coveredCount = cover?.add(unknown, states.length) ?? 0;
+    if (parent === -1) coveredRootCount += coveredCount;
     states.push(unknown);
+    if (states.length - coveredRootCount > MOST_UNKNOWN_STATES) throw UNPROVED;
     levels.push(level);
     origins.push({ parent, step });
     return search.isViolated(unknown);

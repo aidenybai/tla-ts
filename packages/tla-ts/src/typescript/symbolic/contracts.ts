@@ -21,8 +21,10 @@ import {
   type Stored,
 } from "./values";
 
-/** Ends a path whose inputs a contract assumes away. */
-export class Vacuous {}
+/** Ends a path that a contract says nothing about. */
+export class Vacuous {
+  constructor(readonly isAssumedAway: boolean) {}
+}
 
 /** Ends a path on which a contract doesn't hold. */
 export class Refuted {}
@@ -107,10 +109,14 @@ export const createContracts = (options: ContractsOptions) => {
   const loopCells = new Map<string, Map<string, string>>();
   const loadedBindings = new Map<string, Binding>();
   let counts: number[] = [];
+  let freezeCounts: number[] = [];
   let activations: Activation[] = [];
   let loopFrames: LoopFrame[] = [];
   let callCount = 0;
   let isAssuming = false;
+  let quantifierCount = 0;
+  let lawQuantifierCount = 0;
+  let isMet = false;
   let isBroken = false;
   let start = 0;
 
@@ -122,6 +128,7 @@ export const createContracts = (options: ContractsOptions) => {
   const mark = () => {
     const position = heap.mark();
     counts[position] = heap.getCount();
+    freezeCounts[position] = heap.getFreezeCount();
     return position;
   };
 
@@ -286,7 +293,7 @@ export const createContracts = (options: ContractsOptions) => {
     const wasAssuming = isAssuming;
     isAssuming = true;
     try {
-      if (!isTrue(evaluate(specification, call))) throw new Vacuous();
+      if (!isTrue(evaluate(specification, call))) throw new Vacuous(true);
     } catch (error) {
       if (!(error instanceof Unmet)) throw error;
       isBroken = true;
@@ -362,12 +369,15 @@ export const createContracts = (options: ContractsOptions) => {
 
   const isSameProperty = (left: Property | undefined, right: Property | undefined) =>
     left === right ||
-    (left?.kind === "data" && right?.kind === "data"
-      ? isEqual(left.value, right.value)
-      : left?.kind === "accessor" &&
-        right?.kind === "accessor" &&
-        left.get === right.get &&
-        left.set === right.set);
+    (left !== undefined &&
+      right !== undefined &&
+      left.isEnumerable === right.isEnumerable &&
+      left.isConfigurable === right.isConfigurable &&
+      (left.kind === "data"
+        ? right.kind === "data" &&
+          left.isWritable === right.isWritable &&
+          isEqual(left.value, right.value)
+        : right.kind === "accessor" && left.get === right.get && left.set === right.set));
 
   const getBaseOffset = (base: ArrayBase) => base.added.length - base.removed;
 
@@ -471,6 +481,9 @@ export const createContracts = (options: ContractsOptions) => {
     item.id < counts[position] || item.opened !== undefined;
 
   const isFramed = (before: number, after: number, getCells: JsValue) => {
+    if (freezeCounts[before] !== freezeCounts[after]) {
+      throw heap.refuse("TLA.modifies of a call that freezes an object that it didn't make");
+    }
     const listed = heap.runAt(before, () =>
       readCells(heap.call(getCells, undefined, [])).map((cell) => ({ cell, held: readCell(cell) })),
     );
@@ -626,11 +639,32 @@ export const createContracts = (options: ContractsOptions) => {
 
   const assume = (holds: JsValue, text: JsValue) => {
     if (!isTrue(heap.equals(holds, true))) {
-      if (isAssuming) throw new Unmet();
-      throw new Vacuous();
+      if (isAssuming || quantifierCount > 0) throw new Unmet();
+      throw new Vacuous(true);
     }
-    if (!isAssuming) options.addAssumption(heap.toText(text));
+    if (!isAssuming && quantifierCount <= lawQuantifierCount) {
+      options.addAssumption(heap.toText(text));
+    }
     return true;
+  };
+
+  const runQuantified = (run: JsValue, unmet: JsValue) => {
+    quantifierCount += 1;
+    try {
+      return heap.call(run, undefined, []);
+    } catch (error) {
+      if (!(error instanceof Unmet)) throw error;
+      return unmet;
+    } finally {
+      quantifierCount -= 1;
+    }
+  };
+
+  const runLaw = (run: JsValue) => {
+    lawQuantifierCount = 1;
+    const holds = heap.call(run, undefined, []);
+    if (!isMet) throw new Vacuous(true);
+    return holds;
   };
 
   const enter = (args: readonly JsValue[]) => {
@@ -873,13 +907,13 @@ export const createContracts = (options: ContractsOptions) => {
       begin: (bindings) => {
         if (!holdsNow()) isBroken = true;
         forget(bindings);
-        if (!holdsNow()) throw new Vacuous();
+        if (!holdsNow()) throw new Vacuous(false);
         options.addAssumption("each loop that has a TLA.loopInvariant ends");
       },
       finish: () => {
         requireForgotten();
         if (!holdsNow()) throw new Refuted();
-        throw new Vacuous();
+        throw new Vacuous(false);
       },
     };
   };
@@ -908,6 +942,12 @@ export const createContracts = (options: ContractsOptions) => {
         : undefined;
     }
     if (name === "assume") return assume(args[0], args[1]);
+    if (name === "try") return runQuantified(args[0], args[1]);
+    if (name === "law") return runLaw(args[0]);
+    if (name === "met") {
+      isMet = true;
+      return undefined;
+    }
     if (name === "forall") return heap.call(args[0], undefined, openParameters(args[0]));
     if (name === "enter") return enter(args);
     if (name === "leave") {
@@ -926,10 +966,14 @@ export const createContracts = (options: ContractsOptions) => {
     didBreak: () => isBroken,
     reset: () => {
       counts = [];
+      freezeCounts = [];
       activations = [];
       loopFrames = [];
       callCount = 0;
       isAssuming = false;
+      quantifierCount = 0;
+      lawQuantifierCount = 0;
+      isMet = false;
       isBroken = false;
       start = heap.getCount();
       values.reset();

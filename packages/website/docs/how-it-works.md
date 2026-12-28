@@ -175,4 +175,4 @@ No stage starts a JVM. [Proving TLA+ and TypeScript](/docs/proving) lists the pr
 
 ## Next step
 
-[Compatibility with TLC and tlapm](/docs/tlc-compatibility) covers how closely the ports follow the reference tools. [Benchmarks](/docs/benchmarks) has the timings against TLC.
+[Compatibility with TLC and tlapm](/docs/tlc-compatibility) covers how closely the ports follow the reference tools. [Benchmarks](/docs/benchmarks) has the timings against TLC and four other TLA+ checkers.
