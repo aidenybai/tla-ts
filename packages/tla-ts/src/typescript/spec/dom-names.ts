@@ -108,8 +108,7 @@ export const getNamingPackage = (file: ProgramFile, names: readonly string[]) =>
 
 export interface PackageNames {
   tested: string[];
-  packages: string[];
-  names: string[];
+  packages: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 const getUsedStatements = (file: ProgramFile) => {
@@ -134,16 +133,15 @@ export const findPackageNames = (
   names: readonly string[],
 ): PackageNames => {
   const tested = new Set<string>();
-  const packages = new Set<string>();
-  const found = new Set<string>();
+  const packages = new Map<string, Set<string>>();
   for (const file of files) {
     const name = getNamingPackage(file, names);
     if (name === undefined) continue;
     const nodes = getUsedStatements(file);
     for (const member of findTestedNames(nodes, names)) tested.add(member);
     const members = findMemberNames(nodes, names);
-    if (members.length > 0) packages.add(name);
-    for (const member of members) found.add(member);
+    if (members.length > 0)
+      packages.set(name, new Set([...(packages.get(name) ?? []), ...members]));
   }
-  return { tested: [...tested], packages: [...packages].sort(), names: [...found].sort() };
+  return { tested: [...tested], packages };
 };

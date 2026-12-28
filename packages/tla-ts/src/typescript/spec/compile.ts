@@ -7315,11 +7315,14 @@ export const compileToJsTla = (
     if (
       coordinates !== undefined &&
       !isStopped &&
-      coordinates.packages.length > 0 &&
+      coordinates.packages.size > 0 &&
       hasClickHandler(shaken ?? [])
     ) {
+      const named = [...coordinates.packages.keys()].sort().slice(0, 3);
+      const read = new Set(named.flatMap((name) => [...(coordinates.packages.get(name) ?? [])]));
+      const more = coordinates.packages.size - named.length;
       notes = [
-        `tla-ts leaves out where on the page a click happened: ${LIST_FORMAT.format(coordinates.packages)} ${coordinates.packages.length === 1 ? "reads" : "read"} ${LIST_FORMAT.format(coordinates.names)}, and no check covers a branch that depends on where that is`,
+        `tla-ts leaves out where on the page a click happened: ${LIST_FORMAT.format(more === 0 ? named : [...named, `${more} more`])} ${coordinates.packages.size === 1 ? "reads" : "read"} ${LIST_FORMAT.format([...read].sort())}, and no check covers a branch that depends on where that is`,
       ];
     }
     options.releaseParsedFiles?.();
