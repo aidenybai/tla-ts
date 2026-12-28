@@ -44,6 +44,35 @@ describe("createIntlAgreement", () => {
     expect(agreement.isKnown(service, locales, bag, "options")).toBe(true);
   });
 
+  it.runIf(isReferenceNode() && process.versions.bun === undefined).each([
+    ["Collator", "de-u-kn", "numeric", true],
+    ["Collator", "de-u-kf-upper", "caseFirst", "upper"],
+    ["DateTimeFormat", "en-US-u-ca-buddhist", "calendar", "buddhist"],
+    ["RelativeTimeFormat", "ar-EG-u-nu-latn", "numberingSystem", "latn"],
+  ])("knows %s in %s, but not with its own %s", (service, locale, option, value) => {
+    expect(agreement.isKnown(service, [locale], {}, "text")).toBe(true);
+    expect(agreement.isKnown(service, [locale], {}, "options")).toBe(true);
+    expect(agreement.isKnown(service, [locale], { [option]: value }, "text")).toBe(false);
+  });
+
+  it
+    .runIf(isReferenceNode() && process.versions.bun === undefined)
+    .each(["en", "fa", "en-001", "en-GB", "ar-EG", "zh-Hant-TW"])(
+    "gives Node's week in %s",
+    (locale) => {
+      const expected: unknown = Reflect.apply(
+        Reflect.get(Intl.Locale.prototype, "getWeekInfo"),
+        new Intl.Locale(locale),
+        [],
+      );
+      expect(agreement.getWeekInfo(locale)).toEqual(expected);
+    },
+  );
+
+  it.each(["en-u-fw-mon", "zh-Hant", "xx"])("doesn't know the week in %s", (locale) => {
+    expect(agreement.getWeekInfo(locale)).toBeUndefined();
+  });
+
   it("doesn't know a list whose first supported locale isn't known", () => {
     expect(agreement.isKnown("Collator", ["en-NZ", "en-US"], {}, "text")).toBe(false);
   });
