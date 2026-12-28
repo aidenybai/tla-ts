@@ -57,7 +57,7 @@ describe("checks the React components a file exports as React renders them in No
       'mount Counter {"step":1}',
       ...Array.from({ length: 111 }, () => "click button 1"),
     ]);
-    expect(outcome.status).toBe(75);
+    expect(outcome.failedStatus).toBe(75);
     expect(outcome.verdict).toBeUndefined();
   });
 
