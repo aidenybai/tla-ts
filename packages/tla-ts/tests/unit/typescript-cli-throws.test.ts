@@ -98,6 +98,32 @@ export const set = (value: "a" | "b"): void => {
     expect(checked.notes).toEqual([`"read throws (not a violation): ${thrown}"`]);
     expect(checked.status).toBe(0);
   });
+
+  it("in a state that only a worker reaches first", () => {
+    const checked = check(
+      `export const store = { count: 0 };
+const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
+export const add = (step: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8) => {
+  store.count = (store.count + step) % 1000;
+};
+export const readLate = (): number => {
+  if (store.count === 900) throw new Error("late");
+  return store.count;
+};
+export const readEarly = (): number => {
+  if (store.count === 800) throw new Error("early");
+  return store.count;
+};
+export const isFine = () => parts.length === 1;
+`,
+      ["-workers", "4"],
+    );
+    expect(checked.notes).toEqual([
+      '"readEarly throws (not a violation): early"',
+      '"readLate throws (not a violation): late"',
+    ]);
+    expect(checked.status).toBe(0);
+  });
 });
 
 describe("notes no error", () => {
