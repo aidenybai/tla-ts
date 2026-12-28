@@ -1176,6 +1176,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     }
     if (operator === undefined) throw heap.refuse(symbol ?? "an operator");
     if (Number.isNaN(first) || Number.isNaN(second)) return NaN;
+    if (Object.is(second, -0)) {
+      if (operator === "+") return first;
+      if (operator === "-") return applyBinary(Kind.PlusToken, first, 0);
+    }
     if (operator === "/" && second instanceof Symbolic && isPrimitive(first)) {
       return divideBySymbolic(Number(first), realm.toNumber(second));
     }
