@@ -223,6 +223,46 @@ export const isFine = () => parts.length === 1;
   );
 });
 
+it.each(["1", "4"])(
+  "notes beside a counter what a search without a proof notes, in the same order, with -workers %s",
+  (workers) => {
+    const checked = check(
+      `let mode = "none";
+export const turn = () => {
+  mode = mode === "none" ? "one" : "two";
+};
+type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+const store = { count: 0 };
+export const add = (first: Digit, second: Digit, third: Digit, fourth: Digit) => {
+  store.count++;
+};
+export const pick = (left: 0 | 1, right: 0 | 1, third: 0 | 1) => {
+  if (mode === "one" && (left + right === 2 || third === 1)) {
+    throw new Error(\`pick \${left} \${right} \${third}\`);
+  }
+};
+export const read = () => {
+  if (mode === "one") throw new Error("one");
+};
+export const swap = (left: 0 | 1, right: 0 | 1) => {
+  if (mode === "two" && left + right === 2) throw new Error("two");
+};
+export const drop = () => {
+  if (mode === "two") throw new Error("two");
+};
+`,
+      ["-workers", workers],
+    );
+    expect(checked.stdout).toContain("store.count counts up for ever");
+    expect(checked.notes).toEqual([
+      '"pick throws (not a violation): pick 1 1 0"',
+      '"read throws (not a violation): one"',
+      '"swap throws (not a violation): two"',
+      '"drop throws (not a violation): two"',
+    ]);
+  },
+);
+
 describe("notes no error", () => {
   const THROWS =
     'export const read = (): number => {\n  if (count === 2) throw new Error("two");\n  return count;\n};\n';
