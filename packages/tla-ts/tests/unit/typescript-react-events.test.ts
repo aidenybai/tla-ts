@@ -3,7 +3,7 @@ import { checkComponents, PASSING, type ComponentStep } from "./react-components
 
 describe("checks the React components a file exports as React renders them in Node", () => {
   const ENDLESS =
-    "tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within 10 events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on";
+    "tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within 10 events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a TLA.view of what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on";
 
   const PRESSES: ComponentStep[] = [
     { kind: "mount", name: "Counter", props: { step: 1 } },
@@ -56,6 +56,23 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
+  it("names the handlers that no event it fires calls", () => {
+    const outcome = checkComponents("handlers.tsx", [
+      { kind: "mount", name: "Field" },
+      { kind: "fire", event: "click input 2" },
+      { kind: "fire", event: 'change input 2 "a"' },
+      { kind: "view" },
+    ]);
+    expect(outcome.node).toEqual([
+      "<form><input></input><span>idle</span><b>wheel</b><p></p></form>",
+    ]);
+    expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([
+      "tla-ts calls no onFocus, onBlur, onKeyDown, onPointerDownCapture, onWheel, or onCopy handler that Field renders: it fires only clicks, submits and changes",
+    ]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   it("shows no user event for a step of an exported function", () => {
     const outcome = checkComponents("ping.tsx", [
       { kind: "mount", name: "Page" },
@@ -87,7 +104,7 @@ describe("checks the React components a file exports as React renders them in No
       ...SAME_VALUE,
       [
         "export const fewPresses",
-        "/** @view */\nexport const shown = () => document.body.textContent;\n\nexport const fewPresses",
+        'import { TLA } from "tla";\nexport const shown = TLA.view(() => document.body.textContent);\n\nexport const fewPresses',
       ],
     ]);
     expect(outcome.stop).toBeUndefined();
@@ -491,7 +508,7 @@ describe("checks the React components a file exports as React renders them in No
       ["items[0].toUpperCase()", "items.length"],
       [
         "export const empty",
-        "/** @view */\nexport const shown = () => document.body.textContent;\n\nexport const empty",
+        'import { TLA } from "tla";\nexport const shown = TLA.view(() => document.body.textContent);\n\nexport const empty',
       ],
     ]);
     expect(outcome.node).toEqual([]);

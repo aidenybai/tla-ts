@@ -4516,6 +4516,24 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           "Error: inner\n    at inner (file:///tla-ts/stack.ts:2:27)\n    at outer (file:///tla-ts/stack.ts:3:47)",
       },
       {
+        name: "a reaction that a reaction adds",
+        program:
+          'let result = "";\nPromise.resolve().then(() => Promise.resolve().then(function inner() { result = new Error("inner").stack ?? ""; })).then(() => {});\nawait null;\nawait null;',
+        expected: "Error: inner\n    at inner (file:///tla-ts/stack.ts:2:81)",
+      },
+      {
+        name: "a reaction whose promise resolves another",
+        program:
+          'let result = "";\nnew Promise((resolve) => { Promise.resolve().then(() => { result = new Error("made").stack ?? ""; }).then(resolve); }).then(() => {});\nawait null;',
+        expected: "Error: made\n    at file:///tla-ts/stack.ts:2:68",
+      },
+      {
+        name: "a reaction whose promise two others wait for",
+        program:
+          'let result = "";\nconst made = Promise.resolve().then(() => { result = new Error("two").stack ?? ""; });\n(async () => { await made; })();\nmade.then(() => {});\nawait null;',
+        expected: "Error: two\n    at file:///tla-ts/stack.ts:2:54",
+      },
+      {
         name: "the top level of a module that an await resumed",
         program: 'await null;\nconst result = new Error("top").stack;',
         expected: "Error: top\n    at file:///tla-ts/stack.ts:2:16",
@@ -4593,6 +4611,21 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           "Error\n    at job (file:///tla-ts/stack.ts:2:51)\n    at async file:///tla-ts/stack.ts:2:1",
           "Error\n    at job (file:///tla-ts/stack.ts:2:51)",
         ],
+        [
+          "let e: Error | undefined;\nawait Promise.all([Promise.resolve().then(() => { e = new Error(); })]);\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:55\n    at async Promise.all (index 0)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:55",
+        ],
+        [
+          "let e: Error | undefined;\nawait Promise.allSettled([Promise.resolve().then(() => { e = new Error(); })]);\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:62\n    at async Promise.allSettled (index 0)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:62",
+        ],
+        [
+          "let e: Error | undefined;\nawait Promise.any([Promise.resolve().then(() => { e = new Error(); })]);\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:55\n    at async Promise.any (index 0)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:55",
+        ],
       ];
       for (const [program, node, wrong] of programs) {
         for (const expected of [node, wrong]) {
@@ -4633,6 +4666,28 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       for (const [source, stop] of stops) {
         expect((await checkModule(source)).message).toContain(stop);
       }
+    });
+
+    it("stops at a stack captured again on an error whose message Node writes", async () => {
+      const caught =
+        'let error: unknown;\ntry { decodeURIComponent("%"); } catch (thrown) { error = thrown; }\nconst holder: { stack?: string; message?: string } = Object(error);\n';
+      const child = "const heir: { stack?: string } = Object.create(holder);\n";
+      const reads = [
+        `${caught}Error.captureStackTrace(holder);\nholder.stack;`,
+        `${caught}${child}Error.captureStackTrace(heir);\nheir.stack;`,
+      ];
+      for (const source of reads) {
+        expect((await checkModule(source)).message).toContain(
+          "tla-ts can't read the message that Node writes for an error it throws",
+        );
+      }
+    });
+
+    it("reads a stack captured again after the program gives the error a message", async () => {
+      const getProgram = (expected: string) =>
+        `let error: unknown;\ntry { decodeURIComponent("%"); } catch (thrown) { error = thrown; }\nconst holder: { stack?: string; message?: string } = Object(error);\nholder.message = "mine";\nError.captureStackTrace(holder);\nconst result = holder.stack?.split("\\n")[0] ?? "";\nif (result !== "${expected}") throw new Error(result);`;
+      expect((await checkModule(getProgram("URIError: mine"))).message).toBeUndefined();
+      expect((await checkModule(getProgram("URIError"))).message).toContain(THREW);
     });
   });
 

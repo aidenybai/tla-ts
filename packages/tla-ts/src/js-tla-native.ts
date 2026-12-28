@@ -9,6 +9,7 @@ import { parse } from "./parser";
 import { canonicalCounts, isCheckKept, JS_TLA_CANONICAL_OPERATORS } from "./js-tla-canonical";
 import { createLoweredEngine, isArrayIndexUnitsValue, isBaseKept } from "./js-tla-lowered";
 import { createNativeCompiler } from "./js-tla-evaluator";
+import { MODULE_LOAD, reportLeftTask, type LeftTask } from "./runtime";
 import {
   createStepEngineOperators,
   createStepEngineRuntimeOperators,
@@ -594,6 +595,21 @@ const createJsTlaProgramOperators = (
   };
   return [
     ...(IS_STEP_ENGINE_ON ? createStepEngineOperators(callReplaced, definitionNames) : []),
+    {
+      kind: "Builtin",
+      name: "RunProgram",
+      arity: 1,
+      evaluate: (args, context) => {
+        const result = callReplaced("RunProgram", args, context);
+        if (context !== undefined)
+          reportLeftTask(context.environment.runtime, MODULE_LOAD, undefined);
+        return result;
+      },
+      evaluateUnary: undefined,
+      evaluateBinary: undefined,
+      isReplacedBodyAnalyzed: true,
+    },
+    createTaskRun("OrderRunFrom", 2, callReplaced),
     define("StringUnits", 1, (args) => {
       const text = args[0];
       if (typeof text !== "string") return undefined;
@@ -2788,6 +2804,31 @@ const getExportedNamesNative = (
   return names;
 };
 
+const LEFT_TASKS = new Map<Value | undefined, LeftTask>([
+  ["timer", "timer"],
+  ["delayTimer", "timer"],
+  ["immediate", "immediate"],
+  ["message", "message"],
+  ["work", "work"],
+  ["waiters", "waiters"],
+]);
+
+const createTaskRun = (name: string, arity: number, callReplaced: CallReplaced): Builtin => ({
+  kind: "Builtin",
+  name,
+  arity,
+  evaluate: (args, context) => {
+    const runtime = context?.environment.runtime;
+    for (const task of getTuple(getField(args[0], FIELDS.tasks)) ?? []) {
+      if (runtime !== undefined) runtime.leftTask ??= LEFT_TASKS.get(getField(task, FIELDS.kind));
+    }
+    return callReplaced(name, args, context);
+  },
+  evaluateUnary: undefined,
+  evaluateBinary: undefined,
+  isReplacedBodyAnalyzed: true,
+});
+
 const createBudgetOperators = (callReplaced: CallReplaced, maxHeapObjects: number): Builtin[] => {
   const define = createDefine(callReplaced);
   const checkBudget = (args: Value[]) => {
@@ -2849,6 +2890,27 @@ const createEsRuntimeOperators = (
     define("OrdinaryGetOwnProperty", 2, (args, context) =>
       getOwnDescriptor(getValue(args[0]), getValue(args[1]), getConstant(context, "Absent")),
     ),
+    createTaskRun("RunTasks", 1, callReplaced),
+    {
+      kind: "Builtin",
+      name: "MetCall",
+      arity: 2,
+      evaluate: (args, context) => {
+        const runtime = context?.environment.runtime;
+        const name = getUnitsText(getField(getValue(args[1]), FIELDS.value));
+        if (runtime !== undefined && name !== undefined) {
+          runtime.reportedEvents.add(`law ${name}`);
+          if (!runtime.metLaws.has(name)) {
+            runtime.metLaws.add(name);
+            runtime.onLawMet?.(name);
+          }
+        }
+        return callReplaced("MetCall", args, context);
+      },
+      evaluateUnary: undefined,
+      evaluateBinary: undefined,
+      isReplacedBodyAnalyzed: true,
+    },
     define("UnhandledRejection", 1, (args, context) => {
       const state = getValue(args[0]);
       const objects = getField(state, FIELDS.objs);

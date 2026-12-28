@@ -1,5 +1,129 @@
 # tla-ts
 
+## 0.0.34
+
+### Patch Changes
+
+- 03ac4ec: Reports the same error as TLC when a spec compares `Any` with another value. A trace whose violating state holds `Any` now also prints what the steps before it print, as TLC does.
+- d05d24d: `tla tlapm` no longer proves a false contract whose `TLA.assume` reads state that the call changes.
+- b89b39f: A `TLA.assume` at the top level of a file can contain `*/` or `@`. `*/` stopped both commands, and `@` crashed `tla tlapm`.
+- 78c8271: Checks async code that throws and catches errors faster.
+- 8d4528a: `tla tlapm` proves the `TLA.loopInvariant` of an exported function that has no `TLA.contract`. Before, it passed a false one.
+- 94f9d72: Loads a package that tests for `Blob.prototype.stream`, as `fetch-blob` does. A call of `stream` stops the check with an error.
+- 7aa0d16: Stops by name where a program reads the stack that `Error.captureStackTrace` puts on an error whose message Node writes and tla-ts doesn't know. The stack used to leave the message out.
+- 5cd12d1: `tla` skips the values that `TLA.assume` leaves out when the assumption is inside a `try` with a `catch`. It used to run the `catch` for them and report a false violation.
+- c8ab1d9: Calls the static methods, getters, overloaded methods, methods with a quoted name, and function fields of an exported class. A class with such a member can now have more states, so a file that passed can stop at the limit of 1,000 states and exit with code 75.
+- 799a016: Throws Node's `DataCloneError` where `structuredClone` gets a `Headers`. The check used to copy it as `{}`.
+- d4a1dec: `tla tlapm` no longer proves `TLA.unchanged` or `TLA.eq` of an object, array, Map or Set that a call changed. Both commands compare the messages of errors, and tell apart Sets and Maps that hold an object different numbers of times.
+- b810e0d: Tells two clock reads apart in a check that compares a state with the one `before` it, and in a fair action. A step that replaced a `Date.now()` or `performance.now()` value used to look as if it kept the value, so a false check could pass.
+- b191f80: Limits the argument lists of an exported class's constructor, as for a function. A class whose constructor has too many now gets a line that says why tla-ts skips it. Before, such a check could run out of memory.
+- fbceb74: Adds laws, invariants and contracts that you write in ordinary TypeScript with `TLA` from `tla`, such as `TLA.forall`, `TLA.invariant` and `TLA.contract`. `tla` checks them and `tla tlapm` proves them, over classes, callbacks, thrown errors and npm packages. The `TLA` functions replace the JSDoc tags: write `TLA.fair(action)` instead of `@fair`, and each old tag now fails with the call to use.
+- 73730f2: Ends a check of a throttle or a rate limiter beside a counter that nothing reads, such as a number of calls. The proof about such a counter now skips a state whose times another of its states already allows.
+- c71287f: `tla <directory>` checks the `TLA` laws in its files, and a `TLA.always` or `TLA.constraint` that the entry re-exports sees the state before the step.
+- f711c37: Treats an element of a mounted React component, `document`, `window` and an event as instances of `Object`, as a browser does. `element instanceof Object` used to be `false`. `String(element)` gave `[object Object]` and now stops the check with an error.
+- c36fa28: Shows the arguments of a call that tla-ts takes from the program's own code in every file that names a step: `-dump dot,actionlabels`, `-dumpTrace` and `-simulate file=`. These files showed the number of the call.
+- 9d41f48: With `-coverage`, counting an empty product or set of functions no longer fails a check when one of its components can't be sorted, such as `{2, <<1>>} \X {}`.
+- 7f6c4ab: Ends a check of a model that keeps a time from the host's clock in a program that uses `node:zlib`. The check kept every state that a later time gives, so it never ended.
+- 803173f: Lists the same positions as TLC when an expression inside a set of sets fails as the state is fingerprinted. The list could repeat positions and add the operands of the failing expression.
+- 3a5cf69: Uses less stack to prepare long functions for a check. The walks that resolve names, find an operator's level and find the definitions it reads no longer take a call for each nested `LET` body and `ELSE` branch.
+- 3256eb8: `tla` checks a `TLA.loopInvariant` of a `for (;;)` loop. It stopped with an error before.
+- 5904df7: `TLA.modifies` sees more writes. `tla` missed a write to a static field of a class without a constructor. `tla tlapm` missed `Object.freeze` and a change of a property's attributes.
+- a785ba9: Names the handlers of a React component that tla-ts never calls, such as `onFocus` or `onKeyDown`. It fires only clicks, submits and changes, so a component whose `onFocus` handler throws passed without a line about that handler.
+- 50948ad: Runs `validateHeaderName`, `validateHeaderValue`, `isValidHeaderName` and `isValidHeaderValue` of `node:http`, and reads its `STATUS_CODES` and `METHODS`. The check used to stop at each of them.
+- bc6910f: `TLA.fair` and `TLA.strongFair` work on an action that the checked file re-exports, and on an action that `TLA.contract` wraps. `tla` used to ignore them there and report a run that never calls the action.
+- c105200: `TLA.leadsTo` works in a file that the checked file re-exports and in a directory. Its second function can hold a `//` comment.
+- d6c9885: `tla tlapm` knows the types inside a file that another file imports or re-exports. It used to lose the type of a parameter in a nested `TLA.forall` there, so it refused or couldn't prove a true law.
+- 11d3ee3: Refuses a law or a contract whose `TLA.assume` and `TLA.assumes` facts can never all be true. `tla` exits with 75 when none of its calls meets them, and `tla tlapm` exits with 255 when it can show that no input does. A loop invariant that is false as its loop starts now always fails the proof, and a file that holds only `TLA.forall` laws can call `TLA.assume(fact)` inside them.
+- 55aa9dc: Says when tla-ts calls a function with only some of the values that its parameter's type allows, such as a `Box<S["Type"]>` that the file builds only with `boxNumber()`. The note reads `tla-ts calls decode only with …`, and the closing line no longer counts the function as checked. Before, such a check passed without a warning.
+- a7c11fa: Calls the methods, getters and static methods that an exported class inherits from a class in your program. It prints a line for a base from a package or from JavaScript itself, such as `Map`. A class with such a base can now have more states, so a file that passed can stop at the limit of 1,000 states and exit with code 75.
+- 3c0c04f: Fixes a proof that removed an array element which JavaScript can't delete, for example with `list.length = 0`. Array methods in proofs now also write in the standard's order, so an array that a failed `splice`, `shift` or `unshift` leaves behind is the one that Node leaves.
+- 2dcdb11: Warns when an option or a check keeps every state of a model that stores a time, since such a check may not end. `-coverage`, `-continue` and a temporal property do so, for example. The warning names what keeps the states.
+- bdcecd7: `tla` and `tla tlapm` say how to import `TLA` where they can't read an import, rather than report a spec of 56 million characters.
+- d3bc33e: Comparing two sets with `=`, or looking up a function key, now fails as TLC does on elements that can't be compared, such as `(UNION SUBSET {{1} \X {1, 2}}) = UNION SUBSET {{"a"} \X {1}}`.
+- c861270: Stops `check` with an error when an exported class passes 1,000 states. It returned `success` before, although it had left out the later states.
+- 4a25e71: Stops by name where a program reads an error's stack that runs through one of Node's modules, such as `node:events` or `node:util`. The check used to go on with tla-ts's own file and line for that frame.
+- 7f2ce6f: Makes `check` return an error when it can call none of a file's exports. It returned `success` before, although it had checked nothing.
+- 54b4d7f: Makes `check` return an error for a law or a contract whose assumptions no call meets. It returned `success` before, although it had checked nothing about it.
+- 4098d54: Loads a CommonJS package that esbuild or TypeScript built with `import *` of node:fs, node:http or another module of Node that tla-ts only stands in for. These builds list the names of the module, where the check stopped.
+- 78f4865: Shows the arguments of a call that tla-ts takes from the program's own code, such as `arguments |-> <<>>` for `next()`. A fault and a step of a trace showed the number of the call instead, such as `<<1>>`.
+- 7c85654: Tells a literal type such as `0.5`, `4294967296` or `5n` from every other number or bigint. A function with the return type `0.5` that returns 0.7 is now reported, and the type predicate `value is 0.5` no longer accepts every number.
+- 5b20643: A top-level `TLA.assume` takes a named function and facts about the state as the program loads. `TLA.assume` in an invariant or a temporal property is an error, because it would hide states.
+- acd7b5f: Load 17 more Node modules, such as `node:readline`, `node:tls` and `node:assert`. `node:path/posix`, `node:path/win32` and `node:util/types` work, and the others stop the check by name where the program uses a member without a model.
+- adfc8d9: `tla` checks a `TLA.loopInvariant` only on the calls that the function's `TLA.contract` covers, as `tla tlapm` does.
+- e67aa56: Names the error where an invariant, a law, a step or a file's top-level code throws one whose message Node writes, such as `URIError`. The check used to say that it can't read the message, and exited with 75.
+- ec31f16: Checking a TypeScript file whose export takes `any` starts faster in a large package. tla-ts reads only the files that call that export, not every file that calls another export of the same module.
+- f43d9e3: Checks async functions faster. A function that awaits, also inside `try` and `catch`, now stops and goes on in native code.
+- 09369ce: Checks async functions and generators faster where a loop awaits or yields. The whole loop now runs as native code.
+- 19724f5: Checks code that compares and adds `Date.now()` times faster. A cache with expiry times takes 5.5 s instead of 7.5 s.
+- 35d8a65: Checks async functions faster where an expression goes on after an `await`, as in `total += await read()`, and where a `finally` block awaits.
+- c3ed942: Stores a `Date.now()` time in a `Map` faster.
+- 19f29d4: `tla tlapm` proves laws and contracts that need a `TLA.forall` to be false, or that assume one, when its parameters have finite types. It used to report such a law as unproved.
+- 9f39bad: Says when tla-ts builds a parameter only with values that leave out part of its type, such as an `Outcome<string>` that the file builds only with `fail(): Outcome<never>`. The note reads `tla-ts calls decode only with …`, and the closing line no longer counts the function as checked. Before, such a check passed without a warning.
+- aa94647: Prints a note when a function throws an error of its own in a state, such as `"parse throws (not a violation): bad a"`. tla-ts printed this note only for a function that reads no state. Exit codes stay the same.
+- 8e778dc: Mounts the React components of a project whose `@types/react` is older than 18.2.6 in a file that needs those types, such as one that imports `MouseEvent`. tla-ts called them as plain functions, so a check could pass though a click throws.
+- ff89c5e: `tla` no longer gives a wrong result for a program whose recursion almost fills the check's stack. A check that overflowed its stack while it loaded the program could go on with half-made native code. It could then miss a violation or report one that doesn't exist.
+- 475b832: Compiles files that export many functions faster. tla-ts searched the values of each parameter twice, and now searches them once.
+- f93db23: Compiles a model whose types declare `AbortSignal` without `AbortSignal.any`, as `@types/react-dom` does in a program without the DOM library. An exported function with such a parameter used to stop the compile with a TypeError.
+- c624165: Leaves `@constraint`, `@actionConstraint` and `@view` functions out of the invariants that `tla tlapm` proves about a TypeScript file, so one file can bound its model check and still be proved for every value.
+- 54501c8: `TLA.forall` and `TLA.exists` no longer ignore the set you pass. Both commands ignored it for a function without parameters, and `tla tlapm` ignored it for a function with typed parameters.
+- a52781b: `tla tlapm` proves the laws of a file that the checked file exports as a namespace, with `export * as door from "./door.ts"`. It used to skip them and report success. It also reads every law that `export *` brings in the same way as one in the file itself.
+- 5f3b771: Refuse to prove a program whose check has a return type that may be a boolean but need not be, instead of leaving the check out.
+- e8b4433: Fix a check that has to compile the program again to run a Node module, such as `node:util`. It printed one note twice and left out the note of the export that used the module first.
+- 3f15258: `tla tlapm` no longer proves a false contract that calls a function in `pre` which writes to a `Map` or a `Set`. The write used to change the state from before the call too.
+- a8685e7: `tla tlapm` no longer proves a false law whose inner `TLA.forall` or `TLA.exists` calls `TLA.assume`, and both commands read `TLA.assume(() => fact)` in a contract.
+- 536d86f: `TLA.view` works when `tla` checks a directory. It used to hide which calls ran and what they returned, so `tla` could report that a correct service isn't linearizable. The view now applies to the states where no call is running.
+- 5e3ec5f: Checks an async function that returns `Date.now()` or `Math.random()`, where the check stopped before.
+- 0bc8eb4: Read a class that a Node module shares with the global object as the same object, as Node does. `require("node:buffer").Blob === Blob` was false before, and so were `File`, `atob`, `btoa`, `util.TextDecoder` and `crypto.webcrypto`. `node:url` and other modules also keep Node's own class after a program replaces the global.
+- 36ad2d3: Tells an `AbortSignal` by its class as Node does, through `instanceof`, `Object.getPrototypeOf(signal).constructor.name` and `Symbol.toStringTag`. node-fetch 2 and 3 test the `signal` option this way, and the check used to stop there.
+- 4b5fcf1: Prints a line that names the members of an exported class or object that the check doesn't call, such as getters, static methods and inherited methods. Before, a run could pass without a word about them.
+- 572125b: `tla tlapm` proves the `TLA.invariant` calls of a program whose state never changes. Beside a law or a contract it skipped them, so a false invariant passed, and without one it stopped.
+- 6b6cada: Run a file that imports every export of a Node module of which tla-ts models a part, such as `import * as WorkerThreads from "node:worker_threads"`. A member without a model stops the check by name where the program reads it.
+- 898afc0: Keeps the object that an assignment such as `box[key] = await value` uses as its key while it waits. The check used to lose that object, and could write another object's name as the key.
+- 9448550: Runs `TextDecoder` for UTF-8, both the global and the one from `node:util`, with `fatal`, `ignoreBOM` and `stream`. The check used to stop at its first `decode`. Another encoding still stops, by name.
+- adf29d2: `tla` checks the states that a re-exported function reaches when it changes the state and then throws. It used to explore no state if no call both changed the state and returned, so it could pass a file whose invariant fails.
+- d3a5d10: Prints the first line of an uncaught exception as Node does where an ES module read or set the error's stack before it threw the error, where the error has no frames, and where the module throws a value that isn't an object.
+- 81d6490: `check({ ...spec, trace })` and `npx tla <file> --trace <path>` check whether a spec allows the states that real code recorded. They name the first step that the spec doesn't allow, and the CLI then exits with 15.
+- 0c6e7dc: Says why a check of a directory can call none of its functions, such as a parameter of type `1 | "1"`. It said that the directory exports no function.
+- 235c569: `tla` checks `TLA.eventually`, `TLA.leadsTo` and `TLA.refines` in a program whose actions never change its state. It used to pass them without looking at any state.
+- 3262354: `tla` checks a directory whose calls take, return or throw text such as `é` or `😀`. It used to stop with `tla-ts can't show a string of a character TLA+ strings lack`. A trace shows such a character by its code, as in `main.set('\\u00E9')`.
+- eb1e8d8: `tla` refuses a contract or a law whose assumptions no call meets in a directory and in a file that the entry re-exports, not only in the entry.
+- 1e62f18: Runs `URL` on Node 26.8 and later, with `fileURLToPath`, `pathToFileURL`, `urlToHttpOptions`, `domainToASCII` and `domainToUnicode` of `node:url`. The check used to stop at the first use of one of them. A host with characters outside ASCII still stops, by name.
+- 53a4b5d: Runs `url.parse`, `url.format`, `url.resolve`, `url.resolveObject` and `url.Url` of `node:url` on Node 26.8 and later. The check used to stop at the first use of one of them.
+- c458ccd: Runs `URLSearchParams`, both the global and the one from `node:url`. The check used to stop at its first use.
+- 284a90e: Explores two states whose `TLA.view` values differ only in a private field, a closure variable, a class or another part that a trace doesn't show. The check counted them as one state and could pass although an invariant fails in the second one. A view that returns a time from the host's clock inside a `Date` now stops the check, as a view that returns `Date.now()` does.
+- ee654ff: Checks a large spec with a `VIEW` and temporal properties with the compiled search, when the `VIEW` is a tuple of the spec's variables. The interpreter starts the search and hands it over once enough states are queued, so a small spec costs what it did before. The compiled search now also compares functions, inside other functions, whose keys may be integers or model values.
+- 9254346: No longer reports a run where one read of `performance.now()` equals a time between two nanoseconds, such as `5.001953125`, which Node can't return in the first 24.8 days of a process.
+- 30be0c8: Proves programs that use all of `eventemitter3`, `superjson`, `qs`, `immer`, `cron-parser` and `semver` with `tla tlapm`. A proof can now run `URL`, a symbol's `description`, writes to an error's `stack` and the text of a TypeScript function. It also proves programs in which a package replaces an object that it made as it loaded. An error with a `code` from Node has a prototype of its own, as in Node.
+
+## 0.0.33
+
+### Patch Changes
+
+- d9e9a7c: Stops blaming correct code when a program calls a callback with an argument that tla-ts didn't list. The callback returned `undefined`, even where its type doesn't allow that, so `onValue(1000).x` failed the check. It now returns one of its own listed results. A callback that is a type predicate now tests every argument against its type.
+- 0973501: Runs `-simulate`, `-generate` and `-dfid` on a TypeScript model that calls a function of node:util, node:stream, node:crypto or node:zlib, or `eval` with a string that the program builds. They stopped with "tla-ts can't", though a normal check ran the same model.
+- 8c74158: Loads a CommonJS package that Rollup, TypeScript or Babel built with an import of node:http, node:https, node:url or another module of Node that tla-ts only stands in for. The check stopped at `"default" in http` or `http.__esModule` when the package loaded.
+- 62b2699: Runs Node's punycode in a package under node_modules that requires it, so a check loads node-fetch 2, whatwg-url and tr46. Where Node prints its deprecation warning, such as in the program's own files, the check still stops.
+- 1df0307: Proves that nothing reads an endless counter faster on several workers. The workers now also take the proof's states where fewer states than workers wait. With 8 workers, the check of Effect's `Effect.ts` took 12 minutes instead of 20 in one pair of runs. It takes as long as before with 4 workers, which already shared its proof.
+- 784a911: Starts faster when an invariant reaches a lot of code. A script that calls `gzipSync` once takes about 3 s less.
+- 723bb80: Loads CommonJS files faster by running sloppy functions in the native engine. `ramda` takes about 19% less CPU to load.
+- 9e8f05e: Fixes slow checks with `-coverage`. Since 0.0.32, each step searched the whole new state for sets that aren't listed yet, and one small class took nine times as long to check.
+- f97628e: Check a file faster when its functions return many values outside their declared types. The check of Effect's `Channel.ts` takes about 5% less CPU time.
+- 8da0905: Prints the trace of a violation much sooner where many steps lead out of the state before it and the states are large. Where a value of the violating state fails to evaluate, the trace now also prints what the steps before it print, as TLC does.
+
+## 0.0.32
+
+### Patch Changes
+
+- 8341674: Decompresses Brotli with Node's `node:zlib`: `brotliDecompress`, `brotliDecompressSync`, `createBrotliDecompress` and `BrotliDecompress`, with dictionaries and parameters. Each stopped by name before.
+- 1fc0ffc: Compresses Brotli with Node's `node:zlib` at qualities 4, 10 and 11: `brotliCompress`, `brotliCompressSync`, `createBrotliCompress` and `BrotliCompress`. Each stopped by name before. The other qualities still stop by name.
+- c4e0c44: Stops with a result, rather than on the heap limit, where a function returns a template literal of a counter that nothing else reads, as solid-js's `createUniqueId` does.
+- 8671cea: Puts only the environment variables that a program reads into its compiled code. The compiled code of a program that uses `process` changes once, and then stays the same when other variables change. A program that lists all of `process.env` still gets every variable.
+- 58ee395: `-coverage` now counts the comparisons TLC makes when it sorts a function's keys, where a filter or `DOMAIN` returned keys such as `SUBSET S`.
+- 920fbd1: Check a model faster when a step calls a function of node:util, node:stream, node:crypto or node:zlib. tla-ts no longer runs that step a second time before it compiles the library in.
+- 4af83d5: Runs `setInterval` and `clearInterval` in a program that runs once, such as a script or a test, until the program clears the interval. A model that starts an interval still stops, and the message now says why.
+- 8d9e6f5: Runs the promise jobs and timers that an action queues before it throws. Before, the check and the proof dropped them, and could pass an invariant that they break.
+- e183b16: Prints a note when an action sets a timer, calls `setImmediate`, posts a message to a `MessagePort` or starts work in `node:zlib`. tla-ts runs that callback before the next action, so a check doesn't cover another action that runs first. The note names the function and its line. State counts and exit codes stay the same.
+
 ## 0.0.31
 
 ### Patch Changes

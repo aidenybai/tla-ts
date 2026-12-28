@@ -1,7 +1,6 @@
 import type { CheckOptions, OutputLine, TraceFailure, TraceStep } from "./check";
 import { getTraceFailure } from "./check-failure";
 import type { ModelConfig } from "./config";
-import { runUncounted } from "./coverage";
 import { TlaEvaluationError } from "./errors";
 import { isImpureDefinition } from "./dependencies";
 import { getDefinitionNameTable } from "./lazy-body";
@@ -12,13 +11,11 @@ import { runWithScratchFiles } from "./scratch-files";
 import type { Search } from "./search";
 import { getActionLabel, type SpecAction } from "./spec-description";
 import type { Successor } from "./successors";
-import { isEvalException } from "./tlc/messages";
 import {
   formatState,
   getDiffBase,
   getFingerprintError,
   getPrintedCopy,
-  hasLazyPart,
   isEqualLikeTlc,
   type Value,
 } from "./values";
@@ -103,13 +100,6 @@ const isEqualOnRebuild = (value: Value, other: Value) => {
     if (!isSkippedComparison(error)) throw error;
     return false;
   }
-};
-
-const copyLazyParts = (value: Value): Value => {
-  if (typeof value !== "object" || !hasLazyPart(value)) return value;
-  if (value.kind === "Set") return { ...value, elements: value.elements.map(copyLazyParts) };
-  if (value.kind === "Function") return { ...value, range: value.range.map(copyLazyParts) };
-  return "cost" in value && value.cost ? { ...value, cost: { ...value.cost } } : { ...value };
 };
 
 interface StepSearch {
@@ -278,16 +268,9 @@ export const createTraceBuilder = (context: TraceContext) => {
     });
   // TLC's TLCStateMut#equals compares the values in TLC's order, and SetEnumValue#equals sorts both sets.
   const isEqualState = (state: Value[], successor: Value[]) =>
-    search.getTlcOrder().every((position) => {
-      const value = state[position];
-      const isEqual = isEqualOnRebuild(value, successor[position]);
-      const error = runUncounted(coverage, () =>
-        captureOutput(() => getFingerprintError(copyLazyParts(value))),
-      ).result;
-      // TLC converts a lazy value as it compares it, so a conversion that throws an EvalException fails the comparison with the fingerprint's error.
-      if (error && isEvalException(error) && hasLazyPart(value)) throw error;
-      return isEqual;
-    });
+    search
+      .getTlcOrder()
+      .every((position) => isEqualOnRebuild(state[position], successor[position]));
   const runWhileExpanding = <Result>(index: number, run: () => Result) => {
     const expanding = { ...current };
     Object.assign(current, { index, isExpanding: true, candidate: undefined });

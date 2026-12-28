@@ -6,6 +6,128 @@ import { compileSymbolicProofSpec } from "../../src/typescript/symbolic/proof";
 
 const FEATURES: [string, string][] = [
   [
+    "writes an error's stack",
+    `const error = new Error("failed");
+error.stack = undefined;
+const heir = Object.create(new Error("parent"));
+heir.stack = "own";
+return (error.stack === undefined && error.message === "failed" && Object.keys(error).length === 0 &&
+    Object.getPrototypeOf(heir).stack === "own" && !Object.hasOwn(heir, "stack"));`,
+  ],
+  [
+    "writes an error that JavaScript throws",
+    `try {
+    null.missing;
+    return false;
+}
+catch (error) {
+    error.message = "changed";
+    error.stack = "none";
+    return error.message === "changed" && error.stack === "none" && error instanceof TypeError;
+}`,
+  ],
+  [
+    "keeps an array element that can't be deleted",
+    `const describe = (index, run) => {
+  const list = Object.defineProperty([1, 2, 3], index, { configurable: false });
+  try {
+    run(list);
+  } catch (error) {
+    return error.name + " " + list.join() + " " + list.length;
+  }
+  return list.join();
+};
+return describe(1, (list) => { list.length = 0; }) === "TypeError 1,2 2" &&
+  describe(1, (list) => list.splice(0, 3)) === "TypeError 1,2, 3" &&
+  describe(1, (list) => list.pop()) === "1,2" &&
+  describe(2, (list) => list.pop()) === "TypeError 1,2,3 3" &&
+  describe(2, (list) => list.shift()) === "TypeError 2,3,3 3" &&
+  describe(2, (list) => list.splice(0, 2, 7)) === "TypeError 1,3,3 3";`,
+  ],
+  [
+    "changes an array in Node's order until a write fails",
+    `const describe = (list, run) => {
+  try {
+    run(list);
+  } catch (error) {
+    return error.name + " " + list.join();
+  }
+  return list.join();
+};
+const fixLength = () => Object.defineProperty([1, 2, 3], "length", { writable: false });
+const fixFirst = () => Object.defineProperty([1, 2, 3], 0, { writable: false });
+return describe(fixLength(), (list) => list.unshift(9)) === "TypeError 1,2,3" &&
+  describe(fixLength(), (list) => list.shift()) === "TypeError 2,3," &&
+  describe(fixLength(), (list) => list.splice(0, 2, 7)) === "TypeError 7,3," &&
+  describe(fixLength(), (list) => list.sort((left, right) => right - left)) === "3,2,1" &&
+  describe(fixFirst(), (list) => list.unshift(9)) === "TypeError 1,1,2,3" &&
+  describe(fixFirst(), (list) => list.unshift()) === "1,2,3" &&
+  describe(Object.freeze([]), (list) => list.pop()) === "TypeError " &&
+  describe(Object.freeze([]), (list) => list.shift()) === "TypeError " &&
+  describe(Object.freeze([1]), (list) => list.splice(0, 0)) === "TypeError 1" &&
+  describe(Object.freeze([1]), (list) => list.sort()) === "1" &&
+  describe(Object.freeze([1]), (list) => list.reverse()) === "1";`,
+  ],
+  [
+    "reads a symbol's description",
+    `return (Symbol("tag").description === "tag" && Symbol().description === undefined &&
+    Symbol.iterator.description === "Symbol.iterator");`,
+  ],
+  [
+    "reads what Node adds to an error",
+    `const describe = (run) => {
+  try {
+    run();
+  } catch (error) {
+    return [
+      error instanceof TypeError,
+      Object.getPrototypeOf(error) === TypeError.prototype,
+      Object.getOwnPropertyNames(error).join(" "),
+      JSON.stringify(error),
+    ].join();
+  }
+  return "";
+};
+const url = new URL("https://example.com");
+return describe(() => new URL("nope")) ===
+    'true,true,stack message code input,{"code":"ERR_INVALID_URL","input":"nope"}' &&
+  describe(() => new URL("nope", "bad")).endsWith(',"input":"nope","base":"bad"}') &&
+  describe(() => { url.href = "bad"; }) ===
+    'true,false,stack code input message,{"code":"ERR_INVALID_URL","input":"bad"}' &&
+  describe(() => new URL()) === 'true,false,stack code message,{"code":"ERR_MISSING_ARGS"}' &&
+  describe(() => URL.canParse()) === 'true,false,stack code message,{"code":"ERR_MISSING_ARGS"}' &&
+  describe(() => Buffer.from(5)) === 'true,false,stack code message,{"code":"ERR_INVALID_ARG_TYPE"}' &&
+  describe(() => BigInt("x")) === "false,false,stack message,{}" &&
+  (() => {
+    try {
+      Buffer.alloc(-1);
+    } catch (error) {
+      const parent = Object.getPrototypeOf(error);
+      return error instanceof RangeError && Object.getPrototypeOf(parent) !== RangeError.prototype;
+    }
+    return false;
+  })();`,
+  ],
+  [
+    "reads and writes a URL",
+    `const url = new URL("../b?c=1#d", "https://User@Example.com:443/a/x");
+const before = [url.href, url.origin, url.host, url.pathname, url.search, url.hash].join();
+url.port = "8080";
+url.pathname = "/a b";
+let isRejected = false;
+try {
+    new URL("no scheme");
+}
+catch (error) {
+    isRejected = error instanceof TypeError;
+}
+return (before === "https://User@example.com/b?c=1#d,https://example.com,example.com,/b,?c=1,#d" &&
+    String(url) === "https://User@example.com:8080/a%20b?c=1#d" &&
+    JSON.stringify({ url }) === '{"url":"https://User@example.com:8080/a%20b?c=1#d"}' &&
+    url instanceof URL && Object.keys(url).length === 0 &&
+    URL.canParse("a:b") && !URL.canParse("/b") && isRejected);`,
+  ],
+  [
     "hoists var",
     `const before = typeof late;
 if (before) {
@@ -939,7 +1061,151 @@ const checkModule = (module: string) =>
     config: "INIT Init\nNEXT Next\nINVARIANT Inv\n",
   });
 
+const HELD: [string, string][] = [
+  [
+    "a function's this",
+    "const read = (function (this: Box) { return () => this.value; }).call(first);",
+  ],
+  ["a bound function", "const read = (function (this: Box) { return this.value; }).bind(first);"],
+  ["a bound argument", "const read = ((box: Box) => box.value).bind(undefined, first);"],
+  [
+    "a getter",
+    "const view = { get value() { return kept.value; } }; const kept = first; const read = () => view.value;",
+  ],
+  ["a Map", "const kept = new Map([[1, first]]); const read = () => kept.get(1)?.value ?? 0;"],
+  ["a prototype", "const kept: Box = Object.create(first); const read = () => kept.value;"],
+  [
+    "super",
+    "const kept = { __proto__: first, read() { return super.value; } }; const read = () => kept.read();",
+  ],
+  [
+    "a class's field",
+    "class Reader { read = () => first.value; } const reader = new Reader(); const read = () => reader.read();",
+  ],
+  ["a proxy", "const kept = new Proxy(first, {}); const read = () => kept.value;"],
+];
+
 describe("the proof of a program that runs its packages' code", () => {
+  it.each(HELD)(
+    "keeps an object that a step replaces but %s still reads",
+    async (_name, reader) => {
+      const module = compileProgram(`interface Box {
+  value: number;
+  extra?: number;
+}
+const first: Box = { value: 0 };
+${reader}
+const holder = { box: first };
+export const replace = () => {
+  holder.box.extra = 1;
+  holder.box.value = 1;
+  holder.box = { value: 0 };
+};
+export const isUnread = () => read() === 0;
+`);
+      const result = await check({
+        source: `${module.slice(0, module.indexOf("THEOREM Invariance")).replace(", TLAPS", "")}====\n`,
+        config: "INIT Init\nNEXT Next\nINVARIANT isUnread\nCHECK_DEADLOCK FALSE\n",
+      });
+      expect(result.failure).toBeUndefined();
+      expect(result.violation?.name).toBe("isUnread");
+    },
+  );
+
+  it("lists a counter with the table it counts, where the proof already joins two places", () => {
+    const module = compileProgram(`const cache = new Map<string, number>();
+const order: string[] = [];
+let count = 0;
+export const save = (key: "a" | "b" | "c" | "d", value: 1 | 2 | 3) => {
+  if (!cache.has(key)) {
+    order.push(key);
+    count++;
+  }
+  cache.set(key, value);
+  if (order.length === 3) {
+    cache.delete(order.shift() ?? "");
+    count--;
+  }
+};
+export const isCounted = () => cache.size === count && order.length === count;
+`);
+    expect(module).toMatch(/TypeOK == state \\in 0\.\.\d+\n/);
+  });
+
+  it("reads the text of a function as Node does, with its types blanked", () => {
+    const source = `${COUNTER}const double = (value: number): number => value * 2;
+export const holds = (): boolean => double.toString() === "(value        )         => value * 2";
+`;
+    expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
+  });
+
+  it("keeps two objects that a step swaps", async () => {
+    const result = await checkModule(
+      compileProgram(`let left = { value: 0 };
+let right = { value: 1 };
+export const swap = () => {
+  const held = left;
+  left = right;
+  right = held;
+};
+export const add = () => {
+  if (left.value < 3) left.value += 2;
+};
+export const isApart = () => left.value % 2 !== right.value % 2;
+export const isWhole = () => left.value >= 0 && right.value >= 0 && left.value + right.value <= 7;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(12);
+  });
+
+  it("changes an object that an earlier step took out of its place", async () => {
+    const source = `let kept: { value: number } | undefined = { value: 0 };
+let taken: { value: number } | undefined;
+export const take = () => {
+  if (kept === undefined) return;
+  taken = kept;
+  kept = undefined;
+};
+export const change = () => {
+  if (taken !== undefined) taken.value = 1;
+};
+export const isOnePlace = () => kept === undefined || taken === undefined;
+`;
+    const result = await checkModule(
+      compileProgram(`${source}export const isKeptWhole = () => kept === undefined || kept.value === 0;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(3);
+    const broken = await checkModule(
+      compileProgram(`${source}export const isUnchanged = () => taken === undefined || taken.value === 0;
+`),
+    );
+    expect(broken.status).toBe("invariant-violation");
+  });
+
+  it("drops what a replaced object holds, which no later step reads", async () => {
+    const result = await checkModule(
+      compileProgram(`const store = { table: {} as Record<string, { value: number }>, count: 0 };
+export const add = (name: "a" | "b", value: 1 | 2) => {
+  if (name in store.table) return;
+  store.table[name] = { value };
+  store.count++;
+};
+export const clear = () => {
+  store.table = {};
+  store.count = 0;
+};
+export const isCounted = () => Object.keys(store.table).length === store.count;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(26);
+  });
   it.each(FEATURES)("runs code that %s as Node does", (_name, body) => {
     expect(new Function(`"use strict";\n${body}`)()).toBe(true);
     const source = `${COUNTER}export const holds = (): boolean => {\n${body}\n};\n`;

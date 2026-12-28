@@ -79,6 +79,41 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 | `-github`        | Prints a GitHub Actions error annotation for each failure                                                                                                                                                                        |
 | `-strictThrows`  | Fails a TypeScript check on every value an action or check throws, with status 14. Without it, only a `TypeError`, `RangeError` or `ReferenceError` from the engine fails the run                                                |
 | `-shared`        | Checks several TypeScript files in grouped child processes. It applies with one worker and without `-inv` or `-postCondition`                                                                                                    |
+| `--trace <file>` | Checks whether the spec allows the states that real code recorded in this file, instead of searching every state                                                                                                                 |
+
+### Check a trace from real code
+
+`--trace <file>` checks whether the spec allows a sequence of states that real code recorded. TLA-ts follows the trace instead of searching every state. It works for a `.tla.ts` model and for a `.tla` spec:
+
+```shell
+npx tla lock.tla.ts --trace trace.ndjson
+```
+
+The file holds one step in JSON on each line, or a JSON array of steps. TLA-ts reads the file as an array if its first character is `[`:
+
+```json
+{ "holder": null }
+{ "action": "acquire", "state": { "holder": "a" } }
+{ "holder": null }
+```
+
+[Validate a trace](/docs/api#validate-a-trace) lists the forms of a step and how TLA-ts compares values. If the spec allows the trace, `tla` prints this line and exits with 0:
+
+```text
+The spec allows the trace: a behavior of the spec matches all of its 3 steps.
+```
+
+If the spec doesn't allow the trace, `tla` names the first step that doesn't fit and exits with 15. It then prints a behavior that matches the steps before it. Steps count from 0, so step 0 is `State 1` of that behavior:
+
+```text
+Error: No step of the spec leads from step 1 of the trace to step 2. The closest that the spec comes: release("a") reaches holder = Null.
+Step 2 of the trace:
+holder = 'b'
+```
+
+A state that violates an invariant exits with 12, as in a search. A trace file that TLA-ts can't read, or that names an unknown variable or action, exits with 255.
+
+`--trace` takes one spec. It doesn't combine with `-simulate`, `-generate`, `-dfid` or `-dump`, and it doesn't check contracts or a service directory.
 
 ## Options for `tla tlapm`
 
@@ -120,8 +155,9 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 |   10 | An assumption is violated, or a function throws an engine error in a TypeScript file without state |
 |   11 | A deadlock is reached                                                                              |
 |   12 | An invariant is violated                                                                           |
-|   13 | A liveness or action property is violated, such as an `@always` export                             |
+|   13 | A liveness or action property is violated, such as one that `TLA.always` states                    |
 |   14 | An `Assert` is violated                                                                            |
+|   15 | The spec doesn't allow the trace that `--trace` names                                              |
 |   75 | Evaluating the spec failed, or TLA-ts can't call any export of a TypeScript file                   |
 |   76 | Evaluating a safety property failed                                                                |
 |   77 | Evaluating a liveness property failed                                                              |

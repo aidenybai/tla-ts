@@ -191,12 +191,14 @@ const work = async (data: WorkerData) => {
         strings: [],
         marks: [],
         flags,
+        events: undefined,
       });
     }
     const startedAt = performance.now();
     const rankedCount = getRankedCount();
     freezeStringOrder();
     isShown = false;
+    environment.runtime.reportedEvents.clear();
     environment.runtime.getLevel = (state) => (state === parent ? entry.level : entry.level + 1);
     environment.runtime.getCurrentState = () => parent;
     const actions: (string | undefined)[] = [];
@@ -258,6 +260,10 @@ const work = async (data: WorkerData) => {
       strings,
       marks,
       flags,
+      events:
+        environment.runtime.reportedEvents.size === 0
+          ? undefined
+          : [...environment.runtime.reportedEvents],
     };
     send(result);
     if (isThrown) end();

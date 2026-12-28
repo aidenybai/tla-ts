@@ -526,8 +526,9 @@ export const isFree = () => box.seats[0].taken + box.seats[1].taken < ${most};
     });
 
     describe("of a model checked up to permutations", () => {
-      const symmetric = `/** @symmetric */
+      const symmetric = `import { TLA } from "tla";
 type User = "u1" | "u2" | "u3";
+TLA.symmetric<User>();
 interface Entry { user: User; count: number }
 const box: { entries: Entry[]; held: Entry | null } = { entries: [], held: null };
 export const add = (user: User) => {
@@ -556,7 +557,7 @@ export const isShort = () => box.entries.length < 3;
   describe("with a refinement", () => {
     const getRefinedOutcome = (module?: SpecEdit["module"]) =>
       getOutcome(
-        `${getSource(5)}/** @refines ./Abstract.tla */\nexport const refines = () => ({ total: box.seats[0].taken + box.seats[1].taken });\n`,
+        `import { TLA } from "tla";\n${getSource(5)}export const refines = TLA.refines("./Abstract.tla", () => ({ total: box.seats[0].taken + box.seats[1].taken }));\n`,
         "seats.tla.ts",
         false,
         true,
@@ -721,7 +722,7 @@ describe("check an edited spec whose program tla-ts compiles again during the ch
   describe("a refinement whose abstract module is edited", () => {
     const getEditedOutcome = (text: string, specEdit?: SpecEdit) =>
       getOutcome(
-        `let total = 0;\nexport const add = () => {\n  if (total < 2 && ${text}.length === 7) total += 1;\n};\n/** @refines ./Abstract.tla */\nexport const refines = () => ({ total });\n`,
+        `import { TLA } from "tla";\nlet total = 0;\nexport const add = () => {\n  if (total < 2 && ${text}.length === 7) total += 1;\n};\nexport const refines = TLA.refines("./Abstract.tla", () => ({ total }));\n`,
         "model.tla.ts",
         false,
         true,
@@ -782,6 +783,55 @@ describe("run a step's chain of timers within the CLI's stack", () => {
     expect(await getCliStackOutcome(getSource(9600), "chain.ts")).toMatchObject({
       status: "invariant-violation",
       name: "isFirst",
+    });
+  });
+});
+
+describe("make an error in a job whose promises wait for each other", () => {
+  it("stops at the stack's limit, where Node never ends", async () => {
+    const source = `let seen = "";
+export const run = () => {
+  let settle: (value: unknown) => void = () => {};
+  const start = new Promise((resolve) => { settle = resolve; });
+  void start.then(() => {}).then(settle);
+  void Promise.resolve(1).then(() => { seen = new Error("late").message; }).then(settle);
+};
+`;
+    const outcome = await getCliStackOutcome(source, "cycle.ts");
+    expect(outcome.status).toBe("error");
+    expect(outcome.message).toContain("StackOverflowError");
+  });
+});
+
+describe("run 30,000 awaits that throw at once in one step", () => {
+  const source = `let left = -1;
+const promise = Promise.resolve();
+Object.defineProperty(promise, "constructor", { get() { throw 0; } });
+const work = async () => {
+  while (left > 0) {
+    try { await promise; } catch { left -= 1; }
+  }
+};
+export const run = () => {
+  left = 30000;
+  void work();
+};
+export const isOpen = () => left !== 0;
+`;
+
+  it("agrees with Node", async () => {
+    expect(
+      runNode(
+        {
+          "awaits.ts": source,
+          "run.mts": 'import { isOpen, run } from "./awaits.ts";\nrun();\nconsole.log(isOpen());\n',
+        },
+        "run.mts",
+      ).stdout,
+    ).toBe("false\n");
+    expect(await getCliStackOutcome(source, "awaits.ts")).toMatchObject({
+      status: "invariant-violation",
+      name: "isOpen",
     });
   });
 });

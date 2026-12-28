@@ -7,6 +7,7 @@ uniform float ignition;
 uniform vec4 ripple;
 uniform vec4 head;
 uniform float dark;
+uniform vec2 gather;
 
 vec3 rotate(vec3 spot) {
   float away = spot.z * turn.x - spot.x * turn.y;
@@ -20,6 +21,15 @@ vec3 place(vec3 spot) {
   vec3 seen = rotate(spot);
   float near = 1.0 / (1.0 - seen.z * 0.5);
   return vec3(frame.z + seen.x * near * frame.x, frame.y + seen.y * near * frame.x, seen.z);
+}
+vec3 placeInCount(vec3 spot) {
+  vec3 seen = rotate(spot);
+  float near = 1.0 / (1.0 - seen.z * 0.5);
+  return vec3(view * 0.5 + seen.xy * near * frame.x, seen.z);
+}
+float getGather(float seed) {
+  float share = clamp(gather.x * 1.5 - 0.5 * seed, 0.0, 1.0);
+  return share * share * (3.0 - 2.0 * share);
 }
 vec4 toClip(vec3 spot) {
   return vec4(spot.x / view.x * 2.0 - 1.0, 1.0 - spot.y / view.y * 2.0, -spot.z * 0.6, 1.0);
@@ -49,6 +59,7 @@ layout(location = 1) in vec3 normal;
 layout(location = 2) in vec2 face;
 layout(location = 3) in vec4 bug;
 layout(location = 4) in vec2 state;
+layout(location = 5) in vec3 counted;
 out vec3 facing;
 out vec2 spot;
 out float heat;
@@ -64,10 +75,17 @@ void main() {
   heat = state.x * (fire * (0.62 + 0.38 * bug.w) + flash);
   shine = getShine(bug.xyz);
   float wide = size * (0.7 + 0.6 * bug.w) * state.y * (1.0 + 0.45 * flash * state.x);
-  vec3 seen = place(bug.xyz + TIP * corner * wide);
-  facing = rotate(TIP * normal);
+  float gathered = getGather(bug.w);
+  heat = mix(heat, 1.08, gathered);
+  mat3 tip = mat3(mix(TIP[0], vec3(1.0, 0.0, 0.0), gathered), mix(TIP[1], vec3(0.0, 1.0, 0.0), gathered), mix(TIP[2], vec3(0.0, 0.0, 1.0), gathered));
+  vec3 seen = mix(
+    place(bug.xyz + tip * corner * wide),
+    placeInCount(counted + tip * corner * gather.y),
+    gathered
+  );
+  facing = rotate(tip * normal);
   spot = face;
-  depth = seen.z;
+  depth = seen.z + 0.6 * gathered;
   gl_Position = toClip(seen);
 }
 `;
@@ -125,7 +143,7 @@ void main() {
   across = corner.y;
   lit = state.x * getFire(reach);
   glow = getShine(middle) + getRipple(middle) + getFlash(reach) * lit * step(ignition, 3.0);
-  glow = glow * state.x + clamp(0.3 + seen.z * 0.3, 0.06, 0.6);
+  glow = (glow * state.x + clamp(0.3 + seen.z * 0.3, 0.06, 0.6)) * max(0.0, 1.0 - gather.x * 4.0);
   gl_Position = toClip(seen + vec3(0.0, 0.0, -0.004));
 }
 `;
@@ -187,16 +205,18 @@ uniform float isComet;
 layout(location = 0) in vec2 corner;
 layout(location = 1) in vec4 bug;
 layout(location = 2) in vec2 state;
+layout(location = 3) in vec3 counted;
 out vec2 spot;
 out float strength;
 
 void main() {
   vec3 center = isComet > 0.5 ? head.xyz : bug.xyz;
-  vec3 seen = place(center);
+  float gathered = isComet > 0.5 ? 0.0 : getGather(bug.w);
+  vec3 seen = mix(place(center), placeInCount(counted), gathered);
   float reach = distance(center, origin);
   float flash = getFlash(reach) * getFire(reach) * step(ignition, 3.0) + getRipple(center);
   strength = isComet > 0.5 ? head.w : state.x * (0.1 * getFire(reach) + 0.55 * flash);
-  float wide = isComet > 0.5 ? 58.0 : size * frame.x * (2.2 + 2.0 * flash) * state.y;
+  float wide = isComet > 0.5 ? 58.0 : mix(size * (2.2 + 2.0 * flash) * state.y, gather.y * 3.4, gathered) * frame.x;
   spot = corner;
   gl_Position = strength < 0.01 ? vec4(2.0) : toClip(vec3(seen.xy + corner * wide, seen.z));
 }

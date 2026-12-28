@@ -434,6 +434,24 @@ export const show = () => {
   });
 });
 
+it.each([
+  ["0", []],
+  ["0 | 1", [2]],
+  ["0 | 1 | 2", [3, 2]],
+])(
+  "offers a proof's states to 4 workers while two wait, for a mode of %s",
+  async (modes, waiting) => {
+    const source = `${STORE}${ADD}let mode = 0;
+export const turn = (to: ${modes}) => {
+  mode = to;
+};
+`;
+    const result = await early.checkModel(source, "default", undefined, undefined, { workers: 4 });
+    expect(result).toMatchObject({ status: "success", counter: { name: "store.count" } });
+    expect(result.offers.at(-1)).toEqual(waiting);
+  },
+);
+
 it("finds the same deadlock as a search without a proof", async () => {
   const source = `${STORE}let mode = 0;
 export const add = () => {
@@ -956,7 +974,7 @@ describe("doesn't start or finish a proof", () => {
   });
 
   it("under a view of the number", async () => {
-    const source = `${STORE}${ADD}/** @view */\nexport const getCount = () => store.count;\n`;
+    const source = `import { TLA } from "tla";\n${STORE}${ADD}export const getCount = TLA.view(() => store.count);\n`;
     expect(await checkEarly(source)).toMatchObject(OVER_LIMIT);
   });
 
@@ -1044,7 +1062,10 @@ export const add = () => {
         "a check",
         'const getName = () => `#${store.count}`;\nexport const isNamed = () => getName().startsWith("#");\n',
       ],
-      ["a view", "/** @view */\nexport const getName = () => `#${store.count}`;\n"],
+      [
+        "a view",
+        'import { TLA } from "tla";\nexport const getName = TLA.view(() => `#${store.count}`);\n',
+      ],
       [
         "a guard",
         "const getNames = () => new Set([`#${store.count}`]);\nlet isPicked = false;\nexport const pick = (name: string) => {\n  if (!getNames().has(name)) return;\n  isPicked = !isPicked;\n};\n",
@@ -1273,6 +1294,11 @@ ${members}`;
       ["in a for-await loop", `for await (const _turn of [1]) return ${TEXT};`],
     ])("stops where the model calls an async function that returns it %s", async (_title, body) => {
       const source = `${STORE}export const add = async () => {\n  ${body}\n};\n`;
+      expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+    });
+
+    it("stops where the model calls an async function that returns the counter itself", async () => {
+      const source = `${STORE}export const add = async () => store.count++;\n`;
       expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
     });
   });

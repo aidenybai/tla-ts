@@ -7,6 +7,8 @@ const LOCALE = /locale/i;
 const VARYING = "a Date that depends on the state";
 
 /** Adds Date, for a time that the program gives. The time now is a refusal. */
+const PINNED_TIME = Date.UTC(2025, 0, 1);
+
 export const addDates = (heap: Heap, tools: Tools) => {
   const requireDate = (value: JsValue): JsObject => {
     if (value instanceof JsObject && value.className === "Date") return value;
@@ -18,7 +20,11 @@ export const addDates = (heap: Heap, tools: Tools) => {
 
   const readTime = (args: readonly JsValue[]) => {
     const value = args[0];
-    if (args.length === 0) throw heap.refuse("a read of the time now");
+    if (args.length === 0) {
+      const now = heap.readHost("new Date()", PINNED_TIME);
+      if (typeof now === "number") return now;
+      throw heap.refuse("a read of the time now");
+    }
     if (args.length > 1) return Reflect.construct(Date, readArguments(args)).getTime();
     if (value instanceof JsObject && value.className === "Date") return value.time;
     const primitive = heap.toConcrete(heap.toPrimitive(value, "default"), VARYING);
@@ -38,7 +44,7 @@ export const addDates = (heap: Heap, tools: Tools) => {
   );
   tools.addMethods(constructor.constructor, {
     UTC: (_receiver, args) => Reflect.apply(Date.UTC, Date, readArguments(args)),
-    now: () => heap.createUnknown("number"),
+    now: () => heap.readHost("Date.now()", PINNED_TIME),
     parse: (_receiver, args) => Date.parse(heap.toText(args[0])),
   });
   const prototype = constructor.prototype;

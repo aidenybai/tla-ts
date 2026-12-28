@@ -8,6 +8,9 @@ const WORK_STOP = "tla-ts can't tell when Node finishes zlib's work among other 
 
 export const ORDER_VIEW = "OrderView";
 
+export const getOrderView = (config: string) =>
+  config.split("\n").includes(`VIEW ${ORDER_VIEW}`) ? ORDER_VIEW : undefined;
+
 // Node reads UV_THREADPOOL_SIZE with C's atoi.
 const getThreadCount = (setting: string | undefined) => {
   if (setting === undefined) return DEFAULT_THREADS;
@@ -16,7 +19,7 @@ const getThreadCount = (setting: string | undefined) => {
 };
 
 // Node's loop fires timers, then ends the work that its poll phase finds, then runs the immediates.
-const DEFINITIONS = String.raw`OrderNames == <<"deflate", "inflate", "gzip", "gunzip", "deflateRaw", "inflateRaw", "unzip", "brotliDecompress">>
+const DEFINITIONS = String.raw`OrderNames == <<"deflate", "inflate", "gzip", "gunzip", "deflateRaw", "inflateRaw", "unzip", "brotliDecompress", "brotliCompress">>
 OrderField(s, name) == IF name \in DOMAIN s.time THEN s.time[name] ELSE <<>>
 OrderStripped(s) == [s EXCEPT !.time = [name \in DOMAIN @ \ {"calls", "log", "order"} |-> @[name]]]
 OrderCalls(s, handle, mode) ==
@@ -103,8 +106,8 @@ const MODEL_ALIAS = /^ModelAlias == (ApplyTo\(\w+, (\w+)\))$/m;
 
 const STEP_PATCHES: readonly (readonly [pattern: RegExp, replacement: string])[] = [
   [
-    /^StepEnd\(s\) == ClockStepEnd\(CanonicalState\(\[WithoutMatch\(s\)(.*)$/m,
-    "StepEnd(s) == OrderEnd(s, ClockStepEnd(CanonicalState([OrderStripped(WithoutMatch(s))$1)",
+    /^StepEnd\(s\) == (Clock\w+End\(CanonicalState\(\[)WithoutMatch\(s\)(.*)$/m,
+    "StepEnd(s) == OrderEnd(s, $1OrderStripped(WithoutMatch(s))$2)",
   ],
   [MODEL_ALIAS, `ModelAlias == OrderShown($2, $1)\n${ORDER_VIEW} == OrderStripped($2)`],
   [/^(\w*SymmetricView\w* == ApplyTo\(\w+, )(\w+)\)$/m, "$1OrderStripped($2))"],
