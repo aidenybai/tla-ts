@@ -190,6 +190,7 @@ CssShorthand(name, ts) ==
                 height == CssOnlyProperty(N("column-height"), slashes[2])
             IN IF Len(slashes) > 2 \/ first = Absent THEN Absent ELSE IF Len(slashes) = 1 THEN CssExpand(name, texts) ELSE IF height = Absent THEN Absent ELSE CssExpand(name, (N("column-height") :> height) @@ texts)
        [] name = N("white-space") -> CssWhiteSpace(name, ts)
+       [] name \in CssPageBreaks -> LET value == CssAll(style.syntax, ts) IN IF value = Absent THEN Absent ELSE <<[name |-> subs[1], value |-> IF WebLower(ts[1].v) = N("always") THEN N("page") ELSE WebLower(ts[1].v)]>>
        [] name = N("glyph-orientation-vertical") -> IF CssAll(style.syntax, ts) = Absent THEN Absent ELSE <<[name |-> subs[1], value |-> IF ts[1].t = "ident" THEN N("mixed") ELSE IF NumIsZero(StrToNum(ts[1].raw)) THEN N("upright") ELSE N("sideways")]>>
        [] name = N("marker") -> LET value == CssOnlyProperty(subs[1], ts) IN IF value = Absent THEN Absent ELSE [i \in DOMAIN subs |-> [name |-> subs[i], value |-> value]]
        [] name = N("position-try") ->
@@ -285,6 +286,7 @@ CssFontVariant(name, ts) ==
        [] Len(ts) = 1 /\ CssIsWord(ts, 1, N("none")) -> CssExpand(name, N("font-variant-ligatures") :> N("none"))
        [] isPlain \/ got = Absent -> Absent
        [] OTHER -> CssExpand(name, CssGotTexts(subs, got))
+CssPageBreaks == {N("page-break-before"), N("page-break-after"), N("page-break-inside")}
 CssWhiteSpace(name, ts) ==
   LET word == IF Len(ts) = 1 /\ ts[1].t = "ident" THEN WebLower(ts[1].v) ELSE <<>>
       Of(collapse, wrap) == <<[name |-> N("white-space-collapse"), value |-> collapse], [name |-> N("text-wrap-mode"), value |-> wrap], [name |-> N("white-space-trim"), value |-> N("none")]>>
@@ -531,6 +533,7 @@ CssShortText(name, values) ==
                 kept == SelectSeq(<<1, 2, 3>>, LAMBDA i : list[i] # <<N("collapse"), N("wrap"), N("none")>>[i])
             IN CASE isKept /\ list[1] = N("preserve") -> IF list[2] = N("wrap") THEN N("pre-wrap") ELSE N("pre") [] isKept /\ list[1] = N("preserve-breaks") /\ list[2] = N("wrap") -> N("pre-line")
                  [] kept = <<>> -> N("normal") [] OTHER -> SvgJoin([i \in DOMAIN kept |-> list[kept[i]]], <<32>>)
+       [] name \in CssPageBreaks -> IF list[1] = N("page") THEN N("always") ELSE IF list[1] \in {N("auto"), N("left"), N("right"), N("avoid")} THEN list[1] ELSE <<>>
        [] name = N("position-try") -> IF list[1] = N("normal") THEN list[2] ELSE SvgJoin(list, <<32>>)
        [] name \in {N("grid-template"), N("grid")} -> CssGridText(name, values)
        [] style.syntax.k = "some" -> Told

@@ -649,7 +649,7 @@ LayoutWide(g, box, name, base, extra, free) ==
       Made(size) == LayoutCalced(box.v, name, size, base, extra)
       isLed == name = N("width") /\ box.display # N("embedded") /\ AspectIsLed(box, base)
   IN CASE isLed -> AspectWide(box, N("height"), base, extra)
-       [] box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LayoutSize(box.v, name, base, extra)
+       [] box.display = N("embedded") \/ ~(isLimited \/ word \in {N("min-content"), N("max-content"), N("fit-content"), N("stretch")}) -> LET size == LayoutSize(box.v, name, base, extra) IN IF size = Absent \/ ~LayoutIsTable(box) THEN size ELSE size + TableOver(g, box)
        [] word = N("min-content") -> Made(span[1]) [] word = N("max-content") -> Made(span[2])
        [] isLimited -> LET room == LayoutStretched(box.v, name, base, extra, 2) IN IF room = Absent THEN Absent ELSE Made(Fit(room))
        [] free = Absent -> Absent [] word = N("stretch") -> Made(free) [] OTHER -> Made(Fit(free))
@@ -683,7 +683,7 @@ LayoutBlockWidth(g, box, kid, edges, room, h) ==
       free == LayoutMax(room - extra - LayoutOr(left, 0) - LayoutOr(right, 0), 0)
       asked == IF kid.node = Null THEN Absent ELSE LayoutWideOf(g, kid, room, extra, free)
       given == IF natural # Absent THEN natural ELSE asked
-      span == LayoutSpan(g, kid)
+      span == LayoutPlacedSpan(g, kid)
       word == LayoutAsked(box, kid)
       isStretched == word = N("stretch") /\ left # Absent /\ right # Absent
       isFit == IF word = N("normal") THEN LayoutIsTable(kid) \/ ModeIsCrossed(kid) ELSE ~isStretched
@@ -782,6 +782,9 @@ LayoutNatural(g, kid) ==
        [] OTHER -> Sized(LayoutCharacters(font, 20), font.line, FALSE)
 
 \* The least and most content widths of a box, from its content without its own size (CSS 2 §10.3.5). The most is at least the least (CSS Sizing 3 §2.1).
+\* The widths that a box which is laid out chooses from.
+LayoutPlacedSpan(g, box) ==
+  IF ~LayoutIsTable(box) \/ ModeIsTurned(box) \/ LayoutHeldSize(box, 1) # Absent THEN LayoutSpan(g, box) ELSE TableSpan([g EXCEPT !.inward = LayoutInward(g, box)], box, TRUE)
 LayoutSpan(g, box) == LET span == LayoutSpanOf([g EXCEPT !.inward = LayoutInward(g, box)], box) IN <<span[1], LayoutMax(span[1], span[2])>>
 \* The height that percentages in a box are of while its widths are measured, which goes through anonymous boxes, and in quirks mode through those without a height.
 LayoutInward(g, box) ==
@@ -792,7 +795,7 @@ LayoutSpanOf(g, box) ==
   IF ModeIsTurned(box) /\ box.display # N("embedded") THEN ModeSpan(g, box)
   ELSE IF box.display = N("embedded") THEN LET edges == LayoutEdges(box.v, 0) IN LET size == LayoutEmbeddedSize(g, box, edges, Absent, Absent).w IN <<size, size>>
   ELSE IF LayoutHeldSize(box, 1) # Absent THEN <<LayoutHeldSize(box, 1), LayoutHeldSize(box, 1)>>
-  ELSE IF LayoutIsTable(box) THEN TableSpan(g, box)
+  ELSE IF LayoutIsTable(box) THEN TableSpan(g, box, FALSE)
   ELSE IF RubyIsGroup(box) THEN LET w == LayoutSum(RubyWidths(g, box)) IN <<w, w>>
   ELSE IF LayoutIsFlex(box) THEN FlexSpan(g, box)
   ELSE IF LayoutIsGrid(box) THEN GridSpan(g, box)
@@ -831,7 +834,7 @@ LayoutShrunk(g, box, edges, room, base) ==
   LET extra == LayoutInset(edges, 2) + LayoutInset(edges, 4)
       free == LayoutMax(room - extra - LayoutOr(edges.margin[2], 0) - LayoutOr(edges.margin[4], 0), 0)
       asked == LayoutWide(g, box, N("width"), base, extra, free)
-      span == LayoutSpan(g, box)
+      span == LayoutPlacedSpan(g, box)
   IN IF box.display = N("embedded") THEN LayoutEmbeddedSize(g, box, edges, base, Absent).w ELSE LayoutClampWide(g, box, IF asked # Absent THEN asked ELSE LayoutCalced(box.v, N("width"), LayoutMin(LayoutMax(span[1], free), span[2]), base, extra), base, extra, free)
 \* Lays a float or an atom out by itself, with its margin box at the origin.
 LayoutAlone(g, given, w, h) == LayoutAloneIn(StripFree(g), given, w, h)

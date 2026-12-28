@@ -196,13 +196,6 @@ rbc {
 rtc {
   display: ruby-text-container;
 }
-ruby,
-rb,
-rt,
-rbc,
-rtc {
-  unicode-bidi: isolate;
-}
 rtc,
 rt {
   font-variant-east-asian: ruby;

@@ -31,7 +31,8 @@ interface CssDescriptor {
   syntax?: string;
 }
 
-interface CssData {
+export interface CssData {
+  selectors: CssType[];
   atrules: CssAtRule[];
   properties: CssProperty[];
   types: CssType[];
@@ -186,7 +187,7 @@ const visitSyntax = (syntax: Syntax, visit: (syntax: Syntax) => void): void => {
   if ("item" in syntax) visitSyntax(syntax.item, visit);
 };
 
-const readCssData = (): CssData =>
+export const readCssData = (): CssData =>
   JSON.parse(readFileSync(createRequire(import.meta.url).resolve("@webref/css/css.json"), "utf8"));
 
 const readColorWords = (data: CssData) =>
@@ -347,6 +348,9 @@ const GIVEN_ALIASES = new Map(
 
 const GIVEN_LONGHANDS = new Map([
   ["glyph-orientation-vertical", ["text-orientation"]],
+  ["page-break-after", ["break-after"]],
+  ["page-break-before", ["break-before"]],
+  ["page-break-inside", ["break-inside"]],
   ["view-timeline", ["view-timeline-name", "view-timeline-axis", "view-timeline-inset"]],
   ["white-space", ["white-space-collapse", "text-wrap-mode", "white-space-trim"]],
   [
@@ -360,8 +364,7 @@ const GIVEN_LONGHANDS = new Map([
   ],
 ]);
 
-export const readStyleData = (): StyleData => {
-  const given = readCssData();
+export const readStyleData = (given: CssData): StyleData => {
   const data = {
     ...given,
     properties: given.properties.map((property) => {
@@ -411,7 +414,9 @@ export const readStyleData = (): StyleData => {
     supported
       .filter(
         (property) =>
-          getAlias(property) === "" && longhands.get(property.name)?.includes(name) === true,
+          getAlias(property) === "" &&
+          !property.name.startsWith("page-break-") &&
+          longhands.get(property.name)?.includes(name) === true,
       )
       .toSorted(
         (left, right) =>

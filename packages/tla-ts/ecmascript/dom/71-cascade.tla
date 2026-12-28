@@ -67,6 +67,8 @@ CssIndexed(units) ==
 CssAnyEntries == CssIndexed(CssAnySheet)
 CssHtmlEntries == CssIndexed(CssHtmlSheet)
 CssQuirksEntries == CssIndexed(CssQuirksSheet)
+\* The rules for a document whose text is in visual order (https://html.spec.whatwg.org/multipage/rendering.html#bidi-rendering).
+CssVisualEntries == CssIndexed(CssHtmlSheet \o CssVisualSheet)
 CssHintEntries == CssIndexed(CssHintSheet)
 CssSvgEntries == CssIndexed(CssSvgSheet)
 CssForType(table, type) == (IF type \in DOMAIN table THEN table[type] ELSE <<>>) \o table[<<>>]
@@ -203,7 +205,8 @@ CssMatchesAll(s, cx, target) ==
       shadow == WebShadowOf(s, node)
       slot == WebLink(s, node, "assigned")
       isHtml == slots.ns = WebHtmlNamespace
-      tables == <<CssAnyEntries>> \o (IF isHtml THEN <<CssHtmlEntries>> \o (IF WebMode(s, slots.doc) = "quirks" THEN <<CssQuirksEntries>> ELSE <<>>) ELSE IF slots.ns = WebSvgNamespace THEN <<CssSvgEntries>> ELSE <<>>)
+      isVisual == WebCharset(s, slots.doc) = "ISO-8859-8"
+      tables == <<CssAnyEntries>> \o (IF isHtml THEN <<IF isVisual THEN CssVisualEntries ELSE CssHtmlEntries>> \o (IF WebMode(s, slots.doc) = "quirks" THEN <<CssQuirksEntries>> ELSE <<>>) ELSE IF slots.ns = WebSvgNamespace THEN <<CssSvgEntries>> ELSE <<>>) \o (IF isVisual /\ ~isHtml THEN <<CssVisualEntries>> ELSE <<>>)
       none == CssEmptyLaid
       hosted == SelectSeq(cx.laid[shadow].entries, LAMBDA entry : (entry.scopes # <<>> /\ CssNamesScope(<<<<entry.parts[Len(entry.parts)]>>>>)) \/ CssNamesHost(entry.parts[Len(entry.parts)].simple))
       hints == IF target.pseudo # <<>> THEN <<>> ELSE CssHints(s, node)
@@ -877,7 +880,7 @@ CssBoxDisplay(s, cx, target) ==
 CssIsInlinified(s, cx, target) ==
   LET parent == CssParentOf(s, target)
       up == IF parent = Absent THEN <<>> ELSE CssBoxDisplay(s, cx, parent)
-  IN up \in {N("ruby")} \cup RubyInner \/ (up = N("inline") /\ CssIsInlinified(s, cx, parent))
+  IN up \in {N("ruby"), N("block ruby")} \cup RubyInner \/ (up \in {N("inline"), N("inline list-item")} /\ CssIsInlinified(s, cx, parent))
 CssLineOf(display) ==
   CASE display \in {N("block"), N("flow-root")} -> N("inline-block") [] display \in {N("list-item"), N("flow-root list-item")} -> N("inline flow-root list-item") [] display = N("block ruby") -> N("ruby") [] display = N("block math") -> N("math")
     [] display \in {N("table"), N("flex"), N("grid"), N("grid-lanes")} -> N("inline-") \o display [] OTHER -> display
