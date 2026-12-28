@@ -31,28 +31,21 @@ const getNotes = (source: string) => {
 describe("name the members of an exported class that no check calls", () => {
   it.each([
     [
-      "a getter and a setter",
+      "the setter beside a getter that it calls",
       "get value() { return 1; } set value(next) {}",
-      "get value or set value",
+      "set value",
     ],
-    ["a static method", "static read() { return 1; }", "static read"],
-    ["an arrow field", "read = () => 1;", "read"],
+    ["a static setter", "static set value(next: number) {}", "static set value"],
     [
       "a function that the constructor assigns",
       "read: () => number; constructor() { this.read = () => 1; }",
       "read",
     ],
-    [
-      "an overloaded method",
-      "read(from: 1): 1; read(from: 2): 2; read(from: 1 | 2) { return from; }",
-      "read",
-    ],
-    ["a method with a quoted name", '"read"() { return 1; }', '"read"'],
     ["a symbol method", "[Symbol.dispose]() {}", "[Symbol.dispose]"],
     [
       "three kinds at once",
-      "get value() { return 1; } drop = () => {}; [Symbol.iterator]() { return [1].values(); }",
-      "get value, drop, or [Symbol.iterator]",
+      "set value(next: number) {} static set most(next: number) {} [Symbol.iterator]() { return [1].values(); }",
+      "set value, [Symbol.iterator], or static set most",
     ],
   ])("names %s", (_title, member, members) => {
     expect(getNotes(`export class Form { size() { return 1; } ${member} }`)).toEqual([
@@ -69,6 +62,14 @@ describe("name the members of an exported class that no check calls", () => {
         `${base} { read() { return 1; } }\nexport class Form extends Base { size() { return 1; } }`,
       ),
     ).toEqual(["tla-ts calls no read of Form"]);
+  });
+
+  it("says why it calls only the static methods of a class that it can't build", () => {
+    expect(
+      getNotes(
+        "export class Form { private constructor() {} read() { return 1; } static size() { return 1; } }",
+      ),
+    ).toEqual(["tla-ts calls no read of Form: its constructor is private"]);
   });
 
   it.each([
