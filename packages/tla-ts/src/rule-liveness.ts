@@ -24,6 +24,29 @@ export const getSuccessors = (code: number[]) => {
   return successors;
 };
 
+/** The numbers of the operations that the first can reach, each after all that lead to it outside of loops. */
+export const getFlowOrder = (successors: number[][]) => {
+  const order: number[] = [];
+  const isReached = new Uint8Array(successors.length + 1);
+  const places = new Int32Array(successors.length);
+  const path = [0];
+  isReached[0] = 1;
+  while (path.length > 0) {
+    const index = path[path.length - 1];
+    const following = successors[index];
+    if (places[index] === following.length) {
+      order.push(index);
+      path.pop();
+      continue;
+    }
+    const next = following[places[index]++];
+    if (next >= successors.length || isReached[next] === 1) continue;
+    isReached[next] = 1;
+    path.push(next);
+  }
+  return order.reverse();
+};
+
 export interface Effect {
   used: number[];
   changed: number[];
@@ -116,6 +139,7 @@ for (const operation of [
   Operation.MoveArray,
   Operation.NewArray,
   Operation.Box,
+  Operation.Length,
 ]) {
   IS_PURE[operation] = 1;
 }

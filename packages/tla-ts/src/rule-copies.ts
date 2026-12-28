@@ -1,6 +1,13 @@
 import { hasTarget, OP_STRIDE, Operation } from "./rule-operations";
 import { getOperandKind, OperandKind, type RuleRegisters } from "./rule-operands";
-import { getEffect, getEffects, getSuccessors, Liveness, removeOperations } from "./rule-liveness";
+import {
+  getEffect,
+  getEffects,
+  getFlowOrder,
+  getSuccessors,
+  Liveness,
+  removeOperations,
+} from "./rule-liveness";
 
 const MAXIMUM_COPIES = 1 << 11;
 
@@ -14,6 +21,15 @@ const getFieldBase = (code: number[], offset: number, field: number, words: numb
 
 const isRead = (kind: number) => kind === OperandKind.Word || kind === OperandKind.Array;
 
+const intersect = (paths: Map<number, number>[]) => {
+  const joined = new Map(paths[0]);
+  if (paths.length === 1) return joined;
+  for (const [copy, source] of joined) {
+    if (paths.some((path) => path.get(copy) !== source)) joined.delete(copy);
+  }
+  return joined;
+};
+
 const visitCopies = (
   code: number[],
   registers: RuleRegisters,
@@ -21,16 +37,27 @@ const visitCopies = (
 ) => {
   const words = registers.words;
   const entries = new Int32Array(code.length / OP_STRIDE + 1);
-  for (const successors of getSuccessors(code)) for (const next of successors) entries[next]++;
+  const successors = getSuccessors(code);
+  for (const following of successors) for (const next of following) entries[next]++;
   entries[0]++;
-  const passed = new Map<number, Map<number, number>>();
-  let sources = new Map<number, number>();
-  let isPassed = false;
-  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+  const passed = new Map<number, Map<number, number>[]>();
+  const pass = (target: number, sources: Map<number, number>) => {
+    const paths = passed.get(target);
+    if (paths === undefined) passed.set(target, [sources]);
+    else paths.push(sources);
+  };
+  const isVisited = new Uint8Array(successors.length);
+  const order = getFlowOrder(successors);
+  for (const index of order) isVisited[index] = 1;
+  for (let index = 0; index < isVisited.length; index++)
+    if (isVisited[index] === 0) order.push(index);
+  for (const index of order) {
+    const offset = index * OP_STRIDE;
     const operation = code[offset];
-    const jumped = passed.get(offset);
-    if (entries[offset / OP_STRIDE] !== 1) sources = new Map();
-    else if (!isPassed) sources = jumped ?? new Map();
+    const paths = passed.get(offset) ?? [];
+    const isKnown = paths.length > 0 && paths.length === entries[index];
+    const sources = isKnown ? intersect(paths) : new Map<number, number>();
+    passed.delete(offset);
     visit(offset, sources);
     for (const register of getEffect(code, offset, registers).changed) {
       sources.delete(register);
@@ -42,12 +69,13 @@ const visitCopies = (
       sources.set(base + code[offset + 1], sources.get(read) ?? read);
     }
     if (hasTarget(operation) && operation !== Operation.SaveFrame) {
-      passed.set(code[offset + 5], new Map(sources));
+      pass(code[offset + 5], sources);
     }
-    isPassed =
-      operation !== Operation.Jump &&
-      operation !== Operation.Return &&
-      operation !== Operation.RestoreFrame;
+    const isEnd =
+      operation === Operation.Jump ||
+      operation === Operation.Return ||
+      operation === Operation.RestoreFrame;
+    if (!isEnd) pass(offset + OP_STRIDE, sources);
   }
 };
 

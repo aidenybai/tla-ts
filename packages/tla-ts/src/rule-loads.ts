@@ -4,6 +4,7 @@ import {
   type Effect,
   getEffect,
   getEffects,
+  getFlowOrder,
   getSuccessors,
   removeOperations,
 } from "./rule-liveness";
@@ -251,7 +252,69 @@ interface Known {
   results: Map<string, Result>;
   /** The register that each copy came from. */
   sources: Map<number, number>;
+  /** The indexes that a load proved to be in range, each with its list as `list * size + index`. */
+  insides: Set<number>;
 }
+
+const joinPaths = (paths: Known[]): Known => {
+  const first: Known = {
+    tests: new Map(paths[0]?.tests),
+    results: new Map(paths[0]?.results),
+    sources: new Map(paths[0]?.sources),
+    insides: new Set(paths[0]?.insides),
+  };
+  if (paths.length < 2) return first;
+  for (const [key, test] of first.tests) {
+    if (paths.some((path) => path.tests.get(key)?.isTaken !== test.isTaken)) {
+      first.tests.delete(key);
+    }
+  }
+  for (const [key, result] of first.results) {
+    if (paths.some((path) => path.results.get(key)?.register !== result.register)) {
+      first.results.delete(key);
+    }
+  }
+  for (const [copy, source] of first.sources) {
+    if (paths.some((path) => path.sources.get(copy) !== source)) first.sources.delete(copy);
+  }
+  for (const inside of first.insides) {
+    if (paths.some((path) => !path.insides.has(inside))) first.insides.delete(inside);
+  }
+  return first;
+};
+
+const LENGTH = `${Operation.Length},`;
+
+const isLengthOf = (known: Known, register: number, index: number, size: number) => {
+  for (const [key, result] of known.results) {
+    if (result.register !== register || !key.startsWith(LENGTH)) continue;
+    if (known.insides.has(result.sources[0] * size + index)) return true;
+  }
+  return false;
+};
+
+const getRangeTest = (
+  code: number[],
+  offset: number,
+  known: Known,
+  constants: Map<number, number>,
+  size: number,
+): Test | undefined => {
+  const operation = code[offset];
+  if (operation !== Operation.JumpLess && operation !== Operation.JumpAtLeast) return undefined;
+  const index = code[offset + 1];
+  const limit = code[offset + 2];
+  if (isLengthOf(known, limit, index, size)) {
+    return { isTaken: operation === Operation.JumpLess, sources: [] };
+  }
+  if (constants.get(limit) !== 0) return undefined;
+  for (const inside of known.insides) {
+    if (inside % size === index) {
+      return { isTaken: operation === Operation.JumpAtLeast, sources: [] };
+    }
+  }
+  return undefined;
+};
 
 const isFixedLoad = (code: number[], offset: number, registers: RuleRegisters) => {
   const operation = code[offset];
@@ -279,57 +342,60 @@ const readFirst = (
 };
 
 /** Copies the results that a register has already, instead of working them out again. */
-export const reuseResults = (code: number[], registers: RuleRegisters, inputs: number) => {
+export const reuseResults = (
+  code: number[],
+  registers: RuleRegisters,
+  inputs: number,
+  constants: Map<number, number>,
+) => {
   const words = registers.words;
+  const size = registers.size;
   const effects = getEffects(code, registers);
   const isShared = getSharedArrays(code, registers, effects, inputs);
   const entries = new Int32Array(effects.length + 1);
   const returning = getReturningSuccessors(code, registers);
   const successors = returning.successors;
-  const isReached = returning.isReached;
   for (const following of successors) for (const next of following) entries[next]++;
   entries[0]++;
   const reused = code.slice();
-  const passed = new Map<number, Known>();
-  let results = new Map<string, Result>();
-  let sources = new Map<number, number>();
-  let tests = new Map<string, Test>();
+  const passed = new Map<number, Known[]>();
+  const pass = (target: number, known: Known) => {
+    const paths = passed.get(target);
+    if (paths === undefined) passed.set(target, [known]);
+    else paths.push(known);
+  };
   const isRemoved = new Uint8Array(effects.length);
-  let isPassed = false;
-  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+  const isVisited = new Uint8Array(effects.length);
+  for (const index of getFlowOrder(successors)) {
+    isVisited[index] = 1;
+    const offset = index * OP_STRIDE;
     const operation = code[offset];
-    if (isReached[offset / OP_STRIDE] === 0) {
-      isPassed = false;
-      continue;
-    }
-    const isJoined = entries[offset / OP_STRIDE] !== 1;
-    if (isJoined || !isPassed) {
-      const known = isJoined ? undefined : passed.get(offset);
-      results = known?.results ?? new Map();
-      sources = known?.sources ?? new Map();
-      tests = known?.tests ?? new Map();
-    }
+    const paths = passed.get(offset) ?? [];
+    passed.delete(offset);
+    const facts = joinPaths(paths.length === entries[index] ? paths : []);
+    const results = facts.results;
+    const sources = facts.sources;
+    const tests = facts.tests;
+    const insides = facts.insides;
     readFirst(reused, offset, registers, sources);
     const effect = getEffect(reused, offset, registers);
     if (isWordTest(operation)) {
       const target = reused[offset + 5];
       const key = reused.slice(offset, offset + 3).join();
-      const earlier = tests.get(key);
+      const earlier = tests.get(key) ?? getRangeTest(reused, offset, facts, constants, size);
       if (earlier === undefined) {
-        passed.set(target, {
-          results: new Map(results),
-          sources: new Map(sources),
-          tests: new Map(tests).set(key, { isTaken: true, sources: effect.used }),
-        });
+        const taken = new Map(tests).set(key, { isTaken: true, sources: effect.used });
+        pass(target, { ...facts, tests: taken });
         tests.set(key, { isTaken: false, sources: effect.used });
-        isPassed = true;
+        pass(offset + OP_STRIDE, facts);
       } else if (earlier.isTaken) {
         reused.splice(offset, OP_STRIDE, Operation.Jump, 0, 0, 0, 0, target);
-        passed.set(target, { results, sources, tests });
-        isPassed = false;
+        pass(target, facts);
+        entries[index + 1]--;
       } else {
-        isRemoved[offset / OP_STRIDE] = 1;
-        isPassed = true;
+        isRemoved[index] = 1;
+        entries[target / OP_STRIDE]--;
+        pass(offset + OP_STRIDE, facts);
       }
       continue;
     }
@@ -356,23 +422,39 @@ export const reuseResults = (code: number[], registers: RuleRegisters, inputs: n
       for (const [copy, source] of sources) {
         if (copy === changed || source === changed) sources.delete(copy);
       }
+      for (const inside of insides) {
+        const list = Math.floor(inside / size);
+        if (list === changed || inside - list * size === changed) insides.delete(inside);
+      }
     }
     if (known !== undefined && known.register !== register) sources.set(register, known.register);
     if (isReusable && known === undefined && !effect.used.includes(register)) {
       results.set(key, { register, sources: effect.used });
     }
-    if (hasTarget(operation) && operation !== Operation.SaveFrame) {
-      passed.set(code[offset + 5], {
-        results: new Map(results),
-        sources: new Map(sources),
-        tests: new Map(tests),
-      });
+    if (isLoad(operation) && operation !== Operation.Length && known === undefined) {
+      const place = reused[offset + 3];
+      const list = words + reused[offset + 2];
+      if (register !== place && register !== list) insides.add(list * size + place);
     }
-    isPassed =
-      operation !== Operation.Jump &&
-      operation !== Operation.Return &&
-      operation !== Operation.RestoreFrame &&
-      successors[offset / OP_STRIDE].length > 0;
+    if (hasTarget(operation) && operation !== Operation.SaveFrame) {
+      pass(code[offset + 5], facts);
+    }
+    const isEnd =
+      operation === Operation.Jump ||
+      operation === Operation.Return ||
+      operation === Operation.RestoreFrame ||
+      successors[index].length === 0;
+    if (!isEnd) pass(offset + OP_STRIDE, facts);
+  }
+  for (let index = 0; index < isVisited.length; index++) {
+    if (isVisited[index] === 1) continue;
+    const isAfterThrow =
+      index > 0 && isVisited[index - 1] === 1 && successors[index - 1].length === 0;
+    if (isAfterThrow) {
+      reused.splice(index * OP_STRIDE, OP_STRIDE, Operation.Return, 0, 0, 0, 0, 0);
+    } else {
+      isRemoved[index] = 1;
+    }
   }
   return removeOperations(reused, (offset) => isRemoved[offset / OP_STRIDE] === 0);
 };

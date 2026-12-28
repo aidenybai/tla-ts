@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { createSetFunctions, type PlainOrder } from "../../src/plain-order";
-import { createRuleRunner } from "../../src/rule-engine";
+import { createRuleRunner, type RuleRunner } from "../../src/rule-engine";
 import { Operation, OP_STRIDE } from "../../src/rule-operations";
 import { compileRule, type RuleCode } from "../../src/rule-program";
 import { MIXED, RuleLevel } from "../../src/rule-plans";
@@ -99,6 +99,93 @@ const createProgramSource = (random: (limit: number) => number) => {
     }
   };
   return `const a = (state[0] | 0), b = (state[1] | 0), c = (state[2] | 0); ${getStatement(3)} ${getStatement(2)}`;
+};
+
+const createArraySource = (random: (limit: number) => number) => {
+  const words = ["x", "y", "i"];
+  const lists = ["rows"];
+  const items = ["row"];
+  let count = 0;
+  const pick = (names: string[]) => names[random(names.length)];
+  const getIndex = () => {
+    switch (random(8)) {
+      case 0:
+        return pick(words);
+      case 1:
+        return `(${pick(words)}) - 1`;
+      case 2:
+      case 3:
+        return String(random(2));
+      default:
+        return `${pick(words)} & 1`;
+    }
+  };
+  const getRead = () => {
+    if (random(2) === 0) return `(${pick(items)}[${getIndex()}] ?? H.deopt())`;
+    return `((${pick(lists)}[${getIndex()}] ?? H.deopt())[${random(2)}] ?? H.deopt())`;
+  };
+  const getWord = () => {
+    if (random(3) !== 0) return getRead();
+    return random(2) === 0 ? pick(words) : `${pick(random(2) === 0 ? lists : items)}.length`;
+  };
+  const getTest = () => {
+    const list = pick(random(2) === 0 ? lists : items);
+    const index = pick(words);
+    switch (random(4)) {
+      case 0:
+        return `(${index} < 0 || ${index} >= ${list}.length)`;
+      case 1:
+        return `(${index} >= 0 && ${index} < ${list}.length)`;
+      default:
+        return `(${getWord()} ${pick(["===", "!==", "<", "<=", ">="])} ${getWord()})`;
+    }
+  };
+  const getStatement = (depth: number): string => {
+    const name = `v${count++}`;
+    const inner = () => (depth === 0 ? "" : getStatement(depth - 1));
+    switch (random(depth === 0 ? 5 : 9)) {
+      case 0: {
+        const word = getWord();
+        words.push(name);
+        return `const ${name} = ${word};`;
+      }
+      case 1: {
+        const read = `${pick(lists)}[${getIndex()}]`;
+        items.push(name);
+        return `const ${name} = ${read} ?? H.deopt();`;
+      }
+      case 2:
+        return `x = ${getWord()} & ${random(4)};`;
+      case 3: {
+        const list = pick(lists);
+        const code = `const ${name} = (() => { const k = ${getIndex()}; if (k < 0 || k >= ${list}.length) H.deopt(); if (${getTest()}) return ${list}; const c = ${list}.slice(); c[k] = [${getWord()}, ${getWord()}]; return c; })();`;
+        lists.push(name);
+        return code;
+      }
+      case 4:
+        return `emit([${pick(lists)}, [${getWord()}, ${pick(words)}]], false);`;
+      default: {
+        const scopes = [words.length, lists.length, items.length];
+        const restore = () => {
+          words.length = scopes[0];
+          lists.length = scopes[1];
+          items.length = scopes[2];
+        };
+        const isLoop = random(3) === 0;
+        const test = isLoop
+          ? `for (let i = 0; i < ${pick(lists)}.length; i++)`
+          : `if (${getTest()})`;
+        const body = `${test} { ${inner()} ${inner()} }`;
+        restore();
+        if (isLoop) return body;
+        const other = `else { ${inner()} }`;
+        restore();
+        return `${body} ${other}`;
+      }
+    }
+  };
+  const body = Array.from({ length: 6 }, () => getStatement(2)).join(" ");
+  return `const rows = state[0]; const row = state[1]; const i = 1; const y = row[0]; let x = row[1]; ${body} emit([rows, [x, y]], false);`;
 };
 
 const runRule = (source: string, state: number[]) => {
@@ -989,5 +1076,69 @@ describe("rule engine", () => {
       }
     }
     expect(pools[2].records).toEqual(pools[0].records);
+  });
+
+  it("runs programs over arrays as the generated code does, also when they fail", () => {
+    const list = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
+    const lists = { kind: "array" as const, item: list, fields: [] };
+    let compared = 0;
+    let failed = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const random = createRandom(seed);
+      const source = createArraySource(random);
+      const states = Array.from({ length: 6 }, () => [
+        Array.from({ length: random(3) + 2 }, () => [random(4), random(4)]),
+        [random(3), random(4)],
+      ]);
+      const collect = (run: (emit: (next: Plain[]) => void) => void) => {
+        const found: unknown[] = [];
+        try {
+          run((next) => found.push(structuredClone(next)));
+        } catch (error) {
+          found.push(error);
+        }
+        return found;
+      };
+      let runners: RuleRunner[];
+      let onState = (_next: Plain[]) => {};
+      try {
+        const program = compileRule(source, {
+          constants: { H: HELPERS },
+          states: ["state"],
+          shapes: [lists, list],
+          isStateEmitted: true,
+        });
+        runners = [program, { ...program, ...program.getFasterCode() }].map((code) =>
+          createRuleRunner(
+            code,
+            new Int32Array(0),
+            () => {},
+            (next) => onState(next),
+          ),
+        );
+      } catch (error) {
+        if (error instanceof UnsupportedRule) continue;
+        throw new Error(source, { cause: error });
+      }
+      // eslint-disable-next-line no-new-func
+      const generated = new Function("H", "state", "emit", source);
+      for (const state of states) {
+        const expected = collect((emit) => generated(HELPERS, state, emit));
+        for (const runner of runners) {
+          const found = collect((emit) => {
+            onState = emit;
+            runner.references[0] = state[0];
+            runner.references[1] = state[1];
+            runner.run();
+          });
+          expect(found, `${source} ${JSON.stringify(state)}`).toEqual(expected);
+        }
+        compared++;
+        if (!Array.isArray(expected.at(-1))) failed++;
+      }
+    }
+    expect(compared).toBeGreaterThan(1000);
+    expect(failed).toBeGreaterThan(200);
+    expect(compared - failed).toBeGreaterThan(200);
   });
 });

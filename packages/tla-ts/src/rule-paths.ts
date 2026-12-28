@@ -454,8 +454,9 @@ export const specializePaths = (
   if (code.length > MAXIMUM_SPECIALIZED_CODE) return code;
   const compile = (isFieldTracked: boolean) => {
     const paths = new PathCompiler(code, registers.words, constants, isFieldTracked).compile();
-    const reused = reuseResults(simplifyJumps(paths), registers, inputs);
-    return removeUnused(readSources(reused, registers), registers);
+    const reused = reuseResults(simplifyJumps(paths), registers, inputs, constants);
+    const simplified = simplifyJumps(readSources(reused, registers));
+    return simplifyJumps(removeUnused(simplified, registers));
   };
   const plain = compile(false);
   if (code.length > MAXIMUM_TRACKED_CODE) return plain;
