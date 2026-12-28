@@ -2707,20 +2707,23 @@ export const isLeft = () => {
     ).toContain("isKept ==\n  TRUE\n");
   });
 
-  it("knows the size of a number that isn't negative", () => {
-    expect(
-      compileProgram(
-        `${COUNTER}export const isKept = () => count < -9 || Math.abs(count + 9) === count + 9;\n`,
-      ),
-    ).toContain("isKept ==\n  TRUE\n");
+  it.each([
+    "count < -9 || Math.abs(count + 9) === count + 9",
+    "count > 9 || Math.abs(count - 9) === 9 - count",
+    "count > 0 || Object.is(Math.abs(count), 0 - count)",
+  ])("knows the size of a number whose sign it knows in %s", (claim) => {
+    expect(compileProgram(`${COUNTER}export const isKept = () => ${claim};\n`)).toContain(
+      "isKept ==\n  TRUE\n",
+    );
   });
 
-  it("asks for the sign of a size that may be 0", () => {
-    expect(
-      compileProgram(
-        `${COUNTER}export const isKept = () => count < 0 || Object.is(Math.abs(count), count);\n`,
-      ),
-    ).not.toContain("isKept ==\n  TRUE\n");
+  it.each([
+    "count < 0 || Object.is(Math.abs(count), count)",
+    "count > 0 || Object.is(Math.abs(count), -count)",
+  ])("asks for the sign of a size that may be 0 in %s", (claim) => {
+    expect(compileProgram(`${COUNTER}export const isKept = () => ${claim};\n`)).not.toContain(
+      "isKept ==\n  TRUE\n",
+    );
   });
 
   it.each(["count + -0 === count", "count - -0 === count", "Object.is(count + -0, count)"])(

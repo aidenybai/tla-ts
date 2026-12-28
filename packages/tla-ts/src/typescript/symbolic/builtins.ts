@@ -1180,9 +1180,12 @@ export const createGlobals = (
     abs: refuseQuotient((_receiver, args) => {
       const value = toNumber(args[0]);
       if (isUnknown(value)) return heap.createUnknown("number");
-      const least = arithmetic.getLimits(value).low;
-      if (value instanceof Symbolic && least !== undefined && least >= 0n) {
+      const limits = arithmetic.getLimits(value);
+      if (value instanceof Symbolic && limits.low !== undefined && limits.low >= 0n) {
         return new Symbolic("number", value.value, `Math.abs(${value.key})`);
+      }
+      if (value instanceof Symbolic && limits.high !== undefined && limits.high <= 0n) {
+        return arithmetic.calculate("-", 0, value);
       }
       return value instanceof Symbolic
         ? new Symbolic("number", {
