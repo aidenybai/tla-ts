@@ -204,6 +204,8 @@ CssDisplayForm(parts) ==
       isDual == inside \in {N("table"), N("flex"), N("grid"), N("grid-lanes")}
   IN CASE Has2(N("list-item")) -> lead \o (IF Has2(N("flow-root")) THEN <<CssWord(N("flow-root"))>> ELSE <<>>) \o <<CssWord(N("list-item"))>>
        [] parts = <<CssWord(N("flow"))>> -> <<CssWord(N("block"))>>
+       [] parts = <<CssWord(N("-webkit-flex"))>> -> <<CssWord(N("flex"))>>
+       [] parts = <<CssWord(N("-webkit-inline-flex"))>> -> <<CssWord(N("inline-flex"))>>
        [] Len(parts) = 1 -> parts
        [] inside = N("flow") -> <<CssWord(outside)>>
        [] inside \in {N("ruby"), N("math")} -> IF outside = N("inline") THEN <<CssWord(inside)>> ELSE <<CssWord(outside), CssWord(inside)>>

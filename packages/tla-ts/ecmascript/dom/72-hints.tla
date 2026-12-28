@@ -102,7 +102,7 @@ WebSkipSpace(units, i) == IF i <= Len(units) /\ units[i] \in {9, 10, 12, 13, 32}
 \* Presentational hints (HTML §15 and SVG 2 §6.6) as a block.
 CssHints(s, node) ==
   LET slots == O(s, node).slots IN
-  IF slots.attrs = <<>> /\ slots.local \notin {N("body"), N("center")} THEN <<>> ELSE IF slots.ns = WebHtmlNamespace THEN CssHtmlHints(s, node) ELSE IF slots.ns = WebSvgNamespace THEN CssSvgHints(s, node) ELSE <<>>
+  IF slots.attrs = <<>> /\ slots.local \notin {N("body"), N("center"), N("td"), N("th")} THEN <<>> ELSE IF slots.ns = WebHtmlNamespace THEN CssHtmlHints(s, node) ELSE IF slots.ns = WebSvgNamespace THEN CssSvgHints(s, node) ELSE <<>>
 WebSvgNamespace == SV("http://www.w3.org/2000/svg")
 CssSvgPresentation ==
   {N("alignment-baseline"), N("baseline-shift"), N("clip-path"), N("clip-rule"), N("color"), N("color-interpolation"), N("color-interpolation-filters"), N("cursor"), N("direction"), N("display"),

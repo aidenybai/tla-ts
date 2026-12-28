@@ -1,0 +1,55 @@
+import { expect, it } from "vite-plus/test";
+import { print } from "./web-harness";
+
+const ELLIPSIS = "<<8230>>";
+
+const getUnits = (text: string) => `<<${[...text].map((unit) => unit.codePointAt(0)).join(", ")}>>`;
+
+const getOverflow = (value: string) => `(N("text-overflow") :> ${getUnits(value)})`;
+
+const CASES: readonly (readonly [string, string])[] = [
+  [`EllipsisUnits(${getOverflow("ellipsis")}, FALSE, 1)`, "<<>>"],
+  [`EllipsisUnits(${getOverflow("ellipsis")}, FALSE, 2)`, ELLIPSIS],
+  [`EllipsisUnits(${getOverflow("ellipsis")}, TRUE, 1)`, ELLIPSIS],
+  [`EllipsisUnits(${getOverflow("ellipsis")}, TRUE, 2)`, "<<>>"],
+  [`EllipsisUnits(${getOverflow('"ab" clip')}, TRUE, 1)`, getUnits("ab")],
+  [`EllipsisUnits(${getOverflow('"ab" clip')}, FALSE, 2)`, "<<>>"],
+  [`EllipsisJoined(<<97, 10, 8232, 133, 98>>)`, getUnits("a b")],
+  [`EllipsisJoined(<<32, 32, 11>>)`, getUnits("   ")],
+  [`ClampLines([v |-> N("max-lines") :> N("3")])`, "3"],
+  [`ClampLines([v |-> N("max-lines") :> N("none")])`, "Absent"],
+  [`ClampText([v |-> N("block-ellipsis") :> N("no-ellipsis")])`, "<<>>"],
+  [`ClampText([v |-> N("block-ellipsis") :> N("ellipsis")])`, ELLIPSIS],
+  [`ClampText([v |-> N("block-ellipsis") :> ${getUnits('"a"')}])`, getUnits("a")],
+  [`LayoutGlyphs(<<101, 769, 101, 769, 98>>, 1, 6)`, "3"],
+];
+
+it("finds what stands for the content that a line has no room for", async () => {
+  const printed = await print(
+    CASES.map((one) => one[0]),
+    false,
+  );
+  expect(printed).toEqual(CASES.map((one) => one[1]));
+});
+
+const getOrder = (base: number, before: number, inside: number, isolate: string) =>
+  `LET v == N("direction") :> N("rtl")
+  edges == [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>]
+  Text(name, level) == [k |-> "text", name |-> name, base |-> ${base}, isRight |-> ${base} = 1, level |-> level]
+  Edge(kind) == [k |-> kind, box |-> [v |-> v], edges |-> edges, isEdge |-> TRUE, w |-> 0]${isolate}
+  line == BidiVisual(<<Text("before", ${before}), Edge("open"), Text("inside", ${inside}), Edge("close")>>, <<>>)
+  texts == SelectSeq(line, LAMBDA item : item.k = "text")
+IN [i \\in DOMAIN texts |-> texts[i].name] \\o <<>>`;
+
+it("lays an isolate at the end of a line out as Chromium does", async () => {
+  expect(
+    await print(
+      [
+        getOrder(1, 2, 4, " @@ [level |-> 1]"),
+        getOrder(0, 1, 2, " @@ [level |-> 0]"),
+        getOrder(1, 2, 2, ""),
+      ],
+      false,
+    ),
+  ).toEqual(['<<"inside", "before">>', '<<"before", "inside">>', '<<"before", "inside">>']);
+});

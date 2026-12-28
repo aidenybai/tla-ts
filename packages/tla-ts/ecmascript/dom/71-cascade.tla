@@ -659,7 +659,9 @@ CssLineHeight(s, cx, target) ==
   LET text == CssComputed(s, cx, target, N("line-height"))
       size == CssFontSize(s, cx, target)
       ts == CssTokensOf(text)
-  IN IF text = N("normal") THEN NumMul(size, NumDiv(NumFromInt(6), NumFromInt(5))) ELSE IF ts[1].t = "number" THEN NumMul(size, StrToNum(ts[1].raw)) ELSE StrToNum(ts[1].raw)
+      families == CssComputed(s, cx, target, N("font-family"))
+      faces == IF WebFieldOr(cx, "hasFonts", WebSlotOr(s, cx.doc, "fonts", Absent) # Absent) THEN N("-faces") :> FontFacesFor(s, cx, target, FontFamilies(families)) ELSE <<>>
+  IN IF text = N("normal") THEN LayoutNum(LayoutFont(faces @@ (N("font-size") :> CssComputed(s, cx, target, N("font-size"))) @@ (N("font-family") :> families) @@ (N("line-height") :> text)).line) ELSE IF ts[1].t = "number" THEN NumMul(size, StrToNum(ts[1].raw)) ELSE StrToNum(ts[1].raw)
 CssRelativeUnits == WebLengthUnits \ {N("px"), N("cm"), N("mm"), N("q"), N("in"), N("pt"), N("pc")}
 \* The properties whose font-relative units are of the parent's font (CSS Values 4 §6.1).
 CssFontAffecting == {name \in DOMAIN WebStyles : WebStyles[name].longhands = <<>> /\ ((Len(name) > 5 /\ SubSeq(name, 1, 5) = N("font-")) \/ name \in {N("math-style"), N("math-depth")})}
@@ -671,7 +673,7 @@ CssUnitSize(s, cx, target, name, unit) ==
       lined == IF isFont \/ name = N("line-height") THEN CssParentOf(s, target) ELSE target
       Part(of, face) == NumMul(CssFontSize(s, cx, of), FontShare(s, cx, of, face))
       Share(n) == NumDiv(n, NumFromInt(100))
-      Line(of) == IF of = Absent THEN NumDiv(NumFromInt(96), NumFromInt(5)) ELSE CssLineHeight(s, cx, of)
+      Line(of) == IF of = Absent THEN NumFromInt(19) ELSE CssLineHeight(s, cx, of)
       tail == IF Len(unit) > 2 /\ unit[1] \in {99, 115, 108, 100} THEN SubSeq(unit, IF unit[1] = 99 THEN 3 ELSE 2, Len(unit)) ELSE unit
       isTall == CssWritingSides(s, cx, target).isTall
   IN CASE unit \in {N("em"), N("ic")} -> CssFontSize(s, cx, own) [] unit \in {N("ex"), N("ch"), N("cap")} -> Part(own, unit)
@@ -838,6 +840,7 @@ CssAdjusted(s, cx, target, name, parts) ==
        [] name \in {N("word-spacing"), N("letter-spacing")} /\ isWord -> Px(PosZero)
        [] name = N("display") /\ CssIsMathless(s, target, parts) -> CssAdjusted(s, cx, target, name, <<CssWord(IF CssWord(N("block")) \in Range(parts) THEN N("block") ELSE N("inline"))>>)
        [] name = N("display") /\ target.pseudo # <<>> /\ PseudoDisplay(s, cx, target) # Absent -> Word(PseudoDisplay(s, cx, target))
+       [] name = N("display") /\ (IF isWord THEN first.v \in LegacyBoxes /\ LegacyIsBlock(s, cx, target) ELSE FALSE) -> Word(IF first.v = N("-webkit-box") \/ CssIsBlockified(s, cx, target) THEN N("flow-root") ELSE N("inline-block"))
        [] name = N("display") -> IF isWord /\ (first.v = N("contents") \/ CssBlockOf(first.v) # first.v) /\ CssIsBlockified(s, cx, target) THEN Word(IF first.v = N("contents") /\ (parent = Absent \/ CssIsTop(s, target)) THEN N("block") ELSE CssBlockOf(first.v)) ELSE IF isWord /\ CssLineOf(first.v) # first.v THEN IF CssIsInlinified(s, cx, target) THEN Word(CssLineOf(first.v)) ELSE parts ELSE IF first.v = N("inline") /\ parent # Absent THEN IF CssComputed(s, cx, parent, N("writing-mode")) = CssComputed(s, cx, target, N("writing-mode")) THEN parts ELSE Word(N("inline-block")) ELSE parts
        [] name = N("position") -> IF isWord /\ first.v \notin {N("absolute"), N("fixed")} /\ CssIsTop(s, target) THEN Word(N("absolute")) ELSE parts
        [] name \in {N("background-position-x"), N("background-position-y"), N("mask-position-x"), N("mask-position-y")} -> CssPlaced(parts)
@@ -862,7 +865,9 @@ CssIsBlockified(s, cx, target) ==
   LET parent == CssParentOf(s, target)
       up == IF parent = Absent THEN <<>> ELSE CssBoxDisplay(s, cx, parent)
   IN \/ CssIsTop(s, target) \/ CssSpecifiedWord(s, cx, target, N("position")) \in {N("absolute"), N("fixed")} \/ CssSpecifiedWord(s, cx, target, N("float")) # N("none") \/ parent = Absent
-     \/ up \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")}
+     \/ up \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} \cup LegacyBoxes
+\* Whether a legacy box is a block, so that its lines can be clamped (CSS Overflow 4 §5.3).
+LegacyIsBlock(s, cx, target) == CssComputed(s, cx, target, N("continue")) # N("normal") /\ CssComputed(s, cx, target, N("-webkit-box-orient")) = N("vertical")
 \* The display of the nearest box from a target up.
 CssBoxDisplay(s, cx, target) ==
   LET up == CssParentOf(s, target)
@@ -878,7 +883,7 @@ CssLineOf(display) ==
     [] display \in {N("table"), N("flex"), N("grid"), N("grid-lanes")} -> N("inline-") \o display [] OTHER -> display
 CssBlockOf(display) ==
   CASE display \in {N("inline"), N("inline-block"), N("table-row-group"), N("table-column"), N("table-column-group"), N("table-header-group"), N("table-footer-group"), N("table-row"), N("table-cell"), N("table-caption"), N("ruby-base"), N("ruby-text"), N("ruby-base-container"), N("ruby-text-container")} -> N("block")
-    [] display = N("inline-table") -> N("table") [] display = N("inline-flex") -> N("flex") [] display = N("inline-grid") -> N("grid") [] display = N("inline-grid-lanes") -> N("grid-lanes") [] display = N("ruby") -> N("block ruby") [] display = N("math") -> N("block math") [] OTHER -> display
+    [] display = N("inline-table") -> N("table") [] display = N("inline-flex") -> N("flex") [] display = N("-webkit-inline-box") -> N("-webkit-box") [] display = N("inline-grid") -> N("grid") [] display = N("inline-grid-lanes") -> N("grid-lanes") [] display = N("ruby") -> N("block ruby") [] display = N("math") -> N("block math") [] OTHER -> display
 \* Resolved values (CSSOM §9), which getComputedStyle gives.
 CssColorProperties ==
   {N("background-color"), N("border-top-color"), N("border-right-color"), N("border-bottom-color"), N("border-left-color"), N("caret-color"), N("color"), N("outline-color"), N("column-rule-color"), N("row-rule-color"),

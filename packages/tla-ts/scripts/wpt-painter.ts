@@ -264,18 +264,28 @@ const NO_INK = new Set([" ", "\u00a0", "\u3000", "\u200b", "\u00ad", "\n", "\t",
 
 const HIDDEN_RE = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/;
 
+const GLYPHS_RE = /[^\p{Mn}\p{Me}][\p{Mn}\p{Me}]*|[\p{Mn}\p{Me}]+/gsu;
+
 const BULLET_RE = /[\u2022\u25e6\u25aa\u25b8\u25be]/;
 
 const paintText = (canvas: Canvas, row: TextRow, hasBoxLetters: boolean, getVeil: GetVeil) => {
   const isShown = (letter: string) => !HIDDEN_RE.test(letter);
-  const letters = [...row.letters].filter(isShown);
+  const glyphs = row.letters.match(GLYPHS_RE) ?? [];
+  const letters = glyphs.filter(isShown);
   const color = parseColor(row.color);
   const alpha = getAlpha(color, row);
   const length = row.isTall ? row.size[1] : row.size[0];
-  const widths =
-    row.advances.length === 0
-      ? letters.map(() => 1)
-      : [...row.letters].flatMap((letter, index) => (isShown(letter) ? [row.advances[index]] : []));
+  let point = 0;
+  const widths: number[] = [];
+  for (const glyph of glyphs) {
+    const count = [...glyph].length;
+    const advances = row.advances.slice(point, point + count);
+    point += count;
+    if (isShown(glyph))
+      widths.push(
+        row.advances.length === 0 ? 1 : advances.reduce((sum, advance) => sum + advance, 0),
+      );
+  }
   const spare = length - widths.reduce((sum, width) => sum + width, 0);
   const starts = [0];
   for (const width of widths)

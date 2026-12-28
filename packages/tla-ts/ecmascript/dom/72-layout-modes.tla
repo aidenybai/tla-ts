@@ -58,7 +58,8 @@ ModeFrags(way, frags) ==
             line == ModeRect(way, frag.x + frag.line[1], frag.y + frag.line[2], frag.line[3], frag.line[4])
             Turned(one, sign) == IF one = Absent \/ sign = 1 THEN one ELSE [shift |-> 0 - one.shift, from |-> one.to, to |-> one.from, down |-> one.up, up |-> one.down]
             stuck == IF way.isCrossed THEN <<Turned(frag.stuck[2], way.a), Turned(frag.stuck[1], way.b)>> ELSE <<Turned(frag.stuck[1], way.a), Turned(frag.stuck[2], way.b)>>
-        IN (IF "stuck" \in DOMAIN frag THEN [stuck |-> stuck] ELSE [k |-> frag.k]) @@ IF "line" \in DOMAIN frag THEN [moved EXCEPT !.line = <<line[1] - rect[1], line[2] - rect[2], line[3], line[4]>>] ELSE IF frag.k # "box" THEN moved
+            Row(row) == LET own == ModeRect(way, frag.x + row.rect[1], frag.y + row.rect[2], row.rect[3], row.rect[4]) IN [row EXCEPT !.rect = <<own[1] - rect[1], own[2] - rect[2], own[3], own[4]>>]
+        IN (IF "stuck" \in DOMAIN frag THEN [stuck |-> stuck] ELSE [k |-> frag.k]) @@ (IF "rows" \in DOMAIN frag THEN [rows |-> [i \in DOMAIN frag.rows |-> Row(frag.rows[i])] \o <<>>] ELSE [k |-> frag.k]) @@ IF "line" \in DOMAIN frag THEN [moved EXCEPT !.line = <<line[1] - rect[1], line[2] - rect[2], line[3], line[4]>>] ELSE IF frag.k # "box" THEN moved
            ELSE (IF "away" \in DOMAIN frag THEN [away |-> ModeAround(way, frag.away)] ELSE [k |-> "box"])
              @@ (IF "out" \in DOMAIN frag THEN [out |-> ModeAround(way, frag.out)] ELSE [k |-> "box"])
              @@ (IF "decor" \in DOMAIN frag THEN [decor |-> [frag.decor EXCEPT !.way = ModeThen(@, way)]] ELSE [k |-> "box"])

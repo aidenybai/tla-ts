@@ -111,10 +111,10 @@ WorkerStart(s, task) ==
       isTight == WebPage(s3).embedder.value \in SealTight
       settled == SealGated(SealBuffers(SetWebPage(s3, [isSealed |-> IF isShared THEN isTight ELSE WebPage(s3).isSealed, isIsolated |-> IF isShared THEN isTight ELSE WebPage(s3).isIsolated /\ url.scheme # N("data")])))
       s4 == WebAddTimer(settled, NumFromInt(ready - now), [kind |-> "worker", step |-> "run", code |-> code, page |-> opened.v]).s
-      \* The script counts as a resource of the page that made the worker.
+      \* The script counts as a resource of the page that made the worker, except a shared one's.
       reply == WebFieldOr(IF isModule THEN module ELSE got, "r", Absent)
       sort == IF isModule THEN N("script") ELSE N("other")
-      Told(state) == IF reply = Absent THEN state ELSE IF "timing" \in DOMAIN reply THEN ScriptTimed([s |-> state, r |-> reply, ready |-> ready], task.url, sort, now, FALSE).s ELSE PerfFile(state, task.url, WebResourceAt(task.url), sort, FALSE, FALSE)
+      Told(state) == IF isShared \/ reply = Absent THEN state ELSE IF "timing" \in DOMAIN reply THEN ScriptTimed([s |-> state, r |-> reply, ready |-> ready], task.url, sort, now, FALSE).s ELSE PerfFile(state, task.url, WebResourceAt(task.url), sort, FALSE, FALSE)
       admitted == IF isShared THEN [s |-> EnterRealm(s4, s.realmId), isBlocked |-> FALSE] ELSE SealAdmits(EnterRealm(s4, s.realmId), WebPage(s4).embedder, task.url, SV("worker initialization"))
   IN IF WebState(s1).isHeld THEN [s |-> NetHold(SetWebState(s, [hostStore |-> WebState(s1).hostStore]), s1, task), page |-> 0, ready |-> -1] ELSE IF isBad THEN [s |-> Told(EnterRealm(SetWebPage(s1, [isClosed |-> TRUE]), s.realmId)), page |-> 0, ready |-> ready] ELSE IF admitted.isBlocked THEN [s |-> Told(SetWebPageAt(admitted.s, opened.v, [isClosed |-> TRUE])), page |-> 0, ready |-> ready] ELSE [s |-> Told(admitted.s), page |-> opened.v, ready |-> ready]
 \* Fetches a classic script, as [s, r, ready, at, text], where at is the number of a file's script that a page has, or 0.

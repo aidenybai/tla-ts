@@ -16988,5 +16988,15 @@
     "test": "css/css-tables/visibility-collapse-rowspan-005.html",
     "subtest": "looks like its reference: 112 pixels differ, the first at 204,157",
     "reason": "The content is clipped to the border box of the cell (https://drafts.csswg.org/css-tables-3/#visibility-collapse-cell-rendering), which still shows the top of the second paragraph. The reference hides that paragraph."
+  },
+  {
+    "test": "css/css-properties-values-api/at-property.html",
+    "subtest": "Attribute 'initial-value' returns expected value for [foo(){}]",
+    "reason": "https://drafts.csswg.org/css-syntax-3/#consume-declaration drops a declaration that isn't a custom property when its value has a top-level {} block and anything else"
+  },
+  {
+    "test": "css/css-properties-values-api/at-property.html",
+    "subtest": "Rule applied [*, foo(){}, false]",
+    "reason": "https://drafts.csswg.org/css-syntax-3/#consume-declaration drops a declaration that isn't a custom property when its value has a top-level {} block and anything else"
   }
 ]

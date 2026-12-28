@@ -9,7 +9,8 @@ LayoutNames ==
    N("isolation"), N("mix-blend-mode"), N("clip-path"), N("list-style-type"), N("list-style-image"), N("list-style-position"), N("aspect-ratio"), N("scroll-behavior"), N("transform-style"), N("text-transform"),
    N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left"), N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left"),
    N("scroll-snap-type"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-initial-target"), N("container-type"), N("content-visibility"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
-   N("grid-auto-rows"), N("grid-auto-flow"), N("grid-column-start"), N("grid-column-end"), N("grid-row-start"), N("grid-row-end"), N("justify-items"), N("justify-self"), N("fit-tolerance")}
+   N("grid-auto-rows"), N("grid-auto-flow"), N("grid-column-start"), N("grid-column-end"), N("grid-row-start"), N("grid-row-end"), N("justify-items"), N("justify-self"), N("fit-tolerance"),
+   N("text-overflow"), N("continue"), N("max-lines"), N("block-ellipsis"), N("-webkit-box-orient"), N("-webkit-box-align"), N("-webkit-box-pack"), N("-webkit-box-flex"), N("-webkit-box-ordinal-group")}
 \* What the text of a first letter or a first line is painted with, which its element's style doesn't tell.
 LayoutInks == {N("color"), N("font-weight"), N("font-style")}
 \* Names whose computed value may differ from its initial or inherited one without a declaration.
@@ -32,7 +33,7 @@ LayoutShownAs(s, cx, target, values) ==
       before == SelectSeq(LayoutLegendsOf(s, cx, holder), LAMBDA one : one = target.node \/ (IF LayoutTarget(one) \in DOMAIN cx.known THEN LayoutIsTitle(cx.known[LayoutTarget(one)].values) ELSE FALSE))
       block == CssBlockOf(display)
       isInline == display \in {N("inline"), N("inline-block"), N("inline-table"), N("ruby"), N("inline list-item"), N("inline flow-root list-item")} \cup RubyInner
-  IN IF target.pseudo # <<>> \/ display \in {N("none"), N("contents"), N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} THEN display
+  IN IF display \in LegacyBoxes THEN IF display = N("-webkit-box") THEN N("flex") ELSE N("inline-flex") ELSE IF target.pseudo # <<>> \/ display \in {N("none"), N("contents"), N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")} THEN display
      ELSE IF WebIsHtml(s, target.node, {N("fieldset")}) THEN IF isInline THEN N("inline-block") ELSE N("flow-root")
      ELSE IF ~WebIsHtml(s, target.node, {N("legend")}) \/ ~LayoutIsTitle(values) \/ holder = Null THEN display
      ELSE IF ~WebIsHtml(s, holder, {N("fieldset")}) THEN display
@@ -83,7 +84,19 @@ LayoutKnown(s, cx, target) ==
       fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN N("-display") :> CssSpecifiedWord(s, matched, target, N("display")) ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ used, order |-> cx.count])) @@ @, !.count = @ + 1]
+  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1]
+\* The legacy boxes, which are flex containers whose properties have other names (Compatibility §3.1.2). A clamp that needs one has no effect elsewhere.
+LegacyBoxes == {N("-webkit-box"), N("-webkit-inline-box")}
+LegacyStyles(s, cx, target, values, above) ==
+  LET isItem == IF above = Absent THEN FALSE ELSE above.values[N("display")] \in LegacyBoxes
+      isDown == values[N("-webkit-box-orient")] \in {N("vertical"), N("block-axis")}
+      align == values[N("-webkit-box-align")]
+      pack == values[N("-webkit-box-pack")]
+      Flex(word) == IF word \in {N("start"), N("end")} THEN N("flex-") \o word ELSE IF word = N("justify") THEN N("space-between") ELSE word
+      own == (N("flex-direction") :> IF isDown THEN N("column") ELSE N("row")) @@ (N("flex-wrap") :> N("nowrap")) @@ (N("align-items") :> Flex(align)) @@ (N("justify-content") :> Flex(pack))
+      item == (N("flex-grow") :> values[N("-webkit-box-flex")]) @@ (N("flex-shrink") :> values[N("-webkit-box-flex")]) @@ (N("order") :> values[N("-webkit-box-ordinal-group")])
+      isIdle == values[N("continue")] = N("-webkit-legacy") /\ (values[N("-webkit-box-orient")] # N("vertical") \/ CssSpecifiedWord(s, cx, target, N("display")) \notin LegacyBoxes)
+  IN (IF values[N("display")] \in LegacyBoxes THEN own ELSE <<>>) @@ (IF isItem THEN item ELSE <<>>) @@ (IF isIdle THEN N("continue") :> N("normal") ELSE <<>>)
 LayoutZoomOf(text) ==
   LET first == CssTokensOf(text)[1]
       n == StrToNum(first.raw)
@@ -93,7 +106,7 @@ LayoutZoomed(text, zoom) == CssRawText(LayoutZoomedIn(CssTokensOf(text), zoom))
 LayoutZoomedIn(tokens, zoom) ==
   ConcatMap(tokens, LAMBDA token : IF token.t = "dimension" /\ WebLower(token.v) = N("px") THEN CssTokensOf(CssNumberText(NumMul(StrToNum(token.raw), zoom)) \o N("px"))
                                    ELSE IF token.t \in {"function", "block"} THEN <<[token EXCEPT !.args = LayoutZoomedIn(@, zoom)]>> ELSE <<token>>)
-\* A pseudo-element's box has a node that stands for it, which is [type, of, name].
+\* A pseudo-element's box has a node that stands for it, which is [type, of, name]. One without a name stands for text that a box adds to its lines.
 LayoutPseudo(node, name) == [type |-> "pseudo", of |-> node, name |-> name]
 LayoutIsPseudo(node) == node.type = "pseudo"
 LayoutTarget(node) == IF node.type = "pseudo" THEN [node |-> node.of, pseudo |-> node.name] ELSE [node |-> node, pseudo |-> <<>>]
@@ -102,13 +115,13 @@ LayoutElement(node) == IF node.type = "pseudo" THEN node.of ELSE node
 LayoutIsTop(s, node) ==
   IF ~WebState(s).hasOverlays THEN FALSE ELSE IF node.type = "pseudo" THEN node.name = N("::backdrop") ELSE IF ~WebIs(s, node, "Element") THEN FALSE
   ELSE LET doc == O(s, node).slots.doc IN node \in Range(WebTopLayer(s, doc)) /\ node # WebDocumentElement(s, doc)
-LayoutOwner(node) == LET outer == PseudoOuter(node.name) IN IF outer = <<>> THEN node.of ELSE LayoutPseudo(node.of, outer)
+LayoutOwner(node) == IF node.name = <<>> THEN node.of ELSE LET outer == PseudoOuter(node.name) IN IF outer = <<>> THEN node.of ELSE LayoutPseudo(node.of, outer)
 LayoutUp(s, node) == IF LayoutIsTop(s, node) THEN Null ELSE IF node.type = "pseudo" THEN LayoutOwner(node) ELSE LayoutOver(s, node)
 \* The parent in the flat tree, which is the slot of a details element for all but its summary.
 LayoutOver(s, node) == LET up == WebFlatParent(s, node) IN IF up = Null THEN Null ELSE IF SkipIsSlotted(s, up, node) THEN LayoutPseudo(up, DetailsContent) ELSE up
 \* The elements that a node is in, from itself up, in the flat tree. A list's marker has no style of its own.
 LayoutUps(s, node) ==
-  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF PseudoLast(node.name) = N("marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, LayoutOwner(node)) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, LayoutOver(s, node))
+  IF node = Null THEN <<>> ELSE IF LayoutIsTop(s, node) THEN <<node>> ELSE IF node.type = "pseudo" THEN (IF node.name = <<>> THEN <<>> ELSE IF PseudoLast(node.name) = N("marker") THEN <<>> ELSE <<node>>) \o LayoutUps(s, LayoutOwner(node)) ELSE (IF WebIs(s, node, "Element") THEN <<node>> ELSE <<>>) \o LayoutUps(s, LayoutOver(s, node))
 \* The children in the flat tree.
 LayoutKids(s, node) ==
   LET shadow == IF WebIs(s, node, "Element") THEN WebShadowOf(s, node) ELSE Null

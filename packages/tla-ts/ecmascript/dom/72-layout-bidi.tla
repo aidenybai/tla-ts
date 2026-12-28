@@ -195,14 +195,15 @@ BidiLeveled(g, box, items) ==
                   first == IF drawn = {} THEN starts[k] ELSE CHOOSE at \in drawn : \A other \in drawn : at <= other
                   \* The controls that a text begins with go with its first letter, so that they split no box.
                   own == [at \in 1..(end - starts[k] + 1) |-> levels[LayoutMax(starts[k] + at - 1, first)]] \o <<>>
-              IN CASE one.k \in {"open", "close", "loose"} -> <<one>> [] one.k = "atom" -> <<one @@ told @@ [level |-> levels[starts[k]]]>> [] one.k = "break" \/ own = <<>> -> <<one @@ told @@ [level |-> base]>>
+                  isolates == {at \in starts[k]..end : cells[at].cls \in BidiStarts \cup {"PDI"}}
+              IN CASE one.k \in {"open", "close"} /\ isolates # {} -> <<one @@ [level |-> levels[CHOOSE at \in isolates : TRUE]]>> [] one.k \in {"open", "close", "loose"} -> <<one>> [] one.k = "atom" -> <<one @@ told @@ [level |-> levels[starts[k]]]>> [] one.k = "break" \/ own = <<>> -> <<one @@ told @@ [level |-> base]>>
                    [] OTHER -> BidiPieces(g, one, own, told)
         IN IF item.k # "break" /\ i # Len(items) THEN [acc EXCEPT !.open = open, !.cells = cells, !.starts = starts]
            ELSE [out |-> acc.out \o ConcatMap([k \in DOMAIN starts |-> k] \o <<>>, Told), open |-> open, cells |-> root \o ConcatMap(open, LAMBDA one : BidiOpening(one.v)), starts |-> <<>>, first |-> i + 1, isRight |-> told.isRight]
   IN WebFold(Step, [out |-> <<>>, open |-> <<>>, cells |-> root, starts |-> <<>>, first |-> 1, isRight |-> BidiIsRight(box.v)], [i \in DOMAIN items |-> i] \o <<>>).out
 \* Whether a line starts on the right (CSS Text 3 §8.3). One of a plaintext block whose paragraph has no strong character goes as the one before it.
 BidiLineIsRight(v, line) == LET told == SelectSeq(line, LAMBDA item : "isRight" \in DOMAIN item) IN IF told = <<>> THEN BidiIsRight(v) ELSE told[1].isRight
-\* A line's items from left to right. An inline box opens and closes around each run of its content, and has its edges at the outer ends of the first and the last one.
+\* A line's items from left to right. The characters that an isolate stands for take part in their order (L2). An inline box opens and closes around each run of its content, and has its edges at the outer ends of the first and the last one.
 BidiVisual(line, held) ==
   LET told == SelectSeq(line, LAMBDA item : "base" \in DOMAIN item)
       base == IF told = <<>> THEN 0 ELSE told[1].base
@@ -211,8 +212,10 @@ BidiVisual(line, held) ==
             top == acc.path[Len(acc.path)]
             isBare == ~\E k \in DOMAIN acc.leaves : top \in Range(acc.leaves[k].path)
             Leaf(one, level) == [item |-> one, path |-> acc.path, level |-> level]
-        IN CASE item.k = "open" -> [acc EXCEPT !.path = Append(@, Len(acc.boxes) + 1), !.boxes = Append(@, [box |-> item.box, edges |-> item.edges, starts |-> item.isEdge, ends |-> FALSE])]
-             [] item.k = "close" -> LET shut == [acc EXCEPT !.path = SubSeq(@, 1, Len(@) - 1), !.boxes[top].ends = item.isEdge, !.boxes[top].edges = item.edges] IN IF isBare THEN [shut EXCEPT !.leaves = Append(@, Leaf(Absent, Absent))] ELSE shut
+            shut == [acc EXCEPT !.path = SubSeq(@, 1, Len(@) - 1), !.boxes[top].ends = item.isEdge, !.boxes[top].edges = item.edges, !.leaves = IF isBare THEN Append(@, Leaf(Absent, Absent)) ELSE @]
+            Control(path) == IF "level" \in DOMAIN item THEN <<[item |-> Absent, path |-> path, level |-> item.level]>> ELSE <<>>
+        IN CASE item.k = "open" -> [acc EXCEPT !.path = Append(@, Len(acc.boxes) + 1), !.boxes = Append(@, [box |-> item.box, edges |-> item.edges, starts |-> item.isEdge, ends |-> FALSE]), !.leaves = @ \o Control(acc.path)]
+             [] item.k = "close" -> [shut EXCEPT !.leaves = @ \o Control(shut.path)]
              [] item.k = "loose" -> [acc EXCEPT !.loose = Append(@, item)]
              [] OTHER -> [acc EXCEPT !.leaves = Append(@, Leaf(item, item.level))]
       begun == [path |-> [i \in DOMAIN held |-> i] \o <<>>, boxes |-> [i \in DOMAIN held |-> [box |-> held[i].box, edges |-> Absent, starts |-> FALSE, ends |-> FALSE]] \o <<>>, leaves |-> <<>>, loose |-> <<>>]

@@ -103,17 +103,14 @@ LetterRestyled(g, kid, holder) ==
 \* The kids of a box as they are in its first line, in the boxes of the first lines that it is.
 LetterLined(g, box) ==
   LET leads == box.leads
-      ups == LayoutUps(g.s, leads.node)
-      chain == Reverse(SubSeq(ups, 1, WebIndexIn(ups, leads.owners[1])))
+      holder == LayoutTarget(leads.node)
+      \* The first line of an outer block is inside of the block that the line is in (CSS 2 §5.12.1).
       Step(acc, node) ==
-        LET target == LayoutTarget(node)
-            styled == IF node = leads.owners[1] THEN g.cx ELSE LayoutKnown(g.s, acc.cx, target)
-            line == [target EXCEPT !.pseudo = N("::first-line")]
-            own == LayoutKnown(g.s, styled, line).known[line]
-        IN IF node \notin Range(leads.owners) THEN [acc EXCEPT !.cx = styled]
-           ELSE [cx |-> [styled EXCEPT !.known = (target :> LetterPassed(own, @[target])) @@ @], lines |-> Append(acc.lines, [node |-> LayoutPseudo(node, N("::first-line")), v |-> LetterTurned(own.used)])]
-      done == WebFold(Step, [cx |-> g.cx, lines |-> <<>>], chain)
+        LET own == LetterUnder(g, [LayoutTarget(node) EXCEPT !.pseudo = N("::first-line")], acc.above)
+        IN [above |-> own, lines |-> Append(acc.lines, [node |-> LayoutPseudo(node, N("::first-line")), v |-> LetterTurned(own.used)])]
+      done == WebFold(Step, [above |-> g.cx.known[holder], lines |-> <<>>], leads.owners)
+      cx == [g.cx EXCEPT !.known = (holder :> LetterPassed(done.above, @[holder])) @@ @]
       Wrapped(kids, line) == <<[k |-> "inline", node |-> line.node, v |-> line.v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE]>>
-  IN WebFold(Wrapped, [i \in DOMAIN box.kids |-> LetterRestyled([g EXCEPT !.cx = done.cx], box.kids[i], LayoutTarget(leads.node))] \o <<>>, Reverse(done.lines))
+  IN WebFold(Wrapped, [i \in DOMAIN box.kids |-> LetterRestyled([g EXCEPT !.cx = cx], box.kids[i], holder)] \o <<>>, Reverse(done.lines))
 \* The items of a box, of which those up to one are as in its first line.
 LetterMixed(plain, lined, count, last) == IF lined = <<>> THEN plain ELSE [i \in DOMAIN plain |-> IF i <= last THEN lined[i + count] ELSE plain[i]] \o <<>>

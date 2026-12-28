@@ -467,9 +467,11 @@ FontNeeds(s, set) ==
 \* The faces that a text uses, from the families in order until one covers all of it.
 FontReach(s, faces, families, i, codes, wish) ==
   LET picked == FontPicked(s, faces, families[i].name, wish)
-      Passes(face) == O(s, face).slots.status = "error" \/ ~\E code \in codes : FontCovers(FontRanges(FontValue(s, face, "unicodeRange")), code)
+      Taken(face) == IF O(s, face).slots.status = "error" THEN {} ELSE LET ranges == FontRanges(FontValue(s, face, "unicodeRange")) IN {code \in codes : FontCovers(ranges, code)}
+      taken == [k \in DOMAIN picked |-> Taken(picked[k])] \o <<>>
+      left == codes \ UNION Range(taken)
   IN IF i > Len(families) THEN {} ELSE IF FontIsHosted(families[i]) /\ picked = <<>> THEN {}
-     ELSE {picked[k] : k \in {j \in DOMAIN picked : ~Passes(picked[j])}} \cup (IF \A k \in DOMAIN picked : Passes(picked[k]) THEN FontReach(s, faces, families, i + 1, codes, wish) ELSE {})
+     ELSE {picked[k] : k \in {j \in DOMAIN picked : taken[j] # {}}} \cup (IF left = {} THEN {} ELSE FontReach(s, faces, families, i + 1, left, wish))
 FontSettle(s, set) ==
   LET synced == FontSetSync(s, set)
       needs == FontNeeds(synced, set)

@@ -249,6 +249,10 @@ const GIVEN_STYLES = new Map([
 
 const GIVEN_TYPES: readonly [string, string][] = [
   ["display-inside", "flow | flow-root | table | flex | grid | grid-lanes | ruby"],
+  [
+    "display-legacy",
+    "inline-block | inline-table | inline-flex | inline-grid | -webkit-box | -webkit-inline-box | -webkit-flex | -webkit-inline-flex",
+  ],
   ["cursor-image", "[ <url> | <url-set> | <light-dark-image> ] <number>{2}?"],
   ["timeline-range-center-subject", "source | target"],
   [
