@@ -113,7 +113,7 @@ const hasKeyTag = (value) => {
 const isNamedBuffer = (value) => typeof value === "function" && !isType(value, "Proxy") && ObjectGetOwnPropertyDescriptor(value, "name")?.value === "Buffer";
 const isWellKnown = (known, value, maker) => {
   if (known.has(maker)) return true;
-  if (!isNamedBuffer(value.constructor)) return false;
+  if (!isNamedBuffer(maker)) return false;
   if (isType(value, "Proxy") || ObjectPrototypeHasOwnProperty(value, "constructor")) unmodeled("deep comparison of an object that holds Buffer as its constructor");
   return true;
 };
