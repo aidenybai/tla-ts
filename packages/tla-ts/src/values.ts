@@ -2379,14 +2379,15 @@ const isObservedLambda = (value: Value) =>
   value.enumerated === undefined;
 
 // TLC's TupleValue converts the other side with toTuple, which applies a lazy function again on every comparison and collects a domain other than an interval under -maxSetSize.
+const isLambdaPastBound = (value: LazyFunctionValue) =>
+  value.enumerated === undefined &&
+  !(typeof value.domain === "object" && value.domain.kind === "Interval") &&
+  isStreamedPastBound(value.domain);
+
 const isTupleAgainstConvertedLambda = (left: FunctionValue, right: Value) =>
   left.functionClass === "tuple" &&
   (isObservedLambda(right) ||
-    (typeof right === "object" &&
-      right.kind === "LazyFunction" &&
-      right.enumerated === undefined &&
-      !(typeof right.domain === "object" && right.domain.kind === "Interval") &&
-      isStreamedPastBound(right.domain)));
+    (typeof right === "object" && right.kind === "LazyFunction" && isLambdaPastBound(right)));
 
 const isCachedSet = (value: ObjectValue) => isLazySet(value) && value.isCached === true;
 
@@ -3364,7 +3365,7 @@ const holdsComponentSet = (value: Value): boolean => {
   if (typeof value !== "object") return false;
   if (value.kind === "Function") return hasComponentSetInFunction(value);
   if (value.kind === "LazyFunction") {
-    return value.enumerated === undefined || hasComponentSetInFunction(value.enumerated);
+    return isLambdaPastBound(value) || hasComponentSetInFunction(toFiniteFunction(value));
   }
   return isCartesianProduct(value) || isPowerSet(value) || hasComponentSetWithin(value);
 };
