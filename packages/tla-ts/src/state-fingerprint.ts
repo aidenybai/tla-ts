@@ -1,4 +1,5 @@
 import { HashPlanKind } from "./rule-plans";
+import { createFingerprintProgram, type FingerprintProgram } from "./fingerprint-program";
 import {
   createRecordHash,
   createWideRecordHash,
@@ -52,7 +53,7 @@ const toWord = (value: Plain): number => {
   throw DEOPT;
 };
 
-const countBits = (word: number) => {
+export const countBits = (word: number) => {
   let rest = word - ((word >>> 1) & 0x55555555);
   rest = (rest & 0x33333333) + ((rest >>> 2) & 0x33333333);
   return Math.imul((rest + (rest >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24;
@@ -64,6 +65,7 @@ const INTEGER_COUNT = 128;
 const MAXIMUM_ENTRIES = 1024;
 const RUNS_UNTIL_JOINED = 4096;
 const RUN_BYTES = 8;
+const MAXIMUM_MISSES = 1 << 16;
 
 class JoinedFields {
   readonly runs: Int32Array;
@@ -101,7 +103,7 @@ class JoinedFields {
   }
 }
 
-class HashNode {
+export class HashNode {
   readonly kind: number;
   readonly table: Int32Array;
   readonly layout: Int32Array;
@@ -122,7 +124,7 @@ class HashNode {
   }
 }
 
-class StateHasher {
+export class StateHasher {
   words: Int32Array;
   slices: Int32Array;
   runs: Int32Array;
@@ -159,6 +161,26 @@ class StateHasher {
 
   addTagged(tag: number, word: number) {
     hashTagged(this.words, HIGH, LOW, this.slices, tag, word);
+  }
+
+  addInteger(value: number) {
+    this.addTagged(INT_VALUE, value);
+  }
+
+  addLength(kind: number, length: number) {
+    this.addTagged(kind === HashPlanKind.Set ? SET_ENUM_VALUE : FCN_RCD_VALUE, length);
+  }
+
+  /** Adds the items of a sequence or a set, without the length that comes first. */
+  addItems(plan: HashNode, value: Plain) {
+    const items = toItems(value);
+    const item = plan.items[0];
+    const isSequence = plan.kind === HashPlanKind.Sequence;
+    const length = items.length;
+    for (let index = 0; index < length; index++) {
+      if (isSequence) this.addTagged(INT_VALUE, index + 1);
+      this.add(item, items[index]);
+    }
   }
 
   addMixed(plan: HashNode, word: number) {
@@ -358,25 +380,11 @@ class StateHasher {
         this.records[plan.base](this.words, HIGH, LOW, mask, countBits(mask));
         return;
       }
-      case 7 satisfies typeof HashPlanKind.Sequence: {
-        const items = toItems(value);
-        const item = plan.items[0];
-        const length = items.length;
-        this.addTagged(FCN_RCD_VALUE, length);
-        for (let index = 0; index < length; index++) {
-          this.addTagged(INT_VALUE, index + 1);
-          this.add(item, items[index]);
-        }
+      case 7 satisfies typeof HashPlanKind.Sequence:
+      case 8 satisfies typeof HashPlanKind.Set:
+        this.addLength(plan.kind, toItems(value).length);
+        this.addItems(plan, value);
         return;
-      }
-      case 8 satisfies typeof HashPlanKind.Set: {
-        const items = toItems(value);
-        const item = plan.items[0];
-        const length = items.length;
-        this.addTagged(SET_ENUM_VALUE, length);
-        for (let index = 0; index < length; index++) this.add(item, items[index]);
-        return;
-      }
       case 9 satisfies typeof HashPlanKind.MaskedMap:
       case 10 satisfies typeof HashPlanKind.Map:
         this.addMap(plan, toItems(value));
@@ -471,8 +479,17 @@ export const createPlanFingerprinter = (
   const plans = steps.map((step) =>
     step.plan === undefined ? undefined : (nodes.get(step.plan) ?? new HashNode(step.plan, nodes)),
   );
+  let program: FingerprintProgram | undefined;
+  let runs = 0;
+  let misses = 0;
   return (state: Plain[]) => {
     hasher ??= new StateHasher(tables, words, recPools);
+    if (program !== undefined) {
+      if (program.run(hasher, state)) return;
+      if (++misses > MAXIMUM_MISSES) program = undefined;
+    } else if (runs < RUNS_UNTIL_JOINED && ++runs === RUNS_UNTIL_JOINED) {
+      program = createFingerprintProgram(hasher.createCopy(), steps, plans, state);
+    }
     for (let index = 0; index < length; index++) hasher.addStep(steps[index], plans[index], state);
   };
 };
