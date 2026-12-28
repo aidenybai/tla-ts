@@ -1,0 +1,793 @@
+# Changelog
+
+## 0.0.33
+
+### Patch Changes
+
+- [#3530](https://github.com/aidenybai/tla-ts/pull/3530) [`d9e9a7c`](https://github.com/aidenybai/tla-ts/commit/d9e9a7c3f0d5cb250c90209ed1c105b3c891b9c2) Thanks [@aidenybai](https://github.com/aidenybai)! - Stops blaming correct code when a program calls a callback with an argument that tla-ts didn't list. The callback returned `undefined`, even where its type doesn't allow that, so `onValue(1000).x` failed the check. It now returns one of its own listed results. A callback that is a type predicate now tests every argument against its type.
+
+- [#3520](https://github.com/aidenybai/tla-ts/pull/3520) [`0973501`](https://github.com/aidenybai/tla-ts/commit/0973501356f649f85329714f42b0ac155da9d4b7) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `-simulate`, `-generate` and `-dfid` on a TypeScript model that calls a function of node:util, node:stream, node:crypto or node:zlib, or `eval` with a string that the program builds. They stopped with "tla-ts can't", though a normal check ran the same model.
+
+- [#3526](https://github.com/aidenybai/tla-ts/pull/3526) [`8c74158`](https://github.com/aidenybai/tla-ts/commit/8c741580e4b70b7850fc7f23e76ad0b6560f5d04) Thanks [@aidenybai](https://github.com/aidenybai)! - Loads a CommonJS package that Rollup, TypeScript or Babel built with an import of node:http, node:https, node:url or another module of Node that tla-ts only stands in for. The check stopped at `"default" in http` or `http.__esModule` when the package loaded.
+
+- [#3527](https://github.com/aidenybai/tla-ts/pull/3527) [`62b2699`](https://github.com/aidenybai/tla-ts/commit/62b269968b71e258d420271c42163dbda3637541) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs Node's punycode in a package under node_modules that requires it, so a check loads node-fetch 2, whatwg-url and tr46. Where Node prints its deprecation warning, such as in the program's own files, the check still stops.
+
+- [#3487](https://github.com/aidenybai/tla-ts/pull/3487) [`1df0307`](https://github.com/aidenybai/tla-ts/commit/1df03072a8eeafb08ede80c1ba9121530cc4982c) Thanks [@aidenybai](https://github.com/aidenybai)! - Proves that nothing reads an endless counter faster on several workers. The workers now also take the proof's states where fewer states than workers wait. With 8 workers, the check of Effect's `Effect.ts` took 12 minutes instead of 20 in one pair of runs. It takes as long as before with 4 workers, which already shared its proof.
+
+- [#3518](https://github.com/aidenybai/tla-ts/pull/3518) [`784a911`](https://github.com/aidenybai/tla-ts/commit/784a9112ac5698467ef47383b4c15ed1a4a09300) Thanks [@aidenybai](https://github.com/aidenybai)! - Starts faster when an invariant reaches a lot of code. A script that calls `gzipSync` once takes about 3 s less.
+
+- [#3432](https://github.com/aidenybai/tla-ts/pull/3432) [`723bb80`](https://github.com/aidenybai/tla-ts/commit/723bb805f4821c0940647e3d5d0751e6a9ce0f92) Thanks [@aidenybai](https://github.com/aidenybai)! - Loads CommonJS files faster by running sloppy functions in the native engine. `ramda` takes about 19% less CPU to load.
+
+- [#3529](https://github.com/aidenybai/tla-ts/pull/3529) [`9e8f05e`](https://github.com/aidenybai/tla-ts/commit/9e8f05e45cb7ce9e3f38a425f03b177d8e80f14b) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes slow checks with `-coverage`. Since 0.0.32, each step searched the whole new state for sets that aren't listed yet, and one small class took nine times as long to check.
+
+- [#3483](https://github.com/aidenybai/tla-ts/pull/3483) [`f97628e`](https://github.com/aidenybai/tla-ts/commit/f97628e3a995edae351e141c98085f2f702ec4d6) Thanks [@aidenybai](https://github.com/aidenybai)! - Check a file faster when its functions return many values outside their declared types. The check of Effect's `Channel.ts` takes about 5% less CPU time.
+
+- [#3519](https://github.com/aidenybai/tla-ts/pull/3519) [`8da0905`](https://github.com/aidenybai/tla-ts/commit/8da0905910dec930a64d7392811668752c20fcf9) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints the trace of a violation much sooner where many steps lead out of the state before it and the states are large. Where a value of the violating state fails to evaluate, the trace now also prints what the steps before it print, as TLC does.
+
+## 0.0.32
+
+### Patch Changes
+
+- [#3507](https://github.com/aidenybai/tla-ts/pull/3507) [`8341674`](https://github.com/aidenybai/tla-ts/commit/83416747029b1b3f2d17dc43de2f792eb50f4c5a) Thanks [@aidenybai](https://github.com/aidenybai)! - Decompresses Brotli with Node's `node:zlib`: `brotliDecompress`, `brotliDecompressSync`, `createBrotliDecompress` and `BrotliDecompress`, with dictionaries and parameters. Each stopped by name before.
+
+- [#3514](https://github.com/aidenybai/tla-ts/pull/3514) [`1fc0ffc`](https://github.com/aidenybai/tla-ts/commit/1fc0ffcfa1e7d01c26a9078bc7ab13a9cf087350) Thanks [@aidenybai](https://github.com/aidenybai)! - Compresses Brotli with Node's `node:zlib` at qualities 4, 10 and 11: `brotliCompress`, `brotliCompressSync`, `createBrotliCompress` and `BrotliCompress`. Each stopped by name before. The other qualities still stop by name.
+
+- [#3440](https://github.com/aidenybai/tla-ts/pull/3440) [`c4e0c44`](https://github.com/aidenybai/tla-ts/commit/c4e0c44a2d66a84167249dad154daa2be4cf7a22) Thanks [@aidenybai](https://github.com/aidenybai)! - Stops with a result, rather than on the heap limit, where a function returns a template literal of a counter that nothing else reads, as solid-js's `createUniqueId` does.
+
+- [#3455](https://github.com/aidenybai/tla-ts/pull/3455) [`8671cea`](https://github.com/aidenybai/tla-ts/commit/8671cea7ef37e19b5f6d3d152f2efa5bb3fec349) Thanks [@aidenybai](https://github.com/aidenybai)! - Puts only the environment variables that a program reads into its compiled code. The compiled code of a program that uses `process` changes once, and then stays the same when other variables change. A program that lists all of `process.env` still gets every variable.
+
+- [#3508](https://github.com/aidenybai/tla-ts/pull/3508) [`58ee395`](https://github.com/aidenybai/tla-ts/commit/58ee3950d7d5dc6857347ee3f1fa473ae96ee0be) Thanks [@aidenybai](https://github.com/aidenybai)! - `-coverage` now counts the comparisons TLC makes when it sorts a function's keys, where a filter or `DOMAIN` returned keys such as `SUBSET S`.
+
+- [#3509](https://github.com/aidenybai/tla-ts/pull/3509) [`920fbd1`](https://github.com/aidenybai/tla-ts/commit/920fbd1b11ef0f0259f9cc9f9a8ddbbceb145528) Thanks [@aidenybai](https://github.com/aidenybai)! - Check a model faster when a step calls a function of node:util, node:stream, node:crypto or node:zlib. tla-ts no longer runs that step a second time before it compiles the library in.
+
+- [#3515](https://github.com/aidenybai/tla-ts/pull/3515) [`4af83d5`](https://github.com/aidenybai/tla-ts/commit/4af83d5f263696a3b862f1979bcce870f9ffbf00) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `setInterval` and `clearInterval` in a program that runs once, such as a script or a test, until the program clears the interval. A model that starts an interval still stops, and the message now says why.
+
+- [#3472](https://github.com/aidenybai/tla-ts/pull/3472) [`8d9e6f5`](https://github.com/aidenybai/tla-ts/commit/8d9e6f55d45fe03ce0b78655483aab0616082656) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs the promise jobs and timers that an action queues before it throws. Before, the check and the proof dropped them, and could pass an invariant that they break.
+
+- [#3499](https://github.com/aidenybai/tla-ts/pull/3499) [`e183b16`](https://github.com/aidenybai/tla-ts/commit/e183b1672145a3fecafc4882d29f91e3d57d427b) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints a note when an action sets a timer, calls `setImmediate`, posts a message to a `MessagePort` or starts work in `node:zlib`. tla-ts runs that callback before the next action, so a check doesn't cover another action that runs first. The note names the function and its line. State counts and exit codes stay the same.
+
+## 0.0.31
+
+### Patch Changes
+
+- [#3289](https://github.com/aidenybai/tla-ts/pull/3289) [`cfc29d7`](https://github.com/aidenybai/tla-ts/commit/cfc29d71fcf252189dcb895db2af9b2c3eef8e3c) Thanks [@aidenybai](https://github.com/aidenybai)! - Asks nothing as it prints the trace of a violation with an `ALIAS` that uses `PickSuccessor`, unless a constraint excludes the last state, and names the action in the question that a simulation asks.
+
+- [#3443](https://github.com/aidenybai/tla-ts/pull/3443) [`1cd60a1`](https://github.com/aidenybai/tla-ts/commit/1cd60a1c78274ccdbfc95663e46c91ef34939590) Thanks [@aidenybai](https://github.com/aidenybai)! - An `ALIAS` now reads `TLCGet("level")'` as the next state's level, and reads the level, the action and `Trace` of a last state that leaves a variable unassigned, as TLC does.
+
+- [#3474](https://github.com/aidenybai/tla-ts/pull/3474) [`1846b18`](https://github.com/aidenybai/tla-ts/commit/1846b18b72f7ff3b2b8e8eee4cff8f80e5bb3aa2) Thanks [@aidenybai](https://github.com/aidenybai)! - Counts the same comparisons as TLC under `-coverage` when a step applies or updates a function whose keys are sets, tuples or functions.
+
+- [#3447](https://github.com/aidenybai/tla-ts/pull/3447) [`d3ee2ee`](https://github.com/aidenybai/tla-ts/commit/d3ee2eeed7672dc7f5b0e6ab495f9c2999a5b88b) Thanks [@aidenybai](https://github.com/aidenybai)! - Names the array limit when a TypeScript or JavaScript check needs a set or sequence of more than 134,217,728 elements. It printed TLC's "Java heap space", which reads as a memory failure. TLA+ specs keep TLC's message.
+
+- [#3468](https://github.com/aidenybai/tla-ts/pull/3468) [`ab6200f`](https://github.com/aidenybai/tla-ts/commit/ab6200fce13b9e230507af8d70e0ea4b32f6d2c1) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes a false proof of programs that tell an async or generator function from an ordinary one, such as by `constructor.name`. The proof took all three for ordinary functions.
+
+- [#3427](https://github.com/aidenybai/tla-ts/pull/3427) [`3586232`](https://github.com/aidenybai/tla-ts/commit/3586232df809719f394c28bf6a1d8f9305d2ae67) Thanks [@aidenybai](https://github.com/aidenybai)! - Compiles TypeScript files that build many objects faster. tla-ts reads the values that a constructor call takes in one pass when it compares them with those of other calls.
+
+- [#3471](https://github.com/aidenybai/tla-ts/pull/3471) [`051e470`](https://github.com/aidenybai/tla-ts/commit/051e470027831fb3ea88bb5b1fe2492d043e0319) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes a false proof of programs that read the `length` or `name` of one of JavaScript's own functions, such as `Object.keys.length`, or that compare two names of one function.
+
+- [#3267](https://github.com/aidenybai/tla-ts/pull/3267) [`d3c81fd`](https://github.com/aidenybai/tla-ts/commit/d3c81fd379e414ef34aeac6e74fd2b5d11be39ae) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a TypeScript program on Node's own globals when you call tla-ts from code that has added, removed or replaced some, such as a test framework, a polyfill or fake timers. Before, the program saw the changed globals, and its verdict could change with them.
+
+  The CLI and the library also follow a file in `NODE_OPTIONS` or `--require` that replaces a global, such as `fetch`. Before, both kept the global that tla-ts was built with.
+
+- [#3439](https://github.com/aidenybai/tla-ts/pull/3439) [`30ec407`](https://github.com/aidenybai/tla-ts/commit/30ec4072cd00ce28a816b7367a3a388d04077d61) Thanks [@aidenybai](https://github.com/aidenybai)! - Shows in a trace how two stored times from the host's clock compare, such as "Date.now() read 2, below Date.now() read 1". A trace now names a stored time by its read even when the state holds only one.
+
+- [#3478](https://github.com/aidenybai/tla-ts/pull/3478) [`72cf2bb`](https://github.com/aidenybai/tla-ts/commit/72cf2bb4ff60fda5a56fba5eb19452d74fc5e979) Thanks [@aidenybai](https://github.com/aidenybai)! - Tests an `AbortController` with `instanceof AbortController`, where the model check stopped before.
+
+- [#3504](https://github.com/aidenybai/tla-ts/pull/3504) [`b9f4549`](https://github.com/aidenybai/tla-ts/commit/b9f45497bba37302329ad0e269e83968d0ac6014) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `-dfid` on a large TypeScript program. tla-ts gave such a program four workers by default and then stopped, because a depth-first search takes one.
+
+- [#3209](https://github.com/aidenybai/tla-ts/pull/3209) [`5e8ff3a`](https://github.com/aidenybai/tla-ts/commit/5e8ff3ac103f2d1c133aac0c3af7ddcbc862206b) Thanks [@aidenybai](https://github.com/aidenybai)! - Stop `find` and `findIndex` at the element that matches, as JavaScript does, where a TypeScript program's steps and checks run natively. A callback that would overflow the stack on a later element no longer ends the check with an error.
+
+- [#3453](https://github.com/aidenybai/tla-ts/pull/3453) [`95d3e3b`](https://github.com/aidenybai/tla-ts/commit/95d3e3b7082a260688dc062411a3d2605b55ba30) Thanks [@aidenybai](https://github.com/aidenybai)! - `TLCGet("diameter")` and `TLCGet("stats").diameter` now read as 1 in a `POSTCONDITION` when the search keeps no initial state, as in TLC. They read as 0 before.
+
+- [#3498](https://github.com/aidenybai/tla-ts/pull/3498) [`d76e5d8`](https://github.com/aidenybai/tla-ts/commit/d76e5d86ee1ea4769d1040fa861c702dbb44985c) Thanks [@aidenybai](https://github.com/aidenybai)! - With `-coverage`, `-simulate` and `-generate` now count the comparisons between the states of a violation's trace as often as TLC does. The counts were off when a step replaced a tuple or a record with a function.
+
+- [#3436](https://github.com/aidenybai/tla-ts/pull/3436) [`469fcc4`](https://github.com/aidenybai/tla-ts/commit/469fcc4eb2665f6025e01ddba5205705a223c37e) Thanks [@aidenybai](https://github.com/aidenybai)! - Stop a check at `maxHeapObjects` in code that can suspend at an `await` or a `yield`, and in sloppy functions.
+
+- [#3488](https://github.com/aidenybai/tla-ts/pull/3488) [`93cd070`](https://github.com/aidenybai/tla-ts/commit/93cd0705c3756b7e980b747bc7c4b70f68330f66) Thanks [@aidenybai](https://github.com/aidenybai)! - Say when a function returns a value outside a return type that names a type parameter. The note gives the type that the check used for the parameter. `-checkTypes` fails there.
+
+- [#3459](https://github.com/aidenybai/tla-ts/pull/3459) [`5ca8f90`](https://github.com/aidenybai/tla-ts/commit/5ca8f90d4de936624ca707198ce9eb7cdb44ca46) Thanks [@aidenybai](https://github.com/aidenybai)! - In a run of several files, a file that fills Node's heap no longer ends the run. tla-ts leaves out the function that filled the heap, or stops at that file, and then checks the later files. Before, it skipped them without a note.
+
+- [#3502](https://github.com/aidenybai/tla-ts/pull/3502) [`8f600e5`](https://github.com/aidenybai/tla-ts/commit/8f600e5bd40d6e9ef064ad91abfdcece74fdfc11) Thanks [@aidenybai](https://github.com/aidenybai)! - Ends the check of a small model whose counter goes through a helper, such as `count = next(count)` where `next` adds 1, when nothing reads the number. It used to count until the heap was full and stop with exit code 255. tla-ts now names the counter and exits with 0.
+
+- [#3500](https://github.com/aidenybai/tla-ts/pull/3500) [`0755024`](https://github.com/aidenybai/tla-ts/commit/075502427a44c9d8fd4655add0c1c05967fc8d59) Thanks [@aidenybai](https://github.com/aidenybai)! - A proof now reads the `code` of an error that Node's own functions throw, such as `ERR_OUT_OF_RANGE` from `Buffer.alloc(-1)`. Before, it read `undefined`, so it could prove a claim that is false in Node.
+
+- [#3303](https://github.com/aidenybai/tla-ts/pull/3303) [`3fdf036`](https://github.com/aidenybai/tla-ts/commit/3fdf036789e80fa5a9c44cff9a4deb467345bc4b) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks TypeScript with nested async calls faster. Each layer of `await` nearly doubled the work of a call, and now adds the same small amount.
+
+- [#3467](https://github.com/aidenybai/tla-ts/pull/3467) [`bbd5ec0`](https://github.com/aidenybai/tla-ts/commit/bbd5ec0ac78724e8d8f844b6bfd3d2ea42634c78) Thanks [@aidenybai](https://github.com/aidenybai)! - Ends the check of a small model that counts up for ever, such as one that only runs `store.count++`, when nothing reads the number. It used to count until the heap was full and stop with exit code 255. tla-ts now names the counter and exits with 0, as it already did for larger programs.
+
+- [#3491](https://github.com/aidenybai/tla-ts/pull/3491) [`f17eef1`](https://github.com/aidenybai/tla-ts/commit/f17eef106d5f06aab0d2e076fe06807a80da1437) Thanks [@aidenybai](https://github.com/aidenybai)! - Resolve a mapped type such as `Partial<T>` for the type that a check gives `T`. A function that returns a number as `Partial<T>` no longer gets a false note, or a failure with `-checkTypes`. TLA-ts now also checks the fields of `Partial`, `Required`, `Readonly`, `Pick`, `Omit` and `Record` types.
+
+- [#3285](https://github.com/aidenybai/tla-ts/pull/3285) [`65aca52`](https://github.com/aidenybai/tla-ts/commit/65aca5238b634667e1e5f4d9e3c7616c29c0fdbd) Thanks [@aidenybai](https://github.com/aidenybai)! - Check a spec faster when it compares a sequence, function, tuple or set with a model value, as in `x = NIL`. Such a comparison no longer makes tla-ts restart the search on its slower evaluator.
+
+- [#3470](https://github.com/aidenybai/tla-ts/pull/3470) [`dd3e0d0`](https://github.com/aidenybai/tla-ts/commit/dd3e0d0a6e86fba10dd47f30bf4952eb65b47aef) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a loop in an async function or a generator faster when nothing in the loop awaits or yields. tla-ts now runs the whole loop as native code instead of evaluating each turn.
+
+- [#3430](https://github.com/aidenybai/tla-ts/pull/3430) [`69b792d`](https://github.com/aidenybai/tla-ts/commit/69b792dcd9ee83720ec19f49581b18cb08f6d7f9) Thanks [@aidenybai](https://github.com/aidenybai)! - Starts checks of functions with many object arguments faster.
+
+- [#3431](https://github.com/aidenybai/tla-ts/pull/3431) [`6353cf4`](https://github.com/aidenybai/tla-ts/commit/6353cf4008a4d406434e0e88677c96bd6f427fe0) Thanks [@aidenybai](https://github.com/aidenybai)! - Keeps the pool that Node takes small Buffers from out of the state on Node 26.0.0 to 26.7.0. An action that made a small Buffer there gave up to 8,192 states instead of 2, and an invariant that made one stopped.
+
+- [#3214](https://github.com/aidenybai/tla-ts/pull/3214) [`949f1cf`](https://github.com/aidenybai/tla-ts/commit/949f1cf7fce3724bdbba5723d1a2cd4eab610a88) Thanks [@aidenybai](https://github.com/aidenybai)! - Compiles TypeScript faster when its types hold themselves. Finding the values of such types took most of the compile of Effect's largest files. tla-ts now lists a type once for each set of outer types that changes the list.
+
+- [#3442](https://github.com/aidenybai/tla-ts/pull/3442) [`d315613`](https://github.com/aidenybai/tla-ts/commit/d315613e7345b3c35f7a8562c9722cc951acab66) Thanks [@aidenybai](https://github.com/aidenybai)! - Creates the unit cache with access for its owner only.
+
+- [#3494](https://github.com/aidenybai/tla-ts/pull/3494) [`9e54615`](https://github.com/aidenybai/tla-ts/commit/9e5461560f8b24ab7b1f49b767fadf8bf1625989) Thanks [@aidenybai](https://github.com/aidenybai)! - Accept a primitive for an object type that names a type parameter. A program that passes a string as `Iterable<T>`, `ArrayLike<T>` or `{ length: T }` no longer fails with `-checkTypes`.
+
+- [#3429](https://github.com/aidenybai/tla-ts/pull/3429) [`71311cc`](https://github.com/aidenybai/tla-ts/commit/71311cc1afceea22be0be455e39df85d9e72fab6) Thanks [@aidenybai](https://github.com/aidenybai)! - Reads `process.domain` as `null`, as Node does until a program loads the `domain` module. `asap` reads it before each flush, so callbacks and async filters of `nunjucks` stopped. A write to `process.domain` and the `domain` module still stop.
+
+- [#3450](https://github.com/aidenybai/tla-ts/pull/3450) [`6680797`](https://github.com/aidenybai/tla-ts/commit/6680797ceb4985547298d78bdd964001f1910d00) Thanks [@aidenybai](https://github.com/aidenybai)! - Gives `setTimeout` and `setImmediate` their `util.promisify.custom` property, as Node does. Reading it gave `undefined` in a program that didn't use `util.promisify`.
+
+- [#3486](https://github.com/aidenybai/tla-ts/pull/3486) [`0b532aa`](https://github.com/aidenybai/tla-ts/commit/0b532aa7e89ac58d3f0b87fbcb635400ad5598d5) Thanks [@aidenybai](https://github.com/aidenybai)! - Proves programs that read `process.platform`, whose value is the one that Node gives where the proof runs.
+
+- [#3295](https://github.com/aidenybai/tla-ts/pull/3295) [`8ce119e`](https://github.com/aidenybai/tla-ts/commit/8ce119ef5bcc3376ffb0e75af518f859b821c715) Thanks [@aidenybai](https://github.com/aidenybai)! - Calls a function that a file only re-exports, such as valibot's `any()` through `export *`, to build the values of another export's parameter.
+
+- [#3265](https://github.com/aidenybai/tla-ts/pull/3265) [`3bd292b`](https://github.com/aidenybai/tla-ts/commit/3bd292bdb5cc630e287a41f8cf60ae94c2c962c7) Thanks [@aidenybai](https://github.com/aidenybai)! - Reports the error that a program throws after it replaces a built-in, such as `Object.assign = () => { throw new Error("replaced"); }` in a CommonJS file, or `const target = Object; target.assign = …` in a module. Before, tla-ts dropped a call to the built-in whose result nothing used, so the check passed.
+
+- [#3437](https://github.com/aidenybai/tla-ts/pull/3437) [`c29c861`](https://github.com/aidenybai/tla-ts/commit/c29c8611b343352ed7e8b13ddfd5f5a6ea2ee2af) Thanks [@aidenybai](https://github.com/aidenybai)! - Lets a program read the methods of `http.ServerResponse.prototype`, and use `instanceof` with a class of `fs`, `net`, `http` and the other modules that read the host. `compression` does both, so it stopped before it ran. It now compresses a response object that the program provides. Calling one of these methods, or creating a `ServerResponse`, still stops. Two names that are one function in Node, such as `net.connect` and `net.createConnection`, are now equal.
+
+- [#3482](https://github.com/aidenybai/tla-ts/pull/3482) [`9c52b3a`](https://github.com/aidenybai/tla-ts/commit/9c52b3ac8d425a5a7b1f4cdf1d3beba0cd51241c) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks programs that make a `DOMException` or a subclass of it, by running Node's own source of the class.
+
+- [#3296](https://github.com/aidenybai/tla-ts/pull/3296) [`fe7a6e3`](https://github.com/aidenybai/tla-ts/commit/fe7a6e3fd53ac36e1ab25af6ae68adf1215b4fa6) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks TypeScript and JavaScript in Jest and in Vitest's `vmThreads` and `vmForks` pools, where `compile()` failed on a file of a package without `"type": "module"`, and on any `import` in Jest.
+
+- [#3481](https://github.com/aidenybai/tla-ts/pull/3481) [`28c3c7d`](https://github.com/aidenybai/tla-ts/commit/28c3c7da95d3a7296e6b5b8f78601f6ee8d87b71) Thanks [@aidenybai](https://github.com/aidenybai)! - Check a class whose constructor takes objects in much less memory. The starting objects now share the parts of the JavaScript heap that are equal.
+
+- [#3322](https://github.com/aidenybai/tla-ts/pull/3322) [`64bc79e`](https://github.com/aidenybai/tla-ts/commit/64bc79ec894b64cf3fcc502cdf85a41a6e4331e3) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks temporal properties and fairness faster under `-coverage`. tla-ts now evaluates a liveness check once for each state or step unless the check adds to a cost in the coverage report. `SchedulingAllocator` in `tlaplus/Examples` takes 8 times fewer CPU instructions.
+
+- [#3473](https://github.com/aidenybai/tla-ts/pull/3473) [`c15c425`](https://github.com/aidenybai/tla-ts/commit/c15c4251ae6a06e75484ea2cd003f38cc1076df9) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a model with cheap steps faster on several workers. The search now measures how long it waits for its workers and expands the states itself while that takes longer than the steps.
+
+- [#3463](https://github.com/aidenybai/tla-ts/pull/3463) [`0e477d9`](https://github.com/aidenybai/tla-ts/commit/0e477d90cdc0b640ab20534da62ea4ac00e4d3ac) Thanks [@aidenybai](https://github.com/aidenybai)! - Stops a check at once when a step runs a loop that only adds to an array for ever. Before, tla-ts found the loop, then ran the step again and never ended.
+
+- [#3448](https://github.com/aidenybai/tla-ts/pull/3448) [`1dbe672`](https://github.com/aidenybai/tla-ts/commit/1dbe6726e8dd2c9785d85e3ac721868a299afd65) Thanks [@aidenybai](https://github.com/aidenybai)! - `-simulate` now keeps the real `TLCGet("level")` of a state that repeats the one before it, after an invariant or a constraint reads `Trace`. It read as 0 before.
+
+- [#3444](https://github.com/aidenybai/tla-ts/pull/3444) [`dd88117`](https://github.com/aidenybai/tla-ts/commit/dd88117edbdf25fa11d021f11b8263f281312926) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `node:timers` and `node:timers/promises`, and `util.promisify` of `setTimeout` and `setImmediate`. A program that used them stopped. `setInterval` of `timers/promises` and the option `ref: false` still stop.
+
+- [#3496](https://github.com/aidenybai/tla-ts/pull/3496) [`4315593`](https://github.com/aidenybai/tla-ts/commit/43155931680bedadfc87d00b32bd191d8bc1431c) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes a crash when one process checks several programs and a later program uses a runtime operator that the earlier ones didn't.
+
+- [#3462](https://github.com/aidenybai/tla-ts/pull/3462) [`d8962db`](https://github.com/aidenybai/tla-ts/commit/d8962dbe2bc2070dde79dffcdbdf78319bbeac20) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes an outdated hash that a check on several workers could give a state after a clock time in it was renumbered. No check is known to report a different result because of it.
+
+- [#3457](https://github.com/aidenybai/tla-ts/pull/3457) [`7d69600`](https://github.com/aidenybai/tla-ts/commit/7d696009fddbd5502aa802d631f791da254deca7) Thanks [@aidenybai](https://github.com/aidenybai)! - Takes each order in which Node can finish zlib's work among timers, immediates and other zlib work. A program with two pending `gzip` calls stopped. A trace names the order that a step took in the row `task order`.
+
+## 0.0.30
+
+### Patch Changes
+
+- [#3421](https://github.com/aidenybai/tla-ts/pull/3421) [`86e5fcc`](https://github.com/aidenybai/tla-ts/commit/86e5fccdce5ce449d5000cef003a7306be2309e0) Thanks [@aidenybai](https://github.com/aidenybai)! - Takes each way where a `switch`, `includes`, `indexOf`, `lastIndexOf`, `Object.is`, a `Map` or a `Set` compares a time from `Date.now()` or `performance.now()`.
+
+- [#3422](https://github.com/aidenybai/tla-ts/pull/3422) [`1eab62a`](https://github.com/aidenybai/tla-ts/commit/1eab62a1cf7b517fc338b7248f539dc978409272) Thanks [@aidenybai](https://github.com/aidenybai)! - Counts the same comparisons as TLC under `-coverage` when `\cup`, `\cap`, `\` or a product reads a filter over a set that mixes tuples with functions.
+
+- [#3423](https://github.com/aidenybai/tla-ts/pull/3423) [`9ca384b`](https://github.com/aidenybai/tla-ts/commit/9ca384b49216eabe589de440af87fc87a70cdaf1) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `gzip`, `gunzip`, `deflate`, `inflate`, `unzip` and the CRCs of Node's `zlib`, at once, with callbacks and as streams. Two of zlib's calls that are pending together stop, because Node can finish them in either order. Brotli, Zstandard and ZIP archives still stop. This needs Node 26. Before 26.14, `reset()` stops, because it works differently there. A Node built on the system's zlib stops too, because its compressed bytes can differ. On Node 22 and 24, `zlib` stops as before.
+
+- [#3368](https://github.com/aidenybai/tla-ts/pull/3368) [`6f56f71`](https://github.com/aidenybai/tla-ts/commit/6f56f7188d0c50826641112ba9c9b8a0e0c09c08) Thanks [@aidenybai](https://github.com/aidenybai)! - Ends a check of a throttle, a rate limiter or a step that times itself. Before, each step made a new state whose times an earlier state already allowed, so the check never ended. A check of any model that stores a time from `Date.now()` or `performance.now()` can now report fewer states.
+
+- [#3394](https://github.com/aidenybai/tla-ts/pull/3394) [`a715146`](https://github.com/aidenybai/tla-ts/commit/a715146e34467d45c34ed6310a033e06f52a0082) Thanks [@aidenybai](https://github.com/aidenybai)! - Ends a check early again where a counter that nothing reads is 2^30 or more, such as `store.count++` from 3000000000. A counter within 500,000 of 2^53 doesn't end the check early, as `++` stops changing it there.
+
+## 0.0.29
+
+### Patch Changes
+
+- [#3424](https://github.com/aidenybai/tla-ts/pull/3424) [`ffac9cc`](https://github.com/aidenybai/tla-ts/commit/ffac9cc3b822df7893cadb229d371a2ec4d6387b) Thanks [@aidenybai](https://github.com/aidenybai)! - Matches TLC where an action generates more successors than `-maxSetSize` allows, or leaves a variable unassigned in one of them: the error, the state counts and the `-coverage` counts are now the same.
+
+- [#3397](https://github.com/aidenybai/tla-ts/pull/3397) [`4de9f3c`](https://github.com/aidenybai/tla-ts/commit/4de9f3c7763af1f9065676151cd0540ceb21e99c) Thanks [@aidenybai](https://github.com/aidenybai)! - Searches a `Buffer` from an offset such as 1.7 where Node does, so `Buffer.from("abcabc").indexOf("b", 1.7)` is 1. An end of `Infinity` stops, because Node's result depends on the processor.
+
+- [#3413](https://github.com/aidenybai/tla-ts/pull/3413) [`e8e4651`](https://github.com/aidenybai/tla-ts/commit/e8e46519dce892603f42bbaa479291a3e1f38bd9) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints a record's fields in TLC's order when `PrintT` or `TLCFP` reads a filter that TLC has already evaluated, such as after `Cardinality(W) = 0`.
+
+- [#3417](https://github.com/aidenybai/tla-ts/pull/3417) [`294ad3a`](https://github.com/aidenybai/tla-ts/commit/294ad3a0d98d8742a7fa56ccf00859f0bb87b368) Thanks [@aidenybai](https://github.com/aidenybai)! - Counts an initial state that leaves a variable unassigned in the `-coverage` of `Init`, as TLC does under `-dfid`, `-simulate` and `-generate`.
+
+- [#3415](https://github.com/aidenybai/tla-ts/pull/3415) [`deaa74a`](https://github.com/aidenybai/tla-ts/commit/deaa74af82c919bb73df5b0ec76ae03420aef45c) Thanks [@aidenybai](https://github.com/aidenybai)! - Skips an exported function whose loop never ends when you check several files, as it does for one file. Before, `tla-ts loop.ts other.ts` stopped `loop.ts` with a `TlaEndlessLoopError` and checked none of its functions.
+
+- [#3419](https://github.com/aidenybai/tla-ts/pull/3419) [`48c1eda`](https://github.com/aidenybai/tla-ts/commit/48c1edaa3342c5c60ecf409e9b59d7345cb2827a) Thanks [@aidenybai](https://github.com/aidenybai)! - Counts what `IsFiniteSet` draws from a `SUBSET` whose base fails, as TLC does with `-coverage`.
+
+- [#3419](https://github.com/aidenybai/tla-ts/pull/3419) [`48c1eda`](https://github.com/aidenybai/tla-ts/commit/48c1edaa3342c5c60ecf409e9b59d7345cb2827a) Thanks [@aidenybai](https://github.com/aidenybai)! - Counts the comparisons of tuples with functions in a product or a function over a filtered set, as TLC does with `-coverage`.
+
+- [#3405](https://github.com/aidenybai/tla-ts/pull/3405) [`412ad4f`](https://github.com/aidenybai/tla-ts/commit/412ad4faf58b98a09ca76ce87ffad1da84c27e77) Thanks [@aidenybai](https://github.com/aidenybai)! - Names the Node release to use when a check stops at a built-in module that a newer Node runs. On Node 24, `Buffer`, `util`, `stream` and `crypto` stop with a message that ends in, for example, "(use Node 26.11 or later)".
+
+- [#3412](https://github.com/aidenybai/tla-ts/pull/3412) [`b25f97c`](https://github.com/aidenybai/tla-ts/commit/b25f97cbd4a978a661ddd9bd2e7bb9bba8e31996) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints a record's fields in TLC's order after a filter such as `{x \in ({r} \X {1, 2}) \X {1} : P(x)}` reads the record from a product inside a product.
+
+- [#3404](https://github.com/aidenybai/tla-ts/pull/3404) [`cbc2135`](https://github.com/aidenybai/tla-ts/commit/cbc2135f704bda87c46f1f45ca799953900701c7) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `Buffer` as the Node 26 release that runs tla-ts does. Before 26.15, base64 and hex text with a character above U+00FF decodes to other bytes, and before 26.11, a UTF-16 search from an odd offset starts one byte earlier. On 26.0.0, `indexOf`, `lastIndexOf` and `includes` stop. On Node 22 and 24, any use of `Buffer` stops with an error that names it. Before, common calls on Node 22 gave wrong results.
+
+- [#3409](https://github.com/aidenybai/tla-ts/pull/3409) [`5904582`](https://github.com/aidenybai/tla-ts/commit/59045829b6bbf259a550f3cfd6c2bcb7e9def07f) Thanks [@aidenybai](https://github.com/aidenybai)! - Stops passing a program wrongly when a number grows for ever and an invariant such as `count + 1 - 1 === count` fails only once the number is large enough to round. A comparison of two copies of a growing number now ends the shortcut that skipped those states, so such a program may stop at a limit where it passed before.
+
+- [#3411](https://github.com/aidenybai/tla-ts/pull/3411) [`6f8073c`](https://github.com/aidenybai/tla-ts/commit/6f8073c37270d8f71846075d349257f08ad16d60) Thanks [@aidenybai](https://github.com/aidenybai)! - A project that turns `strictNullChecks` off no longer fails `-checkTypes` for code that TypeScript accepts, such as a function that returns `null` as a `number`. The flag prints a note and checks no type of the program. A run without the flag no longer compares its return types.
+
+- [#3418](https://github.com/aidenybai/tla-ts/pull/3418) [`1d559d3`](https://github.com/aidenybai/tla-ts/commit/1d559d383718a04674c77eb96a33c9bd998b1ed8) Thanks [@aidenybai](https://github.com/aidenybai)! - Counts lazy functions as TLC does when an initial state fails under `-dfid` with `-coverage`, and reports an incomplete initial state that follows the failing one.
+
+- [#3406](https://github.com/aidenybai/tla-ts/pull/3406) [`ccbeebc`](https://github.com/aidenybai/tla-ts/commit/ccbeebc178d8cdaac01f221aba192c62e57d6db7) Thanks [@aidenybai](https://github.com/aidenybai)! - Stops by name at `util.getSystemErrorMap` and `util.getSystemErrorMessage`. Before, tla-ts reported a `TypeError` that Node doesn't throw.
+
+## 0.0.28
+
+### Patch Changes
+
+- [#3380](https://github.com/aidenybai/tla-ts/pull/3380) [`fe01e36`](https://github.com/aidenybai/tla-ts/commit/fe01e3634cc2ee05b95a60ad5f4742751edf7cfc) Thanks [@aidenybai](https://github.com/aidenybai)! - Shows a time from `Date.now()` or `performance.now()` in a trace as the times it can be, such as "a time from Date.now() of 101 or more". A state with two times names each by its read, such as "Date.now() read 2". Before, the trace printed the whole heap instead of the variables.
+
+- [#3376](https://github.com/aidenybai/tla-ts/pull/3376) [`ac54e8e`](https://github.com/aidenybai/tla-ts/commit/ac54e8ec4d30917fd0cb6bc9f848131af972a955) Thanks [@aidenybai](https://github.com/aidenybai)! - Checking a class with many starting objects is faster. A model with about 2,600 of them takes about a quarter of the time.
+
+- [#3386](https://github.com/aidenybai/tla-ts/pull/3386) [`a652bf0`](https://github.com/aidenybai/tla-ts/commit/a652bf0607fe64565db5c7d2b4cb0d16cc4676ba) Thanks [@aidenybai](https://github.com/aidenybai)! - Accepts a filter over a large `SUBSET`, such as `{s \in SUBSET (1..40) : TRUE}`, with `-coverage` where TLC does. The check reported an overflow before.
+
+- [#3377](https://github.com/aidenybai/tla-ts/pull/3377) [`16cf035`](https://github.com/aidenybai/tla-ts/commit/16cf035cc1f643a103eca6099bdffd224fa6aff8) Thanks [@aidenybai](https://github.com/aidenybai)! - List the domain of a function over a product faster by checking once whether it is sorted.
+
+- [#3383](https://github.com/aidenybai/tla-ts/pull/3383) [`646de44`](https://github.com/aidenybai/tla-ts/commit/646de4452599f66ab288421579618e6a6ef88421) Thanks [@aidenybai](https://github.com/aidenybai)! - Stops at `maxHeapObjects` where `eval` runs a loop itself, and runs that loop faster.
+
+- [#3387](https://github.com/aidenybai/tla-ts/pull/3387) [`475a2b6`](https://github.com/aidenybai/tla-ts/commit/475a2b636726e49d4967c927d8e07780ac7c1cc9) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints a record in TLC's field order after `Cardinality(S)` and a filter or `\` read the same set `S`.
+
+- [#3379](https://github.com/aidenybai/tla-ts/pull/3379) [`083828e`](https://github.com/aidenybai/tla-ts/commit/083828e194498905060f12643e5b9d724b36242a) Thanks [@aidenybai](https://github.com/aidenybai)! - Never takes a time from `Date.now()` to equal a fraction of a millisecond, such as in `Date.now() === 0.5`.
+
+- [#3378](https://github.com/aidenybai/tla-ts/pull/3378) [`69afdc0`](https://github.com/aidenybai/tla-ts/commit/69afdc0b1b15d3ff30a828eba58e1a90ad0fb9f5) Thanks [@aidenybai](https://github.com/aidenybai)! - Reports the error that TLC reports when it can't sort the keys of a function such as `[e \in ({{2, "s"}} \X {1, 2}) |-> 1]`. The check passed before. A record that two of the keys share now prints its fields in TLC's order too.
+
+- [#3369](https://github.com/aidenybai/tla-ts/pull/3369) [`b57cee1`](https://github.com/aidenybai/tla-ts/commit/b57cee1fa2ea1af658bf4fd8bdc291a74da7ee99) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs Node's hashes, HMACs, secret keys and `timingSafeEqual` from `crypto`, so `jsonwebtoken` can sign and verify with HS256, HS384 and HS512. The digests are MD5, SHA-1, SHA-224, SHA-256, SHA-384 and SHA-512. Other digests, ciphers, signatures and PEM keys still stop. This needs Node 26.11.0 or a later release of Node 26. On another Node, `crypto` stops as before.
+
+- [#3373](https://github.com/aidenybai/tla-ts/pull/3373) [`df5e9e5`](https://github.com/aidenybai/tla-ts/commit/df5e9e54db2ef8bdf1be2b4380090f579a6dd90f) Thanks [@aidenybai](https://github.com/aidenybai)! - A slow check of a file with several classes prints each of its notes once. It used to repeat them each time it left out one more class and started again.
+
+- [#3375](https://github.com/aidenybai/tla-ts/pull/3375) [`f114118`](https://github.com/aidenybai/tla-ts/commit/f114118627e824691ede840da27aaa6e1f52e723) Thanks [@aidenybai](https://github.com/aidenybai)! - `-checkTypes` now checks what a returned promise settles to in functions that aren't `async`. Such a function could promise a `number` and settle to a string, and the check passed. A run without the flag names these functions in its note.
+
+- [#3366](https://github.com/aidenybai/tla-ts/pull/3366) [`c4f6790`](https://github.com/aidenybai/tla-ts/commit/c4f67904a3113605a02b3b79f947648edb6516a5) Thanks [@aidenybai](https://github.com/aidenybai)! - Evaluates a function's body before it sorts a domain such as `S \X ([{1} -> {1}] \X T)`, so an error in the body is reported as in TLC.
+
+## 0.0.27
+
+### Patch Changes
+
+- [#3365](https://github.com/aidenybai/tla-ts/pull/3365) [`72a144f`](https://github.com/aidenybai/tla-ts/commit/72a144f302f6a14e18bc5dc8aa41e2c751d6463f) Thanks [@aidenybai](https://github.com/aidenybai)! - Reads the type of a member that a package in the project's `types` adds to a built-in object, such as `Error.stackTraceLimit` from `@types/node`, when an imported function returns it. A check took the type as `any`, skipped each function that took it, and could pass on a file whose invariant fails.
+
+- [#3361](https://github.com/aidenybai/tla-ts/pull/3361) [`b7f8890`](https://github.com/aidenybai/tla-ts/commit/b7f8890bd383fac1017b1f906309591ae78681c7) Thanks [@aidenybai](https://github.com/aidenybai)! - Check programs that use the `debug` package. A program can now list the names in `process.env`, copy it with a spread and read a variable's property descriptor. `tty.isatty` answers for the three standard streams. Writing to `process.env` still stops the check.
+
+- [#3343](https://github.com/aidenybai/tla-ts/pull/3343) [`fdcaeb8`](https://github.com/aidenybai/tla-ts/commit/fdcaeb89093b559fe003149317a9f5274f1eee45) Thanks [@aidenybai](https://github.com/aidenybai)! - Keeps the fields of a record in written order, as TLC does, while a set literal holds a set such as `S \X T` or `SUBSET S` that nothing has read.
+
+- [#3360](https://github.com/aidenybai/tla-ts/pull/3360) [`a31ab6c`](https://github.com/aidenybai/tla-ts/commit/a31ab6cdfe6d538d03ae2fe12a142b3c3de13259) Thanks [@aidenybai](https://github.com/aidenybai)! - Reports the same failing comparison as TLC when a product holds another product, as in `S \X (T \X U)`.
+
+- [#3352](https://github.com/aidenybai/tla-ts/pull/3352) [`a851e90`](https://github.com/aidenybai/tla-ts/commit/a851e90d50e973ff8d2844ea6225c095013bfbfc) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs Node's `stream` and `stream/promises` modules in a check on Node 26: `Readable`, `Writable`, `Duplex`, `Transform`, `pipeline`, `finished`, `compose` and the operators. A program that used them stopped with "tla-ts can't run Node's stream". It still does on Node 22 and 24, and a conversion to or from a web stream still stops.
+
+- [#3263](https://github.com/aidenybai/tla-ts/pull/3263) [`1066286`](https://github.com/aidenybai/tla-ts/commit/1066286b118ae585cd2a0c498b4c3d68a5a5c1c0) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `Buffer` in a TypeScript or JavaScript check on every Node 26 release. A check that used `Buffer` stopped with "tla-ts can't run Node's buffer, which it doesn't model yet" on each release except 26.15.1.
+
+- [#3372](https://github.com/aidenybai/tla-ts/pull/3372) [`43a25f6`](https://github.com/aidenybai/tla-ts/commit/43a25f657d399262b7306859ba35870e0a162853) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints a class instance with a string `href` through Node's `util.inspect` and `util.format` on Node 26.0.0 to 26.13.1. A check there threw a `TypeError`, so a program that caught it got a wrong result, such as a false violation. An inspected `ArrayBuffer` now stops by name on these releases too. On Node 26.0.0, `util.types.isDataView` was missing, which broke `util.inspect` for most objects.
+
+- [#3264](https://github.com/aidenybai/tla-ts/pull/3264) [`4303401`](https://github.com/aidenybai/tla-ts/commit/43034014ea438e57e418efaf303277107371becb) Thanks [@aidenybai](https://github.com/aidenybai)! - Keeps a function that a module uses only as a default in a destructured parameter or `catch` pattern, such as `make({ isFile = defaultIsFile })`. A TypeScript or JavaScript check of that module reported "defaultIsFile is not defined".
+
+- [#3330](https://github.com/aidenybai/tla-ts/pull/3330) [`878f585`](https://github.com/aidenybai/tla-ts/commit/878f5858c11d25ea2224991dc9d0a0facda00e66) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints the fields of a record in TLC's order after a quantifier, set or function reads a set such as `S \X T` or `[g : S]` that holds the record.
+
+- [#3342](https://github.com/aidenybai/tla-ts/pull/3342) [`7c07bc3`](https://github.com/aidenybai/tla-ts/commit/7c07bc38d7083451c4ef8421e5dc8eee588c5077) Thanks [@aidenybai](https://github.com/aidenybai)! - Names the functions whose returned values tla-ts checks against their declared return types only with `-checkTypes`: those that read or write state, and class methods. Before, a wrong value from one of them passed without a word.
+
+- [#3364](https://github.com/aidenybai/tla-ts/pull/3364) [`d0587b7`](https://github.com/aidenybai/tla-ts/commit/d0587b7a95c0324046c893d9154caf8fb8283730) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints the same call stack and `-coverage` counts as TLC when a message prints a product whose elements can't be compared.
+
+- [#3356](https://github.com/aidenybai/tla-ts/pull/3356) [`358fbe7`](https://github.com/aidenybai/tla-ts/commit/358fbe75039539b0c7026b06a7920663fded4367) Thanks [@aidenybai](https://github.com/aidenybai)! - Loop over a Map or a Set faster. Each step of a loop, a spread or a destructuring made an object that no program can see. It no longer does.
+
+- [#3363](https://github.com/aidenybai/tla-ts/pull/3363) [`b58dd1a`](https://github.com/aidenybai/tla-ts/commit/b58dd1a166188b7cb157e1a39b5981aea1e9a1fc) Thanks [@aidenybai](https://github.com/aidenybai)! - Reports the same error as TLC with `-coverage` when one side of a `\cup` isn't a set.
+
+- [#3355](https://github.com/aidenybai/tla-ts/pull/3355) [`719df40`](https://github.com/aidenybai/tla-ts/commit/719df408cf448decd421109bc4dc79f8c30c3045) Thanks [@aidenybai](https://github.com/aidenybai)! - Check programs that call listeners faster. A callback that returns nothing now returns at once instead of searching a table of its arguments. An event emitter whose listeners grow to 1,000 takes a third of the time.
+
+## 0.0.26
+
+### Patch Changes
+
+- [#3143](https://github.com/aidenybai/tla-ts/pull/3143) [`27590b2`](https://github.com/aidenybai/tla-ts/commit/27590b22aefb2f293df0eb13a40486711964141c) Thanks [@aidenybai](https://github.com/aidenybai)! - Names the line of your file where an action throws, in a file whose JSX, enums or decorators tla-ts compiles first. Before, the line came from the compiled code.
+
+- [#3011](https://github.com/aidenybai/tla-ts/pull/3011) [`5f8ef84`](https://github.com/aidenybai/tla-ts/commit/5f8ef84ed91a4181b90a4261d5377702a5fb1801) Thanks [@aidenybai](https://github.com/aidenybai)! - Treats a `const` object as state when a step changes it through another name, such as `const row = rows[index]; row.left -= 1`, a loop variable or a helper's parameter. Such a step may now call `process.exit()` or return a value, and traces show the object.
+
+- [#3180](https://github.com/aidenybai/tla-ts/pull/3180) [`055abd1`](https://github.com/aidenybai/tla-ts/commit/055abd127496dd4bbef227e32f3ab1cf20cca9ff) Thanks [@aidenybai](https://github.com/aidenybai)! - Reject an expression whose operators have no order of precedence, such as `x % 2 + 1`, in `tla tlapm`, as `tla` and newer versions of tlapm do.
+
+- [#3115](https://github.com/aidenybai/tla-ts/pull/3115) [`b9f798e`](https://github.com/aidenybai/tla-ts/commit/b9f798e167e1c59f4c688fa90f2ac55e7c0ef507) Thanks [@aidenybai](https://github.com/aidenybai)! - Starts a check of TypeScript or JavaScript without preparing JS.tla again on a Node other than the one that built the package, such as Node 24. A small check there runs about a fifth of the instructions that it did, and no longer prints a note about the wait.
+
+- [#3085](https://github.com/aidenybai/tla-ts/pull/3085) [`c0c53df`](https://github.com/aidenybai/tla-ts/commit/c0c53dfcd845694c8919455a484a78a63842db74) Thanks [@aidenybai](https://github.com/aidenybai)! - `check()` finishes a model whose state the fast engine can't keep, such as one where two variables come to hold one object. It used to report an error where the command line answered.
+
+- [#3114](https://github.com/aidenybai/tla-ts/pull/3114) [`adff64a`](https://github.com/aidenybai/tla-ts/commit/adff64a09ca29f9d8d9f6d248cfcaa8c3f13846b) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a step that writes `stock[key]! -= 1`, or that sets or deletes the entry a `Map` loop visits, on the fast path.
+
+- [#3169](https://github.com/aidenybai/tla-ts/pull/3169) [`304aa02`](https://github.com/aidenybai/tla-ts/commit/304aa023cd58128a243525a407fe1ea57bc1668e) Thanks [@aidenybai](https://github.com/aidenybai)! - An exported async function with no parameters that resolves to `false` now stops the run even when it doesn't read the module's state. Before, the run passed.
+
+- [#3258](https://github.com/aidenybai/tla-ts/pull/3258) [`22b7ce4`](https://github.com/aidenybai/tla-ts/commit/22b7ce4908f43056c0b2b660296b90b1a2de19ae) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes hard proofs that tlapm proves and that tla-ts stopped proving. tla-ts sends the solver the same labels as tlapm again.
+
+- [#3159](https://github.com/aidenybai/tla-ts/pull/3159) [`470fa10`](https://github.com/aidenybai/tla-ts/commit/470fa10f0c33536c554ab2f136db79e929fb5041) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes false theorems that `tla tlapm` and `prove()` proved with `PTL`. A step that holds only in the current state, such as one under `ASSUME NEW f \in {x}` with a variable `x`, no longer counts as true in every state.
+
+- [#3283](https://github.com/aidenybai/tla-ts/pull/3283) [`a9fa42b`](https://github.com/aidenybai/tla-ts/commit/a9fa42bcd7fa659d4eb5a4afd3227ce8ff7e2b9f) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks of code that uses `Buffer` run faster. The step engine now runs the reads of a Buffer's memory itself, where it handed each one to the evaluator before.
+
+- [#3321](https://github.com/aidenybai/tla-ts/pull/3321) [`1c8eb8d`](https://github.com/aidenybai/tla-ts/commit/1c8eb8d2e0e7430594f0fe3eaf7cf4ce4f5bd211) Thanks [@aidenybai](https://github.com/aidenybai)! - A check no longer finds a new state for each `Buffer.from` call. Node cuts small Buffers out of a shared pool, and the position in that pool was part of every state.
+
+- [#3325](https://github.com/aidenybai/tla-ts/pull/3325) [`738d831`](https://github.com/aidenybai/tla-ts/commit/738d831633a81cc9f8e05a1737756a90ebea44bc) Thanks [@aidenybai](https://github.com/aidenybai)! - A Buffer made from base64 or hex text with characters that Node skips, such as line breaks, no longer counts as another state than an equal Buffer.
+
+- [#3326](https://github.com/aidenybai/tla-ts/pull/3326) [`63827e8`](https://github.com/aidenybai/tla-ts/commit/63827e8c1ba094e72517ba414709846aa9f76b3b) Thanks [@aidenybai](https://github.com/aidenybai)! - `Buffer.allocUnsafe(8).writeUInt32BE(7)` and the other number writers no longer stop a check at uninitialized memory. A read of a byte that no write set still does.
+
+- [#3095](https://github.com/aidenybai/tla-ts/pull/3095) [`848b3dc`](https://github.com/aidenybai/tla-ts/commit/848b3dc03b39542dee3a50067361cefd85c78d19) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks every import of a built-in module such as `node:process`, where a file has several of the same module. Before, only the last one counted. A program that Node rejects could pass if it read a name that tla-ts doesn't model through an earlier `import * as`, and a file with an `import type` after an import could stop with "tla-ts can't import".
+
+- [#3293](https://github.com/aidenybai/tla-ts/pull/3293) [`8af6bc0`](https://github.com/aidenybai/tla-ts/commit/8af6bc0df1ada36e6a9a5c40f77a2b919a2b8165) Thanks [@aidenybai](https://github.com/aidenybai)! - Compiles a file faster when an export takes an untyped or `any` parameter. tla-ts looks through the package for calls of such an export, and now parses each file that makes one only once.
+
+- [#3104](https://github.com/aidenybai/tla-ts/pull/3104) [`09fc361`](https://github.com/aidenybai/tla-ts/commit/09fc361208052243014c6ac507bec2d92a150ae9) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs a TypeScript model's `try`, `catch` and `finally` statements, and its steps that call `process.exit()`, on the fast path.
+
+- [#3096](https://github.com/aidenybai/tla-ts/pull/3096) [`c414dca`](https://github.com/aidenybai/tla-ts/commit/c414dcaf3af53b3f54831fcfe0fdf6da66064be7) Thanks [@aidenybai](https://github.com/aidenybai)! - A model where one function has a `catch`, or uses `instanceof` with an error class, now runs its other functions on the fast path. Before, one such function kept the whole model off it. A job queue with 3,085 states takes 2.1 s of CPU time instead of 6.0 s.
+
+- [#3040](https://github.com/aidenybai/tla-ts/pull/3040) [`1509116`](https://github.com/aidenybai/tla-ts/commit/1509116e360bb29bc599a5d6a82c62e199da5b0e) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla -checkTypes` checks each value against the parameter types, return types and casts that your TypeScript code writes. It fails where a value is outside its type, and names the function, its arguments and the line.
+
+- [#3208](https://github.com/aidenybai/tla-ts/pull/3208) [`ada4283`](https://github.com/aidenybai/tla-ts/commit/ada42830095fafd370afbd33a51a37c4fcd8d9ac) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a class whose constructor takes arguments and whose methods call `console` or `structuredClone`.
+
+- [#3101](https://github.com/aidenybai/tla-ts/pull/3101) [`5682744`](https://github.com/aidenybai/tla-ts/commit/56827441c060b7c6393f7893031f72af59fa10d6) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks an exported class up to 5 times faster. Its methods now run on the same fast path as a module's functions.
+
+- [#3091](https://github.com/aidenybai/tla-ts/pull/3091) [`0bfda42`](https://github.com/aidenybai/tla-ts/commit/0bfda4248bcb360a81dce685bdfa3ae86b9eb069) Thanks [@aidenybai](https://github.com/aidenybai)! - Clicks the links of a React component and what they hold. After a click that leaves the page, tla-ts checks the invariants and fires no further event. Before, it never clicked them, so a bug in such a handler passed.
+
+- [#3054](https://github.com/aidenybai/tla-ts/pull/3054) [`f2693b1`](https://github.com/aidenybai/tla-ts/commit/f2693b19158b75f3b64f981c5bb895777939cb21) Thanks [@aidenybai](https://github.com/aidenybai)! - A program whose imports compare the host's clock many times as they load, such as one that imports all of `lodash-es`, can now be checked. The check takes each way that the comparisons can go, and merges the ways that end in the same state after each module.
+
+- [#3104](https://github.com/aidenybai/tla-ts/pull/3104) [`09fc361`](https://github.com/aidenybai/tla-ts/commit/09fc361208052243014c6ac507bec2d92a150ae9) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs more of a TypeScript model's functions on the fast path: destructured and rest parameters, `Object.assign`, `Object.hasOwn`, `key in record` and `text.split(separator)`.
+
+- [#3240](https://github.com/aidenybai/tla-ts/pull/3240) [`6faf1ee`](https://github.com/aidenybai/tla-ts/commit/6faf1ee0adc6bdc30d85f85c6a923ec8529f1b6a) Thanks [@aidenybai](https://github.com/aidenybai)! - Makes `compile()` faster on a file that imports many others. It parses each file once, where it parsed some files four times. It also reads a project that targets ES5 as Node does, where it rejected some names in the files it imports.
+
+- [#3186](https://github.com/aidenybai/tla-ts/pull/3186) [`e00a4e1`](https://github.com/aidenybai/tla-ts/commit/e00a4e1b7739be33026bbbdd44ab0fbe0977a187) Thanks [@aidenybai](https://github.com/aidenybai)! - Gives a program every global of Node that it can read through `globalThis` by a computed name ([#2748](https://github.com/aidenybai/tla-ts/issues/2748)).
+
+- [#3146](https://github.com/aidenybai/tla-ts/pull/3146) [`0185c32`](https://github.com/aidenybai/tla-ts/commit/0185c3251d488a572014a046776bc9a3bff5bc7b) Thanks [@aidenybai](https://github.com/aidenybai)! - Fix checks that stopped with "tla-ts can't call a function that its script names nowhere else". This happened when a program reached a method only through a computed name, such as `handlers[name](1)`.
+
+- [#3045](https://github.com/aidenybai/tla-ts/pull/3045) [`7dfca95`](https://github.com/aidenybai/tla-ts/commit/7dfca95fba418e489ce4c7e626e79d07f2a18ac3) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `console.log` and the other methods of `console` that write, with objects and errors as arguments. Before, a check stopped where a program wrote an object. It still stops where Node runs the program's own code to format one, such as a custom inspect method.
+
+- [#3151](https://github.com/aidenybai/tla-ts/pull/3151) [`cfd4cc7`](https://github.com/aidenybai/tla-ts/commit/cfd4cc76b29ad1ce697be39e677f166ea392ae7c) Thanks [@aidenybai](https://github.com/aidenybai)! - tla-ts now keeps a `const enum` that a file declares next to a re-export, where the project sets neither `isolatedModules` nor `verbatimModuleSyntax`. Before, the enum was missing when another file imported it, and the check stopped as the program loaded.
+
+- [#3117](https://github.com/aidenybai/tla-ts/pull/3117) [`2b1f633`](https://github.com/aidenybai/tla-ts/commit/2b1f633399cad8929e112830614d252a1cc4a4e6) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks some specs up to 6 times faster: those that test membership in a named infinite set, such as `TxIDs == Nat \X Nat` or `Ts == Nat \ {0}`, or in an operator's set that is empty for some arguments, such as `Quorums(S)` for `S = {}`. One such test made the whole check run on the slower interpreter.
+
+- [#3013](https://github.com/aidenybai/tla-ts/pull/3013) [`76b4c6c`](https://github.com/aidenybai/tla-ts/commit/76b4c6cb802294066c9a768f6fc9d1c7085fa4fa) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes a state count that was too high where a step declares a class and keeps an object of it. The check counted equal states as different ones, depending on what the program had made before the object.
+
+- [#3166](https://github.com/aidenybai/tla-ts/pull/3166) [`1b4e17d`](https://github.com/aidenybai/tla-ts/commit/1b4e17d405dd1a8ff86f900ef8c8d693bddce9a0) Thanks [@aidenybai](https://github.com/aidenybai)! - With TLC 1.7.4 selected, a `-continue` run that finds a violation prints the depth and the average outdegree of the state graph, as TLC 1.7.4 does.
+
+- [#2808](https://github.com/aidenybai/tla-ts/pull/2808) [`f435f91`](https://github.com/aidenybai/tla-ts/commit/f435f91edcff96cdc4d7d510bd7efa38b4e6db09) Thanks [@aidenybai](https://github.com/aidenybai)! - Adds a contract language in TypeScript. A `.tla.ts` file that imports `TLA` proves what each function of a module does, or holds a whole TLA+ specification. `tla translate` writes the specification as a `.tla` file, so a proof or a model can extend it.
+
+- [#2981](https://github.com/aidenybai/tla-ts/pull/2981) [`da83af1`](https://github.com/aidenybai/tla-ts/commit/da83af197d506312c1bf1a7db11660ded0d2aefd) Thanks [@aidenybai](https://github.com/aidenybai)! - Compiles a class with a decorator as `tsc` does when the project has a `tsconfig.json`, also where the class has no fields. Before, such a file stopped with a syntax error, because Node can't run decorators.
+
+- [#3170](https://github.com/aidenybai/tla-ts/pull/3170) [`4ccb69e`](https://github.com/aidenybai/tla-ts/commit/4ccb69ec3a4f5ad2f69d16259133e5197937a4e6) Thanks [@aidenybai](https://github.com/aidenybai)! - Check a function that a module only exports with `export default name`. The check stopped with an undefined identifier before.
+
+- [#3164](https://github.com/aidenybai/tla-ts/pull/3164) [`5f7505c`](https://github.com/aidenybai/tla-ts/commit/5f7505cd316b2171c93bc60aadf56c3d0b0b8a2e) Thanks [@aidenybai](https://github.com/aidenybai)! - Check reducers with default or destructured parameters faster, such as `(state = initial, action)`. A step that maps over the state's list no longer moves to the full engine.
+
+- [#3312](https://github.com/aidenybai/tla-ts/pull/3312) [`9858969`](https://github.com/aidenybai/tla-ts/commit/98589698f52e6a072d915a29a87b2858f8d8214f) Thanks [@aidenybai](https://github.com/aidenybai)! - Calls a function with each value that a `Set` holds, or each key of a `Map`, when it passes its parameter to `delete`, as it does for `has`. Before, a function such as `unsubscribe(listener)` never removed anything in a check, because each call got a new object.
+
+- [#3227](https://github.com/aidenybai/tla-ts/pull/3227) [`f6049ed`](https://github.com/aidenybai/tla-ts/commit/f6049edd0802caf6e9be7d70bd70843195bb3e3e) Thanks [@aidenybai](https://github.com/aidenybai)! - Compile a file faster when its functions take objects that other functions build. `effect/src/Effect.ts` takes about 10% less CPU.
+
+- [#3044](https://github.com/aidenybai/tla-ts/pull/3044) [`837d12d`](https://github.com/aidenybai/tla-ts/commit/837d12dc2178922604749aadaab343b0edb7daca) Thanks [@aidenybai](https://github.com/aidenybai)! - Reports an error that an argument of a call throws where the function doesn't use that argument, such as `greet(user, user.address.city)` for a user without an address. Before, a model could pass without the error.
+
+- [#3195](https://github.com/aidenybai/tla-ts/pull/3195) [`daf855a`](https://github.com/aidenybai/tla-ts/commit/daf855a2b3d3fab6b36b81f55cc241cbbe65d28f) Thanks [@aidenybai](https://github.com/aidenybai)! - Stop `some` and `every` at the element that decides, as JavaScript does, where a TypeScript program's steps and checks run natively. A callback that would overflow the stack on a later element no longer ends the check with an error, and searches that recurse inside `some` or `every` run faster.
+
+- [#3173](https://github.com/aidenybai/tla-ts/pull/3173) [`a2cbef8`](https://github.com/aidenybai/tla-ts/commit/a2cbef8f99667ecebf5fdfde716062334968712d) Thanks [@aidenybai](https://github.com/aidenybai)! - `check()` finishes with an edited config where the model has to start again on the full engine. Before, even an added comment made it stop with "tla-ts can't keep an object that two places hold in a model's lowered state yet".
+
+- [#3039](https://github.com/aidenybai/tla-ts/pull/3039) [`ed726d1`](https://github.com/aidenybai/tla-ts/commit/ed726d1ca6fa0ec008199cb0a196361ab49e50b1) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes `check()` ignoring your edits to a compiled spec when the program runs an `eval` string or needs a locale answer from the host. An edited config now stays in force. An edited source or refinement module stops the check with `TlaUnsupportedError`, because the edit can't be carried over. A check that starts again on the full engine no longer passes a program that violates your edited refinement module.
+
+- [#3049](https://github.com/aidenybai/tla-ts/pull/3049) [`0aa0949`](https://github.com/aidenybai/tla-ts/commit/0aa09492462f534d7a5b46482134dbea7495ebb8) Thanks [@aidenybai](https://github.com/aidenybai)! - React checks can find elements by selector. `closest`, `matches` and `querySelector` work on elements, `querySelector` works on the document, and `parentElement` is there too. A selector can name a tag, an id, classes and attributes, such as `button.preview[data-open="true"]`. A check stops with an error at any other selector ([#2717](https://github.com/aidenybai/tla-ts/issues/2717)).
+
+- [#3301](https://github.com/aidenybai/tla-ts/pull/3301) [`5628e43`](https://github.com/aidenybai/tla-ts/commit/5628e43d8ebf177d6a4eb245daf468629ddc1c4e) Thanks [@aidenybai](https://github.com/aidenybai)! - Ends a check that a number would keep going for ever, such as the id Effect gives each fiber, once it proves that nothing reads the number. The check then exits with code 0 and a note that names the number ([#1857](https://github.com/aidenybai/tla-ts/issues/1857)).
+
+- [#3241](https://github.com/aidenybai/tla-ts/pull/3241) [`4299063`](https://github.com/aidenybai/tla-ts/commit/429906305d60b25cb07f7126950cf21ff2317037) Thanks [@aidenybai](https://github.com/aidenybai)! - Skip an exported function at once when its loop repeats the same turn and only adds to an array. tla-ts used to fill Node's heap before it skipped such a function.
+
+- [#3102](https://github.com/aidenybai/tla-ts/pull/3102) [`34eeeea`](https://github.com/aidenybai/tla-ts/commit/34eeeea1ccb0ec350f353c750773443a83fd2374) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs more loops of a TypeScript model's steps on the fast path, such as `for (const [id, session] of sessions) if (--session.ttl === 0) sessions.delete(id)`, loops over `Object.entries(record)` that change the values, and `const [oldest] = cache.keys()`.
+
+- [#3116](https://github.com/aidenybai/tla-ts/pull/3116) [`7412f47`](https://github.com/aidenybai/tla-ts/commit/7412f470e0159cc8f5f9b5c62bb3fd7fc015ea47) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a step whose helper calls `process.exit()`, such as `must(stock[key] > 0)`, on the fast path.
+
+- [#3172](https://github.com/aidenybai/tla-ts/pull/3172) [`a27fcd0`](https://github.com/aidenybai/tla-ts/commit/a27fcd03dff3728528cff365e55921c889af4e82) Thanks [@aidenybai](https://github.com/aidenybai)! - Check a module faster when it exports its functions in a list such as `export { add, remove }`, or through `export default`.
+
+- [#3347](https://github.com/aidenybai/tla-ts/pull/3347) [`4e8366f`](https://github.com/aidenybai/tla-ts/commit/4e8366f70be20387d044dcaefc82c6afb93483bc) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints TLC's `-coverage` counts when a quantifier over a set such as `S \X T` stops because two values can't be compared.
+
+- [#2108](https://github.com/aidenybai/tla-ts/pull/2108) [`b6fd700`](https://github.com/aidenybai/tla-ts/commit/b6fd70055281fe2a3d80d0bd7afb9ce2021561de) Thanks [@aidenybai](https://github.com/aidenybai)! - Starts a TypeScript model that no `tsconfig.json` includes faster: tla-ts no longer reads TypeScript's whole library for a model that uses only core globals. The CPU time of a small model falls by about 13%.
+
+- [#3102](https://github.com/aidenybai/tla-ts/pull/3102) [`34eeeea`](https://github.com/aidenybai/tla-ts/commit/34eeeea1ccb0ec350f353c750773443a83fd2374) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `new Map(...)`, `Object.fromEntries(...)`, `map.entries()` and a spread of a `Map` on the fast path in a TypeScript model's steps, such as `tasks = new Map([...tasks].filter(([key]) => key !== id))`.
+
+- [#3085](https://github.com/aidenybai/tla-ts/pull/3085) [`c0c53df`](https://github.com/aidenybai/tla-ts/commit/c0c53dfcd845694c8919455a484a78a63842db74) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks TypeScript models faster. More of a model's functions run on the fast path, which skips the full JavaScript semantics:
+
+  - functions that find an item in a list and change it, or take an item off one list and add it to another
+  - `String`, `Number`, `Boolean`, `Infinity` and `NaN`
+  - loops, `switch`, `throw`, destructuring, optional chaining, template strings, bitwise operators, `Math.min`, `Math.max` and most array methods
+  - functions from imported files that also export a table, an object or a class that the model reads
+  - models whose starting values come from a function, as in `let board = makeBoard(3)`
+
+  A job queue with 3,085 states takes 1.3 s of CPU time instead of 5.3 s.
+
+  This also fixes a wrong pass: Node throws a `TypeError` where a function declares a `using` variable with an object that has no `Symbol.dispose` method.
+
+- [#3049](https://github.com/aidenybai/tla-ts/pull/3049) [`0aa0949`](https://github.com/aidenybai/tla-ts/commit/0aa09492462f534d7a5b46482134dbea7495ebb8) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks run faster where the code raises, shifts or masks BigInts, creates typed arrays from a length, or declares several variables in a loop's block. Effect's `Rational.ts` takes 9% less CPU and `Graph.ts` 4% less.
+
+- [#3109](https://github.com/aidenybai/tla-ts/pull/3109) [`ffd45be`](https://github.com/aidenybai/tla-ts/commit/ffd45be596f077bca6a231c5044b2fb547b67b5e) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a step whose `reduce` callback fills its accumulator, such as `rows.reduce((counts, row) => { counts[row.id] = 1; return counts; }, {})`, on the fast path.
+
+- [#3340](https://github.com/aidenybai/tla-ts/pull/3340) [`d843ed4`](https://github.com/aidenybai/tla-ts/commit/d843ed4a7f0d611d5f91492d60e2f20c0db8628a) Thanks [@aidenybai](https://github.com/aidenybai)! - `-dfid` could skip states and miss a violation, without an error, once a check had cached more than 2^20 values. So could a check of a spec with a character such as `→` in a string, which could also crash with `Division by zero`. A value took the fingerprint of another value. Versions 0.0.23 to 0.0.25 have this fault.
+
+- [#3129](https://github.com/aidenybai/tla-ts/pull/3129) [`44b28ab`](https://github.com/aidenybai/tla-ts/commit/44b28ab30b311cdac3829b5aa47d415ef6b854bf) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a step that changes the entry its helper finds, such as `getTicket(id).status = "done"`, on the fast path.
+
+- [#3175](https://github.com/aidenybai/tla-ts/pull/3175) [`1a56d28`](https://github.com/aidenybai/tla-ts/commit/1a56d282aeee0699ad528c4924b0d7d6b2bf733c) Thanks [@aidenybai](https://github.com/aidenybai)! - Check steps faster when they look up an entry of a list and then update the list, such as a job queue's.
+
+- [#3155](https://github.com/aidenybai/tla-ts/pull/3155) [`85b8503`](https://github.com/aidenybai/tla-ts/commit/85b850316462e35537a8e19fd93f6520c533e8c0) Thanks [@aidenybai](https://github.com/aidenybai)! - Check models faster that keep a table of functions, frozen data or an error class at the top of the file. These constants used to send the whole model to the full engine. A model of price plans with 2,744 states takes 1.9 s of CPU time instead of 9.4 s.
+
+- [#3127](https://github.com/aidenybai/tla-ts/pull/3127) [`4098328`](https://github.com/aidenybai/tla-ts/commit/409832860c989eae6d0cfcdcce847dd341d88505) Thanks [@aidenybai](https://github.com/aidenybai)! - Compares two sets of functions by their sizes before it lists their functions. A spec that checks membership in a `UNION` of such sets runs faster: `MCLeastCircularSubstringMedium` takes about 90% fewer CPU instructions.
+
+- [#2769](https://github.com/aidenybai/tla-ts/pull/2769) [`888dadc`](https://github.com/aidenybai/tla-ts/commit/888dadcc01d9e52a6f1312eb9c9590c900b85449) Thanks [@aidenybai](https://github.com/aidenybai)! - Evaluates more CommunityModules operators the way TLC does in Java: `Quantify`, `kSubset`, `FoldBag`, `choose`, `Reduce`, `SimplePath`, `AreConnectedIn` and `IsStronglyConnected`. Their errors and `-coverage` lines now match TLC's, and large cases such as `Cardinality(kSubset(15, 1..30))` finish.
+
+- [#3216](https://github.com/aidenybai/tla-ts/pull/3216) [`3515496`](https://github.com/aidenybai/tla-ts/commit/3515496b9e38b803651016120801452df7eaa01c) Thanks [@aidenybai](https://github.com/aidenybai)! - Compiles a class that holds a growing type of itself, such as a `Box<T>` with a field of type `ReadonlySet<Box<Box<T>>>`. tla-ts ran out of memory. It now checks the class without that field and says so in a note.
+
+- [#3154](https://github.com/aidenybai/tla-ts/pull/3154) [`5ce0d0b`](https://github.com/aidenybai/tla-ts/commit/5ce0d0b8b2f2eed70da2ca15a4474fb3ee9150ba) Thanks [@aidenybai](https://github.com/aidenybai)! - Read the right variable where a function declares a name that the file also declares. A step that used its own variable or function before the line that declares it could read the file's one instead, which gave a wrong answer.
+
+- [#3235](https://github.com/aidenybai/tla-ts/pull/3235) [`8342341`](https://github.com/aidenybai/tla-ts/commit/83423412efaaf65f132b3b506a9a28282298fe27) Thanks [@aidenybai](https://github.com/aidenybai)! - Compiles `import path = require("node:path")` and `export =` in a CommonJS file that a `tsconfig.json` includes, as tsc does. Before, tla-ts stopped at them with Node's error, and a `.tsx` file failed with a false `ReferenceError`.
+
+- [#3144](https://github.com/aidenybai/tla-ts/pull/3144) [`5cba913`](https://github.com/aidenybai/tla-ts/commit/5cba91324879cc3b378a42338d919479c3e22b92) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints an error that the engine throws in an imported file, such as a call of `undefined`, as Node does, with the file's line and exit code 1. Before, the run ended with exit code 75 and no line.
+
+- [#3226](https://github.com/aidenybai/tla-ts/pull/3226) [`12d067e`](https://github.com/aidenybai/tla-ts/commit/12d067e837a3abd4eeae6a1d5d5d694634053ab6) Thanks [@aidenybai](https://github.com/aidenybai)! - Compiles a TypeScript file whose syntax Node can't strip when its `tsconfig.json` doesn't list the file but a file it lists imports it, as tsc does. Before, tla-ts stopped with Node's error.
+
+- [#3245](https://github.com/aidenybai/tla-ts/pull/3245) [`b278b51`](https://github.com/aidenybai/tla-ts/commit/b278b51e52f4ef1128291e59f8449699cab070e9) Thanks [@aidenybai](https://github.com/aidenybai)! - Finds bugs in an exported function that changes or reads state only through a file it imports. Before, tla-ts could call such a function in the first state only, and report no error for a program that breaks later.
+
+- [#3092](https://github.com/aidenybai/tla-ts/pull/3092) [`9110e6b`](https://github.com/aidenybai/tla-ts/commit/9110e6b41b1fb7ad48c4aee126a75cda84627498) Thanks [@aidenybai](https://github.com/aidenybai)! - Stops at a color, date, file, month, range, time or week input of a React component with "tla-ts can't choose the values a user enters in an input of type date". Before, such an input got `"a"` and `"b"`, which no user can enter. Hidden inputs get no event.
+
+- [#3157](https://github.com/aidenybai/tla-ts/pull/3157) [`c0c7647`](https://github.com/aidenybai/tla-ts/commit/c0c7647976f62d2cdf5375036cef93018140893f) Thanks [@aidenybai](https://github.com/aidenybai)! - Check loops that read arrays of whole numbers or use bit operators such as `|` and `>>` faster. A model whose step runs 600 turns of a loop with `| 0` takes 1.2 s of CPU time instead of 9.8 s.
+
+- [#3147](https://github.com/aidenybai/tla-ts/pull/3147) [`4ba1794`](https://github.com/aidenybai/tla-ts/commit/4ba179498a5364cc3f80172474b2e47c3a6f326e) Thanks [@aidenybai](https://github.com/aidenybai)! - Check functions that loop over whole numbers faster. A model whose step runs a loop of 600 sums takes 1.2 s of CPU time instead of 13 s. Some of these loops had become slower than in 0.0.25.
+
+- [#3353](https://github.com/aidenybai/tla-ts/pull/3353) [`3bd7cad`](https://github.com/aidenybai/tla-ts/commit/3bd7cad2879bcf84d64774f228f4058e2a09e4b1) Thanks [@aidenybai](https://github.com/aidenybai)! - On Node 22, a program that uses `Buffer`, `Intl` or `toLocaleUpperCase` no longer crashes with "Reflect.get called on non-object". Node 22 has no `Intl.DurationFormat`, and tla-ts now reads only the `Intl` services that the running Node has.
+
+- [#3082](https://github.com/aidenybai/tla-ts/pull/3082) [`3a334fb`](https://github.com/aidenybai/tla-ts/commit/3a334fb1494f6da9e15cc5731ef2be5838f95103) Thanks [@aidenybai](https://github.com/aidenybai)! - A spec that joins strings with `\o`, or takes their length with `Len`, now runs on the fast checker ([#2894](https://github.com/aidenybai/tla-ts/issues/2894)). The fast checker also ordered the strings of a set such as `{k \o "1" : k \in {"a"}}` by where the spec builds them. TLC orders them by when a step first builds them, and a `CHOOSE` over such strings could pick another one.
+
+- [#3290](https://github.com/aidenybai/tla-ts/pull/3290) [`0441070`](https://github.com/aidenybai/tla-ts/commit/0441070ef536f579d77e23b2d08619e1ffeb4c9b) Thanks [@aidenybai](https://github.com/aidenybai)! - Gives the right column for a syntax error on the first line of a JavaScript file. Before, the column counted text that tla-ts adds in front of the file.
+
+- [#3262](https://github.com/aidenybai/tla-ts/pull/3262) [`281c242`](https://github.com/aidenybai/tla-ts/commit/281c2429d97bf0e1e1188353836a873148b046ec) Thanks [@aidenybai](https://github.com/aidenybai)! - Check exported functions with less work. After a call that wrote to an older object, tla-ts built every object and environment the call had made only to see whether the state changed. It now builds them only when the state did change.
+
+- [#3049](https://github.com/aidenybai/tla-ts/pull/3049) [`0aa0949`](https://github.com/aidenybai/tla-ts/commit/0aa09492462f534d7a5b46482134dbea7495ebb8) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes a wrong `RangeError` for large BigInts. `2n ** 1000001n` and `0n << 2n ** 70n` threw in a check, though Node computes both ([#2725](https://github.com/aidenybai/tla-ts/issues/2725)). Where Node computes a value that tla-ts can't, the check now stops with an error that says so.
+
+- [#3230](https://github.com/aidenybai/tla-ts/pull/3230) [`45c616e`](https://github.com/aidenybai/tla-ts/commit/45c616e17eb58fc9514928de60fb231753dc6089) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks programs that build functions from text deep inside other calls, such as Ajv with its default options. Before, the check of such a program could take more than 15 minutes.
+
+- [#3225](https://github.com/aidenybai/tla-ts/pull/3225) [`fd55816`](https://github.com/aidenybai/tla-ts/commit/fd55816ed5b9ec9e32f6b868e0bf77b1df120f3d) Thanks [@aidenybai](https://github.com/aidenybai)! - Compile a file faster when its package calls its exports many times. `effect/src/Array.ts` takes about 17% less CPU.
+
+- [#3239](https://github.com/aidenybai/tla-ts/pull/3239) [`991ca24`](https://github.com/aidenybai/tla-ts/commit/991ca246704905ec61011ecfee034f89ba11c889) Thanks [@aidenybai](https://github.com/aidenybai)! - Compiles a TypeScript project with many `export * from` files faster, if its `tsconfig.json` sets neither `isolatedModules` nor `verbatimModuleSyntax`. A model on Valibot's source, which has 245 such files, takes 45.6 billion instructions instead of 355.6 billion.
+
+- [#3297](https://github.com/aidenybai/tla-ts/pull/3297) [`32b6e18`](https://github.com/aidenybai/tla-ts/commit/32b6e1832c353fa1e55168dedb91e3da0ece4404) Thanks [@aidenybai](https://github.com/aidenybai)! - tla-ts now checks a model whose `await` or `yield` comes in the second half of a block with more than 64 statements. Before, it stopped with "tla-ts can't keep a suspended call that holds a state in a model's state yet".
+
+- [#3089](https://github.com/aidenybai/tla-ts/pull/3089) [`30fff73`](https://github.com/aidenybai/tla-ts/commit/30fff73793740c30b8dec53ae82710eed51e1abb) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a TypeScript module with many starting states faster. A class with 40 starting states takes 88% fewer CPU instructions.
+
+- [#3305](https://github.com/aidenybai/tla-ts/pull/3305) [`188b2e3`](https://github.com/aidenybai/tla-ts/commit/188b2e3bedacafff1663351e39e862c943d9722b) Thanks [@aidenybai](https://github.com/aidenybai)! - Calls a function with each key of a `Map` that it passes its parameter to with `get`, as it does for `has`. Before, a check could pass without running the code behind a test such as `if (costs.get(item) !== undefined) { … }`.
+
+- [#3130](https://github.com/aidenybai/tla-ts/pull/3130) [`107f95e`](https://github.com/aidenybai/tla-ts/commit/107f95e1fa35f0ad280d3c271800632180b8216e) Thanks [@aidenybai](https://github.com/aidenybai)! - Counts the states of a model that runs a regular expression once each. Before, states that differed only by the last match counted as different states.
+
+- [#3134](https://github.com/aidenybai/tla-ts/pull/3134) [`d8cd453`](https://github.com/aidenybai/tla-ts/commit/d8cd45345d5cb0a2cc4003b3223c58a9b3c8e264) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `pattern.test(text)` on the fast path. A regular expression in one function no longer moves the whole model to the full engine: only the functions that use `exec`, `match`, `replace` or `split` with it run there. A sign-up form with 5,423 states takes 4.9 s of CPU time instead of 20.2 s.
+
+- [#3236](https://github.com/aidenybai/tla-ts/pull/3236) [`67533cd`](https://github.com/aidenybai/tla-ts/commit/67533cd88e11f59b9024cdc36567a82a980c8314) Thanks [@aidenybai](https://github.com/aidenybai)! - An exported function with no parameters whose return type may be a boolean but needn't be, such as `boolean | undefined` or `any`, now stops the run when it returns `false`, even when it doesn't read the module's state. Before, the run passed.
+
+- [#3266](https://github.com/aidenybai/tla-ts/pull/3266) [`5d06120`](https://github.com/aidenybai/tla-ts/commit/5d06120fc249277cf8e4978c7f6648d32b7b1f0c) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints the fields of the records in a set in TLC's order after `=` or `\in` compares the set with a model value, and counts that comparison in `-coverage` as TLC does.
+
+- [#3110](https://github.com/aidenybai/tla-ts/pull/3110) [`8410421`](https://github.com/aidenybai/tla-ts/commit/84104210ba4d35f92fd185a4ede976440531394e) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a model that keeps its state in `const cart = new Cart()`, or that starts from the member of a constant such as `Status.Open`, on the fast path. A cart model with 986 states takes 46% less CPU.
+
+- [#3188](https://github.com/aidenybai/tla-ts/pull/3188) [`bdd99e6`](https://github.com/aidenybai/tla-ts/commit/bdd99e63869aec51351e480fb73171ca6a891db6) Thanks [@aidenybai](https://github.com/aidenybai)! - A check of an ES module now reads a top-level `this` as `undefined`, and no longer finds the module's own functions and variables on `globalThis`. Before, a check could report a violation that Node never reaches, or miss one that it does.
+
+- [#3097](https://github.com/aidenybai/tla-ts/pull/3097) [`4916fd1`](https://github.com/aidenybai/tla-ts/commit/4916fd13fc386fce8da1c39235772022cac8e82b) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs more of a TypeScript model's functions on the fast path:
+
+  - helpers that change the object they're given, such as `claim(worker, task)`
+  - `Map` entries that a function gets and changes, and loops over a `Map` or a filtered list that change what they visit
+  - `forEach`, `for...in`, labelled `break` and `condition && change()`
+  - objects and arrays that a function builds step by step before it stores them
+  - functions declared inside a function, which can read its parameters
+  - default parameters, rest patterns, `delete`, `??=`, `||=`, `&&=` and swaps such as `[a, b] = [b, a]`
+  - `list.length = 0`, `flatMap`, `reverse`, `clear`, `Number.parseInt` and string methods such as `padStart`
+
+  A task tracker with 86,445 states takes 22 s of CPU time instead of 405 s.
+
+  A function expression with its own name, such as `const count = function step() { … }`, now calls itself where the module also has a function `step`. The fast path called the other one.
+
+- [#3091](https://github.com/aidenybai/tla-ts/pull/3091) [`0bfda42`](https://github.com/aidenybai/tla-ts/commit/0bfda4248bcb360a81dce685bdfa3ae86b9eb069) Thanks [@aidenybai](https://github.com/aidenybai)! - Calls an exported function as a step of a mounted React component when the file has no state of its own. Before, a crash behind that function passed.
+
+- [#3167](https://github.com/aidenybai/tla-ts/pull/3167) [`120efc6`](https://github.com/aidenybai/tla-ts/commit/120efc6b1b45fb370bc7fffe20f3fc6fbd935dae) Thanks [@aidenybai](https://github.com/aidenybai)! - Check steps that move a value from one variable to another faster, such as undo and redo.
+
+- [#3244](https://github.com/aidenybai/tla-ts/pull/3244) [`74e3ee5`](https://github.com/aidenybai/tla-ts/commit/74e3ee575def83323e4187732816586ba6da158e) Thanks [@aidenybai](https://github.com/aidenybai)! - Starts a TypeScript check faster. tla-ts no longer builds the syntax tree of every generated definition to look for characters above U+00FF in its strings.
+
+- [#3110](https://github.com/aidenybai/tla-ts/pull/3110) [`8410421`](https://github.com/aidenybai/tla-ts/commit/84104210ba4d35f92fd185a4ede976440531394e) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a model that calls `console.log` or `structuredClone` on the fast path.
+
+- [#3183](https://github.com/aidenybai/tla-ts/pull/3183) [`9c00ef9`](https://github.com/aidenybai/tla-ts/commit/9c00ef96d3552feee26ca7c7521b890b5012ac29) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks code with generators faster, such as Effect programs written with `Effect.gen`. Effect's `TxHashSet.ts` takes 25% less CPU, `TxPubSub.ts` 18% less and `TxHashMap.ts` 16% less.
+
+- [#3275](https://github.com/aidenybai/tla-ts/pull/3275) [`4068240`](https://github.com/aidenybai/tla-ts/commit/4068240b909b7cc8e7f4190af576f2df3ec4402b) Thanks [@aidenybai](https://github.com/aidenybai)! - Stops a check where `bind` reads a function's length or name made from `Math.random`, or a proxy trap compares such a value with a frozen property. Before, the check went on with a length of 0 or an empty name, or took the two values as different.
+
+- [#3158](https://github.com/aidenybai/tla-ts/pull/3158) [`2aa7914`](https://github.com/aidenybai/tla-ts/commit/2aa79145724621eb8952ee2bded60af70ef52959) Thanks [@aidenybai](https://github.com/aidenybai)! - Splits and matches text with a regular expression in much less time. A model that parses HTTP headers takes about a quarter of the instructions, and a command tokenizer with 1,601 states about a sixth.
+
+- [#3165](https://github.com/aidenybai/tla-ts/pull/3165) [`56ed454`](https://github.com/aidenybai/tla-ts/commit/56ed45495dfc0f7e6d386799e3dfb210182e42f1) Thanks [@aidenybai](https://github.com/aidenybai)! - `-coverage` counts the same draws as TLC for a set of records with a lazy component when a comparison finds it inside a tuple, record or set, and when a trace prints only the initial state.
+
+- [#3324](https://github.com/aidenybai/tla-ts/pull/3324) [`a871098`](https://github.com/aidenybai/tla-ts/commit/a87109898d3b560e7b172c3742ea703fab58183d) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `process.nextTick` in the order Node runs it: before promise callbacks in most programs, and after them where Node does that, such as in an ES module with top-level `await`. `util.callbackify` now works too. Before, both stopped with "tla-ts can't run the host's process" or "tla-ts can't run Node's process.nextTick".
+
+- [#3304](https://github.com/aidenybai/tla-ts/pull/3304) [`e854e76`](https://github.com/aidenybai/tla-ts/commit/e854e76f66363356f2394257bb807e7679f0957f) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs Node's own `node:util` in a checked program: `format`, `inspect`, `inherits`, `deprecate`, `promisify` and every check in `types`. Before, a program that used them stopped with "tla-ts can't run the host's util". A part that tla-ts doesn't model yet, such as `parseArgs`, stops with its name.
+
+- [#3091](https://github.com/aidenybai/tla-ts/pull/3091) [`0bfda42`](https://github.com/aidenybai/tla-ts/commit/0bfda4248bcb360a81dce685bdfa3ae86b9eb069) Thanks [@aidenybai](https://github.com/aidenybai)! - Changes a number input of a React component to `""`, `"0"` and `"1"`. Before, it got the letters `"a"` and `"b"`, which a browser drops. The output now lists the values it tries in each kind of field.
+
+- [#3109](https://github.com/aidenybai/tla-ts/pull/3109) [`ffd45be`](https://github.com/aidenybai/tla-ts/commit/ffd45be596f077bca6a231c5044b2fb547b67b5e) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a step that reads or writes an object's number keys, such as `scores[id] = (scores[id] ?? 0) + 1`, on the fast path.
+
+- [#3238](https://github.com/aidenybai/tla-ts/pull/3238) [`d22fdc0`](https://github.com/aidenybai/tla-ts/commit/d22fdc097e53e21dba4b71069d9ea00386a7954e) Thanks [@aidenybai](https://github.com/aidenybai)! - A type that a file declares itself and names `Set`, `Map`, `ReadonlySet`, `ReadonlyMap` or `Iterable` is no longer taken for JavaScript's. Before, a check called the export with real sets or maps, so it could miss an error, and a proof read the type as a set. A `Map` type with one type parameter crashed.
+
+- [#3337](https://github.com/aidenybai/tla-ts/pull/3337) [`64f17bf`](https://github.com/aidenybai/tla-ts/commit/64f17bf48637797e138a875af02d1805464db818) Thanks [@aidenybai](https://github.com/aidenybai)! - Reads a package in `node_modules` that has no `package.json` as Node does, without the module type of the project around it. Before, such a CommonJS package in a `"type": "module"` project ended the check with an error.
+
+- [#3201](https://github.com/aidenybai/tla-ts/pull/3201) [`567988f`](https://github.com/aidenybai/tla-ts/commit/567988fc3ea7099fb1409e0dcdde9fcd9d579514) Thanks [@aidenybai](https://github.com/aidenybai)! - Leaves unused library code out of a check when a CommonJS package has the word `with`, `eval` or `import(` only in a comment or a string. Before, one such word made the check compile every library in full. A check of a schema parsed with `valibot` beside `encodeurl` runs about a third fewer instructions.
+
+- [#3247](https://github.com/aidenybai/tla-ts/pull/3247) [`6459715`](https://github.com/aidenybai/tla-ts/commit/64597157543a664d576a36bbbf47b99aa83694f1) Thanks [@aidenybai](https://github.com/aidenybai)! - A check now stops when a program's own constructor would get the memory of Node's Buffer pool, instead of telling it that the first Buffer starts at 0.
+
+- [#3176](https://github.com/aidenybai/tla-ts/pull/3176) [`f2ac50c`](https://github.com/aidenybai/tla-ts/commit/f2ac50c952b31efcb02b7a0105e422c2be196e1d) Thanks [@aidenybai](https://github.com/aidenybai)! - Stop `tla tlapm` and `prove` from skipping a step that assigns `a && b` when `b` is false, which could prove a false invariant.
+
+- [#3049](https://github.com/aidenybai/tla-ts/pull/3049) [`0aa0949`](https://github.com/aidenybai/tla-ts/commit/0aa09492462f534d7a5b46482134dbea7495ebb8) Thanks [@aidenybai](https://github.com/aidenybai)! - A check can read the stack of an error made in a function that is called or constructed through a proxy. It stopped with "tla-ts can't tell the position V8 gives this frame" before.
+
+- [#3210](https://github.com/aidenybai/tla-ts/pull/3210) [`4586ef7`](https://github.com/aidenybai/tla-ts/commit/4586ef7ac801dca1bc75a4a1f51c58d9aed239f3) Thanks [@aidenybai](https://github.com/aidenybai)! - Keeps the fast search on when you raise `-maxSetSize` above 1,000,000. A larger bound turned it off, which at least doubled the instructions on 13 of 43 specs with 1,000 states or more.
+
+- [#3313](https://github.com/aidenybai/tla-ts/pull/3313) [`894d0ff`](https://github.com/aidenybai/tla-ts/commit/894d0ffc6e8cafe2896b18c37ed1c540e2820e02) Thanks [@aidenybai](https://github.com/aidenybai)! - Checking a function that takes a type guard, such as `(value: A | B) => value is A`, is faster. For Effect's `Result.ts`, the whole check takes about 13% less CPU time.
+
+- [#3102](https://github.com/aidenybai/tla-ts/pull/3102) [`34eeeea`](https://github.com/aidenybai/tla-ts/commit/34eeeea1ccb0ec350f353c750773443a83fd2374) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs reducers of a TypeScript model on the fast path. A step such as `state = reduce(state, action)` keeps the parts of the state that the reducer doesn't change, and a model whose state has a field with an action's name no longer runs with the full semantics.
+
+- [#3261](https://github.com/aidenybai/tla-ts/pull/3261) [`96532cb`](https://github.com/aidenybai/tla-ts/commit/96532cbcb15f9aa43f123c8418d7f727530ef188) Thanks [@aidenybai](https://github.com/aidenybai)! - Free a checked file's memory before the next file in a `-shared` run. A file with a regular expression kept its whole heap until the run ended: after Effect's `Channel.ts`, 2.5 GB stayed in use, and now 0.3 GB does.
+
+- [#3142](https://github.com/aidenybai/tla-ts/pull/3142) [`1abb2a7`](https://github.com/aidenybai/tla-ts/commit/1abb2a732ad37c5c91a8d17282f3a2f347360071) Thanks [@aidenybai](https://github.com/aidenybai)! - Fix checks that never finished when an exported function calls `eval` or `Function`. Every call made a new state, even when nothing else changed.
+
+- [#3270](https://github.com/aidenybai/tla-ts/pull/3270) [`bae12c2`](https://github.com/aidenybai/tla-ts/commit/bae12c28e1266e892211950074d5ab0b595c6eae) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a model faster when it keeps a large library's objects in memory and a step replaces an object or a closure with a new one of the same shape, as `cart = step(cart)` does. A shopping cart that decodes its input with Effect's Schema now takes 17 s to check, down from 25 s.
+
+- [#3229](https://github.com/aidenybai/tla-ts/pull/3229) [`8931266`](https://github.com/aidenybai/tla-ts/commit/8931266fb54b63b85c789d297fb87f612bba8237) Thanks [@aidenybai](https://github.com/aidenybai)! - Loads `lib.ts` for `require("./lib")` or `require("./lib.js")` in a CommonJS project whose `tsconfig.json` includes both files, as Node does with tsc's output. Before, tla-ts stopped with `Cannot find module`.
+
+- [#3079](https://github.com/aidenybai/tla-ts/pull/3079) [`999f331`](https://github.com/aidenybai/tla-ts/commit/999f3311108bc9e50d52a0cf3b1099ff8bd07931) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes a check of several files, or one longer than 3 seconds, that stopped with "in a model's lowered state yet" where a check of the same file alone went on.
+
+- [#3272](https://github.com/aidenybai/tla-ts/pull/3272) [`7c63d96`](https://github.com/aidenybai/tla-ts/commit/7c63d964ee9b32d25785a41c9cf14db3abf15cd7) Thanks [@aidenybai](https://github.com/aidenybai)! - Names a function whose returned function keeps state between calls, such as `makeNext` that returns `() => ++count`, when nothing calls the returned function. Before, nothing said that the check left it out.
+
+- [#3113](https://github.com/aidenybai/tla-ts/pull/3113) [`7a911f4`](https://github.com/aidenybai/tla-ts/commit/7a911f4c883fd248c4ddad4430a272ee55169729) Thanks [@aidenybai](https://github.com/aidenybai)! - Treats a `const` object as state when a step changes it through what a function returns, such as `getRow(id).left -= 1`. Such a step may now call `process.exit()`, and traces show the object instead of `heap = 990`.
+
+- [#3280](https://github.com/aidenybai/tla-ts/pull/3280) [`9153c9c`](https://github.com/aidenybai/tla-ts/commit/9153c9c3ffe410fcb71ec96a2727c7d9b0f4e85a) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks `-invlevel` and any `-inv` expression on a TypeScript file. Before, both failed unless `-inv` was given the name of an exported function.
+
+- [#3081](https://github.com/aidenybai/tla-ts/pull/3081) [`0716414`](https://github.com/aidenybai/tla-ts/commit/0716414924dfe113bafb8062126a607200efa071) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes a check that stopped with an error when the config of a `@refines` module set a constant to names such as `Names = {a, b}`. A check whose compiled source or config was edited could also pass a false invariant. Both read the runtime's tables in the wrong order.
+
+- [#2770](https://github.com/aidenybai/tla-ts/pull/2770) [`19c49d0`](https://github.com/aidenybai/tla-ts/commit/19c49d023ecb5232cf1e37dfa9bcd9189e69f75d) Thanks [@aidenybai](https://github.com/aidenybai)! - Adds `tla same <file>:<function> <file>:<function>`, which proves that two TypeScript functions do the same for every input, or shows an input where they differ. When it can't tell, it says why. It needs Z3 on the `PATH`.
+
+- [#3300](https://github.com/aidenybai/tla-ts/pull/3300) [`284e65b`](https://github.com/aidenybai/tla-ts/commit/284e65b445a3514550976d008f3df4b3c631fcbf) Thanks [@aidenybai](https://github.com/aidenybai)! - Names React's scheduler when its comparisons of times stop a check, such as after an effect or a removed element. Before, the message named only the host's clock.
+
+- [#3291](https://github.com/aidenybai/tla-ts/pull/3291) [`a05c21c`](https://github.com/aidenybai/tla-ts/commit/a05c21c3ccaa0695468b46aec8d9c20710c6dfb1) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes a crash on a file in a `tsconfig.json` project that imports a name from itself that it doesn't export.
+
+- [#3250](https://github.com/aidenybai/tla-ts/pull/3250) [`c0dd54b`](https://github.com/aidenybai/tla-ts/commit/c0dd54bec229bc7c508eea6ed9543d906bf15d46) Thanks [@aidenybai](https://github.com/aidenybai)! - Prove with Z3 one step of TypeScript proofs that Z3 often left to Zenon or Isabelle.
+
+- [#3279](https://github.com/aidenybai/tla-ts/pull/3279) [`8b36f2d`](https://github.com/aidenybai/tla-ts/commit/8b36f2db9ff22225c3dc9a512f99a7315740dd1c) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks functions that return promises faster. A check of `Effect.runPromiseExit` spends about half as long on its steps.
+
+- [#3316](https://github.com/aidenybai/tla-ts/pull/3316) [`eacb983`](https://github.com/aidenybai/tla-ts/commit/eacb9836ccf40d1b9f330b3606d14f9de94b9386) Thanks [@aidenybai](https://github.com/aidenybai)! - Checking a model with a large heap and more than 512 states is faster. Effect's `Codegen.ts` takes less than half the time.
+
+- [#3162](https://github.com/aidenybai/tla-ts/pull/3162) [`3712215`](https://github.com/aidenybai/tla-ts/commit/37122159f9643508d04827fbf2e9d0b85eafec1d) Thanks [@aidenybai](https://github.com/aidenybai)! - Check models that put a constant in their state faster, such as a reducer whose reset returns `initial`. A cart reducer with 3,405 states takes 2.1 s of CPU time instead of 15.4 s.
+
+- [#3108](https://github.com/aidenybai/tla-ts/pull/3108) [`472ebfa`](https://github.com/aidenybai/tla-ts/commit/472ebfad0c7e3f3937ae0c773f0fc15f66af5729) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a step that gets or creates a `Map` or object entry and then changes it, such as `const list = groups.get(id) ?? []; list.push(name); groups.set(id, list)`, up to four times faster.
+
+- [#3168](https://github.com/aidenybai/tla-ts/pull/3168) [`8350b27`](https://github.com/aidenybai/tla-ts/commit/8350b2701a31127e0b2782a1dea1f3d5e893a511) Thanks [@aidenybai](https://github.com/aidenybai)! - Stop `tla tlapm` and `prove` from proving a program as if two parts of its state held separate copies of one object.
+
+- [#2771](https://github.com/aidenybai/tla-ts/pull/2771) [`c0a8eac`](https://github.com/aidenybai/tla-ts/commit/c0a8eac7b17907ff5af38baf47e1e85364d5e724) Thanks [@aidenybai](https://github.com/aidenybai)! - A trace now shows every entry of a Map or Set whose entries share one TLA+ value, such as the keys `NaN` and `"NaN"`: it prints the text of Node's `util.inspect`, also in `-dumpTrace json` and in the labels of `-dump dot` ([#2771](https://github.com/aidenybai/tla-ts/issues/2771)).
+
+- [#3070](https://github.com/aidenybai/tla-ts/pull/3070) [`9854ff6`](https://github.com/aidenybai/tla-ts/commit/9854ff6ee68323a48a73d082cd610a722e18973a) Thanks [@aidenybai](https://github.com/aidenybai)! - Shows the fields of a class instance in a trace when a model holds the instance in a constant. For `const cart = new Cart()`, each state printed only `heap = 993`.
+
+- [#3334](https://github.com/aidenybai/tla-ts/pull/3334) [`6bbdbe7`](https://github.com/aidenybai/tla-ts/commit/6bbdbe7ee6d51e8597a918713728ddb618824b6e) Thanks [@aidenybai](https://github.com/aidenybai)! - Starts a check faster when a step of the model always reads the clock, such as with `Date.now()`. Before, tla-ts compiled such a model twice.
+
+- [#3317](https://github.com/aidenybai/tla-ts/pull/3317) [`13b4f38`](https://github.com/aidenybai/tla-ts/commit/13b4f38bc27b615c7ccf6887361ce7d38bef1c6e) Thanks [@aidenybai](https://github.com/aidenybai)! - Skip a function that reads the program's state when tla-ts can't build any value for one of its parameters, and check the others. Before, the whole check stopped with exit 75.
+
+- [#3111](https://github.com/aidenybai/tla-ts/pull/3111) [`193bca8`](https://github.com/aidenybai/tla-ts/commit/193bca891c14c4c808b97a2503b0e8f0db58c080) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a model that calls `sort`, `reverse`, `toSorted` or `toReversed` on an array it keeps on the fast path. A task board model with 35,358 states takes 5 s of CPU instead of 29 s.
+
+- [#3174](https://github.com/aidenybai/tla-ts/pull/3174) [`fab7999`](https://github.com/aidenybai/tla-ts/commit/fab79998d10dfda12c3bbac8ef67e2d255087020) Thanks [@aidenybai](https://github.com/aidenybai)! - Sort the sets inside a set's records, tuples and functions where TLC sorts them, so a later error in one of them gives TLC's message.
+
+- [#3160](https://github.com/aidenybai/tla-ts/pull/3160) [`447ed59`](https://github.com/aidenybai/tla-ts/commit/447ed597eaf0934a4a6ae595db6da3b76813de37) Thanks [@aidenybai](https://github.com/aidenybai)! - Prints the error of an undeclared function that a spread calls, as in `{ first: 1, ...missing() }` or `[1, ...missing()]`, with the line and column that Node prints. Before, the check ended with exit code 75.
+
+- [#3215](https://github.com/aidenybai/tla-ts/pull/3215) [`2090f5d`](https://github.com/aidenybai/tla-ts/commit/2090f5d421df4c63d94364ae8643879355ea49f5) Thanks [@aidenybai](https://github.com/aidenybai)! - Read an import again when it changes on disk while a run checks several files. A later file used the old import, so a broken invariant could pass.
+
+- [#3047](https://github.com/aidenybai/tla-ts/pull/3047) [`e2ef9f5`](https://github.com/aidenybai/tla-ts/commit/e2ef9f53620db72e4da67a17dad6de95a76327c6) Thanks [@aidenybai](https://github.com/aidenybai)! - Starts a check of a small TypeScript module about 10% faster.
+
+- [#3177](https://github.com/aidenybai/tla-ts/pull/3177) [`cdcf011`](https://github.com/aidenybai/tla-ts/commit/cdcf011ce49618ac8413fc56c044ad4301caf4a8) Thanks [@aidenybai](https://github.com/aidenybai)! - Prove programs whose steps store new functions in the state, such as a `valibot` schema built from an argument.
+
+- [#3149](https://github.com/aidenybai/tla-ts/pull/3149) [`595c2e7`](https://github.com/aidenybai/tla-ts/commit/595c2e763bd1353eab8186bfef315754b1163ca8) Thanks [@aidenybai](https://github.com/aidenybai)! - Writes the values of a trace file and of `IOSerialize` into one growing byte buffer. A check whose trace holds a large set runs faster: `InitStateBug` takes about 30% less time and uses less than half the memory.
+
+- [#3185](https://github.com/aidenybai/tla-ts/pull/3185) [`825a176`](https://github.com/aidenybai/tla-ts/commit/825a17605c4e79edfb002ea3a025cd92247763cc) Thanks [@aidenybai](https://github.com/aidenybai)! - A step that raises a counter inside an expression, such as `jobs.push({ id: nextId++ })`, runs on the fast path.
+
+- [#3192](https://github.com/aidenybai/tla-ts/pull/3192) [`f391bc2`](https://github.com/aidenybai/tla-ts/commit/f391bc28540f7fdffd0f1f6b1b0e8e44dd223c02) Thanks [@aidenybai](https://github.com/aidenybai)! - A model that keeps its state in one object with methods, such as `const store = { total: 0, inc() { this.total += 1; } }`, runs on the fast path. A task store with 4,360 states checks about 8 times faster.
+
+- [#3338](https://github.com/aidenybai/tla-ts/pull/3338) [`59c20b0`](https://github.com/aidenybai/tla-ts/commit/59c20b02fceb36c887e1867adffd3029d6d932a2) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs Node's `string_decoder` module. A program that imported it used to stop with "tla-ts can't load the module node:string_decoder".
+
+- [#3235](https://github.com/aidenybai/tla-ts/pull/3235) [`8342341`](https://github.com/aidenybai/tla-ts/commit/83423412efaaf65f132b3b506a9a28282298fe27) Thanks [@aidenybai](https://github.com/aidenybai)! - Says how to run a TypeScript file whose syntax Node can't strip, such as an enum, when no `tsconfig.json` includes the file. The note follows Node's own error, which stays the same.
+
+- [#3012](https://github.com/aidenybai/tla-ts/pull/3012) [`3cb4891`](https://github.com/aidenybai/tla-ts/commit/3cb48912de70544626da21cdc95b088ee9026b27) Thanks [@aidenybai](https://github.com/aidenybai)! - Runs `structuredClone` as Node does for plain objects, class instances, arrays, `Map`, `Set` and `Date`, including the `DataCloneError` for a function or a symbol. Before, a check stopped where a program called it.
+
+- [#3194](https://github.com/aidenybai/tla-ts/pull/3194) [`3d9f633`](https://github.com/aidenybai/tla-ts/commit/3d9f633f5db512a1f80be0ddd658e7cd0044951d) Thanks [@aidenybai](https://github.com/aidenybai)! - A `SYMMETRY` over sets of five or more model values starts sooner. `Permutations(P) \cup Permutations(Q)` over two sets of five takes 100 billion instructions before the change and 5 billion after.
+
+- [#3219](https://github.com/aidenybai/tla-ts/pull/3219) [`4975a47`](https://github.com/aidenybai/tla-ts/commit/4975a47ab6563aff97f18847dc4a7d654c2d7e92) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks a file whose export has a name that tla-ts uses in its own spec, such as `run`, `e1` or `Completed`. tla-ts stopped at such a file with "can't name run in TLA+".
+
+- [#3273](https://github.com/aidenybai/tla-ts/pull/3273) [`31c6613`](https://github.com/aidenybai/tla-ts/commit/31c66130fecad185ba6749debe56ec773e38a3f8) Thanks [@aidenybai](https://github.com/aidenybai)! - Calls a function with each key of a `Map` that it tests its parameter against, as it does for a `Set`. Before, a check could pass without running the code behind a test such as `if (costs.has(item)) { … }`, with only a note about it.
+
+- [#2785](https://github.com/aidenybai/tla-ts/pull/2785) [`d64a2dc`](https://github.com/aidenybai/tla-ts/commit/d64a2dc2c53ec06175f175586e2e16c84a585a5f) Thanks [@aidenybai](https://github.com/aidenybai)! - Calls a function with each value of a Set or an array that it tests its parameter against, wherever the test is. Before, a check could pass without running the code behind a test such as `if (items.has(item)) { … }`.
+
+- [#3200](https://github.com/aidenybai/tla-ts/pull/3200) [`c11f5f4`](https://github.com/aidenybai/tla-ts/commit/c11f5f4453666351538d8d25c4ce3c50ac8a7436) Thanks [@aidenybai](https://github.com/aidenybai)! - Compiles TypeScript files that build many objects faster. tla-ts no longer parses TLA+ text to compare the values that two constructor calls take.
+
+- [#3197](https://github.com/aidenybai/tla-ts/pull/3197) [`c2ef624`](https://github.com/aidenybai/tla-ts/commit/c2ef62431b5c5f362fde6504c4cc69e8548959cf) Thanks [@aidenybai](https://github.com/aidenybai)! - A step that throws and catches an error class of the model's own file, such as `class OutOfStock extends Error {}`, runs on the fast path. A bank model that rejects many of its transfers checks 4.5 times faster.
+
+- [#3299](https://github.com/aidenybai/tla-ts/pull/3299) [`d4f308b`](https://github.com/aidenybai/tla-ts/commit/d4f308bea2539cba002204b188417e47c0ced7fe) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks of code that makes typed arrays over an `ArrayBuffer` run faster. The step engine now makes these arrays itself, which also covers every small `Buffer`.
+
+- [#3153](https://github.com/aidenybai/tla-ts/pull/3153) [`0df2105`](https://github.com/aidenybai/tla-ts/commit/0df21059b69fd99081a26cbee4e5f228ca4fa07a) Thanks [@aidenybai](https://github.com/aidenybai)! - tla-ts now leaves out the imports and exports that tsc leaves out in a package whose `package.json` has no `type`, such as an import of an interface without the word `type`. Before, the check stopped as the program loaded. Working out which re-exports are types also takes less time, as it no longer loads TypeScript's standard library.
+
+- [#3100](https://github.com/aidenybai/tla-ts/pull/3100) [`d56a1cf`](https://github.com/aidenybai/tla-ts/commit/d56a1cfed854206e76716a5d0e7696df435ddc9e) Thanks [@aidenybai](https://github.com/aidenybai)! - An error for an undeclared name now shows the same line and column as Node does in object literals, templates, spreads, class fields and assignments, where the run ended with exit code 75, and in arrow functions and loop conditions, where the column could be wrong.
+
+- [#3100](https://github.com/aidenybai/tla-ts/pull/3100) [`d56a1cf`](https://github.com/aidenybai/tla-ts/commit/d56a1cfed854206e76716a5d0e7696df435ddc9e) Thanks [@aidenybai](https://github.com/aidenybai)! - When a run ends because a constant that the project only declares, such as `__DEV__`, isn't defined, tla-ts now says where it's declared and how to set it ([#2952](https://github.com/aidenybai/tla-ts/issues/2952)).
+
+- [#3178](https://github.com/aidenybai/tla-ts/pull/3178) [`3d95094`](https://github.com/aidenybai/tla-ts/commit/3d95094f2a7d38179c3481ffa611551f5ec26080) Thanks [@aidenybai](https://github.com/aidenybai)! - A model that copies or stores an error's stack now runs, where the check stopped at the first read of `error.stack`. Node never makes the calls that a model's check makes, so tla-ts keeps such a stack as text it can't tell, and stops with a message where the model looks at that text.
+
+- [#3207](https://github.com/aidenybai/tla-ts/pull/3207) [`411b4a0`](https://github.com/aidenybai/tla-ts/commit/411b4a08a2d7889b69f711c848c5a4b0ecc72706) Thanks [@aidenybai](https://github.com/aidenybai)! - Reports a violation whose trace holds a state that tla-ts can't print. With an `ALIAS` or a `VIEW`, tla-ts could print only the error and leave out the violation and its trace. Under `-coverage`, or when the next-state action printed something, it printed the error twice.
+
+- [#3218](https://github.com/aidenybai/tla-ts/pull/3218) [`9dfc663`](https://github.com/aidenybai/tla-ts/commit/9dfc663915fcc35e1192ded3edcfb86330be84ba) Thanks [@aidenybai](https://github.com/aidenybai)! - Read a type that only a package in the project's `types` declares, such as `NodeJS.UncaughtExceptionOrigin`. tla-ts took some of these types as `any`, skipped the functions that take them, and could pass a broken invariant.
+
+- [#3171](https://github.com/aidenybai/tla-ts/pull/3171) [`eb1782a`](https://github.com/aidenybai/tla-ts/commit/eb1782a7c89245c43135a6829202b3ab1fb1ffe1) Thanks [@aidenybai](https://github.com/aidenybai)! - Names the methods of a returned object that no call reaches, such as `add` of the object that `createCounter()` returns. Before, nothing said that the check left them out.
+
+- [#3206](https://github.com/aidenybai/tla-ts/pull/3206) [`d6023da`](https://github.com/aidenybai/tla-ts/commit/d6023da6850eef6b613d8a7ad96bc17cc73ea8f2) Thanks [@aidenybai](https://github.com/aidenybai)! - Says where in the spec a value that can't be fingerprinted was built when the spec has a `VIEW`, as TLC does.
+
+- [#3105](https://github.com/aidenybai/tla-ts/pull/3105) [`ac236c1`](https://github.com/aidenybai/tla-ts/commit/ac236c1f22e91d2cfeb1f93e1ad14c62333d1631) Thanks [@aidenybai](https://github.com/aidenybai)! - A JSON object or another record with thousands of fields no longer slows a check in proportion to the square of its field count. A check that reads an object with 20,000 keys now takes about a third of the CPU time.
+
+- [#3119](https://github.com/aidenybai/tla-ts/pull/3119) [`2a57a99`](https://github.com/aidenybai/tla-ts/commit/2a57a992074a56d2a23146a27594a33fdfe103b4) Thanks [@aidenybai](https://github.com/aidenybai)! - Uses the workers of a TypeScript or JavaScript check whose state holds the result of a function with effects, such as the state of a model that imports `lodash-es` or `zod`. The check used to discard what its workers found and search every state on one thread.
+
+## 0.0.25
+
+### Patch Changes
+
+- [#2731](https://github.com/aidenybai/tla-ts/pull/2731) [`a336b2a`](https://github.com/aidenybai/tla-ts/commit/a336b2aefbb3ea3f71257d8c5679095432bdfa05) Thanks [@aidenybai](https://github.com/aidenybai)! - Checks more of real TypeScript. Each public method of an exported class now runs as a step of one instance ([#2322](https://github.com/aidenybai/tla-ts/issues/2322)). If such a check passes 1,000 states, tla-ts stops it, names the class and exits with code 75 ([#2715](https://github.com/aidenybai/tla-ts/issues/2715), [#2757](https://github.com/aidenybai/tla-ts/issues/2757)). This includes a class whose states end after more than 1,000. To check all of them, add a `@constraint` method to the class that always returns `true`. Timers with a delay run where no other task is ready ([#2113](https://github.com/aidenybai/tla-ts/issues/2113)), Node's `buffer` ([#2360](https://github.com/aidenybai/tla-ts/issues/2360)) and `diagnostics_channel` ([#2435](https://github.com/aidenybai/tla-ts/issues/2435)) modules run, and `-calls` sets how many calls of each function a service runs at once ([#2650](https://github.com/aidenybai/tla-ts/issues/2650)). Projects load relative imports without an extension under Node10 resolution ([#2664](https://github.com/aidenybai/tla-ts/issues/2664)), workspace packages through tsconfig `paths` ([#2678](https://github.com/aidenybai/tla-ts/issues/2678)) and files of referenced projects ([#2625](https://github.com/aidenybai/tla-ts/issues/2625)). TypeScript files check on Windows ([#2497](https://github.com/aidenybai/tla-ts/issues/2497)). Values are checked against return types in native code, which takes 34% less CPU on Effect's `Chunk.ts` and 20% less on `Option.ts` ([#2671](https://github.com/aidenybai/tla-ts/issues/2671)). A fault in an action's trace now names the action, its arguments and its line ([#2252](https://github.com/aidenybai/tla-ts/issues/2252)), and a stopped check names the export ([#2697](https://github.com/aidenybai/tla-ts/issues/2697)). The compile cache on disk is off by default; set `TLA_TS_MODULE_UNITS=1` to turn it on ([#2597](https://github.com/aidenybai/tla-ts/issues/2597)). The release also has fixes for coverage, liveness, `-dfid`, `-generate`, symmetry, traces and the prover that match TLC and Z3 in more cases.
+
+- [#2767](https://github.com/aidenybai/tla-ts/pull/2767) [`27fbbd9`](https://github.com/aidenybai/tla-ts/commit/27fbbd947b1526121967459016fcfe9af30a4995) Thanks [@aidenybai](https://github.com/aidenybai)! - `tla tlapm` and `prove()` now run the solvers installed on your machine instead of solvers written in TypeScript. They look for Z3, cvc5, veriT, Yices, Zenon, Isabelle, LS4, SPASS, E and Zipperposition in TLAPS's directory and then on the `PATH`. By default they try an SMT solver, Zenon and Isabelle in that order, as TLAPS does. `--method` and the new `backends` option choose other solvers and time limits, and `"tlapm"` gives the whole module to TLAPS. An obligation whose solver isn't installed reports which one to install. Checking a model with `tla` still needs no solver.
+
+  `prove()` keeps each solver's results in `.tla-proofs` and reuses them on the next run. The new `cache` option sets another directory, and `cache: false` keeps nothing. Z3 and cvc5 stay running between obligations, and a later solver starts early when a core is idle.
+
+- [#2957](https://github.com/aidenybai/tla-ts/pull/2957) [`3746113`](https://github.com/aidenybai/tla-ts/commit/374611369d5355ba5a61f2cde1b7ef209a3697f0) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes a wrong state count for a function expression with its own name, such as `const count = function step() { … step() … }`. Where the module had another function `step`, the check called that one.
+
+- [#3014](https://github.com/aidenybai/tla-ts/pull/3014) [`8a80cf2`](https://github.com/aidenybai/tla-ts/commit/8a80cf229aaffd708b591c4d38ad6cca225ad3b5) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes a wrong answer in models where an inner variable has the name of an object parameter around it. Inside `(item: { tag: string }) => …`, `const item = { tag: "b" }; return item.tag;` in a block read the tag of the outer `item`.
+
+## 0.0.24
+
+### Patch Changes
+
+- [#2347](https://github.com/aidenybai/tla-ts/pull/2347) [`6644ef6`](https://github.com/aidenybai/tla-ts/commit/6644ef684fd09e23dfbe64255482123fee5a0784) Thanks [@aidenybai](https://github.com/aidenybai)! - Fixes the 0.0.23 crash on Node 24, where every TypeScript check stopped with `TypeError: toBase64 is not a function` ([#2343](https://github.com/aidenybai/tla-ts/issues/2343)). Effect checks now run up to 10× faster ([#2317](https://github.com/aidenybai/tla-ts/issues/2317)), with a faster typed tier for records read by a computed key. It also includes 36 other fixes and 4 features merged since 0.0.23, mostly in TypeScript checks, React and TLC parity.
+
+## 0.0.23
+
+### Patch Changes
+
+- [#2291](https://github.com/aidenybai/tla-ts/pull/2291) [`d625082`](https://github.com/aidenybai/tla-ts/commit/d625082935f4df6da4f1140cd408be38b40c1d1e) Thanks [@aidenybai](https://github.com/aidenybai)! - Check TypeScript faster and on more of it, and match TLC in more places. Compile and check run through lazily loaded program code and native fragments, so Effect's programmatic checks run about 3.9 times faster. TypeScript checks now call async exports and check what their promises settle to, pass callbacks that return promises, pass a live and an aborted AbortSignal, call a rest parameter only with the argument lists its tuple type allows, list NoInfer type arguments, fail on any throw from a function tagged `@throws {never}`, and read `@refines`, `@view`, `@symmetric` and `@actionConstraint` across imported modules. `-github` prints annotations for failing exports, a GitHub Action compares a pull request's base and head, and `prove` proves the TypeScript that `compile` compiled. Node's Headers, Response, AsyncLocalStorage and `node:stream` run, and a binary Buffer encodes in base64. Fixes: RandomSubset and RandomSetOfSubsets draw in TLC's order; EXCEPT keys, SUBSET sizes and unsorted values compare and hash as TLC does; a LET instance applies the connective it substitutes; coverage walks LET definitions under instanced RECURSIVE operators; the trace reevaluates Init after a warning; a printed VIEW evaluates on the unassigned variables of an incomplete successor; a UNION whose first set fails to enumerate fingerprints as TLC's UnionValue does; comments before `with` parse in linear time; and return checks accept primitives and honest type predicates.
+
+## 0.0.22
+
+### Patch Changes
+
+- [#2064](https://github.com/aidenybai/tla-ts/pull/2064) [`d5424c0`](https://github.com/aidenybai/tla-ts/commit/d5424c03b07b9c89c9208b816dc99b97ee5d5c9c) Thanks [@aidenybai](https://github.com/aidenybai)! - Check TypeScript faster and match TLC in more places. Program code is analyzed lazily, native code compiles directly, and React server rendering crosses into the step engine 97.7% less often, so toggle.tsx checks about 30% faster. A model's state now keeps Map, Set, string, RegExp string and for-in iterators and the functions pending built-ins leave behind, and Node's EventTarget, Event and CustomEvent run. Fixes: models with typed model values fingerprint, permute, sort and look up values as TLC does; a function built with @@ or Bags stays unsorted until TLC would sort it; coverage and traces follow TLC around values that fail to sort or fingerprint; engine errors and uncaught errors print Node's messages; private elements on non-extensible objects follow ECMA-262; a generator suspended among evaluated operands keeps its place; and angle-bracket type assertions compile in a project.
+
+## 0.0.21
+
+### Patch Changes
+
+- [#1590](https://github.com/aidenybai/tla-ts/pull/1590) [`1a9922e`](https://github.com/aidenybai/tla-ts/commit/1a9922ec72206c71f961d07493b497442399cf61) Thanks [@aidenybai](https://github.com/aidenybai)! - Check TypeScript faster in the native step engine. A function's program code fragments compile inline into their parent, a check step's last argument converts in its call's native run, the state's realm id lives in a native field, and startup scans only replayed definitions, so Config.ts at 4 workers takes about 7% less CPU. Fixes: a parameter typed as a 0- or 1-element tuple or as a record with numeric keys now checks instead of stopping the file, an integer literal past TLC's range skips only its export with a note, a TypeScript file that doesn't exist is reported instead of crashing, an export with a trailing optional parameter tla-ts can't list is called without it, and joining no items no longer recurses forever.
+
+## 0.0.20
+
+### Patch Changes
+
+- [#1538](https://github.com/aidenybai/tla-ts/pull/1538) [`eaefc53`](https://github.com/aidenybai/tla-ts/commit/eaefc53e69a5be998721fe8e51610067cde27e7d) Thanks [@aidenybai](https://github.com/aidenybai)! - Check TypeScript faster with several workers. Each worker now drops a successor it has already seen as soon as it makes it, instead of holding it to the end of the expansion. Effect's Config.ts uses about a quarter less CPU at 4 workers, with the same output.
+
+## 0.0.19
+
+### Patch Changes
+
+- [#1522](https://github.com/aidenybai/tla-ts/pull/1522) [`3924221`](https://github.com/aidenybai/tla-ts/commit/392422126a0407bfdc0171425ec2c43fc8a2103c) Thanks [@aidenybai](https://github.com/aidenybai)! - Check TypeScript faster. The step engine now runs more of JavaScript natively instead of through JS.tla: BigInt arithmetic and comparisons, WeakMap keys, splicing arrays, closing iterators, a module's context, entering a block, loop or `catch` scope, and TLA+'s `Len`, `Head`, `Tail` and `\o`. Each expansion reuses a conversion it already made, two states compare their heap sizes before either is built, and canonical states skip pages with no rejected promises. Plain TLA+ checks start faster: the standard modules' tokens are read from recorded data, and SANY's semantic generator loads only when SANY analyzes a spec. The typed tier keeps a spec whose action primes a variable through a parameter or a definition. Under liveness checking, `-dump` writes a state's stuttering step when its next states fail to evaluate, as TLC does.
+
+## 0.0.18
+
+### Patch Changes
+
+- [#1518](https://github.com/aidenybai/tla-ts/pull/1518) [`1ab8858`](https://github.com/aidenybai/tla-ts/commit/1ab885839c5172ef93d05ee1a839b85411d59a3a) Thanks [@aidenybai](https://github.com/aidenybai)! - Check Effect's HashMap.ts and Option.ts again. Since 0.0.17, a type with one constructor whose every call throws, such as `Option.gen`, stopped the whole check, even when the type's other constructors built values. tla-ts now stops only when no constructor of a type builds a value. Native array loops fall back to JS.tla when an array's prototype turns exotic during the loop, so a proxy's `has` trap runs as it does in Node. A fault now shows the arguments of the call it comes from, a printed VIEW is evaluated at the level of the state it prints, each loaded file compiles once, and plain TLA+ checks start faster.
+
+## 0.0.17
+
+### Patch Changes
+
+- [#1501](https://github.com/aidenybai/tla-ts/pull/1501) [`9a33368`](https://github.com/aidenybai/tla-ts/commit/9a3336858f3d8fcd596f1a6ac9b96657ceebeee0) Thanks [@aidenybai](https://github.com/aidenybai)! - Check more of real TypeScript programs. `process.getBuiltinModule` returns the module that `require` would, `node:v8`, `node:url` and `node:zlib` import and stop only where a program calls into them, a bundler project loads a relative import without an extension, and values build from classes that a type-only import names. A check now stops with a message, instead of guessing, at a `module.exports` that holds a function by its name and at a constructor whose every value throws. Workers launch faster: the program's layout is copied into shared memory once, and a namespace finds an export by binary search.
+
+## 0.0.16
+
+### Patch Changes
+
+- [#1481](https://github.com/aidenybai/tla-ts/pull/1481) [`c729991`](https://github.com/aidenybai/tla-ts/commit/c72999159115e22674cb8ad3c28ee25b8028472e) Thanks [@aidenybai](https://github.com/aidenybai)! - Check TypeScript faster. An action's call and the jobs it queues run as one native hook, and `Function.prototype.apply`, `Map` and `Set` run natively, so three expansions of Effect.ts take about 15% less CPU. A canonical state reads fields by shape slot and copies unchanged slots in runs, and a page takes its new records in one write, which cuts Config.ts's page writes from 40 to 25 s of CPU. A check that launches no workers no longer builds the workers' plain record, which saves about 0.5 s on Brand.ts, and compiling a module skips empty constructor groups.
+
+## 0.0.15
+
+### Patch Changes
+
+- [#1468](https://github.com/aidenybai/tla-ts/pull/1468) [`886742f`](https://github.com/aidenybai/tla-ts/commit/886742f3338b990e5567c7d7fa436e9a1e4b0271) Thanks [@aidenybai](https://github.com/aidenybai)! - Check TypeScript faster on several workers and in the native step engine. A worker builds a function's compiled body the first time it reads it, and sends a successor it repeats within one expansion once, so Config.ts at 4 workers takes 7% less CPU and 32% less memory. The step engine destructures objects and builds RegExp literals natively, which cuts 1.6M heap crossings from three expansions of Effect.ts. Parsed source ranges are two token ids, not objects. Two fixes: a rebuilt trace reseeds its generator for the state TLC has current, and a postcondition sees a rebuilt successor as TLC's does.
+
+## 0.0.14
+
+### Patch Changes
+
+- [#1452](https://github.com/aidenybai/tla-ts/pull/1452) [`5f57b41`](https://github.com/aidenybai/tla-ts/commit/5f57b41494063a4ffa6e278001002668d1389c4c) Thanks [@aidenybai](https://github.com/aidenybai)! - Checking real TypeScript gets faster and more exact. A `-shared` run now checks each file against its own program, so every file prints what it prints alone, and 138 Effect files take 20% less CPU than one run per file. Check workers keep the native heap's arrays in V8's fast mode, which cuts worker CPU on Effect's Config.ts by 16%. Sets of up to 32 elements sort faster in compiled code, and the step engine checks set membership natively. Functions with `Set` or `Map` parameters no longer report a false violation when the program never names those types. When tla-ts itself crashes, the CLI prints the error and a link that opens a prefilled GitHub issue. `-continue` traces and TLC's random values now print as TLC prints them. `tla-ts prove` no longer runs tlapm from `PATH`; it reports that tla-ts has no tlapm backend.
+
+## 0.0.13
+
+### Patch Changes
+
+- [#1405](https://github.com/aidenybai/tla-ts/pull/1405) [`7123a02`](https://github.com/aidenybai/tla-ts/commit/7123a02a9276e2e7561c2e1a94684bb7912c49de) Thanks [@aidenybai](https://github.com/aidenybai)! - Check TypeScript faster and report more of it by name. Effect's `Channel.ts` checks within Node's default heap again. The step engine runs `try`, `Array.prototype.find`, `new Error(message, { cause })` and the check for whether a program exits in native code, and it reads an object's rejection flag only where one can be set. Mounting a React component in development mode takes 34 s instead of 20 minutes. A false invariant of a module without state is reported by its name, and a script model's errors point to their place in its source. `AbortSignal.any` follows its source signals as in Node, `AbortSignal.timeout` aborts its signal the way Node's unref'd timer does, and a program can compare the host clock's times with a number off its grid. `TLCGet("level")` reads TLC's levels during liveness checking, and the old-style `cvc3`, `cvc33` and `yices3` methods map to tlapm's.
+
+## 0.0.12
+
+### Patch Changes
+
+- [#1274](https://github.com/aidenybai/tla-ts/pull/1274) [`bef3b79`](https://github.com/aidenybai/tla-ts/commit/bef3b792f0abc0b57e4f66cc4924a4eba3e7d916) Thanks [@aidenybai](https://github.com/aidenybai)! - Check TypeScript faster and closer to Node and TLC. TypeScript checks run in a native step engine by default, and workers expand compiled states on their own threads. `process.exit` replaces the `@initially`, `@noDeadlock` and `@terminating` tags. `@assume`, `@actionConstraint`, `@postcondition` and `@view` are gone, and `@always` needs the state before the step as its parameter. Checks render React components and fire user events, run `eval` and `Function` on strings the program spells out or builds as it runs, import Node's `events`, `util`, `process` and `path`, and follow a tsconfig's `paths`. An export that runs out of heap stops alone while the others are checked, and a check that reaches something tla-ts leaves out exits 75. The evaluator and checker match TLC in more places, including set printing and sorting, `-maxSetSize`, coverage and liveness.
+
+## 0.0.11
+
+### Patch Changes
+
+- [#1002](https://github.com/aidenybai/tla-ts/pull/1002) [`9a5e784`](https://github.com/aidenybai/tla-ts/commit/9a5e784e2b2fa10ae12bdf82bff8cea479fd7bbb) Thanks [@aidenybai](https://github.com/aidenybai)! - Check TypeScript faster and check real projects: JS.tla runs natively, successor workers get only new states, startup skips work a check doesn't read, `.js` imports load their `.ts` sources, enums and parameter properties compile as tsc does, exports that take objects get inputs from the program's own constructors, a check fails only on an engine error, and a check that calls no export says so.
+
+## 0.0.10
+
+### Patch Changes
+
+- Check TypeScript files. `tla-ts bank.ts` compiles `bank.ts` to `Bank.tla` and `Bank.cfg`, writes them beside it, and checks them like a TLA+ spec, with the same output and exit codes. `docs/typescript.md` describes what compiles and the JSDoc tags for properties, fairness and options ([#330](https://github.com/aidenybai/tla-ts/issues/330)).
+
+- Mark the end states of a TypeScript model with `@terminating` on a boolean function. States where it holds take a step that changes nothing, like PlusCal's `Terminating`, so they aren't deadlocks, and deadlock checking stays on for the rest ([#446](https://github.com/aidenybai/tla-ts/issues/446), [#465](https://github.com/aidenybai/tla-ts/issues/465)).
+
+- Read only the first word after `@leadsTo` as its target in a TypeScript model, so a description on the lines after the tag no longer fails the compile with "names an unknown function" ([#447](https://github.com/aidenybai/tla-ts/issues/447), [#464](https://github.com/aidenybai/tla-ts/issues/464)).
+
+- Keep a check's workers when the search creates strings, and check the model again on one worker only when the search orders two of them ([#436](https://github.com/aidenybai/tla-ts/issues/436)).
+
+- Use less memory on long evaluations. A lazy function keeps only the bindings its body reads, and a value that reads no variable drops the scope it was computed in ([#359](https://github.com/aidenybai/tla-ts/issues/359)).
+
+- Report TLC's error when comparing stored values of different types, such as a record and a tuple. Their hashes used to decide the comparison first, so the check passed where TLC fails ([#366](https://github.com/aidenybai/tla-ts/issues/366)).
+
+- The SMT solver stops watching the garbage collector however a check ends. A problem without `check-sat`, an unsupported input, or a stack overflow ended the check without releasing its resource limit, so a `GCProfiler` it had started near the heap limit kept running in the caller's process ([#376](https://github.com/aidenybai/tla-ts/issues/376)).
+
+- When a temporal property fails to evaluate, the trace tla-ts prints for the failure now reads `TLCGet("level")` of the search, as TLC's does. The liveness checker left its source state set when an evaluation threw, so every step of the trace read the level of the state it last checked ([#375](https://github.com/aidenybai/tla-ts/issues/375)).
+
+- With `-continue`, an `ALIAS` no longer changes what `TLCGet("level")` and `Trace` read in the rest of the search. Printing a trace with an alias left both pinned to the trace's last state, so a later invariant that read the level could fail where TLC's holds ([#374](https://github.com/aidenybai/tla-ts/issues/374)).
+
+- Compile a function defined in a `LET`, such as `LET f[x \in S] == ...`, once instead of each time the `LET` is evaluated. The mongodb-txns `ClientCentricTests` falls from 47.4 G to 41.6 G instructions and from 372 MB to 113 MB, and `MCKVsnap` from 115.3 G to 105.3 G and from 488 MB to 294 MB ([#373](https://github.com/aidenybai/tla-ts/issues/373)).
+
+- Evaluate an `INSTANCE` substitution once each time an instantiated operator is evaluated, as TLC does with a lazy value, instead of at each use. A substitution that prints now prints as often as in TLC. The summerset `MultiPaxos_MC`, which checks a refinement with `proposed <- proposedSet`, falls from 967 G to 756 G instructions ([#372](https://github.com/aidenybai/tla-ts/issues/372)).
+
+## 0.0.9
+
+### Patch Changes
+
+- Check a spec whose union mixes tuples and strings, as TLC does. It used to fail to fingerprint the set ([#362](https://github.com/aidenybai/tla-ts/issues/362), [#378](https://github.com/aidenybai/tla-ts/issues/378)).
+
+- Parse a recursive operator that passes an operator parameter to itself ([#363](https://github.com/aidenybai/tla-ts/issues/363), [#378](https://github.com/aidenybai/tla-ts/issues/378)).
+
+- Lint a constant definition with many records in linear time instead of quadratic time ([#361](https://github.com/aidenybai/tla-ts/issues/361), [#378](https://github.com/aidenybai/tla-ts/issues/378)).
+
+- Warn when a parallel check falls back to one worker because the search created a string. The CLI names the string on stderr, and `onProgress` gets a `sequential-fallback` event ([#360](https://github.com/aidenybai/tla-ts/issues/360), [#378](https://github.com/aidenybai/tla-ts/issues/378)).
+
+- Support `-continue`. `tla-ts Spec.tla -continue` prints each invariant and action property violation and keeps exploring, like TLC, instead of rejecting the flag. `check()` takes `isContinued` and reports each violation to `onProgress` as a `violation` event. A continued check runs on one worker ([#358](https://github.com/aidenybai/tla-ts/issues/358)).
+
+- Compile specs faster and evaluate them as TLC does. One pass over the definitions computes their levels, effects and read variables, and the evaluator's value caches are gone, so operators and lazy functions evaluate again at each use. State checking is 5 to 15% slower without the fingerprinter's value cache, and a check no longer shares TLC's own modules with earlier checks in the process ([#357](https://github.com/aidenybai/tla-ts/issues/357)).
+
+- Read TLA+ source faster. The lexer classifies characters by code through one table instead of testing them with regular expressions, and tries only the operators that start with the current character ([#355](https://github.com/aidenybai/tla-ts/issues/355)).
+
+## 0.0.8
+
+### Patch Changes
+
+- Start checking small specs faster. TLC's orders reuse the parse of the root module, the contexts of TLC's own modules are built once per process, and SANY's context tables hash each name once ([#353](https://github.com/aidenybai/tla-ts/issues/353)).
+
+- Let Bun collect garbage during parallel model checking. Each worker now takes a short break about every 100 ms of a level, so ten workers on a large model no longer use more memory than the machine has ([#352](https://github.com/aidenybai/tla-ts/issues/352)).
+
+- Check specs in hosts that disallow code generation from strings, such as Cloudflare Workers or a page whose CSP lacks `'unsafe-eval'`. `check()` used to throw an `EvalError` there. It now evaluates with the interpreter instead of generated code ([#351](https://github.com/aidenybai/tla-ts/issues/351)).
+
+- Check specs with less CPU time. The checker reads and parses a spec's modules once instead of once for each order TLC uses, and parses TLC's own modules once per process ([#350](https://github.com/aidenybai/tla-ts/issues/350)).
+
+## 0.0.7
+
+### Patch Changes
+
+- Check actions faster when other guards come before their label guard, as in `turn = self /\ pc[self] = "a"` ([#342](https://github.com/aidenybai/tla-ts/issues/342)).
+
+- Fingerprint stored states faster by keeping the fingerprints of shared values from one level to the next ([#341](https://github.com/aidenybai/tla-ts/issues/341)).
+
+- Check `UNCHANGED` faster on specs with many variables. It copies the state once instead of once for each variable it names ([#340](https://github.com/aidenybai/tla-ts/issues/340)).
+
+## 0.0.6
+
+### Patch Changes
+
+- Fix `prove` never returning under Node on `\A n \in Nat : n + n = 3 * n BY SMT`. Factoring a polynomial with a large discriminant no longer loops, so the SMT solver answers unknown at its time limit ([#334](https://github.com/aidenybai/tla-ts/issues/334)). Fix `prove` under Bun, which spent most of its time reading heap statistics. A module that took 45.4 s and failed a proof now proves in 241 ms ([#335](https://github.com/aidenybai/tla-ts/issues/335)).
+
+## 0.0.5
+
+### Patch Changes
+
+- Prove TLAPS proofs without tlapm. `prove` checks each proof obligation of a module with TypeScript ports of tlapm's backends: Zenon, Isabelle, the SMT solver, and the PTL prover. `tla-ts tlapm Module.tla` takes tlapm's options, prints what tlapm prints, and reads and writes tlapm's fingerprints and `.tlacache`. It replaces `tla-ts prove`. Model checking has 16 performance changes, in evaluation, fingerprinting, and liveness checking.
+
+## 0.0.4
+
+### Patch Changes
+
+- Run in place of `java` for tools that launch TLC, such as pstack's statechart skill. `tla-ts -cp tla2tools.jar tlc2.TLC -tool Spec.tla` prints TLC's `-tool` output, `tla2sany.xml.XMLExporter` writes SANY's XML, and `-Dtla-ts.tlc=1.7.4` reproduces TLC 1.7.4 without its jar. Add `-dump`, which writes the state graph as TLC does. Print SANY's parse errors, and match TLC and SANY in more cases, including a spec's own Bags, Json, Randomization, or TLCExt module.
+
+## 0.0.3
+
+### Patch Changes
+
+- Add `tla-ts prove`, which prints proof obligations as `tlapm -N` does and runs tlapm otherwise. The CLI now checks several specs or a glob in one run. Parallel checking keeps tuple domains shared when states move between workers.
+
+## 0.0.2
+
+### Patch Changes
+
+- Add tsprover, which compiles TypeScript models to TLA+ and checks them with tla-ts. tla-ts and tsprover now release together at the same version.
+
+## 0.0.1
+
+### Patch Changes
+
+- init
