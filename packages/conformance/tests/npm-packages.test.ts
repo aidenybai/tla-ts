@@ -341,6 +341,7 @@ describe.concurrent("npm packages", () => {
     ["date-fns-fp-options-weeks.ts", "30 obligations"],
     ["date-fns-fp-options-years.ts", "13 obligations"],
     ["date-fns-laws-calendar.ts", "34 obligations"],
+    ["date-fns-laws-constants.ts", "6 obligations"],
     ["date-fns-laws-now.ts", "17 obligations"],
     ["date-fns-laws-texts.ts", "23 obligations"],
     ["date-fns-laws-times.ts", "12 obligations"],
