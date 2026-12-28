@@ -106,7 +106,7 @@ import {
 import { layOutLazyProgramCode, layOutProgramCode } from "./program-code";
 import { getEncodedUnits, getUnitsOf, getUnitsText } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
-import { findPackageNames, getNamingPackage } from "./dom-names";
+import { findPackageNames, getNamingPackage, hasClickHandler } from "./dom-names";
 import { buildDomDefinitions, COORDINATES, DOM_MODULE, type DomTables } from "./react";
 import { pruneModuleGraph } from "./tree-shake";
 import { IO_MODEL, IO_MODULE } from "./io";
@@ -7312,7 +7312,12 @@ export const compileToJsTla = (
     const coordinates = shaken === undefined ? undefined : findPackageNames(shaken, COORDINATES);
     const isStopped = coordinates !== undefined && coordinates.tested.length > 0;
     const loaded = isStopped ? loadProgram(coordinates.tested) : loadedFirst;
-    if (coordinates !== undefined && !isStopped && coordinates.packages.length > 0) {
+    if (
+      coordinates !== undefined &&
+      !isStopped &&
+      coordinates.packages.length > 0 &&
+      hasClickHandler(shaken ?? [])
+    ) {
       notes = [
         `tla-ts leaves out where on the page a click happened: ${LIST_FORMAT.format(coordinates.packages)} ${coordinates.packages.length === 1 ? "reads" : "read"} ${LIST_FORMAT.format(coordinates.names)}, and no check covers a branch that depends on where that is`,
       ];

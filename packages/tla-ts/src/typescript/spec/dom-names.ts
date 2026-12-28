@@ -112,6 +112,23 @@ export interface PackageNames {
   names: string[];
 }
 
+const getUsedStatements = (file: ProgramFile) => {
+  if (file.ensureSourceFile !== undefined) {
+    file.sourceFile = file.ensureSourceFile();
+    file.ensureSourceFile = undefined;
+  }
+  return file.prunedStatements ?? file.sourceFile.statements;
+};
+
+export const hasClickHandler = (files: readonly ProgramFile[]) =>
+  files.some(
+    (file) =>
+      !file.path.startsWith("tla-ts:") &&
+      !file.path.includes("/node_modules/react-dom/") &&
+      /[cC]lick/.test(file.rawText ?? file.sourceFile.text) &&
+      findMemberNames(getUsedStatements(file), ["click", "onClick", "onClickCapture"]).length > 0,
+  );
+
 export const findPackageNames = (
   files: readonly ProgramFile[],
   names: readonly string[],
@@ -122,11 +139,7 @@ export const findPackageNames = (
   for (const file of files) {
     const name = getNamingPackage(file, names);
     if (name === undefined) continue;
-    if (file.ensureSourceFile !== undefined) {
-      file.sourceFile = file.ensureSourceFile();
-      file.ensureSourceFile = undefined;
-    }
-    const nodes = file.prunedStatements ?? file.sourceFile.statements;
+    const nodes = getUsedStatements(file);
     for (const member of findTestedNames(nodes, names)) tested.add(member);
     const members = findMemberNames(nodes, names);
     if (members.length > 0) packages.add(name);

@@ -17,7 +17,7 @@ export function Menu() {
 export const neverOpens = () => document.querySelector("button")?.textContent !== "open";
 `;
 
-const checkMenu = (packageCode: string) => {
+const checkMenu = (packageCode: string, menu = MENU) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-packages-"));
   try {
     const installed = join(directory, "node_modules");
@@ -40,7 +40,7 @@ const checkMenu = (packageCode: string) => {
       "export declare const getState: (event: { clientX: number }) => string;\n",
     );
     copyFileSync(join(COMPONENTS, "tsconfig.json"), join(directory, "tsconfig.json"));
-    writeFileSync(join(directory, "menu.tsx"), MENU);
+    writeFileSync(join(directory, "menu.tsx"), menu);
     const cli = spawnSync(
       process.execPath,
       [DIST_CLI, "-workers", "1", join(directory, "menu.tsx")],
@@ -83,6 +83,15 @@ describe("a package that reads where a click happened", () => {
         "tla-ts leaves out where on the page a click happened: click-position reads clientX, and no check covers a branch that depends on where that is",
       ],
     });
+  });
+
+  it("gets no line in a program that handles no click", () => {
+    expect(
+      checkMenu(
+        "export const getState = (event) => (Math.max(event.clientX, 0) > 5 ? 'open' : 'failed');\n",
+        MENU.replace("onClick=", "onPointerMove="),
+      ),
+    ).toEqual({ isPassing: true, stop: undefined, notes: [] });
   });
 
   it("gets no line where the program doesn't use that code", () => {
