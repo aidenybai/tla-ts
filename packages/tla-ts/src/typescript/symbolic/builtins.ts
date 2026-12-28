@@ -154,10 +154,10 @@ export const createGlobals = (
     if (isPrimitive(left) && isPrimitive(right)) return Object.is(left, right);
     if (isSame(left, right)) return true;
     const isEqual = heap.equals(left, right);
-    const term = getIntegerTerm(left);
-    if (term === undefined || getIntegerTerm(right) === undefined || !heap.test(isEqual)) {
-      return isEqual;
-    }
+    const areNumbers = [left, right].every(
+      (value) => value instanceof Quotient || getIntegerTerm(value) !== undefined,
+    );
+    if (!areNumbers || !heap.test(isEqual)) return isEqual;
     return (
       !heap.test(heap.equals(left, 0)) || heap.isNegativeZero(left) === heap.isNegativeZero(right)
     );

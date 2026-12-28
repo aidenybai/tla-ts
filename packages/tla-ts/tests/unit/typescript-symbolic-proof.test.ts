@@ -2445,6 +2445,28 @@ export const isLeft = () => {
     ).toThrow("tla-ts can't prove a use of a time or a random value that the host picks");
   });
 
+  it.each([
+    "Object.is(-count, 0)",
+    "1 / (count * -3) > 0",
+    "Object.is(-count % 5, 0)",
+    "Object.is(Math.ceil(-count / 10), 0)",
+    "Object.is(-count | 0, -count)",
+    "Object.is(~~-count, -count)",
+    "Object.is(-count & 7, -count % 8)",
+    "Object.is(-count - (-count + 0), 0)",
+  ])("doesn't take a zero for the other zero in %s", (claim) => {
+    expect(new Function("count", `return ${claim}`)(0)).toBe(false);
+    expect(
+      compileProgram(`${COUNTER}export const isSigned = () => count !== 0 || ${claim};\n`),
+    ).toMatch(/^isSigned.* ==\n(?! {2}TRUE\n)/m);
+  });
+
+  it("asks for the sign of a quotient that is 0", () => {
+    expect(
+      compileProgram(`${COUNTER}export const isSigned = () => Object.is(count / -10, 0);\n`),
+    ).toContain("isSigned(isNegativeZero) ==");
+  });
+
   it("asks for both signs of a zero and for both a frozen and an unfrozen object", () => {
     const source = compileProgram(`let state = { count: 0 };
 export const step = () => {

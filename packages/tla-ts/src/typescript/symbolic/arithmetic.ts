@@ -72,7 +72,8 @@ const isNegativeZero = (value: JsValue) => Object.is(value, -0);
 
 const createNumber = (value: Value, key?: string) => new Symbolic("number", value, key);
 
-const getKey = (value: JsValue) => (value instanceof Symbolic ? value.key : String(value));
+export const getKey = (value: JsValue) =>
+  value instanceof Symbolic || value instanceof Quotient ? value.key : String(value);
 
 const isConstant = (value: Value, constant: bigint) => value.constant === constant;
 
@@ -424,7 +425,12 @@ export const getArithmetic = (
   }
   const first = getOffset(leftTerm);
   const second = getOffset(rightTerm);
-  if (operator === "-" && first.base === second.base) return Number(first.offset - second.offset);
+  if (operator === "-" && first.base === second.base) {
+    const difference = Number(first.offset - second.offset);
+    return difference === 0 && getKey(left) !== getKey(right)
+      ? createNumber(ZERO, key)
+      : difference;
+  }
   const result = simplify(operator, leftTerm, rightTerm);
   const length = leftTerm.textLength ?? rightTerm.textLength;
   const added = [leftTerm, rightTerm].find((term) => typeof term.constant === "bigint")?.constant;
