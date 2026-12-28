@@ -105,12 +105,30 @@ const EXPORTING_IDS = [
   "crypto",
   "timers",
   "timers/promises",
+  "async_hooks",
+  "string_decoder",
+  "path/posix",
+  "path/win32",
+  "util/types",
+  "cluster",
+  "dgram",
+  "http2",
+  "inspector",
+  "readline",
+  "readline/promises",
+  "sea",
+  "tls",
+  "vm",
+  "assert",
+  "assert/strict",
+  "querystring",
+  "stream/consumers",
+  "stream/web",
 ] as const;
 
 export type NodeSourceId = (typeof SOURCE_IDS)[number];
 export type NodeModuleId = (typeof EXPORTING_IDS)[number];
 
-/** How a module defines a key, other than as a value that a program can replace. */
 interface ExportProperty {
   isAccessor: boolean;
   /** Whether a program can write a value, or an accessor has a setter. */
@@ -162,6 +180,9 @@ export interface NodeLibrary {
   exports: Record<NodeModuleId, NodeExport[]>;
   /** The modules whose exports are a plain object with only enumerable keys. */
   plainModules: NodeModuleId[];
+  functionModules: NodeModuleId[];
+  /** The modules that a program can load without `node:`. */
+  builtins: string[];
   globals: string;
   crypto: NodeCrypto;
   zlibConstants: Record<string, number>;
@@ -312,6 +333,8 @@ export interface NodeProcess {
   version: string;
   versions: Record<string, string | undefined>;
   keys: string[];
+  /** The keys that a program can read but not import. */
+  hiddenKeys: string[];
   /** Whether Node compresses with its own zlib, not the system's. */
   isZlibBundled: boolean;
   /** Whether Node compresses with its own brotli, not the system's. */
@@ -365,6 +388,9 @@ const readProcess = (): NodeProcess => ({
   version: process.version,
   versions: process.versions,
   keys: listProcessKeys(),
+  hiddenKeys: listProcessKeys().filter(
+    (key) => key in process && !Object.prototype.propertyIsEnumerable.call(process, key),
+  ),
   isZlibBundled: process.config.variables.node_shared_zlib === false,
   isBrotliBundled: Reflect.get(process.config.variables, "node_shared_brotli") === false,
 });
@@ -400,12 +426,19 @@ const isPlainModule = (id: NodeModuleId) => {
   );
 };
 
+const isLoadedAsFunction = (id: NodeModuleId) =>
+  typeof process.getBuiltinModule(`node:${id}`) === "function";
+
 const readLibrary = (throwSites: ThrowSites) => ({
   license: NODE_LICENSE,
   throwSites,
   sources: Object.fromEntries(SOURCE_IDS.map((id) => [id, readSource(id)])),
   exports: Object.fromEntries(EXPORTING_IDS.map((id) => [id, readExports(id)])),
   plainModules: EXPORTING_IDS.filter(isPlainModule),
+  functionModules: EXPORTING_IDS.filter(isLoadedAsFunction),
+  builtins: process
+    .getBuiltinModule("node:module")
+    .builtinModules.filter((name) => !name.startsWith("node:")),
   globals: readGlobals(),
   crypto: readCrypto(),
   zlibConstants: readZlibConstants(),
@@ -474,6 +507,17 @@ export const getNodeExports = (id: NodeModuleId, system: ProgramSystem): readonl
 
 export const hasPlainExports = (id: NodeModuleId, system: ProgramSystem): boolean =>
   getRecorded(system)?.plainModules.includes(id) ?? isPlainModule(id);
+
+export const isFunctionModule = (id: NodeModuleId, system: ProgramSystem): boolean =>
+  getRecorded(system)?.functionModules.includes(id) ?? isLoadedAsFunction(id);
+
+/** Bun also loads some npm packages, such as ws and undici, without installing them. */
+export const isNodeBuiltin = (name: string, system: ProgramSystem): boolean =>
+  getRecorded(system)?.builtins.includes(name) ??
+  process.getBuiltinModule("node:module").isBuiltin(name);
+
+export const isExportingId = (id: string): id is NodeModuleId =>
+  EXPORTING_IDS.some((exporting) => exporting === id);
 
 export const getExportNames = (id: NodeModuleId, system: ProgramSystem) =>
   getNodeExports(id, system).map((entry) => entry.key);

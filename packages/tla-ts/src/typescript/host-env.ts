@@ -45,7 +45,14 @@ const getProcessKeys = (keys: string[]) => {
     Object(process.getBuiltinModule("node:worker_threads").workerData),
     "mainProcessKeys",
   );
-  return Array.isArray(mainKeys) ? mainKeys : keys;
+  return Array.isArray(mainKeys) ? mainKeys.map(String) : keys;
+};
+
+export const getProcessExports = (isCommonJsEntry: boolean) => {
+  const node = getNodeProcess();
+  return getProcessKeys(node.keys).filter((key) =>
+    key === "mainModule" ? isCommonJsEntry : !node.hiddenKeys.includes(key),
+  );
 };
 
 export const getLiveHostProcess = (): HostProcess => {
