@@ -4615,7 +4615,7 @@ export const createNativePorts = (program: Program): NativePorts => {
           if (canSkipFrame) {
             let hasHostArg = false;
             for (let i = 0; i < list.length; i++) {
-              if (isHostValue(list[i])) {
+              if (isHostValue(list[i]) && !isClockTime(list[i])) {
                 hasHostArg = true;
                 break;
               }
