@@ -291,6 +291,17 @@ export const bounded = () => repo.commits.length <= 2;
 
 Two concrete states that differ only in timestamps, nonces, or debug counters share the same `TLA.view` value and collapse into one explored state.
 
+TLA-ts compares the returned values by their content, and private fields, closure variables and an object's class count as content. Some differences don't count:
+
+- Whether two places hold the same object or two equal ones.
+- The order of a Set, a Map or an object's keys.
+- A class's static fields.
+- The module variables that a function reads.
+
+If a check depends on one of them, return it as its own field, such as `isShared: a === b`. Within a private field or a closure, the first two do count.
+
+A view can't return a time from the host's clock or a value made from `Math.random`. The check stops and says so.
+
 ## Collapse interchangeable values with `TLA.symmetric`
 
 Pass a union of distinct string literals to `TLA.symmetric` to tell TLA-ts that its members are interchangeable (such as user IDs, node IDs, or keys). TLA-ts checks one representative per permutation orbit, cutting the state space by up to _N_!:

@@ -276,7 +276,7 @@ describe("Node's util module in a check on an older release of Node 26", () => {
 
   it.each([
     ["new ArrayBuffer(1)", "tla-ts can't run Node's util.inspect of an ArrayBuffer"],
-    ['new URL("https://example.com")', "tla-ts can't run the host's URL"],
+    ['new BroadcastChannel("news")', "tla-ts can't run the host's BroadcastChannel"],
   ])("stops at an inspected %s", (use, stop) => {
     const result = runInspect(use);
     expect(result.status).toBe(75);
