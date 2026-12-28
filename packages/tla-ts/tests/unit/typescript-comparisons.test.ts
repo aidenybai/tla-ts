@@ -211,7 +211,6 @@ export const isAnswered = () => answer.length < 8;
 `;
   const WRONG = MODEL.replace("answer.length < 8", 'answer !== "unequal"');
 
-  // Before a cycle the answer is none or equal, and after one it is none, equal or unequal.
   it.each([[[]], [["-workers", "2"]]])("is part of a model's state with %j", (args) => {
     const passed = checkWithCli(MODEL, args);
     expect(passed.stdout).toContain("5 distinct states found");
@@ -268,7 +267,6 @@ export const isShort = () => items.length < 3;
 `;
   const WRONG = LIST.replace("length < 3", "length < 2");
 
-  // The empty list, two lists of one item and four of two, where only the two mixed lists fail.
   it("reaches Node's states without the heap engine", async () => {
     expect((await checkFile(LIST, "list.ts")).result).toMatchObject({
       status: "success",
