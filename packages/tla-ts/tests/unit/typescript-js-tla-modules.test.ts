@@ -1073,7 +1073,6 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
 
     it.each([
-      ["new TextDecoder().decode()", "TextDecoder"],
       ["const { abort } = new AbortController(); abort()", "AbortController"],
       ["new AbortController().signal.onabort = () => {}", "AbortSignal"],
       ["Object.create(new AbortController()).signal", "AbortController"],
@@ -1362,7 +1361,7 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
 
     it("stops at a label of another encoding", async () => {
       expect((await checkModules({ "main.js": 'new TextDecoder("utf-16le");' })).message).toContain(
-        "tla-ts can't run the host's TextDecoder",
+        "tla-ts can't run Node's TextDecoder for utf-16le",
       );
     });
 
@@ -5337,6 +5336,67 @@ if (index !== -1 || log.length !== expected.length) throw new Error(index + ": "
   });
 });
 
+describe("runs Node's TextDecoder", () => {
+  const USES = `const log = [];
+const run = (use) => {
+  try {
+    log.push(inspect(use(), { breakLength: Infinity }));
+  } catch (error) {
+    log.push([error.name, error.code, error.message, Object.keys(error)].join("~"));
+  }
+};
+const list = (...values) => new Uint8Array(values);
+const INPUTS = [undefined, list(), list(0x61, 0xc3, 0xa9), list(0xef, 0xbb, 0xbf, 0x62), list(0xff, 0x61), list(0xe2, 0x82), list(0xed, 0xa0, 0x80), list(0x61, 0x62).buffer, new DataView(list(0x61, 0x62, 0x63).buffer, 1), new Uint16Array([0x6161]), Buffer.from("h\u00e9\u{1f600}"), Buffer.from("\ufeffx").subarray(1), "x", null, {}];
+for (const options of [undefined, { fatal: true }, { ignoreBOM: true }, null, 1])
+  for (const input of INPUTS) run(() => new TextDecoder("utf-8", options).decode(input));
+const text = Buffer.from("\ufeffte\u20ac\u{1f600}!");
+for (const size of [1, 2, 3, 5, 9])
+  for (const options of [{}, { fatal: true }, { ignoreBOM: true }])
+    run(() => {
+      const decoder = new TextDecoder("utf8", options);
+      const parts = [];
+      for (let start = 0; start < text.length - 1; start += size) parts.push(decoder.decode(text.subarray(start, start + size), { stream: true }));
+      return [...parts, decoder.decode(list(0xe2)), decoder.decode(list(0xef, 0xbb, 0xbf, 0x7a))].join("|");
+    });
+for (const label of [" UTF-8\\n", "unicode11utf8", "nope", "", 1]) run(() => new TextDecoder(label).encoding);
+for (const key of Reflect.ownKeys(TextDecoder.prototype)) {
+  const own = Object.getOwnPropertyDescriptor(TextDecoder.prototype, key);
+  const member = own.value ?? own.get;
+  run(() => [String(key), own.enumerable, own.configurable, own.writable, member.name, member.length]);
+  run(() => member.call({}));
+}
+run(() => { const decoder = new TextDecoder("utf-8", { fatal: true }); return [decoder, Object.keys(decoder), String(decoder)]; });
+run(() => [util.TextDecoder === TextDecoder, Decoder === TextDecoder, Object.getOwnPropertyDescriptor(globalThis, "TextDecoder").enumerable]);
+`;
+
+  it("gives Node's text and errors", async () => {
+    const util = process.getBuiltinModule("node:util");
+    const log: unknown = new Function("util", "inspect", "Decoder", `${USES}return log;`)(
+      util,
+      util.inspect,
+      util.TextDecoder,
+    );
+    const files = {
+      "package.json": '{ "type": "module" }',
+      "main.js": `import util, { inspect, TextDecoder as Decoder } from "node:util";
+${USES}const expected = ${JSON.stringify(log)};
+const index = expected.findIndex((text, position) => text !== log[position]);
+if (index !== -1 || log.length !== expected.length) throw new Error(index + ": " + log[index]);`,
+    };
+    const result = await checkEntry(files, "main.js");
+    expect([result.node, result.message]).toEqual([0, undefined]);
+  });
+
+  it.each(["utf-16le", "latin1", "shift_jis"])("stops at the label %s", async (label) => {
+    const source = `const decoder = new TextDecoder();
+if (decoder.decode() === "") new TextDecoder("${label}");`;
+    const result = await checkModules({ "main.js": source });
+    expect(result.message).toMatch(
+      /tla-ts can't run Node's TextDecoder for (?:utf-16le|windows-1252|shift_jis), which it doesn't model yet/,
+    );
+  });
+});
+
 describe("runs Node's URL", () => {
   const RUN = `const log = [];
 const run = (use) => {
@@ -5402,10 +5462,23 @@ for (const domain of ["EX%41MPLE.com", "xn--invalid.com", "a b", "", "1.2.3"]) r
 run(() => url.domainToUnicode("Example.COM"));
 run(() => url.domainToASCII());
 `;
+  const LEGACY = `for (const text of ["http://user:pa%20ss@Example.com:80/p/a/t/h?q=s&a=1#hash", "//host/path", "/a?b", "javascript:alert(1)", " http://a.com/ \\t", "http://a b/", "mailto:x@y", "http://[::1]:3/x", "x:y@z", "HTTP:\\\\h\\\\p?\\\\", "http://h:99x/", "http://[1\\0]/", "https://evil.com:.example.com", "xn--a.com"])
+  for (const isParsed of [false, true]) run(() => [url.parse(text, isParsed, isParsed), url.format(url.parse(text, isParsed))]);
+for (const pair of [["/one/two/three", "four"], ["http://example.com/one", "/two"], ["http://a.com/b/c/d", "../../x?y#z"], ["http://a.com/b", "//c/d"], ["mailto:a@b", "c@d"], ["", "x"], ["http://a/b", ""]])
+  run(() => [url.resolve(...pair), url.resolveObject(...pair)]);
+run(() => url.format({ protocol: "http", host: "h:1", pathname: "x", query: { a: [1, 2], b: "c d" }, hash: "h" }));
+for (const options of [undefined, {}, { auth: false }, { fragment: false, unicode: true }, { search: false }, 1])
+  for (const text of ["http://u:p@h:1/x?y#z", "tel:1?2#3", "a:/.//b"]) run(() => url.format(new URL(text), options));
+for (const name of ["Url", "parse", "resolve", "resolveObject", "format", "pathToFileURL"]) log.push([url[name].name, url[name].length].join());
+run(() => [new url.Url(), url.parse("http://a") instanceof url.Url, url.URL === URL, url.pathToFileURL("/a b").href]);
+for (const value of [undefined, 1, {}]) run(() => url.parse(value));
+run(() => url.format(null));
+`;
   it.each([
     ["parts and setters", PARTS],
     ["members and text in util.inspect", MEMBERS],
     ["file paths and domains", FILES],
+    ["url.parse, url.format and url.resolve", LEGACY],
   ])("gives Node's answers and errors for its %s", async (_name, uses) => {
     const log: unknown = new Function("url", "inspect", `${RUN}${uses}return log;`)(
       process.getBuiltinModule("node:url"),
@@ -5432,6 +5505,11 @@ if (index !== -1 || log.length !== expected.length) throw new Error(index + ": "
     ],
     ['url.domainToUnicode("xn--9ca.com")', "Node's url.domainToUnicode of an xn-- name"],
     ["URL.createObjectURL(1)", "Node's URL.createObjectURL"],
+    ['url.parse("http://\u00e9.com/")', "Node's url.parse of a non-ASCII host"],
+    [
+      'url.format(new URL("http://xn--9ca.com/"), { unicode: true })',
+      "Node's url.format of an xn-- host in Unicode",
+    ],
   ])("stops at %s", async (source, stop) => {
     const result = await checkModules({ "main.js": `import url from "node:url";\n${source}` });
     expect(result.message).toContain(`tla-ts can't run ${stop}, which it doesn't model yet`);
