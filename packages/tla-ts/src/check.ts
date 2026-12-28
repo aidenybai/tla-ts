@@ -3239,7 +3239,7 @@ const searchStates = (
     );
     return proved.lines.length > 0 ? { kind: "unproved" } : proved.result;
   };
-  const runTrial = (counter: Counter, first: number, proving: Environment) => {
+  const runTrial = (counter: Counter, first: number, proving: Environment, triedStates: number) => {
     const tried = new Map<Expression, Map<string, Set<Value>>>();
     const calls = nextActions.filter((action) => {
       let isUntried = !tried.has(action.expression);
@@ -3252,36 +3252,39 @@ const searchStates = (
       }
       return isUntried;
     });
-    return runProof(
-      counter,
-      first,
-      proving,
-      (unknownStates, _levels, position, _isSeen, onSuccessor) => {
-        let count = 0;
-        for (const call of calls) {
-          count += forEachSuccessor(
-            call.expression,
-            unknownStates[position],
-            proving,
-            (successor) => {
-              onSuccessor(successor);
-              return false;
-            },
-            call.scope,
-          );
-        }
-        return count;
-      },
+    return runtime.runWithoutNotes(() =>
+      runProof(
+        counter,
+        first,
+        proving,
+        (unknownStates, _levels, position, _isSeen, onSuccessor) => {
+          if (position >= triedStates) return 0;
+          let count = 0;
+          for (const call of calls) {
+            count += forEachSuccessor(
+              call.expression,
+              unknownStates[position],
+              proving,
+              (successor) => {
+                onSuccessor(successor);
+                return false;
+              },
+              call.scope,
+            );
+          }
+          return count;
+        },
+      ),
     );
   };
   const proveIn = (proving: Environment, counter: Counter, first: number): CounterProof => {
-    if (runTrial(counter, first, proving).kind === "unproved") return { kind: "unproved" };
+    if (runTrial(counter, first, proving, 1).kind === "unproved") return { kind: "unproved" };
     const isParallel = isWorkerStartDue || successorWorkers !== undefined;
     successorWorkers?.stop();
     successorWorkers = undefined;
     let proofWorkers: SuccessorWorkers | undefined;
     try {
-      return runProof(
+      const proof = runProof(
         counter,
         first,
         proving,
@@ -3299,6 +3302,11 @@ const searchStates = (
             : forEachSuccessor(next, unknownStates[position], proving, visit, spec.scope);
         },
       );
+      return proof.kind === "proved" &&
+        proof.fault !== undefined &&
+        runTrial(counter, first, proving, Infinity).kind === "unproved"
+        ? { kind: "unproved" }
+        : proof;
     } finally {
       proofWorkers?.stop();
       isWorkerStartDue = isParallel;
