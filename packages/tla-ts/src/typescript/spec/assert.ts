@@ -92,7 +92,7 @@ const ASSERTION_CHANGES = [
   ["this.stack; // eslint-disable-line no-unused-expressions", "keepStackHeader(this);"],
 ] as const;
 
-const MESSAGE_ARGUMENT = /\bsuper\((.+)\);$/gm;
+const MESSAGE_ARGUMENT = /\bsuper\(([^;]+)\);/g;
 
 const getChangedSource = (source: string, declarations: readonly (readonly [string, string])[]) =>
   ASSERTION_CHANGES.reduce(
