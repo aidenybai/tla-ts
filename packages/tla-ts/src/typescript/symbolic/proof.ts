@@ -1,10 +1,16 @@
 import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../../compile";
-import { TlaTypeScriptError } from "../../errors";
+import { TlaTypeScriptError, TlaUnsettledCheckError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { createNames } from "../names";
 import { getModuleName, type ProofSpec } from "../proof";
-import { getDomain, isBooleanType, isNumberType, isStringType } from "../proof-domains";
+import {
+  getDomain,
+  isBooleanType,
+  isMaybeBooleanType,
+  isNumberType,
+  isStringType,
+} from "../proof-domains";
 import { mentions } from "../proof-loops";
 import {
   formatCall,
@@ -27,6 +33,8 @@ import {
   type Value,
 } from "../proof-values";
 import { createProgram, getProgramLibrary } from "../program";
+import { getValueSymbol } from "../proof-translate";
+import { isSearchLimit } from "../spec/tags";
 import { isTlaString } from "../spec/units";
 import { getProgramSystem } from "../system";
 import { getTruth } from "./arithmetic";
@@ -34,6 +42,7 @@ import { createGlobals } from "./builtins";
 import { createHeap, Thrown, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
+import { createReferences } from "./references";
 import {
   countShapeMembers,
   createShapes,
@@ -103,6 +112,7 @@ interface ProgramFunction {
   value: JsObject;
   parameters: (Parameter & { type: ts.Type })[];
   isBoolean: boolean;
+  isMaybeBoolean: boolean;
 }
 
 interface Link {
@@ -303,7 +313,12 @@ const readFunctions = (
   getParameterDomain: (type: ts.Type, node: ts.Node) => string,
 ): ProgramFunction[] => {
   const module = checker.getSymbolAtLocation(entry);
-  const symbols = module === undefined ? [] : checker.getExportsOfModule(module);
+  const symbols = (module === undefined ? [] : checker.getExportsOfModule(module)).filter(
+    (symbol) => {
+      const declaration = getValueSymbol(checker, symbol)?.declarations?.[0];
+      return declaration === undefined || !isSearchLimit(declaration);
+    },
+  );
   const names = new Map(
     symbols.flatMap((symbol): [string, string][] =>
       exports.has(symbol.name) ? [[symbol.name, getFresh(symbol.name)]] : [],
@@ -342,13 +357,15 @@ const readFunctions = (
         type,
       };
     });
+    const returnType = signatures[0].getReturnType();
     return [
       {
         name,
         node,
         value,
         parameters,
-        isBoolean: isBooleanType(signatures[0].getReturnType()),
+        isBoolean: isBooleanType(returnType),
+        isMaybeBoolean: parameters.length === 0 && isMaybeBooleanType(returnType),
       },
     ];
   });
@@ -418,6 +435,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     interpreter.compileFunction(texts),
   );
   const interpreter = createInterpreter(heap, realm);
+  heap.settleBuiltins();
   const loaded = (() => {
     try {
       return runModules(entry, system, heap, realm, interpreter);
@@ -431,6 +449,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   })();
   heap.settle();
   const snapshots = createSnapshots(heap);
+  const references = createReferences(heap, snapshots);
 
   const attempt = () => {
     isStale = false;
@@ -500,6 +519,16 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     const copyWhole = (object: JsObject): Member => {
       const value = heap.createObject(object.className, object.prototype);
       return { text: snapshots.copyContents(object, value), value };
+    };
+
+    const copyLoaded = (object: JsObject, before: ObjectState): Member => {
+      const first = heap.createObject(object.className, before.prototype);
+      first.properties = before.properties;
+      first.entries = before.entries;
+      first.isExtensible = before.isExtensible;
+      first.time = before.time;
+      first.pattern = object.pattern;
+      return copyWhole(first);
     };
 
     const createJoint = (values: readonly JsValue[]) =>
@@ -609,7 +638,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       return [...others, { cell: joint.cell, value }];
     };
 
-    const getChanges = (opened: readonly Opened[]): Change[] => {
+    const getChanges = (opened: readonly Opened[], isAction: boolean): Change[] => {
       const changed = heap.getChanges();
 
       const getChange = (cell: Cell, before: Stored, after: Stored): Change[] => {
@@ -635,7 +664,10 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       for (const [object, before] of changed.objects) {
         if (isWhole(object)) {
           const cell: Cell = { kind: "contents", object };
-          const member = copyWhole(object);
+          const member =
+            isAction && object.typed === undefined && references.isDropped(object, changed)
+              ? copyLoaded(object, before)
+              : copyWhole(object);
           const known = opened.find((inner) => isSameCell(inner.cell, cell))?.value;
           if (known instanceof Choice && known.member?.text === member.text) continue;
           changes.push({ cell, value: shapes.createKnownChoice(member) });
@@ -657,7 +689,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       }
       for (const object of changed.objects.keys()) {
         if (isWhole(object)) {
-          snapshots.listObjects(object, held.whole);
+          held.whole.push(...snapshots.listContents(object));
           continue;
         }
         for (const [key, property] of object.properties) {
@@ -721,8 +753,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           const opened = openPlaces(news);
           const result = callFunction(programFunction);
           if (programFunction.isBoolean)
-            return { result: heap.test(getTruth(result)), changes: getChanges(opened) };
-          return { result, changes: getChanges(opened) };
+            return { result: heap.test(getTruth(result)), changes: getChanges(opened, false) };
+          return { result, changes: getChanges(opened, true) };
         } catch (error) {
           if (error instanceof Thrown) return undefined;
           throw error;
@@ -861,7 +893,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     return isStale ? undefined : { runs, places, parts, links, shapes, findPlace, readCell };
   };
 
-  const proof = (() => {
+  const solve = () => {
     for (;;) {
       try {
         const complete = attempt();
@@ -873,7 +905,35 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         } else if (!(error instanceof Restart)) throw error;
       }
     }
-  })();
+  };
+
+  const solveTogether = (cells: readonly PartCell[]) => {
+    const known = { joined, names, unknowns, terms, records, infinite };
+    const knownListed = [...listed].map((paths) => [paths[0], new Set(paths[1])] as const);
+    const knownFrozen = [...heap.frozen];
+    const knownWritten = [...heap.written];
+    joined = [...(joined ?? []), ...cells];
+    try {
+      return solve();
+    } catch (error) {
+      if (!(error instanceof TlaTypeScriptError)) throw error;
+      ({ joined, names, unknowns, terms, records, infinite } = known);
+      listed.clear();
+      for (const [owner, paths] of knownListed) listed.set(owner, paths);
+      heap.frozen.clear();
+      for (const object of knownFrozen) heap.frozen.add(object);
+      heap.written.clear();
+      for (const object of knownWritten) heap.written.add(object);
+      return undefined;
+    }
+  };
+
+  const solved = solve();
+  const apart = solved.places.flatMap((place) =>
+    place.cell.kind === "joint" || isConstantShape(place.shape) ? [] : [place.cell],
+  );
+  const proof =
+    joined === undefined || apart.length === 0 ? solved : (solveTogether(apart) ?? solved);
   const places = proof.places;
   const shapes = proof.shapes;
 
@@ -931,6 +991,17 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
         text: `${formatCall(invariant)} ==\n  ${body}`,
       });
       continue;
+    }
+    if (!isWriting && programFunction.isMaybeBoolean) {
+      const returned = joinPaths(paths, (outcome) =>
+        outcome?.result === false ||
+        (outcome?.result instanceof Symbolic && outcome.result.type === "boolean")
+          ? getBoolean(outcome.result)
+          : TRUE,
+      );
+      if (returned.text !== TRUE.text) {
+        throw new TlaUnsettledCheckError(programFunction.name, programFunction.node);
+      }
     }
     if (!isWriting && !isThrowing) continue;
     const isThrown = joinPaths(paths, (outcome) => (outcome === undefined ? TRUE : FALSE));
