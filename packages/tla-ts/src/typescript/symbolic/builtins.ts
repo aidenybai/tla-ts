@@ -550,11 +550,17 @@ export const createGlobals = (
       }
       return receiver;
     },
-    join: (receiver, args) =>
-      tools
+    join: (receiver, args) => {
+      const separator = args[0] === undefined ? "," : heap.toText(args[0]);
+      return tools
         .list(receiver)
-        .map((value) => (value === undefined || value === null ? "" : heap.toText(value)))
-        .join(args[0] === undefined ? "," : heap.toText(args[0])),
+        .map((value) => value ?? "")
+        .reduce<JsValue>(
+          (text, value, index) =>
+            heap.joinTexts(index === 0 ? text : heap.joinTexts(text, separator), value),
+          "",
+        );
+    },
     toString: (receiver: JsValue) => heap.call(heap.get(receiver, "join"), receiver, []),
     includes: (receiver, args) =>
       findPosition(
@@ -956,6 +962,7 @@ export const createGlobals = (
       ? primitive
       : getArithmetic("+", primitive, 0, heap.node);
   };
+  const isWholeNumber = (value: JsValue) => value instanceof Symbolic && value.type === "number";
   const numbers = tools.addConstructor(
     "Number",
     1,
@@ -992,6 +999,21 @@ export const createGlobals = (
   tools.addMethods(numbers.prototype, { valueOf: (receiver: JsValue) => receiver });
   tools.addHostMethods(numbers.constructor, Number, true);
   tools.addHostMethods(numbers.prototype, Number.prototype, false);
+  tools.extendMethod(numbers.prototype, "toString", (receiver, args) =>
+    isWholeNumber(receiver) && (args[0] === undefined || args[0] === 10)
+      ? heap.joinTexts("", receiver)
+      : undefined,
+  );
+  tools.extendMethod(numbers.prototype, "toFixed", (receiver, args) => {
+    const digits = args[0] ?? 0;
+    return isWholeNumber(receiver) &&
+      typeof digits === "number" &&
+      Number.isInteger(digits) &&
+      digits >= 0 &&
+      digits <= 100
+      ? heap.joinTexts(receiver, digits === 0 ? "" : `.${"0".repeat(digits)}`)
+      : undefined;
+  });
   tools.addMethods(globals, {
     isNaN: refuseQuotient((_receiver, args) => {
       const number = toNumber(args[0]);
@@ -1042,6 +1064,12 @@ export const createGlobals = (
   });
   tools.addHostMethods(strings.constructor, String, true);
   tools.addHostMethods(strings.prototype, String.prototype, false);
+  tools.extendMethod(strings.prototype, "toString", (receiver) =>
+    receiver instanceof Symbolic && receiver.parts !== undefined ? receiver : undefined,
+  );
+  tools.extendMethod(strings.prototype, "concat", (receiver, args) =>
+    heap.isText(receiver) ? args.reduce(heap.joinTexts, receiver) : undefined,
+  );
   heap.defineHidden(
     strings.prototype,
     Symbol.iterator,

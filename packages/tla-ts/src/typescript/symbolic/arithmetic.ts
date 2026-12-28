@@ -146,6 +146,7 @@ const createNumberEquality = (left: Value, right: bigint) => {
 /** Whether a value is truthy, as a boolean that may depend on the state. */
 export const getTruth = (value: JsValue): JsValue => {
   if (value instanceof JsObject) return true;
+  if (value instanceof Symbolic && value.parts !== undefined) return value.parts.length > 0;
   if (isUnknown(value)) {
     return value instanceof Symbolic && value.type === "boolean"
       ? value

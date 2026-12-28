@@ -27,6 +27,9 @@ export interface Range {
   high?: bigint;
 }
 
+/** A piece of a text: characters, or the integer whose digits they are. */
+export type TextPart = string | Value;
+
 /** A number, boolean or string that depends on the state or a parameter. A number is an integer. */
 export class Symbolic {
   readonly type: SymbolicType;
@@ -34,18 +37,21 @@ export class Symbolic {
   readonly key: string;
   readonly isNegated: boolean;
   readonly range: Range | undefined;
+  readonly parts: readonly TextPart[] | undefined;
   constructor(
     type: SymbolicType,
     value: Value,
     key = value.text,
     isNegated = false,
     range?: Range,
+    parts?: readonly TextPart[],
   ) {
     this.type = type;
     this.value = value;
     this.key = key;
     this.isNegated = isNegated;
     this.range = range;
+    this.parts = parts;
   }
 }
 
@@ -276,9 +282,16 @@ export const isUnknown = (value: Stored) =>
 
 const UNKNOWN_TEXT = "text ";
 
-/** Text made of terms of the state, which a program can carry but not read. */
-export const createUnknownText = (id: number, terms: string) =>
-  createUnknown(`${UNKNOWN_TEXT}${id} of ${terms}`, "string");
+/** Text made of terms of the state, which a program can carry and compare with text of known parts. */
+export const createUnknownText = (id: number, terms: string, parts?: readonly TextPart[]) =>
+  new Symbolic(
+    "string",
+    simple(`${UNKNOWN}${UNKNOWN_TEXT}${id} of ${terms}`),
+    undefined,
+    undefined,
+    undefined,
+    parts,
+  );
 
 export const isUnknownText = (value: Stored): value is Symbolic =>
   value instanceof Symbolic && value.value.text.includes(`${UNKNOWN}${UNKNOWN_TEXT}`);

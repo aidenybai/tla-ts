@@ -65,6 +65,20 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     }
   };
 
+  const extendMethod = (object: JsObject, name: string, run: Method) => {
+    const method = heap.get(object, name);
+    heap.defineHidden(
+      object,
+      name,
+      heap.createFunction(
+        name,
+        Number(heap.get(method, "length")),
+        (receiver, args) => run(receiver, args) ?? heap.call(method, receiver, args),
+        () => [object, method],
+      ),
+    );
+  };
+
   const addAccessor = (object: JsObject, key: Key, get: Method) =>
     object.properties.set(key, {
       kind: "accessor",
@@ -231,6 +245,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     getLength,
     list,
     addMethods,
+    extendMethod,
     addAccessor,
     runHost,
     fromHost,

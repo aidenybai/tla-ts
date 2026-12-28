@@ -1553,6 +1553,55 @@ export const isLimited = () => !isRun || limit > 0;
     expect(source).toMatch(/\nrun ==\n {2}\/\\ limit' = limit\n/);
   });
 
+  it("compares texts of integers of any size by their integers", async () => {
+    const module = compileProgram(`let held = 0;
+let sold = 0;
+const read = () => \`\${held}.\${sold}\`;
+export const add = (size: 1 | 2) => {
+  if (held < 9) held += size;
+  sold = held % 3;
+};
+export const isSame = () => read() === held + "." + String(sold);
+export const isSwapped = () => (read() === \`\${sold}.\${held}\`) === (held === sold);
+export const isLiteral = () => (read() === "7.1") === (held === 7 && sold === 1);
+export const isApart = () => !["07.1", "7.", "7", "a", "-0.1", "7.1.1", ""].includes(read());
+export const isJoined = () => [held, sold].join("-") === held.toString() + "-" + sold.toFixed(0);
+export const isFixed = () => held.toFixed(2) === held + ".00";
+export const isJson = () =>
+  JSON.stringify({ held, list: [sold, null], text: \`"\${held}"\` }) ===
+  \`{"held":\${held},"list":[\${sold},null],"text":"\\\\"\${held}\\\\""}\`;
+export const isTrue = () => Boolean(read()) && "n".concat(read()) === "n" + read();
+export const isEither = () => read() === "7.1" || held !== 7;
+`);
+    expect(module.match(/\n(is\w+) ==\n {2}TRUE\n/g)).toHaveLength(8);
+    expect(module).toContain("\nisEither ==\n  held # 7 \\/ sold = 1\n");
+    const result = await checkModule(module);
+    expect(result.failure).toBeUndefined();
+    expect(result.distinctStates).toBe(11);
+  });
+
+  it.each([
+    ["digits beside an integer", "`1${count}` === `${count}1`"],
+    ["two integers with nothing between", "`${count}${other}` === `${other}${count}`"],
+    ["an exponent", '`${count}` === "1e+21"'],
+  ])("refuses a comparison of texts with %s", (_name, test) => {
+    expect(() =>
+      compileProgram(`let count = 0;
+let other = 0;
+export const add = (left: number, right: number) => {
+  count += left;
+  other += right;
+};
+export const holds = () => ${test} || count === count;
+`),
+    ).toThrow("tla-ts can't prove a value that depends on the state");
+  });
+
+  it("knows that no number has the text of an integer that a double can't hold", () => {
+    const source = `${COUNTER}export const holds = () => \`\${count}\` !== "9007199254740993";\n`;
+    expect(compileProgram(source)).toContain("\nholds ==\n  TRUE\n");
+  });
+
   it("lists the values of a number whose text a law reads", async () => {
     const result = await checkModule(
       compileProgram(`let count = 0;
@@ -2301,8 +2350,8 @@ export const isRead = () => read() >= 0;
       "arguments or new.target in a function that a step makes in the state",
     ],
     [
-      "a comparison of text that depends on a free parameter",
-      `${COUNTER}export const isZero = (value: number) => \`\${value}\` === "0" || count >= 0;\n`,
+      "an order of text that depends on a free parameter",
+      `${COUNTER}export const isZero = (value: number) => \`\${value}\` < "5" || count >= 0;\n`,
       "text that depends on the state",
     ],
     [

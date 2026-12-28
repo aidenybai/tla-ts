@@ -2,6 +2,7 @@ import type ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../../errors";
 import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
+import { comparePartedTexts, createInteger, getTextParts, joinTextParts } from "./texts";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
 import {
   createUnknownTest,
@@ -1198,6 +1199,15 @@ export const createHeap = (
       return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
     }
     if (getTypeName(left) !== getTypeName(right)) return false;
+    const comparison = comparePartedTexts(left, right);
+    if (comparison !== undefined) {
+      return (
+        comparison.isAlike &&
+        comparison.equal.every((pair) =>
+          test(equals(createInteger(pair.left), createInteger(pair.right))),
+        )
+      );
+    }
     if (isUnknown(left) || isUnknown(right)) return createUnknownTest("===", left, right);
     if ([left, right].some((value) => typeof value === "number" && !Number.isFinite(value))) {
       return false;
@@ -1276,7 +1286,12 @@ export const createHeap = (
     }
     const terms = unread.map(getText).join(" ");
     carried.push(terms);
-    return createUnknownText(unknownCount++, terms);
+    const [first, second] = parts.map(getTextParts);
+    return createUnknownText(
+      unknownCount++,
+      terms,
+      first && second && joinTextParts(first, second),
+    );
   };
 
   const isText = (value: JsValue) =>
