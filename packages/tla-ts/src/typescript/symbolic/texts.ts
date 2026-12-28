@@ -4,11 +4,10 @@ import {
   getConditional,
   getNumber,
   LESS,
-  MINUS,
   type Digits,
   type Value,
 } from "../proof-values";
-import { divideDown, getNegated, MOST_DIGITS, takeRemainder } from "./arithmetic";
+import { divideDown, MOST_DIGITS, subtractFrom, takeRemainder } from "./arithmetic";
 import { isPrimitive, Symbolic, type JsValue, type TextPart, type Limits } from "./values";
 
 interface IntegerPair {
@@ -34,11 +33,10 @@ export const createInteger = (value: Value): JsValue =>
   typeof value.constant === "bigint" ? Number(value.constant) : new Symbolic("number", value);
 
 /** What is left of a negative integer without its sign. */
-export const getOpposite = (integer: Value): Value => {
-  const opposite = { ...(getNegated(integer) ?? getBinary(MINUS, getNumber(0n), integer)) };
-  opposite.opposite = integer;
-  return opposite;
-};
+export const getOpposite = (integer: Value): Value => ({
+  ...subtractFrom(0n, integer),
+  opposite: integer,
+});
 
 export const joinTextParts = (
   left: readonly TextPart[],

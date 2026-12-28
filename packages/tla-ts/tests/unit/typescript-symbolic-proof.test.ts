@@ -2202,7 +2202,7 @@ export const isStarted = () => !isSame(count, 0) && isSame(0, 0);
   it.each([
     ["a quotient with an integer", "count / 1000 === 2", "count = 2000"],
     ["a product over its own factor with an integer", "(count * 1000) / 1000 === 2", "count = 2"],
-    ["an integer with a negative quotient", "3 !== count / -2", "0 - count # 6"],
+    ["an integer with a negative quotient", "3 !== count / -2", "count # -6"],
     ["the difference of a number and itself", "(count + 5) - (count + 2) === 3", "TRUE"],
     ["what a rounding leaves", "(count * 10 - Math.trunc(count) * 10) / 10 === 0", "TRUE"],
   ])("compares %s", (_title, law, expected) => {
@@ -2496,6 +2496,15 @@ export const isLeft = () => {
     expect(
       compileProgram(`${COUNTER}export const isKept = (other: number) => ${claim};\n`),
     ).toContain("isKept(other) ==\n  TRUE\n");
+  });
+
+  it.each([
+    "count >= 0 || count <= -1000 || String(count).length <= 4",
+    "count >= 0 || count <= -100 || count > -10 || `${count},`[3] === ','",
+  ])("knows how long a negative number is in %s", (claim) => {
+    expect(compileProgram(`${COUNTER}export const isKept = () => ${claim};\n`)).toContain(
+      "isKept ==\n  TRUE\n",
+    );
   });
 
   it("knows the limits of a sum from the limits of its opposite", () => {
