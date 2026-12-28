@@ -414,9 +414,9 @@ export const isShort = () => text.length < 3;
 `;
 
   it("reaches every state", () => {
-    const { status, stdout } = checkWithCli(COMPRESSED);
-    expect(status).toBe(0);
-    expect(stdout).toContain("7 distinct states found");
+    const result = checkWithCli(COMPRESSED);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("7 distinct states found");
   });
 
   it("violates a wrong bound", () => {
