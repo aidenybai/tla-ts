@@ -472,6 +472,19 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   const wrapMet = (name: string, holds: string) =>
     `${MET_NAME}(${JSON.stringify(`${fileName.replace(/^.*[\\/]/, "")}:${name}`)}, ${holds})`;
 
+  const isRequired = (node: ts.Node): boolean => {
+    const parent = node.parent;
+    if (ts.isParenthesizedExpression(parent)) return isRequired(parent);
+    if (ts.isConditionalExpression(parent)) return parent.condition !== node && isRequired(parent);
+    if (ts.isBinaryExpression(parent)) {
+      const kind = parent.operatorToken.kind;
+      return (
+        (kind === Kind.AmpersandAmpersandToken || kind === Kind.BarBarToken) && isRequired(parent)
+      );
+    }
+    return ts.isArrowFunction(parent) || ts.isReturnStatement(parent);
+  };
+
   const lowerQuantifier = (call: ts.CallExpression, operator: string, lawName?: string) => {
     const holds = getPresent(call.arguments.at(-1));
     const callback = getCallback(holds);
@@ -492,7 +505,18 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       (sets.length === 0 ||
         (count > 0 && sets.every((set) => getOperator(set, languageName) === "values")));
     const isLaw = lawName !== undefined && operator === "forall";
-    if (mode === "prove" && operator === "forall" && isTyped) {
+    const isListable =
+      sets.length > 0 ||
+      callback.parameters.every((parameter) => {
+        const type = resolveAlias(parameter.type);
+        return type !== undefined && isLiteralTypeNode(type);
+      });
+    if (
+      mode === "prove" &&
+      operator === "forall" &&
+      isTyped &&
+      (isLaw || isRequired(call) || !isListable)
+    ) {
       const typed = `$tlaForallTyped(${lower(holds)})`;
       return isLaw ? typed : `$tlaAssuming(() => ${typed})`;
     }
