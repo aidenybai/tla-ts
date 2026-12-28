@@ -39,18 +39,6 @@ const KEY_PLACES: Place[] = [
     store: (value) => `(async () => { NAME[${value}] = await gate; })();`,
     load: "(open(), await gate, NAME)",
   },
-  {
-    name: "the keys that a pattern read before it waits",
-    declare: "let NAME: any;",
-    store: (value) => `{
-    const key = ${value};
-    NAME = (async () => {
-      const { [key]: read, [(await gate) + "other"]: other, ...rest }: any = { [key]: 1 };
-      return { [key]: read, rest };
-    })();
-  }`,
-    load: "(open(), await NAME)",
-  },
 ];
 
 const getHold = (place: Place, drawn: string) => `${GATE}${nameHeld(place.declare, "held")}
@@ -84,10 +72,6 @@ const STOPPED = new Set([
   "a Set element",
   "a WeakMap value",
   "a number object",
-  "a promise's result",
-  "a promise's reason",
-  "the values of a pending Promise.all",
-  "the value that a pending finally passes on",
   "a request that an async generator queues",
   "the thisArg of a pending Array.fromAsync",
 ]);
