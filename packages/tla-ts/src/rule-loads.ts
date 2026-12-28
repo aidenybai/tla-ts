@@ -256,13 +256,15 @@ interface Known {
   insides: Set<number>;
 }
 
+const copyKnown = (known: Known | undefined): Known => ({
+  tests: new Map(known?.tests),
+  results: new Map(known?.results),
+  sources: new Map(known?.sources),
+  insides: new Set(known?.insides),
+});
+
 const joinPaths = (paths: Known[]): Known => {
-  const first: Known = {
-    tests: new Map(paths[0]?.tests),
-    results: new Map(paths[0]?.results),
-    sources: new Map(paths[0]?.sources),
-    insides: new Set(paths[0]?.insides),
-  };
+  const first = paths[0] ?? copyKnown(undefined);
   if (paths.length < 2) return first;
   for (const [key, test] of first.tests) {
     if (paths.some((path) => path.tests.get(key)?.isTaken !== test.isTaken)) {
@@ -386,8 +388,9 @@ export const reuseResults = (
       const key = reused.slice(offset, offset + 3).join();
       const earlier = tests.get(key) ?? getRangeTest(reused, offset, facts, constants, size);
       if (earlier === undefined) {
-        const taken = new Map(tests).set(key, { isTaken: true, sources: effect.used });
-        pass(target, { ...facts, tests: taken });
+        const taken = copyKnown(facts);
+        taken.tests.set(key, { isTaken: true, sources: effect.used });
+        pass(target, taken);
         tests.set(key, { isTaken: false, sources: effect.used });
         pass(offset + OP_STRIDE, facts);
       } else if (earlier.isTaken) {
@@ -439,14 +442,14 @@ export const reuseResults = (
       const list = words + reused[offset + 2];
       if (register !== place && register !== list) insides.add(list * size + place);
     }
-    if (hasTarget(operation) && operation !== Operation.SaveFrame) {
-      pass(code[offset + 5], facts);
-    }
     const isEnd =
       operation === Operation.Jump ||
       operation === Operation.Return ||
       operation === Operation.RestoreFrame ||
       successors[index].length === 0;
+    if (hasTarget(operation) && operation !== Operation.SaveFrame) {
+      pass(code[offset + 5], isEnd ? facts : copyKnown(facts));
+    }
     if (!isEnd) pass(offset + OP_STRIDE, facts);
   }
   for (let index = 0; index < isVisited.length; index++) {

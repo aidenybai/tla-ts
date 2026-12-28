@@ -73,6 +73,19 @@ Next == \\/ x < 40 /\\ x' = x + 1 /\\ UNCHANGED <<sent, y, z>>
 Inv == INVARIANT_HERE
 ====`;
 
+const SETS = `---- MODULE M ----
+EXTENDS Integers, FiniteSets
+VARIABLES seen, names, x, y, z
+Init == seen = {} /\\ names = {} /\\ x = 0 /\\ y = 0 /\\ z = 0
+Next == \\/ x < 45 /\\ x' = x + 1 /\\ UNCHANGED <<seen, names, y, z>>
+        \\/ y < 20 /\\ y' = y + 1 /\\ UNCHANGED <<seen, names, x, z>>
+        \\/ z < 20 /\\ z' = z + 1 /\\ UNCHANGED <<seen, names, x, y>>
+        \\/ x % 15 = 14 /\\ seen' = seen \\cup {x} /\\ UNCHANGED <<names, x, y, z>>
+        \\/ y > 17 /\\ \\E name \\in {"a", "b"}: names' = names \\cup {name} /\\ UNCHANGED <<seen, x, y, z>>
+        \\/ UNCHANGED <<seen, names, x, y, z>>
+Inv == INVARIANT_HERE
+====`;
+
 const WIDENING = `---- MODULE M ----
 EXTENDS Integers
 VARIABLES x, y, z, f
@@ -88,6 +101,8 @@ const SPECS: [string, string, string][] = [
   ["values that turn negative", WIDENING.replace("LIMIT_HERE", "20 - x"), "f[2] <= 36"],
   ["every state of numbers", NUMBERS, "x + y + z <= 192"],
   ["a broken invariant of numbers", NUMBERS, "~(x = 61 /\\ y = 57 /\\ z = 58 /\\ isDone)"],
+  ["every state of sets of large numbers", SETS, "Cardinality(seen) + Cardinality(names) <= 5"],
+  ["a broken invariant of sets", SETS, '~(44 \\in seen /\\ names = {"b"} /\\ y = 19)'],
   ["every state of records found on the way", RECORDS, "Cardinality(sent) <= 3"],
   ["every state of a few records", FEW_RECORDS, "Cardinality(sent) <= 5"],
   ["a broken invariant of a few records", FEW_RECORDS, "Cardinality(sent) < 5 \\/ x + y < 70"],

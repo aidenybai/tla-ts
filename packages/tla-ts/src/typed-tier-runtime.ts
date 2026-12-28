@@ -272,6 +272,7 @@ export interface HashSetTable {
 export const UNSUPPORTED = { reason: "unsupported" };
 export const DEOPT = { reason: "deopt" };
 export const WIDE = { reason: "wide" };
+export const STR_WIDE = { reason: "str-wide" };
 export const REC_WIDE = { reason: "rec-wide" };
 export const FN_WIDE = { reason: "fn-wide" };
 export const SPARSE = { reason: "sparse" };

@@ -47,6 +47,7 @@ import {
   runFingerprinter,
   runSource,
   SPARSE,
+  STR_WIDE,
   UNSUPPORTED,
   WIDE,
   writeVarint,
@@ -434,7 +435,11 @@ const INIT = { reason: "init" };
 const STOP = { reason: "stop" };
 
 const isRetried = (error: unknown) =>
-  error === UNSUPPORTED || error === UNKNOWN || error === SPARSE || error === WIDE;
+  error === UNSUPPORTED ||
+  error === UNKNOWN ||
+  error === SPARSE ||
+  error === WIDE ||
+  error === STR_WIDE;
 
 const createInt = (isSequenceKey = false): IntType => ({
   kind: "Int",
@@ -1224,7 +1229,7 @@ const getFnPack = (type: Type, plains: Plains): FnPack | undefined => {
 };
 
 const isMapKeyMask = (type: Type, plains: Plains) => {
-  if (isStrMask(type, plains)) throw WIDE;
+  if (isStrMask(type, plains)) throw STR_WIDE;
   if (isRecMask(type, plains)) throw REC_WIDE;
   return isIntMask(type, plains);
 };
@@ -1509,7 +1514,7 @@ const toPlain = (value: Value, type: Type, plains: Plains): Plain => {
       return getElements(value).reduce<number>((mask, element) => {
         const atom = addAtom(elementType, plains, element);
         if (atom >= 0 && atom < MASK_BITS) return mask | (1 << atom);
-        throw WIDE;
+        throw STR_WIDE;
       }, 0);
     }
     return getElements(value).reduce<number>((mask, element) => {
@@ -2318,7 +2323,7 @@ const createStateFingerprinter = (
   plains: Plains,
   engine: RuleEngine | undefined,
 ) => {
-  if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
+  if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw STR_WIDE;
   const planned =
     engine !== undefined && areAllUnitsRules()
       ? attempt(() => createPlannedFingerprinter(types, order, plains, engine))
@@ -13100,7 +13105,7 @@ const getCodeInputs = (
   atoms: Int32Array[],
   preimages: Int32Array[],
 ): CodeInputs => {
-  if (program.plains.isStrMaskUsed && program.plains.values.length > MASK_BITS) throw WIDE;
+  if (program.plains.isStrMaskUsed && program.plains.values.length > MASK_BITS) throw STR_WIDE;
   const ranks = getRanks(program.plains.values);
   return {
     constants: program.constants,
@@ -13328,8 +13333,9 @@ const runPasses = <Result>(
         const words = 2 * plains.recordWords;
         return retry({ recordWords: words > MAXIMUM_RECORD_WORDS ? 0 : words });
       }
-      if (error === WIDE && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
       if (error === WIDE && plains.isMaskUsed) return retry({ isMaskUsed: false });
+      const isStringWide = error === STR_WIDE || error === WIDE;
+      if (isStringWide && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
       if (error === SPARSE && !plains.isSparse) return retry({ isSparse: true });
       if (error === UNSUPPORTED && !plains.isTupled) return retry({ isTupled: true });
       if (error === UNSUPPORTED && !plains.isVaried) return retry({ isVaried: true });
@@ -13482,7 +13488,7 @@ const search = (
   if ((check.symmetry?.length ?? 0) > 0 && plains.isRecMaskUsed) throw REC_WIDE;
   const isKeyMade = (check.symmetry?.length ?? 0) > 0 || check.view !== undefined;
   if (isKeyMade && plains.recordWords > 0) throw REC_WIDE;
-  if ((check.symmetry?.length ?? 0) > 0 && plains.isStrMaskUsed) throw WIDE;
+  if ((check.symmetry?.length ?? 0) > 0 && plains.isStrMaskUsed) throw STR_WIDE;
   // TLC's permute can swap a model value for one of another type, whose comparisons with the state's other values throw.
   for (const images of check.symmetry ?? []) {
     for (const [name, image] of images) {
