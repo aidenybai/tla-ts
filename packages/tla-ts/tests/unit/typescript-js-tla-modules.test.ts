@@ -880,7 +880,8 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
     });
 
     it.each([
-      ["AbortSignal.name", "AbortSignal"],
+      ["AbortSignal.length", "AbortSignal"],
+      ["AbortSignal.prototype.aborted", "AbortSignal"],
       ["AbortSignal.abort = null", "AbortSignal"],
     ])("stops at %s", async (use, name) => {
       expect((await checkModules({ "main.js": `${use};` })).message).toContain(
@@ -915,9 +916,93 @@ describe("gives a module the host's globals and properties that JS.tla lacks, wh
 
     it("stops at the prototype of a host object", async () => {
       expect(
-        (await checkModules({ "main.js": "new AbortController().signal instanceof AbortSignal;" }))
+        (await checkModules({ "main.js": "new AbortController().signal instanceof EventTarget;" }))
           .message,
       ).toContain("tla-ts can't run the host's AbortSignal,");
+    });
+  });
+
+  describe("tells an AbortSignal by its class, as node-fetch 2 and 3 do", () => {
+    const getSignals = (expected: string) => ({
+      "main.js": getMain(
+        `const isSignal2 = (signal) => {
+          const proto = signal && typeof signal === "object" && Object.getPrototypeOf(signal);
+          return !!(proto && proto.constructor.name === "AbortSignal");
+        };
+        const isSignal3 = (object) => typeof object === "object" &&
+          (object[Symbol.toStringTag] === "AbortSignal" || object[Symbol.toStringTag] === "EventTarget");
+        const { signal } = new AbortController();
+        const log = [];
+        for (const value of [signal, AbortSignal.abort(), AbortSignal.any([signal]), {}, "AbortSignal"])
+          log.push([isSignal2(value), isSignal3(value), value instanceof AbortSignal].join("|"));
+        log.push(Object.getPrototypeOf(signal) === AbortSignal.prototype, AbortSignal.prototype.constructor === AbortSignal);
+        log.push(Object.prototype.toString.call(signal), signal.aborted);`,
+        expected,
+      ),
+    });
+
+    it("agrees with Node", async () => {
+      expect(
+        (
+          await checkModules(
+            getSignals(
+              "true|true|true,true|true|true,true|true|true,false|false|false,false|false|false,true,true,[object AbortSignal],false",
+            ),
+          )
+        ).message,
+      ).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (
+          await checkModules(
+            getSignals(
+              "true|true|true,true|true|true,true|true|false,false|false|false,false|false|false,true,true,[object AbortSignal],false",
+            ),
+          )
+        ).message,
+      ).toContain(THREW);
+    });
+
+    const getLookalikes = (expected: string) => ({
+      "main.js": getMain(
+        `const Host = globalThis.AbortSignal;
+        const { signal } = new AbortController();
+        const getNames = (value) => [value instanceof Host, Object.getPrototypeOf(value).constructor.name, String(value[Symbol.toStringTag])].join("|");
+        class Child extends Host { static abort() { return "mine"; } aborted() { return "own"; } }
+        const Unnamed = (() => class extends Host {})();
+        const log = [getNames({ aborted: false, addEventListener() {} })];
+        { class AbortSignal { get [Symbol.toStringTag]() { return "Mine"; } } log.push(getNames(new AbortSignal())); }
+        log.push(Child.name, Child.abort(), Child.any === Host.any, Child.prototype.constructor === Child, Child.prototype.aborted());
+        log.push(Object.getPrototypeOf(Child) === Host, Object.getPrototypeOf(Child.prototype) === Host.prototype, Unnamed.name === "");
+        log.push(Object.create(Child.prototype) instanceof Host, signal instanceof Object.assign(() => {}, { prototype: Host.prototype }));
+        globalThis.AbortSignal = Child;
+        log.push(getNames(signal), Object.getPrototypeOf(signal).constructor === Host);`,
+        expected,
+      ),
+    });
+
+    const LOOKALIKES =
+      "false|Object|undefined,false|AbortSignal|Mine,Child,mine,true,true,own,true,true,true,true,true,true|AbortSignal|AbortSignal";
+
+    it("agrees with Node on objects and classes that look like a signal", async () => {
+      expect((await checkModules(getLookalikes(`${LOOKALIKES},true`))).message).toBeUndefined();
+    });
+
+    it("rejects another result for them", async () => {
+      expect((await checkModules(getLookalikes(`${LOOKALIKES},false`))).message).toContain(THREW);
+    });
+
+    it.each([
+      "Object.getPrototypeOf(new AbortController().signal)",
+      "new AbortController().signal.constructor === AbortSignal",
+      "new (class extends AbortSignal {})()",
+      "Object.create(new AbortController().signal)[Symbol.toStringTag] === AbortSignal.prototype",
+    ])("stops at %s", async (use) => {
+      expect((await checkModules({ "main.js": `${use};` })).message).toContain(
+        "tla-ts can't run the host's AbortSignal,",
+      );
     });
   });
 

@@ -216,7 +216,10 @@ export const addTypedArrays = (heap: Heap, globals: JsObject, tools: Tools) => {
         prototype,
         name,
         heap.createFunction(name, method.length, (receiver, args) => {
-          const typed = requireTyped(receiver);
+          if (!(receiver instanceof JsObject) || receiver.typed === undefined) {
+            throw heap.refuse(`a call of Buffer's ${name} on another value`);
+          }
+          const typed = receiver.typed;
           const elements = typed.elements;
           const inputs = args.map((value) => tools.toHost(value));
           const view = Buffer.from(elements.buffer, elements.byteOffset, elements.byteLength);
