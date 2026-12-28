@@ -109,6 +109,7 @@ export const createContracts = (options: ContractsOptions) => {
   const loopCells = new Map<string, Map<string, string>>();
   const loadedBindings = new Map<string, Binding>();
   let counts: number[] = [];
+  let freezeCounts: number[] = [];
   let activations: Activation[] = [];
   let loopFrames: LoopFrame[] = [];
   let callCount = 0;
@@ -127,6 +128,7 @@ export const createContracts = (options: ContractsOptions) => {
   const mark = () => {
     const position = heap.mark();
     counts[position] = heap.getCount();
+    freezeCounts[position] = heap.getFreezeCount();
     return position;
   };
 
@@ -367,12 +369,15 @@ export const createContracts = (options: ContractsOptions) => {
 
   const isSameProperty = (left: Property | undefined, right: Property | undefined) =>
     left === right ||
-    (left?.kind === "data" && right?.kind === "data"
-      ? isEqual(left.value, right.value)
-      : left?.kind === "accessor" &&
-        right?.kind === "accessor" &&
-        left.get === right.get &&
-        left.set === right.set);
+    (left !== undefined &&
+      right !== undefined &&
+      left.isEnumerable === right.isEnumerable &&
+      left.isConfigurable === right.isConfigurable &&
+      (left.kind === "data"
+        ? right.kind === "data" &&
+          left.isWritable === right.isWritable &&
+          isEqual(left.value, right.value)
+        : right.kind === "accessor" && left.get === right.get && left.set === right.set));
 
   const getBaseOffset = (base: ArrayBase) => base.added.length - base.removed;
 
@@ -476,6 +481,9 @@ export const createContracts = (options: ContractsOptions) => {
     item.id < counts[position] || item.opened !== undefined;
 
   const isFramed = (before: number, after: number, getCells: JsValue) => {
+    if (freezeCounts[before] !== freezeCounts[after]) {
+      throw heap.refuse("TLA.modifies of a call that freezes an object that it didn't make");
+    }
     const listed = heap.runAt(before, () =>
       readCells(heap.call(getCells, undefined, [])).map((cell) => ({ cell, held: readCell(cell) })),
     );
@@ -958,6 +966,7 @@ export const createContracts = (options: ContractsOptions) => {
     didBreak: () => isBroken,
     reset: () => {
       counts = [];
+      freezeCounts = [];
       activations = [];
       loopFrames = [];
       callCount = 0;
