@@ -1313,6 +1313,9 @@ const runFailure = () => {
 };
 export const holds = (): boolean =>
   storage.run(1, () => storage.run(2, read, 5) + read(0)) === 8 &&
+  storage.run(1, function (this: unknown) {
+    return this === null;
+  }) &&
   runFailure() === undefined &&
   storage.getStore() === undefined;`,
     ],

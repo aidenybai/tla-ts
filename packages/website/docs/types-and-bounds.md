@@ -171,7 +171,7 @@ TLA-ts also skips a function whose parameters make more than 1,000,000 argument 
 Some parameters make TLA-ts narrow the bounds instead of skipping the function. The run prints a note when it does. A passing run then covers only the narrower values:
 
 - A parameter of a function type becomes a table from its first argument to its result. The note says `callbacks as tables of their first argument`. For an argument that the table doesn't list, the function returns the result of one listed argument. A type predicate, such as `(value: number) => value is 0 | 1`, tests every argument against its type instead.
-- A function with a callback, a method, a type parameter or a class instance among its parameters gets at most 10,000 argument lists. Past that, TLA-ts tries arrays up to 2 long with numbers from -1 to 1, then arrays up to 1 long with the numbers 0 and 1.
+- A function with a callback, a method, a type parameter or a class instance among its parameters gets at most 10,000 argument lists. Past that, TLA-ts tries arrays up to 2 long with numbers from -1 to 1, then arrays up to 1 long with the numbers 0 and 1. The constructor of an exported class follows the same rule.
 - An object type with more than 1,000,000 values gets the numbers from -1 to 1 in its fields.
 
 This function sets `hit` only for an array of 3 numbers:
