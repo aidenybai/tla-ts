@@ -46,14 +46,13 @@ TLA.forall(
   TIMES,
   TIMES,
   TLA.values(true, false),
-  (ttl: number, wait: number, noDeleteOnStaleGet: boolean) => {
+  (ttl: number, wait: number, isStaleKept: boolean) => {
     if (!isTime(ttl) || !isTime(wait)) return true;
-    const opened = openCache(ttl, { allowStale: true, noDeleteOnStaleGet });
+    const opened = openCache(ttl, { allowStale: true, noDeleteOnStaleGet: isStaleKept });
     opened.cache.set("ada", 7);
     opened.clock.time += wait;
     return (
-      opened.cache.get("ada") === 7 &&
-      opened.cache.size === (wait > ttl && !noDeleteOnStaleGet ? 0 : 1)
+      opened.cache.get("ada") === 7 && opened.cache.size === (wait > ttl && !isStaleKept ? 0 : 1)
     );
   },
 );
@@ -115,15 +114,15 @@ TLA.forall(
   TIMES,
   TIMES,
   TLA.values(true, false),
-  (ttl: number, wait: number, noUpdateTTL: boolean) => {
+  (ttl: number, wait: number, isAgeKept: boolean) => {
     if (!isTime(ttl) || !isTime(wait) || wait > ttl) return true;
-    const opened = openCache(ttl, { noUpdateTTL });
+    const opened = openCache(ttl, { noUpdateTTL: isAgeKept });
     opened.cache.set("ada", 7);
     opened.clock.time += wait;
     opened.cache.set("ada", 8);
     return (
       opened.cache.peek("ada") === 8 &&
-      opened.cache.getRemainingTTL("ada") === (noUpdateTTL ? ttl - wait : ttl)
+      opened.cache.getRemainingTTL("ada") === (isAgeKept ? ttl - wait : ttl)
     );
   },
 );

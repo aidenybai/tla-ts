@@ -60,8 +60,9 @@ TLA.forall(NUMBERS, NUMBERS, (first: number, second: number) => {
 TLA.forall(NUMBERS, NUMBERS, (first: number, second: number) => {
   const cache = openCache(first, second);
   const seen: number[] = [];
-  cache.forEach((value) => seen.push(value));
-  cache.rforEach((value) => seen.push(value));
+  const see = (value: number) => seen.push(value);
+  Reflect.apply(cache.forEach, cache, [see]);
+  cache.rforEach(see);
   return (
     seen.length === 4 &&
     seen[0] === second &&
@@ -111,18 +112,18 @@ TLA.forall(
   NUMBERS,
   NUMBERS,
   TLA.values(true, false),
-  (first: number, second: number, noDisposeOnSet: boolean) => {
+  (first: number, second: number, isSetSilent: boolean) => {
     const dropped: number[] = [];
     const cache = new LRUCache<string, number>({
       max: 2,
-      noDisposeOnSet,
+      noDisposeOnSet: isSetSilent,
       dispose: (value) => dropped.push(value),
     });
     cache.set("ada", first).set("ada", second);
     return (
       cache.get("ada") === second &&
       cache.size === 1 &&
-      dropped.length === (noDisposeOnSet || first === second ? 0 : 1)
+      dropped.length === (isSetSilent || first === second ? 0 : 1)
     );
   },
 );
