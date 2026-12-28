@@ -328,11 +328,10 @@ const checkSpec = async (
   args: SeededArguments,
   dump: StateDump | undefined,
   java: JavaProperties,
-  plainPrinter: MessagePrinter,
+  printer: MessagePrinter,
   held: HeldOutput | undefined,
   compiled?: CompiledInput,
 ) => {
-  const printer = { ...plainPrinter, callLabels: compiled?.callLabels };
   const version = printer.version;
   const temporary = java.systemProperties.get("java.io.tmpdir") ?? tmpdir();
   // Deviation from TLC: FilenameToStream.java:185 prints this and returns null, so TLC fails with an NPE at the first standard module, where tla-ts reads its own copy and checks the spec.
@@ -712,6 +711,7 @@ const checkSpec = async (
                 tables: compiled.exportTables,
                 mark: (index) => markCheckedExport(held, index),
               },
+        literalCalls: compiled?.literalCalls,
         onTaskLeft:
           compiled?.callNames === undefined
             ? undefined
