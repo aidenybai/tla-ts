@@ -695,6 +695,30 @@ export const isStarted = TLA.invariant(() => ticks >= 0 && started >= 0 && seed 
     expect(result.status).toBe(0);
   });
 
+  it.each([
+    ["holds for them", "locals.step <= limit", 0, 0],
+    ["fails for one of them", "locals.step < 3", 10, 3],
+  ])(
+    "checks a loop invariant on the calls that a contract covers, where it %s",
+    async (_title, claim, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `export const climb = (limit: number) => {
+  let step = 0;
+  while (step < limit) step += 1;
+  return step;
+};
+TLA.loopInvariant(climb, ({ args: [limit], locals }) => ${claim});
+TLA.contract(climb, ({ args: [limit], exit }) => {
+  TLA.assume(limit >= 0 && limit <= 4);
+  return exit.ok && exit.value === limit;
+});
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
   it("proves nothing about one random value that a function reads", async () => {
     const folder = writeFiles({
       "main.ts": `export const isLucky = TLA.forall((_value: 1 | 2) => Math.random() < 0.75);
@@ -810,6 +834,57 @@ export const hasKeys = TLA.invariant(() => TLA.eq(TLA.domain(box), ["first", "se
       expect(results.proved.status).toBe(proveStatus);
     },
   );
+});
+
+describe("a TLA law in a file that isn't the entry", () => {
+  const MODEL = `let count = 0;
+export const step = () => {
+  count = (count + 1) % 4;
+  return count;
+};
+`;
+
+  it.each([
+    ["TLA.invariant", "TLA.invariant(() => count < 2);", 12],
+    ["TLA.contract", "TLA.contract(step, ({ exit }) => exit.ok && exit.value !== 2);", 12],
+    ["TLA.forall", "export const law = TLA.forall((value: 0 | 1) => value < 1);", 12],
+    ["TLA.always", "TLA.always((before: { count: number }) => count - before.count !== 1);", 13],
+    ["a TLA.always that holds", "TLA.always((before: { count: number }) => before.count < 4);", 0],
+    [
+      "TLA.constraint",
+      "TLA.constraint((before: { count: number }) => before.count < 1);\nTLA.invariant(() => count < 3);",
+      0,
+    ],
+  ])("checks %s in a directory", async (_title, law, status) => {
+    const folder = writeFiles({ "model.ts": `${MODEL}${law}\n` });
+    const result = await run(folder, ["-workers", "1", "."]);
+    expect(result.status).toBe(status);
+  });
+
+  it.each([
+    ["fails", "count - before.count !== 1", 13],
+    ["holds", "before.count < 4", 0],
+  ])("reads the state before a step in a TLA.always that %s", async (_title, claim, status) => {
+    const folder = writeFiles({
+      "model.ts": `${MODEL}TLA.always((before: { count: number }) => ${claim});\n`,
+      "main.ts": 'export * from "./model.ts";\n',
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.status).toBe(status);
+  });
+
+  it("reads an imported variable before a step", async () => {
+    const folder = writeFiles({
+      "state.ts": MODEL.replace("let count", "export let count"),
+      "model.ts": `import { count, step } from "./state.ts";
+export { step };
+TLA.always((before: { count: number }) => count - before.count !== 1);
+`,
+      "main.ts": 'export * from "./model.ts";\n',
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.status).toBe(13);
+  });
 });
 
 describe("the TLA module that a program runs with", () => {
