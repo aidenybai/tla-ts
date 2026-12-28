@@ -57,6 +57,7 @@ const SLOW_TESTS = [
   "typescript-clock",
   "typescript-clock-cover",
   "typescript-code-store",
+  "typescript-compared-times",
   "typescript-compile-parses",
   "typescript-endless-counter",
   "typescript-environment",
