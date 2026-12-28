@@ -1,10 +1,17 @@
-import { describe, expect, it } from "vite-plus/test";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 import { createStepEngineHarness, getCounts } from "./step-engine-harness";
 import type { EngineResult, Mode } from "./step-engine-harness";
 
 const harness = createStepEngineHarness();
 const checkModel = (source: string, mode: Mode) =>
   harness.checkModel(source, mode, undefined, undefined, { config: "CHECK_DEADLOCK FALSE" });
+
+beforeAll(async () => {
+  await Promise.all([
+    checkModel("export const run = () => {};", "differential"),
+    checkModel("export const run = () => {};", "off"),
+  ]);
+});
 
 const getClockCrossings = (result: EngineResult) =>
   result.crossings

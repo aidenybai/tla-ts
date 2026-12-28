@@ -24,6 +24,7 @@ const NOTE_LETTER_PX = 11;
 const NOTE_LINE_PX = 32;
 const BOARD_ROOM_PX = 150;
 const EDGE_PX = 12;
+const LEAST_STICKER_PX = 96;
 const WRITE_DELAY_MS = 150;
 const INK_POINTS = 48;
 const DRAW_MS = 560;
@@ -50,8 +51,8 @@ export interface TourStep {
   startsAt: number;
   place: "below" | "before" | "inside" | "center";
   /** A heading over the note, on a step placed in the centre. */
-  title?: string;
-  /** The note with its links, on a step placed in the centre. */
+  title?: ReactNode;
+  /** What shows under the title. */
   summary?: ReactNode;
   /** A panel that a step placed in the centre opens in place of its heading and note. */
   panel?: ReactNode;
@@ -227,6 +228,9 @@ const getBelowNoteTop = (note: string, bounds: Bounds) =>
     bounds.rootHeight - CONTROLS_PX - getNoteHeight(note, getBelowWidth(bounds)),
   );
 
+const getStickerTop = (note: string, bounds: Bounds) =>
+  getBelowNoteTop(note, bounds) + getNoteHeight(note, getBelowWidth(bounds)) + 8;
+
 interface StickerProps {
   sticker: Sticker;
   isShown: boolean;
@@ -240,7 +244,7 @@ const TourSticker = (props: StickerProps) => {
     <div
       style={top === undefined ? undefined : { top, bottom: CONTROLS_PX }}
       className={cn(
-        "absolute left-0 flex gap-1 transition-[translate,rotate,top] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)] motion-reduce:transition-none starting:-translate-x-full starting:-rotate-12",
+        "absolute left-0 flex gap-1 transition-[translate,rotate] duration-500 ease-[cubic-bezier(0.3,1.3,0.5,1)] motion-reduce:transition-none starting:-translate-x-full starting:-rotate-12",
         top === undefined ? "bottom-12 items-center" : "items-start overflow-hidden",
         !props.isShown &&
           "-translate-x-full -rotate-12 duration-300 ease-[cubic-bezier(0.645,0.045,0.355,1)]",
@@ -374,15 +378,19 @@ const TourCallout = (props: CalloutProps) => {
           style={{ paddingBottom: CONTROLS_PX }}
           className="pointer-events-auto absolute inset-0 grid place-items-center px-6"
         >
-          <div className="flex max-w-md flex-col items-center gap-6 text-center short:gap-3">
-            <div className="flex flex-col items-center gap-3">
-              <p className="text-4xl text-foreground">{step.title}</p>
-              <p className="text-lg text-pretty text-muted-foreground">
-                {step.summary ?? step.note}
-              </p>
+          <div className="flex flex-col items-center gap-8 text-center short:gap-4">
+            <div className="flex flex-col items-center gap-5 short:gap-3">
+              {step.title}
+              {step.summary}
             </div>
             {step.action && (
-              <Button variant="default" size="lg" onClick={props.onAction}>
+              <Button
+                variant="default"
+                size="lg"
+                onClick={props.onAction}
+                style={{ animationDelay: "1500ms" }}
+                className="motion-safe:animate-rise-in"
+              >
                 {step.action}
               </Button>
             )}
@@ -766,7 +774,7 @@ export const Tour = (props: TourProps) => {
       <div
         aria-hidden
         className={cn(
-          "absolute inset-0 rounded-[18px] bg-card/90 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+          "absolute inset-0 rounded-[18px] bg-card transition-opacity duration-300 ease-out motion-reduce:transition-none",
           props.steps[props.step].place !== "center" && "opacity-0",
         )}
       />
@@ -795,13 +803,15 @@ export const Tour = (props: TourProps) => {
                 key={innerStep.startsAt}
                 sticker={innerStep.sticker}
                 isShown={
-                  props.step === index && (innerStep.place !== "below" || shown?.step === index)
+                  props.step === index &&
+                  (innerStep.place !== "below" ||
+                    (shown?.step === index &&
+                      getStickerTop(innerStep.note, shown.bounds) <=
+                        shown.bounds.rootHeight - CONTROLS_PX - LEAST_STICKER_PX))
                 }
                 top={
                   innerStep.place === "below" && shown?.step === index
-                    ? getBelowNoteTop(innerStep.note, shown.bounds) +
-                      getNoteHeight(innerStep.note, getBelowWidth(shown.bounds)) +
-                      8
+                    ? getStickerTop(innerStep.note, shown.bounds)
                     : undefined
                 }
               />

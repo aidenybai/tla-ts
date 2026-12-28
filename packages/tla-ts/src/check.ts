@@ -1,6 +1,6 @@
 import type { Expression, Module } from "./ast";
 import { flushPendingFragmentCaches } from "./typescript/spec/module-unit";
-import { createClockCover, hideClockBounds } from "./clock-cover";
+import { createClockCover, hasNewTime, hideClockBounds } from "./clock-cover";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
@@ -358,6 +358,7 @@ export type CheckProgress =
   | { kind: "liveness-skipped"; statistics: SearchStatistics }
   | { kind: "sequential-fallback"; string: string }
   | { kind: "one-worker" }
+  | { kind: "states-kept"; name: string }
   | EndlessCounter
   | EvaluationWarning
   | ViolationProgress
@@ -637,6 +638,17 @@ interface TypedStep {
   successor: Successor;
   action: SpecAction | undefined;
 }
+
+const getStateKeeper = (options: CheckOptions, config: ModelConfig, search: Search) => {
+  if (options.coverage !== undefined) return "-coverage";
+  if (options.isContinued === true) return "-continue";
+  if (config.checkDeadlock) return "-checkDeadlock";
+  if (config.properties.length > 0) return `the property ${config.properties[0]}`;
+  if (config.actionConstraints.length > 0) return `the constraint ${config.actionConstraints[0]}`;
+  if (search.isSymmetric || search.isViewed) return "TLA.view or TLA.symmetric";
+  if (options.dump !== undefined) return "-dump";
+  return options.stateGraph === undefined ? undefined : "the invariant Linearizable";
+};
 
 const searchStates = (
   options: CheckOptions & CliSettings,
@@ -1345,17 +1357,11 @@ const searchStates = (
   const depths: number[] = [];
   let hasExcludedState = false;
   const seenStates = createStateTable(fingerprintStates);
+  const stateKeeper = getStateKeeper(options, config, search);
+  let unnotedKeeper = options.natives === undefined ? undefined : stateKeeper;
   // Deviation from TLC: TLC keeps a state whose times a stored state allows too, so the states of a throttle never end.
   let clockCover =
-    options.natives !== undefined &&
-    options.isContinued !== true &&
-    config.properties.length === 0 &&
-    config.actionConstraints.length === 0 &&
-    !config.checkDeadlock &&
-    !search.isSymmetric &&
-    !search.isViewed &&
-    stateWriter === undefined &&
-    coverage === undefined
+    options.natives !== undefined && stateKeeper === undefined
       ? createClockCover(states)
       : undefined;
   const exploredStates: Value[][] = [];
@@ -1649,6 +1655,10 @@ const searchStates = (
     const depth = parent === -1 ? 1 : depths[parent] + 1;
     kept.count += state.length + 1;
     clockCover?.add(state, states.length);
+    if (unnotedKeeper !== undefined && parent !== -1 && hasNewTime(state, states[parent])) {
+      options.onProgress?.({ kind: "states-kept", name: unnotedKeeper });
+      unnotedKeeper = undefined;
+    }
     states.push(state);
     fingerprintStates.push(
       fingerprintState === state ? state : canonicalizeState(fingerprintState),
