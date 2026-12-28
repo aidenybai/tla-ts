@@ -328,6 +328,12 @@ describe.concurrent("npm packages", () => {
     ["ajv-laws-jtd.ts", "5 obligations"],
     ["ajv-laws-standalone.ts", "3 obligations"],
     ["ajv-laws-text.ts", "6 obligations"],
+    ["date-fns-laws-calendar.ts", "34 obligations"],
+    ["date-fns-laws-now.ts", "17 obligations"],
+    ["date-fns-laws-times.ts", "12 obligations"],
+    ["date-fns-laws-units.ts", "14 obligations"],
+    ["date-fns-laws-weeks.ts", "31 obligations"],
+    ["date-fns-laws-years.ts", "14 obligations"],
     ["decimal-laws.ts", "25 obligations"],
     ["decimal-laws-functions.ts", "6 obligations"],
     ["decimal-laws-pairs.ts", "17 obligations"],
@@ -347,6 +353,7 @@ describe.concurrent("npm packages", () => {
 
   it.each([
     ["ajv-laws-byte.ts", "forallAt6", "1/1 obligation"],
+    ["date-fns-laws-months.ts", "forallAt6", "1/1 obligation"],
     ["decimal-laws-rounded.ts", "forallAt4", "1/1 obligation"],
     ["lodash-laws-reversed.ts", "forallAt13", "1/3 obligations"],
     ["semver-laws-prerelease.ts", "forallAt7", "1/1 obligation"],
