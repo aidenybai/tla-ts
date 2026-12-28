@@ -120,6 +120,13 @@ describe("node:assert's deep comparison, run from Node's own source", () => {
     ]);
   });
 
+  it("compares URLs as Node does", async () => {
+    await comparePairs([
+      'new URL("http://a/x"), new URL("http://a/x")',
+      'new URL("http://a/x"), new URL("http://a/y")',
+    ]);
+  });
+
   it("compares bytes as Node does", async () => {
     await comparePairs([
       "new Uint8Array([1, 2, 3]), new Uint8Array([1, 3])",
