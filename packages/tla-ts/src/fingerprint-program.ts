@@ -1,7 +1,7 @@
 import { HashPlanKind } from "./rule-plans";
 import { hashRun, hashZeros } from "./rule-hash";
-import { countBits, type HashNode, type HashStep, type StateHasher } from "./state-fingerprint";
-import { ATOM_BASE, type Plain } from "./typed-tier-runtime";
+import type { HashNode, HashStep, StateHasher } from "./state-hasher";
+import { ATOM_BASE, countBits, type Plain } from "./typed-tier-runtime";
 
 const HIGH = 1;
 const LOW = 0;
@@ -16,7 +16,6 @@ const MAXIMUM_RUNS = 32;
 const RUN_SIZE = 4096;
 const BIT_COUNT = 64;
 
-/** The number of bytes that a value adds to a fingerprint, and what they add as a high and a low word. */
 type Extension = [length: number, high: number, low: number];
 
 const LeafKind = { Scalar: 0, Bits: 1, Length: 2, Joined: 3 } as const;
@@ -25,7 +24,6 @@ const LEAF_STRIDE = 8;
 const PartKind = { Fixed: 0, Varying: 1, Value: 2, Items: 3, List: 4 } as const;
 const PART_STRIDE = 9;
 
-/** Where a value is, and how it selects one of its extensions. */
 interface Leaf {
   kind: number;
   holder: number;
@@ -44,7 +42,6 @@ type Entries = Extract<Piece, { kind: "entries" }>;
 const isFixed = (piece: Entries) =>
   piece.entries.every((entry) => entry[0] === piece.entries[0][0]);
 
-/** Moves extensions past the bytes that follow them. The hash is linear, so 64 bits describe a move. */
 class Mover {
   readonly bits: Int32Array;
   readonly slices: Int32Array;
@@ -314,8 +311,8 @@ class ProgramBuilder {
   }
 
   addLeaf(leaf: Leaf, start: number, textStart: number) {
-    const { kind, holder, item, first, count, textCount } = leaf;
-    this.leaves.push(kind, holder, item, first, count, start, textStart, textCount);
+    this.leaves.push(leaf.kind, leaf.holder, leaf.item, leaf.first, leaf.count);
+    this.leaves.push(start, textStart, leaf.textCount);
   }
 
   addPart(...words: number[]) {
@@ -323,7 +320,6 @@ class ProgramBuilder {
     if (this.parts.length > MAXIMUM_PARTS * PART_STRIDE) this.isSupported = false;
   }
 
-  /** Writes leaves whose lengths are known, and returns their run, constant words and leaves. */
   addFixed(pieces: Entries[], lead: number) {
     const mover = new Mover(this.hasher.slices);
     const firstLeaf = this.leaves.length;
@@ -331,7 +327,8 @@ class ProgramBuilder {
     let high = 0;
     let low = 0;
     for (let index = pieces.length - 1; index >= 0; index--) {
-      const { entries, leaf } = pieces[index];
+      const entries = pieces[index].entries;
+      const leaf = pieces[index].leaf;
       const start = this.words.length;
       for (const entry of entries) {
         const moved = mover.move(entry);
@@ -358,7 +355,7 @@ class ProgramBuilder {
   }
 
   hasRuns(pieces: Entries[], piece: Entries) {
-    const lead = pieces.reduce((length, { entries }) => length + entries[0][0], 0);
+    const lead = pieces.reduce((length, earlier) => length + earlier.entries[0][0], 0);
     const lengths = new Set([
       ...this.runStarts.keys(),
       ...piece.entries.map((entry) => lead + entry[0]),
@@ -371,7 +368,8 @@ class ProgramBuilder {
     const start = this.words.length;
     for (const entry of piece.entries) {
       const [length, high, low] = [...pieces, { entries: [entry] }].reduce<Extension>(
-        (joined, { entries }) => {
+        (joined, following) => {
+          const entries = following.entries;
           const words = this.hasher.words;
           words[HIGH] = joined[1];
           words[LOW] = joined[2];
@@ -391,7 +389,9 @@ class ProgramBuilder {
   }
 
   addItems(piece: Exclude<Piece, Entries>) {
-    const { node, holder, item } = piece;
+    const node = piece.node;
+    const holder = piece.holder;
+    const item = piece.item;
     const element = node.items[0];
     const isRecord = element.kind === HashPlanKind.Fields;
     const items = this.getHolder(holder, item);
@@ -511,7 +511,6 @@ export class FingerprintProgram {
     return place >= 0 && place < count ? place : -1;
   }
 
-  /** Adds up the words of leaves, or returns false for a value that has none. */
   gather(firstHigh: number, firstLow: number, firstLeaf: number, endLeaf: number, index: number) {
     const leaves = this.leaves;
     const words = this.words;
@@ -578,7 +577,6 @@ export class FingerprintProgram {
     return true;
   }
 
-  /** Returns false for a state that has a value outside the tables. */
   run(hasher: StateHasher, state: Plain[]) {
     const parts = this.parts;
     const holders = this.holders;

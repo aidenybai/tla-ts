@@ -149,7 +149,6 @@ export const reuseLoads = (code: number[], registers: RuleRegisters, inputs: num
   return removeOperations(result, (offset) => !isRepeated(offset / OP_STRIDE));
 };
 
-/** The operations that can run after each one that can run, where a call that throws has none. */
 const getReturningSuccessors = (code: number[], registers: RuleRegisters) => {
   const successors = getSuccessors(code);
   const reached = successors.map<number[]>(() => []);
@@ -246,7 +245,6 @@ const removeSources = (known: Map<string, Test | Result>, changed: number) => {
   }
 };
 
-/** What is known at a place in the code. */
 interface Known {
   /** Which way each test went. */
   tests: Map<string, Test>;
@@ -264,7 +262,6 @@ const isFixedLoad = (code: number[], offset: number, registers: RuleRegisters) =
   );
 };
 
-/** Reads registers in place of their copies. */
 const readFirst = (
   code: number[],
   offset: number,
@@ -287,7 +284,9 @@ export const reuseResults = (code: number[], registers: RuleRegisters, inputs: n
   const effects = getEffects(code, registers);
   const isShared = getSharedArrays(code, registers, effects, inputs);
   const entries = new Int32Array(effects.length + 1);
-  const { successors, isReached } = getReturningSuccessors(code, registers);
+  const returning = getReturningSuccessors(code, registers);
+  const successors = returning.successors;
+  const isReached = returning.isReached;
   for (const following of successors) for (const next of following) entries[next]++;
   entries[0]++;
   const reused = code.slice();

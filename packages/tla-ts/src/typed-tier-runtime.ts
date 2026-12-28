@@ -1,7 +1,7 @@
 import { createGenerated, type GeneratedUnit } from "./generated-code";
 import type { RuleShape } from "./rule-program";
 import type { SpecRules } from "./rule-search";
-import type { HashStep } from "./state-fingerprint";
+import type { HashStep } from "./state-hasher";
 import { advancePermutation, countOrbitPermutations, getOrbits } from "./permutation";
 
 export type Plain = number | boolean | Plain[];
@@ -397,9 +397,7 @@ export class RecPool {
   runTables: Int32Array[];
   count: number;
   maxLen: number;
-  /** The number of words of a set. A set of one word is a number, and others are arrays of words. */
   words: number;
-  /** The shape of an array of records. */
   shape: RuleShape | undefined;
   filters: RecordFilter[];
   groups: RecordGroups[];
@@ -407,7 +405,6 @@ export class RecPool {
   groupMissing: number[];
   frozen: boolean;
   readonly ranked: Int32Array;
-  /** The keys of a record that the pool may not have yet. */
   readonly pushed: Int32Array;
   readonly #compare: ((left: Plain[], right: Plain[]) => number) | undefined;
   readValue: ((plain: Plain) => unknown) | undefined;
@@ -779,7 +776,6 @@ export class RecPool {
     if (record[position] === filter.value) filter.words[id >>> 5] |= 1 << (id & 31);
   }
 
-  /** Finds or makes the filter of a field's value, for `select`. */
   getFilter(positions: number[], value: Plain): number {
     const known = this.filters.findIndex(
       (filter) =>
@@ -807,7 +803,6 @@ export class RecPool {
     }
   }
 
-  /** Finds or makes groups of distinct records, for `countGroups`. */
   getGroups(members: Plain[][][]): number {
     const key = JSON.stringify(members);
     const known = this.groups.find((groups) => groups.key === key);
@@ -822,7 +817,6 @@ export class RecPool {
     return groups.first;
   }
 
-  /** How many groups in a row a set has all records of. */
   countGroups(set: Plain[], first: number, count: number): number {
     const missing = this.groupMissing;
     const groupWords = this.groupWords;
@@ -839,7 +833,6 @@ export class RecPool {
     return total;
   }
 
-  /** How many groups in a row a set held as a mask has all records of. */
   countMaskGroups(mask: number, first: number, count: number): number {
     const missing = this.groupMissing;
     const groupWords = this.groupWords;
@@ -990,7 +983,6 @@ export class RecPool {
     return this.#insert(record, hash);
   }
 
-  /** The words of a set with one more record. */
   withRecord(set: Plain[], record: Plain[]): Plain[] {
     return this.withId(set, this.getId(record));
   }
@@ -1004,7 +996,6 @@ export class RecPool {
     return words;
   }
 
-  /** The words of a set without one of its records. */
   withoutRecord(set: Plain[], record: Plain[]): Plain[] {
     const id = this.lookup(record);
     if (id === -1) return set;
@@ -1024,7 +1015,6 @@ export class RecPool {
     return id !== -1 && ((Number(set[id >>> 5]) >>> (id & 31)) & 1) !== 0;
   }
 
-  /** The words of a set of records. */
   pack(records: Plain[]): Plain[] {
     const words: number[] = [];
     for (let index = 0; index < this.words; index++) words.push(0);
@@ -1037,7 +1027,6 @@ export class RecPool {
     return words;
   }
 
-  /** Marks the ranks of the records of a set, and returns how many it has. */
   rankWords(set: Plain[], ranked: Int32Array): number {
     const ranks = this.ranks;
     ranked.fill(0);
@@ -1073,7 +1062,6 @@ export class RecPool {
     return this.#getRanked();
   }
 
-  /** The records of a set that another set doesn't have. */
   subtract(set: Plain[], other: Plain[]): Plain[] {
     const items: Plain[] = [];
     for (let index = 0; index < this.words; index++) {

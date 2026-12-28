@@ -307,14 +307,12 @@ const MAXIMUM_LEAVES = 256;
 
 const isScalarPlan = (plan: StatePlan) => plan.kind <= PlanKind.Mixed;
 
-/** A record of a value, or an array of a fixed number of parts. */
 interface HashPart {
   leaf: number;
   fields: StatePlan[];
   parts: HashPart[];
 }
 
-/** Hashes nested records as the sum of their hashes, so that a change only hashes the records that it made. */
 class PartHasher {
   readonly root: HashPart;
   readonly seeds: Int32Array;
@@ -374,7 +372,6 @@ class PartHasher {
     this.second = (this.second + this.part[1] - this.known[place + 1]) | 0;
   }
 
-  /** Hashes a value, given the same variable of the state that was read last. */
   hash(value: Plain, earlier: Plain, stateCount: number) {
     if (stateCount !== 0 && this.knownState === stateCount) {
       this.first = this.knownFirst;

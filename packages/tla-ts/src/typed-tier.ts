@@ -74,7 +74,7 @@ import { createInitialChecks } from "./initial-checks";
 import { getHelperThreads } from "./second-thread";
 import { withRule } from "./rule-markers";
 import { UnsupportedRule } from "./rule-syntax";
-import type { HashPlan, HashStep } from "./state-fingerprint";
+import type { HashPlan, HashStep } from "./state-hasher";
 import type { RuleOperator, RuleShape } from "./rule-program";
 import type { PlainFunctionPlan, PlainOrder, PlainOrderLink } from "./plain-order";
 import type { CodecPlan, StatePlan } from "./state-codec";
@@ -1158,7 +1158,6 @@ const isRecMask = (type: Type, plains: Plains) => {
   return element.kind === "Rec" && isScalarRecType(element);
 };
 
-/** Finds the pool of a variable that holds a set of records as words. */
 const getWidePoolIndex = (type: Type, plains: Plains): number | undefined => {
   if (plains.recordWords === 0) return undefined;
   const resolved = resolveType(type);
@@ -1170,7 +1169,6 @@ const getWidePoolIndex = (type: Type, plains: Plains): number | undefined => {
 
 const WORDS_TYPE: Type = { kind: "Seq", element: createInt() };
 
-/** The type of what a state holds for a variable. */
 const getStoredType = (type: Type, plains: Plains): Type =>
   getWidePoolIndex(type, plains) === undefined ? type : WORDS_TYPE;
 
@@ -3129,9 +3127,9 @@ const createGeneratedFingerprinter = (
     return undefined;
   };
   const getFixedTerms = (projection: Projection) => getProjectionTerms(types, projection, plains);
-  const getVariableCode = (type: Type, code: string) => {
+  const getVariableCode = (type: Type, value: string) => {
     const pool = getWidePoolIndex(type, plains);
-    return getCode(type, pool === undefined ? code : `RP[${pool}].expand(${code})`);
+    return getCode(type, pool === undefined ? value : `RP[${pool}].expand(${value})`);
   };
   const getProjectionCode = (projection: Projection): string =>
     typeof projection === "number"
@@ -3699,7 +3697,6 @@ const getBinding = (program: Program, prefix: UnreservedPrefix, code: string) =>
   return { name, wrap: (body: string) => `((${name}) => ${body})(${code})` };
 };
 
-/** Finds the parenthesis that closes the one before a position. */
 const findClosing = (code: string, start: number) => {
   let depth = 1;
   let position = start;
@@ -4082,7 +4079,6 @@ const getVariableRead = (program: Program, index: number, code: string): Compile
   };
 };
 
-/** The code for what a state holds for a variable. */
 const getStoredCode = (program: Program, index: number, value: Compiled) => {
   const words = value.emitWords?.();
   if (words !== undefined) return words;
@@ -4747,7 +4743,6 @@ const binary = (
   format: (left: string, right: string) => string,
 ): Compiled => ({ type, emit: () => format(left.emit(), right.emit()) });
 
-/** Changes one record of a set, as words if a variable holds the set as words. */
 const withWords = (
   program: Program,
   method: "withRecord" | "withoutRecord",
@@ -5549,7 +5544,6 @@ const getSelectionCode = (program: Program, set: Compiled, test: FieldTest) => {
     : `RP[${pool}].select(${words}, ${filter})`;
 };
 
-/** Finds a test of a field that elements have to pass first, or a loop does nothing with them. */
 const getFieldTest = (
   program: Program,
   bounds: Bound[],
@@ -5794,7 +5788,6 @@ const hasNonEmptyConstantBounds = (program: Program, bounds: readonly Bound[], s
     }
   });
 
-/** Finds the value of a name in a quantifier over records, or a name whose values are known. */
 const getClosedBinding = (
   program: Program,
   binding: Binding,
@@ -5852,7 +5845,6 @@ const getConstantItems = (search: RecordGroupSearch, bounds: Bound[], scope: Tie
     [scope],
   );
 
-/** Lists the records that an expression needs to be in a variable, for all of it to hold. */
 const getNeededRecords = (
   search: RecordGroupSearch,
   expression: Expression,
@@ -5882,7 +5874,6 @@ const getNeededRecords = (
   return [evaluateConstant(search.program, element, scope)];
 };
 
-/** Lists the groups of records of which a variable needs one, for each way that an expression can hold. */
 const getRecordGroups = (
   search: RecordGroupSearch,
   expression: Expression,
@@ -5940,7 +5931,6 @@ const findRecordGroups = (program: Program, expression: Expression, frame: Frame
   }
 };
 
-/** Compiles a test of which groups of constant records are in a variable, as in a check of quorums, to a test of words. */
 const compileRecordGroups = (
   program: Program,
   expression: Expression & { kind: "Forall" | "Exists" },
@@ -7568,7 +7558,6 @@ const usesExceptAt = (expression: Expression): boolean => {
   return false;
 };
 
-/** Whether two short expressions read the same, for a name, a literal, or a field or element of them. */
 const isSameRead = (left: Expression, right: Expression): boolean => {
   if (left.kind === "Identifier" && right.kind === "Identifier") {
     return left.name === right.name;
@@ -7800,7 +7789,7 @@ const compileExcept = (
         usesExceptAt(expression.updates[position].value)
           ? `const ${updates[position].old} = ${target}; `
           : "";
-      const canShare = !isExpressionImpure([expression], program.environment, "any");
+      const isShareable = !isExpressionImpure([expression], program.environment, "any");
       const statements: string[] = [];
       for (const [position, update] of updates.entries()) {
         const path = expression.updates[position].path;
@@ -7864,7 +7853,7 @@ const compileExcept = (
           );
           continue;
         }
-        if (canShare && !located.isSparse && prefix.target !== undefined) shared = container;
+        if (isShareable && !located.isSparse && prefix.target !== undefined) shared = container;
         const copy =
           prefix.target === undefined
             ? ""
@@ -11993,13 +11982,11 @@ const compileSpec = (
       ];
     });
     if (source === "state") {
+      const wideReads = [...body.matchAll(/\bV(\d+)(?:_(\d+))?\b/g)];
       for (const [index, pool] of widePools.entries()) {
-        if (new RegExp(`\\bV${index}\\b`).test(body)) {
-          reads.push(`V${index} = RP[${pool}].expand(v${index})`);
-        }
-        const filters = new Set(
-          [...body.matchAll(new RegExp(`\\bV${index}_(\\d+)\\b`, "g"))].map((match) => match[1]),
-        );
+        const found = wideReads.filter((match) => Number(match[1]) === index);
+        const filters = new Set<string | undefined>(found.map((match) => match[2]));
+        if (filters.delete(undefined)) reads.push(`V${index} = RP[${pool}].expand(v${index})`);
         for (const filter of filters) {
           reads.push(`V${index}_${filter} = RP[${pool}].select(v${index}, ${filter})`);
         }
@@ -12020,7 +12007,6 @@ const compileSpec = (
       ? undefined
       : `${parentCheck}${[...reads].map((index) => ` && ${isUnpacked ? `v${index}` : `state[${index}]`} === parent[${index}]`).join("")}`;
   };
-  /** Checks only the records that the parent state doesn't have, whose records all passed. */
   const getAddedCheck = (body: string, hasParent: string) => {
     const read = /^\(*[vV](\d+)\.every\(/.exec(body);
     if (read === null || getUnchanged(body) === undefined) return body;
@@ -12030,8 +12016,8 @@ const compileSpec = (
     const index = Number(read[1]);
     if (!body.includes("V")) {
       const type = program.variableTypes[index];
-      const check = skipSameItems(body, type, `parent[${index}]`, program.plains);
-      return check === body ? body : `(${hasParent} ? ${check} : ${body})`;
+      const shorter = skipSameItems(body, type, `parent[${index}]`, program.plains);
+      return shorter === body ? body : `(${hasParent} ? ${shorter} : ${body})`;
     }
     const pool = `RP[${widePools[index]}]`;
     const records = `(${hasParent} ? ${pool}.subtract(v${index}, parent[${index}]) : ${pool}.expand(v${index}))`;

@@ -63,9 +63,10 @@ export const fuseOperations = (
       const call = offset + (first + 1) * OP_STRIDE;
       const isWord = code[call] === Operation.Call;
       if (!isWord && code[call] !== Operation.CallArray) continue;
-      const { method, inputs } = calls[code[call + 2]];
-      if (method !== (isWord ? "hasRecord" : "withRecord")) continue;
-      const [set, record] = inputs;
+      const called = calls[code[call + 2]];
+      if (called.method !== (isWord ? "hasRecord" : "withRecord")) continue;
+      const set = called.inputs[0];
+      const record = called.inputs[1];
       const isPushed =
         typeof record === "object" && "reference" in record && record.reference === target;
       if (!isPushed || typeof set !== "object" || !("reference" in set)) continue;

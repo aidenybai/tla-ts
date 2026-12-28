@@ -129,7 +129,9 @@ export const createRuleRunner = (
     table instanceof Int32Array ? table : new Int32Array(table),
   );
   const calls = program.calls.map((call) => createCall(call, registers, references));
-  const pools = program.calls.map(({ target }) => (target instanceof RecPool ? target : undefined));
+  const pools = program.calls.map((call) =>
+    call.target instanceof RecPool ? call.target : undefined,
+  );
   const slices = program.hashTables?.slices ?? EMPTY;
   const runs = program.hashTables?.runs ?? EMPTY;
   const runStarts = program.hashTables?.runStarts ?? EMPTY;

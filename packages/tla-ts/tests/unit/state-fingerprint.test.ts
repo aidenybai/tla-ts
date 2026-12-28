@@ -1,6 +1,7 @@
 import { expect, it } from "vite-plus/test";
 import { HashPlanKind } from "../../src/rule-plans";
-import { createPlanFingerprinter, type HashPlan, type HashStep } from "../../src/state-fingerprint";
+import { createPlanFingerprinter } from "../../src/state-fingerprint";
+import type { HashPlan, HashStep } from "../../src/state-hasher";
 import {
   combineExtensions,
   extendFingerprint,
