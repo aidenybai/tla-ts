@@ -4,7 +4,13 @@ import { getPresent } from "../../get-present";
 import { isTlaString } from "../spec/units";
 import { comparePartedTexts, createInteger, getTextParts, joinTextParts } from "./texts";
 import { getBinary, getNumber, MINUS, PLUS, simple, type Value } from "../proof-values";
-import { createUnknownTest, getEquality, getQuotientEquality, getRelation, getText } from "./arithmetic";
+import {
+  createUnknownTest,
+  getEquality,
+  getQuotientEquality,
+  getRelation,
+  getText,
+} from "./arithmetic";
 import {
   createDataProperty,
   getElements,
