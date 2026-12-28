@@ -1,7 +1,7 @@
 import type { MouseEvent } from "react";
 
 const LISTED =
-  '["text TEXT","text null","radio radio","text odd","number number"] 5 5 0,1,2,3,4 undefined true true true 1 1 0 false';
+  '["text TEXT","text null","radio radio","text odd","number number"] 5 5 0,1,2,3,4 undefined true true true true,false 1 1 0 false';
 
 export const Fields = () => {
   const check = (event: MouseEvent<HTMLButtonElement>) => {
@@ -18,6 +18,7 @@ export const Fields = () => {
       inputs.item(9) === null,
       inputs[9] === undefined,
       inputs.item(0).form === form,
+      [...form.querySelectorAll("output")].map((output) => output.form === form),
       form.querySelectorAll('[type="radio"]').length,
       document.querySelectorAll('input[name="size"][type="radio"]').length,
       form.querySelectorAll("section").length,
@@ -26,7 +27,7 @@ export const Fields = () => {
     if (seen !== LISTED) throw new Error(seen);
   };
   return (
-    <form>
+    <form id="fields">
       <input type="TEXT" />
       <input />
       <input type="radio" name="size" />
@@ -35,6 +36,8 @@ export const Fields = () => {
       <button type="button" onClick={check}>
         Check
       </button>
+      <output form="fields" />
+      <output form="other" />
     </form>
   );
 };

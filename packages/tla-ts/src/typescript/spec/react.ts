@@ -1041,7 +1041,11 @@ class Element extends Node {
     }
   }
   get form() {
-    if (!FORM_FIELDS.includes(this.tagName) || this.hasAttribute("form")) return getMissing(this, "form");
+    if (!FORM_FIELDS.includes(this.tagName)) return getMissing(this, "form");
+    if (this.hasAttribute("form")) {
+      const owner = getElements(document).find((element) => element.getAttribute("id") === this.getAttribute("form"));
+      return owner?.tagName === "FORM" ? owner : null;
+    }
     let node = this.parentNode;
     while (node !== null && node.tagName !== "FORM") node = node.parentNode;
     return node;
