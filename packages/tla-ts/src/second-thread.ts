@@ -10,7 +10,7 @@ export const getHelperThreads = () => {
   if (!isCompiledBinary()) return 0;
   const cores = globalThis.process.getBuiltinModule("node:os").availableParallelism();
   if (cores < 2) return 0;
-  return Math.max(1, Math.min(MAXIMUM_HELPERS, Math.floor(cores / CORES_PER_HELPER)));
+  return cores < CORES_PER_HELPER ? 1 : MAXIMUM_HELPERS;
 };
 
 /** Whether a check with one worker hands part of its search to a second thread. */

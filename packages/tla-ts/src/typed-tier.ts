@@ -12648,12 +12648,12 @@ export const enumerateTypedFilter = (
 const CHUNK_STATES = 512;
 const WORKER_HANDOFF_CHUNK = 128;
 const MAXIMUM_PENDING_CHUNKS = 4;
-const SECOND_THREAD_HANDOFF = 512;
+const SECOND_THREAD_HANDOFF = 1;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
 const SECOND_THREAD_HANDOFF_MS = 20;
-const SECOND_THREAD_CHUNK_MS = 4;
-const MINIMUM_CHUNK_STATES = 8;
-const MINIMUM_CHUNK_MS = 0.5;
+const SECOND_THREAD_CHUNK_MS = 0.05;
+const MINIMUM_CHUNK_STATES = 1;
+const MINIMUM_CHUNK_MS = 0.001;
 const MINIMUM_OWN_SHARE = 0.05;
 const MAXIMUM_OWN_SHARE = 8;
 const FINGERPRINT_LEAD = 8;
@@ -13579,7 +13579,7 @@ const search = (
         }
         outDegrees[newStates < OUT_DEGREE_BUCKETS ? newStates : OUT_DEGREE_BUCKETS - 1]++;
         if (isPathKept) pushFinds(finds, newStates);
-        if ((index & 63) === 63) {
+        if ((index & 3) === 3) {
           check.reportProgress?.(
             statistics.generated,
             statistics.distinct,
@@ -13703,7 +13703,8 @@ const search = (
         maximumSetSize: getMaximumSetSize(),
       };
       active.load(workerProgram);
-      return index;
+      const pause = new Int32Array(new SharedArrayBuffer(4));
+      while (!active.isReady()) Atomics.wait(pause, 0, 0, 1);
     }
     if (!active.isReady()) return index;
     const recPools = program.plains.recPoolList.map((recPool) => recPool.getWorkerData());
@@ -13792,7 +13793,7 @@ const search = (
       statistics.generated += compiled.composed[0];
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
-      if ((index & 63) === 63) {
+      if ((index & 3) === 3) {
         check.reportProgress?.(
           statistics.generated,
           statistics.distinct,
@@ -13863,7 +13864,7 @@ const search = (
       }
       outDegrees[Math.min(expansion.newStates, OUT_DEGREE_BUCKETS - 1)]++;
       if (isPathKept) pushFinds(finds, expansion.newStates);
-      if ((index & 63) === 63) {
+      if ((index & 3) === 3) {
         check.reportProgress?.(
           statistics.generated,
           statistics.distinct,
