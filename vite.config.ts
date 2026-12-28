@@ -66,6 +66,7 @@ export default defineConfig({
               pathGroupOverrides: [
                 { pattern: "ajv/dist/**/*.js", action: "ignore" },
                 { pattern: "lodash-es/*.js", action: "ignore" },
+                { pattern: "semver/**/*.js", action: "ignore" },
               ],
             },
           ],
