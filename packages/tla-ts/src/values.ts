@@ -3354,26 +3354,24 @@ const hasComponentSetWithin = (set: Value): boolean => {
 // TLC's SetOfFcnsValue, SetOfRcdsValue, SetOfTuplesValue and SubsetValue test equality by component, which can fail on two sets that compareTo tells apart by size.
 const holdsComponentSet = (value: Value): boolean => {
   if (typeof value !== "object") return false;
-  if (!isFunctionValue(value)) {
-    return isCartesianProduct(value) || isPowerSet(value) || hasComponentSetWithin(value);
-  }
-  const functionValue = toFiniteFunction(value);
-  const isTuple = functionValue.functionClass === "tuple";
-  if ((functionValue.flags & (VALUE_TEXT_UNITS | VALUE_SCALAR_RANGE)) === 0) {
-    const range = functionValue.range;
-    let isScalar = true;
+  if (value.kind === "Function") return hasComponentSetInFunction(value);
+  if (value.kind === "LazyFunction") return hasComponentSetInFunction(toFiniteFunction(value));
+  return isCartesianProduct(value) || isPowerSet(value) || hasComponentSetWithin(value);
+};
+
+const hasComponentSetInFunction = (value: FunctionValue): boolean => {
+  if ((value.flags & (VALUE_TEXT_UNITS | VALUE_SCALAR_RANGE)) === 0) {
+    const range = value.range;
     for (let index = 0; index < range.length; index++) {
-      if (typeof range[index] !== "object") continue;
       if (holdsComponentSet(range[index])) return true;
-      isScalar = false;
     }
-    if (isTuple && isScalar) functionValue.flags |= VALUE_SCALAR_RANGE;
   }
+  const functionClass = value.functionClass;
   return (
-    !isTuple &&
-    functionValue.functionClass !== "record" &&
-    hasCompoundKeys(functionValue.domain) &&
-    functionValue.domain.some(holdsComponentSet)
+    functionClass !== "tuple" &&
+    functionClass !== "record" &&
+    hasCompoundKeys(value.domain) &&
+    value.domain.some(holdsComponentSet)
   );
 };
 
