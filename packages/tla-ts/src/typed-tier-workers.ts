@@ -28,6 +28,7 @@ export type TypedWorkerMessage = TypedProgramMessage | TypedRecordsMessage | Typ
 
 export interface TypedWorkers {
   count: number;
+  /** Replaces the threads that still expand states of a search that started over. */
   load: (program: TypedWorkerProgram) => void;
   loadRecords: (pools: RecPoolData[]) => void;
   isReady: () => boolean;
@@ -40,13 +41,16 @@ export interface TypedWorkers {
   stop: () => void;
 }
 
-export const createTypedWorkers = (count: number): TypedWorkers | undefined => {
+export const createTypedWorkers = (
+  count: number,
+  url = new URL("./typed-tier-worker.js", import.meta.url),
+): TypedWorkers | undefined => {
   const threads = getWorkerThreads();
   const fileSystem: typeof import("node:fs") | undefined =
     globalThis.process?.getBuiltinModule?.("node:fs");
-  const url = new URL("./typed-tier-worker.js", import.meta.url);
   if (threads === undefined || fileSystem?.existsSync(url) !== true) return undefined;
-  const control = new Int32Array(new SharedArrayBuffer(4 * (count + 1)));
+  const createControl = () => new Int32Array(new SharedArrayBuffer(4 * (count + 1)));
+  let control = createControl();
   const results = new Map<number, TypedChunkResult>();
   const pending = new Int32Array(count);
   const workers: { worker: import("node:worker_threads").Worker; port: MessagePort }[] = [];
@@ -62,9 +66,17 @@ export const createTypedWorkers = (count: number): TypedWorkers | undefined => {
       }
     }
   };
+  const stop = () => {
+    for (const worker of workers) void worker.worker.terminate();
+    workers.length = 0;
+    results.clear();
+    pending.fill(0);
+    control = createControl();
+  };
   return {
     count,
     load: (program) => {
+      if (results.size > 0 || pending.some((chunks) => chunks > 0)) stop();
       for (let position = workers.length; position < count; position++) {
         const channel = new threads.MessageChannel();
         const worker = new threads.Worker(url, {
@@ -116,11 +128,6 @@ export const createTypedWorkers = (count: number): TypedWorkers | undefined => {
         if (!onWait()) Atomics.wait(control, 0, seen);
       }
     },
-    stop: () => {
-      for (const worker of workers) void worker.worker.terminate();
-      workers.length = 0;
-      results.clear();
-      pending.fill(0);
-    },
+    stop,
   };
 };
