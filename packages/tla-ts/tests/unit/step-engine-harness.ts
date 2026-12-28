@@ -139,10 +139,14 @@ const createWorker = (
       let counter;
       const prints = [];
       const offers = [];
+      const configure = (given) => ({
+        ...given,
+        config: [given.config, spec.settings?.config ?? ""].join("\\n"),
+        learnKeys: (keys) => configure(given.learnKeys(keys)),
+      });
       const result = await loaded.check({
-        ...compiled,
         ...spec.settings,
-        config: [compiled.config, spec.settings?.config ?? ""].join("\\n"),
+        ...configure(compiled),
         preparedModules: compiled.preparedModules.filter((prepared) => changed === code || prepared.name !== "ProgramCode"),
         loadModule: (name) => (name === "ProgramCode" ? changed : compiled.loadModule(name)),
         ...(spec.settings?.workers === undefined

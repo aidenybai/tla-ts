@@ -191,3 +191,92 @@ export const add = () => {
     expect(await compileAndCheck(source, "main.ts")).toMatchObject({ status: "success" });
   });
 });
+
+describe("a law whose assumptions", () => {
+  const getLaw = (assumption: string, claim: string) => `import { TLA } from "tla";
+let total = 0;
+export const add = () => {
+  total = (total + 1) % 5;
+};
+export const law = TLA.forall((value: 0 | 1 | 2) => {
+  TLA.assume(${assumption});
+  return ${claim};
+});
+`;
+  const UNMET = "No call that tla-ts makes meets what law assumes, so a check of it says nothing";
+
+  it("no call meets isn't reported as checked", async () => {
+    const source = getLaw("total + value > 1 && total + value < 1", "total === 99");
+    expect(await compileAndCheck(source, "/tla-ts/law.ts")).toMatchObject({
+      status: "error",
+      failure: UNMET,
+    });
+  });
+
+  it.each([1, 2])(
+    "only the last state meets is reported as checked with workers: %i",
+    async (workers) => {
+      const source = getLaw("total === 4 && value === 2", "total === 4");
+      expect(await compileAndCheckWith(source, "law.ts", { workers })).toMatchObject({
+        status: "success",
+        distinctStates: 5,
+      });
+    },
+  );
+
+  it("no call meets isn't reported as checked where the file only exports it from another", async () => {
+    const files = new Map([["/tla-ts/law.ts", getLaw("value > 2", "total === 99")]]);
+    const source = 'export { add, law } from "./law.ts";\n';
+    expect(await compileAndCheckEdited(source, "/tla-ts/main.ts", [], files)).toMatchObject({
+      status: "error",
+      failure: UNMET,
+    });
+  });
+
+  it("no call meets isn't reported as checked where the caller adds an invariant", async () => {
+    const runtimeInvariants = [{ name: "TRUE", module: undefined, failure: undefined }];
+    const source = getLaw("value > 2", "total === 99");
+    expect(await compileAndCheckWith(source, "law.ts", { runtimeInvariants })).toMatchObject({
+      status: "error",
+      failure: UNMET,
+    });
+  });
+
+  it("no call meets is left alone where the caller takes the law out of the config", async () => {
+    const removed = [{ part: "config" as const, text: "INVARIANT law\n", replacement: "" }];
+    const source = getLaw("value > 2", "total === 99");
+    expect(await compileAndCheckEdited(source, "law.ts", removed)).toMatchObject({
+      status: "success",
+    });
+    const contract = `export const half = (value: 2 | 4) => value / 2;
+TLA.contract(half, ({ args, exit }) => {
+  TLA.assume(args[0] > 4);
+  return exit.ok;
+});
+`;
+    expect(await compileAndCheckEdited(source + contract, "law.ts", removed)).toMatchObject({
+      status: "error",
+      failure: UNMET.replace("law", "halfContract"),
+    });
+  });
+
+  it("some call meets is still reported as violated", async () => {
+    const source = getLaw("total === 4 && value === 2", "total === 99");
+    expect(await compileAndCheck(source, "law.ts")).toMatchObject({
+      status: "invariant-violation",
+    });
+  });
+
+  it("no call meets is named beside a contract that some call meets", async () => {
+    const source = `${getLaw("value > 2", "total === 99")}export const half = (value: number) => value / 2;
+TLA.contract(half, ({ args, exit }) => {
+  TLA.assume(args[0] === 2);
+  return exit.ok && exit.value === 1;
+});
+`;
+    expect(await compileAndCheck(source, "law.ts")).toMatchObject({
+      status: "error",
+      failure: UNMET,
+    });
+  });
+});

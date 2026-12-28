@@ -627,7 +627,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   heap.runStateMethod = contracts.runStateMethod;
   const loaded = (() => {
     try {
-      return runModules(entry, system, heap, realm, interpreter);
+      return runModules(entry, program.sourceFiles, system, heap, realm, interpreter);
     } catch (error) {
       if (!(error instanceof Thrown)) throw error;
       throw new TlaTypeScriptError(
