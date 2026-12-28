@@ -2,4 +2,4 @@
 "tla": patch
 ---
 
-`tla tlapm` proves programs that calculate with `NaN` and a number of the state, which overflowed the stack.
+`tla tlapm` proves programs that calculate with `NaN` or `-0` and a number of the state. `NaN` overflowed the stack.
