@@ -5,6 +5,7 @@ import {
   getKey,
   getOffset,
   getRelation,
+  getNegated,
   getRounded,
   subtractFrom,
   divideDown,
@@ -57,6 +58,12 @@ export const createBoundedArithmetic = (heap: Heap) => {
       return new Symbolic("number", getNumber(0n), value.key);
     }
     if (limits.low === limits.high) return Number(limits.low);
+    const opposite = getNegated(value.value);
+    if (opposite) {
+      const zero = { low: 0n, high: 0n };
+      limit(new Symbolic("number", opposite), getResultLimits("-", zero, limits));
+      return value;
+    }
     const sum = getOffset(value.value);
     heap.setBounds(sum.base, {
       term: sum.base,

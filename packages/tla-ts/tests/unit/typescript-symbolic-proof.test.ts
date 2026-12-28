@@ -2486,6 +2486,24 @@ export const isLeft = () => {
     );
   });
 
+  it.each([
+    "-count < other === count + other > 0",
+    "(-count === other) === (count + other === 0)",
+    "count <= 0 || other >= 0 || count + other <= 0 || (count + other) % 10 === -((-other - count) % 10)",
+  ])("proves %s for two numbers of either sign", (claim) => {
+    expect(
+      compileProgram(`${COUNTER}export const isKept = (other: number) => ${claim};\n`),
+    ).toContain("isKept(other) ==\n  TRUE\n");
+  });
+
+  it("knows the limits of a sum from the limits of its opposite", () => {
+    const source = compileProgram(
+      `${COUNTER}export const isKept = (left: number, right: number) =>
+  Math.abs(left - 50) > 49 || Math.abs(right + 50) > 49 || (-right - left < 200 && left + right > -200);\n`,
+    );
+    expect(source).toContain("isKept(left, right) ==\n  TRUE\n");
+  });
+
   it("doesn't take a digit of a number for the digit of its opposite", () => {
     const claim = "Math.floor(count / 10) % 10 !== 0 || Math.floor(-count / 10) % 10 === 0";
     expect(new Function("count", `return ${claim}`)(5)).toBe(false);

@@ -130,6 +130,9 @@ export const subtractFrom = (offset: bigint, base: Value): Value => {
   return { ...getBinary(MINUS, left, base), difference: { left, right: base } };
 };
 
+const addBases = (left: Value, right: Value) =>
+  left.text < right.text ? simplify("+", left, right) : simplify("+", right, left);
+
 const simplifySum = (operator: "+" | "-", left: Value, right: Value): Value | undefined => {
   const second = getLine(right);
   const isAdded = operator === "+";
@@ -148,12 +151,12 @@ const simplifySum = (operator: "+" | "-", left: Value, right: Value): Value | un
   const offset = first.offset + (isAdded ? second.offset : -second.offset);
   if (second.isNegated === isAdded) {
     return first.isNegated
-      ? subtractFrom(offset, simplify("+", first.base, second.base))
+      ? subtractFrom(offset, addBases(first.base, second.base))
       : addOffset(simplify("-", first.base, second.base), offset);
   }
   return first.isNegated
     ? addOffset(simplify("-", second.base, first.base), offset)
-    : addOffset(simplify("+", first.base, second.base), offset);
+    : addOffset(addBases(first.base, second.base), offset);
 };
 
 const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value => {
@@ -176,8 +179,6 @@ const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value =
   if (operator !== "-" && typeof left.constant === "bigint" && right.constant === undefined) {
     return simplify(operator, right, left);
   }
-  const sum = operator === "*" ? undefined : simplifySum(operator, left, right);
-  if (sum) return sum;
   if (operator !== "*" && left.shift && typeof right.constant === "bigint") {
     const offset = operator === "+" ? right.constant : -right.constant;
     if (left.shift.offset === -offset) return left.shift.integer;
@@ -189,6 +190,8 @@ const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value =
   if (whole) return whole;
   const rest = operator === "-" ? getRest(left, right) : undefined;
   if (rest?.isPositive) return rest.remainder;
+  const sum = operator === "*" ? undefined : simplifySum(operator, left, right);
+  if (sum) return sum;
   const result = getBinary(ARITHMETIC[operator], left, right);
   if (operator === "-") result.difference = { left, right };
   if (operator !== "*" && typeof right.constant === "bigint") {
@@ -397,14 +400,20 @@ const compareProducts = (left: Value, right: Value): JsValue => {
       addOffset(first.base, second.offset),
     );
   }
-  const compared =
+  const rounded =
     compareRounded(left, right) ??
     compareRounded(right, left) ??
     (first.isNegated || second.isNegated
       ? (compareRounded(simplify("-", ZERO, left), simplify("-", ZERO, right)) ??
         compareRounded(simplify("-", ZERO, right), simplify("-", ZERO, left)))
       : undefined);
-  if (compared !== undefined) return compared;
+  if (rounded !== undefined) return rounded;
+  if (first.isNegated || second.isNegated) {
+    return createNumberEquality(
+      addBases(first.base, second.base),
+      first.isNegated ? first.offset - second.offset : second.offset - first.offset,
+    );
+  }
   const common = getCommonDivisor(left.product?.multiplier ?? 1n, right.product?.multiplier ?? 1n);
   if (common === 1n) return createEquality(left, right);
   const [firstPart, secondPart] = [left, right].map((value) =>
@@ -673,6 +682,17 @@ const compareIntegers = (relation: Relation, leftTerm: Value, rightTerm: Value):
           isPositive ? product.multiplier : -product.multiplier,
           isLess === isPositive ? "ceil" : "floor",
         ),
+      ),
+    );
+  }
+  if (leftLine.isNegated !== rightLine.isNegated && typeof leftTerm.constant !== "bigint") {
+    return compareIntegers(
+      leftLine.isNegated ? FLIPPED[relation] : relation,
+      addBases(leftLine.base, rightLine.base),
+      getNumber(
+        leftLine.isNegated
+          ? leftLine.offset - rightLine.offset
+          : rightLine.offset - leftLine.offset,
       ),
     );
   }
