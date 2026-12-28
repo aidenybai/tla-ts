@@ -12643,6 +12643,9 @@ const WORKER_HANDOFF_CHUNK = 128;
 const MAXIMUM_PENDING_CHUNKS = 4;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
+const SECOND_THREAD_HANDOFF_MS = 20;
+const SECOND_THREAD_CHUNK_MS = 4;
+const MINIMUM_CHUNK_STATES = 8;
 const FINGERPRINT_LEAD = 8;
 const MAXIMUM_UNMERGED_CHUNKS = 64;
 
@@ -13308,6 +13311,8 @@ const search = (
     }
     if (graph.addState(index, index, liveSuccessors)) throw DEOPT;
   };
+  const startedAt = performance.now();
+  let stateMs = 0;
   let isHandoffRetried = false;
   let earliestHandoff = 0;
   const searchInWorkers = (
@@ -13339,6 +13344,11 @@ const search = (
     let recycled = reader.page;
     const parties = isMainExpanding ? 2 : active.count;
     const maximumPending = isMainExpanding ? SECOND_THREAD_PENDING_CHUNKS : MAXIMUM_PENDING_CHUNKS;
+    const getChunkStates = () => {
+      if (!isMainExpanding) return CHUNK_STATES;
+      const states = Math.ceil(SECOND_THREAD_CHUNK_MS / Math.max(stateMs, 1e-3));
+      return Math.max(MINIMUM_CHUNK_STATES, Math.min(CHUNK_STATES, states));
+    };
     const takeChunk = (isForced: boolean): TypedChunk | undefined => {
       if (dispatched >= statistics.distinct || chunks.size >= MAXIMUM_UNMERGED_CHUNKS) {
         return undefined;
@@ -13353,9 +13363,10 @@ const search = (
         dispatchLevel + 1 < levelStarts.length
           ? levelStarts[dispatchLevel + 1]
           : statistics.distinct;
+      const chunkStates = getChunkStates();
       const size = isForced
-        ? Math.min(CHUNK_STATES, Math.ceil((levelEnd - dispatched) / parties))
-        : CHUNK_STATES;
+        ? Math.min(chunkStates, Math.ceil((levelEnd - dispatched) / parties))
+        : chunkStates;
       const chunkPage = pageIndexes.data[dispatched - base];
       let end = dispatched + 1;
       while (
@@ -13414,7 +13425,9 @@ const search = (
       dispatch(false);
       const chunk = mainExpander && takeChunk(true);
       if (mainExpander === undefined || chunk === undefined) return false;
+      const expandedAt = performance.now();
       active.keep(mainExpander.expand(chunk));
+      stateMs = (stateMs + (performance.now() - expandedAt) / chunk.count) / 2;
       return true;
     };
     const lead = isImaged ? 1 : FINGERPRINT_LEAD;
@@ -13573,8 +13586,12 @@ const search = (
     return merged;
   };
   const expandInWorkers = (index: number, active: TypedWorkers) => {
+    const waiting = statistics.distinct - index - 1;
     const handoff = isMainExpanding ? SECOND_THREAD_HANDOFF : WORKER_HANDOFF_CHUNK * active.count;
-    if (index < earliestHandoff || statistics.distinct - index - 1 < handoff) return index;
+    stateMs = (performance.now() - startedAt) / (index + 1);
+    const isWorthwhile =
+      waiting >= handoff || (isMainExpanding && waiting * stateMs >= SECOND_THREAD_HANDOFF_MS);
+    if (index < earliestHandoff || !isWorthwhile) return index;
     if (workerProgram === undefined) {
       workerProgram = {
         code: {
