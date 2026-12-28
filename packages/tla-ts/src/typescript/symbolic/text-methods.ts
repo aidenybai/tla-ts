@@ -18,6 +18,8 @@ const FIRST_DIGIT = "0".charCodeAt(0);
 
 const STAND_IN = /(712358140\d{6})/;
 
+const NORMAL_FORMS = new Set(["NFC", "NFD", "NFKC", "NFKD"]);
+
 const NUMERIC = /^[\s\da-fA-FxXoOInity.+-]*$/;
 
 export const createTextMethods = (heap: Heap, tools: Tools) => {
@@ -294,6 +296,14 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
     ["trimEnd", trim(false, true)],
     ["toLowerCase", (text) => mapLetters(text, (letters) => letters.toLowerCase())],
     ["toUpperCase", (text) => mapLetters(text, (letters) => letters.toUpperCase())],
+    [
+      "normalize",
+      (text, args) => {
+        const form = args[0] === undefined ? "NFC" : args[0];
+        if (typeof form !== "string" || !NORMAL_FORMS.has(form)) throw new UnknownMatch();
+        return mapLetters(text, (letters) => letters.normalize(form));
+      },
+    ],
     ["padStart", pad(true)],
     ["padEnd", pad(false)],
   ]);
