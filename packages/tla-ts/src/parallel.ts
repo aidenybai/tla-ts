@@ -108,6 +108,22 @@ export const check = (options: CheckOptions & CliSettings): Promise<CheckResult>
   // TLC times its periodic work in whole milliseconds of wall time, from System.currentTimeMillis().
   checkWithClock(options, Date);
 
+const listChecks = (config: ModelConfig) => [
+  ...config.invariants,
+  ...config.properties,
+  ...config.postconditions,
+  ...config.possible,
+  config.periodic,
+];
+
+const hasAddedCheck = (options: CheckOptions & CliSettings, compiledConfig: string) => {
+  if ((options.runtimeInvariants ?? []).length > 0) return true;
+  const compiledChecks = listChecks(
+    getModelConfig({ config: compiledConfig, version: options.version }),
+  );
+  return listChecks(getModelConfig(options)).some((name) => !compiledChecks.includes(name));
+};
+
 export const checkWithClock = async (
   options: CheckOptions & CliSettings,
   clock: Clock,
@@ -290,8 +306,9 @@ export const checkWithClock = async (
     result.status === "success" && options.preparedModules !== undefined
       ? getAcceptedCompiledSpec(options.preparedModules)
       : undefined;
-  const exported = accepted?.source === options.source ? accepted?.exports : undefined;
-  if (exported === undefined) return result;
+  if (accepted?.exports === undefined || accepted.source !== options.source) return result;
+  if (hasAddedCheck(options, accepted.config)) return result;
+  const exported = accepted.exports;
   const uncalled = getExportLines(
     { ...exported.counts, called: exported.counts.called - skippedLines.length },
     exported.name,

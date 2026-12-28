@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { compileAndCheck, compileAndCheckEdited, recheckWithNewConfig } from "./compile-worker";
+import {
+  compileAndCheck,
+  compileAndCheckEdited,
+  compileAndCheckWith,
+  recheckWithNewConfig,
+} from "./compile-worker";
 
 const DIE_HARD = join(import.meta.dirname, "../fixtures/typescript/examples/die-hard/die-hard.ts");
 
@@ -120,17 +125,59 @@ export const read = (token: Token) => token;
     expect(checked.failure).toContain(UNCALLED);
   });
 
-  it("is reported as checked where its module gains an invariant to check", async () => {
+  it("is reported as checked where its module gains an assumption to check", async () => {
     const checked = await compileAndCheckEdited(FAULTY, "uncalled.ts", [
-      { part: "source", text: "\n====", replacement: "\nAdded == 1 = 1\n====" },
+      { part: "source", text: "\n====", replacement: "\nASSUME 1 = 1\n====" },
+    ]);
+    expect(checked).toMatchObject({ status: "success" });
+  });
+
+  it("is reported as checked where its config gains an invariant to check", async () => {
+    const checked = await compileAndCheckEdited(FAULTY, "uncalled.ts", [
       {
         part: "config",
         text: "SPECIFICATION Spec",
-        replacement: "SPECIFICATION Spec\nINVARIANT Added",
+        replacement: "SPECIFICATION Spec\nINVARIANT Init",
       },
     ]);
     expect(checked).toMatchObject({ status: "success" });
   });
+
+  it("is reported as checked where the caller gives an invariant to check", async () => {
+    const runtimeInvariants = [{ name: "TRUE", module: undefined, failure: undefined }];
+    expect(await compileAndCheckWith(FAULTY, "uncalled.ts", { runtimeInvariants })).toMatchObject({
+      status: "success",
+    });
+  });
+
+  it("isn't reported as checked where its config changes but checks nothing more", async () => {
+    const checked = await compileAndCheckEdited(FAULTY, "uncalled.ts", [
+      { part: "config", text: "SPECIFICATION Spec", replacement: "\nSPECIFICATION Spec\n" },
+    ]);
+    expect(checked).toMatchObject({ status: "error" });
+    expect(checked.failure).toContain(UNCALLED);
+  });
+
+  it.each([1, 4])(
+    "is reported as checked where the check skips one export and learns a text for the other, with workers: %i",
+    async (workers) => {
+      const source = `export class Token {
+  constructor() {
+    throw new Error("no token");
+  }
+}
+export const read = (token: Token) => token;
+let count = 0;
+export const add = () => {
+  count = new Function("n", "return (n + " + String(1 + (count % 2)) + ") % 50")(count);
+};
+`;
+      expect(await compileAndCheckWith(source, "learned.ts", { workers })).toMatchObject({
+        status: "success",
+        distinctStates: 26,
+      });
+    },
+  );
 
   it("keeps a fault of its top-level code", async () => {
     const checked = await compileAndCheck(`${FAULTY}read(Symbol());\n`, "uncalled.ts");
