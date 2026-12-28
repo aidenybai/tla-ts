@@ -158,5 +158,5 @@ SketchDecor(got, frag, common, Value(_)) ==
 \* Whether a fragment is the part of a table's own box around a caption, which paints nothing.
 SketchIsAround(got, frag) == IF frag.k # "inline" THEN FALSE ELSE LayoutValues(got, frag.node)[N("display")] \in {N("table"), N("inline-table")}
 SketchOf(s, id) ==
-  LET got == ViewOf(s, WebPageAt(s, id).document)
+  LET got == EllipsisShown(ViewOf(s, WebPageAt(s, id).document))
   IN Ok(got.s, Str(SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : IF SkipAt(got, got.frags[at].node) # "none" \/ SketchIsAround(got, got.frags[at]) THEN <<>> ELSE SketchFrag(got, at)))))

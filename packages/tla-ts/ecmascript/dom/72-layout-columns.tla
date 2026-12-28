@@ -43,7 +43,7 @@ StripTaller(strip, y) ==
       Tall(i) == LET column == StripOf(strip, i) IN column.to - column.from
       taller == {i \in (at.i + 1)..final : Tall(i) > at.to - at.from}
   IN IF taller = {} THEN Absent ELSE StripOf(strip, CHOOSE i \in taller : \A k \in taller : i <= k).from
-StripFree(g) == IF g.strip = Absent THEN g ELSE [g EXCEPT !.strip = Absent]
+StripFree(g) == IF g.strip = Absent /\ g.clamp = Absent THEN g ELSE [g EXCEPT !.strip = Absent, !.clamp = Absent]
 \* Notes among the fragments. A cut is where the content breaks: it's forced, plain, or a flaw where a rule would have kept the content
 \* together. Its lack is how much taller a column has to be so that it doesn't break there. A line has its baseline.
 StripNote(k, y, way, lack) == [node |-> Null, k |-> k, x |-> 0, y |-> y, w |-> 0, h |-> 0, clip |-> <<<<Null, 0, 0, 0, 0>>>>, way |-> way, lack |-> lack]
@@ -71,7 +71,7 @@ StripNudged(frags, by) ==
   LET Told(one) == LET was == IF "tie" \in DOMAIN one THEN one.tie ELSE [by |-> 0, isWhole |-> FALSE] IN [tie |-> [was EXCEPT !.by = @ + by]] @@ one
   IN IF by = 0 THEN frags ELSE [i \in DOMAIN frags |-> IF StripIsNote(frags[i]) THEN frags[i] ELSE Told(frags[i])] \o <<>>
 \* A box without a break inside (CSS Fragmentation 4 §4.1), and one that asks for that.
-StripIsWhole(g, box) == IF ModeIsTurned(box) THEN TRUE ELSE IF box.node = Null THEN FALSE ELSE box.display = N("embedded") \/ LayoutIsScroller(g, box) \/ Range(WebSplit(box.v[N("contain")], 1, 1, <<>>)) \cap {N("size"), N("strict")} # {}
+StripIsWhole(g, box) == IF ModeIsTurned(box) THEN TRUE ELSE IF box.node = Null THEN FALSE ELSE box.display = N("embedded") \/ LayoutIsScroller(g, box) \/ ClampIs(box) \/ Range(WebSplit(box.v[N("contain")], 1, 1, <<>>)) \cap {N("size"), N("strict")} # {}
 StripIsKept(box) == IF box.node = Null THEN FALSE ELSE box.v[N("break-inside")] \in {N("avoid"), N("avoid-column")}
 \* What the breaks before or after a box are, with those of its first or last kid in the flow (§3.1.1).
 StripBreaks(g, box, name) ==
