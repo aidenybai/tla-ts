@@ -5,6 +5,7 @@ import { getArithmetic, getTruth } from "./arithmetic";
 import { Pending, Thrown, type Heap, type ObjectState } from "./heap";
 import type { LoopRule } from "./interpreter";
 import { createChoice, type OpenedValues } from "./opened-values";
+import { listSettledAssumptions } from "./settled-assumptions";
 import {
   Choice,
   createDataProperty,
@@ -118,6 +119,7 @@ export const createContracts = (options: ContractsOptions) => {
   let lawQuantifierCount = 0;
   let isMet = false;
   let isBroken = false;
+  let settledAssumptions: ReadonlySet<string> | undefined;
   let start = 0;
 
   const isTrue = (value: JsValue) => heap.test(getTruth(value));
@@ -638,6 +640,13 @@ export const createContracts = (options: ContractsOptions) => {
   };
 
   const assume = (holds: JsValue, text: JsValue) => {
+    if (
+      settledAssumptions !== undefined &&
+      quantifierCount === 0 &&
+      !settledAssumptions.has(heap.toText(text))
+    ) {
+      return true;
+    }
     if (!isTrue(heap.equals(holds, true))) {
       if (isAssuming || quantifierCount > 0) throw new Unmet();
       throw new Vacuous(true);
@@ -684,6 +693,8 @@ export const createContracts = (options: ContractsOptions) => {
     activations.push(activation);
     const pending = heap.createOpaque("how a call ended");
     heap.pending = pending;
+    const node = getFunctionNode(spec);
+    settledAssumptions = node === undefined ? new Set() : listSettledAssumptions(node, checker);
     const call = heap.createPlain([
       ["subject", subject],
       ["self", self],
@@ -695,9 +706,10 @@ export const createContracts = (options: ContractsOptions) => {
     try {
       heap.runAt(mark(), () => evaluate({ spec, holds }, call));
     } catch (error) {
-      if (!(error instanceof Pending)) throw error;
+      if (!(error instanceof Pending) && !(error instanceof Thrown)) throw error;
     } finally {
       heap.pending = undefined;
+      settledAssumptions = undefined;
     }
     activation.isRunning = true;
     return undefined;

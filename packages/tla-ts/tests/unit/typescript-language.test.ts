@@ -490,6 +490,63 @@ TLA.contract(lock, ({ exit }) => exit.ok && TLA.modifies(() => []));
     expect(results.proved.status).toBe(3);
   });
 
+  it.each([
+    ["a variable", "TLA.assume(total === 1);"],
+    ["a function of a variable", "TLA.assume(isOne());"],
+    ["a copy of a variable", "const seen = total;\n  TLA.assume(seen === 1);"],
+  ])("reads %s that a contract assumes after the call", async (_title, assumption) => {
+    const getProgram = (body: string, claim: string) => ({
+      "main.ts": `let total: 0 | 1 = 0;
+const isOne = () => total === 1;
+export const change = () => {
+  total = ${body};
+};
+TLA.contract(change, ({ pre, exit }) => {
+  ${assumption}
+  return exit.ok && ${claim};
+});
+`,
+    });
+    const broken = await runBoth(getProgram("1", "TLA.modifies(() => [])"));
+    expect(broken.checked.status).toBe(12);
+    expect(broken.proved.status).toBe(3);
+    const held = await runBoth(getProgram("total === 0 ? 1 : 0", "pre(() => total) === 0"));
+    expect(held.checked.status).toBe(0);
+    expect(held.proved.status).toBe(0);
+  });
+
+  it("doesn't assume away a call that changes its argument", async () => {
+    const results = await runBoth({
+      "main.ts": `export const fill = (held: { total: 0 | 1 }) => {
+  held.total = 1;
+};
+TLA.contract(fill, ({ args: [held], exit }) => {
+  TLA.assume(held.total === 1);
+  return exit.ok && TLA.modifies(() => []);
+});
+`,
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
+  });
+
+  it("bounds a loop by an argument that a contract assumes is small", async () => {
+    const results = await runBoth({
+      "main.ts": `export const climb = (limit: number) => {
+  let step = 0;
+  while (step < limit) step += 1;
+  return step;
+};
+TLA.contract(climb, ({ args: [limit], exit }) => {
+  TLA.assume(limit >= 0 && limit <= 3);
+  return exit.ok && exit.value === limit;
+});
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
   it("proves a law whose name the search for an example uses", async () => {
     const folder = writeFiles({
       "main.ts": `export const half = (value: number) => value * 2;
