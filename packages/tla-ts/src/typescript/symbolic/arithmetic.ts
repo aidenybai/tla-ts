@@ -21,7 +21,9 @@ import {
   type BinaryOperator,
   type TextLength,
   type Value,
+  type Division,
 } from "../proof-values";
+import { divide, getCommonDivisor } from "./limits";
 import {
   createUnknown,
   getIntegerTerm,
@@ -33,7 +35,7 @@ import {
   type JsValue,
   type Range,
   type Sides,
-  type Multiple,
+  type Block,
 } from "./values";
 
 export type ArithmeticOperator = "+" | "-" | "*" | "/" | "%";
@@ -96,9 +98,40 @@ const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value =
   if (operator !== "-" && typeof left.constant === "bigint" && right.constant === undefined) {
     return simplify(operator, right, left);
   }
+  if (operator !== "*" && left.shift && typeof right.constant === "bigint") {
+    const offset = operator === "+" ? right.constant : -right.constant;
+    if (left.shift.offset === -offset) return left.shift.integer;
+  }
+  if (operator === "*" && left.product && typeof right.constant === "bigint") {
+    return simplify("*", left.product.factor, getNumber(left.product.multiplier * right.constant));
+  }
+  const whole = operator === "+" ? (joinDivision(left, right) ?? joinDivision(right, left)) : null;
+  if (whole) return whole;
+  const rest = operator === "-" ? getRest(left, right) : undefined;
+  if (rest?.isPositive) return rest.remainder;
   const result = getBinary(ARITHMETIC[operator], left, right);
   if (operator === "-") result.difference = { left, right };
+  if (operator !== "*" && typeof right.constant === "bigint") {
+    result.shift = { integer: left, offset: operator === "+" ? right.constant : -right.constant };
+  }
+  if (operator === "*" && typeof right.constant === "bigint") {
+    result.product = { factor: left, multiplier: right.constant };
+  }
   return result;
+};
+
+const joinDivision = (product: Value, rest: Value): Value | undefined => {
+  const quotient = product.product?.factor.quotient;
+  const scale = rest.product?.multiplier ?? 1n;
+  const remainder = (rest.product?.factor ?? rest).remainder;
+  if (!quotient?.isPositive || remainder === undefined) return undefined;
+  const isWhole = quotient.dividend.text === remainder.dividend.text;
+  const inner = isWhole ? undefined : remainder.dividend.quotient;
+  if (!isWhole && inner?.dividend.text !== quotient.dividend.text) return undefined;
+  return quotient.divisor === remainder.divisor * (inner?.divisor ?? 1n) &&
+    product.product?.multiplier === remainder.divisor * scale
+    ? simplify("*", remainder.dividend, getNumber(scale))
+    : undefined;
 };
 
 /** The terms that a value is made of. */
@@ -117,10 +150,19 @@ const relate = (operator: BinaryOperator, left: Value, right: Value): Value => {
   return value;
 };
 
-const listMultiples = (dividend: Value, divisor: bigint): readonly Multiple[] => [
-  { term: dividend.text, divisor },
-  ...(dividend.tenfold ? listMultiples(dividend.tenfold, divisor * 10n) : []),
-];
+const listBlocks = (dividend: Value, divisor: bigint): readonly Block[] => {
+  const quotient = dividend.quotient;
+  const product = dividend.product;
+  return [
+    { integer: dividend, from: 1n, to: divisor },
+    ...(quotient
+      ? [{ integer: quotient.dividend, from: quotient.divisor, to: quotient.divisor * divisor }]
+      : []),
+    ...(product
+      ? listBlocks(product.factor, divisor / getCommonDivisor(product.multiplier, divisor))
+      : []),
+  ];
+};
 
 export const getOffset = (value: Value) => {
   const difference = /^(\d+) - (.+)$/.exec(value.text);
@@ -132,14 +174,19 @@ export const getOffset = (value: Value) => {
   return { base: sum[1], offset: BigInt(`${sum[2]}${sum[3]}`) };
 };
 
+const getBase = (value: Value) => {
+  const integer = value.shift?.integer ?? value;
+  return integer.text === getOffset(value).base ? integer : undefined;
+};
+
 const getRange = (low: Value, high: Value): Range | undefined => {
   if (/^-?\d+$/.test(low.text)) {
     const sum = getOffset(high);
-    return { term: sum.base, low: BigInt(low.text) - sum.offset + 1n };
+    return { term: sum.base, integer: getBase(high), low: BigInt(low.text) - sum.offset + 1n };
   }
   if (!/^-?\d+$/.test(high.text)) return undefined;
   const sum = getOffset(low);
-  return { term: sum.base, high: BigInt(high.text) - sum.offset - 1n };
+  return { term: sum.base, integer: getBase(low), high: BigInt(high.text) - sum.offset - 1n };
 };
 
 const getSwapped = (isSwapped: boolean, left: Value, right: Value): [Value, Value] =>
@@ -187,6 +234,17 @@ const createNumberEquality = (left: Value, right: bigint): JsValue => {
   if (left.quotient?.isPositive && right === 0n) {
     return compareIntegers("<", left.quotient.dividend, getNumber(left.quotient.divisor));
   }
+  const shift = left.shift;
+  if (shift && (shift.integer.remainder || shift.integer.quotient || shift.integer.product)) {
+    return createNumberEquality(shift.integer, right - shift.offset);
+  }
+  if (left.product) {
+    const product = left.product;
+    return (
+      right % product.multiplier === 0n &&
+      createNumberEquality(product.factor, right / product.multiplier)
+    );
+  }
   const sum = getOffset(left);
   const value = right - sum.offset;
   const division = right === 0n ? left.remainder : undefined;
@@ -194,7 +252,8 @@ const createNumberEquality = (left: Value, right: bigint): JsValue => {
     term: sum.base,
     low: value,
     high: value,
-    multiples: division && listMultiples(division.dividend, division.divisor),
+    integer: getBase(left),
+    blocks: division && listBlocks(division.dividend, division.divisor),
   });
 };
 
@@ -223,6 +282,36 @@ export const getQuotientEquality = (quotient: Quotient, number: number): JsValue
     ? createNumberEquality(quotient.dividend, quotient.divisor * BigInt(number))
     : undefined;
 
+const getRest = (integer: Value, product: Value) => {
+  const quotient = product.product?.factor.quotient;
+  return quotient?.dividend.text === integer.text &&
+    quotient.divisor === product.product?.multiplier
+    ? { remainder: takeRemainder(quotient), isPositive: quotient.isPositive }
+    : undefined;
+};
+
+const compareRounded = (part: Value, whole: Value): JsValue | undefined => {
+  const rest = getRest(whole, part);
+  if (rest) return createNumberEquality(rest.remainder, 0n);
+  return part.remainder?.isPositive && part.remainder.dividend.text === whole.text
+    ? compareIntegers("<", whole, getNumber(part.remainder.divisor))
+    : undefined;
+};
+
+const compareProducts = (left: Value, right: Value): JsValue => {
+  if (left.text === right.text) return true;
+  const compared = compareRounded(left, right) ?? compareRounded(right, left);
+  if (compared !== undefined) return compared;
+  const common = getCommonDivisor(left.product?.multiplier ?? 1n, right.product?.multiplier ?? 1n);
+  if (common === 1n) return createEquality(left, right);
+  const [first, second] = [left, right].map((value) =>
+    value.product
+      ? simplify("*", value.product.factor, getNumber(value.product.multiplier / common))
+      : value,
+  );
+  return compareProducts(first, second);
+};
+
 /** What === gives two values of which one depends on the state. */
 export const getEquality = (left: JsValue, right: JsValue, node: ts.Node): JsValue => {
   if (left instanceof Symbolic && right instanceof Symbolic) {
@@ -230,7 +319,7 @@ export const getEquality = (left: JsValue, right: JsValue, node: ts.Node): JsVal
     const second = getOffset(right.value);
     return first.base === second.base
       ? first.offset === second.offset
-      : createEquality(left.value, right.value);
+      : compareProducts(left.value, right.value);
   }
   const symbolic = left instanceof Symbolic ? left : right;
   const other = left instanceof Symbolic ? right : left;
@@ -255,6 +344,39 @@ const toNumber = (value: JsValue, node: ts.Node): JsValue => {
     throw new TlaTypeScriptError("tla-ts can't prove a string's conversion to a number", node);
   }
   return createNumber(getConditional(value.value, ONE, ZERO));
+};
+
+/** The formula of what an integer leaves after a division. */
+export const takeRemainder = (division: Division): Value => {
+  if (division.divisor === 1n) return ZERO;
+  const inner = division.dividend.remainder;
+  if (inner && inner.divisor % division.divisor === 0n) {
+    return takeRemainder({ ...inner, divisor: division.divisor });
+  }
+  const remainder = getApplication("Remainder", [division.dividend, getNumber(division.divisor)]);
+  remainder.remainder = division;
+  return remainder;
+};
+
+/** The formula of a division that is rounded down. */
+export const divideDown = (division: Division): Value => {
+  const dividend = division.dividend;
+  const divisor = division.divisor;
+  if (divisor === 1n) return dividend;
+  if (dividend.quotient) {
+    return divideDown({ ...dividend.quotient, divisor: dividend.quotient.divisor * divisor });
+  }
+  const inner = dividend.remainder;
+  if (inner?.isPositive && inner.divisor % divisor === 0n) {
+    return takeRemainder({
+      dividend: divideDown({ ...inner, divisor }),
+      divisor: inner.divisor / divisor,
+      isPositive: true,
+    });
+  }
+  const quotient = getApplication("FloorDiv", [dividend, getNumber(divisor)]);
+  quotient.quotient = division;
+  return quotient;
 };
 
 /** What an arithmetic operator gives two numbers of which one depends on the state. */
@@ -289,16 +411,25 @@ export const getArithmetic = (
     const divisor = BigInt(Math.abs(right));
     if (operator === "%") {
       if (divisor === 1n) return createNumber(ZERO, key);
-      const remainder = getApplication("Remainder", [leftTerm, getNumber(divisor)]);
-      remainder.remainder = { dividend: leftTerm, divisor };
-      return createNumber(remainder, key);
+      return createNumber(takeRemainder({ dividend: leftTerm, divisor, isPositive: false }), key);
     }
     return new Quotient(right > 0 ? leftTerm : getBinary(MINUS, ZERO, leftTerm), divisor, key);
   }
   const first = getOffset(leftTerm);
   const second = getOffset(rightTerm);
   if (operator === "-" && first.base === second.base) return Number(first.offset - second.offset);
-  return createNumber(simplify(operator, leftTerm, rightTerm), key);
+  const result = simplify(operator, leftTerm, rightTerm);
+  const length = leftTerm.textLength ?? rightTerm.textLength;
+  const added = [leftTerm, rightTerm].find((term) => typeof term.constant === "bigint")?.constant;
+  if (
+    length &&
+    typeof added === "bigint" &&
+    (operator === "+" || (operator === "-" && leftTerm.textLength))
+  ) {
+    const letters = length.letters + Number(added) * (operator === "+" ? 1 : -1);
+    return createNumber({ ...result, textLength: { integer: length.integer, letters } }, key);
+  }
+  return createNumber(result, key);
 };
 
 /** Whether a formula of integers can hold a number. */
@@ -361,7 +492,10 @@ export const getRelation = (
 };
 
 const compareIntegers = (relation: Relation, leftTerm: Value, rightTerm: Value): JsValue => {
-  if (typeof leftTerm.constant === "bigint" && (rightTerm.difference || rightTerm.quotient)) {
+  if (
+    typeof leftTerm.constant === "bigint" &&
+    (rightTerm.difference || rightTerm.quotient || rightTerm.product)
+  ) {
     return compareIntegers(FLIPPED[relation], rightTerm, leftTerm);
   }
   if (leftTerm.difference && isConstant(rightTerm, 0n)) {
@@ -373,6 +507,31 @@ const compareIntegers = (relation: Relation, leftTerm: Value, rightTerm: Value):
       relation.startsWith("<") ? "<" : ">=",
       leftTerm.quotient.dividend,
       getNumber((rightTerm.constant + (isStrict ? 1n : 0n)) * leftTerm.quotient.divisor),
+    );
+  }
+  if (getRest(rightTerm, leftTerm) !== undefined) {
+    return compareIntegers(FLIPPED[relation], rightTerm, leftTerm);
+  }
+  const rest = getRest(leftTerm, rightTerm);
+  if (rest?.isPositive) {
+    if (relation === "<" || relation === ">=") return relation === ">=";
+    const isExact = createNumberEquality(rest.remainder, 0n);
+    return relation === "<=" ? isExact : negate(isExact);
+  }
+  if (leftTerm.product && typeof rightTerm.constant === "bigint") {
+    const product = leftTerm.product;
+    const isLess = relation === "<" || relation === ">=";
+    const isPositive = product.multiplier > 0n;
+    return compareIntegers(
+      isPositive ? relation : FLIPPED[relation],
+      product.factor,
+      getNumber(
+        divide(
+          isPositive ? rightTerm.constant : -rightTerm.constant,
+          isPositive ? product.multiplier : -product.multiplier,
+          isLess === isPositive ? "ceil" : "floor",
+        ),
+      ),
     );
   }
   const isReflexive = relation.endsWith("=");
@@ -419,7 +578,9 @@ export const getRounded = (
     );
   }
   return createNumber(
-    getApplication(DIVISIONS[rounding], [value.dividend, getNumber(value.divisor)]),
+    rounding === "floor"
+      ? divideDown({ dividend: value.dividend, divisor: value.divisor, isPositive: false })
+      : getApplication(DIVISIONS[rounding], [value.dividend, getNumber(value.divisor)]),
     `${rounding} ${value.key}`,
   );
 };

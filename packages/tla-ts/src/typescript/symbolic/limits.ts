@@ -9,6 +9,13 @@ export const divide = (dividend: bigint, divisor: bigint, rounding: Rounding) =>
   return dividend < 0n ? quotient : quotient + 1n;
 };
 
+export const getCommonDivisor = (left: bigint, right: bigint): bigint =>
+  right === 0n ? (left < 0n ? -left : left) : getCommonDivisor(right, left % right);
+
+/** The largest power of ten that divides a positive integer. */
+export const getPowerOfTen = (integer: bigint) =>
+  10n ** BigInt(/0*$/.exec(String(integer))?.[0].length ?? 0);
+
 const combine = (
   left: bigint | undefined,
   right: bigint | undefined,

@@ -1,14 +1,14 @@
 import { getPresent } from "../../get-present";
 import {
-  getApplication,
   getBinary,
   getConditional,
   getNumber,
   LESS,
   MINUS,
+  type Digits,
   type Value,
 } from "../proof-values";
-import { getNegated, MOST_DIGITS } from "./arithmetic";
+import { divideDown, getNegated, MOST_DIGITS, takeRemainder } from "./arithmetic";
 import { isPrimitive, Symbolic, type JsValue, type TextPart, type Limits } from "./values";
 
 interface IntegerPair {
@@ -16,7 +16,7 @@ interface IntegerPair {
   right: Value;
 }
 
-interface TextComparison {
+export interface TextComparison {
   isAlike: boolean;
   equal: readonly IntegerPair[];
 }
@@ -26,7 +26,7 @@ interface CompareOptions {
   isUnsigned?: boolean;
 }
 
-const UNLIKE: TextComparison = { isAlike: false, equal: [] };
+export const UNLIKE: TextComparison = { isAlike: false, equal: [] };
 
 const INTEGER = /^(?:0|-?[1-9]\d*)$/;
 
@@ -90,17 +90,42 @@ export const getDigit = (integer: Value, position: number, limits: Limits): Valu
   ).reduce<Value | undefined>((others, after) => {
     const least = 10n ** BigInt(position + after + 1);
     if (others !== undefined && limits.low !== undefined && limits.low >= least) return others;
-    const value = getApplication("Remainder", [
-      after === 0
-        ? integer
-        : getApplication("FloorDiv", [integer, getNumber(10n ** BigInt(after))]),
-      getNumber(10n),
-    ]);
+    const value = createDigits({ integer, from: position, to: position + 1 }, position + after + 1);
     return others === undefined || (limits.high !== undefined && limits.high < least)
       ? value
       : getConditional(getBinary(LESS, integer, getNumber(least)), value, others);
   }, undefined);
-  return { ...getPresent(digit), isDigit: true };
+  return {
+    ...getPresent(digit),
+    width: 1,
+    digits: { integer, from: position, to: position + 1 },
+  };
+};
+
+/** How many digits an integer has, where its limits tell. */
+export const getKnownLength = (limits: Limits) => {
+  if (limits.low === undefined || limits.low < 0n) return undefined;
+  const length = String(limits.low).length;
+  const most = limits.high === undefined ? MOST_DIGITS : String(limits.high).length;
+  return most === length ? length : undefined;
+};
+
+/** Some digits of a positive integer that a text writes with a known number of them. */
+export const createDigits = (digits: Digits, length: number): Value => {
+  const size = digits.to - digits.from;
+  if (size === length) return digits.integer;
+  const start = divideDown({
+    dividend: digits.integer,
+    divisor: 10n ** BigInt(length - digits.to),
+    isPositive: true,
+  });
+  if (digits.from > 0) {
+    const divisor = 10n ** BigInt(size);
+    const remainder = takeRemainder({ dividend: start, divisor, isPositive: true });
+    return { ...remainder, width: size, digits };
+  }
+  const isInteger = size > 1 && digits.integer.width === undefined;
+  return { ...start, width: isInteger ? undefined : size, digits };
 };
 
 /** The parts of the text of a value, when it is made of characters and whole integers only. */
@@ -126,6 +151,8 @@ export const quoteTextParts = (value: JsValue): JsValue[] | undefined =>
         '"',
       ]
     : undefined;
+
+const isPadded = (integer: Value) => integer.width !== undefined && integer.width > 1;
 
 const endsInteger = (next: TextPart | undefined) =>
   next === undefined || (typeof next === "string" && !/^\d/.test(next));
@@ -154,6 +181,11 @@ export const comparePartedTexts = (
       continue;
     }
     if (typeof first !== "string" && typeof second !== "string") {
+      if (first.width !== undefined && first.width === second.width) {
+        equal.push({ left: first, right: second });
+        continue;
+      }
+      if (isPadded(first) || isPadded(second)) return undefined;
       if (!endsInteger(lefts.at(-1)) || !endsInteger(rights.at(-1))) return undefined;
       equal.push({ left: first, right: second });
       continue;
@@ -161,6 +193,14 @@ export const comparePartedTexts = (
     const [text, integer] = typeof first === "string" ? [first, second] : [second, first];
     const [texts, integers] = typeof first === "string" ? [lefts, rights] : [rights, lefts];
     if (typeof text !== "string" || typeof integer === "string") return undefined;
+    if (integer.width !== undefined) {
+      const written = text.slice(0, integer.width);
+      if (!/^\d+$/.test(written)) return UNLIKE;
+      if (written.length < integer.width) return texts.length > 0 ? undefined : UNLIKE;
+      equal.push({ left: integer, right: getNumber(BigInt(written)) });
+      if (text.length > integer.width) texts.push(text.slice(integer.width));
+      continue;
+    }
     if (options.isUnsigned && !/^\d/.test(text)) return UNLIKE;
     const digits = /^-?\d*/.exec(text)?.[0] ?? "";
     if (digits.length === text.length && texts.length > 0) return undefined;

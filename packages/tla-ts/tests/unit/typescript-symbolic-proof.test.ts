@@ -847,6 +847,10 @@ const FORMULAS: [string, string][] = [
     "left < right ? right > left && right - left > 3 : left === right || left - right > 0",
   ],
   ["a sign before a number", "`-${-left}` === `${right}` || `-${left}` === `${right}`"],
+  [
+    "slices of a number's text",
+    "left > 0 && left < 500 && (`${left + 9}`.slice(1) === `${right}` || `${left + 9}`.slice(0, 1) === `${right}`)",
+  ],
   ["extrema", "Math.max(left, 1, right) - Math.min(left, right) > Math.abs(left)"],
   ["a remainder that is a truth value", "left % 2 ? right > 0 : Boolean(right)"],
   ["logic", "Boolean(left && right) || !(left || right)"],
@@ -1599,6 +1603,9 @@ export const holds = () => ${test} || count === count;
     "/^\\d+$/.test(major) && (version as unknown as RegExp).source === undefined",
     "major > 999 || (() => { const digits = /\\d+/g; const found: string[] = []; for (let match = digits.exec(version); match !== null; match = digits.exec(version)) found.push(match[0]); return found.join('.') === version && digits.lastIndex === 0; })()",
     "/^\\d{1,16}$/.test(`${major}`) === major < 1e16",
+    "/^\\d/.exec(`${major}`)?.[0] === `${major}`[0]",
+    "major > 999 || major < 100 || (`${major}`.slice(1) === `${patch}`) === (major % 100 === patch && patch >= 10)",
+    "major > 999 || (/^\\d/.exec(`${major}`)?.[0] === '8') === (major === 8 || (major >= 80 && major < 90) || (major >= 800 && major < 900))",
     "Math.sign(major) === (major > 0 ? 1 : 0) && Math.sign(-1 - patch) === -1",
     "(() => { let end = 0; while (/\\d/.test(version[end])) end++; return version.slice(0, end); })() === `${major}`",
     "new Uint8Array(200).fill(7)[`${major}`.charCodeAt(0)] === 7",
@@ -1626,7 +1633,6 @@ export const holds = (): boolean => {
 
   it.each([
     ["a digit", "/1/.test(text)"],
-    ["a part of an integer", "/^\\d/.exec(text)?.[0] === '1'"],
     ["an integer between digits", "Number(`1${text}`) === 11"],
     ["an integer and a fraction", "Number(`${text}.5`) === 1.5"],
     ["a lookbehind", "/(?<=a)\\d/.test(text)"],
@@ -2152,7 +2158,8 @@ export const isStarted = () => !isSame(count, 0) && isSame(0, 0);
   });
 
   it.each([
-    ["a quotient with an integer", "(count * 1000) / 1000 === 2", "count * 1000 = 2000"],
+    ["a quotient with an integer", "count / 1000 === 2", "count = 2000"],
+    ["a product over its own factor with an integer", "(count * 1000) / 1000 === 2", "count = 2"],
     ["an integer with a negative quotient", "3 !== count / -2", "0 - count # 6"],
     ["the difference of a number and itself", "(count + 5) - (count + 2) === 3", "TRUE"],
     ["what a rounding leaves", "(count * 10 - Math.trunc(count) * 10) / 10 === 0", "TRUE"],
@@ -2289,6 +2296,43 @@ export const isLeft = () => {
   return value % 10 !== 0 || (value / 10) % 10 !== 0 || value === 100;`,
     ],
     ["a difference with its sign changed", "return 0 - (value - count) === count - value;"],
+    [
+      "the zeros at the end of a product",
+      `if (value <= 0 || value >= 334) return true;
+  let zeros = 0;
+  for (let rest = value * 3; rest % 10 === 0; rest /= 10) zeros++;
+  return zeros < 3;`,
+    ],
+    [
+      "digits that can't all be 0",
+      "return value <= 33 || value >= 100 || (value * 3) % 100 !== 0;",
+    ],
+    [
+      "a remainder of a number below the divisor",
+      `if (value < 0) return true;
+  const rest = value % 1e7;
+  return value < 1e7 ? rest === value : rest !== value;`,
+    ],
+    [
+      "the divisor of a quotient's dividend",
+      `if (value <= 4e6 || value >= 5e6 || value % 4 !== 0) return true;
+  let zeros = 0;
+  for (let rest = (value / 4) * 10; rest % 10 === 0; rest /= 10) zeros++;
+  return zeros < 7;`,
+    ],
+    [
+      "the digits of a product with an even number",
+      `if (value <= 0 || value * 12 >= 1e7) return true;
+  const last = ((value * 12) % 1e7) % 10;
+  return last !== 0 || Math.floor((value * 12) / 10) * 10 === value * 12;`,
+    ],
+    [
+      "a number that two divisors divide",
+      `if (value <= 0 || value >= 490 || value % 10 !== 0) return true;
+  let sevens = 0;
+  for (let rest = value; rest % 7 === 0; rest /= 7) sevens++;
+  return sevens < 3;`,
+    ],
   ])("settles %s for an integer of any size", (_name, body) => {
     const source = compileProgram(
       `${COUNTER}export const holds = (value: number): boolean => {\n  ${body}\n};\n`,
@@ -2296,13 +2340,34 @@ export const isLeft = () => {
     expect(source).toContain("holds(value) ==\n  TRUE\n");
   });
 
+  it.each([
+    ["two slices joined again", "text.slice(0, 3) + text.slice(3) === text"],
+    ["a slice from the end", "text.slice(0, -4) + text.slice(-4) === text"],
+    ["characters joined again", '[...text].join("") === text'],
+    ["the number of joined slices", "Number(text.slice(0, 5) + text.slice(5)) === value"],
+    ["the number of a slice", "+text.slice(0, -2) === Math.floor(value / 100)"],
+    ["a number with zeros before it", "+text.slice(-7) === value % 1e7"],
+    [
+      "the last character at an index that the text's length gives",
+      "text.charCodeAt(text.length - 1) - 48 === value % 10",
+    ],
+  ])("settles %s for an integer of any size", (_name, law) => {
+    const source = compileProgram(
+      `${COUNTER}export const holds = (value: number): boolean => {
+  if (value < 1e7 || value > Number.MAX_SAFE_INTEGER) return true;
+  const text = String(value);
+  return ${law};
+};
+`,
+    );
+    expect(source).toContain("holds(value) ==\n  TRUE\n");
+  });
+
   it("wraps an integer that is too large for 32 bits", () => {
     const source = compileProgram(
-      `${COUNTER}export const holds = (value: number) => value < 2 ** 31 || (value | 0) < value;\n`,
+      `${COUNTER}export const holds = (value: number) => value < 2 ** 31 || (value | 0) < 7;\n`,
     );
-    expect(source).toContain(
-      "value - FloorDiv(value - -2147483648, 4294967296) * 4294967296 < value",
-    );
+    expect(source).toContain("value - FloorDiv(value - -2147483648, 4294967296) * 4294967296 < 7");
   });
 
   it.each(["Math.random() | 0", "Math.random() & 1", "Math.random() >>> 1"])(

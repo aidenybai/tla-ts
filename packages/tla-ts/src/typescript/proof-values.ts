@@ -32,24 +32,43 @@ export interface Value {
   inverted?: Value;
   /** The two integers that this one is the difference of. */
   difference?: Difference;
+  /** An integer and a constant that this one is the sum of. */
+  shift?: Shift;
+  /** An integer and a constant that this one is the product of. */
+  product?: Product;
   /** The division whose remainder this is. */
   remainder?: Division;
   /** The division whose result this is, rounded down. */
-  quotient?: Quotient;
+  quotient?: Division;
   /** The integer that is ten times this one, which isn't 0. */
   tenfold?: Value;
-  /** Whether this is a digit of an integer, from 0 to 9. */
-  isDigit?: boolean;
+  /** How many digits a text writes this with, which may start with zeros. */
+  width?: number;
+  /** The digits of another integer that this one is made of. */
+  digits?: Digits;
   /** The text whose length this is, by its one integer and how many other characters it has. */
   textLength?: TextLength;
+}
+
+export interface Digits {
+  integer: Value;
+  from: number;
+  to: number;
+}
+
+export interface Shift {
+  integer: Value;
+  offset: bigint;
+}
+
+export interface Product {
+  factor: Value;
+  multiplier: bigint;
 }
 
 export interface Division {
   dividend: Value;
   divisor: bigint;
-}
-
-export interface Quotient extends Division {
   /** Whether the dividend is known not to be negative. */
   isPositive: boolean;
 }
