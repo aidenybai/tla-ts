@@ -1961,6 +1961,12 @@ const stopSortOfLazySet = (value: Value) => {
   }
 };
 
+const stopSortOfLazySets = (left: Value, right: Value) => {
+  if (literalSort !== "building") return;
+  stopSortOfLazySet(left);
+  stopSortOfLazySet(right);
+};
+
 const compareLazySetWithItself = (value: ObjectValue, isEquality: boolean): boolean => {
   if (literalSort === "building") stopSortOfLazySet(value);
   switch (value.kind) {
@@ -2080,10 +2086,7 @@ export const compareValues = (left: Value, right: Value): number => {
     if (leftKind === "SequenceSet" && rightKind === "SequenceSet") {
       return compareReceiver(left.base, right.base);
     }
-    if (literalSort === "building") {
-      stopSortOfLazySet(left);
-      stopSortOfLazySet(right);
-    }
+    stopSortOfLazySets(left, right);
     if (isPowerSet(left) && isPowerSet(right)) {
       const difference = comparePowerSets(left, right);
       if (difference !== undefined) return difference;
@@ -2755,9 +2758,14 @@ export const valuesEqual = (left: Value, right: Value): boolean => {
   if (isFunctionValue(left) && isFunctionValue(right)) {
     return compareFunctions(toFiniteFunction(left), toFiniteFunction(right), true) === 0;
   }
-  return isSetValue(left) && isSetValue(right)
-    ? compareConvertedSets(left, right, true) === 0
-    : compareValues(left, right) === 0;
+  if (left.kind === "SequenceSet" && right.kind === "SequenceSet") {
+    return compareReceiver(left.base, right.base) === 0;
+  }
+  if (isSetValue(left) && isSetValue(right)) {
+    stopSortOfLazySets(left, right);
+    return compareConvertedSets(left, right, true) === 0;
+  }
+  return compareValues(left, right) === 0;
 };
 
 const areSameEdges = (left: Int32Array, right: Int32Array, slot: number) => {
@@ -3355,7 +3363,9 @@ const hasComponentSetWithin = (set: Value): boolean => {
 const holdsComponentSet = (value: Value): boolean => {
   if (typeof value !== "object") return false;
   if (value.kind === "Function") return hasComponentSetInFunction(value);
-  if (value.kind === "LazyFunction") return hasComponentSetInFunction(toFiniteFunction(value));
+  if (value.kind === "LazyFunction") {
+    return value.enumerated === undefined || hasComponentSetInFunction(value.enumerated);
+  }
   return isCartesianProduct(value) || isPowerSet(value) || hasComponentSetWithin(value);
 };
 
