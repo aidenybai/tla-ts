@@ -99,6 +99,7 @@ const SLOW_TESTS = [
   "typescript-react-dom",
   "typescript-react-events",
   "typescript-react-hooks",
+  "typescript-react-packages",
   "typescript-react-props",
   "typescript-react-trees",
   "typescript-react-types",

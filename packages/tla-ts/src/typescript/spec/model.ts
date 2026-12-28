@@ -1189,7 +1189,7 @@ interface ModelPlan {
   isStrict: boolean;
   entries: ReadonlySet<string>;
   reads: string;
-  domModel: string | undefined;
+  domModel: ((packageCoordinates: readonly string[]) => string) | undefined;
   domTables: DomTables | undefined;
   refinementKey: string | undefined;
   getSteps: () => string;
@@ -4308,13 +4308,15 @@ const planModel = (
       learnKeys: (keys) => finish(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
       orderView: (config.view ?? generatedViewName) === undefined ? compiled.orderView : undefined,
-      notes:
-        unshown.length === 0
-          ? notes
+      notes: [
+        ...notes,
+        ...compiled.notes,
+        ...(unshown.length === 0
+          ? []
           : [
-              ...notes,
               `tla-ts doesn't show the variables of these modules in a trace: ${unshown.join(", ")}`,
-            ],
+            ]),
+      ],
       exportCounts: today.exportCounts,
       assuming: today.assuming,
       frame: `${today.text}\n${today.config}`,
@@ -4369,7 +4371,9 @@ const planModel = (
     isStrict: !isDriven && !isModule && !isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
-    domModel: isDriven ? getDomModel(today.readCoordinates) : undefined,
+    domModel: isDriven
+      ? (packageCoordinates) => getDomModel([...today.readCoordinates, ...packageCoordinates])
+      : undefined,
     domTables: isDriven ? getDomTablesFromText(getDomDeclarationText(options.library)) : undefined,
     refinementKey:
       preparedRefinements.length === 0
