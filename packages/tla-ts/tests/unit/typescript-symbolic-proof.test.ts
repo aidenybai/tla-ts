@@ -2587,12 +2587,24 @@ export const isLeft = () => {
       "Number.isNaN(new Date(count + 8.64e15).getTime()) || count === 0",
     ],
     ["the time of day", "new Date(count * 3_600_000).getUTCHours() === count"],
+    [
+      "the same time of day after three days",
+      "new Date(count * 18_000_000 + 259_200_000).getUTCHours() === new Date(count * 18_000_000).getUTCHours()",
+    ],
     ["the day of the week", "new Date(count * 86_400_000).getUTCDay() === (count + 4) % 7"],
     ["the day of the month", "new Date(count * 86_400_000).getUTCDate() === count + 1"],
     ["a day before 1970", "new Date(count * 86_400_000 - 864_000_000).getUTCDate() === count + 22"],
     [
       "the day after a leap day",
       "new Date(Date.UTC(2024, 1, 29 + count)).getUTCMonth() === (count > 0 ? 2 : 1)",
+    ],
+    [
+      "a day that Math.min limits",
+      "new Date(Date.UTC(2023, 1, Math.min(count + 25, 28))).getUTCDate() === (count > 3 ? 28 : count + 25)",
+    ],
+    [
+      "a day that Math.max limits",
+      "new Date(Date.UTC(2023, 1, Math.max(count, 5))).getUTCDate() === (count > 5 ? count : 5)",
     ],
     ["a year of two digits", "new Date(Date.UTC(90 + count, 0)).getUTCFullYear() === 1990 + count"],
     [
@@ -2620,6 +2632,7 @@ export const isLeft = () => {
       "Math.floor(count / 86_400_000) * 86_400_000",
     ],
     ["three days later", "setUTCDate(date.getUTCDate() + 3)", "count + 259_200_000"],
+    ["two seconds later", "setTime(date.setTime(date.getTime() + 1_000) + 1_000)", "count + 2_000"],
     [
       "the start of a week",
       "setUTCHours(-24 * date.getUTCDay(), 0, 0, 0)",
@@ -2637,10 +2650,53 @@ export const isLeft = () => {
     ).toContain("isKept ==\n  TRUE\n");
   });
 
+  it("finds that a time leaves the range of Date after steps of days and hours", () => {
+    expect(
+      compileProgram(`${COUNTER}export const isKept = () => {
+  if (count < 0 || count > 11) return true;
+  const date = new Date(8_639_999_999_999_999 - count * 86_400_000);
+  date.setUTCHours(count - 4, 1);
+  date.setUTCDate(16);
+  return Number.isNaN(date.getUTCMonth());
+};
+`),
+    ).toContain("isKept ==\n  TRUE\n");
+  });
+
   it("drops the sign of 0 from a time", () => {
     expect(
       compileProgram(
         `${COUNTER}export const isKept = () => Object.is(new Date(count).getTime(), count);\n`,
+      ),
+    ).not.toContain("isKept ==\n  TRUE\n");
+  });
+
+  it.each([
+    "Number(count > -20) === 1",
+    "Number(count - 7 > 0) === 0",
+    "Math.floor((count * 14 + 9) / 7) === count * 2 + 1",
+    "Math.floor((count * 60 + 21) / 60) === count",
+    "Math.floor((count * 60 - 21) / 60) === count - 1",
+  ])("knows without a solver that %s", (claim) => {
+    expect(
+      compileProgram(
+        `${COUNTER}export const isKept = () => count < -9 || count > 7 || ${claim};\n`,
+      ),
+    ).toContain("isKept ==\n  TRUE\n");
+  });
+
+  it("knows the size of a number that isn't negative", () => {
+    expect(
+      compileProgram(
+        `${COUNTER}export const isKept = () => count < -9 || Math.abs(count + 9) === count + 9;\n`,
+      ),
+    ).toContain("isKept ==\n  TRUE\n");
+  });
+
+  it("asks for the sign of a size that may be 0", () => {
+    expect(
+      compileProgram(
+        `${COUNTER}export const isKept = () => count < 0 || Object.is(Math.abs(count), count);\n`,
       ),
     ).not.toContain("isKept ==\n  TRUE\n");
   });

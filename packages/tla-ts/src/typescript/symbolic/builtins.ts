@@ -7,6 +7,7 @@ import {
   getArithmetic,
   getRelation,
   getTruth,
+  negate,
   type Rounding,
 } from "./arithmetic";
 import { listNothing, type ErrorName, type Heap, type Intrinsic } from "./heap";
@@ -964,6 +965,10 @@ export const createGlobals = (
         Number(heap.toConcrete(primitive, "a string's conversion to a number"))
       );
     }
+    if (primitive instanceof Symbolic && primitive.range !== undefined) {
+      if (heap.isKnown(primitive)) return 1;
+      if (heap.isKnown(negate(primitive))) return 0;
+    }
     return primitive instanceof Quotient ||
       (primitive instanceof Symbolic && primitive.type === "number")
       ? primitive
@@ -1123,13 +1128,15 @@ export const createGlobals = (
             Number(heap.toConcrete(right, what)),
           );
         }
-        return new Symbolic(
-          "number",
-          getApplication(helper, [
-            getPresent(getIntegerTerm(left)),
-            getPresent(getIntegerTerm(right)),
-          ]),
-        );
+        const extremum = {
+          name,
+          left: getPresent(getIntegerTerm(left)),
+          right: getPresent(getIntegerTerm(right)),
+        };
+        return new Symbolic("number", {
+          ...getApplication(helper, [extremum.left, extremum.right]),
+          extremum,
+        });
       }, identity);
   };
   const getRounding =
@@ -1173,6 +1180,10 @@ export const createGlobals = (
     abs: refuseQuotient((_receiver, args) => {
       const value = toNumber(args[0]);
       if (isUnknown(value)) return heap.createUnknown("number");
+      const least = arithmetic.getLimits(value).low;
+      if (value instanceof Symbolic && least !== undefined && least >= 0n) {
+        return new Symbolic("number", value.value, `Math.abs(${value.key})`);
+      }
       return value instanceof Symbolic
         ? new Symbolic("number", {
             ...getApplication("Abs", [value.value]),

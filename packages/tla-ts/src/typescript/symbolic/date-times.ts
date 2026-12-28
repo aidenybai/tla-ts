@@ -1,8 +1,8 @@
 import type { createBoundedArithmetic } from "./bounded-arithmetic";
 import type { Heap } from "./heap";
-import { addSums, getConstantSum, scaleSum, type IntegerSum } from "./integer-sums";
+import { addSums, getConstantSum, getWholes, scaleSum, type IntegerSum } from "./integer-sums";
 import { getResultLimits } from "./limits";
-import { Quotient, type JsValue } from "./values";
+import { Quotient, Symbolic, type JsValue } from "./values";
 
 interface Span {
   low: number;
@@ -45,10 +45,13 @@ export const createDateTimes = (
 ) => {
   const sums = arithmetic.sums;
 
-  const isAtLeast = (value: JsValue, least: number) =>
-    typeof value === "number"
-      ? value >= least
-      : heap.test(sums.isSumAtLeast(sums.readSum(value), BigInt(least)));
+  const isAtLeast = (value: JsValue, least: number) => {
+    if (typeof value === "number") return value >= least;
+    const limits = arithmetic.getLimits(value);
+    if (limits.low !== undefined && limits.low >= BigInt(least)) return true;
+    if (limits.high !== undefined && limits.high < BigInt(least)) return false;
+    return heap.test(sums.isSumAtLeast(sums.readSum(value), BigInt(least)));
+  };
 
   const getSpan = (value: JsValue): Span | undefined => {
     const limits = arithmetic.getLimits(value);
@@ -95,11 +98,12 @@ export const createDateTimes = (
   const divide = (sum: IntegerSum, divisor: number) => sums.divideSum(sum, BigInt(divisor));
 
   const getRemainder = (sum: IntegerSum, divisor: number) => {
-    const dividend = sums.writeSum(sum);
+    const rest = addSums(sum, getWholes(sum, BigInt(divisor)), -BigInt(divisor));
+    const dividend = sums.writeSum(rest);
     const low = arithmetic.getLimits(dividend).low;
     return low !== undefined && low >= 0n
       ? arithmetic.calculate("%", dividend, divisor)
-      : arithmetic.limit(sums.writeSum(addSums(sum, divide(sum, divisor), -BigInt(divisor))), {
+      : arithmetic.limit(sums.writeSum(addSums(rest, divide(rest, divisor), -BigInt(divisor))), {
           low: 0n,
           high: BigInt(divisor) - 1n,
         });
@@ -107,14 +111,24 @@ export const createDateTimes = (
 
   const clip = (time: JsValue): JsValue => {
     if (typeof time === "number") return new Date(time).getTime();
-    return isAtLeast(time, -MOST_TIME) && !isAtLeast(time, MOST_TIME + 1)
-      ? limitTime(arithmetic.calculate("+", time, 0), -MOST_TIME, MOST_TIME)
+    const whole = arithmetic.calculate("+", sums.writeSum(sums.readSum(time)), 0);
+    return isAtLeast(whole, -MOST_TIME) && !isAtLeast(whole, MOST_TIME + 1)
+      ? limitTime(whole, -MOST_TIME, MOST_TIME)
       : NaN;
+  };
+
+  const chooseExtremum = (value: JsValue): JsValue => {
+    const extremum = value instanceof Symbolic ? value.value.extremum : undefined;
+    if (extremum === undefined) return value;
+    const left = sums.readSum(new Symbolic("number", extremum.left));
+    const right = sums.readSum(new Symbolic("number", extremum.right));
+    const isLeftMost = heap.test(sums.isSumAtLeast(addSums(left, right, -1n), 0n));
+    return sums.writeSum(isLeftMost === (extremum.name === "max") ? left : right);
   };
 
   const toInteger = (value: JsValue): JsValue => {
     if (value instanceof Quotient) return arithmetic.round("trunc", value);
-    if (typeof value !== "number") return value;
+    if (typeof value !== "number") return chooseExtremum(value);
     return Number.isFinite(value) ? Math.trunc(value) + 0 : NaN;
   };
 
