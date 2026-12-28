@@ -72,12 +72,6 @@ const work = async (data: WorkerData) => {
   const modules = new Map(start.modules);
   const classes = new Map(start.classes);
   let isShown = false;
-  const reported = new Set<string>();
-  const reportOnce = (event: string) => {
-    if (reported.has(event)) return;
-    reported.add(event);
-    isShown = true;
-  };
   const created = createCheckEnvironment(
     start.config,
     {
@@ -89,11 +83,6 @@ const work = async (data: WorkerData) => {
       preparedModules,
       natives,
       localFacts: start.program.localFacts,
-      onTaskLeft: (binding) => reportOnce(`task ${binding}`),
-      onThrow: (binding) => {
-        reportOnce(`throw ${binding}`);
-        return undefined;
-      },
       onPlainModule: start.settings.isSanyAccepted
         ? undefined
         : (module) => {
@@ -202,12 +191,14 @@ const work = async (data: WorkerData) => {
         strings: [],
         marks: [],
         flags,
+        events: undefined,
       });
     }
     const startedAt = performance.now();
     const rankedCount = getRankedCount();
     freezeStringOrder();
     isShown = false;
+    environment.runtime.reportedEvents.clear();
     environment.runtime.getLevel = (state) => (state === parent ? entry.level : entry.level + 1);
     environment.runtime.getCurrentState = () => parent;
     const actions: (string | undefined)[] = [];
@@ -269,6 +260,10 @@ const work = async (data: WorkerData) => {
       strings,
       marks,
       flags,
+      events:
+        environment.runtime.reportedEvents.size === 0
+          ? undefined
+          : [...environment.runtime.reportedEvents],
     };
     send(result);
     if (isThrown) end();

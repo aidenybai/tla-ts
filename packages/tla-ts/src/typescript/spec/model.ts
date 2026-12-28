@@ -1,3 +1,4 @@
+import { getPresent } from "../../get-present";
 import ts from "@typescript/typescript6";
 import type { Bound, Definition, Expression, QuantifierExpression } from "../../ast";
 import { parseConfig } from "../../config";
@@ -64,7 +65,8 @@ import { foldNames } from "./library";
 import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
-import { getIoDriverCode, IO_CALLS, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
+import { defineViewValue } from "./view";
+import { getIoCalls, getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
 import {
   DRIVER,
   DRIVER_CODE,
@@ -106,6 +108,7 @@ interface JsTlaModel extends JsTlaSpec {
   isScript: false;
   notes: string[];
   exportCounts: ExportCounts | undefined;
+  assuming: readonly string[];
   frame: string;
   exportTables: ReadonlyMap<string, number>;
   shownNames: ReadonlyMap<string, string>;
@@ -281,7 +284,7 @@ EventText(a, r) ==
       text == IF IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" THEN EngineText(r) ELSE CheckText(r)
   IN IF IsUnhandled(r) THEN name \o " leaves a promise rejected with no handler: " \o text
      ELSE name \o " throws: " \o text
-Completed(r) == IF r.c.type = "throw" THEN Assert(FALSE, ThrownText(r)) ELSE r
+Completed(r) == IF r.c.type = "throw" THEN Assert(FALSE, CheckText(r)) ELSE r
 \* A step's state, which starts counting the writes to what exists.
 StepStart(s) == [s EXCEPT !.written = FALSE, !.writeMark = [objects |-> s.objs.size, environments |-> s.envs.size]]
 \* Whether the records of heap h up to mark are those of before, or Kept of them.
@@ -393,11 +396,11 @@ ReturnedOf(r, returns) ==
       t == IF returns.kind = "awaited" THEN returns.type ELSE returns
   IN IF v = <<>> \/ IsOfType(r.s, v[1], t) THEN "" ELSE ReturnedText(r.s, v[1]) \o StrayText(r.s, v[1], t, "")
 StrayOf(s, name, args, returns) == ReturnedOf(ModelCall(s, name, args), returns)
-FlaggedOf(s, name, args, returns) == LET r == ModelCall(s, name, args) IN [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r), returned |-> ReturnedOf(r, returns) # ""]
-\* What a call of name that an assumption checks throws, <<r>> or <<>>, whether it returns and changes what existed, and ReturnedOf it.
+FlaggedOf(s, name, args, returns) == LET r == ModelCall(s, name, args) IN [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> IsChanged(s, r), returned |-> ReturnedOf(r, returns) # ""]
+\* What a call of name that an assumption checks throws, <<r>> or <<>>, whether it changes what existed, and ReturnedOf it.
 AssumedOf(s, name, args, returns) ==
   LET r == ModelCall(s, name, args) IN
-  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
+  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> IsChanged(s, r),
    returned |-> ReturnedOf(r, returns)]
 ConvertedFlaggedOf(c, name, returns) == LET outcome == FlaggedOf(c.s, name, c.args, returns) IN [thrown |-> outcome.thrown, changed |-> outcome.changed, returned |-> outcome.returned, converted |-> c]
 \* AssumedOf of the arguments that c converts, [s, args], with them, which later checks of the same domains call with.
@@ -570,9 +573,9 @@ CopyIn(s, from, v, depth) ==
                 e == CopyList(s, from, [i \in DOMAIN keys |-> data(keys[i])], depth + 1)
             IN NewRecord(e.s, [i \in DOMAIN keys |-> <<keys[i], e.args[i]>>])
        [] OTHER -> Assert(FALSE, "tla-ts can't copy this object of the state before a step yet")
-\* The object of the state variables' values in from, the state before a step, made in s.
-BeforeOf(s, from, names) ==
-  LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(BindingValue(from, names[i]))], 0)
+\* The object of the values that names have in from, the state before a step, in the scope of ctx, made in s.
+BeforeOf(s, from, ctx, names) ==
+  LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(GetValue(from, Val(ResolveBinding(from, ctx, names[i], TRUE))))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
 
 const printExpression = (expression: Expression) =>
@@ -621,44 +624,6 @@ const getSymmetricDefinitions = (symmetric: string[][], includeViewSym = false) 
     ...viewSym,
   ];
 };
-
-const getViewValue = (name: string, isSymmetric: boolean) =>
-  foldNames(String.raw`RECURSIVE ${name}(_, _, _)
-${name}(s, v, depth) ==
-  IF depth > 64 THEN Assert(FALSE, "tla-ts can't show an object that holds itself") ELSE
-  LET text(units) == ${isSymmetric ? "LET sym == SymmetricOf(units) IN IF sym # Empty THEN sym ELSE units" : "units"}
-      part(w) == ${name}(s, w, depth + 1)
-  IN CASE IsRandomValue(v) -> RandomShowStop(<<v>>)
-    [] IsClock(v) -> ClockStop
-    [] v.type \in {"undefined", "null"} -> <<v.type>>
-    [] v.type = "string" -> <<"string", text(v.value)>>
-    [] v.type \in {"boolean", "number", "bigint"} -> <<v.type, v.value>>
-    [] v.type = "object" ->
-         LET o == O(s, v)
-             data(k) == o.props[PropBucket(k)][k].value
-             shown(k) == IF data(k) = Absent THEN Assert(FALSE, "tla-ts can't show an accessor") ELSE part(data(k))
-             bag(values) ==
-               LET kept == Range(values) IN
-               IF Cardinality(kept) = Len(values) THEN <<kept>>
-               ELSE <<kept, [x \in kept |-> Cardinality({i \in DOMAIN values : values[i] = x})]>>
-             fields ==
-               LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
-               IN {<<text(keys[i].value), shown(keys[i])>> : i \in DOMAIN keys}
-         IN CASE o.class = "array" ->
-                   LET key(i) == Str(NumToString(NumFromInt(i - 1)))
-                   IN <<"array", [i \in 1..NumToInt(data(SV("length")).value) |-> IF HasProp(o, key(i)) THEN shown(key(i)) ELSE <<"hole">>]>>
-              [] o.class = "set" ->
-                   LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty) IN <<"set", bag([i \in DOMAIN elements |-> part(elements[i])])>>
-              [] o.class = "map" ->
-                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
-                   IN <<"map", bag([i \in DOMAIN entries |-> <<part(entries[i].key), part(entries[i].value)>>])>>
-              [] o.class \in {"function", "builtin", "bound"} -> <<"function", Val(ToStr(s, data(SV("name")))).value>>
-              [] "randomKeys" \in DOMAIN o ->
-                   Assert(FALSE, "tla-ts can't show an object with a key made from Math.random, which the host picks at random")
-              [] o.class = "date" ->
-                   LET time == o.slots.data IN <<"date", IF IsClock(time) \/ IsRandomValue(time) THEN <<>> ELSE <<time.value>>, fields>>
-              [] OTHER -> <<o.class, fields>>
-    [] OTHER -> Assert(FALSE, "tla-ts can't show a symbol yet")`);
 
 const getHeapSymmetricDefinitions = (symmetric: string[][]) => [
   `SymmetricHeapSets == <<${symmetric
@@ -912,7 +877,7 @@ ExitStep(s, e) ==
   ELSE IF e.written THEN Assert(FALSE, "tla-ts can't model an action that changes the state and then calls process.exit")
   ELSE {StepEnd(s)}
 StepOf(s, name, converted, a, shown, at) ==
-  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s) ELSE IF r.c.type = "throw" THEN Assert(FALSE, shown \o ThrownText(r) \o " (arguments " \o ToString(SubSeq(a, 2, Len(a))) \o at \o ")")
+  UNION {IF IsExiting(r.s) THEN ExitStep(converted.s, r.s) ELSE IF r.c.type = "throw" THEN Assert(FALSE, shown \o CheckText(r) \o " (arguments " \o ToString(SubSeq(a, 2, Len(a))) \o at \o ")")
          ELSE IF r.s.written THEN {StepEnd(r.s)} ELSE {} : r \in ModelRuns(converted.s, name, converted.args)}
 \* A step that stops where it throws a fault, and where it throws another error, which a check's call
 \* counts as no violation, leaves the state that its writes before the throw made, as Node keeps them.
@@ -944,12 +909,12 @@ const STEP_OF_BLOCKS = parseStaticBlocks(STEP_OF);
 const UNSETTLED_CHECKS = String.raw`\* AssumedOf for a function whose return type may be a boolean, with whether it returns false.
 SettledAssumedOf(s, name, args, returns) ==
   LET r == ModelCall(s, name, args) IN
-  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
+  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> IsChanged(s, r),
    returned |-> ReturnedOf(r, returns), isFalse |-> r.c.type # "throw" /\ Val(r) = False]
 \* AssumedOf for an async function whose promise may hold a boolean, with whether that is false.
 AwaitedSettledAssumedOf(s, name, args, returns) ==
   LET r == ModelCall(s, name, args) IN
-  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> r.c.type # "throw" /\ IsChanged(s, r),
+  [thrown |-> IF r.c.type = "throw" THEN <<r>> ELSE <<>>, changed |-> IsChanged(s, r),
    returned |-> ReturnedOf(r, returns), isFalse |-> r.c.type # "throw" /\ IsFulfilledFalse(r)]
 \* FaultStepOf for an async function, which stops where its promise is fulfilled with false too.
 AwaitedFaultStepOf(s, name, args, documented) ==
@@ -1399,6 +1364,7 @@ const planModel = (
       isScript: true,
       notes: today.notes,
       exportCounts: today.exportCounts,
+      assuming: today.assuming,
     };
   }
   const stripped = /\.[cm]?ts$/.test(fileName) ? stripTypes(file) : text;
@@ -1604,8 +1570,12 @@ const planModel = (
         `import { ${/^[A-Za-z_$][\w$]*$/.test(entry[1].name) ? entry[1].name : JSON.stringify(entry[1].name)} as ${entry[0]} } from ${JSON.stringify(entry[1].specifier)};`,
     ),
     ...[...today.methods].flatMap((entry) =>
-      builtInstances.some((instance) => instance.instance === entry[1].instance)
-        ? [getMethodCode(entry[0], entry[1].instance, entry[1].name)]
+      (
+        entry[1].instance === undefined
+          ? options.limitedInstances?.has(entry[1].group) !== true
+          : builtInstances.some((instance) => instance.name === entry[1].group)
+      )
+        ? [getMethodCode(entry[0], entry[1])]
         : [],
     ),
   ];
@@ -1952,7 +1922,7 @@ const planModel = (
         define(
           "Convert",
           (name) =>
-            `${name}(s, x) ==\n  LET r == IF s = ${getStepStart()} /\\ x \\in DOMAIN ${table.built} THEN ${table.built}[x] ELSE ${table.construct}(s, x)\n  IN IF r.c.type = "throw" THEN Assert(FALSE, "tla-ts can't construct a value whose constructor throws: " \\o ThrownText(r)) ELSE [s |-> r.s, v |-> Val(r)]`,
+            `${name}(s, x) ==\n  LET r == IF s = ${getStepStart()} /\\ x \\in DOMAIN ${table.built} THEN ${table.built}[x] ELSE ${table.construct}(s, x)\n  IN IF r.c.type = "throw" THEN Assert(FALSE, "tla-ts can't construct a value whose constructor throws: " \\o CheckText(r)) ELSE [s |-> r.s, v |-> Val(r)]`,
         ),
         undefined,
       );
@@ -2653,6 +2623,7 @@ const planModel = (
     isRenamed ||
     isDriven ||
     today.prevConstBindings.length > 0 ||
+    today.importedStepNames.size > 0 ||
     actions.some((action) => isStepReadingClock(action[0]))
       ? undefined
       : getLoweredBindings(loweredFile, new Set(choices.map((choice) => choice.name)));
@@ -2805,7 +2776,8 @@ const planModel = (
   const getNativeName = (name: string) => {
     const binding = bindings.get(name) ?? name;
     const method = today.methods.get(binding);
-    return method === undefined ? binding : loweredInstance?.methods.get(method.name);
+    if (method === undefined) return binding;
+    return method.instance === undefined ? undefined : loweredInstance?.methods.get(method.name);
   };
   const getNativeCall = (
     name: string,
@@ -2923,10 +2895,6 @@ const planModel = (
       : getLeadingArguments(action, exported.get(action)?.parameters.length ?? 0, state, values);
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
   const calls = getFreeName("serviceCalls");
-  const idleInit =
-    options.isService === true
-      ? ` /\\ ${calls} = [isIdle |-> ApplyTo(IoLabels, ${variable}) = <<>>, running |-> <<>>, returned |-> <<>>]`
-      : "";
   const getServiceStep = (outcomes: string, names: readonly string[]) => {
     let outcome = "o";
     while (names.includes(outcome)) outcome += "_";
@@ -2981,7 +2949,7 @@ const planModel = (
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, ${shownArguments}, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
+        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(converted.s, ${startIndex}, converted.args)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, ${shownArguments}, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
     );
     if (startIndex !== undefined) {
       serviceActions.push(
@@ -3215,6 +3183,29 @@ const planModel = (
           location,
         };
   };
+  const checkFairness: Expression[] = [];
+  const addCheckStep = (name: string, step: Expression) => {
+    checkSteps.push(step);
+    const tags = exported.get(name)?.tags;
+    const kind = tags?.has("strongFair")
+      ? "StrongFairness"
+      : tags?.has("fair")
+        ? "WeakFairness"
+        : undefined;
+    if (kind === undefined) return;
+    const location = module.location;
+    const getFair = (action: Expression): Expression => ({
+      kind,
+      subscript: { kind: "Identifier", name: "vars", location },
+      action,
+      location,
+    });
+    checkFairness.push(
+      step.kind === "Exists"
+        ? { ...step, kind: "Forall", body: getFair(step.body) }
+        : getFair(step),
+    );
+  };
   const checkStepNames = new Set(
     config.invariants.filter((name) => {
       const definition = definitions.get(name);
@@ -3275,7 +3266,8 @@ const planModel = (
         const holds = quantify(bounds, defineCheck(name, kind, bounds)(started, names));
         defineAssumed(name, skipUnbuilt(name, bounds, holds));
       }
-      checkSteps.push(
+      addCheckStep(
+        name,
         defineCheckStep(
           name,
           isSettled
@@ -3497,12 +3489,13 @@ const planModel = (
         (operatorName) =>
           `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned${strayText === undefined ? ' # ""' : ""}}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m${conditions.length === 0 ? "" : `, CASE ${conditions.join(" [] ")} [] OTHER -> ""`}>>\n     ELSE IF t # {} THEN LET m == NoteText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
       );
-      const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed)`;
+      const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed${isStateless ? "" : ` /\\ ${calls}[v].thrown = <<>>`})`;
       const location = getLocation(name);
       const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}])${conditions.length === 0 ? "" : ` /\\ (${outcome}[5] = "" \\/ PrintT(${outcome}[5]))`} ELSE PrintT(${outcome}[4])`;
       if (isStateless) {
         changes.push(changed);
-        checkSteps.push(
+        addCheckStep(
+          name,
           defineCheckStep(
             name,
             isSettled
@@ -3550,10 +3543,11 @@ const planModel = (
     entries.add(name);
     defined.add(name);
     const arity = exported.get(name)?.parameters.length;
+    const importedNames = today.importedStepNames.get(name);
     const operator = define("StepCheck", (operatorName) =>
       arity === 0
-        ? `${operatorName}(a) == HoldsOf(${getState("a[2]")}, ${getUnitsOf(name)}, <<>>)`
-        : `${operatorName}(a) ==\n  LET before == ${lowered === undefined ? `BeforeOf(a[2], a[1], <<${beforeNames.map(getBinding).join(", ")}>>)` : `MaterializeValue(ModelState(a[2]), LObj(<<${shownNames.map(getUnitsOf).join(", ")}>>, <<${shownNames.map((shownName) => `a[1].${shownName}`).join(", ")}>>))`}\n  IN HoldsOf(before.s, ${getUnitsOf(name)}, <<before.v>>)`,
+        ? `${operatorName}(a) == HoldsOf(${getState("a[2]")}, ${getBinding(name)}, <<>>)`
+        : `${operatorName}(a) ==\n  LET before == ${lowered === undefined ? `BeforeOf(a[2], a[1], ${importedNames === undefined ? "ModelContext(a[1])" : `ModuleContext(Slots(a[1], Val(CalledValue(a[1], ${getBinding(name)}))).env)`}, <<${(importedNames?.map(getUnitsOf) ?? beforeNames.map(getBinding)).join(", ")}>>)` : `MaterializeValue(ModelState(a[2]), LObj(<<${shownNames.map(getUnitsOf).join(", ")}>>, <<${shownNames.map((shownName) => `a[1].${shownName}`).join(", ")}>>))`}\n  IN HoldsOf(before.s, ${getBinding(name)}, <<before.v>>)`,
     );
     const nativeOperator = arity === 0 || arity === 1 ? native?.getOperator(name) : undefined;
     const checked =
@@ -3570,19 +3564,21 @@ const planModel = (
     steps.push(`${name} == ${defineStepCheck(name)}`);
   }
   let generatedViewName: string | undefined;
+  let serviceView: string | undefined;
   if (config.view !== undefined) {
     const viewName = config.view;
     entries.add(viewName);
     defined.add(viewName);
     const viewValue =
-      options.refiningStack === undefined
-        ? define("ViewValue", (operatorName) => getViewValue(operatorName, useViewSymmetry))
-        : "Shown";
+      options.refiningStack === undefined ? defineViewValue(define, useViewSymmetry) : "Shown";
     const viewOp = define("ViewOf", (operatorName) => {
       const value = `${viewValue}(r.s, Val(r), 0)`;
-      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
+      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
     });
-    steps.push(`${viewName} == ApplyTo(${viewOp}, ${variable})`);
+    if (options.isService === true) serviceView = viewOp;
+    steps.push(
+      `${viewName} == ${options.isService === true ? calls : `ApplyTo(${viewOp}, ${variable})`}`,
+    );
   } else if (useHeapSymmetry) {
     generatedViewName = getFreeName("TsSymmetricView");
     const symHeapOp = define(
@@ -3592,6 +3588,10 @@ const planModel = (
     );
     steps.push(`${generatedViewName} == ApplyTo(${symHeapOp}, ${variable})`);
   }
+  const idleInit =
+    options.isService === true
+      ? ` /\\ ${calls} = [isIdle |-> ApplyTo(IoLabels, ${variable}) = <<>>, running |-> <<>>, returned |-> <<>>${serviceView === undefined ? "" : `, view |-> <<ApplyTo(${serviceView}, ${variable})>>`}]`
+      : "";
   for (const name of config.properties) {
     const definition = definitions.get(name);
     const tags = exported.get(name)?.tags;
@@ -3606,7 +3606,7 @@ const planModel = (
       const mapOp = define(
         "RefinementMap",
         (operatorName) =>
-          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE `).join("")}mapped)`,
+          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE `).join("")}mapped)`,
       );
       const stateOp = getFreeName(`RefinementState${refinement.index + 1}`);
       const instanceOp = getFreeName(`RefinementInstance${refinement.index + 1}`);
@@ -3639,12 +3639,12 @@ const planModel = (
     else if (tags.has("eventuallyAlways"))
       steps.push(`${name} == ${quantify(bounds, `<>[](${predicate})`)}`);
     else if (tags.has("leadsTo")) {
-      const target = tags.get("leadsTo")?.split(/\s/)[0] ?? "";
+      const target = getPresent(today.targets.get(name));
       entries.add(target);
       const jsTla = define(
         "Target",
         (operatorName) =>
-          `${operatorName}(a) ==\n  LET converted == ${getArguments(name, getState("a[1]"), (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN HoldsOf(converted.s, ${getUnitsOf(target)}, converted.args)`,
+          `${operatorName}(a) ==\n  LET converted == ${getArguments(name, getState("a[1]"), (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN HoldsOf(converted.s, ${getBinding(target)}, converted.args)`,
       );
       const targetCall = getNativeCall(target, "a[1]", (index) => `a[${index + 2}]`, name);
       const operator =
@@ -3812,7 +3812,7 @@ const planModel = (
   if (options.isService === true) {
     const complete = getFreeName("CompleteRequest");
     steps.push(
-      IO_CALLS,
+      getIoCalls(serviceView),
       ...serviceActions,
       `${complete} == \\E i \\in 1..Len(ApplyTo(IoLabels, ${variable})) : ${getServiceStep(`ApplyTo(IoComplete, <<${variable}, i>>)`, ["i"])}`,
     );
@@ -3820,6 +3820,7 @@ const planModel = (
   }
   const startConditions = [
     ...changes,
+    ...(config.properties.length > 0 ? ["TRUE"] : []),
     ...config.invariants
       .filter((name) => !checkStepNames.has(name))
       .map((name) => `~${assumedNames.get(name) ?? name}`),
@@ -3866,7 +3867,21 @@ const planModel = (
   }
   const spec = definitions.get("Spec");
   if (spec?.kind === "Operator") {
-    steps.push(printDefinition({ ...spec, body: rewriteGuards(spec.body) }));
+    const body = rewriteGuards(spec.body);
+    steps.push(
+      printDefinition({
+        ...spec,
+        body:
+          checkFairness.length === 0
+            ? body
+            : {
+                kind: "And",
+                operands: [body, ...checkFairness],
+                isBulleted: true,
+                location: module.location,
+              },
+      }),
+    );
   }
   const fields = [
     ...(isMounting
@@ -4025,14 +4040,20 @@ const planModel = (
   }
   const classLimit = getFreeName("ClassLimit");
   const grown = [...today.classGrowths].filter((entry) => entry[1] !== undefined);
-  const growths = new Map(grown.length > 0 ? grown : today.classGrowths);
+  const built = new Set(instances.map((innerInstance) => innerInstance.name));
+  const statics = [...today.classGrowths].filter((entry) => !built.has(entry[0]));
+  const growths = new Map(
+    grown.length > 0 ? grown : statics.length > 0 ? statics : today.classGrowths,
+  );
   const limit = MOST_CLASS_STATES.toLocaleString("en-US");
+  const isDroppable = options.isClassKept !== true && config.properties.length === 0;
+  const limitedNames = [...growths.keys()].join(" or ");
   const limitedClasses: LimitedClasses | undefined = !isClassLimited
     ? undefined
     : {
-        stop: `tla-ts can't check every state of ${[...growths.keys()].join(" or ")}: ${grown.length > 0 ? `${[...growths.values()].join(", and ")}, so the states never end, and the check stopped once it had more than ${limit} of them` : `the check stopped once it had more than ${limit} states, and there may be more`}`,
+        stop: `tla-ts can't check every state of ${limitedNames}: ${grown.length > 0 ? `${[...growths.values()].join(", and ")}, so the states never end, and the check stopped once it had more than ${limit} of them` : `the check stopped once it had more than ${limit} states, and there may be more`}${isDroppable ? "" : `. The check may also have missed a fault in the rest of the file. To choose the states that it checks, use TLA.constraint. To check the rest of the file, leave out ${limitedNames}`}`,
         growths,
-        isDroppable: options.isClassKept !== true && config.properties.length === 0,
+        isDroppable,
         hasGuardedSteps: today.growingMethods.size > 0,
         mostStates: MOST_CLASS_STATES,
       };
@@ -4278,6 +4299,7 @@ const planModel = (
       isScript: false,
       learnKeys: (keys) => finish(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
+      orderView: (config.view ?? generatedViewName) === undefined ? compiled.orderView : undefined,
       notes:
         unshown.length === 0
           ? notes
@@ -4286,6 +4308,7 @@ const planModel = (
               `tla-ts doesn't show the variables of these modules in a trace: ${unshown.join(", ")}`,
             ],
       exportCounts: today.exportCounts,
+      assuming: today.assuming,
       frame: `${today.text}\n${today.config}`,
       exportTables,
       shownNames: new Map(
@@ -4319,7 +4342,10 @@ const planModel = (
       hasView: config.view !== undefined,
       isLowered: lowered !== undefined,
       isStartLooping: lowered !== undefined && createNativeUnits(file, system).isStartLooping(),
-      serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
+      serviceVariables:
+        options.isService === true
+          ? { heap: variable, calls, hasView: serviceView !== undefined }
+          : undefined,
       callLimit: options.isService === true ? callLimit : undefined,
       limitedClasses,
       entryCache:

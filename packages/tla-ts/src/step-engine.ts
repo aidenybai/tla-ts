@@ -201,16 +201,12 @@ const getAssumed = (
   isFlagged: boolean,
 ): Value => {
   const heap = registers.nativeHeap;
-  if (result === ABRUPT && heap.completion.type === "throw") {
-    return createRecord([
-      ["changed", false],
-      ["returned", isFlagged ? false : ""],
-      ["thrown", createTuple([toResultTla(heap.materialize(), result)])],
-    ]);
-  }
+  const isThrown = result === ABRUPT && heap.completion.type === "throw";
   const isKept = heap.isWritten ? isCheckKept(args[0], heap.materializeWrites()) : true;
-  if (isKept === undefined) throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
-  const isHeld = isReturnHeld(engine, result, args[3]);
+  if (isKept === undefined && !isThrown) {
+    throw new TlaStepEngineFallback("a CheckKept that TLA+ decides");
+  }
+  const isHeld = isThrown || isReturnHeld(engine, result, args[3]);
   return createRecord([
     [
       "changed",
@@ -223,7 +219,7 @@ const getAssumed = (
         ),
     ],
     ["returned", getReturned(engine, args, result, isHeld, isFlagged)],
-    ["thrown", createTuple([])],
+    ["thrown", createTuple(isThrown ? [toResultTla(heap.materialize(), result)] : [])],
   ]);
 };
 
@@ -370,7 +366,10 @@ const reportThrow = (context: Context, binding: Value, thrown: Value) => {
     isBeforeChecker(context.state)
   )
     return;
-  const report = context.environment.runtime.onThrow?.(unitsToString(binding));
+  const runtime = context.environment.runtime;
+  const name = unitsToString(binding);
+  runtime.reportedEvents.add(`throw ${name}`);
+  const report = runtime.onThrow?.(name);
   if (report !== undefined) report(callOperatorCode(noteText, context, [thrown]));
 };
 
@@ -506,6 +505,14 @@ const runWholeLoop: RunHook = (stepEngine, args, context) =>
         return runLoop(natives, fromTla(args[1]), args[2], fromTla(args[3]));
       })
     : undefined;
+
+const runAwait: RunHook = (stepEngine, args, context) =>
+  runNative(getProgram(stepEngine, context), args[0], (natives) => {
+    const resume = natives.getAwaitResumption?.(fromTla(args[1]));
+    if (resume === undefined) return NOT_COMPILED;
+    addCount(counts.entries, "AwaitBuiltin");
+    return resume(getString(args[2]), toList(fromTla(args[4])));
+  });
 
 const runNativeHook = (stepEngine: StepEngine, name: string, args: Value[], context: Context) =>
   name === "AssumedOf" || name === "FlaggedOf" || name === "ActionCall"
@@ -759,6 +766,7 @@ export const createStepEngineRuntimeOperators = (
 ): Builtin[] => [
   createRuntimeHook("RunModuleNode", 2, runModuleNode, replaced),
   createRuntimeHook("LoopFrom", 5, runWholeLoop, replaced),
+  createRuntimeHook("AwaitBuiltin", 6, runAwait, replaced),
 ];
 
 export const createStepEngineOperators = (

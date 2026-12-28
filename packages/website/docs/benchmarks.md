@@ -1,57 +1,78 @@
 # Benchmarks
 
-The README times TLA-ts against TLC on 7 named specs and 542 conformance models. This page repeats both tables, says what they measure and shows how to rerun them.
+10 TLA+ models · Apple M5 Max · Benchmarked 2026-12-27
 
-## One worker
+## Results
 
-This table is wall time on one worker, including JVM and Node startup. Both checkers report the same state counts on every model.
+### Time with 1 worker
 
-| Spec                                                                                                         | Distinct states |     TLC |  TLA-ts | Speedup |
-| ------------------------------------------------------------------------------------------------------------ | --------------: | ------: | ------: | ------: |
-| [Two-phase commit](https://github.com/aidenybai/tla-ts/tree/main/packages/tla-ts/benchmarks/commit)          |         282,251 |  4.32 s |  2.01 s |    2.2× |
-| [Dining philosophers](https://github.com/aidenybai/tla-ts/tree/main/packages/tla-ts/benchmarks/philosophers) |         128,889 |  1.06 s |  0.71 s |    1.5× |
-| [Bounded queue](https://github.com/aidenybai/tla-ts/tree/main/packages/tla-ts/benchmarks/queue)              |          44,044 |  0.37 s |  0.17 s |    2.2× |
-| 542 conformance models                                                                                       |                 | 986.6 s | 403.3 s |    2.4× |
+| Model          | Distinct states | TLA-ts |     TLC | EveryState | Manyan |   tlx | warpspec |
+| -------------- | --------------: | -----: | ------: | ---------: | -----: | ----: | -------: |
+| Queue          |          44,044 |  0.142 |   0.466 |      0.031 |  0.032 | 0.039 |    0.017 |
+| Philosophers   |         128,889 |  0.184 |   1.377 |      0.113 |  0.144 | 0.077 |    0.035 |
+| Commit         |         282,251 |  0.251 |   5.460 |      0.287 |  0.715 | 0.204 |    0.087 |
+| FastPaxos      |          25,617 |  1.006 |  29.950 |      1.230 |  1.196 | 1.379 |    1.854 |
+| GameOfLife     |          65,536 |  0.557 |   8.498 |      0.604 |  2.446 | 0.123 |    0.035 |
+| EWD840         |         172,286 |  2.087 |  38.581 |      7.904 |  2.241 | 1.451 |  Timeout |
+| MCbtree        |         374,727 |  1.673 |  32.085 |      0.625 |  1.836 | 2.921 |   33.810 |
+| MCBakery       |         655,200 |  1.685 |   7.241 |      1.054 |  1.384 | 0.386 |   20.563 |
+| MCLamportMutex |         724,274 |  1.842 |  11.367 |      2.399 |  2.975 | 0.760 |    1.093 |
+| PaxosCommit    |       1,321,761 | 10.232 | Timeout |     10.534 | 12.387 | 2.202 |    0.869 |
 
-## Eight workers
+### Time with 4 workers
 
-This table is wall time on 8 workers, also including startup. Each time is the median of 3 runs on an Apple M4 Pro.
+| Model          | Distinct states | TLA-ts |    TLC | EveryState | Manyan |   tlx | warpspec |
+| -------------- | --------------: | -----: | -----: | ---------: | -----: | ----: | -------: |
+| Queue          |          44,044 |  0.142 |  0.461 |      0.018 |  0.021 | 0.028 |    0.013 |
+| Philosophers   |         128,889 |  0.192 |  0.868 |      0.056 |  0.066 | 0.039 |    0.021 |
+| Commit         |         282,251 |  0.209 |  2.135 |      0.130 |  0.292 | 0.075 |    0.044 |
+| FastPaxos      |          25,617 |  0.952 |  7.917 |      0.382 |  0.372 | 0.706 |    0.687 |
+| GameOfLife     |          65,536 |  0.291 |  2.653 |      0.215 |  0.784 | 0.106 |    0.030 |
+| EWD840         |         172,286 |  2.066 | 12.343 |      2.267 |  1.143 | 0.600 |  Timeout |
+| MCbtree        |         374,727 |  1.152 |  9.475 |      0.249 |  0.894 | 0.946 |   25.756 |
+| MCBakery       |         655,200 |  1.210 |  4.875 |      0.556 |  0.466 | 0.239 |   16.492 |
+| MCLamportMutex |         724,274 |  0.800 |  3.995 |      0.827 |  0.991 | 0.218 |    0.324 |
+| PaxosCommit    |       1,321,761 |  3.187 | 34.531 |      3.529 |  3.922 | 0.566 |    0.297 |
 
-| Spec                                                                                                                  | Distinct states |     TLC | TLA-ts | Speedup |
-| --------------------------------------------------------------------------------------------------------------------- | --------------: | ------: | -----: | ------: |
-| [Raft with reconfiguration](https://github.com/will62794/tla-web/blob/8193eb0/specs/RaftWithReconfigSingleServer.tla) |         298,493 | 10.50 s | 8.96 s |    1.2× |
-| [Sailfish](https://github.com/tlaplus/Examples/tree/0cab2b3/specifications/dag-consensus)                             |         109,604 |  4.34 s | 4.07 s |    1.1× |
-| [Fast Paxos](https://github.com/tlaplus/Examples/tree/0cab2b3/specifications/SimplifiedFastPaxos)                     |          25,617 |  3.91 s | 2.57 s |    1.5× |
-| [Buffered random access file](https://github.com/tlaplus/Examples/tree/0cab2b3/specifications/braf)                   |           3,316 |  4.70 s | 3.61 s |    1.3× |
+### Peak memory with 1 worker
 
-## What the numbers measure
+| Model          | TLA-ts |     TLC | EveryState | Manyan |   tlx | warpspec |
+| -------------- | -----: | ------: | ---------: | -----: | ----: | -------: |
+| Queue          |  121.1 |   205.4 |        7.9 |    7.9 |  43.4 |     36.1 |
+| Philosophers   |  111.5 |   708.9 |       10.6 |    9.0 |  41.5 |     40.8 |
+| Commit         |  119.6 | 1,247.1 |       28.8 |   19.9 |  51.0 |     46.6 |
+| FastPaxos      |  129.3 | 1,459.8 |       15.6 |   42.8 |  52.2 |    148.0 |
+| GameOfLife     |  115.4 | 1,474.6 |       34.7 |   45.4 |  58.8 |    127.3 |
+| EWD840         |  258.3 | 1,539.9 |       52.9 |   98.9 | 124.7 |  Timeout |
+| MCbtree        |  206.8 | 1,534.1 |       31.4 |   35.2 | 207.9 |    372.3 |
+| MCBakery       |  154.9 | 1,550.5 |       54.0 |  274.2 | 111.1 |    190.9 |
+| MCLamportMutex |  169.4 | 1,590.9 |       65.9 |  313.4 |  98.1 |    217.0 |
+| PaxosCommit    |  242.5 | Timeout |      311.7 |  231.8 | 156.6 |    128.1 |
 
-Each number is the time from starting the command to its exit. Four facts define the measurement:
+### Peak memory with 4 workers
 
-- The time is wall time, not CPU time.
-- It includes startup: the JVM for TLC and Node for TLA-ts.
-- Each time is the median of 3 runs.
-- The machine is an Apple M4 Pro.
+| Model          | TLA-ts |     TLC | EveryState | Manyan |   tlx | warpspec |
+| -------------- | -----: | ------: | ---------: | -----: | ----: | -------: |
+| Queue          |  153.8 |   212.9 |       19.3 |   26.6 |  52.8 |     17.8 |
+| Philosophers   |  155.9 |   704.9 |       21.7 |   18.3 |  47.7 |     19.4 |
+| Commit         |  189.7 | 1,240.0 |       54.7 |   60.9 |  59.2 |     23.6 |
+| FastPaxos      |  228.2 | 1,499.0 |       41.1 |   30.7 |  55.2 |     16.5 |
+| GameOfLife     |  169.6 | 1,471.0 |      124.5 |   46.3 |  59.5 |     34.9 |
+| EWD840         |  260.5 | 1,593.5 |       90.1 |  154.0 | 137.8 |  Timeout |
+| MCbtree        |  423.9 | 1,595.0 |       57.2 |   74.0 | 210.1 |    159.6 |
+| MCBakery       |  228.6 | 1,550.4 |      249.4 |  209.1 | 114.0 |    565.5 |
+| MCLamportMutex |  275.4 | 1,607.1 |      176.8 |  137.6 | 111.4 |     34.3 |
+| PaxosCommit    |  412.2 | 1,864.2 |      708.7 |  330.9 | 134.1 |     51.3 |
 
-The first table uses one worker, which is the default of `-workers` in both tools. The second table uses 8 workers.
+## Method
 
-The state counts are part of the result. A distinct state is one the search hasn't seen before. Equal counts mean both checkers found the same number of states, so the times compare the same search.
+Each time is wall time including startup, and the median of 3 runs. A run over 90 s is a timeout, and the mean counts it as 90 s.
 
-You can see the same count on a small spec. The counter in [Checking a TLA+ spec](/docs/checking-tla) ends with this line:
-
-```text
-4 states generated, 3 distinct states found, 0 states left on queue.
-```
-
-## Rerun the benchmarks
-
-Clone the repository and install it as [Contributing](/docs/contributing) describes. Set `TLA2TOOLS_JAR` to the path of TLC's `tla2tools.jar`, then run one of these commands:
-
-```shell
-pnpm --filter tla bench
-pnpm --filter tla bench:corpus
-```
-
-Both commands build the package first. The three specs of the first table are in `packages/tla-ts/benchmarks`, each as a `.tla` file with its `.cfg`.
-
-To time a spec of your own, run `npx tla Spec.tla`. The `Finished in` line at the end of the output gives the time in whole seconds.
+| Checker                                                | Version                        | Settings                                  |
+| ------------------------------------------------------ | ------------------------------ | ----------------------------------------- |
+| [TLA-ts](https://github.com/aidenybai/tla-ts)          | 0.0.33 at `78f48658a`          | `-fp 0 -seed 0`, Node v26.15.1, 6 GB heap |
+| [TLC](https://github.com/tlaplus/tlaplus)              | 2026.12.27.014309 at `52a6ba2` | `-Xmx4g`, OpenJDK 21.0.11                 |
+| [EveryState](https://github.com/mattzcarey/everystate) | 0.4.14 at `61f81d1`            |                                           |
+| [Manyan](https://github.com/soasme/manyan)             | 0.37.1 at `3cd7aae5`           |                                           |
+| [tlx](https://github.com/tlaplus-x/tlx)                | `8167b02`                      | `-tlc`                                    |
+| [warpspec](https://github.com/praveenperera/warpspec)  | 0.5.0 at `0588179`             | `--cpu`                                   |
