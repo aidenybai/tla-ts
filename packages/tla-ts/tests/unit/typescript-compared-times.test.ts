@@ -221,6 +221,14 @@ describe("compares a time with the one before the step in a run of", () => {
   };
   const LOWER = "before.session.startedAt > session.startedAt";
 
+  it("a file that exports the check of another", () => {
+    run(LOWER, "-workers 1");
+    writeFileSync(join(directory, "main.ts"), 'export * from "./session.ts";\n');
+    const lower = runCli(directory, ["-workers", "1", "-noGenerateSpecTE", "main.ts"]);
+    expect(lower.status).toBe(13);
+    expect(lower.stdout).toMatch(/Action property \w+ is violated\./);
+  });
+
   describe.each(["-workers 4", "-simulate num=20 -depth 5", "-dfid 4"])("%s", (options) => {
     it("where the check holds", () => {
       expect(run("before.session.startedAt <= session.startedAt", options).status).toBe(0);

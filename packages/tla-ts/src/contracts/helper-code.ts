@@ -13,19 +13,23 @@ function $tlaForall(sets, holds) { return $tlaEvery(sets, (...args) => $tlaAssum
 function $tlaExists(sets, holds) { return !$tlaEvery(sets, (...args) => $tlaTry(() => holds(...args), false) !== true, []); }`;
 
 const ASSUMPTION_CODE = `
-function $tlaAssume(holds) { if (holds !== true) throw Symbol.for("tla-ts:unmet"); return true; }
+function $tlaAssume(holds) { if ((typeof holds === "function" ? holds() : holds) !== true) throw Symbol.for("tla-ts:unmet"); return true; }
 function $tlaTry(run, unmet) {
   try { return run(); } catch (error) { if (error === Symbol.for("tla-ts:unmet")) return unmet; throw error; }
 }
 function $tlaAssuming(run) { return $tlaTry(run, true) === true; }
 function $tlaMet(name, holds) { process.getBuiltinModule("tla-ts:state", "met", name); return holds; }
+function $tlaIsOne(left, right) { return left === right; }
 function $tlaEq(left, right) { return $tlaIsAlike(left, right, []); }`;
 
 const PROOF_CODE = `
-function $tlaAssume(holds, text) { return process.getBuiltinModule("tla-ts:state", "assume", holds, text); }
-function $tlaTry(run, unmet) { return run(); }
-function $tlaAssuming(run) { return run() === true; }
-function $tlaForallTyped(holds) { return process.getBuiltinModule("tla-ts:state", "forall", holds); }
+function $tlaAssume(holds, text) { return process.getBuiltinModule("tla-ts:state", "assume", typeof holds === "function" ? holds() : holds, text); }
+function $tlaTry(run, unmet) { return process.getBuiltinModule("tla-ts:state", "try", run, unmet); }
+function $tlaAssuming(run) { return $tlaTry(run, true) === true; }
+function $tlaMet(name, holds) { process.getBuiltinModule("tla-ts:state", "met"); return holds; }
+function $tlaLaw(run) { return process.getBuiltinModule("tla-ts:state", "law", run); }
+function $tlaForallTyped(holds) { return $tlaAt($tlaMark(), () => process.getBuiltinModule("tla-ts:state", "forall", holds)); }
+function $tlaIsOne(left, right) { return process.getBuiltinModule("tla-ts:state", "one", left, right); }
 function $tlaEq(left, right) {
   const known = process.getBuiltinModule("tla-ts:state", "equal", left, right);
   return known === undefined ? $tlaIsAlike(left, right, []) : known;
@@ -43,20 +47,30 @@ function $tlaContract(subject, self, args, spec) {
   const $exit = $tlaRun(subject, self, args);
   process.getBuiltinModule("tla-ts:state", "leave");
   const $after = $tlaMark();
-  return $tlaAssuming(() => $tlaHolds({ subject, self, args, exit: $exit, before: $before, after: $after }, spec));
+  return $tlaHolds({ subject, self, args, exit: $exit, before: $before, after: $after }, spec) === true;
 }`;
 
 const EQUALITY_CODE = `
 function $tlaKeys(value) { return Reflect.ownKeys(value).filter((key) => Object.prototype.propertyIsEnumerable.call(value, key)); }
+function $tlaIsObject(value) { return typeof value === "object" && value !== null; }
+function $tlaIsMatched(left, right, pairs) {
+  const rest = [...right];
+  return left.every((item) => {
+    const index = rest.findIndex((other) => $tlaIsAlike(item, other, pairs));
+    if (index !== -1) rest.splice(index, 1);
+    return index !== -1;
+  });
+}
 function $tlaIsAlike(left, right, seen) {
-  if (left === right || (left !== left && right !== right)) return true;
-  if (typeof left !== "object" || typeof right !== "object" || left === null || right === null) return false;
+  if ($tlaIsOne(left, right) || (left !== left && right !== right)) return true;
+  if (!$tlaIsObject(left) || !$tlaIsObject(right)) return false;
   if (Object.getPrototypeOf(left) !== Object.getPrototypeOf(right)) return false;
-  if (seen.some((pair) => pair[0] === left && pair[1] === right)) return true;
+  if (seen.some((pair) => $tlaIsOne(pair[0], left) && $tlaIsOne(pair[1], right))) return true;
   const pairs = [...seen, [left, right]];
   if (left instanceof Date) return left.getTime() === right.getTime();
-  if (left instanceof Set) return left.size === right.size && [...left].every((value) => right.has(value) || [...right].some((other) => $tlaIsAlike(value, other, pairs)));
-  if (left instanceof Map) return left.size === right.size && [...left].every((entry) => right.has(entry[0]) ? $tlaIsAlike(entry[1], right.get(entry[0]), pairs) : [...right].some((other) => $tlaIsAlike(entry, other, pairs)));
+  if (left instanceof Error && left.message !== right.message) return false;
+  if (left instanceof Set) return left.size === right.size && [...left].every((value) => $tlaIsObject(value) || right.has(value)) && $tlaIsMatched([...left].filter($tlaIsObject), [...right].filter($tlaIsObject), pairs);
+  if (left instanceof Map) return left.size === right.size && [...left].every((entry) => $tlaIsObject(entry[0]) || (right.has(entry[0]) && $tlaIsAlike(entry[1], right.get(entry[0]), pairs))) && $tlaIsMatched([...left].filter((entry) => $tlaIsObject(entry[0])), [...right].filter((entry) => $tlaIsObject(entry[0])), pairs);
   if (Array.isArray(left) && left.length !== right.length) return false;
   const keys = $tlaKeys(left);
   return keys.length === $tlaKeys(right).length && keys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && $tlaIsAlike(left[key], right[key], pairs));
@@ -140,10 +154,14 @@ function $tlaModifies(call, getCells, names) {
 
 const LOGGING_CODE = `
 function $tlaNote(text) {}
-function $tlaTurn(name, start, self, locals, spec) {
+function $tlaIsCovered(call, contract) {
+  try { return $tlaTry(() => { $tlaHolds(call, contract); return true; }, false); } catch { return true; }
+}
+function $tlaTurn(name, start, self, locals, spec, contract) {
   const $now = $tlaMark();
   const $call = { self, args: start[1], exit: undefined, before: start[0], after: $now, locals };
-  if (!$tlaAt($tlaMark(), () => $tlaAssuming(() => $tlaHolds($call, spec)))) $tlaStop("The loop invariant of " + name + " doesn't hold");
+  const isKept = $tlaAt($tlaMark(), () => $tlaAssuming(() => $tlaHolds($call, spec)) || (contract !== undefined && !$tlaIsCovered($call, contract)));
+  if (!isKept) $tlaStop("The loop invariant of " + name + " doesn't hold");
 }
 function $tlaAssumes(call, callback, spec) {
   const calls = $tlaAt(call.before, () => {
