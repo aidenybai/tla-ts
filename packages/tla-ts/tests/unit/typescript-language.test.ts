@@ -594,6 +594,27 @@ TLA.contract(count, ({ exit }) => exit.ok && exit.value === 99);
     expect(result.status).toBe(3);
   });
 
+  it.each([
+    ["holds", "locals.step <= limit", 0, 0],
+    ["fails", "locals.step < 2", 14, 3],
+  ])(
+    "proves a loop invariant of a function without a contract that %s",
+    async (_title, claim, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `let count: 0 | 1 | 2 = 0;
+export const climb = (limit: 0 | 1 | 2) => {
+  let step = 0;
+  while (step < limit) step += 1;
+  count = limit;
+};
+TLA.loopInvariant(climb, ({ args: [limit], locals }) => locals.step >= 0 && ${claim});
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
   it("runs an imported function that has a contract, rather than trust the contract", async () => {
     const half = `export const half = TLA.contract(
   (value: number) => Math.trunc(value / 2),
