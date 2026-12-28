@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { check } from "../../src/parallel";
 import { getComponentLimit } from "../../src/typescript/spec/model";
 
-const EVENTS = "every state within 100 events";
+const EVENTS = "every state within 110 events";
 const DISTINCT = "more than 2,000 distinct states, some of them more than 10 events away";
 const GENERATED = "it generated more than 10,000 states, some of them more than 10 events away";
 
@@ -34,9 +34,9 @@ describe("stops the check of a mounted component", () => {
     [11, 2001, 10_000, DISTINCT],
     [11, 2000, 10_001, GENERATED],
     [11, 2001, 10_001, DISTINCT],
-    [100, 2000, 10_000, ""],
-    [101, 101, 101, EVENTS],
-    [101, 2001, 10_001, EVENTS],
+    [110, 2000, 10_000, ""],
+    [111, 111, 111, EVENTS],
+    [111, 2001, 10_001, EVENTS],
   ])(
     "after %i events, %i distinct and %i generated states: %j",
     async (events, distinct, generated, limit) => {
