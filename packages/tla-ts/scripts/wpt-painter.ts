@@ -1,5 +1,5 @@
-import { getContent, getLayers } from "./wpt-images";
-import type { Backdrop, Layer, Picture } from "./wpt-images";
+import { getContent, getDrawn, getLayers } from "./wpt-images";
+import type { Backdrop, Drawing, Layer, Picture } from "./wpt-images";
 
 interface Clip {
   quad: number[];
@@ -38,6 +38,7 @@ interface Content {
   source: string;
   fit: string;
   position: string;
+  drawing: Drawing | null;
 }
 
 interface BoxRow extends SketchRow {
@@ -303,7 +304,10 @@ const getImages = (row: BoxRow, readPicture: ReadPicture): Layer[] | string => {
 const getOwnContent = (row: BoxRow, readPicture: ReadPicture): Layer | string | undefined => {
   if (row.content === null) return undefined;
   const picture = readPicture(row.content.source);
-  const content = picture && getContent(picture, row.content.fit, row.content.position);
+  const content =
+    row.content.drawing === null
+      ? picture && getContent(picture, row.content.fit, row.content.position)
+      : getDrawn(row.content.drawing, row.content.position);
   return content ?? `a picture: ${row.content.source.slice(0, 80)}`;
 };
 

@@ -7,8 +7,16 @@ ViewIsItem(s, got, node) ==
   LET up == LayoutUp(s, node)
       display == IF up = Null THEN <<>> ELSE IF LayoutTarget(up) \in DOMAIN got.cx.known THEN LayoutValues(got, up)[N("display")] ELSE <<>>
   IN IF display = N("contents") THEN ViewIsItem(s, got, up) ELSE display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")}
+\* A node's place in the order-modified document order (CSS Flexbox 1 §5.4), as numbers that sort: the "order" and the document position of each
+\* node from the root down, and a least number, so that no place starts another one. Without an "order" the document position does.
+ViewPlaces(s, got, node) ==
+  LET up == LayoutUp(s, node)
+      above == IF up = Null THEN <<>> ELSE ViewPlaces(s, got, up)
+      own == got.cx.known[LayoutTarget(node)]
+  IN IF LayoutTarget(node) \notin DOMAIN got.cx.known THEN above ELSE above \o <<IF ViewIsItem(s, got, node) THEN WebParseInteger(own.used[N("order")]).i ELSE 0, own.order>>
+ViewPlace(s, got, node) == IF got.isReordered THEN ViewPlaces(s, got, node) \o <<0 - MaxOrder - 1>> ELSE <<got.cx.known[LayoutTarget(node)].order>>
 ViewKey(s, got, node) ==
-  LET order == got.cx.known[LayoutTarget(node)].order
+  LET order == ViewPlace(s, got, node)
       v == LayoutValues(got, node)
       up == LayoutUp(s, node)
       above == IF up = Null THEN [context |-> <<>>, own |-> <<>>] ELSE ViewKey(s, got, up)
@@ -23,9 +31,9 @@ ViewKey(s, got, node) ==
            inner == <<MaxOrder, 2, 2 * WebIndexIn(list, LayoutElement(node)) + (IF node.type = "pseudo" THEN 0 ELSE 1)>>
        IN [context |-> inner, own |-> inner]
      ELSE IF up = Null \/ LayoutTarget(node) \notin DOMAIN got.cx.known THEN above
-     ELSE IF LayoutIsStacked(v) \/ (isItem /\ v[N("z-index")] # N("auto")) THEN LET inner == above.context \o <<z, 1, order>> IN [context |-> inner, own |-> inner]
-     ELSE IF isPlaced THEN [above EXCEPT !.own = above.context \o <<0, 1, order>>]
-     ELSE IF v[N("float")] # N("none") /\ ~isItem THEN [above EXCEPT !.own = @ \o <<0, -2, order>>] ELSE IF isAtom THEN [above EXCEPT !.own = @ \o <<0, -1, order>>] ELSE above
+     ELSE IF LayoutIsStacked(v) \/ (isItem /\ v[N("z-index")] # N("auto")) THEN LET inner == above.context \o <<z, 1>> \o order IN [context |-> inner, own |-> inner]
+     ELSE IF isPlaced THEN [above EXCEPT !.own = above.context \o <<0, 1>> \o order]
+     ELSE IF v[N("float")] # N("none") /\ ~isItem THEN [above EXCEPT !.own = @ \o <<0, -2>> \o order] ELSE IF isAtom THEN [above EXCEPT !.own = @ \o <<0, -1>> \o order] ELSE above
 ViewStartsLayer(got, node) == LET v == LayoutValues(got, node) IN LayoutIsStacked(v) \/ v[N("position")] # N("static") \/ v[N("float")] # N("none") \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid"), N("inline-grid-lanes")} \/ ViewIsItem(got.s, got, node)
 \* The element that takes a hit on a fragment.
 ViewTaker(s, frag) == IF frag.node.type = "pseudo" THEN frag.node.of ELSE IF frag.k = "text" THEN LET up == WebFlatParent(s, frag.node) IN IF WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up ELSE frag.node
@@ -39,9 +47,12 @@ ViewElementBefore(s, node) ==
 \* Where the fragment at an index paints, as a sequence of numbers that sorts.
 ViewOrder(got, frag, at) ==
   LET s == got.s
-      Order(node) == got.cx.known[LayoutTarget(node)].order
-      TextOrder(node) == LET before == IF node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, node) IN IF before = Null THEN 0 ELSE IF LayoutTarget(before) \in DOMAIN got.cx.known THEN Order(before) ELSE 0
-  IN ViewKey(s, got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node).own \o (IF frag.k = "text" THEN <<0, -1, LayoutMax(TextOrder(frag.node), Order(ViewTaker(s, frag))), 1, at>> ELSE IF frag.k # "box" THEN <<0, -1, Order(frag.node), 0, at>> ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
+      TextPlace ==
+        LET before == IF frag.node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, frag.node)
+            own == ViewPlace(s, got, ViewTaker(s, frag))
+            isAfter == IF before = Null THEN FALSE ELSE IF LayoutTarget(before) \notin DOMAIN got.cx.known THEN FALSE ELSE LexLess(own, ViewPlace(s, got, before))
+        IN IF isAfter THEN ViewPlace(s, got, before) ELSE own
+  IN ViewKey(s, got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node).own \o (IF frag.k = "text" THEN <<0, -1>> \o TextPlace \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o ViewPlace(s, got, frag.node) \o <<0, at>> ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
 \* The fragments at a point of a viewport, the topmost first.
 ViewHitFrags(got, x, y) ==
   LET s == got.s

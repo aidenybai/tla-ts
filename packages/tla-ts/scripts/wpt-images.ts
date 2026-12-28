@@ -11,6 +11,20 @@ export interface Picture {
   octets: Uint8Array;
 }
 
+interface Shape {
+  isEvenOdd: boolean;
+  /** Each edge is [top, bottom, x at its top, run, 1 or -1]. */
+  edges: number[][];
+  color: number[];
+  alpha: number;
+}
+
+export interface Drawing {
+  size: number[];
+  pixels: number[];
+  shapes: Shape[];
+}
+
 export interface Backdrop {
   images: string;
   across: string;
@@ -233,6 +247,33 @@ const getPictureShade = (picture: Picture, area: Area, across: number, down: num
   };
 };
 
+const isInShape = (shape: Shape, pointX: number, pointY: number) => {
+  let winding = 0;
+  for (const [top, bottom, start, run, way] of shape.edges) {
+    if (pointY >= top && pointY < bottom && start + run * (pointY - top) <= pointX) winding += way;
+  }
+  return shape.isEvenOdd ? winding % 2 !== 0 : winding !== 0;
+};
+
+const getDrawingShade = (drawing: Drawing, across: number, down: number): Shade => {
+  const pointX = (across * drawing.pixels[0]) / drawing.size[0];
+  const pointY = (down * drawing.pixels[1]) / drawing.size[1];
+  let mixed = [0, 0, 0];
+  let alpha = 0;
+  for (const shape of drawing.shapes) {
+    if (!isInShape(shape, pointX, pointY)) continue;
+    const top = (shape.color[3] / 255) * shape.alpha;
+    const below = alpha * (1 - top);
+    alpha = top + below;
+    if (alpha === 0) continue;
+    mixed = mixed.map((channel, index) => (shape.color[index] * top + channel * below) / alpha);
+  }
+  return {
+    value: mixed.reduce((sum, channel) => sum * 256 + Math.round(channel), 0),
+    alpha,
+  };
+};
+
 const getTile = (size: string, area: Area, natural: Area | undefined): Area | undefined => {
   if (size === "contain" || size === "cover") {
     if (natural === undefined) return area;
@@ -315,6 +356,23 @@ export const getLayers = (
     });
   }
   return layers;
+};
+
+export const getDrawn = (drawing: Drawing, position: string): Layer | undefined => {
+  const size = { width: drawing.size[0], height: drawing.size[1] };
+  if (getOffsets(position, size, size) === undefined) return undefined;
+  return {
+    origin: "content-box",
+    getShade: (area, across, down) => {
+      const offsets = getOffsets(position, area, size);
+      if (offsets === undefined) return undefined;
+      const inX = across - offsets.across;
+      const inY = down - offsets.down;
+      return inX < 0 || inX >= size.width || inY < 0 || inY >= size.height
+        ? undefined
+        : getDrawingShade(drawing, inX, inY);
+    },
+  };
 };
 
 export const getContent = (picture: Picture, fit: string, position: string): Layer | undefined => {

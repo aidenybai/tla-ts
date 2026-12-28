@@ -720,15 +720,19 @@ export const writeWebTables = (
     interfaceLines.push(
       `[name |-> ${getText(name)}, units |-> ${getUnits(name)}, tag |-> ${getUnits(space === undefined ? name : `${space}.${name}`)}, parent |-> ${getText(definition.parent ?? "")}, kind |-> "${definition.kind}", length |-> ${constructors.length === 0 ? 0 : getLength(constructors)}, isGlobal |-> ${getBoolean(isGlobal)}, isShown |-> ${getBoolean(hasInterfaceObject)}, aliases |-> ${getTuple(aliasNames.map(getUnits))}]`,
     );
+    if (isEvent) {
+      const initializer = getInclusiveAncestors(idl, name)
+        .flatMap((ancestor) => idl.interfaces.get(ancestor)?.members ?? [])
+        .find((member) => member.type === "constructor")?.arguments[1]?.idlType.idlType;
+      if (typeof initializer === "string") {
+        eventInits.push(`${name} |-> ${getText(initializer)}`);
+      }
+    }
     if (isHtml) {
       if (record(constructors[0], `${name}()`, implemented.has("WebHtmlConstructor")))
         arms.push(`m = "constructor" -> WebHtmlConstructor(s, f, ${getText(name)}, nt)`);
     } else if (constructors.length > 0) {
       const isImplemented = record(constructors[0], `${name}()`, implemented.has(creator));
-      const initializer = constructors[0].arguments[1]?.idlType.idlType;
-      if (isEvent && typeof initializer === "string") {
-        eventInits.push(`${name} |-> ${getText(initializer)}`);
-      }
       arms.push(
         `m = "constructor" -> LET r == WebConstruct(s, f, ${getText(name)}, args, nt, ${writeOverloads(constructors)}) IN IF IsAbrupt(r) THEN r ELSE ${isImplemented ? `${creator}(r.s, Val(r).this, Val(r).args)` : stop}`,
       );

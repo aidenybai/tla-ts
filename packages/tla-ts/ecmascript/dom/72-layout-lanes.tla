@@ -13,8 +13,9 @@ LanesReady(g, item, tall) ==
 \* The border box of an item in a containing block, whose width is Absent where the container is sized by its content.
 LanesMeasured(g, box, given, axis, hold, way) ==
   LET ready == LanesReady(g, given, hold[2])
-      item == LayoutSettled(ready.item, hold[1], hold[2])
-      edges == GridEdges(item, LayoutOr(hold[1], 0))
+      settled == LayoutSettled(ready.item, hold[1], hold[2])
+      edges == GridEdges(settled, LayoutOr(hold[1], 0))
+      item == GridTold(box, settled, edges, hold, IF axis = 1 THEN <<hold[1], Absent>> ELSE <<Absent, hold[2]>>)
       outer == LayoutOuterSpan(ready.g, item)
       wide == IF way = "definite" \/ axis = 1 THEN GridWideIn(ready.g, box, item, edges, hold[1], axis = 1 /\ GridIsStretched(box, item, edges, 1))
               ELSE LayoutMax(outer[IF way = "min" THEN 1 ELSE 2] - FlexExtra(edges)[1] - FlexSpace(FlexMargins(edges, 1)), 0)

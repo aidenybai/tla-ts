@@ -62,14 +62,13 @@ SubgridTied(box, item, host, spans, sizes, reaches, isNamed) ==
       across == IF spans[1] = Absent THEN Absent ELSE Held(1)
       edges == GridEdges(item, IF across = Absent THEN 0 ELSE across[2])
       Side(i) == LayoutOr(edges.margin[i], 0) + LayoutInset(edges, i)
-      \* The parent's area by its names, clipped to the lines that it shares.
-      IsMet(area) == \A axis \in 1..2 : IF spans[axis] = Absent \/ area.spans[axis] = Absent THEN TRUE ELSE area.spans[axis][1] < To(axis) /\ area.spans[axis][2] > From(axis)
+      \* The parent's area by its names, clipped to the lines that it shares on each axis (https://github.com/w3c/csswg-drafts/issues/4411).
       Clipped(area, own) ==
         LET axis == SubgridAxis(item, own)
             from == LayoutMax(area.spans[axis][1], From(axis))
             to == LayoutMin(area.spans[axis][2], To(axis))
-        IN IF ~Is(axis) THEN Absent ELSE IF area.spans[axis] = Absent THEN Absent ELSE IF IsBack(axis) THEN <<To(axis) - to + 1, To(axis) - from + 1>> ELSE <<from - From(axis) + 1, to - From(axis) + 1>>
-      met == IF isNamed THEN SelectSeq(host.areas, IsMet) ELSE <<>>
+        IN IF ~Is(axis) THEN Absent ELSE IF area.spans[axis] = Absent THEN Absent ELSE IF from >= to THEN Absent ELSE IF IsBack(axis) THEN <<To(axis) - to + 1, To(axis) - from + 1>> ELSE <<from - From(axis) + 1, to - From(axis) + 1>>
+      met == IF isNamed THEN host.areas ELSE <<>>
       Axis(own) ==
         LET axis == SubgridAxis(item, own)
             span == spans[axis]
@@ -86,12 +85,13 @@ SubgridTied(box, item, host, spans, sizes, reaches, isNamed) ==
             basic == [count |-> count, from |-> span.first, isBack |-> isBack, isFlipped |-> IsFlipped(axis), isRight |-> IsOwnRight(axis), gap |-> gap, slack |-> gap - host.gaps[axis],
                       rim |-> IF isBack THEN <<leads[2], leads[1]>> ELSE leads, tracks |-> [k \in 1..count |-> host.tracks[axis][Track(k)]] \o <<>>,
                       names |-> [k \in 1..(count + 1) |-> IF isNamed /\ Line(k) \in DOMAIN host.lines[axis].told THEN host.lines[axis].told[Line(k)] ELSE {}] \o <<>>]
+            \* A track that its gutters and edges take more than all of has a negative size, which keeps its lines in place.
             Place(k) ==
               LET from == sizes[axis].starts[Track(k)] - area[1] - leads[1]
                   to == from + sizes[axis].sizes[Track(k)]
                   start == IF k = 1 THEN 0 ELSE (IF isBack THEN whole - to ELSE from) + SubgridLead(basic, k)
                   end == IF k = count THEN whole ELSE (IF isBack THEN whole - from ELSE to) - SubgridTail(basic, k)
-              IN <<start, LayoutMax(end - start, 0)>>
+              IN <<start, end - start>>
             places == [k \in 1..count |-> Place(k)] \o <<>>
             Outer(key) == <<IF basic.isFlipped THEN IF key[1] = "low" THEN "high" ELSE "low" ELSE key[1], Track(key[2])>>
             Around(key) == IF (key[1] = "low") # basic.isRight THEN SubgridLead(basic, key[2]) ELSE SubgridTail(basic, key[2])
@@ -121,7 +121,7 @@ SubgridRaw(g, box, axis, wide) ==
       hold == IF axis = 1 THEN <<Absent, tall>> ELSE <<across, Absent>>
       way == IF axis = 1 THEN "max" ELSE "definite"
   IN IF items = <<>> THEN <<>> ELSE IF LayoutIsLanes(box) THEN LET plan == LanesPlan(g, box, items, hold, hold, way) IN LanesContributions(g, box, items, plan.asked, plan.host, hold, way)
-     ELSE IF axis = 1 THEN GridAcross(g, box, GridPlan(g, box, items, Absent, tall, tall), Absent) ELSE GridLaid(g, box, items, across, Absent, Absent, Absent).down
+     ELSE IF axis = 1 THEN GridSettled(g, box, GridPlan(g, box, items, Absent, tall, tall), tall) ELSE GridLaid(g, box, items, across, Absent, Absent, Absent).down
 \* What a subgrid gives the tracks of its container on an axis: its edges, its items, and an item at each edge that has none of its own.
 SubgridEntries(g, item, axis, wide) ==
   LET inner == SubgridInner(item)
@@ -143,7 +143,9 @@ SubgridEntries(g, item, axis, wide) ==
             isWhole == one.first = 1 /\ one.last = shared.count
             \* An item that can be anywhere has the larger edge (Grid 3 §3.4.1).
             by == IF one.isLoose /\ ~isWhole THEN LayoutMax(shared.rim[1] + SubgridTail(shared, 0), SubgridLead(shared, 0) + shared.rim[2]) ELSE lead + tail
-            Grown(size) == LayoutMax(size + by, 0)
+            \* The gutters can take all of an item's size, but not the edges' share.
+            rims == IF one.isLoose /\ ~isWhole THEN 0 ELSE (IF one.first = 1 THEN shared.rim[1] ELSE 0) + (IF one.last = shared.count THEN shared.rim[2] ELSE 0)
+            Grown(size) == LayoutMax(LayoutMax(size + by - rims, 0) + rims, 0)
             side == one.lean.side
             lean == IF side = "none" THEN one.lean ELSE [side |-> IF ~shared.isFlipped THEN side ELSE IF side = "low" THEN "high" ELSE "low", reach |-> one.lean.reach + (IF (side = "low") # shared.isRight THEN lead ELSE tail)]
         IN [one EXCEPT !.first = shared.from - 1 + (IF shared.isBack THEN shared.count - one.last + 1 ELSE one.first), !.last = shared.from - 1 + (IF shared.isBack THEN shared.count - one.first + 1 ELSE one.last),

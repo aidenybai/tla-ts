@@ -50,18 +50,27 @@ VectorViewed(s, root, text) ==
       Taken(state, name) ==
         LET value == IF isView THEN Called(name) ELSE IF views = <<>> THEN Absent ELSE WebAttrOrAbsent(s, views[1], name) IN IF value = Absent THEN state ELSE WebSetText(state, root, name, value).s
   IN IF text = <<>> THEN s ELSE WebFold(Taken, s, names)
+\* An image without a view box has one made from its sides (SVG 2 §8.13).
+VectorBoxed(s, root) ==
+  LET sides == ImageVectorSides(s, root)
+      isBare == IF WebAttrOrAbsent(s, root, N("viewBox")) # Absent \/ sides = Absent THEN FALSE ELSE sides.width # Absent /\ sides.height # Absent
+  IN IF ~isBare THEN s ELSE WebSetText(s, root, N("viewBox"), N("0 0 ") \o CssNumberText(sides.width) \o <<32>> \o CssNumberText(sides.height)).s
 \* The picture of a vector image for a viewport of some size, whose media queries and viewport units are of that.
 VectorPicture(s, vector, size, width, height, space) ==
   LET read == XmlParseDocument(s, WebUtf8Decode(vector.bytes), N("image/svg+xml"), <<>>)
       root == WebDocumentElement(read.s, read.v)
       aimed == SelectSeq(WebDescendants(read.s, read.v), LAMBDA one : vector.view # <<>> /\ WebIs(read.s, one, "Element") /\ WebAttrOr(read.s, one, N("id"), <<>>) = vector.view)
-      s1 == SetSlots(VectorViewed(read.s, root, vector.view), read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
+      s1 == SetSlots(VectorViewed(VectorBoxed(read.s, root), root, vector.view), read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
       ready == CssReadyFor(s1, root, {})
       g == [s |-> ready.s, cx |-> ready.cx, frags |-> <<>>, own |-> <<>>, doc |-> read.v]
       port == ShapeViewport(g.s, root, size)
       scale == MatrixScale(NumDiv(NumFromInt(width), size[1]), NumDiv(NumFromInt(height), size[2]), OneNum)
       image == CanvasImage(width, height, [CanvasPlain EXCEPT !.space = space])
-  IN IF port.m = Absent THEN image ELSE [image EXCEPT !.ops = VectorKids(g, root, port.view, MatrixTimes(scale, port.m), {}, image)]
+      Ground(name) == CssComputed(g.s, g.cx, LayoutTarget(root), name)
+      ink == CssColorOfText(Ground(N("background-color")), (CssChannelKey(N("currentcolor")) :> CssColorOfText(Ground(N("color")), CssAbsolute)) @@ CssAbsolute)
+      ground == IF NumIsZero(CanvasAlphaOf(ink)) THEN <<>> ELSE VectorDraw(CanvasBoxShape(MatrixIdentity, PosZero, PosZero, NumFromInt(width), NumFromInt(height)), [k |-> "color", c |-> CanvasPixelOf(ink, image)], OneNum)
+  IN IF Ground(N("background-image")) # N("none") THEN WebStopWhere("a canvas with an SVG image that has a background image")
+     ELSE [image EXCEPT !.ops = ground \o (IF port.m = Absent THEN <<>> ELSE VectorKids(g, root, port.view, MatrixTimes(scale, port.m), {}, image))]
 VectorKids(g, node, view, m, users, image) ==
   LET Kid(kid) == LET own == ShapeOwn(g, kid, view) IN IF own.m = Absent THEN <<>> ELSE VectorOps(g, kid, own.view, MatrixTimes(m, own.m), users, image) IN
   ConcatMap(ShapeKids(g, node), Kid)

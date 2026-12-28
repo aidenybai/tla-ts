@@ -15,11 +15,15 @@ GapsOfGrid(box, spans, areas) ==
   LET Ends(axis) == IF spans[axis] = <<>> THEN <<0, 0>> ELSE LET one == spans[axis][1] last == spans[axis][Len(spans[axis])] IN <<LayoutMin(one[1], last[1]), LayoutMax(one[2], last[2])>>
       Of(axis) == GapsAlong(axis, spans[axis], Ends(3 - axis), 0, Len(spans[axis]) - 1)
   IN [GapsNone("grid", box) EXCEPT !.gaps = Of(1) \o Of(2), !.items = areas]
-\* Those of grid lanes with tracks on an axis. Each track has a gutter before each of its items but the first (CSS Grid 3 §6.1), where stacked are
-\* the items in the order of their places, as [first, last, low, high], and tracks are the spans of all tracks.
+\* Those of grid lanes with tracks on an axis, where stacked are the items in the order of their places, as [first, last, low, high], and tracks are the
+\* spans of all tracks. An item that isn't the first one in some track has a gutter before it in all of its tracks
+\* (https://github.com/w3c/csswg-drafts/issues/14684#issuecomment-6928803010).
 GapsOfLanes(box, axis, spans, tracks, range, stacked, room, areas) ==
   LET In(track) == SelectSeq(stacked, LAMBDA one : one.first <= track /\ track <= one.last)
-      Of(track) == LET own == In(track) IN [n \in 1..LayoutMax(Len(own) - 1, 0) |-> [axis |-> 3 - axis, low |-> own[n + 1].low, high |-> own[n + 1].high, from |-> tracks[track][1], to |-> tracks[track][2], n |-> n - 1, of |-> Len(own) - 1]] \o <<>>
+      heads == [track \in DOMAIN tracks |-> LET own == In(track) IN IF own = <<>> THEN Absent ELSE own[1]]
+      Of(track) ==
+        LET own == SelectSeq(In(track), LAMBDA one : \E other \in one.first..one.last : heads[other] # one)
+        IN [n \in DOMAIN own |-> [axis |-> 3 - axis, low |-> own[n].low, high |-> own[n].high, from |-> tracks[track][1], to |-> tracks[track][2], n |-> n - 1, of |-> Len(own)]] \o <<>>
   IN [GapsNone("lanes", box) EXCEPT !.axis = axis, !.room = room, !.gaps = GapsAlong(axis, spans, range, 0, Len(spans) - 1) \o ConcatMap(GridUpTo(Len(tracks)), Of), !.items = areas]
 \* Those of a flex container, whose lines are [across, boxes], from start to end, where whole is its content box on the main axis.
 GapsOfFlex(box, main, lines, whole) ==

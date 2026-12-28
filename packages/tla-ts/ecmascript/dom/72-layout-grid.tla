@@ -64,12 +64,13 @@ GridAreas(box) ==
   LET strings == SelectSeq(CssNoSpace(CssTokensOf(box.v[N("grid-template-areas")])), LAMBDA token : token.t = "string")
       rows == [i \in DOMAIN strings |-> WebSplit(strings[i].v, 1, 1, <<>>)] \o <<>>
       names == (UNION {Range(rows[i]) : i \in DOMAIN rows}) \ {<<46>>}
+      Within(axis, lines) == LET shared == SubgridShared(box, axis) IN IF shared = Absent THEN lines ELSE IF lines[1] > shared.count THEN Absent ELSE <<lines[1], LayoutMin(lines[2], shared.count + 1)>>
       Area(name) ==
         LET held == {i \in DOMAIN rows : name \in Range(rows[i])}
             top == CHOOSE i \in held : \A other \in held : i <= other
             cells == {k \in DOMAIN rows[top] : rows[top][k] = name}
             left == CHOOSE k \in cells : \A other \in cells : k <= other
-        IN <<<<left, left + Cardinality(cells)>>, <<top, top + Cardinality(held)>>>>
+        IN <<Within(1, <<left, left + Cardinality(cells)>>), Within(2, <<top, top + Cardinality(held)>>)>>
       order == SetToSeqFrom(names, <<>>)
   IN [list |-> ([i \in DOMAIN order |-> [name |-> order[i], spans |-> Area(order[i])]] \o <<>>) \o (IF "shared" \in DOMAIN box THEN box.shared.areas ELSE <<>>), size |-> IF rows = <<>> THEN <<0, 0>> ELSE <<Len(rows[1]), Len(rows)>>]
 \* The lines of the explicit grid: [count, names, told], whose names are those of each line, and which are told without the areas.
@@ -335,6 +336,14 @@ GridAlign(box, item, axis) ==
 GridIsStretched(box, item, edges, axis) ==
   /\ GridAlign(box, item, axis).word \in (IF axis = 2 /\ AspectOf(item) # Absent THEN {N("stretch")} ELSE {N("normal"), N("stretch")}) /\ FlexAuto(FlexMargins(edges, axis)) = 0
   /\ (item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[FlexSideNames[axis]] = N("auto") /\ (item.display # N("embedded") \/ "isFilling" \in DOMAIN item)))
+\* Whether an image is told to fill its area on an axis.
+GridIsTold(box, item, edges, axis) ==
+  GridAlign(box, item, axis).word \in (IF "isFilling" \in DOMAIN item THEN {N("stretch"), N("normal")} ELSE {N("stretch")}) /\ FlexAuto(FlexMargins(edges, axis)) = 0 /\ item.v[FlexSideNames[axis]] = N("auto")
+\* An image with the sizes that it's told to have, from which its other size follows (§6.2).
+GridTold(box, item, edges, hold, room) ==
+  LET Fitted(axis) == IF room[axis] = Absent \/ ~GridIsTold(box, item, edges, axis) THEN <<>> ELSE FlexSideNames[axis] :> GridSizeText(item, edges, axis, FlexCalced(item, edges, axis, hold, LayoutMax(room[axis] - FlexExtra(edges)[axis] - FlexSpace(FlexMargins(edges, axis)), 0)))
+      fitted == IF item.display # N("embedded") THEN <<>> ELSE Fitted(1) @@ Fitted(2)
+  IN IF fitted = <<>> THEN item ELSE [item EXCEPT !.v = fitted @@ LayoutUncalced(item.v, DOMAIN fitted) @@ @]
 GridEdges(item, base) == IF item.node = Null THEN [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>] ELSE LayoutEdges(item.v, base)
 \* Whether an item's size on an axis is automatic or depends on its area.
 GridIsOpen(item, axis) == item.node = Null \/ (IF item.node = Null THEN TRUE ELSE LET text == item.v[FlexSideNames[axis]] IN text \in {N("auto"), N("stretch")} \/ FetchFind(text, <<37>>, 1) # 0)
@@ -384,6 +393,8 @@ GridContribution(g, item, axis, edges, low, high, lean) ==
       floor == GridFloor(g, item, edges, axis)
   IN [least |-> IF isAuto \/ ~isOpen THEN low ELSE floor, floor |-> floor, isAuto |-> isAuto, low |-> low, high |-> high, lean |-> lean, isLoose |-> FALSE, isNested |-> FALSE]
 GridSpans(placement, i, axis) == [first |-> placement.placed[i][axis][1] - placement.low[axis] + 1, last |-> placement.placed[i][axis][2] - placement.low[axis]]
+\* The text of a size that an item's content has on an axis, for a value that its box-sizing applies to.
+GridSizeText(item, edges, axis, size) == CssNumberText(LayoutNum(size + (IF item.v[N("box-sizing")] = N("border-box") THEN FlexExtra(edges)[axis] ELSE 0))) \o N("px")
 \* An item whose lines cross the grid's takes the height of its rows before it has a width: what they're known to have, or else what an
 \* earlier pass gave them (§11.1). The result is [g, item].
 GridReady(g, box, item, plan, i, heights) ==
@@ -399,13 +410,33 @@ GridReady(g, box, item, plan, i, heights) ==
       settled == LayoutSettled(item, Absent, tall)
       room == [g EXCEPT !.across = tall]
       filled == FlexClamp(g, settled, edges, 2, <<Absent, tall>>, FlexCalced(settled, edges, 2, <<Absent, tall>>, LayoutMax(tall - FlexExtra(edges)[2] - FlexSpace(FlexMargins(edges, 2)), 0)))
-  IN IF ~isKnown THEN [g |-> g, item |-> item] ELSE IF ~ModeIsCrossed(item) \/ item.display = N("embedded") THEN [g |-> g, item |-> settled] ELSE IF ~GridIsStretched(box, item, edges, 2) THEN [g |-> room, item |-> settled]
-     ELSE [g |-> room, item |-> [settled EXCEPT !.v = (N("height") :> CssNumberText(LayoutNum(filled)) \o N("px")) @@ (N("box-sizing") :> N("content-box")) @@ LayoutUncalced(settled.v, {N("height")}) @@ @]]
+      isFilled == IF item.display = N("embedded") THEN GridIsTold(box, item, edges, 2) ELSE GridIsStretched(box, item, edges, 2)
+      inner == IF ~ModeIsCrossed(item) \/ item.display = N("embedded") THEN g ELSE room
+  IN IF ~isKnown THEN [g |-> g, item |-> item] ELSE IF ~isFilled \/ item.node = Null THEN [g |-> inner, item |-> settled]
+     ELSE [g |-> inner, item |-> [settled EXCEPT !.v = (N("height") :> GridSizeText(item, edges, 2, filled)) @@ LayoutUncalced(settled.v, {N("height")}) @@ @]]
+GridIsShare(item) == FetchFind(item.v[N("height")], <<37>>, 1) # 0
+GridIsScaled(item) == (item.display = N("embedded") \/ AspectOf(item) # Absent) /\ item.v[N("width")] = N("auto")
+\* Whether some content of a box with a height gets a width from it, by a ratio.
+GridPasses(box) ==
+  LET Reaches(kid) ==
+        IF kid.k \notin {"block", "atom", "inline"} THEN FALSE ELSE IF kid.node = Null \/ kid.k = "inline" THEN GridPasses(kid) ELSE IF kid.flow = "positioned" THEN FALSE
+        ELSE IF GridIsShare(kid) THEN GridIsScaled(kid) \/ GridPasses(kid) ELSE (LayoutIsGrid(box) \/ LayoutIsFlex(box)) /\ kid.v[N("height")] = N("auto") /\ GridPasses(kid)
+  IN \E i \in DOMAIN box.kids : Reaches(box.kids[i])
+\* Whether an item's width follows the height of its rows: its lines cross the grid's, or that height gives it or its content a width.
+GridFollows(box, item) ==
+  LET inner == SubgridInner(item)
+      edges == GridEdges(item, 0)
+      isTold == IF item.display = N("embedded") THEN GridIsTold(box, item, edges, 2) ELSE GridIsStretched(box, item, edges, 2)
+  IN ModeIsCrossed(item) \/ (IF item.node = Null THEN FALSE ELSE IF SubgridIs(item, 1) /\ LayoutIsGrid(inner) THEN \E kid \in Range(FlexKids(inner).items) : GridFollows(inner, kid) ELSE (isTold \/ GridIsShare(item)) /\ (GridIsScaled(item) \/ (item.display # N("embedded") /\ GridPasses(item))))
 \* Whether some of a grid's tracks can have more than one size.
 GridIsLoose(tracks) == \E i \in DOMAIN tracks : tracks[i].most.k # "fixed" \/ tracks[i].least.k # "fixed" \/ (IF tracks[i].most.k = tracks[i].least.k THEN tracks[i].least.n < tracks[i].most.n ELSE TRUE)
 GridAcross(g, box, plan, heights) ==
   LET Of(i) ==
-        LET ready == GridReady(g, box, plan.items[i], plan, i, heights)
+        LET rows == plan.tracks[2]
+            space == LayoutOr(plan.tall, LayoutSum(heights) + GridGaps(rows, 1, Len(rows), plan.gaps[2]))
+            known == [starts |-> GridStarts(rows, heights, space, plan.gaps[2], LayoutWord(box.v, N("align-content")), LayoutIsSafe(box.v, N("align-content"))), sizes |-> heights]
+            told == IF heights = Absent \/ ~SubgridIsTied(plan.items[i], 2) THEN plan.items[i] ELSE SubgridTied(box, plan.items[i], plan.host, <<GridSpans(plan.placement, i, 1), GridSpans(plan.placement, i, 2)>>, <<Absent, known>>, <<Absent, Absent>>, TRUE)
+            ready == GridReady(g, box, told, plan, i, heights)
             item == ready.item
             span == GridSpans(plan.placement, i, 1)
             edges == GridEdges(item, 0)
@@ -428,6 +459,13 @@ GridPlan(g, box, items, w, h, own) ==
       host == [gaps |-> gaps, lows |-> placement.low, lines |-> lines, tracks |-> tracks, areas |-> areas.list]
       Spans(i) == <<GridSpans(placement, i, 1), GridSpans(placement, i, 2)>>
   IN [tall |-> h, gaps |-> gaps, explicit |-> explicit, lines |-> lines, placement |-> placement, tracks |-> tracks, host |-> host, items |-> [i \in DOMAIN items |-> SubgridTied(box, items[i], host, Spans(i), <<Absent, Absent>>, <<Absent, Absent>>, TRUE)] \o <<>>]
+\* The width that a grid has for some needs of its items.
+GridWhole(box, plan, across, mode) == LayoutSum(GridSized(plan.tracks[1], GridShimmed(across, box.v[N("direction")] = N("rtl")), 0, mode, plan.gaps[1], FALSE)) + GridGaps(plan.tracks[1], 1, Len(plan.tracks[1]), plan.gaps[1])
+\* What the items need across, measured again with the rows that the first measure gave where a width follows them (§11.1).
+GridSettled(g, box, plan, tall) ==
+  LET begun == GridAcross(g, box, plan, Absent)
+      isWaiting == GridIsLoose(plan.tracks[2]) /\ \E i \in DOMAIN plan.items : GridFollows(box, plan.items[i])
+  IN IF isWaiting THEN GridAcross(g, box, plan, LayoutGrid(g, box, 0, 0, GridWhole(box, plan, begun, "max"), tall, <<>>).grid.sizes[2]) ELSE begun
 \* The least and most widths of a grid's content.
 GridSpan(g, box) ==
   LET items == FlexKids(box).items
@@ -435,14 +473,11 @@ GridSpan(g, box) ==
       asked == LayoutSize(box.v, N("height"), Absent, sides)
       tall == IF asked = Absent THEN Absent ELSE LayoutClamp(box.v, asked, N("height"), Absent, sides)
       plan == GridPlan(g, box, items, Absent, tall, tall)
-      Whole(across, mode) == LayoutSum(GridSized(plan.tracks[1], GridShimmed(across, box.v[N("direction")] = N("rtl")), 0, mode, plan.gaps[1], FALSE)) + GridGaps(plan.tracks[1], 1, Len(plan.tracks[1]), plan.gaps[1])
-      begun == GridAcross(g, box, plan, Absent)
-      isWaiting == (\E i \in DOMAIN items : ModeIsCrossed(items[i])) /\ GridIsLoose(plan.tracks[2])
-      settled == IF isWaiting THEN GridAcross(g, box, plan, LayoutGrid(g, box, 0, 0, Whole(begun, "max"), tall, <<>>).grid.sizes[2]) ELSE begun
-      least == Whole(settled, "min")
-  IN IF LayoutIsLanes(box) THEN LanesSpan(g, box, tall) ELSE <<least, LayoutMax(least, Whole(settled, "max"))>>
+      settled == GridSettled(g, box, plan, tall)
+      least == GridWhole(box, plan, settled, "min")
+  IN IF LayoutIsLanes(box) THEN LanesSpan(g, box, tall) ELSE <<least, LayoutMax(least, GridWhole(box, plan, settled, "max"))>>
 \* The extent of an item's area on an axis, as its offset and size.
-GridArea(starts, sizes, span) == <<starts[span.first], starts[span.last] + sizes[span.last] - starts[span.first]>>
+GridArea(starts, sizes, span) == <<starts[span.first], LayoutMax(starts[span.last] + sizes[span.last] - starts[span.first], 0)>>
 \* The height of the rows that an item spans, or Absent unless each has one size whatever its items are.
 GridSetRow(plan, span) ==
   LET rows == plan.tracks[2]
@@ -474,17 +509,20 @@ GridLaid(g, box, given, w, h, own, tried) ==
       lefts == IF places[1] # Absent THEN places[1].starts ELSE GridStarts(plan.tracks[1], widths, w, plan.gaps[1], GridAcrossWord(box), LayoutIsSafe(box.v, N("justify-content")))
       Spans(i) == <<GridSpans(plan.placement, i, 1), GridSpans(plan.placement, i, 2)>>
       items == [i \in DOMAIN given |-> SubgridTied(box, plan.items[i], plan.host, Spans(i), <<[starts |-> lefts, sizes |-> widths], Absent>>, <<Absent, Absent>>, TRUE)] \o <<>>
+      \* A percentage of a row's height is automatic where it helps to size that row (CSS Sizing 3 §5.2.1).
+      IsCyclic(i, row) == row = Absent /\ items[i].node # Null /\ GridIsShare(items[i])
       Measured(i) ==
         LET area == GridArea(lefts, widths, GridSpans(plan.placement, i, 1))
             row == IF places[2] # Absent THEN GridArea(places[2].starts, places[2].sizes, GridSpans(plan.placement, i, 2))[2] ELSE GridSetRow(plan, GridSpans(plan.placement, i, 2))
             isPlain == ~ModeIsCrossed(items[i]) /\ items[i].display # N("embedded") /\ (IF items[i].node = Null THEN TRUE ELSE AspectOf(items[i]) = Absent)
-            \* A percentage of a row's height is automatic where it helps to size that row (CSS Sizing 3 §5.2.1).
             ready == IF isPlain THEN [g |-> g, item |-> items[i]] ELSE GridReady(g, box, items[i], plan, i, tried)
-            item == LayoutSettled(ready.item, area[2], row)
-            edges == GridEdges(item, area[2])
+            settled == LayoutSettled(ready.item, area[2], row)
+            edges == GridEdges(settled, area[2])
+            item == GridTold(box, settled, edges, <<area[2], row>>, <<area[2], row>>)
             wide == GridWide(ready.g, box, item, edges, area[2])
-            asked == FlexAsked(ready.g, item, edges, 2, <<area[2], row>>)
-            tall == FlexClamp(ready.g, item, edges, 2, <<area[2], row>>, IF asked # Absent THEN asked ELSE FlexTall(ready.g, item, edges, wide, <<area[2], row>>))
+            free == IF (ModeIsCrossed(item) /\ ~IsCyclic(i, row)) \/ item.display = N("embedded") THEN item ELSE LayoutSettled(items[i], area[2], row)
+            asked == FlexAsked(ready.g, free, edges, 2, <<area[2], row>>)
+            tall == FlexClamp(ready.g, free, edges, 2, <<area[2], row>>, IF asked # Absent THEN asked ELSE FlexTall(ready.g, free, edges, wide, <<area[2], row>>))
             placed == LayoutPlace(ready.g, [item EXCEPT !.flow = "item"], 0, 0, wide, tall, <<>>, area[2])
             Lean(axis, size) == IF GridPrefers(box, item, axis) = "none" \/ GridIsCyclic(items[i], axis, plan.tracks[axis], GridSpans(plan.placement, i, axis)) THEN GridUpright ELSE GridLean(box, item, axis, edges, placed, size)
         IN [edges |-> edges, area |-> area, w |-> wide, h |-> tall, leans |-> <<Lean(1, wide + FlexExtra(edges)[1]), Lean(2, tall + FlexExtra(edges)[2])>>]
@@ -494,7 +532,7 @@ GridLaid(g, box, given, w, h, own, tried) ==
             around == FlexExtra(one.edges)[2] + FlexSpace(FlexMargins(one.edges, 2))
             outer == one.h + around
             \* A crossed item can take the height of its longest word or that of its one longest line.
-            isLined == ModeIsCrossed(items[i]) /\ items[i].display # N("embedded") /\ (IF items[i].node = Null THEN TRUE ELSE items[i].v[N("height")] = N("auto"))
+            isLined == ModeIsCrossed(items[i]) /\ items[i].display # N("embedded") /\ (IF items[i].node = Null THEN TRUE ELSE items[i].v[N("height")] = N("auto") \/ (GridIsShare(items[i]) /\ GridSetRow(plan, GridSpans(plan.placement, i, 2)) = Absent))
             lined == LayoutSpan(ModeInto(g, items[i]), ModeInner(items[i]))
             Bound(size) == FlexClamp(g, items[i], one.edges, 2, <<one.area[2], Absent>>, size) + around
         IN IF SubgridIsTied(items[i], 2) THEN SubgridEntries(g, items[i], 2, one.w)
@@ -512,9 +550,9 @@ LayoutGrid(strips, box, x, y, w, given, floats) ==
       kids == FlexKids(box)
       items == kids.items
       sides == FlexExtra(LayoutEdges(box.v, 0))[2]
-      isCrossing == \E i \in DOMAIN items : ModeIsCrossed(items[i])
+      isFollowed == \E i \in DOMAIN items : GridFollows(box, items[i])
       isLanes == LayoutIsLanes(box)
-      Tried(h) == IF isLanes THEN LanesLaid(g, box, items, w, h, given) ELSE LET one == GridLaid(g, box, items, w, h, given, Absent) IN IF isCrossing /\ GridIsLoose(one.plan.tracks[2]) THEN GridLaid(g, box, items, w, h, given, one.heights) ELSE one
+      Tried(h) == IF isLanes THEN LanesLaid(g, box, items, w, h, given) ELSE LET one == GridLaid(g, box, items, w, h, given, Absent) IN IF isFollowed /\ GridIsLoose(one.plan.tracks[2]) THEN GridLaid(g, box, items, w, h, given, one.heights) ELSE one
       first == Tried(given)
       settled == LayoutClamp(box.v, first.whole, N("height"), Absent, sides)
       IsShare(name) == FetchFind(box.v[name], <<37>>, 1) # 0
@@ -544,15 +582,12 @@ LayoutGrid(strips, box, x, y, w, given, floats) ==
             own == FlexExtra(edges)
             isTall == GridIsStretched(box, item, edges, 2)
             asked == FlexAsked(g, item, edges, 2, hold)
+            isCapped == IF item.node = Null THEN FALSE ELSE FetchFind(items[i].v[N("min-height")] \o items[i].v[N("max-height")], <<37>>, 1) # 0
             free == LayoutMax(rows[2] - own[2] - FlexSpace(FlexMargins(edges, 2)), 0)
-            \* An image stretches only when it's told to, and its other size follows (§6.2).
-            Told(axis) == GridAlign(box, item, axis).word \in (IF "isFilling" \in DOMAIN item THEN {N("stretch"), N("normal")} ELSE {N("stretch")}) /\ FlexAuto(FlexMargins(edges, axis)) = 0 /\ item.v[FlexSideNames[axis]] = N("auto")
-            Fitted(axis) == IF ~Told(axis) THEN <<>> ELSE FlexSideNames[axis] :> CssNumberText(LayoutNum(FlexCalced(item, edges, axis, hold, LayoutMax(room[axis] - own[axis] - FlexSpace(FlexMargins(edges, axis)), 0)))) \o N("px")
-            fitted == Fitted(1) @@ Fitted(2)
-            told == IF fitted = <<>> THEN item ELSE [item EXCEPT !.v = fitted @@ (N("box-sizing") :> N("content-box")) @@ LayoutUncalced(item.v, DOMAIN fitted) @@ @]
-            size == IF item.display = N("embedded") THEN LET used == LayoutEmbeddedSize(g, told, edges, hold[1], hold[2]) IN <<used.w, used.h>>
-                    ELSE <<IF isLanes /\ ~isStacked /\ GridIsStretched(box, item, edges, 1) THEN FlexClamp(g, item, edges, 1, hold, FlexCalced(item, edges, 1, hold, LayoutMax(one.area[2] - own[1] - FlexSpace(FlexMargins(edges, 1)), 0))) ELSE one.w,
-                           IF isTall THEN FlexClamp(g, item, edges, 2, hold, FlexCalced(item, edges, 2, hold, free)) ELSE IF asked # Absent THEN FlexClamp(g, item, edges, 2, hold, asked) ELSE one.h>>
+            reached == IF ~isTall \/ item.node = Null \/ ModeIsCrossed(item) THEN item ELSE [item EXCEPT !.v = (N("height") :> GridSizeText(item, edges, 2, free)) @@ LayoutUncalced(item.v, {N("height")}) @@ @]
+            size == IF item.display = N("embedded") THEN LET used == LayoutEmbeddedSize(g, GridTold(box, item, edges, hold, room), edges, hold[1], hold[2]) IN <<used.w, used.h>>
+                    ELSE <<IF isLanes /\ ~isStacked /\ GridIsStretched(box, item, edges, 1) THEN FlexClamp(g, item, edges, 1, hold, FlexCalced(item, edges, 1, hold, LayoutMax(one.area[2] - own[1] - FlexSpace(FlexMargins(edges, 1)), 0))) ELSE IF ~isLanes /\ GridFollows(box, item) THEN GridWide(IF ModeIsCrossed(item) THEN [g EXCEPT !.across = rows[2]] ELSE g, box, reached, edges, one.area[2]) ELSE one.w,
+                           IF isTall THEN FlexClamp(g, item, edges, 2, hold, FlexCalced(item, edges, 2, hold, free)) ELSE IF asked # Absent THEN FlexClamp(g, item, edges, 2, hold, asked) ELSE IF isCapped THEN FlexClamp(g, item, edges, 2, hold, one.h) ELSE one.h>>
             Offset(axis) ==
               LET margins == FlexMargins(edges, axis)
                   spare == room[axis] - size[axis] - own[axis] - FlexSpace(margins)
@@ -672,7 +707,7 @@ GridHolds(grid, item, x, y, w, h) ==
             to == IF last.k = "auto" \/ ~isSet THEN Absent ELSE IF Track(both[2]) \in 1..(count + 1) THEN Track(both[2]) ELSE Absent
             Start(i) == IF i > count THEN grid.starts[axis][count] + grid.sizes[axis][count] ELSE grid.starts[axis][i]
             End(i) == IF i = 1 THEN grid.starts[axis][1] ELSE grid.starts[axis][i - 1] + grid.sizes[axis][i - 1]
-        IN IF count = 0 THEN <<Absent, Absent>> ELSE <<IF from = Absent THEN Absent ELSE Start(from), IF to = Absent THEN Absent ELSE End(to)>>
+        IN IF count = 0 THEN <<IF from = Absent THEN Absent ELSE 0, IF to = Absent THEN Absent ELSE 0>> ELSE <<IF from = Absent THEN Absent ELSE Start(from), IF to = Absent THEN Absent ELSE End(to)>>
       across == Ends(1)
       down == Ends(2)
       ends == IF grid.isRight THEN <<IF across[2] = Absent THEN Absent ELSE grid.w - across[2], IF across[1] = Absent THEN Absent ELSE grid.w - across[1]>> ELSE across

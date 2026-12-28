@@ -15233,5 +15233,700 @@
     "test": "websockets/Create-protocols-repeated-case-insensitive.any.worker.html?wpt_flags=h2",
     "subtest": "Create WebSocket - Pass a valid URL and an array of protocol strings with repeated values but different case - SYNTAX_ERR is thrown",
     "reason": "The WebSockets standard compares protocols by their code units, so protocols that differ in case are two protocols."
+  },
+  {
+    "test": "bluetooth/bidi/idl/idlharness.tentative.https.window.js",
+    "subtest": "BluetoothAdvertisingEvent must be primary interface of event",
+    "reason": "BluetoothAdvertisingEvent's constructor needs a second argument with a device (https://webbluetoothcg.github.io/web-bluetooth/#dictdef-bluetoothadvertisingeventinit). The test passes only the type, so its event stays undefined."
+  },
+  {
+    "test": "bluetooth/bidi/idl/idlharness.tentative.https.window.js",
+    "subtest": "Stringification of event",
+    "reason": "BluetoothAdvertisingEvent's constructor needs a second argument with a device (https://webbluetoothcg.github.io/web-bluetooth/#dictdef-bluetoothadvertisingeventinit). The test passes only the type, so its event stays undefined."
+  },
+  {
+    "test": "bluetooth/bidi/idl/idlharness.tentative.https.window.js",
+    "subtest": "BluetoothAdvertisingEvent interface: event must inherit property \"device\" with the proper type",
+    "reason": "BluetoothAdvertisingEvent's constructor needs a second argument with a device (https://webbluetoothcg.github.io/web-bluetooth/#dictdef-bluetoothadvertisingeventinit). The test passes only the type, so its event stays undefined."
+  },
+  {
+    "test": "bluetooth/bidi/idl/idlharness.tentative.https.window.js",
+    "subtest": "BluetoothAdvertisingEvent interface: event must inherit property \"uuids\" with the proper type",
+    "reason": "BluetoothAdvertisingEvent's constructor needs a second argument with a device (https://webbluetoothcg.github.io/web-bluetooth/#dictdef-bluetoothadvertisingeventinit). The test passes only the type, so its event stays undefined."
+  },
+  {
+    "test": "bluetooth/bidi/idl/idlharness.tentative.https.window.js",
+    "subtest": "BluetoothAdvertisingEvent interface: event must inherit property \"name\" with the proper type",
+    "reason": "BluetoothAdvertisingEvent's constructor needs a second argument with a device (https://webbluetoothcg.github.io/web-bluetooth/#dictdef-bluetoothadvertisingeventinit). The test passes only the type, so its event stays undefined."
+  },
+  {
+    "test": "bluetooth/bidi/idl/idlharness.tentative.https.window.js",
+    "subtest": "BluetoothAdvertisingEvent interface: event must inherit property \"appearance\" with the proper type",
+    "reason": "BluetoothAdvertisingEvent's constructor needs a second argument with a device (https://webbluetoothcg.github.io/web-bluetooth/#dictdef-bluetoothadvertisingeventinit). The test passes only the type, so its event stays undefined."
+  },
+  {
+    "test": "bluetooth/bidi/idl/idlharness.tentative.https.window.js",
+    "subtest": "BluetoothAdvertisingEvent interface: event must inherit property \"txPower\" with the proper type",
+    "reason": "BluetoothAdvertisingEvent's constructor needs a second argument with a device (https://webbluetoothcg.github.io/web-bluetooth/#dictdef-bluetoothadvertisingeventinit). The test passes only the type, so its event stays undefined."
+  },
+  {
+    "test": "bluetooth/bidi/idl/idlharness.tentative.https.window.js",
+    "subtest": "BluetoothAdvertisingEvent interface: event must inherit property \"rssi\" with the proper type",
+    "reason": "BluetoothAdvertisingEvent's constructor needs a second argument with a device (https://webbluetoothcg.github.io/web-bluetooth/#dictdef-bluetoothadvertisingeventinit). The test passes only the type, so its event stays undefined."
+  },
+  {
+    "test": "bluetooth/bidi/idl/idlharness.tentative.https.window.js",
+    "subtest": "BluetoothAdvertisingEvent interface: event must inherit property \"manufacturerData\" with the proper type",
+    "reason": "BluetoothAdvertisingEvent's constructor needs a second argument with a device (https://webbluetoothcg.github.io/web-bluetooth/#dictdef-bluetoothadvertisingeventinit). The test passes only the type, so its event stays undefined."
+  },
+  {
+    "test": "bluetooth/bidi/idl/idlharness.tentative.https.window.js",
+    "subtest": "BluetoothAdvertisingEvent interface: event must inherit property \"serviceData\" with the proper type",
+    "reason": "BluetoothAdvertisingEvent's constructor needs a second argument with a device (https://webbluetoothcg.github.io/web-bluetooth/#dictdef-bluetoothadvertisingeventinit). The test passes only the type, so its event stays undefined."
+  },
+  {
+    "test": "html/dom/idlharness.https.html?exclude=(Document|Window|HTML.+)",
+    "subtest": "CustomStateSet interface: setlike<DOMString>",
+    "reason": "Web IDL makes \"keys\" of a setlike interface the function that is the value of \"values\" (https://webidl.spec.whatwg.org/#js-set-keys)."
+  },
+  {
+    "test": "html/dom/idlharness.https.html?exclude=(Document|Window|HTML.+)",
+    "subtest": "Location interface: stringifier",
+    "reason": "Location's stringifier is unforgeable, so \"toString\" exists on the object and not on the interface prototype object (https://webidl.spec.whatwg.org/#js-stringifier)."
+  },
+  {
+    "test": "speech-api/idlharness.https.window.js",
+    "subtest": "SpeechGrammar must be primary interface of new SpeechGrammar()",
+    "reason": "SpeechGrammar has no constructor in the draft or in the interface file, so \"new SpeechGrammar()\" throws (https://webaudio.github.io/web-speech-api/#speechreco-speechgrammar)."
+  },
+  {
+    "test": "speech-api/idlharness.https.window.js",
+    "subtest": "Stringification of new SpeechGrammar()",
+    "reason": "SpeechGrammar has no constructor in the draft or in the interface file, so \"new SpeechGrammar()\" throws (https://webaudio.github.io/web-speech-api/#speechreco-speechgrammar)."
+  },
+  {
+    "test": "speech-api/idlharness.https.window.js",
+    "subtest": "SpeechGrammar interface: new SpeechGrammar() must inherit property \"src\" with the proper type",
+    "reason": "SpeechGrammar has no constructor in the draft or in the interface file, so \"new SpeechGrammar()\" throws (https://webaudio.github.io/web-speech-api/#speechreco-speechgrammar)."
+  },
+  {
+    "test": "speech-api/idlharness.https.window.js",
+    "subtest": "SpeechGrammar interface: new SpeechGrammar() must inherit property \"weight\" with the proper type",
+    "reason": "SpeechGrammar has no constructor in the draft or in the interface file, so \"new SpeechGrammar()\" throws (https://webaudio.github.io/web-speech-api/#speechreco-speechgrammar)."
+  },
+  {
+    "test": "css/css-typed-om/idlharness.html",
+    "subtest": "CSSNumericValue interface: calling parse(USVString) on unitValue with too few arguments must throw TypeError",
+    "reason": "A static operation exists only on the interface object that declares it (https://webidl.spec.whatwg.org/#js-operations). The test looks for it as an own property of a derived interface's object."
+  },
+  {
+    "test": "css/css-typed-om/idlharness.html",
+    "subtest": "CSSStyleValue interface: calling parse(USVString, USVString) on unitValue with too few arguments must throw TypeError",
+    "reason": "A static operation exists only on the interface object that declares it (https://webidl.spec.whatwg.org/#js-operations). The test looks for it as an own property of a derived interface's object."
+  },
+  {
+    "test": "css/css-typed-om/idlharness.html",
+    "subtest": "CSSStyleValue interface: calling parseAll(USVString, USVString) on unitValue with too few arguments must throw TypeError",
+    "reason": "A static operation exists only on the interface object that declares it (https://webidl.spec.whatwg.org/#js-operations). The test looks for it as an own property of a derived interface's object."
+  },
+  {
+    "test": "css/css-typed-om/idlharness.html",
+    "subtest": "CSSNumericValue interface: calling parse(USVString) on mathSum with too few arguments must throw TypeError",
+    "reason": "A static operation exists only on the interface object that declares it (https://webidl.spec.whatwg.org/#js-operations). The test looks for it as an own property of a derived interface's object."
+  },
+  {
+    "test": "css/css-typed-om/idlharness.html",
+    "subtest": "CSSStyleValue interface: calling parse(USVString, USVString) on mathSum with too few arguments must throw TypeError",
+    "reason": "A static operation exists only on the interface object that declares it (https://webidl.spec.whatwg.org/#js-operations). The test looks for it as an own property of a derived interface's object."
+  },
+  {
+    "test": "css/css-typed-om/idlharness.html",
+    "subtest": "CSSStyleValue interface: calling parseAll(USVString, USVString) on mathSum with too few arguments must throw TypeError",
+    "reason": "A static operation exists only on the interface object that declares it (https://webidl.spec.whatwg.org/#js-operations). The test looks for it as an own property of a derived interface's object."
+  },
+  {
+    "test": "css/css-typed-om/idlharness.html",
+    "subtest": "CSSStyleValue interface: calling parse(USVString, USVString) on transformValue with too few arguments must throw TypeError",
+    "reason": "A static operation exists only on the interface object that declares it (https://webidl.spec.whatwg.org/#js-operations). The test looks for it as an own property of a derived interface's object."
+  },
+  {
+    "test": "css/css-typed-om/idlharness.html",
+    "subtest": "CSSStyleValue interface: calling parseAll(USVString, USVString) on transformValue with too few arguments must throw TypeError",
+    "reason": "A static operation exists only on the interface object that declares it (https://webidl.spec.whatwg.org/#js-operations). The test looks for it as an own property of a derived interface's object."
+  },
+  {
+    "test": "touch-events/idlharness.window.js",
+    "subtest": "GlobalEventHandlers interface: window must inherit property \"ontouchstart\" with the proper type",
+    "reason": "The regular attributes of a global interface are defined on the global object itself (https://webidl.spec.whatwg.org/#js-attributes). The test expects them in its prototype chain."
+  },
+  {
+    "test": "touch-events/idlharness.window.js",
+    "subtest": "GlobalEventHandlers interface: window must inherit property \"ontouchend\" with the proper type",
+    "reason": "The regular attributes of a global interface are defined on the global object itself (https://webidl.spec.whatwg.org/#js-attributes). The test expects them in its prototype chain."
+  },
+  {
+    "test": "touch-events/idlharness.window.js",
+    "subtest": "GlobalEventHandlers interface: window must inherit property \"ontouchmove\" with the proper type",
+    "reason": "The regular attributes of a global interface are defined on the global object itself (https://webidl.spec.whatwg.org/#js-attributes). The test expects them in its prototype chain."
+  },
+  {
+    "test": "touch-events/idlharness.window.js",
+    "subtest": "GlobalEventHandlers interface: window must inherit property \"ontouchcancel\" with the proper type",
+    "reason": "The regular attributes of a global interface are defined on the global object itself (https://webidl.spec.whatwg.org/#js-attributes). The test expects them in its prototype chain."
+  },
+  {
+    "test": "html/semantics/forms/the-input-element/color.html",
+    "subtest": "System colors are parsed",
+    "reason": "CSS Color 4 leaves the value of a system color to the host (https://drafts.csswg.org/css-color-4/#css-system-colors). ActiveBorder is ButtonBorder, which is black here, as Chromium computes it in styles."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/column-gap-decorations-011.tentative.html",
+    "subtest": "looks like its reference: 3440 pixels differ, the first at 192,47",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/column-gap-decorations-013.tentative.html",
+    "subtest": "looks like its reference: 2752 pixels differ, the first at 0,47",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/column-gap-decorations-021.tentative.html",
+    "subtest": "looks like its reference: 2752 pixels differ, the first at 192,47",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/column-gap-decorations-022.tentative.html",
+    "subtest": "looks like its reference: 3920 pixels differ, the first at 192,43",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/column-gap-decorations-inset-overlap-join-fill-reverse.tentative.html",
+    "subtest": "looks like its reference: 6128 pixels differ, the first at 0,40",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/column-gap-decorations-list-fill-reverse.tentative.html",
+    "subtest": "looks like its reference: 960 pixels differ, the first at 0,33",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/column-gap-decorations-list-fill-track-reverse.tentative.html",
+    "subtest": "looks like its reference: 2320 pixels differ, the first at 63,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/column-gap-decorations-list-rtl-track-reverse.tentative.html",
+    "subtest": "looks like its reference: 320 pixels differ, the first at 63,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/column-gap-decorations-list-track-reverse.tentative.html",
+    "subtest": "looks like its reference: 320 pixels differ, the first at 63,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-around-009.tentative.html",
+    "subtest": "looks like its reference: 63304 pixels differ, the first at 0,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-012.tentative.html",
+    "subtest": "looks like its reference: 480 pixels differ, the first at 68,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/column-gap-decorations-rule-visibility-items-between-013.tentative.html",
+    "subtest": "looks like its reference: 63384 pixels differ, the first at 0,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/fragmentation/column-gap-decorations-fragmentation-012.html",
+    "subtest": "looks like its reference: 13680 pixels differ, the first at 80,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/row-gap-decorations-015.tentative.html",
+    "subtest": "looks like its reference: 3440 pixels differ, the first at 61,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/row-gap-decorations-016.tentative.html",
+    "subtest": "looks like its reference: 2752 pixels differ, the first at 47,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/row-gap-decorations-020.tentative.html",
+    "subtest": "looks like its reference: 2880 pixels differ, the first at 102,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\" and \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/row-gap-decorations-inset-overlap-join-track-reverse.tentative.html",
+    "subtest": "looks like its reference: 2304 pixels differ, the first at 82,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/row-gap-decorations-list-fill-reverse.tentative.html",
+    "subtest": "looks like its reference: 960 pixels differ, the first at 33,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/row-gap-decorations-list-fill-track-reverse.tentative.html",
+    "subtest": "looks like its reference: 2320 pixels differ, the first at 33,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/row-gap-decorations-list-rtl-fill-reverse.tentative.html",
+    "subtest": "looks like its reference: 960 pixels differ, the first at 33,0",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/row-gap-decorations-list-track-reverse.tentative.html",
+    "subtest": "looks like its reference: 320 pixels differ, the first at 0,63",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-gaps/grid-lanes/row-gap-decorations-rule-visibility-items-between-012.tentative.html",
+    "subtest": "looks like its reference: 480 pixels differ, the first at 0,68",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/invalidation/grid-lanes-direction-dynamic-change-002.tentative.html",
+    "subtest": "#gridLanes 2",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/invalidation/grid-lanes-direction-dynamic-change-002.tentative.html",
+    "subtest": "#gridLanes 3",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/invalidation/grid-lanes-pack-dynamic-change.tentative.html",
+    "subtest": "looks like its reference: 5000 pixels differ, the first at 58,51",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html",
+    "subtest": "Property grid-lanes-direction value 'row'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html",
+    "subtest": "Property grid-lanes-direction value 'column'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html",
+    "subtest": "Property grid-lanes-direction value 'row track-reverse'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html",
+    "subtest": "Property grid-lanes-direction value 'row fill-reverse'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html",
+    "subtest": "Property grid-lanes-direction value 'row track-reverse fill-reverse'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html",
+    "subtest": "Property grid-lanes-direction value 'row fill-reverse track-reverse'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html",
+    "subtest": "Property grid-lanes-direction value 'column track-reverse'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html",
+    "subtest": "Property grid-lanes-direction value 'column fill-reverse'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html",
+    "subtest": "Property grid-lanes-direction value 'column track-reverse fill-reverse'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html",
+    "subtest": "Property grid-lanes-direction value 'column fill-reverse track-reverse'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-direction-computed.html",
+    "subtest": "Property grid-lanes-direction value 'normal'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-direction\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-pack-computed.html",
+    "subtest": "Property grid-lanes-pack value 'normal'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-pack-computed.html",
+    "subtest": "Property grid-lanes-pack value 'dense'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses \"grid-lanes-pack\"."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value '\"a b\" 1fr 2fr row'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value '8px column'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value '8px column track-reverse fill-reverse'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value '\"a b c\" 10% 20% 30% row track-reverse'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value '\"a b\" 10px 20px column fill-reverse'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value 'min-content row fill-reverse track-reverse'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value 'repeat(5, auto)'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value 'row track-reverse repeat(3, 1fr) \"a b b\"'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value '100px 200px'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value '\"a b c\" row track-reverse 1fr 2fr 3fr'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value 'row fill-reverse minmax(100px, 1fr)'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value 'fit-content(200px) \"area\" column'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value 'column \"a b\" [line1] 1fr [line2] 2fr'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/tentative/parsing/grid-lanes-shorthand-computed.html",
+    "subtest": "Property grid-lanes value 'row repeat(auto-fill, 100px)'",
+    "reason": "The draft has no property yet that orients or packs grid lanes (https://drafts.csswg.org/css-grid-3/#grid-lanes-orientation). The test uses the \"grid-lanes\" shorthand."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/track-sizing/column-subgrid-auto-fit-002.html",
+    "subtest": "CSS Grid Lanes Test: auto-fit columns collapse around an auto-placed subgrid",
+    "reason": "An automatically placed item counts for the first empty track, so auto-fit keeps two tracks here (https://drafts.csswg.org/css-grid-3/#repeat-auto-fit)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/track-sizing/row-subgrid-auto-fit-002.html",
+    "subtest": "CSS Grid Lanes Test: auto-fit rows collapse around an auto-placed subgrid",
+    "reason": "An automatically placed item counts for the first empty track, so auto-fit keeps two tracks here (https://drafts.csswg.org/css-grid-3/#repeat-auto-fit)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-subgrid-with-scrollbar-002.html",
+    "subtest": "Adding and removing a scrollbar updates explicit nested subgrids",
+    "reason": "No standard defines \"::-webkit-scrollbar\", and the host has overlay scroll bars, which take no space (https://drafts.csswg.org/css-overflow-3/#scrollbar-layout)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-subgrid-with-scrollbar-002.html",
+    "subtest": "Inherited rows refresh when scrollbar-only BSP changes back to zero",
+    "reason": "No standard defines \"::-webkit-scrollbar\", and the host has overlay scroll bars, which take no space (https://drafts.csswg.org/css-overflow-3/#scrollbar-layout)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-lanes-subgridded-to-grid-lanes/track-sizing/row-subgrid-with-scrollbar-003.html",
+    "subtest": "Percentage gutter follows the inherited size as scrollbars appear and disappear",
+    "reason": "No standard defines \"::-webkit-scrollbar\", and the host has overlay scroll bars, which take no space (https://drafts.csswg.org/css-overflow-3/#scrollbar-layout)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-vertWM-001.html",
+    "subtest": "looks like its reference: 288 pixels differ, the first at 34,200",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-vertWM-002.html",
+    "subtest": "looks like its reference: 288 pixels differ, the first at 34,200",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-vertWM-last-baseline-001.html",
+    "subtest": "looks like its reference: 64 pixels differ, the first at 37,6",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-vertWM-last-baseline-002.html",
+    "subtest": "looks like its reference: 64 pixels differ, the first at 37,6",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-001.html",
+    "subtest": "looks like its reference: 256 pixels differ, the first at 14,164",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-img-001.html",
+    "subtest": "looks like its reference: 888 pixels differ, the first at 44,244",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-img-last-baseline-001.html",
+    "subtest": "looks like its reference: 208 pixels differ, the first at 47,0",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-img-last-baseline-002.html",
+    "subtest": "looks like its reference: 64 pixels differ, the first at 44,4",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-last-baseline-001.html",
+    "subtest": "looks like its reference: 64 pixels differ, the first at 47,6",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-rtl-001.html",
+    "subtest": "looks like its reference: 224 pixels differ, the first at 34,200",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-rtl-002.html",
+    "subtest": "looks like its reference: 224 pixels differ, the first at 34,200",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-rtl-last-baseline-001.html",
+    "subtest": "looks like its reference: 64 pixels differ, the first at 37,6",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-rtl-last-baseline-002.html",
+    "subtest": "looks like its reference: 64 pixels differ, the first at 37,6",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-vertWM-001.html",
+    "subtest": "looks like its reference: 224 pixels differ, the first at 6,184",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-vertWM-002.html",
+    "subtest": "looks like its reference: 224 pixels differ, the first at 6,184",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-vertWM-last-baseline-001.html",
+    "subtest": "looks like its reference: 64 pixels differ, the first at 45,14",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-align-self-vertWM-last-baseline-002.html",
+    "subtest": "looks like its reference: 64 pixels differ, the first at 45,14",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-001.html",
+    "subtest": "looks like its reference: 320 pixels differ, the first at 8,146",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-img-001.html",
+    "subtest": "looks like its reference: 1020 pixels differ, the first at 7,206",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-img-last-baseline-001.html",
+    "subtest": "looks like its reference: 219 pixels differ, the first at 53,14",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-last-baseline-001.html",
+    "subtest": "looks like its reference: 64 pixels differ, the first at 45,14",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-rtl-001.html",
+    "subtest": "looks like its reference: 288 pixels differ, the first at 6,184",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-rtl-002.html",
+    "subtest": "looks like its reference: 288 pixels differ, the first at 6,184",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-rtl-last-baseline-001.html",
+    "subtest": "looks like its reference: 64 pixels differ, the first at 45,14",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/abspos/grid-abspos-staticpos-justify-self-rtl-last-baseline-002.html",
+    "subtest": "looks like its reference: 64 pixels differ, the first at 45,14",
+    "reason": "The item fits neither its area nor the bounding box of that and the containing block, so it is aligned to the start (https://drafts.csswg.org/css-align-3/#auto-safety-position)."
+  },
+  {
+    "test": "css/css-grid/subgrid/grid-gap-002.html",
+    "subtest": "looks like its reference: 2128 pixels differ, the first at 11,59",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/subgrid/grid-gap-003.html",
+    "subtest": "looks like its reference: 360 pixels differ, the first at 1,31",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/subgrid/orthogonal-writing-mode-001.html",
+    "subtest": "looks like its reference: 400 pixels differ, the first at 9,213",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/subgrid/orthogonal-writing-mode-002.html",
+    "subtest": "looks like its reference: 804 pixels differ, the first at 183,55",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/subgrid/orthogonal-writing-mode-003.html",
+    "subtest": "looks like its reference: 14237 pixels differ, the first at 9,36",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/subgrid/orthogonal-writing-mode-004.html",
+    "subtest": "looks like its reference: 600 pixels differ, the first at 1,10",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/gap/column-subgrid-grid-gap-015.html",
+    "subtest": "looks like its reference: 10980 pixels differ, the first at 112,0",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/gap/row-subgrid-grid-gap-015.html",
+    "subtest": "looks like its reference: 10980 pixels differ, the first at 1,34",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/track-sizing/column-subgrid-extra-margin-001.html",
+    "subtest": "looks like its reference: 424 pixels differ, the first at 49,9",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/track-sizing/column-subgrid-extra-margin-002.html",
+    "subtest": "looks like its reference: 2215 pixels differ, the first at 190,8",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/track-sizing/column-subgrid-extra-margin-003.html",
+    "subtest": "looks like its reference: 192 pixels differ, the first at 54,9",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/track-sizing/column-subgrid-extra-margin-004.html",
+    "subtest": "looks like its reference: 2200 pixels differ, the first at 190,8",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/track-sizing/row-subgrid-extra-margin-002.html",
+    "subtest": "looks like its reference: 2416 pixels differ, the first at 9,54",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/track-sizing/row-subgrid-extra-margin-003.html",
+    "subtest": "looks like its reference: 1500 pixels differ, the first at 9,26",
+    "reason": "The draft adds a subgrid's edge to an item that spans the empty tracks there and its nearest item, not to the last track alone (https://drafts.csswg.org/css-grid-2/#subgrid-edge-placeholders)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/track-sizing/column-subgrid-extra-margin-005.html",
+    "subtest": "looks like its reference: 15000 pixels differ, the first at 108,8",
+    "reason": "The subgrids have no items, so their edges count once, for the whole item that spans the five tracks (https://drafts.csswg.org/css-grid-2/#subgrid-size-contribution)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/track-sizing/row-subgrid-extra-margin-005.html",
+    "subtest": "looks like its reference: 5000 pixels differ, the first at 8,108",
+    "reason": "The subgrids have no items, so their edges count once, for the whole item that spans the five tracks (https://drafts.csswg.org/css-grid-2/#subgrid-size-contribution)."
+  },
+  {
+    "test": "css/css-grid/layout-algorithm/grid-track-ignores-max-size-001.html",
+    "subtest": "looks like its reference: 9000 pixels differ, the first at 8,61",
+    "reason": "Tracks that would make the grid larger than its largest size are maximized in that size instead (https://drafts.csswg.org/css-grid-2/#algo-grow-tracks)."
+  },
+  {
+    "test": "css/css-grid/layout-algorithm/grid-track-ignores-max-size-002.html",
+    "subtest": "looks like its reference: 9000 pixels differ, the first at 8,61",
+    "reason": "Tracks that would make the grid larger than its largest size are maximized in that size instead (https://drafts.csswg.org/css-grid-2/#algo-grow-tracks)."
+  },
+  {
+    "test": "css/css-grid/layout-algorithm/grid-track-ignores-max-size-explicit-columns.html",
+    "subtest": "looks like its reference: 9000 pixels differ, the first at 8,61",
+    "reason": "Tracks that would make the grid larger than its largest size are maximized in that size instead (https://drafts.csswg.org/css-grid-2/#algo-grow-tracks)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/line-names/row-line-names-005.html",
+    "subtest": "looks like its reference: 3528 pixels differ, the first at 490,490",
+    "reason": "The rows of the third subgrid are on an axis that it does not share, where the resolved value lists implicit tracks too (https://drafts.csswg.org/css-grid-2/#resolved-track-list-standalone)."
+  },
+  {
+    "test": "css/css-grid/grid-lanes/subgrid/grid-subgridded-to-grid-lanes/line-names/row-line-names-008.html",
+    "subtest": "looks like its reference: 2709 pixels differ, the first at 30,42",
+    "reason": "The reference turns the row lines around for \"direction: rtl\", which reverses only the inline axis (https://drafts.csswg.org/css-writing-modes-4/#text-direction)."
+  },
+  {
+    "test": "css/css-grid/subgrid/subgrid-item-with-margin-left-auto.html",
+    "subtest": "looks like its reference: 1520 pixels differ, the first at 368,16",
+    "reason": "The sentence at the top of the test isn't the one of its reference."
+  },
+  {
+    "test": "css/css-grid/alignment/grid-item-no-aspect-ratio-stretch-4.html",
+    "subtest": "looks like its reference: 71243 pixels differ, the first at 106,18",
+    "reason": "An SVG image without a view box gets one from its width and height, and a side of zero there disables rendering (https://w3c.github.io/svgwg/svg2-draft/coords.html#SynthesizedViewBox)."
+  },
+  {
+    "test": "css/css-grid/alignment/grid-item-no-aspect-ratio-stretch-5.html",
+    "subtest": "looks like its reference: 69823 pixels differ, the first at 106,18",
+    "reason": "An SVG image without a view box gets one from its width and height, and a side of zero there disables rendering (https://w3c.github.io/svgwg/svg2-draft/coords.html#SynthesizedViewBox)."
+  },
+  {
+    "test": "css/css-grid/alignment/grid-item-no-aspect-ratio-stretch-6.html",
+    "subtest": "looks like its reference: 66283 pixels differ, the first at 106,18",
+    "reason": "An SVG image without a view box gets one from its width and height, and a side of zero there disables rendering (https://w3c.github.io/svgwg/svg2-draft/coords.html#SynthesizedViewBox)."
+  },
+  {
+    "test": "css/css-grid/alignment/grid-baseline-justify-001.html",
+    "subtest": "looks like its reference",
+    "reason": "Lines of vertical text align by their central baselines, not by the alphabetic ones (https://drafts.csswg.org/css-writing-modes-4/#text-baselines)."
+  },
+  {
+    "test": "css/css-grid/grid-definition/grid-template-columns-fit-content-001.html",
+    "subtest": "looks like its reference: 28844 pixels differ, the first at 203,206",
+    "reason": "Space that the affected tracks can't take within their limits goes to the other spanned tracks first (https://drafts.csswg.org/css-grid-2/#extra-space)."
+  },
+  {
+    "test": "css/css-grid/grid-definition/grid-template-rows-fit-content-001.html",
+    "subtest": "looks like its reference: 7629 pixels differ, the first at 118,170",
+    "reason": "Space that the affected tracks can't take within their limits goes to the other spanned tracks first (https://drafts.csswg.org/css-grid-2/#extra-space)."
   }
 ]

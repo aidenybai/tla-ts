@@ -5852,6 +5852,8 @@ RECURSIVE GridSorted(_)
 RECURSIVE GridStarts(_, _, _, _, _, _)
 RECURSIVE GridAlign(_, _, _)
 RECURSIVE GridIsStretched(_, _, _, _)
+RECURSIVE GridIsTold(_, _, _, _)
+RECURSIVE GridTold(_, _, _, _, _)
 RECURSIVE GridEdges(_, _)
 RECURSIVE GridIsOpen(_, _)
 RECURSIVE GridIsAuto(_, _, _)
@@ -5865,11 +5867,18 @@ RECURSIVE GridShim(_, _, _)
 RECURSIVE GridShimmed(_, _)
 RECURSIVE GridContribution(_, _, _, _, _, _, _)
 RECURSIVE GridSpans(_, _, _)
+RECURSIVE GridSizeText(_, _, _, _)
 RECURSIVE GridReady(_, _, _, _, _, _)
+RECURSIVE GridIsShare(_)
+RECURSIVE GridIsScaled(_)
+RECURSIVE GridPasses(_)
+RECURSIVE GridFollows(_, _)
 RECURSIVE GridIsLoose(_)
 RECURSIVE GridAcross(_, _, _, _)
 RECURSIVE GridGap(_, _, _)
 RECURSIVE GridPlan(_, _, _, _, _, _)
+RECURSIVE GridWhole(_, _, _, _)
+RECURSIVE GridSettled(_, _, _, _)
 RECURSIVE GridSpan(_, _)
 RECURSIVE GridArea(_, _, _)
 RECURSIVE GridSetRow(_, _)
@@ -6182,6 +6191,7 @@ RECURSIVE LayoutLegend(_, _)
 RECURSIVE LayoutTitled(_, _, _, _, _, _)
 RECURSIVE LayoutDone(_, _, _, _, _, _, _)
 RECURSIVE LayoutFill(_, _, _, _, _, _, _, _)
+RECURSIVE LayoutPadded(_, _)
 RECURSIVE LayoutKnownText(_, _, _)
 RECURSIVE LayoutSettled(_, _, _)
 RECURSIVE LayoutReaches(_)
@@ -6656,6 +6666,8 @@ RECURSIVE DecorList(_)
 RECURSIVE DecorValue(_, _)
 RECURSIVE DecorBreak(_, _, _)
 RECURSIVE ViewIsItem(_, _, _)
+RECURSIVE ViewPlaces(_, _, _)
+RECURSIVE ViewPlace(_, _, _)
 RECURSIVE ViewKey(_, _, _)
 RECURSIVE ViewStartsLayer(_, _)
 RECURSIVE ViewTaker(_, _)
@@ -6871,6 +6883,8 @@ RECURSIVE SketchClip(_, _)
 RECURSIVE SketchTruth(_)
 RECURSIVE SketchFrag(_, _)
 RECURSIVE SketchPiece(_, _, _)
+RECURSIVE SketchFitted(_, _, _, _)
+RECURSIVE SketchDrawing(_, _, _, _)
 RECURSIVE SketchObject(_)
 RECURSIVE SketchIsAround(_, _)
 RECURSIVE SketchOf(_, _)
@@ -10750,6 +10764,7 @@ RECURSIVE CanvasSize(_, _, _)
 RECURSIVE CanvasSolid(_, _, _, _)
 RECURSIVE VectorParams(_)
 RECURSIVE VectorViewed(_, _, _)
+RECURSIVE VectorBoxed(_, _)
 RECURSIVE VectorPicture(_, _, _, _, _, _)
 RECURSIVE VectorKids(_, _, _, _, _, _)
 RECURSIVE VectorNumber(_, _, _)
@@ -30528,6 +30543,7 @@ WebEventInits ==
    AudioProcessingEvent |-> "AudioProcessingEventInit",
    AutofillEvent |-> "AutofillEventInit",
    BeforeInstallPromptEvent |-> "EventInit",
+   BeforeUnloadEvent |-> "EventInit",
    BlobEvent |-> "BlobEventInit",
    BluetoothAdvertisingEvent |-> "BluetoothAdvertisingEventInit",
    BufferedChangeEvent |-> "BufferedChangeEventInit",
@@ -30605,8 +30621,10 @@ WebEventInits ==
    StorageEvent |-> "StorageEventInit",
    SubmitEvent |-> "SubmitEventInit",
    TaskPriorityChangeEvent |-> "TaskPriorityChangeEventInit",
+   TextEvent |-> "UIEventInit",
    TextFormatUpdateEvent |-> "TextFormatUpdateEventInit",
    TextUpdateEvent |-> "TextUpdateEventInit",
+   TimeEvent |-> "EventInit",
    ToggleEvent |-> "ToggleEventInit",
    ToolActivatedEvent |-> "ToolActivatedEventInit",
    ToolCancelEvent |-> "ToolCancelEventInit",
@@ -30638,6 +30656,7 @@ WebEventInits ==
    PeriodicSyncEvent |-> "PeriodicSyncEventInit",
    PushEvent |-> "PushEventInit",
    PushSubscriptionChangeEvent |-> "PushSubscriptionChangeEventInit",
+   RTCTransformEvent |-> "EventInit",
    SyncEvent |-> "SyncEventInit"]
 WebHandlerNames ==
   {N("animationstart"), N("animationiteration"), N("animationend"), N("animationcancel"), N("overscrollstart"), N("overscrollchanging"), N("overscrollend"), N("overscrollcancel"), N("scrollsnapchange"), N("scrollsnapchanging"), N("transitionrun"), N("transitionstart"), N("transitionend"), N("transitioncancel"), N("fencedtreeclick"), N("abort"), N("auxclick"), N("beforeinput"), N("beforematch"), N("beforetoggle"), N("blur"), N("cancel"), N("canplay"), N("canplaythrough"), N("change"), N("click"), N("close"), N("command"), N("contextlost"), N("contextmenu"), N("contextrestored"), N("copy"), N("cuechange"), N("cut"), N("dblclick"), N("drag"), N("dragend"), N("dragenter"), N("dragleave"), N("dragover"), N("dragstart"), N("drop"), N("durationchange"), N("emptied"), N("ended"), N("error"), N("focus"), N("formdata"), N("input"), N("invalid"), N("keydown"), N("keypress"), N("keyup"), N("load"), N("loadeddata"), N("loadedmetadata"), N("loadstart"), N("mousedown"), N("mouseenter"), N("mouseleave"), N("mousemove"), N("mouseout"), N("mouseover"), N("mouseup"), N("paste"), N("pause"), N("play"), N("playing"), N("progress"), N("ratechange"), N("reset"), N("resize"), N("scroll"), N("scrollend"), N("securitypolicyviolation"), N("seeked"), N("seeking"), N("select"), N("slotchange"), N("stalled"), N("submit"), N("suspend"), N("timeupdate"), N("toggle"), N("volumechange"), N("waiting"), N("webkitanimationend"), N("webkitanimationiteration"), N("webkitanimationstart"), N("webkittransitionend"), N("wheel"), N("installresult"), N("pointerover"), N("pointerenter"), N("pointerdown"), N("pointermove"), N("pointerrawupdate"), N("pointerup"), N("pointercancel"), N("pointerout"), N("pointerleave"), N("gotpointercapture"), N("lostpointercapture"), N("selectstart"), N("selectionchange"), N("touchstart"), N("touchend"), N("touchmove"), N("touchcancel"), N("beforexrselect"), N("gamepadconnected"), N("gamepaddisconnected"), N("afterprint"), N("beforeprint"), N("beforeunload"), N("hashchange"), N("languagechange"), N("message"), N("messageerror"), N("offline"), N("online"), N("pagehide"), N("pagereveal"), N("pageshow"), N("pageswap"), N("popstate"), N("rejectionhandled"), N("storage"), N("unhandledrejection"), N("unload"), N("portalactivate")}
@@ -72382,7 +72401,10 @@ GapsOfGrid(box, spans, areas) ==
   IN [GapsNone("grid", box) EXCEPT !.gaps = Of(1) \o Of(2), !.items = areas]
 GapsOfLanes(box, axis, spans, tracks, range, stacked, room, areas) ==
   LET In(track) == SelectSeq(stacked, LAMBDA one : one.first <= track /\ track <= one.last)
-      Of(track) == LET own == In(track) IN [n \in 1..LayoutMax(Len(own) - 1, 0) |-> [axis |-> 3 - axis, low |-> own[n + 1].low, high |-> own[n + 1].high, from |-> tracks[track][1], to |-> tracks[track][2], n |-> n - 1, of |-> Len(own) - 1]] \o <<>>
+      heads == [track \in DOMAIN tracks |-> LET own == In(track) IN IF own = <<>> THEN Absent ELSE own[1]]
+      Of(track) ==
+        LET own == SelectSeq(In(track), LAMBDA one : \E other \in one.first..one.last : heads[other] # one)
+        IN [n \in DOMAIN own |-> [axis |-> 3 - axis, low |-> own[n].low, high |-> own[n].high, from |-> tracks[track][1], to |-> tracks[track][2], n |-> n - 1, of |-> Len(own)]] \o <<>>
   IN [GapsNone("lanes", box) EXCEPT !.axis = axis, !.room = room, !.gaps = GapsAlong(axis, spans, range, 0, Len(spans) - 1) \o ConcatMap(GridUpTo(Len(tracks)), Of), !.items = areas]
 GapsOfFlex(box, main, lines, whole) ==
   LET all == LayoutSum([i \in DOMAIN lines |-> LayoutMax(Len(lines[i].boxes) - 1, 0)] \o <<>>)
@@ -72448,12 +72470,13 @@ GridAreas(box) ==
   LET strings == SelectSeq(CssNoSpace(CssTokensOf(box.v[N("grid-template-areas")])), LAMBDA token : token.t = "string")
       rows == [i \in DOMAIN strings |-> WebSplit(strings[i].v, 1, 1, <<>>)] \o <<>>
       names == (UNION {Range(rows[i]) : i \in DOMAIN rows}) \ {<<46>>}
+      Within(axis, lines) == LET shared == SubgridShared(box, axis) IN IF shared = Absent THEN lines ELSE IF lines[1] > shared.count THEN Absent ELSE <<lines[1], LayoutMin(lines[2], shared.count + 1)>>
       Area(name) ==
         LET held == {i \in DOMAIN rows : name \in Range(rows[i])}
             top == CHOOSE i \in held : \A other \in held : i <= other
             cells == {k \in DOMAIN rows[top] : rows[top][k] = name}
             left == CHOOSE k \in cells : \A other \in cells : k <= other
-        IN <<<<left, left + Cardinality(cells)>>, <<top, top + Cardinality(held)>>>>
+        IN <<Within(1, <<left, left + Cardinality(cells)>>), Within(2, <<top, top + Cardinality(held)>>)>>
       order == SetToSeqFrom(names, <<>>)
   IN [list |-> ([i \in DOMAIN order |-> [name |-> order[i], spans |-> Area(order[i])]] \o <<>>) \o (IF "shared" \in DOMAIN box THEN box.shared.areas ELSE <<>>), size |-> IF rows = <<>> THEN <<0, 0>> ELSE <<Len(rows[1]), Len(rows)>>]
 GridLines(box, explicit, areas, axis) ==
@@ -72669,6 +72692,12 @@ GridAlign(box, item, axis) ==
 GridIsStretched(box, item, edges, axis) ==
   /\ GridAlign(box, item, axis).word \in (IF axis = 2 /\ AspectOf(item) # Absent THEN {N("stretch")} ELSE {N("normal"), N("stretch")}) /\ FlexAuto(FlexMargins(edges, axis)) = 0
   /\ (item.node = Null \/ (IF item.node = Null THEN TRUE ELSE item.v[FlexSideNames[axis]] = N("auto") /\ (item.display # N("embedded") \/ "isFilling" \in DOMAIN item)))
+GridIsTold(box, item, edges, axis) ==
+  GridAlign(box, item, axis).word \in (IF "isFilling" \in DOMAIN item THEN {N("stretch"), N("normal")} ELSE {N("stretch")}) /\ FlexAuto(FlexMargins(edges, axis)) = 0 /\ item.v[FlexSideNames[axis]] = N("auto")
+GridTold(box, item, edges, hold, room) ==
+  LET Fitted(axis) == IF room[axis] = Absent \/ ~GridIsTold(box, item, edges, axis) THEN <<>> ELSE FlexSideNames[axis] :> GridSizeText(item, edges, axis, FlexCalced(item, edges, axis, hold, LayoutMax(room[axis] - FlexExtra(edges)[axis] - FlexSpace(FlexMargins(edges, axis)), 0)))
+      fitted == IF item.display # N("embedded") THEN <<>> ELSE Fitted(1) @@ Fitted(2)
+  IN IF fitted = <<>> THEN item ELSE [item EXCEPT !.v = fitted @@ LayoutUncalced(item.v, DOMAIN fitted) @@ @]
 GridEdges(item, base) == IF item.node = Null THEN [margin |-> <<0, 0, 0, 0>>, border |-> <<0, 0, 0, 0>>, padding |-> <<0, 0, 0, 0>>] ELSE LayoutEdges(item.v, base)
 GridIsOpen(item, axis) == item.node = Null \/ (IF item.node = Null THEN TRUE ELSE LET text == item.v[FlexSideNames[axis]] IN text \in {N("auto"), N("stretch")} \/ FetchFind(text, <<37>>, 1) # 0)
 GridIsAuto(g, item, axis) ==
@@ -72709,6 +72738,7 @@ GridContribution(g, item, axis, edges, low, high, lean) ==
       floor == GridFloor(g, item, edges, axis)
   IN [least |-> IF isAuto \/ ~isOpen THEN low ELSE floor, floor |-> floor, isAuto |-> isAuto, low |-> low, high |-> high, lean |-> lean, isLoose |-> FALSE, isNested |-> FALSE]
 GridSpans(placement, i, axis) == [first |-> placement.placed[i][axis][1] - placement.low[axis] + 1, last |-> placement.placed[i][axis][2] - placement.low[axis]]
+GridSizeText(item, edges, axis, size) == CssNumberText(LayoutNum(size + (IF item.v[N("box-sizing")] = N("border-box") THEN FlexExtra(edges)[axis] ELSE 0))) \o N("px")
 GridReady(g, box, item, plan, i, heights) ==
   LET span == GridSpans(plan.placement, i, 2)
       rows == plan.tracks[2]
@@ -72722,12 +72752,30 @@ GridReady(g, box, item, plan, i, heights) ==
       settled == LayoutSettled(item, Absent, tall)
       room == [g EXCEPT !.across = tall]
       filled == FlexClamp(g, settled, edges, 2, <<Absent, tall>>, FlexCalced(settled, edges, 2, <<Absent, tall>>, LayoutMax(tall - FlexExtra(edges)[2] - FlexSpace(FlexMargins(edges, 2)), 0)))
-  IN IF ~isKnown THEN [g |-> g, item |-> item] ELSE IF ~ModeIsCrossed(item) \/ item.display = N("embedded") THEN [g |-> g, item |-> settled] ELSE IF ~GridIsStretched(box, item, edges, 2) THEN [g |-> room, item |-> settled]
-     ELSE [g |-> room, item |-> [settled EXCEPT !.v = (N("height") :> CssNumberText(LayoutNum(filled)) \o N("px")) @@ (N("box-sizing") :> N("content-box")) @@ LayoutUncalced(settled.v, {N("height")}) @@ @]]
+      isFilled == IF item.display = N("embedded") THEN GridIsTold(box, item, edges, 2) ELSE GridIsStretched(box, item, edges, 2)
+      inner == IF ~ModeIsCrossed(item) \/ item.display = N("embedded") THEN g ELSE room
+  IN IF ~isKnown THEN [g |-> g, item |-> item] ELSE IF ~isFilled \/ item.node = Null THEN [g |-> inner, item |-> settled]
+     ELSE [g |-> inner, item |-> [settled EXCEPT !.v = (N("height") :> GridSizeText(item, edges, 2, filled)) @@ LayoutUncalced(settled.v, {N("height")}) @@ @]]
+GridIsShare(item) == FetchFind(item.v[N("height")], <<37>>, 1) # 0
+GridIsScaled(item) == (item.display = N("embedded") \/ AspectOf(item) # Absent) /\ item.v[N("width")] = N("auto")
+GridPasses(box) ==
+  LET Reaches(kid) ==
+        IF kid.k \notin {"block", "atom", "inline"} THEN FALSE ELSE IF kid.node = Null \/ kid.k = "inline" THEN GridPasses(kid) ELSE IF kid.flow = "positioned" THEN FALSE
+        ELSE IF GridIsShare(kid) THEN GridIsScaled(kid) \/ GridPasses(kid) ELSE (LayoutIsGrid(box) \/ LayoutIsFlex(box)) /\ kid.v[N("height")] = N("auto") /\ GridPasses(kid)
+  IN \E i \in DOMAIN box.kids : Reaches(box.kids[i])
+GridFollows(box, item) ==
+  LET inner == SubgridInner(item)
+      edges == GridEdges(item, 0)
+      isTold == IF item.display = N("embedded") THEN GridIsTold(box, item, edges, 2) ELSE GridIsStretched(box, item, edges, 2)
+  IN ModeIsCrossed(item) \/ (IF item.node = Null THEN FALSE ELSE IF SubgridIs(item, 1) /\ LayoutIsGrid(inner) THEN \E kid \in Range(FlexKids(inner).items) : GridFollows(inner, kid) ELSE (isTold \/ GridIsShare(item)) /\ (GridIsScaled(item) \/ (item.display # N("embedded") /\ GridPasses(item))))
 GridIsLoose(tracks) == \E i \in DOMAIN tracks : tracks[i].most.k # "fixed" \/ tracks[i].least.k # "fixed" \/ (IF tracks[i].most.k = tracks[i].least.k THEN tracks[i].least.n < tracks[i].most.n ELSE TRUE)
 GridAcross(g, box, plan, heights) ==
   LET Of(i) ==
-        LET ready == GridReady(g, box, plan.items[i], plan, i, heights)
+        LET rows == plan.tracks[2]
+            space == LayoutOr(plan.tall, LayoutSum(heights) + GridGaps(rows, 1, Len(rows), plan.gaps[2]))
+            known == [starts |-> GridStarts(rows, heights, space, plan.gaps[2], LayoutWord(box.v, N("align-content")), LayoutIsSafe(box.v, N("align-content"))), sizes |-> heights]
+            told == IF heights = Absent \/ ~SubgridIsTied(plan.items[i], 2) THEN plan.items[i] ELSE SubgridTied(box, plan.items[i], plan.host, <<GridSpans(plan.placement, i, 1), GridSpans(plan.placement, i, 2)>>, <<Absent, known>>, <<Absent, Absent>>, TRUE)
+            ready == GridReady(g, box, told, plan, i, heights)
             item == ready.item
             span == GridSpans(plan.placement, i, 1)
             edges == GridEdges(item, 0)
@@ -72749,19 +72797,21 @@ GridPlan(g, box, items, w, h, own) ==
       host == [gaps |-> gaps, lows |-> placement.low, lines |-> lines, tracks |-> tracks, areas |-> areas.list]
       Spans(i) == <<GridSpans(placement, i, 1), GridSpans(placement, i, 2)>>
   IN [tall |-> h, gaps |-> gaps, explicit |-> explicit, lines |-> lines, placement |-> placement, tracks |-> tracks, host |-> host, items |-> [i \in DOMAIN items |-> SubgridTied(box, items[i], host, Spans(i), <<Absent, Absent>>, <<Absent, Absent>>, TRUE)] \o <<>>]
+GridWhole(box, plan, across, mode) == LayoutSum(GridSized(plan.tracks[1], GridShimmed(across, box.v[N("direction")] = N("rtl")), 0, mode, plan.gaps[1], FALSE)) + GridGaps(plan.tracks[1], 1, Len(plan.tracks[1]), plan.gaps[1])
+GridSettled(g, box, plan, tall) ==
+  LET begun == GridAcross(g, box, plan, Absent)
+      isWaiting == GridIsLoose(plan.tracks[2]) /\ \E i \in DOMAIN plan.items : GridFollows(box, plan.items[i])
+  IN IF isWaiting THEN GridAcross(g, box, plan, LayoutGrid(g, box, 0, 0, GridWhole(box, plan, begun, "max"), tall, <<>>).grid.sizes[2]) ELSE begun
 GridSpan(g, box) ==
   LET items == FlexKids(box).items
       sides == FlexExtra(LayoutEdges(box.v, 0))[2]
       asked == LayoutSize(box.v, N("height"), Absent, sides)
       tall == IF asked = Absent THEN Absent ELSE LayoutClamp(box.v, asked, N("height"), Absent, sides)
       plan == GridPlan(g, box, items, Absent, tall, tall)
-      Whole(across, mode) == LayoutSum(GridSized(plan.tracks[1], GridShimmed(across, box.v[N("direction")] = N("rtl")), 0, mode, plan.gaps[1], FALSE)) + GridGaps(plan.tracks[1], 1, Len(plan.tracks[1]), plan.gaps[1])
-      begun == GridAcross(g, box, plan, Absent)
-      isWaiting == (\E i \in DOMAIN items : ModeIsCrossed(items[i])) /\ GridIsLoose(plan.tracks[2])
-      settled == IF isWaiting THEN GridAcross(g, box, plan, LayoutGrid(g, box, 0, 0, Whole(begun, "max"), tall, <<>>).grid.sizes[2]) ELSE begun
-      least == Whole(settled, "min")
-  IN IF LayoutIsLanes(box) THEN LanesSpan(g, box, tall) ELSE <<least, LayoutMax(least, Whole(settled, "max"))>>
-GridArea(starts, sizes, span) == <<starts[span.first], starts[span.last] + sizes[span.last] - starts[span.first]>>
+      settled == GridSettled(g, box, plan, tall)
+      least == GridWhole(box, plan, settled, "min")
+  IN IF LayoutIsLanes(box) THEN LanesSpan(g, box, tall) ELSE <<least, LayoutMax(least, GridWhole(box, plan, settled, "max"))>>
+GridArea(starts, sizes, span) == <<starts[span.first], LayoutMax(starts[span.last] + sizes[span.last] - starts[span.first], 0)>>
 GridSetRow(plan, span) ==
   LET rows == plan.tracks[2]
       isSet == \A k \in span.first..span.last : rows[k].least.k = "fixed" /\ rows[k].most.k = "fixed" /\ (IF rows[k].least.k = "fixed" /\ rows[k].most.k = "fixed" THEN rows[k].least.n >= rows[k].most.n ELSE FALSE)
@@ -72790,17 +72840,20 @@ GridLaid(g, box, given, w, h, own, tried) ==
       lefts == IF places[1] # Absent THEN places[1].starts ELSE GridStarts(plan.tracks[1], widths, w, plan.gaps[1], GridAcrossWord(box), LayoutIsSafe(box.v, N("justify-content")))
       Spans(i) == <<GridSpans(plan.placement, i, 1), GridSpans(plan.placement, i, 2)>>
       items == [i \in DOMAIN given |-> SubgridTied(box, plan.items[i], plan.host, Spans(i), <<[starts |-> lefts, sizes |-> widths], Absent>>, <<Absent, Absent>>, TRUE)] \o <<>>
+      \* A percentage of a row's height is automatic where it helps to size that row (CSS Sizing 3 §5.2.1).
+      IsCyclic(i, row) == row = Absent /\ items[i].node # Null /\ GridIsShare(items[i])
       Measured(i) ==
         LET area == GridArea(lefts, widths, GridSpans(plan.placement, i, 1))
             row == IF places[2] # Absent THEN GridArea(places[2].starts, places[2].sizes, GridSpans(plan.placement, i, 2))[2] ELSE GridSetRow(plan, GridSpans(plan.placement, i, 2))
             isPlain == ~ModeIsCrossed(items[i]) /\ items[i].display # N("embedded") /\ (IF items[i].node = Null THEN TRUE ELSE AspectOf(items[i]) = Absent)
-            \* A percentage of a row's height is automatic where it helps to size that row (CSS Sizing 3 §5.2.1).
             ready == IF isPlain THEN [g |-> g, item |-> items[i]] ELSE GridReady(g, box, items[i], plan, i, tried)
-            item == LayoutSettled(ready.item, area[2], row)
-            edges == GridEdges(item, area[2])
+            settled == LayoutSettled(ready.item, area[2], row)
+            edges == GridEdges(settled, area[2])
+            item == GridTold(box, settled, edges, <<area[2], row>>, <<area[2], row>>)
             wide == GridWide(ready.g, box, item, edges, area[2])
-            asked == FlexAsked(ready.g, item, edges, 2, <<area[2], row>>)
-            tall == FlexClamp(ready.g, item, edges, 2, <<area[2], row>>, IF asked # Absent THEN asked ELSE FlexTall(ready.g, item, edges, wide, <<area[2], row>>))
+            free == IF (ModeIsCrossed(item) /\ ~IsCyclic(i, row)) \/ item.display = N("embedded") THEN item ELSE LayoutSettled(items[i], area[2], row)
+            asked == FlexAsked(ready.g, free, edges, 2, <<area[2], row>>)
+            tall == FlexClamp(ready.g, free, edges, 2, <<area[2], row>>, IF asked # Absent THEN asked ELSE FlexTall(ready.g, free, edges, wide, <<area[2], row>>))
             placed == LayoutPlace(ready.g, [item EXCEPT !.flow = "item"], 0, 0, wide, tall, <<>>, area[2])
             Lean(axis, size) == IF GridPrefers(box, item, axis) = "none" \/ GridIsCyclic(items[i], axis, plan.tracks[axis], GridSpans(plan.placement, i, axis)) THEN GridUpright ELSE GridLean(box, item, axis, edges, placed, size)
         IN [edges |-> edges, area |-> area, w |-> wide, h |-> tall, leans |-> <<Lean(1, wide + FlexExtra(edges)[1]), Lean(2, tall + FlexExtra(edges)[2])>>]
@@ -72810,7 +72863,7 @@ GridLaid(g, box, given, w, h, own, tried) ==
             around == FlexExtra(one.edges)[2] + FlexSpace(FlexMargins(one.edges, 2))
             outer == one.h + around
             \* A crossed item can take the height of its longest word or that of its one longest line.
-            isLined == ModeIsCrossed(items[i]) /\ items[i].display # N("embedded") /\ (IF items[i].node = Null THEN TRUE ELSE items[i].v[N("height")] = N("auto"))
+            isLined == ModeIsCrossed(items[i]) /\ items[i].display # N("embedded") /\ (IF items[i].node = Null THEN TRUE ELSE items[i].v[N("height")] = N("auto") \/ (GridIsShare(items[i]) /\ GridSetRow(plan, GridSpans(plan.placement, i, 2)) = Absent))
             lined == LayoutSpan(ModeInto(g, items[i]), ModeInner(items[i]))
             Bound(size) == FlexClamp(g, items[i], one.edges, 2, <<one.area[2], Absent>>, size) + around
         IN IF SubgridIsTied(items[i], 2) THEN SubgridEntries(g, items[i], 2, one.w)
@@ -72827,9 +72880,9 @@ LayoutGrid(strips, box, x, y, w, given, floats) ==
       kids == FlexKids(box)
       items == kids.items
       sides == FlexExtra(LayoutEdges(box.v, 0))[2]
-      isCrossing == \E i \in DOMAIN items : ModeIsCrossed(items[i])
+      isFollowed == \E i \in DOMAIN items : GridFollows(box, items[i])
       isLanes == LayoutIsLanes(box)
-      Tried(h) == IF isLanes THEN LanesLaid(g, box, items, w, h, given) ELSE LET one == GridLaid(g, box, items, w, h, given, Absent) IN IF isCrossing /\ GridIsLoose(one.plan.tracks[2]) THEN GridLaid(g, box, items, w, h, given, one.heights) ELSE one
+      Tried(h) == IF isLanes THEN LanesLaid(g, box, items, w, h, given) ELSE LET one == GridLaid(g, box, items, w, h, given, Absent) IN IF isFollowed /\ GridIsLoose(one.plan.tracks[2]) THEN GridLaid(g, box, items, w, h, given, one.heights) ELSE one
       first == Tried(given)
       settled == LayoutClamp(box.v, first.whole, N("height"), Absent, sides)
       IsShare(name) == FetchFind(box.v[name], <<37>>, 1) # 0
@@ -72859,15 +72912,12 @@ LayoutGrid(strips, box, x, y, w, given, floats) ==
             own == FlexExtra(edges)
             isTall == GridIsStretched(box, item, edges, 2)
             asked == FlexAsked(g, item, edges, 2, hold)
+            isCapped == IF item.node = Null THEN FALSE ELSE FetchFind(items[i].v[N("min-height")] \o items[i].v[N("max-height")], <<37>>, 1) # 0
             free == LayoutMax(rows[2] - own[2] - FlexSpace(FlexMargins(edges, 2)), 0)
-            \* An image stretches only when it's told to, and its other size follows (§6.2).
-            Told(axis) == GridAlign(box, item, axis).word \in (IF "isFilling" \in DOMAIN item THEN {N("stretch"), N("normal")} ELSE {N("stretch")}) /\ FlexAuto(FlexMargins(edges, axis)) = 0 /\ item.v[FlexSideNames[axis]] = N("auto")
-            Fitted(axis) == IF ~Told(axis) THEN <<>> ELSE FlexSideNames[axis] :> CssNumberText(LayoutNum(FlexCalced(item, edges, axis, hold, LayoutMax(room[axis] - own[axis] - FlexSpace(FlexMargins(edges, axis)), 0)))) \o N("px")
-            fitted == Fitted(1) @@ Fitted(2)
-            told == IF fitted = <<>> THEN item ELSE [item EXCEPT !.v = fitted @@ (N("box-sizing") :> N("content-box")) @@ LayoutUncalced(item.v, DOMAIN fitted) @@ @]
-            size == IF item.display = N("embedded") THEN LET used == LayoutEmbeddedSize(g, told, edges, hold[1], hold[2]) IN <<used.w, used.h>>
-                    ELSE <<IF isLanes /\ ~isStacked /\ GridIsStretched(box, item, edges, 1) THEN FlexClamp(g, item, edges, 1, hold, FlexCalced(item, edges, 1, hold, LayoutMax(one.area[2] - own[1] - FlexSpace(FlexMargins(edges, 1)), 0))) ELSE one.w,
-                           IF isTall THEN FlexClamp(g, item, edges, 2, hold, FlexCalced(item, edges, 2, hold, free)) ELSE IF asked # Absent THEN FlexClamp(g, item, edges, 2, hold, asked) ELSE one.h>>
+            reached == IF ~isTall \/ item.node = Null \/ ModeIsCrossed(item) THEN item ELSE [item EXCEPT !.v = (N("height") :> GridSizeText(item, edges, 2, free)) @@ LayoutUncalced(item.v, {N("height")}) @@ @]
+            size == IF item.display = N("embedded") THEN LET used == LayoutEmbeddedSize(g, GridTold(box, item, edges, hold, room), edges, hold[1], hold[2]) IN <<used.w, used.h>>
+                    ELSE <<IF isLanes /\ ~isStacked /\ GridIsStretched(box, item, edges, 1) THEN FlexClamp(g, item, edges, 1, hold, FlexCalced(item, edges, 1, hold, LayoutMax(one.area[2] - own[1] - FlexSpace(FlexMargins(edges, 1)), 0))) ELSE IF ~isLanes /\ GridFollows(box, item) THEN GridWide(IF ModeIsCrossed(item) THEN [g EXCEPT !.across = rows[2]] ELSE g, box, reached, edges, one.area[2]) ELSE one.w,
+                           IF isTall THEN FlexClamp(g, item, edges, 2, hold, FlexCalced(item, edges, 2, hold, free)) ELSE IF asked # Absent THEN FlexClamp(g, item, edges, 2, hold, asked) ELSE IF isCapped THEN FlexClamp(g, item, edges, 2, hold, one.h) ELSE one.h>>
             Offset(axis) ==
               LET margins == FlexMargins(edges, axis)
                   spare == room[axis] - size[axis] - own[axis] - FlexSpace(margins)
@@ -72985,7 +73035,7 @@ GridHolds(grid, item, x, y, w, h) ==
             to == IF last.k = "auto" \/ ~isSet THEN Absent ELSE IF Track(both[2]) \in 1..(count + 1) THEN Track(both[2]) ELSE Absent
             Start(i) == IF i > count THEN grid.starts[axis][count] + grid.sizes[axis][count] ELSE grid.starts[axis][i]
             End(i) == IF i = 1 THEN grid.starts[axis][1] ELSE grid.starts[axis][i - 1] + grid.sizes[axis][i - 1]
-        IN IF count = 0 THEN <<Absent, Absent>> ELSE <<IF from = Absent THEN Absent ELSE Start(from), IF to = Absent THEN Absent ELSE End(to)>>
+        IN IF count = 0 THEN <<IF from = Absent THEN Absent ELSE 0, IF to = Absent THEN Absent ELSE 0>> ELSE <<IF from = Absent THEN Absent ELSE Start(from), IF to = Absent THEN Absent ELSE End(to)>>
       across == Ends(1)
       down == Ends(2)
       ends == IF grid.isRight THEN <<IF across[2] = Absent THEN Absent ELSE grid.w - across[2], IF across[1] = Absent THEN Absent ELSE grid.w - across[1]>> ELSE across
@@ -73014,8 +73064,9 @@ LanesReady(g, item, tall) ==
   LET settled == LayoutSettled(item, Absent, tall) IN IF tall # Absent /\ ModeIsCrossed(item) THEN [g |-> [g EXCEPT !.across = tall], item |-> settled] ELSE [g |-> g, item |-> settled]
 LanesMeasured(g, box, given, axis, hold, way) ==
   LET ready == LanesReady(g, given, hold[2])
-      item == LayoutSettled(ready.item, hold[1], hold[2])
-      edges == GridEdges(item, LayoutOr(hold[1], 0))
+      settled == LayoutSettled(ready.item, hold[1], hold[2])
+      edges == GridEdges(settled, LayoutOr(hold[1], 0))
+      item == GridTold(box, settled, edges, hold, IF axis = 1 THEN <<hold[1], Absent>> ELSE <<Absent, hold[2]>>)
       outer == LayoutOuterSpan(ready.g, item)
       wide == IF way = "definite" \/ axis = 1 THEN GridWideIn(ready.g, box, item, edges, hold[1], axis = 1 /\ GridIsStretched(box, item, edges, 1))
               ELSE LayoutMax(outer[IF way = "min" THEN 1 ELSE 2] - FlexExtra(edges)[1] - FlexSpace(FlexMargins(edges, 1)), 0)
@@ -73959,14 +74010,13 @@ SubgridTied(box, item, host, spans, sizes, reaches, isNamed) ==
       across == IF spans[1] = Absent THEN Absent ELSE Held(1)
       edges == GridEdges(item, IF across = Absent THEN 0 ELSE across[2])
       Side(i) == LayoutOr(edges.margin[i], 0) + LayoutInset(edges, i)
-      \* The parent's area by its names, clipped to the lines that it shares.
-      IsMet(area) == \A axis \in 1..2 : IF spans[axis] = Absent \/ area.spans[axis] = Absent THEN TRUE ELSE area.spans[axis][1] < To(axis) /\ area.spans[axis][2] > From(axis)
+      \* The parent's area by its names, clipped to the lines that it shares on each axis (https://github.com/w3c/csswg-drafts/issues/4411).
       Clipped(area, own) ==
         LET axis == SubgridAxis(item, own)
             from == LayoutMax(area.spans[axis][1], From(axis))
             to == LayoutMin(area.spans[axis][2], To(axis))
-        IN IF ~Is(axis) THEN Absent ELSE IF area.spans[axis] = Absent THEN Absent ELSE IF IsBack(axis) THEN <<To(axis) - to + 1, To(axis) - from + 1>> ELSE <<from - From(axis) + 1, to - From(axis) + 1>>
-      met == IF isNamed THEN SelectSeq(host.areas, IsMet) ELSE <<>>
+        IN IF ~Is(axis) THEN Absent ELSE IF area.spans[axis] = Absent THEN Absent ELSE IF from >= to THEN Absent ELSE IF IsBack(axis) THEN <<To(axis) - to + 1, To(axis) - from + 1>> ELSE <<from - From(axis) + 1, to - From(axis) + 1>>
+      met == IF isNamed THEN host.areas ELSE <<>>
       Axis(own) ==
         LET axis == SubgridAxis(item, own)
             span == spans[axis]
@@ -73983,12 +74033,13 @@ SubgridTied(box, item, host, spans, sizes, reaches, isNamed) ==
             basic == [count |-> count, from |-> span.first, isBack |-> isBack, isFlipped |-> IsFlipped(axis), isRight |-> IsOwnRight(axis), gap |-> gap, slack |-> gap - host.gaps[axis],
                       rim |-> IF isBack THEN <<leads[2], leads[1]>> ELSE leads, tracks |-> [k \in 1..count |-> host.tracks[axis][Track(k)]] \o <<>>,
                       names |-> [k \in 1..(count + 1) |-> IF isNamed /\ Line(k) \in DOMAIN host.lines[axis].told THEN host.lines[axis].told[Line(k)] ELSE {}] \o <<>>]
+            \* A track that its gutters and edges take more than all of has a negative size, which keeps its lines in place.
             Place(k) ==
               LET from == sizes[axis].starts[Track(k)] - area[1] - leads[1]
                   to == from + sizes[axis].sizes[Track(k)]
                   start == IF k = 1 THEN 0 ELSE (IF isBack THEN whole - to ELSE from) + SubgridLead(basic, k)
                   end == IF k = count THEN whole ELSE (IF isBack THEN whole - from ELSE to) - SubgridTail(basic, k)
-              IN <<start, LayoutMax(end - start, 0)>>
+              IN <<start, end - start>>
             places == [k \in 1..count |-> Place(k)] \o <<>>
             Outer(key) == <<IF basic.isFlipped THEN IF key[1] = "low" THEN "high" ELSE "low" ELSE key[1], Track(key[2])>>
             Around(key) == IF (key[1] = "low") # basic.isRight THEN SubgridLead(basic, key[2]) ELSE SubgridTail(basic, key[2])
@@ -74017,7 +74068,7 @@ SubgridRaw(g, box, axis, wide) ==
       hold == IF axis = 1 THEN <<Absent, tall>> ELSE <<across, Absent>>
       way == IF axis = 1 THEN "max" ELSE "definite"
   IN IF items = <<>> THEN <<>> ELSE IF LayoutIsLanes(box) THEN LET plan == LanesPlan(g, box, items, hold, hold, way) IN LanesContributions(g, box, items, plan.asked, plan.host, hold, way)
-     ELSE IF axis = 1 THEN GridAcross(g, box, GridPlan(g, box, items, Absent, tall, tall), Absent) ELSE GridLaid(g, box, items, across, Absent, Absent, Absent).down
+     ELSE IF axis = 1 THEN GridSettled(g, box, GridPlan(g, box, items, Absent, tall, tall), tall) ELSE GridLaid(g, box, items, across, Absent, Absent, Absent).down
 SubgridEntries(g, item, axis, wide) ==
   LET inner == SubgridInner(item)
       own == SubgridAxis(item, axis)
@@ -74038,7 +74089,9 @@ SubgridEntries(g, item, axis, wide) ==
             isWhole == one.first = 1 /\ one.last = shared.count
             \* An item that can be anywhere has the larger edge (Grid 3 §3.4.1).
             by == IF one.isLoose /\ ~isWhole THEN LayoutMax(shared.rim[1] + SubgridTail(shared, 0), SubgridLead(shared, 0) + shared.rim[2]) ELSE lead + tail
-            Grown(size) == LayoutMax(size + by, 0)
+            \* The gutters can take all of an item's size, but not the edges' share.
+            rims == IF one.isLoose /\ ~isWhole THEN 0 ELSE (IF one.first = 1 THEN shared.rim[1] ELSE 0) + (IF one.last = shared.count THEN shared.rim[2] ELSE 0)
+            Grown(size) == LayoutMax(LayoutMax(size + by - rims, 0) + rims, 0)
             side == one.lean.side
             lean == IF side = "none" THEN one.lean ELSE [side |-> IF ~shared.isFlipped THEN side ELSE IF side = "low" THEN "high" ELSE "low", reach |-> one.lean.reach + (IF (side = "low") # shared.isRight THEN lead ELSE tail)]
         IN [one EXCEPT !.first = shared.from - 1 + (IF shared.isBack THEN shared.count - one.last + 1 ELSE one.first), !.last = shared.from - 1 + (IF shared.isBack THEN shared.count - one.first + 1 ELSE one.last),
@@ -74738,7 +74791,7 @@ LayoutPlaceBlock(g, box, x, y, w, given, floats, room) ==
       isRoot == ~LayoutIsOpenBox(g, box) \/ box.node = g.root
       isOpen == LayoutIsOpenTop(g, box, edges)
       fill == IF h # Absent THEN Absent ELSE QuirkFill(g, box, edges)
-      filled == LayoutInlined(g, box, LayoutFill(QuirkInside(ModeKnown(g, box, h, sides), box, h, fill), IF legend = 0 THEN box ELSE [box EXCEPT !.kids = SubSeq(@, 1, legend - 1) \o SubSeq(@, legend + 1, Len(@))], left, top, w, IF "isLoose" \in DOMAIN box /\ ~LayoutIsFlex(box) /\ ~LayoutIsGrid(box) THEN Absent ELSE h, IF isRoot THEN <<>> ELSE floats, isOpen))
+      filled == LayoutInlined(g, box, LayoutFill(QuirkInside(ModeKnown(g, box, h, sides), box, h, fill), IF legend = 0 THEN LayoutPadded(box, room) ELSE [LayoutPadded(box, room) EXCEPT !.kids = SubSeq(@, 1, legend - 1) \o SubSeq(@, legend + 1, Len(@))], left, top, w, IF "isLoose" \in DOMAIN box /\ ~LayoutIsFlex(box) /\ ~LayoutIsGrid(box) THEN Absent ELSE h, IF isRoot THEN <<>> ELSE floats, isOpen))
       floor == IF isRoot THEN WebFold(LAMBDA acc, one : LayoutMax(acc, one.y + one.h), filled.bottom + LayoutCollapsed(filled.trail), filled.floats) ELSE filled.bottom
       isShut == LayoutHeldSize(box, 2) # Absent \/ isRoot \/ h # Absent \/ LayoutInset(edges, 3) # 0
       hasMark == "mark" \in DOMAIN box
@@ -74816,6 +74869,9 @@ LayoutFill(g, box, x, y, w, h, floats, isOpen) ==
            begun == LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent) @@ [isOpen |-> isOpen, start |-> Absent, early |-> Absent, asks |-> <<{}, {}>>]
            paged == WebFold(LAMBDA state, kid : StripNext(g, box, state, Ready(kid), x, w, h), [acc |-> begun, paged |-> StripBegun], box.kids)
        IN IF g.strip = Absent THEN WebFold(LAMBDA acc, kid : LayoutNext(g, box, acc, Ready(kid), x, w, h), begun, box.kids) ELSE [StripEnded(g.strip, paged.acc) EXCEPT !.early = paged.paged.early, !.asks = LayoutOr(paged.paged.asks, @)]
+LayoutPadded(box, base) ==
+  LET names == IF box.node = Null \/ ~(LayoutIsFlex(box) \/ LayoutIsGrid(box)) THEN {} ELSE {name \in {N("padding-") \o LayoutSides[i] : i \in 1..4} : FetchFind(box.v[name], <<37>>, 1) # 0}
+  IN IF names = {} THEN box ELSE [box EXCEPT !.v = [name \in names |-> LayoutKnownText(name, box.v[name], base)] @@ @]
 LayoutKnownText(name, text, base) ==
   LET call == WebFirstOf(<<FetchStarts(text, N("stretch(")), FetchStarts(text, N("fit-content("))>>, {TRUE}, 1)
       Known(length) == CssNumberText(LayoutNum(LayoutLength(name, length, base))) \o N("px")
@@ -74895,7 +74951,7 @@ LayoutShiftWaiting(pending, dx, dy) == [i \in DOMAIN pending |-> [pending[i] EXC
 LayoutWide(g, box, name, base, extra, free) ==
   LET word == box.v[name]
       isLimited == FetchStarts(word, N("fit-content("))
-      span == LayoutSpan(g, box)
+      span == LayoutSpan(g, IF base = Absent THEN box ELSE LayoutPadded(box, base))
       Fit(size) == LayoutMin(LayoutMax(span[1], size), span[2])
       Made(size) == LayoutCalced(box.v, name, size, base, extra)
       isLed == name = N("width") /\ box.display # N("embedded") /\ AspectIsLed(box, base)
@@ -74905,8 +74961,8 @@ LayoutWide(g, box, name, base, extra, free) ==
        [] isLimited -> LET room == LayoutStretched(box.v, name, base, extra, 2) IN IF room = Absent THEN Absent ELSE Made(Fit(room))
        [] free = Absent -> Absent [] word = N("stretch") -> Made(free) [] OTHER -> Made(Fit(free))
 LayoutWideOf(g, box, base, extra, free) ==
-  LET isButton == IF box.node = Null \/ box.v[N("width")] # N("auto") THEN FALSE ELSE box.node.type = "object" /\ (WebIsHtml(g.s, box.node, {N("button")}) \/ (WebIsHtml(g.s, box.node, {N("input")}) /\ WebInputType(g.s, box.node) \in {N("button"), N("reset"), N("submit")}))
-  IN LayoutWide(g, IF isButton THEN [box EXCEPT !.v[N("width")] = N("fit-content")] ELSE box, N("width"), base, extra, free)
+  LET isFitting == IF box.node = Null \/ box.v[N("width")] # N("auto") THEN FALSE ELSE box.node.type = "object" /\ (WebIsHtml(g.s, box.node, {N("button"), N("select")}) \/ (WebIsHtml(g.s, box.node, {N("input")}) /\ WebInputType(g.s, box.node) \in {N("button"), N("reset"), N("submit")}))
+  IN LayoutWide(g, IF isFitting THEN [box EXCEPT !.v[N("width")] = N("fit-content")] ELSE box, N("width"), base, extra, free)
 LayoutClampWide(g, box, size, base, extra, free) ==
   LET most == LayoutWide(g, box, N("max-width"), base, extra, free)
       least == LayoutWide(g, box, N("min-width"), base, extra, free)
@@ -74964,15 +75020,16 @@ LayoutPlainSize(g, kid, edges, room, base) ==
       w == LayoutSize(v, N("width"), room, wide)
       own == LayoutNatural(g, kid)
       natural == IF LayoutHeldSize(kid, 1) = Absent THEN own ELSE [w |-> LayoutHeldSize(kid, 1) + PickArrow(g, kid.node), h |-> IF LayoutHeldSize(kid, 2) = Absent \/ (kid.v[N("contain-intrinsic-height")] = N("none") /\ WebIsHtml(g.s, kid.node, {N("select")})) THEN own.h ELSE LayoutHeldSize(kid, 2), isScaled |-> FALSE]
-      hasOwn == natural.isScaled /\ natural.w > 0 /\ natural.h > 0
+      shares == WebFieldOr(natural, "shares", <<natural.w, natural.h>>)
+      hasOwn == natural.isScaled /\ shares[1] > 0 /\ shares[2] > 0
       told == AspectOf(kid)
       ratio == IF told = Absent THEN Absent ELSE IF told.isAuto /\ hasOwn THEN Absent ELSE told
       isScaled == hasOwn \/ ratio # Absent
       asked == LayoutSize(v, N("height"), QuirkBase(g, v, base), tall)
       h == IF asked = Absent /\ w = Absent /\ N("height") \in DOMAIN v[N("-calcs")] THEN LayoutCalced(v, N("height"), natural.h, base, tall) ELSE asked
       Scaled(size, one, other) == LayoutUnits(NumDiv(NumMul(LayoutNum(size), LayoutNum(one)), LayoutNum(other)))
-      Across(size) == IF ratio = Absent THEN Scaled(size, natural.w, natural.h) ELSE AspectAcross(v, ratio, size, wide, tall)
-      Down(size) == IF ratio = Absent THEN Scaled(size, natural.h, natural.w) ELSE AspectDown(v, ratio, size, wide, tall)
+      Across(size) == IF ratio = Absent THEN Scaled(size, shares[1], shares[2]) ELSE AspectAcross(v, ratio, size, wide, tall)
+      Down(size) == IF ratio = Absent THEN Scaled(size, shares[2], shares[1]) ELSE AspectDown(v, ratio, size, wide, tall)
       margins == LayoutOr(edges.margin[2], 0) + LayoutOr(edges.margin[4], 0)
       \* An image with a ratio but no size of its own is as wide as its container.
       isFilling == isScaled /\ room # Absent /\ w = Absent /\ h = Absent /\ (ShapeLocal(g.s, kid.node) = N("svg") \/ WebFieldOr(natural, "isFilling", FALSE))
@@ -75002,7 +75059,7 @@ LayoutNatural(g, kid) ==
             ELSE IF hasRatio THEN Sized(64 * 300, LayoutUnits(NumDiv(NumMul(NumFromInt(300), box[4]), box[3])), TRUE) ELSE Zoomed(64 * 300, 64 * 150, FALSE)
        [] WebIsHtml(g.s, node, {N("frame")}) -> Sized(0, 0, FALSE)
        [] WebIsHtml(g.s, node, {N("frameset")}) -> Sized(g.view[1], g.view[2], FALSE)
-       [] WebIsHtml(g.s, node, {N("img")}) -> IF image = Absent THEN Sized(0, 0, FALSE) ELSE [isFilling |-> image.isFilling] @@ Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), image.isScaled)
+       [] WebIsHtml(g.s, node, {N("img")}) -> IF image = Absent THEN Sized(0, 0, FALSE) ELSE (IF ~image.isScaled THEN <<>> ELSE IF NumIsZero(image.width) \/ NumIsZero(image.height) THEN [shares |-> <<LayoutUnits(NumMul(image.ratio, NumFromInt(1000))), 64000>>] ELSE <<>>) @@ [isFilling |-> image.isFilling] @@ Zoomed(LayoutUnits(image.width), LayoutUnits(image.height), image.isScaled)
        [] WebIsHtml(g.s, node, {N("canvas")}) -> LET own == WebSlotOr(g.s, node, "canvas", Absent) IN
             IF (IF own = Absent THEN FALSE ELSE own.mode = "placeholder") THEN LET shown == CanvasOf(g.s, node).image IN Zoomed(64 * shown.width, 64 * shown.height, TRUE) ELSE Zoomed(Side(N("width"), 300), Side(N("height"), 150), TRUE)
        [] WebIsHtml(g.s, node, {N("video")}) -> IF video = Absent THEN Zoomed(64 * 300, 64 * 150, TRUE) ELSE Zoomed(LayoutUnits(video.width), LayoutUnits(video.height), TRUE)
@@ -75162,14 +75219,20 @@ LayoutPositioned(g, holder, one, x, y, w, h) ==
       Zero(n) == LayoutOr(n, 0)
       a == sideInsets[1]
       b == sideInsets[2]
+      c == endInsets[1]
+      d == endInsets[2]
       Way(axis) == LET own == box.v[IF axis = 1 THEN N("justify-self") ELSE N("align-self")] IN
         LayoutToward(holder, IF own = N("auto") THEN [box EXCEPT !.v[IF axis = 1 THEN N("justify-self") ELSE N("align-self")] = N("normal")] ELSE box, axis)
       \* The width that's left from the static position on (Appendix A and §6.5).
       begin == one.x - left
-      midst == begin + one.rect.w \div 2
-      reach == CASE a # Absent \/ b # Absent -> wide - Zero(a) - Zero(b) [] one.rect = Absent -> IF one.isRight THEN one.right - left ELSE wide - begin
-                [] one.rect.aligns[1].way = "low" -> wide - begin [] one.rect.aligns[1].way = "high" -> begin + one.rect.w [] OTHER -> 2 * LayoutMin(midst, wide - midst)
-      size == LayoutShrunk(g, box, edges, reach, wide)
+      Within(axis, base, at, room) ==
+        LET midst == at + room \div 2
+        IN CASE one.rect.aligns[axis].way = "low" -> base - at [] one.rect.aligns[axis].way = "high" -> at + room [] OTHER -> 2 * LayoutMin(midst, base - midst)
+      reach == CASE a # Absent \/ b # Absent -> wide - Zero(a) - Zero(b) [] one.rect = Absent -> IF one.isRight THEN one.right - left ELSE wide - begin [] OTHER -> Within(1, wide, begin, one.rect.w)
+      \* The lines of a box that crosses its container's take what's left of the height.
+      deep == CASE ~ModeIsCrossed(box) -> tall [] c # Absent \/ d # Absent -> tall - Zero(c) - Zero(d) [] one.rect = Absent -> tall - (one.y - top) [] OTHER -> Within(2, tall, one.y - top, one.rect.h)
+      inner == [g EXCEPT !.across = LayoutMax(deep, 0)]
+      size == LayoutShrunk(inner, box, edges, reach, wide)
       \* The end of an axis that the holder can scroll to without limit.
       Endless(axis) == IF isTop \/ box.v[N("position")] # N("absolute") \/ ~LayoutScrollsOn(holder.v, axis) THEN "none" ELSE IF axis = 1 /\ holder.v[N("direction")] = N("rtl") THEN "low" ELSE "high"
       Start(axis, first, last, base, used, before, after, static) ==
@@ -75183,11 +75246,9 @@ LayoutPositioned(g, holder, one, x, y, w, h) ==
           [] one.rect # Absent -> LayoutAligned(static, static + (IF axis = 1 THEN one.rect.w ELSE one.rect.h), whole, base, one.rect.aligns[axis], Endless(axis)) + Zero(before)
           [] OTHER -> static + Zero(before)
       static == IF one.isRight THEN one.right - left - size - extra - Zero(edges.margin[2]) - Zero(edges.margin[4]) ELSE begin
-      c == endInsets[1]
-      d == endInsets[2]
-      height == LayoutBlockHeight(g, box, edges, size, tall)
+      height == LayoutBlockHeight(inner, box, edges, size, tall)
       \* A table can be wider than it's asked to be.
-      Laid(strip) == LayoutPlace([g EXCEPT !.across = tall, !.strip = strip], box, left, 0, size, height, <<>>, wide)
+      Laid(strip) == LayoutPlace([inner EXCEPT !.strip = strip], box, left, 0, size, height, <<>>, wide)
       laid == Laid(Absent)
       span == IF LayoutIsTable(box) /\ box.node # Null THEN LayoutJoined(SelectSeq(laid.frags, LAMBDA frag : frag.node = box.node /\ frag.k \in {"box", "inline"})).w ELSE size + extra
       across == Start(1, a, b, wide, span, edges.margin[4], edges.margin[2], static - (IF one.isRight THEN span - size - extra ELSE 0))
@@ -75547,6 +75608,7 @@ LayoutSized(s, doc, sizes) ==
       frags == LayoutShift(ModeFrags(way, LayoutMoved(box, placed, port[1], port[2]).frags \o ConcatMap(tops, Topped)), 0 - corner[1], 0 - corner[2])
       first == frags[1]
       fixed == {target.node : target \in {one \in DOMAIN cx.known : cx.known[one].used[N("position")] = N("fixed")}}
+      isReordered == \E one \in DOMAIN cx.known : cx.known[one].used[N("order")] # N("0")
       isStill == [i \in DOMAIN frags |-> fixed # {} /\ LayoutIsStill(g, frags[i].node)] \o <<>>
       moving == IF fixed = {} THEN frags ELSE ConcatMap([i \in DOMAIN frags |-> i] \o <<>>, LAMBDA i : IF isStill[i] THEN <<>> ELSE <<frags[i]>>)
       isRight == (IF isBodied THEN LayoutValues(g, body) ELSE top)[N("direction")] = N("rtl")
@@ -75557,9 +75619,9 @@ LayoutSized(s, doc, sizes) ==
       scroll == LayoutScrollOf(g, doc, range)
       stuck == LayoutStuck(g, frags, <<scroll[1], scroll[2], view[1] + scroll[1], view[2] + scroll[2]>>, reach, <<TRUE, TRUE>>)
       whole == IF scroll = <<0, 0>> THEN stuck ELSE ConcatMap([i \in DOMAIN stuck |-> i] \o <<>>, LAMBDA i : IF isStill[i] THEN <<stuck[i]>> ELSE LayoutShift(<<stuck[i]>>, 0 - scroll[1], 0 - scroll[2]))
-      none == [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, spread |-> {}]
+      none == [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, spread |-> {}, isReordered |-> FALSE]
   IN IF root = Null THEN none ELSE IF ~isShown THEN [none EXCEPT !.s = ready.s, !.cx = cx, !.area = view, !.view = view]
-     ELSE [s |-> ready.s, cx |-> cx, frags |-> whole, area |-> <<view[1] + range[3] - range[1], view[2] + range[4] - range[2]>>, range |-> range, scroll |-> scroll, view |-> view, turners |-> g.turners, spread |-> spread]
+     ELSE [s |-> ready.s, cx |-> cx, frags |-> whole, area |-> <<view[1] + range[3] - range[1], view[2] + range[4] - range[2]>>, range |-> range, scroll |-> scroll, view |-> view, turners |-> g.turners, spread |-> spread, isReordered |-> isReordered]
 LayoutIsStill(g, node) ==
   LET ups == LayoutUps(g.s, node)
       Holds(i) == LayoutHoldsAll(LayoutValues(g, ups[i]))
@@ -77174,8 +77236,14 @@ ViewIsItem(s, got, node) ==
   LET up == LayoutUp(s, node)
       display == IF up = Null THEN <<>> ELSE IF LayoutTarget(up) \in DOMAIN got.cx.known THEN LayoutValues(got, up)[N("display")] ELSE <<>>
   IN IF display = N("contents") THEN ViewIsItem(s, got, up) ELSE display \in {N("flex"), N("inline-flex"), N("grid"), N("inline-grid"), N("grid-lanes"), N("inline-grid-lanes")}
+ViewPlaces(s, got, node) ==
+  LET up == LayoutUp(s, node)
+      above == IF up = Null THEN <<>> ELSE ViewPlaces(s, got, up)
+      own == got.cx.known[LayoutTarget(node)]
+  IN IF LayoutTarget(node) \notin DOMAIN got.cx.known THEN above ELSE above \o <<IF ViewIsItem(s, got, node) THEN WebParseInteger(own.used[N("order")]).i ELSE 0, own.order>>
+ViewPlace(s, got, node) == IF got.isReordered THEN ViewPlaces(s, got, node) \o <<0 - MaxOrder - 1>> ELSE <<got.cx.known[LayoutTarget(node)].order>>
 ViewKey(s, got, node) ==
-  LET order == got.cx.known[LayoutTarget(node)].order
+  LET order == ViewPlace(s, got, node)
       v == LayoutValues(got, node)
       up == LayoutUp(s, node)
       above == IF up = Null THEN [context |-> <<>>, own |-> <<>>] ELSE ViewKey(s, got, up)
@@ -77190,9 +77258,9 @@ ViewKey(s, got, node) ==
            inner == <<MaxOrder, 2, 2 * WebIndexIn(list, LayoutElement(node)) + (IF node.type = "pseudo" THEN 0 ELSE 1)>>
        IN [context |-> inner, own |-> inner]
      ELSE IF up = Null \/ LayoutTarget(node) \notin DOMAIN got.cx.known THEN above
-     ELSE IF LayoutIsStacked(v) \/ (isItem /\ v[N("z-index")] # N("auto")) THEN LET inner == above.context \o <<z, 1, order>> IN [context |-> inner, own |-> inner]
-     ELSE IF isPlaced THEN [above EXCEPT !.own = above.context \o <<0, 1, order>>]
-     ELSE IF v[N("float")] # N("none") /\ ~isItem THEN [above EXCEPT !.own = @ \o <<0, -2, order>>] ELSE IF isAtom THEN [above EXCEPT !.own = @ \o <<0, -1, order>>] ELSE above
+     ELSE IF LayoutIsStacked(v) \/ (isItem /\ v[N("z-index")] # N("auto")) THEN LET inner == above.context \o <<z, 1>> \o order IN [context |-> inner, own |-> inner]
+     ELSE IF isPlaced THEN [above EXCEPT !.own = above.context \o <<0, 1>> \o order]
+     ELSE IF v[N("float")] # N("none") /\ ~isItem THEN [above EXCEPT !.own = @ \o <<0, -2>> \o order] ELSE IF isAtom THEN [above EXCEPT !.own = @ \o <<0, -1>> \o order] ELSE above
 ViewStartsLayer(got, node) == LET v == LayoutValues(got, node) IN LayoutIsStacked(v) \/ v[N("position")] # N("static") \/ v[N("float")] # N("none") \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid"), N("inline-grid-lanes")} \/ ViewIsItem(got.s, got, node)
 ViewTaker(s, frag) == IF frag.node.type = "pseudo" THEN frag.node.of ELSE IF frag.k = "text" THEN LET up == WebFlatParent(s, frag.node) IN IF WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up ELSE frag.node
 ViewElementBefore(s, node) ==
@@ -77203,9 +77271,12 @@ ViewElementBefore(s, node) ==
   IN IF elements = <<>> THEN Null ELSE Deepest(elements[Len(elements)])
 ViewOrder(got, frag, at) ==
   LET s == got.s
-      Order(node) == got.cx.known[LayoutTarget(node)].order
-      TextOrder(node) == LET before == IF node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, node) IN IF before = Null THEN 0 ELSE IF LayoutTarget(before) \in DOMAIN got.cx.known THEN Order(before) ELSE 0
-  IN ViewKey(s, got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node).own \o (IF frag.k = "text" THEN <<0, -1, LayoutMax(TextOrder(frag.node), Order(ViewTaker(s, frag))), 1, at>> ELSE IF frag.k # "box" THEN <<0, -1, Order(frag.node), 0, at>> ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
+      TextPlace ==
+        LET before == IF frag.node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, frag.node)
+            own == ViewPlace(s, got, ViewTaker(s, frag))
+            isAfter == IF before = Null THEN FALSE ELSE IF LayoutTarget(before) \notin DOMAIN got.cx.known THEN FALSE ELSE LexLess(own, ViewPlace(s, got, before))
+        IN IF isAfter THEN ViewPlace(s, got, before) ELSE own
+  IN ViewKey(s, got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node).own \o (IF frag.k = "text" THEN <<0, -1>> \o TextPlace \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o ViewPlace(s, got, frag.node) \o <<0, at>> ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
 ViewHitFrags(got, x, y) ==
   LET s == got.s
       At(node) == LET turn == LayoutTurnOf(got, got.frags, node, Null) IN IF turn = Absent THEN <<x, y>> ELSE LayoutPointAt(MatrixInverse(turn), x, y)
@@ -78387,7 +78458,10 @@ SketchPiece(got, at, frag) ==
       drawn == CASE node.type = "pseudo" \/ isBare -> <<>> [] isShape -> IF name \in SketchShapes \cup {N("svg"), <<103>>} /\ (Value(N("stroke")) = N("none") \/ name \notin SketchShapes) THEN <<>> ELSE name \o <<58>> \o Value(N("fill")) \o Value(N("stroke"))
                  [] name \in SketchKinds /\ ~isPicture -> name \o <<58>> \o source [] OTHER -> <<>>
       Texts(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o QuoteJSONString(fields[i][2])] \o <<>>, <<44>>) \o <<125>>
-      picture == IF isShape \/ isText \/ ~isPicture THEN N("null") ELSE Texts(<<<<N("source"), IF name = N("img") THEN source ELSE CanvasUrl(s, element)>>, <<N("fit"), Value(N("object-fit"))>>, <<N("position"), Value(N("object-position"))>>>>)
+      Room(i, one, other) == LayoutNum(LayoutMax((IF i = 1 THEN frag.w ELSE frag.h) - frag.border[one] - frag.border[other] - frag.padding[one] - frag.padding[other], 0))
+      drawing == IF name # N("img") \/ frag.k # "box" THEN N("null") ELSE SketchDrawing(s, element, <<Room(1, 2, 4), Room(2, 1, 3)>>, Value(N("object-fit")))
+      picture == IF isShape \/ isText \/ ~isPicture THEN N("null")
+                 ELSE SketchObject(<<<<N("source"), QuoteJSONString(IF name = N("img") THEN source ELSE CanvasUrl(s, element))>>, <<N("fit"), QuoteJSONString(Value(N("object-fit")))>>, <<N("position"), QuoteJSONString(Value(N("object-position")))>>, <<N("drawing"), drawing>>>>)
       backdrop == IF isShape \/ isText THEN N("null") ELSE IF Value(N("background-image")) = N("none") THEN N("null")
                   ELSE Texts(<<<<N("images"), Value(N("background-image"))>>, <<N("across"), Value(N("background-position-x"))>>, <<N("down"), Value(N("background-position-y"))>>, <<N("sizes"), Value(N("background-size"))>>, <<N("repeats"), Value(N("background-repeat"))>>, <<N("origins"), Value(N("background-origin"))>>>>)
       isCollapsed == Value(N("border-collapse")) = N("collapse") /\ Value(N("display")) \in {N("table"), N("inline-table"), N("table-cell")}
@@ -78412,6 +78486,24 @@ SketchPiece(got, at, frag) ==
                 <<N("rest"), QuoteJSONString((IF isShape THEN <<>> ELSE SketchUnusual(got, node, SketchFills) \o SketchCurves(got, node)) \o (IF isCollapsed THEN N("collapsed;") ELSE <<>>) \o drawn)>>>>
   IN IF frag.k = "marker" \/ Value(N("visibility")) # N("visible") \/ (IF isText THEN frag.isShut \/ letters = <<>> ELSE FALSE) THEN <<>>
      ELSE <<SketchObject(common \o told)>> \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>)
+SketchFitted(s, element, box, fit) ==
+  LET ratio == ImageOf(s, element).current.data.ratio
+      natural == CanvasSize(s, element, box)
+      Whole(isCover) == IF ratio = Absent THEN box ELSE IF NumLess(NumDiv(box[1], box[2]), ratio) # isCover THEN <<box[1], NumDiv(box[1], ratio)>> ELSE <<NumMul(box[2], ratio), box[2]>>
+  IN CASE fit = N("contain") -> Whole(FALSE) [] fit = N("cover") -> Whole(TRUE) [] fit = N("none") -> natural
+       [] fit = N("scale-down") -> IF NumLess(Whole(FALSE)[1], natural[1]) THEN Whole(FALSE) ELSE natural [] OTHER -> box
+SketchDrawing(s, element, box, fit) ==
+  LET request == ImageOf(s, element).current
+      size == SketchFitted(s, element, box, fit)
+      sides == <<IntegerMax(1, CanvasCeil(size[1])), IntegerMax(1, CanvasCeil(size[2]))>>
+      text == WebUtf8Decode(request.data.bytes)
+      isKnown == \A word \in {N("<text"), N("<image"), N("<pattern"), N("filter"), N("mask"), N("clip-path"), N("<foreignObject")} : FetchFind(text, word, 1) = 0
+      ops == VectorPicture(s, CanvasVector(s, element, request, size), size, sides[1], sides[2], N("srgb")).ops
+      Shape(shape) == <<<<N("isEvenOdd"), SketchTruth(shape.isEvenOdd)>>, <<N("edges"), SketchList([i \in DOMAIN shape.edges |-> LET edge == shape.edges[i] IN SketchNumbers(<<edge.top, edge.bottom, edge.x, edge.run, NumFromInt(edge.way)>>)] \o <<>>)>>>>
+      Drawn(op) == LET octets == CanvasOctets(op.paint.c) IN SketchObject(Shape(op.shape) \o <<<<N("color"), SketchNumbers([i \in 1..4 |-> NumFromInt(octets[i])] \o <<>>)>>, <<N("alpha"), CssNumberText(op.alpha)>>>>)
+      isShown == IF request.data = Absent \/ request.state = "broken" THEN FALSE ELSE request.data.isVector /\ NumLess(PosZero, box[1]) /\ NumLess(PosZero, box[2]) /\ isKnown
+  IN IF ~isShown THEN N("null") ELSE IF \E i \in DOMAIN ops : ops[i].paint.k # "color" THEN N("null")
+     ELSE SketchObject(<<<<N("size"), SketchNumbers(size)>>, <<N("pixels"), SketchNumbers(<<NumFromInt(sides[1]), NumFromInt(sides[2])>>)>>, <<N("shapes"), SketchList([i \in DOMAIN ops |-> Drawn(ops[i])] \o <<>>)>>>>)
 SketchObject(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o fields[i][2]] \o <<>>, <<44>>) \o <<125>>
 SketchIsAround(got, frag) == IF frag.k # "inline" THEN FALSE ELSE LayoutValues(got, frag.node)[N("display")] \in {N("table"), N("inline-table")}
 SketchOf(s, id) ==
@@ -78869,7 +78961,7 @@ ViewOf(s, node) ==
       isLaid == WebIsActive(s, doc) /\ (doc = node \/ WebIsConnected(s, LayoutElement(node)))
       laid == LayoutFor(s, doc)
   IN IF isLaid THEN laid @@ [own |-> SelectSeq(laid.frags, LAMBDA one : one.node = node /\ one.k # "marker" /\ (one.k # "text" \/ ~LayoutIsPseudo(node))), doc |-> doc]
-     ELSE [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, spread |-> {}, own |-> <<>>, doc |-> doc]
+     ELSE [s |-> s, cx |-> Absent, frags |-> <<>>, area |-> <<0, 0>>, range |-> <<0, 0, 0, 0>>, scroll |-> <<0, 0>>, view |-> <<0, 0>>, turners |-> {}, spread |-> {}, isReordered |-> FALSE, own |-> <<>>, doc |-> doc]
 ViewAround(got, frag) == LayoutBounds(LayoutTurnOf(got, got.frags, frag.node, Null), LayoutCorners(Absent, frag))
 ViewRect(s, box) == WebAlloc(s, "DOMRect", [x |-> Num(box[1]), y |-> Num(box[2]), width |-> Num(NumSub(box[3], box[1])), height |-> Num(NumSub(box[4], box[2]))])
 ViewRects(s, boxes) ==
@@ -95600,17 +95692,25 @@ VectorViewed(s, root, text) ==
       Taken(state, name) ==
         LET value == IF isView THEN Called(name) ELSE IF views = <<>> THEN Absent ELSE WebAttrOrAbsent(s, views[1], name) IN IF value = Absent THEN state ELSE WebSetText(state, root, name, value).s
   IN IF text = <<>> THEN s ELSE WebFold(Taken, s, names)
+VectorBoxed(s, root) ==
+  LET sides == ImageVectorSides(s, root)
+      isBare == IF WebAttrOrAbsent(s, root, N("viewBox")) # Absent \/ sides = Absent THEN FALSE ELSE sides.width # Absent /\ sides.height # Absent
+  IN IF ~isBare THEN s ELSE WebSetText(s, root, N("viewBox"), N("0 0 ") \o CssNumberText(sides.width) \o <<32>> \o CssNumberText(sides.height)).s
 VectorPicture(s, vector, size, width, height, space) ==
   LET read == XmlParseDocument(s, WebUtf8Decode(vector.bytes), N("image/svg+xml"), <<>>)
       root == WebDocumentElement(read.s, read.v)
       aimed == SelectSeq(WebDescendants(read.s, read.v), LAMBDA one : vector.view # <<>> /\ WebIs(read.s, one, "Element") /\ WebAttrOr(read.s, one, N("id"), <<>>) = vector.view)
-      s1 == SetSlots(VectorViewed(read.s, root, vector.view), read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
+      s1 == SetSlots(VectorViewed(VectorBoxed(read.s, root), root, vector.view), read.v, [sides |-> size, params |-> vector.params, pointed |-> IF aimed = <<>> THEN Null ELSE aimed[1]])
       ready == CssReadyFor(s1, root, {})
       g == [s |-> ready.s, cx |-> ready.cx, frags |-> <<>>, own |-> <<>>, doc |-> read.v]
       port == ShapeViewport(g.s, root, size)
       scale == MatrixScale(NumDiv(NumFromInt(width), size[1]), NumDiv(NumFromInt(height), size[2]), OneNum)
       image == CanvasImage(width, height, [CanvasPlain EXCEPT !.space = space])
-  IN IF port.m = Absent THEN image ELSE [image EXCEPT !.ops = VectorKids(g, root, port.view, MatrixTimes(scale, port.m), {}, image)]
+      Ground(name) == CssComputed(g.s, g.cx, LayoutTarget(root), name)
+      ink == CssColorOfText(Ground(N("background-color")), (CssChannelKey(N("currentcolor")) :> CssColorOfText(Ground(N("color")), CssAbsolute)) @@ CssAbsolute)
+      ground == IF NumIsZero(CanvasAlphaOf(ink)) THEN <<>> ELSE VectorDraw(CanvasBoxShape(MatrixIdentity, PosZero, PosZero, NumFromInt(width), NumFromInt(height)), [k |-> "color", c |-> CanvasPixelOf(ink, image)], OneNum)
+  IN IF Ground(N("background-image")) # N("none") THEN WebStopWhere("a canvas with an SVG image that has a background image")
+     ELSE [image EXCEPT !.ops = ground \o (IF port.m = Absent THEN <<>> ELSE VectorKids(g, root, port.view, MatrixTimes(scale, port.m), {}, image))]
 VectorKids(g, node, view, m, users, image) ==
   LET Kid(kid) == LET own == ShapeOwn(g, kid, view) IN IF own.m = Absent THEN <<>> ELSE VectorOps(g, kid, own.view, MatrixTimes(m, own.m), users, image) IN
   ConcatMap(ShapeKids(g, node), Kid)
@@ -96113,7 +96213,7 @@ ImageSizeOf(data, density) ==
        [] data.ratio = Absent -> [width |-> NumFromInt(300), height |-> NumFromInt(150)]
        [] isWide -> [width |-> NumFromInt(300), height |-> NumDivide(NumFromInt(300), data.ratio)]
        [] OTHER -> [width |-> NumMul(NumFromInt(150), data.ratio), height |-> NumFromInt(150)]
-  IN [isScaled |-> data.ratio # Absent, isFilling |-> data.ratio # Absent /\ width = Absent /\ height = Absent] @@ size
+  IN [isScaled |-> data.ratio # Absent, isFilling |-> data.ratio # Absent /\ width = Absent /\ height = Absent, ratio |-> data.ratio] @@ size
 ImageIsText(s, element) ==
   IF ~WebIsHtml(s, element, {N("img")}) THEN FALSE ELSE
   LET state == ImageOf(s, element).current.state
