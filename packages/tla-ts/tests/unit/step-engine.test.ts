@@ -196,17 +196,15 @@ let total = 0;
     declarations: `export class Ticket {
   count: number;
   openedAt: number;
-  draw: number;
   constructor(count: 1 | 2) {
     this.count = count;
     this.openedAt = Date.now();
-    this.draw = Math.random();
   }
 }
 let total = 0;
 `,
     getSource: (most: number) => `export const add = (ticket: Ticket) => {
-  if (ticket.openedAt >= 0 && typeof ticket.draw === "number") total = (total + ticket.count) % 4;
+  if (ticket.openedAt >= 0) total = (total + ticket.count) % 4;
   if (total > ${most}) throw new Error("too far: " + total);
 };
 `,
@@ -216,7 +214,7 @@ let total = 0;
 
   it.each([
     ["throws", THROWS, 2],
-    ["reads the clock and draws a random number", READS_CLOCK, 3],
+    ["reads the clock", READS_CLOCK, 3],
   ])("agrees with Node and JS.tla where a constructor %s", async (_title, model, most) => {
     const source = model.declarations + model.getSource(most);
     const native = await checkModel(source, "differential");
@@ -229,7 +227,7 @@ let total = 0;
 
   it.each([
     ["throws", THROWS, 1],
-    ["reads the clock and draws a random number", READS_CLOCK, 2],
+    ["reads the clock", READS_CLOCK, 2],
   ])("stops where a call throws after a constructor %s", async (_title, model, most) => {
     const source = model.declarations + model.getSource(most);
     const native = await checkModel(source, "differential");
@@ -239,6 +237,30 @@ let total = 0;
       `too far: ${most + 1}`,
     );
     expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it("agrees with Node and JS.tla where a constructor draws a random number", async () => {
+    const getSource = (type: string) => `export class Draw {
+  value: number;
+  constructor(readonly count: 1 | 2) {
+    this.value = Math.random();
+  }
+}
+export const read = (draw: Draw) => {
+  if (typeof draw.value !== "${type}") throw new Error("drew a " + typeof draw.value);
+};
+`;
+    const calls = ["read(new Draw(1))", "read(new Draw(2))"];
+    const native = await checkModel(getSource("number"), "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Construct")).toBeGreaterThan(0);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(countStatesInNode(getSource("number"), calls, "0")).toBe(1);
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(getSource("number"), "off")));
+    const wrong = await checkModel(getSource("string"), "differential");
+    expect(wrong.message).toContain("drew a number");
+    expect(() => countStatesInNode(getSource("string"), calls, "0")).toThrow("drew a number");
+    expect(getCounts(wrong)).toEqual(getCounts(await checkModel(getSource("string"), "off")));
   });
 });
 
