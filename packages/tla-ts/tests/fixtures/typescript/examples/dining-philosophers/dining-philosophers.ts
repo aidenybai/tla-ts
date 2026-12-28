@@ -1,3 +1,5 @@
+import { TLA } from "tla";
+
 // A port of DiningPhilosophers.tla from tlaplus/Examples.
 type Philosopher = 1 | 2 | 3 | 4 | 5;
 
@@ -58,12 +60,12 @@ const release = (philosopher: Philosopher) => {
   philosophers.set(philosopher, new Set());
 };
 
-/** @strongFair */
 export const dine = (philosopher: Philosopher) => {
   if (canTakeLeft(philosopher)) takeLeft(philosopher);
   else if (canTakeRight(philosopher)) takeRight(philosopher);
   else if (canRelease(philosopher)) release(philosopher);
 };
+TLA.strongFair(dine);
 
 const isEating = (philosopher: Philosopher) => philosophers.get(philosopher)!.size === 2;
 
@@ -80,8 +82,8 @@ export const noDeadlock = () =>
         canTakeLeft(philosopher) || canTakeRight(philosopher) || canRelease(philosopher),
     );
 
-/** @alwaysEventually */
-export const noLivelock = () => philosopherSet.values().some(isEating);
+export const noLivelock = TLA.always(TLA.eventually(() => philosopherSet.values().some(isEating)));
 
-/** @alwaysEventually */
-export const noStarvation = (philosopher: Philosopher) => isEating(philosopher);
+export const noStarvation = TLA.always(
+  TLA.eventually((philosopher: Philosopher) => isEating(philosopher)),
+);
