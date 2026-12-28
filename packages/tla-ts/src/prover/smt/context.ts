@@ -51,16 +51,6 @@ export const createContext = () => {
     }
     return { base, salt, name };
   };
-  const enter = (identifier: Identifier) => {
-    const previous = salts.get(identifier.base);
-    salts.set(identifier.base, identifier.salt);
-    names.add(identifier.name);
-    return () => {
-      names.delete(identifier.name);
-      if (previous === undefined) salts.delete(identifier.base);
-      else salts.set(identifier.base, previous);
-    };
-  };
   const adjoinPermanent = (raw: string): Identifier => {
     const base = formatName(raw);
     let salt = (salts.get(base) ?? -1) + 1;
@@ -73,7 +63,7 @@ export const createContext = () => {
     names.add(name);
     return { base, salt, name };
   };
-  return { names, salts, adjoin, adjoinPermanent, enter };
+  return { names, salts, adjoin, adjoinPermanent };
 };
 
 const isWhitespaceCode = (code: number) =>

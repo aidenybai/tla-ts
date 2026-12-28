@@ -204,15 +204,10 @@ export const axiom = (
   return entry;
 };
 
-export const groundAxiom = (
-  name: string,
-  args: AxiomArgument[],
-  formula: string,
-  label?: string,
-): Axiom => ({
+export const groundAxiom = (name: string, args: AxiomArgument[], formula: string): Axiom => ({
   name,
   args,
-  label: label !== undefined ? formatLabel(label) : formatAxiomLabel(name, args),
+  label: formatAxiomLabel(name, args),
   formula,
   resolvedFormula: formula,
   boundNames: EMPTY_BOUND_NAMES,

@@ -230,14 +230,14 @@ const getOriginalLevelFlat = (
   return computedLevel;
 };
 
-const renameDefn = (scope: Scope | undefined, definition: Defn, level?: number): Defn => {
+const renameDefn = (scope: Scope | undefined, definition: Defn): Defn => {
   if (definition.kind !== "Operator") {
     return definition.kind === "Bpragma"
       ? { ...definition, body: rename(scope, definition.body) }
       : definition;
   }
   const body = rename(scope, definition.body);
-  const kind = LEVEL_NUMBER_PREFIXES[level ?? getExprLevel(scope, body)];
+  const kind = LEVEL_NUMBER_PREFIXES[getExprLevel(scope, body)];
   if (kind === undefined) throw new TlapmBugError();
   return { ...definition, name: getRenamed(kind, definition.name), body };
 };
@@ -353,7 +353,7 @@ const renameSequent = (scope: Scope | undefined, sequent: Sequent): Sequent => {
   return { context, active: rename(inner, sequent.active) };
 };
 
-const renameHyp = (scope: Scope | undefined, hyp: Hyp, level?: number): Hyp => {
+const renameHyp = (scope: Scope | undefined, hyp: Hyp): Hyp => {
   switch (hyp.kind) {
     case "Fresh":
       return {
@@ -364,7 +364,7 @@ const renameHyp = (scope: Scope | undefined, hyp: Hyp, level?: number): Hyp => {
     case "Flex":
       return { ...hyp, name: getRenamed("VARIABLE", hyp.name) };
     case "Defn":
-      return { ...hyp, definition: renameDefn(scope, hyp.definition, level) };
+      return { ...hyp, definition: renameDefn(scope, hyp.definition) };
     case "Fact":
       return { ...hyp, expression: rename(scope, hyp.expression) };
   }
@@ -775,17 +775,8 @@ export const processObligation = (sequent: Sequent): Sequent => {
 
   for (let index = kept; index < count; index++) {
     const hyp = keys[index];
-    const encodedOrig = deferred !== undefined ? deferred.outToOrig[index] : -1;
-    if (encodedOrig !== -1 && origLvl !== undefined) {
-      if (encodedOrig <= -2) {
-        const origIdx = -encodedOrig - 2;
-        origInfos[index] = origLvl.infos[origIdx];
-        commutedHyps[index] = hyp;
-        renamedHyps[index] = hyp;
-        finalHyps[index] = hyp;
-        continue;
-      }
-      const origIdx = encodedOrig;
+    const origIdx = deferred !== undefined ? deferred.outToOrig[index] : -1;
+    if (origIdx !== -1 && origLvl !== undefined) {
       if (hyp.kind === "Fact") {
         origInfos[index] = origLvl.infos[origIdx];
         commutedHyps[index] = hyp;

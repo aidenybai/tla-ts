@@ -482,7 +482,7 @@ const expandEnabledCdot = (
   const expression: Expr = { kind: "Sequent", sequent };
   const result =
     isEnabled || isCdot
-      ? expandActionOperators(anonymizer, onWarning, undefined, expression, {
+      ? expandActionOperators(anonymizer, onWarning, expression, {
           isEnabled,
           isCdot,
           isAutoUse,
@@ -568,7 +568,6 @@ export const materializeDeferredHyp = (
   hyp: Hyp,
 ): Hyp => {
   const origIndex = table.outToOrig[outIndex];
-  if (origIndex < 0) return hyp;
   let mapped = hyp;
   if (outIndex !== origIndex) {
     const sub: TableSubstitution = {
@@ -739,14 +738,10 @@ const normalizeExpandFast = (sequent: Sequent): Sequent => {
   for (let index = 0; index < kept; index++) {
     const hyp = fastHyps[index];
     if (hyp !== undefined) {
-      const defFlag = fastDeferred[index];
       context.push(hyp);
-      if (defFlag === 1) {
+      if (fastDeferred[index] === 1) {
         outToOrigBuf[outLen] = index;
         factTagsBuf[outLen] = fastFactTags[index];
-        hasAnyDeferred = true;
-      } else if (defFlag === 2) {
-        outToOrigBuf[outLen] = -index - 2;
         hasAnyDeferred = true;
       } else {
         outToOrigBuf[outLen] = -1;
@@ -825,14 +820,8 @@ const normalizeExpandFast = (sequent: Sequent): Sequent => {
       fastOutPos[index] = outLen;
       fastRawExprs[index] = undefined;
       fastExprs[index] = undefined;
-      if (expanded.kind === "Fact" && expanded.visibility === "Hidden") {
-        outToOrigBuf[outLen] = -index - 2;
-        fastDeferred[index] = 2;
-        hasAnyDeferred = true;
-      } else {
-        outToOrigBuf[outLen] = -1;
-        fastDeferred[index] = 0;
-      }
+      outToOrigBuf[outLen] = -1;
+      fastDeferred[index] = 0;
       context.push(mapped);
       outLen++;
       fastOutLens[index] = outLen;
