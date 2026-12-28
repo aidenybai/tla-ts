@@ -88,6 +88,7 @@ import {
   type CostedSetValue,
   type IntervalValue,
   type LazySubsets,
+  type ObjectValue,
   type SetOperationValue,
   type SetValue,
   type UnionValue,
@@ -1536,7 +1537,7 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
 };
 
 // TLC finds an empty component of a product before it sorts any of them, and a sort can fail.
-const isEmptyProduct = (set: Value) =>
+const isEmptyProduct = (set: ObjectValue) =>
   shouldCheckProductEmptiness() && isCartesianProduct(set) && isEmptySet(set);
 
 const hasUnsizedDomain = (set: Value) =>
