@@ -362,6 +362,10 @@ describe.concurrent("npm packages", () => {
     ["minimatch-laws-patterns.ts", "8 obligations"],
     ["minimatch-laws-raw.ts", "6 obligations"],
     ["semver-laws.ts", "1 obligation"],
+    ["semver-laws-overlaps.ts", "5 obligations"],
+    ["semver-laws-ranges.ts", "6 obligations"],
+    ["semver-laws-satisfies.ts", "6 obligations"],
+    ["semver-laws-versions.ts", "17 obligations"],
     ["zod-laws.ts", "2 obligations"],
   ])("checks and proves the laws of %s", async (file, obligations) => {
     const [checked, proved] = await Promise.all([
@@ -382,6 +386,7 @@ describe.concurrent("npm packages", () => {
     ["lodash-laws-reversed.ts", "forallAt13", "1/3 obligations"],
     ["minimatch-laws-hidden.ts", "forallAt5", "1/1 obligation"],
     ["semver-laws-prerelease.ts", "forallAt7", "1/1 obligation"],
+    ["semver-laws-subset.ts", "forallAt4", "1/1 obligation"],
     ["zod-laws-exclusive.ts", "forallAt11", "1/2 obligations"],
   ])("neither checks nor proves the wrong law of %s", async (file, law, obligations) => {
     const [checked, proved] = await Promise.all([
