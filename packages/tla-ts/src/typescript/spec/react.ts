@@ -1246,7 +1246,7 @@ const isSubmittable = (form) => {
   const buttons = elements.filter(isSubmitButton);
   const fields = elements.filter(
     (element) =>
-      element.tagName === "INPUT" && ![...UNTYPED, "color", "file", "hidden", "range"].includes(element.type),
+      element.tagName === "INPUT" && ![...UNTYPED, ...UNLISTED, "hidden"].includes(element.type),
   );
   return buttons.length === 0
     ? fields.length === 1 && !isDisabled(fields[0])
