@@ -15,7 +15,18 @@ const getShown = (lines: string[]) =>
       .trim(),
   );
 
-const COMPONENTS = ["Order", "Group", "Start", "Saving", "Removed", "Menu", "Labelled"];
+const COMPONENTS = [
+  "Order",
+  "Group",
+  "Start",
+  "Saving",
+  "Removed",
+  "Menu",
+  "Labelled",
+  "Join",
+  "Search",
+  "Picker",
+];
 
 const exportOnly = (name: string) =>
   COMPONENTS.filter((component) => component !== name).map((component): [string, string] => [
@@ -107,6 +118,19 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
         "Go Name input",
       ],
     ],
+    [
+      "Join",
+      ["click b 5", "submit form 1", "click input 2", "submit form 1"],
+      [
+        "Join",
+        "Join",
+        "Join click in button, submit in button",
+        "Join click in button, submit in button",
+        "Join click in input, submit in input",
+      ],
+    ],
+    ["Search", ["click input 2", "submit form 1"], ["nothing", "nothing", "input"]],
+    ["Picker", ["click b 4"], ["Item", "Item picked"]],
   ])("shows the focus in %s", (name, events, shown) => {
     const outcome = checkComponents("focus.tsx", useComponent(name, events), exportOnly(name));
     expect(getShown(outcome.node)).toEqual(shown);
@@ -185,15 +209,38 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
     expect(outcome.events).toEqual(["mount Saving", "click button 2"]);
   });
 
-  it("runs the focus handlers of a component and names its other handlers that nothing calls", () => {
+  it.each([
+    ["the field", "<input ref={input} />", "<input ref={input} onSelect={() => setText('all')} />"],
+    [
+      "an element around it",
+      "    <div>\n      <input ref",
+      "    <div onSelect={() => setText('all')}>\n      <input ref",
+    ],
+    [
+      "a component around its portal",
+      "    <div>\n      <input ref={input} />",
+      "    <div onSelectCapture={() => setText('all')}>\n      {createPortal(<input ref={input} />, document.body)}",
+    ],
+  ])("stops where the focus selects text for an onSelect on %s", (_place, given, handled) => {
     const outcome = checkComponents(
-      "handlers.tsx",
+      "focus.tsx",
+      [],
       [
-        { kind: "mount", name: "Field" },
-        { kind: "fire", event: "click input 2" },
+        ...exportOnly("Picker"),
+        [given, handled],
+        ["import {", 'import { createPortal } from "react-dom";\nimport {'],
       ],
-      Array.from({ length: 3 }, () => ["onSelect", "onPick"]),
     );
+    expect(outcome.stop).toBe(
+      "tla-ts can't run the browser's HTMLInputElement.selectionStart, which its DOM model leaves out",
+    );
+  });
+
+  it("runs the focus handlers of a component and names its other handlers that nothing calls", () => {
+    const outcome = checkComponents("handlers.tsx", [
+      { kind: "mount", name: "Field" },
+      { kind: "fire", event: "click input 2" },
+    ]);
     const thrown = "click input 2 throws: Error: the field has the focus";
     expect(outcome.node).toEqual([thrown]);
     expect(outcome.thrown).toEqual([thrown]);

@@ -129,3 +129,57 @@ export function Labelled() {
     </p>
   );
 }
+
+export function Join() {
+  const [log, setLog] = useState("");
+  const getFocused = () => describe(document.activeElement);
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        setLog((previous) => `${previous}, submit in ${getFocused()}`);
+      }}
+    >
+      <input />
+      <button onClick={() => setLog(`click in ${getFocused()}`)}>Join</button>
+      <i id="join">{log}</i>
+    </form>
+  );
+}
+
+export const joinsWithFocus = () => !getText("join")?.includes("submit in body");
+
+export function Search() {
+  const [sent, setSent] = useState("nothing");
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSent(describe(document.activeElement));
+      }}
+    >
+      <input />
+      <i id="search">{sent}</i>
+    </form>
+  );
+}
+
+export const searchesFromField = () => getText("search") !== "body";
+
+const Item = (props: { onSelect: () => void }) => (
+  <button onClick={props.onSelect}>
+    <b>Item</b>
+  </button>
+);
+
+export function Picker() {
+  const [text, setText] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <div>
+      <input ref={input} />
+      <Item onSelect={() => (input.current?.focus(), setText("picked"))} />
+      <i>{text}</i>
+    </div>
+  );
+}

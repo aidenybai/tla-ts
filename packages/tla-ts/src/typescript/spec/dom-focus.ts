@@ -21,13 +21,7 @@ const FOCUS_NAMES = [
   "tabIndex",
 ];
 
-const SELECTION_NAMES = [
-  "onSelect",
-  "onSelectCapture",
-  "selectionEnd",
-  "selectionStart",
-  "selectionchange",
-];
+const SELECTION_NAMES = ["selectionEnd", "selectionStart", "selectionchange"];
 
 export const getFocusUse = (files: readonly ts.SourceFile[]): FocusUse | undefined =>
   findMemberNames(files, FOCUS_NAMES).length === 0
@@ -84,6 +78,18 @@ const isFocusable = (element) => {
   );
 };
 
+const getReactValue = (element, name) =>
+  element[Object.keys(element).find((key) => key.startsWith(name))];
+
+const isSelectHandled = (field) => {
+  for (let fiber = getReactValue(field, "__reactFiber$") ?? null; fiber !== null; fiber = fiber.return) {
+    if (typeof fiber.type !== "string") continue;
+    const props = getReactValue(fiber.stateNode, "__reactProps$");
+    if (typeof props.onSelect === "function" || typeof props.onSelectCapture === "function") return true;
+  }
+  return false;
+};
+
 const FOCUS = { cancelable: false, detail: 0, view: window };
 
 const moveFocus = (target, run) => {
@@ -119,21 +125,30 @@ const getLabelled = (element) => {
   return control !== undefined && isLabelable(control) && isFocusable(control) ? control : null;
 };
 
-const isPressable = (element) => document.contains(element) && !isDisabled(getPath(element));`;
+const isPressable = (element) => document.contains(element) && !isDisabled(getPath(element));
+
+const press = (element, run) => {
+  if (!run(() => dispatch(element, "mousedown", { ...CLICK, buttons: 1 }).defaultPrevented))
+    moveFocus(getPath(element).find(isFocusable) ?? null, run);
+  renderFocus(run);
+  if (isPressable(element)) run(() => dispatch(element, "mouseup", CLICK));
+};
+
+const pressSubmitter = (form, run) => {
+  const submitter = getSubmitter(form);
+  if (submitter === null) return true;
+  if (!isEntering(form)) press(submitter, run);
+  return isPressable(submitter) && !run(() => dispatch(submitter, "click").defaultPrevented) && isPressable(submitter);
+};`;
 
 const FOCUS_FIRE = `export const fire = (kind, label, value, run) => {
-  const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
+  const element = getPressed(label);
   renderFocus(run);
   if (kind === "blur") return moveFocus(null, run);
   if ((kind === "change" || kind === "focus") && isFocusable(element)) moveFocus(element, run);
   if (kind === "focus") return renderFocus(run);
-  if (kind === "click") {
-    if (!run(() => dispatch(element, "mousedown", { ...CLICK, buttons: 1 }).defaultPrevented))
-      moveFocus(getPath(element).find(isFocusable) ?? null, run);
-    renderFocus(run);
-    if (isPressable(element)) run(() => dispatch(element, "mouseup", CLICK));
-  }
-  if (isPressable(element)) {
+  if (kind === "click") press(element, run);
+  if ((kind !== "submit" || pressSubmitter(element, run)) && isPressable(element)) {
     const labelled = run(() => act(kind, element, value)) ?? null;
     if (labelled !== null) moveFocus(labelled, run);
   }
@@ -144,7 +159,7 @@ const SELECTION = ["selectionStart", "selectionEnd"]
   .map(
     (name) => `
   get ${name}() {
-    return SELECTED_TYPES.includes(this.type) ? this.value.length : getMissing(this, "${name}");
+    return SELECTED_TYPES.includes(this.type) && !isSelectHandled(this) ? this.value.length : getMissing(this, "${name}");
   }
   set ${name}(value) {
     if (value !== this.${name}) setMissing(this, "${name}", value);
@@ -194,10 +209,26 @@ class Node {`,
   [
     "const runListeners = ",
     `const isTabbable = (element) =>
-  isFocusable(element) && !/^[\\t\\n\\f\\r ]*-0*[1-9]/.test(element.getAttribute("tabindex") ?? "");
+  isFocusable(element) &&
+  !/^[\\t\\n\\f\\r ]*-0*[1-9]/.test(element.getAttribute("tabindex") ?? "");
+
+const isEntering = (form) =>
+  focused !== null &&
+  form.contains(focused) &&
+  (focused === getSubmitter(form) ||
+    (focused.tagName === "INPUT" &&
+      !["button", "color", "file", "image", "reset", "submit"].includes(focused.type)));
+
+const getPressed = (label) => getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
 
 export const getEvents = () =>
-  getPresses().concat(
+  getPresses()
+    .filter((press) => {
+      if (press[0] !== "submit") return true;
+      const form = getPressed(press[1]);
+      return getSubmitter(form) !== null || isEntering(form);
+    })
+    .concat(
     getRendered().flatMap((element, index) =>
       element === focused || isTabbable(element)
         ? [[element === focused ? "blur" : "focus", \`\${element.tagName.toLowerCase()} \${index + 1}\`, ""]]
