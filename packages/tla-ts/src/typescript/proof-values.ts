@@ -28,10 +28,35 @@ export interface Value {
   negated?: Value;
   /** The integer that this one is without its sign. */
   opposite?: Value;
+  /** The 32-bit integer whose bits this one has inverted. */
+  inverted?: Value;
+  /** The two integers that this one is the difference of. */
+  difference?: Difference;
+  /** The division whose remainder this is. */
+  remainder?: Division;
+  /** The division whose result this is, rounded down. */
+  quotient?: Quotient;
+  /** The integer that is ten times this one, which isn't 0. */
+  tenfold?: Value;
   /** Whether this is a digit of an integer, from 0 to 9. */
   isDigit?: boolean;
   /** The text whose length this is, by its one integer and how many other characters it has. */
   textLength?: TextLength;
+}
+
+export interface Division {
+  dividend: Value;
+  divisor: bigint;
+}
+
+export interface Quotient extends Division {
+  /** Whether the dividend is known not to be negative. */
+  isPositive: boolean;
+}
+
+export interface Difference {
+  left: Value;
+  right: Value;
 }
 
 export interface Binding {

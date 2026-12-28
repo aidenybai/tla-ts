@@ -5,7 +5,6 @@ import { getPresent } from "../../get-present";
 import type { FoundClass } from "./opened-values";
 import { getBoundNames, hasModifier, skipCasts } from "../context";
 import {
-  getArithmetic,
   getRelation,
   getTruth,
   isFormulaNumber,
@@ -1130,39 +1129,32 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       const order = realm.compareCharacters(relation, first, second);
       if (order !== undefined) return order;
     }
-    const mask = typeof first === "number" ? first : second;
-    if (
-      kind === Kind.AmpersandToken &&
-      typeof mask === "number" &&
-      mask > 0 &&
-      mask < 2 ** 31 &&
-      Number.isInteger(Math.log2(mask + 1)) &&
-      !isUnknown(first) &&
-      !isUnknown(second)
-    ) {
-      const size = mask + 1;
-      const remainder = getArithmetic("%", mask === first ? second : first, size, heap.node);
-      return getArithmetic("%", getArithmetic("+", remainder, size, heap.node), size, heap.node);
-    }
     const operator = OPERATORS.get(kind);
     if (relation === undefined && (isUnknown(first) || isUnknown(second))) {
       heap.requireReadable(first);
       heap.requireReadable(second);
       return heap.createUnknown("number");
     }
-    if (
-      ((heap.isText(first) || heap.isText(second)) && !isUnknown(first) && !isUnknown(second)) ||
-      (operator === undefined && relation === undefined)
-    ) {
-      return applyConcrete(kind, first, second, "text that depends on the state");
-    }
     const symbol = ts.tokenToString(kind);
+    const isBitwise = operator === undefined && relation === undefined;
+    if (
+      isBitwise ||
+      ((heap.isText(first) || heap.isText(second)) && !isUnknown(first) && !isUnknown(second))
+    ) {
+      return (
+        (isBitwise ? realm.arithmetic.applyBitwise(symbol, first, second) : undefined) ??
+        applyConcrete(kind, first, second, "text that depends on the state")
+      );
+    }
     if (relation !== undefined) {
+      const related = realm.arithmetic.relateQuotient(relation, first, second);
+      if (related !== undefined) return related;
       const isFormula =
         isUnknown(first) ||
         isUnknown(second) ||
         [first, second].every(
-          (value) => isFormulaNumber(value) || value === Infinity || value === -Infinity,
+          (value) =>
+            isFormulaNumber(value) || value === 0 || value === Infinity || value === -Infinity,
         );
       return isFormula
         ? getRelation(relation, first, second, heap.node)
@@ -1171,6 +1163,10 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     if (operator === undefined) throw heap.refuse(symbol ?? "an operator");
     if (operator === "/" && second instanceof Symbolic && isPrimitive(first)) {
       return divideBySymbolic(Number(first), realm.toNumber(second));
+    }
+    if (operator === "/" && typeof second === "number") {
+      const divided = realm.arithmetic.divideExactly(first, second);
+      if (divided !== undefined) return divided;
     }
     if (!isFormulaNumber(first) || !isFormulaNumber(second)) {
       return applyConcrete(kind, first, second, `${symbol} of a number that may not be an integer`);
@@ -1185,7 +1181,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         return heap.test(getRelation(">", first, 0, heap.node)) ? Infinity : -Infinity;
       }
     }
-    const result = getArithmetic(operator, first, second, heap.node);
+    const result = realm.arithmetic.calculate(operator, first, second);
     return result instanceof Symbolic && result.value.text.length > LONGEST_TERM
       ? heap.toConcrete(result, "a number whose formula grows too long")
       : result;
@@ -1461,7 +1457,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
     }
     if (!isPrimitive(primitive)) {
-      if (operator === Kind.TildeToken) return ~Number(heap.toConcrete(primitive));
+      if (operator === Kind.TildeToken) {
+        return realm.arithmetic.invert(primitive) ?? ~Number(heap.toConcrete(primitive));
+      }
       return operator === Kind.PlusToken
         ? realm.toNumber(primitive)
         : applyBinary(Kind.AsteriskToken, realm.toNumber(primitive), -1);

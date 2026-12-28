@@ -41,10 +41,11 @@ import { getTags, isSearchLimit, TEMPORAL_TAGS } from "../spec/tags";
 import { isTlaString } from "../spec/units";
 import { createLanguageSystem } from "../../contracts/language-system";
 import { getProgramSystem } from "../system";
-import { getOffset, getTruth } from "./arithmetic";
+import { getEqualityKey, getOffset, getOrderKey, getTruth } from "./arithmetic";
 import { createGlobals } from "./builtins";
 import { createHeap, Thrown, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
+import { divide, getHigher, getLower } from "./limits";
 import { runModules } from "./modules";
 import { LOWERED_TAG_PREFIX } from "../../contracts/lowered-tags";
 import { createContracts, Refuted, Vacuous } from "./contracts";
@@ -77,6 +78,7 @@ import {
   type Member,
   type MemberKey,
   type Range,
+  type Sides,
   type Stored,
   type Limits,
 } from "./values";
@@ -305,8 +307,14 @@ const getKnownRange = (decisions: readonly Decision[], bounds: Range): Range => 
   const lower = (high: bigint) => {
     if (known.high === undefined || high < known.high) known.high = high;
   };
+  const divisors: bigint[] = [];
   for (const decision of decisions) {
     const range = decision.range;
+    if (range?.multiples !== undefined && decision.isTaken) {
+      for (const multiple of range.multiples) {
+        if (multiple.term === bounds.term) divisors.push(multiple.divisor);
+      }
+    }
     if (range?.term !== bounds.term) continue;
     if (decision.isTaken) {
       if (range.low !== undefined) raise(range.low);
@@ -316,9 +324,26 @@ const getKnownRange = (decisions: readonly Decision[], bounds: Range): Range => 
     } else if (range.high === undefined) lower(range.low - 1n);
     else excluded.add(range.low);
   }
-  while (known.low !== undefined && excluded.has(known.low)) known.low++;
-  while (known.high !== undefined && excluded.has(known.high)) known.high--;
+  for (const divisor of [1n, ...divisors]) {
+    if (known.low !== undefined) known.low = divide(known.low, divisor, "ceil") * divisor;
+    if (known.high !== undefined) known.high = divide(known.high, divisor, "floor") * divisor;
+    while (known.low !== undefined && excluded.has(known.low)) known.low += divisor;
+    while (known.high !== undefined && excluded.has(known.high)) known.high -= divisor;
+  }
   return known;
+};
+
+const listOrders = (decisions: readonly Decision[], sides: Sides) => {
+  const less = getOrderKey(sides);
+  const more = getOrderKey({ left: sides.right, right: sides.left });
+  const equal = getEqualityKey(sides);
+  return decisions.reduce(
+    (orders, decision) =>
+      decision.key === less || decision.key === more || decision.key === equal
+        ? orders.filter((order) => (order === decision.key) === decision.isTaken)
+        : orders,
+    [less, equal, more],
+  );
 };
 
 const findKnown = (
@@ -328,9 +353,23 @@ const findKnown = (
 ): boolean | undefined => {
   const same = decisions.find((decision) => decision.key === test.key);
   if (same !== undefined) return same.isTaken;
+  const orders = test.sides && listOrders(decisions, test.sides);
+  if (orders?.includes(test.key) === false) return false;
+  if (orders?.length === 1) return true;
   const range = test.range;
   if (range === undefined) return undefined;
-  const known = getKnownRange(decisions, bounds.get(range.term) ?? { term: range.term });
+  const getKnown = (term: string) => getKnownRange(decisions, bounds.get(term) ?? { term });
+  for (const multiple of range.multiples ?? []) {
+    const dividend = getKnown(multiple.term);
+    if (
+      dividend.low !== undefined &&
+      dividend.high !== undefined &&
+      divide(dividend.low, multiple.divisor, "ceil") * multiple.divisor > dividend.high
+    ) {
+      return false;
+    }
+  }
+  const known = getKnown(range.term);
   if (
     (range.low !== undefined && known.high !== undefined && known.high < range.low) ||
     (range.high !== undefined && known.low !== undefined && known.low > range.high)
@@ -419,15 +458,35 @@ const createExplorer = (entry: ts.SourceFile) => {
 
   const getLimits = (integer: Value): Limits => {
     const sum = getOffset(integer);
-    const known = getKnownRange(
-      (decisions ?? []).slice(0, position),
-      bounds.get(sum.base) ?? { term: sum.base },
-    );
+    const made = (decisions ?? []).slice(0, position);
+    const known = getKnownRange(made, bounds.get(sum.base) ?? { term: sum.base });
+    const low = known.low === undefined ? undefined : known.low + sum.offset;
+    const high = known.high === undefined ? undefined : known.high + sum.offset;
+    if (!integer.difference) return { low, high };
+    const sides = { left: integer.difference.left.text, right: integer.difference.right.text };
+    const orders = listOrders(made, sides);
+    const less = orders.includes(getOrderKey(sides));
+    const equal = orders.includes(getEqualityKey(sides));
+    const more = orders.includes(getOrderKey({ left: sides.right, right: sides.left }));
     return {
-      low: known.low === undefined ? undefined : known.low + sum.offset,
-      high: known.high === undefined ? undefined : known.high + sum.offset,
+      low: getHigher(low, less ? undefined : equal ? 0n : 1n),
+      high: getLower(high, more ? undefined : equal ? 0n : -1n),
     };
   };
+
+  const setBounds = (term: string, range: Range) => {
+    const known = bounds.get(term);
+    bounds.set(term, {
+      term,
+      low: getHigher(known?.low, range.low),
+      high: getLower(known?.high, range.high),
+    });
+  };
+
+  const isKnownNow = (test: JsValue) =>
+    test === true ||
+    (test instanceof Symbolic &&
+      findKnown((decisions ?? []).slice(0, position), bounds, test) === !test.isNegated);
 
   const getPath = () =>
     (decisions ?? [])
@@ -435,7 +494,17 @@ const createExplorer = (entry: ts.SourceFile) => {
       .map((decision) => `${decision.isTaken ? "" : "~"}${decision.key}`)
       .join(" & ");
 
-  return { bounds, decide, explore, getLimits, isKnownTrue, listTests, getPath };
+  return {
+    bounds,
+    decide,
+    explore,
+    getPath,
+    getLimits,
+    isKnownNow,
+    isKnownTrue,
+    listTests,
+    setBounds,
+  };
 };
 
 type SkipReason = "temporal" | "class" | "unread" | "unsupported";
@@ -722,8 +791,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       const origin = records.get(term);
       if (origin !== undefined) list(origin);
     },
-    (term, range) => explorer.bounds.set(term, range),
+    explorer.setBounds,
     explorer.getLimits,
+    explorer.isKnownNow,
     isLanguageFile
       ? (name, value) => pinned.add(`${name} is ${JSON.stringify(value)} as the program loads`)
       : undefined,

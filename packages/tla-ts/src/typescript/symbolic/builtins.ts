@@ -6,12 +6,12 @@ import {
   createUnknownTest,
   getArithmetic,
   getRelation,
-  getRounded,
   getTruth,
   type Rounding,
 } from "./arithmetic";
 import { listNothing, type ErrorName, type Heap, type Intrinsic } from "./heap";
 import { createTools, type Construct, type Method, type Methods } from "./builtin-tools";
+import { createBoundedArithmetic } from "./bounded-arithmetic";
 import { createIterator, iterate, iterateBuiltin, listCharacters } from "./iteration";
 import { addEvents } from "./events";
 import { addGenerators } from "./generators";
@@ -154,10 +154,10 @@ export const createGlobals = (
     if (isPrimitive(left) && isPrimitive(right)) return Object.is(left, right);
     if (isSame(left, right)) return true;
     const isEqual = heap.equals(left, right);
-    const term = getIntegerTerm(left);
-    if (term === undefined || getIntegerTerm(right) === undefined || !heap.test(isEqual)) {
-      return isEqual;
-    }
+    const areNumbers = [left, right].every(
+      (value) => value instanceof Quotient || getIntegerTerm(value) !== undefined,
+    );
+    if (!areNumbers || !heap.test(isEqual)) return isEqual;
     return (
       !heap.test(heap.equals(left, 0)) || heap.isNegativeZero(left) === heap.isNegativeZero(right)
     );
@@ -950,6 +950,7 @@ export const createGlobals = (
     (run: Method): Method =>
     (receiver, args) =>
       run(receiver, args.map(toRounded));
+  const arithmetic = createBoundedArithmetic(heap);
   const toNumber = (value: JsValue): JsValue => {
     const primitive = heap.toPrimitive(value, "number");
     if (typeof primitive === "symbol") {
@@ -1140,7 +1141,7 @@ export const createGlobals = (
           ? heap.toConcrete(number, "a division by a number that the state or a parameter gives")
           : number;
       return value instanceof Symbolic || value instanceof Quotient
-        ? getRounded(rounding, value, heap.node)
+        ? arithmetic.round(rounding, value)
         : Math[rounding](Number(value));
     };
   tools.addMethods(math, {
@@ -1282,6 +1283,7 @@ export const createGlobals = (
     createArguments,
     createPattern,
     compareCharacters: texts.compareCharacters,
+    arithmetic,
     toNumber,
     fromHost: tools.fromHost,
     generators,

@@ -221,7 +221,7 @@ describe.concurrent("npm packages", () => {
     ["p-limit.ts", 95],
     ["p-queue-edges.ts", 30],
     ["p-queue-rates.ts", 79],
-    ["p-queue-tasks.ts", 130],
+    ["p-queue-tasks.ts", 95],
     ["path-to-regexp-routes.ts", 49],
     ["qs-filters.ts", 22],
     ["qs-options.ts", 130],

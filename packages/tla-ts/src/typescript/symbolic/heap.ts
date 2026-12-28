@@ -216,6 +216,7 @@ export const createHeap = (
   listRecord: (term: string) => void,
   setBounds: (term: string, range: Range) => void,
   getLimits: (integer: Value) => Limits,
+  isKnown: (test: JsValue) => boolean,
   addPinned?: (name: string, value: number | string) => void,
 ) => {
   let count = 0;
@@ -1204,11 +1205,19 @@ export const createHeap = (
   };
 
   const isNegativeZero = (value: JsValue) =>
-    value instanceof Symbolic
+    value instanceof Symbolic || value instanceof Quotient
       ? decide(getUnknown(`${value.key} is -0`, "isNegativeZero"))
       : Object.is(value, -0);
 
   const canBeState = (object: JsObject) => object.term !== undefined || copied.has(object);
+
+  const compareSignedTexts = (left: JsValue, right: JsValue) => {
+    const [first, second] = [left, right].map((value) => {
+      const parts = readTextParts(value);
+      return parts && createUnknownText(unknownCount++, getText(value), parts);
+    });
+    return first && second && comparePartedTexts(first, second, { isUnsigned: true });
+  };
 
   const areOpenedFunctions = (left: JsValue, right: JsValue) =>
     left instanceof JsObject &&
@@ -1232,7 +1241,7 @@ export const createHeap = (
       return names[0] === names[1] || getUnknown(names.join(" === "), "isSame");
     }
     if (getTypeName(left) !== getTypeName(right)) return false;
-    const comparison = comparePartedTexts(left, right);
+    const comparison = comparePartedTexts(left, right) ?? compareSignedTexts(left, right);
     if (comparison !== undefined) {
       return (
         comparison.isAlike &&
@@ -1554,6 +1563,7 @@ export const createHeap = (
     toText,
     joinTexts,
     getLimits,
+    isKnown,
     readShared,
     readTextParts,
     setBounds,

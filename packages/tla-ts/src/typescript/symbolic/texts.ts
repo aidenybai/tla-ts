@@ -8,7 +8,7 @@ import {
   MINUS,
   type Value,
 } from "../proof-values";
-import { MOST_DIGITS } from "./arithmetic";
+import { getNegated, MOST_DIGITS } from "./arithmetic";
 import { isPrimitive, Symbolic, type JsValue, type TextPart, type Limits } from "./values";
 
 interface IntegerPair {
@@ -21,6 +21,11 @@ interface TextComparison {
   equal: readonly IntegerPair[];
 }
 
+interface CompareOptions {
+  /** Whether every integer of the texts is known not to be negative. */
+  isUnsigned?: boolean;
+}
+
 const UNLIKE: TextComparison = { isAlike: false, equal: [] };
 
 const INTEGER = /^(?:0|-?[1-9]\d*)$/;
@@ -30,7 +35,7 @@ export const createInteger = (value: Value): JsValue =>
 
 /** What is left of a negative integer without its sign. */
 export const getOpposite = (integer: Value): Value => {
-  const opposite = getBinary(MINUS, getNumber(0n), integer);
+  const opposite = { ...(getNegated(integer) ?? getBinary(MINUS, getNumber(0n), integer)) };
   opposite.opposite = integer;
   return opposite;
 };
@@ -41,6 +46,13 @@ export const joinTextParts = (
 ): readonly TextPart[] => {
   const last = left.at(-1);
   const first = right[0];
+  if (typeof last === "object" && last.tenfold && typeof first === "string" && first[0] === "0") {
+    const rest = first.slice(1);
+    return joinTextParts(
+      [...left.slice(0, -1), last.tenfold],
+      rest === "" ? right.slice(1) : [rest, ...right.slice(1)],
+    );
+  }
   if (
     typeof last === "string" &&
     typeof first === "object" &&
@@ -119,7 +131,11 @@ const endsInteger = (next: TextPart | undefined) =>
   next === undefined || (typeof next === "string" && !/^\d/.test(next));
 
 /** Compares two texts, or gives undefined where the digits of an integer may end in more than one place. */
-export const comparePartedTexts = (left: JsValue, right: JsValue): TextComparison | undefined => {
+export const comparePartedTexts = (
+  left: JsValue,
+  right: JsValue,
+  options: CompareOptions = {},
+): TextComparison | undefined => {
   if (!(left instanceof Symbolic && left.parts) && !(right instanceof Symbolic && right.parts)) {
     return undefined;
   }
@@ -145,6 +161,7 @@ export const comparePartedTexts = (left: JsValue, right: JsValue): TextCompariso
     const [text, integer] = typeof first === "string" ? [first, second] : [second, first];
     const [texts, integers] = typeof first === "string" ? [lefts, rights] : [rights, lefts];
     if (typeof text !== "string" || typeof integer === "string") return undefined;
+    if (options.isUnsigned && !/^\d/.test(text)) return UNLIKE;
     const digits = /^-?\d*/.exec(text)?.[0] ?? "";
     if (digits.length === text.length && texts.length > 0) return undefined;
     if (!endsInteger(integers.at(-1)) || /^-?\d(?:\.\d+)?e\+/.test(text)) return undefined;

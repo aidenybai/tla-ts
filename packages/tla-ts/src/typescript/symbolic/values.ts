@@ -26,8 +26,21 @@ export interface Limits {
   high?: bigint;
 }
 
+export interface Multiple {
+  term: string;
+  divisor: bigint;
+}
+
 export interface Range extends Limits {
   term: string;
+  /** What is a multiple of a divisor where the term is 0. */
+  multiples?: readonly Multiple[];
+}
+
+/** The texts of the two integers that a test compares. */
+export interface Sides {
+  left: string;
+  right: string;
 }
 
 /** A piece of a text: characters, or the integer whose digits they are. */
@@ -41,6 +54,7 @@ export class Symbolic {
   readonly isNegated: boolean;
   readonly range: Range | undefined;
   readonly parts: readonly TextPart[] | undefined;
+  readonly sides: Sides | undefined;
   constructor(
     type: SymbolicType,
     value: Value,
@@ -48,6 +62,7 @@ export class Symbolic {
     isNegated = false,
     range?: Range,
     parts?: readonly TextPart[],
+    sides?: Sides,
   ) {
     this.type = type;
     this.value = value;
@@ -55,6 +70,7 @@ export class Symbolic {
     this.isNegated = isNegated;
     this.range = range;
     this.parts = parts;
+    this.sides = sides;
   }
 }
 

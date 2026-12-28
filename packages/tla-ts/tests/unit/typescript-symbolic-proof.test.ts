@@ -876,6 +876,19 @@ const FORMULAS: [string, string][] = [
     "rounded quotients",
     "Math.trunc(left / 2) === right || Math.floor(left / -2) === right || Math.ceil(left / 3) === right",
   ],
+  [
+    "32-bit operators",
+    "left > -9 && left < 9 && (~~left === right || (left | 0) >> 1 === right || (left & 3) === right || ~left === right)",
+  ],
+  [
+    "quotients of quotients",
+    "left > -9 && left < 9 && (left / 2 / 2 >= right || Math.floor(left / 3 / 2) === right || 1 < left / -2)",
+  ],
+  [
+    "orders that others tell",
+    "left < right ? right > left && right - left > 3 : left === right || left - right > 0",
+  ],
+  ["a sign before a number", "`-${-left}` === `${right}` || `-${left}` === `${right}`"],
   ["extrema", "Math.max(left, 1, right) - Math.min(left, right) > Math.abs(left)"],
   ["a remainder that is a truth value", "left % 2 ? right > 0 : Boolean(right)"],
   ["logic", "Boolean(left && right) || !(left || right)"],
@@ -2267,6 +2280,116 @@ export const isLeft = () => {
 };
 `);
     expect(source).toContain("isCounted ==\n  count >= 0\n");
+  });
+
+  it.each([
+    [
+      "zeros that division takes off a number and text puts back",
+      `if (value <= 0 || value >= 1e7) return true;
+  let word = value;
+  let zeros = "";
+  for (; word % 10 === 0; word /= 10) zeros += "0";
+  return word + zeros === String(value);`,
+    ],
+    [
+      "a count of digits by division",
+      `if (value < 0 || value >= 1e7) return true;
+  let digits = 1;
+  for (let word = value; word >= 10; word /= 10) digits++;
+  return digits === String(value).length;`,
+    ],
+    [
+      "a carry into the next word",
+      `if (value <= 0 || value >= 5e6) return true;
+  const sum = value * 3;
+  const words = [(sum / 1e7) | 0, sum % 1e7 | 0];
+  while (words.at(-1) === 0) words.pop();
+  return words.length > 0 && words[0] < 2;`,
+    ],
+    [
+      "a borrow after the larger number is found",
+      `const other = 5000;
+  if (value < 0 || value >= 1e7 || value === other) return true;
+  const [more, less] = value < other ? [other, value] : [value, other];
+  return !(more < less) && more - less > 0;`,
+    ],
+    [
+      "the text of a number without its sign",
+      "return value >= 0 || `-${-value}` === String(value);",
+    ],
+    [
+      "two inversions of an integer of 32 bits",
+      "return value !== (value | 0) || ~~value === value;",
+    ],
+    [
+      "a range without a multiple of 100",
+      "return value < 901 || value > 999 || value % 10 !== 0 || (value / 10) % 10 !== 0;",
+    ],
+    [
+      "the only multiple of 100 in a range",
+      `if (value < 100 || value > 198) return true;
+  return value % 10 !== 0 || (value / 10) % 10 !== 0 || value === 100;`,
+    ],
+    ["a difference with its sign changed", "return 0 - (value - count) === count - value;"],
+  ])("settles %s for an integer of any size", (_name, body) => {
+    const source = compileProgram(
+      `${COUNTER}export const holds = (value: number): boolean => {\n  ${body}\n};\n`,
+    );
+    expect(source).toContain("holds(value) ==\n  TRUE\n");
+  });
+
+  it("wraps an integer that is too large for 32 bits", () => {
+    const source = compileProgram(
+      `${COUNTER}export const holds = (value: number) => value < 2 ** 31 || (value | 0) < value;\n`,
+    );
+    expect(source).toContain(
+      "value - FloorDiv(value - -2147483648, 4294967296) * 4294967296 < value",
+    );
+  });
+
+  it.each(["Math.random() | 0", "Math.random() & 1", "Math.random() >>> 1"])(
+    "lets the host decide a test of %s",
+    (number) => {
+      const source = compileProgram(
+        `${COUNTER}export const isLucky = () => (${number}) < 9 || count < 0;\n`,
+      );
+      expect(source).toContain("isLucky(isChosen) ==");
+    },
+  );
+
+  it("refuses to invert the bits of a number that the host picks", () => {
+    expect(() =>
+      compileProgram(`${COUNTER}export const isLucky = () => ~Math.random() < 9 || count < 0;\n`),
+    ).toThrow("tla-ts can't prove a use of a time or a random value that the host picks");
+  });
+
+  it.each([
+    "Object.is(-count, 0)",
+    "1 / (count * -3) > 0",
+    "Object.is(-count % 5, 0)",
+    "Object.is(Math.ceil(-count / 10), 0)",
+    "Object.is(-count | 0, -count)",
+    "Object.is(~~-count, -count)",
+    "Object.is(-count & 7, -count % 8)",
+    "Object.is(-count - (-count + 0), 0)",
+  ])("doesn't take a zero for the other zero in %s", (claim) => {
+    expect(new Function("count", `return ${claim}`)(0)).toBe(false);
+    expect(
+      compileProgram(`${COUNTER}export const isSigned = () => count !== 0 || ${claim};\n`),
+    ).toMatch(/^isSigned.* ==\n(?! {2}TRUE\n)/m);
+  });
+
+  it.each(["trunc", "floor", "ceil"])("rounds a quotient of 0 with Math.%s", (name) => {
+    const source = compileProgram(
+      `${COUNTER}export const isKept = () => count < 0 || count > 0 || Math.${name}((count * 2) / 60) === count;\n`,
+    );
+    expect(source).toContain("isKept ==\n  TRUE\n");
+  });
+
+  it("asks for the sign of a quotient that is 0", () => {
+    expect(
+      compileProgram(`${COUNTER}export const isSigned = () => Object.is(count / -10, 0);\n`),
+    ).toContain("isSigned(isNegativeZero) ==");
   });
 
   it("asks for both signs of a zero and for both a frozen and an unfrozen object", () => {

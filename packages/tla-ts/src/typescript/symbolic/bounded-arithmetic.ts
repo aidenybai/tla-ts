@@ -1,0 +1,219 @@
+import { getPresent } from "../../get-present";
+import {
+  getArithmetic,
+  FLIPPED,
+  getKey,
+  getOffset,
+  getRelation,
+  getRounded,
+  type ArithmeticOperator,
+  type Relation,
+  type Rounding,
+} from "./arithmetic";
+import type { Heap } from "./heap";
+import { getNumber, type Value } from "../proof-values";
+import { getQuotientLimits, getResultLimits, isWithin } from "./limits";
+import { getIntegerTerm, isUnknown, Quotient, Symbolic, type JsValue, type Limits } from "./values";
+
+const LEAST_INT32 = -(2n ** 31n);
+const MOST_INT32 = 2n ** 31n - 1n;
+
+const MOST_DIVIDED = 2n ** 47n;
+
+/** Arithmetic that keeps the limits of its results, and drops an operation that they make useless. */
+export const createBoundedArithmetic = (heap: Heap) => {
+  const getLimits = (value: JsValue): Limits => {
+    const term = getIntegerTerm(value);
+    if (term === undefined) return {};
+    return typeof term.constant === "bigint"
+      ? { low: term.constant, high: term.constant }
+      : heap.getLimits(term);
+  };
+
+  const limit = (value: JsValue, limits: Limits): JsValue => {
+    if (!(value instanceof Symbolic)) return value;
+    if (limits.low === undefined && limits.high === undefined) return value;
+    if (limits.low === 0n && limits.high === 0n) {
+      return new Symbolic("number", getNumber(0n), value.key);
+    }
+    if (limits.low === limits.high) return Number(limits.low);
+    const sum = getOffset(value.value);
+    heap.setBounds(sum.base, {
+      term: sum.base,
+      low: limits.low === undefined ? undefined : limits.low - sum.offset,
+      high: limits.high === undefined ? undefined : limits.high - sum.offset,
+    });
+    return value;
+  };
+
+  const divideExactly = (left: JsValue, right: number): JsValue | undefined => {
+    if (!Number.isInteger(right)) return undefined;
+    const divisor = BigInt(right);
+    if (left instanceof Quotient && typeof left.divisor === "bigint" && divisor > 0n) {
+      const product = left.divisor * divisor;
+      return isWithin(heap.getLimits(left.dividend), -MOST_DIVIDED, MOST_DIVIDED) &&
+        product <= MOST_DIVIDED
+        ? new Quotient(left.dividend, product, `(${left.key}) / ${right}`)
+        : undefined;
+    }
+    if (left instanceof Symbolic && left.type === "number" && divisor > 1n) {
+      const remainder = getArithmetic("%", left, right, heap.node);
+      if (heap.isKnown(heap.equals(remainder, 0))) {
+        const known = heap.getLimits(left.value);
+        const low = getQuotientLimits(known, divisor, "ceil").low;
+        const high = getQuotientLimits(known, divisor, "floor").high;
+        const quotient = getRounded(
+          "floor",
+          new Quotient(left.value, divisor, `(${left.key}) / ${right}`),
+          heap.node,
+        );
+        const isNonzero = (low !== undefined && low > 0n) || (high !== undefined && high < 0n);
+        if (divisor === 10n && isNonzero && quotient instanceof Symbolic) {
+          quotient.value.tenfold = left.value;
+        }
+        return limit(quotient, { low, high });
+      }
+    }
+    return undefined;
+  };
+
+  const calculate = (operator: ArithmeticOperator, left: JsValue, right: JsValue): JsValue => {
+    if (operator === "/") return getArithmetic(operator, left, right, heap.node);
+    const first = getLimits(left);
+    if (operator === "%") {
+      const divisor = BigInt(Math.abs(Number(right)));
+      if (isWithin(first, 0n, divisor - 1n)) return left;
+      return limit(
+        getArithmetic(operator, left, right, heap.node),
+        getResultLimits(operator, first, { high: divisor }),
+      );
+    }
+    const limits = getResultLimits(operator, first, getLimits(right));
+    return limit(getArithmetic(operator, left, right, heap.node), limits);
+  };
+
+  const round = (rounding: Rounding, value: Symbolic | Quotient): JsValue => {
+    if (!(value instanceof Quotient && typeof value.divisor === "bigint")) {
+      return getRounded(rounding, value, heap.node);
+    }
+    const limits = heap.getLimits(value.dividend);
+    const isPositive = limits.low !== undefined && limits.low >= 0n;
+    const isFloor = rounding === "floor" || (rounding === "trunc" && isPositive);
+    const rounded = getRounded(isFloor ? "floor" : rounding, value, heap.node);
+    if (isFloor && rounded instanceof Symbolic) {
+      rounded.value.quotient = { dividend: value.dividend, divisor: value.divisor, isPositive };
+    }
+    return limit(rounded, getQuotientLimits(limits, value.divisor, rounding));
+  };
+
+  const relateQuotient = (
+    relation: Relation,
+    left: JsValue,
+    right: JsValue,
+  ): JsValue | undefined => {
+    if (right instanceof Quotient) {
+      return left instanceof Quotient ? undefined : relateQuotient(FLIPPED[relation], right, left);
+    }
+    if (!(left instanceof Quotient) || !isNumber(left)) return undefined;
+    if (isUnknown(right) || getIntegerTerm(right) === undefined) return undefined;
+    return getRelation(
+      relation,
+      new Symbolic("number", left.dividend),
+      calculate("*", right, Number(left.divisor)),
+      heap.node,
+    );
+  };
+
+  const toInt32 = (value: Symbolic | Quotient): JsValue => {
+    const whole = round("trunc", value);
+    if (!(whole instanceof Symbolic)) return Number(whole) | 0;
+    const isSmall =
+      heap.test(getRelation(">=", whole, Number(LEAST_INT32), heap.node)) &&
+      heap.test(getRelation("<=", whole, Number(MOST_INT32), heap.node));
+    if (isSmall) return whole;
+    const raised = getArithmetic("-", whole, Number(LEAST_INT32), heap.node);
+    const turns = new Quotient(getPresent(getIntegerTerm(raised)), 2n ** 32n);
+    return limit(
+      getArithmetic(
+        "-",
+        whole,
+        getArithmetic("*", getRounded("floor", turns, heap.node), 2 ** 32, heap.node),
+        heap.node,
+      ),
+      { low: LEAST_INT32, high: MOST_INT32 },
+    );
+  };
+
+  const invert = (value: JsValue): JsValue => {
+    if (!isNumber(value)) return undefined;
+    if (value instanceof Symbolic && value.value.inverted) {
+      return nameNumber(value.value.inverted, `~${value.key}`);
+    }
+    const whole = toInt32(value);
+    if (!(whole instanceof Symbolic)) return ~Number(whole);
+    const inverted = calculate("-", -1, whole);
+    if (!(inverted instanceof Symbolic)) return inverted;
+    inverted.value.inverted = whole.value;
+    return nameNumber(inverted.value, `~${value.key}`);
+  };
+
+  const applyBitwise = (
+    symbol: string | undefined,
+    left: JsValue,
+    right: JsValue,
+  ): JsValue | undefined => {
+    const result = findBitwise(symbol, left, right);
+    return result instanceof Symbolic
+      ? nameNumber(result.value, `${getKey(left)} ${symbol} ${getKey(right)}`)
+      : result;
+  };
+
+  const findBitwise = (
+    symbol: string | undefined,
+    left: JsValue,
+    right: JsValue,
+  ): JsValue | undefined => {
+    if (!isNumber(left)) {
+      return (symbol === "|" || symbol === "&" || symbol === "^") && isNumber(right)
+        ? findBitwise(symbol, right, left)
+        : undefined;
+    }
+    if (typeof right !== "number") return undefined;
+    const bits = right | 0;
+    if (symbol === "&") {
+      if (bits <= 0 || (bits & (bits + 1)) !== 0) return undefined;
+      const whole = toInt32(left);
+      if (!(whole instanceof Symbolic)) return Number(whole) & bits;
+      const remainder = calculate("%", whole, bits + 1);
+      return heap.test(getRelation(">=", remainder, 0, heap.node))
+        ? remainder
+        : calculate("+", remainder, bits + 1);
+    }
+    if (bits === 0 && symbol !== ">>>") {
+      return symbol === "|" || symbol === "^" || symbol === "<<" || symbol === ">>"
+        ? toInt32(left)
+        : undefined;
+    }
+    if (symbol !== ">>" && symbol !== ">>>") return undefined;
+    const whole = toInt32(left);
+    if (!(whole instanceof Symbolic)) {
+      return symbol === ">>" ? Number(whole) >> right : Number(whole) >>> right;
+    }
+    if (symbol === ">>>" && !heap.test(getRelation(">=", whole, 0, heap.node))) return undefined;
+    return (bits & 31) === 0
+      ? whole
+      : round("floor", new Quotient(whole.value, 2n ** BigInt(bits & 31)));
+  };
+
+  return { applyBitwise, calculate, divideExactly, invert, relateQuotient, round };
+};
+
+const nameNumber = (value: Value, key: string): JsValue =>
+  typeof value.constant === "bigint" && value.constant !== 0n
+    ? Number(value.constant)
+    : new Symbolic("number", value, key);
+
+const isNumber = (value: JsValue): value is Symbolic | Quotient =>
+  !isUnknown(value) &&
+  ((value instanceof Symbolic && value.type === "number") ||
+    (value instanceof Quotient && typeof value.divisor === "bigint"));
