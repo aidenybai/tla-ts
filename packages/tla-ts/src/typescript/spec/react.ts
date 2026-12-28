@@ -953,7 +953,7 @@ const getCheckedInGroup = (radio) => {
     (element) =>
       element.tagName === "INPUT" &&
       element.type === "radio" &&
-      element.isChecked &&
+      element.checked &&
       element !== radio &&
       element.name === radio.name &&
       element.form === radio.form,
@@ -966,7 +966,7 @@ class Element extends Node {
   constructor(tagName, ownerDocument, namespaceURI) {
     super(1, tagName.toUpperCase(), ownerDocument, null);
     setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: Object.create(stylePrototype) });
-    if (this.tagName === "INPUT") setOwn(this, { value: "", isChecked: false });
+    if (this.tagName === "INPUT") setOwn(this, { value: "", isChecked: undefined });
     if (this.tagName === "TEXTAREA") setOwn(this, { type: "textarea", rawValue: "", isDirty: false });
     if (this.tagName === "SELECT") setOwn(this, { value: "" });
   }
@@ -1028,7 +1028,7 @@ class Element extends Node {
     return this.tagName === "INPUT" ? this.hasAttribute("checked") : getMissing(this, "defaultChecked");
   }
   set defaultChecked(value) {
-    if (this.tagName !== "INPUT" || Boolean(value) !== this.checked) setMissing(this, "defaultChecked", value);
+    if (this.tagName !== "INPUT" || (this.isChecked === undefined && Boolean(value) !== this.checked)) setMissing(this, "defaultChecked", value);
     else if (value) this.setAttribute("checked", "");
     else this.removeAttribute("checked");
   }
@@ -1042,7 +1042,7 @@ class Element extends Node {
     else setMissing(this, "type", value);
   }
   get checked() {
-    return this.tagName === "INPUT" ? this.isChecked : getMissing(this, "checked");
+    return this.tagName === "INPUT" ? (this.isChecked ?? this.hasAttribute("checked")) : getMissing(this, "checked");
   }
   set checked(value) {
     if (this.tagName !== "INPUT") setMissing(this, "checked", value);
