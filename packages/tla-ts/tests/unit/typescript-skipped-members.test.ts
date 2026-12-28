@@ -54,14 +54,15 @@ describe("name the members of an exported class that no check calls", () => {
   });
 
   it.each([
-    ["a base class that isn't exported", "class Base"],
-    ["an exported base class", "export class Base"],
-  ])("names the methods it inherits from %s", (_title, base) => {
+    ["Map", "extends Map<string, number> {}", "Map"],
+    ["Array", "extends Array<number> {}", "Array"],
+    ["a class whose types are missing", "extends Emitter {}", "Emitter"],
+  ])("says that it calls nothing that a class inherits from %s", (_title, base, owner) => {
     expect(
       getNotes(
-        `${base} { read() { return 1; } }\nexport class Form extends Base { size() { return 1; } }`,
+        `import { Emitter } from "emitter";\nexport class Form ${base}\nexport const size = () => 1;`,
       ),
-    ).toEqual(["tla-ts calls no read of Form"]);
+    ).toEqual([`tla-ts calls no method that Form inherits from ${owner}`]);
   });
 
   it("says why it calls only the static methods of a class that it can't build", () => {
