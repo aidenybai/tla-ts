@@ -264,7 +264,6 @@ interface Parameter {
   symbol: ts.Symbol | undefined;
   type: ts.Type;
   props: ReadonlySet<string> | undefined;
-  isMixed: boolean;
 }
 
 interface ListedProps {
@@ -309,8 +308,10 @@ export interface TestedStep {
 }
 
 interface ExportFacts {
+  rung: Rung;
   parameters: Parameter[];
   domains: (Domain | Infinite)[];
+  nameStarts: readonly number[];
   assumed: string[];
   hasMixed: boolean;
   isPartial: boolean;
@@ -326,14 +327,13 @@ interface RungWalk {
 
 interface SampledFacts {
   facts: ExportFacts;
-  rung: Rung;
   isFitting: boolean;
 }
 
 interface ChosenValues {
   plan: PropsPlan;
   facts: ExportFacts;
-  rung: Rung;
+  isMixed: boolean;
   isFitting: boolean;
   omissions: readonly string[];
 }
@@ -2092,8 +2092,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   let isMixing = false;
   let eagerRung = 0;
   const flagged = { unsure: 0, mixed: 0 };
-  const getArrayDomain = (element: Domain, shortest: number, index: number): Domain => {
-    const length = getBoundName("length");
+  const getArrayDomain = (
+    element: Domain,
+    shortest: number,
+    index: number,
+    group: number,
+  ): Domain => {
+    const length = getBoundName("length", group);
     return {
       text: `UNION {[1..${length} -> (${element.text})] : ${length} \\in ${shortest}..${RUNGS[index].length}}`,
       size: Array.from(
@@ -2165,16 +2170,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const addEffect = (effect: DomainEffect) => {
     if (domainFrames.length > 0) domainEffects.push(effect);
   };
-  const boundPrefixes: BoundPrefix[] = [];
+  const boundNames: number[] = [];
   const boundIndexes: number[] = [];
-  const reserveBoundName = (prefix: BoundPrefix) => {
-    boundPrefixes.push(prefix);
-    boundIndexes.push(names.getFreshIndex(prefix));
+  const getBoundPrefix = (name: number) => BOUND_PREFIXES[name >> RUNGS.length];
+  const reserveBoundName = (name: number) => {
+    boundNames.push(name);
+    boundIndexes.push(names.getFreshIndex(getBoundPrefix(name)));
   };
   const markBoundName = (id: number) => `${NAME_MARK}${id}${NAME_MARK}`;
-  const getBoundName = (prefix: BoundPrefix) => {
-    const id = boundPrefixes.length;
-    reserveBoundName(prefix);
+  const getBoundName = (prefix: BoundPrefix, group: number) => {
+    const id = boundNames.length;
+    reserveBoundName((BOUND_PREFIXES.indexOf(prefix) << RUNGS.length) | group);
     return markBoundName(id);
   };
   const copyBoundNames = (text: string, offset: number) =>
@@ -2182,8 +2188,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const writeBoundNames = (text: string) =>
     replaceTokens(text, NAME_MARK, (token) => {
       const id = Number(token.slice(1, -1));
-      const firstName = boundPrefixes.length - boundIndexes.length;
-      return getFreshName(boundPrefixes[id], boundIndexes[id - firstName]);
+      const firstName = boundNames.length - boundIndexes.length;
+      return getFreshName(getBoundPrefix(boundNames[id]), boundIndexes[id - firstName]);
     });
   const hideBoundWords = (text: string) => {
     const bound = new Set<string>();
@@ -2196,7 +2202,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     return written.replaceAll(QUOTED_OR_NAME, (word) => (bound.has(word) ? NAME_MARK : word));
   };
   const hideBoundNames = (text: string) => {
-    const firstName = boundPrefixes.length - boundIndexes.length;
+    const firstName = boundNames.length - boundIndexes.length;
     let hasUnnumberedName = false;
     const hidden = text.replaceAll(QUOTED_OR_BOUND, (found) => {
       if (found.startsWith('"')) return found;
@@ -3084,7 +3090,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         addAssumed(group, PARTIAL_NOTE);
       }
       const texts = parts.map((part) => {
-        const bound = part.domains.map(() => getBoundName("argument"));
+        const bound = part.domains.map(() => getBoundName("argument", group));
         const record = `[constructed |-> [${getRungField(part.constructor, part.domains, group)} |-> <<${bound.join(", ")}>>]]`;
         return bound.length === 0
           ? `{${record}}`
@@ -3149,7 +3155,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       mask,
       `Date := ${DATE_VALUES.map((value) => `new Date(${JSON.stringify(value)})`).join(", ")}`,
     );
-    const value = getBoundName("value");
+    const value = getBoundName("value", mask);
     return {
       text: `{[constructed |-> [${field} |-> <<${value}>>]] : ${value} \\in ${strings.text}}`,
       size: strings.size,
@@ -3190,7 +3196,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         },
         [{ text: values, size: 1 }],
       );
-      const bound = getBoundName(parameter);
+      const bound = getBoundName(parameter, mask);
       return `({[constructed |-> [${field} |-> <<${bound}>>]] : ${bound} \\in ${values}})`;
     };
     addAssumed(mask, 'AbortSignal := AbortSignal.any([]), AbortSignal.abort("aborted")');
@@ -3303,9 +3309,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
       addDepths(parent, row, expandingCount, constructingCount);
     }
-    const offset = boundPrefixes.length - row.firstName;
+    const offset = boundNames.length - row.firstName;
     for (let index = row.firstName; index < row.endName; index++) {
-      reserveBoundName(boundPrefixes[index]);
+      reserveBoundName(boundNames[index]);
     }
     for (const effect of row.effects) {
       if (effect.kind === "note") {
@@ -3368,7 +3374,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       leastConstructingCut: Infinity,
     };
     domainFrames.push(frame);
-    const firstName = boundPrefixes.length;
+    const firstName = boundNames.length;
     const found = searchSizedDomain(type, mask, search);
     domainFrames.pop();
     const parent = domainFrames.at(-1);
@@ -3405,7 +3411,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         found,
         effects: effects.length === 0 ? NO_EFFECTS : effects.slice(),
         firstName,
-        endName: boundPrefixes.length,
+        endName: boundNames.length,
         readsStart,
         readsEnd: rowReadTypes.length,
         askedStart,
@@ -3490,14 +3496,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const partialMask = unlistedMask & (constructed.partialMask | retried.partialMask);
     if (isConstructing && partialMask !== 0) dropAssumed(partialMask, takenCounts, effectStart);
     if (partialMask !== 0) addAssumed(partialMask, PARTIAL_NOTE);
-    return mapRungs(mask, [constructed.domains, expanded, retried.domains], (index) => {
+    return mapRungs(mask, [constructed.domains, expanded, retried.domains], (index, group) => {
       const built = constructed.domains[index];
       const listed = expanded[index];
       if (built === undefined) return retried.domains[index] ?? listed;
       if ((constructed.partialMask & (1 << index)) === 0 || isUnlisted(listed)) return built;
       const listedId = listedIds.get(type) ?? listedIds.size;
       listedIds.set(type, listedId);
-      const value = getBoundName("value");
+      const value = getBoundName("value", group);
       return {
         text: `(${built.text}) \\cup ({[listed |-> [type${listedId} |-> ${value}]] : ${value} \\in (${listed.text})})`,
         size: built.size + listed.size,
@@ -3603,7 +3609,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         mask,
         `${checker.typeToString(type)} := ${UNKNOWN_VALUES.map((value) => value.label).join(", ")}`,
       );
-      const index = getBoundName("index");
+      const index = getBoundName("index", mask);
       return getUniform({
         text: `{[unknown |-> ${index}] : ${index} \\in 1..${UNKNOWN_VALUES.length}}`,
         size: UNKNOWN_VALUES.length,
@@ -3719,7 +3725,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             ? `${getValueKind(otherTypes[position].member)}${position + 1}`
             : getKindTag(position);
           if (tag === undefined) return other;
-          const value = getBoundName("value");
+          const value = getBoundName("value", group);
           return {
             text: `{[${tag} |-> ${value}] : ${value} \\in (${other.text})}`,
             size: other.size,
@@ -3756,7 +3762,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       if (!isTlcInteger(value)) {
         return getUniform({ type, reason: "is outside the 32-bit integers that TLC lists" });
       }
-      const integer = getBoundName("integer");
+      const integer = getBoundName("integer", mask);
       return getUniform({
         text: `{[bigint |-> ${integer}] : ${integer} \\in {${value}}}`,
         size: 1,
@@ -3765,7 +3771,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     if (type.flags & ts.TypeFlags.Number) return getUniform(RUNGS[numberRung].numbers);
     if (type.flags & ts.TypeFlags.BigInt) {
-      const integer = getBoundName("integer");
+      const integer = getBoundName("integer", mask);
       const integers = RUNGS[0].numbers;
       return getUniform({
         text: `{[bigint |-> ${integer}] : ${integer} \\in ${integers.text}}`,
@@ -3813,7 +3819,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             };
           }
           if (isMapType(checker, type)) {
-            const keys = getBoundName("keys");
+            const keys = getBoundName("keys", group);
             return {
               text: `UNION {[${keys} -> (${elements[1].text})] : ${keys} \\in SUBSET (${elements[0].text})}`,
               size: (1 + elements[1].size) ** elements[0].size,
@@ -3825,7 +3831,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               group,
               `tuples with a rest element as arrays up to length ${RUNGS[index].length}`,
             );
-            return getArrayDomain(elements[0], flags.length - 1, index);
+            return getArrayDomain(elements[0], flags.length - 1, index, group);
           }
           if (!isFixed) {
             return getInfinite(type, "tuples with optional or rest elements can have any length");
@@ -3840,7 +3846,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               values,
             };
           }
-          const element = getBoundName("element");
+          const element = getBoundName("element", group);
           return { text: `{<<${element}>> : ${element} \\in (${elements[0].text})}`, size, values };
         },
       );
@@ -3859,7 +3865,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             ? `iterables as arrays up to length ${RUNGS[index].length}`
             : `arrays up to length ${RUNGS[index].length}`,
         );
-        return getArrayDomain(element, 0, index);
+        return getArrayDomain(element, 0, index, group);
       });
     }
     const callback = getCallback(type);
@@ -3895,7 +3901,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           const keyDomain = keys[index];
           if (isUnlisted(keyDomain)) return keyDomain;
           addAssumed(group, "type predicates as the type tests they declare");
-          const table = getBoundName("table");
+          const table = getBoundName("table", group);
           return {
             text: `{[guard |-> ${table}] : ${table} \\in [(${keyDomain.text}) -> {${guard}}]}`,
             size: 1,
@@ -3928,7 +3934,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         const getPromised = (domain: Domain): Domain => {
           if (!isPromised) return domain;
           addAssumed(group, "promises that callbacks return as fulfilled at once");
-          const inner = getBoundName("inner");
+          const inner = getBoundName("inner", group);
           return {
             text: `{[promised |-> ${inner}] : ${inner} \\in ${domain.text}}`,
             size: domain.size,
@@ -3940,7 +3946,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             group,
             `${search.isMethod ? "methods" : "callbacks"} whose first argument no table keys as constants`,
           );
-          const value = getBoundName("value");
+          const value = getBoundName("value", group);
           return getPromised({
             text: `{[constant |-> ${value}] : ${value} \\in (${values.text})}`,
             size: values.size,
@@ -3951,7 +3957,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           group,
           `${search.isMethod ? "methods" : "callbacks"} as tables of ${first === undefined ? "no argument" : "their first argument"}`,
         );
-        const table = getBoundName("table");
+        const table = getBoundName("table", group);
         return getPromised({
           text: `{[callback |-> ${table}] : ${table} \\in [(${keyDomain.text}) -> (${values.text})]}`,
           size: values.size ** keyDomain.size,
@@ -3982,7 +3988,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           );
     if (search.props !== undefined && properties.length === 0) {
       return getUniform({
-        text: `{[${getBoundName("field")} \\in {} |-> TRUE]}`,
+        text: `{[${getBoundName("field", mask)} \\in {} |-> TRUE]}`,
         size: 1,
         values: { kind: "function", owner: "object", entries: new Map() },
       });
@@ -3996,8 +4002,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         const strings = STRING_VALUES.slice(0, RUNGS[index].length).map(formatString);
         const keys = `{${strings.join(", ")}}`;
         addAssumed(group, `string keys as ${keys}`);
-        const record = getBoundName("record");
-        const keySet = getBoundName("keys");
+        const record = getBoundName("record", group);
+        const keySet = getBoundName("keys", group);
         return {
           text: `{[record |-> ${record}] : ${record} \\in UNION {[${keySet} -> (${value.text})] : ${keySet} \\in SUBSET ${keys}}}`,
           size: (1 + value.size) ** strings.length,
@@ -4131,7 +4137,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             return bit === -1 || held & (1 << bit) ? [position] : [];
           });
           return shown.length === 0
-            ? { text: `{[${getBoundName("field")} \\in {} |-> TRUE]}`, size: 1 }
+            ? { text: `{[${getBoundName("field", group)} \\in {} |-> TRUE]}`, size: 1 }
             : {
                 text: `[${shown.map((position) => `${keys[position]} : (${fields[position].text})`).join(", ")}]`,
                 size: shown.reduce((product, position) => product * fields[position].size, 1),
@@ -4208,13 +4214,23 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       taken: getAssumed(RUNGS.indexOf(rung)).map(writeBoundNames),
     };
   };
-  const getDomain = (parameter: Parameter) => {
+  const getDomain = (facts: ExportFacts, parameter: Parameter, index: number) => {
     const node = parameter.node;
-    isMixing = parameter.isMixed;
-    const listed = findRungDomain(parameter.type, { node: node.type, props: parameter.props });
-    isMixing = false;
-    const domain = getListedText(parameter.type, listed);
-    if (!isInfinite(domain)) return writeBoundNames(domain);
+    const domain = getListedText(parameter.type, facts.domains[index]);
+    if (!isInfinite(domain)) {
+      const firstName = facts.nameStarts[index];
+      const group = 1 << RUNGS.indexOf(facts.rung);
+      const freshIndexes = new Int32Array(facts.nameStarts[index + 1] - firstName);
+      for (let position = 0; position < freshIndexes.length; position++) {
+        const name = boundNames[firstName + position];
+        if ((name & group) !== 0)
+          freshIndexes[position] = names.getFreshIndex(getBoundPrefix(name));
+      }
+      return replaceTokens(resolveFields(domain), NAME_MARK, (token) => {
+        const id = Number(token.slice(1, -1));
+        return getFreshName(getBoundPrefix(boundNames[id]), freshIndexes[id - firstName]);
+      });
+    }
     const name = isIdentifier(node.name) ? node.name.text : undefined;
     if (name === undefined) throw new TlaTypeScriptError(getMessage(domain), node);
     throw new TlaTypeScriptError(
@@ -4223,7 +4239,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   };
   const keptCounts = new Map<Exported, number>();
-  const mixedExports = new Set<Exported>();
   const keptProps = new Map<Exported, ReadonlySet<string>>();
   const getParameters = (definition: Exported): Parameter[] =>
     definition.node.parameters.slice(0, keptCounts.get(definition)).map((node, index) => {
@@ -4241,7 +4256,6 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
             ? type
             : checker.getNullableType(type, ts.TypeFlags.Undefined),
         props: index === 0 ? keptProps.get(definition) : undefined,
-        isMixed: mixedExports.has(definition),
       };
     });
   const getReturnType = (definition: Exported) =>
@@ -5202,6 +5216,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       assumed[index].clear();
       deferredFields[index] = [];
     }
+    const nameStarts = [boundNames.length];
     const mixedRungs: number[] = [];
     const domains = parameters.map((parameter) => {
       flagged.mixed = 0;
@@ -5212,6 +5227,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
               props: parameter.props,
             })
           : findListedDomain(parameter.type, mask, { node: parameter.node.type });
+      nameStarts.push(boundNames.length);
       mixedRungs.push(flagged.mixed);
       return found;
     });
@@ -5219,8 +5235,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? readGuards(definition, parameters)
       : new Map();
     const getRungFacts = (index: number): ExportFacts => ({
+      rung: RUNGS[index],
       parameters,
       domains: domains.map((domain) => domain[index]),
+      nameStarts,
       assumed: [
         ...new Set(getAssumed(index).map((note) => writeBoundNames(resolveFields(note)))),
       ].toSorted((left, right) => Number(right.includes(" := ")) - Number(left.includes(" := "))),
@@ -5273,7 +5291,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
       return isWithinLimit(facts);
     });
-    return { facts, rung: fitting ?? RUNGS[RUNGS.length - 1], isFitting: fitting !== undefined };
+    return { facts, isFitting: fitting !== undefined };
   };
   const chooseEvery = (
     definition: Exported,
@@ -5290,7 +5308,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         parameters: facts.parameters.slice(0, listed),
         domains: facts.domains.slice(0, listed),
       },
-      rung: sampled.rung,
+      isMixed: isMixing,
       isFitting: sampled.isFitting,
       omissions: facts.parameters
         .slice(listed)
@@ -5339,14 +5357,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       }
     };
   };
-  const chooseMixed = (definition: Exported, choose: () => ChosenValues) => {
+  const chooseMixed = (choose: () => ChosenValues) => {
     const restoreOutput = saveOutput();
-    mixedExports.add(definition);
     isMixing = true;
     const chosen = choose();
     isMixing = false;
     if (isCalled(chosen)) return chosen;
-    mixedExports.delete(definition);
     restoreOutput();
     return undefined;
   };
@@ -5360,7 +5376,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     const every = chooseEvery(definition, plain, isShortenable);
     if (isCalled(every)) return every;
     const mixed = walk.isMixable
-      ? chooseMixed(definition, () => {
+      ? chooseMixed(() => {
           const sampled = sampleFacts(definition, isStep, walkRungs(definition, isStep));
           return chooseEvery(definition, sampled, isShortenable);
         })
@@ -5377,14 +5393,14 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       plan,
     };
     if (isCalled(every) || !(isMixedPlan || walk.isMixable)) return every;
-    const mixed = chooseMixed(definition, () => {
+    const mixed = chooseMixed(() => {
       const mixedPlan = planProps(definition);
       const sampled = sampleFacts(definition, isStep, walkRungs(definition, isStep));
       return { ...chooseEvery(definition, sampled, false), plan: mixedPlan };
     });
     return mixed ?? every;
   };
-  const rungs = new Map<Exported, Rung>();
+  const factsByExport = new Map<Exported, ExportFacts>();
   const steps: Exported[] = [];
   const callSites = new Map<string, CallSite[]>();
   const partlyCalled = new Set<Exported>();
@@ -5584,8 +5600,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       : chooseValues(definition, isStep, isShortenable);
     const propsPlan = chosen.plan;
     const facts = chosen.facts;
-    rung = chosen.rung;
-    rungs.set(definition, rung);
+    rung = facts.rung;
+    factsByExport.set(definition, facts);
     const shownName = getShownName(definition);
     const kept = facts.parameters.length;
     const taken = facts.assumed;
@@ -5643,7 +5659,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       notes.push(...chosen.omissions);
     }
     if (reason === undefined && propsPlan.kind === "narrowed") {
-      isMixing = mixedExports.has(definition);
+      isMixing = chosen.isMixed;
       notes.push(...getPropsNotes(shownName, propsPlan));
       isMixing = false;
     }
@@ -5804,6 +5820,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const unlistedNotes: string[] = [];
   const translateStep = (
     definition: Exported,
+    facts: ExportFacts,
     name = definition.name,
     tested: ReadonlyMap<string, TestedCollection[]> = new Map(),
   ) => {
@@ -5832,8 +5849,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       if (kind !== undefined) fairness.push(`${kind}(${head})`);
       return;
     }
-    const domains = parameters.map((parameter) =>
-      chosen.has(parameter) ? GUARDED : getDomain(parameter),
+    const domains = parameters.map((parameter, index) =>
+      chosen.has(parameter) ? GUARDED : getDomain(facts, parameter, index),
     );
     const independent = parameters.flatMap((parameter, index) =>
       chosen.get(parameter)?.isDependent === true
@@ -5897,7 +5914,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     );
   };
   const testedSteps = new Map<string, TestedStep>();
-  const translateTestedSteps = (definition: Exported) => {
+  const translateTestedSteps = (definition: Exported, facts: ExportFacts) => {
     const tested = new Map<string, TestedCollection[]>();
     for (const test of readTests(definition)) {
       if (test.untried !== undefined) continue;
@@ -5911,17 +5928,17 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       const shown = exportNames.get(definition.name);
       if (shown !== undefined) exportNames.set(name, shown);
       testedSteps.set(name, { action: definition.name, collections: picked });
-      translateStep(definition, name, picked);
+      translateStep(definition, facts, name, picked);
     }
   };
-  const translateCall = (definition: Exported) => {
+  const translateCall = (definition: Exported, facts: ExportFacts) => {
     const sites = callSites.get(definition.name);
     predicates.push(
       `${definition.name} == ${quantify(
         "\\A",
         sites === undefined
           ? declareParameters(definition).map(
-              (parameter) => `${parameter.tla} \\in ${getDomain(parameter)}`,
+              (parameter, index) => `${parameter.tla} \\in ${getDomain(facts, parameter, index)}`,
             )
           : [`${names.getFresh("call")} \\in 1..${sites.length}`],
         "LET result == TRUE IN result = result",
@@ -6053,7 +6070,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     ),
   ]);
   const refinements: ModelRefinement[] = [];
-  const translateProperty = (definition: Exported, tag: string) => {
+  const targets = new Map<string, string>();
+  const translateProperty = (definition: Exported, tag: string, facts: ExportFacts) => {
+    if (tag === "target") return;
     const node = definition.node;
     const hasPreviousState = PREVIOUS_STATE_TAGS.has(tag);
     const isQuantified = TEMPORAL_TAGS.has(tag) || INVARIANT_TAGS.has(tag) || tag === "leadsTo";
@@ -6081,7 +6100,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     }
     const bounds = isQuantified
       ? declareParameters(definition).map(
-          (parameter) => `${parameter.tla} \\in ${getDomain(parameter)}`,
+          (parameter, index) => `${parameter.tla} \\in ${getDomain(facts, parameter, index)}`,
         )
       : [];
     const define = (body: string) => predicates.push(`${definition.name} == ${body}`);
@@ -6099,10 +6118,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       list("PROPERTIES", definition.name);
     }
     if (tag === "leadsTo") {
-      const target = (definition.tags.get("leadsTo") ?? "").split(/\s/)[0];
-      if (!helpers.some((declared) => declared.name === target)) {
-        throw new TlaTypeScriptError(`TLA.leadsTo names an unknown function: ${target}`, node);
+      const name = (definition.tags.get("leadsTo") ?? "").split(/\s/)[0];
+      const target = exported.find(
+        (candidate) =>
+          candidate.node.getSourceFile() === node.getSourceFile() &&
+          candidate.identifier.getText() === name,
+      );
+      if (target === undefined) {
+        throw new TlaTypeScriptError(`TLA.leadsTo names an unknown function: ${name}`, node);
       }
+      targets.set(definition.name, target.name);
       define(quantify("\\A", bounds, "TRUE ~> TRUE"));
       list("PROPERTIES", definition.name);
     }
@@ -6139,11 +6164,18 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   };
   const unsettled = new Set<string>();
   for (const definition of called) {
+    const facts = factsByExport.get(definition);
+    if (facts === undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts has no values for the parameters of ${getShownName(definition)}`,
+        definition.node,
+      );
+    }
     boundIndexes.length = 0;
-    rung = rungs.get(definition) ?? RUNGS[0];
+    rung = facts.rung;
     const tag = getTag(definition);
     if (tag !== undefined) {
-      translateProperty(definition, tag);
+      translateProperty(definition, tag, facts);
       continue;
     }
     for (const test of readTests(definition)) {
@@ -6153,12 +6185,12 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       );
     }
     if (steps.includes(definition)) {
-      translateStep(definition);
-      translateTestedSteps(definition);
+      translateStep(definition, facts);
+      translateTestedSteps(definition, facts);
       continue;
     }
     if (hooks.has(definition)) {
-      translateCall(definition);
+      translateCall(definition, facts);
       continue;
     }
     const returnType = getReturnType(definition);
@@ -6201,7 +6233,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
           `tla-ts checks ${getShownName(definition)} only for a throw: it returns a boolean but takes parameters, and only a function with none is an invariant`,
         );
       }
-      translateCall(definition);
+      translateCall(definition, facts);
       continue;
     }
     predicates.push(`${definition.name} == TRUE`);
@@ -6493,6 +6525,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     refinements,
     prevConstBindings: [...prevConstBindings],
     importedStepNames,
+    targets,
     shownInstances,
     unsettled,
     awaited: new Set(

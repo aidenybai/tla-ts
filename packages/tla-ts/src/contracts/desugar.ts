@@ -346,6 +346,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   const languageName = element.name.text;
   const edits: Edit[] = [];
   const tail: string[] = [];
+  const targets: string[] = [];
   const used = new Set<string>();
   let isInSpec = false;
   const names = new Set<string>();
@@ -394,6 +395,34 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       .getModifiers(statement)
       ?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword) === true;
 
+  const listRethrows = (clause: ts.CatchClause): Edit[] => {
+    const binding = clause.variableDeclaration;
+    const open = clause.block.getStart(file);
+    const caught =
+      binding !== undefined && ts.isIdentifier(binding.name) ? binding.name.text : "$tlaCaught";
+    const pattern =
+      binding === undefined || ts.isIdentifier(binding.name)
+        ? ""
+        : ` const ${binding.getText(file)} = ${caught};`;
+    return [
+      ...(binding === undefined ? [{ start: open, end: open, text: `(${caught}) ` }] : []),
+      ...(pattern === ""
+        ? []
+        : [
+            {
+              start: getPresent(binding).getStart(file),
+              end: getPresent(binding).end,
+              text: caught,
+            },
+          ]),
+      {
+        start: open + 1,
+        end: open + 1,
+        text: ` if (${caught} === Symbol.for("tla-ts:unmet")) throw ${caught};${pattern}`,
+      },
+    ];
+  };
+
   const lower = (node: ts.Node): string => {
     const inner: Edit[] = [];
     const visit = (child: ts.Node): void => {
@@ -408,6 +437,9 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
         return;
       }
       if (operator === undefined || !ts.isCallExpression(child)) {
+        if (mode === "check" && ts.isCatchClause(child) && isAssuming(file)) {
+          inner.push(...listRethrows(child));
+        }
         if (
           ts.isPropertyAccessExpression(child) &&
           ts.isIdentifier(child.expression) &&
@@ -440,6 +472,19 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   const wrapMet = (name: string, holds: string) =>
     `${MET_NAME}(${JSON.stringify(`${fileName.replace(/^.*[\\/]/, "")}:${name}`)}, ${holds})`;
 
+  const isRequired = (node: ts.Node): boolean => {
+    const parent = node.parent;
+    if (ts.isParenthesizedExpression(parent)) return isRequired(parent);
+    if (ts.isConditionalExpression(parent)) return parent.condition !== node && isRequired(parent);
+    if (ts.isBinaryExpression(parent)) {
+      const kind = parent.operatorToken.kind;
+      return (
+        (kind === Kind.AmpersandAmpersandToken || kind === Kind.BarBarToken) && isRequired(parent)
+      );
+    }
+    return ts.isArrowFunction(parent) || ts.isReturnStatement(parent);
+  };
+
   const lowerQuantifier = (call: ts.CallExpression, operator: string, lawName?: string) => {
     const holds = getPresent(call.arguments.at(-1));
     const callback = getCallback(holds);
@@ -460,7 +505,18 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       (sets.length === 0 ||
         (count > 0 && sets.every((set) => getOperator(set, languageName) === "values")));
     const isLaw = lawName !== undefined && operator === "forall";
-    if (mode === "prove" && operator === "forall" && isTyped) {
+    const isListable =
+      sets.length > 0 ||
+      callback.parameters.every((parameter) => {
+        const type = resolveAlias(parameter.type);
+        return type !== undefined && isLiteralTypeNode(type);
+      });
+    if (
+      mode === "prove" &&
+      operator === "forall" &&
+      isTyped &&
+      (isLaw || isRequired(call) || !isListable)
+    ) {
       const typed = `$tlaForallTyped(${lower(holds)})`;
       return isLaw ? typed : `$tlaAssuming(() => ${typed})`;
     }
@@ -1106,7 +1162,9 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     else if (operator === "symmetric") lowerSymmetric(statement);
     else if (operator === "leadsTo") {
       const target = getFreshName(`${statement.name}Target`);
-      tail.push(`const ${target} = ${getPredicate(call.arguments[1], call)};`);
+      targets.push(
+        `\n${mode === "check" ? `${getTag("target")} export ` : ""}const ${target} = ${getPredicate(call.arguments[1], call)};`,
+      );
       define(statement, `leadsTo ${target}`, getPredicate(call.arguments[0], call));
     } else if (operator === "refines") {
       const path = call.arguments[0];
@@ -1201,7 +1259,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       : []),
     ...(used.size > 0 ? [mode === "check" ? ASSUMPTION_CODE : PROOF_CODE] : []),
   ];
-  return `${applyEdits(source, edits, 0)}\n${[...tail, ...helpers].join("\n").replaceAll("\n", " ")}`;
+  return `${applyEdits(source, edits, 0)}\n${[...tail, ...helpers].join("\n").replaceAll("\n", " ")}${targets.join("")}`;
 };
 
 const applyEdits = (text: string, edits: readonly Edit[], offset: number) => {

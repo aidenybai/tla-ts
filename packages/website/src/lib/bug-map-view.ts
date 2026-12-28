@@ -1,3 +1,4 @@
+import { getCountFormation } from "./bug-count";
 import { createLight } from "./bug-map-light";
 import { createRenderer } from "./bug-map-renderer";
 import {
@@ -20,6 +21,10 @@ const MATCH_SIZE = 1.35;
 const IGNITION_SPEED = 1.3;
 const IGNITED = 4;
 const DRIFT_SECONDS = 26;
+const GATHER_SECONDS = 0.8;
+const HOLD_SECONDS = 1.6;
+const SCATTER_SECONDS = 1;
+const COUNT_SECONDS = GATHER_SECONDS + HOLD_SECONDS + SCATTER_SECONDS;
 const RADIANS_PER_PX = 1 / 180;
 const GLIDE_WITHIN_MS = 100;
 const DARK_PAPER: Place = [0.039, 0.039, 0.039];
@@ -38,11 +43,17 @@ interface Turn {
   pitch: number;
 }
 
+const getGather = (seconds: number) =>
+  seconds < GATHER_SECONDS + HOLD_SECONDS
+    ? Math.min(1, seconds / GATHER_SECONDS)
+    : Math.max(0, (COUNT_SECONDS - seconds) / SCATTER_SECONDS);
+
 export const createBugMapView = (
   canvas: HTMLCanvasElement,
   labels: Map<BugPreview, HTMLAnchorElement>,
   layout: BugLayout,
   initial: BugMapState,
+  isCounting: boolean,
 ) => {
   const gl = canvas.getContext("webgl2");
   if (!gl) return;
@@ -52,13 +63,16 @@ export const createBugMapView = (
   const whole = createBugScene();
   const stops = getFeaturedBugs(whole).flatMap((bug) => whole.markers.get(bug) ?? []);
   const light = createLight(stops.map((stop) => places[stop.index]));
-  let render = createRenderer(gl, places, edges, light.route);
+  const formation =
+    isCounting && !initial.isReduced ? getCountFormation(places, layout.reach.across) : undefined;
+  let render = createRenderer(gl, places, edges, light.route, formation);
   const looks = Float32Array.from({ length: places.length * 2 }, () => 1);
   let rotation: Turn = { yaw: 0, pitch: 0 };
   let glide: Turn = { yaw: 0, pitch: 0 };
   let draggedAt = 0;
   let isDragging = false;
-  let clock = 0;
+  let clock = formation ? IGNITED / IGNITION_SPEED : 0;
+  let countedFor = formation ? 0 : COUNT_SECONDS;
   let dim = 1;
   let pace = 0;
   let phase = 0;
@@ -94,10 +108,11 @@ export const createBugMapView = (
     const ratio = Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO);
     if (canvas.width !== Math.round(width * ratio)) canvas.width = Math.round(width * ratio);
     if (canvas.height !== Math.round(height * ratio)) canvas.height = Math.round(height * ratio);
-    const isDark = document.documentElement.classList.contains("dark");
+    const isDark = canvas.closest(".dark") !== null;
     const isSearching = state.plot.shown.length < state.plot.points.length;
     const focus = state.hovered && state.plot.markers.get(state.hovered);
     const now = light.getLight(clock);
+    const gather = getGather(countedFor);
     render({
       ...projectBugs(state.plot.points, { layout, width, height, rotation }),
       ...rotation,
@@ -105,12 +120,16 @@ export const createBugMapView = (
       height,
       ignition: state.isReduced ? IGNITED : clock * IGNITION_SPEED,
       ripple: now.ripple,
-      head: { ...now.head, power: state.isReduced || isSearching ? 0 : now.head.power },
+      head: {
+        ...now.head,
+        power: state.isReduced || isSearching || gather > 0 ? 0 : now.head.power,
+      },
       isDark,
       paper: isDark ? DARK_PAPER : LIGHT_PAPER,
       dim,
       states: looks,
       focus: focus ? focus.index : -1,
+      gather,
     });
     placeLabels({
       plot: state.plot,
@@ -119,6 +138,7 @@ export const createBugMapView = (
       labels,
       width,
       height,
+      isHidden: gather > 0.2,
     });
   };
 
@@ -135,6 +155,8 @@ export const createBugMapView = (
       previous = now;
       const isTurning = state.isInView && !isDragging && !state.hovered;
       const isIgniting = state.isInView && clock * IGNITION_SPEED < 2.4;
+      const isCounted = countedFor >= COUNT_SECONDS;
+      if (state.isInView) countedFor += seconds;
       const isGliding = !isDragging && Math.hypot(glide.yaw, glide.pitch) > 0.01;
       pace += (Number(isTurning) - pace) * (1 - Math.exp(-seconds * (isTurning ? 3 : 6)));
       const nextPhase = phase + (seconds * pace * 2 * Math.PI) / DRIFT_SECONDS;
@@ -149,7 +171,14 @@ export const createBugMapView = (
       }
       const isSettled = settle(1 - Math.exp(-seconds * 12));
       draw();
-      if (isTurning || isIgniting || isGliding || pace > 0.01 || !isSettled)
+      if (
+        isTurning ||
+        isIgniting ||
+        (state.isInView && !isCounted) ||
+        isGliding ||
+        pace > 0.01 ||
+        !isSettled
+      )
         request = requestAnimationFrame(step);
     });
   };
@@ -160,7 +189,7 @@ export const createBugMapView = (
   };
 
   const restore = () => {
-    render = createRenderer(gl, places, edges, light.route);
+    render = createRenderer(gl, places, edges, light.route, formation);
     draw();
   };
   const keepContext = (event: Event) => event.preventDefault();

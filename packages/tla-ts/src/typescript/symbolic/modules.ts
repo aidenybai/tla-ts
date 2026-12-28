@@ -84,6 +84,7 @@ const createRequireLiteral = (path: string, specifier: string) => {
 /** Runs a program's module and every module that it imports, and gives the entry's exports. */
 export const runModules = (
   entry: ts.SourceFile,
+  sourceFiles: readonly ts.SourceFile[],
   system: ProgramSystem,
   heap: Heap,
   realm: Realm,
@@ -121,7 +122,7 @@ export const runModules = (
     if (known !== undefined) return known;
     const text = readFile(path, literal);
     return !path.endsWith(".json") && getModuleFormat(path, text, system) === "module"
-      ? load(path, parseFile(path, text))
+      ? load(path, sourceFiles.find((file) => file.fileName === path) ?? parseFile(path, text))
       : addCommonJs(path);
   };
 
@@ -470,10 +471,17 @@ export const runModules = (
   const main = load(entry.fileName, entry);
   linkPending();
   executeGraph(main, new Set());
-  return new Map(
-    [...new Set(getExportNames(main))].flatMap((name): [string, Binding][] => {
-      const binding = resolveExport(main, name);
-      return binding === undefined ? [] : [[name, binding]];
-    }),
-  );
+  const listExports = (module: Module, holders: readonly Module[]): [string, Binding][] =>
+    [...new Set(getExportNames(module))].flatMap((name): [string, Binding][] => {
+      const binding = resolveExport(module, name);
+      if (binding === undefined) return [];
+      const namespace = [...namespaceBindings].find((known) => known[1] === binding)?.[0];
+      return namespace?.kind !== "module" || holders.includes(namespace)
+        ? [[name, binding]]
+        : listExports(namespace, [...holders, namespace]).map((held) => [
+            `${name}.${held[0]}`,
+            held[1],
+          ]);
+    });
+  return new Map(listExports(main, [main]));
 };
