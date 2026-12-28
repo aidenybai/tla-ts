@@ -1,3 +1,5 @@
+import { TLA } from "tla";
+
 // A port of Prisoners.tla from tlaplus/Examples.
 type Prisoner = "p1" | "p2" | "p3" | "p4";
 type OtherPrisoner = Exclude<Prisoner, typeof counter>;
@@ -20,7 +22,6 @@ const sumTimesSwitched = (subset: Set<OtherPrisoner>): number => {
     : timesSwitched[prisoner] + sumTimesSwitched(subset.difference(new Set([prisoner])));
 };
 
-/** @fair */
 export const counterStep = () => {
   if (switchAUp) {
     switchAUp = false;
@@ -29,8 +30,8 @@ export const counterStep = () => {
     switchBUp = !switchBUp;
   }
 };
+TLA.fair(counterStep);
 
-/** @fair */
 export const nonCounterStep = (prisoner: OtherPrisoner) => {
   if (!switchAUp && timesSwitched[prisoner] < 2) {
     switchAUp = true;
@@ -39,6 +40,7 @@ export const nonCounterStep = (prisoner: OtherPrisoner) => {
     switchBUp = !switchBUp;
   }
 };
+TLA.fair(nonCounterStep);
 
 export const typeOK = () =>
   Object.values(timesSwitched).every((times) => times >= 0 && times <= 2) &&
@@ -53,5 +55,4 @@ export const countInvariant = () => {
 
 export const safety = () => !isDone() || Object.values(timesSwitched).every((times) => times > 0);
 
-/** @eventually */
-export const liveness = () => isDone();
+export const liveness = TLA.eventually(() => isDone());
