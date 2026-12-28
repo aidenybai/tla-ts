@@ -6,7 +6,6 @@ import { Install } from "@/components/install";
 import { ScrollFade } from "@/components/scroll-fade";
 import { Section } from "@/components/section";
 import {
-  BenchmarksLink,
   BlogLink,
   BugsButton,
   DocsLink,
@@ -101,10 +100,9 @@ const Page = () => (
             Under the hood, TLA-ts is a transpiler that turns TypeScript/JavaScript into TLA+, and
             uses a 1:1 reimplementation of{" "}
             <Link href="https://lamport.azurewebsites.net/tla/tools.html">TLC</Link>/
-            <Link href="https://proofs.tlapl.us">TLAPM</Link> in TypeScript that runs 2× faster.
+            <Link href="https://proofs.tlapl.us">TLAPM</Link> in TypeScript.
           </p>
           <BenchmarkChart />
-          <BenchmarksLink />
           <p className="text-pretty">
             TLA-ts currently maintains {getTest262Percent(TEST262_RUNS[TEST262_RUNS.length - 1])}{" "}
             conformance with <Link href="https://github.com/tc39/test262">test262</Link>.
