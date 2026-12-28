@@ -1038,6 +1038,27 @@ const frames = {
   },
 };
 
+const COOKIE_ATTRIBUTES = new Map([
+  ["", /^$/],
+  ["expires", /^Thu, 0?1[ -]Jan[ -]1970 00:00:00 (?:GMT|UTC)$/],
+  ["max-age", /^-?[0-9]+$/],
+  ["path", /^\\/$/],
+  ["samesite", /^(?:lax|strict)$/i],
+]);
+
+const cookies = new Map();
+
+const readCookie = (text) => {
+  const [[name, value], ...attributes] = text.split(";").map((part) => {
+    const index = part.indexOf("=");
+    return [part.slice(0, Math.max(index, 0)), part.slice(index + 1)].map((side) => side.replace(/^[\\t ]+|[\\t ]+$/g, ""));
+  });
+  const given = new Map(attributes.map((attribute) => [attribute[0].toLowerCase(), attribute[1]]));
+  return /[^\\t -~]/.test(text) || text.length > 1024 || name.startsWith("__") || [...given].some((entry) => !COOKIE_ATTRIBUTES.get(entry[0])?.test(entry[1]))
+    ? undefined
+    : { name, value, path: given.get("path"), isExpired: given.has("max-age") ? Number(given.get("max-age")) <= 0 : given.has("expires") };
+};
+
 class Document extends Node {
   constructor() {
     super(9, "#document", null, null);
@@ -1072,6 +1093,15 @@ class Document extends Node {
   }
   get activeElement() {
     return this.body;
+  }
+  get cookie() {
+    return [...cookies].map((entry) => (entry[0] === "" ? entry[1].value : \`\${entry[0]}=\${entry[1].value}\`)).join("; ");
+  }
+  set cookie(value) {
+    const cookie = readCookie(\`\${value}\`);
+    if (cookie === undefined || [...cookies.values()].some((other) => other.path !== cookie.path)) setMissing(this, "cookie", value);
+    else if (cookie.isExpired) cookies.delete(cookie.name);
+    else if (cookie.name !== "" || cookie.value !== "") cookies.set(cookie.name, cookie);
   }
   querySelector(selector) {
     return findMatch(this, "querySelector", selector, getElements(this));

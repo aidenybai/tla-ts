@@ -97,6 +97,7 @@ const SLOW_TESTS = [
   "typescript-prove-tags",
   "typescript-react",
   "typescript-react-components",
+  "typescript-react-cookies",
   "typescript-react-dom",
   "typescript-react-events",
   "typescript-react-hooks",

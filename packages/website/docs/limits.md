@@ -138,6 +138,8 @@ TLA-ts doesn't call a function, method, or getter of a value that your function 
 
 Read the lines before the header on every run. A skipped action means the states behind it were never visited.
 
+A React component starts on a page without cookies. A cookie that it writes stays until the component deletes it, even with a `max-age` that would end earlier.
+
 ## The run is only as good as your invariants
 
 TLA-ts checks the functions you export and nothing else. This transfer loses money, because it never credits `to`:
