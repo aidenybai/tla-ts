@@ -116,8 +116,8 @@ export const createRuleRunner = (
   onEmit: () => void,
   onState: (state: Plain[], isUnchanged: boolean) => void = onEmit,
 ): RuleRunner => {
-  const hasFrames = program.frames.length > 0;
-  let code = new Int32Array(program.code.concat(program.frames));
+  const hasFrames = program.hasFrames;
+  let code = new Int32Array(program.code);
   let runsUntilFaster = RUNS_UNTIL_FASTER;
   const stack = program.registers.length;
   const registers = new Int32Array(stack + (hasFrames ? STACK_WORDS : 0));
@@ -143,8 +143,7 @@ export const createRuleRunner = (
   const levelRegister = program.levelRegister;
   const run = (): number => {
     if (level !== undefined) registers[levelRegister] = level.value;
-    if (--runsUntilFaster === 0)
-      code = new Int32Array(program.getFasterCode().concat(program.frames));
+    if (--runsUntilFaster === 0) code = new Int32Array(program.getFasterCode());
     let offset = 0;
     if (hasFrames) {
       registers[stack] = stack + 2;
@@ -243,6 +242,5 @@ export const createRuleRunner = (
       offset = (offset + OP_STRIDE) | 0;
     }
   };
-  const size = program.code.length / OP_STRIDE;
-  return { registers, references, readStates: program.readStates, size, run };
+  return { registers, references, readStates: program.readStates, size: program.size, run };
 };

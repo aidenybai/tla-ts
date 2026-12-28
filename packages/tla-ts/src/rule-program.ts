@@ -22,6 +22,9 @@ import {
   simplifyJumps,
   WORD_RESULTS,
 } from "./rule-operations";
+import { ARRAY_RESULTS, getOperandKind, OperandKind, type RuleRegisters } from "./rule-operands";
+import { getEffects, Liveness } from "./rule-liveness";
+import { mergeCopies } from "./rule-copies";
 import { specializePaths } from "./rule-paths";
 import {
   ONE,
@@ -60,7 +63,10 @@ export interface ArrayShape {
 }
 
 export interface RuleProgram {
+  /** The operations, then the positions of the registers and references that each recursive call saves. */
   code: number[];
+  /** The number of operations. */
+  size: number;
   /** Compiles the rule again, for a rule that runs often. */
   getFasterCode: () => number[];
   registers: number[];
@@ -75,8 +81,7 @@ export interface RuleProgram {
   level: { value: number } | undefined;
   levelRegister: number;
   pools: RecPool[];
-  /** What each recursive call saves: the number of registers and references, then their positions. */
-  frames: number[];
+  hasFrames: boolean;
   hashTables: HashTables | undefined;
 }
 
@@ -707,112 +712,6 @@ const joinOperations = (code: number[]) => {
   return joined;
 };
 
-const ARRAY_RESULTS = new Uint8Array(128);
-for (const operation of [
-  Operation.LoadArray,
-  Operation.LoadMixed,
-  Operation.CopyArray,
-  Operation.TailArray,
-  Operation.NewArray,
-  Operation.CallArray,
-  Operation.AdvanceDigits,
-  Operation.PickItems,
-  Operation.AdvanceItems,
-  Operation.WithoutItem,
-  Operation.WithItem,
-  Operation.Box,
-]) {
-  ARRAY_RESULTS[operation] = 1;
-}
-
-const ITEM_FIELDS = new Uint8Array(128);
-ITEM_FIELDS[Operation.PushItem] = 2;
-ITEM_FIELDS[Operation.Box] = 2;
-ITEM_FIELDS[Operation.AppendItem] = 3;
-ITEM_FIELDS[Operation.StoreItem] = 3;
-ITEM_FIELDS[Operation.SetItem] = 4;
-ITEM_FIELDS[Operation.HasItem] = 3;
-ITEM_FIELDS[Operation.WithoutItem] = 3;
-ITEM_FIELDS[Operation.WithItem] = 3;
-
-const OTHER_FIELDS = new Uint8Array(128);
-for (const [operation, fields] of [
-  [Operation.NewArray, 0b10],
-  [Operation.HashTagged, 0b1000],
-  [Operation.PushItem, 0b10],
-  [Operation.StoreItem, 0b10],
-  [Operation.Box, 0b10],
-  [Operation.Store, 0b10],
-  [Operation.Emit, 0b10],
-  [Operation.EmitState, 0b10],
-  [Operation.SaveFrame, 0b10],
-  [Operation.RestoreFrame, 0b10],
-  [Operation.JumpNoTableBits, 0b100],
-  [Operation.JumpAnyTableBits, 0b100],
-  [Operation.Load, 0b100],
-  [Operation.LoadChecked, 0b100],
-  [Operation.LoadItem, 0b100],
-  [Operation.LoadBoolean, 0b100],
-  [Operation.Length, 0b100],
-  [Operation.Unbox, 0b100],
-  [Operation.UnboxOperand, 0b100],
-  [Operation.Truth, 0b100],
-  [Operation.Call, 0b100],
-  [Operation.JumpSameArray, 0b110],
-  [Operation.JumpDifferentArray, 0b110],
-  [Operation.JumpMixedLess, 0b110],
-  [Operation.JumpMixedAtLeast, 0b110],
-  [Operation.MoveArray, 0b110],
-  [Operation.CopyArray, 0b110],
-  [Operation.TailArray, 0b110],
-  [Operation.LoadArray, 0b110],
-  [Operation.LoadMixed, 0b110],
-  [Operation.SetItem, 0b110],
-  [Operation.AppendItem, 0b110],
-  [Operation.CallArray, 0b110],
-  [Operation.AdvanceDigits, 0b110],
-  [Operation.PickItems, 0b1110],
-  [Operation.AdvanceItems, 0b11110],
-  [Operation.Same, 0b1100],
-  [Operation.HasItem, 0b100],
-  [Operation.HasItems, 0b11100],
-  [Operation.WithoutItem, 0b110],
-  [Operation.WithItem, 0b110],
-  [Operation.RankMask, 0b100],
-  [Operation.FirstId, 0b1000],
-  [Operation.SubsetMask, 0b100],
-  [Operation.HashScalar, 0b1000],
-  [Operation.HashRecords, 0b1000],
-  [Operation.MixedSubtract, 0b1100],
-  [Operation.FieldAt, 0b10000],
-  [Operation.Replace, 0b10000],
-  [Operation.LoadOrCall, 0b10100],
-  [Operation.Field, 0b11000],
-  [Operation.HashTerms, 0b11000],
-  [Operation.JumpFieldEqual, 0b11100],
-  [Operation.JumpFieldNotEqual, 0b11100],
-  [Operation.JumpFieldInMask, 0b11100],
-  [Operation.JumpFieldNotInMask, 0b11100],
-]) {
-  OTHER_FIELDS[operation] = fields;
-}
-
-const getReached = (edges: number[][], mentions: number[][], start: number, size: number) => {
-  const isReached = new Uint8Array(edges.length);
-  const found = new Uint8Array(size);
-  const waiting = [start];
-  isReached[start] = 1;
-  for (let node = waiting.pop(); node !== undefined; node = waiting.pop()) {
-    for (const mentioned of mentions[node]) found[mentioned] = 1;
-    for (const target of edges[node]) {
-      if (isReached[target] === 1) continue;
-      isReached[target] = 1;
-      waiting.push(target);
-    }
-  }
-  return found;
-};
-
 class RuleCompiler {
   readonly scope: RuleScope;
   readonly statements: RuleStatement[];
@@ -897,18 +796,15 @@ class RuleCompiler {
         if (this.isIncomplete) continue;
         const fused = this.fuse(simplifyJumps(this.code));
         const code = testLoopsLast(fused.slice());
-        const frames = this.saveFrames(code);
-        const size = this.registers.length;
-        const constants = this.constants;
-        const getUsed = (paths: number[], offset: number) => this.getUsedRegisters(paths, offset);
+        const registers = this.getRegisters();
+        const getFasterCode = () => {
+          const paths = specializePaths(fused, this.constants, registers);
+          return this.saveFrames(mergeCopies(testLoopsLast(paths), registers), registers);
+        };
         return {
-          code: joinOperations(code),
-          getFasterCode: () =>
-            joinOperations(
-              frames.length > 0
-                ? code
-                : testLoopsLast(specializePaths(fused, size, constants, getUsed)),
-            ),
+          code: this.saveFrames(code, registers),
+          size: code.length / OP_STRIDE,
+          getFasterCode,
           registers: this.registers,
           references: this.references,
           tables: this.tables,
@@ -919,7 +815,7 @@ class RuleCompiler {
           level: this.level,
           levelRegister: this.levelRegister,
           pools: this.pools,
-          frames,
+          hasFrames: this.frames.length > 0,
           hashTables: this.scope.hashTables,
         };
       } catch (error) {
@@ -1758,7 +1654,7 @@ class RuleCompiler {
       isBoolean: undefined,
     };
     const frame = this.frames.length;
-    this.frames.push(this.registers.length, 0, this.references.length, 0, nodes.length);
+    this.frames.push(this.registers.length, 0, this.references.length, 0);
     const parameters = nodes.map((parameter, index) => {
       const variable = this.createVariable(parameter, undefined);
       variable.register = this.getNamedRegister();
@@ -1844,31 +1740,55 @@ class RuleCompiler {
     return mentioned;
   }
 
-  getUsedRegisters(code: number[], offset: number) {
+  getRegisters(): RuleRegisters {
+    const words = this.registers.length;
+    const size = words + this.references.length;
+    const constants = new Uint8Array(size);
+    for (const constant of this.constants.keys()) constants[constant] = 1;
+    for (const constant of this.constantReferences.values()) constants[words + constant] = 1;
+    return {
+      words,
+      size,
+      constants,
+      frames: this.frames,
+      getHiddenReads: (code, offset) => this.getHiddenReads(code, offset),
+    };
+  }
+
+  getCall(code: number[], offset: number) {
+    switch (code[offset]) {
+      case Operation.Call:
+      case Operation.CallArray:
+        return this.calls[code[offset + 2]];
+      case Operation.LoadOrCall:
+        return this.calls[code[offset + 4]];
+      case Operation.HasItem:
+      case Operation.HasItems:
+      case Operation.WithoutItem:
+      case Operation.WithItem:
+        return this.calls[code[offset + 5]];
+    }
+    return undefined;
+  }
+
+  getHiddenReads(code: number[], offset: number) {
     const operation = code[offset];
     const first = code[offset + 1];
     const width = this.scope.shapes.length;
+    const words = this.registers.length;
     const used: number[] = [];
-    const itemField = ITEM_FIELDS[operation];
-    for (let field = 1; field < 5; field++) {
-      const isKind = itemField !== 0 && field === itemField + 1;
-      const isArray = field === itemField && code[offset + field + 1] === ItemKind.Array;
-      const isOther = ((OTHER_FIELDS[operation] >>> field) & 1) === 1;
-      if (!isKind && !isArray && !isOther) used.push(code[offset + field]);
-    }
     if (operation === Operation.Emit) used.push(...this.emits.slice(first, first + width));
     if (operation === Operation.EmitState) {
       for (let entry = first; entry < first + 2 * width; entry += 2) {
-        if (this.emits[entry + 1] !== ItemKind.Array) used.push(this.emits[entry]);
+        const isArray = this.emits[entry + 1] === ItemKind.Array;
+        used.push(this.emits[entry] + (isArray ? words : 0));
       }
     }
     if (operation === Operation.HashTerms) used.push(...this.tables[code[offset + 4]]);
-    const isCall = operation === Operation.Call || operation === Operation.CallArray;
-    if (isCall || operation === Operation.LoadOrCall) {
-      for (const input of this.calls[code[offset + (isCall ? 2 : 4)]].inputs) {
-        if (typeof input === "number") used.push(input);
-        else if ("boolean" in input) used.push(input.boolean);
-      }
+    for (const input of this.getCall(code, offset)?.inputs ?? []) {
+      if (typeof input === "number") used.push(input);
+      else if ("boolean" in input) used.push(input.boolean);
+      else if ("reference" in input) used.push(words + input.reference);
     }
     return used;
   }
@@ -1876,7 +1796,12 @@ class RuleCompiler {
   countUses(code: number[]) {
     const uses = new Int32Array(this.registers.length);
     for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-      for (const register of this.getUsedRegisters(code, offset)) uses[register]++;
+      for (const register of this.getHiddenReads(code, offset)) uses[register]++;
+      for (let field = 1; field < 5; field++) {
+        const kind = getOperandKind(code, offset, field);
+        const isArray = kind === OperandKind.Array || kind === OperandKind.ArrayResult;
+        if (kind !== OperandKind.Number && !isArray) uses[code[offset + field]]++;
+      }
     }
     return uses;
   }
@@ -1967,75 +1892,45 @@ class RuleCompiler {
     return undefined;
   }
 
-  getSuccessors(code: number[], offset: number, frame: number) {
-    const next = offset + OP_STRIDE;
-    const operation = code[offset];
-    if (operation === Operation.Return) return [];
-    if (operation === Operation.Jump) return [code[offset + 5]];
-    if (operation === Operation.SaveFrame) {
-      return code[offset + 1] === frame ? [code[offset + 5]] : [next, code[offset + 5]];
+  getFrameLiveness(code: number[], registers: RuleRegisters) {
+    const words = registers.words;
+    const tracked = new Uint8Array(registers.size);
+    for (let frame = 0; frame < this.frames.length; frame += 4) {
+      tracked.fill(1, this.frames[frame], this.frames[frame + 1]);
+      tracked.fill(1, words + this.frames[frame + 2], words + this.frames[frame + 3]);
     }
-    if (operation === Operation.RestoreFrame) {
-      const returns: number[] = [];
-      if (code[offset + 1] === frame) return returns;
-      for (let call = 0; call < code.length; call += OP_STRIDE) {
-        const isCall = code[call] === Operation.SaveFrame && code[call + 1] === code[offset + 1];
-        if (isCall) returns.push(code[call + 5]);
-      }
-      return returns;
+    for (let item = 0; item < tracked.length; item++) {
+      if (registers.constants[item] === 1) tracked[item] = 0;
     }
-    return hasTarget(operation) ? [next, code[offset + 5]] : [next];
+    return new Liveness(code, tracked, getEffects(code, registers));
   }
 
-  saveFrames(code: number[]) {
-    const saved: number[] = [];
-    const calls: number[] = [];
+  saveFrames(code: number[], registers: RuleRegisters) {
+    const joined = joinOperations(code);
+    if (this.frames.length === 0) return joined;
+    const live = this.getFrameLiveness(code, registers);
+    const words = registers.words;
     for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-      if (code[offset] === Operation.SaveFrame) calls.push(offset);
-    }
-    const sites: number[] = [];
-    const size = Math.max(this.registers.length, this.references.length);
-    for (let frame = 0; frame < this.frames.length; frame += 5) {
-      const [firstWord, lastWord, firstReference, lastReference, count] = this.frames.slice(frame);
-      const following: number[][] = [];
-      const leading: number[][] = [];
-      const mentions: number[][] = [];
-      for (let offset = 0; offset < code.length; offset += OP_STRIDE) leading.push([]);
-      for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-        const next = this.getSuccessors(code, offset, frame).map((target) => target / OP_STRIDE);
-        following.push(next);
-        for (const target of next) leading[target].push(offset / OP_STRIDE);
-        const mentioned = this.getMentions(code, offset);
-        if (code[offset] === Operation.SaveFrame && code[offset + 1] === frame) {
-          for (let move = 1; move <= count; move++) {
-            mentioned.push(...this.getMentions(code, offset + move * OP_STRIDE));
-          }
-        }
-        mentions.push(mentioned);
+      const isCall = code[offset] === Operation.SaveFrame;
+      if (!isCall && code[offset] !== Operation.RestoreFrame) continue;
+      joined[offset + 2] = words;
+      if (!isCall) continue;
+      const [firstWord, lastWord, firstReference, lastReference] = this.frames.slice(
+        code[offset + 1],
+      );
+      const returned = code[offset + 5] / OP_STRIDE;
+      const saved: number[] = [];
+      const arrays: number[] = [];
+      for (let word = firstWord; word < lastWord; word++) {
+        if (live.has(returned, word)) saved.push(word);
       }
-      for (const call of calls) {
-        if (code[call + 1] !== frame) continue;
-        const after = getReached(following, mentions, code[call + 5] / OP_STRIDE, size);
-        const before = getReached(leading, mentions, call / OP_STRIDE, size);
-        const isNeeded = (position: number) => (after[position] & before[position]) === 1;
-        const words: number[] = [];
-        for (let word = firstWord; word < lastWord; word++) if (isNeeded(word)) words.push(word);
-        const arrays: number[] = [];
-        for (let array = firstReference; array < lastReference; array++) {
-          if (isNeeded(array)) arrays.push(array);
-        }
-        sites.push(call, saved.length);
-        saved.push(words.length, arrays.length, ...words, ...arrays);
+      for (let item = firstReference; item < lastReference; item++) {
+        if (live.has(returned, words + item)) arrays.push(item);
       }
+      joined[offset + 1] = joined.length;
+      joined.push(saved.length, arrays.length, ...saved, ...arrays);
     }
-    for (let site = 0; site < sites.length; site += 2)
-      code[sites[site] + 1] = code.length + sites[site + 1];
-    for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-      const isFrame =
-        code[offset] === Operation.SaveFrame || code[offset] === Operation.RestoreFrame;
-      if (isFrame) code[offset + 2] = this.registers.length;
-    }
-    return saved;
+    return joined;
   }
 
   compileRecursion(routine: Subroutine, body: RuleStatement[]) {

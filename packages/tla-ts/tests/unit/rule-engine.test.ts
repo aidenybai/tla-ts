@@ -73,7 +73,7 @@ const createProgramSource = (random: (limit: number) => number) => {
   const getStatement = (depth: number): string => {
     if (depth === 0) return `emit(${getNumber(2)}, ${getNumber(1)}, c, false);`;
     const inner = () => getStatement(depth - 1);
-    switch (random(6)) {
+    switch (random(8)) {
       case 0:
         return `if (${getBoolean(2)}) { ${inner()} } else { ${inner()} }`;
       case 1: {
@@ -90,6 +90,10 @@ const createProgramSource = (random: (limit: number) => number) => {
         return `{ let x = ${getNumber(1)}; if (${getBoolean(1)}) x = ${getNumber(1)}; emit(x, b, c, false); }`;
       case 4:
         return `for (let r = ${getNumber(1)} & 255; r !== 0; r &= r - 1) { emit(r, 31 - Math.clz32(r & -r), c, false); }`;
+      case 5:
+        return `{ let x = ${getNumber(1)}; for (let r = x & 4095; r !== 0; r &= r - 1) { const y = x; x = ${getNumber(1)} ^ r; emit(x, y, r, false); } emit(x, ${getNumber(1)}, c, false); }`;
+      case 6:
+        return `{ const x = (${getNumber(1)} & 4095) | ${random(64)}; for (let r = x; r !== 0; r &= r - 1) { emit(r, 31 - Math.clz32(r & -r), x, false); } emit(x, ${getNumber(1)}, c, false); }`;
       default:
         return `if (((x) => { if (${getBoolean(1)}) return x < 9; return ${getBoolean(1)}; })(${getNumber(1)})) { ${inner()} }`;
     }
@@ -714,6 +718,9 @@ describe("rule engine", () => {
       "((r) => ((r = (n, a) => ((n === a) ? (true) : ((n <= 0) ? (false) : (r(n - 2, a))))), r(state[0], state[1]) || r(state[1], 3)))()",
       "((r) => ((r = (n, a) => ((n <= 0) ? (a + 0) : (r(n - 1, a * 2 + n)))), r(state[0], state[1]) > 9))()",
       "((r) => ((r = (n) => ((n <= 0) ? ([]) : (H.append(r(n - 1), n)))), (r(state[0])).length > state[1]))()",
+      "((r) => ((r = (n, a) => ((n < 2) ? (n + a) : (r(n - 1, a) * 2 + r(n - 2, a + n) + n * a))), r(state[0], state[1]) > 40))()",
+      "((r) => ((r = (n, a) => { for (let i = 0; i < n; i++) { const k = n * 3 + i; if (((k ^ a) & 1) === 0 && r(n - i - 1, a + i) && k !== a + 7) return true; if (k === a * 2) return true; } return false; }), r(state[0], state[1])))()",
+      "((r) => ((r = (n) => ((n <= 0) ? ([]) : (H.append(H.append(r(n - 1), n), r(n - 2).length)))), (r(state[0])).length > state[1] && (r(state[0]))[0] === 1))()",
       "Pool.has(state[0] > state[1], state[1])",
     ];
     const Pool = { has: (isMore: Plain, word: Plain) => isMore === true && word !== 2 };
@@ -723,14 +730,18 @@ describe("rule engine", () => {
         states: ["state"],
         shapes: [{ kind: "word" }, { kind: "word" }],
       });
-      const runner = createRuleRunner(program, new Int32Array(0), () => {});
+      const runners = [program.code, program.getFasterCode()].map((code) =>
+        createRuleRunner({ ...program, code }, new Int32Array(0), () => {}),
+      );
       // eslint-disable-next-line no-new-func
       const run = new Function("H", "Pool", "state", `return ${source};`);
       for (let first = 0; first < 8; first++) {
         for (let second = 0; second < 8; second++) {
-          runner.registers.set([first, second]);
           const expected: unknown = run(HELPERS, Pool, [first, second]);
-          expect(runner.run() !== 0, `${source} ${first} ${second}`).toBe(expected);
+          for (const runner of runners) {
+            runner.registers.set([first, second]);
+            expect(runner.run() !== 0, `${source} ${first} ${second}`).toBe(expected);
+          }
         }
       }
     }
