@@ -148,6 +148,7 @@ describe("node:assert, run from Node's own source", () => {
         "run(() => assert.equal(1, new Float32Array(2)), false);",
         "run(() => assert.equal(1, new DataView(new ArrayBuffer(2))), false);",
         "run(() => assert.equal(1, /a/g), false);",
+        "run(() => assert.equal(1, new URL('http://a/b')), false);",
       ],
       5,
     );
