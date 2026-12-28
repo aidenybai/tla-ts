@@ -175,7 +175,9 @@ describe("checks the React components a file exports as React renders them in No
     const outcome = checkComponents("layout.tsx", LOGGED, [
       ["log.push(`layout ${count}`);", "throw Date.now();"],
     ]);
-    expect(outcome.thrown).toEqual(["Logged throws (not a violation): a value from the host"]);
+    expect(outcome.thrown).toEqual([
+      "Logged throws (not a violation): a time from the host's clock",
+    ]);
     expect(outcome.verdict).toBe(PASSING);
   });
 
