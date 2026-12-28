@@ -2461,6 +2461,25 @@ export const isLeft = () => {
     ).toMatch(/^isSigned.* ==\n(?! {2}TRUE\n)/m);
   });
 
+  it.each([
+    "Math.abs(count) >= 9 || (count > -9 && count < 9)",
+    "Math.abs(count - 2) > 9 || (count >= -7 && count <= 11)",
+    "Math.abs(count) < 9 || count < 0 || count >= 9",
+    "Math.abs(count) < 9 || count > 0 || count <= -9",
+  ])("knows the limits of a number from its size in %s", (claim) => {
+    expect(compileProgram(`${COUNTER}export const isLimited = () => ${claim};\n`)).toContain(
+      "isLimited ==\n  TRUE\n",
+    );
+  });
+
+  it("settles a bitwise result that can only be 0", () => {
+    expect(
+      compileProgram(
+        `${COUNTER}export const isSmall = () => Math.abs(count) >= 9 || ((count / 10) | 0) > -9;\n`,
+      ),
+    ).toContain("isSmall ==\n  TRUE\n");
+  });
+
   it("asks for the sign of a quotient that is 0", () => {
     expect(
       compileProgram(`${COUNTER}export const isSigned = () => Object.is(count / -10, 0);\n`),

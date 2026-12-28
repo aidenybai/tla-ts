@@ -370,6 +370,7 @@ const isBlockZero = (decisions: readonly Decision[], block: Block, assumed?: Blo
 const getKnownRange = (decisions: readonly Decision[], bounds: Range): Range => {
   const known = { ...bounds };
   const excluded = new Set<bigint>();
+  const skipped: { low: bigint; high: bigint }[] = [];
   const raise = (low: bigint) => {
     if (known.low === undefined || low > known.low) known.low = low;
   };
@@ -385,7 +386,12 @@ const getKnownRange = (decisions: readonly Decision[], bounds: Range): Range => 
     } else if (range.low === undefined) {
       if (range.high !== undefined) raise(range.high + 1n);
     } else if (range.high === undefined) lower(range.low - 1n);
-    else excluded.add(range.low);
+    else if (range.low === range.high) excluded.add(range.low);
+    else skipped.push({ low: range.low, high: range.high });
+  }
+  for (const gap of skipped) {
+    if (known.low !== undefined && known.low >= gap.low) raise(gap.high + 1n);
+    if (known.high !== undefined && known.high <= gap.high) lower(gap.low - 1n);
   }
   for (const divisor of [1n, extendBlock(decisions, bounds.term, 1n)]) {
     if (known.low !== undefined) known.low = divide(known.low, divisor, "ceil") * divisor;

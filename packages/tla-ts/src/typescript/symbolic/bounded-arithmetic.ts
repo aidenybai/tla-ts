@@ -197,6 +197,7 @@ export const createBoundedArithmetic = (heap: Heap) => {
   const toInt32 = (value: Symbolic | Quotient): JsValue => {
     const whole = round("trunc", value);
     if (!(whole instanceof Symbolic)) return Number(whole) | 0;
+    if (typeof whole.value.constant === "bigint") return Number(whole.value.constant) | 0;
     const isSmall =
       heap.test(getRelation(">=", whole, Number(LEAST_INT32), heap.node)) &&
       heap.test(getRelation("<=", whole, Number(MOST_INT32), heap.node));

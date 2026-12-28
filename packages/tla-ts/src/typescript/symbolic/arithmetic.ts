@@ -186,8 +186,15 @@ const getRange = (low: Value, high: Value): Range | undefined => {
     return { term: sum.base, integer: getBase(high), low: BigInt(low.text) - sum.offset + 1n };
   }
   if (!/^-?\d+$/.test(high.text)) return undefined;
-  const sum = getOffset(low);
-  return { term: sum.base, integer: getBase(low), high: BigInt(high.text) - sum.offset - 1n };
+  const most = BigInt(high.text) - 1n;
+  const integer = low.absolute ?? low;
+  const sum = getOffset(integer);
+  return {
+    term: sum.base,
+    integer: getBase(integer),
+    low: low.absolute && -most - sum.offset,
+    high: most - sum.offset,
+  };
 };
 
 const getSwapped = (isSwapped: boolean, left: Value, right: Value): [Value, Value] =>
@@ -507,19 +514,31 @@ export const getRelation = (
 const compareIntegers = (relation: Relation, leftTerm: Value, rightTerm: Value): JsValue => {
   if (
     typeof leftTerm.constant === "bigint" &&
-    (rightTerm.difference || rightTerm.quotient || rightTerm.product)
+    (rightTerm.difference || rightTerm.quotient || rightTerm.product || rightTerm.absolute)
   ) {
     return compareIntegers(FLIPPED[relation], rightTerm, leftTerm);
   }
   if (leftTerm.difference && isConstant(rightTerm, 0n)) {
     return compareIntegers(relation, leftTerm.difference.left, leftTerm.difference.right);
   }
+  if (typeof leftTerm.constant === "bigint" && typeof rightTerm.constant === "bigint") {
+    return leftTerm.constant === rightTerm.constant
+      ? relation.endsWith("=")
+      : leftTerm.constant < rightTerm.constant === relation.startsWith("<");
+  }
+  const isPast = relation === "<=" || relation === ">";
+  if (leftTerm.absolute && typeof rightTerm.constant === "bigint" && isPast) {
+    return compareIntegers(
+      relation === "<=" ? "<" : ">=",
+      leftTerm,
+      getNumber(rightTerm.constant + 1n),
+    );
+  }
   if (leftTerm.quotient && typeof rightTerm.constant === "bigint") {
-    const isStrict = relation === "<=" || relation === ">";
     return compareIntegers(
       relation.startsWith("<") ? "<" : ">=",
       leftTerm.quotient.dividend,
-      getNumber((rightTerm.constant + (isStrict ? 1n : 0n)) * leftTerm.quotient.divisor),
+      getNumber((rightTerm.constant + (isPast ? 1n : 0n)) * leftTerm.quotient.divisor),
     );
   }
   if (getRest(rightTerm, leftTerm) !== undefined) {
