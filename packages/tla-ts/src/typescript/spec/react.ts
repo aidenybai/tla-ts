@@ -1224,16 +1224,16 @@ const isSubmitButton = (element) =>
     : element.tagName === "INPUT" && ["image", "submit"].includes(element.type);
 
 const isSubmittable = (form) => {
-  const elements = [
-    ...getElements(form),
-    ...getElements(document).filter((element) => element.hasAttribute("form")),
-  ];
+  const elements = getElements(document).filter((element) =>
+    element.hasAttribute("form") ? element.getAttribute("form") === form.getAttribute("id") : getElements(form).includes(element),
+  );
   const buttons = elements.filter(isSubmitButton);
+  const fields = elements.filter(
+    (element) =>
+      element.tagName === "INPUT" && ![...UNTYPED, "color", "file", "hidden", "range"].includes(element.type),
+  );
   return buttons.length === 0
-    ? elements.filter(
-        (element) =>
-          element.tagName === "INPUT" && ![...UNTYPED, "color", "file", "hidden", "range"].includes(element.type),
-      ).length < 2
+    ? fields.length === 1 && !fields[0].hasAttribute("disabled")
     : buttons.some((button) => !button.hasAttribute("disabled"));
 };
 

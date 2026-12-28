@@ -152,6 +152,24 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("submits no form that has only a checkbox, as Enter does nothing there", () => {
+    const outcome = checkComponents(
+      "search.tsx",
+      [
+        { kind: "mount", name: "Search" },
+        { kind: "fire", event: "click input 2", holds: "neverSendsB" },
+      ],
+      [
+        [
+          "<input value={query} onChange={(event) => setQuery(event.target.value)} />",
+          '<input type="checkbox" onChange={() => setQuery("b")} />',
+        ],
+      ],
+    );
+    expect(outcome.node).toEqual(["click input 2: neverSendsB is true"]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   it.each([
     [
       "with an enabled submit button behind a disabled one",
