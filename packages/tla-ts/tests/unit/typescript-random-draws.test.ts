@@ -102,9 +102,9 @@ describe.each([
   ...KEY_PLACES.map((place) => ({
     ...place,
     title: place.name,
-    drawn: DRAWN_TEXT,
+    drawn: `"k" + ${DRAWN_TEXT}`,
     compare: "later in kept",
-    stop: "can't tell which property a key made from Math.random names",
+    stop: UNKNOWN_EQUALITY,
   })),
 ])("numbers a draw in $title", (place) => {
   it("by its position in the state", async () => {
