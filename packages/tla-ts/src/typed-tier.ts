@@ -9700,6 +9700,16 @@ const compileStep = (
       if (program.environment.runtime.version === "1.7.4") {
         for (const bound of expression.bounds) rejectStreamedBound(program, bound.set, frame.scope);
       }
+      if (
+        !hasStep(program, expression, frame) &&
+        findRecordGroups(program, expression, frame) !== undefined
+      ) {
+        return repeatStep(
+          program,
+          compileWays(program, expression, frame),
+          compileStep(program, rest, primed, mode),
+        );
+      }
       const bounds = compileBounds(program, expression.bounds, frame, true, expression.body);
       const body = continueWith(bounds.scope, [expression.body], first.inlining, bounds.frame.loop);
       return () => `${bounds.getHeaders()} { ${body()} }`;
