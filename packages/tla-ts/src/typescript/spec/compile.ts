@@ -5453,6 +5453,16 @@ ${id === "zlib" ? BROTLI_LIBRARIES.map((library) => `function read${library[0]}(
       };
 };
 
+const getMemberFacade = (parent: string, member: string) => (system: ProgramSystem) =>
+  system.isHost
+    ? {
+        kind: "commonjs" as const,
+        names: Object.keys(Object(process.getBuiltinModule(`node:${parent}/${member}`))),
+        isComplete: true,
+        text: `module.exports = require("node:${parent}").${member};\n`,
+      }
+    : undefined;
+
 const LIBRARIES = new Map([
   ["node:path", getPathFacade],
   ["node:buffer", getBufferFacade],
@@ -5481,8 +5491,22 @@ const LIBRARIES = new Map([
     "module",
     "tty",
     "v8",
+    "cluster",
+    "dgram",
+    "http2",
+    "inspector",
+    "readline",
+    "readline/promises",
+    "sea",
+    "tls",
+    "vm",
   ].map((id) => [`node:${id}`, getHostFacade(id, "host")] as const),
-  ["node:url", getHostFacade("url", "unmodeled")],
+  ...["url", "assert", "assert/strict", "querystring", "stream/consumers", "stream/web"].map(
+    (id) => [`node:${id}`, getHostFacade(id, "unmodeled")] as const,
+  ),
+  ["node:path/posix", getMemberFacade("path", "posix")],
+  ["node:path/win32", getMemberFacade("path", "win32")],
+  ["node:util/types", getMemberFacade("util", "types")],
   [PACKAGED_PUNYCODE, getPunycodeFacade],
   [HTTP_HEADERS_MODULE, getHttpHeadersFacade],
   ["node:internal/url", getUrlFacade],
@@ -5626,6 +5650,14 @@ const getBuiltinSpecifier = (
   system: ProgramSystem,
   entryKind: ProgramFile["kind"],
 ) => {
+  if (
+    system.isHost &&
+    !literal.text.startsWith("node:") &&
+    (literal.getSourceFile().fileName.startsWith("node:") ||
+      !process.getBuiltinModule("node:module").isBuiltin(literal.text))
+  ) {
+    return undefined;
+  }
   const isCall = isCallExpression(literal.parent);
   const builtin = literal.text.startsWith("node:") ? literal.text : `node:${literal.text}`;
   // Node warns that punycode is deprecated, except where a file under node_modules requires it.
