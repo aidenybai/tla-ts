@@ -292,6 +292,9 @@ const listLoopNames = (loop: ts.IterationStatement, owner: ts.Node) => {
   return [...names];
 };
 
+const quoteInTag = (text: string) =>
+  JSON.stringify(text).replaceAll("*/", "*\\/").replaceAll("@", "\\u0040");
+
 const hasSpread = (call: ts.CallExpression) => call.arguments.some(ts.isSpreadElement);
 
 /** Lists the laws and the contracts of a file that assume something, by the names that a check reports as met. */
@@ -1024,7 +1027,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
       used.add("assume");
       define(
         statement,
-        `assume ${JSON.stringify((callback?.body ?? formula).getText(file).replace(/\s+/g, " "))}`,
+        `assume ${quoteInTag((callback?.body ?? formula).getText(file).replace(/\s+/g, " "))}`,
         callback === undefined ? `(): boolean => ${lower(formula)}` : lower(callback),
       );
     } else if (operator === "loopInvariant") {
