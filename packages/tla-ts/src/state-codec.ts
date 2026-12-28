@@ -279,6 +279,9 @@ class StateReader {
   }
 }
 
+const FIRST_ATOM_MARK = 0x5bd1e995;
+const SECOND_ATOM_MARK = 0x1b56c4e9;
+
 const hashFields = (
   plans: StatePlan[],
   value: Plain,
@@ -291,7 +294,12 @@ const hashFields = (
   let first = firstSeed;
   let second = secondSeed;
   for (let index = 0; index < length; index++) {
-    const word = getWord(plans[index], items[index]) | 0;
+    const fullWord = getWord(plans[index], items[index]);
+    const word = fullWord | 0;
+    if (fullWord >= ATOM_BASE) {
+      first ^= FIRST_ATOM_MARK;
+      second ^= SECOND_ATOM_MARK;
+    }
     const firstWord = Math.imul(word, 0xcc9e2d51);
     first ^= Math.imul((firstWord << 15) | (firstWord >>> 17), 0x1b873593);
     first = (Math.imul((first << 13) | (first >>> 19), 5) + 0xe6546b64) | 0;
