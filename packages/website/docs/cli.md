@@ -120,7 +120,7 @@ The parser accepts these TLC options and ignores them: `-cleanup`, `-debug`, `-d
 |   10 | An assumption is violated, or a function throws an engine error in a TypeScript file without state |
 |   11 | A deadlock is reached                                                                              |
 |   12 | An invariant is violated                                                                           |
-|   13 | A liveness or action property is violated, such as an `@always` export                             |
+|   13 | A liveness or action property is violated, such as one that `TLA.always` states                    |
 |   14 | An `Assert` is violated                                                                            |
 |   75 | Evaluating the spec failed, or TLA-ts can't call any export of a TypeScript file                   |
 |   76 | Evaluating a safety property failed                                                                |
