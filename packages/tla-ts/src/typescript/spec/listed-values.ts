@@ -20,6 +20,10 @@ interface FunctionValues {
   entries: ReadonlyMap<string, FunctionEntry>;
 }
 
+interface ConstructedValues {
+  kind: "constructed";
+}
+
 interface UnionValues {
   kind: "union";
   members: readonly ListedValues[];
@@ -30,11 +34,21 @@ interface FunctionEntry {
   isOptional: boolean;
 }
 
-export type ListedValues = PrimitiveValues | SetValues | MapValues | FunctionValues | UnionValues;
+export type ListedValues =
+  | PrimitiveValues
+  | SetValues
+  | MapValues
+  | FunctionValues
+  | ConstructedValues
+  | UnionValues;
 
 type Overlap = "none" | "same" | "mixed";
 
 type ComparedPairs = Map<ListedValues, Map<ListedValues, Overlap>>;
+
+const CONSTRUCTED_KEY = '"constructed"';
+
+export const CONSTRUCTED: ConstructedValues = { kind: "constructed" };
 
 const PRIMITIVE_KINDS = { model: 0, string: 1, number: 2, boolean: 4 };
 
@@ -128,18 +142,24 @@ export const areComparable = (values: readonly ListedValues[]): boolean => {
   const elements: ListedValues[] = [];
   const maps: MapValues[] = [];
   const functions: FunctionValues[] = [];
+  const holdsConstructed = members.has(CONSTRUCTED);
   for (const member of members) {
     if (member.kind === "primitive") kinds |= getPrimitiveKinds(member);
     else if (member.kind === "set") elements.push(member.element);
     else if (member.kind === "map") maps.push(member);
     else if (member.kind === "function") functions.push(member);
   }
-  const functionCount = maps.length + functions.length;
+  const functionCount = maps.length + functions.length + (holdsConstructed ? 1 : 0);
   if ((kinds & (kinds - 1)) !== 0) return false;
   if (kinds !== 0 && elements.length + functionCount > 0) return false;
   if (elements.length + functionCount < 2) return true;
   if (elements.length > 0) return functionCount === 0 && areInnerComparable(elements);
-  if (!areInnerComparable([...maps, ...functions].map(getKeys))) return false;
+  const keys = [...maps, ...functions].map(getKeys);
+  if (holdsConstructed) {
+    if (keys.some((names) => getPrimitiveTexts(names).includes(CONSTRUCTED_KEY))) return false;
+    keys.push(getPrimitives([CONSTRUCTED_KEY]));
+  }
+  if (!areInnerComparable(keys)) return false;
   if (maps.length > 0 && !areInnerComparable(maps.map((map) => map.value))) return false;
   const shared = new Map<string, ListedValues[]>();
   for (const member of functions) {
@@ -235,6 +255,9 @@ const findOverlap = (
       getOverlap(left.element, right.element, comparedPairs) === "mixed"
       ? "mixed"
       : "same";
+  }
+  if (left.kind === "constructed" || right.kind === "constructed") {
+    return left.kind === right.kind ? "same" : "none";
   }
   if (left.kind === "map") {
     if (right.kind === "function") return getMapOverlap(left, right, comparedPairs);

@@ -42,6 +42,7 @@ import { getUnitsOf } from "./units";
 import {
   areAmbiguous,
   areComparable,
+  CONSTRUCTED,
   getPrimitives,
   getPrimitiveTexts,
   getSequence,
@@ -2745,9 +2746,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     known.path.join(".") === constructor.path.join(".") &&
     known.runner?.module?.binding === constructor.runner?.module?.binding &&
     known.runner?.path.join(".") === constructor.runner?.path.join(".");
-  const getConstructedValues = (constructor: Constructor, parameters: readonly ListedValues[]) =>
-    getTagged("constructed", getTagged(getFieldBase(constructor), getSequence(parameters)));
-  const getField = (constructor: Constructor, domains: readonly Pick<Domain, "text">[]) => {
+  const getField = (constructor: Constructor, domains: readonly Omit<Domain, "values">[]) => {
     const base = getFieldBase(constructor);
     const domainKey = hideBoundNames(domains.map((domain) => domain.text).join("\n"));
     const keyed = keyedFields.get(domainKey);
@@ -2943,23 +2942,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         `(${constructor.parameters.map((parameter) => parameter.name).join(", ")})`,
       );
     const domains = mapRungs(mask, [found], (index, group) => {
-      if (found[index].length === 0) return undefined;
-      const parts = found[index].map((part) => {
-        const bound = part.domains.map(() => getBoundName("argument"));
-        const record = `[constructed |-> [${getRungField(part.constructor, part.domains, group)} |-> <<${bound.join(", ")}>>]]`;
-        return {
-          label: getLabel(part.constructor),
-          size: part.domains.reduce((product, domain) => product * domain.size, 1),
-          text:
-            bound.length === 0
-              ? `{${record}}`
-              : `{${record} : ${bound.map((name, argument) => `${name} \\in (${part.domains[argument].text})`).join(", ")}}`,
-          values: getConstructedValues(
-            part.constructor,
-            part.domains.map((domain) => domain.values),
-          ),
-        };
-      });
+      const parts = found[index];
+      if (parts.length === 0) return undefined;
       const omitted = [
         ...new Set(
           incomparable.flatMap((left) =>
@@ -2969,12 +2953,22 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ];
       addAssumed(
         group,
-        `${checker.typeToString(type)} := ${parts.map((part) => part.label).join(", ")}${omitted.length === 0 ? "" : `, without ${omitted.join(", ")}, whose arguments mix values that TLC can't compare`}`,
+        `${checker.typeToString(type)} := ${parts.map((part) => getLabel(part.constructor)).join(", ")}${omitted.length === 0 ? "" : `, without ${omitted.join(", ")}, whose arguments mix values that TLC can't compare`}`,
       );
+      const texts = parts.map((part) => {
+        const bound = part.domains.map(() => getBoundName("argument"));
+        const record = `[constructed |-> [${getRungField(part.constructor, part.domains, group)} |-> <<${bound.join(", ")}>>]]`;
+        return bound.length === 0
+          ? `{${record}}`
+          : `{${record} : ${bound.map((name, position) => `${name} \\in (${part.domains[position].text})`).join(", ")}}`;
+      });
       return {
-        text: parts.map((part) => `(${part.text})`).join(" \\cup "),
-        size: parts.reduce((sum, part) => sum + part.size, 0),
-        values: getUnionValues(parts.map((part) => part.values)),
+        text: texts.map((text) => `(${text})`).join(" \\cup "),
+        size: parts.reduce(
+          (sum, part) => sum + part.domains.reduce((product, domain) => product * domain.size, 1),
+          0,
+        ),
+        values: CONSTRUCTED,
         isTagged: true,
       };
     });
@@ -3001,33 +2995,37 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       (declaration) => declaration.getSourceFile().isDeclarationFile,
     );
   const getDateDomain = (type: ts.Type, mask: number): Domain => {
-    const texts = DATE_VALUES.map(formatString);
-    const strings = `{${texts.join(", ")}}`;
-    const constructor: Constructor = {
-      path: ["globalThis", "Date"],
-      isNew: true,
-      parameters: [
-        {
-          name: "value",
-          type: checker.getStringType(),
-          node: undefined,
-          isOptional: false,
-        },
-      ],
-      returned: type,
-      typeParameters: [],
-      runner: undefined,
+    const strings = {
+      text: `{${DATE_VALUES.map(formatString).join(", ")}}`,
+      size: DATE_VALUES.length,
     };
-    const field = getField(constructor, [{ text: strings }]);
+    const field = getField(
+      {
+        path: ["globalThis", "Date"],
+        isNew: true,
+        parameters: [
+          {
+            name: "value",
+            type: checker.getStringType(),
+            node: undefined,
+            isOptional: false,
+          },
+        ],
+        returned: type,
+        typeParameters: [],
+        runner: undefined,
+      },
+      [strings],
+    );
     addAssumed(
       mask,
       `Date := ${DATE_VALUES.map((value) => `new Date(${JSON.stringify(value)})`).join(", ")}`,
     );
     const value = getBoundName("value");
     return {
-      text: `{[constructed |-> [${field} |-> <<${value}>>]] : ${value} \\in ${strings}}`,
-      size: texts.length,
-      values: getConstructedValues(constructor, [getPrimitives(texts)]),
+      text: `{[constructed |-> [${field} |-> <<${value}>>]] : ${value} \\in ${strings.text}}`,
+      size: strings.size,
+      values: CONSTRUCTED,
       isTagged: true,
     };
   };
@@ -3043,46 +3041,34 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       name: string,
       parameter: BoundPrefix,
       parameterType: ts.Type,
-      argument: string,
-      values: ListedValues,
+      values: string,
     ) => {
-      const constructor: Constructor = {
-        path: ["globalThis", "AbortSignal", name],
-        isNew: false,
-        parameters: [
-          {
-            name: parameter,
-            type: parameterType,
-            node: undefined,
-            isOptional: false,
-          },
-        ],
-        returned: type,
-        typeParameters: [],
-        runner: undefined,
-      };
-      const field = getField(constructor, [{ text: `{${argument}}` }]);
+      const field = getField(
+        {
+          path: ["globalThis", "AbortSignal", name],
+          isNew: false,
+          parameters: [
+            {
+              name: parameter,
+              type: parameterType,
+              node: undefined,
+              isOptional: false,
+            },
+          ],
+          returned: type,
+          typeParameters: [],
+          runner: undefined,
+        },
+        [{ text: values, size: 1 }],
+      );
       const bound = getBoundName(parameter);
-      return {
-        text: `({[constructed |-> [${field} |-> <<${bound}>>]] : ${bound} \\in {${argument}}})`,
-        values: getConstructedValues(constructor, [values]),
-      };
+      return `({[constructed |-> [${field} |-> <<${bound}>>]] : ${bound} \\in ${values}})`;
     };
     addAssumed(mask, 'AbortSignal := AbortSignal.any([]), AbortSignal.abort("aborted")');
-    const called = [
-      getCalled("any", "signals", checker.getTypeOfSymbol(signals), "<<>>", getSequence([])),
-      getCalled(
-        "abort",
-        "reason",
-        checker.getStringType(),
-        '"aborted"',
-        getPrimitives(['"aborted"']),
-      ),
-    ];
     return {
-      text: called.map((inner) => inner.text).join(" \\cup "),
-      size: called.length,
-      values: getUnionValues(called.map((inner) => inner.values)),
+      text: `${getCalled("any", "signals", checker.getTypeOfSymbol(signals), "{<<>>}")} \\cup ${getCalled("abort", "reason", checker.getStringType(), '{"aborted"}')}`,
+      size: 2,
+      values: CONSTRUCTED,
       isTagged: true,
     };
   };

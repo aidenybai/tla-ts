@@ -3901,6 +3901,23 @@ export const make = (): Box<number> => ({ value: 99, read: () => 99 });
       expect(checks.result.stdout).toContain('"pick throws: pick"');
     });
 
+    it("calls a function on an object whose field TLC can't compare with the tag of a made box", () => {
+      const checks = runModel(
+        `export interface Box { readonly kind: string; open(): string }
+export const make = (): Box => ({ kind: "box", open: () => "box" });
+export const pick = (item: Box | { constructed: 1 }): number => {
+  if ("constructed" in item) throw new Error("pick");
+  return 0;
+};
+`,
+        "[{ constructed: 1 }]",
+        "pick",
+      );
+      expect(checks.thrown).toBe('["pick"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('"pick throws: pick"');
+    });
+
     it("numbers no name for a function that it doesn't call", () => {
       const checks = runModel(
         `interface Box { readonly kind: string; open(): string }
