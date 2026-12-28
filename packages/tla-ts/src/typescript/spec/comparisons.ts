@@ -19,6 +19,8 @@ const COMPARISON_PARTS: NodeParts = {
     "DataViewPrototypeGetBuffer",
     "DataViewPrototypeGetByteLength",
     "DataViewPrototypeGetByteOffset",
+    "ObjectGetOwnPropertyDescriptor",
+    "ObjectGetPrototypeOf",
     "ObjectPrototypeHasOwnProperty",
     "ObjectPrototypePropertyIsEnumerable",
     "ReflectOwnKeys",
@@ -34,8 +36,8 @@ const MOST_LEVELS = 500;
 const COMPARISON_CHANGES = [
   ["const originalSize = set.size;", "const originalSize = set.size;\n  checkDepth(originalSize);"],
   [
-    "} else if (ObjectGetPrototypeOf(val1) !== ObjectGetPrototypeOf(val2)) {",
-    "} else if (hasOwnBuffer(val1) || ObjectGetPrototypeOf(val1) !== ObjectGetPrototypeOf(val2)) {",
+    "wellKnownConstructors.has(val1.constructor)",
+    "isWellKnown(wellKnownConstructors, val1, val1.constructor)",
   ],
   [
     "if (memos === null) {\n    return objEquiv(",
@@ -100,10 +102,21 @@ ${TYPES.map((type) => `  is${type}: (value) => isType(value, "${type}"),\n`).joi
   isFloat16Array,
   isFloat32Array,
   isFloat64Array,
-  isCryptoKey: (value) => value[Symbol.toStringTag] === "CryptoKey" && unmodeled("deep comparison of keys"),
-  isKeyObject: (value) => value[Symbol.toStringTag] === "KeyObject" && unmodeled("deep comparison of keys"),
+  isCryptoKey: () => false,
+  isKeyObject: (value) => hasKeyTag(value) && unmodeled("deep comparison of keys"),
 };
-const hasOwnBuffer = (value) => ObjectPrototypeHasOwnProperty(value, "constructor") && value.constructor?.name === "Buffer" && unmodeled("deep comparison of an object that holds Buffer as its constructor");
+const hasKeyTag = (value) => {
+  if (value === null || isType(value, "Proxy")) return false;
+  const tag = ObjectGetOwnPropertyDescriptor(value, Symbol.toStringTag);
+  return tag === undefined ? hasKeyTag(ObjectGetPrototypeOf(value)) : tag.value === "KeyObject";
+};
+const isNamedBuffer = (value) => typeof value === "function" && !isType(value, "Proxy") && ObjectGetOwnPropertyDescriptor(value, "name")?.value === "Buffer";
+const isWellKnown = (known, value, maker) => {
+  if (known.has(maker)) return true;
+  if (!isNamedBuffer(value.constructor)) return false;
+  if (isType(value, "Proxy") || ObjectPrototypeHasOwnProperty(value, "constructor")) unmodeled("deep comparison of an object that holds Buffer as its constructor");
+  return true;
+};
 // Node overflows its stack from about 780 levels on, or from 3,300 once V8 has optimized the comparison.
 const checkDepth = (size) => { if (size > ${2 * MOST_LEVELS}) unmodeled("deep comparison of values with more than ${MOST_LEVELS} levels"); };
 ${IS_INDEX}const getOwnNonIndexProperties = (value, filter) => {

@@ -120,6 +120,33 @@ describe("node:assert's deep comparison, run from Node's own source", () => {
     ]);
   });
 
+  it("runs the program's own getters and traps as often as Node does", async () => {
+    await expectAsNode(
+      [
+        "let reads: string[] = [];",
+        'const count = (left: unknown, right: unknown) => { reads = []; compare(left, right); log.push(reads.join("") || "none"); };',
+        'class Tagged { get [Symbol.toStringTag]() { reads.push("c"); return "Tagged"; } }',
+        "class Other {}",
+        'const own = () => ({ get [Symbol.toStringTag]() { reads.push("o"); return "Own"; } });',
+        'const hidden = () => Object.defineProperty({}, Symbol.toStringTag, { get() { reads.push("h"); return "Hidden"; } });',
+        'const maker = () => ({ get constructor() { reads.push("m"); return Other; } });',
+        `const spy = (target: object) => new Proxy(target, {
+        get: (held, key) => { reads.push("g:" + String(key) + ";"); return Reflect.get(held, key); },
+        ownKeys: (held) => { reads.push("k;"); return Reflect.ownKeys(held); },
+        getOwnPropertyDescriptor: (held, key) => { reads.push("d:" + String(key) + ";"); return Reflect.getOwnPropertyDescriptor(held, key); },
+        getPrototypeOf: (held) => { reads.push("p;"); return Reflect.getPrototypeOf(held); },
+      });`,
+        "count(new Tagged(), new Tagged());",
+        "count(own(), own());",
+        "count(hidden(), hidden());",
+        "count(maker(), maker());",
+        "count(spy({ constructor: Other }), spy({ constructor: Other }));",
+        'count(spy({ a: 1, [Symbol.toStringTag]: "T" }), spy({ a: 1, [Symbol.toStringTag]: "T" }));',
+      ],
+      12,
+    );
+  });
+
   it("compares URLs as Node does", async () => {
     await comparePairs([
       'new URL("http://a/x"), new URL("http://a/x")',
