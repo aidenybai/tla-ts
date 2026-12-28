@@ -120,9 +120,17 @@ const runTests = async () => {
       : prefixes.some(
           (prefix) => id.startsWith(prefix) && (!isTentative(id) || isTentative(prefix)),
         );
+  const isNamed = (file: string) =>
+    prefixes.length === 0 ||
+    prefixes.some((prefix) => file.startsWith(prefix.replace(/[?#].*$/, "")));
   const ids = [
     ...files.filter(isTest).flatMap(getTestIds).filter(isAsked),
-    ...getBatches(files.filter((id) => isAsked(id) && isReftest(id) && !isTest(id))),
+    ...getBatches(
+      files
+        .filter((file) => isNamed(file) && isReftest(file) && !isTest(file))
+        .flatMap(getTestIds)
+        .filter(isAsked),
+    ),
   ];
   const records = await runFiles(ids, Number(getOption("--jobs") ?? 4));
   const known: WptRecord[] = existsSync(EXPECTED_PATH)

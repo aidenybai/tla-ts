@@ -36,17 +36,26 @@ const getTags = (source: string, name: string) =>
       ),
   );
 
-const getReferences = (id: string): Reference[] =>
-  getTags(readSource(id), "link").flatMap((link) => {
+const getFile = (id: string) => id.replace(/[?#].*$/, "");
+
+const getReferences = (id: string): Reference[] => {
+  const file = getFile(id);
+  return getTags(readSource(file), "link").flatMap((link) => {
     const relation = link.get("rel")?.toLowerCase();
     const address = link.get("href");
     if (address === undefined || (relation !== "match" && relation !== "mismatch")) return [];
-    const url = new URL(address, `${getOrigin(id)}/${id}`);
-    return [{ url: url.pathname + url.search + url.hash, isMatch: relation === "match" }];
+    const url = new URL(address, `${getOrigin(id)}/${file}`);
+    return [
+      {
+        url: url.pathname + url.search + url.hash + id.slice(file.length),
+        isMatch: relation === "match",
+      },
+    ];
   });
+};
 
 const getFuzz = (id: string): Fuzz => {
-  const given = getTags(readSource(id), "meta").find(
+  const given = getTags(readSource(getFile(id)), "meta").find(
     (meta) => meta.get("name")?.toLowerCase() === "fuzzy",
   );
   const [difference, pixels] = (given?.get("content") ?? "0;0")
@@ -62,7 +71,7 @@ export const isReftest = (id: string) =>
   getReferences(id).length > 0;
 
 export const getBatches = (ids: readonly string[]) => {
-  const groups = Map.groupBy(ids, (id) => `${dirname(id)} ${getOrigin(id)}`);
+  const groups = Map.groupBy(ids, (id) => `${dirname(getFile(id))} ${getOrigin(id)}`);
   return [...groups.values()].flatMap((group) =>
     Array.from({ length: Math.ceil(group.length / MOST_BATCHED) }, (_value, index) =>
       getBatch(group.slice(index * MOST_BATCHED, (index + 1) * MOST_BATCHED)),
@@ -71,7 +80,7 @@ export const getBatches = (ids: readonly string[]) => {
 };
 
 export const getBatch = (ids: readonly string[]) =>
-  `${dirname(ids[0])}/__reftests${getOrigin(ids[0]).startsWith("https") ? ".https" : ""}.html?${ids.join("|")}`;
+  `${dirname(getFile(ids[0]))}/__reftests${getOrigin(ids[0]).startsWith("https") ? ".https" : ""}.html?${ids.join("|")}`;
 
 export const getBatched = (id: string) => {
   const [file, ...rest] = id.split("?");
