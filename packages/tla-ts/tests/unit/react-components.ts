@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   DOM_MODEL,
   DOM_MODULE,
@@ -18,6 +19,8 @@ import {
   DRIVER_IMPORT,
 } from "../../src/typescript/spec/react";
 import { DIST_CLI } from "./cli-harness";
+
+const INDEX = pathToFileURL(join(import.meta.dirname, "../../dist/index.js")).href;
 
 export const FIXTURES = join(import.meta.dirname, "../fixtures/typescript/react");
 
@@ -28,7 +31,8 @@ export type ComponentStep =
   | { kind: "mount"; name: string; props?: Record<string, unknown> }
   | { kind: "fire"; event: string; holds?: string }
   | { kind: "view" }
-  | { kind: "wait" };
+  | { kind: "wait" }
+  | { kind: "settle"; event: string };
 
 export const COMPONENTS = join(FIXTURES, "components");
 
@@ -48,15 +52,19 @@ export const checkComponents = (
       readFileSync(join(COMPONENTS, file), "utf8"),
     );
     writeFileSync(join(directory, file), source);
+    for (const match of source.matchAll(/^import "\.\/([\w.-]+)";$/gm))
+      copyFileSync(join(COMPONENTS, match[1]), join(directory, match[1]));
     writeFileSync(
       join(directory, "component.mjs"),
-      ts.transpileModule(source, {
-        compilerOptions: {
-          jsx: ts.JsxEmit.ReactJSX,
-          module: ts.ModuleKind.ESNext,
-          target: ts.ScriptTarget.ESNext,
-        },
-      }).outputText,
+      ts
+        .transpileModule(source, {
+          compilerOptions: {
+            jsx: ts.JsxEmit.ReactJSX,
+            module: ts.ModuleKind.ESNext,
+            target: ts.ScriptTarget.ESNext,
+          },
+        })
+        .outputText.replace('from "tla"', `from ${JSON.stringify(INDEX)}`),
     );
     writeFileSync(join(directory, "dom.mjs"), DOM_MODEL);
     writeFileSync(
@@ -78,6 +86,10 @@ try {
   else if (step.kind === "mount") driver.${DRIVER.mount}(exported[step.name], step.props);
   else if (step.kind === "view") console.log(driver.${DRIVER.view}()[1]);
   else if (step.kind === "wait") await new Promise((resolve) => setTimeout(resolve, 1000));
+  else if (step.kind === "settle") {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    driver.${DRIVER.rethrow}();
+  }
   else {
     const [kind, label, value] = step.event.match(/^(\\w+) (\\w+ \\d+)(?: (.*))?$/).slice(1);
     driver.${DRIVER.fire}(kind, label, value === undefined ? "" : JSON.parse(value));
@@ -88,7 +100,7 @@ try {
 }
 }`,
     });
-    const cli = spawnSync(process.execPath, [DIST_CLI, join(directory, file)], {
+    const cli = spawnSync(process.execPath, [DIST_CLI, "-workers", "1", join(directory, file)], {
       encoding: "utf8",
       env:
         stepEngine === undefined ? environment : { ...environment, TLA_TS_STEP_ENGINE: stepEngine },
@@ -124,4 +136,7 @@ export const COUNTER = [0, 1].map((start): ComponentStep => ({
 }));
 
 export const CLOCK =
-  "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step, which alone takes each way";
+  "tla-ts can't tell which way a comparison of times the host's clock gives goes outside a step or a load, which alone take each way";
+
+export const SCHEDULER_CLOCK =
+  "tla-ts can't tell which way a comparison of times the host's clock gives goes in React's scheduler outside a step or a load, which alone take each way. React schedules work after an effect or a removed element, for example";

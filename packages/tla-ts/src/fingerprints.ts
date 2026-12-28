@@ -1,9 +1,9 @@
 import {
-  combineHash,
   getFingerprintError,
   getValueFingerprint,
   getValueHash,
   isSameValue,
+  isUnfingerprintableHash,
   type Value,
 } from "./values";
 
@@ -27,7 +27,8 @@ export const writeStateFingerprint = (state: Value[], fingerprint: Int32Array) =
     first = Math.imul(first ^ getValueHash(state[index]), 0x01000193);
     second = Math.imul(second ^ getValueFingerprint(state[index]), 0x5bd1e995);
   }
-  fingerprint[0] = mixHash(first) || 1;
+  const mixed = mixHash(first);
+  fingerprint[0] = mixed === 0 || mixed === 1 ? 2 : mixed;
   fingerprint[1] = mixHash(second);
 };
 
@@ -81,16 +82,30 @@ export const createStateTable = (states: Value[][]): StateTable => ({
   states,
 });
 
+const getVariableHash = (index: number, valueHash: number) =>
+  Math.imul(valueHash, Math.imul(2 * index + 1, 0x5bd1e995));
+
 export const getStateHash = (state: Value[]) => {
-  let hash = 0x811c9dc5;
+  let hash = 0;
   for (let index = 0; index < state.length; index++)
-    hash = combineHash(hash, getValueHash(state[index]));
+    hash = (hash + getVariableHash(index, getValueHash(state[index]))) | 0;
   return hash & 0x3fffffff;
 };
 
-export const fingerprintModelState = (state: Value[]) => {
-  for (const value of state) {
-    const error = getFingerprintError(value);
+export const getModelStateHash = (state: Value[], order: readonly number[]) => {
+  let hash = 0;
+  for (let position = 0; position < order.length; position++) {
+    const index = order[position];
+    const valueHash = getValueHash(state[index]);
+    if (isUnfingerprintableHash(valueHash)) return -1;
+    hash = (hash + getVariableHash(index, valueHash)) | 0;
+  }
+  return hash & 0x3fffffff;
+};
+
+export const fingerprintModelState = (state: Value[], order: readonly number[]) => {
+  for (const index of order) {
+    const error = getFingerprintError(state[index]);
     if (error) throw error;
   }
 };
@@ -133,6 +148,32 @@ export const findFingerprintIndex = (
       fingerprints[2 * entry - 1] === second
     ) {
       return entry - 1;
+    }
+  }
+};
+
+export const findLazyFingerprintIndex = (
+  table: StateTable,
+  hash: number,
+  state: Value[],
+  ensureFingerprint: (position: number) => Int32Array,
+  scratch: Int32Array,
+) => {
+  const mask = table.slots.length - 1;
+  let hasCandidate = false;
+  for (let slot = getSlot(table, hash); ; slot = (slot + 2) & mask) {
+    const entry = table.slots[slot + 1];
+    if (entry === 0) return -1;
+    if (table.slots[slot] === hash) {
+      if (!hasCandidate) {
+        writeStateFingerprint(state, scratch);
+        hasCandidate = true;
+      }
+      const pos = entry - 1;
+      const fps = ensureFingerprint(pos);
+      if (fps[2 * pos] === scratch[0] && fps[2 * pos + 1] === scratch[1]) {
+        return pos;
+      }
     }
   }
 };
@@ -225,7 +266,12 @@ export const hasSeenFingerprint = (
 
 interface SharedFingerprints {
   slots: BigInt64Array<SharedArrayBuffer>;
+  words?: Int32Array<SharedArrayBuffer>;
   used: Int32Array<SharedArrayBuffer>;
+}
+
+export interface SharedUsedBatch {
+  count: number;
 }
 
 // Node posts a typed array over a SharedArrayBuffer of 4 GiB or more with length 0, so messages carry the buffers.
@@ -234,38 +280,69 @@ export interface SharedFingerprintBuffers {
   used: SharedArrayBuffer;
 }
 
-const INITIAL_SHARED_CAPACITY = 1 << 10;
+const INITIAL_SHARED_CAPACITY = 1 << 16;
+const SHARED_WRITING = 1;
+const SHARED_USED_BATCH = 64;
 
-const insertSharedKey = (slots: BigInt64Array, key: bigint) => {
-  const mask = slots.length - 1;
-  for (let index = Number(key >> 32n) & mask; ; index = (index + 1) & mask) {
-    const stored = Atomics.load(slots, index);
-    if (stored === key) return false;
-    if (stored !== 0n) continue;
-    const previous = Atomics.compareExchange(slots, index, 0n, key);
-    if (previous === 0n) return true;
-    if (previous === key) return false;
+const getSharedWords = (table: SharedFingerprints) => {
+  if (table.words === undefined) table.words = new Int32Array(table.slots.buffer);
+  return table.words;
+};
+
+const insertSharedKey = (slots: Int32Array<SharedArrayBuffer>, first: number, second: number) => {
+  const mask = (slots.length >>> 1) - 1;
+  for (let index = first & mask; ; index = (index + 1) & mask) {
+    const base = index << 1;
+    let stored = Atomics.load(slots, base);
+    while (stored === SHARED_WRITING) stored = Atomics.load(slots, base);
+    if (stored === first && slots[base + 1] === second) return false;
+    if (stored !== EMPTY) continue;
+    const previous = Atomics.compareExchange(slots, base, EMPTY, SHARED_WRITING);
+    if (previous === EMPTY) {
+      slots[base + 1] = second;
+      Atomics.store(slots, base, first);
+      return true;
+    }
+    let settled = previous;
+    while (settled === SHARED_WRITING) settled = Atomics.load(slots, base);
+    if (settled === first && slots[base + 1] === second) return false;
   }
 };
 
-export const createSharedFingerprints = (): SharedFingerprints => ({
-  slots: new BigInt64Array(new SharedArrayBuffer(INITIAL_SHARED_CAPACITY * 8)),
-  used: new Int32Array(new SharedArrayBuffer(4)),
-});
+export const createSharedFingerprints = (): SharedFingerprints => {
+  const buffer = new SharedArrayBuffer(INITIAL_SHARED_CAPACITY * 8);
+  return {
+    slots: new BigInt64Array(buffer),
+    words: new Int32Array(buffer),
+    used: new Int32Array(new SharedArrayBuffer(4)),
+  };
+};
 
 export const insertSharedFingerprint = (
   table: SharedFingerprints,
   first: number,
   second: number,
+  batch?: SharedUsedBatch,
 ) => {
-  const key = BigInt.asIntN(64, (BigInt(first) << 32n) | BigInt(second >>> 0));
-  if (!insertSharedKey(table.slots, key)) return false;
-  Atomics.add(table.used, 0, 1);
+  const keyFirst = first === EMPTY || first === SHARED_WRITING ? 2 : first;
+  if (!insertSharedKey(getSharedWords(table), keyFirst, second)) return false;
+  if (batch === undefined) {
+    Atomics.add(table.used, 0, 1);
+  } else if (++batch.count >= SHARED_USED_BATCH) {
+    Atomics.add(table.used, 0, batch.count);
+    batch.count = 0;
+  }
   return true;
 };
 
-export const isSharedFingerprintsFull = (table: SharedFingerprints) =>
-  Atomics.load(table.used, 0) * 2 >= table.slots.length;
+export const flushSharedFingerprints = (table: SharedFingerprints, batch: SharedUsedBatch) => {
+  if (batch.count === 0) return;
+  Atomics.add(table.used, 0, batch.count);
+  batch.count = 0;
+};
+
+export const isSharedFingerprintsFull = (table: SharedFingerprints, pending = 0) =>
+  (Atomics.load(table.used, 0) + pending) * 2 >= table.slots.length;
 
 export const getSharedFingerprintBuffers = (
   table: SharedFingerprints,
@@ -278,11 +355,23 @@ export const createSharedFingerprintsFromBuffers = (
   buffers: SharedFingerprintBuffers,
 ): SharedFingerprints => ({
   slots: new BigInt64Array(buffers.slots),
+  words: new Int32Array(buffers.slots),
   used: new Int32Array(buffers.used),
 });
 
 export const growSharedFingerprints = (table: SharedFingerprints): SharedFingerprints => {
-  const slots = new BigInt64Array(new SharedArrayBuffer(table.slots.byteLength * 2));
-  for (const key of table.slots) if (key !== 0n) insertSharedKey(slots, key);
-  return { slots, used: table.used };
+  const old = getSharedWords(table);
+  const buffer = new SharedArrayBuffer(old.byteLength * 2);
+  const words = new Int32Array(buffer);
+  const mask = (words.length >>> 1) - 1;
+  for (let offset = 0; offset < old.length; offset += 2) {
+    const first = old[offset];
+    if (first === EMPTY) continue;
+    let index = first & mask;
+    while (words[index << 1] !== EMPTY) index = (index + 1) & mask;
+    const base = index << 1;
+    words[base] = first;
+    words[base + 1] = old[offset + 1];
+  }
+  return { slots: new BigInt64Array(buffer), words, used: table.used };
 };

@@ -180,7 +180,8 @@ IterationEvaluation(s, ctx, n, labels) ==
 \* A loop runs one iteration at a time, and an iteration that goes on ends with an "iterate"
 \* completion that carries the context and value of the next. LoopRun runs at most 2^k iterations
 \* nested k deep, and LoopFrom runs 2^k more after each 2^k, so a loop of n iterations nests
-\* about log n deep rather than n, and holds as few states.
+\* about log n deep rather than n, and holds as few states. A loop that suspends keeps only a
+\* LoopFromThen frame with k = 0, so the frames it suspends with don't count its iterations.
 Iterate(s, ctx, v) == [s |-> s, c |-> Completion("iterate", v, Empty), ctx |-> ctx]
 LoopIteration(s, ctx, loop, v) ==
   CASE loop.kind = "while" -> WhileLoop(s, ctx, loop.n, loop.labels, v)
@@ -188,13 +189,13 @@ LoopIteration(s, ctx, loop, v) ==
     [] loop.kind = "for" -> ForBodyLoop(s, ctx, loop, v)
     [] OTHER -> ForInOfBody(s, ctx, loop, loop.it, v)
 LoopRun(s, ctx, loop, v, k) ==
-  IF k = 0 THEN LoopIteration(s, ctx, loop, v) ELSE LoopRunThen(loop, k, LoopRun(s, ctx, loop, v, k - 1))
-LoopRunThen(loop, k, r) == IF r.c.type = "iterate" THEN LoopRun(r.s, r.ctx, loop, Val(r), k - 1) ELSE r
+  IF k = 0 THEN LoopIteration(s, ctx, loop, v) ELSE LoopRunNext(loop, k, LoopRun(s, ctx, loop, v, k - 1))
+LoopRunNext(loop, k, r) == IF r.c.type = "iterate" THEN LoopRun(r.s, r.ctx, loop, Val(r), k - 1) ELSE r
 \* Deviation from Node: a loop whose 2^k iterations, from the 2^10th on, end in the state they began in stops, where Node runs it forever.
 LoopFrom(s, ctx, loop, v, k) ==
   LET r == LoopRun(s, ctx, loop, v, k) IN
   IF k >= 10 /\ r.c.type = "iterate" /\ r.s = s /\ r.ctx = ctx /\ Val(r) = v THEN Assert(FALSE, LoopRepeatText)
-  ELSE LoopFromThen(loop, k, r)
+  ELSE LoopFromThen(loop, IF IsSuspended(r) THEN 0 ELSE k, r)
 LoopRepeatText == "A loop never ends: its iterations repeat a state"
 LoopFromThen(loop, k, r) == IF r.c.type = "iterate" THEN LoopFrom(r.s, r.ctx, loop, Val(r), k + 1) ELSE r
 
@@ -314,9 +315,14 @@ ForInOfHeadThen(ctx, loop, r) ==
        IF IsAbrupt(it) THEN it ELSE LoopFrom(it.s, ctx, [loop EXCEPT !.it = Val(it)], Undefined, 0)
 
 ForInOfBody(s, ctx, loop, it, v) ==
-  LET called == Call(s, it.next, it.iterator, <<>>) IN
-  ForInOfNextThen(ctx, loop, it, v,
-                  IF IsAbrupt(called) \/ loop.iteratorKind = "sync" THEN called ELSE Await(called.s, Val(called)))
+  IF loop.iteratorKind = "sync" THEN
+    LET next == IteratorStepValue(s, it) IN
+    IF IsAbrupt(next) THEN next
+    ELSE IF Val(next).done THEN Ok(next.s, v)
+    ELSE ForInOfBindThen(ctx, loop, it, v, ForInOfBind(next.s, ctx, loop.lhs, Val(next).value))
+  ELSE
+    LET called == Call(s, it.next, it.iterator, <<>>) IN
+    ForInOfNextThen(ctx, loop, it, v, IF IsAbrupt(called) THEN called ELSE Await(called.s, Val(called)))
 ForInOfNextThen(ctx, loop, it, v, r) ==
   IF IsAbrupt(r) THEN r
   ELSE IF ~IsObject(Val(r)) THEN ThrowTypeError(r.s)

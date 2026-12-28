@@ -5,6 +5,7 @@ import {
   getChildren,
   getDefinitionExpressions,
   getFunctionConstruction,
+  getRecursiveDeclarations,
   isAssumeProve,
   isNewDeclaration,
   type ApplyExpression,
@@ -1120,18 +1121,10 @@ export const createModuleSubexpressions = (
     ];
   });
   const own = new Set([...module.definitions, ...clauses]);
-  setDeclaredArities(
-    module.units.flatMap((unit) => (unit.kind === "Recursive" ? unit.declarations : [])),
-    module.definitions,
-    records,
-  );
-  const recursive = new Map(
-    module.units.flatMap((unit): [string, SourceLocation][] =>
-      unit.kind === "Recursive"
-        ? unit.declarations.map((declaration) => [declaration.name, declaration.location])
-        : [],
-    ),
-  );
+  const declarations = getRecursiveDeclarations(module);
+  setDeclaredArities(declarations, module.definitions, records);
+  const recursive = new Map<string, SourceLocation>();
+  for (const declaration of declarations) recursive.set(declaration.name, declaration.location);
   const isDeclaredBefore = (definition: Definition, location: SourceLocation) => {
     const declared = recursive.get(definition.name);
     return (

@@ -1,6 +1,6 @@
 import type { SourceRange } from "./ast";
 import type { OperatorLevels } from "./levels";
-import { TLC_GET_ALL } from "./sany/modules";
+import { TLC_GET_ALL_LINE_COUNT } from "./sany/standard-loader";
 import type { TlcVersion } from "./tlc/version";
 
 type Signature =
@@ -224,7 +224,7 @@ export const getStandardRange = (
   if (range === undefined) return undefined;
   const shift =
     version === "1.7.4" && module === "TLC" && range[0] >= RANGES.TLC.TLCGet[0]
-      ? 1 - TLC_GET_ALL.split("\n").length
+      ? 1 - TLC_GET_ALL_LINE_COUNT
       : 0;
   return {
     module,

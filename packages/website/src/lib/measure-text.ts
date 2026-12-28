@@ -23,11 +23,11 @@ const loadFont = async (path: string, size: number, weight: number) => {
   return { font, scale: size / face.upem };
 };
 
-const ALLO = "../../node_modules/allo-font/fonts/webfonts";
+const SCHOLA = "../../fonts/tex-gyre-schola";
 const FONTS = {
-  regular: await loadFont(`${ALLO}/AlloVariableFriendly.woff2`, BODY_SIZE, 400),
-  bold: await loadFont(`${ALLO}/AlloVariableFriendly.woff2`, BODY_SIZE, 700),
-  italic: await loadFont(`${ALLO}/Allo-Oblique.woff2`, BODY_SIZE, 400),
+  regular: await loadFont(`${SCHOLA}/texgyreschola-regular.otf`, BODY_SIZE, 400),
+  bold: await loadFont(`${SCHOLA}/texgyreschola-bold.otf`, BODY_SIZE, 700),
+  italic: await loadFont(`${SCHOLA}/texgyreschola-italic.otf`, BODY_SIZE, 400),
   code: await loadFont("../../fonts/open-mono/OpenMono-Regular.woff2", CODE_SIZE, 400),
 };
 

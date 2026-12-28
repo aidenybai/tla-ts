@@ -3,7 +3,10 @@ import {
   TlaEndOfInputError,
   TlaEvaluationError,
   TlaModuleError,
+  TlaNullPointerError,
+  TlaJavaLimitError,
   TlaOutOfMemoryError,
+  findArrayLimit,
 } from "./errors";
 import type { Builtin, Context } from "./evaluate";
 import { prettyPrint } from "./pretty-print";
@@ -13,10 +16,11 @@ import {
   isFingerprintedSince,
   isOverriddenSet,
   isSetValue,
+  markSortedSet,
   MAXIMUM_INTEGER,
   MINIMUM_INTEGER,
   setTrace,
-  toFiniteSet,
+  toSetEnumLikeTlc,
   type OperatorValue,
   type Value,
 } from "./values";
@@ -67,11 +71,18 @@ export const createWrongValueError = (name: string, expected: string, value: Val
     `Applying ${name} to the following value,\nwhich is not ${expected}:\n${prettyPrint(formatValue(value))}`,
   );
 
-export const toEnumeratedSet = (value: Value, name: string, expected: string, reported = value) => {
+export const getSetArgumentElements = (
+  value: Value,
+  name: string,
+  expected: string,
+  reported = value,
+) => {
   if (!isSetValue(value) || isOverriddenSet(value)) {
     throw createWrongValueError(name, expected, reported);
   }
-  return toFiniteSet(value);
+  const set = toSetEnumLikeTlc(value);
+  markSortedSet(set);
+  return set.elements;
 };
 
 const isOperatorValue = (argument: Value): argument is OperatorValue =>
@@ -123,10 +134,23 @@ export const defineOperator = (
   evaluateBinary: arity === 2 ? (left, right) => evaluate([left, right]) : undefined,
 });
 
+export const defineContextOperator = (
+  name: string,
+  arity: number,
+  evaluate: (args: Value[], context: Context | undefined) => Value,
+): Builtin => ({
+  kind: "Builtin",
+  name,
+  arity,
+  evaluate,
+  evaluateUnary: undefined,
+  evaluateBinary: undefined,
+});
+
 export const defineHigherOrderOperator = (
   name: string,
   arity: number,
-  evaluate: (args: Value[]) => Value,
+  evaluate: (args: Value[], context: Context | undefined) => Value,
 ): Builtin => ({
   kind: "Builtin",
   name,
@@ -174,6 +198,7 @@ const JAVA_CLASSES: Record<string, string> = {
   InfiniteSet: "UserValue",
   SequenceSet: "UserValue",
   Subset: "SubsetValue",
+  KSubset: "KSubsetValue",
   FunctionSet: "SetOfFcnsValue",
   RecordSet: "SetOfRcdsValue",
   ProductSet: "SetOfTuplesValue",
@@ -205,6 +230,7 @@ const KIND_STRINGS: Record<string, string> = {
   SetOfRcdsValue: "a set of the form [d1 : S1, ... , dN : SN]",
   SetOfTuplesValue: "a cartesian product",
   SubsetValue: "a set of the form SUBSET S",
+  KSubsetValue: "a set of the form SUBSET S",
   SetDiffValue: "a set of the form S \\ T",
   SetCapValue: "a set of the form S \\cap T",
   SetCupValue: "a set of the form S \\cup T",
@@ -238,10 +264,11 @@ export const createClassCastError = (valueClass: string, targetClass: string) =>
     `class ${valueClass} cannot be cast to class ${targetClass} (${valueClass} and ${targetClass} are in unnamed module of loader 'app')`,
   );
 
+const formatJavaOverrideError = (signature: string, message: string) =>
+  `Attempted to apply the operator overridden by the Java method\n${signature},\nbut it produced the following error:\n${message}`;
+
 const createJavaOverrideError = (signature: string, message: string) =>
-  new TlaEvaluationError(
-    `Attempted to apply the operator overridden by the Java method\n${signature},\nbut it produced the following error:\n${message}`,
-  );
+  new TlaEvaluationError(formatJavaOverrideError(signature, message));
 
 export const checkJavaArity = (builtin: Builtin, signature: string): Builtin => ({
   ...builtin,
@@ -284,7 +311,12 @@ export const getJavaFailure = (
   if (!isWrapped) return error;
   // TLC's MethodValue#eval rethrows a FingerprintException from the method as a TLCRuntimeException.
   if (setTrace.callStack) setTrace.callStack.fingerprint = undefined;
-  return createJavaOverrideError(signature, error.message);
+  const limit = findArrayLimit(error);
+  if (limit) return new TlaJavaLimitError(formatJavaOverrideError(signature, error.message), limit);
+  // TLC's MethodValue#eval reports a NullPointerException as an EvalException and any other failure through Assert.
+  return error instanceof TlaNullPointerError
+    ? new TlaModuleError(formatJavaOverrideError(signature, error.message))
+    : createJavaOverrideError(signature, error.message);
 };
 
 export const overrideWithJava = (builtin: Builtin, signature: string): Builtin => {

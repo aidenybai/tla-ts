@@ -126,9 +126,9 @@ export const processOperator = (
     const params = getParams(generation, definition, paramsSpan, true);
     const existing = resolveSymbol(generation.contexts, name);
     if (existing?.kind === "OpDef" && existing.inRecursive && !existing.isDefined) {
-      // Deviation from SANY: Generator#processOperator compares only the last parameter's arity with the RECURSIVE declaration's.
+      // SANY checks only the last parameter's arity here, and Apalache.tla relies on it.
       const isMatching =
-        existing.params?.length === params.length && params.every((param) => param.arity === 0);
+        existing.params?.length === params.length && (params.at(-1)?.arity ?? 0) === 0;
       if (existing.letInLevel !== generation.curLevel) {
         generation.addError(location, `Recursive operator ${name} defined at wrong LET/IN level.`);
       } else {

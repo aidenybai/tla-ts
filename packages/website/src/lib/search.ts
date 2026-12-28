@@ -32,7 +32,8 @@ const WHOLE_STATE_LENGTH = 24;
 const EDGE = /^(-?\d+) -> (-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 const NODE = /^(-?\d+) \[label="((?:[^"\\]|\\.)*)"/;
 
-const getText = (label: string) => label.replaceAll("\\n", "\n").replaceAll(/\\(.)/g, "$1");
+const getText = (label: string) =>
+  label.replaceAll(/\\(.)/g, (_match, escaped: string) => (escaped === "n" ? "\n" : escaped));
 
 interface Step {
   id: string;
@@ -90,7 +91,10 @@ export const getSearch = (
     }
     const node = edge ? null : NODE.exec(line);
     if (!node || states.has(node[1])) continue;
-    const variables = getText(node[2]).replaceAll("/\\ ", "").trim().split("\n");
+    const variables = getText(node[2])
+      .replaceAll(/^\/\\ /gm, "")
+      .trim()
+      .split("\n");
     const parentId = steps.get(node[1])?.parentId;
     changes.set(node[1], variables);
     states.set(
@@ -159,6 +163,12 @@ export const getStateNames = (state: SearchState) =>
     ? state.variables.map((variable) => variable.name)
     : [getCallName(state.call)];
 
+export const getStatesById = (states: SearchState[]): Map<string, SearchState> => {
+  const statesById = new Map<string, SearchState>();
+  for (const state of states) statesById.set(state.id, state);
+  return statesById;
+};
+
 export const getPath = (
   states: Map<string, SearchState>,
   stateId: string | undefined,
@@ -174,10 +184,11 @@ export const getPath = (
   return path;
 };
 
-export const getExploredSearch = (search: Search): Search => ({
-  ...search,
-  listedStates: search.checkedStates,
-  edges: search.edges.filter((edge) =>
-    search.checkedStates.some((found) => found.id === edge.toId && found.parentId === edge.fromId),
-  ),
-});
+export const getExploredSearch = (search: Search): Search => {
+  const statesById = getStatesById(search.checkedStates);
+  return {
+    ...search,
+    listedStates: search.checkedStates,
+    edges: search.edges.filter((edge) => statesById.get(edge.toId)?.parentId === edge.fromId),
+  };
+};

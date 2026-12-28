@@ -1,5 +1,0 @@
-test("a call settles on close", () => {
-  next();
-  close();
-  expect(settles()).toBe(true);
-});

@@ -1388,6 +1388,7 @@ Spec == Init /\\ [][Next]_x
   it.each([
     ["UNCHANGED x", "line 6, col 12 to line 6, col 22", EXPRESSION_ARGUMENT],
     ["(F)", "line 6, col 12 to line 6, col 14", EXPRESSION_ARGUMENT],
+    ["@", "line 6, col 12 to line 6, col 12", "Unknown operator: `@'."],
     [
       "-.",
       "line 6, col 12 to line 6, col 13",
@@ -1861,16 +1862,13 @@ Spec == Init /\\ [][Next]_x
     expect(report.isFailed).toBe(false);
   });
 
-  // Deviation from TLC: it misses an operator parameter that RECURSIVE doesn't declare.
   it("takes an operator that a recursive operator passes to itself", async () => {
     const getRecursive = (argument: string) =>
       getReport({
         M: `---- MODULE M ----\nEXTENDS Naturals\nRECURSIVE F(_, _)\nF(Op(_, _), n) == IF n = 0 THEN 0 ELSE F(${argument}, n - 1)\n====\n`,
       });
-    const arityError = "Definition of F has different arity than its RECURSIVE declaration.";
     const argumentError = "Argument number 1 to operator 'F' \nshould be a 2-parameter operator.\n";
-    expect((await getRecursive("Op")).text).toContain(arityError);
-    expect((await getRecursive("Op")).text).not.toContain(argumentError);
+    expect(await getRecursive("Op")).toEqual({ text: "", isFailed: false });
     expect((await getRecursive("Op(n, n)")).text).toContain(argumentError);
   });
 
@@ -2150,6 +2148,15 @@ Spec == Init /\\ [][Next]_x
     expect(report.text).toContain(`\n\n${error}\n`);
   });
 
+  it("reports a label parameter that has the label's name at the parameter, as SANY does", async () => {
+    const report = await getReport({
+      M: "---- MODULE M ----\nCONSTANT S\nE == \\A y \\in S : L(L):: y = 1\n====\n",
+    });
+    expect(report.text).toContain(
+      "\n\nline 3, col 21 to line 3, col 21 of module M\n\nIllegal parameter L of label `L'.\n",
+    );
+  });
+
   it.each([
     "THEOREM T == ASSUME a :: ASSUME 1 = 1 PROVE 2 = 2 PROVE TRUE\nX == T!a!2",
     "THEOREM T == ASSUME a :: ASSUME TRUE PROVE TRUE PROVE TRUE\nX == T!a!1",
@@ -2416,6 +2423,32 @@ Spec == Init /\\ [][Next]_x
         "",
         "The only expression allowed as a fact in a HIDE is ",
         "the name of a theorem, assumption, or step.",
+      ]),
+    );
+  });
+
+  it("reports an operator symbol used as a BY or USE fact as SANY's selector does", async () => {
+    const report = await getReport({
+      Facts:
+        "---- MODULE Facts ----\nEXTENDS Naturals\nTHEOREM TRUE\nBY \\cup, \\o\nUSE \\in\n====\n",
+    });
+    expect(report.text).toContain(
+      joinLines([
+        "*** Errors: 3",
+        "",
+        "line 4, col 4 to line 4, col 7 of module Facts",
+        "",
+        "The operator \\union requires 2 arguments.",
+        "",
+        "",
+        "line 4, col 10 to line 4, col 11 of module Facts",
+        "",
+        "Unknown operator: `\\o'.",
+        "",
+        "",
+        "line 5, col 5 to line 5, col 7 of module Facts",
+        "",
+        "The operator \\in requires 2 arguments.",
       ]),
     );
   });
@@ -3407,6 +3440,47 @@ const CALL_GOTO_MISSING_ERROR = joinLines([
 ]);
 
 describe("getSanyReport on PlusCal", () => {
+  it("checks the expanded body of a nested macro against the translator's checksum", async () => {
+    const report = await getReport({
+      Macros: `---- MODULE Macros ----
+(* --algorithm Macros {
+  variable x = 0;
+  macro assign(value) { x := value }
+  macro wrap() { assign(42) }
+  { a: wrap() }
+} *)
+\\* BEGIN TRANSLATION (chksum(pcal) = "c5cd8d6a" /\\ chksum(tla) \\in STRING)
+VARIABLE x
+\\* END TRANSLATION
+====
+`,
+    });
+    expect(report).toEqual({ text: "", isFailed: false });
+  });
+
+  it("reports the first macro whose name appears again", async () => {
+    const report = await getReport({
+      Duplicate: `---- MODULE Duplicate ----
+(* --algorithm Duplicate {
+  variable x = 0;
+  macro first() { x := 1 }
+  macro second() { x := 2 }
+  macro second() { x := 3 }
+  macro first() { x := 4 }
+  { first() }
+} *)
+\\* BEGIN TRANSLATION (chksum(pcal) \\in STRING /\\ chksum(tla) \\in STRING)
+VARIABLE x
+\\* END TRANSLATION
+====
+`,
+    });
+    expect(report).toEqual({
+      text: "\nUnrecoverable error:\n -- Multiple definitions of macro name `first'.\n\n",
+      isFailed: false,
+    });
+  });
+
   it("reports the labels the translator adds to an algorithm that matches its checksums", async () => {
     expect(await getReport({ Counter: COUNTER })).toEqual({
       text: "Labels added.\n",

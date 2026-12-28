@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/leizongmin/js-xss.git",
+  "commit": "a76f7f06d30ce83a8a064b0b3b41feddc8d8899b",
+  "study": {
+    "name": "xss",
+    "project": "js-xss",
+    "file": "lib/xss.js",
+    "dependencies": ["cssfilter@0.0.10"],
+    "invariant": "sanitizedTagKeepsOneAttribute",
+    "slug": "xss-single-quoted-attribute",
+    "model": "import filterXSS from \"./package/lib/index.js\";\n\nlet tested = false;\nlet sanitized = \"\";\nlet parsedAttributes = 0;\nlet handlerPresent = false;\n\nexport function sanitize(): void {\n  if (tested) return;\n  sanitized = filterXSS(\"<a href=\\\"http://x/' onmouseover='alert(1)\\\">x</a>\", {\n    singleQuotedAttributeValue: true,\n  });\n  const tag = sanitized.slice(0, sanitized.indexOf(\">\"));\n  const attributes = tag.match(/ [a-z]+='[^']*'/g) ?? [];\n  parsedAttributes = attributes.length;\n  handlerPresent = attributes.some((attribute) => attribute.startsWith(\" on\"));\n  tested = true;\n}\n\nexport function sanitizedTagKeepsOneAttribute(): boolean {\n  return !tested || (parsedAttributes === 1 && !handlerPresent);\n}"
+  }
+}

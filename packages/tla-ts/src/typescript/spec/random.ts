@@ -1,3 +1,4 @@
+import { CLOCK_EQUALITY_ASSERT } from "./clock";
 import {
   type DefinitionPatch,
   type GeneratedDefinition,
@@ -6,13 +7,29 @@ import {
   type Library,
 } from "./library";
 
-const READ_STOP = `Assert(FALSE, "tla-ts can't read a value made from Math.random, which the host picks at random")`;
-const EQUAL_STOP = `Assert(FALSE, "tla-ts can't tell whether a value made from Math.random equals another, as the host picks its value at random")`;
+const UNKNOWN_FRAMES = "as it can't tell the frames that Node writes in it";
+const getStop = (stack: string, random: string) =>
+  `Assert(FALSE, IF StackIn(values) THEN "tla-ts can't ${stack}, ${UNKNOWN_FRAMES}" ELSE "tla-ts can't ${random}")`;
 const KEY_STOP = `Assert(FALSE, "tla-ts can't tell which property a key made from Math.random names, as the host picks its value at random")`;
 const KEYS_STOP = `Assert(FALSE, "tla-ts can't list the keys of an object with a key made from Math.random, as the host picks its value at random")`;
 
 const DEFINITIONS = [
-  `RandomReadStop == ${READ_STOP}`,
+  `IsStackText(v) ==
+  IsRandomString(v) /\\ \\E i \\in DOMAIN v.parts : "marker" \\in DOMAIN v.parts[i] /\\ "stack" \\in DOMAIN v.parts[i].marker`,
+  `StackIn(values) == \\E i \\in DOMAIN values : values[i] \\notin {None, Empty, Absent} /\\ IsStackText(values[i])`,
+  `UnknownStack(units) == RandomString(<<[units |-> units], [marker |-> [stack |-> TRUE]]>>)`,
+  `RandomReadStop(values) == ${getStop(
+    "read an error's stack",
+    "read a value made from Math.random, which the host picks at random",
+  )}`,
+  `RandomEqualStop(values) == ${getStop(
+    "tell whether an error's stack equals another string",
+    "tell whether a value made from Math.random equals another, as the host picks its value at random",
+  )}`,
+  `RandomShowStop(values) == ${getStop(
+    "show an error's stack",
+    "show a value made from Math.random, which the host picks at random",
+  )}`,
   `RandomCall(s) ==
   LET math == Intrinsic(s, "Math")
       o == O(s, math)
@@ -44,14 +61,14 @@ const DEFINITIONS = [
   IF IsAbrupt(en) THEN en
   ELSE IF Len(str.parts) # 1 \\/ "marker" \\notin DOMAIN str.parts[1] \\/ ~NumFitsInt(Val(st).value)
           \\/ (Val(en) # Undefined /\\ ~NumFitsInt(Val(en).value))
-  THEN RandomReadStop
+  THEN RandomReadStop(<<str>>)
   ELSE LET marker == str.parts[1].marker
            bounds == IF Val(en) = Undefined THEN <<NumToInt(Val(st).value)>> ELSE <<NumToInt(Val(st).value), NumToInt(Val(en).value)>>
        IN Ok(en.s, RandomString(<<[marker |-> [marker EXCEPT !.ops = Append(@, [op |-> "slice", args |-> bounds])]]>>))`,
   `RandomStringGet(s, str, k) ==
   IF IsSymbol(k) \\/ ("host" \\notin DOMAIN k /\\ k # SV("length") /\\ ~IsCanonicalIntegerUnits(k.value))
   THEN GetV(s, Intrinsic(s, "StringPrototype"), k, str)
-  ELSE RandomReadStop`,
+  ELSE RandomReadStop(<<str>>)`,
   `UnitsDiffer(a, b, isWholeA, isWholeB) ==
   \\/ \\E i \\in 1..(IF Len(a) < Len(b) THEN Len(a) ELSE Len(b)) : a[i] # b[i]
   \\/ isWholeA /\\ Len(a) < Len(b)
@@ -65,15 +82,14 @@ const DEFINITIONS = [
       wy == "host" \\notin DOMAIN y
   IN UnitsDiffer(LeadUnits(x), LeadUnits(y), wx, wy) \\/ UnitsDiffer(TrailUnits(x), TrailUnits(y), wx, wy)`,
   `RandomEqual(x, y) ==
-  CASE ClockIn(<<x, y>>) -> HostValueStop(<<x, y>>)
-    [] x.type # y.type -> FALSE
-    [] x = y -> TRUE
+  CASE ClockIn(<<x, y>>) -> ${CLOCK_EQUALITY_ASSERT}
+    [] x = y /\\ ~StackIn(<<x>>) -> TRUE
     [] x.type = "string" /\\ RandomDistinct(x, y) -> FALSE
-    [] OTHER -> ${EQUAL_STOP}`,
+    [] OTHER -> RandomEqualStop(<<x, y>>)`,
   `RandomLooseEqual(x, y) ==
   CASE ClockIn(<<x, y>>) -> HostValueStop(<<x, y>>)
     [] x.type = y.type -> RandomEqual(x, y)
-    [] IsNullish(x) \\/ IsNullish(y) -> FALSE
+    [] IsNullish(x) \\/ IsNullish(y) \\/ IsSymbol(x) \\/ IsSymbol(y) -> FALSE
     [] OTHER -> HostValueStop(<<x, y>>)`,
   `RandomKeyStop == ${KEY_STOP}`,
   `RandomIsIndex(k) ==
@@ -81,19 +97,25 @@ const DEFINITIONS = [
   THEN FALSE ELSE RandomKeyStop`,
   `RandomKeyDistinct(j, k) ==
   IF ~IsString(j) \\/ ("host" \\notin DOMAIN j /\\ "host" \\notin DOMAIN k) \\/ RandomDistinct(j, k) THEN TRUE
-  ELSE ${EQUAL_STOP}`,
+  ELSE RandomEqualStop(<<j, k>>)`,
   `RandomKeyAbsent(o, k) == \\A i \\in DOMAIN o.keys : RandomKeyDistinct(o.keys[i], k)`,
   `RandomKeyAdded(o, k) ==
-  IF "host" \\notin DOMAIN k \\/ "randomKeys" \\in DOMAIN o THEN o
+  IF "host" \\notin DOMAIN k THEN o
+  ELSE IF StackIn(<<k>>) THEN RandomReadStop(<<k>>)
+  ELSE IF "randomKeys" \\in DOMAIN o THEN o
   ELSE [proto |-> o.proto, ext |-> o.ext, props |-> o.props, keys |-> o.keys, class |-> o.class,
         slots |-> o.slots, privs |-> o.privs, randomKeys |-> TRUE]`,
-  `StrUnits(v) == IF "host" \\in DOMAIN v THEN RandomReadStop ELSE v.value`,
+  `StrUnits(v) == IF "host" \\in DOMAIN v THEN RandomReadStop(<<v>>) ELSE v.value`,
   `IsRandomValue(v) == "host" \\in DOMAIN v /\\ v.host = "random"`,
-  `RandomFetched(r) == IF ~IsAbrupt(r) /\\ IsRandomValue(Val(r)) THEN RandomReadStop ELSE r`,
+  `RandomFetched(r) == IF ~IsAbrupt(r) /\\ IsRandomValue(Val(r)) THEN RandomReadStop(<<Val(r)>>) ELSE r`,
   `RandomBuiltins ==
   {<<"Number", "toString">>, <<"String", "slice">>, <<"String", "toString">>, <<"String", "valueOf">>,
-   <<"Function", "call">>, <<"Function", "apply">>, <<"Function", "bind">>, <<"Object", "hasOwnProperty">>,
-   <<"Module", "domGet">>, <<"Module", "domSet">>, <<"Module", "domHas">>}`,
+   <<"Error", "setStack">>, <<"Function", "call">>, <<"Function", "apply">>, <<"Function", "bind">>, <<"Object", "hasOwnProperty">>,
+   <<"Module", "domGet">>, <<"Module", "domSet">>, <<"Module", "domHas">>,
+   <<"Promise", "resolve">>, <<"Promise", "reject">>, <<"Promise", "resolveFunction">>, <<"Promise", "rejectFunction">>,
+   <<"Promise", "allResolve">>, <<"Promise", "allSettledResolve">>, <<"Promise", "allSettledReject">>, <<"Promise", "anyReject">>,
+   <<"Promise", "thenFinally">>, <<"Promise", "catchFinally">>, <<"Await", "fulfilled">>, <<"Await", "rejected">>,
+   <<"AsyncGenerator", "returnFulfilled">>, <<"AsyncGenerator", "returnRejected">>}`,
   `RandomBuiltinAllowed(id, this, args) ==
   id \\in RandomBuiltins \\/ ~(IsRandomValue(this) \\/ \\E i \\in DOMAIN args : IsRandomValue(args[i]))`,
 ];
@@ -106,10 +128,15 @@ const getKeyArm = (call: string) => ({
 
 const PATCHES: DefinitionPatch[] = [
   {
+    name: "ToBooleanValue",
+    from: `IF HostValueIn(<<v>>) THEN`,
+    to: `IF HostValueIn(<<v>>) THEN IF IsRandomString(v) /\\ \\E i \\in DOMAIN v.parts : "units" \\in DOMAIN v.parts[i] THEN TRUE ELSE`,
+  },
+  {
     name: "NumberBuiltin",
     from: `CASE m = "constructor" ->`,
     to: `CASE m = "toString" /\\ RandomNumberOf(s, this) # Empty -> RandomToString(s, RandomNumberOf(s, this), a1)
-    [] m # "valueOf" /\\ RandomNumberOf(s, this) # Empty -> RandomReadStop
+    [] m # "valueOf" /\\ RandomNumberOf(s, this) # Empty -> RandomReadStop(<<this>>)
     [] m = "constructor" ->`,
   },
   {
@@ -123,12 +150,12 @@ const PATCHES: DefinitionPatch[] = [
   {
     name: "ToStr",
     from: `CASE v.type = "string" -> Ok(s, v)`,
-    to: `CASE v.type = "string" -> IF "host" \\in DOMAIN v THEN RandomReadStop ELSE Ok(s, v)`,
+    to: `CASE v.type = "string" -> IF "host" \\in DOMAIN v THEN RandomReadStop(<<v>>) ELSE Ok(s, v)`,
   },
   {
     name: "ToObject",
     from: `[] v.type = "string" -> StringCreate(`,
-    to: `[] v.type = "string" /\\ "host" \\in DOMAIN v -> RandomReadStop
+    to: `[] v.type = "string" /\\ "host" \\in DOMAIN v -> RandomReadStop(<<v>>)
     [] v.type = "string" -> StringCreate(`,
   },
   {
@@ -177,8 +204,8 @@ const PATCHES: DefinitionPatch[] = [
   },
   {
     name: "IsStrictlyEqual",
-    from: `IF HostValueIn(<<x, y>>) THEN HostValueStop(<<x, y>>) ELSE`,
-    to: `IF HostValueIn(<<x, y>>) THEN RandomEqual(x, y) ELSE`,
+    from: `HostValueIn(<<x, y>>) THEN HostValueStop(<<x, y>>) ELSE`,
+    to: `HostValueIn(<<x, y>>) THEN RandomEqual(x, y) ELSE`,
   },
   {
     name: "IsLooselyEqual",
@@ -188,7 +215,7 @@ const PATCHES: DefinitionPatch[] = [
   {
     name: "SerializeJSONProperty",
     from: `[] IsString(v) -> Ok(t, Str(QuoteJSONString(v.value)))`,
-    to: `[] IsString(v) /\\ "host" \\in DOMAIN v -> RandomReadStop
+    to: `[] IsString(v) /\\ "host" \\in DOMAIN v -> RandomReadStop(<<v>>)
        [] IsString(v) -> Ok(t, Str(QuoteJSONString(v.value)))`,
   },
   {

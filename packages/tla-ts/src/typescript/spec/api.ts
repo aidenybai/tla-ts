@@ -1,14 +1,18 @@
 import ts from "@typescript/typescript6";
-import type { CompiledSpec, CompileOptions } from "../../compile";
-import { isEsModule, isScript } from "../context";
-import { createLibrary, type Library } from "../program";
-import { createMemorySystem, getHostSystem, type ProgramSystem } from "../system";
+import { markAcceptedCompiledSpec, type CompiledSpec, type CompileOptions } from "../../compile";
+import { desugar } from "../../contracts/desugar";
+import { isEsModule } from "../context";
+import { getProgramLibrary, type Library } from "../program";
+import { getSlashPath } from "../../paths";
+import { createLanguageSystem } from "../../contracts/language-system";
+import { getProgramSystem, type ProgramSystem } from "../system";
 import { getClockRuns } from "./clock";
 import { compileToJsTla, type JsTlaSpec } from "./compile";
-import { type ExportCounts, getExportCounts } from "./frame";
+import { type ExportCounts, getScriptEntry } from "./frame";
 import { foldNames } from "./library";
 import { compileModelToJsTla } from "./model";
 import type { JsTlaRuntime } from "./prepare";
+import { isLoweredStop } from "./stop";
 
 const SCRIPT_STEPS =
   foldNames(String.raw`ScriptCharacter == [u \in {CharacterUnits[c] : c \in DOMAIN CharacterUnits} |-> CHOOSE c \in DOMAIN CharacterUnits : CharacterUnits[c] = u]
@@ -47,64 +51,85 @@ interface JsTlaCompiled extends CompiledSpec {
   exportCounts: ExportCounts | undefined;
   exportTables: ReadonlyMap<string, number> | undefined;
   notes: readonly string[];
+  assuming: readonly string[];
 }
 
 interface ProgramSources {
   library?: Library;
   system?: ProgramSystem;
+  isLowerable?: boolean;
+  isLoopNative?: boolean;
+  isEnvironmentLearned?: boolean;
 }
 
 export const compileJsTla = (
-  options: CompileOptions,
+  written: CompileOptions,
   runtime: JsTlaRuntime,
   sources: ProgramSources = {},
   heldExports?: ReadonlyMap<number, string>,
 ): JsTlaCompiled => {
-  const library =
-    sources.library ??
-    (options.libraries === undefined ? undefined : createLibrary(options.libraries));
+  const fileName = getSlashPath(written.fileName ?? "spec.ts");
+  const options = { ...written, source: desugar(written.source, fileName, "check") };
+  const library = sources.library ?? getProgramLibrary(options);
   const system =
-    sources.system ??
-    (options.files === undefined && ts.sys !== undefined
-      ? getHostSystem()
-      : createMemorySystem(options.files ?? new Map(), {
-          fileName: options.fileName ?? "spec.ts",
-          source: options.source,
-        }));
-  const fileName = options.fileName ?? "spec.ts";
+    sources.system ?? createLanguageSystem(getProgramSystem(options, fileName), "check");
   const sourceFile = ts.createSourceFile(fileName, options.source, ts.ScriptTarget.ESNext, true);
-  const model = isScript(sourceFile)
-    ? undefined
-    : compileModelToJsTla(options.source, fileName, runtime, { library, system, heldExports });
-  const isScriptFile = model === undefined || model.isScript;
-  const spec =
-    model !== undefined && !model.isScript
-      ? model
-      : compileToJsTla(options.source, fileName, runtime, {
-          isModule: !system.isHost || isEsModule(sourceFile),
-          model: { steps: SCRIPT_STEPS, entries: [] },
-          system,
-        });
-  const getCompiled = (compiled: JsTlaSpec): CompiledSpec => ({
-    name: compiled.name,
-    source: compiled.source,
-    // A spec without variables has a next-state action that TLC reads only within a formula.
-    config: isScriptFile
+  const model =
+    getScriptEntry(sourceFile) ??
+    compileModelToJsTla(options.source, fileName, runtime, {
+      library,
+      system,
+      heldExports,
+      isLowerable: sources.isLowerable,
+      isLoopNative: sources.isLoopNative,
+      isEnvironmentLearned: sources.isEnvironmentLearned,
+      isClassKept: true,
+    });
+  const isScriptFile = model.isScript;
+  const spec = isScriptFile
+    ? compileToJsTla(options.source, fileName, runtime, {
+        isModule: !system.isHost || isEsModule(sourceFile),
+        model: { steps: SCRIPT_STEPS, entries: [] },
+        system,
+        isEnvironmentLearned: sources.isEnvironmentLearned,
+      })
+    : model;
+  const getCompiled = (compiled: JsTlaSpec): CompiledSpec => {
+    const config = isScriptFile
       ? compiled.config.replace("INIT Init\nNEXT Next", "SPECIFICATION Spec")
       : /^CHECK_DEADLOCK /m.test(compiled.config)
         ? compiled.config
-        : `${compiled.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`,
-    loadModule: compiled.loadModule,
-    preparedModules: compiled.preparedModules,
-    learnKeys: (keys) => getCompiled(compiled.learnKeys(keys)),
-    answerHost: compiled.answerHost,
-  });
+        : `${compiled.config.trimEnd()}\nCHECK_DEADLOCK FALSE\n`;
+    markAcceptedCompiledSpec(
+      compiled.preparedModules,
+      compiled.source,
+      config,
+      written,
+      compiled.loadModule,
+      (stopMessage) =>
+        !model.isScript && model.isLowered && isLoweredStop(stopMessage)
+          ? compileJsTla(options, runtime, { ...sources, isLowerable: false }, heldExports)
+          : undefined,
+    );
+    return {
+      name: compiled.name,
+      source: compiled.source,
+      // A spec without variables has a next-state action that TLC reads only within a formula.
+      config,
+      loadModule: compiled.loadModule,
+      preparedModules: compiled.preparedModules,
+      learnKeys: (keys) => getCompiled(compiled.learnKeys(keys)),
+      answerHost: compiled.answerHost,
+      orderView: compiled.orderView,
+    };
+  };
   return {
     ...getCompiled(spec),
     codeLength: spec.codeLength,
-    exportCounts: getExportCounts(sourceFile, model),
-    exportTables: model?.isScript === false ? model.exportTables : undefined,
-    notes: model?.notes ?? [],
+    exportCounts: model.exportCounts,
+    exportTables: isScriptFile ? undefined : model.exportTables,
+    notes: model.notes,
+    assuming: model.assuming,
     regions: spec.regions.flatMap((region) => {
       const declaration = sourceFile.statements.find((statement) =>
         ts.isVariableStatement(statement)

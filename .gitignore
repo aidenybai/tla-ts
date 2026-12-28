@@ -3,6 +3,7 @@ node_modules
 .DS_Store
 .env
 dist
+.tla-proofs
 **/*.tgz
 coverage
 # A directory of the conformance suite's tests, not a coverage report.

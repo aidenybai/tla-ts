@@ -5,8 +5,8 @@ const PACKAGE_DIRECTORY = join(import.meta.dirname, "..");
 
 export const TLAPM_DIRECTORY = join(PACKAGE_DIRECTORY, ".oracles/tlapm");
 export const TLAPM_BINARY = join(TLAPM_DIRECTORY, "bin/tlapm");
+
 export const TLAPM_BACKENDS = join(TLAPM_DIRECTORY, "lib/tlapm/backends/bin");
-const ISABELLE_DIRECTORY = join(TLAPM_DIRECTORY, "lib/tlapm/backends/Isabelle-install");
 
 export const TLAPM_OUTCOME_EXITS = {
   any: [0, 3, 10, 11, 12],
@@ -16,8 +16,6 @@ export const TLAPM_OUTCOME_EXITS = {
   "empty-target": [12],
   rejected: [3],
 };
-
-export const BACKEND_VERDICTS = ["unsat", "sat", "unknown"];
 
 const MODE_ARGUMENTS: Record<string, string[]> = {
   obligations: ["-N", "--printallobs"],
@@ -45,70 +43,7 @@ const BACKEND_EXTENSIONS: Record<string, string> = {
   ".ls4": "ls4",
 };
 
-export const getBackend = (path: string) => BACKEND_EXTENSIONS[extname(path)];
-
-export const isSmtScript = (path: string) => extname(path) === ".smt2";
-
-const quoteShell = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
-
-const quoteMl = (text: string) =>
-  `"${[...text]
-    .map((character) => {
-      const code = character.charCodeAt(0);
-      if (character === '"') return '\\"';
-      if (character === "\\") return "\\\\";
-      if (character === "\t") return "\\t";
-      if (character === "\n") return "\\n";
-      if (code < 32) return `\\^${String.fromCharCode(code + 64)}`;
-      return code < 127 ? character : `\\${String(code).padStart(3, "0")}`;
-    })
-    .join("")}"`;
-
-export const getBackendOracleCommand = (backend: string, file: string) => {
-  if (isSmtScript(file)) return [join(TLAPM_BACKENDS, "z3"), "model_validate=true", file];
-  if (backend === "z3")
-    return [
-      join(TLAPM_BACKENDS, "z3"),
-      "-smt2",
-      "-v:0",
-      "AUTO_CONFIG=false",
-      "smt.MBQI=true",
-      file,
-    ];
-  if (backend === "zenon")
-    return [join(TLAPM_BACKENDS, "zenon"), "-p0", "-x", "tla", "-oisar", "-max-time", "1d", file];
-  if (backend === "ls4")
-    return [
-      "sh",
-      "-c",
-      `${quoteShell(join(TLAPM_BACKENDS, "ptl_to_trp"))} -i ${quoteShell(file)} | ${quoteShell(join(TLAPM_BACKENDS, "ls4"))}`,
-    ];
-  const heaps = ["Pure", "TLA+", "Options"]
-    .map((heap) => quoteMl(join(ISABELLE_DIRECTORY, "heaps", heap)))
-    .join(", ");
-  const theory = quoteMl(file.replace(/\.thy$/, ""));
-  return [
-    "sh",
-    "-c",
-    `export ISABELLE_HOME=${quoteShell(ISABELLE_DIRECTORY)}; export ML_HOME=${quoteShell(join(ISABELLE_DIRECTORY, "poly"))}; ${quoteShell(join(ISABELLE_DIRECTORY, "poly", "poly"))} --eval ${quoteShell(`PolyML.SaveState.loadHierarchy [${heaps}]`)} --eval ${quoteShell(`(use_thy ${theory}; writeln "((TLAPS SUCCESS))")`)} </dev/null`,
-  ];
-};
-
-export const getBackendVerdict = (backend: string, output: string, exit: number) => {
-  if (backend === "z3") {
-    const answer = output.split("\n").find((line) => BACKEND_VERDICTS.includes(line.trim()));
-    return answer?.trim() ?? "unknown";
-  }
-  if (backend === "zenon") {
-    const proof = /\(\* BEGIN-PROOF \*\)\n([\s\S]*?)\(\* END-PROOF \*\)/.exec(output);
-    return exit === 0 && proof ? `unsat\n${proof[1].trimEnd()}` : "unknown";
-  }
-  if (backend === "ls4") {
-    if (/^UNSAT/m.test(output)) return "unsat";
-    return /^SAT/m.test(output) ? "sat" : "unknown";
-  }
-  return output.includes("((TLAPS SUCCESS))") ? "unsat" : "unknown";
-};
+const getBackend = (path: string) => BACKEND_EXTENSIONS[extname(path)];
 
 const TEMPORARY_NAME = /\btlapm_[0-9a-f]{6}\b/g;
 const TIME_USED = /; time-used: [\d.]+ \(\d+%\)/g;

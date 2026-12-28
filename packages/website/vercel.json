@@ -1,6 +1,7 @@
 {
   "buildCommand": "pnpm build",
   "outputDirectory": "dist",
+  "trailingSlash": false,
   "rewrites": [
     {
       "source": "/",
@@ -30,6 +31,10 @@
       "destination": "/blog.html"
     },
     {
+      "source": "/blog/cyber",
+      "destination": "/blog/cyber.html"
+    },
+    {
       "source": "/docs",
       "has": [
         {
@@ -50,6 +55,17 @@
         }
       ],
       "destination": "/docs/:slug.md"
+    },
+    {
+      "source": "/bugs",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
+      "destination": "/bugs.md"
     },
     {
       "source": "/bugs",
@@ -95,7 +111,32 @@
       ]
     },
     {
-      "source": "/(index.md|llms.txt|llms-full.txt)",
+      "source": "/(index.md|bugs.md|llms.txt|llms-full.txt)",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "text/markdown; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/bugs",
+      "headers": [
+        {
+          "key": "Vary",
+          "value": "Accept"
+        }
+      ]
+    },
+    {
+      "source": "/bugs",
+      "has": [
+        {
+          "type": "header",
+          "key": "accept",
+          "value": ".*text/markdown.*"
+        }
+      ],
       "headers": [
         {
           "key": "Content-Type",

@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/ldapjs/dn.git",
+  "commit": "7aa09bcadf4c36db6576aa7b8a63d585061d8e4a",
+  "study": {
+    "name": "@ldapjs/dn",
+    "project": "@ldapjs/dn",
+    "file": "lib/utils/escape-value.js",
+    "dependencies": ["buffer@6.0.3"],
+    "invariant": "distinctValuesSerializeDistinctly",
+    "slug": "ldapjs-dn-backslash-collision",
+    "model": "import escapeValue from \"./package/lib/utils/escape-value.js\";\nimport buffer from \"./node_modules/buffer/index.js\";\n\nObject.defineProperty(globalThis, \"Buffer\", {\n  value: buffer.Buffer,\n  writable: true,\n  configurable: true,\n});\n\nlet tested = false;\nlet valueA = \"\";\nlet valueB = \"\";\nlet dnA = \"\";\nlet dnB = \"\";\n\nexport function serialize(): void {\n  if (tested) return;\n  valueA = \"a,b\";\n  valueB = \"a\\\\2cb\";\n  dnA = \"cn=\" + escapeValue(valueA);\n  dnB = \"cn=\" + escapeValue(valueB);\n  tested = true;\n}\n\nexport function distinctValuesSerializeDistinctly(): boolean {\n  return !tested || valueA === valueB || dnA !== dnB;\n}"
+  }
+}

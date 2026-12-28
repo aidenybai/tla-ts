@@ -3,11 +3,16 @@ import { basename, resolve } from "node:path";
 import { getErrorExitCode, TlaJavaException, TlaUnsupportedError } from "../errors";
 import { EXIT_STATUS } from "../exit-codes";
 import type { SanySpecification } from "../sany/generator";
-import { SANY_174_STANDARD_MODULES, SANY_STANDARD_MODULES } from "../sany/modules";
+import {
+  SANY_174_STANDARD_MODULE_NAMES,
+  SANY_STANDARD_MODULE_NAMES,
+} from "../sany/standard-loader";
 import { getSanyModuleName, getSanyReport } from "../sany/report";
 import { exportSanyXml, XML_EXPORT_EXIT_CODE, type XmlExportOptions } from "../sany/xml";
 import {
   createModuleLoader,
+  getToolsJar,
+  type JavaProperties,
   printMissingFile,
   printMissingFile174,
   reportMissingModules174,
@@ -117,7 +122,7 @@ const parseXmlExportArgs = (args: string[], flagNames: Set<string>): XmlExportAr
   return lastFlagIndex === args.length - 2 ? parsed : { ...parsed, error: "several-files" };
 };
 
-export const exportXml = async (args: string[]) => {
+export const exportXml = async (args: string[], java: JavaProperties) => {
   const parsed = parseXmlExportArgs(args, new Set(["-o", "-t", "-r", "-u"]));
   if (parsed.error) return printXmlExportUsageError(ARGUMENT_ERRORS[parsed.error].message);
   const name = args[args.length - 1];
@@ -130,10 +135,10 @@ export const exportXml = async (args: string[]) => {
   const path = directories
     .map((directory) => resolve(directory, fileName))
     .find(fileSystem.existsSync);
-  if (path === undefined && !SANY_STANDARD_MODULES.has(fileName.slice(0, -".tla".length))) {
+  if (path === undefined && !SANY_STANDARD_MODULE_NAMES.has(fileName.slice(0, -".tla".length))) {
     printMissingFile(process.cwd(), `./${fileName}`, parsed.includes);
   }
-  const sany = await getSanyReport(path ?? fileName, createModuleLoader(directories), {
+  const sany = await getSanyReport(path ?? fileName, createModuleLoader(directories, java), {
     fileName: name,
     isXmlExport: true,
   }).analyze();
@@ -157,7 +162,7 @@ const printXmlExporterException = (exception: string, line: number) => {
   return XML_EXPORT_EXIT_CODE.uncaughtException;
 };
 
-export const exportXml174 = async (args: string[], jar: string | undefined) => {
+export const exportXml174 = async (args: string[], java: JavaProperties) => {
   const parsed = parseXmlExportArgs(args, new Set(["-o"]));
   if (parsed.error) {
     return printXmlExporterException(
@@ -170,17 +175,21 @@ export const exportXml174 = async (args: string[], jar: string | undefined) => {
   const libraries = (parsed.includes.length === 0 ? ["/"] : parsed.includes).map(toLibraryPath);
   const directories = [".", ...libraries];
   const innerPrintMissingFile = (moduleFileName: string) =>
-    printMissingFile174(`${libraries[libraries.length - 1]}${moduleFileName}`, libraries, jar);
+    printMissingFile174(
+      `${libraries[libraries.length - 1]}${moduleFileName}`,
+      libraries,
+      getToolsJar(java),
+    );
   const path = directories
     .map((directory) => resolve(directory, fileName))
     .find(fileSystem.existsSync);
-  if (path === undefined && !SANY_174_STANDARD_MODULES.has(basename(fileName, ".tla"))) {
+  if (path === undefined && !SANY_174_STANDARD_MODULE_NAMES.has(basename(fileName, ".tla"))) {
     innerPrintMissingFile(fileName);
     return EXIT_STATUS.success;
   }
   const sany = await getSanyReport(
     path ?? fileName,
-    reportMissingModules174(createModuleLoader(directories), innerPrintMissingFile),
+    reportMissingModules174(createModuleLoader(directories, java), innerPrintMissingFile),
     {
       fileName: name,
       isXmlExport: true,

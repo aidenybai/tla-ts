@@ -1,10 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { once } from "node:events";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getHeapStatistics, setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
-import { MessageChannel, Worker } from "node:worker_threads";
-import { describe, expect, it } from "vite-plus/test";
+import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
 import {
   addSeenFingerprint,
@@ -16,6 +16,7 @@ import {
 import { getJsTlaRuntime } from "../../src/compile";
 import { parseConfig } from "../../src/config";
 import {
+  attachWalkLogs,
   CanonicalOut,
   createCanonicalOut,
   getCanonicalOutNumbers,
@@ -34,23 +35,29 @@ import {
 } from "../../src/typescript/spec/worker-program";
 import { getBuiltBody } from "../../src/lazy-body";
 import { TokenLocation } from "../../src/source-location";
-import { encodeWorkerValues, installWorkerValues } from "../../src/typescript/spec/worker-values";
 import {
-  addLocalCost,
-  addOverheadCost,
+  encodeWorkerValues,
+  getWorkerReach,
+  installWorkerValues,
+} from "../../src/typescript/spec/worker-values";
+import {
   addTableObjects,
-  createExpansionCosts,
   createObjectTable,
   createSuccessorList,
   extendStringOrder,
-  getClaimLimit,
+  createHandoffPace,
   postPlainRecord,
-  type WorkerResult,
+  startSuccessorWorkers,
+  type WorkerMessage,
   type WorkerStart,
   type WorkerStartup,
   type WorkerUpdate,
+  successorWorkerLauncher,
 } from "../../src/successor-workers";
+import { check, checkWithClock } from "../../src/parallel";
+import { createRuntime, reportLeftTask } from "../../src/runtime";
 import {
+  CLAIM,
   getClaimWord,
   getControlLength,
   getStatusWord,
@@ -67,14 +74,19 @@ import { createStateDecoder, createStateEncoder, type ObjectBase } from "../../s
 import type { PreparedModule } from "../../src/tlc/order";
 import { createEnvironment } from "../../src/environment";
 import type { OperatorLevels } from "../../src/levels";
+import { compileAndCheck } from "./compile-worker";
 import type { PlainRecord } from "../../src/plain-module";
 import { type LetOwners, type LocalFacts, noteLetOwners } from "../../src/dependencies";
 import type { Environment } from "../../src/evaluate";
 import { type Definition, type Expression, getDefinitionExpressions } from "../../src/ast";
 import { forEachChild } from "../../src/instances";
 import { DIST_CLI } from "./cli-harness";
+import { runStepsInNode } from "./node-steps";
+import { TlaWithheldValueError } from "../../src/errors";
 import {
+  applyFunction,
   CanonicalPage,
+  compareValues,
   createModelValue,
   createRecord,
   createSet,
@@ -96,6 +108,7 @@ import {
   PAGE_SIZE,
   type LazyFunctionValue,
   type Value,
+  updateFunction,
 } from "../../src/values";
 
 const describeValue = (value: Value): unknown => {
@@ -157,6 +170,38 @@ const getRoundTrip = (states: Value[][], base?: ObjectBase, readBase?: ObjectBas
   const read = createStateDecoder(states[0].length)(encoder.finish(), readBase, objectLists);
   return { isEncoded, states: read, objects: encoder.getObjects(), objectLists };
 };
+
+const findPath = (value: Value, number: number, field?: string): Value[] | undefined => {
+  if (typeof value !== "object" || value.kind !== "Function") return undefined;
+  for (const [index, item] of value.range.entries()) {
+    const key = value.domain[index];
+    const isFound = item === number && (field === undefined || key === field);
+    const found = isFound ? [] : findPath(item, number, field);
+    if (found !== undefined) return [key, ...found];
+  }
+  return undefined;
+};
+
+const getPath = (value: Value, number: number, field?: string) => {
+  const path = findPath(value, number, field);
+  if (path === undefined) throw new Error(`the state holds no ${number}`);
+  return path;
+};
+
+const detachWalkLog = (state: Value) => {
+  const out = applyFunction(state, "out");
+  if (!(out instanceof CanonicalOut)) throw new Error("the state holds no walk log");
+  const detached = createCanonicalOut(
+    getCanonicalOutNumbers(out),
+    out.log.weakMaps,
+    out.log.weakNodes,
+  );
+  const states = [updateFunction(state, ["out"], 0, () => detached)];
+  attachWalkLogs(states);
+  return states;
+};
+
+const getObjectId = (path: readonly Value[]) => (Number(path[2]) - 1) * PAGE_SIZE + Number(path[3]);
 
 const createPage = () => {
   const records = [createRecord([["a", 1]]), createRecord([["a", 2]])];
@@ -220,7 +265,15 @@ const createLocatedPage = () => {
   edges[EDGE_STARTS + 1] = first + 2;
   edges[first] = 12;
   edges[first + 1] = -8;
-  const located = [0, 1, getStep(source, "a"), 1, 2, getStep(source, "b"), getStep(inner, "x")];
+  const located = Int32Array.from([
+    0,
+    1,
+    getStep(source, "a"),
+    1,
+    2,
+    getStep(source, "b"),
+    getStep(inner, "x"),
+  ]);
   return new CanonicalPage(
     edges,
     [located, undefined],
@@ -406,6 +459,82 @@ describe("a worker's states", () => {
     ).toEqual([[5, 3, 20, 7], [9], [9, 12], true]);
   });
 
+  it.each([
+    {
+      change: "a number",
+      write: (state: Value) => updateFunction(state, getPath(state, 987654), 0, () => 987655),
+    },
+    {
+      change: "a reference",
+      write: (state: Value) => {
+        const item = getObjectId(getPath(state, 987654));
+        const other = getObjectId(getPath(state, 123457));
+        const path = getPath(applyFunction(state, "objs"), item, "id");
+        return updateFunction(state, ["objs", ...path], 0, () => other);
+      },
+    },
+  ])(
+    "step to the hashes of the search's states where a write after the canonical form changes $change",
+    async (testCase) => {
+      const directory = mkdtempSync(join(tmpdir(), "tla-ts-written-slot-"));
+      try {
+        const path = join(directory, "kept.ts");
+        writeFileSync(
+          path,
+          "const read = (parts: TemplateStringsArray) => parts;\nconst parts = read`first`;\nconst holder = { item: { size: 987654 } };\nconst other = { size: 123457 };\nlet turn = 0;\nexport const step = () => {\n  turn = 1 - turn;\n};\nexport const holds = () => holder.item.size > 0 && other.size > 0;\n",
+        );
+        const compiled = await compileTypeScriptFile(path);
+        const config = parseConfig(compiled.config);
+        const checked = createCheckEnvironment(
+          config,
+          {
+            source: compiled.source,
+            loadModule: compiled.loadModule,
+            preparedModules: compiled.preparedModules,
+            natives,
+          },
+          () => {},
+        );
+        const environment = checked.specification.environment;
+        reportStartup(checked.specification, config, undefined);
+        const search = createSearch(
+          config,
+          environment,
+          checked,
+          undefined,
+          checked.specification.moduleOperators,
+        );
+        const init = search.spec.init;
+        const next = search.spec.next;
+        if (init === undefined || next === undefined)
+          throw new Error("kept.ts has an Init and a Next");
+        const state = getInitialStates(init, environment, search.spec.scope)[0];
+        const written = [testCase.write(state[0])];
+        const getSuccessors = (expanded: Value[]) => {
+          const successors: Value[] = [];
+          forEachSuccessor(
+            next,
+            expanded,
+            environment,
+            (successor) => {
+              successors.push(successor.state[0]);
+              return false;
+            },
+            search.spec.scope,
+          );
+          return successors;
+        };
+        const getHashes = (expanded: Value[]) =>
+          getSuccessors(expanded).map((value) => getStateHash([value]));
+        expect(getHashes(getRoundTrip([written]).states[0])).toEqual(getHashes(written));
+        const stepped = getSuccessors(detachWalkLog(written[0]))[0];
+        expect(compareValues(stepped, getSuccessors(state)[0])).not.toBe(0);
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
   it("written one by one keep the values that can be written, and what they share", () => {
     const shared = createTuple([1, 2]);
     const later = createTuple([5, 6]);
@@ -430,37 +559,34 @@ describe("a worker's states", () => {
     ]).toEqual([[0, 2, 3], [values[0], values[2], values[3]].map(describeValue), true, true]);
   });
 
-  it("decode values into about the memory of the values they came from", () => {
-    // HACK: Node exposes gc only to a context made after --expose-gc is set, so a heap reading can't collect garbage first otherwise.
-    setFlagsFromString("--expose-gc");
-    const collectGarbage: unknown = runInNewContext("gc");
-    const getUsed = () => {
-      if (typeof collectGarbage === "function") collectGarbage();
-      return getHeapStatistics().used_heap_size;
-    };
-    const start = getUsed();
-    const values = Array.from({ length: 100_000 }, (_value, index) =>
-      createTuple([index, index + 1]),
-    );
-    const made = getUsed() - start;
-    const encoder = createStateEncoder();
-    encoder.encodeEach(values);
-    const encoded = encoder.finish();
-    const decodeStart = getUsed();
-    const read = createStateDecoder(values.length)(encoded)[0];
-    const decoded = getUsed() - decodeStart;
-    expect([read.length, decoded < made * 1.25]).toEqual([values.length, true]);
-  });
-
-  it("leave to the search a value that the worker can't write as it is", () => {
+  it("hold a lazy function whose body has effects as the values it already computed", () => {
     const observed: LazyFunctionValue = {
       kind: "LazyFunction",
       domain: createSet([1]),
       apply: () => 0,
       isApplicationObserved: true,
-      enumerated: createTuple([0]),
+      enumerated: createTuple([5]),
     };
-    expect(getRoundTrip([[1, observed]]).isEncoded).toBe(false);
+    const read = getRoundTrip([[observed]]);
+    expect([read.isEncoded, applyFunction(read.states[0][0], 1)]).toEqual([true, 5]);
+  });
+
+  it("leave to the search a value that the worker can't write as it is", () => {
+    const pending: LazyFunctionValue = {
+      kind: "LazyFunction",
+      domain: createSet([1]),
+      apply: () => 0,
+      isApplicationObserved: true,
+    };
+    const counted = {
+      ...pending,
+      enumerated: createTuple([0]),
+      costModel: undefined,
+    };
+    expect([pending, counted].map((value) => getRoundTrip([[1, value]]).isEncoded)).toEqual([
+      false,
+      false,
+    ]);
   });
 });
 
@@ -565,13 +691,6 @@ describe("the successors a worker keeps of a state it expands", () => {
   });
 });
 
-const getCosts = (local: number[], overhead: number[]) => {
-  const costs = createExpansionCosts();
-  for (const time of local) addLocalCost(costs, time);
-  for (const time of overhead) addOverheadCost(costs, time);
-  return costs;
-};
-
 describe("the strings a worker ranks once its search has started", () => {
   it("follow its own in the search's order, where its own are the search's first", () => {
     setStringOrder(["a", "b"]);
@@ -586,21 +705,59 @@ describe("the strings a worker ranks once its search has started", () => {
   });
 });
 
-describe("the states a search lets its workers claim", () => {
-  it("are the search's and the one after it until a worker has expanded a state", () => {
-    expect(getClaimLimit(getCosts([900, 1100], []), 10, 64, 10, 4)).toBe(12);
+describe("the states a search hands to its workers", () => {
+  const addStates = (
+    pace: ReturnType<typeof createHandoffPace>,
+    now: number,
+    states: [waited: number, expanded: number | undefined][],
+  ) => {
+    for (const state of states) pace.add(now, state[0], state[1]);
+  };
+
+  it.each([2, 4])("are none while fewer than %i states wait, where that is the least", (least) => {
+    const pace = createHandoffPace(2, least);
+    expect([least - 1, least].map((waitingStates) => pace.isDue(0, waitingStates))).toEqual([
+      false,
+      true,
+    ]);
   });
 
-  it("are a window while a worker's state costs it less than the search's own expansions", () => {
-    expect(getClaimLimit(getCosts([1000], Array(10).fill(200)), 10, 64, 10, 4)).toBe(74);
+  it("go on while the search waits for less time than the workers need", () => {
+    const pace = createHandoffPace(2, 4);
+    addStates(pace, 100, [
+      [1, 9],
+      [5, 9],
+      [5, 6],
+    ]);
+    expect(pace.isDue(100, 4)).toBe(true);
   });
 
-  it("are the search's and the one after it while a worker's state costs it more than the search's own expansions", () => {
-    expect(getClaimLimit(getCosts([300, 500, 700], [400, 800]), 10, 64, 10, 4)).toBe(12);
+  it("pause for 16 times as long as the search waited in a window that cost it more", () => {
+    const pace = createHandoffPace(2, 4);
+    addStates(pace, 100, [
+      [1, 9],
+      [6, 9],
+      [4, undefined],
+    ]);
+    expect([259, 260].map((now) => pace.isDue(now, 4))).toEqual([false, true]);
   });
 
-  it("are none while fewer states wait than there are workers, however cheap a worker's state is", () => {
-    expect(getClaimLimit(getCosts([1000], Array(10).fill(200)), 10, 64, 3, 4)).toBe(10);
+  it("are measured from a worker's first answer, a window at a time", () => {
+    const pace = createHandoffPace(2, 4);
+    addStates(pace, 100, [
+      [50, undefined],
+      [50, undefined],
+      [50, 1],
+      [9, 1],
+    ]);
+    expect(pace.isDue(100, 4)).toBe(true);
+    addStates(pace, 100, [[1, 1]]);
+    expect(pace.isDue(100, 4)).toBe(false);
+    addStates(pace, 300, [
+      [1, 9],
+      [1, 9],
+    ]);
+    expect(pace.isDue(300, 4)).toBe(true);
   });
 });
 
@@ -649,7 +806,12 @@ const linkCode = (
       found.push(local);
     },
     print: () => {},
-    files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+    files: {
+      readFile: undefined,
+      writeFile: undefined,
+      appendFile: undefined,
+      makeDirectory: undefined,
+    },
   }).environment;
   return { environment, found, records };
 };
@@ -774,15 +936,19 @@ describe("a worker's program", () => {
     const config = parseConfig(compiled.config);
     const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
     const written = encodeWorkerModules(compiled.preparedModules)();
-    const check = createCheckEnvironment(
+    const checkEnvironment = createCheckEnvironment(
       config,
       { ...settings, preparedModules: compiled.preparedModules },
       () => {},
     );
-    reportStartup(check.specification, config, undefined);
+    reportStartup(checkEnvironment.specification, config, undefined);
     const strings = getRankedStrings();
     const values = structuredClone(
-      encodeWorkerValues(compiled.preparedModules, check.specification.environment).values,
+      encodeWorkerValues(
+        compiled.preparedModules,
+        checkEnvironment.specification.environment,
+        new Set(checkEnvironment.specification.environment.facts.ids.keys()),
+      ).values,
     );
     const program = structuredClone(written);
     const prepared = readWorkerProgram(program, await getJsTlaRuntime());
@@ -800,7 +966,7 @@ describe("a worker's program", () => {
       });
     expect(values.valued.length).toBeGreaterThan(0);
     expect(getValues(worker.specification.environment)).toEqual(
-      getValues(check.specification.environment),
+      getValues(checkEnvironment.specification.environment),
     );
     expect(getRankedStrings()).toEqual(strings);
   });
@@ -808,7 +974,7 @@ describe("a worker's program", () => {
   it("posts the words of its startup values once, for every worker to read in place", async () => {
     const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
     const config = parseConfig(compiled.config);
-    const check = createCheckEnvironment(
+    const checkEnvironment = createCheckEnvironment(
       config,
       {
         source: compiled.source,
@@ -818,9 +984,12 @@ describe("a worker's program", () => {
       },
       () => {},
     );
-    reportStartup(check.specification, config, undefined);
-    const words = encodeWorkerValues(compiled.preparedModules, check.specification.environment)
-      .values.values.words;
+    reportStartup(checkEnvironment.specification, config, undefined);
+    const words = encodeWorkerValues(
+      compiled.preparedModules,
+      checkEnvironment.specification.environment,
+      new Set(checkEnvironment.specification.environment.facts.ids.keys()),
+    ).values.values.words;
     const posted = structuredClone(words);
     const first = words[0];
     posted[0] = first + 1;
@@ -835,14 +1004,18 @@ describe("a worker's program", () => {
     const config = parseConfig(compiled.config);
     const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
     const written = encodeWorkerModules(compiled.preparedModules)();
-    const check = createCheckEnvironment(
+    const checkEnvironment = createCheckEnvironment(
       config,
       { ...settings, preparedModules: compiled.preparedModules },
       () => {},
     );
-    reportStartup(check.specification, config, undefined);
+    reportStartup(checkEnvironment.specification, config, undefined);
     const strings = getRankedStrings();
-    const encoded = encodeWorkerValues(compiled.preparedModules, check.specification.environment);
+    const encoded = encodeWorkerValues(
+      compiled.preparedModules,
+      checkEnvironment.specification.environment,
+      new Set(checkEnvironment.specification.environment.facts.ids.keys()),
+    );
     const program = structuredClone(written);
     const prepared = readWorkerProgram(program, await getJsTlaRuntime());
     const worker = createCheckEnvironment(
@@ -854,7 +1027,9 @@ describe("a worker's program", () => {
     const seeds = installWorkerValues(structuredClone(encoded.values), prepared, environment);
     const getNamedValues = (inner: typeof environment) =>
       new Map([...inner.facts.ids].map((entry) => [entry[0].name, inner.startupValues[entry[1]]]));
-    const searchValue = getNamedValues(check.specification.environment).get("InitialState");
+    const searchValue = getNamedValues(checkEnvironment.specification.environment).get(
+      "InitialState",
+    );
     const workerValue = getNamedValues(environment).get("InitialState");
     const encoder = createStateEncoder();
     expect(
@@ -863,6 +1038,58 @@ describe("a worker's program", () => {
     ).toBe(true);
     const read = createStateDecoder(1)(encoder.finish(), createObjectTable(0, seeds))[0];
     expect([workerValue !== undefined, read[0] === workerValue]).toEqual([true, true]);
+  });
+
+  it("sends the startup values that Next and every operator can read, and withholds the others", async () => {
+    const expanded = await expandOnWorkerValues(getWorkerReach);
+    expect([expanded.withheld, expanded.read()]).toEqual([
+      ["ModelStartState", "InitialSet"],
+      expanded.expected,
+    ]);
+  });
+
+  it("keeps the field order of up(2) when the worker fingerprints right(2)", async () => {
+    const expanded = await expandOnWorkerValues(getWorkerReach);
+    const states: Value[][] = [];
+    const printed = expanded.read((state) => states.push(state));
+    writeStateFingerprint(states[1], new Int32Array(2));
+    expect(formatValue(states[3][0])).toBe(printed[3]);
+  });
+
+  it("withholds only a value the check holds, even where Next reads no definition", async () => {
+    const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+    const config = parseConfig(compiled.config);
+    const checkEnvironment = createCheckEnvironment(
+      config,
+      {
+        source: compiled.source,
+        loadModule: compiled.loadModule,
+        natives,
+        preparedModules: compiled.preparedModules,
+      },
+      () => {},
+    );
+    const environment = checkEnvironment.specification.environment;
+    reportStartup(checkEnvironment.specification, config, undefined);
+    const withheld = encodeWorkerValues(
+      compiled.preparedModules,
+      environment,
+      new Set(),
+    ).values.deferred.flatMap((key) =>
+      key[2] === "withheld" ? [compiled.preparedModules[key[0]].module.definitions[key[1]]] : [],
+    );
+    const getValue = (definition: Definition) =>
+      environment.startupValues[environment.facts.ids.get(definition) ?? -1];
+    expect([
+      withheld.length > 0,
+      getValue(getNamedDefinition(environment, "Init")),
+      withheld.filter((definition) => getValue(definition) === undefined),
+    ]).toEqual([true, undefined, []]);
+  });
+
+  it("stops a worker that reads a value it wasn't sent, naming the value", async () => {
+    const expanded = await expandOnWorkerValues(getReachWithout(DROPPED));
+    expect(expanded.read).toThrow(new TlaWithheldValueError(DROPPED));
   });
 
   it("replays the check's plain check of its program, with the names and levels it found", async () => {
@@ -884,7 +1111,12 @@ describe("a worker's program", () => {
           if (module === code) records.push(record());
         },
         print: () => {},
-        files: { readFile: undefined, writeFile: undefined, makeDirectory: undefined },
+        files: {
+          readFile: undefined,
+          writeFile: undefined,
+          appendFile: undefined,
+          makeDirectory: undefined,
+        },
       });
       return { code, levels, records };
     };
@@ -923,13 +1155,123 @@ describe("a worker's program", () => {
   });
 });
 
-const expandGridState = async (isPlainPosted: boolean) => {
+const expandOnWorkerValues = async (
+  getReached: (environment: Environment, next: Expression) => ReadonlySet<Definition>,
+) => {
   const compiled = await compileTypeScriptFile(join(WORKERS, "grid.ts"));
+  const config = parseConfig(compiled.config);
+  const settings = { source: compiled.source, loadModule: compiled.loadModule, natives };
+  const written = encodeWorkerModules(compiled.preparedModules)();
+  const checkEnvironment = createCheckEnvironment(
+    config,
+    { ...settings, preparedModules: compiled.preparedModules },
+    () => {},
+  );
+  const environment = checkEnvironment.specification.environment;
+  reportStartup(checkEnvironment.specification, config, undefined);
+  const search = createSearch(
+    config,
+    environment,
+    checkEnvironment,
+    undefined,
+    checkEnvironment.specification.moduleOperators,
+  );
+  const init = search.spec.init;
+  const next = search.spec.next;
+  if (init === undefined || next === undefined) throw new Error("grid.ts has an Init and a Next");
+  const state = getInitialStates(init, environment, search.spec.scope)[0];
+  const encoded = encodeWorkerValues(
+    compiled.preparedModules,
+    environment,
+    getReached(environment, next),
+  );
+  const prepared = readWorkerProgram(structuredClone(written), await getJsTlaRuntime());
+  const worker = createCheckEnvironment(
+    config,
+    { ...settings, preparedModules: prepared, rankedStrings: getRankedStrings() },
+    () => {},
+  );
+  const workerEnvironment = worker.specification.environment;
+  const seeds = installWorkerValues(structuredClone(encoded.values), prepared, workerEnvironment);
+  reportStartup(worker.specification, config, undefined);
+  const workerSearch = createSearch(
+    config,
+    workerEnvironment,
+    worker,
+    undefined,
+    worker.specification.moduleOperators,
+  );
+  const workerNext = workerSearch.spec.next;
+  if (workerNext === undefined) throw new Error("grid.ts has a Next");
+  const encoder = createStateEncoder();
+  if (!encoder.encode(state, createObjectTable(0, encoded.seeds))) {
+    throw new Error("grid.ts writes its initial state");
+  }
+  const workerState = createStateDecoder(state.length)(
+    encoder.finish(),
+    createObjectTable(0, seeds),
+  )[0];
+  const getSuccessors = (
+    expanded: Value[],
+    action: Expression,
+    inner: Environment,
+    scope: typeof search.spec.scope,
+    onState?: (state: Value[]) => void,
+  ) => {
+    const found: string[] = [];
+    forEachSuccessor(
+      action,
+      expanded,
+      inner,
+      (successor) => {
+        onState?.(successor.state);
+        found.push(successor.state.map((value) => formatValue(value)).join(" "));
+        return false;
+      },
+      scope,
+    );
+    return found;
+  };
+  return {
+    withheld: encoded.values.deferred.flatMap((key) =>
+      key[2] === "withheld" ? [prepared[key[0]].module.definitions[key[1]].name] : [],
+    ),
+    expected: getSuccessors(state, next, environment, search.spec.scope),
+    read: (onState?: (state: Value[]) => void) =>
+      getSuccessors(workerState, workerNext, workerEnvironment, workerSearch.spec.scope, onState),
+  };
+};
+
+const DROPPED = "Units1";
+
+const INTERPRETED_SET_SIZE = 1_000_000;
+
+const getReachWithout = (name: string) => (environment: Environment, next: Expression) => {
+  const reached = new Set(getWorkerReach(environment, next));
+  reached.delete(getNamedDefinition(environment, name));
+  return reached;
+};
+
+const getNamedDefinition = (environment: Environment, name: string) => {
+  const found = [...environment.facts.ids.keys()].find((definition) => definition.name === name);
+  if (found === undefined) throw new Error(`grid.ts defines ${name}`);
+  return found;
+};
+
+const expandGridState = async (
+  isPlainPosted: boolean,
+  getReached: (
+    environment: Environment,
+    next: Expression,
+  ) => ReadonlySet<Definition> = getWorkerReach,
+  file = "grid.ts",
+) => {
+  const compiled = await compileTypeScriptFile(join(WORKERS, file));
   const config = parseConfig(compiled.config);
   const laidOut = compiled.preparedModules.find((prepared) => prepared.layout !== undefined);
   const records: (() => PlainRecord)[] = [];
   const facts: LocalFacts[] = [];
-  const check = createCheckEnvironment(
+  const checkEnvironment = createCheckEnvironment(
     config,
     {
       source: compiled.source,
@@ -945,15 +1287,25 @@ const expandGridState = async (isPlainPosted: boolean) => {
     },
     () => {},
   );
-  const specification = check.specification;
+  const specification = checkEnvironment.specification;
   const environment = specification.environment;
   reportStartup(specification, config, undefined);
-  const search = createSearch(config, environment, check, undefined, specification.moduleOperators);
+  const search = createSearch(
+    config,
+    environment,
+    checkEnvironment,
+    undefined,
+    specification.moduleOperators,
+  );
   const init = search.spec.init;
   const next = search.spec.next;
-  if (init === undefined || next === undefined) throw new Error("grid.ts has an Init and a Next");
+  if (init === undefined || next === undefined) throw new Error(`${file} has an Init and a Next`);
   const state = getInitialStates(init, environment, search.spec.scope)[0];
-  const values = encodeWorkerValues(compiled.preparedModules, environment);
+  const values = encodeWorkerValues(
+    compiled.preparedModules,
+    environment,
+    getReached(environment, next),
+  );
   const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
   control[getClaimWord(0)] = -1;
   const channel = new MessageChannel();
@@ -1001,10 +1353,11 @@ const expandGridState = async (isPlainPosted: boolean) => {
   control[LIMIT] = 1;
   notify(control, STARTED);
   notify(control, SIGNAL);
-  const result = await Promise.race([
-    once(channel.port1, "message").then((event): WorkerResult => event[0]),
+  const message = await Promise.race([
+    once(channel.port1, "message").then((event): WorkerMessage => event[0]),
     once(supervisor, "exit").then(() => undefined),
   ]);
+  const result = message?.kind === "expanded" ? message : undefined;
   const status = Atomics.load(control, getStatusWord(0));
   Atomics.store(control, STOPPED, 1);
   notify(control, SIGNAL);
@@ -1025,7 +1378,9 @@ const expandGridState = async (isPlainPosted: boolean) => {
   const decode = createStateDecoder(environment.variables.length);
   return {
     status,
+    withheld: message?.kind === "withheld" ? message.definition : undefined,
     index: result?.index,
+    events: result?.events,
     successors: result?.successors?.map(
       (encoded, position) =>
         encoded !== undefined &&
@@ -1059,6 +1414,90 @@ describe("a check on several workers", () => {
     );
   });
 
+  it("reports what one worker does where a worker first computes the name of a variable", () => {
+    const variables = { FOO: "foo" };
+    const one = checkWorkers("environment.ts", ["-workers", "1"], variables);
+    const several = checkWorkers("environment.ts", ["-workers", "4"], variables);
+    expect([several.status, getShown(several.stdout)]).toEqual([12, getShown(one.stdout)]);
+    expect(several.stdout).toContain("Error: Invariant isUnread is violated.");
+    expect(several.stdout).toContain('seen = "foo"');
+  });
+
+  it("reports what one worker does where a worker first calls a Node library", () => {
+    const one = checkWorkers("library.ts", ["-workers", "1"]);
+    const several = checkWorkers("library.ts", ["-workers", "2"]);
+    expect([several.status, getShown(several.stdout)]).toEqual([12, getShown(one.stdout)]);
+    expect(several.stdout).toContain("Error: Invariant isUnseen is violated.");
+    expect(several.stdout).toContain('seen = "{ x: 16, y: 15 }"');
+  });
+
+  describe("checks a contract whose assumptions", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const UNMET =
+      "No call that tla-ts makes meets what rightContract assumes, so a check of it says nothing";
+
+    it.each([
+      ["only the calls in one late state meet", "x === 14 && y === 14", 0, "success", undefined],
+      ["no call meets", "x > size", 75, "error", UNMET],
+    ])(
+      "%s as one worker and the library do",
+      async (title, assumption, status, libraryStatus, failure) => {
+        const file = join(directory, `${title.replaceAll(" ", "-")}.ts`);
+        const source = readFileSync(join(WORKERS, "grid.ts"), "utf8").replace(
+          "export const notCorner = () => !(x === size && y === size);",
+          `TLA.contract(right, ({ exit }) => {
+  TLA.assume(${assumption});
+  return exit.ok;
+});`,
+        );
+        const written = `import { TLA } from "tla";\n${source}`;
+        writeFileSync(file, written);
+        const one = checkWorkers(file, ["-workers", "1"]);
+        const several = checkWorkers(file, ["-workers", "2"]);
+        const shown = getShown(several.stdout);
+        expect([several.status, shown]).toEqual([status, getShown(one.stdout)]);
+        expect(shown.includes(`Error: ${UNMET}`)).toBe(failure !== undefined);
+        expect(await compileAndCheck(written, file)).toMatchObject({
+          status: libraryStatus,
+          distinctStates: 361,
+          failure,
+        });
+      },
+    );
+  });
+
+  describe("reads the closures that a step keeps of an earlier state", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+    it("and reports the states that one worker does", () => {
+      const one = checkWorkers("closures.ts", ["-workers", "1"]);
+      const several = checkWorkers("closures.ts", ["-workers", "2"]);
+      expect([several.status, getShown(several.stdout)]).toEqual([0, getShown(one.stdout)]);
+    });
+
+    it("and reports the violation that Node reaches by the same steps", () => {
+      const file = join(directory, "corner.ts");
+      writeFileSync(
+        file,
+        `${readFileSync(join(WORKERS, "closures.ts"), "utf8")}
+export const isBelowCorner = () => x + y < 2 * size;
+`,
+      );
+      const one = checkWorkers(file, ["-workers", "1"]);
+      const several = checkWorkers(file, ["-workers", "2"]);
+      expect([several.status, getShown(several.stdout)]).toEqual([12, getShown(one.stdout)]);
+      expect(several.stdout).toContain("Error: Invariant isBelowCorner is violated.");
+      const steps = [...several.stdout.matchAll(/^State \d+: <(right|up)\b/gm)];
+      const results = runStepsInNode(
+        file,
+        steps.map((step) => step[1]),
+      );
+      expect(results.at(-1)).toEqual({ isShort: true, isBelowCorner: false });
+    });
+  });
+
   it("start once a state waits behind the one the search expands, however many there are", () => {
     const one = checkWorkers("grid.ts", ["-workers", "1"]);
     const several = checkWorkers("grid.ts", ["-workers", "8"], { NODE_DEBUG: "worker" });
@@ -1080,6 +1519,19 @@ describe("a check on several workers", () => {
       getShown(checked.stdout).find((line) => line.includes("distinct states found")),
       checked.stderr.match(/created Worker/g)?.length ?? 0,
     ]).toEqual([0, "1 states generated, 1 distinct states found, 0 states left on queue.", 1]);
+  });
+
+  it.each([
+    ["starts several workers on a model without a note", "grid.ts", 2, false],
+    ["notes that a service has one worker", "service", 1, true],
+  ])("%s", (_title, file, threads, isNoted) => {
+    const stderr = checkWorkers(file, ["-workers", "4"], { NODE_DEBUG: "worker" }).stderr;
+    expect([
+      stderr.match(/created Worker/g)?.length ?? 0,
+      stderr.includes(
+        "Warning: tla-ts checks this model with one worker, as its workers can't share this search.\n",
+      ),
+    ]).toEqual([threads, isNoted]);
   });
 
   it("all start when the check launches them, before a worker has paid for its states", async () => {
@@ -1122,9 +1574,138 @@ describe("a check on several workers", () => {
     expect(await expandGridState(true)).toEqual({
       status: WORKER_READY,
       index: 0,
+      events: undefined,
       successors: [true, true, true, true],
       expected: 4,
     });
+  });
+
+  it("send the notes of a state's calls with its successors", async () => {
+    const expanded = await expandGridState(true, getWorkerReach, "notes.ts");
+    expect(expanded.events).toEqual(["task wake", "throw read"]);
+    expect(expanded.successors).toEqual([true]);
+  });
+
+  it("have a state expanded again only where the search hasn't reported one of its notes", () => {
+    const noted = [
+      undefined,
+      ["throw read"],
+      ["throw read", "task wake"],
+      ["task wake"],
+      ["throw read"],
+    ];
+    const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
+    control[CLAIM] = noted.length;
+    const channel = new MessageChannel();
+    const reportedEvents = new Set(["throw read"]);
+    const workers = startSuccessorWorkers(
+      {
+        control,
+        window: 16,
+        seen: createSeenFingerprints(),
+        ports: [channel.port1],
+        receive: receiveMessageOnPort,
+        stop: () => {},
+      },
+      { objects: [], numbers: new Map() },
+      noted.map((_events, index) => [index]),
+      noted.map(() => 1),
+      0,
+      1,
+      reportedEvents,
+    );
+    for (const [index, events] of noted.entries()) {
+      channel.port2.postMessage({
+        kind: "expanded",
+        index,
+        epoch: 0,
+        expansionTime: 1,
+        successors: [],
+        hashes: undefined,
+        fingerprints: undefined,
+        actions: [],
+        strings: [],
+        marks: [],
+        flags: getValueFlags(),
+        events,
+      } satisfies WorkerMessage);
+    }
+    const expandedAgain: number[] = [];
+    for (const [index, events] of noted.entries()) {
+      if (workers.take(index) !== undefined) continue;
+      expandedAgain.push(index);
+      for (const event of events ?? []) reportedEvents.add(event);
+    }
+    channel.port1.close();
+    expect(expandedAgain).toEqual([2]);
+  });
+
+  it("count no event of a call that ran without notes as reported", () => {
+    const runtime = createRuntime(false);
+    const notes: string[] = [];
+    runtime.onTaskLeft = (binding) => notes.push(binding);
+    const wait = () => {
+      runtime.leftTask = "timer";
+      reportLeftTask(runtime, "wait", [1]);
+    };
+    runtime.runWithoutNotes(wait);
+    expect([notes, runtime.reportedEvents]).toEqual([[], new Set()]);
+    wait();
+    expect([notes, runtime.reportedEvents]).toEqual([["wait"], new Set(["task wait"])]);
+  });
+
+  it("stop at a value a worker reads and wasn't sent, and post its name to the search", async () => {
+    expect((await expandGridState(true, getReachWithout(DROPPED))).withheld).toBe(DROPPED);
+  });
+
+  it("start with the check's heap budget", async () => {
+    const budgets: (number | undefined)[] = [];
+    await check({
+      source: "---- MODULE Still ----\nVARIABLE x\nInit == x \\in {0, 1, 2}\nNext == x' = x\n====",
+      config: "INIT Init\nNEXT Next",
+      getWorkerProgram: encodeWorkerModules([]),
+      workers: 2,
+      maxSetSize: INTERPRETED_SET_SIZE,
+      maxHeapObjects: 1200,
+      successorWorkers: {
+        launch: (start) => {
+          budgets.push(start.settings.maxHeapObjects);
+          return undefined;
+        },
+        encodeValues: successorWorkerLauncher.encodeValues,
+      },
+    });
+    expect(budgets).toEqual([1200]);
+  });
+
+  it("fail the check with the name of a value one of them read and wasn't sent, before TLC reports a failure", async () => {
+    const written: string[] = [];
+    let takenCount = 0;
+    const checked = check({
+      source:
+        '---- MODULE Withheld ----\nEXTENDS Json, TLC\nVARIABLE x\nInit == x \\in {0, 1, 2}\nNext == x\' = x\nReported == JsonSerialize("reported.json", <<TLCGet("level")>>)\n====',
+      config: "INIT Init\nNEXT Next\nPOSTCONDITION Reported",
+      getWorkerProgram: encodeWorkerModules([]),
+      workers: 2,
+      maxSetSize: INTERPRETED_SET_SIZE,
+      successorWorkers: {
+        launch: () => ({
+          start: () => ({
+            take: () => {
+              takenCount++;
+              throw new TlaWithheldValueError(DROPPED);
+            },
+            addSeen: () => {},
+            stop: () => {},
+          }),
+          stop: () => {},
+        }),
+        encodeValues: successorWorkerLauncher.encodeValues,
+      },
+      writeFile: (path) => written.push(path),
+    });
+    await expect(checked).rejects.toThrow(new TlaWithheldValueError(DROPPED));
+    expect([takenCount, written]).toEqual([1, []]);
   });
 
   it("stop rather than check the program's code again where the search posts no plain record", async () => {
@@ -1136,7 +1717,48 @@ describe("a check on several workers", () => {
     });
   });
 
-  it("is the default only for a large program, whose workers start before its search ends", () => {
+  it.each([
+    ["never start by default where the search ends in less time than its spec took to load", 4, 0],
+    ["start by default once the search has run for as long as its spec took to load", 400, 1],
+  ])("%s", async (_title, last, launches) => {
+    let launchCount = 0;
+    let now = 0;
+    const result = await checkWithClock(
+      {
+        source: `---- MODULE Counters ----
+EXTENDS Integers, TLC
+VARIABLES x, y
+ASSUME PrintT("loading")
+Init == x = 0 /\\ y = 0
+Next == \\/ x < ${last} /\\ x' = x + 1 /\\ y' = y
+        \\/ y < 1 /\\ y' = y + 1 /\\ x' = x
+====`,
+        config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+        onPrint: () => {
+          now += 1000;
+        },
+        getWorkerProgram: encodeWorkerModules([]),
+        maxSetSize: INTERPRETED_SET_SIZE,
+        workers: 2,
+        shouldDeferWorkers: true,
+        successorWorkers: {
+          launch: () => {
+            launchCount++;
+            return undefined;
+          },
+          encodeValues: successorWorkerLauncher.encodeValues,
+        },
+      },
+      { now: () => (now += 10) },
+    );
+    expect([result.status, result.distinctStates, launchCount]).toEqual([
+      "success",
+      2 * (last + 1),
+      launches,
+    ]);
+  });
+
+  it("is the default only for a large program", () => {
     expect(checkWorkers("grid.ts", []).stdout).toContain(" with 1 worker on ");
   });
 });

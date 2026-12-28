@@ -2,7 +2,7 @@ import { TlaProofError, TlapmBugError } from "../errors";
 import { lambdify } from "./action";
 import type { Anonymizer } from "./anonymize";
 import { checkEnabledAxioms } from "./enabled-axioms";
-import { isEqualHyp } from "./equality";
+import { isEqualHypShifted } from "./equality";
 import {
   adjoinAll,
   placeAt,
@@ -16,8 +16,10 @@ import {
   getScopeHyps,
   getTrue,
   mapAccumulate,
+  stripProps,
   type Defn,
   type Expr,
+  type ExprCore,
   type InstanceDefinition,
   type Locus,
   type Scope,
@@ -29,14 +31,16 @@ import {
   compareNames,
   getHypSize,
   getUnitHyps,
-  substituteUnits,
+  substituteUnit,
+  substituteUnitsInPlace,
   type ModuleUnit,
   type Mule,
 } from "./module";
+import { hideModule } from "./generate";
 import { getUnique, type Counter, type Proof } from "./proof";
 import type { createSimplifier } from "./simplify";
 import {
-  consAll,
+  bumpBy,
   consSubstitution,
   shift,
   shiftExpr,
@@ -44,6 +48,7 @@ import {
   substituteHyp,
   substituteSequent,
   type Substitution,
+  type TableSubstitution,
 } from "./substitution";
 import { getScopeTime } from "./temporal";
 
@@ -51,7 +56,7 @@ export interface Pipeline {
   anonymizer: Anonymizer;
   simplify: ReturnType<typeof createSimplifier>;
   salts: Counter;
-  latestModules: Map<string, Mule>;
+  latestModules: ReadonlyMap<string, Mule>;
   onWarning: Warn;
 }
 
@@ -105,32 +110,48 @@ const lambdifyUnits = (
 
 const applyParameters = (units: ModuleUnit[], substitutes: Map<string, Expr>) => {
   const body: ModuleUnit[] = [];
-  let size = 0;
-  let rest = units;
-  while (rest.length > 0) {
-    const [unit, ...tail] = rest;
-    const split =
-      unit.kind === "Constants"
-        ? {
-            name: unit.declarations[0].name,
-            remaining: { ...unit, declarations: unit.declarations.slice(1) },
-          }
-        : unit.kind === "Variables"
-          ? { name: unit.names[0], remaining: { ...unit, names: unit.names.slice(1) } }
-          : undefined;
-    if (split) {
-      const substitute = substitutes.get(split.name);
-      if (!substitute) throw new TlaProofError(`Parameter ${split.name} has no substitute`);
-      const isEmpty = getHypSize(split.remaining) === 0;
-      rest = substituteUnits(
-        consSubstitution(shiftExpr(size, substitute), shift(0)),
-        isEmpty ? tail : [split.remaining, ...tail],
-      );
+  const outPos: number[] = [];
+  const exprs: (ExprCore | undefined)[] = [];
+  let inLen = 0;
+  let outLen = 0;
+  let isIdentity = true;
+  const sub: TableSubstitution = {
+    kind: "Table",
+    inLen: 0,
+    outLen: 0,
+    outPos,
+    exprs,
+    tailDelta: 0,
+    isIdentity: true,
+  };
+  for (let index = 0; index < units.length; index++) {
+    const unit = units[index];
+    if (unit.kind !== "Constants" && unit.kind !== "Variables") {
+      sub.inLen = inLen;
+      sub.outLen = outLen;
+      sub.tailDelta = outLen - inLen;
+      sub.isIdentity = isIdentity;
+      const mapped = isIdentity ? unit : substituteUnit(sub, unit);
+      body.push(mapped);
+      const count = getHypSize(mapped);
+      for (let k = 0; k < count; k++) {
+        outPos[inLen + k] = outLen + k;
+        exprs[inLen + k] = undefined;
+      }
+      inLen += count;
+      outLen += count;
       continue;
     }
-    body.push(unit);
-    size += getHypSize(unit);
-    rest = tail;
+    const count = getHypSize(unit);
+    for (let offset = 0; offset < count; offset++) {
+      const name = unit.kind === "Variables" ? unit.names[offset] : unit.declarations[offset].name;
+      const substitute = substitutes.get(name);
+      if (!substitute) throw new TlaProofError(`Parameter ${name} has no substitute`);
+      outPos[inLen] = ~0;
+      exprs[inLen] = stripProps(substitute);
+      inLen++;
+      isIdentity = false;
+    }
   }
   return body;
 };
@@ -140,17 +161,11 @@ const getLocalSubstitution = (
   argumentCount: number,
   location: Locus | undefined,
 ): Substitution => {
+  if (count === 0 && argumentCount === 0) return shift(0);
   const args = Array.from({ length: argumentCount }, (_item, index) =>
     placeAt({ kind: "Ix", index: argumentCount - index }, { location }),
   );
-  const parameters = Array.from({ length: argumentCount }, (_item, index) =>
-    placeAt({ kind: "Ix", index: index + 1 }, { location }),
-  );
-  const locals = Array.from({ length: count }, (_item, index): Expr => {
-    const operator = placeAt({ kind: "Ix", index: index + argumentCount + 1 }, { location });
-    return argumentCount > 0 ? placeAt({ kind: "Apply", operator, args }, { location }) : operator;
-  });
-  return consAll([...locals, ...parameters].reverse(), shift(count + argumentCount));
+  return { kind: "Local", count, args, location };
 };
 
 const addParameters = (expression: Expr, args: string[]): Expr => {
@@ -174,16 +189,14 @@ const localize = (
   const argumentCount = instance.args.length;
   const body: ModuleUnit[] = [];
   let size = 0;
-  let rest = units;
   let isComplained = argumentCount === 0;
   const complain = (text: string) => {
     if (isComplained) return;
     isComplained = true;
     pipeline.onWarning({ text, channel: "stderr" });
   };
-  while (rest.length > 0) {
-    const [unit, ...tail] = rest;
-    rest = tail;
+  for (let index = 0; index < units.length; index++) {
+    const unit = units[index];
     const localizeExpr = (expression: Expr) =>
       addParameters(
         substituteExpr(getLocalSubstitution(size, argumentCount, location), expression),
@@ -242,7 +255,9 @@ const localize = (
         continue;
       }
       case "Mutate":
-        if (unit.mode === "Use") rest = substituteUnits(shift(-unit.usable.facts.length), rest);
+        if (unit.mode === "Use") {
+          substituteUnitsInPlace(shift(-unit.usable.facts.length), units, index + 1);
+        }
         continue;
       case "Submod":
         continue;
@@ -255,12 +270,10 @@ const localize = (
 
 const localizeAxioms = (units: ModuleUnit[]) => {
   const body: ModuleUnit[] = [];
-  let rest = units;
-  while (rest.length > 0) {
-    const [unit, ...tail] = rest;
+  for (let index = 0; index < units.length; index++) {
+    const unit = units[index];
     if (unit.kind !== "Axiom") {
       body.push(unit);
-      rest = tail;
       continue;
     }
     const location = unit.location;
@@ -283,18 +296,19 @@ const localizeAxioms = (units: ModuleUnit[]) => {
       location,
     );
     let distance = 0;
-    const inserted = tail.map((next): ModuleUnit => {
+    for (let offset = index + 1; offset < units.length; offset++) {
+      const next = units[offset];
       const size = distance;
       distance += getHypSize(next);
-      if (next.kind !== "Theorem") return next;
+      if (next.kind !== "Theorem") continue;
       const sequent = substituteSequent(shift(1), next.sequent);
-      return {
+      units[offset] = {
         ...next,
         sequent: { ...sequent, context: [substituteHyp(shift(size), hyp), ...sequent.context] },
         axiomCount: next.axiomCount + 1,
       };
-    });
-    rest = substituteUnits(shift(-1), inserted);
+    }
+    substituteUnitsInPlace(shift(-1), units, index + 1);
   }
   return body;
 };
@@ -312,7 +326,7 @@ const getParameters = (module: Mule) =>
 
 const instantiate = (
   pipeline: Pipeline,
-  modules: Map<string, Mule>,
+  modules: ReadonlyMap<string, Mule>,
   scope: Scope | undefined,
   instance: InstanceDefinition,
   isLocal: boolean,
@@ -355,17 +369,16 @@ const instantiate = (
   const anonymized = new Map(
     [...substitutes].map((entry) => [entry[0], pipeline.anonymizer.expr(instanceScope, entry[1])]),
   );
-  const body = substituteUnits(
-    shift((instanceScope?.size ?? 0) - (module.depth ?? 0)),
-    module.body.map((unit): ModuleUnit =>
-      unit.kind === "Theorem"
-        ? {
-            ...unit,
-            proof: { kind: "Omitted", omission: "Implicit", location: unit.proof.location },
-          }
-        : unit,
-    ),
+  const depthShift = shift((instanceScope?.size ?? 0) - (module.depth ?? 0));
+  const body = module.body.map((unit): ModuleUnit =>
+    unit.kind === "Theorem"
+      ? {
+          ...unit,
+          proof: { kind: "Omitted", omission: "Implicit", location: unit.proof.location },
+        }
+      : unit,
   );
+  substituteUnitsInPlace(depthShift, body);
   const [, lambdified] = lambdifyUnits(pipeline, instanceScope, body);
   return localizeAxioms(
     localize(
@@ -404,15 +417,13 @@ export const expandInstance = (
     definition.location,
   );
   const definitions: Defn[] = [];
-  let rest = units;
-  while (rest.length > 0) {
-    const [unit, ...tail] = rest;
+  for (let index = 0; index < units.length; index++) {
+    const unit = units[index];
     if (unit.kind !== "Definition") {
-      rest = substituteUnits(shift(-getHypSize(unit)), tail);
+      substituteUnitsInPlace(shift(-getHypSize(unit)), units, index + 1);
       continue;
     }
     definitions.push(unit.definition);
-    rest = tail;
   }
   return definitions;
 };
@@ -470,18 +481,20 @@ export const normalize = (
         if (found?.hyp.kind === "Defn") {
           const isMerged =
             found.hyp.definition.kind === "Recursive" ||
-            isEqualHyp(substituteHyp(shift(found.depth + 1), found.hyp), hyp);
+            isEqualHypShifted(hyp, found.hyp, found.depth + 1);
           if (isMerged) {
-            const rest = queue.slice(index + 1);
-            const substituted = substituteUnits(
-              consSubstitution(placeAt({ kind: "Ix", index: found.depth + 1 }, unit), shift(0)),
-              rest.map((entry) => entry.unit),
-            );
-            queue.splice(
-              index + 1,
-              rest.length,
-              ...rest.map((entry, offset) => ({ ...entry, unit: substituted[offset] })),
-            );
+            if (index + 1 < queue.length && queue[index + 1].isAnonymized) {
+              let sub: Substitution = consSubstitution(
+                placeAt({ kind: "Ix", index: found.depth + 1 }, unit),
+                shift(0),
+              );
+              for (let k = index + 1; k < queue.length && queue[k].isAnonymized; k++) {
+                const entry = queue[k];
+                const next = bumpBy(getHypSize(entry.unit), sub);
+                entry.unit = substituteUnit(sub, entry.unit);
+                sub = next;
+              }
+            }
             continue;
           }
         }
@@ -495,7 +508,7 @@ export const normalize = (
         continue;
       case "Axiom":
         if (isRedundant(unit.name)) continue;
-        pipeline.latestModules = new Map(modules);
+        pipeline.latestModules = modules;
         emit({ ...unit, expression: pipeline.anonymizer.expr(current, unit.expression) });
         continue;
       case "Theorem": {
@@ -504,7 +517,7 @@ export const normalize = (
         const proof: Proof = isDuplicate
           ? { kind: "Obvious", location: unit.proof.location }
           : unit.proof;
-        pipeline.latestModules = new Map(modules);
+        pipeline.latestModules = modules;
         const sequent = pipeline.anonymizer.sequent(current, unit.sequent);
         const binding = bindTheoremName(name, sequent, unit.location);
         const proofScope = adjoinAll(
@@ -515,15 +528,18 @@ export const normalize = (
           binding.sequent.context,
         );
         const anonymized = pipeline.anonymizer.proof(proofScope, proof);
-        const proofContext = getScopeHyps(proofScope);
-        const simplified = module.isImportant
+        const proofContext =
+          module.isImportant && anonymized.kind !== "Omitted" && anonymized.kind !== "Error"
+            ? getScopeHyps(proofScope)
+            : undefined;
+        const simplified = proofContext
           ? checkEnabledAxioms(
               proofContext,
               pipeline.simplify(
                 proofContext,
                 binding.sequent.active,
                 anonymized,
-                getScopeTime(binding.sequent.context, "Always"),
+                getScopeTime([], proofContext, "Always"),
               ),
               pipeline.onWarning,
             )
@@ -531,16 +547,24 @@ export const normalize = (
         emit({ ...unit, name, sequent, proof: simplified });
         continue;
       }
-      case "Mutate":
-        pipeline.latestModules = new Map(modules);
-        emit({ ...unit, usable: pipeline.anonymizer.usable(current, unit.usable) });
+      case "Mutate": {
+        pipeline.latestModules = modules;
+        const usable = pipeline.anonymizer.usable(current, unit.usable);
+        emit({ ...unit, usable });
+        if (unit.mode === "Hide" && module.isImportant) {
+          const context = getScopeHyps(current);
+          const hidden = hideModule(context, usable, pipeline.onWarning);
+          if (hidden !== context) current = adjoinAll(undefined, hidden);
+        }
         continue;
+      }
       case "Submod":
         emit({ ...unit, module: normalize(pipeline, modules, current, unit.module) });
         continue;
     }
   }
   const normalized = { ...module, body, depth: scope?.size ?? 0 };
+  if (pipeline.latestModules === modules) pipeline.latestModules = new Map(modules);
   modules.set(module.name, normalized);
   return normalized;
 };

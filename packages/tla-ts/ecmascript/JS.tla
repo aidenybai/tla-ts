@@ -71,6 +71,9 @@ RECURSIVE SmallBitwise(_, _, _, _)
 RECURSIVE TwosComplement(_, _)
 RECURSIVE BigIntBitwise(_, _, _)
 RECURSIVE IntegerMax(_, _)
+RECURSIVE BigIntDigits(_)
+RECURSIVE IsBigIntPowerOver(_, _, _)
+RECURSIVE BigIntPower(_, _, _)
 RECURSIVE BigIntOperationResult(_, _, _, _)
 RECURSIVE BigIntToString(_, _)
 RECURSIVE BigNatDigits(_, _, _)
@@ -130,6 +133,7 @@ RECURSIVE OrdinarySetWithOwnDescriptor(_, _, _, _, _, _)
 RECURSIVE Delete(_, _, _)
 RECURSIVE OrdinaryDelete(_, _, _)
 RECURSIVE OwnPropertyKeys(_, _)
+RECURSIVE MayPassElementsLimit(_, _)
 RECURSIVE ArrayDefineOwnProperty(_, _, _, _)
 RECURSIVE ArraySetLength(_, _, _)
 RECURSIVE ArrayDeleteDown(_, _, _)
@@ -275,6 +279,8 @@ RECURSIVE CallObject(_, _, _, _)
 RECURSIVE InCallerRealm(_, _)
 RECURSIVE PushCaller(_, _, _)
 RECURSIVE ConstructObject(_, _, _, _)
+RECURSIVE CallAt(_, _, _, _, _)
+RECURSIVE ConstructAt(_, _, _, _, _)
 RECURSIVE PrepareForOrdinaryCall(_, _, _)
 RECURSIVE OrdinaryCallBindThis(_, _, _, _)
 RECURSIVE OrdinaryCall(_, _, _, _)
@@ -455,7 +461,7 @@ RECURSIVE IterationEvaluation(_, _, _, _)
 RECURSIVE Iterate(_, _, _)
 RECURSIVE LoopIteration(_, _, _, _)
 RECURSIVE LoopRun(_, _, _, _, _)
-RECURSIVE LoopRunThen(_, _, _)
+RECURSIVE LoopRunNext(_, _, _)
 RECURSIVE LoopFrom(_, _, _, _, _)
 RECURSIVE LoopFromThen(_, _, _)
 RECURSIVE DoWhileLoop(_, _, _, _, _)
@@ -877,8 +883,8 @@ RECURSIVE ProxySet(_, _, _, _, _)
 RECURSIVE ProxyDelete(_, _, _)
 RECURSIVE ProxyOwnPropertyKeys(_, _)
 RECURSIVE SplitConfigurableKeys(_, _, _, _, _)
-RECURSIVE ProxyCall(_, _, _, _)
-RECURSIVE ProxyConstruct(_, _, _, _)
+RECURSIVE ProxyCall(_, _, _, _, _)
+RECURSIVE ProxyConstruct(_, _, _, _, _)
 RECURSIVE ProxyBuiltin(_, _, _, _, _, _)
 RECURSIVE ReflectBuiltin(_, _, _, _, _, _)
 RECURSIVE ObjectBuiltin(_, _, _, _, _, _)
@@ -938,6 +944,7 @@ RECURSIVE GroupEntries(_, _, _)
 RECURSIVE ForEachFrom(_, _, _, _, _)
 RECURSIVE MapBuiltin(_, _, _, _, _, _)
 RECURSIVE CollectionIteratorNext(_, _, _)
+RECURSIVE CollectionIteratorResume(_, _, _)
 RECURSIVE NextLiveIndex(_, _)
 RECURSIVE MapIteratorBuiltin(_, _, _, _, _, _)
 RECURSIVE SetIteratorBuiltin(_, _, _, _, _, _)
@@ -1536,7 +1543,8 @@ RECURSIVE ReadyRequests(_, _, _, _)
 RECURSIVE GatherAsyncDependencies(_, _, _)
 RECURSIVE GatherAsyncRequests(_, _, _, _, _)
 RECURSIVE ModuleLink(_, _)
-RECURSIVE SetStatuses(_, _, _)
+RECURSIVE SetStatuses(_, _, _, _)
+RECURSIVE ModulesWith(_, _)
 RECURSIVE SyntheticLink(_, _)
 RECURSIVE InnerModuleLinking(_, _, _, _)
 RECURSIVE LinkRequests(_, _, _, _, _)
@@ -2066,10 +2074,16 @@ ChunkSize == 64
 NoChunks == [chunks |-> <<>>, chunk |-> <<>>]
 HeapPageSize == 256
 BigIntZero == BigIntOf(FALSE, <<>>)
+MostBigIntBits == 1073741824
+MostFactorBits == 983025
+BigIntFactorText == "tla-ts can't multiply two BigInts of more than 983,025 bits"
+BigIntEdgeText == "tla-ts can't tell whether V8 has room for a BigInt this close to 2^30 bits"
 EmptyDesc ==
   [value |-> Absent, writable |-> Absent, get |-> Absent, set |-> Absent,
    enumerable |-> Absent, configurable |-> Absent]
 NamedBucket == -1
+ElementsMost == NumFromInt(134217728)
+ElementsLimitText == "tla-ts can't tell where V8 throws RangeError for an array longer than 134217728 with more than 8388608 elements"
 CallableClasses == {"function", "builtin", "bound", "proxy", "wrapped"}
 Unresolvable == [type |-> "unresolvable"]
 ConcatMap(seq, F(_)) == FoldLeftSeq([i \in DOMAIN seq |-> F(seq[i])])
@@ -5810,6 +5824,26 @@ BigIntBitwise(a, op, b) ==
       r == BNNorm([i \in 1..limbs |-> SmallBitwise(op, BNLimb(x, i), BNLimb(y, i), 1)])
   IN IF BNTestBit(r, width - 1) THEN BigIntOf(TRUE, BNSub(BNPow2(width), r)) ELSE BigIntOf(FALSE, r)
 IntegerMax(x, y) == IF x > y THEN x ELSE y
+\* A BigInt in V8 has at most 2^30 bits in digits of 64: kMaxLengthBits and kMaxLength in
+\* src/objects/bigint.h of V8 14.6, which BigInt::Exponentiate, LeftShiftByAbsolute and Multiply check.
+BigIntDigits(bits) == (bits + 63) \div 64
+\* The bits of the smaller factor up to which each column sum of BNMul fits an integer.
+\* Whether m to a power is sure to reach 2^bits, by log2 of the top 15 bits of m to ten binary places.
+IsBigIntPowerOver(m, power, bits) ==
+  LET shift == IntegerMax(BNBitLength(m) - 15, 0)
+      logarithm == BNBitLength(BNPow(BNShiftRight(m, shift), 1024)) - 1
+      scaled == BNAdd(BNMul(BNFromInt(shift), <<1024>>), BNFromInt(logarithm))
+  IN BNCompare(BNMul(scaled, BNFromInt(power)), BNMul(BNFromInt(bits), <<1024>>)) >= 0
+BigIntPower(s, a, power) ==
+  LET result(mag) == Ok(s, BigInt(BigIntOf(a.neg /\ power % 2 = 1, mag))) IN
+  IF a.mag = <<2>> /\ power < MostBigIntBits THEN result(BNPow2(power))
+  ELSE IF BNBitLength(a.mag) <= MostFactorBits \div power THEN result(BNPow(a.mag, power))
+  ELSE IF IsBigIntPowerOver(a.mag, power, MostBigIntBits) THEN ThrowError(s, "RangeError")
+  ELSE IF IsBigIntPowerOver(a.mag, power \div 2, MostFactorBits) THEN Assert(FALSE, BigIntFactorText)
+  ELSE LET half == BNPow(a.mag, power \div 2)
+           square == BNMul(half, half)
+       IN IF BNBitLength(half) > MostFactorBits THEN Assert(FALSE, BigIntFactorText)
+          ELSE result(IF power % 2 = 1 THEN BNMul(square, a.mag) ELSE square)
 \* The BigInt operators of ApplyStringOrNumericBinaryOperator, with their RangeErrors.
 BigIntOperationResult(s, a, op, b) ==
   CASE op \in {"/", "%"} /\ BigIntIsZero(b) -> ThrowError(s, "RangeError")
@@ -5817,15 +5851,24 @@ BigIntOperationResult(s, a, op, b) ==
     [] op = "**" ->
          IF BigIntIsZero(b) THEN Ok(s, BigInt(BigIntFromInt(1)))
          ELSE IF a.mag \in {<<>>, <<1>>} THEN Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag), a.mag)))
-         ELSE IF ~BNFits(b.mag) \/ BNToInt(b.mag) > 1000000 THEN ThrowError(s, "RangeError")
-         ELSE Ok(s, BigInt(BigIntOf(a.neg /\ BNIsOdd(b.mag), BNPow(a.mag, BNToInt(b.mag)))))
+         ELSE IF ~BNFits(b.mag) THEN ThrowError(s, "RangeError")
+         ELSE BigIntPower(s, a, BNToInt(b.mag))
     [] op = ">>>" -> ThrowTypeError(s)
     [] op \in {"<<", ">>"} ->
-         IF ~BNFits(b.mag) THEN
-           IF (op = "<<") = ~b.neg THEN ThrowError(s, "RangeError")
-           ELSE Ok(s, BigInt(IF a.neg THEN BigIntFromInt(-1) ELSE BigIntZero))
-         ELSE LET k == IF b.neg THEN -BNToInt(b.mag) ELSE BNToInt(b.mag) IN
-              Ok(s, BigInt(BigIntShift(a, IF op = "<<" THEN k ELSE -k)))
+         IF BigIntIsZero(a) \/ BigIntIsZero(b) THEN Ok(s, BigInt(a))
+         ELSE IF (op = "<<") = b.neg THEN
+           Ok(s, BigInt(IF BNFits(b.mag) THEN BigIntShift(a, -BNToInt(b.mag))
+                        ELSE IF a.neg THEN BigIntFromInt(-1) ELSE BigIntZero))
+         ELSE IF ~BNFits(b.mag) \/ BNToInt(b.mag) > MostBigIntBits - BNBitLength(a.mag) THEN ThrowError(s, "RangeError")
+         ELSE Ok(s, BigInt(BigIntShift(a, BNToInt(b.mag))))
+    [] op = "*" /\ ~BigIntIsZero(a) /\ ~BigIntIsZero(b)
+         /\ BigIntDigits(BNBitLength(a.mag)) + BigIntDigits(BNBitLength(b.mag)) > MostBigIntBits \div 64 ->
+         ThrowError(s, "RangeError")
+    [] op = "*" /\ BNBitLength(a.mag) > MostFactorBits /\ BNBitLength(b.mag) > MostFactorBits ->
+         Assert(FALSE, BigIntFactorText)
+    [] op \in {"+", "-", "&", "^"}
+         /\ IntegerMax(BNBitLength(a.mag), BNBitLength(b.mag)) > MostBigIntBits - 64 ->
+         Assert(FALSE, BigIntEdgeText)
     [] OTHER ->
          Ok(s, BigInt(CASE op = "*" -> BigIntMul(a, b)
                         [] op = "/" -> BigIntDiv(a, b)
@@ -6134,6 +6177,8 @@ OwnPropertyKeys(s, v) ==
     [] o.class = "typedArray" -> Ok(s, TypedArrayOwnPropertyKeys(s, v))
     [] o.class = "namespace" -> NamespaceOwnPropertyKeys(s, v)
     [] OTHER -> Ok(s, OwnKeysOf(o))
+\* V8 can't make an array longer than 2^27 dense while it holds at most 2^23 elements (js-objects.cc:5477).
+MayPassElementsLimit(o, n) == 100 * Cardinality(DOMAIN o.props) + n > 8388608
 \* Array exotic objects (§10.4.2).
 ArrayDefineOwnProperty(s, v, k, d) ==
   IF k = SV("length") THEN ArraySetLength(s, v, d)
@@ -6143,6 +6188,8 @@ ArrayDefineOwnProperty(s, v, k, d) ==
         index == StrToNum(k.value)
         length == lengthDesc.value.value
     IN IF ~NumLess(index, length) /\ lengthDesc.writable = False THEN Ok(s, False)
+       ELSE IF (NumLess(ElementsMost, length) \/ ~NumLess(index, ElementsMost)) /\ ~HasProp(o, k) /\ MayPassElementsLimit(o, 1)
+       THEN Assert(FALSE, ElementsLimitText)
        ELSE LET r == OrdinaryDefineOwnProperty(s, v, k, d) IN
        IF Val(r) = False THEN r
        ELSE IF ~NumLess(index, length)
@@ -6166,7 +6213,9 @@ ArraySetLength(s, v, d) ==
           oldDesc == OrdinaryGetOwnProperty(o, SV("length"))
           oldLen == oldDesc.value.value
           newDesc == [d EXCEPT !.value = Num(newLen)]
-      IN IF ~NumLess(newLen, oldLen) THEN OrdinaryDefineOwnProperty(s2, v, SV("length"), newDesc)
+      IN IF ~NumLess(newLen, oldLen) THEN
+           IF NumLess(ElementsMost, newLen) /\ MayPassElementsLimit(o, 0) THEN Assert(FALSE, ElementsLimitText)
+           ELSE OrdinaryDefineOwnProperty(s2, v, SV("length"), newDesc)
          ELSE IF oldDesc.writable = False THEN Ok(s2, False)
          ELSE
            LET newWritable == newDesc.writable # False
@@ -6997,7 +7046,7 @@ CallObject(s, f, this, args) ==
   CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \o args)
-    [] o.class = "proxy" -> ProxyCall(s, f, this, args)
+    [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))
 \* Returns to the caller's realm and active calls after a call that started in state caller.
@@ -7014,8 +7063,11 @@ ConstructObject(s, f, args, newTarget) ==
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
-    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget)
+    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, <<>>)
     [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushCaller(s, f, args), f, args, newTarget))
+\* Call and Construct for the call or the new at site, whose position only an error's stack reads.
+CallAt(s, f, this, args, site) == Call(s, f, this, args)
+ConstructAt(s, f, args, newTarget, site) == Construct(s, f, args, newTarget)
 \* PrepareForOrdinaryCall (§10.2.1.1), returning [s, ctx].
 PrepareForOrdinaryCall(s, f, newTarget) ==
   LET env == NewFunctionEnvironment(s, f, newTarget)
@@ -8265,7 +8317,8 @@ IterationEvaluation(s, ctx, n, labels) ==
 \* A loop runs one iteration at a time, and an iteration that goes on ends with an "iterate"
 \* completion that carries the context and value of the next. LoopRun runs at most 2^k iterations
 \* nested k deep, and LoopFrom runs 2^k more after each 2^k, so a loop of n iterations nests
-\* about log n deep rather than n, and holds as few states.
+\* about log n deep rather than n, and holds as few states. A loop that suspends keeps only a
+\* LoopFromThen frame with k = 0, so the frames it suspends with don't count its iterations.
 Iterate(s, ctx, v) == [s |-> s, c |-> Completion("iterate", v, Empty), ctx |-> ctx]
 LoopIteration(s, ctx, loop, v) ==
   CASE loop.kind = "while" -> WhileLoop(s, ctx, loop.n, loop.labels, v)
@@ -8273,14 +8326,13 @@ LoopIteration(s, ctx, loop, v) ==
     [] loop.kind = "for" -> ForBodyLoop(s, ctx, loop, v)
     [] OTHER -> ForInOfBody(s, ctx, loop, loop.it, v)
 LoopRun(s, ctx, loop, v, k) ==
-  IF k = 0 THEN LoopIteration(s, ctx, loop, v) ELSE LoopRunThen(loop, k, LoopRun(s, ctx, loop, v, k - 1))
-LoopRunThen(loop, k, r) ==
-  IF IsSuspended(r) THEN Pass(r, "LoopRunThen", <<loop, k>>) ELSE IF r.c.type = "iterate" THEN LoopRun(r.s, r.ctx, loop, Val(r), k - 1) ELSE r
+  IF k = 0 THEN LoopIteration(s, ctx, loop, v) ELSE LoopRunNext(loop, k, LoopRun(s, ctx, loop, v, k - 1))
+LoopRunNext(loop, k, r) == IF r.c.type = "iterate" THEN LoopRun(r.s, r.ctx, loop, Val(r), k - 1) ELSE r
 \* Deviation from Node: a loop whose 2^k iterations, from the 2^10th on, end in the state they began in stops, where Node runs it forever.
 LoopFrom(s, ctx, loop, v, k) ==
   LET r == LoopRun(s, ctx, loop, v, k) IN
   IF k >= 10 /\ r.c.type = "iterate" /\ r.s = s /\ r.ctx = ctx /\ Val(r) = v THEN Assert(FALSE, LoopRepeatText)
-  ELSE LoopFromThen(loop, k, r)
+  ELSE LoopFromThen(loop, IF IsSuspended(r) THEN 0 ELSE k, r)
 LoopFromThen(loop, k, r) ==
   IF IsSuspended(r) THEN Pass(r, "LoopFromThen", <<loop, k>>) ELSE IF r.c.type = "iterate" THEN LoopFrom(r.s, r.ctx, loop, Val(r), k + 1) ELSE r
 \* The do-while statement (§14.7.2.2).
@@ -8400,9 +8452,14 @@ ForInOfHeadThen(ctx, loop, r) ==
   ELSE LET it == GetIterator(r.s, Val(r), IF loop.iterationKind = "async-iterate" THEN "async" ELSE "sync") IN
        IF IsAbrupt(it) THEN it ELSE LoopFrom(it.s, ctx, [loop EXCEPT !.it = Val(it)], Undefined, 0)
 ForInOfBody(s, ctx, loop, it, v) ==
-  LET called == Call(s, it.next, it.iterator, <<>>) IN
-  ForInOfNextThen(ctx, loop, it, v,
-                  IF IsAbrupt(called) \/ loop.iteratorKind = "sync" THEN called ELSE Await(called.s, Val(called)))
+  IF loop.iteratorKind = "sync" THEN
+    LET next == IteratorStepValue(s, it) IN
+    IF IsAbrupt(next) THEN next
+    ELSE IF Val(next).done THEN Ok(next.s, v)
+    ELSE ForInOfBindThen(ctx, loop, it, v, ForInOfBind(next.s, ctx, loop.lhs, Val(next).value))
+  ELSE
+    LET called == Call(s, it.next, it.iterator, <<>>) IN
+    ForInOfNextThen(ctx, loop, it, v, IF IsAbrupt(called) THEN called ELSE Await(called.s, Val(called)))
 ForInOfNextThen(ctx, loop, it, v, r) ==
   IF IsSuspended(r) THEN Pass(r, "ForInOfNextThen", <<ctx, loop, it, v>>) ELSE
   IF IsAbrupt(r) THEN r
@@ -8540,14 +8597,19 @@ IteratorComplete(s, r) ==
   LET d == Get(s, r, SV("done")) IN
   IF IsAbrupt(d) THEN d ELSE Ok(d.s, ToBooleanValue(Val(d)))
 \* IteratorStepValue (§7.4.10), returning [done, value, iterator] with the updated record. When it
-\* is abrupt, the iterator is done. When next is %ArrayIteratorPrototype%.next, its result object
-\* is never allocated, since no code can observe it, and a heap that never frees would keep it.
+\* is abrupt, the iterator is done. When next is %ArrayIteratorPrototype%.next, or that of a Map or
+\* a Set, its result object is never allocated, since no code can observe it, and a heap that never
+\* frees would keep it.
 IteratorStepValue(s, it) ==
   IF it.kind = "list" THEN
     IF it.list = <<>> THEN Ok(s, [done |-> TRUE, value |-> Undefined, iterator |-> Done(it)])
     ELSE Ok(s, [done |-> FALSE, value |-> Head(it.list), iterator |-> [it EXCEPT !.list = Tail(@)]])
-  ELSE IF IsObject(it.next) /\ O(s, it.next).class = "builtin" /\ O(s, it.next).slots.id = <<"ArrayIterator", "next">> THEN
-    LET r == InCallerRealm(s, ArrayIteratorResume(EnterRealm(s, O(s, it.next).slots.realm), it.iterator)) IN
+  ELSE IF IsObject(it.next) /\ O(s, it.next).class = "builtin"
+          /\ O(s, it.next).slots.id \in {<<"ArrayIterator", "next">>, <<"MapIterator", "next">>, <<"SetIterator", "next">>} THEN
+    LET family == O(s, it.next).slots.id[1]
+        entered == EnterRealm(s, O(s, it.next).slots.realm)
+        r == InCallerRealm(s, IF family = "ArrayIterator" THEN ArrayIteratorResume(entered, it.iterator)
+                              ELSE CollectionIteratorResume(entered, it.iterator, IF family = "MapIterator" THEN "mapIterator" ELSE "setIterator")) IN
     IF IsAbrupt(r) THEN r
     ELSE IF Val(r).done THEN Ok(r.s, [done |-> TRUE, value |-> Undefined, iterator |-> Done(it)])
     ELSE Ok(r.s, [done |-> FALSE, value |-> Val(r).value, iterator |-> it])
@@ -8974,15 +9036,12 @@ PrivateElementFind(s, o, p) ==
   LET elements == O(s, o).privs
       found == {i \in DOMAIN elements : elements[i].key.id = p.id}
   IN IF found = {} THEN Empty ELSE elements[CHOOSE i \in found : TRUE]
-\* PrivateFieldAdd and PrivateMethodOrAccessorAdd, which throw on a non-extensible
-\* object as engine262 does for the nonextensible-applies-to-private proposal.
+\* Deviation from engine262: a private element joins a non-extensible object, as ECMA-262 and V8 add it, where engine262 throws for the nonextensible-applies-to-private proposal.
 PrivateFieldAdd(s, o, p, value) == PrivateElementAdd(s, o, PrivateElement(p, "field", value, Undefined, Undefined))
 PrivateMethodOrAccessorAdd(s, o, method) == PrivateElementAdd(s, o, method)
 PrivateElementAdd(s, o, element) ==
-  LET extensible == IsExtensible(s, o) IN
-  CASE IsAbrupt(extensible) -> extensible
-    [] Val(extensible) = False \/ PrivateElementFind(extensible.s, o, element.key) # Empty -> ThrowTypeError(extensible.s)
-    [] OTHER -> Ok(SetO(extensible.s, o, [O(extensible.s, o) EXCEPT !.privs = Append(@, element)]), Empty)
+  IF PrivateElementFind(s, o, element.key) # Empty THEN ThrowTypeError(s)
+  ELSE Ok(SetO(s, o, [O(s, o) EXCEPT !.privs = Append(@, element)]), Empty)
 PrivateGet(s, o, p) ==
   LET entry == PrivateElementFind(s, o, p) IN
   CASE entry = Empty -> ThrowTypeError(s)
@@ -10786,7 +10845,9 @@ ArrayFrom(s, c, items, mapfn, thisArg) ==
     IN IF IsAbrupt(len) THEN len ELSE
        LET a == IF IsConstructor(len.s, c) THEN Construct(len.s, c, <<Val(len)>>, c)
                 ELSE ArrayCreateLength(len.s, Val(len).value)
-       IN IF IsAbrupt(a) THEN a ELSE
+       IN IF IsAbrupt(a) THEN a
+          ELSE IF O(a.s, Val(a)).class = "array" /\ NumLess(ElementsMost, Val(len).value) THEN Assert(FALSE, ElementsLimitText)
+          ELSE
           LET r == ArrayFromArrayLike(a.s, Val(a), Val(arrayLike), PosZero, Val(len).value, mapfn, thisArg) IN
           IF IsAbrupt(r) THEN r ELSE SetLength(r.s, Val(a), Val(len).value, Val(a))
 ArrayFromIterator(s, a, it, mapfn, thisArg, k) ==
@@ -10981,8 +11042,12 @@ ArrayMethod(s, o, len, m, args) ==
     \* Array.prototype.fill (§23.1.3.7).
     [] m = "fill" ->
          LET k == RelativeIndex(s, Arg(args, 2), len, PosZero) IN IF IsAbrupt(k) THEN k ELSE
-         LET final == RelativeIndex(k.s, Arg(args, 3), len, len) IN IF IsAbrupt(final) THEN final ELSE
-         FillFrom(final.s, o, Val(k), Val(final), Arg(args, 1))
+         LET final == RelativeIndex(k.s, Arg(args, 3), len, len) IN IF IsAbrupt(final) THEN final
+         ELSE LET count == NumSub(Val(final), Val(k)) IN
+         IF O(final.s, o).class = "array" /\ NumLess(ElementsMost, len) /\ NumLess(PosZero, count)
+            /\ (NumLess(NumFromInt(8388608), count) \/ MayPassElementsLimit(O(final.s, o), NumToInt(count)))
+         THEN Assert(FALSE, ElementsLimitText)
+         ELSE FillFrom(final.s, o, Val(k), Val(final), Arg(args, 1))
     \* Array.prototype.filter (§23.1.3.8).
     [] m = "filter" ->
          IF ~IsCallable(s, Arg(args, 1)) THEN ThrowTypeError(s)
@@ -11057,7 +11122,7 @@ ArrayMethod(s, o, len, m, args) ==
              start == IF m = "reduce" THEN PosZero ELSE NumSub(len, OneNum)
              bound == IF m = "reduce" THEN len ELSE NumFromInt(-1)
          IN IF ~IsCallable(s, Arg(args, 1)) THEN ThrowTypeError(s)
-            ELSE IF NumIsZero(len) /\ Len(args) < 2 THEN ThrowTypeError(s)
+            ELSE IF Len(args) < 2 /\ NumIsZero(len) THEN ThrowTypeError(s)
             ELSE LET init == IF Len(args) >= 2 THEN Ok(s, [stop |-> TRUE, st |-> [acc |-> args[2], next |-> start]])
                              ELSE VisitPresent(s, o, start, bound, dir, "reduceInit", [acc |-> Undefined, next |-> start, dir |-> dir])
                  IN IF IsAbrupt(init) THEN init
@@ -11905,24 +11970,25 @@ SplitConfigurableKeys(s, target, ks, configurable, nonconfigurable) ==
        THEN SplitConfigurableKeys(d.s, target, Tail(ks), configurable, Append(nonconfigurable, Head(ks)))
        ELSE SplitConfigurableKeys(d.s, target, Tail(ks), Append(configurable, Head(ks)), nonconfigurable)
 \* [[Call]] (§10.5.12).
-ProxyCall(s, f, this, args) ==
+ProxyCall(s, f, this, args, site) ==
   LET handler == O(s, f).slots.handler
       target == O(s, f).slots.target
       trap == ProxyTrap(s, f, SV("apply"))
   IN IF IsAbrupt(trap) THEN trap
-     ELSE IF Val(trap) = Undefined THEN Call(trap.s, target, this, args)
+     ELSE IF Val(trap) = Undefined THEN CallAt(trap.s, target, this, args, site)
      ELSE LET array == CreateArrayFromList(trap.s, args) IN
-          Call(array.s, Val(trap), handler, <<target, this, Val(array)>>)
+          CallAt(array.s, Val(trap), handler, <<target, this, Val(array)>>, site)
 \* [[Construct]] (§10.5.13).
-ProxyConstruct(s, f, args, newTarget) ==
+ProxyConstruct(s, f, args, newTarget, site) ==
   LET handler == O(s, f).slots.handler
       target == O(s, f).slots.target
       trap == ProxyTrap(s, f, SV("construct"))
   IN IF IsAbrupt(trap) THEN trap
-     ELSE IF Val(trap) = Undefined THEN Construct(trap.s, target, args, newTarget)
+     ELSE IF Val(trap) = Undefined THEN ConstructAt(trap.s, target, args, newTarget, site)
      ELSE LET array == CreateArrayFromList(trap.s, args)
-              r == Call(array.s, Val(trap), handler, <<target, Val(array), newTarget>>)
-          IN IF IsAbrupt(r) THEN r
+              r == CallAt(array.s, Val(trap), handler, <<target, Val(array), newTarget>>, site)
+          IN IF IsSuspended(r) THEN Assert(FALSE, "tla-ts can't suspend test262's agent in a construct trap")
+             ELSE IF IsAbrupt(r) THEN r
              ELSE IF ~IsObject(Val(r)) THEN ThrowTypeError(r.s)
              ELSE r
 \* The Proxy constructor (§28.2). A revocation function keeps its proxy, or Null once it has
@@ -12501,20 +12567,25 @@ MapBuiltin(s, f, m, this, args, nt) ==
 \* resume the closures of CreateMapIterator (§24.1.5.1) and CreateSetIterator (§24.2.6.1). The
 \* iterator holds its collection, or Undefined once it is done, and the index it has reached.
 CollectionIteratorNext(s, this, class) ==
+  LET r == CollectionIteratorResume(s, this, class) IN
+  IF IsAbrupt(r) THEN r ELSE CreateIterResultObject(r.s, Val(r).value, Val(r).done)
+\* A step of the iterator, as [done, value] rather than the iterator result object, which
+\* IteratorStepValue need not allocate.
+CollectionIteratorResume(s, this, class) ==
   IF ~HasClass(s, this, class) THEN ThrowTypeError(s)
   ELSE LET slots == O(s, this).slots IN
-  IF slots.collection = Undefined THEN CreateIterResultObject(s, Undefined, TRUE)
+  IF slots.collection = Undefined THEN Ok(s, [done |-> TRUE, value |-> Undefined])
   ELSE LET isMap == class = "mapIterator"
            list == IF isMap THEN MapData(s, slots.collection) ELSE SetData(s, slots.collection)
            i == NextLiveIndex(list, slots.index)
-       IN IF i = 0 THEN CreateIterResultObject(SetO(s, this, [O(s, this) EXCEPT !.slots.collection = Undefined]), Undefined, TRUE)
+       IN IF i = 0 THEN Ok(SetO(s, this, [O(s, this) EXCEPT !.slots.collection = Undefined]), [done |-> TRUE, value |-> Undefined])
           ELSE LET s1 == SetO(s, this, [O(s, this) EXCEPT !.slots.index = i])
                    key == IF isMap THEN list[i].key ELSE list[i]
                    value == IF isMap THEN list[i].value ELSE list[i]
-               IN CASE slots.kind = "key" -> CreateIterResultObject(s1, key, FALSE)
-                    [] slots.kind = "value" -> CreateIterResultObject(s1, value, FALSE)
+               IN CASE slots.kind = "key" -> Ok(s1, [done |-> FALSE, value |-> key])
+                    [] slots.kind = "value" -> Ok(s1, [done |-> FALSE, value |-> value])
                     [] OTHER -> LET pair == CreateArrayFromList(s1, <<key, value>>) IN
-                                CreateIterResultObject(pair.s, Val(pair), FALSE)
+                                Ok(pair.s, [done |-> FALSE, value |-> Val(pair)])
 NextLiveIndex(list, i) ==
   IF i >= Len(list) THEN 0 ELSE IF list[i + 1] # Empty THEN i + 1 ELSE NextLiveIndex(list, i + 1)
 MapIteratorBuiltin(s, f, m, this, args, nt) == CollectionIteratorNext(s, this, "mapIterator")
@@ -12752,7 +12823,7 @@ EvaluateDisposing(s, ctx, list) ==
   IF HasUsing(list) THEN DisposeThen(ctx.lex, EvaluateStatementList(s, ctx, list)) ELSE EvaluateStatementList(s, ctx, list)
 \* Disposes the resources of environment e once its code completes with r.
 DisposeThen(e, r) ==
-  IF IsSuspended(r) THEN Pass(r, "DisposeThen", <<e>>) ELSE DisposeResources(EnvDisposables(r.s, e), r)
+  IF IsSuspended(r) THEN Pass(r, "DisposeThen", <<e>>) ELSE DisposeResources(EnvDisposables(r.s, e), [r EXCEPT !.s.disposables = [k \in DOMAIN @ \ {e} |-> @[k]]])
 \* DisposeResources (§9.1.4.6): disposes the resources of stack, last first, into the completion of
 \* r. A sync-dispose resource after an async-dispose one with no method awaits first, once.
 DisposeResources(stack, r) == DisposeFrom(r.s, stack, Len(stack), FALSE, FALSE, r.c)
@@ -12850,8 +12921,9 @@ AsyncDisposableBuiltin(s, f, m, this, args, nt) ==
                CASE ~isStack -> Call(error.s, Val(cap).reject, Undefined, <<error.c.value>>)
                  [] O(cap.s, this).slots.state = "disposed" -> Call(cap.s, Val(cap).resolve, Undefined, <<Undefined>>)
                  [] OTHER ->
-                      AsyncFunctionStep(Val(cap), DisposeResources(O(cap.s, this).slots.stack,
-                                                    Ok(SetO(cap.s, this, [O(cap.s, this) EXCEPT !.slots.state = "disposed"]), Undefined)))
+                      AsyncFunctionStep([kind |-> "async", capability |-> Val(cap), f |-> Empty, this |-> Empty],
+                                        DisposeResources(O(cap.s, this).slots.stack,
+                                                         Ok(SetO(cap.s, this, [O(cap.s, this) EXCEPT !.slots.state = "disposed"]), Undefined)))
          IN Ok(settled.s, Val(cap).promise)
     [] OTHER -> StackMethod(s, m, "AsyncDisposableStack", "asyncDisposableStack", "async-dispose", this, args)
 \* The Iterator constructor and Iterator.prototype's helpers (§27.1.3, §27.1.4), %IteratorHelperPrototype%
@@ -16516,9 +16588,10 @@ GeneratorBuiltin(s, f, m, this, args, nt) ==
     [] m = "asyncIterator" -> Ok(s, this)
     [] m \in {"generator", "asyncGenerator", "async"} -> CreateDynamicFunction(s, f, nt, m, args)
 \* The driver of an async function or async generator body that suspended or completed with r,
-\* for owner [kind |-> "async", capability] or [kind |-> "asyncGenerator", generator].
+\* for owner [kind |-> "async", capability, f, this] or [kind |-> "asyncGenerator", generator]. f is
+\* the async function, or Empty for a module or disposeAsync, and this its receiver, or Empty.
 ActivationStep(owner, r) ==
-  IF owner.kind = "async" THEN AsyncFunctionStep(owner.capability, r) ELSE AsyncGeneratorStep(owner.generator, r)
+  IF owner.kind = "async" THEN AsyncFunctionStep(owner, r) ELSE AsyncGeneratorStep(owner.generator, r)
 \* The rest of Await (§6.2.3.1) once the body suspends: resumes it when the promise for v settles.
 PerformAwait(s, owner, frames, v) ==
   LET p == PromiseResolve(s, Intrinsic(s, "Promise"), v) IN
@@ -16541,15 +16614,16 @@ EvaluateAsyncFunctionBody(s, f, ctx, args) ==
       body == O(s, f).slots.body
       started ==
         IF IsAbrupt(i) THEN Call(i.s, Val(cap).reject, Undefined, <<i.c.value>>)
-        ELSE AsyncFunctionStep(Val(cap), IF body.type = "AsyncBody" THEN EvaluateDisposing(i.s, Val(i), body.FunctionStatementList)
-                                          ELSE ReturnValueThen(EvaluateValue(i.s, Val(i), ConciseExpression(body))))
+        ELSE AsyncFunctionStep([kind |-> "async", capability |-> Val(cap), f |-> f, this |-> Empty],
+                               IF body.type = "AsyncBody" THEN EvaluateDisposing(i.s, Val(i), body.FunctionStatementList)
+                               ELSE ReturnValueThen(EvaluateValue(i.s, Val(i), ConciseExpression(body))))
   IN Abrupt(started.s, Completion("return", Val(cap).promise, Empty))
 \* AsyncBlockStart (§27.7.5.2) from where the body stopped.
-AsyncFunctionStep(cap, r) ==
-  IF IsSuspended(r) THEN PerformAwait(r.s, [kind |-> "async", capability |-> cap], r.c.frames, r.c.value)
-  ELSE LET settled == CASE r.c.type = "normal" -> Call(r.s, cap.resolve, Undefined, <<Undefined>>)
-                        [] r.c.type = "return" -> Call(r.s, cap.resolve, Undefined, <<r.c.value>>)
-                        [] OTHER -> Call(r.s, cap.reject, Undefined, <<r.c.value>>)
+AsyncFunctionStep(owner, r) ==
+  IF IsSuspended(r) THEN PerformAwait(r.s, owner, r.c.frames, r.c.value)
+  ELSE LET settled == CASE r.c.type = "normal" -> Call(r.s, owner.capability.resolve, Undefined, <<Undefined>>)
+                        [] r.c.type = "return" -> Call(r.s, owner.capability.resolve, Undefined, <<r.c.value>>)
+                        [] OTHER -> Call(r.s, owner.capability.reject, Undefined, <<r.c.value>>)
        IN Ok(settled.s, Undefined)
 \* EvaluateAsyncGeneratorBody (§15.6.2) with AsyncGeneratorStart (§27.6.3.3).
 EvaluateAsyncGeneratorBody(s, f, ctx, args) ==
@@ -17467,13 +17541,16 @@ GatherAsyncRequests(s, m, phases, seen, acc) ==
 ModuleLink(s, m) ==
   IF ModuleAt(s, m).kind = "synthetic" THEN Ok(SyntheticLink(s, m), Empty) ELSE
   LET r == InnerModuleLinking(s, m, <<>>, 0) IN
-  IF IsAbrupt(r) THEN Abrupt(SetStatuses(r.s, "linking", [status |-> "unlinked"]), r.c) ELSE Ok(r.s, Empty)
-\* The modules with the status from, with fields set. Only the modules on the DFS stack have
-\* status "linking" or "evaluating".
-SetStatuses(s, from, fields) ==
+  IF IsAbrupt(r) THEN Abrupt(SetStatuses(r.s, "linking", ModulesWith(s, "linking"), [status |-> "unlinked"]), r.c) ELSE Ok(r.s, Empty)
+\* The modules with the status from, with fields set, except those of outer, which had it before. Only
+\* the modules on the DFS stack have status "linking" or "evaluating", and an outer one may catch the
+\* error of a module that it requires.
+SetStatuses(s, from, outer, fields) ==
   LET modules == s.modules IN
   [s EXCEPT !.modules = [m \in DOMAIN modules |->
-                           IF modules[m].kind = "source" /\ modules[m].status = from THEN fields @@ modules[m] ELSE modules[m]]]
+                           IF modules[m].kind = "source" /\ modules[m].status = from /\ m \notin outer
+                           THEN fields @@ modules[m] ELSE modules[m]]]
+ModulesWith(s, status) == {m \in DOMAIN s.modules : s.modules[m].status = status}
 SyntheticLink(s, m) ==
   LET env == NewModuleEnvironment(s, s.globalEnv, m)
       created == CreateMutableBinding(env.s, env.e, N("default"), FALSE)
@@ -17560,7 +17637,8 @@ ModuleEvaluate(s, m0) ==
      LET cap == NewPromiseCapability(s, Intrinsic(s, "Promise"))
          r == InnerModuleEvaluation(SetModule(cap.s, m, [capability |-> Val(cap)]), m, <<>>, 0)
          settled == CASE IsAbrupt(r) ->
-                           Call(SetStatuses(r.s, "evaluating", [status |-> "evaluated", error |-> r.c.value]),
+                           Call(SetStatuses(r.s, "evaluating", ModulesWith(s, "evaluating"),
+                                            [status |-> "evaluated", error |-> r.c.value]),
                                 Val(cap).reject, Undefined, <<r.c.value>>)
                       [] ModuleAt(r.s, m).status = "evaluated" -> Call(r.s, Val(cap).resolve, Undefined, <<Undefined>>)
                       [] OTHER -> Ok(r.s, Undefined)
@@ -17626,7 +17704,8 @@ ExecuteAsyncModule(s, m) ==
       onFulfilled == CreateBuiltinFunction(cap.s, <<"Module", "asyncFulfilled">>, 0, <<>>, m)
       onRejected == CreateBuiltinFunction(onFulfilled.s, <<"Module", "asyncRejected">>, 0, <<>>, m)
       then == AddPromiseReactions(onRejected.s, Val(cap).promise, Val(onFulfilled), Val(onRejected), Empty)
-  IN AsyncFunctionStep(Val(cap), EvaluateDisposing(then.s, ModuleContext(ModuleAt(s, m).env), ModuleItems(ModuleAt(s, m).node))).s
+  IN AsyncFunctionStep([kind |-> "async", capability |-> Val(cap), f |-> Empty, this |-> Empty],
+                       EvaluateDisposing(then.s, ModuleContext(ModuleAt(s, m).env), ModuleItems(ModuleAt(s, m).node))).s
 \* AsyncModuleExecutionFulfilled (§16.2.1.6.1.3.4), returning the state.
 AsyncModuleExecutionFulfilled(s, m) ==
   IF ModuleAt(s, m).status = "evaluated" THEN s ELSE
@@ -17636,13 +17715,14 @@ AsyncModuleExecutionFulfilled(s, m) ==
 SettleEvaluated(s, m) ==
   LET s1 == SetModule(s, m, [asyncOrder |-> -1, status |-> "evaluated"]) IN
   IF ModuleAt(s1, m).capability = Empty THEN s1 ELSE Call(s1, ModuleAt(s1, m).capability.resolve, Undefined, <<Undefined>>).s
-\* GatherAvailableAncestors (§16.2.1.6.1.3.3), returning [s, list].
+\* GatherAvailableAncestors (§16.2.1.6.1.3.3), returning [s, list]. The specification reads the
+\* cycle root of a module that threw before its cycle was complete, which has none.
 GatherAvailableAncestors(s, m, list) == GatherFrom(s, ModuleAt(s, m).asyncParents, list)
 GatherFrom(s, parents, list) ==
   IF parents = <<>> THEN [s |-> s, list |-> list] ELSE
   LET ancestor == Head(parents)
       s1 == SetModule(s, ancestor, [pendingAsync |-> ModuleAt(s, ancestor).pendingAsync - 1])
-      more == CASE ancestor \in Range(list) \/ ModuleAt(s, ModuleAt(s, ancestor).cycleRoot).error # Empty -> [s |-> s, list |-> list]
+      more == CASE ancestor \in Range(list) \/ ModuleAt(s, ancestor).error # Empty \/ ModuleAt(s, ModuleAt(s, ancestor).cycleRoot).error # Empty -> [s |-> s, list |-> list]
                 [] ModuleAt(s1, ancestor).pendingAsync # 0 -> [s |-> s1, list |-> list]
                 [] ModuleAt(s1, ancestor).hasTLA -> [s |-> s1, list |-> Append(list, ancestor)]
                 [] OTHER -> GatherAvailableAncestors(s1, ancestor, Append(list, ancestor))
@@ -21773,7 +21853,6 @@ ResumeFrame(frame, r) ==
     [] frame.step = "InitializeThen" -> InitializeThen(frame.args[1], frame.args[2], r)
     [] frame.step = "LabelThen" -> LabelThen(frame.args[1], r)
     [] frame.step = "BreakTargetThen" -> BreakTargetThen(r)
-    [] frame.step = "LoopRunThen" -> LoopRunThen(frame.args[1], frame.args[2], r)
     [] frame.step = "LoopFromThen" -> LoopFromThen(frame.args[1], frame.args[2], r)
     [] frame.step = "DoWhileBodyThen" -> DoWhileBodyThen(frame.args[1], frame.args[2], frame.args[3], frame.args[4], r)
     [] frame.step = "DoWhileTestThen" -> DoWhileTestThen(frame.args[1], frame.args[2], frame.args[3], frame.args[4], r)

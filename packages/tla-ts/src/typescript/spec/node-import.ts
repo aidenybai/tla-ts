@@ -1,23 +1,15 @@
-export const NODE_IMPORT = `(function (hostLoad, hostDependencies, hostIsInstantiated, hostInstantiate, hostEvaluate, hostNamespace, hostFailure, hostUntrace) {
+export const NODE_IMPORT = `(function (hostLoad, hostDependencies, hostStatus, hostError, hostInstantiate, hostHasAsyncGraph, hostEvaluate, hostEvaluateSync, hostNamespace, hostFailure, hostUntrace, hostExplain) {
   "use strict";
   // Node's primordials: the built-ins as the realm first has them, which the program's code can't
   // replace.
   const uncurryThis = Function.prototype.bind.bind(Function.prototype.call);
-  const SafePromise = Promise;
-  const PromiseResolve = Promise.resolve.bind(Promise);
-  const PromisePrototypeThen = uncurryThis(Promise.prototype.then);
   const SafeMap = Map;
   const MapPrototypeGet = uncurryThis(Map.prototype.get);
   const MapPrototypeSet = uncurryThis(Map.prototype.set);
-  const SafeSet = Set;
-  const SetPrototypeHas = uncurryThis(Set.prototype.has);
-  const SetPrototypeAdd = uncurryThis(Set.prototype.add);
   const ArrayPrototypeMap = uncurryThis(Array.prototype.map);
-  const ArrayPrototypePush = uncurryThis(Array.prototype.push);
   const ObjectDefineProperty = Object.defineProperty;
   const SafeError = Error;
   const SafeTypeError = TypeError;
-  const resolvedPromise = PromiseResolve();
   const kIsNodeError = Symbol('kIsNodeError');
   // getMessage for a message that a function makes, which hostFailure gives with the url that
   // the function sets as its own property (setOwnProperty of lib/internal/util.js), if any.
@@ -74,61 +66,46 @@ export const NODE_IMPORT = `(function (hostLoad, hostDependencies, hostIsInstant
     const NodeError = MapPrototypeGet(nodeErrors, key);
     return hostUntrace(new NodeError(failure[2], failure[3]));
   };
-  const SafePromiseAllReturnVoid = (promises, mapFn) =>
-    new SafePromise((resolve, reject) => {
-      let pendingPromises = promises.length;
-      if (pendingPromises === 0) resolve();
-      const onFulfilled = () => {
-        if (--pendingPromises === 0) {
-          resolve();
-        }
-      };
-      for (let i = 0; i < promises.length; i++) {
-        const promise = mapFn != null ? mapFn(promises[i], i) : promises[i];
-        PromisePrototypeThen(PromiseResolve(promise), onFulfilled, reject);
-      }
-    });
   const loadCache = new SafeMap();
+  // ModuleLoader's getOrCreateModuleJob, which on the main thread resolves and links its graph
+  // synchronously, as a ModuleJobSync.
   const getOrCreateModuleJob = (module) => {
     const cached = MapPrototypeGet(loadCache, module);
     if (cached !== undefined) return cached;
-    const job = { module, linked: undefined, instantiated: hostIsInstantiated(module) ? resolvedPromise : undefined };
+    const job = { module, linked: undefined, evaluationPromise: undefined };
     MapPrototypeSet(loadCache, module, job);
     job.linked = ArrayPrototypeMap(hostDependencies(module), getOrCreateModuleJob);
     return job;
   };
-  const asyncInstantiate = async (job) => {
-    const jobsInGraph = new SafeSet();
-    // The jobs in the order that the set has them, which a SafeSet iterates without the program's
-    // iterators.
-    const jobsInOrder = [];
-    const addJobsToDependencyGraph = async (moduleJob) => {
-      if (SetPrototypeHas(jobsInGraph, moduleJob)) {
-        return;
-      }
-      SetPrototypeAdd(jobsInGraph, moduleJob);
-      ArrayPrototypePush(jobsInOrder, moduleJob);
-      const dependencyJobs = moduleJob.linked;
-      return SafePromiseAllReturnVoid(dependencyJobs, addJobsToDependencyGraph);
-    };
-    await addJobsToDependencyGraph(job);
-    hostInstantiate(job.module);
-    for (let i = 0; i < jobsInOrder.length; i++) {
-      jobsInOrder[i].instantiated = resolvedPromise;
-    }
-  };
-  const instantiate = (job) => {
-    if (job.instantiated === undefined) {
-      job.instantiated = asyncInstantiate(job);
-    }
-    return job.instantiated;
-  };
   const run = async (job) => {
-    await instantiate(job);
+    const status = hostStatus(job.module);
+    // If the module was previously required and errored, reject from import() again.
+    if (status === 'errored') {
+      throw hostError(job.module);
+    }
+    if (status === 'evaluated') {
+      // Already evaluated (e.g. previously require()'d and now import()'d again).
+      if (job.evaluationPromise) {
+        await job.evaluationPromise;
+      }
+      return { module: job.module };
+    }
+    if (status === 'uninstantiated') {
+      hostInstantiate(job.module);
+    }
+    if (hostHasAsyncGraph(job.module)) {
+      // Has top-level \`await\`: fall back to async evaluation
+      job.evaluationPromise = hostEvaluate(job.module);
+      await job.evaluationPromise;
+      job.evaluationPromise = undefined;
+      return { module: job.module };
+    }
+    // No top-level \`await\`: evaluate synchronously
     try {
-      await hostEvaluate(job.module);
-    } catch (e) {
-      throw e;
+      hostEvaluateSync(job.module);
+    } catch (evaluateError) {
+      hostExplain(evaluateError, job.module);
+      throw evaluateError;
     }
     return { module: job.module };
   };

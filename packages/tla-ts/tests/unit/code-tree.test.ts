@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Definition } from "../../src/ast";
+import { isNarrowCode } from "../../src/dependencies";
 import { tokenize } from "../../src/lexer";
 import { parenthesizedRanges, parseModule } from "../../src/parser";
 import { getParsedTexts } from "../../src/tlc/order";
@@ -35,6 +36,7 @@ import {
   withInnerLines,
 } from "../../src/typescript/spec/code-store";
 import {
+  type CodeDefinition,
   getStoredCodeLength,
   layOutModule,
   layOutStoredModule,
@@ -42,6 +44,7 @@ import {
   printCode,
   printCodeDefinition,
 } from "../../src/typescript/spec/code-tree";
+import { compactCode } from "../../src/typescript/spec/compile";
 import { getPatchedUnits, getPatches, joinInHalves } from "../../src/typescript/spec/units";
 
 const POSITIONS = new Set([
@@ -58,6 +61,11 @@ const POSITIONS = new Set([
 
 const getTree = (definition: CodeNode) => materializeDefinition(getCodeStore(), definition);
 const printStored = (definition: CodeNode) => printCodeDefinition(getTree(definition));
+
+const printCompacted = (definitions: CodeDefinition[]) =>
+  compactCode(definitions, false).map((item) =>
+    item.definition.code === undefined ? item.definition.text : printStored(item.definition.code),
+  );
 
 const getSyntax = (definition: Definition) =>
   JSON.parse(JSON.stringify(definition, (key, value) => (POSITIONS.has(key) ? undefined : value)));
@@ -244,6 +252,20 @@ const getModuleParts = () => [
 ];
 
 describe("the layout of a program's code", () => {
+  it("records a quoted string once whether text or a stored definition uses it first", () => {
+    installCodeStore();
+    const laidOut = layOutStoredModule("Code", [
+      "---- MODULE Code ----",
+      defineOperator("Quoted", [], tuple([string('"error"'), string('"String"')])),
+      'Before == "error"',
+      defineOperator("Both", [], tuple([string("error"), string("String")])),
+      'After == "String"',
+      "====",
+    ]);
+    const tokens = tokenize(laidOut.getText());
+    expect(laidOut.texts.parsed).toEqual([...new Set(getParsedTexts(tokens))]);
+  });
+
   it("places each node where the parser reads it in the text it prints as", () => {
     const parts = getModuleParts();
     const laidOut = layOutStoredModule("Code", parts);
@@ -354,6 +376,51 @@ describe("the layout of a program's code", () => {
     expect(store.kinds[tuple([numeral(70000)])]).toBe(CODE_KINDS.Tuple);
   });
 
+  it("keeps a decimal in a compacted tuple for TLC to reject", () => {
+    installCodeStore();
+    const code = defineOperator("Position", [], tuple([65, 66.5, 67, 68].map(numeral)));
+    const text = printCompacted([{ name: "Position", arity: 0, code }]);
+    expect(text.join("\n")).toContain("<<65, 66.5, 67, 68>>");
+  });
+
+  it("inlines a short tuple used once in a tree even when source text names it", () => {
+    for (const isTextFirst of [true, false]) {
+      installCodeStore();
+      const source = { name: "Raw", arity: 0, text: "Raw == <<65>>" };
+      const code = defineOperator("Use", [], apply("F", [codeUnits("A")]));
+      const tree = { name: "Use", arity: 0, code };
+      const text = printCompacted(isTextFirst ? [source, tree] : [tree, source]);
+      expect(text).toEqual([
+        'Units1 == StringUnits("A")',
+        ...(isTextFirst
+          ? ["Raw == Units1", "Use == F(<<65>>)"]
+          : ["Use == F(<<65>>)", "Raw == Units1"]),
+      ]);
+    }
+  });
+
+  it("counts both references to the same short tuple", () => {
+    installCodeStore();
+    const units = codeUnits("A");
+    const code = defineOperator("Use", [], apply("F", [units, units]));
+    expect(printCompacted([{ name: "Use", arity: 0, code }])).toEqual([
+      'Units1 == StringUnits("A")',
+      "Use == F(Units1, Units1)",
+    ]);
+  });
+
+  it("starts a new run where code points take two UTF-16 units", () => {
+    installCodeStore();
+    const text = Array.from({ length: 4096 }, (_value, index) =>
+      String.fromCodePoint(65534 + index),
+    ).join("");
+    const code = defineOperator("Use", [], apply("F", [codeUnits(text)]));
+    expect(printCompacted([{ name: "Use", arity: 0, code }])).toEqual([
+      "Units1 == CodeUnitsOfRuns(<<65534, 65536>>, <<2, 8190>>)",
+      "Use == F(Units1)",
+    ]);
+  });
+
   it("places a node of a tree at another line than its text puts it", () => {
     const parts = getModuleParts();
     const laidOut = layOutStoredModule("Code", parts);
@@ -361,5 +428,27 @@ describe("the layout of a program's code", () => {
       .map((part) => (typeof part === "string" ? part : printStored(part).replaceAll("\n", " ")))
       .join("\n");
     expect(getPlacedSyntax(laidOut.module)).not.toBe(getPlacedSyntax(parseModule(text)));
+  });
+});
+
+describe("the search for strings that TLC fingerprints by their low bytes", () => {
+  const isNarrow = (createBody: () => CodeNode | string) => {
+    const store = installCodeStore();
+    defineOperator("Value", [], createBody());
+    return isNarrowCode(store);
+  };
+
+  it("finds a character above U+00FF in a nested string", () => {
+    expect(isNarrow(() => tuple([string("a"), setOf([string("\u2192")])]))).toBe(false);
+  });
+
+  it("finds an operator that reads strings from a file", () => {
+    expect(isNarrow(() => tuple([apply("JsonDeserialize", [string("a.json")])]))).toBe(false);
+  });
+
+  it("passes over Latin-1 strings and code units", () => {
+    expect(
+      isNarrow(() => tuple([string("\u00ff"), codeUnits("\u2192"), apply("Len", ["a"])])),
+    ).toBe(true);
   });
 });

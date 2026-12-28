@@ -14,7 +14,7 @@ interface TitleProps extends PartProps {
 }
 
 const HeroTitle = (props: TitleProps) => (
-  <h1 className="group/logo flex items-center gap-2 font-pixel text-[22px]/8 text-foreground">
+  <h1 className="group/logo flex items-center gap-2 font-serif text-[22px]/8 text-foreground">
     <Logo isDancing={props.isDancing} />
     {props.children}
   </h1>

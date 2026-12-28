@@ -79,6 +79,13 @@ describe("the SMT encoding names an integer literal by its digits, as tlapm does
     ]);
   });
 
+  it("preserves positive based literals when OCaml would wrap or reject them", async () => {
+    const result = await encodeUntyped(String.raw`\h8000000000000000 # \h4000000000000000`);
+    expect(getLiteralAxioms(result.script)).toContain(
+      "IntLitDistinct 9223372036854775808 4611686018427387904",
+    );
+  });
+
   // tlapm reads a literal with int_of_string, which fails beyond 2^62 - 1.
   it("keeps every digit of a literal beyond OCaml's integers", async () => {
     const result = await encodeUntyped("1000000000000000000000001 # 1000000000000000000000000");

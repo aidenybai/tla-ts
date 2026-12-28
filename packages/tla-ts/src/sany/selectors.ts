@@ -104,6 +104,7 @@ export const getSelectorItems = (expression: Expression): SelectorItem[] | undef
               args: selector.args.length > 0 ? selector.args : undefined,
             };
           case "Operand":
+            // Deviation from SANY: Generator#selectorToNode reads the number with Integer.parseInt, so a selector past 2147483647 throws NumberFormatException; tla-ts reports a nonexistent operand.
             return { op: selector.operand, name: String(selector.operand), args: undefined };
           case "Bound":
             return { op: "Null", name: "!(...)", args: selector.args };

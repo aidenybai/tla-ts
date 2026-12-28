@@ -1,4 +1,4 @@
-import { TlaAssertionError, TlaModuleError } from "../errors";
+import { TlaAssertionError, TlaEvalSourceError, TlaModuleError } from "../errors";
 import type { Builtin, Context } from "../evaluate";
 import { prettyPrint, prettyPrintT } from "../pretty-print";
 import {
@@ -12,21 +12,23 @@ import {
   getThunk,
   getValue,
   overrideWithJava,
-  toEnumeratedSet,
+  getSetArgumentElements,
 } from "../builtins";
 import {
   EMPTY_STATE,
+  isBeforeChecker,
+  UNROLL_STATE,
   getNamedRegisters,
   NAMED_REGISTER_PREFIX,
   PERIODIC_STATE,
   type CheckerRuntime,
 } from "../runtime";
+import { createPermutationSet } from "../permutation-set";
 import { createActionRecord, createTlcRecord, setTlcValue } from "./tlcext-operators";
 import { getRandomElement } from "./random";
 import {
   ANY_SET,
   createFunction,
-  createSet,
   createSortedFunction,
   createTuple,
   combineFunctions,
@@ -50,6 +52,7 @@ import { zeroPad } from "./messages";
 const formatCalendarVersion = (date: Date) =>
   `${date.getUTCFullYear()}.${zeroPad(date.getUTCMonth() + 1)}.${zeroPad(date.getUTCDate())}.${zeroPad(date.getUTCHours())}${zeroPad(date.getUTCMinutes())}${zeroPad(date.getUTCSeconds())}`;
 
+// Deviation from TLC: IdThread#getLocalValues sizes its copy by idx + 1, which overflows for register 2147483647, so TLCGet("all") drops that register.
 export const getRegisterFunction = <Key extends Value>(workerRegisters: Map<Key, Value>[]) =>
   createFunction(
     [...workerRegisters[0].keys()].map((key): [Value, Value] => [
@@ -97,14 +100,14 @@ const getRuntimeValue = (
   const isUndefined =
     runtime.version === "1.7.4"
       ? !TLC_174_KEYS.has(key) || (!runtime.isStarted && CHECKER_KEYS_174.has(key))
-      : (!runtime.isStarted || state === EMPTY_STATE) && CHECKER_KEYS.has(key);
+      : (!runtime.isStarted || isBeforeChecker(state)) && CHECKER_KEYS.has(key);
   if (isUndefined) throw new TlaModuleError(`TLCGet(${key}) was undefined.`);
   const simulated = runtime.getSimulationValue?.(key, state);
   if (simulated !== undefined) return simulated;
   const duration = Math.floor((Date.now() - runtime.startedAt) / 1000);
   switch (key) {
     case "level":
-      return state === undefined
+      return state === undefined || state === UNROLL_STATE
         ? 0
         : state === EMPTY_STATE || state === PERIODIC_STATE
           ? 1
@@ -158,7 +161,7 @@ const getRuntimeValue = (
       return getRegisterFunction(getWorkers(runtime).map((worker) => getNamedRegisters(worker)));
   }
   if (key.startsWith(NAMED_REGISTER_PREFIX)) {
-    const value = state === EMPTY_STATE ? undefined : getNamedRegisters(runtime).get(key);
+    const value = isBeforeChecker(state) ? undefined : getNamedRegisters(runtime).get(key);
     if (value === undefined) throw new TlaModuleError(`TLCGet(${key}) was undefined.`);
     return value;
   }
@@ -169,7 +172,7 @@ const getRuntimeValue = (
 const getTlcValue = (runtime: CheckerRuntime, key: Value, context: Context | undefined) => {
   // Deviation from TLC: under -dfid, a register read or set before the search, as in ASSUME or Init, reaches a DFIDWorker that DFIDModelChecker hasn't created and throws a NullPointerException.
   if (typeof key === "number" && key >= 0) {
-    const value = context?.state === EMPTY_STATE ? undefined : runtime.registers.get(key);
+    const value = isBeforeChecker(context?.state) ? undefined : runtime.registers.get(key);
     if (value === undefined) throw new TlaModuleError(`TLCGet(${key}) was undefined.`);
     return value;
   }
@@ -180,16 +183,6 @@ const getTlcValue = (runtime: CheckerRuntime, key: Value, context: Context | und
   }
   return getRuntimeValue(runtime, key, context?.state);
 };
-
-const getPermutations = (elements: Value[]): Value[][] =>
-  elements.length === 0
-    ? [[]]
-    : elements.flatMap((element, index) =>
-        getPermutations([...elements.slice(0, index), ...elements.slice(index + 1)]).map((rest) => [
-          element,
-          ...rest,
-        ]),
-      );
 
 const convertLikeTlcEval = (value: Value): Value => {
   if (typeof value !== "object") return value;
@@ -232,10 +225,10 @@ export const createTlcOperators = (
   defineOperator("Assert", 2, (args) => {
     if (getValue(args, 0, "Assert") !== true) {
       const message = getValue(args, 1, "Assert");
-      throw new TlaAssertionError(
-        `The first argument of Assert evaluated to FALSE; the second argument was:\n${prettyPrint(formatValue(message))}`,
-        typeof message === "string",
-      );
+      const text = `The first argument of Assert evaluated to FALSE; the second argument was:\n${prettyPrint(formatValue(message))}`;
+      throw runtime.isStopLearned(text)
+        ? new TlaEvalSourceError(text, undefined)
+        : new TlaAssertionError(text, typeof message === "string");
     }
     return true;
   }),
@@ -263,20 +256,12 @@ export const createTlcOperators = (
     }),
     isStateLevel: false,
   },
-  defineOperator("Permutations", 1, (args) => {
-    const elements = toEnumeratedSet(
-      getValue(args, 0, "Permutations"),
-      "Permutations",
-      "a finite set",
-    ).elements;
-    return createSet(
-      getPermutations(elements).map((permutation) =>
-        createFunction(
-          elements.map((element, index): [Value, Value] => [element, permutation[index]]),
-        ),
-      ),
-    );
-  }),
+  defineOperator("Permutations", 1, (args) =>
+    createPermutationSet(
+      getSetArgumentElements(getValue(args, 0, "Permutations"), "Permutations", "a finite set"),
+      createSortedFunction,
+    ),
+  ),
   defineHigherOrderOperator("SortSeq", 2, (args) => {
     const sequence = getValue(args, 0, "SortSeq");
     const elements = getSequenceElements(sequence);
@@ -313,18 +298,21 @@ export const createTlcOperators = (
         ),
         "public static tlc2.value.impl.Value tlc2.module.TLCGetSet.TLCGetEval(tlc2.tool.impl.Tool,tla2sany.semantic.ExprOrOpArgNode[],tlc2.util.Context,tlc2.tool.TLCState,tlc2.tool.TLCState,int,tlc2.tool.coverage.CostModel)",
       ),
-  {
-    ...defineStateOperator("TLCSet", 2, (args, context) => {
-      setTlcValue(
-        runtime,
-        getValue(args, 0, "TLCSet"),
-        getValue(args, 1, "TLCSet"),
-        context?.state,
-      );
-      return true;
-    }),
-    isStateLevel: false,
-  },
+  overrideWithJava(
+    {
+      ...defineStateOperator("TLCSet", 2, (args, context) => {
+        setTlcValue(
+          runtime,
+          getValue(args, 0, "TLCSet"),
+          getValue(args, 1, "TLCSet"),
+          context?.state,
+        );
+        return true;
+      }),
+      isStateLevel: false,
+    },
+    `public static tlc2.value.impl.Value tlc2.module.${runtime.version === "1.7.4" ? "TLC" : "TLCGetSet"}.TLCSet(tlc2.value.impl.Value,tlc2.value.impl.Value)`,
+  ),
   defineConstant("Any", ANY_SET),
   defineOperator("RandomElement", 1, (args) =>
     getRandomElement(getValue(args, 0, "RandomElement"), runtime.getRandom()),

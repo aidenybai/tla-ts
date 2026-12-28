@@ -1,7 +1,13 @@
 import { TlapmBugError, TlaProverError, TlaUnsupportedError } from "../../errors";
 import { createContext, getBoundName, popNames, pushName } from "../../obligations/printer";
 import type { Bound, Builtin, Expr, Sequent } from "../../obligations/expression";
-import { getUnprintableError, pickle, printFact, splitFirstBound } from "../first-order";
+import {
+  getSuccessorCount,
+  getUnprintableError,
+  pickle,
+  printFact,
+  splitFirstBound,
+} from "../first-order";
 
 const cook = (name: string) => `is${pickle(name)}`;
 
@@ -97,8 +103,21 @@ const HEADER = [
 ].join("\n");
 
 const getSuccessors = (integer: string) => {
-  const count = Number.parseInt(integer, 10);
+  const count = getSuccessorCount(integer);
   return `${"succ[".repeat(count)}0${"]".repeat(count)}`;
+};
+
+const printCharacter = (character: string) => {
+  const code = character.charCodeAt(0);
+  return `char(${getSuccessors(String(code >> 4))}, ${getSuccessors(String(code & 15))})`;
+};
+
+// Deviation from tlapm: it prints every string between '' and '', so a '' inside one ends it and the rest is read as a formula, and Isabelle rejects a backslash.
+const printString = (value: string) => {
+  const characters = value.replaceAll('\\"', '"');
+  return /''|'$|\\/.test(characters)
+    ? `\\<langle>${characters.split("").map(printCharacter).join(", ")}\\<rangle>`
+    : `''${value}''`;
 };
 
 const getTheoryHeader = (name: string, isVerbose: boolean) => [
@@ -245,9 +264,10 @@ const printLemma = (sequent: Sequent) => {
             (name) => `Choice(%${name}. ${printExpr(expression.body)})`,
           );
         const domain = printExpr(expression.domain);
+        // Deviation from tlapm: it writes bChoice, which no theory of Isabelle/TLA+ defines.
         return withBound(
           expression.name,
-          (name) => `bChoice(${domain}, %${name}. ${printExpr(expression.body)})`,
+          (name) => `bChoose(${domain}, %${name}. ${printExpr(expression.body)})`,
         );
       }
       case "SetSt": {
@@ -329,7 +349,7 @@ const printLemma = (sequent: Sequent) => {
           : `Case(<<${conditions}>>,<<${bodies}>>)`;
       }
       case "String":
-        return `''${expression.value}''`;
+        return printString(expression.value);
       case "Num":
         if (expression.fraction !== "") throw new TlaUnsupportedError("real constants");
         return `(${getSuccessors(expression.integer)})`;

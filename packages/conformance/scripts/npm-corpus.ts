@@ -98,6 +98,9 @@ const isNpmPackage = (value: unknown): value is NpmPackage =>
   typeof value.commit === "string" &&
   /^[a-f0-9]{40}$/.test(value.commit);
 
+export const getNpmDirectory = (repository: string, commit: string) =>
+  join(NPM_DIRECTORY, repository.slice("https://github.com/".length, -4), commit);
+
 export const getNpmRepositories = (filter?: string, manifest = NPM_MANIFEST): NpmRepository[] => {
   const packages: unknown = JSON.parse(fileSystem.readFileSync(manifest, "utf8"));
   if (!Array.isArray(packages) || packages.length === 0 || !packages.every(isNpmPackage))
@@ -117,11 +120,7 @@ export const getNpmRepositories = (filter?: string, manifest = NPM_MANIFEST): Np
       packages: [entry.name],
       repository: entry.repository,
       commit: entry.commit,
-      directory: join(
-        NPM_DIRECTORY,
-        entry.repository.slice("https://github.com/".length, -4),
-        entry.commit,
-      ),
+      directory: getNpmDirectory(entry.repository, entry.commit),
     });
   }
   const selected = [...repositories.values()].filter(
@@ -183,6 +182,13 @@ export const getNpmFiles = async (repository: NpmRepository): Promise<string[]> 
     .sort();
 };
 
+export const NPM_CHECKER_ARGUMENTS = [
+  "--stack-size=8000",
+  join(import.meta.dirname, "../../tla-ts/dist/cli.js"),
+  "-strictThrows",
+  ...DETERMINISTIC_ARGUMENTS,
+];
+
 export const checkNpmFile = (directory: string, file: string, coverage?: CoverageNote) => {
   if (coverage?.kind === "intractable")
     return Promise.resolve<FileResult>({
@@ -207,17 +213,10 @@ export const checkNpmFile = (directory: string, file: string, coverage?: Coverag
       note: `The npm corpus does not verify TypeScript declaration contracts.${isWpt ? " WPT browser harness and environment remain unverified." : ""}`,
     });
   return new Promise<FileResult>((resolve, reject) => {
-    const child = spawn(
-      process.execPath,
-      [
-        "--stack-size=8000",
-        join(import.meta.dirname, "../../tla-ts/dist/cli.js"),
-        "-strictThrows",
-        ...DETERMINISTIC_ARGUMENTS,
-        file,
-      ],
-      { cwd: directory, stdio: ["ignore", "pipe", "pipe"] },
-    );
+    const child = spawn(process.execPath, [...NPM_CHECKER_ARGUMENTS, file], {
+      cwd: directory,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));

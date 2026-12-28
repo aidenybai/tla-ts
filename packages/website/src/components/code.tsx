@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { APPLE_PLATFORM, createPartsContext } from "@/lib/utils";
-import type { LineNote } from "@/lib/run-worker";
+import type { LineNote } from "@/lib/run-check";
 import type { Search, SearchState } from "@/lib/search";
 import { getLineHoveredName } from "@/lib/line-marks";
 import type { OutputRow } from "@/lib/output-rows";
 import type { Mark, Source } from "@/lib/site-data";
 import { useIsHydrated } from "@/hooks/use-is-hydrated";
+import type { RunState } from "@/hooks/use-run";
 import { useTokenMorph } from "@/hooks/use-token-morph";
 import { CodeComment, CodeFold, CodeLine } from "./code-line";
 import { CopyButton } from "./copy-button";
@@ -65,8 +66,7 @@ const CodeRoot = (props: RootProps) => {
   const lines = props.source.lines;
   const rows = useMemo(
     () =>
-      props.rows ??
-      lines.map((tokens, index): OutputRow => ({ kind: "line", number: index + 1, tokens })),
+      props.rows ?? lines.map((_tokens, index): OutputRow => ({ kind: "line", number: index + 1 })),
     [props.rows, lines],
   );
   const isMultiline = lines.length > 1;
@@ -91,7 +91,9 @@ const CodeRoot = (props: RootProps) => {
       <div
         className={cn(
           "relative flex w-full flex-wrap gap-2 overflow-hidden bg-card pl-4 shadow-raised",
-          isMultiline ? "rounded-[18px] py-4 pr-4" : "h-11 items-center rounded-[14px] pr-1.5",
+          isMultiline
+            ? "rounded-[18px] py-4 pr-4"
+            : "min-h-11 items-center rounded-[14px] py-1.5 pr-1.5",
         )}
       >
         {props.children}
@@ -107,7 +109,7 @@ const CodeContent = () => {
   useTokenMorph(contentRef, code.morphKey, code.colors);
   if (!code.isMultiline)
     return (
-      <code className="min-w-0 flex-1 truncate font-mono text-[13px]/[1.7] text-foreground">
+      <code className="min-w-0 flex-1 font-mono text-[13px]/[1.7] text-foreground">
         <CodeLine tokens={code.source.lines[0]} />
       </code>
     );
@@ -138,7 +140,7 @@ const CodeContent = () => {
     return (
       <CodeLine
         key={row.number}
-        tokens={row.tokens}
+        tokens={code.source.lines[row.number - 1]}
         number={row.number}
         isNumberHidden
         marks={marks}
@@ -174,7 +176,7 @@ const CodeContent = () => {
         setHoveredName(event.target.dataset.region ?? code.lineMarks?.at(line - 1)?.at(0)?.name);
       }}
       onPointerLeave={() => setHoveredName(undefined)}
-      className="@container relative w-full min-w-0 font-mono text-code/[1.7] text-foreground"
+      className="@container relative block w-full min-w-0 font-mono text-code/[1.7] text-foreground"
     >
       {rows}
     </code>
@@ -186,7 +188,7 @@ interface HeaderProps {
 }
 
 const CodeHeader = (props: HeaderProps) => (
-  <div className="relative z-10 -mt-4 -mr-4 -ml-4 flex w-[calc(100%+2rem)] shrink-0 items-center gap-1.5 border-b max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] bg-card py-2 pr-2.5 pl-4 text-sm">
+  <div className="relative z-10 -mt-4 -mr-4 -ml-4 flex font-sans w-[calc(100%+2rem)] shrink-0 items-center gap-1.5 border-b max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] bg-card py-2 pr-2.5 pl-4 text-sm">
     {props.children}
   </div>
 );
@@ -202,7 +204,7 @@ const CodeViews = (props: ViewsProps) => (
     variant="pill"
     value={props.view}
     onValueChange={(value) => props.setView(VIEWS.find((view) => view === value) ?? "typescript")}
-    className="mr-1 -ml-1.5 max-sm:justify-self-start"
+    className="mr-1 -ml-1.5 max-sm:max-w-full max-sm:flex-wrap max-sm:rounded-[1.25rem] max-sm:justify-self-start"
   >
     <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
     <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>
@@ -229,42 +231,42 @@ const CodeActions = (props: ActionsProps) => {
 };
 
 interface RunProps {
-  isRunning: boolean;
-  isDone: boolean;
+  state: RunState;
   isSuggested?: boolean;
   onRun: () => void;
 }
 
 const CodeRun = (props: RunProps) => {
   const isHydrated = useIsHydrated();
-  const label = props.isRunning ? "Running" : props.isDone ? "Run again" : "Run";
+  const isRunning = props.state === "running";
+  const label = isRunning ? "Running" : props.state === "done" ? "Run again" : "Run";
   return (
     <Tooltip.Root>
       <Tooltip.Trigger
         closeOnClick={false}
         render={
           <Button
-            variant={props.isDone || props.isRunning ? "outline" : "success"}
+            variant={props.state === "idle" ? "success" : "outline"}
             size="icon"
             data-run
             aria-label={label}
             disabled={!isHydrated}
-            aria-disabled={props.isRunning}
-            aria-busy={props.isRunning}
-            onClick={() => !props.isRunning && props.onRun()}
+            aria-disabled={isRunning}
+            aria-busy={isRunning}
+            onClick={() => !isRunning && props.onRun()}
             className={cn(
               props.isSuggested &&
-                !props.isRunning &&
+                !isRunning &&
                 "motion-safe:animate-pulse-ring motion-reduce:ring-3 motion-reduce:ring-success/40",
             )}
           />
         }
       >
-        <RunIcon isRunning={props.isRunning} isDone={props.isDone} />
+        <RunIcon state={props.state} />
       </Tooltip.Trigger>
       <Tooltip.Content>
         {label}
-        {isHydrated && !props.isRunning && (
+        {isHydrated && !isRunning && (
           <Kbd isInline>{APPLE_PLATFORM.test(navigator.platform) ? "⌘↵" : "Ctrl ↵"}</Kbd>
         )}
       </Tooltip.Content>

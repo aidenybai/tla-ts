@@ -8,13 +8,18 @@ import { getErrorExitCode, TlaHeapLimitError } from "./errors";
 import {
   createHeldOutput,
   createPipedOutput,
+  dropHeldOutput,
   flushHeldOutput,
+  getHeldExitCode,
+  getHeldFile,
   getHeldOutput,
+  hasNextFile,
   type HeldOutput,
   holdWrite,
   releaseOutOfHeap,
+  reportFileChecked,
   reportOutOfHeap,
-  waitForRelease,
+  type SharedHeldOutput,
   writeAll,
 } from "./cli/held-output";
 import { getChildGroup } from "./cli/shared-groups";
@@ -48,7 +53,9 @@ const startWorker = (argv: string[], workerData: object) => {
   const threads = process.getBuiltinModule("node:worker_threads");
   return new threads.Worker(new URL(import.meta.url), {
     argv,
+    env: threads.SHARE_ENV,
     workerData: {
+      isOwnThread: true,
       mainGlobals: Object.getOwnPropertyNames(globalThis),
       mainProcessKeys: listProcessKeys(),
       ...workerData,
@@ -60,9 +67,9 @@ const startWorker = (argv: string[], workerData: object) => {
   });
 };
 
-const runOnWorker = (heldExports: readonly number[]) => {
+const runOnWorker = (held: SharedHeldOutput, heldExports: readonly number[]) => {
   const heapMb = Math.floor(getHeapStatistics().heap_size_limit / 2 ** 20);
-  const held = createHeldOutput();
+  const firstFile = getHeldFile(held);
   let isOutOfHeap = false;
   const flushOnSignal = (signal: NodeJS.Signals) => {
     flushHeldOutput(held);
@@ -70,10 +77,6 @@ const runOnWorker = (heldExports: readonly number[]) => {
   };
   process.once("SIGINT", flushOnSignal);
   process.once("SIGTERM", flushOnSignal);
-  void waitForRelease(held).then(() => {
-    process.removeListener("SIGINT", flushOnSignal);
-    process.removeListener("SIGTERM", flushOnSignal);
-  });
   startWorker(process.argv.slice(2), { heldOutput: held, heldExports })
     .on("error", (error: Error & { code?: string }) => {
       if (error.code !== "ERR_WORKER_OUT_OF_MEMORY") {
@@ -81,16 +84,23 @@ const runOnWorker = (heldExports: readonly number[]) => {
         reportCrash(error);
       }
       isOutOfHeap = true;
-      const retried = releaseOutOfHeap(held, heldExports);
+      process.removeListener("SIGINT", flushOnSignal);
+      process.removeListener("SIGTERM", flushOnSignal);
+      const file = getHeldFile(held);
+      const retried =
+        file !== firstFile && dropHeldOutput(held) ? [] : releaseOutOfHeap(held, heldExports);
       if (retried) {
-        process.removeListener("SIGINT", flushOnSignal);
-        process.removeListener("SIGTERM", flushOnSignal);
-        runOnWorker(retried);
-        return;
+        const exitCode = getHeldExitCode(held);
+        return runOnWorker(createHeldOutput({ file, exitCode, isHeaded: true }), retried);
       }
       const stop = new TlaHeapLimitError(heapMb);
       console.error(`${stop.name}: ${stop.message}`);
-      process.exitCode = getErrorExitCode(stop);
+      reportFileChecked(held, getErrorExitCode(stop));
+      if (hasNextFile(held)) {
+        const exitCode = getHeldExitCode(held);
+        return runOnWorker(createHeldOutput({ file: file + 1, exitCode, isHeaded: false }), []);
+      }
+      process.exitCode = getHeldExitCode(held);
     })
     .on("exit", (code) => {
       flushHeldOutput(held);
@@ -108,15 +118,18 @@ const getWrite =
     return true;
   };
 
-void import("./cli/shared").then((shared) => {
-  const isProgram = process.argv.slice(2).some(shared.isProgramArgument);
+void import("./cli/shared").then(async (shared) => {
+  const args = process.argv.slice(2);
+  const isProgram =
+    shared.isProgramRun(args) ||
+    (args.some(shared.isService) && (await import("./cli/java-launch")).isServiceChecked(args));
   const isMain = !isProgram || process.getBuiltinModule("node:worker_threads").isMainThread;
   if (isMain) process.on("uncaughtException", reportCrash);
   if (isProgram && isMain) {
     // V8's HeapController grows the old generation after a full GC by a factor from GC speed over mutator speed, which startup timing can drop to 1.4 and force a second full GC.
     setFlagsFromString("--initial-old-space-size=160");
     const group = getChildGroup();
-    if (group === undefined) return runOnWorker([]);
+    if (group === undefined) return runOnWorker(createHeldOutput(), []);
     return void startWorker(process.argv.slice(3), {
       heldOutput: createPipedOutput(),
       heldExports: group.heldExports,
@@ -134,14 +147,14 @@ void import("./cli/shared").then((shared) => {
   const held = isProgram ? getHeldOutput() : undefined;
   process.stdout.write = getWrite(1, held);
   process.stderr.write = getWrite(2, held);
-  // V8's Sparkplug compiles warm functions to baseline code that a CLI run's mostly cold front end never repays.
-  setFlagsFromString("--no-sparkplug");
+  // V8's Sparkplug compiles warm functions to baseline code that a short TLA+ check's cold front end never repays.
+  if (!isProgram && process.argv[2] !== "prove") setFlagsFromString("--no-sparkplug");
   // V8 caches only functions compiled with their script, so the CLI's modules and a program's natives compile whole.
   if (isCompileCached) setFlagsFromString("--no-lazy");
   return Promise.all([import("./cli/run"), isProgram && import("./js-tla-native")]).then(
     async (modules) => {
       setFlagsFromString("--lazy");
-      await modules[0].runCli();
+      await modules[0].runCli(held);
       // Node's exit drains V8's platform tasks, which finishes an incremental GC that a finished run never needs. A program's worker thread ends faster without process.exit().
       if (!isProgram) process.exit();
     },

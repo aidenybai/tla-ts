@@ -40,7 +40,8 @@ export const readMarshaled = (bytes: Uint8Array, offset: number) => {
   if (bytes.length < offset + HEADER_SIZE || view.getUint32(offset) !== MAGIC_NUMBER_SMALL)
     throw new TlaProofError("corrupted fingerprint file");
   const end = offset + HEADER_SIZE + view.getUint32(offset + 4);
-  const objects: OcamlValue[] = [];
+  if (end > bytes.length) throw new TlaProofError("corrupted fingerprint file");
+  const objects: (OcamlValue | undefined)[] = [];
   let position = offset + HEADER_SIZE;
   const take = (length: number) => {
     const start = position;
@@ -57,11 +58,17 @@ export const readMarshaled = (bytes: Uint8Array, offset: number) => {
   };
   const readBlock = (tag: number, size: number): OcamlBlock => {
     const value = createBlock(tag);
-    if (size > 0) objects.push(value);
+    if (size === 0) return value;
+    const slot = objects.push(undefined) - 1;
     for (let index = 0; index < size; index++) value.fields.push(read());
+    objects[slot] = value;
     return value;
   };
-  const readShared = (distance: number) => objects[objects.length - distance];
+  const readShared = (distance: number) => {
+    const object = objects[objects.length - distance];
+    if (object === undefined) throw new TlaProofError("corrupted fingerprint file");
+    return object;
+  };
   const read = (): OcamlValue => {
     const code = bytes[take(1)];
     if (code >= PREFIX.smallBlock) return readBlock(code & 0xf, (code >> 4) & 0x7);

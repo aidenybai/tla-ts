@@ -1,4 +1,42 @@
-export const trimJava = (text: string) => text.replace(/^[\0-\x20]+|[\0-\x20]+$/g, "");
+const DECIMAL_DIGIT = /^\p{Nd}$/u;
+
+const getDigitValue = (code: number) => {
+  let zero = code;
+  while (DECIMAL_DIGIT.test(String.fromCharCode(zero - 1))) zero--;
+  return (code - zero) % 10;
+};
+
+export const parseJavaInt = (text: string) => {
+  const isNegative = text[0] === "-";
+  const start = isNegative || text[0] === "+" ? 1 : 0;
+  if (text.length === start) return undefined;
+  const limit = isNegative ? 2 ** 31 : 2 ** 31 - 1;
+  let result = 0;
+  for (let index = start; index < text.length; index++) {
+    if (!DECIMAL_DIGIT.test(text[index])) return undefined;
+    result = result * 10 + getDigitValue(text.charCodeAt(index));
+    if (result > limit) return undefined;
+  }
+  return isNegative && result > 0 ? -result : result;
+};
+
+export const parseJavaLong = (text: string) => {
+  // TLC reads one UTF-16 unit per digit, so supplementary digits are invalid.
+  const digits = text.replace(/\p{Nd}/gu, (digit) =>
+    digit.length === 1 ? String(getDigitValue(digit.charCodeAt(0))) : digit,
+  );
+  if (!/^[+-]?\d+$/.test(digits)) return undefined;
+  const value = BigInt(digits);
+  return BigInt.asIntN(64, value) === value ? value : undefined;
+};
+
+export const trimJava = (text: string) => {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text.charCodeAt(start) <= 0x20) start++;
+  while (start < end && text.charCodeAt(end - 1) <= 0x20) end--;
+  return text.slice(start, end);
+};
 
 const JAVA_DECIMAL = /^[+-]?(?:NaN|Infinity|(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?[fFdD]?)$/;
 const JAVA_HEXADECIMAL = /^([+-]?)0[xX]([0-9a-fA-F]*)(?:\.([0-9a-fA-F]*))?[pP]([+-]?\d+)[fFdD]?$/;
@@ -53,12 +91,16 @@ const getMalformedLength = (bytes: Uint8Array, sp: number, nb: 3 | 4) => {
   return isNotContinuation(bytes[sp + 2]) ? 2 : 3;
 };
 
-export const decodeJavaUtf8 = (bytes: Uint8Array) => {
+export const decodeJavaUtf8 = (
+  bytes: Uint8Array,
+  createMalformedError?: (length: number) => Error,
+) => {
   const units = new Uint16Array(bytes.length);
   const sl = bytes.length;
   let sp = 0;
   let dp = 0;
-  const replace = (length: number) => {
+  const replace = (length: number, malformedLength = 1) => {
+    if (createMalformedError) throw createMalformedError(malformedLength);
     units[dp++] = REPLACEMENT_CHARACTER;
     sp += length;
   };
@@ -82,8 +124,8 @@ export const decodeJavaUtf8 = (bytes: Uint8Array) => {
         const b2 = bytes[sp + 1];
         const b3 = bytes[sp + 2];
         const c = ((b1 & 0xf) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f);
-        if (isMalformed3(b1, b2, b3)) replace(getMalformedLength(bytes, sp, 3));
-        else if (c >= 0xd800 && c <= 0xdfff) replace(3);
+        if (isMalformed3(b1, b2, b3)) replace(getMalformedLength(bytes, sp, 3), 3);
+        else if (c >= 0xd800 && c <= 0xdfff) replace(3, 3);
         else {
           units[dp++] = c;
           sp += 3;
@@ -104,7 +146,7 @@ export const decodeJavaUtf8 = (bytes: Uint8Array) => {
         const b4 = bytes[sp + 3];
         const uc = ((b1 & 0x7) << 18) | ((b2 & 0x3f) << 12) | ((b3 & 0x3f) << 6) | (b4 & 0x3f);
         if (isMalformed4(b2, b3, b4) || uc < 0x10000 || uc > 0x10ffff) {
-          replace(getMalformedLength(bytes, sp, 4));
+          replace(getMalformedLength(bytes, sp, 4), 4);
         } else {
           units[dp++] = 0xd7c0 + (uc >> 10);
           units[dp++] = 0xdc00 + (uc & 0x3ff);

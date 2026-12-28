@@ -2,6 +2,9 @@ import { describe, expect, it } from "vite-plus/test";
 import { checkComponents, PASSING, type ComponentStep } from "./react-components";
 
 describe("checks the React components a file exports as React renders them in Node", () => {
+  const ENDLESS =
+    "tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within 10 events. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a TLA.view of what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on";
+
   const PRESSES: ComponentStep[] = [
     { kind: "mount", name: "Counter", props: { step: 1 } },
     ...Array.from({ length: 3 }, (): ComponentStep => ({
@@ -49,10 +52,87 @@ describe("checks the React components a file exports as React renders them in No
       "click button 1: fewPresses is true",
       "click button 1: fewPresses is true",
     ]);
-    expect(outcome.stop).toBe(
-      "tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within 10 events",
-    );
+    expect(outcome.stop).toBe(ENDLESS);
     expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("names the handlers that no event it fires calls", () => {
+    const outcome = checkComponents("handlers.tsx", [
+      { kind: "mount", name: "Field" },
+      { kind: "fire", event: "click input 2" },
+      { kind: "fire", event: 'change input 2 "a"' },
+      { kind: "view" },
+    ]);
+    expect(outcome.node).toEqual([
+      "<form><input></input><span>idle</span><b>wheel</b><p></p></form>",
+    ]);
+    expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([
+      "tla-ts calls no onFocus, onBlur, onKeyDown, onPointerDownCapture, onWheel, or onCopy handler that Field renders: it fires only clicks, submits and changes",
+    ]);
+    expect(outcome.thrown).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("names the handlers of an element in a file that needs none of React's types", () => {
+    const outcome = checkComponents(
+      "search.tsx",
+      [
+        { kind: "mount", name: "Search" },
+        { kind: "fire", event: 'change input 2 "a"', holds: "neverSendsB" },
+      ],
+      [
+        [
+          'let sent = "";',
+          'let sent = "";\nconst Box = (props: any) => <p>{props.text}</p>;\nconst kit = { Box };',
+        ],
+        ["<form", "<form onKeyDown={(event) => event.preventDefault()}"],
+        ["sent = query;", "sent = query;\nJSON.stringify({ onLoad: query });"],
+        ["<p>{query}</p>", "<Box text={query} onOpen={() => 1} /><kit.Box onClose={() => 1} />"],
+      ],
+    );
+    expect(outcome.node).toEqual(['change input 2 "a": neverSendsB is true']);
+    expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([
+      "tla-ts calls no onKeyDown handler that Search renders: it fires only clicks, submits and changes",
+    ]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
+  it("shows no user event for a step of an exported function", () => {
+    const outcome = checkComponents("ping.tsx", [
+      { kind: "mount", name: "Page" },
+      { kind: "call", name: "ping", args: [] },
+      { kind: "view" },
+    ]);
+    expect(outcome.node).toEqual(["<p>page</p>"]);
+    expect(outcome.events).toEqual(["mount Page", ""]);
+    expect(outcome.verdict).toBe("Error: Invariant neverPinged is violated.");
+  });
+
+  const SAME_VALUE: [string, string][] = [
+    ["presses += 1;", ""],
+    ["(count + step) % 3", "step"],
+  ];
+
+  it("stops at clicks that set a state to the value it holds, which React keeps as updates", () => {
+    const outcome = checkComponents("clicks.tsx", PRESSES, SAME_VALUE);
+    expect(outcome.node).toEqual([
+      "click button 1: fewPresses is true",
+      "click button 1: fewPresses is true",
+      "click button 1: fewPresses is true",
+    ]);
+    expect(outcome.stop).toBe(ENDLESS);
+  });
+
+  it("ends the clicks that set a state to the value it holds under a view of what the component shows", () => {
+    const outcome = checkComponents("clicks.tsx", PRESSES, [
+      ...SAME_VALUE,
+      [
+        "export const fewPresses",
+        'import { TLA } from "tla";\nexport const shown = TLA.view(() => document.body.textContent);\n\nexport const fewPresses',
+      ],
+    ]);
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(PASSING);
   });
 
   const SEARCH: ComponentStep[] = [
@@ -80,6 +160,225 @@ describe("checks the React components a file exports as React renders them in No
       "submit form 1: neverSendsB is true",
     ]);
     expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("clicks the top element of a portal into the body", () => {
+    const outcome = checkComponents("portal.tsx", [
+      { kind: "mount", name: "Modal" },
+      { kind: "fire", event: "click button 2" },
+      { kind: "view" },
+      { kind: "fire", event: "click button 3", holds: "neverConfirmed" },
+    ]);
+    expect(outcome.node).toEqual([
+      "<div><button>open</button></div><button>confirm</button>",
+      "click button 3: neverConfirmed is false",
+    ]);
+    expect(outcome.events).toEqual(["mount Modal", "click button 2", "click button 3"]);
+    expect(outcome.verdict).toBe("Error: Invariant neverConfirmed is violated.");
+  });
+
+  const NUMBER: [string, string] = ["<input value", '<input type="number" value'];
+
+  it("changes a number input to a number", () => {
+    const outcome = checkComponents(
+      "search.tsx",
+      [SEARCH[0], { kind: "fire", event: 'change input 2 "1"', holds: "neverSendsB" }, SEARCH[2]],
+      [NUMBER, ['sent !== "b"', 'sent !== "1"']],
+    );
+    expect(outcome.node).toEqual([
+      'change input 2 "1": neverSendsB is true',
+      "submit form 1: neverSendsB is false",
+    ]);
+    expect(outcome.events).toEqual(["mount Search", 'change input 2 "1"', "submit form 1"]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
+  it("changes a number input to no letter, which a browser's number input drops", () => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [NUMBER]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    ["", "none"],
+    ['<button type="button">Clear</button><button>Send</button>', "Send"],
+  ])(
+    "submits a form that holds %j with the submitter %s, as the Enter key does",
+    (buttons, name) => {
+      const outcome = checkComponents("search.tsx", SEARCH, [
+        [
+          "sent = query;",
+          `const { submitter } = event.nativeEvent as SubmitEvent;
+        if ((submitter?.textContent ?? "none") !== "${name}") throw new Error("another submitter");`,
+        ],
+        ["<p>{query}</p>", `<p>{query}</p>${buttons}`],
+      ]);
+      expect(outcome.node).toEqual([
+        'change input 2 "b": neverSendsB is true',
+        "submit form 1: neverSendsB is true",
+      ]);
+      expect(outcome.stop).toBeUndefined();
+      expect(outcome.thrown).toEqual([]);
+      expect(outcome.verdict).toBe(PASSING);
+    },
+  );
+
+  // React calls no onChange for a hidden or an image input: https://github.com/facebook/react/blob/v19.3.1/packages/react-dom-bindings/src/events/isTextInputElement.js
+  const ON_INPUT: [string, string] = [
+    "onChange={(event) => setQuery(event.target.value)}",
+    "onInput={(event) => setQuery(event.currentTarget.value)}",
+  ];
+
+  it("fires no event at a hidden input, which no user can change", () => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [
+      ["<input value", '<input type="hidden" value'],
+      ON_INPUT,
+    ]);
+    expect(outcome.events).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it("changes no image input, which a user can only click", () => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [
+      ["<input value", '<input type="image" value'],
+      ON_INPUT,
+    ]);
+    expect(outcome.events).toEqual([]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each(["color", "date", "range"])(
+    "stops at an input of type %s, whose values tla-ts doesn't list",
+    (type) => {
+      const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [
+        ["<input value", `<input type="${type}" value`],
+      ]);
+      expect(outcome.stop).toBe(
+        `tla-ts can't choose the values a user enters in an input of type ${type}`,
+      );
+      expect(outcome.verdict).toBeUndefined();
+    },
+  );
+
+  const NAVIGATIONS: ComponentStep[] = [
+    { kind: "mount", name: "Nav" },
+    { kind: "fire", event: "click a 2", holds: "fewNavigations" },
+    { kind: "fire", event: "click a 2", holds: "fewNavigations" },
+  ];
+
+  it("clicks a link whose handler prevents its navigation", () => {
+    const outcome = checkComponents("links.tsx", NAVIGATIONS);
+    expect(outcome.node).toEqual([
+      "click a 2: fewNavigations is true",
+      "click a 2: fewNavigations is false",
+    ]);
+    expect(outcome.events).toEqual(["mount Nav", "click a 2", "click a 2"]);
+    expect(outcome.verdict).toBe("Error: Invariant fewNavigations is violated.");
+  });
+
+  it("clicks what a link holds", () => {
+    const outcome = checkComponents(
+      "links.tsx",
+      [NAVIGATIONS[0], { kind: "fire", event: "click span 3", holds: "fewNavigations" }],
+      [["      about\n", "      <span onClick={() => (navigations += 1)}>about</span>\n"]],
+    );
+    expect(outcome.node).toEqual(["click span 3: fewNavigations is false"]);
+    expect(outcome.events).toEqual(["mount Nav", "click span 3"]);
+    expect(outcome.verdict).toBe("Error: Invariant fewNavigations is violated.");
+  });
+
+  const UNPREVENTED: [string, string] = ["event.preventDefault();", ""];
+
+  it.each<[string, string, [string, string][]]>([
+    ["a link", "click a 2", []],
+    ["what a link holds", "click span 3", [["      about\n", "      <span>about</span>\n"]]],
+    ["a link to the page itself", "click a 2", [['href="/about"', 'href=""']]],
+  ])(
+    "checks the state a click on %s leaves, which navigates, and fires no event after it",
+    (_name, event, replaced) => {
+      const outcome = checkComponents(
+        "links.tsx",
+        [NAVIGATIONS[0], { kind: "fire", event, holds: "fewNavigations" }],
+        [UNPREVENTED, ...replaced],
+      );
+      expect(outcome.node).toEqual([`${event}: fewNavigations is true`]);
+      expect(outcome.verdict).toBe(PASSING);
+    },
+  );
+
+  it("checks the invariants in the state a click on a link leaves", () => {
+    const outcome = checkComponents("links.tsx", NAVIGATIONS.slice(0, 2), [
+      UNPREVENTED,
+      ["navigations < 2", "navigations < 1"],
+    ]);
+    expect(outcome.events).toEqual(["mount Nav", "click a 2"]);
+    expect(outcome.verdict).toBe("Error: Invariant fewNavigations is violated.");
+  });
+
+  it("fires events after a click on a link to a fragment, which keeps the page", () => {
+    const outcome = checkComponents("links.tsx", NAVIGATIONS, [
+      UNPREVENTED,
+      ['href="/about"', 'href="#about"'],
+    ]);
+    expect(outcome.events).toEqual(["mount Nav", "click a 2", "click a 2"]);
+    expect(outcome.verdict).toBe("Error: Invariant fewNavigations is violated.");
+  });
+
+  it.each<[string, string, string, [string, string][]]>([
+    [
+      "opens another page",
+      "click a 2",
+      "/about",
+      [['href="/about"', 'href="/about" target="_blank"']],
+    ],
+    ["downloads", "click a 2", "/about", [['href="/about"', 'href="/about" download']]],
+    [
+      "runs a script",
+      "click a 2",
+      "javascript:throw new Error('React has blocked a javascript: URL as a security precaution.')",
+      [['href="/about"', 'href="javascript:void 0"']],
+    ],
+    ["opens a mail", "click a 2", "mailto:a@b.c", [['href="/about"', 'href="mailto:a@b.c"']]],
+    [
+      "may name the page and a fragment",
+      "click a 2",
+      "/about#team",
+      [['href="/about"', 'href="/about#team"']],
+    ],
+    [
+      "a base element resolves",
+      "click a 2",
+      "/about",
+      [["<nav>", '<nav>\n    <base href="/docs/" />']],
+    ],
+    [
+      "holds a button",
+      "click button 3",
+      "/about",
+      [["      about\n", "      <button>about</button>\n"]],
+    ],
+    [
+      "moves to a fragment the window listens for",
+      "click a 2",
+      "#about",
+      [
+        ['href="/about"', 'href="#about"'],
+        [
+          "let navigations = 0;",
+          'let navigations = 0;\nwindow.addEventListener("hashchange", () => {});',
+        ],
+      ],
+    ],
+  ])("stops at a click on a link that %s", (_name, event, href, replaced) => {
+    const outcome = checkComponents(
+      "links.tsx",
+      [NAVIGATIONS[0], { kind: "fire", event, holds: "fewNavigations" }],
+      [UNPREVENTED, ...replaced],
+    );
+    expect(outcome.node).toEqual([`${event}: fewNavigations is true`]);
+    expect(outcome.stop).toBe(
+      `tla-ts can't tell whether a click on a link to ${href} unloads the page`,
+    );
+    expect(outcome.verdict).toBeUndefined();
   });
 
   const LATER: ComponentStep[] = [
@@ -181,96 +480,115 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBeUndefined();
   });
 
-  const MENU: ComponentStep[] = [
-    { kind: "mount", name: "Menu" },
-    { kind: "fire", event: "click button 2" },
+  const CRASH = "TypeError: Cannot read properties of undefined (reading 'toUpperCase')";
+
+  it("rejects a render error that React reports after a click's handler awaits", () => {
+    const outcome = checkComponents(
+      "crash.tsx",
+      [
+        { kind: "mount", name: "List" },
+        { kind: "fire", event: "click button 1" },
+        { kind: "settle", event: "click button 1" },
+      ],
+      [["export const empty = () => clear();", ""]],
+    );
+    expect(outcome.node).toEqual([`click button 1 throws: ${CRASH}`]);
+    expect(outcome.thrown).toEqual([`click button 1 throws: ${CRASH}`]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("rejects a render error that React reports after an action sets a state", () => {
+    const outcome = checkComponents(
+      "crash.tsx",
+      [
+        { kind: "mount", name: "List" },
+        { kind: "call", name: "empty", args: [] },
+        { kind: "settle", event: "empty" },
+      ],
+      [
+        ["await Promise.resolve();", "return;"],
+        [
+          "export const empty = () => clear();",
+          "let calls = 0;\nexport const empty = () => {\n  calls += 1;\n  clear();\n};\nexport const fewCalls = () => calls < 1;",
+        ],
+      ],
+    );
+    expect(outcome.node).toEqual([`empty throws: ${CRASH}`]);
+    expect(outcome.thrown).toEqual([
+      expect.stringContaining(`empty throws: ${CRASH} (arguments <<>>, at `),
+    ]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  const EMPTIED: ComponentStep[] = [
+    { kind: "mount", name: "List" },
+    { kind: "call", name: "empty", args: [] },
+    { kind: "settle", event: "empty" },
   ];
 
-  it("stops at a method of a browser's element that the DOM model leaves out", () => {
-    const outcome = checkComponents("menu.tsx", MENU);
+  it("calls an exported function as a step of a mounted component where the module has no state of its own", () => {
+    const outcome = checkComponents("crash.tsx", EMPTIED, [
+      ["await Promise.resolve();", "return;"],
+    ]);
+    expect(outcome.node).toEqual([`empty throws: ${CRASH}`]);
+    expect(outcome.thrown).toEqual([
+      expect.stringContaining(`empty throws: ${CRASH} (arguments <<>>, at `),
+    ]);
+    expect(outcome.events).toEqual(["mount List"]);
+    expect(outcome.verdict).toBeUndefined();
+  });
+
+  it("names that function where the states its calls reach never end", () => {
+    const outcome = checkComponents("crash.tsx", EMPTIED, [
+      ["await Promise.resolve();", "return;"],
+      ["items[0].toUpperCase()", "items.length"],
+    ]);
+    expect(outcome.node).toEqual([]);
     expect(outcome.stop).toBe(
-      "tla-ts can't run the browser's Element.closest, which its DOM model leaves out",
+      ENDLESS.replace("within 10 events", "within 10 events, counting calls of empty"),
     );
     expect(outcome.verdict).toBeUndefined();
   });
 
-  it("stops at a function of a browser's window that the DOM model leaves out", () => {
-    const outcome = checkComponents("menu.tsx", MENU, [
+  it("passes that function under a view where the component renders what it sets", () => {
+    const outcome = checkComponents("crash.tsx", EMPTIED, [
+      ["await Promise.resolve();", "return;"],
+      ["items[0].toUpperCase()", "items.length"],
       [
-        'event.currentTarget.closest("nav") !== null',
-        'getComputedStyle(event.currentTarget).display === "block"',
+        "export const empty",
+        'import { TLA } from "tla";\nexport const shown = TLA.view(() => document.body.textContent);\n\nexport const empty',
       ],
     ]);
-    expect(outcome.stop).toBe(
-      "tla-ts can't run the browser's window.getComputedStyle, which its DOM model leaves out",
-    );
-  });
-
-  it("rejects a handler that calls a method no browser's element has", () => {
-    const outcome = checkComponents("menu.tsx", MENU, [["closest(", "closets("]]);
-    const thrown =
-      "click button 2 throws: TypeError: event.currentTarget.closets is not a function";
-    expect(outcome.node).toEqual([thrown]);
-    expect(outcome.thrown).toEqual([thrown]);
-    expect(outcome.stop).toBeUndefined();
-  });
-
-  const DISPATCHED: [string, string][] = [
-    [
-      "export const Menu",
-      `const guard = (node: HTMLElement) => {
-  const outer = window.event;
-  const fake = document.createEvent("Event");
-  let caught: unknown;
-  const onError = (event: ErrorEvent) => {
-    caught = event.error;
-    event.preventDefault();
-  };
-  const callback = () => {
-    throw new RangeError("inside");
-  };
-  window.addEventListener("error", onError);
-  node.addEventListener("react-guard", callback);
-  fake.initEvent("react-guard", false, false);
-  const isNotCanceled = node.dispatchEvent(fake);
-  node.removeEventListener("react-guard", callback);
-  window.removeEventListener("error", onError);
-  return caught instanceof RangeError && isNotCanceled && window.event === outer;
-};
-
-export const Menu`,
-    ],
-    [
-      'event.currentTarget.closest("nav") !== null',
-      '!isInside &&\n  (() => {\n    if (!guard(event.currentTarget)) throw new Error("unguarded");\n    return true;\n  })()',
-    ],
-  ];
-
-  it("passes a listener's error that the window's error listener cancels, as React's development build reads it", () => {
-    const outcome = checkComponents("menu.tsx", MENU, DISPATCHED);
     expect(outcome.node).toEqual([]);
     expect(outcome.thrown).toEqual([]);
-    expect(outcome.stop).toBeUndefined();
     expect(outcome.verdict).toBe(PASSING);
   });
 
-  it("rejects a listener's error that no listener on the window cancels", () => {
-    const outcome = checkComponents("menu.tsx", MENU, [
-      ...DISPATCHED,
-      ["event.preventDefault();", ""],
-    ]);
-    const thrown = "click button 2 throws: RangeError: inside";
-    expect(outcome.node).toEqual([thrown]);
-    expect(outcome.thrown).toEqual([thrown]);
+  const HELD: [string, string] = [
+    "export const empty = () => clear();",
+    "const held = [{ size: 0 }];\n\nexport const empty = (item: { size: number }) => {\n  if (held.includes(item)) clear();\n};",
+  ];
+
+  it("calls an exported function on a mounted component with a value that its array holds", () => {
+    const outcome = checkComponents(
+      "crash.tsx",
+      [],
+      [["await Promise.resolve();", "return;"], HELD],
+    );
+    expect(outcome.thrown).toEqual([expect.stringContaining(`empty throws: ${CRASH}`)]);
+    expect(outcome.events).toEqual(["mount List"]);
+    expect(outcome.verdict).toBeUndefined();
   });
 
-  it("stops at an event that the program dispatches before it initializes it", () => {
-    const outcome = checkComponents("menu.tsx", MENU, [
-      ...DISPATCHED,
-      ['fake.initEvent("react-guard", false, false);', ""],
-    ]);
-    expect(outcome.stop).toBe(
-      "tla-ts can't run the browser's EventTarget.dispatchEvent, which its DOM model leaves out",
+  it("names that function once where its states never end", () => {
+    const outcome = checkComponents(
+      "crash.tsx",
+      [],
+      [["await Promise.resolve();", "return;"], ["items[0].toUpperCase()", "items.length"], HELD],
     );
+    expect(outcome.stop).toBe(
+      ENDLESS.replace("within 10 events", "within 10 events, counting calls of empty"),
+    );
+    expect(outcome.verdict).toBeUndefined();
   });
 });

@@ -1433,6 +1433,43 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("skips only positions that a RegExp anchor rules out", () => {
+    const getSource = (later: number) => String.raw`
+      if (/^a|^b/.test("ca") || /^a|b/.exec("cb").index !== ${later}) {
+        throw new Error("alternative");
+      }
+      if (/(^a)?b/.exec("cb").index !== 1 || /(?!^a)a/.exec("aa").index !== 1 || /(?=^a)a/.test("ba")) {
+        throw new Error("optional or negated anchor");
+      }
+      if (/^a/m.exec("b\na").index !== 2 || /(?m:^a)/.exec("b\na").index !== 2 ||
+          /a+?$/m.exec("aa\na")[0] !== "aa") {
+        throw new Error("multiline");
+      }
+      if (/^a{1,2}$/.test("aaa") || /^(a+)(?:$|b)/.exec("aab")[1] !== "aa") {
+        throw new Error("end anchor");
+      }
+      if (/(?<=^(a+))b/.exec("aaab")[1] !== "aaa" || /(?<=^a+)b/.test("caab")) {
+        throw new Error("lookbehind");
+      }
+      const pattern = /^(a+?)$/dg;
+      const match = pattern.exec("aaa");
+      if (match[1] !== "aaa" || match.indices[1].join("-") !== "0-3" || pattern.lastIndex !== 3 ||
+          pattern.exec("aaa") !== null || pattern.lastIndex !== 0) {
+        throw new Error("lazy capture");
+      }
+    `;
+
+    it("agrees with Node on alternatives, assertions, captures and lastIndex", async () => {
+      expect(() => runInNewContext(getSource(1))).not.toThrow();
+      expect((await checkScript(getSource(1))).message).toBeUndefined();
+    });
+
+    it("rejects an alternative at the wrong index", async () => {
+      expect(() => runInNewContext(getSource(0))).toThrow("alternative");
+      expect((await checkScript(getSource(0))).message).toContain(THREW);
+    });
+  });
+
   describe("substitutes a replacement's captures, and stops at one longer than tla-ts holds", () => {
     const getSource = (expected: string) => `
       const x = "ab".repeat(1 << 15);
@@ -1452,6 +1489,38 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       expect(
         (await checkScript('"ab".repeat(1 << 15).replace(/(.+)/, "$1".repeat(65));')).message,
       ).toContain("tla-ts can't");
+    });
+  });
+
+  describe("matches runs of Unicode properties in either direction", () => {
+    const getSource = (expected: string) => String.raw`
+      const input = "\udc00😀A𐐀b9\ud800";
+      const letters = /\p{Letter}+/gu;
+      const match = letters.exec(input);
+      const result = [
+        match?.index,
+        match?.[0],
+        letters.lastIndex,
+        /\P{Letter}+/u.exec(input)?.[0].length,
+        /\p{Letter}{1,2}/u.exec(input)?.[0],
+        /(?<=\p{Letter}+)9/u.test(input),
+        /\p{Letter}+b/u.exec(input)?.[0],
+        /\p{ASCII}+/iuy.test("K"),
+        /\p{Letter}+/v.test("😀"),
+      ].join("|");
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = "3|A𐐀b|7|3|A𐐀|true|A𐐀b|true|false";
+
+    it("agrees with Node on offsets, bounds, backtracking and complements", async () => {
+      expect(() => runInNewContext(getSource(expected))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects a lastIndex counted in code points", async () => {
+      const wrong = getSource(expected.replace("|7|", "|5|"));
+      expect(() => runInNewContext(wrong)).toThrow(expected);
+      expect((await checkScript(wrong)).message).toContain(THREW);
     });
   });
 
@@ -2149,6 +2218,88 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
     });
   });
 
+  describe("computes BigInts up to the size that V8 allows", () => {
+    const getSource = (expected: string) => `
+      const top = 2n ** 30n;
+      const huge = 2n ** 70n;
+      const text = [
+        () => 2n ** top,
+        () => (-2n) ** top,
+        () => 3n ** top,
+        () => 0n ** huge,
+        () => 1n ** huge,
+        () => (-1n) ** (huge + 1n),
+        () => 1n << top,
+        () => -1n << top,
+        () => 3n << (top - 1n),
+        () => 1n << huge,
+        () => 0n << top,
+        () => 0n << huge,
+        () => 1n >> -top,
+        () => 0n >> -huge,
+        () => 5n >> top,
+        () => -5n >> top,
+        () => 5n >> huge,
+        () => -5n >> huge,
+        () => 5n << -huge,
+        () => -5n << -huge,
+        () => (2n ** 100000n) % 1000007n,
+        () => (1n << 100000n) % 1000007n,
+        () => (-2n) ** 100001n % 1000007n,
+        () => (1n << 100000n) * 0n,
+        () => ((1n << 1000000n) * 3n) >> 999999n,
+        () => 2n ** 2000000n >> 1999999n,
+      ]
+        .map((run) => {
+          try {
+            return String(run());
+          } catch (error) {
+            return error.name;
+          }
+        })
+        .join(",");
+      if (text !== "${expected}") throw new Error(text);
+    `;
+    const expected =
+      "RangeError,RangeError,RangeError,0,1,-1,RangeError,RangeError,RangeError,RangeError,0,0,RangeError,0,0,-1,0,-1,0,-1,351226,351226,-702452,0,6,2";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      const wrong = expected.replace("RangeError,RangeError", "0,RangeError");
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow(expected);
+      expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+    });
+
+    it.each(["3n ** (2n ** 30n - 1n)", "3n ** 677900000n", "(10n ** 20n) ** 16200000n"])(
+      "throws at %s, as Node does",
+      async (expression) => {
+        const source = `
+        let name = "none";
+        try {
+          ${expression};
+        } catch (error) {
+          name = error.name;
+        }
+        if (name !== "RangeError") throw new Error(name);
+      `;
+        expect((await checkScript(source)).message).toBeUndefined();
+      },
+    );
+
+    it.each(["3n ** 677400000n", "(10n ** 20n) ** 16100000n"])(
+      "stops at %s, whose value Node computes",
+      async (expression) => {
+        expect((await checkScript(`${expression};`)).message).toContain(
+          "tla-ts can't multiply two BigInts of more than 983,025 bits",
+        );
+      },
+    );
+  });
+
   describe("compares values of different types as unequal", () => {
     const getSource = (expected: string) => `
       const values: unknown[] = [null, true, "", 0];
@@ -2761,6 +2912,29 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
 
     it("rejects another result where a module's code awaits the disposal", async () => {
       expect((await checkModule(getModule("body"))).message).toContain(THREW);
+    });
+  });
+
+  describe("reads await as an operator in a module that neither imports nor exports", () => {
+    const getSource = (expected: string) => `
+      let isRead = false;
+      const x = { get y() { isRead = true; return 1; } };
+      const g = 2;
+      const values = [await [], await \`\`, String(await /x.y/g)];
+      if (isRead || values.join("|") !== "${expected}") throw new Error(values.join("|"));
+    `;
+    const runNode = (source: string) =>
+      spawnSync(process.execPath, ["--input-type=module", "-e", source], { encoding: "utf8" })
+        .status;
+
+    it("agrees with Node", async () => {
+      expect(runNode(getSource("||/x.y/g"))).toBe(0);
+      expect((await checkModule(getSource("||/x.y/g"))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(runNode(getSource("||0.5"))).toBe(1);
+      expect((await checkModule(getSource("||0.5"))).message).toContain(THREW);
     });
   });
 
@@ -4081,10 +4255,162 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       ).toContain(THREW);
     });
 
-    it("stops where a script reads a frame, whose location a host gives it", async () => {
-      expect(
-        (await checkScript('if (new Error("m").stack === undefined) throw 1;')).message,
-      ).toContain("tla-ts can't tell the location Node gives this file");
+    it("gives an object the same accessor where a script captures its stack, as Node does", async () => {
+      const source = `
+        const log: unknown[] = [];
+        const report = (target: any, skipped?: any) => {
+          try {
+            log.push(Error.captureStackTrace(target, skipped));
+          } catch (error: any) {
+            log.push(error.name + ": " + error.message);
+          }
+        };
+        const captured: any = { a: 1 };
+        report(captured);
+        report(7);
+        report(new Proxy({}, {}));
+        report(Object.freeze({}));
+        report(Object.defineProperty({}, "stack", { value: 1 }));
+        const own = Object.getOwnPropertyDescriptor(captured, "stack");
+        log.push(own?.get === Object.getOwnPropertyDescriptor(new Error(), "stack")?.get, own?.enumerable, own?.configurable);
+        log.push(JSON.stringify(captured), "stack" in captured, "captureStackTrace" in Error, Error.captureStackTrace.length);
+        const result = log.join("|");
+      `;
+      const expected =
+        '|TypeError: invalid_argument|TypeError: invalid_argument|TypeError: Cannot define property stack, object is not extensible|TypeError: Cannot redefine property: stack|true|false|true|{"a":1}|true|true|2';
+      const getChecked = (text: string) =>
+        `${source}if (result !== ${JSON.stringify(text)}) throw new Error(result);`;
+      expect(() => runInNewContext(stripTypeScriptTypes(getChecked(expected)))).not.toThrow();
+      expect((await checkScript(getChecked(expected))).message).toBeUndefined();
+      expect((await checkScript(getChecked(`${expected}!`))).message).toContain(THREW);
+    });
+
+    it("stops where code captures a stack on an object that isn't a plain one, an array or an error", async () => {
+      expect((await checkScript("Error.captureStackTrace(new Map());")).message).toContain(
+        "tla-ts can't capture a stack on an object other than a plain one",
+      );
+    });
+  });
+
+  describe("keeps a stack whose frames are in a script, which Node gives no location, as unknown text", () => {
+    const FRAMES = "as it can't tell the frames that Node writes in it";
+    const READ = `tla-ts can't read an error's stack, ${FRAMES}`;
+    const EQUAL = `tla-ts can't tell whether an error's stack equals another string, ${FRAMES}`;
+    const DECLARED =
+      'const error = new Error("m"); const stack: any = error.stack; const other: any = new Error("m").stack;';
+
+    describe("answers what holds of every stack with its header", () => {
+      const getSource = (expected: string) => `
+        ${DECLARED}
+        const copy: any = new Error("copy");
+        copy.stack = stack;
+        const plain: any = Object.create(Error.prototype);
+        plain.stack = stack;
+        const held = { stack, list: [stack] };
+        const isShort = (text: string) => { switch (text) { case "Error": return true; default: return false; } };
+        const result = [
+          typeof stack, stack === undefined, stack == null, stack === "", stack === "Error: m", stack !== "Error: x\\n", !stack,
+          stack ? 1 : 2, typeof (stack ?? "none"), typeof copy.stack, typeof held.stack, typeof held.list[0], isShort(stack),
+          typeof ("at " + stack), "at " + stack === "in " + other, ({ a: 1 } as any)[stack], typeof stack.split,
+          typeof (stack || 1), typeof plain.stack, (() => stack)() === null,
+        ].join();
+        if (result !== "${expected}") throw new Error(result);
+      `;
+
+      it("agrees with Node", async () => {
+        const expected =
+          "string,false,false,false,false,true,false,1,string,string,string,string,false,string,false,,function,string,string,false";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+        expect((await checkScript(getSource(expected))).message).toBeUndefined();
+      });
+
+      it("rejects another result", async () => {
+        const wrong =
+          "string,false,false,false,false,true,true,1,string,string,string,string,false,string,false,,function,string,string,false";
+        expect(() => runInNewContext(stripTypeScriptTypes(getSource(wrong)))).toThrow();
+        expect((await checkScript(getSource(wrong))).message).toContain(THREW);
+      });
+    });
+
+    it.each([
+      ["itself", "stack === stack"],
+      ["the stack read again", "error.stack === stack"],
+      ["another error's stack", "stack !== other"],
+      ["another error's stack loosely", "stack == other"],
+      ["a string that starts as it does", 'stack === "Error: m\\n    at z"'],
+      [
+        "a case of a switch",
+        "(() => { switch (stack) { case other: return true; default: return false; } })()",
+      ],
+      ["the same text joined to each", '"x" + stack === "x" + other'],
+      ["text joined after each", 'stack + "x" === other + "x"'],
+    ])("stops where a script compares a stack with %s", async (_name, condition) => {
+      const result = await checkScript(
+        `${DECLARED} if (${condition}) throw new Error("observed");`,
+      );
+      expect(result.message).toContain(EQUAL);
+    });
+
+    it.each([
+      ["its length", "stack.length > 1"],
+      ["a code unit", 'stack[0] === "E"'],
+      ["a template literal", '`${stack}` === "z"'],
+      ["a relational comparison", 'stack < "m"'],
+      ["a number", "+stack === 0"],
+      ["a loose comparison with a number", "stack == 0"],
+      ["split", 'stack.split("\\n").length === 2'],
+      ["slice", 'stack.slice(1) === "z"'],
+      ["includes", 'stack.includes("at")'],
+      ["replace", 'stack.replace("E", "e") === "z"'],
+      ["a pattern's test", "/at/.test(stack)"],
+      ["a spread", "[...stack].length === 1"],
+      ["a for-of loop", "(() => { for (const unit of stack) return unit; })() === 1"],
+      ["String", 'String(stack) === "z"'],
+      ["Boolean", "Boolean(stack)"],
+      ["JSON.stringify", 'JSON.stringify(stack) === "z"'],
+      ["JSON.stringify of an object that holds it", 'JSON.stringify({ a: [stack] }) === "z"'],
+      ["join", '[stack].join() === "z"'],
+      ["Array's indexOf", "[stack].indexOf(other) === 0"],
+      ["Array's includes", '["z"].includes(stack)'],
+      ["includes of an array that holds it", '[stack].includes("z")'],
+      ["sort", '[stack, other].sort()[0] === "z"'],
+      ["Object.is", "Object.is(stack, other)"],
+      ["Object.is of itself", "Object.is(stack, stack)"],
+      ["localeCompare", "stack.localeCompare(stack) === 0"],
+      ["a Map's key that it is itself", "new Map([[stack, 1]]).has(stack)"],
+      ["a Map's key", "new Map([[stack, 1]]).has(other)"],
+      ["a Set's value", "new Set([stack, other]).size === 1"],
+      ["Object.assign", '(Object.assign({}, { stack }) as any).stack === "z"'],
+      ["an error's message", 'new Error(stack).message === "z"'],
+      ["a symbol's description", 'Symbol(stack).description === "z"'],
+      ["Symbol.for", "Symbol.for(stack) === Symbol.for(other)"],
+      ["eval", "(0, eval)(stack) === 1"],
+      ["a conversion of an object to it", '"" + { toString: () => stack } === "z"'],
+      ["a property that it would set", "((stack as any).z = 1) === 1"],
+      [
+        "a key that it sets",
+        "(() => { const o: any = {}; o[stack] = 1; return o[other] === 1; })()",
+      ],
+      ["a key of a literal", "({ [stack]: 1 } as any)[other] === 1"],
+      ["a key that joins it", '({ ["k" + stack]: 1 } as any)["k" + other] === 1'],
+      [
+        "a key of a class",
+        "(() => { class Keyed { static [stack] = 1; } return (Keyed as any)[other]; })() === 1",
+      ],
+      ["Object.defineProperty", "Object.defineProperty({}, stack, { value: 1 }) === null"],
+      ["Object.fromEntries", 'Object.keys(Object.fromEntries([[stack, 1]]))[0] === "z"'],
+    ])("stops where a script reads a stack through %s", async (_name, condition) => {
+      const result = await checkScript(
+        `${DECLARED} if (${condition}) throw new Error("observed");`,
+      );
+      expect(result.message).toContain(READ);
+    });
+
+    it("stops at a name of a frame that a program makes from Math.random", async () => {
+      const result = await checkScript(
+        'const tagged = { [Symbol.toStringTag]: Math.random().toString(36), stack() { return new Error().stack; } }; if (typeof tagged.stack() === "z") throw new Error("observed");',
+      );
+      expect(result.message).toContain("tla-ts can't read a value made from Math.random");
     });
   });
 
@@ -4095,14 +4421,14 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         name: "the top level of an entry module and the frames Node runs it from",
         program: 'const result = new Error("m").stack;',
         expected:
-          "Error: m\n    at file:///tla-ts/stack.ts:1:16\n    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)\n    at async node:internal/modules/esm/loader:650:26\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
+          "Error: m\n    at file:///tla-ts/stack.ts:1:16\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.run (node:internal/modules/esm/module_job:687:25)\n    at node:internal/modules/esm/loader:704:42",
       },
       {
         name: "a named function's frame and an anonymous function's location",
         program:
           'function named() { return [1].map(() => new Error(""))[0]; }\nconst result = named().stack;',
         expected:
-          "Error\n    at file:///tla-ts/stack.ts:1:41\n    at Array.map (<anonymous>)\n    at named (file:///tla-ts/stack.ts:1:31)\n    at file:///tla-ts/stack.ts:2:16\n    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)\n    at async node:internal/modules/esm/loader:650:26\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
+          "Error\n    at file:///tla-ts/stack.ts:1:41\n    at Array.map (<anonymous>)\n    at named (file:///tla-ts/stack.ts:1:31)\n    at file:///tla-ts/stack.ts:2:16\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.run (node:internal/modules/esm/module_job:687:25)\n    at node:internal/modules/esm/loader:704:42",
       },
       {
         name: "a method's frame by its receiver's type and the key it's called by",
@@ -4116,21 +4442,21 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         program:
           "class Base { error: Error; constructor() { this.error = new Error(); } static make() { return new Derived(); } }\nclass Derived extends Base {}\nconst result = Base.make().error.stack;",
         expected:
-          "Error\n    at new Base (file:///tla-ts/stack.ts:1:57)\n    at new Derived (file:///tla-ts/stack.ts:2:1)\n    at Base.make (file:///tla-ts/stack.ts:1:95)\n    at file:///tla-ts/stack.ts:3:21\n    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)\n    at async node:internal/modules/esm/loader:650:26\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
+          "Error\n    at new Base (file:///tla-ts/stack.ts:1:57)\n    at new Derived (file:///tla-ts/stack.ts:2:1)\n    at Base.make (file:///tla-ts/stack.ts:1:95)\n    at file:///tla-ts/stack.ts:3:21\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.run (node:internal/modules/esm/module_job:687:25)\n    at node:internal/modules/esm/loader:704:42",
       },
       {
         name: "the frames a built-in shows and those it hides",
         program:
           "function cb(this: unknown) { return new Error(); }\nconst result = [cb].map((f) => f.call(new Map()))[0].stack;",
         expected:
-          "Error\n    at Map.cb (file:///tla-ts/stack.ts:1:37)\n    at file:///tla-ts/stack.ts:2:34\n    at Array.map (<anonymous>)\n    at file:///tla-ts/stack.ts:2:21\n    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)\n    at async node:internal/modules/esm/loader:650:26\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
+          "Error\n    at Map.cb (file:///tla-ts/stack.ts:1:37)\n    at file:///tla-ts/stack.ts:2:34\n    at Array.map (<anonymous>)\n    at file:///tla-ts/stack.ts:2:21\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.run (node:internal/modules/esm/module_job:687:25)\n    at node:internal/modules/esm/loader:704:42",
       },
       {
         name: "a generator's body above its next",
         program:
           'function* steps() { yield new Error("g"); }\nError.stackTraceLimit = 1;\nconst named = steps().next().value.stack;\nError.stackTraceLimit = 10;\nconst result = named + "|" + (function* () { yield new Error(); })().next().value.stack;',
         expected:
-          "Error: g\n    at steps (file:///tla-ts/stack.ts:1:27)|Error\n    at file:///tla-ts/stack.ts:5:52\n    at Generator.next (<anonymous>)\n    at file:///tla-ts/stack.ts:5:70\n    at ModuleJob.run (node:internal/modules/esm/module_job:569:25)\n    at async node:internal/modules/esm/loader:650:26\n    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:105:5)",
+          "Error: g\n    at steps (file:///tla-ts/stack.ts:1:27)|Error\n    at file:///tla-ts/stack.ts:5:52\n    at Generator.next (<anonymous>)\n    at file:///tla-ts/stack.ts:5:70\n    at #evaluateSync (node:internal/modules/esm/module_job:702:24)\n    at ModuleJobSync.run (node:internal/modules/esm/module_job:687:25)\n    at node:internal/modules/esm/loader:704:42",
       },
       {
         name: "the frame of a promise job's function",
@@ -4143,6 +4469,115 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
         program:
           'Error.stackTraceLimit = 0;\nconst zero = new Error("z").stack;\n(Error as { stackTraceLimit: unknown }).stackTraceLimit = "3";\nconst none = new Error("z").stack;\nError.stackTraceLimit = 1.9;\nconst late = new Error("a");\nlate.message = "b";\nlate.name = "N";\nconst result = [zero, none, late.stack].join("|");',
         expected: "Error: z||N: b\n    at file:///tla-ts/stack.ts:6:14",
+      },
+      {
+        name: "a promise job's frame whose then chain ends without an await",
+        program:
+          'let result = "";\nPromise.resolve().then(function job() { result = new Error().stack ?? ""; }).then(() => {});\nawait null;\nawait null;',
+        expected: "Error\n    at job (file:///tla-ts/stack.ts:2:50)",
+      },
+      {
+        name: "an async function's frame where an await resumes it",
+        program:
+          'let result = "";\nasync function f() { await null; result = new Error("f").stack ?? ""; }\nf();\nawait null;',
+        expected: "Error: f\n    at f (file:///tla-ts/stack.ts:2:43)",
+      },
+      {
+        name: "an async method's frame by the receiver it was called on",
+        program:
+          'let result = "";\nconst o = { async m() { await null; await null; result = new Error("m").stack ?? ""; } };\no.m();\nawait null;\nawait null;',
+        expected: "Error: m\n    at Object.m (file:///tla-ts/stack.ts:2:58)",
+      },
+      {
+        name: "an async arrow's frame by its call's receiver rather than its this",
+        program:
+          'let result = "";\nclass A { m() { const g = async () => { await null; result += new Error("g").stack; }; g(); } }\nconst p = { h: async () => { await null; result += "|" + new Error("h").stack; } };\nnew A().m();\np.h();\nawait null;',
+        expected:
+          "Error: g\n    at g (file:///tla-ts/stack.ts:2:63)|Error: h\n    at Object.h (file:///tla-ts/stack.ts:3:58)",
+      },
+      {
+        name: "a static async method's frame and a primitive receiver's",
+        program:
+          'let result = "";\nclass K { static async s(this: unknown) { await null; result += new Error("s").stack; } }\nasync function sloppy(this: unknown) { await null; result += "|" + new Error("n").stack; }\nK.s();\nsloppy.call(5);\nawait null;',
+        expected:
+          "Error: s\n    at K.s (file:///tla-ts/stack.ts:2:65)|Error: n\n    at Number.sloppy (file:///tla-ts/stack.ts:3:68)",
+      },
+      {
+        name: "an async generator's frame where an await resumes it",
+        program:
+          'let result = "";\nconst o = { async *m() { await null; result = new Error("ag").stack ?? ""; } };\no.m().next();\nawait null;',
+        expected: "Error: ag\n    at Object.m (file:///tla-ts/stack.ts:2:47)",
+      },
+      {
+        name: "a call from an async function that an await resumed, whose promise a then follows",
+        program:
+          'let result = "";\nfunction inner() { return new Error("inner"); }\nasync function outer() { await null; result = inner().stack ?? ""; }\nouter().then(() => {});\nawait null;',
+        expected:
+          "Error: inner\n    at inner (file:///tla-ts/stack.ts:2:27)\n    at outer (file:///tla-ts/stack.ts:3:47)",
+      },
+      {
+        name: "a reaction that a reaction adds",
+        program:
+          'let result = "";\nPromise.resolve().then(() => Promise.resolve().then(function inner() { result = new Error("inner").stack ?? ""; })).then(() => {});\nawait null;\nawait null;',
+        expected: "Error: inner\n    at inner (file:///tla-ts/stack.ts:2:81)",
+      },
+      {
+        name: "a reaction whose promise resolves another",
+        program:
+          'let result = "";\nnew Promise((resolve) => { Promise.resolve().then(() => { result = new Error("made").stack ?? ""; }).then(resolve); }).then(() => {});\nawait null;',
+        expected: "Error: made\n    at file:///tla-ts/stack.ts:2:68",
+      },
+      {
+        name: "a reaction whose promise two others wait for",
+        program:
+          'let result = "";\nconst made = Promise.resolve().then(() => { result = new Error("two").stack ?? ""; });\n(async () => { await made; })();\nmade.then(() => {});\nawait null;',
+        expected: "Error: two\n    at file:///tla-ts/stack.ts:2:54",
+      },
+      {
+        name: "the top level of a module that an await resumed",
+        program: 'await null;\nconst result = new Error("top").stack;',
+        expected: "Error: top\n    at file:///tla-ts/stack.ts:2:16",
+      },
+      {
+        name: "Error.captureStackTrace on a plain object, above the function it's told to skip to",
+        program:
+          'Error.stackTraceLimit = 2;\nconst o: { stack?: string; name: string; message: string } = { name: "N", message: "m" };\nfunction inner() { Error.captureStackTrace(o, inner); }\nfunction outer() { inner(); }\nouter();\nconst result = o.stack;',
+        expected:
+          "N: m\n    at outer (file:///tla-ts/stack.ts:4:20)\n    at file:///tla-ts/stack.ts:5:1",
+      },
+      {
+        name: "Error.captureStackTrace in a class of errors, with the frame of the code that makes one",
+        program:
+          'class Failure extends Error { constructor(message: string) { super(message); Error.captureStackTrace(this, Failure); this.name = "Failure"; } }\nfunction make() { return new Failure("x"); }\nError.stackTraceLimit = 1;\nconst result = make().stack;',
+        expected: "Failure: x\n    at make (file:///tla-ts/stack.ts:2:26)",
+      },
+      {
+        name: "Error.captureStackTrace's own frame, which only a function it's told to skip to can hide",
+        program:
+          'Error.stackTraceLimit = 2;\nconst list: { stack?: string }[] = [{}, {}];\nlist.forEach(Error.captureStackTrace as (value: object) => void);\nconst other: { stack?: string } = {};\nError.captureStackTrace(other, () => {});\nconst result = list[0].stack + "|" + other.stack;',
+        expected:
+          "Error\n    at Array.forEach (<anonymous>)\n    at file:///tla-ts/stack.ts:3:6|Error",
+      },
+      {
+        name: "the stack of the object that holds it where code reads another through its prototype",
+        program:
+          'Error.stackTraceLimit = 1;\nconst error = new Error("m");\nconst child: Error = Object.create(error, { message: { value: "child" } });\nconst captured: { stack?: string } = {};\nError.captureStackTrace(captured);\nconst heir: { stack?: string } = Object.create(captured);\nconst before = [child.stack, heir.stack].join("|");\nheir.stack = "set";\nconst result = before + "|" + captured.stack + "|" + Object.keys(heir).length;',
+        expected:
+          "Error: m\n    at file:///tla-ts/stack.ts:2:15|Error\n    at file:///tla-ts/stack.ts:5:7|set|0",
+      },
+      {
+        name: "a call and a new through a proxy at their positions",
+        program:
+          'Error.stackTraceLimit = 2;\nfunction target() { return new Error(); }\nconst wrapped = new Proxy(target, {});\nclass Made { error: Error; constructor() { this.error = new Error(); } }\nconst Wrapped = new Proxy(Made, {});\nclass Derived extends Wrapped { constructor() { super(); } }\nfunction call() { return wrapped(); }\nfunction callNested() { return new Proxy(wrapped, {})(); }\nfunction callBound() { return wrapped.bind(null)(); }\nfunction make() { return new Wrapped().error; }\nfunction makeNested() { return new (new Proxy(Wrapped, {}))().error; }\nfunction makeDerived() { return new Derived().error; }\nconst result = [call(), callNested(), callBound(), make(), makeNested(), makeDerived()].map((error) => error.stack).join("|");',
+        expected:
+          "Error\n    at target (file:///tla-ts/stack.ts:2:28)\n    at call (file:///tla-ts/stack.ts:7:26)|Error\n    at target (file:///tla-ts/stack.ts:2:28)\n    at callNested (file:///tla-ts/stack.ts:8:54)|Error\n    at target (file:///tla-ts/stack.ts:2:28)\n    at callBound (file:///tla-ts/stack.ts:9:49)|Error\n    at new Made (file:///tla-ts/stack.ts:4:57)\n    at make (file:///tla-ts/stack.ts:10:26)|Error\n    at new Made (file:///tla-ts/stack.ts:4:57)\n    at makeNested (file:///tla-ts/stack.ts:11:32)|Error\n    at new Made (file:///tla-ts/stack.ts:4:57)\n    at new Derived (file:///tla-ts/stack.ts:6:49)",
+      },
+      {
+        name: "a proxy's apply and construct traps at the positions of the call and the new",
+        program:
+          'Error.stackTraceLimit = 2;\nlet error = new Error();\nconst applied = new Proxy(function () {}, { apply() { error = new Error(); } });\nconst constructed = new Proxy(class {}, { construct() { error = new Error(); return {}; } });\nfunction call() { applied(); return error.stack; }\nfunction make() { new constructed(); return error.stack; }\nconst result = [call(), make()].join("|");',
+        expected:
+          "Error\n    at Object.apply (file:///tla-ts/stack.ts:3:63)\n    at call (file:///tla-ts/stack.ts:5:19)|Error\n    at Object.construct (file:///tla-ts/stack.ts:4:65)\n    at make (file:///tla-ts/stack.ts:6:19)",
       },
     ];
     const getSource = (program: string, expected: string) =>
@@ -4164,6 +4599,43 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       });
     }
 
+    it("stops at the async frames V8 finds when it makes an error, not when its stack is read", async () => {
+      const programs = [
+        [
+          "let e: Error | undefined;\nasync function g() { await Promise.resolve().then(() => { e = new Error(); }); }\nawait g();\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:63\n    at async g (file:///tla-ts/stack.ts:2:22)\n    at async file:///tla-ts/stack.ts:3:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:63",
+        ],
+        [
+          "let e: Error | undefined;\nawait Promise.resolve().then(function job() { e = new Error(); }).then(() => {});\nconst result = e?.stack;",
+          "Error\n    at job (file:///tla-ts/stack.ts:2:51)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at job (file:///tla-ts/stack.ts:2:51)",
+        ],
+        [
+          "let e: Error | undefined;\nawait Promise.all([Promise.resolve().then(() => { e = new Error(); })]);\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:55\n    at async Promise.all (index 0)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:55",
+        ],
+        [
+          "let e: Error | undefined;\nawait Promise.allSettled([Promise.resolve().then(() => { e = new Error(); })]);\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:62\n    at async Promise.allSettled (index 0)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:62",
+        ],
+        [
+          "let e: Error | undefined;\nawait Promise.any([Promise.resolve().then(() => { e = new Error(); })]);\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:55\n    at async Promise.any (index 0)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:55",
+        ],
+      ];
+      for (const [program, node, wrong] of programs) {
+        for (const expected of [node, wrong]) {
+          expect((await checkModule(getSource(program, expected))).message).toContain(
+            "the async frames of a stack",
+          );
+        }
+      }
+    });
+
     it("stops at what tla-ts can't tell of a frame", async () => {
       const stops = [
         [
@@ -4178,7 +4650,14 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           "async function f() { await null; return new Error(); }\n(await f()).stack;",
           "tla-ts can't",
         ],
-        ["const f = [() => new Error()][0];\nf().stack;", "the name V8 infers for this function"],
+        [
+          'const f = eval("(0, function () { return new Error(); })");\nf().stack;',
+          "the name V8 infers for this function",
+        ],
+        [
+          "let e: Error | undefined;\nlet resolveP: (value: unknown) => void = () => {};\nnew Promise((resolve) => { resolveP = resolve; });\nconst c = Promise.resolve().then(() => { e = new Error(); });\nc.then(resolveP);\nresolveP(1);\nawait null;\nawait null;\ne?.stack;",
+          "the async frames of a stack",
+        ],
         [
           "Error.prepareStackTrace = () => 1;\nnew Error().stack;",
           "a program's Error.prepareStackTrace",
@@ -4187,6 +4666,257 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
       for (const [source, stop] of stops) {
         expect((await checkModule(source)).message).toContain(stop);
       }
+    });
+
+    it("stops at a stack captured again on an error whose message Node writes", async () => {
+      const caught =
+        'let error: unknown;\ntry { decodeURIComponent("%"); } catch (thrown) { error = thrown; }\nconst holder: { stack?: string; message?: string } = Object(error);\n';
+      const child = "const heir: { stack?: string } = Object.create(holder);\n";
+      const reads = [
+        `${caught}Error.captureStackTrace(holder);\nholder.stack;`,
+        `${caught}${child}Error.captureStackTrace(heir);\nheir.stack;`,
+      ];
+      for (const source of reads) {
+        expect((await checkModule(source)).message).toContain(
+          "tla-ts can't read the message that Node writes for an error it throws",
+        );
+      }
+    });
+
+    it("reads a stack captured again after the program gives the error a message", async () => {
+      const getProgram = (expected: string) =>
+        `let error: unknown;\ntry { decodeURIComponent("%"); } catch (thrown) { error = thrown; }\nconst holder: { stack?: string; message?: string } = Object(error);\nholder.message = "mine";\nError.captureStackTrace(holder);\nconst result = holder.stack?.split("\\n")[0] ?? "";\nif (result !== "${expected}") throw new Error(result);`;
+      expect((await checkModule(getProgram("URIError: mine"))).message).toBeUndefined();
+      expect((await checkModule(getProgram("URIError"))).message).toContain(THREW);
+    });
+  });
+
+  // Each anonymous function's frame name, as Node 26 writes it for node /tla-ts/stack.ts.
+  describe("names an anonymous function as V8's FuncNameInferrer does", () => {
+    const literal = "function () { return new Error(); }";
+    const cases = [
+      [
+        "Foo.a.b",
+        `const a = {};\nfunction Foo() { a.b = ${literal}; }\nFoo();\nresult = frame(a.b());`,
+      ],
+      ["Point.f", `function Point() { this.f = ${literal}; }\nresult = frame(new Point().f());`],
+      [
+        "Box.f",
+        `class Box { constructor() { this.f = ${literal}; } }\nresult = frame(new Box().f());`,
+      ],
+      [
+        "error",
+        `function catchError(fn, handler) { try { return fn(); } catch (e) { return handler(e); } }\nfunction createMemo(fn) { return fn(); }\nfunction ErrorBoundary() {\n  let error;\n  return createMemo(() => {\n    let res;\n    catchError(() => (res = new Error()), (err) => { error = err; });\n    return res;\n  });\n}\nresult = frame(ErrorBoundary());`,
+      ],
+      [
+        "B1.error",
+        `let error;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction B1() { take(${literal}, (err) => { error = err; }); }\nB1();\nresult = frame(taken[0]());`,
+      ],
+      [
+        "B2.y",
+        `let y;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction B2() { take(${literal}, function (err) { y = err; }); y = 3; }\nB2();\nresult = frame(taken[0]());`,
+      ],
+      [
+        "Array.error",
+        `let error;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nconst run = (fn) => fn();\nrun(() => { take(${literal}, (err) => { error = err; }); });\nresult = frame(taken[0]());`,
+      ],
+      [
+        "Array.<anonymous>",
+        `let y;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction C() { take(${literal}); y = 2; }\nC();\nresult = frame(taken[0]());`,
+      ],
+      [
+        "a.b",
+        `let x;\nconst a = {};\nx = (function () { a.b = ${literal}; })();\nresult = frame(a.b());`,
+      ],
+      [
+        "Y.a.c",
+        `const a = {};\nconst Y = function () { a.c = ${literal}; };\nY();\nresult = frame(a.c());`,
+      ],
+      ["a.d", `const a = {};\n!function Foo() { a.d = ${literal}; }();\nresult = frame(a.d());`],
+      [
+        "Foo.a.d",
+        `const a = {};\nvoid function Foo() { a.d = ${literal}; }();\nresult = frame(a.d());`,
+      ],
+      [
+        "a.e",
+        `const a = {};\n!function () {}(), function Bar() { a.e = ${literal}; }();\nresult = frame(a.e());`,
+      ],
+      [
+        "o.h.k.g",
+        `const o = {};\nconst k = {};\no.h = (() => { k.g = ${literal}; })();\nresult = frame(k.g());`,
+      ],
+      [
+        "o.h.k.g",
+        `const o = {};\nconst k = {};\no.h = (async () => { k.g = ${literal}; })();\nresult = frame(k.g());`,
+      ],
+      [
+        "k.g",
+        `const o = {};\nconst k = {};\no.h = () => { k.g = ${literal}; };\no.h();\nresult = frame(k.g());`,
+      ],
+      [
+        "o.h.k.g",
+        `const o = {};\nconst k = {};\no.h = (() => { k.g = ${literal}; });\no.h();\nresult = frame(k.g());`,
+      ],
+      [
+        "Array.<anonymous>",
+        `const a = {};\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\na.b = take(${literal}, function () {});\nresult = frame(taken[0]());`,
+      ],
+      ["f", `const f = [() => new Error()][0];\nresult = frame(f());`],
+      [
+        "g",
+        `namespace N {\n  export type T = 1;\n}\nconst g = [() => new Error()][0];\nresult = frame(g());`,
+      ],
+      ["a.<computed>", `const a = [];\na[0] = ${literal};\nresult = frame(a[0]());`],
+      ["A.p", `function A() {}\nA["prototype"].p = ${literal};\nresult = frame(new A().p());`],
+      ["obj.w", `let z;\nconst obj = {};\nz = obj.w = ${literal};\nresult = frame(z());`],
+      ["<anonymous>", `function Mk() { return ${literal}; }\nresult = frame(Mk()());`],
+      ["q.p", `const q = { p: [${literal}] };\nresult = frame(q.p[0]());`],
+      [
+        "f.a.r",
+        `const a = {};\nclass Field { f = (a.r = ${literal}); }\nnew Field();\nresult = frame(a.r());`,
+      ],
+      [
+        "new list",
+        `const list = [class { constructor() { this.e = new Error(); } }];\nresult = frame(new list[0]().e);`,
+      ],
+      [
+        "Array.<anonymous>",
+        `const taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction N() { take(${literal}, function named() {}); n = 1; }\nlet n;\nN();\nresult = frame(taken[0]());`,
+      ],
+      [
+        "Array.<anonymous>",
+        `let y;\nlet z;\nconst taken = [];\nfunction take(fn) { taken.push(fn); }\nfunction U() { take(${literal}, function () {}); class K {} z = new Object(); y = 3; }\nU();\nresult = frame(taken[0]());`,
+      ],
+      ["a.t", `let c;\nconst a = {};\nc = true ? (a.t = ${literal}) : 0;\nresult = frame(a.t());`],
+      ["Object.b", `const a = {};\na.b = (${literal});\nresult = frame(a.b());`],
+      ["Object.d", `const a = {};\na.d = (() => new Error());\nresult = frame(a.d());`],
+      [
+        "Object.q",
+        `const a = {};\nconst o = { p: undefined ?? (${literal}) };\na.q = o.p;\nresult = frame(a.q());`,
+      ],
+    ];
+    const getSource = (program: string, expected: string) =>
+      `let result = "";\nfunction frame(error) {\n  const match = /^    at (.*) \\(/.exec(error.stack.split("\\n")[1]);\n  return match === null ? "<anonymous>" : match[1];\n}\n${program}\nif (result !== ${JSON.stringify(expected)}) throw new Error(result);`;
+
+    for (const [expected, program] of cases) {
+      it(`agrees with Node on ${expected} from ${program.split("\n").at(-2)}`, async () => {
+        expect((await checkModule(getSource(program, expected))).message).toBeUndefined();
+      });
+
+      it(`rejects another name than ${expected} from ${program.split("\n").at(-2)}`, async () => {
+        expect((await checkModule(getSource(program, `${expected}.x`))).message).toContain(THREW);
+      });
+    }
+  });
+
+  // Each frame as Node 26 writes it for node /tla-ts/stack.ts.
+  describe("names a function by the name V8 infers only while V8's map for it keeps that name", () => {
+    const getSource = (setup: string, name: string) =>
+      `const a: { b: () => Error } = { b: () => new Error() };\na.b = function () { return new Error(); };\n${setup}\nError.stackTraceLimit = 1;\nconst result = a.b().stack;\nif (result !== "Error\\n    at ${name} (file:///tla-ts/stack.ts:2:28)") throw new Error(result);`;
+    const cases = [
+      { name: "no change to the function", setup: "", expected: "a.b" },
+      {
+        name: "a class that extends it",
+        setup: "class Derived extends (a.b as unknown as new () => object) {}",
+        expected: "a.b",
+      },
+      { name: "a property added to it", setup: "Object.assign(a.b, { x: 1 });", expected: "a.b" },
+      { name: "Object.freeze", setup: "Object.freeze(a.b);", expected: "a.b" },
+      {
+        name: "a define that changes nothing",
+        setup: 'Object.defineProperty(a.b, "name", { writable: false });',
+        expected: "a.b",
+      },
+      {
+        name: "15 keyed properties",
+        setup: 'for (let i = 0; i < 15; i++) Reflect.set(a.b, "p" + i, i);',
+        expected: "a.b",
+      },
+      {
+        name: "a deleted name",
+        setup: 'Reflect.deleteProperty(a.b, "name");',
+        expected: "Object.b",
+      },
+      {
+        name: "a name defined again",
+        setup: 'Object.defineProperty(a.b, "name", { value: "" });',
+        expected: "Object.b",
+      },
+      {
+        name: "an enumerable name",
+        setup: 'Object.defineProperty(a.b, "name", { enumerable: true });',
+        expected: "Object.b",
+      },
+      {
+        name: "a length defined again",
+        setup: 'Object.defineProperty(a.b, "length", { value: 0 });',
+        expected: "Object.b",
+      },
+      {
+        name: "a deleted property",
+        setup: 'Object.assign(a.b, { x: 1, y: 2 });\nReflect.deleteProperty(a.b, "x");',
+        expected: "Object.b",
+      },
+    ];
+
+    for (const entry of cases) {
+      it(`agrees with Node on ${entry.name}`, async () => {
+        expect((await checkModule(getSource(entry.setup, entry.expected))).message).toBeUndefined();
+      });
+
+      it(`rejects another result for ${entry.name}`, async () => {
+        const wrong = entry.expected === "a.b" ? "Object.b" : "a.b";
+        expect((await checkModule(getSource(entry.setup, wrong))).message).toContain(THREW);
+      });
+    }
+
+    const stops = [
+      { name: "Object.setPrototypeOf", setup: "Object.setPrototypeOf({}, a.b);" },
+      { name: "Reflect.setPrototypeOf", setup: "Reflect.setPrototypeOf({}, a.b);" },
+      { name: "a literal's __proto__", setup: "const derived = { __proto__: a.b };" },
+      {
+        name: "the __proto__ setter",
+        setup: "const derived: { __proto__?: unknown } = {};\nderived.__proto__ = a.b;",
+      },
+      { name: "Object.create", setup: "Object.create(a.b);" },
+      { name: "a function's prototype", setup: "function F() {}\nF.prototype = a.b;" },
+      {
+        name: "16 keyed properties",
+        setup: 'for (let i = 0; i < 16; i++) Reflect.set(a.b, "p" + i, i);',
+      },
+      {
+        name: "a property made an accessor",
+        setup: 'Object.assign(a.b, { x: 1 });\nObject.defineProperty(a.b, "x", { get: () => 1 });',
+      },
+      {
+        name: "a prototype that a property read may make fast again",
+        setup: "Object.setPrototypeOf({}, a.b);\na.b.length;",
+      },
+    ];
+
+    for (const entry of stops) {
+      it(`stops at ${entry.name}`, async () => {
+        expect((await checkModule(getSource(entry.setup, "Object.b"))).message).toContain(
+          "tla-ts can't tell whether V8 still names this function by the name it infers",
+        );
+      });
+    }
+
+    const getClassSource = (name: string) =>
+      `const a: { C: new () => { e: Error } } = { C: class { e = new Error(); } };\na.C = class { static length() { return 0; } static x = 1; e: Error; constructor() { this.e = new Error(); } };\nError.stackTraceLimit = 1;\nconst result = new a.C().e.stack;\nif (result !== "Error\\n    at ${name} (file:///tla-ts/stack.ts:2:94)") throw new Error(result);`;
+
+    it("agrees with Node on a class's static length method", async () => {
+      expect((await checkModule(getClassSource("new a.C"))).message).toBeUndefined();
+    });
+
+    it("rejects another result for a class's static length method", async () => {
+      expect((await checkModule(getClassSource("new <anonymous>"))).message).toContain(THREW);
+    });
+
+    it("doesn't stop where nothing reads the stack", async () => {
+      const source =
+        "const a: { b: () => Error } = { b: () => new Error() };\na.b = function () { return new Error(); };\nObject.setPrototypeOf({}, a.b);\na.b();";
+      expect((await checkModule(source)).message).toBeUndefined();
     });
   });
 
@@ -4358,6 +5088,49 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
 
     it("rejects another result", async () => {
       expect((await checkScript(getSource("4,2,true,true,true"))).message).toContain(THREW);
+    });
+  });
+
+  describe("adds private elements to a non-extensible object, as ECMA-262 and V8 do", () => {
+    const getSource = (expected: string) => `
+      class Base {
+        constructor(target: object) {
+          return target;
+        }
+      }
+      class Stamped extends Base {
+        #mark = "mark";
+        #method() { return "method"; }
+        get #accessor() { return "accessor"; }
+        static read(value: object) {
+          const stamped = value as Stamped;
+          return [stamped.#mark, stamped.#method(), stamped.#accessor].join("+");
+        }
+      }
+      const frozen = Object.freeze({});
+      new Stamped(frozen);
+      let trapped = 0;
+      const proxy = new Proxy(Object.preventExtensions({}), {
+        isExtensible: (target) => {
+          trapped += 1;
+          return Reflect.isExtensible(target);
+        },
+      });
+      new Stamped(proxy);
+      const result = [Stamped.read(frozen), Stamped.read(proxy), Object.isFrozen(frozen), trapped].join();
+      if (result !== "${expected}") throw new Error(result);
+    `;
+    const expected = "mark+method+accessor,mark+method+accessor,true,0";
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource(expected.replace("true,0", "true,1")))).message,
+      ).toContain(THREW);
     });
   });
 
@@ -5295,6 +6068,358 @@ const result = [
     });
   });
 
+  describe("throws V8's message for a derived constructor, an instanceof, and a conversion to a primitive", () => {
+    const getSource = (expected: string) => `
+const read = (run: () => unknown) => {
+  try {
+    run();
+    return "none";
+  } catch (error) {
+    return \`\${(error as Error).constructor.name}: \${(error as Error).message}\`;
+  }
+};
+class Base {}
+class Returns extends Base {
+  constructor() {
+    super();
+    return 1 as unknown as Returns;
+  }
+}
+class Skips extends Base {
+  constructor(isCalled: boolean) {
+    if (isCalled) super();
+  }
+}
+class Reads extends Base {
+  constructor() {
+    const getThis = () => this;
+    getThis();
+    super();
+  }
+}
+class Twice extends Base {
+  constructor() {
+    super();
+    super();
+  }
+}
+const getMade = (prototype: unknown) => {
+  const made = function () {};
+  made.prototype = prototype;
+  return made as unknown as typeof Base;
+};
+const result = [
+  read(() => new Returns()),
+  read(() => new Skips(false)),
+  read(() => new Reads()),
+  read(() => new Twice()),
+  read(() => ({}) instanceof (1 as unknown as typeof Base)),
+  read(() => ({}) instanceof ({} as unknown as typeof Base)),
+  read(() => ({}) instanceof getMade(3)),
+  read(() => ({}) instanceof getMade("ab")),
+  read(() => ({}) instanceof getMade(Symbol("p"))),
+  read(() => ({}) instanceof getMade(undefined)),
+  read(() => ({}) instanceof getMade(2n)),
+  read(() => ({}) instanceof (getMade(1) as unknown as () => void).bind(null)),
+  read(() => \`\${{ toString: null, valueOf: null }}\`),
+  read(() => +({ [Symbol.toPrimitive]: () => ({}) } as unknown as number)),
+  read(() => \`\${Object.create(null)}\`),
+].join("|");
+      if (result !== ${JSON.stringify(expected)}) throw new Error(result);
+    `;
+    const expected = [
+      "TypeError: Derived constructors may only return object or undefined",
+      "ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
+      "ReferenceError: Must call super constructor in derived class before accessing 'this' or returning from derived constructor",
+      "ReferenceError: Super constructor may only be called once",
+      "TypeError: Right-hand side of 'instanceof' is not an object",
+      "TypeError: Right-hand side of 'instanceof' is not callable",
+      "TypeError: Function has non-object prototype '3' in instanceof check",
+      "TypeError: Function has non-object prototype 'ab' in instanceof check",
+      "TypeError: Function has non-object prototype 'Symbol(p)' in instanceof check",
+      "TypeError: Function has non-object prototype 'undefined' in instanceof check",
+      "TypeError: Function has non-object prototype '2' in instanceof check",
+      "TypeError: Function has non-object prototype '1' in instanceof check",
+      "TypeError: Cannot convert object to primitive value",
+      "TypeError: Cannot convert object to primitive value",
+      "TypeError: Cannot convert object to primitive value",
+    ].join("|");
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource(expected.replace("prototype '3'", "prototype 3")))).message,
+      ).toContain(THREW);
+    });
+  });
+
+  describe("throws V8's message for a class called without new and a super constructor that isn't one", () => {
+    const getSource = (expected: string) => `
+const read = (run: () => unknown) => {
+  try {
+    run();
+    return "none";
+  } catch (error) {
+    return \`\${(error as Error).constructor.name}: \${(error as Error).message}\`;
+  }
+};
+class Named {}
+const Inferred = class {};
+const holder = { ["computed" + 1]: class {}, ["written" + 2]: class { constructor() {} } };
+class Derived extends Named {}
+class NullBase extends Named {}
+Object.setPrototypeOf(NullBase, null);
+class ArrowBase extends Named {
+  constructor() {
+    super();
+  }
+}
+Object.setPrototypeOf(ArrowBase, () => 1);
+class MathBase extends Named {}
+Object.setPrototypeOf(MathBase, Math.max);
+class ObjectBase extends Named {
+  constructor() {
+    super();
+  }
+}
+Object.setPrototypeOf(ObjectBase, {});
+const AnonymousBase = [class extends Named {}][0];
+Object.setPrototypeOf(AnonymousBase, null);
+const call = (made: unknown) => (made as () => void)();
+const result = [
+  read(() => call(Named)),
+  read(() => call(Inferred)),
+  read(() => call(holder.computed1)),
+  read(() => call(holder.written2)),
+  read(() => call(Derived)),
+  read(() => new NullBase()),
+  read(() => new ArrowBase()),
+  read(() => new MathBase()),
+  read(() => new ObjectBase()),
+  read(() => new AnonymousBase()),
+].join("|");
+if (result !== ${JSON.stringify(expected)}) throw new Error(result);
+`;
+    const expected = [
+      "TypeError: Class constructor Named cannot be invoked without 'new'",
+      "TypeError: Class constructor Inferred cannot be invoked without 'new'",
+      "TypeError: Class constructors cannot be invoked without 'new'",
+      "TypeError: Class constructors cannot be invoked without 'new'",
+      "TypeError: Class constructor Derived cannot be invoked without 'new'",
+      "TypeError: Super constructor null of NullBase is not a constructor",
+      "TypeError: Super constructor null of ArrowBase is not a constructor",
+      "TypeError: Super constructor max of MathBase is not a constructor",
+      "TypeError: Super constructor #<Object> of ObjectBase is not a constructor",
+      "TypeError: Super constructor null of anonymous class is not a constructor",
+    ].join("|");
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource(expected.replace("of MathBase", "of Math")))).message,
+      ).toContain(THREW);
+    });
+  });
+
+  describe("throws V8's message for a private member that an object lacks or can't read or write", () => {
+    const getSource = (expected: string) => `
+const read = (run: () => unknown) => {
+  try {
+    run();
+    return "none";
+  } catch (error) {
+    return \`\${(error as Error).constructor.name}: \${(error as Error).message}\`;
+  }
+};
+class Holder {
+  #field = 1;
+  static #shared = 2;
+  #method() {}
+  get #getter() {
+    return 1;
+  }
+  set #setter(_value: number) {}
+  static readField(target: unknown) {
+    return (target as Holder).#field;
+  }
+  static writeField(target: unknown) {
+    (target as Holder).#field = 3;
+  }
+  static readShared(target: unknown) {
+    return (target as typeof Holder).#shared;
+  }
+  static writeMethod(target: Holder) {
+    // @ts-expect-error
+    target.#method = () => {};
+  }
+  static readSetter(target: Holder) {
+    // @ts-expect-error
+    return target.#setter;
+  }
+  static writeGetter(target: Holder) {
+    // @ts-expect-error
+    target.#getter = 1;
+  }
+}
+class Base {
+  constructor(target: object) {
+    return target;
+  }
+}
+class Twice extends Base {
+  #twice = 1;
+}
+const target = {};
+new Twice(target);
+const result = [
+  read(() => Holder.readField({})),
+  read(() => Holder.readField(1)),
+  read(() => Holder.writeField({})),
+  read(() => Holder.readShared({})),
+  read(() => Holder.writeMethod(new Holder())),
+  read(() => Holder.readSetter(new Holder())),
+  read(() => Holder.writeGetter(new Holder())),
+  read(() => Holder.readField(null)),
+  read(() => Holder.writeField(null)),
+  read(() => new Twice(target)),
+].join("|");
+if (result !== ${JSON.stringify(expected)}) throw new Error(result);
+`;
+    const expected = [
+      "TypeError: Cannot read private member #field from an object whose class did not declare it",
+      "TypeError: Cannot read private member #field from an object whose class did not declare it",
+      "TypeError: Cannot write private member #field to an object whose class did not declare it",
+      "TypeError: Cannot read private member #shared from an object whose class did not declare it",
+      "TypeError: Private method '#method' is not writable",
+      "TypeError: '#setter' was defined without a getter",
+      "TypeError: '#getter' was defined without a setter",
+      "TypeError: Cannot read properties of null (reading '#field')",
+      "TypeError: Cannot set properties of null (setting '#field')",
+      "TypeError: Cannot initialize #twice twice on the same object",
+    ].join("|");
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect(
+        (await checkScript(getSource(expected.replace("'#setter'", "#setter")))).message,
+      ).toContain(THREW);
+    });
+  });
+
+  describe("throws V8's message for an in, an iterator result, and a class heritage that aren't objects", () => {
+    const getSource = (expected: string) => `
+const read = (run: () => unknown) => {
+  try {
+    run();
+    return "none";
+  } catch (error) {
+    return \`\${(error as Error).constructor.name}: \${(error as Error).message}\`;
+  }
+};
+const search = (key: unknown, target: unknown) => (key as string) in (target as object);
+class Marked {
+  #mark = 1;
+  static has(target: unknown) {
+    return #mark in (target as object);
+  }
+}
+const getIterable = (result: unknown, closed?: unknown) =>
+  ({
+    [Symbol.iterator]: () => ({ next: () => result, return: () => closed }),
+  }) as unknown as Iterable<unknown>;
+const getClass = (base: unknown) => class extends (base as ObjectConstructor) {};
+const getMade = (prototype: unknown) => {
+  const made = function () {};
+  made.prototype = prototype;
+  return made;
+};
+const result = [
+  read(() => search("a", 1)),
+  read(() => search(2, "abc")),
+  read(() => search({}, undefined)),
+  read(() => search(Symbol("q"), null)),
+  read(() => search([], true)),
+  read(() => search("k", 5n)),
+  read(() => Marked.has(1)),
+  read(() => [...getIterable(1)]),
+  read(() => Array.from(getIterable("abc"))),
+  read(() => {
+    for (const _item of getIterable(undefined));
+  }),
+  read(() => {
+    const [_first] = getIterable(Symbol("z"));
+  }),
+  read(() => {
+    for (const _item of getIterable({ value: 1, done: false }, 2)) break;
+  }),
+  read(() => getClass(1)),
+  read(() => getClass("ab")),
+  read(() => getClass({})),
+  read(() => getClass(undefined)),
+  read(() => getClass(Symbol("e"))),
+  read(() => getClass(2n)),
+  read(() => getClass([])),
+  read(() => getClass(Object.create(null))),
+  read(() => getClass(getMade(1))),
+  read(() => getClass(getMade("s"))),
+  read(() => getClass(getMade(undefined))),
+  read(() => getClass(getMade(Symbol("p")))),
+  read(() => getClass(getMade(3n))),
+].join("|");
+if (result !== ${JSON.stringify(expected)}) throw new Error(result);
+`;
+    const expected = [
+      "TypeError: Cannot use 'in' operator to search for 'a' in 1",
+      "TypeError: Cannot use 'in' operator to search for '2' in abc",
+      "TypeError: Cannot use 'in' operator to search for '#<Object>' in undefined",
+      "TypeError: Cannot use 'in' operator to search for 'Symbol(q)' in null",
+      "TypeError: Cannot use 'in' operator to search for '[object Array]' in true",
+      "TypeError: Cannot use 'in' operator to search for 'k' in 5",
+      "TypeError: Cannot use 'in' operator to search for '#mark' in 1",
+      "TypeError: Iterator result 1 is not an object",
+      "TypeError: Iterator result abc is not an object",
+      "TypeError: Iterator result undefined is not an object",
+      "TypeError: Iterator result Symbol(z) is not an object",
+      "TypeError: Iterator result 2 is not an object",
+      "TypeError: Class extends value 1 is not a constructor or null",
+      "TypeError: Class extends value ab is not a constructor or null",
+      "TypeError: Class extends value #<Object> is not a constructor or null",
+      "TypeError: Class extends value undefined is not a constructor or null",
+      "TypeError: Class extends value Symbol(e) is not a constructor or null",
+      "TypeError: Class extends value 2 is not a constructor or null",
+      "TypeError: Class extends value [object Array] is not a constructor or null",
+      "TypeError: Class extends value [object Object] is not a constructor or null",
+      "TypeError: Class extends value does not have valid prototype property 1",
+      "TypeError: Class extends value does not have valid prototype property s",
+      "TypeError: Class extends value does not have valid prototype property undefined",
+      "TypeError: Class extends value does not have valid prototype property Symbol(p)",
+      "TypeError: Class extends value does not have valid prototype property 3",
+    ].join("|");
+
+    it("agrees with Node", async () => {
+      expect(() => runInNewContext(stripTypeScriptTypes(getSource(expected)))).not.toThrow();
+      expect((await checkScript(getSource(expected))).message).toBeUndefined();
+    });
+
+    it("rejects another result", async () => {
+      expect((await checkScript(getSource(expected.replace("in 5", "in 5n")))).message).toContain(
+        THREW,
+      );
+    });
+  });
+
   describe("names a callee that isn't callable by its text, as V8 does", () => {
     const getSource = (expected: string) => `
 const read = (run: () => unknown) => {
@@ -5981,7 +7106,7 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
     });
   });
 
-  describe("stops at a call to a function that its script names nowhere else", () => {
+  describe("runs a function that its script names nowhere else", () => {
     it("runs a script that never calls it", async () => {
       expect(
         (await checkScript("function unused() { return 1; } const used = () => 2; used();"))
@@ -6009,11 +7134,11 @@ const result = [read(() => box.f()), read(() => box.inner.g()), read(() => value
       expect((await checkScript(getSource("sent!"))).message).toContain(THREW);
     });
 
-    it("stops where the script reaches it by a name it makes", async () => {
-      expect(
-        (await checkScript('function unused() { return 1; } (globalThis as any)["un" + "used"]();'))
-          .message,
-      ).toContain("tla-ts can't call a function that its script names nowhere else");
+    it("runs a function that the script reaches by a name it makes", async () => {
+      const getSource = (expected: number) =>
+        `function unused() { return 1; } const result = (globalThis as any)["un" + "used"](); if (result !== ${expected}) throw new Error(String(result));`;
+      expect((await checkScript(getSource(1))).message).toBeUndefined();
+      expect((await checkScript(getSource(2))).message).toContain(THREW);
     });
   });
 
@@ -6596,6 +7721,7 @@ if (view !== "${expected}") throw new Error(view);
       ["f()--", "Invalid left-hand side expression in postfix operation"],
       ["for (f() in { a: 1 });", "Invalid left-hand side in for-loop"],
       ["for (f() of [1]);", "Invalid left-hand side in for-loop"],
+      ["f() /* a */ // b\u2028= 1", "Invalid left-hand side in assignment"],
     ])("an assignment to a call in %s, which V8 throws at run time", (target, message) => {
       const getInnerSource = (directive: string) =>
         `${directive}var seen = [];\nfunction f() { seen.push("called"); return {}; }\ntry { ${target}; } catch (error) { seen.push(error.name); }\nif (seen.join() !== "called,ReferenceError") throw new Error(seen.join());\n`;
@@ -6618,6 +7744,21 @@ if (view !== "${expected}") throw new Error(view);
           (await checkScript(`eval(${JSON.stringify(getInnerSource(""))});`, false)).message,
         ).toBeUndefined();
       });
+    });
+
+    it("runs a strict script whose comment ends in a parenthesis above a line of slashes", async () => {
+      const source = `"use strict";\n// ToInteger(undefined)\n${"/".repeat(78)}\nvar x;\n`;
+      expect((await checkScript(source, false)).message).toBeUndefined();
+    });
+
+    it("runs a sloppy script whose comment ends in with above a line of slashes", async () => {
+      const source = `// A counter that starts with\n${"/".repeat(78)}\nvar x;\n`;
+      expect((await checkScript(source, false)).message).toBeUndefined();
+    });
+
+    it("runs a module whose comment ends in with above a line of slashes", async () => {
+      const source = `// A counter that starts with\n${"/".repeat(78)}\nexport const x = 1;\n`;
+      expect((await checkModule(source)).message).toBeUndefined();
     });
   });
 
@@ -6799,6 +7940,39 @@ describe.concurrent("suspends test262's agent where it calls $262.agent's method
     }
   });
 
+  it("suspends in the target and the apply trap of a proxy, and stops in a construct trap", async () => {
+    const source = `const agent = $262.agent;
+      const plain = new Proxy((a, b) => { agent.sleep(1); return a + b; }, {});
+      const trapped = new Proxy(plain, { apply(target, _receiver, args) { agent.sleep(1); return target(...args) * 10; } });
+      if (plain(1, 2) + trapped(3, 4) !== 73) throw new Error("another sum");`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toBeUndefined();
+    const construct = `const agent = $262.agent;
+      new (new Proxy(class {}, { construct() { agent.sleep(1); return {}; } }))();`;
+    expect((await checkScript(construct, true, "", "spec.ts", true)).message).toContain(
+      "tla-ts can't suspend test262's agent in a construct trap",
+    );
+  });
+
+  it.each([
+    ["a bound method", "agent.getReport.bind(agent)", null],
+    ["a proxy", "new Proxy(agent.getReport, {})", null],
+    ["a proxy of a proxy", "new Proxy(new Proxy(agent.getReport, {}), {})", null],
+    ["a bound proxy", "new Proxy(agent.getReport, {}).bind(agent)", null],
+    ["an apply trap", "new Proxy(() => 1, { apply: agent.getReport })", null],
+    [
+      "a function that is the apply trap of a method",
+      "new Proxy(agent.getReport, { apply() { const before = 2; agent.sleep(1); return before; } })",
+      2,
+    ],
+  ])("returns the value of %s", async (_name, wrapped, value) => {
+    const source = `const agent = $262.agent;
+      const call = ${wrapped};
+      function getPair(a) { const report = call(); return [a, report]; }
+      const [first, report] = getPair(3);
+      if (first !== 3 || report !== ${value}) throw new Error(String(report));`;
+    expect((await checkScript(source, true, "", "spec.ts", true)).message).toBeUndefined();
+  });
+
   it("stops where it suspends in eval code", async () => {
     const source = `const agent = $262.agent;\neval("agent.sleep(1)");`;
     expect((await checkScript(source, true, "", "spec.ts", true)).message).toContain(
@@ -6919,6 +8093,14 @@ Atomics.waitAsync(a, 0, 0);`;
     expect(passed.status).toBe("invariant-violation");
     expect(getSchedulingReason(failed.status, failed.message, failed.prints)).toBe(
       "tla-ts can't tell whether the test throws Error: the main agent loads first, which the host's scheduling decides",
+    );
+  });
+
+  it("reports the whole exception when a race throws a long message", () => {
+    const message = "A".repeat(200_000);
+    const printed = `[name |-> <<69, 114, 114, 111, 114>>, message |-> <<${Array(message.length).fill(65).join(", ")}>>]`;
+    expect(getSchedulingReason("error", THREW, [printed])).toBe(
+      `tla-ts can't tell whether the test throws ${message}, which the host's scheduling decides`,
     );
   });
 

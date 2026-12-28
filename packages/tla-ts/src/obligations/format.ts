@@ -85,17 +85,20 @@ const enqueue = (formatter: Formatter, element: QueueElement) => {
   formatter.queue.push(element);
 };
 
+const SPACES: string[] = Array.from({ length: 129 }, (_v, i) => " ".repeat(i));
+const getSpaces = (n: number) => (n < SPACES.length ? SPACES[n] : " ".repeat(n));
+
 const breakNewLine = (formatter: Formatter, offset: number, width: number) => {
   formatter.output.push("\n");
   formatter.isNewLine = true;
   formatter.currentIndent = Math.min(formatter.maxIndent, formatter.margin - width + offset);
   formatter.spaceLeft = formatter.margin - formatter.currentIndent;
-  formatter.output.push(" ".repeat(formatter.currentIndent));
+  if (formatter.currentIndent > 0) formatter.output.push(getSpaces(formatter.currentIndent));
 };
 
 const breakSameLine = (formatter: Formatter, width: number) => {
   formatter.spaceLeft -= width;
-  formatter.output.push(" ".repeat(width));
+  if (width > 0) formatter.output.push(getSpaces(width));
 };
 
 const forceBreakLine = (formatter: Formatter) => {
@@ -236,10 +239,28 @@ const flush = (formatter: Formatter) => {
 };
 
 const flushNewline = (formatter: Formatter) => {
-  flush(formatter);
-  const output = [...formatter.output, "\n"];
-  Object.assign(formatter, createFormatter(formatter.maxIndent));
-  formatter.output = output;
+  while (formatter.depth > 1) closeBox(formatter);
+  formatter.rightTotal = INFINITY;
+  advanceLeft(formatter);
+  formatter.output.push("\n");
+  const systemBox: QueueElement = {
+    size: UNKNOWN,
+    token: { kind: "Begin", indent: 0, box: "hov" },
+    length: 0,
+  };
+  formatter.queue.length = 1;
+  formatter.queue[0] = systemBox;
+  formatter.queueStart = 0;
+  formatter.scanStack.length = 2;
+  formatter.scanStack[0] = getSentinel();
+  formatter.scanStack[1] = { leftTotal: 1, element: systemBox };
+  formatter.formatStack.length = 0;
+  formatter.spaceLeft = 78;
+  formatter.currentIndent = 0;
+  formatter.isNewLine = true;
+  formatter.leftTotal = 1;
+  formatter.rightTotal = 1;
+  formatter.depth = 1;
 };
 
 type Command =
@@ -262,6 +283,16 @@ const SPACE: Command = { kind: "Break", width: 1, offset: 0 };
 
 const CUT: Command = { kind: "Break", width: 0, offset: 0 };
 
+const CLOSE: Command = { kind: "Close" };
+
+const NEWLINE: Command = { kind: "Newline" };
+
+const FLUSH: Command = { kind: "Flush" };
+
+const OPEN_B0: Command = { kind: "Open", box: "b", indent: 0 };
+
+const COMMA_SPACE: Doc = [getText(","), SPACE];
+
 const parseOpen = (directive: string): Command => {
   const split = directive.search(/\d|$/);
   return {
@@ -271,93 +302,120 @@ const parseOpen = (directive: string): Command => {
   };
 };
 
-export const format = (pattern: string, ...args: (string | Doc)[]): Doc => {
-  const doc: Doc = [];
-  let argumentIndex = 0;
-  let pending = "";
-  const flushText = () => {
-    if (pending === "") return;
-    doc.push(getText(pending));
-    pending = "";
+type CompiledPart = Command | { kind: "Arg" } | { kind: "SizedArg"; size: number };
+
+const compiledPatterns = new Map<string, CompiledPart[]>();
+
+const compilePattern = (pattern: string): CompiledPart[] => {
+  const parts: CompiledPart[] = [];
+  let textStart = -1;
+  const flushText = (end: number) => {
+    if (textStart === -1) return;
+    if (end > textStart) parts.push(getText(pattern.slice(textStart, end)));
+    textStart = -1;
   };
   for (let index = 0; index < pattern.length; index++) {
-    const character = pattern[index];
-    if (character === "%") {
-      flushText();
-      const argument = args[argumentIndex++];
-      if (typeof argument !== "string") doc.push(argument);
-      else if (argument !== "") doc.push(getText(argument));
+    const code = pattern.charCodeAt(index);
+    if (code === 37) {
+      flushText(index);
+      parts.push({ kind: "Arg" });
       index++;
       continue;
     }
-    if (character !== "@") {
-      pending += character;
+    if (code !== 64) {
+      if (textStart === -1) textStart = index;
       continue;
     }
-    flushText();
-    switch (pattern[index + 1]) {
-      case "[": {
-        if (pattern[index + 2] !== "<") {
-          doc.push({ kind: "Open", box: "b", indent: 0 });
+    flushText(index);
+    switch (pattern.charCodeAt(index + 1)) {
+      case 91: {
+        if (pattern.charCodeAt(index + 2) !== 60) {
+          parts.push(OPEN_B0);
           index++;
           break;
         }
         const end = pattern.indexOf(">", index);
-        doc.push(parseOpen(pattern.slice(index + 3, end)));
+        parts.push(parseOpen(pattern.slice(index + 3, end)));
         index = end;
         break;
       }
-      case "]":
-        doc.push({ kind: "Close" });
+      case 93:
+        parts.push(CLOSE);
         index++;
         break;
-      case " ":
-        doc.push(SPACE);
+      case 32:
+        parts.push(SPACE);
         index++;
         break;
-      case ",":
-        doc.push(CUT);
+      case 44:
+        parts.push(CUT);
         index++;
         break;
-      case "\n":
-        doc.push({ kind: "Newline" });
+      case 10:
+        parts.push(NEWLINE);
         index++;
         break;
-      case ".":
-        doc.push({ kind: "Flush" });
+      case 46:
+        parts.push(FLUSH);
         index++;
         break;
-      case ";": {
+      case 59: {
         const end = pattern.indexOf(">", index);
         const values = pattern.slice(index + 3, end).split(" ");
-        doc.push({ kind: "Break", width: Number(values[0]), offset: Number(values[1]) });
+        parts.push({ kind: "Break", width: Number(values[0]), offset: Number(values[1]) });
         index = end;
         break;
       }
-      case "<": {
+      case 60: {
         const end = pattern.indexOf(">", index);
-        doc.push({
-          kind: "Text",
-          text: String(args[argumentIndex++]),
-          size: Number(pattern.slice(index + 2, end)),
-        });
+        parts.push({ kind: "SizedArg", size: Number(pattern.slice(index + 2, end)) });
         index = end + 2;
         break;
       }
     }
   }
-  flushText();
+  flushText(pattern.length);
+  return parts;
+};
+
+export const format = (pattern: string, ...args: (string | Doc)[]): Doc => {
+  let parts = compiledPatterns.get(pattern);
+  if (parts === undefined) {
+    parts = compilePattern(pattern);
+    if (compiledPatterns.size < 512) compiledPatterns.set(pattern, parts);
+  }
+  if (args.length === 0) return parts as Command[];
+  const doc: Doc = [];
+  let argumentIndex = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (part.kind === "Arg") {
+      const argument = args[argumentIndex++];
+      if (typeof argument !== "string") doc.push(argument);
+      else if (argument !== "") doc.push(getText(argument));
+    } else if (part.kind === "SizedArg") {
+      doc.push({ kind: "Text", text: String(args[argumentIndex++]), size: part.size });
+    } else {
+      doc.push(part);
+    }
+  }
   return doc;
 };
 
 export const formatDelimited = <Item>(
   items: Item[],
   formatItem: (item: Item) => Doc,
-  separator: Doc = [getText(","), SPACE],
-): Doc =>
-  items.flatMap((item, index) =>
-    index === 0 ? [formatItem(item)] : [separator, formatItem(item)],
-  );
+  separator: Doc = COMMA_SPACE,
+): Doc => {
+  const len = items.length;
+  if (len === 0) return [];
+  if (len === 1) return [formatItem(items[0])];
+  const out: Doc = [formatItem(items[0])];
+  for (let index = 1; index < len; index++) {
+    out.push(separator, formatItem(items[index]));
+  }
+  return out;
+};
 
 const renderInto = (formatter: Formatter, doc: Doc) => {
   for (const entry of doc) {

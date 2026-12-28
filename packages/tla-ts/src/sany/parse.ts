@@ -146,16 +146,16 @@ const isInternalInstance = (module: Module, instance: Instance) => {
 const getDependencies = (module: Module) => {
   const extendees: string[] = [];
   const instancees: string[] = [];
-  const importers = new Map<string, string>();
+  const importers = { extendees: new Map<string, string>(), instancees: new Map<string, string>() };
   const visit = (current: Module, context: Map<string, Module>) => {
-    const addImports = (names: string[], imports: string[]) => {
+    const addImports = (names: string[], imports: string[], namers: Map<string, string>) => {
       for (const name of names) {
         imports.push(name);
-        if (!importers.has(name)) importers.set(name, current.name);
+        if (!namers.has(name)) namers.set(name, current.name);
       }
     };
     const isExternal = (name: string) => !context.has(name);
-    addImports(current.extends.filter(isExternal), extendees);
+    addImports(current.extends.filter(isExternal), extendees, importers.extendees);
     const instances: Instance[] = [];
     for (const unit of current.units) {
       if (unit.kind === "Instance") {
@@ -182,6 +182,7 @@ const getDependencies = (module: Module) => {
         .filter((instance) => isExternal(instance.module) && !isInternalInstance(current, instance))
         .map((instance) => instance.module),
       instancees,
+      importers.instancees,
     );
     const peers = new Map(context);
     for (const inner of current.modules) {
@@ -301,7 +302,7 @@ export const parseSanySpecification = (
     const dependencies = entry.dependencies;
     const unresolved = dependencies[kind].find((dependency) => !isResolved(name, dependency));
     if (unresolved !== undefined) {
-      const namingModule = dependencies.importers.get(unresolved) ?? name;
+      const namingModule = dependencies.importers[kind].get(unresolved) ?? name;
       return { name: unresolved, importer: name, namingModule };
     }
     for (const dependency of [...dependencies.extendees, ...dependencies.instancees]) {
@@ -332,7 +333,9 @@ export const parseSanySpecification = (
     if (name !== rootName || options.rootExtendees === undefined) return dependencies;
     dependencies.extendees.splice(module.extends.length, 0, ...options.rootExtendees);
     for (const extendee of options.rootExtendees) {
-      if (!dependencies.importers.has(extendee)) dependencies.importers.set(extendee, name);
+      if (!dependencies.importers.extendees.has(extendee)) {
+        dependencies.importers.extendees.set(extendee, name);
+      }
     }
     return dependencies;
   };

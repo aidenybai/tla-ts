@@ -1,7 +1,7 @@
 export const JSON_ERROR_DEFINITIONS = [
   String.raw`ThrowJsonError(s, units) ==
   LET e == JsonParseJson(units)
-      trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> s.task, realm |-> s.realmId, at |-> <<>>]
+      trace == [callers |-> s.callers, target |-> Empty, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId, at |-> <<>>]
       a == Alloc(s, MakeObject(Obj(s.realm["SyntaxErrorPrototype"]), "error",
                                [data |-> Empty, engine |-> "SyntaxError", trace |-> trace, json |-> [units |-> units, pos |-> e.pos]]))
       m == CreateMethodProperty(InstallStack(a.s, a.v), a.v, SV("message"), Str(e.message))

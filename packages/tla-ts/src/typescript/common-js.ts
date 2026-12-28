@@ -1,5 +1,10 @@
 import ts from "@typescript/typescript6";
+import { isImportOrExport } from "./context";
+import { getParentDirectory, isRootDirectory, joinPath } from "../paths";
 import type { ProgramSystem } from "./system";
+
+const SK = ts.SyntaxKind;
+const forEachChild = ts.forEachChild;
 
 // The modules that Node builds in, which a specifier names before any package does.
 const NODE_MODULES = new Set([
@@ -71,19 +76,8 @@ const NODE_MODULES = new Set([
 const IMPORT_CONDITIONS = new Set(["node", "import", "module-sync", "default"]);
 const REQUIRE_CONDITIONS = new Set(["node", "require", "module-sync", "default"]);
 
-const getDirectory = (system: ProgramSystem, path: string) => {
-  const absolute = system.resolvePath(path).replaceAll("\\", "/");
-  return absolute.slice(0, Math.max(absolute.lastIndexOf("/"), 1));
-};
-
-export const joinPath = (directory: string, relative: string) => {
-  const segments: string[] = [];
-  for (const segment of `${relative.startsWith("/") ? "" : directory}/${relative}`.split("/")) {
-    if (segment === "..") segments.pop();
-    else if (segment !== "" && segment !== ".") segments.push(segment);
-  }
-  return `/${segments.join("/")}`;
-};
+const getDirectory = (system: ProgramSystem, path: string) =>
+  getParentDirectory(system.resolvePath(path));
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -179,8 +173,8 @@ const getPackageName = (specifier: string) => {
 };
 
 const getNodeModuleDirectories = (system: ProgramSystem, directory: string): string[] =>
-  directory === "/"
-    ? ["/node_modules"]
+  isRootDirectory(directory)
+    ? [`${directory}node_modules`]
     : [
         ...(directory.endsWith("/node_modules") ? [] : [`${directory}/node_modules`]),
         ...getNodeModuleDirectories(system, getDirectory(system, directory)),
@@ -243,7 +237,7 @@ const isRelative = (specifier: string) =>
 export const isNodeModule = (specifier: string) =>
   specifier.startsWith("node:") || NODE_MODULES.has(specifier);
 
-const resolveRequire = (system: ProgramSystem, specifier: string, fileName: string) => {
+export const resolveRequire = (system: ProgramSystem, specifier: string, fileName: string) => {
   if (isNodeModule(specifier) || specifier.startsWith("#")) return undefined;
   const directory = getDirectory(system, fileName);
   const found = isRelative(specifier)
@@ -286,11 +280,43 @@ export const isProcessExit = (node: ts.Node) => {
   );
 };
 
+const PROCESS_NOT_MEMBER = /\bprocess\b(?!\s*\.)/g;
+
 // Whether a file declares process, which process.env then doesn't read Node's.
 export const isProcessDeclared = (file: ts.SourceFile) => {
-  const visit = (node: ts.Node): boolean =>
-    (ts.isIdentifier(node) && node.text === "process" && isBindingName(node)) ||
-    (ts.forEachChild(node, visit) ?? false);
+  const text = file.text;
+  PROCESS_NOT_MEMBER.lastIndex = 0;
+  let match = PROCESS_NOT_MEMBER.exec(text);
+  if (match === null) return false;
+  const positions: number[] = [];
+  while (match !== null) {
+    positions.push(match.index);
+    match = PROCESS_NOT_MEMBER.exec(text);
+  }
+  const count = positions.length;
+  const firstPos = positions[0];
+  const lastPos = positions[count - 1];
+  const visit = (node: ts.Node): boolean => {
+    const pos = node.pos;
+    const end = node.end;
+    if (end <= firstPos || pos > lastPos) return false;
+    if (count > 1) {
+      let low = 0;
+      let high = count - 1;
+      while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (positions[mid] < pos) low = mid + 1;
+        else high = mid;
+      }
+      if (positions[low] >= end) return false;
+    }
+    if (node.kind === SK.Identifier) {
+      const ident = node as ts.Identifier;
+      return ident.text === "process" && isBindingName(ident);
+    }
+    if (node.kind <= SK.LastToken) return false;
+    return forEachChild(node, visit) ?? false;
+  };
   return visit(file);
 };
 
@@ -298,14 +324,15 @@ const getConstant = (
   node: ts.Expression,
   isInnerProcessDeclared: boolean,
   system: ProgramSystem,
+  envReads?: Map<string, string | undefined>,
 ): { value: unknown } | undefined => {
   if (ts.isParenthesizedExpression(node)) {
-    return getConstant(node.expression, isInnerProcessDeclared, system);
+    return getConstant(node.expression, isInnerProcessDeclared, system, envReads);
   }
   if (ts.isStringLiteralLike(node)) return { value: node.text };
-  if (node.kind === ts.SyntaxKind.TrueKeyword) return { value: true };
-  if (node.kind === ts.SyntaxKind.FalseKeyword) return { value: false };
-  if (node.kind === ts.SyntaxKind.NullKeyword) return { value: null };
+  if (node.kind === SK.TrueKeyword) return { value: true };
+  if (node.kind === SK.FalseKeyword) return { value: false };
+  if (node.kind === SK.NullKeyword) return { value: null };
   if (
     !isInnerProcessDeclared &&
     ts.isPropertyAccessExpression(node) &&
@@ -314,24 +341,27 @@ const getConstant = (
     ts.isIdentifier(node.expression.expression) &&
     node.expression.expression.text === "process"
   ) {
-    return { value: system.getEnvironmentVariable(node.name.text) };
+    const envName = node.name.text;
+    const value = system.getEnvironmentVariable(envName);
+    envReads?.set(envName, value);
+    return { value };
   }
-  if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken) {
-    const operand = getConstant(node.operand, isInnerProcessDeclared, system);
+  if (ts.isPrefixUnaryExpression(node) && node.operator === SK.ExclamationToken) {
+    const operand = getConstant(node.operand, isInnerProcessDeclared, system, envReads);
     return operand === undefined ? undefined : { value: !operand.value };
   }
   if (!ts.isBinaryExpression(node)) return undefined;
-  const left = getConstant(node.left, isInnerProcessDeclared, system);
-  const right = getConstant(node.right, isInnerProcessDeclared, system);
+  const left = getConstant(node.left, isInnerProcessDeclared, system, envReads);
+  const right = getConstant(node.right, isInnerProcessDeclared, system, envReads);
   if (left === undefined || right === undefined) return undefined;
   const kind = node.operatorToken.kind;
-  return kind === ts.SyntaxKind.EqualsEqualsEqualsToken
+  return kind === SK.EqualsEqualsEqualsToken
     ? { value: left.value === right.value }
-    : kind === ts.SyntaxKind.ExclamationEqualsEqualsToken
+    : kind === SK.ExclamationEqualsEqualsToken
       ? { value: left.value !== right.value }
-      : kind === ts.SyntaxKind.AmpersandAmpersandToken
+      : kind === SK.AmpersandAmpersandToken
         ? { value: left.value && right.value }
-        : kind === ts.SyntaxKind.BarBarToken
+        : kind === SK.BarBarToken
           ? { value: left.value || right.value }
           : undefined;
 };
@@ -340,11 +370,12 @@ export const isDeadCode = (
   node: ts.Node,
   isInnerProcessDeclared: boolean,
   system: ProgramSystem,
+  envReads?: Map<string, string | undefined>,
 ): boolean => {
   const parent = node.parent;
   if (parent === undefined) return false;
   const getTruth = (condition: ts.Expression) => {
-    const constant = getConstant(condition, isInnerProcessDeclared, system);
+    const constant = getConstant(condition, isInnerProcessDeclared, system, envReads);
     return constant === undefined ? undefined : Boolean(constant.value);
   };
   const isSkipped =
@@ -354,11 +385,10 @@ export const isDeadCode = (
         ? getTruth(parent.condition) === (node === parent.whenFalse)
         : ts.isBinaryExpression(parent) &&
           node === parent.right &&
-          ((parent.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken &&
+          ((parent.operatorToken.kind === SK.AmpersandAmpersandToken &&
             getTruth(parent.left) === false) ||
-            (parent.operatorToken.kind === ts.SyntaxKind.BarBarToken &&
-              getTruth(parent.left) === true));
-  return isSkipped || isDeadCode(parent, isInnerProcessDeclared, system);
+            (parent.operatorToken.kind === SK.BarBarToken && getTruth(parent.left) === true));
+  return isSkipped || isDeadCode(parent, isInnerProcessDeclared, system, envReads);
 };
 
 export const resolveImport = (system: ProgramSystem, specifier: string, fileName: string) => {
@@ -378,8 +408,6 @@ export const resolveImport = (system: ProgramSystem, specifier: string, fileName
       );
   return found === undefined ? undefined : system.realpath(found);
 };
-
-export const isJavaScriptFile = (fileName: string) => /\.[cm]?js$/.test(fileName);
 
 // A call of the require that Node passes a CommonJS module, with a string.
 const isRequireCall = (node: ts.Node): node is ts.CallExpression =>
@@ -404,33 +432,35 @@ export const resolveModule = (
 };
 
 const getPackageType = (system: ProgramSystem, directory: string): unknown => {
+  if (directory.endsWith("/node_modules")) return undefined;
   const found = readPackage(system, directory);
-  return found !== undefined || directory === "/"
+  return found !== undefined || isRootDirectory(directory)
     ? found?.type
     : getPackageType(system, getDirectory(system, directory));
+};
+
+export const getDeclaredFormat = (system: ProgramSystem, path: string) => {
+  const extension = /\.([cm])[jt]s$/.exec(path)?.at(1);
+  if (extension !== undefined) return extension === "m" ? "module" : "commonjs";
+  const type = getPackageType(system, getDirectory(system, path));
+  return type === "module" || type === "commonjs" ? type : undefined;
 };
 
 export const findPackageDirectory = (system: ProgramSystem, path: string): string | undefined => {
   const directory = getDirectory(system, path);
   return system.fileExists(`${directory}/package.json`)
     ? directory
-    : directory === "/"
+    : isRootDirectory(directory)
       ? undefined
       : findPackageDirectory(system, directory);
 };
 
 const hasModuleSyntax = (node: ts.Node): boolean =>
-  ts.isImportDeclaration(node) ||
-  ts.isExportDeclaration(node) ||
-  ts.isExportAssignment(node) ||
-  (ts.canHaveModifiers(node) &&
-    (ts.getModifiers(node) ?? []).some(
-      (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-    )) ||
-  (ts.isMetaProperty(node) && node.keywordToken === ts.SyntaxKind.ImportKeyword) ||
+  isImportOrExport(node) ||
+  (ts.isMetaProperty(node) && node.keywordToken === SK.ImportKeyword) ||
   ts.isAwaitExpression(node) ||
   (ts.isForOfStatement(node) && node.awaitModifier !== undefined) ||
-  (!ts.isFunctionLike(node) && (ts.forEachChild(node, hasModuleSyntax) ?? false));
+  (!ts.isFunctionLike(node) && (forEachChild(node, hasModuleSyntax) ?? false));
 
 export const createJavaScriptFile = (
   fileName: string,

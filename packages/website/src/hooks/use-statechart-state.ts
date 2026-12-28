@@ -11,13 +11,13 @@ import {
 } from "react";
 import {
   getCurve,
-  getCurvePoints,
   getLabelBox,
   LABEL_HEIGHT_PX,
   type Box,
   type PlacedCell,
   type PlacedLink,
 } from "@/lib/statechart-layout";
+import { ZOOM_STEP } from "@/lib/utils";
 import { getSearchChart } from "@/lib/search-chart";
 import type { Search, SearchState } from "@/lib/search";
 
@@ -27,7 +27,6 @@ const LEAST_OPENING_ZOOM = 0.7;
 const SMOOTH_MS = 220;
 const FRAME_MS = 700;
 const FRAME_MARGIN_PX = 56;
-export const ZOOM_STEP = 1.25;
 export const DOUBLE_CLICK_ZOOM = 1.6;
 const KEY_ZOOM = 0.002;
 const PINCH_ZOOM = 0.01;
@@ -71,11 +70,11 @@ export const getCardBox = (cell: PlacedCell): Box => ({
 });
 
 const getLinkBox = (link: PlacedLink): Box => {
-  const points = [...link.line.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)];
+  const points = [...link.shownLine.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)];
   const pointXs = points.map((point) => Number(point[1]));
   const pointYs = [
     ...points.map((point) => Number(point[2])),
-    ...[...link.line.matchAll(/V(-?[\d.]+)/g)].map((point) => Number(point[1])),
+    ...[...link.shownLine.matchAll(/V(-?[\d.]+)/g)].map((point) => Number(point[1])),
   ];
   return {
     left: Math.min(link.labelX - link.labelWidth / 2, ...pointXs) - CARD_MARGIN_PX,
@@ -162,19 +161,16 @@ export const useStatechartState = (options: StatechartOptions) => {
     [layout, moved],
   );
   const links = useMemo(() => {
-    const cards = cells.map(getCardBox);
-    const taken = layout.links.flatMap((link): Box[] =>
-      moved.has(link.fromIndex) || moved.has(link.toIndex)
-        ? []
-        : [
-            {
-              left: link.labelX - link.labelWidth / 2,
-              right: link.labelX + link.labelWidth / 2,
-              top: link.labelY - LABEL_HEIGHT_PX / 2,
-              bottom: link.labelY + LABEL_HEIGHT_PX / 2,
-            },
-          ],
-    );
+    const taken = cells.map(getCardBox);
+    for (const link of layout.links) {
+      if (moved.has(link.fromIndex) || moved.has(link.toIndex)) continue;
+      taken.push({
+        left: link.labelX - link.labelWidth / 2,
+        right: link.labelX + link.labelWidth / 2,
+        top: link.labelY - LABEL_HEIGHT_PX / 2,
+        bottom: link.labelY + LABEL_HEIGHT_PX / 2,
+      });
+    }
     return layout.links.map((link) => {
       if (!moved.has(link.fromIndex) && !moved.has(link.toIndex)) return link;
       const upper = cells[link.fromIndex];
@@ -187,13 +183,15 @@ export const useStatechartState = (options: StatechartOptions) => {
         isUp: link.isUp,
         lanes: link.lanes,
         isSide: link.isSide,
+        railUse: link.railUse,
       };
-      const shape = getCurve(ends, link.place);
-      const box = getLabelBox(getCurvePoints(ends), link.labelWidth, cards, taken, [], []);
+      const shape = getCurve(ends);
+      const box = getLabelBox(shape.points, link.labelWidth, taken, [], []);
       taken.push(box);
       return {
         ...link,
         line: shape.line,
+        shownLine: shape.shownLine,
         head: shape.head,
         labelX: (box.left + box.right) / 2,
         labelY: (box.top + box.bottom) / 2,

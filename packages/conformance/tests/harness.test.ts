@@ -1,19 +1,24 @@
-import { afterAll, describe, expect, it } from "vite-plus/test";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
+  createWorkers,
   createProgress,
   getHost,
+  HOSTS,
   MissingHostFileError,
   runTest,
   UnknownHostError,
 } from "../scripts/hosts";
 import {
+  GENERATED_DIRECTORY,
   getContexts,
   getCorrection,
   getRecording,
+  getShard,
   isSameFiles,
   keepCorrection,
   parseTest,
@@ -47,6 +52,12 @@ const parseSample = (text: string) => {
   return test;
 };
 
+const readTest = (path: string) => {
+  const test = parseTest(path, readFileSync(path, "utf8"));
+  if (!test) throw new Error("expected a test");
+  return test;
+};
+
 describe("parseTest", () => {
   it("treats a file without a header as a fixture", () => {
     expect(
@@ -57,6 +68,37 @@ describe("parseTest", () => {
   it("gives a recorded test the same source as an unrecorded one", () => {
     expect(parseSample(RECORDED).source).toBe(parseSample(SOURCE).source);
     expect(getRecording(parseSample(RECORDED), "next")).toEqual({ exit: 0 });
+  });
+});
+
+describe("getShard", () => {
+  it("spreads the long range checks across shards before the short cases", () => {
+    const paths = [
+      "000/random_00001.tla",
+      "004/random_02309.tla",
+      "004/random_02310.tla",
+      "008/random_04193.tla",
+      "008/random_04194.tla",
+      "013/random_06973.tla",
+      "015/random_07533.tla",
+      "016/random_08023.tla",
+    ];
+    const tests = paths.map((file) => readTest(join(GENERATED_DIRECTORY, "random", file)));
+    expect(getShard(tests, "0/2").map((test) => test.moduleName)).toEqual([
+      "random_02309",
+      "random_06973",
+      "random_08023",
+      "random_02310",
+    ]);
+    expect(getShard(tests, "1/2").map((test) => test.moduleName)).toEqual([
+      "random_04193",
+      "random_07533",
+      "random_00001",
+      "random_04194",
+    ]);
+    expect(getShard(tests, undefined).map((test) => test.fileName)).toEqual(
+      paths.map((file) => basename(file)),
+    );
   });
 });
 
@@ -223,6 +265,77 @@ describe("runTest on a module that lists files", () => {
   });
 });
 
+describe("runTest with shared workers", () => {
+  const scripts = join(import.meta.dirname, "../.scripts");
+  mkdirSync(scripts, { recursive: true });
+  const directory = mkdtempSync(join(scripts, "workers-"));
+  beforeAll(() => {
+    execFileSync("bun", [
+      "build",
+      join(import.meta.dirname, "../scripts/cli-worker.ts"),
+      "--target=node",
+      "--packages=external",
+      "--outdir",
+      directory,
+    ]);
+  });
+  afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+  const checkRecordings = async (paths: string[]) => {
+    const host = HOSTS.get("tla-ts");
+    if (!host) throw new UnknownHostError("tla-ts");
+    const workers = createWorkers(directory);
+    try {
+      for (const path of paths) {
+        const test = readTest(path);
+        for (const context of getContexts(test)) {
+          expect(await runTest(host, test, context, { workers })).toEqual({
+            transcript: "",
+            ...getRecording(test, context.name),
+          });
+        }
+      }
+    } finally {
+      await workers.close();
+    }
+  };
+
+  it("keeps each exit and transcript separate across errors and successes", async () => {
+    await checkRecordings(
+      [
+        "arithmetic/div/div_int_maximum__bag.tla",
+        "equality/model_value/equals_model_value__model_value.tla",
+        "precedence/approx/prec_approx__approx.tla",
+        "random/000/random_00006.tla",
+        "levels/level_always__action.tla",
+        "state_space/case/branch/space_case__branch__action_constraint.tla",
+        "liveness/branch_and_sink/strong/live_branch_and_sink__strong__always_eventually_action.tla",
+        "config_values/assignment/definition/cfg_assignment__definition__add.tla",
+      ].map((file) => join(GENERATED_DIRECTORY, file)),
+    );
+  });
+
+  it("keeps stdin closed and separates proof diagnostics from model output and files", async () => {
+    await checkRecordings([
+      join(SUITE_DIRECTORY, "tlc/standard/tlc_get_set/pause_true_prompts.tla"),
+      join(SUITE_DIRECTORY, "tlapm/smoke/parse_error.tla"),
+      join(SUITE_DIRECTORY, "tlc/checker/simulate/file_and_num.tla"),
+      join(SUITE_DIRECTORY, "tlapm/smoke/arith_by_smt.tla"),
+      join(SUITE_DIRECTORY, "tlc/temporal/modes/dfid_fairness_only_accepted.tla"),
+      join(SUITE_DIRECTORY, "tlc/standard/tlc_ext/assert_error_head.tla"),
+    ]);
+  });
+
+  it("keeps the output of a generated expression separate from all five contexts", async () => {
+    const comparisons = join(SUITE_DIRECTORY, "tlc/expressions/arithmetic/compare");
+    await checkRecordings([
+      join(comparisons, "geq_integers_message_names_geq.tla"),
+      join(comparisons, "limits_compare.tla"),
+      join(GENERATED_DIRECTORY, "equality/model_value/equals_model_value__false.tla"),
+    ]);
+  });
+});
+
 describe("getMessageCodes", () => {
   it("ignores printed lines and message text", () => {
     expect(getMessageCodes("| 2190:0 printed\n2190:0 a\nb\n2199:0 c")).toBe("2190 2199");
@@ -230,12 +343,16 @@ describe("getMessageCodes", () => {
 });
 
 describe("getHost", () => {
+  it("tells a proof from a model by its suite", () => {
+    expect(parseSample(SOURCE).kind).toBe("tlc");
+    expect(parseTest(join(SUITE_DIRECTORY, "tlapm/proofs/sample.tla"), SOURCE)?.kind).toBe("tlapm");
+  });
+
   it("splits a custom host command into its arguments for every suite", () => {
     const command = ["node", "--stack-size=8000", "cli.js"];
     expect(getHost("node --stack-size=8000 cli.js")).toEqual({
       tlc: command,
       tlapm: command,
-      backend: command,
     });
   });
 
@@ -268,32 +385,11 @@ describe("getHost", () => {
   });
 });
 
-describe("runTest on the input of a backend", () => {
-  const test = parseTest(
-    join(SUITE_DIRECTORY, "tlapm/backends/z3/sample.smt"),
-    "(*---\ndescription: A test.\noutcome: unsat\n---*)\n(check-sat)\n",
-  );
-  if (!test) throw new Error("expected a test");
-  const runScript = (script: string) =>
-    runTest({ backend: ["node", "-e", script] }, test, getContexts(test)[0]);
-
-  it("tells the input of a backend from a module", () => {
-    expect(test.kind).toBe("backend");
-    expect(parseSample(SOURCE).kind).toBe("tlc");
-    expect(parseTest(join(SUITE_DIRECTORY, "tlapm/proofs/sample.tla"), SOURCE)?.kind).toBe("tlapm");
-  });
-
-  it("gives the backend's name and file to a host's command", async () => {
-    expect(await runScript("console.log(process.argv.slice(1).join(' '))")).toEqual({
-      exit: 0,
-      exceeded: undefined,
-      transcript: "z3 sample.smt",
-    });
-  });
-
-  it("reports the exit status of a host that throws", async () => {
-    expect((await runScript("throw new Error('no verdict')")).exit).toBe(1);
-  });
+it("reports the exit status of a host that throws", async () => {
+  const test = parseSample(SOURCE);
+  const script = "throw new Error('no verdict')";
+  const result = await runTest({ tlc: ["node", "-e", script, "--"] }, test, getContexts(test)[0]);
+  expect(result.exit).toBe(1);
 });
 
 describe("createProgress", () => {

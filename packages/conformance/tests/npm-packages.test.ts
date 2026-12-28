@@ -1,0 +1,207 @@
+import { execFile, execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, it } from "vite-plus/test";
+import { checkNpmFile } from "../scripts/npm-corpus";
+
+const DIRECTORY = join(import.meta.dirname, "npm-packages");
+const CLI = join(import.meta.dirname, "../../tla-ts/dist/cli.js");
+const PROOF_CACHE = mkdtempSync(join(tmpdir(), "npm-proofs-"));
+
+const proveNpmFile = (file: string) =>
+  new Promise<string>((resolve) => {
+    execFile(
+      process.execPath,
+      [CLI, "tlapm", "--cache-dir", PROOF_CACHE, file],
+      { cwd: DIRECTORY },
+      (_error, stdout, stderr) => resolve(`${stdout}${stderr}`),
+    );
+  });
+
+const runInNode = (source: string) =>
+  execFileSync(process.execPath, ["--input-type=module", "--eval", source], {
+    cwd: DIRECTORY,
+    encoding: "utf8",
+  });
+
+afterAll(() => rmSync(PROOF_CACHE, { recursive: true }));
+
+describe.concurrent("npm packages", () => {
+  it.each([
+    ["ajv-cart.ts", 4],
+    ["ajv-reading.ts", 24],
+    ["cron-parser-schedule.ts", 7],
+    ["date-fns-months.ts", 10],
+    ["decimal-methods.ts", 30],
+    ["decimal-tenths.ts", 11],
+    ["decimal-total.ts", 11],
+    ["eventemitter3-emitter.ts", 14],
+    ["eventemitter3-once.ts", 6],
+    ["immer-drafts.ts", 48],
+    ["immer-patches.ts", 42],
+    ["immer-stock.ts", 23],
+    ["lodash-camel-case.ts", 5],
+    ["lodash-clamp.ts", 11],
+    ["lodash-entry.ts", 295],
+    ["lodash-merge.ts", 16],
+    ["lodash-sets.ts", 126],
+    ["lru-cache-visits.ts", 245],
+    ["luxon-months.ts", 32],
+    ["path-to-regexp-routes.ts", 12],
+    ["qs-filters.ts", 10],
+    ["qs-options.ts", 160],
+    ["semver-exports.ts", 5],
+    ["semver-releases.ts", 27],
+    ["superjson-map.ts", 13],
+    ["superjson-values.ts", 14],
+    ["uuid-ids.ts", 23],
+    ["valibot-limit.ts", 3],
+    ["zod-parse.ts", 18],
+    ["zustand-apis.ts", 180],
+    ["zustand-store.ts", 68],
+    ["zustand-stores.ts", 15],
+    ["zustand-volume.ts", 23],
+  ])("checks every state of %s", async (file, states) => {
+    const result = await checkNpmFile(DIRECTORY, file);
+    expect(result.stdout).not.toContain("tla-ts calls no");
+    expect(result.stdout).toContain("Model checking completed. No error has been found.");
+    expect(result.stdout).toContain(` ${states} distinct states found, 0 states left on queue.`);
+    expect(result.exit).toBe(0);
+  });
+
+  it.each([
+    ["ajv-empty-cart.ts", ["order(0)"], "isSomethingOrdered"],
+    ["date-fns-round-trip.ts", ["setDay(31)"], "doesSubtractingUndoAdding"],
+    ["lodash-union-objects.ts", ["addUser(1)", "addUser(1)"], "isEveryUserUnique"],
+    ["lru-cache-eviction.ts", ['save("blog")'], "isHomeKept"],
+    ["path-to-regexp-slash.ts", ['visit("/users/ada/")'], "isPathCanonical"],
+    ["semver-prerelease.ts", ['install("2.0.0-beta.1")'], "isEveryNewVersionAllowed"],
+    ["zod-coerce-boolean.ts", ['readFlag("false")'], "isEnabledOnlyByTrue"],
+    ["zustand-equality.ts", ["turn(1)"], "isShown"],
+    ["zustand-nested-state.ts", ['setColor("red")'], "isSizeKept"],
+  ])("finds the steps that break %s, as Node does", async (file, steps, invariant) => {
+    const result = await checkNpmFile(DIRECTORY, file);
+    expect(result.stdout).toContain(`Error: Invariant ${invariant} is violated.`);
+    expect(
+      [...result.stdout.matchAll(/^State \d+: <(.*\)) line /gm)].map((step) => step[1]),
+    ).toEqual(steps);
+    const replay = [
+      `import * as model from "./${file}";`,
+      `console.log(model.${invariant}());`,
+      ...steps.map((step) => `model.${step};`),
+      `console.log(model.${invariant}());`,
+    ].join("\n");
+    expect(runInNode(replay)).toBe("true\nfalse\n");
+  });
+
+  it("rejects a check that freezes the state it reads, as Immer's applyPatches does", async () => {
+    const result = await checkNpmFile(DIRECTORY, "immer-unfrozen-base.ts");
+    expect(result.stdout).toContain(
+      "tla-ts can't check isEmptyPatchHarmless as a function that changes nothing: its call changes the program's state",
+    );
+    expect(
+      runInNode(
+        'import { applyPatches, enablePatches } from "immer"; enablePatches(); const base = { items: [1] }; applyPatches(base, []); console.log(Object.isFrozen(base.items));',
+      ),
+    ).toBe("true\n");
+  });
+
+  it.each([
+    ["ajv-reading.ts", 30],
+    ["cron-parser-quarters.ts", 22],
+    ["cron-parser-schedule.ts", 79],
+    ["date-fns-months.ts", 44],
+    ["date-fns-units.ts", 49],
+    ["decimal-methods.ts", 229],
+    ["decimal-tenths.ts", 22],
+    ["decimal-total.ts", 22],
+    ["eventemitter3-emitter.ts", 305],
+    ["eventemitter3-once.ts", 39],
+    ["immer-drafts.ts", 200],
+    ["immer-stock.ts", 58],
+    ["lodash-camel-case.ts", 30],
+    ["lodash-clamp.ts", 39],
+    ["lru-cache-pages.ts", 44],
+    ["lru-cache-visits.ts", 44],
+    ["luxon-months.ts", 22],
+    ["path-to-regexp-routes.ts", 49],
+    ["qs-filters.ts", 22],
+    ["qs-options.ts", 130],
+    ["semver-exports.ts", 49],
+    ["semver-releases.ts", 22],
+    ["superjson-map.ts", 22],
+    ["superjson-url.ts", 22],
+    ["superjson-values.ts", 39],
+    ["uuid-ids.ts", 76],
+    ["valibot-limit.ts", 22],
+    ["zod-order.ts", 30],
+    ["zustand-apis.ts", 424],
+    ["zustand-ledger.ts", 58],
+    ["zustand-stores.ts", 59],
+    ["zustand-volume.ts", 31],
+  ])("proves every obligation of %s", async (file, obligations) => {
+    expect(await proveNpmFile(file)).toContain(`[INFO]: All ${obligations} obligations proved.\n`);
+  });
+
+  it.each([
+    ["date-fns-lost-months.ts", "addMonths(1)", "isEveryMonthKept()", "isEveryMonthKept'"],
+    [
+      "lodash-swapped-range.ts",
+      "moveEnd(-5)",
+      "isEveryMemberPositive(-3)",
+      "(\\A value \\in Int : isEveryMemberPositive(value))'",
+    ],
+    ["path-to-regexp-slash.ts", 'visit("/users/ada/")', "isPathCanonical()", "isPathCanonical'"],
+    ["lru-cache-eviction.ts", 'save("blog")', "isHomeKept()", "isHomeKept'"],
+    ["qs-empty-list.ts", "removeTag()", "isListKept()", "isListKept'"],
+    [
+      "semver-prerelease.ts",
+      'install("2.0.0-beta.1")',
+      "isEveryNewVersionAllowed()",
+      "isEveryNewVersionAllowed'",
+    ],
+    ["uuid-time-order.ts", "createNext()", "isSortedByTime()", "isSortedByTime'"],
+    ["zustand-equality.ts", "turn(1)", "isShown()", "isShown'"],
+  ])(
+    "leaves the step that breaks %s unproved, as Node does",
+    async (file, step, invariant, goal) => {
+      const transcript = await proveNpmFile(file);
+      expect(transcript).toContain("[ERROR]: 1/22 obligations failed.\n");
+      expect(transcript).toContain(`PROVE  ${goal}\n`);
+      expect(
+        runInNode(
+          `import * as model from "./${file}"; console.log(model.${invariant}); model.${step}; console.log(model.${invariant});`,
+        ),
+      ).toBe("true\nfalse\n");
+    },
+  );
+
+  it.each([
+    ["lodash-laws.ts", "3 obligations"],
+    ["semver-laws.ts", "1 obligation"],
+    ["zod-laws.ts", "2 obligations"],
+  ])("checks and proves the laws of %s", async (file, obligations) => {
+    const [checked, proved] = await Promise.all([
+      checkNpmFile(DIRECTORY, file),
+      proveNpmFile(file),
+    ]);
+    expect(checked.stdout).toContain("Model checking completed. No error has been found.");
+    expect(checked.exit).toBe(0);
+    expect(proved).toContain(`[INFO]: All ${obligations} proved.\n`);
+  });
+
+  it.each([
+    ["lodash-laws-reversed.ts", "forallAt13", "1/3 obligations"],
+    ["semver-laws-prerelease.ts", "forallAt7", "1/1 obligation"],
+    ["zod-laws-exclusive.ts", "forallAt11", "1/2 obligations"],
+  ])("neither checks nor proves the wrong law of %s", async (file, law, obligations) => {
+    const [checked, proved] = await Promise.all([
+      checkNpmFile(DIRECTORY, file),
+      proveNpmFile(file),
+    ]);
+    expect(checked.stdout).toContain(`Error: Invariant ${law} is violated`);
+    expect(checked.exit).toBe(12);
+    expect(proved).toContain(`[ERROR]: ${obligations} failed.\n`);
+  });
+});

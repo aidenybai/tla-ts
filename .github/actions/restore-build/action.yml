@@ -1,0 +1,26 @@
+name: Restore tla-ts
+description: Restore the production build for the current source and toolchain.
+outputs:
+  key:
+    description: Cache key for this build.
+    value: ${{ steps.build.outputs.key }}
+  cache-hit:
+    description: Whether the restored build matched the exact key.
+    value: ${{ steps.dist.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - id: build
+      shell: bash
+      run: |
+        tree=$(git ls-tree HEAD -- \
+          .github/actions/build .github/actions/restore-build .github/workflows/ci.yml .node-version \
+          package.json pnpm-lock.yaml pnpm-workspace.yaml vite.config.ts \
+          packages/tla-ts/{ecmascript,package.json,scripts,src,tsconfig.build.json,tsconfig.json,vite.config.ts} \
+          | git hash-object --stdin)
+        echo "key=tla-dist-$RUNNER_OS-$RUNNER_ARCH-$(node --version)-$(bun --revision)-$tree" >> "$GITHUB_OUTPUT"
+    - id: dist
+      uses: actions/cache/restore@v4
+      with:
+        path: packages/tla-ts/dist
+        key: ${{ steps.build.outputs.key }}

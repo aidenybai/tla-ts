@@ -1,7 +1,5 @@
-/** @jsxImportSource ./runtime */
-import type { Props } from "./runtime/jsx-runtime";
-
-const Label = (props: Props) => <b>{props.text as string}!</b>;
+/** @jsxImportSource runtime */
+const Label = (props: { text: string }) => <b>{props.text}!</b>;
 
 const rest = { id: "rest", lang: "en" };
 const count = 2;
@@ -9,7 +7,7 @@ const seen = [
   <a href="x" data-on {...rest} title={`t${count}`} />,
   <p key="first">
     one &amp; two
-    {count > 1 && <i>{count as number}</i>}
+    {count > 1 && <i>{count}</i>}
     {/* nothing */}
     three
   </p>,

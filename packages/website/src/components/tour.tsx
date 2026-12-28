@@ -24,16 +24,19 @@ const NOTE_LETTER_PX = 11;
 const NOTE_LINE_PX = 32;
 const BOARD_ROOM_PX = 150;
 const EDGE_PX = 12;
+const LEAST_STICKER_PX = 96;
 const WRITE_DELAY_MS = 150;
 const INK_POINTS = 48;
 const DRAW_MS = 560;
 const GENIE_MS = 520;
+const PANEL_FADE_MS = 200;
 const GENIE_STRIPS = 40;
 const GENIE_FRAMES = 24;
 const GENIE_MOUTH_PX = 36;
 const GENIE_MOUTH_BOTTOM_PX = 44;
 const ARROW = "M42,30C28,33 13,25 10,4L3,14L10,4L19,11";
 const LETTER_MS = 26;
+const SCENE_LEAD_STEPS = 2;
 
 interface Sticker {
   src: string;
@@ -48,11 +51,13 @@ export interface TourStep {
   startsAt: number;
   place: "below" | "before" | "inside" | "center";
   /** A heading over the note, on a step placed in the centre. */
-  title?: string;
-  /** The note with its links, on a step placed in the centre. */
+  title?: ReactNode;
+  /** What shows under the title. */
   summary?: ReactNode;
   /** A panel that a step placed in the centre opens in place of its heading and note. */
   panel?: ReactNode;
+  /** A view that fills the tour under its note, on a step placed in the centre. */
+  scene?: ReactNode;
   /** A picture that peeks in from the side with its own note while the step shows. */
   sticker?: Sticker;
   /** The label of a button that ends the tour. */
@@ -223,6 +228,9 @@ const getBelowNoteTop = (note: string, bounds: Bounds) =>
     bounds.rootHeight - CONTROLS_PX - getNoteHeight(note, getBelowWidth(bounds)),
   );
 
+const getStickerTop = (note: string, bounds: Bounds) =>
+  getBelowNoteTop(note, bounds) + getNoteHeight(note, getBelowWidth(bounds)) + 8;
+
 interface StickerProps {
   sticker: Sticker;
   isShown: boolean;
@@ -365,20 +373,24 @@ const TourCallout = (props: CalloutProps) => {
           </div>
         </>
       )}
-      {place === "center" && !step.panel && (
+      {place === "center" && !step.panel && !step.scene && (
         <div
           style={{ paddingBottom: CONTROLS_PX }}
           className="pointer-events-auto absolute inset-0 grid place-items-center px-6"
         >
-          <div className="flex max-w-md flex-col items-center gap-6 text-center short:gap-3">
-            <div className="flex flex-col items-center gap-3">
-              <p className="font-pixel text-4xl text-foreground">{step.title}</p>
-              <p className="text-lg text-pretty text-muted-foreground">
-                {step.summary ?? step.note}
-              </p>
+          <div className="flex flex-col items-center gap-8 text-center short:gap-4">
+            <div className="flex flex-col items-center gap-5 short:gap-3">
+              {step.title}
+              {step.summary}
             </div>
             {step.action && (
-              <Button variant="default" size="lg" onClick={props.onAction}>
+              <Button
+                variant="default"
+                size="lg"
+                onClick={props.onAction}
+                style={{ animationDelay: "1500ms" }}
+                className="motion-safe:animate-rise-in"
+              >
                 {step.action}
               </Button>
             )}
@@ -401,7 +413,7 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
 
 const smooth = (value: number) => value * value * (3 - 2 * value);
 
-const playGenie = (stage: HTMLElement, panel: HTMLElement, isOpening: boolean) => {
+const playGenie = (stage: HTMLElement, panel: HTMLElement) => {
   const stageBox = stage.getBoundingClientRect();
   const box = panel.getBoundingClientRect();
   const left = box.left - stageBox.left;
@@ -432,7 +444,7 @@ const playGenie = (stage: HTMLElement, panel: HTMLElement, isOpening: boolean) =
     return strip.animate(
       Array.from({ length: GENIE_FRAMES }, (_frame, frame) => {
         const time = frame / (GENIE_FRAMES - 1);
-        const progress = isOpening ? 1 - smooth(time) : smooth(time);
+        const progress = 1 - smooth(time);
         const slide = smooth(clamp((progress - 0.2) / 0.8)) * travel;
         const depth = clamp(((index + 0.5) * stripHeight + slide) / travel);
         const pinch = smooth(clamp(progress / 0.45)) * smooth(depth);
@@ -480,14 +492,25 @@ const TourPanel = (props: PanelProps) => {
     const stage = stageRef.current;
     const panel = panelRef.current;
     if (!stage || !panel || isReduced) return;
-    const genie = playGenie(stage, panel, isOpen);
+    if (!isOpen) {
+      const fade = panel.animate(
+        { opacity: [1, 0] },
+        { duration: PANEL_FADE_MS, fill: "forwards" },
+      );
+      fade.onfinish = () => {
+        panel.style.visibility = "hidden";
+        setIsSettled(false);
+      };
+      return () => fade.cancel();
+    }
+    const genie = playGenie(stage, panel);
     panel.style.visibility = "hidden";
     let isLive = true;
     void genie.finished.then(() => {
       if (!isLive) return;
       genie.ghost.remove();
-      if (isOpen) panel.style.visibility = "visible";
-      setIsSettled(isOpen);
+      panel.style.visibility = "visible";
+      setIsSettled(true);
     });
     return () => {
       isLive = false;
@@ -512,6 +535,36 @@ const TourPanel = (props: PanelProps) => {
       >
         <div ref={sheetRef}>{props.children}</div>
       </div>
+    </div>
+  );
+};
+
+interface SceneProps {
+  note: string;
+  isOpen: boolean;
+  children: ReactNode;
+}
+
+const TourScene = (props: SceneProps) => {
+  const [isShown, setIsShown] = useState(props.isOpen);
+  if (props.isOpen && !isShown) setIsShown(true);
+  return (
+    <div
+      inert={!props.isOpen}
+      style={{ paddingBottom: CONTROLS_PX }}
+      onTransitionEnd={(event) => {
+        if (event.target === event.currentTarget && !props.isOpen) setIsShown(false);
+      }}
+      className={cn(
+        "absolute inset-0 flex flex-col items-center gap-2 overflow-hidden rounded-[18px] px-6 pt-10 transition-opacity duration-500 ease-out motion-reduce:transition-none short:pt-4 starting:opacity-0",
+        props.isOpen ? "pointer-events-auto delay-300" : "opacity-0",
+        !isShown && "hidden",
+      )}
+    >
+      <div aria-live="polite" className="-rotate-2">
+        <TourNote text={props.note} />
+      </div>
+      <div className="flex min-h-0 w-full flex-1 flex-col font-sans text-sm">{props.children}</div>
     </div>
   );
 };
@@ -696,10 +749,17 @@ export const Tour = (props: TourProps) => {
       voice.removeEventListener("error", handleStop);
     };
   }, [voiceRef]);
-  const showStep = (next: number) => {
+  const seek = (seconds: number) => {
     const voice = voiceRef.current;
-    if (voice) voice.currentTime = props.steps[next].startsAt;
-    props.onStepChange(next);
+    if (voice) {
+      const hasEnded = voice.ended;
+      voice.currentTime = seconds;
+      if (hasEnded) {
+        void voice.play().catch(() => props.onPausedChange(true));
+        props.onPausedChange(false);
+      }
+    }
+    props.onStepChange(props.steps.findLastIndex((found) => found.startsAt <= seconds));
   };
 
   return (
@@ -714,7 +774,7 @@ export const Tour = (props: TourProps) => {
       <div
         aria-hidden
         className={cn(
-          "absolute inset-0 rounded-[18px] bg-card/90 transition-opacity duration-150 ease-out motion-reduce:transition-none",
+          "absolute inset-0 rounded-[18px] bg-card transition-opacity duration-300 ease-out motion-reduce:transition-none",
           props.steps[props.step].place !== "center" && "opacity-0",
         )}
       />
@@ -726,6 +786,15 @@ export const Tour = (props: TourProps) => {
             </TourPanel>
           ),
       )}
+      {props.steps.map(
+        (innerStep, index) =>
+          innerStep.scene &&
+          props.step >= index - SCENE_LEAD_STEPS && (
+            <TourScene key={innerStep.startsAt} note={innerStep.note} isOpen={props.step === index}>
+              {innerStep.scene}
+            </TourScene>
+          ),
+      )}
       <div aria-hidden className="absolute inset-0 overflow-hidden rounded-[18px]">
         {props.steps.map(
           (innerStep, index) =>
@@ -733,12 +802,16 @@ export const Tour = (props: TourProps) => {
               <TourSticker
                 key={innerStep.startsAt}
                 sticker={innerStep.sticker}
-                isShown={props.step === index}
+                isShown={
+                  props.step === index &&
+                  (innerStep.place !== "below" ||
+                    (shown?.step === index &&
+                      getStickerTop(innerStep.note, shown.bounds) <=
+                        shown.bounds.rootHeight - CONTROLS_PX - LEAST_STICKER_PX))
+                }
                 top={
                   innerStep.place === "below" && shown?.step === index
-                    ? getBelowNoteTop(innerStep.note, shown.bounds) +
-                      getNoteHeight(innerStep.note, getBelowWidth(shown.bounds)) +
-                      8
+                    ? getStickerTop(innerStep.note, shown.bounds)
                     : undefined
                 }
               />
@@ -754,7 +827,7 @@ export const Tour = (props: TourProps) => {
             shown.step !== props.step && "opacity-0",
             shown.step === props.step &&
               props.steps[shown.step].place === "center" &&
-              "delay-500 duration-700",
+              "delay-200 duration-500",
           )}
         >
           <TourCallout
@@ -776,16 +849,9 @@ export const Tour = (props: TourProps) => {
           else voice?.pause();
           props.onPausedChange(!isPaused);
         }}
-        onPrevious={() => {
-          voiceRef.current?.pause();
-          props.onPausedChange(true);
-          showStep(props.step - 1);
-        }}
-        onNext={() => showStep(props.step + 1)}
-        onSeek={(seconds) => {
-          if (voiceRef.current) voiceRef.current.currentTime = seconds;
-          props.onStepChange(props.steps.findLastIndex((found) => found.startsAt <= seconds));
-        }}
+        onPrevious={() => seek(props.steps[props.step - 1].startsAt)}
+        onNext={() => seek(props.steps[props.step + 1].startsAt)}
+        onSeek={seek}
         onClose={props.onClose}
         className="pointer-events-auto absolute inset-x-0 bottom-0"
       />

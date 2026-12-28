@@ -27,7 +27,7 @@ interface PartProps {
 }
 
 const ArticleRoot = (props: PartProps) => (
-  <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">
+  <main className="mx-auto max-w-[644px] px-[24px] py-16 wrap-anywhere text-prose sm:py-28">
     <ScrollFade />
     {props.children}
   </main>
@@ -36,22 +36,27 @@ const ArticleRoot = (props: PartProps) => (
 const ArticleNavigation = (props: PartProps) => (
   <aside
     aria-label="Page navigation"
-    className="flex flex-col gap-20 max-lg:mb-8 max-lg:flex-row max-lg:flex-wrap max-lg:items-center max-lg:justify-between max-lg:gap-x-4 max-lg:gap-y-2 lg:fixed lg:top-28 lg:left-[calc(50%-498px)] lg:w-40"
+    className="z-10 flex flex-col gap-20 max-lg:relative max-lg:mb-8 max-lg:flex-row max-lg:flex-wrap max-lg:items-center max-lg:justify-between max-lg:gap-x-4 max-lg:gap-y-2 lg:fixed lg:top-28 lg:left-[calc(50%-498px)] lg:w-40"
   >
     {props.children}
   </aside>
 );
 
-const ArticleHome = () => (
+interface BackProps {
+  href: string;
+  children: string;
+}
+
+const ArticleBack = (props: BackProps) => (
   <a
-    href="/"
+    href={props.href}
     className={cn(
       NAVIGATION_LINK_CLASS_NAME,
       "-my-3 flex items-center gap-1 self-start py-3 lg:leading-8",
     )}
   >
     <IconChevronSm className="size-3.5 shrink-0 rotate-90" />
-    Home
+    {props.children}
   </a>
 );
 
@@ -157,7 +162,7 @@ const ArticleContentsLink = (props: ContentsLinkProps) => {
 };
 
 const ArticleTitle = (props: PartProps) => (
-  <h1 className="font-pixel text-[22px]/8 text-foreground">{props.children}</h1>
+  <h1 className="font-serif text-[22px]/8 text-foreground">{props.children}</h1>
 );
 
 interface BylineProps {
@@ -246,7 +251,6 @@ const ArticleListen = (props: ListenProps) => {
             time={currentTime}
             duration={props.duration}
             marks={[]}
-            isDisabled={false}
             onSeek={(seconds) => {
               if (audioRef.current) audioRef.current.currentTime = seconds;
               setCurrentTime(seconds);
@@ -322,7 +326,7 @@ const ArticleAside = (props: PartProps) => (
 export const Article = {
   Root: ArticleRoot,
   Navigation: ArticleNavigation,
-  Home: ArticleHome,
+  Back: ArticleBack,
   Contents: ArticleContents,
   ContentsLink: ArticleContentsLink,
   Title: ArticleTitle,

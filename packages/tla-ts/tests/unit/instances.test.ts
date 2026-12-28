@@ -160,6 +160,24 @@ describe("INSTANCE matches TLC", () => {
     expect([result.status, result.distinctStates]).toEqual(["success", 1]);
   });
 
+  it.each([
+    ["{<<1, 2>>}", true],
+    ["{<<1, 3>>}", false],
+  ])(
+    "evaluates SANY's built-in \\X that a LET instance substitutes as the product of its arguments, = %s holding: %s",
+    async (product, isHolding) => {
+      const result = await check({
+        source: `---- MODULE M ----\nASSUME LET P == INSTANCE Inner WITH Op <- \\X IN P!Passed = ${product}\n====`,
+        config: "",
+        loadModule: (name) =>
+          name === "Inner"
+            ? "---- MODULE Inner ----\nCONSTANT Op(_, _)\nPassed == Op({1}, {2})\n===="
+            : undefined,
+      });
+      expect(result.status === "success").toBe(isHolding);
+    },
+  );
+
   it("reads a definition that an instantiated module of only definitions names", async () => {
     const getStatus = async (source: string) =>
       (

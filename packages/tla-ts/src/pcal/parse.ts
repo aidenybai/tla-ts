@@ -1253,10 +1253,11 @@ export const parsePcalAlgorithm = (
 
   const checkForDuplicateMacros = (macros: PcalMacro[]) => {
     for (let index = 0; index < macros.length; index++) {
-      const macro = macros[index];
-
-      if (macros.slice(index + 1).some((other) => other.name === macro.name)) {
-        throw new PcalError(`Multiple definitions of macro name \`${macro.name}'`);
+      const name = macros[index].name;
+      for (let other = index + 1; other < macros.length; other++) {
+        if (name === macros[other].name) {
+          throw new PcalError(`Multiple definitions of macro name \`${name}'`);
+        }
       }
     }
   };
@@ -1359,7 +1360,6 @@ export const parsePcalAlgorithm = (
         name,
         decls,
         defs,
-        macros,
         prcds: procedures,
         procs,
       };
@@ -1395,7 +1395,6 @@ export const parsePcalAlgorithm = (
       name,
       decls,
       defs,
-      macros,
       prcds: procedures,
       body: labeledBody,
     };

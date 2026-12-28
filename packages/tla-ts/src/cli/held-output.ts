@@ -1,9 +1,15 @@
 import { getErrorCode } from "../errors";
+import { EXIT_STATUS } from "../exit-codes";
 import { fileSystem } from "../file-system";
 
 const STATE = 0;
 const CHECKED_EXPORT = 1;
 const LENGTH = 2;
+const KEPT = 3;
+const FILES = 4;
+const FILE = 5;
+const EXIT_CODE = 6;
+const IS_HEADED = 7;
 
 const HOLDING = 1;
 const RELEASED = 2;
@@ -14,7 +20,14 @@ const MAX_HELD_BYTES = 2 ** 28;
 
 const PIPE_DESCRIPTOR = 3;
 
-export const PIPED_RECORD = { release: 3, clear: 4, mark: 5, checked: 6, outOfHeap: 7 } as const;
+export const PIPED_RECORD = {
+  release: 3,
+  clear: 4,
+  mark: 5,
+  checked: 6,
+  outOfHeap: 7,
+  keep: 8,
+} as const;
 
 export interface SharedHeldOutput {
   kind: "shared";
@@ -30,10 +43,22 @@ interface PipedHeldOutput {
 
 export type HeldOutput = SharedHeldOutput | PipedHeldOutput;
 
-export const createHeldOutput = (): SharedHeldOutput => {
-  const control = new Int32Array(new SharedArrayBuffer(3 * Int32Array.BYTES_PER_ELEMENT));
+interface HeldStart {
+  file: number;
+  exitCode: number;
+  isHeaded: boolean;
+}
+
+export const createHeldOutput = (
+  start: HeldStart = { file: 0, exitCode: EXIT_STATUS.success, isHeaded: false },
+): SharedHeldOutput => {
+  const control = new Int32Array(new SharedArrayBuffer(8 * Int32Array.BYTES_PER_ELEMENT));
   control[STATE] = HOLDING;
   control[CHECKED_EXPORT] = -1;
+  control[FILES] = 1;
+  control[FILE] = start.file;
+  control[EXIT_CODE] = start.exitCode;
+  control[IS_HEADED] = Number(start.isHeaded);
   return {
     kind: "shared",
     control,
@@ -96,8 +121,6 @@ const writeRecord = (kind: number, value: number, bytes: Uint8Array = new Uint8A
   writeAll(PIPE_DESCRIPTOR, record);
 };
 
-export const reportFileChecked = (exitCode: number) => writeRecord(PIPED_RECORD.checked, exitCode);
-
 export const reportOutOfHeap = () => writeRecord(PIPED_RECORD.outOfHeap, 0);
 
 export const createRecordReader = (
@@ -122,11 +145,8 @@ export const createRecordReader = (
   };
 };
 
-const takeHeldOutput = (held: SharedHeldOutput, next: number) => {
-  if (Atomics.compareExchange(held.control, STATE, HOLDING, next) !== HOLDING) return false;
-  Atomics.notify(held.control, STATE);
-  return true;
-};
+const takeHeldOutput = (held: SharedHeldOutput, next: number) =>
+  Atomics.compareExchange(held.control, STATE, HOLDING, next) === HOLDING;
 
 const writeHeldOutput = (held: SharedHeldOutput) => {
   const length = Atomics.load(held.control, LENGTH);
@@ -158,11 +178,10 @@ export const flushHeldOutput = (held: SharedHeldOutput) => {
   if (takeHeldOutput(held, TAKEN)) writeHeldOutput(held);
 };
 
-const dropHeldOutput = (held: SharedHeldOutput) => {
-  takeHeldOutput(held, TAKEN);
-};
+export const dropHeldOutput = (held: SharedHeldOutput) => takeHeldOutput(held, TAKEN);
 
-const isHolding = (held: SharedHeldOutput) => Atomics.load(held.control, STATE) === HOLDING;
+export const isHolding = (held: HeldOutput) =>
+  held.kind === "piped" ? held.isHolding : Atomics.load(held.control, STATE) === HOLDING;
 
 export const holdWrite = (held: HeldOutput, descriptor: number, bytes: Uint8Array) => {
   if (held.kind === "piped") {
@@ -199,8 +218,52 @@ export const clearHeldOutput = (held: HeldOutput) => {
     return true;
   }
   if (!isHolding(held)) return false;
-  Atomics.store(held.control, LENGTH, 0);
+  Atomics.store(held.control, LENGTH, Atomics.load(held.control, KEPT));
   return true;
+};
+
+export const keepHeldOutput = (held: SharedHeldOutput) => {
+  Atomics.store(held.control, KEPT, Atomics.load(held.control, LENGTH));
+};
+
+export const setHeldFiles = (held: HeldOutput, count: number) => {
+  if (held.kind === "shared") Atomics.store(held.control, FILES, count);
+};
+
+export const getHeldFile = (held: HeldOutput) =>
+  held.kind === "piped" ? 0 : Atomics.load(held.control, FILE);
+
+export const isHeadingShown = (held: HeldOutput, file: number) =>
+  held.kind === "shared" &&
+  Atomics.load(held.control, IS_HEADED) === 1 &&
+  getHeldFile(held) === file;
+
+export const hasNextFile = (held: SharedHeldOutput) =>
+  getHeldFile(held) + 1 < Atomics.load(held.control, FILES);
+
+export const getHeldExitCode = (held: HeldOutput) =>
+  held.kind === "piped" ? EXIT_STATUS.success : Atomics.load(held.control, EXIT_CODE);
+
+export const reportFileChecked = (held: HeldOutput, exitCode: number) => {
+  if (held.kind === "piped") {
+    writeRecord(PIPED_RECORD.checked, exitCode);
+    return;
+  }
+  Atomics.compareExchange(held.control, EXIT_CODE, EXIT_STATUS.success, exitCode);
+};
+
+export const holdNextFile = (held: HeldOutput, file: number) => {
+  if (held.kind === "piped") {
+    held.isHolding = true;
+    held.length = 0;
+    writeRecord(PIPED_RECORD.keep, 0);
+    return;
+  }
+  releaseHeldOutput(held);
+  Atomics.store(held.control, LENGTH, 0);
+  Atomics.store(held.control, FILE, file);
+  Atomics.store(held.control, CHECKED_EXPORT, -1);
+  Atomics.compareExchange(held.control, STATE, RELEASED, HOLDING);
 };
 
 export const markCheckedExport = (held: HeldOutput, index: number) => {
@@ -222,9 +285,4 @@ export const releaseOutOfHeap = (held: SharedHeldOutput, heldExports: readonly n
   }
   dropHeldOutput(held);
   return [...heldExports, checked];
-};
-
-export const waitForRelease = (held: SharedHeldOutput) => {
-  const waited = Atomics.waitAsync(held.control, STATE, HOLDING);
-  return waited.async ? waited.value.then(() => undefined) : Promise.resolve();
 };

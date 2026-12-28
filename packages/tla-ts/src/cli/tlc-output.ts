@@ -13,6 +13,7 @@ import type {
   Postcondition,
   CheckResult,
   CheckStatus,
+  EndlessCounter,
   EvaluationFailure,
   InitialStates,
   SearchStatistics,
@@ -21,8 +22,11 @@ import type {
   Violation,
 } from "../check";
 import type { DepthFirstOutput } from "../dfid";
-import { getTracePrintFailure } from "../errors";
-import type { SimulationOutput, SimulationStatistics } from "../simulate";
+import { formatObserved } from "../observed-values";
+import { getTraceFailure } from "../check-failure";
+import { getTracePrintFailure, isTraceStateFailure, TlaEvaluationError } from "../errors";
+import { EXIT_STATUS, setExitCode } from "../exit-codes";
+import type { SimulationOutput } from "../simulate";
 import {
   formatProbability,
   getActualProbability,
@@ -30,6 +34,7 @@ import {
   getOutDegreeSummary,
 } from "../tlc/summary";
 import type { TlcVersion } from "../tlc/version";
+import type { TraceMismatch } from "../trace-validation";
 import {
   createMessagePrinter,
   formatTlcDate,
@@ -78,16 +83,20 @@ const printTraceOutput = (printer: MessagePrinter, lines: OutputLine[] | undefin
       printer.print(line.code, MESSAGE_LEVEL.warning, line.text);
       continue;
     }
+    if (line.kind === "exception") {
+      printer.print(
+        line.code,
+        MESSAGE_LEVEL.error,
+        printer.isTool ? line.toolMessage : line.message,
+      );
+      continue;
+    }
     if (line.kind === "violation") {
       printViolation(line.status, line.violation, printer);
       continue;
     }
     const headline = getInitialViolationHeadline(line.status, line.name);
-    printer.print(
-      headline.code,
-      MESSAGE_LEVEL.error,
-      `${headline.text}\n${formatInitialState(line.state)}`,
-    );
+    printer.print(headline.code, MESSAGE_LEVEL.error, `${headline.text}\n${line.text}`);
   }
 };
 
@@ -104,6 +113,7 @@ const COUNTER_EXAMPLE = {
 const TRACE_MODES = {
   "error-trace": { heading: BEHAVIOR, isLastDiffed: false },
   "counter-example": { heading: COUNTER_EXAMPLE, isLastDiffed: true },
+  "final-lasso": { heading: COUNTER_EXAMPLE, isLastDiffed: true },
 };
 
 const printTraceState = (printer: MessagePrinter, level: number, step: TraceStep, text: string) =>
@@ -117,10 +127,11 @@ const printTrace = (
   printer: MessagePrinter,
   trace: TraceStep[],
   mode: keyof typeof TRACE_MODES,
+  isFailed: boolean,
 ) => {
   const heading = TRACE_MODES[mode].heading;
-  const isRebuiltAfterHeading = mode === "counter-example" && printer.version === "1.7.4";
-  if (trace.length > 0) printer.print(heading.code, MESSAGE_LEVEL.error, heading.text);
+  const isRebuiltAfterHeading = mode !== "error-trace" && printer.version === "1.7.4";
+  if (trace.length > 0 || isFailed) printer.print(heading.code, MESSAGE_LEVEL.error, heading.text);
   try {
     for (let index = 0; index < trace.length; index++) {
       const step = trace[index];
@@ -135,15 +146,22 @@ const printTrace = (
         printer,
         index + 1,
         step,
-        formatState(
-          step.state,
-          isDiffed ? getDiffBase(step.state, trace[index - 1].state) : undefined,
-          index + 1,
-        ),
+        step.text ??
+          formatState(
+            step.state,
+            isDiffed ? getDiffBase(step.state, trace[index - 1].state) : undefined,
+            index + 1,
+          ),
       );
     }
   } catch (error) {
-    printer.print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, getTracePrintFailure(error));
+    // TLC's LiveCheck#check calls System.exit(1) once it reports what a LiveWorker threw.
+    if (mode === "final-lasso" && error instanceof TlaEvaluationError) {
+      const failure = isTraceStateFailure(error) ? getTraceFailure(error, []) : error;
+      throw setExitCode(new TlaEvaluationError(failure.message), EXIT_STATUS.abort);
+    }
+    if (isTraceStateFailure(error)) printTraceFailure(printer, getTraceFailure(error, []));
+    else printer.print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, getTracePrintFailure(error));
   }
 };
 
@@ -230,13 +248,20 @@ const COVERAGE_OVERHEAD = 5 * 60_000;
 
 const printCoverage = (printer: MessagePrinter, coverage: CoverageReport, startTime: number) => {
   const print = (code: number, text: string) => printer.print(code, MESSAGE_LEVEL.none, text);
+  const is174 = printer.version === "1.7.4";
+  const heading = `The coverage statistics at ${formatTlcDate(new Date())}`;
   print(
     MESSAGE_CODE.coverageStart,
-    `The coverage statistics at ${formatTlcDate(new Date())} (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).`,
+    is174
+      ? heading
+      : `${heading} (see https://explain.tlapl.us/module-coverage-statistics for how to interpret the following statistics).`,
   );
-  for (const variable of coverage.variables)
-    print(MESSAGE_CODE.coverageVariable, `<${variable.label}>: ${variable.distinct}`);
+  if (!is174) {
+    for (const variable of coverage.variables)
+      print(MESSAGE_CODE.coverageVariable, `<${variable.label}>: ${variable.distinct}`);
+  }
   for (const relation of coverage.relations) {
+    if (is174 && (relation.kind === "constraint" || relation.kind === "implied")) continue;
     const code = COVERAGE_CODES[relation.kind];
     print(
       code,
@@ -366,9 +391,22 @@ export const printCheckProgress = (
     case "liveness-finished":
       printLivenessEnd(printer, timing);
       return;
+    case "liveness-skipped":
+      printProgress(printer, progress.statistics);
+      return;
     case "sequential-fallback":
       process.stderr.write(
         `Warning: the search ordered the string ${JSON.stringify(progress.string)} against another string it created, so tla-ts checks the model again with one worker. Workers don't agree on the order of strings the search creates.\n`,
+      );
+      return;
+    case "one-worker":
+      process.stderr.write(
+        "Warning: tla-ts checks this model with one worker, as its workers can't share this search.\n",
+      );
+      return;
+    case "states-kept":
+      process.stderr.write(
+        `Warning: ${progress.name} keeps every state, so a check that stores a time may not end.\n`,
       );
       return;
     case "warning":
@@ -412,7 +450,12 @@ const printTraceFailure = (printer: MessagePrinter, traceFailure: TraceFailure |
   );
 };
 
-const printViolation = (status: CheckStatus, violation: Violation, printer: MessagePrinter) => {
+const printViolation = (
+  status: CheckStatus,
+  violation: Violation,
+  printer: MessagePrinter,
+  lassoMode: "counter-example" | "final-lasso" = "counter-example",
+) => {
   const print = printer.print;
   const name = violation.name;
   const loopStart = violation.loopStart;
@@ -462,6 +505,7 @@ const printViolation = (status: CheckStatus, violation: Violation, printer: Mess
     },
     // TLC returns TLC_ASSUMPTION_FALSE for a FALSE _PERIODIC without printing its message.
     "periodic-violation": undefined,
+    "trace-mismatch": undefined,
   }[status];
   const isProperty = status === "property-violation";
   const isLasso = loopStart !== undefined && !isProperty;
@@ -472,13 +516,18 @@ const printViolation = (status: CheckStatus, violation: Violation, printer: Mess
   if (isInitial) printTraceOutput(printer, violation.trace[0].aliasOutput);
   if (headline) {
     const text = isInitial
-      ? `${headline.text}\n${formatInitialState(violation.trace[0].state)}`
+      ? `${headline.text}\n${violation.trace[0].text ?? formatInitialState(violation.trace[0].state)}`
       : headline.text;
     print(headline.code, MESSAGE_LEVEL.error, text);
   }
   if (!isInitial) {
     if (!isCounterExample) printTraceOutput(printer, violation.trace[0]?.output);
-    printTrace(printer, violation.trace, isCounterExample ? "counter-example" : "error-trace");
+    printTrace(
+      printer,
+      violation.trace,
+      isLasso ? lassoMode : isProperty ? "counter-example" : "error-trace",
+      violation.traceFailure !== undefined,
+    );
   }
   printTraceFailure(printer, violation.traceFailure);
   printTraceOutput(printer, violation.traceOutput);
@@ -544,13 +593,12 @@ export const printDepthFirst = (
     case "coverage":
       printCoverage(printer, output.coverage, startTime);
       return;
-    case "behavior":
-      for (const [index, state] of output.states.entries())
-        printer.print(
-          output.isInvariant ? MESSAGE_CODE.statePrint2 : MESSAGE_CODE.statePrint1,
-          MESSAGE_LEVEL.state,
-          output.isInvariant ? `${index + 1}: \n${state}` : `${index + 1}:\n${state}`,
-        );
+    case "state":
+      printer.print(
+        output.isInvariant ? MESSAGE_CODE.statePrint2 : MESSAGE_CODE.statePrint1,
+        MESSAGE_LEVEL.state,
+        `${output.number}:${output.isInvariant ? " " : ""}\n${output.text}`,
+      );
       return;
     case "nested-expressions":
       printNestedExpressions(printer, output.callStack);
@@ -589,7 +637,7 @@ const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
     initialState ? `${message}\n${initialState}` : message,
   );
   printTraceOutput(printer, failure.trace[0]?.output);
-  printTrace(printer, failure.trace, "error-trace");
+  printTrace(printer, failure.trace, "error-trace", failure.traceFailure !== undefined);
   printTraceFailure(printer, failure.traceFailure);
   printTraceOutput(printer, failure.traceOutput);
   printPostcondition(printer, failure.postcondition);
@@ -597,8 +645,43 @@ const printFailure = (failure: EvaluationFailure, printer: MessagePrinter) => {
   printCallStack();
 };
 
-export const printResult = (result: CheckResult, printer: MessagePrinter, timing: Timing) => {
+const printEndlessCounter = (printer: MessagePrinter, counter: EndlessCounter) => {
+  printer.print(
+    MESSAGE_CODE.success,
+    MESSAGE_LEVEL.none,
+    "Model checking completed. No error has been found.",
+  );
+  printer.print(
+    MESSAGE_CODE.stats,
+    MESSAGE_LEVEL.none,
+    `tla-ts stopped because ${counter.name} counts ${counter.isCountingUp ? "up" : "down"} for ever and nothing reads it. It checked every state that differs in more than that number, so the result holds for every value of ${counter.name}.`,
+  );
+};
+
+const printMismatch = (printer: MessagePrinter, mismatch: TraceMismatch) => {
+  const action = mismatch.action === undefined ? "" : ` (${mismatch.action})`;
+  const values = Object.entries(mismatch.state).map(
+    (entry) => `${entry[0]} = ${formatObserved(entry[1])}`,
+  );
+  printer.print(MESSAGE_CODE.general, MESSAGE_LEVEL.error, mismatch.message);
+  printer.print(
+    MESSAGE_CODE.general,
+    MESSAGE_LEVEL.none,
+    `Step ${mismatch.step} of the trace${action}:\n${values.length === 0 ? "no variables" : values.join("\n")}\n`,
+  );
+  printTrace(printer, mismatch.trace, "error-trace", false);
+};
+
+export const printResult = (
+  result: CheckResult,
+  printer: MessagePrinter,
+  timing: Timing,
+  endlessCounter?: EndlessCounter,
+  traceLength?: number,
+) => {
   const print = printer.print;
+  if (endlessCounter !== undefined && result.status === "success")
+    return printEndlessCounter(printer, endlessCounter);
   if (result.failure) {
     // TLC's DoInitFunctor prints each initial state that runs out of memory as it finds it, which the check reports as progress.
     if (
@@ -608,10 +691,18 @@ export const printResult = (result: CheckResult, printer: MessagePrinter, timing
       printFailure(result.failure, printer);
     }
   } else if (result.violation) {
-    if (!printViolation(result.status, result.violation, printer)) return;
+    if (!printViolation(result.status, result.violation, printer, "final-lasso")) return;
     const additionalViolation = result.additionalViolation;
     if (additionalViolation) printViolation("property-violation", additionalViolation, printer);
     if (result.liveCallStack) printNestedExpressions(printer, result.liveCallStack);
+  } else if (result.mismatch) {
+    printMismatch(printer, result.mismatch);
+  } else if (traceLength !== undefined) {
+    print(
+      MESSAGE_CODE.success,
+      MESSAGE_LEVEL.none,
+      `The spec allows the trace: a behavior of the spec matches ${traceLength === 1 ? "its 1 step" : `all of its ${traceLength} steps`}.`,
+    );
   } else if (result.status === "success") {
     printLivenessEnd(printer, timing);
     printSuccess(
@@ -637,6 +728,7 @@ export const printResult = (result: CheckResult, printer: MessagePrinter, timing
     MESSAGE_LEVEL.none,
     `${result.generatedStates} states generated, ${result.distinctStates} distinct states found, ${result.queuedStates} states left on queue.`,
   );
+  if (traceLength !== undefined) return;
   const is174 = printer.version === "1.7.4";
   const outDegrees = is174 ? (result.outDegrees ?? result.violationOutDegrees) : result.outDegrees;
   if (!is174 || outDegrees) {
@@ -677,6 +769,14 @@ export const printStartupBanner = (printer: MessagePrinter, args: SeededArgument
       MESSAGE_CODE.depthFirstModelChecking,
       MESSAGE_LEVEL.none,
       `Running depth-first search Model-Checking with fp ${args.fingerprintIndex} and seed ${args.seed} with ${workers}).`,
+    );
+    return;
+  }
+  if (args.tracePath !== undefined) {
+    printer.print(
+      MESSAGE_CODE.modelChecking,
+      MESSAGE_LEVEL.none,
+      `Checking the trace in ${args.tracePath}.`,
     );
     return;
   }
@@ -729,33 +829,34 @@ export const printSimulation = (
         `:\n${formatState(output.state, undefined, output.level)}`,
       );
       return;
-    case "progress": {
+    case "progress":
+    case "summary": {
       const statistics = output.statistics;
+      const is174 = printer.version === "1.7.4";
       if (printer.isTool) {
-        printSimulationProgress(printer, statistics);
+        print(
+          MESSAGE_CODE.simulationProgress,
+          MESSAGE_LEVEL.none,
+          `Progress(${is174 ? -1 : statistics.traces}) at ${formatTlcDate(new Date())}: ${statistics.generatedStates} states generated, -1 distinct states found, -1 states left on queue.`,
+        );
+      }
+      if (output.kind === "summary") {
+        print(
+          MESSAGE_CODE.simulationStats,
+          MESSAGE_LEVEL.none,
+          `The number of states generated: ${statistics.generatedStates}\nSimulation using seed ${statistics.seed} and aril ${statistics.aril}`,
+        );
         return;
       }
+      if (printer.isTool) return;
       const variance = statistics.levelM2 / (statistics.traces + 1);
       print(
         MESSAGE_CODE.simulationProgress,
         MESSAGE_LEVEL.none,
-        `Progress: ${statistics.generatedStates} states checked, ${statistics.traces} traces generated (trace length: mean=${statistics.levelMean}, var(x)=${Math.round(variance)}, sd=${Math.round(Math.sqrt(variance))})`,
+        is174
+          ? `Progress: ${statistics.generatedStates} states checked.`
+          : `Progress: ${statistics.generatedStates} states checked, ${statistics.traces} traces generated (trace length: mean=${statistics.levelMean}, var(x)=${Math.round(variance)}, sd=${Math.round(Math.sqrt(variance))})`,
       );
-      return;
     }
-    case "summary":
-      if (printer.isTool) printSimulationProgress(printer, output.statistics);
-      print(
-        MESSAGE_CODE.simulationStats,
-        MESSAGE_LEVEL.none,
-        `The number of states generated: ${output.statistics.generatedStates}\nSimulation using seed ${output.statistics.seed} and aril ${output.statistics.aril}`,
-      );
   }
 };
-
-const printSimulationProgress = (printer: MessagePrinter, statistics: SimulationStatistics) =>
-  printer.print(
-    MESSAGE_CODE.simulationProgress,
-    MESSAGE_LEVEL.none,
-    `Progress(${statistics.traces}) at ${formatTlcDate(new Date())}: ${statistics.generatedStates} states generated, -1 distinct states found, -1 states left on queue.`,
-  );

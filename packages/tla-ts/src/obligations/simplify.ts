@@ -306,21 +306,21 @@ export const createSimplifier = (counter: Counter) => {
       case "Forget":
         return { context, goal, steps: [step], time };
       case "Assert": {
-        const inner = proveAssertion(context, step.sequent, step, time);
+        const inner = proveAssertion(context, step, time);
         const simplified: Step = {
           ...step,
           proof: simplify(inner.context, inner.active, step.proof, inner.time),
         };
-        const next = useAssertion(false, context, goal, step.sequent, simplified, time);
+        const next = useAssertion(context, goal, simplified, time);
         return { context: next.context, goal: next.active, steps: [simplified], time };
       }
       case "Suffices": {
-        const inner = useAssertion(true, context, goal, step.sequent, step, time);
+        const inner = useAssertion(context, goal, step, time);
         const simplified: Step = {
           ...step,
           proof: simplify(inner.context, inner.active, step.proof, time),
         };
-        const next = proveAssertion(context, step.sequent, simplified, time);
+        const next = proveAssertion(context, simplified, time);
         return { context: next.context, goal: next.active, steps: [simplified], time: next.time };
       }
       case "Use": {

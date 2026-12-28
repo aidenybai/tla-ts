@@ -20,11 +20,16 @@ import {
   isOutOfRange,
   overrideWithJava,
 } from "./builtins";
-import type { Builtin, Context } from "./evaluate";
+import type { Builtin } from "./evaluate";
 import { prettyPrint } from "./pretty-print";
 import type { CheckerRuntime } from "./runtime";
 import { BAGS_OPERATORS } from "./bags";
-import { createIoUtilsOperators, createJsonOperators, type FileSystem } from "./json";
+import {
+  createIoUtilsOperators,
+  createJsonOperators,
+  type EvaluateReplaced,
+  type FileSystem,
+} from "./json";
 import { createTlcTraceOperators } from "./tlc/value-stream";
 import { createRandomizationOperators, createRandomSubsetSet } from "./randomization";
 import {
@@ -40,20 +45,24 @@ import {
   ANY_SET,
   createUnsortedCopy,
   isCanonicalPage,
+  MAXIMUM_ARRAY_LENGTH,
   stringToUnits,
   TextUnits,
   truncatePage,
   createSet,
+  copySequence,
   createTuple,
   formatValue,
   getCardinality,
+  getSetCharges,
   getDomainLikeTlc,
   getFunctionClass,
   someStreamedElement,
   isElementOf,
   isIntervalSubset,
   getSequenceElements,
-  isEnumerable,
+  callTracedMethod,
+  isTlcEnumerable,
   isFiniteSet,
   isFunctionValue,
   isOverriddenSet,
@@ -70,17 +79,20 @@ import {
   isEqualLikeTlc,
   createEnumeratedSet,
   createUnion,
+  createProductSet,
   EMPTY_SET,
+  hasTypedModelValues,
   isEnumeratedSet,
   isMixedSet,
   type MixedSetValue,
   type SetOperationValue,
   type SetValue,
+  type SubsetValue,
   type Value,
   rankString,
 } from "./values";
 import type { TlcVersion } from "./tlc/version";
-import { getSanyStandardModules } from "./sany/modules";
+import { hasSanyStandardModule } from "./sany/standard-loader";
 import { getCommunityOverrides } from "./community-modules";
 
 const BOOLEAN_SET = createSet([false, true]);
@@ -107,6 +119,29 @@ const defineShortCircuit = (
   };
 };
 
+// TLC's SubsetValue#isSubsetEq reduces SUBSET A \subseteq SUBSET B to A \subseteq B.
+const isPowerSetSubset = (left: SubsetValue, right: SubsetValue) =>
+  callTracedMethod(left.base, () => isSubset(left.base, right.base));
+
+const isSubset = (left: Value, right: Value): boolean => {
+  if (typeof left === "object" && left.kind === "Interval") {
+    return isIntervalSubset(left, right, isElementOf);
+  }
+  if (!isSetValue(left)) {
+    throw new TlaEvaluationError(`\\subseteq expects a set but received ${formatValue(left)}`);
+  }
+  if (
+    typeof left === "object" &&
+    left.kind === "Subset" &&
+    typeof right === "object" &&
+    right.kind === "Subset" &&
+    isTlcEnumerable(left.base)
+  ) {
+    return isPowerSetSubset(left, right);
+  }
+  return !someStreamedElement(left, (element) => !isElementOf(element, right));
+};
+
 export const CORE_OPERATORS: Builtin[] = [
   defineConstant("TRUE", true),
   defineConstant("FALSE", false),
@@ -130,28 +165,20 @@ export const CORE_OPERATORS: Builtin[] = [
     2,
     (args) => !isElementOf(getValue(args, 0, "\\notin"), getValue(args, 1, "\\notin")),
   ),
-  defineBinary("\\subseteq", (left, right) => {
-    if (typeof left === "object" && left.kind === "Interval") {
-      return isIntervalSubset(left, right, isElementOf);
-    }
-    if (!isSetValue(left)) {
-      throw new TlaEvaluationError(`\\subseteq expects a set but received ${formatValue(left)}`);
-    }
-    const isPowerSets =
-      typeof left === "object" &&
-      left.kind === "Subset" &&
-      typeof right === "object" &&
-      right.kind === "Subset" &&
-      isEnumerable(left.base);
-    const streamed = isPowerSets ? left.base : left;
-    const superset = isPowerSets ? right.base : right;
-    return !someStreamedElement(streamed, (element) => !isElementOf(element, superset));
-  }),
+  defineBinary("\\subseteq", isSubset),
   ...SET_OPERATORS.map((operator) =>
     defineOperator(operator, 2, (args) =>
-      combineSets(operator, getValue(args, 0, operator), getValue(args, 1, operator), undefined),
+      combineSets(
+        operator,
+        getValue(args, 0, operator),
+        getValue(args, 1, operator),
+        isElementOf,
+        undefined,
+      ),
     ),
   ),
+  // Deviation from TLC: a LET INSTANCE can substitute SANY's built-in \X, which has no definition for TLC to evaluate, so TLC throws a NullPointerException.
+  defineBinary("\\X", (left, right) => createProductSet([left, right], undefined)),
   defineOperator("SUBSET", 1, (args) => ({
     kind: "Subset",
     base: getValue(args, 0, "SUBSET"),
@@ -176,7 +203,8 @@ export const CORE_OPERATORS: Builtin[] = [
       }
       return createEnumeratedSet(union.elements);
     };
-    if (isMixedSet(outer) || sets.some(isMixedSet)) return getUnionLikeTlc();
+    if (isMixedSet(outer) || sets.some(isMixedSet) || hasTypedModelValues())
+      return getUnionLikeTlc();
     if (sets.length === 0) return EMPTY_SET;
     // eslint-disable-next-line unicorn/no-new-array
     const convertedSets = new Array<SetValue>(sets.length);
@@ -353,14 +381,55 @@ const withJavaMethods = (module: string, operators: Builtin[]) => {
   });
 };
 
-const createSequencesOperators = (version: TlcVersion) =>
-  withJavaMethods("Sequences", [
+const CONCAT_LEFT_SEQUENCE_MESSAGE = getEvaluatingMessage("s \\o t", "sequence");
+const CONCAT_RIGHT_SEQUENCE_MESSAGE = getEvaluatingMessage("t \\o s", "sequence");
+const CONCAT_RIGHT_STRING_MESSAGE = getEvaluatingMessage("t \\o s", "string");
+const APPEND_174_MESSAGE = getEvaluatingMessage("Append(v, s)", "sequence");
+const APPEND_18_MESSAGE = getEvaluatingMessage("Append(s, v)", "sequence");
+const HEAD_MESSAGE = getSequenceMessage("", "Head");
+
+const createSequencesOperators = (version: TlcVersion) => {
+  const appendMessage = version === "1.7.4" ? APPEND_174_MESSAGE : APPEND_18_MESSAGE;
+  return withJavaMethods("Sequences", [
     defineOperator("Seq", 1, (args) => ({ kind: "SequenceSet", base: getValue(args, 0, "Seq") })),
     defineOperator("Len", 1, (args) => getSequenceView(args, "Len").length),
     defineOperator("\\o", 2, (args) => {
-      const left = getSequenceOrString(args, 0, getEvaluatingMessage("s \\o t", "sequence"));
+      const first = args[0];
+      const second = args[1];
+      if (first instanceof TextUnits && second instanceof TextUnits) {
+        return stringToUnits(first.text + second.text);
+      }
+      if (
+        typeof first === "object" &&
+        first.kind === "Function" &&
+        first.functionClass === "tuple" &&
+        typeof second === "object" &&
+        second.kind === "Function" &&
+        second.functionClass === "tuple"
+      ) {
+        if (first instanceof TextUnits) {
+          if (second.range.length === 0) return first;
+        } else if (second instanceof TextUnits) {
+          if (first.range.length === 0) return second;
+        } else {
+          const leftRange = first.range;
+          const rightRange = second.range;
+          const leftLength = leftRange.length;
+          const rightLength = rightRange.length;
+          if (leftLength === 0) return second;
+          if (rightLength === 0) return first;
+          // eslint-disable-next-line unicorn/no-new-array
+          const combined = new Array<Value>(leftLength + rightLength);
+          for (let index = 0; index < leftLength; index++) combined[index] = leftRange[index];
+          for (let index = 0; index < rightLength; index++) {
+            combined[leftLength + index] = rightRange[index];
+          }
+          return createTuple(combined);
+        }
+      }
+      const left = getSequenceOrString(args, 0, CONCAT_LEFT_SEQUENCE_MESSAGE);
       if (typeof left !== "string") {
-        const right = getSequenceArgument(args, 1, getEvaluatingMessage("t \\o s", "sequence"));
+        const right = getSequenceArgument(args, 1, CONCAT_RIGHT_SEQUENCE_MESSAGE);
         const kept =
           left.length === 0
             ? getValue(args, 1, "\\o")
@@ -373,23 +442,47 @@ const createSequencesOperators = (version: TlcVersion) =>
       const right = getValue(args, 1, "\\o");
       if (typeof right !== "string") {
         throw new TlaModuleError(
-          `${getEvaluatingMessage("t \\o s", "string")}\n${prettyPrint(formatValue(right))}`,
+          `${CONCAT_RIGHT_STRING_MESSAGE}\n${prettyPrint(formatValue(right))}`,
         );
       }
       return rankString(left + right);
     }),
     defineOperator("Append", 2, (args) => {
-      const message = getEvaluatingMessage(
-        version === "1.7.4" ? "Append(v, s)" : "Append(s, v)",
-        "sequence",
-      );
-      const sequence = getValue(args, 0, message);
-      return isCanonicalPage(sequence)
-        ? appendPageRecord(sequence, getValue(args, 1, "Append"))
-        : createTuple(getSequenceArgument(args, 0, message).concat([getValue(args, 1, "Append")]));
+      const first = args[0];
+      const item = args[1];
+      if (
+        typeof first === "object" &&
+        first.kind === "Function" &&
+        first.functionClass === "tuple" &&
+        first.costModel === undefined &&
+        item !== undefined &&
+        !isCanonicalPage(first)
+      ) {
+        const range = first.range;
+        const length = range.length;
+        // eslint-disable-next-line unicorn/no-new-array
+        const next = new Array<Value>(length + 1);
+        for (let index = 0; index < length; index++) next[index] = range[index];
+        next[length] = item;
+        return createTuple(next);
+      }
+      const sequence = getValue(args, 0, appendMessage);
+      const value = getValue(args, 1, "Append");
+      if (isCanonicalPage(sequence)) return appendPageRecord(sequence, value);
+      const elements = getSequenceArgument(args, 0, appendMessage);
+      const next = elements.slice();
+      next.push(value);
+      return createTuple(next);
     }),
     defineOperator("Head", 1, (args) => {
-      const elements = getSequenceArgument(args, 0, getSequenceMessage("", "Head"));
+      const first = args[0];
+      if (first instanceof TextUnits && first.length <= MAXIMUM_ARRAY_LENGTH) {
+        if (first.length === 0) {
+          throw new TlaModuleError("Attempted to apply Head to the empty sequence.");
+        }
+        return first.text.charCodeAt(0);
+      }
+      const elements = getSequenceArgument(args, 0, HEAD_MESSAGE);
       if (elements.length === 0)
         throw new TlaModuleError("Attempted to apply Head to the empty sequence.");
       return elements[0];
@@ -422,6 +515,14 @@ const createSequencesOperators = (version: TlcVersion) =>
           `The ${outOfDomain.position} argument of SubSeq must be in the domain of its first argument:\n${prettyPrint(formatValue(getValue(args, 0, "SubSeq")))}\n, but instead it is\n${outOfDomain.value}`,
         );
       }
+      if (
+        start === 1 &&
+        end === sequence.length &&
+        typeof first === "object" &&
+        first.kind === "Function"
+      ) {
+        return copySequence(first);
+      }
       return sliceSequence(sequence, start - 1, end);
     }),
     defineHigherOrderOperator("SelectSeq", 2, (args) => {
@@ -432,7 +533,7 @@ const createSequencesOperators = (version: TlcVersion) =>
             const result = test.call([element]);
             if (typeof result !== "boolean") {
               throw new TlaModuleError(
-                `The second argument of SelectSeq should be a boolean-valued operator, but instead it is:\n<Operator ${test.name}>`,
+                `The second argument of SelectSeq should be a boolean-valued operator, but instead it is:\n${prettyPrint(formatValue(test))}`,
               );
             }
             return result;
@@ -441,6 +542,7 @@ const createSequencesOperators = (version: TlcVersion) =>
       );
     }),
   ]);
+};
 
 const createFiniteSetsOperators = (version: TlcVersion) =>
   withJavaMethods("FiniteSets", [
@@ -455,7 +557,7 @@ const createFiniteSetsOperators = (version: TlcVersion) =>
           `Attempted to compute cardinality of the value\n${prettyPrint(formatValue(set))}`,
         );
       }
-      return getCardinality(set, version);
+      return getCardinality(set, version, getSetCharges(set));
     }),
   ]);
 
@@ -519,7 +621,7 @@ export const getJavaOverrides = (
   print: (text: string) => void,
   runtime: CheckerRuntime,
   files: FileSystem,
-  evaluateReplaced: (name: string, args: Value[], context: Context | undefined) => Value,
+  evaluateReplaced: EvaluateReplaced,
   getVariableNames: () => string[],
   overriddenModules: ReadonlySet<string> | undefined,
   environmentVariables: ReadonlyMap<string, string>,
@@ -527,14 +629,17 @@ export const getJavaOverrides = (
   natives: Natives | undefined,
 ) => {
   const community = overriddenModules?.has(name)
-    ? getCommunityOverrides(name, files, environmentVariables)
+    ? getCommunityOverrides(name, files, evaluateReplaced, environmentVariables)
     : undefined;
-  if (name === "IOUtils") {
-    return [...createIoUtilsOperators(files, evaluateReplaced), ...(community ?? [])];
-  }
   if (community) return community;
+  if (name === "IOUtils") return createIoUtilsOperators(files, evaluateReplaced);
   if (name === "TransitiveClosure") return TRANSITIVE_CLOSURE_OPERATORS;
-  const nativeOverrides = natives?.getOverrides(name, evaluateReplaced, definitionNames);
+  const nativeOverrides = natives?.getOverrides(
+    name,
+    evaluateReplaced,
+    definitionNames,
+    runtime.maxHeapObjects,
+  );
   if (nativeOverrides) return nativeOverrides;
   if (name === "AnySet") {
     return [
@@ -548,8 +653,8 @@ export const getJavaOverrides = (
     return [...createTlcTraceOperators(files, getVariableNames), createTraceStateOperator(runtime)];
   }
   if (name === "_JsonTrace") return [createTraceStateOperator(runtime)];
-  if (!getSanyStandardModules(runtime.version).has(name)) return undefined;
-  const operators = getStandardOperators(name, print, runtime, files);
+  if (!hasSanyStandardModule(name, runtime.version)) return undefined;
+  const operators = getStandardOperators(name, print, runtime, files, overriddenModules);
   return name === "Randomization" && operators
     ? [...operators, createRandomSubsetSet(runtime)]
     : operators;
@@ -572,6 +677,7 @@ export const getStandardOperators = (
   print: (text: string) => void,
   runtime: CheckerRuntime,
   files: FileSystem,
+  overriddenModules?: ReadonlySet<string>,
 ): Builtin[] | undefined => {
   switch (name) {
     case "Naturals":
@@ -589,7 +695,10 @@ export const getStandardOperators = (
     case "_Possible":
       return createPossibleOperators(print, runtime);
     case "Json":
-      return createJsonOperators(files);
+      return createJsonOperators(
+        files,
+        overriddenModules?.has(name) ? "tlc2.overrides.Json" : "tlc2.module.Json",
+      );
     case "Bags":
       return withJavaMethods("Bags", BAGS_OPERATORS);
     case "TLCExt":

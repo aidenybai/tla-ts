@@ -65,6 +65,57 @@ describe("level checking matches SANY", () => {
     expect((await getSectionSpec("G")).status).toBe("success");
   });
 
+  const checkReplaced = (invariant: string, constant: string) =>
+    check({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nMoved == x' > x\nStill == x >= 0\nLater(y) == y' > y\nApplied(Op(_)) == Op(x)\nKept(Op(_)) == x >= 0\nOuter == Moved\nCounted(a) == IF x' > x THEN a ELSE 0\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\nInv == ${invariant}\n====`,
+      config: `INIT Init\nNEXT Next\nINVARIANT Inv\nCONSTANT ${constant}\nCHECK_DEADLOCK FALSE`,
+    });
+
+  it.each([
+    ["Moved", "Moved <- Still"],
+    ["Outer", "Moved <- Still"],
+    ["Applied(Later)", "Applied <- Kept"],
+    ["Moved /\\ x >= 0", "Moved = TRUE"],
+    ["Counted(1) + x >= 3", "Counted(1) = 3"],
+  ])("levels the source of %s under CONSTANT %s, as TLC does", async (invariant, constant) => {
+    await expect(checkReplaced(invariant, constant)).rejects.toThrow(
+      "The invariant Inv is not a state predicate (one with no primes or temporal operators).",
+    );
+  });
+
+  it.each([
+    ["Moved", "Moved = TRUE"],
+    ["x < 2 => ENABLED Next", "Moved <- Still"],
+  ])("accepts %s under CONSTANT %s, as TLC does", async (invariant, constant) => {
+    expect(await checkReplaced(invariant, constant)).toMatchObject({
+      status: "success",
+      distinctStates: 3,
+    });
+  });
+
+  it.each([
+    [
+      "the module",
+      "RECURSIVE Sum(_), Stay(_)\nSum(n) == IF n = 0 THEN 0 ELSE Sum(n - 1)\nStay(n) == IF n = 0 THEN x' = x ELSE Stay(n - 1)\nInv == Sum(x) = 0",
+    ],
+    [
+      "a LET",
+      "Inv == LET RECURSIVE Sum(_), Stay(_)\n           Sum(n) == IF n = 0 THEN 0 ELSE Sum(n - 1)\n           Stay(n) == IF n = 0 THEN x' = x ELSE Stay(n - 1)\n       IN Sum(x) = 0",
+    ],
+  ])(
+    "gives an operator the level of an action in its recursive section of %s, as TLC does",
+    async (_place, definitions) => {
+      await expect(
+        check({
+          source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == x < 2 /\\ x' = x + 1\n${definitions}\n====`,
+          config: "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE",
+        }),
+      ).rejects.toThrow(
+        "The invariant Inv is not a state predicate (one with no primes or temporal operators).",
+      );
+    },
+  );
+
   it("levels a tuple of half a million elements", async () => {
     const result = await checkDefinition(
       `<<${Array.from({ length: 500_000 }, () => "1").join(", ")}>>`,

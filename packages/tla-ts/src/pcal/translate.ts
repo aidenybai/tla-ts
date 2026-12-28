@@ -1011,7 +1011,6 @@ const explodePcalAlgorithm = (
       name: ast.name,
       decls: ast.decls,
       defs: ast.defs,
-      macros: [],
       prcds,
       body: explodeBody(ast.body, "Done"),
     };
@@ -1024,7 +1023,6 @@ const explodePcalAlgorithm = (
     name: ast.name,
     decls: ast.decls,
     defs: ast.defs,
-    macros: [],
     prcds,
     procs: ast.procs.map(explodeProcess),
   };

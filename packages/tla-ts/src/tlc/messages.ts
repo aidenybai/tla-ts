@@ -476,7 +476,7 @@ const UNEXPECTED_EXCEPTION_PREFIXES = [
   UNEXPECTED_EVAL_EXCEPTION,
 ];
 
-const formatErrorMessage = (error: TlaEvaluationError): string => {
+export const formatErrorMessage = (error: TlaEvaluationError): string => {
   if (error instanceof TlaHeadedError) {
     return `${error.headline}\n${formatErrorMessage(error.inner)}`;
   }

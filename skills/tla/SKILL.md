@@ -28,9 +28,10 @@ The rules for what tla-ts checks change between versions, so read them from the 
    - [Invariants and checks](https://tla-ts.com/docs/invariants.md) covers the rules tla-ts evaluates in every state
    - [Types and bounds](https://tla-ts.com/docs/types-and-bounds.md) lists the values each type takes
    - [Temporal properties](https://tla-ts.com/docs/temporal-properties.md) covers liveness, fairness and constraints
-   - [Separate models](https://tla-ts.com/docs/separate-models.md) covers `[name].tla.ts` files, classes and async code
+   - [Separate models](https://tla-ts.com/docs/separate-models.md) covers `[name].tla.ts` files, classes, async code and services
    - [Reading a failure](https://tla-ts.com/docs/reading-a-failure.md) explains the output of a failing run
    - [Limits](https://tla-ts.com/docs/limits.md) says what a passing run doesn't tell you
+   - [Proving TLA+ and TypeScript](https://tla-ts.com/docs/proving.md) covers `tla tlapm`, which proves an invariant for every integer and needs provers on the machine
    - [CLI reference](https://tla-ts.com/docs/cli.md) lists every option and exit status
    - [Checking a TLA+ spec](https://tla-ts.com/docs/checking-tla.md) covers `.tla` and `.cfg` files
 3. If the docs and the installed version disagree, trust `npx tla -help` and the checker's own output.
@@ -47,7 +48,7 @@ The docs say what tla-ts does. These rules say how to use it honestly:
 Run the checker directly before generating a chart:
 
 ```sh
-npx tla src/checkout.tla.ts -noTE
+npx tla src/checkout.tla.ts
 npx tla Checkout.tla -config Checkout.cfg -noTE
 ```
 

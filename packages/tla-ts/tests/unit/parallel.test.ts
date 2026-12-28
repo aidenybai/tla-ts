@@ -179,6 +179,50 @@ describe("check with workers matches TLC", () => {
     expect(printed).toEqual(["<< >>"]);
   });
 
+  it("checks records interned while the typed workers start", async () => {
+    const result = await tlaTs.check({
+      source: String.raw`---- MODULE Stale ----
+EXTENDS Naturals
+VARIABLES x, step, pending
+Init ==
+  /\ x \in 1..4096
+  /\ step = 0
+  /\ pending = {[id |-> x % 5]}
+Next ==
+  /\ UNCHANGED x
+  /\ step' = (step + 1) % 180
+  /\ pending' = IF step = 0 /\ x = 101 THEN {[id |-> 7]} ELSE pending
+Inv == \A record \in pending : step < 150 \/ record.id # 7
+====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+      workers: 2,
+    });
+    expect(result.status).toBe("invariant-violation");
+    expect(result.violation?.name).toBe("Inv");
+    expect(getCounts(result)).toEqual([614501, 614501, 151]);
+  });
+
+  it("keeps every successor when a worker grows both output buffers", async () => {
+    const result = await tlaTs.check({
+      source: String.raw`---- MODULE Branching ----
+EXTENDS Naturals
+VARIABLES x, step, y
+Init ==
+  /\ x \in 10000000..10004095
+  /\ step = 0
+  /\ y = 0
+Next ==
+  /\ UNCHANGED x
+  /\ step' = IF step < 211 THEN step + 1 ELSE step
+  /\ y' \in (IF step = 210 THEN 1..24 ELSE {y})
+====`,
+      config: "INIT Init\nNEXT Next",
+      workers: 2,
+    });
+    expect(result.status).toBe("success");
+    expect(getCounts(result)).toEqual([1060864, 962560, 212]);
+  });
+
   it("grows the fingerprint table that workers share while they expand a level", async () => {
     const result = await tlaTs.check({
       source:
@@ -190,6 +234,35 @@ describe("check with workers matches TLC", () => {
     expect(result.status).toBe("success");
     expect(getCounts(result)).toEqual([19801, 10000, 199]);
   });
+
+  it("draws the same random set again when a worker waits for a larger table partway through a state", async () => {
+    const result = await tlaTs.check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals, Randomization\nVARIABLES x, y\nInit == x = 0 /\\ y = {}\nNext == \\/ x = 0 /\\ \\E s \\in {RandomSubset(3, 1..100000)} : x' \\in 1..40000 /\\ y' = s\n        \\/ x \\in 1..40000 /\\ x' = 50000 /\\ y' = y\n====",
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      workers: 2,
+      maxSetSize: INTERPRETED_SET_SIZE,
+    });
+    expect(result.status).toBe("success");
+    expect(getCounts(result)).toEqual([80001, 40002, 3]);
+  });
+
+  it.each([
+    ["an invariant", "Inv == y = 0", "INVARIANT Inv", "invariant-violation"],
+    ["an action property", "Prop == [][FALSE]_y", "PROPERTY Prop", "liveness-violation"],
+  ])(
+    "stops at the first step that violates %s, before the 2^32 ways the next one holds, as TLC does",
+    async (_title, definition, property, status) => {
+      const result = await tlaTs.check({
+        source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE y\nInit == y = 0\nNext == y' = 1 \\/ ((\\A i \\in 1..32 : TRUE \\/ TRUE) /\\ y' = y)\n${definition}\n====`,
+        config: `INIT Init\nNEXT Next\n${property}`,
+        workers: 2,
+        maxSetSize: INTERPRETED_SET_SIZE,
+      });
+      expect(result.status).toBe(status);
+      expect(getCounts(result)).toEqual([2, 2, 2]);
+    },
+  );
 
   it("explores a level long enough for workers to take breaks like one worker", async () => {
     const options = {

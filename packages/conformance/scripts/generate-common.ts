@@ -2,15 +2,14 @@ import { isDeepStrictEqual } from "node:util";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  GENERATED_DIRECTORY,
   keepCorrection,
   listFiles,
   parseTest,
   renderTest,
-  SUITE_DIRECTORY,
   type TestMetadata,
 } from "./test-file";
 
-const GENERATED_DIRECTORY = join(SUITE_DIRECTORY, "tlc/generated");
 export const MODULES = "Integers, Sequences, FiniteSets, Bags, TLC";
 
 interface NamedValue {

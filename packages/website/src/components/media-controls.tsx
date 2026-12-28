@@ -181,7 +181,6 @@ interface MediaSeekBarProps {
   time: number;
   duration: number;
   marks: number[];
-  isDisabled: boolean;
   onSeek: (seconds: number) => void;
 }
 
@@ -225,10 +224,7 @@ export const MediaSeekBar = (props: MediaSeekBarProps) => {
               event.preventDefault();
               if (getTarget) seekTo(getTarget(props.time, props.duration));
             }}
-            className={cn(
-              "group/seek -my-2 cursor-crosshair touch-none py-2 outline-none pointer-coarse:-mt-1.5 pointer-coarse:-mb-[33px] pointer-coarse:pt-1.5 pointer-coarse:pb-[33px]",
-              props.isDisabled && "pointer-events-none",
-            )}
+            className="group/seek -my-2 cursor-crosshair touch-none py-2 outline-none pointer-coarse:-mt-1.5 pointer-coarse:-mb-[33px] pointer-coarse:pt-1.5 pointer-coarse:pb-[33px]"
           />
         }
       >

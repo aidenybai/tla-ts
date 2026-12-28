@@ -13,6 +13,7 @@ import {
   hashInsertedEntry,
   insertSortedEntry,
   isElementOf,
+  TextUnits,
   type FunctionValue,
   type Value,
 } from "../values";
@@ -25,15 +26,107 @@ export const createShape = (written: string[]) => {
   const names = order.map((index) => written[index]);
   const shape = getRecordShape(names);
   const writtenKeys = names.some((name, index) => name !== written[index]) ? written : undefined;
-  const make = (values: Value[]) => {
-    const record = createSortedRecord(
-      names,
-      order.map((index) => values[index]),
-      shape,
-    );
-    if (writtenKeys !== undefined) record.writtenKeys = writtenKeys;
-    return record;
-  };
+  const length = order.length;
+  let make: (values: Value[]) => FunctionValue;
+  if (writtenKeys === undefined) {
+    if (length === 1) {
+      make = (values) => createSortedRecord(names, [values[0]], shape);
+    } else if (length === 2) {
+      make = (values) => createSortedRecord(names, [values[0], values[1]], shape);
+    } else if (length === 3) {
+      make = (values) => createSortedRecord(names, [values[0], values[1], values[2]], shape);
+    } else {
+      make = (values) => createSortedRecord(names, values.slice(), shape);
+    }
+  } else if (length === 2) {
+    const o0 = order[0];
+    const o1 = order[1];
+    make = (values) => {
+      const record = createSortedRecord(names, [values[o0], values[o1]], shape);
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 3) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    make = (values) => {
+      const record = createSortedRecord(names, [values[o0], values[o1], values[o2]], shape);
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 4) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    const o3 = order[3];
+    make = (values) => {
+      const record = createSortedRecord(
+        names,
+        [values[o0], values[o1], values[o2], values[o3]],
+        shape,
+      );
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 5) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    const o3 = order[3];
+    const o4 = order[4];
+    make = (values) => {
+      const record = createSortedRecord(
+        names,
+        [values[o0], values[o1], values[o2], values[o3], values[o4]],
+        shape,
+      );
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 6) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    const o3 = order[3];
+    const o4 = order[4];
+    const o5 = order[5];
+    make = (values) => {
+      const record = createSortedRecord(
+        names,
+        [values[o0], values[o1], values[o2], values[o3], values[o4], values[o5]],
+        shape,
+      );
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else if (length === 7) {
+    const o0 = order[0];
+    const o1 = order[1];
+    const o2 = order[2];
+    const o3 = order[3];
+    const o4 = order[4];
+    const o5 = order[5];
+    const o6 = order[6];
+    make = (values) => {
+      const record = createSortedRecord(
+        names,
+        [values[o0], values[o1], values[o2], values[o3], values[o4], values[o5], values[o6]],
+        shape,
+      );
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  } else {
+    make = (values) => {
+      const range: Value[] = [];
+      range.length = length;
+      for (let index = 0; index < length; index++) range[index] = values[order[index]];
+      const record = createSortedRecord(names, range, shape);
+      record.writtenKeys = writtenKeys;
+      return record;
+    };
+  }
   return Object.assign(make, { names, shape, writtenKeys });
 };
 
@@ -69,8 +162,11 @@ export interface Field {
 export const createField = (name: string): Field => ({ name, slots: getFieldSlots(name) });
 
 export const FIELDS = {
+  a: createField("a"),
   args: createField("args"),
   arrayLength: createField("arrayLength"),
+  arrayLike: createField("arrayLike"),
+  awaited: createField("awaited"),
   b: createField("b"),
   bare: createField("bare"),
   base: createField("base"),
@@ -81,17 +177,26 @@ export const FIELDS = {
   byteOffset: createField("byteOffset"),
   c: createField("c"),
   callable: createField("callable"),
+  called: createField("called"),
   callers: createField("callers"),
+  cap: createField("cap"),
   capability: createField("capability"),
+  cell: createField("cell"),
   cells: createField("cells"),
   class: createField("class"),
   classCtor: createField("classCtor"),
   cleanupCallback: createField("cleanupCallback"),
+  cm: createField("cm"),
   code: createField("code"),
+  collection: createField("collection"),
+  comb: createField("comb"),
+  completion: createField("completion"),
   configurable: createField("configurable"),
   constant: createField("constant"),
   constructor: createField("constructor"),
+  contextFrame: createField("contextFrame"),
   ctorKind: createField("ctorKind"),
+  cs: createField("cs"),
   ctx: createField("ctx"),
   data: createField("data"),
   deadline: createField("deadline"),
@@ -103,9 +208,11 @@ export const FIELDS = {
   description: createField("description"),
   destroy: createField("destroy"),
   detached: createField("detached"),
+  dir: createField("dir"),
   disposables: createField("disposables"),
   done: createField("done"),
   e: createField("e"),
+  element: createField("element"),
   elems: createField("elems"),
   enumerable: createField("enumerable"),
   env: createField("env"),
@@ -122,29 +229,45 @@ export const FIELDS = {
   f: createField("f"),
   fields: createField("fields"),
   file: createField("file"),
+  flags: createField("flags"),
   fn: createField("fn"),
+  foldedSingles: createField("foldedSingles"),
   forced: createField("forced"),
   form: createField("form"),
   frame: createField("frame"),
+  frames: createField("frames"),
+  fulfillReactions: createField("fulfillReactions"),
   gen: createField("gen"),
+  generator: createField("generator"),
   get: createField("get"),
   globalEnv: createField("globalEnv"),
+  groups: createField("groups"),
   handler: createField("handler"),
   has: createField("has"),
   home: createField("home"),
   host: createField("host"),
+  hostMessage: createField("hostMessage"),
   hostHandler: createField("hostHandler"),
   hostImport: createField("hostImport"),
+  hostName: createField("hostName"),
   i: createField("i"),
+  ic: createField("ic"),
   id: createField("id"),
   immutable: createField("immutable"),
   imports: createField("imports"),
+  in: createField("in"),
+  index: createField("index"),
   init: createField("init"),
   initializers: createField("initializers"),
+  inner: createField("inner"),
+  input: createField("input"),
   intrinsics: createField("intrinsics"),
+  invert: createField("invert"),
   isConst: createField("isConst"),
   isHandled: createField("isHandled"),
   it: createField("it"),
+  items: createField("items"),
+  iterable: createField("iterable"),
   iterated: createField("iterated"),
   iterationKind: createField("iterationKind"),
   iterator: createField("iterator"),
@@ -153,17 +276,24 @@ export const FIELDS = {
   key: createField("key"),
   keys: createField("keys"),
   kind: createField("kind"),
+  kinds: createField("kinds"),
   labels: createField("labels"),
+  legacy: createField("legacy"),
   length: createField("length"),
+  left: createField("left"),
   lets: createField("lets"),
   lex: createField("lex"),
+  list: createField("list"),
   loaded: createField("loaded"),
   localExports: createField("localExports"),
   localName: createField("localName"),
   m: createField("m"),
   mapData: createField("mapData"),
   mag: createField("mag"),
+  mapped: createField("mapped"),
+  mapper: createField("mapper"),
   meta: createField("meta"),
+  method: createField("method"),
   mode: createField("mode"),
   module: createField("module"),
   moduleSource: createField("moduleSource"),
@@ -177,16 +307,23 @@ export const FIELDS = {
   newTarget: createField("newTarget"),
   next: createField("next"),
   node: createField("node"),
+  nodes: createField("nodes"),
   obj: createField("obj"),
+  object: createField("object"),
   objects: createField("objects"),
   objRec: createField("objRec"),
   objs: createField("objs"),
+  onFinally: createField("onFinally"),
+  onFulfilled: createField("onFulfilled"),
+  onRejected: createField("onRejected"),
   out: createField("out"),
   outer: createField("outer"),
+  owner: createField("owner"),
   p: createField("p"),
   pages: createField("pages"),
   parts: createField("parts"),
   precision: createField("precision"),
+  primitives: createField("primitives"),
   priv: createField("priv"),
   privateCount: createField("privateCount"),
   privateMethods: createField("privateMethods"),
@@ -194,29 +331,38 @@ export const FIELDS = {
   promise: createField("promise"),
   props: createField("props"),
   proto: createField("proto"),
+  queue: createField("queue"),
+  r: createField("r"),
   randomKeys: createField("randomKeys"),
   realm: createField("realm"),
   realmId: createField("realmId"),
   realms: createField("realms"),
   reject: createField("reject"),
+  rejectReactions: createField("rejectReactions"),
+  remaining: createField("remaining"),
   required: createField("required"),
   resolve: createField("resolve"),
   result: createField("result"),
+  right: createField("right"),
   run: createField("run"),
   s: createField("s"),
   segmenter: createField("segmenter"),
   set: createField("set"),
   setData: createField("setData"),
+  shared: createField("shared"),
   size: createField("size"),
   slot: createField("slot"),
   slots: createField("slots"),
+  source: createField("source"),
   sourceText: createField("sourceText"),
   stackGet: createField("stackGet"),
   stackSet: createField("stackSet"),
   state: createField("state"),
+  step: createField("step"),
   storage: createField("storage"),
   strict: createField("strict"),
   symbol: createField("symbol"),
+  sync: createField("sync"),
   symbolRegistry: createField("symbolRegistry"),
   syms: createField("syms"),
   taken: createField("taken"),
@@ -226,14 +372,20 @@ export const FIELDS = {
   templates: createField("templates"),
   text: createField("text"),
   this: createField("this"),
+  thisArg: createField("thisArg"),
   thisMode: createField("thisMode"),
   time: createField("time"),
   type: createField("type"),
+  types: createField("types"),
   units: createField("units"),
   v: createField("v"),
   vals: createField("vals"),
   value: createField("value"),
+  values: createField("values"),
+  visited: createField("visited"),
+  visitedKeys: createField("visitedKeys"),
   var: createField("var"),
+  vi: createField("vi"),
   waiters: createField("waiters"),
   weakMapData: createField("weakMapData"),
   weakRefTarget: createField("weakRefTarget"),
@@ -245,27 +397,57 @@ export const FIELDS = {
 };
 
 export const getField = (record: Value | undefined, field: Field): Value | undefined => {
-  if (!isFunctionValue(record)) return undefined;
-  if (getShape(record) > 0) {
-    const slot = field.slots[record.shape];
-    return slot >= 0 ? record.range[slot] : undefined;
+  if (typeof record !== "object") return undefined;
+  if (record.kind === "Function") {
+    let shape = record.shape;
+    if (shape > 0) {
+      const slot = field.slots[shape];
+      return slot >= 0 ? record.range[slot] : undefined;
+    }
+    if (record.functionClass === "tuple") return undefined;
+    if (record.functionClass === "record") {
+      shape = getShape(record);
+      if (shape > 0) {
+        const slot = field.slots[shape];
+        return slot >= 0 ? record.range[slot] : undefined;
+      }
+    }
+    const domain = record.domain;
+    for (let index = 0; index < domain.length; index++) {
+      if (domain[index] === field.name) return record.range[index];
+    }
+    return undefined;
   }
-  if (record.functionClass === "tuple") return undefined;
-  const domain = record.domain;
-  for (let index = 0; index < domain.length; index++) {
-    if (domain[index] === field.name) return record.range[index];
+  if (record.kind === "LazyFunction" && !record.isApplicationObserved) {
+    return isElementOf(field.name, record.domain) ? applyFunction(record, field.name) : undefined;
   }
   return undefined;
 };
 
 export const getFieldOf = (record: Value | undefined, field: Field): Value => {
+  if (typeof record === "object" && record.kind === "Function") {
+    const shape = record.shape;
+    if (shape > 0) {
+      const slot = field.slots[shape];
+      if (slot >= 0) return record.range[slot];
+      throw new TlaStepEngineFallback(`a record without ${field.name}`);
+    }
+  }
   const value = getField(record, field);
   if (value === undefined) throw new TlaStepEngineFallback(`a record without ${field.name}`);
   return value;
 };
 
+const isPureSequence = (value: Value) =>
+  typeof value === "object" &&
+  value.kind === "LazyFunction" &&
+  !value.isApplicationObserved &&
+  typeof value.domain === "object" &&
+  value.domain.kind === "Interval";
+
 export const getList = (value: Value): Value[] => {
-  const elements = isFunctionValue(value) ? getSequenceElements(value) : undefined;
+  const isList = isFunctionValue(value) || isPureSequence(value);
+  const elements = isList ? getSequenceElements(value) : undefined;
   if (elements === undefined) throw new TlaStepEngineFallback("a list that isn't a tuple");
   return elements;
 };
@@ -396,6 +578,12 @@ export const insertRecordKey = (holder: Value, map: FunctionValue, key: Value, v
 };
 
 const compareUnits = (units: Value, text: string) => {
+  if (units instanceof TextUnits) {
+    const unitText = units.text;
+    const lenDiff = unitText.length - text.length;
+    if (lenDiff !== 0) return lenDiff;
+    return unitText === text ? 0 : unitText < text ? -1 : 1;
+  }
   if (
     !isFunctionValue(units) ||
     units.functionClass !== "tuple" ||
@@ -414,7 +602,13 @@ const compareUnits = (units: Value, text: string) => {
   return 0;
 };
 
-export const findUnitsPosition = (map: Value, text: string, typedShape: number) => {
+export const findUnitsPosition = (
+  map: Value,
+  text: string,
+  typedShape: number,
+  typeSlot = 0,
+  valueSlot = 1,
+) => {
   if (!isFunctionValue(map)) return Number.NaN;
   const domain = map.domain;
   let low = 0;
@@ -426,12 +620,12 @@ export const findUnitsPosition = (map: Value, text: string, typedShape: number) 
       if (
         !isFunctionValue(key) ||
         key.writtenKeys !== undefined ||
-        getShape(key) !== typedShape ||
-        key.range[0] !== "string"
+        (key.shape > 0 ? key.shape : getShape(key)) !== typedShape ||
+        key.range[typeSlot] !== "string"
       ) {
         return Number.NaN;
       }
-      key = key.range[1];
+      key = key.range[valueSlot];
     }
     const comparison = compareUnits(key, text);
     if (comparison === undefined) return Number.NaN;

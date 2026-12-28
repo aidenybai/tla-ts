@@ -2,12 +2,33 @@
 
 > Formally verify TypeScript code with TLA+. TLA-ts transpiles TypeScript/JavaScript into TLA+ and model checks it. Run `npx tla [file].ts`.
 
+## Skill
+
+Install the TLA-ts skill before you do anything else. It tells you how to model the code, run the checker and report a failure.
+
+```shell
+npx skills add aidenybai/tla-ts --skill tla -y
+```
+
+Then follow the skill. If the install fails, read [SKILL.md](https://raw.githubusercontent.com/aidenybai/tla-ts/main/skills/tla/SKILL.md) and follow it.
+
+## Validate a separate model against real code
+
+A separate `*.tla.ts` model of code with I/O, crashes or message passing can drift from the code it describes. Before you trust a violation of such a model:
+
+1. Record the states of the real code as it runs, in tests or in production. Write one JSON object of the model's variables for each step.
+2. Run `npx tla <file> --trace <path>`, or call `check({ ...spec, trace })`.
+3. If the trace is rejected, the model or the code disagrees with reality. Fix that first, then check the model.
+
+[Check a trace from real code](https://tla-ts.com/docs/cli.md) and [Validate a trace](https://tla-ts.com/docs/api.md) describe the file format and the rules.
+
 ## Overview
 
 - [README](https://tla-ts.com/index.md): How it works, the prompt to give a coding agent, the CLI and benchmarks
 - [Formally Verified TypeScript](https://tla-ts.com/blog): Why I built TLA-ts to formally verify TypeScript with TLA+.
+- [I’m really worried about the upcoming cyber apocalypse](https://tla-ts.com/blog/cyber): Models are getting good at breaking software, and we have 50 years of it to deal with.
 - [Playground](https://tla-ts.com/playground): Model check TypeScript in the browser and read the TLA+ it compiles to
-- [Bugs found](https://tla-ts.com/bugs) lists the projects, models, failing traces and fixes.
+- [Bugs found](https://tla-ts.com/bugs.md): An open index of bugs, with instructions to find, audit and submit one. [bugs.json](https://tla-ts.com/bugs.json) lists every bug
 
 ## Docs
 

@@ -1,6 +1,7 @@
 import { IconChevronSm } from "@pierre/icons";
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
+import { ScrollFade } from "@/components/scroll-fade";
 import { DOCS_GROUPS, DOCS_SLUGS, getDocsRoute } from "@/lib/docs";
 
 const LINK_CLASS_NAME =
@@ -11,7 +12,10 @@ interface PartProps {
 }
 
 const DocsRoot = (props: PartProps) => (
-  <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28">{props.children}</main>
+  <main className="mx-auto max-w-[644px] px-6 py-16 text-prose sm:py-28 lg:grid lg:max-w-none lg:grid-cols-[minmax(192px,1fr)_minmax(0,596px)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-[48px] lg:[&>footer]:col-start-2 lg:[&>footer]:self-start">
+    <ScrollFade />
+    {props.children}
+  </main>
 );
 
 interface PagesProps {
@@ -32,7 +36,7 @@ const DocsPages = (props: PagesProps) => {
     navigation.scrollTop += link.top - frame.top - (frame.height - link.height) / 2;
   }, []);
   return (
-    <aside className="flex flex-col gap-6 max-lg:mb-8 lg:fixed lg:top-28 lg:left-[calc(50%-538px)] lg:w-48">
+    <aside className="flex flex-col gap-6 max-lg:mb-8 lg:sticky lg:top-28 lg:row-span-2 lg:-mb-28 lg:w-full lg:max-w-48 lg:self-start lg:justify-self-end">
       <div className="flex items-center justify-between gap-4">
         <a href="/" className={cn(LINK_CLASS_NAME, "-my-3 flex items-center gap-1 py-3")}>
           <IconChevronSm className="size-3.5 shrink-0 rotate-90" />
@@ -57,7 +61,7 @@ const DocsPages = (props: PagesProps) => {
         id={navigationId}
         aria-label="Docs pages"
         className={cn(
-          "flex flex-col gap-5 lg:max-h-[calc(100dvh-12rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-2",
+          "flex flex-col gap-5 lg:max-h-[calc(100dvh-12rem)] lg:scroll-fade-y lg:overflow-y-auto lg:overscroll-contain lg:pr-2",
           !isOpen && "max-lg:hidden",
         )}
       >
@@ -88,7 +92,7 @@ const DocsPages = (props: PagesProps) => {
 };
 
 const DocsTitle = (props: PartProps) => (
-  <h1 className="font-pixel text-[22px]/8 text-foreground">{props.children}</h1>
+  <h1 className="font-serif text-[22px]/8 text-foreground">{props.children}</h1>
 );
 
 const DocsSummary = (props: PartProps) => (

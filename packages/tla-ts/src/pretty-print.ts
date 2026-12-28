@@ -261,9 +261,33 @@ const parsePrinted = (text: string) => {
   return tree && isComposite(tree) ? parseComposite(tree, 0) : tree;
 };
 
+// TLC's parser takes any character after the < that opens a sequence and after the > that closes one.
+const isAfterBracket = (text: string, index: number) => {
+  let first = index;
+  while (text[first - 1] === "<") first--;
+  return text[first - 1] === ">" || (index - first) % 2 === 1;
+};
+
+// TLC's parser fails at an underscore outside a string, since its identifiers have only letters and digits.
+const hasUnparsedUnderscore = (text: string) => {
+  let underscore = text.indexOf("_");
+  let start = 0;
+  while (underscore !== -1) {
+    const quote = text.indexOf('"', start);
+    if (quote === -1 || underscore < quote) return !isAfterBracket(text, underscore);
+    if (isAfterBracket(text, quote)) return false;
+    start = text.indexOf('"', quote + 1) + 1;
+    if (start === 0) return true;
+    if (underscore < start) underscore = text.indexOf("_", start);
+  }
+  return false;
+};
+
 // Deviation from TLC: tlc2.pprint's Parse and Format recurse once per nesting level, so TLC at its default stack can overflow printing a value about 1,700 levels deep, at a depth its JIT decides, and drops the rest of the trace.
 export const prettyPrint = (text: string) => {
-  const tree = text.length === 0 ? undefined : parsePrinted(text);
+  const isOneLine = text.length <= WIDTH && !isWhitespace(text[0]);
+  if (isOneLine || hasUnparsedUnderscore(text)) return text;
+  const tree = parsePrinted(text);
   if (!tree || tree.last < text.length - 1) return text;
 
   const getText = (node: PrintedNode) => text.slice(node.first, node.last + 1);

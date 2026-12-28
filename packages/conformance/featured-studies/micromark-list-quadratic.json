@@ -1,0 +1,13 @@
+{
+  "repository": "https://github.com/micromark/micromark.git",
+  "commit": "4aec52013e73e8b33d07dc6a55de7a2ff9fcf64e",
+  "study": {
+    "name": "micromark",
+    "project": "micromark",
+    "file": "packages/micromark/dev/lib/compile.js",
+    "dependencies": ["micromark@4.0.3"],
+    "invariant": "doublingMarkersAtMostDoublesCopies",
+    "slug": "micromark-list-quadratic",
+    "model": "import { micromark } from \"./node_modules/micromark/index.js\";\n\nlet tested = false;\nlet markers = 0;\nlet copiedEvents = 0;\nlet copiedEventsAtDouble = 0;\n\nconst countCopiedEvents = (count: number) => {\n  const slice = Array.prototype.slice;\n  let copied = 0;\n  Array.prototype.slice = function (this: unknown[], start?: number, end?: number) {\n    const result = slice.call(this, start, end);\n    const first = result[0];\n    if (Array.isArray(first) && (first[0] === \"enter\" || first[0] === \"exit\"))\n      copied += result.length;\n    return result;\n  };\n  micromark(\"+ \".repeat(count) + \"x\");\n  Array.prototype.slice = slice;\n  return copied;\n};\n\nexport function parse(count: 16 | 32 | 64): void {\n  if (tested) return;\n  markers = count;\n  copiedEvents = countCopiedEvents(count);\n  copiedEventsAtDouble = countCopiedEvents(count * 2);\n  tested = true;\n}\n\nexport function doublingMarkersAtMostDoublesCopies(): boolean {\n  return !tested || copiedEventsAtDouble <= 2 * copiedEvents;\n}"
+  }
+}

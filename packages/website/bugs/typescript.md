@@ -1,17 +1,19 @@
-# normalizePath dropped a parent segment in TypeScript
+# TypeScript 7 dropped unresolved parent directories in relative paths
 
-`normalizePath("a/../../b")` returned `"b"` instead of `"../b"`.
+The TypeScript 7 JavaScript API normalized `a/../../b` to `b` instead of `../b`. The same helper stored `a/../b.ts` under `a/b.ts` instead of `b.ts` in the in-memory file system.
 
 ## The bug
 
-`normalizePath` resolves the `..` segments of a path. In `a/../../b`, the first `..` cancels `a`. The second has nothing left to cancel, so it must stay in the path. `normalizePath` dropped it.
+The [file system API](https://github.com/microsoft/TypeScript/blob/fa381208a351c8293d38ea796aed80374e92b87a/packages/typescript/src/api/fs.ts#L173-L189) passes relative file names to [normalizePath](https://github.com/microsoft/TypeScript/blob/fa381208a351c8293d38ea796aed80374e92b87a/packages/typescript/src/api/path.ts#L303-L332). In `a/../../b`, the first `..` cancels `a`. The second has no directory left to cancel, so the result should start with `../`.
+
+The helper kept the one-character directory `a` on the first step and removed it on the second. For a longer name such as `ab/../../b`, it removed `ab` on the first step but still dropped the second `..`.
 
 ## The model
 
-The model imports the real path module. `normalize` picks one of four relative paths. `retainsUnresolvedParentSegments` compares the result with the expected path.
+The model imports the package's path module. The `normalize` action tries four relative paths. The `retainsUnresolvedParentSegments` invariant compares each result with the expected path.
 
 ```ts
-import { normalizePath } from "../../src/api/path.ts";
+import { normalizePath } from "./package/packages/typescript/src/api/path.ts";
 
 let input = "";
 let actual = "";
@@ -30,7 +32,9 @@ export function retainsUnresolvedParentSegments(): boolean {
 
 ## What TLA-ts found
 
-`npx tla` on the code before the fix (trimmed):
+Three of the four paths failed. Only `./a/../../b` returned the expected path before the patch. [TypeScript issue #63592](https://github.com/microsoft/TypeScript/issues/63592) describes the earlier report.
+
+The trace shows the failure for `a/../../b`.
 
 ```text
 Error: Invariant retainsUnresolvedParentSegments is violated.
@@ -46,11 +50,11 @@ State 2: <normalize("a/../../b")>
 /\ expected = "../b"
 ```
 
-After the fix, the same model checks all 5 distinct states and finds no violation.
+With the proposed patch, TLA-ts checked all five distinct states and found no violation.
 
 ## The fix
 
-The fix removes the cancelled first segment even when it's one character long. It also rechecks after each `..` whether a normal directory remains.
+The patch removes the first directory even when its name has one character. After each `..`, it checks whether another directory remains to cancel.
 
 ```diff
 --- a/packages/typescript/src/api/path.ts

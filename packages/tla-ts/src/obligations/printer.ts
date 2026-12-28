@@ -16,50 +16,157 @@ import { getStandardForm, lookupOperator } from "./operators";
 interface Ident {
   rep: string;
   salt: number;
+  name: string;
+  prev: Ident | undefined;
+}
+
+interface NameEntry {
+  top: Ident | undefined;
+  count: number;
 }
 
 export interface Context {
   stack: Ident[];
-  idents: Map<string, Ident[]>;
-  defined: Map<string, number>;
+  entries: Map<string, NameEntry>;
+  emptyCount: number;
+  hasUnderscoreDigit: boolean;
 }
 
-const getIdentName = (ident: Ident) =>
-  ident.salt === 0 ? ident.rep : `${ident.rep}_${ident.salt}`;
+const EMPTY_IDENT: Ident = { rep: "", salt: -1, name: "", prev: undefined };
+
+const isUnderscoreDigits = (s: string) => {
+  const len = s.length;
+  if (len < 2 || s.charCodeAt(0) !== 95) return false;
+  for (let i = 1; i < len; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 48 || c > 57) return false;
+  }
+  return true;
+};
+
+const materializeEmptyIdents = (context: Context) => {
+  context.hasUnderscoreDigit = true;
+  if (context.emptyCount === 0) return;
+  const stack = context.stack;
+  const entries = context.entries;
+  let emptyEntry = entries.get("");
+  if (emptyEntry === undefined) {
+    emptyEntry = { top: undefined, count: 0 };
+    entries.set("", emptyEntry);
+  }
+  let prev = emptyEntry.top;
+  for (let i = 0; i < stack.length; i++) {
+    if (stack[i] !== EMPTY_IDENT) continue;
+    let salt = prev === undefined ? 0 : prev.salt + 1;
+    let key = salt === 0 ? "" : `_${salt}`;
+    let keyEntry = key === "" ? emptyEntry : entries.get(key);
+    while (keyEntry !== undefined && keyEntry.count > 0) {
+      salt++;
+      key = `_${salt}`;
+      keyEntry = entries.get(key);
+    }
+    const ident: Ident = { rep: "", salt, name: key, prev };
+    stack[i] = ident;
+    prev = ident;
+    if (keyEntry === undefined) {
+      entries.set(key, { top: undefined, count: 1 });
+    } else {
+      keyEntry.count++;
+    }
+  }
+  emptyEntry.top = prev;
+  context.emptyCount = 0;
+};
 
 export const createContext = (): Context => ({
   stack: [],
-  idents: new Map(),
-  defined: new Map(),
+  entries: new Map(),
+  emptyCount: 0,
+  hasUnderscoreDigit: false,
 });
 
 export const getBoundName = (context: Context, index: number) => {
-  const ident = context.stack[context.stack.length - index];
-  return ident && getIdentName(ident);
+  const pos = context.stack.length - index;
+  const ident = context.stack[pos];
+  if (ident === EMPTY_IDENT) {
+    let salt = 0;
+    for (let i = 0; i < pos; i++) {
+      if (context.stack[i] === EMPTY_IDENT) salt++;
+    }
+    return salt === 0 ? "" : `_${salt}`;
+  }
+  return ident?.name;
 };
 
 export const pushName = (context: Context, rep: string) => {
-  const previous = context.idents.get(rep)?.at(-1);
-  let ident: Ident = previous ? { rep, salt: previous.salt + 1 } : { rep, salt: 0 };
-  while (context.defined.has(getIdentName(ident))) ident = { rep, salt: ident.salt + 1 };
+  if (rep.length === 0 && !context.hasUnderscoreDigit) {
+    context.stack.push(EMPTY_IDENT);
+    context.emptyCount++;
+    return "";
+  }
+  if (
+    !context.hasUnderscoreDigit &&
+    rep.length >= 2 &&
+    rep.charCodeAt(0) === 95 &&
+    isUnderscoreDigits(rep)
+  ) {
+    materializeEmptyIdents(context);
+  }
+  const entries = context.entries;
+  const entry = entries.get(rep);
+  if (entry === undefined) {
+    const ident: Ident = { rep, salt: 0, name: rep, prev: undefined };
+    context.stack.push(ident);
+    entries.set(rep, { top: ident, count: 1 });
+    return rep;
+  }
+  const previous = entry.top;
+  if (previous === undefined && entry.count === 0) {
+    const ident: Ident = { rep, salt: 0, name: rep, prev: undefined };
+    context.stack.push(ident);
+    entry.top = ident;
+    entry.count = 1;
+    return rep;
+  }
+  let salt = previous === undefined ? 0 : previous.salt + 1;
+  let key = salt === 0 ? rep : `${rep}_${salt}`;
+  let keyEntry = key === rep ? entry : entries.get(key);
+  while (keyEntry !== undefined && keyEntry.count > 0) {
+    salt++;
+    key = `${rep}_${salt}`;
+    keyEntry = entries.get(key);
+  }
+  const ident: Ident = { rep, salt, name: key, prev: previous };
   context.stack.push(ident);
-  const idents = context.idents.get(rep);
-  if (idents) idents.push(ident);
-  else context.idents.set(rep, [ident]);
-  const key = getIdentName(ident);
-  context.defined.set(key, (context.defined.get(key) ?? 0) + 1);
+  entry.top = ident;
+  if (keyEntry === undefined) {
+    entries.set(key, { top: undefined, count: 1 });
+  } else {
+    keyEntry.count++;
+  }
   return key;
 };
 
 export const popNames = (context: Context, count: number) => {
+  const stack = context.stack;
+  const entries = context.entries;
   for (let index = 0; index < count; index++) {
-    const ident = context.stack.pop();
+    const ident = stack.pop();
     if (!ident) return;
-    context.idents.get(ident.rep)?.pop();
-    const key = getIdentName(ident);
-    const remaining = (context.defined.get(key) ?? 1) - 1;
-    if (remaining === 0) context.defined.delete(key);
-    else context.defined.set(key, remaining);
+    if (ident === EMPTY_IDENT) {
+      context.emptyCount--;
+      continue;
+    }
+    const repEntry = entries.get(ident.rep);
+    if (repEntry !== undefined) {
+      repEntry.top = ident.prev;
+      if (ident.name === ident.rep) {
+        repEntry.count--;
+        continue;
+      }
+    }
+    const keyEntry = entries.get(ident.name);
+    if (keyEntry !== undefined) keyEntry.count--;
   }
 };
 
@@ -89,7 +196,13 @@ type Skeleton =
 const isBelow = (high: number, expression: Minimal) =>
   expression.kind === "Atm" || (expression.kind === "Op" && high < expression.low);
 
-const withParens = (doc: Doc): Doc => [format("("), doc, format(")")];
+const DOC_LPAREN = format("(");
+const DOC_RPAREN = format(")");
+const DOC_OPEN_H = format("@[<h>");
+const DOC_OPEN_B0 = format("@[<b0>");
+const DOC_CLOSE = format("@]");
+
+const withParens = (doc: Doc): Doc => [DOC_LPAREN, doc, DOC_RPAREN];
 
 const printOperand = (operand: Minimal, isBare: boolean) =>
   isBare ? printMinimal(operand) : withParens(printMinimal(operand));
@@ -106,9 +219,9 @@ const printMinimal = (expression: Minimal): Doc => {
         operand,
         isUnder(operand) || (operand.kind === "Op" && operand.skeleton.kind === skeleton.kind),
       );
-      const docs =
-        skeleton.kind === "Prefix" ? [expression.doc, operandDoc] : [operandDoc, expression.doc];
-      return [format("@[<h>"), ...docs, format("@]")];
+      return skeleton.kind === "Prefix"
+        ? [DOC_OPEN_H, expression.doc, operandDoc, DOC_CLOSE]
+        : [DOC_OPEN_H, operandDoc, expression.doc, DOC_CLOSE];
     }
     case "Infix": {
       const left = skeleton.left;
@@ -123,11 +236,11 @@ const printMinimal = (expression: Minimal): Doc => {
           right.skeleton.kind === "Infix" &&
           right.skeleton.assoc === "Right");
       return [
-        format("@[<b0>"),
+        DOC_OPEN_B0,
         printOperand(left, isLeftBare),
         expression.doc,
         printOperand(right, isRightBare),
-        format("@]"),
+        DOC_CLOSE,
       ];
     }
   }
@@ -152,12 +265,10 @@ export interface PrinterOptions {
 const isElided = (hyp: Hyp, options: PrinterOptions) => {
   if (options.isShowingHidden) return false;
   if (hyp.kind === "Defn") {
+    if (options.isShowingAllDefinitions) return false;
+    if (hyp.visibility === "Hidden" || hyp.whereDefined !== "User") return true;
     const definition = hyp.definition;
-    const hasWith = definition.kind === "Operator" && isWith(definition.body);
-    return (
-      !options.isShowingAllDefinitions &&
-      (hyp.visibility === "Hidden" || hasWith || hyp.whereDefined !== "User")
-    );
+    return definition.kind === "Operator" && isWith(definition.body);
   }
   if (hyp.kind === "Fact") return hyp.visibility === "Hidden" || isWith(hyp.expression);
   return false;
@@ -720,22 +831,32 @@ const createPrinter = (hyps: Hyp[], options: PrinterOptions = {}) => {
     }
   };
 
-  const printSequent = (sequent: Sequent): Doc => {
-    if (sequent.context.length === 0) return printExpr(sequent.active);
+  const printSequent = (sequent: Sequent, isTopLevel = false): Doc => {
+    const hyps = sequent.context;
+    const hypCount = hyps.length;
+    if (hypCount === 0) return printExpr(sequent.active);
     const hypDocs: Doc[] = [];
-    for (const hyp of sequent.context) {
+    const showHidden = options.isShowingHidden === true;
+    for (let i = 0; i < hypCount; i++) {
+      const hyp = hyps[i];
+      if (!showHidden && hyp.kind === "Fact" && hyp.visibility === "Hidden") {
+        if (!context.hasUnderscoreDigit) {
+          context.stack.push(EMPTY_IDENT);
+          context.emptyCount++;
+        } else {
+          pushName(context, "");
+        }
+        continue;
+      }
       if (isElided(hyp, options)) {
         pushName(context, getHypName(hyp) ?? "");
         continue;
       }
       const isHidden = (hyp.kind === "Defn" || hyp.kind === "Fact") && hyp.visibility === "Hidden";
-      hypDocs.push([
-        options.isShowingHidden && isHidden ? format("(* hidden *)@\n") : [],
-        printHyp(hyp),
-      ]);
+      hypDocs.push([showHidden && isHidden ? format("(* hidden *)@\n") : [], printHyp(hyp)]);
     }
     const activeDoc = printExpr(sequent.active);
-    popNames(context, sequent.context.length);
+    if (!isTopLevel) popNames(context, hypCount);
     if (hypDocs.length === 0) return activeDoc;
     return [
       format("@[<v0>ASSUME @[<v0>"),
@@ -751,7 +872,7 @@ export const printExpression = (hyps: Hyp[], expression: Expr) =>
   createPrinter(hyps).printExpr(expression);
 
 export const printSequent = (sequent: Sequent, options: PrinterOptions = {}) =>
-  createPrinter([], options).printSequent(sequent);
+  createPrinter([], options).printSequent(sequent, true);
 
 export const formatObligation = (sequent: Sequent, options: PrinterOptions = {}) =>
   renderDoc(format("@[<b0>%a@]", printSequent(sequent, options))).trimEnd();

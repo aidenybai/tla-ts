@@ -11,18 +11,18 @@
     "lint": "vp run @tla-ts/lint-plugin#build && vp lint",
     "lint:changed": "vp run @tla-ts/lint-plugin#build && bun packages/lint-plugin/scripts/lint-changed.ts",
     "check": "vp run @tla-ts/lint-plugin#build && vp check --quiet",
-    "typecheck": "pnpm run build && pnpm --filter tla --filter @tla-ts/website --filter @tla-ts/conformance --filter @tla-ts/lint-plugin typecheck",
+    "typecheck": "pnpm --filter tla --filter @tla-ts/website --filter @tla-ts/conformance --filter @tla-ts/lint-plugin typecheck",
     "changeset": "nr build && changeset",
     "version": "changeset version",
     "release": "changeset publish"
   },
   "devDependencies": {
     "@antfu/ni": "^27.0.1",
-    "@changesets/changelog-git": "^0.2.0",
+    "@changesets/changelog-github": "^1.0.1",
     "@changesets/cli": "^2.30.0",
     "@shadcn/lint": "^0.2.5",
     "@tla-ts/lint-plugin": "workspace:*",
-    "vite-plus": "1.4.0"
+    "vite-plus": "1.11.0"
   },
   "packageManager": "pnpm@10.12.1",
   "pnpm": {

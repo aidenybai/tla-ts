@@ -144,15 +144,12 @@ PrivateElementFind(s, o, p) ==
       found == {i \in DOMAIN elements : elements[i].key.id = p.id}
   IN IF found = {} THEN Empty ELSE elements[CHOOSE i \in found : TRUE]
 
-\* PrivateFieldAdd and PrivateMethodOrAccessorAdd, which throw on a non-extensible
-\* object as engine262 does for the nonextensible-applies-to-private proposal.
+\* Deviation from engine262: a private element joins a non-extensible object, as ECMA-262 and V8 add it, where engine262 throws for the nonextensible-applies-to-private proposal.
 PrivateFieldAdd(s, o, p, value) == PrivateElementAdd(s, o, PrivateElement(p, "field", value, Undefined, Undefined))
 PrivateMethodOrAccessorAdd(s, o, method) == PrivateElementAdd(s, o, method)
 PrivateElementAdd(s, o, element) ==
-  LET extensible == IsExtensible(s, o) IN
-  CASE IsAbrupt(extensible) -> extensible
-    [] Val(extensible) = False \/ PrivateElementFind(extensible.s, o, element.key) # Empty -> ThrowTypeError(extensible.s)
-    [] OTHER -> Ok(SetO(extensible.s, o, [O(extensible.s, o) EXCEPT !.privs = Append(@, element)]), Empty)
+  IF PrivateElementFind(s, o, element.key) # Empty THEN ThrowTypeError(s)
+  ELSE Ok(SetO(s, o, [O(s, o) EXCEPT !.privs = Append(@, element)]), Empty)
 
 PrivateGet(s, o, p) ==
   LET entry == PrivateElementFind(s, o, p) IN

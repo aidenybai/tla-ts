@@ -3,7 +3,7 @@ import { memo, useMemo, type ReactNode } from "react";
 import { cn } from "cn";
 import { MOST_START } from "@/hooks/use-start-scrub";
 import type { Mark, Token } from "@/lib/site-data";
-import type { LineNote } from "@/lib/run-worker";
+import type { LineNote } from "@/lib/run-check";
 
 const NO_STYLE = {};
 const WORDS = /\s+|[A-Za-z_]\w*|\d+|[^\sA-Za-z_\d]+/g;
@@ -114,7 +114,7 @@ const CodeWords = memo((props: CodeWordsProps) => {
     .map((run) => {
       const length = run.reduce((sum, index) => sum + words[index].text.length, 0);
       return run.length > 1 && length <= MAX_JOINED_LENGTH ? (
-        <span key={words[run[0]].column} className="whitespace-nowrap">
+        <span key={words[run[0]].column} className="inline-block max-w-full">
           {run.map((index) => spans[index])}
         </span>
       ) : (

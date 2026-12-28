@@ -231,18 +231,61 @@ interface JsTlaTexts {
   modules: [name: string, text: string][];
 }
 
+// Bun lists a directory in the order the file system keeps it, and Node sorts it.
+const readPartNames = (partsDirectory: string) =>
+  process
+    .getBuiltinModule("node:fs")
+    .readdirSync(partsDirectory)
+    .filter((name) => name.endsWith(".tla"))
+    .sort();
+
 export const readJsTlaTexts = (directory: string): JsTlaTexts => {
   const files = process.getBuiltinModule("node:fs");
   const path = process.getBuiltinModule("node:path");
   const read = (...names: string[]) => files.readFileSync(path.join(directory, ...names), "utf8");
   return {
     core: read("JS.tla"),
-    parts: files
-      .readdirSync(path.join(directory, "parts"))
-      .filter((name) => name.endsWith(".tla"))
-      .map((name) => [name, read("parts", name)]),
+    parts: readPartNames(path.join(directory, "parts")).map((name) => [name, read("parts", name)]),
     modules: ["ESNumber", "ESBigNat"].map((name) => [name, read(`${name}.tla`)]),
   };
+};
+
+const isAsciiBufferFallback = (buffer: Uint8Array) => {
+  for (let index = 0; index < buffer.length; index++) {
+    if (buffer[index] >= 128) return false;
+  }
+  return true;
+};
+
+export const getJsTlaDirectoryHash = (directory: string) => {
+  const files = process.getBuiltinModule("node:fs");
+  const path = process.getBuiltinModule("node:path");
+  const hash = process.getBuiltinModule("node:crypto").createHash("sha256");
+  const isAsciiBuffer = process.getBuiltinModule("node:buffer")?.isAscii ?? isAsciiBufferFallback;
+  const updateBuffer = (buffer: Buffer) => {
+    if (isAsciiBuffer(buffer)) {
+      hash.update(`${buffer.byteLength}:`).update(buffer);
+    } else {
+      const text = buffer.toString("utf8");
+      hash.update(`${text.length}:`).update(text);
+    }
+  };
+  const updateString = (text: string) => {
+    hash.update(`${text.length}:`).update(text);
+  };
+  updateBuffer(files.readFileSync(path.join(directory, "JS.tla")));
+  const partsDirectory = path.join(directory, "parts");
+  const partNames = readPartNames(partsDirectory);
+  for (let index = 0; index < partNames.length; index++) {
+    const name = partNames[index];
+    updateString(name);
+    updateBuffer(files.readFileSync(path.join(partsDirectory, name)));
+  }
+  updateString("ESNumber");
+  updateBuffer(files.readFileSync(path.join(directory, "ESNumber.tla")));
+  updateString("ESBigNat");
+  updateBuffer(files.readFileSync(path.join(directory, "ESBigNat.tla")));
+  return hash.digest("hex");
 };
 
 export const getJsTlaTextsHash = (texts: JsTlaTexts) => {
@@ -323,11 +366,12 @@ export const HOOKS = new Map([
   ["HostTimeZone", "key"],
   ["HostFileLocation", "file"],
   ["HostFilePath", "file"],
+  ["HostModulePackageJson", "file"],
   ["HostReactFile", "file"],
   ["HostProcess", "key"],
   ["HostBuiltinModule", "id"],
   ["HostNavigator", "key"],
-  ["HostEntryFrames", "file"],
+  ["HostEntryFrames", "isAsync"],
   ["HostDefaultStackTraceLimit", "file"],
   ["HostDateFormat", "key"],
   ["HostLocale", "tag"],
@@ -339,6 +383,7 @@ export const HOOKS = new Map([
   ["HostLearn", "key"],
   ["HostDomOwners", "kind, fallback, key"],
   ["IsEmptyFunctionCode", "id"],
+  ["IsRuntimeNamedClass", "pos"],
   ["ModuleNode", "id"],
   ["ModuleDeclarations", "s, ctx, node"],
 ]);
@@ -408,10 +453,13 @@ export const getCallBuiltin = (
   name: string,
   families: readonly Family[],
   stoppedMethods: readonly string[],
+  added: readonly string[],
+  operators: ReadonlyMap<string, string>,
 ) =>
   [
     `${name}(s, f, id, this, args, nt) ==`,
-    `  IF (HostValueIn(args) \\/ HostValueIn(<<this>>)) /\\ ~RandomBuiltinAllowed(id, this, args) THEN RandomReadStop ELSE`,
+    ...added,
+    `  IF (HostValueIn(args) \\/ HostValueIn(<<this>>)) /\\ ~RandomBuiltinAllowed(id, this, args) THEN RandomReadStop(<<this>> \\o args) ELSE`,
     `  IF id[2] \\in {${stoppedMethods.map((method) => `"${method}"`).join(", ")}} /\\ id[1] \\notin {${families
       .filter((family) => family.group === "89")
       .map((family) => `"${family.name}"`)
@@ -420,7 +468,7 @@ export const getCallBuiltin = (
       )}} /\\ id \\notin {${LOCALE_FORMATTING.map((pair) => `<<"${pair[0]}", "${pair[1]}">>`).join(", ")}} THEN Assert(FALSE, "tla-ts can't run a built-in whose result depends on the host's locale") ELSE`,
     ...families.map(
       (family, index) =>
-        `  ${index === 0 ? "CASE" : "  []"} id[1] = "${family.name}" -> ${family.name}Builtin(s, f, id[2], this, args, nt)`,
+        `  ${index === 0 ? "CASE" : "  []"} id[1] = "${family.name}" -> ${operators.get(family.name) ?? `${family.name}Builtin`}(s, f, id[2], this, args, nt)`,
     ),
     `    [] OTHER -> Assert(FALSE, "tla-ts can't run a built-in that this program's spec leaves out of JS.tla")`,
   ].join("\n");

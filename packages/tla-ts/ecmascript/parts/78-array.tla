@@ -153,7 +153,9 @@ ArrayFrom(s, c, items, mapfn, thisArg) ==
     IN IF IsAbrupt(len) THEN len ELSE
        LET a == IF IsConstructor(len.s, c) THEN Construct(len.s, c, <<Val(len)>>, c)
                 ELSE ArrayCreateLength(len.s, Val(len).value)
-       IN IF IsAbrupt(a) THEN a ELSE
+       IN IF IsAbrupt(a) THEN a
+          ELSE IF O(a.s, Val(a)).class = "array" /\ NumLess(ElementsMost, Val(len).value) THEN Assert(FALSE, ElementsLimitText)
+          ELSE
           LET r == ArrayFromArrayLike(a.s, Val(a), Val(arrayLike), PosZero, Val(len).value, mapfn, thisArg) IN
           IF IsAbrupt(r) THEN r ELSE SetLength(r.s, Val(a), Val(len).value, Val(a))
 
@@ -358,8 +360,12 @@ ArrayMethod(s, o, len, m, args) ==
     \* Array.prototype.fill (§23.1.3.7).
     [] m = "fill" ->
          LET k == RelativeIndex(s, Arg(args, 2), len, PosZero) IN IF IsAbrupt(k) THEN k ELSE
-         LET final == RelativeIndex(k.s, Arg(args, 3), len, len) IN IF IsAbrupt(final) THEN final ELSE
-         FillFrom(final.s, o, Val(k), Val(final), Arg(args, 1))
+         LET final == RelativeIndex(k.s, Arg(args, 3), len, len) IN IF IsAbrupt(final) THEN final
+         ELSE LET count == NumSub(Val(final), Val(k)) IN
+         IF O(final.s, o).class = "array" /\ NumLess(ElementsMost, len) /\ NumLess(PosZero, count)
+            /\ (NumLess(NumFromInt(8388608), count) \/ MayPassElementsLimit(O(final.s, o), NumToInt(count)))
+         THEN Assert(FALSE, ElementsLimitText)
+         ELSE FillFrom(final.s, o, Val(k), Val(final), Arg(args, 1))
     \* Array.prototype.filter (§23.1.3.8).
     [] m = "filter" ->
          IF ~IsCallable(s, Arg(args, 1)) THEN ThrowTypeError(s)
@@ -434,7 +440,7 @@ ArrayMethod(s, o, len, m, args) ==
              start == IF m = "reduce" THEN PosZero ELSE NumSub(len, OneNum)
              bound == IF m = "reduce" THEN len ELSE NumFromInt(-1)
          IN IF ~IsCallable(s, Arg(args, 1)) THEN ThrowTypeError(s)
-            ELSE IF NumIsZero(len) /\ Len(args) < 2 THEN ThrowTypeError(s)
+            ELSE IF Len(args) < 2 /\ NumIsZero(len) THEN ThrowTypeError(s)
             ELSE LET init == IF Len(args) >= 2 THEN Ok(s, [stop |-> TRUE, st |-> [acc |-> args[2], next |-> start]])
                              ELSE VisitPresent(s, o, start, bound, dir, "reduceInit", [acc |-> Undefined, next |-> start, dir |-> dir])
                  IN IF IsAbrupt(init) THEN init

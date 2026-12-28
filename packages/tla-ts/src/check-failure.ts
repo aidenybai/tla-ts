@@ -2,13 +2,17 @@ import type { Expression } from "./ast";
 import type { OutputLine, TraceFailure } from "./check";
 import { runUncounted, type Coverage } from "./coverage";
 import {
+  FILE_NOT_FOUND_EXCEPTION,
   getErrorExitCode,
   isStackOverflow,
   TlaEvaluationError,
+  TlaFileError,
   TlaModuleError,
   TlaOutOfMemoryError,
   UNEXPECTED_EVAL_EXCEPTION,
+  UNEXPECTED_EXCEPTION,
   TlaSetBoundError,
+  WRONG_INVOCATION_EXCEPTION,
 } from "./errors";
 import {
   createTracingEnvironment,
@@ -19,8 +23,15 @@ import {
   type FingerprintFailure,
 } from "./evaluate";
 import { EXIT_STATUS, getExitCode, getMessageExitStatus } from "./exit-codes";
-import { getCodedMessage, getFailureMessage, isEvalException } from "./tlc/messages";
-import { getFingerprintError, getFingerprintReceivers, type Value } from "./values";
+import {
+  formatInnerMessage,
+  formatNestedMessage,
+  getCodedMessage,
+  getFailureMessage,
+  isEvalException,
+  MESSAGE_CODE,
+} from "./tlc/messages";
+import { fingerprintValue, formatInitialState, getFingerprintFailure, type Value } from "./values";
 
 export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[]): TraceFailure => ({
   ...getFailureMessage(
@@ -32,6 +43,34 @@ export const getTraceFailure = (error: TlaEvaluationError, output: OutputLine[])
   output,
 });
 
+export const getUnexpectedPrefix = (error: TlaEvaluationError) =>
+  isEvalException(error)
+    ? UNEXPECTED_EVAL_EXCEPTION
+    : error instanceof TlaSetBoundError
+      ? WRONG_INVOCATION_EXCEPTION
+      : error instanceof TlaFileError
+        ? FILE_NOT_FOUND_EXCEPTION
+        : UNEXPECTED_EXCEPTION;
+
+export const getUncaughtFailure = (failure: TlaEvaluationError) => {
+  const coded = isEvalException(failure) ? undefined : getCodedMessage(failure.message);
+  if (coded) {
+    return {
+      code: coded.code,
+      message: failure.message,
+      toolMessage: formatInnerMessage(coded.code, failure.message, true),
+      isSummarized: false,
+    };
+  }
+  const prefix = getUnexpectedPrefix(failure);
+  return {
+    code: MESSAGE_CODE.general,
+    message: `${prefix}${failure.message}`,
+    toolMessage: `${prefix}${formatNestedMessage(failure.message, true)}`,
+    isSummarized: prefix !== UNEXPECTED_EXCEPTION,
+  };
+};
+
 interface ReplayFailure {
   callStack: Expression[];
   fingerprint: FingerprintFailure | undefined;
@@ -41,7 +80,7 @@ interface ReplayFailure {
 export interface FailureOptions {
   /** What TLC was doing: "behavior-graph" is a failed next state whose call stack comes from adding the state to the behavior graph, "liveness" a failed liveness check. */
   phase?: "initial" | "next" | "behavior-graph" | "liveness";
-  initialState?: Value[];
+  initialState?: (Value | undefined)[];
   outDegrees?: number[];
   callStack?: Expression[];
   liveCallStack?: Expression[];
@@ -117,23 +156,56 @@ export const getReplayFailure = (
   }
 };
 
-export const fingerprintReplayed = (
-  fingerprintState: Value[],
+const freezeFingerprintFailure = (
+  error: TlaEvaluationError,
+  receivers: Value[],
+  callStack: CallStack,
+) => {
+  const sources = getValueSources(callStack, receivers);
+  if (sources.length > 0 || error instanceof TlaSetBoundError) {
+    // TLC's ModelChecker prints the frames an evaluation froze while it fingerprinted the state, in place of the fingerprint trace.
+    if (!callStack.isFrozen) callStack.expressions.length = 0;
+    callStack.isFrozen = true;
+    if (sources.length > 0) callStack.fingerprint = { sources, reason: error.message };
+  }
+  return error;
+};
+
+export const traceFingerprintFailure = <Input>(
+  error: TlaEvaluationError,
+  fingerprint: (input: Input) => unknown,
+  input: Input,
   callStack: CallStack,
   coverage: Coverage | undefined,
 ) => {
-  for (const value of fingerprintState) {
-    const error = getFingerprintError(value);
-    if (!error) continue;
-    const depth = callStack.expressions.length;
-    const receivers = runUncounted(coverage, () => getFingerprintReceivers(value));
-    callStack.expressions.length = depth;
-    const sources = getValueSources(callStack, receivers);
-    if (sources.length > 0 || error instanceof TlaSetBoundError) {
-      callStack.expressions.length = 0;
-      callStack.isFrozen = true;
-      if (sources.length > 0) callStack.fingerprint = { sources, reason: error.message };
-    }
-    throw error;
+  const depth = callStack.expressions.length;
+  const failure = runUncounted(coverage, () =>
+    getFingerprintFailure(fingerprint, input, callStack),
+  );
+  callStack.expressions.length = depth;
+  return freezeFingerprintFailure(error, failure?.receivers ?? [], callStack);
+};
+
+export const formatReplayed = (state: Record<string, Value>, callStack: CallStack) => {
+  let text = "";
+  const failure = getFingerprintFailure(
+    (printed: Record<string, Value>) => {
+      text = formatInitialState(printed);
+    },
+    state,
+    callStack,
+  );
+  if (failure) throw freezeFingerprintFailure(failure.error, failure.receivers, callStack);
+  return text;
+};
+
+export const fingerprintReplayed = (
+  fingerprintState: Value[],
+  order: readonly number[],
+  callStack: CallStack,
+) => {
+  for (const index of order) {
+    const failure = getFingerprintFailure(fingerprintValue, fingerprintState[index], callStack);
+    if (failure) throw freezeFingerprintFailure(failure.error, failure.receivers, callStack);
   }
 };

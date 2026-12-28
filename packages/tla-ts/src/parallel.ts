@@ -10,9 +10,12 @@ import {
   type InitialStates,
   type SearchStatistics,
 } from "./check";
-import { parseConfig, type ModelConfig } from "./config";
+import { getAcceptedCompiledSpec } from "./compile";
+import type { ModelConfig } from "./config";
+import { getUnmetLaws } from "./contracts/lowered-tags";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import type { RuntimeInvariant } from "./environment";
+import { EXIT_STATUS } from "./exit-codes";
 import {
   createSharedFingerprints,
   getSharedFingerprintBuffers,
@@ -22,21 +25,28 @@ import {
   writeStateFingerprint,
   type SharedFingerprintBuffers,
 } from "./fingerprints";
+import { createLearner } from "./learning";
 import {
   type CliSettings,
   createCheckEnvironment,
   createSearch,
   findAssumptionViolation,
+  getModelConfig,
   reportInitialStatesProgress,
   reportStartup,
 } from "./search";
 import { getSpecDescription } from "./spec-description";
 import { forEachInitialState } from "./successors";
+import { getFailureMessage } from "./tlc/messages";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import type { EncodedStates, StateEncoder } from "./transfer";
-import { createCanonicalizer, getUnorderedString, type Value } from "./values";
-import { spawnWorker } from "./worker";
+import { getExportLines, SKIPPED_EXPORT } from "./typescript/spec/export-lines";
+import { createCanonicalizer, getSequenceElements, getUnorderedString, type Value } from "./values";
+import { spawnWorkers } from "./worker";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
+
+export const WORKER_INT_STRIDE = 32;
+export const WORKER_COUNT_STRIDE = 16;
 
 export interface StartMessage extends Pick<
   CheckOptions,
@@ -73,11 +83,12 @@ interface LevelMessage {
   fingerprints: BigInt64Array;
 }
 
-export type WorkerMessage =
-  | { type: "ready" }
-  | { type: "abort"; string?: string }
-  | { type: "paused" }
-  | LevelMessage;
+interface AbortMessage {
+  type: "abort";
+  string?: string;
+}
+
+export type WorkerMessage = { type: "ready" } | AbortMessage | { type: "paused" } | LevelMessage;
 
 export type CoordinatorMessage =
   | { type: "level" }
@@ -98,13 +109,35 @@ export const check = (options: CheckOptions & CliSettings): Promise<CheckResult>
   // TLC times its periodic work in whole milliseconds of wall time, from System.currentTimeMillis().
   checkWithClock(options, Date);
 
+const listChecks = (config: ModelConfig) => [
+  ...config.invariants,
+  ...config.properties,
+  ...config.postconditions,
+  ...config.possible,
+  config.periodic,
+];
+
+const listChecksBeyond = (config: ModelConfig, other: ModelConfig) => {
+  const checks = listChecks(other);
+  return listChecks(config).filter((name) => !checks.includes(name));
+};
+
 export const checkWithClock = async (
   options: CheckOptions & CliSettings,
   clock: Clock,
 ): Promise<CheckResult> => {
   const startedAt = clock.now();
-  const print = options.onPrint ?? console.log;
+  const givenPrint = options.onPrint ?? console.log;
+  const skippedLines: string[] = [];
+  const metLaws = new Set<string>();
+  const print = (text: string) => {
+    if (text.startsWith(`"${SKIPPED_EXPORT}`)) skippedLines.push(text.slice(1, -1));
+    givenPrint(text);
+  };
   let printedCount = 0;
+  const printedTexts = new Map<string, number>();
+  let repeatedTexts = new Map<string, number>();
+  const learnedGoals = new Set<string>();
   const getKey = (progress: CheckProgress) =>
     [
       progress.kind,
@@ -122,9 +155,22 @@ export const checkWithClock = async (
         printCount++;
         if (printCount <= printedCount || hostKeys.length > 0) return;
         printedCount = printCount;
+        const repeats = repeatedTexts.get(text) ?? 0;
+        if (repeats > 0) {
+          repeatedTexts.set(text, repeats - 1);
+          return;
+        }
+        if (options.learnKeys) printedTexts.set(text, (printedTexts.get(text) ?? 0) + 1);
         print(text);
       },
       onProgress: (progress) => {
+        if (progress.kind === "initial-states-computed") {
+          const environmentKey = hostKeys.findLast((key) => {
+            const kind = getSequenceElements(key)?.[0];
+            return kind === "env" || kind === "envNames";
+          });
+          if (environmentKey !== undefined) throw new TlaEvalSourceError("env", environmentKey);
+        }
         if (hostKeys.length > 0) return;
         if (progress.kind === "progress") {
           const statistics = progress.statistics;
@@ -149,10 +195,13 @@ export const checkWithClock = async (
   };
   const transfer = (options.workers ?? 1) < 2 ? undefined : await import("./transfer");
   const checkAttempt = (attemptOptions: CheckOptions & CliSettings, hostKeys: readonly Value[]) => {
-    const config =
-      typeof attemptOptions.config === "string"
-        ? parseConfig(attemptOptions.config, attemptOptions.version)
-        : attemptOptions.config;
+    const config = getModelConfig(attemptOptions);
+    const trace = attemptOptions.trace;
+    if (trace !== undefined) {
+      return import("./trace-validation").then((validation) =>
+        validation.validateTrace({ ...attemptOptions, config, ...createAttempt(hostKeys) }, trace),
+      );
+    }
     const fallBack = (createdString?: string) => {
       if (createdString !== undefined) {
         attemptOptions.onProgress?.({ kind: "sequential-fallback", string: createdString });
@@ -168,6 +217,7 @@ export const checkWithClock = async (
       transfer === undefined ||
       typeof SharedArrayBuffer !== "function" ||
       attemptOptions.dump !== undefined ||
+      attemptOptions.stateGraph !== undefined ||
       attemptOptions.coverage !== undefined ||
       attemptOptions.maxStoredValues !== undefined ||
       attemptOptions.isContinued === true ||
@@ -177,52 +227,60 @@ export const checkWithClock = async (
       config.postconditions.length > 0 ||
       config.possible.length > 0 ||
       (attemptOptions.moduleOperators?.length ?? 0) > 0;
-    if (isSequential)
-      return checkSequentially(
-        { ...attemptOptions, config, ...createAttempt(hostKeys) },
-        startedAt,
-        clock,
-      );
-    return checkSequentially(
-      { ...attemptOptions, config, ...createAttempt(hostKeys) },
-      startedAt,
-      clock,
-      {
-        checkInParallel: (search, description) =>
+    const attempt = createAttempt(hostKeys);
+    if (isSequential) {
+      if (transfer !== undefined && attemptOptions.getWorkerProgram === undefined) {
+        attempt.onProgress({ kind: "one-worker" });
+      }
+      return checkSequentially({ ...attemptOptions, config, ...attempt }, startedAt, clock);
+    }
+    return checkSequentially({ ...attemptOptions, config, ...attempt }, startedAt, clock, {
+      checkInParallel: (search, description) => {
+        if (
           search.spec.init === undefined ||
           search.spec.next === undefined ||
           search.properties.liveness.length > 0 ||
           description.isNextOverlapping ||
           search.isImpure()
-            ? undefined
-            : checkWithWorkers(
-                config,
-                attemptOptions,
-                createAttempt(hostKeys),
-                fallBack,
-                transfer.createStateEncoder,
-              ),
+        ) {
+          attempt.onProgress({ kind: "one-worker" });
+          return undefined;
+        }
+        return checkWithWorkers(
+          config,
+          attemptOptions,
+          createAttempt(hostKeys),
+          fallBack,
+          transfer.createStateEncoder,
+        );
       },
-    );
+    });
   };
   const checkLearning = async (
-    attemptOptions: CheckOptions & CliSettings,
+    learnedOptions: CheckOptions & CliSettings,
   ): Promise<CheckResult> => {
-    const learnKeys = attemptOptions.learnKeys;
-    if (learnKeys === undefined) return checkAttempt(attemptOptions, []);
+    printedCount = 0;
+    repeatedTexts = new Map(printedTexts);
+    const learner = await createLearner(learnedOptions, learnedGoals);
+    const attemptOptions = learner.options;
+    const learning = learner.learning;
+    if (learning === undefined) return checkAttempt(attemptOptions, []);
     const hostKeys: Value[] = [];
     const answerHost = attemptOptions.answerHost;
     const natives = attemptOptions.natives;
+    const checkRecompiled = async (keys: readonly (Value | undefined)[]) =>
+      checkLearning(await learning.recompile(keys));
     try {
       const result = await checkAttempt(
         answerHost === undefined || natives === undefined
           ? attemptOptions
           : {
               ...attemptOptions,
+              hostKeys,
               natives: {
                 ...natives,
-                getOverrides: (name, callReplaced, definitionNames) =>
-                  natives.getOverrides(name, callReplaced, definitionNames, {
+                getOverrides: (name, callReplaced, definitionNames, maxHeapObjects) =>
+                  natives.getOverrides(name, callReplaced, definitionNames, maxHeapObjects, {
                     answerHost,
                     keys: hostKeys,
                   }),
@@ -230,14 +288,25 @@ export const checkWithClock = async (
             },
         hostKeys,
       );
-      if (hostKeys.length === 0) return result;
+      if (hostKeys.length === 0) {
+        const stopMessage = result.failure?.message ?? result.violation?.message;
+        if (stopMessage === undefined) return result;
+        const key = learning.learnStop(stopMessage);
+        if (key !== undefined) return checkRecompiled([await key]);
+        const named =
+          natives === undefined ? undefined : learning.nameNeededRelease(result, stopMessage);
+        if (named !== undefined) return named;
+        const recompiled = learning.recompileForStop(stopMessage);
+        return recompiled === undefined ? result : checkLearning(recompiled);
+      }
     } catch (error) {
       if (error instanceof TlaEvalSourceError) {
-        return checkLearning({ ...attemptOptions, ...learnKeys([...hostKeys, error.key]) });
+        const key = learning.learnStop(error.message);
+        return checkRecompiled([...hostKeys, key === undefined ? error.key : await key]);
       }
       if (hostKeys.length === 0) throw error;
     }
-    return checkLearning({ ...attemptOptions, ...learnKeys(hostKeys) });
+    return checkRecompiled(hostKeys);
   };
   const natives =
     options.natives === undefined && options.preparedModules !== undefined
@@ -247,7 +316,53 @@ export const checkWithClock = async (
     options.successorWorkers === undefined && options.getWorkerProgram !== undefined
       ? (await import("./successor-workers")).successorWorkerLauncher
       : options.successorWorkers;
-  return checkLearning({ ...options, natives, successorWorkers });
+  const result = await checkLearning({
+    ...options,
+    natives,
+    successorWorkers,
+    onLawMet: (name) => {
+      metLaws.add(name);
+      options.onLawMet?.(name);
+    },
+  });
+  const accepted =
+    options.trace === undefined &&
+    result.status === "success" &&
+    options.preparedModules !== undefined
+      ? getAcceptedCompiledSpec(options.preparedModules)
+      : undefined;
+  if (accepted?.checked === undefined || accepted.source !== options.source) return result;
+  const program = accepted.checked;
+  const config = getModelConfig(options);
+  const compiledConfig = getModelConfig({ config: accepted.config, version: options.version });
+  const isCheckAdded =
+    (options.runtimeInvariants ?? []).length > 0 ||
+    listChecksBeyond(config, compiledConfig).length > 0;
+  const counts = program.exportCounts;
+  const uncalled =
+    counts === undefined || isCheckAdded
+      ? undefined
+      : getExportLines({ ...counts, called: counts.called - skippedLines.length }, program.name)
+          .uncalled;
+  const removedChecks = listChecksBeyond(compiledConfig, config);
+  const lines =
+    uncalled !== undefined
+      ? [...program.notes, ...skippedLines, uncalled]
+      : getUnmetLaws(program.assuming, metLaws)
+          .filter((law) => !removedChecks.includes(law.name))
+          .map((law) => law.text);
+  if (lines.length === 0) return result;
+  return {
+    ...result,
+    status: "error",
+    failure: {
+      ...getFailureMessage(new TlaEvaluationError(lines.join("\n")), false),
+      trace: [],
+      initialState: undefined,
+      exitCode: EXIT_STATUS.specEvaluationFailure,
+      callStack: undefined,
+    },
+  };
 };
 
 const checkWithWorkers = async (
@@ -332,8 +447,9 @@ const checkWithWorkers = async (
         statistics.generatedStates++;
         const isInModel = search.satisfiesConstraints(state);
         if (isInModel) {
-          canonicalize(state);
+          if (!search.isFingerprintedFirst) canonicalize(state);
           writeStateFingerprint(search.getFingerprintState(state), fingerprint);
+          if (search.isFingerprintedFirst) canonicalize(state);
           if (isSharedFingerprintsFull(sharedFingerprints)) {
             sharedFingerprints = growSharedFingerprints(sharedFingerprints);
           }
@@ -376,36 +492,35 @@ const checkWithWorkers = async (
   if (statistics.distinctStates === 0) return createSuccess();
   statistics.queuedStates = statistics.distinctStates;
 
-  const reports: WorkerMessage[] = [];
-  let pendingCount = workerCount;
-  let resolvePending = (_reports: WorkerMessage[]) => {};
+  const levels: LevelMessage[] = [];
+  let pendingCount: number;
+  let resolvePending: (abort?: AbortMessage) => void;
+  let rejectPending: (error: unknown) => void;
   const onMessage = (message: WorkerMessage) => {
-    reports.push(message);
-    if (message.type === "abort" || reports.length === pendingCount) {
-      resolvePending(reports.splice(0));
-    }
+    if (message.type === "abort") return resolvePending(message);
+    if (message.type === "level") levels.push(message);
+    if (--pendingCount === 0) resolvePending();
   };
-  const waitForReports = (expected: number) =>
-    new Promise<WorkerMessage[]>((resolve) => {
-      pendingCount = expected;
+  const waitForReports = () =>
+    new Promise<AbortMessage | undefined>((resolve, reject) => {
+      pendingCount = workerCount - levels.length;
       resolvePending = resolve;
+      rejectPending = reject;
     });
-  const ready = waitForReports(workerCount);
-  const requests = new Int32Array(new SharedArrayBuffer(workerCount * 4));
-  const remaining = new Int32Array(new SharedArrayBuffer(workerCount * 4));
-  const counts = new BigInt64Array(new SharedArrayBuffer(workerCount * 4 * 8));
-  const workers = await Promise.all(
-    Array.from({ length: workerCount }, () =>
-      spawnWorker(new URL("./parallel-worker.js", import.meta.url), onMessage, () =>
-        onMessage({ type: "abort" }),
-      ),
-    ),
+  const ready = waitForReports();
+  const requests = new Int32Array(new SharedArrayBuffer(workerCount * WORKER_INT_STRIDE * 4));
+  const remaining = new Int32Array(new SharedArrayBuffer(workerCount * WORKER_INT_STRIDE * 4));
+  const counts = new BigInt64Array(new SharedArrayBuffer(workerCount * WORKER_COUNT_STRIDE * 8));
+  const workers = await spawnWorkers(
+    new URL("./parallel-worker.js", import.meta.url),
+    frontiers.map(() => onMessage),
+    () => onMessage({ type: "abort" }),
   );
   const reportProgress = () => {
     let generated = 0;
     let added = 0;
     let expanded = 0;
-    for (let index = 0; index < counts.length; index += 4) {
+    for (let index = 0; index < counts.length; index += WORKER_COUNT_STRIDE) {
       let sequence = -1n;
       let workerGenerated = 0n;
       let workerAdded = 0n;
@@ -420,114 +535,122 @@ const checkWithWorkers = async (
       added += Number(workerAdded);
       expanded += Number(workerExpanded);
     }
-    report({
-      kind: "progress",
-      statistics: {
-        generatedStates: statistics.generatedStates + generated,
-        distinctStates: statistics.distinctStates + added,
-        // TLC reports progress while each worker expands a state that has left the queue.
-        queuedStates: Math.max(statistics.queuedStates + added - expanded - workerCount, 0),
-        depth: added > 0 ? statistics.depth + 1 : statistics.depth,
-        coverage: undefined,
-      },
-    });
+    try {
+      report({
+        kind: "progress",
+        statistics: {
+          generatedStates: statistics.generatedStates + generated,
+          distinctStates: statistics.distinctStates + added,
+          // TLC reports progress while each worker expands a state that has left the queue.
+          queuedStates: Math.max(statistics.queuedStates + added - expanded - workerCount, 0),
+          depth: added > 0 ? statistics.depth + 1 : statistics.depth,
+          coverage: undefined,
+        },
+      });
+    } catch (error) {
+      rejectPending(error);
+      return;
+    }
     progressTimer = setTimeout(reportProgress, PROGRESS_INTERVAL);
   };
-  let progressTimer = options.onProgress ? setTimeout(reportProgress, PERIODIC_START) : undefined;
-  const terminate = () => {
+  const startWorkers = () => {
+    const pending = workers.map(() =>
+      Array.from<MessagePort | undefined>({ length: workers.length }),
+    );
+    let index = 0;
+    try {
+      for (; index < workers.length; index++) {
+        const ports = pending[index];
+        for (let peer = index + 1; peer < workers.length; peer++) {
+          const channel = new MessageChannel();
+          ports[peer] = channel.port1;
+          pending[peer][index] = channel.port2;
+        }
+        const frontier = frontiers[index].finish();
+        const message: StartMessage = {
+          type: "start",
+          source: options.source,
+          config,
+          runtimeInvariants: specification.runtimeInvariants,
+          modules: [...modules],
+          classes: [...classes],
+          index,
+          ports,
+          frontier,
+          seed: options.seed,
+          isTool: options.isTool,
+          traceSpec: options.traceSpec,
+          isWarningEnabled: options.isWarningEnabled,
+          version: options.version,
+          fingerprintPolynomial: options.fingerprintPolynomial,
+          maxSetSize: options.maxSetSize,
+          isLazyValueExpanded: options.isLazyValueExpanded,
+          fingerprints: getSharedFingerprintBuffers(sharedFingerprints),
+          requests,
+          remaining,
+          counts,
+          hasNatives: options.natives !== undefined,
+        };
+        workers[index].postMessage(message, [
+          ...ports.filter((port) => port !== undefined),
+          frontier.words.buffer,
+        ]);
+      }
+    } finally {
+      for (; index < pending.length; index++) {
+        for (const port of pending[index]) port?.close();
+      }
+    }
+  };
+  const send = (message: CoordinatorMessage) => {
+    const replies = waitForReports();
+    for (const worker of workers) worker.postMessage(message);
+    return replies;
+  };
+  let progressTimer: ReturnType<typeof setTimeout> | undefined;
+  let abort: AbortMessage | undefined;
+  try {
+    // HACK: TLC's first progress report can fall before any worker finishes its level.
+    if (options.onProgress) progressTimer = setTimeout(reportProgress, PERIODIC_START);
+    startWorkers();
+    abort = await ready;
+    while (!abort) {
+      for (let index = 0; index < workerCount; index++) {
+        Atomics.store(requests, index * WORKER_INT_STRIDE, 0);
+        const countOffset = index * WORKER_COUNT_STRIDE;
+        Atomics.store(counts, countOffset, 0n);
+        Atomics.store(counts, countOffset + 1, 0n);
+        Atomics.store(counts, countOffset + 2, 0n);
+        Atomics.store(counts, countOffset + 3, 0n);
+      }
+      abort = await send({ type: "level" });
+      while (!abort && levels.length < workerCount) {
+        sharedFingerprints = growSharedFingerprints(sharedFingerprints);
+        abort = await send({
+          type: "resize",
+          fingerprints: getSharedFingerprintBuffers(sharedFingerprints),
+        });
+      }
+      if (abort) break;
+      let added = 0;
+      let generated = 0;
+      for (const message of levels) {
+        added += message.added;
+        generated += message.generated;
+        for (let degree = 0; degree < message.outDegrees.length; degree++)
+          statistics.outDegrees[degree] += message.outDegrees[degree];
+        tlcFingerprints.push(message.fingerprints);
+      }
+      levels.length = 0;
+      statistics.generatedStates += generated;
+      statistics.distinctStates += added;
+      statistics.queuedStates = added;
+      if (added === 0) break;
+      statistics.depth++;
+    }
+  } finally {
     clearTimeout(progressTimer);
     for (const worker of workers) worker.terminate();
-  };
-  const channels = new Map<string, MessageChannel>();
-  const getPort = (from: number, target: number) => {
-    const key = from < target ? `${from}:${target}` : `${target}:${from}`;
-    const channel = channels.get(key) ?? new MessageChannel();
-    channels.set(key, channel);
-    return from < target ? channel.port1 : channel.port2;
-  };
-  for (let index = 0; index < workers.length; index++) {
-    const worker = workers[index];
-
-    const ports = Array.from({ length: workerCount }, (_value, peer) =>
-      peer === index ? undefined : getPort(index, peer),
-    );
-    const frontier = frontiers[index].finish();
-    const message: StartMessage = {
-      type: "start",
-      source: options.source,
-      config,
-      runtimeInvariants: specification.runtimeInvariants,
-      modules: [...modules],
-      classes: [...classes],
-      index,
-      ports,
-      frontier,
-      seed: options.seed,
-      isTool: options.isTool,
-      traceSpec: options.traceSpec,
-      isWarningEnabled: options.isWarningEnabled,
-      version: options.version,
-      fingerprintPolynomial: options.fingerprintPolynomial,
-      maxSetSize: options.maxSetSize,
-      isLazyValueExpanded: options.isLazyValueExpanded,
-      fingerprints: getSharedFingerprintBuffers(sharedFingerprints),
-      requests,
-      remaining,
-      counts,
-      hasNatives: options.natives !== undefined,
-    };
-    worker.postMessage(message, [
-      ...ports.filter((port) => port !== undefined),
-      frontier.words.buffer,
-    ]);
   }
-  const isAborted = (messages: WorkerMessage[]) =>
-    messages.some((message) => message.type === "abort");
-  const send = (message: CoordinatorMessage) => {
-    for (const worker of workers) worker.postMessage(message);
-  };
-  const collectLevels = async (messages: WorkerMessage[]): Promise<WorkerMessage[]> => {
-    const pausedCount = messages.filter((message) => message.type === "paused").length;
-    if (pausedCount === 0 || isAborted(messages)) return messages;
-    sharedFingerprints = growSharedFingerprints(sharedFingerprints);
-    const resumed = waitForReports(pausedCount);
-    send({ type: "resize", fingerprints: getSharedFingerprintBuffers(sharedFingerprints) });
-    const unpaused = messages.filter((message) => message.type !== "paused");
-    return [...unpaused, ...(await collectLevels(await resumed))];
-  };
-  if (isAborted(await ready)) {
-    terminate();
-    return fallBack();
-  }
-  for (;;) {
-    const levelReports = waitForReports(workerCount);
-    for (let index = 0; index < requests.length; index++) {
-      Atomics.store(requests, index, 0);
-    }
-    for (let index = 0; index < counts.length; index++) Atomics.store(counts, index, 0n);
-    send({ type: "level" });
-    const messages = await collectLevels(await levelReports);
-    if (isAborted(messages)) {
-      terminate();
-      const aborted = messages.find(
-        (message) => message.type === "abort" && message.string !== undefined,
-      );
-      return fallBack(aborted?.type === "abort" ? aborted.string : undefined);
-    }
-    const levels = messages.flatMap((message) => (message.type === "level" ? [message] : []));
-    const added = levels.reduce((sum, message) => sum + message.added, 0);
-    statistics.generatedStates += levels.reduce((sum, message) => sum + message.generated, 0);
-    statistics.distinctStates += added;
-    statistics.queuedStates = added;
-    for (const message of levels) {
-      for (const [degree, degreeCount] of message.outDegrees.entries())
-        statistics.outDegrees[degree] += degreeCount;
-      tlcFingerprints.push(message.fingerprints);
-    }
-    if (added === 0) {
-      terminate();
-      return createSuccess();
-    }
-    statistics.depth++;
-  }
+  return abort ? fallBack(abort.string) : createSuccess();
 };

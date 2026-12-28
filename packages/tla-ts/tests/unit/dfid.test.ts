@@ -4,17 +4,28 @@ import { checkDepthFirst, type DepthFirstOutput } from "../../src/dfid";
 import { TlaOutOfMemoryError } from "../../src/errors";
 import { formatProbability } from "../../src/tlc/summary";
 
-const searchDepthFirst = (body: string, coverage?: number) => {
+const searchDepthFirst = (body: string, coverage?: number, checks = "") => {
   const outputs: DepthFirstOutput[] = [];
   checkDepthFirst({
     source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\n${body}\n====`,
-    config: "INIT Init\nNEXT Next",
+    config: `INIT Init\nNEXT Next\n${checks}`,
     maxDepth: 3,
     coverage,
     onOutput: (output) => outputs.push(output),
   });
   return outputs;
 };
+
+it("reports coverage at the end of the depth-first search with a zero interval", () => {
+  const outputs = searchDepthFirst("Init == x = 0 /\\ y = 0\nNext == x' = 1 - x /\\ y' = y", 0);
+  const relations = outputs.flatMap((output) =>
+    output.kind === "coverage" ? output.coverage.relations : [],
+  );
+  expect(relations).toMatchObject([
+    { kind: "init", distinct: 1, generated: 1 },
+    { kind: "next", distinct: 0, generated: 3 },
+  ]);
+});
 
 it("generates every successor of an action past an incomplete one, as TLC's Tool does", () => {
   const body =
@@ -39,6 +50,114 @@ it("generates every successor of an action past an incomplete one, as TLC's Tool
   });
 });
 
+it.each([undefined, 1])(
+  "reports the first incomplete initial state with coverage %s",
+  (coverage) => {
+    const outputs = searchDepthFirst("Init == x \\in {3, 4}\nNext == x' = x /\\ y' = y", coverage);
+    const messages = outputs.flatMap((output) =>
+      output.kind === "message" ? [output.message] : [],
+    );
+    expect(messages).toEqual([
+      "State is not completely specified by the initial predicate:\n/\\ x = 3\n/\\ y = null\n",
+    ]);
+  },
+);
+
+it.each<[string, string, string[]]>([
+  [
+    "Init == x = 1 /\\ y = [i \\in {1, 2} |-> i][0]\nNext == UNCHANGED <<x, y>>",
+    "",
+    [
+      "Init",
+      "line 4, col 22 to line 4, col 44 of module M: 2",
+      "|line 4, col 22 to line 4, col 41 of module M: 2:2",
+      "||line 4, col 40 to line 4, col 40 of module M: 2",
+      "||line 4, col 29 to line 4, col 34 of module M: 2:6",
+    ],
+  ],
+  [
+    "Init == x = 1 /\\ y = [i \\in {1, 2} |-> i[1]][1]\nNext == UNCHANGED <<x, y>>",
+    "",
+    [
+      "Init",
+      "line 4, col 22 to line 4, col 47 of module M: 2",
+      "|line 4, col 22 to line 4, col 44 of module M: 2",
+      "||line 4, col 40 to line 4, col 43 of module M: 1",
+      "||line 4, col 29 to line 4, col 34 of module M: 2",
+    ],
+  ],
+  [
+    "Init == x = 1 /\\ y = 0\nNext == UNCHANGED <<x, y>>\nCon == [i \\in {1, 2} |-> i][y] = 1",
+    "CONSTRAINT Con",
+    [
+      "Init",
+      "line 4, col 9 to line 4, col 22 of module M: 2",
+      "Con",
+      "line 6, col 8 to line 6, col 34 of module M: 2",
+      "|line 6, col 8 to line 6, col 30 of module M: 2",
+      "||line 6, col 8 to line 6, col 27 of module M: 2:2",
+      "|||line 6, col 26 to line 6, col 26 of module M: 2",
+      "|||line 6, col 15 to line 6, col 20 of module M: 2:6",
+      "||line 6, col 29 to line 6, col 29 of module M: 2",
+    ],
+  ],
+  [
+    "Init == x \\in {1, 2} /\\ y = 0\nNext == UNCHANGED <<x, y>>\nCon == x < 2\nInv == [i \\in {1, 2} |-> i][y] = 1",
+    "INVARIANT Inv\nCONSTRAINT Con",
+    [
+      "Init",
+      "line 4, col 9 to line 4, col 20 of module M: 2:6",
+      "line 4, col 25 to line 4, col 29 of module M: 4",
+      "Inv",
+      "line 7, col 8 to line 7, col 34 of module M: 2",
+      "|line 7, col 8 to line 7, col 30 of module M: 2",
+      "||line 7, col 8 to line 7, col 27 of module M: 2:2",
+      "|||line 7, col 26 to line 7, col 26 of module M: 2",
+      "|||line 7, col 15 to line 7, col 20 of module M: 2:6",
+      "||line 7, col 29 to line 7, col 29 of module M: 2",
+      "Con",
+      "line 6, col 8 to line 6, col 12 of module M: 3",
+    ],
+  ],
+])(
+  "leaves the body of a lazy function uncounted as it replays the initial states, as TLC's CallStackTool does: %s %s",
+  (body, checks, lines) => {
+    const relations = searchDepthFirst(body, 1, checks).flatMap((output) =>
+      output.kind === "coverage" ? output.coverage.relations : [],
+    );
+    expect(
+      relations
+        .filter((relation) => relation.kind !== "next")
+        .flatMap((relation) => [
+          relation.label.split(" ")[0],
+          ...relation.expressions.map(
+            (expression) =>
+              `${"|".repeat(expression.depth)}${expression.location}: ${expression.count}${expression.cost > 0 ? `:${expression.cost}` : ""}`,
+          ),
+        ]),
+    ).toEqual(lines);
+  },
+);
+
+it("reports an incomplete initial state that it finds as it replays the initial states, as TLC's DFIDModelChecker does", () => {
+  const messages = searchDepthFirst(
+    "Init == (x = 1 /\\ y = 0) \\/ x = 2\nNext == UNCHANGED <<x, y>>\nInv == [i \\in {1, 2} |-> i][y] = 1",
+    undefined,
+    "INVARIANT Inv",
+  ).flatMap((output) => (output.kind === "message" ? [output.message] : []));
+  expect(messages).toContain(
+    "State is not completely specified by the initial predicate:\n/\\ x = 2\n/\\ y = null\n",
+  );
+});
+
+it("counts an incomplete initial state in the coverage of Init, as TLC's Tool does", () => {
+  const relations = searchDepthFirst(
+    "Init == x = 1 \\/ (x = 2 /\\ y = [i \\in {1, 2} |-> i][0])\nNext == UNCHANGED <<x, y>>",
+    1,
+  ).flatMap((output) => (output.kind === "coverage" ? output.coverage.relations : []));
+  expect(relations[0]).toMatchObject({ kind: "init", distinct: 2, generated: 2 });
+});
+
 it("collects the initial states in a StateVec that -maxSetSize bounds, as TLC's DFIDModelChecker does", () => {
   const outputs: DepthFirstOutput[] = [];
   const exitCode = checkDepthFirst({
@@ -60,6 +179,90 @@ it("collects the initial states in a StateVec that -maxSetSize bounds, as TLC's 
 });
 
 it.each([
+  [
+    "the unfinished successors of a state",
+    "\\E k \\in 0..4 : x' = IF x = 0 THEN 0 ELSE k",
+    3,
+    [],
+    "9 states generated, 1 distinct states found.",
+  ],
+  [
+    "the successors of an action",
+    "x < 9 /\\ (x' = 1 \\/ x' = 2 \\/ x' = 3)",
+    2,
+    [
+      [9, 45],
+      [9, 13],
+      [19, 44],
+      [39, 44],
+    ],
+    "1 states generated, 1 distinct states found.",
+  ],
+])(
+  "stops the replay where -maxSetSize bounds %s, as TLC's DFIDModelChecker#doNext does",
+  (_title, next, maxSetSize, frames, summary) => {
+    const lines: string[] = [];
+    const callStacks: (number[] | undefined)[][] = [];
+    const exitCode = checkDepthFirst({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == x = 0\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+      maxDepth: 3,
+      maxSetSize,
+      onOutput: (output) => {
+        if (output.kind === "message") lines.push(output.message);
+        if (output.kind === "nested-expressions") {
+          callStacks.push(
+            output.callStack
+              .filter((expression, index, stack) => expression !== stack[index - 1])
+              .map((expression) => {
+                const range = expression.location.range;
+                return range && [range.start.column, range.end.column];
+              }),
+          );
+        }
+      },
+    });
+    expect([exitCode, callStacks, lines.at(-1)]).toEqual([255, [frames], summary]);
+  },
+);
+
+it("replays an incomplete successor as one of the states that -maxSetSize bounds, as TLC's StateVec does", () => {
+  const outputs: DepthFirstOutput[] = [];
+  const exitCode = checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals\nVARIABLES x, y\nInit == x = 0 /\\ y = 0\nNext == x' \\in 0..5 /\\ (IF x' = 1 THEN TRUE ELSE y' = 0)\n====",
+    config: "INIT Init\nNEXT Next",
+    maxDepth: 3,
+    maxSetSize: 3,
+    coverage: 1,
+    onOutput: (output) => outputs.push(output),
+  });
+  expect(exitCode).toBe(255);
+  expect(
+    outputs.flatMap((output) => (output.kind === "message" ? [output.message] : [])).at(-1),
+  ).toBe("1 states generated, 1 distinct states found.");
+  const relations = outputs.flatMap((output) =>
+    output.kind === "coverage" ? output.coverage.relations : [],
+  );
+  expect(relations[1]).toMatchObject({ distinct: 0, generated: 0 });
+  expect(relations[1].expressions.map((expression) => expression.count)).toEqual([6, 2, 8, 2, 4]);
+});
+
+it("ends the replay of an invariant that fails at an incomplete successor, as TLC's DFIDModelChecker#doNext does", () => {
+  const outputs = searchDepthFirst(
+    "Init == x = 0 /\\ y = 0\nNext == x' \\in 0..5 /\\ (IF x' = 2 THEN TRUE ELSE y' = 0)\nInv == x # 1 \\/ 1 \\div 0 = 1",
+    1,
+    "INVARIANT Inv",
+  );
+  expect(
+    outputs.flatMap((output) => (output.kind === "nested-expressions" ? [output.callStack] : [])),
+  ).toEqual([[]]);
+  expect(
+    outputs.flatMap((output) => (output.kind === "message" ? [output.message] : [])).at(-1),
+  ).toBe("13 states generated, 2 distinct states found.");
+});
+
+it.each([
   ["each state of a deadlocked behavior", "", "<<0, 1>> <<1, 2>> <<2, 3>>"],
   [
     "each state of a behavior that violates an invariant",
@@ -78,7 +281,7 @@ it.each([
       maxDepth: 4,
       isViewPrinted: true,
       onOutput: (output) => {
-        if (output.kind === "behavior") texts.push(...output.states);
+        if (output.kind === "state") texts.push(output.text);
         if (output.kind === "message") texts.push(output.message);
       },
     });
@@ -138,6 +341,62 @@ it("reads in Init a register that ASSUME sets, as model checking does", () => {
     },
   });
   expect(messages.at(-1)).toBe("3 states generated, 2 distinct states found.");
+});
+
+it("evaluates the VIEW at each state's level before it prints the state of a violated invariant, as TLC does", () => {
+  const lines: string[] = [];
+  checkDepthFirst({
+    source:
+      '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' = x + 1\nView == <<x, PrintT(<<x, TLCGet("level")>>)>>\nInv == x < 2\n====',
+    config: "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv",
+    maxDepth: 4,
+    onPrint: (text) => lines.push(text),
+    onOutput: (output) => {
+      if (output.kind === "state") lines.push(`State ${output.number}`);
+    },
+  });
+  expect(lines.slice(-6)).toEqual([
+    "<<0, 1>>",
+    "State 1",
+    "<<1, 2>>",
+    "State 2",
+    "<<2, 3>>",
+    "State 3",
+  ]);
+});
+
+it("evaluates the VIEW of the last expanded state before it replays the expansion for the nested expressions, as TLC's DFIDModelChecker does", () => {
+  const lines: string[] = [];
+  checkDepthFirst({
+    source:
+      '---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == x = 0\nNext == x\' = x + 1\nView == <<x, PrintT(<<x, TLCGet("level")>>)>>\nInv == x < 2 \\/ 1 \\div 0 = 1\n====',
+    config: "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv",
+    maxDepth: 4,
+    onPrint: (text) => lines.push(text),
+    onOutput: (output) => {
+      if (output.kind === "state") lines.push(`State ${output.number}`);
+    },
+  });
+  expect(lines.slice(lines.indexOf("State 3"))).toEqual(["State 3", "<<1, 2>>", "<<2, 3>>"]);
+});
+
+it("expands a set each time TLC formats a state of a violated invariant", () => {
+  const reports: (string | undefined)[] = [];
+  checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Integers\nVARIABLES x, y\nInit == x = 0 /\\ y = SUBSET {1, 2}\nNext == x' = x + 1 /\\ y' = y\nView == <<x, {e \\in y : TRUE}>>\nInv == x < 2\n====",
+    config: "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv",
+    maxDepth: 4,
+    coverage: 1,
+    onOutput: (output) => {
+      if (output.kind !== "coverage") return;
+      const expression = output.coverage.relations
+        .flatMap((relation) => relation.expressions)
+        .find((item) => item.location.startsWith("line 4, col 22 to"));
+      reports.push(expression && `${expression.location}: ${expression.count}:${expression.cost}`);
+    },
+  });
+  expect(reports.at(-1)).toBe("line 4, col 22 to line 4, col 34 of module M: 1:24");
 });
 
 it("splits the next-state relation before it checks the assumptions, as TLC's Tool does", () => {
@@ -241,7 +500,7 @@ const formatDepthFirst = (config: string) => {
     onPrint: () => {},
     onOutput: (output) => {
       if (output.kind === "message") messages.push(output.message);
-      if (output.kind === "behavior") states.push(...output.states);
+      if (output.kind === "state") states.push(output.text);
     },
   });
   return { messages, states };
@@ -414,6 +673,27 @@ it("warns about symmetry during liveness checking whenever the configuration dec
   ]);
 });
 
+it("evaluates a VIEW on a permuted state at the state's level", () => {
+  const outputs: DepthFirstOutput[] = [];
+  checkDepthFirst({
+    source: `---- MODULE M ----
+EXTENDS Integers, TLC
+CONSTANT Nodes
+VARIABLES step, owner
+Init == step = 0 /\\ owner \\in Nodes
+Next == step < 3 /\\ step' = step + 1 /\\ owner' \\in Nodes
+View == <<TLCGet("level"), owner>>
+Symmetry == Permutations(Nodes)
+====`,
+    config:
+      "INIT Init\nNEXT Next\nCONSTANT Nodes = {a, b, c}\nVIEW View\nSYMMETRY Symmetry\nCHECK_DEADLOCK FALSE",
+    maxDepth: 6,
+    onOutput: (output) => outputs.push(output),
+  });
+  const messages = outputs.flatMap((output) => (output.kind === "message" ? [output.message] : []));
+  expect(messages.at(-1)).toBe("30 states generated, 4 distinct states found.");
+});
+
 it("reports an initial conjunct it evaluates whole at the instance that holds it, as TLC's Tool does", () => {
   const outputs: DepthFirstOutput[] = [];
   checkDepthFirst({
@@ -441,7 +721,7 @@ const getSecondInitialLines = (next: string, config: string) => {
     maxDepth: 3,
     onOutput: (output) => {
       if (output.kind === "message") lines.push(output.message);
-      if (output.kind === "behavior") lines.push(...output.states);
+      if (output.kind === "state") lines.push(output.text);
     },
   });
   return lines;
@@ -484,7 +764,7 @@ const checkDepthFirstLines = (definitions: string, config: string, isContinued: 
     isContinued,
     onOutput: (output) => {
       if (output.kind === "message") lines.push(output.message);
-      if (output.kind === "behavior") lines.push(...output.states);
+      if (output.kind === "state") lines.push(output.text);
       if (output.kind === "nested-expressions") {
         lines.push(`${output.callStack.length} nested expressions`);
       }
@@ -492,6 +772,86 @@ const checkDepthFirstLines = (definitions: string, config: string, isContinued: 
   });
   return [exitCode, lines];
 };
+
+it.each([
+  [
+    "invariant",
+    "INVARIANT",
+    76,
+    "Evaluating invariant Early failed.",
+    "4 states generated, 3 distinct states found.",
+  ],
+  [
+    "constraint",
+    "CONSTRAINT",
+    255,
+    "TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\nThe error occurred when TLC was computing the set of next states.\nThe exception was a java.lang.RuntimeException\n: Attempted to check if the value:\n1\nis an element of the integer 3",
+    "3 states generated, 1 distinct states found.",
+  ],
+])(
+  "replays the %s that reads a successor's level at that level, as TLC's DFIDModelChecker#doNext does",
+  (_title, keyword, exitCode, failure, summary) => {
+    const definitions =
+      'LOCAL INSTANCE TLC\nInit == x = 0\nNext == \\E k \\in 1..2 : x\' = x + k\nEarly == TLCGet("level") > 1 => x \\in 3';
+    expect(
+      checkDepthFirstLines(definitions, `INIT Init\nNEXT Next\n${keyword} Early`, false),
+    ).toEqual([
+      exitCode,
+      [
+        "Finished computing initial states: 1 states generated, with 1 of them distinct.",
+        "Starting level 2: 1 states generated, 1 distinct states found.",
+        failure,
+        "The behavior up to this point is:",
+        "x = 0\n",
+        "x = 1\n",
+        "2 nested expressions",
+        summary,
+      ],
+    ]);
+  },
+);
+
+it("checks all entries when the parent shares a view with a different state", () => {
+  expect(
+    checkDepthFirstLines(
+      "Init == x = <<0, 0>>\nNext == IF x[1] = 0 THEN (UNCHANGED x \\/ x' = <<1, 0>> \\/ x' = <<1, 3>>) ELSE x' = [x EXCEPT ![1] = 2]\nView == x[1]\nInv == x \\in [1..2 -> 0..2]",
+      "INIT Init\nNEXT Next\nVIEW View\nINVARIANT Inv",
+      false,
+    ),
+  ).toEqual([
+    12,
+    [
+      "Finished computing initial states: 1 states generated, with 1 of them distinct.",
+      "Starting level 2: 1 states generated, 1 distinct states found.",
+      "Starting level 3: 4 states generated, 2 distinct states found.",
+      "Invariant Inv is violated.",
+      "The behavior up to this point is:",
+      "x = <<0, 0>>\n",
+      "x = <<1, 3>>\n",
+      "x = <<2, 3>>\n",
+      "8 states generated, 3 distinct states found.",
+    ],
+  ]);
+});
+
+it("checks an unchanged string after expanding a parent with the same fingerprint", () => {
+  const states: string[] = [];
+  const exitCode = checkDepthFirst({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals\nVARIABLES p, x\nInit == p = 0 /\\ x = "A"\nNext == IF p = 0 THEN (UNCHANGED <<p, x>> \\/ (p\' = 1 /\\ x\' = "A") \\/ (p\' = 1 /\\ x\' = "Ł")) ELSE (p\' = 2 /\\ UNCHANGED x)\nInv == x = "A"\n====',
+    config: "INIT Init\nNEXT Next\nINVARIANT Inv",
+    maxDepth: 5,
+    onOutput: (output) => {
+      if (output.kind === "state") states.push(output.text);
+    },
+  });
+  expect(exitCode).toBe(12);
+  expect(states).toEqual([
+    '/\\ p = 0\n/\\ x = "A"\n',
+    '/\\ p = 1\n/\\ x = "Ł"\n',
+    '/\\ p = 2\n/\\ x = "Ł"\n',
+  ]);
+});
 
 it("checks a successor of a state that breaks an invariant under -continue, as TLC's DFIDModelChecker#doNext does", () => {
   const messages: string[] = [];
@@ -503,7 +863,9 @@ it("checks a successor of a state that breaks an invariant under -continue, as T
     isContinued: true,
     onOutput: (output) => {
       if (output.kind === "message") messages.push(output.message);
-      if (output.kind === "behavior") messages.push(output.states.join(""));
+      if (output.kind === "state") {
+        messages.push((output.number === 1 ? "" : (messages.pop() ?? "")) + output.text);
+      }
     },
   });
   expect([exitCode, messages]).toEqual([
@@ -889,3 +1251,73 @@ it("ranks the seed and fingerprint polynomial of the config record TLC creates w
     '{"bfs", "bfx", "simulatf", "simulate", "randon", "random"}',
   ]);
 });
+
+it("prints what a lazy value of a later state prints after the states before it, as TLC's DFIDModelChecker#printTrace formats one state at a time", () => {
+  const lines: string[] = [];
+  const exitCode = checkDepthFirst({
+    source:
+      "---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLES a, b\nInit == a = 0 /\\ b = 0\nNext == a = 0 /\\ a' = [p \\in 2 |-> 1] /\\ b' = {s \\in SUBSET {1} : PrintT(s)}\n====",
+    config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    maxDepth: 3,
+    onPrint: (text) => lines.push(text),
+    onOutput: (output) => {
+      if (output.kind === "state") lines.push(output.text);
+    },
+  });
+  expect([exitCode, lines]).toEqual([
+    255,
+    [
+      "/\\ a = 0\n/\\ b = 0\n",
+      "{}",
+      "{1}",
+      "/\\ a = [p \\in 2 |-> <expression 1>]\n/\\ b = {{}, {1}}\n",
+    ],
+  ]);
+});
+
+it.each([
+  [
+    "the initial states",
+    "x \\in 1..2 /\\ {k \\in 1..2000000 : TRUE} # {}",
+    "x' = x",
+    false,
+    ["The error occurred when TLC was computing initial states."],
+  ],
+  [
+    "the next states",
+    "x = 0",
+    "x' = 1 /\\ {k \\in 1..2000000 : TRUE} # {}",
+    false,
+    ["The error occurred when TLC was computing the set of next states."],
+  ],
+  [
+    "the next states under -continue",
+    "x = 0",
+    "x' = 1 /\\ {k \\in 1..2000000 : TRUE} # {}",
+    true,
+    [
+      "The error occurred when TLC was computing the set of next states.",
+      "See the User Output or TLC Console for clues to what happened.",
+    ],
+  ],
+])(
+  "names the exception class of a set too large for %s, as TLC's DFIDModelChecker does",
+  (_part, init, next, isContinued, reasons) => {
+    const messages: string[] = [];
+    checkDepthFirst({
+      source: `---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x\nInit == ${init}\nNext == ${next}\n====`,
+      config: "INIT Init\nNEXT Next",
+      maxDepth: 3,
+      isContinued,
+      onOutput: (output) => {
+        if (output.kind === "message") messages.push(output.message);
+      },
+    });
+    expect(messages.filter((message) => message.startsWith("TLC threw"))).toEqual(
+      reasons.map(
+        (reason) =>
+          `TLC threw an unexpected exception.\nThis was probably caused by an error in the spec or model.\n${reason}\nThe exception was a util.WrongInvocationException\n: Attempted to construct a set with too many elements (>1000000).`,
+      ),
+    );
+  },
+);

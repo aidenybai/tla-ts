@@ -498,5 +498,10 @@
     "name": "luxon",
     "repository": "https://github.com/moment/luxon.git",
     "commit": "4262a38ded7762e22608a9feb9f117b40d338ced"
+  },
+  {
+    "name": "ejs",
+    "repository": "https://github.com/mde/ejs.git",
+    "commit": "539f1587df73a859af15e4c5757c76491ce03b3c"
   }
 ]

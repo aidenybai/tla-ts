@@ -782,6 +782,67 @@ describe("random choices match TLC run with -fp 0 and the same -seed", () => {
     expect(outputs[0]).toEqual(["493"]);
   });
 
+  it("evaluates the VIEW as the generators of a trace under -continue reseed from the state it expands, as TLC's ConcurrentTLCTrace#getTrace does", async () => {
+    const outputs: (OutputLine[] | undefined)[][] = [];
+    await check({
+      source:
+        '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nNext == x < 3 /\\ x\' = x + 1\nInv == x < 2\nView == IF PrintT(<<"view", x>>) THEN x ELSE 0\n====',
+      config: "INIT Init\nNEXT Next\nINVARIANT Inv\nVIEW View\nCHECK_DEADLOCK FALSE",
+      seed: 4n,
+      isContinued: true,
+      onPrint: () => {},
+      onProgress: (progress) => {
+        if (progress.kind === "violation") {
+          outputs.push(progress.violation.trace.map((step) => step.output));
+        }
+      },
+    });
+    expect(outputs).toEqual([
+      [['<<"view", 1>>', '<<"view", 0>>', '<<"view", 1>>'], ['<<"view", 1>>', '<<"view", 1>>'], []],
+      [
+        ['<<"view", 2>>', '<<"view", 0>>', '<<"view", 1>>', '<<"view", 0>>'],
+        [],
+        ['<<"view", 2>>', '<<"view", 2>>'],
+        [],
+      ],
+    ]);
+  });
+
+  it.each([
+    ["{{1}, {2, 3}, {4}, {5}}", "0", "the set {2, 3} with the value:\n0"],
+    ["{9, 3, 7, 1, 5, 8}", "{}", "integer 5 with non-integer:\n{}"],
+    ["(1..4) \\X (1..5)", "{}", "the function <<4, 2>> with the value:\n{}"],
+    ["1..1000", "{}", "integer 673 with non-integer:\n{}"],
+  ])(
+    "searches RandomSubset(4, %s) in the order it drew, as TLC's unsorted SetEnumValue does",
+    async (set, probe, message) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, Randomization\nVARIABLE x\nInit == x = 0 /\\ ${probe} \\in RandomSubset(4, ${set})\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+        seed: 5n,
+      });
+      expect(result.failure?.message).toBe(`Attempted to check equality of ${message}`);
+    },
+  );
+
+  it.each([
+    ["RandomSetOfSubsets(4, 2, 1..6)", 5n, "{1, 4, 5}"],
+    ["RandomSetOfSubsets(4, 2, 1..6)", 13n, "{3, 5, 6}"],
+    ["RandomSetOfSubsets(40, 3, 1..8)", 9n, "{2, 5, 8}"],
+  ])(
+    "searches %s with seed %s in the order of TLC's HashSet of subsets",
+    async (expression, seed, first) => {
+      const result = await check({
+        source: `---- MODULE M ----\nEXTENDS Naturals, Randomization\nVARIABLE x\nInit == x = 0 /\\ 0 \\in ${expression}\nNext == UNCHANGED x\n====`,
+        config: "INIT Init\nNEXT Next",
+        seed,
+      });
+      expect(result.failure?.message).toBe(
+        `Attempted to check equality of the set ${first} with the value:\n0`,
+      );
+    },
+  );
+
   it("draws once for a constant TLCEval in the next-state relation", async () => {
     const result = await check({
       source:
@@ -903,6 +964,61 @@ describe("Randomization checks its set argument as TLC does", () => {
       getJavaFailures("RandomSubset(tlc2.value.impl.Value,tlc2.value.impl.Value)", DOMAIN_REASON),
     );
   });
+
+  it.each([
+    [
+      "RandomSubset(1, [{w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)} -> {1}]) = {}",
+      "111112",
+    ],
+    [
+      "RandomSubset(1, [{1} -> {w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)}]) = {}",
+      "11112",
+    ],
+    [
+      "RandomSubset(0, [a : {w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)}, b : {1}]) = {}",
+      "11112",
+    ],
+    [
+      "RandomSubset(2, ({1, 2} \\X {w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)})) = {}",
+      "11112",
+    ],
+    [
+      "RandomSubset(1, [1..40 -> {w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)}]) = {}",
+      "11112",
+    ],
+    [
+      "RandomSubset(1, (({w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)} \\cup {{3}}) \\X {1})) = {}",
+      "12",
+    ],
+    ["RandomSubset(1, UNION {{w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)}}) = {}", "12"],
+    [
+      "RandomSetOfSubsets(1, 1, [{w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)} -> {1}]) = {}",
+      "1111112",
+    ],
+    [
+      "RandomSetOfSubsets(1, 1, [{1, 2} -> {w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)}]) = {}",
+      "1112",
+    ],
+    [
+      "RandomSetOfSubsets(1, 1, ({1, 2} \\X {w \\in SUBSET {1} : PrintT(IF w = {} THEN 1 ELSE 2)})) = {}",
+      "1112",
+    ],
+  ])(
+    "evaluates the filter in %s as often as TLC, with and without -coverage",
+    async (expression, expected) => {
+      for (const coverage of [undefined, 1]) {
+        const outputs: string[] = [];
+        await check({
+          source: `---- MODULE M ----\nEXTENDS Integers, TLC, Randomization\nVARIABLE x\nInit == x = 0 /\\ ${expression}\nNext == UNCHANGED x\n====`,
+          config: "INIT Init\nNEXT Next",
+          seed: 4n,
+          coverage,
+          onPrint: (line) => outputs.push(line),
+        });
+        expect(outputs.join("")).toBe(expected);
+      }
+    },
+  );
 
   it("draws <<>> from [{} -> Nat] without enumerating Nat, as TLC does", async () => {
     const outputs: string[] = [];

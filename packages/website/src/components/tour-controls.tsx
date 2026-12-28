@@ -136,8 +136,10 @@ export const TourControls = (props: TourControlsProps) => {
         time={time}
         duration={duration}
         marks={props.startTimes}
-        isDisabled={!isOpen}
-        onSeek={props.onSeek}
+        onSeek={(seconds) => {
+          setTime(seconds);
+          props.onSeek(seconds);
+        }}
       />
     </div>
   );

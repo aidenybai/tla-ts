@@ -1,7 +1,6 @@
 import {
   createModuleArgumentError,
   defineOperator,
-  getJavaClassName,
   getKindString,
   getValue,
   overrideWithJava,
@@ -10,6 +9,7 @@ import { TlaEvaluationError, TlaFileError, TlaModuleError } from "./errors";
 import type { Builtin } from "./evaluate";
 import { getNioException, makeParentDirectory, type FileSystem } from "./json";
 import { prettyPrint } from "./pretty-print";
+import { isErrorNamed } from "./realm-checks";
 import {
   compareValues,
   createSortedFunction,
@@ -20,11 +20,12 @@ import {
   getFunctionClass,
   getModelValues,
   getSequenceElements,
-  isFiniteSet,
+  isFiniteSetLikeTlc,
   isTlcEnumerable,
   rankString,
-  toFiniteFunction,
-  toFiniteSet,
+  toChargedFiniteSet,
+  toFunctionRecord,
+  toTlcRecord,
   type FunctionValue,
   type ModelValue,
   type Value,
@@ -53,7 +54,12 @@ const getFunctionValue = (functionValue: FunctionValue): FunctionValue => {
   for (const key of functionValue.domain) {
     if (typeof key !== "string") return functionValue;
   }
-  return createSortedRecord(functionValue.domain, functionValue.range);
+  // TLC's CBOR.Encoder converts a record to a function and back, and both conversions count as evaluations.
+  const record =
+    getFunctionClass(functionValue) === "record"
+      ? toFunctionRecord(functionValue)
+      : (toTlcRecord(functionValue) ?? functionValue);
+  return createSortedRecord(record.domain, record.range);
 };
 
 const compareUnsigned = (left: number[], right: number[]) => {
@@ -69,7 +75,7 @@ const isEqualBytes = (left: number[], right: number[]) => compareUnsigned(left, 
 const getSetElements = (value: Value) =>
   typeof value === "object" && value.kind === "MixedSet"
     ? value.elements
-    : toFiniteSet(value).elements;
+    : toChargedFiniteSet(value).elements;
 
 class Encoder {
   private readonly bytes: number[] = [];
@@ -94,18 +100,18 @@ class Encoder {
       return this.writeText(value.name);
     }
     if (value.kind === "LazyFunction") {
-      if (!isFiniteSet(value.domain)) {
+      if (!isFiniteSetLikeTlc(value.domain)) {
         throw this.createCannotEncodeError("a function with the infinite domain", value.domain);
       }
-      return this.writeFunction(toFiniteFunction(value));
+      return this.writeFunction(toFunctionRecord(value));
     }
-    const className = getJavaClassName(value);
-    if (className === "TupleValue") return this.writeArray(toFiniteFunction(value).range);
-    if (className === "RecordValue" || className === "FcnRcdValue") {
-      return this.writeFunction(toFiniteFunction(value));
+    if (value.kind === "Function") {
+      return getFunctionClass(value) === "tuple"
+        ? this.writeArray(value.range)
+        : this.writeFunction(toFunctionRecord(value));
     }
     if (isTlcEnumerable(value)) {
-      if (!isFiniteSet(value)) throw this.createCannotEncodeError("an infinite set", value);
+      if (!isFiniteSetLikeTlc(value)) throw this.createCannotEncodeError("an infinite set", value);
       return this.writeSet(getSetElements(value));
     }
     throw this.createCannotEncodeError(getKindString(value), value);
@@ -373,7 +379,7 @@ class Decoder {
       try {
         return UTF_8_DECODER.decode(this.input.subarray(this.position, this.position + count));
       } catch (error) {
-        if (!(error instanceof TypeError)) throw error;
+        if (!isErrorNamed(error, "TypeError")) throw error;
         throw this.createError(start, "a text string is not valid UTF-8");
       }
     })();

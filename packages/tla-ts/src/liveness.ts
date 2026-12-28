@@ -25,9 +25,9 @@ import {
   getBoundElements,
   getBodyLiteral,
   getDefinition,
-  getLookupValue,
+  hasLookupValue,
   getReevaluatedDefinitions,
-  getStartupValue,
+  hasStartupValue,
   getUnchangedVariables,
   isUnchangedState,
   lookupScope,
@@ -54,7 +54,7 @@ import {
   withBoundFrames,
 } from "./instances";
 import { getArity, getKeyName, untracedExpressions } from "./resolve";
-import { EMPTY_STATE } from "./runtime";
+import { EMPTY_STATE, UNROLL_STATE } from "./runtime";
 import {
   ACTION_LEVEL,
   CONSTANT_LEVEL,
@@ -314,7 +314,7 @@ export const getLevel = (
       definition &&
       isLevelBound &&
       (environment.theorems.has(name) ||
-        getStartupValue(definition, environment) !== undefined ||
+        hasStartupValue(definition, environment) ||
         (isArgument && getArity(definition) > 0))
     ) {
       return CONSTANT_LEVEL;
@@ -614,7 +614,7 @@ export const expandTemporal = (
       !binding &&
       (definition?.kind === "Function" ||
         (definition?.kind === "Operator" && definition.params.length === 0)) &&
-      (isConfigSubstitute || getLookupValue(definition, environment) === undefined)
+      (isConfigSubstitute || !hasLookupValue(definition, environment))
     ) {
       if (expansion.expanding.has(definition)) {
         throw createStackOverflowError();
@@ -673,7 +673,7 @@ export const expandTemporal = (
       (!expansion.isSubstituted || isOwnArgumentFree);
     if (isExpandable) {
       const isArgumentFree = expansion.isSubstituted && isOwnArgumentFree;
-      if (isArgumentFree && definition && getLookupValue(definition, environment) !== undefined) {
+      if (isArgumentFree && definition && hasLookupValue(definition, environment)) {
         return getLeaf(undefined, definition);
       }
       if (getBodyLiteral(operator.body, environment) !== undefined) return getLeaf();
@@ -698,11 +698,10 @@ export const expandTemporal = (
     }
   }
   const isUnrolled =
-    isProperty &&
-    environment.runtime.version !== "1.7.4" &&
-    expression.kind === "Forall" &&
-    expression.bounds.every((bound) => getLevel(bound.set, scope, environment) === CONSTANT_LEVEL);
-  const sets = isUnrolled ? getUnrolledElements(expression.bounds, context) : undefined;
+    isProperty && environment.runtime.version !== "1.7.4" && expression.kind === "Forall";
+  const sets = isUnrolled
+    ? getUnrolledElements(expression.bounds, { ...context, state: UNROLL_STATE })
+    : undefined;
   if (isUnrolled && sets) {
     const expanded: ExpandedExpression[] = [];
     forEachBoundElement(expression.bounds, sets, scope, (boundScope) => {
@@ -833,7 +832,7 @@ export const toLiveExpression = (
       );
     }
     const definition = binding ? undefined : getDefinition(name, environment);
-    if (definition && getStartupValue(definition, environment) !== undefined) {
+    if (definition && hasStartupValue(definition, environment)) {
       return toCallAtom(expression, scope);
     }
     const operator =

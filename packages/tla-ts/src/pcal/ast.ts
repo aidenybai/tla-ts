@@ -72,7 +72,6 @@ interface PcalUniprocess extends PcalBase {
   name: string;
   decls: PcalVarDecl[];
   defs: PcalExpr;
-  macros: PcalMacro[];
   prcds: PcalProcedure[];
   body: PcalStmt[];
 }
@@ -82,7 +81,6 @@ interface PcalMultiprocess extends PcalBase {
   name: string;
   decls: PcalVarDecl[];
   defs: PcalExpr;
-  macros: PcalMacro[];
   prcds: PcalProcedure[];
   procs: PcalProcess[];
 }

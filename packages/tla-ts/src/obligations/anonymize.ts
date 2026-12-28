@@ -75,6 +75,11 @@ interface AnonContext {
   scope: Scope | undefined;
 }
 
+export interface AnonymizerOptions {
+  /** Treats a recursive operator as one that no proof expands, rather than rejecting it. */
+  isRecursionOpaque?: boolean;
+}
+
 export const createAnonymizer = (
   getStepLabel: () => string,
   expandInstance: (
@@ -82,6 +87,7 @@ export const createAnonymizer = (
     definition: Extract<Defn, { kind: "Instance" }>,
   ) => Defn[],
   onWarning: Warn,
+  options: AnonymizerOptions = {},
 ) => {
   let currentAt: { expression: Expr; size: number } | undefined;
 
@@ -155,6 +161,7 @@ export const createAnonymizer = (
           return createStandardForm(index, hyp.whereDefined, definition.body, args, from);
         }
         if (definition.kind === "Recursive") {
+          if (options.isRecursionOpaque) return createAnonApply(index, args, from);
           const message = "Recursive operators not supported by TLAPS";
           onWarning(getErrorSetting(hyp.location, message));
           throw new TlaProofError(message, { failure: "Expr.Anon: Recursive" });
@@ -322,9 +329,11 @@ export const createAnonymizer = (
   };
 
   const anonymizeDefn = (context: AnonContext, definition: Defn): Defn => {
-    if (definition.kind !== "Operator") return definition;
+    if (definition.kind !== "Operator" && definition.kind !== "Bpragma") return definition;
     const body = definition.body;
-    if (body.kind !== "Fcn") return { ...definition, body: anonymizeExpr(context, body) };
+    // Deviation from tlapm: Binding an imported function twice can redirect it to a different definition.
+    if (definition.kind === "Bpragma" || !definition.shouldBindSelf)
+      return { ...definition, body: anonymizeExpr(context, body) };
     const inner = anonymizeExpr(
       adjoinContext(context, getFresh(definition.name, "Constant")),
       body,
@@ -334,14 +343,21 @@ export const createAnonymizer = (
       substituteExpr(consSubstitution(marker, shift(1)), inner),
       inner,
     );
-    if (!isRecursive) return { ...definition, body: shiftExpr(-1, inner) };
-    const equation = applyBuiltin("Eq", [placeAt({ kind: "Ix", index: 1 }, inner), inner], inner);
     return {
-      ...definition,
-      body: placeAt(
-        { kind: "Choose", name: definition.name, domain: undefined, body: equation },
-        inner,
-      ),
+      kind: "Operator",
+      name: definition.name,
+      body: isRecursive
+        ? placeAt(
+            {
+              kind: "Choose",
+              name: definition.name,
+              domain: undefined,
+              body: applyBuiltin("Eq", [placeAt({ kind: "Ix", index: 1 }, inner), inner], inner),
+            },
+            inner,
+          )
+        : shiftExpr(-1, inner),
+      location: definition.location,
     };
   };
 

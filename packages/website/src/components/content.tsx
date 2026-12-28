@@ -1,9 +1,11 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
+import type { OutputRow } from "@/lib/output-rows";
 import type { BugModelBlock, ContentBlock, ContentSection } from "@/lib/site-data";
 import { Code, type ModelView } from "./code";
 import { Diff } from "./diff";
 import { Section } from "./section";
 import { cn } from "cn";
+import { getInlineParts } from "@/lib/inline-parts";
 import { InlineCode } from "@/components/ui/inline-code";
 import { Link } from "@/components/ui/link";
 import { Spinner } from "@/components/ui/spinner";
@@ -15,45 +17,65 @@ interface TextProps {
   text: string;
 }
 
-const LINK = /\[([^\]]+)\]\(([^)]+)\)/;
+const UNIT_SPACE = /(?<=\d) (?=(?:s|ms|KB|MB|GB)\b)/g;
 
-const Text = (props: TextProps) =>
-  props.text
-    .split("`")
-    .map((part, index) => ({ part, isCode: index % 2 === 1, offset: index }))
-    .map((piece) =>
-      piece.isCode ? (
-        <InlineCode key={piece.offset}>{piece.part}</InlineCode>
-      ) : (
-        piece.part
-          .split(LINK)
-          .map((part, index) => ({ part, order: index }))
-          .map((linked, _index, parts) =>
-            linked.order % 3 === 1 ? (
-              <Link key={`${piece.offset} ${linked.order}`} href={parts[linked.order + 1].part}>
-                {linked.part}
-              </Link>
-            ) : linked.order % 3 === 2 ? null : (
-              linked.part.replaceAll("'", "’").replaceAll(/(?<!\S)-(?=\d)/g, "−")
-            ),
-          )
-      ),
-    );
+export const Text = (props: TextProps) =>
+  getInlineParts(props.text).map((part) => {
+    if (part.href !== undefined)
+      return (
+        <Link key={part.offset} href={part.href}>
+          <Text text={part.text} />
+        </Link>
+      );
+    if (part.code) return <InlineCode key={part.offset}>{part.text}</InlineCode>;
+    return part.text
+      .replaceAll("'", "’")
+      .replaceAll(/(?<!\S)-(?=\d)/g, "−")
+      .replaceAll(UNIT_SPACE, "\u00a0");
+  });
 
 const BugModel = (props: BugModelBlock) => {
   const [view, setView] = useState<ModelView>("typescript");
+  const rows = useMemo(() => {
+    const lines = props.tla.lines.map((_tokens, index): OutputRow => ({
+      kind: "line",
+      number: index + 1,
+    }));
+    return props.hiddenLines === 0
+      ? lines
+      : lines.concat({
+          kind: "comment",
+          text: `\\* ${props.hiddenLines.toLocaleString("en-US")} more lines for the package and runtime`,
+        });
+  }, [props.tla, props.hiddenLines]);
+  const shownCount = props.search.listedStates.length;
+  const columns = shownCount > 2 ? 2 : 1;
   return (
-    <Code.Root source={view === "tla" ? props.tla : props.typescript}>
+    <Code.Root
+      source={view === "tla" ? props.tla : props.typescript}
+      rows={view === "tla" ? rows : undefined}
+    >
       <Code.Header>
         <div className="flex-1 max-sm:contents">
           <Code.Views view={view} setView={setView} />
         </div>
         {view !== "statechart" && <Code.Copy key={view} />}
+        {view === "statechart" && shownCount < props.stateCount && (
+          <span className="text-faint tabular-nums">
+            {shownCount.toLocaleString("en-US")} of {props.stateCount.toLocaleString("en-US")}{" "}
+            states
+          </span>
+        )}
       </Code.Header>
       {view === "statechart" ? (
-        <div className="relative -mx-4 -mt-2 -mb-4 grid h-[27.5rem] w-[calc(100%+2rem)] place-items-center sm:h-88">
+        <div
+          className={cn(
+            "relative -mx-4 -mt-2 -mb-4 grid w-[calc(100%+2rem)] place-items-center",
+            columns === 2 ? "h-[49rem] sm:h-[43rem]" : "h-[27.5rem] sm:h-88",
+          )}
+        >
           <Suspense fallback={<Spinner className="size-5 text-muted-foreground" />}>
-            <BugChart trace={props.trace} />
+            <BugChart search={props.search} columns={columns} />
           </Suspense>
         </div>
       ) : (
@@ -71,7 +93,7 @@ const Block = (props: BlockProps) => {
   const block = props.block;
   if (block.kind === "heading") {
     return (
-      <h3 className="mt-4 scroll-m-4 text-balance text-foreground">
+      <h3 className="mt-4 scroll-m-4 font-serif text-balance text-foreground italic">
         <Text text={block.text} />
       </h3>
     );
@@ -127,7 +149,9 @@ const Block = (props: BlockProps) => {
     <Table.Root>
       <Table.Head>
         {block.header.map((cell) => (
-          <Table.HeadCell key={cell}>{cell}</Table.HeadCell>
+          <Table.HeadCell key={cell}>
+            <Text text={cell} />
+          </Table.HeadCell>
         ))}
       </Table.Head>
       <Table.Body>
@@ -142,7 +166,7 @@ const Block = (props: BlockProps) => {
                     key={entry.order}
                     label={
                       entry.order > 0 && block.header.length > 2
-                        ? block.header[entry.order]
+                        ? block.header[entry.order].replaceAll("`", "")
                         : undefined
                     }
                   >

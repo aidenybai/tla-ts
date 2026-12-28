@@ -1,6 +1,14 @@
 import ts from "@typescript/typescript6";
-import { listProcessKeys } from "../worker";
-import { joinPath } from "./common-js";
+import type { CompileOptions } from "../compile";
+import {
+  getLiveHostNavigator,
+  getLiveHostProcess,
+  type HostNavigator,
+  type HostProcess,
+} from "./host-env";
+import { getNativePath, getSlashPath, joinPath } from "../paths";
+
+export type { HostProcess };
 
 interface DirectoryEntries {
   files: string[];
@@ -20,40 +28,61 @@ const matchFiles: (
   realpath: (path: string) => string,
 ) => string[] = Reflect.get(ts, "matchFiles");
 
-interface HostStream {
-  isTTY: boolean;
-  columns: number | undefined;
-  rows: number | undefined;
-}
-
-export interface HostProcess {
-  execPath: string;
-  platform: string;
-  arch: string;
-  version: string;
-  cwd: string;
-  env: [string, string][];
-  versions: [string, string][];
-  stdin: HostStream;
-  stdout: HostStream;
-  stderr: HostStream;
-  keys: string[];
-}
-
-interface HostNavigator {
-  userAgent: string;
-  platform: string;
-  language: string;
-}
+export const createSingleFileReadDirectory = (
+  targetFile: string,
+  system: ProgramSystem,
+): ProgramSystem["readDirectory"] => {
+  const normTarget = targetFile.replaceAll("\\", "/");
+  const compareTarget = system.useCaseSensitiveFileNames ? normTarget : normTarget.toLowerCase();
+  const emptyEntries: DirectoryEntries = { files: [], directories: [] };
+  const getFileSystemEntries = (dirPath: string): DirectoryEntries => {
+    const raw = dirPath.replaceAll("\\", "/");
+    const norm = raw.length > 1 && raw.endsWith("/") ? raw.slice(0, -1) : raw;
+    const compareDir = system.useCaseSensitiveFileNames ? norm : norm.toLowerCase();
+    const prefix = compareDir === "/" ? "/" : `${compareDir}/`;
+    if (!compareTarget.startsWith(prefix)) return emptyEntries;
+    const rest = normTarget.slice(prefix.length);
+    const slash = rest.indexOf("/");
+    return slash === -1
+      ? { files: [rest], directories: [] }
+      : { files: [], directories: [rest.slice(0, slash)] };
+  };
+  return (rootDir, extensions, excludes, includes, depth) =>
+    matchFiles(
+      rootDir,
+      extensions,
+      excludes,
+      includes,
+      system.useCaseSensitiveFileNames,
+      system.getCurrentDirectory(),
+      depth,
+      getFileSystemEntries,
+      system.realpath,
+    );
+};
 
 interface ParsedProject {
   project: ts.ParsedCommandLine;
   fileNames: ReadonlySet<string>;
 }
 
+export type LearnedLibrary =
+  | "util"
+  | "stream"
+  | "timers"
+  | "http"
+  | "url"
+  | "urlParse"
+  | "encoding"
+  | "crypto"
+  | "zlib"
+  | "brotliDecoder"
+  | "brotliEncoder";
+
 export interface ProgramSystem {
   // Whether the files are the host's own, which Node's resolution finds where Node runs.
   isHost: boolean;
+  readLibraries?: ReadonlyMap<LearnedLibrary, string>;
   useCaseSensitiveFileNames: boolean;
   fileExists: (path: string) => boolean;
   directoryExists: (path: string) => boolean;
@@ -68,6 +97,7 @@ export interface ProgramSystem {
   readFile: (path: string) => string | undefined;
   realpath: (path: string) => string;
   resolvePath: (path: string) => string;
+  getNativePath: (path: string) => string;
   getCurrentDirectory: () => string;
   getEnvironmentVariable: (name: string) => string | undefined;
   // The process that Node gives a program it runs here, or undefined where no Node runs it.
@@ -75,47 +105,15 @@ export interface ProgramSystem {
   // The navigator that Node gives a program it runs here, or undefined where no Node runs it.
   getNavigator: () => HostNavigator | undefined;
   projects: Map<string, ParsedProject>;
+  parsedFiles: Map<string, ts.SourceFile>;
 }
 
-const getHostStream = (descriptor: number, stream: NodeJS.WriteStream): HostStream => {
-  const isTTY = process.getBuiltinModule("node:tty").isatty(descriptor);
-  return {
-    isTTY,
-    columns: isTTY ? stream.columns : undefined,
-    rows: isTTY ? stream.rows : undefined,
-  };
+// Node loads a module by fs.realpathSync, which keeps the case and the short names of a Windows path that TypeScript's realpath replaces.
+const getHostRealPath = (path: string) => {
+  if (process.platform !== "win32") return ts.sys.realpath?.(path) ?? path;
+  const fileSystem = process.getBuiltinModule("node:fs");
+  return fileSystem.existsSync(path) ? getSlashPath(fileSystem.realpathSync(path)) : path;
 };
-
-// A Node worker's process lacks some of the main thread's methods, such as _debugProcess.
-const getProcessKeys = () => {
-  const mainKeys: unknown = Reflect.get(
-    Object(process.getBuiltinModule("node:worker_threads").workerData),
-    "mainProcessKeys",
-  );
-  return Array.isArray(mainKeys) ? mainKeys : listProcessKeys();
-};
-
-const getHostProcess = (): HostProcess => ({
-  execPath: process.execPath,
-  platform: process.platform,
-  arch: process.arch,
-  version: process.version,
-  cwd: process.cwd(),
-  env: Object.entries(process.env).flatMap((entry): [string, string][] =>
-    entry[1] === undefined ? [] : [[entry[0], entry[1]]],
-  ),
-  versions: Object.entries(process.versions).flatMap((entry): [string, string][] =>
-    entry[1] === undefined ? [] : [[entry[0], entry[1]]],
-  ),
-  stdin: {
-    isTTY: process.getBuiltinModule("node:tty").isatty(0),
-    columns: undefined,
-    rows: undefined,
-  },
-  stdout: getHostStream(1, process.stdout),
-  stderr: getHostStream(2, process.stderr),
-  keys: getProcessKeys(),
-});
 
 export const getHostSystem = (): ProgramSystem => {
   const system = ts.sys;
@@ -127,17 +125,15 @@ export const getHostSystem = (): ProgramSystem => {
     getDirectories: system.getDirectories,
     readDirectory: system.readDirectory,
     readFile: (path) => system.readFile(path),
-    realpath: (path) => system.realpath?.(path) ?? path,
-    resolvePath: system.resolvePath,
-    getCurrentDirectory: system.getCurrentDirectory,
+    realpath: getHostRealPath,
+    resolvePath: (path) => getSlashPath(system.resolvePath(path)),
+    getNativePath,
+    getCurrentDirectory: () => getSlashPath(system.getCurrentDirectory()),
     getEnvironmentVariable: (name) => process.env[name],
-    getProcess: getHostProcess,
-    getNavigator: () => ({
-      userAgent: navigator.userAgent,
-      platform: navigator.platform,
-      language: navigator.language,
-    }),
+    getProcess: getLiveHostProcess,
+    getNavigator: getLiveHostNavigator,
     projects: new Map(),
+    parsedFiles: new Map(),
   };
 };
 
@@ -146,37 +142,81 @@ interface EntryFile {
   source: string;
 }
 
+const resolveFromRoot = (path: string) => {
+  const len = path.length;
+  if (len === 0) return "/";
+  const first = path.charCodeAt(0);
+  if (first === 47) {
+    if (len === 1) return "/";
+    if (path.charCodeAt(len - 1) !== 47 && path.indexOf("//") === -1 && path.indexOf("/.") === -1) {
+      return path;
+    }
+    return joinPath("/", path);
+  }
+  if (
+    first !== 46 &&
+    path.charCodeAt(len - 1) !== 47 &&
+    path.indexOf("//") === -1 &&
+    path.indexOf("/.") === -1
+  ) {
+    return `/${path}`;
+  }
+  return joinPath("/", path);
+};
+
 export const createMemorySystem = (
   files: ReadonlyMap<string, string>,
   entry: EntryFile,
 ): ProgramSystem => {
-  const texts = new Map(
-    [...files, [entry.fileName, entry.source] as const].map((file) => [
-      joinPath("/", file[0]),
-      file[1],
-    ]),
-  );
-  const entries = new Map([["/", { files: new Set<string>(), directories: new Set<string>() }]]);
-  for (const path of texts.keys()) {
-    const segments = path.split("/").slice(1);
-    for (let index = 0; index < segments.length; index++) {
-      const segment = segments[index];
-
-      const directory = `/${segments.slice(0, index).join("/")}`;
-      const parent = entries.get(directory) ?? { files: new Set(), directories: new Set() };
-      entries.set(directory, parent);
-      (index === segments.length - 1 ? parent.files : parent.directories).add(segment);
-    }
+  const texts = new Map<string, string>();
+  for (const [rawPath, source] of files) {
+    texts.set(resolveFromRoot(getSlashPath(rawPath)), source);
   }
-  const resolveFromRoot = (path: string) => joinPath("/", path);
+  texts.set(resolveFromRoot(entry.fileName), entry.source);
+  let entries: Map<string, { files: Set<string>; directories: Set<string> }> | undefined;
+  const getEntries = () => {
+    if (entries !== undefined) return entries;
+    const map = new Map<string, { files: Set<string>; directories: Set<string> }>([
+      ["/", { files: new Set<string>(), directories: new Set<string>() }],
+    ]);
+    for (const path of texts.keys()) {
+      const lastSlash = path.lastIndexOf("/");
+      if (lastSlash < 0) continue;
+      const baseName = path.slice(lastSlash + 1);
+      const dir = lastSlash === 0 ? "/" : path.slice(0, lastSlash);
+      let dirEntry = map.get(dir);
+      if (dirEntry !== undefined) {
+        dirEntry.files.add(baseName);
+        continue;
+      }
+      dirEntry = { files: new Set([baseName]), directories: new Set() };
+      map.set(dir, dirEntry);
+      let childDir = dir;
+      while (childDir.length > 1) {
+        const slash = childDir.lastIndexOf("/");
+        const segment = childDir.slice(slash + 1);
+        const parentDir = slash === 0 ? "/" : childDir.slice(0, slash);
+        const parentEntry = map.get(parentDir);
+        if (parentEntry !== undefined) {
+          parentEntry.directories.add(segment);
+          break;
+        }
+        map.set(parentDir, { files: new Set(), directories: new Set([segment]) });
+        childDir = parentDir;
+      }
+    }
+    entries = map;
+    return map;
+  };
   return {
     isHost: false,
     useCaseSensitiveFileNames: true,
     fileExists: (path) => texts.has(resolveFromRoot(path)),
-    directoryExists: (path) => entries.has(resolveFromRoot(path)),
-    getDirectories: (path) => [...(entries.get(resolveFromRoot(path))?.directories ?? [])],
-    readDirectory: (path, extensions, excludes, includes, depth) =>
-      matchFiles(
+    directoryExists: (path) => getEntries().has(resolveFromRoot(path)),
+    getDirectories: (path) => [...(getEntries().get(resolveFromRoot(path))?.directories ?? [])],
+    readDirectory: (path, extensions, excludes, includes, depth) => {
+      const map = getEntries();
+      return matchFiles(
         path,
         extensions,
         excludes,
@@ -185,18 +225,26 @@ export const createMemorySystem = (
         "/",
         depth,
         (directory) => {
-          const found = entries.get(resolveFromRoot(directory));
+          const found = map.get(resolveFromRoot(directory));
           return { files: [...(found?.files ?? [])], directories: [...(found?.directories ?? [])] };
         },
         resolveFromRoot,
-      ),
+      );
+    },
     readFile: (path) => texts.get(resolveFromRoot(path)),
     realpath: resolveFromRoot,
     resolvePath: resolveFromRoot,
+    getNativePath: (path) => path,
     getCurrentDirectory: () => "/",
     getEnvironmentVariable: (name) => (name === "NODE_ENV" ? "production" : undefined),
     getProcess: () => undefined,
     getNavigator: () => undefined,
     projects: new Map(),
+    parsedFiles: new Map(),
   };
 };
+
+export const getProgramSystem = (options: CompileOptions, fileName: string): ProgramSystem =>
+  options.files === undefined && ts.sys !== undefined
+    ? getHostSystem()
+    : createMemorySystem(options.files ?? new Map(), { fileName, source: options.source });

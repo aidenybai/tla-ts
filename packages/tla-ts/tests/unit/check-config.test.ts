@@ -65,6 +65,28 @@ describe("parseConfig matches TLC", () => {
     );
   });
 
+  it.each([
+    ["123456789012345678901234567890", "123456789012345678901234567890"],
+    ["9007199254740993", "9007199254740993"],
+    ["{1, 2147483648}", "2147483648"],
+  ])("quotes the number too big for TLC in %s as written", (value, number) => {
+    expect(() => parseConfig(`CONSTANT N = ${value}`)).toThrow(
+      new TlaConfigError(`TLC can't handle a number this big.\n${number}`),
+    );
+  });
+
+  it.each([
+    ["a bad CHECK_DEADLOCK value", "CONSTANT N = 99999999999\nCHECK_DEADLOCK maybe"],
+    ["an unterminated string", 'CONSTANT N = 99999999999 M = "unterminated'],
+  ])(
+    "reports a number too big for TLC before %s after it, where TLC's Integer.parseInt fails",
+    (_title, source) => {
+      expect(() => parseConfig(source)).toThrow(
+        new TlaConfigError("TLC can't handle a number this big.\n99999999999"),
+      );
+    },
+  );
+
   it("reads a set nested 10,000 deep, as TLC does", () => {
     const depth = 10_000;
     const config = parseConfig(`CONSTANT C = ${"{".repeat(depth)}{}, {2}${"}".repeat(depth)}`);

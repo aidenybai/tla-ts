@@ -37,3 +37,21 @@ it('reads the current level through TLCEval(TLCGet("level")), where TLC caches t
   });
   expect([result.status, printed]).toEqual(["success", ["<<1, 1>>", "<<2, 2>>"]]);
 });
+
+it("reads the action TLC's Tool#getNextStates sets on the successor it builds from TLCGet(\"action\")' under simulation", () => {
+  const printed: string[] = [];
+  simulate({
+    source:
+      '---- MODULE M ----\nEXTENDS Naturals, TLC\nVARIABLE x\nInit == x = 0\nStep(k) == x < 2 /\\ x\' = x + k /\\ PrintT(<<TLCGet("action")\'.name, TLCGet("action")\'.context>>)\nNext == \\E k \\in {1} : Step(k)\n====',
+    config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    seed: 1n,
+    traceDepth: 4,
+    traceCount: 1n,
+    aril: 0n,
+    isGenerating: false,
+    scheduler: "random",
+    onSimulation: () => {},
+    onPrint: (text) => printed.push(text),
+  });
+  expect(printed).toEqual(['<<"Step", [k |-> 1]>>', '<<"Step", [k |-> 1]>>']);
+});

@@ -1,5 +1,10 @@
 import type { MessagePort } from "node:worker_threads";
-import type { TypedChunk, TypedChunkResult, TypedWorkerProgram } from "./typed-tier";
+import type {
+  RecPoolData,
+  TypedChunk,
+  TypedChunkResult,
+  TypedWorkerProgram,
+} from "./typed-tier-runtime";
 import { CHECK_STACK_MB, getWorkerThreads } from "./worker";
 
 export interface TypedWorkerData {
@@ -14,11 +19,17 @@ interface TypedProgramMessage {
   generation: number;
 }
 
-export type TypedWorkerMessage = TypedProgramMessage | TypedChunk;
+interface TypedRecordsMessage {
+  kind: "records";
+  pools: RecPoolData[];
+}
+
+export type TypedWorkerMessage = TypedProgramMessage | TypedRecordsMessage | TypedChunk;
 
 export interface TypedWorkers {
   count: number;
   load: (program: TypedWorkerProgram) => void;
+  loadRecords: (pools: RecPoolData[]) => void;
   isReady: () => boolean;
   send: (worker: number, chunk: TypedChunk) => void;
   getPending: (worker: number) => number;
@@ -70,6 +81,10 @@ export const createTypedWorkers = (count: number): TypedWorkers | undefined => {
           generation,
         } satisfies TypedProgramMessage);
       }
+    },
+    loadRecords: (pools) => {
+      const message: TypedRecordsMessage = { kind: "records", pools };
+      for (const worker of workers) worker.worker.postMessage(message);
     },
     isReady: () => {
       for (let position = 1; position <= count; position++) {

@@ -1,5 +1,5 @@
 import ts from "@typescript/typescript6";
-import { getBoundNames } from "../context";
+import { getBoundNames, hasModifier } from "../context";
 
 type Indirect =
   | { kind: "named"; file: ts.SourceFile | undefined; name: string }
@@ -11,15 +11,18 @@ interface ExportEntries {
   stars: (ts.SourceFile | undefined)[];
 }
 
+export interface ExportBinding {
+  kind: "binding";
+  file: ts.SourceFile;
+  name: string;
+  local: string;
+}
+
 type ExportResolution =
-  | { kind: "binding"; file: ts.SourceFile; name: string; local: string }
+  | ExportBinding
   | { kind: "namespace"; file: ts.SourceFile }
   | { kind: "ambiguous" }
   | { kind: "unknown" };
-
-const hasModifier = (node: ts.Node, kind: ts.SyntaxKind) =>
-  ts.canHaveModifiers(node) &&
-  (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === kind);
 
 // https://tc39.es/ecma262/#sec-resolveexport
 export const createModuleExports = (checker: ts.TypeChecker) => {

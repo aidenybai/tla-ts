@@ -1,4 +1,5 @@
 import { getJsTlaRuntime } from "./compile";
+import { TlaWithheldValueError } from "./errors";
 import { natives } from "./js-tla-native";
 import type { PlainRecord } from "./plain-module";
 import { createCheckEnvironment, createSearch, reportStartup } from "./search";
@@ -17,7 +18,6 @@ import {
   WORKER_READY,
 } from "./successor-control";
 import {
-  getThreadTime,
   addTableObjects,
   createObjectTable,
   createSuccessorList,
@@ -25,6 +25,7 @@ import {
   type ObjectTable,
   type WorkerResult,
   type WorkerData,
+  type WorkerMessage,
   type WorkerStartup,
   type WorkerUpdate,
 } from "./successor-workers";
@@ -82,9 +83,11 @@ const work = async (data: WorkerData) => {
       preparedModules,
       natives,
       localFacts: start.program.localFacts,
-      onPlainModule: (module) => {
-        if (module === laidOut) isPlainRebuilt = true;
-      },
+      onPlainModule: start.settings.isSanyAccepted
+        ? undefined
+        : (module) => {
+            if (module === laidOut) isPlainRebuilt = true;
+          },
     },
     () => {
       isShown = true;
@@ -100,9 +103,15 @@ const work = async (data: WorkerData) => {
   for (const entry of startup.classes) classes.set(entry[0], entry[1]);
   if (!extendStringOrder(startup.strings)) return end();
   const seeds = installWorkerValues(startup.values, preparedModules, environment);
-  reportStartup(specification, start.config, (progress) => {
-    if (progress.kind === "warning") isShown = true;
-  });
+  reportStartup(
+    specification,
+    start.config,
+    (progress) => {
+      if (progress.kind === "warning") isShown = true;
+    },
+    undefined,
+    false,
+  );
   const search = createSearch(
     start.config,
     environment,
@@ -171,9 +180,10 @@ const work = async (data: WorkerData) => {
     const parent = entry.state;
     if (parent === undefined) {
       return send({
+        kind: "expanded",
         index,
         epoch: entry.table.epoch,
-        overhead: 0,
+        expansionTime: 0,
         successors: undefined,
         hashes: undefined,
         fingerprints: undefined,
@@ -181,11 +191,14 @@ const work = async (data: WorkerData) => {
         strings: [],
         marks: [],
         flags,
+        events: undefined,
       });
     }
+    const startedAt = performance.now();
     const rankedCount = getRankedCount();
     freezeStringOrder();
     isShown = false;
+    environment.runtime.reportedEvents.clear();
     environment.runtime.getLevel = (state) => (state === parent ? entry.level : entry.level + 1);
     environment.runtime.getCurrentState = () => parent;
     const actions: (string | undefined)[] = [];
@@ -206,11 +219,12 @@ const work = async (data: WorkerData) => {
           search.spec.scope,
         );
         return false;
-      } catch {
+      } catch (error) {
+        if (error instanceof TlaWithheldValueError) throw error;
         return true;
       }
     })();
-    const expandedAt = getThreadTime();
+    const expandedAt = performance.now();
     const strings = getRankedStrings(rankedCount);
     const isOrdered = getUnorderedString() === undefined;
     truncateStringOrder(rankedCount);
@@ -235,9 +249,10 @@ const work = async (data: WorkerData) => {
         return true;
       });
     const result: WorkerResult = {
+      kind: "expanded",
       index,
       epoch: entry.table.epoch,
-      overhead: getThreadTime() - expandedAt,
+      expansionTime: expandedAt - startedAt,
       successors: isEncoded ? encoded : undefined,
       hashes: isEncoded ? Int32Array.from(successors.hashes) : undefined,
       fingerprints: isEncoded ? Int32Array.from(successors.fingerprints) : undefined,
@@ -245,6 +260,10 @@ const work = async (data: WorkerData) => {
       strings,
       marks,
       flags,
+      events:
+        environment.runtime.reportedEvents.size === 0
+          ? undefined
+          : [...environment.runtime.reportedEvents],
     };
     send(result);
     if (isThrown) end();
@@ -254,4 +273,13 @@ const work = async (data: WorkerData) => {
   end();
 };
 
-void work(threads.workerData);
+const workerData: WorkerData = threads.workerData;
+work(workerData).catch((error: unknown) => {
+  if (error instanceof TlaWithheldValueError) {
+    workerData.port.postMessage({
+      kind: "withheld",
+      definition: error.definition,
+    } satisfies WorkerMessage);
+  }
+  throw error;
+});

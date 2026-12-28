@@ -1,21 +1,20 @@
 import type { Node, SourceFile, ThrowStatement } from "@typescript/typescript6";
-import type { PreparedModule } from "../tlc/order";
 import { fileSystem } from "../file-system";
+import { getPresent } from "../get-present";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, normalize, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { getHeapStatistics } from "node:v8";
 import {
-  MODULE_UNCAUGHT_LOCATION,
+  EXIT_STATUS,
   TRACE_UNCAUGHT_HINT,
   UNCAUGHT_EXCEPTION_EXIT_CODE,
-  UNHANDLED_REJECTION_LOCATION,
   UNHANDLED_REJECTION_PREFIX,
   UNHANDLED_REJECTION_SUFFIX,
   UNSETTLED_AWAIT_EXIT_CODE,
   UNSETTLED_AWAIT_WARNING,
 } from "../exit-codes";
-import { getJsTlaRuntime } from "../compile";
+import { getJsTlaRuntime, type CompiledSpec } from "../compile";
 import {
   TlaCommonJsLoadError,
   TlaLinkError,
@@ -24,59 +23,81 @@ import {
   type TypelessModule,
 } from "../errors";
 import { getClockRuns } from "../typescript/spec/clock";
+import { isProgramPath } from "./shared";
 import { foldNames } from "../typescript/spec/library";
 import { printCode } from "../typescript/spec/code-tree";
-import { getPatchedUnits, getUnitsOf } from "../typescript/spec/units";
-import type { ProgramFile } from "../typescript/spec/specialize";
-import type { JsTlaSpec } from "../typescript/spec/compile";
+import { CHARACTERS, getEncodedUnits, getUnitsOf, isTlaString } from "../typescript/spec/units";
+import { CANONICAL_MODULE } from "../typescript/spec/canonical";
+import { NATIVE_MODULE } from "../typescript/spec/native-module";
+import { ROOT } from "../typescript/spec/prepare-fast";
+import { hasNodeFlags } from "../typescript/spec/realm";
+import { getAssertText, getTlcText, TLA_ESCAPES } from "../typescript/spec/stop";
+import { layOutDeferredProgramCode, layOutLazyProgramCode } from "../typescript/spec/program-code";
+import { createCachedHostAnswer } from "../typescript/spec/host-answer";
+import {
+  hashString,
+  isDiskUnitCacheEnabled,
+  loadCompiledEntryImage,
+  loadCompiledProgramImage,
+  saveCompiledEntryImage,
+  UNIT_FORMAT_VERSION,
+  type CompiledEntryImage,
+  type EntryReadFile,
+} from "../typescript/spec/module-unit";
+import {
+  getHostProcessKeyFromHost,
+  getLiveHostNavigator,
+  getLiveHostProcess,
+  patchProgramHostProcess,
+} from "../typescript/host-env";
+import { getManifestPath, getSlashPath, splitNodeLines } from "../paths";
 import type { Value } from "../values";
+import type { ProgramFile } from "../typescript/spec/specialize";
+import type { LiteralCalls } from "../literals";
+import type { ProgramSystem } from "../typescript/system";
 import type { ExportCounts } from "../typescript/spec/frame";
+import type { LimitedInstance } from "../typescript/spec/instances";
+import type { ServiceVariables } from "../typescript/spec/linearize";
+import type { LimitedClasses } from "../typescript/spec/model";
+import type { RethrowLocations } from "../typescript/spec/resolve";
 
 interface NodeWarning {
   message: string;
   code: string | undefined;
 }
 
-export interface LearnedInput {
-  source: string;
-  config: string;
-  loadModule: (name: string) => string | undefined;
-  preparedModules: PreparedModule[];
-  learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedInput;
-  answerHost?: (key: Value) => string | undefined;
-}
-
-export interface CompiledInput extends LearnedInput {
+export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   path: string;
   specPath: string;
   isScript: boolean;
   notes: string[];
   warnings?: readonly NodeWarning[];
   exportCounts?: ExportCounts;
+  assuming?: readonly string[];
   frame?: string;
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
+  thrownPrefixes?: ReadonlyMap<string, string>;
+  isStateless?: boolean;
+  callNames?: ReadonlyMap<string, string>;
+  literalCalls?: LiteralCalls;
   isLowered?: boolean;
+  isStartLooping?: boolean;
+  limitedClasses?: LimitedClasses;
+  serviceVariables?: ServiceVariables;
+  callLimit?: number;
+  importedLines?: ReadonlyMap<string, readonly string[]>;
 }
 
-// The escapes of a TLA+ string literal, which TLC reads and prints.
-const TLA_ESCAPES = new Map([
-  ['"', '\\"'],
-  ["\\", "\\\\"],
-  ["\n", "\\n"],
-  ["\t", "\\t"],
-  ["\f", "\\f"],
-  ["\r", "\\r"],
-]);
+const isNodeCharacter = (point: number) =>
+  CHARACTERS.has(point) || (point > 159 && (point < 0xd800 || point > 0xdfff));
 
-const TLC_ESCAPES = new Map([...TLA_ESCAPES].map((entry) => [entry[1][1], entry[0]]));
-
-const isNodeText = (text: string) =>
-  text.isWellFormed() &&
-  [...text].every((character) => {
-    const code = character.codePointAt(0) ?? 0;
-    return TLA_ESCAPES.has(character) || (code >= 32 && code < 127) || code > 159;
-  });
+const isNodeText = (text: string) => {
+  for (const character of text) {
+    if (!isNodeCharacter(getPresent(character.codePointAt(0)))) return false;
+  }
+  return true;
+};
 
 const getTlaString = (text: string) =>
   `"${text.replace(/["\\\n\t\f\r]/g, (character) => TLA_ESCAPES.get(character) ?? character)}"`;
@@ -84,13 +105,10 @@ const getTlaString = (text: string) =>
 const MISSING_REQUIRE_PREFIX =
   "tla-ts can't print Node's CommonJS error without its loader frames\n";
 
+const IMPORTED_LINE_PREFIX = "tla-ts can't show this line of an imported file\n";
+
 const getMissingRequireText = (text: string) => {
-  if (
-    process.env.NODE_OPTIONS ||
-    process.execArgv.some((argument) => !/^--(?:stack-size|max-old-space-size)=\d+$/.test(argument))
-  ) {
-    return undefined;
-  }
+  if (hasNodeFlags()) return undefined;
   const separator = text.indexOf("\n\n");
   const [position, request, ...requireStack] = (
     separator === -1 ? text : text.slice(0, separator)
@@ -111,7 +129,7 @@ const getMissingRequireText = (text: string) => {
         encoding: "utf8",
       });
     if (reference.status !== 1) return undefined;
-    const lines = reference.stderr.split("\n");
+    const lines = splitNodeLines(reference.stderr);
     const frames = lines.filter((line) => line.startsWith("    at "));
     const wrapper = frames.at(-2);
     const compile = frames.at(-1);
@@ -148,28 +166,98 @@ const getMissingRequireText = (text: string) => {
   }
 };
 
-const getAssertText = (message: string) =>
-  message
-    .split('The first argument of Assert evaluated to FALSE; the second argument was:\n"')
-    .at(1)
-    ?.slice(0, -1)
-    .replace(/\\(.)/g, (_value, character: string) => TLC_ESCAPES.get(character) ?? character);
+const VIOLATION =
+  /^\[ ?function \|-> "((?:[^"\\]|\\.)*)", arguments \|-> (.*), at \|-> "((?:[^"\\]|\\.)*):(\d+)" ?\]$/;
+
+const QUOTED = /^"((?:[^"\\]|\\.)*)"$/;
+
+const getGithubData = (text: string) =>
+  text.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+
+const getGithubProperty = (text: string) =>
+  getGithubData(text).replaceAll(":", "%3A").replaceAll(",", "%2C");
+
+interface CheckedFile {
+  path: string;
+  printed: readonly string[];
+  exitCode: number;
+}
+
+export const getGithubAnnotations = (checked: CheckedFile, directory: string) => {
+  const failures = checked.printed.flatMap((line, index) => {
+    const violation = VIOLATION.exec(
+      line.replace(/("(?:[^"\\]|\\.)*")|\s+/g, (_value, quoted?: string) => quoted ?? " "),
+    );
+    const message = index === 0 ? null : QUOTED.exec(checked.printed[index - 1]);
+    if (violation === null || message === null) return [];
+    const name = getTlcText(violation[1]);
+    const file = relative(directory, resolve(directory, getTlcText(violation[3])));
+    return [
+      `::error file=${getGithubProperty(file)},line=${violation[4]},title=${getGithubProperty(`tla-ts: ${name}`)}::${getGithubData(`${getTlcText(message[1])}\nArguments: ${violation[2]}`)}`,
+    ];
+  });
+  return failures.length > 0 || checked.exitCode === EXIT_STATUS.success
+    ? failures
+    : [
+        `::error file=${getGithubProperty(relative(directory, resolve(directory, checked.path)))},title=tla-ts::tla-ts stops with exit status ${checked.exitCode}. The job log has its output.`,
+      ];
+};
 
 export const isLimitStop = (message: string) =>
   getAssertText(message)?.startsWith("tla-ts can't ") === true;
 
-export const isLoweredStop = (message: string) => {
-  const text = getAssertText(message);
-  return (
-    text !== undefined &&
-    text.startsWith("tla-ts can't keep ") &&
-    text.endsWith(" in a model's lowered state yet")
-  );
+const UNDEFINED_NAME =
+  /(?:^|\n\n|(?:throws|rejects|handler): )(?:ReferenceError: )?([\p{ID_Start}$_][\p{ID_Continue}$]*) is not defined(?: \(arguments [^]*\))?$/u;
+
+export const getMissingConstantNote = async (message: string, path: string) => {
+  const name = UNDEFINED_NAME.exec(getAssertText(message) ?? "")?.at(1);
+  if (name === undefined) return undefined;
+  const { findAmbientDeclaration } = await import("../typescript/program");
+  const declaration = findAmbientDeclaration(path, name);
+  if (declaration === undefined) return undefined;
+  const place = `${getSlashPath(relative(process.cwd(), declaration.path))}:${declaration.line}`;
+  return `${place} only declares ${name}. If your build sets it, set it on globalThis in a file that is imported first.`;
 };
 
-export const getNodeExit = (message: string) => {
+export const isClassLimitStop = (message: string, limited: LimitedClasses) =>
+  getAssertText(message) === limited.stop;
+
+const getNodeLocation = (url: string, line: string, lineNumber: number, column: number) => {
+  const bytes = Buffer.from(line, "utf8");
+  const underline = Array.from(
+    { length: Math.min(column, NODE_UNDERLINE_WIDTH) },
+    (_value, index) => (index === column - 1 ? "^" : bytes[index] === 9 ? "\t" : " "),
+  ).join("");
+  const location = `${url}:${lineNumber}\n${line}\n${underline}`;
+  return isNodeText(location) ? location : undefined;
+};
+
+const getImportedLineText = (text: string, importedLines: CompiledInput["importedLines"]) => {
+  const place = /^(.+):(\d+):(\d+)\n/.exec(text);
+  if (place === null) return undefined;
+  const lineNumber = Number(place[2]);
+  const column = Number(place[3]);
+  const line = importedLines?.get(place[1])?.[lineNumber - 1];
+  if (line === undefined || column > line.length + 1) return undefined;
+  const location = getNodeLocation(place[1], line, lineNumber, column);
+  return location === undefined ? undefined : `${location}\n${text.slice(place[0].length)}`;
+};
+
+export const getNodeExit = (
+  message: string,
+  importedLines: CompiledInput["importedLines"],
+): { code: number; stderr: string } | undefined => {
   const text = getAssertText(message);
   if (text === undefined) return undefined;
+  if (text.startsWith(IMPORTED_LINE_PREFIX)) {
+    const shown = getImportedLineText(text.slice(IMPORTED_LINE_PREFIX.length), importedLines);
+    return shown === undefined
+      ? undefined
+      : {
+          code: UNCAUGHT_EXCEPTION_EXIT_CODE,
+          stderr: `${shown}\n\nNode.js ${process.version}\n`,
+        };
+  }
   if (text.startsWith(MISSING_REQUIRE_PREFIX)) {
     const stderr = getMissingRequireText(text.slice(MISSING_REQUIRE_PREFIX.length));
     return stderr === undefined ? undefined : { code: UNCAUGHT_EXCEPTION_EXIT_CODE, stderr };
@@ -180,7 +268,7 @@ export const getNodeExit = (message: string) => {
     return { code: UNSETTLED_AWAIT_EXIT_CODE, stderr: `Warning: ${text}\n\n\n\n` };
   }
   const isNodeLocation =
-    /^(?:file:\/\/|\/|[A-Za-z]:\\|node:internal\/|<anonymous_script>)[^\n]*:\d+\n/.test(
+    /^(?:file:\/\/|\/|[A-Za-z]:\\|\\\\|node:internal\/|<anonymous_script>)[^\n]*:\d+\n/.test(
       text.replace(/^\n/, ""),
     );
   return isNodeLocation
@@ -230,7 +318,7 @@ RECURSIVE NodeDataGet(_, _, _)
 NodeDataGet(s, o, k) ==
   IF o = Null THEN Undefined ELSE
   LET d == OrdinaryGetOwnProperty(O(s, o), k) IN
-  IF d = Absent THEN NodeDataGet(s, O(s, o).proto, k) ELSE IF IsDataDescriptor(d) THEN d.value ELSE Empty
+  IF d = Absent THEN NodeDataGet(s, O(s, o).proto, k) ELSE IF IsDataDescriptor(d) /\ (d.value = Empty \/ ~IsRandomValue(d.value)) THEN d.value ELSE Empty
 \* getNodeConstructorName: the name of the first constructor of the prototypes of v, or Empty.
 RECURSIVE NodeConstructorName(_, _, _)
 NodeConstructorName(s, v, p) ==
@@ -261,13 +349,33 @@ NodeImproveStack(stack, constructor, name, tag) ==
 \* The stack that Node's inspect reads, but for its frames past the first, or Empty.
 NodeErrorStack(s, v) ==
   LET o == O(s, v) IN
-  IF "stack" \in DOMAIN o.slots THEN (IF IsString(o.slots.stack) THEN o.slots.stack.value ELSE Empty)
+  IF "stack" \in DOMAIN o.slots THEN (IF IsString(o.slots.stack) /\ ~IsRandomValue(o.slots.stack) THEN o.slots.stack.value ELSE Empty)
   ELSE IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace THEN Empty ELSE
   LET t == o.slots.trace
       h == IF t.limit < 0 THEN ErrorBuiltin(s, Undefined, "toString", v, <<>>, Undefined) ELSE StackHeader(s, v, t)
   IN IF IsAbrupt(h) THEN Empty
      ELSE IF t.limit < 1 THEN Val(h).value
      ELSE Val(h).value \o (IF WalkFrames(h.s, [t EXCEPT !.limit = 1], t.callers, TraceTop(t), TraceFrames(t, FALSE)).count = 1 THEN N("\n    at ") ELSE <<>>)
+NodeIsKeyStart(c) == (c >= 65 /\ c <= 90) \/ (c >= 97 /\ c <= 122) \/ c = 95
+NodeIsPlain(u) == Len(u) <= 10000 /\ \A i \in DOMAIN u : u[i] >= 32 /\ u[i] # 39 /\ u[i] # 92 /\ ~(u[i] >= 127 /\ u[i] <= 159) /\ ~(u[i] >= 55296 /\ u[i] <= 57343)
+NodeInspectKey(k, d) ==
+  CASE ~IsString(k) \/ k = SV("__proto__") \/ ~NodeIsPlain(k.value) -> Empty
+    [] d.enumerable = False -> <<91>> \o k.value \o <<93>>
+    [] k.value # <<>> /\ NodeIsKeyStart(k.value[1]) /\ (\A i \in DOMAIN k.value : NodeIsKeyStart(k.value[i]) \/ (k.value[i] >= 48 /\ k.value[i] <= 57)) -> k.value
+    [] OTHER -> <<39>> \o k.value \o <<39>>
+NodeInspectValue(v) ==
+  CASE IsRandomValue(v) -> Empty
+    [] IsString(v) -> IF NodeIsPlain(v.value) THEN <<39>> \o v.value \o <<39>> ELSE Empty
+    [] v.type = "number" /\ v.value = NegZero -> N("-0")
+    [] v.type = "bigint" -> PrimitiveToUnits(v) \o N("n")
+    [] v.type \in {"number", "boolean", "undefined", "null"} -> PrimitiveToUnits(v)
+    [] OTHER -> Empty
+NodeInspectEntry(k, d) ==
+  IF ~IsDataDescriptor(d) \/ NodeInspectKey(k, d) = Empty \/ NodeInspectValue(d.value) = Empty THEN Empty
+  ELSE NodeInspectKey(k, d) \o N(": ") \o NodeInspectValue(d.value)
+RECURSIVE NodeJoinEntries(_, _)
+NodeJoinEntries(entries, separator) ==
+  IF Len(entries) = 1 THEN Head(entries) ELSE Head(entries) \o separator \o NodeJoinEntries(Tail(entries), separator)
 NodeErrorText(s, v) ==
   LET o == O(s, v)
       own == OrdinaryGetOwnProperty(o, SV("stack"))
@@ -285,19 +393,27 @@ NodeErrorText(s, v) ==
       tag == IF ~IsString(tagged) \/ (ownTag # Absent /\ ownTag.enumerable = True) THEN <<>> ELSE tagged.value
       keys == OwnKeysOf(o)
       isHidden(k) ==
-        LET d == o.props[PropBucket(k)][k] IN
-        /\ k \notin {SV("cause"), SV("errors"), SV("error"), SV("suppressed")}
-        /\ (d.enumerable = False
-            \/ k = SV("stack")
-            \/ (k = SV("message") /\ (~IsString(m) \/ NodeIncludes(stack, message)))
-            \/ (k = SV("name") /\ (~IsString(n) \/ NodeIncludes(stack, name))))
+        \/ OrdinaryGetOwnProperty(o, k).enumerable = False
+        \/ k = SV("stack")
+        \/ (k = SV("message") /\ (~IsString(m) \/ NodeIncludes(stack, message)))
+        \/ (k = SV("name") /\ (~IsString(n) \/ NodeIncludes(stack, name)))
+      isAppended(k) ==
+        LET d == OrdinaryGetOwnProperty(o, k)
+        IN d # Absent /\ d.enumerable = False /\ (k # SV("errors") \/ ~IsDataDescriptor(d) \/ IsObject(d.value))
+      shown == SelectSeq(keys, LAMBDA k : ~isHidden(k))
+               \o SelectSeq(<<SV("cause"), SV("errors"), SV("error"), SV("suppressed")>>, isAppended)
+      entries == [i \in DOMAIN shown |-> NodeInspectEntry(shown[i], OrdinaryGetOwnProperty(o, shown[i]))]
       constructor == NodeConstructorName(s, v, v)
-  IN IF ~(\A i \in DOMAIN keys : isHidden(keys[i])) \/ constructor = Empty THEN Empty ELSE
+  IN IF (\E i \in DOMAIN entries : entries[i] = Empty) \/ constructor = Empty THEN Empty ELSE
   LET improved == NodeImproveStack(stack, constructor, name, tag)
       found == IF message = <<>> THEN -1 ELSE StringIndexOf(improved, message, 0)
       pos == IF found <= 0 THEN 0 ELSE found + Len(message)
       start == StringIndexOf(improved, N("\n    at"), pos)
-  IN IF start = -1 THEN <<91>> \o improved \o <<93>> ELSE SubSeq(improved, 1, start)
+      base == IF start = -1 THEN <<91>> \o improved \o <<93>> ELSE SubSeq(improved, 1, start)
+      line == NodeJoinEntries(entries, N(", "))
+  IN base \o CASE entries = <<>> -> <<>>
+               [] start = -1 /\ ~NodeIncludes(base, <<10>>) /\ Len(base) + Len(line) + 13 <= 80 -> N(" { ") \o line \o N(" }")
+               [] OTHER -> N(" {\n  ") \o NodeJoinEntries(entries, N(",\n  ")) \o N("\n}")
 NodeJsonIsLineEnd(units, k) == units[k] \in {10, 8232, 8233} \/ (units[k] = 13 /\ ~(k < Len(units) /\ units[k + 1] = 10))
 RECURSIVE NodeJsonLineStart(_, _)
 NodeJsonLineStart(units, k) == IF k = 0 \/ NodeJsonIsLineEnd(units, k) THEN k ELSE NodeJsonLineStart(units, k - 1)
@@ -324,49 +440,93 @@ NodeJsonSource(units, pos) ==
      ELSE N("<anonymous_script>:") \o NumToString(NumFromInt(1 + Cardinality({k \in 1..pos : NodeJsonIsLineEnd(units, k)}))) \o <<10>> \o line
           \o (IF column + 1 > size THEN <<>>
               ELSE <<10>> \o NodeJsonPad(line, 1, IF column < ${NODE_UNDERLINE_WIDTH} THEN column ELSE ${NODE_UNDERLINE_WIDTH}) \o (IF isCaret THEN <<94>> ELSE <<>>))
+\* V8 keeps the place of a read from undefined or null on the error, so it outlives the frames.
+NodeKeepsPlace(s, v) ==
+  LET o == O(s, v)
+      message == NodeDataGet(s, v, SV("message")) IN
+  CASE "engine" \notin DOMAIN o.slots \/ o.slots.engine # "TypeError" -> "no"
+    [] ~IsString(message) -> "unknown"
+    [] NodeStartsWith(message.value, N("Cannot read properties of ")) -> "yes"
+    [] NodeEndsWith(message.value, N(" is not a function")) \/ NodeEndsWith(message.value, N(" is not a constructor")) -> "no"
+    [] OTHER -> "unknown"
 \* Where Node says an error that a promise rejected with, or that an ES module threw, was made: the
 \* line of the text that JSON.parse stopped at, or the first frame of its stack, in a line of a file's
-\* code that FileLines holds, or Empty.
-NodeErrorSource(s, v) ==
+\* code. V8 drops the frames once it writes the stack or a program sets it, and Node then says where
+\* it throws the error again. Where FileLines leaves out the line, this gives its place, which
+\* getNodeExit reads.
+NodeErrorSource(s, v, where) ==
   LET o == O(s, v) IN
   IF "json" \in DOMAIN o.slots THEN NodeJsonSource(o.slots.json.units, o.slots.json.pos) ELSE
-  IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace \/ o.slots.trace.limit < 1 THEN Empty ELSE
+  IF "trace" \notin DOMAIN o.slots \/ "dropped" \in DOMAIN o.slots.trace THEN Empty ELSE
+  LET keeps == IF "stack" \notin DOMAIN o.slots /\ o.slots.trace.limit >= 1 THEN "yes" ELSE NodeKeepsPlace(s, v) IN
+  IF keeps # "yes" THEN (IF keeps = "no" THEN NodeRethrowPlace(s, where, NodeRejectionPlace) ELSE Empty) ELSE
   LET w == WalkFrames(s, [o.slots.trace EXCEPT !.limit = 1], o.slots.trace.callers, TraceTop(o.slots.trace), TraceFrames(o.slots.trace, FALSE)) IN
-  IF w.count # 1 \/ w.positions[1] = <<>> \/ PositionFile(w.positions[1]) \notin DOMAIN FileLines
-     \/ FileLines[PositionFile(w.positions[1])] = Empty \/ w.positions[1][3] \notin DOMAIN FileLines[PositionFile(w.positions[1])]
-     \/ FileLines[PositionFile(w.positions[1])][w.positions[1][3]] = Empty THEN Empty ELSE
+  IF w.count # 1 \/ w.positions[1] = <<>> \/ PositionFile(w.positions[1]) \notin DOMAIN FileLines THEN Empty ELSE
   LET f == PositionFile(w.positions[1])
       n == w.positions[1][3]
-      line == FileLines[f][n]
-      pad == FilePads[f][n]
       column == w.positions[1][4]
+  IN IF n \notin DOMAIN FileLines[f] \/ FileLines[f][n] = Empty
+     THEN N(${getTlaString(IMPORTED_LINE_PREFIX)}) \o FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<58>> \o NumToString(NumFromInt(column)) ELSE
+  LET line == FileLines[f][n]
+      pad == FilePads[f][n]
       isCut == column > ${NODE_UNDERLINE_WIDTH}
   IN IF column > Len(line) + 1 THEN Empty
      ELSE FileUrls[f] \o <<58>> \o NumToString(NumFromInt(n)) \o <<10>> \o line \o <<10>>
           \o [i \in 1..(IF isCut THEN ${NODE_UNDERLINE_WIDTH} ELSE column - 1) |-> IF pad # Empty THEN pad[i] ELSE IF line[i] = 9 THEN 9 ELSE 32]
           \o (IF isCut THEN <<>> ELSE <<94>>)`;
 
+const getNodeAlphabet = (program: readonly ProgramFile[]) => {
+  const points = new Set(CHARACTERS.keys());
+  const collect = (text: string) => {
+    if (isTlaString(text)) return;
+    for (const character of text) {
+      const point = getPresent(character.codePointAt(0));
+      if (isNodeCharacter(point)) points.add(point);
+    }
+  };
+  for (const file of program) {
+    collect(file.json ?? file.sourceFile.text);
+    collect(file.path);
+  }
+  const sorted = [...points].sort((left, right) => left - right);
+  const first: number[] = [];
+  const last: number[] = [];
+  const texts: string[] = [];
+  for (let index = 0; index < sorted.length;) {
+    let point = sorted[index++];
+    first.push(point);
+    let text = String.fromCodePoint(point);
+    while (sorted[index] === point + 1 && sorted[index] !== 0x10000) {
+      point = sorted[index++];
+      text += String.fromCodePoint(point);
+    }
+    last.push(point);
+    texts.push(getTlaString(text));
+  }
+  return `NodeFirst == <<${first.join(", ")}>>
+NodeLast == <<${last.join(", ")}>>
+NodeCharacters == <<${texts.join(", ")}>>
+NodeCharacter(c) ==
+  LET run == RunOfUnit(NodeLast, c, 1, Len(NodeLast))
+      width == IF c < 65536 THEN 1 ELSE 2
+      offset == (c - NodeFirst[run]) * width
+  IN IF c < NodeFirst[run] \\/ c > NodeLast[run] THEN Empty
+     ELSE SubSeq(NodeCharacters[run], offset + 1, offset + width)`;
+};
+
 const getJsTlaScriptSteps = (
+  program: readonly ProgramFile[],
   files: readonly NodeFile[],
   unsettledText: string | undefined,
-  hasMissingRequires: boolean,
+  rethrows: RethrowLocations,
 ) => {
-  const getLineUnits = (line: string) => {
-    const units = getUnitsOf(line);
-    const patched = printCode(getPatchedUnits(line));
-    return patched.length < units.length ? patched : units;
-  };
-  const getFunction = (pairs: string[]) =>
-    pairs.length === 0 ? "[key \\in {} |-> Empty]" : pairs.join(" @@ ");
+  const hasMissingRequires = program.some((file) => (file.missingRequires?.size ?? 0) > 0);
+  const getLineUnits = (line: string) => printCode(getEncodedUnits(line));
   const stop = getTlaString("tla-ts can't print what Node prints for this uncaught exception");
-  const characters = [
-    ...new Set([
-      ...TLA_ESCAPES.keys(),
-      ...Array.from({ length: 95 }, (_value, index) => String.fromCharCode(index + 32)),
-      ...files.flatMap((file) => [...[...file.lines.values(), ...file.sites.values()].join("")]),
-    ]),
-  ].filter(isNodeText);
+  const getPlace = (location: string | undefined) =>
+    location === undefined ? "Empty" : getUnitsOf(location);
   const getPad = (line: string) => {
+    if (!line.includes("\t")) return "Empty";
     const bytes = Buffer.from(line, "utf8");
     const pad = Array.from({ length: line.length }, (_value, position) =>
       bytes[position] === 9 ? 9 : 32,
@@ -376,7 +536,9 @@ const getJsTlaScriptSteps = (
       : "Empty";
   };
   const getByFile = (text: (file: NodeFile) => string) =>
-    getFunction(files.map((file) => `${file.id} :> ${text(file)}`));
+    files.length === 0
+      ? "[key \\in {} |-> Empty]"
+      : files.map((file) => `${file.id} :> ${text(file)}`).join(" @@ ");
   const getByLine = (file: NodeFile, text: (line: string) => string) =>
     `<<${Array.from(
       { length: [...file.lines.keys()].reduce((most, number) => Math.max(most, number), 0) },
@@ -391,26 +553,36 @@ ThrowSiteLocation(site) ==
 FileUrls == ${getByFile((file) => getUnitsOf(file.url))}
 FileLines == ${getByFile((file) => getByLine(file, getLineUnits))}
 FilePads == ${getByFile((file) => getByLine(file, getPad))}
-UnitCharacters == ${getFunction(characters.filter((character) => character.length === 1).map((character) => `${character.charCodeAt(0)} :> ${getTlaString(character)}`))}
-PairCharacters == ${getFunction(characters.filter((character) => character.length === 2).map((character) => `<<${character.charCodeAt(0)}, ${character.charCodeAt(1)}>> :> ${getTlaString(character)}`))}
-RECURSIVE UnitsToText(_)
-UnitsToText(units) ==
-  IF units = <<>> THEN "" ELSE
-  IF Len(units) > 1 /\\ <<units[1], units[2]>> \\in DOMAIN PairCharacters
-  THEN PairCharacters[<<units[1], units[2]>>] \\o UnitsToText(SubSeq(units, 3, Len(units)))
-  ELSE UnitCharacters[Head(units)] \\o UnitsToText(Tail(units))
-RECURSIVE IsNodeText(_)
-IsNodeText(units) ==
-  \\/ units = <<>>
-  \\/ Len(units) > 1 /\\ <<units[1], units[2]>> \\in DOMAIN PairCharacters /\\ IsNodeText(SubSeq(units, 3, Len(units)))
-  \\/ Head(units) \\in DOMAIN UnitCharacters /\\ IsNodeText(Tail(units))
-NodeText(units) == IF units # Empty /\\ IsNodeText(units) THEN UnitsToText(units) ELSE Empty
+${getNodeAlphabet(program)}
+RECURSIVE NodeTextRange(_, _, _)
+NodeTextRange(units, lo, hi) ==
+  CASE lo > hi -> ""
+    [] lo = hi -> NodeCharacter(CodePointAt(units, lo).cp)
+    [] OTHER ->
+         LET mid == (lo + hi) \\div 2
+             left == NodeTextRange(units, lo, mid)
+             right == NodeTextRange(units, mid + CodePointAt(units, mid).count, hi)
+         IN IF left = Empty \\/ right = Empty THEN Empty ELSE left \\o right
+NodeText(units) == IF units = Empty THEN Empty ELSE NodeTextRange(units, 0, Len(units) - 1)
+RECURSIVE NodeEntryGraph(_, _, _)
+NodeEntryGraph(s, modules, seen) ==
+  IF modules = <<>> THEN seen ELSE
+  LET module == Head(modules) rec == ModuleAt(s, module) IN
+  NodeEntryGraph(s, Tail(modules) \\o (IF module \\in seen \\/ rec.kind # "source" THEN <<>> ELSE MapSeq(rec.requests, LAMBDA request : rec.loaded[request])), seen \\cup {module})
+\\* An error that a module of import() threw already has the place where that module ran.
+NodeRethrowPlace(s, where, promisePlace) ==
+  CASE where = Empty \\/ where.kind \\notin {"module", "rejection"} -> Empty
+    [] where.kind = "module" /\\ ~IsAsyncGraph(s, <<1>>, {}) -> ${getPlace(rethrows.module)}
+    [] ${program[0].kind === "module" ? "NodeEntryGraph(s, <<1>>, {})" : "{}"} # DOMAIN s.modules -> Empty
+    [] where.kind = "module" -> ${getPlace(rethrows.asyncModule)}
+    [] OTHER -> promisePlace
+NodeRejectionPlace == ${getPlace(rethrows.rejection)}
 ${foldNames(ERROR_TEXT)}
 ${
   hasMissingRequires
     ? `RECURSIVE JoinRequireFields(_)
 JoinRequireFields(fields) ==
-  IF fields = <<>> THEN "" ELSE "\\n" \\o UnitsToText(Head(fields)) \\o JoinRequireFields(Tail(fields))
+  IF fields = <<>> THEN "" ELSE "\\n" \\o NodeText(Head(fields)) \\o JoinRequireFields(Tail(fields))
 ${foldNames(`NodeRequireErrorUnchanged(s, v, where) ==
   LET o == O(s, v)
       stack == OrdinaryGetOwnProperty(o, SV("stack"))
@@ -445,7 +617,7 @@ NodeMissingRequireText(s, v, where, location) ==
      \\/ NodeDataGet(s, v, SymToStringTag) # Undefined
      \\/ (location # Empty /\\ ~NodeRequireErrorUnchanged(s, v, where)) THEN ${stop}
   ELSE LET data == <<where.request>> \\o where.paths
-       IN IF \\E i \\in DOMAIN data : ~IsNodeText(data[i]) \\/ NodeIncludes(data[i], <<10>>)
+       IN IF \\E i \\in DOMAIN data : NodeText(data[i]) = Empty \\/ NodeIncludes(data[i], <<10>>)
           THEN ${stop}
           ELSE ${getTlaString(MISSING_REQUIRE_PREFIX)} \\o ToString(where.site[3]) \\o ":" \\o ToString(where.site[4])
                \\o JoinRequireFields(data) \\o (IF location = Empty THEN "" ELSE "\\n\\n" \\o location)`)}`
@@ -457,7 +629,8 @@ NodeUncaughtText(r) ==
       text == IF IsObject(v) \\/ IsSymbol(v) THEN Empty ELSE NodeText(PrimitiveToUnits(v))
       errorText == IF IsObject(v) THEN NodeText(NodeErrorText(r.s, v)) ELSE Empty
       source == IF IsObject(v) /\\ (IF where = Empty THEN "engine" \\in DOMAIN O(r.s, v).slots ELSE where.kind \\in {"module", "rejection"})
-                THEN NodeText(NodeErrorSource(r.s, v)) ELSE Empty
+                THEN NodeText(NodeErrorSource(r.s, v, where)) ELSE Empty
+      place == IF IsObject(v) THEN Empty ELSE NodeRethrowPlace(r.s, where, ${getPlace(rethrows.rejectedPrimitive)})
   IN CASE ${
     hasMissingRequires
       ? `where # Empty /\\ where.kind = "requireNotFound" -> NodeMissingRequireText(r.s, v, where, Empty)
@@ -471,9 +644,8 @@ NodeUncaughtText(r) ==
        [] IsObject(v) /\\ source # Empty -> source \\o "\\n\\n" \\o errorText
        [] IsObject(v) /\\ where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> ThrowSiteLocation(where.site) \\o "\\n\\n" \\o errorText
        [] IsObject(v) -> ${stop}
-       [] where.kind = "module" -> ${getTlaString(`\n${MODULE_UNCAUGHT_LOCATION}\n`)} \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}
-       [] where.kind = "rejection" ->
-            ${getTlaString(`${UNHANDLED_REJECTION_LOCATION}\n\n${UNHANDLED_REJECTION_PREFIX}"`)} \\o text \\o ${getTlaString(`"${UNHANDLED_REJECTION_SUFFIX}`)}
+       [] where.kind = "module" /\\ place # Empty -> "\\n" \\o NodeText(place) \\o "\\n" \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}
+       [] where.kind = "rejection" /\\ place # Empty -> NodeText(place) \\o ${getTlaString(`\n\n${UNHANDLED_REJECTION_PREFIX}"`)} \\o text \\o ${getTlaString(`"${UNHANDLED_REJECTION_SUFFIX}`)}
        [] where.kind = "throw" /\\ ThrowSiteLocation(where.site) # Empty -> "\\n" \\o ThrowSiteLocation(where.site) \\o "\\n" \\o text \\o ${getTlaString(`\n${TRACE_UNCAUGHT_HINT}`)}
        [] OTHER -> ${stop}
 ${getClockRuns("ApplyTo(RunProgram, t)")}
@@ -488,14 +660,15 @@ const getTypelessWarnings = async (
   path: string,
   text: string,
   modules: readonly TypelessModule[],
+  system?: ProgramSystem,
 ): Promise<NodeWarning[]> => {
   const { getTypelessManifest } = await import("../typescript/spec/resolve");
-  const { getHostSystem } = await import("../typescript/system");
+  const hostSystem = system ?? (await import("../typescript/system")).getHostSystem();
   const realPath = fileSystem.realpathSync(path);
-  const manifest = getTypelessManifest(realPath, text, getHostSystem());
+  const manifest = getTypelessManifest(realPath, text, hostSystem);
   return [...(manifest === undefined ? [] : [{ path: realPath, manifest }]), ...modules].map(
     (module) => ({
-      message: `Module type of ${pathToFileURL(module.path).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${module.manifest}.`,
+      message: `Module type of ${pathToFileURL(module.path).href} is not specified and it doesn't parse as CommonJS.\nReparsing as ES module because module syntax was detected. This incurs a performance overhead.\nTo eliminate this warning, add "type": "module" to ${getManifestPath(module.manifest)}.`,
       code: "MODULE_TYPELESS_PACKAGE_JSON",
     }),
   );
@@ -504,42 +677,412 @@ const getTypelessWarnings = async (
 interface EntryOptions {
   setBound?: number;
   isStrict?: boolean;
+  isTypeChecked?: boolean;
+  calls?: number;
   heldExports?: ReadonlyMap<number, string>;
   isLowerable?: boolean;
+  limitedInstances?: ReadonlyMap<string, LimitedInstance>;
+  isBounded?: boolean;
+  isEnvironmentLearned?: boolean;
+  isClassKept?: boolean;
 }
 
-const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<CompiledInput> => {
+const isEntryCacheAllowed = (options: EntryOptions) =>
+  isDiskUnitCacheEnabled() &&
+  !hasNodeFlags() &&
+  globalThis.process?.env.TLA_TS_CODE_TREES === undefined &&
+  globalThis.process?.env.TLA_TS_RUNTIME_DIFFERENTIAL === undefined &&
+  options.limitedInstances === undefined &&
+  (options.heldExports === undefined || options.heldExports.size === 0);
+
+const computeEntryCacheKey = (resolvedPath: string, options: EntryOptions): string =>
+  hashString(
+    [
+      String(UNIT_FORMAT_VERSION),
+      resolvedPath,
+      process.cwd(),
+      process.execPath,
+      process.platform,
+      process.arch,
+      process.version,
+      process.env.NODE_ENV ?? "",
+      process.env.TZ ?? "",
+      process.env.LC_ALL ?? "",
+      process.env.LC_TIME ?? "",
+      process.env.LANG ?? "",
+      String(options.setBound ?? ""),
+      options.isStrict === true ? "1" : "0",
+      options.isTypeChecked === true ? "1" : "0",
+      options.isLowerable === false ? "0" : "1",
+      options.isEnvironmentLearned === true ? "1" : "0",
+    ].join("\0"),
+  );
+
+const listSubdirectories = (dirPath: string): string[] => {
+  try {
+    const entries = fileSystem.readdirSync(dirPath, { withFileTypes: true });
+    const dirs: string[] = [];
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (entry.isDirectory()) {
+        dirs.push(entry.name);
+      } else if (entry.isSymbolicLink()) {
+        const stat = fileSystem.statSync(join(dirPath, entry.name), { throwIfNoEntry: false });
+        if (stat?.isDirectory()) dirs.push(entry.name);
+      }
+    }
+    dirs.sort();
+    return dirs;
+  } catch {
+    return [];
+  }
+};
+
+const isDirectoryPresent = (dirPath: string): boolean => {
+  try {
+    const stat = fileSystem.statSync(dirPath, { throwIfNoEntry: false });
+    return stat !== undefined && stat.isDirectory();
+  } catch {
+    return false;
+  }
+};
+
+const isFilePresent = (filePath: string): boolean => {
+  try {
+    const stat = fileSystem.statSync(filePath, { throwIfNoEntry: false });
+    return stat !== undefined && stat.isFile();
+  } catch {
+    return false;
+  }
+};
+
+const validateEntryImage = (image: CompiledEntryImage, resolvedPath: string): boolean => {
+  if (JSON.stringify(getLiveHostNavigator()) !== image.navigatorKey) return false;
+  const host = image.hasProcessWord ? getLiveHostProcess() : undefined;
+  if (getHostProcessKeyFromHost(host, resolve(resolvedPath)) !== image.hostProcessKey) {
+    return false;
+  }
+  for (let i = 0; i < image.envVars.length; i++) {
+    const [name, expected] = image.envVars[i];
+    if ((process.env[name] ?? null) !== (expected ?? null)) return false;
+  }
+  for (let i = 0; i < image.readFiles.length; i++) {
+    const entry = image.readFiles[i];
+    const stat = fileSystem.statSync(entry.path, { throwIfNoEntry: false });
+    if (stat === undefined || !stat.isFile()) return false;
+    if (stat.size !== entry.size || stat.mtimeMs !== entry.mtimeMs) {
+      try {
+        if (hashString(fileSystem.readFileSync(entry.path, "utf8")) !== entry.sha256) return false;
+      } catch {
+        return false;
+      }
+    }
+  }
+  for (let i = 0; i < image.existingFiles.length; i++) {
+    if (!isFilePresent(image.existingFiles[i])) return false;
+  }
+  for (let i = 0; i < image.missingFiles.length; i++) {
+    if (isFilePresent(image.missingFiles[i])) return false;
+  }
+  for (let i = 0; i < image.dirExists.length; i++) {
+    const [dirPath, expected] = image.dirExists[i];
+    if (isDirectoryPresent(dirPath) !== expected) return false;
+  }
+  for (let i = 0; i < image.dirListings.length; i++) {
+    const [dirPath, expected] = image.dirListings[i];
+    const actual = listSubdirectories(dirPath);
+    if (actual.length !== expected.length) return false;
+    for (let j = 0; j < actual.length; j++) {
+      if (actual[j] !== expected[j]) return false;
+    }
+  }
+  for (let i = 0; i < image.realpaths.length; i++) {
+    const [rawPath, expected] = image.realpaths[i];
+    let actual = rawPath;
+    try {
+      actual = getSlashPath(fileSystem.realpathSync(rawPath));
+    } catch {
+      // Missing path falls back to rawPath, matching ts.sys.realpath.
+    }
+    if (actual !== expected) return false;
+  }
+  return true;
+};
+
+interface SystemRecorder {
+  readonly system: ProgramSystem;
+  hasUncacheableReadDir: boolean;
+  recordReadFile: (filePath: string, content: string) => void;
+  recordRealpath: (rawPath: string, realPath: string) => void;
+  snapshot: (
+    extraEnvReads: readonly (readonly [string, string | undefined])[],
+  ) =>
+    | Pick<
+        CompiledEntryImage,
+        | "readFiles"
+        | "existingFiles"
+        | "missingFiles"
+        | "dirExists"
+        | "dirListings"
+        | "realpaths"
+        | "envVars"
+      >
+    | undefined;
+}
+
+const createRecordingSystem = (base: ProgramSystem): SystemRecorder => {
+  const readFiles = new Map<string, string>();
+  const existingFiles = new Set<string>();
+  const missingFiles = new Set<string>();
+  const dirExists = new Map<string, boolean>();
+  const dirListings = new Map<string, string[]>();
+  const realpaths = new Map<string, string>();
+  const envVars = new Map<string, string | undefined>();
+  const recorder: SystemRecorder = {
+    hasUncacheableReadDir: false,
+    recordReadFile: (filePath, content) => {
+      if (!readFiles.has(filePath)) readFiles.set(filePath, content);
+      missingFiles.delete(filePath);
+    },
+    recordRealpath: (rawPath, realPath) => {
+      if (!realpaths.has(rawPath)) realpaths.set(rawPath, realPath);
+    },
+    system: {
+      ...base,
+      fileExists: (filePath) => {
+        const exists = base.fileExists(filePath);
+        if (exists) {
+          existingFiles.add(filePath);
+          missingFiles.delete(filePath);
+        } else if (!readFiles.has(filePath) && !existingFiles.has(filePath)) {
+          missingFiles.add(filePath);
+        }
+        return exists;
+      },
+      directoryExists: (dirPath) => {
+        const exists = base.directoryExists(dirPath);
+        if (!dirExists.has(dirPath)) dirExists.set(dirPath, exists);
+        return exists;
+      },
+      getDirectories: (dirPath) => {
+        const result = base.getDirectories(dirPath);
+        if (!dirListings.has(dirPath)) dirListings.set(dirPath, [...result].sort());
+        return result;
+      },
+      readDirectory: (dirPath, extensions, excludes, includes, depth) => {
+        recorder.hasUncacheableReadDir = true;
+        return base.readDirectory(dirPath, extensions, excludes, includes, depth);
+      },
+      readFile: (filePath) => {
+        const content = base.readFile(filePath);
+        if (content !== undefined) {
+          if (!readFiles.has(filePath)) readFiles.set(filePath, content);
+          missingFiles.delete(filePath);
+        } else if (!readFiles.has(filePath) && !existingFiles.has(filePath)) {
+          missingFiles.add(filePath);
+        }
+        return content;
+      },
+      realpath: (rawPath) => {
+        const real = base.realpath(rawPath);
+        if (!realpaths.has(rawPath)) realpaths.set(rawPath, real);
+        return real;
+      },
+      getEnvironmentVariable: (name) => {
+        const value = base.getEnvironmentVariable(name);
+        if (!envVars.has(name)) envVars.set(name, value);
+        return value;
+      },
+    },
+    snapshot: (extraEnvReads) => {
+      if (recorder.hasUncacheableReadDir) return undefined;
+      const recordedReads: EntryReadFile[] = [];
+      for (const [filePath, content] of readFiles) {
+        const stat = fileSystem.statSync(filePath, { throwIfNoEntry: false });
+        if (stat === undefined || !stat.isFile()) return undefined;
+        recordedReads.push({
+          path: filePath,
+          size: stat.size,
+          mtimeMs: stat.mtimeMs,
+          sha256: hashString(content),
+        });
+      }
+      const dedupExisting: string[] = [];
+      for (const filePath of existingFiles) {
+        if (!readFiles.has(filePath)) dedupExisting.push(filePath);
+      }
+      for (let i = 0; i < extraEnvReads.length; i++) {
+        const [name, value] = extraEnvReads[i];
+        if (!envVars.has(name)) envVars.set(name, value);
+      }
+      return {
+        readFiles: recordedReads,
+        existingFiles: dedupExisting,
+        missingFiles: [...missingFiles],
+        dirExists: [...dirExists.entries()],
+        dirListings: [...dirListings.entries()],
+        realpaths: [...realpaths.entries()],
+        envVars: [...envVars.entries()].map(([name, value]) => [name, value ?? null] as const),
+      };
+    },
+  };
+  return recorder;
+};
+
+const tryLoadCachedEntry = async (
+  resolvedPath: string,
+  options: EntryOptions,
+): Promise<CompiledInput | undefined> => {
+  if (!isEntryCacheAllowed(options)) return undefined;
+  const key = computeEntryCacheKey(resolvedPath, options);
+  const image = loadCompiledEntryImage(key);
+  if (image === undefined) return undefined;
+  if (!validateEntryImage(image, resolvedPath)) return undefined;
+  const programImage = loadCompiledProgramImage(image.programImageKey);
+  if (programImage === undefined) return undefined;
+  for (let i = 0; i < programImage.envReads.length; i++) {
+    const [envName, envVal] = programImage.envReads[i];
+    if (process.env[envName] !== envVal) return undefined;
+  }
+  const host = image.hasProcessWord ? getLiveHostProcess() : undefined;
+  const runtime = await getJsTlaRuntime();
+  let code: ReturnType<typeof layOutLazyProgramCode>;
+  if (programImage.lazyHeader !== undefined) {
+    const stringParts = programImage.lazyHeader.stringParts;
+    const nextStringParts = patchProgramHostProcess(stringParts, host, resolve(resolvedPath));
+    let hostProcessPatch: readonly [string, string] | undefined;
+    if (nextStringParts !== stringParts) {
+      for (let i = 0; i < nextStringParts.length; i++) {
+        if (nextStringParts[i] !== stringParts[i]) {
+          const oldPart = stringParts[i];
+          const newPart = nextStringParts[i];
+          if (typeof oldPart === "string" && typeof newPart === "string") {
+            hostProcessPatch = [oldPart, newPart];
+            programImage.lazyHeader.applyHostProcessPatch(oldPart, newPart);
+          }
+          break;
+        }
+      }
+    }
+    code = layOutDeferredProgramCode(
+      programImage.lazyHeader,
+      programImage.texts,
+      image.programImageKey,
+      programImage.stringModuleBytes,
+      programImage.treeNameIndex,
+      hostProcessPatch,
+    );
+  } else {
+    const nextParts = patchProgramHostProcess(programImage.parts, host, resolve(resolvedPath));
+    let hostProcessPatch: readonly [string, string] | undefined;
+    if (nextParts !== programImage.parts) {
+      for (let i = 0; i < nextParts.length; i++) {
+        if (nextParts[i] !== programImage.parts[i]) {
+          const oldPart = programImage.parts[i];
+          const newPart = nextParts[i];
+          if (typeof oldPart === "string" && typeof newPart === "string") {
+            hostProcessPatch = [oldPart, newPart];
+          }
+          break;
+        }
+      }
+    }
+    code = layOutLazyProgramCode(
+      programImage.rows,
+      nextParts,
+      programImage.shipped,
+      programImage.texts,
+      image.programImageKey,
+      nextParts === programImage.parts || hostProcessPatch !== undefined
+        ? programImage.stringModuleBytes
+        : undefined,
+      programImage.treeNameIndex,
+      hostProcessPatch,
+    );
+  }
+  const view = runtime.getView(programImage.viewNames, programImage.leafNames);
+  const preparedModules = [
+    ...runtime.modules,
+    view,
+    code.programCode,
+    ...["ESCanonical", ...(image.isLowered ? ["ESNative"] : [])].flatMap(
+      (name) => runtime.getExtension(name) ?? [],
+    ),
+  ];
+  const loadModule = (name: string) => {
+    if (name === "ESCanonical") return CANONICAL_MODULE;
+    if (name === "ESNative" && image.isLowered) return NATIVE_MODULE;
+    return code.loadModule(name);
+  };
+  return {
+    path: resolvedPath,
+    specPath: join(dirname(resolvedPath), `${image.specName}.tla`),
+    source: ROOT,
+    config: image.config,
+    orderView: image.orderView,
+    loadModule,
+    preparedModules,
+    learnKeys: async (keys: readonly (Value | undefined)[]) => {
+      const full = await compileTypeScriptFileUncached(resolvedPath, options);
+      return full.learnKeys ? await full.learnKeys(keys) : { ...full, name: image.specName };
+    },
+    answerHost:
+      runtime.realm.getLocale === undefined ? undefined : createCachedHostAnswer(runtime.realm),
+    isScript: false,
+    notes: [...image.notes],
+    warnings: image.warnings,
+    exportCounts: image.exportCounts,
+    assuming: image.assuming,
+    frame: image.frame,
+    exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
+    shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
+    thrownPrefixes: new Map(image.thrownPrefixes),
+    isStateless: image.isStateless,
+    callNames: image.callNames === undefined ? undefined : new Map(image.callNames),
+    literalCalls: new Map(image.literalCalls),
+    isLowered: image.isLowered,
+    isStartLooping: image.isStartLooping,
+  };
+};
+
+const compileJsTlaEntry = async (
+  path: string,
+  options: EntryOptions,
+  allowSaveEntryCache: boolean,
+  releaseParsedFiles: (() => void) | undefined,
+): Promise<CompiledInput> => {
   const ts = (await import("@typescript/typescript6")).default;
   const { compileToJsTla, rejectModuleEntry } = await import("../typescript/spec/compile");
-  const { isScript } = await import("../typescript/context");
-  const { getExportCounts } = await import("../typescript/spec/frame");
+  const { getScriptEntry } = await import("../typescript/spec/frame");
   const { getModuleFormat } = await import("../typescript/spec/resolve");
-  const system = (await import("../typescript/system")).getHostSystem();
+  const baseSystem = (await import("../typescript/system")).getHostSystem();
+  const shouldRecord = allowSaveEntryCache && isEntryCacheAllowed(options);
+  const recorder = shouldRecord ? createRecordingSystem(baseSystem) : undefined;
+  const { createLanguageSystem } = await import("../contracts/language-system");
+  const system = createLanguageSystem(recorder?.system ?? baseSystem, "check");
   const { getCompiledText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
-  const source = fileSystem.readFileSync(path, "utf8");
+  const written = fileSystem.readFileSync(path, "utf8");
+  recorder?.recordReadFile(path, written);
+  const { desugar } = await import("../contracts/desugar");
+  const source = desugar(written, path, "check");
   const text = getCompiledText(path, source, system);
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
   const code = /\.[cm]?ts$/.test(path) ? stripTypes(sourceFile) : text;
   const lines = code.split(/\r\n|[\n\r\u2028\u2029]/);
   const isModule = getModuleFormat(path, text) === "module";
+  const realEntryPath = fileSystem.realpathSync(path);
+  recorder?.recordRealpath(path, getSlashPath(realEntryPath));
   const url =
-    isModule || /\.[cm]?ts$/.test(path)
-      ? pathToFileURL(fileSystem.realpathSync(path)).href
-      : fileSystem.realpathSync(path);
+    isModule || /\.[cm]?ts$/.test(path) ? pathToFileURL(realEntryPath).href : realEntryPath;
   const getLocationIn =
     (fileUrl: string, fileLines: readonly string[], file: SourceFile) => (node: Node) => {
       const start = file.getLineAndCharacterOfPosition(node.getStart());
-      const bytes = Buffer.from(fileLines[start.line], "utf8");
-      const underline = Array.from(
-        { length: Math.min(start.character + 1, NODE_UNDERLINE_WIDTH) },
-        (_value, index) => (index === start.character ? "^" : bytes[index] === 9 ? "\t" : " "),
-      ).join("");
-      const location = `${fileUrl}:${start.line + 1}\n${fileLines[start.line]}\n${underline}`;
-      return isNodeText(location) ? location : undefined;
+      return getNodeLocation(fileUrl, fileLines[start.line], start.line + 1, start.character + 1);
     };
   const getLocation = getLocationIn(url, lines, sourceFile);
+  const importedLines = new Map<string, readonly string[]>();
   const getNodeFile = (file: ProgramFile, index: number, id: number): NodeFile[] => {
     const isEntry = index === 0;
     if (
@@ -562,6 +1105,7 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
       : file.kind === "module" || /\.[cm]?ts$/.test(file.path)
         ? pathToFileURL(fileSystem.realpathSync(file.path)).href
         : fileSystem.realpathSync(file.path);
+    if (!isEntry) importedLines.set(fileUrl, fileLines);
     const throws: ThrowStatement[] = [];
     const collect = (node: Node): void => {
       if (ts.isThrowStatement(node)) throws.push(node);
@@ -605,77 +1149,178 @@ const compileJsTlaEntry = async (path: string, options: EntryOptions): Promise<C
   collectAwaits(sourceFile);
   const awaited = awaits.length === 1 ? getLocation(awaits[0]) : undefined;
   const unsettledText = awaited === undefined ? undefined : `${UNSETTLED_AWAIT_WARNING}${awaited}`;
-  if (!isScript(sourceFile)) rejectModuleEntry(source, path);
-  const model = isScript(sourceFile)
-    ? undefined
-    : (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
-        ...options,
+  const { getRethrowLocations } = await import("../typescript/spec/resolve");
+  const script = getScriptEntry(sourceFile);
+  if (script === undefined) rejectModuleEntry(source, path, system, text);
+  const model =
+    script ??
+    (await import("../typescript/spec/model")).compileModelToJsTla(source, path, runtime, {
+      ...options,
+      system,
+      releaseParsedFiles,
+      compiledText: text,
+    });
+  const spec = model.isScript
+    ? compileToJsTla(source, path, runtime, {
+        isModule: true,
+        model: {
+          steps: (files, fileIds) =>
+            getJsTlaScriptSteps(
+              files,
+              files.flatMap((file, index) => getNodeFile(file, index, fileIds[index])),
+              unsettledText,
+              getRethrowLocations(),
+            ),
+          entries: [],
+        },
         system,
+        isEnvironmentLearned: options.isEnvironmentLearned,
+      })
+    : model;
+  const warnings = await getTypelessWarnings(path, text, spec.typelessModules, system);
+  if (recorder !== undefined && !model.isScript && spec.entryCache !== undefined) {
+    const deps = recorder.snapshot(spec.entryCache.envReads);
+    if (deps !== undefined) {
+      saveCompiledEntryImage(computeEntryCacheKey(path, options), {
+        version: UNIT_FORMAT_VERSION,
+        programImageKey: spec.entryCache.programImageKey,
+        specName: spec.name,
+        config: spec.config,
+        orderView: spec.orderView,
+        isLowered: model.isLowered,
+        isStartLooping: model.isStartLooping,
+        hasProcessWord: spec.entryCache.hasProcessWord,
+        hostProcessKey: spec.entryCache.hostProcessKey,
+        navigatorKey: spec.entryCache.navigatorKey,
+        notes: model.notes,
+        warnings,
+        exportCounts: model.exportCounts,
+        assuming: model.assuming,
+        frame: model.frame,
+        exportTables: model.exportTables === undefined ? undefined : [...model.exportTables],
+        shownNames: model.shownNames === undefined ? undefined : [...model.shownNames],
+        thrownPrefixes: [...model.thrownPrefixes],
+        isStateless: model.isStateless,
+        callNames: [...model.callNames],
+        literalCalls: [...model.literalCalls],
+        ...deps,
       });
-  const isScriptFile = model === undefined || model.isScript;
-  const spec =
-    model !== undefined && !model.isScript
-      ? model
-      : compileToJsTla(source, path, runtime, {
-          isModule: true,
-          model: {
-            steps: (files, fileIds) =>
-              getJsTlaScriptSteps(
-                files.flatMap((file, index) => getNodeFile(file, index, fileIds[index])),
-                unsettledText,
-                files.some((file) => (file.missingRequires?.size ?? 0) > 0),
-              ),
-            entries: [],
-          },
-          system,
-        });
-  const getLearned = (learned: JsTlaSpec): LearnedInput => ({
-    source: learned.source,
-    config: learned.config,
-    loadModule: learned.loadModule,
-    preparedModules: learned.preparedModules,
-    learnKeys: (keys) => getLearned(learned.learnKeys(keys)),
-    answerHost: learned.answerHost,
-  });
+    }
+  }
   return {
     path,
     specPath: join(dirname(path), `${spec.name}.tla`),
-    ...getLearned(spec),
-    isScript: isScriptFile,
-    notes: model?.notes ?? [],
-    warnings: await getTypelessWarnings(path, text, spec.typelessModules),
-    exportCounts: getExportCounts(sourceFile, model),
-    frame: model?.isScript === false ? model.frame : undefined,
-    exportTables: model?.isScript === false ? model.exportTables : undefined,
-    shownNames: model?.isScript === false ? model.shownNames : undefined,
-    isLowered: model?.isScript === false && model.isLowered,
+    source: spec.source,
+    config: spec.config,
+    loadModule: spec.loadModule,
+    preparedModules: spec.preparedModules,
+    learnKeys: spec.learnKeys,
+    answerHost: spec.answerHost,
+    orderView: spec.orderView,
+    isScript: model.isScript,
+    notes: model.notes,
+    warnings,
+    exportCounts: model.exportCounts,
+    assuming: model.assuming,
+    frame: model.isScript ? undefined : model.frame,
+    exportTables: model.isScript ? undefined : model.exportTables,
+    shownNames: model.isScript ? undefined : model.shownNames,
+    thrownPrefixes: model.isScript ? undefined : model.thrownPrefixes,
+    isStateless: !model.isScript && model.isStateless,
+    callNames: model.isScript ? undefined : model.callNames,
+    literalCalls: model.isScript ? undefined : model.literalCalls,
+    isLowered: !model.isScript && model.isLowered,
+    isStartLooping: !model.isScript && model.isStartLooping,
+    limitedClasses: model.isScript ? undefined : model.limitedClasses,
+    importedLines,
   };
 };
 
+// Node's amaro widens a tab to the next multiple of 4 columns and counts these characters as one column.
+const isOneColumn = (unit: number) =>
+  (unit >= 0x20 && unit < 0x7f) || (unit >= 0xa0 && unit < 0x250 && unit !== 0xad);
+
+const getExpanded = (line: string) => {
+  let expanded = "";
+  for (const character of line) {
+    expanded += character === "\t" ? " ".repeat(4 - (expanded.length % 4)) : character;
+  }
+  return expanded;
+};
+
+const isOneColumnText = (text: string) =>
+  [...text].every((character) => character === "\t" || isOneColumn(character.charCodeAt(0)));
+
+const getStrippingSnippet = (text: string, start: number, end: number) => {
+  // Node's amaro drops a CRLF line's \r, except on the line after the span.
+  const lines = text.split("\n");
+  const first = text.slice(0, start).split("\n").length - 1;
+  const last = text.slice(0, end).split("\n").length - 1;
+  const spanned = lines.slice(first, last + 1).map((line) => line.replace(/\r$/, ""));
+  const before = first > 0 ? [lines[first - 1].replace(/\r$/, "")] : [];
+  const after = lines[last + 1] ? [lines[last + 1]] : [];
+  const column = start - (text.lastIndexOf("\n", start - 1) + 1);
+  const isShowable =
+    [...before, ...spanned, ...after].every(
+      (line) => !line.includes("\t") || isOneColumnText(line.replace(/\r$/, "")),
+    ) &&
+    (first !== last || isOneColumnText(spanned[0].slice(0, column + end - start)));
+  if (!isShowable) return undefined;
+  if (first === last) {
+    const prefix = getExpanded(spanned[0].slice(0, column)).length;
+    const width = getExpanded(spanned[0].slice(0, column + end - start)).length - prefix;
+    return [...before, spanned[0], `${" ".repeat(prefix)}${"^".repeat(width)}`, ...after]
+      .map(getExpanded)
+      .join("\n");
+  }
+  return [
+    ...before.map((line) => `    ${getExpanded(line)}`),
+    `  > ${getExpanded(spanned[0])}`,
+    ...spanned.slice(1, -1).map((line) => `    ${getExpanded(line)}`),
+    `  > ${getExpanded(spanned[spanned.length - 1])}`,
+    ...after.map((line) => `    ${getExpanded(line)}`),
+  ].join("\n");
+};
+
+const getStrippingNotes = async (error: TlaStrippingError, file: string) => {
+  const { getCompilingProject, isCompilable } = await import("../typescript/program");
+  const { getHostSystem } = await import("../typescript/system");
+  const system = getHostSystem();
+  const text = fileSystem.readFileSync(error.fileName, "utf8");
+  return error.code === "ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX" &&
+    isCompilable(error.fileName, text, system) &&
+    getCompilingProject(error.fileName, text, system) === undefined
+    ? [
+        `Node can't run this syntax. If your project compiles ${file}, add a tsconfig.json that includes it, and tla-ts will compile it too.`,
+      ]
+    : [];
+};
+
 const compileRejection = async (path: string, error: TlaStrippingError) => {
-  if (fileSystem.realpathSync(error.fileName) !== fileSystem.realpathSync(path)) throw error;
-  const ts = (await import("@typescript/typescript6")).default;
+  const realPath = fileSystem.realpathSync(path);
+  if (fileSystem.realpathSync(error.fileName) !== realPath) {
+    const notes = await getStrippingNotes(error, error.fileName);
+    throw new TlaTypeScriptError(
+      [
+        `tla-ts can't print Node's report of a module that ${path} loads: ${error.message}`,
+        ...notes,
+      ].join("\n"),
+    );
+  }
   const text = fileSystem.readFileSync(path, "utf8");
-  const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
-  const start = sourceFile.getLineAndCharacterOfPosition(error.start);
-  const end = sourceFile.getLineAndCharacterOfPosition(error.end);
-  const isModule =
-    ts.getImpliedNodeFormatForFile(path, undefined, ts.sys, {
-      moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    }) === ts.ModuleKind.ESNext;
-  if (isModule || start.line !== end.line) throw error;
-  const lines = text.split(/\r\n|[\n\r\u2028\u2029]/);
-  const shown = [
-    ...(start.line > 0 ? [lines[start.line - 1]] : []),
-    lines[start.line],
-    `${lines[start.line].slice(0, start.character).replace(/[^\t]/g, " ")}${"^".repeat(end.character - start.character)}`,
-    ...(start.line + 2 < lines.length || (lines[start.line + 1] ?? "") !== ""
-      ? [lines[start.line + 1]]
-      : []),
-  ];
-  const message = `${pathToFileURL(fileSystem.realpathSync(path)).href}:${start.line + 1}\n${shown.join("\n")}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
-  if (!isNodeText(message)) throw error;
-  return compileNodeExit(path, message);
+  const snippet = /\r(?!\n)|[\u2028\u2029]/.test(text)
+    ? undefined
+    : getStrippingSnippet(text, error.start, error.end);
+  if (snippet === undefined) {
+    throw new TlaTypeScriptError(`tla-ts can't print Node's code frame for ${error.message}`);
+  }
+  const line = text.slice(0, error.start).split("\n").length;
+  const location = `${pathToFileURL(realPath).href}:${line}`;
+  const message = `${location}\n${snippet}\n\nSyntaxError [${error.code}]: ${error.reason} {\n  code: '${error.code}'\n}`;
+  return {
+    ...(await compileNodeExit(path, message)),
+    notes: await getStrippingNotes(error, "this file"),
+  };
 };
 
 const compileNodeExit = async (path: string, stderr: string) => {
@@ -744,16 +1389,16 @@ const compileCommonJsLoadFailure = async (path: string, error: TlaCommonJsLoadEr
   };
 };
 
-export const compileTypeScriptFile = (
-  path: string,
-  options: EntryOptions = {},
+const compileTypeScriptFileUncached = (
+  resolvedPath: string,
+  options: EntryOptions,
+  allowSaveEntryCache = false,
 ): Promise<CompiledInput> =>
-  import("../typescript/program").then((program) => {
-    if (!fileSystem.existsSync(path)) throw new TlaTypeScriptError(`Can't read ${path}`);
-    const realPath = fileSystem.realpathSync(path);
-    const resolvedPath = realPath === resolve(path) ? path : realPath;
-    return program
-      .shareParsedFiles(() => compileJsTlaEntry(resolvedPath, options))
+  import("../typescript/program").then((program) =>
+    program
+      .shareParsedFiles((releaseParsedFiles) =>
+        compileJsTlaEntry(resolvedPath, options, allowSaveEntryCache, releaseParsedFiles),
+      )
       .catch((error: unknown) =>
         error instanceof TlaStrippingError
           ? compileRejection(resolvedPath, error)
@@ -762,5 +1407,105 @@ export const compileTypeScriptFile = (
             : error instanceof TlaCommonJsLoadError
               ? compileCommonJsLoadFailure(resolvedPath, error)
               : Promise.reject(error),
+      ),
+  );
+
+export const compileTypeScriptFile = async (
+  path: string,
+  options: EntryOptions = {},
+): Promise<CompiledInput> => {
+  if (!fileSystem.existsSync(path)) throw new TlaTypeScriptError(`Can't read ${path}`);
+  const realPath = fileSystem.realpathSync(path);
+  const resolvedPath = getSlashPath(realPath === resolve(path) ? normalize(path) : realPath);
+  const cached = await tryLoadCachedEntry(resolvedPath, options);
+  if (cached !== undefined) return cached;
+  return compileTypeScriptFileUncached(resolvedPath, options, true);
+};
+
+const SERVICE_ENTRY = "tla-ts-service.ts";
+
+const getServiceEntry = (files: readonly string[]) => {
+  const named = new Map<string, string>();
+  for (const file of files) {
+    const name = file.replace(/\.[^./]+$/, "").replaceAll("/", "_");
+    if (!/^[A-Za-z_$][\w$]*$/.test(name)) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't name the module ${file} in a service's entry: ${name} isn't an identifier`,
       );
-  });
+    }
+    const other = named.get(name);
+    if (other !== undefined) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't name both ${other} and ${file} ${name} in a service's entry`,
+      );
+    }
+    named.set(name, file);
+  }
+  return [...named].map((entry) => `export * as ${entry[0]} from "./${entry[1]}";\n`).join("");
+};
+
+const getServiceFiles = (directory: string, prefix = ""): string[] =>
+  fileSystem
+    .readdirSync(join(directory, prefix), { withFileTypes: true })
+    .flatMap((entry) =>
+      entry.name.startsWith(".") || entry.name === "node_modules"
+        ? []
+        : entry.isDirectory()
+          ? getServiceFiles(directory, `${prefix}${entry.name}/`)
+          : isProgramPath(entry.name) && !/\.d\.[cm]?ts$/.test(entry.name)
+            ? [`${prefix}${entry.name}`]
+            : [],
+    );
+
+export const compileServiceDirectory = async (
+  directory: string,
+  options: EntryOptions,
+): Promise<CompiledInput> => {
+  const files = getServiceFiles(directory).sort();
+  const path = getSlashPath(join(fileSystem.realpathSync(directory), SERVICE_ENTRY));
+  if (files.includes(SERVICE_ENTRY)) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't check ${directory} as a service: it holds a file named ${SERVICE_ENTRY}, the name of the entry that tla-ts makes`,
+    );
+  }
+  const { createLanguageSystem } = await import("../contracts/language-system");
+  const { getHostSystem } = await import("../typescript/system");
+  const system = createLanguageSystem(getHostSystem(), "check");
+  const model = (await import("../typescript/spec/model")).compileModelToJsTla(
+    getServiceEntry(files),
+    path,
+    await getJsTlaRuntime(),
+    { ...options, system, isService: true },
+  );
+  if (model.isScript) {
+    const { SKIPPED_EXPORT } = await import("../typescript/spec/export-lines");
+    const skipped = model.notes.filter((note) => note.startsWith(SKIPPED_EXPORT));
+    throw new TlaTypeScriptError(
+      `tla-ts can't check ${directory}: ${skipped.length === 0 ? "it exports no function" : `it can call none of the functions\n${skipped.join("\n")}`}`,
+    );
+  }
+  return {
+    path,
+    specPath: join(dirname(path), `${model.name}.tla`),
+    source: model.source,
+    config: model.config,
+    loadModule: model.loadModule,
+    preparedModules: model.preparedModules,
+    learnKeys: model.learnKeys,
+    answerHost: model.answerHost,
+    orderView: model.orderView,
+    isScript: false,
+    notes: model.notes,
+    frame: model.frame,
+    assuming: model.assuming,
+    exportTables: model.exportTables,
+    shownNames: model.shownNames,
+    thrownPrefixes: model.thrownPrefixes,
+    isStateless: model.isStateless,
+    callNames: model.callNames,
+    literalCalls: model.literalCalls,
+    isLowered: model.isLowered,
+    serviceVariables: model.serviceVariables,
+    callLimit: model.callLimit,
+  };
+};

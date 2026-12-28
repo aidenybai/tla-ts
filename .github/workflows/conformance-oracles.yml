@@ -6,6 +6,7 @@ on:
       - "packages/conformance/**"
       - "scripts/plan-ci.ts"
       - ".github/workflows/conformance-oracles.yml"
+      - ".github/actions/solvers/**"
   workflow_dispatch:
 
 permissions:
@@ -94,29 +95,8 @@ jobs:
         with:
           node-version: 22
           cache: "pnpm"
-      - run: |
-          curl -fsSL --retry 5 --retry-all-errors -o z3.zip https://github.com/Z3Prover/z3/releases/download/z3-5.3.2/z3-5.3.2-x64-glibc-2.39.zip
-          unzip -q z3.zip -d "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/z3-5.3.2-x64-glibc-2.39/bin" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
-      - id: tlapm-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: packages/conformance/.oracles/tlapm
-          key: tlapm-${{ hashFiles('packages/conformance/scripts/fetch-tlapm.ts') }}
-      - if: steps.tlapm-cache.outputs.cache-hit != 'true'
-        uses: ocaml/setup-ocaml@v3
-        with:
-          ocaml-compiler: "5.5.2"
-          opam-disable-sandboxing: true
-      - run: pnpm --filter @tla-ts/conformance fetch-tlapm
-        env:
-          OPAMSWITCH: ${{ github.workspace }}
-      - if: steps.tlapm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: packages/conformance/.oracles/tlapm
-          key: ${{ steps.tlapm-cache.outputs.cache-primary-key }}
+      - uses: ./.github/actions/solvers
       - run: pnpm --filter @tla-ts/conformance conformance --host tlapm --time-limit 300 --memory-limit 4096 --shard ${{ matrix.shard }}/${{ strategy.job-total }} $CONFORMANCE_FILTERS
         env:
           CONFORMANCE_FILTERS: ${{ needs.plan.outputs.tlapm-filters }}

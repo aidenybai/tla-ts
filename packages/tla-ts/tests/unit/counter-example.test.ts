@@ -50,6 +50,26 @@ describe("POSTCONDITION after a violation matches TLC", () => {
     expect((await checkCounterExample("CounterExampleFails"))[0]).toBe("invariant-violation");
   });
 
+  it("raises the initial predicate's warning again as it rebuilds the trace, as TLC's getTrace reevaluates Init", async () => {
+    const warnings: string[] = [];
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Naturals\nVARIABLE x, r\nInit == x = 0 /\\ r = [[a |-> 0] EXCEPT !.b = 1]\nNext == x < 2 /\\ x' = x + 1 /\\ r' = r\n====",
+      config: "INIT Init\nNEXT Next",
+      onPrint: () => {},
+      onProgress: (progress) => {
+        if (progress.kind === "warning") warnings.push(progress.text);
+      },
+    });
+    const warning =
+      "The EXCEPT was applied to non-existing fields of the value at\nline 4, col 23 to line 4, col 31 of module M";
+    expect([result.status, warnings, result.violation?.traceOutput]).toEqual([
+      "deadlock",
+      [warning],
+      [{ kind: "warning", code: 2144, text: warning }],
+    ]);
+  });
+
   it("prints a warning the postcondition raises after the behavior, as TLC evaluates it there", async () => {
     const warnings: string[] = [];
     const result = await check({

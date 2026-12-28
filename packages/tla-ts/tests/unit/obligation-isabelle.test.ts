@@ -42,6 +42,12 @@ const theories = readdirSync(FIXTURES).flatMap((file) => {
 });
 
 describe("Isabelle theories match tlapm", () => {
+  it.each(theories)("prints tlapm's fingerprint in $file", (theory) => {
+    const output = encodeForBackend(getObligation(theory.name, theory.id), "isabelle", SESSION);
+    const reference = readFileSync(join(FIXTURES, theory.file), "utf8");
+    expect(output).toContain(reference.match(/^lemma .*$/m)?.[0]);
+  });
+
   it.each(theories)("encodes $file", (theory) => {
     expect(
       normalize(encodeForBackend(getObligation(theory.name, theory.id), "isabelle", SESSION)),

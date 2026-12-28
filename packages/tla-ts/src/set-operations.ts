@@ -1,6 +1,7 @@
 import { TlaSetBoundError } from "./errors";
 import {
   addBoundedElement,
+  canMixElements,
   compareValues,
   computeLikeTlcOnFailure,
   createEnumeratedSet,
@@ -22,6 +23,7 @@ import {
   isMixedSet,
   isNormalizedSet,
   isReducibleSet,
+  markSortedSet,
   markStreamedSet,
   setNormalized,
   toFiniteSet,
@@ -37,10 +39,14 @@ type ReducibleSet = SetValue | MixedSetValue | IntervalValue;
 const isNormalizedReducible = (set: ReducibleSet) =>
   set.kind === "Interval" || isNormalizedSet(set);
 
+const getWrittenSize = (set: ReducibleSet) =>
+  set.kind === "Interval" ? getCardinality(set) : getWrittenElements(set).length;
+
 const combineReducible = (
   operator: SetOperationValue["operator"],
   set: ReducibleSet,
   other: Value,
+  isMember: typeof isElementOf,
   onDraw: (() => void) | undefined,
 ): Value => {
   if (set.kind === "Interval") getCardinality(set);
@@ -49,7 +55,7 @@ const combineReducible = (
     const isKept = operator === "\\cap";
     const kept: Value[] = [];
     forEachElement(elements, (element) => {
-      if (isElementOf(element, other) === isKept) addBoundedElement(kept, element);
+      if (isMember(element, other) === isKept) addBoundedElement(kept, element);
     });
     return isNormalizedReducible(set) ? createNormalizedSet(kept) : createEnumeratedSet(kept);
   }
@@ -59,6 +65,7 @@ const combineReducible = (
   }
   const union: Value[] = [];
   forEachElement(elements, (element) => addBoundedElement(union, element));
+  markSortedSet(other);
   forEachElement(other.kind === "Interval" ? other : toFiniteSet(other).elements, (element) => {
     onDraw?.();
     if (!isElementOf(element, set)) addBoundedElement(union, element);
@@ -70,6 +77,7 @@ export const combineSets = (
   operator: SetOperationValue["operator"],
   left: Value,
   right: Value,
+  isMember: typeof isElementOf,
   onDraw: (() => void) | undefined,
 ): Value => {
   const isFilteredByInterval =
@@ -78,15 +86,27 @@ export const combineSets = (
     right.kind === "Interval" &&
     typeof left === "object" &&
     left.kind !== "Interval";
+  // TLC's SetEnumValue#diff and #cap ask only the right operand about each element of an unsorted set, in written order.
+  const isFilteredInWrittenOrder =
+    operator !== "\\cup" &&
+    typeof left === "object" &&
+    left.kind === "Set" &&
+    left.writtenElements !== undefined &&
+    !isNormalizedSet(left);
   if (
     isReducibleSet(left) &&
     isReducibleSet(right) &&
     !isMixedSet(left) &&
     !isMixedSet(right) &&
     !isFilteredByInterval &&
-    (operator === "\\cup" || !hasTypedModelValues()) &&
+    !isFilteredInWrittenOrder &&
+    !hasTypedModelValues() &&
     !isBeyondSetBound(left) &&
-    !isBeyondSetBound(right)
+    !isBeyondSetBound(right) &&
+    // TLC sorts the set that SetEnumValue#cup builds, and -coverage counts each tuple that the sort compares with a function.
+    (isMember === isElementOf ||
+      getWrittenSize(left) + getWrittenSize(right) < 2 ||
+      !(canMixElements(left) || canMixElements(right)))
   ) {
     if (operator === "\\cup" && isEmptySet(left)) return right;
     const merge =
@@ -102,6 +122,8 @@ export const combineSets = (
         const merged = merge(leftSet, rightSet);
         if (operator === "\\cup") {
           const written = getWrittenElements(leftSet);
+          // TLC's SetEnumValue#cup and IntervalValue#cup enumerate the right operand, which sorts it in place.
+          markSortedSet(finiteRight);
           const added = getSortedDifference(rightSet, leftSet).elements;
           const isSorted =
             written === leftSet.elements &&
@@ -117,21 +139,16 @@ export const combineSets = (
         if (merged === leftSet && isNormalizedSet(leftSet)) return merged;
         const kept = merged === leftSet ? createSortedSet(merged.elements) : merged;
         setNormalized(kept, isNormalizedReducible(finiteLeft));
-        if (leftSet.writtenElements && !isNormalizedSet(leftSet)) {
-          kept.writtenElements = leftSet.writtenElements.filter((element) =>
-            isElementOf(element, kept),
-          );
-        }
         return kept;
       },
       (reducibleLeft, reducibleRight) =>
-        combineReducible(operator, reducibleLeft, reducibleRight, onDraw),
+        combineReducible(operator, reducibleLeft, reducibleRight, isMember, onDraw),
       left,
       right,
     );
   }
-  if (isReducibleSet(left)) return combineReducible(operator, left, right, onDraw);
+  if (isReducibleSet(left)) return combineReducible(operator, left, right, isMember, onDraw);
   if (operator !== "\\" && isReducibleSet(right))
-    return combineReducible(operator, right, left, onDraw);
+    return combineReducible(operator, right, left, isMember, onDraw);
   return markStreamedSet(createSetOperation(operator, left, right, undefined));
 };

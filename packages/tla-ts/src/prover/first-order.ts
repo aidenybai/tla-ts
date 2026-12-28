@@ -162,3 +162,12 @@ export const printFact = <Printed>(context: Context, print: () => Printed) => {
     return error;
   }
 };
+
+const MAX_SUCCESSORS = 1_000_000;
+
+export const getSuccessorCount = (integer: string) => {
+  const count = Number.parseInt(integer, 10);
+  // Deviation from tlapm: its chain of successors for a numeral past a million runs out of memory.
+  if (count > MAX_SUCCESSORS) throw new TlaUnsupportedError(`the numeral ${integer}`);
+  return count;
+};

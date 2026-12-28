@@ -1,4 +1,5 @@
 import ts from "@typescript/typescript6";
+import { hasModifier } from "../context";
 
 interface Parsed {
   sourceFile: ts.SourceFile;
@@ -129,37 +130,79 @@ const restoreNames = (sourceFile: ts.SourceFile, respellings: readonly Respellin
   return restored === names.size;
 };
 
-const isAsync = (node: ts.Node) =>
-  ts.canHaveModifiers(node) &&
-  (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword);
+const MISREAD_CANDIDATE = /<!--|\b(?:await|let)\b/g;
+
+const findMisreadPositions = (text: string): number[] => {
+  MISREAD_CANDIDATE.lastIndex = 0;
+  const positions: number[] = [];
+  for (;;) {
+    const match = MISREAD_CANDIDATE.exec(text);
+    if (match === null) break;
+    positions.push(match.index);
+  }
+  return positions;
+};
+
+const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions[mid] < start) low = mid + 1;
+    else high = mid;
+  }
+  return low < positions.length && positions[low] < end;
+};
 
 // V8 reads a script's <!--, a non-async await and for (let; as a comment and names, unlike TypeScript.
 const getMisreads = (sourceFile: ts.SourceFile) => {
   const text = sourceFile.text;
+  const positions = findMisreadPositions(text);
+  if (positions.length === 0) return [];
+  const hasOpenComment = text.includes("<!--");
+  const hasAwait = /\bawait\b/.test(text);
+  const hasEmptyLet = /\blet\b/.test(text);
   const found: Respelling[] = [];
-  const visit = (node: ts.Node, isInAsync: boolean): void => {
-    const start = node.getStart(sourceFile);
+  let isInAsync = false;
+  const visit = (node: ts.Node): void => {
+    const kind = node.kind;
+    if (kind <= ts.SyntaxKind.LastToken) return;
+    if (node.pos >= 0 && !hasPositionInRange(positions, node.pos, node.end)) return;
     if (
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.LessThanToken &&
-      text.startsWith("<!--", node.operatorToken.getStart(sourceFile))
+      hasOpenComment &&
+      kind === ts.SyntaxKind.BinaryExpression &&
+      (node as ts.BinaryExpression).operatorToken.kind === ts.SyntaxKind.LessThanToken
     ) {
-      const comment = node.operatorToken.getStart(sourceFile);
-      found.push({ kind: "openComment", start: comment, end: comment + 4 });
-    } else if (ts.isAwaitExpression(node) && !isInAsync && text.startsWith("await", start)) {
-      found.push({ kind: "name", start, end: start + 5, name: "await" });
+      const comment = (node as ts.BinaryExpression).operatorToken.getStart(sourceFile);
+      if (text.startsWith("<!--", comment)) {
+        found.push({ kind: "openComment", start: comment, end: comment + 4 });
+      }
+    } else if (hasAwait && kind === ts.SyntaxKind.AwaitExpression && !isInAsync) {
+      const start = node.getStart(sourceFile);
+      if (text.startsWith("await", start)) {
+        found.push({ kind: "name", start, end: start + 5, name: "await" });
+      }
     } else if (
-      ts.isVariableDeclarationList(node) &&
+      hasEmptyLet &&
+      kind === ts.SyntaxKind.VariableDeclarationList &&
       (node.flags & ts.NodeFlags.Let) !== 0 &&
-      node.declarations.length === 0 &&
-      text.startsWith("let", start)
+      (node as ts.VariableDeclarationList).declarations.length === 0
     ) {
-      found.push({ kind: "name", start, end: start + 3, name: "let" });
+      const start = node.getStart(sourceFile);
+      if (text.startsWith("let", start)) {
+        found.push({ kind: "name", start, end: start + 3, name: "let" });
+      }
     }
-    const isChildInAsync = ts.isFunctionLike(node) ? isAsync(node) : isInAsync;
-    ts.forEachChild(node, (child) => visit(child, isChildInAsync));
+    if (ts.isFunctionLike(node)) {
+      const previous = isInAsync;
+      isInAsync = hasModifier(node, ts.SyntaxKind.AsyncKeyword);
+      ts.forEachChild(node, visit);
+      isInAsync = previous;
+      return;
+    }
+    ts.forEachChild(node, visit);
   };
-  visit(sourceFile, false);
+  visit(sourceFile);
   return found;
 };
 

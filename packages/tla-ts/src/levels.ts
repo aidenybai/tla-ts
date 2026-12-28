@@ -1,5 +1,13 @@
-import { getBuiltBody } from "./lazy-body";
 import {
+  getBuiltBody,
+  getDefinitionNameTable,
+  getLazyDefinitionList,
+  type LazyDefinitionList,
+  type StoredCodeView,
+} from "./lazy-body";
+import { CODE_KINDS } from "./typescript/spec/code-store";
+import {
+  hasSameSetAsPrevious,
   isRecursiveConstruction,
   type AssumeProve,
   type Bound,
@@ -653,11 +661,39 @@ const createPlaceholder = (definition: Definition, maxLevel: number, weight: num
   };
 };
 
+let letScanStack = new Int32Array(256);
+
+const storedTreeHasLet = (code: StoredCodeView, root: number): boolean => {
+  const kinds = code.kinds;
+  const firsts = code.firsts;
+  const counts = code.counts;
+  const operands = code.operands;
+  let sp = 1;
+  letScanStack[0] = root;
+  while (sp > 0) {
+    const node = letScanStack[--sp];
+    if (kinds[node] === CODE_KINDS.Let) return true;
+    const count = counts[node];
+    if (count > 0) {
+      if (sp + count > letScanStack.length) {
+        const grown = new Int32Array(Math.max(letScanStack.length * 2, sp + count));
+        grown.set(letScanStack);
+        letScanStack = grown;
+      }
+      const first = firsts[node];
+      for (let i = 0; i < count; i++) letScanStack[sp++] = operands[first + i];
+    }
+  }
+  return false;
+};
+
 const getRecursiveSections = (
   base: Scope,
   root: ModuleUnit[] | LetExpression,
   hasRecursiveLet = true,
   getInstanceSymbols = (_instance: Instance): Definition[] => [],
+  lazyMeta?: LazyDefinitionList,
+  moduleDefs?: readonly Definition[],
 ) => {
   const sections: RecursiveSection[] = [];
   const pending: Set<string>[] = [];
@@ -720,13 +756,15 @@ const getRecursiveSections = (
     scopes.pop();
   };
 
-  const walkDefinition = (definition: Definition) => {
-    if (definition.kind === "Function") {
-      for (let index = 0; index < definition.bounds.length; index++) {
-        walkExpression(definition.bounds[index].set);
+  const walkDefinition = (definition: Definition, skipBody = false) => {
+    if (!skipBody) {
+      if (definition.kind === "Function") {
+        for (let index = 0; index < definition.bounds.length; index++) {
+          walkExpression(definition.bounds[index].set);
+        }
       }
+      walkInFrame(definition, definition.body);
     }
-    walkInFrame(definition, definition.body);
     if (pendingCount === 0) return;
     const names = (pending[depth] ??= new Set());
     if (definition.isRecursive && names.delete(definition.name)) {
@@ -751,8 +789,93 @@ const getRecursiveSections = (
   const walkUnits = (
     units: ModuleUnit[],
     getInnerInstanceSymbols: (instance: Instance) => Definition[],
+    lazyMeta?: LazyDefinitionList,
+    moduleDefs?: readonly Definition[],
   ) => {
     const recursiveDefinitions = new Map<string, Definition[]>();
+    if (lazyMeta !== undefined && moduleDefs !== undefined && !hasRecursiveLet) {
+      const recursiveNames = new Set<string>();
+      for (let i = 0; i < lazyMeta.extraUnits.length; i++) {
+        const u = lazyMeta.extraUnits[i];
+        if (u.kind === "Recursive") {
+          for (let j = 0; j < u.declarations.length; j++) {
+            recursiveNames.add(u.declarations[j].name);
+          }
+        }
+      }
+      if (recursiveNames.size === 0) return;
+      const table = getDefinitionNameTable(moduleDefs);
+      if (table.uniqueCount === moduleDefs.length) {
+        for (const name of recursiveNames) {
+          const idx = table.getIndex(name);
+          if (idx !== -1) {
+            const def = moduleDefs[idx];
+            if (def.isRecursive) {
+              const named = recursiveDefinitions.get(def.name);
+              if (named) named.push(def);
+              else recursiveDefinitions.set(def.name, [def]);
+            }
+          }
+        }
+      } else {
+        const getNameAt = lazyMeta.getNameAt;
+        for (let i = 0; i < moduleDefs.length; i++) {
+          if (recursiveNames.has(getNameAt(i))) {
+            const def = moduleDefs[i];
+            if (def.isRecursive) {
+              const named = recursiveDefinitions.get(def.name);
+              if (named) named.push(def);
+              else recursiveDefinitions.set(def.name, [def]);
+            }
+          }
+        }
+      }
+      const unitMap = lazyMeta.unitMap;
+      const extraUnits = lazyMeta.extraUnits;
+      for (let i = 0; i < unitMap.length; i++) {
+        const m = unitMap[i];
+        if (pendingCount === 0) {
+          if (m >= 0) continue;
+          const extra = extraUnits[-m - 1];
+          if (extra.kind !== "Recursive") continue;
+          declareRecursive(
+            extra.declarations.flatMap(
+              (declaration) => recursiveDefinitions.get(declaration.name) ?? [],
+            ),
+            extra.location,
+          );
+          continue;
+        }
+        if (m >= 0) {
+          const def = lazyMeta.stored.definitions[m];
+          const skipBody =
+            def.kind === "Operator" &&
+            !storedTreeHasLet(lazyMeta.stored.code, lazyMeta.stored.bodyNodes[m]);
+          walkDefinition(def, skipBody);
+          continue;
+        }
+        const unit = extraUnits[-m - 1];
+        if (unit.kind === "Recursive") {
+          declareRecursive(
+            unit.declarations.flatMap(
+              (declaration) => recursiveDefinitions.get(declaration.name) ?? [],
+            ),
+            unit.location,
+          );
+          continue;
+        }
+        if (unit.kind === "Instance") {
+          const isRechecked = (pending[depth] ??= new Set()).size > 0;
+          for (const definition of getInnerInstanceSymbols(unit.instance))
+            sections.at(-1)?.members.push({ definition, scope: getScope(), isRechecked });
+        }
+        if (unit.kind === "Assumption") walkExpression(unit.assumption.expression);
+        else if (unit.kind === "Theorem" && unit.theorem.statement.kind !== "AssumeProve") {
+          walkExpression(unit.theorem.statement);
+        } else if (unit.kind === "Definition") walkDefinition(unit.definition);
+      }
+      return;
+    }
     for (const unit of units) {
       if (unit.kind !== "Definition" || !unit.definition.isRecursive) continue;
       const named = recursiveDefinitions.get(unit.definition.name);
@@ -783,7 +906,7 @@ const getRecursiveSections = (
     }
   };
 
-  if (Array.isArray(root)) walkUnits(root, getInstanceSymbols);
+  if (Array.isArray(root)) walkUnits(root, getInstanceSymbols, lazyMeta, moduleDefs);
   else walkExpression(root);
   return sections;
 };
@@ -1338,7 +1461,7 @@ export const createLevelAnalyzer = (context: LevelContext) => {
     bound = getBoundNames(bounds),
   ) => {
     const operands = toOperands(expressions, bindFormals(scope, toFormals(bound)));
-    const groups = bounds.filter((range, index) => range.set !== bounds[index - 1]?.set);
+    const groups = bounds.filter((_bound, index) => !hasSameSetAsPrevious(bounds, index));
     const ranges = groups.map((range) => analyze(range.set, scope));
     const data = applyDefined(operator, operands, ranges, bound);
     for (let index = 0; index < ranges.length; index++) {
@@ -2489,6 +2612,71 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       const callee = getConstantCallee(name, args.length);
       return callee && apply(callee, args, exceptAt);
     };
+    const walkDefinitions = (
+      expression: Expression & { kind: "Let" },
+      exceptAt: number | undefined,
+    ) => {
+      if (expression.recursive || expression.instances) return false;
+      const depth = locals.length;
+      for (const inner of expression.definitions)
+        locals.push({ kind: "Pending", name: inner.name });
+      for (let index = 0; index < expression.definitions.length; index++) {
+        const inner = expression.definitions[index];
+        const outerAllParams = allParams;
+        const outerOwnAllParams = ownAllParams;
+        const outerNonLeibnizParams = nonLeibnizParams;
+        allParams = undefined;
+        ownAllParams = undefined;
+        nonLeibnizParams = undefined;
+        const params =
+          inner.kind === "Operator" && inner.params.length === 0
+            ? walk(inner.body, exceptAt)
+            : undefined;
+        locals[depth + index] = {
+          kind: "Let",
+          name: inner.name,
+          params: params ?? 0,
+          applied,
+          allParams,
+          nonLeibnizParams,
+        };
+        allParams = outerAllParams;
+        ownAllParams = outerOwnAllParams;
+        nonLeibnizParams = outerNonLeibnizParams;
+        if (params === undefined) return false;
+      }
+      return true;
+    };
+    const walkBranches = (
+      expression: Expression & { kind: "If" | "Let" },
+      exceptAt: number | undefined,
+    ) => {
+      const depth = locals.length;
+      let last: Expression = expression;
+      let params = 0;
+      let appliedParams = 0;
+      let isApplying = false;
+      let hasBranch = false;
+      while (last.kind === "If" || last.kind === "Let") {
+        if (last.kind === "Let") {
+          if (!walkDefinitions(last, exceptAt)) return undefined;
+          last = last.body;
+          continue;
+        }
+        const branch = apply(IF_LEVELS, [last.condition, last.consequent], exceptAt);
+        if (branch === undefined) return undefined;
+        params |= branch;
+        if (applied !== undefined) isApplying = true;
+        appliedParams |= applied ?? branch;
+        hasBranch = true;
+        last = last.alternative;
+      }
+      const rest = hasBranch ? apply(IF_LEVELS, [last], exceptAt) : walk(last, exceptAt);
+      locals.length = depth;
+      if (rest === undefined) return undefined;
+      if (isApplying || applied !== undefined) applied = appliedParams | (applied ?? rest);
+      return params | rest;
+    };
     const walk = (expression: Expression, exceptAt: number | undefined): number | undefined => {
       switch (expression.kind) {
         case "Number":
@@ -2513,11 +2701,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
             exceptAt,
           );
         case "If":
-          return apply(
-            IF_LEVELS,
-            [expression.condition, expression.consequent, expression.alternative],
-            exceptAt,
-          );
+        case "Let":
+          return walkBranches(expression, exceptAt);
         case "Case":
           return apply(
             CASE_LEVELS,
@@ -2527,43 +2712,6 @@ export const createLevelAnalyzer = (context: LevelContext) => {
             ],
             exceptAt,
           );
-        case "Let": {
-          if (expression.recursive || expression.instances) return undefined;
-          const depth = locals.length;
-          for (const inner of expression.definitions)
-            locals.push({ kind: "Pending", name: inner.name });
-          for (let index = 0; index < expression.definitions.length; index++) {
-            const inner = expression.definitions[index];
-            const outerAllParams = allParams;
-            const outerOwnAllParams = ownAllParams;
-            const outerNonLeibnizParams = nonLeibnizParams;
-            allParams = undefined;
-            ownAllParams = undefined;
-            nonLeibnizParams = undefined;
-            const params =
-              inner.kind === "Operator" && inner.params.length === 0
-                ? walk(inner.body, exceptAt)
-                : undefined;
-            locals[depth + index] = {
-              kind: "Let",
-              name: inner.name,
-              params: params ?? 0,
-              applied,
-              allParams,
-              nonLeibnizParams,
-            };
-            allParams = outerAllParams;
-            ownAllParams = outerOwnAllParams;
-            nonLeibnizParams = outerNonLeibnizParams;
-            if (params === undefined) {
-              locals.length = depth;
-              return undefined;
-            }
-          }
-          const body = walk(expression.body, exceptAt);
-          locals.length = depth;
-          return body;
-        }
         case "Forall":
         case "Exists":
           return applyBound(
@@ -2894,19 +3042,61 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       (maximum, levels) => Math.max(maximum, levels.level),
       CONSTANT_LEVEL,
     );
-    const getBound = (names: (levels: OperatorLevels) => ReadonlySet<string>) =>
-      recursive.flatMap((member, index) =>
-        [...names(firstPass[index])].map((name) => ({ name, entry: member.scope.get(name) })),
-      );
+    const getBound = (names: (levels: OperatorLevels) => ReadonlySet<string>) => {
+      const seen = new Map<string, Set<ScopeEntry | undefined>>();
+      const result: { name: string; entry: ScopeEntry | undefined }[] = [];
+      let hasFormal = false;
+      for (let index = 0; index < recursive.length; index++) {
+        const member = recursive[index];
+        const scope = member.scope;
+        for (const name of names(firstPass[index])) {
+          const entry = scope.get(name);
+          let entries = seen.get(name);
+          if (entries === undefined) {
+            entries = new Set([entry]);
+            seen.set(name, entries);
+            result.push({ name, entry });
+            if (entry?.kind === "Formal") hasFormal = true;
+          } else if (!entries.has(entry)) {
+            entries.add(entry);
+            result.push({ name, entry });
+            if (entry?.kind === "Formal") hasFormal = true;
+          }
+        }
+      }
+      return { items: result, hasFormal };
+    };
     const params = getBound((levels) => levels.params);
     const allParams = getBound((levels) => levels.allParams);
+    const sharedPlainParams = !params.hasFormal
+      ? new Set(params.items.map((item) => item.name))
+      : undefined;
+    const sharedPlainAllParams = !allParams.hasFormal
+      ? new Set(allParams.items.map((item) => item.name))
+      : undefined;
     const getMemberParams = (
       member: SectionMember,
       own: ReadonlySet<string>,
-      bound: typeof params,
+      bound: { items: { name: string; entry: ScopeEntry | undefined }[]; hasFormal: boolean },
+      sharedPlain: Set<string> | undefined,
     ) => {
+      if (sharedPlain !== undefined) {
+        let isSubset = true;
+        for (const name of own) {
+          if (!sharedPlain.has(name)) {
+            isSubset = false;
+            break;
+          }
+        }
+        if (isSubset) return sharedPlain;
+        const memberParams = new Set(sharedPlain);
+        for (const name of own) memberParams.add(name);
+        return memberParams;
+      }
       const memberParams = new Set(own);
-      for (const param of bound) {
+      const items = bound.items;
+      for (let index = 0; index < items.length; index++) {
+        const param = items[index];
         const local = member.scope.get(param.name);
         memberParams.add(
           param.entry?.kind !== "Formal" ||
@@ -2925,8 +3115,8 @@ export const createLevelAnalyzer = (context: LevelContext) => {
       definitionLevels.set(member.definition, {
         ...levels,
         level: Math.max(levels.level, level),
-        params: getMemberParams(member, levels.params, params),
-        allParams: getMemberParams(member, levels.allParams, allParams),
+        params: getMemberParams(member, levels.params, params, sharedPlainParams),
+        allParams: getMemberParams(member, levels.allParams, allParams, sharedPlainAllParams),
       });
       if (member.isRechecked && !member.definition.isRecursive) {
         staleDefinitions.add(member.definition);
@@ -3198,11 +3388,14 @@ export const addRecursiveSections = (
   recursiveSections: WeakMap<Definition, SectionMember[]>,
   getInstanceSymbols: (instance: Instance) => Definition[],
 ) => {
+  const lazyMeta = getLazyDefinitionList(module.definitions);
   const sections = getRecursiveSections(
     new Map(),
     module.units,
     module.hasRecursiveLet,
     getInstanceSymbols,
+    lazyMeta,
+    module.definitions,
   );
   for (const section of sections)
     for (const member of section.members) recursiveSections.set(member.definition, section.members);

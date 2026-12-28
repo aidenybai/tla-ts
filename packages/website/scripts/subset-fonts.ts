@@ -14,39 +14,53 @@ interface FontSubset {
   weight: string;
   style: string;
   variationAxes: SubsetOptions["variationAxes"];
-  isInline: boolean;
 }
 
 const FONTS: FontSubset[] = [
   {
-    family: "Allo",
-    fileName: "allo.woff2",
-    source: "node_modules/allo-font/fonts/webfonts/AlloVariableFriendly.woff2",
+    family: "Inter",
+    fileName: "inter.woff2",
+    source: "node_modules/inter-ui/variable/InterVariable.woff2",
     text: FONT_TEXT,
     weight: "400 600",
     style: "normal",
-    variationAxes: { wght: { min: 400, max: 600 } },
-    isInline: false,
+    variationAxes: { wght: { min: 400, max: 600 }, opsz: 16 },
   },
   {
-    family: "Allo",
-    fileName: "allo-bold.woff2",
-    source: "node_modules/allo-font/fonts/webfonts/AlloVariableFriendly.woff2",
+    family: "Inter",
+    fileName: "inter-bold.woff2",
+    source: "node_modules/inter-ui/variable/InterVariable.woff2",
     text: FONT_TEXT,
     weight: "700",
     style: "normal",
     variationAxes: { wght: 700, opsz: 16 },
-    isInline: false,
   },
   {
-    family: "Allo",
-    fileName: "allo-italic.woff2",
-    source: "node_modules/allo-font/fonts/webfonts/Allo-Oblique.woff2",
+    family: "TeX Gyre Schola",
+    fileName: "schola.woff2",
+    source: "fonts/tex-gyre-schola/texgyreschola-regular.otf",
+    text: FONT_TEXT,
+    weight: "400",
+    style: "normal",
+    variationAxes: undefined,
+  },
+  {
+    family: "TeX Gyre Schola",
+    fileName: "schola-bold.woff2",
+    source: "fonts/tex-gyre-schola/texgyreschola-bold.otf",
+    text: FONT_TEXT,
+    weight: "700",
+    style: "normal",
+    variationAxes: undefined,
+  },
+  {
+    family: "TeX Gyre Schola",
+    fileName: "schola-italic.woff2",
+    source: "fonts/tex-gyre-schola/texgyreschola-italic.otf",
     text: FONT_TEXT,
     weight: "400",
     style: "italic",
     variationAxes: undefined,
-    isInline: false,
   },
   {
     family: "OpenMono",
@@ -56,17 +70,6 @@ const FONTS: FontSubset[] = [
     weight: "400",
     style: "normal",
     variationAxes: undefined,
-    isInline: false,
-  },
-  {
-    family: "Departure Mono",
-    fileName: "departure-mono.woff2",
-    source: "fonts/departure-mono/DepartureMono-Regular.woff2",
-    text: "TLA-ts 404 Formally Verified TypeScript",
-    weight: "400",
-    style: "normal",
-    variationAxes: undefined,
-    isInline: true,
   },
   {
     family: "Caveat",
@@ -76,7 +79,6 @@ const FONTS: FontSubset[] = [
     weight: "600",
     style: "normal",
     variationAxes: undefined,
-    isInline: false,
   },
 ];
 
@@ -93,14 +95,14 @@ const subsets = await Promise.all(
 for (let index = 0; index < FONTS.length; index++) {
   const font = FONTS[index];
 
-  if (!font.isInline) writeFileSync(join(GENERATED_DIRECTORY, font.fileName), subsets[index]);
+  writeFileSync(join(GENERATED_DIRECTORY, font.fileName), subsets[index]);
 }
 writeFileSync(
   join(GENERATED_DIRECTORY, "fonts.css"),
   FONTS.map(
-    (font, index) => `@font-face {
+    (font) => `@font-face {
   font-family: "${font.family}";
-  src: url("${font.isInline ? `data:font/woff2;base64,${subsets[index].toString("base64")}` : `./${font.fileName}`}") format("woff2");
+  src: url("./${font.fileName}") format("woff2");
   font-weight: ${font.weight};
   font-style: ${font.style};
   font-display: swap;

@@ -1,20 +1,34 @@
-import { toEnumeratedSet } from "../builtins";
+import { getSetArgumentElements } from "../builtins";
 import { TlaEvaluationError } from "../errors";
 import { prettyPrint } from "../pretty-print";
 import type { TlcVersion } from "./version";
 import {
+  addCost,
   createRecord,
+  createSet,
   createSortedFunction,
   createTuple,
+  type CartesianProduct,
+  type ChargeTable,
   formatValue,
+  getBinomialCoefficient,
+  getCardinality,
+  getElementCostModel,
   getFunctionDomain,
   getIntervalSize,
-  type IntervalValue,
-  isEmptySet,
+  getKSubsetDrawElements,
+  getSortedFiniteElements,
+  getValueNode,
+  isCartesianProduct,
+  isChargedEmpty,
   isOverriddenSet,
   isTlcEnumerable,
+  type KSubsetValue,
+  markSortedSet,
   MAXIMUM_INTEGER,
-  toFiniteSet,
+  normalizeShallowly,
+  setCostModel,
+  toSetEnumLikeTlc,
   type Value,
 } from "../values";
 
@@ -23,6 +37,7 @@ export interface JavaRandom {
   nextInt: (bound: number) => number;
   nextLong: () => bigint;
   nextDouble: () => number;
+  getState: () => bigint;
 }
 
 const MULTIPLIER = 0x5deece66dn;
@@ -49,6 +64,7 @@ export const createJavaRandom = (seed: bigint): JavaRandom => {
     },
     nextLong: () => BigInt.asIntN(64, (BigInt(next(32)) << 32n) + BigInt(next(32))),
     nextDouble: () => (next(26) * 2 ** 27 + next(27)) * 2 ** -53,
+    getState: () => state,
   };
 };
 
@@ -289,32 +305,61 @@ interface Product {
   create: (elements: Value[]) => Value;
 }
 
-const getProduct = (set: Value): Product | undefined => {
-  if (typeof set !== "object") return undefined;
+// TLC's needBigInteger asks for emptiness, except in 1.7.4, and sizes the constituents, which size() then does again.
+const isLargeProduct = (
+  set: CartesianProduct,
+  version: TlcVersion,
+  charges: ChargeTable | undefined,
+) => {
+  const isProbed = version !== "1.7.4";
   if (set.kind === "FunctionSet") {
-    // Deviation from TLC: SetOfFcnsValue#FcnProduct normalizes the null that toSetEnum gives for a domain such as Nat and throws a NullPointerException, where tla-ts enumerates [D -> R] and reports the domain as that enumeration does.
-    if (isOverriddenSet(set.domain)) return undefined;
-    const domain = getFunctionDomain(set.domain);
-    const range = isTlcEnumerable(set.range) ? toFiniteSet(set.range).elements : [];
-    return {
-      lists: domain.map(() => range),
-      create: (elements) => createSortedFunction(domain, elements),
-    };
+    if (
+      isProbed &&
+      (isChargedEmpty(charges, set.domain) ||
+        isChargedEmpty(charges, set.range) ||
+        getCardinality(set.range, version, charges) === 1)
+    ) {
+      return false;
+    }
+    const rangeSize = getCardinality(set.range, version, charges);
+    return rangeSize ** getCardinality(set.domain, version, charges) > MAXIMUM_INTEGER;
   }
-  if (set.kind === "RecordSet") {
-    return {
-      lists: set.sets.map((field) => toFiniteSet(field).elements),
-      create: (elements) =>
-        createRecord(set.names.map((name, index): [string, Value] => [name, elements[index]])),
-    };
+  if (isProbed && isChargedEmpty(charges, set)) return false;
+  let size = 1;
+  for (const constituent of set.kind === "RecordSet" ? set.sets : set.factors) {
+    size *= getCardinality(constituent, version, charges);
+    if (size > MAXIMUM_INTEGER) return true;
   }
-  if (set.kind === "ProductSet") {
-    return {
-      lists: set.factors.map((factor) => toFiniteSet(factor).elements),
-      create: createTuple,
-    };
+  return false;
+};
+
+const getProduct = (set: CartesianProduct): Product => {
+  switch (set.kind) {
+    case "FunctionSet": {
+      const domainSet = toSetEnumLikeTlc(set.domain);
+      markSortedSet(domainSet);
+      const domain = getFunctionDomain(domainSet);
+      const range = isTlcEnumerable(set.range) ? toSetEnumLikeTlc(set.range).elements : [];
+      return {
+        lists: domain.map(() => range),
+        create: (elements) => createSortedFunction(domain, elements),
+      };
+    }
+    case "RecordSet":
+      return {
+        lists: set.sets.map((constituent) => toSetEnumLikeTlc(constituent).elements),
+        create: (elements) =>
+          setCostModel(
+            createRecord(set.names.map((name, index): [string, Value] => [name, elements[index]])),
+            getElementCostModel(set.cost),
+          ),
+      };
+    case "ProductSet":
+      return {
+        lists: set.factors.map((constituent) => toSetEnumLikeTlc(constituent).elements),
+        create: (elements) => setCostModel(createTuple(elements), getElementCostModel(set.cost)),
+      };
   }
-  return undefined;
 };
 
 export const getEnumeratedFactors = (set: Value, version: TlcVersion) =>
@@ -322,85 +367,193 @@ export const getEnumeratedFactors = (set: Value, version: TlcVersion) =>
     ? set.factors
     : undefined;
 
+interface IndexedSet {
+  size: bigint;
+  getElement: (index: bigint) => Value;
+}
+
+const openIndexedSet = (
+  set: Value,
+  version: TlcVersion,
+  charges: ChargeTable | undefined,
+): IndexedSet => {
+  if (typeof set === "object" && set.kind === "Interval") {
+    return {
+      size: BigInt(Math.max(0, set.high - set.low + 1)),
+      getElement: (index) => set.low + Number(index),
+    };
+  }
+  if (
+    typeof set === "object" &&
+    isCartesianProduct(set) &&
+    !getEnumeratedFactors(set, version) &&
+    // Deviation from TLC: SetOfFcnsValue#FcnProduct normalizes the null that toSetEnum gives for a domain such as Nat and throws a NullPointerException, where tla-ts enumerates [D -> R] and reports the domain as that enumeration does.
+    !(set.kind === "FunctionSet" && isOverriddenSet(set.domain))
+  ) {
+    if (version !== "1.7.4" && isChargedEmpty(charges, set)) {
+      return { size: 0n, getElement: () => createTuple([]) };
+    }
+    if (!isLargeProduct(set, version, charges)) getCardinality(set, version, charges);
+    const product = getProduct(set);
+    return {
+      size: product.lists.reduce((total, list) => total * BigInt(list.length), 1n),
+      getElement: (index) => product.create(getProductElements(product.lists, index)),
+    };
+  }
+  const elements = getSortedFiniteElements(charges ? toSetEnumLikeTlc(set) : set);
+  return { size: BigInt(elements.length), getElement: (index) => elements[Number(index)] };
+};
+
 export const getRandomSubset = (
   count: number,
   set: Value,
   random: JavaRandom,
   version: TlcVersion,
+  charges?: ChargeTable,
 ): Value[] => {
-  // TLC's SetOfFcnsOrRcdsValue#elements asks isEmpty first, so an empty set of functions, records or tuples skips a constituent it can't enumerate, while other sets convert without the probe.
-  if (
-    typeof set === "object" &&
-    (set.kind === "FunctionSet" || set.kind === "RecordSet" || set.kind === "ProductSet") &&
-    isEmptySet(set)
-  ) {
-    return [];
-  }
-  if (typeof set === "object" && set.kind === "Interval") {
-    return getSubsetIndices(
-      createSubsetEnumerator(count, Math.max(0, set.high - set.low + 1), random, version),
-    ).map((index) => set.low + Number(index));
-  }
-  const product = getEnumeratedFactors(set, version) ? undefined : getProduct(set);
-  if (product) {
-    const size = product.lists.reduce((total, list) => total * BigInt(list.length), 1n);
-    const indices =
-      size > BigInt(MAXIMUM_INTEGER)
-        ? getLargeSubsetIndices(count, size, random)
-        : getSubsetIndices(createSubsetEnumerator(count, Number(size), random, version));
-    return indices.map((index) => product.create(getProductElements(product.lists, index)));
-  }
-  const elements = toFiniteSet(set).elements;
-  return getSubsetIndices(createSubsetEnumerator(count, elements.length, random, version)).map(
-    (index) => elements[Number(index)],
-  );
+  const indexed = openIndexedSet(set, version, charges);
+  const indices =
+    indexed.size > BigInt(MAXIMUM_INTEGER)
+      ? getLargeSubsetIndices(count, indexed.size, random)
+      : getSubsetIndices(createSubsetEnumerator(count, Number(indexed.size), random, version));
+  return indices.map((index) => indexed.getElement(index));
 };
 
-export interface RandomInterval {
-  kind: "RandomInterval";
-  some: (visit: (element: number) => boolean) => boolean;
+const isConvertedApart = (set: Value) =>
+  typeof set === "object" &&
+  (set.kind === "Union" || set.kind === "SetOperation" || set.kind === "FilteredSet");
+
+export interface RandomOrder {
+  next: () => Value | undefined;
+  restart: () => void;
+  retry: () => void;
 }
 
-export const createRandomInterval = (
-  interval: IntervalValue,
+const EMPTY_ORDER: RandomOrder = { next: () => undefined, restart: () => {}, retry: () => {} };
+
+const MAXIMUM_RETRIED_DRAWS = 1000;
+
+const createKSubsetOrder = (
+  set: KSubsetValue,
   random: JavaRandom,
-  version: TlcVersion,
-): RandomInterval => {
-  const size = getIntervalSize(interval.low, interval.high);
-  const enumerator = createSubsetEnumerator(size, size, random, version);
+  charges: ChargeTable | undefined,
+): RandomOrder => {
+  const elements = getKSubsetDrawElements(set, charges);
+  if (elements === undefined) return EMPTY_ORDER;
+  const count = Number(getBinomialCoefficient(elements.length, set.size));
+  const drawn = new Set<string>();
+  let isDrawnOut = false;
+  let drawCount = 0;
   return {
-    kind: "RandomInterval",
-    some: (visit) => {
-      for (let position = 0; position < enumerator.count; position++) {
-        if (visit(interval.low + Number(enumerator.nextIndex(position)))) return true;
+    next: () => {
+      // Deviation from TLC: RandomSubsetGenerator never ends, so TLC hangs when no subset gives a state, where tla-ts stops after a draw past the last new subset. It draws up to 1000 subsets if the body draws random numbers, since the body may then take a subset it rejected before.
+      if (isDrawnOut) return undefined;
+      drawCount++;
+      isDrawnOut = drawn.size === count;
+      const positions: number[] = [];
+      for (let position = 0; position < elements.length; position++) {
+        const probability = (set.size - positions.length) / (elements.length - position);
+        if (random.nextDouble() <= probability) positions.push(position);
+        if (positions.length === set.size) break;
       }
-      return false;
+      drawn.add(positions.join());
+      return createSet(positions.map((position) => elements[position]));
+    },
+    restart: () => {
+      drawn.clear();
+      isDrawnOut = false;
+      drawCount = 0;
+    },
+    retry: () => {
+      if (drawCount >= MAXIMUM_RETRIED_DRAWS) return;
+      drawn.clear();
+      isDrawnOut = false;
     },
   };
 };
 
+// TLC's Enumerable#elements(Ordering.RANDOMIZED) asks for the size first, except of SUBSET S, and draws an element only when it is asked for one.
+export const createRandomOrder = (
+  set: Value,
+  random: JavaRandom,
+  version: TlcVersion,
+  charges?: ChargeTable,
+): RandomOrder => {
+  if (typeof set === "object" && set.kind === "KSubset") {
+    return createKSubsetOrder(set, random, charges);
+  }
+  if (typeof set !== "object" || set.kind !== "Subset") getCardinality(set, version, charges);
+  const indexed = openIndexedSet(set, version, charges);
+  const size = Number(indexed.size);
+  const node = charges && isConvertedApart(set) ? getValueNode(charges, set) : undefined;
+  // TLC's EnumerableValue#elements(k) lists a set that has no enumerator of its own, up to the null after its last element.
+  if (charges && node !== undefined) addCost(charges.costs, node, size + 1);
+  const enumerator = createSubsetEnumerator(size, size, random, version);
+  let position = 0;
+  return {
+    next: () =>
+      position < enumerator.count
+        ? indexed.getElement(enumerator.nextIndex(position++))
+        : undefined,
+    restart: () => {
+      position = 0;
+    },
+    retry: () => {},
+  };
+};
+
+export const visitRandomDraw = (
+  orders: RandomOrder[],
+  random: JavaRandom,
+  visit: () => boolean,
+) => {
+  const state = random.getState();
+  if (visit()) return true;
+  if (random.getState() !== state) for (const order of orders) order.retry();
+  return false;
+};
+
+export const someRandomElement = (
+  set: Value,
+  random: JavaRandom,
+  version: TlcVersion,
+  charges: ChargeTable | undefined,
+  visit: (element: Value) => boolean,
+) => {
+  const order = createRandomOrder(set, random, version, charges);
+  const orders = [order];
+  for (let element = order.next(); element !== undefined; element = order.next()) {
+    const drawn = element;
+    if (visitRandomDraw(orders, random, () => visit(drawn))) return true;
+  }
+  return false;
+};
+
 export const getRandomElement = (set: Value, random: JavaRandom): Value => {
-  if (typeof set === "object" && set.kind === "FunctionSet") {
-    // TLC builds the chosen function without the interval its domain came from.
-    const domain = [...toEnumeratedSet(set.domain, "RandomElement", "a finite set", set).elements];
-    return createSortedFunction(
-      domain,
-      domain.map(() => getRandomElement(set.range, random)),
-    );
-  }
-  if (typeof set === "object" && set.kind === "RecordSet") {
-    return createRecord(
-      set.names.map((name, index): [string, Value] => [
-        name,
-        getRandomElement(set.sets[index], random),
-      ]),
-    );
-  }
-  if (typeof set === "object" && set.kind === "ProductSet") {
+  if (typeof set === "object" && isCartesianProduct(set)) {
+    normalizeShallowly(set);
+    if (set.kind === "FunctionSet") {
+      // TLC builds the chosen function without the interval its domain came from.
+      const domain = Array.from(
+        getSetArgumentElements(set.domain, "RandomElement", "a finite set", set),
+      );
+      return createSortedFunction(
+        domain,
+        domain.map(() => getRandomElement(set.range, random)),
+      );
+    }
+    if (set.kind === "RecordSet") {
+      return createRecord(
+        set.names.map((name, index): [string, Value] => [
+          name,
+          getRandomElement(set.sets[index], random),
+        ]),
+      );
+    }
     return createTuple(set.factors.map((factor) => getRandomElement(factor, random)));
   }
   if (typeof set === "object" && set.kind === "Interval") {
-    const size = Math.max(0, set.high - set.low + 1);
+    const size = getIntervalSize(set.low, set.high);
     const offset = Math.floor(random.nextDouble() * size);
     if (offset >= size) {
       throw new TlaEvaluationError(
@@ -409,7 +562,7 @@ export const getRandomElement = (set: Value, random: JavaRandom): Value => {
     }
     return set.low + offset;
   }
-  const elements = toEnumeratedSet(set, "RandomElement", "a finite set").elements;
+  const elements = getSetArgumentElements(set, "RandomElement", "a finite set");
   const index = Math.floor(random.nextDouble() * elements.length);
   if (index >= elements.length) {
     throw new TlaEvaluationError(`Index ${index} out of bounds for length ${elements.length}`);

@@ -1,6 +1,6 @@
 import { defineRule } from "vite-plus/lint/plugins";
 import type { ESTree } from "vite-plus/lint/plugins";
-import { type FunctionNode, getEnclosingFunction, getMethodName } from "./syntax";
+import { type FunctionNode, getEnclosingFunction, getMethodName, isSpreadOf } from "./syntax";
 
 const getAccumulatorName = (reducer: FunctionNode): string | null => {
   const call = reducer.parent;
@@ -12,26 +12,9 @@ const getAccumulatorName = (reducer: FunctionNode): string | null => {
   return accumulator?.type === "Identifier" ? accumulator.name : null;
 };
 
-const getLiterals = (value: ESTree.Expression): ESTree.Expression[] =>
-  value.type === "ArrayExpression" || value.type === "ObjectExpression"
-    ? [value]
-    : value.type === "ParenthesizedExpression"
-      ? getLiterals(value.expression)
-      : value.type === "ConditionalExpression"
-        ? [...getLiterals(value.consequent), ...getLiterals(value.alternate)]
-        : [];
-
-const isGrowingCopy = (literal: ESTree.Expression, name: string): boolean => {
-  const members =
-    literal.type === "ArrayExpression"
-      ? literal.elements
-      : literal.type === "ObjectExpression"
-        ? literal.properties
-        : [];
-  const isAccumulator = (member: (typeof members)[number]) =>
-    member?.type === "SpreadElement" &&
-    member.argument.type === "Identifier" &&
-    member.argument.name === name;
+const isGrowingCopy = (literal: ESTree.ArrayExpression | ESTree.ObjectExpression, name: string) => {
+  const members = literal.type === "ArrayExpression" ? literal.elements : literal.properties;
+  const isAccumulator = (member: (typeof members)[number]) => isSpreadOf(member, name);
   return members.some(isAccumulator) && members.some((member) => !isAccumulator(member));
 };
 
@@ -46,8 +29,18 @@ export const noReduceSpreads = defineRule({
     const check = (reducer: FunctionNode | null, value: ESTree.Expression) => {
       const name = reducer && getAccumulatorName(reducer);
       if (!name) return;
-      for (const literal of getLiterals(value)) {
-        if (isGrowingCopy(literal, name)) context.report({ node: literal, messageId: "spread" });
+      const pending = [value];
+      for (let node = pending.pop(); node; node = pending.pop()) {
+        if (node.type === "ConditionalExpression") {
+          pending.push(node.alternate, node.consequent);
+        } else if (node.type === "ParenthesizedExpression") {
+          pending.push(node.expression);
+        } else if (
+          (node.type === "ArrayExpression" || node.type === "ObjectExpression") &&
+          isGrowingCopy(node, name)
+        ) {
+          context.report({ node, messageId: "spread" });
+        }
       }
     };
     return {

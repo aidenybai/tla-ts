@@ -1,51 +1,75 @@
 import ts from "@typescript/typescript6";
 import { isStackOverflow, TlaTypeScriptError } from "../errors";
+import { splitNodeLines } from "../paths";
+import { isErrorNamed } from "../realm-checks";
 import { hasUseStrict, isStrictScope } from "./spec/eval-code";
 import { getV8SyntaxError } from "./v8-syntax/parser";
+
+const SK = ts.SyntaxKind;
+const NF = ts.NodeFlags;
+const forEachChild = ts.forEachChild;
+const SK_LAST_TOKEN = SK.LastToken;
+const SK_FIRST_ASSIGNMENT = SK.FirstAssignment;
+const SK_LAST_ASSIGNMENT = SK.LastAssignment;
+const SK_BINARY_EXPRESSION = SK.BinaryExpression;
+const SK_PREFIX_UNARY_EXPRESSION = SK.PrefixUnaryExpression;
+const SK_POSTFIX_UNARY_EXPRESSION = SK.PostfixUnaryExpression;
+const SK_PLUS_PLUS_TOKEN = SK.PlusPlusToken;
+const SK_MINUS_MINUS_TOKEN = SK.MinusMinusToken;
+const SK_FOR_IN_STATEMENT = SK.ForInStatement;
+const SK_FOR_OF_STATEMENT = SK.ForOfStatement;
+const SK_CALL_EXPRESSION = SK.CallExpression;
+const SK_PARENTHESIZED_EXPRESSION = SK.ParenthesizedExpression;
+const SK_VARIABLE_STATEMENT = SK.VariableStatement;
+const SK_WITH_STATEMENT = SK.WithStatement;
 
 const createRejection = (message: string, node: ts.Node) =>
   new TlaTypeScriptError(`SyntaxError: ${message}`, node);
 
 const rejectLexicalWithBody = (node: ts.Node) => {
   if (
-    !ts.isVariableStatement(node) ||
-    !ts.isWithStatement(node.parent) ||
-    (node.declarationList.flags & ts.NodeFlags.BlockScoped) === 0
+    node.kind !== SK_VARIABLE_STATEMENT ||
+    node.parent?.kind !== SK_WITH_STATEMENT ||
+    ((node as ts.VariableStatement).declarationList.flags & NF.BlockScoped) === 0
   ) {
     return;
   }
   throw createRejection("A declaration can't be the body of a statement", node);
 };
 
-const getAssignedTarget = (node: ts.Node) => {
-  if (ts.isBinaryExpression(node)) {
-    const kind = node.operatorToken.kind;
-    return kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment
-      ? node.left
+export const getAssignedTarget = (node: ts.Node) => {
+  const kind = node.kind;
+  if (kind === SK_BINARY_EXPRESSION) {
+    const binary = node as ts.BinaryExpression;
+    const opKind = binary.operatorToken.kind;
+    return opKind >= SK_FIRST_ASSIGNMENT && opKind <= SK_LAST_ASSIGNMENT ? binary.left : undefined;
+  }
+  if (kind === SK_PREFIX_UNARY_EXPRESSION || kind === SK_POSTFIX_UNARY_EXPRESSION) {
+    const unary = node as ts.PrefixUnaryExpression | ts.PostfixUnaryExpression;
+    return unary.operator === SK_PLUS_PLUS_TOKEN || unary.operator === SK_MINUS_MINUS_TOKEN
+      ? unary.operand
       : undefined;
   }
-  if (ts.isPrefixUnaryExpression(node) || ts.isPostfixUnaryExpression(node)) {
-    return node.operator === ts.SyntaxKind.PlusPlusToken ||
-      node.operator === ts.SyntaxKind.MinusMinusToken
-      ? node.operand
-      : undefined;
-  }
-  return ts.isForInStatement(node) || ts.isForOfStatement(node) ? node.initializer : undefined;
+  return kind === SK_FOR_IN_STATEMENT || kind === SK_FOR_OF_STATEMENT
+    ? (node as ts.ForInStatement | ts.ForOfStatement).initializer
+    : undefined;
 };
 
 const getAssignedTargetMessage = (node: ts.Node) =>
-  ts.isBinaryExpression(node)
+  node.kind === SK_BINARY_EXPRESSION
     ? "Invalid left-hand side in assignment"
-    : ts.isPrefixUnaryExpression(node)
+    : node.kind === SK_PREFIX_UNARY_EXPRESSION
       ? "Invalid left-hand side expression in prefix operation"
-      : ts.isPostfixUnaryExpression(node)
+      : node.kind === SK_POSTFIX_UNARY_EXPRESSION
         ? "Invalid left-hand side expression in postfix operation"
         : "Invalid left-hand side in for-loop";
 
 const getCallAssignment = (node: ts.Node) => {
   let target = getAssignedTarget(node);
-  while (target !== undefined && ts.isParenthesizedExpression(target)) target = target.expression;
-  return target !== undefined && ts.isCallExpression(target) ? target : undefined;
+  while (target !== undefined && target.kind === SK_PARENTHESIZED_EXPRESSION) {
+    target = (target as ts.ParenthesizedExpression).expression;
+  }
+  return target !== undefined && target.kind === SK_CALL_EXPRESSION ? target : undefined;
 };
 
 // Deviation from Node: V8 throws a ReferenceError at run time for strict code that assigns to a call.
@@ -58,12 +82,12 @@ const hasStrictCallAssignment = (node: ts.Node, isOuterStrict: boolean): boolean
   const isStrict = isOuterStrict || isStrictScope(node);
   return (
     (isStrict && getCallAssignment(node) !== undefined) ||
-    ts.forEachChild(node, (child) => hasStrictCallAssignment(child, isStrict)) === true
+    forEachChild(node, (child) => hasStrictCallAssignment(child, isStrict)) === true
   );
 };
 
 const getNodeAt = (node: ts.Node, position: number): ts.Node =>
-  ts.forEachChild(node, (child) =>
+  forEachChild(node, (child) =>
     child.getStart() <= position && position < child.getEnd()
       ? getNodeAt(child, position)
       : undefined,
@@ -107,6 +131,12 @@ require("node:worker_threads").parentPort.on("message", (request) => {
 const isScriptFile = (sourceFile: ts.SourceFile) =>
   sourceFile.impliedNodeFormat !== ts.ModuleKind.ESNext && !ts.isExternalModule(sourceFile);
 
+const VM_ACCEPTED_SCRIPTS = new WeakSet<ts.SourceFile>();
+
+export const markVmAcceptedScript = (sourceFile: ts.SourceFile) => {
+  VM_ACCEPTED_SCRIPTS.add(sourceFile);
+};
+
 // Bun's vm parses with JavaScriptCore, so under Bun a Node on the path parses the file.
 const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceFile)) => {
   const host = globalThis.process;
@@ -114,11 +144,12 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
   if (vm === undefined) return undefined;
   const isBun = host.versions.bun !== undefined;
   if (isScript && !isBun) {
+    if (VM_ACCEPTED_SCRIPTS.has(sourceFile)) return { error: undefined };
     try {
       new vm.Script(sourceFile.text, { filename: sourceFile.fileName });
       return { error: undefined };
     } catch (error) {
-      if (!(error instanceof SyntaxError)) throw error;
+      if (!isErrorNamed(error, "SyntaxError")) throw error;
       const line = /:(\d+)$/.exec(error.stack?.split("\n")[0] ?? "")?.[1];
       return { error: { message: error.message, line: Number(line ?? 1), arrow: undefined } };
     }
@@ -132,7 +163,7 @@ const getNodeParse = (sourceFile: ts.SourceFile, isScript = isScriptFile(sourceF
     );
   if (run.error !== undefined) return undefined;
   if (run.status === 0) return { error: undefined };
-  const lines = run.stderr.split("\n");
+  const lines = splitNodeLines(run.stderr);
   const message = lines.find((line) => line.startsWith("SyntaxError: "));
   const line = /:(\d+)$/.exec(lines.find((inner) => /:\d+$/.test(inner)) ?? "")?.[1];
   return message === undefined
@@ -157,18 +188,49 @@ export const getModuleSyntaxError = (path: string, text: string) =>
     ),
   )?.error;
 
+let sharedModulesWorker: InstanceType<typeof import("node:worker_threads").Worker> | undefined;
+
+const MAX_ACCEPTED_MODULE_TEXTS = 256;
+const MAX_ACCEPTED_MODULE_CHARS = 8 * 1024 * 1024;
+const acceptedModuleTextCache = new Map<string, number>();
+let acceptedModuleTextChars = 0;
+
+const rememberAcceptedModuleText = (text: string) => {
+  const len = text.length;
+  if (len > 2 * 1024 * 1024) return;
+  if (acceptedModuleTextCache.has(text)) {
+    acceptedModuleTextCache.delete(text);
+    acceptedModuleTextCache.set(text, len);
+    return;
+  }
+  while (
+    acceptedModuleTextCache.size >= MAX_ACCEPTED_MODULE_TEXTS ||
+    (acceptedModuleTextCache.size > 0 && acceptedModuleTextChars + len > MAX_ACCEPTED_MODULE_CHARS)
+  ) {
+    const oldest = acceptedModuleTextCache.entries().next().value;
+    if (oldest === undefined) break;
+    acceptedModuleTextCache.delete(oldest[0]);
+    acceptedModuleTextChars -= oldest[1];
+  }
+  acceptedModuleTextCache.set(text, len);
+  acceptedModuleTextChars += len;
+};
+
 export const createModulesParser = () => {
   const host = globalThis.process;
   const threads = host?.getBuiltinModule?.("node:worker_threads");
   if (threads === undefined || host.versions.bun !== undefined) return undefined;
-  let worker: InstanceType<typeof threads.Worker> | undefined;
   const getWorker = () => {
-    if (worker !== undefined) return worker;
-    worker = new threads.Worker(MODULES_WORKER, {
+    if (sharedModulesWorker !== undefined) return sharedModulesWorker;
+    const worker = new threads.Worker(MODULES_WORKER, {
       eval: true,
       execArgv: ["--experimental-vm-modules", "--no-warnings"],
     });
     worker.unref();
+    worker.on("exit", () => {
+      if (sharedModulesWorker === worker) sharedModulesWorker = undefined;
+    });
+    sharedModulesWorker = worker;
     return worker;
   };
   return {
@@ -181,16 +243,32 @@ export const createModulesParser = () => {
       channel.port1.close();
       return accepted;
     },
-    close: () => void worker?.terminate(),
+    close: () => {},
   };
 };
+
+const PORTED_PARSE_MAX_LENGTH = 65_536;
 
 export const getNodeParses = (
   sourceFiles: readonly ts.SourceFile[],
   parser: ReturnType<typeof createModulesParser>,
 ) => {
   const host = globalThis.process;
-  const modules = sourceFiles.filter((sourceFile) => !isScriptFile(sourceFile));
+  const modules: ts.SourceFile[] = [];
+  const portedAccepted = new Set<ts.SourceFile>();
+  for (let index = 0; index < sourceFiles.length; index++) {
+    const sourceFile = sourceFiles[index];
+    if (isScriptFile(sourceFile)) continue;
+    const text = sourceFile.text;
+    if (acceptedModuleTextCache.has(text)) {
+      portedAccepted.add(sourceFile);
+    } else if (text.length <= PORTED_PARSE_MAX_LENGTH && !hasPortedEarlyError(text)) {
+      rememberAcceptedModuleText(text);
+      portedAccepted.add(sourceFile);
+    } else {
+      modules.push(sourceFile);
+    }
+  }
   const texts = modules.map((module) => module.text);
   const run =
     parser !== undefined || host?.getBuiltinModule?.("node:vm") === undefined || texts.length === 0
@@ -207,10 +285,14 @@ export const getNodeParses = (
       : run === undefined || run.error !== undefined || run.status !== 0
         ? []
         : JSON.parse(run.stdout);
+  for (let i = 0; i < accepted.length && i < modules.length; i++) {
+    if (accepted[i] === true) {
+      rememberAcceptedModuleText(modules[i].text);
+      portedAccepted.add(modules[i]);
+    }
+  }
   return sourceFiles.map((sourceFile) =>
-    accepted[modules.indexOf(sourceFile)] === true
-      ? { error: undefined }
-      : getNodeParse(sourceFile),
+    portedAccepted.has(sourceFile) ? { error: undefined } : getNodeParse(sourceFile),
   );
 };
 
@@ -250,6 +332,37 @@ export const isScriptRejected = (source: string) => {
   );
 };
 
+const TRIVIA = String.raw`(?:\s|\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/|\/\/[^\n\r\u2028\u2029]*(?![^\n\r\u2028\u2029]))*`;
+
+export const WITH_STATEMENT_CANDIDATE = new RegExp(String.raw`\bwith${TRIVIA}\(`);
+
+const CALL_ASSIGNMENT_CANDIDATE = new RegExp(
+  String.raw`\+\+|--|\)${TRIVIA}(?:(?:[+\-*/%&|^]|<<|>>|>>>|\*\*|&&|\|\||\?\?)?=(?![=>])|\b(?:in|of)\b)`,
+  "g",
+);
+
+const findCallAssignmentPositions = (text: string): number[] => {
+  CALL_ASSIGNMENT_CANDIDATE.lastIndex = 0;
+  const positions: number[] = [];
+  for (;;) {
+    const match = CALL_ASSIGNMENT_CANDIDATE.exec(text);
+    if (match === null) break;
+    positions.push(match.index);
+  }
+  return positions;
+};
+
+const hasPositionInRange = (positions: readonly number[], start: number, end: number): boolean => {
+  let low = 0;
+  let high = positions.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (positions[mid] < start) low = mid + 1;
+    else high = mid;
+  }
+  return low < positions.length && positions[low] < end;
+};
+
 export const rejectEarlyErrors = (
   sourceFile: ts.SourceFile,
   parse = getNodeParse(sourceFile),
@@ -261,17 +374,73 @@ export const rejectEarlyErrors = (
     const lineStarts = sourceFile.getLineStarts();
     throw createRejection(error.message, getNodeAt(sourceFile, lineStarts[error.line - 1] ?? 0));
   }
+  const text = sourceFile.text;
+  const isTopStrict = isModule || hasUseStrict(sourceFile.statements);
+  const hasWith = !isTopStrict && WITH_STATEMENT_CANDIDATE.test(text);
+  const canPrune = !hasWith;
+  if (!isTopStrict && !hasWith && !text.includes("use strict") && !/\bclass\b/.test(text)) {
+    return;
+  }
+  const candidatePositions = canPrune ? findCallAssignmentPositions(text) : undefined;
+  if (candidatePositions !== undefined && candidatePositions.length === 0) return;
+  const checkCallAssignment = (node: ts.Node, kind: ts.SyntaxKind) => {
+    if (kind === SK_BINARY_EXPRESSION) {
+      const binary = node as ts.BinaryExpression;
+      const opKind = binary.operatorToken.kind;
+      if (
+        opKind >= SK_FIRST_ASSIGNMENT &&
+        opKind <= SK_LAST_ASSIGNMENT &&
+        (binary.left.kind === SK_CALL_EXPRESSION ||
+          binary.left.kind === SK_PARENTHESIZED_EXPRESSION)
+      ) {
+        rejectCallAssignment(binary);
+      }
+      return;
+    }
+    if (kind === SK_PREFIX_UNARY_EXPRESSION || kind === SK_POSTFIX_UNARY_EXPRESSION) {
+      const op = (node as ts.PrefixUnaryExpression | ts.PostfixUnaryExpression).operator;
+      if (op === SK_PLUS_PLUS_TOKEN || op === SK_MINUS_MINUS_TOKEN) {
+        rejectCallAssignment(node);
+      }
+      return;
+    }
+    if (kind === SK_FOR_IN_STATEMENT || kind === SK_FOR_OF_STATEMENT) {
+      rejectCallAssignment(node);
+    }
+  };
   const visitStrict = (node: ts.Node): void => {
-    rejectLexicalWithBody(node);
-    rejectCallAssignment(node);
-    ts.forEachChild(node, visitStrict);
+    const kind = node.kind;
+    if (kind <= SK_LAST_TOKEN) return;
+    if (
+      candidatePositions !== undefined &&
+      node.pos >= 0 &&
+      !hasPositionInRange(candidatePositions, node.pos, node.end)
+    ) {
+      return;
+    }
+    if (hasWith && kind === SK_VARIABLE_STATEMENT) rejectLexicalWithBody(node);
+    checkCallAssignment(node, kind);
+    forEachChild(node, visitStrict);
   };
   const visitSloppy = (node: ts.Node): void => {
+    const kind = node.kind;
+    if (kind <= SK_LAST_TOKEN) return;
+    if (
+      candidatePositions !== undefined &&
+      node.pos >= 0 &&
+      !hasPositionInRange(candidatePositions, node.pos, node.end)
+    ) {
+      return;
+    }
     if (isStrictScope(node)) return visitStrict(node);
-    rejectLexicalWithBody(node);
-    ts.forEachChild(node, visitSloppy);
+    if (hasWith && kind === SK_VARIABLE_STATEMENT) rejectLexicalWithBody(node);
+    forEachChild(node, visitSloppy);
   };
-  (isModule || hasUseStrict(sourceFile.statements) ? visitStrict : visitSloppy)(sourceFile);
+  if (isTopStrict) {
+    visitStrict(sourceFile);
+  } else {
+    visitSloppy(sourceFile);
+  }
 };
 
 export const rejectScriptEarlyErrors = (sourceFile: ts.SourceFile) =>
@@ -296,7 +465,7 @@ const compileCommonJs = (vm: typeof import("node:vm"), fileName: string, code: s
     vm.compileFunction(code, COMMON_JS_PARAMETERS, { filename: fileName });
     return undefined;
   } catch (error) {
-    if (!(error instanceof SyntaxError)) throw error;
+    if (!isErrorNamed(error, "SyntaxError")) throw error;
     return error;
   }
 };

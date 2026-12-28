@@ -104,7 +104,7 @@ const getActionFlowGraphFull = (flow: ActionFlow) => {
     else clusters.set(context, [id]);
   }
   let text = DOT_HEADER;
-  for (const [context, ids] of getHashMapOrder([...clusters], (cluster) =>
+  for (const [context, ids] of getHashMapOrder(clusters, (cluster) =>
     getJavaHashCode(cluster[0]),
   )) {
     // TLC uses Java's Math#abs, which leaves Integer.MIN_VALUE negative.

@@ -12,3 +12,4 @@ export const createPartsContext = <Value>(rootName: string) => {
 };
 
 export const APPLE_PLATFORM = /Mac|iPhone|iPad/;
+export const ZOOM_STEP = 1.25;

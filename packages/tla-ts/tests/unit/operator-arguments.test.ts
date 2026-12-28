@@ -287,6 +287,56 @@ describe("an action with operators for arguments splits as TLC's Tool#getActions
     ]).toEqual([0, ["4 states generated, 4 distinct states found, 0 states left on queue."]]);
   });
 
+  it.each([
+    ["a LAMBDA", "Step(LAMBDA n : n * x + 1)", ["x = 0", "x = 1", "x = 2"]],
+    ["a named operator", "Step(Scaled) \\/ Step(LAMBDA n : n + 2)", ["x = 0", "x = 2"]],
+  ])(
+    "applies %s that SANY's * levels constant to the state when it rebuilds a trace, where TLC's OpLambdaValue holds no state",
+    (_kind, next, states) => {
+      const run = runSpec(["-noGenerateSpecTE"], "OperatorTraced", [
+        [
+          "OperatorTraced.tla",
+          `---- MODULE OperatorTraced ----\nEXTENDS Naturals\nVARIABLE x\nStep(F(_)) == x < 3 /\\ x' = F(x)\nScaled(n) == n * x\nInit == x = 0\nNext == ${next}\nInv == x < 2\n====\n`,
+        ],
+        ["OperatorTraced.cfg", "INIT Init\nNEXT Next\nINVARIANT Inv\nCHECK_DEADLOCK FALSE\n"],
+      ]);
+      expect([run.status, run.lines.filter((line) => line.startsWith("x = "))]).toEqual([
+        12,
+        states,
+      ]);
+    },
+  );
+
+  it.each([
+    ["a LAMBDA", "Step(LAMBDA n : n <=> 2)", "line 7, col 25 to line 7, col 31"],
+    ["a named operator", "Step(Bad)", "line 5, col 11 to line 5, col 17"],
+  ])(
+    "records no frames in %s that a split action applies when it rebuilds a trace, as TLC's OpLambdaValue evaluates with the Tool that built it",
+    (_kind, next, location) => {
+      const run = runSpec(["-noGenerateSpecTE"], "OperatorFrames", [
+        [
+          "OperatorFrames.tla",
+          `---- MODULE OperatorFrames ----\nEXTENDS Naturals\nVARIABLE x\nStep(F(_)) == x < 3 /\\ x' = F(x)\nBad(n) == n <=> 2\nInit == x = 0\nNext == ${next}\n====\n`,
+        ],
+        ["OperatorFrames.cfg", "INIT Init\nNEXT Next\n"],
+      ]);
+      const frames = run.lines.indexOf("expressions at the following positions:");
+      expect([
+        run.lines.includes(`${location} of module OperatorFrames`),
+        run.lines.slice(frames + 1, frames + 6),
+      ]).toEqual([
+        true,
+        [
+          "0. Line 4, column 15 to line 4, column 32 in OperatorFrames",
+          "1. Line 4, column 15 to line 4, column 19 in OperatorFrames",
+          "2. Line 4, column 24 to line 4, column 32 in OperatorFrames",
+          "3. Line 4, column 29 to line 4, column 32 in OperatorFrames",
+          "",
+        ],
+      ]);
+    },
+  );
+
   it("names an operator an instance imports by the instance, as SANY names its OpDefNode", () => {
     const run = runSpec(["-noGenerateSpecTE", "-config", "Instanced.cfg"], "Outer");
     const step = "<I!Step(<Operator I!Twice>) line 4, col 1 to line 4, col 31 of module Outer>";

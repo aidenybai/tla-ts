@@ -1,7 +1,9 @@
 import { getTlcFingerprint } from "./tlc/fingerprint";
 import { createJavaRandom, type JavaRandom } from "./tlc/random";
 import { createFunction, createRecord, type Value } from "./values";
-import type { EvalControl } from "./evaluate";
+import type { EvalControl, State } from "./evaluate";
+import type { FileSystem } from "./json";
+import type { LiteralCalls } from "./literals";
 import type { LiveSource } from "./liveness-checker";
 import type { SpecAction } from "./spec-description";
 import type { TlcVersion } from "./tlc/version";
@@ -23,9 +25,20 @@ interface KeptStateObject {
   current: StateObject | undefined;
 }
 
+export const MODULE_LOAD = "";
+
+export type LeftTask = "timer" | "immediate" | "message" | "work" | "waiters";
+
+/** Receives the binding that a call names, or MODULE_LOAD for the code of the module, the first task that it left, and whether it ran in a state of the search. */
+export type TaskListener = (binding: string, task: LeftTask, isInSearch: boolean) => void;
+
+/** Receives the binding of a call in the search that throws an error that is no violation. Returns what takes the text of the error, where a note still needs it. */
+export type ThrowListener = (binding: string) => ((text: Value) => void) | undefined;
+
 export interface CheckerRuntime {
   getLevel: (state: (Value | undefined)[]) => number;
   getBehavior: (state: Value[]) => Value[][];
+  getAliasBehavior: (() => State[]) | undefined;
   getSpecification: () => Value;
   counterExample: Value | undefined;
   counterExamples: WeakSet<Value & object>;
@@ -41,6 +54,7 @@ export interface CheckerRuntime {
   runWithStartupRandom: <Result>(evaluate: () => Result) => Result;
   runWithCurrentState: <Result>(state: Value[] | undefined, evaluate: () => Result) => Result;
   runWithEvalControl: <Result>(control: EvalControl, evaluate: () => Result) => Result;
+  runWithoutNotes: <Result>(evaluate: () => Result) => Result;
   getSimulationValue:
     | ((key: string, state: (Value | undefined)[] | undefined) => Value | undefined)
     | undefined;
@@ -48,21 +62,26 @@ export interface CheckerRuntime {
   sumPossibleCounts: (() => Map<string, number>) | undefined;
   evaluateAtStartup: <Result>(evaluate: () => Result, name: string) => Result;
   pause: (() => void) | undefined;
+  files: FileSystem;
   readLine: (() => string | undefined) | undefined;
   printPrompt: (text: string, code?: number) => void;
   printed: number;
   warn: (code: number, text: string) => void;
+  hasWarned: boolean;
   isWarningEnabled: boolean;
+  usedStartupRandom: boolean;
   isTool: boolean;
   hasUserFile: boolean;
   version: TlcVersion;
   seed: bigint;
   workers: number;
   maxHeapObjects: number | undefined;
+  shouldLearnStop: ((message: string) => boolean) | undefined;
+  isStopLearned: (message: string) => boolean;
   isSeen: (state: Value[]) => boolean;
   markExplored: ((state: Value[]) => void) | undefined;
   getSuccessorAction: (state: Value[], next: Value[]) => SpecAction | undefined;
-  toRecord: (state: Value[]) => Record<string, Value>;
+  toRecord: (state: State) => Record<string, Value>;
   generatedStates: number;
   distinctStates: number;
   initialStates: number;
@@ -78,7 +97,26 @@ export interface CheckerRuntime {
   checkDeadlock: boolean;
   startedAt: number;
   evalControl: EvalControl;
+  leftTask: LeftTask | undefined;
+  onTaskLeft: TaskListener | undefined;
+  thrownBinding: Value | undefined;
+  onThrow: ThrowListener | undefined;
+  reportedEvents: Set<string>;
+  metLaws: Set<string>;
+  onLawMet: ((name: string) => void) | undefined;
+  literalCalls: LiteralCalls | undefined;
 }
+
+export const reportLeftTask = (
+  runtime: CheckerRuntime,
+  binding: string,
+  state: (Value | undefined)[] | undefined,
+) => {
+  if (runtime.leftTask === undefined) return;
+  const isInSearch = state !== undefined && !isBeforeChecker(state);
+  if (isInSearch) runtime.reportedEvents.add(`task ${binding}`);
+  runtime.onTaskLeft?.(binding, runtime.leftTask, isInSearch);
+};
 
 export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerRuntime => {
   const startupRandom = createJavaRandom(seed);
@@ -105,6 +143,7 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
   const runtime: CheckerRuntime = {
     getLevel: () => 0,
     getBehavior: () => [],
+    getAliasBehavior: undefined,
     getSpecification: () => createRecord([]),
     counterExample: undefined,
     counterExamples: new WeakSet(),
@@ -120,9 +159,15 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     setEveryWorkerRegister: undefined,
     sumPossibleCounts: undefined,
     getRandom: () => {
-      if (isStartup) return startupRandom;
+      if (isStartup) {
+        runtime.usedStartupRandom = true;
+        return startupRandom;
+      }
       const state = isWorkerStateSet ? workerState : runtime.getCurrentState();
-      if (state === undefined && !isWorkerStateSet) return startupRandom;
+      if (state === undefined && !isWorkerStateSet) {
+        runtime.usedStartupRandom = true;
+        return startupRandom;
+      }
       if (state !== undefined) setSeedState(state);
       if (seedState !== undefined) {
         workerRandom.setSeed(runtime.getFingerprint(seedState) ^ BigInt.asUintN(64, seed));
@@ -182,6 +227,25 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
         runtime.evalControl = outer;
       }
     },
+    runWithoutNotes: (evaluate) => {
+      const outer = {
+        onTaskLeft: runtime.onTaskLeft,
+        onThrow: runtime.onThrow,
+        reportedEvents: runtime.reportedEvents,
+        metLaws: runtime.metLaws,
+        onLawMet: runtime.onLawMet,
+      };
+      runtime.onTaskLeft = undefined;
+      runtime.onThrow = undefined;
+      runtime.reportedEvents = new Set();
+      runtime.metLaws = new Set();
+      runtime.onLawMet = undefined;
+      try {
+        return evaluate();
+      } finally {
+        Object.assign(runtime, outer);
+      }
+    },
     runWithStartupRandom: (evaluate) => {
       const wasStartup = isStartup;
       isStartup = true;
@@ -193,17 +257,27 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     },
     evaluateAtStartup: (evaluate) => runtime.runWithStartupRandom(evaluate),
     pause: undefined,
+    files: {
+      readFile: undefined,
+      writeFile: undefined,
+      appendFile: undefined,
+      makeDirectory: undefined,
+    },
     readLine: undefined,
     printPrompt: () => {},
     printed: 0,
     warn: () => {},
+    hasWarned: false,
     isWarningEnabled: true,
+    usedStartupRandom: false,
     isTool: false,
     hasUserFile: false,
     version: "master",
     seed,
     workers: 1,
     maxHeapObjects: undefined,
+    shouldLearnStop: undefined,
+    isStopLearned: (message) => !isStartup && runtime.shouldLearnStop?.(message) === true,
     generatedStates: 0,
     distinctStates: 0,
     initialStates: 0,
@@ -219,11 +293,23 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     checkDeadlock: shouldCheckDeadlock,
     startedAt: Date.now(),
     evalControl: "Clear",
+    leftTask: undefined,
+    onTaskLeft: undefined,
+    thrownBinding: undefined,
+    onThrow: undefined,
+    reportedEvents: new Set(),
+    metLaws: new Set(),
+    onLawMet: undefined,
+    literalCalls: undefined,
   };
   return runtime;
 };
 
 export const EMPTY_STATE: (Value | undefined)[] = [];
+export const UNROLL_STATE: (Value | undefined)[] = [];
+
+export const isBeforeChecker = (state: (Value | undefined)[] | undefined) =>
+  state === EMPTY_STATE || state === UNROLL_STATE;
 
 export const PERIODIC_STATE: (Value | undefined)[] = [];
 

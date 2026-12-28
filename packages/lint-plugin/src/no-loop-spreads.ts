@@ -1,23 +1,13 @@
 import { defineRule } from "vite-plus/lint/plugins";
 import type { ESTree } from "vite-plus/lint/plugins";
-import { getEnclosingLoop } from "./syntax";
+import { getEnclosingLoop, isSpreadOf } from "./syntax";
 
 const isCopyOf = (value: ESTree.Expression, name: string): boolean => {
   if (value.type === "ArrayExpression") {
-    return value.elements.some(
-      (element) =>
-        element?.type === "SpreadElement" &&
-        element.argument.type === "Identifier" &&
-        element.argument.name === name,
-    );
+    return value.elements.some((element) => isSpreadOf(element, name));
   }
   if (value.type === "ObjectExpression") {
-    return value.properties.some(
-      (property) =>
-        property.type === "SpreadElement" &&
-        property.argument.type === "Identifier" &&
-        property.argument.name === name,
-    );
+    return value.properties.some((property) => isSpreadOf(property, name));
   }
   return (
     value.type === "CallExpression" &&

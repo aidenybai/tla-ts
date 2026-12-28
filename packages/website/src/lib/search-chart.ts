@@ -1,5 +1,5 @@
-import { getChartLayout, type CardSize } from "@/lib/statechart-layout";
-import { getPath, type Search } from "./search";
+import { getChartLayout, type CardSize } from "./statechart-layout";
+import { getPath, getStatesById, type Search } from "./search";
 
 const MOST_LABEL_CHARACTERS = 32;
 
@@ -7,7 +7,7 @@ export type ChartRole = "start" | "failing" | "end" | "plain";
 
 export const getSearchChart = (search: Search, cardSize: CardSize | undefined) => {
   const states = search.listedStates;
-  const statesById = new Map(states.map((state) => [state.id, state]));
+  const statesById = getStatesById(states);
   const failingPath = getPath(statesById, states.find((state) => state.isFailing)?.id);
   const failingSteps = new Set(failingPath.map((state) => `${state.parentId} ${state.id}`));
   const sources = new Set(

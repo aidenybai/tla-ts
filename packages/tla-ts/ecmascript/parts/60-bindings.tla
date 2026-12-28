@@ -41,14 +41,19 @@ IteratorComplete(s, r) ==
   IF IsAbrupt(d) THEN d ELSE Ok(d.s, ToBooleanValue(Val(d)))
 
 \* IteratorStepValue (§7.4.10), returning [done, value, iterator] with the updated record. When it
-\* is abrupt, the iterator is done. When next is %ArrayIteratorPrototype%.next, its result object
-\* is never allocated, since no code can observe it, and a heap that never frees would keep it.
+\* is abrupt, the iterator is done. When next is %ArrayIteratorPrototype%.next, or that of a Map or
+\* a Set, its result object is never allocated, since no code can observe it, and a heap that never
+\* frees would keep it.
 IteratorStepValue(s, it) ==
   IF it.kind = "list" THEN
     IF it.list = <<>> THEN Ok(s, [done |-> TRUE, value |-> Undefined, iterator |-> Done(it)])
     ELSE Ok(s, [done |-> FALSE, value |-> Head(it.list), iterator |-> [it EXCEPT !.list = Tail(@)]])
-  ELSE IF IsObject(it.next) /\ O(s, it.next).class = "builtin" /\ O(s, it.next).slots.id = <<"ArrayIterator", "next">> THEN
-    LET r == InCallerRealm(s, ArrayIteratorResume(EnterRealm(s, O(s, it.next).slots.realm), it.iterator)) IN
+  ELSE IF IsObject(it.next) /\ O(s, it.next).class = "builtin"
+          /\ O(s, it.next).slots.id \in {<<"ArrayIterator", "next">>, <<"MapIterator", "next">>, <<"SetIterator", "next">>} THEN
+    LET family == O(s, it.next).slots.id[1]
+        entered == EnterRealm(s, O(s, it.next).slots.realm)
+        r == InCallerRealm(s, IF family = "ArrayIterator" THEN ArrayIteratorResume(entered, it.iterator)
+                              ELSE CollectionIteratorResume(entered, it.iterator, IF family = "MapIterator" THEN "mapIterator" ELSE "setIterator")) IN
     IF IsAbrupt(r) THEN r
     ELSE IF Val(r).done THEN Ok(r.s, [done |-> TRUE, value |-> Undefined, iterator |-> Done(it)])
     ELSE Ok(r.s, [done |-> FALSE, value |-> Val(r).value, iterator |-> it])

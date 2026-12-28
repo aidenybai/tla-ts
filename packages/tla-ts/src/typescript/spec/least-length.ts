@@ -101,12 +101,19 @@ const getShapeHash = (
 export const getLeastLengths = (definitions: readonly CodeDefinition[]) => {
   const store = getCodeStore();
   const renamed = new Uint8Array(store.texts.length);
-  for (const name of [
-    ...definitions.map((definition) => definition.name),
-    ...[...HOOKS.keys()].flatMap((hook) => [hook, `Program${hook}`]),
-  ]) {
-    const id = store.textIds.get(name);
+  for (let index = 0; index < definitions.length; index++) {
+    const definition = definitions[index];
+    const id =
+      definition.code !== undefined
+        ? store.names[definition.code]
+        : store.textIds.get(definition.name);
     if (id !== undefined) renamed[id] = 1;
+  }
+  for (const hook of HOOKS.keys()) {
+    const rawId = store.textIds.get(hook);
+    if (rawId !== undefined) renamed[rawId] = 1;
+    const programId = store.textIds.get(`Program${hook}`);
+    if (programId !== undefined) renamed[programId] = 1;
   }
   const floor: LengthFloor = {
     renamed,

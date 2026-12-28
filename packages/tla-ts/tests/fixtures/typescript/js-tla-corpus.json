@@ -17388,13 +17388,13 @@
       "runs": [
         {
           "name": "agrees with Node on entry.cjs",
-          "stop": "tla-ts can't read the message that Node writes for an error it throws"
+          "stop": "exports is not defined"
         },
         {
           "name": "rejects another outcome of entry.cjs",
           "replace": ["ly,", "ly,late"],
           "thrown": "seen early,,1,true,string,true,true",
-          "stop": "tla-ts can't read the message that Node writes for an error it throws"
+          "stop": "exports is not defined"
         }
       ]
     },
@@ -21824,13 +21824,13 @@
       "runs": [
         {
           "name": "agrees with Node on for-in-key.cjs",
-          "stop": "tla-ts can't read the message that Node writes for an error it throws"
+          "stop": "require is not defined"
         },
         {
           "name": "rejects another outcome of for-in-key.cjs",
           "replace": ["=2", "=3"],
           "thrown": "seen a=1+b=2;children",
-          "stop": "tla-ts can't read the message that Node writes for an error it throws"
+          "stop": "require is not defined"
         }
       ]
     },
@@ -22069,14 +22069,18 @@
       ]
     },
     {
-      "name": "BigInts > stops at a member of Node's process object, which tla-ts doesn't model",
+      "name": "BigInts > reads process.nextTick, as TypeScript's isNodeLikeSystem does",
       "fileName": "tests/fixtures/typescript/common-js/typing.ts",
       "isModule": true,
-      "source": "/// <reference types=\"node\" />\n        const box = { isNode: false };\n        box.isNode = typeof process !== \"undefined\" && !!process.nextTick;\n      ",
+      "source": "/// <reference types=\"node\" />\n        const box = { isNode: false };\n        box.isNode = typeof process !== \"undefined\" && !!process.nextTick;\n        if (box.isNode !== true) throw new Error(\"isNode \" + box.isNode);\n      ",
       "runs": [
         {
-          "name": "stops where a script reads process.nextTick, as TypeScript's isNodeLikeSystem does",
-          "stop": "tla-ts can't run the host's process, which JS.tla leaves out"
+          "name": "agrees with Node"
+        },
+        {
+          "name": "rejects another result",
+          "replace": ["!== true", "!== false"],
+          "thrown": "isNode true"
         }
       ]
     },
@@ -23189,17 +23193,17 @@
     },
     {
       "name": "tags",
-      "source": "\n    export const stop = () => process.exit();\n    let count = 0;\n    /** @fair */\n    export const tick = () => {\n      if (count >= 3) return;\n      count++;\n    };\n    /** @eventually */\n    export const reachesThree = () => count === 3;\n  ",
+      "source": "\n    import { TLA } from \"tla\";\n    export const stop = () => process.exit();\n    let count = 0;\n    export const tick = () => {\n      if (count >= 3) return;\n      count++;\n    };\n    TLA.fair(tick);\n    export const reachesThree = TLA.eventually(() => count === 3);\n  ",
       "runs": [
         { "name": "checks eventually with weak fairness (1)", "status": "success" },
         {
           "name": "checks eventually with weak fairness (2)",
-          "replace": ["/** @fair */", ""],
+          "replace": ["TLA.fair(tick);", ""],
           "status": "liveness-violation"
         },
         {
           "name": "checks a temporal property for every parameter value",
-          "source": "\n      type Proc = 1 | 2;\n      let waiting = new Set<Proc>();\n      let served = new Set<Proc>();\n      /** @fair */\n      export const arrive = (proc: Proc) => {\n        if (waiting.has(proc) || served.has(proc)) return;\n        waiting.add(proc);\n      };\n      /** @fair */\n      export const serve = (proc: Proc) => {\n        if (!waiting.has(proc)) return;\n        waiting.delete(proc);\n        served.add(proc);\n      };\n      /** @fair */\n      export const leave = (proc: Proc) => {\n        if (!served.has(proc)) return;\n        served.delete(proc);\n      };\n      const isServed = (proc: Proc) => served.has(proc);\n      /** @alwaysEventually */\n      export const isServedOften = (proc: Proc) => served.has(proc);\n      /** @leadsTo isServed */\n      export const isWaiting = (proc: Proc) => waiting.has(proc);\n    ",
+          "source": "\n      import { TLA } from \"tla\";\n      type Proc = 1 | 2;\n      let waiting = new Set<Proc>();\n      let served = new Set<Proc>();\n      export const arrive = (proc: Proc) => {\n        if (waiting.has(proc) || served.has(proc)) return;\n        waiting.add(proc);\n      };\n      TLA.fair(arrive);\n      export const serve = (proc: Proc) => {\n        if (!waiting.has(proc)) return;\n        waiting.delete(proc);\n        served.add(proc);\n      };\n      TLA.fair(serve);\n      export const leave = (proc: Proc) => {\n        if (!served.has(proc)) return;\n        served.delete(proc);\n      };\n      TLA.fair(leave);\n      const isServed = (proc: Proc) => served.has(proc);\n      export const isServedOften = TLA.always(TLA.eventually((proc: Proc) => served.has(proc)));\n      export const isWaiting = TLA.leadsTo((proc: Proc) => waiting.has(proc), isServed);\n    ",
           "status": "success"
         },
         {
@@ -23210,18 +23214,18 @@
         },
         {
           "name": "stops exploring past a constraint",
-          "source": "\n      let count = 0;\n      export const step = () => {\n        count++;\n      };\n      /** @constraint */\n      export const isSmall = () => count <= 2;\n    ",
+          "source": "\n      import { TLA } from \"tla\";\n      let count = 0;\n      export const step = () => {\n        count++;\n      };\n      export const isSmall = TLA.constraint(() => count <= 2);\n    ",
           "status": "success",
           "distinct": 3
         },
         {
           "name": "checks a step property against the state before the step",
-          "source": "\n      let count = 0;\n      export const step = () => {\n        count = count === 2 ? 0 : count + 1;\n      };\n      /** @always */\n      export const neverDecreases = (before: { count: number }) => count >= before.count;\n    ",
+          "source": "\n      import { TLA } from \"tla\";\n      let count = 0;\n      export const step = () => {\n        count = count === 2 ? 0 : count + 1;\n      };\n      export const neverDecreases = TLA.always((before: { count: number }) => count >= before.count);\n    ",
           "status": "liveness-violation"
         },
         {
-          "name": "reads the description after a @leadsTo target",
-          "source": "\n      export const stop = () => process.exit();\n      let count: 0 | 1 | 2 = 0;\n      /** @fair */\n      export const increment = () => {\n        if (count === 2) return;\n        count = count === 0 ? 1 : 2;\n      };\n      const isDone = () => count === 2;\n      /**\n       * @leadsTo isDone\n       * Counting always reaches two.\n       */\n      export const isCounting = () => count < 2;\n    ",
+          "name": "reads the description after a TLA.leadsTo target",
+          "source": "\n      import { TLA } from \"tla\";\n      export const stop = () => process.exit();\n      let count: 0 | 1 | 2 = 0;\n      export const increment = () => {\n        if (count === 2) return;\n        count = count === 0 ? 1 : 2;\n      };\n      TLA.fair(increment);\n      const isDone = () => count === 2;\n      export const isCounting = TLA.leadsTo(() => count < 2, isDone);\n    ",
           "status": "success"
         },
         {
@@ -23229,11 +23233,11 @@
           "source": "\n          \n          type Proc = \"p1\" | \"p2\";\n          let busy = new Set<Proc>();\n          export const start = (proc: Proc) => {\n            busy.add(proc);\n          };\n        ",
           "status": "success",
           "distinct": 3,
-          "correction": "Without @symmetric, today's compiler found 4 distinct states, as it kept a Set without its insertion order; a search of the module in Node finds 5. No step names a Proc or reads the Set's order, so tla-ts finds the symmetry itself and keeps 3, as with the tag."
+          "correction": "Without TLA.symmetric, today's compiler found 4 distinct states, as it kept a Set without its insertion order; a search of the module in Node finds 5. No step names a Proc or reads the Set's order, so tla-ts finds the symmetry itself and keeps 3, as with TLA.symmetric."
         },
         {
           "name": "reduces states with a symmetric type (2)",
-          "source": "\n          /** @symmetric */\n          type Proc = \"p1\" | \"p2\";\n          let busy = new Set<Proc>();\n          export const start = (proc: Proc) => {\n            busy.add(proc);\n          };\n        ",
+          "source": "\n          import { TLA } from \"tla\";\n          TLA.symmetric<Proc>();\n          type Proc = \"p1\" | \"p2\";\n          let busy = new Set<Proc>();\n          export const start = (proc: Proc) => {\n            busy.add(proc);\n          };\n        ",
           "status": "success",
           "distinct": 3
         },
@@ -23245,7 +23249,7 @@
         },
         {
           "name": "passes the state before a step as a value",
-          "source": "\n      interface State { count: number }\n      let count = 0;\n      export const step = () => {\n        count = count === 2 ? 0 : count + 1;\n      };\n      const isGrowing = (from: State, to: State) => to.count >= from.count;\n      /** @always */\n      export const neverDecreases = (before: State) => isGrowing(before, { count });\n    ",
+          "source": "\n      import { TLA } from \"tla\";\n      interface State { count: number }\n      let count = 0;\n      export const step = () => {\n        count = count === 2 ? 0 : count + 1;\n      };\n      const isGrowing = (from: State, to: State) => to.count >= from.count;\n      export const neverDecreases = TLA.always((before: State) => isGrowing(before, { count }));\n    ",
           "status": "liveness-violation"
         },
         {
@@ -23462,12 +23466,12 @@
         },
         {
           "name": "checks fairness and a liveness property over the heap (1)",
-          "source": "\n        interface Box {\n          items: number[];\n        }\n        let state: Box = { items: [] };\n        /** @fair */\n        export const add = (value: 0 | 1) => {\n          const list = state.items;\n          if (list.length < 2) list.push(value);\n        };\n        /** @fair */\n        export const reset = () => {\n          if (state.items.length < 2) return;\n          state = { items: [] };\n        };\n        /** @alwaysEventually */\n        export const isEmpty = () => state.items.length === 0;\n      ",
+          "source": "\n        import { TLA } from \"tla\";\n        interface Box {\n          items: number[];\n        }\n        let state: Box = { items: [] };\n        export const add = (value: 0 | 1) => {\n          const list = state.items;\n          if (list.length < 2) list.push(value);\n        };\n        TLA.fair(add);\n        export const reset = () => {\n          if (state.items.length < 2) return;\n          state = { items: [] };\n        };\n        TLA.fair(reset);\n        export const isEmpty = TLA.always(TLA.eventually(() => state.items.length === 0));\n      ",
           "status": "success"
         },
         {
           "name": "checks fairness and a liveness property over the heap (2)",
-          "source": "\n        interface Box {\n          items: number[];\n        }\n        let state: Box = { items: [] };\n        /** @fair */\n        export const add = (value: 0 | 1) => {\n          const list = state.items;\n          if (list.length < 2) list.push(value);\n        };\n        /** @since 1 */\n        export const reset = () => {\n          if (state.items.length < 2) return;\n          state = { items: [] };\n        };\n        /** @alwaysEventually */\n        export const isEmpty = () => state.items.length === 0;\n      ",
+          "source": "\n        import { TLA } from \"tla\";\n        interface Box {\n          items: number[];\n        }\n        let state: Box = { items: [] };\n        export const add = (value: 0 | 1) => {\n          const list = state.items;\n          if (list.length < 2) list.push(value);\n        };\n        TLA.fair(add);\n        /** @since 1 */\n        export const reset = () => {\n          if (state.items.length < 2) return;\n          state = { items: [] };\n        };\n        export const isEmpty = TLA.always(TLA.eventually(() => state.items.length === 0));\n      ",
           "status": "liveness-violation"
         }
       ]
@@ -23735,8 +23739,11 @@
       "runs": [
         {
           "name": "agrees with Node",
-          "status": "success",
-          "stop": "tla-ts can't keep an object of class builtin in a model's state yet"
+          "status": "error",
+          "correction": "counter's captured count grows at each call, so tla-ts stops after every state within 20 steps.",
+          "failure": [
+            "tla-ts can't check a model whose states never end: an action counts counter's captured count on at each step"
+          ]
         },
         {
           "name": "rejects another result",

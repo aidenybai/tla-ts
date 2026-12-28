@@ -1,5 +1,6 @@
 import { TlaTypeScriptError } from "../../errors";
 import { findPackageDirectory, readPackage } from "../common-js";
+import { getPathRoot } from "../../paths";
 import type { ProgramSystem } from "../system";
 import type { ProgramFile } from "./specialize";
 
@@ -17,7 +18,7 @@ const getHashKey = (text: string) => {
 };
 
 const getKeyText = (system: ProgramSystem, path: string) => {
-  if (!path.startsWith("/")) return `\0${path}`;
+  if (getPathRoot(path) === undefined) return `\0${path}`;
   const installed = path.indexOf("/node_modules/");
   if (installed !== -1) return `\0${path.slice(installed + 1)}`;
   const directory = findPackageDirectory(system, path);
@@ -119,8 +120,9 @@ export const getModuleKeys = (
 };
 
 export const getModuleBlocks = (
-  files: readonly Pick<ProgramFile, "targets">[],
+  files: readonly Pick<ProgramFile, "targets" | "path">[],
   keys: readonly string[],
+  prefixFileMask?: Uint8Array,
 ) => {
   const edges = files.map((file) =>
     [...file.targets.values()].flatMap((target) =>
@@ -129,6 +131,13 @@ export const getModuleBlocks = (
   );
   const groups = getStrongGroups(edges).map((members) =>
     members.toSorted((left, right) => (keys[left] < keys[right] ? -1 : 1)),
+  );
+  const isPrefixGroup =
+    prefixFileMask === undefined
+      ? undefined
+      : groups.map((members) => members.every((member) => prefixFileMask[member] === 1));
+  const isNodeModuleGroup = groups.map((members) =>
+    members.every((member) => files[member].path.includes("/node_modules/")),
   );
   const groupOf = new Int32Array(files.length);
   for (const [group, members] of groups.entries()) {
@@ -146,12 +155,23 @@ export const getModuleBlocks = (
     }
   }
   const getKey = (group: number) => keys[groups[group][0]];
+  const isEarlierGroup = (left: number, right: number) => {
+    if (isPrefixGroup !== undefined) {
+      const leftPrefix = isPrefixGroup[left];
+      const rightPrefix = isPrefixGroup[right];
+      if (leftPrefix !== rightPrefix) return leftPrefix;
+    }
+    const leftInstalled = isNodeModuleGroup[left];
+    const rightInstalled = isNodeModuleGroup[right];
+    if (leftInstalled !== rightInstalled) return leftInstalled;
+    return getKey(left) < getKey(right);
+  };
   const available = groups.flatMap((_members, group) => (waiting[group] === 0 ? [group] : []));
   const blocks: number[][] = [];
   while (available.length > 0) {
     let least = 0;
     for (let position = 1; position < available.length; position++) {
-      if (getKey(available[position]) < getKey(available[least])) least = position;
+      if (isEarlierGroup(available[position], available[least])) least = position;
     }
     const group = available[least];
     available.splice(least, 1);

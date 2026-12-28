@@ -2,7 +2,9 @@ import {
   checkJavaArity,
   createClassCastError,
   createModuleArgumentError,
+  createOverflowError,
   defineBinary,
+  defineContextOperator,
   defineHigherOrderOperator,
   defineOperator,
   getJavaClassName,
@@ -12,12 +14,32 @@ import {
   overrideWithJava,
 } from "./builtins";
 import { createCborOperators } from "./cbor";
-import { TlaEvaluationError, TlaModuleError } from "./errors";
-import type { Builtin } from "./evaluate";
+import { isChiSquareRejected } from "./chi-square";
+import {
+  BAGS_OPERATORS,
+  createSequencesOperators,
+  FINITE_SETS_OPERATORS,
+  FUNCTIONS_OPERATORS,
+} from "./community-sequences";
+import { costCoverage, type Coverage } from "./coverage";
+import { createCsvOperators } from "./csv";
+import { TlaEvaluationError, TlaModuleError, TlaNullPointerError } from "./errors";
+import type { Builtin, Context } from "./evaluate";
 import { getHashMapOrder, getLongHash } from "./java-hash";
-import type { FileSystem } from "./json";
+import { parseJavaDouble, parseJavaInt, trimJava } from "./java-string";
+import {
+  createDeserializeOperator,
+  createSerializeOperator,
+  deserializeText,
+  serializeNdJson,
+  serializeText,
+  type EvaluateReplaced,
+  type FileSystem,
+} from "./json";
 import { prettyPrint } from "./pretty-print";
+import { SVG_OPERATORS } from "./svg";
 import { getTlcFingerprint } from "./tlc/fingerprint";
+import { createValueFileOperators } from "./tlc/value-stream";
 import {
   applyFunction,
   compareValues,
@@ -28,12 +50,18 @@ import {
   findSortedIndex,
   formatValue,
   getElementIndexLikeTlc,
+  getSequenceElements,
   getValueKey,
-  isOverriddenSet,
-  isSetValue,
+  isEnumeratedSet,
+  isFunctionValue,
+  isTlcEnumerable,
+  MAXIMUM_INTEGER,
   normalizeShallowly,
+  rankString,
   toFiniteFunction,
   toFiniteSet,
+  toFunctionRecord,
+  toSetEnumLikeTlc,
   toTlcRecord,
   type FunctionValue,
   type SetValue,
@@ -88,33 +116,23 @@ const BITWISE_OPERATORS: Builtin[] = [
 
 const VALUE = "tlc2.value.impl.Value";
 
-const DECIMAL_DIGIT = /^\p{Nd}$/u;
-
-// TLC's atoi reads each UTF-16 unit with Java's Character.digit, which takes a decimal digit of any script.
-const getJavaDigit = (text: string, index: number) => {
-  if (!DECIMAL_DIGIT.test(text[index])) return -1;
-  const code = text.charCodeAt(index);
-  let zero = code;
-  while (DECIMAL_DIGIT.test(String.fromCharCode(zero - 1))) zero--;
-  return (code - zero) % 10;
-};
-
-const parseJavaInt = (text: string) => {
-  const isNegative = text[0] === "-";
-  const start = isNegative || text[0] === "+" ? 1 : 0;
-  if (text.length === start) return undefined;
-  const limit = isNegative ? 2 ** 31 : 2 ** 31 - 1;
-  let result = 0;
-  for (let index = start; index < text.length; index++) {
-    const digit = getJavaDigit(text, index);
-    if (digit < 0) return undefined;
-    result = result * 10 + digit;
-    if (result > limit) return undefined;
-  }
-  return isNegative && result > 0 ? -result : result;
-};
-
-const createIoUtilsOperators = (environmentVariables: ReadonlyMap<string, string>) => [
+const createIoUtilsOperators = (
+  files: FileSystem,
+  evaluateReplaced: EvaluateReplaced,
+  environmentVariables: ReadonlyMap<string, string>,
+) => [
+  createSerializeOperator(
+    "tlc2.overrides.IOUtils",
+    (args, context) =>
+      serializeNdJson(files, args) ??
+      serializeText(files, args) ??
+      evaluateReplaced("Serialize", args, context),
+  ),
+  createDeserializeOperator(
+    (args, context) =>
+      deserializeText(files, args) ?? evaluateReplaced("Deserialize", args, context),
+  ),
+  ...createValueFileOperators(files),
   overrideWithJava(
     defineOperator("atoi", 1, (args) => {
       const text = getValue(args, 0, "atoi");
@@ -134,28 +152,63 @@ const createIoUtilsOperators = (environmentVariables: ReadonlyMap<string, string
   ),
 ];
 
-const toSetEnumeration = (value: Value | undefined) =>
-  value !== undefined && isSetValue(value) && !isOverriddenSet(value)
-    ? toFiniteSet(value)
-    : undefined;
+const toSetEnumeration = (value: Value | undefined) => {
+  if (value === undefined || !isTlcEnumerable(value)) return undefined;
+  return isEnumeratedSet(value) ? value : toSetEnumLikeTlc(value);
+};
+
+const toNormalizedSet = (value: Value) => {
+  const set = toFiniteSet(toSetEnumLikeTlc(value));
+  normalizeShallowly(set);
+  return set;
+};
 
 const getField = (record: FunctionValue, name: string) => {
   const index = findSortedIndex(record.domain, name);
   return index < 0 ? undefined : record.range[index];
 };
 
+const getGraphElements = (graph: FunctionValue, name: string) => {
+  const field = getField(graph, name);
+  if (field === undefined) {
+    throw new TlaNullPointerError(
+      'Cannot invoke "tlc2.value.impl.Value.toSetEnum()" because the return value of "tlc2.value.impl.RecordValue.select(tlc2.value.impl.Value)" is null',
+    );
+  }
+  if (!isTlcEnumerable(field)) {
+    throw new TlaNullPointerError(
+      'Cannot invoke "tlc2.value.impl.Value.normalize()" because the return value of "tlc2.value.impl.Value.toSetEnum()" is null',
+    );
+  }
+  return toNormalizedSet(field).elements;
+};
+
 interface Graph {
   node: Value;
   edge: Value;
+  coverage: Coverage | undefined;
 }
 
-const toGraph = (operator: string, position: string, value: Value): Graph => {
+interface GraphKind {
+  className: string;
+  noun: string;
+  mode: "forward" | "symmetric";
+  getEndpoints: (edge: Value, coverage: Coverage | undefined) => ArrayLike<Value> | undefined;
+}
+
+const toGraph = (
+  operator: string,
+  position: string,
+  noun: string,
+  value: Value,
+  context: Context | undefined,
+): Graph => {
   const record = toTlcRecord(value);
   if (record === undefined) {
     throw createModuleArgumentError(
       position,
       operator,
-      "undirected graph record with a node and an edge field",
+      `${noun} record with a node and an edge field`,
       value,
     );
   }
@@ -164,7 +217,7 @@ const toGraph = (operator: string, position: string, value: Value): Graph => {
     throw createModuleArgumentError(
       position,
       operator,
-      "undirected graph record whose node field is a set",
+      `${noun} record whose node field is a set`,
       value,
     );
   }
@@ -173,43 +226,68 @@ const toGraph = (operator: string, position: string, value: Value): Graph => {
     throw createModuleArgumentError(
       position,
       operator,
-      "undirected graph record whose edge field is a set",
+      `${noun} record whose edge field is a set`,
       value,
     );
   }
-  return { node, edge };
+  return { node, edge, coverage: context?.environment.coverage };
 };
 
-const toNormalizedSet = (value: Value) => {
-  const set = toFiniteSet(value);
-  normalizeShallowly(set);
-  return set;
+const chargeDraws = (coverage: Coverage | undefined, set: Value, draws: number) => {
+  if (coverage) costCoverage(coverage, set, draws);
 };
 
-const getEndpoints = (edge: Value) => {
-  const set = toSetEnumeration(edge);
-  if (set === undefined) return undefined;
-  normalizeShallowly(set);
+const getSetEndpoints = (edge: Value, coverage: Coverage | undefined) => {
+  if (!isTlcEnumerable(edge)) return undefined;
+  const set = toNormalizedSet(edge);
   if (set.elements.length === 0 || set.elements.length > 2) return undefined;
+  chargeDraws(coverage, edge, 2);
   return [set.elements[0], set.elements[set.elements.length - 1]];
 };
 
-const getAdjacency = (graph: Graph, nodes: SetValue) => {
+const getTupleEndpoints = (edge: Value) => {
+  const elements = getSequenceElements(edge);
+  return elements?.length === 2 ? elements : undefined;
+};
+
+const DIRECTED: GraphKind = {
+  className: "Graphs",
+  noun: "graph",
+  mode: "forward",
+  getEndpoints: getTupleEndpoints,
+};
+
+const UNDIRECTED: GraphKind = {
+  className: "UndirectedGraphs",
+  noun: "undirected graph",
+  mode: "symmetric",
+  getEndpoints: getSetEndpoints,
+};
+
+const getAdjacency = (
+  graph: Graph,
+  nodes: SetValue,
+  getEndpoints: GraphKind["getEndpoints"],
+  mode: GraphKind["mode"] | "transpose",
+) => {
   const adjacency = nodes.elements.map((): number[] => []);
   for (const edge of toNormalizedSet(graph.edge).elements) {
-    const endpoints = getEndpoints(edge);
+    chargeDraws(graph.coverage, graph.edge, 1);
+    const endpoints = getEndpoints(edge, graph.coverage);
     if (endpoints === undefined) continue;
     const source = getElementIndexLikeTlc(endpoints[0], nodes);
     if (source < 0) continue;
     const target = getElementIndexLikeTlc(endpoints[1], nodes);
     if (target < 0) continue;
-    adjacency[source].push(target);
-    if (source !== target) adjacency[target].push(source);
+    if (mode === "transpose") adjacency[target].push(source);
+    else adjacency[source].push(target);
+    if (mode === "symmetric" && source !== target) adjacency[target].push(source);
   }
+  chargeDraws(graph.coverage, graph.edge, 1);
   return adjacency;
 };
 
-const isReachable = (source: number, target: number, adjacency: number[][]) => {
+const getReachable = (source: number, adjacency: number[][]) => {
   const isVisited = adjacency.map(() => false);
   isVisited[source] = true;
   const frontier = [source];
@@ -220,7 +298,7 @@ const isReachable = (source: number, target: number, adjacency: number[][]) => {
       frontier.push(successor);
     }
   }
-  return isVisited[target];
+  return isVisited;
 };
 
 const extendSimplePath = (
@@ -252,16 +330,19 @@ const findRoot = (parents: number[], node: number) => {
   return root;
 };
 
-const GRAPH_SIGNATURE = `public static ${VALUE} tlc2.overrides.UndirectedGraphs`;
+const getGraphSignature = (graphKind: GraphKind, method: string, arity: number) =>
+  `public static ${VALUE} tlc2.overrides.${graphKind.className}.${method}(${Array.from({ length: arity }, () => VALUE).join(",")})`;
 
-const UNDIRECTED_GRAPHS_OPERATORS: Builtin[] = [
+const createPathOperators = (graphKind: GraphKind): Builtin[] => [
   overrideWithJava(
-    defineOperator("SimplePath", 1, (args) => {
-      const graph = toGraph("SimplePath", "first", getValue(args, 0, "SimplePath"));
+    defineContextOperator("SimplePath", 1, (args, context) => {
+      const value = getValue(args, 0, "SimplePath");
+      const graph = toGraph("SimplePath", "first", graphKind.noun, value, context);
       const nodes = toNormalizedSet(graph.node);
-      const adjacency = getAdjacency(graph, nodes);
+      const adjacency = getAdjacency(graph, nodes, graphKind.getEndpoints, graphKind.mode);
       const paths: Value[] = [];
       const isVisited = adjacency.map(() => false);
+      chargeDraws(graph.coverage, graph.node, nodes.elements.length + 1);
       for (let start = 0; start < nodes.elements.length; start++) {
         isVisited[start] = true;
         extendSimplePath(nodes.elements, adjacency, [start], isVisited, paths);
@@ -269,31 +350,63 @@ const UNDIRECTED_GRAPHS_OPERATORS: Builtin[] = [
       }
       return createEnumeratedSet(paths);
     }),
-    `${GRAPH_SIGNATURE}.simplePath(${VALUE})`,
+    getGraphSignature(graphKind, "simplePath", 1),
   ),
   overrideWithJava(
-    defineOperator("AreConnectedIn", 3, (args) => {
-      const graph = toGraph("AreConnectedIn", "third", getValue(args, 2, "AreConnectedIn"));
+    defineContextOperator("AreConnectedIn", 3, (args, context) => {
+      const value = getValue(args, 2, "AreConnectedIn");
+      const graph = toGraph("AreConnectedIn", "third", graphKind.noun, value, context);
       const nodes = toNormalizedSet(graph.node);
       const source = getElementIndexLikeTlc(getValue(args, 0, "AreConnectedIn"), nodes);
       if (source < 0) return false;
       const target = getElementIndexLikeTlc(getValue(args, 1, "AreConnectedIn"), nodes);
       if (target < 0) return false;
-      return source === target || isReachable(source, target, getAdjacency(graph, nodes));
+      if (source === target) return true;
+      const adjacency = getAdjacency(graph, nodes, graphKind.getEndpoints, graphKind.mode);
+      return getReachable(source, adjacency)[target];
     }),
-    `${GRAPH_SIGNATURE}.areConnectedIn(${VALUE},${VALUE},${VALUE})`,
+    getGraphSignature(graphKind, "areConnectedIn", 3),
   ),
+];
+
+const isStronglyConnected = (value: Value, context: Context | undefined) => {
+  const graph = toGraph("IsStronglyConnected", "first", DIRECTED.noun, value, context);
+  const nodes = toNormalizedSet(graph.node);
+  if (nodes.elements.length === 0) return true;
+  chargeDraws(graph.coverage, graph.node, 1);
+  const successors = getAdjacency(graph, nodes, getTupleEndpoints, "forward");
+  if (getReachable(0, successors).includes(false)) return false;
+  const predecessors = getAdjacency(graph, nodes, getTupleEndpoints, "transpose");
+  return !getReachable(0, predecessors).includes(false);
+};
+
+const GRAPHS_OPERATORS: Builtin[] = [
+  ...createPathOperators(DIRECTED),
   overrideWithJava(
-    defineOperator("ConnectedComponents", 1, (args) => {
+    defineContextOperator("IsStronglyConnected", 1, (args, context) =>
+      isStronglyConnected(getValue(args, 0, "IsStronglyConnected"), context),
+    ),
+    getGraphSignature(DIRECTED, "isStronglyConnected", 1),
+  ),
+];
+
+const UNDIRECTED_GRAPHS_OPERATORS: Builtin[] = [
+  ...createPathOperators(UNDIRECTED),
+  overrideWithJava(
+    defineContextOperator("ConnectedComponents", 1, (args, context) => {
       const graph = toGraph(
         "ConnectedComponents",
         "first",
+        UNDIRECTED.noun,
         getValue(args, 0, "ConnectedComponents"),
+        context,
       );
       const nodes = toNormalizedSet(graph.node);
+      chargeDraws(graph.coverage, graph.node, nodes.elements.length + 1);
       const parents = nodes.elements.map((_node, index) => index);
       for (const edge of toNormalizedSet(graph.edge).elements) {
-        const endpoints = getEndpoints(edge);
+        chargeDraws(graph.coverage, graph.edge, 1);
+        const endpoints = getSetEndpoints(edge, graph.coverage);
         if (endpoints === undefined) continue;
         const source = getElementIndexLikeTlc(endpoints[0], nodes);
         if (source < 0) continue;
@@ -303,6 +416,8 @@ const UNDIRECTED_GRAPHS_OPERATORS: Builtin[] = [
         const targetRoot = findRoot(parents, target);
         if (sourceRoot !== targetRoot) parents[targetRoot] = sourceRoot;
       }
+      chargeDraws(graph.coverage, graph.edge, 1);
+      chargeDraws(graph.coverage, graph.node, nodes.elements.length + 1);
       const components = new Map<number, Value[]>();
       for (let node = 0; node < nodes.elements.length; node++) {
         const root = findRoot(parents, node);
@@ -312,7 +427,67 @@ const UNDIRECTED_GRAPHS_OPERATORS: Builtin[] = [
       }
       return createSet([...components.values()].map((component) => createSet(component)));
     }),
-    `${GRAPH_SIGNATURE}.connectedComponents(${VALUE})`,
+    getGraphSignature(UNDIRECTED, "connectedComponents", 1),
+  ),
+];
+
+const getNatural = (args: Value[], index: number, position: string, name: string) => {
+  const value = getValue(args, index, name);
+  if (typeof value !== "number" || value < 0) {
+    throw createModuleArgumentError(position, name, "natural number", value);
+  }
+  return value;
+};
+
+const COMBINATORICS_OPERATORS: Builtin[] = [
+  overrideWithJava(
+    defineOperator("choose", 2, (args) => {
+      const size = getNatural(args, 0, "first", "choose");
+      const chosen = getNatural(args, 1, "second", "choose");
+      // Deviation from TLC: its table index overflows from a size of 46345, and choose fails with an ArrayIndexOutOfBoundsException.
+      const factors = Math.min(chosen, size - chosen);
+      if (factors < 0) return 0;
+      let result = 1;
+      for (let index = 1; index <= factors; index++) {
+        result = (result * (size - index + 1)) / index;
+        if (result > MAXIMUM_INTEGER) throw createOverflowError(`${size}choose${chosen}`);
+      }
+      return result;
+    }),
+    `public static ${VALUE} tlc2.overrides.Combinatorics.chse(${VALUE},${VALUE})`,
+  ),
+];
+
+const getInteger = (record: Value, name: string) => {
+  const value = applyFunction(record, name);
+  if (typeof value !== "number") {
+    throw createClassCastError(`tlc2.value.impl.${getJavaClassName(value)}`, INT_VALUE);
+  }
+  return value;
+};
+
+const getGreatestCommonDivisor = (left: number, right: number): number =>
+  right === 0 ? Math.abs(left) : getGreatestCommonDivisor(right, left % right);
+
+const DYADIC_RATIONALS_OPERATORS: Builtin[] = [
+  overrideWithJava(
+    defineOperator("Reduce", 1, (args) => {
+      const rational = getValue(args, 0, "Reduce");
+      const denominator = getInteger(rational, "den");
+      const numerator = getInteger(rational, "num");
+      const divisor = getGreatestCommonDivisor(numerator, denominator);
+      if (divisor === 0) throw new TlaEvaluationError("/ by zero");
+      if (divisor > MAXIMUM_INTEGER) {
+        const pair = `${numerator.toLocaleString("en-US")}, ${denominator.toLocaleString("en-US")}`;
+        throw new TlaEvaluationError(`overflow: gcd(${pair}) is 2^31`);
+      }
+      if (divisor === 1) return rational;
+      return createRecord([
+        ["den", denominator / divisor],
+        ["num", numerator / divisor],
+      ]);
+    }),
+    `public static ${VALUE} tlc2.overrides.DyadicRationals.reduce(${VALUE})`,
   ),
 ];
 
@@ -337,7 +512,7 @@ interface LogEntry {
 const getHostLog = (logs: Map<string, HostLog>, host: Value) => {
   const log = logs.get(getValueKey(host));
   if (log === undefined) {
-    throw new TlaEvaluationError(
+    throw new TlaNullPointerError(
       'Cannot invoke "tlc2.value.impl.Value.compareTo(Object)" because the return value of "java.util.Map.get(Object)" is null',
     );
   }
@@ -370,7 +545,7 @@ const VECTOR_CLOCKS_OPERATORS: Builtin[] = [
         entries.push({ value, clock, time, hosts, parents: new Set(), children: new Set() });
       }
       // VectorClocks keeps each host's log in a HashMap, whose order follows TLC's fingerprints.
-      const hostLogs = getHashMapOrder([...logs.values()], (hostLog) =>
+      const hostLogs = getHashMapOrder(logs.values(), (hostLog) =>
         getLongHash(getTlcFingerprint([hostLog.host])),
       );
       for (const hostLog of hostLogs) {
@@ -420,14 +595,112 @@ const VECTOR_CLOCKS_OPERATORS: Builtin[] = [
   ),
 ];
 
+const getDotFingerprint = (value: Value) => BigInt.asIntN(64, getTlcFingerprint([value]));
+
+const GRAPH_VIZ_OPERATORS: Builtin[] = [
+  overrideWithJava(
+    defineHigherOrderOperator("DotDiGraph", 3, (args) => {
+      const graph = getValue(args, 0, "DotDiGraph");
+      if (getJavaClassName(graph) !== "RecordValue") {
+        throw new TlaEvaluationError(
+          `An DiGraph must be a record. Value given is of type: tlc2.value.impl.${getJavaClassName(graph)}`,
+        );
+      }
+      const getNodeLabel = getOperator(args, 1, "DotDiGraph");
+      const getEdgeLabel = getOperator(args, 2, "DotDiGraph");
+      const record = toFiniteFunction(graph);
+      let text = "digraph MyGraph {";
+      for (const node of getGraphElements(record, "node")) {
+        text += `${getDotFingerprint(node)}[label=${formatValue(getNodeLabel.call([node]))}];`;
+      }
+      for (const edge of getGraphElements(record, "edge")) {
+        const ends = getSequenceElements(edge);
+        if (ends === undefined) {
+          throw new TlaNullPointerError('Cannot read field "elems" because "<local9>" is null');
+        }
+        if (ends.length < 2) {
+          throw new TlaEvaluationError(
+            `Index ${ends.length} out of bounds for length ${ends.length}`,
+          );
+        }
+        const label = formatValue(getEdgeLabel.call([createTuple(ends)]));
+        text += `${getDotFingerprint(ends[0])}->${getDotFingerprint(ends[1])}[label=${label}];`;
+      }
+      return rankString(`${text}}`);
+    }),
+    `public static ${VALUE} tlc2.overrides.GraphViz.dotDiGraph(${VALUE},tlc2.value.impl.OpValue,tlc2.value.impl.OpValue) throws java.lang.Exception`,
+  ),
+];
+
+const toChiSquareFunction = (value: Value, position: string) => {
+  // Deviation from TLC: the Java method crashes with a NullPointerException instead of reporting the argument.
+  if (!isFunctionValue(value)) {
+    throw createModuleArgumentError(position, "ChiSquare", "function", value);
+  }
+  return toFunctionRecord(value);
+};
+
+const getCounts = (functionValue: FunctionValue) =>
+  functionValue.range.map((count) => {
+    if (typeof count !== "number") {
+      throw createClassCastError(
+        `tlc2.value.impl.${getJavaClassName(count)}`,
+        "tlc2.value.impl.IntValue",
+      );
+    }
+    return count;
+  });
+
+const STATISTICS_OPERATORS: Builtin[] = [
+  overrideWithJava(
+    defineOperator("ChiSquare", 3, (args) => {
+      const expected = toChiSquareFunction(getValue(args, 0, "ChiSquare"), "first");
+      const observed = toChiSquareFunction(getValue(args, 1, "ChiSquare"), "second");
+      const level = getValue(args, 2, "ChiSquare");
+      if (typeof level !== "string") {
+        throw createModuleArgumentError(
+          "third",
+          "ChiSquare",
+          "StringValue representing a double in (0, .5]",
+          level,
+        );
+      }
+      const expectedCounts = getCounts(expected);
+      const observedCounts = getCounts(observed);
+      const alpha = parseJavaDouble(level);
+      if (alpha === undefined) {
+        throw new TlaEvaluationError(
+          trimJava(level) === "" ? "empty String" : `For input string: "${level}"`,
+        );
+      }
+      return !isChiSquareRejected(expectedCounts, observedCounts, alpha);
+    }),
+    `public static ${VALUE} tlc2.overrides.Statistics.chiSquare(${VALUE},${VALUE},${VALUE})`,
+  ),
+];
+
 export const getCommunityOverrides = (
   name: string,
   files: FileSystem,
+  evaluateReplaced: EvaluateReplaced,
   environmentVariables: ReadonlyMap<string, string>,
 ) => {
   if (name === "Bitwise") return BITWISE_OPERATORS;
+  if (name === "BagsExt") return BAGS_OPERATORS;
   if (name === "CBOR") return createCborOperators(files);
-  if (name === "IOUtils") return createIoUtilsOperators(environmentVariables);
+  if (name === "CSV") return createCsvOperators(files);
+  if (name === "Combinatorics") return COMBINATORICS_OPERATORS;
+  if (name === "DyadicRationals") return DYADIC_RATIONALS_OPERATORS;
+  if (name === "FiniteSetsExt") return FINITE_SETS_OPERATORS;
+  if (name === "Functions") return FUNCTIONS_OPERATORS;
+  if (name === "Graphs") return GRAPHS_OPERATORS;
+  if (name === "GraphViz") return GRAPH_VIZ_OPERATORS;
+  if (name === "IOUtils") {
+    return createIoUtilsOperators(files, evaluateReplaced, environmentVariables);
+  }
+  if (name === "SequencesExt") return createSequencesOperators(evaluateReplaced);
+  if (name === "Statistics") return STATISTICS_OPERATORS;
+  if (name === "SVG") return SVG_OPERATORS;
   if (name === "VectorClocks") return VECTOR_CLOCKS_OPERATORS;
   return name === "UndirectedGraphs" ? UNDIRECTED_GRAPHS_OPERATORS : undefined;
 };

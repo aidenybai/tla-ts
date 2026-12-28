@@ -1,8 +1,27 @@
 import ts from "@typescript/typescript6";
 import { resolveImport } from "../common-js";
-import { isTypeReference, skipCasts } from "../context";
+import { getReturned, isTypeReference, skipCasts } from "../context";
 import type { ProgramSystem } from "../system";
-import { getUnitsOf } from "./units";
+import {
+  apply,
+  codeUnits,
+  type CodeNode,
+  defineOperator,
+  numeral,
+  parenthesized,
+  recordOf,
+  setOf,
+  string,
+} from "./code-store";
+import type { CodeDefinition } from "./code-tree";
+import { STYLE_MODEL } from "./dom-style";
+import {
+  areModuleUnitsEnabled,
+  hashString,
+  loadCachedDomTablesJson,
+  saveCachedDomTablesJson,
+  UNIT_FORMAT_VERSION,
+} from "./module-unit";
 
 export interface ReactProject {
   isReactJsx: boolean;
@@ -19,6 +38,9 @@ export const DRIVER = {
   fire: "$tlaTsFire",
   view: "$tlaTsView",
   timed: "$tlaTsTimed",
+  act: "$tlaTsAct",
+  rethrow: "$tlaTsRethrow",
+  navigation: "$tlaTsNavigation",
 };
 
 const NAMESPACES = [
@@ -35,116 +57,733 @@ const NAMESPACES = [
   },
 ];
 
-export const getDomDefinitions = (declarations: ts.SourceFile) => {
-  const interfaces = new Map<string, ts.InterfaceDeclaration[]>();
-  const globals = new Set<string>();
-  for (const statement of declarations.statements) {
-    if (ts.isInterfaceDeclaration(statement)) {
-      interfaces.set(statement.name.text, [
-        ...(interfaces.get(statement.name.text) ?? []),
-        statement,
-      ]);
-    } else if (ts.isVariableStatement(statement)) {
-      for (const declaration of statement.declarationList.declarations) {
-        if (ts.isIdentifier(declaration.name)) globals.add(declaration.name.text);
+export interface DomTables {
+  readonly kinds: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly members: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly optional: ReadonlySet<string>;
+  readonly initials: readonly number[];
+}
+
+const isDomIdentStart = (code: number) =>
+  (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || code === 95 || code === 36;
+
+const isDomIdentPart = (code: number) => isDomIdentStart(code) || (code >= 48 && code <= 57);
+
+const skipDomTrivia = (text: string, position: number, limit: number): number => {
+  let index = position;
+  while (index < limit) {
+    const code = text.charCodeAt(index);
+    if (code === 32 || code === 9 || code === 10 || code === 13 || code === 0xfeff) {
+      index++;
+      continue;
+    }
+    if (code === 47 && index + 1 < limit) {
+      const next = text.charCodeAt(index + 1);
+      if (next === 47) {
+        const newline = text.indexOf("\n", index + 2);
+        index = newline === -1 || newline >= limit ? limit : newline + 1;
+        continue;
       }
-    } else if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
-      globals.add(statement.name.text);
+      if (next === 42) {
+        const close = text.indexOf("*/", index + 2);
+        index = close === -1 || close + 2 > limit ? limit : close + 2;
+        continue;
+      }
+    }
+    break;
+  }
+  return index;
+};
+
+const skipDomBalanced = (
+  text: string,
+  position: number,
+  limit: number,
+  open: number,
+  close: number,
+): number => {
+  let depth = 1;
+  let index = position + 1;
+  while (index < limit && depth > 0) {
+    const code = text.charCodeAt(index);
+    if (code === open) {
+      depth++;
+      index++;
+    } else if (code === close) {
+      depth--;
+      index++;
+    } else if (code === 34 || code === 39 || code === 96) {
+      index++;
+      while (index < limit && text.charCodeAt(index) !== code) {
+        if (text.charCodeAt(index) === 92) index++;
+        index++;
+      }
+      index++;
+    } else if (code === 47 && index + 1 < limit) {
+      const next = text.charCodeAt(index + 1);
+      if (next === 47) {
+        const newline = text.indexOf("\n", index + 2);
+        index = newline === -1 || newline >= limit ? limit : newline + 1;
+      } else if (next === 42) {
+        const end = text.indexOf("*/", index + 2);
+        index = end === -1 || end + 2 > limit ? limit : end + 2;
+      } else {
+        index++;
+      }
+    } else {
+      index++;
     }
   }
-  const getMembers = (name: string) =>
-    (interfaces.get(name) ?? []).flatMap((declaration) => [...declaration.members]);
-  const getMemberNames = (name: string) =>
-    new Set(
-      getMembers(name).flatMap((member) =>
-        member.name !== undefined &&
-        (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
-          ? [member.name.text]
-          : [],
-      ),
-    );
-  const getAncestors = (name: string) => {
+  return index;
+};
+
+const readDomIdentEnd = (text: string, position: number, limit: number): number => {
+  let index = position;
+  if (index < limit && isDomIdentStart(text.charCodeAt(index))) {
+    index++;
+    while (index < limit && isDomIdentPart(text.charCodeAt(index))) index++;
+  }
+  return index;
+};
+
+const skipDomStatement = (
+  text: string,
+  position: number,
+  limit: number,
+  shouldStopAtBrace: boolean,
+): number => {
+  let index = position;
+  while (index < limit) {
+    const code = text.charCodeAt(index);
+    if (code === 59) return index + 1;
+    if (code === 123) {
+      index = skipDomBalanced(text, index, limit, 123, 125);
+      if (shouldStopAtBrace) return index;
+    } else if (code === 40) {
+      index = skipDomBalanced(text, index, limit, 40, 41);
+    } else if (code === 91) {
+      index = skipDomBalanced(text, index, limit, 91, 93);
+    } else if (code === 34 || code === 39 || code === 96) {
+      index++;
+      while (index < limit && text.charCodeAt(index) !== code) {
+        if (text.charCodeAt(index) === 92) index++;
+        index++;
+      }
+      index++;
+    } else if (code === 47 && index + 1 < limit) {
+      const next = text.charCodeAt(index + 1);
+      if (next === 47) {
+        const newline = text.indexOf("\n", index + 2);
+        index = newline === -1 || newline >= limit ? limit : newline + 1;
+      } else if (next === 42) {
+        const end = text.indexOf("*/", index + 2);
+        index = end === -1 || end + 2 > limit ? limit : end + 2;
+      } else {
+        index++;
+      }
+    } else {
+      index++;
+    }
+  }
+  return index;
+};
+
+const HOST_INTERFACES = [
+  "Event",
+  "ErrorEvent",
+  "InputEvent",
+  "PointerEvent",
+  "SubmitEvent",
+  "CSSStyleDeclaration",
+];
+
+interface SerializedDomTables {
+  kinds: [string, string[]][];
+  members: [string, string[]][];
+  optional: string[];
+  initials: number[];
+}
+
+export const getDomTablesFromText = (text: string): DomTables => {
+  let domCacheKey: string | undefined;
+  if (areModuleUnitsEnabled() && text.length >= 4096) {
+    domCacheKey = hashString(`dom\0${UNIT_FORMAT_VERSION}\0${text}`);
+    const cached = loadCachedDomTablesJson(domCacheKey);
+    if (cached !== undefined) {
+      try {
+        const parsed = JSON.parse(cached) as SerializedDomTables;
+        return {
+          kinds: new Map(parsed.kinds.map(([k, v]) => [k, new Set(v)])),
+          members: new Map(parsed.members.map(([k, v]) => [k, new Set(v)])),
+          optional: new Set(parsed.optional),
+          initials: parsed.initials,
+        };
+      } catch {
+        // Recompute on corrupt cache file.
+      }
+    }
+  }
+  const length = text.length;
+  const bodySpans = new Map<string, number[]>();
+  const heritage = new Map<string, string[]>();
+  const globals = new Set<string>();
+  let position = 0;
+  while (position < length) {
+    position = skipDomTrivia(text, position, length);
+    if (position >= length) break;
+    const code = text.charCodeAt(position);
+    if (code === 59) {
+      position++;
+      continue;
+    }
+    if (!isDomIdentStart(code)) {
+      if (code === 123) {
+        position = skipDomBalanced(text, position, length, 123, 125);
+        continue;
+      }
+      position++;
+      continue;
+    }
+    let end = readDomIdentEnd(text, position, length);
+    let word = text.slice(position, end);
+    position = end;
+    while (
+      word === "declare" ||
+      word === "export" ||
+      word === "abstract" ||
+      word === "async" ||
+      word === "default"
+    ) {
+      position = skipDomTrivia(text, position, length);
+      end = readDomIdentEnd(text, position, length);
+      word = text.slice(position, end);
+      position = end;
+    }
+    if (word === "interface") {
+      position = skipDomTrivia(text, position, length);
+      end = readDomIdentEnd(text, position, length);
+      const interfaceName = text.slice(position, end);
+      position = skipDomTrivia(text, end, length);
+      if (position < length && text.charCodeAt(position) === 60) {
+        position = skipDomBalanced(text, position, length, 60, 62);
+        position = skipDomTrivia(text, position, length);
+      }
+      if (position < length && isDomIdentStart(text.charCodeAt(position))) {
+        const keywordEnd = readDomIdentEnd(text, position, length);
+        if (text.slice(position, keywordEnd) === "extends") {
+          position = skipDomTrivia(text, keywordEnd, length);
+          let parents = heritage.get(interfaceName);
+          for (;;) {
+            const parentEnd = readDomIdentEnd(text, position, length);
+            const parentName = text.slice(position, parentEnd);
+            position = skipDomTrivia(text, parentEnd, length);
+            let isQualified = false;
+            while (position < length && text.charCodeAt(position) === 46) {
+              isQualified = true;
+              position = skipDomTrivia(text, position + 1, length);
+              position = skipDomTrivia(text, readDomIdentEnd(text, position, length), length);
+            }
+            if (!isQualified && parentName.length > 0) {
+              if (parents === undefined) {
+                parents = [];
+                heritage.set(interfaceName, parents);
+              }
+              parents.push(parentName);
+            }
+            if (position < length && text.charCodeAt(position) === 60) {
+              position = skipDomBalanced(text, position, length, 60, 62);
+              position = skipDomTrivia(text, position, length);
+            }
+            if (position < length && text.charCodeAt(position) === 44) {
+              position = skipDomTrivia(text, position + 1, length);
+              continue;
+            }
+            break;
+          }
+        }
+      }
+      if (position < length && text.charCodeAt(position) === 123) {
+        const bodyStart = position + 1;
+        position = skipDomBalanced(text, position, length, 123, 125);
+        const bodyEnd = position - 1;
+        let spans = bodySpans.get(interfaceName);
+        if (spans === undefined) {
+          spans = [];
+          bodySpans.set(interfaceName, spans);
+        }
+        spans.push(bodyStart, bodyEnd);
+      }
+    } else if (word === "var" || word === "let" || word === "const") {
+      for (;;) {
+        position = skipDomTrivia(text, position, length);
+        end = readDomIdentEnd(text, position, length);
+        if (end > position) {
+          globals.add(text.slice(position, end));
+          position = end;
+        }
+        let hasMore = false;
+        while (position < length) {
+          const scanCode = text.charCodeAt(position);
+          if (scanCode === 59) {
+            position++;
+            break;
+          }
+          if (scanCode === 44) {
+            position++;
+            hasMore = true;
+            break;
+          }
+          if (scanCode === 123) position = skipDomBalanced(text, position, length, 123, 125);
+          else if (scanCode === 40) position = skipDomBalanced(text, position, length, 40, 41);
+          else if (scanCode === 91) position = skipDomBalanced(text, position, length, 91, 93);
+          else if (scanCode === 60) position = skipDomBalanced(text, position, length, 60, 62);
+          else if (scanCode === 34 || scanCode === 39 || scanCode === 96) {
+            position++;
+            while (position < length && text.charCodeAt(position) !== scanCode) {
+              if (text.charCodeAt(position) === 92) position++;
+              position++;
+            }
+            position++;
+          } else if (scanCode === 47 && position + 1 < length) {
+            const next = text.charCodeAt(position + 1);
+            if (next === 47) {
+              const newline = text.indexOf("\n", position + 2);
+              position = newline === -1 ? length : newline + 1;
+            } else if (next === 42) {
+              const commentEnd = text.indexOf("*/", position + 2);
+              position = commentEnd === -1 ? length : commentEnd + 2;
+            } else {
+              position++;
+            }
+          } else {
+            position++;
+          }
+        }
+        if (!hasMore) break;
+      }
+    } else if (word === "function") {
+      position = skipDomTrivia(text, position, length);
+      end = readDomIdentEnd(text, position, length);
+      if (end > position) {
+        globals.add(text.slice(position, end));
+        position = end;
+      }
+      position = skipDomStatement(text, position, length, true);
+    } else {
+      const shouldStopAtBrace =
+        word === "namespace" || word === "module" || word === "class" || word === "enum";
+      position = skipDomStatement(text, position, length, shouldStopAtBrace);
+    }
+  }
+
+  let hasEscapedString = false;
+  const scanInterfaceMembers = (
+    name: string,
+    onMember: (
+      memberName: string,
+      isStringName: boolean,
+      isOptional: boolean,
+      afterPos: number,
+      limit: number,
+    ) => void,
+  ) => {
+    const spans = bodySpans.get(name);
+    if (spans === undefined) return;
+    for (let spanIndex = 0; spanIndex < spans.length; spanIndex += 2) {
+      let cursor = spans[spanIndex];
+      const limit = spans[spanIndex + 1];
+      while (cursor < limit) {
+        cursor = skipDomTrivia(text, cursor, limit);
+        if (cursor >= limit) break;
+        const memberCode = text.charCodeAt(cursor);
+        if (memberCode === 59) {
+          cursor++;
+          continue;
+        }
+        let memberName: string | undefined;
+        let isStringName = false;
+        if (memberCode === 34 || memberCode === 39) {
+          const start = cursor + 1;
+          cursor++;
+          while (cursor < limit && text.charCodeAt(cursor) !== memberCode) {
+            if (text.charCodeAt(cursor) === 92) {
+              hasEscapedString = true;
+              return;
+            }
+            cursor++;
+          }
+          memberName = text.slice(start, cursor);
+          isStringName = true;
+          cursor = skipDomTrivia(text, cursor + 1, limit);
+        } else if (isDomIdentStart(memberCode)) {
+          let wordEnd = readDomIdentEnd(text, cursor, limit);
+          const word = text.slice(cursor, wordEnd);
+          cursor = skipDomTrivia(text, wordEnd, limit);
+          if ((word === "readonly" || word === "get" || word === "set") && cursor < limit) {
+            const nextCode = text.charCodeAt(cursor);
+            if (isDomIdentStart(nextCode)) {
+              wordEnd = readDomIdentEnd(text, cursor, limit);
+              memberName = text.slice(cursor, wordEnd);
+              cursor = skipDomTrivia(text, wordEnd, limit);
+            } else if (nextCode === 34 || nextCode === 39) {
+              const start = cursor + 1;
+              cursor++;
+              while (cursor < limit && text.charCodeAt(cursor) !== nextCode) {
+                if (text.charCodeAt(cursor) === 92) {
+                  hasEscapedString = true;
+                  return;
+                }
+                cursor++;
+              }
+              memberName = text.slice(start, cursor);
+              isStringName = true;
+              cursor = skipDomTrivia(text, cursor + 1, limit);
+            } else if (nextCode !== 91) {
+              memberName = word;
+            }
+          } else if (!(
+            word === "new" &&
+            cursor < limit &&
+            (text.charCodeAt(cursor) === 40 || text.charCodeAt(cursor) === 60)
+          )) {
+            memberName = word;
+          }
+        }
+        if (memberName !== undefined) {
+          let isOptional = false;
+          if (cursor < limit && text.charCodeAt(cursor) === 63) {
+            isOptional = true;
+            cursor = skipDomTrivia(text, cursor + 1, limit);
+          }
+          onMember(memberName, isStringName, isOptional, cursor, limit);
+        }
+        cursor = skipDomStatement(text, cursor, limit, false);
+      }
+    }
+  };
+
+  const ancestorsByInterface = new Map<string, Set<string>>();
+  const getAncestors = (name: string): Set<string> => {
+    const known = ancestorsByInterface.get(name);
+    if (known !== undefined) return known;
     const found = new Set<string>();
     const pending = [name];
     for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
       if (found.has(next)) continue;
+      const resolved = ancestorsByInterface.get(next);
+      if (resolved !== undefined) {
+        for (const item of resolved) found.add(item);
+        continue;
+      }
       found.add(next);
-      for (const declaration of interfaces.get(next) ?? []) {
-        for (const clause of declaration.heritageClauses ?? []) {
-          for (const type of clause.types) {
-            if (ts.isIdentifier(type.expression)) pending.push(type.expression.text);
-          }
-        }
+      const parents = heritage.get(next);
+      if (parents === undefined) continue;
+      for (let parentIndex = 0; parentIndex < parents.length; parentIndex++) {
+        pending.push(parents[parentIndex]);
       }
     }
+    ancestorsByInterface.set(name, found);
     return found;
   };
-  const getTags = (tagMap: string) =>
-    getMembers(tagMap).flatMap((member) =>
-      ts.isPropertySignature(member) &&
-      ts.isStringLiteral(member.name) &&
-      member.type !== undefined &&
-      ts.isTypeReferenceNode(member.type) &&
-      ts.isIdentifier(member.type.typeName)
-        ? [[member.name.text, member.type.typeName.text] as const]
-        : [],
-    );
+
   const nodeKinds = new Map<string, Set<string>>([
     ["#text", getAncestors("Text")],
     ["#comment", getAncestors("Comment")],
     ["#document", getAncestors("Document")],
     ["", getAncestors("Element")],
-    ...NAMESPACES.flatMap((namespace) => [
-      [namespace.uri, getAncestors(namespace.element)] as const,
-      ...namespace.tagMaps.flatMap((tagMap) =>
-        getTags(tagMap).map((tag) => [`${namespace.uri} ${tag[0]}`, getAncestors(tag[1])] as const),
-      ),
-    ]),
   ]);
-  const kinds = new Map([
-    ...nodeKinds,
-    ["#node", new Set([...nodeKinds.values()].flatMap((names) => [...names]))],
-    ["window", new Set([...getAncestors("Window"), "window"])],
-    ["Event", getAncestors("Event")],
-    ["ErrorEvent", getAncestors("ErrorEvent")],
+  for (let nsIndex = 0; nsIndex < NAMESPACES.length; nsIndex++) {
+    const namespace = NAMESPACES[nsIndex];
+    nodeKinds.set(namespace.uri, getAncestors(namespace.element));
+    const tagTypes = new Map<string, string>();
+    for (let tmIndex = 0; tmIndex < namespace.tagMaps.length; tmIndex++) {
+      scanInterfaceMembers(
+        namespace.tagMaps[tmIndex],
+        (memberName, isStringName, _isOptional, afterPos, limit) => {
+          if (isStringName && afterPos < limit && text.charCodeAt(afterPos) === 58) {
+            let typePos = skipDomTrivia(text, afterPos + 1, limit);
+            if (typePos < limit && isDomIdentStart(text.charCodeAt(typePos))) {
+              const typeEnd = readDomIdentEnd(text, typePos, limit);
+              const typeName = text.slice(typePos, typeEnd);
+              typePos = skipDomTrivia(text, typeEnd, limit);
+              if (typePos >= limit || text.charCodeAt(typePos) === 59) {
+                tagTypes.set(memberName, typeName);
+              }
+            }
+          }
+        },
+      );
+    }
+    const prefix = `${namespace.uri} `;
+    for (const [tagName, typeName] of tagTypes) {
+      nodeKinds.set(prefix + tagName, getAncestors(typeName));
+    }
+  }
+  const allNodeOwners = new Set<string>();
+  for (const names of nodeKinds.values()) {
+    for (const name of names) allNodeOwners.add(name);
+  }
+  const windowOwners = new Set<string>(getAncestors("Window"));
+  windowOwners.add("window");
+  const kinds = new Map<string, Set<string>>(nodeKinds);
+  kinds.set("#node", allNodeOwners);
+  kinds.set("window", windowOwners);
+  for (const name of HOST_INTERFACES) kinds.set(name, getAncestors(name));
+  const ownerSet = new Set<string>();
+  for (const names of kinds.values()) {
+    for (const name of names) ownerSet.add(name);
+  }
+  const members = new Map<string, Set<string>>();
+  const optional = new Set<string>();
+  const seenAscii = new Uint32Array(4);
+  const initials: number[] = [];
+  const addInitial = (code: number) => {
+    if (code < 128) {
+      const word = code >>> 5;
+      const bit = 1 << (code & 31);
+      if ((seenAscii[word] & bit) === 0) {
+        seenAscii[word] |= bit;
+        initials.push(code);
+      }
+      return;
+    }
+    if (!initials.includes(code)) initials.push(code);
+  };
+  for (const owner of ownerSet) {
+    if (owner === "window") {
+      members.set(owner, globals);
+      for (const name of globals) addInitial(name.charCodeAt(0));
+      continue;
+    }
+    const memberNames = new Set<string>();
+    scanInterfaceMembers(owner, (memberName, _isStringName, isOptional) => {
+      memberNames.add(memberName);
+      addInitial(memberName.charCodeAt(0));
+      if (isOptional) optional.add(memberName);
+    });
+    members.set(owner, memberNames);
+  }
+  const result: DomTables = hasEscapedString
+    ? getDomTables(
+        ts.createSourceFile(
+          "lib.dom.d.ts",
+          text,
+          {
+            languageVersion: ts.ScriptTarget.ESNext,
+            jsDocParsingMode: ts.JSDocParsingMode.ParseNone,
+          },
+          true,
+        ),
+      )
+    : { kinds, members, optional, initials };
+  if (domCacheKey !== undefined) {
+    const serialized: SerializedDomTables = {
+      kinds: [...result.kinds.entries()].map(([k, v]) => [k, [...v]]),
+      members: [...result.members.entries()].map(([k, v]) => [k, [...v]]),
+      optional: [...result.optional],
+      initials: [...result.initials],
+    };
+    saveCachedDomTablesJson(domCacheKey, JSON.stringify(serialized));
+  }
+  return result;
+};
+
+export const getDomTables = (declarations: ts.SourceFile): DomTables => {
+  const interfaces = new Map<string, ts.InterfaceDeclaration[]>();
+  const globals = new Set<string>();
+  for (let index = 0; index < declarations.statements.length; index++) {
+    const statement = declarations.statements[index];
+    if (ts.isInterfaceDeclaration(statement)) {
+      const name = statement.name.text;
+      const list = interfaces.get(name);
+      if (list === undefined) interfaces.set(name, [statement]);
+      else list.push(statement);
+    } else if (ts.isVariableStatement(statement)) {
+      const decls = statement.declarationList.declarations;
+      for (let declIndex = 0; declIndex < decls.length; declIndex++) {
+        const name = decls[declIndex].name;
+        if (ts.isIdentifier(name)) globals.add(name.text);
+      }
+    } else if (ts.isFunctionDeclaration(statement) && statement.name !== undefined) {
+      globals.add(statement.name.text);
+    }
+  }
+  const heritage = new Map<string, string[]>();
+  for (const [name, decls] of interfaces) {
+    const parents: string[] = [];
+    for (let declIndex = 0; declIndex < decls.length; declIndex++) {
+      const clauses = decls[declIndex].heritageClauses;
+      if (clauses === undefined) continue;
+      for (let clauseIndex = 0; clauseIndex < clauses.length; clauseIndex++) {
+        const types = clauses[clauseIndex].types;
+        for (let typeIndex = 0; typeIndex < types.length; typeIndex++) {
+          const expression = types[typeIndex].expression;
+          if (ts.isIdentifier(expression)) parents.push(expression.text);
+        }
+      }
+    }
+    if (parents.length > 0) heritage.set(name, parents);
+  }
+  const ancestorsByInterface = new Map<string, Set<string>>();
+  const getAncestors = (name: string): Set<string> => {
+    const known = ancestorsByInterface.get(name);
+    if (known !== undefined) return known;
+    const found = new Set<string>();
+    const pending = [name];
+    for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+      if (found.has(next)) continue;
+      const resolved = ancestorsByInterface.get(next);
+      if (resolved !== undefined) {
+        for (const item of resolved) found.add(item);
+        continue;
+      }
+      found.add(next);
+      const parents = heritage.get(next);
+      if (parents === undefined) continue;
+      for (let parentIndex = 0; parentIndex < parents.length; parentIndex++) {
+        pending.push(parents[parentIndex]);
+      }
+    }
+    ancestorsByInterface.set(name, found);
+    return found;
+  };
+  const nodeKinds = new Map<string, Set<string>>([
+    ["#text", getAncestors("Text")],
+    ["#comment", getAncestors("Comment")],
+    ["#document", getAncestors("Document")],
+    ["", getAncestors("Element")],
   ]);
-  const members = new Map(
-    [...new Set([...kinds.values()].flatMap((names) => [...names]))].map((owner) => [
-      owner,
-      owner === "window" ? globals : getMemberNames(owner),
-    ]),
-  );
-  const optional = new Set(
-    [...members.keys()].flatMap((owner) =>
-      getMembers(owner).flatMap((member) =>
-        member.questionToken !== undefined &&
-        member.name !== undefined &&
-        (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
-          ? [member.name.text]
-          : [],
-      ),
-    ),
-  );
+  for (let nsIndex = 0; nsIndex < NAMESPACES.length; nsIndex++) {
+    const namespace = NAMESPACES[nsIndex];
+    nodeKinds.set(namespace.uri, getAncestors(namespace.element));
+    const tagTypes = new Map<string, string>();
+    for (let tmIndex = 0; tmIndex < namespace.tagMaps.length; tmIndex++) {
+      const decls = interfaces.get(namespace.tagMaps[tmIndex]);
+      if (decls === undefined) continue;
+      for (let dIndex = 0; dIndex < decls.length; dIndex++) {
+        const members = decls[dIndex].members;
+        for (let mIndex = 0; mIndex < members.length; mIndex++) {
+          const member = members[mIndex];
+          if (
+            ts.isPropertySignature(member) &&
+            ts.isStringLiteral(member.name) &&
+            member.type !== undefined &&
+            ts.isTypeReferenceNode(member.type) &&
+            ts.isIdentifier(member.type.typeName)
+          ) {
+            tagTypes.set(member.name.text, member.type.typeName.text);
+          }
+        }
+      }
+    }
+    const prefix = `${namespace.uri} `;
+    for (const [tagName, typeName] of tagTypes) {
+      nodeKinds.set(prefix + tagName, getAncestors(typeName));
+    }
+  }
+  const allNodeOwners = new Set<string>();
+  for (const names of nodeKinds.values()) {
+    for (const name of names) allNodeOwners.add(name);
+  }
+  const windowOwners = new Set<string>(getAncestors("Window"));
+  windowOwners.add("window");
+  const kinds = new Map<string, Set<string>>(nodeKinds);
+  kinds.set("#node", allNodeOwners);
+  kinds.set("window", windowOwners);
+  for (const name of HOST_INTERFACES) kinds.set(name, getAncestors(name));
+  const ownerSet = new Set<string>();
+  for (const names of kinds.values()) {
+    for (const name of names) ownerSet.add(name);
+  }
+  const members = new Map<string, Set<string>>();
+  const optional = new Set<string>();
+  const seenAscii = new Uint8Array(128);
+  const initials: number[] = [];
+  const addInitial = (code: number) => {
+    if (code < 128) {
+      if (seenAscii[code] === 0) {
+        seenAscii[code] = 1;
+        initials.push(code);
+      }
+      return;
+    }
+    if (!initials.includes(code)) initials.push(code);
+  };
+  for (const owner of ownerSet) {
+    if (owner === "window") {
+      members.set(owner, globals);
+      for (const name of globals) addInitial(name.charCodeAt(0));
+      continue;
+    }
+    const memberNames = new Set<string>();
+    const decls = interfaces.get(owner);
+    if (decls !== undefined) {
+      for (let dIndex = 0; dIndex < decls.length; dIndex++) {
+        const declMembers = decls[dIndex].members;
+        for (let mIndex = 0; mIndex < declMembers.length; mIndex++) {
+          const member = declMembers[mIndex];
+          if (
+            member.name !== undefined &&
+            (ts.isIdentifier(member.name) || ts.isStringLiteral(member.name))
+          ) {
+            const name = member.name.text;
+            memberNames.add(name);
+            addInitial(name.charCodeAt(0));
+            if (member.questionToken !== undefined) optional.add(name);
+          }
+        }
+      }
+    }
+    members.set(owner, memberNames);
+  }
+  return { kinds, members, optional, initials };
+};
+
+const combineBalanced = (items: readonly CodeNode[], start: number, end: number): CodeNode => {
+  if (end - start === 1) return items[start];
+  const mid = (start + end) >>> 1;
+  return apply("@@", [combineBalanced(items, start, mid), combineBalanced(items, mid, end)]);
+};
+
+export const buildDomDefinitions = (tables: DomTables): CodeDefinition[] => {
+  const memberFields: [string, CodeNode][] = [];
+  for (const [owner, memberNames] of tables.members) {
+    const elements: CodeNode[] = [];
+    for (const name of memberNames) elements.push(codeUnits(name));
+    memberFields.push([owner, setOf(elements)]);
+  }
+  const kindEntries: CodeNode[] = [];
+  for (const [kind, owners] of tables.kinds) {
+    const ownerNodes: CodeNode[] = [];
+    for (const name of owners) ownerNodes.push(string(name));
+    kindEntries.push(parenthesized(apply(":>", [codeUnits(kind), setOf(ownerNodes)])));
+  }
+  const initialNodes: CodeNode[] = [];
+  for (let index = 0; index < tables.initials.length; index++) {
+    initialNodes.push(numeral(tables.initials[index]));
+  }
+  const optionalNodes: CodeNode[] = [];
+  for (const name of tables.optional) optionalNodes.push(codeUnits(name));
   return [
     {
       name: "HostDomMembers",
       arity: 0,
-      text: `HostDomMembers == [${[...members].map((entry) => `${entry[0]} |-> {${[...entry[1]].map(getUnitsOf).join(", ")}}`).join(",\n  ")}]`,
+      code: defineOperator("HostDomMembers", [], recordOf(memberFields)),
     },
     {
       name: "HostDomKinds",
       arity: 0,
-      text: `HostDomKinds == ${[...kinds].map((kind) => `(${getUnitsOf(kind[0])} :> {${[...kind[1]].map((name) => JSON.stringify(name)).join(", ")}})`).join("\n  @@ ")}`,
+      code: defineOperator("HostDomKinds", [], combineBalanced(kindEntries, 0, kindEntries.length)),
     },
     {
       name: "HostDomInitials",
       arity: 0,
-      text: `HostDomInitials == {${[...new Set([...members.values()].flatMap((names) => [...names].map((name) => name.charCodeAt(0))))].join(", ")}}`,
+      code: defineOperator("HostDomInitials", [], setOf(initialNodes)),
     },
     {
       name: "HostDomOptional",
       arity: 0,
-      text: `HostDomOptional == {${[...optional].map(getUnitsOf).join(", ")}}`,
+      code: defineOperator("HostDomOptional", [], setOf(optionalNodes)),
     },
     {
       name: "HostDomOwners",
@@ -162,6 +801,12 @@ export const getDomDefinitions = (declarations: ts.SourceFile) => {
     },
   ];
 };
+
+export const TEXTS = ["", "a", "b"];
+
+export const NUMBERS = ["", "0", "1"];
+
+export const COORDINATES = ["clientX", "clientY", "pageX", "pageY", "screenX", "screenY"];
 
 export const DOM_MODEL = `const setOwn = (object, fields) => {
   for (const key of Object.keys(fields)) {
@@ -182,6 +827,9 @@ class Node {
   get nextSibling() {
     const siblings = this.parentNode === null ? [] : this.parentNode.childNodes;
     return siblings[siblings.indexOf(this) + 1] ?? null;
+  }
+  get parentElement() {
+    return this.parentNode?.nodeType === 1 ? this.parentNode : null;
   }
   get textContent() {
     return this.nodeType === 3 || this.nodeType === 8
@@ -248,10 +896,46 @@ const HTML = "http://www.w3.org/1999/xhtml";
 const getAttributeName = (element, name) =>
   element.namespaceURI === HTML ? name.replace(/[A-Z]/g, (letter) => letter.toLowerCase()) : name;
 
+const readSelector = (text) => {
+  const pattern = /(^|[#.])(-?[a-zA-Z_][\\w-]*)|\\[(-?[a-zA-Z_][\\w-]*)(?:=(["'])([^"'\\\\\\n]*)\\4)?\\]/y;
+  const parts = [];
+  while (pattern.lastIndex < text.length) {
+    const part = pattern.exec(text);
+    if (part === null) return [];
+    parts.push(part);
+  }
+  return parts;
+};
+
+const matchesName = (names, name, stop) =>
+  names.includes(name) || (names.some((inner) => inner.toLowerCase() === name.toLowerCase()) && stop());
+
+const matchesPart = (element, part, stop) => {
+  const [, prefix, name, attribute, , expected] = part;
+  if (prefix === "") return matchesName([element.localName], getAttributeName(element, name), stop);
+  if (prefix === "#") return element.getAttribute("id") === name;
+  if (prefix === ".") return (element.getAttribute("class") ?? "").split(/[\\t\\n\\f\\r ]+/).includes(name);
+  const key = getAttributeName(element, attribute);
+  if (key === "style" || (key === "type" && element.tagName === "INPUT")) return stop();
+  if (!matchesName([...element.attributes.keys()], key, stop)) return false;
+  const value = element.getAttribute(key);
+  if (expected === undefined || value === expected) return true;
+  return value.toLowerCase() === expected.toLowerCase() ? stop() : false;
+};
+
+const findMatch = (node, member, selector, elements) => {
+  const stop = () => getMissing(node, member);
+  const parts = readSelector(String(selector));
+  if (parts.length === 0) return stop();
+  return elements.find((element) => parts.every((part) => matchesPart(element, part, stop))) ?? null;
+};
+
+${STYLE_MODEL}
+
 class Element extends Node {
   constructor(tagName, ownerDocument, namespaceURI) {
     super(1, tagName.toUpperCase(), ownerDocument, null);
-    setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: {} });
+    setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: Object.create(stylePrototype) });
     if (this.tagName === "INPUT") setOwn(this, { type: "text", value: "", checked: false });
     if (this.tagName === "TEXTAREA") setOwn(this, { type: "textarea", rawValue: "", isDirty: false });
     if (this.tagName === "SELECT") setOwn(this, { value: "" });
@@ -267,6 +951,17 @@ class Element extends Node {
   }
   hasAttribute(name) {
     return this.attributes.has(getAttributeName(this, name));
+  }
+  matches(selector) {
+    return findMatch(this, "matches", selector, [this]) !== null;
+  }
+  closest(selector) {
+    const path = [];
+    for (let node = this; node !== null; node = node.parentElement) path.push(node);
+    return findMatch(this, "closest", selector, path);
+  }
+  querySelector(selector) {
+    return findMatch(this, "querySelector", selector, getElements(this));
   }
   get contentEditable() {
     if (this.namespaceURI !== HTML) return getMissing(this, "contentEditable");
@@ -378,6 +1073,9 @@ class Document extends Node {
   get activeElement() {
     return this.body;
   }
+  querySelector(selector) {
+    return findMatch(this, "querySelector", selector, getElements(this));
+  }
   createElement(tagName) {
     return new Element(tagName.toLowerCase(), this, HTML);
   }
@@ -482,21 +1180,64 @@ export const rethrow = () => {
 const getElements = (node) =>
   node.childNodes.flatMap((child) => (child.nodeType === 1 ? [child, ...getElements(child)] : []));
 
-const getRendered = () => document.body.childNodes.flatMap(getElements);
+const containers = [];
 
-const isInLink = (node) =>
-  node.nodeType === 1 && ((node.tagName === "A" && node.hasAttribute("href")) || isInLink(node.parentNode));
+export const createContainer = () => {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  containers.push(container);
+  return container;
+};
 
-const CHANGED = ["", "a", "b"];
+const getRendered = () => getElements(document.body).filter((element) => !containers.includes(element));
+
+const getLink = (node) =>
+  node.nodeType !== 1 ? null : node.tagName === "A" && node.hasAttribute("href") ? node : getLink(node.parentNode);
+
+const ACTIVATED = ["A", "AREA", "BUTTON", "INPUT", "LABEL", "SELECT", "SUMMARY", "TEXTAREA"];
+
+const getActivated = (node, link) =>
+  node === link ? null : ACTIVATED.includes(node.tagName) ? node : getActivated(node.parentNode, link);
+
+let navigation = [];
+
+export const getNavigation = () => navigation;
+
+const followLink = (link, isActivated) => {
+  if (!link.hasAttribute("href")) return;
+  const href = link.getAttribute("href");
+  const url = href.replace(/[\\t\\n\\r]/g, "").replace(/^[\\u0000-\\u0020]+|[\\u0000-\\u0020]+$/g, "");
+  const scheme = /^[A-Za-z][A-Za-z0-9+.-]*:/.exec(url)?.[0].toLowerCase();
+  const isFragment = url.startsWith("#");
+  const isKnown =
+    isActivated &&
+    !link.hasAttribute("target") &&
+    !link.hasAttribute("download") &&
+    getElements(document).every((element) => element.tagName !== "BASE") &&
+    (scheme === undefined || scheme === "http:" || scheme === "https:") &&
+    (isFragment
+      ? window.listeners.every((entry) => entry.type !== "hashchange" && entry.type !== "popstate")
+      : !url.includes("#"));
+  if (!isKnown) navigation = ["unknown", href];
+  else if (!isFragment) navigation = ["follow", href];
+};
+
+const TEXTS = ${JSON.stringify(TEXTS)};
+
+const NUMBERS = ${JSON.stringify(NUMBERS)};
+
+const UNLISTED = ["color", "date", "datetime-local", "file", "month", "range", "time", "week"];
 
 export const getEvents = () =>
   getRendered().flatMap((element, index) => {
     const label = \`\${element.tagName.toLowerCase()} \${index + 1}\`;
-    if (element.hasAttribute("disabled") || isInLink(element)) return [];
+    const type = element.tagName === "INPUT" ? element.type : "";
+    if (element.hasAttribute("disabled") || type === "hidden") return [];
+    if (UNLISTED.includes(type)) return [["stop", label, type]];
     const isTyped =
       element.tagName === "TEXTAREA" ||
       (element.tagName === "INPUT" &&
-        !["button", "checkbox", "radio", "reset", "submit"].includes(element.type));
+        !["button", "checkbox", "image", "radio", "reset", "submit"].includes(type));
     const values =
       element.tagName === "SELECT"
         ? getElements(element).flatMap((option) =>
@@ -504,9 +1245,11 @@ export const getEvents = () =>
               ? [option.getAttribute("value") ?? option.textContent.replace(/[\\t\\n\\f\\r ]+/g, " ").replace(/^ | $/g, "")]
               : [],
           )
-        : isTyped
-          ? CHANGED
-          : [];
+        : !isTyped
+          ? []
+          : type === "number"
+            ? NUMBERS
+            : TEXTS;
     return [
       ["click", label, ""],
       ...(element.tagName === "FORM" ? [["submit", label, ""]] : []),
@@ -544,8 +1287,43 @@ const runListeners = (event, isReported) => {
   return event;
 };
 
-const dispatch = (target, type) =>
-  runListeners({
+const getInterface = (name) => process.getBuiltinModule("tla-ts:dom", name) ?? Object.prototype;
+
+const INTERFACES = {
+  change: eventMissing,
+  click: getInterface("PointerEvent"),
+  input: getInterface("InputEvent"),
+  submit: getInterface("SubmitEvent"),
+};
+
+const CLICK = {
+  altKey: false,
+  button: 0,
+  buttons: 0,
+  ctrlKey: false,
+  detail: 1,
+  metaKey: false,
+  movementX: 0,
+  movementY: 0,
+  relatedTarget: null,
+  shiftKey: false,
+  view: window,
+};
+for (const name of ${JSON.stringify(COORDINATES)})
+  CLICK[name] = new Proxy({}, { get: () => INTERFACES.click[name] });
+
+const getSubmitter = (form) => {
+  const button = getElements(form).find((element) =>
+    element.tagName === "BUTTON"
+      ? !["button", "reset"].includes(element.getAttribute("type")?.toLowerCase())
+      : element.tagName === "INPUT" && ["image", "submit"].includes(element.type),
+  );
+  return button === undefined || button.hasAttribute("disabled") ? null : button;
+};
+
+const dispatch = (target, type) => {
+  const event = Object.create(INTERFACES[type]);
+  setOwn(event, {
     type,
     target,
     srcElement: target,
@@ -563,7 +1341,10 @@ const dispatch = (target, type) =>
     preventDefault() {
       this.defaultPrevented = true;
     },
-  }, false);
+    ...(type === "click" ? CLICK : type === "submit" ? { submitter: getSubmitter(target) } : {}),
+  });
+  return runListeners(event, false);
+};
 
 export const fire = (kind, label, value) => {
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
@@ -575,6 +1356,10 @@ export const fire = (kind, label, value) => {
     const wasChecked = element.checked === true;
     element.checked = element.type === "radio" || !wasChecked;
     if (dispatch(element, "click").defaultPrevented) element.checked = wasChecked;
+  } else if (kind === "click") {
+    const link = getLink(element);
+    const isActivated = link !== null && getActivated(element, link) === null;
+    if (!dispatch(element, kind).defaultPrevented && link !== null) followLink(link, isActivated);
   } else dispatch(element, kind);
 };
 
@@ -588,8 +1373,17 @@ const getHtml = (node) =>
       ? \`<\${node.tagName.toLowerCase()}>\${node.childNodes.map(getHtml).join("")}</\${node.tagName.toLowerCase()}>\`
       : "";
 
-export const getRenderedHtml = () => document.body.childNodes.map((container) => container.childNodes.map(getHtml).join("")).join("");
+export const getRenderedHtml = () =>
+  document.body.childNodes
+    .map((child) => (containers.includes(child) ? child.childNodes.map(getHtml).join("") : getHtml(child)))
+    .join("");
 `;
+
+export const getDomModel = (readCoordinates: readonly string[]) =>
+  DOM_MODEL.replace(
+    JSON.stringify(COORDINATES),
+    JSON.stringify(COORDINATES.filter((name) => !readCoordinates.includes(name))),
+  );
 
 const REACT_RUNTIMES = new Set(["react/jsx-runtime", "react/jsx-dev-runtime"]);
 
@@ -632,7 +1426,7 @@ export const getReactProject = (
   };
 };
 
-export const DRIVER_IMPORT = `import { fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getRenderedHtml as $tlaTsDomHtml, rethrow as $tlaTsRethrow, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
+export const DRIVER_IMPORT = `import { createContainer as $tlaTsDomContainer, fire as $tlaTsDomFire, getEvents as $tlaTsDomEvents, getNavigation as ${DRIVER.navigation}, getRenderedHtml as $tlaTsDomHtml, rethrow as ${DRIVER.rethrow}, takeTimed as $tlaTsTakeTimed } from ${JSON.stringify(DOM_MODULE)}; `;
 
 export const DRIVER_CODE = `import { createElement as $tlaTsCreateElement } from "react";
 import { flushSync as $tlaTsFlushSync } from "react-dom";
@@ -659,13 +1453,12 @@ const $tlaTsShow = (value) => {
 };
 const ${DRIVER.mount} = (component, props) => {
   $tlaTsEvent = \`mount \${component.name}\${props === undefined ? "" : \` \${$tlaTsShow(props)}\`}\`;
-  const container = document.createElement("div");
-  document.body.appendChild(container);
+  const container = $tlaTsDomContainer();
   const root = $tlaTsCreateRoot(container);
   try {
     $tlaTsFlushSync(() => root.render($tlaTsCreateElement(component, props)));
   } finally {
-    $tlaTsRethrow();
+    ${DRIVER.rethrow}();
   }
   return $tlaTsTakeTimed();
 };
@@ -675,23 +1468,15 @@ const ${DRIVER.fire} = (kind, label, value) => {
   try {
     $tlaTsFlushSync(() => $tlaTsDomFire(kind, label, value));
   } finally {
-    $tlaTsRethrow();
+    ${DRIVER.rethrow}();
   }
   return $tlaTsTakeTimed();
 };
 const ${DRIVER.view} = () => [$tlaTsEvent, $tlaTsDomHtml()];
-const ${DRIVER.timed} = () => $tlaTsTakeTimed();`;
-
-const getReturned = (body: ts.ConciseBody): ts.Expression[] => {
-  if (!ts.isBlock(body)) return [body];
-  const returned: ts.Expression[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isReturnStatement(node) && node.expression !== undefined) returned.push(node.expression);
-    else if (!ts.isFunctionLike(node)) ts.forEachChild(node, visit);
-  };
-  visit(body);
-  return returned;
-};
+const ${DRIVER.timed} = () => $tlaTsTakeTimed();
+const ${DRIVER.act} = () => {
+  $tlaTsEvent = "";
+};`;
 
 const isJsx = (node: ts.Expression): boolean => {
   const inner = skipCasts(node);
@@ -722,7 +1507,10 @@ export const createComponentReader = (checker: ts.TypeChecker, sourceFile: ts.So
       ? checker.getAliasedSymbol(found)
       : found;
   const node = getExported(checker, react, "ReactNode");
-  const element = getExported(checker, getExported(checker, react, "JSX"), "Element");
+  const jsx =
+    getExported(checker, react, "JSX") ??
+    checker.resolveName("JSX", undefined, ts.SymbolFlags.Namespace, false);
+  const element = getExported(checker, jsx, "Element");
   const types =
     node === undefined || element === undefined
       ? undefined

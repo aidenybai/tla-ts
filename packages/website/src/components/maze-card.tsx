@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ChartCard } from "@/hooks/use-statechart-state";
-import { getPath, type Search, type SearchState } from "@/lib/search";
+import { getPath, getStatesById, type Search, type SearchState } from "@/lib/search";
 import { createMazeScene, getStateSquare } from "./maze-scene";
 
 const INSET_PX = 4;
@@ -17,8 +17,8 @@ export const useMazeCard = (search: Search | undefined): ChartCard => {
     const canvas = document.createElement("canvas");
     canvas.style.cssText = `position:fixed;left:-9999px;width:${BOARD_WIDTH_PX}px;height:${BOARD_HEIGHT_PX}px`;
     document.body.append(canvas);
-    const scene = createMazeScene(canvas, false);
-    const statesById = new Map(search.checkedStates.map((state) => [state.id, state]));
+    const scene = createMazeScene(canvas);
+    const statesById = getStatesById(search.checkedStates);
     const release = () => {
       canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
       canvas.remove();
@@ -46,10 +46,8 @@ export const useMazeCard = (search: Search | undefined): ChartCard => {
             player,
             cameFrom: undefined,
             yaw: Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y),
-            trail: state.isFailing ? [] : trail,
-            echoes: [],
-            reached: [],
-            route: state.isFailing ? trail : undefined,
+            trail,
+            reached: search.checkedStates.slice(0, drawnCount).map(getStateSquare),
             isHeartTaken: state.isFailing,
             isStill: true,
           },
