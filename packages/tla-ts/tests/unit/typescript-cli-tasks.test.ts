@@ -243,3 +243,46 @@ export const isSame = async (isOn: boolean) => (await later(isOn)) === isOn;
     expect([checked.status, checked.notes]).toEqual([0, []]);
   });
 });
+
+describe("blames no other function for the timer of a call that stops", () => {
+  it.each([
+    ["wait", "", ""],
+    ["isFine", "item: { by: 1 | 2 }", "return true;"],
+  ])("at code that tla-ts can't run, in %s(%s)", (name, parameter, end) => {
+    const checked = check(`let count = 0;
+export const add = () => {
+  count = (count + 1) % 3;
+};
+export const ${name} = (${parameter}) => {
+  setTimeout(() => {
+    if (count === 2) void fetch("http://localhost");
+  }, 10);
+  ${end}
+};
+`);
+    expect(checked.notes).toEqual([`${name} at spec.ts:5 sets a timer. ${UNCHECKED}`]);
+    expect(checked.stdout).toContain("tla-ts can't run the host's fetch");
+    expect(checked.status).toBe(75);
+  });
+
+  it.each(["1", "4"])("in the proof of a counter, with -workers %s", (workers) => {
+    const checked = check(
+      `type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+const store = { count: 0 };
+let isLate = false;
+export const add = (first: Digit, second: Digit, third: Digit, fourth: Digit) => {
+  store.count++;
+};
+export const wait = () => {
+  setTimeout(() => {
+    isLate = store.count === 2;
+  }, 10);
+};
+export const isFine = () => !isLate;
+`,
+      ["-workers", workers],
+    );
+    expect(checked.notes).toEqual([`wait at spec.ts:7 sets a timer. ${UNCHECKED}`]);
+    expect(checked.status).toBe(12);
+  });
+});

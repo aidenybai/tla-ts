@@ -48,7 +48,8 @@ import { listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports, type ExportBinding } from "./module-exports";
-import { createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
+import { findMemberNames } from "./dom-names";
+import { COORDINATES, createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
 import { EITHER_FORMAT, getSkippedMemberNotes } from "./skipped-members";
@@ -6200,6 +6201,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     components: new Set(
       called.flatMap((definition) => (components.has(definition) ? [definition.name] : [])),
     ),
+    readCoordinates: components.size === 0 ? [] : findMemberNames(program.sourceFiles, COORDINATES),
     hooks: new Set(
       called.flatMap((definition) => (hooks.has(definition) ? [definition.name] : [])),
     ),
