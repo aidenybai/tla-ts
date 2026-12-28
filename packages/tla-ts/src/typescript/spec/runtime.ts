@@ -1446,6 +1446,34 @@ const DEFINITIONS = [
   `IsQuietList(s, values) ==
   /\\ \\A i \\in DOMAIN values : IsQuiet(s, values[i], 3)
   /\\ values = <<>> \\/ ~IsString(Head(values)) \\/ 37 \\notin Range(Head(values).value) \\/ \\A i \\in DOMAIN values : ~IsObject(values[i])`,
+  `HoldsError(s, v, depth) ==
+  LET o == O(s, v)
+      isHeld(value) == value \\notin {Absent, Empty} /\\ IsObject(value) /\\ HoldsError(s, value, depth - 1)
+  IN \\/ o.class = "error"
+     \\/ /\\ depth > 0
+        /\\ \\/ \\E b \\in DOMAIN o.props : \\E k \\in DOMAIN o.props[b] : isHeld(o.props[b][k].value)
+           \\/ o.class = "map" /\\ (\\E i \\in DOMAIN o.slots.mapData : LET e == o.slots.mapData[i] IN e # Empty /\\ (isHeld(e.key) \\/ isHeld(e.value)))
+           \\/ o.class = "set" /\\ (\\E i \\in DOMAIN o.slots.setData : isHeld(o.slots.setData[i]))`,
+  // Node writes the stack of each error that its console formats, after which V8 drops the frames.
+  `ShowErrors(s, name, args) ==
+  LET isSure == name \\in {N("log"), N("info"), N("debug"), N("warn"), N("error"), N("trace"), N("group"), N("groupCollapsed"), N("dir"), N("dirxml")}
+  IN IF ~\\E i \\in DOMAIN args : IsObject(args[i]) /\\ HoldsError(s, args[i], 3) THEN s
+     ELSE MarkShown(s, UNION {ErrorsWithin(s, args[i], 3) : i \\in DOMAIN args}, IF isSure THEN Range(args) ELSE {})`,
+  `ErrorsWithin(s, v, depth) ==
+  IF v \\in {Absent, Empty} \\/ ~IsObject(v) \\/ depth < 0 THEN {} ELSE
+  LET o == O(s, v)
+      within(value) == ErrorsWithin(s, value, depth - 1)
+  IN (IF o.class = "error" /\\ "trace" \\in DOMAIN o.slots /\\ "dropped" \\notin DOMAIN o.slots.trace THEN {v} ELSE {}) \\cup
+     (UNION {UNION {within(o.props[b][k].value) : k \\in DOMAIN o.props[b]} : b \\in DOMAIN o.props}) \\cup
+     CASE o.class = "map" -> UNION {LET e == o.slots.mapData[i] IN IF e = Empty THEN {} ELSE within(e.key) \\cup within(e.value) : i \\in DOMAIN o.slots.mapData}
+       [] o.class = "set" -> UNION {within(o.slots.setData[i]) : i \\in DOMAIN o.slots.setData}
+       [] OTHER -> {}`,
+  `MarkShown(s, errors, sure) ==
+  IF errors = {} THEN s ELSE
+  LET error == CHOOSE error \\in errors : TRUE
+      trace == O(s, error).slots.trace
+      shown == IF error \\in sure \\/ ("shown" \\in DOMAIN trace /\\ trace.shown = "yes") THEN "yes" ELSE "maybe"
+  IN MarkShown(SetO(s, error, [O(s, error) EXCEPT !.slots.trace = [shown |-> shown] @@ @]), errors \\ {error}, sure)`,
   `HasNoGetter(s, v, depth) ==
   ~IsObject(v) \\/ (/\\ \\A b \\in DOMAIN O(s, v).props : \\A k \\in DOMAIN O(s, v).props[b] :
                        LET d == O(s, v).props[b][k] IN d.enumerable # True \\/ (d.value # Absent /\\ (depth = 0 \\/ HasNoGetter(s, d.value, depth - 1)))
@@ -3042,7 +3070,7 @@ const HOST_PATCHES = [
     [] m = "consoleWrite" ->
          IF ~IsQuietWrite(s, data, args)
          THEN Assert(FALSE, "tla-ts can't write a value to the host's console where Node runs the program's code to format it")
-         ELSE Ok(s, Undefined)
+         ELSE Ok(ShowErrors(s, data, args), Undefined)
     [] m = "createTask" ->
          IF ~IsString(Arg(args, 1)) \\/ Arg(args, 1).value = <<>> THEN Assert(FALSE, "tla-ts can't make a task of the host's console without a name")
          ELSE LET task == Alloc(s, MakeObject(Intrinsic(s, "ObjectPrototype"), "ordinary", [consoleTask |-> TRUE])) IN
