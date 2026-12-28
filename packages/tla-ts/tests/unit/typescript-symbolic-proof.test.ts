@@ -2327,6 +2327,23 @@ export const isLeft = () => {
   return last !== 0 || Math.floor((value * 12) / 10) * 10 === value * 12;`,
     ],
     [
+      "a quotient that Math.round rounds",
+      `if (value < 0 || value > 1e9) return true;
+  return Math.round(value / 7) === Math.floor((2 * value + 7) / 14);`,
+    ],
+    [
+      "a text with two decimals",
+      `if (value < 1000 || value > 9999) return true;
+  const cents = String(value % 100).padStart(2, "0");
+  const text = String(value);
+  return \`\${Math.floor(value / 100)}.\${cents}\` === \`\${text.slice(0, 2)}.\${text.slice(2)}\`;`,
+    ],
+    [
+      "a zero after the digits of a quotient",
+      `if (value < 100 || value > 999 || value % 10 !== 0) return true;
+  return \`\${String(value / 10).slice(1)}0\` === String(value).slice(1);`,
+    ],
+    [
       "a number that two divisors divide",
       `if (value <= 0 || value >= 490 || value % 10 !== 0) return true;
   let sevens = 0;

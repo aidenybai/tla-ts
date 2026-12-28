@@ -1115,11 +1115,13 @@ export const createGlobals = (
     trunc: getRounding("trunc"),
     floor: getRounding("floor"),
     ceil: getRounding("ceil"),
-    round: refuseQuotient((_receiver, args) => {
+    round: (receiver, args) => {
       const value = toNumber(args[0]);
       if (isUnknown(value)) return heap.createUnknown("number");
-      return value instanceof Symbolic ? value : Math.round(Number(value));
-    }),
+      if (value instanceof Symbolic) return value;
+      const rounded = value instanceof Quotient ? arithmetic.roundHalf(value) : undefined;
+      return rounded ?? refuseQuotient(() => Math.round(Number(value)))(receiver, args);
+    },
     abs: refuseQuotient((_receiver, args) => {
       const value = toNumber(args[0]);
       if (isUnknown(value)) return heap.createUnknown("number");

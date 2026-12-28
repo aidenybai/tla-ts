@@ -171,6 +171,18 @@ export const createBoundedArithmetic = (heap: Heap) => {
     );
   };
 
+  const roundHalf = (value: Quotient): JsValue | undefined => {
+    const divisor = value.divisor;
+    if (typeof divisor !== "bigint" || value.isRemainder || divisor > MOST_DIVIDED)
+      return undefined;
+    if (!isWithin(heap.getLimits(value.dividend), -MOST_DIVIDED, MOST_DIVIDED)) return undefined;
+    const scale = divisor % 2n === 0n ? 1 : 2;
+    const size = Number(divisor) * scale;
+    const scaled = calculate("*", createInteger(value.dividend), scale);
+    const raised = calculate("/", calculate("+", scaled, size / 2), size);
+    return raised instanceof Quotient ? round("floor", raised) : raised;
+  };
+
   const toInt32 = (value: Symbolic | Quotient): JsValue => {
     const whole = round("trunc", value);
     if (!(whole instanceof Symbolic)) return Number(whole) | 0;
@@ -247,6 +259,7 @@ export const createBoundedArithmetic = (heap: Heap) => {
     invert,
     relateQuotient,
     round,
+    roundHalf,
     takeQuotientRemainder,
   };
 };
