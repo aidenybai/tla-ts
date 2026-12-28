@@ -21,8 +21,12 @@ export const getBounds = (state: Value[]) => {
 
 const hasStoredTime = (state: Value[]) => getBounds(state) !== undefined;
 
-export const hasNewTime = (state: Value[], parent: Value[]) =>
-  hasStoredTime(state) && !isSameValue(getField(state[0], "time"), getField(parent[0], "time"));
+export const hasNewTime = (state: Value[], parent: Value[]) => {
+  if (!hasStoredTime(state)) return false;
+  const time = getField(state[0], "time");
+  const parentTime = getField(parent[0], "time");
+  return time === undefined || parentTime === undefined || !isSameValue(time, parentTime);
+};
 
 const withoutBounds = (state: Value[]) =>
   state.with(

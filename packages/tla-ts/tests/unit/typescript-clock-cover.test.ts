@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createContext, Script } from "node:vm";
 import { describe, expect, it } from "vite-plus/test";
-import { createClockCover } from "../../src/clock-cover";
+import { createClockCover, hasNewTime } from "../../src/clock-cover";
 import { proveCounter } from "../../src/endless-counter";
 import { getStateHash } from "../../src/fingerprints";
 import { check } from "../../src/parallel";
@@ -563,6 +563,15 @@ describe("covers a state by one with looser bounds and nothing else different", 
     const other = found.get(hash) ?? 0;
     expect(isCovered(createState(bound, 1, calls), createState(bound, 1, other))).toBe(false);
   });
+});
+
+it("sees a new time where the state before it has another time or none", () => {
+  const state = createState(createBound(3, true));
+  const untimed: Value[] = [createRecord([["calls", 0]])];
+  expect(hasNewTime(state, state)).toBe(false);
+  expect(hasNewTime(state, createState(createBound(5, true)))).toBe(true);
+  expect(hasNewTime(state, untimed)).toBe(true);
+  expect(hasNewTime(untimed, state)).toBe(false);
 });
 
 const createNumber = (integer: number) =>
