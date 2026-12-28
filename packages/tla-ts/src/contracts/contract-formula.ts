@@ -397,6 +397,7 @@ export const createContractFormulas = (contractModule: ContractModule, lowering:
       ts.isPropertyAccessExpression(node) && ghosts.has(node.name.text) && isState(node.expression);
     const visit = (node: ts.Node): boolean => {
       if (isGhostAccess(node)) return false;
+      if (ts.isNumericLiteral(node) && Number(node.text) > MOST_TLC_INTEGER) return false;
       if (ts.isPropertyAccessExpression(node)) {
         const operator = getOperatorName(contractModule, node);
         if (operator !== undefined) return !UNBOUNDED_OPERATORS.has(operator);
@@ -483,6 +484,8 @@ export const createContractFormulas = (contractModule: ContractModule, lowering:
       getSymbols(definition.lambda.parameters.at(0)),
   };
 };
+
+const MOST_TLC_INTEGER = 2 ** 31 - 1;
 
 const UNBOUNDED_OPERATORS = new Set([
   "Nat",

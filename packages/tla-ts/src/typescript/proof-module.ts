@@ -56,7 +56,7 @@ export interface ModuleParts {
 
 const getCalledNames = (text: string): readonly string[] => text.match(/\w+(?=\()/g) ?? [];
 
-const getHelpers = (texts: readonly string[]) => {
+export const getHelpers = (texts: readonly string[]) => {
   const called = new Set(texts.flatMap(getCalledNames));
   for (const helper of HELPERS.toReversed()) {
     if (called.has(helper.name)) for (const name of getCalledNames(helper.text)) called.add(name);

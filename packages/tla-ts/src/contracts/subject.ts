@@ -15,6 +15,13 @@ export interface ModuleFunction {
   isWriting: boolean;
 }
 
+export interface Subject {
+  state: readonly ts.VariableDeclaration[];
+  isMutatingObjects: boolean;
+  functions: ReadonlyMap<ts.Symbol, ModuleFunction>;
+  names: readonly string[];
+}
+
 export const getValueSymbol = (checker: ts.TypeChecker, node: ts.Node) => {
   const symbol = ts.isShorthandPropertyAssignment(node.parent)
     ? checker.getShorthandAssignmentValueSymbol(node.parent)
@@ -44,6 +51,9 @@ export const isPush = (node: ts.Node): node is PushCall =>
   ts.isCallExpression(node) &&
   ts.isPropertyAccessExpression(node.expression) &&
   node.expression.name.text === "push";
+
+export const UNFOLLOWED_CHANGE =
+  "tla-ts follows the functions that a module declares by name, and this code can change the state too: move the change into a function of its own";
 
 const READING_METHODS = new Set([
   "at",
@@ -88,7 +98,7 @@ const isAccess = (
 ): node is ts.PropertyAccessExpression | ts.ElementAccessExpression =>
   ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node);
 
-const getRoot = (outer: ts.Expression): ts.Expression => {
+export const getRoot = (outer: ts.Expression): ts.Expression => {
   const node = skipCasts(outer);
   return isAccess(node) ? getRoot(node.expression) : node;
 };
@@ -110,7 +120,7 @@ const getPatternTargets = (outer: ts.Expression): ts.Expression[] => {
   );
 };
 
-const getWrittenTargets = (node: ts.Node): ts.Expression[] => {
+export const getWrittenTargets = (node: ts.Node): ts.Expression[] => {
   if (isAssignment(node)) return getPatternTargets(node.left);
   if (isUpdate(node)) return [skipCasts(node.operand)];
   if (ts.isDeleteExpression(node)) return [skipCasts(node.expression)];
@@ -121,7 +131,7 @@ const getWrittenTargets = (node: ts.Node): ts.Expression[] => {
     : [];
 };
 
-const getFunctionNode = (node: ts.Expression | undefined) =>
+export const getFunctionNode = (node: ts.Expression | undefined) =>
   node !== undefined && (ts.isArrowFunction(node) || ts.isFunctionExpression(node))
     ? node
     : undefined;
@@ -138,7 +148,7 @@ const getUseEnd = (node: ts.Node): ts.Node => {
     : node;
 };
 
-const createUseReader = (
+export const createUseReader = (
   checker: ts.TypeChecker,
   values: ReadonlySet<ts.Symbol>,
   functions: ReadonlySet<ts.Symbol>,
@@ -247,7 +257,7 @@ const createUseReader = (
   return readUses;
 };
 
-export const readSubject = (subjectFile: ts.SourceFile, checker: ts.TypeChecker) => {
+export const readSubject = (subjectFile: ts.SourceFile, checker: ts.TypeChecker): Subject => {
   const exported = new Set(
     checker
       .getExportsOfModule(getPresent(checker.getSymbolAtLocation(subjectFile)))
@@ -344,15 +354,13 @@ export const readSubject = (subjectFile: ts.SourceFile, checker: ts.TypeChecker)
     });
   for (const part of otherCode) {
     if (isWriting(part.uses, new Set())) {
-      throw new TlaTypeScriptError(
-        "tla-ts follows the functions that a module declares by name, and this code can change the state too: move the change into a function of its own",
-        part.uses.node,
-      );
+      throw new TlaTypeScriptError(UNFOLLOWED_CHANGE, part.uses.node);
     }
   }
   return {
     state: [...state.values()],
     isMutatingObjects,
+    names: [],
     functions: new Map(
       Array.from(functions, (entry) => [
         entry[0],

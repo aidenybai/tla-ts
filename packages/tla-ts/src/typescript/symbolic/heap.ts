@@ -57,6 +57,10 @@ export class Thrown {
   }
 }
 
+export const LOAD_TIME = Date.UTC(2000, 0, 1);
+
+export const LOAD_UUID = "00000000-0000-4000-8000-000000000000";
+
 const MOST_CALLS = 400;
 
 const STATE_TEXT = "text that depends on the state";
@@ -126,6 +130,7 @@ export const createHeap = (
   getUnknown: (fact: string, name: string) => Symbolic,
   listPlaces: (text: string) => void,
   listRecord: (term: string) => void,
+  isLoadFixed: boolean,
 ) => {
   let count = 0;
   let builtinCount = 0;
@@ -990,6 +995,12 @@ export const createHeap = (
     createObject,
     createPrivateName: (text: string) => new PrivateName(count++, text),
     createUnknown: (type: SymbolicType) => createUnknown(unknownCount++, type),
+    hasFixedValue: false,
+    createHostValue: (type: SymbolicType, fixed: string | number): JsValue => {
+      if (!isLoadFixed || boundary > 0) return createUnknown(unknownCount++, type);
+      heap.hasFixedValue = true;
+      return fixed;
+    },
     requireReadable,
     requireKnown,
     resolve,

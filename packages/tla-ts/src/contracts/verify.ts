@@ -1,5 +1,5 @@
-import type ts from "@typescript/typescript6";
-import { TlaInvariantError } from "../errors";
+import ts from "@typescript/typescript6";
+import { TlaInvariantError, TlaTypeScriptError } from "../errors";
 import { prove, type ProofObligation } from "../prover/prove";
 import {
   type ContractFormulas,
@@ -8,9 +8,16 @@ import {
 } from "./contract-formula";
 import { type Claim, proveContract } from "./execute";
 import { createLowering } from "./lower";
-import type { ContractModule } from "./program";
-import { type Replay, replayContracts } from "./replay";
+import {
+  type ContractModule,
+  getSubjectFile,
+  readContractModule,
+  type SpecProgram,
+} from "./program";
+import { type Replay, replayContracts, type UseFiles } from "./replay";
+import type { SubjectRuns } from "./run-subject";
 import { claimInitialState, createSpecification, type Section } from "./specification";
+import { readSubject } from "./subject";
 import { getStepNames, proveLiveness, proveSafety } from "./theorems";
 
 export interface ContractFailure {
@@ -34,8 +41,9 @@ export interface ContractReport {
 }
 
 export interface VerifyOptions {
-  contractModule: ContractModule;
+  program: SpecProgram;
   workers?: number;
+  useFiles: UseFiles;
 }
 
 const MODULE_NAME = "Contract";
@@ -81,8 +89,13 @@ const getFailureAt = (message: string, node: ts.Node): ContractFailure => {
   };
 };
 
-const getAssumptions = (contractModule: ContractModule, formulas: ContractFormulas) => [
+const getAssumptions = (
+  contractModule: ContractModule,
+  formulas: ContractFormulas,
+  isLoadFixed: boolean,
+) => [
   "Numbers are integers, and no result passes 2^53",
+  ...(isLoadFixed ? ["The module and its packages load at one fixed time"] : []),
   ...(contractModule.variables.some((variable) => variable.source !== undefined)
     ? ["Only this module's exported functions change its state"]
     : []),
@@ -100,11 +113,15 @@ const getAssumptions = (contractModule: ContractModule, formulas: ContractFormul
   ),
 ];
 
-export const verifyContracts = async (options: VerifyOptions): Promise<ContractReport> => {
-  const contractModule = options.contractModule;
+const prepareProofs = (contractModule: ContractModule, subjectRuns?: SubjectRuns) => {
   const lowering = createLowering(contractModule);
   const formulas = createContractFormulas(contractModule, lowering);
-  const specification = createSpecification(contractModule, formulas);
+  const specification = createSpecification(
+    contractModule,
+    formulas,
+    undefined,
+    subjectRuns?.helpers,
+  );
   const stepNames = getStepNames(specification);
   const contracts = [...contractModule.contracts.values()];
   const droppedGuesses = new Map(
@@ -120,13 +137,73 @@ export const verifyContracts = async (options: VerifyOptions): Promise<ContractR
         contract,
         stepName: stepNames.get(contract) ?? "",
         droppedGuesses: droppedGuesses.get(contract.subject.name) ?? new Set(),
+        runs: subjectRuns?.runs.get(contract.subject.symbol),
       }),
     }));
-  const inferInvariants = async (first: ReturnType<typeof createProofs>) => {
-    for (let proofs = first; ; proofs = createProofs()) {
+  return {
+    contractModule,
+    lowering,
+    formulas,
+    specification,
+    droppedGuesses,
+    createProofs,
+    isRun: subjectRuns !== undefined,
+    isLoadFixed: subjectRuns?.isLoadFixed === true,
+    initial: claimInitialState(contractModule, lowering, formulas, subjectRuns?.loaded),
+    proofs: createProofs(),
+  };
+};
+
+const isImportingPackage = (program: SpecProgram) =>
+  program.sourceFiles.some((file) =>
+    file.statements.some(
+      (statement) =>
+        (ts.isImportDeclaration(statement) || ts.isExportDeclaration(statement)) &&
+        statement.moduleSpecifier !== undefined &&
+        ts.isStringLiteral(statement.moduleSpecifier) &&
+        !statement.moduleSpecifier.text.startsWith("."),
+    ),
+  );
+
+const runProgramCode = async (program: SpecProgram, failure: TlaTypeScriptError) => {
+  const { runSubject } = await import("./run-subject");
+  try {
+    return runSubject(program, getSubjectFile(program));
+  } catch (error) {
+    if (!(error instanceof TlaTypeScriptError) || isImportingPackage(program)) throw error;
+    throw new TlaTypeScriptError(
+      `${failure.message}\ntla-ts also ran the module's code, and stopped: ${error.message}`,
+    );
+  }
+};
+
+const prepare = async (program: SpecProgram) => {
+  const subjectFile = getSubjectFile(program);
+  try {
+    const subject = readSubject(subjectFile, program.checker);
+    return prepareProofs(readContractModule(program, subjectFile, subject));
+  } catch (error) {
+    if (!(error instanceof TlaTypeScriptError)) throw error;
+    const subjectRuns = await runProgramCode(program, error);
+    return prepareProofs(
+      readContractModule(program, subjectFile, subjectRuns.subject),
+      subjectRuns,
+    );
+  }
+};
+
+export const verifyContracts = async (options: VerifyOptions): Promise<ContractReport> => {
+  const prepared = await prepare(options.program);
+  const contractModule = prepared.contractModule;
+  const lowering = prepared.lowering;
+  const formulas = prepared.formulas;
+  const specification = prepared.specification;
+  const contracts = [...contractModule.contracts.values()];
+  const inferInvariants = async (first: typeof prepared.proofs) => {
+    for (let proofs = first; ; proofs = prepared.createProofs()) {
       const failed = await proveSections(
         proveSafety(MODULE_NAME, contractModule, specification, [
-          ...claimInitialState(contractModule, lowering, formulas),
+          ...prepared.initial,
           ...proofs.flatMap((proof) => proof.claims),
         ]),
         options.workers,
@@ -134,13 +211,13 @@ export const verifyContracts = async (options: VerifyOptions): Promise<ContractR
       const wrong = failed.filter((claim) => claim.guess !== undefined);
       if (wrong.length === 0) return { proofs, failed };
       for (const claim of wrong) {
-        if (claim.guess !== undefined) droppedGuesses.get(claim.owner)?.add(claim.guess);
+        if (claim.guess !== undefined) prepared.droppedGuesses.get(claim.owner)?.add(claim.guess);
       }
     }
   };
   const [attempt, replay] = await Promise.all([
-    inferInvariants(createProofs()),
-    replayContracts(contractModule, formulas),
+    inferInvariants(prepared.proofs),
+    replayContracts(contractModule, formulas, prepared.isRun ? options.useFiles : undefined),
   ]);
   const proofs = attempt.proofs;
   const failures = new Map<string, ContractFailure[]>();
@@ -282,7 +359,7 @@ export const verifyContracts = async (options: VerifyOptions): Promise<ContractR
   }
   return {
     results: [...results.values()],
-    assumptions: getAssumptions(contractModule, formulas),
+    assumptions: getAssumptions(contractModule, formulas, prepared.isLoadFixed),
     replay,
   };
 };

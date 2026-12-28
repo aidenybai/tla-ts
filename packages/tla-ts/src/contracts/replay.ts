@@ -1,11 +1,14 @@
+import ts from "@typescript/typescript6";
 import type { Violation } from "../check";
 import { check } from "../parallel";
-import { compile } from "../compile";
+import { compile, type CompileOptions } from "../compile";
 import { getPresent } from "../get-present";
 import { getParentDirectory } from "../paths";
+import { LOAD_TIME } from "../typescript/symbolic/heap";
 import { applyFunction, formatValue, type Value } from "../values";
 import { isOpaqueType } from "./domains";
 import type { ContractFormulas } from "./contract-formula";
+import { STANDARD_ERRORS } from "./lower";
 import type { Contract, ContractModule } from "./program";
 import { type BoundSource, createSpecification } from "./specification";
 
@@ -18,6 +21,7 @@ export interface Replay {
   names: readonly string[];
   skipped: readonly string[];
   states: number;
+  isClockStopped: boolean;
   counterexample?: Counterexample;
   problem?: string;
 }
@@ -63,9 +67,34 @@ const getObserved = (source: BoundSource) => {
     : `contractCall'.exit.${source.kind}`;
 };
 
+export type UseFiles = <Result>(
+  files: ReadonlyMap<string, string>,
+  use: (directory: string) => Promise<Result>,
+) => Promise<Result>;
+
+const HARNESS_NAME = "tla-ts-contract-harness.ts";
+
+const ABSTRACT_NAME = "TlaTsContract.tla";
+
+const CLOCK_NAME = "tla-ts-contract-clock.ts";
+
+const STOPPED_CLOCK = `Date.now = () => ${LOAD_TIME};
+Math.random = () => 0.5;
+`;
+
+const listErrorNames = (contractModule: ContractModule) => [
+  ...STANDARD_ERRORS,
+  ...contractModule.sourceFiles.flatMap((file) =>
+    file.statements.flatMap((statement) =>
+      ts.isClassDeclaration(statement) && statement.name !== undefined ? [statement.name.text] : [],
+    ),
+  ),
+];
+
 export const replayContracts = async (
   contractModule: ContractModule,
   formulas: ContractFormulas,
+  useFiles: UseFiles | undefined,
 ): Promise<Replay> => {
   const checker = contractModule.checker;
   const subjectFile = contractModule.subjectFile;
@@ -85,7 +114,8 @@ export const replayContracts = async (
   const skipped = contracts
     .map((contract) => contract.subject.name)
     .filter((name) => !names.includes(name));
-  if (replayed.length === 0) return { names, skipped, states: 0 };
+  const isClockStopped = useFiles !== undefined;
+  if (replayed.length === 0) return { names, skipped, states: 0, isClockStopped };
   const specification = createSpecification(contractModule, formulas, ghosts);
   const variables = contractModule.variables.flatMap((variable) =>
     variable.source === undefined
@@ -120,11 +150,19 @@ export const replayContracts = async (
   run("${name}", [${args.map((parameter) => parameter.name).join(", ")}], () => subject.${name}(${parameters.map((parameter) => parameter.name).join(", ")}));
 };`;
   });
-  const harness = `import * as subject from "./${baseName}";
+  const createHarness = (
+    subjectPath: string,
+  ) => `import * as subject from ${JSON.stringify(subjectPath)};
 let contractDepth = 0;
 let calls: readonly object[] = [];
 let contractCall: object = { name: "", args: [], exit: {}, calls: [] };
-const getErrorValue = (error: unknown) => (error instanceof Error ? error.constructor.name : error);
+const errorNames: readonly string[] = ${JSON.stringify(listErrorNames(contractModule))};
+const getErrorName = (prototype: Error): string =>
+  errorNames.includes(prototype.constructor.name)
+    ? prototype.constructor.name
+    : getErrorName(Object.getPrototypeOf(prototype));
+const getErrorValue = (error: unknown) =>
+  error instanceof Error ? getErrorName(Object.getPrototypeOf(error)) : error;
 const run = (name: string, args: readonly unknown[], body: () => unknown) => {
   if (contractDepth === ${getCallLimit(replayed)}) return;
   contractDepth += 1;
@@ -139,7 +177,7 @@ const run = (name: string, args: readonly unknown[], body: () => unknown) => {
   calls = [];
 };
 ${wrappers.join("\n")}
-/** @refines ./TlaTsContract.tla ContractSpec */
+/** @refines ./${ABSTRACT_NAME} ContractSpec */
 export const contract = () => ({ contractCall, contractDepth${variables.map((variable) => `, ${variable.name}: subject.${variable.exported}`).join("")} });
 `;
   const steps = replayed.map((contract) => {
@@ -160,20 +198,32 @@ ContractSpec == ContractInit /\\ [][ContractNext]_contractDepth
 ====
 `;
   const directory = getParentDirectory(subjectFile.fileName);
-  const fileName = `${directory}/tla-ts-contract-harness.ts`;
-  const compiled = await compile({
-    source: harness,
-    fileName,
-    files: new Map([
-      ...contractModule.sourceFiles.map((file) => [file.fileName, file.text] as const),
-      [`${directory}/TlaTsContract.tla`, abstract],
-    ]),
-  });
-  const result = await check({ ...compiled, workers: 1 });
+  const run = async (options: CompileOptions) => check({ ...(await compile(options)), workers: 1 });
+  const packagedHarness = `import "./${CLOCK_NAME}";\n${createHarness(subjectFile.fileName)}`;
+  const result =
+    useFiles === undefined
+      ? await run({
+          source: createHarness(`./${baseName}`),
+          fileName: `${directory}/${HARNESS_NAME}`,
+          files: new Map([
+            ...contractModule.sourceFiles.map((file) => [file.fileName, file.text] as const),
+            [`${directory}/${ABSTRACT_NAME}`, abstract],
+          ]),
+        })
+      : await useFiles(
+          new Map([
+            [HARNESS_NAME, packagedHarness],
+            [CLOCK_NAME, STOPPED_CLOCK],
+            [ABSTRACT_NAME, abstract],
+          ]),
+          (harnessDirectory) =>
+            run({ source: packagedHarness, fileName: `${harnessDirectory}/${HARNESS_NAME}` }),
+        );
   return {
     names,
     skipped,
     states: result.distinctStates,
+    isClockStopped,
     counterexample:
       result.violation === undefined ? undefined : describeCounterexample(result.violation),
     problem: result.failure?.message,

@@ -34,6 +34,7 @@ import { createGlobals } from "./builtins";
 import { createHeap, Thrown, type ObjectState } from "./heap";
 import { createInterpreter } from "./interpreter";
 import { runModules } from "./modules";
+import { createReader, formatReading, isSameReading, type Reading } from "./readings";
 import { createReferences } from "./references";
 import { dropWeakEntries } from "./weak-entries";
 import {
@@ -55,6 +56,7 @@ import {
   isSame,
   isSameProperty,
   JsObject,
+  listParts,
   PrivateName,
   Symbolic,
   type Binding,
@@ -107,6 +109,7 @@ interface Opened {
 
 interface ProgramFunction {
   name: string;
+  exportName: string;
   node: ts.Node;
   value: JsObject;
   parameters: (Parameter & { type: ts.Type })[];
@@ -129,9 +132,37 @@ interface Change {
   value: Stored;
 }
 
+export interface Observation {
+  args: readonly Reading[];
+  before: ReadonlyMap<string, Reading>;
+  after: ReadonlyMap<string, Reading>;
+  isThrown: boolean;
+  value: Reading;
+  isFunctionGiven: boolean;
+}
+
+export interface FunctionRun extends Observation {
+  assumptions: readonly string[];
+}
+
+export interface ProgramRuns {
+  loaded: ReadonlyMap<string, Reading>;
+  changed: ReadonlySet<string>;
+  functions: ReadonlyMap<string, readonly FunctionRun[]>;
+  isLoadFixed: boolean;
+  names: readonly string[];
+}
+
+export interface Observer {
+  reservedNames: ReadonlySet<string>;
+  exports: readonly string[];
+  isProjectFile: (fileName: string) => boolean;
+}
+
 interface Returned {
   result: JsValue;
   changes: readonly Change[];
+  observation?: Observation;
 }
 
 type Outcome = Returned | undefined;
@@ -370,9 +401,14 @@ const readFunctions = (
   exports: ReadonlyMap<string, Binding>,
   getFresh: (name: string) => string,
   getParameterDomain: (type: ts.Type, node: ts.Node) => string,
+  isObserved: boolean,
 ): ProgramFunction[] => {
   const module = checker.getSymbolAtLocation(entry);
-  const symbols = module === undefined ? [] : checker.getExportsOfModule(module);
+  const symbols = (module === undefined ? [] : checker.getExportsOfModule(module)).filter(
+    (symbol) =>
+      !isObserved ||
+      checker.getTypeOfSymbolAtLocation(symbol, entry).getCallSignatures().length > 0,
+  );
   const names = new Map(
     symbols.flatMap((symbol): [string, string][] =>
       exports.has(symbol.name) ? [[symbol.name, getFresh(symbol.name)]] : [],
@@ -413,13 +449,22 @@ const readFunctions = (
     });
     const type = signatures[0].getReturnType();
     const awaited = checker.getAwaitedType(type);
-    if (awaited !== undefined && awaited !== type && isBooleanType(awaited)) {
+    if (!isObserved && awaited !== undefined && awaited !== type && isBooleanType(awaited)) {
       throw new TlaTypeScriptError(
         `tla-ts can't prove the check ${symbol.name}, which returns a promise: return a boolean`,
         node,
       );
     }
-    return [{ name, node, value, parameters, isBoolean: isBooleanType(type) }];
+    return [
+      {
+        name,
+        exportName: symbol.name,
+        node,
+        value,
+        parameters,
+        isBoolean: !isObserved && isBooleanType(type),
+      },
+    ];
   });
 };
 
@@ -429,8 +474,7 @@ const isEveryMember = (type: ts.Type, isMember: (member: ts.Type) => boolean): b
 const getBoolean = (value: JsValue) =>
   value instanceof Symbolic ? value.value : value === true ? TRUE : FALSE;
 
-/** Translates a program for a proof by running its code, and its packages' code, on values that stand for every state. */
-export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => {
+const exploreProgram = (options: CompileOptions, observer?: Observer) => {
   const fileName = (options.fileName ?? "spec.ts").replaceAll("\\", "/");
   const system = getProgramSystem(options, fileName);
   const program = createProgram(options.source, fileName, getProgramLibrary(options), system);
@@ -438,7 +482,8 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const checker = program.checker;
   const explorer = createExplorer(entry);
   const listed = new Map<object, Set<string>>();
-  let names = createNames(PROOF_NAMES);
+  const reservedNames = observer?.reservedNames ?? PROOF_NAMES;
+  let names = createNames(reservedNames);
   let unknowns = new Map<string, Parameter>();
   let terms = new Map<string, Origin>();
   let records = new Map<string, Origin>();
@@ -492,6 +537,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       const origin = records.get(term);
       if (origin !== undefined) list(origin);
     },
+    observer !== undefined,
   );
   const realm = createGlobals(heap, system.getEnvironmentVariable("NODE_ENV"), (texts) =>
     interpreter.compileFunction(texts),
@@ -518,7 +564,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
 
   const attempt = () => {
     isStale = false;
-    names = createNames(PROOF_NAMES);
+    names = createNames(reservedNames);
     unknowns = new Map();
     terms = new Map();
     records = new Map();
@@ -577,6 +623,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       loaded.exports,
       names.getFresh,
       getParameterDomain,
+      observer !== undefined,
     );
     const places: Place[] = [];
 
@@ -814,29 +861,86 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       return opened;
     };
 
-    const callFunction = (programFunction: ProgramFunction) =>
-      realm.runJobs(() =>
-        heap.call(
-          programFunction.value,
-          undefined,
-          programFunction.parameters.map((parameter, index) =>
-            heap.resolve(
-              openParameter(
-                parameter.type,
-                parameter.name,
-                { owner: programFunction.value, path: `argument ${index}` },
-                programFunction.node,
-              ),
-            ),
+    const openArguments = (programFunction: ProgramFunction) =>
+      programFunction.parameters.map((parameter, index) =>
+        heap.resolve(
+          openParameter(
+            parameter.type,
+            parameter.name,
+            { owner: programFunction.value, path: `argument ${index}` },
+            programFunction.node,
           ),
         ),
       );
+
+    const callFunction = (programFunction: ProgramFunction) =>
+      realm.runJobs(() =>
+        heap.call(programFunction.value, undefined, openArguments(programFunction)),
+      );
+
+    const reader =
+      observer === undefined
+        ? undefined
+        : createReader(heap, names.getFresh, observer.isProjectFile);
+
+    const readExports = () =>
+      new Map(
+        (observer?.exports ?? []).flatMap((name): [string, Reading][] => {
+          const binding = loaded.exports.get(name);
+          return binding === undefined || reader === undefined
+            ? []
+            : [[name, reader.read(binding.value)]];
+        }),
+      );
+
+    const observeCall = (
+      programFunction: ProgramFunction,
+      innerReader: ReturnType<typeof createReader>,
+    ): Observation => {
+      const observed = realm.runJobs(() => {
+        const args = openArguments(programFunction);
+        const start = {
+          args: args.map((argument) => innerReader.read(argument)),
+          before: readExports(),
+        };
+        try {
+          const value = heap.call(programFunction.value, undefined, args);
+          return {
+            ...start,
+            after: readExports(),
+            isThrown: false,
+            value: innerReader.read(value),
+            isFunctionGiven: innerReader.holdsFunction(value, false),
+          };
+        } catch (error) {
+          if (!(error instanceof Thrown)) throw error;
+          return {
+            ...start,
+            after: readExports(),
+            isThrown: true,
+            value: innerReader.readError(error.value),
+            isFunctionGiven: innerReader.holdsFunction(error.value, true),
+          };
+        }
+      });
+      const settled = readExports();
+      for (const [name, reading] of observed.after) {
+        if (!isSameReading(reading, getPresent(settled.get(name)))) {
+          throw heap.refuse(`a change of ${name} after ${programFunction.exportName} returns`);
+        }
+      }
+      return observed;
+    };
 
     const run = (programFunction: ProgramFunction, news?: News) =>
       explorer.explore(() => {
         heap.node = programFunction.node;
         try {
           const opened = openPlaces(news);
+          if (reader !== undefined) {
+            const observation = observeCall(programFunction, reader);
+            return { result: undefined, changes: getChanges(opened, true), observation };
+          }
           const result = callFunction(programFunction);
           if (programFunction.isBoolean)
             return { result: heap.test(getTruth(result)), changes: getChanges(opened, false) };
@@ -986,7 +1090,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     };
     const runs = runAll();
     const links = findLinks(runs);
-    return isStale ? undefined : { runs, places, parts, links, shapes, findPlace, readCell };
+    return isStale
+      ? undefined
+      : { runs, places, parts, links, shapes, findPlace, readCell, readExports };
   };
 
   const solve = () => {
@@ -1040,13 +1146,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const proof =
     joined === undefined || apart.length === 0 ? solved : (solveTogether(apart) ?? solved);
   const places = proof.places;
-  const shapes = proof.shapes;
 
   const variables = places.filter((place) => !isConstantShape(place.shape));
-  if (variables.length === 0 && places.length > 0) {
+  if (observer === undefined && variables.length === 0 && places.length > 0) {
     throw heap.refuse("a state that holds only times and random values, which the host picks");
   }
-  if (variables.length === 0) {
+  if (observer === undefined && variables.length === 0) {
     throw new TlaTypeScriptError(
       "tla-ts finds no state to prove: no exported function changes any",
       entry,
@@ -1062,6 +1167,150 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   if ([...heap.frozen].some((object) => heap.written.has(object))) {
     throw heap.refuse("a write into an object that a function also freezes: do one of them");
   }
+  return { fileName, heap, exports: loaded.exports, proof, variables, unknowns };
+};
+
+export const formatObservation = (observation: Observation) =>
+  [
+    ...observation.args,
+    ...observation.before.values(),
+    ...observation.after.values(),
+    observation.value,
+  ].map(formatReading);
+
+const listHeldObjects = (value: Stored) => {
+  const held = new Set<JsObject>();
+  const waiting = [value];
+  for (let next = waiting.pop(); next !== undefined; next = waiting.pop()) {
+    if (!(next instanceof JsObject) || held.has(next)) continue;
+    held.add(next);
+    waiting.push(...listParts(next).filter((part) => part instanceof JsObject));
+  }
+  return held;
+};
+
+export const runProgram = (options: CompileOptions, observer: Observer): ProgramRuns => {
+  const explored = exploreProgram(options, observer);
+  const proof = explored.proof;
+  const cells = [...proof.places.map((place) => place.cell), ...proof.parts];
+  const isChanged = (binding: Binding) => {
+    const held = listHeldObjects(binding.value);
+    return cells.some((cell) =>
+      cell.kind === "binding"
+        ? cell.binding === binding
+        : cell.kind !== "joint" && held.has(cell.object),
+    );
+  };
+  for (const programFunction of proof.runs.keys()) {
+    const binding = explored.exports.get(programFunction.exportName);
+    if (cells.some((cell) => cell.kind === "binding" && cell.binding === binding)) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't prove a call of ${programFunction.exportName}, which the module assigns again`,
+        programFunction.node,
+      );
+    }
+  }
+  const declared = [
+    ...explored.variables.map((place) => ({
+      name: place.name,
+      domain: proof.shapes.getDomain(place.shape),
+    })),
+    ...explored.unknowns.values(),
+  ];
+  const listed = explored.variables
+    .filter((place) => place.shape.kind === "choice")
+    .map((place) => place.name);
+  const opaqueNames: string[] = [];
+  const describeRun = (parameters: readonly Parameter[], path: Path): FunctionRun => {
+    const observation = getPresent(getPresent(path.outcome).observation);
+    let opaqueCount = 0;
+    const rename = (reading: Reading): Reading => {
+      if (reading.kind === "scalar") return reading;
+      if (reading.kind === "list") {
+        return { kind: "list", elements: reading.elements.map(rename) };
+      }
+      if (reading.kind === "record") {
+        return {
+          kind: "record",
+          fields: new Map(Array.from(reading.fields, (field) => [field[0], rename(field[1])])),
+        };
+      }
+      if (opaqueCount === opaqueNames.length) opaqueNames.push(reading.name);
+      return { kind: "opaque", name: opaqueNames[opaqueCount++] };
+    };
+    const renameAll = (readings: ReadonlyMap<string, Reading>) =>
+      new Map(Array.from(readings, (entry) => [entry[0], rename(entry[1])]));
+    const renamed = {
+      ...observation,
+      args: observation.args.map(rename),
+      before: renameAll(observation.before),
+      after: renameAll(observation.after),
+      value: rename(observation.value),
+    };
+    const tests = path.decisions
+      .map((decision) => (decision.isTaken ? decision.test : getNot(decision.test)).text)
+      .filter((test) => !listed.some((name) => mentions(test, name)));
+    const texts = [...tests, ...formatObservation(renamed)];
+    return {
+      ...renamed,
+      assumptions: [
+        ...[...declared, ...parameters]
+          .filter((variable) => texts.some((text) => mentions(text, variable.name)))
+          .map((variable) => `NEW ${variable.name} \\in ${variable.domain}`),
+        ...opaqueNames.slice(0, opaqueCount).map((name) => `NEW ${name}`),
+        ...tests,
+      ],
+    };
+  };
+  const describeRuns = (parameters: readonly Parameter[], paths: readonly Path[]) => {
+    const runs = new Map<string, FunctionRun>();
+    for (const path of paths) {
+      const run = describeRun(parameters, path);
+      const key = JSON.stringify([
+        run.assumptions,
+        run.isThrown,
+        run.isFunctionGiven,
+        formatObservation(run),
+      ]);
+      if (!runs.has(key)) runs.set(key, run);
+    }
+    return [...runs.values()];
+  };
+  const functions = new Map(
+    [...proof.runs].map((entry) => [
+      entry[0].exportName,
+      describeRuns(entry[0].parameters, entry[1]),
+    ]),
+  );
+  return {
+    loaded: proof.readExports(),
+    changed: new Set(
+      observer.exports.filter((name) => {
+        const binding = explored.exports.get(name);
+        return binding !== undefined && isChanged(binding);
+      }),
+    ),
+    functions,
+    isLoadFixed: explored.heap.hasFixedValue,
+    names: [
+      ...new Set(
+        [...functions.values()]
+          .flat()
+          .flatMap((run) => run.assumptions)
+          .flatMap((assumption) => /^NEW (\w+)/.exec(assumption)?.[1] ?? []),
+      ),
+    ],
+  };
+};
+
+/** Translates a program for a proof by running its code, and its packages' code, on values that stand for every state. */
+export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => {
+  const explored = exploreProgram(options);
+  const proof = explored.proof;
+  const shapes = proof.shapes;
+  const variables = explored.variables;
+  const unknowns = explored.unknowns;
+  const fileName = explored.fileName;
 
   const createOperator = (programFunction: ProgramFunction, body: string): Operator => ({
     name: programFunction.name,

@@ -34,6 +34,22 @@ describe("code that changes the state and has no contract", () => {
     ["a class's method", "export class Api { evil() { count = -1; } }"],
     ["a constructor", "export class Api { constructor() { count = -1; } }"],
     ["another name", "const evil = () => { count = -1; };\nexport const api = { evil };"],
+    [
+      "a function that a call returns",
+      "[1].forEach(() => undefined);\nexport const make = () => (count > 5 ? undefined : () => { count = -1; });",
+    ],
+    [
+      "a method that a call returns by another name",
+      "const api = { evil: () => { count = -1; } };\nexport const get = () => api;",
+    ],
+    [
+      "a function's own function",
+      "export const read = () => count;\nread.evil = () => { count = -1; };",
+    ],
+    [
+      "an instance's method",
+      "class Meter { held = 0; evil() { this.held += 1; } }\nexport const meter = new Meter();\n[1].forEach(() => undefined);",
+    ],
   ])("is an error in %s", (_name, code) => {
     expect(runCounterWith(code)).toContain(UNFOLLOWED);
   });
@@ -75,12 +91,13 @@ describe("code that changes an object through another name and has no contract",
     expect(output).not.toContain("proved Low");
   });
 
-  it("is an error when another module value holds the object", () => {
+  it("is found when another module value holds the object", () => {
     const output = runLimitsWith(
       "export const all = [limits];\nexport const evil = () => { all[0].low = 1; };",
       LOW_INIT,
     );
-    expect(output).toContain(UNFOLLOWED);
+    expect(output).toContain("evil changes the state and has no contract");
+    expect(output).not.toContain("proved Low");
   });
 
   it("leaves code that only reads the object alone", () => {

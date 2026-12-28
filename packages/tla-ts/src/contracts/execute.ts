@@ -60,6 +60,14 @@ type Completion = { kind: "return" | "throw"; value: Term } | { kind: "break" | 
 
 type State = ReadonlyMap<string, Term>;
 
+export interface ContractRun {
+  assumptions: readonly string[];
+  args: readonly Term[];
+  before: State;
+  after: State;
+  completion: { kind: "return" | "throw"; value: Term };
+}
+
 interface CallbackCall {
   index: number;
   call: Term;
@@ -92,6 +100,7 @@ interface ContractProofOptions {
   contract: Contract;
   stepName: string;
   droppedGuesses: ReadonlySet<string>;
+  runs: readonly ContractRun[] | undefined;
 }
 
 export interface ContractProof {
@@ -1173,15 +1182,15 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
     throw new TlaTypeScriptError(`tla-ts can't follow this statement yet`, node);
   };
 
-  const claimContract = (path: Path) => {
+  const claimContract = (path: Path, args: readonly Term[], before: State) => {
     const completion = path.completion;
     if (completion?.kind !== "return" && completion?.kind !== "throw") return;
     const values = getContractArguments(args, path.callback);
     const after = new Map(path.state);
     for (const variable of contractModule.variables) {
       if (variable.source !== undefined) continue;
-      const kept = getPresent(start.get(variable.field));
-      const scope = getContractScope(contract, values, start, after, completion);
+      const kept = getPresent(before.get(variable.field));
+      const scope = getContractScope(contract, values, before, after, completion);
       const entered = lowering.enterBody(formula.body, scope);
       for (const promise of formula.promises) {
         const witness = formulas.getWitness(
@@ -1198,7 +1207,7 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
     }
     const scope = lowering.enterBody(
       formula.body,
-      getContractScope(contract, values, start, after, completion),
+      getContractScope(contract, values, before, after, completion),
     ).scope;
     const ending = completion.kind === "throw" ? "throws" : "returns";
     const claimPart = (outer: ts.Expression, guard: Value): void => {
@@ -1249,7 +1258,7 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
       );
     }
     if (contractModule.fairness.some((fairness) => fairness.contract === contract)) {
-      const isSame = getEqual(getState(after, "next"), getState(start, "current"));
+      const isSame = getEqual(getState(after, "next"), getState(before, "current"));
       addClaim(
         path,
         `${subject.name} can leave the state as it was where its contract lets it change, so fairness wouldn't make it progress`,
@@ -1263,6 +1272,20 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
     }
   };
 
+  const assumePreconditions = (path: Path, args: readonly Term[], before: State) => {
+    const entry = getContractScope(
+      contract,
+      getContractArguments(args, undefined),
+      before,
+      before,
+      { kind: "return", value: UNDEFINED },
+    );
+    return formula.preconditions.reduce(
+      (assumed, node) => assume(assumed, lowerPrecondition(lowering, node, entry)),
+      path,
+    );
+  };
+
   let path: Path = {
     assumptions: contractModule.variables.length === 0 ? [] : [contractModule.generated.typeOk],
     state: start,
@@ -1270,6 +1293,29 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
     callback: undefined,
     completion: undefined,
   };
+  if (options.runs !== undefined) {
+    const isFair = contractModule.fairness.some((fairness) => fairness.contract === contract);
+    for (const run of options.runs) {
+      const before = new Map([...start, ...run.before]);
+      const entered = {
+        ...path,
+        assumptions: [
+          ...path.assumptions,
+          ...run.assumptions,
+          ...(isFair
+            ? Array.from(
+                run.before,
+                (entry) => getEqual(getPresent(start.get(entry[0])), entry[1]).text,
+              )
+            : []),
+        ],
+        state: new Map([...start, ...run.after]),
+        completion: run.completion,
+      };
+      claimContract(assumePreconditions(entered, run.args, before), run.args, before);
+    }
+    return { claims, dependencies, guesses: undefined };
+  }
   const args = subject.node.parameters.map((parameter): Term => {
     const type = checker.getTypeAtLocation(parameter);
     if (type.getCallSignatures().length > 0) return simple("callback");
@@ -1287,16 +1333,12 @@ export const proveContract = (options: ContractProofOptions): ContractProof => {
     path = declared.path;
     return declared.value;
   });
-  const entry = getContractScope(contract, getContractArguments(args, undefined), start, start, {
-    kind: "return",
-    value: UNDEFINED,
-  });
-  for (const node of formula.preconditions) {
-    path = assume(path, lowerPrecondition(lowering, node, entry));
-  }
+  path = assumePreconditions(path, args, start);
   if (hasCallback(subject)) {
     for (const invariant of contractModule.invariants) path = assume(path, simple(invariant.name));
   }
-  for (const ended of executeFunction(subject, args, path)) claimContract(ended);
+  for (const ended of executeFunction(subject, args, path)) {
+    claimContract(ended, args, start);
+  }
   return { claims, dependencies, guesses: loops.length === 0 ? undefined : guesses };
 };

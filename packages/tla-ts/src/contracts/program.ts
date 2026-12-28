@@ -2,7 +2,7 @@ import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { getPresent } from "../get-present";
 import { createNames, type Names } from "../typescript/names";
-import { getValueSymbol, readSubject, type ModuleFunction } from "./subject";
+import { getValueSymbol, type ModuleFunction, type Subject } from "./subject";
 
 export const LANGUAGE_MODULES = ["tla", "tla-ts"];
 
@@ -339,17 +339,28 @@ const readFairness = (
   });
 };
 
-export const readContractModule = (program: SpecProgram): ContractModule => {
+const getContractDefinitions = (program: SpecProgram) =>
+  [...program.main.definitions.values()].filter((definition) => definition.kind === "contract");
+
+export const getSubjectFile = (program: SpecProgram) =>
+  getPresent(
+    getValueSymbol(program.checker, getPresent(getContractDefinitions(program)[0]).subject)
+      ?.valueDeclaration,
+  ).getSourceFile();
+
+export const readContractModule = (
+  program: SpecProgram,
+  subjectFile: ts.SourceFile,
+  subject: Subject,
+): ContractModule => {
   const checker = program.checker;
   const main = program.main;
   const definitions = [...main.definitions.values()];
-  const contractDefinitions = definitions.filter((definition) => definition.kind === "contract");
-  const first = getPresent(contractDefinitions[0]);
-  const subjectFile = getPresent(
-    getValueSymbol(checker, first.subject)?.valueDeclaration,
-  ).getSourceFile();
-  const subject = readSubject(subjectFile, checker);
-  const takenNames = new Set(definitions.map((definition) => definition.name));
+  const contractDefinitions = getContractDefinitions(program);
+  const takenNames = new Set([
+    ...definitions.map((definition) => definition.name),
+    ...subject.names,
+  ]);
   const moduleNames = createNames(new Set([...takenNames, "contractCall", "contractDepth"]));
   const generated: GeneratedNames = {
     typeOk: moduleNames.getFresh("ModuleTypes"),

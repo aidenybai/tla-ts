@@ -2,7 +2,7 @@ import { AsyncLocalStorage, AsyncResource } from "node:async_hooks";
 import type { Hash, Hmac } from "node:crypto";
 import { isUint8Array } from "../../realm-checks";
 import type { Tools } from "./builtin-tools";
-import { listNothing, type Heap } from "./heap";
+import { listNothing, LOAD_UUID, type Heap } from "./heap";
 import type { TypedArrays } from "./typed-arrays";
 import { JsObject, type JsValue } from "./values";
 
@@ -221,7 +221,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
       tools.addMethods(object, {
         createHash: (_receiver, args) =>
           createHasher(tools.runHost("createHash", () => crypto.createHash(heap.toText(args[0])))),
-        randomUUID: () => heap.createUnknown("string"),
+        randomUUID: () => heap.createHostValue("string", LOAD_UUID),
       });
     }
     if (name === "diagnostics_channel") {
@@ -245,7 +245,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
   };
 
   tools.addMethods(heap.getHosted(crypto, "crypto"), {
-    randomUUID: () => heap.createUnknown("string"),
+    randomUUID: () => heap.createHostValue("string", LOAD_UUID),
   });
   const write = (_receiver: JsValue, args: readonly JsValue[]) => {
     if (args.some((value) => value instanceof JsObject)) {
@@ -285,7 +285,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
     warn: write,
   });
   tools.addMethods(heap.getHosted(performance, "performance"), {
-    now: () => heap.createUnknown("number"),
+    now: () => heap.createHostValue("number", 0),
   });
   return getHostModule;
 };

@@ -735,6 +735,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     );
     created.source = getSourceText(node);
     created.getClosure = () => createClosure(node, scope, options);
+    created.codeNode = node;
     if (isGenerator) {
       const host = isAsync ? ASYNC_GENERATOR_FUNCTION : GENERATOR_FUNCTION;
       created.prototype = heap.getHosted(host, "generator function's prototype");
@@ -953,6 +954,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     );
     created.isConstructor = true;
     created.source = getSourceText(node);
+    created.codeNode = node;
     if (isDerived) created.prototype = parent;
     created.properties.set("prototype", {
       ...createDataProperty(prototype),

@@ -183,6 +183,7 @@ export class JsObject {
   call: Call | undefined = undefined;
   isConstructor = false;
   source: (() => string) | undefined = undefined;
+  codeNode: ts.ClassLikeDeclaration | ts.SignatureDeclaration | undefined = undefined;
   getClosure: (() => Closure) | undefined = undefined;
   listCaptured: (() => readonly JsValue[]) | undefined = undefined;
   proxy: ProxyParts | undefined = undefined;

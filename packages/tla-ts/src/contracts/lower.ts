@@ -142,7 +142,7 @@ const COMPARISONS = new Map<ts.SyntaxKind, BinaryOperator>([
   [ts.SyntaxKind.GreaterThanEqualsToken, AT_LEAST],
 ]);
 
-const STANDARD_ERRORS = [
+export const STANDARD_ERRORS = [
   "AggregateError",
   "Error",
   "EvalError",

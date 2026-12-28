@@ -1,5 +1,5 @@
 import type { Tools } from "./builtin-tools";
-import type { Heap } from "./heap";
+import { LOAD_TIME, type Heap } from "./heap";
 import { JsObject, type JsValue } from "./values";
 
 const LOCALE = /locale/i;
@@ -18,7 +18,11 @@ export const addDates = (heap: Heap, tools: Tools) => {
 
   const readTime = (args: readonly JsValue[]) => {
     const value = args[0];
-    if (args.length === 0) throw heap.refuse("a read of the time now");
+    if (args.length === 0) {
+      const time = heap.createHostValue("number", LOAD_TIME);
+      if (typeof time !== "number") throw heap.refuse("a read of the time now");
+      return time;
+    }
     if (args.length > 1) return Reflect.construct(Date, readArguments(args)).getTime();
     if (value instanceof JsObject && value.className === "Date") return value.time;
     const primitive = heap.toConcrete(heap.toPrimitive(value, "default"), VARYING);
@@ -29,7 +33,8 @@ export const addDates = (heap: Heap, tools: Tools) => {
     "Date",
     7,
     (_receiver, args, newTarget) => {
-      if (newTarget === undefined) return heap.createUnknown("string");
+      if (newTarget === undefined)
+        return heap.createHostValue("string", String(new Date(LOAD_TIME)));
       const created = heap.createObject("Date", tools.getNewPrototype(newTarget, "Date"));
       created.time = readTime(args);
       return created;
@@ -38,7 +43,7 @@ export const addDates = (heap: Heap, tools: Tools) => {
   );
   tools.addMethods(constructor.constructor, {
     UTC: (_receiver, args) => Reflect.apply(Date.UTC, Date, readArguments(args)),
-    now: () => heap.createUnknown("number"),
+    now: () => heap.createHostValue("number", LOAD_TIME),
     parse: (_receiver, args) => Date.parse(heap.toText(args[0])),
   });
   const prototype = constructor.prototype;

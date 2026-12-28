@@ -1,6 +1,7 @@
 import ts from "@typescript/typescript6";
 import { TlaTypeScriptError } from "../errors";
 import { getPresent } from "../get-present";
+import type { Definition } from "../typescript/proof-module";
 import { EQUAL, getAnd, getBinary, getOr, simple, type Value } from "../typescript/proof-values";
 import type { ContractFormulas } from "./contract-formula";
 import { getValueDomain } from "./domains";
@@ -40,6 +41,7 @@ export interface Action {
 
 export interface Specification {
   definitions: string;
+  helpers: readonly Definition[];
   names: readonly string[];
   actions: readonly Action[];
 }
@@ -66,6 +68,7 @@ export const createSpecification = (
   contractModule: ContractModule,
   formulas: ContractFormulas,
   erasedGhosts?: ReadonlySet<string>,
+  helpers: readonly Definition[] = [],
 ): Specification => {
   const checker = contractModule.checker;
   const variables = contractModule.variables.filter(
@@ -213,8 +216,11 @@ export const createSpecification = (
     moduleWriter.writer.define(contractModule.init);
   }
   return {
-    definitions: moduleWriter.getSections().join("\n\n"),
-    names: [...names, ...moduleWriter.getDefinedNames()],
+    definitions: [...helpers.map((helper) => helper.text), ...moduleWriter.getSections()].join(
+      "\n\n",
+    ),
+    helpers,
+    names: [...helpers.map((helper) => helper.name), ...names, ...moduleWriter.getDefinedNames()],
     actions,
   };
 };
@@ -238,6 +244,7 @@ export const claimInitialState = (
   contractModule: ContractModule,
   lowering: Lowering,
   formulas: ContractFormulas,
+  loaded?: ReadonlyMap<string, Term>,
 ): Claim[] => {
   const init = contractModule.init;
   if (init === undefined) return [];
@@ -247,12 +254,15 @@ export const claimInitialState = (
   for (const variable of contractModule.variables) {
     const source = variable.source;
     if (source === undefined) continue;
-    const value = lowering.lower(getPresent(source.initializer), {
-      kind: "code",
-      state,
-      locals: new Map(),
-      names,
-    });
+    const value =
+      loaded === undefined
+        ? lowering.lower(getPresent(source.initializer), {
+            kind: "code",
+            state,
+            locals: new Map(),
+            names,
+          })
+        : getPresent(loaded.get(variable.field));
     state.set(getPresent(getValueSymbol(contractModule.checker, source.name)), value);
     fields.set(variable.field, value);
   }

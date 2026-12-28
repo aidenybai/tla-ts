@@ -157,6 +157,15 @@ export const proveSafety = (
   const prelude = createPrelude(contractModule, specification);
   const definitionNames = getDefinitionNames(contractModule, specification);
   const hasState = contractModule.variables.length > 0;
+  const claimDefinitions = [
+    ...(hasState
+      ? [
+          contractModule.generated.typeOk,
+          ...contractModule.invariants.map((invariant) => invariant.name),
+        ]
+      : []),
+    ...specification.helpers.map((helper) => helper.name),
+  ];
   return [
     { text: `---- MODULE ${name} ----\n${prelude.text}` },
     ...claims.map((claim): Section => ({
@@ -164,9 +173,9 @@ export const proveSafety = (
         `THEOREM ${claim.assumptions.length === 0 ? "" : `ASSUME ${claim.assumptions.join(",\n               ")}\n        PROVE  `}${claim.goal.text}`,
         claim.isEnabledness
           ? `  BY SMT, ExpandENABLED DEF ${definitionNames.join(", ")}`
-          : hasState
-            ? `  BY SMT DEF ${[contractModule.generated.typeOk, ...contractModule.invariants.map((invariant) => invariant.name)].join(", ")}`
-            : "  BY SMT",
+          : claimDefinitions.length === 0
+            ? "  BY SMT"
+            : `  BY SMT DEF ${claimDefinitions.join(", ")}`,
       ].join("\n"),
       claim,
     })),

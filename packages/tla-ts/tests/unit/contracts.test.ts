@@ -361,11 +361,12 @@ describe("a contract file rejects code that tla-ts can't model", () => {
       ]),
     ).toMatchInlineSnapshot(`
       "TlaTypeScriptError: lock.ts:4:5 Export attempts: it is state, and a contract can only describe the state that the module exports
+      tla-ts also ran the module's code, and stopped: lock.ts:6:34 tla-ts can't prove a value of type a function
       exit 255"
     `);
   });
 
-  it("rejects two names for an object that changes in place", () => {
+  it("proves two names for an object that changes in place", () => {
     expect(
       runContracts("ledger", [
         {
@@ -375,12 +376,20 @@ describe("a contract file rejects code that tla-ts can't model", () => {
         },
       ]),
     ).toMatchInlineSnapshot(`
-      "TlaTypeScriptError: ledger.ts:14:18 balances shares an object, which this module also changes in place, so tla-ts can't tell which names see a change: copy the object, or build a new one for each change
-      exit 255"
+      "proved init
+      proved deposit
+      proved withdraw
+      proved transfer
+      proved Solvent
+      proved Backed
+      assumed: Numbers are integers, and no result passes 2^53
+      assumed: Only this module's exported functions change its state
+      JS.tla ran deposit, withdraw, transfer through 1156 states with the clock stopped
+      exit 0"
     `);
   });
 
-  it("rejects a thrown string, which could pass for the class it names", () => {
+  it("fails a thrown string, which could pass for the class it names", () => {
     expect(
       runContracts("ledger", [
         {
@@ -390,8 +399,17 @@ describe("a contract file rejects code that tla-ts can't model", () => {
         },
       ]),
     ).toMatchInlineSnapshot(`
-      "TlaTypeScriptError: ledger.ts:8:26 Throw an error: tla-ts names each error by its class
-      exit 255"
+      "proved init
+      failed deposit
+        ledger.tla.ts:21 deposit can break exit.error instanceof RangeError when it throws
+      proved withdraw
+      proved transfer
+      blocked Solvent: it relies on deposit
+      blocked Backed: it relies on deposit
+      assumed: Numbers are integers, and no result passes 2^53
+      assumed: Only this module's exported functions change its state
+      JS.tla ran deposit, withdraw, transfer through 1156 states with the clock stopped
+      exit 12"
     `);
   });
 
@@ -403,6 +421,7 @@ describe("a contract file rejects code that tla-ts can't model", () => {
       ]),
     ).toMatchInlineSnapshot(`
       "TlaTypeScriptError: counter.ts:7:20 tla-ts can't prove a call of reset, which the module assigns again
+      tla-ts also ran the module's code, and stopped: counter.ts:7:12 tla-ts can't prove a call of reset, which the module assigns again
       exit 255"
     `);
   });
@@ -414,6 +433,7 @@ describe("a contract file rejects code that tla-ts can't model", () => {
       ]),
     ).toMatchInlineSnapshot(`
       "TlaTypeScriptError: largest.ts:3:23 tla-ts proves that a loop ends by the distance between the two sides of its condition: compare a counter with <, <=, > or >=
+      tla-ts also ran the module's code, and stopped: largest.ts:1:14 tla-ts can't prove a value of type readonly number[] through a package's code
       exit 255"
     `);
   });

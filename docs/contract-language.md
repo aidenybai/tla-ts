@@ -273,8 +273,27 @@ A definition or a field of `State` keeps its name in TLA+. tla-ts stops with an 
 tla-ts prints each assumption that applies to the module:
 
 - Numbers are integers, and no result passes 2^53.
-- Only the module's exported functions change its state. Every function that can change it needs a contract. tla-ts stops with an error at a method, a getter or a class of the module that can change it.
+- Only the module's exported functions change its state. Every function that can change exported state needs a contract. tla-ts stops with an error at an exported object, class or returned function whose code can change the module's state.
+- The module and its packages load at one fixed time. tla-ts prints this only if code reads the time or a random value as it loads.
 - Every caller from outside establishes each precondition.
 - Something keeps calling each function that `Fairness` names.
 
-tla-ts doesn't prove async functions, a callback that a loop calls, state in a `Map` or a `Set`, or liveness of a module with a callback. It rejects each of them with an error.
+## Code that tla-ts can prove
+
+tla-ts first translates the module's TypeScript to TLA+. If the module uses code that this translation doesn't cover, tla-ts runs the module's code and the code of its packages on values that stand for every input. The module can then do each of these:
+
+- Call an npm package.
+- Run statements as it loads.
+- Keep private state, such as a cache. The contract doesn't mention it, and the proof covers each value it can hold.
+
+JS.tla then runs the module with `Date.now` and `Math.random` fixed. The proof still covers each time and random value that a function reads.
+
+tla-ts stops with an error at code that it can't run on every input:
+
+- A loop whose number of steps depends on an input, in a module that needs its code run.
+- Code that reads the length or the characters of an input string.
+- A list, a `Map` or a `Set` that can grow without a limit.
+- A change of exported state after the call returns, such as in a timer.
+- A callback parameter, in a module that needs its code run.
+
+A contract can't state a rule about private state. If a proof needs one, export the state.
