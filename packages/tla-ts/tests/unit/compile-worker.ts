@@ -2,6 +2,8 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterAll } from "vite-plus/test";
+import type { CheckOptions } from "../../src/check";
+import type { CliSettings } from "../../src/search";
 
 export interface Checked {
   name?: string;
@@ -45,7 +47,7 @@ parentPort.on("message", async (request) => {
     }
     if (request.isRechecked) await loaded.check({ ...spec, onPrint: () => {} });
     const config = request.isRechecked ? spec.config + "\\n" : spec.config;
-    const result = await loaded.check({ ...spec, config, workers: request.workers, onPrint: () => {} });
+    const result = await loaded.check({ ...spec, config, ...request.options, onPrint: () => {} });
     parentPort.postMessage({
       id: request.id,
       checked: {
@@ -97,8 +99,11 @@ export const compileAndCheck = (
   libraries?: ReadonlyMap<string, string>,
 ) => post({ source, fileName, libraries });
 
-export const compileAndCheckWithWorkers = (source: string, fileName: string, workers: number) =>
-  post({ source, fileName, workers });
+export const compileAndCheckWith = (
+  source: string,
+  fileName: string,
+  options: Pick<CheckOptions & CliSettings, "workers" | "runtimeInvariants">,
+) => post({ source, fileName, options });
 
 export interface SpecChange {
   part: "source" | "config";

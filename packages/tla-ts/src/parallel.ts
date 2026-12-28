@@ -10,7 +10,7 @@ import {
   type InitialStates,
   type SearchStatistics,
 } from "./check";
-import { type CheckedProgram, getAcceptedCompiledSpec } from "./compile";
+import { getAcceptedCompiledSpec } from "./compile";
 import type { ModelConfig } from "./config";
 import { getUnmetLaws } from "./contracts/lowered-tags";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
@@ -109,19 +109,17 @@ export const check = (options: CheckOptions & CliSettings): Promise<CheckResult>
   // TLC times its periodic work in whole milliseconds of wall time, from System.currentTimeMillis().
   checkWithClock(options, Date);
 
-const getUncheckedMessage = (
-  program: CheckedProgram,
-  skippedLines: readonly string[],
-  metLaws: ReadonlySet<string>,
-) => {
-  const counts = program.exportCounts;
-  const uncalled =
-    counts &&
-    getExportLines({ ...counts, called: counts.called - skippedLines.length }, program.name)
-      .uncalled;
-  if (uncalled !== undefined) return [...program.notes, ...skippedLines, uncalled].join("\n");
-  const unmetLaws = getUnmetLaws(program.assuming, metLaws);
-  return unmetLaws.length === 0 ? undefined : unmetLaws.join("\n");
+const listChecks = (config: ModelConfig) => [
+  ...config.invariants,
+  ...config.properties,
+  ...config.postconditions,
+  ...config.possible,
+  config.periodic,
+];
+
+const hasCheckBeyond = (config: ModelConfig, other: ModelConfig) => {
+  const checks = listChecks(other);
+  return listChecks(config).some((name) => !checks.includes(name));
 };
 
 export const checkWithClock = async (
@@ -315,14 +313,30 @@ export const checkWithClock = async (
     result.status === "success" && options.preparedModules !== undefined
       ? getAcceptedCompiledSpec(options.preparedModules)
       : undefined;
-  const program = accepted?.source === options.source ? accepted?.checked : undefined;
-  const message = program && getUncheckedMessage(program, skippedLines, metLaws);
-  if (message === undefined) return result;
+  if (accepted?.checked === undefined || accepted.source !== options.source) return result;
+  const program = accepted.checked;
+  const config = getModelConfig(options);
+  const compiledConfig = getModelConfig({ config: accepted.config, version: options.version });
+  const isCheckAdded =
+    (options.runtimeInvariants ?? []).length > 0 || hasCheckBeyond(config, compiledConfig);
+  const counts = program.exportCounts;
+  const uncalled =
+    counts === undefined || isCheckAdded
+      ? undefined
+      : getExportLines({ ...counts, called: counts.called - skippedLines.length }, program.name)
+          .uncalled;
+  const lines =
+    uncalled !== undefined
+      ? [...program.notes, ...skippedLines, uncalled]
+      : hasCheckBeyond(compiledConfig, config)
+        ? []
+        : getUnmetLaws(program.assuming, metLaws);
+  if (lines.length === 0) return result;
   return {
     ...result,
     status: "error",
     failure: {
-      ...getFailureMessage(new TlaEvaluationError(message), false),
+      ...getFailureMessage(new TlaEvaluationError(lines.join("\n")), false),
       trace: [],
       initialState: undefined,
       exitCode: EXIT_STATUS.specEvaluationFailure,

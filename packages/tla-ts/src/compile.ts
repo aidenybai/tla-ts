@@ -27,7 +27,7 @@ export interface CompiledSpec {
   answerHost?: (key: Value) => string | undefined;
 }
 
-export interface CheckedProgram {
+interface CheckedProgram {
   exportCounts: ExportCounts | undefined;
   name: string;
   notes: readonly string[];

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   compileAndCheck,
   compileAndCheckEdited,
-  compileAndCheckWithWorkers,
+  compileAndCheckWith,
   recheckWithNewConfig,
 } from "./compile-worker";
 
@@ -125,17 +125,59 @@ export const read = (token: Token) => token;
     expect(checked.failure).toContain(UNCALLED);
   });
 
-  it("is reported as checked where its module gains an invariant to check", async () => {
+  it("is reported as checked where its module gains an assumption to check", async () => {
     const checked = await compileAndCheckEdited(FAULTY, "uncalled.ts", [
-      { part: "source", text: "\n====", replacement: "\nAdded == 1 = 1\n====" },
+      { part: "source", text: "\n====", replacement: "\nASSUME 1 = 1\n====" },
+    ]);
+    expect(checked).toMatchObject({ status: "success" });
+  });
+
+  it("is reported as checked where its config gains an invariant to check", async () => {
+    const checked = await compileAndCheckEdited(FAULTY, "uncalled.ts", [
       {
         part: "config",
         text: "SPECIFICATION Spec",
-        replacement: "SPECIFICATION Spec\nINVARIANT Added",
+        replacement: "SPECIFICATION Spec\nINVARIANT Init",
       },
     ]);
     expect(checked).toMatchObject({ status: "success" });
   });
+
+  it("is reported as checked where the caller gives an invariant to check", async () => {
+    const runtimeInvariants = [{ name: "TRUE", module: undefined, failure: undefined }];
+    expect(await compileAndCheckWith(FAULTY, "uncalled.ts", { runtimeInvariants })).toMatchObject({
+      status: "success",
+    });
+  });
+
+  it("isn't reported as checked where its config changes but checks nothing more", async () => {
+    const checked = await compileAndCheckEdited(FAULTY, "uncalled.ts", [
+      { part: "config", text: "SPECIFICATION Spec", replacement: "\nSPECIFICATION Spec\n" },
+    ]);
+    expect(checked).toMatchObject({ status: "error" });
+    expect(checked.failure).toContain(UNCALLED);
+  });
+
+  it.each([1, 4])(
+    "is reported as checked where the check skips one export and learns a text for the other, with workers: %i",
+    async (workers) => {
+      const source = `export class Token {
+  constructor() {
+    throw new Error("no token");
+  }
+}
+export const read = (token: Token) => token;
+let count = 0;
+export const add = () => {
+  count = new Function("n", "return (n + " + String(1 + (count % 2)) + ") % 50")(count);
+};
+`;
+      expect(await compileAndCheckWith(source, "learned.ts", { workers })).toMatchObject({
+        status: "success",
+        distinctStates: 26,
+      });
+    },
+  );
 
   it("keeps a fault of its top-level code", async () => {
     const checked = await compileAndCheck(`${FAULTY}read(Symbol());\n`, "uncalled.ts");
@@ -175,7 +217,7 @@ export const law = TLA.forall((value: 0 | 1 | 2) => {
     "only the last state meets is reported as checked with workers: %i",
     async (workers) => {
       const source = getLaw("total === 4 && value === 2", "total === 4");
-      expect(await compileAndCheckWithWorkers(source, "law.ts", workers)).toMatchObject({
+      expect(await compileAndCheckWith(source, "law.ts", { workers })).toMatchObject({
         status: "success",
         distinctStates: 5,
       });
@@ -184,11 +226,27 @@ export const law = TLA.forall((value: 0 | 1 | 2) => {
 
   it("no call meets isn't reported as checked where the file only exports it from another", async () => {
     const files = new Map([["/tla-ts/law.ts", getLaw("value > 2", "total === 99")]]);
-    const source = 'export { add, law } from "./law";\n';
+    const source = 'export { add, law } from "./law.ts";\n';
     expect(await compileAndCheckEdited(source, "/tla-ts/main.ts", [], files)).toMatchObject({
       status: "error",
       failure: UNMET,
     });
+  });
+
+  it("no call meets isn't reported as checked where the caller adds an invariant", async () => {
+    const runtimeInvariants = [{ name: "TRUE", module: undefined, failure: undefined }];
+    const source = getLaw("value > 2", "total === 99");
+    expect(await compileAndCheckWith(source, "law.ts", { runtimeInvariants })).toMatchObject({
+      status: "error",
+      failure: UNMET,
+    });
+  });
+
+  it("no call meets is left alone where the caller takes the law out of the config", async () => {
+    const checked = await compileAndCheckEdited(getLaw("value > 2", "total === 99"), "law.ts", [
+      { part: "config", text: "INVARIANT law\n", replacement: "" },
+    ]);
+    expect(checked).toMatchObject({ status: "success" });
   });
 
   it("some call meets is still reported as violated", async () => {

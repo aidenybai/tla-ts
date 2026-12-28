@@ -1450,23 +1450,24 @@ describe("a check on several workers", () => {
     expect(several.stdout).toContain('seen = "{ x: 16, y: 15 }"');
   });
 
-  describe("checks a law whose assumptions", () => {
+  describe("checks a contract whose assumptions", () => {
     const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
     afterAll(() => rmSync(directory, { recursive: true, force: true }));
-    const UNMET = "No call that tla-ts makes meets what law assumes, so a check of it says nothing";
+    const UNMET =
+      "No call that tla-ts makes meets what rightContract assumes, so a check of it says nothing";
 
     it.each([
-      ["only the last state meets", "x === size && y === size", 0, "success", undefined],
-      ["no state meets", "x > size", 75, "error", UNMET],
+      ["only calls into the last state meet", "x === size && y === size", 0, "success", undefined],
+      ["no call meets", "x > size", 75, "error", UNMET],
     ])(
       "%s as one worker and the library do",
       async (title, assumption, status, libraryStatus, failure) => {
         const file = join(directory, `${title.replaceAll(" ", "-")}.ts`);
         const source = readFileSync(join(WORKERS, "grid.ts"), "utf8").replace(
           "export const notCorner = () => !(x === size && y === size);",
-          `export const law = TLA.forall((offset: 0 | 1) => {
+          `TLA.contract(right, ({ exit }) => {
   TLA.assume(${assumption});
-  return label !== "start" && offset < 2;
+  return exit.ok;
 });`,
         );
         const written = `import { TLA } from "tla";\n${source}`;
