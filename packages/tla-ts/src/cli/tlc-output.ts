@@ -402,6 +402,11 @@ export const printCheckProgress = (
         "Warning: tla-ts checks this model with one worker, as its workers can't share this search.\n",
       );
       return;
+    case "states-kept":
+      process.stderr.write(
+        `Warning: ${progress.name} keeps every state, so a check that stores a time may not end.\n`,
+      );
+      return;
     case "warning":
       print(progress.code, MESSAGE_LEVEL.warning, progress.text);
       return;

@@ -55,6 +55,7 @@ import {
 import { getManifestPath, getSlashPath } from "../paths";
 import type { Value } from "../values";
 import type { ProgramFile } from "../typescript/spec/specialize";
+import type { LiteralCalls } from "../literals";
 import type { ProgramSystem } from "../typescript/system";
 import type { ExportCounts } from "../typescript/spec/frame";
 import type { LimitedInstance } from "../typescript/spec/instances";
@@ -74,11 +75,13 @@ export interface CompiledInput extends Omit<CompiledSpec, "name"> {
   notes: string[];
   warnings?: readonly NodeWarning[];
   exportCounts?: ExportCounts;
+  assuming?: readonly string[];
   frame?: string;
   exportTables?: ReadonlyMap<string, number>;
   shownNames?: ReadonlyMap<string, string>;
   isStateless?: boolean;
   callNames?: ReadonlyMap<string, string>;
+  literalCalls?: LiteralCalls;
   isLowered?: boolean;
   isStartLooping?: boolean;
   limitedClasses?: LimitedClasses;
@@ -965,6 +968,7 @@ const tryLoadCachedEntry = async (
     specPath: join(dirname(resolvedPath), `${image.specName}.tla`),
     source: ROOT,
     config: image.config,
+    orderView: image.orderView,
     loadModule,
     preparedModules,
     learnKeys: async (keys: readonly (Value | undefined)[]) => {
@@ -977,11 +981,13 @@ const tryLoadCachedEntry = async (
     notes: [...image.notes],
     warnings: image.warnings,
     exportCounts: image.exportCounts,
+    assuming: image.assuming,
     frame: image.frame,
     exportTables: image.exportTables === undefined ? undefined : new Map(image.exportTables),
     shownNames: image.shownNames === undefined ? undefined : new Map(image.shownNames),
     isStateless: image.isStateless,
     callNames: image.callNames === undefined ? undefined : new Map(image.callNames),
+    literalCalls: new Map(image.literalCalls),
     isLowered: image.isLowered,
     isStartLooping: image.isStartLooping,
   };
@@ -1000,12 +1006,15 @@ const compileJsTlaEntry = async (
   const baseSystem = (await import("../typescript/system")).getHostSystem();
   const shouldRecord = allowSaveEntryCache && isEntryCacheAllowed(options);
   const recorder = shouldRecord ? createRecordingSystem(baseSystem) : undefined;
-  const system = recorder === undefined ? baseSystem : recorder.system;
+  const { createLanguageSystem } = await import("../contracts/language-system");
+  const system = createLanguageSystem(recorder?.system ?? baseSystem, "check");
   const { getCompiledText, parseFile } = await import("../typescript/program");
   const { stripTypes } = await import("../typescript/spec/strip-types");
   const runtime = await getJsTlaRuntime();
-  const source = fileSystem.readFileSync(path, "utf8");
-  recorder?.recordReadFile(path, source);
+  const written = fileSystem.readFileSync(path, "utf8");
+  recorder?.recordReadFile(path, written);
+  const { desugar } = await import("../contracts/desugar");
+  const source = desugar(written, path, "check");
   const text = getCompiledText(path, source, system);
   const sourceFile = ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true);
   const code = /\.[cm]?ts$/.test(path) ? stripTypes(sourceFile) : text;
@@ -1123,6 +1132,7 @@ const compileJsTlaEntry = async (
         programImageKey: spec.entryCache.programImageKey,
         specName: spec.name,
         config: spec.config,
+        orderView: spec.orderView,
         isLowered: model.isLowered,
         isStartLooping: model.isStartLooping,
         hasProcessWord: spec.entryCache.hasProcessWord,
@@ -1131,11 +1141,13 @@ const compileJsTlaEntry = async (
         notes: model.notes,
         warnings,
         exportCounts: model.exportCounts,
+        assuming: model.assuming,
         frame: model.frame,
         exportTables: model.exportTables === undefined ? undefined : [...model.exportTables],
         shownNames: model.shownNames === undefined ? undefined : [...model.shownNames],
         isStateless: model.isStateless,
         callNames: [...model.callNames],
+        literalCalls: [...model.literalCalls],
         ...deps,
       });
     }
@@ -1149,15 +1161,18 @@ const compileJsTlaEntry = async (
     preparedModules: spec.preparedModules,
     learnKeys: spec.learnKeys,
     answerHost: spec.answerHost,
+    orderView: spec.orderView,
     isScript: model.isScript,
     notes: model.notes,
     warnings,
     exportCounts: model.exportCounts,
+    assuming: model.assuming,
     frame: model.isScript ? undefined : model.frame,
     exportTables: model.isScript ? undefined : model.exportTables,
     shownNames: model.isScript ? undefined : model.shownNames,
     isStateless: !model.isScript && model.isStateless,
     callNames: model.isScript ? undefined : model.callNames,
+    literalCalls: model.isScript ? undefined : model.literalCalls,
     isLowered: !model.isScript && model.isLowered,
     isStartLooping: !model.isScript && model.isStartLooping,
     limitedClasses: model.isScript ? undefined : model.limitedClasses,
@@ -1397,14 +1412,21 @@ export const compileServiceDirectory = async (
       `tla-ts can't check ${directory} as a service: it holds a file named ${SERVICE_ENTRY}, the name of the entry that tla-ts makes`,
     );
   }
+  const { createLanguageSystem } = await import("../contracts/language-system");
+  const { getHostSystem } = await import("../typescript/system");
+  const system = createLanguageSystem(getHostSystem(), "check");
   const model = (await import("../typescript/spec/model")).compileModelToJsTla(
     getServiceEntry(files),
     path,
     await getJsTlaRuntime(),
-    { ...options, isService: true },
+    { ...options, system, isService: true },
   );
   if (model.isScript) {
-    throw new TlaTypeScriptError(`tla-ts can't check ${directory}: it exports no function`);
+    const { SKIPPED_EXPORT } = await import("../typescript/spec/export-lines");
+    const skipped = model.notes.filter((note) => note.startsWith(SKIPPED_EXPORT));
+    throw new TlaTypeScriptError(
+      `tla-ts can't check ${directory}: ${skipped.length === 0 ? "it exports no function" : `it can call none of the functions\n${skipped.join("\n")}`}`,
+    );
   }
   return {
     path,
@@ -1415,13 +1437,16 @@ export const compileServiceDirectory = async (
     preparedModules: model.preparedModules,
     learnKeys: model.learnKeys,
     answerHost: model.answerHost,
+    orderView: model.orderView,
     isScript: false,
     notes: model.notes,
     frame: model.frame,
+    assuming: model.assuming,
     exportTables: model.exportTables,
     shownNames: model.shownNames,
     isStateless: model.isStateless,
     callNames: model.callNames,
+    literalCalls: model.literalCalls,
     isLowered: model.isLowered,
     serviceVariables: model.serviceVariables,
     callLimit: model.callLimit,

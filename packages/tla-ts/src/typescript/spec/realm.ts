@@ -2,7 +2,6 @@ import { TlaError } from "../../errors";
 import { HOST_BUILTINS } from "./host-builtins";
 import type { IntlAgreement } from "./host-intl-agreement";
 import type { Library, OwnedProperty } from "./library";
-import { getCanonicalLocales, isAnyLocaleSupported, LOCALE_SERVICES } from "./locale-names";
 import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
 
@@ -112,7 +111,17 @@ const QUIET_CONSTRUCTORS = new Set([
   "ReadableStream",
 ]);
 
-const HOST_LOCALE_SERVICES = LOCALE_SERVICES.filter((service) => service in Intl);
+const LOCALE_SERVICES = [
+  "Collator",
+  "DateTimeFormat",
+  "DisplayNames",
+  "DurationFormat",
+  "ListFormat",
+  "NumberFormat",
+  "PluralRules",
+  "RelativeTimeFormat",
+  "Segmenter",
+].filter((service) => service in Intl);
 
 const getBoolean = (isTrue: boolean) => (isTrue ? "TRUE" : "FALSE");
 
@@ -352,7 +361,7 @@ export const isRejectedZone = (scriptGlobal: object, name: string) => {
 const readLocale = (tag: string): HostLocale | undefined => {
   const canonical = (() => {
     try {
-      return getCanonicalLocales(tag)[0];
+      return HOST_BUILTINS.Intl.getCanonicalLocales(tag)[0];
     } catch (error) {
       if (!(error instanceof HOST_BUILTINS.RangeError)) throw error;
       return undefined;
@@ -360,16 +369,21 @@ const readLocale = (tag: string): HostLocale | undefined => {
   })();
   if (canonical === undefined) return undefined;
   const getSupported = (localeMatcher: string) =>
-    HOST_LOCALE_SERVICES.filter((service) =>
-      isAnyLocaleSupported(service, [canonical], localeMatcher, tag),
-    );
+    LOCALE_SERVICES.filter((service) => {
+      const supported: unknown = Reflect.apply(
+        Reflect.get(Reflect.get(HOST_BUILTINS.Intl, service), "supportedLocalesOf"),
+        undefined,
+        [tag, { localeMatcher }],
+      );
+      return Array.isArray(supported) && supported.length > 0;
+    });
   const lookup = getSupported("lookup");
   const bestFit = getSupported("best fit");
   return {
     canonical,
     lookup,
     bestFit,
-    differs: HOST_LOCALE_SERVICES.filter(
+    differs: LOCALE_SERVICES.filter(
       (service) => lookup.includes(service) !== bestFit.includes(service),
     ),
   };
@@ -386,7 +400,7 @@ const getDefaultTag = (environment: NodeJS.ProcessEnv) => {
 // Bun's default locale is always en-US, and Node's is the environment's.
 const getEnvironmentLocale = () => {
   try {
-    return getCanonicalLocales(getDefaultTag(globalThis.process.env))[0] ?? "und";
+    return Intl.getCanonicalLocales(getDefaultTag(globalThis.process.env))[0] ?? "und";
   } catch (error) {
     if (!(error instanceof RangeError)) throw error;
     return "und";

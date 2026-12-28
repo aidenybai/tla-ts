@@ -107,12 +107,10 @@ export const getParentPort = async <Message>(): Promise<Port<Message>> => {
 };
 
 export const createBreak = () => {
-  const jsc: Promise<{ edenGC: () => void }> | undefined =
-    "Bun" in globalThis
-      ? import(/* @vite-ignore */ /* webpackIgnore: true */ BUN_JSC_MODULE)
-      : undefined;
+  const jsc =
+    "Bun" in globalThis ? globalThis.process?.getBuiltinModule?.(BUN_JSC_MODULE) : undefined;
   return async () => {
-    (await jsc)?.edenGC();
+    if (jsc !== undefined && "edenGC" in jsc && typeof jsc.edenGC === "function") jsc.edenGC();
     await new Promise<void>((resolve) => {
       if (typeof setImmediate === "function") {
         setImmediate(resolve);

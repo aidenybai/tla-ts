@@ -111,7 +111,6 @@ export const HashPlanKind = {
   Packed: 16,
   Constant: 17,
   JoinedBits: 18,
-  WideRecords: 19,
 } as const;
 
 export const MIXED: ArrayShape = { kind: "array", item: undefined, fields: [], isMixed: true };

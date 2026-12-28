@@ -169,4 +169,4 @@ This model splits the deposit by hand. TLA-ts can also run your `async` function
 
 ## Next step
 
-The invariant here only says what holds once both clients are done. To state that both clients do finish, you need a liveness property. [Temporal properties](/docs/temporal-properties) shows how to write one with `@eventually` and `@fair`.
+The invariant here only says what holds once both clients are done. To state that both clients do finish, you need a liveness property. [Temporal properties](/docs/temporal-properties) shows how to write one with `TLA.eventually` and `TLA.fair`.

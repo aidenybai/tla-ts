@@ -1,8 +1,11 @@
-import { hasTarget, isJump, OP_STRIDE, Operation, simplifyJumps } from "./rule-operations";
-import { type RuleRegisters, TARGET_ONLY, WRITES_NOTHING } from "./rule-operands";
-import { type Effect, getSuccessors, Liveness, removeUnused } from "./rule-liveness";
-import { readSources } from "./rule-copies";
-import { reuseResults } from "./rule-loads";
+import {
+  hasTarget,
+  isJump,
+  OP_STRIDE,
+  Operation,
+  simplifyJumps,
+  WORD_RESULTS,
+} from "./rule-operations";
 
 const MAXIMUM_VERSIONS = 4;
 const MAXIMUM_STEPS = 1000;
@@ -13,6 +16,60 @@ const GROWTH = 2;
 const ADDED_CODE = 256 * OP_STRIDE;
 const MAXIMUM_TRACKED_CODE = 512 * OP_STRIDE;
 const MAXIMUM_SPECIALIZED_CODE = 4096 * OP_STRIDE;
+
+const TARGET_ONLY = WORD_RESULTS.slice();
+for (const operation of [
+  Operation.Move,
+  Operation.LoadOrCall,
+  Operation.LoadItemNear,
+  Operation.LoadTableItem,
+  Operation.CountLeadingZeros,
+  Operation.MultiplyAddField,
+  Operation.Replace,
+  Operation.Truth,
+  Operation.MixedSubtract,
+]) {
+  TARGET_ONLY[operation] = 1;
+}
+
+const WRITES_NOTHING = new Uint8Array(128);
+for (const operation of [
+  Operation.JumpItemEqual,
+  Operation.JumpItemNotEqual,
+  Operation.Emit,
+  Operation.EmitState,
+  Operation.Return,
+  Operation.Store,
+  Operation.PushItem,
+  Operation.StoreItem,
+  Operation.SetItem,
+  Operation.NewArray,
+  Operation.MoveArray,
+  Operation.LoadArray,
+  Operation.LoadMixed,
+  Operation.LoadTagged,
+  Operation.CopyArray,
+  Operation.CallArray,
+  Operation.Box,
+]) {
+  WRITES_NOTHING[operation] = 1;
+}
+
+const IS_PURE = new Uint8Array(128);
+for (const operation of [
+  Operation.Move,
+  Operation.BitAnd,
+  Operation.BitOr,
+  Operation.BitXor,
+  Operation.BitNot,
+  Operation.ShiftLeft,
+  Operation.ShiftRight,
+  Operation.ShiftRightUnsigned,
+  Operation.Field,
+  Operation.Replace,
+]) {
+  IS_PURE[operation] = 1;
+}
 
 const getWritten = (code: number[], offset: number) => {
   const operation = code[offset];
@@ -48,6 +105,83 @@ interface PathNode {
   code: number[];
   next: number;
   target: number;
+}
+
+const getSuccessors = (code: number[], offset: number) => {
+  const operation = code[offset];
+  if (operation === Operation.Return) return [];
+  if (operation === Operation.Jump) return [code[offset + 5] / OP_STRIDE];
+  const next = offset / OP_STRIDE + 1;
+  return hasTarget(operation) ? [next, code[offset + 5] / OP_STRIDE] : [next];
+};
+
+interface Effect {
+  used: number[];
+  changed: number[];
+  /** Set if the operation only matters when something reads what it changes. */
+  isPure: boolean;
+}
+
+class Liveness {
+  readonly words: Int32Array;
+  readonly width: number;
+  readonly bits: Int32Array;
+
+  constructor(code: number[], tracked: Uint8Array, effects: Effect[]) {
+    const bits = new Int32Array(tracked.length).fill(-1);
+    let bitCount = 0;
+    for (let item = 0; item < tracked.length; item++) {
+      if (tracked[item] === 1) bits[item] = bitCount++;
+    }
+    const count = effects.length;
+    const width = (bitCount + 31) >>> 5;
+    const words = new Int32Array(width * count);
+    const current = new Int32Array(width);
+    const nexts = new Int32Array(count).fill(-1);
+    const targets = new Int32Array(count).fill(-1);
+    for (let index = 0; index < count; index++) {
+      const successors = getSuccessors(code, index * OP_STRIDE);
+      nexts[index] = successors[0] ?? -1;
+      targets[index] = successors[1] ?? -1;
+    }
+    this.words = words;
+    this.width = width;
+    this.bits = bits;
+    for (let isChanged = true; isChanged;) {
+      isChanged = false;
+      for (let index = count - 1; index >= 0; index--) {
+        const next = Math.max(nexts[index], 0) * width;
+        const target = targets[index] * width;
+        for (let word = 0; word < width; word++) {
+          current[word] = words[next + word] | (target >= 0 ? words[target + word] : 0);
+        }
+        const used = effects[index].used;
+        const changed = effects[index].changed;
+        let isNeeded = !effects[index].isPure;
+        for (let position = 0; position < changed.length; position++) {
+          const bit = bits[changed[position]];
+          if (bit === -1) continue;
+          isNeeded ||= ((current[bit >>> 5] >>> (bit & 31)) & 1) === 1;
+          current[bit >>> 5] &= ~(1 << (bit & 31));
+        }
+        for (let position = 0; isNeeded && position < used.length; position++) {
+          const bit = bits[used[position]];
+          if (bit !== -1) current[bit >>> 5] |= 1 << (bit & 31);
+        }
+        const start = index * width;
+        for (let word = 0; word < width; word++) {
+          if (words[start + word] === current[word]) continue;
+          words[start + word] = current[word];
+          isChanged = true;
+        }
+      }
+    }
+  }
+
+  has(index: number, item: number) {
+    const bit = this.bits[item];
+    return bit !== -1 && ((this.words[index * this.width + (bit >>> 5)] >>> (bit & 31)) & 1) === 1;
+  }
 }
 
 const isTest = (operation: number) =>
@@ -306,7 +440,7 @@ class PathCompiler {
     const code = node.code;
     const operation = code[0];
     const next = node.offset + OP_STRIDE;
-    if (operation === Operation.Return || operation === Operation.RestoreFrame) return;
+    if (operation === Operation.Return) return;
     const facts = node.facts.copy();
     const test = this.testAt[node.offset / OP_STRIDE];
     if (test !== -1) {
@@ -327,11 +461,7 @@ class PathCompiler {
       const constant = this.registers.get(value);
       if (constant !== undefined) node.code = [Operation.Move, code[1], constant, 0, 0, 0];
     }
-    if (operation === Operation.SaveFrame) {
-      node.target = this.getNode(code[5], new Facts(new Map(), new Map()));
-    } else if (hasTarget(operation)) {
-      node.target = this.getNode(code[5], facts);
-    }
+    if (hasTarget(operation)) node.target = this.getNode(code[5], facts);
     node.next = this.getNode(next, facts);
   }
 
@@ -355,9 +485,7 @@ class PathCompiler {
         if (node.target !== -1 && positions[node.target] === -1) waiting.push(node.target);
         current = node.next;
         if (current === -1) {
-          const isEnd =
-            node.code[0] === Operation.Return || node.code[0] === Operation.RestoreFrame;
-          if (!isEnd) result.push(Operation.Fail, 0, 0, 0, 0, 0);
+          if (node.code[0] !== Operation.Return) result.push(Operation.Fail, 0, 0, 0, 0, 0);
           break;
         }
         if (positions[current] === -1) continue;
@@ -395,6 +523,40 @@ class PathCompiler {
   }
 }
 
+const removeUnused = (
+  code: number[],
+  size: number,
+  getUsed: (code: number[], offset: number) => number[],
+) => {
+  const effects: Effect[] = [];
+  const tracked = new Uint8Array(size);
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    const used = getUsed(code, offset).filter((item) => item >= 0 && item < size);
+    const target = code[offset + 1];
+    const isResult = TARGET_ONLY[code[offset]] === 1;
+    const isPure = IS_PURE[code[offset]] === 1;
+    if (isResult) used.splice(used.indexOf(target), 1);
+    if (isPure) tracked[target] = 1;
+    effects.push({ used, changed: isResult ? [target] : [], isPure });
+  }
+  const live = new Liveness(code, tracked, effects);
+  const isKept = (offset: number) =>
+    IS_PURE[code[offset]] === 0 || live.has(offset / OP_STRIDE + 1, code[offset + 1]);
+  const positions = new Int32Array(code.length + OP_STRIDE);
+  let length = 0;
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    positions[offset] = length;
+    if (isKept(offset)) length += OP_STRIDE;
+  }
+  const result: number[] = [];
+  for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
+    if (!isKept(offset)) continue;
+    for (let field = 0; field < 5; field++) result.push(code[offset + field]);
+    result.push(hasTarget(code[offset]) ? positions[code[offset + 5]] : code[offset + 5]);
+  }
+  return result;
+};
+
 const getTakenShare = (operation: number) => {
   const isEquality =
     operation === Operation.JumpEqual ||
@@ -411,7 +573,6 @@ const getTakenShare = (operation: number) => {
 
 const getExpectedLength = (code: number[]) => {
   const count = code.length / OP_STRIDE;
-  const successors = getSuccessors(code);
   let length = 0;
   let current = new Float64Array(count);
   current[0] = 1;
@@ -422,14 +583,11 @@ const getExpectedLength = (code: number[]) => {
       const share = current[index];
       if (share === 0) continue;
       length += share;
-      const operation = code[index * OP_STRIDE];
-      if (operation === Operation.RestoreFrame) continue;
-      const following = successors[index];
-      const isCall = operation === Operation.SaveFrame;
-      const taken = following.length === 1 || isCall ? 1 : getTakenShare(operation);
+      const following = getSuccessors(code, index * OP_STRIDE);
+      const taken = following.length === 1 ? 1 : getTakenShare(code[index * OP_STRIDE]);
       for (let next = 0; next < following.length; next++) {
         const target = following[next];
-        const passed = share * (isCall || next === following.length - 1 ? taken : 1 - taken);
+        const passed = share * (next === following.length - 1 ? taken : 1 - taken);
         if (target > index) {
           current[target] += passed;
         } else {
@@ -447,16 +605,14 @@ const getExpectedLength = (code: number[]) => {
 /** Removes the tests that earlier tests decide, and the words that nothing reads. */
 export const specializePaths = (
   code: number[],
+  size: number,
   constants: Map<number, number>,
-  registers: RuleRegisters,
-  inputs: number,
+  getUsed: (code: number[], offset: number) => number[],
 ) => {
   if (code.length > MAXIMUM_SPECIALIZED_CODE) return code;
   const compile = (isFieldTracked: boolean) => {
-    const paths = new PathCompiler(code, registers.words, constants, isFieldTracked).compile();
-    const reused = reuseResults(simplifyJumps(paths), registers, inputs, constants);
-    const simplified = simplifyJumps(readSources(reused, registers));
-    return simplifyJumps(removeUnused(simplified, registers));
+    const paths = new PathCompiler(code, size, constants, isFieldTracked).compile();
+    return removeUnused(simplifyJumps(paths), size, getUsed);
   };
   const plain = compile(false);
   if (code.length > MAXIMUM_TRACKED_CODE) return plain;

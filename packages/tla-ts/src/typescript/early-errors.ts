@@ -481,40 +481,21 @@ const compileCommonJs = (vm: typeof import("node:vm"), fileName: string, code: s
   }
 };
 
-const COMMON_JS_START = `(function (${COMMON_JS_PARAMETERS.join(", ")}) { `;
-
-const getPortedCommonJsError = (fileName: string, code: string) =>
-  getPortedParse(
-    ts.createSourceFile(
-      fileName,
-      `${COMMON_JS_START}${code.replace(/^#!.*/, "")}\n});`,
-      ts.ScriptTarget.ESNext,
-    ),
-    false,
-  ).error;
-
-const getNodeVm = () => {
-  const host = globalThis.process;
-  return host?.versions?.bun === undefined ? host?.getBuiltinModule?.("node:vm") : undefined;
-};
-
 const getCommonJsError = (fileName: string, code: string) => {
-  const vm = getNodeVm();
-  return vm === undefined
-    ? getPortedCommonJsError(fileName, code)?.message
-    : compileCommonJs(vm, fileName, code)?.message;
+  const host = globalThis.process;
+  const vm = host?.versions?.bun === undefined ? host?.getBuiltinModule?.("node:vm") : undefined;
+  if (vm === undefined) {
+    const wrapped = `(function (${COMMON_JS_PARAMETERS.join(", ")}) { ${code.replace(/^#!.*/, "")}\n});`;
+    const sourceFile = ts.createSourceFile(fileName, wrapped, ts.ScriptTarget.ESNext);
+    return getPortedParse(sourceFile, false).error?.message;
+  }
+  return compileCommonJs(vm, fileName, code)?.message;
 };
 
-export const getCommonJsErrorSource = (fileName: string, code: string) => {
-  const vm = getNodeVm();
-  if (vm !== undefined) return compileCommonJs(vm, fileName, code)?.stack?.split("\n    at ")[0];
-  const error = getPortedCommonJsError(fileName, code);
-  if (error?.arrow === undefined) return undefined;
-  const lines = error.arrow
-    .split("\n")
-    .map((line) => line.slice(error.line === 1 ? COMMON_JS_START.length : 0));
-  return `${fileName}:${error.line}\n${lines.join("\n")}\n\nSyntaxError: ${error.message}`;
-};
+export const getCommonJsErrorSource = (fileName: string, code: string) =>
+  compileCommonJs(process.getBuiltinModule("node:vm"), fileName, code)?.stack?.split(
+    "\n    at ",
+  )[0];
 
 export const containsModuleSyntax = (fileName: string, code: string) => {
   const message = getCommonJsError(fileName, code);

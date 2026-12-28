@@ -1,6 +1,7 @@
 {
   "buildCommand": "bun run build",
   "outputDirectory": "dist",
+  "trailingSlash": false,
   "rewrites": [
     {
       "source": "/",

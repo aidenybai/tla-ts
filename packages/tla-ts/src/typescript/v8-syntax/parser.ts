@@ -302,9 +302,6 @@ const getLine = (source: string, position: number) => {
   return line;
 };
 
-// Node cuts the line under the source at this length.
-const MAX_POINTER_LENGTH = 1020;
-
 // The source line of a location and the carets under it, as Node prints them above a module's SyntaxError.
 const getArrow = (source: string, location: Location) => {
   if (location.start < 0) return undefined;
@@ -313,11 +310,11 @@ const getArrow = (source: string, location: Location) => {
   let end = start;
   while (end < source.length && !isLineTerminator(source.charCodeAt(end))) end += 1;
   const pointer =
-    location.end > end || location.start > location.end
+    location.end > end
       ? ""
       : source.slice(start, location.start).replace(/[^\t]/g, " ") +
         "^".repeat(location.end - location.start);
-  return `${source.slice(start, end)}\n${pointer.slice(0, MAX_POINTER_LENGTH)}`;
+  return `${source.slice(start, end)}\n${pointer}`;
 };
 
 export const getV8SyntaxError = (source: string, isModule: boolean) => {
@@ -4045,6 +4042,6 @@ export const getV8SyntaxError = (source: string, isModule: boolean) => {
     : {
         message: pendingError.message,
         line: getLine(source, pendingError.location.start),
-        arrow: getArrow(source, pendingError.location),
+        arrow: isModule ? getArrow(source, pendingError.location) : undefined,
       };
 };

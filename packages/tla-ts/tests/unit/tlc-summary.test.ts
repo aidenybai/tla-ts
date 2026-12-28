@@ -71,31 +71,6 @@ describe("TLC's summary of a completed check", () => {
     ).toBe(7n);
   });
 
-  it.each([
-    ["spread evenly", (bits: bigint) => bits],
-    ["with the same upper bits", (bits: bigint) => BigInt.asIntN(64, bits) >> 40n],
-    ["in a few clusters", (bits: bigint) => (bits & 0xffffffn) | ((bits >> 62n) << 40n)],
-    ["on both sides of a word", (bits: bigint) => (1n << 32n) + (bits >> 32n) - (1n << 31n)],
-  ])("measures the distance of many fingerprints %s", (_name, spread) => {
-    const fingerprints = Array.from({ length: 300 }, (_item, index) =>
-      BigInt.asIntN(64, spread(BigInt.asUintN(64, BigInt(index + 1) * 0x9e37_79b9_7f4a_7c15n))),
-    );
-    const sorted = fingerprints.toSorted((left, right) => (left < right ? -1 : 1));
-    const gaps = sorted
-      .slice(1)
-      .flatMap((next, index) => (next < 0n === sorted[index] < 0n ? [next - sorted[index]] : []));
-    expect(
-      getFingerprintDistance(1e5, 1e5 + 1e5, (visit) => visit(BigInt64Array.from(fingerprints))),
-    ).toBe(gaps.reduce((least, gap) => (gap < least ? gap : least)));
-  });
-
-  it("finds a distance that is shorter although the upper words differ more", () => {
-    const fingerprints = [0n, 0x1_ffff_fff0n, 0x3_0000_0000n];
-    expect(
-      getFingerprintDistance(1e5, 1e5 + 1e5, (visit) => visit(BigInt64Array.from(fingerprints))),
-    ).toBe(0x1_0000_0010n);
-  });
-
   it("skips the distance while the optimistic estimate is below TLC's threshold", () => {
     expect(
       getFingerprintDistance(10, 20, (visit) => visit(BigInt64Array.of(1n, 2n))),

@@ -204,7 +204,7 @@ const CodeViews = (props: ViewsProps) => (
     variant="pill"
     value={props.view}
     onValueChange={(value) => props.setView(VIEWS.find((view) => view === value) ?? "typescript")}
-    className="mr-1 -ml-1.5 max-sm:justify-self-start"
+    className="mr-1 -ml-1.5 max-sm:max-w-full max-sm:flex-wrap max-sm:rounded-[1.25rem] max-sm:justify-self-start"
   >
     <ToggleGroup.Item value="typescript">TypeScript</ToggleGroup.Item>
     <ToggleGroup.Item value="tla">TLA+</ToggleGroup.Item>

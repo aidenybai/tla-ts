@@ -48,6 +48,7 @@ import {
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
 import { getBufferMemoryDefinitions } from "./buffer-memory";
+import { STATE_MARK_DEFINITIONS } from "./state-marks";
 import { UTIL_SLOT_DEFINITIONS } from "./util-slots";
 import { getClockDefinitions } from "./clock";
 import { getCounterDefinitions } from "./counter";
@@ -184,6 +185,7 @@ const getOverrides = (library: Library, realm: RuntimeRealm) => {
   const buffered = [
     ...clocked,
     ...getBufferMemoryDefinitions(library, clocked),
+    ...STATE_MARK_DEFINITIONS,
     ...UTIL_SLOT_DEFINITIONS,
   ];
   const overrides = [...buffered, ...getRandomDefinitions(library, buffered)];

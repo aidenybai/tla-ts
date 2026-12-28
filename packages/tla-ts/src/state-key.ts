@@ -1,5 +1,5 @@
 import { KeyKind, PlanKind, SignatureKind } from "./rule-plans";
-import { getPlanNode, type PlanNode, type StatePlan, StateWriter } from "./state-codec";
+import { StateWriter, type StatePlan } from "./state-codec";
 import {
   ATOM_BASE,
   DEOPT,
@@ -81,15 +81,13 @@ const mixSecond = (hash: number, word: number) => {
 
 class KeyNodes {
   readonly nodes: number[];
-  readonly plains: PlanNode[];
-  readonly plainNodes: Map<StatePlan, PlanNode>;
+  readonly plains: StatePlan[];
   readonly sources: number[];
   readonly positions: Map<KeyPlan, number>;
 
   constructor() {
     this.nodes = [];
     this.plains = [];
-    this.plainNodes = new Map();
     this.sources = [];
     this.positions = new Map();
   }
@@ -105,7 +103,7 @@ class KeyNodes {
         if (plan.plain === undefined) throw DEOPT;
         const isWord = plan.plain.kind === PlanKind.Scalar || plan.plain.kind === PlanKind.Boolean;
         if (isWord) nodes.push(WORD);
-        else nodes.push(plan.kind, this.plains.push(getPlanNode(plan.plain, this.plainNodes)) - 1);
+        else nodes.push(plan.kind, this.plains.push(plan.plain) - 1);
         break;
       }
       case KeyKind.List:
@@ -150,7 +148,7 @@ class KeyNodes {
 
 class KeyHasher {
   readonly nodes: Int32Array;
-  readonly plains: PlanNode[];
+  readonly plains: StatePlan[];
   readonly sources: Int32Array;
   readonly atoms: Int32Array;
   readonly atomCount: number;
@@ -182,7 +180,7 @@ class KeyHasher {
     this.second = mixSecond(this.second, word);
   }
 
-  addPlain(plan: PlanNode, value: Plain) {
+  addPlain(plan: StatePlan, value: Plain) {
     const arena = this.arena;
     const hash = this.hash;
     this.writer.start(arena);
@@ -465,8 +463,7 @@ const addSignature = (
 /** Hashes what a `VIEW` reads of a state. */
 export const createViewHasher = (plan: StateKeyPlan) => {
   const variables = plan.variables;
-  const nodes = new Map<StatePlan, PlanNode>();
-  const plans = plan.plans.flatMap((key) => (key.plain ? getPlanNode(key.plain, nodes) : []));
+  const plans = plan.plans.flatMap((key) => key.plain ?? []);
   let writer: StateWriter | undefined;
   return (state: Plain[], arena: Arena, hash: Int32Array) => {
     writer ??= new StateWriter(arena);

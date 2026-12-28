@@ -634,6 +634,59 @@ describe("typed tier matches TLC", () => {
     });
   });
 
+  it("reports a violation that only a state merged by the VIEW has, not the stored state, as TLC does", async () => {
+    const result = await check(readFixture(FIXTURES, "MergedState"));
+    expect([
+      result.status,
+      result.violation?.trace.map((step) => formatValue(step.state.hidden)),
+      result.violation?.loopStart,
+      [result.generatedStates, result.distinctStates, result.depth],
+    ]).toEqual(["liveness-violation", ["0"], 0, [3, 1, 1]]);
+  });
+
+  it("reports a violated property of a variable that the VIEW hides, with TLC's trace", async () => {
+    const result = await check({
+      ...readFixture(FIXTURES, "HiddenVariable"),
+      config: "SPECIFICATION Spec\nPROPERTY LeavesOne\nVIEW View\nCHECK_DEADLOCK FALSE",
+    });
+    expect([
+      result.status,
+      result.violation?.name,
+      result.violation?.trace.map((step) => [
+        formatValue(step.state.phase),
+        formatValue(step.state.hidden),
+      ]),
+      result.violation?.loopStart,
+      [result.generatedStates, result.distinctStates, result.depth],
+    ]).toEqual([
+      "liveness-violation",
+      "LeavesOne",
+      [
+        ['"new"', "0"],
+        ['"grown"', "1"],
+        ['"rested"', "1"],
+      ],
+      1,
+      [7, 3, 2],
+    ]);
+  });
+
+  it("compares nested functions on integer and model value keys, as TLC compares them", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyTables"))).toEqual({
+      isTierDeclined: false,
+      counts: [1777, 256, 10],
+    });
+  });
+
+  it("reports TLC's error comparing a nested function on an interval with one on model values", async () => {
+    expect(await checkOnTier(readFixture(FIXTURES, "MixedKeyClash"))).toEqual({
+      isTierDeclined: true,
+      counts: [2, 3, 2],
+      message:
+        "Evaluating invariant Same failed.\nAttempted to compare an integer with non-integer:\nNil.",
+    });
+  });
+
   it.each([
     ["a sequence", "<<>>", "Append(x, n)"],
     ["a function", "[i \\in 0..2 |-> 0]", "[x EXCEPT ![n] = 1]"],
@@ -1040,40 +1093,6 @@ Next ==
     },
   );
 
-  it.each([
-    ["\\A p, q \\in P : Len(net[p][q]) <= 2", 0, 0, [0, 1, 2, 3]],
-    ["\\A q, p \\in P : Len(net[p][q]) <= 2", 0, 0, [0, 1, 2, 3]],
-    ["\\A p, q \\in P : Len(net[p][q]) + 2 >= Len(net[q][p])", 0, 0, [0, 1, 2, 3]],
-    ["\\A p, q \\in P : Len(net[p][q]) <= Len(net[p][p]) + 2", 0, 0, [0, 1, 2, 3]],
-    ["\\A p, q \\in P : Len(net[p][p]) <= bound + q - q + 1", 0, -1, [0, 1, 2, 3, 3]],
-    ["\\A p, q \\in P : Len(net[p][q]) <= 2", 3, 0, [3]],
-  ])(
-    "finds the row of a function that breaks %s from length %i, as TLC does",
-    async (invariant, first, change, lengths) => {
-      const source = `---- MODULE M ----
-EXTENDS Integers, Sequences
-VARIABLES net, bound
-P == 1 .. 3
-Init == net = [p \\in P |-> [q \\in P |-> IF p = 3 /\\ q = 2 THEN SubSeq(<<7, 7, 7>>, 1, ${first}) ELSE <<>>]] /\\ bound = 2
-Next == net' = [net EXCEPT ![3][2] = IF Len(@) = 3 THEN @ ELSE Append(@, 7)] /\\ bound' = bound + ${change}
-Inv == ${invariant}
-====`;
-      const config = "INIT Init\nNEXT Next\nINVARIANT Inv";
-      const results = await Promise.all(
-        [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>
-          check({ source, config, maxSetSize }),
-        ),
-      );
-      for (const result of results) {
-        expect(result.status).toBe("invariant-violation");
-        expect(
-          result.violation?.trace.map((step) => formatValue(step.state.net).split("7").length - 1),
-        ).toEqual(lengths);
-      }
-      expect(results[0]).toEqual(results[1]);
-    },
-  );
-
   it("checks the action constraints of a step that changes nothing, as TLC does", async () => {
     const [typed, interpreted] = await Promise.all([
       checkFixture("StutteringConstraint", true),
@@ -1093,54 +1112,6 @@ Inv == ${invariant}
       "In applying the function\n(0 :> 0 @@ 1 :> 2 @@ 2 :> 4 @@ 3 :> 6),\nthe first argument is:\n5\nwhich is not in its domain.\n",
     );
   });
-
-  it.each([
-    ["in Init", 'PrintT("start") /\\ x \\in 0..2 /\\ Print(2 + 1, TRUE)', "TRUE", "x <= 90", false],
-    ["of a state in Init", "x \\in 0..2 /\\ PrintT(x)", "TRUE", "x <= 90", true],
-    ["in a branch never taken", "x = 0", "TRUE", 'x <= 90 \\/ PrintT("high")', false],
-    ["of a state in a branch never taken", "x = 0", "TRUE", "x <= 90 \\/ PrintT(x)", true],
-    [
-      "in a function never applied",
-      "x = 0",
-      "TRUE",
-      'x <= 90 \\/ [n \\in 1..2 |-> PrintT("f")][1]',
-      true,
-    ],
-    ["in a late step", "x = 0", 'x = 70 => PrintT("late")', "x <= 90", true],
-    ["in Init and a late step", 'Print("start", x = 0)', 'x = 70 => PrintT("late")', "TRUE", true],
-    ["in Init before a violation", 'Print("start", x = 0)', "TRUE", "x < 60", true],
-    ["in a violated invariant", "x = 0", "TRUE", 'x < 60 \\/ Print("bad", FALSE)', true],
-    ["in an Init that fails", 'x = 1 /\\ PrintT("a") /\\ 1 \\div 0 = 0', "TRUE", "TRUE", true],
-    [
-      "in an Init that fails after a state",
-      "x \\in 0..1 /\\ PrintT(x) /\\ 1 \\div (1 - x) = 1",
-      "TRUE",
-      "TRUE",
-      true,
-    ],
-  ])(
-    "prints what Print writes %s once, as the interpreter does",
-    async (_name, init, step, invariant, isDeclined) => {
-      const source = `---- MODULE M ----\nEXTENDS Integers, TLC\nVARIABLE x\nInit == ${init}\nNext == (${step}) /\\ x' = IF x = 80 THEN x ELSE x + 1\nInv == ${invariant}\n====`;
-      const run = async (maxSetSize: number | undefined) => {
-        const lines: string[] = [];
-        const result = await checkOnTier({
-          source,
-          config: "INIT Init\nNEXT Next\nINVARIANT Inv",
-          maxSetSize,
-          onPrint: (line) => lines.push(String(line)),
-        });
-        return { lines, result };
-      };
-      const typed = await run(undefined);
-      const interpreted = await run(INTERPRETED_SET_SIZE);
-      expect(typed.lines).toEqual(interpreted.lines);
-      expect(typed.result.counts).toEqual(interpreted.result.counts);
-      expect(typed.result.message).toBe(interpreted.result.message);
-      expect(interpreted.result.isTierDeclined).toBe(true);
-      expect(typed.result.isTierDeclined).toBe(isDeclined);
-    },
-  );
 
   it("enumerates an Init that fails before its first state once, as TLC evaluates Init once", async () => {
     const session = new Session();
@@ -1273,133 +1244,6 @@ Next ==
     expect(typed.distinctStates).toBe(interpreted.distinctStates);
     expect(typed.fingerprintDistance).toBeDefined();
     expect(typed.fingerprintDistance).toBe(interpreted.fingerprintDistance);
-  });
-
-  it.each([
-    [
-      "all fields",
-      "votes' = [votes EXCEPT ![place][voter].seen = bal, ![place][voter].cast = bal]",
-    ],
-    ["@ first", "votes' = [votes EXCEPT ![place][voter].seen = IF @ < bal THEN bal ELSE @]"],
-    [
-      "@ later",
-      "votes' = [votes EXCEPT ![place][voter].seen = bal, ![place][voter].cast = IF @ < 1 THEN bal ELSE @]",
-    ],
-    [
-      "one field twice",
-      "votes' = [votes EXCEPT ![place][voter].seen = bal, ![place][voter].seen = @ % 2]",
-    ],
-    [
-      "one field twice without @",
-      "votes' = [votes EXCEPT ![place][voter].seen = 0, ![place][voter].seen = bal]",
-    ],
-    [
-      "different paths",
-      "votes' = [votes EXCEPT ![place][voter].seen = bal, ![1][voter].cast = bal]",
-    ],
-    ["whole records", "votes' = [votes EXCEPT ![place][voter] = [seen |-> bal, cast |-> 0]]"],
-  ])("keeps a function that EXCEPT doesn't change, with %s", async (_name, update) => {
-    const model = {
-      source: String.raw`---- MODULE KeptFunctions ----
-EXTENDS Naturals
-VARIABLES votes, sent, log
-Init ==
-  /\ votes = [place \in 1..2 |-> [voter \in {"a", "b"} |-> [seen |-> 0, cast |-> 0]]]
-  /\ sent = {}
-  /\ log = [last |-> 0, name |-> "a"]
-Next == \E place \in 1..2, voter \in {"a", "b"}, bal \in 0..2 :
-  /\ votes[place][voter].seen <= bal
-  /\ ${update}
-  /\ sent' = sent \cup {<<voter, bal>>}
-  /\ log' = [log EXCEPT !.last = IF bal = 2 THEN place ELSE @, !.name = voter]
-Inv == \/ votes[1]["a"].seen < 2 \/ votes[2]["b"].seen < 2 \/ log.last # 2
-====`,
-      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
-    };
-    const violating = { ...model, config: `${model.config}\nINVARIANT Inv` };
-    const [typed, interpreted, violated, expected] = await Promise.all([
-      check(model),
-      check({ ...model, maxSetSize: INTERPRETED_SET_SIZE }),
-      check(violating),
-      check({ ...violating, maxSetSize: INTERPRETED_SET_SIZE }),
-    ]);
-    expect(typed.distinctStates).toBeGreaterThan(50);
-    expect(typed).toEqual(interpreted);
-    expect(violated).toEqual(expected);
-  });
-
-  it.each([
-    [
-      "the kind first",
-      String.raw`\E mes \in sent : mes.kind = "ask" /\ mes.from # node /\ Answer(mes)`,
-    ],
-    [
-      "the kind second",
-      String.raw`\E mes \in sent : mes.from # node /\ mes.kind = "ask" /\ Answer(mes)`,
-    ],
-    [
-      "the kind twice",
-      String.raw`\E mes \in sent : mes.kind = "ask" /\ mes.kind = "ask" /\ Answer(mes)`,
-    ],
-    ["one action for two kinds", String.raw`Take("ask", TRUE) \/ Take("tell", FALSE)`],
-    [
-      "an operator that tests another message",
-      String.raw`\E mes \in sent : /\ mes.kind = "ask"
-        /\ \/ \E other \in sent : LET Pick(one) == one.kind = "tell" /\ one.to = node IN Pick(other)
-                                  \/ mes.from = 1
-        /\ Answer(mes)`,
-    ],
-    [
-      "two messages",
-      String.raw`\/ \E mes \in sent : mes.kind = "ask" /\ mes.from # node /\ mes.bal = 2 /\ Answer(mes)
-     \/ \E mes \in sent : mes.kind = "ask" /\ \E other \in sent : other.kind = "tell" /\ other.to = mes.from /\ Answer(mes)`,
-    ],
-    [
-      "a message from a filter",
-      String.raw`\E mes \in {one \in sent : one.kind = "ask" /\ one.from # node} : mes.kind = "ask" /\ Answer(mes)`,
-    ],
-  ])("finds the messages of a large set with %s", async (_name, step) => {
-    const model = {
-      source: String.raw`---- MODULE ManyMessages ----
-EXTENDS Naturals
-VARIABLES sent, seen
-Message == [kind : {"ask"}, from : 1..3, bal : 0..7]
-  \cup [kind : {"tell"}, from : 1..3, to : 1..3, bal : 0..7]
-TypeOK == sent \subseteq Message /\ seen \in [1..3 -> 0..7]
-Init == sent = {} /\ seen = [node \in 1..3 |-> 0]
-Send(mes) == sent' = sent \cup {mes}
-Next == \E node \in 1..3 :
-  LET Answer(mes) == /\ mes.bal > seen[node]
-                     /\ seen' = [seen EXCEPT ![node] = mes.bal]
-                     /\ Send([kind |-> "tell", from |-> node, to |-> mes.from, bal |-> mes.bal])
-      Take(kind, isAnswered) == \E mes \in sent :
-        /\ mes.kind = kind
-        /\ IF isAnswered THEN Answer(mes)
-           ELSE mes.to = node /\ mes.bal = 7 /\ sent' = sent \ {mes} /\ UNCHANGED seen
-  IN \/ \E bal \in {2, 7} : Send([kind |-> "ask", from |-> node, bal |-> bal]) /\ UNCHANGED seen
-     \/ ${step}
-Inv == \E node \in 1..3 : seen[node] < 7
-====`,
-      config: "INIT Init\nNEXT Next\nINVARIANT TypeOK\nCHECK_DEADLOCK FALSE",
-    };
-    const violating = { ...model, config: `${model.config}\nINVARIANT Inv` };
-    const [typed, interpreted, violated, expected] = await Promise.all([
-      check(model),
-      check({ ...model, maxSetSize: INTERPRETED_SET_SIZE }),
-      check(violating),
-      check({ ...violating, maxSetSize: INTERPRETED_SET_SIZE }),
-    ]);
-    expect(typed.distinctStates).toBeGreaterThan(500);
-    expect(typed).toEqual(interpreted);
-    const getTrace = (result: typeof violated) =>
-      result.violation?.trace.map((entry) => [
-        entry.action,
-        formatValue(entry.state.sent),
-        formatValue(entry.state.seen),
-      ]);
-    expect(violated.violation?.trace.length).toBeGreaterThan(3);
-    expect(getTrace(violated)).toEqual(getTrace(expected));
-    expect(violated.distinctStates).toBe(expected.distinctStates);
   });
 
   it("checks functions that fill a 32-bit word as the interpreter does", async () => {

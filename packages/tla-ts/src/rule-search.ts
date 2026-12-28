@@ -1,4 +1,3 @@
-import { claimState, isClaimed, MERGED } from "./state-claims";
 import { attempt, FINGERPRINT_BODY, RuleLevel } from "./rule-plans";
 import { createPlainFunctions, type PlainFunctionPlan } from "./plain-order";
 import { createPlanFingerprinter } from "./state-fingerprint";
@@ -22,7 +21,7 @@ import {
   type WorkerEmitContext,
 } from "./typed-tier-runtime";
 import { compileRule, type RuleScope, type RuleShape, type RuleOperator } from "./rule-program";
-import { createRuleRunner, type FasterRule, type RuleRunner } from "./rule-engine";
+import { createRuleRunner, type RuleRunner } from "./rule-engine";
 import { toRule } from "./rule-markers";
 
 /** The rules of a specification, as data that a worker can receive. */
@@ -30,10 +29,7 @@ export interface SpecRules {
   init: string | undefined;
   next: string;
   invariants: string[];
-  /** The variables that decide each invariant, or undefined if something else does too. */
-  invariantReads: (number[] | undefined)[];
   constraints: string[];
-  constraintReads: (number[] | undefined)[];
   actionConstraints: string[];
   actionProperties: string | undefined;
   /** Predicates of a step, and then one for each position that `liveStep` sets. */
@@ -48,8 +44,6 @@ export interface SpecRules {
   areWordsBooleans: boolean[];
   /** Whether a state is its words, so that a search can hash and store what the engine emits. */
   isWordSearch: boolean;
-  /** The faster code of the rules that ran often, which the main thread shares with its workers. */
-  fasterRules: FasterRule[];
   /** Absent when the generated code reads and writes the states. */
   codec: CodecPlan | undefined;
   /** Absent when no `VIEW` or `SYMMETRY` decides which states are new, or when the generated code writes the key. */
@@ -63,14 +57,6 @@ const RULE_BODY = toRule(FINGERPRINT_BODY);
 const ignoreEmit = () => {};
 const NO_VALUES: Plain[] = [];
 const LARGEST_DIRECT_PREDICATE = 6;
-
-const areSame = (reads: number[], state: Plain[], parent: Plain[]) => {
-  for (let place = 0; place < reads.length; place++) {
-    const index = reads[place];
-    if (state[index] !== parent[index]) return false;
-  }
-  return true;
-};
 
 const createRuleKeys = (rules: SpecRules, inputs: CodeInputs, compiled: CompiledSpec) => {
   const represent =
@@ -120,9 +106,9 @@ const createRuleFingerprinter = (
     };
     const program = compileRule(`let h = 0, l = 0;${source.slice(0, start)};${body}`, scope);
     const runner = createRuleRunner(program, new Int32Array(0), ignoreEmit);
-    const input = new RuleInputs(runner, 0, getArrayVariables(shapes));
+    const isArray = getArrayVariables(shapes);
     return (state: Plain[]) => {
-      input.load(state);
+      loadState(runner, 0, state, isArray);
       runner.run();
     };
   });
@@ -139,7 +125,7 @@ export const createInterpretedFingerprinter = (
 const getConstants = (
   inputs: CodeInputs,
   recPools: RecPool[],
-  compiled: Pick<CompiledSpec, "taken" | "composed">,
+  compiled: CompiledSpec,
   functions: PlainFunctionPlan[],
   level: RuleLevel,
 ): Record<string, unknown> => ({
@@ -164,43 +150,17 @@ type EmitState = (state: Plain[], isUnchanged: boolean) => void;
 const getArrayVariables = (shapes: RuleShape[]) =>
   Uint8Array.from(shapes, (shape) => (shape.kind === "array" ? 1 : 0));
 
-const EMPTY = new Int32Array(0);
-
-class RuleInputs {
-  readonly registers: Int32Array;
-  readonly references: Plain[];
-  readonly start: number;
-  readonly words: Int32Array;
-  readonly arrays: Int32Array;
-
-  constructor(runner: RuleRunner | undefined, start: number, isArray: Uint8Array) {
-    const places = (runner?.readInputs ?? [])
-      .map((place) => place - start)
-      .filter((index) => index >= 0 && index < isArray.length);
-    this.registers = runner?.registers ?? EMPTY;
-    this.references = runner?.references ?? [];
-    this.start = start;
-    this.words = Int32Array.from(places.filter((index) => isArray[index] === 0));
-    this.arrays = Int32Array.from(places.filter((index) => isArray[index] === 1));
+const loadState = (runner: RuleRunner, start: number, state: Plain[], isArray: Uint8Array) => {
+  const registers = runner.registers;
+  const references = runner.references;
+  const width = state.length;
+  for (let index = 0; index < width; index++) {
+    const value = state[index];
+    if (isArray[index] === 1) references[start + index] = value;
+    else if (typeof value === "number") registers[start + index] = value;
+    else registers[start + index] = value ? 1 : 0;
   }
-
-  load(state: Plain[]) {
-    const start = this.start;
-    const arrays = this.arrays;
-    const references = this.references;
-    for (let place = 0; place < arrays.length; place++) {
-      const index = arrays[place] | 0;
-      references[start + index] = state[index];
-    }
-    const words = this.words;
-    const registers = this.registers;
-    for (let place = 0; place < words.length; place++) {
-      const index = words[place] | 0;
-      const value = state[index];
-      registers[start + index] = typeof value === "number" ? value : value ? 1 : 0;
-    }
-  }
-}
+};
 
 const createRuleSteps = (
   rules: SpecRules,
@@ -214,45 +174,29 @@ const createRuleSteps = (
   const shapes = rules.shapes;
   const isArray = getArrayVariables(shapes);
   const width = shapes.length;
-  const runners: RuleRunner[] = [];
   const createRunner = (source: string, scope: Partial<RuleScope>, onState?: EmitState) =>
-    attempt(() => {
-      const runner = createRuleRunner(
+    attempt(() =>
+      createRuleRunner(
         compileRule(source, { operators, constants, states: [], shapes, ...scope }),
         new Int32Array(0),
         ignoreEmit,
         onState,
-        rules.fasterRules,
-      );
-      runners.push(runner);
-      return runner;
-    });
-  const createStatePredicate = (
-    source: string,
-    original: (typeof compiled.invariants)[number],
-    reads: number[] | undefined,
-  ) => {
+      ),
+    );
+  const createStatePredicate = (source: string, original: (typeof compiled.invariants)[number]) => {
     const step = createRunner(getBody(source), { states: ["state", "parent"] });
     const initial = createRunner(getBody(source), {
       states: ["state"],
       constants: { ...constants, parent: undefined },
     });
     if (step !== undefined && step.size <= LARGEST_DIRECT_PREDICATE) return original;
-    const initialState = new RuleInputs(initial, 0, isArray);
-    const stepState = new RuleInputs(step, 0, isArray);
-    const stepParent = new RuleInputs(step, width, isArray);
+    const isStateRead = step === undefined || (step.readStates & 1) !== 0;
+    const isParentRead = step === undefined || (step.readStates & 2) !== 0;
     return (state: Plain[], parent?: Plain[]) => {
-      if (reads !== undefined && parent !== undefined && areSame(reads, state, parent)) {
-        return true;
-      }
       const runner = parent === undefined ? initial : step;
       if (runner === undefined) return original(state, parent);
-      if (parent === undefined) {
-        initialState.load(state);
-      } else {
-        stepState.load(state);
-        stepParent.load(parent);
-      }
+      if (isStateRead || parent === undefined) loadState(runner, 0, state, isArray);
+      if (isParentRead && parent !== undefined) loadState(runner, width, parent, isArray);
       return runner.run() !== 0;
     };
   };
@@ -262,11 +206,11 @@ const createRuleSteps = (
   ) => {
     const runner = createRunner(getBody(source), { states: ["state", "next"], list: "bound" });
     if (runner === undefined) return original;
-    const current = new RuleInputs(runner, 0, isArray);
-    const following = new RuleInputs(runner, width, isArray);
+    const isStateRead = (runner.readStates & 1) !== 0;
+    const isNextRead = (runner.readStates & 2) !== 0;
     return (state: Plain[], next: Plain[], bound: Plain[]) => {
-      current.load(state);
-      following.load(next);
+      if (isStateRead) loadState(runner, 0, state, isArray);
+      if (isNextRead) loadState(runner, width, next, isArray);
       runner.references[width * 2] = bound;
       return runner.run() !== 0;
     };
@@ -289,7 +233,6 @@ const createRuleSteps = (
       onState(state, isUnchanged),
     );
     if (runner === undefined) return original;
-    const input = new RuleInputs(runner, 0, isArray);
     return (state: Plain[], emit: EmitState) => {
       if (isRunning) {
         original(state, emit);
@@ -298,7 +241,7 @@ const createRuleSteps = (
       isRunning = true;
       onState = emit;
       try {
-        input.load(state);
+        loadState(runner, 0, state, isArray);
         runner.run();
       } finally {
         isRunning = false;
@@ -311,14 +254,12 @@ const createRuleSteps = (
     states: ["state", "next"],
     constants: { ...constants, results: taken },
   });
-  const liveState = new RuleInputs(step, 0, isArray);
-  const liveNext = new RuleInputs(step, width, isArray);
   const liveStep =
     step === undefined
       ? compiled.liveStep
       : (state: Plain[], next: Plain[], results: Int8Array) => {
-          liveState.load(state);
-          liveNext.load(next);
+          loadState(step, 0, state, isArray);
+          loadState(step, width, next, isArray);
           step.run();
           for (let index = 0; index < rules.stepPositions.length; index++) {
             const position = rules.stepPositions[index];
@@ -341,10 +282,10 @@ const createRuleSteps = (
     init: emitInitial && ((emit) => emitInitial(NO_VALUES, emit)),
     next: createEmitter(rules.next, ["state"], compiled.next),
     invariants: compiled.invariants.map((invariant, index) =>
-      createStatePredicate(rules.invariants[index], invariant, rules.invariantReads[index]),
+      createStatePredicate(rules.invariants[index], invariant),
     ),
     constraints: compiled.constraints.map((constraint, index) =>
-      createStatePredicate(rules.constraints[index], constraint, rules.constraintReads[index]),
+      createStatePredicate(rules.constraints[index], constraint),
     ),
     actionConstraints: compiled.actionConstraints.map((constraint, index) =>
       createChangePredicate(rules.actionConstraints[index], constraint),
@@ -362,9 +303,6 @@ const createRuleSteps = (
     liveChanges: compiled.liveChanges.map((change, index) =>
       createChangePredicate(rules.liveChanges[index], change),
     ),
-    prepareRules: (growth) => {
-      for (const runner of runners) runner.prepare(growth);
-    },
   };
 };
 
@@ -412,36 +350,10 @@ const compileWordSearch = (
         }),
         new Int32Array(0),
         ignoreEmit,
-        ignoreEmit,
-        rules.fasterRules,
       ),
     ),
   );
   return { next, invariants };
-};
-
-/** Evaluates a constant predicate, or returns undefined if the engine can't. */
-export const evaluateRule = (
-  source: string,
-  rules: Pick<SpecRules, "functions" | "operators">,
-  inputs: CodeInputs,
-  recPools: RecPool[],
-  level: RuleLevel,
-): boolean | undefined => {
-  const counts = { taken: new Int32Array(1), composed: new Int32Array(1) };
-  const runner = attempt(() =>
-    createRuleRunner(
-      compileRule(source, {
-        operators: rules.operators,
-        constants: getConstants(inputs, recPools, counts, rules.functions, level),
-        states: [],
-        shapes: [],
-      }),
-      new Int32Array(0),
-      ignoreEmit,
-    ),
-  );
-  return runner && runner.run() !== 0;
 };
 
 /** Expands a state in a worker as `createRuleNext` does in a search of one thread. */
@@ -468,8 +380,8 @@ export const createRuleWorkerNext = (
   const hash = new Int32Array(2);
   let page = bytes.data;
   let pageWords = new Int32Array(page.buffer);
-  let claims = context.claims;
-  let first = 0;
+  let slots = sent.slots;
+  let sentMask = sent.mask;
   let merged: Int32Array = new Int32Array(0);
   let mergedMask = -1;
   const getState = () =>
@@ -518,30 +430,39 @@ export const createRuleWorkerNext = (
       sendState(low, high);
       return;
     }
-    if (isClaimed(claims, low, high, first)) return;
     if (mergedMask !== -1 && low !== 0 && high !== 0) {
       const mergedWrap = (mergedMask << 1) | 1;
       for (let base = (low & mergedMask) << 1; ; base = (base + 2) & mergedWrap) {
         const storedLow = merged[base] | 0;
         const storedHigh = merged[base + 1] | 0;
-        if (storedLow === low && storedHigh === high) {
-          claimState(claims, low, high, MERGED);
-          return;
-        }
+        if (storedLow === low && storedHigh === high) return;
         if (storedLow === 0 && storedHigh === 0) break;
       }
     }
-    claimState(claims, low, high, first);
-    sendState(low, high);
+    const wrap = (sentMask << 1) | 1;
+    for (let base = (low & sentMask) << 1; ; base = (base + 2) & wrap) {
+      const storedLow = slots[base] | 0;
+      const storedHigh = slots[base + 1] | 0;
+      if (storedLow === low && storedHigh === high) return;
+      if ((storedLow | storedHigh) === 0) {
+        slots[base] = low;
+        slots[base + 1] = high;
+        if (++context.sentCount * 2 > sentMask + 1) {
+          context.growSent(sent);
+          slots = sent.slots;
+          sentMask = sent.mask;
+        }
+        sendState(low, high);
+        return;
+      }
+    }
   };
-  const runner = createRuleRunner(search.next, emitted, emit, emit, rules.fasterRules);
+  const runner = createRuleRunner(search.next, emitted, emit);
   const registers = runner.registers;
   return (state) => {
     const hashes = context.coordHashes;
     mergedMask = hashes === undefined ? -1 : context.coordMask;
     if (hashes !== undefined) merged = hashes;
-    claims = context.claims;
-    first = context.first;
     for (let word = 0; word < width; word++) {
       const value = Number(state[word]) | 0;
       registers[word] = value;
@@ -640,11 +561,9 @@ export const createRuleNext = (
       }
     }
   };
-  const runner = createRuleRunner(search.next, emitted, emit, emit, rules.fasterRules);
+  const runner = createRuleRunner(search.next, emitted, emit);
   const registers = runner.registers;
   return (state) => {
-    hashes = table.hashes;
-    mask = table.mask;
     for (let word = 0; word < width; word++) {
       const value = Number(state[word]) | 0;
       registers[word] = value;

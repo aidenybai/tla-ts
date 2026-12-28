@@ -57,7 +57,11 @@ export const createTools = (heap: Heap, globals: JsObject) => {
 
   const addMethods = (object: JsObject, methods: Methods) => {
     for (const [name, method] of Object.entries(methods)) {
-      heap.defineHidden(object, name, heap.createFunction(name, method.length, method));
+      heap.defineHidden(
+        object,
+        name,
+        heap.createFunction(name, method.length, method, () => [object]),
+      );
     }
   };
 
@@ -79,7 +83,17 @@ export const createTools = (heap: Heap, globals: JsObject) => {
       const known = HOST_ERRORS.find((inner) => inner === error.name);
       if (known === undefined) throw heap.refuse(`${name}, which throws: ${error.message}`);
       const thrown = heap.createError(known, error.message);
-      const properties = requireObject(thrown.value).properties;
+      const created = requireObject(thrown.value);
+      let last = created;
+      let prototype: object = Object.getPrototypeOf(error);
+      while (!Object.hasOwn(prototype, "name")) {
+        const hosted = heap.getHosted(prototype, `the prototype of Node's ${known}`);
+        last.prototype = hosted;
+        last = hosted;
+        prototype = Object.getPrototypeOf(prototype);
+      }
+      last.prototype = heap.getPrototype(known);
+      const properties = created.properties;
       for (const key of Reflect.ownKeys(error)) {
         const property =
           properties.get(key) ?? createDataProperty(fromHost(Reflect.get(error, key)));

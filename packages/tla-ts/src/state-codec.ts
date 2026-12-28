@@ -24,27 +24,6 @@ export interface StatePlan {
   shapes: StatePlan[][];
 }
 
-/** A plan whose fields native code reads directly, also when the plan came from another thread. */
-export class PlanNode {
-  readonly kind: number;
-  readonly byteCount: number;
-  readonly isRecursive: boolean;
-  readonly items: PlanNode[];
-  readonly shapes: PlanNode[][];
-
-  constructor(plan: StatePlan, nodes: Map<StatePlan, PlanNode>) {
-    nodes.set(plan, this);
-    this.kind = plan.kind;
-    this.byteCount = plan.byteCount;
-    this.isRecursive = plan.isRecursive;
-    this.items = plan.items.map((item) => getPlanNode(item, nodes));
-    this.shapes = plan.shapes.map((shape) => shape.map((item) => getPlanNode(item, nodes)));
-  }
-}
-
-export const getPlanNode = (plan: StatePlan, nodes: Map<StatePlan, PlanNode>): PlanNode =>
-  nodes.get(plan) ?? new PlanNode(plan, nodes);
-
 export interface VariablePlan {
   plan: StatePlan;
   hashKind: number;
@@ -83,7 +62,7 @@ const toWord = (value: Plain): number => {
   throw DEOPT;
 };
 
-const getWord = (plan: PlanNode, value: Plain) =>
+const getWord = (plan: StatePlan, value: Plain) =>
   plan.kind === PlanKind.Option && typeof value === "number" ? value + 2 : toWord(value);
 
 export class StateWriter {
@@ -126,7 +105,7 @@ export class StateWriter {
     this.offset = offset;
   }
 
-  write(plan: PlanNode, value: Plain) {
+  write(plan: StatePlan, value: Plain) {
     switch (plan.kind) {
       case 0 satisfies typeof PlanKind.Scalar:
         this.writeNumber(toWord(value));
@@ -212,114 +191,13 @@ export class StateWriter {
   }
 }
 
-const MAXIMUM_READ_PARTS = 256;
-
-interface ReadPart {
-  plan: PlanNode;
-  parts: ReadPart[];
-  /** Where the bytes of the earlier value start in those of the array that holds it. */
-  start: number;
-  length: number;
-}
-
-const createReadPart = (plan: PlanNode, budget: { parts: number }): ReadPart => {
-  budget.parts--;
-  const isSplit =
-    plan.kind === PlanKind.Fixed &&
-    plan.items.length <= budget.parts &&
-    plan.items.every((item) => item.kind > PlanKind.Mixed);
-  return {
-    plan,
-    parts: isSplit ? plan.items.map((item) => createReadPart(item, budget)) : [],
-    start: 0,
-    length: 0,
-  };
-};
-
 class StateReader {
   data: Uint8Array;
   offset: number;
-  earlier: Uint8Array;
-  earlierWords: Int32Array;
-  source: Uint8Array;
-  sourceWords: Int32Array;
 
   constructor() {
     this.data = new Uint8Array(0);
     this.offset = 0;
-    this.earlierWords = new Int32Array(64);
-    this.earlier = new Uint8Array(this.earlierWords.buffer);
-    this.source = this.data;
-    this.sourceWords = new Int32Array(0);
-  }
-
-  keep(start: number, end: number) {
-    const data = this.data;
-    if (data !== this.source) {
-      this.source = data;
-      this.sourceWords = new Int32Array(data.buffer, data.byteOffset, data.byteLength >> 2);
-    }
-    const first = start >> 2;
-    const count = (end - start + 3) >> 2;
-    if (count > this.earlierWords.length) {
-      this.earlierWords = new Int32Array(2 * count);
-      this.earlier = new Uint8Array(this.earlierWords.buffer);
-    }
-    const words = this.sourceWords;
-    const kept = this.earlierWords;
-    for (let index = 0; index < count; index++) kept[index] = words[first + index];
-  }
-
-  isRepeated(start: number, length: number) {
-    const data = this.data;
-    const earlier = this.earlier;
-    const offset = this.offset;
-    if (offset + length > data.length) return false;
-    for (let index = 0; index < length; index++) {
-      if (data[offset + index] !== earlier[start + index]) return false;
-    }
-    return true;
-  }
-
-  readPart(part: ReadPart, earlierStart: number, value: Plain): Plain {
-    if (this.isRepeated(earlierStart, part.length)) {
-      this.offset += part.length;
-      return value;
-    }
-    const start = this.offset;
-    const parts = part.parts;
-    if (parts.length === 0) {
-      const read = this.read(part.plan);
-      part.length = this.offset - start;
-      return read;
-    }
-    const values = getItems(value);
-    const items: Plain[] = [];
-    for (let index = 0; index < parts.length; index++) {
-      const inner = parts[index];
-      const innerStart = this.offset - start;
-      items[index] = this.readPart(inner, earlierStart + inner.start, values[index]);
-      inner.start = innerStart;
-    }
-    part.length = this.offset - start;
-    return items;
-  }
-
-  readFirst(part: ReadPart): Plain {
-    const start = this.offset;
-    const parts = part.parts;
-    if (parts.length === 0) {
-      const read = this.read(part.plan);
-      part.length = this.offset - start;
-      return read;
-    }
-    const items: Plain[] = [];
-    for (let index = 0; index < parts.length; index++) {
-      parts[index].start = this.offset - start;
-      items[index] = this.readFirst(parts[index]);
-    }
-    part.length = this.offset - start;
-    return items;
   }
 
   readNumber() {
@@ -344,13 +222,13 @@ class StateReader {
     return first === ATOM_ESCAPE ? ATOM_BASE + this.readNumber() : this.readNumber();
   }
 
-  readItems(plans: PlanNode[], length: number): Plain[] {
+  readItems(plans: StatePlan[], length: number): Plain[] {
     const items: Plain[] = [];
     for (let index = 0; index < length; index++) items[index] = this.read(plans[index]);
     return items;
   }
 
-  read(plan: PlanNode): Plain {
+  read(plan: StatePlan): Plain {
     switch (plan.kind) {
       case 0 satisfies typeof PlanKind.Scalar:
         return this.readNumber();
@@ -401,11 +279,8 @@ class StateReader {
   }
 }
 
-const FIRST_ATOM_MARK = 0x5bd1e995;
-const SECOND_ATOM_MARK = 0x1b56c4e9;
-
 const hashFields = (
-  plans: PlanNode[],
+  plans: StatePlan[],
   value: Plain,
   firstSeed: number,
   secondSeed: number,
@@ -416,12 +291,7 @@ const hashFields = (
   let first = firstSeed;
   let second = secondSeed;
   for (let index = 0; index < length; index++) {
-    const fullWord = getWord(plans[index], items[index]);
-    const word = fullWord | 0;
-    if (fullWord >= ATOM_BASE) {
-      first ^= FIRST_ATOM_MARK;
-      second ^= SECOND_ATOM_MARK;
-    }
+    const word = getWord(plans[index], items[index]) | 0;
     const firstWord = Math.imul(word, 0xcc9e2d51);
     first ^= Math.imul((firstWord << 15) | (firstWord >>> 17), 0x1b873593);
     first = (Math.imul((first << 13) | (first >>> 19), 5) + 0xe6546b64) | 0;
@@ -433,226 +303,17 @@ const hashFields = (
   hash[1] = mixHash(second);
 };
 
-const hashList = (
-  plan: PlanNode,
-  value: Plain,
-  firstSeed: number,
-  secondSeed: number,
-  hash: Int32Array,
-) => {
-  const items = getItems(value);
-  const length = items.length;
-  if (length === 0) {
-    hash[0] = 0;
-    hash[1] = 0;
-    return;
-  }
-  const fields = plan.items;
-  const width = fields.length;
-  let first = firstSeed ^ length;
-  let second = secondSeed ^ length;
-  for (let index = 0; index < length; index++) {
-    const record = getItems(items[index]);
-    for (let field = 0; field < width; field++) {
-      const fullWord = getWord(fields[field], record[field]);
-      const word = fullWord | 0;
-      if (fullWord >= ATOM_BASE) {
-        first ^= FIRST_ATOM_MARK;
-        second ^= SECOND_ATOM_MARK;
-      }
-      const firstWord = Math.imul(word, 0xcc9e2d51);
-      first ^= Math.imul((firstWord << 15) | (firstWord >>> 17), 0x1b873593);
-      first = (Math.imul((first << 13) | (first >>> 19), 5) + 0xe6546b64) | 0;
-      const secondWord = Math.imul(word, 0x85ebca77);
-      second ^= Math.imul((secondWord << 13) | (secondWord >>> 19), 0xc2b2ae3d);
-      second = (Math.imul((second << 17) | (second >>> 15), 9) + 0x27d4eb2f) | 0;
-    }
-  }
-  hash[0] = mixHash(first);
-  hash[1] = mixHash(second);
-};
-
-const MAXIMUM_LEAVES = 256;
-
-const isScalarPlan = (plan: PlanNode) => plan.kind <= PlanKind.Mixed;
-
-const isRecordPlan = (plan: PlanNode) =>
-  plan.kind === PlanKind.Fixed && plan.items.length > 0 && plan.items.every(isScalarPlan);
-
-interface HashPart {
-  leaf: number;
-  fields: PlanNode[];
-  /** The plan of the items of a list. */
-  item: PlanNode | undefined;
-  parts: HashPart[];
-}
-
-class PartHasher {
-  readonly root: HashPart;
-  readonly seeds: Int32Array;
-  readonly known: Int32Array;
-  readonly part: Int32Array;
-  first: number;
-  second: number;
-  knownFirst: number;
-  knownSecond: number;
-  knownState: number;
-  knownValue: Plain | undefined;
-
-  constructor(root: HashPart, leafCount: number, firstSeed: number, secondSeed: number) {
-    this.root = root;
-    this.seeds = new Int32Array(2 * leafCount);
-    this.known = new Int32Array(2 * leafCount);
-    this.part = new Int32Array(2);
-    this.first = 0;
-    this.second = 0;
-    this.knownFirst = 0;
-    this.knownSecond = 0;
-    this.knownState = 0;
-    this.knownValue = undefined;
-    for (let leaf = 0; leaf < leafCount; leaf++) {
-      this.seeds[2 * leaf] = mixHash(firstSeed + Math.imul(leaf + 1, 0x9e3779b1));
-      this.seeds[2 * leaf + 1] = mixHash(secondSeed + Math.imul(leaf + 1, 0x85ebca77));
-    }
-  }
-
-  hashLeaf(node: HashPart, value: Plain) {
-    const place = 2 * node.leaf;
-    const first = this.seeds[place];
-    const second = this.seeds[place + 1];
-    if (node.item === undefined) hashFields(node.fields, value, first, second, this.part);
-    else hashList(node.item, value, first, second, this.part);
-  }
-
-  addAll(node: HashPart, value: Plain) {
-    const items = getItems(value);
-    const parts = node.parts;
-    if (parts.length > 0) {
-      for (let index = 0; index < parts.length; index++) this.addAll(parts[index], items[index]);
-      return;
-    }
-    const place = 2 * node.leaf;
-    this.hashLeaf(node, items);
-    this.known[place] = this.part[0];
-    this.known[place + 1] = this.part[1];
-    this.first = (this.first + this.part[0]) | 0;
-    this.second = (this.second + this.part[1]) | 0;
-  }
-
-  addChanges(node: HashPart, value: Plain, earlier: Plain) {
-    if (value === earlier) return;
-    const items = getItems(value);
-    const parts = node.parts;
-    if (parts.length > 0) {
-      const earlierItems = getItems(earlier);
-      for (let index = 0; index < parts.length; index++) {
-        this.addChanges(parts[index], items[index], earlierItems[index]);
-      }
-      return;
-    }
-    const place = 2 * node.leaf;
-    this.hashLeaf(node, items);
-    this.first = (this.first + this.part[0] - this.known[place]) | 0;
-    this.second = (this.second + this.part[1] - this.known[place + 1]) | 0;
-  }
-
-  learnChanges(node: HashPart, value: Plain, known: Plain) {
-    if (value === known) return;
-    const items = getItems(value);
-    const parts = node.parts;
-    if (parts.length > 0) {
-      const knownItems = getItems(known);
-      for (let index = 0; index < parts.length; index++) {
-        this.learnChanges(parts[index], items[index], knownItems[index]);
-      }
-      return;
-    }
-    const place = 2 * node.leaf;
-    this.hashLeaf(node, items);
-    this.first = (this.first + this.part[0] - this.known[place]) | 0;
-    this.second = (this.second + this.part[1] - this.known[place + 1]) | 0;
-    this.known[place] = this.part[0];
-    this.known[place + 1] = this.part[1];
-  }
-
-  hash(value: Plain, earlier: Plain, stateCount: number) {
-    if (stateCount !== 0 && this.knownState === stateCount) {
-      this.first = this.knownFirst;
-      this.second = this.knownSecond;
-      this.addChanges(this.root, value, earlier);
-      return;
-    }
-    const known = this.knownValue;
-    this.knownValue = undefined;
-    if (stateCount === 0 || known === undefined) {
-      this.first = 0;
-      this.second = 0;
-      this.addAll(this.root, stateCount === 0 ? value : earlier);
-      if (stateCount === 0) return;
-    } else {
-      this.first = this.knownFirst;
-      this.second = this.knownSecond;
-      this.learnChanges(this.root, earlier, known);
-    }
-    this.knownFirst = this.first;
-    this.knownSecond = this.second;
-    this.knownState = stateCount;
-    this.knownValue = earlier;
-    this.addChanges(this.root, value, earlier);
-  }
-}
-
-const createPartHasher = (plan: PlanNode, firstSeed: number, secondSeed: number) => {
-  let leafCount = 0;
-  const createPart = (inner: PlanNode): HashPart | undefined => {
-    if (inner.kind === PlanKind.List && isRecordPlan(inner.items[0])) {
-      return { leaf: leafCount++, fields: [], item: inner.items[0], parts: [] };
-    }
-    if (inner.kind !== PlanKind.Fixed || inner.items.length === 0) return undefined;
-    if (inner.items.every(isScalarPlan))
-      return { leaf: leafCount++, fields: inner.items, item: undefined, parts: [] };
-    const parts: HashPart[] = [];
-    for (const item of inner.items) {
-      const part = createPart(item);
-      if (part === undefined) return undefined;
-      parts.push(part);
-    }
-    return { leaf: -1, fields: [], item: undefined, parts };
-  };
-  const root = createPart(plan);
-  return root === undefined || leafCount < 2 || leafCount > MAXIMUM_LEAVES
-    ? undefined
-    : new PartHasher(root, leafCount, firstSeed, secondSeed);
-};
-
-/** Writes and reads states in the format of the generated code, and hashes them. */
+/** Writes, hashes and reads states in the format of the generated code. */
 export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean): StateCodec => {
   const count = variables.length;
-  const nodes = new Map<StatePlan, PlanNode>();
-  const plans = variables.map((variable) => getPlanNode(variable.plan, nodes));
-  const hashKinds = Int32Array.from(variables, (variable) => variable.hashKind);
   const firstSeeds = Int32Array.from(variables, (_variable, index) => mixHash(0x811c9dc5 ^ index));
   const secondSeeds = Int32Array.from(variables, (_variable, index) => mixHash(0x9747b28c ^ index));
   const starts = new Int32Array(count + 1);
   const knownHashes = new Int32Array(2 * count);
   const knownStates = new Int32Array(count);
-  const knownValues: (Plain | undefined)[] = variables.map(() => undefined);
-  const budget = { parts: MAXIMUM_READ_PARTS };
-  const readParts = plans.map((plan) =>
-    plan.kind > PlanKind.Mixed ? createReadPart(plan, budget) : undefined,
-  );
-  let isRepeatable = false;
-  let earlierStart = 0;
   const part = new Int32Array(2);
   const reader = new StateReader();
-  const hashers = variables.map((variable, index) =>
-    variable.hashKind === HashKind.Bytes
-      ? createPartHasher(plans[index], firstSeeds[index], secondSeeds[index])
-      : undefined,
-  );
-  const isArenaUsed = variables.some(
-    (variable, index) => variable.hashKind === HashKind.Bytes && hashers[index] === undefined,
-  );
+  const isArenaUsed = variables.some((variable) => variable.hashKind === HashKind.Bytes);
   let writer: StateWriter | undefined;
   let source: Uint8Array = new Uint8Array(0);
   let current: Plain[] = variables.map(() => 0);
@@ -665,12 +326,12 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
   const isCurrent = (index: number, value: Plain) =>
     stateCount !== 0 && Array.isArray(value) && value === current[index];
   const hashVariable = (index: number, value: Plain, output: StateWriter | undefined) => {
-    const plan = plans[index];
+    const variable = variables[index];
     const first = firstSeeds[index];
     const second = secondSeeds[index];
-    switch (hashKinds[index]) {
+    switch (variable.hashKind) {
       case 0 satisfies typeof HashKind.Word: {
-        const word = getWord(plan, value);
+        const word = getWord(variable.plan, value);
         const firstWord = Math.imul(word ^ first, 0x85ebca6b);
         const firstMixed = Math.imul(firstWord ^ (firstWord >>> 13), 0xc2b2ae35);
         const secondWord = Math.imul(word ^ second, 0x27d4eb2d);
@@ -680,7 +341,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
         return;
       }
       case 1 satisfies typeof HashKind.Fields:
-        hashFields(plan.items, value, first, second, part);
+        hashFields(variable.plan.items, value, first, second, part);
         return;
       case 2 satisfies typeof HashKind.Integers: {
         const items = getItems(value);
@@ -707,7 +368,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
         }
         if (output === undefined) throw DEOPT;
         const start = output.offset - output.arena.start;
-        output.write(plan, value);
+        output.write(variable.plan, value);
         hashBytes(output.data, output.arena.start + start, output.offset, first, second, part);
       }
     }
@@ -718,7 +379,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
       for (let index = 0; index < count; index++) {
         const value = state[index];
         if (isCurrent(index, value)) output.copy(source, starts[index], starts[index + 1]);
-        else output.write(plans[index], value);
+        else output.write(variables[index].plan, value);
       }
       output.finish();
     },
@@ -728,28 +389,17 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
       let second = 0;
       for (let index = 0; index < count; index++) {
         const value = state[index];
-        const hasher = hashers[index];
-        if (hasher !== undefined) {
-          hasher.hash(value, current[index], stateCount);
-          first = (first + hasher.first) | 0;
-          second = (second + hasher.second) | 0;
-          continue;
-        }
         if (!isCurrent(index, value)) {
           hashVariable(index, value, output);
           first = (first + part[0]) | 0;
           second = (second + part[1]) | 0;
           continue;
         }
-        if (knownStates[index] !== stateCount && knownValues[index] === value) {
-          knownStates[index] = stateCount;
-        }
         if (knownStates[index] !== stateCount) {
           hashVariable(index, value, output);
           knownHashes[2 * index] = part[0];
           knownHashes[2 * index + 1] = part[1];
           knownStates[index] = stateCount;
-          knownValues[index] = value;
         }
         first = (first + knownHashes[2 * index]) | 0;
         second = (second + knownHashes[2 * index + 1]) | 0;
@@ -765,20 +415,11 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
       source = cursor.data;
       reader.data = cursor.data;
       reader.offset = cursor.position;
-      const isRepeating = isRepeatable;
-      isRepeatable = false;
       for (let index = 0; index < count; index++) {
-        const readPart = readParts[index];
-        const start = starts[index] - earlierStart;
         starts[index] = reader.offset;
-        if (readPart === undefined) state[index] = reader.read(plans[index]);
-        else if (isRepeating) state[index] = reader.readPart(readPart, start, current[index]);
-        else state[index] = reader.readFirst(readPart);
+        state[index] = reader.read(variables[index].plan);
       }
       starts[count] = reader.offset;
-      reader.keep(cursor.position, reader.offset);
-      earlierStart = cursor.position;
-      isRepeatable = true;
       cursor.position = (reader.offset + 3) & ~3;
       current = state;
       return state;

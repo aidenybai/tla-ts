@@ -399,7 +399,6 @@ export class CanonicalPage implements FunctionValue {
     hash: number,
     makeRecord: (page: CanonicalPage, slot: number) => Value,
     writtenSlots: Int32Array | undefined,
-    source?: CanonicalPage,
   ) {
     this.domain = getIntervalDomain(records.length);
     this.hash = hash;
@@ -412,9 +411,9 @@ export class CanonicalPage implements FunctionValue {
     this.fingerprints = fingerprints;
     this.makeRecord = makeRecord;
     this.writtenSlots = writtenSlots;
-    this.hasRejection = source === undefined ? hasRejectionBits(edges) : source.hasRejection;
-    this.hasClock = source === undefined ? hasClockBits(edges) : source.hasClock;
-    this.hasClassBits = source === undefined ? hasClassBits(edges) : source.hasClassBits;
+    this.hasRejection = hasRejectionBits(edges);
+    this.hasClock = hasClockBits(edges);
+    this.hasClassBits = hasClassBits(edges);
     this.hasMaterializedRecords = hasAnyMaterializedRecord(records);
   }
 
@@ -450,10 +449,6 @@ export const getPageRecord = (page: CanonicalPage, slot: number) =>
 
 export const isWrittenSlot = (page: CanonicalPage, slot: number) =>
   page.writtenSlots !== undefined && ((page.writtenSlots[slot >> 5] >>> (slot & 31)) & 1) === 1;
-
-/** Whether any of the 32 slots from a multiple of 32 is written. */
-export const hasWrittenSlots = (page: CanonicalPage, slot: number) =>
-  page.writtenSlots !== undefined && page.writtenSlots[slot >> 5] !== 0;
 
 const getSlotHash = (page: CanonicalPage, slot: number) => {
   const record = page.records[slot];
@@ -499,7 +494,6 @@ export const writePageRecords = (page: CanonicalPage, slots: number[], values: V
     UNREADY_HASH,
     page.makeRecord,
     writtenSlots,
-    page,
   );
   written.flags = VALUE_PAGE;
   written.origin = page.origin ?? page;
@@ -528,7 +522,6 @@ export const truncatePage = (page: CanonicalPage, count: number) => {
     UNREADY_HASH,
     page.makeRecord,
     isWritten ? writtenSlots : undefined,
-    page,
   );
   truncated.flags = VALUE_PAGE;
   truncated.origin = page.origin ?? page;
@@ -1871,6 +1864,9 @@ const createComparisonError = (left: Value, right: Value) =>
 const describeOverriddenSets = (left: Value, right: Value) =>
   `Attempted to compare ${prettyPrint(formatValue(left))} with the value\n${prettyPrint(formatValue(right))}`;
 
+const createOverriddenComparisonError = (left: Value, right: Value) =>
+  new TlaModuleError(getAttemptMessage(describeOverriddenSets, left, right));
+
 const compareOverriddenSets = (
   left: Value,
   right: Value,
@@ -1887,16 +1883,10 @@ const compareOverriddenSets = (
   if ((leftName === "Nat" && rightName === "Int") || (leftName === "Int" && rightName === "Nat")) {
     return leftName === "Nat" ? -1 : 1;
   }
-  throw new TlaModuleError(getAttemptMessage(describeOverriddenSets, left, right));
+  throw createOverriddenComparisonError(left, right);
 };
 
 export const ANY_SET: InfiniteSetValue = { kind: "InfiniteSet", name: "Any" };
-
-const describeAnyComparison = (other: Value) =>
-  `Attempted to compare ANY with the value\n${prettyPrint(formatValue(other))}`;
-
-const createAnyComparisonError = (other: Value) =>
-  new TlaModuleError(getAttemptMessage(describeAnyComparison, other));
 
 const isHashed = (value: SetValue | FunctionValue) =>
   value.fingerprint !== 0 || (value.hash !== 0 && value.hash !== UNFINGERPRINTABLE_HASH);
@@ -1914,7 +1904,7 @@ const compareWithItself = (value: Value, isEquality: boolean): boolean => {
     case "SequenceSet":
       return compareWithItself(value.base, false);
     case "InfiniteSet":
-      if (value === ANY_SET) throw createAnyComparisonError(value);
+      if (value === ANY_SET) throw createOverriddenComparisonError(value, value);
       return true;
     case "LazyFunction":
       return compareWithItself(toFiniteFunction(value), isEquality);
@@ -2077,8 +2067,6 @@ export const compareValues = (left: Value, right: Value): number => {
       checkModelValueTypes(left, right, false);
       return leftKind === "ModelValue" ? -1 : 1;
     }
-    if (left === ANY_SET || right === ANY_SET)
-      throw createAnyComparisonError(left === ANY_SET ? right : left);
     if (leftKind === "SequenceSet" && rightKind === "SequenceSet") {
       return compareReceiver(left.base, right.base);
     }
@@ -2188,9 +2176,8 @@ export const createNormalizedSet = (elements: Value[]): SetValue => {
   return set;
 };
 
-// V8 would pretenure an object literal's allocation site, as for SortedSet, and Bun allocates a class that another extends at half the speed.
-export class SortedFunction implements FunctionValue {
-  declare readonly nominal: true;
+// V8 would pretenure an object literal's allocation site, as for SortedSet.
+class SortedFunction implements FunctionValue {
   readonly kind = "Function";
   domain: Value[];
   range: Value[];
@@ -2305,7 +2292,6 @@ export const getRecordShape = (names: Value[]) => {
 };
 
 export const getShape = (value: FunctionValue) => {
-  if (value instanceof SortedFunction && value.shape > 0) return value.shape;
   if (value.shape > 0 || value.functionClass !== "record") return value.shape;
   value.shape = getRecordShape(value.domain);
   return value.shape;
@@ -2682,7 +2668,6 @@ export const isSameFingerprintValue = (left: Value, right: Value): boolean => {
 
 export const valuesEqual = (left: Value, right: Value): boolean => {
   if (left === right) {
-    if (left instanceof SortedFunction && (left.flags & VALUE_SELF_COMPARED) !== 0) return true;
     if (
       typeof left === "object" &&
       left.kind !== "ModelValue" &&
@@ -2998,11 +2983,9 @@ const hasUnhashedLazyPart = (value: Value): boolean => {
 };
 
 const isShareable = (value: Value): value is SetValue | FunctionValue =>
-  value instanceof SortedFunction
-    ? (value.flags & VALUE_UNSHARED) === 0
-    : typeof value === "object" &&
-      (value.kind === "Set" || value.kind === "Function") &&
-      (value.flags & VALUE_UNSHARED) === 0;
+  typeof value === "object" &&
+  (value.kind === "Set" || value.kind === "Function") &&
+  (value.flags & VALUE_UNSHARED) === 0;
 
 export class KeptValues {
   count = 0;
@@ -4689,22 +4672,16 @@ const getCodeUnits = (text: string) => {
 };
 
 /** Enumerable domain and range let structuredClone send a complete tuple to a worker. */
-export class TextUnits implements FunctionValue {
-  readonly kind = "Function";
-  domain = getIntervalDomain(0);
-  range = this.domain;
-  hash = 0;
-  fingerprint = 0;
-  writtenKeys: Value[] | undefined = undefined;
-  functionClass: FunctionValue["functionClass"] = "tuple";
-  shape = 0;
-  flags =
-    VALUE_SELF_COMPARED | VALUE_DEEPLY_NORMALIZED | VALUE_ENUMERATED_WITHIN | VALUE_TEXT_UNITS;
-  fpCache = 0;
+export class TextUnits extends SortedFunction {
   readonly #text: string;
 
   constructor(text: string) {
+    const empty = getIntervalDomain(0);
+    super(empty, empty);
     this.#text = text;
+    this.functionClass = "tuple";
+    this.flags =
+      VALUE_SELF_COMPARED | VALUE_DEEPLY_NORMALIZED | VALUE_ENUMERATED_WITHIN | VALUE_TEXT_UNITS;
     Object.defineProperties(this, TEXT_UNIT_FIELDS);
   }
 
@@ -9699,9 +9676,6 @@ const UNREADY_HASH = 0;
 
 // TLC fingerprints a value only with its state, so EXCEPT hashes what it stores as getValueHash does, but gives up where that would convert a lazy value or sort a set.
 const getReadyHash = (value: Value): number => {
-  if (value instanceof SortedFunction && value.hash !== 0 && (value.flags & VALUE_UNSORTED) === 0) {
-    return value.hash;
-  }
   if (typeof value !== "object" || value.kind === "ModelValue") return getValueHash(value);
   if (value.kind === "LazyFunction") {
     return value.enumerated === undefined ? UNREADY_HASH : getReadyHash(value.enumerated);
@@ -10119,10 +10093,13 @@ export const getFingerprintError = (value: Value) => {
 export const getFingerprintFailure = <Input>(
   fingerprint: (input: Input) => unknown,
   input: Input,
+  callStack: TracedCallStack,
 ) => {
   const outerSets = setTrace.sets;
+  const outerCallStack = setTrace.callStack;
   const receivers: Value[] = [];
   setTrace.sets = receivers;
+  setTrace.callStack = callStack;
   try {
     fingerprint(input);
     return undefined;
@@ -10131,6 +10108,7 @@ export const getFingerprintFailure = <Input>(
     return { error, receivers };
   } finally {
     setTrace.sets = outerSets;
+    setTrace.callStack = outerCallStack;
   }
 };
 
@@ -10162,7 +10140,6 @@ export const getValueHash = (value: Value): number => {
   if (typeof value === "number") return getNumberHash(value);
   if (typeof value === "boolean") return value ? 0x2b7e1516 : 0x28aed2a6;
   if (typeof value === "string") return hashString(value);
-  if (value instanceof SortedFunction && value.hash !== 0) return value.hash;
   if (value.kind === "Set" || value.kind === "Function") {
     // TLC sorts a set in place as it fingerprints it, also a union that inherited its hash, so every lookup marks it.
     if (value.kind === "Set") value.flags |= VALUE_NORMALIZED;

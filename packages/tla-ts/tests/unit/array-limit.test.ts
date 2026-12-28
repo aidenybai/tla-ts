@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { scheduler } from "node:timers/promises";
 import { describe, expect, it, onTestFinished } from "vite-plus/test";
 import { check, parseModule } from "../../src";
+import { desugar } from "../../src/contracts/desugar";
 import { checkDepthFirst } from "../../src/dfid";
 import { TlaSequenceLimitError } from "../../src/errors";
 import { checkWithClock } from "../../src/parallel";
@@ -195,12 +196,17 @@ Late == Orders(12)
     expect(printed).toEqual(["[pair \\in ({1} \\X 1..134217729) |-> <expression 1>]"]);
   });
 
-  it("stops on the permutations of a type tagged @symmetric", async () => {
+  it("stops on the permutations of a type that TLA.symmetric names", async () => {
     const names = Array.from({ length: 12 }, (_value, index) => `"u${index}"`).join(" | ");
-    const source = `/** @symmetric */\ntype User = ${names};\nlet last: User | null = null;\nexport const visit = (user: User) => { last = user; };\nexport const holds = () => last !== undefined;\n`;
-    const compiled = compileModelToJsTla(source, "users.ts", runtime, {
-      system: createMemorySystem(new Map(), { fileName: "users.ts", source }),
-    });
+    const source = `import { TLA } from "tla";\nTLA.symmetric<User>();\ntype User = ${names};\nlet last: User | null = null;\nexport const visit = (user: User) => { last = user; };\nexport const holds = () => last !== undefined;\n`;
+    const compiled = compileModelToJsTla(
+      desugar(source, "users.ts", "check"),
+      "users.ts",
+      runtime,
+      {
+        system: createMemorySystem(new Map(), { fileName: "users.ts", source }),
+      },
+    );
     if (compiled.isScript) throw new Error("Expected a stateful model, got a script");
     await expect(check({ ...compiled, workers: 1, onPrint: () => {} })).rejects.toThrow(
       getLimitError(479001600),

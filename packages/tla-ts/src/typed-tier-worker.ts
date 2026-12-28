@@ -14,7 +14,7 @@ const serve = (data: TypedWorkerData, replaceSearch: ReplaceSearch | undefined) 
       return;
     }
     if (expander === undefined) return;
-    if (message.kind === "records") return expander.loadRecords(message.pools, message.fasterRules);
+    if (message.kind === "records") return expander.loadRecords(message.pools);
     const result = expander.expand(message);
     // Transferring a buffer detaches it, which deoptimizes every function V8 compiled to read typed arrays.
     data.port.postMessage(result);

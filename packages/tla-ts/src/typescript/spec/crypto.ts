@@ -1,3 +1,4 @@
+import { NODE_GLOBALS } from "./node-globals";
 import { getHostSystem } from "../system";
 import { THROW_NODE_ERROR } from "./buffer-binding";
 import { getNodeModules, getNodeParts, PROXY_TRAPS, type NodeParts } from "./compile";
@@ -91,7 +92,7 @@ export const getCryptoText = () => {
       /const (?:\{([^}]*)\}|(\w+)) = require\('(internal\/crypto\/[^']+)'\);/g,
     ),
   ].filter((match) => !CRYPTO_SOURCE_IDS.some((id) => id === match[3]));
-  return `${parts.prelude}const {
+  return `${parts.prelude}${NODE_GLOBALS}const {
   ERR_INVALID_ARG_TYPE: { HideStackFramesError: ERR_INVALID_ARG_TYPE },
   ERR_INVALID_ARG_VALUE: { HideStackFramesError: ERR_INVALID_ARG_VALUE },
   ERR_OUT_OF_RANGE: { HideStackFramesError: ERR_OUT_OF_RANGE },
@@ -186,7 +187,7 @@ const internal = {
   },
   "internal/v8/startup_snapshot": { namespace: { isBuildingSnapshot: () => false } },
   "internal/validators": { validateArray, validateEncoding, validateNumber, validateObject, validateOneOf, validateString, validateUint32 },
-  "internal/crypto/webcrypto": { crypto: globalThis.crypto },
+  "internal/crypto/webcrypto": { crypto: nodeGlobals.crypto },
   get "internal/worker"() { return unmodeled("crypto.setFips"); },
 ${required
   .map(

@@ -14,11 +14,9 @@ import {
   getSequenceLength,
   getShape,
   isCanonicalPage,
-  hasWrittenSlots,
   isWrittenSlot,
   PAGE_SIZE,
   stringToUnits,
-  SortedFunction,
   TextUnits,
   toFiniteFunction,
   toFiniteSet,
@@ -100,15 +98,13 @@ const createLoweredShapes = (): LoweredShapes => {
 };
 
 const isRecordValue = (value: Value | undefined): value is FunctionValue =>
-  value instanceof SortedFunction
-    ? value.functionClass === "record"
-    : value !== undefined &&
-      typeof value === "object" &&
-      value.kind === "Function" &&
-      value.functionClass === "record";
+  value !== undefined &&
+  typeof value === "object" &&
+  value.kind === "Function" &&
+  value.functionClass === "record";
 
 const isFunctionValue = (value: Value | undefined): value is FunctionValue =>
-  value instanceof SortedFunction || (typeof value === "object" && value.kind === "Function");
+  typeof value === "object" && value.kind === "Function";
 
 const findFieldIndex = (domain: Value[], name: string) => {
   for (let index = 0; index < domain.length; index++) {
@@ -121,10 +117,6 @@ const getFieldIndex = (record: FunctionValue, field: Field) =>
   getShape(record) > 0 ? field.slots[record.shape] : findFieldIndex(record.domain, field.name);
 
 const getRecordField = (record: Value | undefined, field: Field): Value | undefined => {
-  if (record instanceof SortedFunction && record.shape > 0) {
-    const slot = field.slots[record.shape];
-    return slot === -1 ? undefined : record.range[slot];
-  }
   if (record === undefined || typeof record !== "object" || record.kind !== "Function") {
     return undefined;
   }
@@ -275,13 +267,7 @@ const comparePagePrefix = (
   const stateElements = isCanonicalPage(statePage) ? undefined : getSequenceElements(statePage);
   for (let slot = 0; slot < count; slot++) {
     if (slot === skipSlot) continue;
-    if (isDerived) {
-      if ((slot & 31) === 0 && !hasWrittenSlots(statePage, slot)) {
-        slot += 31;
-        continue;
-      }
-      if (!isWrittenSlot(statePage, slot)) continue;
-    }
+    if (isDerived && !isWrittenSlot(statePage, slot)) continue;
     const baseRecord = isCanonicalPage(basePage)
       ? getPageRecord(basePage, slot)
       : baseElements?.[slot];

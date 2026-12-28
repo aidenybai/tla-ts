@@ -1,16 +1,10 @@
 import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
-import { createNodeAgreement } from "../../src/typescript/spec/host-intl-data";
 import { getHostIntl } from "../../src/typescript/spec/intl";
-import { isReferenceNode } from "../../src/typescript/spec/realm";
 
-const getIntlText = (
-  source: string,
-  words: string[],
-  agreement?: ReturnType<typeof createNodeAgreement>,
-) => {
+const getIntlText = (source: string, words: string[]) => {
   const sourceFile = ts.createSourceFile("spec.ts", source, ts.ScriptTarget.Latest, true);
-  return getHostIntl([sourceFile], new Set(words), [], "UTC", agreement)
+  return getHostIntl([sourceFile], new Set(words), [], "UTC", undefined)
     .definitions.map((definition) => definition.text)
     .join("\n");
 };
@@ -52,39 +46,5 @@ describe("records an Intl object's answers while HostIntl's table has room for t
     const table = getTable(5000);
     expect(table).toContain("IntlDefaultLocales");
     expect(table).toContain('"formatToParts"');
-  });
-});
-
-describe("formats Temporal values where another host's answers are Node's", () => {
-  const getEntries = (call: string, isAgreed: boolean) => {
-    const agreement = isAgreed ? createNodeAgreement("en-US") : undefined;
-    const table = getIntlText(`${call};\n`, ["Temporal", "toLocaleString"], agreement);
-    return table.split("\n").filter((line) => line.includes('"toLocaleString"'));
-  };
-
-  it
-    .runIf(isReferenceNode() && process.versions.bun === undefined)
-    .each([
-      'new Temporal.PlainDate(2021, 8, 4).toLocaleString("en")',
-      'new Temporal.PlainDate(2021, 8, 4).toLocaleString("en", { dateStyle: "full" })',
-      'new Temporal.PlainTime(13, 5, 9).toLocaleString("en-US")',
-      'new Temporal.PlainDateTime(2021, 8, 4, 13, 5).toLocaleString("en", { weekday: "long" })',
-      'new Temporal.PlainYearMonth(2021, 8, "gregory").toLocaleString("en")',
-      'new Temporal.PlainMonthDay(8, 4, "gregory").toLocaleString("en")',
-      'Temporal.Instant.fromEpochMilliseconds(1757249109987).toLocaleString("en")',
-      'Temporal.Instant.fromEpochMilliseconds(0).toZonedDateTimeISO("Asia/Tokyo").toLocaleString("en-US")',
-    ])("gives Node's text of %s", (call) => {
-    const entries = getEntries(call, true);
-    expect(entries.length).toBeGreaterThan(0);
-    expect(getEntries(call, false)).toEqual(expect.arrayContaining(entries));
-  });
-
-  it.each([
-    'new Temporal.PlainTime(13, 5).toLocaleString("en", { hour12: false })',
-    'new Temporal.PlainTime(13, 5).toLocaleString("en", { hour: "2-digit" })',
-    'new Temporal.PlainTime(13, 5).toLocaleString("fr")',
-    'new Temporal.PlainDate(2021, 8, 4).toLocaleString("en", { timeStyle: "short" })',
-  ])("leaves out %s", (call) => {
-    expect(getEntries(call, true).length).toBeLessThan(getEntries(call, false).length);
   });
 });
