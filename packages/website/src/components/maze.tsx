@@ -101,7 +101,7 @@ export const Maze = (props: MazeProps) => {
           aria-label="Maze game"
           tabIndex={0}
           className={cn(
-            "rounded-xl outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            "rounded-xl outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
             "max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-10 max-sm:origin-top-left max-sm:scale-(--size) max-sm:transition-transform max-sm:duration-500 max-sm:ease-(--ease-out) motion-reduce:transition-none",
             props.isZoomed ? "max-sm:[--size:1]" : "max-sm:[--size:var(--small)]",
             !props.isZoomed && !hasKeys && "max-sm:translate-x-[calc((1-var(--small))*50%)]",
@@ -141,7 +141,7 @@ export const Maze = (props: MazeProps) => {
               }}
               className={cn(
                 "absolute inset-0 flex cursor-pointer items-end justify-center rounded-[10px] pb-2 transition-opacity duration-200 ease-out motion-reduce:transition-none max-sm:hidden pointer-coarse:hidden",
-                "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                "outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring",
                 isStartHidden && "pointer-events-none opacity-0",
               )}
             >
