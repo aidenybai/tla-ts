@@ -117,18 +117,31 @@ export const createDateTimes = (
       : NaN;
   };
 
-  const chooseExtremum = (value: JsValue): JsValue => {
-    const extremum = value instanceof Symbolic ? value.value.extremum : undefined;
-    if (extremum === undefined) return value;
+  const chooseExtremum = (value: Symbolic): IntegerSum => {
+    const extremum = value.value.extremum;
+    if (extremum === undefined) return sums.readSum(value);
     const left = sums.readSum(new Symbolic("number", extremum.left));
     const right = sums.readSum(new Symbolic("number", extremum.right));
     const isLeftMost = heap.test(sums.isSumAtLeast(addSums(left, right, -1n), 0n));
-    return sums.writeSum(isLeftMost === (extremum.name === "max") ? left : right);
+    return isLeftMost === (extremum.name === "max") ? left : right;
+  };
+
+  const chooseExtrema = (value: JsValue): JsValue => {
+    const sum = sums.readSum(value);
+    const terms = [...sum.terms.values()];
+    if (terms.every((term) => term.value.extremum === undefined)) return value;
+    return sums.writeSum(
+      terms.reduce(
+        (chosen, term) =>
+          addSums(chosen, chooseExtremum(new Symbolic("number", term.value)), term.factor),
+        getConstantSum(sum.offset),
+      ),
+    );
   };
 
   const toInteger = (value: JsValue): JsValue => {
     if (value instanceof Quotient) return arithmetic.round("trunc", value);
-    if (typeof value !== "number") return chooseExtremum(value);
+    if (typeof value !== "number") return chooseExtrema(value);
     return Number.isFinite(value) ? Math.trunc(value) + 0 : NaN;
   };
 
