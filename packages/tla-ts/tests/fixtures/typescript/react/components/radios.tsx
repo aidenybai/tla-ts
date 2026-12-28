@@ -35,19 +35,24 @@ export const Uncontrolled = ({ isKept }: { isKept: boolean }) => {
     setPicked(values.join(" and "));
   };
   return (
-    <form onChange={show} onClick={(event) => isKept && event.preventDefault()}>
-      {SIZES.map((option) => (
-        <input
-          key={option}
-          type="radio"
-          name="size"
-          value={option}
-          defaultChecked={option === "small"}
-        />
-      ))}
-      <input type="radio" name="color" value="red" defaultChecked />
-      <p>{picked}</p>
-    </form>
+    <>
+      <form onChange={show} onClick={(event) => isKept && event.preventDefault()}>
+        {SIZES.map((option) => (
+          <input
+            key={option}
+            type="radio"
+            name="size"
+            value={option}
+            defaultChecked={option === "small"}
+          />
+        ))}
+        <input type="radio" name="color" value="red" defaultChecked />
+        <p>{picked}</p>
+      </form>
+      <form>
+        <input type="radio" name="size" value="medium" defaultChecked />
+      </form>
+    </>
   );
 };
 
@@ -55,4 +60,12 @@ export const neverPicksLarge = (): boolean => !document.body.textContent?.includ
 
 export const neverPicksAgain = (): boolean => !document.body.textContent?.includes("again");
 
-export const picksOne = (): boolean => !document.body.textContent?.includes("and");
+export const picksOnePerGroup = (): boolean => {
+  const inputs = [...document.querySelectorAll("input")];
+  return inputs.every(
+    (input) =>
+      inputs.filter(
+        (other) => other.checked && other.name === input.name && other.form === input.form,
+      ).length === 1,
+  );
+};
