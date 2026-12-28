@@ -150,7 +150,17 @@ export const createRuleRunner = (
       registers[stack + 1] = program.references.length;
     }
     for (;;) {
-      offset = runWords(code, registers, references, tables, slices, runs, runStarts, offset);
+      offset = runWords(
+        code,
+        registers,
+        references,
+        tables,
+        slices,
+        runs,
+        runStarts,
+        calls,
+        offset,
+      );
       const target = code[offset + 1] | 0;
       const first = code[offset + 2] | 0;
       const second = code[offset + 3] | 0;
@@ -177,18 +187,9 @@ export const createRuleRunner = (
           recordHashes[second](registers, target, first, records, countBits(records));
           break;
         }
-        case 53 satisfies typeof Operation.AppendItem:
-          references[target] = HELPERS.append(
-            toArray(references[first]),
-            getItem(code[offset + 4] | 0, second),
-          );
-          break;
         case 55 satisfies typeof Operation.TailArray:
           if (toArray(references[first]).length === 0) throw DEOPT;
           references[target] = toArray(references[first]).slice(1);
-          break;
-        case 58 satisfies typeof Operation.Call:
-          registers[target] = toWord(Number(calls[first]()));
           break;
         case 97 satisfies typeof Operation.HasItem:
         case 98 satisfies typeof Operation.HasItems:
@@ -212,10 +213,6 @@ export const createRuleRunner = (
           break;
         case 61 satisfies typeof Operation.Return:
           return registers[target] | 0;
-        case 62 satisfies typeof Operation.CallArray: {
-          references[target] = toPlain(calls[first]());
-          break;
-        }
         case 66 satisfies typeof Operation.Truth:
           registers[target] = references[first] ? 1 : 0;
           break;

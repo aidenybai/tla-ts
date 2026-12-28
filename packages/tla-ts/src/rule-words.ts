@@ -8,7 +8,7 @@ import {
   withoutItem,
 } from "./plain-order";
 import { ItemKind, type Operation, OP_STRIDE } from "./rule-operations";
-import { countBits, isSame, MASK_BITS, type Plain } from "./typed-tier-runtime";
+import { countBits, DEOPT, isSame, MASK_BITS, type Plain } from "./typed-tier-runtime";
 
 const MAXIMUM_SHORT_SET = 8;
 const MAXIMUM_SCANNED_SET = 16;
@@ -81,6 +81,7 @@ export const runWords = (
   slices: Int32Array,
   runs: Int32Array,
   runStarts: Int32Array,
+  calls: (() => unknown)[],
   start: number,
 ): number => {
   let offset = start;
@@ -213,6 +214,44 @@ export const runWords = (
           offset = code[offset + 5] | 0;
           continue;
         }
+        break;
+      }
+      case 58 satisfies typeof Operation.Call: {
+        const value = calls[first]();
+        const word = typeof value === "boolean" ? (value ? 1 : 0) : value;
+        if (typeof word !== "number" || word !== (word | 0)) throw DEOPT;
+        registers[target] = word;
+        break;
+      }
+      case 62 satisfies typeof Operation.CallArray: {
+        const value = calls[first]();
+        const isPlain =
+          Array.isArray(value) || typeof value === "number" || typeof value === "boolean";
+        if (!isPlain) throw DEOPT;
+        references[target] = value;
+        break;
+      }
+      case 67 satisfies typeof Operation.MixedSubtract: {
+        const left = references[first];
+        const right = references[second];
+        if (typeof left !== "number" || typeof right !== "number") return offset;
+        const value = left - right;
+        if (value !== (value | 0)) return offset;
+        registers[target] = value;
+        break;
+      }
+      case 53 satisfies typeof Operation.AppendItem: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const copy = items.slice();
+        copy.push(getItem(registers, references, code[offset + 4] | 0, second));
+        references[target] = copy;
+        break;
+      }
+      case 55 satisfies typeof Operation.TailArray: {
+        const items = references[first];
+        if (!Array.isArray(items) || items.length === 0) return offset;
+        references[target] = items.slice(1);
         break;
       }
       case 18 satisfies typeof Operation.JumpDifferentArray:
