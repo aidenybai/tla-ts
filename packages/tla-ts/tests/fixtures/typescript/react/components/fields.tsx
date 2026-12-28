@@ -28,11 +28,11 @@ export const Fields = () => {
   };
   return (
     <form id="fields">
-      <input type="TEXT" />
-      <input />
-      <input type="radio" name="size" />
-      <input type="odd" />
-      <input type="number" />
+      <input type="TEXT" disabled />
+      <input disabled />
+      <input type="radio" name="size" disabled />
+      <input type="odd" disabled />
+      <input type="number" disabled />
       <button type="button" onClick={check}>
         Check
       </button>

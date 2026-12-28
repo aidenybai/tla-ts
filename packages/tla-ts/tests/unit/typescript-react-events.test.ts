@@ -162,7 +162,7 @@ describe("checks the React components a file exports as React renders them in No
     const outcome = checkComponents("radios.tsx", RADIOS, [
       ["export const neverPicksLarge", "const neverPicksLarge"],
     ]);
-    expect(outcome.node.map((html) => /<p>(.*)<\/p>/.exec(html)?.[1])).toEqual(
+    expect(outcome.node.map((html) => /<p>(.*?)<\/p>/.exec(html)?.[1])).toEqual(
       GROUPS.flatMap(() => ["small", "large", "large", "small"]),
     );
     expect(outcome.stop).toBeUndefined();
