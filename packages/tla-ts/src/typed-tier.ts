@@ -69,7 +69,7 @@ import {
   type TypedChunk,
   type TypedWorkerProgram,
 } from "./typed-tier-runtime";
-import { isSecondThreadUsed } from "./second-thread";
+import { getHelperThreads } from "./second-thread";
 import { withRule } from "./rule-markers";
 import { UnsupportedRule } from "./rule-syntax";
 import type { HashPlan, HashStep } from "./state-fingerprint";
@@ -12577,9 +12577,9 @@ export const runTypedSearch = (
   const lazyFunctions = environment.startupValues.flatMap((value) =>
     typeof value === "object" && value.kind === "LazyFunction" && !value.enumerated ? [value] : [],
   );
-  const workers = (check.workers > 1 ? check.liveness === undefined : isSecondThreadUsed())
-    ? createTypedWorkers(check.workers)
-    : undefined;
+  const threads =
+    check.workers === 1 ? getHelperThreads() : check.liveness === undefined ? check.workers : 0;
+  const workers = threads > 0 ? createTypedWorkers(threads) : undefined;
   try {
     const result = runPasses(environment, (plains) =>
       search(environment, check, plains, workers, lazyFunctions),
@@ -13339,7 +13339,7 @@ const search = (
     const headWords = words === undefined ? 4 : LIVE_HEAD_WORDS;
     const stepWords = words === undefined ? 3 : LIVE_STEP_WORDS;
     const lead = isImaged ? 1 : FINGERPRINT_LEAD;
-    const parties = isMainExpanding ? 2 : active.count;
+    const parties = isMainExpanding ? active.count + 1 : active.count;
     const maximumPending = isMainExpanding ? SECOND_THREAD_PENDING_CHUNKS : MAXIMUM_PENDING_CHUNKS;
     const recordCount = getRecordCount();
     let base = first;
@@ -13445,12 +13445,16 @@ const search = (
       dispatched = end;
       return chunk;
     };
+    const getIdlestWorker = () => {
+      let worker = 0;
+      for (let other = 1; other < active.count; other++) {
+        if (active.getPending(other) < active.getPending(worker)) worker = other;
+      }
+      return worker;
+    };
     const dispatch = (isPartial: boolean) => {
       for (;;) {
-        let worker = 0;
-        for (let other = 1; other < active.count; other++) {
-          if (active.getPending(other) < active.getPending(worker)) worker = other;
-        }
+        const worker = getIdlestWorker();
         if (active.getPending(worker) >= maximumPending) return;
         const chunk = takeChunk(isPartial ? getPartSize() : chunkStates(), isPartial);
         if (chunk === undefined) return;
@@ -13596,25 +13600,27 @@ const search = (
       active.stop();
       return merged;
     };
-    /** Leaves states for the main thread before each chunk, so both threads finish together. */
+    /** Leaves states for the main thread before each chunk, so all threads finish together. */
     const dispatchAhead = () => {
-      if (chunks.size > 0 && active.getPending(0) === 0) {
+      if (chunks.size > 0 && active.getPending(getIdlestWorker()) === 0) {
         ownShare = Math.max(ownShare * 0.9, MINIMUM_OWN_SHARE);
       }
-      while (active.getPending(0) < maximumPending) {
+      for (;;) {
+        const worker = getIdlestWorker();
+        if (active.getPending(worker) >= maximumPending) return;
         const levelEnd = getLevelEnd();
         const states = chunkStates();
         const left = levelEnd - dispatched;
-        const part = Math.min(states, Math.floor(left / (1 + ownShare)));
+        const part = Math.min(states, Math.floor(left / (active.count + ownShare)));
         if (part < Math.max(MINIMUM_CHUNK_STATES, getStatesIn(MINIMUM_CHUNK_MS))) {
           if (levelEnd === statistics.distinct) return;
           dispatched = levelEnd;
           continue;
         }
-        dispatched += Math.min(left - part, Math.ceil(states * ownShare));
+        dispatched += Math.min(left - part, Math.ceil((part * ownShare) / active.count));
         const chunk = takeChunk(part, true);
         if (chunk === undefined) return;
-        active.send(0, chunk);
+        active.send(worker, chunk);
       }
     };
     const countWait = () => {

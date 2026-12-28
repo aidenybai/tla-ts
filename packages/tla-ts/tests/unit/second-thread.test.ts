@@ -39,6 +39,35 @@ const PROPERTIES: [string, string, string][] = [
   ["a property that fails to evaluate", NEXT, "[]<>(x + y < 50 \\/ 1 \\div (55 - x - y) # 7)"],
 ];
 
+const NUMBERS = `---- MODULE M ----
+EXTENDS Integers
+VARIABLES x, y, z, isDone
+Init == x = 0 /\\ y = 0 /\\ z = 0 /\\ isDone = FALSE
+Next == \\/ x < 48 /\\ x' = x + 1 /\\ UNCHANGED <<y, z, isDone>>
+        \\/ y < 48 /\\ y' = y + 1 /\\ UNCHANGED <<x, z, isDone>>
+        \\/ z < 48 /\\ z' = z + 1 /\\ UNCHANGED <<x, y, isDone>>
+        \\/ x > y /\\ isDone' = ~isDone /\\ UNCHANGED <<x, y, z>>
+        \\/ UNCHANGED <<x, y, z, isDone>>
+Inv == INVARIANT_HERE
+====`;
+
+const RECORDS = `---- MODULE M ----
+EXTENDS Integers, FiniteSets
+VARIABLES sent, x
+Init == sent = {} /\\ x = 0
+Next == \\/ x < 14 /\\ x' = x + 1 /\\ UNCHANGED sent
+        \\/ \\E y \\in 0..3: Cardinality(sent) < 3 /\\ sent' = sent \\cup {[from |-> x, to |-> y]} /\\ UNCHANGED x
+        \\/ UNCHANGED <<sent, x>>
+Inv == INVARIANT_HERE
+====`;
+
+const SPECS: [string, string, string][] = [
+  ["every state of numbers", NUMBERS, "x + y + z <= 144"],
+  ["a broken invariant of numbers", NUMBERS, "~(x = 45 /\\ y = 40 /\\ z = 41 /\\ isDone)"],
+  ["every state of records found on the way", RECORDS, "Cardinality(sent) <= 3"],
+  ["a broken invariant of records", RECORDS, "~([from |-> 9, to |-> 2] \\in sent /\\ x = 11)"],
+];
+
 const getProgram = (failure: string, invariant: string) =>
   `let items: number[] = []; let total = 0; const seen = new Map<string, number>();
 export const push = (item: 0 | 1 | 2) => { if (items.length < 4) items = [...items, item]; };
@@ -57,7 +86,7 @@ const PROGRAMS: [string, string, string][] = [
   ],
 ];
 
-const run = (isSecondThreadUsed: boolean, file = "M.tla") => {
+const run = (helpers: number, file = "M.tla") => {
   const result = spawnSync(
     process.execPath,
     [CLI, "-workers", "1", "-fp", "0", "-seed", "1", "-noTE", file],
@@ -68,7 +97,7 @@ const run = (isSecondThreadUsed: boolean, file = "M.tla") => {
         ...process.env,
         NODE_DEBUG: "worker",
         TLA_TS_RULES: "1",
-        TLA_TS_SECOND_THREAD: isSecondThreadUsed ? "1" : "0",
+        TLA_TS_SECOND_THREAD: String(helpers),
       },
     },
   );
@@ -85,13 +114,24 @@ afterAll(() => {
   rmSync(DIRECTORY, { recursive: true });
 });
 
-describe("a second thread for one worker", () => {
+describe.each([1, 2])("%i more threads for one worker", (helpers) => {
   it.each(CASES)("reports %s as one thread does", (_name, next, invariant) => {
     writeFileSync(join(DIRECTORY, "M.tla"), getSpec(next, invariant));
     writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
-    const expected = run(false);
-    const result = run(true);
-    expect(result.threads).toBe(expected.threads + 1);
+    const expected = run(0);
+    const result = run(helpers);
+    expect(result.threads).toBe(expected.threads + helpers);
+    expect(result.lines).toEqual(expected.lines);
+    expect(result.status).toBe(expected.status);
+    expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
+  });
+
+  it.each(SPECS)("reports %s as one thread does", (_name, spec, invariant) => {
+    writeFileSync(join(DIRECTORY, "M.tla"), spec.replace("INVARIANT_HERE", invariant));
+    writeFileSync(join(DIRECTORY, "M.cfg"), "INIT Init\nNEXT Next\nINVARIANT Inv\n");
+    const expected = run(0);
+    const result = run(helpers);
+    expect(result.threads).toBeGreaterThanOrEqual(expected.threads + helpers);
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
@@ -101,18 +141,20 @@ describe("a second thread for one worker", () => {
     const spec = getSpec(next, "TRUE").replace("====", `Property == ${property}\n====`);
     writeFileSync(join(DIRECTORY, "M.tla"), spec.replaceAll("60", "35"));
     writeFileSync(join(DIRECTORY, "M.cfg"), "SPECIFICATION Fair\nPROPERTY Property\n");
-    const expected = run(false);
-    const result = run(true);
-    expect(result.threads).toBe(expected.threads + 1);
+    const expected = run(0);
+    const result = run(helpers);
+    expect(result.threads).toBe(expected.threads + helpers);
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
   });
+});
 
+describe("more threads for one worker of a program", () => {
   it.each(PROGRAMS)("reports %s of a program as one thread does", (_name, failure, invariant) => {
     writeFileSync(join(DIRECTORY, "P.ts"), getProgram(failure, invariant));
-    const expected = run(false, "P.ts");
-    const result = run(true, "P.ts");
+    const expected = run(0, "P.ts");
+    const result = run(1, "P.ts");
     expect(result.lines).toEqual(expected.lines);
     expect(result.status).toBe(expected.status);
     expect(result.lines.join("\n")).toMatch(/\d+ states generated/);
