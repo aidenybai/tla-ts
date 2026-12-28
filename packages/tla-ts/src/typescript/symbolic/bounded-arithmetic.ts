@@ -284,7 +284,6 @@ export const createBoundedArithmetic = (heap: Heap) => {
   };
 };
 
-/** The number of a term, whose key tells it from an equal number that may be -0. */
 const nameNumber = (value: Value, key: string): JsValue =>
   typeof value.constant === "bigint" && value.constant !== 0n
     ? Number(value.constant)
