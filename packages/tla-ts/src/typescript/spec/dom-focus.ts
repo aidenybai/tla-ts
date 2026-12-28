@@ -234,7 +234,7 @@ const ENTERLESS = ["button", "color", "file", "image", "reset", "submit"];
 
 const isPlainField = (element) =>
   element.tagName === "INPUT" &&
-  !["checkbox", "hidden", "radio", "range", ...ENTERLESS].includes(element.type);
+  !["checkbox", "hidden", "radio", ...UNLISTED, ...ENTERLESS].includes(element.type);
 
 const isEnabled = (element) => !isDisabled(getPath(element));
 
