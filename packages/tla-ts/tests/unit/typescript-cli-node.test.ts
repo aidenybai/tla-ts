@@ -738,7 +738,7 @@ ${check}
 
     const STUBS = [
       ["assert", "ok", "assert.ok"],
-      ["assert/strict", "ok", "assert/strict.ok"],
+      ["assert/strict", "ok", "assert.ok"],
       ["cluster", "fork", "cluster.fork"],
       ["dgram", "createSocket", "dgram.createSocket"],
       ["http2", "connect", "http2.connect"],
@@ -748,7 +748,7 @@ ${check}
       ["readline/promises", "createInterface", "readline/promises.createInterface"],
       ["sea", "isSea", "sea.isSea"],
       ["stream/consumers", "text", "stream/consumers.text"],
-      ["stream/web", "TextDecoderStream", "stream/web.TextDecoderStream"],
+      ["stream/web", "ReadableStreamTee", "stream/web.ReadableStreamTee"],
       ["tls", "connect", "tls.connect"],
       ["vm", "runInThisContext", "vm.runInThisContext"],
     ] as const;
