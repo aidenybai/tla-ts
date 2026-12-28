@@ -173,6 +173,74 @@ export const load = store.load;
   });
 });
 
+describe("constructs the class instances that a parameter can hold natively", () => {
+  const THROWS = {
+    declarations: `class Half {
+  value: number;
+  constructor(twice: 0 | 1 | 2 | 4) {
+    if (twice % 2 === 1) throw new RangeError("odd " + twice);
+    this.value = twice / 2;
+  }
+}
+let total = 0;
+`,
+    getSource: (most: number) => `export const add = (half: Half) => {
+  total = (total + half.value) % 3;
+  if (total > ${most}) throw new Error("too far: " + total);
+};
+`,
+    calls: ["add(new Half(0))", "add(new Half(2))", "add(new Half(4))"],
+    read: "total",
+  };
+  const READS_CLOCK = {
+    declarations: `class Ticket {
+  count: number;
+  isOpened: boolean;
+  isDrawn: boolean;
+  constructor(count: 1 | 2) {
+    this.count = count;
+    this.isOpened = Date.now() >= 0;
+    this.isDrawn = Math.random() < 1;
+  }
+}
+let total = 0;
+`,
+    getSource: (most: number) => `export const add = (ticket: Ticket) => {
+  if (ticket.isOpened && ticket.isDrawn) total = (total + ticket.count) % 4;
+  if (total > ${most}) throw new Error("too far: " + total);
+};
+`,
+    calls: ["add(new Ticket(1))", "add(new Ticket(2))"],
+    read: "total",
+  };
+
+  it.each([
+    ["throws", THROWS, 4, 2],
+    ["reads the clock and draws a random number", READS_CLOCK, 2, 3],
+  ])("agrees with Node and JS.tla where a constructor %s", async (_title, model, built, most) => {
+    const source = model.declarations + model.getSource(most);
+    const native = await checkModel(source, "differential");
+    expect(native.status).toBe("success");
+    expect(getEntries(native, "Construct")).toBe(built);
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(native.distinct).toBe(countStatesInNode(source, model.calls, model.read));
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+
+  it.each([
+    ["throws", THROWS, 1],
+    ["reads the clock and draws a random number", READS_CLOCK, 2],
+  ])("stops where a call throws after a constructor %s", async (_title, model, most) => {
+    const source = model.declarations + model.getSource(most);
+    const native = await checkModel(source, "differential");
+    expect(native.message).toContain(`too far: ${most + 1}`);
+    expect(() => countStatesInNode(source, model.calls, model.read)).toThrow(
+      `too far: ${most + 1}`,
+    );
+    expect(getCounts(native)).toEqual(getCounts(await checkModel(source, "off")));
+  });
+});
+
 describe("runs a TypeScript check's program code natively by default", () => {
   const source = `let count = 0;
 export const tick = (n: 0 | 1) => {
