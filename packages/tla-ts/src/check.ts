@@ -1036,16 +1036,20 @@ const searchStates = (
     return findGeneratedMatch(generated, isMatch);
   };
   // TLC generates the successors of each action again, which its coverage counts.
-  const findSuccessorAction = (state: Value[], isMatch: (successor: Successor) => boolean) =>
-    coverage
+  const findSuccessorAction = (
+    state: Value[],
+    isMatch: (successor: Successor) => boolean,
+    taken?: SpecAction,
+  ): SpecAction | undefined => {
+    const hasStep = (item: SpecAction) =>
+      findMatchingSuccessor(item.expression, state, environment, isMatch, item.scope) !== undefined;
+    if (taken !== undefined && hasStep(taken)) return taken;
+    return coverage
       ? coverageActions.find(
           (item) => findCoveredSuccessor(coverage, item, state, isMatch) !== undefined,
         )
-      : nextActions.find(
-          (item) =>
-            findMatchingSuccessor(item.expression, state, environment, isMatch, item.scope) !==
-            undefined,
-        );
+      : nextActions.find(hasStep);
+  };
   // TLC's Tool#getState rebuilds a trace's states with each action's cost model, which their values keep.
   const findRebuiltSuccessor = (state: Value[], isMatch: (successor: Successor) => boolean) => {
     if (coverage) {

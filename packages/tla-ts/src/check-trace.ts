@@ -90,6 +90,7 @@ interface TraceContext {
   findSuccessorAction: (
     state: Value[],
     isMatch: (successor: Successor) => boolean,
+    taken?: SpecAction,
   ) => SpecAction | undefined;
 }
 
@@ -107,6 +108,7 @@ interface StepSearch {
   isHeld: boolean;
   stateObject?: object;
   printedState?: Value[];
+  taken?: SpecAction;
 }
 
 interface PositionSearch extends Partial<StepSearch> {
@@ -304,7 +306,7 @@ export const createTraceBuilder = (context: TraceContext) => {
     };
     const action = runWhileExpanding(index, () =>
       rebuildFrom(previous, level, stepSearch.stateObject ?? {}, () =>
-        context.findSuccessorAction(previous, isMatch),
+        context.findSuccessorAction(previous, isMatch, stepSearch.taken),
       ),
     );
     return { action, state };
@@ -361,7 +363,7 @@ export const createTraceBuilder = (context: TraceContext) => {
                 isSuccessor ? states[source] : steps[position - 1].state,
                 position,
                 isHeld ? held : context.fingerprintStates[path[position]],
-                { isHeld, stateObject, printedState },
+                { isHeld, stateObject, printedState, taken: stepSearch.taken },
               );
             try {
               const found = findAction(stepSearch.drawnFrom ?? stepSearch.stateObject);
@@ -443,6 +445,10 @@ export const createTraceBuilder = (context: TraceContext) => {
       return findPositionAction(position, {
         drawnFrom: getTraceDrawnFrom(position),
         stateObject: rebuiltObjects[position - 1],
+        taken:
+          canSkipActionSearch && known === 2 && position === last
+            ? resolvePureStepAction(traceOptions.specAction, steps[last].action)
+            : undefined,
       });
     };
     const getAlias = (
