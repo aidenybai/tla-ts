@@ -128,6 +128,9 @@ importers:
       valibot:
         specifier: 1.6.0
         version: 1.6.0(typescript@7.1.2)
+      xstate:
+        specifier: 5.33.5
+        version: 5.33.5
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -3370,6 +3373,9 @@ packages:
       utf-8-validate:
         optional: true
 
+  xstate@5.33.5:
+    resolution: {integrity: sha512-i6lL5nZqAUo98TfvOsRETUJS9tlXfcmDuNuyZyNCIR8jIdVorqoMcce5pGyWwA6g2aagtWobCrMsNbd93xgjhg==}
+
   yallist@3.1.1:
     resolution: {integrity: sha512-a4UGQaWPH59mOXUYnAG2ewncQS4i4F43Tv3JoAM+s2VDAmS9NsK8GpDMLrCHPksFT7h3K6TOoUNn2pb7RoXx4g==}
 
@@ -6190,6 +6196,8 @@ snapshots:
       pako: 1.0.11
 
   ws@8.23.3: {}
+
+  xstate@5.33.5: {}
 
   yallist@3.1.1: {}
 
