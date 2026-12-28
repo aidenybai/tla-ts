@@ -779,6 +779,10 @@ export const prove = async (options: ProveOptions): Promise<ProveResult> => {
     program === undefined
       ? undefined
       : await (await import("../typescript/program-proof")).getProgramProof(program);
+  if (proof !== undefined) {
+    const { requireMetAssumptions } = await import("../typescript/program-proof");
+    await requireMetAssumptions(proof, options.workers);
+  }
   const source = proof?.source ?? options.source;
   const backends = options.backends;
   const defaultMethods =

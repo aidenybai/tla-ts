@@ -23,3 +23,54 @@ describe("compile", () => {
     expect((await compileAndCheck(readFileSync(DIE_HARD, "utf8"), DIE_HARD)).name).toBe("DieHard");
   });
 });
+
+describe("a class whose states pass the limit of 1,000", () => {
+  const getCounter = (
+    most: number,
+    faulty: number,
+  ) => `const user = undefined as { n: number } | undefined;
+export class Counter {
+  count = 0;
+  add(): void {
+    if (this.count < ${most}) this.count += 1;
+  }
+  check(): number {
+    if (this.count === ${faulty}) user!.n;
+    return this.count;
+  }
+}
+`;
+  const FAULT = "TypeError: Cannot read properties of undefined (reading 'n')";
+  const STOP =
+    "tla-ts can't check every state of Counter: the check stopped once it had more than 1,000 states, and there may be more. The check may also have missed a fault in the rest of the file. To choose the states that it checks, use TLA.constraint. To check the rest of the file, leave out Counter";
+
+  it("isn't reported as checked where a later state has a fault", async () => {
+    const checked = await compileAndCheck(getCounter(1500, 1400), "counter.ts");
+    expect(checked.status).not.toBe("success");
+    expect(checked.failure).toContain(STOP);
+  });
+
+  it("is reported with a fault that an earlier state has", async () => {
+    const checked = await compileAndCheck(getCounter(1500, 900), "counter.ts");
+    expect(checked.status).not.toBe("success");
+    expect(checked.failure).toContain(FAULT);
+    expect(checked.failure).not.toContain(STOP);
+  });
+
+  it("is checked in every state that TLA.constraint allows", async () => {
+    const source = `import { TLA } from "tla";
+${getCounter(1500, 1400)}TLA.constraint((counter: Counter) => counter.count < 1200);
+`;
+    expect(await compileAndCheck(source, "counter.ts")).toMatchObject({
+      status: "success",
+      distinctStates: 1200,
+    });
+  });
+
+  it("is checked in every state where it has fewer", async () => {
+    expect(await compileAndCheck(getCounter(900, 1400), "counter.ts")).toMatchObject({
+      status: "success",
+      distinctStates: 901,
+    });
+  });
+});
