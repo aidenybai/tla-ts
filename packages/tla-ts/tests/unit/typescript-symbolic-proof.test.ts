@@ -1502,6 +1502,75 @@ export const holds = (): boolean =>
     expect(() => compileProgram(source)).toThrow("tla-ts can't prove import.meta");
   });
 
+  it("carries text that depends on the state, which no law reads", () => {
+    const module = compileProgram(`interface Issue {
+  message: string;
+  received: string;
+}
+let total = 0;
+const check = (value: number): Issue[] => {
+  if (value >= 0) return [];
+  const received = String(value);
+  return [{ message: \`Invalid: \${value}\` + "!", received }];
+};
+const assert = (value: number) => {
+  if (value < 0) throw new RangeError(\`bad \${value}\`);
+};
+export const add = (size: number) => {
+  if (check(total + size).length === 0) total += size;
+};
+export const isKept = () => total >= 0;
+export const isRefused = (size: number) => {
+  try {
+    assert(size);
+    return size >= 0;
+  } catch (error) {
+    return error instanceof RangeError && typeof error.message === "string" && size < 0;
+  }
+};
+`);
+    expect(module).toContain("TypeOK == total \\in Int\n");
+    expect(module).toContain("\nisKept ==\n  total >= 0\n");
+  });
+
+  it("lists the values of a number that a step's error names", () => {
+    const source = compileProgram(`let limit = 1;
+let isRun = false;
+const check = (value: number) => {
+  if (value < 1) throw new RangeError(\`Expected 1 or more, got \${value}\`);
+};
+export const setLimit = (next: 1 | 2 | 3) => {
+  limit = next;
+  isRun = false;
+};
+export const run = () => {
+  check(limit);
+  isRun = true;
+};
+export const isLimited = () => !isRun || limit > 0;
+`);
+    expect(source).toContain("limit \\in {1, 2, 3}");
+    expect(source).toMatch(/\nrun ==\n {2}\/\\ limit' = limit\n/);
+  });
+
+  it("lists the values of a number whose text a law reads", async () => {
+    const result = await checkModule(
+      compileProgram(`let count = 0;
+let label = "n0";
+export const add = () => {
+  if (count === 3) return;
+  count++;
+  label = \`n\${count}\`;
+};
+export const isLabelled = () => label === "n" + count;
+export const isNumber = () => Number(\`\${count}\`) - 0 === count && ("7" + count).length === 2;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(4);
+  });
+
   it("keeps two objects that a step swaps", async () => {
     const result = await checkModule(
       compileProgram(`let left = { value: 0 };
@@ -2137,6 +2206,21 @@ export const step = function () {
 export const isRead = () => read() >= 0;
 `,
       "arguments or new.target in a function that a step makes in the state",
+    ],
+    [
+      "a comparison of text that depends on a free parameter",
+      `${COUNTER}export const isZero = (value: number) => \`\${value}\` === "0" || count >= 0;\n`,
+      "text that depends on the state",
+    ],
+    [
+      "arithmetic on text that depends on a free parameter",
+      `${COUNTER}export const isZero = (value: number) => Number.isNaN(("" + value) as never * 1) || count >= 0;\n`,
+      "text that depends on the state",
+    ],
+    [
+      "a step that stores text which depends on a free parameter",
+      `let label = "";\nexport const set = (value: number) => {\n  label = \`\${value}\`;\n};\nexport const isSet = () => label !== "x";\n`,
+      "text that depends on the state",
     ],
     [
       "text that depends on a free parameter",

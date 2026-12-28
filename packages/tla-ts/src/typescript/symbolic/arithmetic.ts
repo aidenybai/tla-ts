@@ -64,11 +64,12 @@ const isNegativeZero = (value: JsValue) => Object.is(value, -0);
 
 const createNumber = (value: Value) => new Symbolic("number", value);
 
-const getText = (value: JsValue) =>
+/** The terms that a value is made of. */
+export const getText = (value: JsValue) =>
   value instanceof Symbolic
     ? value.value.text
     : value instanceof Quotient
-      ? value.dividend.text
+      ? `${value.dividend.text} / ${typeof value.divisor === "bigint" ? value.divisor : value.divisor.text}`
       : String(value instanceof JsObject ? value.id : value);
 
 const relate = (operator: BinaryOperator, left: Value, right: Value): Value => {

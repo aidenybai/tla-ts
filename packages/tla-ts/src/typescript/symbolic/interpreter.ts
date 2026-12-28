@@ -173,6 +173,7 @@ const BIGINT = new Map<ts.SyntaxKind, (left: bigint, right: bigint) => bigint>([
 ]);
 
 const NUMERIC = new Map<ts.SyntaxKind, NumericOperation>([
+  [Kind.PlusToken, (left, right) => left + right],
   [Kind.MinusToken, (left, right) => left - right],
   [Kind.AsteriskToken, (left, right) => left * right],
   [Kind.SlashToken, (left, right) => left / right],
@@ -1112,22 +1113,16 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     if (typeof first === "symbol" || typeof second === "symbol") {
       throw heap.createError("TypeError", "Cannot convert a Symbol value to a number");
     }
-    if (
-      relation === undefined &&
-      !(kind === Kind.PlusToken && (heap.isText(first) || heap.isText(second))) &&
-      (typeof first === "bigint" || typeof second === "bigint")
-    ) {
+    if (kind === Kind.PlusToken && (heap.isText(first) || heap.isText(second))) {
+      return heap.joinTexts(first, second);
+    }
+    if (relation === undefined && (typeof first === "bigint" || typeof second === "bigint")) {
       if (typeof first !== "bigint" || typeof second !== "bigint") {
         throw heap.createError("TypeError", "Cannot mix BigInt and other types");
       }
       return applyBigInt(kind, first, second);
     }
     if (isPrimitive(first) && isPrimitive(second)) {
-      if (kind === Kind.PlusToken) {
-        return typeof first === "string" || typeof second === "string"
-          ? heap.toText(first) + heap.toText(second)
-          : Number(first) + Number(second);
-      }
       if (relation !== undefined) return compare(relation, first, second);
       return getPresent(NUMERIC.get(kind))(Number(first), Number(second));
     }
@@ -1147,8 +1142,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
     }
     const operator = OPERATORS.get(kind);
     if (relation === undefined && (isUnknown(first) || isUnknown(second))) {
-      const isText = kind === Kind.PlusToken && (heap.isText(first) || heap.isText(second));
-      return heap.createUnknown(isText ? "string" : "number");
+      heap.requireReadable(first);
+      heap.requireReadable(second);
+      return heap.createUnknown("number");
     }
     if (
       ((heap.isText(first) || heap.isText(second)) && !isUnknown(first) && !isUnknown(second)) ||
@@ -1586,9 +1582,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
   const addSpan = (text: JsValue, span: ts.TemplateSpan, part: JsValue) => {
     const value = heap.toPrimitive(part, "string");
     heap.node = span.expression;
-    return isUnknown(text) || isUnknown(value)
-      ? heap.createUnknown("string")
-      : `${heap.toText(text)}${heap.toText(value)}${span.literal.text}`;
+    return heap.joinTexts(heap.joinTexts(text, value), span.literal.text);
   };
 
   const evaluateDelete = (node: ts.DeleteExpression, scope: Scope): JsValue => {

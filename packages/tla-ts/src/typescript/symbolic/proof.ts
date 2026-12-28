@@ -607,6 +607,13 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     throw new Restart();
   };
 
+  const listPlaces = (text: string) => {
+    const found = [...terms].filter((term) => mentions(text, term[0]));
+    if (found.length === 0 || infinite.some((term) => mentions(text, term))) return;
+    for (const term of found) addListed(term[1]);
+    throw new Restart();
+  };
+
   const assumptions = new Set<string>();
   const pinned = new Set<string>();
   const undescribed = new Set<string>();
@@ -635,12 +642,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       unknowns.set(fact, known);
       return new Symbolic("boolean", simple(known.name));
     },
-    (text) => {
-      const found = [...terms].filter((term) => mentions(text, term[0]));
-      if (found.length === 0 || infinite.some((term) => mentions(text, term))) return;
-      for (const term of found) addListed(term[1]);
-      throw new Restart();
-    },
+    listPlaces,
     (term) => {
       const origin = records.get(term);
       if (origin !== undefined) list(origin);
@@ -1116,6 +1118,12 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
           }
           return { result, changes: getChanges(opened, true) };
         } catch (error) {
+          if (
+            error instanceof Overflow ||
+            (error instanceof Thrown && !programFunction.isBoolean)
+          ) {
+            for (const text of heap.carried) listPlaces(text);
+          }
           if (error instanceof Thrown) {
             return isLanguageFile && opened !== undefined && programFunction.kind === "action"
               ? { result: undefined, changes: getChanges(opened, true) }
@@ -1278,6 +1286,7 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   };
 
   const solve = () => {
+    let overflow: TlaTypeScriptError | undefined;
     for (;;) {
       try {
         const complete = attempt();
@@ -1285,8 +1294,13 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
       } catch (error) {
         if (error instanceof Overflow) {
           if (joined === undefined && listed.size > 0) joined = [];
-          else if (!(error instanceof PathOverflow && listDecided())) throw error.error;
-        } else if (!(error instanceof Restart)) throw error;
+          else {
+            overflow ??= error.error;
+            if (!(error instanceof PathOverflow && listDecided())) throw overflow;
+          }
+        } else if (!(error instanceof Restart)) {
+          throw error instanceof TlaTypeScriptError ? (overflow ?? error) : error;
+        }
       }
     }
   };
