@@ -1,4 +1,5 @@
 import {
+  getLastChild,
   isRecursiveConstruction,
   type Bound,
   type Definition,
@@ -300,6 +301,43 @@ export const resolveAcceptedModule = (
     return isOk;
   };
 
+  const walkLetDefinitions = (expression: Expression & { kind: "Let" }): boolean => {
+    if (expression.recursive !== undefined || expression.instances !== undefined) return false;
+    const innerDefs = expression.definitions;
+    for (let index = 0; index < innerDefs.length; index++) {
+      const inner = innerDefs[index];
+      if (inner.kind !== "Operator" || inner.isRecursive) return false;
+      const innerDepth = localNames.length;
+      for (let paramIndex = 0; paramIndex < inner.params.length; paramIndex++) {
+        localNames.push(inner.params[paramIndex].name);
+        localKinds.push(0);
+      }
+      if (!walk(inner.body)) return false;
+      localNames.length = innerDepth;
+      localKinds.length = innerDepth;
+      localNames.push(inner.name);
+      localKinds.push(1);
+    }
+    return true;
+  };
+
+  const walkBranches = (expression: Expression): boolean => {
+    const depth = localNames.length;
+    let last = expression;
+    while (last.kind === "If" || last.kind === "Let") {
+      const isOk =
+        last.kind === "If"
+          ? walk(last.condition) && walk(last.consequent)
+          : walkLetDefinitions(last);
+      if (!isOk) return false;
+      last = getLastChild(last);
+    }
+    const isLastOk = walk(last);
+    localNames.length = depth;
+    localKinds.length = depth;
+    return isLastOk;
+  };
+
   const walk = (expression: Expression): boolean => {
     switch (expression.kind) {
       case "Number":
@@ -327,47 +365,14 @@ export const resolveAcceptedModule = (
       case "Eventually":
         return walk(expression.expression);
       case "If":
-        return (
-          walk(expression.condition) && walk(expression.consequent) && walk(expression.alternative)
-        );
+      case "Let":
+        return walkBranches(expression);
       case "Case": {
         const arms = expression.arms;
         for (let index = 0; index < arms.length; index++) {
           if (!walk(arms[index].condition) || !walk(arms[index].body)) return false;
         }
         return expression.other === undefined || walk(expression.other);
-      }
-      case "Let": {
-        if (expression.recursive !== undefined || expression.instances !== undefined) return false;
-        const depth = localNames.length;
-        const innerDefs = expression.definitions;
-        for (let index = 0; index < innerDefs.length; index++) {
-          const inner = innerDefs[index];
-          if (inner.kind !== "Operator" || inner.isRecursive) {
-            localNames.length = depth;
-            localKinds.length = depth;
-            return false;
-          }
-          const innerDepth = localNames.length;
-          for (let paramIndex = 0; paramIndex < inner.params.length; paramIndex++) {
-            localNames.push(inner.params[paramIndex].name);
-            localKinds.push(0);
-          }
-          const isInnerOk = walk(inner.body);
-          localNames.length = innerDepth;
-          localKinds.length = innerDepth;
-          if (!isInnerOk) {
-            localNames.length = depth;
-            localKinds.length = depth;
-            return false;
-          }
-          localNames.push(inner.name);
-          localKinds.push(1);
-        }
-        const isBodyOk = walk(expression.body);
-        localNames.length = depth;
-        localKinds.length = depth;
-        return isBodyOk;
       }
       case "Lambda": {
         const depth = localNames.length;
@@ -1248,6 +1253,33 @@ export const checkPlainModule = (
   const getNames = (bounds: Bound[]) =>
     bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : undefined));
   let exceptAt = EMPTY_DATA;
+  const walkBranches = (expression: Expression, isInExcept: boolean) => {
+    const depth = locals.length;
+    let last = expression;
+    let data = EMPTY_DATA;
+    let hasBranch = false;
+    while (last.kind === "If" || last.kind === "Let") {
+      if (last.kind === "If") {
+        const condition = walk(last.condition, isInExcept);
+        const consequent = condition && walk(last.consequent, isInExcept);
+        if (condition === undefined || consequent === undefined) return undefined;
+        data = mergePair(mergePair(data, condition, 3), consequent, 3);
+        hasBranch = true;
+      } else {
+        if (last.recursive !== undefined || last.instances !== undefined) return undefined;
+        const isBound = last.definitions.every((inner) => {
+          if (inner.kind !== "Operator" || inner.params.length > 0) return false;
+          const innerData = walk(inner.body, isInExcept);
+          return innerData !== undefined && bind(inner.name, innerData);
+        });
+        if (!isBound) return undefined;
+      }
+      last = getLastChild(last);
+    }
+    const rest = walk(last, isInExcept);
+    locals.length = depth;
+    return rest && hasBranch ? mergePair(data, rest, 3) : rest;
+  };
   const walk = (expression: Expression, isInExcept: boolean): PlainData | undefined => {
     switch (expression.kind) {
       case "Number":
@@ -1281,18 +1313,9 @@ export const checkPlainModule = (
       case "And":
       case "Or":
         return walkSimpleList(expression.operands, 3, isInExcept);
-      case "If": {
-        const condition = walk(expression.condition, isInExcept);
-        if (condition === undefined) return undefined;
-        const consequent = walk(expression.consequent, isInExcept);
-        if (consequent === undefined) return undefined;
-        const alternative = walk(expression.alternative, isInExcept);
-        if (alternative === undefined) return undefined;
-        if (condition === EMPTY_DATA && consequent === EMPTY_DATA && alternative === EMPTY_DATA) {
-          return EMPTY_DATA;
-        }
-        return mergePair(mergePair(condition, consequent, 3), alternative, 3);
-      }
+      case "If":
+      case "Let":
+        return walkBranches(expression, isInExcept);
       case "Case": {
         let params = 0;
         let allParams = 0;
@@ -1361,20 +1384,6 @@ export const checkPlainModule = (
               nonLeibniz: nonLeibnizParams,
               applied: isApplied ? applied : NO_APPLIED,
             };
-      }
-      case "Let": {
-        if (expression.recursive !== undefined || expression.instances !== undefined) {
-          return undefined;
-        }
-        const depth = locals.length;
-        const isBound = expression.definitions.every((inner) => {
-          if (inner.kind !== "Operator" || inner.params.length > 0) return false;
-          const data = walk(inner.body, isInExcept);
-          return data !== undefined && bind(inner.name, data);
-        });
-        const body = isBound ? walk(expression.body, isInExcept) : undefined;
-        locals.length = depth;
-        return body;
       }
       case "Forall":
       case "Exists":
