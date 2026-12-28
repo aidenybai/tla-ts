@@ -1238,18 +1238,19 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
 
   const exportImportedActions = () => {
     const imported = new Set(file.statements.flatMap(listImportedNames));
-    const subjects = new Set(
-      file.statements.flatMap((node) => {
-        const statement = getStatement(node);
-        const subject =
-          statement?.operator === "contract" ? statement.call.arguments[0] : undefined;
-        const target = subject === undefined ? undefined : skipParentheses(subject);
-        if (target === undefined || !isEntityName(target) || getMethodPath(target) !== undefined)
-          return [];
-        const text = target.getText(file);
-        return imported.has(text.split(".")[0]) ? [text] : [];
-      }),
-    );
+    const subjects = new Set<string>();
+    const owners = new Set<string>();
+    for (const node of file.statements) {
+      const statement = getStatement(node);
+      const subject = statement?.operator === "contract" ? statement.call.arguments[0] : undefined;
+      const target = subject === undefined ? undefined : skipParentheses(subject);
+      if (target === undefined || !isEntityName(target)) continue;
+      const owner = getMethodPath(target)?.owner;
+      if (owner !== undefined && imported.has(owner)) owners.add(owner);
+      const text = target.getText(file);
+      if (owner === undefined && imported.has(text.split(".")[0])) subjects.add(text);
+    }
+    if (owners.size > 0) tail.push(`export { ${[...owners].join(", ")} };`);
     for (const subject of subjects) {
       const name = getFreshName(getPresent(subject.split(".").at(-1)));
       const result = `ReturnType<typeof ${subject}>`;

@@ -1341,6 +1341,46 @@ TLA.contract(model.bump, ({ args: [step], exit }) => exit.value === step);
     expect(results.proved.status).toBe(3);
   });
 
+  describe("a contract of an imported class's method", () => {
+    const cart = `export class Cart {
+  size: 0 | 1 | 2 = 0;
+  add(step: 0 | 1) {
+    this.size = ((this.size + step) % 3) as 0 | 1 | 2;
+    return this.size;
+  }
+}
+const cart = new Cart();
+export const put = (step: 0 | 1) => cart.add(step);
+`;
+
+    it("doesn't pass when nothing calls the method", async () => {
+      const results = await runBoth({
+        "model.ts": cart,
+        "main.ts": `import { Cart } from "./model.ts";
+TLA.contract(Cart.prototype.add, ({ exit }) => exit.value === 7);
+`,
+      });
+      expect(results.checked.output).toContain("tla-ts calls no add of Cart");
+      expect(results.checked.status).toBe(75);
+      expect(results.proved.status).toBe(3);
+    });
+
+    it.each([
+      ["holds", "exit.value <= 2", true],
+      ["fails", "exit.value <= 1", false],
+    ])("checks the calls of a function when it %s", async (_title, contract, isHolding) => {
+      const results = await runBoth({
+        "model.ts": cart,
+        "main.ts": `import { Cart, put } from "./model.ts";
+TLA.contract(Cart.prototype.add, ({ exit }) => ${contract});
+TLA.contract(put, ({ exit }) => exit.ok);
+`,
+      });
+      expect(results.checked.status === 0).toBe(isHolding);
+      expect(results.proved.status === 0).toBe(isHolding);
+    });
+  });
+
   it("calls only the file's own exports when it has any", async () => {
     const results = await runBoth({
       "model.ts": model,
