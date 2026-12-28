@@ -107,7 +107,7 @@ import {
 import { layOutLazyProgramCode, layOutProgramCode } from "./program-code";
 import { getEncodedUnits, getUnitsOf, getUnitsText } from "./units";
 import { parseCommonJs } from "./cjs-lexer";
-import { buildDomDefinitions, DOM_MODEL, DOM_MODULE, type DomTables } from "./react";
+import { buildDomDefinitions, DOM_MODULE, type DomTables } from "./react";
 import { pruneModuleGraph } from "./tree-shake";
 import { IO_MODEL, IO_MODULE } from "./io";
 import { NODE_IMPORT } from "./node-import";
@@ -255,6 +255,7 @@ interface JsTlaSteps {
   extensions?: readonly string[];
   assumptions?: readonly string[];
   typeChecks?: ProgramTypeChecks;
+  domModel?: string;
   domTables?: DomTables;
   /** Content fingerprint of any TLA.refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
   refinementKey?: string;
@@ -5896,7 +5897,13 @@ const loadFiles = (
   isModule: boolean,
   host: Pick<
     JsTlaSteps,
-    "isTest262Host" | "candidates" | "domTables" | "isStrict" | "isCompiled" | "isService"
+    | "isTest262Host"
+    | "candidates"
+    | "domModel"
+    | "domTables"
+    | "isStrict"
+    | "isCompiled"
+    | "isService"
   >,
   names: ParsedNames,
   system: ProgramSystem,
@@ -6161,8 +6168,8 @@ const loadFiles = (
     const text =
       builtin !== undefined
         ? builtin.text
-        : path === DOM_MODULE
-          ? DOM_MODEL
+        : path === DOM_MODULE && host.domModel !== undefined
+          ? host.domModel
           : path === IO_MODULE
             ? IO_MODEL
             : original !== undefined
@@ -6547,7 +6554,7 @@ const loadFiles = (
                 !isCallExpression(literal.parent) &&
                 literal.text === DOM_MODULE &&
                 path === entry &&
-                host.domTables !== undefined
+                host.domModel !== undefined
               ? DOM_MODULE
               : kind === "module" &&
                   !isCallExpression(literal.parent) &&
