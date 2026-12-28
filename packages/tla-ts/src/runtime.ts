@@ -115,7 +115,6 @@ export const reportLeftTask = (
   const isInSearch = state !== undefined && !isBeforeChecker(state);
   if (isInSearch) runtime.reportedEvents.add(`task ${binding}`);
   runtime.onTaskLeft?.(binding, runtime.leftTask, isInSearch);
-  runtime.leftTask = undefined;
 };
 
 export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerRuntime => {

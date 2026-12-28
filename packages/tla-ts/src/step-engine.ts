@@ -486,9 +486,14 @@ const runConvertedStep = (
       }
       if (nextTime !== time) heap.setField("time", nextTime);
       addCount(counts.entries, "ConvertedStep");
-      const result = modelCall.run(STATE, args[1], [...toList(fromTla(args[2])), value]);
-      reportLeftTask(context.environment.runtime, unitsToString(args[1]), context.state);
-      return result;
+      const runtime = context.environment.runtime;
+      try {
+        const result = modelCall.run(STATE, args[1], [...toList(fromTla(args[2])), value]);
+        reportLeftTask(runtime, unitsToString(args[1]), context.state);
+        return result;
+      } finally {
+        runtime.leftTask = undefined;
+      }
     },
     (result) => getStepped(engine, context, args[1], step.kind, before, forced, documented, result),
   );
@@ -735,17 +740,21 @@ const isConverter = (name: string) => CONVERTER.test(name);
 const reportTasks = (modelCall: Builtin): Builtin => ({
   ...modelCall,
   evaluate: (args, context) => {
-    const result = modelCall.evaluate(args, context);
     const runtime = context?.environment.runtime;
-    if (runtime?.leftTask !== undefined)
-      reportLeftTask(runtime, unitsToString(args[1]), context?.state);
-    if (
-      runtime !== undefined &&
-      modelCall.name === "ActionCall" &&
-      getFieldOf(getFieldOf(result, FIELDS.c), FIELDS.type) === "throw"
-    )
-      runtime.thrownBinding = args[1];
-    return result;
+    try {
+      const result = modelCall.evaluate(args, context);
+      if (runtime?.leftTask !== undefined)
+        reportLeftTask(runtime, unitsToString(args[1]), context?.state);
+      if (
+        runtime !== undefined &&
+        modelCall.name === "ActionCall" &&
+        getFieldOf(getFieldOf(result, FIELDS.c), FIELDS.type) === "throw"
+      )
+        runtime.thrownBinding = args[1];
+      return result;
+    } finally {
+      if (runtime !== undefined) runtime.leftTask = undefined;
+    }
   },
 });
 
