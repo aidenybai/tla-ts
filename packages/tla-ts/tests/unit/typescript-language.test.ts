@@ -430,6 +430,38 @@ TLA.contract(double, ({ args, exit }) => {
   );
 
   it.each([
+    [
+      "a function without parameters over an empty set",
+      `const none: number[] = [];
+export const law = TLA.forall(none, () => false);
+export const isEmpty = TLA.invariant(() => !TLA.exists(none, () => true));
+`,
+      0,
+      0,
+    ],
+    [
+      "a typed parameter over a set where the law holds",
+      `const sizes = [1, 2];
+export const law = TLA.forall(sizes, (size: number) => size < 3);
+`,
+      0,
+      0,
+    ],
+    [
+      "a typed parameter over a set where the law fails",
+      `const sizes = [1, 2, 3];
+export const law = TLA.forall(sizes, (size: number) => size < 3);
+`,
+      12,
+      3,
+    ],
+  ])("takes the values of the set for %s", async (_title, code, checkStatus, proveStatus) => {
+    const results = await runBoth({ "main.ts": code });
+    expect(results.checked.status).toBe(checkStatus);
+    expect(results.proved.status).toBe(proveStatus);
+  });
+
+  it.each([
     ["-workers", "4"],
     ["-dfid", "3"],
     ["-simulate", "num=2", "-depth", "5"],
