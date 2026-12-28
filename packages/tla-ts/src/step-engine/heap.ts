@@ -246,6 +246,7 @@ export const FIELDS = {
   has: createField("has"),
   home: createField("home"),
   host: createField("host"),
+  hostMessage: createField("hostMessage"),
   hostHandler: createField("hostHandler"),
   hostImport: createField("hostImport"),
   hostName: createField("hostName"),

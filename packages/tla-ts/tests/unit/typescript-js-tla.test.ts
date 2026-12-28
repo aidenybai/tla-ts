@@ -4516,6 +4516,24 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           "Error: inner\n    at inner (file:///tla-ts/stack.ts:2:27)\n    at outer (file:///tla-ts/stack.ts:3:47)",
       },
       {
+        name: "a reaction that a reaction adds",
+        program:
+          'let result = "";\nPromise.resolve().then(() => Promise.resolve().then(function inner() { result = new Error("inner").stack ?? ""; })).then(() => {});\nawait null;\nawait null;',
+        expected: "Error: inner\n    at inner (file:///tla-ts/stack.ts:2:81)",
+      },
+      {
+        name: "a reaction whose promise resolves another",
+        program:
+          'let result = "";\nnew Promise((resolve) => { Promise.resolve().then(() => { result = new Error("made").stack ?? ""; }).then(resolve); }).then(() => {});\nawait null;',
+        expected: "Error: made\n    at file:///tla-ts/stack.ts:2:68",
+      },
+      {
+        name: "a reaction whose promise two others wait for",
+        program:
+          'let result = "";\nconst made = Promise.resolve().then(() => { result = new Error("two").stack ?? ""; });\n(async () => { await made; })();\nmade.then(() => {});\nawait null;',
+        expected: "Error: two\n    at file:///tla-ts/stack.ts:2:54",
+      },
+      {
         name: "the top level of a module that an await resumed",
         program: 'await null;\nconst result = new Error("top").stack;',
         expected: "Error: top\n    at file:///tla-ts/stack.ts:2:16",
@@ -4592,6 +4610,21 @@ describe.concurrent("compiles scripts by specializing JS.tla", () => {
           "let e: Error | undefined;\nawait Promise.resolve().then(function job() { e = new Error(); }).then(() => {});\nconst result = e?.stack;",
           "Error\n    at job (file:///tla-ts/stack.ts:2:51)\n    at async file:///tla-ts/stack.ts:2:1",
           "Error\n    at job (file:///tla-ts/stack.ts:2:51)",
+        ],
+        [
+          "let e: Error | undefined;\nawait Promise.all([Promise.resolve().then(() => { e = new Error(); })]);\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:55\n    at async Promise.all (index 0)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:55",
+        ],
+        [
+          "let e: Error | undefined;\nawait Promise.allSettled([Promise.resolve().then(() => { e = new Error(); })]);\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:62\n    at async Promise.allSettled (index 0)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:62",
+        ],
+        [
+          "let e: Error | undefined;\nawait Promise.any([Promise.resolve().then(() => { e = new Error(); })]);\nconst result = e?.stack;",
+          "Error\n    at file:///tla-ts/stack.ts:2:55\n    at async Promise.any (index 0)\n    at async file:///tla-ts/stack.ts:2:1",
+          "Error\n    at file:///tla-ts/stack.ts:2:55",
         ],
       ];
       for (const [program, node, wrong] of programs) {
