@@ -1067,6 +1067,14 @@ Next ==
     ["in Init and a late step", 'Print("start", x = 0)', 'x = 70 => PrintT("late")', "TRUE", true],
     ["in Init before a violation", 'Print("start", x = 0)', "TRUE", "x < 60", true],
     ["in a violated invariant", "x = 0", "TRUE", 'x < 60 \\/ Print("bad", FALSE)', true],
+    ["in an Init that fails", 'x = 1 /\\ PrintT("a") /\\ 1 \\div 0 = 0', "TRUE", "TRUE", true],
+    [
+      "in an Init that fails after a state",
+      "x \\in 0..1 /\\ PrintT(x) /\\ 1 \\div (1 - x) = 1",
+      "TRUE",
+      "TRUE",
+      true,
+    ],
   ])(
     "prints what Print writes %s once, as the interpreter does",
     async (_name, init, step, invariant, isDeclined) => {

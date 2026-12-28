@@ -2232,7 +2232,10 @@ const searchStates = (
             initialProgress.push({ line, count: progress.count });
           });
         };
-        initialOutput = captureOutput(() => enumerate(markState)).lines;
+        captureOutput(() => {
+          initialOutput = output.getCapturedLines() ?? [];
+          enumerate(markState);
+        });
       },
       reportInitialStates: (initialStates, graph) => {
         typedGraph = graph;
@@ -2282,6 +2285,7 @@ const searchStates = (
       ? undefined
       : typedSearch;
   if (typed === undefined) repeatedLines = shownLines;
+  if (typedSearch instanceof TlaError) printOutput(initialOutput);
   const parallel =
     typed === undefined ? sequential.checkInParallel?.(search, getDescription()) : undefined;
   if (parallel) {
