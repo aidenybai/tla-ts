@@ -3348,8 +3348,8 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     ],
     ["throws an error that it logged", 'console.log("failed", made);\nthrow made;', "module"],
     [
-      "throws an error that it logged twice",
-      "console.log([made]);\nconsole.info(made);\nthrow made;",
+      "throws an error that it logged three times",
+      "console.log([made]);\nconsole.info(made);\nconsole.log([made]);\nthrow made;",
       "module",
     ],
     [
@@ -3414,6 +3414,7 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
   it.each([
     "console.log({ made });",
     "console.log(new Map([[made, 1]]), new Set([1]));",
+    "console.log(new Set([1, made]));",
     'console.log(new Error("outer", { cause: made }));',
     "console.assert(false, made);",
   ])("stops where it can't tell whether Node formats the thrown error at %s", (source) => {
