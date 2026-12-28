@@ -366,6 +366,7 @@ describe.concurrent("npm packages", () => {
     ["minimatch-laws-patterns.ts", "8 obligations"],
     ["minimatch-laws-raw.ts", "6 obligations"],
     ["semver-laws.ts", "1 obligation"],
+    ["semver-laws-files.ts", "11 obligations"],
     ["semver-laws-overlaps.ts", "5 obligations"],
     ["semver-laws-ranges.ts", "6 obligations"],
     ["semver-laws-satisfies.ts", "6 obligations"],
