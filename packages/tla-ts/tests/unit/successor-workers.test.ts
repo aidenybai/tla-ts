@@ -73,6 +73,7 @@ import { createStateDecoder, createStateEncoder, type ObjectBase } from "../../s
 import type { PreparedModule } from "../../src/tlc/order";
 import { createEnvironment } from "../../src/environment";
 import type { OperatorLevels } from "../../src/levels";
+import { compileAndCheck } from "./compile-worker";
 import type { PlainRecord } from "../../src/plain-module";
 import { type LetOwners, type LocalFacts, noteLetOwners } from "../../src/dependencies";
 import type { Environment } from "../../src/evaluate";
@@ -1447,6 +1448,41 @@ describe("a check on several workers", () => {
     expect([several.status, getShown(several.stdout)]).toEqual([12, getShown(one.stdout)]);
     expect(several.stdout).toContain("Error: Invariant isUnseen is violated.");
     expect(several.stdout).toContain('seen = "{ x: 16, y: 15 }"');
+  });
+
+  describe("checks a law whose assumptions", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const UNMET = "No call that tla-ts makes meets what law assumes, so a check of it says nothing";
+
+    it.each([
+      ["only the last state meets", "x === size && y === size", 0, "success", undefined],
+      ["no state meets", "x > size", 75, "error", UNMET],
+    ])(
+      "%s as one worker and the library do",
+      async (title, assumption, status, libraryStatus, failure) => {
+        const file = join(directory, `${title.replaceAll(" ", "-")}.ts`);
+        const source = readFileSync(join(WORKERS, "grid.ts"), "utf8").replace(
+          "export const notCorner = () => !(x === size && y === size);",
+          `export const law = TLA.forall((offset: 0 | 1) => {
+  TLA.assume(${assumption});
+  return label !== "start" && offset < 2;
+});`,
+        );
+        const written = `import { TLA } from "tla";\n${source}`;
+        writeFileSync(file, written);
+        const one = checkWorkers(file, ["-workers", "1"]);
+        const several = checkWorkers(file, ["-workers", "2"]);
+        const shown = getShown(several.stdout);
+        expect([several.status, shown]).toEqual([status, getShown(one.stdout)]);
+        expect(shown.includes(`Error: ${UNMET}`)).toBe(failure !== undefined);
+        expect(await compileAndCheck(written, file)).toMatchObject({
+          status: libraryStatus,
+          distinctStates: 361,
+          failure,
+        });
+      },
+    );
   });
 
   describe("reads the closures that a step keeps of an earlier state", () => {
