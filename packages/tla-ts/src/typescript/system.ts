@@ -73,6 +73,7 @@ export type LearnedLibrary =
   | "http"
   | "url"
   | "urlParse"
+  | "encoding"
   | "crypto"
   | "zlib"
   | "brotliDecoder"

@@ -14,6 +14,7 @@ import {
   string,
 } from "./code-store";
 import type { CodeDefinition } from "./code-tree";
+import { STYLE_MODEL } from "./dom-style";
 import {
   areModuleUnitsEnabled,
   hashString,
@@ -186,6 +187,15 @@ const skipDomStatement = (
   }
   return index;
 };
+
+const HOST_INTERFACES = [
+  "Event",
+  "ErrorEvent",
+  "InputEvent",
+  "PointerEvent",
+  "SubmitEvent",
+  "CSSStyleDeclaration",
+];
 
 interface SerializedDomTables {
   kinds: [string, string[]][];
@@ -518,8 +528,7 @@ export const getDomTablesFromText = (text: string): DomTables => {
   const kinds = new Map<string, Set<string>>(nodeKinds);
   kinds.set("#node", allNodeOwners);
   kinds.set("window", windowOwners);
-  kinds.set("Event", getAncestors("Event"));
-  kinds.set("ErrorEvent", getAncestors("ErrorEvent"));
+  for (const name of HOST_INTERFACES) kinds.set(name, getAncestors(name));
   const ownerSet = new Set<string>();
   for (const names of kinds.values()) {
     for (const name of names) ownerSet.add(name);
@@ -681,8 +690,7 @@ export const getDomTables = (declarations: ts.SourceFile): DomTables => {
   const kinds = new Map<string, Set<string>>(nodeKinds);
   kinds.set("#node", allNodeOwners);
   kinds.set("window", windowOwners);
-  kinds.set("Event", getAncestors("Event"));
-  kinds.set("ErrorEvent", getAncestors("ErrorEvent"));
+  for (const name of HOST_INTERFACES) kinds.set(name, getAncestors(name));
   const ownerSet = new Set<string>();
   for (const names of kinds.values()) {
     for (const name of names) ownerSet.add(name);
@@ -797,6 +805,8 @@ export const buildDomDefinitions = (tables: DomTables): CodeDefinition[] => {
 export const TEXTS = ["", "a", "b"];
 
 export const NUMBERS = ["", "0", "1"];
+
+export const COORDINATES = ["clientX", "clientY", "pageX", "pageY", "screenX", "screenY"];
 
 export const DOM_MODEL = `const setOwn = (object, fields) => {
   for (const key of Object.keys(fields)) {
@@ -950,10 +960,12 @@ const getCheckedInGroup = (radio) => {
   );
 };
 
+${STYLE_MODEL}
+
 class Element extends Node {
   constructor(tagName, ownerDocument, namespaceURI) {
     super(1, tagName.toUpperCase(), ownerDocument, null);
-    setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: {} });
+    setOwn(this, { tagName: tagName.toUpperCase(), localName: tagName, namespaceURI, attributes: new Map(), style: Object.create(stylePrototype) });
     if (this.tagName === "INPUT") setOwn(this, { value: "", isChecked: false });
     if (this.tagName === "TEXTAREA") setOwn(this, { type: "textarea", rawValue: "", isDirty: false });
     if (this.tagName === "SELECT") setOwn(this, { value: "" });
@@ -1344,8 +1356,43 @@ const runListeners = (event, isReported) => {
   return event;
 };
 
-const dispatch = (target, type) =>
-  runListeners({
+const getInterface = (name) => process.getBuiltinModule("tla-ts:dom", name) ?? Object.prototype;
+
+const INTERFACES = {
+  change: eventMissing,
+  click: getInterface("PointerEvent"),
+  input: getInterface("InputEvent"),
+  submit: getInterface("SubmitEvent"),
+};
+
+const CLICK = {
+  altKey: false,
+  button: 0,
+  buttons: 0,
+  ctrlKey: false,
+  detail: 1,
+  metaKey: false,
+  movementX: 0,
+  movementY: 0,
+  relatedTarget: null,
+  shiftKey: false,
+  view: window,
+};
+for (const name of ${JSON.stringify(COORDINATES)})
+  CLICK[name] = new Proxy({}, { get: () => INTERFACES.click[name] });
+
+const getSubmitter = (form) => {
+  const button = getElements(form).find((element) =>
+    element.tagName === "BUTTON"
+      ? !["button", "reset"].includes(element.getAttribute("type")?.toLowerCase())
+      : element.tagName === "INPUT" && ["image", "submit"].includes(element.type),
+  );
+  return button === undefined || button.hasAttribute("disabled") ? null : button;
+};
+
+const dispatch = (target, type) => {
+  const event = Object.create(INTERFACES[type]);
+  setOwn(event, {
     type,
     target,
     srcElement: target,
@@ -1363,7 +1410,10 @@ const dispatch = (target, type) =>
     preventDefault() {
       this.defaultPrevented = true;
     },
-  }, false);
+    ...(type === "click" ? CLICK : type === "submit" ? { submitter: getSubmitter(target) } : {}),
+  });
+  return runListeners(event, false);
+};
 
 export const fire = (kind, label, value) => {
   const element = getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
@@ -1402,6 +1452,12 @@ export const getRenderedHtml = () =>
     .map((child) => (containers.includes(child) ? child.childNodes.map(getHtml).join("") : getHtml(child)))
     .join("");
 `;
+
+export const getDomModel = (readCoordinates: readonly string[]) =>
+  DOM_MODEL.replace(
+    JSON.stringify(COORDINATES),
+    JSON.stringify(COORDINATES.filter((name) => !readCoordinates.includes(name))),
+  );
 
 const REACT_RUNTIMES = new Set(["react/jsx-runtime", "react/jsx-dev-runtime"]);
 

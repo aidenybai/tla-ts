@@ -73,6 +73,30 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("names the handlers of an element in a file that needs none of React's types", () => {
+    const outcome = checkComponents(
+      "search.tsx",
+      [
+        { kind: "mount", name: "Search" },
+        { kind: "fire", event: 'change input 2 "a"', holds: "neverSendsB" },
+      ],
+      [
+        [
+          'let sent = "";',
+          'let sent = "";\nconst Box = (props: any) => <p>{props.text}</p>;\nconst kit = { Box };',
+        ],
+        ["<form", "<form onKeyDown={(event) => event.preventDefault()}"],
+        ["sent = query;", "sent = query;\nJSON.stringify({ onLoad: query });"],
+        ["<p>{query}</p>", "<Box text={query} onOpen={() => 1} /><kit.Box onClose={() => 1} />"],
+      ],
+    );
+    expect(outcome.node).toEqual(['change input 2 "a": neverSendsB is true']);
+    expect(outcome.notes.filter((note) => note.includes("handler"))).toEqual([
+      "tla-ts calls no onKeyDown handler that Search renders: it fires only clicks, submits and changes",
+    ]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
   it("shows no user event for a step of an exported function", () => {
     const outcome = checkComponents("ping.tsx", [
       { kind: "mount", name: "Page" },
@@ -204,6 +228,30 @@ describe("checks the React components a file exports as React renders them in No
     const outcome = checkComponents("search.tsx", SEARCH.slice(0, 1), [NUMBER]);
     expect(outcome.verdict).toBe(PASSING);
   });
+
+  it.each([
+    ["", "none"],
+    ['<button type="button">Clear</button><button>Send</button>', "Send"],
+  ])(
+    "submits a form that holds %j with the submitter %s, as the Enter key does",
+    (buttons, name) => {
+      const outcome = checkComponents("search.tsx", SEARCH, [
+        [
+          "sent = query;",
+          `const { submitter } = event.nativeEvent as SubmitEvent;
+        if ((submitter?.textContent ?? "none") !== "${name}") throw new Error("another submitter");`,
+        ],
+        ["<p>{query}</p>", `<p>{query}</p>${buttons}`],
+      ]);
+      expect(outcome.node).toEqual([
+        'change input 2 "b": neverSendsB is true',
+        "submit form 1: neverSendsB is true",
+      ]);
+      expect(outcome.stop).toBeUndefined();
+      expect(outcome.thrown).toEqual([]);
+      expect(outcome.verdict).toBe(PASSING);
+    },
+  );
 
   // React calls no onChange for a hidden or an image input: https://github.com/facebook/react/blob/v19.3.1/packages/react-dom-bindings/src/events/isTextInputElement.js
   const ON_INPUT: [string, string] = [

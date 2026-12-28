@@ -185,11 +185,13 @@ const isCaseDependentFailure = (specifier: string, containingFile: string, url: 
   ].some(isCaseDependent);
 };
 
-const getNodeCode = (id: string) => {
+export const getNodeSources = () => {
   const binding: unknown = Reflect.get(process, "binding");
-  const natives: unknown = typeof binding === "function" ? binding.call(process, "natives") : {};
-  const code: unknown =
-    typeof natives === "object" && natives !== null ? Reflect.get(natives, id) : undefined;
+  return Object(typeof binding === "function" ? binding.call(process, "natives") : undefined);
+};
+
+const getNodeCode = (id: string) => {
+  const code: unknown = Reflect.get(getNodeSources(), id);
   return typeof code === "string" ? code : undefined;
 };
 
@@ -200,12 +202,16 @@ const getNodeLocation = (id: string, number: number, column: number) => {
     : `node:${id}:${number}\n${line}\n${line.slice(0, column - 1).replace(/[^\t]/g, " ")}^`;
 };
 
-const getCallLocation = (id: string, beforeCall: RegExp) => {
-  const code = getNodeCode(id) ?? "";
+export const getCallPosition = (code: string, beforeCall: RegExp) => {
   const calls = [...code.matchAll(beforeCall)];
   if (calls.length !== 1) return undefined;
   const lines = code.slice(0, calls[0].index + calls[0][0].length).split("\n");
-  return getNodeLocation(id, lines.length, lines[lines.length - 1].length + 1);
+  return { line: lines.length, column: lines[lines.length - 1].length + 1 };
+};
+
+const getCallLocation = (id: string, beforeCall: RegExp) => {
+  const position = getCallPosition(getNodeCode(id) ?? "", beforeCall);
+  return position === undefined ? undefined : getNodeLocation(id, position.line, position.column);
 };
 
 const getEntryRethrow = () =>
@@ -285,21 +291,22 @@ const parseNodeOptionsEnvVar = (nodeOptions: string) => {
   return envArgv;
 };
 
+const hasNodeArgument = (name: RegExp) =>
+  [...process.execArgv, ...parseNodeOptionsEnvVar(process.env.NODE_OPTIONS ?? "")].some(
+    (argument) => name.test(argument),
+  );
+
+export const hasConfigFile = () =>
+  hasNodeArgument(
+    /^--(?:config-file|experimental-config-file|experimental-default-config-file)(?:=|$)/,
+  );
+
+export const hasPreloads = () => hasNodeArgument(/^--(?:import|experimental-loader|loader)(?:=|$)/);
+
 // Node runs the entry through its async loader once a flag preloads a module or loader, and reports the first throw there.
 const getLinkedSyncSource = (error: Error) => {
-  const args = [...process.execArgv, ...parseNodeOptionsEnvVar(process.env.NODE_OPTIONS ?? "")];
-  if (
-    args.some((argument) =>
-      /^--(?:config-file|experimental-config-file|experimental-default-config-file)(?:=|$)/.test(
-        argument,
-      ),
-    )
-  ) {
-    return undefined;
-  }
-  return args.some((argument) => /^--(?:import|experimental-loader|loader)(?:=|$)/.test(argument))
-    ? getThrowSource(error)
-    : getRethrowSource();
+  if (hasConfigFile()) return undefined;
+  return hasPreloads() ? getThrowSource(error) : getRethrowSource();
 };
 
 const isNodeErrorShape = (error: Error) => {

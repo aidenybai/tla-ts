@@ -338,6 +338,31 @@ export const watch = () => {
 };
 `,
     ],
+    ...[1, 2, 3].map((faultyMode): [string, string] => [
+      `a call that reads it only in mode ${faultyMode}`,
+      `${STORE}${ADD}let mode = 0;
+export const turn = () => {
+  mode = Math.min(mode + 1, 3);
+};
+export const read = () => {
+  if (mode === ${faultyMode} && store.count === 5) throw new Error("read");
+};
+`,
+    ]),
+    [
+      "a call for its last arguments, before a call that reads it in the same state",
+      `${STORE}${ADD}let mode = 0;
+export const turn = () => {
+  mode = Math.min(mode + 1, 3);
+};
+export const check = (left: 0 | 1, right: 0 | 1) => {
+  if (mode === 1 && left === 1 && right === 1) throw new Error("mode 1");
+};
+export const read = () => {
+  if (mode === 1 && store.count === 5) throw new Error("read");
+};
+`,
+    ],
     [
       "two equal copies of the counter",
       `${STORE}let first = -1;
@@ -1294,6 +1319,11 @@ ${members}`;
       ["in a for-await loop", `for await (const _turn of [1]) return ${TEXT};`],
     ])("stops where the model calls an async function that returns it %s", async (_title, body) => {
       const source = `${STORE}export const add = async () => {\n  ${body}\n};\n`;
+      expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
+    });
+
+    it("stops where the model calls an async function that returns the counter itself", async () => {
+      const source = `${STORE}export const add = async () => store.count++;\n`;
       expect(await checkEarly(source, mode)).toMatchObject(OVER_LIMIT);
     });
   });
