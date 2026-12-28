@@ -130,10 +130,6 @@
   --prose: #383838;
   --faint: #6b6b6b;
   --success: #22863a;
-  --crt-case: #f5f5f5;
-  --crt-case-deep: #e2e1dd;
-  --crt-label: #636363;
-  --crt-light: #34d399;
   --agent: #c15f3c;
   --terminal: #050505;
   --syntax-number: #005cc5;
@@ -169,9 +165,6 @@
   --prose: #c2c2c2;
   --faint: #8a8a8a;
   --success: #85e89d;
-  --crt-case: #525252;
-  --crt-case-deep: #262626;
-  --crt-label: #d4d4d4;
   --agent: #d97757;
   --syntax-number: #79b8ff;
   --syntax-keyword: #b392f0;
@@ -189,7 +182,6 @@
     "Inter", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: "TeX Gyre Schola", "Schola Fallback", Georgia, serif;
   --font-hand: "Caveat", cursive;
-  --font-pixel: "Departure Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-mono:
     "OpenMono", "OpenMono Fallback", "OpenMono Fallback Consolas", ui-monospace, SFMono-Regular,
     Menlo, Consolas, monospace;
@@ -219,10 +211,6 @@
   --color-post-verified: #1d9bf0;
   --color-post-business: #d9a400;
   --color-success: var(--success);
-  --color-crt-case: var(--crt-case);
-  --color-crt-case-deep: var(--crt-case-deep);
-  --color-crt-label: var(--crt-label);
-  --color-crt-light: var(--crt-light);
   --color-agent: var(--agent);
   --color-terminal: var(--terminal);
   --color-syntax-number: var(--syntax-number);

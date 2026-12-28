@@ -46,10 +46,7 @@ export const MazeBoard = (props: MazeBoardProps) => {
   return (
     <div
       ref={boardRef}
-      className={cn(
-        "relative w-full touch-manipulation overflow-hidden rounded-lg select-none",
-        props.className,
-      )}
+      className={cn("relative w-full touch-manipulation select-none", props.className)}
     >
       <canvas
         ref={canvasRef}

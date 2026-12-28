@@ -76,8 +76,8 @@ export interface MazeView {
 }
 
 const EYE = vec(-0.85, 9.4, 7.8);
-const TARGET = vec(0.12, 0, 0.42);
-const REACH = 4.28;
+const TARGET = vec(0.3, 0, 0.7);
+const REACH = 4.9;
 const SWAY = { across: 0.4, up: 0.25, speed: 0.35 };
 const WALL_HEIGHT = 0.72;
 const BOARD_EDGE = 3.72;
@@ -255,7 +255,7 @@ export const createMazeScene = (canvas: HTMLCanvasElement) => {
   const renderer = createRenderer(canvas);
   if (!renderer) return undefined;
   const meshes = {
-    ground: renderer.store(getBox(vec(0, -1.6, 0), vec(40, 0.1, 40), 0.01, 1)),
+    ground: renderer.store(getBox(vec(0, -0.6, 0), vec(40, 0.1, 40), 0.01, 1)),
     slab: renderer.store(getBox(vec(0, -0.22, 0), vec(BOARD_EDGE, 0.2, BOARD_EDGE), 0.05, 3)),
     tiles: renderer.store(
       merge(

@@ -195,10 +195,12 @@ void main() {
   vec3 color = vec3(0.0);
 
   if (uKind == ${KIND.ground}) {
-    float gap = max(square(vWorld.xz, 3.6), 0.0);
-    float pool = exp(-0.05 * dot(vWorld.xz - vec2(2.0, -2.0), vWorld.xz - vec2(2.0, -2.0)));
-    color = vec3(0.012, 0.013, 0.016) * (0.35 + pool) * (0.25 + 0.75 * smoothstep(0.0, 1.6, gap));
-    color += uSpill * 0.42 * exp(-gap * 1.1);
+    float gap = max(rounded(vWorld.xz - vec2(0.0, 0.12), vec2(3.7), 0.3), 0.0);
+    vec2 border = min(gl_FragCoord.xy, uSize - gl_FragCoord.xy) / uSize;
+    float fade = smoothstep(0.0, 0.07, min(border.x, border.y));
+    vec3 spill = finish(uSpill * 0.8 * exp(-gap * 4.0)) * fade;
+    fragment = vec4(spill, max(0.45 * exp(-gap * 3.4) * fade, max(max(spill.r, spill.g), spill.b)));
+    return;
   } else if (uKind == ${KIND.slab}) {
     float light = getLight(vWorld);
     color = vec3(0.034, 0.036, 0.041) * (0.2 + 0.9 * key * light) * getOpenness(vWorld);
@@ -343,7 +345,7 @@ const getViewProjection = (camera: Camera, aspect: number) => {
 };
 
 export const createRenderer = (canvas: HTMLCanvasElement) => {
-  const webgl = canvas.getContext("webgl2", { antialias: true, alpha: false });
+  const webgl = canvas.getContext("webgl2", { antialias: true, alpha: true });
   if (!webgl) return undefined;
   const program = webgl.createProgram();
   const vertex = webgl.createShader(webgl.VERTEX_SHADER);
@@ -359,7 +361,7 @@ export const createRenderer = (canvas: HTMLCanvasElement) => {
   if (!webgl.getProgramParameter(program, webgl.LINK_STATUS)) return undefined;
   webgl.useProgram(program);
   webgl.enable(webgl.DEPTH_TEST);
-  webgl.clearColor(0, 0, 0, 1);
+  webgl.clearColor(0, 0, 0, 0);
 
   const uniforms = {
     viewProjection: webgl.getUniformLocation(program, "uViewProjection"),
