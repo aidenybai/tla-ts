@@ -14,6 +14,7 @@ import {
   string,
 } from "./code-store";
 import type { CodeDefinition } from "./code-tree";
+import { STYLE_MODEL } from "./dom-style";
 import {
   areModuleUnitsEnabled,
   hashString,
@@ -805,6 +806,8 @@ export const TEXTS = ["", "a", "b"];
 
 export const NUMBERS = ["", "0", "1"];
 
+export const COORDINATES = ["clientX", "clientY", "pageX", "pageY", "screenX", "screenY"];
+
 export const DOM_MODEL = `const setOwn = (object, fields) => {
   for (const key of Object.keys(fields)) {
     Reflect.defineProperty(object, key, { value: fields[key], writable: true, enumerable: true, configurable: true });
@@ -927,54 +930,7 @@ const findMatch = (node, member, selector, elements) => {
   return elements.find((element) => parts.every((part) => matchesPart(element, part, stop))) ?? null;
 };
 
-const styleMissing = process.getBuiltinModule("tla-ts:dom", "CSSStyleDeclaration") ?? Object.prototype;
-const UNMODELED_STYLES = ["cssText", "getPropertyPriority", "item", "length", "parentRule"];
-
-const isStyleProperty = (key) =>
-  typeof key === "string" &&
-  !UNMODELED_STYLES.includes(key) &&
-  !(key in Object.prototype) &&
-  (styleMissing === Object.prototype || key in styleMissing);
-
-const getStyleKey = (name) => {
-  if (name.startsWith("--")) return name;
-  const key = name.toLowerCase().replace(/^-(?=webkit-)/, "").replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase());
-  return key === "float" ? "cssFloat" : key;
-};
-
-const stylePrototype = {
-  setProperty(name, value, priority) {
-    if (priority !== undefined && priority !== "") return styleMissing.setProperty;
-    const key = getStyleKey(name);
-    if (key.startsWith("--") || isStyleProperty(key)) {
-      if (value === "" || value === null) delete this[key];
-      else setOwn(this, { [key]: String(value).trim() });
-    }
-  },
-  getPropertyValue(name) {
-    const key = getStyleKey(name);
-    return key.startsWith("--") ? (this[key] ?? "") : isStyleProperty(key) ? this[key] : "";
-  },
-  removeProperty(name) {
-    const value = this.getPropertyValue(name);
-    delete this[getStyleKey(name)];
-    return value;
-  },
-};
-Object.setPrototypeOf(
-  stylePrototype,
-  new Proxy(Object.create(styleMissing), {
-    get(target, key, style) {
-      const isUnset = Object.keys(style).every((name) => name.startsWith("--") || style[name] === "");
-      return isStyleProperty(key) && isUnset ? "" : Reflect.get(target, key, style);
-    },
-    set(target, key, value, style) {
-      if (!isStyleProperty(key)) return Reflect.set(target, key, value, style);
-      setOwn(style, { [key]: value });
-      return true;
-    },
-  }),
-);
+${STYLE_MODEL}
 
 class Element extends Node {
   constructor(tagName, ownerDocument, namespaceURI) {
@@ -1353,7 +1309,7 @@ const CLICK = {
   shiftKey: false,
   view: window,
 };
-for (const name of ["clientX", "clientY", "pageX", "pageY", "screenX", "screenY"])
+for (const name of ${JSON.stringify(COORDINATES)})
   CLICK[name] = new Proxy({}, { get: () => INTERFACES.click[name] });
 
 const getSubmitter = (form) => {
@@ -1422,6 +1378,12 @@ export const getRenderedHtml = () =>
     .map((child) => (containers.includes(child) ? child.childNodes.map(getHtml).join("") : getHtml(child)))
     .join("");
 `;
+
+export const getDomModel = (readCoordinates: readonly string[]) =>
+  DOM_MODEL.replace(
+    JSON.stringify(COORDINATES),
+    JSON.stringify(COORDINATES.filter((name) => !readCoordinates.includes(name))),
+  );
 
 const REACT_RUNTIMES = new Set(["react/jsx-runtime", "react/jsx-dev-runtime"]);
 

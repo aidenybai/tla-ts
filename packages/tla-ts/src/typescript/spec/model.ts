@@ -70,6 +70,7 @@ import {
   DRIVER_CODE,
   DRIVER_IMPORT,
   type DomTables,
+  getDomModel,
   getDomTablesFromText,
   getReactProject,
 } from "./react";
@@ -1222,6 +1223,7 @@ interface ModelPlan {
   isStrict: boolean;
   entries: ReadonlySet<string>;
   reads: string;
+  domModel: string | undefined;
   domTables: DomTables | undefined;
   refinementKey: string | undefined;
   getSteps: () => string;
@@ -4312,6 +4314,7 @@ const planModel = (
     isStrict: !isDriven && !isModule && !isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
+    domModel: isDriven ? getDomModel(today.readCoordinates) : undefined,
     domTables: isDriven ? getDomTablesFromText(getDomDeclarationText(options.library)) : undefined,
     refinementKey:
       preparedRefinements.length === 0
@@ -4372,6 +4375,7 @@ export const compileModelToJsTla = (
         extensions: plan.extensions,
         assumptions: plan.assumptions,
         typeChecks: plan.typeChecks,
+        domModel: plan.domModel,
         domTables: plan.domTables,
         refinementKey: plan.refinementKey,
         isService: options.isService,
