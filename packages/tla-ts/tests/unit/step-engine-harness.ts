@@ -16,6 +16,8 @@ export interface EngineResult {
   /** Each step of the trace with its location, then the locations of the error's call stack. */
   locations: string[];
   prints: string[];
+  /** The task that each function leaves and the functions that throw, once each and in the order that the check meets them. */
+  notes: string[];
   overflowPoints: number;
   entries: [string, number][];
   fallbacks: [string, number][];
@@ -99,7 +101,11 @@ const createWorker = (
     import(workerData.source + "/typescript/spec/worker-program.ts"),
     import(workerData.source + "/successor-workers.ts"),
     import(workerData.source + "/contracts/desugar.ts"),
-  ]).then(([parallel, model, prepare, engine, values, compile, workerProgram, successorWorkers, language]) => ({
+  ]).then((modules) => {
+    // HACK: ProgramCode holds the environment of a model that reads process, so every mode needs the same one.
+    delete process.env.TLA_TS_STEP_ENGINE;
+    return modules;
+  }).then(([parallel, model, prepare, engine, values, compile, workerProgram, successorWorkers, language]) => ({
     desugar: language.desugar,
     check: parallel.check,
     compileModelToJsTla: model.compileModelToJsTla,
@@ -155,6 +161,7 @@ const createWorker = (
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);
       let counter;
       const prints = [];
+      const notes = new Set();
       const offers = [];
       const configure = (given) => ({
         ...given,
@@ -173,6 +180,11 @@ const createWorker = (
               successorWorkers: createOfferRecorder(loaded, offers),
             }),
         onPrint: (text) => prints.push(text),
+        onTaskLeft: (binding, task) => notes.add(binding + ": " + task),
+        onThrow: (binding) => {
+          notes.add(binding + ": throw");
+          return undefined;
+        },
         writeFile: () => {},
         onProgress: (progress) => {
           if (progress.kind === "endless-counter") counter = progress;
@@ -200,6 +212,7 @@ const createWorker = (
           ...(result.failure?.callStack ?? []).map((expression) => JSON.stringify(expression.location)),
         ],
         prints,
+        notes: [...notes],
         overflowPoints,
         entries: [...counts.entries],
         fallbacks: [...counts.fallbacks],
@@ -215,7 +228,7 @@ const createWorker = (
     try {
       await run();
     } catch (error) {
-      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], overflowPoints, entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
+      parentPort.postMessage({ id: spec.id, status: "stopped", message: error.message, trace: [], locations: [], prints: [], notes: [], overflowPoints, entries: [], fallbacks: [], crossings: [], pureCrossingSites: [], isHeapKept: false, offers: [], isLowered: false });
     }
   });`,
     {

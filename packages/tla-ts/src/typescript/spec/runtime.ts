@@ -12,6 +12,7 @@ import {
   type Library,
 } from "./library";
 import type { RuntimeRealm } from "./realm";
+import { STACK_HEADER } from "./stack-header";
 export { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from "./host-locale";
 export { getHostCalendars, getHostDateFormat, getHostTimeZones } from "./host-intl-data";
 
@@ -1662,17 +1663,7 @@ const STACK_DEFINITIONS = [
   Ok(header.s, IF walked.isPlaced THEN Str(Val(header).value \\o JoinFrames(walked.lines)) ELSE UnknownStack(Val(header).value \\o JoinFrames(<<<<>>>>)))`,
   `TraceTop(t) == IF "at" \\in DOMAIN t THEN t.at ELSE <<>>`,
   `TraceFrames(t, isText) == [skipping |-> "at" \\notin DOMAIN t, count |-> 0, isPlaced |-> TRUE, isText |-> isText, lines |-> <<>>, positions |-> <<>>]`,
-  `StackHeader(s, error, t) ==
-  IF t.realm # 1 \\/ s.realmId # 1 THEN Assert(FALSE, "tla-ts can't read the stack of an error of another realm as Node writes it") ELSE
-  LET e == Get(s, Intrinsic(s, "GlobalObject"), SV("Error")) IN IF IsAbrupt(e) THEN e ELSE
-  LET p == CASE IsNullish(Val(e)) -> Ok(e.s, Undefined)
-              [] IsObject(Val(e)) -> Get(e.s, Val(e), SV("prepareStackTrace"))
-              [] OTHER -> Assert(FALSE, "tla-ts can't read prepareStackTrace of a global Error that isn't an object") IN
-  IF IsAbrupt(p) THEN p ELSE
-  LET q == Get(p.s, Intrinsic(p.s, "Error"), SV("prepareStackTrace")) IN IF IsAbrupt(q) THEN q ELSE
-  IF IsCallable(q.s, Val(p)) \\/ IsCallable(q.s, Val(q)) THEN Assert(FALSE, "tla-ts can't run a program's Error.prepareStackTrace") ELSE
-  IF ProxyOnChain(q.s, error) THEN Assert(FALSE, "tla-ts can't ask a proxy whether an error is one of Node's") ELSE
-  ErrorBuiltin(q.s, Undefined, "toString", error, <<>>, Undefined)`,
+  STACK_HEADER,
   `ProxyOnChain(s, o) == o # Null /\\ (O(s, o).class = "proxy" \\/ ProxyOnChain(s, O(s, o).proto))`,
   `JoinFrames(lines) == IF lines = <<>> THEN <<>> ELSE <<10>> \\o N("    at ") \\o Head(lines) \\o JoinFrames(Tail(lines))`,
   `HiddenBuiltins == {<<"Function", "call">>, <<"Function", "apply">>, <<"Reflect", "apply">>, <<"Reflect", "construct">>}`,
@@ -1724,9 +1715,10 @@ const STACK_DEFINITIONS = [
          [r EXCEPT !.isPlaced = FALSE]
     [] t.task.kind = "main" ->
          LET top == VisitFrame(s, t, [kind |-> "top", pos |-> pos], r) IN
-         IF top.count >= t.limit THEN top
-         ELSE IF HostEntryFrames(1) = Empty THEN Assert(FALSE, "tla-ts can't tell the frames that Node runs this program from")
-         ELSE VisitHostFrames(s, t, HostEntryFrames(1), top)
+         IF top.count >= t.limit THEN top ELSE
+         LET frames == HostEntryFrames(IsAsyncGraph(s, <<1>>, {})) IN
+         IF frames = Empty THEN Assert(FALSE, "tla-ts can't tell the frames that Node runs this program from")
+         ELSE VisitHostFrames(s, t, frames, top)
     [] t.task.kind = "reaction" /\\ pos = <<>> ->
          IF t.task.mayHaveAsyncFrames THEN Assert(FALSE, "tla-ts can't write the async frames of a stack as Node does") ELSE r
     [] ~r.isText /\\ pos # <<>> -> VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)

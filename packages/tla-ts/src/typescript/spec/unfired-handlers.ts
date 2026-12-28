@@ -17,8 +17,16 @@ export const getUnfiredHandlers = (checker: ts.TypeChecker, component: ts.Node):
     const unfired = names.filter((name) => /^on[A-Z]/.test(name) && !FIRED.has(name));
     if (unfired.length === 0) return;
     const type = checker.getContextualType(props);
+    const isUntypedElement =
+      ts.isJsxAttributes(props) &&
+      ts.isIdentifier(props.parent.tagName) &&
+      /^[a-z]/.test(props.parent.tagName.text) &&
+      type !== undefined &&
+      (type.flags & ts.TypeFlags.Any) !== 0;
     for (const name of unfired) {
-      if (type?.getProperty(name)?.declarations?.every(isDomHandler) === true) handlers.add(name);
+      if (isUntypedElement || type?.getProperty(name)?.declarations?.every(isDomHandler) === true) {
+        handlers.add(name);
+      }
     }
   };
   const visited = new Set<ts.Node>();
