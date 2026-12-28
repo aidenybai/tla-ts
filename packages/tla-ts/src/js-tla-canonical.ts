@@ -5283,7 +5283,7 @@ const clockEnvironmentRefs = (environment: Value, refs: number[]) => {
 };
 
 const getClockHolders = (state: Value, initial: Value, context: Context | undefined) => {
-  const timeNodes = getList(get(get(state, FIELDS.time), FIELDS.nodes));
+  const timeNodes = toFiniteFunction(get(get(state, FIELDS.time), FIELDS.nodes)).domain;
   if (timeNodes.length === 0) {
     return createRecord([
       ["envs", createSortedSet([])],
@@ -5303,7 +5303,9 @@ const getClockHolders = (state: Value, initial: Value, context: Context | undefi
   };
   const path: Path = { steps: [], located: undefined };
   const refs: number[] = [];
-  const isNodeHeld = new Uint8Array(timeNodes.length + 1);
+  const lastNode = timeNodes[timeNodes.length - 1];
+  if (typeof lastNode !== "number") throw new TlaEvaluationError("A read's number isn't a number");
+  const isNodeHeld = new Uint8Array(lastNode + 1);
   const isHolding = () => {
     for (let index = 0; index < refs.length; index++) isNodeHeld[refs[index]] = 1;
     const isHeld = refs.length > 0;
