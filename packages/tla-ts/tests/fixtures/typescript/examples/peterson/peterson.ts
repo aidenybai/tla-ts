@@ -1,3 +1,5 @@
+import { TLA } from "tla";
+
 // A port of Peterson.tla from tlaplus/Examples, from its PlusCal translation.
 type Proc = 1 | 2;
 type Label = "a0" | "a1" | "a2" | "a3" | "cs" | "a4";
@@ -105,8 +107,7 @@ const isLockStep = (
   nextLockPc.get(other(self)) === lockPc.get(other(self));
 
 // LSpec, the refinement of Lock: each step is a step of Lock under the translation.
-/** @always */
-export const lSpec = (before: State) => {
+export const lSpec = TLA.always((before: State) => {
   const lockPc = translatePc(before.pc);
   const nextLockPc = translatePc(pc);
   const lock = translateLock(before.pc);
@@ -124,4 +125,4 @@ export const lSpec = (before: State) => {
           (isLockStep(lockPc, nextLockPc, self, "l2", "l0") && nextLock === 1),
       )
   );
-};
+});
