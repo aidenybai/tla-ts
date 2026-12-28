@@ -30,6 +30,13 @@ export const addZeroRunLength = (runs: ZeroRuns, length: number) => {
   if (!runs.has(length)) runs.set(length, runs.size * RUN_TABLE_SIZE);
 };
 
+/** Marks the records of a pool that have one value in a field, whose position depends on their shape. */
+export interface RecordFilter {
+  positions: number[];
+  value: Plain;
+  words: Int32Array;
+}
+
 export interface RecPoolData {
   records: Plain[][];
   keys: Int32Array;
@@ -49,6 +56,7 @@ export interface RecPoolData {
   maxLen: number;
   words: number;
   shape: RuleShape | undefined;
+  filters: RecordFilter[];
 }
 
 export interface KeyPosition {
@@ -383,6 +391,7 @@ export class RecPool {
   words: number;
   /** The shape of an array of records. */
   shape: RuleShape | undefined;
+  filters: RecordFilter[];
   frozen: boolean;
   readonly ranked: Int32Array;
   readonly #compare: ((left: Plain[], right: Plain[]) => number) | undefined;
@@ -429,6 +438,7 @@ export class RecPool {
       this.maxLen = data.maxLen;
       this.words = words;
       this.shape = data.shape;
+      this.filters = data.filters;
       this.frozen = true;
       this.#rebuildRanks(false);
       for (let id = 0; id < this.count; id++) {
@@ -471,6 +481,7 @@ export class RecPool {
       this.maxLen = Math.max(1, maxLen);
       this.words = words;
       this.shape = undefined;
+      this.filters = [];
       this.keys = new Int32Array(capacity * this.maxLen);
       this.lens = new Uint8Array(capacity);
       this.order = new Int32Array(capacity);
@@ -505,6 +516,7 @@ export class RecPool {
       maxLen: this.maxLen,
       words: this.words,
       shape: this.shape,
+      filters: this.filters,
     };
   }
 
@@ -735,6 +747,26 @@ export class RecPool {
     return longest;
   }
 
+  #mark(filter: RecordFilter, id: number) {
+    const record = this.records[id];
+    const positions = filter.positions;
+    const position = positions[positions.length === 1 ? 0 : Number(record[0])];
+    if (record[position] === filter.value) filter.words[id >>> 5] |= 1 << (id & 31);
+  }
+
+  /** Finds or makes the filter of a field's value, for `select`. */
+  getFilter(positions: number[], value: Plain): number {
+    const known = this.filters.findIndex(
+      (filter) =>
+        filter.value === value &&
+        filter.positions.every((position, tag) => position === positions[tag]),
+    );
+    if (known !== -1) return known;
+    const filter = { positions, value, words: new Int32Array(this.words) };
+    for (let id = 0; id < this.count; id++) this.#mark(filter, id);
+    return this.filters.push(filter) - 1;
+  }
+
   #insert(record: Plain[], hash: number): number {
     const isFull = this.count >= (this.words === 1 ? MASK_BITS : this.words * 32);
     if (this.frozen || isFull || this.#compare === undefined) throw REC_WIDE;
@@ -742,6 +774,7 @@ export class RecPool {
     const length = record.length;
     this.records.push(record);
     this.lens[id] = length;
+    for (const filter of this.filters) this.#mark(filter, id);
     const base = id * this.maxLen;
     for (let index = 0; index < length; index++) this.keys[base + index] = toKeyInt(record[index]);
     const slotMask = this.slots.length - 1;
@@ -931,8 +964,38 @@ export class RecPool {
 
   /** The records of a set in TLC's order. */
   expand(set: Plain[]): Plain[] {
+    this.rankWords(set, this.ranked);
+    return this.#getRanked();
+  }
+
+  /** The records of a set that a filter keeps, in TLC's order. */
+  select(set: Plain[], filter: number): Plain[] {
+    const words = this.filters[filter].words;
+    const ranks = this.ranks;
     const ranked = this.ranked;
-    this.rankWords(set, ranked);
+    ranked.fill(0);
+    for (let index = 0; index < ranked.length; index++) {
+      for (let rest = Number(set[index]) & words[index]; rest !== 0; rest &= rest - 1) {
+        const rank = ranks[(index << 5) + 31 - Math.clz32(rest & -rest)];
+        ranked[rank >>> 5] |= 1 << (rank & 31);
+      }
+    }
+    return this.#getRanked();
+  }
+
+  /** The records of a set that another set doesn't have. */
+  subtract(set: Plain[], other: Plain[]): Plain[] {
+    const items: Plain[] = [];
+    for (let index = 0; index < this.words; index++) {
+      for (let rest = Number(set[index]) & ~Number(other[index]); rest !== 0; rest &= rest - 1) {
+        items.push(this.records[(index << 5) + 31 - Math.clz32(rest & -rest)]);
+      }
+    }
+    return items;
+  }
+
+  #getRanked(): Plain[] {
+    const ranked = this.ranked;
     const items: Plain[] = [];
     const order = this.order;
     const records = this.records;

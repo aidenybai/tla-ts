@@ -251,6 +251,8 @@ const LIST_ITEMS = new Map<string, RuleShape>([
   ["subsetStrMasks", { kind: "word" }],
   ["elements", MIXED],
   ["expand", MIXED],
+  ["select", MIXED],
+  ["subtract", MIXED],
   ["pack", { kind: "word" }],
   ["withRecord", { kind: "word" }],
   ["withoutRecord", { kind: "word" }],
@@ -3549,7 +3551,8 @@ class RuleCompiler {
             : this.getInteger(value),
     );
     if (listed !== undefined) {
-      const shape = method === "expand" && target instanceof RecPool ? target.shape : undefined;
+      const isExpanded = method === "expand" || method === "select" || method === "subtract";
+      const shape = isExpanded && target instanceof RecPool ? target.shape : undefined;
       const list = this.createArray(
         shape?.kind === "array" ? shape : { kind: "array", item: listed, fields: [] },
       );

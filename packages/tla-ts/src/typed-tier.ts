@@ -3698,6 +3698,17 @@ const getBinding = (program: Program, prefix: UnreservedPrefix, code: string) =>
   return { name, wrap: (body: string) => `((${name}) => ${body})(${code})` };
 };
 
+/** Finds the parenthesis that closes the one before a position. */
+const findClosing = (code: string, start: number) => {
+  let depth = 1;
+  let position = start;
+  for (; depth > 0 && position < code.length; position++) {
+    if (code[position] === "(") depth++;
+    else if (code[position] === ")") depth--;
+  }
+  return position - 1;
+};
+
 const unwrapIife = (expression: string): string | undefined => {
   if (!expression.startsWith("(() => {") || !expression.endsWith("})()")) return undefined;
   let depth = 0;
@@ -4016,6 +4027,13 @@ interface SetLoop {
   domain?: Value;
   getSizeCode?: () => string;
   getSetCode?: () => string | undefined;
+  /** Lists the elements that have one value in a field. */
+  select?: (test: FieldTest) => string | undefined;
+}
+
+interface FieldTest {
+  field: string;
+  value: Value;
 }
 
 interface NamedSetLoop extends SetLoop {
@@ -5486,7 +5504,53 @@ const getSetBound = (program: Program, set: Compiled, isBounded: boolean): SetLo
   fusedHeader: set.emitLoop,
   isBounded,
   getSetCode: () => (isInfallible(set) ? undefined : set.emit()),
+  select: (test) => getSelectionCode(program, set, test),
 });
+
+const getSelectionCode = (program: Program, set: Compiled, test: FieldTest) => {
+  const words = set.emitWords?.();
+  const pool = getWidePoolIndex(set.type, program.plains);
+  if (words === undefined || pool === undefined) return undefined;
+  const element = closeType(getSetElement(set));
+  if (element.kind !== "Rec") return undefined;
+  const offset = element.shapes.length > 1 ? 1 : 0;
+  const positions = element.shapes.map((shape) => shape.indexOf(test.field));
+  if (positions.includes(-1)) return undefined;
+  const type = closeType(getFieldType(element, test.field));
+  const isComparable =
+    (type.kind === "Int" && typeof test.value === "number") ||
+    (type.kind === "Bool" && typeof test.value === "boolean") ||
+    (type.kind === "Str" && typeof test.value === "string");
+  if (!isComparable) return undefined;
+  const filter = program.plains.recPoolList[pool].getFilter(
+    positions.map((position) => position + offset),
+    toPlain(test.value, type, program.plains),
+  );
+  return /^v\d+$/.test(words)
+    ? `${words.replace("v", "V")}_${filter}`
+    : `RP[${pool}].select(${words}, ${filter})`;
+};
+
+/** Finds a test of a field that elements have to pass first, or a loop does nothing with them. */
+const getFieldTest = (
+  program: Program,
+  bounds: Bound[],
+  predicate: Expression,
+  frame: Frame,
+): FieldTest | undefined => {
+  const pattern = bounds[0].pattern;
+  if (bounds.length !== 1 || pattern.kind !== "Name") return undefined;
+  let test = predicate;
+  while (test.kind === "And") test = test.operands[0];
+  if (test.kind !== "Apply" || !isBuiltin(program, frame, test.operator, "=")) return undefined;
+  const read = test.args[0];
+  const isRead =
+    read.kind === "FieldAccess" &&
+    read.record.kind === "Identifier" &&
+    read.record.name === pattern.name;
+  if (!isRead || !isConstantExpression(program, test.args[1], frame.scope)) return undefined;
+  return { field: read.field, value: evaluateConstant(program, test.args[1], frame.scope) };
+};
 
 // TLC evaluates every bound before it enumerates the first, so one after an empty set can still fail.
 const getInnerSetsHeader = (program: Program, inner: readonly SetLoop[]) => {
@@ -5625,7 +5689,13 @@ const rejectStreamedBound = (program: Program, set: Expression, scope: TierScope
 };
 
 // TLC enumerates the bounds of an action's \E with the first varying fastest.
-const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstFastest = false) => {
+const compileBounds = (
+  program: Program,
+  bounds: Bound[],
+  frame: Frame,
+  isFirstFastest = false,
+  predicate?: Expression,
+) => {
   const loops: (SetLoop & { name: string })[] = [];
   const sets: SetLoop[] = [];
   const scope = bounds.reduce<TierScope>((current, bound) => {
@@ -5653,6 +5723,19 @@ const compileBounds = (program: Program, bounds: Bound[], frame: Frame, isFirstF
     });
     return bindPattern(current, pattern.names, element, loop.element, name);
   }, frame.scope);
+  const test = predicate && getFieldTest(program, bounds, predicate, { ...frame, scope });
+  if (test !== undefined && loops[0].select !== undefined) {
+    const whole = loops[0];
+    loops[0] = {
+      ...whole,
+      header: (name) => {
+        const selected = whole.select?.(test);
+        return selected === undefined
+          ? whole.header(name)
+          : getIndexedLoop(program, name, selected);
+      },
+    };
+  }
   const loop: Loop = {
     outer: new Set(frame.scope.values()),
     names: [],
@@ -5782,7 +5865,19 @@ const compileQuantifier = (
       };
     }
   }
-  const bounds = compileBounds(program, expression.bounds, frame);
+  const condition =
+    isForall &&
+    expression.body.kind === "Apply" &&
+    isBuiltin(program, frame, expression.body.operator, "=>")
+      ? expression.body.args[0]
+      : undefined;
+  const bounds = compileBounds(
+    program,
+    expression.bounds,
+    frame,
+    false,
+    isForall ? condition : expression.body,
+  );
   const body = expectBool(compileValue(program, expression.body, bounds.frame));
   return {
     type: createBool(),
@@ -8285,6 +8380,8 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
         program,
         [{ pattern: expression.pattern, set: expression.set }],
         frame,
+        false,
+        expression.body,
       );
       const predicate = expectBool(compileValue(program, expression.body, bounds.frame));
       const stop = isUniformPredicate(expression.pattern, expression.body, program.environment)
@@ -8321,7 +8418,7 @@ const compileValue = (program: Program, expression: Expression, frame: Frame): C
     }
     case "SetFilter": {
       rejectHiddenKind(program, expression, frame);
-      const bounds = compileBounds(program, [expression.bound], frame);
+      const bounds = compileBounds(program, [expression.bound], frame, false, expression.predicate);
       const loop = bounds.loops[0];
       const predicate = expectBool(compileValue(program, expression.predicate, bounds.frame));
       const result = getName(program, "r");
@@ -9361,7 +9458,7 @@ const compileStep = (
       if (program.environment.runtime.version === "1.7.4") {
         for (const bound of expression.bounds) rejectStreamedBound(program, bound.set, frame.scope);
       }
-      const bounds = compileBounds(program, expression.bounds, frame, true);
+      const bounds = compileBounds(program, expression.bounds, frame, true, expression.body);
       const body = continueWith(bounds.scope, [expression.body], first.inlining, bounds.frame.loop);
       return () => `${bounds.getHeaders()} { ${body()} }`;
     }
@@ -11536,7 +11633,9 @@ const compileSpec = (
   const parameters = program.variableTypes.map((_value, index) => `v${index}`);
   // V8's interpreter destructures an array through its iterator, so unpack only what a body names.
   const getReads = (body: string, names: string[], source: string) => {
-    const used = new Set(body.match(/\b[nvV]\d+\b/g)?.map((name) => name.replace("V", "v")));
+    const used = new Set(
+      body.match(/\b[nvV]\d+(?:_\d+)?\b/g)?.map((name) => name.replace("V", "v").split("_")[0]),
+    );
     const reads = names.flatMap((name, index) => {
       if (!used.has(name)) return [];
       const read = `${source}[${index}]`;
@@ -11550,6 +11649,12 @@ const compileSpec = (
         if (new RegExp(`\\bV${index}\\b`).test(body)) {
           reads.push(`V${index} = RP[${pool}].expand(v${index})`);
         }
+        const filters = new Set(
+          [...body.matchAll(new RegExp(`\\bV${index}_(\\d+)\\b`, "g"))].map((match) => match[1]),
+        );
+        for (const filter of filters) {
+          reads.push(`V${index}_${filter} = RP[${pool}].select(v${index}, ${filter})`);
+        }
       }
     }
     return reads.length === 0 ? "" : `const ${reads.join(", ")};`;
@@ -11558,7 +11663,7 @@ const compileSpec = (
   const getStep = (body: string) => `${unpack(body)} ${getReads(body, successor, "next")} ${body}`;
   const getUnchanged = (body: string, hasParentVar?: string, isUnpacked?: boolean) => {
     const reads = new Set(
-      [...body.matchAll(/\b[vV](\d+)\b/g)]
+      [...body.matchAll(/\b[vV](\d+)(?:_\d+)?\b/g)]
         .map((match) => Number(match[1]))
         .filter((index) => index < program.variableTypes.length),
     );
@@ -11567,30 +11672,43 @@ const compileSpec = (
       ? undefined
       : `${parentCheck}${[...reads].map((index) => ` && ${isUnpacked ? `v${index}` : `state[${index}]`} === parent[${index}]`).join("")}`;
   };
+  /** Checks only the records that the parent state doesn't have, whose records all passed. */
+  const getAddedCheck = (body: string, hasParent: string) => {
+    const read = /^\(*V(\d+)\.every\(/.exec(body);
+    if (read === null || getUnchanged(body) === undefined) return body;
+    if (body.match(/\b[vV]\d+(?:_\d+)?\b/g)?.length !== 1) return body;
+    const start = read[0].length;
+    if (!/^\)*$/.test(body.slice(findClosing(body, start) + 1))) return body;
+    const index = Number(read[1]);
+    const pool = `RP[${widePools[index]}]`;
+    const records = `(${hasParent} ? ${pool}.subtract(v${index}, parent[${index}]) : ${pool}.expand(v${index}))`;
+    return body.replace(`V${index}.`, `${records}.`);
+  };
   const getStatePredicate = (conjuncts: Compiled[]) => {
     const bodies = conjuncts.map((conjunct) => conjunct.emit());
     const joined = bodies.join(" ");
     const unchanged = getUnchanged(joined);
     if (bodies.length === 1) {
       const guard = unchanged === undefined ? "" : `if (${unchanged}) return true;`;
-      const body = bodies[0];
+      const body = getAddedCheck(bodies[0], "parent !== undefined");
       const unwrapped = unwrapIife(body);
       return unwrapped !== undefined
         ? `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${guard} ${unpack(unwrapped)} ${unwrapped} }`
         : `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${guard} ${unpack(body)} return ${body}; }`;
     }
-    const unpacked = unpack(joined);
     const guard =
       unchanged === undefined
         ? ""
         : `const _hp = parent !== undefined; if (${getUnchanged(joined, "_hp", true)}) return true;`;
+    const checks =
+      unchanged === undefined ? bodies : bodies.map((body) => getAddedCheck(body, "_hp"));
     const body = bodies
-      .map((inner) => {
+      .map((inner, index) => {
         const kept = getUnchanged(inner, unchanged !== undefined ? "_hp" : undefined, true);
-        return kept === undefined ? `(${inner})` : `(${kept} || (${inner}))`;
+        return kept === undefined ? `(${inner})` : `(${kept} || (${checks[index]}))`;
       })
       .join(" && ");
-    return `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${unpacked} ${guard} return ${body}; }`;
+    return `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${unpack(`${joined.replaceAll("V", "v")} ${checks.join(" ")}`)} ${guard} return ${body}; }`;
   };
   const codec: Codec = {
     plains: program.plains,
