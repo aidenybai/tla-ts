@@ -194,20 +194,19 @@ interface TypeTermRules {
   getChosen: (parameter: ts.Type) => ts.Type | undefined;
 }
 
+type TypeOrigin = ts.TypeNode | ts.Symbol;
+
 interface TypeTerm {
   text: string;
   types: readonly ts.Type[];
   isOuterType: readonly boolean[];
-  symbols: readonly (ts.Symbol | undefined)[];
-  isOuterSymbol: readonly boolean[];
-  nodes: readonly ts.TypeNode[];
-  nodeLevels: readonly number[];
+  origins: readonly TypeOrigin[];
+  originLevels: readonly number[];
 }
 
-const hasOuterSymbol = (outer: readonly ts.Type[], symbol: ts.Symbol | undefined) =>
-  outer.some((innerType) => innerType.getSymbol() === symbol);
-
-const getSourceNode = (type: ts.Type) => (isTypeReference(type) ? type.node : undefined);
+const getTypeOrigin = (type: ts.Type) =>
+  (isTypeReference(type) ? type.node : undefined) ??
+  (isObjectType(type) ? type.getSymbol() : undefined);
 
 // HACK: TypeScript doesn't declare the id. It rises where a type grows and falls inside a type written out.
 const getTypeId = (type: ts.Type) => ("id" in type && typeof type.id === "number" ? type.id : 0);
@@ -217,8 +216,8 @@ const hasNoTypeArguments = (type: ts.Type) =>
     ? type.isClassOrInterface()
     : type.aliasTypeArguments === undefined;
 
-const countLevels = (outer: readonly ts.Type[], node: ts.TypeNode) => {
-  const first = outer.findIndex((innerType) => getSourceNode(innerType) === node);
+const countLevels = (outer: readonly ts.Type[], origin: TypeOrigin) => {
+  const first = outer.findIndex((innerType) => getTypeOrigin(innerType) === origin);
   if (first === -1) return 0;
   let levels = 0;
   let oldestId = Infinity;
@@ -227,7 +226,7 @@ const countLevels = (outer: readonly ts.Type[], node: ts.TypeNode) => {
       levels = 0;
       oldestId = Infinity;
     }
-    if (getSourceNode(type) === undefined) continue;
+    if (getTypeOrigin(type) === undefined) continue;
     const id = getTypeId(type);
     levels = id < oldestId ? 1 : levels + 1;
     oldestId = Math.min(oldestId, id);
@@ -240,10 +239,9 @@ const hasPair = (pairs: readonly TypePair[], pair: TypePair) =>
 
 const isSameOuter = (typeTerm: TypeTerm, outer: readonly ts.Type[]) =>
   typeTerm.types.every((query, index) => outer.includes(query) === typeTerm.isOuterType[index]) &&
-  typeTerm.symbols.every(
-    (query, index) => hasOuterSymbol(outer, query) === typeTerm.isOuterSymbol[index],
-  ) &&
-  typeTerm.nodes.every((query, index) => countLevels(outer, query) === typeTerm.nodeLevels[index]);
+  typeTerm.origins.every(
+    (query, index) => countLevels(outer, query) === typeTerm.originLevels[index],
+  );
 
 interface Declared {
   name: string;
@@ -901,6 +899,11 @@ const isInterfaceType = (type: ts.Type): type is ts.InterfaceType =>
 // HACK: only these internal fields say which type parameter a mapped type maps over.
 const isMappedType = (type: ts.Type): type is MappedType =>
   isObjectType(type) && (type.objectFlags & ts.ObjectFlags.Mapped) !== 0 && "modifiersType" in type;
+
+const isNamedTypeDeclaration = (
+  node: ts.Node,
+): node is ts.TypeAliasDeclaration | ts.InterfaceDeclaration | ts.ClassLikeDeclaration =>
+  isTypeAliasDeclaration(node) || isInterfaceDeclaration(node) || isClassLike(node);
 
 const isKeyOfType = (type: ts.Type): type is ts.IndexType =>
   (type.flags & ts.TypeFlags.Index) !== 0;
@@ -4234,13 +4237,11 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const getTypeTerm = (type: ts.Type, outer: readonly ts.Type[], rules = openRules): TypeTerm => {
     for (const known of rules.known.get(type) ?? []) if (isSameOuter(known, outer)) return known;
     const types = new Set([type]);
-    const symbols = new Set<ts.Symbol | undefined>();
-    const nodes = new Set<ts.TypeNode>();
+    const origins = new Set<TypeOrigin>();
     const getInner = (inner: ts.Type) => {
       const innerTerm = getTypeTerm(inner, [...outer, type], rules);
       for (const query of innerTerm.types) if (query !== type) types.add(query);
-      for (const query of innerTerm.symbols) if (query !== type.getSymbol()) symbols.add(query);
-      for (const query of innerTerm.nodes) nodes.add(query);
+      for (const query of innerTerm.origins) origins.add(query);
       return innerTerm.text;
     };
     const getPrimitiveKinds = () =>
@@ -4258,6 +4259,13 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         ? ANY_TERM
         : getTypeTermReference(`[kind |-> "${kind}", types |-> <<${terms.join(", ")}>>]`);
     };
+    const isTooDeep = (origin: TypeOrigin, node: ts.Node | undefined) => {
+      origins.add(origin);
+      if (countLevels(outer, origin) < MOST_NESTED_LEVELS) return false;
+      const named = ts.findAncestor(node, isNamedTypeDeclaration);
+      cutTypes.add(named?.name?.getText() ?? checker.typeToString(type));
+      return true;
+    };
     const getText = () => {
       if (
         outer.includes(type) ||
@@ -4265,15 +4273,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ) {
         return ANY_TERM;
       }
-      const node = getSourceNode(type);
-      if (node !== undefined) {
-        nodes.add(node);
-        if (countLevels(outer, node) >= MOST_NESTED_LEVELS) {
-          const alias = ts.findAncestor(node, isTypeAliasDeclaration);
-          cutTypes.add((alias?.name ?? node).getText());
-          return ANY_TERM;
-        }
-      }
+      const node = isTypeReference(type) ? type.node : undefined;
+      if (node !== undefined && isTooDeep(node, node)) return ANY_TERM;
       if (type.flags & ts.TypeFlags.TypeParameter) {
         const chosen = rules.getChosen(type);
         return chosen === undefined ? ANY_TERM : getInner(chosen);
@@ -4354,8 +4355,9 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         primitives: readonly string[],
       ) => {
         if (isDeclared) return getKindTerm(["object", "function", ...primitives]);
-        symbols.add(symbol);
-        return hasOuterSymbol(outer, symbol)
+        return node === undefined &&
+          symbol !== undefined &&
+          isTooDeep(symbol, symbol.declarations?.[0])
           ? ANY_TERM
           : getTypeTermReference(
               `[kind |-> "object", keys |-> <<${properties.map((property) => `Str(${getUnitsOf(property.name)})`).join(", ")}>>, types |-> <<${properties.map(getPropertyTerm).join(", ")}>>, primitives |-> ${getKindSet(primitives)}]`,
@@ -4421,10 +4423,8 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       text,
       types: [...types],
       isOuterType: [...types].map((query) => outer.includes(query)),
-      symbols: [...symbols],
-      isOuterSymbol: [...symbols].map((query) => hasOuterSymbol(outer, query)),
-      nodes: [...nodes],
-      nodeLevels: [...nodes].map((query) => countLevels(outer, query)),
+      origins: [...origins],
+      originLevels: [...origins].map((query) => countLevels(outer, query)),
     };
     rules.known.set(type, [...(rules.known.get(type) ?? []), typeTerm]);
     return typeTerm;

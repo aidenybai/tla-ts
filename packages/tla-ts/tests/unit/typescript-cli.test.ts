@@ -1859,6 +1859,52 @@ export const getThird = (): Rows<number[][]> => [1 as never];
       );
     });
 
+    const NESTED_TYPES = `interface Box<T> {
+  readonly value: T;
+}
+interface Chain<T> {
+  readonly value: T;
+  readonly next?: Chain<T[]>;
+}
+`;
+
+    it.each([
+      [
+        "an interface inside itself",
+        "Box<Box<number>>",
+        "{ value: { value: wrong } }",
+        '"make returns an object whose value.value is \\"a\\", outside its declared return type Box<Box<number>>"',
+      ],
+      [
+        "an interface that grows",
+        "Chain<number>",
+        "{ value: 1, next: { value: wrong } }",
+        '"make returns an object whose next.value is \\"a\\", outside its declared return type Chain<number>"',
+      ],
+    ])("reports a wrong value in %s", (_name, type, value, violation) => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "nested.ts"),
+        `${NESTED_TYPES}const wrong: any = "a";\nexport const make = (): ${type} => (${value});\n`,
+      );
+      const result = runCli(directory, ["nested.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(violation);
+    });
+
+    it("says how deep it checks an interface that grows", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "nested.ts"),
+        `${NESTED_TYPES}export const make = (): Chain<number> => ({ value: 1 });\n`,
+      );
+      const result = runCli(directory, ["nested.ts"]);
+      expect(result.status).toBe(0);
+      const note =
+        "tla-ts checks values of the type Chain only 8 levels deep: it accepts any value nested deeper\n";
+      expect(result.stdout.split(note)).toHaveLength(2);
+    });
+
     it("passes a primitive that its declared object type allows", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
