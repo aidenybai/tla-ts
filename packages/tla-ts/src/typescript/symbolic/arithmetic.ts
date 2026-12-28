@@ -62,7 +62,23 @@ const ONE = getNumber(1n);
 
 const isNegativeZero = (value: JsValue) => Object.is(value, -0);
 
-const createNumber = (value: Value) => new Symbolic("number", value);
+const createNumber = (value: Value, key?: string) => new Symbolic("number", value, key);
+
+const getKey = (value: JsValue) => (value instanceof Symbolic ? value.key : String(value));
+
+const isConstant = (value: Value, constant: bigint) => value.constant === constant;
+
+const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value => {
+  if (operator === "*") {
+    if (isConstant(left, 0n) || isConstant(right, 0n)) return ZERO;
+    if (isConstant(left, 1n)) return right;
+    if (isConstant(right, 1n)) return left;
+  } else {
+    if (isConstant(right, 0n)) return left;
+    if (operator === "+" && isConstant(left, 0n)) return right;
+  }
+  return getBinary(ARITHMETIC[operator], left, right);
+};
 
 /** The terms that a value is made of. */
 export const getText = (value: JsValue) =>
@@ -81,6 +97,10 @@ const relate = (operator: BinaryOperator, left: Value, right: Value): Value => {
 };
 
 const getOffset = (value: Value) => {
+  const difference = /^(\d+) - (.+)$/.exec(value.text);
+  if (difference !== null && value.operator === "-") {
+    return { base: `-(${difference[2]})`, offset: BigInt(difference[1]) };
+  }
   const sum = /^(.+) ([+-]) (\d+)$/.exec(value.text);
   if (sum === null || value.operator !== sum[2]) return { base: value.text, offset: 0n };
   return { base: sum[1], offset: BigInt(`${sum[2]}${sum[3]}`) };
@@ -117,6 +137,7 @@ const createEquality = (left: Value, right: Value, range?: Range) =>
   createTest(relate(EQUAL, left, right), [left.text, right.text].sort().join(" = "), false, range);
 
 const createNumberEquality = (left: Value, right: bigint) => {
+  if (typeof left.constant === "bigint") return left.constant === right;
   const sum = getOffset(left);
   const value = right - sum.offset;
   return createEquality(left, getNumber(right), { term: sum.base, low: value, high: value });
@@ -205,6 +226,7 @@ export const getArithmetic = (
       node,
     );
   }
+  const key = `(${getKey(left)}) ${operator} (${getKey(right)})`;
   if (operator === "/" || operator === "%") {
     if (typeof right !== "number") {
       throw new TlaTypeScriptError(
@@ -217,13 +239,16 @@ export const getArithmetic = (
     }
     const divisor = BigInt(Math.abs(right));
     return operator === "%"
-      ? createNumber(getApplication("Remainder", [leftTerm, getNumber(divisor)]))
-      : new Quotient(right > 0 ? leftTerm : getBinary(MINUS, ZERO, leftTerm), divisor);
+      ? createNumber(
+          divisor === 1n ? ZERO : getApplication("Remainder", [leftTerm, getNumber(divisor)]),
+          key,
+        )
+      : new Quotient(right > 0 ? leftTerm : getBinary(MINUS, ZERO, leftTerm), divisor, key);
   }
   const first = getOffset(leftTerm);
   const second = getOffset(rightTerm);
   if (operator === "-" && first.base === second.base) return Number(first.offset - second.offset);
-  return createNumber(getBinary(ARITHMETIC[operator], leftTerm, rightTerm));
+  return createNumber(simplify(operator, leftTerm, rightTerm), key);
 };
 
 /** Whether a formula of integers can hold a number. */
@@ -294,5 +319,6 @@ export const getRounded = (
   }
   return createNumber(
     getApplication(DIVISIONS[rounding], [value.dividend, getNumber(value.divisor)]),
+    `${rounding} ${value.key}`,
   );
 };

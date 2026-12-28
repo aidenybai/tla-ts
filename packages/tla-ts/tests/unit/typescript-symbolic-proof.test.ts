@@ -2043,6 +2043,28 @@ export const isStarted = () => !isSame(count, 0) && isSame(0, 0);
     expect(source).toContain(`\nholds ==\n  ${expected}\n`);
   });
 
+  it.each([
+    ["a sum with 0", "0 + (count + 0) > 4", "count > 4"],
+    ["a product with 1", "count * 1 > 4 * 1", "count > 4"],
+    ["a product with 0", "count * 0 === 0", "TRUE"],
+    ["what both sides subtract", "3 - count > 0 - count", "TRUE"],
+    ["the remainder of a division by 1", "count + (count % 1) * 60 > 4", "count > 4"],
+  ])("drops %s from a formula", (_title, law, expected) => {
+    const source = compileProgram(`${COUNTER}export const holds = (): boolean => ${law};\n`);
+    expect(source).toContain(`\nholds ==\n  ${expected}\n`);
+  });
+
+  it.each([
+    ["a sum with 0", "count + 0"],
+    ["a remainder", "count + (count % 1)"],
+    ["a rounded sum", "Math.trunc((count + 0) / 1)"],
+  ])("keeps the sign of 0 that %s may change", (_title, value) => {
+    const source = compileProgram(
+      `${COUNTER}export const holds = (): boolean => Object.is(${value}, count);\n`,
+    );
+    expect(source).not.toContain("\nholds ==\n  TRUE\n");
+  });
+
   it("skips a loop that no value of a parameter's type runs", () => {
     const source = compileProgram(`let count = 0;
 export const step = (size: 1 | 2 | 3) => {
