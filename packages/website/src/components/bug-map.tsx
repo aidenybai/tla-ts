@@ -30,6 +30,8 @@ interface BugMapProps {
   matches?: BugPreview[];
   pointedSlug?: string;
   isTall?: boolean;
+  /** Spells out the number of bugs before it shows the map. */
+  isCounting?: boolean;
 }
 
 interface Press {
@@ -73,7 +75,7 @@ export const BugMap = (props: BugMapProps) => {
     [plot, featured, focused, isInView, isReduced],
   );
   const createView = useEffectEvent((canvas: HTMLCanvasElement) =>
-    createBugMapView(canvas, labels.current, layout, state),
+    createBugMapView(canvas, labels.current, layout, state, props.isCounting ?? false),
   );
 
   useLayoutEffect(() => {
