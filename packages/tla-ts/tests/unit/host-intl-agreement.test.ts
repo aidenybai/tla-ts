@@ -26,6 +26,38 @@ describe("createIntlAgreement", () => {
     },
   );
 
+  it.runIf(isReferenceNode() && process.versions.bun === undefined).each([
+    ["the first of two locales", "Collator", ["en-US", "de"], {}],
+    [
+      "the first locale that Node supports",
+      "NumberFormat",
+      ["unknown", "de"],
+      { style: "percent" },
+    ],
+    ["the default for a locale that Node lacks", "NumberFormat", ["unknown"], {}],
+    ["digits that no record has", "NumberFormat", ["de"], { minimumFractionDigits: 7 }],
+    ["another language's digits", "NumberFormat", ["bo"], { maximumFractionDigits: 1 }],
+    ["a numbering system in a tag", "NumberFormat", ["de-DE-u-nu-arab"], { style: "percent" }],
+    ["a numbering system in an option", "NumberFormat", ["en-US"], { numberingSystem: "thai" }],
+  ])("knows %s", (_name, service, locales, bag) => {
+    expect(agreement.isKnown(service, locales, bag, "text")).toBe(true);
+    expect(agreement.isKnown(service, locales, bag, "options")).toBe(true);
+  });
+
+  it("doesn't know a list whose first supported locale isn't known", () => {
+    expect(agreement.isKnown("Collator", ["en-NZ", "en-US"], {}, "text")).toBe(false);
+  });
+
+  it("gives Node's digits of a currency", () => {
+    const codes = ["JPY", "KWD", "EUR", "AFN", "ZZZ"];
+    const expected = codes.map(
+      (currency) =>
+        new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions()
+          .maximumFractionDigits,
+    );
+    expect(codes.map(agreement.getCurrencyDigits)).toEqual(expected);
+  });
+
   it("doesn't know an answer that differs from Node's", () => {
     const hashes = { "Collator en-US": "?".repeat(1000) };
     const other = createIntlAgreement({ ...INTL_HASHES, hashes }, "en-US");
@@ -34,8 +66,14 @@ describe("createIntlAgreement", () => {
 
   it.each([
     ["a locale without a record", "Collator", ["en-NZ"], {}],
-    ["two locales", "Collator", ["en-US", "de"], {}],
-    ["options without a record", "NumberFormat", ["en-US"], { minimumFractionDigits: 7 }],
+    [
+      "options without a record",
+      "NumberFormat",
+      ["en-US"],
+      { trailingZeroDisplay: "stripIfInteger" },
+    ],
+    ["a numbering system without a record", "NumberFormat", ["en-US"], { numberingSystem: "adlm" }],
+    ["the short names of another language", "NumberFormat", ["kn"], { notation: "compact" }],
     ["an option of another service", "Collator", ["en-US"], { style: "percent" }],
     ["a time zone without a record", "DateTimeFormat", ["en-US"], { timeZone: "Etc/GMT+5" }],
     [

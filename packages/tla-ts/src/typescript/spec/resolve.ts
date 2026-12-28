@@ -345,6 +345,7 @@ export const recordThrowSites = (): ThrowSites => {
   const directory = fileSystem.mkdtempSync(
     nodePath.join(process.getBuiltinModule("node:os").tmpdir(), "tla-ts-resolve-"),
   );
+  const inner = fileSystem.mkdtempSync(nodePath.join(directory, "directory-"));
   const getSite = (specifier: string) => {
     try {
       resolveImport(module, specifier, nodePath.join(directory, "entry.mjs"));
@@ -357,7 +358,7 @@ export const recordThrowSites = (): ThrowSites => {
     return {
       package: getSite("tla-ts-absent-package"),
       module: getSite("./absent.mjs"),
-      directory: getSite("./"),
+      directory: getSite(`./${nodePath.basename(inner)}`),
       hint: getThrowSource(new Error("\nDid you mean to import it?")),
       rethrow: getRethrowSource(),
       rethrows: readRethrowLocations(),
@@ -424,7 +425,8 @@ const resolveWithNode = (
 const IMPORT_CONDITIONS = new Set(["node", "import", "module-sync", "node-addons"]);
 const REQUIRE_CONDITIONS = new Set(["require", "node", "node-addons", "module-sync"]);
 
-const PACKAGE_SPECIFIER = /^((?:@[^./\\%:][^/\\%:]*\/)?[^./\\%:@#][^/\\%:]*)(\/[^\\%:]*)?$/;
+const PACKAGE_SPECIFIER =
+  /^(@[^./\\%:][^/\\%:]*\/[^/\\%:]+|@\/[^/\\%:]+|[^./\\%:@#][^/\\%:]*)(\/[^\\%:]*)?$/;
 
 interface PackageConfig {
   name: string | undefined;
@@ -651,7 +653,7 @@ const resolvePackageMap = (
     throw getStop(`maps ${request} to a URL with a query or a fragment`);
   if (/%2F|%5C/i.test(found.pathname)) return undefined;
   const path = decodeURIComponent(found.pathname).slice(directory.startsWith("/") ? 0 : 1);
-  return system.fileExists(path) ? system.realpath(path) : undefined;
+  return system.fileExists(path) ? system.realpath(path) : { missingPath: path };
 };
 
 interface PackageResolution {
@@ -669,6 +671,7 @@ const resolvePackage = (
   containingFile: string,
   isRequire: boolean,
   imported?: string,
+  isHint = false,
 ): PackageResolution => {
   const specifier = imported ?? literal.text;
   if (isNodeModule(specifier)) return { file: undefined, isMissing: false };
@@ -685,7 +688,7 @@ const resolvePackage = (
       (directory) =>
         (!isRequire || directory !== "") && system.fileExists(`${directory}/package.json`),
     );
-  const own = scope === undefined ? undefined : readPackage(system, scope, literal);
+  const own = scope === undefined || isHint ? undefined : readPackage(system, scope, literal);
   if (
     imported === undefined &&
     specifier.startsWith("#") &&
@@ -696,6 +699,8 @@ const resolvePackage = (
         ? undefined
         : resolvePackageMap(system, scope, specifier, own, conditions, true, literal);
     if (typeof file !== "object") return { file, isMissing: file === undefined };
+    if ("missingPath" in file)
+      return { file: undefined, isMissing: true, missingPath: file.missingPath };
     if (!system.isHost) {
       throw getPackageStop(
         literal,
@@ -721,7 +726,11 @@ const resolvePackage = (
     }
     const file = resolvePackageMap(system, directory, subpath, config, conditions, false, literal);
     return typeof file === "object"
-      ? { file: undefined, isMissing: true }
+      ? {
+          file: undefined,
+          isMissing: true,
+          missingPath: "missingPath" in file ? file.missingPath : undefined,
+        }
       : { file, isMissing: file === undefined };
   };
   if (
@@ -808,11 +817,15 @@ const getImportHint = (
   literal: ts.StringLiteralLike,
   containingFile: string,
 ) => {
-  const specifier = literal.text;
+  if (literal.text.startsWith("#")) return "";
+  const specifier = literal.text.startsWith("file:")
+    ? getSlashPath(process.getBuiltinModule("node:url").fileURLToPath(literal.text))
+    : literal.text;
   const isPath = PATH_SPECIFIER.test(specifier);
   const found = isPath
-    ? resolvePath(system, specifier, containingFile, true).file
-    : resolvePackage(system, literal, containingFile, true).file;
+    ? // Node requires it from a module without a file name, so in the working directory.
+      resolvePath(system, specifier, joinPath(system.getCurrentDirectory(), "entry"), true).file
+    : resolvePackage(system, literal, containingFile, true, undefined, true).file;
   if (found === undefined) return "";
   const url = pathToFileURL(found);
   const name = specifier.split("/")[0];
