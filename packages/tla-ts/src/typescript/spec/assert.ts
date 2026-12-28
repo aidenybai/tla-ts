@@ -151,7 +151,7 @@ const internal = {
 };
 ${getNodeModules(
   ASSERT_IDS,
-  parts.sources.map((source) => getChangedSource(source, declarations)),
+  parts.sources.map((nodeSource) => getChangedSource(nodeSource, declarations)),
 )}module.exports = requireInternal("assert");
 `;
 };
