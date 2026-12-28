@@ -2461,6 +2461,22 @@ export const isLeft = () => {
     ).toMatch(/^isSigned.* ==\n(?! {2}TRUE\n)/m);
   });
 
+  it("rounds a quotient that has one value", () => {
+    expect(
+      compileProgram(
+        `${COUNTER}export const isKept = () => count !== 4 || Math.round(count / 7) === 1;\n`,
+      ),
+    ).toContain("isKept ==\n  TRUE\n");
+  });
+
+  it("asks for the sign of a rounded 0", () => {
+    expect(
+      compileProgram(
+        `${COUNTER}export const isKept = () => count !== 0 || Object.is(Math.round(count / 1 / 7), 0);\n`,
+      ),
+    ).toContain("isKept(isNegativeZero) ==");
+  });
+
   it.each(["trunc", "floor", "ceil"])("rounds a quotient of 0 with Math.%s", (name) => {
     const source = compileProgram(
       `${COUNTER}export const isKept = () => count < 0 || count > 0 || Math.${name}((count * 2) / 60) === count;\n`,
