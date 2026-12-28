@@ -2628,6 +2628,10 @@ export const isLeft = () => {
       "new Date(Date.UTC(2023, 1, Math.min(count + 25, 28))).getUTCDate() === (count > 3 ? 28 : count + 25)",
     ],
     [
+      "the day after a day that Math.min limits",
+      "new Date(Date.UTC(2023, 1, Math.min(count + 25, 28) + 1)).getUTCDate() === (count > 2 ? 1 : count + 26)",
+    ],
+    [
       "a day that Math.max limits",
       "new Date(Date.UTC(2023, 1, Math.max(count, 5))).getUTCDate() === (count > 5 ? count : 5)",
     ],
