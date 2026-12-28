@@ -356,6 +356,7 @@ describe.concurrent("npm packages", () => {
     ["decimal-laws-functions.ts", "6 obligations"],
     ["decimal-laws-pairs.ts", "17 obligations"],
     ["decimal-laws-text.ts", "13 obligations"],
+    ["eventemitter3-laws.ts", "8 obligations"],
     ["lodash-laws.ts", "3 obligations"],
     ["minimatch-laws-options.ts", "19 obligations"],
     ["minimatch-laws-paths.ts", "11 obligations"],
@@ -366,6 +367,7 @@ describe.concurrent("npm packages", () => {
     ["semver-laws-ranges.ts", "6 obligations"],
     ["semver-laws-satisfies.ts", "6 obligations"],
     ["semver-laws-versions.ts", "17 obligations"],
+    ["yocto-queue-laws.ts", "6 obligations"],
     ["zod-laws.ts", "2 obligations"],
   ])("checks and proves the laws of %s", async (file, obligations) => {
     const [checked, proved] = await Promise.all([
@@ -383,6 +385,7 @@ describe.concurrent("npm packages", () => {
     ["date-fns-laws-months.ts", "forallAt6", "1/1 obligation"],
     ["date-fns-locale-laws-basque.ts", "forallAt8", "1/1 obligation"],
     ["decimal-laws-rounded.ts", "forallAt4", "1/1 obligation"],
+    ["eventemitter3-laws-twice.ts", "forallAt4", "1/1 obligation"],
     ["lodash-laws-reversed.ts", "forallAt13", "1/3 obligations"],
     ["minimatch-laws-hidden.ts", "forallAt5", "1/1 obligation"],
     ["semver-laws-prerelease.ts", "forallAt7", "1/1 obligation"],
