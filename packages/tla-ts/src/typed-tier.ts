@@ -9,6 +9,7 @@ import {
   type ApplyExpression,
   type Bound,
   type Definition,
+  type ExceptPathStep,
   type Expression,
   type FunctionConstructionExpression,
   type FunctionDefinition,
@@ -7539,6 +7540,35 @@ const usesExceptAt = (expression: Expression): boolean => {
   return false;
 };
 
+/** Whether two short expressions read the same, for a name, a literal, or a field or element of them. */
+const isSameRead = (left: Expression, right: Expression): boolean => {
+  if (left.kind === "Identifier" && right.kind === "Identifier") {
+    return left.name === right.name;
+  }
+  if (left.kind === "Number" && right.kind === "Number") return left.value === right.value;
+  if (left.kind === "String" && right.kind === "String") return left.value === right.value;
+  if (left.kind === "FieldAccess" && right.kind === "FieldAccess") {
+    return left.field === right.field && isSameRead(left.record, right.record);
+  }
+  return (
+    left.kind === "FunctionApplication" &&
+    right.kind === "FunctionApplication" &&
+    isSameRead(left.function, right.function) &&
+    left.args.length === right.args.length &&
+    left.args.every((argument, index) => isSameRead(argument, right.args[index]))
+  );
+};
+
+const isSamePathStep = (left: ExceptPathStep, right: ExceptPathStep) => {
+  if (left.kind === "Field" || right.kind === "Field") {
+    return left.kind === "Field" && right.kind === "Field" && left.name === right.name;
+  }
+  return (
+    left.args.length === right.args.length &&
+    left.args.every((argument, index) => isSameRead(argument, right.args[index]))
+  );
+};
+
 const compileExcept = (
   program: Program,
   expression: Expression & { kind: "Except" },
@@ -7735,7 +7765,30 @@ const compileExcept = (
         return `(() => { let ${result} = (${base.emit()}); ${statements.join(" ")} return ${result}; })()`;
       }
       const result = getName(program, "x");
-      const statements = updates.map((update) => {
+      let shared: string | undefined;
+      const canShare = !isExpressionImpure([expression], program.environment, "any");
+      const statements: string[] = [];
+      for (const [position, update] of updates.entries()) {
+        const path = expression.updates[position].path;
+        const earlier = position > 0 ? expression.updates[position - 1].path : [];
+        const isShared =
+          shared !== undefined &&
+          path.length === earlier.length &&
+          path.every(
+            (step, index) => index === path.length - 1 || isSamePathStep(step, earlier[index]),
+          );
+        if (isShared && shared !== undefined) {
+          const located = update.steps[update.steps.length - 1](shared);
+          if (!located.isSparse && located.pack === undefined) {
+            const index = getName(program, "i");
+            const target = `${shared}[${index}]`;
+            const code = `{ const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${shared}.length) H.deopt(); const ${update.old} = ${target}; ${target} = ${update.value.emit()}; }`;
+            const block = statements[statements.length - 1];
+            statements[statements.length - 1] = `${block.slice(0, -1)}${code} }`;
+            continue;
+          }
+        }
+        shared = undefined;
         const prefix = update.steps
           .slice(0, -1)
           .reduce<{ code: string; target: string | undefined }>(
@@ -7766,11 +7819,18 @@ const compileExcept = (
           const index = getName(program, "i");
           const nextValue = getName(program, "e");
           if (pack.isBool) {
-            return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${update.old} = ((${container} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${prefix.target} = ${nextValue} ? ${container} | (1 << ${index}) : ${container} & ~(1 << ${index}); }`;
+            statements.push(
+              `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${update.old} = ((${container} >>> ${index}) & 1) !== 0; const ${nextValue} = ${update.value.emit()}; ${prefix.target} = ${nextValue} ? ${container} | (1 << ${index}) : ${container} & ~(1 << ${index}); }`,
+            );
+            continue;
           }
           const shift = getName(program, "k");
-          return `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${container} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); ${prefix.target} = (${container} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); }`;
+          statements.push(
+            `{ ${prefix.code}const ${container} = ${prefix.target}; const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${pack.len}) H.deopt(); const ${shift} = ${index} * ${pack.bits}; const ${update.old} = (${container} >>> ${shift}) & ${pack.mask}; const ${nextValue} = ${update.value.emit()}; if (${nextValue} < 0 || ${nextValue} > ${pack.mask}) H.fnWide(); ${prefix.target} = (${container} & ~(${pack.mask} << ${shift})) | (${nextValue} << ${shift}); }`,
+          );
+          continue;
         }
+        if (canShare && !located.isSparse && prefix.target !== undefined) shared = container;
         const copy =
           prefix.target === undefined
             ? ""
@@ -7781,8 +7841,10 @@ const compileExcept = (
           : "";
         const index = getName(program, "i");
         const target = `${values}[${index}]`;
-        return `{ ${prefix.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); const ${update.old} = ${target}; ${target} = ${update.value.emit()}; }`;
-      });
+        statements.push(
+          `{ ${prefix.code}${copy}${copyValues}const ${index} = ${located.index}; if (${index} < 0 || ${index} >= ${values}.length) H.deopt(); const ${update.old} = ${target}; ${target} = ${update.value.emit()}; }`,
+        );
+      }
       return `(() => { const ${result} = (${base.emit()}).slice(); ${statements.join(" ")} return ${result}; })()`;
     },
     emitEqualTo: (other) => {
