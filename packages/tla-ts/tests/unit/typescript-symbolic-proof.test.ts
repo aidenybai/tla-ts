@@ -27,6 +27,48 @@ catch (error) {
 }`,
   ],
   [
+    "keeps an array element that can't be deleted",
+    `const describe = (index, run) => {
+  const list = Object.defineProperty([1, 2, 3], index, { configurable: false });
+  try {
+    run(list);
+  } catch (error) {
+    return error.name + " " + list.join() + " " + list.length;
+  }
+  return list.join();
+};
+return describe(1, (list) => { list.length = 0; }) === "TypeError 1,2 2" &&
+  describe(1, (list) => list.splice(0, 3)) === "TypeError 1,2, 3" &&
+  describe(1, (list) => list.pop()) === "1,2" &&
+  describe(2, (list) => list.pop()) === "TypeError 1,2,3 3" &&
+  describe(2, (list) => list.shift()) === "TypeError 2,3,3 3" &&
+  describe(2, (list) => list.splice(0, 2, 7)) === "TypeError 1,3,3 3";`,
+  ],
+  [
+    "changes an array in Node's order until a write fails",
+    `const describe = (list, run) => {
+  try {
+    run(list);
+  } catch (error) {
+    return error.name + " " + list.join();
+  }
+  return list.join();
+};
+const fixLength = () => Object.defineProperty([1, 2, 3], "length", { writable: false });
+const fixFirst = () => Object.defineProperty([1, 2, 3], 0, { writable: false });
+return describe(fixLength(), (list) => list.unshift(9)) === "TypeError 1,2,3" &&
+  describe(fixLength(), (list) => list.shift()) === "TypeError 2,3," &&
+  describe(fixLength(), (list) => list.splice(0, 2, 7)) === "TypeError 7,3," &&
+  describe(fixLength(), (list) => list.sort((left, right) => right - left)) === "3,2,1" &&
+  describe(fixFirst(), (list) => list.unshift(9)) === "TypeError 1,1,2,3" &&
+  describe(fixFirst(), (list) => list.unshift()) === "1,2,3" &&
+  describe(Object.freeze([]), (list) => list.pop()) === "TypeError " &&
+  describe(Object.freeze([]), (list) => list.shift()) === "TypeError " &&
+  describe(Object.freeze([1]), (list) => list.splice(0, 0)) === "TypeError 1" &&
+  describe(Object.freeze([1]), (list) => list.sort()) === "1" &&
+  describe(Object.freeze([1]), (list) => list.reverse()) === "1";`,
+  ],
+  [
     "reads a symbol's description",
     `return (Symbol("tag").description === "tag" && Symbol().description === undefined &&
     Symbol.iterator.description === "Symbol.iterator");`,
