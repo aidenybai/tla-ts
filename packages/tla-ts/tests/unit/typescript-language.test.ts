@@ -630,6 +630,30 @@ export const isStarted = TLA.invariant(() => ticks >= 0 && started >= 0 && seed 
     expect(result.status).toBe(0);
   });
 
+  it.each([
+    ["holds for them", "locals.step <= limit", 0, 0],
+    ["fails for one of them", "locals.step < 3", 10, 3],
+  ])(
+    "checks a loop invariant on the calls that a contract covers, where it %s",
+    async (_title, claim, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `export const climb = (limit: number) => {
+  let step = 0;
+  while (step < limit) step += 1;
+  return step;
+};
+TLA.loopInvariant(climb, ({ args: [limit], locals }) => ${claim});
+TLA.contract(climb, ({ args: [limit], exit }) => {
+  TLA.assume(limit >= 0 && limit <= 4);
+  return exit.ok && exit.value === limit;
+});
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
   it("proves nothing about one random value that a function reads", async () => {
     const folder = writeFiles({
       "main.ts": `export const isLucky = TLA.forall((_value: 1 | 2) => Math.random() < 0.75);

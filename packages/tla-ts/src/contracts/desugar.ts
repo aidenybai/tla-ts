@@ -942,13 +942,28 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     tail.push(
       `function ${specName}(context, call) { return ${lowerSpec(spec, "")}(context, call); }`,
     );
+    const contract = file.statements
+      .map(getStatement)
+      .find(
+        (statement) =>
+          statement?.operator === "contract" &&
+          statement.call.arguments.length === 2 &&
+          isAssuming(statement.call.arguments[1]) &&
+          findFunction(statement.call.arguments[0]) === owner,
+      );
+    const contractName = contract === undefined ? undefined : getFreshName("$tlaLoopContract");
+    if (contract !== undefined) {
+      tail.push(
+        `function ${contractName}(context, call) { return ${lowerSpec(contract.call.arguments[1], "")}(context, call); }`,
+      );
+    }
     const locals = [
       ...new Set([
         ...owner.parameters.flatMap((parameter) => listNames(parameter.name)),
         ...listLoopNames(loop, body.parent),
       ]),
     ];
-    const turn = `$tlaTurn(${JSON.stringify(name)}, $tlaStart, ${ts.isArrowFunction(owner) ? "undefined" : "this"}, { ${locals.join(", ")} }, ${specName})`;
+    const turn = `$tlaTurn(${JSON.stringify(name)}, $tlaStart, ${ts.isArrowFunction(owner) ? "undefined" : "this"}, { ${locals.join(", ")} }, ${specName}, ${contractName})`;
     if (ts.isDoStatement(loop)) {
       const start = loop.statement.getStart(file);
       edits.push({ start, end: start, text: `{ ${turn}; ` });
