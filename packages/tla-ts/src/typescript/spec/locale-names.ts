@@ -82,16 +82,25 @@ export const getCanonicalLocales = (locales: string | readonly string[]): string
   ];
 };
 
-/** Whether Node's constructor of a service supports a canonical tag. */
-export const isLocaleSupported = (service: string, canonical: string, localeMatcher: string) => {
-  if (isBun) {
-    const supported = NODE_LOCALE_NAMES.services[canonical.split("-")[0]];
-    return supported?.[LOCALE_SERVICES.indexOf(service)] === "1";
-  }
+const isNodeLocaleSupported = (service: string, canonical: string) =>
+  NODE_LOCALE_NAMES.services[canonical.split("-")[0]]?.[LOCALE_SERVICES.indexOf(service)] === "1";
+
+/** Whether Node's constructor of a service supports any of the canonical tags, which Node reads as they're written. */
+export const isAnyLocaleSupported = (
+  service: string,
+  canonical: readonly string[],
+  localeMatcher: string,
+  written: unknown = canonical,
+) => {
+  if (isBun) return canonical.some((tag) => isNodeLocaleSupported(service, tag));
   const found: unknown = Reflect.apply(
     Reflect.get(Reflect.get(HOST_BUILTINS.Intl, service), "supportedLocalesOf"),
     undefined,
-    [canonical, { localeMatcher }],
+    [written, { localeMatcher }],
   );
   return Array.isArray(found) && found.length > 0;
 };
+
+/** Whether Node's constructor of a service supports a canonical tag. */
+export const isLocaleSupported = (service: string, canonical: string, localeMatcher: string) =>
+  isAnyLocaleSupported(service, [canonical], localeMatcher);

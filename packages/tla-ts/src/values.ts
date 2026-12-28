@@ -2190,7 +2190,7 @@ export const createNormalizedSet = (elements: Value[]): SetValue => {
 
 // V8 would pretenure an object literal's allocation site, as for SortedSet, and Bun allocates a class that another extends at half the speed.
 export class SortedFunction implements FunctionValue {
-  declare private readonly nominal: true;
+  declare readonly nominal: true;
   readonly kind = "Function";
   domain: Value[];
   range: Value[];
