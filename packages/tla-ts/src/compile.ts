@@ -122,5 +122,5 @@ export const getJsTlaRuntime = async () => {
 export const compile = async (options: CompileOptions): Promise<CompiledSpec> => {
   const runtime = await getJsTlaRuntime();
   const api = await import("./typescript/spec/api");
-  return api.compileJsTla(options, runtime);
+  return api.compileJsTla(options, runtime, { isEnvironmentLearned: true });
 };
