@@ -5063,41 +5063,21 @@ export const createNativePorts = (program: Program): NativePorts => {
   };
   const getHostEntryFrames = (): string[] | null => {
     if (cachedHostEntryFrames === undefined) {
-      const def = getTlaDefinition(program, hostEntryFramesKey);
-      const lazy = def !== undefined ? getStoredBody(def) : undefined;
-      if (lazy !== undefined) {
-        const code = lazy.stored.code;
-        const body = lazy.stored.bodyNodes[lazy.tree];
-        if (
-          code.kinds[body] === CODE_KINDS.Identifier &&
-          code.texts[code.names[body]] === "Empty"
-        ) {
-          cachedHostEntryFrames = null;
-          return null;
-        }
-        if (code.kinds[body] === CODE_KINDS.Tuple) {
-          const f = code.firsts[body];
-          const c = code.counts[body];
-          const frames: string[] = [];
-          let ok = true;
-          for (let i = 0; i < c; i++) {
-            const decoded = decodeStoredUnitsNode(code, code.operands[f + i]);
-            if (typeof decoded !== "string") {
-              ok = false;
-              break;
-            }
-            frames.push(decoded);
-          }
-          if (ok) {
-            cachedHostEntryFrames = frames;
-            return frames;
-          }
-        }
-      }
-      const val = callTla(program, hostEntryFramesKey, [1]);
-      cachedHostEntryFrames = valuesEqual(val, registers.constants.empty)
+      const isKnown = !valuesEqual(
+        callTla(program, hostEntryFramesKey, [false]),
+        registers.constants.empty,
+      );
+      const isAsync =
+        isKnown &&
+        cross(program, "IsAsyncGraph@ESRuntime", ["state", "raw", "raw"], "raw", [
+          STATE,
+          createTuple([1]),
+          EMPTY_SET,
+        ]) === true;
+      const frames = callTla(program, hostEntryFramesKey, [isAsync]);
+      cachedHostEntryFrames = valuesEqual(frames, registers.constants.empty)
         ? null
-        : getList(val).map(unitsToString);
+        : getList(frames).map(unitsToString);
     }
     return cachedHostEntryFrames;
   };

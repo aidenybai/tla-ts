@@ -3411,6 +3411,75 @@ if (String(read) !== ${JSON.stringify(expected)} || String(next) !== "() => 1") 
     expect(getExit(runCli(directory, ["main.mjs"]))).toEqual(getExit(node));
   });
 
+  describe("writes the frames that Node runs an entry from", () => {
+    const THROWS =
+      'throw new Error(String(new Error("shown").stack).replaceAll("\\n    at ", "|"));\n';
+    const TYPELESS = { "lib/package.json": "{}", "lib/dep.js": "export const dep = 1;\n" };
+
+    const writeFiles = (files: Record<string, string>) => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "lib"));
+      for (const [name, text] of Object.entries(files)) {
+        writeFileSync(join(directory, name), text);
+      }
+      return directory;
+    };
+
+    const getStack = (stderr: string) => /^Error: Error: shown\|.*$/m.exec(stderr)?.[0];
+
+    it.each<[string, string, Record<string, string>]>([
+      ["an ES module", "main.mjs", { "main.mjs": THROWS }],
+      ["an ES module that awaits later", "main.mjs", { "main.mjs": `${THROWS}await 0;\n` }],
+      [
+        "an ES module that imports the one that throws",
+        "main.mjs",
+        {
+          "main.mjs": 'import "./throws.mjs";\nimport "./awaits.mjs";\n',
+          "throws.mjs": THROWS,
+          "awaits.mjs": "await 0;\n",
+        },
+      ],
+      [
+        "an ES module that awaits and imports one of a typeless package",
+        "main.mjs",
+        { ...TYPELESS, "main.mjs": `import "./lib/dep.js";\n${THROWS}await 0;\n` },
+      ],
+      ["a file without a package", "main.js", { "main.js": `export {};\n${THROWS}` }],
+      [
+        "a file without a package that awaits later",
+        "main.js",
+        { "main.js": `export {};\n${THROWS}await 0;\n` },
+      ],
+      [
+        "a file without a package that imports one of a typeless package",
+        "main.js",
+        { ...TYPELESS, "main.js": `import "./lib/dep.js";\n${THROWS}` },
+      ],
+      [
+        "a file of a typeless package",
+        "lib/main.ts",
+        { ...TYPELESS, "lib/main.ts": `export {};\n${THROWS}` },
+      ],
+    ])("%s", (_name, entry, files) => {
+      const directory = writeFiles(files);
+      const expected = getStack(runNode(directory, entry).stderr);
+      expect(expected).toMatch(/\|.*node:internal\/modules\/esm\/module_job:\d+:\d+/);
+      expect(getStack(runCli(directory, [entry]).stderr)).toBe(expected);
+    });
+
+    it("stops where a flag of Node loads the entry another way", () => {
+      const result = spawnSync(process.execPath, [DIST_CLI, "main.mjs"], {
+        cwd: writeFiles({ "main.mjs": THROWS }),
+        encoding: "utf8",
+        env: { ...process.env, NODE_OPTIONS: "--import=data:text/javascript,0" },
+      });
+      expect(result.status).toBe(75);
+      expect(result.stdout).toContain(
+        "tla-ts can't tell the frames that Node runs this program from",
+      );
+    });
+  });
+
   it.each([
     "console.log({ made });",
     "console.log(new Map([[made, 1]]), new Set([1]));",
