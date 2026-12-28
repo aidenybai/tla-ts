@@ -1,6 +1,7 @@
 import type { Tools } from "./builtin-tools";
+import type { createDateTimes } from "./date-times";
 import type { Heap } from "./heap";
-import { JsObject, type JsValue } from "./values";
+import { isPrimitive, isUnknown, JsObject, Quotient, Symbolic, type JsValue } from "./values";
 
 const LOCALE = /locale/i;
 
@@ -9,26 +10,59 @@ const VARYING = "a Date that depends on the state";
 /** Adds Date, for a time that the program gives. The time now is a refusal. */
 const PINNED_TIME = Date.UTC(2025, 0, 1);
 
-export const addDates = (heap: Heap, tools: Tools) => {
+export const addDates = (
+  heap: Heap,
+  tools: Tools,
+  times: ReturnType<typeof createDateTimes>,
+  toNumber: (value: JsValue) => JsValue,
+) => {
   const requireDate = (value: JsValue): JsObject => {
     if (value instanceof JsObject && value.className === "Date") return value;
     throw heap.createError("TypeError", "this is not a Date object.");
   };
 
-  const readArguments = (args: readonly JsValue[]) =>
-    args.map((value) => Number(heap.toConcrete(heap.toPrimitive(value, "number"), VARYING)));
+  const isComputed = (values: readonly JsValue[]) =>
+    !values.every(isPrimitive) && !values.some(isUnknown);
 
-  const readTime = (args: readonly JsValue[]) => {
+  const setTime = (object: JsObject, time: JsValue) => {
+    if (Object.is(time, object.time)) return;
+    heap.touch(object);
+    object.time = time;
+  };
+
+  const settle = (value: JsValue) => Number(heap.toConcrete(value, VARYING));
+
+  const joinTime = (args: readonly JsValue[], isLocal: boolean) => {
+    const inputs = args.slice(0, Date.length).map(toNumber);
+    if (isComputed(inputs) && (!isLocal || times.isLocalUtc())) {
+      const time = times.createTime(inputs);
+      if (time !== undefined) return time;
+    }
+    const settled = inputs.map(settle);
+    return isLocal
+      ? Reflect.construct(Date, settled).getTime()
+      : Reflect.apply(Date.UTC, Date, settled);
+  };
+
+  const readTime = (args: readonly JsValue[]): JsValue => {
     const value = args[0];
     if (args.length === 0) {
       const now = heap.readHost("new Date()", PINNED_TIME);
       if (typeof now === "number") return now;
       throw heap.refuse("a read of the time now");
     }
-    if (args.length > 1) return Reflect.construct(Date, readArguments(args)).getTime();
+    if (args.length > 1) return joinTime(args, true);
     if (value instanceof JsObject && value.className === "Date") return value.time;
-    const primitive = heap.toConcrete(heap.toPrimitive(value, "default"), VARYING);
-    return new Date(typeof primitive === "string" ? primitive : Number(primitive)).getTime();
+    const primitive = heap.toPrimitive(value, "default");
+    if (
+      isComputed([primitive]) &&
+      (primitive instanceof Quotient ||
+        (primitive instanceof Symbolic && primitive.type === "number"))
+    ) {
+      return times.clip(times.toInteger(primitive));
+    }
+    const concrete = heap.toConcrete(primitive, VARYING);
+    return new Date(typeof concrete === "string" ? concrete : Number(concrete)).getTime();
   };
 
   const constructor = tools.addConstructor(
@@ -43,7 +77,7 @@ export const addDates = (heap: Heap, tools: Tools) => {
     Date,
   );
   tools.addMethods(constructor.constructor, {
-    UTC: (_receiver, args) => Reflect.apply(Date.UTC, Date, readArguments(args)),
+    UTC: (_receiver, args) => joinTime(args, false),
     now: () => heap.readHost("Date.now()", PINNED_TIME),
     parse: (_receiver, args) => Date.parse(heap.toText(args[0])),
   });
@@ -59,13 +93,18 @@ export const addDates = (heap: Heap, tools: Tools) => {
           throw heap.refuse("toJSON of a value that isn't a Date");
         }
         const object = requireDate(receiver);
-        const date = new Date(object.time);
-        const inputs = readArguments(args);
-        const result: unknown = tools.runHost(name, () => Reflect.apply(method, date, inputs));
-        if (!Object.is(date.getTime(), object.time)) {
-          heap.touch(object);
-          object.time = date.getTime();
+        const inputs = args.slice(0, method.length).map(toNumber);
+        const called = isComputed([object.time, ...inputs])
+          ? times.callMethod(name, object.time, inputs)
+          : undefined;
+        if (called !== undefined) {
+          setTime(object, called.time);
+          return called.result;
         }
+        const date = new Date(settle(object.time));
+        const settled = inputs.map(settle);
+        const result: unknown = tools.runHost(name, () => Reflect.apply(method, date, settled));
+        setTime(object, date.getTime());
         return tools.fromHost(result);
       }),
     );

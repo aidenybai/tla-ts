@@ -232,7 +232,7 @@ export class JsObject {
   isRevoked = false;
   pattern: RegExp | undefined = undefined;
   typed: TypedParts | undefined = undefined;
-  time = NaN;
+  time: JsValue = NaN;
   mapped: Map<Key, Binding> | undefined = undefined;
   host: object | undefined = undefined;
   term: string | undefined = undefined;

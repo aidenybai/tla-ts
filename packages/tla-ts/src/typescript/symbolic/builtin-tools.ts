@@ -153,7 +153,7 @@ export const createTools = (heap: Heap, globals: JsObject) => {
     if (!(concrete instanceof JsObject)) return concrete;
     if (concrete.host !== undefined) return concrete.host;
     if (concrete.typed !== undefined) return concrete.typed.elements;
-    if (concrete.className === "Date") return new Date(concrete.time);
+    if (concrete.className === "Date") return new Date(Number(heap.toConcrete(concrete.time)));
     if (concrete.className === "Array" && depth < MOST_NESTED) {
       return list(concrete).map((inner) => toHost(inner, depth + 1));
     }

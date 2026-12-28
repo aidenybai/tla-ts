@@ -61,7 +61,7 @@ export interface ObjectState {
   base: ArrayBase | undefined;
   entries: Map<JsValue, JsValue> | undefined;
   elements: TypedArray | undefined;
-  time: number;
+  time: JsValue;
 }
 
 /** What a run changed of the objects and variables that the program's modules made. */

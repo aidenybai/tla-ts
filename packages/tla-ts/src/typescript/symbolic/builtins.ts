@@ -30,6 +30,7 @@ import {
   type Key,
   type ObjectClass,
 } from "./values";
+import { createDateTimes } from "./date-times";
 import { addDates } from "./dates";
 import { addTimers } from "./timers";
 import { addUrls } from "./urls";
@@ -1188,7 +1189,7 @@ export const createGlobals = (
   const createPattern = addPatterns(heap, tools, texts);
   const getHostModule = addHostObjects(heap, tools, addTypedArrays(heap, globals, tools));
   addJson(heap, globals, tools, texts);
-  addDates(heap, tools);
+  addDates(heap, tools, createDateTimes(heap, arithmetic), toNumber);
   addUrls(heap, tools);
   addEvents(heap, tools, isTruthy);
   const promises = addPromises(heap, globals, tools, addTimers(heap, globals, tools));
