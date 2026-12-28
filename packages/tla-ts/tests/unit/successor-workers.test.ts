@@ -1600,7 +1600,7 @@ export const isBelowCorner = () => x + y < 2 * size;
       1,
       reportedEvents,
     );
-    noted.forEach((events, index) => {
+    for (const [index, events] of noted.entries()) {
       channel.port2.postMessage({
         kind: "expanded",
         index,
@@ -1615,13 +1615,13 @@ export const isBelowCorner = () => x + y < 2 * size;
         flags: getValueFlags(),
         events,
       } satisfies WorkerMessage);
-    });
+    }
     const expandedAgain: number[] = [];
-    noted.forEach((events, index) => {
-      if (workers.take(index) !== undefined) return;
+    for (const [index, events] of noted.entries()) {
+      if (workers.take(index) !== undefined) continue;
       expandedAgain.push(index);
       for (const event of events ?? []) reportedEvents.add(event);
-    });
+    }
     channel.port1.close();
     expect(expandedAgain).toEqual([2]);
   });
