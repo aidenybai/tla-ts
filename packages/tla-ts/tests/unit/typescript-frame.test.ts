@@ -457,7 +457,7 @@ describe("choose the start values of a variable without an initializer", () => {
       "at undefined where such a union has more values",
       " fourth: Digit;",
       [
-        "tla-ts starts entry at undefined, as Node does: it has 80,000 values, more than the 10,000 that tla-ts lists for a union of mixed values inside another union",
+        "tla-ts starts entry at undefined, as Node does: { first: Digit; second: Digit; third: Digit; fourth: Digit; item: Item; } isn't finite: it has 80,000 values, more than the 10,000 that tla-ts lists for a union of mixed values inside another union",
       ],
     ],
   ])("starts it %s", (_label, field, notes) => {
