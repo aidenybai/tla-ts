@@ -204,7 +204,7 @@ export const Menu`,
   ];
 
   it.each(["on", "off", "differential"])(
-    "reads a style object and a click as Chrome does, with the step engine %s",
+    "reads a style object and a mouse click as Chrome does, with the step engine %s",
     (stepEngine) => {
       const outcome = checkComponents("members.tsx", MEMBERS, [], "production", stepEngine);
       expect(outcome.node).toEqual([]);
