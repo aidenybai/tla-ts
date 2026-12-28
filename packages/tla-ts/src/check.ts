@@ -262,6 +262,8 @@ export interface CheckOptions {
   learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec | Promise<LearnedSpec>;
   /** The host's answer, as TLA+, to a key of HostLearn that the spec's tables leave out. */
   answerHost?: (key: Value) => string | undefined;
+  /** The view that hides only the order in which node:zlib's work finished, where the compiler added one. */
+  orderView?: string;
 }
 
 export interface LearnedSpec {
@@ -272,6 +274,7 @@ export interface LearnedSpec {
   getWorkerProgram?: () => WorkerProgram;
   learnKeys?: (keys: readonly (Value | undefined)[]) => LearnedSpec | Promise<LearnedSpec>;
   answerHost?: (key: Value) => string | undefined;
+  orderView?: string;
 }
 
 export interface TraceSpecOptions {
@@ -639,13 +642,17 @@ interface TypedStep {
   action: SpecAction | undefined;
 }
 
+const hasGivenView = (options: CheckOptions, config: ModelConfig, search: Search) =>
+  search.isViewed && (options.orderView === undefined || config.view !== options.orderView);
+
 const getStateKeeper = (options: CheckOptions, config: ModelConfig, search: Search) => {
   if (options.coverage !== undefined) return "-coverage";
   if (options.isContinued === true) return "-continue";
   if (config.checkDeadlock) return "-checkDeadlock";
   if (config.properties.length > 0) return `the property ${config.properties[0]}`;
   if (config.actionConstraints.length > 0) return `the constraint ${config.actionConstraints[0]}`;
-  if (search.isSymmetric || search.isViewed) return "TLA.view or TLA.symmetric";
+  if (search.isSymmetric || hasGivenView(options, config, search))
+    return "TLA.view or TLA.symmetric";
   if (options.dump !== undefined) return "-dump";
   return options.stateGraph === undefined ? undefined : "the invariant Linearizable";
 };
@@ -3123,7 +3130,7 @@ const searchStates = (
     !liveness &&
     !search.isConstrained &&
     !search.isSymmetric &&
-    !search.isViewed &&
+    !hasGivenView(options, config, search) &&
     !hasPostconditions &&
     !options.isContinued &&
     config.properties.length === 0 &&

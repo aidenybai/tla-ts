@@ -57,6 +57,24 @@ export const run = () => {
 };
 `;
 
+const PACK_IMPORT = `import { deflateRaw } from "node:zlib";\n`;
+const PACK = `let size = 0;
+export const pack = () => {
+  if (size === 0) deflateRaw("a", (_error, packed) => { size = packed.length; });
+};
+`;
+const PACKED_THROTTLE = `${PACK_IMPORT}let last = 0;
+let runs = 0;
+export const run = () => {
+  const now = performance.now();
+  if (now - last < 100) return;
+  last = now;
+  runs = (runs + 1) % 3;
+};
+${PACK}`;
+
+const PACKED_SETTINGS: CheckSettings = { maxStoredValues: 3_000_000 };
+
 const DOUBLE_CLICK = `let last = 0;
 let isDouble = false;
 export const click = () => {
@@ -172,6 +190,15 @@ describe("ends a check whose later states allow only times that an earlier state
     });
   });
 
+  it("of a throttle beside node:zlib", async () => {
+    const source = PACKED_THROTTLE + getInvariant("runs < 3");
+    expect(await checkModel(source, PACKED_SETTINGS)).toMatchObject({
+      status: "success",
+      distinct: 8,
+      queued: 0,
+    });
+  });
+
   it("with the same counts on four workers", () => {
     const directory = copyFixtures("passing");
     writeFileSync(join(directory, "step.ts"), CLASS_THROTTLE + getInvariant("throttle.count < 3"));
@@ -192,6 +219,19 @@ describe("reports the failure that the whole search reports", () => {
     expect(result.status).toBe("invariant-violation");
     expect(result.trace).toHaveLength(5);
     expect(result.trace).toEqual(whole.trace);
+  });
+
+  it("of an order in which node:zlib's work finishes, beside a throttle", async () => {
+    const source = `${PACKED_THROTTLE}let done = "";
+export const packBoth = () => {
+  if (done !== "") return;
+  deflateRaw("a", () => { done += "a"; });
+  deflateRaw("b", () => { done += "b"; });
+};
+${getInvariant('done !== "ba"')}`;
+    const result = await checkModel(source, PACKED_SETTINGS);
+    expect(result.status).toBe("invariant-violation");
+    expect(result.trace.at(-1)).toContain("task order");
   });
 
   it("two steps after a state that covers a dropped one", async () => {
@@ -313,6 +353,17 @@ describe("proves that nothing reads a counter beside a stored time", () => {
     ["a rate limiter that counts each call", COUNTED_LIMITER, "used <= 2"],
   ])("in %s", async (_title, source, condition) => {
     expect(await checkCounted(source + getInvariant(condition))).toMatchObject({
+      status: "success",
+      counter: { name: "store.count", isCountingUp: true },
+    });
+  });
+
+  it.each([
+    ["a counter in a model", STORE + ADD],
+    ["a throttle that counts each run", COUNTED_RUNS],
+  ])("in %s that imports node:zlib and never compresses", async (_title, steps) => {
+    const source = `${PACK_IMPORT}${steps}${PACK.replace("size === 0", "size === 1")}${getInvariant("size === 0")}`;
+    expect(await checkCounted(source)).toMatchObject({
       status: "success",
       counter: { name: "store.count", isCountingUp: true },
     });
@@ -751,6 +802,12 @@ describe("warns once about what keeps every state, when a step stores a time", (
       "1",
     ],
     ["TLA.view or TLA.symmetric", "TLA.view(() => runs);", "1"],
+    ["TLA.view or TLA.symmetric", "export const OrderView = TLA.view(() => runs);", "1"],
+    [
+      "TLA.view or TLA.symmetric",
+      `${PACK_IMPORT}${PACK}export const OrderView = TLA.view(() => runs);`,
+      "1",
+    ],
     [
       "TLA.view or TLA.symmetric",
       'type User = "u1" | "u2"; TLA.symmetric<User>(); let user: User | null = null; export const pick = (picked: User) => { user = picked; };',

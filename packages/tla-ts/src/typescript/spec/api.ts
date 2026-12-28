@@ -119,6 +119,7 @@ export const compileJsTla = (
       preparedModules: compiled.preparedModules,
       learnKeys: (keys) => getCompiled(compiled.learnKeys(keys)),
       answerHost: compiled.answerHost,
+      orderView: compiled.orderView,
     };
   };
   return {
