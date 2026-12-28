@@ -23,6 +23,7 @@ const checkInAllModes = async (source: string, settings: CheckSettings = {}) => 
     expect(getCounts(result)).toEqual(getCounts(plain));
     expect(result.trace).toEqual(plain.trace);
     expect(result.locations).toEqual(plain.locations);
+    expect(result.notes).toEqual(native.notes);
   }
   return native;
 };
@@ -97,6 +98,58 @@ export const holds = () => count < 3;
 `);
     expect(native.status).toBe("success");
     expect(native.distinct).toBeGreaterThan(3);
+  });
+});
+
+describe("names only the function that starts a task or throws", () => {
+  const getModel = (last: string) => `let count = 0;
+export const next = () => {
+  count = (count + 1) % 3;
+};
+export const wait = () => {
+  if (count === 1) setImmediate(() => {});
+};
+export const reset = () => {
+  count = 0;
+};
+export const stay = () => {
+  if (count === 5) count = 0;
+};
+export const last = () => {
+  ${last}
+};
+`;
+
+  it.each([
+    ["in a check that finds no error", "count = 0;", "success", ["wait: immediate"]],
+    [
+      "where a later call throws",
+      'if (count === 2) throw new Error("late");',
+      "success",
+      ["wait: immediate", "last: throw"],
+    ],
+    [
+      "where the same call throws",
+      'if (count === 2) {\n    setImmediate(() => {});\n    throw new Error("late");\n  }',
+      "success",
+      ["wait: immediate", "last: immediate", "last: throw"],
+    ],
+    [
+      "where a later call stops and the tracing evaluator runs it again",
+      'if (count === 2) void fetch("http://localhost");',
+      "error",
+      ["wait: immediate"],
+    ],
+    [
+      "where a call that starts a task stops",
+      'setImmediate(() => {});\n  if (count === 2) void fetch("http://localhost");',
+      "error",
+      ["last: immediate", "wait: immediate"],
+    ],
+  ])("%s", async (_title, last, status, notes) => {
+    const native = await checkInAllModes(getModel(last), { isStrict: false });
+    expect(native.status).toBe(status);
+    expect(native.notes).toEqual(notes);
   });
 });
 
