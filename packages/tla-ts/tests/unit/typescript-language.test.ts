@@ -905,6 +905,34 @@ TLA.always((before: { count: number }) => count - before.count !== 1);
   });
 });
 
+describe("a property of state that no action changes", () => {
+  it.each([
+    ["TLA.eventually", "TLA.eventually(() => box.total === 1);", 13],
+    ["TLA.eventually", "TLA.eventually(() => box.total === 0);", 0],
+    ["TLA.leadsTo", "TLA.leadsTo(() => box.total === 0, () => box.total === 1);", 13],
+    ["TLA.leadsTo", "TLA.leadsTo(() => box.total === 1, () => box.total === 2);", 0],
+    ["TLA.always", "TLA.always(TLA.eventually(() => box.total === 1));", 13],
+    ["TLA.refines", 'TLA.refines("./Abstract.tla", () => ({ total: box.total }));', 13],
+  ])("checks %s in the one state: %s", async (_operator, property, status) => {
+    const folder = writeFiles({
+      "Abstract.tla": `---- MODULE Abstract ----
+VARIABLE total
+Init == total = 1
+Next == UNCHANGED total
+Spec == Init /\\ [][Next]_total
+====
+`,
+      "main.ts": `const box = { total: 0 };
+export const read = () => box.total;
+${property}
+`,
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.output).not.toContain("0 distinct states generated");
+    expect(result.status).toBe(status);
+  });
+});
+
 describe("the TLA module that a program runs with", () => {
   it("returns each function as it is and checks nothing", async () => {
     const double = (value: number) => value * 2;
