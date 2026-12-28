@@ -40,7 +40,8 @@ import { createModuleExports, type ExportBinding } from "./module-exports";
 import { createComponentReader, NUMBERS, type ReactProject, TEXTS } from "./react";
 import { returnsStatefulFunction } from "./returned-function";
 import { getReturnedMethods } from "./returned-methods";
-import { getSkippedMemberNotes } from "./skipped-members";
+import { EITHER_FORMAT, getSkippedMemberNotes } from "./skipped-members";
+import { getUnfiredHandlers } from "./unfired-handlers";
 import {
   type ClassInstance,
   type LimitedInstance,
@@ -5724,6 +5725,16 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
         methods: new Set<ts.Node>(instanceMethods.map((method) => method.node)),
       },
     ),
+    ...called.flatMap((definition) => {
+      const unfired = components.has(definition)
+        ? getUnfiredHandlers(checker, definition.node)
+        : [];
+      return unfired.length === 0
+        ? []
+        : [
+            `${SKIPPED_EXPORT}${EITHER_FORMAT.format(unfired)} handler that ${getShownName(definition)} renders: it fires only clicks, submits and changes`,
+          ];
+    }),
   );
   const typeTermNames = typeTermBodies.map(() => names.getFresh("TypeTerm"));
   const getNamedTypeTerm = (text: string) =>
