@@ -1367,6 +1367,21 @@ export const isShallow = () => depth < 4;
     expect(result.trace).toEqual(expected.trace);
   });
 
+  it("finds the fault of a thrown counter", async () => {
+    const source = `${STORE}${ADD}let turns = 0;
+export const turn = () => {
+  turns++;
+  if (turns === 3) throw store.count;
+};
+`;
+    const expected = await checkLate(source);
+    expect(expected.message).toContain("turn throws: 0");
+    const result = await checkEarly(source);
+    expect(result.message).toBe(expected.message);
+    expect(getCounts(result)).toEqual(getCounts(expected));
+    expect(result.trace).toEqual(expected.trace);
+  });
+
   it("finds the fault of a thrown error whose message returns it", async () => {
     const source = `${STORE}${ADD}let turns = 0;
 export const turn = () => {
