@@ -2645,6 +2645,27 @@ export const isLeft = () => {
     ).not.toContain("isKept ==\n  TRUE\n");
   });
 
+  it.each([
+    "Math.abs(count + 9) === count + 9",
+    "Math.floor((count - 21) / 7) === Math.floor(count / 7) - 3",
+    "Math.floor((count * 14 + 9) / 7) === count * 2 + 1",
+    "(count * 6 + 9) / 3 === count * 2 + 3",
+  ])("knows that %s", (claim) => {
+    expect(
+      compileProgram(
+        `${COUNTER}export const isKept = () => count < -9 || count > 7 || ${claim};\n`,
+      ),
+    ).toContain("isKept ==\n  TRUE\n");
+  });
+
+  it("asks for the sign of a size that may be 0", () => {
+    expect(
+      compileProgram(
+        `${COUNTER}export const isKept = () => count < 0 || Object.is(Math.abs(count), count);\n`,
+      ),
+    ).not.toContain("isKept ==\n  TRUE\n");
+  });
+
   it.each(["NaN - count", "count * NaN", "count / NaN", "NaN % count"])("computes %s", (sum) => {
     expect(
       compileProgram(`${COUNTER}export const isKept = () => Number.isNaN(${sum});\n`),

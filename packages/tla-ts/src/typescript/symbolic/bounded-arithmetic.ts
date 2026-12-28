@@ -136,6 +136,11 @@ export const createBoundedArithmetic = (heap: Heap) => {
       return COMPUTED[operator](left, right);
     }
     const key = `(${getKey(left)}) ${operator} (${getKey(right)})`;
+    const whole =
+      operator === "/" && left instanceof Symbolic && Number.isInteger(right) && Number(right) > 1
+        ? sums.divideExactly(left, BigInt(Number(right)))
+        : undefined;
+    if (whole !== undefined) return renameNumber(whole, key);
     if (operator === "/" || operator === "%") {
       const cancelled = cancel(operator, left, Number(right));
       if (cancelled !== undefined) return renameNumber(cancelled, key);
@@ -173,6 +178,13 @@ export const createBoundedArithmetic = (heap: Heap) => {
     const isNegative = limits.high !== undefined && limits.high <= 0n;
     const key = `${rounding} ${value.key}`;
     const divisor = value.divisor;
+    const wholes =
+      rounding === "floor" || (rounding === "trunc" && isPositive)
+        ? sums.divideWholes(value.dividend, divisor)
+        : undefined;
+    if (wholes !== undefined) {
+      return limit(renameNumber(wholes, key), getQuotientLimits(limits, divisor, rounding));
+    }
     const rounded =
       rounding === "floor" || (rounding === "trunc" && isPositive)
         ? nameNumber(divideDown({ dividend: value.dividend, divisor, isPositive }), key)
@@ -210,7 +222,7 @@ export const createBoundedArithmetic = (heap: Heap) => {
     const scaled = calculate("*", new Symbolic("number", value.dividend), scale);
     const raised = calculate("/", calculate("+", scaled, size / 2), size);
     const key = `round ${value.key}`;
-    if (typeof raised === "number") return nameNumber(getNumber(BigInt(Math.floor(raised))), key);
+    if (typeof raised === "number") return renameNumber(Math.floor(raised), key);
     return renameNumber(raised instanceof Quotient ? round("floor", raised) : raised, key);
   };
 
@@ -316,8 +328,8 @@ const nameNumber = (value: Value, key: string): JsValue =>
     : new Symbolic("number", value, key);
 
 const renameNumber = (value: JsValue, key: string): JsValue =>
-  value instanceof Symbolic
-    ? nameNumber(value.value, key)
+  value instanceof Symbolic || value === 0
+    ? nameNumber(getPresent(getIntegerTerm(value)), key)
     : value instanceof Quotient
       ? new Quotient(value.dividend, value.divisor, key, value.isRemainder)
       : value;

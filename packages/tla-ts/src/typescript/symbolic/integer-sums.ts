@@ -145,5 +145,20 @@ export const createIntegerSums = (heap: Heap, arithmetic: LimitedArithmetic) => 
       : getRelation(">=", writeSum(rest), writeInteger(bound), heap.node);
   };
 
-  return { divideSum, isSumAtLeast, readSum, writeSum };
+  const divideExactly = (dividend: JsValue, divisor: bigint): JsValue | undefined => {
+    const sum = readSum(dividend);
+    return sum.offset % divisor === 0n && getCommonFactor(sum) % divisor === 0n
+      ? writeSum(divideTerms(sum, divisor))
+      : undefined;
+  };
+
+  const divideWholes = (dividend: Value, divisor: bigint): JsValue | undefined => {
+    const sum = readTerm(dividend);
+    const isShifted = sum.offset < 0n || sum.offset >= divisor;
+    return isShifted || [...sum.terms.values()].some((term) => term.factor % divisor === 0n)
+      ? writeSum(divideSum(sum, divisor))
+      : undefined;
+  };
+
+  return { divideExactly, divideSum, divideWholes, isSumAtLeast, readSum, writeSum };
 };
