@@ -177,7 +177,7 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
       run: (receiver, args) => {
         const storage = requireStorage(receiver);
         return runInContext(new Map([...heap.context, [storage, args[0]]]), () =>
-          heap.call(args[1], undefined, args.slice(2)),
+          heap.call(args[1], null, args.slice(2)),
         );
       },
     });

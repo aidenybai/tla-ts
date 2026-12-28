@@ -35,12 +35,18 @@ export const PROOF_NAMES: ReadonlySet<string> = new Set([
   "TypeOK",
   "Inv",
   "Invariance",
+  "ExampleInt",
+  "ExampleNat",
+  "ExampleSTRING",
+  "ExampleSeq",
   ...HELPERS.map((helper) => helper.name),
 ]);
 
 /** A formula that is proved on its own: for every value, for every state that has the right types, or for the initial states. */
 export interface Theorem extends Action {
   scope: "constant" | "typed" | "initial";
+  /** The method that proves it, where that isn't the default. */
+  method?: string;
 }
 
 interface ModuleVariable {
@@ -90,24 +96,50 @@ const formatTheorem = (theorem: Theorem, helpers: readonly string[]) => {
       : `\\A ${formatBounds(theorem)} : ${formatCall(theorem)}`;
   const premise = theorem.scope === "typed" ? "TypeOK" : theorem.scope === "initial" ? "Init" : "";
   const names = [theorem.name, ...(premise === "" ? [] : [premise]), ...helpers];
-  return `${theorem.text}\n\nTHEOREM ${premise === "" ? claim : `${premise} => ${theorem.parameters.length === 0 ? claim : `(${claim})`}`}\n  BY DEF ${names.join(", ")}`;
+  return `${theorem.text}\n\nTHEOREM ${premise === "" ? claim : `${premise} => ${theorem.parameters.length === 0 ? claim : `(${claim})`}`}\n  BY ${theorem.method === undefined ? "" : `${theorem.method} `}DEF ${names.join(", ")}`;
 };
 
-const formatLawModule = (parts: ModuleParts) => {
-  const theorems = parts.theorems ?? [];
+export const formatLawModule = (name: string, theorems: readonly Theorem[]) => {
   const helpers = getHelpers(theorems.map((theorem) => theorem.text));
   const names = helpers.map((helper) => helper.name);
   return `${[
-    `---- MODULE ${parts.name} ----\nEXTENDS Integers, Sequences, FiniteSets, TLAPS`,
+    `---- MODULE ${name} ----\nEXTENDS Integers, Sequences, FiniteSets, TLAPS`,
     ...helpers.map((helper) => helper.text),
     ...theorems.map((theorem) => formatTheorem(theorem, names)),
     "====",
   ].join("\n\n")}\n`;
 };
 
+const getExampleDomain = (domain: string) =>
+  domain.replace(/"(?:[^"\\]|\\.)*"|\b(?:Int|Nat|STRING|Seq)\b/g, (text) =>
+    text.startsWith('"') ? text : `Example${text}`,
+  );
+
+/** Writes a module that looks for small values that break a theorem. */
+export const formatExampleModule = (theorem: Theorem) => {
+  const helpers = getHelpers([theorem.text]).map((helper) => helper.text);
+  const picked = theorem.parameters.map(
+    (parameter) => `${parameter.name} \\in {RandomElement(${getExampleDomain(parameter.domain)})}`,
+  );
+  const broken = `~${formatCall(theorem)}`;
+  return `${[
+    "---- MODULE Example ----\nEXTENDS Integers, Sequences, FiniteSets, TLC",
+    "ExampleInt == {-32, -2, -1, 0, 1, 2, 3, 10, 32, 1000}",
+    "ExampleNat == {0, 1, 2, 3, 10, 32, 1000}",
+    'ExampleSTRING == {"", "a", "b", "ab", "0", "1"}',
+    "ExampleSeq(S) == UNION {[1..n -> S] : n \\in 0..2}",
+    ...helpers,
+    theorem.text,
+    picked.length === 0
+      ? `ASSUME ${broken}`
+      : `ASSUME \\E try \\in 1..2000 : \\E ${picked.join(", ")} : ${broken}`,
+    "====",
+  ].join("\n\n")}\n`;
+};
+
 /** Writes a module whose theorems state that each invariant holds in every state of the program. */
 export const formatProofModule = (parts: ModuleParts) => {
-  if (parts.variables.length === 0) return formatLawModule(parts);
+  if (parts.variables.length === 0) return formatLawModule(parts.name, parts.theorems ?? []);
   const actions = parts.actions;
   const theorems = parts.theorems ?? [];
   const definitions = [
