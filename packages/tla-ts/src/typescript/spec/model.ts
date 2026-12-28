@@ -3222,6 +3222,29 @@ const planModel = (
           location,
         };
   };
+  const checkFairness: Expression[] = [];
+  const addCheckStep = (name: string, step: Expression) => {
+    checkSteps.push(step);
+    const tags = exported.get(name)?.tags;
+    const kind = tags?.has("strongFair")
+      ? "StrongFairness"
+      : tags?.has("fair")
+        ? "WeakFairness"
+        : undefined;
+    if (kind === undefined) return;
+    const location = module.location;
+    const getFair = (action: Expression): Expression => ({
+      kind,
+      subscript: { kind: "Identifier", name: "vars", location },
+      action,
+      location,
+    });
+    checkFairness.push(
+      step.kind === "Exists"
+        ? { ...step, kind: "Forall", body: getFair(step.body) }
+        : getFair(step),
+    );
+  };
   const checkStepNames = new Set(
     config.invariants.filter((name) => {
       const definition = definitions.get(name);
@@ -3282,7 +3305,8 @@ const planModel = (
         const holds = quantify(bounds, defineCheck(name, kind, bounds)(started, names));
         defineAssumed(name, skipUnbuilt(name, bounds, holds));
       }
-      checkSteps.push(
+      addCheckStep(
+        name,
         defineCheckStep(
           name,
           isSettled
@@ -3500,7 +3524,8 @@ const planModel = (
       const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}]) ELSE PrintT(${outcome}[4])`;
       if (isStateless) {
         changes.push(changed);
-        checkSteps.push(
+        addCheckStep(
+          name,
           defineCheckStep(
             name,
             isSettled
@@ -3866,7 +3891,21 @@ const planModel = (
   }
   const spec = definitions.get("Spec");
   if (spec?.kind === "Operator") {
-    steps.push(printDefinition({ ...spec, body: rewriteGuards(spec.body) }));
+    const body = rewriteGuards(spec.body);
+    steps.push(
+      printDefinition({
+        ...spec,
+        body:
+          checkFairness.length === 0
+            ? body
+            : {
+                kind: "And",
+                operands: [body, ...checkFairness],
+                isBulleted: true,
+                location: module.location,
+              },
+      }),
+    );
   }
   const fields = [
     ...(isMounting
