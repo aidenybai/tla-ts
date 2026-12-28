@@ -37,7 +37,21 @@ export interface ProofSpec {
   undescribed?: readonly string[];
   /** The properties that the proof leaves to the model checker. */
   unproved?: readonly string[];
+  /** The laws and contracts that assume something, each with a module that proves that nothing meets it. */
+  assuming?: readonly AssumingLaw[];
 }
+
+export interface AssumingLaw {
+  name: string;
+  node: ts.Node;
+  /** A module that proves that nothing meets what the law assumes. */
+  source: string;
+  /** A module that holds where some small values meet it. */
+  example: string;
+}
+
+export const getUnmetMessage = (name: string) =>
+  `No input meets what ${name} assumes, so a proof of it would say nothing`;
 
 const getWrittenRoot = (node: ts.Node): ts.Expression | undefined => {
   if (

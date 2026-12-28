@@ -18,6 +18,7 @@ function $tlaTry(run, unmet) {
   try { return run(); } catch (error) { if (error === Symbol.for("tla-ts:unmet")) return unmet; throw error; }
 }
 function $tlaAssuming(run) { return $tlaTry(run, true) === true; }
+function $tlaMet(name, holds) { process.getBuiltinModule("tla-ts:state", "met", name); return holds; }
 function $tlaEq(left, right) { return $tlaIsAlike(left, right, []); }`;
 
 const PROOF_CODE = `
