@@ -258,7 +258,10 @@ export const createHeap = (
   };
 
   const listWritten = (position: number) => {
-    const all = [...epochs.slice(position), ...visits.map((visit) => visit.hidden)];
+    const all = [
+      ...epochs.slice(position),
+      ...visits.flatMap((visit) => (position > visit.start ? [] : [visit.hidden])),
+    ];
     return {
       objects: new Set(all.flatMap((epoch) => [...epoch.objects.keys()])),
       bindings: new Set(all.flatMap((epoch) => [...epoch.bindings.keys()])),
