@@ -3,6 +3,7 @@ import { createJavaRandom, type JavaRandom } from "./tlc/random";
 import { createFunction, createRecord, type Value } from "./values";
 import type { EvalControl, State } from "./evaluate";
 import type { FileSystem } from "./json";
+import type { LiteralCalls } from "./literals";
 import type { LiveSource } from "./liveness-checker";
 import type { SpecAction } from "./spec-description";
 import type { TlcVersion } from "./tlc/version";
@@ -94,6 +95,9 @@ export interface CheckerRuntime {
   evalControl: EvalControl;
   leftTask: LeftTask | undefined;
   onTaskLeft: TaskListener | undefined;
+  metLaws: Set<string>;
+  onLawMet: ((name: string) => void) | undefined;
+  literalCalls: LiteralCalls | undefined;
 }
 
 export const reportLeftTask = (
@@ -264,6 +268,9 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     evalControl: "Clear",
     leftTask: undefined,
     onTaskLeft: undefined,
+    metLaws: new Set(),
+    onLawMet: undefined,
+    literalCalls: undefined,
   };
   return runtime;
 };

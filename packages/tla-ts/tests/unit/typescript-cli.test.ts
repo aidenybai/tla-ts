@@ -2150,6 +2150,32 @@ export class Draft {
       expect(result.stdout).toContain("Model checking completed. No error has been found.");
     });
 
+    it("calls no method of a class whose constructor has too many argument lists", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(
+        join(directory, "failures.ts"),
+        `export class Failure {
+  private count = 0;
+  constructor(first: unknown, second: unknown, third: unknown, fourth: unknown, fifth: unknown) {
+    this.count = [first, second, third, fourth, fifth].length;
+  }
+  size(): number {
+    return this.count;
+  }
+}
+export const getSize = (): number => 1;
+`,
+      );
+      const result = runCli(directory, ["failures.ts"]);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain(
+        'tla-ts calls no Failure.size: the parameters of new Failure make 16,807 argument lists with unknown := undefined, null, 0, "", true, {}, [], more than the 10,000 it calls with values in place of a type\n',
+      );
+      expect(result.stdout).toContain(
+        "tla-ts checks 1 of the 2 functions that failures.ts exports",
+      );
+    });
+
     it("calls no method of a class whose constructor takes a callback, which only the loaded module builds", () => {
       const directory = copyFixtures("passing");
       writeFileSync(
@@ -2672,7 +2698,7 @@ ${HALF.replace("WRONG", "false")}`;
           /^tla-ts stopped a check with Grid at 1,\d{3} states, and there may be more\. It called Grid\.move, Grid\.climb on every new instance but not in every later state, so it may have missed a fault$/m,
         );
         expect(result.stdout).toContain(
-          "To choose the states that tla-ts checks instead, add a method with the tag @constraint to Grid that returns true in them and false in the others\n",
+          "To choose the states that tla-ts checks instead, write TLA.constraint((instance: Grid) => …) that returns true in them and false in the others\n",
         );
       });
 
@@ -2728,10 +2754,9 @@ export class Reader {
 
       it("checks every state that the class's own constraint allows, past the limit", () => {
         const result = check(
-          getGrid(
-            35,
-            "\n  /** @constraint */\n  isInBounds(): boolean {\n    return this.across <= 35;\n  }",
-          ),
+          `import { TLA } from "tla";
+${getGrid(35, "\n  isInBounds(): boolean {\n    return this.across <= 35;\n  }")}TLA.constraint((grid: Grid) => grid.isInBounds());
+`,
         );
         expect(result.status).toBe(0);
         expect(result.stdout).toContain(", 1296 distinct states found, 0 states left on queue.");
@@ -2925,8 +2950,8 @@ export const isSmall = () => total < 100;
         const result = check(
           getAdder(5000)
             .replace('    if (item === "b") return;\n', "")
-            .replace("export const", "/** @eventually */\nexport const")
-            .replace("total < 5000", "total > 3"),
+            .replace("(): boolean => total < 5000;", "TLA.eventually((): boolean => total > 3);")
+            .replace("let total", 'import { TLA } from "tla";\nlet total'),
         );
         expect(result.status).toBe(75);
         expect(result.stdout).toContain(

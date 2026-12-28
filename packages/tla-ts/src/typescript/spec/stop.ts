@@ -68,6 +68,11 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
       /^tla-ts can't run Node's http\.(?:METHODS|STATUS_CODES|(?:isValid|validate)Header(?:Name|Value)), which reads or changes the host$/,
   },
   {
+    library: "url",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run the host's URLSearchParams, which JS\.tla leaves out$/,
+  },
+  {
     library: "crypto",
     firstMinor: 11,
     pattern:
@@ -167,11 +172,13 @@ export const getGoalKey = async (goal: StopGoal) =>
         ? (await import("./crypto")).getCryptoText()
         : goal === "zlib"
           ? (await import("./zlib-facade")).getZlibText()
-          : goal === "brotliDecoder"
-            ? (await import("./brotli")).getBrotliDecoderText()
-            : goal === "brotliEncoder"
-              ? (await import("./brotli")).getBrotliEncoderText()
-              : "",
+          : goal === "url"
+            ? (await import("./url")).getUrlText()
+            : goal === "brotliDecoder"
+              ? (await import("./brotli")).getBrotliDecoderText()
+              : goal === "brotliEncoder"
+                ? (await import("./brotli")).getBrotliEncoderText()
+                : "",
     ],
   ]);
 

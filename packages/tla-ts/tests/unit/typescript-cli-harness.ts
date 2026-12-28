@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -22,6 +22,13 @@ export const copyFixtures = (directory: string) => {
   copies.push(copy);
   cpSync(join(FIXTURES, directory), copy, { recursive: true });
   return copy;
+};
+
+export const writeCallers = (directory: string, text: string) => {
+  mkdirSync(join(directory, "callers"));
+  for (let index = 0; index < 200; index++) {
+    writeFileSync(join(directory, `callers/caller${index}.ts`), text);
+  }
 };
 
 export const runCli = (directory: string, args: string[]) =>

@@ -21,6 +21,7 @@ import type { FunctionNode } from "./proof-tree";
 import { createProgram, getProgramLibrary } from "./program";
 import { createModuleResolver, resolveTypedModule } from "./spec/resolve";
 import { isSearchLimit } from "./spec/tags";
+import { createLanguageSystem } from "../contracts/language-system";
 import { getProgramSystem, type ProgramSystem } from "./system";
 
 const Kind = ts.SyntaxKind;
@@ -28,7 +29,29 @@ const Kind = ts.SyntaxKind;
 export interface ProofSpec {
   name: string;
   source: string;
+  /** What the theorems take for granted. */
+  assumptions?: readonly string[];
+  /** The laws that running the code settles, before a prover sees them. */
+  checks?: readonly string[];
+  /** The calls that no contract describes, on paths that the prover must show never run. */
+  undescribed?: readonly string[];
+  /** The properties that the proof leaves to the model checker. */
+  unproved?: readonly string[];
+  /** The laws and contracts that assume something, each with a module that proves that nothing meets it. */
+  assuming?: readonly AssumingLaw[];
 }
+
+export interface AssumingLaw {
+  name: string;
+  node: ts.Node;
+  /** A module that proves that nothing meets what the law assumes. */
+  source: string;
+  /** A module that holds where some small values meet it. */
+  example: string;
+}
+
+export const getUnmetMessage = (name: string) =>
+  `No input meets what ${name} assumes, so a proof of it would say nothing`;
 
 const getWrittenRoot = (node: ts.Node): ts.Expression | undefined => {
   if (
@@ -403,7 +426,7 @@ const printProofModule = (name: string, module: ProofModule, entry: ts.SourceFil
 
 export const compileProofSpec = (options: CompileOptions): ProofSpec => {
   const fileName = (options.fileName ?? "spec.ts").replaceAll("\\", "/");
-  const system = getProgramSystem(options, fileName);
+  const system = createLanguageSystem(getProgramSystem(options, fileName), "prove-import");
   const program = createProgram(options.source, fileName, getProgramLibrary(options), system);
   const name = getModuleName(fileName);
   return {
