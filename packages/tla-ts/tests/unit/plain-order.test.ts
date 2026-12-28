@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import { createComparison, createSetFunctions, type PlainOrder } from "../../src/plain-order";
+import {
+  createComparison,
+  createPlainFunctions,
+  createSetFunctions,
+  type PlainOrder,
+} from "../../src/plain-order";
 import type { Plain } from "../../src/typed-tier-runtime";
 
 const RANKS = Int32Array.of(2, 0, 3, 1);
@@ -95,6 +100,25 @@ describe("order of plain values", () => {
         expect(subset?.run(mixed, large)).toBe(false);
       }
     }
+  });
+
+  it("stops at nested functions on integers and on model values, unless an earlier part differs", () => {
+    const set: PlainOrder = { kind: "list", item: { kind: "mixed" }, isLengthFirst: true };
+    const map: PlainOrder = { kind: "map", keys: set, values: set, isMixedKeyed: true };
+    const order: PlainOrder = {
+      kind: "fields",
+      fields: [
+        { position: 1, order: map },
+        { position: 0, order: NUMBER },
+      ],
+    };
+    const same = createPlainFunctions(RANKS, [{ name: "same0", helper: "same", order }]).same0;
+    const table: Plain[] = [[1], [5]];
+    const other: Plain[] = [[2 ** 32], [5]];
+    expect(same.run([1, table], [1, structuredClone(table)])).toBe(true);
+    expect(same.run([1, table], [1, [[1], [6]]])).toBe(false);
+    expect(same.run([1, table], [2, other])).toBe(false);
+    expect(() => same.run([1, table], [1, other])).toThrow();
   });
 
   it("orders sets by size, and functions by value alone", () => {
