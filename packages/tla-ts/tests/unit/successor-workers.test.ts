@@ -1611,6 +1611,7 @@ export const isBelowCorner = () => x + y < 2 * size;
       noted.map(() => 1),
       0,
       1,
+      () => undefined,
       reportedEvents,
     );
     for (const [index, events] of noted.entries()) {
