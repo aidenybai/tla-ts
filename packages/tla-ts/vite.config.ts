@@ -45,6 +45,7 @@ const SLOW_TESTS = [
   "step-engine-clock",
   "step-engine-strings",
   "successor-workers",
+  "typescript-assert",
   "typescript-check-types",
   "typescript-cli",
   "typescript-cli-classes",

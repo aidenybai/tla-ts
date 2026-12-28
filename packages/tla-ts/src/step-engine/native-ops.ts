@@ -607,7 +607,7 @@ const LOCALE_METHODS = new Set([
   "toLocaleTimeString",
   "localeCompare",
 ]);
-const PROGRAM_METHODS = new Set([...LOCALE_METHODS, "processGet", "nextTick"]);
+const PROGRAM_METHODS = new Set([...LOCALE_METHODS, "processGet", "nextTick", "getBuiltinModule"]);
 
 const FIELD_LAST = createField("last");
 const FIELD_RANDOMS = createField("randoms");
@@ -617,6 +617,7 @@ const FIELD_OPS = createField("ops");
 const FIELD_ASYNC_RESOURCE = createField("asyncResource");
 const FIELD_STACK = createField("stack");
 const FIELD_TRACE = createField("trace");
+const FIELD_HEADER = createField("header");
 const FIELD_HOST_MESSAGE = createField("hostMessage");
 const FIELD_DROPPED = createField("dropped");
 const FIELD_LIMIT = createField("limit");
@@ -9940,7 +9941,13 @@ export const createNativePorts = (program: Program): NativePorts => {
             const existingStack = getField(slots, FIELD_STACK);
             if (existingStack !== undefined) return fromTla(existingStack);
             const trace = getField(slots, FIELD_TRACE);
-            if (trace === undefined || getField(trace, FIELD_DROPPED) !== undefined) return NONE;
+            if (
+              trace === undefined ||
+              getField(trace, FIELD_DROPPED) !== undefined ||
+              getField(trace, FIELD_HEADER) !== undefined
+            ) {
+              return NONE;
+            }
             const limit = getField(trace, FIELD_LIMIT);
             if (typeof limit === "number" && limit < 0) return undefined;
             if (typeof limit === "number" && limit >= 0) {
