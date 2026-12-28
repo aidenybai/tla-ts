@@ -1145,7 +1145,9 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
       const [before, after] = [first, second].map((value) =>
         isTextLength(value) ? heap.toConcrete(value) : value,
       );
-      if (before !== first || after !== second) return applyBinary(kind, before, after);
+      if (!Object.is(before, first) || !Object.is(after, second)) {
+        return applyBinary(kind, before, after);
+      }
     }
     const symbol = ts.tokenToString(kind);
     const isBitwise = operator === undefined && relation === undefined;
@@ -1173,6 +1175,7 @@ export const createInterpreter = (heap: Heap, realm: ReturnType<typeof createGlo
         : applyConcrete(kind, first, second, `${symbol} of a number that may not be an integer`);
     }
     if (operator === undefined) throw heap.refuse(symbol ?? "an operator");
+    if (Number.isNaN(first) || Number.isNaN(second)) return NaN;
     if (operator === "/" && second instanceof Symbolic && isPrimitive(first)) {
       return divideBySymbolic(Number(first), realm.toNumber(second));
     }

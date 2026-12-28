@@ -2579,6 +2579,12 @@ export const isLeft = () => {
     ).toContain("isSigned(isNegativeZero) ==");
   });
 
+  it.each(["NaN - count", "count * NaN", "count / NaN", "NaN % count"])("computes %s", (sum) => {
+    expect(
+      compileProgram(`${COUNTER}export const isKept = () => Number.isNaN(${sum});\n`),
+    ).toContain("isKept ==\n  TRUE\n");
+  });
+
   it("asks for both signs of a zero and for both a frozen and an unfrozen object", () => {
     const source = compileProgram(`let state = { count: 0 };
 export const step = () => {
