@@ -61,7 +61,19 @@ Next == \\/ x < 14 /\\ x' = x + 1 /\\ UNCHANGED sent
 Inv == INVARIANT_HERE
 ====`;
 
+const WIDENING = `---- MODULE M ----
+EXTENDS Integers
+VARIABLES x, y, z, f
+Init == x = 0 /\\ y = 0 /\\ z = 0 /\\ f = [k \\in 1..2 |-> 0]
+Next == \\/ x < 36 /\\ x' = x + 1 /\\ f' = [f EXCEPT ![1] = LIMIT_HERE] /\\ UNCHANGED <<y, z>>
+        \\/ y < 36 /\\ y' = y + 1 /\\ f' = [f EXCEPT ![2] = y + 1] /\\ UNCHANGED <<x, z>>
+        \\/ z < 36 /\\ z' = z + 1 /\\ UNCHANGED <<x, y, f>>
+Inv == INVARIANT_HERE
+====`;
+
 const SPECS: [string, string, string][] = [
+  ["values that grow too large", WIDENING.replace("LIMIT_HERE", "8 * x"), "f[2] <= 36"],
+  ["values that turn negative", WIDENING.replace("LIMIT_HERE", "20 - x"), "f[2] <= 36"],
   ["every state of numbers", NUMBERS, "x + y + z <= 192"],
   ["a broken invariant of numbers", NUMBERS, "~(x = 61 /\\ y = 57 /\\ z = 58 /\\ isDone)"],
   ["every state of records found on the way", RECORDS, "Cardinality(sent) <= 3"],
