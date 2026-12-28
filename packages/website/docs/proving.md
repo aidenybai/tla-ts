@@ -241,6 +241,13 @@ These functions belong inside a contract:
 
 The first three return whether they hold, so join them to the condition that the contract returns. TLA-ts refuses a contract that drops their answer.
 
+A contract says nothing if its facts can never all be true, so both commands refuse it. `npx tla file.ts` exits with 75 when none of the calls that it makes meets them. `npx tla tlapm file.ts` exits with 255 when it can show that no input does:
+
+```text
+Error: No call that tla-ts makes meets what halfContract assumes, so a check of it says nothing
+TlaTypeScriptError: half.ts:3:35 No input meets what halfContract assumes, so a proof of it would say nothing
+```
+
 A contract of a method reads the instance from `this`, as in `({ this: cart, post }) => …`. For a loop that runs any number of times, pass `TLA.loopInvariant` the function and what holds at the start of each turn.
 
 ### What the proof covers

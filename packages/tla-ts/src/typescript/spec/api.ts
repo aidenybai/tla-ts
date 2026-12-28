@@ -82,6 +82,7 @@ export const compileJsTla = (
       isLowerable: sources.isLowerable,
       isLoopNative: sources.isLoopNative,
       isEnvironmentLearned: sources.isEnvironmentLearned,
+      isClassKept: true,
     });
   const isScriptFile = model.isScript;
   const spec = isScriptFile

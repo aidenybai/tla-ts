@@ -1,6 +1,6 @@
 import type { Expression, Module } from "./ast";
 import { flushPendingFragmentCaches } from "./typescript/spec/module-unit";
-import { createClockCover } from "./clock-cover";
+import { createClockCover, hasNewTime, hideClockBounds } from "./clock-cover";
 import type { ModelConfig } from "./config";
 import {
   countCoverageVariables,
@@ -51,6 +51,7 @@ import { isExpressionImpure, type LocalFacts } from "./dependencies";
 import { canonicalizeWithWalkLog } from "./js-tla-canonical";
 import {
   type Counter,
+  COUNTED_CLOCK_STATES,
   COUNTED_STATES,
   COUNTED_SUCCESSORS,
   type CounterFault,
@@ -61,6 +62,7 @@ import {
   getCounterName,
   proveCounter,
 } from "./endless-counter";
+import { isEndlessAnytime } from "./endless-clock";
 import { EXIT_STATUS, setExitCode, withLivenessExitCode } from "./exit-codes";
 import {
   fingerprintReplayed,
@@ -356,6 +358,7 @@ export type CheckProgress =
   | { kind: "liveness-skipped"; statistics: SearchStatistics }
   | { kind: "sequential-fallback"; string: string }
   | { kind: "one-worker" }
+  | { kind: "states-kept"; name: string }
   | EndlessCounter
   | EvaluationWarning
   | ViolationProgress
@@ -635,6 +638,17 @@ interface TypedStep {
   successor: Successor;
   action: SpecAction | undefined;
 }
+
+const getStateKeeper = (options: CheckOptions, config: ModelConfig, search: Search) => {
+  if (options.coverage !== undefined) return "-coverage";
+  if (options.isContinued === true) return "-continue";
+  if (config.checkDeadlock) return "-checkDeadlock";
+  if (config.properties.length > 0) return `the property ${config.properties[0]}`;
+  if (config.actionConstraints.length > 0) return `the constraint ${config.actionConstraints[0]}`;
+  if (search.isSymmetric || search.isViewed) return "TLA.view or TLA.symmetric";
+  if (options.dump !== undefined) return "-dump";
+  return options.stateGraph === undefined ? undefined : "the invariant Linearizable";
+};
 
 const searchStates = (
   options: CheckOptions & CliSettings,
@@ -1343,17 +1357,11 @@ const searchStates = (
   const depths: number[] = [];
   let hasExcludedState = false;
   const seenStates = createStateTable(fingerprintStates);
+  const stateKeeper = getStateKeeper(options, config, search);
+  let unnotedKeeper = options.natives === undefined ? undefined : stateKeeper;
   // Deviation from TLC: TLC keeps a state whose times a stored state allows too, so the states of a throttle never end.
   let clockCover =
-    options.natives !== undefined &&
-    options.isContinued !== true &&
-    config.properties.length === 0 &&
-    config.actionConstraints.length === 0 &&
-    !config.checkDeadlock &&
-    !search.isSymmetric &&
-    !search.isViewed &&
-    stateWriter === undefined &&
-    coverage === undefined
+    options.natives !== undefined && stateKeeper === undefined
       ? createClockCover(states)
       : undefined;
   const exploredStates: Value[][] = [];
@@ -1647,6 +1655,10 @@ const searchStates = (
     const depth = parent === -1 ? 1 : depths[parent] + 1;
     kept.count += state.length + 1;
     clockCover?.add(state, states.length);
+    if (unnotedKeeper !== undefined && parent !== -1 && hasNewTime(state, states[parent])) {
+      options.onProgress?.({ kind: "states-kept", name: unnotedKeeper });
+      unnotedKeeper = undefined;
+    }
     states.push(state);
     fingerprintStates.push(
       fingerprintState === state ? state : canonicalizeState(fingerprintState),
@@ -2477,6 +2489,7 @@ const searchStates = (
         startLevels,
         index,
         leastWaiting,
+        runtime.reportedEvents,
       )
     );
   };
@@ -3119,10 +3132,36 @@ const searchStates = (
     config.periodic === undefined
       ? COUNTER_TRIES
       : 0;
+  let clockCounterTries = clockCover === undefined ? 0 : counterTries;
+  const runAside = <Result>(run: () => Result) => {
+    const rankedCount = getRankedCount();
+    const askedCount = options.hostKeys?.length ?? 0;
+    return captureOutput(() => {
+      try {
+        return run();
+      } finally {
+        truncateStringOrder(rankedCount);
+        options.hostKeys?.splice(askedCount);
+      }
+    });
+  };
+  const canGoOn = (counter: Counter, state: Value[]) =>
+    runAside(() =>
+      isEndlessAnytime(counter, state, (start, visit) => {
+        forEachSuccessor(next, start, environment, visit, spec.scope);
+      }),
+    ).result;
   const findFirstCounter = (parent: Value[], first: number) => {
     for (let index = first; index < states.length; index++) {
       const counter = findCounter(parent, states[index]);
-      if (counter !== undefined) return { counter, next: states[index] };
+      if (counter !== undefined) return { counter, before: parent, after: states[index] };
+      if (clockCover === undefined) continue;
+      const before = hideClockBounds(parent);
+      const after = hideClockBounds(states[index]);
+      const timed = findCounter(before, after);
+      if (timed !== undefined && canGoOn(timed, states[index])) {
+        return { counter: timed, before, after };
+      }
     }
     return undefined;
   };
@@ -3139,31 +3178,25 @@ const searchStates = (
     const invariants = config.invariants.map((name) =>
       createIdentifier(getRootKey(name, environment)),
     );
-    const rankedCount = getRankedCount();
-    const askedCount = options.hostKeys?.length ?? 0;
-    const proved = captureOutput(() => {
-      try {
-        return proveCounter(counter, {
-          roots: states.slice(first).map((state, offset) => ({
-            state,
-            level: depths[first + offset],
-          })),
-          expand,
-          isViolated: (state) =>
-            invariants.some(
-              (invariant) =>
-                !expectBooleanBody(
-                  evaluate(invariant, getContext(proving, state, undefined)),
-                  invariant,
-                ),
-            ),
-          isDeadlockChecked: config.checkDeadlock,
-        });
-      } finally {
-        truncateStringOrder(rankedCount);
-        options.hostKeys?.splice(askedCount);
-      }
-    });
+    const proved = runAside(() =>
+      proveCounter(counter, {
+        roots: states.slice(first).map((state, offset) => ({
+          state,
+          level: depths[first + offset],
+        })),
+        expand,
+        isViolated: (state) =>
+          invariants.some(
+            (invariant) =>
+              !expectBooleanBody(
+                evaluate(invariant, getContext(proving, state, undefined)),
+                invariant,
+              ),
+          ),
+        isDeadlockChecked: config.checkDeadlock,
+        createCover: clockCover && createClockCover,
+      }),
+    );
     return proved.lines.length > 0 ? { kind: "unproved" } : proved.result;
   };
   const runTrial = (counter: Counter, first: number, proving: Environment) => {
@@ -3319,16 +3352,21 @@ const searchStates = (
       outcome = expandQueued(index);
       if (outcome) return outcome;
       outDegrees[getOutDegreeBucket()]++;
-      if (
-        counterTries > 0 &&
-        newStateCount > 0 &&
-        (runtime.generatedStates - generated >= COUNTED_SUCCESSORS ||
-          runtime.generatedStates >= COUNTED_STATES)
-      ) {
-        counterTries--;
+      const isCounted =
+        runtime.generatedStates - generated >= COUNTED_SUCCESSORS ||
+        runtime.generatedStates >= COUNTED_STATES;
+      const isEarly =
+        !isCounted &&
+        clockCounterTries > 0 &&
+        runtime.generatedStates >= COUNTED_CLOCK_STATES &&
+        clockCover?.hasStates() === true;
+      if (newStateCount > 0 && (isEarly || (isCounted && counterTries > 0))) {
+        if (isEarly) clockCounterTries--;
+        else counterTries--;
         const found = findFirstCounter(states[index], states.length - newStateCount);
         if (found !== undefined) {
-          counterTries = 0;
+          if (isEarly) clockCounterTries = 0;
+          else counterTries = 0;
           const counter = found.counter;
           const proof = proveEndlessCounter(counter, index + 1);
           if (proof.kind === "proved" && proof.fault !== undefined) {
@@ -3337,7 +3375,7 @@ const searchStates = (
           if (proof.kind === "proved") {
             options.onProgress?.({
               kind: "endless-counter",
-              name: getCounterName(getHeap(states[index]), getHeap(found.next)),
+              name: getCounterName(getHeap(found.before), getHeap(found.after)),
               isCountingUp: counter.step > 0,
             });
             return createResult("success");

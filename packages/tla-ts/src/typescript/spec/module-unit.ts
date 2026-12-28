@@ -2078,6 +2078,7 @@ export interface CompiledEntryImage {
         readonly partlyChecked: number;
       }
     | undefined;
+  readonly assuming: readonly string[];
   readonly frame: string | undefined;
   readonly exportTables: readonly (readonly [string, number])[] | undefined;
   readonly shownNames: readonly (readonly [string, string])[] | undefined;

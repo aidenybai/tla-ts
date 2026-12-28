@@ -226,6 +226,8 @@ export interface CliSettings {
   onTaskLeft?: TaskListener;
   /** Receives each error that a call throws in a state and that is no violation. */
   onThrow?: ThrowListener;
+  /** Receives each law and contract whose assumptions a call met, once. */
+  onLawMet?: (name: string) => void;
   literalCalls?: LiteralCalls;
 }
 
@@ -605,7 +607,8 @@ export const reportStartup = (
     environment.runtime.registers.size === 0 &&
     environment.runtime.namedRegisters.size === 0 &&
     environment.runtime.properties.size === 0 &&
-    environment.runtime.possibleCounts.size === 0;
+    environment.runtime.possibleCounts.size === 0 &&
+    environment.runtime.metLaws.size === 0;
 
   let saved = false;
   const saveSnapshot = (initialStates?: readonly Value[][]) => {
@@ -1520,6 +1523,7 @@ export const createCheckEnvironment = (
     exportChecks: options.exportChecks,
     onTaskLeft: options.onTaskLeft,
     onThrow: options.onThrow,
+    onLawMet: options.onLawMet,
     literalCalls: options.literalCalls,
     maxHeapObjects: options.maxHeapObjects,
     shouldLearnStop: options.shouldLearnStop,

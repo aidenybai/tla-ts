@@ -1318,8 +1318,8 @@ export const isRight = (): boolean => Number(text) ${bound};
         "tla-ts can't run Node's v8.getHeapStatistics, which reads or changes the host",
       ],
       [
-        'import { fileURLToPath } from "node:url";\nfileURLToPath("file:///a");\n',
-        "tla-ts can't run Node's url.fileURLToPath, which it doesn't model yet",
+        'import { fileURLToPathBuffer } from "node:url";\nfileURLToPathBuffer("file:///a");\n',
+        "tla-ts can't run Node's url.fileURLToPathBuffer, which it doesn't model yet",
       ],
       [
         'import { zstdCompressSync } from "node:zlib";\nzstdCompressSync("a");\n',

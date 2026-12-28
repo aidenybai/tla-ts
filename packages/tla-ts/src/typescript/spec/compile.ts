@@ -131,6 +131,7 @@ import {
   getNodeGlobalsDefinitions,
   NODE_GLOBALS,
   NODE_GLOBALS_BUILTINS,
+  URL_BUILTINS,
 } from "./node-globals";
 import { STREAM_BUILTINS, STREAM_DEFINITIONS } from "./stream";
 import { ZLIB_BUILTINS, ZLIB_CONFIG, ZLIB_DEFINITIONS } from "./zlib";
@@ -3688,6 +3689,7 @@ const PRIMORDIAL_OWNERS = [
   "Float64Array",
   "Function",
   "Int32Array",
+  "Int8Array",
   "JSON",
   "Map",
   "Math",
@@ -3702,11 +3704,14 @@ const PRIMORDIAL_OWNERS = [
   "Symbol",
   "TypeError",
   "TypedArray",
+  "URIError",
   "Uint16Array",
   "Uint32Array",
   "Uint8Array",
   "WeakMap",
   "WeakSet",
+  "decodeURIComponent",
+  "encodeURIComponent",
 ];
 
 const getPrimordialOwner = (owner: string) =>
@@ -3734,6 +3739,9 @@ const VARARGS_METHODS = new Set([
 const getPrimordial = (name: string) => {
   if (name === "AsyncIteratorPrototype") {
     return `${name}: Reflect.getPrototypeOf(Reflect.getPrototypeOf(async function* () {}).prototype)`;
+  }
+  if (name === "IteratorPrototype") {
+    return `${name}: Reflect.getPrototypeOf(Reflect.getPrototypeOf([][Symbol.iterator]()))`;
   }
   if (name === "ErrorCaptureStackTrace") return `${name}: leave`;
   const iterated = /^(Map|Set)IteratorPrototypeNext$/.exec(name);
@@ -3910,10 +3918,13 @@ const EVENT_TARGET_MODULE = "node:internal/event_target";
 
 const DOM_EXCEPTION_MODULE = "node:internal/per_context/domexception";
 
+const URL_MODULE = "node:internal/url:commonjs";
+
 const GLOBAL_MODULES = new Map([
   [EVENT_TARGET_MODULE, { names: [...EVENT_TARGET_GLOBALS], isAccessor: false }],
   [DOM_EXCEPTION_MODULE, { names: [...DOM_EXCEPTION_GLOBALS], isAccessor: false }],
   ["node:buffer:commonjs", { names: ["Buffer"], isAccessor: true }],
+  [URL_MODULE, { names: ["URL", "URLSearchParams"], isAccessor: false }],
 ]);
 
 const EVENT_TARGET_ID = "tla-ts:event_target";
@@ -4341,6 +4352,31 @@ module.exports = { ${names.join(", ")} };
       };
 };
 
+const URL_EXPORTS = [
+  "URL",
+  "URLSearchParams",
+  "domainToASCII",
+  "domainToUnicode",
+  "fileURLToPath",
+  "pathToFileURL",
+  "urlToHttpOptions",
+];
+
+const URL_PARSE_EXPORTS = ["Url", "format", "parse", "resolve", "resolveObject"];
+
+const getUrlFacade = (system: ProgramSystem) => {
+  const parseText = system.readLibraries?.get("urlParse");
+  const text = parseText ?? system.readLibraries?.get("url");
+  return text === undefined || text === ""
+    ? undefined
+    : {
+        kind: "commonjs" as const,
+        names: [...URL_EXPORTS, ...(parseText === undefined ? [] : URL_PARSE_EXPORTS)],
+        isComplete: true,
+        text,
+      };
+};
+
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
   if (!system.isHost) return undefined;
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
@@ -4348,14 +4384,20 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
   const parent = id.split("/")[0];
   const parentModule: unknown =
     parent === id ? undefined : process.getBuiltinModule(`node:${parent}`);
-  const hasHeaders = id === "http" && getHttpHeadersFacade(system) !== undefined;
+  const url = id === "url" ? getUrlFacade(system) : undefined;
+  const loaded =
+    id === "http" && getHttpHeadersFacade(system) !== undefined
+      ? { module: HTTP_HEADERS_MODULE, names: HTTP_HEADERS }
+      : url !== undefined
+        ? { module: "node:internal/url", names: new Set(url.names) }
+        : undefined;
   const values = Object.keys(host).map((key) => {
     if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
       return { key, text: undefined };
     if (id === "tty" && key === "isatty") return { key, text: IS_TTY };
     const value: unknown = Reflect.get(host, key);
-    if (hasHeaders && HTTP_HEADERS.has(key)) {
-      return { key, text: `get ${key}() { return headers.${key}; }` };
+    if (loaded?.names.has(key) === true) {
+      return { key, text: `get ${key}() { return loaded.${key}; }` };
     }
     const stub = `stub(${JSON.stringify(`${id}.${key}`)}`;
     const isWalked =
@@ -4416,7 +4458,7 @@ ${values.some((value) => value.text?.includes("nodeGlobals.")) ? NODE_GLOBALS : 
   const stop = () => process.getBuiltinModule("tla-ts:${stop}:" + name);
   return new Proxy(target, { ${PROXY_TRAPS.map((trap) => (trap === "get" ? `get: prototype === undefined ? stop : (_target, key) => (key === "prototype" ? prototype : ${stop === "host" ? "key === Symbol.hasInstance && isWalked ? Function.prototype[Symbol.hasInstance] : " : ""}stop())` : `${trap}: stop`)).join(", ")} });
 };
-${hasHeaders ? `const headers = require(${JSON.stringify(HTTP_HEADERS_MODULE)});\n` : ""}${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
+${loaded === undefined ? "" : `const loaded = require(${JSON.stringify(loaded.module)});\n`}${id === "http" ? getResponseMethods() : ""}const stop = () => process.getBuiltinModule(${JSON.stringify(`tla-ts:${stop}:${id}`)});
 const values = { ${values.map((value) => value.text ?? `get ${value.key}() { return stop(); }`).join(", ")} };
 ${isPlain ? getNamesReader(id, host) : `module.exports = ${getReader(typeof host === "function" ? "function () {}" : "{}", "values", "stop")};`}
 `,
@@ -4821,8 +4863,15 @@ const UTIL_CRYPTO_KEYS = `get "internal/crypto/keys"() {
     };
   }`;
 
+const UTIL_URL = `URL: { [Symbol.hasInstance]: () => false },
+    isURLInstance: () => false,`;
+
+const UTIL_LOADED_URL = `get URL() { return require("node:internal/url").URL; },
+    isURLInstance: (value) => require("node:internal/url").isURLInstance(value),`;
+
 const getUtilInternals = (
   keys: string,
+  url: string,
 ) => `  "internal/assert": ObjectAssign((value) => { if (!value) stop(); }, { fail: stop }),
   "internal/bootstrap/realm": { BuiltinModule: { exists: leave } },
   "internal/buffer": { hexSlice },
@@ -4845,8 +4894,7 @@ const getUtilInternals = (
   "internal/util/debounce": stub("debounce", function () {}),
   "internal/util/throttle": stub("throttle", function () {}),
   "internal/url": {
-    URL: { [Symbol.hasInstance]: () => false },
-    isURLInstance: () => false,
+    ${url}
     pathToFileURL: () => unmodeled("url.pathToFileURL"),
   },
   "internal/validators": ObjectAssign(${VALIDATORS}, {
@@ -4934,7 +4982,7 @@ const utilProcess = {
   cwd: () => process.cwd(),
 };
 const internal = {
-${getUtilInternals(system.readLibraries?.has("crypto") ? UTIL_CRYPTO_KEYS : UTIL_KEYS)}};
+${getUtilInternals(system.readLibraries?.has("crypto") ? UTIL_CRYPTO_KEYS : UTIL_KEYS, getUrlFacade(system) === undefined ? UTIL_URL : UTIL_LOADED_URL)}};
 const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
 ${sources
   .map(
@@ -5430,6 +5478,7 @@ const LIBRARIES = new Map([
   ["node:url", getHostFacade("url", "unmodeled")],
   [PACKAGED_PUNYCODE, getPunycodeFacade],
   [HTTP_HEADERS_MODULE, getHttpHeadersFacade],
+  ["node:internal/url", getUrlFacade],
 ]);
 
 const getLibrary = (name: string, system: ProgramSystem) => {
@@ -5921,6 +5970,7 @@ const loadFiles = (
   ) {
     numbers.set(TIMERS_PROMISES_MODULE, 2);
   }
+  if (getUrlFacade(system) !== undefined) numbers.set(URL_MODULE, numbers.size + 1);
   const files: ProgramFile[] = [];
   const esmImported = new Set<string>([entry]);
   const cjsTexts = new Map<string, string>();
@@ -7998,6 +8048,7 @@ export const compileToJsTla = (
           ...(isStreaming ? [STREAM_BUILTINS] : []),
           ...(nodeGlobalNames.length > 0 ? [NODE_GLOBALS_BUILTINS] : []),
           ...(hasTimerCustom ? [TIMER_CUSTOM_BUILTINS] : []),
+          ...(files.some((file) => file.path === URL_MODULE) ? [URL_BUILTINS] : []),
           ...(isTicking ? [TICK_BUILTINS] : []),
         ],
         isClockCompared ? CLOCK_BUILTINS : new Map(),

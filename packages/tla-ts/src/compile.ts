@@ -3,7 +3,9 @@ import type { PreparedModule } from "./tlc/order";
 import type { TlcVersion } from "./tlc/version";
 import type { Value } from "./values";
 import { TlaTypeScriptError } from "./errors";
+import { getSlashPath } from "./paths";
 import type { ProveOptions } from "./prover/prove";
+import type { ExportCounts } from "./typescript/spec/export-lines";
 import type { JsTlaRuntime } from "./typescript/spec/prepare-fast";
 
 export interface CompileOptions {
@@ -25,6 +27,12 @@ export interface CompiledSpec {
   answerHost?: (key: Value) => string | undefined;
 }
 
+interface CountedExports {
+  counts: ExportCounts;
+  name: string;
+  notes: readonly string[];
+}
+
 const acceptedCompiledSpecs = new WeakMap<
   readonly PreparedModule[],
   {
@@ -34,6 +42,7 @@ const acceptedCompiledSpecs = new WeakMap<
     readonly loadModule?: CompiledSpec["loadModule"];
     /** Compiles the program for the full engine where the fast one stopped with this message. */
     readonly recompile?: (stopMessage: string) => CompiledSpec | undefined;
+    readonly exports?: CountedExports;
   }
 >();
 
@@ -122,5 +131,18 @@ export const getJsTlaRuntime = async () => {
 export const compile = async (options: CompileOptions): Promise<CompiledSpec> => {
   const runtime = await getJsTlaRuntime();
   const api = await import("./typescript/spec/api");
-  return api.compileJsTla(options, runtime, { isEnvironmentLearned: true });
+  const compiled = api.compileJsTla(options, runtime, { isEnvironmentLearned: true });
+  const accepted = acceptedCompiledSpecs.get(compiled.preparedModules);
+  if (accepted !== undefined && compiled.exportCounts !== undefined) {
+    const fileName = getSlashPath(options.fileName ?? "spec.ts");
+    acceptedCompiledSpecs.set(compiled.preparedModules, {
+      ...accepted,
+      exports: {
+        counts: compiled.exportCounts,
+        name: fileName.slice(fileName.lastIndexOf("/") + 1),
+        notes: compiled.notes,
+      },
+    });
+  }
+  return compiled;
 };

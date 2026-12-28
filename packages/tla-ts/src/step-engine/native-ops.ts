@@ -40,7 +40,7 @@ import {
 } from "../values";
 import { callTla, getGlobalValue, getTlaDefinition, type Program } from "./program";
 import { registers, STATE } from "./engine";
-import { joinLimbs, splitLimbs } from "./limbs";
+import { MOST_NATIVE_LIMBS } from "./limbs";
 import { createSuspendingCode, isSuspended, passFrame, suspend } from "./suspending-code";
 import { STEP_ENGINE_MODE } from "./mode";
 import {
@@ -84,7 +84,9 @@ import {
   toResult,
   toValue,
   runInstantiate,
+  completionFromTla,
   runLoop,
+  tryFinallyThen,
   setCrossingKeyObserver,
   toIterated,
   toObject,
@@ -95,6 +97,21 @@ import {
   type Rep,
   type Slot,
 } from "./native-code";
+import {
+  addClockTimes,
+  CLOCK_RANGE_C,
+  CLOCK_TOP_C,
+  CLOCK_ZERO_NATIVE,
+  clockBoundFromTla,
+  type ClockBoundNative,
+  clockBoundToTla,
+  clockMinNative,
+  clockSumNative,
+  FIELD_BOUNDS,
+  FIELD_CLOCK,
+  isClockTime,
+  isClockTimeLess,
+} from "./native-clock";
 import {
   acquireEnvBindingMap,
   BudgetedNativeHeap,
@@ -130,6 +147,8 @@ import {
   numberFromTla,
   numberToTla,
   Raw,
+  rawBigIntFromTla,
+  rawBigIntToTla,
   namesToUnits,
   toList,
   toTla,
@@ -464,7 +483,6 @@ const TEXT_ENCODER_SLOTS = createRecord([["hostName", stringToUnits("TextEncoder
 const UTF8_ENCODER = new TextEncoder();
 const MAX_DATA_BLOCK_BYTES = 67_108_864;
 const MOST_ZEROED_BYTES = 65_536;
-const MOST_NATIVE_LIMBS = 71_000_000;
 const MOST_NATIVE_FACTOR_BITS = 2 ** 29 - 64;
 const MOST_NATIVE_POWER_BITS = 15 * MOST_NATIVE_LIMBS;
 const MOST_NATIVE_SHIFT = 1_000_000n;
@@ -482,23 +500,6 @@ const isBigInt = (value: NativeValue): value is Value =>
   value !== null &&
   "kind" in value &&
   getField(value, FIELDS.type) === "bigint";
-
-const rawBigIntFromTla = (bigint: Value): bigint => {
-  const limbs = getList(getFieldOf(bigint, FIELDS.mag));
-  if (limbs.length > MOST_NATIVE_LIMBS) {
-    throw new TlaStepEngineFallback("a BigInt close to V8's size limit");
-  }
-  const magnitude = joinLimbs(limbs);
-  return getField(bigint, FIELDS.neg) === true ? -magnitude : magnitude;
-};
-
-const rawBigIntToTla = (value: bigint): Value => {
-  const isNegative = value < 0n;
-  return registers.constants.makeBigInt([
-    isNegative,
-    createTuple(splitLimbs(isNegative ? -value : value)),
-  ]);
-};
 
 const getBigInt = (value: Value) => rawBigIntFromTla(getFieldOf(value, FIELDS.value));
 
@@ -608,13 +609,9 @@ const LOCALE_METHODS = new Set([
 ]);
 const PROGRAM_METHODS = new Set([...LOCALE_METHODS, "processGet", "nextTick"]);
 
-const FIELD_BOUNDS = createField("bounds");
 const FIELD_LAST = createField("last");
-const FIELD_CLOCK = createField("clock");
 const FIELD_RANDOMS = createField("randoms");
 const FIELD_RANDOM_STATE = createField("randomState");
-const FIELD_NS = createField("ns");
-const FIELD_INF = createField("inf");
 const FIELD_MARKER = createField("marker");
 const FIELD_OPS = createField("ops");
 const FIELD_ASYNC_RESOURCE = createField("asyncResource");
@@ -787,69 +784,6 @@ const VARYING_PROCESS_KEYS = new Set([
   "availableMemory",
   "constrainedMemory",
 ]);
-
-const CLOCK_RANGE_C = (86400000n * 100000000n) << 9n;
-const CLOCK_TOP_C = (1n << 73n) / 1000000n + 1n;
-
-interface ClockBoundNative {
-  readonly isInf: boolean;
-  readonly c: bigint;
-  readonly ns: boolean;
-  tla: Value | undefined;
-}
-
-const CLOCK_INF_NATIVE: ClockBoundNative = {
-  isInf: true,
-  c: 0n,
-  ns: false,
-  tla: undefined,
-};
-
-const CLOCK_ZERO_NATIVE: ClockBoundNative = {
-  isInf: false,
-  c: 0n,
-  ns: true,
-  tla: undefined,
-};
-
-const clockBoundFromTla = (value: Value): ClockBoundNative => {
-  if (getField(value, FIELD_INF) !== undefined) {
-    return { isInf: true, c: 0n, ns: false, tla: value };
-  }
-  return {
-    isInf: false,
-    c: rawBigIntFromTla(getFieldOf(value, FIELDS.c)),
-    ns: getField(value, FIELD_NS) === true,
-    tla: value,
-  };
-};
-
-const clockBoundToTla = (bound: ClockBoundNative): Value => {
-  if (bound.tla !== undefined) return bound.tla;
-  const tla = bound.isInf
-    ? createRecord([["inf", true]])
-    : createRecord([
-        ["c", rawBigIntToTla(bound.c)],
-        ["ns", bound.ns],
-      ]);
-  bound.tla = tla;
-  return tla;
-};
-
-const clockSumNative = (a: ClockBoundNative, b: ClockBoundNative): ClockBoundNative =>
-  a.isInf || b.isInf
-    ? CLOCK_INF_NATIVE
-    : { isInf: false, c: a.c + b.c, ns: a.ns && b.ns, tla: undefined };
-
-const clockTighterNative = (a: ClockBoundNative, b: ClockBoundNative): boolean => {
-  if (a.isInf) return false;
-  if (b.isInf) return true;
-  if (a.c !== b.c) return a.c < b.c;
-  return !a.ns && b.ns;
-};
-
-const clockMinNative = (a: ClockBoundNative, b: ClockBoundNative): ClockBoundNative =>
-  clockTighterNative(b, a) ? b : a;
 
 interface IteratorStep {
   value: NativeValue;
@@ -2914,6 +2848,12 @@ export const createNativePorts = (program: Program): NativePorts => {
           const eq = isStrictlyEqual(left, result);
           return operator === "===" ? eq : !eq;
         }
+        if (
+          (isClockTime(left) && rightPlain && typeof result !== "number") ||
+          (leftPlain && typeof left !== "number" && isClockTime(result))
+        ) {
+          return operator === "!==";
+        }
       }
       if (
         (operator === "==" || operator === "!=") &&
@@ -2940,6 +2880,8 @@ export const createNativePorts = (program: Program): NativePorts => {
       return crossing("EqualityRightThen", ["n", "raw", "result"], [left, operator, result]);
     },
   );
+  const isClockOutcomesReplaced =
+    program.context.environment.substitutions.has("ClockOutcomes@ESRuntime");
   define(
     "RelationalRightThen",
     ["n", "raw", "result"],
@@ -3038,6 +2980,16 @@ export const createNativePorts = (program: Program): NativePorts => {
             return !isBigIntLess(left, right);
           default:
         }
+      }
+      if (
+        !isClockOutcomesReplaced &&
+        (operator === "<" || operator === ">" || operator === "<=" || operator === ">=")
+      ) {
+        const isLess =
+          operator === "<" || operator === ">="
+            ? isClockTimeLess(heap(), left, right)
+            : isClockTimeLess(heap(), right, left);
+        if (isLess !== undefined) return isLess === (operator === "<" || operator === ">");
       }
       return crossing("RelationalRightThen", ["n", "raw", "result"], [left, operator, right]);
     },
@@ -3915,6 +3867,10 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     if (isBigInt(left) && isBigInt(right)) {
       return applyBigInt(getBigInt(left), operator, getBigInt(right));
+    }
+    if (operator === "+" || operator === "-") {
+      const time = addClockTimes(left, operator, right);
+      if (time !== undefined) return time;
     }
     return NONE;
   };
@@ -5948,7 +5904,9 @@ export const createNativePorts = (program: Program): NativePorts => {
             ? runModuleBuiltin(method, func, thisValue, args, newTarget)
             : builtin === "Promise"
               ? runPromiseBuiltin(method, func, thisValue, args, newTarget)
-              : runBuiltin(builtin, method, thisValue, args, newTarget);
+              : builtin === "Await"
+                ? runAwaitBuiltin(method, func, args)
+                : runBuiltin(builtin, method, thisValue, args, newTarget);
     if (native !== NONE) return native;
     const operator = PROGRAM_METHODS.has(method) ? undefined : builtinOperators.get(builtin);
     if (operator === undefined) {
@@ -7041,6 +6999,22 @@ export const createNativePorts = (program: Program): NativePorts => {
   const suspendingCode = createSuspendingCode(
     natives,
     new Map<string, (...args: Slot[]) => Result>([
+      ["AwaitThen", (result) => (result === ABRUPT ? ABRUPT : suspend("await", toNative(result)))],
+      [
+        "LoopFromThen",
+        (loop, _count, result) => {
+          if (result !== ABRUPT) return toNative(result);
+          const completion = heap().completion;
+          return completion.type === "iterate"
+            ? runLoop(natives, completion.ctx, toTla(toNative(loop)), completion.value)
+            : ABRUPT;
+        },
+      ],
+      [
+        "TryFinallyThen",
+        (completion, result) =>
+          toResult(tryFinallyThen(completionFromTla(toValue(completion)), result)),
+      ],
       ["YieldThen", (_context, result) => yieldThen(toResult(result))],
       ["YieldStarThen", (context, result) => yieldStarThen(toNative(context), toResult(result))],
       [
@@ -7092,15 +7066,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     }
     const frames = getList(getFieldOf(slots, FIELDS.frames));
     const steps = suspendingCode.getFrameSteps(frames);
-    return steps === undefined
-      ? undefined
-      : (value: NativeValue) => resumeFrames(frames, steps, value);
+    return steps === undefined ? undefined : (value: Result) => resumeFrames(frames, steps, value);
   };
-  const resumeFrames = (
-    frames: Value[],
-    steps: ((result: Result) => Result)[],
-    value: NativeValue,
-  ) => {
+  const resumeFrames = (frames: Value[], steps: ((result: Result) => Result)[], value: Result) => {
     let result: Result = value;
     for (let index = 0; index < steps.length; index++) {
       result = steps[index](result);
@@ -11779,6 +11747,7 @@ export const createNativePorts = (program: Program): NativePorts => {
     thenMethod: createField("then"),
     thenable: createField("thenable"),
     callback: createField("callback"),
+    owner: createField("owner"),
   };
   const RM_SHAPES = {
     cellSlots: createShape(["reject", "resolve"]),
@@ -11796,6 +11765,8 @@ export const createNativePorts = (program: Program): NativePorts => {
     thenableJob: createShape(["contextFrame", "kind", "promise", "then", "thenable"]),
     reactionTask: createShape(["kind", "promise"]),
     otherTask: createShape(["kind"]),
+    asyncOwner: createShape(["capability", "f", "kind", "this"]),
+    awaited: createShape(["frames", "owner"]),
     localExport: createShape(["exportName", "localName"]),
     indirectExport: createShape([
       "exportName",
@@ -11838,6 +11809,8 @@ export const createNativePorts = (program: Program): NativePorts => {
   const PROMISE_CAPABILITY_EXECUTOR_ID = createTuple(["Promise", "capabilityExecutor"]);
   const PROMISE_RESOLVE_FN_ID = createTuple(["Promise", "resolveFunction"]);
   const PROMISE_REJECT_FN_ID = createTuple(["Promise", "rejectFunction"]);
+  const AWAIT_FULFILLED_ID = createTuple(["Await", "fulfilled"]);
+  const AWAIT_REJECTED_ID = createTuple(["Await", "rejected"]);
   const createResolvingFunctions = (promise: Value) => {
     const resolveCellId = heap().allocObject(null, "cell", RM_SHAPES.promiseCellSlots([promise]));
     const cell = toTla(heap().getRef(resolveCellId));
@@ -12066,6 +12039,99 @@ export const createNativePorts = (program: Program): NativePorts => {
       undefined,
       [result === ABRUPT ? heap().completion.value : result],
     );
+  };
+  const asyncFunctionStep = (owner: Value, stepped: Result) => {
+    let result = stepped;
+    while (result === ABRUPT && isSuspended()) {
+      const frames = heap().suspendedFrames;
+      const awaited = resolvePromise(heap().completion.value);
+      if (awaited !== ABRUPT) {
+        awaitPromise(owner, frames, toObject(awaited));
+        return;
+      }
+      const steps = suspendingCode.getFrameSteps(frames);
+      if (steps === undefined) {
+        throw new TlaStepEngineFallback("a rejected await whose frames don't compile");
+      }
+      result = resumeFrames(frames, steps, ABRUPT);
+    }
+    const completion = heap().completion;
+    const capability = getFieldOf(owner, RM_FIELDS.capability);
+    const isRejected = result === ABRUPT && completion.type !== "return";
+    callFunction(
+      fromTla(getFieldOf(capability, isRejected ? RM_FIELDS.reject : RM_FIELDS.resolve)),
+      undefined,
+      [result === ABRUPT ? completion.value : undefined],
+    );
+  };
+  const awaitPromise = (owner: Value, frames: Value[], promise: NObj) => {
+    if (getField(heap().getSlots(promise.id), RM_FIELDS.typeChecks) !== undefined) {
+      throw new TlaStepEngineFallback("an await of a promise whose type is checked");
+    }
+    const data = RM_SHAPES.awaited([createTuple(frames), owner]);
+    const onFulfilled = createBuiltinObject(AWAIT_FULFILLED_ID, 1, "", false, data);
+    const onRejected = createBuiltinObject(AWAIT_REJECTED_ID, 1, "", false, data);
+    appendReactions(promise, onFulfilled, onRejected, registers.constants.empty);
+  };
+  const getAwaitResumption = (func: NativeValue) => {
+    const data = getFieldOf(heap().getSlots(toObject(func).id), FIELDS.data);
+    const owner = getFieldOf(data, RM_FIELDS.owner);
+    if (getFieldOf(owner, FIELDS.kind) !== "async") return undefined;
+    const frames = getList(getFieldOf(data, FIELDS.frames));
+    const steps = suspendingCode.getFrameSteps(frames);
+    return steps === undefined
+      ? undefined
+      : (method: string, args: NativeValue[]) => {
+          const argument = args.length > 0 ? args[0] : undefined;
+          const result =
+            method === "fulfilled"
+              ? argument
+              : abrupt(new NCompletion("throw", argument, registers.constants.empty));
+          asyncFunctionStep(owner, resumeFrames(frames, steps, result));
+          return undefined;
+        };
+  };
+  natives.getAwaitResumption = getAwaitResumption;
+  natives.getSuspendingLoop = suspendingCode.getSuspendingLoop;
+  define(
+    "NewPromiseCapability",
+    ["state", "n"],
+    "result",
+    (_state: unknown, constructor: NativeValue) =>
+      constructor === intrinsic("Promise")
+        ? fromTla(newPromiseCapability(getPromisePrototype()).record)
+        : crossing("NewPromiseCapability", ["state", "n"], [STATE, constructor]),
+  );
+  define("AsyncFunctionStep", ["raw", "result"], "result", (owner: Value, result: Result) => {
+    asyncFunctionStep(owner, result);
+    return undefined;
+  });
+  const runAwaitBuiltin = (method: string, func: NObj, args: NativeValue[]) => {
+    const resume = getAwaitResumption(func);
+    return resume === undefined ? NONE : resume(method, args);
+  };
+  natives.getAsyncCode = (key) => {
+    const body = suspendingCode.getAsyncBody(key);
+    if (body === null) return null;
+    return {
+      rep: "result",
+      slotCount: body.slotCount,
+      arity: 4,
+      isCrossing: true,
+      refs: body.refs,
+      run: (helpers, refs, _state, func, context, args) => {
+        const made = newPromiseCapability(getPromisePrototype());
+        const caller = heap().getCallers();
+        const owner = RM_SHAPES.asyncOwner([
+          made.record,
+          toTla(toNative(func)),
+          "async",
+          caller instanceof NFrame ? toTla(toNative(caller.this)) : getFieldOf(caller, FIELDS.this),
+        ]);
+        asyncFunctionStep(owner, toResult(body.run(helpers, refs, STATE, func, context, args)));
+        return abrupt(new NCompletion("return", made.promise, registers.constants.empty));
+      },
+    };
   };
   const runPromiseBuiltin = (
     method: string,
