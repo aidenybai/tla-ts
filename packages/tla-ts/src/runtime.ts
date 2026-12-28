@@ -32,6 +32,9 @@ export type LeftTask = "timer" | "immediate" | "message" | "work" | "waiters";
 /** Receives the binding that a call names, or MODULE_LOAD for the code of the module, the first task that it left, and whether it ran in a state of the search. */
 export type TaskListener = (binding: string, task: LeftTask, isInSearch: boolean) => void;
 
+/** Receives the binding of a call in the search that throws an error that is no violation. Returns what takes the text of the error, where a note still needs it. */
+export type ThrowListener = (binding: string) => ((text: Value) => void) | undefined;
+
 export interface CheckerRuntime {
   getLevel: (state: (Value | undefined)[]) => number;
   getBehavior: (state: Value[]) => Value[][];
@@ -95,6 +98,11 @@ export interface CheckerRuntime {
   evalControl: EvalControl;
   leftTask: LeftTask | undefined;
   onTaskLeft: TaskListener | undefined;
+  thrownBinding: Value | undefined;
+  onThrow: ThrowListener | undefined;
+  reportedEvents: Set<string>;
+  metLaws: Set<string>;
+  onLawMet: ((name: string) => void) | undefined;
   literalCalls: LiteralCalls | undefined;
 }
 
@@ -104,7 +112,9 @@ export const reportLeftTask = (
   state: (Value | undefined)[] | undefined,
 ) => {
   if (runtime.leftTask === undefined) return;
-  runtime.onTaskLeft?.(binding, runtime.leftTask, state !== undefined && !isBeforeChecker(state));
+  const isInSearch = state !== undefined && !isBeforeChecker(state);
+  if (isInSearch) runtime.reportedEvents.add(`task ${binding}`);
+  runtime.onTaskLeft?.(binding, runtime.leftTask, isInSearch);
   runtime.leftTask = undefined;
 };
 
@@ -266,6 +276,11 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     evalControl: "Clear",
     leftTask: undefined,
     onTaskLeft: undefined,
+    thrownBinding: undefined,
+    onThrow: undefined,
+    reportedEvents: new Set(),
+    metLaws: new Set(),
+    onLawMet: undefined,
     literalCalls: undefined,
   };
   return runtime;
