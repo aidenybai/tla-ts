@@ -1,6 +1,6 @@
 import { getField, isFunction } from "./endless-counter";
 import { getStateHash, isSameState } from "./fingerprints";
-import { createTuple, type FunctionValue, updateFunction, type Value } from "./values";
+import { createTuple, type FunctionValue, isSameValue, updateFunction, type Value } from "./values";
 
 export interface ClockCover {
   hasStates: () => boolean;
@@ -20,6 +20,13 @@ export const getBounds = (state: Value[]) => {
 };
 
 const hasStoredTime = (state: Value[]) => getBounds(state) !== undefined;
+
+export const hasNewTime = (state: Value[], parent: Value[]) => {
+  if (!hasStoredTime(state)) return false;
+  const time = getField(state[0], "time");
+  const parentTime = getField(parent[0], "time");
+  return time === undefined || parentTime === undefined || !isSameValue(time, parentTime);
+};
 
 const withoutBounds = (state: Value[]) =>
   state.with(

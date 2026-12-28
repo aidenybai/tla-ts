@@ -390,7 +390,7 @@ export const getLoweredInstance = (
       continue;
     }
     lines.push(`const ${name} = (${parameters.join(", ")}) => ${body};`);
-    if (ts.isMethodDeclaration(entry.node)) kept.set(entry.key, name);
+    kept.set(entry.key, name);
   }
   const parameters = new Map(
     instance.parameters.map((parameter) => [`this_new_${parameter.name}`, parameter.binding]),

@@ -106,6 +106,7 @@ interface JsTlaModel extends JsTlaSpec {
   isScript: false;
   notes: string[];
   exportCounts: ExportCounts | undefined;
+  assuming: readonly string[];
   frame: string;
   exportTables: ReadonlyMap<string, number>;
   shownNames: ReadonlyMap<string, string>;
@@ -569,9 +570,9 @@ CopyIn(s, from, v, depth) ==
                 e == CopyList(s, from, [i \in DOMAIN keys |-> data(keys[i])], depth + 1)
             IN NewRecord(e.s, [i \in DOMAIN keys |-> <<keys[i], e.args[i]>>])
        [] OTHER -> Assert(FALSE, "tla-ts can't copy this object of the state before a step yet")
-\* The object of the state variables' values in from, the state before a step, made in s.
-BeforeOf(s, from, names) ==
-  LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(BindingValue(from, names[i]))], 0)
+\* The object of the values that names have in from, the state before a step, in the scope of ctx, made in s.
+BeforeOf(s, from, ctx, names) ==
+  LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(GetValue(from, Val(ResolveBinding(from, ctx, names[i], TRUE))))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
 
 const printExpression = (expression: Expression) =>
@@ -1398,6 +1399,7 @@ const planModel = (
       isScript: true,
       notes: today.notes,
       exportCounts: today.exportCounts,
+      assuming: today.assuming,
     };
   }
   const stripped = /\.[cm]?ts$/.test(fileName) ? stripTypes(file) : text;
@@ -1603,8 +1605,12 @@ const planModel = (
         `import { ${/^[A-Za-z_$][\w$]*$/.test(entry[1].name) ? entry[1].name : JSON.stringify(entry[1].name)} as ${entry[0]} } from ${JSON.stringify(entry[1].specifier)};`,
     ),
     ...[...today.methods].flatMap((entry) =>
-      builtInstances.some((instance) => instance.instance === entry[1].instance)
-        ? [getMethodCode(entry[0], entry[1].instance, entry[1].name)]
+      (
+        entry[1].instance === undefined
+          ? options.limitedInstances?.has(entry[1].group) !== true
+          : builtInstances.some((instance) => instance.name === entry[1].group)
+      )
+        ? [getMethodCode(entry[0], entry[1])]
         : [],
     ),
   ];
@@ -2652,6 +2658,7 @@ const planModel = (
     isRenamed ||
     isDriven ||
     today.prevConstBindings.length > 0 ||
+    today.importedStepNames.size > 0 ||
     actions.some((action) => isStepReadingClock(action[0]))
       ? undefined
       : getLoweredBindings(loweredFile, new Set(choices.map((choice) => choice.name)));
@@ -2804,7 +2811,8 @@ const planModel = (
   const getNativeName = (name: string) => {
     const binding = bindings.get(name) ?? name;
     const method = today.methods.get(binding);
-    return method === undefined ? binding : loweredInstance?.methods.get(method.name);
+    if (method === undefined) return binding;
+    return method.instance === undefined ? undefined : loweredInstance?.methods.get(method.name);
   };
   const getNativeCall = (
     name: string,
@@ -3539,10 +3547,11 @@ const planModel = (
     entries.add(name);
     defined.add(name);
     const arity = exported.get(name)?.parameters.length;
+    const importedNames = today.importedStepNames.get(name);
     const operator = define("StepCheck", (operatorName) =>
       arity === 0
-        ? `${operatorName}(a) == HoldsOf(${getState("a[2]")}, ${getUnitsOf(name)}, <<>>)`
-        : `${operatorName}(a) ==\n  LET before == ${lowered === undefined ? `BeforeOf(a[2], a[1], <<${beforeNames.map(getBinding).join(", ")}>>)` : `MaterializeValue(ModelState(a[2]), LObj(<<${shownNames.map(getUnitsOf).join(", ")}>>, <<${shownNames.map((shownName) => `a[1].${shownName}`).join(", ")}>>))`}\n  IN HoldsOf(before.s, ${getUnitsOf(name)}, <<before.v>>)`,
+        ? `${operatorName}(a) == HoldsOf(${getState("a[2]")}, ${getBinding(name)}, <<>>)`
+        : `${operatorName}(a) ==\n  LET before == ${lowered === undefined ? `BeforeOf(a[2], a[1], ${importedNames === undefined ? "ModelContext(a[1])" : `ModuleContext(Slots(a[1], Val(CalledValue(a[1], ${getBinding(name)}))).env)`}, <<${(importedNames?.map(getUnitsOf) ?? beforeNames.map(getBinding)).join(", ")}>>)` : `MaterializeValue(ModelState(a[2]), LObj(<<${shownNames.map(getUnitsOf).join(", ")}>>, <<${shownNames.map((shownName) => `a[1].${shownName}`).join(", ")}>>))`}\n  IN HoldsOf(before.s, ${getBinding(name)}, <<before.v>>)`,
     );
     const nativeOperator = arity === 0 || arity === 1 ? native?.getOperator(name) : undefined;
     const checked =
@@ -3569,7 +3578,7 @@ const planModel = (
         : "Shown";
     const viewOp = define("ViewOf", (operatorName) => {
       const value = `${viewValue}(r.s, Val(r), 0)`;
-      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
+      return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
     });
     steps.push(`${viewName} == ApplyTo(${viewOp}, ${variable})`);
   } else if (useHeapSymmetry) {
@@ -3595,7 +3604,7 @@ const planModel = (
       const mapOp = define(
         "RefinementMap",
         (operatorName) =>
-          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE `).join("")}mapped)`,
+          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE `).join("")}mapped)`,
       );
       const stateOp = getFreeName(`RefinementState${refinement.index + 1}`);
       const instanceOp = getFreeName(`RefinementInstance${refinement.index + 1}`);
@@ -3633,7 +3642,7 @@ const planModel = (
       const jsTla = define(
         "Target",
         (operatorName) =>
-          `${operatorName}(a) ==\n  LET converted == ${getArguments(name, getState("a[1]"), (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN HoldsOf(converted.s, ${getUnitsOf(target)}, converted.args)`,
+          `${operatorName}(a) ==\n  LET converted == ${getArguments(name, getState("a[1]"), (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN HoldsOf(converted.s, ${getBinding(target)}, converted.args)`,
       );
       const targetCall = getNativeCall(target, "a[1]", (index) => `a[${index + 2}]`, name);
       const operator =
@@ -3809,6 +3818,7 @@ const planModel = (
   }
   const startConditions = [
     ...changes,
+    ...(config.properties.length > 0 ? ["TRUE"] : []),
     ...config.invariants
       .filter((name) => !checkStepNames.has(name))
       .map((name) => `~${assumedNames.get(name) ?? name}`),
@@ -4014,7 +4024,11 @@ const planModel = (
   }
   const classLimit = getFreeName("ClassLimit");
   const grown = [...today.classGrowths].filter((entry) => entry[1] !== undefined);
-  const growths = new Map(grown.length > 0 ? grown : today.classGrowths);
+  const built = new Set(instances.map((innerInstance) => innerInstance.name));
+  const statics = [...today.classGrowths].filter((entry) => !built.has(entry[0]));
+  const growths = new Map(
+    grown.length > 0 ? grown : statics.length > 0 ? statics : today.classGrowths,
+  );
   const limit = MOST_CLASS_STATES.toLocaleString("en-US");
   const isDroppable = options.isClassKept !== true && config.properties.length === 0;
   const limitedNames = [...growths.keys()].join(" or ");
@@ -4268,6 +4282,7 @@ const planModel = (
               `tla-ts doesn't show the variables of these modules in a trace: ${unshown.join(", ")}`,
             ],
       exportCounts: today.exportCounts,
+      assuming: today.assuming,
       frame: `${today.text}\n${today.config}`,
       exportTables,
       shownNames: new Map(
