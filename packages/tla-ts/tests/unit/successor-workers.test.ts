@@ -55,6 +55,7 @@ import {
   successorWorkerLauncher,
 } from "../../src/successor-workers";
 import { check, checkWithClock } from "../../src/parallel";
+import { createRuntime, reportLeftTask } from "../../src/runtime";
 import {
   CLAIM,
   getClaimWord,
@@ -1637,6 +1638,20 @@ export const isBelowCorner = () => x + y < 2 * size;
     }
     channel.port1.close();
     expect(expandedAgain).toEqual([2]);
+  });
+
+  it("count no event of a call that ran without notes as reported", () => {
+    const runtime = createRuntime(false);
+    const notes: string[] = [];
+    runtime.onTaskLeft = (binding) => notes.push(binding);
+    const wait = () => {
+      runtime.leftTask = "timer";
+      reportLeftTask(runtime, "wait", [1]);
+    };
+    runtime.runWithoutNotes(wait);
+    expect([notes, runtime.reportedEvents]).toEqual([[], new Set()]);
+    wait();
+    expect([notes, runtime.reportedEvents]).toEqual([["wait"], new Set(["task wait"])]);
   });
 
   it("stop at a value a worker reads and wasn't sent, and post its name to the search", async () => {

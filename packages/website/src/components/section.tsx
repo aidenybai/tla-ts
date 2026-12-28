@@ -13,10 +13,11 @@ const SectionRoot = (props: RootProps) => (
 
 interface TitleProps {
   children: string;
+  id?: string;
 }
 
 const SectionTitle = (props: TitleProps) => {
-  const id = getSectionId(props.children);
+  const id = props.id ?? getSectionId(props.children);
   const formerId = props.children.toLowerCase().replaceAll(" ", "-");
   return (
     <div className="group relative flex items-center gap-1">
