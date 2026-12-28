@@ -170,7 +170,6 @@ const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value =
     if (typeof right.constant === "bigint" && right.constant < 0n) {
       return simplify(operator === "+" ? "-" : "+", left, getNumber(-right.constant));
     }
-    if (operator === "-" && isConstant(left, 0n) && right.opposite) return right.opposite;
     if (operator === "-" && left.text === right.text) return ZERO;
   }
   if (operator === "*" && typeof right.constant === "bigint" && right.constant < 0n) {
@@ -535,7 +534,7 @@ export const getArithmetic = (
       if (divisor === 1n) return createNumber(ZERO, key);
       return createNumber(takeRemainder({ dividend: leftTerm, divisor, isPositive: false }), key);
     }
-    return new Quotient(right > 0 ? leftTerm : getBinary(MINUS, ZERO, leftTerm), divisor, key);
+    return new Quotient(right > 0 ? leftTerm : subtractFrom(0n, leftTerm), divisor, key);
   }
   const first = getOffset(leftTerm);
   const second = getOffset(rightTerm);
