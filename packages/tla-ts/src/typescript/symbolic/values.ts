@@ -15,7 +15,10 @@ export type Key = string | symbol;
 
 export type MemberKey = Key | PrivateName;
 
-export type SymbolicType = "number" | "boolean" | "string";
+export type FormulaType = "number" | "boolean" | "string";
+
+/** What TLA+ writes a value as. A program can carry and compare an opaque value, whose type says nothing. */
+export type SymbolicType = FormulaType | "opaque";
 
 /** The integers from low to high for which a test of a term holds, before the test is negated. */
 export interface Limits {
@@ -71,6 +74,18 @@ export type Primitive = undefined | null | boolean | number | string | symbol | 
 
 export type JsValue = Primitive | Symbolic | Quotient | JsObject;
 
+/** The elements of an array of any length, below those that a run adds. */
+export interface ArrayBase {
+  id: number;
+  length: Value;
+  /** How many of the unknown elements a run took off the end. */
+  removed: number;
+  added: readonly Stored[];
+  /** The unknown elements that a run has read, by the text of their index. */
+  elements: ReadonlyMap<string, Stored>;
+  readElement: (index: JsValue) => Stored;
+}
+
 /** One value of a place whose values the proof lists, with a text that no other value of it has. */
 export interface Member {
   text: string;
@@ -81,6 +96,7 @@ export interface Member {
 export class Choice {
   readonly pick: () => Member;
   member: Member | undefined;
+  isEarlier = false;
   constructor(pick: () => Member) {
     this.pick = pick;
     this.member = undefined;
@@ -187,6 +203,8 @@ export class JsObject {
   isConstructor = false;
   source: (() => string) | undefined = undefined;
   getClosure: (() => Closure) | undefined = undefined;
+  code: ts.Node | undefined = undefined;
+  origin: JsObject | undefined = undefined;
   listCaptured: (() => readonly JsValue[]) | undefined = undefined;
   proxy: ProxyParts | undefined = undefined;
   isRevoked = false;
@@ -197,6 +215,10 @@ export class JsObject {
   host: object | undefined = undefined;
   term: string | undefined = undefined;
   isPending = false;
+  opened: string | undefined = undefined;
+  isKnownClass = false;
+  base: ArrayBase | undefined = undefined;
+  findBinding: ((name: string) => Binding | undefined) | undefined = undefined;
   constructor(id: number, className: ObjectClass, prototype: JsObject | null) {
     this.id = id;
     this.className = className;
@@ -241,6 +263,9 @@ export const createUnknown = (id: number | string, type: SymbolicType) =>
   type === "number"
     ? new Quotient(simple(`${UNKNOWN}${id}`), 1n)
     : new Symbolic(type, simple(`${UNKNOWN}${id}`));
+
+export const isOpaque = (value: Stored): value is Symbolic =>
+  value instanceof Symbolic && value.type === "opaque";
 
 /** What typeof gives a value. */
 export const getTypeName = (value: JsValue) =>
