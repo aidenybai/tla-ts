@@ -4,7 +4,7 @@ import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } 
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { copyFixtures, getExit, runCli, runNode } from "./typescript-cli-harness";
+import { copyFixtures, getExit, runCli, runNode, writeCallers } from "./typescript-cli-harness";
 import { DIST_CLI } from "./cli-harness";
 
 describe("the CLI with TypeScript files", () => {
@@ -2861,6 +2861,63 @@ export const measure = (box: Box) => {
       expect(result.stdout).toContain("as an untyped parameter is: test/shout.js:4\n");
     });
 
+    it.each([
+      ["", "<<>>"],
+      ['"low"', '<<"low">>'],
+      ["-3, undefined", "<<-3, Undefined>>"],
+      ["[1, 1.5, null], { isLoud: true }", '<<<<1, "1.5", Null>>, [isLoud |-> TRUE]>>'],
+      ["{}, []", "<<<<>>, <<>>>>"],
+    ])("prints the arguments of a call that passes (%s) and throws", (args, printed) => {
+      const directory = writePackage({
+        "lib.js":
+          "export function call(callback, options) {\n  return callback.missing(options);\n}\n",
+        "test/call.js": `import { call } from "../lib.js";\ncall(${args});\n`,
+      });
+      expect(runNode(directory, "test/call.js").stderr).toContain("TypeError: ");
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`arguments |-> ${printed},`);
+    });
+
+    it.each([
+      ["", "set"],
+      ["5, false", "set(5,FALSE)"],
+      ['["low", 1.5], { isLoud: null }', 'set(<<"low", "1.5">>,[isLoud |-> Null])'],
+      ['{ "is loud": {} }', 'set(("is loud" :> <<>>))'],
+    ])("names a step by the arguments of a call that passes (%s)", (args, label) => {
+      const directory = writePackage({
+        "lib.js":
+          "export function set(value, options) {\n  globalThis.called = true;\n}\nexport const read = () => {\n  if (globalThis.called) undefined.missing;\n};\n",
+        "test/set.js": `import { set } from "../lib.js";\nset(${args});\n`,
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(14);
+      expect(result.stdout).toContain(`State 2: <${label} line `);
+    });
+
+    it.each([
+      [["-dump", "dot,actionlabels", "states"], "high", "states.dot", 'label="set(\\"low\\",1)"'],
+      [
+        ["-simulate", "file=run,num=1", "-depth", "2"],
+        "high",
+        "run_0_0",
+        '\\* <set("low",1) line ',
+      ],
+      [
+        ["-dumpTrace", "json", "trace.json"],
+        "low",
+        "trace.json",
+        '"context":{"arguments":["low",1]},"parameters":["arguments"]',
+      ],
+    ])("writes the arguments of a step's call with %s", (args, refused, file, text) => {
+      const directory = writePackage({
+        "lib.js": `export function set(value, count) {\n  globalThis.called = value;\n}\nexport const isFree = () => globalThis.called !== "${refused}";\n`,
+        "test/set.js": `import { set } from "../lib.js";\nset("low", 1);\n`,
+      });
+      runCli(directory, [...args, "lib.js"]);
+      expect(readFileSync(join(directory, file), "utf8")).toContain(text);
+    });
+
     it.each(["relative", "absolute"])(
       "finds the literal calls of a package inside node_modules from its %s path",
       (kind) => {
@@ -2947,6 +3004,173 @@ export const measure = (box: Box) => {
       expect(result.stdout).toContain(
         "tla-ts calls no shout: its parameter text is any, as an untyped parameter is, whose values tla-ts can't list\n",
       );
+    });
+  });
+
+  describe("finds the literal calls of one untyped export among typed ones", () => {
+    const getSites = (
+      files: Record<string, string>,
+      own = "",
+      pick = "export const pick = (value: any) => typeof value;\n",
+    ) => {
+      const directory = copyFixtures("passing");
+      mkdirSync(join(directory, "test"));
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        `${pick}export const add = (left: number) => left + 1;\n${own}`,
+      );
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, name), text);
+      writeCallers(directory, 'import { add } from "../lib.ts";\nadd(1);\n');
+      const result = runCli(directory, ["lib.ts"]);
+      expect(getExit(result)).toEqual([0, ""]);
+      return /its parameter value is any: (.*)\n/.exec(result.stdout)?.[1];
+    };
+
+    it.each([
+      ["an export specifier", 'export { pick as choose } from "../lib.ts";\n'],
+      ["an import specifier", 'import { pick as choose } from "../lib.ts";\nexport { choose };\n'],
+      ["a constant", 'import { pick } from "../lib.ts";\nexport const choose = pick;\n'],
+      ["an import alias", 'import * as lib from "../lib.ts";\nexport import choose = lib.pick;\n'],
+    ])("follows %s that renames it", (_value, again) => {
+      expect(
+        getSites({
+          "test/again.ts": again,
+          "test/choose.ts":
+            'import { add } from "../lib.ts";\nimport { choose } from "./again.ts";\nadd(1);\nchoose("a");\n',
+        }),
+      ).toBe("test/choose.ts:4");
+    });
+
+    it.each([
+      [
+        "a default export",
+        "again.ts",
+        'import { pick } from "../lib.ts";\nexport default pick;\n',
+        'import choose from "./again.ts";',
+      ],
+      [
+        "a member of a required module",
+        "again.cjs",
+        'const lib = require("../lib.ts");\nexports.choose = lib.pick;\n',
+        'import { choose } from "./again.cjs";',
+      ],
+      [
+        "a constant from a required module",
+        "again.cjs",
+        'const choose = require("../lib.ts").pick;\nexports.choose = choose;\n',
+        'import { choose } from "./again.cjs";',
+      ],
+      [
+        "a renamed binding of a required module",
+        "again.cjs",
+        'const { pick: choose } = require("../lib.ts");\nexports.choose = choose;\n',
+        'import { choose } from "./again.cjs";',
+      ],
+      [
+        "an assignment",
+        "again.cjs",
+        'const { pick } = require("../lib.ts");\nexports.choose = pick;\n',
+        'import { choose } from "./again.cjs";',
+      ],
+    ])("follows %s in another module", (_value, name, again, imports) => {
+      expect(
+        getSites({
+          [`test/${name}`]: again,
+          "test/choose.ts": `import { add } from "../lib.ts";\n${imports}\nadd(1);\nchoose("a");\n`,
+        }),
+      ).toBe("test/choose.ts:4");
+    });
+
+    it("keeps the note in the order of the exports", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        "export const first = (value: unknown[]) => value.length;\nexport const pick = (value: any) => typeof value;\nexport const last = (value: Promise<number>) => typeof value;\n",
+      );
+      writeFileSync(join(directory, "pick.ts"), 'import { pick } from "./lib.ts";\npick("a");\n');
+      writeCallers(directory, 'import { first } from "../lib.ts";\nfirst([]);\n');
+      const result = runCli(directory, ["lib.ts"]);
+      expect(result.stdout.match(/^tla-ts calls (?:no )?\w+/gm)).toEqual([
+        "tla-ts calls first",
+        "tla-ts calls pick",
+        "tla-ts calls no last",
+      ]);
+    });
+
+    it("follows a property that renames it", () => {
+      expect(
+        getSites({
+          "test/again.ts":
+            'import { pick } from "../lib.ts";\nexport const tools = { choose: pick };\n',
+          "test/choose.ts":
+            'import { add } from "../lib.ts";\nimport * as choose from "./again.ts";\nadd(1);\nchoose.tools.choose("a");\n',
+        }),
+      ).toBe("test/choose.ts:4");
+    });
+
+    it.each([
+      ["a default export", "export default pick;\n", 'import choose, { add } from "../lib.ts";'],
+      [
+        "a second name in its own module",
+        "export { pick as choose };\n",
+        'import { add, choose } from "../lib.ts";',
+      ],
+    ])("follows %s", (_value, own, imports) => {
+      expect(getSites({ "test/choose.ts": `${imports}\nadd(1);\nchoose("a");\n` }, own)).toBe(
+        "test/choose.ts:3",
+      );
+    });
+
+    it("finds a call in a file that never names the module", () => {
+      expect(
+        getSites({
+          "test/again.ts": 'export * from "../lib.ts";\n',
+          "test/pick.ts": 'import { pick } from "./again.ts";\npick("a");\n',
+          "test/start.ts": 'import { add } from "../lib.ts";\nimport "./pick.ts";\nadd(1);\n',
+        }),
+      ).toBe("test/pick.ts:2");
+    });
+
+    it("follows a function that its module exports as the default", () => {
+      expect(
+        getSites(
+          { "test/choose.ts": 'import choose, { add } from "../lib.ts";\nadd(1);\nchoose("a");\n' },
+          "",
+          "export default function pick(value: any) {\n  return typeof value;\n}\n",
+        ),
+      ).toBe("test/choose.ts:3");
+    });
+
+    it("leaves out a call that no file naming the module loads", () => {
+      const directory = copyFixtures("passing");
+      writeFileSync(join(directory, "package.json"), '{ "type": "module" }\n');
+      writeFileSync(
+        join(directory, "lib.ts"),
+        "export const pick = (value: any) => typeof value;\nexport const add = (left: number) => left + 1;\n",
+      );
+      writeCallers(directory, 'import { add } from "../lib.ts";\nadd(1);\n');
+      writeFileSync(join(directory, "again.ts"), 'export * from "./lib.ts";\n');
+      writeFileSync(join(directory, "pick.ts"), 'import { pick } from "./again.ts";\npick("a");\n');
+      expect(runCli(directory, ["lib.ts"]).stdout).toContain(
+        "tla-ts calls no pick: its parameter value is any, whose values tla-ts can't list\n",
+      );
+    });
+
+    it("lists the files in the order in which the whole package loads them", () => {
+      const getCaller = (value: string) =>
+        `import { pick } from "../lib.ts";\npick(${JSON.stringify(value)});\n`;
+      expect(getSites({ "test/b.ts": getCaller("b"), "test/c.ts": getCaller("c") })).toBe(
+        "test/b.ts:2, test/c.ts:2",
+      );
+      expect(
+        getSites({
+          "test/a.ts": 'import { add } from "../lib.ts";\nimport "./c.ts";\nadd(1);\n',
+          "test/b.ts": getCaller("b"),
+          "test/c.ts": getCaller("c"),
+        }),
+      ).toBe("test/c.ts:2, test/b.ts:2");
     });
   });
 
@@ -3457,8 +3681,29 @@ export const measure = (panel: Panel): number => panel.measure();
       expect(checks.result.status).toBe(10);
       expect(checks.result.stdout).toContain('throws: measure"');
       expect(checks.result.stdout).toContain(
-        "tla-ts calls new Panel without options: [Options | undefined] isn't finite: it has 54,538 values, more than the 10,000 that tla-ts lists for a union of mixed values inside another union\n",
+        "tla-ts calls new Panel without options: (string | number)[] | undefined mixes values that TLC can't compare, such as a string and a number\n",
       );
+    });
+
+    it("constructs a class whose required parameter holds a union inside another union", () => {
+      const checks = runModel(
+        `export class Panel {
+  readonly label: [string | number] | undefined;
+  constructor(label: [string | number] | undefined) {
+    this.label = label;
+  }
+}
+export const measure = (panel: Panel): number => {
+  if (panel.label?.[0] === "a") throw new Error("measure");
+  return 1;
+};
+`,
+        '[new model.Panel(["a"])]',
+        "measure",
+      );
+      expect(checks.thrown).toBe('["measure"]');
+      expect(checks.result.status).toBe(10);
+      expect(checks.result.stdout).toContain('throws: measure"');
     });
 
     const boxes = `interface Box { readonly kind: string; open(): string }
@@ -3684,8 +3929,8 @@ export const read = (box: Box, first: Digit, second: Digit, third: Digit, fourth
 
   describe("makes a step fair for each value that the set its guard reads can hold", () => {
     const getSource = (type: string, values: string, body: string, extra: string) =>
-      `const initial = ["root", "guest"];\nlet users = new Set<${type}>(${values});\n/** @fair */\nexport const remove = (u: ${type}) => {\n  if (!users.has(u)) return;\n  ${body}\n};\n${extra}`;
-    const emptied = "/** @eventually */\nexport const emptied = () => users.size === 0;\n";
+      `import { TLA } from "tla";\nconst initial = ["root", "guest"];\nlet users = new Set<${type}>(${values});\nexport const remove = (u: ${type}) => {\n  if (!users.has(u)) return;\n  ${body}\n};\nTLA.fair(remove);\n${extra}`;
+    const emptied = "export const emptied = TLA.eventually(() => users.size === 0);\n";
     const note =
       "tla-ts makes remove fair for some value of u, not for each one: it can't list every value that users holds\n";
     const checkSource = (source: string) => {
@@ -3827,7 +4072,8 @@ export const read = (box: Box, first: Digit, second: Digit, third: Digit, fourth
     const directory = copyFixtures("passing");
     writeFileSync(
       join(directory, "restore.ts"),
-      "let users = new Set<number>([1, 2]);\n/** @fair */\nexport const remove = (u: number) => {\n  if (!users.has(u)) return;\n  users.delete(u);\n};\nexport const restore = () => {\n  if (users.has(1)) return;\n  users.add(1);\n};\n/** @eventually */\nexport const twoGone = () => !users.has(2);\n",
+      'import { TLA } from "tla";\n' +
+        "let users = new Set<number>([1, 2]);\nexport const remove = (u: number) => {\n  if (!users.has(u)) return;\n  users.delete(u);\n};\nTLA.fair(remove);\nexport const restore = () => {\n  if (users.has(1)) return;\n  users.add(1);\n};\nexport const twoGone = TLA.eventually(() => !users.has(2));\n",
     );
     const result = runCli(directory, ["restore.ts"]);
     expect(result.stdout).toContain("Model checking completed. No error has been found.\n");

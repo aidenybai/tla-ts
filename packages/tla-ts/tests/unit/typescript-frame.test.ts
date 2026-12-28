@@ -1,6 +1,8 @@
+import ts from "@typescript/typescript6";
 import { describe, expect, it } from "vite-plus/test";
 import { join } from "node:path";
 import { frameModel } from "../../src/typescript/spec/frame";
+import { getClassInstances, getInstanceText } from "../../src/typescript/spec/instances";
 
 const isTypeChecker = (value: object) =>
   typeof Reflect.get(value, "getTypeAtLocation") === "function";
@@ -420,6 +422,87 @@ export const run = () => { const counter = create(); counter.add(); return count
     );
     expect(frame.notes).toEqual([
       "tla-ts calls create, but not the methods of what it returns: read",
+    ]);
+  });
+});
+
+describe("choose the arguments of an exported class's constructor", () => {
+  const frameClass = (parameters: string) => {
+    const path = "/project/form.ts";
+    const source = `export class Form {\n  constructor(${parameters}) {}\n  size() { return 1; }\n}\n`;
+    const instances = getClassInstances(
+      ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true),
+    );
+    return frameModel(`${source}${getInstanceText(instances, true)}`, path, { instances });
+  };
+
+  it.each([
+    ["arrays up to length 3", "first: number[], second: unknown"],
+    ["arrays up to length 1", "first: number[], second: number[], third: unknown"],
+  ])("tries %s, as for a function with the same parameters", (arrays, parameters) => {
+    const unknowns = 'unknown := undefined, null, 0, "", true, {}, []';
+    const frame = frameClass(parameters);
+    if (frame.kind !== "framed") throw new Error("The test can't frame a class it can't build");
+    expect(frame.notes).toEqual([`tla-ts calls new Form with ${arrays}; ${unknowns}`]);
+    expect(
+      frameModel(`export const make = (${parameters}) => 1;\n`, "/project/make.ts"),
+    ).toMatchObject({
+      notes: [`tla-ts calls make with ${unknowns}; ${arrays}`],
+    });
+  });
+
+  it("skips a class as it skips a function whose parameters have no smaller set of values", () => {
+    const parameters = ["first", "second", "third", "fourth", "fifth"]
+      .map((name) => `${name}: unknown`)
+      .join(", ");
+    const lists =
+      'make 16,807 argument lists with unknown := undefined, null, 0, "", true, {}, [], more than the 10,000 it calls with values in place of a type';
+    const frame = frameClass(parameters);
+    expect(frame.kind === "unbuilt" && [...frame.unbuilt]).toEqual([
+      ["Form", `the parameters of new Form ${lists}`],
+    ]);
+    expect(
+      frameModel(`export const make = (${parameters}) => 1;\n`, "/project/make.ts"),
+    ).toMatchObject({ notes: [`tla-ts calls no make: its parameters ${lists}`] });
+  });
+
+  const mixed = "(string | number)[] | undefined";
+  const mixes = `${mixed} mixes values that TLC can't compare, such as a string and a number`;
+
+  it.each([
+    ["every parameter", `first: ${mixed}, second: ${mixed}, third: ${mixed}`, []],
+    [
+      "the required parameters",
+      `first: number, second?: ${mixed}`,
+      [`tla-ts calls new Form without second: ${mixes}`],
+    ],
+  ])("passes %s where unions hold values that TLC can't compare", (_value, parameters, notes) => {
+    const frame = frameClass(parameters);
+    expect(frame.kind === "framed" && frame.notes).toEqual(notes);
+  });
+
+  it("skips a class as it skips a function whose unions make too many argument lists", () => {
+    const parameters = ["first", "second", "third", "fourth"]
+      .map((name) => `${name}: ${mixed}`)
+      .join(", ");
+    const frame = frameClass(parameters);
+    expect(frame.kind === "unbuilt" && [...frame.unbuilt]).toEqual([
+      ["Form", `tla-ts can't choose every value of the parameter first of new Form: ${mixes}`],
+    ]);
+    expect(
+      frameModel(`export const make = (${parameters}) => 1;\n`, "/project/make.ts"),
+    ).toMatchObject({
+      notes: [`tla-ts calls no make: its parameter first takes values it can't list: ${mixes}`],
+    });
+  });
+
+  it("builds no class whose arrays make more lists than TLC can list", () => {
+    const frame = frameClass("first: number[], second: number[], third: number[]");
+    expect(frame.kind === "unbuilt" && [...frame.unbuilt]).toEqual([
+      [
+        "Form",
+        "the parameters of new Form make 64,000,000 argument lists, more than the 1,000,000 it lists",
+      ],
     ]);
   });
 });
