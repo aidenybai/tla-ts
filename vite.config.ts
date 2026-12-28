@@ -63,7 +63,10 @@ export default defineConfig({
             "never",
             {
               json: "always",
-              pathGroupOverrides: [{ pattern: "lodash-es/*.js", action: "ignore" }],
+              pathGroupOverrides: [
+                { pattern: "ajv/dist/**/*.js", action: "ignore" },
+                { pattern: "lodash-es/*.js", action: "ignore" },
+              ],
             },
           ],
           "import/no-cycle": "warn",
