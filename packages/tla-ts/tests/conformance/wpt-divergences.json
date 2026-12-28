@@ -17038,5 +17038,10 @@
     "test": "css/css-tables/html5-table-formatting-3.html",
     "subtest": "Explicitely-defined consecutive rows spanned by the same set of cells are not merged, and cells span across border-spacing",
     "reason": "The draft hasn't defined how a cell's height is shared among the rows that it spans (https://drafts.csswg.org/css-tables-3/#height-distribution-principles). As in Chromium and Firefox, the last of the empty rows takes it."
+  },
+  {
+    "test": "html/rendering/non-replaced-elements/flow-content-0/search-styles-iso-8859-8.html",
+    "subtest": "<search> - unicode-bidi",
+    "reason": "https://html.spec.whatwg.org/multipage/rendering.html#bidi-rendering overrides the order in search too when a document is in ISO-8859-8"
   }
 ]

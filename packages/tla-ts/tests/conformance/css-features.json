@@ -118,8 +118,6 @@
       "text-decoration-skip-spaces",
       "text-emphasis-skip",
       "text-group-align",
-      "text-wrap",
-      "text-wrap-style",
       "timeline-trigger-source",
       "trigger-scope",
       "view-transition-class",

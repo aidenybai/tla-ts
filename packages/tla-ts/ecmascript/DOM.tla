@@ -5666,6 +5666,10 @@ RECURSIVE CssEdges(_)
 RECURSIVE CssHtmlHints(_, _)
 RECURSIVE WebClosestHtml(_, _, _)
 RECURSIVE CssFontHint(_)
+RECURSIVE BalanceIsOn(_)
+RECURSIVE BalanceNoted(_, _)
+RECURSIVE BalanceRoom(_, _)
+RECURSIVE BalanceBegun(_, _, _, _, _, _, _, _)
 RECURSIVE BidiCell(_)
 RECURSIVE BidiControl(_)
 RECURSIVE BidiFirst(_, _, _, _)
@@ -38597,6 +38601,12 @@ CssSvgPresentation ==
 CssSvgSized == {N("svg"), N("rect"), N("image"), N("foreignObject"), N("symbol"), N("use")}
 CssTableParts == {N("thead"), N("tbody"), N("tfoot"), N("tr"), N("td"), N("th")}
 CssEmbedded == {N("embed"), N("iframe"), N("img"), N("object")}
+BalanceMost == 6
+LayoutLimit == 268435456
+BalanceNone == [lean |-> 0, count |-> 0, sum |-> 0, most |-> LayoutLimit, stop |-> 0, row |-> 0, mark |-> 0]
+BalanceHalved(low, high, IsKept(_)) ==
+  LET Halve[pair \in (0..LayoutLimit) \X (0..LayoutLimit)] == LET middle == (pair[1] + pair[2]) \div 2 IN IF pair[1] + 64 >= pair[2] THEN pair[2] ELSE IF IsKept(middle) THEN Halve[<<pair[1], middle>>] ELSE Halve[<<middle, pair[2]>>]
+  IN Halve[<<low, high>>]
 BidiStarts == {"LRI", "RLI", "FSI"}
 BidiRemoved == {"LRE", "RLE", "LRO", "RLO", "PDF", "BN"}
 BidiNeutral == {"B", "S", "WS", "ON", "PDI"} \cup BidiStarts
@@ -38757,7 +38767,7 @@ ModeSided ==
       Of(before, after) == [i \in 1..4 |-> before \o names[i] \o after] \o <<>>
   IN <<names, Of(N("margin-"), <<>>), Of(N("padding-"), <<>>), Of(N("border-"), N("-width")), Of(N("border-"), N("-style"))>>
 LayoutNames ==
-  {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
+  {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-wrap-style"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
    N("text-indent"), N("letter-spacing"), N("word-spacing"), N("alignment-baseline"), N("baseline-source"), N("box-decoration-break"), N("column-count"), N("column-width"), N("column-height"), N("column-wrap"), N("column-rule-style"), N("row-rule-style"), N("column-fill"), N("column-span"), N("break-before"), N("break-after"), N("break-inside"), N("orphans"), N("widows"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
    N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
@@ -38831,7 +38841,6 @@ TableGiven(sizes, own, amount, Weight(_)) ==
       last == CHOOSE i \in own : \A other \in own : other <= i
       over == amount - LayoutSum([i \in DOMAIN sizes |-> Portion(i)] \o <<>>)
   IN IF own = {} THEN sizes ELSE [i \in DOMAIN sizes |-> sizes[i] + Portion(i) + (IF i = last THEN over ELSE 0)] \o <<>>
-LayoutLimit == 268435456
 LayoutSides == <<N("top"), N("right"), N("bottom"), N("left")>>
 LayoutContentWords == {N("min-content"), N("max-content"), N("fit-content")}
 LayoutEmbedded == {N("img"), N("iframe"), N("frame"), N("frameset"), N("canvas"), N("video"), N("embed"), N("object"), N("input"), N("textarea"), N("select"), N("meter"), N("progress"), N("audio"), N("portal")} \cup GateNames \cup CaptureButtons
@@ -71703,6 +71712,32 @@ CssFontHint(text) ==
       bounded == IF value > 7 THEN 7 ELSE IF value < 1 THEN 1 ELSE value
       words == <<N("x-small"), N("small"), N("medium"), N("large"), N("x-large"), N("xx-large"), N("xxx-large")>>
   IN IF text = Absent THEN <<>> ELSE IF end = from THEN <<>> ELSE <<[name |-> N("font-size"), value |-> words[bounded]]>>
+BalanceIsOn(box) == IF box.v[N("text-wrap-style")] = N("balance") THEN box.v[N("text-wrap-mode")] = N("wrap") ELSE FALSE
+BalanceNoted(was, done) ==
+  IF "lean" \notin DOMAIN was THEN done ELSE IF ~LayoutIsFilled(LayoutHung(was.line)) THEN done
+  ELSE [done EXCEPT !.count = @ + 1, !.sum = @ + LayoutTight(was.line, FALSE) + was.indent]
+BalanceRoom(acc, full) == LayoutMax(full - acc.lean - (IF acc.count + 1 = acc.row THEN acc.mark ELSE 0), 0)
+BalanceBegun(g, box, items, i, x, w, h, acc) ==
+  LET group == SubSeq(items, i, LayoutBreakIn(items, i))
+      mode == IF g.clamp = Absent THEN "none" ELSE g.clamp.mode
+      isAtEnd == mode = "end" /\ i + Len(group) > Len(items)
+      row == IF mode = "at" THEN g.clamp.path[1] - acc.count ELSE 0
+      isShort == row \in 1..BalanceMost
+      most == IF isShort THEN row ELSE BalanceMost
+      text == IF isShort \/ isAtEnd THEN ClampText(box) ELSE <<>>
+      wide == IF text = <<>> THEN 0 ELSE LayoutRunWidth(box.v, text, <<>>, 1, Len(text) + 1)
+      Tried(lean, count, at, mark) == LayoutLinesFrom(StripFree(g), box, group, 1, x, w, h, [acc EXCEPT !.frags = <<>>, !.pending = <<>>, !.rows = <<>>, !.later = Absent, !.told = <<0, Absent>>, !.lean = lean, !.count = 0, !.sum = 0, !.most = count, !.stop = Len(group) + 1, !.row = at, !.mark = mark])
+      whole == Tried(0, most, 0, 0)
+      isWhole == whole.stop > Len(group)
+      \* Lines that end before the clamp point have no ellipsis.
+      hasMark == wide # 0 /\ isWhole = isAtEnd
+      last == IF isAtEnd THEN whole.count ELSE row
+      plain == IF hasMark THEN Tried(0, whole.count, last, wide) ELSE whole
+      low == (plain.sum * 4) \div (5 * plain.count)
+      IsKept(cap) == Tried(w - cap, plain.count, last, IF hasMark THEN wide ELSE 0).stop >= plain.stop
+      isLone == plain.count < 2 \/ (~isWhole /\ ~isShort)
+  IN IF "lean" \notin DOMAIN acc \/ i > Len(items) THEN acc
+     ELSE [acc EXCEPT !.lean = IF isLone THEN 0 ELSE IF low >= w THEN 0 ELSE w - BalanceHalved(low, w, IsKept), !.row = acc.count + last, !.mark = IF hasMark /\ ~isLone THEN wide ELSE 0]
 BidiCell(cp) == [cls |-> WebClassOf(BidiClasses, cp, "L"), cp |-> cp]
 BidiControl(cls) == [cls |-> cls, cp |-> 0]
 BidiFirst(cells, i, depth, isInner) ==
@@ -72549,7 +72584,7 @@ StripPaged(g, rows) ==
       done == StripRetried(Len(rows), RowsPassed)
   IN [done EXCEPT !.early = IF @ = 0 THEN Absent ELSE @] @@ [by |-> IF rows = <<>> THEN 0 ELSE LET last == done.rows[Len(rows)] IN last.by + last.grow, asks |-> <<UNION {Words(i, N("break-before")) : i \in firsts}, UNION {Words(i, N("break-after")) : i \in lasts}>>]
 StripFinish(g, box, acc, x, w, isLast) ==
-  LET made == TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast))
+  LET made == BalanceNoted(acc, TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast)))
       tall == made.bottom - acc.bottom
       at == StripAt(g.strip, acc.bottom)
       isTold == Len(acc.rows) + 1 = acc.told[1] /\ acc.bottom > at.from
@@ -72559,7 +72594,7 @@ StripFinish(g, box, acc, x, w, isLast) ==
       lack == IF isExact THEN tall ELSE IF end = Absent THEN Absent ELSE IF isTold THEN acc.told[2] ELSE StripLack(g.strip, acc.bottom, made.bottom)
       top == IF end = Absent THEN acc.bottom ELSE end
       column == StripAt(g.strip, top)
-      done == IF end = Absent THEN made ELSE LET moved == [acc EXCEPT !.bottom = end] IN TrimLine(box, moved, LayoutFinish(g, box, moved, x, w, isLast))
+      done == IF end = Absent THEN made ELSE LET moved == [acc EXCEPT !.bottom = end] IN BalanceNoted(moved, TrimLine(box, moved, LayoutFinish(g, box, moved, x, w, isLast)))
       from == Len(acc.frags)
       over == IF g.strip.isWhole THEN 0 ELSE LayoutMax(top + tall - column.next, 0)
   IN IF tall = 0 THEN [done EXCEPT !.frags = acc.frags \o StripTied(SubSeq(@, from + 1, Len(@)), top)]
@@ -76594,8 +76629,8 @@ LayoutLines(g, box, x, y, w, h, floats) ==
       hasLead == "leads" \in DOMAIN box
       items == IF hasLead THEN Leveled(LayoutTidied(g, box, LetterLined(g, box), w, h)) ELSE plain
       indent == LayoutOr(LayoutLength(N("text-indent"), box.v[N("text-indent")], w), 0)
-      begun == [line |-> <<>>, indent |-> indent, open |-> <<>>, isMixed |-> isMixed, below |-> <<>>, later |-> IF hasLead THEN plain ELSE Absent, rows |-> <<>>, told |-> <<0, Absent>>] @@ (IF "trims" \in DOMAIN box THEN [isFinal |-> FALSE, outer |-> Len(floats)] ELSE <<>>) @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent)
-      Lined(at, lack) == LayoutLinesFrom(g, box, items, 1, x, w, h, [begun EXCEPT !.told = <<at, lack>>])
+      begun == [line |-> <<>>, indent |-> indent, open |-> <<>>, isMixed |-> isMixed, below |-> <<>>, later |-> IF hasLead THEN plain ELSE Absent, rows |-> <<>>, told |-> <<0, Absent>>] @@ (IF "trims" \in DOMAIN box THEN [isFinal |-> FALSE, outer |-> Len(floats)] ELSE <<>>) @@ (IF BalanceIsOn(box) THEN BalanceNone ELSE <<>>) @@ LayoutDone(<<>>, <<>>, floats, y, LayoutNoMargin, Absent, Absent)
+      Lined(at, lack) == LayoutLinesFrom(g, box, items, 1, x, w, h, BalanceBegun(g, box, items, 1, x, w, h, [begun EXCEPT !.told = <<at, lack>>]))
       done == IF g.strip = Absent THEN Lined(0, Absent) ELSE StripLined(g, box, Lined)
   IN IF g.clamp # Absent THEN ClampLined(g, box, done, x, w, h) ELSE LayoutDone(done.frags, done.pending, done.floats, done.bottom, LayoutNoMargin, done.first, done.last) @@ (IF "early" \in DOMAIN done THEN [early |-> done.early] ELSE <<>>)
 LayoutIsFilled(line) == \E i \in DOMAIN line : line[i].k \in {"text", "atom", "break"} \/ (line[i].k = "space" /\ line[i].isKept) \/ (line[i].k \in {"open", "close"} /\ line[i].w # 0)
@@ -76610,7 +76645,7 @@ LayoutTall(g, box, acc, x, w) ==
       isPlain == acc.open = <<>> /\ ~\E i \in DOMAIN acc.line : acc.line[i].k \in {"open", "atom"}
   IN IF ~isBeside \/ isPlain THEN least ELSE LayoutFinish(g, box, [acc EXCEPT !.floats = <<>>], x, w, TRUE).bottom - acc.bottom
 LayoutEnded(g, box, acc, x, w, h, isLast) ==
-  LET done == IF g.strip = Absent THEN TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast)) ELSE StripFinish(g, box, acc, x, w, isLast)
+  LET done == IF g.strip = Absent THEN BalanceNoted(acc, TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast))) ELSE StripFinish(g, box, acc, x, w, isLast)
       Step(got, item) ==
         IF item.box.flow = "float" THEN LayoutFloat(g, got, item.box, x, got.bottom, w, h) @@ got
         ELSE [got EXCEPT !.pending = Append(@, [box |-> item.box, x |-> x, y |-> got.bottom, right |-> x + w, isRight |-> item.box.v[N("direction")] = N("rtl"), within |-> item.within, rect |-> Absent])]
@@ -76627,25 +76662,31 @@ LayoutLinesFrom(g, box, items, i, x, w, h, acc) ==
       \* The lines of a block that doesn't wrap stay beside a float (WPT css/CSS2/floats/float-nowrap-1.html).
       isMoving == box.v[N("text-wrap-mode")] = N("wrap")
       isFilled == LayoutIsFilled(acc.line)
-      room == LayoutMax(band[2] - band[1], 0)
+      full == LayoutMax(band[2] - band[1], 0)
+      isBalanced == "lean" \in DOMAIN acc
+      room == IF isBalanced THEN BalanceRoom(acc, full) ELSE full
       hyphen == IF end >= Len(items) THEN 0 ELSE LayoutHyphenAt(chunk)
       isForced == \E k \in DOMAIN chunk : chunk[k].k = "break"
       \* No line breaks before a forced break (UAX #14 LB6).
       isBare == isForced /\ ~\E k \in DOMAIN chunk : chunk[k].k \in {"text", "atom"} \/ (chunk[k].k = "space" /\ chunk[k].isKept)
-      isOver == ~isBare /\ (size > room \/ (IF hyphen = 0 \/ size + hyphen <= room THEN FALSE ELSE LayoutTight(line \o SubSeq(items, end + 1, LayoutChunkEnd(items, end + 1)), FALSE) + acc.indent > room))
-      place == IF isOver /\ ~isFilled THEN BreakPlace(g, items, i, end, LayoutTight(acc.line, FALSE) + acc.indent, room) ELSE Absent
+      IsWider(most) == ~isBare /\ (size > most \/ (IF hyphen = 0 \/ size + hyphen <= most THEN FALSE ELSE LayoutTight(line \o SubSeq(items, end + 1, LayoutChunkEnd(items, end + 1)), FALSE) + acc.indent > most))
+      isOver == IsWider(room)
+      \* Room that is left free breaks no word and moves no line below a float.
+      isPast == IF room = full THEN isOver ELSE IsWider(full)
+      place == IF isPast /\ ~isFilled THEN BreakPlace(g, items, i, end, LayoutTight(acc.line, FALSE) + acc.indent, full) ELSE Absent
       placed == LayoutFloatsIn(g, chunk, x, w, h, acc, isOver /\ isFilled)
       \* A float in front of a word can take the room that the word needs.
-      left == IF isBare \/ isFilled \/ isOver \/ Len(placed.floats) = Len(acc.floats) THEN room ELSE LET beside == LayoutWrap(placed.floats, acc.bottom, tall, x, x + w) IN LayoutMax(beside[2] - beside[1], 0)
-      onward == IF size <= left \/ isBare \/ ~isMoving \/ left = room THEN Absent ELSE LayoutOnward(placed.floats, acc.bottom, tall)
+      left == IF isBare \/ isFilled \/ isPast \/ Len(placed.floats) = Len(acc.floats) THEN full ELSE LET beside == LayoutWrap(placed.floats, acc.bottom, tall, x, x + w) IN LayoutMax(beside[2] - beside[1], 0)
+      onward == IF size <= left \/ isBare \/ ~isMoving \/ left = full THEN Absent ELSE LayoutOnward(placed.floats, acc.bottom, tall)
   IN IF i > Len(items) THEN IF acc.line = <<>> THEN acc ELSE LayoutEnded(g, box, TrimNoted(box, items, i, acc), x, w, h, TRUE)
+     ELSE IF (IF isBalanced THEN acc.count = acc.most ELSE FALSE) THEN [acc EXCEPT !.stop = i]
      ELSE IF isOver /\ isFilled THEN LayoutLinesAfter(g, box, items, i, x, w, h, acc, LayoutEnded(g, box, [acc EXCEPT !.line = LayoutHyphened(@)], x, w, h, FALSE))
      ELSE IF place # Absent THEN
        LayoutLinesFrom(g, box, BreakAt(g, items, place), i, x, w, h, IF acc.later = Absent THEN acc ELSE [acc EXCEPT !.later = BreakAt(g, @, <<place[1] - Len(box.leads.owners), place[2]>>)])
-     ELSE IF isOver /\ isMoving /\ next # Absent /\ (band[1] # x \/ band[2] # x + w) THEN LayoutLinesFrom(g, box, items, i, x, w, h, [acc EXCEPT !.bottom = next])
+     ELSE IF isPast /\ isMoving /\ next # Absent /\ (band[1] # x \/ band[2] # x + w) THEN LayoutLinesFrom(g, box, items, i, x, w, h, [acc EXCEPT !.bottom = next])
      ELSE IF onward # Absent THEN LayoutLinesFrom(g, box, SubSeq(items, 1, i - 1) \o SelectSeq(chunk, LAMBDA item : item.k # "loose") \o SubSeq(items, end + 1, Len(items)), i, x, w, h, [placed EXCEPT !.bottom = onward])
      ELSE LET grown == [placed EXCEPT !.line = line] IN IF ~isForced THEN LayoutLinesFrom(g, box, items, end + 1, x, w, h, grown) ELSE
-       LET shut == LayoutEnded(g, box, TrimNoted(box, items, end + 1, grown), x, w, h, TRUE) IN LayoutLinesAfter(g, box, items, end + 1, x, w, h, acc, [shut EXCEPT !.bottom = LayoutCleared(shut.floats, chunk[CHOOSE k \in DOMAIN chunk : chunk[k].k = "break"].v[N("clear")], @)])
+       LET shut == LayoutEnded(g, box, TrimNoted(box, items, end + 1, grown), x, w, h, TRUE) IN LayoutLinesAfter(g, box, items, end + 1, x, w, h, acc, BalanceBegun(g, box, items, end + 1, x, w, h, [shut EXCEPT !.bottom = LayoutCleared(shut.floats, chunk[CHOOSE k \in DOMAIN chunk : chunk[k].k = "break"].v[N("clear")], @)]))
 LayoutTrimmed(line, box) ==
   WebFold(LAMBDA acc, item : IF item.k = "space" /\ ~item.isKept /\ ~acc.isBegun THEN acc ELSE [out |-> Append(acc.out, item), isBegun |-> acc.isBegun \/ item.k \in {"text", "atom", "space"}], [out |-> <<>>, isBegun |-> FALSE], line).out
 LayoutFloatsIn(g, chunk, x, w, h, acc, isLater) ==
@@ -78592,7 +78633,8 @@ ViewOrder(got, frag, at) ==
         LET before == IF frag.node.type = "pseudo" THEN Null ELSE ViewElementBefore(s, frag.node)
             own == ViewPlace(s, got, ViewTaker(s, frag))
             isAfter == IF before = Null THEN FALSE ELSE IF LayoutTarget(before) \notin DOMAIN got.cx.known THEN FALSE ELSE LexLess(own, ViewPlace(s, got, before))
-        IN IF isAfter THEN ViewPlace(s, got, before) ELSE own
+        \* What a line ends with where a box is clamped is over its other text.
+        IN IF (IF frag.node.type = "pseudo" THEN frag.node.name = <<>> ELSE FALSE) THEN <<LayoutLimit>> ELSE IF isAfter THEN ViewPlace(s, got, before) ELSE own
       \* The box of a first line is under all of the text in it.
       isLine == IF frag.node.type = "pseudo" THEN PseudoLast(frag.node.name) = N("first-line") ELSE FALSE
   IN ViewKey(s, got, IF frag.k = "text" THEN ViewTaker(s, frag) ELSE frag.node).own \o (IF frag.k = "text" THEN <<0, -1>> \o TextPlace \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o ViewPlace(s, got, IF isLine THEN frag.node.of ELSE frag.node) \o <<0, at>> ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
