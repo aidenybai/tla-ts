@@ -2,7 +2,7 @@ import { TlaError } from "../../errors";
 import { HOST_BUILTINS } from "./host-builtins";
 import type { IntlAgreement } from "./host-intl-agreement";
 import type { Library, OwnedProperty } from "./library";
-import { getCanonicalLocales, isLocaleSupported, LOCALE_SERVICES } from "./locale-names";
+import { getCanonicalLocales, isAnyLocaleSupported, LOCALE_SERVICES } from "./locale-names";
 import { printCode } from "./code-tree";
 import { getNumber } from "./code-store";
 
@@ -360,7 +360,9 @@ const readLocale = (tag: string): HostLocale | undefined => {
   })();
   if (canonical === undefined) return undefined;
   const getSupported = (localeMatcher: string) =>
-    HOST_LOCALE_SERVICES.filter((service) => isLocaleSupported(service, canonical, localeMatcher));
+    HOST_LOCALE_SERVICES.filter((service) =>
+      isAnyLocaleSupported(service, [canonical], localeMatcher, tag),
+    );
   const lookup = getSupported("lookup");
   const bestFit = getSupported("best fit");
   return {

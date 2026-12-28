@@ -1,6 +1,6 @@
 import ts from "@typescript/typescript6";
 import type { IntlAgreement } from "./host-intl-agreement";
-import { getCanonicalLocales, isLocaleSupported } from "./locale-names";
+import { getCanonicalLocales, isAnyLocaleSupported } from "./locale-names";
 import { HOST_BUILTINS } from "./host-builtins";
 import { getUnitsOf, joinInHalves } from "./units";
 import {
@@ -2631,7 +2631,7 @@ const computeServiceEntriesKey = (
   words: ReadonlySet<string>,
   literals: Literals,
   bagKeys: readonly string[],
-  supportedLocales: readonly (readonly [string, readonly string[]])[],
+  supportedLocales: readonly (readonly [string, readonly string[], unknown])[],
   remainingBudget: number,
 ): string | undefined => {
   if (service.name === "Collator" && remainingBudget > 0) return undefined;
@@ -2960,20 +2960,22 @@ export const getHostIntl = (
       ? bags.map(() => undefined)
       : bags.map((bag, idx) => getCachedRead(service, bag, bagKeys[idx]));
     const seenRequested = new Set<string>();
-    const supportedLocales: [string, string[]][] = [];
+    const supportedLocales: [string, string[], string | string[] | undefined][] = [];
     for (const locales of getLocaleCandidates(service, literals)) {
       const requested = getCanonical(locales);
       if (requested === undefined) continue;
       const requestedKey = requested.join(",");
       if (seenRequested.has(requestedKey)) continue;
       seenRequested.add(requestedKey);
+      // Node can't parse its own canonical form of some tags, such as min-w for min-w-true.
+      const parsed = getCanonical(requested) === undefined ? locales : requested;
       if (requested.length > 0) {
         const supportKey = `${service.name}\0${requestedKey}`;
         let isUnsupported = unsupportedLocaleCache.get(supportKey);
         if (isUnsupported === undefined) {
           isUnsupported = ["best fit", "lookup"].every(
             (localeMatcher) =>
-              !requested.some((tag) => isLocaleSupported(service.name, tag, localeMatcher)),
+              !isAnyLocaleSupported(service.name, requested, localeMatcher, parsed),
           );
           if (unsupportedLocaleCache.size < MAX_SUPPORTED_LOCALE_CACHE) {
             unsupportedLocaleCache.set(supportKey, isUnsupported);
@@ -2985,7 +2987,7 @@ export const getHostIntl = (
           continue;
         }
       }
-      supportedLocales.push([requestedKey, requested]);
+      supportedLocales.push([requestedKey, requested, parsed]);
     }
     const remainingBudget = Math.max(0, MOST_ENTRIES - entries.size);
     const svcCacheKey =
@@ -3031,7 +3033,7 @@ export const getHostIntl = (
       string,
       { object: object; resolvedEntry: string; isAnswering: boolean }
     >();
-    for (const [requestedKey, requested] of supportedLocales) {
+    for (const [requestedKey, requested, parsed] of supportedLocales) {
       const units = requested.map(getUnitsOf).join(", ");
       for (const [position, bag] of bags.entries()) {
         if (
@@ -3046,7 +3048,7 @@ export const getHostIntl = (
           let object: LocaleInformation | undefined;
           let errorName: string | undefined;
           try {
-            object = construct(Constructor, requested, requested.length === 0, bag, agreement);
+            object = construct(Constructor, parsed, requested.length === 0, bag, agreement);
           } catch (error) {
             errorName = getErrorName(error);
           }
