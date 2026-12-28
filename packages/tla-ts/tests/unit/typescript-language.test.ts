@@ -640,6 +640,52 @@ export const isStarted = TLA.invariant(() => ticks >= 0 && started >= 0 && seed 
     expect(result.status).toBe(3);
   });
 
+  it.each([
+    ["a field of an object", "{ total: 0 }", "held.total = 1;"],
+    ["a field of an inner object", "{ inner: { total: 0 } }", "held.inner.total = 1;"],
+    ["an array", "[0]", "held[0] = 1;"],
+    ["a Map", 'new Map([["total", 0]])', 'held.set("total", 1);'],
+    ["an object in a Set", "new Set([{ total: 0 }])", "for (const item of held) item.total = 1;"],
+  ])("sees a write to %s that TLA.unchanged rules out", async (_title, held, write) => {
+    const results = await runBoth({
+      "main.ts": `const held = ${held};
+export const change = (isChanged: boolean) => {
+  if (isChanged) ${write}
+};
+TLA.contract(change, ({ args, pre, post, exit }) =>
+  exit.ok && pre(() => held) === post(() => held) && TLA.unchanged(() => held),
+);
+`,
+    });
+    expect(results.checked.output).toContain("Error: Invariant changeContract is violated");
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.output).toMatch(/\[ERROR\]: 1\/\d+ obligations? failed\./);
+    expect(results.proved.status).toBe(3);
+  });
+
+  it.each([
+    [
+      "Sets that hold a value different numbers of times",
+      "new Set([{ size: 1 }, { size: 1 }])",
+      "new Set([{ size: 1 }, { size }])",
+    ],
+    [
+      "Maps that hold a key different numbers of times",
+      "new Map([[{ size: 1 }, 0], [{ size: 1 }, 0]])",
+      "new Map([[{ size: 1 }, 0], [{ size }, 0]])",
+    ],
+    ["errors with other messages", 'new RangeError("1")', "new RangeError(String(size))"],
+  ])("tells apart %s with TLA.eq", async (_title, left, right) => {
+    const results = await runBoth({
+      "main.ts": `export const isSame = TLA.forall(
+  (size: 1 | 2) => TLA.eq(${left}, ${right}) === (size === 1),
+);
+`,
+    });
+    expect(results.checked.status).toBe(0);
+    expect(results.proved.status).toBe(0);
+  });
+
   it("leaves an export that it can't model out of a proof of laws, and says so", async () => {
     const folder = writeFiles({
       "main.ts": `interface Tree {
