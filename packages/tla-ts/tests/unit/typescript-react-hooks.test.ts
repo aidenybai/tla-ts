@@ -219,8 +219,8 @@ describe("checks the React components a file exports as React renders them in No
       [
         ["import { useEffect", "import { startTransition, useEffect"],
         [
-          "setCount((count + 1) % 2);",
-          "setCount((count + 1) % 2);\n        startTransition(() => setCount(0));",
+          "  useLayoutEffect(",
+          "  const [late, setLate] = useState(0);\n  useLayoutEffect(() => startTransition(() => setLate(1)), []);\n  useLayoutEffect(",
         ],
       ],
     ],
@@ -228,14 +228,18 @@ describe("checks the React components a file exports as React renders them in No
       "a deferred value",
       [
         ["import { useEffect", "import { useDeferredValue, useEffect"],
-        ["  useLayoutEffect(", "  const late = useDeferredValue(count);\n  useLayoutEffect("],
-        ["{count}\n    </button>", "{count} {late}\n    </button>"],
+        ["  useLayoutEffect(", "  const late = useDeferredValue(count, 1);\n  useLayoutEffect("],
       ],
     ],
   ] satisfies [string, [string, string][]][])(
-    "names React's scheduler where it orders the task of %s",
+    "names React's scheduler where a mount orders the task of %s",
     (_task, replaced) => {
-      expect(checkComponents("effects.tsx", BOTH, replaced).stop).toBe(SCHEDULER_CLOCK);
+      const outcome = checkComponents(
+        "effects.tsx",
+        [],
+        [...replaced, ["{count}\n    </button>", "{count} {late}\n    </button>"]],
+      );
+      expect(outcome.stop).toBe(SCHEDULER_CLOCK);
     },
   );
 
