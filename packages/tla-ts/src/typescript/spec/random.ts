@@ -83,14 +83,13 @@ const DEFINITIONS = [
   IN UnitsDiffer(LeadUnits(x), LeadUnits(y), wx, wy) \\/ UnitsDiffer(TrailUnits(x), TrailUnits(y), wx, wy)`,
   `RandomEqual(x, y) ==
   CASE ClockIn(<<x, y>>) -> ${CLOCK_EQUALITY_ASSERT}
-    [] x.type # y.type -> FALSE
     [] x = y /\\ ~StackIn(<<x>>) -> TRUE
     [] x.type = "string" /\\ RandomDistinct(x, y) -> FALSE
     [] OTHER -> RandomEqualStop(<<x, y>>)`,
   `RandomLooseEqual(x, y) ==
   CASE ClockIn(<<x, y>>) -> HostValueStop(<<x, y>>)
     [] x.type = y.type -> RandomEqual(x, y)
-    [] IsNullish(x) \\/ IsNullish(y) -> FALSE
+    [] IsNullish(x) \\/ IsNullish(y) \\/ IsSymbol(x) \\/ IsSymbol(y) -> FALSE
     [] OTHER -> HostValueStop(<<x, y>>)`,
   `RandomKeyStop == ${KEY_STOP}`,
   `RandomIsIndex(k) ==
@@ -112,7 +111,11 @@ const DEFINITIONS = [
   `RandomBuiltins ==
   {<<"Number", "toString">>, <<"String", "slice">>, <<"String", "toString">>, <<"String", "valueOf">>,
    <<"Error", "setStack">>, <<"Function", "call">>, <<"Function", "apply">>, <<"Function", "bind">>, <<"Object", "hasOwnProperty">>,
-   <<"Module", "domGet">>, <<"Module", "domSet">>, <<"Module", "domHas">>}`,
+   <<"Module", "domGet">>, <<"Module", "domSet">>, <<"Module", "domHas">>,
+   <<"Promise", "resolve">>, <<"Promise", "reject">>, <<"Promise", "resolveFunction">>, <<"Promise", "rejectFunction">>,
+   <<"Promise", "allResolve">>, <<"Promise", "allSettledResolve">>, <<"Promise", "allSettledReject">>, <<"Promise", "anyReject">>,
+   <<"Promise", "thenFinally">>, <<"Promise", "catchFinally">>, <<"Await", "fulfilled">>, <<"Await", "rejected">>,
+   <<"AsyncGenerator", "returnFulfilled">>, <<"AsyncGenerator", "returnRejected">>}`,
   `RandomBuiltinAllowed(id, this, args) ==
   id \\in RandomBuiltins \\/ ~(IsRandomValue(this) \\/ \\E i \\in DOMAIN args : IsRandomValue(args[i]))`,
 ];
@@ -201,8 +204,8 @@ const PATCHES: DefinitionPatch[] = [
   },
   {
     name: "IsStrictlyEqual",
-    from: `IF HostValueIn(<<x, y>>) THEN HostValueStop(<<x, y>>) ELSE`,
-    to: `IF HostValueIn(<<x, y>>) THEN RandomEqual(x, y) ELSE`,
+    from: `HostValueIn(<<x, y>>) THEN HostValueStop(<<x, y>>) ELSE`,
+    to: `HostValueIn(<<x, y>>) THEN RandomEqual(x, y) ELSE`,
   },
   {
     name: "IsLooselyEqual",

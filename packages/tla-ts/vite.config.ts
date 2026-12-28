@@ -60,6 +60,7 @@ const SLOW_TESTS = [
   "typescript-environment",
   "typescript-examples",
   "typescript-host-globals",
+  "typescript-host-values",
   "typescript-intl-times",
   "typescript-js-tla",
   "typescript-js-tla-api",
