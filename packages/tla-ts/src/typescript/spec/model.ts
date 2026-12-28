@@ -92,7 +92,7 @@ import {
 import { getHostSystem, type ProgramSystem } from "../system";
 import { getModuleId, getModuleKeys } from "./module-order";
 import { getUnitsOf, isTlaString } from "./units";
-import { getDocumentedErrors } from "./tags";
+import { FREE_TAGS, getDocumentedErrors, getTags } from "./tags";
 
 export interface LimitedClasses {
   stop: string;
@@ -968,6 +968,7 @@ type CheckKind =
   | "FaultReturnsOf"
   | "FaultStepOf"
   | "HoldsOf"
+  | "FreelyHoldsOf"
   | "ReturnsOf"
   | "SettledOf"
   | "CheckStepOf"
@@ -988,6 +989,7 @@ const getNativeOutcome = (kind: CheckKind, name: string, operator: string) => {
     `IF n.v = False THEN Assert(FALSE, UnsettledText(${name})) ELSE ${rest}`;
   const outcomes: Record<CheckKind, string> = {
     HoldsOf: "n.v = True",
+    FreelyHoldsOf: "n.v = True",
     ReturnsOf: "TRUE",
     SettledOf: settled("TRUE"),
     CheckStepOf: changed,
@@ -1263,9 +1265,9 @@ interface ModelOptions {
   compiledText?: string;
   /** The names that the spec takes for its own operators and variables, so no export gets one. */
   takenNames?: ReadonlySet<string>;
-  /** Disable symmetry reduction (used internally when exploring abstract specs for @refines). */
+  /** Disable symmetry reduction (used internally when exploring abstract specs for TLA.refines). */
   isSymmetric?: boolean;
-  /** Active @refines resolution stack to prevent cycles. */
+  /** Active TLA.refines resolution stack to prevent cycles. */
   refiningStack?: ReadonlySet<string>;
   /** The classes whose constructor tla-ts can't call, with the reason, so the model declares no instance of them. */
   unbuiltInstances?: ReadonlyMap<string, string>;
@@ -1453,15 +1455,6 @@ const planModel = (
           : [],
     ),
   ]);
-  const getTags = (node: ts.Node) =>
-    new Map(
-      ts
-        .getJSDocTags(node)
-        .map((tag) => [
-          tag.tagName.text,
-          typeof tag.comment === "string" ? tag.comment.trim() : "",
-        ]),
-    );
   for (const statement of file.statements) {
     const isExported = hasModifier(statement, ts.SyntaxKind.ExportKeyword);
     if (
@@ -2697,7 +2690,7 @@ const planModel = (
             });
             if (absModel.isScript) {
               throw new TlaTypeScriptError(
-                `@refines target ${absPath} is a script, not a stateful model`,
+                `${absPath}, which TLA.refines takes, is a script, not a stateful model`,
               );
             }
             return {
@@ -2747,7 +2740,7 @@ const planModel = (
     notes.push(
       type.named === undefined
         ? `tla-ts checks the model up to permutations of ${type.name}`
-        : `tla-ts checks the model up to permutations of ${type.name}, as its @symmetric tag asks, but ${type.named.at} names ${JSON.stringify(type.named.value)}: a violation that singles ${JSON.stringify(type.named.value)} out may be missed`,
+        : `tla-ts checks the model up to permutations of ${type.name}, as TLA.symmetric asks, but ${type.named.at} names ${JSON.stringify(type.named.value)}: a violation that singles ${JSON.stringify(type.named.value)} out may be missed`,
     );
   }
   const symmetric = symmetricTypes.map((type) => type.values);
@@ -3049,7 +3042,11 @@ const planModel = (
     const start = `StepStart(${getState("a[1]")})`;
     const getValue = (index: number) => `a[${index + 2}]`;
     const operator = define("Check", (operatorName) => {
-      const check = `${operatorName}(a) ==\n  LET converted == ${getArguments(name, start, getValue).replaceAll("\n", "\n      ")}\n  IN ${kind}(converted.s, ${getBinding(name)}, converted.args${documented})`;
+      const check = `${operatorName}(a) ==\n  LET converted == ${getArguments(name, start, getValue).replaceAll("\n", "\n      ")}\n  IN ${
+        kind === "FreelyHoldsOf"
+          ? `Val(Completed(ModelCall(converted.s, ${getBinding(name)}, converted.args))) = True`
+          : `${kind}(converted.s, ${getBinding(name)}, converted.args${documented})`
+      }`;
       // TLC prints ProgramCode's lines and columns in a trace, so the fused twin moves none.
       return fused === undefined
         ? check
@@ -3251,6 +3248,8 @@ const planModel = (
     const skipped = getSkipped(name, bounds);
     if (!isStateless && skipped !== undefined) skippedInvariants.push(skipped);
   };
+  const isFree = (name: string) =>
+    [...(exported.get(name)?.tags.keys() ?? [])].some((tag) => FREE_TAGS.has(tag));
   const defineInvariant = (name: string) => {
     if (defined.has(name)) return;
     defined.add(name);
@@ -3260,15 +3259,17 @@ const planModel = (
     const names = boundNames(bounds);
     const isSettled = today.unsettled.has(name);
     const isAwaited = today.awaited.has(name);
-    const kind = !isCallCheck(body)
-      ? "HoldsOf"
-      : isSettled
-        ? isAwaited
-          ? "AwaitedSettledOf"
-          : "SettledOf"
-        : isStrict
-          ? "ReturnsOf"
-          : "FaultReturnsOf";
+    const kind = isFree(name)
+      ? "FreelyHoldsOf"
+      : !isCallCheck(body)
+        ? "HoldsOf"
+        : isSettled
+          ? isAwaited
+            ? "AwaitedSettledOf"
+            : "SettledOf"
+          : isStrict
+            ? "ReturnsOf"
+            : "FaultReturnsOf";
     if (checkStepNames.has(name)) {
       if (isStateless) {
         const holds = quantify(bounds, defineCheck(name, kind, bounds)(started, names));
@@ -3291,7 +3292,15 @@ const planModel = (
       noteSkippedInvariant(name, bounds);
       return;
     }
-    const check = defineCheck(name, kind, bounds);
+    const holdsAt = defineCheck(name, kind, bounds);
+    const isInitial =
+      exported.get(name)?.tags.has("init") || exported.get(name)?.tags.has("assume");
+    const check: typeof holdsAt = (state, values) =>
+      isInitial && !isStateless
+        ? `TLCGet("level") > 1 \\/ ${holdsAt(state, values)}`
+        : isFree(name) && values.length > 0
+          ? `(${holdsAt(state, values)} \\/ ~PrintT([function |-> ${JSON.stringify(getShownName(name))}, arguments |-> <<${values.join(", ")}>>]))`
+          : holdsAt(state, values);
     if (isStateless && config.invariants.includes(name)) {
       defineAssumed(name, skipUnbuilt(name, bounds, quantify(bounds, check(started, names))));
     }
@@ -3588,7 +3597,7 @@ const planModel = (
       const mapOp = define(
         "RefinementMap",
         (operatorName) =>
-          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n  IN ${refinement.variables.map((v) => `IF ${JSON.stringify(v)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`@refines function ${getShownName(name)} must return an object with field ${v}`)}) ELSE `).join("")}mapped)`,
+          `${operatorName}(m) == RefinementValue(${JSON.stringify(`${operatorName}:${refinement.fingerprint.slice(0, 12)}`)}, m,\n  LET r == Completed(CheckCall(${getState("m")}, ${getUnitsOf(name)}, <<>>))\n      mapped == Shown(r.s, Val(r), 0)\n  IN ${refinement.variables.map((field) => `IF ${JSON.stringify(field)} \\notin DOMAIN mapped THEN Assert(FALSE, ${JSON.stringify(`${getShownName(name)}, which TLA.refines takes, must return an object with field ${field}`)}) ELSE `).join("")}mapped)`,
       );
       const stateOp = getFreeName(`RefinementState${refinement.index + 1}`);
       const instanceOp = getFreeName(`RefinementInstance${refinement.index + 1}`);
@@ -3609,7 +3618,11 @@ const planModel = (
     }
     const bounds = getBounds(name, body);
     const names = boundNames(bounds);
-    const predicate = defineCheck(name, "HoldsOf", bounds)(variable, names);
+    const predicate = defineCheck(
+      name,
+      isFree(name) ? "FreelyHoldsOf" : "HoldsOf",
+      bounds,
+    )(variable, names);
     defined.add(name);
     if (tags.has("eventually")) steps.push(`${name} == ${quantify(bounds, `<>(${predicate})`)}`);
     else if (tags.has("alwaysEventually"))
@@ -3993,7 +4006,7 @@ const planModel = (
   const endlessEvents = getFreeName("EndlessEvents");
   if (isMounting) {
     steps.push(
-      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events${actions.length === 0 ? "" : `, counting calls of ${[...new Set(actions.map((action) => getShownName(action[0])))].join(", ")}`}. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a @view export that returns what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
+      `${endlessEvents} == TLCGet("level") <= ${MOST_EVENTS + 1} \\/ Assert(FALSE, ${JSON.stringify(`tla-ts can't tell whether the states of a mounted React component end: the check stopped after every state within ${MOST_EVENTS} events${actions.length === 0 ? "" : `, counting calls of ${[...new Set(actions.map((action) => getShownName(action[0])))].join(", ")}`}. Where they differ only in data React keeps, such as each update that sets a state to the value it holds, a TLA.view of what the component shows, such as document.body.textContent, lets the check end. States with the same view count as one, so the view must include everything that later events depend on`)})`,
     );
   }
   if (today.endlessCount !== undefined) {

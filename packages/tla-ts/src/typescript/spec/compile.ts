@@ -247,7 +247,7 @@ interface JsTlaSteps {
   assumptions?: readonly string[];
   typeChecks?: ProgramTypeChecks;
   domTables?: DomTables;
-  /** Content fingerprint of any @refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
+  /** Content fingerprint of any TLA.refines targets (.tla/.cfg/.tla.ts) for cache invalidation. */
   refinementKey?: string;
   /** Resolves tla-ts:io, whose requests a service's model completes. */
   isService?: boolean;
@@ -5680,7 +5680,7 @@ export const rejectModuleEntry = (
     const isFile = system.fileExists(fileName);
     const path = isFile ? system.realpath(system.resolvePath(fileName)) : fileName;
     const text = compiledText ?? getCompiledText(path, source.toWellFormed(), system);
-    if (system.isHost) getRunProgram(fileName);
+    if (system.isHost) getRunProgram(fileName, {}, system);
     const kind = isFile ? getModuleFormat(path, text, system) : "module";
     const transpiled = transpileFile(path, text, kind, names, { parsedFiles: system.parsedFiles });
     if (isInnerModuleKind(kind) && !hasPortedEarlyError(transpiled.code)) return;

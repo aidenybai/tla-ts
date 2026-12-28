@@ -81,7 +81,9 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
     import(workerData.source + "/typescript/spec/compile.ts"),
     import(workerData.source + "/typescript/spec/worker-program.ts"),
     import(workerData.source + "/successor-workers.ts"),
-  ]).then(([parallel, model, prepare, engine, values, compile, workerProgram, successorWorkers]) => ({
+    import(workerData.source + "/contracts/desugar.ts"),
+  ]).then(([parallel, model, prepare, engine, values, compile, workerProgram, successorWorkers, language]) => ({
+    desugar: language.desugar,
     check: parallel.check,
     compileModelToJsTla: model.compileModelToJsTla,
     compileToJsTla: compile.compileToJsTla,
@@ -125,7 +127,7 @@ const createWorker = (mode: Mode, countedSuccessors: number) => {
     try {
       const compiled = spec.isTest262Host
         ? loaded.compileToJsTla(spec.source, spec.fileName, loaded.runtime, { isModule: false, model: { steps: loaded.steps, entries: [], isTest262Host: true } })
-        : loaded.compileModelToJsTla(spec.source, spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true, isLowerable: spec.settings?.isLowerable ?? false, isTypeChecked: spec.settings?.isTypeChecked ?? false });
+        : loaded.compileModelToJsTla(loaded.desugar(spec.source, spec.fileName, "check"), spec.fileName, loaded.runtime, { isStrict: spec.settings?.isStrict ?? true, isLowerable: spec.settings?.isLowerable ?? false, isTypeChecked: spec.settings?.isTypeChecked ?? false });
       const code = compiled.loadModule("ProgramCode");
       const changed = spec.change === undefined ? code : code.replace(spec.change[0], spec.change[1]);
       if (changed === code && spec.change !== undefined) throw new Error("ProgramCode has no " + spec.change[0]);

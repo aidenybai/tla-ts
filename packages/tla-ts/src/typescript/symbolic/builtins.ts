@@ -1,5 +1,6 @@
 import { getPresent } from "../../get-present";
 import { getLiveHostNavigator } from "../host-env";
+import { STATE_MODULE } from "../../contracts/lowered-tags";
 import { getApplication } from "../proof-values";
 import {
   createUnknownTest,
@@ -157,9 +158,13 @@ export const createGlobals = (
     );
   };
 
-  const isArray = (value: JsValue): boolean =>
-    value instanceof JsObject &&
-    (value.proxy === undefined ? value.className === "Array" : isArray(value.proxy.target));
+  const isArray = (value: JsValue): boolean => {
+    heap.requireDescribed(value);
+    return (
+      value instanceof JsObject &&
+      (value.proxy === undefined ? value.className === "Array" : isArray(value.proxy.target))
+    );
+  };
 
   const objects = tools.addConstructor(
     "Object",
@@ -483,8 +488,17 @@ export const createGlobals = (
     },
   });
   tools.addMethods(arrays.prototype, {
-    push: (receiver, args) => append(receiver, args),
+    push: (receiver, args) => {
+      if (!(receiver instanceof JsObject) || receiver.base === undefined) {
+        return append(receiver, args);
+      }
+      for (const value of args) heap.pushElement(receiver, value);
+      return heap.getBaseLength(receiver.base);
+    },
     pop: (receiver) => {
+      if (receiver instanceof JsObject && receiver.base !== undefined) {
+        return heap.popElement(receiver);
+      }
       const length = tools.getLength(receiver);
       const value = length === 0 ? undefined : heap.get(receiver, String(length - 1));
       if (length > 0) removeElement(receiver, length - 1);
@@ -499,6 +513,17 @@ export const createGlobals = (
     unshift: (receiver, args) => replaceRange(receiver, listFilled(receiver), 0, 0, args),
     slice: (receiver, args) => {
       requirePlainArray(receiver);
+      if (receiver instanceof JsObject && receiver.base !== undefined) {
+        const start = tools.toCount(args[0], 0);
+        const end = args[1] === undefined ? 0 : tools.toCount(args[1], 0);
+        if (start !== 0 || (args[1] !== undefined && end >= 0)) {
+          throw heap.refuse("a slice of an array of any length, other than one from its start");
+        }
+        const copy = heap.createArray([]);
+        copy.base = receiver.base;
+        for (let count = end; count < 0; count++) heap.popElement(copy);
+        return copy;
+      }
       const values = listFilled(receiver);
       return heap.createArray(
         values.slice(tools.toCount(args[0], 0), tools.toCount(args[1], values.length)),
@@ -598,6 +623,10 @@ export const createGlobals = (
     },
     at: (receiver, args) => {
       const index = tools.toCount(args[0], 0);
+      if (index < 0 && receiver instanceof JsObject && receiver.base !== undefined) {
+        const position = getArithmetic("-", heap.getBaseLength(receiver.base), -index, heap.node);
+        return heap.readElement(receiver, position);
+      }
       return heap.get(receiver, String(index < 0 ? tools.getLength(receiver) + index : index));
     },
     fill: (receiver, args) => {
@@ -1095,7 +1124,7 @@ export const createGlobals = (
         : Math.abs(Number(value));
     }),
   });
-  tools.addMethods(math, { random: () => heap.createUnknown("number") });
+  tools.addMethods(math, { random: () => heap.readHost("Math.random()", 0.5) });
   heap.bindHost(math, Math);
   tools.addHostMethods(math, Math, true, "number");
   heap.defineHidden(globals, "Math", math);
@@ -1136,7 +1165,10 @@ export const createGlobals = (
     ["platform", process.platform],
   ]);
   tools.addMethods(hostProcess, {
-    getBuiltinModule: (_receiver, args) => getHostModule(heap.toText(args[0])),
+    getBuiltinModule: (_receiver, args) =>
+      args[0] === STATE_MODULE && heap.runStateMethod !== undefined
+        ? heap.runStateMethod(heap.toText(args[1]), args.slice(2))
+        : getHostModule(heap.toText(args[0])),
   });
   heap.bindHost(hostProcess, process);
   heap.defineHidden(globals, "process", hostProcess);

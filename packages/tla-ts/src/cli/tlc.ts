@@ -1127,7 +1127,7 @@ export const checkSpecs = async (
           }
           if (path.endsWith(".tla.ts")) {
             const contracts = await import("./contracts");
-            if (contracts.isLanguageFile(path)) {
+            if (contracts.isSpecificationFile(path)) {
               if (held !== undefined) releaseHeldOutput(held);
               const program = contracts.readLanguageFile(path);
               if ((await import("../contracts/program")).isContractProgram(program)) {

@@ -4,7 +4,7 @@ import { SKIPPED_EXPORT } from "./export-lines";
 
 const MAX_LISTED = 10;
 
-const EITHER_FORMAT = new Intl.ListFormat("en", { type: "disjunction" });
+export const EITHER_FORMAT = new Intl.ListFormat("en", { type: "disjunction" });
 
 const BOTH_FORMAT = new Intl.ListFormat("en");
 
