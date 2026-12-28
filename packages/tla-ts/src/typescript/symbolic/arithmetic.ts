@@ -22,6 +22,7 @@ import {
   type TextLength,
   type Value,
 } from "../proof-values";
+import { divide } from "./limits";
 import {
   createUnknown,
   getIntegerTerm,
@@ -431,8 +432,11 @@ export const getRounded = (
       node,
     );
   }
+  const dividend = value.dividend.constant;
   return createNumber(
-    getApplication(DIVISIONS[rounding], [value.dividend, getNumber(value.divisor)]),
+    typeof dividend === "bigint"
+      ? getNumber(divide(dividend, value.divisor, rounding))
+      : getApplication(DIVISIONS[rounding], [value.dividend, getNumber(value.divisor)]),
     `${rounding} ${value.key}`,
   );
 };
