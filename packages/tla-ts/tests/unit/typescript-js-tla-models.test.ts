@@ -103,7 +103,7 @@ const worker = new Worker(
         isOperators,
       );
       // A raw model's steps end in the state they leave, and a compared model's compute the
-      // canonical form and the clock's step end both natively and with ESCanonical's TLA+, as
+      // canonical form and the step end of clock reads and draws both natively and with ESCanonical's TLA+, as
       // the module ESCanonicalPlain whose definitions take other names, which tla-ts runs as
       // written, with spec.mutation replaced in it.
       const canonical = compiled.loadModule("ESCanonical");
@@ -114,13 +114,13 @@ const worker = new Worker(
           .replace(new RegExp("\\\\b(" + names.join("|") + ")\\\\b", "g"), "Plain$1"),
         isCompared,
       );
-      const stepEnd = /^StepEnd\\(s\\) == (OrderEnd\\(s, )?ClockStepEnd\\(CanonicalState\\((.*?)\\)\\)(\\)?)$/m;
+      const stepEnd = /^StepEnd\\(s\\) == (OrderEnd\\(s, )?RandomStepEnd\\(ClockStepEnd\\(CanonicalState\\((.*?)\\)\\), FALSE\\)(\\)?)$/m;
       if (isHeap && !stepEnd.test(code)) throw new Error("the model's StepEnd has no canonical form to replace");
       const changed = code.replace(stepEnd, (line, start = "", state, end) =>
         spec.mode === "raw"
-          ? "StepEnd(s) == " + start + "ClockStepEnd(" + state + ")" + end
+          ? "StepEnd(s) == " + start + "RandomStepEnd(ClockStepEnd(" + state + "), FALSE)" + end
           : spec.mode === "compared"
-            ? "StepEnd(s) == " + start + "LET c == (LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\")) native == ClockStepEnd(c) IN IF native = PlainClockStepEnd(c) THEN native ELSE Assert(FALSE, \\"the native clock scan differs\\")" + end
+            ? "StepEnd(s) == " + start + "LET c == (LET native == CanonicalState(" + state + ") written == PlainCanonicalStateOf(" + state + ", InitialState, HostFileIds) IN IF native = written THEN native ELSE Assert(FALSE, \\"the native canonical form differs\\")) clocked == ClockStepEnd(c) native == RandomStepEnd(clocked, FALSE) IN IF clocked # PlainClockStepEnd(c) THEN Assert(FALSE, \\"the native clock scan differs\\") ELSE IF native = PlainRandomStepEnd(clocked, FALSE) THEN native ELSE Assert(FALSE, \\"the native draw numbers differ\\")" + end
             : line,
       // A lowered model's steps run on JS.tla and check that each state they lower materializes
       // to the canonical state it lowers, and a native one's that each native call that doesn't

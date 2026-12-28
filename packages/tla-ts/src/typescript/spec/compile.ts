@@ -3711,6 +3711,7 @@ const PRIMORDIAL_OWNERS = [
   "WeakMap",
   "WeakSet",
   "decodeURIComponent",
+  "encodeURIComponent",
 ];
 
 const getPrimordialOwner = (owner: string) =>
@@ -3923,7 +3924,7 @@ const GLOBAL_MODULES = new Map([
   [EVENT_TARGET_MODULE, { names: [...EVENT_TARGET_GLOBALS], isAccessor: false }],
   [DOM_EXCEPTION_MODULE, { names: [...DOM_EXCEPTION_GLOBALS], isAccessor: false }],
   ["node:buffer:commonjs", { names: ["Buffer"], isAccessor: true }],
-  [URL_MODULE, { names: ["URLSearchParams"], isAccessor: false }],
+  [URL_MODULE, { names: ["URL", "URLSearchParams"], isAccessor: false }],
 ]);
 
 const EVENT_TARGET_ID = "tla-ts:event_target";
@@ -4351,13 +4352,29 @@ module.exports = { ${names.join(", ")} };
       };
 };
 
-const URL_EXPORTS = new Set(["URLSearchParams"]);
+const URL_EXPORTS = [
+  "URL",
+  "URLSearchParams",
+  "domainToASCII",
+  "domainToUnicode",
+  "fileURLToPath",
+  "pathToFileURL",
+  "urlToHttpOptions",
+];
+
+const URL_PARSE_EXPORTS = ["Url", "format", "parse", "resolve", "resolveObject"];
 
 const getUrlFacade = (system: ProgramSystem) => {
-  const text = system.readLibraries?.get("url");
+  const parseText = system.readLibraries?.get("urlParse");
+  const text = parseText ?? system.readLibraries?.get("url");
   return text === undefined || text === ""
     ? undefined
-    : { kind: "commonjs" as const, names: [...URL_EXPORTS], isComplete: true, text };
+    : {
+        kind: "commonjs" as const,
+        names: [...URL_EXPORTS, ...(parseText === undefined ? [] : URL_PARSE_EXPORTS)],
+        isComplete: true,
+        text,
+      };
 };
 
 const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: ProgramSystem) => {
@@ -4367,11 +4384,12 @@ const getHostFacade = (id: string, stop: "host" | "unmodeled") => (system: Progr
   const parent = id.split("/")[0];
   const parentModule: unknown =
     parent === id ? undefined : process.getBuiltinModule(`node:${parent}`);
+  const url = id === "url" ? getUrlFacade(system) : undefined;
   const loaded =
     id === "http" && getHttpHeadersFacade(system) !== undefined
       ? { module: HTTP_HEADERS_MODULE, names: HTTP_HEADERS }
-      : id === "url" && getUrlFacade(system) !== undefined
-        ? { module: "node:internal/url", names: URL_EXPORTS }
+      : url !== undefined
+        ? { module: "node:internal/url", names: new Set(url.names) }
         : undefined;
   const values = Object.keys(host).map((key) => {
     if (id === "worker_threads" && THREAD_DEPENDENT_EXPORTS.has(key))
@@ -4845,8 +4863,15 @@ const UTIL_CRYPTO_KEYS = `get "internal/crypto/keys"() {
     };
   }`;
 
+const UTIL_URL = `URL: { [Symbol.hasInstance]: () => false },
+    isURLInstance: () => false,`;
+
+const UTIL_LOADED_URL = `get URL() { return require("node:internal/url").URL; },
+    isURLInstance: (value) => require("node:internal/url").isURLInstance(value),`;
+
 const getUtilInternals = (
   keys: string,
+  url: string,
 ) => `  "internal/assert": ObjectAssign((value) => { if (!value) stop(); }, { fail: stop }),
   "internal/bootstrap/realm": { BuiltinModule: { exists: leave } },
   "internal/buffer": { hexSlice },
@@ -4869,8 +4894,7 @@ const getUtilInternals = (
   "internal/util/debounce": stub("debounce", function () {}),
   "internal/util/throttle": stub("throttle", function () {}),
   "internal/url": {
-    URL: { [Symbol.hasInstance]: () => false },
-    isURLInstance: () => false,
+    ${url}
     pathToFileURL: () => unmodeled("url.pathToFileURL"),
   },
   "internal/validators": ObjectAssign(${VALIDATORS}, {
@@ -4958,7 +4982,7 @@ const utilProcess = {
   cwd: () => process.cwd(),
 };
 const internal = {
-${getUtilInternals(system.readLibraries?.has("crypto") ? UTIL_CRYPTO_KEYS : UTIL_KEYS)}};
+${getUtilInternals(system.readLibraries?.has("crypto") ? UTIL_CRYPTO_KEYS : UTIL_KEYS, getUrlFacade(system) === undefined ? UTIL_URL : UTIL_LOADED_URL)}};
 const requireInternal = (name) => (Object.hasOwn(internal, name) ? internal[name] : leave());
 ${sources
   .map(
