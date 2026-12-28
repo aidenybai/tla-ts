@@ -166,6 +166,34 @@ export function Search() {
 
 export const searchesFromField = () => getText("search") !== "body";
 
+export function Sizes() {
+  const [size, setSize] = useState("");
+  const [seen, setSeen] = useState("none");
+  return (
+    <p
+      onFocus={(event: FocusEvent<HTMLInputElement>) => setSeen(event.target.value)}
+      onBlur={() => setSeen("none")}
+    >
+      {["small", "medium", "large"].map((name) => (
+        <input
+          key={name}
+          type="radio"
+          name="size"
+          value={name}
+          checked={size === name}
+          onChange={() => setSize(name)}
+        />
+      ))}
+      <i id="seen">{`${size} ${seen}`}</i>
+    </p>
+  );
+}
+
+export const entersGroupAsTabDoes = () => {
+  const [size, seen] = getText("seen")?.split(" ") ?? ["", "none"];
+  return seen === "none" || seen === size || (size === "" && seen !== "medium");
+};
+
 const Item = (props: { onSelect: () => void }) => (
   <button onClick={props.onSelect}>
     <b>Item</b>

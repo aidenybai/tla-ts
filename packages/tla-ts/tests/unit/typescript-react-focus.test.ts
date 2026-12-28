@@ -25,6 +25,7 @@ const COMPONENTS = [
   "Labelled",
   "Join",
   "Search",
+  "Sizes",
   "Picker",
 ];
 
@@ -130,6 +131,18 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
       ],
     ],
     ["Search", ["click input 2", "submit form 1"], ["nothing", "nothing", "input"]],
+    [
+      "Sizes",
+      [
+        "focus input 2",
+        "blur input 2",
+        "focus input 4",
+        "click input 3",
+        "blur input 3",
+        "focus input 3",
+      ],
+      ["none", "small", "none", "large", "medium medium", "medium none", "medium medium"],
+    ],
     ["Picker", ["click b 4"], ["Item", "Item picked"]],
   ])("shows the focus in %s", (name, events, shown) => {
     const outcome = checkComponents("focus.tsx", useComponent(name, events), exportOnly(name));

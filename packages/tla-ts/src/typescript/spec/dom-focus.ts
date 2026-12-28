@@ -211,9 +211,25 @@ export const createContainer = (createRoot) => {`,
   ["export const getEvents = () =>", "const getPresses = () =>"],
   [
     "const runListeners = ",
-    `const isTabbable = (element) =>
+    `const isReachedInGroup = (element) => {
+  if (element.tagName !== "INPUT" || element.type !== "radio" || element.name === "") return true;
+  const group = getElements(document).filter(
+    (node) =>
+      node.tagName === "INPUT" &&
+      node.type === "radio" &&
+      node.name === element.name &&
+      node.form === element.form &&
+      isFocusable(node),
+  );
+  return group.some((node) => node.checked)
+    ? element.checked
+    : element === group[0] || element === group[group.length - 1];
+};
+
+const isTabbable = (element) =>
   isFocusable(element) &&
-  !/^[\\t\\n\\f\\r ]*-0*[1-9]/.test(element.getAttribute("tabindex") ?? "");
+  !/^[\\t\\n\\f\\r ]*-0*[1-9]/.test(element.getAttribute("tabindex") ?? "") &&
+  isReachedInGroup(element);
 
 const ENTERLESS = ["button", "color", "file", "image", "reset", "submit"];
 
