@@ -845,6 +845,35 @@ describe("rule engine", () => {
     expect(fasterRules.map((rule) => rule.plain)).toEqual([shared[0].plain, shared[0].plain]);
   });
 
+  it("prepares the faster code of the rules that run often, once", () => {
+    const program = compileRule("return (state[0] & 7) > 4;", {
+      constants: {},
+      states: ["state"],
+      shapes: [{ kind: "word" }],
+    });
+    let compiled = 0;
+    const getFasterCode = () => {
+      compiled++;
+      return program.getFasterCode();
+    };
+    const runner = createRuleRunner({ ...program, getFasterCode }, new Int32Array(0), () => {});
+    const runTimes = (runs: number) => {
+      for (let run = 0; run < runs; run++) {
+        runner.registers[0] = run;
+        expect(runner.run() !== 0).toBe(run % 8 > 4);
+      }
+    };
+    runner.prepare(1e9);
+    runTimes(100);
+    runner.prepare(19);
+    expect(compiled).toBe(0);
+    runner.prepare(20);
+    expect(compiled).toBe(1);
+    runTimes(5000);
+    runner.prepare(20);
+    expect(compiled).toBe(1);
+  });
+
   it("reads the level of each run without calling a function", () => {
     const level = { value: 1 };
     const program = compileRule(

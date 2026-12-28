@@ -214,16 +214,19 @@ const createRuleSteps = (
   const shapes = rules.shapes;
   const isArray = getArrayVariables(shapes);
   const width = shapes.length;
+  const runners: RuleRunner[] = [];
   const createRunner = (source: string, scope: Partial<RuleScope>, onState?: EmitState) =>
-    attempt(() =>
-      createRuleRunner(
+    attempt(() => {
+      const runner = createRuleRunner(
         compileRule(source, { operators, constants, states: [], shapes, ...scope }),
         new Int32Array(0),
         ignoreEmit,
         onState,
         rules.fasterRules,
-      ),
-    );
+      );
+      runners.push(runner);
+      return runner;
+    });
   const createStatePredicate = (
     source: string,
     original: (typeof compiled.invariants)[number],
@@ -359,6 +362,9 @@ const createRuleSteps = (
     liveChanges: compiled.liveChanges.map((change, index) =>
       createChangePredicate(rules.liveChanges[index], change),
     ),
+    prepareRules: (growth) => {
+      for (const runner of runners) runner.prepare(growth);
+    },
   };
 };
 
