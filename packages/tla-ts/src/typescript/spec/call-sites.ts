@@ -1,5 +1,7 @@
 import ts from "@typescript/typescript6";
 import { findPackageDirectory, readPackage } from "../common-js";
+import { formatString } from "../../printer";
+import { isTlcInteger } from "../../values";
 import { skipCasts } from "../context";
 import { findCallerProgram, type Library } from "../program";
 import type { ProgramSystem } from "../system";
@@ -25,6 +27,23 @@ export interface CallSite {
   origin: string;
   args: LiteralValue[];
 }
+
+export const formatLiteral = (literal: LiteralValue): string => {
+  if (literal.kind === "array") return `<<${literal.elements.map(formatLiteral).join(", ")}>>`;
+  if (literal.kind === "object") {
+    if (literal.entries.length === 0) return "<<>>";
+    return literal.entries.every((entry) => /^[A-Za-z_]\w*$/.test(entry[0]))
+      ? `[${literal.entries.map((entry) => `${entry[0]} |-> ${formatLiteral(entry[1])}`).join(", ")}]`
+      : `(${literal.entries.map((entry) => `${formatString(entry[0])} :> ${formatLiteral(entry[1])}`).join(" @@ ")})`;
+  }
+  const value = literal.value;
+  if (value === undefined) return "Undefined";
+  if (value === null) return "Null";
+  if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
+  return typeof value === "number" && isTlcInteger(value)
+    ? String(value)
+    : formatString(String(value));
+};
 
 interface CheckedProgram {
   sourceFile: ts.SourceFile;

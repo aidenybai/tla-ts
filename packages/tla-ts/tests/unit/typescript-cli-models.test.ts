@@ -2861,6 +2861,40 @@ export const measure = (box: Box) => {
       expect(result.stdout).toContain("as an untyped parameter is: test/shout.js:4\n");
     });
 
+    it.each([
+      ["", "<<>>"],
+      ['"low"', '<<"low">>'],
+      ["-3, undefined", "<<-3, Undefined>>"],
+      ["[1, 1.5, null], { isLoud: true }", '<<<<1, "1.5", Null>>, [isLoud |-> TRUE]>>'],
+      ["{}, []", "<<<<>>, <<>>>>"],
+    ])("prints the arguments of a call that passes (%s) and throws", (args, printed) => {
+      const directory = writePackage({
+        "lib.js":
+          "export function call(callback, options) {\n  return callback.missing(options);\n}\n",
+        "test/call.js": `import { call } from "../lib.js";\ncall(${args});\n`,
+      });
+      expect(runNode(directory, "test/call.js").stderr).toContain("TypeError: ");
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(`arguments |-> ${printed},`);
+    });
+
+    it.each([
+      ["", "set"],
+      ["5, false", "set(5,FALSE)"],
+      ['["low", 1.5], { isLoud: null }', 'set(<<"low", "1.5">>,[isLoud |-> Null])'],
+      ['{ "is loud": {} }', 'set(("is loud" :> <<>>))'],
+    ])("names a step by the arguments of a call that passes (%s)", (args, label) => {
+      const directory = writePackage({
+        "lib.js":
+          "export function set(value, options) {\n  globalThis.called = true;\n}\nexport const read = () => {\n  if (globalThis.called) undefined.missing;\n};\n",
+        "test/set.js": `import { set } from "../lib.js";\nset(${args});\n`,
+      });
+      const result = runCli(directory, ["lib.js"]);
+      expect(result.status).toBe(14);
+      expect(result.stdout).toContain(`State 2: <${label} line `);
+    });
+
     it.each(["relative", "absolute"])(
       "finds the literal calls of a package inside node_modules from its %s path",
       (kind) => {
