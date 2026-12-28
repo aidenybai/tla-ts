@@ -365,9 +365,15 @@ describe("lists of a state that it has seen often", () => {
         ]),
       );
     for (let run = 0; run < 4096; run++) fingerprint([names.map(() => []), names.map(() => []), 1]);
-    for (let run = 0; run < 600; run++) {
-      const first = createQueues([2, 3, 5, 12][run & 3]);
-      const second = createQueues([3, 2, 9, 70][run & 3]);
+    let first = createQueues(2);
+    let second = createQueues(2);
+    const repeat = (queues: number[][][], earlier: number[][][]) =>
+      random(4) === 0
+        ? earlier
+        : queues.map((queue, index) => (random(3) === 0 ? earlier[index] : queue));
+    for (let run = 0; run < 1200; run++) {
+      first = repeat(createQueues([2, 3, 5, 12][random(4)]), first);
+      second = repeat(createQueues([3, 2, 9, 70][random(4)]), second);
       fingerprint([first, second, run % 100]);
       const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
       const toValue = (queues: number[][][]) =>
@@ -468,6 +474,38 @@ describe("lists of a state that it has seen often", () => {
           toFunction(createTuple([toValue(second), toValue(first)]), createTuple([toValue(first)])),
         );
         expect([...words]).toEqual([...expected]);
+      }
+    }
+  });
+
+  it("tells a queue from a set of the same items as TLC does", () => {
+    const numbers = createPlan(HashPlanKind.Set, [], [INTEGER]);
+    const queue = createPlan(HashPlanKind.Sequence, [], [INTEGER]);
+    for (const isSetFirst of [true, false]) {
+      const plans = isSetFirst ? [numbers, queue] : [queue, numbers];
+      const tables = getTables(plans);
+      const words = new Int32Array(2);
+      const start = [0, tables.initialHigh, tables.initialLow];
+      const steps = [
+        createStep(start, true, plans[0]),
+        { ...createStep(getExtension("second"), false, plans[1]), variable: 1 },
+      ];
+      const fingerprint = createPlanFingerprinter(steps, tables, words, []);
+      const toValue = (items: number[], isSet: boolean) =>
+        isSet ? createSet(items) : createTuple(items);
+      for (let run = 0; run < 4096; run++) fingerprint([[], []]);
+      for (let first = 0; first < 5; first++) {
+        for (let second = 0; second < 5; second++) {
+          const state = [first, second].map((length) =>
+            Array.from({ length }, (_entry, index) => index + 1),
+          );
+          fingerprint(state);
+          const expected = Int32Array.of(tables.initialLow, tables.initialHigh);
+          extendFingerprint(expected, toValue(state[0], isSetFirst));
+          extendFingerprint(expected, "second");
+          extendFingerprint(expected, toValue(state[1], !isSetFirst));
+          expect([...words]).toEqual([...expected]);
+        }
       }
     }
   });

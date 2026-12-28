@@ -1,5 +1,6 @@
 import { claimState, isClaimed, MERGED } from "./state-claims";
 import { createGenerated, type GeneratedUnit } from "./generated-code";
+import type { FasterRule } from "./rule-engine";
 import type { RuleShape } from "./rule-program";
 import type { SpecRules } from "./rule-search";
 import type { HashStep } from "./state-hasher";
@@ -223,6 +224,7 @@ export interface TypedChunk {
   depth: number;
   isFingerprinted: boolean;
   bytes: Uint8Array<SharedArrayBuffer>;
+  /** Left out, as are the claims, when the worker has them from an earlier chunk. */
   coordHashes?: Int32Array<SharedArrayBuffer>;
   coordMask?: number;
   claims?: Int32Array<SharedArrayBuffer>;
@@ -2184,7 +2186,8 @@ export const createChunkExpander = (
       expand ??= create();
       return expand(chunk);
     },
-    loadRecords: (pools: RecPoolData[]) => {
+    loadRecords: (pools: RecPoolData[], fasterRules: FasterRule[] = []) => {
+      worker.rules?.fasterRules.push(...fasterRules);
       for (const data of pools) recPools.push(new RecPool(data.maxLen, undefined, data));
     },
   };
@@ -2400,14 +2403,14 @@ const createExpand = (
     };
   };
   const expand = (chunk: TypedChunk): TypedChunkResult => {
+    workerCtx.coordHashes = chunk.coordHashes ?? workerCtx.coordHashes;
+    workerCtx.claims = chunk.claims ?? workerCtx.claims;
     if (chunk.isInitial === true) return checkInitialStates(chunk);
     records.data = chunk.recycledRecords ?? new Int32Array(new SharedArrayBuffer(1 << 17));
     records.size = 0;
     bytes.data = chunk.recycledBytes ?? new Uint8Array(new SharedArrayBuffer(1 << 19));
     bytes.size = 0;
-    workerCtx.coordHashes = chunk.coordHashes;
     workerCtx.coordMask = chunk.coordMask ?? 0;
-    workerCtx.claims = chunk.claims ?? workerCtx.claims;
     workerCtx.first = chunk.first;
     let isFailed = false;
     let isRecordMissing = false;

@@ -128,7 +128,7 @@ class ProgramBuilder {
   readonly runs: number[];
   readonly runStarts: Map<number, number>;
   readonly nodes: HashNode[];
-  readonly elements: Map<HashNode, Map<number, ElementTable>>;
+  readonly elementTables: Map<HashNode, Map<number, ElementTable>>;
   isSupported: boolean;
 
   constructor(hasher: StateHasher, state: Plain[]) {
@@ -142,7 +142,7 @@ class ProgramBuilder {
     this.runs = [];
     this.runStarts = new Map();
     this.nodes = [];
-    this.elements = new Map();
+    this.elementTables = new Map();
     this.isSupported = true;
   }
 
@@ -442,9 +442,8 @@ class ProgramBuilder {
   }
 
   getElementTable(node: HashNode, fixed: Entries[], lead: number, distance: number) {
-    const element = node.items[0];
-    const tables = this.elements.get(element) ?? new Map<number, ElementTable>();
-    this.elements.set(element, tables);
+    const tables = this.elementTables.get(node) ?? new Map<number, ElementTable>();
+    this.elementTables.set(node, tables);
     const known = tables.get(distance);
     if (known !== undefined) return known;
     const size = getSize(fixed) + lead;
@@ -655,6 +654,30 @@ class ProgramBuilder {
   }
 }
 
+const HOLDER_BITS = 31;
+
+const getHolderBit = (holder: number) => 1 << Math.min(holder, HOLDER_BITS);
+
+const getPartHolders = (builder: ProgramBuilder, part: number) => {
+  const parts = builder.parts;
+  const kind = parts[part];
+  const isGroup = kind === PartKind.Group;
+  if (kind !== PartKind.Fixed && !isGroup) return -1;
+  let holders = 0;
+  if (isGroup) {
+    const first = parts[part + 1];
+    const end = first + parts[part + 2] * SEGMENT_STRIDE;
+    for (let segment = first; segment < end; segment += SEGMENT_STRIDE) {
+      holders |= getHolderBit(builder.words[segment]);
+    }
+    return holders;
+  }
+  for (let leaf = parts[part + 4]; leaf < parts[part + 5]; leaf += LEAF_STRIDE) {
+    holders |= getHolderBit(builder.leaves[leaf + 1]);
+  }
+  return holders;
+};
+
 /** Fingerprints a state with one move for each group of parts that has a known length. */
 export class FingerprintProgram {
   readonly parts: Int32Array;
@@ -665,8 +688,12 @@ export class FingerprintProgram {
   readonly holderItems: Int32Array;
   readonly holders: Plain[][];
   readonly nodes: HashNode[];
+  readonly partHolders: Int32Array;
+  readonly known: Int32Array;
+  isKnown: boolean;
   high: number;
   low: number;
+  following: number;
 
   constructor(builder: ProgramBuilder) {
     this.parts = Int32Array.from(builder.parts);
@@ -677,8 +704,18 @@ export class FingerprintProgram {
     this.holderItems = Int32Array.from(builder.holderItems);
     this.holders = builder.parents.map(() => []);
     this.nodes = builder.nodes;
+    this.partHolders = Int32Array.from({ length: builder.parts.length }, (_word, part) =>
+      part % PART_STRIDE === 0 ? getPartHolders(builder, part) : 0,
+    );
+    for (let part = 0; part < this.parts.length; part += PART_STRIDE) {
+      if (this.parts[part] !== PartKind.Group) continue;
+      this.partHolders.fill(-1, part + PART_STRIDE, this.parts[part + 6]);
+    }
+    this.known = new Int32Array(builder.parts.length);
+    this.isKnown = false;
     this.high = 0;
     this.low = 0;
+    this.following = 0;
   }
 
   findEntry(leaf: number, index: number) {
@@ -777,7 +814,7 @@ export class FingerprintProgram {
     return true;
   }
 
-  addGroup(registers: Int32Array, part: number) {
+  gatherGroup(part: number) {
     const parts = this.parts;
     const leaves = this.leaves;
     const words = this.words;
@@ -825,10 +862,41 @@ export class FingerprintProgram {
       }
       following = (following + length) | 0;
     }
-    if (part > 0) hashRun(registers, HIGH, LOW, this.runs, words[end + following] | 0);
-    registers[HIGH] ^= high;
-    registers[LOW] ^= low;
+    this.high = high;
+    this.low = low;
+    this.following = words[end + following] | 0;
     return true;
+  }
+
+  find(part: number, isGroup: boolean, changed: number) {
+    const parts = this.parts;
+    const known = this.known;
+    if (known[part] === 1 && (this.partHolders[part] & changed) === 0) {
+      this.high = known[part + 1] | 0;
+      this.low = known[part + 2] | 0;
+      this.following = known[part + 3] | 0;
+      return true;
+    }
+    known[part] = 0;
+    if (isGroup) {
+      if (!this.gatherGroup(part)) return false;
+    } else {
+      const high = parts[part + 2] | 0;
+      const low = parts[part + 3] | 0;
+      if (!this.gather(high, low, parts[part + 4] | 0, parts[part + 5] | 0, 0)) return false;
+      this.following = parts[part + 1] | 0;
+    }
+    known[part] = 1;
+    known[part + 1] = this.high;
+    known[part + 2] = this.low;
+    known[part + 3] = this.following;
+    return true;
+  }
+
+  add(registers: Int32Array, part: number) {
+    if (part > 0) hashRun(registers, HIGH, LOW, this.runs, this.following);
+    registers[HIGH] ^= this.high;
+    registers[LOW] ^= this.low;
   }
 
   run(hasher: StateHasher, state: Plain[]) {
@@ -836,13 +904,17 @@ export class FingerprintProgram {
     const holders = this.holders;
     const parents = this.parents;
     const registers = hasher.words;
+    let changed = this.isKnown ? 1 : -1;
+    this.isKnown = false;
     holders[0] = state;
     for (let holder = 1; holder < parents.length; holder++) {
       const item = this.holderItems[holder] | 0;
       if (item < 0) continue;
       const value = holders[parents[holder]][item];
       if (!Array.isArray(value)) return false;
+      if (value === holders[holder]) continue;
       holders[holder] = value;
+      changed |= getHolderBit(holder);
     }
     registers[HIGH] = 0;
     registers[LOW] = 0;
@@ -850,12 +922,8 @@ export class FingerprintProgram {
     for (let part = 0; part < length; part += PART_STRIDE) {
       const kind = parts[part] | 0;
       if (kind === PartKind.Fixed) {
-        const high = parts[part + 2] | 0;
-        const low = parts[part + 3] | 0;
-        if (!this.gather(high, low, parts[part + 4] | 0, parts[part + 5] | 0, 0)) return false;
-        if (part > 0) hashRun(registers, HIGH, LOW, this.runs, parts[part + 1] | 0);
-        registers[HIGH] ^= this.high;
-        registers[LOW] ^= this.low;
+        if (!this.find(part, false, changed)) return false;
+        this.add(registers, part);
       } else if (kind === PartKind.Varying) {
         const entry = this.findEntry(parts[part + 1] | 0, 0);
         if (entry < 0) return false;
@@ -866,7 +934,9 @@ export class FingerprintProgram {
       } else if (kind === PartKind.List) {
         if (!this.addList(registers, part)) return false;
       } else if (kind === PartKind.Group) {
-        if (this.addGroup(registers, part)) part = (parts[part + 6] - PART_STRIDE) | 0;
+        if (!this.find(part, true, changed)) continue;
+        this.add(registers, part);
+        part = (parts[part + 6] - PART_STRIDE) | 0;
       } else {
         const node = this.nodes[parts[part + 1]];
         const value = holders[parts[part + 2]][parts[part + 3]];
@@ -874,6 +944,7 @@ export class FingerprintProgram {
         else hasher.add(node, value);
       }
     }
+    this.isKnown = true;
     return true;
   }
 }

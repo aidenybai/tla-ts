@@ -9,11 +9,20 @@ export interface RuleRunner {
   registers: Int32Array;
   /** The arrays of those states. */
   references: Plain[];
-  /** Which states the rule reads, one bit for each. */
-  readStates: number;
+  /** The places of the variables that the rule reads, in all its states. */
+  readInputs: number[];
   /** How many operations the rule has. */
   size: number;
   run: () => number;
+}
+
+/** The code of a rule that runs often, for the threads that run the same rule. */
+export interface FasterRule {
+  source: string;
+  plain: Int32Array;
+  registers: Int32Array;
+  code: Int32Array;
+  fused: Int32Array;
 }
 
 const EMPTY = new Int32Array(0);
@@ -109,17 +118,38 @@ const createCall = (
 const STACK_WORDS = 1 << 18;
 const RUNS_UNTIL_FASTER = 2000;
 
+const areEqual = (words: Int32Array, others: Int32Array) => {
+  if (words.length !== others.length) return false;
+  for (let index = 0; index < words.length; index++) {
+    if (words[index] !== others[index]) return false;
+  }
+  return true;
+};
+
+const getFasterRule = (program: RuleProgram, plain: Int32Array): FasterRule => {
+  const faster = program.getFasterCode();
+  return {
+    source: program.source,
+    plain,
+    registers: new Int32Array(program.registers),
+    code: new Int32Array(faster.code),
+    fused: new Int32Array(faster.fused),
+  };
+};
+
 /** Runs a rule in one loop, because an executable can't compile code that it generates. */
 export const createRuleRunner = (
   program: RuleProgram,
   emitted: Int32Array,
   onEmit: () => void,
   onState: (state: Plain[], isUnchanged: boolean) => void = onEmit,
+  fasterRules: FasterRule[] = [],
 ): RuleRunner => {
   const hasFrames = program.hasFrames;
-  let plainCode = new Int32Array(program.code);
-  let code = new Int32Array(program.fused);
-  let runsUntilFaster = RUNS_UNTIL_FASTER;
+  let plainCode: Int32Array = new Int32Array(program.code);
+  let code: Int32Array = new Int32Array(program.fused);
+  let runsUntilFaster = 1;
+  let isFirstRun = true;
   const stack = program.registers.length;
   const registers = new Int32Array(stack + (hasFrames ? STACK_WORDS : 0));
   registers.set(program.registers);
@@ -145,13 +175,26 @@ export const createRuleRunner = (
   };
   const level = program.level;
   const levelRegister = program.levelRegister;
+  const useFasterCode = () => {
+    const known = fasterRules.find(
+      (rule) =>
+        rule.source === program.source &&
+        areEqual(rule.plain, plainCode) &&
+        areEqual(rule.registers, new Int32Array(program.registers)),
+    );
+    if (known === undefined && isFirstRun) {
+      isFirstRun = false;
+      runsUntilFaster = RUNS_UNTIL_FASTER - 1;
+      return;
+    }
+    const faster = known ?? getFasterRule(program, plainCode);
+    if (known === undefined) fasterRules.push(faster);
+    plainCode = faster.code;
+    code = faster.fused;
+  };
   const run = (): number => {
     if (level !== undefined) registers[levelRegister] = level.value;
-    if (--runsUntilFaster === 0) {
-      const faster = program.getFasterCode();
-      plainCode = new Int32Array(faster.code);
-      code = new Int32Array(faster.fused);
-    }
+    if (--runsUntilFaster === 0) useFasterCode();
     let offset = 0;
     if (hasFrames) {
       registers[stack] = stack + 2;
@@ -248,5 +291,5 @@ export const createRuleRunner = (
       offset = (offset + OP_STRIDE) | 0;
     }
   };
-  return { registers, references, readStates: program.readStates, size: program.size, run };
+  return { registers, references, readInputs: program.readInputs, size: program.size, run };
 };

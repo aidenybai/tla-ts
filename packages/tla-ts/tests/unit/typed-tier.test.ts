@@ -1040,6 +1040,40 @@ Next ==
     },
   );
 
+  it.each([
+    ["\\A p, q \\in P : Len(net[p][q]) <= 2", 0, 0, [0, 1, 2, 3]],
+    ["\\A q, p \\in P : Len(net[p][q]) <= 2", 0, 0, [0, 1, 2, 3]],
+    ["\\A p, q \\in P : Len(net[p][q]) + 2 >= Len(net[q][p])", 0, 0, [0, 1, 2, 3]],
+    ["\\A p, q \\in P : Len(net[p][q]) <= Len(net[p][p]) + 2", 0, 0, [0, 1, 2, 3]],
+    ["\\A p, q \\in P : Len(net[p][p]) <= bound + q - q + 1", 0, -1, [0, 1, 2, 3, 3]],
+    ["\\A p, q \\in P : Len(net[p][q]) <= 2", 3, 0, [3]],
+  ])(
+    "finds the row of a function that breaks %s from length %i, as TLC does",
+    async (invariant, first, change, lengths) => {
+      const source = `---- MODULE M ----
+EXTENDS Integers, Sequences
+VARIABLES net, bound
+P == 1 .. 3
+Init == net = [p \\in P |-> [q \\in P |-> IF p = 3 /\\ q = 2 THEN SubSeq(<<7, 7, 7>>, 1, ${first}) ELSE <<>>]] /\\ bound = 2
+Next == net' = [net EXCEPT ![3][2] = IF Len(@) = 3 THEN @ ELSE Append(@, 7)] /\\ bound' = bound + ${change}
+Inv == ${invariant}
+====`;
+      const config = "INIT Init\nNEXT Next\nINVARIANT Inv";
+      const results = await Promise.all(
+        [undefined, INTERPRETED_SET_SIZE].map((maxSetSize) =>
+          check({ source, config, maxSetSize }),
+        ),
+      );
+      for (const result of results) {
+        expect(result.status).toBe("invariant-violation");
+        expect(
+          result.violation?.trace.map((step) => formatValue(step.state.net).split("7").length - 1),
+        ).toEqual(lengths);
+      }
+      expect(results[0]).toEqual(results[1]);
+    },
+  );
+
   it("checks the action constraints of a step that changes nothing, as TLC does", async () => {
     const [typed, interpreted] = await Promise.all([
       checkFixture("StutteringConstraint", true),

@@ -5,6 +5,7 @@ import type {
   TypedChunkResult,
   TypedWorkerProgram,
 } from "./typed-tier-runtime";
+import type { FasterRule } from "./rule-engine";
 import { CHECK_STACK_MB, getWorkerThreads } from "./worker";
 
 export interface TypedWorkerData {
@@ -22,6 +23,7 @@ interface TypedProgramMessage {
 interface TypedRecordsMessage {
   kind: "records";
   pools: RecPoolData[];
+  fasterRules: FasterRule[];
 }
 
 export type TypedWorkerMessage = TypedProgramMessage | TypedRecordsMessage | TypedChunk;
@@ -30,7 +32,7 @@ export interface TypedWorkers {
   count: number;
   /** Replaces the threads that still expand states of a search that started over. */
   load: (program: TypedWorkerProgram) => void;
-  loadRecords: (pools: RecPoolData[]) => void;
+  loadRecords: (pools: RecPoolData[], fasterRules: FasterRule[]) => void;
   isReady: () => boolean;
   send: (worker: number, chunk: TypedChunk) => void;
   getPending: (worker: number) => number;
@@ -56,6 +58,8 @@ export const createTypedWorkers = (
   const results = new Map<number, TypedChunkResult>();
   const pending = new Int32Array(count);
   const workers: { worker: import("node:worker_threads").Worker; port: MessagePort }[] = [];
+  // HACK: Bun counts a shared buffer as new memory each time a thread gets it, and collects garbage early.
+  const sentTables: Pick<TypedChunk, "coordHashes" | "claims">[] = [];
   let generation = 0;
   const drain = () => {
     for (let position = 0; position < workers.length; position++) {
@@ -97,6 +101,7 @@ export const createTypedWorkers = (
         workers.push({ worker, port: channel.port1 });
       }
       generation++;
+      sentTables.length = 0;
       for (const worker of workers) {
         worker.worker.postMessage({
           kind: "program",
@@ -105,8 +110,8 @@ export const createTypedWorkers = (
         } satisfies TypedProgramMessage);
       }
     },
-    loadRecords: (pools) => {
-      const message: TypedRecordsMessage = { kind: "records", pools };
+    loadRecords: (pools, fasterRules) => {
+      const message: TypedRecordsMessage = { kind: "records", pools, fasterRules };
       for (const worker of workers) worker.worker.postMessage(message);
     },
     isReady: () => {
@@ -117,8 +122,14 @@ export const createTypedWorkers = (
     },
     send: (worker, chunk) => {
       pending[worker]++;
+      const sent = sentTables[worker];
+      sentTables[worker] = { coordHashes: chunk.coordHashes, claims: chunk.claims };
       // Transferring a buffer detaches it, which deoptimizes every function V8 compiled to read typed arrays.
-      workers[worker].worker.postMessage(chunk);
+      workers[worker].worker.postMessage({
+        ...chunk,
+        coordHashes: chunk.coordHashes === sent?.coordHashes ? undefined : chunk.coordHashes,
+        claims: chunk.claims === sent?.claims ? undefined : chunk.claims,
+      } satisfies TypedChunk);
     },
     getPending: (worker) => {
       drain();

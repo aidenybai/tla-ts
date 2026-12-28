@@ -25,6 +25,14 @@ const createArena = (): Arena => {
   };
 };
 
+const createRandom = (seed: number) => {
+  let state = seed;
+  return (limit: number) => {
+    state = (Math.imul(state ^ (state >>> 15), 0x2c1b3c6d) + 0x9e3779b9) | 0;
+    return (state >>> 8) % limit;
+  };
+};
+
 const getList = (value: Plain) => {
   if (!Array.isArray(value)) throw new TypeError("Expected a list");
   return value;
@@ -109,6 +117,66 @@ describe("state codec", () => {
     }
     expect(hashes.size).toBe(STATES.length);
   });
+
+  it.each([true, false])(
+    "reads states that repeat parts of earlier ones, in place: %s",
+    (isInPlace) => {
+      const message = createPlan(PlanKind.Fixed, [SCALAR, MIXED, BOOLEAN]);
+      const queue = createPlan(PlanKind.List, [message]);
+      const row = createPlan(PlanKind.Fixed, [queue, queue]);
+      const variables: VariablePlan[] = [
+        ...VARIABLES,
+        { plan: createPlan(PlanKind.Fixed, [row, row, row]), hashKind: HashKind.Bytes },
+        { plan: createPlan(PlanKind.Fixed, [message, message]), hashKind: HashKind.Bytes },
+      ];
+      const random = createRandom(7);
+      const pick = (values: number[]) => values[random(values.length)];
+      const createMessage = (): Plain => [
+        pick([0, 1, 127, 128, -1, 300]),
+        pick([0, 1, 64, ATOM_BASE, ATOM_BASE + 1, ATOM_BASE + 200]),
+        random(2) === 1,
+      ];
+      const createQueue = (): Plain => Array.from({ length: random(4) }, createMessage);
+      const createRow = (): Plain => [createQueue(), createQueue()];
+      const createState = (): Plain[] => [
+        ...STATES[random(STATES.length)],
+        [createRow(), createRow(), createRow()],
+        [createMessage(), createMessage()],
+      ];
+      const mix = (value: Plain, earlier: Plain, depth: number): Plain => {
+        if (random(2) === 0) return earlier;
+        if (depth === 0 || !Array.isArray(value) || !Array.isArray(earlier)) return value;
+        if (value.length !== earlier.length) return value;
+        return value.map((item, index) => mix(item, earlier[index], depth - 1));
+      };
+      const codec = createStateCodec(variables, isInPlace);
+      const known = new Int32Array(2);
+      const fresh = new Int32Array(2);
+      const arena = createArena();
+      let state = createState();
+      for (let page = 0; page < 20; page++) {
+        arena.size = 0;
+        const states: Plain[][] = [];
+        for (let index = 0; index < 40; index++) {
+          const next = createState();
+          state = state.map((value, variable) => mix(next[variable], value, variable < 10 ? 0 : 3));
+          states.push(state);
+          createStateCodec(variables, isInPlace).encode(state, arena);
+        }
+        const cursor = { data: arena.data, position: 0 };
+        for (const expected of states) {
+          const read = codec.decode(cursor);
+          expect(read).toEqual(expected);
+          const successor = mix(createState(), read, 4);
+          for (const value of [read, getList(successor)]) {
+            codec.hash(value, arena, known);
+            createStateCodec(variables, isInPlace).hash(structuredClone(value), arena, fresh);
+            expect(known).toEqual(fresh);
+          }
+        }
+      }
+    },
+  );
 
   it("hashes the parts that a step changed as it hashes the whole state", () => {
     const message = createPlan(PlanKind.Fixed, [SCALAR, MIXED, BOOLEAN]);

@@ -554,8 +554,9 @@ export const runWords = (
       case 82 satisfies typeof Operation.FindTagged: {
         const list = references[first];
         if (!Array.isArray(list)) return offset;
-        const length = list.length;
         const next = code[offset + 5] | 0;
+        const isCounted = code[next] === (73 satisfies typeof Operation.NextWord);
+        const length = isCounted ? registers[code[next + 2]] | 0 : list.length;
         const step = registers[code[next + 3]] | 0;
         const position = registers[code[offset + 9]] | 0;
         const table = tables[code[offset + 10]];
@@ -587,8 +588,9 @@ export const runWords = (
       case 102 satisfies typeof Operation.FindTaggedPair: {
         const list = references[first];
         if (!Array.isArray(list)) return offset;
-        const length = list.length;
         const next = code[offset + 5] | 0;
+        const isCounted = code[next] === (73 satisfies typeof Operation.NextWord);
+        const length = isCounted ? registers[code[next + 2]] | 0 : list.length;
         const step = registers[code[next + 3]] | 0;
         const position = registers[code[offset + 9]] | 0;
         const table = tables[code[offset + 10]];
@@ -648,8 +650,9 @@ export const runWords = (
       case 83 satisfies typeof Operation.FindRecord: {
         const list = references[first];
         if (!Array.isArray(list)) return offset;
-        const length = list.length;
         const next = code[offset + 5] | 0;
+        const isCounted = code[next] === (73 satisfies typeof Operation.NextWord);
+        const length = isCounted ? registers[code[next + 2]] | 0 : list.length;
         const step = registers[code[next + 3]] | 0;
         const position = ((registers[code[offset + 8]] | 0) + code[offset + 9]) | 0;
         const wanted = registers[code[offset + 10]] | 0;

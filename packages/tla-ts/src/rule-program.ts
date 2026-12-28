@@ -78,6 +78,7 @@ export interface RuleCode {
 }
 
 export interface RuleProgram extends RuleCode {
+  source: string;
   /** The number of operations. */
   size: number;
   /** Compiles the rule again, for a rule that runs often. */
@@ -88,8 +89,8 @@ export interface RuleProgram extends RuleCode {
   calls: RuleCall[];
   emits: number[];
   stateWidth: number;
-  /** Which states the rule reads, one bit for each. */
-  readStates: number;
+  /** The places of the variables that the rule reads, in all its states. */
+  readInputs: number[];
   /** The level, when the rule reads it, and the register that holds it during a run. */
   level: { value: number } | undefined;
   levelRegister: number;
@@ -638,6 +639,7 @@ for (const operation of [
   Operation.LoadArray,
   Operation.LoadTagged,
   Operation.LoadTableItem,
+  Operation.LoadField,
   Operation.JumpLess,
   Operation.JumpDifferentArray,
 ]) {
@@ -650,9 +652,10 @@ const moveBox = (code: number[], next: number, isTarget: Uint8Array) => {
   for (let offset = start; offset < last; offset += OP_STRIDE) {
     if (offset !== start && isTarget[offset] === 1) return;
     if (code[offset] === Operation.Box) {
-      if (code[offset + 3] === ItemKind.Array) return;
+      if (code[offset + 3] === ItemKind.Array || code[offset + 2] === code[next + 1]) return;
       for (let test = start; test < offset; test += OP_STRIDE) {
-        const isWritten = code[test] === Operation.LoadTableItem;
+        const isWritten =
+          code[test] === Operation.LoadTableItem || code[test] === Operation.LoadField;
         if (isWritten && code[test + 1] === code[offset + 2]) return;
       }
       const box = code.slice(offset, offset + OP_STRIDE);
@@ -674,14 +677,14 @@ const hasSecondTest = (code: number[], start: number, next: number, firstValue: 
   const load = less + OP_STRIDE;
   const jump = load + OP_STRIDE;
   const isRead =
-    code[start] === Operation.LoadTableItem &&
+    (code[start] === Operation.LoadTableItem || code[start] === Operation.LoadField) &&
     code[less] === Operation.JumpLess &&
     code[load] === Operation.LoadTagged &&
     code[jump] === Operation.JumpDifferentArray;
   if (!isRead || code[jump + 5] !== next) return false;
   const index = code[next + 1];
   const length = code[next + 2];
-  const list = code[next + 4];
+  const list = code[getListStart(code, next) + 2];
   const item = code[start + 2];
   const place = code[start + 1];
   const value = code[load + 1];
@@ -698,13 +701,13 @@ const hasSecondTest = (code: number[], start: number, next: number, firstValue: 
 const searchItems = (code: number[], next: number) => {
   const index = code[next + 1];
   const length = code[next + 2];
-  const list = code[next + 4];
   const start = getListStart(code, next);
+  const list = code[start + 2];
   const test = start + OP_STRIDE;
   const item = code[start + 1];
   const isLoaded =
     code[start] === Operation.LoadArray &&
-    code[start + 2] === list &&
+    (code[next] === Operation.NextWord || code[next + 4] === list) &&
     code[start + 3] === index &&
     item !== list;
   if (!isLoaded) return;
@@ -748,7 +751,7 @@ const testLoopsLast = (code: number[]) => {
     if (hasTarget(code[offset])) isTarget[code[offset + 5]] = 1;
   }
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
-    if (code[offset] !== Operation.NextItem) continue;
+    if (code[offset] !== Operation.NextItem && code[offset] !== Operation.NextWord) continue;
     moveBox(code, offset, isTarget);
     searchItems(code, offset);
   }
@@ -967,7 +970,7 @@ class RuleCompiler {
     this.levelRegister = -1;
   }
 
-  compile(): RuleProgram {
+  compile(): Omit<RuleProgram, "source"> {
     for (let restart = 0; restart < MAXIMUM_RESTARTS; restart++) {
       try {
         this.start();
@@ -996,7 +999,7 @@ class RuleCompiler {
           calls: this.calls,
           emits: this.emits,
           stateWidth: this.scope.shapes.length,
-          readStates: this.getReadStates(code),
+          readInputs: this.getReadInputs(code),
           level: this.level,
           levelRegister: this.levelRegister,
           pools: this.pools,
@@ -1953,16 +1956,19 @@ class RuleCompiler {
     return this.copyResult(routine, result);
   }
 
-  getReadStates(code: number[]) {
-    const width = this.scope.shapes.length;
-    const end = width * this.scope.states.length;
-    let states = 0;
+  getReadInputs(code: number[]) {
+    const end = this.scope.shapes.length * this.scope.states.length;
+    const isRead = new Uint8Array(end);
     for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
       for (const position of this.getMentions(code, offset)) {
-        if (position >= 0 && position < end) states |= 1 << Math.floor(position / width);
+        if (position >= 0 && position < end) isRead[position] = 1;
       }
     }
-    return states;
+    const inputs: number[] = [];
+    for (let position = 0; position < end; position++) {
+      if (isRead[position] === 1) inputs.push(position);
+    }
+    return inputs;
   }
 
   getMentions(code: number[], offset: number) {
@@ -3646,5 +3652,7 @@ const addOperators = (source: string, operators: RuleOperator[]) => {
   return code;
 };
 
-export const compileRule = (source: string, scope: RuleScope): RuleProgram =>
-  new RuleCompiler(scope, parseRule(addOperators(toRule(source), scope.operators ?? []))).compile();
+export const compileRule = (source: string, scope: RuleScope): RuleProgram => {
+  const statements = parseRule(addOperators(toRule(source), scope.operators ?? []));
+  return { source, ...new RuleCompiler(scope, statements).compile() };
+};

@@ -3727,6 +3727,23 @@ const skipSameItems = (code: string, type: Type, parent: string, plains: Plains)
   return `${match[1]}(${item}, ${item}i) => ${item} === ${earlier} || (${test})${code.slice(end)}`;
 };
 
+const skipSameRows = (code: string): string => {
+  const match = /^\s*((?:for \(let q\d+ = [^;()]*; [^;()]*; [^;()]*\) )+)\{ if \(/.exec(code);
+  if (match === null) return code;
+  const end = findClosing(code, match[0].length);
+  if (code.slice(end).trim() !== ") return false; } return true;") return code;
+  const test = code.slice(match[0].length, end);
+  const row = /\(v(\d+)\)\[\((q\d+)\) - (\d+)\]/.exec(test);
+  if (row === null || /\bV\d/.test(test) || /\bv\d/.test(match[1])) return code;
+  if (test.split(row[0]).length - 1 !== countMatches(test, /\bv\d/g)) return code;
+  const headers = match[1].split(/(?=for \()/);
+  const outer = headers.findIndex((header) => header.startsWith(`for (let ${row[2]} `));
+  if (outer === -1 || (outer === headers.length - 1 && !test.includes("for ("))) return code;
+  const place = `[${row[1]}][${row[2]} - ${row[3]}]`;
+  headers[outer] += `if (parent === undefined || state${place} !== parent${place}) `;
+  return `${headers.join("")}${code.slice(match[0].length - "{ if (".length)}`;
+};
+
 const unwrapIife = (expression: string): string | undefined => {
   if (!expression.startsWith("(() => {") || !expression.endsWith("})()")) return undefined;
   let depth = 0;
@@ -12139,7 +12156,7 @@ const compileSpec = (
       const body = getAddedCheck(bodies[0], "parent !== undefined");
       const unwrapped = unwrapIife(body);
       return unwrapped !== undefined
-        ? `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${guard} ${unpack(unwrapped)} ${unwrapped} }`
+        ? `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${guard} ${unpack(unwrapped)} ${unchanged === undefined ? unwrapped : skipSameRows(unwrapped)} }`
         : `(state/*: Plain[]*/, parent/*?: Plain[]*/) => { ${guard} ${unpack(body)} return ${body}; }`;
     }
     const guard =
@@ -12961,6 +12978,7 @@ const compileSpec = (
     liveChanges: liveChangeCodes,
     areWordsBooleans,
     isWordSearch: isRuled,
+    fasterRules: [],
     shapes: getRuleShapes(storedTypes, program.plains),
     functions: isInterpreted ? getPlainFunctions(program) : [],
     operators: program.operators,
@@ -14455,7 +14473,8 @@ const search = (
     }
     if (!active.isReady()) return index;
     const recPools = program.plains.recPoolList.map((recPool) => recPool.getWorkerData());
-    if (recPools.length > 0) active.loadRecords(recPools);
+    const fasterRules = compiled.rules?.fasterRules ?? [];
+    if (recPools.length + fasterRules.length > 0) active.loadRecords(recPools, fasterRules);
     const mainExpander =
       isMainExpanding && live
         ? createChunkExpander(workerProgram, check.engine?.replaceSearch)
