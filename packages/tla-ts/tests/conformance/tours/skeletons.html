@@ -1,0 +1,41 @@
+<!doctype html>
+<title>Skeletons</title>
+<style>
+  body {
+    margin: 0;
+  }
+  header {
+    height: 40px;
+  }
+  ul {
+    display: grid;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    box-sizing: border-box;
+    height: 24px;
+    overflow: hidden;
+    border-bottom: 1px solid;
+  }
+</style>
+<header>Orders</header>
+<ul>
+  <li></li>
+  <li></li>
+  <li></li>
+</ul>
+<footer>Help</footer>
+<script type="module">
+  import { getFooterTop, getLoaded, isFooterStill, isWhole, load } from "./skeletons.ts";
+  const rows = document.querySelectorAll("li");
+  const footer = document.querySelector("footer");
+  const show = () => {
+    load();
+    rows[getLoaded() - 1].textContent = "An order that takes more than one line in a narrow window";
+  };
+  for (const delay of [100, 200, 300]) setTimeout(show, delay);
+  export { isFooterStill, isWhole };
+  export const isDrawnAsProved = () => footer.getBoundingClientRect().top === getFooterTop();
+</script>

@@ -18,6 +18,17 @@
   },
   {
     "kind": "held",
+    "file": "layout-shift-fixed.html",
+    "states": 4
+  },
+  {
+    "kind": "violated",
+    "file": "layout-shift.html",
+    "invariant": "InvariantsHold",
+    "acts": ["open", "timer 300 ms"]
+  },
+  {
+    "kind": "held",
     "file": "search-fixed.html",
     "states": 12
   },
@@ -47,6 +58,16 @@
       "click button#send \"Send\"",
       "click button#send \"Send\""
     ]
+  },
+  {
+    "kind": "held",
+    "file": "skeletons.html",
+    "states": 4
+  },
+  {
+    "kind": "proved",
+    "file": "skeletons.ts",
+    "obligations": 19
   },
   {
     "kind": "violated",
