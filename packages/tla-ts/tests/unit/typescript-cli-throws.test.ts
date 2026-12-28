@@ -184,6 +184,38 @@ export const isFine = () => parts.length === 1;
   });
 });
 
+describe("notes an action's own error and keeps the state that it wrote, but notes no exit", () => {
+  it.each(["1", "4"])("with -workers %s", (workers) => {
+    const checked = check(
+      `export const store = { count: 0, isSpent: false };
+const parts = ((strings: TemplateStringsArray) => strings)\`a\`;
+export const add = (step: 1 | 2 | 3 | 4) => {
+  store.count = (store.count + step) % 600;
+};
+export const leave = (): void => {
+  if (store.count === 560) process.exit(0);
+};
+export const spend = (): void => {
+  if (store.count !== 570) return;
+  store.isSpent = true;
+  throw new Error("spent");
+};
+export const refuse = (): void => {
+  if (store.count === 580) throw new Error("refused");
+};
+export const isFine = () => parts.length === 1;
+`,
+      ["-workers", workers],
+    );
+    expect(checked.notes).toEqual([
+      '"spend throws (not a violation): spent"',
+      '"refuse throws (not a violation): refused"',
+    ]);
+    expect(checked.stdout).toContain(" 1200 distinct states found, 0 states left on queue.");
+    expect(checked.status).toBe(0);
+  });
+});
+
 describe("notes in the same order", () => {
   it.each(["1", "4"])(
     "a throw in each state, a timer in each state and a throw in a late state, with -workers %s",
