@@ -1156,6 +1156,23 @@ export const isSmall = () => isFilled && ${read} !== 2;
     expect(result.violation?.name).toBe("isSmall");
   });
 
+  it("proves what an async action writes after it awaits", async () => {
+    const result = await checkModule(
+      compileProgram(`let total = 0;
+const read = async () => total;
+export const add = async () => {
+  const value = await read();
+  if (value < 5) total = value + 1;
+  else total = 0;
+};
+export const isSmall = () => total >= 0 && total <= 5;
+`),
+    );
+    expect(result.failure).toBeUndefined();
+    expect(result.status).toBe("success");
+    expect(result.distinctStates).toBe(6);
+  });
+
   it("proves a step that sets Error.stackTraceLimit and sets it back", async () => {
     const result = await checkModule(
       compileProgram(`let count = 0;
@@ -1970,9 +1987,9 @@ export const isRead = () => read() >= 0;
       "text that depends on the state",
     ],
     [
-      "a step that suspends",
-      "let count = 0;\nexport const step = async () => {\n  count += 1;\n};\nexport const isCounted = () => count >= 0;\n",
-      "a call of step, which suspends",
+      "a call of an async generator",
+      "let count = 0;\nasync function* list() {\n  yield 1;\n}\nexport const step = () => {\n  list();\n  count += 1;\n};\nexport const isCounted = () => count >= 0;\n",
+      "a call of list, an async generator",
     ],
     [
       "a state that holds only the time",

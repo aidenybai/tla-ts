@@ -81,6 +81,7 @@ const PROTOTYPES = [
   "WeakSet",
   "RegExp",
   "Date",
+  "Promise",
   "URL",
   "String",
   "Number",
@@ -1298,10 +1299,12 @@ export const createHeap = (
     setProperty(object, name, property);
   };
 
+  const emptyContext: ReadonlyMap<JsObject, JsValue> = new Map();
   const hooks: Hooks = { replaceCall: undefined, pending: undefined, runStateMethod: undefined };
 
   const heap = {
     node: start,
+    context: emptyContext,
     ...hooks,
     isWritten: (object: JsObject) => listWritten(0).objects.has(object),
     mark,

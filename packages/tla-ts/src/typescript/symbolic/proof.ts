@@ -485,6 +485,13 @@ const readFunctions = (
       };
     });
     const returnType = signatures[0].getReturnType();
+    const awaited = checker.getAwaitedType(returnType);
+    if (awaited !== undefined && awaited !== returnType && isBooleanType(awaited)) {
+      throw new TlaTypeScriptError(
+        `tla-ts can't prove the check ${symbol.name}, which returns a promise: return a boolean`,
+        node,
+      );
+    }
     const isInvariant = tags.has("invariant");
     return [
       {
@@ -628,7 +635,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   heap.runStateMethod = contracts.runStateMethod;
   const loaded = (() => {
     try {
-      return runModules(entry, program.sourceFiles, system, heap, realm, interpreter);
+      return realm.runJobs(() =>
+        runModules(entry, program.sourceFiles, system, heap, realm, interpreter),
+      );
     } catch (error) {
       if (!(error instanceof Thrown)) throw error;
       throw new TlaTypeScriptError(
@@ -996,9 +1005,11 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
     };
 
     const callFunction = (programFunction: ProgramFunction) =>
-      programFunction.isDropping || isFree(programFunction.kind)
-        ? callFree(programFunction)
-        : callAction(programFunction);
+      realm.runJobs(() =>
+        programFunction.isDropping || isFree(programFunction.kind)
+          ? callFree(programFunction)
+          : callAction(programFunction),
+      );
 
     const callAction = (programFunction: ProgramFunction) =>
       heap.call(

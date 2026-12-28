@@ -122,7 +122,9 @@ export type ObjectClass =
   | "RegExp"
   | "Date"
   | "TypedArray"
-  | "Proxy";
+  | "Proxy"
+  | "Promise"
+  | "Generator";
 
 export type TypedArray =
   | Int8Array
@@ -186,6 +188,7 @@ export class JsObject {
   mapped: Map<Key, Binding> | undefined = undefined;
   host: object | undefined = undefined;
   term: string | undefined = undefined;
+  isPending = false;
   opened: string | undefined = undefined;
   isKnownClass = false;
   base: ArrayBase | undefined = undefined;

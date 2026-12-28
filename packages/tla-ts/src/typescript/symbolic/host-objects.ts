@@ -4,7 +4,7 @@ import { isUint8Array } from "../../realm-checks";
 import type { Tools } from "./builtin-tools";
 import { listNothing, type Heap } from "./heap";
 import type { TypedArrays } from "./typed-arrays";
-import { createDataProperty, JsObject, type JsValue } from "./values";
+import { JsObject, type JsValue } from "./values";
 
 const listClasses = (host: object) =>
   Object.getOwnPropertyNames(host).flatMap((name) => {
@@ -146,14 +146,10 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
   };
 
   const addStorages = (object: JsObject) => {
-    const store = heap.createPrivateName("store");
+    const storages = new WeakSet<JsObject>();
     const requireStorage = (receiver: JsValue): JsObject => {
-      if (receiver instanceof JsObject && receiver.properties.has(store)) return receiver;
+      if (receiver instanceof JsObject && storages.has(receiver)) return receiver;
       throw heap.refuse("a method of AsyncLocalStorage on another object");
-    };
-    const getStore = (receiver: JsValue) => {
-      const property = requireStorage(receiver).properties.get(store);
-      return property?.kind === "data" ? heap.resolve(property.value) : undefined;
     };
     const hosted = heap.getHosted(AsyncLocalStorage, "AsyncLocalStorage");
     const prototype = heap.getHosted(AsyncLocalStorage.prototype, "AsyncLocalStorage's prototype");
@@ -162,20 +158,20 @@ export const addHostObjects = (heap: Heap, tools: Tools, typedArrays: TypedArray
         throw heap.refuse("an AsyncLocalStorage with options or of another class");
       }
       const storage = heap.createObject("Object", prototype);
-      storage.properties.set(store, createDataProperty(undefined));
+      storages.add(storage);
       return storage;
     };
     heap.defineHidden(object, "AsyncLocalStorage", hosted);
     tools.addMethods(prototype, {
-      getStore,
+      getStore: (receiver) => heap.context.get(requireStorage(receiver)),
       run: (receiver, args) => {
         const storage = requireStorage(receiver);
-        const previous = getStore(storage);
-        heap.setProperty(storage, store, createDataProperty(args[0]));
+        const previous = heap.context;
+        heap.context = new Map([...previous, [storage, args[0]]]);
         try {
           return heap.call(args[1], null, args.slice(2));
         } finally {
-          heap.setProperty(storage, store, createDataProperty(previous));
+          heap.context = previous;
         }
       },
     });
