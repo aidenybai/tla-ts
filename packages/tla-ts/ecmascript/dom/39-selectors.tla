@@ -58,7 +58,7 @@ CssNumber(in, i) ==
   IN CASE CssStartsName(in, end) -> [i |-> unit.i, v |-> [number EXCEPT !.t = "dimension", !.v = unit.v]]
        [] CssAt(in, end) = 37 -> [i |-> end + 1, v |-> [number EXCEPT !.t = "percentage"]]
        [] OTHER -> [i |-> end, v |-> number]
-CssInteger(digits) == LET n == StrToNum(digits) IN IF n.k = "int" /\ n.i < 1000000000 THEN n.i ELSE 1000000000
+CssInteger(digits) == LET n == StrToNum(digits) IN IF n.k = "int" /\ n.i < 2147483647 THEN n.i ELSE 2147483647
 CssCommentEnd(in, i) == IF i > Len(in) THEN i ELSE IF in[i] = 42 /\ CssAt(in, i + 1) = 47 THEN i + 2 ELSE CssCommentEnd(in, i + 1)
 \* Reads an unquoted URL, or what is left of a bad one.
 CssUrlEnd(in, i) == IF i > Len(in) THEN Len(in) + 1 ELSE IF in[i] = 41 THEN i + 1 ELSE CssUrlEnd(in, IF CssIsEscape(in, i) THEN i + 2 ELSE i + 1)
@@ -278,7 +278,8 @@ CssPseudos == HtmlTable(<<
   <<N("out-of-range"), "out-of-range">>, <<N("paused"), "paused">>, <<N("picture-in-picture"), "picture-in-picture">>,
   <<N("placeholder-shown"), "placeholder-shown">>, <<N("playing"), "playing">>, <<N("popover-open"), "popover-open">>,
   <<N("read-only"), "read-only">>, <<N("read-write"), "read-write">>, <<N("user-invalid"), "user-invalid">>, <<N("user-valid"), "user-valid">>,
-  <<N("valid"), "valid">>, <<N("heading"), "heading">>, <<N("current"), "current">>, <<N("past"), "past">>, <<N("future"), "future">> >>, 1, 48)
+  <<N("valid"), "valid">>, <<N("heading"), "heading">>, <<N("current"), "current">>, <<N("past"), "past">>, <<N("future"), "future">>,
+  <<N("has-slotted"), "has-slotted">>, <<N("seeking"), "seeking">>, <<N("buffering"), "buffering">>, <<N("stalled"), "stalled">>, <<N("muted"), "muted">>, <<N("volume-locked"), "volume-locked">> >>, 1, 54)
 CssPseudo(token) == LET name == WebLower(token.v) IN IF name \in DOMAIN CssPseudos THEN [k |-> "pseudo", name |-> CssPseudos[name], word |-> name, args |-> Absent] ELSE Absent
 CssPseudoFunction(token, ctx) ==
   LET name == WebLower(token.v)
@@ -344,6 +345,7 @@ CssMatchesFrom(s, parts, k, node, scope) ==
   LET part == parts[k]
       slots == O(s, node).slots
   IN /\ \A i \in DOMAIN part.simple : CssMatchesSimple(s, part.simple[i], node, scope)
+     /\ (IF part.simple = <<>> THEN FALSE ELSE part.simple[1].k = "has") => ~WebIsShadowRoot(s, node) \/ CssMayHost(<<<<part>>>>)
      /\ \/ k = 1
         \/ CASE part.comb = 32 -> CssMatchesAbove(s, parts, k - 1, slots.parent, scope)
              [] part.comb = 62 -> slots.parent # Null /\ CssMatchesFrom(s, parts, k - 1, slots.parent, scope)
@@ -362,7 +364,9 @@ CssMatchesSimple(s, x, node, scope) ==
       id == WebAttrOf(s, node, N("id"))
   IN CASE x.k = "node" -> node = x.node
        [] x.k = "pseudo" /\ "isIdle" \in DOMAIN x /\ isQuirks -> WebIs(s, node, "Element") /\ CssMatchesPseudo(s, "any-link", node, scope) /\ CssMatchesPseudo(s, x.name, node, scope)
-       [] WebIsShadowRoot(s, node) /\ x.k \in {"is", "not"} -> CssMatches(s, x.list, node, scope) = (x.k = "is")
+       [] WebIsShadowRoot(s, node) /\ x.k = "is" -> CssMatches(s, x.list, node, scope)
+       [] WebIsShadowRoot(s, node) /\ x.k = "not" -> CssMayHost(x.list) /\ ~CssMatches(s, x.list, node, scope)
+       [] WebIsShadowRoot(s, node) /\ x.k = "has" -> \E i \in DOMAIN x.list : CssHas(s, x.list[i], node, scope)
        [] WebIsShadowRoot(s, node) /\ x.k = "pseudo" /\ x.name \in {"host", "host()", "host-context()"} -> CssMatchesHost(s, x, O(s, node).slots.host)
        [] ~WebIs(s, node, "Element") -> x.k \in {"pseudo", "nest"} /\ (x.k = "nest" \/ (IF x.k = "nest" THEN TRUE ELSE x.name = "scope")) /\ node = scope
        [] x.k = "type" -> (x.name = Absent \/ slots.local = (IF isHtml THEN x.lower ELSE x.name)) /\ (x.ns = "none" => slots.ns = Null) /\ (x.ns = "named" => slots.ns = Str(x.url))
@@ -378,7 +382,17 @@ CssMatchesSimple(s, x, node, scope) ==
        [] x.k = "heading" -> WebIsHtml(s, node, {N("h1"), N("h2"), N("h3"), N("h4"), N("h5"), N("h6")}) /\ slots.local[2] - 48 \in x.levels
        [] x.k = "pseudo" /\ x.name = "dir" -> WebLower(x.args[1].v) = WebDirection(s, node)
        [] x.k = "lang" -> CssMatchesLang(x.ranges, WebLanguage(s, node))
+       [] x.k = "pseudo" /\ x.name = "state" -> WebHasState(s, node, x.args[1].v)
        [] x.k = "pseudo" -> CssMatchesPseudo(s, x.name, node, scope)
+\* Whether a selector of a list may match a host in its own tree, where it's featureless (Selectors 4 §3.2.1).
+CssMayHost(list) ==
+  \E i \in DOMAIN list :
+    LET simple == list[i][Len(list[i])].simple IN
+    /\ \E k \in DOMAIN simple : simple[k].k # "has"
+    /\ \A k \in DOMAIN simple :
+         CASE simple[k].k = "pseudo" -> simple[k].name \in {"host", "host()", "host-context()", "scope"} [] simple[k].k \in {"is", "not"} -> CssMayHost(simple[k].list) [] OTHER -> simple[k].k \in {"nest", "node", "has"}
+CssHasSlotted(s, node) ==
+  WebIsSlot(s, node) /\ \E one \in Range(WebSlotNodes(s, node)) : IF WebIsSlot(s, one) /\ WebIsShadowRoot(s, WebRoot(s, one)) THEN CssHasSlotted(s, one) ELSE TRUE
 \* A shadow root stands for its host in the selectors of its tree, which only :host and the like match.
 CssMatchesHost(s, x, host) ==
   LET list == <<[comb |-> 32, simple |-> x.host]>> IN
@@ -419,7 +433,8 @@ CssMatchesNth(s, x, node, scope) ==
       Counts(other) ==
         LET its == O(s, other).slots IN
         IF x.isOfType THEN its.local = slots.local /\ its.ns = slots.ns ELSE ~x.hasList \/ CssMatches(s, x.list, other, scope)
-      d == Len(SelectSeq(CssSide(s, node, IF x.isLast THEN "next" ELSE "prev", <<>>), Counts)) - x.b
+      \* No list of children is as long as a billion.
+      d == Len(SelectSeq(CssSide(s, node, IF x.isLast THEN "next" ELSE "prev", <<>>), Counts)) - LayoutMax(x.b, -1000000000)
   IN Counts(node) /\ IF x.a = 0 THEN d = 0 ELSE IF x.a > 0 THEN d >= 0 /\ (d % x.a) = 0 ELSE d <= 0 /\ ((0 - d) % (0 - x.a)) = 0
 CssSide(s, node, side, acc) ==
   IF node = Null THEN acc ELSE CssSide(s, O(s, node).slots[side], side, IF WebIs(s, node, "Element") THEN Append(acc, node) ELSE acc)
@@ -509,7 +524,7 @@ CssMatchesPseudo(s, name, node, scope) ==
        [] name = "required" -> canRequire /\ isRequired
        [] name = "optional" -> canRequire /\ ~isRequired
        [] name = "focus" -> WebMatchesFocus(s, node)
-       [] name = "focus-visible" -> WebMatchesFocus(s, node) /\ WebState(s).isFocusShown
+       [] name = "focus-visible" -> FocusIsShown(s, node)
        [] name = "focus-within" -> WebHoldsFocus(s, node)
        [] name = "hover" -> UserOf(s).mouse # Null /\ UserHovers(s, node)
        [] name = "active" -> UserOf(s).active # Null /\ UserPresses(s, node)
@@ -521,8 +536,10 @@ CssMatchesPseudo(s, name, node, scope) ==
             \/ WebIsHtml(s, node, {N("input")}) /\ WebFlag(s, node, "isChecked") /\ WebInputType(s, node) \in {N("checkbox"), N("radio")}
        [] name \in {"valid", "invalid", "user-valid", "user-invalid", "in-range", "out-of-range", "read-write", "read-only", "placeholder-shown", "default", "indeterminate", "blank"} -> CssMatchesInput(s, name, node)
        [] name = "popover-open" -> WebIs(s, node, "HTMLElement") /\ WebIsShowing(s, node)
-       [] name = "modal" -> WebIs(s, node, "HTMLElement") /\ WebIsModal(s, node)
+       [] name = "modal" -> (WebIs(s, node, "HTMLElement") /\ WebIsModal(s, node)) \/ WebSlotOr(s, node, "isFullscreen", FALSE)
        [] name = "open" -> WebIsHtml(s, node, {N("details"), N("dialog")}) /\ WebAttrAt(s, node, Null, N("open")) # 0
+       [] name = "has-slotted" -> CssHasSlotted(s, node)
+       [] name \in {"playing", "paused", "seeking", "buffering", "stalled", "muted", "volume-locked"} -> MediaIs(s, node) /\ MediaMatches(s, name, node)
        [] name = "fullscreen" -> FullMatches(s, node)
        [] name = "picture-in-picture" -> WebFlag(s, node, "isInPip")
        \* Nothing has a timeline that reads elements out (Selectors 4 §12).

@@ -254,9 +254,9 @@ UserFocusAt(s, target) ==
   LET line == SelectSeq(UserLine(s, target), LAMBDA one : (IF WebIsHtml(s, one, {N("dialog")}) THEN WebHasAttr(s, one, N("tabindex")) ELSE TRUE) /\ (WebFocusArea(s, one) # Null \/ (WebDelegates(s, one) /\ WebFocusedOf(s, one) # Null)))
       found == IF line = <<>> THEN Null ELSE WebFocusArea(s, line[1])
       id == WebPageOfNode(s, target)
-      noted == SetWebPageAt(s, id, [startAt |-> target])
+      noted == SetWebPageAt(SetWebState(s, [isPointed |-> found # Null]), id, [startAt |-> target])
   IN IF target = Null \/ id = 0 THEN s ELSE IF line # <<>> /\ found = Null THEN noted
-     ELSE WebInPage(noted, id, LAMBDA t : [s |-> WebMoveFocus(IF found = Null THEN t ELSE SetWebState(t, [isFocusShown |-> EditIsText(t, found)]), found)]).s
+     ELSE WebInPage(noted, id, LAMBDA t : [s |-> WebMoveFocus(IF found = WebPage(t).focused THEN t ELSE SetWebState(t, [focusWay |-> "plain"]), found)]).s
 UserPress(s, i, act) ==
   LET button == act.button
       was == UserOf(s).pointers[i]

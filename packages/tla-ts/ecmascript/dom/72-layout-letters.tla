@@ -70,19 +70,21 @@ LetterCut(g, owner, kids, holder) ==
              [] LayoutIsLoose(kid) -> kept
              [] OTHER -> [kept EXCEPT !.isDone = TRUE]
   IN WebFold(Step, [out |-> <<>>, isDone |-> FALSE], kids)
-\* A box that knows whose first line its own one is, as [box, isDone].
+\* Whether a box isn't a block in the flow, or holds the empty ends of an inline box that a block interrupts.
+LetterIsPassed(kid) == LayoutIsVoid(kid) \/ (IF kid.k = "block" THEN kid.display = N("anonymous") /\ ~\E i \in DOMAIN kid.kids : LayoutIsBlock(kid.kids[i]) \/ LayoutIsSolid(kid.kids[i], LayoutLimit) ELSE FALSE)
+\* A box that knows whose first line its own one is.
 LetterLead(owner, box, node) ==
   LET Step(acc, kid) ==
         LET inner == LetterLead(owner, kid, IF kid.node = Null THEN node ELSE kid.node) IN
-        IF acc.isDone \/ LayoutIsVoid(kid) THEN [acc EXCEPT !.kids = Append(@, kid)] ELSE IF LetterIsPlain(kid) THEN [kids |-> Append(acc.kids, inner.box), isDone |-> inner.isDone] ELSE [kids |-> Append(acc.kids, kid), isDone |-> TRUE]
+        IF acc.isDone \/ LetterIsPassed(kid) THEN [acc EXCEPT !.kids = Append(@, kid)] ELSE [kids |-> Append(acc.kids, IF LetterIsPlain(kid) THEN inner ELSE kid), isDone |-> TRUE]
       done == WebFold(Step, [kids |-> <<>>, isDone |-> FALSE], box.kids)
       others == IF "leads" \in DOMAIN box THEN box.leads.owners ELSE <<>>
-  IN IF LayoutHasLines(box) THEN [box |-> [leads |-> [owners |-> <<owner>> \o others, node |-> node]] @@ box, isDone |-> TRUE] ELSE [box |-> [box EXCEPT !.kids = done.kids], isDone |-> done.isDone]
+  IN IF LayoutHasLines(box) THEN [leads |-> [owners |-> <<owner>> \o others, node |-> node]] @@ box ELSE [box EXCEPT !.kids = done.kids]
 \* The box of an element with its first letter and its first line, where the page styles them.
 LetterFitted(g, node, box) ==
   LET IsStyled(name) == [node |-> node, pseudo |-> name] \in DOMAIN g.cx.known
       cut == IF IsStyled(N("::first-letter")) THEN [box EXCEPT !.kids = LetterCut(g, node, @, LayoutTarget(node)).out] ELSE box
-  IN IF box.k \notin {"block", "atom", "part"} THEN box ELSE IF box.display \notin LetterBlocks THEN box ELSE IF IsStyled(N("::first-line")) THEN LetterLead(node, cut, node).box ELSE cut
+  IN IF box.k \notin {"block", "atom", "part"} THEN box ELSE IF box.display \notin LetterBlocks THEN box ELSE IF IsStyled(N("::first-line")) THEN LetterLead(node, cut, node) ELSE cut
 \* What the boxes in a first line inherit from it and from the element that it's of (§2.1.3).
 LetterPassed(line, own) ==
   LET IsStyled(name) == name = N("-faces") \/ (IF name \notin DOMAIN WebStyles THEN FALSE ELSE WebStyles[name].isInherited /\ name \notin {N("writing-mode"), N("direction"), N("text-orientation")})
@@ -112,5 +114,9 @@ LetterLined(g, box) ==
       cx == [g.cx EXCEPT !.known = (holder :> LetterPassed(done.above, @[holder])) @@ @]
       Wrapped(kids, line) == <<[k |-> "inline", node |-> line.node, v |-> line.v, kids |-> kids, isFirst |-> TRUE, isLast |-> TRUE]>>
   IN WebFold(Wrapped, [i \in DOMAIN box.kids |-> LetterRestyled([g EXCEPT !.cx = cx], box.kids[i], holder)] \o <<>>, Reverse(done.lines))
+\* The style of the root inline box of a line, which is in the innermost of the boxes that a first line starts with (CSS Pseudo-Elements 4 §2.1.1).
+LetterRoot(box, acc) ==
+  LET count == IF acc.later = Absent THEN 0 ELSE Len(box.leads.owners)
+  IN IF count = 0 \/ count > Len(acc.line) THEN box.v ELSE IF acc.line[count].k = "open" THEN acc.line[count].box.v ELSE box.v
 \* The items of a box, of which those up to one are as in its first line.
 LetterMixed(plain, lined, count, last) == IF lined = <<>> THEN plain ELSE [i \in DOMAIN plain |-> IF i <= last THEN lined[i + count] ELSE plain[i]] \o <<>>

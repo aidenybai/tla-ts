@@ -208,7 +208,7 @@ ViewUsed(got, node, name, text) ==
       units == CASE name \in {N("width"), N("height")} -> IF box.k # "box" THEN Absent ELSE IF name = N("width") THEN Size(box.w, 2, 4) ELSE Size(box.h, 1, 3)
                  [] FetchStarts(name, N("margin-")) -> IF v[N("display")] \in TableParts \ {N("table-caption")} THEN Absent ELSE Margin(Side(N("margin-")))
                  [] FetchStarts(name, N("padding-")) -> IF isRow THEN Absent ELSE IF isShare THEN box.padding[Side(N("padding-"))] ELSE edges.padding[Side(N("padding-"))]
-                 [] isAway -> IF Inset(Side(<<>>)) # Absent THEN Inset(Side(<<>>)) ELSE Placed(Side(<<>>))
+                 [] isAway -> IF (IF "zeroed" \in DOMAIN own[1] THEN name \in own[1].zeroed ELSE FALSE) THEN 0 ELSE IF Inset(Side(<<>>)) # Absent THEN Inset(Side(<<>>)) ELSE Placed(Side(<<>>))
                  [] v[N("position")] = N("relative") -> Moved(Side(<<>>))
                  [] OTHER -> LET side == Side(<<>>) IN LayoutOfSide(v, <<>>, LayoutSides[side], <<>>, IF side \in {1, 3} THEN stuckIn[2] ELSE stuckIn[1])
       zoom == v[N("-zoom")]

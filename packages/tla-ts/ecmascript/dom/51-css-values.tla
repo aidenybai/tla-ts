@@ -69,6 +69,8 @@ CssNumericTypes ==
 CssMathNames ==
   {N("calc"), N("min"), N("max"), N("clamp"), N("round"), N("mod"), N("rem"), N("sin"), N("cos"), N("tan"), N("asin"), N("acos"), N("atan"), N("atan2"), N("pow"), N("sqrt"),
    N("hypot"), N("log"), N("exp"), N("abs"), N("sign"), N("progress"), N("random"), N("-webkit-calc"), N("sibling-index"), N("sibling-count"), N("calc-mix")}
+CssAnchorCalls == {N("anchor"), N("anchor-size")}
+CssAnchorKey == CssChannelKey(N("anchor"))
 CssInBounds(n, g) ==
   (g.name # "resolution" \/ ~NumLess(n, PosZero)) /\ (g.least = Absent \/ ~NumLess(n, CssBoundOf(g.least))) /\ (g.most = Absent \/ ~NumLess(CssBoundOf(g.most), n))
 CssBoundOf(text) == LET token == CssTokensOf(text)[1] IN IF "raw" \in DOMAIN token THEN StrToNum(token.raw) ELSE StrToNum(text)
@@ -82,7 +84,7 @@ CssMatchNumber(g, ts, i) ==
       base == IF tree = Absent THEN Absent ELSE CssMathBase(tree, hint)
       plain == CssSimplified(tree, (<<37>> :> <<OneNum, <<>>>>) @@ CssAbsolute)
       simple == IF bases = {"percentage"} /\ plain.k = "num" THEN CssNum(plain.n, <<37>>) ELSE CssSimplified(tree, CssAbsolute)
-  IN CASE token.t = "function" /\ WebLower(token.v) \in CssMathNames ->
+  IN CASE token.t = "function" /\ WebLower(token.v) \in CssMathNames \cup CssAnchorCalls ->
             IF base = Absent THEN <<>> ELSE IF base \in bases /\ (<<37>> \in CssTreeUnits(tree) => g.name # "integer" /\ bases \in {{"number"}, {"percentage"}, {base, "percentage"}, {hint, "percentage"}}) THEN CssOnly([t |-> "math", tree |-> simple, base |-> hint, isWhole |-> g.name = "integer", least |-> g.least, most |-> g.most], i) ELSE <<>>
        [] token.t \notin {"number", "dimension", "percentage"} -> <<>>
        [] unit \notin DOMAIN CssBases -> <<>>
@@ -161,7 +163,7 @@ CssRawPart(token) ==
     [] OTHER -> token
 
 \* Math functions (CSS Values §10). A tree's node is [k |-> "num", n, unit], [k |-> "sum" | "product", items],
-\* [k |-> "negate" | "invert", item] or [k |-> "call", name, items, way].
+\* [k |-> "negate" | "invert", item], [k |-> "call", name, items, way] or [k |-> "part", part], whose length an anchor gives.
 CssNum(n, unit) == [k |-> "num", n |-> n, unit |-> unit]
 CssConstants == (<<101>> :> StrToNum(N("2.718281828459045"))) @@ (N("pi") :> MatrixPi) @@ (N("infinity") :> PosInf) @@ (N("-infinity") :> NumNeg(PosInf)) @@ (N("nan") :> NaN)
 \* Random functions (CSS Values 5 §8). A key is the text of what a value is shared by, and the number that comes
@@ -307,7 +309,8 @@ CssMathOf(token, hint) ==
       count == Len(items)
       most == CASE name \in {N("min"), N("max"), N("hypot")} -> 1000 [] name \in {N("clamp"), N("progress")} -> 3 [] name \in {N("round"), N("mod"), N("rem"), N("atan2"), N("pow"), N("log")} -> 2 [] OTHER -> 1
       least == IF name \in {N("clamp"), N("progress"), N("mod"), N("rem"), N("atan2"), N("pow")} THEN most ELSE 1
-  IN IF name \in {N("sibling-index"), N("sibling-count")} THEN IF CssNoSpace(token.args) = <<>> THEN [k |-> "channel", v |-> name \o N("()")] ELSE Absent
+  IN IF name \in CssAnchorCalls THEN LET made == CssAll(CssFunctions[IF name = N("anchor") THEN "anchor()" ELSE "anchor-size()"], <<token>>) IN IF made = Absent THEN Absent ELSE [k |-> "part", part |-> made[1]]
+     ELSE IF name \in {N("sibling-index"), N("sibling-count")} THEN IF CssNoSpace(token.args) = <<>> THEN [k |-> "channel", v |-> name \o N("()")] ELSE Absent
      ELSE IF name = N("calc-mix") THEN CssMixOf(parts, hint)
      ELSE IF isRandom THEN IF key = Absent THEN Absent ELSE IF Len(parts) \notin {3, 4} \/ \E i \in DOMAIN items : items[i] = Absent THEN Absent ELSE [k |-> "call", name |-> name, items |-> items, way |-> key.way]
      ELSE IF count < least \/ count > most \/ \E i \in DOMAIN items : items[i] = Absent THEN Absent
@@ -325,7 +328,7 @@ CssValueAt(ts, i, hint) ==
        [] token.t = "channel" -> Got([k |-> "channel", v |-> token.v])
        [] token.t = "ident" -> Got(IF word \in DOMAIN CssConstants THEN CssNum(CssConstants[word], <<>>) ELSE Absent)
        [] token.t = "block" -> Got(IF token.v = 40 /\ inner.i = Len(CssTrim(token.args)) + 1 THEN inner.v ELSE Absent)
-       [] token.t = "function" -> Got(IF word \in CssMathNames THEN CssMathOf(token, hint) ELSE Absent)
+       [] token.t = "function" -> Got(IF word \in CssMathNames \cup CssAnchorCalls THEN CssMathOf(token, hint) ELSE Absent)
        [] OTHER -> Got(Absent)
 CssProductAt(ts, i, hint) ==
   LET first == CssValueAt(ts, i, hint) IN IF first.v = Absent THEN first ELSE CssProductFrom(ts, first.i, hint, <<first.v>>)
@@ -355,6 +358,7 @@ CssTypeOf(node, hint) ==
       isAngular == node.name \in {N("sin"), N("cos"), N("tan")}
   IN CASE node.k = "num" -> IF node.unit = Absent THEN Empty ELSE CssPower(IF node.unit = <<37>> THEN hint ELSE CssBases[node.unit], 1)
        [] node.k = "channel" -> CssPure
+       [] node.k = "part" -> CssPower("length", 1)
        [] node.k = "negate" -> inner
        [] node.k = "invert" -> IF inner = Absent THEN Absent ELSE [d \in CssDimensions |-> 0 - inner[d]]
        [] node.k = "product" -> IF \E i \in DOMAIN types : types[i] = Absent THEN Absent ELSE [d \in CssDimensions |-> WebFold(LAMBDA sum, type : sum + type[d], 0, types)]
@@ -387,13 +391,14 @@ CssIsPure(node) == node.k = "num" /\ node.unit = <<>>
 CssHidesSign(node) ==
   CASE node.k = "num" -> NumIsZero(node.n) /\ NumLess(NumDiv(OneNum, node.n), PosZero)
     [] node.k \in {"negate", "invert"} -> CssHidesSign(node.item)
-    [] node.k = "channel" -> FALSE
+    [] node.k \in {"channel", "part"} -> FALSE
     [] OTHER -> \E i \in DOMAIN node.items : CssHidesSign(node.items[i])
 CssSimplified(node, units) ==
   LET items == [i \in DOMAIN node.items |-> CssSimplified(node.items[i], units)]
       item == CssSimplified(node.item, units)
   IN CASE node.k = "num" -> IF node.unit = Absent THEN node ELSE CssCanonical(units, node.n, node.unit)
        [] node.k = "channel" -> LET key == CssChannelKey(node.v) IN IF key \in DOMAIN units THEN CssNum(IF units[key] = Absent THEN PosZero ELSE units[key], <<>>) ELSE node
+       [] node.k = "part" -> IF CssAnchorKey \in DOMAIN units THEN [node EXCEPT !.part.args = CssEachComputed(@, units, <<>>, TRUE)] ELSE node
        [] node.k = "negate" -> CssNegated(item)
        [] node.k = "invert" -> IF CssIsPure(item) THEN CssNum(NumDiv(OneNum, item.n), <<>>) ELSE IF item.k = "invert" THEN item.item ELSE [node EXCEPT !.item = item]
        [] node.k = "sum" -> CssSummed(items)
@@ -600,6 +605,7 @@ CssTreeText(node) ==
       Multiplied(item) == IF item.k = "invert" THEN N(" / ") \o CssTreeText(item.item) ELSE N(" * ") \o CssTreeText(item)
   IN CASE node.k = "num" -> CssNumText(node)
        [] node.k = "channel" -> node.v
+       [] node.k = "part" -> CssPartText(node.part)
        [] node.k = "negate" -> N("(-1 * ") \o CssTreeText(node.item) \o <<41>>
        [] node.k = "invert" -> N("(1 / ") \o CssTreeText(node.item) \o <<41>>
        [] node.k = "sum" -> <<40>> \o CssTreeText(items[1]) \o ConcatMap(Tail(items), Added) \o <<41>>
@@ -616,4 +622,4 @@ CssCallText(node) ==
           [] OTHER -> <<32>> \o (IF CssIsShare(item.n) THEN CssNumText(item) ELSE N("calc(") \o CssNumText(item) \o <<41>>)
       mixed == [i \in 1..(Len(node.items) \div 2) |-> Text(2 * i - 1) \o Share(node.items[2 * i])]
   IN IF node.name = N("calc-mix") THEN N("calc-mix(") \o SvgJoin(mixed, N(", ")) \o <<41>> ELSE node.name \o <<40>> \o way \o SvgJoin(texts, N(", ")) \o <<41>>
-CssMathText(tree, base) == IF tree.k = "call" THEN CssCallText(tree) ELSE IF tree.k = "channel" /\ tree.v[Len(tree.v)] = 41 THEN tree.v ELSE N("calc(") \o CssBare(CssTreeText(tree)) \o <<41>>
+CssMathText(tree, base) == IF tree.k = "part" THEN CssPartText(tree.part) ELSE IF tree.k = "call" THEN CssCallText(tree) ELSE IF tree.k = "channel" /\ tree.v[Len(tree.v)] = 41 THEN tree.v ELSE N("calc(") \o CssBare(CssTreeText(tree)) \o <<41>>

@@ -13,8 +13,8 @@ DrawnIsHint(local, value) == local = N("background") \/ (local \in DrawnReferrin
 DrawnNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasDrawings THEN s ELSE SetWebState(s, [hasDrawings |-> TRUE])
 \* Notes what the declarations of a block need from later style changes.
 DrawnBlock(s, block) ==
-  DrawnNoticed(MotionNoticed(RimNoticed(SnapNoticed(SkipNoticed(s, \E i \in DOMAIN block : block[i].name \in SkipNames), \E i \in DOMAIN block : block[i].name \in SnapNames), \E i \in DOMAIN block : block[i].name \in RimNames), MotionIsNamed(block)), \E i \in DOMAIN block : DrawnIsGiven(block[i]) \/ (WebIsCustomStyle(block[i].name) /\ DrawnIsInText(block[i].value)))
-DrawnText(s, units) == DrawnNoticed(MotionNoticed(RimNoticed(SnapNoticed(SkipNoticed(s, \E name \in {N("content-visibility"), N("contain-intrinsic")} : FetchFind(units, name, 1) # 0), \E name \in SnapNames : FetchFind(units, name, 1) # 0), RimIsInText(units)), MotionIsInText(units)), DrawnIsInText(units))
+  DrawnNoticed(MotionNoticed(AnchorNoticed(RimNoticed(SnapNoticed(SkipNoticed(s, \E i \in DOMAIN block : block[i].name \in SkipNames), \E i \in DOMAIN block : block[i].name \in SnapNames), \E i \in DOMAIN block : block[i].name \in RimNames), \E i \in DOMAIN block : block[i].name \in FallMarks \/ AnchorIsNamed(block[i].value)), MotionIsNamed(block)), \E i \in DOMAIN block : DrawnIsGiven(block[i]) \/ (WebIsCustomStyle(block[i].name) /\ DrawnIsInText(block[i].value)))
+DrawnText(s, units) == DrawnNoticed(MotionNoticed(AnchorNoticed(RimNoticed(SnapNoticed(SkipNoticed(s, \E name \in {N("content-visibility"), N("contain-intrinsic"), N("position-try")} : FetchFind(units, name, 1) # 0), \E name \in SnapNames : FetchFind(units, name, 1) # 0), RimIsInText(units)), AnchorIsNamed(units) \/ FetchFind(units, N("position-"), 1) # 0), MotionIsInText(units)), DrawnIsInText(units))
 
 \* The addresses in a value's tokens as [url, mods], where a set of images gives the one that this screen's density takes.
 DrawnIn(tokens) ==

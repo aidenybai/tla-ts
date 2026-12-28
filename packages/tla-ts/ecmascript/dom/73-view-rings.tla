@@ -185,7 +185,8 @@ SketchRims(got, frag, at, common) ==
         LET one == got.frags[i]
             held == ViewKey(got.s, got, one.node).own
         IN IF TableOf(one.node) # frag.node \/ held = stand THEN <<>> ELSE <<[key |-> held \o <<0, -3, i, 1>>, clip |-> Append(one.clip, <<Null, one.x, one.y, one.x + one.w, one.y + one.h>>)]>>
-      layers == <<[key |-> stand \o <<0, -3, Reach[at], 1>>, clip |-> frag.clip]>> \o ConcatMap([i \in 1..(Reach[at] - at) |-> at + i] \o <<>>, LAMBDA i : IF IsCell(i) THEN Apart(i) ELSE <<>>)
+      \* The borders of a table are over those of the tables in it.
+      layers == <<[key |-> stand \o <<0, -3, Reach[at], 1, 0 - at>>, clip |-> frag.clip]>> \o ConcatMap([i \in 1..(Reach[at] - at) |-> at + i] \o <<>>, LAMBDA i : IF IsCell(i) THEN Apart(i) ELSE <<>>)
       Told(layer, rim) ==
         LET rect == ModeRect(way, rim.x, rim.y, IF rim.axis = 1 THEN rim.to - rim.x ELSE rim.w, IF rim.axis = 1 THEN rim.w ELSE rim.to - rim.y)
             own == [frag EXCEPT !.x = @ + rect[1] - base[1], !.y = @ + rect[2] - base[2], !.w = rect[3], !.h = rect[4], !.clip = layer.clip]

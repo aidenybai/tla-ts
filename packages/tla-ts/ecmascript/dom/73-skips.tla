@@ -11,7 +11,7 @@ SkipWay(s, target, word, display) ==
 SkipWithin(way, outer) == IF way = "hidden" \/ outer = "hidden" THEN "hidden" ELSE IF way = "auto" \/ outer = "auto" THEN "auto" ELSE "none"
 SkipOf(v, name) == IF name \in DOMAIN v THEN v[name] ELSE "none"
 SkipSizes == <<N("contain-intrinsic-width"), N("contain-intrinsic-height")>>
-SkipNames == {N("content-visibility"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("contain-intrinsic-inline-size"), N("contain-intrinsic-block-size")}
+SkipNames == {N("content-visibility"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("contain-intrinsic-inline-size"), N("contain-intrinsic-block-size"), N("position-try-fallbacks")}
 \* The inline axis, 1, or the block axis, 2, that a physical one is, or the other way around.
 SkipFlow(values, axis) == IF values[N("writing-mode")] = N("horizontal-tb") THEN axis ELSE 3 - axis
 SkipRecalls(values, axis) == FetchStarts(values[SkipSizes[axis]], N("auto"))
@@ -90,8 +90,7 @@ SkipRemember(s, got, node) ==
       isHeld == LayoutCanContain(s, node, v[N("display")]) /\ Range(WebSplit(v[N("contain")] \o <<32>> \o v[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("strict")} # {}
       known == WebSlotOr(s, node, "remembered", Absent)
       last == IF known = Absent THEN <<Absent, Absent>> ELSE known
-      arrow == IF PickIsList(s, node) THEN 0 ELSE PickArrow(got, node)
-      Inner(box, axis) == IF axis = 1 THEN box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4] - arrow ELSE box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3]
+      Inner(box, axis) == IF axis = 1 THEN box.w - box.border[2] - box.border[4] - box.padding[2] - box.padding[4] ELSE box.h - box.border[1] - box.border[3] - box.padding[1] - box.padding[3]
       Size(flow) == LET axis == SkipFlow(v, flow) IN IF ~SkipRecalls(v, axis) THEN Absent ELSE IF own = <<>> \/ isHeld THEN last[flow] ELSE IF flow = 1 THEN Inner(own[1], axis) ELSE WebFold(LAMBDA sum, box : sum + Inner(box, axis), 0, own)
       size == <<Size(1), Size(2)>>
   IN IF size = last THEN s ELSE SetSlots(s, node, [remembered |-> size])
@@ -107,7 +106,8 @@ SkipSized(s, doc) ==
       lost == SelectSeq(others, IsLost)
       kept == SelectSeq(sizers, LAMBDA node : node \notin Range(now) /\ node \notin Range(lost))
       cleared == WebFold(LAMBDA acc, node : SetSlots(acc, node, [remembered |-> Absent]), got.s, lost)
-  IN IF now = <<>> /\ sizers = <<>> THEN got.s ELSE WebFold(LAMBDA acc, node : SkipRemember(acc, got, node), SetWebState(cleared, [sizers |-> kept \o now]), now)
+      tried == FallKept(got.s, got, doc)
+  IN IF now = <<>> /\ sizers = <<>> THEN tried ELSE WebFold(LAMBDA acc, node : SkipRemember(acc, got, node), SetWebState(cleared, [sizers |-> kept \o now, tries |-> WebState(tried).tries]), now)
 \* An element that left its document has no style that asks to remember.
 SkipParted(s) ==
   LET gone == SelectSeq(WebState(s).sizers, LAMBDA node : ~WebIsConnected(s, node))

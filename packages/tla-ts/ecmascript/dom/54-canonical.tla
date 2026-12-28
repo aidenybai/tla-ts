@@ -1,5 +1,5 @@
 \* What a property's grammar leaves to prose: which of its matches are invalid, and the shortest form of the others.
-CssGivenParts(name, ts) == LET parts == CssAll(WebStyles[name].syntax, ts) IN IF parts = Absent THEN Absent ELSE IF CssIsMisfit(name, parts) \/ CssHasBadFunction(name, parts) \/ (~WebStyles[name].takesPercent /\ \E i \in DOMAIN parts : parts[i].t = "math" /\ <<37>> \in CssPartUnits(<<parts[i]>>)) THEN Absent ELSE parts
+CssGivenParts(name, ts) == LET parts == CssAll(WebStyles[name].syntax, ts) IN IF parts = Absent THEN Absent ELSE IF AnchorIsMisused(name, ts) \/ CssIsMisfit(name, parts) \/ CssHasBadFunction(name, parts) \/ (~WebStyles[name].takesPercent /\ \E i \in DOMAIN parts : parts[i].t = "math" /\ <<37>> \in CssPartUnits(<<parts[i]>>)) THEN Absent ELSE parts
 CssGridLines == {N("grid-row-start"), N("grid-row-end"), N("grid-column-start"), N("grid-column-end")}
 CssTagged == {N("font-feature-settings"), N("font-variation-settings")}
 CssIsMisfit(name, parts) ==
@@ -25,7 +25,7 @@ CssEachLayer(parts, F(_)) == LET layers == CssPartLayers(parts) IN SvgJoin([i \i
 CssAlignments == {N("align-content"), N("align-items"), N("align-self"), N("justify-content"), N("justify-items"), N("justify-self")}
 CssRangeEnds == [end \in {N("animation-range"), N("timeline-trigger-activation-range"), N("timeline-trigger-active-range")} |-> TRUE]
 CssOnce == {N("border-top-left-radius"), N("border-top-right-radius"), N("border-bottom-right-radius"), N("border-bottom-left-radius"), N("border-start-start-radius"), N("border-start-end-radius"), N("border-end-start-radius"),
-  N("border-end-end-radius"), N("border-image-repeat"), N("mask-border-repeat"), N("border-spacing"), N("position-area"), N("text-decoration-inset"), N("scroll-snap-align")}
+  N("border-end-end-radius"), N("border-image-repeat"), N("mask-border-repeat"), N("border-spacing"), N("text-decoration-inset"), N("scroll-snap-align")}
 \* Drops what a longhand's shortest form leaves out.
 \* One shape is a stroke along the middle of the border, and two are its outer and inner edges.
 CssBorderShapeForm(parts) ==
@@ -54,6 +54,7 @@ CssShortest(name, parts) ==
           [] n = 4 -> <<CssWord(N("block")), CssWord(N("inline"))>> [] OTHER -> parts
   IN CASE name = N("clip") /\ parts[1].t = "function" -> <<[parts[1] EXCEPT !.args = LET sides == SelectSeq(@, LAMBDA part : part # CssChar(44)) IN SvgJoin([i \in DOMAIN sides |-> <<sides[i]>>], <<CssChar(44)>>)]>>
        [] name = N("font-feature-settings") -> CssFeatures(parts)
+       [] name \in {N("text-box-edge"), N("line-fit-edge")} /\ n = 2 -> IF Is(N("text")) /\ parts[2] = CssWord(N("alphabetic")) THEN Tail(parts) ELSE IF isTwice \/ (parts[1].v \in {N("cap"), N("ex")} /\ parts[2] = CssWord(N("text"))) THEN <<parts[1]>> ELSE parts
        [] name = N("font-family") -> [i \in DOMAIN parts |-> CssFamilyPart(parts[i])]
        [] name = N("font-size-adjust") -> IF n = 2 /\ Is(N("ex-height")) THEN Tail(parts) ELSE parts
        [] name = N("font-style") -> IF n = 2 /\ (IF n = 2 THEN parts[2].t = "number" /\ NumIsZero(parts[2].n) ELSE FALSE) THEN <<CssWord(N("normal"))>> ELSE parts
@@ -90,6 +91,7 @@ CssShortest(name, parts) ==
        [] IsRangeEnd -> CssEachLayer(parts, Ranged)
        [] name = N("margin-trim") -> Trimmed
        [] name = N("view-timeline-inset") -> CssEachLayer(parts, CssInsetForm)
+       [] name = N("position-area") -> CssAreaForm(parts)
        [] name = N("border-shape") -> CssBorderShapeForm(parts)
        [] name \in {N("offset-path"), N("clip-path"), N("shape-outside")} -> CssShapeForm(name, parts)
        [] name = N("position-try-fallbacks") -> CssEachLayer(parts, LAMBDA layer : IF Len(layer) = 2 THEN IF layer[1] = layer[2] THEN <<layer[1]>> ELSE layer ELSE layer)

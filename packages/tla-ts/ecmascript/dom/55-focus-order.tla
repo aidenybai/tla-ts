@@ -2,13 +2,14 @@
 \* the popovers that an element showed.
 FocusShownBy(s, element) == SelectSeq(WebTopLayer(s, O(s, element).slots.doc), LAMBDA one : WebIsShowing(s, one) /\ WebSlotOr(s, one, "trigger", Null) = element)
 FocusIsOwned(s, node) == WebState(s).hasOverlays /\ WebIs(s, node, "HTMLElement") /\ WebIsShowing(s, node) /\ WebSlotOr(s, node, "trigger", Null) # Null
+FocusIsSlot(s, node) == WebIsSlot(s, node) /\ WebIsShadowRoot(s, WebRoot(s, node))
 FocusWalk(s, nodes) ==
-  ConcatMap(nodes, LAMBDA node : IF ~WebIs(s, node, "Element") THEN <<>> ELSE IF FocusIsOwned(s, node) THEN <<>> ELSE <<node>> \o (IF WebShadowOf(s, node) # Null THEN <<>> ELSE FocusWalk(s, WebChildren(s, node))))
+  ConcatMap(nodes, LAMBDA node : IF ~WebIs(s, node, "Element") THEN <<>> ELSE IF FocusIsOwned(s, node) THEN <<>> ELSE <<node>> \o (IF WebShadowOf(s, node) # Null \/ FocusIsSlot(s, node) THEN <<>> ELSE FocusWalk(s, WebChildren(s, node))))
 FocusInner(s, node) ==
-  LET isSlot == WebIsHtml(s, node, {N("slot")}) /\ WebIsShadowRoot(s, WebRoot(s, node))
+  LET held == IF ~FocusIsSlot(s, node) THEN <<>> ELSE IF WebSlotNodes(s, node) = <<>> THEN WebChildren(s, node) ELSE WebSlotNodes(s, node)
       shown == IF WebState(s).hasOverlays THEN FocusShownBy(s, node) ELSE <<>>
       Whole(one) == <<one>> \o (IF WebShadowOf(s, one) # Null THEN <<>> ELSE FocusWalk(s, WebChildren(s, one)))
-  IN (IF WebShadowOf(s, node) # Null THEN FocusFlat(s, FocusWalk(s, WebChildren(s, WebShadowOf(s, node)))) ELSE IF isSlot THEN FocusFlat(s, FocusWalk(s, WebSlotNodes(s, node))) ELSE <<>>)
+  IN (IF WebShadowOf(s, node) # Null THEN FocusFlat(s, FocusWalk(s, WebChildren(s, WebShadowOf(s, node)))) ELSE FocusFlat(s, FocusWalk(s, held)))
      \o ConcatMap(shown, LAMBDA one : FocusFlat(s, Whole(one)))
 \* Whether a details element has the summary that HTML makes for one without its own, whose focus is then its host's (§15.5.4).
 FocusIsSummed(s, element) == IF WebIsHtml(s, element, {N("details")}) THEN WebIsRendered(s, element) /\ ~(\E kid \in Range(WebChildren(s, element)) : WebIsHtml(s, kid, {N("summary")})) ELSE FALSE
@@ -48,7 +49,7 @@ FocusStep(s, isForward) ==
       start == IF page.focused # Null THEN page.focused ELSE IF page.startAt = Null THEN Null ELSE IF WebIsConnected(s, page.startAt) THEN page.startAt ELSE Null
       found == FocusFrom(s, s.realmId, start, isForward)
       left == SetWebPage(s, [startAt |-> Null])
-      Enter(t) == LET went == WebMoveFocus(SetWebState(t, [isFocusShown |-> TRUE]), found.area)
+      Enter(t) == LET went == WebMoveFocus(SetWebState(t, [focusWay |-> "shown"]), found.area)
                       moved == IF WebPage(went).focused # found.area THEN went ELSE ViewShow(went, found.area, [block |-> "nearest", inline |-> "nearest", behavior |-> N("auto"), isNearest |-> FALSE]).s
                   IN
                   [s |-> IF WebIsHtml(t, found.area, {N("input")}) /\ EditIsText(t, found.area) /\ WebPage(moved).focused = found.area THEN EditSelect(moved, found.area, 0, Len(EditTextOf(t, found.area))) ELSE moved]

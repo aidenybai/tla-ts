@@ -190,6 +190,10 @@ CssShorthand(name, ts) ==
                 height == CssOnlyProperty(N("column-height"), slashes[2])
             IN IF Len(slashes) > 2 \/ first = Absent THEN Absent ELSE IF Len(slashes) = 1 THEN CssExpand(name, texts) ELSE IF height = Absent THEN Absent ELSE CssExpand(name, (N("column-height") :> height) @@ texts)
        [] name = N("white-space") -> CssWhiteSpace(name, ts)
+       [] name = N("text-box") ->
+            LET texts == CssGotTexts(subs, CssGathered([i \in DOMAIN subs |-> [k |-> "property", name |-> subs[i]]], ts))
+            IN IF CssAll(style.syntax, ts) = Absent THEN Absent ELSE IF WebLower(ts[1].v) = N("normal") THEN CssExpand(name, <<>>) ELSE CssExpand(name, texts @@ (N("text-box-trim") :> N("trim-both")))
+       [] name \in CssPageBreaks -> LET value == CssAll(style.syntax, ts) IN IF value = Absent THEN Absent ELSE <<[name |-> subs[1], value |-> IF WebLower(ts[1].v) = N("always") THEN N("page") ELSE WebLower(ts[1].v)]>>
        [] name = N("glyph-orientation-vertical") -> IF CssAll(style.syntax, ts) = Absent THEN Absent ELSE <<[name |-> subs[1], value |-> IF ts[1].t = "ident" THEN N("mixed") ELSE IF NumIsZero(StrToNum(ts[1].raw)) THEN N("upright") ELSE N("sideways")]>>
        [] name = N("marker") -> LET value == CssOnlyProperty(subs[1], ts) IN IF value = Absent THEN Absent ELSE [i \in DOMAIN subs |-> [name |-> subs[i], value |-> value]]
        [] name = N("position-try") ->
@@ -246,7 +250,7 @@ CssFlex(name, ts) ==
       got == CssGathered(<<numbers, WebStyles[N("flex-basis")].syntax>>, ts)
       Of(grow, shrink, basis) == <<[name |-> N("flex-grow"), value |-> grow], [name |-> N("flex-shrink"), value |-> shrink], [name |-> N("flex-basis"), value |-> basis]>>
   IN IF isNone THEN Of(<<48>>, <<48>>, N("auto")) ELSE IF got = Absent \/ isOff THEN Absent
-     ELSE Of(IF got[1] = Absent THEN <<49>> ELSE CssText(<<got[1][1]>>), IF got[1] = Absent THEN <<49>> ELSE IF Len(got[1]) = 2 THEN CssText(<<got[1][2]>>) ELSE <<49>>, IF got[2] = Absent THEN N("0px") ELSE CssText(got[2]))
+     ELSE Of(IF got[1] = Absent THEN <<49>> ELSE CssText(<<got[1][1]>>), IF got[1] = Absent THEN <<49>> ELSE IF Len(got[1]) = 2 THEN CssText(<<got[1][2]>>) ELSE <<49>>, IF got[2] = Absent THEN N("0%") ELSE CssText(got[2]))
 CssBorderImage(name, ts) ==
   LET subs == WebStyles[name].subs
       got == CssGathered(WebStyles[name].syntax.items, ts)
@@ -285,6 +289,7 @@ CssFontVariant(name, ts) ==
        [] Len(ts) = 1 /\ CssIsWord(ts, 1, N("none")) -> CssExpand(name, N("font-variant-ligatures") :> N("none"))
        [] isPlain \/ got = Absent -> Absent
        [] OTHER -> CssExpand(name, CssGotTexts(subs, got))
+CssPageBreaks == {N("page-break-before"), N("page-break-after"), N("page-break-inside")}
 CssWhiteSpace(name, ts) ==
   LET word == IF Len(ts) = 1 /\ ts[1].t = "ident" THEN WebLower(ts[1].v) ELSE <<>>
       Of(collapse, wrap) == <<[name |-> N("white-space-collapse"), value |-> collapse], [name |-> N("text-wrap-mode"), value |-> wrap], [name |-> N("white-space-trim"), value |-> N("none")]>>
@@ -531,6 +536,10 @@ CssShortText(name, values) ==
                 kept == SelectSeq(<<1, 2, 3>>, LAMBDA i : list[i] # <<N("collapse"), N("wrap"), N("none")>>[i])
             IN CASE isKept /\ list[1] = N("preserve") -> IF list[2] = N("wrap") THEN N("pre-wrap") ELSE N("pre") [] isKept /\ list[1] = N("preserve-breaks") /\ list[2] = N("wrap") -> N("pre-line")
                  [] kept = <<>> -> N("normal") [] OTHER -> SvgJoin([i \in DOMAIN kept |-> list[kept[i]]], <<32>>)
+       [] name = N("text-box") ->
+            LET kept == SelectSeq(<<1, 2>>, LAMBDA i : IF i = 2 THEN list[2] # N("auto") ELSE list[1] # N("trim-both") \/ list[2] = N("auto"))
+            IN IF list = <<N("none"), N("auto")>> THEN N("normal") ELSE SvgJoin([i \in DOMAIN kept |-> list[kept[i]]], <<32>>)
+       [] name \in CssPageBreaks -> IF list[1] = N("page") THEN N("always") ELSE IF list[1] \in {N("auto"), N("left"), N("right"), N("avoid")} THEN list[1] ELSE <<>>
        [] name = N("position-try") -> IF list[1] = N("normal") THEN list[2] ELSE SvgJoin(list, <<32>>)
        [] name \in {N("grid-template"), N("grid")} -> CssGridText(name, values)
        [] style.syntax.k = "some" -> Told
@@ -654,7 +663,7 @@ WebStyleOf(s, this) ==
 WebStyleUpdate(s, this, block) ==
   LET slots == O(s, this).slots
       kind == O(s, slots.rule).slots.k
-      kept == IF kind = "page" THEN SelectSeq(block, LAMBDA one : CssIsPaged(one.name)) ELSE IF kind = "keyframe" THEN SelectSeq(block, LAMBDA one : CssIsFramed(one.name)) ELSE block
+      kept == IF kind = "page" THEN SelectSeq(block, LAMBDA one : CssIsPaged(one.name)) ELSE IF kind = "position-try" THEN SelectSeq(block, LAMBDA one : FallIsTaken(one.name)) ELSE IF kind = "keyframe" THEN SelectSeq(block, LAMBDA one : CssIsFramed(one.name)) ELSE block
       text == WebStyleText(block)
   IN IF "rule" \in DOMAIN slots THEN Ok(SetSlots(DrawnBlock(s, kept), slots.rule, [block |-> kept]), Undefined)
      ELSE Ok(WebPutStyle(s, slots.element, text, block), Undefined)

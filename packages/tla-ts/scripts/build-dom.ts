@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SpecificationError } from "./errors";
-import { readStyleData } from "./web-css";
+import { getCssFeatures } from "./css-features";
+import { readCssData, readStyleData } from "./web-css";
 import { readWebIdl, writeWebTables } from "./dom-idl";
 
 const ECMASCRIPT_DIRECTORY = join(import.meta.dirname, "../ecmascript");
@@ -29,6 +30,8 @@ const parts = [...domParts, ...workerParts];
 const implemented = new Set(
   parts.flatMap((text) => [...text.matchAll(OPERATOR_PATTERN)].map((match) => match[1])),
 );
+const css = readCssData();
+const styleData = readStyleData(css);
 const idl = readWebIdl(interfacesDirectory);
 const slots = new Map(
   parts
@@ -45,7 +48,7 @@ const tables = writeWebTables(
   implemented,
   slots,
   models,
-  readStyleData(),
+  styleData,
   new Set(
     workerParts.flatMap((text) =>
       [...text.matchAll(OPERATOR_PATTERN)].map((match) => match[1].split("_")[0]),
@@ -57,6 +60,7 @@ const SHEETS = [
   { name: "CssAnySheet", file: "any.css" },
   { name: "CssHtmlSheet", file: "html.css" },
   { name: "CssQuirksSheet", file: "html-quirks.css" },
+  { name: "CssVisualSheet", file: "html-visual.css" },
   { name: "CssHintSheet", file: "html-hints.css" },
   { name: "CssSvgSheet", file: "svg.css" },
   { name: "CssCounterSheet", file: "counters.css" },
@@ -212,6 +216,10 @@ for (const member of idl.declared) {
 writeFileSync(
   join(import.meta.dirname, "../tests/conformance/dom-members.json"),
   `${JSON.stringify(Object.fromEntries(coverage), null, 2)}\n`,
+);
+writeFileSync(
+  join(import.meta.dirname, "../tests/conformance/css-features.json"),
+  `${JSON.stringify(getCssFeatures(parts, css, styleData), null, 2)}\n`,
 );
 const getTotal = (read: (spec: SpecCoverage) => number) =>
   [...coverage.values()].reduce((total, spec) => total + read(spec), 0);

@@ -149,7 +149,7 @@ CssAtRule(in, name, prelude, text, body, ctx) ==
             ELSE CssRuleOf("keyframes", [name |-> ts[1].v, rules |-> Inner([ctx EXCEPT !.at = N("keyframes")]).rules])
        [] name = N("page") -> IF page = Absent THEN Absent ELSE LET content == CssPageContent(in, body[1], body[2], <<>>, <<>>) IN CssRuleOf("page", [selector |-> page, block |-> SelectSeq(content[1], LAMBDA d : CssIsPaged(d.name)), rules |-> content[2]])
        [] name = N("counter-style") -> IF ~isNamed THEN Absent ELSE IF TallyMayDefine(ts[1].v) THEN CssRuleOf("counter-style", [name |-> TallyName(ts[1].v), block |-> Descriptors("@counter-style")]) ELSE Absent
-       [] name = N("position-try") -> IF isDashed THEN CssRuleOf("position-try", [name |-> ts[1].v, block |-> SelectSeq(Inner([ctx EXCEPT !.isBody = TRUE, !.isMain = TRUE]).main, LAMBDA d : ~d.important)]) ELSE Absent
+       [] name = N("position-try") -> IF isDashed THEN CssRuleOf("position-try", [name |-> ts[1].v, block |-> SelectSeq(Inner([ctx EXCEPT !.isBody = TRUE, !.isMain = TRUE]).main, LAMBDA d : ~d.important /\ FallIsTaken(d.name))]) ELSE Absent
        [] name = N("font-palette-values") -> IF isPalette THEN CssRuleOf("font-palette-values", [name |-> ts[1].v, block |-> Descriptors("@font-palette-values")]) ELSE Absent
        [] name = N("font-feature-values") -> IF prelude = <<>> THEN Absent ELSE CssRuleOf("font-feature-values", [family |-> CssRawText(prelude), values |-> CssFeatureValues(in, body[1], body[2], <<>>)])
        [] name = N("view-transition") -> IF prelude = <<>> THEN CssRuleOf("view-transition", [block |-> Descriptors("@view-transition")]) ELSE Absent
@@ -517,7 +517,7 @@ CssSimpleText(x) ==
        [] x.k = "id" -> <<35>> \o CssIdentText(x.name)
        [] x.k = "class" -> <<46>> \o CssIdentText(x.names[1])
        [] x.k = "attribute" -> <<91>> \o (IF x.ns = "none" THEN <<>> ELSE Prefix) \o CssIdentText(x.name) \o (IF x.op = 0 THEN <<>> ELSE mark \o CssStringText(x.value)) \o (IF x.case = <<>> THEN <<>> ELSE <<32>> \o x.case) \o <<93>>
-       [] x.k = "element" -> <<58, 58>> \o CssIdentText(x.name) \o (IF x.args = Absent THEN <<>> ELSE <<40>> \o (IF x.name = N("slotted") THEN CssComplexText(<<[comb |-> 32, simple |-> x.host]>>) ELSE CssRawText(x.args)) \o <<41>>)
+       [] x.k = "element" -> <<58, 58>> \o CssIdentText(x.name) \o (IF x.args = Absent THEN <<>> ELSE <<40>> \o (IF x.name = N("slotted") THEN CssComplexText(<<[comb |-> 32, simple |-> x.host]>>) ELSE IF x.name = N("part") THEN SvgJoin([i \in DOMAIN CssNoSpace(x.args) |-> CssRawText(<<CssNoSpace(x.args)[i]>>)] \o <<>>, <<32>>) ELSE CssRawText(x.args)) \o <<41>>)
        [] x.k = "is" /\ "told" \in DOMAIN x ->
             LET At(i) == Cardinality({j \in 1..i : x.told[j] = Absent}) IN Called(x.word, SvgJoin([i \in DOMAIN x.told |-> IF x.told[i] = Absent THEN CssComplexText(x.list[At(i)]) ELSE x.told[i]], N(", ")))
        [] x.k \in {"is", "not", "has"} -> Called(x.word, CssSelectorText(x.list))
@@ -1009,7 +1009,7 @@ CSSPropertyRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
 CSSPropertyRule_get_syntax(s, this) == Ok(s, Str(O(s, this).slots.syntax))
 CSSPropertyRule_get_inherits(s, this) == Ok(s, Bool(O(s, this).slots.inherits))
 CSSPropertyRule_get_initialValue(s, this) == LET initial == O(s, this).slots.initial IN Ok(s, IF initial = Absent THEN Null ELSE Str(initial))
-CSSPositionTryRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
+CSSPositionTryRule_get_name(s, this) == Ok(s, Str(CssIdentText(O(s, this).slots.name)))
 CSSFontPaletteValuesRule_get_name(s, this) == Ok(s, Str(O(s, this).slots.name))
 CSSFontPaletteValuesRule_get_fontFamily(s, this) == Ok(s, Str(CssDescribed(s, this, N("font-family"))))
 CSSFontPaletteValuesRule_get_basePalette(s, this) == Ok(s, Str(CssDescribed(s, this, N("base-palette"))))

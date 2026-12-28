@@ -74,14 +74,15 @@ HTMLSlotElement_assignedElements(s, this, a) ==
 HTMLSlotElement_assign(s, this, a) ==
   LET nodes == WebUnique(a[1], 1, <<>>)
       s2 == WebTakeManual(WebDropManual(s, WebManualNodes(s, this)), nodes, this)
-  IN Ok(WebAssignTree(SetSlots(s2, this, [manual |-> nodes]), WebRoot(s, this)), Undefined)
+      \* A slot of another tree that lost a node notices it too, as in every browser.
+      others == SelectSeq([i \in DOMAIN nodes |-> WebLink(s, nodes[i], "manualSlot")] \o <<>>, LAMBDA other : other # Null /\ WebRoot(s, other) # WebRoot(s, this))
+  IN Ok(WebAssignEach(WebAssignTree(SetSlots(s2, this, [manual |-> nodes]), WebRoot(s, this)), others), Undefined)
 WebUnique(list, i, acc) == IF i > Len(list) THEN acc ELSE WebUnique(list, i + 1, IF list[i] \in Range(acc) THEN acc ELSE Append(acc, list[i]))
 WebDropManual(s, nodes) == IF nodes = <<>> THEN s ELSE WebDropManual(SetSlots(s, Head(nodes), [manualSlot |-> Null]), Tail(nodes))
 WebTakeManual(s, nodes, slot) ==
   IF nodes = <<>> THEN s ELSE
   LET other == WebLink(s, Head(nodes), "manualSlot")
-      s1 == IF other = Null \/ other = slot THEN s
-            ELSE WebAssign(SetSlots(s, other, [manual |-> SelectSeq(WebManualNodes(s, other), LAMBDA x : x # Head(nodes))]), other)
+      s1 == IF other = Null \/ other = slot THEN s ELSE SetSlots(s, other, [manual |-> SelectSeq(WebManualNodes(s, other), LAMBDA x : x # Head(nodes))])
   IN WebTakeManual(SetSlots(s1, Head(nodes), [manualSlot |-> slot]), Tail(nodes), slot)
 
 \* Assigning slottables, and signaling a slot's change (§4.2.2.4 and §4.2.2.5).

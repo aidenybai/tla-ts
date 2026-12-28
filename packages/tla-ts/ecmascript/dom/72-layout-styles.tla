@@ -1,8 +1,8 @@
 \* The styles that a layout reads. Each target's are [matches, values, used, order]: its computed values, the same with its zoom applied
 \* to their lengths, and its place in the page's flat tree.
 LayoutNames ==
-  {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
-   N("text-indent"), N("letter-spacing"), N("word-spacing"), N("alignment-baseline"), N("baseline-source"), N("box-decoration-break"), N("column-count"), N("column-width"), N("column-height"), N("column-wrap"), N("column-rule-style"), N("row-rule-style"), N("column-fill"), N("column-span"), N("break-before"), N("break-after"), N("break-inside"), N("orphans"), N("widows"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
+  {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-wrap-style"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
+   N("text-indent"), N("letter-spacing"), N("word-spacing"), N("alignment-baseline"), N("dominant-baseline"), N("baseline-source"), N("box-decoration-break"), N("column-count"), N("column-width"), N("column-height"), N("column-wrap"), N("column-rule-style"), N("row-rule-style"), N("column-fill"), N("column-span"), N("break-before"), N("break-after"), N("break-inside"), N("orphans"), N("widows"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
    N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
    N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("transform-origin"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
@@ -10,7 +10,7 @@ LayoutNames ==
    N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left"), N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left"),
    N("scroll-snap-type"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-initial-target"), N("container-type"), N("content-visibility"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
    N("grid-auto-rows"), N("grid-auto-flow"), N("grid-column-start"), N("grid-column-end"), N("grid-row-start"), N("grid-row-end"), N("justify-items"), N("justify-self"), N("fit-tolerance"),
-   N("text-overflow"), N("continue"), N("max-lines"), N("block-ellipsis"), N("-webkit-box-orient"), N("-webkit-box-align"), N("-webkit-box-pack"), N("-webkit-box-flex"), N("-webkit-box-ordinal-group")}
+   N("text-overflow"), N("text-box-trim"), N("text-box-edge"), N("continue"), N("max-lines"), N("block-ellipsis"), N("-webkit-box-orient"), N("-webkit-box-align"), N("-webkit-box-pack"), N("-webkit-box-flex"), N("-webkit-box-ordinal-group")}
 \* What the text of a first letter or a first line is painted with, which its element's style doesn't tell.
 LayoutInks == {N("color"), N("font-weight"), N("font-style")}
 \* Names whose computed value may differ from its initial or inherited one without a declaration.
@@ -83,8 +83,10 @@ LayoutKnown(s, cx, target) ==
       used == IF zoom = OneNum THEN values ELSE [name \in DOMAIN values |-> IF FetchFind(values[name], N("px"), 1) = 0 THEN values[name] ELSE LayoutZoomed(values[name], zoom)]
       fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
       \* What a positioned box would have been, which gives its static position.
-      place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN N("-display") :> CssSpecifiedWord(s, matched, target, N("display")) ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1]
+      place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN (N("-display") :> CssSpecifiedWord(s, matched, target, N("display"))) @@ (N("-anchored") :> AnchorIsAsked(values, declared)) ELSE <<>>
+  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> LayoutShownAs(s, cx, target, values)) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
+         !.anchors = IF N("anchor-name") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-name"))) @@ @ ELSE @,
+         !.confines = IF N("anchor-scope") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-scope"))) @@ @ ELSE @]
 \* The legacy boxes, which are flex containers whose properties have other names (Compatibility §3.1.2). A clamp that needs one has no effect elsewhere.
 LegacyBoxes == {N("-webkit-box"), N("-webkit-inline-box")}
 LegacyStyles(s, cx, target, values, above) ==
@@ -92,9 +94,9 @@ LegacyStyles(s, cx, target, values, above) ==
       isDown == values[N("-webkit-box-orient")] \in {N("vertical"), N("block-axis")}
       align == values[N("-webkit-box-align")]
       pack == values[N("-webkit-box-pack")]
-      Flex(word) == IF word \in {N("start"), N("end")} THEN N("flex-") \o word ELSE IF word = N("justify") THEN N("space-between") ELSE word
+      Flex(word) == IF word \in {N("start"), N("end")} THEN N("flow-") \o word ELSE IF word = N("justify") THEN N("space-between") ELSE word
       own == (N("flex-direction") :> IF isDown THEN N("column") ELSE N("row")) @@ (N("flex-wrap") :> N("nowrap")) @@ (N("align-items") :> Flex(align)) @@ (N("justify-content") :> Flex(pack))
-      item == (N("flex-grow") :> values[N("-webkit-box-flex")]) @@ (N("flex-shrink") :> values[N("-webkit-box-flex")]) @@ (N("order") :> values[N("-webkit-box-ordinal-group")])
+      item == (N("flex-grow") :> values[N("-webkit-box-flex")]) @@ (N("flex-shrink") :> values[N("-webkit-box-flex")]) @@ (N("order") :> values[N("-webkit-box-ordinal-group")]) @@ (N("align-self") :> N("auto"))
       isIdle == values[N("continue")] = N("-webkit-legacy") /\ (values[N("-webkit-box-orient")] # N("vertical") \/ CssSpecifiedWord(s, cx, target, N("display")) \notin LegacyBoxes)
   IN (IF values[N("display")] \in LegacyBoxes THEN own ELSE <<>>) @@ (IF isItem THEN item ELSE <<>>) @@ (IF isIdle THEN N("continue") :> N("normal") ELSE <<>>)
 LayoutZoomOf(text) ==
@@ -163,9 +165,9 @@ LayoutStyles(s, cx, node) ==
       isOpen == node \notin DOMAIN cx.sizes /\ LayoutCanContain(s, node, own.known[target].values[N("display")]) /\ Range(WebSplit(own.known[target].values[N("container-type")], 1, 1, <<>>)) \cap {N("size"), N("inline-size")} # {}
   IN IF ~isShown THEN own ELSE IF isOpen THEN [backed EXCEPT !.open = @ \cup {node}] ELSE Marked(done, N("::after"))
 \* What a layout of a page needs to know of its styles, whose known has every target.
-LayoutReady(s, root, sizes) ==
+LayoutReady(s, root, sizes, found) ==
   LET given == CssReadyFor(s, root, LayoutShadows(s, root, {}))
-      styled == [given EXCEPT !.cx.sizes = sizes]
+      styled == [given EXCEPT !.cx.sizes = sizes, !.cx.tries = IF found = Absent THEN @ ELSE found.tries, !.cx.ties = IF found = Absent THEN @ ELSE found.ties]
       doc == styled.cx.doc
       hasRules == \E i \in DOMAIN styled.cx.facts : styled.cx.facts[i].k = "font-face"
       kept == WebSlotOr(styled.s, doc, "fonts", Absent)

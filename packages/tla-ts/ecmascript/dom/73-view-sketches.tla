@@ -157,6 +157,11 @@ SketchDecor(got, frag, common, Value(_)) ==
   IN ConcatMap(DecorRects(frag.decor, Value), Told)
 \* Whether a fragment is the part of a table's own box around a caption, which paints nothing.
 SketchIsAround(got, frag) == IF frag.k # "inline" THEN FALSE ELSE LayoutValues(got, frag.node)[N("display")] \in {N("table"), N("inline-table")}
+\* Whether a cell has nothing in it, so that empty-cells hides its background and borders (CSS 2 §17.6.1.1).
+SketchIsHollow(got, frag) ==
+  IF frag.k # "box" THEN FALSE
+  ELSE LayoutValues(got, frag.node)[N("display")] = N("table-cell") /\ RimValue(got, frag.node, N("empty-cells")) = N("hide") /\ RimValue(got, frag.node, N("border-collapse")) = N("separate")
+       /\ ~\E i \in DOMAIN got.frags : got.frags[i].node # frag.node /\ frag.node \in Range(LayoutUps(got.s, got.frags[i].node))
 SketchOf(s, id) ==
   LET got == EllipsisShown(ViewOf(s, WebPageAt(s, id).document))
-  IN Ok(got.s, Str(SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : IF SkipAt(got, got.frags[at].node) # "none" \/ SketchIsAround(got, got.frags[at]) THEN <<>> ELSE SketchFrag(got, at)))))
+  IN Ok(got.s, Str(SketchList(ConcatMap([at \in DOMAIN got.frags |-> at] \o <<>>, LAMBDA at : IF SkipAt(got, got.frags[at].node) # "none" \/ SketchIsAround(got, got.frags[at]) \/ SketchIsHollow(got, got.frags[at]) THEN <<>> ELSE SketchFrag(got, at)))))

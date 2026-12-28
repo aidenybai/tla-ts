@@ -39,7 +39,7 @@ TextDrawn(s, cx, acc, first, last, node, v) ==
      ELSE ConcatMap([i \in 1..(last + 1 - first) |-> first + i - 1] \o <<>>, LAMBDA i : drawn[CaseAt(i)][i])
 \* What the text of a page needs of its styles, with the fragments where those of its first letters or first lines change the case.
 TextReady(s, doc) ==
-  LET ready == LayoutReady(s, WebDocumentElement(s, doc), <<>>)
+  LET ready == LayoutReady(s, WebDocumentElement(s, doc), <<>>, Absent)
       names == ready.cx.pseudos \cap {N("::first-letter"), N("::first-line")}
       isCased == IF names = {} THEN FALSE ELSE \E target \in DOMAIN ready.cx.known : target.pseudo \in names /\ ready.cx.known[target].used[N("text-transform")] # ready.cx.known[LayoutTarget(target.node)].used[N("text-transform")]
       laid == LayoutFor(s, doc)

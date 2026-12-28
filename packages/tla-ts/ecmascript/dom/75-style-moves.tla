@@ -243,12 +243,13 @@ MotionForgotten(t, anim) ==
   IN WebRemember(SetWebState(SetSlots(t, anim, [owner |-> Absent]), [owned |-> Others(WebState(t).owned)]), node, [owns |-> Others(O(t, node).slots.owns)])
 MotionDropped(t, anim) == LET order == WebNextId(MotionForgotten(MotionCancel(t, anim), anim)) IN SetSlots(order.s, anim, [order |-> order.v])
 
-\* CSS animations. The rule of a name is the last one in the nearest tree that has one.
+\* CSS animations. The rule of a name is the last one in the nearest tree that has one, from the tree of the rule that names it (CSS Shadow 1 §3.3).
 MotionTrees(s, node) == LET root == WebRoot(s, node) IN <<root>> \o (IF WebIsShadowRoot(s, root) THEN MotionTrees(s, O(s, root).slots.host) ELSE <<>>)
 MotionRuleOf(s, cx, target, name) ==
-  LET shadow == WebShadowOf(s, target.node)
-      trees == MotionTrees(s, target.node) \o (IF shadow = Null THEN <<>> ELSE <<shadow>>)
-      Rules(tree) == SelectSeq(IF tree = cx.doc THEN cx.facts ELSE CssFactsOf(cx.laid[tree]), LAMBDA fact : fact.k = "keyframes" /\ fact.name = name)
+  LET won == CssCandidates(CssMatchesOf(s, cx, target), {N("animation-name")}) IN MotionRuleIn(cx, MotionTrees(s, IF won = <<>> THEN target.node ELSE won[1].tree), "keyframes", name)
+\* The last rule of a kind and a name in the first of the trees that has one.
+MotionRuleIn(cx, trees, kind, name) ==
+  LET Rules(tree) == SelectSeq(IF tree = cx.doc THEN cx.facts ELSE CssFactsOf(cx.laid[tree]), LAMBDA fact : fact.k = kind /\ fact.name = name)
       found == SelectSeq(trees, LAMBDA tree : Rules(tree) # <<>>)
       rules == Rules(found[1])
   IN IF found = <<>> THEN Absent ELSE rules[Len(rules)] @@ [tree |-> found[1]]

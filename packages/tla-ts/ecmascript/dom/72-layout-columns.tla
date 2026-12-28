@@ -246,7 +246,7 @@ StripPaged(g, rows) ==
   IN [done EXCEPT !.early = IF @ = 0 THEN Absent ELSE @] @@ [by |-> IF rows = <<>> THEN 0 ELSE LET last == done.rows[Len(rows)] IN last.by + last.grow, asks |-> <<UNION {Words(i, N("break-before")) : i \in firsts}, UNION {Words(i, N("break-after")) : i \in lasts}>>]
 \* Ends a line, which goes to the next column where it doesn't fit or where a break was asked for.
 StripFinish(g, box, acc, x, w, isLast) ==
-  LET made == LayoutFinish(g, box, acc, x, w, isLast)
+  LET made == BalanceNoted(acc, TrimLine(box, acc, LayoutFinish(g, box, acc, x, w, isLast)))
       tall == made.bottom - acc.bottom
       at == StripAt(g.strip, acc.bottom)
       isTold == Len(acc.rows) + 1 = acc.told[1] /\ acc.bottom > at.from
@@ -256,7 +256,7 @@ StripFinish(g, box, acc, x, w, isLast) ==
       lack == IF isExact THEN tall ELSE IF end = Absent THEN Absent ELSE IF isTold THEN acc.told[2] ELSE StripLack(g.strip, acc.bottom, made.bottom)
       top == IF end = Absent THEN acc.bottom ELSE end
       column == StripAt(g.strip, top)
-      done == IF end = Absent THEN made ELSE LayoutFinish(g, box, [acc EXCEPT !.bottom = end], x, w, isLast)
+      done == IF end = Absent THEN made ELSE LET moved == [acc EXCEPT !.bottom = end] IN BalanceNoted(moved, TrimLine(box, moved, LayoutFinish(g, box, moved, x, w, isLast)))
       from == Len(acc.frags)
       over == IF g.strip.isWhole THEN 0 ELSE LayoutMax(top + tall - column.next, 0)
   IN IF tall = 0 THEN [done EXCEPT !.frags = acc.frags \o StripTied(SubSeq(@, from + 1, Len(@)), top)]
