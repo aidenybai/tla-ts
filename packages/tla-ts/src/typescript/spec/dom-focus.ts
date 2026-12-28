@@ -125,7 +125,7 @@ const getLabelled = (element) => {
   return control !== undefined && isLabelable(control) && isFocusable(control) ? control : null;
 };
 
-const isPressable = (element) => document.contains(element) && !isDisabled(getPath(element));
+const isPressable = (element) => document.contains(element) && isEnabled(element);
 
 const press = (element, run) => {
   if (!run(() => dispatch(element, "mousedown", { ...CLICK, buttons: 1 }).defaultPrevented))
@@ -137,7 +137,7 @@ const press = (element, run) => {
 const pressSubmitter = (form, run) => {
   const submitter = getSubmitter(form);
   if (submitter === null) return true;
-  if (!isEntering(form)) press(submitter, run);
+  if (getEntry(form) === undefined) press(submitter, run);
   return isPressable(submitter) && !run(() => dispatch(submitter, "click").defaultPrevented) && isPressable(submitter);
 };`;
 
@@ -205,6 +205,19 @@ class Node {`,
   closest(selector) {`,
   ],
   ["return this.body;", "return focused ?? this.body;"],
+  [
+    `const getSubmitter = (form) => {
+  const button = getElements(form).find((element) =>
+    element.tagName === "BUTTON"
+      ? !["button", "reset"].includes(element.getAttribute("type")?.toLowerCase())
+      : element.tagName === "INPUT" && ["image", "submit"].includes(element.type),
+  );
+  return button === undefined || button.hasAttribute("disabled") ? null : button;
+};
+
+`,
+    "",
+  ],
   ["export const getEvents = () =>", "const getPresses = () =>"],
   [
     "const runListeners = ",
@@ -212,12 +225,32 @@ class Node {`,
   isFocusable(element) &&
   !/^[\\t\\n\\f\\r ]*-0*[1-9]/.test(element.getAttribute("tabindex") ?? "");
 
-const isEntering = (form) =>
-  focused !== null &&
-  form.contains(focused) &&
-  (focused === getSubmitter(form) ||
-    (focused.tagName === "INPUT" &&
-      !["button", "color", "file", "image", "reset", "submit"].includes(focused.type)));
+const isSubmitButton = (element) =>
+  element.tagName === "BUTTON"
+    ? !["button", "reset"].includes(element.getAttribute("type")?.toLowerCase())
+    : element.tagName === "INPUT" && ["image", "submit"].includes(element.type);
+
+const ENTERLESS = ["button", "color", "file", "image", "reset", "submit"];
+
+const isPlainField = (element) =>
+  element.tagName === "INPUT" &&
+  !["checkbox", "hidden", "radio", "range", ...ENTERLESS].includes(element.type);
+
+const isEnabled = (element) => !isDisabled(getPath(element));
+
+const getEntry = (form) => {
+  if (focused === null || !form.contains(focused)) return undefined;
+  const buttons = getElements(form).filter(isSubmitButton);
+  if (buttons.includes(focused)) return focused;
+  if (focused.tagName !== "INPUT" || ENTERLESS.includes(focused.type)) return undefined;
+  if (buttons.length === 0)
+    return isPlainField(focused) && getElements(form).filter(isPlainField).length === 1 ? null : undefined;
+  const button = isPlainField(focused) ? buttons[0] : buttons.find(isEnabled);
+  return button !== undefined && isEnabled(button) ? button : undefined;
+};
+
+const getSubmitter = (form) =>
+  getEntry(form) ?? getElements(form).find((element) => isSubmitButton(element) && isEnabled(element)) ?? null;
 
 const getPressed = (label) => getRendered()[Number(label.slice(label.lastIndexOf(" ") + 1)) - 1];
 
@@ -226,7 +259,7 @@ export const getEvents = () =>
     .filter((press) => {
       if (press[0] !== "submit") return true;
       const form = getPressed(press[1]);
-      return getSubmitter(form) !== null || isEntering(form);
+      return getEntry(form) !== undefined || getSubmitter(form) !== null;
     })
     .concat(
     getRendered().flatMap((element, index) =>

@@ -138,6 +138,36 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("submits with a click on the enabled button where Enter meets a disabled one", () => {
+    const outcome = checkComponents(
+      "focus.tsx",
+      useComponent("Join", ["click input 2", "submit form 1"]),
+      [
+        ...exportOnly("Join"),
+        ["<button onClick", "<button disabled>Off</button>\n<button onClick"],
+      ],
+    );
+    expect(getShown(outcome.node)).toEqual([
+      "Off Join",
+      "Off Join",
+      "Off Join click in button, submit in button",
+    ]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    ["a second field", "<input />\n<input />"],
+    ["only a checkbox", '<input type="checkbox" />'],
+  ])("submits no form that has %s and no submit button", (_fields, inputs) => {
+    const outcome = checkComponents("focus.tsx", useComponent("Search", ["click input 2"]), [
+      ...exportOnly("Search"),
+      ['<input />\n      <i id="search">', `${inputs}\n      <i id="search">`],
+      ['getText("search") !== "body"', '["nothing", undefined].includes(getText("search"))'],
+    ]);
+    expect(getShown(outcome.node)).toEqual(["nothing", "nothing"]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   it("fires the events of clicks and Tab keys in the same order", () => {
     const outcome = checkComponents(
       "focus.tsx",
