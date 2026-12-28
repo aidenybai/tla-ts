@@ -4025,12 +4025,14 @@ const planModel = (
     grown.length > 0 ? grown : statics.length > 0 ? statics : today.classGrowths,
   );
   const limit = MOST_CLASS_STATES.toLocaleString("en-US");
+  const isDroppable = options.isClassKept !== true && config.properties.length === 0;
+  const limitedNames = [...growths.keys()].join(" or ");
   const limitedClasses: LimitedClasses | undefined = !isClassLimited
     ? undefined
     : {
-        stop: `tla-ts can't check every state of ${[...growths.keys()].join(" or ")}: ${grown.length > 0 ? `${[...growths.values()].join(", and ")}, so the states never end, and the check stopped once it had more than ${limit} of them` : `the check stopped once it had more than ${limit} states, and there may be more`}`,
+        stop: `tla-ts can't check every state of ${limitedNames}: ${grown.length > 0 ? `${[...growths.values()].join(", and ")}, so the states never end, and the check stopped once it had more than ${limit} of them` : `the check stopped once it had more than ${limit} states, and there may be more`}${isDroppable ? "" : `. The check may also have missed a fault in the rest of the file. To choose the states that it checks, use TLA.constraint. To check the rest of the file, leave out ${limitedNames}`}`,
         growths,
-        isDroppable: options.isClassKept !== true && config.properties.length === 0,
+        isDroppable,
         hasGuardedSteps: today.growingMethods.size > 0,
         mostStates: MOST_CLASS_STATES,
       };

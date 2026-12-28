@@ -21,8 +21,10 @@ import {
   type Stored,
 } from "./values";
 
-/** Ends a path whose inputs a contract assumes away. */
-export class Vacuous {}
+/** Ends a path that a contract says nothing about. */
+export class Vacuous {
+  constructor(readonly isAssumedAway: boolean) {}
+}
 
 /** Ends a path on which a contract doesn't hold. */
 export class Refuted {}
@@ -286,7 +288,7 @@ export const createContracts = (options: ContractsOptions) => {
     const wasAssuming = isAssuming;
     isAssuming = true;
     try {
-      if (!isTrue(evaluate(specification, call))) throw new Vacuous();
+      if (!isTrue(evaluate(specification, call))) throw new Vacuous(true);
     } catch (error) {
       if (!(error instanceof Unmet)) throw error;
       isBroken = true;
@@ -627,7 +629,7 @@ export const createContracts = (options: ContractsOptions) => {
   const assume = (holds: JsValue, text: JsValue) => {
     if (!isTrue(heap.equals(holds, true))) {
       if (isAssuming) throw new Unmet();
-      throw new Vacuous();
+      throw new Vacuous(true);
     }
     if (!isAssuming) options.addAssumption(heap.toText(text));
     return true;
@@ -873,13 +875,13 @@ export const createContracts = (options: ContractsOptions) => {
       begin: (bindings) => {
         if (!holdsNow()) isBroken = true;
         forget(bindings);
-        if (!holdsNow()) throw new Vacuous();
+        if (!holdsNow()) throw new Vacuous(false);
         options.addAssumption("each loop that has a TLA.loopInvariant ends");
       },
       finish: () => {
         requireForgotten();
         if (!holdsNow()) throw new Refuted();
-        throw new Vacuous();
+        throw new Vacuous(false);
       },
     };
   };
