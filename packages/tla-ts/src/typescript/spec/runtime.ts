@@ -536,12 +536,12 @@ const DEFINITIONS = [
   IN ProxyCreate(AllowTraps(DefineTraps(stop.s, Val(handler), Val(stop), CommonJsTraps), Val(handler), allowed),
                  target, Val(handler))`,
   `DomMissing(s, kind) ==
-  LET handler == OrdinaryObjectCreate(s, Null)
+  LET target == OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
+      handler == OrdinaryObjectCreate(target.s, Null)
       traps == AllowTraps(handler.s, Val(handler),
                  <<[trap |-> SV("get"), method |-> "domGet", data |-> kind],
-                   [trap |-> SV("set"), method |-> "domSet", data |-> kind],
-                   [trap |-> SV("has"), method |-> "domHas", data |-> kind]>>)
-  IN ProxyCreate(traps, Intrinsic(s, "ObjectPrototype"), Val(handler))`,
+                   [trap |-> SV("set"), method |-> "domSet", data |-> kind], [trap |-> SV("has"), method |-> "domHas", data |-> kind]>>)
+  IN ProxyCreate(traps, Val(target), Val(handler))`,
   `DomOwnText(s, v, k) ==
   LET d == OrdinaryGetOwnProperty(O(s, v), k) IN
   IF d # Absent /\\ IsDataDescriptor(d) /\\ IsString(d.value) /\\ ~IsRandomString(d.value) THEN d.value.value ELSE Empty`,
@@ -554,9 +554,9 @@ const DEFINITIONS = [
                  [] namespace # Empty /\\ local # Empty -> <<namespace \\o <<32>> \\o local, namespace>>
                  [] namespace = Empty /\\ name # Empty -> <<name, <<>>>>
                  [] OTHER -> <<N("#node"), <<>>>>
-  IN IF ~IsString(key) THEN {} ELSE HostDomOwners(kinds[1], kinds[2], key)`,
+  IN IF key = SymToStringTag THEN {[name |-> "Symbol", isOptional |-> FALSE]} ELSE IF ~IsString(key) THEN {} ELSE HostDomOwners(kinds[1], kinds[2], key)`,
   `DomStop(owners, key) ==
-  Assert(FALSE, "tla-ts can't run the browser's " \\o (CHOOSE owner \\in owners : TRUE).name \\o "." \\o UnitsText(key.value) \\o ", which its DOM model leaves out")`,
+  Assert(FALSE, "tla-ts can't run the browser's " \\o (CHOOSE owner \\in owners : TRUE).name \\o "." \\o (IF IsString(key) THEN UnitsText(key.value) ELSE "toStringTag") \\o ", which its DOM model leaves out")`,
   `CommonJsTraps ==
   <<SV("getPrototypeOf"), SV("setPrototypeOf"), SV("isExtensible"), SV("preventExtensions"), SV("getOwnPropertyDescriptor"),
     SV("defineProperty"), SV("has"), SV("get"), SV("set"), SV("deleteProperty"), SV("ownKeys"), SV("apply"), SV("construct")>>`,
@@ -1724,9 +1724,10 @@ const STACK_DEFINITIONS = [
          [r EXCEPT !.isPlaced = FALSE]
     [] t.task.kind = "main" ->
          LET top == VisitFrame(s, t, [kind |-> "top", pos |-> pos], r) IN
-         IF top.count >= t.limit THEN top
-         ELSE IF HostEntryFrames(1) = Empty THEN Assert(FALSE, "tla-ts can't tell the frames that Node runs this program from")
-         ELSE VisitHostFrames(s, t, HostEntryFrames(1), top)
+         IF top.count >= t.limit THEN top ELSE
+         LET frames == HostEntryFrames(IsAsyncGraph(s, <<1>>, {})) IN
+         IF frames = Empty THEN Assert(FALSE, "tla-ts can't tell the frames that Node runs this program from")
+         ELSE VisitHostFrames(s, t, frames, top)
     [] t.task.kind = "reaction" /\\ pos = <<>> ->
          IF t.task.mayHaveAsyncFrames THEN Assert(FALSE, "tla-ts can't write the async frames of a stack as Node does") ELSE r
     [] ~r.isText /\\ pos # <<>> -> VisitFrame(s, t, [kind |-> "top", pos |-> pos], r)
@@ -1995,6 +1996,7 @@ export const INTERPRETER = new Set([
 ]);
 
 const LOCAL_TIME_STOP = `Assert(FALSE, "tla-ts can't tell the host's local time, whose time zone isn't UTC. Set TZ=UTC to check the program in UTC")`;
+const SAME_TYPE_READERS = new Set(["SameValue", "SameValueZero", "IsStrictlyEqual"]);
 const HOST_TIME_READERS = [
   ["ToBooleanValue", "<<v>>"],
   ["PrimitiveToNumber", "<<v>>"],
@@ -2506,9 +2508,9 @@ const HOST_PATCHES = [
          LET owners == DomOwners(s, data, Arg(args, 4), Arg(args, 2)) IN
          IF owners # {} THEN DomStop(owners, Arg(args, 2)) ELSE SetV(s, Arg(args, 1), Arg(args, 2), Arg(args, 3), Arg(args, 4))
     [] m = "domHas" ->
-         LET owners == DomOwners(s, data, Undefined, Arg(args, 2)) IN
-         IF owners = {} THEN HasProperty(s, Arg(args, 1), Arg(args, 2))
-         ELSE IF data # SV("node") /\\ \\A owner \\in owners : ~owner.isOptional THEN Ok(s, True)
+         LET owners == DomOwners(s, data, Undefined, Arg(args, 2))
+             inherited == HasProperty(s, Arg(args, 1), Arg(args, 2)) IN
+         IF owners = {} \\/ Val(inherited) = True THEN inherited ELSE IF data # SV("node") /\\ \\A owner \\in owners : ~owner.isOptional THEN Ok(s, True)
          ELSE DomStop(owners, Arg(args, 2))
     [] m = "performanceGet" ->
          IF Arg(args, 2) # SV("now") THEN HostStop(N("performance")) ELSE Get(s, Arg(args, 1), Arg(args, 2))
@@ -3102,7 +3104,11 @@ export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
       if (definition === undefined || !definition.text.startsWith(`${reader[0]}(`)) {
         throw new TlaError(`JS.tla's ${reader[0]} no longer reads as the compiled spec patches it`);
       }
-      return `${definition.text.replace(" ==", ` ==\n  IF HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`)}`;
+      const sameType = SAME_TYPE_READERS.has(reader[0]) ? "x.type = y.type /\\ " : "";
+      return definition.text.replace(
+        " ==",
+        ` ==\n  IF ${sameType}HostValueIn(${reader[1]}) THEN HostValueStop(${reader[1]}) ELSE`,
+      );
     }),
   ]
     .map(getGeneratedDefinition)

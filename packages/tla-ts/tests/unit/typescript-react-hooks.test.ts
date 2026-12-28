@@ -171,6 +171,14 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("notes a time that a layout effect throws", () => {
+    const outcome = checkComponents("layout.tsx", LOGGED, [
+      ["log.push(`layout ${count}`);", "throw Date.now();"],
+    ]);
+    expect(outcome.thrown).toEqual(["Logged throws (not a violation): a value from the host"]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   const RERENDERED =
     "Minified React error #301; visit https://react.dev/errors/301 for the full message or use the non-minified dev environment for full errors and additional helpful warnings.";
 

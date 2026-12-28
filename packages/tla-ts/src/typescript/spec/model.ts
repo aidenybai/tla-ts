@@ -72,11 +72,12 @@ import {
   DRIVER_CODE,
   DRIVER_IMPORT,
   type DomTables,
+  getDomModel,
   getDomTablesFromText,
   getReactProject,
 } from "./react";
 import { getModuleFormat } from "./resolve";
-import { prepareRefinements, type PreparedRefinement } from "./refinement";
+import { prepareRefinements, type PreparedRefinement, specHasLiveness } from "./refinement";
 import { stripTypes } from "./strip-types";
 import {
   getTypeCheckSteps,
@@ -112,6 +113,7 @@ interface JsTlaModel extends JsTlaSpec {
   frame: string;
   exportTables: ReadonlyMap<string, number>;
   shownNames: ReadonlyMap<string, string>;
+  thrownPrefixes: ReadonlyMap<string, string>;
   isStateless: boolean;
   callNames: ReadonlyMap<string, string>;
   literalCalls: LiteralCalls;
@@ -271,13 +273,13 @@ IsReactError(r) ==
 IsMountable(thrown) == thrown = <<>> \/ IsReactError(thrown[1])
 \* The text of an engine's error, as Node prints it: the error's name, then its message.
 EngineText(r) == IF IsHostMessage(r) THEN CheckText(r) ELSE ThrownErrorName(r) \o ": " \o ThrownText(r)
-\* The text of what a check's call threw, or of the reason of a promise that it left rejected with no
-\* handler, as a violation or a note shows it.
 OutcomeText(r) ==
   (IF IsUnhandled(r) THEN "a promise is left rejected with no handler: " ELSE "")
   \o (IF IsEngineError(r) THEN EngineText(r) ELSE CheckText(r))
-\* The text of what the user's event a, <<state, kind, target, value>>, threw, or of the reason of a
-\* promise that it left rejected with no handler, as a violation shows it.
+\* OutcomeText for a note, which runs none of the program's code and reads no value of the host, as either could stop the check.
+RECURSIVE StoredMessage(_, _, _)
+StoredMessage(s, v, holder) == LET o == O(s, holder) d == OrdinaryGetOwnProperty(o, SV("message")) message == Get(s, v, SV("message")) IN CASE o.class = "proxy" -> IF IsObject(o.slots.target) /\ O(s, o.slots.target).slots = [hostName |-> N("DOMException")] THEN Val(message) ELSE Undefined [] d # Absent -> IF IsDataDescriptor(d) THEN d.value ELSE LET c == OrdinaryGetOwnProperty(O(s, Intrinsic(s, "GlobalObject")), SV("DOMException")) p == IF c # Absent /\ IsDataDescriptor(c) /\ IsObject(c.value) THEN OrdinaryGetOwnProperty(O(s, c.value), SV("prototype")) ELSE Absent IN IF p # Absent /\ IsDataDescriptor(p) /\ p.value = holder THEN Val(message) ELSE Undefined [] o.proto = Null -> Undefined [] OTHER -> StoredMessage(s, v, o.proto)
+NoteText(r) == LET v == r.c.value m == IF IsObject(v) THEN StoredMessage(r.s, v, v) ELSE v IN CASE "host" \in DOMAIN m -> IF IsObject(v) THEN "an object whose message is a value from the host" ELSE "a value from the host" [] IsObject(v) /\ ~IsString(m) -> "an object without a stored message" [] OTHER -> OutcomeText(r)
 EventText(a, r) ==
   LET name == a[2] \o " " \o a[3] \o (IF a[2] = "change" THEN " " \o ToString(a[4]) ELSE "")
       text == IF IsObject(r.c.value) /\ O(r.s, r.c.value).class = "error" THEN EngineText(r) ELSE CheckText(r)
@@ -574,7 +576,7 @@ CopyIn(s, from, v, depth) ==
        [] OTHER -> Assert(FALSE, "tla-ts can't copy this object of the state before a step yet")
 \* The object of the values that names have in from, the state before a step, in the scope of ctx, made in s.
 BeforeOf(s, from, ctx, names) ==
-  LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(GetValue(from, Val(ResolveBinding(from, ctx, names[i], TRUE))))], 0)
+  LET values == CopyList([s EXCEPT !.time = ClockWithBefore(@, from.time)], from, [i \in DOMAIN names |-> Val(GetValue(from, Val(ResolveBinding(from, ctx, names[i], TRUE))))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
 
 const printExpression = (expression: Expression) =>
@@ -1187,6 +1189,7 @@ interface ModelPlan {
   isStrict: boolean;
   entries: ReadonlySet<string>;
   reads: string;
+  domModel: string | undefined;
   domTables: DomTables | undefined;
   refinementKey: string | undefined;
   getSteps: () => string;
@@ -2688,6 +2691,12 @@ const planModel = (
     }
     return false;
   });
+  const isKeepingReadNumbers =
+    (hasTemporalProperty && specHasLiveness(module, "Spec")) ||
+    [
+      ...config.actionConstraints,
+      ...config.properties.filter((name) => exported.get(name)?.tags.has("always") === true),
+    ].some((name) => exported.get(name)?.parameters.length !== 0);
   const eligibleSymmetric =
     lowered === undefined || loweredInstance !== undefined
       ? today.symmetric.filter((type) => type.explicit === true)
@@ -2908,6 +2917,7 @@ const planModel = (
       (binding === "*default*" ? "default" : (binding ?? name))
     );
   };
+  const getThrownVerb = (name: string) => (today.awaited.has(name) ? "rejects" : "throws");
   const getLocation = (name: string) => {
     const declared = today.nodes.get(name);
     return declared === undefined
@@ -3463,7 +3473,7 @@ const planModel = (
           : "v";
       const returns = today.returns.get(name);
       const isAwaited = today.awaited.has(name);
-      const thrownVerb = isAwaited ? "rejects" : "throws";
+      const thrownVerb = getThrownVerb(name);
       const strayed =
         returns === undefined
           ? ""
@@ -3476,7 +3486,7 @@ const planModel = (
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned${strayText === undefined ? ' # ""' : ""}}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
+          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned${strayText === undefined ? ' # ""' : ""}}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == NoteText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed${isStateless ? "" : ` /\\ ${calls}[v].thrown = <<>>`})`;
       const location = getLocation(name);
@@ -3753,7 +3763,7 @@ const planModel = (
     const mount = define(
       "Mount",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      r == MountCall(converted.s, ${getBinding(name)}, converted.args)\n  IN IF r.c.type # "throw" THEN StepEnd(r.s)\n     ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)}) \\/ IsReactError(r)`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE Empty\n     ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}(r)) THEN Empty ELSE Empty`,
+        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      r == MountCall(converted.s, ${getBinding(name)}, converted.args)\n  IN IF r.c.type # "throw" THEN StepEnd(r.s)\n     ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)}) \\/ IsReactError(r)`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE Empty\n     ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o NoteText(r)) THEN Empty ELSE Empty`,
     );
     const calls = callTables.get(name);
     return bounds.length === 0
@@ -4122,7 +4132,7 @@ const planModel = (
         ? [
             ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
-            "StepEnd(s) == ClockStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
+            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))`,
             "StartState(s) == StepEnd(ModelStart(s))",
           ]
         : [
@@ -4137,6 +4147,7 @@ const planModel = (
       "ModelCallBuiltin",
       "ModelIsCalledByCheck",
       "SetToSeq",
+      "NoteText",
       ...(typeChecks === undefined ? [] : ["ChangedOf"]),
       ...modelHeader,
       ...modelLoad,
@@ -4204,6 +4215,14 @@ const planModel = (
       );
       return hasWriterOfModuleVariable(moduleFile, program.getTypeChecker());
     };
+    const calledNames = [
+      ...actions.map((action) => action[0]),
+      ...config.invariants,
+      ...config.properties,
+      ...module.assumptions.flatMap((assumption) =>
+        assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
+      ),
+    ];
     const unshown = compiled.serviceFiles.flatMap((serviceFile) =>
       serviceFile.path.startsWith("/") &&
       serviceFile.path !== fileName &&
@@ -4294,17 +4313,20 @@ const planModel = (
       shownNames: new Map(
         [...config.invariants, ...config.properties].map((name) => [name, getShownName(name)]),
       ),
+      thrownPrefixes: new Map(
+        isStrict
+          ? []
+          : calledNames
+              .filter((name) => !today.components.has(name))
+              .map((name) => [
+                getBoundText(name),
+                `${getShownName(name)} ${getThrownVerb(name)} (not a violation): `,
+              ]),
+      ),
       isStateless,
       callNames: new Map([
         [MODULE_LOAD, fileName],
-        ...[
-          ...actions.map((action) => action[0]),
-          ...config.invariants,
-          ...config.properties,
-          ...module.assumptions.flatMap((assumption) =>
-            assumption.expression.kind === "Identifier" ? [assumption.expression.name] : [],
-          ),
-        ].map((name): [string, string] => {
+        ...calledNames.map((name): [string, string] => {
           const location = getLocation(name);
           return [
             getBoundText(name),
@@ -4338,6 +4360,7 @@ const planModel = (
     isStrict: !isDriven && !isModule && !isCommonJs,
     entries,
     reads: lowered === undefined ? CANONICAL_MODULE : `${CANONICAL_MODULE}\n${NATIVE_MODULE}`,
+    domModel: isDriven ? getDomModel(today.readCoordinates) : undefined,
     domTables: isDriven ? getDomTablesFromText(getDomDeclarationText(options.library)) : undefined,
     refinementKey:
       preparedRefinements.length === 0
@@ -4398,6 +4421,7 @@ export const compileModelToJsTla = (
         extensions: plan.extensions,
         assumptions: plan.assumptions,
         typeChecks: plan.typeChecks,
+        domModel: plan.domModel,
         domTables: plan.domTables,
         refinementKey: plan.refinementKey,
         isService: options.isService,

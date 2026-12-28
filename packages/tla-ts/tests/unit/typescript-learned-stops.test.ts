@@ -17,6 +17,7 @@ const checkModel = async (name: string, source: string, isLowerable = true) => {
   const path = join(directory, `${name}.ts`);
   writeFileSync(path, source);
   const goals: unknown[] = [];
+  const prints: string[] = [];
   const calls = [0];
   const recordGoals = (learnKeys: CheckOptions["learnKeys"]): CheckOptions["learnKeys"] =>
     learnKeys &&
@@ -26,29 +27,50 @@ const checkModel = async (name: string, source: string, isLowerable = true) => {
       calls.push(0);
       return { ...learned, learnKeys: recordGoals(learned.learnKeys) };
     });
+  const countCall = () => {
+    calls[calls.length - 1]++;
+  };
   const countedNatives: Natives = {
     ...natives,
     getOverrides: (...args) =>
-      natives.getOverrides(...args)?.map((builtin) =>
-        builtin.name === "ActionCall"
+      natives.getOverrides(...args)?.map((builtin) => {
+        const around = builtin.around;
+        const evaluateLazy = builtin.evaluateLazy;
+        if (around !== undefined && evaluateLazy !== undefined) {
+          return {
+            ...builtin,
+            evaluateLazy: (...values) => {
+              countCall();
+              return evaluateLazy(...values);
+            },
+            around: {
+              ...around,
+              evaluate: (...values) => {
+                countCall();
+                return around.evaluate(...values);
+              },
+            },
+          };
+        }
+        return builtin.name === "ActionCall"
           ? {
               ...builtin,
               evaluate: (...values) => {
-                calls[calls.length - 1]++;
+                countCall();
                 return builtin.evaluate(...values);
               },
             }
-          : builtin,
-      ),
+          : builtin;
+      }),
   };
   const compiled = await compileTypeScriptFile(path, { isLowerable });
   const result = await check({
     ...compiled,
     learnKeys: recordGoals(compiled.learnKeys),
     natives: countedNatives,
-    onPrint: () => {},
+    onPrint: (text) => prints.push(text),
   });
-  return { goals, firstCalls: calls[0], message: result.failure?.message, result };
+  return { goals, prints, firstCalls: calls[0], message: result.failure?.message, result };
 };
 
 describe("a model that stops at a Node library", () => {
@@ -139,6 +161,24 @@ export const hasOnePage = (): boolean => new URL(url).searchParams.getAll("page"
     expect(wrong.result.violation?.name).toBe("hasOnePage");
   });
 
+  it("runs TextDecoder for a model that decodes one byte in each step", async () => {
+    const getSource = (options: string) => `const decoder = new TextDecoder("utf-8");
+const bytes = Buffer.from("h\u00e9\u{1f600}");
+let position = 0;
+let text = "";
+export const next = () => {
+  text += decoder.decode(bytes.subarray(position, position + 1)${options});
+  position = (position + 1) % bytes.length;
+  if (position === 1) text = "h";
+};
+export const isValid = (): boolean => !text.includes("\ufffd") && new TextDecoder().decode(bytes) === bytes.toString();
+`;
+    const right = await checkModel("encoding", getSource(", { stream: true }"), false);
+    expect(right).toMatchObject({ goals: ["encoding"], result: { status: "success" } });
+    const wrong = await checkModel("encoding", getSource(""), false);
+    expect(wrong.result.violation?.name).toBe("isValid");
+  });
+
   it("runs the step once where an invariant stops in the state it leads to", async () => {
     const checked = await checkModel(
       "invariant",
@@ -171,6 +211,23 @@ export const isRight = () => text !== "a";
       goals: ["crypto", "util"],
       result: { status: "success", distinctStates: 2 },
     });
+  });
+
+  it("prints each note once where an export stops before another's note", async () => {
+    const checked = await checkModel(
+      "notes",
+      `import { format } from "node:util";
+export const first = (value: 0 | 1) => { if (value === 1) throw new Error(format("%d", 1)); };
+export const second = (value: 0 | 1) => { if (value === 1) throw new Error("2"); };
+export const third = (value: 0 | 1) => { if (value === 1) throw new Error(format("%d", 3)); };
+`,
+    );
+    expect(checked.goals).toEqual(["util"]);
+    expect(checked.prints.toSorted()).toEqual([
+      '"first throws (not a violation): 1"',
+      '"second throws (not a violation): 2"',
+      '"third throws (not a violation): 3"',
+    ]);
   });
 
   it("compiles nothing for a program's own error with the words of a stop", async () => {
