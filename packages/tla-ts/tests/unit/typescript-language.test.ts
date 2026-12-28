@@ -594,6 +594,27 @@ TLA.contract(count, ({ exit }) => exit.ok && exit.value === 99);
     expect(result.status).toBe(3);
   });
 
+  it.each([
+    ["holds", "locals.step <= limit", 0, 0],
+    ["fails", "locals.step < 2", 14, 3],
+  ])(
+    "proves a loop invariant of a function without a contract that %s",
+    async (_title, claim, checkStatus, proveStatus) => {
+      const results = await runBoth({
+        "main.ts": `let count: 0 | 1 | 2 = 0;
+export const climb = (limit: 0 | 1 | 2) => {
+  let step = 0;
+  while (step < limit) step += 1;
+  count = limit;
+};
+TLA.loopInvariant(climb, ({ args: [limit], locals }) => locals.step >= 0 && ${claim});
+`,
+      });
+      expect(results.checked.status).toBe(checkStatus);
+      expect(results.proved.status).toBe(proveStatus);
+    },
+  );
+
   it("runs an imported function that has a contract, rather than trust the contract", async () => {
     const half = `export const half = TLA.contract(
   (value: number) => Math.trunc(value / 2),
@@ -837,6 +858,37 @@ export const step = () => {
     });
     const result = await run(folder, ["-workers", "1", "main.ts"]);
     expect(result.status).toBe(status);
+  });
+
+  it.each([
+    ["a directory", "."],
+    ["a file that re-exports it", "main.ts"],
+  ])("refuses assumptions that no call meets in %s", async (_title, target) => {
+    const folder = writeFiles({
+      "model.ts": `${MODEL}TLA.contract(step, ({ exit }) => {
+  TLA.assume(count > 5);
+  return exit.ok;
+});
+`,
+      ...(target === "." ? {} : { "main.ts": 'export * from "./model.ts";\n' }),
+    });
+    const result = await run(folder, ["-workers", "1", target]);
+    expect(result.output).toContain("No call that tla-ts makes meets what stepContract assumes");
+    expect(result.status).toBe(75);
+  });
+
+  it("says nothing about the assumptions of a contract that the entry doesn't export", async () => {
+    const folder = writeFiles({
+      "model.ts": `${MODEL}TLA.contract(step, ({ exit }) => {
+  TLA.assume(count > 5);
+  return exit.ok;
+});
+`,
+      "main.ts": 'export { step } from "./model.ts";\n',
+    });
+    const result = await run(folder, ["-workers", "1", "main.ts"]);
+    expect(result.output).not.toContain("No call that tla-ts makes");
+    expect(result.status).toBe(0);
   });
 
   it("reads an imported variable before a step", async () => {

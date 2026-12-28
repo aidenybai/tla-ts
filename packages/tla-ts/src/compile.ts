@@ -142,7 +142,7 @@ export const compile = async (options: CompileOptions): Promise<CompiledSpec> =>
         exportCounts: compiled.exportCounts,
         name: fileName.slice(fileName.lastIndexOf("/") + 1),
         notes: compiled.notes,
-        assuming: (await import("./contracts/desugar")).listAssuming(options.source, fileName),
+        assuming: compiled.assuming,
       },
     });
   }

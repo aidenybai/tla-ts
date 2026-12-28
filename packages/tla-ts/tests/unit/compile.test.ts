@@ -169,6 +169,15 @@ export const law = TLA.forall((value: 0 | 1 | 2) => {
     },
   );
 
+  it("no call meets isn't reported as checked where the file only exports it from another", async () => {
+    const files = new Map([["/tla-ts/law.ts", getLaw("value > 2", "total === 99")]]);
+    const source = 'export { add, law } from "./law";\n';
+    expect(await compileAndCheckEdited(source, "/tla-ts/main.ts", [], files)).toMatchObject({
+      status: "error",
+      failure: UNMET,
+    });
+  });
+
   it("some call meets is still reported as violated", async () => {
     const source = getLaw("total === 4 && value === 2", "total === 99");
     expect(await compileAndCheck(source, "law.ts")).toMatchObject({

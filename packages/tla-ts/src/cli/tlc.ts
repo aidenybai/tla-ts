@@ -453,15 +453,8 @@ const checkSpec = async (
           frame: await import("../typescript/spec/export-lines"),
         };
   const metLaws = new Set<string>();
-  const written =
-    compiled !== undefined && fileSystem.existsSync(compiled.path)
-      ? fileSystem.readFileSync(compiled.path, "utf8")
-      : "";
-  const assuming =
-    compiled !== undefined && /\bassumes?\b/.test(written)
-      ? (await import("../contracts/desugar")).listAssuming(written, compiled.path)
-      : [];
-  const getUnmetLines = () => getUnmetLaws(assuming, metLaws).map((line) => `Error: ${line}`);
+  const getUnmetLines = () =>
+    getUnmetLaws(compiled?.assuming ?? [], metLaws).map((line) => `Error: ${line}`);
   let skippedExports = 0;
   const getExportLinesOfRun = () =>
     counted?.frame.getExportLines(
