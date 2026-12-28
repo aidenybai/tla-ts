@@ -220,6 +220,19 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
   });
 
+  it("submits a form that prevents Enter in onKeyDown, and names that handler", () => {
+    const outcome = checkComponents("search.tsx", SEARCH, [
+      [
+        "<form",
+        '<form\n      onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}',
+      ],
+    ]);
+    expect(outcome.notes).toContain(
+      "tla-ts calls no onKeyDown handler that Search renders: it fires only clicks, submits and changes",
+    );
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
   it("submits a form whose submit button is outside it", () => {
     const outcome = checkComponents("search.tsx", SEARCH, [
       ["<form", '<><button form="search">Send</button><form id="search"'],
