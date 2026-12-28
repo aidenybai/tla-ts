@@ -5030,8 +5030,14 @@ export const getDeclaration = (source: string, name: string) =>
 const getErrorEntry = (source: string, code: string) =>
   new RegExp(`^E\\('${code}',[\\s\\S]*?\\);\\n(?=\\n?\\S|(?![\\s\\S]))`, "m").exec(source)?.[0];
 
+const BUFFER_VIEWS = `const { Buffer } = require("node:buffer");
+const FastBuffer = Buffer[Symbol.species];
+const isPlainBufferClass = () => ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
+${LIB_VIEW_GET}`;
+
 export interface NodeParts {
   ids: readonly string[];
+  isWithoutBuffer?: boolean;
   errors: readonly string[];
   declarations: Readonly<Record<string, readonly string[]>>;
   primordials: readonly string[];
@@ -5080,10 +5086,7 @@ function stop() { process.getBuiltinModule("tla-ts:stop"); }
 const primordials = { ${safe.primordials.join(", ")} };
 const { ${[...new Set([...safe.used, ...names])].filter((name) => !name.startsWith("Safe") && !Reflect.has(globalThis, name)).join(", ")} } = primordials;
 ${safe.code}const { ${names.filter((name) => name.startsWith("Safe")).join(", ")} } = primordials;
-const { Buffer } = require("node:buffer");
-const FastBuffer = Buffer[Symbol.species];
-const isPlainBufferClass = () => ObjectGetPrototypeOf(FastBuffer) === Uint8Array;
-${LIB_VIEW_GET}const SystemError = undefined;
+${options.isWithoutBuffer ? "" : BUFFER_VIEWS}const SystemError = undefined;
 const HideStackFramesError = undefined;
 const assert = ObjectAssign((value) => { if (!value) stop(); }, { fail: stop });
 const lazyInternalUtilInspect = () => require("node:util");

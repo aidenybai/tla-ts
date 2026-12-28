@@ -3,6 +3,7 @@ import { getDeclaration, getNodeModules, getNodeParts, type NodeParts } from "./
 
 const ASSERT_PARTS: NodeParts = {
   ids: ["internal/assert/assertion_error", "internal/assert/utils", "assert"],
+  isWithoutBuffer: true,
   errors: [
     "ERR_AMBIGUOUS_ARGUMENT",
     "ERR_CONSTRUCT_CALL_REQUIRED",
@@ -90,7 +91,7 @@ const nodeProcess = {};
 const internal = {
   get util() { return require("node:util"); },
   "internal/assert/myers_diff": {},
-  "internal/errors": { codes, isErrorStackTraceLimitWritable },
+  "internal/errors": { codes, isErrorStackTraceLimitWritable: () => false },
   "internal/errors/error_source": {},
   "internal/util": { isError, setOwnProperty },
   "internal/util/colors": { refresh: () => {} },
