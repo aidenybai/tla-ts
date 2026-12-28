@@ -63,6 +63,23 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
     pattern: /^tla-ts can't run Node's timers\/promises, which it doesn't model yet$/,
   },
   {
+    library: "http",
+    firstMinor: 0,
+    pattern:
+      /^tla-ts can't run Node's http\.(?:METHODS|STATUS_CODES|(?:isValid|validate)Header(?:Name|Value)), which reads or changes the host$/,
+  },
+  {
+    library: "url",
+    firstMinor: 0,
+    pattern: /^tla-ts can't run the host's URLSearchParams, which JS\.tla leaves out$/,
+  },
+  {
+    library: "url",
+    firstMinor: 8,
+    pattern:
+      /^tla-ts can't run (?:the host's URL, which JS\.tla leaves out|Node's url\.(?:domainTo(?:ASCII|Unicode)|fileURLToPath|pathToFileURL|urlToHttpOptions), which it doesn't model yet)$/,
+  },
+  {
     library: "crypto",
     firstMinor: 11,
     pattern:
@@ -161,11 +178,13 @@ export const getGoalKey = async (goal: StopGoal) =>
         ? (await import("./crypto")).getCryptoText()
         : goal === "zlib"
           ? (await import("./zlib-facade")).getZlibText()
-          : goal === "brotliDecoder"
-            ? (await import("./brotli")).getBrotliDecoderText()
-            : goal === "brotliEncoder"
-              ? (await import("./brotli")).getBrotliEncoderText()
-              : "",
+          : goal === "url"
+            ? (await import("./url")).getUrlText()
+            : goal === "brotliDecoder"
+              ? (await import("./brotli")).getBrotliDecoderText()
+              : goal === "brotliEncoder"
+                ? (await import("./brotli")).getBrotliEncoderText()
+                : "",
     ],
   ]);
 

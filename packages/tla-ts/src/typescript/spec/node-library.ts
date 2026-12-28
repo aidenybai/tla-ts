@@ -40,6 +40,13 @@ export const CRYPTO_SOURCE_IDS = [
   "crypto",
 ] as const;
 
+export const URL_SOURCE_IDS = [
+  "internal/constants",
+  "internal/querystring",
+  "querystring",
+  "internal/url",
+] as const;
+
 // The files of Node's own library that a program's built-in modules run.
 const SOURCE_IDS = [
   "path",
@@ -59,6 +66,12 @@ const SOURCE_IDS = [
   "internal/validators",
   ...STREAM_SOURCE_IDS,
   ...CRYPTO_SOURCE_IDS,
+  ...URL_SOURCE_IDS,
+  "url",
+  "internal/http/common",
+  "internal/http/outgoing",
+  "_http_common",
+  "_http_outgoing",
   "zlib",
   "timers/promises",
   "punycode",
@@ -97,6 +110,14 @@ const EXPORTING_IDS = [
 export type NodeSourceId = (typeof SOURCE_IDS)[number];
 export type NodeModuleId = (typeof EXPORTING_IDS)[number];
 
+/** How a module defines a key, other than as a value that a program can replace. */
+interface ExportProperty {
+  isAccessor: boolean;
+  /** Whether a program can write a value, or an accessor has a setter. */
+  isWritable: boolean;
+  isConfigurable: boolean;
+}
+
 export interface NodeExport {
   key: string;
   kind:
@@ -117,6 +138,12 @@ export interface NodeExport {
   /** The first key of the module that holds the same value. */
   firstKey: string;
   value: string;
+  property: ExportProperty | undefined;
+}
+
+export interface HttpTables {
+  methods: string[];
+  statusCodes: Record<string, string | undefined>;
 }
 
 export interface HttpResponseMethods {
@@ -139,6 +166,7 @@ export interface NodeLibrary {
   crypto: NodeCrypto;
   zlibConstants: Record<string, number>;
   httpResponseMethods: HttpResponseMethods;
+  httpTables: HttpTables;
 }
 
 const isClass = (value: unknown) =>
@@ -181,6 +209,27 @@ const readHttpResponseMethods = (): HttpResponseMethods => {
   };
 };
 
+export const getGlobalName = (id: string, key: string) =>
+  `${id}.${key}` === "crypto.webcrypto" ? "crypto" : key;
+
+const readProperty = (host: object, key: string): ExportProperty | undefined => {
+  const descriptor = Reflect.getOwnPropertyDescriptor(host, key);
+  if (descriptor === undefined) return undefined;
+  const isConfigurable = descriptor.configurable === true;
+  if (descriptor.get !== undefined) {
+    return { isAccessor: true, isWritable: descriptor.set !== undefined, isConfigurable };
+  }
+  const isWritable = descriptor.writable === true;
+  return isWritable && isConfigurable
+    ? undefined
+    : { isAccessor: false, isWritable, isConfigurable };
+};
+
+const readHttpTables = (): HttpTables => {
+  const http = process.getBuiltinModule("node:http");
+  return { methods: http.METHODS, statusCodes: http.STATUS_CODES };
+};
+
 const readExports = (id: NodeModuleId): NodeExport[] => {
   const host: object = Object(process.getBuiltinModule(`node:${id}`));
   const firstKeys = getFirstKeys(Object.entries(host));
@@ -194,7 +243,7 @@ const readExports = (id: NodeModuleId): NodeExport[] => {
     return {
       key,
       kind:
-        value !== undefined && Reflect.get(globalThis, key) === value
+        value !== undefined && Reflect.get(globalThis, getGlobalName(id, key)) === value
           ? "global"
           : value === host
             ? "self"
@@ -223,6 +272,7 @@ const readExports = (id: NodeModuleId): NodeExport[] => {
         Reflect.get(value, Symbol.hasInstance) === Function.prototype[Symbol.hasInstance],
       firstKey,
       value: code ?? "undefined",
+      property: readProperty(host, key),
     };
   });
 };
@@ -360,6 +410,7 @@ const readLibrary = (throwSites: ThrowSites) => ({
   crypto: readCrypto(),
   zlibConstants: readZlibConstants(),
   httpResponseMethods: readHttpResponseMethods(),
+  httpTables: readHttpTables(),
 });
 
 // Bun has none of the files of Node's library, and its modules export other names, so the build records Node's.
@@ -435,6 +486,9 @@ export const getZlibConstants = (system: ProgramSystem) =>
 
 export const getHttpResponseMethods = (system: ProgramSystem) =>
   getRecorded(system)?.httpResponseMethods ?? readHttpResponseMethods();
+
+export const getHttpTables = (system: ProgramSystem) =>
+  getRecorded(system)?.httpTables ?? readHttpTables();
 
 export const getThrowSites = (system: ProgramSystem) => getRecorded(system)?.throwSites;
 

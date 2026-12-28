@@ -7,6 +7,7 @@ import {
   type TreeNameIndex,
 } from "../../lazy-body";
 import { buildUniqueStringIndex, hashUniqueString, type LazyStringList } from "../../values";
+import type { LiteralValue } from "../../literals";
 import type { CodeRows } from "./code-store";
 import type { ShippedLayout } from "./code-tree";
 import type { ResolutionFailure } from "./resolve";
@@ -2072,6 +2073,7 @@ export interface CompiledEntryImage {
     | {
         readonly called: number;
         readonly functions: number;
+        readonly partlyCalled: number;
         readonly calledOnLiterals: number;
         readonly partlyChecked: number;
       }
@@ -2081,6 +2083,7 @@ export interface CompiledEntryImage {
   readonly shownNames: readonly (readonly [string, string])[] | undefined;
   readonly isStateless: boolean;
   readonly callNames: readonly (readonly [string, string])[] | undefined;
+  readonly literalCalls: readonly (readonly [string, readonly (readonly LiteralValue[])[]])[];
   readonly readFiles: readonly EntryReadFile[];
   readonly existingFiles: readonly string[];
   readonly missingFiles: readonly string[];
