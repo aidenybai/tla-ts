@@ -1367,6 +1367,7 @@ const referenceRefs = (reference: Value, realm: Realm, refs: number[], path: Pat
     return;
   }
   fieldRefs(reference, FIELDS.base, realm, refs, path, referenceBaseRefs);
+  fieldRefs(reference, FIELDS.name, realm, refs, path, maybeRef);
   fieldRefs(reference, FIELDS.this, realm, refs, path, maybeRef);
 };
 
@@ -2813,6 +2814,7 @@ const createSuspendedChanges = (
       getString(base, FIELDS.type) === "env"
         ? except(base, environmentBaseChanges)
         : renameMaybe(base),
+    name: renameMaybe,
     this: renameMaybe,
   };
   const valueChanges = { value: renameMaybe };
