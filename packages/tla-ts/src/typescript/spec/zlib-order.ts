@@ -103,7 +103,7 @@ const MODEL_ALIAS = /^ModelAlias == (ApplyTo\(\w+, (\w+)\))$/m;
 
 const STEP_PATCHES: readonly (readonly [pattern: RegExp, replacement: string])[] = [
   [
-    /^StepEnd\(s\) == (RandomStepEnd\(ClockStepEnd\(CanonicalState\(\[)WithoutMatch\(s\)(.*)$/m,
+    /^StepEnd\(s\) == (RandomStepEnd\(Clock\w+End\(CanonicalState\(\[)WithoutMatch\(s\)(.*)$/m,
     "StepEnd(s) == OrderEnd(s, $1OrderStripped(WithoutMatch(s))$2)",
   ],
   [MODEL_ALIAS, `ModelAlias == OrderShown($2, $1)\n${ORDER_VIEW} == OrderStripped($2)`],

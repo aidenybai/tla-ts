@@ -571,7 +571,7 @@ CopyIn(s, from, v, depth) ==
        [] OTHER -> Assert(FALSE, "tla-ts can't copy this object of the state before a step yet")
 \* The object of the state variables' values in from, the state before a step, made in s.
 BeforeOf(s, from, names) ==
-  LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(BindingValue(from, names[i]))], 0)
+  LET values == CopyList([s EXCEPT !.time = ClockWithBefore(@, from.time)], from, [i \in DOMAIN names |-> Val(BindingValue(from, names[i]))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
 
 const printExpression = (expression: Expression) =>
@@ -4107,7 +4107,7 @@ const planModel = (
         ? [
             ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
-            `StepEnd(s) == RandomStepEnd(ClockStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])), ${isKeepingReadNumbers ? "TRUE" : "FALSE"})`,
+            `StepEnd(s) == RandomStepEnd(${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]])), ${isKeepingReadNumbers ? "TRUE" : "FALSE"})`,
             "StartState(s) == StepEnd(RandomLoadEnd(ModelStart(s)))",
           ]
         : [

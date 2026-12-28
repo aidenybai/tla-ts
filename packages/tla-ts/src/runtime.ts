@@ -95,6 +95,8 @@ export interface CheckerRuntime {
   evalControl: EvalControl;
   leftTask: LeftTask | undefined;
   onTaskLeft: TaskListener | undefined;
+  metLaws: Set<string>;
+  onLawMet: ((name: string) => void) | undefined;
   literalCalls: LiteralCalls | undefined;
 }
 
@@ -266,6 +268,8 @@ export const createRuntime = (shouldCheckDeadlock: boolean, seed = 0n): CheckerR
     evalControl: "Clear",
     leftTask: undefined,
     onTaskLeft: undefined,
+    metLaws: new Set(),
+    onLawMet: undefined,
     literalCalls: undefined,
   };
   return runtime;

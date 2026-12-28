@@ -219,6 +219,7 @@ interface EnvironmentOptions {
   printPrompt?: (text: string, code?: number) => void;
   exportChecks?: ExportChecks;
   onTaskLeft?: TaskListener;
+  onLawMet?: (name: string) => void;
   literalCalls?: LiteralCalls;
   maxHeapObjects?: number;
   shouldLearnStop?: (message: string) => boolean;
@@ -1676,6 +1677,7 @@ export const createEnvironment = (
     options.printPrompt ??
     ((text, code) => options.print(formatPrompt(runtime.isTool, text, code)));
   runtime.onTaskLeft = options.onTaskLeft;
+  runtime.onLawMet = options.onLawMet;
   runtime.literalCalls = options.literalCalls;
   runtime.properties = new Map(options.systemProperties);
   const linkedModules = new Map<string, LinkedModule>();
