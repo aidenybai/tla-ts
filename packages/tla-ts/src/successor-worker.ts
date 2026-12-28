@@ -90,7 +90,10 @@ const work = async (data: WorkerData) => {
       natives,
       localFacts: start.program.localFacts,
       onTaskLeft: (binding) => reportOnce(`task ${binding}`),
-      onThrow: (binding) => reportOnce(`throw ${binding}`),
+      onThrow: (binding) => {
+        reportOnce(`throw ${binding}`);
+        return undefined;
+      },
       onPlainModule: start.settings.isSanyAccepted
         ? undefined
         : (module) => {

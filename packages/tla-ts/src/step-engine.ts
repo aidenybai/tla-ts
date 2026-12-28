@@ -370,9 +370,8 @@ const reportThrow = (context: Context, binding: Value, thrown: Value) => {
     isBeforeChecker(context.state)
   )
     return;
-  context.environment.runtime.onThrow?.(unitsToString(binding), () =>
-    callOperatorCode(outcomeText, context, [thrown]),
-  );
+  const note = context.environment.runtime.onThrow?.(unitsToString(binding));
+  if (note !== undefined) note(callOperatorCode(outcomeText, context, [thrown]));
 };
 
 const getStepped = (

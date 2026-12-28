@@ -6,11 +6,11 @@ export const createThrowNotes = (
   print: (note: string) => void,
 ) => {
   const noted = new Set<string>();
-  const onThrow: ThrowListener = (binding, getText) => {
+  const onThrow: ThrowListener = (binding) => {
     const prefix = thrownPrefixes.get(binding);
-    if (prefix === undefined || noted.has(prefix)) return;
+    if (prefix === undefined || noted.has(prefix)) return undefined;
     noted.add(prefix);
-    print(formatString(`${prefix}${String(getText())}`));
+    return (text) => print(formatString(`${prefix}${String(text)}`));
   };
   return {
     onThrow,

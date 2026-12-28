@@ -7,9 +7,9 @@ import { runCli } from "./typescript-cli-harness";
 const directory = mkdtempSync(join(tmpdir(), "tla-ts-throws-"));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-const check = (source: string, args: string[] = ["-workers", "1"], file = "spec.ts") => {
-  writeFileSync(join(directory, file), source);
-  const result = runCli(directory, [...args, file]);
+const check = (source: string, args: string[] = ["-workers", "1"]) => {
+  writeFileSync(join(directory, "spec.ts"), source);
+  const result = runCli(directory, [...args, "spec.ts"]);
   return {
     status: result.status,
     stdout: result.stdout,
