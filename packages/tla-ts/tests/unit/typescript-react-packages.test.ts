@@ -17,26 +17,23 @@ export function Menu() {
 export const neverOpens = () => document.querySelector("button")?.textContent !== "open";
 `;
 
-const checkMenu = (packageCode: string, menu = MENU) => {
+const checkMenu = (packageCode: string, menu = MENU, others: Record<string, string> = {}) => {
   const directory = mkdtempSync(join(tmpdir(), "tla-ts-react-packages-"));
   try {
     const installed = join(directory, "node_modules");
-    const written = join(installed, "click-position");
-    mkdirSync(written, { recursive: true });
+    mkdirSync(installed);
     for (const name of ["@types", "react", "react-dom"])
       symlinkSync(join(import.meta.dirname, "../../node_modules", name), join(installed, name));
+    for (const [name, code] of Object.entries({ ...others, "click-position": packageCode })) {
+      mkdirSync(join(installed, name));
+      writeFileSync(
+        join(installed, name, "package.json"),
+        JSON.stringify({ name, version: "1.0.0", type: "module", main: "index.js" }),
+      );
+      writeFileSync(join(installed, name, "index.js"), code);
+    }
     writeFileSync(
-      join(written, "package.json"),
-      JSON.stringify({
-        name: "click-position",
-        version: "1.0.0",
-        type: "module",
-        main: "index.js",
-      }),
-    );
-    writeFileSync(join(written, "index.js"), packageCode);
-    writeFileSync(
-      join(written, "index.d.ts"),
+      join(installed, "click-position", "index.d.ts"),
       "export declare const getState: (event: { clientX: number }) => string;\n",
     );
     copyFileSync(join(COMPONENTS, "tsconfig.json"), join(directory, "tsconfig.json"));
@@ -83,6 +80,17 @@ describe("a package that reads where a click happened", () => {
         "tla-ts leaves out where on the page a click happened: click-position reads clientX, and no check covers a branch that depends on where that is",
       ],
     });
+  });
+
+  it("is counted by the line after three others", () => {
+    const others = ["area", "board", "canvas", "slider", "zoom"].map((name): [string, string] => [
+      name,
+      `export const get = (event) => Math.max(event.${name === "board" ? "pageY" : name === "zoom" ? "screenX" : "clientX"}, 0);\n`,
+    ]);
+    const code = `${others.map((other) => `import { get as ${other[0]} } from "${other[0]}";\n`).join("")}export const getState = (event) => (event === undefined ? ${others.map((other) => `${other[0]}(event)`).join(" + ")} : "failed");\n`;
+    expect(checkMenu(code, MENU, Object.fromEntries(others)).notes).toEqual([
+      "tla-ts leaves out where on the page a click happened: area, board, canvas, and 2 more read clientX and pageY, and no check covers a branch that depends on where that is",
+    ]);
   });
 
   it("gets no line in a program that handles no click", () => {
