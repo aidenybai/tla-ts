@@ -141,6 +141,10 @@ describe("checks the React components a file exports as React renders them in No
   it.each([
     ["whose only submit button is disabled", "<button disabled>Send</button>"],
     [
+      "whose only submit button is in a disabled fieldset",
+      "<fieldset disabled><legend>To</legend><p><button>Send</button></p></fieldset>",
+    ],
+    [
       "that has a second field and no submit button",
       '<input /><button type="button">Clear</button>',
     ],
@@ -150,6 +154,31 @@ describe("checks the React components a file exports as React renders them in No
     ]);
     expect(outcome.node).toEqual(['change input 2 "b": neverSendsB is true']);
     expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    ["clicks no button in a disabled fieldset", "<fieldset disabled><legend>To</legend>", PASSING],
+    [
+      "clicks a button in the first legend of a disabled fieldset",
+      "<fieldset disabled><legend>",
+      "Error: Invariant neverSendsB is violated.",
+    ],
+    ["clicks a button in a fieldset", "<fieldset>", "Error: Invariant neverSendsB is violated."],
+  ])("%s", (_title, opened, verdict) => {
+    const closed = opened.endsWith("<legend>") ? "</legend></fieldset>" : "</fieldset>";
+    const outcome = checkComponents(
+      "search.tsx",
+      [{ kind: "mount", name: "Search" }],
+      [
+        [
+          "<p>{query}</p>",
+          `${opened}<button type="button" onClick={() => (sent = "b")}>Send</button>${closed}`,
+        ],
+        ["sent = query;", ""],
+      ],
+    );
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(verdict);
   });
 
   it("submits no form that has only a checkbox, as Enter does nothing there", () => {
@@ -178,6 +207,10 @@ describe("checks the React components a file exports as React renders them in No
     [
       "whose submit button is enabled once a field has text",
       "<button disabled={query === ''}>Send</button>",
+    ],
+    [
+      "whose submit button is in the legend of a disabled fieldset",
+      "<fieldset disabled><legend><button>Send</button></legend></fieldset>",
     ],
     ["with one field and no submit button", '<button type="button">Clear</button>'],
     ["with two fields and a submit button", '<input /><input type="submit" />'],

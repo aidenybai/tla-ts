@@ -1223,6 +1223,22 @@ const isSubmitButton = (element) =>
     ? !["button", "reset"].includes(element.getAttribute("type")?.toLowerCase())
     : element.tagName === "INPUT" && ["image", "submit"].includes(element.type);
 
+const isDisabled = (element) => {
+  if (element.hasAttribute("disabled")) return true;
+  if (!["BUTTON", "INPUT", "SELECT", "TEXTAREA"].includes(element.tagName)) return false;
+  let child = element;
+  for (let parent = element.parentNode; parent !== null; parent = parent.parentNode) {
+    if (
+      parent.tagName === "FIELDSET" &&
+      parent.hasAttribute("disabled") &&
+      parent.childNodes.find((node) => node.tagName === "LEGEND") !== child
+    )
+      return true;
+    child = parent;
+  }
+  return false;
+};
+
 const isSubmittable = (form) => {
   const elements = getElements(document).filter((element) =>
     element.hasAttribute("form") ? element.getAttribute("form") === form.getAttribute("id") : getElements(form).includes(element),
@@ -1233,15 +1249,15 @@ const isSubmittable = (form) => {
       element.tagName === "INPUT" && ![...UNTYPED, "color", "file", "hidden", "range"].includes(element.type),
   );
   return buttons.length === 0
-    ? fields.length === 1 && !fields[0].hasAttribute("disabled")
-    : buttons.some((button) => !button.hasAttribute("disabled"));
+    ? fields.length === 1 && !isDisabled(fields[0])
+    : buttons.some((button) => !isDisabled(button));
 };
 
 export const getEvents = () =>
   getRendered().flatMap((element, index) => {
     const label = \`\${element.tagName.toLowerCase()} \${index + 1}\`;
     const type = element.tagName === "INPUT" ? element.type : "";
-    if (element.hasAttribute("disabled") || type === "hidden") return [];
+    if (type === "hidden" || isDisabled(element)) return [];
     if (UNLISTED.includes(type)) return [["stop", label, type]];
     const isTyped =
       element.tagName === "TEXTAREA" ||
