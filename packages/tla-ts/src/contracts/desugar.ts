@@ -297,16 +297,6 @@ const quoteInTag = (text: string) =>
 
 const hasSpread = (call: ts.CallExpression) => call.arguments.some(ts.isSpreadElement);
 
-/** Lists the laws and the contracts of a file that assume something, by the names that a check reports as met. */
-export const listAssuming = (source: string, fileName: string) => [
-  ...new Set(
-    Array.from(
-      desugar(source, fileName, "check").matchAll(/\$tlaMet\("([^"]+)"/g),
-      (match) => match[1],
-    ),
-  ),
-];
-
 /** Lowers a file's TLA statements to exported functions that the checker and the prover read, and leaves every line where it is. */
 export const desugar = (source: string, fileName: string, purpose: DesugarPurpose): string => {
   if (!/\bTLA\b/.test(source)) return source;
@@ -888,6 +878,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
   };
 
   const loopCounts = new Map<ts.Node, number>();
+  const bareLoops = new Set<string>();
 
   const findFunction = (node: ts.Expression) => {
     const target = skipParentheses(node);
@@ -988,6 +979,29 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
     return "";
   };
 
+  const lowerBareLoop = (loop: Statement, subject: ts.Expression) => {
+    const name = subject.getText(file);
+    const owner = file.statements.find(
+      (statement) =>
+        (ts.isFunctionDeclaration(statement) && statement.name?.text === name) ||
+        (ts.isVariableStatement(statement) &&
+          statement.declarationList.declarations.some(
+            (declaration) => declaration.name.getText(file) === name,
+          )),
+    );
+    const hasContract = file.statements.some((node) => {
+      const statement = getStatement(node);
+      return (
+        statement?.operator === "contract" &&
+        (statement.name === name || statement.call.arguments[0]?.getText(file) === name)
+      );
+    });
+    if (owner === undefined || hasContract || bareLoops.has(name)) return "";
+    if (!isExportedStatement(owner) && !isExportedName(owner, name)) return "";
+    bareLoops.add(name);
+    return `${getBreak(loop.node.getStart(file))}${getTag("contract")} export const ${getFreshName(`${name}Loops`)} = (...args: Parameters<typeof ${name}>): boolean => $tlaContract(${name}, undefined, args, () => true); `;
+  };
+
   const lowerSymmetric = (statement: Statement) => {
     for (const type of statement.call.typeArguments ?? []) {
       const alias = file.statements.find(
@@ -1064,7 +1078,7 @@ export const desugar = (source: string, fileName: string, purpose: DesugarPurpos
         statement.node.getStart(file),
         statement.node.end,
         mode === "prove"
-          ? `$tlaLoop(${subject.getText(file)}, ${lowerSpec(spec, getContextType(isEntityName(subject) ? subject.getText(file) : undefined, undefined))});`
+          ? `${lowerBareLoop(statement, subject)}$tlaLoop(${subject.getText(file)}, ${lowerSpec(spec, getContextType(isEntityName(subject) ? subject.getText(file) : undefined, undefined))});`
           : lowerLoopCheck(subject, spec),
       );
     } else if (operator === "values") {

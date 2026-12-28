@@ -42,7 +42,7 @@ import {
 import { getUnitsOf } from "./units";
 import { type CallSite, findCallSites } from "./call-sites";
 import { isPrimitiveType } from "../proof-domains";
-import { MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
+import { listMet, MONITOR_NAME, NOTE_NAME } from "../../contracts/lowered-tags";
 import { createProgram, getCompiledText, type Library, parseFile } from "../program";
 import { getHostSystem, type ProgramSystem } from "../system";
 import { createModuleExports, type ExportBinding } from "./module-exports";
@@ -147,6 +147,7 @@ export interface JsTlaScript {
   isScript: true;
   notes: string[];
   exportCounts: ExportCounts | undefined;
+  assuming: readonly string[];
 }
 
 export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefined => {
@@ -155,6 +156,7 @@ export const getScriptEntry = (sourceFile: ts.SourceFile): JsTlaScript | undefin
   return {
     isScript: true,
     notes: [],
+    assuming: [],
     exportCounts: hasExports(sourceFile, commonJs)
       ? { called: 0, functions: 0, partlyCalled: 0, calledOnLiterals: 0, partlyChecked: 0 }
       : undefined,
@@ -5609,6 +5611,21 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       `tla-ts checks these contracts of methods on every call that the model makes: ${monitored.join(", ")}`,
     );
   }
+  const importedDefinitions = exported.filter(
+    (definition) => definition.node.getSourceFile() !== sourceFile,
+  );
+  const importedFiles = new Set(
+    importedDefinitions.map((definition) => definition.node.getSourceFile()),
+  );
+  const assuming = listMet([
+    sourceFile.text,
+    ...importedDefinitions.map((definition) => definition.node.getText()),
+    ...[...importedFiles].flatMap((file) =>
+      file.statements
+        .map((statement) => statement.getText())
+        .filter((statement) => statement.includes(`${MONITOR_NAME}(`)),
+    ),
+  ]);
   const refinements: ModelRefinement[] = [];
   const translateProperty = (definition: Exported, tag: string) => {
     const node = definition.node;
@@ -5977,6 +5994,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   return {
     kind: "framed" as const,
     isScript: called.length === 0,
+    assuming,
     exportCounts: hasExports(sourceFile, commonJs)
       ? {
           called: called.filter((definition) => !partlyCalled.has(definition)).length,
