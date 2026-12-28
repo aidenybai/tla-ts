@@ -26,7 +26,11 @@ const studies =
 if (args.length !== 0 && studies.length !== 1)
   throw new TlaConfigError(`Unknown npm study: ${slug}`);
 
-for (const original of studies) {
+const [part, parts] = (process.env.PART ?? "0/1").split("/").map(Number);
+let bad = 0;
+for (const original of studies.filter((_study, index) => index % parts === part)) {
+  const label = original.slug ?? original.name;
+  try {
   const study = revision ? { ...original, ...revision.changes } : original;
   const repository = getStudyRepository(repositories, study.name, revision);
   if (!fileSystem.existsSync(join(repository.directory, ".git")))
@@ -54,7 +58,20 @@ for (const original of studies) {
         throw new TlaConfigError(
           `${study.name} returned ${replay.trim()} in Node. Expected ${expected}.`,
         );
-      const result = await checkNpmFile(directory, "model.ts");
+      const times: number[] = [];
+      const results = [];
+      for (const native of [undefined, process.env.TLA_BINARY]) {
+        if (native === undefined) delete process.env.TLA_NATIVE;
+        else process.env.TLA_NATIVE = native;
+        const start = performance.now();
+        results.push(await checkNpmFile(directory, "model.ts"));
+        times.push(performance.now() - start);
+      }
+      const clean = (text: string) => text.replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d|\(node:\d+\)|pid: \d+|\b\d+(min |ms|s\b)|^(Running |TLC2 Version|Starting\.\.\.|Finished in |Progress).*$/gm, "");
+      const [onNode, result] = results;
+      const isSame = onNode.exit === result.exit && clean(onNode.stdout) === clean(result.stdout) && clean(onNode.stderr) === clean(result.stderr);
+      console.log(`STUDY ${JSON.stringify([label, isPatched, isSame ? "same" : "DIFF", ...times.map(Math.round), onNode.kind, result.kind])}`);
+      if (!isSame) console.log(`DIFFTEXT ${label} ${JSON.stringify([onNode.exit, onNode.stdout.slice(-1500), onNode.stderr.slice(-1500), result.exit, result.stdout.slice(-1500), result.stderr.slice(-1500)])}`);
       const hasExpectedVerdict = isPatched
         ? result.kind === "pass" &&
           result.stdout.includes("Model checking completed. No error has been found.") &&
@@ -73,4 +90,9 @@ for (const original of studies) {
   } finally {
     fileSystem.rmSync(directory, { recursive: true, force: true });
   }
+  } catch (error) {
+    bad++;
+    console.log(`STUDYFAIL ${label} ${String(error instanceof Error ? error.message : error).slice(0, 1500).replaceAll("\n", " | ")}`);
+  }
 }
+console.log(`PART done, ${bad} failed`);

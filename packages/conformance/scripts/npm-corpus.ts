@@ -213,7 +213,8 @@ export const checkNpmFile = (directory: string, file: string, coverage?: Coverag
       note: `The npm corpus does not verify TypeScript declaration contracts.${isWpt ? " WPT browser harness and environment remain unverified." : ""}`,
     });
   return new Promise<FileResult>((resolve, reject) => {
-    const child = spawn(process.execPath, [...NPM_CHECKER_ARGUMENTS, file], {
+    const native = process.env.TLA_NATIVE;
+    const child = spawn(native ?? process.execPath, [...NPM_CHECKER_ARGUMENTS.slice(native === undefined ? 0 : 2), file], {
       cwd: directory,
       stdio: ["ignore", "pipe", "pipe"],
     });

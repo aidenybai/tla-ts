@@ -1,0 +1,42 @@
+name: npm studies on native
+on:
+  push:
+    branches: [bun-npm-studies]
+permissions:
+  contents: read
+concurrency:
+  group: npm-studies
+  cancel-in-progress: true
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        part: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/packages/conformance/test/
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: bun install --frozen-lockfile
+      - run: |
+          bun run --cwd packages/tla-ts build > dist.txt 2>&1 || { tail -20 dist.txt; exit 1; }
+          bun packages/tla-ts/scripts/build-aot.ts --outfile "$PWD/packages/tla-ts/tla-native" > build.txt 2>&1 || { tail -20 build.txt; exit 1; }
+      - run: |
+          for i in 0 1; do PART=$(( ${{ matrix.part }} * 2 + i ))/$(( 24 * 2 )) TLA_BINARY="$PWD/packages/tla-ts/tla-native" timeout 1500 bun run --cwd packages/conformance check:npm-studies > studies-$i.txt 2>&1 & done; wait
+          cat studies-*.txt > result.txt; grep -E "^(STUDYFAIL|PART|DIFFTEXT)" result.txt | cut -c1-3000; grep -c "^STUDY " result.txt; grep "PART done" result.txt | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studies-${{ matrix.part }}
+          path: result.txt
