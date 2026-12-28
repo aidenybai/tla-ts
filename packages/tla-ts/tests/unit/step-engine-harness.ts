@@ -49,8 +49,6 @@ export interface CheckSettings
   isLowerable?: boolean;
   /** The point of the native code where a stack overflow is thrown, of the overflowPoints that the check passes. */
   overflowAt?: number;
-  /** True to expand states on the worker threads, not only to record which states they would get. */
-  isThreaded?: boolean;
 }
 
 interface StepEngineHarness {
@@ -178,7 +176,7 @@ const createWorker = (
           ? { workers: 1 }
           : {
               getWorkerProgram: loaded.encodeWorkerModules(compiled.preparedModules),
-              successorWorkers: spec.settings.isThreaded ? undefined : createOfferRecorder(loaded, offers),
+              successorWorkers: createOfferRecorder(loaded, offers),
             }),
         onPrint: (text) => prints.push(text),
         onLawMet: (name) => metLaws.push(name),
