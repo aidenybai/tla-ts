@@ -1,4 +1,4 @@
-import ts from "@typescript/typescript6";
+import type ts from "@typescript/typescript6";
 import { TlaError } from "../../errors";
 import { findMemberNames } from "./dom-names";
 import { DRIVER_CODE } from "./react";
