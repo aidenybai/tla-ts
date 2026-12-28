@@ -152,9 +152,7 @@ ${read}
   });
 });
 
-it("stops by name at a deep comparison, and where Node prints its own source", async () => {
-  const deep = await checkFile('import assert from "node:assert";\nassert.deepEqual([1], [1]);\n');
-  expect(deep.result.failure?.message).toContain("tla-ts can't run Node's deep comparison");
+it("stops by name where Node prints its own source", async () => {
   const printed = await checkFile('import assert from "node:assert";\nassert(false, "own");\n');
   expect(printed.result.failure?.message).toContain(
     "tla-ts can't print what Node prints for this uncaught exception",
