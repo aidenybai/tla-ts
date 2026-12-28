@@ -1061,8 +1061,17 @@ Next ==
   });
 
   it.each([
-    ["in Init", 'PrintT("start") /\\ x \\in 0..2 /\\ PrintT(x)', "TRUE", "x <= 90", false],
+    ["in Init", 'PrintT("start") /\\ x \\in 0..2 /\\ Print(2 + 1, TRUE)', "TRUE", "x <= 90", false],
+    ["of a state in Init", "x \\in 0..2 /\\ PrintT(x)", "TRUE", "x <= 90", true],
     ["in a branch never taken", "x = 0", "TRUE", 'x <= 90 \\/ PrintT("high")', false],
+    ["of a state in a branch never taken", "x = 0", "TRUE", "x <= 90 \\/ PrintT(x)", true],
+    [
+      "in a function never applied",
+      "x = 0",
+      "TRUE",
+      'x <= 90 \\/ [n \\in 1..2 |-> PrintT("f")][1]',
+      true,
+    ],
     ["in a late step", "x = 0", 'x = 70 => PrintT("late")', "x <= 90", true],
     ["in Init and a late step", 'Print("start", x = 0)', 'x = 70 => PrintT("late")', "TRUE", true],
     ["in Init before a violation", 'Print("start", x = 0)', "TRUE", "x < 60", true],
