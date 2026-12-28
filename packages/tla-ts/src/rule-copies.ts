@@ -14,9 +14,12 @@ const getFieldBase = (code: number[], offset: number, field: number, words: numb
 
 const isRead = (kind: number) => kind === OperandKind.Word || kind === OperandKind.Array;
 
-/** Makes the operations after a copy read what it copied. */
-export const readSources = (source: number[], registers: RuleRegisters) => {
-  const code = source.slice();
+/** Visits each operation with the registers that hold a copy of another one before it. */
+const visitCopies = (
+  code: number[],
+  registers: RuleRegisters,
+  visit: (offset: number, sources: Map<number, number>) => void,
+) => {
   const words = registers.words;
   const entries = new Int32Array(code.length / OP_STRIDE + 1);
   for (const successors of getSuccessors(code)) for (const next of successors) entries[next]++;
@@ -29,19 +32,15 @@ export const readSources = (source: number[], registers: RuleRegisters) => {
     const jumped = passed.get(offset);
     if (entries[offset / OP_STRIDE] !== 1) sources = new Map();
     else if (!isPassed) sources = jumped ?? new Map();
-    for (let field = 1; field < 5; field++) {
-      if (!isRead(getOperandKind(code, offset, field))) continue;
-      const base = getFieldBase(code, offset, field, words);
-      const read = sources.get(base + code[offset + field]);
-      if (read !== undefined) code[offset + field] = read - base;
-    }
+    visit(offset, sources);
     for (const register of getEffect(code, offset, registers).changed) {
       sources.delete(register);
       for (const [copy, copied] of sources) if (copied === register) sources.delete(copy);
     }
     if (isCopy(operation) && code[offset + 1] !== code[offset + 2]) {
       const base = operation === Operation.Move ? 0 : words;
-      sources.set(base + code[offset + 1], base + code[offset + 2]);
+      const read = base + code[offset + 2];
+      sources.set(base + code[offset + 1], sources.get(read) ?? read);
     }
     if (hasTarget(operation) && operation !== Operation.SaveFrame) {
       passed.set(code[offset + 5], new Map(sources));
@@ -51,6 +50,20 @@ export const readSources = (source: number[], registers: RuleRegisters) => {
       operation !== Operation.Return &&
       operation !== Operation.RestoreFrame;
   }
+};
+
+/** Makes the operations after a copy read what it copied. */
+export const readSources = (source: number[], registers: RuleRegisters) => {
+  const code = source.slice();
+  const words = registers.words;
+  visitCopies(code, registers, (offset, sources) => {
+    for (let field = 1; field < 5; field++) {
+      if (!isRead(getOperandKind(code, offset, field))) continue;
+      const base = getFieldBase(code, offset, field, words);
+      const read = sources.get(base + code[offset + field]);
+      if (read !== undefined) code[offset + field] = read - base;
+    }
+  });
   return code;
 };
 
@@ -102,8 +115,8 @@ class CopyMerger {
     const live = new Liveness(code, this.tracked, effects);
     const successors = getSuccessors(code);
     const later = new Int32Array(width);
-    for (let index = 0; index < effects.length; index++) {
-      const offset = index * OP_STRIDE;
+    visitCopies(code, registers, (offset, sources) => {
+      const index = offset / OP_STRIDE;
       for (const register of registers.getHiddenReads(code, offset)) {
         const number = numbers[register];
         if (number !== undefined && number !== -1) this.isFixed[number] = 1;
@@ -113,21 +126,27 @@ class CopyMerger {
         const number = numbers[register];
         if (number !== undefined && number !== -1) changed.push(number);
       }
-      if (changed.length === 0) continue;
+      if (changed.length === 0) return;
       later.fill(0);
       for (const next of successors[index]) {
         for (let word = 0; word < width; word++) later[word] |= live.words[next * width + word];
       }
       if (isCopy(code[offset])) {
         const base = code[offset] === Operation.Move ? 0 : registers.words;
-        const source = numbers[base + code[offset + 2]];
-        if (source !== -1) later[source >>> 5] &= ~(1 << (source & 31));
+        const read = base + code[offset + 2];
+        const source = sources.get(read) ?? read;
+        const equal = [source];
+        for (const [copy, original] of sources) if (original === source) equal.push(copy);
+        for (const register of equal) {
+          const number = numbers[register];
+          if (number !== -1) later[number >>> 5] &= ~(1 << (number & 31));
+        }
       }
       for (const number of changed) later[number >>> 5] |= 1 << (number & 31);
       for (const number of changed) {
         for (let word = 0; word < width; word++) conflicts[number * width + word] |= later[word];
       }
-    }
+    });
     for (let item = 0; item < copied.length; item++) {
       const isGiven = registers.constants[copied[item]] === 1 || live.has(0, copied[item]);
       if (isGiven) this.isKept[item] = 1;

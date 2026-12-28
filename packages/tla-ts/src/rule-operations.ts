@@ -129,6 +129,7 @@ export const Operation = {
   UnboxAndStore: 125,
   WithPushed: 126,
   HasPushed: 127,
+  JumpMixedNotWord: 128,
 } as const;
 
 export const ItemKind = { Number: 0, Boolean: 1, Array: 2 } as const;

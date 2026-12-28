@@ -3,8 +3,11 @@ import { ItemKind, OP_STRIDE, Operation } from "./rule-operations";
 import type { RuleCall } from "./rule-program";
 import type { RuleRegisters } from "./rule-operands";
 
-const isMixedJump = (operation: number) =>
-  operation === Operation.JumpMixedLess || operation === Operation.JumpMixedAtLeast;
+const MIXED_JUMPS = new Map<number, number>([
+  [Operation.JumpMixedLess, Operation.JumpMixedLessWord],
+  [Operation.JumpMixedAtLeast, Operation.JumpMixedAtLeastWord],
+  [Operation.JumpDifferentArray, Operation.JumpMixedNotWord],
+]);
 
 /** Lets one operation do the work of the ones after it, which stay for the jumps to them. */
 export const fuseOperations = (
@@ -43,18 +46,14 @@ export const fuseOperations = (
       for (let field = 0; field < OP_STRIDE; field++) result[offset + field] = fused[field];
       continue;
     }
-    if (
-      operation === Operation.Box &&
-      second === ItemKind.Number &&
-      isMixedJump(following) &&
-      code[next + 2] === target &&
-      code[next + 1] !== target &&
-      isUnread(last, target) &&
-      isUnread(code[next + 5], target)
-    ) {
-      const isLess = following === Operation.JumpMixedLess;
-      result[offset] = isLess ? Operation.JumpMixedLessWord : Operation.JumpMixedAtLeastWord;
-      result[offset + 1] = code[next + 1];
+    const mixedJump = MIXED_JUMPS.get(following);
+    if (operation === Operation.Box && second === ItemKind.Number && mixedJump !== undefined) {
+      const isTurned = following === Operation.JumpDifferentArray && code[next + 1] === target;
+      const compared = code[next + (isTurned ? 2 : 1)];
+      if (code[next + (isTurned ? 1 : 2)] !== target || compared === target) continue;
+      if (!isUnread(last, target) || !isUnread(code[next + 5], target)) continue;
+      result[offset] = mixedJump;
+      result[offset + 1] = compared;
       result[offset + 2] = first;
       result[offset + 5] = code[next + 5];
       continue;

@@ -7691,6 +7691,75 @@ const compileExcept = (
     );
     return { steps, old, value };
   });
+  const isShareable = !isExpressionImpure([expression], program.environment, "any");
+  const emitKept = () => {
+    const paths = expression.updates.map((update) => update.path);
+    const depth = paths[0].length - 1;
+    const isShared =
+      isShareable &&
+      expression.updates.every(
+        (update, position) =>
+          position === 0 ||
+          (!usesExceptAt(update.value) &&
+            update.path.length === depth + 1 &&
+            update.path.every(
+              (step, index) => index === depth || isSamePathStep(step, paths[0][index]),
+            )),
+      );
+    if (!isShared) return undefined;
+    const result = getName(program, "x");
+    const reads: string[] = [];
+    const copies: string[] = [];
+    const root = getName(program, "s");
+    let source = root;
+    let copied = `${root}.slice()`;
+    let slot: string | undefined;
+    reads.push(`const ${source} = (${base.emit()});`);
+    const enter = (located: Step) => {
+      const container = slot === undefined ? result : getName(program, "z");
+      copies.push(`const ${container} = ${copied};`);
+      if (slot !== undefined) copies.push(`${slot} = ${container};`);
+      if (!located.isSparse) return { values: source, target: container };
+      const values = getName(program, "y");
+      const target = getName(program, "y");
+      reads.push(`const ${values} = ${source}[1];`);
+      copies.push(`const ${target} = ${container}[1].slice(); ${container}[1] = ${target};`);
+      return { values, target };
+    };
+    for (const step of updates[0].steps.slice(0, depth)) {
+      const located = step(source);
+      if (located.pack !== undefined) return undefined;
+      const entered = enter(located);
+      const index = getName(program, "i");
+      const bounds = getBoundsCheck(program, located, index, `${entered.values}.length`);
+      reads.push(`const ${index} = ${located.index};${bounds}`);
+      source = getName(program, "z");
+      reads.push(`const ${source} = ${entered.values}[${index}];`);
+      slot = `${entered.target}[${index}]`;
+      copied = `${slot}.slice()`;
+    }
+    const tests: string[] = [];
+    const writes: string[] = [];
+    let entered: ReturnType<typeof enter> | undefined;
+    for (const [position, update] of updates.entries()) {
+      const located = update.steps[depth](source);
+      if (located.pack !== undefined) return undefined;
+      entered ??= enter(located);
+      const index = getName(program, "i");
+      const value = getName(program, "e");
+      const item = `${entered.values}[${index}]`;
+      const bounds = getBoundsCheck(program, located, index, `${entered.values}.length`);
+      const isOldRead = usesExceptAt(expression.updates[position].value);
+      reads.push(
+        `const ${index} = ${located.index};${bounds}`,
+        isOldRead ? `const ${update.old} = ${item};` : "",
+        `const ${value} = ${update.value.emit()};`,
+      );
+      tests.push(`${item} === ${value}`);
+      writes.push(`${entered.target}[${index}] = ${value};`);
+    }
+    return `(() => { ${reads.join(" ")} if (${tests.join(" && ")}) return ${root}; ${copies.join(" ")} ${writes.join(" ")} return ${result}; })()`;
+  };
   return {
     type: base.type,
     emit: () => {
@@ -7783,13 +7852,14 @@ const compileExcept = (
         });
         return `(() => { let ${result} = (${base.emit()}); ${statements.join(" ")} return ${result}; })()`;
       }
+      const kept = emitKept();
+      if (kept !== undefined) return kept;
       const result = getName(program, "x");
       let shared: string | undefined;
       const getOldCode = (position: number, target: string) =>
         usesExceptAt(expression.updates[position].value)
           ? `const ${updates[position].old} = ${target}; `
           : "";
-      const isShareable = !isExpressionImpure([expression], program.environment, "any");
       const statements: string[] = [];
       for (const [position, update] of updates.entries()) {
         const path = expression.updates[position].path;

@@ -1241,6 +1241,59 @@ Next ==
     expect(typed.fingerprintDistance).toBe(interpreted.fingerprintDistance);
   });
 
+  it.each([
+    [
+      "all fields",
+      "votes' = [votes EXCEPT ![place][voter].seen = bal, ![place][voter].cast = bal]",
+    ],
+    ["@ first", "votes' = [votes EXCEPT ![place][voter].seen = IF @ < bal THEN bal ELSE @]"],
+    [
+      "@ later",
+      "votes' = [votes EXCEPT ![place][voter].seen = bal, ![place][voter].cast = IF @ < 1 THEN bal ELSE @]",
+    ],
+    [
+      "one field twice",
+      "votes' = [votes EXCEPT ![place][voter].seen = bal, ![place][voter].seen = @ % 2]",
+    ],
+    [
+      "one field twice without @",
+      "votes' = [votes EXCEPT ![place][voter].seen = 0, ![place][voter].seen = bal]",
+    ],
+    [
+      "different paths",
+      "votes' = [votes EXCEPT ![place][voter].seen = bal, ![1][voter].cast = bal]",
+    ],
+    ["whole records", "votes' = [votes EXCEPT ![place][voter] = [seen |-> bal, cast |-> 0]]"],
+  ])("keeps a function that EXCEPT doesn't change, with %s", async (_name, update) => {
+    const model = {
+      source: String.raw`---- MODULE KeptFunctions ----
+EXTENDS Naturals
+VARIABLES votes, sent, log
+Init ==
+  /\ votes = [place \in 1..2 |-> [voter \in {"a", "b"} |-> [seen |-> 0, cast |-> 0]]]
+  /\ sent = {}
+  /\ log = [last |-> 0, name |-> "a"]
+Next == \E place \in 1..2, voter \in {"a", "b"}, bal \in 0..2 :
+  /\ votes[place][voter].seen <= bal
+  /\ ${update}
+  /\ sent' = sent \cup {<<voter, bal>>}
+  /\ log' = [log EXCEPT !.last = IF bal = 2 THEN place ELSE @, !.name = voter]
+Inv == \/ votes[1]["a"].seen < 2 \/ votes[2]["b"].seen < 2 \/ log.last # 2
+====`,
+      config: "INIT Init\nNEXT Next\nCHECK_DEADLOCK FALSE",
+    };
+    const violating = { ...model, config: `${model.config}\nINVARIANT Inv` };
+    const [typed, interpreted, violated, expected] = await Promise.all([
+      check(model),
+      check({ ...model, maxSetSize: INTERPRETED_SET_SIZE }),
+      check(violating),
+      check({ ...violating, maxSetSize: INTERPRETED_SET_SIZE }),
+    ]);
+    expect(typed.distinctStates).toBeGreaterThan(50);
+    expect(typed).toEqual(interpreted);
+    expect(violated).toEqual(expected);
+  });
+
   it("checks functions that fill a 32-bit word as the interpreter does", async () => {
     const model = {
       source: String.raw`---- MODULE FullWords ----
