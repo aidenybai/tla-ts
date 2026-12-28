@@ -1,4 +1,3 @@
-// Recorded in Chrome 159: a property that sets others, or that is another name of one.
 const COMPOUND_STYLES = [
   "animation",
   "animationRange",
@@ -104,7 +103,6 @@ const RELATED_WORDS = {
   wordWrap: ["overflow"],
 };
 
-// Recorded in Chrome 159: a keyword or a length reads back as other text, such as flex: none as 0 0 auto.
 const REWRITTEN_STYLES = [
   "animation",
   "background",
