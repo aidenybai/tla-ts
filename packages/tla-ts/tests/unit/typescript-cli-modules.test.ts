@@ -2871,6 +2871,43 @@ export const neverFinishes = () => !isDone;
     });
   });
 
+  // https://github.com/aidenybai/tla-ts/issues/3719
+  it.each([
+    ["after the awaiting one", "after"],
+    ["before the awaiting one", "before"],
+    ["under a parent whose next import is sound", "parent"],
+    ["under a parent whose first import is sound", "parents"],
+    ["in a cycle", "left"],
+  ])("loads the other modules where one fails %s", (_name, entry) => {
+    const directory = copyFixtures("passing");
+    const files = Object.entries({
+      "log.mjs": "globalThis.log = [];",
+      "late.mjs": 'import "./log.mjs"; log.push("late-starts"); await 0; log.push("late-ends");',
+      "boom.mjs": 'import "./log.mjs"; log.push("boom"); throw new Error("boom");',
+      "after.mjs": 'import "./late.mjs"; import "./boom.mjs"; log.push("after-runs");',
+      "before.mjs": 'import "./boom.mjs"; import "./late.mjs"; log.push("before-runs");',
+      "sound.mjs": 'import "./late.mjs"; log.push("sound-runs");',
+      "parent.mjs": 'import "./after.mjs"; import "./sound.mjs"; log.push("parent-runs");',
+      "parents.mjs": 'import "./sound.mjs"; import "./after.mjs"; log.push("parents-runs");',
+      "left.mjs": 'import "./right.mjs"; import "./late.mjs"; log.push("left-runs");',
+      "right.mjs":
+        'import "./late.mjs"; import "./left.mjs"; import "./boom.mjs"; log.push("right-runs");',
+      "main.mjs": `import "./log.mjs";
+const watch = async (name, loading) => {
+  try { await loading; log.push(name + "-loads"); } catch (error) { log.push(name + "-fails-with-" + error.message); }
+};
+await Promise.all([watch("entry", import("./${entry}.mjs")), watch("sound", import("./sound.mjs"))]);
+await watch("entry", import("./${entry}.mjs"));
+await watch("late", import("./late.mjs"));
+throw new Error("BEGIN " + log.join() + " END");`,
+    });
+    for (const [name, text] of files) writeFileSync(join(directory, name), text);
+    const getLog = (text: string) => /BEGIN (\S+) END/.exec(text)?.[1];
+    const expected = getLog(runNode(directory, "main.mjs").stderr);
+    expect(expected).toContain("entry-fails-with-boom,late-loads");
+    expect(getLog(runCli(directory, ["main.mjs"]).stderr)).toBe(expected);
+  });
+
   it("exits with Node's warning where a module's top-level await never settles", () => {
     const directory = copyFixtures("passing");
     const script =

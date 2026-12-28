@@ -551,13 +551,14 @@ AsyncModuleExecutionFulfilled(s, m) ==
 SettleEvaluated(s, m) ==
   LET s1 == SetModule(s, m, [asyncOrder |-> -1, status |-> "evaluated"]) IN
   IF ModuleAt(s1, m).capability = Empty THEN s1 ELSE Call(s1, ModuleAt(s1, m).capability.resolve, Undefined, <<Undefined>>).s
-\* GatherAvailableAncestors (§16.2.1.6.1.3.3), returning [s, list].
+\* GatherAvailableAncestors (§16.2.1.6.1.3.3), returning [s, list]. The specification reads the
+\* cycle root of a module that threw before its cycle was complete, which has none.
 GatherAvailableAncestors(s, m, list) == GatherFrom(s, ModuleAt(s, m).asyncParents, list)
 GatherFrom(s, parents, list) ==
   IF parents = <<>> THEN [s |-> s, list |-> list] ELSE
   LET ancestor == Head(parents)
       s1 == SetModule(s, ancestor, [pendingAsync |-> ModuleAt(s, ancestor).pendingAsync - 1])
-      more == CASE ancestor \in Range(list) \/ ModuleAt(s, ModuleAt(s, ancestor).cycleRoot).error # Empty -> [s |-> s, list |-> list]
+      more == CASE ancestor \in Range(list) \/ ModuleAt(s, ancestor).error # Empty \/ ModuleAt(s, ModuleAt(s, ancestor).cycleRoot).error # Empty -> [s |-> s, list |-> list]
                 [] ModuleAt(s1, ancestor).pendingAsync # 0 -> [s |-> s1, list |-> list]
                 [] ModuleAt(s1, ancestor).hasTLA -> [s |-> s1, list |-> Append(list, ancestor)]
                 [] OTHER -> GatherAvailableAncestors(s1, ancestor, Append(list, ancestor))
