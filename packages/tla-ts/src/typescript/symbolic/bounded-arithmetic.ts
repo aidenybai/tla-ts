@@ -16,7 +16,6 @@ import { getIntegerTerm, isUnknown, Quotient, Symbolic, type JsValue, type Limit
 const LEAST_INT32 = -(2n ** 31n);
 const MOST_INT32 = 2n ** 31n - 1n;
 
-/** The largest dividend that repeated divisions of a double round as one division does. */
 const MOST_DIVIDED = 2n ** 47n;
 
 /** Arithmetic that keeps the limits of its results, and drops an operation that they make useless. */
@@ -42,7 +41,6 @@ export const createBoundedArithmetic = (heap: Heap) => {
     return value;
   };
 
-  /** A quotient by a constant as one division or as an integer, or undefined where it is neither. */
   const divideExactly = (left: JsValue, right: number): JsValue | undefined => {
     if (!Number.isInteger(right)) return undefined;
     const divisor = BigInt(right);
@@ -70,7 +68,6 @@ export const createBoundedArithmetic = (heap: Heap) => {
     return undefined;
   };
 
-  /** What an operator gives two integers of which one depends on the state. */
   const calculate = (operator: ArithmeticOperator, left: JsValue, right: JsValue): JsValue => {
     if (operator === "/") return getArithmetic(operator, left, right, heap.node);
     const first = getLimits(left);
@@ -100,7 +97,6 @@ export const createBoundedArithmetic = (heap: Heap) => {
     return limit(rounded, getQuotientLimits(limits, value.divisor, rounding));
   };
 
-  /** What a relation gives a quotient and an integer, or undefined for other numbers. */
   const relateQuotient = (
     relation: Relation,
     left: JsValue,
@@ -119,7 +115,6 @@ export const createBoundedArithmetic = (heap: Heap) => {
     );
   };
 
-  /** The signed 32-bit integer that a bitwise operator takes from a number. */
   const toInt32 = (value: Symbolic | Quotient): JsValue => {
     const whole = round("trunc", value);
     if (!(whole instanceof Symbolic)) return Number(whole) | 0;
@@ -140,7 +135,6 @@ export const createBoundedArithmetic = (heap: Heap) => {
     );
   };
 
-  /** What ~ gives a number of the state. */
   const invert = (value: JsValue): JsValue => {
     if (!isNumber(value)) return undefined;
     if (value instanceof Symbolic && value.value.inverted) {
@@ -153,7 +147,6 @@ export const createBoundedArithmetic = (heap: Heap) => {
     return inverted;
   };
 
-  /** What a bitwise operator gives a number of the state and a constant, or undefined where no formula does. */
   const applyBitwise = (
     symbol: string | undefined,
     left: JsValue,

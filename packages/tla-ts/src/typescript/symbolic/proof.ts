@@ -305,7 +305,6 @@ const getKnownRange = (decisions: readonly Decision[], bounds: Range): Range => 
   return known;
 };
 
-/** Which orders of two integers the tests so far allow. */
 const listOrders = (decisions: readonly Decision[], sides: Sides) => {
   const less = getOrderKey(sides);
   const more = getOrderKey({ left: sides.right, right: sides.left });
