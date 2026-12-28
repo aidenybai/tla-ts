@@ -3,9 +3,11 @@ import {
   forEachDefinitionExpression,
   getChildren,
   getDefinitionExpressions,
+  getLastChild,
   getReferencedName,
   isLocallyResolved,
   someChild,
+  someChildBeforeLast,
   type Bound,
   type Definition,
   type Expression,
@@ -243,309 +245,323 @@ const collectLocalFacts = (
   let curSubs: ReadonlyMap<string, Substitute> | undefined;
   const visitChild = (child: Expression) => visit(child, curLevel, curOpArg, curSubs);
   const visit = (
-    node: Expression,
-    isLevelCounted: boolean,
+    outerNode: Expression,
+    isOuterLevelCounted: boolean,
     isOperatorArgument: boolean,
-    substitutes: ReadonlyMap<string, Substitute> | undefined,
+    outerSubstitutes: ReadonlyMap<string, Substitute> | undefined,
   ) => {
-    const kind = node.kind;
-    if (kind === "Number" || kind === "String" || kind === "Decimal" || kind === "ExceptAt") {
-      if (hasSubstitutedFrames && hasSubstitutedName(node, environment.variableIndex)) {
-        if (!isOperatorArgument) row[0] |= ABOVE_CONSTANT_BOUND;
-        if (isLevelCounted) row[0] |= VARIABLE_LEVEL_FLAGS;
+    let node = outerNode;
+    let isLevelCounted = isOuterLevelCounted;
+    let substitutes = outerSubstitutes;
+    for (;;) {
+      const kind = node.kind;
+      if (kind === "Number" || kind === "String" || kind === "Decimal" || kind === "ExceptAt") {
+        if (hasSubstitutedFrames && hasSubstitutedName(node, environment.variableIndex)) {
+          if (!isOperatorArgument) row[0] |= ABOVE_CONSTANT_BOUND;
+          if (isLevelCounted) row[0] |= VARIABLE_LEVEL_FLAGS;
+        }
+        return;
       }
-      return;
-    }
-    if (
-      kind === "Record" ||
-      kind === "RecordSet" ||
-      kind === "Tuple" ||
-      kind === "SetEnumeration" ||
-      kind === "And" ||
-      kind === "Or" ||
-      kind === "If" ||
-      kind === "FieldAccess" ||
-      kind === "FunctionApplication" ||
-      kind === "Case"
-    ) {
-      if (hasSubstitutedFrames && hasSubstitutedName(node, environment.variableIndex)) {
-        if (!isOperatorArgument) row[0] |= ABOVE_CONSTANT_BOUND;
-        if (isLevelCounted) row[0] |= VARIABLE_LEVEL_FLAGS;
-      }
-      switch (kind) {
-        case "Record":
-        case "RecordSet": {
-          const fields = node.fields;
-          for (let index = 0; index < fields.length; index++) {
-            visit(fields[index].value, isLevelCounted, isOperatorArgument, substitutes);
-          }
-          return;
-        }
-        case "Tuple":
-        case "SetEnumeration": {
-          const elements = node.elements;
-          for (let index = 0; index < elements.length; index++) {
-            visit(elements[index], isLevelCounted, isOperatorArgument, substitutes);
-          }
-          return;
-        }
-        case "And":
-        case "Or": {
-          const operands = node.operands;
-          for (let index = 0; index < operands.length; index++) {
-            visit(operands[index], isLevelCounted, isOperatorArgument, substitutes);
-          }
-          return;
-        }
-        case "If":
-          visit(node.condition, isLevelCounted, isOperatorArgument, substitutes);
-          visit(node.consequent, isLevelCounted, isOperatorArgument, substitutes);
-          visit(node.alternative, isLevelCounted, isOperatorArgument, substitutes);
-          return;
-        case "FieldAccess":
-          visit(node.record, isLevelCounted, isOperatorArgument, substitutes);
-          return;
-        case "FunctionApplication": {
-          visit(node.function, isLevelCounted, isOperatorArgument, substitutes);
-          const args = node.args;
-          for (let index = 0; index < args.length; index++) {
-            visit(args[index], isLevelCounted, isOperatorArgument, substitutes);
-          }
-          return;
-        }
-        case "Case": {
-          const arms = node.arms;
-          for (let index = 0; index < arms.length; index++) {
-            visit(arms[index].condition, isLevelCounted, isOperatorArgument, substitutes);
-            visit(arms[index].body, isLevelCounted, isOperatorArgument, substitutes);
-          }
-          if (node.other !== undefined) {
-            visit(node.other, isLevelCounted, isOperatorArgument, substitutes);
-          }
-          return;
-        }
-      }
-    }
-    if (kind === "Except") row[0] |= HAS_EXCEPT;
-    if (kind === "Selection") {
-      contexts ??= new Map();
-      const seen = contexts.get(node.expression) ?? 0;
-      const context = isLevelCounted ? (isOperatorArgument ? 1 : 2) : isOperatorArgument ? 4 : 8;
-      if ((seen & context) !== 0) return;
-      contexts.set(node.expression, seen | context);
-    }
-    // TLC's getLevelBound takes an operator argument for a constant.
-    const nonconstantFlags = isOperatorArgument ? NONCONSTANT : NONCONSTANT | ABOVE_CONSTANT_BOUND;
-    const ownFlags = getOwnFlags(node);
-    if (ownFlags !== 0) row[0] |= nonconstantFlags | (ownFlags & READS_IMPURE);
-    if (isLevelCounted) row[0] |= ownFlags & TEMPORAL_LEVEL_FLAGS;
-    const isInnerLevelCounted = isLevelCounted && ownFlags === 0;
-    const name = getReferencedName(node);
-    const isLocal = name !== undefined && isLocallyResolved(node);
-    // TLC's getLevelBoundAppl returns 1 for a name that a root variable shares.
-    if (
-      hasVariables &&
-      ((isLocal &&
-        environment.variableIndex.has(
-          hasOriginalNames ? (environment.originalNames.get(name) ?? name) : name,
-        )) ||
-        ((hasSubstitutedFrames || (isLocal && kind === "Identifier")) &&
-          hasSubstitutedName(node, environment.variableIndex)))
-    ) {
-      if (!isOperatorArgument) row[0] |= ABOVE_CONSTANT_BOUND;
-      if (isInnerLevelCounted) row[0] |= VARIABLE_LEVEL_FLAGS;
-    }
-    if (name !== undefined && !isLocal) {
-      const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
-      // Deviation from TLC: getLevelBoundAppl reads the body of a SANY built-in that an INSTANCE substitutes for an operator constant, so processConstantDefns throws a NullPointerException on a definition that applies it.
-      const builtin = environment.builtins.get(target);
-      let definition = environment.definitions.get(target);
-      if (definition === undefined && builtin?.isReplacedBodyAnalyzed === true) {
-        definition = environment.replacedDefinitions.get(target);
-      }
-      const isOverridden = hasConstants && environment.constants.has(name);
-      const variableIndex = hasVariables ? environment.variableIndex.get(name) : undefined;
       if (
-        variableIndex !== undefined ||
-        builtin?.isStateLevel ||
-        (hasVariables && definition !== undefined && environment.variableIndex.has(definition.name))
+        kind === "Record" ||
+        kind === "RecordSet" ||
+        kind === "Tuple" ||
+        kind === "SetEnumeration" ||
+        kind === "And" ||
+        kind === "Or" ||
+        kind === "If" ||
+        kind === "FieldAccess" ||
+        kind === "FunctionApplication" ||
+        kind === "Case"
       ) {
-        // TLC's getLevelBound takes an operator argument for a constant.
-        row[0] |=
-          kind === "Identifier" && builtin && builtin.arity > 0 ? NONCONSTANT : nonconstantFlags;
+        if (hasSubstitutedFrames && hasSubstitutedName(node, environment.variableIndex)) {
+          if (!isOperatorArgument) row[0] |= ABOVE_CONSTANT_BOUND;
+          if (isLevelCounted) row[0] |= VARIABLE_LEVEL_FLAGS;
+        }
+        switch (kind) {
+          case "Record":
+          case "RecordSet": {
+            const fields = node.fields;
+            for (let index = 0; index < fields.length; index++) {
+              visit(fields[index].value, isLevelCounted, isOperatorArgument, substitutes);
+            }
+            return;
+          }
+          case "Tuple":
+          case "SetEnumeration": {
+            const elements = node.elements;
+            for (let index = 0; index < elements.length; index++) {
+              visit(elements[index], isLevelCounted, isOperatorArgument, substitutes);
+            }
+            return;
+          }
+          case "And":
+          case "Or": {
+            const operands = node.operands;
+            for (let index = 0; index < operands.length; index++) {
+              visit(operands[index], isLevelCounted, isOperatorArgument, substitutes);
+            }
+            return;
+          }
+          case "If":
+            visit(node.condition, isLevelCounted, isOperatorArgument, substitutes);
+            visit(node.consequent, isLevelCounted, isOperatorArgument, substitutes);
+            node = node.alternative;
+            continue;
+          case "FieldAccess":
+            visit(node.record, isLevelCounted, isOperatorArgument, substitutes);
+            return;
+          case "FunctionApplication": {
+            visit(node.function, isLevelCounted, isOperatorArgument, substitutes);
+            const args = node.args;
+            for (let index = 0; index < args.length; index++) {
+              visit(args[index], isLevelCounted, isOperatorArgument, substitutes);
+            }
+            return;
+          }
+          case "Case": {
+            const arms = node.arms;
+            for (let index = 0; index < arms.length; index++) {
+              visit(arms[index].condition, isLevelCounted, isOperatorArgument, substitutes);
+              visit(arms[index].body, isLevelCounted, isOperatorArgument, substitutes);
+            }
+            if (node.other !== undefined) {
+              visit(node.other, isLevelCounted, isOperatorArgument, substitutes);
+            }
+            return;
+          }
+        }
       }
-      if (variableIndex !== undefined) {
+      if (kind === "Except") row[0] |= HAS_EXCEPT;
+      if (kind === "Selection") {
+        contexts ??= new Map();
+        const seen = contexts.get(node.expression) ?? 0;
+        const context = isLevelCounted ? (isOperatorArgument ? 1 : 2) : isOperatorArgument ? 4 : 8;
+        if ((seen & context) !== 0) return;
+        contexts.set(node.expression, seen | context);
+      }
+      // TLC's getLevelBound takes an operator argument for a constant.
+      const nonconstantFlags = isOperatorArgument
+        ? NONCONSTANT
+        : NONCONSTANT | ABOVE_CONSTANT_BOUND;
+      const ownFlags = getOwnFlags(node);
+      if (ownFlags !== 0) row[0] |= nonconstantFlags | (ownFlags & READS_IMPURE);
+      if (isLevelCounted) row[0] |= ownFlags & TEMPORAL_LEVEL_FLAGS;
+      const isInnerLevelCounted = isLevelCounted && ownFlags === 0;
+      const name = getReferencedName(node);
+      const isLocal = name !== undefined && isLocallyResolved(node);
+      // TLC's getLevelBoundAppl returns 1 for a name that a root variable shares.
+      if (
+        hasVariables &&
+        ((isLocal &&
+          environment.variableIndex.has(
+            hasOriginalNames ? (environment.originalNames.get(name) ?? name) : name,
+          )) ||
+          ((hasSubstitutedFrames || (isLocal && kind === "Identifier")) &&
+            hasSubstitutedName(node, environment.variableIndex)))
+      ) {
+        if (!isOperatorArgument) row[0] |= ABOVE_CONSTANT_BOUND;
         if (isInnerLevelCounted) row[0] |= VARIABLE_LEVEL_FLAGS;
-        if (!isOverridden) row[1 + (variableIndex >>> 5)] |= 1 << (variableIndex & 31);
       }
-      if (definition) {
-        names.push(name);
-        callees.push(definition);
-        edgeFlags.push(
-          (isOverridden ? OVERRIDDEN_EDGE : 0) |
-            (isInnerLevelCounted ? LEVEL_EDGE : 0) |
-            // TLC's getLevelBound reads neither an operator argument's body nor a theorem's.
-            (isOperatorArgument ||
-            kind === "OperatorReference" ||
-            (kind === "Identifier" &&
-              definition.kind === "Operator" &&
-              definition.params.length > 0) ||
-            (hasTheorems && environment.theorems.has(target))
-              ? 0
-              : BOUND_EDGE) |
-            (target !== name ? SUBSTITUTE_EDGE : 0),
-        );
-        owners.push(owner);
-      } else {
-        if (hasReplacedDefinitions) {
-          const replaced = environment.replacedDefinitions.get(target);
-          if (replaced) {
-            replacedReferences.push({
-              name,
-              flags:
-                (isInnerLevelCounted ? LEVEL_EDGE : 0) |
-                (isOperatorArgument ||
-                kind === "OperatorReference" ||
-                (kind === "Identifier" &&
-                  replaced.kind === "Operator" &&
-                  replaced.params.length > 0)
-                  ? 0
-                  : BOUND_EDGE),
-              owner,
-            });
-          }
+      if (name !== undefined && !isLocal) {
+        const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
+        // Deviation from TLC: getLevelBoundAppl reads the body of a SANY built-in that an INSTANCE substitutes for an operator constant, so processConstantDefns throws a NullPointerException on a definition that applies it.
+        const builtin = environment.builtins.get(target);
+        let definition = environment.definitions.get(target);
+        if (definition === undefined && builtin?.isReplacedBodyAnalyzed === true) {
+          definition = environment.replacedDefinitions.get(target);
         }
-        const builtinName = builtin?.name ?? target;
-        const firstChar = builtinName.charCodeAt(0);
-        const isPotentialSpecial =
-          (firstChar >= 65 && firstChar <= 90) || firstChar === 92 || firstChar === 110;
-        const isImpure =
-          builtin?.isStateLevel === true ||
-          (isPotentialSpecial && IMPURE_BUILTINS.has(builtinName));
-        if (isImpure) {
-          const isLevelRead =
-            builtinName === "TLCGet" &&
-            node.kind === "Apply" &&
-            node.args.length === 1 &&
-            node.args[0].kind === "String" &&
-            node.args[0].value === "level";
-          const isPrint = builtinName === "Print" || builtinName === "PrintT";
-          addEffects(
-            IMPURE |
-              (builtinName === "Assert"
-                ? 0
-                : isLevelRead
-                  ? LEVEL_READ
-                  : isPrint
-                    ? REPEATED_EFFECT
-                    : REPEATED_EFFECT | NON_PRINT_EFFECT) |
-              (builtinName === "Trace" ? TRACE_READ : 0),
-          );
-        }
-        if (isPotentialSpecial) {
-          if (STREAMED_BUILTINS.has(builtinName)) addEffects(STREAMED);
-          const isRandom = builtin !== undefined && RANDOM_BUILTINS.has(builtin.name);
-          if (isRandom) addEffects(RANDOM);
-          if (builtinName === "TLCEval") addEffects(TLC_EVAL);
-          if (!isOverridden && (isImpure || isRandom)) row[0] |= READS_IMPURE;
-        } else if (!isOverridden && isImpure) {
-          row[0] |= READS_IMPURE;
-        }
+        const isOverridden = hasConstants && environment.constants.has(name);
+        const variableIndex = hasVariables ? environment.variableIndex.get(name) : undefined;
         if (
-          isInnerLevelCounted &&
-          !isOverridden &&
-          variableIndex === undefined &&
-          builtin?.isStateLevel &&
-          !builtin.isLevelConstant
+          variableIndex !== undefined ||
+          builtin?.isStateLevel ||
+          (hasVariables &&
+            definition !== undefined &&
+            environment.variableIndex.has(definition.name))
         ) {
-          row[0] |= builtin.isActionLevel ? ACTION_LEVEL_FLAGS : VARIABLE_LEVEL_FLAGS;
+          // TLC's getLevelBound takes an operator argument for a constant.
+          row[0] |=
+            kind === "Identifier" && builtin && builtin.arity > 0 ? NONCONSTANT : nonconstantFlags;
         }
-      }
-    }
-    const substitute = isLocal && substitutes !== undefined ? substitutes.get(name) : undefined;
-    if (substitute) {
-      visit(substitute.body, isInnerLevelCounted, isOperatorArgument, substitute.substitutes);
-    }
-    if (kind === "Identifier" || kind === "OperatorReference") return;
-    if (kind === "Apply") {
-      const args = node.args;
-      for (let index = 0; index < args.length; index++) {
-        visit(args[index], isInnerLevelCounted, isOperatorArgument, substitutes);
-      }
-      return;
-    }
-    // TLC's SubstInNode binds an instance's substitute lazily, so its level counts only where the instanced definition reads it.
-    let isSpecialLet = false;
-    if (kind === "Let") {
-      if (environment.boundSubstitutions.lets.has(node)) {
-        isSpecialLet = true;
-      } else {
-        const letDefinitions = node.definitions;
-        for (let index = 0; index < letDefinitions.length; index++) {
-          const letDefinition = letDefinitions[index];
-          if (isLetSubstitute(letDefinition) || "standardDefinition" in letDefinition) {
-            isSpecialLet = true;
-            break;
+        if (variableIndex !== undefined) {
+          if (isInnerLevelCounted) row[0] |= VARIABLE_LEVEL_FLAGS;
+          if (!isOverridden) row[1 + (variableIndex >>> 5)] |= 1 << (variableIndex & 31);
+        }
+        if (definition) {
+          names.push(name);
+          callees.push(definition);
+          edgeFlags.push(
+            (isOverridden ? OVERRIDDEN_EDGE : 0) |
+              (isInnerLevelCounted ? LEVEL_EDGE : 0) |
+              // TLC's getLevelBound reads neither an operator argument's body nor a theorem's.
+              (isOperatorArgument ||
+              kind === "OperatorReference" ||
+              (kind === "Identifier" &&
+                definition.kind === "Operator" &&
+                definition.params.length > 0) ||
+              (hasTheorems && environment.theorems.has(target))
+                ? 0
+                : BOUND_EDGE) |
+              (target !== name ? SUBSTITUTE_EDGE : 0),
+          );
+          owners.push(owner);
+        } else {
+          if (hasReplacedDefinitions) {
+            const replaced = environment.replacedDefinitions.get(target);
+            if (replaced) {
+              replacedReferences.push({
+                name,
+                flags:
+                  (isInnerLevelCounted ? LEVEL_EDGE : 0) |
+                  (isOperatorArgument ||
+                  kind === "OperatorReference" ||
+                  (kind === "Identifier" &&
+                    replaced.kind === "Operator" &&
+                    replaced.params.length > 0)
+                    ? 0
+                    : BOUND_EDGE),
+                owner,
+              });
+            }
+          }
+          const builtinName = builtin?.name ?? target;
+          const firstChar = builtinName.charCodeAt(0);
+          const isPotentialSpecial =
+            (firstChar >= 65 && firstChar <= 90) || firstChar === 92 || firstChar === 110;
+          const isImpure =
+            builtin?.isStateLevel === true ||
+            (isPotentialSpecial && IMPURE_BUILTINS.has(builtinName));
+          if (isImpure) {
+            const isLevelRead =
+              builtinName === "TLCGet" &&
+              node.kind === "Apply" &&
+              node.args.length === 1 &&
+              node.args[0].kind === "String" &&
+              node.args[0].value === "level";
+            const isPrint = builtinName === "Print" || builtinName === "PrintT";
+            addEffects(
+              IMPURE |
+                (builtinName === "Assert"
+                  ? 0
+                  : isLevelRead
+                    ? LEVEL_READ
+                    : isPrint
+                      ? REPEATED_EFFECT
+                      : REPEATED_EFFECT | NON_PRINT_EFFECT) |
+                (builtinName === "Trace" ? TRACE_READ : 0),
+            );
+          }
+          if (isPotentialSpecial) {
+            if (STREAMED_BUILTINS.has(builtinName)) addEffects(STREAMED);
+            const isRandom = builtin !== undefined && RANDOM_BUILTINS.has(builtin.name);
+            if (isRandom) addEffects(RANDOM);
+            if (builtinName === "TLCEval") addEffects(TLC_EVAL);
+            if (!isOverridden && (isImpure || isRandom)) row[0] |= READS_IMPURE;
+          } else if (!isOverridden && isImpure) {
+            row[0] |= READS_IMPURE;
+          }
+          if (
+            isInnerLevelCounted &&
+            !isOverridden &&
+            variableIndex === undefined &&
+            builtin?.isStateLevel &&
+            !builtin.isLevelConstant
+          ) {
+            row[0] |= builtin.isActionLevel ? ACTION_LEVEL_FLAGS : VARIABLE_LEVEL_FLAGS;
           }
         }
       }
-    }
-    if (kind === "Let" && isSpecialLet) {
-      const isBound = environment.boundSubstitutions.lets.has(node);
-      const innerSubstitutes = new Map(substitutes);
-      for (const definition of node.definitions) {
-        if (isBound || isLetSubstitute(definition)) {
-          innerSubstitutes.set(definition.name, { body: definition.body, substitutes });
+      const substitute = isLocal && substitutes !== undefined ? substitutes.get(name) : undefined;
+      if (substitute) {
+        visit(substitute.body, isInnerLevelCounted, isOperatorArgument, substitute.substitutes);
+      }
+      if (kind === "Identifier" || kind === "OperatorReference") return;
+      if (kind === "Apply") {
+        const args = node.args;
+        for (let index = 0; index < args.length; index++) {
+          visit(args[index], isInnerLevelCounted, isOperatorArgument, substitutes);
+        }
+        return;
+      }
+      // TLC's SubstInNode binds an instance's substitute lazily, so its level counts only where the instanced definition reads it.
+      let isSpecialLet = false;
+      if (kind === "Let") {
+        if (environment.boundSubstitutions.lets.has(node)) {
+          isSpecialLet = true;
+        } else {
+          const letDefinitions = node.definitions;
+          for (let index = 0; index < letDefinitions.length; index++) {
+            const letDefinition = letDefinitions[index];
+            if (isLetSubstitute(letDefinition) || "standardDefinition" in letDefinition) {
+              isSpecialLet = true;
+              break;
+            }
+          }
         }
       }
-      for (const definition of node.definitions) {
-        if (isBound || isLetSubstitute(definition)) continue;
-        // TLC's getLevelBound reads a standard operator's TLA+ definition, not the builtin a LET instance's alias forwards to.
-        if ("standardDefinition" in definition) {
-          visit(definition.body, isInnerLevelCounted, true, innerSubstitutes);
-          for (const expression of getDefinitionExpressions(definition.standardDefinition))
-            visit(expression, false, isOperatorArgument, undefined);
-          continue;
+      if (kind === "Let" && isSpecialLet) {
+        const isBound = environment.boundSubstitutions.lets.has(node);
+        const innerSubstitutes = new Map(substitutes);
+        for (const definition of node.definitions) {
+          if (isBound || isLetSubstitute(definition)) {
+            innerSubstitutes.set(definition.name, { body: definition.body, substitutes });
+          }
         }
-        for (const child of getDefinitionExpressions(definition))
-          visit(child, isInnerLevelCounted, isOperatorArgument, innerSubstitutes);
+        for (const definition of node.definitions) {
+          if (isBound || isLetSubstitute(definition)) continue;
+          // TLC's getLevelBound reads a standard operator's TLA+ definition, not the builtin a LET instance's alias forwards to.
+          if ("standardDefinition" in definition) {
+            visit(definition.body, isInnerLevelCounted, true, innerSubstitutes);
+            for (const expression of getDefinitionExpressions(definition.standardDefinition))
+              visit(expression, false, isOperatorArgument, undefined);
+            continue;
+          }
+          for (const child of getDefinitionExpressions(definition))
+            visit(child, isInnerLevelCounted, isOperatorArgument, innerSubstitutes);
+        }
+        node = node.body;
+        isLevelCounted = isInnerLevelCounted;
+        substitutes = innerSubstitutes;
+        continue;
       }
-      visit(node.body, isInnerLevelCounted, isOperatorArgument, innerSubstitutes);
-      return;
-    }
-    if (node.kind !== "Let" || !lets) {
+      if (node.kind !== "Let") {
+        const prevLevel = curLevel;
+        const prevOpArg = curOpArg;
+        const prevSubs = curSubs;
+        curLevel = isInnerLevelCounted;
+        curOpArg = isOperatorArgument || kind === "Lambda";
+        curSubs = substitutes;
+        forEachChild(node, visitChild);
+        curLevel = prevLevel;
+        curOpArg = prevOpArg;
+        curSubs = prevSubs;
+        return;
+      }
+      const outer = owner;
       const prevLevel = curLevel;
       const prevOpArg = curOpArg;
       const prevSubs = curSubs;
       curLevel = isInnerLevelCounted;
-      curOpArg = isOperatorArgument || kind === "Lambda";
+      curOpArg = isOperatorArgument;
       curSubs = substitutes;
-      forEachChild(node, visitChild);
+      const definitions = node.definitions;
+      for (let index = 0; index < definitions.length; index++) {
+        const definition = definitions[index];
+        if (lets) {
+          owner = lets.parents.push(outer) - 1;
+          lets.effects.push(0);
+          lets.numbers.set(definition, owner);
+        }
+        forEachDefinitionExpression(definition, visitChild);
+        owner = outer;
+      }
       curLevel = prevLevel;
       curOpArg = prevOpArg;
       curSubs = prevSubs;
-      return;
+      node = node.body;
+      isLevelCounted = isInnerLevelCounted;
     }
-    const outer = owner;
-    const prevLevel = curLevel;
-    const prevOpArg = curOpArg;
-    const prevSubs = curSubs;
-    curLevel = isInnerLevelCounted;
-    curOpArg = isOperatorArgument;
-    curSubs = substitutes;
-    const definitions = node.definitions;
-    for (let index = 0; index < definitions.length; index++) {
-      const definition = definitions[index];
-      owner = lets.parents.push(outer) - 1;
-      lets.effects.push(0);
-      lets.numbers.set(definition, owner);
-      forEachDefinitionExpression(definition, visitChild);
-      owner = outer;
-    }
-    curLevel = prevLevel;
-    curOpArg = prevOpArg;
-    curSubs = prevSubs;
-    visit(node.body, isInnerLevelCounted, isOperatorArgument, substitutes);
   };
   for (const expression of expressions) visit(expression, true, false, undefined);
   return { row, names, callees, edgeFlags, owners, replacedReferences };
@@ -6961,13 +6977,18 @@ const getOuterReach = (
 ) => {
   if (scope.size === 0) return 0;
   let reach = 0;
-  const visit = (node: Expression): boolean => {
-    const name = getReferencedName(node);
-    if (name !== undefined && (isLocallyResolved(node) || node.kind === "OperatorReference")) {
-      reach |= scope.get(name) ?? 0;
-      if ((reach & mask) === mask) return true;
+  const visit = (expression: Expression): boolean => {
+    let node = expression;
+    for (;;) {
+      const name = getReferencedName(node);
+      if (name !== undefined && (isLocallyResolved(node) || node.kind === "OperatorReference")) {
+        reach |= scope.get(name) ?? 0;
+        if ((reach & mask) === mask) return true;
+      }
+      if (node.kind !== "If" && node.kind !== "Let") return someChild(node, visit);
+      if (someChildBeforeLast(node, visit)) return true;
+      node = getLastChild(node);
     }
-    return someChild(node, visit);
   };
   for (let index = 0; index < expressions.length; index++) {
     if (visit(expressions[index])) break;
@@ -7010,47 +7031,54 @@ const collectReachedBodies = (
   const hasSubstitutions = environment.substitutions.size > 0;
   const hasConstants = environment.constants.size > 0;
   const hasEffect = (expressions: Expression[]) => {
-    const visitNode = (node: Expression): boolean => {
-      if (
-        node.kind === "Let" &&
-        (environment.boundSubstitutions.lets.has(node) ||
-          node.definitions.some((d) => isLetSubstitute(d) || "standardDefinition" in d))
-      ) {
-        const facts = collectLocalFacts([node], environment, words);
-        return (
-          (facts.row[0] & EFFECT_MASK) !== 0 ||
-          facts.callees.some(
-            (callee, edge) =>
-              (facts.edgeFlags[edge] & OVERRIDDEN_EDGE) === 0 &&
-              isEffectfulDefinition(effectRows.ids.get(callee) ?? -1),
-          )
-        );
-      }
-      const name = getReferencedName(node);
-      if (name !== undefined && !isLocallyResolved(node)) {
-        const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
-        const definition = getAnalyzedDefinition(environment, target);
-        const isOverridden = hasConstants && environment.constants.has(name);
-        if (definition !== undefined) {
-          if (!isOverridden && isEffectfulDefinition(effectRows.ids.get(definition) ?? -1)) {
-            return true;
-          }
-        } else {
-          const builtin = environment.builtins.get(target);
-          const builtinName = builtin?.name ?? target;
-          if (IMPURE_BUILTINS.has(builtinName) || builtin?.isStateLevel === true) {
-            const isLevelRead =
-              builtinName === "TLCGet" &&
-              node.kind === "Apply" &&
-              node.args.length === 1 &&
-              node.args[0].kind === "String" &&
-              node.args[0].value === "level";
-            if (builtinName !== "Assert" && !isLevelRead) return true;
-          }
-          if (builtin !== undefined && RANDOM_BUILTINS.has(builtin.name)) return true;
+    const visitNode = (expression: Expression): boolean => {
+      let node = expression;
+      for (;;) {
+        if (
+          node.kind === "Let" &&
+          (environment.boundSubstitutions.lets.has(node) ||
+            node.definitions.some(
+              (inner) => isLetSubstitute(inner) || "standardDefinition" in inner,
+            ))
+        ) {
+          const facts = collectLocalFacts([node], environment, words);
+          return (
+            (facts.row[0] & EFFECT_MASK) !== 0 ||
+            facts.callees.some(
+              (callee, edge) =>
+                (facts.edgeFlags[edge] & OVERRIDDEN_EDGE) === 0 &&
+                isEffectfulDefinition(effectRows.ids.get(callee) ?? -1),
+            )
+          );
         }
+        const name = getReferencedName(node);
+        if (name !== undefined && !isLocallyResolved(node)) {
+          const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
+          const definition = getAnalyzedDefinition(environment, target);
+          const isOverridden = hasConstants && environment.constants.has(name);
+          if (definition !== undefined) {
+            if (!isOverridden && isEffectfulDefinition(effectRows.ids.get(definition) ?? -1)) {
+              return true;
+            }
+          } else {
+            const builtin = environment.builtins.get(target);
+            const builtinName = builtin?.name ?? target;
+            if (IMPURE_BUILTINS.has(builtinName) || builtin?.isStateLevel === true) {
+              const isLevelRead =
+                builtinName === "TLCGet" &&
+                node.kind === "Apply" &&
+                node.args.length === 1 &&
+                node.args[0].kind === "String" &&
+                node.args[0].value === "level";
+              if (builtinName !== "Assert" && !isLevelRead) return true;
+            }
+            if (builtin !== undefined && RANDOM_BUILTINS.has(builtin.name)) return true;
+          }
+        }
+        if (node.kind !== "If" && node.kind !== "Let") return someChild(node, visitNode);
+        if (someChildBeforeLast(node, visitNode)) return true;
+        node = getLastChild(node);
       }
-      return someChild(node, visitNode);
     };
     for (let index = 0; index < expressions.length; index++) {
       if (visitNode(expressions[index])) return true;
@@ -7058,42 +7086,49 @@ const collectReachedBodies = (
     return false;
   };
   const hasStream = (expressions: Expression[]) => {
-    const visitNode = (node: Expression): boolean => {
-      if (
-        node.kind === "Let" &&
-        (environment.boundSubstitutions.lets.has(node) ||
-          node.definitions.some((d) => isLetSubstitute(d) || "standardDefinition" in d))
-      ) {
-        const facts = collectLocalFacts([node], environment, words);
-        return (
-          (facts.row[0] & STREAMED) !== 0 ||
-          facts.callees.some((callee, edge) => {
-            const flags = effectRows.rows[(effectRows.ids.get(callee) ?? -1) * words];
-            return (
-              isPurityInherited(callee, facts.edgeFlags[edge], flags) && (flags & STREAMED) !== 0
-            );
-          })
-        );
-      }
-      const name = getReferencedName(node);
-      if (name !== undefined && !isLocallyResolved(node)) {
-        const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
-        const definition = getAnalyzedDefinition(environment, target);
-        if (definition !== undefined) {
-          const flags = effectRows.rows[(effectRows.ids.get(definition) ?? -1) * words];
-          if (
-            (flags & STREAMED) !== 0 &&
-            isPurityInherited(definition, target !== name ? SUBSTITUTE_EDGE : 0, flags)
-          ) {
-            return true;
-          }
-        } else {
-          const builtin = environment.builtins.get(target);
-          const builtinName = builtin?.name ?? target;
-          if (STREAMED_BUILTINS.has(builtinName)) return true;
+    const visitNode = (expression: Expression): boolean => {
+      let node = expression;
+      for (;;) {
+        if (
+          node.kind === "Let" &&
+          (environment.boundSubstitutions.lets.has(node) ||
+            node.definitions.some(
+              (inner) => isLetSubstitute(inner) || "standardDefinition" in inner,
+            ))
+        ) {
+          const facts = collectLocalFacts([node], environment, words);
+          return (
+            (facts.row[0] & STREAMED) !== 0 ||
+            facts.callees.some((callee, edge) => {
+              const flags = effectRows.rows[(effectRows.ids.get(callee) ?? -1) * words];
+              return (
+                isPurityInherited(callee, facts.edgeFlags[edge], flags) && (flags & STREAMED) !== 0
+              );
+            })
+          );
         }
+        const name = getReferencedName(node);
+        if (name !== undefined && !isLocallyResolved(node)) {
+          const target = hasSubstitutions ? (environment.substitutions.get(name) ?? name) : name;
+          const definition = getAnalyzedDefinition(environment, target);
+          if (definition !== undefined) {
+            const flags = effectRows.rows[(effectRows.ids.get(definition) ?? -1) * words];
+            if (
+              (flags & STREAMED) !== 0 &&
+              isPurityInherited(definition, target !== name ? SUBSTITUTE_EDGE : 0, flags)
+            ) {
+              return true;
+            }
+          } else {
+            const builtin = environment.builtins.get(target);
+            const builtinName = builtin?.name ?? target;
+            if (STREAMED_BUILTINS.has(builtinName)) return true;
+          }
+        }
+        if (node.kind !== "If" && node.kind !== "Let") return someChild(node, visitNode);
+        if (someChildBeforeLast(node, visitNode)) return true;
+        node = getLastChild(node);
       }
-      return someChild(node, visitNode);
     };
     for (let index = 0; index < expressions.length; index++) {
       if (visitNode(expressions[index])) return true;
@@ -7177,6 +7212,53 @@ const collectReachedBodies = (
     unwindBindings(mark);
     visitBounds(definition.bounds, definition.body, PARAMETER_REACH, isEffectful, isStreamed);
   };
+  const visitLetDefinitions = (
+    node: Expression & { kind: "Let" },
+    isEffectful: boolean,
+    isStreamed: boolean,
+  ) => {
+    const isRecursive = node.definitions.some((definition) => definition.isRecursive);
+    const sharedReach = isRecursive
+      ? getDefinitionReach(
+          node.definitions.flatMap(getDefinitionExpressions),
+          isEffectful,
+          isStreamed,
+        )
+      : 0;
+    for (let index = 0; index < node.definitions.length; index++) {
+      const definition = node.definitions[index];
+      const reach = isRecursive
+        ? sharedReach
+        : !isEffectful && !isStreamed && scope.size === 0
+          ? 0
+          : getDefinitionReach(getDefinitionExpressions(definition), isEffectful, isStreamed);
+      if ((reach & EFFECT_REACH) !== 0 && definition.kind === "Operator") {
+        varyingBodies.add(definition.body);
+      }
+      if ((reach & STREAM_REACH) !== 0) streamedBodies.add(definition.body);
+      if (reach !== 0) {
+        pushBinding(definition.name, isParameterized(definition) ? reach | OPERATOR_NAME : reach);
+      }
+    }
+    for (let index = 0; index < node.definitions.length; index++) {
+      visitDefinition(node.definitions[index], isEffectful, isStreamed);
+    }
+  };
+  const visitBranches = (expression: Expression, isEffectful: boolean, isStreamed: boolean) => {
+    const mark = savedNames.length;
+    let node = expression;
+    while (node.kind === "If" || node.kind === "Let") {
+      if (node.kind === "If") {
+        visit(node.condition, isEffectful, isStreamed);
+        visit(node.consequent, isEffectful, isStreamed);
+      } else {
+        visitLetDefinitions(node, isEffectful, isStreamed);
+      }
+      node = getLastChild(node);
+    }
+    visit(node, isEffectful, isStreamed);
+    unwindBindings(mark);
+  };
   let isCurrentEffectful = false;
   let isCurrentStreamed = false;
   const visitChild = (child: Expression) => visit(child, isCurrentEffectful, isCurrentStreamed);
@@ -7199,41 +7281,9 @@ const collectReachedBodies = (
         unwindBindings(mark);
         return;
       }
-      case "Let": {
-        const isRecursive = node.definitions.some((definition) => definition.isRecursive);
-        const sharedReach = isRecursive
-          ? getDefinitionReach(
-              node.definitions.flatMap(getDefinitionExpressions),
-              isEffectful,
-              isStreamed,
-            )
-          : 0;
-        const mark = savedNames.length;
-        for (let index = 0; index < node.definitions.length; index++) {
-          const definition = node.definitions[index];
-          const reach = isRecursive
-            ? sharedReach
-            : !isEffectful && !isStreamed && scope.size === 0
-              ? 0
-              : getDefinitionReach(getDefinitionExpressions(definition), isEffectful, isStreamed);
-          if ((reach & EFFECT_REACH) !== 0 && definition.kind === "Operator") {
-            varyingBodies.add(definition.body);
-          }
-          if ((reach & STREAM_REACH) !== 0) streamedBodies.add(definition.body);
-          if (reach !== 0) {
-            pushBinding(
-              definition.name,
-              isParameterized(definition) ? reach | OPERATOR_NAME : reach,
-            );
-          }
-        }
-        for (let index = 0; index < node.definitions.length; index++) {
-          visitDefinition(node.definitions[index], isEffectful, isStreamed);
-        }
-        visit(node.body, isEffectful, isStreamed);
-        unwindBindings(mark);
-        return;
-      }
+      case "If":
+      case "Let":
+        return visitBranches(node, isEffectful, isStreamed);
       case "FunctionConstruction":
         addBody([node.body], node.body, isEffectful);
         return visitBounds(node.bounds, node.body, PARAMETER_REACH, isEffectful, isStreamed);
@@ -7266,13 +7316,18 @@ const collectReachedBodies = (
   const PURE_INF = 0x7fffffff;
   const hasPureOuterReach = (expressions: Expression[]) => {
     if (scope.size === 0) return false;
-    const visitCheck = (node: Expression): boolean => {
-      const name = getReferencedName(node);
-      if (name !== undefined && (isLocallyResolved(node) || node.kind === "OperatorReference")) {
-        const boundDepth = scope.get(name);
-        if (boundDepth !== undefined && boundDepth > 0) return true;
+    const visitCheck = (expression: Expression): boolean => {
+      let node = expression;
+      for (;;) {
+        const name = getReferencedName(node);
+        if (name !== undefined && (isLocallyResolved(node) || node.kind === "OperatorReference")) {
+          const boundDepth = scope.get(name);
+          if (boundDepth !== undefined && boundDepth > 0) return true;
+        }
+        if (node.kind !== "If" && node.kind !== "Let") return someChild(node, visitCheck);
+        if (someChildBeforeLast(node, visitCheck)) return true;
+        node = getLastChild(node);
       }
-      return someChild(node, visitCheck);
     };
     for (let index = 0; index < expressions.length; index++) {
       if (visitCheck(expressions[index])) return true;
@@ -7311,6 +7366,81 @@ const collectReachedBodies = (
     unwindBindings(mark);
     return bodyMin < setMin ? bodyMin : setMin;
   };
+  const visitPureLetDefinitions = (node: Expression & { kind: "Let" }, depth: number) => {
+    const defs = node.definitions;
+    let isRecursive = false;
+    let hasFunction = false;
+    for (let index = 0; index < defs.length; index++) {
+      if (defs[index].isRecursive) isRecursive = true;
+      if (defs[index].kind === "Function") hasFunction = true;
+    }
+    if (isRecursive || hasFunction) {
+      let min = PURE_INF;
+      const sharedReach = isRecursive
+        ? hasPureOuterReach(defs.flatMap(getDefinitionExpressions))
+        : false;
+      for (let index = 0; index < defs.length; index++) {
+        const def = defs[index];
+        const reach = isRecursive
+          ? sharedReach
+          : scope.size === 0
+            ? false
+            : hasPureOuterReach(getDefinitionExpressions(def));
+        if (reach) {
+          pushPureBinding(def.name, depth);
+          if (depth < min) min = depth;
+        }
+      }
+      for (let index = 0; index < defs.length; index++) {
+        const def = defs[index];
+        const defMin = visitPureDefinition(def, depth);
+        if (defMin < min) min = defMin;
+      }
+      return min;
+    }
+    let min = PURE_INF;
+    for (let index = 0; index < defs.length; index++) {
+      const def = defs[index];
+      if (def.kind !== "Operator") continue;
+      let defMin: number;
+      if (def.params.length === 0) {
+        defMin = visitPure(def.body, depth);
+      } else {
+        const paramMark = savedNames.length;
+        const innerDepth = depth + 1;
+        for (let paramIndex = 0; paramIndex < def.params.length; paramIndex++) {
+          pushPureBinding(def.params[paramIndex].name, innerDepth);
+        }
+        defMin = visitPure(def.body, innerDepth);
+        unwindBindings(paramMark);
+      }
+      if (defMin <= depth) {
+        if (defMin < min) min = defMin;
+        pushPureBinding(def.name, defMin);
+      }
+    }
+    return min;
+  };
+  const visitPureBranches = (expression: Expression, depth: number) => {
+    const mark = savedNames.length;
+    let min = PURE_INF;
+    let node = expression;
+    while (node.kind === "If" || node.kind === "Let") {
+      if (node.kind === "If") {
+        const conditionMin = visitPure(node.condition, depth);
+        if (conditionMin < min) min = conditionMin;
+        const consequentMin = visitPure(node.consequent, depth);
+        if (consequentMin < min) min = consequentMin;
+      } else {
+        const definitionsMin = visitPureLetDefinitions(node, depth);
+        if (definitionsMin < min) min = definitionsMin;
+      }
+      node = getLastChild(node);
+    }
+    const lastMin = visitPure(node, depth);
+    unwindBindings(mark);
+    return lastMin < min ? lastMin : min;
+  };
   const visitPure = (node: Expression, depth: number): number => {
     switch (node.kind) {
       case "Number":
@@ -7341,13 +7471,9 @@ const collectReachedBodies = (
         }
         return min;
       }
-      case "If": {
-        let min = visitPure(node.condition, depth);
-        const thenMin = visitPure(node.consequent, depth);
-        if (thenMin < min) min = thenMin;
-        const elseMin = visitPure(node.alternative, depth);
-        return elseMin < min ? elseMin : min;
-      }
+      case "If":
+      case "Let":
+        return visitPureBranches(node, depth);
       case "FieldAccess":
         return visitPure(node.record, depth);
       case "Tuple":
@@ -7413,67 +7539,6 @@ const collectReachedBodies = (
         const bodyMin = visitPure(node.body, innerDepth);
         unwindBindings(mark);
         return bodyMin <= depth ? bodyMin : PURE_INF;
-      }
-      case "Let": {
-        const defs = node.definitions;
-        let isRecursive = false;
-        let hasFunction = false;
-        for (let index = 0; index < defs.length; index++) {
-          if (defs[index].isRecursive) isRecursive = true;
-          if (defs[index].kind === "Function") hasFunction = true;
-        }
-        if (isRecursive || hasFunction) {
-          let min = PURE_INF;
-          const sharedReach = isRecursive
-            ? hasPureOuterReach(defs.flatMap(getDefinitionExpressions))
-            : false;
-          const mark = savedNames.length;
-          for (let index = 0; index < defs.length; index++) {
-            const def = defs[index];
-            const reach = isRecursive
-              ? sharedReach
-              : scope.size === 0
-                ? false
-                : hasPureOuterReach(getDefinitionExpressions(def));
-            if (reach) {
-              pushPureBinding(def.name, depth);
-              if (depth < min) min = depth;
-            }
-          }
-          for (let index = 0; index < defs.length; index++) {
-            const def = defs[index];
-            const defMin = visitPureDefinition(def, depth);
-            if (defMin < min) min = defMin;
-          }
-          const bodyMin = visitPure(node.body, depth);
-          unwindBindings(mark);
-          return bodyMin < min ? bodyMin : min;
-        }
-        const mark = savedNames.length;
-        let min = PURE_INF;
-        for (let index = 0; index < defs.length; index++) {
-          const def = defs[index];
-          if (def.kind !== "Operator") continue;
-          let defMin: number;
-          if (def.params.length === 0) {
-            defMin = visitPure(def.body, depth);
-          } else {
-            const paramMark = savedNames.length;
-            const innerDepth = depth + 1;
-            for (let paramIndex = 0; paramIndex < def.params.length; paramIndex++) {
-              pushPureBinding(def.params[paramIndex].name, innerDepth);
-            }
-            defMin = visitPure(def.body, innerDepth);
-            unwindBindings(paramMark);
-          }
-          if (defMin <= depth) {
-            if (defMin < min) min = defMin;
-            pushPureBinding(def.name, defMin);
-          }
-        }
-        const bodyMin = visitPure(node.body, depth);
-        unwindBindings(mark);
-        return bodyMin < min ? bodyMin : min;
       }
       case "FunctionConstruction": {
         let setMin = PURE_INF;
