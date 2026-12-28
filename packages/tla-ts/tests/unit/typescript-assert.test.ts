@@ -2,7 +2,9 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
+import type { CheckOptions } from "../../src/check";
 import { check } from "../../src/parallel";
+import { applyFunction } from "../../src/values";
 import { copyFixtures, runCli, runNode } from "./typescript-cli-harness";
 
 const UNREAD = "tla-ts can't read the message that Node writes for an error it throws";
@@ -157,6 +159,94 @@ it("stops by name at a deep comparison, and where Node prints its own source", a
   expect(printed.result.failure?.message).toContain(
     "tla-ts can't print what Node prints for this uncaught exception",
   );
+});
+
+describe("the parts of node:assert that a check learns", () => {
+  const CORE = `import assert, { AssertionError } from "node:assert";
+let count = 0;
+export const add = () => {
+  assert(count < 3);
+  assert.ok(count >= 0, "own");
+  assert.equal(count, count);
+  assert.notEqual(count, 3);
+  assert.strictEqual(count, count);
+  assert.notStrictEqual(count, 3);
+  assert.ifError(null);
+  count = (count + 1) % 3;
+};
+export const refuse = () => {
+  assert(count === 0);
+  assert.fail("refused");
+};
+export const isAssertion = () => {
+  try {
+    refuse();
+  } catch (error) {
+    return error instanceof AssertionError;
+  }
+  return false;
+};
+export const isBounded = () => count < 3;
+`;
+  const checkLearned = async (source: string) => {
+    const path = join(copyFixtures("passing"), "assert.ts");
+    writeFileSync(path, source);
+    const goals: unknown[] = [];
+    const recordGoals = (learnKeys: CheckOptions["learnKeys"]): CheckOptions["learnKeys"] =>
+      learnKeys &&
+      (async (keys) => {
+        goals.push(...keys.map((key) => key && applyFunction(key, "goal")));
+        const learned = await learnKeys(keys);
+        return { ...learned, learnKeys: recordGoals(learned.learnKeys) };
+      });
+    const compiled = await compileTypeScriptFile(path);
+    const result = await check({
+      ...compiled,
+      learnKeys: recordGoals(compiled.learnKeys),
+      onPrint: () => {},
+    });
+    return { goals, result };
+  };
+
+  it("are the core where it calls only that", async () => {
+    const checked = await checkLearned(CORE);
+    expect(checked.result).toMatchObject({ status: "success", distinctStates: 3 });
+    expect(checked.goals).toEqual(["assert"]);
+    const wrong = await checkLearned(CORE.replace("() => count < 3", "() => count < 2"));
+    expect(wrong.result.status).toBe("invariant-violation");
+  });
+
+  it.each([
+    ["throws", "assert.throws(refuse, AssertionError);"],
+    ["match", "assert.match(String(count), /^[012]$/);"],
+    [
+      "the check of an argument",
+      'try { Reflect.apply(assert.equal, null, [1]); } catch (error) { if (Object(error).code !== "ERR_MISSING_ARGS") throw error; }',
+    ],
+  ])("grow by the rest at %s, once a call has used the core", async (_name, call) => {
+    const source = `${CORE}export const check = () => {
+  if (count === 2) {
+    ${call}
+  }
+};
+`;
+    const checked = await checkLearned(source);
+    expect(checked.result).toMatchObject({ status: "success", distinctStates: 3 });
+    expect(checked.goals).toEqual(["assert", "assertErrors"]);
+  });
+
+  it("grow by the rest at rejects, after a wait", async () => {
+    const checked = await checkLearned(`${CORE}let isDone = false;
+export const wait = async () => {
+  if (count !== 2 || isDone) return;
+  await assert.rejects(async () => refuse(), AssertionError);
+  isDone = true;
+};
+export const isNeverDone = () => !isDone;
+`);
+    expect(checked.result.status).toBe("invariant-violation");
+    expect(checked.goals).toEqual(["assert", "assertErrors"]);
+  });
 });
 
 describe("a queue that asserts its bound", () => {

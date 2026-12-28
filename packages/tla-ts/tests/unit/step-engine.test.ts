@@ -4694,6 +4694,67 @@ export const step = (n: 0 | 1 | 2) => {
   });
 });
 
+describe("reads an error's message natively", () => {
+  const HIDDEN = `const getHidden = () => {
+  try {
+    decodeURIComponent("%");
+  } catch (error) {
+    return error;
+  }
+};
+const hidden = getHidden();
+`;
+  const reads = `const seen = [];
+const own = new Error("own");
+const heir = Object.create(new Error("inherited"));
+class Named extends Error {
+  get message() {
+    seen.push(this === named);
+    return "getter";
+  }
+}
+const named = new Named();
+const trapped = new Proxy(own, {
+  get: (target, key, receiver) => {
+    seen.push(key, receiver === trapped);
+    return Reflect.get(target, key, receiver) + " by proxy";
+  },
+});
+const given = Object.create(hidden, { message: { get: () => "given" } });
+const results = [own.message, heir.message, named.message, trapped.message, new Proxy(heir, {}).message, new Error().message, given.message, Object.create(given).message, seen].join();
+`;
+  const node: unknown = runInNewContext(`${HIDDEN}${reads}results;`);
+  const getSource = (expected: string) =>
+    `${HIDDEN}${reads}if (results !== ${JSON.stringify(expected)}) throw new Error("wrong: " + results);`;
+
+  it("agrees with Node and JS.tla on a getter, an inherited message and a proxy", async () => {
+    expect(node).toBe("own,inherited,getter,own by proxy,inherited,,given,given,true,message,true");
+    const native = await checkTest262Script(getSource(String(node)), "differential");
+    expect(native.message).toBeUndefined();
+    expect(getNativeFallbacks(native)).toEqual([]);
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkTest262Script(getSource(String(node)), "off")),
+    );
+    const wrong = await checkTest262Script(getSource(""), "differential");
+    expect(wrong.message).toContain("the script threw an exception");
+  });
+
+  it.each([
+    "hidden.message;",
+    "Object.create(hidden).message;",
+    "new Proxy(hidden, {}).message;",
+    "Object.create(new Proxy(hidden, {})).message;",
+  ])("stops at %s, whose message Node writes, as JS.tla does", async (read) => {
+    const native = await checkTest262Script(`${HIDDEN}${read}`, "differential");
+    expect(native.message).toContain(
+      "tla-ts can't read the message that Node writes for an error it throws",
+    );
+    expect(getCounts(native)).toEqual(
+      getCounts(await checkTest262Script(`${HIDDEN}${read}`, "off")),
+    );
+  });
+});
+
 describe("parses string prefixes in the step engine", () => {
   it("reads the sign, prefix and radix without calling NumberGlobalBuiltin", async () => {
     const source = `if (parseInt("  -0x2A!") !== -42) throw new Error("hexadecimal");
