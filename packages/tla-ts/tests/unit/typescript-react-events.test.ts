@@ -162,6 +162,108 @@ describe("checks the React components a file exports as React renders them in No
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it.each([
+    ["whose only submit button is disabled", "<button disabled>Send</button>"],
+    [
+      "whose only submit button is in a disabled fieldset",
+      "<fieldset disabled><legend>To</legend><p><button>Send</button></p></fieldset>",
+    ],
+    [
+      "that has a second field and no submit button",
+      '<input /><button type="button">Clear</button>',
+    ],
+  ])("submits no form %s, as no user can", (_form, content) => {
+    const outcome = checkComponents("search.tsx", SEARCH.slice(0, 2), [
+      ["<p>{query}</p>", content],
+    ]);
+    expect(outcome.node).toEqual(['change input 2 "b": neverSendsB is true']);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    ["clicks no button in a disabled fieldset", "<fieldset disabled><legend>To</legend>", PASSING],
+    [
+      "clicks a button in the first legend of a disabled fieldset",
+      "<fieldset disabled><legend>",
+      "Error: Invariant neverSendsB is violated.",
+    ],
+    ["clicks a button in a fieldset", "<fieldset>", "Error: Invariant neverSendsB is violated."],
+  ])("%s", (_title, opened, verdict) => {
+    const closed = opened.endsWith("<legend>") ? "</legend></fieldset>" : "</fieldset>";
+    const outcome = checkComponents(
+      "search.tsx",
+      [{ kind: "mount", name: "Search" }],
+      [
+        [
+          "<p>{query}</p>",
+          `${opened}<button type="button" onClick={() => (sent = "b")}>Send</button>${closed}`,
+        ],
+        ["sent = query;", ""],
+      ],
+    );
+    expect(outcome.stop).toBeUndefined();
+    expect(outcome.verdict).toBe(verdict);
+  });
+
+  it("submits no form that has only a checkbox, as Enter does nothing there", () => {
+    const outcome = checkComponents(
+      "search.tsx",
+      [
+        { kind: "mount", name: "Search" },
+        { kind: "fire", event: "click input 2", holds: "neverSendsB" },
+      ],
+      [
+        [
+          "<input value={query} onChange={(event) => setQuery(event.target.value)} />",
+          '<input type="checkbox" checked={query === "b"} onChange={() => setQuery(query === "b" ? "" : "b")} />',
+        ],
+      ],
+    );
+    expect(outcome.node).toEqual(["click input 2: neverSendsB is true"]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
+  it.each([
+    [
+      "with an enabled submit button behind a disabled one",
+      "<button disabled>Send</button><button>Save</button>",
+    ],
+    [
+      "whose submit button is enabled once a field has text",
+      "<button disabled={query === ''}>Send</button>",
+    ],
+    [
+      "whose submit button is in the legend of a disabled fieldset",
+      "<fieldset disabled><legend><button>Send</button></legend></fieldset>",
+    ],
+    ["with one field and no submit button", '<button type="button">Clear</button>'],
+    ["with one text field, a date field and no submit button", '<input type="date" disabled />'],
+    ["with two fields and a submit button", '<input /><input type="submit" />'],
+  ])("submits a form %s", (_form, content) => {
+    const outcome = checkComponents("search.tsx", SEARCH, [["<p>{query}</p>", content]]);
+    expect(outcome.events).toEqual(["mount Search", 'change input 2 "b"', "submit form 1"]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
+  it("submits a form that prevents Enter in onKeyDown, a handler it never calls", () => {
+    const outcome = checkComponents("search.tsx", SEARCH, [
+      [
+        "<form",
+        '<form\n      onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}',
+      ],
+    ]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
+  it("submits a form whose submit button is outside it", () => {
+    const outcome = checkComponents("search.tsx", SEARCH, [
+      ["<form", '<><button form="search">Send</button><form id="search"'],
+      ["</form>", "</form></>"],
+      ["<p>{query}</p>", "<button disabled>Save</button>"],
+    ]);
+    expect(outcome.verdict).toBe("Error: Invariant neverSendsB is violated.");
+  });
+
   it("clicks the top element of a portal into the body", () => {
     const outcome = checkComponents("portal.tsx", [
       { kind: "mount", name: "Modal" },
