@@ -21,7 +21,7 @@ import { getLineMarks } from "@/lib/line-marks";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-check";
 import { getErrorResult } from "@/lib/run-error";
-import type { SearchState } from "@/lib/search";
+import type { Search, SearchState } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import type { RunState } from "@/hooks/use-run";
@@ -181,8 +181,11 @@ const ExampleRoot = (props: RootProps) => {
   const path = useSearchPath(result?.search, hoveredStateId);
   const isCompileNeeded = view !== "typescript" || isBusy || tourStep !== undefined;
   useEffect(() => {
-    if (isCompileNeeded) void compilations[example.fileName]?.().then(setCompiled);
-  }, [example.fileName, isCompileNeeded]);
+    if (!isCompileNeeded) return;
+    void compilations[example.fileName]().then(setCompiled, () =>
+      setRecorded((current) => current ?? getErrorResult(UNLOADED_TITLE)),
+    );
+  }, [example.fileName, isCompileNeeded, isBusy]);
   useEffect(() => {
     if (!isBusy) return;
     let isStale = false;
@@ -392,8 +395,22 @@ const ExampleHint = () => {
   );
 };
 
+interface UnloadedChartProps {
+  search: Search | undefined;
+}
+
+const UnloadedChart = (props: UnloadedChartProps) =>
+  props.search && (
+    <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-faint">
+      The statechart didn’t load. Reload the page to try again.
+    </p>
+  );
+
 const ExampleChart = lazy(() =>
-  import("./example-chart").then((loaded) => ({ default: loaded.ExampleChart })),
+  import("./example-chart").then(
+    (loaded) => ({ default: loaded.ExampleChart }),
+    () => ({ default: UnloadedChart }),
+  ),
 );
 
 interface SourceProps {
@@ -409,12 +426,13 @@ const ExampleSource = (props: SourceProps) => {
   const failingLine = state.isBugHeld
     ? undefined
     : state.result?.notes.find((note) => note.tone === "danger")?.line;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const scroller = scrollRef.current;
+    if (scroller && state.isFull) scroller.scrollTop = 0;
     const line = scroller?.querySelector<HTMLElement>(`[data-line="${failingLine}"]`);
-    if (!scroller || !line || state.view !== "tla") return;
+    if (!scroller || !line || state.isFull || state.view !== "tla") return;
     scroller.scrollTo({ top: line.offsetTop - scroller.clientHeight / 2 });
-  }, [failingLine, state.view]);
+  }, [failingLine, state.view, state.isFull]);
   const lineMarks = useMemo(() => {
     const code = tla?.code ?? "";
     return getLineMarks(
@@ -519,10 +537,10 @@ const ExampleSource = (props: SourceProps) => {
         morphKey={isCompiled ? undefined : example.fileName}
       >
         <Code.Header>
-          <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:contents max-sm:text-xs">
+          <output className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 max-sm:contents max-sm:text-xs">
             <Code.Views view={state.view} setView={state.setView} />
             {state.result && !state.isBugHeld && (
-              <span className="min-w-0 max-sm:col-span-2 max-sm:row-start-2 max-sm:pl-1">
+              <span className="min-w-0 sm:min-w-[min(100%,12rem)] sm:flex-1 max-sm:absolute max-sm:inset-x-4 max-sm:top-full max-sm:mt-2 max-sm:flex max-sm:justify-center">
                 <Verdict result={state.result} />
               </span>
             )}
@@ -541,14 +559,22 @@ const ExampleSource = (props: SourceProps) => {
             className={cn(
               "relative -mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)]",
               heightClassName,
-              state.isFull ? "sm:short:pr-52 sm:tall:pr-80" : "sm:pr-28",
+              state.isFull ? "max-sm:pt-22 sm:short:pr-52 sm:tall:pr-80" : "sm:pr-28",
               state.tourStep !== undefined && "[&_[data-chrome]]:hidden",
             )}
           >
             {search === undefined && (
               <div role="status" className="absolute inset-0 grid place-items-center">
-                <span className="sr-only">Checking…</span>
-                <Spinner className="size-5 text-muted-foreground transition-opacity delay-150 duration-150 ease-out starting:opacity-0" />
+                {state.result ? (
+                  <span className="px-6 text-center text-sm text-faint">
+                    No statechart for this result.
+                  </span>
+                ) : (
+                  <>
+                    <span className="sr-only">Checking…</span>
+                    <Spinner className="size-5 text-muted-foreground transition-opacity delay-150 duration-150 ease-out starting:opacity-0" />
+                  </>
+                )}
               </div>
             )}
             <Suspense>
@@ -571,7 +597,8 @@ const ExampleSource = (props: SourceProps) => {
               state.tourStep === 0 && "max-sm:opacity-0",
               state.isFull
                 ? "sm:short:w-[calc(100%-12.5rem)] sm:tall:w-[calc(100%-19rem)]"
-                : props.children !== undefined && (state.isPreviewSmall ? "sm:pr-30" : "sm:pr-56"),
+                : props.children !== undefined &&
+                    (state.isPreviewSmall ? "sm:pr-30" : "sm:pr-[min(14rem,33%)]"),
             )}
           >
             <div
@@ -596,8 +623,8 @@ const ExamplePreview = () => {
     <div
       data-tour-preview
       className={cn(
-        "z-10 transition-[width] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:border-b max-sm:pb-4 motion-reduce:transition-none sm:absolute sm:top-12 sm:right-0",
-        state.isPreviewSmall ? "sm:w-29" : "sm:w-58",
+        "z-5 max-sm:mb-4 max-sm:w-full max-sm:border-b max-sm:pb-4 motion-reduce:transition-none sm:absolute sm:top-12 sm:right-0 sm:w-[min(14.5rem,34%)] sm:origin-top-right sm:scale-(--size) sm:transition-transform sm:duration-[450ms] sm:ease-[cubic-bezier(0.3,1.15,0.5,1)]",
+        state.isPreviewSmall ? "sm:[--size:0.5]" : "sm:[--size:1]",
         state.isFull && "sm:short:top-16 sm:short:[zoom:0.85] sm:tall:[zoom:1.5]",
       )}
     >
@@ -616,10 +643,29 @@ const ExamplePreview = () => {
   );
 };
 
-const Tour = lazy(() => import("./tour").then((loaded) => ({ default: loaded.Tour })));
+interface UnloadedTourProps {
+  onClose: () => void;
+}
 
-const loadBugMap = () => import("./bug-map");
-const BugMap = lazy(() => loadBugMap().then((loaded) => ({ default: loaded.BugMap })));
+const UnloadedTour = (props: UnloadedTourProps) => {
+  const close = useEffectEvent(props.onClose);
+  useEffect(() => close(), []);
+  return <></>;
+};
+
+const Tour = lazy(() =>
+  import("./tour").then(
+    (loaded) => ({ default: loaded.Tour }),
+    () => ({ default: UnloadedTour }),
+  ),
+);
+
+const loadBugMap = () =>
+  import("./bug-map").then(
+    (loaded) => ({ default: loaded.BugMap }),
+    () => ({ default: () => <></> }),
+  );
+const BugMap = lazy(loadBugMap);
 
 const ExampleTour = () => {
   const state = exampleContext.useParts();

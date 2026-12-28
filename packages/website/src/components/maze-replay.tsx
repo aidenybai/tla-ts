@@ -7,7 +7,6 @@ const TRY_MS = 115;
 
 interface MazeReplay {
   view: MazeView;
-  status: string | undefined;
   isBugShown: boolean;
 }
 
@@ -71,7 +70,6 @@ export const useMazeReplay = (
       isHeartTaken: isBugShown,
       isStill: isReduced,
     },
-    status: triedCount === count ? undefined : `Trying move ${triedCount} of ${states.length}.`,
     isBugShown,
   };
 };

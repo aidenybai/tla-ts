@@ -56,7 +56,8 @@ export const Maze = (props: MazeProps) => {
   const isBugShown = replay ? replay.isBugShown : hasBug;
   const rootRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
-  const isStartHidden = hasPlayed || props.isIntroHidden || replay !== undefined;
+  const hasKeys = replay === undefined && !props.isIntroHidden;
+  const isStartHidden = hasPlayed || !hasKeys;
   const isInView = useInView(rootRef, { amount: 0.5 });
 
   const call = (direction: Direction) => {
@@ -83,115 +84,115 @@ export const Maze = (props: MazeProps) => {
   return (
     <div
       ref={rootRef}
-      className="relative flex flex-col gap-2 max-sm:@container max-sm:grid max-sm:grid-cols-[min(9rem,50%)_1fr] max-sm:items-center max-sm:gap-x-3 max-[22.5rem]:grid-cols-[40%_1fr]"
+      className="relative max-sm:@container max-sm:[--full:min(100cqw,22rem)] max-sm:[--small:0.45] max-[22.5rem]:[--small:0.4]"
     >
       <div
         aria-hidden
         className={cn(
-          "pointer-events-none absolute -inset-x-4 -top-2 z-10 h-[calc(100cqw+9rem)] bg-linear-to-b from-card from-85% to-transparent transition-opacity duration-300 ease-out motion-reduce:transition-none sm:hidden",
+          "pointer-events-none absolute -inset-x-4 -top-2 z-10 h-[calc(var(--full)+9rem)] bg-linear-to-b from-card from-85% to-transparent transition-opacity duration-300 ease-out motion-reduce:transition-none sm:hidden",
           !props.isZoomed && "opacity-0",
         )}
       />
-      <div
-        ref={boardRef}
-        data-tour-board
-        role="application"
-        aria-label="Maze game"
-        tabIndex={0}
-        className={cn(
-          "rounded-xl outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring max-sm:[--board:min(9rem,50cqw)] max-[22.5rem]:[--board:40cqw]",
-          "max-sm:relative max-sm:z-10 max-sm:transition-[width,margin] max-sm:duration-500 max-sm:ease-(--ease-out) motion-reduce:transition-none",
-          props.isZoomed
-            ? "max-sm:mb-[calc((var(--board)-100cqw)*0.95)] max-sm:w-[100cqw]"
-            : "max-sm:w-(--board)",
-        )}
-      >
-        <MazeBoard
-          isCovered={props.isCovered}
-          label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
-          view={
-            replay?.view ?? {
-              player,
-              cameFrom,
-              yaw: cameFrom ? Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y) : 0,
-              trail,
-              reached: [],
-              isHeartTaken: hasBug,
-              isStill: isReduced,
-            }
-          }
-          onPick={(square) => {
-            if (replay) return;
-            const direction = DIRECTIONS.find(
-              (found) =>
-                square.x === player.x + found.move[0] && square.y === player.y + found.move[1],
-            );
-            if (direction) call(direction);
-          }}
-          className={cn(isBugShown && "motion-safe:animate-shake")}
+      <div className="relative flex flex-col gap-2 max-sm:mx-auto max-sm:h-[calc(var(--full)*var(--small)*0.95)] max-sm:w-(--full)">
+        <div
+          ref={boardRef}
+          data-tour-board
+          role="application"
+          aria-label="Maze game"
+          tabIndex={0}
+          className={cn(
+            "rounded-xl outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            "max-sm:absolute max-sm:inset-x-0 max-sm:top-0 max-sm:z-10 max-sm:origin-top-left max-sm:scale-(--size) max-sm:transition-transform max-sm:duration-500 max-sm:ease-(--ease-out) motion-reduce:transition-none",
+            props.isZoomed ? "max-sm:[--size:1]" : "max-sm:[--size:var(--small)]",
+            !props.isZoomed && !hasKeys && "max-sm:translate-x-[calc((1-var(--small))*50%)]",
+          )}
         >
-          <button
-            type="button"
-            aria-label="Start"
-            disabled={isStartHidden}
-            onClick={() => {
-              setHasPlayed(true);
-              boardRef.current?.focus();
+          <MazeBoard
+            isCovered={props.isCovered}
+            label="A maze with a robot in one corner and a heart in the middle, behind walls. The arrow keys move the robot."
+            view={
+              replay?.view ?? {
+                player,
+                cameFrom,
+                yaw: cameFrom ? Math.atan2(player.x - cameFrom.x, player.y - cameFrom.y) : 0,
+                trail,
+                reached: [],
+                isHeartTaken: hasBug,
+                isStill: isReduced,
+              }
+            }
+            onPick={(square) => {
+              if (replay) return;
+              const direction = DIRECTIONS.find(
+                (found) =>
+                  square.x === player.x + found.move[0] && square.y === player.y + found.move[1],
+              );
+              if (direction) call(direction);
             }}
-            className={cn(
-              "absolute inset-0 flex cursor-pointer items-end justify-center rounded-[10px] pb-2 transition-opacity duration-200 ease-out motion-reduce:transition-none max-sm:hidden pointer-coarse:hidden",
-              "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-              isStartHidden && "pointer-events-none opacity-0",
-            )}
+            className={cn(isBugShown && "motion-safe:animate-shake")}
           >
-            <span className="dark grid grid-cols-3 gap-1 text-foreground">
-              {DIRECTIONS.map((direction) => (
-                <Kbd
-                  key={direction.name}
+            <button
+              type="button"
+              aria-label="Start"
+              disabled={isStartHidden}
+              onClick={() => {
+                setHasPlayed(true);
+                boardRef.current?.focus();
+              }}
+              className={cn(
+                "absolute inset-0 flex cursor-pointer items-end justify-center rounded-[10px] pb-2 transition-opacity duration-200 ease-out motion-reduce:transition-none max-sm:hidden pointer-coarse:hidden",
+                "outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                isStartHidden && "pointer-events-none opacity-0",
+              )}
+            >
+              <span className="dark grid grid-cols-3 gap-1 text-foreground">
+                {DIRECTIONS.map((direction) => (
+                  <Kbd
+                    key={direction.name}
+                    className={cn(
+                      direction.name === "up" && "col-start-2",
+                      direction.name === "left" && "col-start-1",
+                    )}
+                  >
+                    {direction.glyph}
+                  </Kbd>
+                ))}
+              </span>
+            </button>
+            <div aria-live="polite">
+              {isBugShown && (
+                <p
                   className={cn(
-                    direction.name === "up" && "col-start-2",
-                    direction.name === "left" && "col-start-1",
+                    "absolute -top-0.5 left-1/2 flex origin-top -translate-x-1/2 scale-[calc(1/var(--size))] items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs whitespace-nowrap text-background shadow-raised motion-safe:animate-drop-in",
+                    props.search && "max-sm:hidden",
                   )}
                 >
-                  {direction.glyph}
-                </Kbd>
-              ))}
-            </span>
-          </button>
-          {isBugShown && (
-            <p className="absolute -top-0.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-destructive px-2 py-0.5 text-xs whitespace-nowrap text-background shadow-raised motion-safe:animate-drop-in">
-              <IconBug className="size-3" />
-              Bug found
-            </p>
-          )}
-        </MazeBoard>
-      </div>
-      {replay?.status && (
-        <p
-          aria-live="polite"
-          className="text-xs text-pretty text-muted-foreground tabular-nums sm:sr-only"
+                  <IconBug className="size-3" />
+                  Bug found
+                </p>
+              )}
+            </div>
+          </MazeBoard>
+        </div>
+        <div
+          hidden={!hasKeys}
+          className="hidden grid-cols-3 gap-1 self-center max-sm:absolute max-sm:inset-y-0 max-sm:right-0 max-sm:grid max-sm:content-center pointer-coarse:grid"
         >
-          {replay.status}
-        </p>
-      )}
-      <div
-        hidden={replay !== undefined || props.isIntroHidden}
-        className="hidden grid-cols-3 gap-1 self-center max-sm:col-start-2 max-sm:grid max-sm:justify-self-center pointer-coarse:grid"
-      >
-        {DIRECTIONS.map((direction) => (
-          <Button
-            key={direction.name}
-            aria-label={`Move ${direction.name}`}
-            onClick={() => call(direction)}
-            className={cn(
-              "size-11 text-base after:hidden",
-              direction.name === "up" && "col-start-2",
-              direction.name === "left" && "col-start-1",
-            )}
-          >
-            {direction.glyph}
-          </Button>
-        ))}
+          {DIRECTIONS.map((direction) => (
+            <Button
+              key={direction.name}
+              aria-label={`Move ${direction.name}`}
+              onClick={() => call(direction)}
+              className={cn(
+                "size-11 text-base after:hidden",
+                direction.name === "up" && "col-start-2",
+                direction.name === "left" && "col-start-1",
+              )}
+            >
+              {direction.glyph}
+            </Button>
+          ))}
+        </div>
       </div>
     </div>
   );
