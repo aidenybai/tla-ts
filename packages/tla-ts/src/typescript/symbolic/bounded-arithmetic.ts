@@ -208,10 +208,9 @@ export const createBoundedArithmetic = (heap: Heap) => {
     const size = Number(divisor) * scale;
     const scaled = calculate("*", new Symbolic("number", value.dividend), scale);
     const raised = calculate("/", calculate("+", scaled, size / 2), size);
-    return renameNumber(
-      raised instanceof Quotient ? round("floor", raised) : raised,
-      `round ${value.key}`,
-    );
+    const key = `round ${value.key}`;
+    if (typeof raised === "number") return nameNumber(getNumber(BigInt(Math.floor(raised))), key);
+    return renameNumber(raised instanceof Quotient ? round("floor", raised) : raised, key);
   };
 
   const toInt32 = (value: Symbolic | Quotient): JsValue => {
