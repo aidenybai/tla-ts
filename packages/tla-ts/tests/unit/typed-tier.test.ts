@@ -1294,6 +1294,80 @@ Inv == \/ votes[1]["a"].seen < 2 \/ votes[2]["b"].seen < 2 \/ log.last # 2
     expect(violated).toEqual(expected);
   });
 
+  it.each([
+    [
+      "the kind first",
+      String.raw`\E mes \in sent : mes.kind = "ask" /\ mes.from # node /\ Answer(mes)`,
+    ],
+    [
+      "the kind second",
+      String.raw`\E mes \in sent : mes.from # node /\ mes.kind = "ask" /\ Answer(mes)`,
+    ],
+    [
+      "the kind twice",
+      String.raw`\E mes \in sent : mes.kind = "ask" /\ mes.kind = "ask" /\ Answer(mes)`,
+    ],
+    ["one action for two kinds", String.raw`Take("ask", TRUE) \/ Take("tell", FALSE)`],
+    [
+      "an operator that tests another message",
+      String.raw`\E mes \in sent : /\ mes.kind = "ask"
+        /\ \/ \E other \in sent : LET Pick(one) == one.kind = "tell" /\ one.to = node IN Pick(other)
+                                  \/ mes.from = 1
+        /\ Answer(mes)`,
+    ],
+    [
+      "two messages",
+      String.raw`\/ \E mes \in sent : mes.kind = "ask" /\ mes.from # node /\ mes.bal = 2 /\ Answer(mes)
+     \/ \E mes \in sent : mes.kind = "ask" /\ \E other \in sent : other.kind = "tell" /\ other.to = mes.from /\ Answer(mes)`,
+    ],
+    [
+      "a message from a filter",
+      String.raw`\E mes \in {one \in sent : one.kind = "ask" /\ one.from # node} : mes.kind = "ask" /\ Answer(mes)`,
+    ],
+  ])("finds the messages of a large set with %s", async (_name, step) => {
+    const model = {
+      source: String.raw`---- MODULE ManyMessages ----
+EXTENDS Naturals
+VARIABLES sent, seen
+Message == [kind : {"ask"}, from : 1..3, bal : 0..7]
+  \cup [kind : {"tell"}, from : 1..3, to : 1..3, bal : 0..7]
+TypeOK == sent \subseteq Message /\ seen \in [1..3 -> 0..7]
+Init == sent = {} /\ seen = [node \in 1..3 |-> 0]
+Send(mes) == sent' = sent \cup {mes}
+Next == \E node \in 1..3 :
+  LET Answer(mes) == /\ mes.bal > seen[node]
+                     /\ seen' = [seen EXCEPT ![node] = mes.bal]
+                     /\ Send([kind |-> "tell", from |-> node, to |-> mes.from, bal |-> mes.bal])
+      Take(kind, isAnswered) == \E mes \in sent :
+        /\ mes.kind = kind
+        /\ IF isAnswered THEN Answer(mes)
+           ELSE mes.to = node /\ mes.bal = 7 /\ sent' = sent \ {mes} /\ UNCHANGED seen
+  IN \/ \E bal \in {2, 7} : Send([kind |-> "ask", from |-> node, bal |-> bal]) /\ UNCHANGED seen
+     \/ ${step}
+Inv == \E node \in 1..3 : seen[node] < 7
+====`,
+      config: "INIT Init\nNEXT Next\nINVARIANT TypeOK\nCHECK_DEADLOCK FALSE",
+    };
+    const violating = { ...model, config: `${model.config}\nINVARIANT Inv` };
+    const [typed, interpreted, violated, expected] = await Promise.all([
+      check(model),
+      check({ ...model, maxSetSize: INTERPRETED_SET_SIZE }),
+      check(violating),
+      check({ ...violating, maxSetSize: INTERPRETED_SET_SIZE }),
+    ]);
+    expect(typed.distinctStates).toBeGreaterThan(500);
+    expect(typed).toEqual(interpreted);
+    const getTrace = (result: typeof violated) =>
+      result.violation?.trace.map((entry) => [
+        entry.action,
+        formatValue(entry.state.sent),
+        formatValue(entry.state.seen),
+      ]);
+    expect(violated.violation?.trace.length).toBeGreaterThan(3);
+    expect(getTrace(violated)).toEqual(getTrace(expected));
+    expect(violated.distinctStates).toBe(expected.distinctStates);
+  });
+
   it("checks functions that fill a 32-bit word as the interpreter does", async () => {
     const model = {
       source: String.raw`---- MODULE FullWords ----

@@ -3258,6 +3258,13 @@ interface Program {
   isRunOnce: boolean;
   intRanges: Map<string, readonly [number, number]>;
   isScalarEmit: boolean;
+  /** For the name of a loop, the test that all of its elements pass. */
+  selections: Map<Binding, Selection>;
+}
+
+interface Selection {
+  test: Expression;
+  isDone: boolean;
 }
 
 interface Recursion {
@@ -4049,10 +4056,12 @@ interface SetLoop {
 interface FieldTest {
   field: string;
   value: Value;
+  expression: Expression;
 }
 
 interface NamedSetLoop extends SetLoop {
   name: string;
+  selection?: Selection;
 }
 
 interface StateFunctionBindings {
@@ -5561,7 +5570,11 @@ const getFieldTest = (
     read.record.kind === "Identifier" &&
     read.record.name === pattern.name;
   if (!isRead || !isConstantExpression(program, test.args[1], frame.scope)) return undefined;
-  return { field: read.field, value: evaluateConstant(program, test.args[1], frame.scope) };
+  return {
+    field: read.field,
+    value: evaluateConstant(program, test.args[1], frame.scope),
+    expression: test,
+  };
 };
 
 // TLC evaluates every bound before it enumerates the first, so one after an empty set can still fail.
@@ -5708,7 +5721,7 @@ const compileBounds = (
   isFirstFastest = false,
   predicate?: Expression,
 ) => {
-  const loops: (SetLoop & { name: string })[] = [];
+  const loops: NamedSetLoop[] = [];
   const sets: SetLoop[] = [];
   const scope = bounds.reduce<TierScope>((current, bound) => {
     const loop = compileBound(
@@ -5738,10 +5751,17 @@ const compileBounds = (
   const test = predicate && getFieldTest(program, bounds, predicate, { ...frame, scope });
   if (test !== undefined && loops[0].select !== undefined) {
     const whole = loops[0];
+    const selection = { test: test.expression, isDone: false };
+    for (const [name, binding] of scope) {
+      const isLoopName = isFirstFastest && binding !== frame.scope.get(name);
+      if (isLoopName) program.selections.set(binding, selection);
+    }
     loops[0] = {
       ...whole,
+      selection,
       header: (name) => {
         const selected = whole.select?.(test);
+        selection.isDone = selected !== undefined;
         return selected === undefined
           ? whole.header(name)
           : getIndexedLoop(program, name, selected);
@@ -5756,6 +5776,7 @@ const compileBounds = (
   };
   const getHeaders = (isReused = false, isFused = false) => {
     const getHeader = (inner: NamedSetLoop) => {
+      if (inner.selection !== undefined) inner.selection.isDone = false;
       const fused = isFused && loops.length === 1 ? inner.fusedHeader?.(inner.name) : undefined;
       return fused ?? ((isReused ? inner.reusedHeader : undefined) ?? inner.header)(inner.name);
     };
@@ -8612,7 +8633,22 @@ const compileBuiltin = (
   throw UNSUPPORTED;
 };
 
+const getSelection = (program: Program, expression: Expression, scope: TierScope) => {
+  const read = expression.kind === "Apply" ? expression.args[0] : undefined;
+  if (read?.kind !== "FieldAccess" || read.record.kind !== "Identifier") return undefined;
+  const binding = scope.get(read.record.name);
+  const selection = binding && program.selections.get(binding);
+  return selection?.test === expression ? selection : undefined;
+};
+
 const compileValue = (program: Program, expression: Expression, frame: Frame): Compiled => {
+  const selection = getSelection(program, expression, frame.scope);
+  if (selection === undefined) return compileOperation(program, expression, frame);
+  const test = compileOperation(program, expression, frame);
+  return { ...test, emit: () => (selection.isDone ? "true" : test.emit()) };
+};
+
+const compileOperation = (program: Program, expression: Expression, frame: Frame): Compiled => {
   if (frame.isEnumerated) {
     return compileValue(program, expression, { ...frame, isEnumerated: false });
   }
@@ -13110,6 +13146,7 @@ const createProgram = (
     level: { value: 1 },
     isRunOnce,
     intRanges: new Map(),
+    selections: new Map(),
     isScalarEmit: false,
   };
 };

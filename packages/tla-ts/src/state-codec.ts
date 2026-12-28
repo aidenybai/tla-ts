@@ -303,7 +303,6 @@ const hashFields = (
   hash[1] = mixHash(second);
 };
 
-/** Hashes the items of a list. An empty list has no hash, so it costs nothing in a sum. */
 const hashList = (
   plan: StatePlan,
   value: Plain,

@@ -25,6 +25,11 @@ const createArena = (): Arena => {
   };
 };
 
+const getList = (value: Plain) => {
+  if (!Array.isArray(value)) throw new TypeError("Expected a list");
+  return value;
+};
+
 const SCALAR = createPlan(PlanKind.Scalar);
 const BOOLEAN = createPlan(PlanKind.Boolean);
 const OPTION = createPlan(PlanKind.Option);
@@ -103,5 +108,77 @@ describe("state codec", () => {
       hashes.add(known.join());
     }
     expect(hashes.size).toBe(STATES.length);
+  });
+
+  it("hashes the parts that a step changed as it hashes the whole state", () => {
+    const message = createPlan(PlanKind.Fixed, [SCALAR, MIXED, BOOLEAN]);
+    const queue = createPlan(PlanKind.List, [message]);
+    const row = createPlan(PlanKind.Fixed, [queue, queue]);
+    const network = createPlan(PlanKind.Fixed, [row, row]);
+    const processes = createPlan(PlanKind.Fixed, [message, message]);
+    const codec = createStateCodec(
+      [
+        { plan: network, hashKind: HashKind.Bytes },
+        { plan: processes, hashKind: HashKind.Bytes },
+      ],
+      true,
+    );
+    const arena = createArena();
+    const start: Plain[] = [
+      [
+        [[], [[1, 2, true]]],
+        [
+          [
+            [1, 2, true],
+            [3, 4, false],
+          ],
+          [],
+        ],
+      ],
+      [
+        [0, 1, false],
+        [1, 0, false],
+      ],
+    ];
+    codec.encode(start, arena);
+    const parent = codec.decode({ data: arena.data, position: 0 });
+    const parentNetwork = getList(parent[0]);
+    const parentProcesses = getList(parent[1]);
+    const firstRow = getList(parentNetwork[0]);
+    const secondRow = getList(parentNetwork[1]);
+    const successors: Plain[][] = [
+      parent,
+      [[[[[1, 2, true]], firstRow[1]], secondRow], parentProcesses],
+      [[[firstRow[0], []], secondRow], parentProcesses],
+      [[[[[1, 2, true]], []], secondRow], parentProcesses],
+      [
+        [
+          firstRow,
+          [
+            [
+              [3, 4, false],
+              [1, 2, true],
+            ],
+            secondRow[1],
+          ],
+        ],
+        parentProcesses,
+      ],
+      [[firstRow, [[[1, 2, true]], secondRow[1]]], parentProcesses],
+      [[firstRow, [secondRow[1], secondRow[0]]], parentProcesses],
+      [parentNetwork, [parentProcesses[1], parentProcesses[0]]],
+      [parentNetwork, [parentProcesses[0], [1, 0, true]]],
+      [[secondRow, firstRow], parentProcesses],
+    ];
+    const changed = new Int32Array(2);
+    const whole = new Int32Array(2);
+    const hashes = new Set<string>();
+    for (const successor of successors) {
+      codec.hash(successor, arena, changed);
+      codec.hash(structuredClone(successor), arena, whole);
+      expect(changed).toEqual(whole);
+      hashes.add(changed.join());
+    }
+    expect(hashes.size).toBe(successors.length);
   });
 });
