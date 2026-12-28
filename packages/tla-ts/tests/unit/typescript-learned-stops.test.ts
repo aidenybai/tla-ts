@@ -140,6 +140,24 @@ export const hasOnePage = (): boolean => new URL(url).searchParams.getAll("page"
     expect(wrong.result.violation?.name).toBe("hasOnePage");
   });
 
+  it("runs TextDecoder for a model that decodes one byte in each step", async () => {
+    const getSource = (options: string) => `const decoder = new TextDecoder("utf-8");
+const bytes = Buffer.from("h\u00e9\u{1f600}");
+let position = 0;
+let text = "";
+export const next = () => {
+  text += decoder.decode(bytes.subarray(position, position + 1)${options});
+  position = (position + 1) % bytes.length;
+  if (position === 1) text = "h";
+};
+export const isValid = (): boolean => !text.includes("\ufffd") && new TextDecoder().decode(bytes) === bytes.toString();
+`;
+    const right = await checkModel("encoding", getSource(", { stream: true }"), false);
+    expect(right).toMatchObject({ goals: ["encoding"], result: { status: "success" } });
+    const wrong = await checkModel("encoding", getSource(""), false);
+    expect(wrong.result.violation?.name).toBe("isValid");
+  });
+
   it("runs the step once where an invariant stops in the state it leads to", async () => {
     const checked = await checkModel(
       "invariant",
