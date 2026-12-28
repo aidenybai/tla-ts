@@ -1,9 +1,8 @@
-const RESERVED = new Set([
+const KEYWORDS = new Set([
   "ACTION",
   "ASSUME",
   "ASSUMPTION",
   "AXIOM",
-  "BOOLEAN",
   "BY",
   "CASE",
   "CHOOSE",
@@ -18,7 +17,6 @@ const RESERVED = new Set([
   "ENABLED",
   "EXCEPT",
   "EXTENDS",
-  "FALSE",
   "HAVE",
   "HIDE",
   "IF",
@@ -42,14 +40,12 @@ const RESERVED = new Set([
   "RECURSIVE",
   "SF_",
   "STATE",
-  "STRING",
   "SUBSET",
   "SUFFICES",
   "TAKE",
   "TEMPORAL",
   "THEN",
   "THEOREM",
-  "TRUE",
   "UNCHANGED",
   "UNION",
   "USE",
@@ -58,6 +54,13 @@ const RESERVED = new Set([
   "WF_",
   "WITH",
   "WITNESS",
+]);
+
+const STANDARD_OPERATORS = [
+  "BOOLEAN",
+  "FALSE",
+  "STRING",
+  "TRUE",
   "Nat",
   "Int",
   "Seq",
@@ -69,6 +72,11 @@ const RESERVED = new Set([
   "SelectSeq",
   "Cardinality",
   "IsFiniteSet",
+];
+
+const RESERVED = new Set([
+  ...KEYWORDS,
+  ...STANDARD_OPERATORS,
   "Print",
   "PrintT",
   "Assert",
@@ -106,6 +114,13 @@ export interface Names {
   getFresh: (base: string) => string;
   getFreshIndex: (base: string) => number;
 }
+
+const FIELD_NAME = /^(?![SW]F_)\w*[A-Za-z]\w*$/;
+
+export const isFieldName = (name: string) => FIELD_NAME.test(name) && !KEYWORDS.has(name);
+
+export const isDefinitionName = (name: string) =>
+  isFieldName(name) && !STANDARD_OPERATORS.includes(name);
 
 const NUMBERED_NAME = /^(.+)_([1-9]\d*)$/;
 

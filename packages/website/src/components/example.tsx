@@ -20,7 +20,7 @@ import { getHighlightColors } from "@/lib/highlight-colors";
 import { jsTlaWorkerContext } from "@/lib/js-tla-worker";
 import { getLineMarks } from "@/lib/line-marks";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
-import type { RunResult } from "@/lib/run-worker";
+import type { RunResult } from "@/lib/run-check";
 import type { SearchState } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -157,6 +157,14 @@ const ExampleRoot = (props: RootProps) => {
   const [isBugFound, setIsBugFound] = useState(false);
   const [isPreviewHidden, setIsPreviewHidden] = useState(false);
   const [compiled, setCompiled] = useState<Precompiled>();
+  const tla = useMemo(
+    () =>
+      compiled && {
+        code: compiled.compilation.tla,
+        lines: Object.values(compiled.tlaTokens),
+      },
+    [compiled],
+  );
   const [isRunWaiting, setIsRunWaiting] = useState(false);
   const [tourStep, setTourStep] = useState<number>();
   const [isTourPaused, setIsTourPaused] = useState(false);
@@ -299,7 +307,7 @@ const ExampleRoot = (props: RootProps) => {
         },
         call,
         setCall,
-        tla: compiled?.tla,
+        tla,
         view,
         setView: (next) => {
           setView(next);
@@ -486,7 +494,7 @@ const ExampleSource = (props: SourceProps) => {
   const rows = useMemo(
     () =>
       getOutputRows({
-        lines: tla?.lines ?? [],
+        lines: tla?.code.split("\n") ?? [],
         lineMarks,
         source: example.typescript.code,
         sourceMarks: example.sourceMarks,

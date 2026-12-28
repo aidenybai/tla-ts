@@ -8,7 +8,8 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": ["node"],
+    "paths": { "tla": ["../tla-ts/src/contracts/language.ts"] }
   },
   "include": ["scripts", "tests", "vite.config.ts"]
 }

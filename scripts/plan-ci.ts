@@ -2,11 +2,19 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 
 const SUITE_DIRECTORY = "packages/conformance/test/";
-const IGNORED_PREFIXES = ["docs/", ".changeset/", "packages/website/", "packages/lint-plugin/"];
+const IGNORED_PREFIXES = [
+  "docs/",
+  ".changeset/",
+  ".github/ISSUE_TEMPLATE/",
+  "packages/website/",
+  "packages/lint-plugin/",
+];
 const IGNORED_PATHS = new Set([
   ".gitignore",
   "LICENSE",
   "vite.config.ts",
+  ".github/CODEOWNERS",
+  ".github/workflows/outside-pr.yml",
   ".github/workflows/pkg-pr-new.yml",
   ".github/workflows/publish.yml",
 ]);
@@ -16,11 +24,16 @@ const TEST_PREFIXES = [
   "packages/tla-ts/scripts/",
   "packages/conformance/tests/",
 ];
+const PACKAGE_PREFIXES = [
+  "packages/tla-ts/scripts/",
+  "packages/tla-ts/tests/fixtures/typescript/windows/",
+];
 const CHECK_MEASUREMENTS = "packages/conformance/scripts/check-measurements.ts";
 const NPM_TOOL_PATHS = new Set([
   CHECK_MEASUREMENTS,
   "packages/conformance/npm-repositories.json",
   "packages/conformance/npm-notes.json",
+  "packages/conformance/study-revisions.ts",
   "packages/conformance/scripts/npm-corpus.ts",
   "packages/conformance/scripts/npm-conformance.ts",
   "packages/conformance/scripts/npm-options.ts",
@@ -29,9 +42,11 @@ const NPM_TOOL_PATHS = new Set([
   "packages/conformance/scripts/check-npm-studies.ts",
   "packages/conformance/scripts/generate-bug-models.ts",
   "packages/conformance/scripts/npm-study.ts",
+  "packages/conformance/scripts/study-revision.ts",
   "packages/conformance/tests/bug-models.test.ts",
   "packages/conformance/tests/npm-corpus.test.ts",
   "packages/conformance/tests/npm-report.test.ts",
+  "packages/conformance/tests/study-revision.test.ts",
 ]);
 const NPM_STUDY_PATHS = new Set([
   "packages/conformance/npm-studies.ts",
@@ -39,10 +54,17 @@ const NPM_STUDY_PATHS = new Set([
   "packages/conformance/npm-extra-repositories.json",
 ]);
 const WEBSITE_TEST = "tests/unit/website-properties.test.ts";
+const RECORDED_RUNS_TEST = "tests/unit/website-recorded-runs.test.ts";
+const RECORDED_RUNS_INPUT =
+  /^packages\/website\/(package\.json|scripts\/(programs|record-run)\.ts|src\/(lib|examples)\/[^/]+\.tsx?)$/;
 const STUDY_TESTS = [WEBSITE_TEST, "tests/unit/npm-measurements.test.ts"];
 const NPM_CONFORMANCE_TEST = "tests/unit/npm-conformance.test.ts";
 const CONFORMANCE_TEST_COMMAND = "pnpm --filter @tla-ts/conformance test";
-const TLA_TS_BASELINE = "packages/conformance/baselines/tla-ts.json";
+const UNRECORDED_PATHS = new Set([
+  "packages/conformance/baselines/tla-ts.json",
+  "packages/conformance/package.json",
+  "packages/conformance/vite.config.ts",
+]);
 const RECORDING_SCRIPT = /^packages\/conformance\/scripts\/(generate|import-|record|coverage)/;
 const UNIT_TEST = /^packages\/tla-ts\/(tests\/unit\/[^/]+\.test\.ts)$/;
 const CORPUS = "tests/unit/typescript-js-tla-corpus.test.ts";
@@ -51,16 +73,19 @@ const CORPUS_GROUPS = [
   [CORPUS, "tests/unit/js-tla-native-bindings.test.ts", "tests/unit/js-tla-native-errors.test.ts"],
 ];
 const CORPUS_TESTS = [...new Set(CORPUS_GROUPS.flat())];
-const SOURCE_ONLY_TESTS = [...STUDY_TESTS, ...CORPUS_TESTS];
+const SOURCE_ONLY_TESTS = [...STUDY_TESTS, RECORDED_RUNS_TEST, ...CORPUS_TESTS];
 const TEST_GROUPS: TestGroup[] = [
   {
-    task: "test cli",
+    task: "test cli 1/2",
+    environment: "",
+    files: ["tests/unit/typescript-cli.test.ts", "tests/unit/typescript-cli-node.test.ts"],
+  },
+  {
+    task: "test cli 2/2",
     environment: "",
     files: [
-      "tests/unit/typescript-cli.test.ts",
       "tests/unit/typescript-cli-models.test.ts",
       "tests/unit/typescript-cli-modules.test.ts",
-      "tests/unit/typescript-cli-node.test.ts",
     ],
   },
   {
@@ -82,6 +107,26 @@ const TEST_GROUPS: TestGroup[] = [
       "tests/unit/typescript-react-hooks.test.ts",
       "tests/unit/typescript-react-props.test.ts",
       "tests/unit/typescript-react-trees.test.ts",
+    ],
+  },
+  {
+    task: "test compiled-proofs 1/2",
+    environment: "",
+    files: [
+      "tests/unit/typescript-prove-heap.test.ts",
+      "tests/unit/typescript-prove-loop.test.ts",
+      "tests/unit/typescript-prove-sets.test.ts",
+      "tests/unit/typescript-prove-conditions.test.ts",
+    ],
+  },
+  {
+    task: "test compiled-proofs 2/2",
+    environment: "",
+    files: [
+      "tests/unit/typescript-prove-parameters.test.ts",
+      "tests/unit/typescript-prove-array-writes.test.ts",
+      "tests/unit/typescript-prove-for-of.test.ts",
+      "tests/unit/typescript-prove-callbacks.test.ts",
     ],
   },
 ];
@@ -123,7 +168,7 @@ const getChangedPaths = (base: string | undefined) => {
 
 const isNpmTool = (path: string) =>
   NPM_TOOL_PATHS.has(path) ||
-  (path.startsWith("packages/conformance/npm-entries/") && path.endsWith(".mjs")) ||
+  (path.startsWith("packages/conformance/npm-entries/") && /\.(mjs|ts)$/.test(path)) ||
   (path.startsWith("packages/conformance/featured-studies/") && path.endsWith(".json"));
 
 const isBugModel = (path: string) => /^packages\/website\/bug-models\/[^/]+\.json$/.test(path);
@@ -137,7 +182,10 @@ const isStudyInput = (path: string) =>
 const getStudyTests = (path: string) => {
   if (path === CHECK_MEASUREMENTS) return [...STUDY_TESTS, NPM_CONFORMANCE_TEST];
   if (isNpmTool(path)) return [WEBSITE_TEST, NPM_CONFORMANCE_TEST];
+  if (path === "packages/conformance/measurements/model.ts")
+    return [...STUDY_TESTS, "tests/unit/npm-measurements-slow-z3.test.ts"];
   if (path.startsWith("packages/conformance/measurements/")) return STUDY_TESTS;
+  if (RECORDED_RUNS_INPUT.test(path)) return [RECORDED_RUNS_TEST];
   return NPM_STUDY_PATHS.has(path) ? [WEBSITE_TEST] : undefined;
 };
 
@@ -146,7 +194,7 @@ const getEffects = (path: string): Effects => {
     path.startsWith(SUITE_DIRECTORY) ||
     path.endsWith(".md") ||
     IGNORED_PATHS.has(path) ||
-    IGNORED_PREFIXES.some((prefix) => path.startsWith(prefix))
+    (IGNORED_PREFIXES.some((prefix) => path.startsWith(prefix)) && !RECORDED_RUNS_INPUT.test(path))
   )
     return { isTesting: false, isConforming: false, isRecording: false };
   if (path === ".github/workflows/conformance-oracles.yml")
@@ -159,7 +207,8 @@ const getEffects = (path: string): Effects => {
     RECORDING_SCRIPT.test(path)
   )
     return { isTesting: true, isConforming: false, isRecording: false };
-  if (path === TLA_TS_BASELINE) return { isTesting: true, isConforming: true, isRecording: false };
+  if (UNRECORDED_PATHS.has(path))
+    return { isTesting: true, isConforming: true, isRecording: false };
   if (path.startsWith("packages/conformance/") || path === "scripts/plan-ci.ts")
     return { isTesting: true, isConforming: true, isRecording: true };
   return { isTesting: true, isConforming: true, isRecording: false };
@@ -207,6 +256,9 @@ const suiteDirectories = [
   ),
 ];
 const isConforming = isFull || effects.some((effect) => effect.isConforming);
+const isPackageAffected =
+  isConforming ||
+  changedPaths.some((path) => PACKAGE_PREFIXES.some((prefix) => path.startsWith(prefix)));
 const isRecording = isFull || effects.some((effect) => effect.isRecording);
 const testFiles = changedPaths
   ?.filter((_path, index) => effects[index].isTesting)
@@ -234,11 +286,15 @@ const getTestJobs = (files: string[] | undefined, paths: string[]): TestJob[] =>
     return [
       ...[1, 2].map((shard) => ({
         task: `test ${shard}/2`,
-        command: `${getVitestCommand("", [
+        command: getVitestCommand("", [
           `--shard=${shard}/2`,
-          ...GROUPED_TESTS.map((file) => `--exclude ${file}`),
-        ])}${shard === 1 ? ` && ${CONFORMANCE_TEST_COMMAND}` : ""}`,
+          ...[...GROUPED_TESTS, NPM_CONFORMANCE_TEST].map((file) => `--exclude ${file}`),
+        ]),
       })),
+      {
+        task: "test conformance",
+        command: `${getVitestCommand("", [NPM_CONFORMANCE_TEST])} && ${CONFORMANCE_TEST_COMMAND}`,
+      },
       ...groups.map((group) => ({
         task: group.task,
         command: getVitestCommand(group.environment, group.files),
@@ -298,12 +354,14 @@ const summary = [
   `- conformance: ${studyRun === undefined ? describePlan(plans.conformance) : "reuse reports and run any missing shards"}`,
   `- TLC recordings: ${describePlan(plans.tlc)}`,
   `- tlapm recordings: ${describePlan(plans.tlapm)}`,
+  `- package on Windows: ${isPackageAffected ? "run" : "skip"}`,
 ].join("\n");
 console.log(summary);
 
 const outputs = [
   ...(studyRun === undefined ? [] : [`reports=${studyRun}`]),
   `test-jobs=${JSON.stringify(testJobs)}`,
+  `is-package-affected=${isPackageAffected}`,
   ...Object.entries(plans).flatMap((entry) => [
     `${entry[0]}-shards=${JSON.stringify(entry[1].shards)}`,
     `${entry[0]}-filters=${entry[1].filters}`,

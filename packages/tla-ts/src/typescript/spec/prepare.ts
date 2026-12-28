@@ -1,5 +1,5 @@
 import type { Definition, Module } from "../../ast";
-import { parseConfig } from "../../config";
+import { type ModelConfig, parseConfig } from "../../config";
 import { createEnvironment } from "../../environment";
 import { natives } from "../../js-tla-native";
 import { TlaError } from "../../errors";
@@ -14,6 +14,7 @@ import {
   getPlainValues,
   getRankedStrings,
   getValueHash,
+  getValueOrder,
   type Value,
 } from "../../values";
 import {
@@ -29,7 +30,8 @@ import {
   lazyValue,
   type EncodedGraph,
 } from "../../graph-codec";
-import { createModuleView, getViewTables } from "../../module-view";
+import { getPresent } from "../../get-present";
+import { createModuleView, getReadNames, getViewTables } from "../../module-view";
 import { getLetInstanceExpansion } from "../../instances";
 import { getDeferredBodyCheck } from "../../lazy-body";
 import {
@@ -47,19 +49,27 @@ import {
 import { CANONICAL_MODULE } from "./canonical";
 import { NATIVE_MODULE } from "./native-module";
 import { getBufferMemoryDefinitions } from "./buffer-memory";
+import { STATE_MARK_DEFINITIONS } from "./state-marks";
+import { UTIL_SLOT_DEFINITIONS } from "./util-slots";
 import { getClockDefinitions } from "./clock";
 import type { WebLibrary } from "./compile";
+import { getCounterDefinitions } from "./counter";
 import { getRandomDefinitions } from "./random";
 import {
+  getOwnGlobals,
   getRealmQuery,
   getRuntimeRealmKey,
+  type HostGlobal,
   type HostRealm,
   hasHostTemporalZonedDateTime,
   isRejectedZone,
+  isReferenceNode,
+  REFERENCE_NODE,
   type RuntimeRealm,
 } from "./realm";
 import {
   getHostDefinitions,
+  getHostRealmText,
   getLocalDefinitions,
   getMessageDefinitions,
   getRealmDefinitions,
@@ -70,16 +80,16 @@ import { getHostCalendars, getHostDateFormat, getHostTimeZones } from "./host-in
 import { registerHostIntlData } from "./host-intl-loader";
 import {
   AGENT_CONFIG,
-  applyPreparedModuleGlobals,
   CONFIG,
   createJsTlaRuntime,
+  DecodedMap,
   getAgentSteps,
   getGlobalNames,
-  getPreparedRealm,
   getSchedulingReason,
   getScriptSteps,
   OOB_TEXT_PREFIX,
   PREPARED_FILE,
+  readBuiltRuntime,
   readPrepared,
   readPreparedHost,
   REALM_FILE,
@@ -87,6 +97,7 @@ import {
   ROOT,
   SCRIPT_STEPS,
   STREAMS_FILE,
+  type BuiltRuntime,
   type Gate,
   type JsTlaRuntime,
   type LibraryParts,
@@ -164,10 +175,16 @@ const files = {
 
 const getOverrides = (library: Library, realm: RuntimeRealm) => {
   const base = getBaseOverrides(library, realm);
-  const messages = [...base, ...getMessageDefinitions(library, base, realm)];
+  const messages = [...base, ...getMessageDefinitions(library, base)];
   const clocked = [...messages, ...getClockDefinitions(library, messages)];
-  const overrides = [...clocked, ...getBufferMemoryDefinitions(library, clocked)];
-  return [...overrides, ...getRandomDefinitions(library, overrides)];
+  const buffered = [
+    ...clocked,
+    ...getBufferMemoryDefinitions(library, clocked),
+    ...STATE_MARK_DEFINITIONS,
+    ...UTIL_SLOT_DEFINITIONS,
+  ];
+  const overrides = [...buffered, ...getRandomDefinitions(library, buffered)];
+  return [...overrides, ...getCounterDefinitions(library, overrides)];
 };
 
 const getBaseOverrides = (library: Library, realm: RuntimeRealm) => [
@@ -205,6 +222,14 @@ const getModuleTexts = (library: Library, realm: RuntimeRealm) => [
   ["ESRuntime", assembleRuntime(library, getOverrides(library, realm), INTERPRETER)] as const,
 ];
 
+const createStartup = (
+  config: ModelConfig,
+  preparedModules: PreparedModule[],
+  loadModule = (_name: string): string | undefined => undefined,
+) =>
+  createCheckEnvironment(config, { source: ROOT, loadModule, preparedModules, natives }, () => {})
+    .specification;
+
 const prepareModules = (
   texts: readonly (readonly [string, string])[],
   extended: readonly PreparedModule[] = [],
@@ -215,9 +240,10 @@ const prepareModules = (
   const config = parseConfig(`${CONFIG}\n${overrides}`);
   const levels = new Map<Module, (OperatorLevels | undefined)[]>();
   let warning: string | undefined;
+  const loadModule = (name: string) => (name === "ProgramCode" ? program : undefined);
   createEnvironment(config, {
     source: ROOT,
-    loadModule: (name) => (name === "ProgramCode" ? program : undefined),
+    loadModule,
     preparedModules: [...extended, ...modules],
     natives,
     onModuleLevels: (module, moduleLevels) => levels.set(module, moduleLevels),
@@ -232,22 +258,12 @@ const prepareModules = (
     ...prepared,
     levels: levels.get(prepared.module),
   }));
-  const started = createCheckEnvironment(
-    config,
-    {
-      source: ROOT,
-      loadModule: (name) => (name === "ProgramCode" ? program : undefined),
-      preparedModules: [...extended, ...accepted],
-      natives,
-    },
-    () => {},
-  ).specification;
-  evaluateStartupDefinitions(started.startupModules, started.environment);
+  const started = createStartup(config, [...extended, ...accepted], loadModule);
+  const environment = started.environment;
+  evaluateStartupDefinitions(started.startupModules, environment);
   const strings = getRankedStrings();
   const getFacts = (definitions: readonly Definition[]) =>
-    createPackedFactsMap(
-      packPreparedFacts(definitions, started.environment, started.environment.facts.words),
-    );
+    createPackedFactsMap(packPreparedFacts(definitions, environment, environment.facts.words));
   const letOwners: LetOwners = new WeakMap();
   for (const prepared of accepted) {
     for (const definition of prepared.module.definitions) noteLetOwners(definition, letOwners);
@@ -262,11 +278,12 @@ const prepareModules = (
         : prepared.texts,
       values: new Map(
         prepared.module.definitions.flatMap((definition): [Definition, Value][] => {
-          const value = getStartupValue(definition, started.environment);
+          const value = getStartupValue(definition, environment);
           return value === undefined ? [] : [[definition, value]];
         }),
       ),
     };
+    const valueOrder = getValueOrder(valued.values.values());
     const viewTables = isRuntime ? getViewTables(valued) : undefined;
     const definitions = viewTables
       ? createModuleView({ ...valued, viewTables })(
@@ -275,6 +292,7 @@ const prepareModules = (
       : valued.module.definitions;
     return {
       ...valued,
+      valueOrder,
       facts: getFacts(definitions),
       letOwners,
       hasLetInstances: getLetInstanceExpansion(valued.module, () => []) !== undefined,
@@ -335,6 +353,80 @@ export const prepareWeb = (given: WebSources, runtime: JsTlaRuntime): WebRuntime
   };
 };
 
+const REALM_CONFIG = `INIT Init
+NEXT Next
+CONSTANTS None = None Empty = Empty Absent = Absent
+`;
+
+const REALM_READERS = new Set(["ContextPropertyList", "RealmProperties", "InitialState"]);
+
+const startRealm = (parts: RuntimeParts, realm: RuntimeRealm): RuntimeParts => {
+  const extended = parts.modules.slice(0, -1);
+  const built = parts.modules[parts.modules.length - 1];
+  const definitions = built.module.definitions;
+  const values = getPresent(built.values);
+  const tables = getPresent(built.viewTables);
+  const lines = built.text.split("\n");
+  const getUnit = (definition: Definition) => tables.lineUnits[definition.location.line - 1];
+  const getLines = (definition: Definition) => {
+    const unit = getUnit(definition);
+    return lines.slice(tables.unitStarts[unit], tables.unitStarts[unit + 1]);
+  };
+  const hostRealm = getPresent(definitions.find((definition) => definition.name === "HostRealm"));
+  const readers = definitions.filter((definition) => REALM_READERS.has(definition.name));
+  const isStoodIn = tables.isStoodIn.slice();
+  for (const definition of readers) isStoodIn[getUnit(definition)] = 0;
+  const cells = new Map(
+    definitions
+      .filter((definition) => values.has(definition) && !readers.includes(definition))
+      .map((definition) => [definition, { get: () => getPresent(values.get(definition)) }]),
+  );
+  const text = getHostRealmText(realm);
+  const program = prepare(
+    "ProgramCode",
+    `---- MODULE ProgramCode ----
+EXTENDS ESRuntime
+Program${text}
+VARIABLE programDone
+Init == programDone = TRUE
+Next == UNCHANGED programDone
+====
+`,
+  );
+  const started = createStartup(parseConfig(REALM_CONFIG), [
+    ...extended,
+    createModuleView({
+      ...built,
+      values: new DecodedMap(cells),
+      facts: undefined,
+      letOwners: undefined,
+      viewTables: { ...tables, isStoodIn },
+    })(getReadNames([text, ...readers.flatMap(getLines)].join("\n"))),
+    program,
+  ]);
+  const environment = started.environment;
+  const setCell = (definition: Definition, evaluated: Definition) => {
+    const value = getPresent(getStartupValue(evaluated, environment));
+    cells.set(definition, { get: () => value });
+  };
+  const programRealm = program.module.definitions[0];
+  cells.set(hostRealm, { get: () => getPresent(getStartupValue(programRealm, environment)) });
+  const programRealmFirst = started.startupModules.toReversed();
+  evaluateStartupDefinitions(programRealmFirst, environment);
+  setCell(hostRealm, programRealm);
+  for (const definition of readers) setCell(definition, definition);
+  const lineCount = getLines(hostRealm).length;
+  lines.splice(
+    hostRealm.location.line - 1,
+    lineCount,
+    text.replaceAll("\n", "") + "\n".repeat(lineCount - 1),
+  );
+  return {
+    ...parts,
+    modules: [...extended, { ...built, text: lines.join("\n"), values: new DecodedMap(cells) }],
+  };
+};
+
 const encodePreparedModules = (modules: readonly PreparedModule[]) => {
   const entries = modules.map((prepared) => [...(prepared.values ?? [])]);
   const rawValues = entries.flat().map((entry) => entry[1]);
@@ -349,6 +441,7 @@ const encodePreparedModules = (modules: readonly PreparedModule[]) => {
       levels: prepared.levels?.map((levels) => lazyValue(levels)),
       texts: prepared.texts,
       values: new Map(entries[index].map((entry) => [entry[0], lazyValue(plain[position++])])),
+      valueOrder: prepared.valueOrder,
       facts: getPackedPreparedFacts(prepared.facts),
       hasLetInstances: prepared.hasLetInstances,
       hasRuntimeVariables: prepared.hasRuntimeVariables,
@@ -428,19 +521,11 @@ const prepareLibrary = (library: Library, realm: RuntimeRealm): RuntimeParts => 
   };
 };
 
-// The Node whose realm a recorded host holds, the project's reference, which .node-version pins.
-const REFERENCE_NODE = "26";
-
-export const getRuntimeNote = (version: string, preparedRealmKey: string, realmKey: string) =>
-  realmKey === preparedRealmKey
-    ? undefined
-    : `tla-ts prepares JS.tla for this Node's realm on Node ${version}, which takes several seconds; the prebuilt runtime holds another realm`;
-
-const prepareDirectory = (directory: string) => {
+const prepareDirectory = (directory: string, globals: readonly HostGlobal[]) => {
   const innerFiles = readJsTlaFiles(directory);
   const library = createLibrary(innerFiles);
   const realmQuery = getRealmQuery(library);
-  const realm = recordNodeRealm(realmQuery);
+  const realm = recordNodeRealm(realmQuery, globals);
   return { files: innerFiles, realmQuery, realm, parts: prepareLibrary(library, realm) };
 };
 
@@ -450,16 +535,16 @@ const getPreparedHost = (
 ): PreparedHost => {
   const parts = prepared.parts;
   const graph = encodePreparedModules(parts.modules);
-  const moduleGlobalRecords: Record<string, string | null> = {};
-  for (const global of prepared.realm.moduleGlobals) {
-    if (global.name === "localStorage") continue;
-    moduleGlobalRecords[global.name] = global.record ?? null;
-  }
+  const records = new Map(
+    prepared.realm.moduleGlobals.map((global) => [global.name, global.record]),
+  );
   return {
     textsHash: getJsTlaTextsHash(readJsTlaTexts(directory)),
     realmKey: getRuntimeRealmKey(prepared.realm),
     nodeVersion: globalThis.process?.versions.node,
-    moduleGlobalRecords,
+    moduleGlobalRecords: Object.fromEntries(
+      prepared.realm.moduleGlobalNames.map((name) => [name, records.get(name) ?? null]),
+    ),
     realmQuery: prepared.realmQuery,
     families: parts.families,
     gates: parts.gates,
@@ -471,19 +556,24 @@ const getPreparedHost = (
 };
 
 export const recordJsTlaHost = (directory: string): Required<JsTlaHost> => {
-  const version = globalThis.process?.versions.node ?? "";
-  if (version.split(".")[0] !== REFERENCE_NODE) {
+  if (!isReferenceNode()) {
     throw new TlaError(
-      `tla-ts can't record the host on Node ${version}; it needs Node ${REFERENCE_NODE}`,
+      `tla-ts can't record the host on Node ${globalThis.process?.versions.node ?? ""}; it needs Node ${REFERENCE_NODE}`,
     );
   }
-  const prepared = prepareDirectory(directory);
+  const prepared = prepareDirectory(directory, getOwnGlobals());
   return {
     files: prepared.files,
     realm: prepared.realm,
     prepared: getPreparedHost(directory, prepared),
   };
 };
+
+const startRuntime = (built: BuiltRuntime) =>
+  createJsTlaRuntime(
+    built.isRealmRecorded ? built.parts : startRealm(built.parts, built.realm),
+    built.realm,
+  );
 
 export const prepareHostRuntime = (host: JsTlaHost) => {
   const realm = {
@@ -492,9 +582,13 @@ export const prepareHostRuntime = (host: JsTlaHost) => {
       ? (name: string) => isRejectedZone(globalThis, name)
       : undefined,
   };
-  return host.prepared !== undefined && host.prepared.realmKey === getRuntimeRealmKey(realm)
-    ? createJsTlaRuntime(readPrepared(host.prepared), realm)
-    : createJsTlaRuntime(prepareLibrary(createLibrary(host.files), realm), realm);
+  return host.prepared === undefined
+    ? createJsTlaRuntime(prepareLibrary(createLibrary(host.files), realm), realm)
+    : startRuntime({
+        parts: readPrepared(host.prepared),
+        realm,
+        isRealmRecorded: host.prepared.realmKey === getRuntimeRealmKey(realm),
+      });
 };
 
 const OOB_TEXT_MIN_LENGTH = 4096;
@@ -613,31 +707,18 @@ export const writePreparedHost = (directory: string, host: Required<JsTlaHost>) 
   fileSystem.writeFileSync(path.join(directory, REALM_FILE), JSON.stringify(host.realm));
 };
 
-export const prepareRuntime = (directory: string) => {
-  const loaded = readPreparedHost(false);
-  const prepared = loaded?.prepared;
-  if (prepared?.textsHash === getJsTlaTextsHash(readJsTlaTexts(directory))) {
-    const realm = getPreparedRealm(prepared);
-    const realmKey = getRuntimeRealmKey(realm);
-    if (realmKey === prepared.realmKey) {
-      applyPreparedModuleGlobals(realm, prepared);
-      return createJsTlaRuntime(
-        readPrepared(prepared, loaded?.oobTexts, loaded?.loadExtensionsGraph),
-        realm,
-      );
-    }
-    const live = prepareDirectory(directory);
-    return {
-      ...createJsTlaRuntime(live.parts, live.realm),
-      note: getRuntimeNote(globalThis.process.versions.node, prepared.realmKey, realmKey),
-    };
-  }
-  const live = prepareDirectory(directory);
+export const prepareRuntime = (
+  directory: string,
+  globals: readonly HostGlobal[] = getOwnGlobals(),
+  built = readBuiltRuntime(directory, globals),
+) => {
+  if (built !== undefined) return startRuntime(built);
+  const live = prepareDirectory(directory, globals);
   return createJsTlaRuntime(live.parts, live.realm);
 };
 
 export const prepareDifferentialRuntime = (directory: string) => {
-  const live = prepareDirectory(directory);
+  const live = prepareDirectory(directory, getOwnGlobals());
   const built = readPreparedHost(true)?.prepared;
   const difference = Object.entries(getPreparedHost(directory, live)).find(
     (entry) => JSON.stringify(entry[1]) !== JSON.stringify(built && Reflect.get(built, entry[0])),

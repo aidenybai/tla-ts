@@ -54,7 +54,7 @@ import {
   createTuple,
   formatValue,
   getCardinality,
-  getChargedSet,
+  getSetCharges,
   getDomainLikeTlc,
   getFunctionClass,
   someStreamedElement,
@@ -557,7 +557,7 @@ const createFiniteSetsOperators = (version: TlcVersion) =>
           `Attempted to compute cardinality of the value\n${prettyPrint(formatValue(set))}`,
         );
       }
-      return getCardinality(set, version, getChargedSet(set)?.cost?.charges);
+      return getCardinality(set, version, getSetCharges(set));
     }),
   ]);
 
@@ -634,7 +634,12 @@ export const getJavaOverrides = (
   if (community) return community;
   if (name === "IOUtils") return createIoUtilsOperators(files, evaluateReplaced);
   if (name === "TransitiveClosure") return TRANSITIVE_CLOSURE_OPERATORS;
-  const nativeOverrides = natives?.getOverrides(name, evaluateReplaced, definitionNames);
+  const nativeOverrides = natives?.getOverrides(
+    name,
+    evaluateReplaced,
+    definitionNames,
+    runtime.maxHeapObjects,
+  );
   if (nativeOverrides) return nativeOverrides;
   if (name === "AnySet") {
     return [

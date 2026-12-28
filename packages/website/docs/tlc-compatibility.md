@@ -10,7 +10,7 @@ TLA-ts aims to give the same results and print the same output as TLC, SANY and 
 4 states generated, 3 distinct states found, 0 states left on queue.
 ```
 
-The banner names TLA-ts. It reads `TLC2 Version 0.0.21 (rev: tla-ts)`, and the next line reports the Node.js version.
+The banner names TLA-ts. It reads `TLC2 Version 0.0.25 (rev: tla-ts)`, and the next line reports the Node.js version.
 
 You can also keep a Java-style command line. TLA-ts accepts the main class `tlc2.TLC`, with `-D`, `-X` and `-cp` options before it:
 
@@ -32,11 +32,11 @@ You can list the deviations yourself:
 grep -rn "Deviation from" packages/tla-ts/src
 ```
 
-At the commit this page describes, that command prints 300 lines.
+It prints more than 300 lines.
 
 | Reference tool                             | Deviations |
 | ------------------------------------------ | ---------: |
-| TLC                                        |        187 |
+| TLC                                        |        198 |
 | SANY, the TLA+ parser and semantic checker |         62 |
 | tlapm                                      |         48 |
 | Zenon                                      |          1 |
@@ -93,7 +93,7 @@ The repository holds conformance suites that compare TLA-ts with recorded result
 - `pnpm --filter @tla-ts/conformance conformance` runs the TLC and tlapm suites in `packages/conformance` against the built CLI.
 - `pnpm --filter @tla-ts/conformance conformance:npm` checks the source files of 100 npm packages at pinned revisions.
 
-The README's benchmark section adds one claim about counts. TLC and TLA-ts report the same state counts on every model it times. Those models are 7 named specs and 542 conformance models, listed in [Benchmarks](/docs/benchmarks).
+On the 10 models in [Benchmarks](/docs/benchmarks), TLA-ts found the same number of distinct states as TLC in every run that finished.
 
 ## Next step
 

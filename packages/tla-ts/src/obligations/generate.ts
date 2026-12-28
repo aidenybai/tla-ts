@@ -69,7 +69,7 @@ export const proveAssertion = (context: Hyp[], step: Assertion, time: Time) => {
     hyp.kind === "Fact" ? { ...hyp, visibility } : hyp,
   );
   const body = placeAt({ kind: "List", bullet: "Refs", items: getAssumedFacts(2, sequent) }, step);
-  const scopeTime = getScopeTime(sequent.context, time);
+  const scopeTime = getScopeTime(context, sequent.context, time);
   return {
     context: [
       ...context,
@@ -206,13 +206,24 @@ interface GeneratedStep {
   time: Time;
 }
 
-export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWarning: Warn) => {
+export const createGenerator = (
+  inputFiles: Set<string>,
+  lines: LineRange,
+  onWarning: Warn,
+  keepSequent: (sequent: Sequent, kind: ObligationKind) => Sequent | undefined,
+) => {
   const obligate = (
     sequent: Sequent,
     from: { location?: Locus; method?: OldMethod; isEnabledAxiomsSound?: boolean },
     kind: ObligationKind,
     summary: ProofSummary | undefined,
-  ): Obligation => {
+  ): Obligation | undefined => {
+    const location = from.location;
+    const isKept =
+      kind.kind !== "Omitted" &&
+      !(location && (location.startLine < lines.start || location.endLine > lines.end));
+    const kept = isKept ? keepSequent(sequent, kind) : undefined;
+    if (isKept && kept === undefined) return undefined;
     if (summary) {
       summary.total++;
       if (kind.kind === "Omitted" && from.location) {
@@ -220,14 +231,9 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
         if (kind.omission === "Explicit") summary.omitted.push(from.location);
       }
     }
-    const location = from.location;
-    if (
-      kind.kind === "Omitted" ||
-      (location && (location.startLine < lines.start || location.endLine > lines.end))
-    )
-      return "Skipped";
+    if (kept === undefined) return "Skipped";
     return {
-      sequent,
+      sequent: kept,
       location,
       kind,
       method: from.method,
@@ -445,7 +451,7 @@ export const createGenerator = (inputFiles: Set<string>, lines: LineRange, onWar
           const proof = generate(
             { context: innerContext, active: binding.sequent.active },
             unit.proof,
-            getScopeTime(innerContext, "Always"),
+            getScopeTime([], innerContext, "Always"),
             theorem,
           );
           collect(proof, obligations);

@@ -10,7 +10,7 @@ You need Node.js and npm. Run the command through `npx` and pass it a file:
 npx tla counter.ts
 ```
 
-The command takes three kinds of input:
+The command checks TypeScript files and TLA+ specs, and proves both:
 
 ```shell
 # transpile TypeScript to TLA+ and check it
@@ -19,9 +19,12 @@ npx tla counter.ts
 # check a TLA+ spec
 npx tla Counter.tla
 
-# prove a TLA+ module with TLAPM
+# prove a TLA+ module, or the invariants of a TypeScript file
 npx tla tlapm Module.tla
+npx tla tlapm counter.ts
 ```
+
+`tla tlapm` runs provers such as Z3 and Zenon, which don't come with the npm package. [Proving TLA+ and TypeScript](/docs/proving) shows how to install them.
 
 ## Add it to a project
 
@@ -43,7 +46,7 @@ import { check, compile } from "tla";
 
 The package doesn't declare a minimum Node version. Its `package.json` has no `engines` field.
 
-The output in these docs comes from Node 26.5.1. The repository's own toolchain pins Node 26 in `.node-version`. Use Node 26 if you want the same behavior as these pages.
+The output in these docs comes from Node 26.15.1. The repository's own toolchain pins Node 26 in `.node-version`. Use Node 26 if you want the same behavior as these pages.
 
 ## Confirm the version
 
@@ -54,12 +57,12 @@ npx tla
 ```
 
 ```text
-TLC2 Version 0.0.21 (rev: tla-ts)
+TLC2 Version 0.0.25 (rev: tla-ts)
 Error: Error: Missing input TLA+ module.
 Usage: java tlc2.TLC [-help] [-option] inputfile
 ```
 
-The first line names the package version, here `0.0.21`. The banner says `TLC2` because TLA-ts prints the same output format as TLC. The run exits with status 1 because it had no input.
+The first line names the package version, here `0.0.25`. The banner says `TLC2` because TLA-ts prints the same output format as TLC. The run exits with status 1 because it had no input.
 
 ## Print the options
 
@@ -73,14 +76,14 @@ The text is TLC's own help page, because the command takes TLC's options. Option
 
 [Command line](/docs/cli) lists the options that TLA-ts supports for each kind of input.
 
-## Files a failing run writes
+## Files a run writes
 
-When a run finds a violation, it writes two files next to the file you checked:
+A check of a TypeScript file writes nothing. Two other commands write files:
 
-- `Program_TTrace_<number>.tla`
-- `Program_TTrace_<number>.bin`
+- A failing check of a TLA+ spec writes `Spec_TTrace_<number>.tla` and `Spec_TTrace_<number>.bin` next to the spec. They hold the trace as a TLA+ specification. Pass `-noGenerateSpecTE` to skip them.
+- `tla tlapm` keeps its results in `.tlacache` in the current folder, and `prove` keeps them in `.tla-proofs`.
 
-They hold the failing trace as a TLA+ specification. Add `Program_TTrace_*` to `.gitignore`, or pass `-noGenerateSpecTE` to stop the command from writing them.
+Add `*_TTrace_*`, `.tlacache` and `.tla-proofs` to `.gitignore` if you use these commands.
 
 ## Next step
 

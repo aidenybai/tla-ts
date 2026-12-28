@@ -66,14 +66,21 @@ export const openSolverPool = (signal: AbortSignal) => {
   signal.addEventListener("abort", () => {
     for (const child of [...idle.values()].flat()) stopChild(child);
   });
-  return async (command: Command, script: string, options: ProcessOptions) => {
-    const waiting = idle.get(command.path)?.filter(isRunning) ?? [];
-    idle.set(command.path, waiting);
+  return async (
+    command: Command,
+    rlimit: number | undefined,
+    script: string,
+    options: ProcessOptions,
+  ) => {
+    // Z3 keeps an rlimit across (reset), so a session serves one budget.
+    const key = `${rlimit} ${command.path}`;
+    const waiting = idle.get(key)?.filter(isRunning) ?? [];
+    idle.set(key, waiting);
     const waitingChild = waiting.pop();
     const ask = async (child: ChildProcess) => {
       const result = await askSession(child, script, options);
       if (result.ending !== "complete") stopChild(child);
-      else if (isRunning(child)) idle.get(command.path)?.push(child);
+      else if (isRunning(child)) idle.get(key)?.push(child);
       return result;
     };
     const result = waitingChild && (await ask(waitingChild));

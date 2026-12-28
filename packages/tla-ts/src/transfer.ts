@@ -88,12 +88,7 @@ const hasOnlyKnownFields = (value: object, expectedCount: number) => {
   return count === expectedCount || (count === expectedCount + 1 && "fpCache" in value);
 };
 
-export interface StateEncoderOptions {
-  readonly allowObservedEnumerated?: boolean;
-}
-
-export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder => {
-  const allowObservedEnumerated = options?.allowObservedEnumerated === true;
+export const createStateEncoder = (): StateEncoder => {
   let words = new Int32Array(1024);
   let length = 0;
   let count = 0;
@@ -238,7 +233,7 @@ export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder 
     if (
       value.kind !== "LazyFunction" ||
       enumerated === undefined ||
-      (allowObservedEnumerated ? "costModel" in value : value.isApplicationObserved) ||
+      "costModel" in value ||
       (value.source !== undefined && !isLazyValueExpanded())
     ) {
       return false;
@@ -420,7 +415,8 @@ export const createStateEncoder = (options?: StateEncoderOptions): StateEncoder 
   };
 };
 
-const isInt32Array = (object: object) => object instanceof Int32Array;
+// Node reads a worker's message in the main context, whose Int32Array isn't the one of a vm context that Jest loads tla-ts in.
+const isInt32Array = (object: object): object is Int32Array => ArrayBuffer.isView(object);
 
 const isObjectValue = (object: object): object is ObjectValue =>
   !Array.isArray(object) && !isInt32Array(object);
@@ -460,7 +456,7 @@ export const createStateDecoder =
       }
       if (tag === BASE_TAG || tag === REFERENCE_TAG) {
         const object = readRef(tag);
-        if (!(object instanceof Int32Array)) {
+        if (!isInt32Array(object)) {
           throw new TlaError("A state refers to an object of another kind than it holds there.");
         }
         return object;

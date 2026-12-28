@@ -18,7 +18,7 @@ interface SolveRequest {
   file: string;
   text: string;
   timeLimitMs: number;
-  isIsolated: boolean;
+  rlimit: number | undefined;
   signal: AbortSignal;
 }
 
@@ -27,7 +27,7 @@ interface SolvingOptions {
   signal?: AbortSignal;
 }
 
-const getCommands = (launch: SolverLaunch, path: string): Command[] =>
+export const getCommands = (launch: SolverLaunch, path: string): Command[] =>
   launch.kind === "shell"
     ? [{ path: "sh", args: ["-c", `file=${quoteShellArgument(path)}; ${launch.command}`] }]
     : SOLVERS[launch.solver].commands.map((command, index) => ({
@@ -37,7 +37,7 @@ const getCommands = (launch: SolverLaunch, path: string): Command[] =>
       }));
 
 const getSession = (request: SolveRequest): Command | undefined => {
-  if (request.launch.kind === "shell" || request.isIsolated) return undefined;
+  if (request.launch.kind === "shell") return undefined;
   const args = SOLVERS[request.launch.solver].sessionArguments;
   return args && { path: request.launch.paths[0], args };
 };
@@ -47,7 +47,7 @@ const getFirstLine = (text: string) => /\S.{0,499}/.exec(text)?.[0];
 // Isabelle prints its errors after "***", below a banner and the theories it loads.
 const ISABELLE_ERROR = /^\*{3} (.*?)(?: \(line .*)?:?$/m;
 
-const describeFailure = (result: ProcessResult) => {
+export const describeFailure = (result: ProcessResult) => {
   const detail =
     getFirstLine(result.errorOutput) ??
     ISABELLE_ERROR.exec(result.output)?.[1] ??
@@ -69,7 +69,7 @@ export const startSolving = (options: SolvingOptions) => {
           getCommands(request.launch, workspace.writeFile(request.file, request.text)),
           processOptions,
         )
-      : askPool(session, request.text.replace(/\(exit\)\n$/, ""), processOptions);
+      : askPool(session, request.rlimit, request.text.replace(/\(exit\)\n$/, ""), processOptions);
   };
   const solve = async (request: SolveRequest): Promise<Decision> => {
     const result = await run(request);

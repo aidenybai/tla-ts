@@ -352,6 +352,7 @@ export const FIELDS = {
   segmenter: createField("segmenter"),
   set: createField("set"),
   setData: createField("setData"),
+  shared: createField("shared"),
   size: createField("size"),
   slot: createField("slot"),
   slots: createField("slots"),

@@ -1,5 +1,4 @@
 import type { Expression } from "./ast";
-import { isAcceptedCompiledSpec, isProgramReplaced } from "./compile";
 import {
   checkSequentially,
   type Clock,
@@ -23,6 +22,7 @@ import {
   writeStateFingerprint,
   type SharedFingerprintBuffers,
 } from "./fingerprints";
+import { createLearner } from "./learning";
 import {
   type CliSettings,
   createCheckEnvironment,
@@ -36,7 +36,7 @@ import { getSpecDescription } from "./spec-description";
 import { forEachInitialState } from "./successors";
 import { getFingerprintDistance, OUT_DEGREE_BUCKETS } from "./tlc/summary";
 import type { EncodedStates, StateEncoder } from "./transfer";
-import { createCanonicalizer, getUnorderedString, type Value } from "./values";
+import { createCanonicalizer, getSequenceElements, getUnorderedString, type Value } from "./values";
 import { spawnWorkers } from "./worker";
 import { getCheckerConfigStrings } from "./tlc/tlc-operators";
 
@@ -111,6 +111,7 @@ export const checkWithClock = async (
   const startedAt = clock.now();
   const print = options.onPrint ?? console.log;
   let printedCount = 0;
+  const learnedGoals = new Set<string>();
   const getKey = (progress: CheckProgress) =>
     [
       progress.kind,
@@ -131,6 +132,13 @@ export const checkWithClock = async (
         print(text);
       },
       onProgress: (progress) => {
+        if (progress.kind === "initial-states-computed") {
+          const environmentKey = hostKeys.findLast((key) => {
+            const kind = getSequenceElements(key)?.[0];
+            return kind === "env" || kind === "envNames";
+          });
+          if (environmentKey !== undefined) throw new TlaEvalSourceError("env", environmentKey);
+        }
         if (hostKeys.length > 0) return;
         if (progress.kind === "progress") {
           const statistics = progress.statistics;
@@ -213,49 +221,26 @@ export const checkWithClock = async (
   const checkLearning = async (
     learnedOptions: CheckOptions & CliSettings,
   ): Promise<CheckResult> => {
-    const attemptOptions =
-      learnedOptions.preparedModules !== undefined &&
-      isProgramReplaced(
-        learnedOptions.preparedModules,
-        learnedOptions.config,
-        learnedOptions.version,
-      )
-        ? {
-            ...learnedOptions,
-            natives: undefined,
-            successorWorkers: undefined,
-            getWorkerProgram: undefined,
-          }
-        : learnedOptions;
-    const learnKeys = attemptOptions.learnKeys;
-    if (learnKeys === undefined) return checkAttempt(attemptOptions, []);
+    const learner = await createLearner(learnedOptions, learnedGoals);
+    const attemptOptions = learner.options;
+    const learning = learner.learning;
+    if (learning === undefined) return checkAttempt(attemptOptions, []);
     const hostKeys: Value[] = [];
     const answerHost = attemptOptions.answerHost;
     const natives = attemptOptions.natives;
-    const isSanyAccepted =
-      attemptOptions.isSanyAccepted ??
-      (attemptOptions.preparedModules !== undefined &&
-        (attemptOptions.moduleOperators === undefined ||
-          attemptOptions.moduleOperators.length === 0) &&
-        isAcceptedCompiledSpec(
-          attemptOptions.preparedModules,
-          attemptOptions.source,
-          attemptOptions.config,
-        ));
-    const effectiveOptions =
-      isSanyAccepted === attemptOptions.isSanyAccepted
-        ? attemptOptions
-        : { ...attemptOptions, isSanyAccepted };
+    const checkRecompiled = async (keys: readonly (Value | undefined)[]) =>
+      checkLearning(await learning.recompile(keys));
     try {
       const result = await checkAttempt(
         answerHost === undefined || natives === undefined
-          ? effectiveOptions
+          ? attemptOptions
           : {
-              ...effectiveOptions,
+              ...attemptOptions,
+              hostKeys,
               natives: {
                 ...natives,
-                getOverrides: (name, callReplaced, definitionNames) =>
-                  natives.getOverrides(name, callReplaced, definitionNames, {
+                getOverrides: (name, callReplaced, definitionNames, maxHeapObjects) =>
+                  natives.getOverrides(name, callReplaced, definitionNames, maxHeapObjects, {
                     answerHost,
                     keys: hostKeys,
                   }),
@@ -263,14 +248,25 @@ export const checkWithClock = async (
             },
         hostKeys,
       );
-      if (hostKeys.length === 0) return result;
+      if (hostKeys.length === 0) {
+        const stopMessage = result.failure?.message ?? result.violation?.message;
+        if (stopMessage === undefined) return result;
+        const key = learning.learnStop(stopMessage);
+        if (key !== undefined) return checkRecompiled([await key]);
+        const named =
+          natives === undefined ? undefined : learning.nameNeededRelease(result, stopMessage);
+        if (named !== undefined) return named;
+        const recompiled = learning.recompileForStop(stopMessage);
+        return recompiled === undefined ? result : checkLearning(recompiled);
+      }
     } catch (error) {
       if (error instanceof TlaEvalSourceError) {
-        return checkLearning({ ...attemptOptions, ...(await learnKeys([...hostKeys, error.key])) });
+        const key = learning.learnStop(error.message);
+        return checkRecompiled([...hostKeys, key === undefined ? error.key : await key]);
       }
       if (hostKeys.length === 0) throw error;
     }
-    return checkLearning({ ...attemptOptions, ...(await learnKeys(hostKeys)) });
+    return checkRecompiled(hostKeys);
   };
   const natives =
     options.natives === undefined && options.preparedModules !== undefined

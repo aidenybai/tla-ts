@@ -4,7 +4,9 @@ import {
   TlaEvaluationError,
   TlaModuleError,
   TlaNullPointerError,
+  TlaJavaLimitError,
   TlaOutOfMemoryError,
+  findArrayLimit,
 } from "./errors";
 import type { Builtin, Context } from "./evaluate";
 import { prettyPrint } from "./pretty-print";
@@ -196,6 +198,7 @@ const JAVA_CLASSES: Record<string, string> = {
   InfiniteSet: "UserValue",
   SequenceSet: "UserValue",
   Subset: "SubsetValue",
+  KSubset: "KSubsetValue",
   FunctionSet: "SetOfFcnsValue",
   RecordSet: "SetOfRcdsValue",
   ProductSet: "SetOfTuplesValue",
@@ -227,6 +230,7 @@ const KIND_STRINGS: Record<string, string> = {
   SetOfRcdsValue: "a set of the form [d1 : S1, ... , dN : SN]",
   SetOfTuplesValue: "a cartesian product",
   SubsetValue: "a set of the form SUBSET S",
+  KSubsetValue: "a set of the form SUBSET S",
   SetDiffValue: "a set of the form S \\ T",
   SetCapValue: "a set of the form S \\cap T",
   SetCupValue: "a set of the form S \\cup T",
@@ -307,6 +311,8 @@ export const getJavaFailure = (
   if (!isWrapped) return error;
   // TLC's MethodValue#eval rethrows a FingerprintException from the method as a TLCRuntimeException.
   if (setTrace.callStack) setTrace.callStack.fingerprint = undefined;
+  const limit = findArrayLimit(error);
+  if (limit) return new TlaJavaLimitError(formatJavaOverrideError(signature, error.message), limit);
   // TLC's MethodValue#eval reports a NullPointerException as an EvalException and any other failure through Assert.
   return error instanceof TlaNullPointerError
     ? new TlaModuleError(formatJavaOverrideError(signature, error.message))

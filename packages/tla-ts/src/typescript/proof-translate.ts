@@ -30,6 +30,13 @@ import {
   type LoopRange,
 } from "./proof-loops";
 import {
+  PROOF_NAMES,
+  type Action,
+  type Definition,
+  type Operator,
+  type Parameter,
+} from "./proof-module";
+import {
   ANY_SHAPE,
   copyEnvironment,
   extendShape,
@@ -135,25 +142,6 @@ export interface ProofModule {
   written: ReadonlySet<ts.Symbol>;
 }
 
-export interface Parameter {
-  name: string;
-  domain: string;
-}
-
-export interface Definition {
-  name: string;
-  text: string;
-}
-
-export interface Operator {
-  name: string;
-  parameters: Parameter[];
-}
-
-export interface Action extends Operator {
-  text: string;
-}
-
 interface Loop {
   iterationScopes: readonly ts.Node[];
   reads: Map<ts.Symbol, ts.Node>;
@@ -240,19 +228,6 @@ const COMPOUND = new Map<ts.SyntaxKind, ts.SyntaxKind>([
   [Kind.AsteriskAsteriskEqualsToken, Kind.AsteriskAsteriskToken],
 ]);
 
-type Helper = "Abs" | "Max" | "Min" | "Remainder" | "FloorDiv";
-
-const HELPERS: readonly Definition[] = [
-  { name: "Abs", text: "Abs(a) == IF a >= 0 THEN a ELSE -a" },
-  { name: "Max", text: "Max(a, b) == IF a >= b THEN a ELSE b" },
-  { name: "Min", text: "Min(a, b) == IF a <= b THEN a ELSE b" },
-  {
-    name: "Remainder",
-    text: "Remainder(a, b) == IF a >= 0 THEN a % Abs(b) ELSE -((-a) % Abs(b))",
-  },
-  { name: "FloorDiv", text: "FloorDiv(a, b) == IF b > 0 THEN a \\div b ELSE (-a) \\div (-b)" },
-];
-
 export const MUTATORS: ReadonlySet<string> = new Set([
   "push",
   "pop",
@@ -261,14 +236,6 @@ export const MUTATORS: ReadonlySet<string> = new Set([
   "add",
   "delete",
   "clear",
-]);
-
-/** The names the proof module defines beside the program's own. */
-export const PROOF_NAMES: ReadonlySet<string> = new Set([
-  "TypeOK",
-  "Inv",
-  "Invariance",
-  ...HELPERS.map((helper) => helper.name),
 ]);
 
 const ZERO = getNumber(0n);
@@ -297,7 +264,7 @@ const formatKeys = (keys: readonly PathKey[]) =>
 const getShape = (name: string, keys: readonly PathKey[]) =>
   `${name}${keys.map((key) => (key.kind === "field" ? `.${key.name}` : "[]")).join("")}`;
 
-const getReturnedExpressions = (node: FunctionNode): (ts.Expression | undefined)[] => {
+export const getReturnedExpressions = (node: FunctionNode): (ts.Expression | undefined)[] => {
   const body = node.body;
   if (body === undefined) return [undefined];
   if (!ts.isBlock(body)) return [body];
@@ -315,7 +282,7 @@ const isWithin = (node: ts.Node, container: ts.Node) =>
   node.pos >= container.pos &&
   node.end <= container.end;
 
-const skipOuter = (node: ts.Expression): ts.Expression =>
+export const skipOuter = (node: ts.Expression): ts.Expression =>
   ts.isParenthesizedExpression(node) ||
   ts.isAsExpression(node) ||
   ts.isNonNullExpression(node) ||
@@ -388,7 +355,6 @@ export const getValueSymbol = (checker: ts.TypeChecker, symbol: ts.Symbol | unde
 export const createTranslator = (module: ProofModule) => {
   const checker = module.checker;
   const definitions: Definition[] = [];
-  const helpers = new Set<string>();
   const compiled = new Map<ts.Symbol, Operator>();
   const constantValues = new Map<ts.Symbol, Value>();
   const compiling = new Set<ts.Symbol>();
@@ -397,12 +363,6 @@ export const createTranslator = (module: ProofModule) => {
   const stateValues: ReadonlyMap<ts.Symbol, Value> = new Map(
     module.variables.map((variable) => [variable.symbol, simple(variable.name)]),
   );
-
-  const useHelper = (helper: Helper) => {
-    if (helper === "Remainder") helpers.add("Abs");
-    helpers.add(helper);
-    return helper;
-  };
 
   const getSymbol = (node: ts.Node) =>
     getValueSymbol(
@@ -1099,7 +1059,7 @@ export const createTranslator = (module: ProofModule) => {
         const dividend = requireNumber(quotient.left, scope);
         const divisor = requireNumber(quotient.right, scope);
         return getFolded(
-          getApplication(useHelper("FloorDiv"), [dividend, divisor]),
+          getApplication("FloorDiv", [dividend, divisor]),
           [dividend, divisor],
           typeof dividend.constant === "bigint" &&
             typeof divisor.constant === "bigint" &&
@@ -1119,7 +1079,7 @@ export const createTranslator = (module: ProofModule) => {
       const left = values[0].constant;
       const right = values[1].constant;
       return getFolded(
-        getApplication(useHelper(method === "max" ? "Max" : "Min"), values),
+        getApplication(method === "max" ? "Max" : "Min", values),
         values,
         typeof left === "bigint" && typeof right === "bigint"
           ? (method === "max") === left >= right
@@ -1132,7 +1092,7 @@ export const createTranslator = (module: ProofModule) => {
     if (method === "abs" && args.length === 1) {
       const value = requireNumber(args[0], scope);
       return getFolded(
-        getApplication(useHelper("Abs"), [value]),
+        getApplication("Abs", [value]),
         [value],
         typeof value.constant === "bigint"
           ? value.constant < 0n
@@ -1325,7 +1285,11 @@ export const createTranslator = (module: ProofModule) => {
       ? translateArrayCall(node, receiverNode, receiver, method, scope)
       : undefined;
     if (array !== undefined) return array;
-    if (isSetType(getType(receiverNode)) && method === "has" && node.arguments.length === 1) {
+    if (
+      isSetType(checker, getType(receiverNode)) &&
+      method === "has" &&
+      node.arguments.length === 1
+    ) {
       requirePrimitiveMember(node.arguments[0], "has");
       return getBinary(MEMBER, translateExpression(node.arguments[0], scope), receiver);
     }
@@ -1465,7 +1429,7 @@ export const createTranslator = (module: ProofModule) => {
       const value = getLength(translateExpression(object, scope));
       return length === undefined ? value : { ...value, constant: BigInt(length) };
     }
-    if (field === "size" && isSetType(objectType)) {
+    if (field === "size" && isSetType(checker, objectType)) {
       return atom(`Cardinality(${translateExpression(object, scope).text})`);
     }
     if (isRecordMap(object)) {
@@ -1631,7 +1595,7 @@ export const createTranslator = (module: ProofModule) => {
       ? left
       : getFolded(
           operator === Kind.PercentToken
-            ? getApplication(useHelper("Remainder"), [left, right])
+            ? getApplication("Remainder", [left, right])
             : getBinary(getPresent(ARITHMETIC.get(operator)), left, right),
           [left, right],
           typeof left.constant === "bigint" && typeof right.constant === "bigint"
@@ -1947,7 +1911,7 @@ export const createTranslator = (module: ProofModule) => {
     const receiver = callee.expression;
     const target = getTarget(receiver, scope);
     const args = translateArguments(node.arguments, scope);
-    const isSet = isSetType(getType(receiver));
+    const isSet = isSetType(checker, getType(receiver));
     if (isSet && (method === "add" || method === "delete")) {
       requirePrimitiveMember(node.arguments[0], method);
     }
@@ -2854,7 +2818,7 @@ export const createTranslator = (module: ProofModule) => {
               size:
                 typeof counting.iterations.constant === "bigint"
                   ? getNumber(counting.iterations.constant < 0n ? 0n : counting.iterations.constant)
-                  : getApplication(useHelper("Max"), [counting.iterations, ZERO]),
+                  : getApplication("Max", [counting.iterations, ZERO]),
             },
             name,
             dependencies: getDependencies(getPresent(statement.condition)),
@@ -3021,7 +2985,7 @@ export const createTranslator = (module: ProofModule) => {
         labels,
       );
     }
-    if (isSetType(getType(expression))) {
+    if (isSetType(checker, getType(expression))) {
       const name = scope.names.getFresh(symbol.name);
       return summarizeLoop(
         {
@@ -3133,7 +3097,7 @@ export const createTranslator = (module: ProofModule) => {
     scope: Scope,
   ): Tree => {
     const receiverNode = callee.expression;
-    const isSet = isSetType(getType(receiverNode));
+    const isSet = isSetType(checker, getType(receiverNode));
     if ((!isArray(receiverNode) && !isSet) || node.arguments.length !== 1) {
       throw new TlaTypeScriptError(
         `tla-ts can't prove the method forEach of ${describe(receiverNode)}`,
@@ -3467,8 +3431,6 @@ export const createTranslator = (module: ProofModule) => {
     };
   };
 
-  const getHelperDefinitions = () => HELPERS.filter((helper) => helpers.has(helper.name));
-
   return {
     definitions,
     isOperator,
@@ -3477,6 +3439,5 @@ export const createTranslator = (module: ProofModule) => {
     getVariableDomain,
     getInit,
     getAction,
-    getHelperDefinitions,
   };
 };

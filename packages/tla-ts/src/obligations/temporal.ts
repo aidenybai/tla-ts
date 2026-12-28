@@ -35,12 +35,11 @@ export const rewriteUnchanged = (expression: Expr): Expr => {
   return placeAt({ kind: "List", bullet: "And", items: items.map(getEquality) }, expression);
 };
 
-const rewrite =
-  (match: (expression: Expr, recurse: (inner: Expr) => Expr) => Expr | undefined) =>
-  (expression: Expr): Expr => {
-    const recurse = rewrite(match);
-    return match(expression, recurse) ?? mapChildren(expression, recurse);
-  };
+const rewrite = (match: (expression: Expr, recurse: (inner: Expr) => Expr) => Expr | undefined) => {
+  const recurse = (expression: Expr): Expr =>
+    match(expression, recurse) ?? mapChildren(expression, recurse);
+  return recurse;
+};
 
 export const expandLeadsto = rewrite((expression, recurse) =>
   isBuiltinApply(expression, "Leadsto")
@@ -106,7 +105,7 @@ const expandUnchanged = rewrite((expression) =>
   isBuiltinApply(expression, "UNCHANGED") ? rewriteUnchanged(expression.args[0]) : undefined,
 );
 
-const TEMPORAL_BUILTINS: Builtin[] = [
+const TEMPORAL_BUILTINS = new Set<Builtin>([
   "Prime",
   "StrongPrime",
   "Leadsto",
@@ -117,7 +116,7 @@ const TEMPORAL_BUILTINS: Builtin[] = [
   "BoxTrue",
   "BoxFalse",
   "Diamond",
-];
+]);
 
 const constantBodies = new WeakMap<Expr, boolean>();
 
@@ -129,43 +128,45 @@ export const isConstantDefinition = (body: Expr, getScope: () => Scope | undefin
   return result;
 };
 
-interface ConstnessState {
-  scope: Scope | undefined;
-  isGood: boolean;
-}
-
-const isConstantHyp = (scope: Scope | undefined, hyp: Hyp) => {
+const isConstantHypAt = (scope: Scope | undefined, hyp: Hyp, boundDepth: number): boolean => {
   switch (hyp.kind) {
     case "Fresh":
-      return hyp.level === "Constant";
+      return (
+        hyp.level === "Constant" &&
+        (hyp.domain === undefined || isConstantAt(scope, hyp.domain, boundDepth))
+      );
     case "Defn":
-      return hyp.definition.kind === "Operator" && isConstant(scope, hyp.definition.body);
+      return (
+        hyp.definition.kind === "Operator" && isConstantAt(scope, hyp.definition.body, boundDepth)
+      );
     case "Fact":
-      return isConstant(scope, hyp.expression);
+      return isConstantAt(scope, hyp.expression, boundDepth);
     case "Flex":
       return false;
   }
 };
 
-const bindConstants = (scope: Scope | undefined, names: string[]) =>
-  adjoinAll(
-    scope,
-    names.map((name) => getFresh(name, "Constant")),
-  );
+const isConstantListAt = (scope: Scope | undefined, items: Expr[], boundDepth: number): boolean => {
+  for (let i = 0; i < items.length; i++) {
+    if (!isConstantAt(scope, items[i], boundDepth)) return false;
+  }
+  return true;
+};
 
-export const isConstant = (scope: Scope | undefined, expression: Expr): boolean => {
-  const recurse = (inner: Expr) => isConstant(scope, inner);
+const isConstantAt = (scope: Scope | undefined, expression: Expr, boundDepth: number): boolean => {
   switch (expression.kind) {
     case "Ix": {
-      const found = getScopeAt(scope, expression.index - 1);
+      if (expression.index <= boundDepth) return true;
+      const found = getScopeAt(scope, expression.index - boundDepth - 1);
       const hyp = found?.hyp;
-      if (hyp?.kind === "Fresh") return hyp.level === "Constant";
-      if (hyp?.kind !== "Defn" || hyp.definition.kind !== "Operator" || hyp.isConstnessUnset)
+      if (hyp === undefined) return false;
+      if (hyp.kind === "Fresh") return hyp.level === "Constant";
+      if (hyp.kind !== "Defn" || hyp.definition.kind !== "Operator" || hyp.isConstnessUnset)
         return false;
       const body = hyp.definition.body;
       const cached = constantBodies.get(body);
       if (cached !== undefined) return cached;
-      const result = isConstant(found?.rest, body);
+      const result = isConstantAt(found!.rest, body, 0);
       constantBodies.set(body, result);
       return result;
     }
@@ -175,109 +176,132 @@ export const isConstant = (scope: Scope | undefined, expression: Expr): boolean 
     case "At":
       return true;
     case "Internal":
-      return !TEMPORAL_BUILTINS.includes(expression.builtin);
+      return !TEMPORAL_BUILTINS.has(expression.builtin);
     case "Tquant":
     case "Sub":
     case "Tsub":
     case "Fair":
       return false;
     case "Lambda":
-      return isConstant(
-        bindConstants(
-          scope,
-          expression.params.map((param) => param.name),
-        ),
-        expression.body,
-      );
+      return isConstantAt(scope, expression.body, boundDepth + expression.params.length);
     case "Sequent": {
-      const inner = expression.sequent.context.reduce<ConstnessState>(
-        (state, hyp) => ({
-          scope: adjoin(state.scope, hyp),
-          isGood: state.isGood && isConstantHyp(state.scope, hyp),
-        }),
-        { scope, isGood: true },
-      );
-      return inner.isGood && isConstant(inner.scope, expression.sequent.active);
+      let curScope = scope;
+      if (boundDepth > 0) {
+        for (let b = 0; b < boundDepth; b++) curScope = adjoin(curScope, DUMMY_CONST_FRESH);
+      }
+      const hyps = expression.sequent.context;
+      for (let i = 0; i < hyps.length; i++) {
+        const hyp = hyps[i];
+        if (!isConstantHypAt(curScope, hyp, 0)) return false;
+        curScope = adjoin(curScope, hyp);
+      }
+      return isConstantAt(curScope, expression.sequent.active, 0);
     }
     case "Bang":
     case "With":
     case "Dot":
     case "Parens":
-      return recurse(expression.expression);
+      return isConstantAt(scope, expression.expression, boundDepth);
     case "Apply":
-      return recurse(expression.operator) && expression.args.every(recurse);
-    case "Let": {
-      const inner = expression.definitions.reduce<ConstnessState>(
-        (state, definition) => ({
-          scope: adjoin(state.scope, getLocalDefn(definition)),
-          isGood:
-            state.isGood &&
-            definition.kind === "Operator" &&
-            isConstant(state.scope, definition.body),
-        }),
-        { scope, isGood: true },
+      return (
+        isConstantAt(scope, expression.operator, boundDepth) &&
+        isConstantListAt(scope, expression.args, boundDepth)
       );
-      return inner.isGood && isConstant(inner.scope, expression.body);
+    case "Let": {
+      let curScope = scope;
+      if (boundDepth > 0) {
+        for (let b = 0; b < boundDepth; b++) curScope = adjoin(curScope, DUMMY_CONST_FRESH);
+      }
+      const defs = expression.definitions;
+      for (let i = 0; i < defs.length; i++) {
+        const definition = defs[i];
+        if (definition.kind !== "Operator" || !isConstantAt(curScope, definition.body, 0))
+          return false;
+        curScope = adjoin(curScope, getLocalDefn(definition));
+      }
+      return isConstantAt(curScope, expression.body, 0);
     }
     case "Quant":
     case "Fcn":
     case "SetOf": {
+      const bounds = expression.bounds;
+      for (let i = 0; i < bounds.length; i++) {
+        const dom = bounds[i].domain;
+        if (dom.kind === "Domain" && !isConstantAt(scope, dom.expression, boundDepth)) return false;
+      }
       const body = expression.kind === "SetOf" ? expression.element : expression.body;
-      return (
-        expression.bounds.every(
-          (bound) => bound.domain.kind !== "Domain" || recurse(bound.domain.expression),
-        ) &&
-        isConstant(
-          bindConstants(
-            scope,
-            expression.bounds.map((bound) => bound.name),
-          ),
-          body,
-        )
-      );
+      return isConstantAt(scope, body, boundDepth + bounds.length);
     }
     case "Choose":
     case "SetSt":
       return (
-        (expression.domain === undefined || recurse(expression.domain)) &&
-        isConstant(bindConstants(scope, [expression.name]), expression.body)
+        (expression.domain === undefined || isConstantAt(scope, expression.domain, boundDepth)) &&
+        isConstantAt(scope, expression.body, boundDepth + 1)
       );
     case "If":
       return (
-        recurse(expression.condition) &&
-        recurse(expression.consequent) &&
-        recurse(expression.alternative)
+        isConstantAt(scope, expression.condition, boundDepth) &&
+        isConstantAt(scope, expression.consequent, boundDepth) &&
+        isConstantAt(scope, expression.alternative, boundDepth)
       );
     case "List":
-      return expression.items.every(recurse);
+      return isConstantListAt(scope, expression.items, boundDepth);
     case "Tuple":
     case "SetEnum":
-      return expression.elements.every(recurse);
+      return isConstantListAt(scope, expression.elements, boundDepth);
     case "Product":
-      return expression.factors.every(recurse);
+      return isConstantListAt(scope, expression.factors, boundDepth);
     case "FcnApp":
-      return recurse(expression.function) && expression.args.every(recurse);
+      return (
+        isConstantAt(scope, expression.function, boundDepth) &&
+        isConstantListAt(scope, expression.args, boundDepth)
+      );
     case "Rect":
-    case "Record":
-      return expression.fields.every((field) => recurse(field.value));
+    case "Record": {
+      const fields = expression.fields;
+      for (let i = 0; i < fields.length; i++) {
+        if (!isConstantAt(scope, fields[i].value, boundDepth)) return false;
+      }
+      return true;
+    }
     case "Arrow":
-      return recurse(expression.domain) && recurse(expression.range);
-    case "Except":
       return (
-        recurse(expression.function) &&
-        expression.specs.every(
-          (spec) =>
-            spec.trail.every((point) => point.kind === "Dot" || recurse(point.expression)) &&
-            recurse(spec.value),
+        isConstantAt(scope, expression.domain, boundDepth) &&
+        isConstantAt(scope, expression.range, boundDepth)
+      );
+    case "Except": {
+      if (!isConstantAt(scope, expression.function, boundDepth)) return false;
+      const specs = expression.specs;
+      for (let i = 0; i < specs.length; i++) {
+        const spec = specs[i];
+        const trail = spec.trail;
+        for (let j = 0; j < trail.length; j++) {
+          const point = trail[j];
+          if (point.kind !== "Dot" && !isConstantAt(scope, point.expression, boundDepth))
+            return false;
+        }
+        if (!isConstantAt(scope, spec.value, boundDepth)) return false;
+      }
+      return true;
+    }
+    case "Case": {
+      const arms = expression.arms;
+      for (let i = 0; i < arms.length; i++) {
+        if (
+          !isConstantAt(scope, arms[i].condition, boundDepth) ||
+          !isConstantAt(scope, arms[i].body, boundDepth)
         )
-      );
-    case "Case":
-      return (
-        expression.arms.every((arm) => recurse(arm.condition) && recurse(arm.body)) &&
-        (expression.other === undefined || recurse(expression.other))
-      );
+          return false;
+      }
+      return expression.other === undefined || isConstantAt(scope, expression.other, boundDepth);
+    }
   }
 };
+
+const DUMMY_CONST_FRESH: Hyp = getFresh("", "Constant");
+
+export const isConstant = (scope: Scope | undefined, expression: Expr): boolean =>
+  isConstantAt(scope, expression, 0);
 
 const isClosed = (scope: Scope | undefined, expression: Expr, isBox: boolean): boolean => {
   if (isConstant(scope, expression)) return true;
@@ -286,7 +310,11 @@ const isClosed = (scope: Scope | undefined, expression: Expr, isBox: boolean): b
   if (expression.kind === "List")
     return expression.items.every((item) => isClosed(scope, item, isBox));
   if (expression.kind === "Sequent") {
-    return isClosed(adjoinAll(scope, expression.sequent.context), expression.sequent.active, isBox);
+    const context = expression.sequent.context;
+    // Deviation from tlapm: b91fb6c looks only at what a sequent proves, so PTL turns a fact that holds under an assumption about one state into an invariant. tlapm fixed it in d7d7247.
+    if (context.some((hyp) => hyp.kind === "Fact" || (hyp.kind === "Fresh" && hyp.domain)))
+      return false;
+    return isClosed(adjoinAll(scope, context), expression.sequent.active, isBox);
   }
   if (expression.kind !== "Apply") return false;
   const args = expression.args;
@@ -305,18 +333,32 @@ const isClosed = (scope: Scope | undefined, expression: Expr, isBox: boolean): b
         isClosed(scope, args[0], isBox !== isFlipped) &&
         isClosed(scope, args[1], isBox === isFlipped),
     );
-  return (
-    isClosed(scope, expression.operator, isBox) &&
-    args.every((argument) => isClosed(scope, argument, isBox))
-  );
+  // Deviation from tlapm: b91fb6c takes any operator of closed arguments as closed, also one that negates them. tlapm fixed it in d7d7247.
+  return false;
 };
 
-export const getTime = (scope: Scope | undefined, expression: Expr): Time =>
-  isClosed(scope, expandLeadsto(expandFairness(expandAction(expandUnchanged(expression)))), true)
+export const getTime = (scope: Scope | undefined, expression: Expr): Time => {
+  if (isConstantAt(scope, expression, 0)) return "Always";
+  return isClosed(
+    scope,
+    expandLeadsto(expandFairness(expandAction(expandUnchanged(expression)))),
+    true,
+  )
     ? "Always"
     : "Now";
+};
 
-export const getScopeTime = (context: Hyp[], time: Time): Time =>
-  time === "Always" && context.some((hyp) => hyp.kind === "Fact" && hyp.time === "Now")
-    ? "Now"
-    : time;
+/** When what the hypotheses of context prove holds, given that it follows from outer at time. */
+export const getScopeTime = (outer: Hyp[], context: Hyp[], time: Time): Time => {
+  if (time === "Now") return time;
+  let scope: Scope | undefined;
+  for (let index = 0; index < context.length; index++) {
+    const hyp = context[index];
+    if (hyp.kind === "Fact" && hyp.time === "Now") return "Now";
+    if (hyp.kind !== "Fresh" || !hyp.domain) continue;
+    scope ??= adjoinAll(undefined, outer);
+    // Deviation from tlapm: b91fb6c ignores the bound of NEW, so PTL takes f \in {x} as true in every state. tlapm fixed it in f8e0a45, which also rejects constant bounds.
+    if (!isConstant(adjoinAll(scope, context.slice(0, index)), hyp.domain)) return "Now";
+  }
+  return time;
+};

@@ -16,14 +16,14 @@ One-line meanings of the terms these docs use, in the sense TLA-ts uses them. Th
 | Distinct states | The number of different states a check found. Two paths to the same state count once                                                     |
 | Deadlock        | A state from which no action can take a step                                                                                             |
 | Safety          | A property that one finite trace can break. An invariant is a safety property                                                            |
-| Liveness        | A property that says something happens at some point, such as `@eventually`. Only a run that goes on forever can break it                |
-| Fairness        | A rule that leaves out runs where an action could run forever but never does. `@fair` and `@strongFair` set it                           |
+| Liveness        | A property that says something happens at some point, such as `TLA.eventually`. Only a run that goes on forever can break it             |
+| Fairness        | A rule that leaves out runs where an action could run forever but never does. `TLA.fair` and `TLA.strongFair` set it                     |
 | Constraint      | A condition that bounds the search. TLA-ts doesn't search past a state where it's false                                                  |
 | Model           | The finite system that one check searches. It is a spec with a value for each constant, or a TypeScript file with bounded types          |
 | Spec            | A description of a system as its initial states and its steps, written in TLA+                                                           |
 | Module          | One TLA+ file. It starts with `---- MODULE Name ----` and ends with `====`                                                               |
 | Config          | The configuration file `Spec.cfg`. It names the initial-state formula, the next-state formula, the constants and the properties to check |
-| Obligation      | One formula that a prover backend must prove for a step of a TLA+ proof                                                                  |
+| Obligation      | One formula that a prover backend must prove for a step of a proof                                                                       |
 | TLA+            | The specification language that TLA-ts transpiles TypeScript into                                                                        |
 | TLC             | The model checker for TLA+ that runs on the Java virtual machine (JVM). `tla Spec.tla` reimplements it                                   |
 | tlapm           | The TLA+ proof manager, which checks proofs written in TLA+. `tla tlapm` reimplements it                                                 |

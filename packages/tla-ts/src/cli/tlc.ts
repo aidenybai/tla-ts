@@ -2,11 +2,20 @@ import { fileSystem } from "../file-system";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { setFlagsFromString } from "node:v8";
-import type { CheckOptions, LearnedSpec, ModuleOperator, CheckStatus, Violation } from "../check";
+import type {
+  CheckOptions,
+  CheckStatus,
+  EndlessCounter,
+  LearnedSpec,
+  ModuleOperator,
+  Violation,
+} from "../check";
 import { parseConfig } from "../config";
 import {
   TlaConfigError,
   TlaError,
+  TlaEndlessLoopError,
+  TlaEvalSourceError,
   TlaEvaluationError,
   TlaFeatureUnsupportedError,
   TlaFileError,
@@ -29,7 +38,10 @@ import { check } from "../parallel";
 import { extractModule, getMonolithSection, parseModule } from "../parser";
 import { CHECK_STACK_MB } from "../worker";
 import { checkSharedGroups, getSharedGroup } from "./shared-groups";
+import type { DepthFirstOutput } from "../dfid";
 import type { CliSettings } from "../search";
+import type { SimulationOutput } from "../simulate";
+import { createReplayPrinter } from "./replay-printer";
 import { getDotHeader, type StateDump } from "../state-graph";
 import {
   getSanyStandardModuleText,
@@ -91,14 +103,20 @@ import {
 } from "./shared";
 import { type CompiledSpec, markAcceptedCompiledSpec } from "../compile";
 import type { CompiledInput } from "./typescript";
-import type { EndlessInstance } from "../typescript/spec/instances";
+import type { LimitedInstance } from "../typescript/spec/instances";
 import {
   clearHeldOutput,
+  getHeldExitCode,
   getHeldExports,
+  getHeldFile,
   type HeldOutput,
+  holdNextFile,
+  isHeadingShown,
+  isHolding,
   markCheckedExport,
   releaseHeldOutput,
   reportFileChecked,
+  setHeldFiles,
 } from "./held-output";
 
 const EXIT_CODES: Record<CheckStatus, number> = {
@@ -293,10 +311,18 @@ const createMetadir = (args: TlcArguments) => {
   return directory;
 };
 
-interface EndlessRun {
-  growths: ReadonlyMap<string, string>;
+interface LimitedRun {
+  growths: ReadonlyMap<string, string | undefined>;
   states: number;
 }
+
+interface EndlessRun {
+  endlessExport: number;
+  reason: string;
+}
+
+const isHeldToProgress = (compiled: CompiledInput | undefined) =>
+  compiled?.isLowered === true && compiled.isStartLooping !== true;
 
 const checkSpec = async (
   specPath: string,
@@ -308,7 +334,6 @@ const checkSpec = async (
   compiled?: CompiledInput,
 ) => {
   const version = printer.version;
-  printWelcome(printer);
   const temporary = java.systemProperties.get("java.io.tmpdir") ?? tmpdir();
   // Deviation from TLC: FilenameToStream.java:185 prints this and returns null, so TLC fails with an NPE at the first standard module, where tla-ts reads its own copy and checks the spec.
   if (version !== "1.7.4" && !fileSystem.existsSync(temporary)) {
@@ -390,27 +415,34 @@ const checkSpec = async (
   const isLimitStop =
     compiled === undefined ? undefined : (await import("./typescript")).isLimitStop;
   const isLoweredStop =
-    compiled?.isLowered === true ? (await import("./typescript")).isLoweredStop : undefined;
-  const endless =
-    compiled?.endlessClasses?.isDroppable === true &&
-    args.invariants.length === 0 &&
-    !args.isContinued &&
-    dump === undefined
-      ? compiled.endlessClasses
+    compiled?.isLowered === true
+      ? (await import("../typescript/spec/stop")).isLoweredStop
       : undefined;
-  const isEndlessStop =
-    endless === undefined ? undefined : (await import("./typescript")).isEndlessStop;
-  const dropLoweredRun = (message: string | undefined) =>
-    message !== undefined &&
-    held !== undefined &&
-    isLoweredStop?.(message) === true &&
-    clearHeldOutput(held);
+  const limited =
+    compiled?.limitedClasses?.isDroppable === true ? compiled.limitedClasses : undefined;
+  const isClassLimitStop =
+    limited === undefined ? undefined : (await import("./typescript")).isClassLimitStop;
+  const dropLoweredRun = (): "heap" => {
+    if (held === undefined || !clearHeldOutput(held)) {
+      console.log(
+        "tla-ts starts this check again on its full engine: the fast one can't run this program to its end",
+      );
+    }
+    return "heap";
+  };
   const getScriptExit = (message: string) => {
-    const nodeExit = getNodeExit?.(message);
+    const nodeExit = getNodeExit?.(message, compiled?.importedLines);
     if (nodeExit === undefined) return undefined;
     process.stderr.write(nodeExit.stderr);
     printFinished();
     return nodeExit.code;
+  };
+  const printMissingConstant = async (message: string | undefined) => {
+    if (compiled === undefined || message === undefined) return;
+    const note = await (
+      await import("./typescript")
+    ).getMissingConstantNote(message, compiled.path);
+    if (note !== undefined) console.error(note);
   };
   const counted =
     compiled?.exportCounts === undefined
@@ -420,6 +452,22 @@ const checkSpec = async (
           name: basename(compiled.path),
           frame: await import("../typescript/spec/export-lines"),
         };
+  const metLaws = new Set<string>();
+  const written =
+    compiled !== undefined && fileSystem.existsSync(compiled.path)
+      ? fileSystem.readFileSync(compiled.path, "utf8")
+      : "";
+  const assuming =
+    compiled !== undefined && /\bassumes?\b/.test(written)
+      ? (await import("../contracts/desugar")).listAssuming(written, compiled.path)
+      : [];
+  const getUnmetLines = () =>
+    assuming
+      .filter((name) => !metLaws.has(name))
+      .map(
+        (name) =>
+          `Error: No call that tla-ts makes meets what ${name.slice(name.indexOf(":") + 1)} assumes, so a check of it says nothing`,
+      );
   let skippedExports = 0;
   const getExportLinesOfRun = () =>
     counted?.frame.getExportLines(
@@ -440,7 +488,8 @@ const checkSpec = async (
     if (exitCode !== EXIT_STATUS.abort) printFinished();
     return exitCode;
   };
-  const readConfig = (programConfig: string | undefined) => {
+  const readConfig = () => {
+    const programConfig = compiled?.config;
     try {
       const read = parseConfig(
         args.configPath === undefined && programConfig !== undefined
@@ -470,7 +519,7 @@ const checkSpec = async (
       return error;
     }
   };
-  const config = readConfig(compiled?.config);
+  const config = readConfig();
   if (config instanceof TlaConfigError && version === "1.7.4") {
     printer.print(
       MESSAGE_CODE.general,
@@ -543,7 +592,7 @@ const checkSpec = async (
         );
   const checkParsedSpec = async (
     deferredSany: typeof sany,
-  ): Promise<number | "heap" | EndlessRun> => {
+  ): Promise<number | "heap" | LimitedRun | EndlessRun> => {
     const report = deferredSany === undefined ? await sany?.analyze() : undefined;
     const specification = report?.specification;
     if (report !== undefined && (report.isFailed || specification === undefined)) {
@@ -553,6 +602,7 @@ const checkSpec = async (
       return EXIT_STATUS.specParseError;
     }
     let isSanyPrinted = deferredSany === undefined;
+    let endlessCounter: EndlessCounter | undefined;
     try {
       const source = rootSource ?? fileSystem.readFileSync(specPath, "utf8");
       const compiledHeader =
@@ -569,16 +619,12 @@ const checkSpec = async (
         );
       }
       const runtimeInvariants =
-        specification === undefined
-          ? args.invariants.map((invariant) => ({
-              name: invariant.expression,
-              module: undefined,
-              source: undefined,
-              failure: undefined,
-            }))
+        args.invariants.length === 0
+          ? []
           : (await import("./runtime-invariants")).getRuntimeInvariants(
               source,
-              specification.root,
+              moduleName ?? fileName,
+              specification?.root,
               args.invariants,
               (name) =>
                 loadModule(name) ??
@@ -594,12 +640,10 @@ const checkSpec = async (
           : undefined;
       const getLearnedSpec = (input: CompiledSpec): LearnedSpec => {
         markAcceptedCompiledSpec(input.preparedModules, input.source, input.config);
-        const learnedConfig = readConfig(input.config);
-        if (learnedConfig instanceof TlaConfigError) throw learnedConfig;
         const learnInput = input.learnKeys;
         return {
           source: input.source,
-          config: learnedConfig,
+          config: input.config,
           loadModule: (name) =>
             getRuntimeInvariantSource(name) ?? input.loadModule(name) ?? loadFile(name),
           preparedModules: input.preparedModules,
@@ -613,10 +657,16 @@ const checkSpec = async (
       }
       const learnCompiled = compiled?.learnKeys;
       const natives = compiled && (await import("../js-tla-native")).natives;
+      const replay =
+        learnCompiled !== undefined && (args.mode !== "model-check" || args.dfidDepth !== undefined)
+          ? createReplayPrinter(printer)
+          : undefined;
+      const shown = replay?.printer ?? printer;
       const options: CheckOptions & CliSettings = {
         learnKeys: learnCompiled && (async (keys) => getLearnedSpec(await learnCompiled(keys))),
         answerHost: compiled?.answerHost,
         workers: args.workers,
+        shouldDeferWorkers: !args.hasWorkersOption,
         getWorkerProgram: compiled && workerPrograms?.encodeWorkerModules(compiled.preparedModules),
         // TLC 1.7.4 has no strategy named off, so it checks liveness as by default.
         livenessCheck:
@@ -651,20 +701,25 @@ const checkSpec = async (
             deferredSany.accept();
           }),
         isWarningEnabled: args.isWarningEnabled,
+        isTakenStepTraced: compiled?.limitedClasses?.hasGuardedSteps === true,
         errorCodes: args.errorCodes,
         version,
         onProgress: (progress) => {
           if (progress.kind === "one-worker" && !args.hasWorkersOption) return;
+          if (progress.kind === "endless-counter") {
+            endlessCounter = progress;
+            return;
+          }
           if (
             held !== undefined &&
             progress.kind ===
-              (compiled?.isLowered === true || endless !== undefined
+              (isHeldToProgress(compiled) || limited !== undefined
                 ? "progress"
                 : "initial-states-started")
           ) {
             releaseHeldOutput(held);
           }
-          printCheckProgress(printer, progress, timing, directory);
+          printCheckProgress(shown, progress, timing, directory);
         },
         exportChecks:
           held === undefined || compiled?.exportTables === undefined
@@ -673,12 +728,22 @@ const checkSpec = async (
                 tables: compiled.exportTables,
                 mark: (index) => markCheckedExport(held, index),
               },
+        literalCalls: compiled?.literalCalls,
+        onTaskLeft:
+          compiled?.callNames === undefined
+            ? undefined
+            : (await import("./task-notes")).createTaskNotes(
+                compiled.callNames,
+                compiled.isStateless === true,
+                console.log,
+              ),
+        onLawMet: (name) => metLaws.add(name),
         onPrint:
           counted === undefined
-            ? printer.printOutput
+            ? shown.printOutput
             : (text) => {
                 if (text.startsWith(`"${counted.frame.SKIPPED_EXPORT}`)) skippedExports += 1;
-                printer.printOutput(text);
+                shown.printOutput(text);
               },
         source,
         config,
@@ -732,53 +797,88 @@ const checkSpec = async (
       };
       // Deviation from TLC: its recorder appends every trace it prints to one trace spec, as under -continue or after a simulation error, which is no behavior of the spec, so tla-ts writes the last trace's.
       let recordedTraceSpec: string | undefined;
-      let loweredStop: string | undefined;
-      if (args.mode !== "model-check") {
-        const status = (await import("../simulate")).simulate({
-          ...options,
-          traceDepth: args.traceDepth,
-          traceCount: args.traceCount,
-          aril: args.aril,
-          isGenerating: args.mode === "generate",
-          scheduler: args.scheduler,
-          isDiffTrace: args.isDiffTrace,
-          actionStatistics: args.actionStatistics,
-          behaviorFile: args.behaviorFile,
-          shownNames: compiled?.shownNames,
-          onSimulation: (output) => {
-            if (output.kind === "message" && isLoweredStop?.(output.message) === true) {
-              loweredStop = output.message;
-            }
-            if (output.kind === "trace-spec") recordedTraceSpec = output.text;
-            else printSimulation(printer, output, timing.startTime);
-          },
+      let didLoweredStop = false;
+      const getOutputPrinter = (
+        output: SimulationOutput | DepthFirstOutput,
+        attempt: Pick<CliSettings, "shouldLearnStop">,
+      ) => {
+        if (output.kind === "message") {
+          if (attempt.shouldLearnStop?.(output.message) === true) {
+            throw new TlaEvalSourceError(output.message, undefined);
+          }
+          if (isLoweredStop?.(output.message) === true) didLoweredStop = true;
+        }
+        if (didLoweredStop) return undefined;
+        if (output.kind === "trace-spec") {
+          recordedTraceSpec = output.text;
+          return undefined;
+        }
+        if (output.kind !== "progress" && output.kind !== "coverage") return shown;
+        return replay?.isRepeating() === true ? undefined : printer;
+      };
+      const runAttempts = async (run: (attempt: CheckOptions & CliSettings) => number) =>
+        (await import("../learning")).runLearning(options, (attempt) => {
+          replay?.restart();
+          skippedExports = 0;
+          recordedTraceSpec = undefined;
+          return run(attempt);
         });
-        if (dropLoweredRun(loweredStop)) return "heap";
+      if (args.mode !== "model-check") {
+        const simulate = (await import("../simulate")).simulate;
+        const status = await runAttempts((attempt) =>
+          simulate({
+            ...attempt,
+            traceDepth: args.traceDepth,
+            traceCount: args.traceCount,
+            aril: args.aril,
+            isGenerating: args.mode === "generate",
+            scheduler: args.scheduler,
+            isDiffTrace: args.isDiffTrace,
+            actionStatistics: args.actionStatistics,
+            behaviorFile: args.behaviorFile,
+            shownNames: compiled?.shownNames,
+            onSimulation: (output) => {
+              const outputPrinter = getOutputPrinter(output, attempt);
+              if (outputPrinter !== undefined) {
+                printSimulation(outputPrinter, output, timing.startTime);
+              }
+            },
+          }),
+        );
+        if (didLoweredStop) return dropLoweredRun();
+        const unmetLines = status === EXIT_STATUS.success ? getUnmetLines() : [];
+        for (const line of unmetLines) console.log(line);
         printFinished();
         writeTraceExplorationSpec(recordedTraceSpec);
-        return status;
+        return unmetLines.length > 0 ? EXIT_STATUS.specEvaluationFailure : status;
       }
       if (args.dfidDepth !== undefined) {
-        const status = (await import("../dfid")).checkDepthFirst({
-          ...options,
-          maxDepth: args.dfidDepth,
-          isDiffTrace: args.isDiffTrace,
-          shownNames: compiled?.shownNames,
-          onOutput: (output) => {
-            if (output.kind === "message" && isLoweredStop?.(output.message) === true) {
-              loweredStop = output.message;
-            }
-            const exportLines = output.kind === "success" ? getExportLinesOfRun() : undefined;
-            if (output.kind === "trace-spec") recordedTraceSpec = output.text;
-            else if (exportLines?.uncalled !== undefined) console.log(exportLines.uncalled);
-            else printDepthFirst(printer, output, timing.startTime);
-            if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
-          },
-        });
-        if (dropLoweredRun(loweredStop)) return "heap";
+        const maxDepth = args.dfidDepth;
+        const checkDepthFirst = (await import("../dfid")).checkDepthFirst;
+        const status = await runAttempts((attempt) =>
+          checkDepthFirst({
+            ...attempt,
+            maxDepth,
+            isDiffTrace: args.isDiffTrace,
+            shownNames: compiled?.shownNames,
+            onOutput: (output) => {
+              const outputPrinter = getOutputPrinter(output, attempt);
+              if (outputPrinter === undefined) return;
+              const exportLines = output.kind === "success" ? getExportLinesOfRun() : undefined;
+              if (exportLines?.uncalled !== undefined) console.log(exportLines.uncalled);
+              else if (output.kind !== "success" || getUnmetLines().length === 0)
+                printDepthFirst(outputPrinter, output, timing.startTime);
+              if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
+            },
+          }),
+        );
+        if (didLoweredStop) return dropLoweredRun();
+        const unmetLines = status === EXIT_STATUS.success ? getUnmetLines() : [];
+        for (const line of unmetLines) console.log(line);
         printFinished();
         writeTraceExplorationSpec(recordedTraceSpec);
-        return status === EXIT_STATUS.success && getExportLinesOfRun()?.uncalled !== undefined
+        return status === EXIT_STATUS.success &&
+          (getExportLinesOfRun()?.uncalled !== undefined || unmetLines.length > 0)
           ? EXIT_STATUS.specEvaluationFailure
           : status;
       }
@@ -799,20 +899,32 @@ const checkSpec = async (
         throw new TlaStackLimitError(CHECK_STACK_MB, result.depth);
       }
       const stopMessage = result.failure?.message ?? result.violation?.message;
-      if (dropLoweredRun(stopMessage)) return "heap";
+      if (stopMessage !== undefined && isLoweredStop?.(stopMessage) === true) {
+        return dropLoweredRun();
+      }
       if (
-        endless !== undefined &&
-        stopMessage !== undefined &&
-        isEndlessStop?.(stopMessage, endless)
+        limited !== undefined &&
+        (stopMessage === undefined
+          ? result.status === "success" && result.distinctStates > limited.mostStates
+          : isClassLimitStop?.(stopMessage, limited))
       ) {
         if (held !== undefined) clearHeldOutput(held);
-        return { growths: endless.growths, states: result.distinctStates };
+        return { growths: limited.growths, states: result.distinctStates };
       }
       const nodeExit = result.failure && getScriptExit(result.failure.message);
-      if (nodeExit !== undefined) return nodeExit;
+      if (nodeExit !== undefined) {
+        await printMissingConstant(stopMessage);
+        return nodeExit;
+      }
       const exportLines = result.status === "success" ? getExportLinesOfRun() : undefined;
       if (exportLines?.uncalled !== undefined) {
         console.log(exportLines.uncalled);
+        printFinished();
+        return EXIT_STATUS.specEvaluationFailure;
+      }
+      const unmetLines = result.status === "success" ? getUnmetLines() : [];
+      if (unmetLines.length > 0) {
+        for (const line of unmetLines) console.log(line);
         printFinished();
         return EXIT_STATUS.specEvaluationFailure;
       }
@@ -831,10 +943,12 @@ const checkSpec = async (
         },
         printer,
         timing,
+        endlessCounter,
       );
       if (exportLines?.skipped !== undefined) console.log(exportLines.skipped);
       printFinished();
       writeTraceExplorationSpec(result.traceSpec);
+      await printMissingConstant(stopMessage);
       const isCutShort =
         result.status === "success" && (compiled?.exportCounts?.partlyChecked ?? 0) > 0;
       return isCutShort ||
@@ -844,6 +958,10 @@ const checkSpec = async (
         ? EXIT_STATUS.specEvaluationFailure
         : (result.failure?.exitCode ?? EXIT_CODES[result.status]);
     } catch (innerError) {
+      if (innerError instanceof TlaEndlessLoopError && innerError.exportIndex !== undefined) {
+        if (held !== undefined) clearHeldOutput(held);
+        return { endlessExport: innerError.exportIndex, reason: innerError.reason };
+      }
       if (!isSanyPrinted) return checkParsedSpec(undefined);
       const error = isStackOverflow(innerError)
         ? createStackOverflowError()
@@ -852,10 +970,15 @@ const checkSpec = async (
           : innerError;
       if (!(error instanceof TlaError)) throw error;
       const nodeExit = getScriptExit(error.message);
-      if (nodeExit !== undefined) return nodeExit;
+      if (nodeExit !== undefined) {
+        await printMissingConstant(error.message);
+        return nodeExit;
+      }
       if (error instanceof TlaSyntaxError) console.log(formatSanyErrors(error, fileName));
       if (!timing.isParsed) printCheckProgress(printer, { kind: "parsed" }, timing, directory);
-      return printFailure(error);
+      const exitCode = printFailure(error);
+      await printMissingConstant(error.message);
+      return exitCode;
     }
   };
   return checkParsedSpec(
@@ -917,7 +1040,8 @@ export const checkSpecs = async (
     dump.path = dump.path.replaceAll("${metadir}", createMetadir(parsed));
   }
   const dumpPath = dump?.path;
-  if (dumpPath !== undefined) {
+  const resumedFile = held === undefined ? 0 : getHeldFile(held);
+  if (dumpPath !== undefined && resumedFile === 0) {
     try {
       fileSystem.writeFileSync(dumpPath, dump?.dot ? getDotHeader(dump, version) : "");
     } catch (error) {
@@ -972,7 +1096,7 @@ export const checkSpecs = async (
   const paths = [...new Set(specPaths.map(findSpec))];
   // Most of a TypeScript check's code runs a few times, which V8 runs without feedback.
   if (paths.some(isProgram)) setFlagsFromString("--no-lazy-feedback-allocation");
-  const exitCodes: number[] = [];
+  const exitCodes: number[] = held === undefined ? [] : [getHeldExitCode(held)];
   const userFile = parsed.userFile;
   const shareFiles = async <Result>(programPaths: readonly string[], run: () => Promise<Result>) =>
     programPaths.length > 1 ? (await import("../typescript/program")).shareParsedFiles(run) : run();
@@ -982,16 +1106,20 @@ export const checkSpecs = async (
     (parsed.workers ?? 1) === 1 &&
     parsed.moduleOperators.length + parsed.invariants.length === 0;
   const group = isShared ? getSharedGroup() : undefined;
-  if (held !== undefined && (group?.count ?? paths.length) !== 1) releaseHeldOutput(held);
-  if (isShared && group === undefined) return checkSharedGroups(process.argv.slice(2), paths);
-  const groupPaths =
-    group === undefined ? paths : paths.slice(group.first, group.first + group.count);
+  if (isShared && group === undefined) {
+    if (held !== undefined) releaseHeldOutput(held);
+    return checkSharedGroups(process.argv.slice(2), paths);
+  }
+  const first = group?.first ?? resumedFile;
+  const groupPaths = paths.slice(first, group && first + group.count);
   const programPaths = groupPaths.filter(isProgram);
+  if (held !== undefined) setHeldFiles(held, paths.length);
   const checkGroup = () =>
     shareFiles(programPaths, async () => {
       for (const [offset, path] of groupPaths.entries()) {
-        const index = offset + (group?.first ?? 0);
-        if (index > 0) console.log("");
+        const index = first + offset;
+        const isHeaded = held !== undefined && isHeadingShown(held, index);
+        if (index > 0 && !isHeaded) console.log("");
         const printed: string[] = [];
         const printer = createMessagePrinter({
           isTool: parsed.isTool,
@@ -1009,11 +1137,39 @@ export const checkSpecs = async (
         const exitCode = await reportErrors(async () => {
           const isTypeScript = isProgram(path);
           if (paths.length > 1) {
-            console.log(
-              isTypeScript
-                ? `Checking ${basename(path)}`
-                : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
-            );
+            if (!isHeaded) {
+              console.log(
+                isTypeScript
+                  ? `Checking ${basename(path)}`
+                  : `Checking ${basename(path)} with ${basename(path, ".tla")}.cfg`,
+              );
+            }
+            if (held !== undefined) holdNextFile(held, index);
+          }
+          if (path.endsWith(".tla.ts")) {
+            const contracts = await import("./contracts");
+            if (contracts.isSpecificationFile(path)) {
+              if (held !== undefined) releaseHeldOutput(held);
+              const program = contracts.readLanguageFile(path);
+              if ((await import("../contracts/program")).isContractProgram(program)) {
+                return contracts.checkContracts(program, parsed.workers);
+              }
+              return contracts.checkSpecification(
+                program,
+                parsed.configPath ?? path.replace(/\.tla\.ts$/, ".cfg"),
+                async (specPath) =>
+                  Number(
+                    await checkSpec(
+                      specPath,
+                      { ...drawSeeds(parsed, 1), isTraceSpecDisabled: true },
+                      dump,
+                      java,
+                      printer,
+                      undefined,
+                    ),
+                  ),
+              );
+            }
           }
           if (
             isService(path) &&
@@ -1023,10 +1179,13 @@ export const checkSpecs = async (
               "tla-ts can't check a service's calls in simulation or depth-first search: it compares them with the whole state graph",
             );
           }
+          const shownNotes = new Set<string>();
           const checkFile = async (
             isLowerable: boolean,
-            endlessInstances?: ReadonlyMap<string, EndlessInstance>,
+            limitedInstances?: ReadonlyMap<string, LimitedInstance>,
+            endlessExports: ReadonlyMap<number, string> = new Map(),
           ): Promise<number> => {
+            const isWelcomeShown = held !== undefined && !isHolding(held);
             const compiled = isPagePath(path)
               ? (await import("./page")).compilePageFile(
                   await (await import("../compile")).prepareWebRuntime(),
@@ -1039,35 +1198,43 @@ export const checkSpecs = async (
                   )[isService(path) ? "compileServiceDirectory" : "compileTypeScriptFile"](path, {
                     setBound: parsed.maxSetSize,
                     isStrict: parsed.isStrictThrows,
+                    isTypeChecked: parsed.isTypeChecked,
                     calls: parsed.calls,
-                    heldExports: getHeldExports(),
+                    heldExports: new Map([
+                      ...(offset === 0 ? getHeldExports() : []),
+                      ...endlessExports,
+                    ]),
                     isLowerable,
-                    endlessInstances,
+                    limitedInstances,
+                    isClassKept:
+                      parsed.invariants.length > 0 || parsed.isContinued || dump !== undefined,
                     isBounded:
                       parsed.mode !== "model-check" ||
                       parsed.dfidDepth !== undefined ||
                       parsed.moduleOperators.length > 0,
+                    isEnvironmentLearned:
+                      parsed.mode === "model-check" && parsed.dfidDepth === undefined,
                   })
                 : undefined;
             if (
               held !== undefined &&
-              compiled?.isLowered !== true &&
-              compiled?.endlessClasses === undefined &&
+              !isHeldToProgress(compiled) &&
+              compiled?.limitedClasses === undefined &&
               (compiled?.exportTables?.size ?? 0) === 0
             ) {
               releaseHeldOutput(held);
             }
-            const runtimeNote =
-              path === programPaths[0]
-                ? (await (await import("../compile")).getJsTlaRuntime()).note
-                : undefined;
-            if (runtimeNote !== undefined) console.error(runtimeNote);
             if (compiled?.callLimit !== undefined) {
               console.error(
                 `tla-ts starts at most ${compiled.callLimit} ${compiled.callLimit === 1 ? "call" : "calls"} of each function at once`,
               );
             }
-            for (const note of compiled?.notes ?? []) console.log(note);
+            if (!isWelcomeShown) shownNotes.clear();
+            const notes = (compiled?.notes ?? []).filter((note) => !shownNotes.has(note));
+            for (const note of notes) {
+              console.log(note);
+              shownNotes.add(note);
+            }
             for (const warning of compiled?.warnings ?? []) {
               process.emitWarning(warning.message, { code: warning.code });
             }
@@ -1076,11 +1243,12 @@ export const checkSpecs = async (
               await new Promise((onTick) => process.nextTick(onTick));
             }
             if (parsed.isFramePrinted && compiled?.frame !== undefined) console.log(compiled.frame);
+            if (!isWelcomeShown) printWelcome(printer);
             const status = await checkSpec(
               compiled?.specPath ?? path,
               drawSeeds(
                 parsed,
-                compiled === undefined
+                compiled === undefined || parsed.dfidDepth !== undefined
                   ? 1
                   : (await import("./typescript")).getProgramWorkers(compiled),
               ),
@@ -1091,16 +1259,25 @@ export const checkSpecs = async (
               compiled,
             );
             if (typeof status === "number") return status;
+            if (typeof status === "object" && "endlessExport" in status) {
+              return checkFile(
+                isLowerable,
+                limitedInstances,
+                new Map([...endlessExports, [status.endlessExport, status.reason]]),
+              );
+            }
             return status === "heap"
-              ? checkFile(false, endlessInstances)
+              ? checkFile(false, limitedInstances, endlessExports)
               : checkFile(
                   isLowerable,
-                  new Map(
-                    Array.from(status.growths, (entry) => [
-                      entry[0],
-                      { growth: entry[1], states: status.states },
-                    ]),
-                  ),
+                  new Map([
+                    ...(limitedInstances ?? []),
+                    ...Array.from(
+                      status.growths,
+                      (entry) => [entry[0], { growth: entry[1], states: status.states }] as const,
+                    ),
+                  ]),
+                  endlessExports,
                 );
           };
           try {
@@ -1122,7 +1299,7 @@ export const checkSpecs = async (
             console.log(annotation);
           }
         }
-        if (held?.kind === "piped") reportFileChecked(exitCode);
+        if (held !== undefined) reportFileChecked(held, exitCode);
       }
       return exitCodes;
     });

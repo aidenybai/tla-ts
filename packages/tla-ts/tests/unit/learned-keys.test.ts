@@ -11,7 +11,7 @@ it("learns a string without a value that holds the run that asks for it", () => 
     isApplicationObserved: false,
   };
   const learn = natives
-    .getOverrides("ProgramCode", () => false, [])
+    .getOverrides("ProgramCode", () => false, [], undefined)
     ?.find((operator) => operator.name === "LearnEval");
   const getKey = () => {
     try {

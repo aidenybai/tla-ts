@@ -22,7 +22,7 @@ export interface Benchmark {
   name: string;
   tlcSeconds: number;
   tlaTsSeconds: number;
-  speedup: string;
+  didTlcTimeOut: boolean;
 }
 
 export interface Mark {
@@ -132,6 +132,7 @@ export interface BugPreview {
 
 export interface BugListing extends BugPreview {
   downloads: number;
+  finder: string;
   summary: string;
   additions: number;
   deletions: number;

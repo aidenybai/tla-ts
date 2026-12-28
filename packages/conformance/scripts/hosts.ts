@@ -24,6 +24,8 @@ export const TLC_JAR = join(PACKAGE_DIRECTORY, ".oracles/tla2tools.jar");
 
 export const TLC_ARCHIVE = join(PACKAGE_DIRECTORY, ".oracles/tla2tools.jsa");
 
+export const TLC_ARGUMENTS = join(PACKAGE_DIRECTORY, ".oracles/tlc.args");
+
 const JAVA_STARTUP_TIER = "-XX:TieredStopAtLevel=1";
 
 export const TLC_JAVA_OPTIONS = [
@@ -50,16 +52,16 @@ export const DETERMINISTIC_ARGUMENTS = [
   "-noGenerateSpecTE",
 ];
 
-const TLC = [
-  "java",
+export const TLC_RUN_OPTIONS = [
   ...TLC_JAVA_OPTIONS,
   `-XX:SharedArchiveFile=${TLC_ARCHIVE}`,
   // A JVM that can't use the archive warns on stdout, where TLC's transcript goes.
   "-Xlog:cds*=off",
   "-cp",
   TLC_JAR,
-  "tlc2.TLC",
 ];
+
+const TLC = ["java", ...TLC_RUN_OPTIONS, "tlc2.TLC"];
 
 const TLA_TS_CLI = join(PACKAGE_DIRECTORY, "../tla-ts/dist/cli.js");
 

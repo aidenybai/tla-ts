@@ -2,6 +2,7 @@ import { TlaError } from "../../errors";
 import { CLOCK_STOP } from "./clock";
 import { JSON_ERROR_DEFINITIONS } from "./json-errors";
 import { REGEXP_DEFINITIONS, REGEXP_PATCHES } from "./regexp";
+import { ENVIRONMENT_STOP } from "./stop";
 import { CHARACTERS, getUnitsOf } from "./units";
 import {
   type DefinitionPatch,
@@ -15,8 +16,8 @@ export { getHostLocale, getHostRealmFacts, getLocaleEntry, LOCALE_METHODS } from
 export { getHostCalendars, getHostDateFormat, getHostTimeZones } from "./host-intl-data";
 
 const DEFINITIONS = [
-  `SetO(s, v, o) == [s EXCEPT !.objs = HeapSet(@, v.id, o), !.written = @ \\/ v.id <= s.writeMark.objects]`,
-  `SetE(s, e, env) == [s EXCEPT !.envs = HeapSet(@, e, env), !.written = @ \\/ e <= s.writeMark.environments]`,
+  `SetO(s, v, o) == [s EXCEPT !.objs = HeapSet(@, v.id, o), !.written = IF v.id <= s.writeMark.objects THEN TRUE ELSE @]`,
+  `SetE(s, e, env) == [s EXCEPT !.envs = HeapSet(@, e, env), !.written = IF e <= s.writeMark.environments THEN TRUE ELSE @]`,
   `CodeFunctionCreate(s, proto, code, isLexicalThis, env, priv) ==
   LET thisMode == IF isLexicalThis THEN "lexical" ELSE IF code.strict THEN "strict" ELSE "global"
       o == PutProp(MakeObject(proto, "function",
@@ -77,12 +78,12 @@ const DEFINITIONS = [
   LET u == UnhandledRejection(j.s) IN IF IsAbrupt(u) THEN u ELSE RunTasksSince(u.s, mark, count + 1, power)`,
   // Node fires an unref'd timer only while a ref'd task keeps it running, so tla-ts marks one that waits past another task.
   `TasksStop(s, ready) ==
-  IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind
+  IF \\E i \\in DOMAIN ready : ready[i].kind # ready[1].kind \\/ (i > 1 /\\ ready[i].kind = "work")
   THEN IF \\A i \\in DOMAIN ready : ready[i].kind \\in {"timer", "unrefTimer"}
        THEN IF \\E i \\in DOMAIN ready : ready[i].kind = "unrefTimer" /\\ ready[i].isLate
             THEN Assert(FALSE, "tla-ts can't tell when Node fires the timer of AbortSignal.timeout among other tasks, which its clock decides")
             ELSE <<>>
-       ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "delayTimer" THEN DelayTimerStop
+       ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "work" THEN Assert(FALSE, "tla-ts can't tell when Node finishes zlib's work among other tasks") ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "delayTimer" THEN DelayTimerStop
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "waiters"
        THEN Assert(FALSE, "tla-ts can't tell when Node runs the task that resolves a woken wait among its timers, immediates and messages")
        ELSE IF \\E i \\in DOMAIN ready : ready[i].kind = "message"
@@ -102,12 +103,24 @@ const DEFINITIONS = [
   IN IF d # Absent /\\ IsDataDescriptor(d) /\\ IsString(d.value) /\\ d.value.value # <<>>
      THEN "the tasks that start with a call of " \\o UnitsText(d.value.value)
      ELSE "its tasks"`,
+  `TimerKind(delay) ==
+  IF ~(delay = Undefined \\/ (IsNumber(delay) /\\ ~IsClock(delay) /\\ ~NumIsNaN(delay.value)
+                             /\\ ~NumLess(delay.value, NumFromInt(0)) /\\ ~NumLess(NumFromInt(2147483647), delay.value)))
+  THEN Assert(FALSE, "tla-ts can't run a timer of a delay, which Node's clock times")
+  ELSE IF delay # Undefined /\\ NumLess(NumFromInt(1), delay.value) THEN "delayTimer" ELSE "timer"`,
+  // Node puts an interval back at the end of its list once its callback returns, unless the callback cleared it.
+  `RunInterval(s, task) ==
+  LET r == Call([s EXCEPT !.contextFrame = task.contextFrame, !.task = [kind |-> "timer", interval |-> task.this]], task.callback, task.this, task.args)
+  IN IF "interval" \\in DOMAIN r.s.task THEN [r EXCEPT !.s.tasks = Append(@, task)] ELSE r`,
+  `ClearTimer(s, timer) ==
+  [s EXCEPT !.tasks = SelectSeq(@, LAMBDA task : task.this # timer),
+            !.task = IF "interval" \\in DOMAIN @ /\\ @.interval = timer THEN [kind |-> "timer"] ELSE @]`,
   `StaleTasks(tasks) == [i \\in DOMAIN tasks |-> IF tasks[i].kind = "unrefTimer" THEN [tasks[i] EXCEPT !.isFresh = FALSE] ELSE tasks[i]]`,
   // Whether Node would run a task: any but a message to a MessagePort that doesn't listen yet.
   `IsReadyTask(s, task) == task.kind # "message" \\/ PortField(s, task.port, SV("started")) = True`,
   `RunTask(s, task) ==
   IF task.kind = "waiters" THEN Ok(ResolveWaiters(s, task.waiters, SV("ok")), Undefined) ELSE
-  LET r == IF task.kind # "message" THEN Call([s EXCEPT !.contextFrame = task.contextFrame], task.callback, task.this, task.args) ELSE
+  LET r == IF "isRepeated" \\in DOMAIN task THEN RunInterval(s, task) ELSE IF task.kind # "message" THEN Call([s EXCEPT !.contextFrame = task.contextFrame], task.callback, task.this, task.args) ELSE
            LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("MessageEvent")]))
                event == StoppingProxy(target.s, target.v, N("MessageEvent"), <<[trap |-> SV("get"), method |-> "messageEventGet", data |-> task.data]>>)
            IN Call([event.s EXCEPT !.contextFrame = PortField(s, task.port, SV("contextFrame"))],
@@ -266,9 +279,9 @@ const DEFINITIONS = [
   IN Alloc(s, withCallee)`,
   `AddRealmProperties(s, ps) == OrderRealmKeys(AddRealmPropertiesIn(s, ps, 1, Len(ps)), 1)`,
   `OrderRealmKeys(s, i) ==
-  IF i > Len(HostKeyOrders) THEN s
-  ELSE LET order == HostKeyOrders[i].keys
-           v == Intrinsic(s, HostKeyOrders[i].name)
+  IF i > Len(HostRealm.keyOrders) THEN s
+  ELSE LET order == HostRealm.keyOrders[i].keys
+           v == Intrinsic(s, HostRealm.keyOrders[i].name)
            keys == O(s, v).keys
        IN OrderRealmKeys(SetO(s, v, [O(s, v) EXCEPT !.keys = SelectSeq(order, LAMBDA k : k \\in Range(keys)) \\o
                                                         SelectSeq(keys, LAMBDA k : k \\notin Range(order))]), i + 1)`,
@@ -574,6 +587,16 @@ const DEFINITIONS = [
       traps == AllowTraps(DefineTraps(construct.s, Val(handler), Val(trap), CommonJsTraps), Val(handler),
                           <<[trap |-> SV("construct"), method |-> "hostConstruct"], [trap |-> SV("get"), method |-> "hostGet"]>>)
   IN DefineHostWith([traps EXCEPT !.hostHandler = Val(handler)], Val(handler), properties)`,
+  // Node's setTimeout is enumerable, and the realm's isn't.
+  `DefineEveryGlobal(s, properties, order) ==
+  LET global == Intrinsic(s, "GlobalObject")
+      timer == OrdinaryGetOwnProperty(O(s, global), SV("setTimeout"))
+      listed == DefinePropertyOrThrow(s, global, SV("setTimeout"), DataDesc(timer.value, TRUE, TRUE, TRUE))
+      host == DefineHost(listed.s, properties)
+      keys == O(host.s, global).keys
+  IN IF IsAbrupt(host) THEN host
+     ELSE Ok(SetO(host.s, global, [O(host.s, global) EXCEPT !.keys = SelectSeq(order, LAMBDA k : k \\in Range(keys)) \\o
+                                                                     SelectSeq(keys, LAMBDA k : k \\notin Range(order))]), Empty)`,
   `DefineHostWith(s, handler, properties) ==
   IF properties = <<>> THEN Ok(s, Empty) ELSE
   LET p == Head(properties)
@@ -593,7 +616,9 @@ const DEFINITIONS = [
                  [] p.kind \\in {"undefined", "accessor"} -> Ok(target.s, Undefined)
                  [] p.kind = "console" -> StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "consoleGet"]>>)
                  [] p.kind \\in {"process", "global"} -> Ok(target.s, Val(target))
-                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "clearTimeout", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
+                 [] p.kind \\in {"queueMicrotask", "setImmediate", "clearImmediate", "clearTimeout", "clearInterval", "atob", "btoa"} -> HostMethod(target.s, p.name, 1, TRUE, p.name, p.kind, Empty)
+                 [] p.kind \\in {"structuredClone", "setInterval", "stepInterval"} -> HostMethod(target.s, p.name, 2, TRUE, p.name, p.kind, Empty)
+                 [] p.kind = "captureStackTrace" -> CreateBuiltinFunction(target.s, <<"Module", "captureStackTrace">>, 2, p.name, Empty)
                  [] p.kind = "MessageChannel" -> MessageChannelConstructor(target.s)
                  [] p.kind = "Headers" -> HeadersConstructor(target.s)
                  [] p.kind = "Response" -> ResponseConstructor(target.s)
@@ -602,6 +627,9 @@ const DEFINITIONS = [
                                                                      [trap |-> SV("set"), method |-> "performanceSet"]>>)
                  [] p.kind = "navigator" ->
                       StoppingProxy(target.s, Val(target), p.name, <<[trap |-> SV("get"), method |-> "navigatorGet"]>>)
+                 [] p.name = N("AbortSignal") ->
+                      LET class == ProxyCreate(target.s, Val(target), handler)
+                      IN Ok(HiddenSet(class.s, handler, SV("signalClass"), Val(class)), Val(class))
                  [] OTHER -> ProxyCreate(target.s, Val(target), handler)
       getter == IF p.kind = "accessor" THEN Ok(value.s, Val(stop))
                 ELSE CreateBuiltinFunction(value.s, <<"Module", "hostGlobal">>, 0, <<>>, Val(value))
@@ -681,11 +709,13 @@ const DEFINITIONS = [
   `IsHostObject(s, v, name) ==
   /\\ IsObject(v) /\\ O(s, v).class = "proxy" /\\ IsObject(O(s, v).slots.target)
   /\\ O(s, O(s, v).slots.target).slots = [hostName |-> name]`,
-  `AbortControllerObject(s, instance, abort) ==
+  `AbortControllerObject(s, instance, prototype) ==
   LET signal == AbortSignalObject(s, False, Undefined)
       withSignal == CreateDataProperty(signal.s, instance, SV("signal"), Val(signal))
-      withAbort == CreateDataProperty(withSignal.s, instance, SV("abort"), abort)
-  IN StoppingProxy(withAbort.s, instance, N("AbortController"), <<[trap |-> SV("get"), method |-> "abortControllerGet"]>>)`,
+      withAbort == CreateDataProperty(withSignal.s, instance, SV("abort"), OwnDataValue(O(s, O(s, prototype).slots.target), SV("abort")))
+  IN StoppingProxy(withAbort.s, instance, N("AbortController"),
+                   <<[trap |-> SV("get"), method |-> "abortControllerGet"],
+                     [trap |-> SV("getPrototypeOf"), method |-> "hostGlobal", data |-> prototype]>>)`,
   `SignalMethods(s) ==
   IF HiddenGet(s, s.hostHandler, SV("signalMethods")) # Absent THEN s ELSE
   LET methods == OrdinaryObjectCreate(s, Null)
@@ -700,7 +730,8 @@ const DEFINITIONS = [
   LET target == Alloc(SignalMethods(s), MakeObject(Null, "ordinary", [hostName |-> N("AbortSignal")]))
       filled == HiddenFields(target.s, target.v, <<<<SV("aborted"), aborted>>, <<SV("reason"), reason>>, <<SV("events"), Undefined>>,
                                                        <<SV("dependents"), Undefined>>>>)
-  IN StoppingProxy(filled, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"], [trap |-> SV("has"), method |-> "abortSignalHas"]>>)`,
+  IN StoppingProxy(filled, target.v, N("AbortSignal"), <<[trap |-> SV("get"), method |-> "abortSignalGet"], [trap |-> SV("has"), method |-> "abortSignalHas"],
+                                                         [trap |-> SV("getPrototypeOf"), method |-> "abortSignalPrototype"]>>)`,
   `HiddenGet(s, o, key) == OwnDataValue(O(s, o), key)`,
   `HiddenSet(s, o, key, value) == CreateDataProperty(s, o, key, value).s`,
   `HiddenFields(s, o, pairs) ==
@@ -780,6 +811,50 @@ const DEFINITIONS = [
   `ThrowInvalidCharacter(s, message) ==
   LET e == DOMExceptionObject(s, [name |-> SV("InvalidCharacterError"), message |-> Str(message), code |-> IntV(5)])
   IN ThrowValue(e.s, Val(e))`,
+  `ThrowDataClone(s, message) ==
+  LET e == DOMExceptionObject(s, [name |-> SV("DataCloneError"), message |-> Str(message), code |-> IntV(25)])
+  IN ThrowValue(e.s, Val(e))`,
+  `StructuredClone(s, v, seen) ==
+  IF IsSymbol(v) THEN ThrowDataClone(s, SymbolDescriptiveString(s, v).value \\o N(" could not be cloned."))
+  ELSE IF ~IsObject(v) THEN Ok(s, [value |-> v, seen |-> seen])
+  ELSE IF \\E i \\in DOMAIN seen : seen[i][1] = v
+  THEN Ok(s, [value |-> seen[CHOOSE i \\in DOMAIN seen : seen[i][1] = v][2], seen |-> seen])
+  ELSE LET o == O(s, v) IN
+  CASE o.class \\in {"function", "builtin", "bound"} ->
+         LET text == FunctionBuiltin(s, v, "toString", v, <<>>, Undefined) IN ThrowDataClone(text.s, Val(text).value \\o N(" could not be cloned."))
+    [] IsHeaders(s, v) \\/ PrivateElementFind(s, v, UnclonableName) # Empty -> ThrowDataClone(s, N("Cannot clone object of unsupported type."))
+    [] o.class = "array" \\/ (o.class = "ordinary" /\\ "none" \\in DOMAIN o.slots) ->
+         LET to == IF o.class = "array" THEN ArrayCreateLength(s, OwnDataValue(o, SV("length")).value)
+                   ELSE OrdinaryObjectCreate(s, Intrinsic(s, "ObjectPrototype"))
+             ks == EnumerableOwnProperties(to.s, v, "key")
+         IN CloneProperties(ks.s, v, Val(to), Val(ks), Append(seen, <<v, Val(to)>>))
+    [] o.class = "map" ->
+         LET to == Alloc(s, MakeObject(Intrinsic(s, "MapPrototype"), "map", [mapData |-> <<>>]))
+             live == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
+             values == CloneValues(to.s, ConcatMap(live, LAMBDA e : <<e.key, e.value>>), <<>>, Append(seen, <<v, to.v>>))
+         IN IF IsAbrupt(values) THEN values
+            ELSE Ok(SetMapData(values.s, to.v, [i \\in DOMAIN live |-> [key |-> Val(values).value[2 * i - 1], value |-> Val(values).value[2 * i]]]),
+                    [value |-> to.v, seen |-> Val(values).seen])
+    [] o.class = "set" ->
+         LET to == Alloc(s, MakeObject(Intrinsic(s, "SetPrototype"), "set", [setData |-> <<>>]))
+             values == CloneValues(to.s, SelectSeq(o.slots.setData, LAMBDA e : e # Empty), <<>>, Append(seen, <<v, to.v>>))
+         IN IF IsAbrupt(values) THEN values
+            ELSE Ok(SetSetData(values.s, to.v, Val(values).value), [value |-> to.v, seen |-> Val(values).seen])
+    [] o.class = "date" ->
+         LET to == Alloc(s, MakeObject(Intrinsic(s, "DatePrototype"), "date", [data |-> o.slots.data]))
+         IN Ok(to.s, [value |-> to.v, seen |-> Append(seen, <<v, to.v>>)])
+    [] OTHER -> HostStop(N("structuredClone"))`,
+  `CloneProperties(s, from, to, ks, seen) ==
+  IF ks = <<>> THEN Ok(s, [value |-> to, seen |-> seen])
+  ELSE IF Val(HasOwnProperty(s, from, Head(ks))) = False THEN CloneProperties(s, from, to, Tail(ks), seen)
+  ELSE LET value == Get(s, from, Head(ks)) IN IF IsAbrupt(value) THEN value
+  ELSE LET made == StructuredClone(value.s, Val(value), seen) IN IF IsAbrupt(made) THEN made
+  ELSE LET added == CreateDataProperty(made.s, to, Head(ks), Val(made).value)
+  IN CloneProperties(added.s, from, to, Tail(ks), Val(made).seen)`,
+  `CloneValues(s, values, acc, seen) ==
+  IF values = <<>> THEN Ok(s, [value |-> acc, seen |-> seen])
+  ELSE LET made == StructuredClone(s, Head(values), seen) IN IF IsAbrupt(made) THEN made
+  ELSE CloneValues(made.s, Tail(values), Append(acc, Val(made).value), Val(made).seen)`,
   `Base64Digit(u) ==
   CASE u >= 65 /\\ u <= 90 -> u - 65
     [] u >= 97 /\\ u <= 122 -> u - 71
@@ -923,7 +998,7 @@ const DEFINITIONS = [
   LET argv == CreateArrayFromList(s, <<Str(HostProcess("execPath")), Str(HostProcess("entry"))>>)
       envTarget == OrdinaryObjectCreate(argv.s, Null)
       env == StoppingProxy(envTarget.s, Val(envTarget), N("process.env"),
-                           <<[trap |-> SV("get"), method |-> "envGet"], [trap |-> SV("has"), method |-> "envHas"]>>)
+                           <<[trap |-> SV("get"), method |-> "envGet"], [trap |-> SV("has"), method |-> "envHas"], [trap |-> SV("ownKeys"), method |-> "envKeys"], [trap |-> SV("getOwnPropertyDescriptor"), method |-> "envDescriptor"], [trap |-> SV("deleteProperty"), method |-> "envDelete"]>>)
       versions == OrdinaryObjectCreate(env.s, Intrinsic(s, "ObjectPrototype"))
       cwd == HostMethod(DefineReadOnly(versions.s, Val(versions), HostProcess("versions")), N("wrappedCwd"), 0, TRUE,
                         N("process.cwd"), "processCwd", Empty)
@@ -955,8 +1030,8 @@ const DEFINITIONS = [
   THEN HostStop(N("process")) ELSE Ok(s, O(s, own.get).slots.data)`,
   `EnvironmentEntry(key) ==
   LET env == HostProcess("env")
-      found == {i \\in DOMAIN env : env[i][1] = key.value}
-  IN IF found = {} THEN [isSet |-> FALSE] ELSE [isSet |-> TRUE, value |-> env[CHOOSE i \\in found : TRUE][2]]`,
+      listed == {i \\in DOMAIN env : env[i].name = key.value} names == HostProcess("envNames")
+  IN IF listed # {} THEN env[CHOOSE i \\in listed : TRUE] ELSE IF names # Empty /\\ \\A i \\in DOMAIN names : names[i] # key.value THEN [isSet |-> FALSE] ELSE LET learned == HostLearn(<<"env", key.value>>) IN IF learned.found = "unknown" THEN Assert(FALSE, "${ENVIRONMENT_STOP}") ELSE learned`,
   `AsyncHooksModule(s) ==
   IF 0 \\in DOMAIN s.required THEN Get(s, s.required[0].module, SV("exports")) ELSE
   LET run == HostMethod(s, N("runInAsyncScope"), 2, FALSE, N("AsyncResource"), "asyncRun", Empty)
@@ -981,6 +1056,7 @@ const DEFINITIONS = [
   `HeadersTargetName == [type |-> "private", id |-> -3, description |-> N("#target")]`,
   `HeadersKindName == [type |-> "private", id |-> -4, description |-> N("#kind")]`,
   `HeadersIndexName == [type |-> "private", id |-> -5, description |-> N("#index")]`,
+  `UnclonableName == [type |-> "private", id |-> -6, description |-> N("#unclonable")]`,
   `HeadersConstructor(s) ==
   LET f == Alloc(s, BuiltinObject(Intrinsic(s, "FunctionPrototype"), <<"Module", "headers">>, 0, N("Headers"), TRUE, Empty, s.realmId))
       p == OrdinaryObjectCreate(f.s, Intrinsic(s, "ObjectPrototype"))
@@ -1314,7 +1390,8 @@ const DEFINITIONS = [
       methods == IF name # N("AbortController") THEN o.s ELSE
                  LET abort == CreateBuiltinFunction(o.s, <<"Module", "controllerAbort">>, 0, N("abort"), Empty)
                  IN CreateDataProperty(abort.s, Val(o), SV("abort"), Val(abort)).s
-      prototype == StoppingProxy(methods, Val(o), name, <<>>)
+      prototype == StoppingProxy(methods, Val(o), name,
+                                 IF name # N("AbortSignal") THEN <<>> ELSE <<[trap |-> SV("get"), method |-> "signalPrototypeGet"]>>)
       d == DefinePropertyOrThrow(prototype.s, f, SV("prototype"), DataDesc(Val(prototype), FALSE, FALSE, FALSE))
   IN HostStatics(d.s, f, name)`,
   `HostStatics(s, f, name) ==
@@ -1338,15 +1415,67 @@ const DEFINITIONS = [
       createTask == CreateBuiltinFunction(run.s, <<"Module", "createTask">>, 0, N("createTask"), Val(run))
       made == CreateDataProperty(createTask.s, Val(o), SV("createTask"), Val(createTask))
   IN Ok(ConsoleMethods(made.s, Val(o), <<N("log"), N("info"), N("debug"), N("warn"), N("error"), N("timeStamp"),
-                                         N("group"), N("groupCollapsed"), N("groupEnd")>>), Val(o))`,
+                                         N("group"), N("groupCollapsed"), N("groupEnd"), N("dir"), N("dirxml"), N("trace"),
+                                         N("table"), N("assert"), N("count"), N("countReset"), N("time"), N("timeEnd"),
+                                         N("timeLog"), N("clear")>>), Val(o))`,
   `ConsoleMethods(s, o, names) ==
   IF names = <<>> THEN s ELSE
-  LET f == CreateBuiltinFunction(s, <<"Module", "consoleWrite">>, 0, Head(names), Empty) IN
+  LET f == CreateBuiltinFunction(s, <<"Module", "consoleWrite">>, 0, Head(names), Head(names)) IN
   ConsoleMethods(CreateDataProperty(f.s, o, Str(Head(names)), Val(f)).s, o, Tail(names))`,
+  // Node's util.inspect reads toStringTag of any object, and calls a method under a symbol it knows.
+  `IsQuietProperty(s, o, k) ==
+  ~HasProp(o, k) \\/ LET d == o.props[PropBucket(k)][k] IN
+  \\A f \\in {d.get, IF k = SymIterator THEN d.value ELSE Absent} : f \\in {Absent, Undefined} \\/ (IsObject(f) /\\ O(s, f).class = "builtin")`,
+  `IsQuietChain(s, v, ks) ==
+  v = Null \\/ LET o == O(s, v) IN
+  /\\ o.class # "proxy"
+  /\\ \\A i \\in DOMAIN o.keys : ~IsSymbol(o.keys[i]) \\/ \\E n \\in DOMAIN WellKnownSymbols : o.keys[i] = Sym(n)
+  /\\ \\A k \\in ks : IsQuietProperty(s, o, k)
+  /\\ LET made == IF HasProp(o, SV("constructor")) THEN OwnDataValue(o, SV("constructor")) ELSE Absent
+     IN made = Absent \\/ ~IsObject(made) \\/ made = v \\/ IsQuietFunction(s, made)
+  /\\ IsQuietChain(s, o.proto, ks)`,
+  `IsQuietFunction(s, f) ==
+  f = Null \\/ (O(s, f).class # "proxy" /\\ IsQuietProperty(s, O(s, f), SV("name")) /\\ IsQuietFunction(s, O(s, f).proto))`,
+  `IsQuietText(s, v, k) ==
+  LET o == O(s, v) IN
+  IF ~HasProp(o, k) THEN o.proto = Null \\/ IsQuietText(s, o.proto, k)
+  ELSE LET value == OwnDataValue(o, k) IN value = Absent \\/ IsString(value)`,
+  `IsQuiet(s, v, depth) ==
+  ~IsObject(v) \\/ LET o == O(s, v) IN
+  /\\ o.class \\in {"array", "map", "set", "date", "error", "function", "builtin", "bound"} \\/ (o.class = "ordinary" /\\ "none" \\in DOMAIN o.slots)
+  /\\ IsQuietChain(s, v, {SymToStringTag} \\cup
+                      CASE o.class \\in {"function", "builtin", "bound"} -> {SV("name")}
+                        [] o.class \\in {"map", "set"} -> {SV("size"), SymIterator}
+                        [] o.class = "error" -> {SV("name"), SV("message"), SV("stack"), SV("cause"), SV("errors")}
+                        [] OTHER -> {})
+  /\\ o.class # "error" \\/ (/\\ \\A k \\in {SV("name"), SV("message"), SV("stack")} : IsQuietText(s, v, k)
+                           /\\ ~HasProp(O(s, Intrinsic(s, "Error")), SV("prepareStackTrace")))
+  /\\ depth = 0 \\/
+     (/\\ \\A b \\in DOMAIN o.props : \\A k \\in DOMAIN o.props[b] :
+           LET d == o.props[b][k]
+           IN d.value = Absent \\/ (d.enumerable # True /\\ (o.class # "error" \\/ k \\notin {SV("cause"), SV("errors")})) \\/ IsQuiet(s, d.value, depth - 1)
+      /\\ o.class # "map" \\/ \\A i \\in DOMAIN o.slots.mapData : LET e == o.slots.mapData[i] IN
+           e = Empty \\/ (IsQuiet(s, e.key, depth - 1) /\\ IsQuiet(s, e.value, depth - 1))
+      /\\ o.class # "set" \\/ \\A i \\in DOMAIN o.slots.setData : o.slots.setData[i] = Empty \\/ IsQuiet(s, o.slots.setData[i], depth - 1))`,
+  `IsQuietList(s, values) ==
+  /\\ \\A i \\in DOMAIN values : IsQuiet(s, values[i], 3)
+  /\\ values = <<>> \\/ ~IsString(Head(values)) \\/ 37 \\notin Range(Head(values).value) \\/ \\A i \\in DOMAIN values : ~IsObject(values[i])`,
+  `HasNoGetter(s, v, depth) ==
+  ~IsObject(v) \\/ (/\\ \\A b \\in DOMAIN O(s, v).props : \\A k \\in DOMAIN O(s, v).props[b] :
+                       LET d == O(s, v).props[b][k] IN d.enumerable # True \\/ (d.value # Absent /\\ (depth = 0 \\/ HasNoGetter(s, d.value, depth - 1)))
+                  /\\ O(s, v).class \\notin {"map", "set"})`,
+  `IsQuietWrite(s, name, args) ==
+  CASE name = N("assert") -> ToBooleanValue(Arg(args, 1)) \\/ IsQuietList(s, Rest(args, 2))
+    [] name \\in {N("count"), N("countReset"), N("time"), N("timeEnd")} -> ~IsObject(Arg(args, 1)) /\\ ~IsSymbol(Arg(args, 1))
+    [] name = N("timeLog") -> ~IsObject(Arg(args, 1)) /\\ ~IsSymbol(Arg(args, 1)) /\\ IsQuietList(s, Rest(args, 2))
+    [] name = N("table") -> IsQuiet(s, Arg(args, 1), 3) /\\ HasNoGetter(s, Arg(args, 1), 1) /\\ Arg(args, 2) = Undefined
+    [] name = N("dir") -> IsQuiet(s, Arg(args, 1), 3) /\\ ~IsObject(Arg(args, 2))
+    [] name = N("trace") -> IsQuietList(s, args) /\\ ~HasProp(O(s, Intrinsic(s, "Error")), SV("prepareStackTrace"))
+    [] OTHER -> IsQuietList(s, args)`,
   `Require(s, referrer, id) ==
   IF id \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(s)
-  ELSE IF id \\in {SV("node:util"), SV("util")} THEN UtilModule(s)
-  ELSE IF id \\in {SV("node:crypto"), SV("crypto")} THEN BuiltinModule(s, -2, N("crypto"), <<>>, FALSE)
+  ELSE IF id \\in {SV("node:util"), SV("util")} /\\ id.value \\notin DOMAIN ModuleNode(referrer).targets THEN UtilModule(s)
+  ELSE IF id \\in {SV("node:crypto"), SV("crypto")} /\\ id.value \\notin DOMAIN ModuleNode(referrer).targets THEN BuiltinModule(s, -2, N("crypto"), <<>>, FALSE)
   ELSE IF id \\in {SV("node:stream"), SV("stream")} /\\ id.value \\notin DOMAIN ModuleNode(referrer).targets
   THEN BuiltinModule(s, -3, N("stream"), <<>>, TRUE)
   ELSE IF id \\in {SV("node:process"), SV("process")} THEN RequireProcess(s)
@@ -1413,7 +1542,7 @@ const STACK_DEFINITIONS = [
      [] o.class = "bound" -> CallObjectAt(s, o.slots.target, o.slots.this, o.slots.args \\o args, site)
      [] o.class = "function" -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, site), o.slots.realm), f, this, args))
      [] o.class = "proxy" /\\ site # <<>> ->
-          LET r == CallObject(s, f, this, args) IN
+          LET r == ProxyCall(s, f, this, args, site) IN
           IF r.c.type # "throw" \\/ r.c.target = Empty \\/ r.c.target.kind # "requireNotFound"
              \\/ r.c.target.site # <<>> \\/ r.c.target.referrer # PositionFile(site) \\/ o.slots.target = Null THEN r ELSE
           LET target == O(s, o.slots.target) IN
@@ -1431,18 +1560,18 @@ const STACK_DEFINITIONS = [
     [] o.class = "bound" ->
          ConstructObjectAt(s, o.slots.target, o.slots.args \\o args, IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget, site)
     [] o.class = "function" -> InCallerRealm(s, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, site), f, args, newTarget))
+    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, site)
     [] OTHER -> ConstructObject(s, f, args, newTarget)`,
-  `AgentCallNamedAt(site, f, this, r, text) == AgentCallThen(r.s, f, CallNamedAt(site, f, this, r, text))`,
-  `AgentCallArgumentsAt(site, f, this, r) == AgentCallThen(r.s, f, CallArgumentsAt(site, f, this, r))`,
-  `AgentCallThen(s, f, r) ==
+  `AgentCallNamedAt(site, f, this, r, text) == AgentCallThen(r.s, CallNamedAt(site, f, this, r, text))`,
+  `AgentCallArgumentsAt(site, f, this, r) == AgentCallThen(r.s, CallArgumentsAt(site, f, this, r))`,
+  `AgentCallThen(s, r) ==
   LET caller == <<[realmId |-> s.realmId, callers |-> s.callers]>> IN
   IF ~IsSuspended(r) THEN r
-  ELSE IF O(s, AgentCallTarget(s, f)).class = "builtin" THEN Pass(r, "AgentCaller", caller)
+  ELSE IF r.c.value.callers.next = s.callers THEN Pass(r, "AgentCaller", caller)
   ELSE Pass(Pass(r, "AgentBody", <<s.envs.size>>), "AgentCaller", caller)`,
   `AgentDirectEval(r, ctx, strict) ==
   LET e == DirectEval(r, ctx, strict) IN
   IF IsSuspended(e) THEN Assert(FALSE, "tla-ts can't suspend test262's agent in eval code") ELSE e`,
-  `AgentCallTarget(s, f) == IF O(s, f).class = "bound" THEN AgentCallTarget(s, O(s, f).slots.target) ELSE f`,
   `AgentBody(size, r) ==
   LET b == IF r.c.type = "return" THEN Ok(r.s, r.c.value) ELSE IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
       t == TailCallFrom(b, 0)
@@ -1497,7 +1626,22 @@ const STACK_DEFINITIONS = [
   IF s.callers = Null \\/ ~IsErrorConstructor(s, s.callers.f) THEN s ELSE
   LET target == IF IsObject(newTarget) /\\ O(s, newTarget).class \\in {"function", "builtin"} THEN newTarget ELSE Empty
       trace == [callers |-> s.callers, target |-> target, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId]
-  IN SetO(s, o, [O(s, o) EXCEPT !.slots = (IF SameValue(newTarget, s.callers.f) THEN [trace |-> trace, madeBy |-> newTarget] ELSE [trace |-> trace]) @@ @])`,
+  IN SetO(s, o, [O(s, o) EXCEPT !.slots = (IF SameValue(newTarget, s.callers.f) THEN [trace |-> trace, madeBy |-> ConstructorNaming(s, newTarget)] ELSE [trace |-> trace]) @@ @])`,
+  `CaptureStackTrace(s, o, target) ==
+  IF ~IsObject(o) \\/ O(s, o).class = "proxy" THEN ThrowMessage(s, "TypeError", N("invalid_argument"))
+  ELSE IF O(s, o).class \\notin {"ordinary", "array", "error"} THEN Assert(FALSE, "tla-ts can't capture a stack on an object other than a plain one, an array or an error")
+  ELSE IF ~O(s, o).ext THEN ThrowMessage(s, "TypeError", N("Cannot define property stack, object is not extensible"))
+  ELSE
+    LET fns == O(s, Intrinsic(s, "ErrorPrototype")).slots
+        d == DefineOwnProperty(s, o, SV("stack"), AccessorDesc(fns.stackGet, fns.stackSet, FALSE, TRUE))
+    IN IF Val(d) = False THEN DefineFailure(d.s, o, SV("stack")) ELSE
+       LET skipped == IF IsObject(target) /\\ O(s, target).class \\in {"function", "builtin"} THEN target ELSE Empty
+           trace == [callers |-> s.callers, target |-> skipped, limit |-> StackTraceLimit(s), task |-> StackTask(s), realm |-> s.realmId]
+       IN Ok(SetO(d.s, o, [O(d.s, o) EXCEPT !.slots = [trace |-> trace] @@ [k \\in DOMAIN @ \\ {"stack"} |-> @[k]]]), Undefined)`,
+  `StackHolder(s, o) ==
+  IF ~IsObject(o) \\/ O(s, o).class = "proxy" THEN Empty
+  ELSE IF O(s, o).class = "error" \\/ DOMAIN O(s, o).slots \\cap {"trace", "stack"} # {} THEN o
+  ELSE StackHolder(s, O(s, o).proto)`,
   // V8 14.6.202.34 finds an error's async frames when it makes the error, before their promises settle.
   `StackTask(s) ==
   IF s.task.kind # "reaction" THEN s.task
@@ -1531,9 +1675,10 @@ const STACK_DEFINITIONS = [
   `HasStack(s, v) == IsObject(v) /\\ (O(s, v).class = "error" \\/ "trace" \\in DOMAIN O(s, v).slots)`,
   `FormatStack(s, error, t) ==
   LET header == StackHeader(s, error, t) IN IF IsAbrupt(header) THEN header ELSE
-  Ok(header.s, Str(Val(header).value \\o JoinFrames(WalkFrames(header.s, t, t.callers, TraceTop(t), TraceFrames(t, TRUE)).lines)))`,
+  LET walked == WalkFrames(header.s, t, t.callers, TraceTop(t), TraceFrames(t, TRUE)) IN
+  Ok(header.s, IF walked.isPlaced THEN Str(Val(header).value \\o JoinFrames(walked.lines)) ELSE UnknownStack(Val(header).value \\o JoinFrames(<<<<>>>>)))`,
   `TraceTop(t) == IF "at" \\in DOMAIN t THEN t.at ELSE <<>>`,
-  `TraceFrames(t, isText) == [skipping |-> "at" \\notin DOMAIN t, count |-> 0, isText |-> isText, lines |-> <<>>, positions |-> <<>>]`,
+  `TraceFrames(t, isText) == [skipping |-> "at" \\notin DOMAIN t, count |-> 0, isPlaced |-> TRUE, isText |-> isText, lines |-> <<>>, positions |-> <<>>]`,
   `StackHeader(s, error, t) ==
   IF t.realm # 1 \\/ s.realmId # 1 THEN Assert(FALSE, "tla-ts can't read the stack of an error of another realm as Node writes it") ELSE
   LET e == Get(s, Intrinsic(s, "GlobalObject"), SV("Error")) IN IF IsAbrupt(e) THEN e ELSE
@@ -1554,7 +1699,7 @@ const STACK_DEFINITIONS = [
                             "flatMap", "reduce", "reduceRight", "sort", "toSorted", "join", "from"}} \\cup
   {<<"String", "replace">>, <<"String", "replaceAll">>, <<"String", "constructor">>, <<"Number", "constructor">>,
    <<"JSON", "parse">>, <<"JSON", "stringify">>, <<"Promise", "constructor">>, <<"Promise", "resolve">>,
-   <<"Map", "forEach">>, <<"Set", "forEach">>, <<"Map", "groupBy">>,
+   <<"Map", "forEach">>, <<"Set", "forEach">>, <<"Map", "groupBy">>, <<"Module", "captureStackTrace">>,
    <<"Object", "assign">>, <<"Object", "keys">>, <<"Object", "fromEntries">>, <<"Object", "groupBy">>}`,
   // The methods of a generator that run its body, whose frame V8 shows above theirs.
   `GeneratorResumes == {<<"Generator", "next">>, <<"Generator", "return">>, <<"Generator", "throw">>}`,
@@ -1588,10 +1733,14 @@ const STACK_DEFINITIONS = [
   IF r.count >= t.limit THEN r
   ELSE IF r.skipping THEN
     IF t.target = Empty \\/ (frame.kind \\in {"function", "builtin", "default"} /\\ SameValue(frame.f, t.target)) THEN [r EXCEPT !.skipping = FALSE] ELSE r
-  ELSE [r EXCEPT !.count = @ + 1, !.lines = IF r.isText THEN Append(@, FrameText(s, frame)) ELSE @,
+  ELSE LET isPlaced == ~r.isText \\/ IsPlaced(s, frame) IN
+       [r EXCEPT !.count = IF isPlaced THEN @ + 1 ELSE t.limit, !.isPlaced = isPlaced, !.lines = IF r.isText THEN Append(@, FrameText(s, frame)) ELSE @,
                  !.positions = Append(@, IF frame.kind = "host" THEN <<>> ELSE frame.pos)]`,
+  `IsCalledByCheck(t) == FALSE`,
   `BottomFrames(s, t, pos, r) ==
-  CASE t.task.kind = "main" ->
+  CASE IsCalledByCheck(t) /\\ r.isText /\\ r.count > 0 /\\ pos = <<>> /\\ (t.task.kind # "reaction" \\/ t.task.mayHaveAsyncFrames) ->
+         [r EXCEPT !.isPlaced = FALSE]
+    [] t.task.kind = "main" ->
          LET top == VisitFrame(s, t, [kind |-> "top", pos |-> pos], r) IN
          IF top.count >= t.limit THEN top
          ELSE IF HostEntryFrames(1) = Empty THEN Assert(FALSE, "tla-ts can't tell the frames that Node runs this program from")
@@ -1608,10 +1757,14 @@ const STACK_DEFINITIONS = [
     [] frame.kind = "builtin" -> CallText(s, frame, N("<anonymous>"))
     [] frame.kind = "default" -> CallText(s, frame, Location(O(s, frame.f).slots.data))
     [] OTHER -> CallText(s, frame, Location(frame.pos))`,
+  `IsPlaced(s, frame) ==
+  IF frame.kind \\in {"host", "builtin"} THEN TRUE ELSE
+  LET pos == IF frame.kind = "default" THEN O(s, frame.f).slots.data ELSE frame.pos
+  IN pos = <<>> \\/ HostFileLocation(PositionFile(pos)) # Empty`,
   // Where a frame is, as Node gives its file and V8 its line and column.
   `Location(pos) ==
   IF pos = <<>> THEN UnknownLocation("tla-ts can't tell the position V8 gives this frame") ELSE
-  IF HostFileLocation(PositionFile(pos)) = Empty THEN UnknownLocation("tla-ts can't tell the location Node gives this file") ELSE
+  IF HostFileLocation(PositionFile(pos)) = Empty THEN <<>> ELSE
   HostFileLocation(PositionFile(pos)) \\o <<58>> \\o NumToString(NumFromInt(pos[3])) \\o <<58>> \\o NumToString(NumFromInt(pos[4]))`,
   `PositionFile(pos) == pos[1] * 65536 + pos[2]`,
   `UnknownLocation(message) == Assert(FALSE, message)`,
@@ -1695,6 +1848,14 @@ const STACK_DEFINITIONS = [
   IF naming.sfi # <<>> THEN naming.sfi
   ELSE IF naming.inferred = Empty THEN UnknownStackName("tla-ts can't tell the name V8 infers for this function")
   ELSE naming.inferred`,
+  `ConstructorNaming(s, f) ==
+  LET slots == O(s, f).slots IN
+  CASE O(s, f).class = "builtin" -> [sfi |-> slots.initialName, inferred |-> slots.initialName]
+    [] "naming" \\in DOMAIN slots.body -> slots.body.naming
+    [] OTHER -> Empty`,
+  `MadeByName(o) ==
+  IF o.slots.madeBy = Empty THEN Assert(FALSE, "tla-ts can't tell the name V8 gives this function")
+  ELSE LiteralName(o.slots.madeBy)`,
   `SfiNameOf(s, f) ==
   CASE O(s, f).class = "builtin" -> O(s, f).slots.initialName
     [] O(s, f).class = "function" /\\ "naming" \\in DOMAIN O(s, f).slots.body -> LiteralName(O(s, f).slots.body.naming)
@@ -1720,7 +1881,7 @@ const STACK_DEFINITIONS = [
   IN IF b = <<>> \\/ b = a THEN a ELSE UnknownStackName("tla-ts can't tell the constructor name V8 gives this object")`,
   `MapConstructorName(s, o) ==
   LET obj == O(s, o) IN
-  CASE "madeBy" \\in DOMAIN obj.slots -> IF SfiNameOf(s, obj.slots.madeBy) = N("Object") THEN <<>> ELSE SfiNameOf(s, obj.slots.madeBy)
+  CASE "madeBy" \\in DOMAIN obj.slots -> IF MadeByName(obj) = N("Object") THEN <<>> ELSE MadeByName(obj)
     [] obj.class \\in {"ordinary", "error"} -> <<>>
     [] obj.class = "generator" -> IF SfiNameOf(s, obj.slots.ctx.fn) = N("Object") THEN <<>> ELSE SfiNameOf(s, obj.slots.ctx.fn)
     [] obj.class \\in DOMAIN NaturalNames -> NaturalNames[obj.class]
@@ -2110,10 +2271,7 @@ const HOST_PATCHES = [
     from: `    [] m = "gc" ->`,
     to: `    [] m = "setTimeout" ->
          IF ~IsCallable(s, Arg(args, 1)) THEN Unsupported(s, <<>>)
-         ELSE IF ~(Arg(args, 2) = Undefined \\/ (IsNumber(Arg(args, 2)) /\\ ~IsClock(Arg(args, 2)) /\\ ~NumIsNaN(Arg(args, 2).value)
-                                               /\\ ~NumLess(Arg(args, 2).value, NumFromInt(0)) /\\ ~NumLess(NumFromInt(2147483647), Arg(args, 2).value)))
-         THEN Assert(FALSE, "tla-ts can't run a timer of a delay, which Node's clock times") ELSE
-         LET kind == IF Arg(args, 2) # Undefined /\\ NumLess(NumFromInt(1), Arg(args, 2).value) THEN "delayTimer" ELSE "timer" IN
+         ELSE LET kind == TimerKind(Arg(args, 2)) IN
          IF s.hostHandler = Empty
          THEN Ok([s EXCEPT !.tasks = Append(@, [kind |-> kind, callback |-> Arg(args, 1), this |-> Undefined, args |-> Rest(args, 3), contextFrame |-> s.contextFrame])], Undefined)
          ELSE LET target == Alloc(s, MakeObject(Null, "ordinary", [hostName |-> N("Timeout")]))
@@ -2141,21 +2299,23 @@ const HOST_PATCHES = [
          ELSE LET r == SetterThatIgnoresPrototypeProperties(s, this, Intrinsic(s, "ErrorPrototype"), SV("stack"), Arg(args, 1)) IN
               IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)`,
     to: `    [] m = "getStack" ->
-         IF ~HasStack(s, this) THEN IF HasSharedStack(s) /\\ ~IsObject(this) THEN ThrowTypeError(s) ELSE Ok(s, Undefined)
-         ELSE IF "stack" \\in DOMAIN O(s, this).slots THEN Ok(s, O(s, this).slots.stack)
-         ELSE IF "stackOf" \\in DOMAIN O(s, this).slots THEN ErrorBuiltin(s, f, m, O(s, this).slots.stackOf, args, nt)
-         ELSE IF "trace" \\notin DOMAIN O(s, this).slots THEN IF PageAgent(s).hostMessage # Absent THEN Ok(s, Str(PageAgent(s).hostMessage)) ELSE Assert(FALSE, "tla-ts can't read an error's stack as Node writes it")
-         ELSE IF "dropped" \\in DOMAIN O(s, this).slots.trace THEN Assert(FALSE, "tla-ts can't read the stack of an error that a model's earlier step made")
-         ELSE IF O(s, this).slots.trace.limit < 0 THEN Ok(s, Undefined)
-         ELSE LET text == FormatStack(s, this, O(s, this).slots.trace) IN
-              IF IsAbrupt(text) THEN text ELSE Ok(SetO(text.s, this, [O(text.s, this) EXCEPT !.slots = [stack |-> Val(text)] @@ @]), Val(text))
+         LET holder == IF ~HasSharedStack(s) THEN StackHolder(s, this) ELSE IF HasStack(s, this) THEN this ELSE Empty IN
+         IF holder = Empty THEN IF HasSharedStack(s) /\\ ~IsObject(this) THEN ThrowTypeError(s) ELSE Ok(s, Undefined)
+         ELSE IF "stack" \\in DOMAIN O(s, holder).slots THEN Ok(s, O(s, holder).slots.stack)
+         ELSE IF "stackOf" \\in DOMAIN O(s, holder).slots THEN ErrorBuiltin(s, f, m, O(s, holder).slots.stackOf, args, nt)
+         ELSE IF "trace" \\notin DOMAIN O(s, holder).slots THEN IF PageAgent(s).hostMessage # Absent THEN Ok(s, Str(PageAgent(s).hostMessage)) ELSE Assert(FALSE, "tla-ts can't read an error's stack as Node writes it")
+         ELSE IF "dropped" \\in DOMAIN O(s, holder).slots.trace THEN Assert(FALSE, "tla-ts can't read the stack of an error that a model's earlier step made")
+         ELSE IF O(s, holder).slots.trace.limit < 0 THEN Ok(s, Undefined)
+         ELSE LET text == FormatStack(s, holder, O(s, holder).slots.trace) IN
+              IF IsAbrupt(text) THEN text ELSE Ok(SetO(text.s, holder, [O(text.s, holder) EXCEPT !.slots = [stack |-> Val(text)] @@ @]), Val(text))
     [] m = "setStack" ->
          IF HasSharedStack(s) THEN
            IF ~IsObject(this) \\/ ~IsString(Arg(args, 1)) THEN ThrowTypeError(s)
            ELSE LET r == SetterThatIgnoresPrototypeProperties(s, this, Intrinsic(s, "ErrorPrototype"), SV("stack"), Arg(args, 1)) IN
                 IF IsAbrupt(r) THEN r ELSE Ok(r.s, Undefined)
-         ELSE IF ~HasStack(s, this) THEN Ok(s, Undefined)
-         ELSE Ok(SetO(s, this, [O(s, this) EXCEPT !.slots = [stack |-> Arg(args, 1)] @@ @]), Undefined)`,
+         ELSE LET holder == StackHolder(s, this) IN
+         IF holder = Empty THEN Ok(s, Undefined)
+         ELSE Ok(SetO(s, holder, [O(s, holder) EXCEPT !.slots = [stack |-> Arg(args, 1)] @@ @]), Undefined)`,
   },
   {
     name: "ErrorConstructor",
@@ -2176,14 +2336,14 @@ const HOST_PATCHES = [
     from: `  CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
-    [] o.class = "proxy" -> ProxyCall(s, f, this, args)
+    [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
     [] o.class = "exotic" -> CallBuiltin(s, f, <<"WebExotic", "call">>, f, args, Undefined)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushCaller(s, f, args), o.slots.realm), f, this, args))`,
     to: `  CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, o.slots.id, this, args, Undefined))
     [] o.class = "bound" -> Call(s, o.slots.target, o.slots.this, o.slots.args \\o args)
-    [] o.class = "proxy" -> ProxyCall(s, f, this, args)
+    [] o.class = "proxy" -> ProxyCall(s, f, this, args, <<>>)
     [] o.class = "exotic" -> CallBuiltin(s, f, <<"WebExotic", "call">>, f, args, Undefined)
     [] o.class = "wrapped" -> InCallerRealm(s, OrdinaryWrappedFunctionCall(EnterRealm(s, o.slots.realm), f, this, args))
     [] OTHER -> InCallerRealm(s, OrdinaryCall(EnterRealm(PushFrame(s, f, this, args, FALSE, <<>>), o.slots.realm), f, this, args))`,
@@ -2195,25 +2355,35 @@ const HOST_PATCHES = [
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \\o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
-    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget)
+    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, <<>>)
     [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushCaller(s, f, args), f, args, newTarget))`,
     to: `  CASE IsExiting(s) -> Exited(s)
     [] o.class = "builtin" -> InCallerRealm(s, CallBuiltin(EnterRealm(PushFrame(s, f, newTarget, args, TRUE, <<>>), o.slots.realm), f, o.slots.id, Undefined, args, newTarget))
     [] o.class = "bound" ->
          Construct(s, o.slots.target, o.slots.args \\o args,
                    IF SameValue(f, newTarget) THEN o.slots.target ELSE newTarget)
-    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget)
+    [] o.class = "proxy" -> ProxyConstruct(s, f, args, newTarget, <<>>)
     [] OTHER -> InCallerRealm(s, OrdinaryConstruct(PushFrame(s, f, newTarget, args, TRUE, <<>>), f, args, newTarget))`,
+  },
+  {
+    name: "CallAt",
+    from: "== Call(s, f, this, args)",
+    to: "== CallObjectAt(s, f, this, args, site)",
+  },
+  {
+    name: "ConstructAt",
+    from: "== Construct(s, f, args, newTarget)",
+    to: "== ConstructObjectAt(s, f, args, newTarget, site)",
   },
   {
     name: "DefaultConstructorCall",
     from: `ELSE OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", [none |-> TRUE])`,
-    to: `ELSE OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", IF SameValue(f, newTarget) THEN [none |-> TRUE, madeBy |-> f] ELSE [none |-> TRUE])`,
+    to: `ELSE OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", IF SameValue(f, newTarget) THEN [none |-> TRUE, madeBy |-> ConstructorNaming(s, f)] ELSE [none |-> TRUE])`,
   },
   {
     name: "OrdinaryConstruct",
     from: `OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", [none |-> TRUE])`,
-    to: `OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", IF SameValue(f, newTarget) THEN [none |-> TRUE, madeBy |-> f] ELSE [none |-> TRUE])`,
+    to: `OrdinaryCreateFromConstructor(s, newTarget, "ObjectPrototype", "ordinary", IF SameValue(f, newTarget) THEN [none |-> TRUE, madeBy |-> ConstructorNaming(s, f)] ELSE [none |-> TRUE])`,
   },
   {
     name: "RunJob",
@@ -2371,6 +2541,7 @@ const HOST_PATCHES = [
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list ELSE Call(list.s, Arg(args, 1), Arg(args, 2), Val(list))
     [] m = "hostGlobal" -> Ok(s, data)
+    [] m = "captureStackTrace" -> CaptureStackTrace(s, Arg(args, 1), Arg(args, 2))
     [] m = "domGet" ->
          LET owners == DomOwners(s, data, Arg(args, 3), Arg(args, 2)) IN
          IF owners # {} THEN DomStop(owners, Arg(args, 2)) ELSE GetV(s, Arg(args, 1), Arg(args, 2), Arg(args, 3))
@@ -2401,6 +2572,12 @@ const HOST_PATCHES = [
          IF IsAbrupt(list) THEN list
          ELSE IF ~IsCallable(list.s, Arg(Val(list), 1)) THEN HostStop(N("queueMicrotask"))
          ELSE Ok(EnqueueJob(list.s, [kind |-> "microtask", callback |-> Arg(Val(list), 1), contextFrame |-> list.s.contextFrame]), Undefined)
+    [] m = "structuredClone" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
+         IF IsAbrupt(list) THEN list
+         ELSE IF Val(list) = <<>> THEN Assert(FALSE, "tla-ts can't run Node's ERR_MISSING_ARGS, which it doesn't model yet")
+         ELSE IF Arg(Val(list), 2) \\notin {Undefined, Null} THEN HostStop(N("structuredClone")) ELSE
+         LET made == StructuredClone(list.s, Arg(Val(list), 1), <<>>) IN IF IsAbrupt(made) THEN made ELSE Ok(made.s, Val(made).value)
     [] m \\in {"atob", "btoa"} ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
          IF IsAbrupt(list) THEN list
@@ -2422,13 +2599,25 @@ const HOST_PATCHES = [
             ELSE IF ~ToBooleanValue(immediate) THEN Ok(list.s, Undefined)
             ELSE IF ~IsHostObject(list.s, immediate, N("Immediate")) THEN HostStop(N("clearImmediate"))
             ELSE Ok([list.s EXCEPT !.tasks = SelectSeq(@, LAMBDA task : task.this # immediate)], Undefined)
-    [] m = "clearTimeout" ->
+    [] m \\in {"clearTimeout", "clearInterval"} ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all")
              timeout == Arg(Val(list), 1)
          IN IF IsAbrupt(list) THEN list
             ELSE IF ~ToBooleanValue(timeout) THEN Ok(list.s, Undefined)
-            ELSE IF ~IsHostObject(list.s, timeout, N("Timeout")) THEN HostStop(N("clearTimeout"))
-            ELSE Ok([list.s EXCEPT !.tasks = SelectSeq(@, LAMBDA task : task.this # timeout)], Undefined)
+            ELSE IF ~IsHostObject(list.s, timeout, N("Timeout")) THEN HostStop(IF m = "clearTimeout" THEN N("clearTimeout") ELSE N("clearInterval"))
+            ELSE Ok(ClearTimer(list.s, timeout), Undefined)
+    [] m = "setInterval" ->
+         LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
+         IF IsAbrupt(list) THEN list
+         ELSE IF ~IsCallable(list.s, Arg(Val(list), 1)) THEN HostStop(N("setInterval"))
+         ELSE LET kind == TimerKind(Arg(Val(list), 2))
+                  target == Alloc(list.s, MakeObject(Null, "ordinary", [hostName |-> N("Timeout")]))
+                  timeout == ProxyCreate(target.s, target.v, s.hostHandler)
+              IN Ok([timeout.s EXCEPT !.tasks = Append(@, [kind |-> kind, callback |-> Arg(Val(list), 1), this |-> Val(timeout),
+                                                            args |-> Rest(Val(list), 3), contextFrame |-> s.contextFrame, isRepeated |-> TRUE])],
+                    Val(timeout))
+    [] m = "stepInterval" ->
+         Assert(FALSE, "tla-ts can't run setInterval in a model yet, since other actions may run between its ticks")
     [] m = "replaceableGet" -> Ok(s, O(s, data).slots.value)
     [] m = "replaceableSet" ->
          LET list == CreateListFromArrayLike(s, Arg(args, 3), "all") IN
@@ -2443,9 +2632,8 @@ const HOST_PATCHES = [
          IF ~IsObject(Arg(args, 2)) \\/ O(s, Arg(args, 2)).class # "proxy" \\/ O(s, Arg(args, 2)).slots.target # data
          THEN HostStop(N("performance.now")) ELSE ClockRead(s, "perf")
     [] m = "consoleGet" ->
-         IF Arg(args, 2) \\notin {SV("log"), SV("info"), SV("debug"), SV("warn"), SV("error"), SV("timeStamp"),
-                                  SV("group"), SV("groupCollapsed"), SV("groupEnd"), SV("createTask")}
-         THEN Assert(FALSE, "tla-ts can't use the host's console other than to write primitives and createTask")
+         IF OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2)) = Absent
+         THEN Assert(FALSE, "tla-ts can't use the host's console other than to write and createTask")
          ELSE Get(s, Arg(args, 1), Arg(args, 2))
     [] m = "headers" ->
          LET proto == GetPrototypeFromConstructor(s, nt, "ObjectPrototype")
@@ -2602,7 +2790,13 @@ const HOST_PATCHES = [
            [] Arg(args, 2) = SV("aborted") \\/ Arg(args, 2) = SV("reason") -> Ok(s, OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2)))
            [] Arg(args, 2) \\in {SV("throwIfAborted"), SV("addEventListener"), SV("removeEventListener")} ->
                 Ok(s, HiddenGet(s, HiddenGet(s, s.hostHandler, SV("signalMethods")), Arg(args, 2)))
+           [] Arg(args, 2) = SymToStringTag -> Ok(s, SV("AbortSignal"))
            [] OTHER -> HostStop(N("AbortSignal"))
+    [] m = "abortSignalPrototype" ->
+         LET class == HiddenGet(s, s.hostHandler, SV("signalClass"))
+         IN IF class = Absent THEN HostStop(N("AbortSignal")) ELSE Ok(s, OwnDataValue(O(s, O(s, class).slots.target), SV("prototype")))
+    [] m = "signalPrototypeGet" ->
+         IF Arg(args, 2) # SV("constructor") THEN HostStop(N("AbortSignal")) ELSE Ok(s, HiddenGet(s, s.hostHandler, SV("signalClass")))
     [] m = "abortSignalHas" -> IF Arg(args, 2) # SV("aborted") THEN HostStop(N("AbortSignal")) ELSE Ok(s, True)
     [] m = "domExceptionGet" ->
          CASE ~IsHostView(s, Arg(args, 3), Arg(args, 1)) -> HostStop(N("DOMException"))
@@ -2738,7 +2932,7 @@ const HOST_PATCHES = [
     [] m = "hostExplain" -> Ok(ExplainCommonJSGlobalLikeNotDefinedError(ThrowValue(s, Arg(args, 1)), NumToSmallInt(Arg(args, 2).value)).s, Undefined)
     [] m = "hostNamespace" -> GetModuleNamespace(s, NumToSmallInt(Arg(args, 1).value), FALSE)
     [] m = "processGet" ->
-         IF Arg(args, 2) = SymToStringTag THEN Ok(s, Str(N("process")))
+         IF Arg(args, 2) = SymToStringTag THEN Ok(s, Str(N("process"))) ELSE IF HostProcess("known") /\\ Arg(args, 2) = SV("domain") THEN Ok(s, Null)
          ELSE IF Arg(args, 2) \\in {SV("getBuiltinModule"), SV("hrtime"), SV("exit")} \\/ (HostProcess("known") /\\ Arg(args, 2) \\in ProcessKeys)
          THEN Get(s, Arg(args, 1), Arg(args, 2))
          ELSE IF Arg(args, 2) \\in VaryingProcessKeys
@@ -2765,12 +2959,15 @@ const HOST_PATCHES = [
          THEN Assert(FALSE, "tla-ts can't run Node's " \\o UnitsText(SubSeq(Arg(Val(list), 1).value, 18, Len(Arg(Val(list), 1).value))) \\o ", which it doesn't model yet")
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:listener")
          THEN Assert(FALSE, "tla-ts can't run an error that an EventTarget's listener throws or rejects with, which Node throws again in a later tick")
-         ELSE IF Arg(Val(list), 1) = SV("tla-ts:unsafe") THEN UnsafeArrayBuffer(list.s, Arg(Val(list), 2).value)
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:unsafe") THEN
+           IF Len(Val(list)) = 2 THEN UnsafeArrayBuffer(list.s, Arg(Val(list), 2).value)
+           ELSE PooledArrayBuffer(list.s, Arg(Val(list), 2).value, Arg(Val(list), 3), Arg(Val(list), 4)) ELSE IF Arg(Val(list), 1) = SV("tla-ts:object") THEN NodeObject(list.s, Arg(Val(list), 2), Arg(Val(list), 3))
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:state") THEN MarkCall(list.s, UnitsText(Arg(Val(list), 2).value), SubSeq(Val(list), 3, Len(Val(list))))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:align") THEN AlignedOffset(list.s, Arg(Val(list), 2), NumToSmallInt(Arg(Val(list), 3).value))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:view") THEN LibViewGet(list.s, Arg(Val(list), 2), Arg(Val(list), 3), Arg(Val(list), 4))
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:leave")
          THEN Assert(FALSE, "tla-ts can't run this part of Node's built-in module, which reads Node's internals")
-         ELSE IF Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} THEN UtilModule(list.s)
+         ELSE IF Arg(Val(list), 1) = SV("tla-ts:util") \\/ (Arg(Val(list), 1) \\in {SV("node:util"), SV("util")} /\\ HostBuiltinModule(Arg(Val(list), 1).value) <= 0) THEN UtilModule(list.s)
          ELSE IF Arg(Val(list), 1) = SV("tla-ts:dom") THEN DomMissing(list.s, Arg(Val(list), 2))
          ELSE IF Arg(Val(list), 1) \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(list.s)
          ELSE IF ~IsString(Arg(Val(list), 1)) THEN HostStop(N("getBuiltinModule"))
@@ -2780,14 +2977,14 @@ const HOST_PATCHES = [
            ELSE IF file = -2 THEN Assert(FALSE, "tla-ts can't load a built-in module other than one that a string literal in a call of getBuiltinModule names")
            ELSE RequireFile(list.s, file, 0)
     [] m \\in {"envGet", "envHas"} ->
-         IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE
-         LET entry == EnvironmentEntry(Arg(args, 2)) IN
-         IF entry.isSet THEN Ok(s, IF m = "envGet" THEN Str(entry.value) ELSE True) ELSE
-         LET inherited == HasProperty(s, Intrinsic(s, "ObjectPrototype"), Arg(args, 2)) IN
-         IF Val(inherited) = True THEN HostStop(N("process.env")) ELSE Ok(s, IF m = "envGet" THEN Undefined ELSE False)
+         IF ~IsString(Arg(args, 2)) THEN HostStop(N("process.env")) ELSE LET entry == EnvironmentEntry(Arg(args, 2)) IN
+         IF entry.isSet THEN Ok(s, IF m = "envGet" THEN Str(entry.value) ELSE True) ELSE IF Val(HasProperty(s, Intrinsic(s, "ObjectPrototype"), Arg(args, 2))) = True THEN HostStop(N("process.env")) ELSE Ok(s, IF m = "envGet" THEN Undefined ELSE False)
+    [] m = "envKeys" -> LET listed == HostProcess("envNames") learned == HostLearn(<<"envNames">>) names == IF listed # Empty THEN listed ELSE IF learned.found = "unknown" THEN Assert(FALSE, "${ENVIRONMENT_STOP}") ELSE learned.names IN CreateArrayFromList(s, [i \\in DOMAIN names |-> Str(names[i])])
+    [] m = "envDelete" -> IF ~IsString(Arg(args, 2)) \\/ EnvironmentEntry(Arg(args, 2)).isSet THEN HostStop(N("process.env")) ELSE Ok(s, True)
+    [] m = "envDescriptor" -> IF IsString(Arg(args, 2)) /\\ EnvironmentEntry(Arg(args, 2)).isSet THEN FromPropertyDescriptor(s, DataDesc(Str(EnvironmentEntry(Arg(args, 2)).value), TRUE, TRUE, TRUE)) ELSE Ok(s, Undefined)
     [] m = "streamGet" ->
          LET stream == CASE data = N("stdin") -> HostProcess("stdin") [] data = N("stdout") -> HostProcess("stdout") [] OTHER -> HostProcess("stderr") IN
-         CASE Arg(args, 2) = SV("isTTY") -> Ok(s, IF stream.isTTY THEN True ELSE Undefined)
+         CASE Arg(args, 2) = SV("isTTY") -> Ok(s, IF stream.isTTY THEN True ELSE Undefined) [] Arg(args, 2) = SV("fd") -> Ok(s, IntV(CASE data = N("stdin") -> 0 [] data = N("stdout") -> 1 [] OTHER -> 2))
            [] Arg(args, 2) \\in {SV("columns"), SV("rows")} /\\ ~stream.isTTY -> Ok(s, Undefined)
            [] Arg(args, 2) = SV("columns") /\\ stream.columns >= 0 -> Ok(s, IntV(stream.columns))
            [] Arg(args, 2) = SV("rows") /\\ stream.rows >= 0 -> Ok(s, IntV(stream.rows))
@@ -2886,8 +3083,8 @@ const HOST_PATCHES = [
             ELSE InContextFrame(list.s, HiddenGet(list.s, O(list.s, resource).slots.target, SV("contextFrame")),
                                 Arg(Val(list), 1), Arg(Val(list), 2), Rest(Val(list), 3))
     [] m = "consoleWrite" ->
-         IF \\E i \\in DOMAIN args : IsObject(args[i])
-         THEN Assert(FALSE, "tla-ts can't write an object to the host's console, which formats it")
+         IF ~IsQuietWrite(s, data, args)
+         THEN Assert(FALSE, "tla-ts can't write a value to the host's console where Node runs the program's code to format it")
          ELSE Ok(s, Undefined)
     [] m = "createTask" ->
          IF ~IsString(Arg(args, 1)) \\/ Arg(args, 1).value = <<>> THEN Assert(FALSE, "tla-ts can't make a task of the host's console without a name")
@@ -2915,12 +3112,12 @@ const HOST_PATCHES = [
             IN CASE name = N("TextEncoder") ->
                       StoppingProxy(encode.s, instance.v, name, <<[trap |-> SV("get"), method |-> "textEncoderGet", data |-> Val(encode)]>>)
                  [] name = N("AbortController") ->
-                      LET prototype == O(s, OwnDataValue(O(s, target), SV("prototype"))).slots.target
-                      IN AbortControllerObject(instance.s, instance.v, OwnDataValue(O(s, prototype), SV("abort")))
+                      AbortControllerObject(instance.s, instance.v, OwnDataValue(O(s, target), SV("prototype")))
                  [] OTHER -> ProxyCreate(instance.s, instance.v, s.hostHandler)
     [] m = "hostTrap" -> HostTargetStop(s, Arg(args, 1))
     [] m = "hostGet" ->
          IF Arg(args, 2) = SymHasInstance /\\ IsCallable(s, Arg(args, 1)) THEN Get(s, Intrinsic(s, "FunctionPrototype"), SymHasInstance) ELSE
+         IF Arg(args, 2) = SV("name") /\\ IsCallable(s, Arg(args, 1)) /\\ O(s, Arg(args, 1)).slots.data = N("AbortSignal") THEN Ok(s, SV("AbortSignal")) ELSE
          LET own == IF Arg(args, 2) = SV("name") \\/ Arg(args, 2) = SV("length") THEN Absent ELSE OwnDataValue(O(s, Arg(args, 1)), Arg(args, 2))
          IN IF own = Absent THEN HostTargetStop(s, Arg(args, 1)) ELSE Ok(s, own)
     [] m = "hrtimeGet" -> IF Arg(args, 2) # SV("bigint") THEN HostStop(N("process.hrtime")) ELSE Ok(s, data)`,
@@ -2942,7 +3139,7 @@ const HOST_PATCHES = [
 export const getHostDefinitions = (library: Library): GeneratedDefinition[] =>
   [
     `HostValueIn(values) == \\E i \\in DOMAIN values : values[i] \\notin {None, Empty, Absent} /\\ "host" \\in DOMAIN values[i]`,
-    `HostValueStop(values) == IF ClockIn(values) THEN ${CLOCK_STOP} ELSE RandomReadStop`,
+    `HostValueStop(values) == IF ClockIn(values) THEN ${CLOCK_STOP} ELSE RandomReadStop(values)`,
     ...HOST_TIME_READERS.map((reader) => {
       const definition = library.definitions.get(reader[0]);
       if (definition === undefined || !definition.text.startsWith(`${reader[0]}(`)) {
@@ -3095,8 +3292,8 @@ const MESSAGE_PATCHES: DefinitionPatch[] = [
   },
   {
     name: "ArrayMethod",
-    from: `ELSE IF NumIsZero(len) /\\ Len(args) < 2 THEN ThrowTypeError(s)`,
-    to: `ELSE IF NumIsZero(len) /\\ Len(args) < 2 THEN ThrowMessage(s, "TypeError", N("Reduce of empty array with no initial value"))`,
+    from: `ELSE IF Len(args) < 2 /\\ NumIsZero(len) THEN ThrowTypeError(s)`,
+    to: `ELSE IF Len(args) < 2 /\\ NumIsZero(len) THEN ThrowMessage(s, "TypeError", N("Reduce of empty array with no initial value"))`,
   },
   {
     name: "ArrayMethod",
@@ -3328,7 +3525,6 @@ const MESSAGE_PATCHES: DefinitionPatch[] = [
 export const getMessageDefinitions = (
   library: Library,
   overrides: readonly GeneratedDefinition[],
-  realm: RuntimeRealm,
 ): GeneratedDefinition[] => {
   const changed = getPatchedDefinitions(library, overrides, MESSAGE_PATCHES);
   return [
@@ -3337,7 +3533,7 @@ export const getMessageDefinitions = (
       name: "NotDefined",
       arity: 3,
       text: `NotDefined(s, name, pos) ==
-  IF name \\in {${realm.moduleGlobals.map((global) => getUnitsOf(global.name)).join(", ")}} THEN ThrowError(s, "ReferenceError")
+  IF name \\in HostRealm.globals THEN ThrowError(s, "ReferenceError")
   ELSE ThrowMessageAt(s, "ReferenceError", name \\o N(" is not defined"), pos)`,
     },
   ];
@@ -3469,39 +3665,39 @@ export const getLocalDefinitions = (library: Library): GeneratedDefinition[] => 
   },
 ];
 
-export const getRealmDefinitions = (
-  library: Library,
-  realm: RuntimeRealm,
-): GeneratedDefinition[] => {
-  const all = library.definitions.get("RealmProperties")?.text ?? "";
+export const getHostRealmText = (realm: RuntimeRealm) => {
+  const globals = realm.moduleGlobals.map((global) => getUnitsOf(global.name));
+  const keyOrders = realm.keyOrders.map(
+    (order) =>
+      `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
+  );
   const missing = realm.missingProperties
     .filter((property) => property.owner !== "ErrorPrototype" || property.key !== "stack")
     .map((property) => `<<"${property.owner}", Str(${getUnitsOf(property.key)})>>`);
-  return [
-    {
-      name: "HostKeyOrders",
-      arity: 0,
-      text: `HostKeyOrders == <<${realm.keyOrders
-        .map(
-          (order) =>
-            `[name |-> "${order.owner}", keys |-> <<${order.keys.map((key) => (typeof key === "string" ? `Str(${getUnitsOf(key)})` : `Sym(${key})`)).join(", ")}>>]`,
-        )
-        .join(",\n  ")}>>`,
-    },
-    {
-      name: "HostRealmProperties",
-      arity: 0,
-      text: all.replace("RealmProperties ==", "HostRealmProperties =="),
-    },
-    {
-      name: "ContextPropertyList",
-      arity: 0,
-      text: `ContextPropertyList == SelectSeq(HostRealmProperties, LAMBDA p : <<p.o, p.k>> \\notin {${missing.join(", ")}})`,
-    },
-    {
-      name: "RealmProperties",
-      arity: 0,
-      text: `RealmProperties == ContextPropertyList \\o <<M("GlobalObject", Str(${getUnitsOf("setTimeout")}), "Global", "setTimeout", 2)>>`,
-    },
-  ];
+  return `HostRealm == [globals |-> {${globals.join(", ")}}, keyOrders |-> <<${keyOrders.join(",\n  ")}>>, missingProperties |-> {${missing.join(", ")}}]`;
 };
+
+export const getRealmDefinitions = (
+  library: Library,
+  realm: RuntimeRealm,
+): GeneratedDefinition[] => [
+  { name: "HostRealm", arity: 0, text: getHostRealmText(realm) },
+  {
+    name: "HostRealmProperties",
+    arity: 0,
+    text: (library.definitions.get("RealmProperties")?.text ?? "").replace(
+      "RealmProperties ==",
+      "HostRealmProperties ==",
+    ),
+  },
+  {
+    name: "ContextPropertyList",
+    arity: 0,
+    text: `ContextPropertyList == SelectSeq(HostRealmProperties, LAMBDA p : <<p.o, p.k>> \\notin HostRealm.missingProperties)`,
+  },
+  {
+    name: "RealmProperties",
+    arity: 0,
+    text: `RealmProperties == ContextPropertyList \\o <<M("GlobalObject", Str(${getUnitsOf("setTimeout")}), "Global", "setTimeout", 2)>>`,
+  },
+];

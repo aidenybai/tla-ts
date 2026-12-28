@@ -21,6 +21,7 @@ import {
 import { getLevelInfo } from "../../obligations/levels";
 import { expandAction, expandFairness, expandLeadsto, getTime } from "../../obligations/temporal";
 import { getHashName, LEVEL_NUMBER_PREFIXES, LEVEL_PREFIXES } from "../prep/action";
+import { deferredHiddenMap, getOrigLevelInfos, materializeDeferredHyp } from "../prep/normalize";
 
 const renameSequent = (scope: Scope | undefined, sequent: Sequent): Sequent => {
   const [inner, context] = mapAccumulate(
@@ -40,6 +41,13 @@ const renameSequent = (scope: Scope | undefined, sequent: Sequent): Sequent => {
           case "Defn": {
             const definition = hyp.definition;
             if (definition.kind !== "Operator") return hyp;
+            if (hyp.visibility === "Hidden") {
+              const level = LEVEL_NUMBER_PREFIXES[getLevelInfo(current, definition.body).level];
+              return {
+                ...hyp,
+                definition: { ...definition, name: `${level}_${definition.name}_` },
+              };
+            }
             const body = renameDeclarations(current, definition.body);
             const level = LEVEL_NUMBER_PREFIXES[getLevelInfo(current, body).level];
             return {
@@ -48,6 +56,7 @@ const renameSequent = (scope: Scope | undefined, sequent: Sequent): Sequent => {
             };
           }
           case "Fact":
+            if (hyp.visibility === "Hidden") return hyp;
             return { ...hyp, expression: renameDeclarations(current, hyp.expression) };
         }
       })();
@@ -103,7 +112,9 @@ const prepareHyps = (scope: Scope | undefined, expression: Expr): Expr => {
     const hyp = substituteHyp(substitution, original);
     if (hyp.kind !== "Fresh" || !hyp.domain) {
       push(
-        hyp.kind === "Fact" ? { ...hyp, expression: prepareHyps(innerScope, hyp.expression) } : hyp,
+        hyp.kind === "Fact" && hyp.visibility === "Visible"
+          ? { ...hyp, expression: prepareHyps(innerScope, hyp.expression) }
+          : hyp,
       );
       substitution = bumpBy(1, substitution);
       continue;
@@ -215,7 +226,26 @@ export const encodePtl = (sequent: Sequent): string => {
     }
     return getHashName(hyps, expression);
   };
-  const renamed = renameDeclarations(undefined, { kind: "Sequent", sequent });
+  const deferred = deferredHiddenMap.get(sequent);
+  let inputSequent = sequent;
+  if (deferred !== undefined) {
+    const origLvl = getOrigLevelInfos(deferred.origContext);
+    const context = sequent.context.slice();
+    for (let i = 0; i < context.length; i++) {
+      const origIdx = deferred.outToOrig[i];
+      if (origIdx < 0) continue;
+      const hyp = context[i];
+      if (hyp.kind === "Defn" && hyp.definition.kind === "Operator") {
+        if (deferred.isAllNonTemporal && origLvl.hasExcept[origIdx] === 1) {
+          context[i] = materializeDeferredHyp(deferred, i, hyp);
+        } else {
+          context[i] = materializeDeferredHyp(deferred, i, hyp);
+        }
+      }
+    }
+    inputSequent = { context, active: sequent.active };
+  }
+  const renamed = renameDeclarations(undefined, { kind: "Sequent", sequent: inputSequent });
   const prepared = prepareHyps(undefined, expandAction(expandLeadsto(expandFairness(renamed))));
   return `not (${print([], prepared, true)})`;
 };

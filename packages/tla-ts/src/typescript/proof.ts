@@ -1,18 +1,17 @@
 import ts from "@typescript/typescript6";
 import type { CompileOptions } from "../compile";
-import { TlaTypeScriptError } from "../errors";
+import { TlaTypeScriptError, TlaUnsettledCheckError } from "../errors";
 import { getPresent } from "../get-present";
 import { hasModifier } from "./context";
 import { createNames, getFreshName } from "./names";
-import { isBooleanType } from "./proof-domains";
+import { isBooleanType, isMaybeBooleanType } from "./proof-domains";
+import { formatProofModule, PROOF_NAMES, type Definition } from "./proof-module";
+import { findSharedValue } from "./proof-sharing";
 import {
   createTranslator,
   describe,
   getValueSymbol,
   MUTATORS,
-  PROOF_NAMES,
-  type Definition,
-  type Operator,
   type ProofConstant,
   type ProofFunction,
   type ProofModule,
@@ -21,14 +20,38 @@ import {
 import type { FunctionNode } from "./proof-tree";
 import { createProgram, getProgramLibrary } from "./program";
 import { createModuleResolver, resolveTypedModule } from "./spec/resolve";
+import { isSearchLimit } from "./spec/tags";
+import { createLanguageSystem } from "../contracts/language-system";
 import { getProgramSystem, type ProgramSystem } from "./system";
 
 const Kind = ts.SyntaxKind;
 
-interface ProofSpec {
+export interface ProofSpec {
   name: string;
   source: string;
+  /** What the theorems take for granted. */
+  assumptions?: readonly string[];
+  /** The laws that running the code settles, before a prover sees them. */
+  checks?: readonly string[];
+  /** The calls that no contract describes, on paths that the prover must show never run. */
+  undescribed?: readonly string[];
+  /** The properties that the proof leaves to the model checker. */
+  unproved?: readonly string[];
+  /** The laws and contracts that assume something, each with a module that proves that nothing meets it. */
+  assuming?: readonly AssumingLaw[];
 }
+
+export interface AssumingLaw {
+  name: string;
+  node: ts.Node;
+  /** A module that proves that nothing meets what the law assumes. */
+  source: string;
+  /** A module that holds where some small values meet it. */
+  example: string;
+}
+
+export const getUnmetMessage = (name: string) =>
+  `No input meets what ${name} assumes, so a proof of it would say nothing`;
 
 const getWrittenRoot = (node: ts.Node): ts.Expression | undefined => {
   if (
@@ -67,24 +90,11 @@ const isLiteralObject = (node: ts.Expression) =>
   ts.isObjectLiteralExpression(node) ||
   ts.isNewExpression(node);
 
-const getModuleName = (fileName: string) =>
+export const getModuleName = (fileName: string) =>
   getFreshName(
     getPresent(fileName.split(/[\\/]/).at(-1)).replace(/\.(?:tla\.)?[cm]?[jt]sx?$/, ""),
     0,
   );
-
-const formatList = (name: string, bullet: string, items: readonly string[]) =>
-  items.length === 1
-    ? `${name} == ${items[0]}`
-    : `${name} == ${items.map((item) => `${bullet} ${item}`).join(`\n${" ".repeat(name.length + 4)}`)}`;
-
-const formatBounds = (operator: Operator) =>
-  operator.parameters.map((parameter) => `${parameter.name} \\in ${parameter.domain}`).join(", ");
-
-const formatCall = (operator: Operator) =>
-  operator.parameters.length === 0
-    ? operator.name
-    : `${operator.name}(${operator.parameters.map((parameter) => parameter.name).join(", ")})`;
 
 const getModuleFiles = (entry: ts.SourceFile, checker: ts.TypeChecker, system: ProgramSystem) => {
   const resolveModule = createModuleResolver(entry.fileName, system);
@@ -262,11 +272,19 @@ const readProofModule = (
     );
   }
   const stateSymbols = new Set(variables.map((variable) => variable.symbol));
+  const shared = findSharedValue({ checker, files, stateSymbols, getSymbol: getValue });
+  if (shared !== undefined) {
+    throw new TlaTypeScriptError(
+      `tla-ts can't prove a program that may store ${describe(shared)} while something else holds the same object, where a write into one changes both: store a copy`,
+      shared,
+    );
+  }
   const declaredSymbols = new Set(declared.map((declaredFunction) => declaredFunction.symbol));
   const exported = new Set<ts.Symbol>();
   const entrySymbol = checker.getSymbolAtLocation(entry);
   for (const symbol of entrySymbol === undefined ? [] : checker.getExportsOfModule(entrySymbol)) {
     const value = getPresent(getValueSymbol(checker, symbol));
+    if (declared.some((inner) => inner.symbol === value && isSearchLimit(inner.node))) continue;
     if (declaredSymbols.has(value)) exported.add(value);
     else if (stateSymbols.has(value) || constants.has(value)) {
       throw new TlaTypeScriptError(
@@ -379,81 +397,36 @@ const printProofModule = (name: string, module: ProofModule, entry: ts.SourceFil
   const invariants = functions
     .filter(isInvariant)
     .map((proofFunction) => translator.defineOperator(proofFunction, invariantDefinitions));
-  const helpers = translator.getHelperDefinitions();
-  const definitionNames = [...helpers, ...translator.definitions, ...invariantDefinitions].map(
-    (definition) => definition.name,
-  );
-  const variableNames = module.variables.map((variable) => variable.name);
-  const formatDefs = (...names: string[]) => `DEF ${[...names, ...definitionNames].join(", ")}`;
-  const invariantTexts = invariants.map((invariant) =>
-    invariant.parameters.length === 0
-      ? invariant.name
-      : `\\A ${formatBounds(invariant)} : ${formatCall(invariant)}`,
-  );
-  const steps = [
-    ...actions.map((action, index) => {
-      const assumed =
-        action.parameters.length === 0
-          ? action.name
-          : `NEW ${action.parameters.map((parameter) => `${parameter.name} \\in ${parameter.domain}`).join(", NEW ")}, ${formatCall(action)}`;
-      return `  <2>${index + 1}. ASSUME ${assumed} PROVE Inv'\n    BY <2>${index + 1} ${formatDefs("Inv", "TypeOK", action.name, "vars")}`;
-    }),
-    `  <2>${actions.length + 1}. CASE UNCHANGED vars\n    BY <2>${actions.length + 1} ${formatDefs("Inv", "TypeOK", "vars")}`,
-  ];
-  const sections = [
-    `---- MODULE ${name} ----\nEXTENDS Integers, Sequences, FiniteSets, TLAPS`,
-    `VARIABLE${variableNames.length === 1 ? "" : "S"} ${variableNames.join(", ")}`,
-    `vars == <<${variableNames.join(", ")}>>`,
-    ...helpers.map((helper) => helper.text),
-    ...translator.definitions.map((definition) => definition.text),
-    formatList(
-      "TypeOK",
-      "/\\",
-      module.variables.map(
-        (variable) => `${variable.name} \\in ${translator.getVariableDomain(variable)}`,
-      ),
-    ),
-    formatList(
-      "Init",
-      "/\\",
-      module.variables.map((variable) => translator.getInit(variable)),
-    ),
-    ...actions.map((action) => action.text),
-    formatList(
-      "Next",
-      "\\/",
-      actions.length === 0
-        ? ["UNCHANGED vars"]
-        : actions.map((action) =>
-            action.parameters.length === 0
-              ? action.name
-              : `\\E ${formatBounds(action)} : ${formatCall(action)}`,
-          ),
-    ),
-    "Spec == Init /\\ [][Next]_vars",
-    ...invariantDefinitions.map((definition) => definition.text),
-    formatList("Inv", "/\\", ["TypeOK", ...invariantTexts]),
-    [
-      "THEOREM Invariance == Spec => []Inv",
-      `<1>1. Init => Inv\n  BY ${formatDefs("Init", "Inv", "TypeOK")}`,
-      "<1>2. Inv /\\ [Next]_vars => Inv'",
-      "  <2> SUFFICES ASSUME Inv, [Next]_vars PROVE Inv' OBVIOUS",
-      ...steps,
-      `  <2>. QED BY ${steps.map((_step, index) => `<2>${index + 1}`).join(", ")} DEF Next`,
-      "<1>. QED BY <1>1, <1>2, PTL DEF Spec",
-    ].join("\n"),
-    ...invariantTexts.map(
-      (invariant) =>
-        `THEOREM Spec => []${invariant.startsWith("\\A") ? `(${invariant})` : invariant} BY Invariance, PTL DEF Inv`,
-    ),
-    "====",
-  ];
-  return `${sections.join("\n\n")}\n`;
+  const variables = module.variables.map((variable) => ({
+    name: variable.name,
+    domain: translator.getVariableDomain(variable),
+    init: translator.getInit(variable),
+  }));
+  const unsettled = functions.find((proofFunction) => {
+    const returnType = getReturnType(checker, proofFunction);
+    return (
+      proofFunction.isExported &&
+      !proofFunction.isWriting &&
+      proofFunction.node.parameters.length === 0 &&
+      returnType !== undefined &&
+      isMaybeBooleanType(returnType)
+    );
+  });
+  if (unsettled !== undefined) throw new TlaUnsettledCheckError(unsettled.name, unsettled.node);
+  return formatProofModule({
+    name,
+    variables,
+    definitions: translator.definitions,
+    actions,
+    invariantDefinitions,
+    invariants,
+    isEachInvariantProved: false,
+  });
 };
 
 export const compileProofSpec = (options: CompileOptions): ProofSpec => {
   const fileName = (options.fileName ?? "spec.ts").replaceAll("\\", "/");
-  const system = getProgramSystem(options, fileName);
+  const system = createLanguageSystem(getProgramSystem(options, fileName), "prove-import");
   const program = createProgram(options.source, fileName, getProgramLibrary(options), system);
   const name = getModuleName(fileName);
   return {

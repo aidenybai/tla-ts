@@ -24,9 +24,21 @@ const stampBuildId = (code: string) =>
     : null;
 
 const SLOW_TESTS =
-  "tests/unit/{compile,ecmascript-elements,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,npm-measurements,shared-base,step-engine,step-engine-strings,successor-workers,typescript-cli,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-code-store,typescript-compile-parses,typescript-examples,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-module-order,typescript-projects,typescript-proof-slice,typescript-proof-trace,typescript-prove,typescript-react,typescript-react-components,typescript-react-dom,typescript-react-events,typescript-react-hooks,typescript-react-props,typescript-react-trees}.test.ts";
+  "tests/unit/{compile,contracts,contracts-failures,contracts-translate,contracts-writers,ecmascript-elements,ecmascript-number,ecmascript-sort,js-tla-evaluator,js-tla-native,js-tla-native-bindings,js-tla-native-errors,language-specs,npm-measurements,npm-measurements-slow-z3,runtime-tables,shared-base,step-engine,step-engine-strings,successor-workers,typescript-check-types,typescript-cli,typescript-cli-counter,typescript-clock,typescript-cli-models,typescript-cli-modules,typescript-cli-node,typescript-cli-tasks,typescript-clock-cover,typescript-code-store,typescript-compile-parses,typescript-endless-counter,typescript-environment,typescript-examples,typescript-host-globals,typescript-intl-times,typescript-js-tla,typescript-js-tla-api,typescript-js-tla-corpus,typescript-js-tla-globals,typescript-js-tla-models,typescript-js-tla-modules,typescript-js-tla-prepared,typescript-js-tla-realm,typescript-learned-stops,typescript-language,typescript-lowered-counter,typescript-module-order,typescript-next-tick,typescript-program-proof,typescript-projects,typescript-proof-slice,typescript-proof-trace,typescript-prove,typescript-prove-array-writes,typescript-prove-callbacks,typescript-prove-conditions,typescript-prove-for-of,typescript-prove-heap,typescript-prove-loop,typescript-prove-parameters,typescript-prove-sets,typescript-prove-tags,typescript-react,typescript-react-components,typescript-react-dom,typescript-react-events,typescript-react-hooks,typescript-react-props,typescript-react-trees,typescript-same,typescript-same-checks,typescript-same-cli,typescript-same-faults,typescript-same-mutants,vm-context,website-recorded-runs}.test.ts";
 
 export default defineConfig({
+  run: {
+    tasks: {
+      runtime: {
+        command: [
+          "bun build scripts/js-tla-runtime.ts --target=node --packages=external --outdir .scripts",
+          // The task cache doesn't track the Node binary, and the runtime records that Node's realm.
+          `TLA_TS_NODE=${process.version} node --stack-size=4000 .scripts/js-tla-runtime.js dist`,
+        ],
+        cache: { env: ["TZ", "LANG", "LANGUAGE", "LC_*"] },
+      },
+    },
+  },
   pack: {
     banner: licenseBanner,
     clean: true,
@@ -36,6 +48,7 @@ export default defineConfig({
       cli: "./src/cli.ts",
       // HACK: the bundler puts a shared module in cli.js, which runs the CLI where prove() imports it.
       "file-system": "./src/file-system.ts",
+      language: "./src/contracts/operators.ts",
       "parallel-worker": "./src/parallel-worker.ts",
       "successor-supervisor": "./src/successor-supervisor.ts",
       "successor-worker": "./src/successor-worker.ts",
@@ -62,6 +75,14 @@ export default defineConfig({
               source: `${licenseBanner}\nexport default process.getBuiltinModule("node:module").createRequire(import.meta.url)("${TYPESCRIPT}");\n`,
             });
           },
+        },
+        {
+          name: "keep-language-module",
+          // HACK: Bundlers drop unused calls of a module's namespace, but not calls of the object that inlining makes of it.
+          resolveId: (specifier, importer) =>
+            specifier === "./operators" && importer?.endsWith("contracts/language.ts")
+              ? { id: "./language.js", external: true }
+              : undefined,
         },
         options.plugins,
       ];
@@ -100,6 +121,7 @@ export default defineConfig({
   ],
   test: {
     globalSetup: ["./tests/setup/build.ts"],
+    maxWorkers: 6,
     passWithNoTests: true,
     projects: [
       {

@@ -41,6 +41,7 @@ interface InfixOperator extends Precedence {
 }
 
 interface TlapmOperator extends Precedence {
+  name: string;
   start: number;
   end: number;
   fixity: "Prefix" | "Infix" | "Postfix";
@@ -301,6 +302,15 @@ interface NestedProof {
   span: Span;
   next: number;
   end: number | undefined;
+}
+
+interface NestedStep {
+  level: number;
+  step: ProofStep;
+  isLast: boolean;
+  span: Span;
+  next: number;
+  end: number;
 }
 
 interface NestedSteps {
@@ -1753,14 +1763,14 @@ export const parse = (
     precedence: Precedence | InfixOperator,
     apply: TlapmOperator["apply"],
   ): TlapmOperator => ({
+    name: fixity === "Prefix" && tokens[start].text === "-" ? "-." : tokens[start].text,
     low: precedence.low,
     high: precedence.high,
     start,
     end: cursor - 1,
     fixity,
     isLeft:
-      "isAssociative" in precedence &&
-      (precedence.isAssociative || precedence.text === "%" || precedence.text === "\\X"),
+      "isAssociative" in precedence && (precedence.isAssociative || precedence.text === "\\X"),
     apply,
   });
 
@@ -1960,18 +1970,24 @@ export const parse = (
             continue;
           }
           while (isBelow(item, getPreviousOperator(stack))) reduceTlapmItems(stack);
+          const previous = getPreviousOperator(stack);
+          const isLeftChain =
+            previous?.fixity === "Infix" &&
+            item.fixity === "Infix" &&
+            item.isLeft &&
+            previous.name === item.name;
+          // Deviation from tlapm: b91fb6c groups `x % 2 + 1` without an error, which 96391e1 fixed.
+          if (isLeftChain) reduceTlapmItems(stack);
+          else if (previous !== undefined && !isBelow(previous, item)) {
+            throw createError(
+              `ambiguous expression: operators ${previous.name} and ${item.name} have conflicting precedence; use parentheses`,
+            );
+          }
           const operand = stack[stack.length - 1];
           if (item.fixity === "Postfix" && isTlapmOperand(operand)) {
             stack.splice(-1, 1, applyTlapmOperator(item, [operand]));
             continue;
           }
-          const previous = getPreviousOperator(stack);
-          const isLeftChain =
-            previous?.fixity === "Infix" &&
-            previous.isLeft &&
-            item.isLeft &&
-            !isBelow(previous, item);
-          if (isLeftChain) reduceTlapmItems(stack);
           stack.push(item);
         }
         while (stack.length > 1) reduceTlapmItems(stack);
@@ -2721,7 +2737,7 @@ export const parse = (
     if (!item) return { proof: undefined, span: levelSpan, next: index, end: undefined };
     if (item.kind === "Leaf")
       return { proof: item.proof, span: item.span, next: index + 1, end: item.end };
-    const nested = nestSteps(items, index, level, levelSpan, true);
+    const nested = nestSteps(items, index, level, levelSpan);
     if (!nested) return { proof: undefined, span: levelSpan, next: index, end: undefined };
     const location = getLocation(tokens[item.first]);
     location.setRange(item.first, nested.end);
@@ -2733,13 +2749,13 @@ export const parse = (
     };
   };
 
-  const nestSteps = (
+  const nestStep = (
     items: Preproof[],
     index: number,
     level: number,
     levelSpan: Span,
     isFirst: boolean,
-  ): NestedSteps | undefined => {
+  ): NestedStep | undefined => {
     const item = items[index];
     if (!item) {
       throw createProofError(
@@ -2796,25 +2812,41 @@ export const parse = (
       proof: proof.proof,
       location,
     };
-    const span = mergeSpans(item.span, proof.span);
-    if (item.body.kind === "Qed") {
-      return { level: stepLevel, steps: [step], span, next: proof.next, end };
+    return {
+      level: stepLevel,
+      step,
+      isLast: item.body.kind === "Qed",
+      span: mergeSpans(item.span, proof.span),
+      next: proof.next,
+      end,
+    };
+  };
+
+  const nestSteps = (
+    items: Preproof[],
+    index: number,
+    level: number,
+    levelSpan: Span,
+  ): NestedSteps | undefined => {
+    const first = nestStep(items, index, level, levelSpan, true);
+    if (!first) return undefined;
+    const steps = [first.step];
+    let last = first;
+    let span = first.span;
+    while (!last.isLast) {
+      const following = nestStep(
+        items,
+        last.next,
+        last.level,
+        { start: last.span.stop, stop: last.span.stop },
+        false,
+      );
+      if (!following) return undefined;
+      steps.push(following.step);
+      span = mergeSpans(span, following.span);
+      last = following;
     }
-    const rest = nestSteps(
-      items,
-      proof.next,
-      stepLevel,
-      { start: span.stop, stop: span.stop },
-      false,
-    );
-    return (
-      rest && {
-        ...rest,
-        level: stepLevel,
-        steps: [step, ...rest.steps],
-        span: mergeSpans(span, rest.span),
-      }
-    );
+    return { level: first.level, steps, span, next: last.next, end: last.end };
   };
 
   const parseTlapmProof = () => {

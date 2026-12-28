@@ -19,7 +19,8 @@ export interface StateDump {
 }
 
 export interface GraphState {
-  fingerprint: bigint;
+  // TLC's DotStateWriter evaluates the VIEW each time it fingerprints a state.
+  getFingerprint: () => bigint;
   level: number;
   getRecord: () => Record<string, Value>;
   getAlias: () => Record<string, Value> | undefined;
@@ -175,16 +176,16 @@ const createDotWriter = (
   const colors = new Map<string, number>();
   // Deviation from TLC: it keys an edge by the XOR of its fingerprints, which merges distinct edges.
   const edges = new Set<string>();
-  const isDuplicate = (state: GraphState, successor: GraphState) => {
+  const isDuplicate = (source: bigint, target: bigint) => {
     if (!dump.strict) return false;
-    const key = `${state.fingerprint} ${successor.fingerprint}`;
+    const key = `${source} ${target}`;
     if (edges.has(key)) return true;
     edges.add(key);
     return false;
   };
   const addRank = (state: GraphState) => {
     const rank = ranks.get(state.level) ?? new Set();
-    ranks.set(state.level, rank.add(state.fingerprint));
+    ranks.set(state.level, rank.add(state.getFingerprint()));
   };
   const getColor = (action: GraphAction | undefined) => {
     if (!action) return 1;
@@ -229,13 +230,15 @@ const createDotWriter = (
     action?: GraphAction,
     constraint?: string,
   ) => {
-    if (isDuplicate(state, successor)) return;
+    const target = successor.getFingerprint();
+    const source = state.getFingerprint();
+    if (isDuplicate(source, target)) return;
     const color = dump.colorize ? String(getColor(action)) : "black";
     const name =
       dump.actionLabels && action ? escapeDotString(is174 ? action.name : action.signature) : "";
     const label = constraint === undefined ? name : `${name}\n${constraint}`;
     const attributes = isLabeled ? ` [label="${label}",color="${color}",fontcolor="${color}"]` : "";
-    addLine(`${state.fingerprint} -> ${successor.fingerprint}${attributes};\n`);
+    addLine(`${source} -> ${target}${attributes};\n`);
     if (!isSeen) {
       stateCount++;
       const tooltip = is174 ? "" : `,tooltip="${toDotLabel(formatState(successor.getRecord()))}"`;
@@ -249,7 +252,7 @@ const createDotWriter = (
           : getLabelRecord(state);
       const innerLabel = formatState(alias ?? successor.getRecord(), previous);
       const fill = constraint === undefined ? "" : ",style = filled, fillcolor=lightyellow";
-      addLine(`${successor.fingerprint} [label="${toDotLabel(innerLabel)}"${tooltip}${fill}];\n`);
+      addLine(`${target} [label="${toDotLabel(innerLabel)}"${tooltip}${fill}];\n`);
     }
     addRank(state);
     writeSnapshot();
@@ -258,7 +261,7 @@ const createDotWriter = (
     writeInitialState: (state) => {
       stateCount++;
       addLine(
-        `${state.fingerprint} [label="${toDotLabel(formatState(getLabelRecord(state)))}",style = filled]\n`,
+        `${state.getFingerprint()} [label="${toDotLabel(formatState(getLabelRecord(state)))}",style = filled]\n`,
       );
       addRank(state);
       writeSnapshot();
@@ -270,10 +273,11 @@ const createDotWriter = (
     writeConstrained: (state, successor, action, constraint) =>
       writeEdge(state, successor, false, true, action, constraint),
     writeStuttering: (state) => {
-      if (!(is174 || dump.stuttering) || isDuplicate(state, state)) return;
-      addLine(
-        `${state.fingerprint} -> ${state.fingerprint} [style="dashed"${is174 ? "" : ',color="lightgray"'}];\n`,
-      );
+      if (!(is174 || dump.stuttering)) return;
+      const target = state.getFingerprint();
+      const source = state.getFingerprint();
+      if (isDuplicate(source, target)) return;
+      addLine(`${source} -> ${target} [style="dashed"${is174 ? "" : ',color="lightgray"'}];\n`);
       addRank(state);
       writeSnapshot();
     },
@@ -366,9 +370,9 @@ export const createLivenessDump = (
     text.append(header);
     closers.push(() => setGraph(path, joinPieces([...text.getPieces(), "}\n}"])));
     const getNode = (state: GraphState, tableauNode: number) =>
-      `"${state.fingerprint}.${tableauNode}"`;
+      `"${state.getFingerprint()}.${tableauNode}"`;
     const getLabel = (state: GraphState, tableauNode: number) =>
-      `${toDotLabel(formatState(state.getRecord()))}\n#${state.fingerprint}.${tableauNode}#`;
+      `${toDotLabel(formatState(state.getRecord()))}\n#${state.getFingerprint()}.${tableauNode}#`;
     return {
       writeInitialState: (state, tableauNode) =>
         text.append(

@@ -199,6 +199,7 @@ export const NPM_BUGS = new Map(
       {
         project: PROJECT_NAMES.get(study.project) ?? study.project,
         file: study.file,
+        finder: study.finder ?? "aidenybai",
         isFixed: FIXED_PACKAGES.has(study.name) || FIXED_SLUGS.has(study.slug ?? study.name),
         title: capitalize(study.title),
         summary: capitalize(study.summary),
