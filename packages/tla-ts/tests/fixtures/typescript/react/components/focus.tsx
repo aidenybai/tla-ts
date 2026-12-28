@@ -141,7 +141,14 @@ export function Join() {
       }}
     >
       <input />
-      <button onClick={() => setLog(`click in ${getFocused()}`)}>Join</button>
+      <button
+        onClick={() => {
+          const clicked = `click in ${getFocused()}`;
+          if (log !== clicked) setLog(clicked);
+        }}
+      >
+        Join
+      </button>
       <i id="join">{log}</i>
     </form>
   );
@@ -155,7 +162,8 @@ export function Search() {
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        setSent(describe(document.activeElement));
+        const focused = describe(document.activeElement);
+        if (sent !== focused) setSent(focused);
       }}
     >
       <input />
@@ -206,7 +214,12 @@ export function Picker() {
   return (
     <div>
       <input ref={input} />
-      <Item onSelect={() => (input.current?.focus(), setText("picked"))} />
+      <Item
+        onSelect={() => {
+          input.current?.focus();
+          if (text === "") setText("picked");
+        }}
+      />
       <i>{text}</i>
     </div>
   );

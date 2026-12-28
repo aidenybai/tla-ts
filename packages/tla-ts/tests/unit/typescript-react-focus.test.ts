@@ -158,8 +158,8 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
       [
         ...exportOnly("Join"),
         [
-          "<button onClick={() => setLog",
-          "<button disabled>Off</button>\n<button onClick={() => setLog",
+          "<button\n        onClick={() => {\n          const clicked",
+          "<button disabled>Off</button>\n<button\n        onClick={() => {\n          const clicked",
         ],
       ],
     );
@@ -182,8 +182,8 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
           '<input type="checkbox" />\n<input />\n<i id="search">',
         ],
         [
-          "setSent(describe(document.activeElement))",
-          'setSent(String(document.activeElement?.matches("[type]")))',
+          "const focused = describe(document.activeElement)",
+          'const focused = String(document.activeElement?.matches("[type]"))',
         ],
         ['getText("search") !== "body"', 'getText("search") !== "true"'],
       ],
