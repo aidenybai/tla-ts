@@ -12,6 +12,7 @@ import {
 } from "./check";
 import { getAcceptedCompiledSpec } from "./compile";
 import type { ModelConfig } from "./config";
+import { getUnmetLaws } from "./contracts/lowered-tags";
 import { TlaEvalSourceError, TlaEvaluationError } from "./errors";
 import type { RuntimeInvariant } from "./environment";
 import { EXIT_STATUS } from "./exit-codes";
@@ -116,12 +117,9 @@ const listChecks = (config: ModelConfig) => [
   config.periodic,
 ];
 
-const hasAddedCheck = (options: CheckOptions & CliSettings, compiledConfig: string) => {
-  if ((options.runtimeInvariants ?? []).length > 0) return true;
-  const compiledChecks = listChecks(
-    getModelConfig({ config: compiledConfig, version: options.version }),
-  );
-  return listChecks(getModelConfig(options)).some((name) => !compiledChecks.includes(name));
+const listChecksBeyond = (config: ModelConfig, other: ModelConfig) => {
+  const checks = listChecks(other);
+  return listChecks(config).filter((name) => !checks.includes(name));
 };
 
 export const checkWithClock = async (
@@ -131,6 +129,7 @@ export const checkWithClock = async (
   const startedAt = clock.now();
   const givenPrint = options.onPrint ?? console.log;
   const skippedLines: string[] = [];
+  const metLaws = new Set<string>();
   const print = (text: string) => {
     if (text.startsWith(`"${SKIPPED_EXPORT}`)) skippedLines.push(text.slice(1, -1));
     givenPrint(text);
@@ -301,25 +300,45 @@ export const checkWithClock = async (
     options.successorWorkers === undefined && options.getWorkerProgram !== undefined
       ? (await import("./successor-workers")).successorWorkerLauncher
       : options.successorWorkers;
-  const result = await checkLearning({ ...options, natives, successorWorkers });
+  const result = await checkLearning({
+    ...options,
+    natives,
+    successorWorkers,
+    onLawMet: (name) => {
+      metLaws.add(name);
+      options.onLawMet?.(name);
+    },
+  });
   const accepted =
     result.status === "success" && options.preparedModules !== undefined
       ? getAcceptedCompiledSpec(options.preparedModules)
       : undefined;
-  if (accepted?.exports === undefined || accepted.source !== options.source) return result;
-  if (hasAddedCheck(options, accepted.config)) return result;
-  const exported = accepted.exports;
-  const uncalled = getExportLines(
-    { ...exported.counts, called: exported.counts.called - skippedLines.length },
-    exported.name,
-  ).uncalled;
-  if (uncalled === undefined) return result;
-  const message = [...exported.notes, ...skippedLines, uncalled].join("\n");
+  if (accepted?.checked === undefined || accepted.source !== options.source) return result;
+  const program = accepted.checked;
+  const config = getModelConfig(options);
+  const compiledConfig = getModelConfig({ config: accepted.config, version: options.version });
+  const isCheckAdded =
+    (options.runtimeInvariants ?? []).length > 0 ||
+    listChecksBeyond(config, compiledConfig).length > 0;
+  const counts = program.exportCounts;
+  const uncalled =
+    counts === undefined || isCheckAdded
+      ? undefined
+      : getExportLines({ ...counts, called: counts.called - skippedLines.length }, program.name)
+          .uncalled;
+  const removedChecks = listChecksBeyond(compiledConfig, config);
+  const lines =
+    uncalled !== undefined
+      ? [...program.notes, ...skippedLines, uncalled]
+      : getUnmetLaws(program.assuming, metLaws)
+          .filter((law) => !removedChecks.includes(law.name))
+          .map((law) => law.text);
+  if (lines.length === 0) return result;
   return {
     ...result,
     status: "error",
     failure: {
-      ...getFailureMessage(new TlaEvaluationError(message), false),
+      ...getFailureMessage(new TlaEvaluationError(lines.join("\n")), false),
       trace: [],
       initialState: undefined,
       exitCode: EXIT_STATUS.specEvaluationFailure,
