@@ -257,17 +257,18 @@ interface ModuleSource {
   source: string;
 }
 
-const compilePrograms = async (files: readonly string[]) => {
+const compilePrograms = async (files: readonly string[], isProving: boolean, workers: number) => {
   const programs = new Map<string, ModuleSource>();
   let isCompiled = false;
   const paths = files.filter((file) => isProgramPath(file) && fileSystem.existsSync(file));
   if (paths.length === 0) return { programs, isCompiled };
-  const { getProgramProof } = await import("../typescript/program-proof");
+  const { getProgramProof, requireMetAssumptions } = await import("../typescript/program-proof");
   for (const path of paths) {
     const proof = await getProgramProof({
       source: fileSystem.readFileSync(path, "utf8"),
       fileName: path,
     });
+    if (isProving) await requireMetAssumptions(proof, workers);
     isCompiled ||= proof.isCompiled;
     for (const text of proof.assumptions ?? []) console.log(`assumed: ${text}`);
     for (const text of proof.checks ?? []) console.log(`checked: ${text}`);
@@ -644,7 +645,11 @@ export const runTlapm = async (args: string[]) => {
     if (option.name === "--line") return start === 0 ? WHOLE_MODULE : { start, end: start };
     return range;
   }, WHOLE_MODULE);
-  const compiled = await compilePrograms(files);
+  const compiled = await compilePrograms(
+    files,
+    isProcessing && !parsed.has("--noproving"),
+    workers,
+  );
   const readModule = createModuleReader(files, parsed, compiled.programs);
   const inputPaths = new Map<string, string>();
   const sourceFiles = new Set<string>();
