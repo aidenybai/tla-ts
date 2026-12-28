@@ -8,7 +8,7 @@ import { isSetType } from "../typescript/proof-domains";
 import { isTlaString } from "../typescript/spec/units";
 import { createContractFormulas } from "./contract-formula";
 import { createLowering } from "./lower";
-import { isVoidType } from "./domains";
+import { getValueDomain, isOpaqueType, isVoidType } from "./domains";
 import type { Contract, ContractModule } from "./program";
 import { type Action, type Bound, createSpecification } from "./specification";
 
@@ -27,6 +27,8 @@ interface RecordedStep {
   action: Action | undefined;
   args: readonly unknown[];
   exit: string;
+  /** The set that the recorded result has to be in, where the step holds one and its type is known. */
+  returnDomain: string | undefined;
   calls: string;
   state: Record<string, unknown>;
   values: readonly string[];
@@ -61,6 +63,21 @@ export const validateContractTrace = async (
   const specification = createSpecification(contractModule, formulas, ghosts, true);
 
   const formatValue = (value: unknown, type: ts.Type | undefined, place: string): string => {
+    const isOpaque = type === undefined || isOpaqueType(type);
+    const isList = !isOpaque && (checker.isArrayLikeType(type) || isSetType(checker, type));
+    const isObject = !isOpaque && !isList && (type.flags & ts.TypeFlags.Object) !== 0;
+    const isEmptyObject = isPlainObject(value) && Object.keys(value).length === 0;
+    const isAmbiguous =
+      (value === "undefined" && (isOpaque || isVoidType(type))) ||
+      (isEmptyObject && !isObject) ||
+      (Array.isArray(value) && value.length === 0 && isObject) ||
+      (typeof value === "number" && !isOpaque && isBigInt(type));
+    if (isAmbiguous && isOpaque) {
+      throw new TlaTraceError(
+        `${place} holds ${formatObserved(value)}, which a contract can't tell from ${isEmptyObject ? "[]" : "undefined"}`,
+      );
+    }
+    if (isAmbiguous) return formatString(formatObserved(value));
     if (value === undefined) return '"undefined"';
     if (typeof value === "boolean") return value ? "TRUE" : "FALSE";
     if (typeof value === "number" && Number.isSafeInteger(value)) return `(${value})`;
@@ -83,7 +100,7 @@ export const validateContractTrace = async (
       const parts = Object.entries(value).map((entry) => {
         const property = type?.getProperty(entry[0]);
         const held = property === undefined ? undefined : checker.getTypeOfSymbol(property);
-        return `(${formatValue(entry[0], undefined, place)} :> ${formatValue(entry[1], held, place)})`;
+        return `(${formatValue(entry[0], checker.getStringType(), place)} :> ${formatValue(entry[1], held, place)})`;
       });
       return parts.length === 0 ? "<<>>" : `(${parts.join(" @@ ")})`;
     }
@@ -193,6 +210,10 @@ export const validateContractTrace = async (
       action,
       args,
       exit: formatExit(step, returned, place),
+      returnDomain:
+        returned === undefined || !Object.hasOwn(step, "returns")
+          ? undefined
+          : getValueDomain(checker, returned, contract.subject.node),
       calls: `<<${calls
         .map((call) => {
           if (!isPlainObject(call)) {
@@ -219,6 +240,7 @@ export const validateContractTrace = async (
           action: undefined,
           args: [],
           exit: "",
+          returnDomain: undefined,
           calls: "",
           state: readState(firstState, 0),
           values: getValues(firstState),
@@ -248,12 +270,14 @@ export const validateContractTrace = async (
     (step.action?.bounds ?? []).map((bound) => getBoundText(bound, step, index)),
   );
   const typeTexts = steps.map((step, index) => {
-    const isReturned = step.exit.startsWith("[ok |-> TRUE");
     const texts = (step.action?.bounds ?? []).flatMap((bound, position) =>
-      bound.domain === undefined || (bound.source.kind === "value" && !isReturned)
+      bound.domain === undefined || bound.source.kind === "value"
         ? []
         : [`${boundTexts[index][position]} \\in ${bound.domain}`],
     );
+    if (step.returnDomain !== undefined) {
+      texts.push(`${step.exit}.value \\in ${step.returnDomain}`);
+    }
     return texts.length === 0 ? "TRUE" : texts.join(" /\\ ");
   });
   const callTexts = steps.map((step, index) =>

@@ -168,7 +168,7 @@ TLA-ts reads a step as a state if every key is a variable of the spec. A spec ca
 These rules decide whether the spec allows a trace:
 
 - A step constrains only the variables it holds. Leave out a variable that you can't observe.
-- A TypeScript model has the variables that its own file declares at the top level and its exports use. It also has those of the files it imports, outside `node_modules`. Name one after its file, as in `{ "store.stock": 1 }` for `stock` in `store.ts`.
+- A TypeScript model has the variables that its own file declares at the top level and its exports use. It also has the variables that it uses from the files it imports, outside `node_modules`. Name one after its file, as in `{ "store.stock": 1 }` for `stock` in `store.ts`.
 - Step 0 must match an initial state, so it can't name an action.
 - Each later step matches one step of the spec. Record a state after every action, because TLA-ts doesn't fill in steps between two records.
 - A step without an action can also leave every variable as it was.
@@ -198,7 +198,9 @@ This is how TLA-ts compares a JavaScript value with a value of the spec:
 
 `JSON.stringify` writes a `Set` or a `Map` as `{}`, so write a `Set` as an array and a `Map` as an object in a trace file.
 
-JSON has no `BigInt`. For a TypeScript model, write one as a string that ends in `n`, such as `"5n"`.
+A trace of a TypeScript model shows some values as text, such as `"1.5"` for the number `1.5` and `"3n"` for a `BigInt`. The comparison reads the value in the program instead. The number `1.5` therefore matches `1.5`, and the string `"1.5"` doesn't. JSON has no `BigInt`, so leave a variable that holds one out of a trace file.
+
+No recorded value matches an object that holds more than its keys show, such as a `Date`, a `RegExp`, a `Promise` or an instance with a `#private` field. Leave out a variable that holds one. The message of a mismatch names the kind of object.
 
 ## `prove`
 

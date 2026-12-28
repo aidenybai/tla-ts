@@ -231,6 +231,8 @@ export interface CliSettings {
   literalCalls?: LiteralCalls;
   /** Whether a call that has no step can't start, as in a service, rather than changes nothing. */
   isService?: boolean;
+  /** Whether a check against a trace kept an edited program, which doesn't show the variables of the files it imports. */
+  isImportHidden?: boolean;
 }
 
 interface EnvironmentSettings
@@ -390,7 +392,7 @@ const formatConfigValue = (value: Value) => {
   }
 };
 
-const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
+export const getConfigDefinition = (kind: string, name: string, environment: Environment) => {
   const key = environment.rootKeys.get(name);
   if (key === undefined) throw createUndefinedNameError(kind, name);
   if (environment.constants.has(key) || getBuiltin(key, environment)) {

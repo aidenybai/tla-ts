@@ -170,7 +170,54 @@ export const Small = (state: State) => state.count < 5;
     expect(output).toContain("exit 255");
   });
 
-  it("rejects a value of another type", () => {
+  it("rejects a value of another type than the module holds", () => {
+    const directory = join(contracts, "typed");
+    mkdirSync(directory);
+    writeFileSync(
+      join(directory, "typed.ts"),
+      `export let list: number[] = [];
+export let total = 0n;
+export let text = "1";
+export const add = (n: bigint): void => {
+  total += n;
+};
+`,
+    );
+    writeFileSync(
+      join(directory, "typed.tla.ts"),
+      `import * as typed from "./typed";
+import { TLA } from "tla";
+type State = typeof typed;
+export const Init = (state: State) => state.list.length === 0 && state.text === "1";
+export const Add = TLA.contract(typed.add, ([n], pre: State, post: State, exit) =>
+  exit.ok && TLA.eq(post, { ...pre, total: pre.total + n }),
+);
+`,
+    );
+    const start = { list: [], total: "0n", text: "1" };
+    const call = { action: "add", args: ["2n"], state: { ...start, total: "2n" } };
+    const run = (steps: readonly object[]) => {
+      writeFileSync(join(directory, "trace.json"), JSON.stringify(steps));
+      const result = harness.runCliWith(directory, ["typed.tla.ts", "--trace", "trace.json"]);
+      return `${result.stdout}${result.stderr}exit ${result.status}`;
+    };
+    expect(run([start, call])).toBe(
+      "The contracts allow the trace: all of its 2 steps keep to them.\nexit 0",
+    );
+    for (const steps of [
+      [{ ...start, list: {} }],
+      [{ ...start, total: 0 }],
+      [{ ...start, text: 1 }],
+      [start, { ...call, args: [2] }],
+      [start, { ...call, returns: "undefined" }],
+      [start, { ...call, returns: null }],
+    ]) {
+      expect(run(steps)).toMatch(/exit (15|255)$/);
+      expect(run(steps)).not.toContain("allow the trace");
+    }
+  });
+
+  it("rejects a result of another type", () => {
     const output = runTrace("ledger", [
       getLedger(0, 0, 0),
       DEPOSIT,

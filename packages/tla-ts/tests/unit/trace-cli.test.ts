@@ -18,6 +18,15 @@ export const release = (client: "a" | "b") => {
 export const isBounded = () => grants < 3;
 `;
 
+const PRICE = `let price = "1.5";
+let list = "[ 1, 2 ]";
+export const raise = () => {
+  price = "2.5";
+  list += "";
+};
+let share = 0.5;
+`;
+
 const JUGS = `---- MODULE Jugs ----
 EXTENDS Naturals
 VARIABLES big, small
@@ -60,6 +69,7 @@ describe("--trace", () => {
   beforeAll(() => {
     directory = mkdtempSync(join(tmpdir(), "tla-ts-trace-"));
     writeFileSync(join(directory, "lock.tla.ts"), LOCK);
+    writeFileSync(join(directory, "price.tla.ts"), PRICE);
     writeFileSync(join(directory, "Jugs.tla"), JUGS);
     writeFileSync(join(directory, "Jugs.cfg"), "INIT Init\nNEXT Next\nINVARIANT NotSolved\n");
     mkdirSync(join(directory, "src"));
@@ -105,6 +115,20 @@ describe("--trace", () => {
     expect(result.stdout).toContain("Error: The behavior up to this point is:\nState 1:");
     expect(result.stdout).toMatch(/State 2: <acquire\("a"\) line/);
     expect(result.status).toBe(15);
+  });
+
+  it("exits with 15 where a value has another type than the one that looks like it in the model", () => {
+    const allowed = runTrace(
+      "price.tla.ts",
+      '[{"price":"1.5","list":"[ 1, 2 ]"},{"price":"2.5","share":0.5}]',
+    );
+    expect(allowed.stdout).toContain("matches all of its 2 steps");
+    expect(allowed.status).toBe(0);
+    const rejected = runTrace("price.tla.ts", '[{"price":1.5,"list":[1,2],"share":"0.5"}]');
+    expect(rejected.stdout).toContain(
+      'The closest that the spec comes: an initial state has price = "1.5", list = "[ 1, 2 ]", share = "0.5" (number).',
+    );
+    expect(rejected.status).toBe(15);
   });
 
   it("exits with 12 at a state that violates an invariant", () => {
@@ -190,6 +214,31 @@ describe("--trace", () => {
       const result = runTrace("src", toLines(steps));
       expect(result.stdout).toContain("Error: Invariant shop.neverOversold is violated.");
       expect(result.status).toBe(12);
+    });
+
+    it("shows the same variables in a check without a trace", () => {
+      const result = runCli(directory, ["src"]);
+      expect(result.stdout).toContain(`State 1: <Initial predicate>
+/\\ running = <<>>
+/\\ returned = <<>>
+/\\ openRequests = <<>>
+/\\ store.stock = 1
+/\\ store.sold = 0
+`);
+      expect(result.stdout).not.toContain("heap =");
+      expect(result.status).toBe(12);
+    });
+
+    it("rejects a value of another type than the service holds", () => {
+      const wrong = [
+        { "store.stock": "1" },
+        { "store.sold": null },
+        { running: {} },
+        { openRequests: "" },
+      ];
+      for (const step of wrong) {
+        expect(runTrace("src", toLines([step])).status).toBe(15);
+      }
     });
 
     it("rejects a result that the service can't return", () => {

@@ -146,6 +146,8 @@ These are the keys of a call:
 - **`calls`**: how the call used the function it was given, as a list of `{ "args": [4], "returns": 7 }`.
 - **`state`**: every variable of the module after the call.
 
+Where the module declares a `bigint`, write a string that ends in `n`, such as `"5n"`.
+
 A call that its contract doesn't allow exits with 15, and so does a first state that `Init` doesn't allow. A state that breaks an exported invariant exits with 12. You can leave out a field of `State` that no code holds. TLA-ts then says that it doesn't check that field.
 
 ## Options for `tla tlapm`

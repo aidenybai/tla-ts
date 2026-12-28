@@ -30,15 +30,16 @@ const replaceProgram = (
 
 /** The options of a check against a trace, whose program compile() compiled for a check without one. */
 export const compileTraced = (options: RunOptions): RunOptions => {
-  const accepted = options.preparedModules && getAcceptedCompiledSpec(options.preparedModules);
-  if (
+  if (options.preparedModules === undefined) return options;
+  const accepted = getAcceptedCompiledSpec(options.preparedModules);
+  if (accepted !== undefined && accepted.compileTraced === undefined) return options;
+  const traced =
     accepted?.compileTraced === undefined ||
     accepted.source !== options.source ||
     accepted.loadModule !== options.loadModule
-  ) {
-    return options;
-  }
-  return replaceProgram(options, accepted.config, accepted.compileTraced()) ?? options;
+      ? undefined
+      : replaceProgram(options, accepted.config, accepted.compileTraced());
+  return traced ?? { ...options, isImportHidden: true };
 };
 
 export const createLearner = async (givenOptions: RunOptions, learnedGoals: Set<string>) => {

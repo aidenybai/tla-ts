@@ -79,38 +79,3 @@ ModuleVariable(s, file, name, label, show(_, _)) ==
   LET v == GetBindingValue(s, module.env, name, TRUE) IN
   IF IsAbrupt(v) THEN <<>>
   ELSE label :> ShownOr(show(s, Val(v)), "tla-ts can't show this value")`);
-
-export const OBSERVED_VALUE =
-  foldNames(String.raw`\* The parts of a value, each under its kind, for a comparison with a value that real code recorded.
-RECURSIVE ObservedPart(_, _, _)
-ObservedPart(s, v, path) ==
-  CASE IsRandomValue(v) \/ IsClock(v) -> <<"other">>
-    [] v.type \in {"undefined", "null"} -> <<v.type>>
-    [] v.type = "boolean" -> <<"boolean", v.value>>
-    [] v.type = "number" -> <<"number", IF v.value = NegZero THEN "0" ELSE UnitsText(NumToString(v.value))>>
-    [] v.type = "bigint" -> <<"bigint", UnitsText(BigIntToString(v.value, 10))>>
-    [] v.type = "string" -> <<"string", v.value>>
-    [] v.type = "object" ->
-         LET o == O(s, v)
-             inner(value) == ObservedPart(s, value, path \cup {v.id})
-             part(k) ==
-               LET property == o.props[PropBucket(k)][k]
-               IN IF IsAccessorDescriptor(property) THEN <<"other">> ELSE inner(property.value)
-         IN CASE v.id \in path \/ "randomKeys" \in DOMAIN o -> <<"other">>
-              [] o.class = "array" ->
-                   LET key(i) == Str(NumToString(NumFromInt(i - 1)))
-                       length == NumToInt(o.props[PropBucket(SV("length"))][SV("length")].value.value)
-                   IN <<"array", [i \in 1..length |-> IF HasProp(o, key(i)) THEN part(key(i)) ELSE <<"undefined">>]>>
-              [] o.class = "set" ->
-                   LET elements == SelectSeq(o.slots.setData, LAMBDA e : e # Empty)
-                   IN <<"set", [i \in DOMAIN elements |-> inner(elements[i])]>>
-              [] o.class = "map" ->
-                   LET entries == SelectSeq(o.slots.mapData, LAMBDA e : e # Empty)
-                   IN <<"map", [i \in DOMAIN entries |-> <<inner(entries[i].key), inner(entries[i].value)>>]>>
-              [] o.class = "ordinary" ->
-                   LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
-                   IN <<"object", [i \in DOMAIN keys |-> <<keys[i].value, part(keys[i])>>]>>
-              [] OTHER -> <<"other">>
-    [] OTHER -> <<"other">>
-ObservedValue(s, v) == ObservedPart(s, v, {})
-ObservedBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN <<"other">> ELSE ObservedValue(v.s, Val(v))`);

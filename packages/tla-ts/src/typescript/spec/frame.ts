@@ -1029,13 +1029,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
   const isEveryFileShown = isService || options.isTraced === true;
   const instances = options.instances ?? [];
   const unbuiltInstances = options.unbuiltInstances ?? new Map<string, string>();
-  const program = createProgram(
-    source,
-    fileName.replaceAll("\\", "/"),
-    options.library,
-    system,
-    options,
-  );
+  const program = createProgram(source, fileName.replaceAll("\\", "/"), options.library, system, {
+    isLoadingTypes: options.isLoadingTypes,
+    isLoadingImports: options.isTraced,
+  });
   const sourceFile = program.sourceFile;
   const checker = program.checker;
   const names = createNames(new Set([...MODEL_NAMES, ...(options.reserved ?? [])]));
