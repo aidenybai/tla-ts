@@ -4698,13 +4698,13 @@ export const isNewest = () => version === 0 || cached === "CwKAZmluYWwD";
       ).toEqual(["invariant-violation", 1, 1]);
     });
 
-    it("stops where a step reads the TextDecoder that it makes", async () => {
+    it("stops where a step reads the AbortController that it makes", async () => {
       const result = await checkModel(
-        getSource('new TextDecoder().encoding !== "wrong"'),
+        getSource('new AbortController().reason !== "wrong"'),
         "spec.mjs",
       );
       expect(result.status).not.toBe("invariant-violation");
-      expect(result.message).toContain("tla-ts can't run the host's TextDecoder");
+      expect(result.message).toContain("tla-ts can't run the host's AbortController");
     });
 
     it("numbers the state natively as ESCanonical does", async () => {
@@ -5211,11 +5211,10 @@ export const small = () => count < 2;
     const source = `
       export class Counter {
         readonly count: 0 | 1;
+        readonly next: number;
         constructor(count: 0 | 1) {
           this.count = count;
-        }
-        get next() {
-          return this.count + 1;
+          this.next = count + 1;
         }
       }
       export const read = (counter: Counter) => counter.count;
@@ -5234,6 +5233,22 @@ export const small = () => count < 2;
       expect(new Set(domains).size).toBe(1);
       expect(code).toMatch(new RegExp(`^${domains[0]} == \\{constructed `, "m"));
       expect(code.match(/^Constructs\d+\(x\) ==/gm)).toHaveLength(1);
+    });
+
+    it("builds the counters once where tla-ts checks their class too", async () => {
+      const result = await checkModel(
+        source.replace("readonly next", "get twice() { return this.count * 2; } readonly next"),
+      );
+      expect(result.status).toBe("success");
+      const code = result.code ?? "";
+      const domains = [...code.matchAll(/^Calls\d+ == .* : (Constructs\d+)\(constructed\)/gm)].map(
+        (match) => match[1],
+      );
+      expect(domains).toHaveLength(2);
+      expect(new Set(domains).size).toBe(1);
+      expect(code.match(/^Constructs\d+\(x\) ==/gm)).toHaveLength(1);
+      expect(code.match(/^Construct\d+\(s, x\) ==/gm)).toHaveLength(1);
+      expect(code.match(/^Built\d+ == /gm)).toHaveLength(1);
     });
   });
 
@@ -6339,7 +6354,7 @@ export const small = () => count < 2;
     it("stops where with throws past the end, as Node throws", async () => {
       expect((await exploreInNode(outside, "spec.ts")).status).toBe("error");
       expect((await checkModel(outside, "spec.ts")).message).toContain(
-        "tla-ts can't read the message that Node writes for an error it throws",
+        "RangeError, with the message that Node writes",
       );
     });
 

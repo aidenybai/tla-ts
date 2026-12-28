@@ -1,4 +1,3 @@
-import { IconArrowsExpand, IconMinus } from "@pierre/icons";
 import {
   lazy,
   Suspense,
@@ -14,26 +13,26 @@ import {
 import { cn } from "cn";
 import { createPartsContext } from "@/lib/utils";
 import { compilations } from "virtual:compilations";
+import { exampleRuns } from "virtual:example-runs";
 import { examples } from "virtual:site-data";
 import type { Precompiled } from "@/lib/compilation";
 import { getHighlightColors } from "@/lib/highlight-colors";
-import { jsTlaWorkerContext } from "@/lib/js-tla-worker";
 import { getLineMarks } from "@/lib/line-marks";
 import { getOutputRows, getRunLines } from "@/lib/output-rows";
 import type { RunResult } from "@/lib/run-check";
-import type { SearchState } from "@/lib/search";
+import { getErrorResult } from "@/lib/run-error";
+import type { Search, SearchState } from "@/lib/search";
 import type { Source } from "@/lib/site-data";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { useRun, type RunState } from "@/hooks/use-run";
+import type { RunState } from "@/hooks/use-run";
 import { useSearchPath } from "@/hooks/use-search-path";
 import { placeStart, useStartScrub } from "@/hooks/use-start-scrub";
 import { AgentSession } from "./agent-session";
+import { Lockup } from "./lockup";
 import { Maze, type MazeCall } from "./maze";
 import { DIRECTIONS, getNextSquare, MAZE_HEART, type Square } from "./maze-scene";
 import { Code, type ModelView } from "./code";
 import type { TourStep } from "./tour";
-import { Button } from "@/components/ui/button";
-import { Link } from "@/components/ui/link";
 import { Spinner } from "@/components/ui/spinner";
 import { Verdict } from "./verdict";
 
@@ -53,6 +52,7 @@ const TOUR_STICKER_SRC = `${import.meta.env.BASE_URL}tour-me.webp`;
 const TOUR_PREVIEW_STEPS = new Set([0, 1, 3, 4, 5, 6, 7]);
 const TEST_STEP = 1;
 const TEST_KEYS = 3;
+const UNLOADED_TITLE = "The result didn’t load. Try again.";
 const getHeartKeys = (start: Square) => {
   const keysTo = new Map<string, string[]>([[`${start.x} ${start.y}`, []]]);
   const waiting = [start];
@@ -121,8 +121,7 @@ interface ExampleState {
   hasRun: boolean;
   isBugFound: boolean;
   findBug: () => void;
-  isPreviewHidden: boolean;
-  setIsPreviewHidden: (isHidden: boolean) => void;
+  isPreviewSmall: boolean;
   result: RunResult | undefined;
   path: SearchState[];
   hoverState: (stateId: string | undefined) => void;
@@ -144,8 +143,6 @@ interface RootProps {
 }
 
 const ExampleRoot = (props: RootProps) => {
-  const worker = jsTlaWorkerContext.useParts();
-  const runner = useRun();
   const [start, setStart] = useState<Square>(MAZE_START);
   const example = useMemo(
     () => ({ ...examples[0], typescript: placeStart(examples[0].typescript, start) }),
@@ -155,7 +152,7 @@ const ExampleRoot = (props: RootProps) => {
   const [view, setView] = useState<ModelView>("typescript");
   const [hasRun, setHasRun] = useState(false);
   const [isBugFound, setIsBugFound] = useState(false);
-  const [isPreviewHidden, setIsPreviewHidden] = useState(false);
+  const [isPreviewSmall, setIsPreviewSmall] = useState(false);
   const [compiled, setCompiled] = useState<Precompiled>();
   const tla = useMemo(
     () =>
@@ -165,7 +162,8 @@ const ExampleRoot = (props: RootProps) => {
       },
     [compiled],
   );
-  const [isRunWaiting, setIsRunWaiting] = useState(false);
+  const [isBusy, setIsBusy] = useState(false);
+  const [recorded, setRecorded] = useState<RunResult>();
   const [tourStep, setTourStep] = useState<number>();
   const [isTourPaused, setIsTourPaused] = useState(false);
   const [heldHeight, setHeldHeight] = useState<number>();
@@ -175,27 +173,38 @@ const ExampleRoot = (props: RootProps) => {
   const fromRectRef = useRef<DOMRect>(undefined);
   const flightRef = useRef<Animation>(undefined);
   const isReduced = useMediaQuery("(prefers-reduced-motion: reduce)");
-  const runState = isRunWaiting ? "running" : runner.state;
-  const isBusy = runState === "running";
+  const runState = isBusy ? "running" : recorded === undefined ? "idle" : "done";
   const isResultHeld = isFull && (tourStep ?? 0) < FIRST_RESULT_STEP;
   const isRunning = isBusy && !isResultHeld;
-  const result = isBusy || isResultHeld ? undefined : runner.result;
+  const result = isBusy || isResultHeld ? undefined : recorded;
   const [hoveredStateId, setHoveredStateId] = useState<string>();
   const path = useSearchPath(result?.search, hoveredStateId);
-  const isCompileNeeded = view !== "typescript" || isRunWaiting || tourStep !== undefined;
+  const isCompileNeeded = view !== "typescript" || isBusy || tourStep !== undefined;
   useEffect(() => {
-    if (isCompileNeeded) void compilations[example.fileName]?.().then(setCompiled);
-  }, [example.fileName, isCompileNeeded]);
+    if (!isCompileNeeded) return;
+    void compilations[example.fileName]().then(setCompiled, () =>
+      setRecorded((current) => current ?? getErrorResult(UNLOADED_TITLE)),
+    );
+  }, [example.fileName, isCompileNeeded, isBusy]);
   useEffect(() => {
-    if (!isRunWaiting || compiled === undefined) return;
-    setIsRunWaiting(false);
-    runner.run({ typescript: { source: example.typescript.code, fileName: example.fileName } });
-  }, [isRunWaiting, compiled, example, runner]);
+    if (!isBusy) return;
+    let isStale = false;
+    void exampleRuns[`${start.x} ${start.y}`]()
+      .catch(() => getErrorResult(UNLOADED_TITLE))
+      .then((loaded) => {
+        if (isStale) return;
+        setRecorded(loaded);
+        setIsBusy(false);
+      });
+    return () => {
+      isStale = true;
+    };
+  }, [isBusy, start]);
   const run = () => {
     setHasRun(true);
     setView((current) => (current === "statechart" ? current : "tla"));
-    setIsPreviewHidden(false);
-    setIsRunWaiting(true);
+    setIsPreviewSmall(false);
+    setIsBusy(true);
   };
   const setFull = (isNextFull: boolean) => {
     fromRectRef.current = rootRef.current?.getBoundingClientRect();
@@ -208,7 +217,7 @@ const ExampleRoot = (props: RootProps) => {
       voiceRef.current?.pause();
       setIsTourPaused(false);
       setFull(false);
-      return setIsPreviewHidden(false);
+      return setIsPreviewSmall(false);
     }
     const nextView = TOUR_VIEWS[step];
     if (nextView === "tla" && runState === "idle") run();
@@ -216,17 +225,16 @@ const ExampleRoot = (props: RootProps) => {
       setView("statechart");
       run();
     } else setView(nextView);
-    setIsPreviewHidden(!TOUR_PREVIEW_STEPS.has(step));
+    setIsPreviewSmall(!TOUR_PREVIEW_STEPS.has(step));
   };
   const press = () => {
     if (isRunning) return;
-    worker.start();
     setHasRun(true);
     setView("typescript");
-    setIsPreviewHidden(false);
+    setIsPreviewSmall(false);
     setStart({ ...start });
     setCall(undefined);
-    setIsRunWaiting(true);
+    setIsBusy(true);
     setIsTourPaused(false);
     if (isFull) showTourStep(0);
     else setFull(true);
@@ -303,7 +311,7 @@ const ExampleRoot = (props: RootProps) => {
         setStart: (next) => {
           setStart(next);
           setCall(undefined);
-          runner.reset();
+          setRecorded(undefined);
         },
         call,
         setCall,
@@ -311,14 +319,13 @@ const ExampleRoot = (props: RootProps) => {
         view,
         setView: (next) => {
           setView(next);
-          if (next === "statechart" && runner.result === undefined && !isRunning) run();
+          if (next === "statechart" && recorded === undefined && !isRunning) run();
         },
         runState,
         hasRun,
         isBugFound,
         findBug: () => setIsBugFound(true),
-        isPreviewHidden,
-        setIsPreviewHidden,
+        isPreviewSmall: isPreviewSmall || (!isFull && view === "statechart"),
         result,
         path,
         hoverState: setHoveredStateId,
@@ -337,21 +344,16 @@ const ExampleRoot = (props: RootProps) => {
           <div
             aria-hidden
             onClick={() => showTourStep(undefined)}
-            className="fixed inset-0 z-40 bg-background/90 transition-opacity duration-200 ease-out starting:opacity-0"
+            className="fixed inset-0 z-40 bg-black/96 transition-opacity duration-300 ease-out starting:opacity-0"
           />
         )}
         <div
           ref={rootRef}
-          onPointerMove={(event) =>
-            (event.movementX !== 0 || event.movementY !== 0) && worker.start()
-          }
-          onPointerDown={worker.start}
-          onFocus={worker.start}
           data-example
           className={cn(
             "flex flex-col gap-3",
             isFull
-              ? "fixed inset-x-4 top-1/2 z-50 -translate-y-1/2 sm:inset-x-[max(2rem,calc(50vw-36rem))]"
+              ? "dark text-foreground scheme-dark fixed inset-x-4 top-1/2 z-50 -translate-y-1/2 sm:inset-x-[max(2rem,calc(50vw-36rem))]"
               : "relative sm:-mx-3",
           )}
         >
@@ -393,8 +395,22 @@ const ExampleHint = () => {
   );
 };
 
+interface UnloadedChartProps {
+  search: Search | undefined;
+}
+
+const UnloadedChart = (props: UnloadedChartProps) =>
+  props.search === undefined ? null : (
+    <p className="absolute inset-0 grid place-items-center px-6 text-center text-sm text-faint">
+      The statechart didn’t load. Reload the page to try again.
+    </p>
+  );
+
 const ExampleChart = lazy(() =>
-  import("./example-chart").then((loaded) => ({ default: loaded.ExampleChart })),
+  import("./example-chart").then(
+    (loaded) => ({ default: loaded.ExampleChart }),
+    () => ({ default: UnloadedChart }),
+  ),
 );
 
 interface SourceProps {
@@ -410,12 +426,13 @@ const ExampleSource = (props: SourceProps) => {
   const failingLine = state.isBugHeld
     ? undefined
     : state.result?.notes.find((note) => note.tone === "danger")?.line;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const scroller = scrollRef.current;
+    if (scroller && state.isFull) scroller.scrollTop = 0;
     const line = scroller?.querySelector<HTMLElement>(`[data-line="${failingLine}"]`);
-    if (!scroller || !line || state.view !== "tla") return;
+    if (!scroller || !line || state.isFull || state.view !== "tla") return;
     scroller.scrollTo({ top: line.offsetTop - scroller.clientHeight / 2 });
-  }, [failingLine, state.view]);
+  }, [failingLine, state.view, state.isFull]);
   const lineMarks = useMemo(() => {
     const code = tla?.code ?? "";
     return getLineMarks(
@@ -520,10 +537,10 @@ const ExampleSource = (props: SourceProps) => {
         morphKey={isCompiled ? undefined : example.fileName}
       >
         <Code.Header>
-          <output className="flex min-w-0 flex-1 items-center gap-1.5 max-sm:contents max-sm:text-xs">
+          <output className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 max-sm:contents max-sm:text-xs">
             <Code.Views view={state.view} setView={state.setView} />
             {state.result && !state.isBugHeld && (
-              <span className="min-w-0 max-sm:col-span-2 max-sm:row-start-2 max-sm:pl-1">
+              <span className="min-w-0 sm:min-w-[min(100%,12rem)] sm:flex-1 max-sm:absolute max-sm:inset-x-4 max-sm:top-full max-sm:mt-2 max-sm:flex max-sm:justify-center max-sm:*:rounded-md max-sm:*:bg-card/90">
                 <Verdict result={state.result} />
               </span>
             )}
@@ -542,14 +559,22 @@ const ExampleSource = (props: SourceProps) => {
             className={cn(
               "relative -mx-4 -mt-2 -mb-4 w-[calc(100%+2rem)]",
               heightClassName,
-              state.isFull && "sm:short:pr-52 sm:tall:pr-80",
+              state.isFull ? "max-sm:pt-22 sm:short:pr-52 sm:tall:pr-80" : "sm:pr-28",
               state.tourStep !== undefined && "[&_[data-chrome]]:hidden",
             )}
           >
             {search === undefined && (
               <div role="status" className="absolute inset-0 grid place-items-center">
-                <span className="sr-only">Checking…</span>
-                <Spinner className="size-5 text-muted-foreground transition-opacity delay-150 duration-150 ease-out starting:opacity-0" />
+                {state.result ? (
+                  <span className="px-6 text-center text-sm text-faint">
+                    No statechart for this result.
+                  </span>
+                ) : (
+                  <>
+                    <span className="sr-only">Checking…</span>
+                    <Spinner className="size-5 text-muted-foreground transition-opacity delay-150 duration-150 ease-out starting:opacity-0" />
+                  </>
+                )}
               </div>
             )}
             <Suspense>
@@ -572,7 +597,8 @@ const ExampleSource = (props: SourceProps) => {
               state.tourStep === 0 && "max-sm:opacity-0",
               state.isFull
                 ? "sm:short:w-[calc(100%-12.5rem)] sm:tall:w-[calc(100%-19rem)]"
-                : props.children !== undefined && (state.isPreviewHidden ? "sm:pr-30" : "sm:pr-56"),
+                : props.children !== undefined &&
+                    (state.isPreviewSmall ? "sm:pr-30" : "sm:pr-[min(14rem,33%)]"),
             )}
           >
             <div
@@ -593,70 +619,53 @@ const ExampleSource = (props: SourceProps) => {
 
 const ExamplePreview = () => {
   const state = exampleContext.useParts();
-  const isHidden = state.isPreviewHidden;
-  const search = state.result?.search;
   return (
     <div
       data-tour-preview
       className={cn(
-        "z-10 overflow-hidden rounded-xl bg-linear-to-b from-crt-case to-crt-case-deep shadow-raised ring-1 ring-black/15 transition-[width] dark:ring-white/10 duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] max-sm:mb-4 max-sm:w-full max-sm:overflow-visible max-sm:rounded-none max-sm:border-b max-sm:bg-none max-sm:pb-4 max-sm:shadow-none max-sm:ring-0 motion-reduce:transition-none sm:absolute sm:top-[3.75rem] sm:right-3",
-        isHidden ? "sm:w-26" : "sm:w-52",
-        state.isFull && "sm:short:[zoom:0.85] sm:tall:[zoom:1.5]",
+        "z-5 max-sm:mb-4 max-sm:w-full max-sm:border-b max-sm:pb-4 motion-reduce:transition-none sm:absolute sm:top-12 sm:right-0 sm:w-[min(14.5rem,34%)] sm:origin-top-right sm:scale-(--size) sm:transition-transform sm:duration-[450ms] sm:ease-[cubic-bezier(0.3,1.15,0.5,1)]",
+        state.isPreviewSmall ? "sm:[--size:0.5]" : "sm:[--size:1]",
+        state.isFull && "sm:short:top-16 sm:short:[zoom:0.85] sm:tall:[zoom:1.5]",
       )}
     >
-      <Button
-        variant="ghost"
-        aria-expanded={!isHidden}
-        onClick={() => state.setIsPreviewHidden(!isHidden)}
-        className={cn(
-          "group/preview w-full justify-between gap-3 rounded-none text-xs focus-visible:-outline-offset-2 sm:hover:before:bg-transparent motion-safe:not-disabled:active:not-[[aria-haspopup]]:before:scale-100! max-sm:hidden",
-          isHidden && "sm:static sm:after:absolute sm:after:inset-0 sm:after:z-10 sm:after:block",
-        )}
-      >
-        <span className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-foreground">
-          Preview
-        </span>
-        {isHidden ? (
-          <IconArrowsExpand className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-foreground" />
-        ) : (
-          <IconMinus className="transition-colors duration-150 sm:text-crt-label sm:group-hover/preview:text-foreground" />
-        )}
-      </Button>
-      <div
-        className={cn(
-          "grid transition-[grid-template-rows,visibility] duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1),linear] motion-reduce:transition-none",
-          isHidden ? "sm:invisible sm:grid-rows-[5.95rem_0fr]" : "grid-rows-[5.95rem_1fr]",
-        )}
-      >
-        <div className="row-span-2 min-h-0 overflow-hidden max-sm:overflow-visible">
-          <div
-            className={cn(
-              "origin-top-left transition-transform duration-[450ms] ease-[cubic-bezier(0.3,1.15,0.5,1)] motion-reduce:transition-none sm:w-52 sm:p-2 sm:pt-0 sm:pb-0.5",
-              isHidden && "sm:scale-50",
-            )}
-          >
-            <Maze
-              start={state.start}
-              search={search}
-              isPaused={state.isTourPaused}
-              isBugHeld={state.isBugHeld}
-              isIntroHidden={state.isFull}
-              isZoomed={state.tourStep === 0 || state.tourStep === BUG_STEP}
-              isCovered={(state.tourStep ?? 0) >= AGENT_STEP}
-              onCall={state.setCall}
-              onBugFound={state.findBug}
-            />
-          </div>
-        </div>
-      </div>
+      <Maze
+        start={state.start}
+        search={state.result?.search}
+        isPaused={state.isTourPaused}
+        isBugHeld={state.isBugHeld}
+        isIntroHidden={state.isFull}
+        isZoomed={state.tourStep === 0 || state.tourStep === BUG_STEP}
+        isCovered={(state.tourStep ?? 0) >= AGENT_STEP}
+        onCall={state.setCall}
+        onBugFound={state.findBug}
+      />
     </div>
   );
 };
 
-const Tour = lazy(() => import("./tour").then((loaded) => ({ default: loaded.Tour })));
+interface UnloadedTourProps {
+  onClose: () => void;
+}
 
-const loadBugMap = () => import("./bug-map");
-const BugMap = lazy(() => loadBugMap().then((loaded) => ({ default: loaded.BugMap })));
+const UnloadedTour = (props: UnloadedTourProps) => {
+  const close = useEffectEvent(props.onClose);
+  useEffect(() => close(), []);
+  return <></>;
+};
+
+const Tour = lazy(() =>
+  import("./tour").then(
+    (loaded) => ({ default: loaded.Tour }),
+    () => ({ default: UnloadedTour }),
+  ),
+);
+
+const loadBugMap = () =>
+  import("./bug-map").then(
+    (loaded) => ({ default: loaded.BugMap }),
+    () => ({ default: () => <></> }),
+  );
+const BugMap = lazy(loadBugMap);
 
 const ExampleTour = () => {
   const state = exampleContext.useParts();
@@ -752,7 +761,7 @@ const ExampleTour = () => {
         note: "it’s already found 1000+ bugs",
         scene: (
           <Suspense>
-            <BugMap />
+            <BugMap isCounting />
           </Suspense>
         ),
         startsAt: 30,
@@ -761,12 +770,22 @@ const ExampleTour = () => {
         getTargets: (root) => [root],
       },
       {
-        title: "TLA-ts",
-        note: "Formally verify your TypeScript with TLA+.",
+        title: <Lockup />,
+        note: "Formally verified TypeScript",
         summary: (
           <>
-            Formally verify your TypeScript with{" "}
-            <Link href="https://github.com/tlaplus/tlaplus">TLA+</Link>.
+            <p
+              style={{ animationDelay: "1000ms" }}
+              className="font-serif text-xl text-foreground motion-safe:animate-rise-in sm:text-3xl"
+            >
+              Formally verified TypeScript
+            </p>
+            <code
+              style={{ animationDelay: "1250ms" }}
+              className="text-sm text-syntax-number motion-safe:animate-rise-in sm:text-lg"
+            >
+              npx tla [file].ts
+            </code>
           </>
         ),
         startsAt: 35.82,
@@ -778,8 +797,8 @@ const ExampleTour = () => {
     ];
   }, [code, tla, testCode, isWide]);
   const watch = useMemo(
-    () => [state.view, state.result, tla, state.isPreviewHidden],
-    [state.view, state.result, tla, state.isPreviewHidden],
+    () => [state.view, state.result, tla, state.isPreviewSmall],
+    [state.view, state.result, tla, state.isPreviewSmall],
   );
   const start = state.start;
   const tourStep = state.tourStep;

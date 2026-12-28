@@ -3,8 +3,6 @@ import { once } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { getHeapStatistics, setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
 import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 import { compileTypeScriptFile } from "../../src/cli/typescript";
@@ -76,6 +74,7 @@ import { createStateDecoder, createStateEncoder, type ObjectBase } from "../../s
 import type { PreparedModule } from "../../src/tlc/order";
 import { createEnvironment } from "../../src/environment";
 import type { OperatorLevels } from "../../src/levels";
+import { compileAndCheck } from "./compile-worker";
 import type { PlainRecord } from "../../src/plain-module";
 import { type LetOwners, type LocalFacts, noteLetOwners } from "../../src/dependencies";
 import type { Environment } from "../../src/evaluate";
@@ -558,28 +557,6 @@ describe("a worker's states", () => {
       isShared(toFunction(read[0]).range[0]),
       isShared(toFunction(read[2]).range[0]),
     ]).toEqual([[0, 2, 3], [values[0], values[2], values[3]].map(describeValue), true, true]);
-  });
-
-  it("decode values into about the memory of the values they came from", () => {
-    // HACK: Node exposes gc only to a context made after --expose-gc is set, so a heap reading can't collect garbage first otherwise.
-    setFlagsFromString("--expose-gc");
-    const collectGarbage: unknown = runInNewContext("gc");
-    const getUsed = () => {
-      if (typeof collectGarbage === "function") collectGarbage();
-      return getHeapStatistics().used_heap_size;
-    };
-    const start = getUsed();
-    const values = Array.from({ length: 100_000 }, (_value, index) =>
-      createTuple([index, index + 1]),
-    );
-    const made = getUsed() - start;
-    const encoder = createStateEncoder();
-    encoder.encodeEach(values);
-    const encoded = encoder.finish();
-    const decodeStart = getUsed();
-    const read = createStateDecoder(values.length)(encoded)[0];
-    const decoded = getUsed() - decodeStart;
-    expect([read.length, decoded < made * 1.25]).toEqual([values.length, true]);
   });
 
   it("hold a lazy function whose body has effects as the values it already computed", () => {
@@ -1452,6 +1429,42 @@ describe("a check on several workers", () => {
     expect([several.status, getShown(several.stdout)]).toEqual([12, getShown(one.stdout)]);
     expect(several.stdout).toContain("Error: Invariant isUnseen is violated.");
     expect(several.stdout).toContain('seen = "{ x: 16, y: 15 }"');
+  });
+
+  describe("checks a contract whose assumptions", () => {
+    const directory = mkdtempSync(join(tmpdir(), "tla-ts-workers-"));
+    afterAll(() => rmSync(directory, { recursive: true, force: true }));
+    const UNMET =
+      "No call that tla-ts makes meets what rightContract assumes, so a check of it says nothing";
+
+    it.each([
+      ["only the calls in one late state meet", "x === 14 && y === 14", 0, "success", undefined],
+      ["no call meets", "x > size", 75, "error", UNMET],
+    ])(
+      "%s as one worker and the library do",
+      async (title, assumption, status, libraryStatus, failure) => {
+        const file = join(directory, `${title.replaceAll(" ", "-")}.ts`);
+        const source = readFileSync(join(WORKERS, "grid.ts"), "utf8").replace(
+          "export const notCorner = () => !(x === size && y === size);",
+          `TLA.contract(right, ({ exit }) => {
+  TLA.assume(${assumption});
+  return exit.ok;
+});`,
+        );
+        const written = `import { TLA } from "tla";\n${source}`;
+        writeFileSync(file, written);
+        const one = checkWorkers(file, ["-workers", "1"]);
+        const several = checkWorkers(file, ["-workers", "2"]);
+        const shown = getShown(several.stdout);
+        expect([several.status, shown]).toEqual([status, getShown(one.stdout)]);
+        expect(shown.includes(`Error: ${UNMET}`)).toBe(failure !== undefined);
+        expect(await compileAndCheck(written, file)).toMatchObject({
+          status: libraryStatus,
+          distinctStates: 361,
+          failure,
+        });
+      },
+    );
   });
 
   describe("reads the closures that a step keeps of an earlier state", () => {

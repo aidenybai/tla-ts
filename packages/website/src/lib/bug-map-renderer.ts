@@ -33,6 +33,14 @@ export interface Frame {
   dim: number;
   states: Float32Array;
   focus: number;
+  /** How far the cubes have gathered into the count, from 0 to 1. */
+  gather: number;
+}
+
+export interface Formation {
+  places: Place[];
+  /** How wide each cube is. */
+  size: number;
 }
 
 const CUBE_SIDES: { normal: Place; right: Place; down: Place }[] = [
@@ -118,6 +126,7 @@ export const createRenderer = (
   places: Place[],
   edges: Edge[],
   route: Place[],
+  formation: Formation | undefined,
 ) => {
   const cubes = createProgram(gl, CUBE_VERTEX, CUBE_FRAGMENT);
   const links = createProgram(gl, LINK_VERTEX, LINK_FRAGMENT);
@@ -134,6 +143,7 @@ export const createRenderer = (
     gl,
     new Float32Array(places.flatMap((place, index) => [...place, (index * 0.618034) % 1])),
   );
+  const counted = createBuffer(gl, new Float32Array((formation?.places ?? places).flat()));
   const bugStates = createBuffer(gl, new Float32Array(places.length * 2));
   const ends = createBuffer(
     gl,
@@ -154,6 +164,7 @@ export const createRenderer = (
     { buffer: cube, sizes: [3, 3, 2], isInstanced: false },
     { buffer: bugs, sizes: [4], isInstanced: true },
     { buffer: bugStates, sizes: [2], isInstanced: true },
+    { buffer: counted, sizes: [3], isInstanced: true },
   ]);
   const linkArray = createArray(gl, [
     { buffer: strip, sizes: [2], isInstanced: false },
@@ -169,6 +180,7 @@ export const createRenderer = (
     { buffer: square, sizes: [2], isInstanced: false },
     { buffer: bugs, sizes: [4], isInstanced: true },
     { buffer: bugStates, sizes: [2], isInstanced: true },
+    { buffer: counted, sizes: [3], isInstanced: true },
   ]);
 
   const update = (buffer: WebGLBuffer, values: Float32Array) => {
@@ -195,6 +207,7 @@ export const createRenderer = (
     gl.uniform3f(locate("paper"), ...frame.paper);
     gl.uniform1f(locate("dark"), Number(frame.isDark));
     gl.uniform1f(locate("dim"), frame.dim);
+    gl.uniform2f(locate("gather"), frame.gather, formation?.size ?? 0);
     gl.uniform1f(locate("size"), Math.max(CUBE_SIZE, MIN_CUBE_PX / frame.scale));
   };
 
