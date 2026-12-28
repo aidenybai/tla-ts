@@ -2,4 +2,4 @@
 "tla": patch
 ---
 
-With `-coverage`, an error message now shows `{}` for a set built from an empty product, as TLC does, when another component of the product can't be sorted.
+With `-coverage`, counting an empty product or set of functions no longer fails a check when one of its components can't be sorted, such as `{2, <<1>>} \X {}`.

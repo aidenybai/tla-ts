@@ -9819,6 +9819,17 @@ ASSUME PrintT(<<DOMAIN SubSeq(1 :> 2 @@ 2 :> 3, 1, 2), DOMAIN SubSeq([i \in 1..2
     },
   );
 
+  it("compares a set over an empty set of functions whose domain can't be sorted under coverage", async () => {
+    const result = await check({
+      source:
+        "---- MODULE M ----\nEXTENDS Integers, Sequences\nVARIABLE x\nInit == x = 0\nNext == x' = 0 /\\ {} = [{z \\in [(({1, 2} \\ {1}) \\X {2, <<1>>}) -> {}] : TRUE} -> {1}]\n====",
+      config: "INIT Init\nNEXT Next",
+      coverage: 1,
+      deadlock: false,
+    });
+    expect([result.status, result.failure?.message]).toEqual(["success", undefined]);
+  });
+
   it("counts the body of a lazy function under its constructor, and not in the rerun for a call stack, as TLC's FcnLambdaValue does", async () => {
     const lines = await getCoverageLines(
       "---- MODULE E ----\nEXTENDS Integers\nVARIABLES x\nInit == x = 2\nNext == x' = 0 /\\ [i \\in {x} |-> <<i>>[4]][x] = 0\n====",

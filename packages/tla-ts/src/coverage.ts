@@ -1537,7 +1537,7 @@ export const createFilterBaseEnumerator = (coverage: Coverage, set: Value, filte
 
 // TLC finds an empty component of a product before it sorts any of them, and a sort can fail.
 const isEmptyProduct = (set: Value) =>
-  shouldCheckProductEmptiness() && isCartesianProduct(set) && hasKnownSize(set) && isEmptySet(set);
+  shouldCheckProductEmptiness() && isCartesianProduct(set) && isEmptySet(set);
 
 const hasUnsizedDomain = (set: Value) =>
   typeof set === "object" &&
