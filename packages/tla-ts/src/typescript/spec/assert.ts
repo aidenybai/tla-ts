@@ -4,11 +4,20 @@ import { getDeclaration, getNodeModules, getNodeParts, type NodeParts } from "./
 const ASSERT_IDS = ["internal/assert/assertion_error", "internal/assert/utils", "assert"];
 const ASSERT_PRIMORDIALS = [
   "ArrayIsArray",
+  "ArrayPrototypeIncludes",
+  "ArrayPrototypePush",
+  "MapPrototypeForEach",
   "ObjectAssign",
+  "ObjectGetOwnPropertyDescriptor",
   "ObjectGetPrototypeOf",
   "ObjectPrototypeHasOwnProperty",
+  "ReflectOwnKeys",
+  "SafeSet",
+  "SetPrototypeForEach",
   "StringPrototypeIncludes",
   "SymbolFor",
+  "TypedArrayPrototypeGetLength",
+  "TypedArrayPrototypeGetSymbolToStringTag",
 ];
 const ERRORS = [
   "ERR_AMBIGUOUS_ARGUMENT",
@@ -83,8 +92,13 @@ const CHANGED_DECLARATIONS = [
   ["getStackedDiff", ""],
   ["getSimpleDiff", ""],
   ["isSimpleDiff", ""],
-  ["createErrDiff", `const createErrDiff = () => UNREAD_MESSAGE;`],
-  ["inspectValue", `const inspectValue = () => UNREAD_MESSAGE;`],
+  [
+    "createErrDiff",
+    `const createErrDiff = (actual, expected) => {
+  inspectValue(actual);
+  return inspectValue(expected);
+};`,
+  ],
   ["getErrMessage", `const getErrMessage = () => UNREAD_MESSAGE;`],
 ] as const;
 
@@ -96,6 +110,58 @@ const ASSERTION_CHANGES = [
   ["const result = inspect(this, {", "const result = require('util').inspect(this, {"],
   ["this.stack; // eslint-disable-line no-unused-expressions", "keepStackHeader(this);"],
 ] as const;
+
+const INSPECTED_KEYS = `const builtInReads = [
+  Function.prototype[Symbol.hasInstance],
+  ObjectGetOwnPropertyDescriptor(ObjectGetPrototypeOf(Uint8Array.prototype), Symbol.toStringTag).get,
+  ObjectGetOwnPropertyDescriptor(RegExp.prototype, "flags").get,
+  ObjectGetOwnPropertyDescriptor(RegExp.prototype, "source").get,
+  ObjectGetOwnPropertyDescriptor(Error.prototype, "stack")?.get,
+];
+const customInspect = SymbolFor("nodejs.util.inspect.custom");
+const inspectedKeys = ["auth", "cause", "constructor", "error", "errors", "flags", "href", "message", "name", "path", "protocol", "source", "stack", "suppressed", customInspect, Symbol.hasInstance, Symbol.toStringTag];
+`;
+
+const CAN_INSPECTION_RUN_CODE = `const canInspectionRunCode = (start, hasCustomInspect) => {
+  const inspected = [];
+  const seenValues = new SafeSet();
+  const seenPrototypes = new SafeSet();
+  const add = (value, isPrototype) => {
+    const seen = isPrototype ? seenPrototypes : seenValues;
+    if (value === null || (typeof value !== "object" && typeof value !== "function") || seen.has(value)) return;
+    seen.add(value);
+    ArrayPrototypePush(inspected, { __proto__: null, value, isPrototype });
+  };
+  add(start, false);
+  for (let index = 0; index < inspected.length; index++) {
+    const { value, isPrototype } = inspected[index];
+    if (isType(value, "Proxy")) return true;
+    if (!isPrototype) {
+      if (isType(value, "Promise") || isType(value, "MapIterator") || isType(value, "SetIterator")) return true;
+      if (isType(value, "Map")) MapPrototypeForEach(value, (held, key) => { add(key, false); add(held, false); });
+      if (isType(value, "Set")) SetPrototypeForEach(value, (held) => add(held, false));
+      const keys = ReflectOwnKeys(value);
+      for (let place = TypedArrayPrototypeGetSymbolToStringTag(value) === undefined ? 0 : TypedArrayPrototypeGetLength(value); place < keys.length; place++) {
+        const property = ObjectGetOwnPropertyDescriptor(value, keys[place]);
+        if (!property.enumerable) continue;
+        if (property.get !== undefined) return true;
+        add(property.value, false);
+      }
+    }
+    for (let place = 0; place < inspectedKeys.length; place++) {
+      const key = inspectedKeys[place];
+      const property = ObjectGetOwnPropertyDescriptor(value, key);
+      if (property === undefined) continue;
+      const isCall = key === Symbol.hasInstance || (hasCustomInspect && key === customInspect);
+      const called = isCall ? property.get ?? property.value : property.get;
+      if (typeof called === "function" && !ArrayPrototypeIncludes(builtInReads, called)) return true;
+      add(property.value, key === "constructor");
+    }
+    add(ObjectGetPrototypeOf(value), true);
+  }
+  return false;
+};
+`;
 
 const MESSAGE_ARGUMENT = /\bsuper\(([^;]+)\);/g;
 
@@ -135,6 +201,10 @@ const getReadMessage = (message) => StringPrototypeIncludes(message, UNREAD_MESS
 const keepStackHeader = (error) => {
   process.getBuiltinModule(ObjectPrototypeHasOwnProperty(error, "message") ? "tla-ts:stackHeader" : "tla-ts:unreadMessage", error);
 };
+${INSPECTED_KEYS}${CAN_INSPECTION_RUN_CODE}const inspect = (value, options) => {
+  if (canInspectionRunCode(value, options?.customInspect !== false)) require("node:util").inspect(value, options);
+  return UNREAD_MESSAGE;
+};
 const nodeProcess = {};
 const internal = {
   get util() { return require("node:util"); },
@@ -145,7 +215,7 @@ const internal = {
   "internal/util/colors": { refresh: () => {} },
   get "internal/util/comparisons"() { return require("node:internal/util/comparisons"); },
   "internal/util/inspect": {
-    inspect: ObjectAssign(() => UNREAD_MESSAGE, { custom: SymbolFor("nodejs.util.inspect.custom") }),
+    inspect: ObjectAssign(inspect, { custom: customInspect }),
     format: (...args) => require("node:util").format(...args),
   },
   "internal/util/types": {
