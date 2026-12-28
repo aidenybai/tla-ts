@@ -154,14 +154,13 @@ const MOST_CLASS_SUCCESSORS = 5 * MOST_CLASS_STATES;
 const DEFAULT_CALLS = 2;
 
 const UNLIMITED_EVENTS = 10;
-const MOST_EVENTS = 200;
+const MOST_EVENTS = 100;
 const MOST_COMPONENT_STATES = 2000;
 const MOST_COMPONENT_SUCCESSORS = 10_000;
 
 const quoteLimit = (reached: string) =>
   JSON.stringify(`${reached}, some of them more than ${UNLIMITED_EVENTS} events away`);
 
-/** TLA+ text of the limit that stops the check of a mounted component, or of "" where the check goes on. */
 export const getComponentLimit = (isBounded: boolean) =>
   (isBounded
     ? [
