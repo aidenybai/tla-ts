@@ -39,6 +39,15 @@ export interface RecordFilter {
   words: Int32Array;
 }
 
+/** The value of one field by record, or MISSING_FIELD. */
+export interface RecordColumn {
+  /** Where records of each shape keep the field, or -1. */
+  positions: number[];
+  /** What is subtracted from the field, for one that is an index. */
+  least: number;
+  values: Int32Array;
+}
+
 /** Groups of records that a rule looks for together, each as the words of a set. */
 export interface RecordGroups {
   key: string;
@@ -66,6 +75,7 @@ export interface RecPoolData {
   words: number;
   shape: RuleShape | undefined;
   filters: RecordFilter[];
+  columns: RecordColumn[];
   groups: RecordGroups[];
   groupWords: number[];
   groupMissing: number[];
@@ -234,6 +244,8 @@ export interface TypedChunk {
 
 export interface TypedChunkResult {
   first: number;
+  /** How many of its states the worker expanded, which are all if it didn't fail. */
+  count: number;
   isFailed: boolean;
   /** Whether a state had a record that the worker's pools don't have yet. */
   isRecordMissing: boolean;
@@ -260,6 +272,7 @@ export interface HashSetTable {
 export const UNSUPPORTED = { reason: "unsupported" };
 export const DEOPT = { reason: "deopt" };
 export const WIDE = { reason: "wide" };
+export const STR_WIDE = { reason: "str-wide" };
 export const REC_WIDE = { reason: "rec-wide" };
 export const FN_WIDE = { reason: "fn-wide" };
 export const SPARSE = { reason: "sparse" };
@@ -285,6 +298,9 @@ const MAXIMUM_LISTED_VALUES = 1 << 20;
 export const MASK_BITS = 31;
 export const MAXIMUM_INTEGER = 2147483647;
 export const MINIMUM_INTEGER = -2147483648;
+
+/** Stands for a field that a record doesn't have, or whose value a word can't hold. */
+export const MISSING_FIELD = MINIMUM_INTEGER;
 export const MAXIMUM_ARRAY_LENGTH = 2 ** 27;
 export const PAGE_SIZE = 1 << 24;
 export const RESERVED_BYTES = 1 << 18;
@@ -407,6 +423,7 @@ export class RecPool {
   words: number;
   shape: RuleShape | undefined;
   filters: RecordFilter[];
+  columns: RecordColumn[];
   groups: RecordGroups[];
   groupWords: number[];
   groupMissing: number[];
@@ -458,53 +475,32 @@ export class RecPool {
       this.maxLen = data.maxLen;
       this.words = words;
       this.shape = data.shape;
-      this.filters = data.filters;
-      this.groups = data.groups;
+      this.filters = data.filters.map((filter) => ({
+        positions: filter.positions,
+        value: filter.value,
+        words: filter.words,
+      }));
+      this.columns = data.columns.map((column) => ({
+        positions: column.positions,
+        least: column.least,
+        values: column.values,
+      }));
+      this.groups = data.groups.map((group) => ({
+        key: group.key,
+        first: group.first,
+        members: group.members,
+      }));
       this.groupWords = data.groupWords;
       this.groupMissing = data.groupMissing;
       this.frozen = true;
-      this.#rebuildRanks(false);
-      for (let id = 0; id < this.count; id++) {
-        const record = this.records[id];
-        if (record.length === 2) {
-          const a = record[0];
-          const b = record[1];
-          if (typeof a === "number" && typeof b === "number" && a >>> 0 < 4 && b >>> 0 < 32) {
-            this.fast2[(a << 5) | b] = 1 << id;
-          }
-        } else if (record.length === 3) {
-          const a = record[0];
-          const b = record[1];
-          const c = record[2];
-          if (
-            typeof a === "number" &&
-            typeof b === "number" &&
-            typeof c === "number" &&
-            a >>> 0 < 4 &&
-            b >>> 0 < 16 &&
-            c >>> 0 < 16
-          ) {
-            this.fast3[(a << 8) | (b << 4) | c] = 1 << id;
-          }
-        }
-      }
-      this.fpChunkMode = data.fpChunkMode;
-      this.fullLen = data.fullLen;
-      this.fullExt = data.fullExt;
-      this.nibLen = data.nibLen;
-      this.nibExt = data.nibExt;
-      if (this.fpChunkMode === 1) {
-        this.fullRuns = this.fullLen.map((length) => this.#getRunStart(length, false));
-      } else if (this.fpChunkMode === 2) {
-        this.nibRuns = this.nibLen.map((length) => this.#getRunStart(length, false));
-      }
-      this.fpDirty = false;
+      this.#loadTables(data);
     } else {
       this.records = [];
       this.maxLen = Math.max(1, maxLen);
       this.words = words;
       this.shape = undefined;
       this.filters = [];
+      this.columns = [];
       this.groups = [];
       this.groupWords = [];
       this.groupMissing = [];
@@ -519,6 +515,61 @@ export class RecPool {
       this.count = 0;
       this.frozen = false;
     }
+  }
+
+  #addToFastTables(record: Plain[], id: number) {
+    const first = record[0];
+    const second = record[1];
+    const third = record[2];
+    if (typeof first !== "number" || typeof second !== "number" || first >>> 0 >= 4) return;
+    if (record.length === 2 && second >>> 0 < 32) this.fast2[(first << 5) | second] = 1 << id;
+    if (record.length !== 3 || typeof third !== "number") return;
+    if (second >>> 0 < 16 && third >>> 0 < 16) {
+      this.fast3[(first << 8) | (second << 4) | third] = 1 << id;
+    }
+  }
+
+  #loadTables(data: RecPoolData) {
+    this.#rebuildRanks(false);
+    for (let id = 0; id < this.count; id++) this.#addToFastTables(this.records[id], id);
+    this.fpChunkMode = data.fpChunkMode;
+    this.fullLen = data.fullLen;
+    this.fullExt = data.fullExt;
+    this.nibLen = data.nibLen;
+    this.nibExt = data.nibExt;
+    if (this.fpChunkMode === 1) {
+      this.fullRuns = this.fullLen.map((length) => this.#getRunStart(length, false));
+    } else if (this.fpChunkMode === 2) {
+      this.nibRuns = this.nibLen.map((length) => this.#getRunStart(length, false));
+    }
+    this.fpDirty = false;
+  }
+
+  grow(data: RecPoolData) {
+    for (let id = this.count; id < data.count; id++) this.records.push(data.records[id]);
+    this.count = data.count;
+    this.keys.set(data.keys);
+    this.lens.set(data.lens);
+    this.order.set(data.order);
+    this.ranks.set(data.ranks);
+    this.slots.set(data.slots);
+    this.fpExt.set(data.fpExt);
+    this.runLengths = data.runLengths;
+    this.runTables = data.runTables;
+    for (let index = 0; index < this.filters.length; index++) {
+      this.filters[index].words.set(data.filters[index].words);
+    }
+    for (let index = 0; index < this.columns.length; index++) {
+      this.columns[index].values.set(data.columns[index].values);
+    }
+    for (let index = 0; index < this.groupWords.length; index++) {
+      this.groupWords[index] = data.groupWords[index];
+    }
+    for (let index = 0; index < this.groupMissing.length; index++) {
+      this.groupMissing[index] = data.groupMissing[index];
+    }
+    this.#loadTables(data);
+    this.tablesVersion++;
   }
 
   getWorkerData(): RecPoolData {
@@ -543,6 +594,7 @@ export class RecPool {
       words: this.words,
       shape: this.shape,
       filters: this.filters,
+      columns: this.columns,
       groups: this.groups,
       groupWords: this.groupWords,
       groupMissing: this.groupMissing,
@@ -795,6 +847,32 @@ export class RecPool {
     return this.filters.push(filter) - 1;
   }
 
+  #readField(column: RecordColumn, id: number) {
+    const record = this.records[id];
+    const positions = column.positions;
+    const position = positions[positions.length === 1 ? 0 : Number(record[0])];
+    const value = position === -1 ? MISSING_FIELD : Number(record[position]) - column.least;
+    column.values[id] = value === (value | 0) ? value : MISSING_FIELD;
+  }
+
+  getColumn(positions: number[], least: number): number {
+    const known = this.columns.findIndex(
+      (column) =>
+        column.least === least &&
+        column.positions.every((position, tag) => position === positions[tag]),
+    );
+    if (known !== -1) return known;
+    const column = { positions, least, values: new Int32Array(this.lens.length) };
+    for (let id = 0; id < this.count; id++) this.#readField(column, id);
+    return this.columns.push(column) - 1;
+  }
+
+  getField(column: number, id: number): number {
+    const value = this.columns[column].values[id];
+    if (value === MISSING_FIELD) throw DEOPT;
+    return value;
+  }
+
   #join(groups: RecordGroups, id: number) {
     const record = this.records[id];
     for (let index = 0; index < groups.members.length; index++) {
@@ -858,6 +936,7 @@ export class RecPool {
     this.records.push(record);
     this.lens[id] = length;
     for (const filter of this.filters) this.#mark(filter, id);
+    for (const column of this.columns) this.#readField(column, id);
     for (const groups of this.groups) this.#join(groups, id);
     const base = id * this.maxLen;
     for (let index = 0; index < length; index++) this.keys[base + index] = toKeyInt(record[index]);
@@ -865,27 +944,7 @@ export class RecPool {
     let slot = hash & slotMask;
     while (this.slots[slot] !== -1) slot = (slot + 1) & slotMask;
     this.slots[slot] = id;
-    if (length === 2) {
-      const a = record[0];
-      const b = record[1];
-      if (typeof a === "number" && typeof b === "number" && a >>> 0 < 4 && b >>> 0 < 32) {
-        this.fast2[(a << 5) | b] = 1 << id;
-      }
-    } else if (length === 3) {
-      const a = record[0];
-      const b = record[1];
-      const c = record[2];
-      if (
-        typeof a === "number" &&
-        typeof b === "number" &&
-        typeof c === "number" &&
-        a >>> 0 < 4 &&
-        b >>> 0 < 16 &&
-        c >>> 0 < 16
-      ) {
-        this.fast3[(a << 8) | (b << 4) | c] = 1 << id;
-      }
-    }
+    this.#addToFastTables(record, id);
     let position = id;
     while (position > 0 && this.#compare(record, this.records[this.order[position - 1]]) < 0) {
       const moved = this.order[position - 1];
@@ -1054,8 +1113,14 @@ export class RecPool {
     return this.#getRanked();
   }
 
-  /** The records of a set that a filter keeps, in TLC's order. */
-  select(set: Plain[], filter: number): Plain[] {
+  /** The ids of the records of a set that a filter keeps, in TLC's order. */
+  selectIds(set: Plain[], filter: number): number[] {
+    const ids: number[] = [];
+    this.writeIds(set, filter, ids);
+    return ids;
+  }
+
+  writeIds(set: Plain[], filter: number, ids: Int32Array | number[]): number {
     const words = this.filters[filter].words;
     const ranks = this.ranks;
     const ranked = this.ranked;
@@ -1066,7 +1131,18 @@ export class RecPool {
         ranked[rank >>> 5] |= 1 << (rank & 31);
       }
     }
-    return this.#getRanked();
+    const order = this.order;
+    let count = 0;
+    for (let index = 0; index < ranked.length; index++) {
+      for (let rest = ranked[index]; rest !== 0; rest &= rest - 1) {
+        ids[count++] = order[(index << 5) + 31 - Math.clz32(rest & -rest)];
+      }
+    }
+    return count;
+  }
+
+  copyIds(ids: Int32Array, count: number): number[] {
+    return Array.from(ids.subarray(0, count));
   }
 
   subtract(set: Plain[], other: Plain[]): Plain[] {
@@ -2188,7 +2264,11 @@ export const createChunkExpander = (
     },
     loadRecords: (pools: RecPoolData[], fasterRules: FasterRule[] = []) => {
       worker.rules?.fasterRules.push(...fasterRules);
-      for (const data of pools) recPools.push(new RecPool(data.maxLen, undefined, data));
+      for (let index = 0; index < pools.length; index++) {
+        const data = pools[index];
+        if (index < recPools.length) recPools[index].grow(data);
+        else recPools.push(new RecPool(data.maxLen, undefined, data));
+      }
     },
   };
 };
@@ -2220,6 +2300,9 @@ const createExpand = (
   const hasActionProperties = compiled.actionProperties !== undefined;
   const invariantCount = compiled.invariants.length;
   const firstInvariant = invariantCount === 1 ? compiled.invariants[0] : undefined;
+  const isEncoded = worker.isEncoded;
+  const isImaged = worker.isImaged;
+  const isDeadlockChecked = worker.isDeadlockChecked;
   const workerCtx: WorkerEmitContext = {
     sent,
     sentCount: 0,
@@ -2237,16 +2320,13 @@ const createExpand = (
   };
   const createWorkerNext = compiled.createWorkerNext;
   const fastWorkerNext =
-    worker.isEncoded &&
-    !hasModelConstraints &&
-    !hasActionProperties &&
-    createWorkerNext !== undefined
+    isEncoded && !hasModelConstraints && !hasActionProperties && createWorkerNext !== undefined
       ? createWorkerNext(workerCtx)
       : undefined;
   const createWorkerEmit = compiled.createWorkerEmit;
   const fastWorkerEmit =
     fastWorkerNext === undefined &&
-    worker.isEncoded &&
+    isEncoded &&
     !hasModelConstraints &&
     !hasActionProperties &&
     createWorkerEmit !== undefined
@@ -2314,7 +2394,7 @@ const createExpand = (
     } else if (isUnchanged) {
       return;
     }
-    hashState(compiled, worker.isEncoded, successor, scratch, hash);
+    hashState(compiled, isEncoded, successor, scratch, hash);
     if (isSent(hash[0], hash[1])) return;
     const isOk =
       invariantCount === 0
@@ -2364,7 +2444,7 @@ const createExpand = (
         return;
       }
       const stepBits = evaluator.getStepBits(parent, successor);
-      hashState(compiled, worker.isEncoded, successor, scratch, hash);
+      hashState(compiled, isEncoded, successor, scratch, hash);
       if (isSent(hash[0], hash[1])) {
         pushLiveStep(0, stepBits, 0, 0);
         return;
@@ -2394,6 +2474,7 @@ const createExpand = (
     }
     return {
       first: chunk.first,
+      count: 0,
       isFailed,
       isRecordMissing: false,
       isFingerprinted: false,
@@ -2412,14 +2493,16 @@ const createExpand = (
     bytes.size = 0;
     workerCtx.coordMask = chunk.coordMask ?? 0;
     workerCtx.first = chunk.first;
+    const stateCount = chunk.count;
     let isFailed = false;
     let isRecordMissing = false;
+    let count = 0;
     const cursor = { data: chunk.bytes, position: 0 };
     try {
-      for (let offset = 0; offset < chunk.count; offset++) {
+      for (; count < stateCount; count++) {
         const state = compiled.decode(cursor);
         if (fingerprint && chunk.isFingerprinted)
-          fingerprint(worker.isImaged ? compiled.represent(state) : state);
+          fingerprint(isImaged ? compiled.represent(state) : state);
         level.value = chunk.depth + 1;
         workerCtx.parent = state;
         holdsActionProperties = hasActionProperties
@@ -2441,7 +2524,7 @@ const createExpand = (
           records.data[head + 5] = stepBits;
         } else if (fastWorkerNext !== undefined) fastWorkerNext(state);
         else compiled.next(state, stepEmit);
-        if (workerCtx.successors === 0 && worker.isDeadlockChecked) throw DEOPT;
+        if (workerCtx.successors === 0 && isDeadlockChecked) throw DEOPT;
         records.data[head + 2] = compiled.composed[0] + workerCtx.successors;
         records.data[head + 3] = (records.size - head - headWords) / stepWords;
       }
@@ -2451,6 +2534,7 @@ const createExpand = (
     }
     return {
       first: chunk.first,
+      count,
       isFailed,
       isRecordMissing,
       isFingerprinted: chunk.isFingerprinted,

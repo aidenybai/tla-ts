@@ -47,6 +47,7 @@ import {
   runFingerprinter,
   runSource,
   SPARSE,
+  STR_WIDE,
   UNSUPPORTED,
   WIDE,
   writeVarint,
@@ -434,7 +435,11 @@ const INIT = { reason: "init" };
 const STOP = { reason: "stop" };
 
 const isRetried = (error: unknown) =>
-  error === UNSUPPORTED || error === UNKNOWN || error === SPARSE || error === WIDE;
+  error === UNSUPPORTED ||
+  error === UNKNOWN ||
+  error === SPARSE ||
+  error === WIDE ||
+  error === STR_WIDE;
 
 const createInt = (isSequenceKey = false): IntType => ({
   kind: "Int",
@@ -1224,7 +1229,7 @@ const getFnPack = (type: Type, plains: Plains): FnPack | undefined => {
 };
 
 const isMapKeyMask = (type: Type, plains: Plains) => {
-  if (isStrMask(type, plains)) throw WIDE;
+  if (isStrMask(type, plains)) throw STR_WIDE;
   if (isRecMask(type, plains)) throw REC_WIDE;
   return isIntMask(type, plains);
 };
@@ -1509,7 +1514,7 @@ const toPlain = (value: Value, type: Type, plains: Plains): Plain => {
       return getElements(value).reduce<number>((mask, element) => {
         const atom = addAtom(elementType, plains, element);
         if (atom >= 0 && atom < MASK_BITS) return mask | (1 << atom);
-        throw WIDE;
+        throw STR_WIDE;
       }, 0);
     }
     return getElements(value).reduce<number>((mask, element) => {
@@ -1867,6 +1872,8 @@ const getPlainFunctions = (program: Program): PlainFunctionPlan[] => {
   return functions;
 };
 
+const MAXIMUM_KNOWN_LENGTH = 4;
+
 const getRuleShapes = (types: Type[], plains: Plains): RuleShape[] => {
   const shapes = new Map<Type, RuleShape>();
   const getShape = (type: Type): RuleShape => {
@@ -1881,6 +1888,7 @@ const getRuleShapes = (types: Type[], plains: Plains): RuleShape[] => {
       shape.item = getShape(resolved.element);
     } else if (resolved.kind === "Fn") {
       shape.item = getShape(resolved.range);
+      if (resolved.domain.length <= MAXIMUM_KNOWN_LENGTH) shape.length = resolved.domain.length;
     } else if (resolved.kind === "Map") {
       shape.fields = [getShape(resolved.keys), getShape(resolved.values)];
     } else if (resolved.kind === "Tup" && !resolved.isNullable) {
@@ -2315,7 +2323,7 @@ const createStateFingerprinter = (
   plains: Plains,
   engine: RuleEngine | undefined,
 ) => {
-  if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw WIDE;
+  if (plains.isStrMaskUsed && plains.values.length > MASK_BITS) throw STR_WIDE;
   const planned =
     engine !== undefined && areAllUnitsRules()
       ? attempt(() => createPlannedFingerprinter(types, order, plains, engine))
@@ -3261,6 +3269,13 @@ interface Program {
   isScalarEmit: boolean;
   /** For the name of a loop, the test that all of its elements pass. */
   selections: Map<Binding, Selection>;
+  /** For the name of a loop over records, their pool and the name of their id. */
+  recordIds: Map<string, RecordId>;
+}
+
+interface RecordId {
+  pool: number;
+  id: string;
 }
 
 interface Selection {
@@ -3790,6 +3805,23 @@ const getFieldCountCode = (program: Program, type: Type, code: string) => {
   return `D[${program.indexes.push(counts) - 1}][(${code})[0]]`;
 };
 
+const isWordField = (type: Type) => {
+  const kind = resolveType(type).kind;
+  return kind === "Int" || kind === "Str" || kind === "Bool";
+};
+
+const getColumnCode = (program: Program, record: RecType, field: string, id: RecordId) => {
+  const type = getFieldType(record, field);
+  if (!isWordField(type)) return undefined;
+  const offset = record.shapes.length > 1 ? 1 : 0;
+  const positions = record.shapes.map((shape) =>
+    shape.includes(field) ? shape.indexOf(field) + offset : -1,
+  );
+  const column = program.plains.recPoolList[id.pool].getColumn(positions, 0);
+  const code = `RP[${id.pool}].getField(${column}, ${id.id})`;
+  return resolveType(type).kind === "Bool" ? `(${code} === 1)` : code;
+};
+
 const getFieldIndexCode = (program: Program, type: Type, field: string, code: string) => {
   const record = resolveType(type);
   if (record.kind !== "Rec" || record.shapes.length === 0) throw UNSUPPORTED;
@@ -3815,13 +3847,23 @@ const hasSeveralForms = (type: Type): boolean => {
   return resolved.kind === "Opt" || (resolved.kind === "Seq" && hasSeveralForms(resolved.element));
 };
 
+const getColumnIndex = (program: Program, code: string, least: number) => {
+  const read = /^RP\[(\d+)\]\.getField\((\d+), (\w+)\)$/.exec(code);
+  if (read === null) return undefined;
+  const pool = program.plains.recPoolList[Number(read[1])];
+  const column = pool.getColumn(pool.columns[Number(read[2])].positions, least);
+  return `RP[${read[1]}].getField(${column}, ${read[3]})`;
+};
+
 const getIndexCode = (program: Program, type: FnType, code: string) => {
   const keys = getKeys(program, type);
   const isArithmetic = !hasSeveralForms(type.key);
   const isMixed = resolveType(type.key).kind === "Mix";
   if (isArithmetic && !isMixed && keys.every((key) => typeof key === "number")) {
     const least = Math.min(...keys);
-    if (keys.every((key, index) => key === least + index)) return `(${code}) - ${least}`;
+    if (keys.every((key, index) => key === least + index)) {
+      return getColumnIndex(program, code, least) ?? `(${code}) - ${least}`;
+    }
   }
   const rows = keys.map((key) => (Array.isArray(key) ? key : [key]));
   const isBoxed = rows.every((row) => row.length === rows[0].length && row.every(Number.isInteger));
@@ -4067,8 +4109,8 @@ interface SetLoop {
   domain?: Value;
   getSizeCode?: () => string;
   getSetCode?: () => string | undefined;
-  /** Lists the elements that have one value in a field. */
-  select?: (test: FieldTest) => string | undefined;
+  /** Gives the header of a loop over the elements that have one value in a field. */
+  select?: (name: string, test: FieldTest) => string | undefined;
 }
 
 interface FieldTest {
@@ -5453,6 +5495,7 @@ const getByNameScope = (
 };
 
 const getIndexedLoop = (program: Program, name: string, array: string) => {
+  program.recordIds.delete(name);
   const match = /^K\[(\d+)\]$/.exec(array);
   if (match !== null) {
     const constant = program.constants[Number(match[1])];
@@ -5524,14 +5567,40 @@ const getSetHeader = (program: Program, set: Compiled, name: string) => {
   if (!isMask(set.type, program.plains)) return getIndexedLoop(program, name, set.emit());
   const mask = getName(program, "m");
   if (isRecMask(set.type, program.plains)) {
-    const pool = `RP[${getRecPoolIndex(set.type, program.plains)}]`;
+    const poolIndex = getRecPoolIndex(set.type, program.plains);
+    const pool = `RP[${poolIndex}]`;
     const id = getIdName(name);
+    program.recordIds.set(name, { pool: poolIndex, id });
     return `for (let ${mask} = ${set.emit()}, ${id}, ${name}; ${mask} !== 0 && ((${id} = ${pool}.getFirstId(${mask})), (${name} = ${pool}.records[${id}]), true); ${mask} ^= 1 << ${id})`;
   }
   if (isStrMask(set.type, program.plains)) {
     return `for (let ${mask} = H.rankMask(R, ${set.emit()}), ${name}; ${mask} !== 0 && ((${name} = RI[31 - Math.clz32(${mask} & -${mask})]), true); ${mask} &= ${mask} - 1)`;
   }
   return `for (let ${mask} = ${set.emit()}, ${name} = 0; ${mask} !== 0; ${mask} >>>= 1, ${name}++) if ((${mask} & 1) !== 0)`;
+};
+
+const getSelectedHeader = (program: Program, set: Compiled, name: string, ids: string) => {
+  const pool = getWidePoolIndex(set.type, program.plains);
+  if (pool === undefined) throw UNSUPPORTED;
+  const index = getName(program, "i");
+  const items = getName(program, "a");
+  const id = getIdName(name);
+  program.recordIds.set(name, { pool, id });
+  return `for (let ${index} = 0, ${items} = ${ids}, ${id}, ${name}; ${index} < ${items}.length && ((${id} = ${items}[${index}]), (${name} = RP[${pool}].records[${id}]), true); ${index}++)`;
+};
+
+const dropUnusedRecords = (code: string) => {
+  const counts = new Map<string, number>();
+  for (const match of code.matchAll(/\bq\d+\b/g)) {
+    counts.set(match[0], (counts.get(match[0]) ?? 0) + 1);
+  }
+  for (const match of code.matchAll(/, (q\d+); [^;]*, \(\1 = RP\[\d+\]\.records\[\1_id\]\)/g)) {
+    counts.set(match[1], (counts.get(match[1]) ?? 0) - 2);
+  }
+  return code.replace(
+    /, (q\d+)(; [^;]*), \(\1 = RP\[\d+\]\.records\[\1_id\]\)/g,
+    (header, name: string, test: string) => (counts.get(name) === 0 ? test : header),
+  );
 };
 
 const getSetBound = (program: Program, set: Compiled, isBounded: boolean): SetLoop => ({
@@ -5544,7 +5613,10 @@ const getSetBound = (program: Program, set: Compiled, isBounded: boolean): SetLo
   fusedHeader: set.emitLoop,
   isBounded,
   getSetCode: () => (isInfallible(set) ? undefined : set.emit()),
-  select: (test) => getSelectionCode(program, set, test),
+  select: (name, test) => {
+    const ids = getSelectionCode(program, set, test);
+    return ids === undefined ? undefined : getSelectedHeader(program, set, name, ids);
+  },
 });
 
 const getSelectionCode = (program: Program, set: Compiled, test: FieldTest) => {
@@ -5568,7 +5640,7 @@ const getSelectionCode = (program: Program, set: Compiled, test: FieldTest) => {
   );
   return /^v\d+$/.test(words)
     ? `${words.replace("v", "V")}_${filter}`
-    : `RP[${pool}].select(${words}, ${filter})`;
+    : `RP[${pool}].selectIds(${words}, ${filter})`;
 };
 
 const getFieldTest = (
@@ -5778,11 +5850,9 @@ const compileBounds = (
       ...whole,
       selection,
       header: (name) => {
-        const selected = whole.select?.(test);
+        const selected = whole.select?.(name, test);
         selection.isDone = selected !== undefined;
-        return selected === undefined
-          ? whole.header(name)
-          : getIndexedLoop(program, name, selected);
+        return selected ?? whole.header(name);
       },
     };
   }
@@ -5795,6 +5865,7 @@ const compileBounds = (
   const getHeaders = (isReused = false, isFused = false) => {
     const getHeader = (inner: NamedSetLoop) => {
       if (inner.selection !== undefined) inner.selection.isDone = false;
+      program.recordIds.delete(inner.name);
       const fused = isFused && loops.length === 1 ? inner.fusedHeader?.(inner.name) : undefined;
       return fused ?? ((isReused ? inner.reusedHeader : undefined) ?? inner.header)(inner.name);
     };
@@ -7284,6 +7355,11 @@ const compileField = (program: Program, record: Compiled, field: string): Compil
     emit: () => {
       const code = record.emit();
       const resolved = resolveType(record.type);
+      const id = program.recordIds.get(code);
+      if (id !== undefined && resolved.kind === "Rec") {
+        const column = getColumnCode(program, resolved, field, id);
+        if (column !== undefined) return column;
+      }
       if (resolved.kind === "Rec" && resolved.shapes.length === 1) {
         const position = resolved.shapes[0].indexOf(field);
         return position === -1 ? "H.deopt()" : `(${code})[${position}]`;
@@ -12112,7 +12188,7 @@ const compileSpec = (
         const filters = new Set<string | undefined>(found.map((match) => match[2]));
         if (filters.delete(undefined)) reads.push(`V${index} = RP[${pool}].expand(v${index})`);
         for (const filter of filters) {
-          reads.push(`V${index}_${filter} = RP[${pool}].select(v${index}, ${filter})`);
+          reads.push(`V${index}_${filter} = RP[${pool}].selectIds(v${index}, ${filter})`);
         }
       }
     }
@@ -12120,16 +12196,21 @@ const compileSpec = (
   };
   const unpack = (body: string) => getReads(body, parameters, "state");
   const getStep = (body: string) => `${unpack(body)} ${getReads(body, successor, "next")} ${body}`;
-  const getUnchanged = (body: string, hasParentVar?: string, isUnpacked?: boolean) => {
+  const getReadVariables = (body: string) => {
+    if (/\b(state|parent|J)\b/.test(body)) return undefined;
     const reads = new Set(
       [...body.matchAll(/\b[vV](\d+)(?:_\d+)?\b/g)]
         .map((match) => Number(match[1]))
         .filter((index) => index < program.variableTypes.length),
     );
+    return [...reads];
+  };
+  const getUnchanged = (body: string, hasParentVar?: string, isUnpacked?: boolean) => {
+    const reads = getReadVariables(body);
     const parentCheck = hasParentVar ?? "parent !== undefined";
-    return /\b(state|parent|J)\b/.test(body)
+    return reads === undefined
       ? undefined
-      : `${parentCheck}${[...reads].map((index) => ` && ${isUnpacked ? `v${index}` : `state[${index}]`} === parent[${index}]`).join("")}`;
+      : `${parentCheck}${reads.map((index) => ` && ${isUnpacked ? `v${index}` : `state[${index}]`} === parent[${index}]`).join("")}`;
   };
   const getAddedCheck = (body: string, hasParent: string) => {
     const read = /^\(*[vV](\d+)\.every\(/.exec(body);
@@ -12147,10 +12228,12 @@ const compileSpec = (
     const records = `(${hasParent} ? ${pool}.subtract(v${index}, parent[${index}]) : ${pool}.expand(v${index}))`;
     return body.replace(`V${index}.`, `${records}.`);
   };
+  const predicateReads: (number[] | undefined)[] = [];
   const getStatePredicate = (conjuncts: Compiled[]) => {
     const bodies = conjuncts.map((conjunct) => conjunct.emit());
     const joined = bodies.join(" ");
     const unchanged = getUnchanged(joined);
+    predicateReads.push(getReadVariables(joined));
     if (bodies.length === 1) {
       const guard = unchanged === undefined ? "" : `if (${unchanged}) return true;`;
       const body = getAddedCheck(bodies[0], "parent !== undefined");
@@ -12517,7 +12600,7 @@ const compileSpec = (
       : `(_lw[_i + ${index}] | 0)`;
   const initCode = init?.();
   const stepCode = next.map((step, position) => `{ C[0] = ${position}; ${step()} }`).join(" ");
-  const nextCode = `${getDeclarations(nextFunctions.names)} ${stepCode}`;
+  const nextCode = dropUnusedRecords(`${getDeclarations(nextFunctions.names)} ${stepCode}`);
   const invariantCodes = invariants.map(getStatePredicate);
   const constraintCodes = constraints.map(getStatePredicate);
   const liveStep = getName(program, "s");
@@ -12921,7 +13004,10 @@ const compileSpec = (
     moved,
     ...atoms.map((table) => moved.map((atom) => table.findIndex((image) => image === atom))),
   ];
-  const code = { source, inputs: getCodeInputs(program, atoms, preimages) };
+  const code = {
+    source: dropUnusedRecords(source),
+    inputs: getCodeInputs(program, atoms, preimages),
+  };
   const unit = runSource<CompiledSpec>(code, program.level, program.plains.recPoolList);
   const createFastNext = unit.createFastNext;
   const engine = areRulesUsed(getSpecUnit(code)) ? check.engine : undefined;
@@ -12969,7 +13055,9 @@ const compileSpec = (
     init: initCode,
     next: `${unpack(nextCode)} ${nextCode}`,
     invariants: invariantCodes,
+    invariantReads: predicateReads.slice(0, invariants.length),
     constraints: constraintCodes,
+    constraintReads: predicateReads.slice(invariants.length),
     actionConstraints: actionConstraintCodes,
     actionProperties: actionPropertyRule,
     liveAtoms: liveAtomCodes,
@@ -13017,7 +13105,7 @@ const getCodeInputs = (
   atoms: Int32Array[],
   preimages: Int32Array[],
 ): CodeInputs => {
-  if (program.plains.isStrMaskUsed && program.plains.values.length > MASK_BITS) throw WIDE;
+  if (program.plains.isStrMaskUsed && program.plains.values.length > MASK_BITS) throw STR_WIDE;
   const ranks = getRanks(program.plains.values);
   return {
     constants: program.constants,
@@ -13166,6 +13254,7 @@ const createProgram = (
     isRunOnce,
     intRanges: new Map(),
     selections: new Map(),
+    recordIds: new Map(),
     isScalarEmit: false,
   };
 };
@@ -13244,8 +13333,9 @@ const runPasses = <Result>(
         const words = 2 * plains.recordWords;
         return retry({ recordWords: words > MAXIMUM_RECORD_WORDS ? 0 : words });
       }
-      if (error === WIDE && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
       if (error === WIDE && plains.isMaskUsed) return retry({ isMaskUsed: false });
+      const isStringWide = error === STR_WIDE || error === WIDE;
+      if (isStringWide && plains.isStrMaskUsed) return retry({ isStrMaskUsed: false });
       if (error === SPARSE && !plains.isSparse) return retry({ isSparse: true });
       if (error === UNSUPPORTED && !plains.isTupled) return retry({ isTupled: true });
       if (error === UNSUPPORTED && !plains.isVaried) return retry({ isVaried: true });
@@ -13379,7 +13469,7 @@ const MAXIMUM_PENDING_CHUNKS = 4;
 const SECOND_THREAD_HANDOFF = 512;
 const SECOND_THREAD_PENDING_CHUNKS = 2;
 const SECOND_THREAD_HANDOFF_MS = 20;
-const SECOND_THREAD_CHUNK_MS = 4;
+const SECOND_THREAD_CHUNK_MS = 8;
 const MINIMUM_CHUNK_STATES = 8;
 const MINIMUM_CHUNK_MS = 0.5;
 const MINIMUM_OWN_SHARE = 0.05;
@@ -13398,7 +13488,7 @@ const search = (
   if ((check.symmetry?.length ?? 0) > 0 && plains.isRecMaskUsed) throw REC_WIDE;
   const isKeyMade = (check.symmetry?.length ?? 0) > 0 || check.view !== undefined;
   if (isKeyMade && plains.recordWords > 0) throw REC_WIDE;
-  if ((check.symmetry?.length ?? 0) > 0 && plains.isStrMaskUsed) throw WIDE;
+  if ((check.symmetry?.length ?? 0) > 0 && plains.isStrMaskUsed) throw STR_WIDE;
   // TLC's permute can swap a model value for one of another type, whose comparisons with the state's other values throw.
   for (const images of check.symmetry ?? []) {
     for (const [name, image] of images) {
@@ -14114,6 +14204,14 @@ const search = (
   let mergeAt = -1;
   const getRecordCount = () =>
     program.plains.recPoolList.reduce((count, recPool) => count + recPool.count, 0);
+  let sentRules = 0;
+  const sendRecords = (active: TypedWorkers) => {
+    const recPools = program.plains.recPoolList.map((recPool) => recPool.getWorkerData());
+    const fasterRules = compiled.rules?.fasterRules.slice(sentRules) ?? [];
+    sentRules += fasterRules.length;
+    if (recPools.length + fasterRules.length > 0) active.loadRecords(recPools, fasterRules);
+    return recPools;
+  };
   const createAhead = (
     first: number,
     active: TypedWorkers,
@@ -14131,7 +14229,7 @@ const search = (
     const lead = isImaged ? 1 : FINGERPRINT_LEAD;
     const parties = isMainExpanding ? active.count + 1 : active.count;
     const maximumPending = isMainExpanding ? SECOND_THREAD_PENDING_CHUNKS : MAXIMUM_PENDING_CHUNKS;
-    const recordCount = getRecordCount();
+    let recordCount = getRecordCount();
     let base = first;
     let dispatched = first;
     let ownShare = 1;
@@ -14264,13 +14362,14 @@ const search = (
       return true;
     };
     const mergeChunk = (merged: number, onWait: () => boolean) => {
-      const chunkEnd = chunks.get(merged) ?? merged;
       const result = active.receive(merged, onWait);
-      if (result.isFailed) {
+      const isRestExpanded = result.isRecordMissing && isMainExpanding && live === undefined;
+      if (result.isFailed && !isRestExpanded) {
         isHandoffRetried = result.isRecordMissing && (livePlan === undefined || isPageKept);
         return merged;
       }
       chunks.delete(merged);
+      const chunkEnd = merged + result.count;
       const records = result.records;
       const bytes = result.bytes;
       const srcWords = new Int32Array(bytes.buffer);
@@ -14424,8 +14523,10 @@ const search = (
         stateMs = (stateMs + (performance.now() - ownStartedAt) / (merged - ownFirst)) / 2;
       }
       while (merged < statistics.distinct) {
-        isHandoffRetried = getRecordCount() !== recordCount;
-        if (isHandoffRetried) break;
+        if (getRecordCount() !== recordCount) {
+          recordCount = getRecordCount();
+          sendRecords(active);
+        }
         dispatched = Math.max(dispatched, merged);
         moveReader(merged);
         dispatchAhead();
@@ -14438,7 +14539,7 @@ const search = (
         }
         waits = 0;
         const chunkEnd = mergeChunk(merged, countWait);
-        if (chunkEnd === merged) break;
+        if (chunks.has(merged)) break;
         merged = chunkEnd;
         if (waits > 0) ownShare = Math.min(ownShare * 1.1, MAXIMUM_OWN_SHARE);
       }
@@ -14469,12 +14570,11 @@ const search = (
     if (workerProgram === undefined) {
       workerProgram = createWorkerProgram();
       active.load(workerProgram);
+      sentRules = 0;
       return index;
     }
     if (!active.isReady()) return index;
-    const recPools = program.plains.recPoolList.map((recPool) => recPool.getWorkerData());
-    const fasterRules = compiled.rules?.fasterRules ?? [];
-    if (recPools.length + fasterRules.length > 0) active.loadRecords(recPools, fasterRules);
+    const recPools = sendRecords(active);
     const mainExpander =
       isMainExpanding && live
         ? createChunkExpander(workerProgram, check.engine?.replaceSearch)

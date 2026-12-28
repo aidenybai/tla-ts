@@ -30,7 +30,10 @@ export interface SpecRules {
   init: string | undefined;
   next: string;
   invariants: string[];
+  /** The variables that decide each invariant, or undefined if something else does too. */
+  invariantReads: (number[] | undefined)[];
   constraints: string[];
+  constraintReads: (number[] | undefined)[];
   actionConstraints: string[];
   actionProperties: string | undefined;
   /** Predicates of a step, and then one for each position that `liveStep` sets. */
@@ -60,6 +63,14 @@ const RULE_BODY = toRule(FINGERPRINT_BODY);
 const ignoreEmit = () => {};
 const NO_VALUES: Plain[] = [];
 const LARGEST_DIRECT_PREDICATE = 6;
+
+const areSame = (reads: number[], state: Plain[], parent: Plain[]) => {
+  for (let place = 0; place < reads.length; place++) {
+    const index = reads[place];
+    if (state[index] !== parent[index]) return false;
+  }
+  return true;
+};
 
 const createRuleKeys = (rules: SpecRules, inputs: CodeInputs, compiled: CompiledSpec) => {
   const represent =
@@ -213,7 +224,11 @@ const createRuleSteps = (
         rules.fasterRules,
       ),
     );
-  const createStatePredicate = (source: string, original: (typeof compiled.invariants)[number]) => {
+  const createStatePredicate = (
+    source: string,
+    original: (typeof compiled.invariants)[number],
+    reads: number[] | undefined,
+  ) => {
     const step = createRunner(getBody(source), { states: ["state", "parent"] });
     const initial = createRunner(getBody(source), {
       states: ["state"],
@@ -224,6 +239,9 @@ const createRuleSteps = (
     const stepState = new RuleInputs(step, 0, isArray);
     const stepParent = new RuleInputs(step, width, isArray);
     return (state: Plain[], parent?: Plain[]) => {
+      if (reads !== undefined && parent !== undefined && areSame(reads, state, parent)) {
+        return true;
+      }
       const runner = parent === undefined ? initial : step;
       if (runner === undefined) return original(state, parent);
       if (parent === undefined) {
@@ -320,10 +338,10 @@ const createRuleSteps = (
     init: emitInitial && ((emit) => emitInitial(NO_VALUES, emit)),
     next: createEmitter(rules.next, ["state"], compiled.next),
     invariants: compiled.invariants.map((invariant, index) =>
-      createStatePredicate(rules.invariants[index], invariant),
+      createStatePredicate(rules.invariants[index], invariant, rules.invariantReads[index]),
     ),
     constraints: compiled.constraints.map((constraint, index) =>
-      createStatePredicate(rules.constraints[index], constraint),
+      createStatePredicate(rules.constraints[index], constraint, rules.constraintReads[index]),
     ),
     actionConstraints: compiled.actionConstraints.map((constraint, index) =>
       createChangePredicate(rules.actionConstraints[index], constraint),

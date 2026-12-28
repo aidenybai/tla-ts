@@ -1132,6 +1132,175 @@ describe("rule engine", () => {
     expect(pools[2].records).toEqual(pools[0].records);
   });
 
+  it.each([
+    [
+      "nested loops over the ids of one set",
+      `for (let i = 0, a = RP[0].selectIds(state[0], 0), j; i < a.length && ((j = a[i]), true); i++) {
+        for (let k = 0, b = RP[0].selectIds(state[0], 1), n; k < b.length && ((n = b[k]), true); k++) {
+          if (RP[0].getField(0, n) !== RP[0].getField(1, j)) emit([state[0], [j, n, RP[0].getField(1, n)]], false);
+        }
+      }`,
+    ],
+    [
+      "a field that some records don't have",
+      `for (let i = 0, a = RP[0].selectIds(state[0], 1), j; i < a.length && ((j = a[i]), true); i++) {
+        emit([state[0], [RP[0].getField(1, j), RP[0].getField(2, j)]], false);
+      }`,
+    ],
+    [
+      "records that the loop adds",
+      `for (let i = 0, a = RP[0].selectIds(state[0], 0), j; i < a.length && ((j = a[i]), true); i++) {
+        const next = RP[0].withRecord(state[0], [0, RP[0].getField(1, j) + 4, 1]);
+        for (let k = 0, b = RP[0].selectIds(next, 0), n; k < b.length && ((n = b[k]), true); k++) emit([next, [n, RP[0].getField(1, n)]], false);
+      }`,
+    ],
+    [
+      "an operator that calls itself in a loop over ids",
+      `const f0 = (d, x) => { let r = x; for (let i = 0, a = RP[0].selectIds(state[0], d), j; i < a.length && ((j = a[i]), true); i++) {
+        r = d === 0 ? r : H.add(H.multiply(f0(d - 1, r) & 1023, 3), RP[0].getField(1, j)); } return r; };
+      emit([state[0], [f0(1, 5), f0(0, 6)]], false);`,
+    ],
+  ])("reads the fields of records by id for %s", (_name, source) => {
+    const compare = (left: Plain[], right: Plain[]) =>
+      Number(left[0]) - Number(right[0]) ||
+      Number(left[1]) - Number(right[1]) ||
+      Number(left[2] ?? 0) - Number(right[2] ?? 0);
+    const createPool = () => {
+      const pool = new RecPool(3, compare, undefined, 3);
+      pool.getId([1, 2]);
+      pool.getFilter([0, 0], 0);
+      pool.getFilter([1, 1], 2);
+      pool.getColumn([0, 0], 0);
+      pool.getColumn([1, 1], 1);
+      pool.getColumn([2, -1], 0);
+      return pool;
+    };
+    const pools = [createPool(), createPool(), createPool()];
+    const words = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
+    const compile = (pool: RecPool) =>
+      compileRule(source, {
+        constants: { H: HELPERS, RP: [pool] },
+        states: ["state"],
+        shapes: [words, words],
+        isStateEmitted: true,
+      });
+    const plain = compile(pools[1]);
+    const faster = compile(pools[2]);
+    const code = faster.getFasterCode();
+    // eslint-disable-next-line no-new-func
+    const generated = new Function("H", "RP", "state", "emit", source);
+    const random = createRandom(23);
+    for (let round = 0; round < 60; round++) {
+      const records = Array.from({ length: random(7) }, () =>
+        random(3) === 0 ? [1, random(4)] : [0, random(4), random(3)],
+      );
+      const collect = (
+        pool: RecPool,
+        run: (set: Plain[], emit: (next: Plain[]) => void) => void,
+      ) => {
+        const found: unknown[] = [];
+        try {
+          run(pool.pack(records), (next) => found.push(structuredClone(next)));
+        } catch (error) {
+          found.push(String(error));
+        }
+        return found;
+      };
+      const expected = collect(pools[0], (set, emit) =>
+        generated(HELPERS, [pools[0]], [set, []], emit),
+      );
+      for (const [index, program] of [plain, { ...faster, ...code }].entries()) {
+        const found = collect(pools[index + 1], (set, emit) => {
+          const runner = createRuleRunner(program, new Int32Array(0), () => {}, emit);
+          runner.references[0] = set;
+          runner.references[1] = [];
+          runner.run();
+        });
+        expect(found, JSON.stringify(records)).toEqual(expected);
+      }
+    }
+  });
+
+  it("keeps the fields of records by id as their pool grows, in the order of a sorted set", () => {
+    const pool = new RecPool(
+      3,
+      (left, right) => Number(right[1]) - Number(left[1]) || Number(left[0]) - Number(right[0]),
+      undefined,
+      2,
+    );
+    const first = pool.getId([0, 7, true]);
+    const filter = pool.getFilter([1, 1], 7);
+    const flags = pool.getColumn([2, -1], 0);
+    const indexes = pool.getColumn([1, 1], 7);
+    expect(pool.getColumn([2, -1], 0)).toBe(flags);
+    expect(pool.getColumn([1, 1], 0)).not.toBe(indexes);
+    const second = pool.getId([1, 9]);
+    const third = pool.getId([1, 7]);
+    const fourth = pool.getId([0, 2 ** 33, false]);
+    expect(pool.getField(flags, first)).toBe(1);
+    expect(pool.getField(flags, fourth)).toBe(0);
+    expect(() => pool.getField(flags, second)).toThrow();
+    expect(() => pool.getField(indexes, fourth)).toThrow();
+    expect(pool.getField(indexes, second)).toBe(2);
+    const set = pool.pack([
+      [1, 7],
+      [1, 9],
+      [0, 7, true],
+    ]);
+    expect(pool.selectIds(set, filter)).toEqual([first, third]);
+    const ids = new Int32Array(8);
+    expect(pool.writeIds(set, filter, ids)).toBe(2);
+    expect(pool.copyIds(ids, 2)).toEqual([first, third]);
+    const copy = new RecPool(3, undefined, structuredClone(pool.getWorkerData()));
+    expect(copy.getField(indexes, second)).toBe(2);
+    expect(copy.selectIds(set, filter)).toEqual([first, third]);
+  });
+
+  it.each([1, 3])(
+    "gives a worker's pool of %d words the records found since it started",
+    (words) => {
+      const pool = new RecPool(
+        3,
+        (left, right) => Number(right[1]) - Number(left[1]) || Number(left[0]) - Number(right[0]),
+        undefined,
+        words,
+      );
+      const getRecord = (id: number) =>
+        id % 3 === 0 ? [id % 4, id % 32] : [id % 4, id % 16, id % 5];
+      const filter = pool.getFilter([1, 1], 7);
+      const column = pool.getColumn([2, 2], 1);
+      pool.getId(getRecord(0));
+      const copy = new RecPool(3, undefined, structuredClone(pool.getWorkerData()));
+      const found = [getRecord(0)];
+      for (let id = 1; id < 30; id++) {
+        const record = getRecord(id);
+        expect(() => copy.getId([9, id])).toThrow();
+        expect(copy.lookup(record)).toBe(pool.lookup(record));
+        pool.getId(record);
+        found.push(record);
+        if (id % 4 !== 1) continue;
+        const version = copy.tablesVersion;
+        copy.grow(structuredClone(pool.getWorkerData()));
+        expect(copy.tablesVersion).not.toBe(version);
+        expect(found.map((item) => copy.lookup(item))).toEqual(
+          found.map((item) => pool.lookup(item)),
+        );
+        expect(copy.columns[column].values).toEqual(pool.columns[column].values);
+        expect(copy.rankFpExt).toEqual(pool.rankFpExt);
+        if (words === 1) {
+          const mask = found.reduce((bits, item) => bits | pool.maskOf(item), 0);
+          expect(copy.elements(mask)).toEqual(pool.elements(mask));
+          expect(copy.fast2).toEqual(pool.fast2);
+          expect(copy.fast3).toEqual(pool.fast3);
+          continue;
+        }
+        const set = pool.pack(found);
+        expect(copy.expand(set)).toEqual(pool.expand(set));
+        expect(copy.selectIds(set, filter)).toEqual(pool.selectIds(set, filter));
+      }
+    },
+  );
+
   it("runs programs over arrays as the generated code does, also when they fail", () => {
     const list = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
     const lists = { kind: "array" as const, item: list, fields: [] };

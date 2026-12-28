@@ -72,7 +72,6 @@ const isConstant = (piece: Piece) =>
 class Mover {
   readonly bits: Int32Array;
   readonly slices: Int32Array;
-  readonly words: Int32Array;
 
   constructor(slices: Int32Array) {
     this.bits = new Int32Array(2 * BIT_COUNT);
@@ -80,23 +79,27 @@ class Mover {
       this.bits[2 * bit + (bit < 32 ? LOW : HIGH)] = 1 << (bit & 31);
     }
     this.slices = slices;
-    this.words = new Int32Array(2);
   }
 
   advance(length: number) {
     for (let bit = 0; bit < BIT_COUNT && length > 0; bit++) {
-      const words = this.bits.subarray(2 * bit, 2 * bit + 2);
-      hashZeros(words, HIGH, LOW, this.slices, length);
+      hashZeros(this.bits, 2 * bit + HIGH, 2 * bit + LOW, this.slices, length);
     }
   }
 
   move(entry: Extension): Extension {
+    const bits = this.bits;
+    const entryHigh = entry[1] | 0;
+    const entryLow = entry[2] | 0;
     let high = 0;
     let low = 0;
-    for (let bit = 0; bit < BIT_COUNT; bit++) {
-      if ((((bit < 32 ? entry[2] : entry[1]) >>> (bit & 31)) & 1) === 0) continue;
-      high ^= this.bits[2 * bit + HIGH];
-      low ^= this.bits[2 * bit + LOW];
+    for (let bit = 0; bit < 32; bit++) {
+      const lowMask = -((entryLow >>> bit) & 1);
+      const highMask = -((entryHigh >>> bit) & 1);
+      const lowPlace = 2 * bit;
+      const highPlace = lowPlace + 64;
+      high ^= (bits[lowPlace + HIGH] & lowMask) ^ (bits[highPlace + HIGH] & highMask);
+      low ^= (bits[lowPlace + LOW] & lowMask) ^ (bits[highPlace + LOW] & highMask);
     }
     return [entry[0], high, low];
   }

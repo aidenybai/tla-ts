@@ -24,6 +24,27 @@ export interface StatePlan {
   shapes: StatePlan[][];
 }
 
+/** A plan whose fields native code reads directly, also when the plan came from another thread. */
+export class PlanNode {
+  readonly kind: number;
+  readonly byteCount: number;
+  readonly isRecursive: boolean;
+  readonly items: PlanNode[];
+  readonly shapes: PlanNode[][];
+
+  constructor(plan: StatePlan, nodes: Map<StatePlan, PlanNode>) {
+    nodes.set(plan, this);
+    this.kind = plan.kind;
+    this.byteCount = plan.byteCount;
+    this.isRecursive = plan.isRecursive;
+    this.items = plan.items.map((item) => getPlanNode(item, nodes));
+    this.shapes = plan.shapes.map((shape) => shape.map((item) => getPlanNode(item, nodes)));
+  }
+}
+
+export const getPlanNode = (plan: StatePlan, nodes: Map<StatePlan, PlanNode>): PlanNode =>
+  nodes.get(plan) ?? new PlanNode(plan, nodes);
+
 export interface VariablePlan {
   plan: StatePlan;
   hashKind: number;
@@ -62,7 +83,7 @@ const toWord = (value: Plain): number => {
   throw DEOPT;
 };
 
-const getWord = (plan: StatePlan, value: Plain) =>
+const getWord = (plan: PlanNode, value: Plain) =>
   plan.kind === PlanKind.Option && typeof value === "number" ? value + 2 : toWord(value);
 
 export class StateWriter {
@@ -105,7 +126,7 @@ export class StateWriter {
     this.offset = offset;
   }
 
-  write(plan: StatePlan, value: Plain) {
+  write(plan: PlanNode, value: Plain) {
     switch (plan.kind) {
       case 0 satisfies typeof PlanKind.Scalar:
         this.writeNumber(toWord(value));
@@ -194,14 +215,14 @@ export class StateWriter {
 const MAXIMUM_READ_PARTS = 256;
 
 interface ReadPart {
-  plan: StatePlan;
+  plan: PlanNode;
   parts: ReadPart[];
   /** Where the bytes of the earlier value start in those of the array that holds it. */
   start: number;
   length: number;
 }
 
-const createReadPart = (plan: StatePlan, budget: { parts: number }): ReadPart => {
+const createReadPart = (plan: PlanNode, budget: { parts: number }): ReadPart => {
   budget.parts--;
   const isSplit =
     plan.kind === PlanKind.Fixed &&
@@ -323,13 +344,13 @@ class StateReader {
     return first === ATOM_ESCAPE ? ATOM_BASE + this.readNumber() : this.readNumber();
   }
 
-  readItems(plans: StatePlan[], length: number): Plain[] {
+  readItems(plans: PlanNode[], length: number): Plain[] {
     const items: Plain[] = [];
     for (let index = 0; index < length; index++) items[index] = this.read(plans[index]);
     return items;
   }
 
-  read(plan: StatePlan): Plain {
+  read(plan: PlanNode): Plain {
     switch (plan.kind) {
       case 0 satisfies typeof PlanKind.Scalar:
         return this.readNumber();
@@ -384,7 +405,7 @@ const FIRST_ATOM_MARK = 0x5bd1e995;
 const SECOND_ATOM_MARK = 0x1b56c4e9;
 
 const hashFields = (
-  plans: StatePlan[],
+  plans: PlanNode[],
   value: Plain,
   firstSeed: number,
   secondSeed: number,
@@ -413,7 +434,7 @@ const hashFields = (
 };
 
 const hashList = (
-  plan: StatePlan,
+  plan: PlanNode,
   value: Plain,
   firstSeed: number,
   secondSeed: number,
@@ -453,16 +474,16 @@ const hashList = (
 
 const MAXIMUM_LEAVES = 256;
 
-const isScalarPlan = (plan: StatePlan) => plan.kind <= PlanKind.Mixed;
+const isScalarPlan = (plan: PlanNode) => plan.kind <= PlanKind.Mixed;
 
-const isRecordPlan = (plan: StatePlan) =>
+const isRecordPlan = (plan: PlanNode) =>
   plan.kind === PlanKind.Fixed && plan.items.length > 0 && plan.items.every(isScalarPlan);
 
 interface HashPart {
   leaf: number;
-  fields: StatePlan[];
+  fields: PlanNode[];
   /** The plan of the items of a list. */
-  item: StatePlan | undefined;
+  item: PlanNode | undefined;
   parts: HashPart[];
 }
 
@@ -581,9 +602,9 @@ class PartHasher {
   }
 }
 
-const createPartHasher = (plan: StatePlan, firstSeed: number, secondSeed: number) => {
+const createPartHasher = (plan: PlanNode, firstSeed: number, secondSeed: number) => {
   let leafCount = 0;
-  const createPart = (inner: StatePlan): HashPart | undefined => {
+  const createPart = (inner: PlanNode): HashPart | undefined => {
     if (inner.kind === PlanKind.List && isRecordPlan(inner.items[0])) {
       return { leaf: leafCount++, fields: [], item: inner.items[0], parts: [] };
     }
@@ -607,6 +628,9 @@ const createPartHasher = (plan: StatePlan, firstSeed: number, secondSeed: number
 /** Writes and reads states in the format of the generated code, and hashes them. */
 export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean): StateCodec => {
   const count = variables.length;
+  const nodes = new Map<StatePlan, PlanNode>();
+  const plans = variables.map((variable) => getPlanNode(variable.plan, nodes));
+  const hashKinds = Int32Array.from(variables, (variable) => variable.hashKind);
   const firstSeeds = Int32Array.from(variables, (_variable, index) => mixHash(0x811c9dc5 ^ index));
   const secondSeeds = Int32Array.from(variables, (_variable, index) => mixHash(0x9747b28c ^ index));
   const starts = new Int32Array(count + 1);
@@ -614,8 +638,8 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
   const knownStates = new Int32Array(count);
   const knownValues: (Plain | undefined)[] = variables.map(() => undefined);
   const budget = { parts: MAXIMUM_READ_PARTS };
-  const readParts = variables.map((variable) =>
-    variable.plan.kind > PlanKind.Mixed ? createReadPart(variable.plan, budget) : undefined,
+  const readParts = plans.map((plan) =>
+    plan.kind > PlanKind.Mixed ? createReadPart(plan, budget) : undefined,
   );
   let isRepeatable = false;
   let earlierStart = 0;
@@ -623,7 +647,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
   const reader = new StateReader();
   const hashers = variables.map((variable, index) =>
     variable.hashKind === HashKind.Bytes
-      ? createPartHasher(variable.plan, firstSeeds[index], secondSeeds[index])
+      ? createPartHasher(plans[index], firstSeeds[index], secondSeeds[index])
       : undefined,
   );
   const isArenaUsed = variables.some(
@@ -641,12 +665,12 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
   const isCurrent = (index: number, value: Plain) =>
     stateCount !== 0 && Array.isArray(value) && value === current[index];
   const hashVariable = (index: number, value: Plain, output: StateWriter | undefined) => {
-    const variable = variables[index];
+    const plan = plans[index];
     const first = firstSeeds[index];
     const second = secondSeeds[index];
-    switch (variable.hashKind) {
+    switch (hashKinds[index]) {
       case 0 satisfies typeof HashKind.Word: {
-        const word = getWord(variable.plan, value);
+        const word = getWord(plan, value);
         const firstWord = Math.imul(word ^ first, 0x85ebca6b);
         const firstMixed = Math.imul(firstWord ^ (firstWord >>> 13), 0xc2b2ae35);
         const secondWord = Math.imul(word ^ second, 0x27d4eb2d);
@@ -656,7 +680,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
         return;
       }
       case 1 satisfies typeof HashKind.Fields:
-        hashFields(variable.plan.items, value, first, second, part);
+        hashFields(plan.items, value, first, second, part);
         return;
       case 2 satisfies typeof HashKind.Integers: {
         const items = getItems(value);
@@ -683,7 +707,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
         }
         if (output === undefined) throw DEOPT;
         const start = output.offset - output.arena.start;
-        output.write(variable.plan, value);
+        output.write(plan, value);
         hashBytes(output.data, output.arena.start + start, output.offset, first, second, part);
       }
     }
@@ -694,7 +718,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
       for (let index = 0; index < count; index++) {
         const value = state[index];
         if (isCurrent(index, value)) output.copy(source, starts[index], starts[index + 1]);
-        else output.write(variables[index].plan, value);
+        else output.write(plans[index], value);
       }
       output.finish();
     },
@@ -747,7 +771,7 @@ export const createStateCodec = (variables: VariablePlan[], isInPlace: boolean):
         const readPart = readParts[index];
         const start = starts[index] - earlierStart;
         starts[index] = reader.offset;
-        if (readPart === undefined) state[index] = reader.read(variables[index].plan);
+        if (readPart === undefined) state[index] = reader.read(plans[index]);
         else if (isRepeating) state[index] = reader.readPart(readPart, start, current[index]);
         else state[index] = reader.readFirst(readPart);
       }
