@@ -328,7 +328,20 @@ describe("rule engine", () => {
       "let c = 0; for (let i = 0; i < state[0].length; i++) for (let j = 0; j < i; j++) { if (state[0][j] === 2) break; c = c * 2 + j + 1; } emit([[c], state[1]], false);",
       "let i = 0; for (; i < state[1].length; i++) if (state[1][i].length === 1) break; emit([[i, state[1].length], state[1]], false);",
     ];
+    const constantSources = [
+      "const K = [[1, 2], [3, 1], [2, 2]]; const sum = (s) => s.length === 0 ? 0 : (() => { let l; const lf = () => s[0]; return H.add(((l ??= lf())[0] === state[0][0] ? 10 : (l ??= lf())[1]), sum(H.tail(s))); })(); emit([[sum(K), sum([])], state[1]], sum(H.tail(K)) > 9);",
+      "const K = [1, 2, 3, 4, 5, 6, 7, 8, 9]; const sum = (s) => s.length === 0 ? state[0].length : s[0] * sum(H.tail(s)) - 1; emit([[sum(H.tail(H.tail(K)))], state[1]], false);",
+      "const T = H.append([4, 5, 6, 7, 8, 9, 10, 11, 12], 13); const long = (s) => s.length === 0 ? 1 : state[0][1] + long(H.tail(s)); emit([[long(T.concat(T))], state[1]], false);",
+      "let x = 1; const read = () => x; const y = read(); x = state[0][0]; const z = read(); x = 7; emit([[y, z, read()], state[1]], false);",
+      "let x = 1; const bump = () => { x += 2; return x; }; const y = bump(); const z = bump(); emit([[x, y, z], state[1]], false);",
+      "let x = 1; const read = () => x; if (state[0][0] === 3) x = 2; const y = read(); let z = 0; for (let i = 0; i < state[0].length; i++) { x = i; z = z * 4 + read(); } emit([[x, y, z, read()], state[1]], false);",
+      "const pick = (n) => { const r = []; for (let i = 0, q; i < n && ((q = i * i), true); i++) { if (q === 4) continue; if (q > 20) break; { const q = 1; r.push(q); } r.push(q); } return r; }; const k = pick(9); let c = 0; for (let i = 0; i < k.length; i++) c = c * 3 + k[i] + state[0][0]; emit([k, [[c]]], false);",
+      "const safe = (n) => { if (n > 1) return -n; else return H.deopt(); }; const both = (n) => (n > 5 || n === 2) && !(n === 7) ? n >>> 1 : ~n; emit([[safe(3), both(2), both(7), both(8), both(-1)], state[1]], false);",
+      "let k; const kf = () => [2, 3]; let r = 0; if (state[0].length > 2) r = (k ??= kf())[1]; r = r + (k ??= kf())[0]; emit([[r], state[1]], false);",
+      "const add = (a, b) => H.add(a, b); const f = () => add(2147483647, 1); emit([[add(2, 3), state[0][0] < 100 ? 1 : f()], state[1]], false);",
+    ];
     sources.push(
+      ...constantSources,
       ...sameSources,
       ...helperSources,
       ...mixedSources,

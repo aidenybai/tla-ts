@@ -23,6 +23,12 @@ import {
   WORD_RESULTS,
 } from "./rule-operations";
 import { ARRAY_RESULTS, getOperandKind, OperandKind, type RuleRegisters } from "./rule-operands";
+import {
+  ClosedFunction,
+  evaluateConstant,
+  type ConstantScope,
+  type Outside,
+} from "./rule-constants";
 import { getEffects, Liveness } from "./rule-liveness";
 import { mergeCopies } from "./rule-copies";
 import { specializePaths } from "./rule-paths";
@@ -194,6 +200,9 @@ const RESULT_GUESSES: RuleShape[] = [{ kind: "word" }, { kind: "boolean" }, UNKN
 const BOOLEAN_OPERATORS = new Set(["===", "!==", "<", ">", "<=", ">=", "&&", "||"]);
 const MAXIMUM_CALL_DEPTH = 64;
 const MAXIMUM_INLINE_TURNS = 2;
+const MAXIMUM_CONSTANT_TURNS = 16;
+const MAXIMUM_CONSTANT_STEPS = 1 << 18;
+const CONSTANT_TABLES = new Set(["K", "D", "R", "RI", "B", "S", "L"]);
 
 const PURE_HELPERS = new Set([
   "packPick",
@@ -244,6 +253,7 @@ const LIST_ITEMS = new Map<string, RuleShape>([
   ["sequences", MIXED],
 ]);
 const ARRAY_HELPERS = new Set(["append", "tail", "setAt"]);
+const CONSTANT_HELPERS = new Set([...PURE_HELPERS, ...ARRAY_HELPERS]);
 const RECORD_HELPERS = new Set([
   "has",
   "lookup",
@@ -813,6 +823,7 @@ class RuleCompiler {
   namedReferences: Set<number>;
   work: number;
   unrolling: number;
+  evaluation: ConstantScope;
   level: { value: number } | undefined;
   levelRegister: number;
 
@@ -851,6 +862,7 @@ class RuleCompiler {
     this.namedReferences = new Set();
     this.work = 0;
     this.unrolling = 0;
+    this.evaluation = { helpers: Object(scope.constants.H), names: CONSTANT_HELPERS, steps: 0 };
     this.level = undefined;
     this.levelRegister = -1;
   }
@@ -900,6 +912,7 @@ class RuleCompiler {
   }
 
   start() {
+    this.evaluation.steps = MAXIMUM_CONSTANT_STEPS;
     const width = this.scope.shapes.length;
     this.code = [];
     this.registers = [];
@@ -1665,9 +1678,43 @@ class RuleCompiler {
     throw new Restart();
   }
 
+  getOutside(scopes: Scope[]): Outside {
+    const read = (name: string) => {
+      const variable = scopes.findLast((scope) => scope.has(name))?.get(name);
+      if (variable === undefined || variable.register !== -1 || variable.isStale) return undefined;
+      const value = variable.value;
+      if (value?.kind === "function") {
+        return { value: new ClosedFunction(value.definition, this.getOutside(value.scopes)) };
+      }
+      if (value?.kind !== "constant" || value.value === undefined) return undefined;
+      const known = value.value;
+      const isFixed = isScalar(known) || Array.isArray(known) || known instanceof PlainFunction;
+      if (variable.node === this.scope ? !isFixed && !CONSTANT_TABLES.has(name) : !isFixed) {
+        return undefined;
+      }
+      return { value: known };
+    };
+    return { read };
+  }
+
+  getKnown(expression: RuleExpression): Value | undefined {
+    const value = evaluateConstant(expression, this.getOutside(this.scopes), this.evaluation);
+    return value === undefined ? undefined : { kind: "constant", value };
+  }
+
+  isUnrolled(inputs: RuleExpression[], turns: number) {
+    return (
+      this.unrolling === 0 &&
+      turns <= MAXIMUM_CONSTANT_TURNS &&
+      this.exits.length < MAXIMUM_CALL_DEPTH / 2 &&
+      inputs.every((input) => this.getKnown(input) !== undefined)
+    );
+  }
+
   callFunction(value: Value & { kind: "function" }, inputs: RuleExpression[], exit: Exit) {
     const definition = value.definition;
-    if (this.calling.filter((caller) => caller === definition).length > MAXIMUM_INLINE_TURNS) {
+    const turns = this.calling.filter((caller) => caller === definition).length;
+    if (turns > MAXIMUM_INLINE_TURNS && !this.isUnrolled(inputs, turns)) {
       this.addRecursive(definition);
       for (const caller of getSelfCallers(this.statements)) {
         if (!this.recursive.has(caller)) this.addRecursive(caller);
@@ -2794,6 +2841,12 @@ class RuleCompiler {
 
   getLazy(variable: Variable, expression: RuleExpression): Value {
     if (variable.value !== undefined && !variable.isStale) return variable.value;
+    const known = this.boxed.has(variable.node) ? undefined : this.getKnown(expression);
+    if (known !== undefined) {
+      variable.value = known;
+      variable.isLazy = true;
+      return known;
+    }
     const computed = this.createLabel();
     let kept: Value | undefined;
     this.addJump(computed, Operation.JumpNotEqual, variable.flag, this.getWord(0));
@@ -2995,6 +3048,12 @@ class RuleCompiler {
       return this.compute(Operation.Load, this.getTable(bytes), this.getNumber(index));
     }
     if (object.value instanceof Int32Array) {
+      const table = expression.object;
+      const isFixed =
+        table.kind === "index" && table.object.kind === "name" && table.object.name === "D";
+      if (isFixed && index.kind === "constant") {
+        return { kind: "constant", value: object.value[Number(index.value)] };
+      }
       return this.compute(Operation.Load, this.getTable(object.value), this.getNumber(index));
     }
     if (!Array.isArray(object.value)) throw new UnsupportedRule("indexed object");
@@ -3017,6 +3076,10 @@ class RuleCompiler {
   call(expression: RuleExpression & { kind: "call" }): Value {
     const callee = expression.callee;
     const inputs = expression.inputs;
+    if (callee.kind !== "member") {
+      const known = this.getKnown(expression);
+      if (known !== undefined) return known;
+    }
     if (this.isEmit(callee) && this.scope.isStateEmitted === true) {
       this.emitState(inputs);
       return { kind: "constant", value: undefined };
@@ -3073,6 +3136,9 @@ class RuleCompiler {
     }
     const target = this.getValue(callee.object);
     if (target.kind === "array" || (target.kind === "constant" && Array.isArray(target.value))) {
+      if (target.kind === "constant" && callee.property === "push") {
+        throw new UnsupportedRule("push to a constant");
+      }
       return this.callArray(this.getArray(target), callee.property, inputs);
     }
     if (target.kind !== "constant") throw new UnsupportedRule(callee.property);
