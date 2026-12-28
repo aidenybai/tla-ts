@@ -158,6 +158,27 @@ describe("moves the focus of a mounted React component as Chrome 159 does", () =
     expect(outcome.verdict).toBe(PASSING);
   });
 
+  it("submits a form from its text field, and not from the checkbox beside it", () => {
+    const outcome = checkComponents(
+      "focus.tsx",
+      useComponent("Search", ["click input 2", "click input 3", "submit form 1"]),
+      [
+        ...exportOnly("Search"),
+        [
+          '<input />\n      <i id="search">',
+          '<input type="checkbox" />\n<input />\n<i id="search">',
+        ],
+        [
+          "setSent(describe(document.activeElement))",
+          'setSent(String(document.activeElement?.matches("[type]")))',
+        ],
+        ['getText("search") !== "body"', 'getText("search") !== "true"'],
+      ],
+    );
+    expect(getShown(outcome.node)).toEqual(["nothing", "nothing", "nothing", "false"]);
+    expect(outcome.verdict).toBe(PASSING);
+  });
+
   it.each([
     ["a second field", "<input />\n<input />"],
     ["only a checkbox", '<input type="checkbox" />'],
