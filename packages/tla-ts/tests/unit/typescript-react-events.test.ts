@@ -213,6 +213,7 @@ describe("checks the React components a file exports as React renders them in No
       "<fieldset disabled><legend><button>Send</button></legend></fieldset>",
     ],
     ["with one field and no submit button", '<button type="button">Clear</button>'],
+    ["with one text field, a date field and no submit button", '<input type="date" disabled />'],
     ["with two fields and a submit button", '<input /><input type="submit" />'],
   ])("submits a form %s", (_form, content) => {
     const outcome = checkComponents("search.tsx", SEARCH, [["<p>{query}</p>", content]]);

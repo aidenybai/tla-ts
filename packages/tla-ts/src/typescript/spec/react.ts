@@ -1244,6 +1244,7 @@ const isSubmittable = (form) => {
     element.hasAttribute("form") ? element.getAttribute("form") === form.getAttribute("id") : getElements(form).includes(element),
   );
   const buttons = elements.filter(isSubmitButton);
+  // Chrome submits no form from a date or time field, and the HTML standard does.
   const fields = elements.filter(
     (element) =>
       element.tagName === "INPUT" && ![...UNTYPED, ...UNLISTED, "hidden"].includes(element.type),
