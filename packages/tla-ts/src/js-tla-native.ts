@@ -2891,6 +2891,26 @@ const createEsRuntimeOperators = (
       getOwnDescriptor(getValue(args[0]), getValue(args[1]), getConstant(context, "Absent")),
     ),
     createTaskRun("RunTasks", 1, callReplaced),
+    {
+      kind: "Builtin",
+      name: "MetCall",
+      arity: 2,
+      evaluate: (args, context) => {
+        const runtime = context?.environment.runtime;
+        const name = getUnitsText(getField(getValue(args[1]), FIELDS.value));
+        if (runtime !== undefined && name !== undefined) {
+          runtime.reportedEvents.add(`law ${name}`);
+          if (!runtime.metLaws.has(name)) {
+            runtime.metLaws.add(name);
+            runtime.onLawMet?.(name);
+          }
+        }
+        return callReplaced("MetCall", args, context);
+      },
+      evaluateUnary: undefined,
+      evaluateBinary: undefined,
+      isReplacedBodyAnalyzed: true,
+    },
     define("UnhandledRejection", 1, (args, context) => {
       const state = getValue(args[0]);
       const objects = getField(state, FIELDS.objs);
