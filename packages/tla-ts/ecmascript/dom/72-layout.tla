@@ -1238,15 +1238,8 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
       offset == CASE free < 0 -> IF isRight THEN free ELSE 0 [] align \in {N("center"), N("-webkit-center")} -> spare \div 2 [] align \in {N("right"), N("-webkit-right")} -> spare [] align = N("end") -> IF isRight THEN 0 ELSE spare
                   [] align \in {N("left"), N("-webkit-left")} -> 0 [] align = N("-ruby-center") \/ (align \in {N("-ruby-space-between"), N("-ruby-space-around")} /\ spread.count = 0) -> spare \div 2
                   [] isShared /\ spread.count # 0 -> spread.lead [] OTHER -> IF isRight THEN spare ELSE 0
-      Shift(up, style, above, below) ==
-        LET at == LayoutAlign(style)
-            font == LayoutFont(style)
-            length == LayoutLength(N("baseline-shift"), at, font.line)
-        IN CASE at = N("baseline") -> up.shift [] at = N("sub") -> up.shift + up.font.size \div 5 [] at = N("super") -> up.shift - up.font.size \div 3
-             [] at = N("middle") -> up.shift - up.font.high \div 2 + (above - below) \div 2 [] at = N("text-top") -> up.shift - up.font.ascent + above [] at = N("text-bottom") -> up.shift + up.font.descent - below
-             [] length # Absent -> up.shift - length [] OTHER -> up.shift
       \* The boxes that align with an edge of the line have a baseline of their own: the first of these groups holds the others.
-      Edge(style) == LET at == LayoutAlign(style) IN IF at \in {N("top"), N("bottom")} THEN at ELSE <<>>
+      Edge(style) == LET at == LayoutAlign(style) IN IF at \in {N("top"), N("center"), N("bottom")} THEN at ELSE <<>>
       Group(above, below, edge) == [above |-> above, below |-> below, edge |-> edge]
       top == [box |-> box, shift |-> 0, font |-> root, x |-> 0, isFirst |-> TRUE, by |-> <<0, 0>>, own |-> 1]
       left == band[1] + offset + (IF isRight THEN kept - hanging ELSE acc.indent)
@@ -1266,10 +1259,10 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
         LET up == state.stack[Len(state.stack)]
             after == state.x + item.w
             font == LayoutFont(item.box.v)
-            place == Shift(up, item.box.v, Above(font), font.line - Above(font))
+            place == BaselineShift(up, item.box.v, Above(font), font.line - Above(font), LAMBDA word : BaselineAt(item.box.v, font, word))
             laid == item.laid
             above == IF laid.base = Absent THEN IF root.up = "none" THEN laid.h ELSE laid.h \div 2 ELSE IF isFlipped THEN laid.h - laid.base ELSE laid.base
-            low == Shift(up, item.box.v, above, laid.h - above)
+            low == BaselineShift(up, item.box.v, above, laid.h - above, LAMBDA word : IF laid.base = Absent THEN BaselineMade(above, laid.h - above, word) ELSE BaselineAt(item.box.v, font, word))
             edge == Edge(item.box.v)
             isEdged == edge # <<>>
             group == IF isEdged THEN Len(state.groups) + 1 ELSE up.own
@@ -1291,7 +1284,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
       \* A line grows upward for a box at its bottom that is taller than the rest (CSS Inline 3 §2.2 leaves this open).
       high == IF tallest.edge = N("bottom") THEN LayoutMax(groups[1].above, tallest.tall - groups[1].below) ELSE groups[1].above
       height == LayoutMax(high + groups[1].below, tallest.tall)
-      Base(part) == acc.bottom + (CASE part.own = 1 -> high [] groups[part.own].edge = N("top") -> groups[part.own].above [] OTHER -> height - groups[part.own].below)
+      Base(part) == acc.bottom + (CASE part.own = 1 -> high [] groups[part.own].edge = N("top") -> groups[part.own].above [] groups[part.own].edge = N("center") -> (height + groups[part.own].above - groups[part.own].below) \div 2 [] OTHER -> height - groups[part.own].below)
       own == acc.bottom + (IF isFlipped THEN height - high ELSE high)
       Down(edge, deep) == IF isFlipped THEN 2 * acc.bottom + height - edge - deep ELSE edge
       Mark(state, item) == IF item.k \in {"open", "close"} THEN [Step(state, item) EXCEPT !.parts = <<>>] ELSE state

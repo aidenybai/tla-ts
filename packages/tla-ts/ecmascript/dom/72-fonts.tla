@@ -65,6 +65,17 @@ FontMapOf(bytes, tables) ==
       plain == SelectSeq(all, LAMBDA one : one.format \in {0, 6})
       best == wide \o near \o plain
   IN IF best = <<>> THEN Absent ELSE [best[1] EXCEPT !.encoding = IF best[1].platform = 3 /\ @ = 0 THEN "symbols" ELSE "unicode"]
+\* The baselines that a font has for lines from left to right (OpenType's BASE table).
+FontBases(bytes, at) ==
+  LET axis == at + FontShort(bytes, at + 4)
+      tags == axis + FontShort(bytes, axis)
+      scripts == axis + FontShort(bytes, axis + 2)
+      Script(i) == [tag |-> FontTag(bytes, scripts + 2 + 6 * (i - 1)), at |-> scripts + FontShort(bytes, scripts + 6 * i)]
+      all == [i \in 1..FontShort(bytes, scripts) |-> Script(i)] \o <<>>
+      best == SelectSeq(all, LAMBDA one : one.tag = N("DFLT")) \o SelectSeq(all, LAMBDA one : one.tag = N("latn")) \o all
+      values == best[1].at + FontShort(bytes, best[1].at)
+      Step(acc, i) == (FontTag(bytes, tags + 4 * i - 2) :> FontSigned(bytes, values + FontShort(bytes, values + 2 + 2 * i) + 2)) @@ acc
+  IN IF FontShort(bytes, at + 4) = 0 THEN <<>> ELSE IF all = <<>> \/ FontShort(bytes, axis) = 0 THEN <<>> ELSE IF FontShort(bytes, best[1].at) = 0 THEN <<>> ELSE WebFold(Step, <<>>, [i \in 1..FontShort(bytes, tags) |-> i] \o <<>>)
 FontRead(bytes) ==
   LET lead == IF Len(bytes) < 12 THEN <<>> ELSE FontTag(bytes, 0)
       file ==
@@ -82,7 +93,7 @@ FontRead(bytes) ==
       units == FontShort(all, head + 18)
       map == FontMapOf(all, tables)
   IN IF tables = Absent THEN Absent ELSE IF ~(FontNeeded \subseteq DOMAIN tables) THEN Absent ELSE IF units = 0 \/ map = Absent THEN Absent
-     ELSE [bytes |-> all, tables |-> tables, units |-> units, ascent |-> FontSigned(all, from), descent |-> 0 - FontSigned(all, from + 2), high |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 86), cap |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 88), gap |-> FontSigned(all, from + 4),
+     ELSE [bytes |-> all, tables |-> tables, units |-> units, ascent |-> FontSigned(all, from), descent |-> 0 - FontSigned(all, from + 2), high |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 86), cap |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 88), gap |-> FontSigned(all, from + 4), bases |-> IF N("BASE") \in DOMAIN tables THEN FontBases(all, tables[N("BASE")].at) ELSE <<>>,
            metrics |-> FontShort(all, hhea + 34), glyphs |-> FontShort(all, tables[N("maxp")].at + 4), map |-> map]
 \* The first of some sorted groups whose end isn't before a code point, by halves.
 FontSearch(End(_), low, high, code) ==

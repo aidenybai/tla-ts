@@ -5524,6 +5524,7 @@ RECURSIVE FontWoff(_)
 RECURSIVE FontBase128(_, _, _)
 RECURSIVE FontWoff2(_)
 RECURSIVE FontMapOf(_, _)
+RECURSIVE FontBases(_, _)
 RECURSIVE FontRead(_)
 RECURSIVE FontGlyph(_, _)
 RECURSIVE FontWidth(_, _)
@@ -5670,6 +5671,9 @@ RECURSIVE BalanceIsOn(_)
 RECURSIVE BalanceNoted(_, _)
 RECURSIVE BalanceRoom(_, _)
 RECURSIVE BalanceBegun(_, _, _, _, _, _, _, _)
+RECURSIVE BaselineAt(_, _, _)
+RECURSIVE BaselineMain(_, _)
+RECURSIVE BaselineMade(_, _, _)
 RECURSIVE BidiCell(_)
 RECURSIVE BidiControl(_)
 RECURSIVE BidiFirst(_, _, _, _)
@@ -38607,6 +38611,15 @@ BalanceNone == [lean |-> 0, count |-> 0, sum |-> 0, most |-> LayoutLimit, stop |
 BalanceHalved(low, high, IsKept(_)) ==
   LET Halve[pair \in (0..LayoutLimit) \X (0..LayoutLimit)] == LET middle == (pair[1] + pair[2]) \div 2 IN IF pair[1] + 64 >= pair[2] THEN pair[2] ELSE IF IsKept(middle) THEN Halve[<<pair[1], middle>>] ELSE Halve[<<middle, pair[2]>>]
   IN Halve[<<low, high>>]
+BaselineShift(up, style, above, below, Level(_)) ==
+  LET how == style[N("alignment-baseline")]
+      word == IF how = N("baseline") THEN BaselineMain(up.box.v, up.font) ELSE how
+      Held(name) == BaselineAt(up.box.v, up.font, name)
+      moved == style[N("baseline-shift")]
+      length == LayoutLength(N("baseline-shift"), moved, LayoutFont(style).line)
+  IN up.shift
+     + (CASE how = N("middle") -> (above - below) \div 2 - Held(how) [] how \in {N("text-top"), N("text-before-edge")} -> above - Held(how) [] how \in {N("text-bottom"), N("text-after-edge")} -> 0 - below - Held(how) [] OTHER -> Level(word) - Held(word))
+     + (CASE moved = N("sub") -> up.font.size \div 5 [] moved = N("super") -> 0 - up.font.size \div 3 [] length # Absent -> 0 - length [] OTHER -> 0)
 BidiStarts == {"LRI", "RLI", "FSI"}
 BidiRemoved == {"LRE", "RLE", "LRO", "RLO", "PDF", "BN"}
 BidiNeutral == {"B", "S", "WS", "ON", "PDI"} \cup BidiStarts
@@ -38768,7 +38781,7 @@ ModeSided ==
   IN <<names, Of(N("margin-"), <<>>), Of(N("padding-"), <<>>), Of(N("border-"), N("-width")), Of(N("border-"), N("-style"))>>
 LayoutNames ==
   {N("display"), N("position"), N("float"), N("clear"), N("shape-outside"), N("direction"), N("unicode-bidi"), N("writing-mode"), N("text-orientation"), N("font-size"), N("line-height"), N("font-family"), N("white-space-collapse"), N("text-wrap-mode"), N("text-wrap-style"), N("line-break"), N("word-break"), N("overflow-wrap"), N("hyphens"), N("hyphenate-character"), N("tab-size"), N("text-align"), N("text-align-last"), N("text-justify"), N("ruby-position"), N("ruby-merge"), N("ruby-align"),
-   N("text-indent"), N("letter-spacing"), N("word-spacing"), N("alignment-baseline"), N("baseline-source"), N("box-decoration-break"), N("column-count"), N("column-width"), N("column-height"), N("column-wrap"), N("column-rule-style"), N("row-rule-style"), N("column-fill"), N("column-span"), N("break-before"), N("break-after"), N("break-inside"), N("orphans"), N("widows"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
+   N("text-indent"), N("letter-spacing"), N("word-spacing"), N("alignment-baseline"), N("dominant-baseline"), N("baseline-source"), N("box-decoration-break"), N("column-count"), N("column-width"), N("column-height"), N("column-wrap"), N("column-rule-style"), N("row-rule-style"), N("column-fill"), N("column-span"), N("break-before"), N("break-after"), N("break-inside"), N("orphans"), N("widows"), N("baseline-shift"), N("visibility"), N("pointer-events"), N("z-index"), N("border-collapse"), N("border-spacing"), N("caption-side"), N("table-layout"), N("flex-direction"), N("flex-wrap"), N("flex-basis"), N("flex-grow"), N("flex-shrink"), N("order"), N("align-items"), N("align-self"), N("align-content"), N("justify-content"), N("column-gap"), N("row-gap"), N("overflow-x"), N("overflow-y"), N("box-sizing"), N("width"), N("height"), N("min-width"), N("min-height"),
    N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
    N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("transform-origin"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
@@ -71051,6 +71064,16 @@ FontMapOf(bytes, tables) ==
       plain == SelectSeq(all, LAMBDA one : one.format \in {0, 6})
       best == wide \o near \o plain
   IN IF best = <<>> THEN Absent ELSE [best[1] EXCEPT !.encoding = IF best[1].platform = 3 /\ @ = 0 THEN "symbols" ELSE "unicode"]
+FontBases(bytes, at) ==
+  LET axis == at + FontShort(bytes, at + 4)
+      tags == axis + FontShort(bytes, axis)
+      scripts == axis + FontShort(bytes, axis + 2)
+      Script(i) == [tag |-> FontTag(bytes, scripts + 2 + 6 * (i - 1)), at |-> scripts + FontShort(bytes, scripts + 6 * i)]
+      all == [i \in 1..FontShort(bytes, scripts) |-> Script(i)] \o <<>>
+      best == SelectSeq(all, LAMBDA one : one.tag = N("DFLT")) \o SelectSeq(all, LAMBDA one : one.tag = N("latn")) \o all
+      values == best[1].at + FontShort(bytes, best[1].at)
+      Step(acc, i) == (FontTag(bytes, tags + 4 * i - 2) :> FontSigned(bytes, values + FontShort(bytes, values + 2 + 2 * i) + 2)) @@ acc
+  IN IF FontShort(bytes, at + 4) = 0 THEN <<>> ELSE IF all = <<>> \/ FontShort(bytes, axis) = 0 THEN <<>> ELSE IF FontShort(bytes, best[1].at) = 0 THEN <<>> ELSE WebFold(Step, <<>>, [i \in 1..FontShort(bytes, tags) |-> i] \o <<>>)
 FontRead(bytes) ==
   LET lead == IF Len(bytes) < 12 THEN <<>> ELSE FontTag(bytes, 0)
       file ==
@@ -71068,7 +71091,7 @@ FontRead(bytes) ==
       units == FontShort(all, head + 18)
       map == FontMapOf(all, tables)
   IN IF tables = Absent THEN Absent ELSE IF ~(FontNeeded \subseteq DOMAIN tables) THEN Absent ELSE IF units = 0 \/ map = Absent THEN Absent
-     ELSE [bytes |-> all, tables |-> tables, units |-> units, ascent |-> FontSigned(all, from), descent |-> 0 - FontSigned(all, from + 2), high |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 86), cap |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 88), gap |-> FontSigned(all, from + 4),
+     ELSE [bytes |-> all, tables |-> tables, units |-> units, ascent |-> FontSigned(all, from), descent |-> 0 - FontSigned(all, from + 2), high |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 86), cap |-> IF os2 = 0 THEN 0 ELSE IF FontShort(all, os2) < 2 THEN 0 ELSE FontSigned(all, os2 + 88), gap |-> FontSigned(all, from + 4), bases |-> IF N("BASE") \in DOMAIN tables THEN FontBases(all, tables[N("BASE")].at) ELSE <<>>,
            metrics |-> FontShort(all, hhea + 34), glyphs |-> FontShort(all, tables[N("maxp")].at + 4), map |-> map]
 FontGlyph(font, code) ==
   LET bytes == font.bytes
@@ -71738,6 +71761,30 @@ BalanceBegun(g, box, items, i, x, w, h, acc) ==
       isLone == plain.count < 2 \/ (~isWhole /\ ~isShort)
   IN IF "lean" \notin DOMAIN acc \/ i > Len(items) THEN acc
      ELSE [acc EXCEPT !.lean = IF isLone THEN 0 ELSE IF low >= w THEN 0 ELSE w - BalanceHalved(low, w, IsKept), !.row = acc.count + last, !.mark = IF hasMark /\ ~isLone THEN wide ELSE 0]
+BaselineAt(v, font, word) ==
+  LET face == IF font.faces = <<>> THEN Absent ELSE font.faces[1]
+      bases == IF face = Absent THEN <<>> ELSE IF face.font = Absent THEN <<>> ELSE face.font.bases
+      \* The middle of upright text is on that line.
+      rise == IF font.up = "none" THEN 0 ELSE font.ascent - LayoutFont([v EXCEPT ![N("text-orientation")] = N("sideways")]).ascent
+      Of(tag, other) == IF tag \in DOMAIN bases THEN rise + LayoutUnits(NumMul(NumMul(LayoutNum(font.size), face.scale), NumDiv(NumFromInt(bases[tag]), NumFromInt(face.font.units)))) ELSE other
+      plain == Of(N("romn"), rise)
+      over == Of(N("idtp"), Absent)
+      under == Of(N("ideo"), Absent)
+      central == CASE over # Absent /\ under # Absent -> (over + under) \div 2 [] over # Absent -> over - font.size \div 2 [] under # Absent -> under + font.size \div 2 [] OTHER -> (font.ascent - font.descent) \div 2
+  IN CASE word \in {N("text-top"), N("text-before-edge")} -> font.ascent
+       [] word \in {N("text-bottom"), N("text-after-edge")} -> 0 - font.descent
+       [] word = N("ideographic") -> IF under # Absent THEN under ELSE IF over # Absent THEN over - font.size ELSE 0 - font.descent
+       [] word = N("central") \/ (word = N("middle") /\ font.up = "all") -> central
+       [] word = N("middle") -> (plain + rise + font.high) \div 2
+       \* Where a font doesn't tell, these are where Chromium has them.
+       [] word = N("mathematical") -> Of(N("math"), rise + (font.ascent - rise) \div 2)
+       [] word = N("hanging") -> Of(N("hang"), rise + ((font.ascent - rise) * 4) \div 5)
+       [] OTHER -> plain
+BaselineMain(v, font) == IF v[N("dominant-baseline")] # N("auto") THEN v[N("dominant-baseline")] ELSE IF font.up = "none" THEN N("alphabetic") ELSE N("central")
+BaselineMade(above, below, word) ==
+  CASE word \in {N("text-top"), N("text-before-edge"), N("hanging")} -> above
+    [] word \in {N("central"), N("mathematical"), N("middle")} -> (above - below) \div 2
+    [] OTHER -> 0 - below
 BidiCell(cp) == [cls |-> WebClassOf(BidiClasses, cp, "L"), cp |-> cp]
 BidiControl(cls) == [cls |-> cls, cp |-> 0]
 BidiFirst(cells, i, depth, isInner) ==
@@ -76746,15 +76793,8 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
       offset == CASE free < 0 -> IF isRight THEN free ELSE 0 [] align \in {N("center"), N("-webkit-center")} -> spare \div 2 [] align \in {N("right"), N("-webkit-right")} -> spare [] align = N("end") -> IF isRight THEN 0 ELSE spare
                   [] align \in {N("left"), N("-webkit-left")} -> 0 [] align = N("-ruby-center") \/ (align \in {N("-ruby-space-between"), N("-ruby-space-around")} /\ spread.count = 0) -> spare \div 2
                   [] isShared /\ spread.count # 0 -> spread.lead [] OTHER -> IF isRight THEN spare ELSE 0
-      Shift(up, style, above, below) ==
-        LET at == LayoutAlign(style)
-            font == LayoutFont(style)
-            length == LayoutLength(N("baseline-shift"), at, font.line)
-        IN CASE at = N("baseline") -> up.shift [] at = N("sub") -> up.shift + up.font.size \div 5 [] at = N("super") -> up.shift - up.font.size \div 3
-             [] at = N("middle") -> up.shift - up.font.high \div 2 + (above - below) \div 2 [] at = N("text-top") -> up.shift - up.font.ascent + above [] at = N("text-bottom") -> up.shift + up.font.descent - below
-             [] length # Absent -> up.shift - length [] OTHER -> up.shift
       \* The boxes that align with an edge of the line have a baseline of their own: the first of these groups holds the others.
-      Edge(style) == LET at == LayoutAlign(style) IN IF at \in {N("top"), N("bottom")} THEN at ELSE <<>>
+      Edge(style) == LET at == LayoutAlign(style) IN IF at \in {N("top"), N("center"), N("bottom")} THEN at ELSE <<>>
       Group(above, below, edge) == [above |-> above, below |-> below, edge |-> edge]
       top == [box |-> box, shift |-> 0, font |-> root, x |-> 0, isFirst |-> TRUE, by |-> <<0, 0>>, own |-> 1]
       left == band[1] + offset + (IF isRight THEN kept - hanging ELSE acc.indent)
@@ -76774,10 +76814,10 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
         LET up == state.stack[Len(state.stack)]
             after == state.x + item.w
             font == LayoutFont(item.box.v)
-            place == Shift(up, item.box.v, Above(font), font.line - Above(font))
+            place == BaselineShift(up, item.box.v, Above(font), font.line - Above(font), LAMBDA word : BaselineAt(item.box.v, font, word))
             laid == item.laid
             above == IF laid.base = Absent THEN IF root.up = "none" THEN laid.h ELSE laid.h \div 2 ELSE IF isFlipped THEN laid.h - laid.base ELSE laid.base
-            low == Shift(up, item.box.v, above, laid.h - above)
+            low == BaselineShift(up, item.box.v, above, laid.h - above, LAMBDA word : IF laid.base = Absent THEN BaselineMade(above, laid.h - above, word) ELSE BaselineAt(item.box.v, font, word))
             edge == Edge(item.box.v)
             isEdged == edge # <<>>
             group == IF isEdged THEN Len(state.groups) + 1 ELSE up.own
@@ -76799,7 +76839,7 @@ LayoutFinish(g, box, acc, x, w, isLast) ==
       \* A line grows upward for a box at its bottom that is taller than the rest (CSS Inline 3 §2.2 leaves this open).
       high == IF tallest.edge = N("bottom") THEN LayoutMax(groups[1].above, tallest.tall - groups[1].below) ELSE groups[1].above
       height == LayoutMax(high + groups[1].below, tallest.tall)
-      Base(part) == acc.bottom + (CASE part.own = 1 -> high [] groups[part.own].edge = N("top") -> groups[part.own].above [] OTHER -> height - groups[part.own].below)
+      Base(part) == acc.bottom + (CASE part.own = 1 -> high [] groups[part.own].edge = N("top") -> groups[part.own].above [] groups[part.own].edge = N("center") -> (height + groups[part.own].above - groups[part.own].below) \div 2 [] OTHER -> height - groups[part.own].below)
       own == acc.bottom + (IF isFlipped THEN height - high ELSE high)
       Down(edge, deep) == IF isFlipped THEN 2 * acc.bottom + height - edge - deep ELSE edge
       Mark(state, item) == IF item.k \in {"open", "close"} THEN [Step(state, item) EXCEPT !.parts = <<>>] ELSE state

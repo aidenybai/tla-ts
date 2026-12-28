@@ -17043,5 +17043,25 @@
     "test": "html/rendering/non-replaced-elements/flow-content-0/search-styles-iso-8859-8.html",
     "subtest": "<search> - unicode-bidi",
     "reason": "https://html.spec.whatwg.org/multipage/rendering.html#bidi-rendering overrides the order in search too when a document is in ISO-8859-8"
+  },
+  {
+    "test": "css/css-inline/alignment-baseline/alignment-baseline-horizontal-001.html?class=middle",
+    "subtest": "looks like its reference",
+    "reason": "https://github.com/w3c/csswg-drafts/issues/13951: middle still aligns a box's midpoint, as in CSS 2, and as every browser does"
+  },
+  {
+    "test": "css/css-inline/alignment-baseline/alignment-baseline-horizontal-002.html?class=middle",
+    "subtest": "looks like its reference",
+    "reason": "https://github.com/w3c/csswg-drafts/issues/13951: middle still aligns a box's midpoint, as in CSS 2, and as every browser does"
+  },
+  {
+    "test": "css/css-inline/alignment-baseline/alignment-baseline-vertical-rl-001.html?class=middle",
+    "subtest": "looks like its reference",
+    "reason": "https://github.com/w3c/csswg-drafts/issues/13951: middle still aligns a box's midpoint, as in CSS 2, and as every browser does"
+  },
+  {
+    "test": "css/css-inline/alignment-baseline/alignment-baseline-vertical-rl-002.html?class=middle",
+    "subtest": "looks like its reference",
+    "reason": "https://github.com/w3c/csswg-drafts/issues/13951: middle still aligns a box's midpoint, as in CSS 2, and as every browser does"
   }
 ]
