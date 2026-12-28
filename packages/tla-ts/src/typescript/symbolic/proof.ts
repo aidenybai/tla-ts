@@ -36,7 +36,12 @@ import {
   type Value,
 } from "../proof-values";
 import { createProgram, getProgramLibrary } from "../program";
-import { getValueSymbol } from "../proof-translate";
+import {
+  getValueSymbol,
+  listExports,
+  listMarkedExports,
+  type ListedExport,
+} from "../proof-translate";
 import { getTags, isSearchLimit, TEMPORAL_TAGS } from "../spec/tags";
 import { isTlaString } from "../spec/units";
 import { createLanguageSystem } from "../../contracts/language-system";
@@ -386,22 +391,22 @@ const readFunctions = (
   skip: (name: string, reason: SkipReason) => void,
   isSkipped: (name: string) => boolean,
 ): ProgramFunction[] => {
-  const module = checker.getSymbolAtLocation(entry);
-  const symbols = (module === undefined ? [] : checker.getExportsOfModule(module)).filter(
-    (symbol) => {
-      const declaration = getValueSymbol(checker, symbol)?.declarations?.[0];
-      return declaration === undefined || !isSearchLimit(declaration);
-    },
-  );
+  const listed = listExports(entry, checker).filter((held) => {
+    const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
+    return declaration === undefined || !isSearchLimit(declaration);
+  });
   const names = new Map(
-    symbols.flatMap((symbol): [string, string][] =>
-      exports.has(symbol.name) ? [[symbol.name, getFresh(symbol.name)]] : [],
+    listed.flatMap((held): [string, string][] =>
+      exports.has(held.path) ? [[held.path, getFresh(held.path.replaceAll(".", "_"))]] : [],
     ),
   );
   const kinds = new Map(
-    symbols.map((symbol) => {
-      const declaration = getValueSymbol(checker, symbol)?.declarations?.[0];
-      return [symbol, declaration === undefined ? new Map<string, string>() : getTags(declaration)];
+    listed.map((held) => {
+      const declaration = getValueSymbol(checker, held.symbol)?.declarations?.[0];
+      return [
+        held.symbol,
+        declaration === undefined ? new Map<string, string>() : getTags(declaration),
+      ];
     }),
   );
   const hasFree = [...kinds.values()].some((tags) => FREE_KINDS.some((kind) => tags.has(kind)));
@@ -415,26 +420,27 @@ const readFunctions = (
           (signature) =>
             signature.parameters.length === 0 && isBooleanType(signature.getReturnType()),
         ));
-  const isStateless = hasFree && !symbols.some(isInvariantSymbol);
-  const readFunction = (symbol: ts.Symbol): ProgramFunction[] => {
-    const value = exports.get(symbol.name)?.value;
-    const name = names.get(symbol.name);
+  const isStateless = hasFree && !listed.some((held) => isInvariantSymbol(held.symbol));
+  const readFunction = (held: ListedExport): ProgramFunction[] => {
+    const symbol = held.symbol;
+    const value = exports.get(held.path)?.value;
+    const name = names.get(held.path);
     const tags = getPresent(kinds.get(symbol));
-    if (name === undefined || isSkipped(symbol.name)) return [];
+    if (name === undefined || isSkipped(held.path)) return [];
     if (SEARCHED_TAGS.some((tag) => tags.has(tag))) {
-      skip(symbol.name, "temporal");
+      skip(held.path, "temporal");
       return [];
     }
     if (hasFree && !(value instanceof JsObject)) return [];
     if (hasFree && value instanceof JsObject && value.isConstructor && isClassSymbol(symbol)) {
-      skip(symbol.name, "class");
+      skip(held.path, "class");
       return [];
     }
     const node = symbol.declarations?.[0] ?? entry;
     const signatures = checker.getTypeOfSymbolAtLocation(symbol, node).getCallSignatures();
     if (!(value instanceof JsObject) || value.call === undefined || signatures.length !== 1) {
       throw new TlaTypeScriptError(
-        `tla-ts can't prove the exported value ${symbol.name}: export functions, and keep the state in a let`,
+        `tla-ts can't prove the exported value ${held.path}: export functions, and keep the state in a let`,
         node,
       );
     }
@@ -444,7 +450,7 @@ const readFunctions = (
         {
           kind: free,
           text: free === "assume" ? String(JSON.parse(tags.get(free) ?? '""')) : "",
-          exportedName: symbol.name,
+          exportedName: held.path,
           name,
           node,
           value,
@@ -466,7 +472,7 @@ const readFunctions = (
         declaration.dotDotDotToken !== undefined
       ) {
         throw new TlaTypeScriptError(
-          `tla-ts can't prove ${symbol.name}, whose number of arguments varies`,
+          `tla-ts can't prove ${held.path}, whose number of arguments varies`,
           declaration ?? node,
         );
       }
@@ -483,7 +489,7 @@ const readFunctions = (
       {
         kind: isInvariant || isBooleanType(returnType) ? "invariant" : "action",
         text: "",
-        exportedName: symbol.name,
+        exportedName: held.path,
         opened: [],
         name,
         node,
@@ -495,13 +501,13 @@ const readFunctions = (
       },
     ];
   };
-  return symbols.flatMap((symbol) => {
+  return listed.flatMap((held) => {
     try {
-      return readFunction(symbol);
+      return readFunction(held);
     } catch (error) {
-      const isGoal = FREE_KINDS.some((kind) => getPresent(kinds.get(symbol)).has(kind));
+      const isGoal = FREE_KINDS.some((kind) => getPresent(kinds.get(held.symbol)).has(kind));
       if (!isStateless || isGoal || !(error instanceof TlaTypeScriptError)) throw error;
-      skip(symbol.name, "unsupported");
+      skip(held.path, "unsupported");
       return [];
     }
   });
@@ -519,8 +525,9 @@ export const compileSymbolicProofSpec = (options: CompileOptions): ProofSpec => 
   const system = createLanguageSystem(getProgramSystem(options, fileName), "prove-import");
   const program = createProgram(options.source, fileName, getProgramLibrary(options), system);
   const entry = program.sourceFile;
-  const isLanguageFile = entry.text.includes(`@${LOWERED_TAG_PREFIX}`);
   const checker = program.checker;
+  const isLanguageFile =
+    entry.text.includes(`@${LOWERED_TAG_PREFIX}`) || listMarkedExports(entry, checker).length > 0;
   const explorer = createExplorer(entry);
   const listed = new Map<object, Set<string>>();
   let names = createNames(PROOF_NAMES);

@@ -802,6 +802,58 @@ TLA.invariant(() => isFirst());
     expect(results.proved.status).toBe(255);
   });
 
+  it.each([
+    ["export *", 'export * from "./door.ts";'],
+    ["export * as", 'export * as door from "./door.ts";'],
+    ["an imported namespace", 'import * as door from "./door.ts";\nexport { door };'],
+  ])("proves the laws of a file that %s exports", async (_title, statement) => {
+    const door = `let opened: 0 | 1 = 0;
+export const open = (width: 0 | 1) => {
+  opened = width;
+};
+TLA.contract(open, ({ args: [width], exit }) => exit.ok && opened === width);
+TLA.always((before: { opened: number }) => opened !== before.opened || opened >= 0);
+`;
+    const held = await runBoth({ "door.ts": door, "main.ts": `${statement}\n` });
+    expect(held.checked.status).toBe(0);
+    expect(held.proved.status).toBe(0);
+    const broken = await runBoth({
+      "door.ts": door.replace("opened === width", "opened === 0"),
+      "main.ts": `${statement}\n`,
+    });
+    expect(broken.checked.status).toBe(12);
+    expect(broken.proved.status).toBe(3);
+  });
+
+  it("proves no invariant from a property of behaviors that a re-export brings in", async () => {
+    const results = await runBoth({
+      "door.ts": `let opened: 0 | 1 = 0;
+export const open = () => {
+  opened = 1;
+};
+TLA.eventually(() => opened === 1);
+`,
+      "main.ts": 'export * from "./door.ts";\n',
+    });
+    expect(results.checked.status).toBe(13);
+    expect(results.proved.output).toContain("a property of behaviors, which tla checks");
+    expect(results.proved.status).toBe(0);
+  });
+
+  it("proves an invariant without TLA that an exported namespace holds", async () => {
+    const results = await runBoth({
+      "door.ts": `let opened: 0 | 1 = 0;
+export const open = (): void => {
+  opened = 1;
+};
+export const isClosed = (): boolean => opened === 0;
+`,
+      "main.ts": 'export * as door from "./door.ts";\n',
+    });
+    expect(results.checked.status).toBe(12);
+    expect(results.proved.status).toBe(3);
+  });
+
   it("runs an imported function that has a contract, rather than trust the contract", async () => {
     const half = `export const half = TLA.contract(
   (value: number) => Math.trunc(value / 2),
