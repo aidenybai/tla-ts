@@ -110,7 +110,9 @@ ${IS_INDEX}const getOwnNonIndexProperties = (value, filter) => {
   return names;
 };
 const getBytes = (view) =>
-  TypedArrayPrototypeGetSymbolToStringTag(view) === undefined
+  TypedArrayPrototypeGetSymbolToStringTag(view) === "Uint8Array"
+    ? view
+    : TypedArrayPrototypeGetSymbolToStringTag(view) === undefined
     ? new Uint8Array(DataViewPrototypeGetBuffer(view), DataViewPrototypeGetByteOffset(view), DataViewPrototypeGetByteLength(view))
     : new Uint8Array(TypedArrayPrototypeGetBuffer(view), TypedArrayPrototypeGetByteOffset(view), TypedArrayPrototypeGetByteLength(view));
 const compare = (left, right) => {

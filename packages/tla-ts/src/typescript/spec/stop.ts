@@ -63,7 +63,7 @@ const LIBRARY_STOPS: readonly LibraryStop[] = [
   },
   {
     library: "comparisons",
-    firstMinor: 0,
+    firstMinor: 10,
     pattern: /^tla-ts can't run Node's deep comparison, which it doesn't model yet$/,
   },
   {

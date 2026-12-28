@@ -75,7 +75,8 @@ const validateObject = (value) => {
 
 const UNREAD_MESSAGE = "tla-ts:unread message";
 
-const MESSAGE_DECLARATIONS = [
+const CHANGED_DECLARATIONS = [
+  ["lazyLoadComparison", ""],
   ["checkOperator", ""],
   ["getErrorMessage", ""],
   ["getColoredMyersDiff", ""],
@@ -88,6 +89,10 @@ const MESSAGE_DECLARATIONS = [
 ] as const;
 
 const ASSERTION_CHANGES = [
+  [
+    "let isDeepEqual;\nlet isDeepStrictEqual;\nlet isPartialStrictEqual;",
+    "const { isDeepEqual, isDeepStrictEqual, isPartialStrictEqual } = require('internal/util/comparisons');",
+  ],
   ["const result = inspect(this, {", "const result = require('util').inspect(this, {"],
   ["this.stack; // eslint-disable-line no-unused-expressions", "keepStackHeader(this);"],
 ] as const;
@@ -108,7 +113,7 @@ export const getAssertModuleText = (library: "assert" | "assertErrors") => {
   const isWhole = library === "assertErrors";
   const parts = getNodeParts(isWhole ? ASSERT_ERRORS_PARTS : ASSERT_PARTS, getHostSystem());
   const declarations = [
-    ...MESSAGE_DECLARATIONS,
+    ...CHANGED_DECLARATIONS,
     ...(isWhole ? [] : ERROR_CHECKS.map((name) => [name, `const ${name} = learnErrors;`] as const)),
   ];
   const source = parts?.sources.join("\n");

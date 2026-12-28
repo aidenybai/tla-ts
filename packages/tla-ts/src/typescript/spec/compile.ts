@@ -5507,7 +5507,7 @@ const getComparisonsFacade = (system: ProgramSystem) => ({
   names: COMPARISON_NAMES,
   isComplete: true,
   text:
-    system.readLibraries?.get("comparisons") ??
+    system.readLibraries?.get("comparisons") ||
     `const stop = () => process.getBuiltinModule("tla-ts:unmodeled:deep comparison");\nmodule.exports = { ${COMPARISON_NAMES.map((name) => `${name}: stop`).join(", ")} };\n`,
 });
 
