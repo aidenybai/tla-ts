@@ -28,6 +28,7 @@ export const COUNTED_STATES = 500_000;
 export const COUNTED_CLOCK_STATES = 100_000;
 const MOST_COUNTED = Number.MAX_SAFE_INTEGER - COUNTED_STATES;
 const MOST_UNKNOWN_STATES = 8;
+const MOST_DISTINCT_STATES = 10_000;
 const HEAP_PAGE_SIZE = 256;
 
 export interface Counter {
@@ -303,7 +304,9 @@ export const proveCounter = (counter: Counter, search: CounterSearch): CounterPr
   let coveredRootCount = 0;
   const add = (state: Value[], level: number, parent: number, step: number) => {
     const unknown = getUnknownState(state, counter, countless);
-    if (!addSeenState(known, unknown) || cover?.isCovered(unknown) === true) return false;
+    if (!addSeenState(known, unknown)) return false;
+    if (known.size > MOST_DISTINCT_STATES) throw UNPROVED;
+    if (cover?.isCovered(unknown) === true) return false;
     const coveredCount = cover?.add(unknown, states.length) ?? 0;
     if (parent === -1) coveredRootCount += coveredCount;
     states.push(unknown);

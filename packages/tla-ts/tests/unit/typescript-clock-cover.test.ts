@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { createContext, Script } from "node:vm";
 import { describe, expect, it } from "vite-plus/test";
 import { createClockCover } from "../../src/clock-cover";
+import { proveCounter } from "../../src/endless-counter";
 import { getStateHash } from "../../src/fingerprints";
 import { check } from "../../src/parallel";
 import { createRecord, createTuple, type Value } from "../../src/values";
@@ -460,7 +461,7 @@ const createBound = (units: number, isInclusive: boolean) =>
 
 const UNBOUNDED = createRecord([["inf", true]]);
 
-const createState = (bound: Value, last = 1, calls = 0): Value[] => [
+const createState = (bound: Value, last = 1, calls: Value = 0): Value[] => [
   createRecord([
     ["calls", calls],
     [
@@ -516,6 +517,51 @@ describe("covers a state by one with looser bounds and nothing else different", 
     }
     const other = found.get(hash) ?? 0;
     expect(isCovered(createState(bound, 1, calls), createState(bound, 1, other))).toBe(false);
+  });
+});
+
+const createNumber = (integer: number) =>
+  createRecord([
+    ["type", "number"],
+    [
+      "value",
+      createRecord([
+        ["k", "int"],
+        ["i", integer],
+      ]),
+    ],
+  ]);
+const createUnknown = (offset: number) =>
+  createRecord([
+    ["type", "number"],
+    ["host", "count"],
+    ["by", offset],
+  ]);
+
+describe("proves a counter where each queued state covers the one before it", () => {
+  it.each([
+    ["up to 10,000 of them", 10_000, { kind: "proved", fault: undefined }],
+    ["but not more", 10_001, { kind: "unproved" }],
+  ])("%s", (_title, count, proof) => {
+    const roots = Array.from({ length: count }, (_value, index) => ({
+      state: createState(createBound(index + 1, true), 1, createNumber(index)),
+      level: 1,
+    }));
+    const proved = proveCounter(
+      { variable: 0, path: ["calls"], step: 1 },
+      {
+        roots,
+        expand: (_states, _levels, position, _isSeen, onSuccessor) => {
+          const bound = createBound(position + 1, true);
+          onSuccessor({ state: createState(bound, 1, createUnknown(1)), action: undefined });
+          return 1;
+        },
+        isViolated: () => false,
+        isDeadlockChecked: true,
+        createCover: createClockCover,
+      },
+    );
+    expect(proved).toEqual(proof);
   });
 });
 
