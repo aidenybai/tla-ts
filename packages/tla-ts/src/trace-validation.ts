@@ -11,7 +11,12 @@ import {
 import { evaluate } from "./evaluate";
 import { fingerprintModelState, getModelStateHash, isSameState } from "./fingerprints";
 import { checkObserved, isPlainObject, matchesValue } from "./observed-values";
-import { addProgramValues, createTypedAlias, matchesProgramValue } from "./program-values";
+import {
+  addProgramValues,
+  createTypedAlias,
+  findIncomparable,
+  matchesProgramValue,
+} from "./program-values";
 import { getRootKey } from "./root-key";
 import { type CliSettings, findAssumptionViolation, getContext, prepareSearch } from "./search";
 import {
@@ -116,10 +121,13 @@ const isNamed = (node: TraceNode, name: string) =>
   node.action?.name === name || node.name === name || getTakenName(node) === name;
 
 const formatShown = (shown: Value, typed: Value | undefined) => {
+  const text = formatValue(shown);
+  const incomparable = findIncomparable(typed);
+  if (incomparable !== undefined) return `${text} (tla-ts can't compare ${incomparable})`;
   const type = getField(typed, "type");
-  return typeof shown === "string" && type !== undefined && type !== "string" && type !== "unknown"
-    ? `${formatValue(shown)} (${type})`
-    : formatValue(shown);
+  return typeof shown === "string" && type !== undefined && type !== "string"
+    ? `${text} (${type})`
+    : text;
 };
 
 const describeSource = (node: TraceNode) => {

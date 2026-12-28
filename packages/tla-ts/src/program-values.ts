@@ -13,14 +13,18 @@ const PROGRAM_VALUES = foldNames(String.raw`---- MODULE ProgramValues ----
 EXTENDS Integers, Sequences, FiniteSets, TLC, ESNumber, ESRuntime, ProgramCode
 RECURSIVE Typed(_, _, _)
 Typed(s, v, depth) ==
-  LET unknown == [type |-> "unknown"] IN
-  CASE depth > 64 \/ IsRandomValue(v) \/ IsClock(v) -> unknown
+  LET unknown(text) == [type |-> "unknown", value |-> text] IN
+  CASE IsRandomValue(v) -> unknown("a number from Math.random")
+    [] IsClock(v) -> unknown("a time from the clock")
+    [] depth > 64 -> unknown("an object that nests more than 64 levels")
+    [] v.type = "symbol" -> unknown("a symbol")
     [] v.type = "bigint" -> [type |-> "bigint", value |-> BigIntToString(v.value, 10)]
     [] v.type = "object" ->
          LET o == O(s, v)
-             data(k) == LET value == o.props[PropBucket(k)][k].value IN IF value = Absent THEN unknown ELSE Typed(s, value, depth + 1)
+             data(k) == LET value == o.props[PropBucket(k)][k].value IN IF value = Absent THEN unknown("an accessor") ELSE Typed(s, value, depth + 1)
              held(entries) == SelectSeq(entries, LAMBDA e : e # Empty)
-         IN CASE o.class = "array" ->
+         IN CASE \E i \in DOMAIN o.privs : o.privs[i].kind = "field" -> unknown("an object with a private field")
+              [] o.class = "array" ->
                    LET key(i) == Str(NumToString(NumFromInt(i - 1)))
                    IN [type |-> "array", value |-> [i \in 1..NumToInt(o.props[PropBucket(SV("length"))][SV("length")].value.value) |->
                         IF HasProp(o, key(i)) THEN data(key(i)) ELSE [type |-> "undefined"]]]
@@ -30,10 +34,13 @@ Typed(s, v, depth) ==
               [] o.class = "map" ->
                    LET entries == held(o.slots.mapData)
                    IN [type |-> "map", value |-> [i \in DOMAIN entries |-> <<Typed(s, entries[i].key, depth + 1), Typed(s, entries[i].value, depth + 1)>>]]
-              [] o.class \in {"function", "builtin", "bound"} -> unknown
-              [] OTHER ->
+              [] o.class \in {"function", "builtin", "bound"} -> unknown("a function")
+              [] o.class = "date" -> unknown("a Date")
+              [] o.class = "regexp" -> unknown("a RegExp")
+              [] o.class \in {"ordinary", "error", "arguments"} ->
                    LET keys == SelectSeq(OwnKeysOf(o), LAMBDA k : IsString(k) /\ o.props[PropBucket(k)][k].enumerable = True)
                    IN [type |-> "object", value |-> [i \in DOMAIN keys |-> <<keys[i], data(keys[i])>>]]
+              [] OTHER -> unknown("an object of class " \o o.class)
     [] OTHER -> v
 TypedBinding(s, name) == LET v == BindingValue(s, name) IN IF IsAbrupt(v) THEN [type |-> "undefined"] ELSE Typed(v.s, Val(v), 0)
 ====`);
@@ -93,6 +100,21 @@ const getPropertyName = (key: Value) => {
   if (type === "number") return String(getNumber(key));
   if (type === "boolean") return String(getField(key, "value"));
   return type === "null" || type === "undefined" ? type : undefined;
+};
+
+/** What the first part of a program's value is that no recorded value matches, such as "a Date". */
+export const findIncomparable = (value: Value | undefined): string | undefined => {
+  const held = getField(value, "value");
+  const type = getField(value, "type");
+  if (type === "unknown") return typeof held === "string" ? held : undefined;
+  const parts = getElements(held);
+  const isKeyed = type === "map" || type === "object";
+  if (!isKeyed && type !== "array" && type !== "set") return undefined;
+  for (const part of isKeyed ? parts.flatMap(getElements) : parts) {
+    const found = findIncomparable(part);
+    if (found !== undefined) return found;
+  }
+  return undefined;
 };
 
 const matchesProperties = (observed: Record<string, unknown>, entries: Value[][]) => {

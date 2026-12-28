@@ -276,7 +276,7 @@ let none = null; let noneText = "null";
 let missing = undefined; let missingText = "undefined";
 let yes = true; let yesText = "true";
 let accent = "é"; let accentText = "'\\\\u00E9'";
-let date = new Date(0); let dateText = "{}";
+let empty = {}; let emptyText = "{}";
 let object = { a: 1.5, b: "2n" }; let objectText = "{ a: 1.5, b: '2n' }";
 let array = [1, 2]; let arrayText = "[ 1, 2 ]";
 let map = new Map<unknown, unknown>([[1.5, 2n]]); let mapText = "Map(1) { 1.5 => 2n }";
@@ -311,8 +311,8 @@ export const step = () => {
     yesText: "true",
     accent: "é",
     accentText: "'\\u00E9'",
-    date: {},
-    dateText: "{}",
+    empty: {},
+    emptyText: "{}",
     object: { a: 1.5, b: "2n" },
     objectText: "{ a: 1.5, b: '2n' }",
     array: [1, 2],
@@ -353,8 +353,8 @@ export const step = () => {
     yesText: true,
     accent: "'\\u00E9'",
     accentText: "é",
-    date: "{}",
-    dateText: {},
+    empty: "{}",
+    emptyText: {},
     object: "{ a: 1.5, b: '2n' }",
     objectText: { a: 1.5, b: "2n" },
     array: "[ 1, 2 ]",
@@ -391,6 +391,12 @@ export const step = () => {
     expect(Object.keys(WRONG).filter((name) => !message.includes(` ${name} = `))).toEqual([]);
   });
 
+  it("matches 0 with -0, which JSON writes as 0", async () => {
+    const result = await check({ ...(await compileValues()), trace: [{ zero: 0 }, { count: -0 }] });
+    expect(result.mismatch?.message).toBeUndefined();
+    expect(result.status).toBe("success");
+  });
+
   it("rejects each value with one element more", async () => {
     const more = {
       array: [1, 2, 3],
@@ -406,6 +412,56 @@ export const step = () => {
     expect(result.status).toBe("trace-mismatch");
     const message = result.mismatch?.message ?? "";
     expect(Object.keys(more).filter((name) => !message.includes(` ${name} = `))).toEqual([]);
+  });
+});
+
+describe("an object of a TypeScript model whose keys don't show what it holds", () => {
+  const OBJECTS = `
+class Account { #balance = 1; id = 7; }
+class Meter { id = 7; #read() { return this.id; } read() { return this.#read(); } }
+let date = new Date(0); let pattern = /a/; let boxed = Object(1);
+let pending = Promise.resolve(1); let weak = new WeakMap(); let buffer = new ArrayBuffer(2);
+let account: object = new Account(); let inside = { at: [new Date(0)] };
+let meter: object = new Meter(); let failure = new Error("full");
+let count = 0;
+export const step = () => {
+  count = 1 - count;
+};
+`;
+
+  const checkObjects = async (state: Record<string, unknown>) =>
+    check({ ...(await compile({ source: OBJECTS, fileName: "objects.tla.ts" })), trace: [state] });
+
+  it("matches nothing, and the message says what tla-ts can't compare", async () => {
+    const result = await checkObjects({
+      date: {},
+      pattern: {},
+      boxed: {},
+      pending: {},
+      weak: {},
+      buffer: {},
+      account: { id: 7 },
+      inside: { at: [{}] },
+    });
+    expect(result.status).toBe("trace-mismatch");
+    expect(result.mismatch?.message.split("an initial state has ")[1]).toBe(
+      [
+        "date = <<>> (tla-ts can't compare a Date)",
+        "pattern = <<>> (tla-ts can't compare a RegExp)",
+        "boxed = <<>> (tla-ts can't compare an object of class number)",
+        "pending = <<>> (tla-ts can't compare an object of class promise)",
+        "weak = <<>> (tla-ts can't compare an object of class weakMap)",
+        "buffer = <<>> (tla-ts can't compare an object of class arrayBuffer)",
+        "account = [id |-> 7] (tla-ts can't compare an object with a private field)",
+        "inside = [at |-> <<<<>>>>] (tla-ts can't compare a Date).",
+      ].join(", "),
+    );
+  });
+
+  it("matches an instance without private fields and an error by their keys", async () => {
+    const result = await checkObjects({ meter: { id: 7 }, failure: {} });
+    expect(result.mismatch?.message).toBeUndefined();
+    expect(result.status).toBe("success");
   });
 });
 

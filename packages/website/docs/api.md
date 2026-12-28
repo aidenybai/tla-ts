@@ -200,6 +200,8 @@ This is how TLA-ts compares a JavaScript value with a value of the spec:
 
 A trace of a TypeScript model shows some values as text, such as `"1.5"` for the number `1.5` and `"3n"` for a `BigInt`. The comparison reads the value in the program instead. The number `1.5` therefore matches `1.5`, and the string `"1.5"` doesn't. JSON has no `BigInt`, so leave a variable that holds one out of a trace file.
 
+No recorded value matches an object that holds more than its keys show, such as a `Date`, a `RegExp`, a `Promise` or an instance with a `#private` field. Leave out a variable that holds one. The message of a mismatch names the kind of object.
+
 ## `prove`
 
 `prove(options)` checks the proofs of a TLA+ module and returns a promise of a `ProveResult`. It runs the provers installed on your machine, and [Proving TLA+ and TypeScript](/docs/proving) shows how to install them.
