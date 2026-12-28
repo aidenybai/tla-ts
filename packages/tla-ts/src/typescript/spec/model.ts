@@ -1,3 +1,4 @@
+import { getPresent } from "../../get-present";
 import ts from "@typescript/typescript6";
 import type { Bound, Definition, Expression, QuantifierExpression } from "../../ast";
 import { parseConfig } from "../../config";
@@ -65,7 +66,7 @@ import { getNumber } from "./code-store";
 import type { JsTlaRuntime } from "./prepare";
 import type { ServiceVariables } from "./linearize";
 import { defineViewValue } from "./view";
-import { getIoDriverCode, IO_CALLS, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
+import { getIoCalls, getIoDriverCode, IO_DRIVER, IO_LOAD, IO_STEPS } from "./io";
 import {
   DRIVER,
   DRIVER_CODE,
@@ -2893,10 +2894,6 @@ const planModel = (
       : getLeadingArguments(action, exported.get(action)?.parameters.length ?? 0, state, values);
   const rewrittenNext = next?.kind === "Operator" ? rewriteGuards(next.body) : undefined;
   const calls = getFreeName("serviceCalls");
-  const idleInit =
-    options.isService === true
-      ? ` /\\ ${calls} = [isIdle |-> ApplyTo(IoLabels, ${variable}) = <<>>, running |-> <<>>, returned |-> <<>>]`
-      : "";
   const getServiceStep = (outcomes: string, names: readonly string[]) => {
     let outcome = "o";
     while (names.includes(outcome)) outcome += "_";
@@ -2950,7 +2947,7 @@ const planModel = (
     const step = define(
       "Step",
       (name) =>
-        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(<<${startIndex}, [i \\in DOMAIN converted.args |-> Shown(converted.s, converted.args[i], 0)]>>)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, ${shownArguments}, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
+        `${name}(a) ==\n  LET s == StepStart(${isMounting ? `Completed(ModelCall(${getState("a[1]")}, ${getUnitsOf(DRIVER.act)}, <<>>)).s` : getState("a[1]")})\n      converted == ${getArguments(action, "s", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n  IN ${startIndex !== undefined ? `IoSettled(IoStart(converted.s, ${startIndex}, ${getBinding(action)}, converted.args), <<IoCallText(converted.s, ${startIndex}, converted.args)>>)` : `${isStrict ? "StepOf" : "FaultActionOf"}(s, ${getBinding(action)}, converted${isStrict ? "" : `, ${getDocumented(action)}`}, ${shownArguments}, ${JSON.stringify(`${getShownName(action)} ${today.awaited.has(action) ? "rejects" : "throws"}: `)}, ${JSON.stringify(location === undefined ? "" : `, at ${location}`)})`}`,
     );
     if (startIndex !== undefined) {
       serviceActions.push(
@@ -3184,6 +3181,29 @@ const planModel = (
           location,
         };
   };
+  const checkFairness: Expression[] = [];
+  const addCheckStep = (name: string, step: Expression) => {
+    checkSteps.push(step);
+    const tags = exported.get(name)?.tags;
+    const kind = tags?.has("strongFair")
+      ? "StrongFairness"
+      : tags?.has("fair")
+        ? "WeakFairness"
+        : undefined;
+    if (kind === undefined) return;
+    const location = module.location;
+    const getFair = (action: Expression): Expression => ({
+      kind,
+      subscript: { kind: "Identifier", name: "vars", location },
+      action,
+      location,
+    });
+    checkFairness.push(
+      step.kind === "Exists"
+        ? { ...step, kind: "Forall", body: getFair(step.body) }
+        : getFair(step),
+    );
+  };
   const checkStepNames = new Set(
     config.invariants.filter((name) => {
       const definition = definitions.get(name);
@@ -3244,7 +3264,8 @@ const planModel = (
         const holds = quantify(bounds, defineCheck(name, kind, bounds)(started, names));
         defineAssumed(name, skipUnbuilt(name, bounds, holds));
       }
-      checkSteps.push(
+      addCheckStep(
+        name,
         defineCheckStep(
           name,
           isSettled
@@ -3462,7 +3483,8 @@ const planModel = (
       const printed = `${skipped === undefined ? "" : `IF ${skipped} # "" THEN PrintT(${skipped}) ELSE `}IF ${outcome} = <<>> THEN TRUE ELSE IF ${outcome}[2] THEN PrintT(${outcome}[4]) /\\ PrintT([function |-> ${JSON.stringify(shownName)}, arguments |-> ${outcome}[3]${location === undefined ? "" : `, at |-> ${JSON.stringify(location)}`}]) ELSE PrintT(${outcome}[4])`;
       if (isStateless) {
         changes.push(changed);
-        checkSteps.push(
+        addCheckStep(
+          name,
           defineCheckStep(
             name,
             isSettled
@@ -3531,6 +3553,7 @@ const planModel = (
     steps.push(`${name} == ${defineStepCheck(name)}`);
   }
   let generatedViewName: string | undefined;
+  let serviceView: string | undefined;
   if (config.view !== undefined) {
     const viewName = config.view;
     entries.add(viewName);
@@ -3541,7 +3564,10 @@ const planModel = (
       const value = `${viewValue}(r.s, Val(r), 0)`;
       return `${operatorName}(m) ==\n  LET r == Completed(CheckCall(${getState("m")}, ${getBinding(viewName)}, <<>>))\n  IN ${useViewSymmetry ? `CanonicalSymmetry(${value}, SymmetricSets)` : value}`;
     });
-    steps.push(`${viewName} == ApplyTo(${viewOp}, ${variable})`);
+    if (options.isService === true) serviceView = viewOp;
+    steps.push(
+      `${viewName} == ${options.isService === true ? calls : `ApplyTo(${viewOp}, ${variable})`}`,
+    );
   } else if (useHeapSymmetry) {
     generatedViewName = getFreeName("TsSymmetricView");
     const symHeapOp = define(
@@ -3551,6 +3577,10 @@ const planModel = (
     );
     steps.push(`${generatedViewName} == ApplyTo(${symHeapOp}, ${variable})`);
   }
+  const idleInit =
+    options.isService === true
+      ? ` /\\ ${calls} = [isIdle |-> ApplyTo(IoLabels, ${variable}) = <<>>, running |-> <<>>, returned |-> <<>>${serviceView === undefined ? "" : `, view |-> <<ApplyTo(${serviceView}, ${variable})>>`}]`
+      : "";
   for (const name of config.properties) {
     const definition = definitions.get(name);
     const tags = exported.get(name)?.tags;
@@ -3598,7 +3628,7 @@ const planModel = (
     else if (tags.has("eventuallyAlways"))
       steps.push(`${name} == ${quantify(bounds, `<>[](${predicate})`)}`);
     else if (tags.has("leadsTo")) {
-      const target = tags.get("leadsTo")?.split(/\s/)[0] ?? "";
+      const target = getPresent(today.targets.get(name));
       entries.add(target);
       const jsTla = define(
         "Target",
@@ -3771,7 +3801,7 @@ const planModel = (
   if (options.isService === true) {
     const complete = getFreeName("CompleteRequest");
     steps.push(
-      IO_CALLS,
+      getIoCalls(serviceView),
       ...serviceActions,
       `${complete} == \\E i \\in 1..Len(ApplyTo(IoLabels, ${variable})) : ${getServiceStep(`ApplyTo(IoComplete, <<${variable}, i>>)`, ["i"])}`,
     );
@@ -3826,7 +3856,21 @@ const planModel = (
   }
   const spec = definitions.get("Spec");
   if (spec?.kind === "Operator") {
-    steps.push(printDefinition({ ...spec, body: rewriteGuards(spec.body) }));
+    const body = rewriteGuards(spec.body);
+    steps.push(
+      printDefinition({
+        ...spec,
+        body:
+          checkFairness.length === 0
+            ? body
+            : {
+                kind: "And",
+                operands: [body, ...checkFairness],
+                isBulleted: true,
+                location: module.location,
+              },
+      }),
+    );
   }
   const fields = [
     ...(isMounting
@@ -4274,7 +4318,10 @@ const planModel = (
       hasView: config.view !== undefined,
       isLowered: lowered !== undefined,
       isStartLooping: lowered !== undefined && createNativeUnits(file, system).isStartLooping(),
-      serviceVariables: options.isService === true ? { heap: variable, calls } : undefined,
+      serviceVariables:
+        options.isService === true
+          ? { heap: variable, calls, hasView: serviceView !== undefined }
+          : undefined,
       callLimit: options.isService === true ? callLimit : undefined,
       limitedClasses,
       entryCache:

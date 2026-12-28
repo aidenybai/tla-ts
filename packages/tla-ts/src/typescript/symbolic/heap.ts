@@ -278,7 +278,11 @@ export const createHeap = (
     const firstNew = count;
     for (const [object, state] of earlier) {
       hidden.objects.set(object, copyState(object));
-      writeState(object, { ...state, properties: new Map(state.properties) });
+      writeState(object, {
+        ...state,
+        properties: new Map(state.properties),
+        entries: state.entries === undefined ? undefined : new Map(state.entries),
+      });
     }
     for (const [binding, value] of values) {
       hidden.bindings.set(binding, binding.value);
