@@ -184,7 +184,7 @@ export const Maze = (props: MazeProps) => {
               aria-label={`Move ${direction.name}`}
               onClick={() => call(direction)}
               className={cn(
-                "size-11 text-base after:hidden",
+                "size-[44px] text-base after:hidden",
                 direction.name === "up" && "col-start-2",
                 direction.name === "left" && "col-start-1",
               )}

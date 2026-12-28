@@ -540,7 +540,7 @@ const ExampleSource = (props: SourceProps) => {
           <output className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 max-sm:contents max-sm:text-xs">
             <Code.Views view={state.view} setView={state.setView} />
             {state.result && !state.isBugHeld && (
-              <span className="min-w-0 sm:min-w-[min(100%,12rem)] sm:flex-1 max-sm:absolute max-sm:inset-x-4 max-sm:top-full max-sm:mt-2 max-sm:flex max-sm:justify-center">
+              <span className="min-w-0 sm:min-w-[min(100%,12rem)] sm:flex-1 max-sm:absolute max-sm:inset-x-4 max-sm:top-full max-sm:mt-2 max-sm:flex max-sm:justify-center max-sm:*:rounded-md max-sm:*:bg-card/90">
                 <Verdict result={state.result} />
               </span>
             )}
