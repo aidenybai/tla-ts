@@ -385,11 +385,34 @@ export const createGlobals = (
     return [clamp(tools.toCount(start, 0)), clamp(tools.toCount(end, length))];
   };
 
-  const replaceAll = (array: JsValue, values: readonly JsValue[], start: number) => {
-    for (const [index, value] of values.entries()) {
-      if (index >= start) heap.set(array, String(index), value);
+  const removeElement = (array: JsValue, index: number) => {
+    if (!heap.remove(tools.requireObject(array), String(index))) {
+      throw heap.createError("TypeError", `Cannot delete property '${index}'`);
     }
-    heap.set(array, "length", values.length);
+  };
+
+  const replaceRange = (
+    array: JsValue,
+    values: readonly JsValue[],
+    start: number,
+    count: number,
+    added: readonly JsValue[],
+  ) => {
+    const length = values.length - count + added.length;
+    const moved = values.slice(start + count);
+    if (added.length < count) {
+      for (const [index, value] of moved.entries()) {
+        heap.set(array, String(start + added.length + index), value);
+      }
+      for (let index = values.length - 1; index >= length; index--) removeElement(array, index);
+    } else if (added.length > count) {
+      for (let index = moved.length - 1; index >= 0; index--) {
+        heap.set(array, String(start + added.length + index), moved[index]);
+      }
+    }
+    for (const [index, value] of added.entries()) heap.set(array, String(start + index), value);
+    heap.set(array, "length", length);
+    return length;
   };
 
   const flatten = (array: JsValue, depth: number): JsValue[] =>
@@ -463,26 +486,17 @@ export const createGlobals = (
     push: (receiver, args) => append(receiver, args),
     pop: (receiver) => {
       const length = tools.getLength(receiver);
-      if (length === 0) return undefined;
-      const value = heap.get(receiver, String(length - 1));
-      heap.remove(tools.requireObject(receiver), String(length - 1));
-      heap.set(receiver, "length", length - 1);
+      const value = length === 0 ? undefined : heap.get(receiver, String(length - 1));
+      if (length > 0) removeElement(receiver, length - 1);
+      heap.set(receiver, "length", Math.max(length - 1, 0));
       return value;
     },
     shift: (receiver) => {
       const values = listFilled(receiver);
-      for (const [index, value] of values.slice(1).entries()) {
-        heap.set(receiver, String(index), value);
-      }
-      if (values.length > 0) heap.set(receiver, "length", values.length - 1);
+      replaceRange(receiver, values, 0, Math.min(values.length, 1), []);
       return values[0];
     },
-    unshift: (receiver, args) => {
-      const values = [...args, ...listFilled(receiver)];
-      for (const [index, value] of values.entries()) heap.set(receiver, String(index), value);
-      heap.set(receiver, "length", values.length);
-      return values.length;
-    },
+    unshift: (receiver, args) => replaceRange(receiver, listFilled(receiver), 0, 0, args),
     slice: (receiver, args) => {
       requirePlainArray(receiver);
       const values = listFilled(receiver);
@@ -499,8 +513,10 @@ export const createGlobals = (
       );
     },
     reverse: (receiver) => {
-      for (const [index, value] of listFilled(receiver).reverse().entries()) {
-        heap.set(receiver, String(index), value);
+      const values = listFilled(receiver);
+      for (let lower = 0, upper = values.length - 1; lower < upper; lower++, upper--) {
+        heap.set(receiver, String(lower), values[upper]);
+        heap.set(receiver, String(upper), values[lower]);
       }
       return receiver;
     },
@@ -630,14 +646,16 @@ export const createGlobals = (
           : args.length === 1
             ? values.length - start
             : Math.min(Math.max(tools.toCount(args[1], 0), 0), values.length - start);
-      const removed = values.splice(start, count, ...args.slice(2));
-      if (removed.length > 0 || args.length > 2) replaceAll(receiver, values, start);
-      return heap.createArray(removed);
+      replaceRange(receiver, values, start, count, args.slice(2));
+      return heap.createArray(values.slice(start, start + count));
     },
     sort: (receiver, args) => {
       const values = listFilled(receiver);
       const sorted = sortValues(values, args[0]);
-      replaceAll(receiver, sorted, 0);
+      if (sorted.length < 2) return receiver;
+      for (const [index, value] of sorted.entries()) {
+        heap.set(receiver, String(index), value);
+      }
       return receiver;
     },
     toSorted: (receiver, args) => heap.createArray(sortValues(tools.list(receiver), args[0])),
