@@ -83,7 +83,6 @@ import {
   runLoop,
   setCrossingKeyObserver,
   toIterated,
-  passSuspension,
   toObject,
   registerProgramModuleNodeFast,
   type NativePorts,
@@ -2517,13 +2516,6 @@ export const createNativePorts = (program: Program): NativePorts => {
   define("GetValue", ["state", "n"], "result", (_state: unknown, reference: NativeValue) =>
     getValue(reference),
   );
-  define(
-    "Pass",
-    ["result", "raw", "raw"],
-    "result",
-    (_result: Result, step: Value, frameArgs: Value) =>
-      passSuspension(heap().completion, step, frameArgs),
-  );
   define("GetValueThen", ["result"], "result", (result: Result) =>
     result === ABRUPT ? ABRUPT : getValue(result),
   );
@@ -4716,13 +4708,6 @@ export const createNativePorts = (program: Program): NativePorts => {
       [STATE, func, thisValue, args, site],
     );
   };
-  const getSloppyThis = (value: NativeValue): NativeValue => {
-    if (value === undefined || value === null) {
-      const globalEnv = getNumber(heap().getField(FIELDS.globalEnv));
-      return fromTla(heap().getEnvironmentField(globalEnv, "this"));
-    }
-    return toObject(crossing("ToObject", ["state", "n"], [STATE, value]));
-  };
   const callFunctionObject = (
     h: NativeHeap,
     func: NObj,
@@ -4771,16 +4756,18 @@ export const createNativePorts = (program: Program): NativePorts => {
           info.bareCtx = context;
         }
       } else {
-        const isSloppy = info.modeKind === 2 && !(thisValue instanceof NObj);
-        const isThisBound = info.modeKind !== 1 && !isSloppy;
+        const modeKind = info.modeKind;
+        if (modeKind === 2) {
+          throw new TlaStepEngineFallback("a sloppy function's this");
+        }
+        const isStrictThis = modeKind === 0;
         const environment = h.allocFunctionEnvironment(
           closure,
           registers.constants.functionEnvironment,
-          isThisBound,
-          isThisBound ? thisValue : undefined,
+          isStrictThis,
+          isStrictThis ? thisValue : undefined,
           func,
         );
-        if (isSloppy) bindThis(environment, getSloppyThis(thisValue));
         context =
           ctxPool.length > 0
             ? ctxPool.pop()!.reset(environment, environment, priv, func, null)
@@ -10120,7 +10107,9 @@ export const createNativePorts = (program: Program): NativePorts => {
     const environment = newFunctionEnvironment(func, slots, newTarget);
     const context = new NCtx(environment, environment, getFieldOf(slots, FIELDS.priv), func, null);
     if (isBase) {
-      bindThis(environment, thisValue);
+      const mode = getFieldOf(slots, FIELDS.thisMode);
+      if (mode === "strict") bindThis(environment, thisValue);
+      else if (mode !== "lexical") throw new TlaStepEngineFallback("a sloppy constructor's this");
       const initialized = initializeInstanceElements(toObject(thisValue), func);
       if (initialized === ABRUPT) {
         enterRealm(callerRealm);

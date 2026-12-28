@@ -3805,7 +3805,7 @@ export class NativeHeap {
   allocFunctionEnvironment(
     outer: number,
     _layout: EnvironmentLayout,
-    isThisBound: boolean,
+    isStrictThis: boolean,
     thisNative: NativeValue,
     func: NObj,
   ) {
@@ -3820,9 +3820,9 @@ export class NativeHeap {
     }
     this.envValidEpoch[id] = this.envEpoch;
     this.envIsLexical[id] = 1;
-    this.envThisTag[id] = isThisBound ? 1 : 0;
-    if (isThisBound) this.envThisValue[id] = thisNative;
-    this.envLazyMode[id] = isThisBound ? 1 : 2;
+    this.envThisTag[id] = isStrictThis ? 1 : 0;
+    if (isStrictThis) this.envThisValue[id] = thisNative;
+    this.envLazyMode[id] = isStrictThis ? 1 : 2;
     this.envLazyThis[id] = thisNative;
     this.envLazyFunc[id] = func;
     this.dirtyEnvironments.push(id);
@@ -4321,14 +4321,14 @@ export class BudgetedNativeHeap extends NativeHeap {
   override allocFunctionEnvironment(
     outer: number,
     layout: EnvironmentLayout,
-    isThisBound: boolean,
+    isStrictThis: boolean,
     thisNative: NativeValue,
     func: NObj,
   ) {
     if (this.objectSize + this.environmentSize >= this.maxSize) {
       throw new TlaHeapBudgetError(this.maxSize);
     }
-    return super.allocFunctionEnvironment(outer, layout, isThisBound, thisNative, func);
+    return super.allocFunctionEnvironment(outer, layout, isStrictThis, thisNative, func);
   }
 
   override allocDeclarativeEnvironment(outer: number, layout: EnvironmentLayout) {
