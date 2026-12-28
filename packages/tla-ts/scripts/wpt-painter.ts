@@ -77,6 +77,8 @@ const WHITE = 0xffffff;
 const FIRST_LETTER_INK = 2 ** 24;
 const EDGE = 1e-6;
 
+const JUST_BELOW_MIDDLE = 0.499;
+
 const getHash = (text: string) => {
   let hash = 2_166_136_261;
   for (let index = 0; index < text.length; index += 1) {
@@ -202,8 +204,8 @@ const visitPixels = (row: Row, onPixel: (spot: number, across: number, down: num
   const lastY = Math.min(HEIGHT - 1, Math.ceil(Math.max(...cornersDown)));
   for (let pixelY = firstY; pixelY <= lastY; pixelY += 1) {
     for (let pixelX = firstX; pixelX <= lastX; pixelX += 1) {
-      const pointX = pixelX + 0.5;
-      const pointY = pixelY + 0.5;
+      const pointX = pixelX + JUST_BELOW_MIDDLE;
+      const pointY = pixelY + JUST_BELOW_MIDDLE;
       const place = getPlacement(row, pointX, pointY);
       if (place === undefined) continue;
       if (!row.clips.every((clip) => isInClip(clip, pointX, pointY))) continue;
@@ -342,6 +344,62 @@ const isWithinInsets = (
     radii,
   );
 
+const BORDER_STYLES = new Set([
+  "solid",
+  "double",
+  "dotted",
+  "dashed",
+  "inset",
+  "outset",
+  "groove",
+  "ridge",
+]);
+
+const getSpacedGap = (length: number, dash: number, gap: number) => {
+  const count = Math.floor((length + gap) / (dash + gap));
+  const wide = (length - count * dash) / (count - 1);
+  const narrow = (length - (count + 1) * dash) / count;
+  return narrow <= 0 || (count > 1 && Math.abs(wide - gap) < Math.abs(narrow - gap))
+    ? wide
+    : narrow;
+};
+
+const isInStroke = (
+  style: string,
+  thickness: number,
+  depth: number,
+  along: number,
+  length: number,
+) => {
+  if (style === "double") {
+    const line = Math.max(1, Math.round(thickness / 3));
+    return depth < line || depth >= thickness - line;
+  }
+  if (style !== "dotted" && style !== "dashed") return true;
+  const isThick = thickness >= 3;
+  const dash = style === "dotted" ? thickness : thickness * (isThick ? 2 : 3);
+  const gap = style === "dotted" || isThick ? thickness : thickness * 2;
+  const place = along % (dash + getSpacedGap(length, dash, gap));
+  if (Number.isNaN(place)) return true;
+  if (style === "dashed" || !isThick) return place < dash;
+  return Math.hypot(place - thickness / 2, depth - thickness / 2) <= thickness / 2;
+};
+
+const isInShade = (style: string, side: number, share: number) => {
+  const isTopOrLeft = side === 0 || side === 3;
+  if (style === "inset") return isTopOrLeft;
+  if (style === "outset") return !isTopOrLeft;
+  if (style === "groove") return isTopOrLeft === share < 0.5;
+  return style === "ridge" && isTopOrLeft === share >= 0.5;
+};
+
+const getShaded = (color: number) => {
+  const channels = [65_536, 256, 1].map((unit) => Math.floor(color / unit) % 256);
+  const most = Math.max(...channels) / 255;
+  const factor = most === 0 ? 0 : Math.max(0, (most - 0.33) / most);
+  return channels.reduce((sum, channel) => sum * 256 + Math.round(channel * factor), 0);
+};
+
 const paintBox = (canvas: Canvas, row: BoxRow, hasFill: boolean, readPicture: ReadPicture) => {
   const fill = parseColor(row.fill, row.color);
   const fillInk = getInk(canvas, fill, row);
@@ -355,7 +413,7 @@ const paintBox = (canvas: Canvas, row: BoxRow, hasFill: boolean, readPicture: Re
   const paddingRadii = getInnerRadii(row.radii, row.borders);
   const sides = row.colors.map((text) => parseColor(text, row.color));
   const inks = sides.map((side, index) =>
-    row.styles[index] === "solid"
+    BORDER_STYLES.has(row.styles[index])
       ? getInk(canvas, side, row)
       : getUnknownInk(canvas, `border-style: ${row.styles[index]}`, row),
   );
@@ -391,7 +449,13 @@ const paintBox = (canvas: Canvas, row: BoxRow, hasFill: boolean, readPicture: Re
         share = part;
       }
     }
-    putInk(canvas, spot, inks[nearest], getAlpha(sides[nearest], row));
+    const style = row.styles[nearest];
+    const thickness = row.borders[nearest];
+    const [along, length] = nearest % 2 === 0 ? [across, row.size[0]] : [down, row.size[1]];
+    if (!isInStroke(style, thickness, share * thickness, along, length)) return;
+    const ink = inks[nearest];
+    const isShaded = ink >= 0 && isInShade(style, nearest, share);
+    putInk(canvas, spot, isShaded ? getShaded(ink) : ink, getAlpha(sides[nearest], row));
   });
 };
 

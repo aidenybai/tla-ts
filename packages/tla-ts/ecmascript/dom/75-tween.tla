@@ -70,12 +70,31 @@ TweenPath(way, a, b) ==
   IN IF n # Len(b.args) THEN Absent ELSE IF SubSeq(a.args, 1, n - 1) # SubSeq(b.args, 1, n - 1) \/ text = Absent THEN Absent ELSE [a EXCEPT !.args[n].v = text]
 \* Lists that repeat up to their least common multiple, and lists whose shorter one gets neutral items.
 TweenShared(a, b) == LET most == LayoutMax(a, b) IN CHOOSE n \in most..(a * b) : n % a = 0 /\ n % b = 0 /\ \A k \in most..(n - 1) : k % a # 0 \/ k % b # 0
+TweenRepeated(way, one, two) ==
+  [i \in 1..(IF one = <<>> \/ two = <<>> THEN 0 ELSE TweenShared(Len(one), Len(two))) |-> TweenParts(way, one[((i - 1) % Len(one)) + 1], two[((i - 1) % Len(two)) + 1])] \o <<>>
 TweenLayers(way, a, b) ==
-  LET one == CssPartLayers(a)
-      two == CssPartLayers(b)
-      count == TweenShared(Len(one), Len(two))
-      list == [i \in 1..count |-> TweenParts(way, one[((i - 1) % Len(one)) + 1], two[((i - 1) % Len(two)) + 1])] \o <<>>
+  LET list == TweenRepeated(way, CssPartLayers(a), CssPartLayers(b))
   IN IF \E i \in DOMAIN list : list[i] = Absent THEN Absent ELSE SvgJoin(list, <<CssChar(44)>>)
+\* The lists of gap decorations, whose repeat(auto) meets one with as many values before and after it (CSS Gap Decorations 1 §4.7).
+TweenRules == {N("column-rule-width"), N("row-rule-width"), N("column-rule-color"), N("row-rule-color")}
+TweenRuleList(parts) ==
+  LET IsRepeat(layer) == IF layer[1].t = "function" THEN WebLower(layer[1].v) = N("repeat") ELSE FALSE
+      Step(acc, layer) ==
+        LET inner == IF IsRepeat(layer) THEN CssPartLayers(layer[1].args) ELSE <<layer>>
+            values == IF ~IsRepeat(layer) THEN inner ELSE IF inner[1][1].t = "word" THEN <<>> ELSE ConcatMap(GridUpTo(NumToInt(inner[1][1].n)), LAMBDA i : Tail(inner))
+        IN IF IsRepeat(layer) /\ values = <<>> THEN [acc EXCEPT !.auto = Tail(inner), !.like = layer[1]] ELSE IF acc.like = Absent THEN [acc EXCEPT !.lead = @ \o values] ELSE [acc EXCEPT !.trail = @ \o values]
+  IN WebFold(Step, [lead |-> <<>>, auto |-> <<>>, trail |-> <<>>, like |-> Absent], CssPartLayers(parts))
+TweenRuled(way, a, b) ==
+  LET one == TweenRuleList(a)
+      two == TweenRuleList(b)
+      isAuto == one.like # Absent
+      isLike == isAuto = (two.like # Absent) /\ (~isAuto \/ (Len(one.lead) = Len(two.lead) /\ Len(one.trail) = Len(two.trail)))
+      lead == TweenRepeated(way, one.lead, two.lead)
+      auto == TweenRepeated(way, one.auto, two.auto)
+      trail == TweenRepeated(way, one.trail, two.trail)
+      Comma(list) == SvgJoin(list, <<CssChar(44)>>)
+      middle == IF isAuto THEN <<<<[one.like EXCEPT !.args = Comma(<<CssPartLayers(@)[1]>> \o auto)]>>>> ELSE <<>>
+  IN IF ~isLike THEN Absent ELSE IF Absent \in Range(lead \o auto \o trail) THEN Absent ELSE Comma(lead \o middle \o trail)
 TweenPadded(way, a, b, Pair(_, _, _), Neutral(_)) ==
   LET count == LayoutMax(Len(a), Len(b))
       list == [i \in 1..count |-> Pair(way, IF i > Len(a) THEN Neutral(b[i]) ELSE a[i], IF i > Len(b) THEN Neutral(a[i]) ELSE b[i])] \o <<>>
@@ -395,6 +414,7 @@ TweenCombined(name, way, a, b) ==
        [] name \in {N("filter"), N("backdrop-filter")} -> TweenFilters(way, a, b)
        [] name = N("aspect-ratio") -> TweenRatio(way, a, b)
        [] name = N("stroke-dasharray") /\ way.k # "between" -> Absent
+       [] name \in TweenRules -> TweenRuled(way, a, b)
        [] name # <<>> /\ (IF name = <<>> THEN FALSE ELSE WebStyles[name].motion = "list") -> TweenLayers(way, one, two)
        [] OTHER -> TweenParts(way, one, two)
 \* Parts whose numbers may be out of the range of what they're for, which a math function brings back.
@@ -455,7 +475,8 @@ TweenIsTurning(name, given, other) ==
       Count(parts) == LET items == TweenItems(parts) IN IF items = <<>> THEN 0 ELSE Len(CssPartLayers(items))
   IN
   IF a = Absent \/ b = Absent THEN FALSE ELSE IF name \in CssSizeNames /\ (IF name \in CssSizeNames THEN TweenCalcSizes(TweenBetween(PosZero), a, b) \notin {Empty, Absent} ELSE FALSE) THEN TRUE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(a, b)) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN Count(a) # Count(b)
-  ELSE IF name \in {N("transform"), N("filter"), N("backdrop-filter")} THEN Len(TweenItems(a)) # Len(TweenItems(b)) ELSE LET spaces == {part.color.space : part \in {part \in Range(a) \cup Range(b) : part.t = "color"}} IN spaces # {} /\ spaces # {N("rgb")}
+  ELSE IF name \in {N("transform"), N("filter"), N("backdrop-filter")} THEN Len(TweenItems(a)) # Len(TweenItems(b)) ELSE IF name \in TweenRules THEN LET start == TweenRuled(TweenBetween(PosZero), a, b) IN IF start = Absent THEN FALSE ELSE CssText(start) # CssText(a)
+  ELSE LET spaces == {part.color.space : part \in {part \in Range(a) \cup Range(b) : part.t = "color"}} IN spaces # {} /\ spaces # {N("rgb")}
 TweenGo(name, node, way, a, b) ==
   LET parts == TweenMerged(name, node, way, a.parts, b.parts) IN
   CASE way.k = "between" /\ ((NumIsZero(way.p) /\ ~TweenIsTurning(name, a.parts, b.parts)) \/ (a.text # Absent /\ a.text = b.text)) -> a

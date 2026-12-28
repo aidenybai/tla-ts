@@ -103,25 +103,29 @@ SketchPiece(got, at, frag) ==
                 <<N("backdrop"), backdrop>>, <<N("content"), picture>>,
                 <<N("rest"), QuoteJSONString((IF isShape THEN <<>> ELSE SketchUnusual(got, node, SketchFills) \o SketchCurves(got, node)) \o (IF isCollapsed THEN N("collapsed;") ELSE <<>>) \o drawn)>>>>
   IN IF frag.k = "marker" \/ Value(N("visibility")) # N("visible") \/ (IF isText THEN frag.isShut \/ letters = <<>> ELSE FALSE) THEN <<>>
-     ELSE <<SketchObject(common \o told)>> \o (IF "rules" \in DOMAIN frag THEN SketchRules(got, frag, common, Value) ELSE <<>>)
+     ELSE <<SketchObject(common \o told)>> \o (IF "decor" \in DOMAIN frag THEN SketchDecor(got, frag, common, Value) ELSE <<>>)
 SketchObject(fields) == <<123>> \o JoinUnits([i \in DOMAIN fields |-> <<34>> \o fields[i][1] \o <<34, 58>> \o fields[i][2]] \o <<>>, <<44>>) \o <<125>>
-\* The rules between columns, each as the left border of a box (CSS Multi-column Layout 1 §4).
-SketchRules(got, frag, common, Value(_)) ==
-  LET style == Value(N("column-rule-style"))
-      wide == LayoutUnits(CssPixelsOf(Value(N("column-rule-width"))))
-      from == IF "piece" \in DOMAIN frag THEN frag.piece[1] ELSE 0
-      Zeros == N("[0,0,0,0]")
-      Side(value) == N("[\"\",\"\",\"\",") \o QuoteJSONString(value) \o N("]")
+\* Gap decorations, each as the left or the top border of a box.
+SketchDecor(got, frag, common, Value(_)) ==
+  LET way == frag.decor.way
+      piece == IF "piece" \in DOMAIN frag THEN frag.piece ELSE <<0, frag.h>>
+      whole == ModeSize(ModeBack(way), <<frag.w, piece[2]>>)
+      base == ModeRect(way, 0, 0, whole[1], whole[2])
+      hides == LayoutScrolls(LayoutValues(got, frag.node))
+      inner == <<frag.node, frag.x + frag.border[4], frag.y + frag.border[1], frag.x + frag.w - frag.border[2], frag.y + frag.h - frag.border[3]>>
       Told(rule) ==
-        LET low == LayoutMax(rule.y - from, 0)
-            high == LayoutMin(rule.y + rule.h - from, frag.h)
-            hides == LayoutScrolls(LayoutValues(got, frag.node))
-            inner == <<frag.node, frag.x + frag.border[4], frag.y + frag.border[1], frag.x + frag.w - frag.border[2], frag.y + frag.h - frag.border[3]>>
-            own == [frag EXCEPT !.x = @ + rule.x - wide \div 2 - frag.scroll[1], !.y = @ + low - frag.scroll[2], !.w = wide, !.h = high - low, !.clip = IF hides THEN Append(@, inner) ELSE @]
+        LET rect == ModeRect(way, rule.x, rule.y, rule.w, rule.h)
+            down == rect[2] - base[2] - piece[1]
+            low == IF piece[1] = 0 THEN down ELSE LayoutMax(down, 0)
+            high == IF piece[1] + frag.h >= piece[2] THEN down + rect[4] ELSE LayoutMin(down + rect[4], frag.h)
+            isTop == (rule.axis = 2) # way.isCrossed
+            own == [frag EXCEPT !.x = @ + rect[1] - base[1] - frag.scroll[1], !.y = @ + low - frag.scroll[2], !.w = rect[3], !.h = high - low, !.clip = IF hides THEN Append(@, inner) ELSE @]
+            Side(value) == IF isTop THEN N("[") \o QuoteJSONString(value) \o N(",\"\",\"\",\"\"]") ELSE N("[\"\",\"\",\"\",") \o QuoteJSONString(value) \o N("]")
+            wide == LayoutNum(IF isTop THEN own.h ELSE own.w)
             Placed(field) == CASE field[1] = N("quad") -> <<field[1], SketchPlace(got, frag.node, own)>> [] field[1] = N("size") -> <<field[1], SketchNumbers(<<LayoutNum(own.w), LayoutNum(own.h)>>)>> [] field[1] = N("clips") -> <<field[1], SketchList([i \in DOMAIN own.clip |-> SketchClip(got, own.clip[i])] \o <<>>)>> [] OTHER -> field
         IN IF high <= low THEN <<>> ELSE <<SketchObject([i \in DOMAIN common |-> Placed(common[i])] \o <<<<N("kind"), N("\"box\"")>>, <<N("fill"), N("\"transparent\"")>>, <<N("area"), N("\"border-box\"")>>, <<N("radii"), N("[0,0,0,0,0,0,0,0]")>>, <<N("outline"), N("null")>>,
-             <<N("borders"), SketchNumbers(<<PosZero, PosZero, PosZero, LayoutNum(wide)>>)>>, <<N("paddings"), Zeros>>, <<N("styles"), Side(style)>>, <<N("colors"), Side(Value(N("column-rule-color")))>>, <<N("backdrop"), N("null")>>, <<N("content"), N("null")>>, <<N("rest"), N("\"\"")>>>>)>>
-  IN IF style \in {N("none"), N("hidden")} \/ wide = 0 THEN <<>> ELSE ConcatMap(frag.rules, Told)
+             <<N("borders"), SketchNumbers(IF isTop THEN <<wide, PosZero, PosZero, PosZero>> ELSE <<PosZero, PosZero, PosZero, wide>>)>>, <<N("paddings"), N("[0,0,0,0]")>>, <<N("styles"), Side(rule.style)>>, <<N("colors"), Side(rule.color)>>, <<N("backdrop"), N("null")>>, <<N("content"), N("null")>>, <<N("rest"), N("\"\"")>>>>)>>
+  IN ConcatMap(DecorRects(frag.decor, Value), Told)
 \* Whether a fragment is the part of a table's own box around a caption, which paints nothing.
 SketchIsAround(got, frag) == IF frag.k # "inline" THEN FALSE ELSE LayoutValues(got, frag.node)[N("display")] \in {N("table"), N("inline-table")}
 SketchOf(s, id) ==

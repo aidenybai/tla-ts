@@ -235,7 +235,7 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
                   \* What the breaks in a strip do to the item.
                   shift == IF shifts = <<>> THEN [by |-> 0, grow |-> 0] ELSE shifts[i][Len(state.marks[i]) + 1]
                   isAuto == IF item.box.node = Null THEN TRUE ELSE item.box.display # N("embedded") /\ (FlexAsked(g, item.box, item.edges, 2, room) = Absent \/ item.box.v[N("height")] = N("auto"))
-                  spot == [box |-> item.box, x |-> left, y |-> top, w |-> IF isRow THEN item.main ELSE deep, h |-> IF isRow THEN deep ELSE item.main, extra |-> own[2], isAuto |-> isAuto, room |-> w, isWhole |-> isRow /\ isWhole, above |-> LayoutOr(IF isRow THEN ends[1] ELSE before, 0)]
+                  spot == [box |-> item.box, x |-> left, y |-> top, w |-> IF isRow THEN item.main ELSE deep, h |-> IF isRow THEN deep ELSE item.main, extra |-> own[2], isAuto |-> isAuto, room |-> w, isWhole |-> isRow /\ isWhole, above |-> LayoutOr(IF isRow THEN ends[1] ELSE before, 0), spread |-> around[2]]
                   \* An item's height isn't definite where neither the container nor the item has one (§9.8).
                   isLoose == ~isRow /\ h = Absent /\ (IF item.box.node = Null THEN TRUE ELSE FlexAsked(g, item.box, item.edges, 2, room) = Absent /\ LayoutLength(N("flex-basis"), item.box.v[N("flex-basis")], Absent) = Absent)
                   placed == LayoutPlace(IF shifts = <<>> THEN g ELSE strips, (IF isLoose THEN [isLoose |-> TRUE] ELSE <<>>) @@ [item.box EXCEPT !.flow = "item"], left, top, IF isRow THEN item.main ELSE deep, (IF isRow THEN deep ELSE item.main) + shift.grow, <<>>, w)
@@ -244,20 +244,23 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
                   settledAcross == CASE FlexAuto(ends) = 0 -> ends [] ends[1] # Absent -> <<ends[1], LayoutMax(spare, 0)>> [] OTHER -> <<offset, LayoutOr(ends[2], LayoutMax(spare, 0) - offset)>>
                   settled == IF isRow THEN <<settledAcross[1], mains[2], settledAcross[2], mains[1]>> ELSE <<mains[1], settledAcross[2], mains[2], settledAcross[1]>>
                   moved == [placedAt EXCEPT !.frags = LayoutMargined(@, settled)]
-              IN [state EXCEPT !.at = at + item.main + own[m] + after + gaps[m] + around[2], !.frags = @ \o moved.frags, !.pending = @ \o moved.pending, !.spots[i] = IF isPaged THEN Append(@, spot) ELSE @, !.marks[i] = Append(@, [group |-> item.group, first |-> placed.first, last |-> placed.last, bottom |-> ModeUnder(box, top, placed.bottom)])]
+                  begun == (IF isRow THEN left ELSE top) - mains[1]
+              IN [state EXCEPT !.boxes[i] = Append(@, <<begun, begun + mains[1] + item.main + own[m] + (IF isRow THEN 0 ELSE shift.grow) + mains[2]>>), !.at = at + item.main + own[m] + after + gaps[m] + around[2], !.frags = @ \o moved.frags, !.pending = @ \o moved.pending, !.spots[i] = IF isPaged THEN Append(@, spot) ELSE @, !.marks[i] = Append(@, [group |-> item.group, first |-> placed.first, last |-> placed.last, bottom |-> ModeUnder(box, top, placed.bottom)])]
         IN WebFold(One, [acc EXCEPT !.at = around[1]], line)
       nones == [i \in DOMAIN sized |-> <<>>] \o <<>>
-      Put(shifts) == WebFold(LAMBDA acc, i : Placed(shifts, acc, i), [at |-> 0, frags |-> <<>>, pending |-> <<>>, marks |-> nones, spots |-> nones], [i \in DOMAIN sized |-> i] \o <<>>)
+      Put(shifts) == WebFold(LAMBDA acc, i : Placed(shifts, acc, i), [at |-> 0, frags |-> <<>>, pending |-> <<>>, marks |-> nones, spots |-> nones, boxes |-> nones], [i \in DOMAIN sized |-> i] \o <<>>)
       whole == Put(<<>>)
       \* Lines of a row break one after the other, and each line of a column by itself.
       Turned(list, isTurnedBack) == IF isTurnedBack THEN Reverse(list) ELSE list
-      paged == IF isRow THEN <<StripPaged(strips, StripChained(Turned([i \in DOMAIN whole.spots |-> [top |-> y + (IF isCrossBack THEN cross - starts[i] - Line(i) ELSE starts[i]), above |-> 0, items |-> whole.spots[i]]] \o <<>>, isCrossBack)))>>
-               ELSE [i \in DOMAIN whole.spots |-> StripPaged(strips, StripChained(Turned([k \in DOMAIN whole.spots[i] |-> [top |-> whole.spots[i][k].y - whole.spots[i][k].above, above |-> whole.spots[i][k].above, items |-> <<whole.spots[i][k]>>]] \o <<>>, isMainBack)))] \o <<>>
+      paged == IF isRow THEN <<StripPaged(strips, StripChained(Turned([i \in DOMAIN whole.spots |-> [top |-> y + (IF isCrossBack THEN cross - starts[i] - Line(i) ELSE starts[i]), above |-> 0, gap |-> gaps[2] + spread[2], items |-> whole.spots[i]]] \o <<>>, isCrossBack)))>>
+               ELSE [i \in DOMAIN whole.spots |-> StripPaged(strips, StripChained(Turned([k \in DOMAIN whole.spots[i] |-> [top |-> whole.spots[i][k].y - whole.spots[i][k].above, above |-> whole.spots[i][k].above, gap |-> gaps[2] + whole.spots[i][k].spread, items |-> <<whole.spots[i][k]>>]] \o <<>>, isMainBack)))] \o <<>>
       Shifted(i) ==
         LET rows == Turned(paged[IF isRow THEN 1 ELSE i].rows, IF isRow THEN isCrossBack ELSE isMainBack)
         IN [k \in DOMAIN whole.spots[i] |-> IF ~isRow THEN [by |-> rows[k].by, grow |-> rows[k].grow] ELSE [by |-> rows[i].by, grow |-> IF whole.spots[i][k].isWhole THEN rows[i].grow ELSE rows[i].grows[k]]] \o <<>>
       done == IF ~isPaged \/ sized = <<>> THEN whole ELSE Put([i \in DOMAIN sized |-> Shifted(i)] \o <<>>)
-      grown == IF ~isPaged \/ h # Absent THEN 0 ELSE WebFold(LAMBDA acc, one : LayoutMax(acc, one.by), 0, paged)
+      Ended(i, by) == IF whole.spots[i] = <<>> THEN y ELSE LET last == whole.spots[i][IF isMainBack THEN 1 ELSE Len(whole.spots[i])] IN last.y + last.h + last.extra + by
+      Lowest(By(_)) == WebFold(LAMBDA acc, i : LayoutMax(acc, Ended(i, By(i))), y, GridUpTo(Len(sized)))
+      grown == IF ~isPaged \/ h # Absent \/ sized = <<>> THEN 0 ELSE IF isRow THEN paged[1].by ELSE Lowest(LAMBDA i : paged[i].by) - Lowest(LAMBDA i : 0)
       cuts == IF ~isPaged THEN <<>> ELSE ConcatMap(paged, LAMBDA one : one.cuts)
       early == IF ~isPaged THEN Absent ELSE WebFold(LAMBDA acc, one : IF acc = Absent \/ one.early = Absent THEN Absent ELSE LayoutMax(acc, one.early), 0, paged)
       \* The lines and their items as they're seen.
@@ -278,7 +281,15 @@ LayoutFlex(strips, box, x, y, w, h, floats) ==
         IN [box |-> kid, x |-> x, y |-> y, right |-> x + w, isRight |-> FALSE, within |-> Null,
             rect |-> [w |-> w, h |-> IF isRow THEN cross ELSE size, node |-> box.node, aligns |-> <<Toward(1), Toward(2)>>]]
       waits == [i \in DOMAIN kids.loose |-> Wait([kids.loose[i] EXCEPT !.flow = "positioned"])] \o <<>>
-  IN LayoutDone(done.frags \o cuts, done.pending \o waits, floats, y + (IF isRow THEN cross ELSE size) + grown, LayoutNoMargin, Based("first"), Based("last")) @@ (IF isPaged THEN [early |-> IF paged = <<>> THEN Absent ELSE early, asks |-> IF isRow /\ paged # <<>> THEN paged[1].asks ELSE <<{}, {}>>] ELSE <<>>)
+      \* The lines and the margin boxes in them as the breaks leave them.
+      LineAt(i) ==
+        LET low == IF isCrossBack THEN cross - starts[i] - Line(i) ELSE starts[i]
+            row == IF isPaged /\ isRow THEN paged[1].rows[IF isCrossBack THEN Len(sized) + 1 - i ELSE i] ELSE [by |-> 0, grow |-> 0]
+            begin == IF isRow THEN y ELSE x
+        IN [across |-> <<begin + low + row.by, begin + low + Line(i) + row.by + row.grow>>, boxes |-> done.boxes[i]]
+      begunAt == IF isRow THEN x ELSE y
+      decor == IF ~GapsShow(box) \/ sized = <<>> THEN <<>> ELSE [decor |-> GapsKept(strips.strip, GapsOfFlex(box, m, [i \in DOMAIN sized |-> LineAt(i)] \o <<>>, <<begunAt, begunAt + size + (IF isRow THEN 0 ELSE grown)>>))]
+  IN LayoutDone(done.frags \o cuts, done.pending \o waits, floats, y + (IF isRow THEN cross ELSE size) + grown, LayoutNoMargin, Based("first"), Based("last")) @@ (IF isPaged THEN [early |-> IF paged = <<>> THEN Absent ELSE early, asks |-> IF isRow /\ paged # <<>> THEN paged[1].asks ELSE <<{}, {}>>] ELSE <<>>) @@ decor
 FlexIsWrapping(box) == LayoutIsFlex(box) /\ box.v[N("flex-direction")] \in {N("column"), N("column-reverse")} /\ box.v[N("flex-wrap")] # N("nowrap")
 \* The least height of a column that wraps, which is that of its tallest item (§9.9.1).
 FlexLeast(g, box, w) ==

@@ -188,7 +188,7 @@ StripAgain(free, at, lack, pushes) == IF free = Absent THEN Absent ELSE IF free.
 \* Rows that follow each other.
 StripChained(rows) ==
   WebFold(LAMBDA acc, row : [out |-> Append(acc.out, [prior |-> acc.prior, low |-> Absent] @@ row), prior |-> IF row.items = <<>> THEN acc.prior ELSE <<Len(acc.out) + 1>>], [out |-> <<>>, prior |-> <<>>], rows).out
-\* Rows of items in a strip. A row is [top, above, items, prior, low], with a margin above that a break takes away,
+\* Rows of items in a strip. A row is [top, above, gap, items, prior, low], with a margin above and a gutter that a break takes away,
 \* the rows that it follows, and where the next one can start, or Absent where that's known from its top, and an item [box, x, y, w, h, extra, isAuto, room], where h is its content's
 \* height, which can grow if it's automatic. What's found is [by, rows, cuts, early, asks]: how far all the content grew, for each row how far it
 \* moved, how much it and its items grew, as [by, grow, grows], the notes, how much more room the first row needs, and the breaks at the edges.
@@ -213,9 +213,13 @@ StripPaged(g, rows) ==
         LET Step(acc, i) ==
               LET row == rows[i]
                   Ends(k) == acc.rows[k].by + acc.rows[k].grow + (IF rows[k].low = Absent THEN 0 ELSE rows[k].low - row.top)
-                  by == WebFold(LAMBDA most, k : LayoutMax(most, Ends(k)), 0, row.prior)
-                  top == row.top + by
                   isFirst == row.prior = <<>>
+                  plain == IF isFirst THEN 0 ELSE WebFold(LAMBDA most, k : LayoutMax(most, Ends(k)), Ends(row.prior[1]), row.prior)
+                  \* A gutter that a break falls in is suppressed (CSS Grid 2 §10.1).
+                  closes == IF isFirst \/ g.strip.isWhole THEN row.top + plain ELSE StripAt(g.strip, LayoutMax(row.top + plain - row.gap - 1, g.strip.from)).next
+                  past == LayoutMax(row.top + plain - closes, 0)
+                  by == plain - past
+                  top == row.top + by
                   free == IF isFirst THEN Absent ELSE acc.rows[WebFold(LAMBDA most, k : IF Ends(k) > Ends(most) THEN k ELSE most, row.prior[1], row.prior)].free
                   at == StripAt(g.strip, top)
                   here == Tried(row, by)
@@ -229,7 +233,7 @@ StripPaged(g, rows) ==
                   lack == IF here.early # Absent THEN here.early ELSE IF isPushed THEN pushes[i] ELSE LayoutMax(WebFold(LAMBDA most, item : LayoutMax(most, item.h + item.extra), 0, row.items), 1)
                   goal == IF isForced THEN IF g.strip.isWhole \/ top = at.from THEN top ELSE at.next ELSE IF (isStuck /\ ~isFirst) \/ isPushed \/ (top >= at.to /\ ~isFirst) THEN at.next ELSE Absent
                   done == IF goal = Absent \/ goal = top THEN here ELSE Tried(row, goal - row.top - (IF isForced THEN 0 ELSE row.above))
-                  cut == IF goal = Absent THEN <<>> ELSE <<StripCut(goal, IF isForced THEN "forced" ELSE IF isKept THEN "flaw" ELSE "plain", IF isForced THEN Absent ELSE lack)>>
+                  cut == IF goal = Absent THEN IF past = 0 THEN <<>> ELSE <<StripCut(top, "plain", past + lack)>> ELSE <<StripCut(goal, IF isForced THEN "forced" ELSE IF isKept THEN "flaw" ELSE "plain", IF isForced THEN Absent ELSE lack)>>
               IN IF row.items = <<>> THEN [acc EXCEPT !.rows = Append(@, [by |-> by, grow |-> 0, grows |-> <<>>, free |-> free])]
                  ELSE IF acc.again # Absent THEN acc
                  ELSE [rows |-> Append(acc.rows, [by |-> done.by, grow |-> done.grow, grows |-> done.grows, free |-> IF isKept \/ isFirst THEN free ELSE [row |-> i, top |-> top, i |-> at.i]]),
@@ -239,7 +243,7 @@ StripPaged(g, rows) ==
                        again |-> IF isSplit THEN StripAgain(free, before, lack, pushes) ELSE Absent]
         IN WebFold(Step, [rows |-> <<>>, early |-> 0, cuts |-> <<>>, again |-> Absent], GridUpTo(Len(rows)))
       done == StripRetried(Len(rows), RowsPassed)
-  IN [done EXCEPT !.early = IF @ = 0 THEN Absent ELSE @] @@ [by |-> WebFold(LAMBDA most, row : LayoutMax(most, row.by + row.grow), 0, done.rows), asks |-> <<UNION {Words(i, N("break-before")) : i \in firsts}, UNION {Words(i, N("break-after")) : i \in lasts}>>]
+  IN [done EXCEPT !.early = IF @ = 0 THEN Absent ELSE @] @@ [by |-> IF rows = <<>> THEN 0 ELSE LET last == done.rows[Len(rows)] IN last.by + last.grow, asks |-> <<UNION {Words(i, N("break-before")) : i \in firsts}, UNION {Words(i, N("break-after")) : i \in lasts}>>]
 \* Ends a line, which goes to the next column where it doesn't fit or where a break was asked for.
 StripFinish(g, box, acc, x, w, isLast) ==
   LET made == LayoutFinish(g, box, acc, x, w, isLast)
@@ -538,10 +542,11 @@ ColumnsRow(g, box, kids, x, w, h, d, spot, isBalanced, isFinal) ==
       lines == SelectSeq(done.laid.frags, LAMBDA one : one.k = "line")
       Moved(base, at) == LET column == StripAt(strip, at) IN base - column.from + Place(column.i)[2]
       Based(base, Pick(_, _)) == IF lines = <<>> THEN IF base = Absent THEN Absent ELSE Moved(base, base) ELSE WebFold(LAMBDA acc, one : LET own == Moved(one.lack, one.y) IN IF acc = Absent THEN own ELSE Pick(acc, own), Absent, lines)
-      \* A rule is between two columns that both have content (§4).
-      Ruled(row) ==
-        LET last == IF row = final THEN done.n - row * count.n ELSE count.n
-        IN [i \in 1..LayoutMax(last - 1, 0) |-> [x |-> Left(i) + (IF isRight THEN count.w + gap \div 2 ELSE 0 - gap \div 2), y |-> TopOf(row), h |-> TallOf(row)]] \o <<>>
+      Column(i, row) == <<Left(i), Left(i) + count.w>>
+      Tall(row) == <<TopOf(row), TopOf(row) + TallOf(row)>>
+      rows == [i \in 1..(final + 1) |-> i - 1] \o <<>>
+      Filled(row) == IF row = final THEN done.n - final * count.n ELSE count.n
+      decor == [rows |-> [i \in DOMAIN rows |-> [tall |-> Tall(rows[i]), across |-> [k \in 1..LayoutMax(Filled(rows[i]), count.n) |-> Column(k - 1, rows[i])] \o <<>>, filled |-> Filled(rows[i])]] \o <<>>, gaps |-> GapsAlong(2, [i \in DOMAIN rows |-> Tall(rows[i])] \o <<>>, <<x, x + w>>, 0, final)]
       \* The columns around these ones learn what doesn't fit here.
       told == IF d.strip = Absent \/ d.tall # Absent \/ done.lack = Absent THEN <<>> ELSE <<StripCut(y, IF done.isFlawed THEN "flaw" ELSE "plain", done.lack)>>
       end == TopOf(final) + (IF \E i \in DOMAIN runs : runs[i].h > 0 THEN TallOf(final) ELSE 0)
@@ -549,7 +554,7 @@ ColumnsRow(g, box, kids, x, w, h, d, spot, isBalanced, isFinal) ==
       isAlone == done.n = final * count.n + 1
       bottom == CASE done.n = 0 -> y [] d.isKept /\ isFinal /\ final = Len(strip.leads) -> done.row[2] [] way.isShared -> end [] spot.left # Absent -> IF isAlone THEN LayoutMin(end, TopOf(final) + LayoutMax(ColumnsLow(done.laid) - StripOf(strip, final * count.n).from, 0)) ELSE end [] d.isMost /\ done.n = 1 -> LayoutMin(d.end, done.laid.bottom) [] OTHER -> d.end
   IN [frags |-> ColumnsCut(done.laid.frags, strip, x, d.strip # Absent, Place) \o told, pending |-> ConcatMap(done.laid.pending, Waits), isHollow |-> done.n = 0, bottom |-> bottom,
-      first |-> Based(done.laid.first, LayoutMin), last |-> Based(done.laid.last, LayoutMax), rules |-> IF done.n = 0 THEN <<>> ELSE ConcatMap(GridUpTo(final + 1), LAMBDA i : Ruled(i - 1)), early |-> IF "early" \in DOMAIN done.laid /\ (IF "early" \in DOMAIN done.laid THEN done.laid.early # Absent ELSE FALSE) THEN done.laid.early ELSE IF d.strip # Absent /\ ColumnsIsBad(done.laid) THEN LayoutOr(done.lack, 64) ELSE Absent]
+      first |-> Based(done.laid.first, LayoutMin), last |-> Based(done.laid.last, LayoutMax), decor |-> IF done.n = 0 \/ ~GapsShow(box) THEN [rows |-> <<>>, gaps |-> <<>>] ELSE decor, early |-> IF "early" \in DOMAIN done.laid /\ (IF "early" \in DOMAIN done.laid THEN done.laid.early # Absent ELSE FALSE) THEN done.laid.early ELSE IF d.strip # Absent /\ ColumnsIsBad(done.laid) THEN LayoutOr(done.lack, 64) ELSE Absent]
 \* A kid that a spanner splits has the rest of its height after its other parts.
 ColumnsRest(g, kids, frags, w, h) ==
   LET kid == kids[1]
@@ -588,7 +593,8 @@ ColumnsFill(g, box, x, y, w, h) ==
             spot == ColumnsBegin(d, low)
             isFinal == i = Len(parts)
             row == ColumnsRow(g, box, ColumnsRest(g, parts[i].kids, acc.frags, w, h), x, w, h, d, spot, ~isFinal \/ box.v[N("column-fill")] # N("auto"), isFinal)
-        IN IF parts[i].isSpan THEN Spanned(acc, i, spot, low) @@ [rules |-> acc.rules]
+        IN IF parts[i].isSpan THEN Spanned(acc, i, spot, low) @@ [decor |-> acc.decor]
            ELSE [acc EXCEPT !.frags = @ \o row.frags, !.pending = @ \o row.pending, !.bottom = IF row.isHollow THEN @ ELSE row.bottom, !.trail = IF row.isHollow THEN @ ELSE LayoutNoMargin, !.first = IF @ = Absent THEN row.first ELSE @, !.last = IF row.last = Absent THEN @ ELSE row.last,
-                           !.rules = @ \o row.rules, !.early = IF i = 1 THEN row.early ELSE @]
-  IN WebFold(Step, LayoutDone(<<>>, <<>>, <<>>, y, LayoutNoMargin, Absent, Absent) @@ [isOpen |-> FALSE, start |-> Absent, early |-> Absent, rules |-> <<>>], GridUpTo(Len(parts)))
+                           !.decor.rows = @ \o row.decor.rows, !.decor.gaps = @ \o row.decor.gaps, !.early = IF i = 1 THEN row.early ELSE @]
+      done == WebFold(Step, LayoutDone(<<>>, <<>>, <<>>, y, LayoutNoMargin, Absent, Absent) @@ [isOpen |-> FALSE, start |-> Absent, early |-> Absent, decor |-> [rows |-> <<>>, gaps |-> <<>>]], GridUpTo(Len(parts)))
+  IN [done EXCEPT !.decor = GapsKept(IF isNested THEN g.strip ELSE Absent, GapsOfColumns(box, @.rows, @.gaps, <<x, x + w>>))]
