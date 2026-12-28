@@ -1427,9 +1427,11 @@ const DEFINITIONS = [
   LET o == O(s, v) IN
   IF ~HasProp(o, k) THEN o.proto = Null \\/ IsQuietText(s, o.proto, k)
   ELSE LET value == OwnDataValue(o, k) IN value = Absent \\/ IsString(value)`,
-  `IsQuiet(s, v, depth) ==
+  `IsQuiet(s, v, depth, mayHoldError) ==
   ~IsObject(v) \\/ LET o == O(s, v) IN
-  /\\ o.class \\in {"array", "map", "set", "date", "error", "function", "builtin", "bound"} \\/ (o.class = "ordinary" /\\ "none" \\in DOMAIN o.slots)
+  /\\ \\/ o.class \\in {"array", "map", "set", "date", "function", "builtin", "bound"}
+     \\/ o.class = "ordinary" /\\ "none" \\in DOMAIN o.slots
+     \\/ o.class = "error" /\\ mayHoldError
   /\\ IsQuietChain(s, v, {SymToStringTag} \\cup
                       CASE o.class \\in {"function", "builtin", "bound"} -> {SV("name")}
                         [] o.class \\in {"map", "set"} -> {SV("size"), SymIterator}
@@ -1440,25 +1442,46 @@ const DEFINITIONS = [
   /\\ depth = 0 \\/
      (/\\ \\A b \\in DOMAIN o.props : \\A k \\in DOMAIN o.props[b] :
            LET d == o.props[b][k]
-           IN d.value = Absent \\/ (d.enumerable # True /\\ (o.class # "error" \\/ k \\notin {SV("cause"), SV("errors")})) \\/ IsQuiet(s, d.value, depth - 1)
+           IN d.value = Absent \\/ (d.enumerable # True /\\ (o.class # "error" \\/ k \\notin {SV("cause"), SV("errors")})) \\/ IsQuiet(s, d.value, depth - 1, mayHoldError)
       /\\ o.class # "map" \\/ \\A i \\in DOMAIN o.slots.mapData : LET e == o.slots.mapData[i] IN
-           e = Empty \\/ (IsQuiet(s, e.key, depth - 1) /\\ IsQuiet(s, e.value, depth - 1))
-      /\\ o.class # "set" \\/ \\A i \\in DOMAIN o.slots.setData : o.slots.setData[i] = Empty \\/ IsQuiet(s, o.slots.setData[i], depth - 1))`,
-  `IsQuietList(s, values) ==
-  /\\ \\A i \\in DOMAIN values : IsQuiet(s, values[i], 3)
+           e = Empty \\/ (IsQuiet(s, e.key, depth - 1, mayHoldError) /\\ IsQuiet(s, e.value, depth - 1, mayHoldError))
+      /\\ o.class # "set" \\/ \\A i \\in DOMAIN o.slots.setData : o.slots.setData[i] = Empty \\/ IsQuiet(s, o.slots.setData[i], depth - 1, mayHoldError))`,
+  `IsQuietList(s, values, mayHoldError) ==
+  /\\ \\A i \\in DOMAIN values : IsQuiet(s, values[i], 3, mayHoldError)
   /\\ values = <<>> \\/ ~IsString(Head(values)) \\/ 37 \\notin Range(Head(values).value) \\/ \\A i \\in DOMAIN values : ~IsObject(values[i])`,
+  // Node writes the stack of each error that its console formats, after which V8 drops the frames.
+  `ShowErrors(s, name, args) ==
+  LET isSure == name \\in {N("log"), N("info"), N("debug"), N("warn"), N("error"), N("trace"), N("group"), N("groupCollapsed"), N("dir"), N("dirxml")}
+  IN MarkShown(s, UNION {ErrorsWithin(s, args[i], 3) : i \\in {i \\in DOMAIN args : IsObject(args[i])}}, IF isSure THEN Range(args) ELSE {})`,
+  `ErrorsWithin(s, v, depth) ==
+  LET o == O(s, v)
+      isObject(value) == value \\notin {Absent, Empty} /\\ IsObject(value)
+      within(value) == ErrorsWithin(s, value, depth - 1)
+  IN (IF o.class = "error" /\\ "trace" \\in DOMAIN o.slots /\\ "dropped" \\notin DOMAIN o.slots.trace THEN {v} ELSE {}) \\cup
+     IF depth = 0 THEN {} ELSE
+     (UNION {UNION {within(o.props[b][k].value) : k \\in {k \\in DOMAIN o.props[b] : isObject(o.props[b][k].value)}} : b \\in DOMAIN o.props}) \\cup
+     CASE o.class = "map" -> UNION {LET e == o.slots.mapData[i] IN
+                                    IF e = Empty THEN {} ELSE UNION {within(e[f]) : f \\in {f \\in {"key", "value"} : isObject(e[f])}} : i \\in DOMAIN o.slots.mapData}
+       [] o.class = "set" -> UNION {within(o.slots.setData[i]) : i \\in {i \\in DOMAIN o.slots.setData : isObject(o.slots.setData[i])}}
+       [] OTHER -> {}`,
+  `MarkShown(s, errors, sure) ==
+  IF errors = {} THEN s ELSE
+  LET error == CHOOSE error \\in errors : TRUE
+      trace == O(s, error).slots.trace
+      shown == IF error \\in sure \\/ ("shown" \\in DOMAIN trace /\\ trace.shown = "yes") THEN "yes" ELSE "maybe"
+  IN MarkShown(SetO(s, error, [O(s, error) EXCEPT !.slots.trace = [shown |-> shown] @@ @]), errors \\ {error}, sure)`,
   `HasNoGetter(s, v, depth) ==
   ~IsObject(v) \\/ (/\\ \\A b \\in DOMAIN O(s, v).props : \\A k \\in DOMAIN O(s, v).props[b] :
                        LET d == O(s, v).props[b][k] IN d.enumerable # True \\/ (d.value # Absent /\\ (depth = 0 \\/ HasNoGetter(s, d.value, depth - 1)))
                   /\\ O(s, v).class \\notin {"map", "set"})`,
-  `IsQuietWrite(s, name, args) ==
-  CASE name = N("assert") -> ToBooleanValue(Arg(args, 1)) \\/ IsQuietList(s, Rest(args, 2))
+  `IsQuietWrite(s, name, args, mayHoldError) ==
+  CASE name = N("assert") -> ToBooleanValue(Arg(args, 1)) \\/ IsQuietList(s, Rest(args, 2), mayHoldError)
     [] name \\in {N("count"), N("countReset"), N("time"), N("timeEnd")} -> ~IsObject(Arg(args, 1)) /\\ ~IsSymbol(Arg(args, 1))
-    [] name = N("timeLog") -> ~IsObject(Arg(args, 1)) /\\ ~IsSymbol(Arg(args, 1)) /\\ IsQuietList(s, Rest(args, 2))
-    [] name = N("table") -> IsQuiet(s, Arg(args, 1), 3) /\\ HasNoGetter(s, Arg(args, 1), 1) /\\ Arg(args, 2) = Undefined
-    [] name = N("dir") -> IsQuiet(s, Arg(args, 1), 3) /\\ ~IsObject(Arg(args, 2))
-    [] name = N("trace") -> IsQuietList(s, args) /\\ ~HasProp(O(s, Intrinsic(s, "Error")), SV("prepareStackTrace"))
-    [] OTHER -> IsQuietList(s, args)`,
+    [] name = N("timeLog") -> ~IsObject(Arg(args, 1)) /\\ ~IsSymbol(Arg(args, 1)) /\\ IsQuietList(s, Rest(args, 2), mayHoldError)
+    [] name = N("table") -> IsQuiet(s, Arg(args, 1), 3, mayHoldError) /\\ HasNoGetter(s, Arg(args, 1), 1) /\\ Arg(args, 2) = Undefined
+    [] name = N("dir") -> IsQuiet(s, Arg(args, 1), 3, mayHoldError) /\\ ~IsObject(Arg(args, 2))
+    [] name = N("trace") -> IsQuietList(s, args, mayHoldError) /\\ ~HasProp(O(s, Intrinsic(s, "Error")), SV("prepareStackTrace"))
+    [] OTHER -> IsQuietList(s, args, mayHoldError)`,
   `Require(s, referrer, id) ==
   IF id \\in {SV("node:async_hooks"), SV("async_hooks")} THEN AsyncHooksModule(s)
   ELSE IF id \\in {SV("node:util"), SV("util")} /\\ id.value \\notin DOMAIN ModuleNode(referrer).targets THEN UtilModule(s)
@@ -3032,9 +3055,10 @@ const HOST_PATCHES = [
             ELSE InContextFrame(list.s, HiddenGet(list.s, O(list.s, resource).slots.target, SV("contextFrame")),
                                 Arg(Val(list), 1), Arg(Val(list), 2), Rest(Val(list), 3))
     [] m = "consoleWrite" ->
-         IF ~IsQuietWrite(s, data, args)
+         IF IsQuietWrite(s, data, args, FALSE) THEN Ok(s, Undefined)
+         ELSE IF ~IsQuietWrite(s, data, args, TRUE)
          THEN Assert(FALSE, "tla-ts can't write a value to the host's console where Node runs the program's code to format it")
-         ELSE Ok(s, Undefined)
+         ELSE Ok(ShowErrors(s, data, args), Undefined)
     [] m = "createTask" ->
          IF ~IsString(Arg(args, 1)) \\/ Arg(args, 1).value = <<>> THEN Assert(FALSE, "tla-ts can't make a task of the host's console without a name")
          ELSE LET task == Alloc(s, MakeObject(Intrinsic(s, "ObjectPrototype"), "ordinary", [consoleTask |-> TRUE])) IN
