@@ -89,8 +89,8 @@ export interface RuleProgram extends RuleCode {
   calls: RuleCall[];
   emits: number[];
   stateWidth: number;
-  /** Which states the rule reads, one bit for each. */
-  readStates: number;
+  /** The places of the variables that the rule reads, in all its states. */
+  readInputs: number[];
   /** The level, when the rule reads it, and the register that holds it during a run. */
   level: { value: number } | undefined;
   levelRegister: number;
@@ -999,7 +999,7 @@ class RuleCompiler {
           calls: this.calls,
           emits: this.emits,
           stateWidth: this.scope.shapes.length,
-          readStates: this.getReadStates(code),
+          readInputs: this.getReadInputs(code),
           level: this.level,
           levelRegister: this.levelRegister,
           pools: this.pools,
@@ -1956,16 +1956,19 @@ class RuleCompiler {
     return this.copyResult(routine, result);
   }
 
-  getReadStates(code: number[]) {
-    const width = this.scope.shapes.length;
-    const end = width * this.scope.states.length;
-    let states = 0;
+  getReadInputs(code: number[]) {
+    const end = this.scope.shapes.length * this.scope.states.length;
+    const isRead = new Uint8Array(end);
     for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
       for (const position of this.getMentions(code, offset)) {
-        if (position >= 0 && position < end) states |= 1 << Math.floor(position / width);
+        if (position >= 0 && position < end) isRead[position] = 1;
       }
     }
-    return states;
+    const inputs: number[] = [];
+    for (let position = 0; position < end; position++) {
+      if (isRead[position] === 1) inputs.push(position);
+    }
+    return inputs;
   }
 
   getMentions(code: number[], offset: number) {

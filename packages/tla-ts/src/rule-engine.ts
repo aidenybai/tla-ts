@@ -9,8 +9,8 @@ export interface RuleRunner {
   registers: Int32Array;
   /** The arrays of those states. */
   references: Plain[];
-  /** Which states the rule reads, one bit for each. */
-  readStates: number;
+  /** The places of the variables that the rule reads, in all its states. */
+  readInputs: number[];
   /** How many operations the rule has. */
   size: number;
   run: () => number;
@@ -291,5 +291,5 @@ export const createRuleRunner = (
       offset = (offset + OP_STRIDE) | 0;
     }
   };
-  return { registers, references, readStates: program.readStates, size: program.size, run };
+  return { registers, references, readInputs: program.readInputs, size: program.size, run };
 };

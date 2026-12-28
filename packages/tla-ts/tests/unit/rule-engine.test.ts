@@ -856,7 +856,7 @@ describe("rule engine", () => {
       },
     );
     expect(program.calls).toHaveLength(0);
-    expect(program.readStates).toBe(1);
+    expect(program.readInputs).toEqual([0]);
     const runner = createRuleRunner(program, new Int32Array(0), () => {});
     for (let word = 0; word < 12; word++) {
       for (let depth = 1; depth < 12; depth++) {
