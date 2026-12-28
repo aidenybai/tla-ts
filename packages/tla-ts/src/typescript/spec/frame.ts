@@ -157,6 +157,11 @@ interface OuterType {
   key: string;
 }
 
+interface BuiltType extends OuterType {
+  text: Generator<OuterType, string, string>;
+  firstBuilt: number;
+}
+
 interface Declared {
   name: string;
   declaration: ts.FunctionDeclaration | ts.VariableDeclaration | ts.ExportAssignment;
@@ -3796,35 +3801,39 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       .replace(/@(\d+)@/g, (_match, index: string) => getReplaced(Number(index)))
       .replace(/~(\d+)~/g, (_match, index: string) => getRecursive(Number(index)))
       .replace(/~~/g, table);
-  const getRecursiveIndexes = (text: string, indexes = new Set<number>()) => {
-    for (const match of text.matchAll(/@(\d+)@/g)) {
-      getRecursiveIndexes(typeTermBodies[Number(match[1])], indexes);
+  const getTermMarks = (text: string) => text.match(/@\d+@|~\d+~/g) ?? [];
+  const getMarkedTerm = (mark: string) =>
+    (mark.startsWith("~") ? recursiveTerms : typeTermBodies)[Number(mark.slice(1, -1))];
+  const getReachedMarks = (text: string) => {
+    const marks = new Set(getTermMarks(text));
+    for (const mark of marks) {
+      for (const inner of getTermMarks(getMarkedTerm(mark))) marks.add(inner);
     }
-    for (const match of text.matchAll(/~(\d+)~/g)) {
-      const index = Number(match[1]);
-      if (indexes.has(index)) continue;
-      indexes.add(index);
-      getRecursiveIndexes(recursiveTerms[index], indexes);
-    }
-    return indexes;
+    return [...marks];
   };
+  const isRecursiveTerm = (text: string) =>
+    getReachedMarks(text).some((mark) => mark.startsWith("~"));
   const getRecursiveReference = (index: number) => `[kind |-> "ref", id |-> ${index + 1}]`;
   const getTabledTerm = (text: string) =>
-    getRecursiveIndexes(text).size === 0
-      ? text
-      : getTypeTermReference(`[kind |-> "table", type |-> ${text}, types |-> ~~]`);
+    isRecursiveTerm(text)
+      ? getTypeTermReference(`[kind |-> "table", type |-> ${text}, types |-> ~~]`)
+      : text;
   const getInlineTypeTerm = (text: string): string => {
-    const indexes = [...getRecursiveIndexes(text)];
+    const marks = getReachedMarks(text).filter(isRecursiveTerm);
     const getInline = (term: string): string =>
       replaceTypeTermReferences(
         term,
-        (index) => getInline(typeTermBodies[index]),
-        (index) => getRecursiveReference(indexes.indexOf(index)),
+        (index) =>
+          marks.includes(`@${index}@`)
+            ? getRecursiveReference(marks.indexOf(`@${index}@`))
+            : getInline(typeTermBodies[index]),
+        (index) => getRecursiveReference(marks.indexOf(`~${index}~`)),
         "",
       );
-    return indexes.length === 0
+    const inlined = marks.map((mark) => getInline(getMarkedTerm(mark)));
+    return marks.length === 0
       ? getInline(text)
-      : `[kind |-> "table", type |-> ${getInline(text)}, types |-> <<${indexes.map((index) => getInline(recursiveTerms[index])).join(", ")}>>]`;
+      : `[kind |-> "table", type |-> ${getInline(text)}, types |-> <<${inlined.join(", ")}>>]`;
   };
   const getTypeParts = (type: ts.Type): readonly ts.Type[] =>
     type.aliasTypeArguments ??
@@ -3858,9 +3867,10 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
       ? 1
       : Infinity;
   };
-  const getNamedType = (types: readonly OuterType[]) =>
+  const getNamedType = (types: readonly OuterType[], last: number) =>
     types.findLast(
-      (entry) =>
+      (entry, index) =>
+        index <= last &&
         isNamedType(entry.type) &&
         !checker.isArrayType(entry.type) &&
         !checker.isTupleType(entry.type),
@@ -3871,120 +3881,149 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     addTypeParts(outer, known);
     return getTypeSize(inner, known) > getTypeSize(outer, known);
   };
-  const getTypeTerm = (type: ts.Type, outer: readonly OuterType[] = []): string => {
-    const known = typeTerms.get(type);
-    if (known !== undefined) return known;
-    if (outer.some((entry) => entry.type === type)) {
-      const index = recursiveIndexes.get(type) ?? recursiveTerms.push(ANY_TERM) - 1;
-      recursiveIndexes.set(type, index);
-      return `~${index}~`;
+  const buildTerms = function* (
+    kind: "all" | "union",
+    members: readonly ts.Type[],
+    key: string,
+  ): Generator<OuterType, string, string> {
+    const terms: string[] = [];
+    for (const member of members) terms.push(yield { type: member, key });
+    return kind === "union" && terms.includes(ANY_TERM)
+      ? ANY_TERM
+      : getTypeTermReference(`[kind |-> "${kind}", types |-> <<${terms.join(", ")}>>]`);
+  };
+  const buildTypeText = function* (
+    type: ts.Type,
+    outer: readonly OuterType[],
+    depth: number,
+  ): Generator<OuterType, string, string> {
+    if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeVariable)) {
+      return ANY_TERM;
     }
-    const inners: ts.Type[] = [];
-    innerTypes.set(type, inners);
-    const getInner = (inner: ts.Type, key: string) => {
-      inners.push(inner);
-      return getTypeTerm(inner, [...outer, { type, key }]);
-    };
-    const getTerms = (kind: string, members: readonly ts.Type[], key = "") => {
-      const terms = members.map((member) => getInner(member, key));
-      return kind === "union" && terms.includes(ANY_TERM)
-        ? ANY_TERM
-        : getTypeTermReference(`[kind |-> "${kind}", types |-> <<${terms.join(", ")}>>]`);
-    };
-    const firstBuilt = builtTypes.length;
-    const getText = () => {
-      if (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown | ts.TypeFlags.TypeVariable)) {
-        return ANY_TERM;
+    if (type.flags & ts.TypeFlags.Never) return yield* buildTerms("union", [], "");
+    if (type.isUnion()) return yield* buildTerms("union", type.types, "");
+    if (type.isIntersection()) {
+      const primitives = options.isTypeChecked === true ? type.types.filter(isPrimitive) : [];
+      if (primitives.length === 0 || primitives.length === type.types.length) {
+        return yield* buildTerms("all", type.types, "");
       }
-      if (type.flags & ts.TypeFlags.Never) return getTerms("union", []);
-      if (type.isUnion()) return getTerms("union", type.types);
-      if (type.isIntersection()) {
-        const primitives = options.isTypeChecked === true ? type.types.filter(isPrimitive) : [];
-        if (primitives.length === 0 || primitives.length === type.types.length) {
-          return getTerms("all", type.types);
-        }
-        const isBrand = type.types.some(
-          (part) => !isPrimitive(part) && checker.getPropertiesOfType(part).length > 0,
-        );
-        if (isBrand) brands.add(checker.typeToString(type));
-        return getTerms("all", primitives);
-      }
-      if (type.isStringLiteral()) {
-        return `[kind |-> "literal", value |-> Str(${getUnitsOf(type.value)})]`;
-      }
-      if (type.isNumberLiteral() && isTlcInteger(type.value)) {
-        return `[kind |-> "literal", value |-> IntV(${type.value})]`;
-      }
-      if (type.flags & ts.TypeFlags.BooleanLiteral) {
-        return `[kind |-> "literal", value |-> Bool(${checker.typeToString(type) === "true" ? "TRUE" : "FALSE"})]`;
-      }
-      const kind = TYPE_KINDS.find((entry) => type.flags & entry.flag);
-      if (kind !== undefined) return getKindTerm(kind.kinds);
-      if (!isObjectType(type)) return ANY_TERM;
-      if (type.getCallSignatures().length > 0) return getKindTerm(["function"]);
-      const elements = isTypeReference(type) ? checker.getTypeArguments(type) : [];
-      if (checker.isArrayType(type)) {
-        return getTypeTermReference(
-          `[kind |-> "array", element |-> ${getInner(elements[0], "[]")}]`,
-        );
-      }
-      if (isTypeReference(type) && isTupleTarget(type.target)) {
-        return type.target.elementFlags.every((flag) => flag === ts.ElementFlags.Required)
-          ? getTypeTermReference(
-              `[kind |-> "tuple", types |-> <<${elements.map((element, index) => getInner(element, `[${index}]`)).join(", ")}>>]`,
-            )
-          : getTypeTermReference(
-              `[kind |-> "array", element |-> ${getTerms("union", elements, "[]")}]`,
-            );
-      }
-      const symbol = type.getSymbol();
-      if (
-        (symbol?.declarations ?? []).every(
-          (declaration) => declaration.getSourceFile().isDeclarationFile,
-        )
-      ) {
-        return getKindTerm(["object", "function", ...getPrimitiveKinds(type)]);
-      }
-      const start = outer.findLastIndex((entry) => entry.type.getSymbol() === symbol);
-      const isStopped =
-        start >= 0 &&
-        isLargerType(
-          getNamedType([...outer, { type, key: "" }]),
-          getNamedType(outer.slice(0, start + 1)),
-        );
-      if (isStopped) {
-        stoppedDepth = Math.min(stoppedDepth, start);
-        if (options.isTypeChecked === true) {
-          const path = outer
-            .slice(start)
-            .map((entry) => entry.key)
-            .join("");
-          uncheckedTypes.add(
-            `tla-ts checks a value of type ${checker.typeToString(outer[start].type)} only down to its ${path.replace(/^\./, "")}, as the type there, ${checker.typeToString(type)}, can grow at each level`,
-          );
-        }
-        return ANY_TERM;
-      }
-      const properties = type
-        .getProperties()
-        .filter((property) => !property.name.startsWith("__@") && !property.name.startsWith("#"));
-      return getTypeTermReference(
-        `[kind |-> "object", keys |-> <<${properties.map((property) => `Str(${getUnitsOf(property.name)})`).join(", ")}>>, types |-> <<${properties.map((property) => getInner(checker.getTypeOfSymbol(property), `.${property.name}`)).join(", ")}>>, primitives |-> ${getKindSet(getPrimitiveKinds(type))}]`,
+      const isBrand = type.types.some(
+        (part) => !isPrimitive(part) && checker.getPropertiesOfType(part).length > 0,
       );
-    };
-    const text = getText();
-    const recursiveIndex = recursiveIndexes.get(type);
-    if (recursiveIndex !== undefined) recursiveTerms[recursiveIndex] = text;
-    if (stoppedDepth === outer.length) {
-      for (const inner of builtTypes.splice(firstBuilt)) {
-        typeTerms.delete(inner);
-        recursiveIndexes.delete(inner);
-      }
-      stoppedDepth = Infinity;
+      if (isBrand) brands.add(checker.typeToString(type));
+      return yield* buildTerms("all", primitives, "");
     }
-    const term = recursiveIndex === undefined || text === ANY_TERM ? text : `~${recursiveIndex}~`;
-    typeTerms.set(type, term);
-    builtTypes.push(type);
+    if (type.isStringLiteral()) {
+      return `[kind |-> "literal", value |-> Str(${getUnitsOf(type.value)})]`;
+    }
+    if (type.isNumberLiteral() && isTlcInteger(type.value)) {
+      return `[kind |-> "literal", value |-> IntV(${type.value})]`;
+    }
+    if (type.flags & ts.TypeFlags.BooleanLiteral) {
+      return `[kind |-> "literal", value |-> Bool(${checker.typeToString(type) === "true" ? "TRUE" : "FALSE"})]`;
+    }
+    const kind = TYPE_KINDS.find((entry) => type.flags & entry.flag);
+    if (kind !== undefined) return getKindTerm(kind.kinds);
+    if (!isObjectType(type)) return ANY_TERM;
+    if (type.getCallSignatures().length > 0) return getKindTerm(["function"]);
+    const elements = isTypeReference(type) ? checker.getTypeArguments(type) : [];
+    if (checker.isArrayType(type)) {
+      const element = yield { type: elements[0], key: "[]" };
+      return getTypeTermReference(`[kind |-> "array", element |-> ${element}]`);
+    }
+    if (isTypeReference(type) && isTupleTarget(type.target)) {
+      if (!type.target.elementFlags.every((flag) => flag === ts.ElementFlags.Required)) {
+        const element = yield* buildTerms("union", elements, "[]");
+        return getTypeTermReference(`[kind |-> "array", element |-> ${element}]`);
+      }
+      const terms: string[] = [];
+      for (const [index, element] of elements.entries()) {
+        terms.push(yield { type: element, key: `[${index}]` });
+      }
+      return getTypeTermReference(`[kind |-> "tuple", types |-> <<${terms.join(", ")}>>]`);
+    }
+    const symbol = type.getSymbol();
+    if (
+      (symbol?.declarations ?? []).every(
+        (declaration) => declaration.getSourceFile().isDeclarationFile,
+      )
+    ) {
+      return getKindTerm(["object", "function", ...getPrimitiveKinds(type)]);
+    }
+    const start = outer.findLastIndex(
+      (entry, index) => index < depth && entry.type.getSymbol() === symbol,
+    );
+    const isStopped =
+      start >= 0 && isLargerType(getNamedType(outer, depth), getNamedType(outer, start));
+    if (isStopped) {
+      stoppedDepth = Math.min(stoppedDepth, start);
+      if (options.isTypeChecked === true) {
+        const path = outer
+          .slice(start, depth)
+          .map((entry) => entry.key)
+          .join("");
+        uncheckedTypes.add(
+          `tla-ts checks a value of type ${checker.typeToString(outer[start].type)} only down to its ${path.replace(/^\./, "")}, as the type there, ${checker.typeToString(type)}, can grow at each level`,
+        );
+      }
+      return ANY_TERM;
+    }
+    const properties = type
+      .getProperties()
+      .filter((property) => !property.name.startsWith("__@") && !property.name.startsWith("#"));
+    const terms: string[] = [];
+    for (const property of properties) {
+      terms.push(yield { type: checker.getTypeOfSymbol(property), key: `.${property.name}` });
+    }
+    return getTypeTermReference(
+      `[kind |-> "object", keys |-> <<${properties.map((property) => `Str(${getUnitsOf(property.name)})`).join(", ")}>>, types |-> <<${terms.join(", ")}>>, primitives |-> ${getKindSet(getPrimitiveKinds(type))}]`,
+    );
+  };
+  const getTypeTerm = (root: ts.Type): string => {
+    const outer: BuiltType[] = [];
+    const getStartedTerm = (type: ts.Type) => {
+      const known = typeTerms.get(type);
+      if (known !== undefined) return known;
+      if (outer.some((entry) => entry.type === type)) {
+        const index = recursiveIndexes.get(type) ?? recursiveTerms.push(ANY_TERM) - 1;
+        recursiveIndexes.set(type, index);
+        return `~${index}~`;
+      }
+      innerTypes.set(type, []);
+      outer.push({
+        type,
+        key: "",
+        text: buildTypeText(type, outer, outer.length),
+        firstBuilt: builtTypes.length,
+      });
+      return "";
+    };
+    let term = getStartedTerm(root);
+    for (let built = outer.at(-1); built !== undefined; built = outer.at(-1)) {
+      const step = built.text.next(term);
+      if (step.done !== true) {
+        built.key = step.value.key;
+        innerTypes.get(built.type)?.push(step.value.type);
+        term = getStartedTerm(step.value.type);
+        continue;
+      }
+      outer.pop();
+      const recursiveIndex = recursiveIndexes.get(built.type);
+      if (recursiveIndex !== undefined) recursiveTerms[recursiveIndex] = step.value;
+      if (stoppedDepth === outer.length) {
+        for (const inner of builtTypes.splice(built.firstBuilt)) {
+          typeTerms.delete(inner);
+          recursiveIndexes.delete(inner);
+        }
+        stoppedDepth = Infinity;
+      }
+      term =
+        recursiveIndex === undefined || step.value === ANY_TERM
+          ? step.value
+          : `~${recursiveIndex}~`;
+      typeTerms.set(built.type, term);
+      builtTypes.push(built.type);
+    }
     return term;
   };
   const hasInnerType = (type: ts.Type, isMatch: (inner: ts.Type) => boolean) => {

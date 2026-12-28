@@ -236,16 +236,59 @@ export const wrongRing = (): Item => {
 
   it("in a tree whose nodes differ only in a tag", async () => {
     const source = `type Tree = Tagged<"leaf"> | Tagged<"branch"> | Tagged<Size.Small>;
-enum Size { Small, Large }
+declare enum Size { Small, Large }
 interface Tagged<Tag> { tag: Tag; value: number; inner: Tree[] }
 const leaf = { tag: "leaf", value: 1, inner: [] };
-export const correct = (): Tree => as({ tag: "branch", value: 1, inner: [leaf, { tag: Size.Small, value: 2, inner: [leaf] }] });
+export const correct = (): Tree => as({ tag: "branch", value: 1, inner: [leaf, { tag: 0, value: 2, inner: [leaf] }] });
 export const wrong = (): Tree => as({ tag: "branch", value: 1, inner: [leaf, { tag: "leaf", value: "2", inner: [] }] });
-export const wrongSmall = (): Tree => as({ tag: "leaf", value: 1, inner: [{ tag: Size.Small, value: 1, inner: [{ tag: "branch", value: "2", inner: [] }] }] });
+export const wrongSmall = (): Tree => as({ tag: "leaf", value: 1, inner: [{ tag: 0, value: 1, inner: [{ tag: "branch", value: "2", inner: [] }] }] });
 `;
     expect(await getComparedReturned(source)).toEqual([
       "wrong: an object",
       "wrongSmall: an object",
+    ]);
+  });
+
+  it("in a type that a callback's type predicate names", () => {
+    const source = `interface Link { next: Link | null; pair: { left: Link | null } | null }
+type Linked = "a" & { link?: Link };
+export const read = (isLinked: (value: "a" | "b") => value is Linked): number => {
+  if (!isLinked("a") || isLinked("b")) throw new Error("the predicate differs from its type");
+  return 1;
+};
+`;
+    expect(check(source).status).toBe(0);
+  });
+
+  it("in a type that 40 levels each hold twice", () => {
+    const levels = Array.from(
+      { length: 40 },
+      (_value, index) =>
+        `interface Level${index + 1} { left: Level${index}; right: Level${index} }\n`,
+    );
+    const source = `interface Level0 { value: number }\n${levels.join("")}export const good = (): Level40 | null => null;
+export const wrong = (): Level2 => as({ left: { left: { value: 1 }, right: { value: "1" } }, right: { left: { value: 1 }, right: { value: 1 } } });
+`;
+    const result = check(source);
+    expect(result.status).toBe(0);
+    expect(getReturned(result.stdout.split("\n"))).toEqual([
+      'wrong: an object whose left.right.value is "1"',
+    ]);
+  });
+
+  it("in a type with 3,000 tags", () => {
+    const tags = Array.from(
+      { length: 3000 },
+      (_value, index) => `t${index}: "t${(index + 1) % 3000}"`,
+    );
+    const source = `interface Step { ${tags.join("; ")} }
+interface State<Tag extends keyof Step> { value: number; next: State<Step[Tag]> | null }
+export const wrong = (): State<"t0"> => as({ value: 1, next: { value: 2, next: { value: "3", next: null } } });
+`;
+    const result = check(source);
+    expect(result.status).toBe(0);
+    expect(getReturned(result.stdout.split("\n"))).toEqual([
+      'wrong: an object whose next.next.value is "3"',
     ]);
   });
 
@@ -332,16 +375,53 @@ export const read = () => parse('{"value":1,"next":{"value":2,"next":null}}').va
     );
   });
 
+  const PATH = `interface Path<Text extends string> { value: number; next: Path<\`\${Text}a\`> | null }
+const parse = (text: string): Path<"a"> => JSON.parse(text);
+`;
+
   it("stops where a tag is a longer text at each level", () => {
     const result = check(
-      `interface Path<Text extends string> { text: Text; next: Path<\`\${Text}/\`> | null }
-const parse = (text: string): Path<"a"> => JSON.parse(text);
-export const read = () => parse('{"text":"a","next":null}').text;
-`,
+      `${PATH}export const read = () => parse('{"value":1,"next":null}').value;\n`,
       ["-checkTypes"],
     );
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('as the type there, Path<"a/">, can grow at each level');
+    expect(result.stdout).toContain(
+      'type Path<"a"> only down to its next, as the type there, Path<"aa">, can grow at each level',
+    );
+  });
+
+  it("follows a computed tag as far as the source holds its text", () => {
+    const result = check(
+      `${PATH}export const text = "aaa";
+export const read = () => parse('{"value":1,"next":{"value":2,"next":{"value":"3","next":null}}}').value;
+`,
+      ["-checkTypes"],
+    );
+    expect(result.status).toBe(10);
+    expect(result.stdout).toContain(
+      'type Path<"aaa"> only down to its next, as the type there, Path<"aaaa">, can grow at each level',
+    );
+    expect(result.stdout).toContain('whose next.next.value is \\"3\\", outside its return type');
+  });
+
+  it("stops at a tag that only a declaration file holds", () => {
+    const directory = copyFixtures("passing");
+    writeFileSync(
+      join(directory, "tags.d.ts"),
+      'export type Oak = "oak";\nexport type Elm = "elm";\n',
+    );
+    writeFileSync(
+      join(directory, "model.ts"),
+      `import type { Elm, Oak } from "./tags";
+interface Tagged<Tag> { tag: Tag; inner: Tree[] }
+type Tree = Tagged<Oak> | Tagged<Elm>;
+const parse = (text: string): Tree => JSON.parse(text);
+export const read = () => (parse.length > 1 ? parse("{}").tag : 1);
+`,
+    );
+    expect(runCli(directory, ["-checkTypes", "model.ts"]).stdout).toMatch(
+      /type Tagged<"\w+"> only down to its inner\[\], as the type there, Tagged<"\w+">, can grow at each level/,
+    );
   });
 
   it("prints no such note without the flag", () => {
