@@ -77,7 +77,7 @@ import {
   getReactProject,
 } from "./react";
 import { getModuleFormat } from "./resolve";
-import { prepareRefinements, type PreparedRefinement } from "./refinement";
+import { prepareRefinements, type PreparedRefinement, specHasLiveness } from "./refinement";
 import { stripTypes } from "./strip-types";
 import {
   getTypeCheckSteps,
@@ -576,7 +576,7 @@ CopyIn(s, from, v, depth) ==
        [] OTHER -> Assert(FALSE, "tla-ts can't copy this object of the state before a step yet")
 \* The object of the values that names have in from, the state before a step, in the scope of ctx, made in s.
 BeforeOf(s, from, ctx, names) ==
-  LET values == CopyList(s, from, [i \in DOMAIN names |-> Val(GetValue(from, Val(ResolveBinding(from, ctx, names[i], TRUE))))], 0)
+  LET values == CopyList([s EXCEPT !.time = ClockWithBefore(@, from.time)], from, [i \in DOMAIN names |-> Val(GetValue(from, Val(ResolveBinding(from, ctx, names[i], TRUE))))], 0)
   IN NewRecord(values.s, [i \in DOMAIN names |-> <<Str(names[i]), values.args[i]>>])`);
 
 const printExpression = (expression: Expression) =>
@@ -2691,6 +2691,12 @@ const planModel = (
     }
     return false;
   });
+  const isKeepingReadNumbers =
+    (hasTemporalProperty && specHasLiveness(module, "Spec")) ||
+    [
+      ...config.actionConstraints,
+      ...config.properties.filter((name) => exported.get(name)?.tags.has("always") === true),
+    ].some((name) => exported.get(name)?.parameters.length !== 0);
   const eligibleSymmetric =
     lowered === undefined || loweredInstance !== undefined
       ? today.symmetric.filter((type) => type.explicit === true)
@@ -3480,7 +3486,7 @@ const planModel = (
       const outcome = define(
         "Thrown",
         (operatorName) =>
-          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned${strayText === undefined ? ' # ""' : ""}}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == OutcomeText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
+          `${operatorName} ==\n  ${skipped === undefined ? "" : `IF ${skipped} # "" THEN <<>> ELSE `}LET t == {v \\in DOMAIN ${calls} : ${!isStrict && today.components.has(name) ? `~IsMountable(${calls}[v].thrown)` : `${calls}[v].thrown # <<>>`}}\n      f == ${faults}${returns === undefined ? "" : `\n      r == {v \\in DOMAIN ${calls} : ${calls}[v].returned${strayText === undefined ? ' # ""' : ""}}`}\n  IN IF f # {} THEN LET v == CHOOSE v \\in f : TRUE\n                        m == ${isStrict ? "CheckText" : "OutcomeText"}(${calls}[v].thrown[1])\n                    IN <<m, TRUE, ${shownArguments}, ${JSON.stringify(`${shownName} ${thrownVerb}: `)} \\o m>>\n     ELSE IF t # {} THEN LET m == NoteText(${calls}[CHOOSE v \\in t : TRUE].thrown[1])\n                         IN <<m, FALSE, <<>>, ${JSON.stringify(`${shownName} ${thrownVerb} (not a violation): `)} \\o m>>${settled}${strayed}\n     ELSE <<>>`,
       );
       const changed = `(${skipped === undefined ? "" : `${skipped} = "" /\\ `}\\E v \\in DOMAIN ${calls} : ${calls}[v].changed${isStateless ? "" : ` /\\ ${calls}[v].thrown = <<>>`})`;
       const location = getLocation(name);
@@ -3757,7 +3763,7 @@ const planModel = (
     const mount = define(
       "Mount",
       (operatorName) =>
-        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      r == MountCall(converted.s, ${getBinding(name)}, converted.args)\n  IN IF r.c.type # "throw" THEN StepEnd(r.s)\n     ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)}) \\/ IsReactError(r)`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE Empty\n     ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o ${outcome}(r)) THEN Empty ELSE Empty`,
+        `${operatorName}(a) ==\n  LET converted == ${getArguments(name, "StepStart(a[1])", (index) => `a[${index + 2}]`).replaceAll("\n", "\n      ")}\n      r == MountCall(converted.s, ${getBinding(name)}, converted.args)\n  IN IF r.c.type # "throw" THEN StepEnd(r.s)\n     ELSE IF ${isStrict ? "TRUE" : `IsFault(r, ${getDocumented(name)}) \\/ IsReactError(r)`} THEN IF PrintT(${JSON.stringify(`${shownName} throws: `)} \\o ${outcome}(r)) THEN Assert(FALSE, ${outcome}(r)) ELSE Empty\n     ELSE IF PrintT(${JSON.stringify(`${shownName} throws (not a violation): `)} \\o NoteText(r)) THEN Empty ELSE Empty`,
     );
     const calls = callTables.get(name);
     return bounds.length === 0
@@ -4131,7 +4137,7 @@ const planModel = (
         ? [
             ...(useViewSymmetry ? getSymmetricDefinitions(symmetric, true) : []),
             ...(useHeapSymmetry ? getHeapSymmetricDefinitions(symmetric) : []),
-            "StepEnd(s) == ClockStepEnd(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))",
+            `StepEnd(s) == ${isKeepingReadNumbers ? "ClockComparedEnd" : "ClockStepEnd"}(CanonicalState([WithoutMatch(s) EXCEPT !.written = FALSE, !.writeMark = [objects |-> 0, environments |-> 0]]))`,
             "StartState(s) == StepEnd(ModelStart(s))",
           ]
         : [
