@@ -303,13 +303,53 @@ const hashFields = (
   hash[1] = mixHash(second);
 };
 
+/** Hashes the items of a list. An empty list has no hash, so it costs nothing in a sum. */
+const hashList = (
+  plan: StatePlan,
+  value: Plain,
+  firstSeed: number,
+  secondSeed: number,
+  hash: Int32Array,
+) => {
+  const items = getItems(value);
+  const length = items.length;
+  if (length === 0) {
+    hash[0] = 0;
+    hash[1] = 0;
+    return;
+  }
+  const fields = plan.items;
+  const width = fields.length;
+  let first = firstSeed ^ length;
+  let second = secondSeed ^ length;
+  for (let index = 0; index < length; index++) {
+    const record = getItems(items[index]);
+    for (let field = 0; field < width; field++) {
+      const word = getWord(fields[field], record[field]) | 0;
+      const firstWord = Math.imul(word, 0xcc9e2d51);
+      first ^= Math.imul((firstWord << 15) | (firstWord >>> 17), 0x1b873593);
+      first = (Math.imul((first << 13) | (first >>> 19), 5) + 0xe6546b64) | 0;
+      const secondWord = Math.imul(word, 0x85ebca77);
+      second ^= Math.imul((secondWord << 13) | (secondWord >>> 19), 0xc2b2ae3d);
+      second = (Math.imul((second << 17) | (second >>> 15), 9) + 0x27d4eb2f) | 0;
+    }
+  }
+  hash[0] = mixHash(first);
+  hash[1] = mixHash(second);
+};
+
 const MAXIMUM_LEAVES = 256;
 
 const isScalarPlan = (plan: StatePlan) => plan.kind <= PlanKind.Mixed;
 
+const isRecordPlan = (plan: StatePlan) =>
+  plan.kind === PlanKind.Fixed && plan.items.length > 0 && plan.items.every(isScalarPlan);
+
 interface HashPart {
   leaf: number;
   fields: StatePlan[];
+  /** The plan of the items of a list. */
+  item: StatePlan | undefined;
   parts: HashPart[];
 }
 
@@ -340,6 +380,14 @@ class PartHasher {
     }
   }
 
+  hashLeaf(node: HashPart, value: Plain) {
+    const place = 2 * node.leaf;
+    const first = this.seeds[place];
+    const second = this.seeds[place + 1];
+    if (node.item === undefined) hashFields(node.fields, value, first, second, this.part);
+    else hashList(node.item, value, first, second, this.part);
+  }
+
   addAll(node: HashPart, value: Plain) {
     const items = getItems(value);
     const parts = node.parts;
@@ -348,7 +396,7 @@ class PartHasher {
       return;
     }
     const place = 2 * node.leaf;
-    hashFields(node.fields, items, this.seeds[place], this.seeds[place + 1], this.part);
+    this.hashLeaf(node, items);
     this.known[place] = this.part[0];
     this.known[place + 1] = this.part[1];
     this.first = (this.first + this.part[0]) | 0;
@@ -367,7 +415,7 @@ class PartHasher {
       return;
     }
     const place = 2 * node.leaf;
-    hashFields(node.fields, items, this.seeds[place], this.seeds[place + 1], this.part);
+    this.hashLeaf(node, items);
     this.first = (this.first + this.part[0] - this.known[place]) | 0;
     this.second = (this.second + this.part[1] - this.known[place + 1]) | 0;
   }
@@ -393,16 +441,19 @@ class PartHasher {
 const createPartHasher = (plan: StatePlan, firstSeed: number, secondSeed: number) => {
   let leafCount = 0;
   const createPart = (inner: StatePlan): HashPart | undefined => {
+    if (inner.kind === PlanKind.List && isRecordPlan(inner.items[0])) {
+      return { leaf: leafCount++, fields: [], item: inner.items[0], parts: [] };
+    }
     if (inner.kind !== PlanKind.Fixed || inner.items.length === 0) return undefined;
     if (inner.items.every(isScalarPlan))
-      return { leaf: leafCount++, fields: inner.items, parts: [] };
+      return { leaf: leafCount++, fields: inner.items, item: undefined, parts: [] };
     const parts: HashPart[] = [];
     for (const item of inner.items) {
       const part = createPart(item);
       if (part === undefined) return undefined;
       parts.push(part);
     }
-    return { leaf: -1, fields: [], parts };
+    return { leaf: -1, fields: [], item: undefined, parts };
   };
   const root = createPart(plan);
   return root === undefined || leafCount < 2 || leafCount > MAXIMUM_LEAVES
