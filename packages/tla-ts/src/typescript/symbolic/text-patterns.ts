@@ -194,7 +194,9 @@ export const listTextMatches = (
 
   const advance = (place: Place, atom: Atom): Place | undefined => {
     const settled = settle(place);
-    if (!testAll(listNext(settled), atom)) return undefined;
+    const characters = [...listNext(settled)];
+    if (!characters.some(atom)) return undefined;
+    if (!characters.every(atom) && !text.testDigit(settled, atom)) return undefined;
     if (settled.offset === MIDDLE) throw new UnknownMatch();
     return { part: settled.part, offset: settled.offset + 1 };
   };

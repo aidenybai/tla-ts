@@ -178,8 +178,24 @@ export const createTextPlaces = (heap: Heap, parts: readonly TextPart[]) => {
     return heap.joinTexts("", createInteger(digit));
   };
 
+  const testDigit = (place: Place, accepts: (digit: string) => boolean) => {
+    const part = parts[place.part];
+    if (typeof part !== "object" || place.offset === MIDDLE) throw new UnknownMatch();
+    const digit = createInteger(cut(part, place.offset, place.offset + 1));
+    const isAtLeast = (least: number) => heap.test(getRelation(">=", digit, least, heap.node));
+    let isAccepted = false;
+    for (let value = 0; value <= DIGITS.length; value++) {
+      const isNextAccepted = value < DIGITS.length && accepts(DIGITS[value]);
+      if (isNextAccepted === isAccepted) continue;
+      if (value === DIGITS.length || !isAtLeast(value)) return isAccepted;
+      isAccepted = isNextAccepted;
+    }
+    return isAccepted;
+  };
+
   return {
     countBefore,
+    testDigit,
     hasDigitAfter,
     readCharacter,
     parts,
