@@ -121,6 +121,24 @@ export const isPlain = () => !(Object(count) instanceof URLSearchParams);
     expect(unused).toMatchObject({ goals: [], result: { status: "success", distinctStates: 2 } });
   });
 
+  it("runs URL for a model whose invariants read a changed URL", async () => {
+    const getSource = (method: string) => `const url = new URL("https://shop.example/list");
+export const next = () => {
+  url.searchParams.${method}("page", String((Number(url.searchParams.get("page")) + 1) % 3));
+};
+export const clear = () => { url.search = ""; };
+export const agrees = () => url.href === "https://shop.example/list" + (url.searchParams.size > 0 ? "?" + url.searchParams : "");
+export const hasOnePage = (): boolean => new URL(url).searchParams.getAll("page").length < 2;
+`;
+    const right = await checkModel("url", getSource("set"), false);
+    expect(right).toMatchObject({
+      goals: ["url"],
+      result: { status: "success", distinctStates: 4 },
+    });
+    const wrong = await checkModel("url", getSource("append"), false);
+    expect(wrong.result.violation?.name).toBe("hasOnePage");
+  });
+
   it("runs the step once where an invariant stops in the state it leads to", async () => {
     const checked = await checkModel(
       "invariant",
