@@ -1,31 +1,16 @@
 # Benchmarks
 
-I timed TLA-ts against five other TLA+ model checkers on 10 models. It beats TLC on all of them, and tlx and warpspec beat it on most.
+I timed six TLA+ model checkers on the same 10 models.
 
-## Where TLA-ts wins and loses
+tlx is the fastest overall. TLA-ts ranks fourth with 1 worker and fifth with 4, and it's faster than TLC on all 10 models. The mean is how many times slower a checker is than the fastest one on each model.
 
-I ran every checker on the same Apple M5 Max on December 27, 2026. These are the wins:
+## Results
 
-- TLA-ts is faster than TLC on all 10 models, from 3.3× on Queue to 29.8× on FastPaxos with 1 worker.
-- With 1 worker, it beats EveryState on 6 of 10 models. It has the fastest time of all six checkers on FastPaxos.
-- On PaxosCommit, the largest model here, 4 workers make it 3.21× faster than 1 worker.
+10 TLA+ models · Apple M5 Max · Benchmarked 2026-12-27
 
-These are the gaps:
+Each time is wall time for the full process, including startup, and the median of 3 runs. A run that took more than 90 s is a timeout, and the geometric mean of the times counts it as 90 s. Peak RAM is the highest resident set size (RSS) across the models a checker finished. Every run that finished found the same number of distinct states.
 
-- With 1 worker, tlx is faster than TLA-ts on 8 models and warpspec is faster on 6. With 4 workers, tlx is faster on all 10.
-- With 4 workers, TLA-ts beats EveryState on only 3 models, and it isn't the fastest checker on any model.
-- 4 workers don't help the small models. Queue takes the same time and Philosophers takes slightly longer.
-- TLA-ts needs more memory on small models. Queue peaks at 121.1 MB with 1 worker, and EveryState and Manyan each peak at 7.9 MB.
-
-If raw speed is all you need, try tlx or warpspec first.
-
-## Time to check each model
-
-Each time is wall time in seconds for the full process, including startup. It's the median of 3 runs. A run that took more than 90 s counts as a timeout. Every run that finished found the same number of distinct states.
-
-Two checkers timed out: TLC on PaxosCommit with 1 worker, and warpspec on EWD840 with both worker counts.
-
-### 1 worker
+### Time with 1 worker
 
 | Model          | Distinct states | TLA-ts |     TLC | EveryState | Manyan |   tlx | warpspec |
 | -------------- | --------------: | -----: | ------: | ---------: | -----: | ----: | -------: |
@@ -40,7 +25,7 @@ Two checkers timed out: TLC on PaxosCommit with 1 worker, and warpspec on EWD840
 | MCLamportMutex |         724,274 |  1.842 |  11.367 |      2.399 |  2.975 | 0.760 |    1.093 |
 | PaxosCommit    |       1,321,761 | 10.232 | Timeout |     10.534 | 12.387 | 2.202 |    0.869 |
 
-### 4 workers
+### Time with 4 workers
 
 | Model          | Distinct states | TLA-ts |    TLC | EveryState | Manyan |   tlx | warpspec |
 | -------------- | --------------: | -----: | -----: | ---------: | -----: | ----: | -------: |
@@ -55,15 +40,7 @@ Two checkers timed out: TLC on PaxosCommit with 1 worker, and warpspec on EWD840
 | MCLamportMutex |         724,274 |  0.800 |  3.995 |      0.827 |  0.991 | 0.218 |    0.324 |
 | PaxosCommit    |       1,321,761 |  3.187 | 34.531 |      3.529 |  3.922 | 0.566 |    0.297 |
 
-## Speedup from 4 workers
-
-This is the time with 1 worker divided by the time with 4 workers. A perfect result is 4×, and 1× means the extra workers didn't help. TLA-ts gains the most on the two models with the most states. It gains almost nothing on Queue, Philosophers, FastPaxos and EWD840.
-
-## Peak memory
-
-This is the peak resident set size (RSS) of each run in MB. TLA-ts uses less memory than TLC on every model where TLC finished. EveryState uses less than TLA-ts on 9 of 10 models with 1 worker.
-
-### 1 worker
+### Peak memory with 1 worker
 
 | Model          | TLA-ts |     TLC | EveryState | Manyan |   tlx | warpspec |
 | -------------- | -----: | ------: | ---------: | -----: | ----: | -------: |
@@ -78,7 +55,7 @@ This is the peak resident set size (RSS) of each run in MB. TLA-ts uses less mem
 | MCLamportMutex |  169.4 | 1,590.9 |       65.9 |  313.4 |  98.1 |    217.0 |
 | PaxosCommit    |  242.5 | Timeout |      311.7 |  231.8 | 156.6 |    128.1 |
 
-### 4 workers
+### Peak memory with 4 workers
 
 | Model          | TLA-ts |     TLC | EveryState | Manyan |   tlx | warpspec |
 | -------------- | -----: | ------: | ---------: | -----: | ----: | -------: |
@@ -92,6 +69,22 @@ This is the peak resident set size (RSS) of each run in MB. TLA-ts uses less mem
 | MCBakery       |  228.6 | 1,550.4 |      249.4 |  209.1 | 114.0 |    565.5 |
 | MCLamportMutex |  275.4 | 1,607.1 |      176.8 |  137.6 | 111.4 |     34.3 |
 | PaxosCommit    |  412.2 | 1,864.2 |      708.7 |  330.9 | 134.1 |     51.3 |
+
+## Where TLA-ts wins and loses
+
+These are the wins:
+
+- TLA-ts is faster than TLC on all 10 models, from 3.3× on Queue to 29.8× on FastPaxos with 1 worker. It uses less memory on every model where TLC finished.
+- With 1 worker, it beats EveryState on 6 of 10 models and has the fastest time of all six checkers on FastPaxos.
+- On PaxosCommit, the largest model here, 4 workers make it 3.21× faster than 1 worker.
+
+These are the gaps:
+
+- With 1 worker, tlx is faster than TLA-ts on 8 models and warpspec is faster on 6. With 4 workers, tlx is faster on all 10.
+- With 4 workers, TLA-ts beats EveryState on only 3 models. It gains almost nothing from them on Queue, Philosophers, FastPaxos and EWD840.
+- TLA-ts needs more memory on small models. Queue peaks at 121.1 MB with 1 worker, and EveryState and Manyan each peak at 7.9 MB.
+
+If raw speed is all you need, try tlx or warpspec first.
 
 ## How I ran the checkers
 
