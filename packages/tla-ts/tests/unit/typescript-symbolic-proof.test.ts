@@ -2478,6 +2478,8 @@ export const isLeft = () => {
     "count > 0 || Math.trunc(count / 7) === -Math.floor(-count / 7)",
     "count > 0 || count % 7 === -(-count % 7)",
     "count % 10 !== 0 || -count % 5 === 0",
+    "count > 0 || count % 10 !== 0 || Math.trunc(count / 10) * 1000 === count * 100",
+    "count > 0 || count % 10 !== 0 || Math.trunc(-count / 10) * -1000 === count * 100",
     "-count >= 10 || count > -10",
     "-count < -5 === count > 5",
   ])("proves %s for both signs", (claim) => {

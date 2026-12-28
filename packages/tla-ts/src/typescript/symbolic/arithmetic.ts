@@ -408,14 +408,15 @@ const compareProducts = (left: Value, right: Value): JsValue => {
         compareRounded(simplify("-", ZERO, right), simplify("-", ZERO, left)))
       : undefined);
   if (rounded !== undefined) return rounded;
-  if (first.isNegated || second.isNegated) {
-    return createNumberEquality(
-      addBases(first.base, second.base),
-      first.isNegated ? first.offset - second.offset : second.offset - first.offset,
-    );
-  }
   const common = getCommonDivisor(left.product?.multiplier ?? 1n, right.product?.multiplier ?? 1n);
-  if (common === 1n) return createEquality(left, right);
+  if (common === 1n) {
+    return first.isNegated || second.isNegated
+      ? createNumberEquality(
+          addBases(first.base, second.base),
+          first.isNegated ? first.offset - second.offset : second.offset - first.offset,
+        )
+      : createEquality(left, right);
+  }
   const [firstPart, secondPart] = [left, right].map((value) =>
     value.product
       ? simplify("*", value.product.factor, getNumber(value.product.multiplier / common))
