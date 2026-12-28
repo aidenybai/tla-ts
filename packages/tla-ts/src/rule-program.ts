@@ -276,6 +276,8 @@ const RECORD_HELPERS = new Set([
   "getFirstId",
   "compareMasks",
   "hasRecord",
+  "countGroups",
+  "countMaskGroups",
 ]);
 const FIXED_TABLES = new Set(["sequenceKeys", "fast2", "fast3", "EMPTY"]);
 const MAXIMUM_SHAPE_DEPTH = 8;

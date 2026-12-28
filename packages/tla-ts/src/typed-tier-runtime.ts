@@ -37,6 +37,13 @@ export interface RecordFilter {
   words: Int32Array;
 }
 
+/** Groups of records that a rule looks for together, each as the words of a set. */
+export interface RecordGroups {
+  key: string;
+  first: number;
+  members: Plain[][][];
+}
+
 export interface RecPoolData {
   records: Plain[][];
   keys: Int32Array;
@@ -57,6 +64,9 @@ export interface RecPoolData {
   words: number;
   shape: RuleShape | undefined;
   filters: RecordFilter[];
+  groups: RecordGroups[];
+  groupWords: number[];
+  groupMissing: number[];
 }
 
 export interface KeyPosition {
@@ -392,6 +402,9 @@ export class RecPool {
   /** The shape of an array of records. */
   shape: RuleShape | undefined;
   filters: RecordFilter[];
+  groups: RecordGroups[];
+  groupWords: number[];
+  groupMissing: number[];
   frozen: boolean;
   readonly ranked: Int32Array;
   readonly #compare: ((left: Plain[], right: Plain[]) => number) | undefined;
@@ -439,6 +452,9 @@ export class RecPool {
       this.words = words;
       this.shape = data.shape;
       this.filters = data.filters;
+      this.groups = data.groups;
+      this.groupWords = data.groupWords;
+      this.groupMissing = data.groupMissing;
       this.frozen = true;
       this.#rebuildRanks(false);
       for (let id = 0; id < this.count; id++) {
@@ -482,6 +498,9 @@ export class RecPool {
       this.words = words;
       this.shape = undefined;
       this.filters = [];
+      this.groups = [];
+      this.groupWords = [];
+      this.groupMissing = [];
       this.keys = new Int32Array(capacity * this.maxLen);
       this.lens = new Uint8Array(capacity);
       this.order = new Int32Array(capacity);
@@ -517,6 +536,9 @@ export class RecPool {
       words: this.words,
       shape: this.shape,
       filters: this.filters,
+      groups: this.groups,
+      groupWords: this.groupWords,
+      groupMissing: this.groupMissing,
     };
   }
 
@@ -767,6 +789,64 @@ export class RecPool {
     return this.filters.push(filter) - 1;
   }
 
+  #join(groups: RecordGroups, id: number) {
+    const record = this.records[id];
+    for (let index = 0; index < groups.members.length; index++) {
+      const group = groups.first + index;
+      for (const member of groups.members[index]) {
+        const isSame =
+          member.length === record.length &&
+          member.every((item, position) => item === record[position]);
+        if (!isSame) continue;
+        this.groupWords[group * this.words + (id >>> 5)] |= 1 << (id & 31);
+        this.groupMissing[group]--;
+      }
+    }
+  }
+
+  /** Finds or makes groups of distinct records, for `countGroups`. */
+  getGroups(members: Plain[][][]): number {
+    const key = JSON.stringify(members);
+    const known = this.groups.find((groups) => groups.key === key);
+    if (known !== undefined) return known.first;
+    const groups = { key, first: this.groupMissing.length, members };
+    for (const group of members) {
+      this.groupMissing.push(group.length);
+      for (let index = 0; index < this.words; index++) this.groupWords.push(0);
+    }
+    for (let id = 0; id < this.count; id++) this.#join(groups, id);
+    this.groups.push(groups);
+    return groups.first;
+  }
+
+  /** How many groups in a row a set has all records of. */
+  countGroups(set: Plain[], first: number, count: number): number {
+    const missing = this.groupMissing;
+    const groupWords = this.groupWords;
+    const words = this.words;
+    let total = 0;
+    for (let group = first; group < first + count; group++) {
+      if (missing[group] !== 0) continue;
+      let absent = 0;
+      for (let index = 0; index < words; index++) {
+        absent |= groupWords[group * words + index] & ~Number(set[index]);
+      }
+      if (absent === 0) total++;
+    }
+    return total;
+  }
+
+  /** How many groups in a row a set held as a mask has all records of. */
+  countMaskGroups(mask: number, first: number, count: number): number {
+    const missing = this.groupMissing;
+    const groupWords = this.groupWords;
+    let total = 0;
+    for (let group = first; group < first + count; group++) {
+      if ((groupWords[group] & ~mask) === 0 && missing[group] === 0) total++;
+    }
+    return total;
+  }
+
   #insert(record: Plain[], hash: number): number {
     const isFull = this.count >= (this.words === 1 ? MASK_BITS : this.words * 32);
     if (this.frozen || isFull || this.#compare === undefined) throw REC_WIDE;
@@ -775,6 +855,7 @@ export class RecPool {
     this.records.push(record);
     this.lens[id] = length;
     for (const filter of this.filters) this.#mark(filter, id);
+    for (const groups of this.groups) this.#join(groups, id);
     const base = id * this.maxLen;
     for (let index = 0; index < length; index++) this.keys[base + index] = toKeyInt(record[index]);
     const slotMask = this.slots.length - 1;

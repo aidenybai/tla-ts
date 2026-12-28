@@ -5776,7 +5776,236 @@ const hasNonEmptyConstantBounds = (program: Program, bounds: readonly Bound[], s
     }
   });
 
+/** Finds the value of a name in a quantifier over records, or a name whose values are known. */
+const getClosedBinding = (
+  program: Program,
+  binding: Binding,
+): (CodeBinding & { constant: Value }) | (CodeBinding & { domain: Value }) | undefined => {
+  if (binding.kind === "Code") {
+    if (binding.constant !== undefined) return { ...binding, constant: binding.constant };
+    if (binding.domain !== undefined) return { ...binding, domain: binding.domain };
+    const argument = binding.source && getClosedBinding(program, binding.source);
+    return argument && { ...argument, compiled: binding.compiled };
+  }
+  if (binding.definition.params.length > 0) return undefined;
+  const body = binding.definition.body;
+  if (isConstantExpression(program, body, binding.scope)) {
+    const constant = evaluateConstant(program, body, binding.scope);
+    return {
+      kind: "Code",
+      compiled: { type: createVar(), emit: () => UNASSIGNED_CODE },
+      source: undefined,
+      constant,
+    };
+  }
+  const inner = body.kind === "Identifier" ? binding.scope.get(body.name) : undefined;
+  return inner && getClosedBinding(program, inner);
+};
+
+interface RecordGroupSearch {
+  program: Program;
+  frame: Frame;
+  /** The variable that the records are looked for in. */
+  set: Expression | undefined;
+  left: number;
+}
+
+const getConstantItems = (search: RecordGroupSearch, bounds: Bound[], scope: TierScope) =>
+  bounds.reduce<TierScope[]>(
+    (scopes, bound) =>
+      scopes.flatMap((inner) => {
+        const pattern = bound.pattern;
+        if (pattern.kind !== "Name" || !isConstantExpression(search.program, bound.set, scope)) {
+          throw UNSUPPORTED;
+        }
+        const value = evaluateConstant(search.program, bound.set, scope);
+        if (!isSetValue(value) || !isEnumerable(value)) throw UNSUPPORTED;
+        search.left -= getSize(value);
+        if (search.left < 0) throw UNSUPPORTED;
+        return getElements(value).map((constant) =>
+          withBinding(inner, pattern.name, {
+            kind: "Code",
+            compiled: { type: createVar(), emit: () => UNASSIGNED_CODE },
+            source: undefined,
+            constant,
+          }),
+        );
+      }),
+    [scope],
+  );
+
+/** Lists the records that an expression needs to be in a variable, for all of it to hold. */
+const getNeededRecords = (
+  search: RecordGroupSearch,
+  expression: Expression,
+  scope: TierScope,
+): Value[] => {
+  if (expression.kind === "Forall") {
+    return getConstantItems(search, expression.bounds, scope).flatMap((inner) =>
+      getNeededRecords(search, expression.body, inner),
+    );
+  }
+  if (expression.kind === "And") {
+    return expression.operands.flatMap((operand) => getNeededRecords(search, operand, scope));
+  }
+  if (expression.kind !== "Apply" || expression.args.length !== 2) throw UNSUPPORTED;
+  const element = expression.args[0];
+  const set = expression.args[1];
+  const isMember =
+    isBuiltin(search.program, search.frame, expression.operator, "\\in") &&
+    set.kind === "Identifier" &&
+    !scope.has(set.name) &&
+    findGlobalName(set.name, search.program.environment)?.kind === "Variable" &&
+    (search.set === undefined ||
+      (search.set.kind === "Identifier" && search.set.name === set.name)) &&
+    isConstantExpression(search.program, element, scope);
+  if (!isMember) throw UNSUPPORTED;
+  search.set = set;
+  return [evaluateConstant(search.program, element, scope)];
+};
+
+/** Lists the groups of records of which a variable needs one, for each way that an expression can hold. */
+const getRecordGroups = (
+  search: RecordGroupSearch,
+  expression: Expression,
+  scope: TierScope,
+): Value[][] =>
+  expression.kind === "Exists"
+    ? getConstantItems(search, expression.bounds, scope).flatMap((inner) =>
+        getRecordGroups(search, expression.body, inner),
+      )
+    : [getNeededRecords(search, expression, scope)];
+
+const findRecordGroups = (program: Program, expression: Expression, frame: Frame) => {
+  if (
+    program.isRunOnce ||
+    frame.substitutions !== undefined ||
+    isExpressionImpure([expression], program.environment, "any") ||
+    isExpressionImpure([expression], program.environment, "replayed")
+  ) {
+    return undefined;
+  }
+  try {
+    const search: RecordGroupSearch = { program, frame, set: undefined, left: MAXIMUM_TABLE };
+    const loops: { name: string; binding: CodeBinding; keys: Value[] }[] = [];
+    const names = new Set<string>();
+    const visit = (inner: Expression) => {
+      const name = getReferencedName(inner);
+      if (name !== undefined) names.add(name);
+      for (const item of getChildren(inner)) visit(item);
+    };
+    visit(expression);
+    let scopes: TierScope[] = [new Map()];
+    for (const name of names) {
+      const outer = frame.scope.get(name);
+      if (outer === undefined) continue;
+      const binding = getClosedBinding(program, outer);
+      if (binding === undefined) return undefined;
+      const domain = binding.constant === undefined ? binding.domain : undefined;
+      if (domain === undefined) {
+        scopes = scopes.map((scope) => withBinding(scope, name, binding));
+        continue;
+      }
+      if (getSize(domain) * scopes.length > MAXIMUM_TABLE) return undefined;
+      const keys = getElements(domain);
+      loops.push({ name, binding, keys });
+      scopes = scopes.flatMap((scope) =>
+        keys.map((constant) => withBinding(scope, name, { ...binding, constant })),
+      );
+    }
+    const tables = scopes.map((scope) => getRecordGroups(search, expression, scope));
+    if (search.set === undefined) return undefined;
+    return { loops, tables, set: search.set };
+  } catch (error) {
+    if (error instanceof TlaError || error === UNSUPPORTED) return undefined;
+    throw error;
+  }
+};
+
+/** Compiles a test of which groups of constant records are in a variable, as in a check of quorums, to a test of words. */
+const compileRecordGroups = (
+  program: Program,
+  expression: Expression & { kind: "Forall" | "Exists" },
+  frame: Frame,
+  isCounted: boolean,
+  compileLoops: () => Compiled,
+): Compiled => {
+  const loops = compileLoops();
+  const found = findRecordGroups(program, expression, frame);
+  if (found === undefined) return loops;
+  const set = compileValue(program, found.set, frame);
+  const element = getSetElement(set);
+  const known = new Set<Value>();
+  for (const table of found.tables) {
+    for (const group of table) {
+      for (const record of group) {
+        if (typeof record !== "object" || record.kind !== "Function") return loops;
+        known.add(record);
+      }
+    }
+  }
+  for (const record of known) unify(compileConstant(program, record).type, element);
+  const count = found.tables[0].length;
+  const strides = found.loops.map((_loop, index) =>
+    found.loops.slice(index + 1).reduce((product, loop) => product * loop.keys.length, count),
+  );
+  const offsets = found.loops.map((loop, index) =>
+    compileApplication(
+      program,
+      compileConstant(
+        program,
+        createSortedFunction(
+          loop.keys,
+          loop.keys.map((_key, position) => position * strides[index]),
+        ),
+      ),
+      loop.binding.compiled,
+    ),
+  );
+  return {
+    type: loops.type,
+    emit: () => {
+      const isMasked = isMask(set.type, program.plains);
+      const words = isMasked
+        ? isRecMask(set.type, program.plains)
+          ? set.emit()
+          : undefined
+        : set.emitWords?.();
+      const pool = isMasked
+        ? words === undefined
+          ? undefined
+          : getRecPoolIndex(set.type, program.plains)
+        : getWidePoolIndex(set.type, program.plains);
+      if (words === undefined || pool === undefined) return loops.emit();
+      const members = found.tables.flatMap((table) =>
+        table.map((group) => {
+          const plains = new Map<string, Plain[]>();
+          for (const record of group) {
+            const plain = toPlain(record, element, program.plains);
+            if (!Array.isArray(plain)) throw UNSUPPORTED;
+            plains.set(JSON.stringify(plain), plain);
+          }
+          return [...plains.values()];
+        }),
+      );
+      const first = program.plains.recPoolList[pool].getGroups(members);
+      const start = [String(first), ...offsets.map((offset) => offset.emit())].join(" + ");
+      const code = `RP[${pool}].${isMasked ? "countMaskGroups" : "countGroups"}(${words}, ${start}, ${count})`;
+      return isCounted ? code : `(${code} !== 0)`;
+    },
+  };
+};
+
 const compileQuantifier = (
+  program: Program,
+  expression: Expression & { kind: "Forall" | "Exists" },
+  frame: Frame,
+): Compiled =>
+  compileRecordGroups(program, expression, frame, false, () =>
+    compileQuantifierLoops(program, expression, frame),
+  );
+
+const compileQuantifierLoops = (
   program: Program,
   expression: Expression & { kind: "Forall" | "Exists" },
   frame: Frame,
@@ -9156,6 +9385,36 @@ const compileFunctionWays = (
 
 const canCall = (code: string) => /[\w$\])]\s*\(/.test(code);
 
+const compileQuantifierWays = (
+  program: Program,
+  expression: Expression & { kind: "Forall" | "Exists" },
+  frame: Frame,
+): Compiled => {
+  const bounds = compileBounds(program, expression.bounds, frame);
+  const body = compileWays(program, expression.body, { ...frame, scope: bounds.scope });
+  const total = getName(program, "t");
+  if (expression.kind === "Exists") {
+    return {
+      type: createInt(),
+      emit: () =>
+        `(() => { let ${total} = 0; ${bounds.getHeaders(false, true)} { ${total} += ${body.emit()}; } return ${total}; })()`,
+    };
+  }
+  // TLC runs the first element and then the rest from last to first, so an element after a false one can still fail.
+  const isFirst = getName(program, "f");
+  return {
+    type: hasOneWay(body) ? createBool() : createInt(),
+    emit: () => {
+      const headers = bounds.getHeaders();
+      const code = body.emit();
+      const step = canCall(code)
+        ? `if (!(${total} *= ${code}) && ${isFirst}) return ${total}; ${isFirst} = false;`
+        : `if (!(${total} *= ${code})) return ${total};`;
+      return `(() => { let ${total} = 1, ${isFirst} = true; ${headers} { ${step} } return ${total}; })()`;
+    },
+  };
+};
+
 // The number of ways an action that assigns no variable holds, as TLC branches on it, or a boolean if it never branches.
 const compileWays = (program: Program, expression: Expression, frame: Frame): Compiled => {
   if (hasStep(program, expression, frame)) throw UNSUPPORTED;
@@ -9190,27 +9449,10 @@ const compileWays = (program: Program, expression: Expression, frame: Frame): Co
       );
     }
     case "Exists":
-    case "Forall": {
-      const bounds = compileBounds(program, expression.bounds, frame);
-      const body = getWays(expression.body, bounds.scope);
-      const total = getName(program, "t");
-      if (expression.kind === "Exists") {
-        return counted(
-          () =>
-            `(() => { let ${total} = 0; ${bounds.getHeaders(false, true)} { ${total} += ${body.emit()}; } return ${total}; })()`,
-        );
-      }
-      // TLC runs the first element and then the rest from last to first, so an element after a false one can still fail.
-      const isFirst = getName(program, "f");
-      return combine([body], () => {
-        const headers = bounds.getHeaders();
-        const code = body.emit();
-        const step = canCall(code)
-          ? `if (!(${total} *= ${code}) && ${isFirst}) return ${total}; ${isFirst} = false;`
-          : `if (!(${total} *= ${code})) return ${total};`;
-        return `(() => { let ${total} = 1, ${isFirst} = true; ${headers} { ${step} } return ${total}; })()`;
-      });
-    }
+    case "Forall":
+      return compileRecordGroups(program, expression, frame, expression.kind === "Exists", () =>
+        compileQuantifierWays(program, expression, frame),
+      );
     case "Let": {
       const bindings = bindActionLet(program, expression, frame);
       const body = getWays(expression.body, bindings.scope);
