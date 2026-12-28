@@ -1,3 +1,5 @@
+import { TLA } from "tla";
+
 // A port of MCMajority.tla from tlaplus/Examples.
 type Value = "A" | "B" | "C";
 type BoundedSeq =
@@ -15,7 +17,6 @@ let i = 0;
 let cand: Value;
 let cnt = 0;
 
-/** @fair */
 export const next = () => {
   if (i >= seq.length) return;
   const value = seq[i];
@@ -29,6 +30,7 @@ export const next = () => {
     cnt--;
   }
 };
+TLA.fair(next);
 
 const occurrencesBefore = (value: Value, end: number) =>
   seq.slice(0, end).filter((element) => element === value).length;

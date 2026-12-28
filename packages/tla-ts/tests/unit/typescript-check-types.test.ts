@@ -516,6 +516,32 @@ describe("-checkTypes", () => {
     expect(result.stdout).not.toContain("keep returns");
   });
 
+  it.each([
+    [
+      "one argument",
+      "export const cast = <T>(value: T): T => (value === 0 ? value : String(value)) as T;\n",
+      "[model.cast(0), model.cast(1)]",
+      '[0,"1"]',
+      '"cast returns \\"1\\", outside its declared return type T for T = number"\n[function |-> "cast", arguments |-> <<1>>, at |-> "model.ts:1"]',
+    ],
+    [
+      "two arguments",
+      "export const join = <T>(left: T, right: T): T =>\n  (left === 0 || left === right ? left : `${left},${right}`) as T;\n",
+      "[model.join(0, 1), model.join(1, 0)]",
+      '[0,"1,0"]',
+      '"join returns \\"1,0\\", outside its declared return type T for T = number"\n[function |-> "join", arguments |-> <<1, 0>>, at |-> "model.ts:1"]',
+    ],
+  ])(
+    "shows the arguments and the value of the same call with %s, where an earlier call returns a value of its type",
+    (_arguments, source, calls, returned, shown) => {
+      const directory = writeModel(source);
+      expect(runNode(directory, calls)).toBe(returned);
+      const result = checkTypes(directory);
+      expect(result.status).toBe(10);
+      expect(result.stdout).toContain(shown);
+    },
+  );
+
   it("passes each value that a mapped type over a type parameter allows for some type", () => {
     const directory = writeModel(`type Same<T> = { [K in keyof T]: T[K] };
 type Texts<T> = { [K in keyof T]: string };
@@ -891,7 +917,7 @@ ${cases
 
     it("lists them on one line, without the functions that need no note", () => {
       const directory = writeModel(
-        `let count = 0;\n${NAMES}export const add = (key: "a"): number => {\n  count = (count + 1) % 3;\n  return names[key];\n};\nexport const reset = (): void => {\n  count = 0;\n};\nexport const clear = async (): Promise<void> => {\n  count = 0;\n};\nexport const next = () => {\n  count = (count + 1) % 3;\n  return count;\n};\nexport const getAny = (): any => count;\nexport const isSmall = (): boolean => count < 3;\n/** @constraint */\nexport const isKept = (): boolean => count < 3;\nexport const double = (value: 1 | 2): number => value * 2;\n${CLASS}read(key: "a"): number {\n    return names[key];\n  }\n}\n`,
+        `import { TLA } from "tla";\nlet count = 0;\n${NAMES}export const add = (key: "a"): number => {\n  count = (count + 1) % 3;\n  return names[key];\n};\nexport const reset = (): void => {\n  count = 0;\n};\nexport const clear = async (): Promise<void> => {\n  count = 0;\n};\nexport const next = () => {\n  count = (count + 1) % 3;\n  return count;\n};\nexport const getAny = (): any => count;\nexport const isSmall = (): boolean => count < 3;\nexport const isKept = TLA.constraint((): boolean => count < 3);\nexport const double = (value: 1 | 2): number => value * 2;\n${CLASS}read(key: "a"): number {\n    return names[key];\n  }\n}\n`,
       );
       const result = runCli(directory, ["model.ts"]);
       expect(result.stdout.split("\n").filter((line) => line.startsWith(NOTE))).toEqual([
