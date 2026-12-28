@@ -2,6 +2,7 @@ import type { Tools } from "./builtin-tools";
 import type { Heap } from "./heap";
 import { createIterator } from "./iteration";
 import type { TextMethods } from "./text-methods";
+import { isPlainReplacement } from "./texts";
 import { createDataProperty, JsObject, type JsValue } from "./values";
 
 const FLAGS = [
@@ -142,7 +143,8 @@ export const addPatterns = (heap: Heap, tools: Tools, texts: TextMethods) => {
     const text = readText(receiver);
     const searched = pattern === undefined ? heap.toText(args[0]) : "";
     const target = args[1];
-    if (!(target instanceof JsObject && target.call !== undefined)) {
+    const isCall = target instanceof JsObject && target.call !== undefined;
+    if (!isCall && !isPlainReplacement(target)) {
       const replacement = heap.toText(target);
       const run = (search: RegExp | string) =>
         isEvery ? text.replaceAll(search, replacement) : text.replace(search, replacement);
@@ -156,7 +158,7 @@ export const addPatterns = (heap: Heap, tools: Tools, texts: TextMethods) => {
     let end = 0;
     for (const match of matches) {
       const parts = [match.text, ...match.parts.map(tools.fromHost)];
-      const written = heap.call(target, undefined, parts);
+      const written = isCall ? heap.call(target, undefined, parts) : target;
       result = heap.joinTexts(heap.joinTexts(result, text.slice(end, match.start)), written);
       end = match.start + match.text.length;
     }

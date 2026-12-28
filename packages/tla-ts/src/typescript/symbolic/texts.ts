@@ -138,6 +138,11 @@ export const getTextParts = (value: JsValue): readonly TextPart[] | undefined =>
         : [String(value)]
       : undefined;
 
+/** Whether a value depends on the state and its text has no `$`, which starts a pattern in what replace writes. */
+export const isPlainReplacement = (value: JsValue): value is Symbolic =>
+  value instanceof Symbolic &&
+  getTextParts(value)?.every((part) => typeof part !== "string" || !part.includes("$")) === true;
+
 /** The parts of a text that depends on the state as JSON writes them. */
 export const quoteTextParts = (value: JsValue): JsValue[] | undefined =>
   value instanceof Symbolic && value.parts !== undefined

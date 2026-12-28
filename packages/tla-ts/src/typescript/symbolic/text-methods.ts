@@ -5,7 +5,7 @@ import { createIterator } from "./iteration";
 import { getPresent } from "../../get-present";
 import { listTextMatches, type PartedMatch } from "./text-patterns";
 import { createTextPlaces, UnknownMatch, type TextPlaces } from "./text-places";
-import { createInteger } from "./texts";
+import { createInteger, isPlainReplacement } from "./texts";
 import { createDataProperty, JsObject, Symbolic, type JsValue, type TextPart } from "./values";
 
 type TextMethod = (text: TextPlaces, args: readonly JsValue[], receiver: JsValue) => JsValue;
@@ -98,7 +98,9 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
       if (pattern.sticky) throw new UnknownMatch();
       const target = args[1];
       const isCall = target instanceof JsObject && target.call !== undefined;
-      if (!isCall && typeof target !== "string") throw new UnknownMatch();
+      if (!isCall && typeof target !== "string" && !isPlainReplacement(target)) {
+        throw new UnknownMatch();
+      }
       const isEvery = pattern.global || (isAll && typeof args[0] === "string");
       const found = listTextMatches(text, pattern, isEvery);
       return heap.joinTexts(
@@ -106,11 +108,13 @@ export const createTextMethods = (heap: Heap, tools: Tools) => {
           const written =
             typeof target === "string"
               ? expand(target, match)
-              : heap.call(target, undefined, [
-                  ...match.getGroups(),
-                  heap.get(match.before, "length"),
-                  receiver,
-                ]);
+              : isCall
+                ? heap.call(target, undefined, [
+                    ...match.getGroups(),
+                    heap.get(match.before, "length"),
+                    receiver,
+                  ])
+                : target;
           if (isCall && match.names.some((name) => name !== undefined)) throw new UnknownMatch();
           return heap.joinTexts(heap.joinTexts(result, match.between), written);
         }, ""),

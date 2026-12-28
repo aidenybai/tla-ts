@@ -83,7 +83,7 @@ export class Thrown {
   }
 }
 
-const MOST_KNOWN = 10;
+const MOST_KNOWN = 16;
 
 const MOST_CALLS = 400;
 
@@ -1408,7 +1408,7 @@ export const createHeap = (
     return toText(value);
   };
 
-  const readShared = (value: JsValue, index: JsValue): JsValue => {
+  const readFew = (value: JsValue, index: JsValue): { value: JsValue } | undefined => {
     if (!(index instanceof Symbolic) || index.type !== "number") return undefined;
     if (!(value instanceof JsObject) || value.proxy !== undefined) return undefined;
     const limits = getLimits(index.value);
@@ -1420,9 +1420,21 @@ export const createHeap = (
       const property = getOwn(value, String(first + offset));
       return property?.kind === "data" ? property.value : undefined;
     });
-    return isPrimitive(held[0]) && held.every((inner) => Object.is(inner, held[0]))
-      ? held[0]
-      : undefined;
+    if (
+      held[0] !== undefined &&
+      isPrimitive(held[0]) &&
+      held.every((inner) => Object.is(inner, held[0]))
+    ) {
+      return { value: held[0] };
+    }
+    let low = 0;
+    let high = size - 1;
+    while (low < high) {
+      const middle = Math.ceil((low + high) / 2);
+      if (test(getRelation(">=", index, first + middle, heap.node))) low = middle;
+      else high = middle - 1;
+    }
+    return { value: get(value, String(first + low)) };
   };
 
   const setBinding = (binding: Binding, value: Stored) => {
@@ -1575,7 +1587,7 @@ export const createHeap = (
     joinTexts,
     getLimits,
     isKnown,
-    readShared,
+    readFew,
     readTextParts,
     cutDigits: textDigits.cutDigits,
     joinLetters: textDigits.joinLetters,
