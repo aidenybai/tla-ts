@@ -4832,16 +4832,26 @@ const log = [copied.default === fs, copied.readFile === fs.readFile, Object.keys
   });
 
   it.each([
-    ["a read of a name that depends on the thread", "worker_threads", "module.isMainThread"],
+    ["a read of a name that depends on the thread", "module.isMainThread", "isMainThread"],
+    [
+      "a name of worker_threads that depends on the thread",
+      "Object.entries(module)",
+      "isInternalThread",
+    ],
+  ])("stops at %s", async (_name, use, member) => {
+    const result = await checkModules({
+      "main.js": `import module from "node:worker_threads";\n${use};`,
+    });
+    expect(result.message).toContain(
+      `tla-ts can't run Node's worker_threads.${member}, which it doesn't model yet`,
+    );
+  });
+
+  it.each([
     ["a write", "http", "module.request = () => {}"],
     ["a write of a missing name", "http", "module.missing = 1"],
     ["delete", "http", "delete module.request"],
     ["Object.defineProperty", "http", "Object.defineProperty(module, 'request', { value: 1 })"],
-    [
-      "a name of worker_threads that depends on the thread",
-      "worker_threads",
-      "Object.entries(module)",
-    ],
     ["Object.freeze", "http", "Object.freeze(module)"],
     ["Object.setPrototypeOf", "http", "Object.setPrototypeOf(module, null)"],
     ...["toString", "constructor", "__proto__", "missing"].flatMap((name) => [
