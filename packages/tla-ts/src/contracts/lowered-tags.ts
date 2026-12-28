@@ -16,5 +16,16 @@ export const listMet = (texts: readonly string[]) => [
   ),
 ];
 
+export const getUnmetLaws = (assuming: readonly string[], metLaws: ReadonlySet<string>) =>
+  assuming
+    .filter((law) => !metLaws.has(law))
+    .map((law) => {
+      const name = law.slice(law.indexOf(":") + 1);
+      return {
+        name,
+        text: `No call that tla-ts makes meets what ${name} assumes, so a check of it says nothing`,
+      };
+    });
+
 /** The module whose functions the helpers of a lowered program call. */
 export const STATE_MODULE = "tla-ts:state";
