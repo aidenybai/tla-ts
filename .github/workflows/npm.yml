@@ -1,0 +1,44 @@
+name: npm on native
+on:
+  push:
+    branches: [bun-npm]
+permissions:
+  contents: read
+concurrency:
+  group: bun-npm
+  cancel-in-progress: true
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        part: [0,1,2,3,4,5,6,7,8,9,10,11]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/packages/conformance/test/
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - run: bun install --frozen-lockfile
+      - run: |
+          bun run --cwd packages/tla-ts build > dist.txt 2>&1 || { tail -20 dist.txt; exit 1; }
+          bun packages/tla-ts/scripts/build-aot.ts --outfile "$PWD/packages/tla-ts/tla-native" > build.txt 2>&1 || { tail -20 build.txt; exit 1; }
+          CONFORMANCE_WORKERS=8 bun run --cwd packages/conformance fetch-npm > fetch.txt 2>&1 || { tail -20 fetch.txt; exit 1; }
+      - run: |
+          python3 bench/npmfull.py list
+          for i in 0 1 2; do python3 bench/npmfull.py main $(( ${{ matrix.part }} * 3 + i ))/$(( 12 * 3 )) 3000 result-$i.jsonl & done; wait
+          cat result-*.jsonl > result.jsonl; python3 bench/npmsum.py result.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: npm-${{ matrix.part }}
+          path: result.jsonl
