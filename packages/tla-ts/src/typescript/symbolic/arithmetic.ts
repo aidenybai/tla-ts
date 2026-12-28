@@ -90,11 +90,9 @@ const simplify = (operator: "+" | "-" | "*", left: Value, right: Value): Value =
       if (opposite) return opposite;
     }
   }
-  if (operator === "*") {
-    if (isConstant(right, -1n)) return simplify("-", ZERO, left);
-    if (typeof left.constant === "bigint" && right.constant === undefined) {
-      return simplify(operator, right, left);
-    }
+  if (operator === "*" && isConstant(right, -1n)) return simplify("-", ZERO, left);
+  if (operator !== "-" && typeof left.constant === "bigint" && right.constant === undefined) {
+    return simplify(operator, right, left);
   }
   const result = getBinary(ARITHMETIC[operator], left, right);
   if (operator === "-") result.difference = { left, right };

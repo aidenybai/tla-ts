@@ -2295,6 +2295,22 @@ export const isLeft = () => {
     );
   });
 
+  it.each(["Math.random() | 0", "Math.random() & 1", "Math.random() >>> 1"])(
+    "lets the host decide a test of %s",
+    (number) => {
+      const source = compileProgram(
+        `${COUNTER}export const isLucky = () => (${number}) < 9 || count < 0;\n`,
+      );
+      expect(source).toContain("isLucky(isChosen) ==");
+    },
+  );
+
+  it("refuses to invert the bits of a number that the host picks", () => {
+    expect(() =>
+      compileProgram(`${COUNTER}export const isLucky = () => ~Math.random() < 9 || count < 0;\n`),
+    ).toThrow("tla-ts can't prove a use of a time or a random value that the host picks");
+  });
+
   it("asks for both signs of a zero and for both a frozen and an unfrozen object", () => {
     const source = compileProgram(`let state = { count: 0 };
 export const step = () => {

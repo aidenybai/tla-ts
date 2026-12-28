@@ -881,7 +881,7 @@ export const createHeap = (
       const parts = readTextParts(value);
       return parts && createUnknownText(unknownCount++, getText(value), parts);
     });
-    return first && second && comparePartedTexts(first, second);
+    return first && second && comparePartedTexts(first, second, { isUnsigned: true });
   };
 
   const equals = (left: JsValue, right: JsValue): JsValue => {

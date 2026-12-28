@@ -100,7 +100,7 @@ export const createBoundedArithmetic = (heap: Heap) => {
     return limit(rounded, getQuotientLimits(limits, value.divisor, rounding));
   };
 
-  /** What a relation gives a quotient and an integer, or undefined where no formula tells. */
+  /** What a relation gives a quotient and an integer, or undefined for other numbers. */
   const relateQuotient = (
     relation: Relation,
     left: JsValue,
@@ -110,14 +110,13 @@ export const createBoundedArithmetic = (heap: Heap) => {
       return left instanceof Quotient ? undefined : relateQuotient(FLIPPED[relation], right, left);
     }
     if (!(left instanceof Quotient) || !isNumber(left)) return undefined;
-    return typeof right === "number" && Number.isInteger(right)
-      ? getRelation(
-          relation,
-          new Symbolic("number", left.dividend),
-          Number(left.divisor) * right,
-          heap.node,
-        )
-      : undefined;
+    if (isUnknown(right) || getIntegerTerm(right) === undefined) return undefined;
+    return getRelation(
+      relation,
+      new Symbolic("number", left.dividend),
+      calculate("*", right, Number(left.divisor)),
+      heap.node,
+    );
   };
 
   /** The signed 32-bit integer that a bitwise operator takes from a number. */
