@@ -37,6 +37,41 @@ const getItem = (registers: Int32Array, references: Plain[], kind: number, index
   return kind === ItemKind.Boolean ? registers[index] !== 0 : registers[index];
 };
 
+const makeArray = (
+  code: Int32Array,
+  registers: Int32Array,
+  references: Plain[],
+  offset: number,
+  count: number,
+): Plain[] => {
+  const getPushed = (place: number) => {
+    const push = (offset + place * OP_STRIDE) | 0;
+    return getItem(registers, references, code[push + 3] | 0, code[push + 2] | 0);
+  };
+  switch (count) {
+    case 1:
+      return [getPushed(1)];
+    case 2:
+      return [getPushed(1), getPushed(2)];
+    case 3:
+      return [getPushed(1), getPushed(2), getPushed(3)];
+    case 4:
+      return [getPushed(1), getPushed(2), getPushed(3), getPushed(4)];
+    case 5:
+      return [getPushed(1), getPushed(2), getPushed(3), getPushed(4), getPushed(5)];
+  }
+  const items = [
+    getPushed(1),
+    getPushed(2),
+    getPushed(3),
+    getPushed(4),
+    getPushed(5),
+    getPushed(6),
+  ];
+  for (let place = 7; place <= count; place++) items.push(getPushed(place));
+  return items;
+};
+
 /** Runs operations until one that calls other code or fails, and returns its offset. */
 export const runWords = (
   code: Int32Array,
@@ -875,6 +910,76 @@ export const runWords = (
         registers[code[offset + 7] | 0] = rest;
         const isDone = rest === (registers[code[offset + 14] | 0] | 0);
         offset = (isDone ? offset + 3 * OP_STRIDE : code[offset + 17]) | 0;
+        continue;
+      }
+      case 112 satisfies typeof Operation.JumpOutside: {
+        const value = registers[target] | 0;
+        if (value < (registers[first] | 0)) offset = code[offset + 5] | 0;
+        else if ((registers[code[offset + 7] | 0] | 0) < value) offset = code[offset + 11] | 0;
+        else offset = (offset + 2 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 113 satisfies typeof Operation.JumpFieldOutside: {
+        const value = (registers[first] >>> second) & code[offset + 4];
+        registers[target] = value;
+        if (value < (registers[code[offset + 8] | 0] | 0)) offset = code[offset + 11] | 0;
+        else if ((registers[code[offset + 13] | 0] | 0) < value) offset = code[offset + 17] | 0;
+        else offset = (offset + 3 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 114 satisfies typeof Operation.JumpItemOutside: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const item = items[registers[second]];
+        if (typeof item !== "number" || item !== (item | 0)) return offset;
+        const value = item | 0;
+        registers[target] = value;
+        if (value < (registers[code[offset + 8] | 0] | 0)) offset = code[offset + 11] | 0;
+        else if ((registers[code[offset + 13] | 0] | 0) < value) offset = code[offset + 17] | 0;
+        else offset = (offset + 3 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 115 satisfies typeof Operation.LoadField: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const tag = items[registers[second]];
+        if (typeof tag !== "number" || tag !== (tag | 0)) return offset;
+        const place = readWord(tables[code[offset + 4]], tag);
+        registers[target] = place;
+        if (place < (registers[code[offset + 8] | 0] | 0)) {
+          offset = code[offset + 11] | 0;
+          continue;
+        }
+        const item = items[place];
+        if (item === undefined) return offset;
+        references[code[offset + 13] | 0] = item;
+        offset = (offset + 3 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 116 satisfies typeof Operation.MakeArray:
+        references[target] = makeArray(code, registers, references, offset, first);
+        offset = (offset + (first + 1) * OP_STRIDE) | 0;
+        continue;
+      case 117 satisfies typeof Operation.CopyItem: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const index = registers[second] | 0;
+        const item = items[index];
+        if (!Array.isArray(item)) return offset;
+        const copy = item.slice();
+        references[target] = item;
+        references[code[offset + 7] | 0] = copy;
+        items[index] = copy;
+        offset = (offset + 3 * OP_STRIDE) | 0;
+        continue;
+      }
+      case 118 satisfies typeof Operation.JumpShorter: {
+        const items = references[first];
+        if (!Array.isArray(items)) return offset;
+        const length = items.length;
+        registers[target] = length;
+        const isInside = (registers[code[offset + 7] | 0] | 0) < length;
+        offset = (isInside ? code[offset + 11] : offset + 2 * OP_STRIDE) | 0;
         continue;
       }
       default:

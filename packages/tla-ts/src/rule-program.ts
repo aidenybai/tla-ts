@@ -31,6 +31,7 @@ import {
 } from "./rule-constants";
 import { getEffects, Liveness } from "./rule-liveness";
 import { mergeCopies } from "./rule-copies";
+import { reuseLoads } from "./rule-loads";
 import { specializePaths } from "./rule-paths";
 import {
   ONE,
@@ -777,12 +778,95 @@ const getBitChange = (code: number[], offset: number) => {
   return isTested ? Operation.FlipBitAndJump : Operation.FlipBit;
 };
 
+const getRangeTest = (code: number[], offset: number) => {
+  const next = offset + OP_STRIDE;
+  const isRange =
+    code[offset] === Operation.JumpLess &&
+    code[next] === Operation.JumpLess &&
+    code[next + 2] === code[offset + 1];
+  return isRange ? Operation.JumpOutside : undefined;
+};
+
+const getTestedRead = (code: number[], offset: number) => {
+  const next = offset + OP_STRIDE;
+  if (code[next + 1] !== code[offset + 1]) return;
+  if (getRangeTest(code, next) === undefined) return;
+  return code[offset] === Operation.Field ? Operation.JumpFieldOutside : Operation.JumpItemOutside;
+};
+
+const isFieldRead = (code: number[], offset: number) => {
+  const test = offset + OP_STRIDE;
+  const load = test + OP_STRIDE;
+  const place = code[offset + 1];
+  if (code[test] !== Operation.JumpLess || code[load] !== Operation.LoadTagged) return false;
+  if (code[test + 1] !== place || code[test + 2] === place || code[offset + 3] === place) {
+    return false;
+  }
+  for (let field = 2; field < 5; field++) {
+    if (code[load + field] !== code[offset + field]) return false;
+  }
+  return true;
+};
+
+const isItemCopy = (code: number[], offset: number) => {
+  const copy = offset + OP_STRIDE;
+  const store = copy + OP_STRIDE;
+  const item = code[offset + 1];
+  const list = code[offset + 2];
+  return (
+    code[copy] === Operation.CopyArray &&
+    code[store] === Operation.StoreItem &&
+    code[copy + 2] === item &&
+    code[store + 1] === list &&
+    code[store + 2] === code[offset + 3] &&
+    code[store + 3] === code[copy + 1] &&
+    code[store + 4] === ItemKind.Array &&
+    item !== list &&
+    code[copy + 1] !== list
+  );
+};
+
+const countPushed = (code: number[], offset: number) => {
+  const array = code[offset + 1];
+  let next = offset + OP_STRIDE;
+  while (code[next] === Operation.PushItem && code[next + 1] === array) {
+    if (code[next + 3] === ItemKind.Array && code[next + 2] === array) break;
+    next += OP_STRIDE;
+  }
+  return (next - offset) / OP_STRIDE - 1;
+};
+
+const isLengthTest = (code: number[], offset: number) => {
+  const test = offset + OP_STRIDE;
+  const length = code[offset + 1];
+  return (
+    code[test] === Operation.JumpLess && code[test + 2] === length && code[test + 1] !== length
+  );
+};
+
 const joinOperations = (code: number[]) => {
   const joined = startLists(code);
   for (let offset = 0; offset < code.length; offset += OP_STRIDE) {
     let operation: number | undefined;
     if (code[offset] === Operation.LoadMixed) operation = getLoadPair(code, offset);
     if (code[offset] === Operation.ShiftLeft) operation = getBitChange(code, offset);
+    if (code[offset] === Operation.JumpLess) operation = getRangeTest(code, offset);
+    if (code[offset] === Operation.Field || code[offset] === Operation.LoadItem) {
+      operation = getTestedRead(code, offset);
+    }
+    if (code[offset] === Operation.LoadTableItem && isFieldRead(code, offset)) {
+      operation = Operation.LoadField;
+    }
+    if (code[offset] === Operation.LoadArray && isItemCopy(code, offset)) {
+      operation = Operation.CopyItem;
+    }
+    if (code[offset] === Operation.Length && isLengthTest(code, offset)) {
+      operation = Operation.JumpShorter;
+    }
+    if (code[offset] === Operation.NewArray) {
+      joined[offset + 2] = countPushed(code, offset);
+      if (joined[offset + 2] > 0) operation = Operation.MakeArray;
+    }
     if (operation !== undefined) joined[offset] = operation;
   }
   return joined;
@@ -874,11 +958,12 @@ class RuleCompiler {
         this.compileStatements(this.statements);
         this.add(Operation.Return, this.getWord(1));
         if (this.isIncomplete) continue;
-        const fused = this.fuse(simplifyJumps(this.code));
-        const code = testLoopsLast(fused.slice());
         const registers = this.getRegisters();
+        const inputs = this.scope.shapes.length * this.scope.states.length;
+        const fused = this.fuse(simplifyJumps(reuseLoads(this.code, registers, inputs)));
+        const code = testLoopsLast(fused.slice());
         const getFasterCode = () => {
-          const paths = specializePaths(fused, this.constants, registers);
+          const paths = specializePaths(fused, this.constants, registers, inputs);
           return this.saveFrames(mergeCopies(testLoopsLast(paths), registers), registers);
         };
         return {

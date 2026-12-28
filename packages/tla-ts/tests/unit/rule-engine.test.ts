@@ -759,4 +759,160 @@ describe("rule engine", () => {
       }
     }
   });
+
+  it("joins the operations that read, test and copy items", () => {
+    const words = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
+    const lists = { kind: "array" as const, item: words, fields: [] };
+    const records = { kind: "array" as const, item: MIXED, fields: [] };
+    const cases = [
+      {
+        source:
+          "const a = state[0][0], b = state[0][1]; for (let i = 0; i < 9; i++) if (i >= a && i <= b) emit([[i], state[1]], false);",
+        joined: Operation.JumpOutside,
+      },
+      {
+        source:
+          "const w = state[0][0], a = state[0][1], b = state[0][2]; for (let i = 0; i < 4; i++) { const v = w >>> 1 & 7; if (v >= a && v <= b) emit([[v, i], state[1]], false); }",
+        joined: Operation.JumpFieldOutside,
+      },
+      {
+        source:
+          "const a = state[0][1], b = state[0][2]; for (let i = 0; i < state[0].length; i++) { const v = state[0][i]; if (v >= a && v <= b) emit([[v, i], state[1]], false); }",
+        joined: Operation.JumpItemOutside,
+      },
+      {
+        source:
+          "for (let i = 0; i < state[0].length; i++) { const x = state[0][i]; emit([[x], [[x, i, x, i, x, i, x], [i], [], [x, i, 1, 2, 3], [x, 4, i, 6], [x, i, 9], [i, x], [i, x, i, x, 5, 5]]], false); }",
+        joined: Operation.MakeArray,
+      },
+      {
+        source:
+          "for (let i = 0; i < state[1].length; i++) { const n = state[1].slice(); const r = n[i].slice(); n[i] = r; r[0] = i; emit([state[0], n], false); emit([state[0], state[1]], false); }",
+        joined: undefined,
+      },
+      {
+        source:
+          "const n = state[0].slice(); for (let i = 0; i < 6; i++) { if (i >= n.length) n.push(i * 2); n[0] = n[i]; } emit([n, state[1]], false);",
+        joined: Operation.JumpShorter,
+      },
+    ];
+    const states: Plain[][] = [
+      [
+        [2, 5, 7],
+        [[4, 4], [5]],
+      ],
+      [[5, 2, 6, 3], [[1]]],
+      [[0, 0, 0], []],
+      [
+        [-3, -3, 2_147_483_647],
+        [[1], [2], [3, 4]],
+      ],
+    ];
+    for (const entry of cases) {
+      const source = entry.source;
+      const joined = entry.joined;
+      const program = compileRule(source, {
+        constants: { H: HELPERS, Math },
+        states: ["state"],
+        shapes: [words, lists],
+        isStateEmitted: true,
+      });
+      const codes = [program.code, program.getFasterCode()];
+      if (joined !== undefined) {
+        const hasJoined = codes.some((code) =>
+          code.some((operation, offset) => offset % OP_STRIDE === 0 && operation === joined),
+        );
+        expect(hasJoined, source).toBe(true);
+      }
+      for (const state of states) {
+        const before = structuredClone(state);
+        const expected: unknown[] = [];
+        // eslint-disable-next-line no-new-func
+        new Function("H", "state", "emit", source)(HELPERS, state, (next: Plain[]) =>
+          expected.push(structuredClone(next)),
+        );
+        for (const code of codes) {
+          const found: unknown[] = [];
+          const runner = createRuleRunner(
+            { ...program, code },
+            new Int32Array(0),
+            () => {},
+            (next) => found.push(structuredClone(next)),
+          );
+          for (const [position, value] of state.entries()) {
+            if (Array.isArray(value)) runner.references[position] = value;
+          }
+          runner.run();
+          expect(found, source).toEqual(expected);
+          expect(state).toEqual(before);
+        }
+      }
+    }
+    const program = compileRule(
+      "const all = state[0]; let sum = 0; for (let i = 0; i < all.length; i++) { const r = all[i], p = F[r[0]]; if (p >= 1) sum = sum * 4 + (r[p] === 7 ? 1 : 2); if (p >= 1 && r[p] === 7) sum = sum + 1; } emit(sum, false);",
+      {
+        constants: { F: Int32Array.of(-1, 1, 2) },
+        states: ["state"],
+        shapes: [{ kind: "array", item: records, fields: [] }],
+      },
+    );
+    for (const code of [program.code, program.getFasterCode()]) {
+      const emitted = new Int32Array(1);
+      const found: number[] = [];
+      const runner = createRuleRunner({ ...program, code }, emitted, () => found.push(emitted[0]));
+      runner.references[0] = [
+        [0, 7],
+        [1, 7],
+        [2, 7, true],
+        [2, true, 7],
+      ];
+      runner.run();
+      expect(found).toEqual([42]);
+      runner.references[0] = [[2, 7]];
+      expect(() => runner.run()).toThrow();
+    }
+  });
+
+  it("reads an item again after the rule changes a copy of its array", () => {
+    const words = { kind: "array" as const, item: { kind: "word" as const }, fields: [] };
+    const sources = [
+      "const n = state[0].slice(); const x = n[0]; n[0] = x + 1; const y = n[0]; n[0] = y + state[0][0]; emit([n.concat([x, y, n[0], state[0][0]])], false);",
+      "const n = state[0].slice(); for (let i = 1; i < n.length; i++) { n[i] = n[i - 1] + n[i]; if (n[i] > 6) n[0] = n[i]; } emit([n.concat([n[0], n.length])], false);",
+      "const n = state[0].slice(); const k = n.length; n.push(k); if (state[0].length === k) n.push(n.length); emit([n], n.length === k);",
+      "let a = state[0]; const x = a[0]; if (x > 2) a = [9, 8, 7]; emit([[x, a[0], a.length, state[0][0], a[0] + a[1]]], false);",
+      "let i = 0; const x = state[0][i]; i = 1; const y = state[0][i]; if (x < y) i = 0; emit([[x, y, state[0][i], state[0][1], state[0][0]]], false);",
+      "for (let i = 0; i < 2; i++) { if (state[0].length > 2) emit([[state[0][2], i]], false); emit([[state[0][0], state[0].length]], false); }",
+    ];
+    for (const source of sources) {
+      const program = compileRule(source, {
+        constants: { H: HELPERS, Math },
+        states: ["state"],
+        shapes: [words],
+        isStateEmitted: true,
+      });
+      for (const items of [
+        [1, 2],
+        [3, 2, 5],
+        [4, 4, 0, 9],
+      ]) {
+        const expected: unknown[] = [];
+        // eslint-disable-next-line no-new-func
+        new Function("H", "state", "emit", source)(HELPERS, [items], (next: Plain[]) =>
+          expected.push(structuredClone(next)),
+        );
+        for (const code of [program.code, program.getFasterCode()]) {
+          const found: unknown[] = [];
+          const runner = createRuleRunner(
+            { ...program, code },
+            new Int32Array(0),
+            () => {},
+            (next) => found.push(structuredClone(next)),
+          );
+          runner.references[0] = items;
+          runner.run();
+          expect(found, source).toEqual(expected);
+        }
+      }
+    }
+  });
 });

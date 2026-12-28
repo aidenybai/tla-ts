@@ -2,6 +2,7 @@ import { hasTarget, isJump, OP_STRIDE, Operation, simplifyJumps } from "./rule-o
 import { type RuleRegisters, TARGET_ONLY, WRITES_NOTHING } from "./rule-operands";
 import { type Effect, getSuccessors, Liveness, removeUnused } from "./rule-liveness";
 import { readSources } from "./rule-copies";
+import { reuseResults } from "./rule-loads";
 
 const MAXIMUM_VERSIONS = 4;
 const MAXIMUM_STEPS = 1000;
@@ -448,11 +449,13 @@ export const specializePaths = (
   code: number[],
   constants: Map<number, number>,
   registers: RuleRegisters,
+  inputs: number,
 ) => {
   if (code.length > MAXIMUM_SPECIALIZED_CODE) return code;
   const compile = (isFieldTracked: boolean) => {
     const paths = new PathCompiler(code, registers.words, constants, isFieldTracked).compile();
-    return removeUnused(readSources(simplifyJumps(paths), registers), registers);
+    const reused = reuseResults(simplifyJumps(paths), registers, inputs);
+    return removeUnused(readSources(reused, registers), registers);
   };
   const plain = compile(false);
   if (code.length > MAXIMUM_TRACKED_CODE) return plain;
