@@ -5099,17 +5099,11 @@ const findNumberHolders = (
     const page = pages[first >> PAGE_BITS];
     if (first + PAGE_SIZE <= initialSize && page === initialPages[first >> PAGE_BITS]) continue;
     const isNumbered = isCanonicalPage(page);
-    if (isNumbered && !page.hasHostNumbers && page.writtenSlots === undefined) continue;
+    if (isNumbered && !page.hasHostNumbers) continue;
     const end = Math.min(first + PAGE_SIZE, size);
     for (let id = first + 1; id <= end; id++) {
       const slot = id - first - 1;
-      if (
-        isNumbered &&
-        !hasSlotBit(page.edges, HOST_NUMBER_BITS, slot) &&
-        !isWrittenSlot(page, slot)
-      ) {
-        continue;
-      }
+      if (isNumbered && !hasSlotBit(page.edges, HOST_NUMBER_BITS, slot)) continue;
       const record = getHeapEntryFromPages(pages, id);
       const count = scan.numbers.length;
       getRefs(record, realm, refs, path);

@@ -67,16 +67,16 @@ describe.each([...PLACES, ...LATE_PLACES])("keeps a time of the host's clock in 
 });
 
 describe.each([
-  ["changes", "neighbor.changes = 1;"],
-  ["replaces", "neighbor = { changes: 1 };"],
-  ["reads the clock and changes", "Date.now();\n  neighbor.changes = 1;"],
-])("through a step that %s another object", (_verb, change) => {
+  ["change", "neighbor.changes += 1;"],
+  ["replace", "neighbor = { changes: neighbor.changes + 1 };"],
+  ["read the clock and change", "Date.now();\n  neighbor.changes += 1;"],
+])("through two steps that %s another object", (_verb, change) => {
   it.each([...PLACES, ...LATE_PLACES])("keeps a time in $name", async (place) => {
     const result = await checkModel(
       getModel(
         `let neighbor = { changes: 0 };
 export const change = () => {
-  if (neighbor.changes === 1) return;
+  if (phase !== 1 || neighbor.changes === 2) return;
   ${change}
 };
 ${nameHeld(place.declare, "held")}`,
@@ -87,8 +87,29 @@ ${nameHeld(place.declare, "held")}`,
       ),
     );
     expect(result.message).toBeUndefined();
-    expect(result.distinct).toBe(2 * (STATES_BEFORE_COMPARISON + 3));
+    expect(result.distinct).toBe(1 + 3 * (1 + 3));
   });
+});
+
+it("keeps a time through two steps that clear it and write it back", async () => {
+  const result = await checkModel(
+    getModel(
+      `const held = { time: 0 };
+const neighbor = { changes: 0 };
+export const change = () => {
+  if (phase !== 1 || neighbor.changes === 2) return;
+  const time = held.time;
+  held.time = 0;
+  held.time = time;
+  neighbor.changes += 1;
+};`,
+      "Date.now();\n  held.time = Date.now();",
+      `const now = Date.now();
+  order = ${getOrder("held.time", "now")};`,
+    ),
+  );
+  expect(result.message).toBeUndefined();
+  expect(result.distinct).toBe(1 + 3 * (1 + 3));
 });
 
 it("keeps a time that a module threw while it was evaluated", async () => {
