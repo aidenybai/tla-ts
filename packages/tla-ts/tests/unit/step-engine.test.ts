@@ -241,17 +241,21 @@ let total = 0;
 
   it("agrees with Node and JS.tla where a constructor draws a random number", async () => {
     const getSource = (type: string) => `export class Draw {
+  count: number;
   value: number;
-  constructor(readonly count: 1 | 2) {
+  constructor(count: 1 | 2) {
+    this.count = count;
     this.value = Math.random();
   }
 }
 export const read = (draw: Draw) => {
   if (typeof draw.value !== "${type}") throw new Error("drew a " + typeof draw.value);
+  return draw.count;
 };
 `;
     const calls = ["read(new Draw(1))", "read(new Draw(2))"];
     const native = await checkModel(getSource("number"), "differential");
+    expect(native.message).toBeUndefined();
     expect(native.status).toBe("success");
     expect(getEntries(native, "Construct")).toBeGreaterThan(0);
     expect(getNativeFallbacks(native)).toEqual([]);
