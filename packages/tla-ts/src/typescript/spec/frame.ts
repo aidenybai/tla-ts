@@ -5750,12 +5750,7 @@ export const frameModel = (source: string, fileName: string, options: FrameOptio
     translate: (name: string, dropped: number) => void,
   ) => {
     const parameters = getParameters(action);
-    for (const shared of findSharedArguments(
-      parameters,
-      "body" in action.node ? action.node.body : undefined,
-      checker,
-      getSymbol,
-    )) {
+    for (const shared of findSharedArguments(parameters, action.body, checker, getSymbol)) {
       const guarded = [...readStateGuards(action, parameters)].find(
         (entry) =>
           entry[1].isDependent ||

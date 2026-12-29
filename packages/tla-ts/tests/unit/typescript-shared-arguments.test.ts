@@ -66,6 +66,20 @@ export const compare = (left: Key, right?: Key, ...rest: 0[]) => {
 TLA.invariant(() => last !== 2);`,
     ],
     [
+      "adds two functions to one Set",
+      "listenWithSame",
+      `const listeners = new Set<() => void>();
+let wasLost = false;
+export const listen = (first: () => void, second: () => void) => {
+  listeners.clear();
+  listeners.add(first);
+  listeners.add(second);
+  wasLost = listeners.size === 1;
+  listeners.clear();
+};
+TLA.invariant(() => !wasLost);`,
+    ],
+    [
       "is a method that the file binds",
       "joinWithSame([id |-> 0])",
       `interface Key { id: 0 }
@@ -133,12 +147,26 @@ TLA.contract(transfer, ({ args, exit }) =>
     expect(result.status).toBe(0);
   });
 
-  it("isn't called when it only reads numbers from them", () => {
-    const result = checkProgram(`interface Point { x: 0 | 1 }
+  it.each([
+    [
+      "only reads numbers from them",
+      `interface Point { x: 0 | 1 }
 let isLeft = false;
 export const compare = (left: Point, right: Point) => { isLeft = left.x < right.x; };
-TLA.invariant(() => isLeft || !isLeft);`);
-    expect(result.output).toContain("9 states generated, 2 distinct states found");
+TLA.invariant(() => isLeft || !isLeft);`,
+      "9 states generated, 2 distinct states found",
+    ],
+    [
+      "only calls them",
+      `let total = 0;
+export const add = (left: () => 0 | 1, right: () => 0 | 1) => { total = left() + right(); };
+TLA.invariant(() => total < 3);`,
+      "13 states generated, 3 distinct states found",
+    ],
+  ])("isn't called when it %s", (_title, source, states) => {
+    const result = checkProgram(source);
+    expect(result.output).toContain(states);
+    expect(result.output).not.toContain("WithSame");
     expect(result.status).toBe(0);
   });
 
