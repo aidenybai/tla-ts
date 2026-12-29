@@ -252,15 +252,30 @@ export const isSmall = TLA.forall((step: 0 | 1) => state.count + step < 2);`);
     await expectUnproved(body + IS_ID);
   });
 
-  it("doesn't suggest Object.freeze when only the contract compares the argument", async () => {
-    const result = await prove(`${NONE}
+  it.each([
+    ["proves a claim that also holds for the constant", IS_ZERO_OR_ID, 0],
+    ["doesn't prove a claim that is false for the constant", IS_ID, 3],
+  ])("names Object.freeze, which %s", async (_title, claim, frozenStatus) => {
+    const plain = await prove(`${NONE}\n${GET_NONE}\n${RUN}\n${claim}`);
+    expect(plain.output).toContain(
+      "If nothing writes NONE, declare it with Object.freeze. The claim must then also hold when the argument is NONE",
+    );
+    expect(plain.status).toBe(255);
+    const frozen = await prove(`${FROZEN}\n${GET_NONE}\n${RUN}\n${claim}`, "zenon");
+    expect(frozen.status).toBe(frozenStatus);
+  });
+
+  it("names Object.freeze when only the contract compares the argument", async () => {
+    const getBody = (constant: string) => `${constant}
 ${GET_NONE}
 let count = 0;
 export const wait = async () => { count += 1; };
 export const run = (key: Key) => key.id;
-TLA.contract(run, ({ args, exit }) => exit.ok && (args[0] === NONE || exit.value === args[0].id));`);
-    expect(result.output).not.toContain("Object.freeze");
-    expect(result.status).toBe(255);
+TLA.contract(run, ({ args, exit }) => exit.ok && (args[0] === NONE || exit.value === args[0].id));`;
+    const plain = await prove(getBody(NONE));
+    expect(plain.output).toContain("declare it with Object.freeze");
+    expect(plain.status).toBe(255);
+    expect((await prove(getBody(FROZEN))).status).toBe(0);
   });
 
   it("doesn't prove a false law that compares a frozen constant itself", async () => {

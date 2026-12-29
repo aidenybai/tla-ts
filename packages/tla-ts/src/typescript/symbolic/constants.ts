@@ -299,7 +299,7 @@ export const createConstants = (
           node,
           text:
             symbol !== undefined && compared.has(symbol)
-              ? `this may let code write ${name}, or pass it back as an argument`
+              ? `this may let code write ${name}, or pass it back as an argument. If nothing writes ${name}, declare it with Object.freeze. The claim must then also hold when the argument is ${name}`
               : `this may let code write ${name}. If nothing writes ${name}, declare it with Object.freeze`,
         },
       };
