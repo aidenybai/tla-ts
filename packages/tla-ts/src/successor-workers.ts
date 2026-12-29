@@ -45,14 +45,24 @@ import { CHECK_STACK_MB, getHeapLimitMb, getWorkerThreads, type WorkerThreads } 
 // Deviation from TLC: reports what one worker does, where TLC's workers can vary between runs.
 
 const PAUSE_PER_LOSS = 16;
-const LEAST_SPLIT_ACTIONS = 16_384;
+
+export interface SplitLimits {
+  leastActions: number;
+  leastActionTime: number;
+}
+
+const SPLIT_LIMITS: SplitLimits = { leastActions: 16_384, leastActionTime: 0.1 };
 
 export const isStateSplit = (
   actionCount: number,
+  stateTime: number,
   waitingStates: number,
   workers: number,
-  leastSplitActions: number,
-) => actionCount >= leastSplitActions && waitingStates <= workers;
+  limits: SplitLimits,
+) =>
+  actionCount >= limits.leastActions &&
+  stateTime >= limits.leastActionTime * actionCount &&
+  waitingStates <= workers;
 
 export const getActionRange = (part: number, parts: number, actionCount: number): ActionRange => ({
   from: Math.floor((actionCount * part) / parts),
@@ -229,6 +239,7 @@ export interface SuccessorLaunch {
     reportedEvents: ReadonlySet<string>,
     expandHere: ExpandHere | undefined,
     actionCount: number,
+    stateTime: number,
   ) => SuccessorWorkers;
   stop: () => void;
 }
@@ -245,7 +256,7 @@ const launchSuccessorWorkers = (
   start: Omit<WorkerStart, "control" | "window" | "strings" | "seen">,
   count: number,
   recordPlain: (() => PlainRecord) | undefined,
-  leastSplitActions = LEAST_SPLIT_ACTIONS,
+  splitLimits = SPLIT_LIMITS,
 ): SuccessorLaunch | undefined => {
   const threads = getWorkerThreads();
   const heapLimitMb = getHeapLimitMb();
@@ -291,6 +302,7 @@ const launchSuccessorWorkers = (
       reportedEvents,
       expandHere,
       actionCount,
+      stateTime,
     ) => {
       const message: WorkerStartup = {
         ...startup,
@@ -310,7 +322,7 @@ const launchSuccessorWorkers = (
           ports,
           receive: threads.receiveMessageOnPort,
           stop,
-          leastSplitActions,
+          splitLimits,
         },
         seeds,
         states,
@@ -321,6 +333,7 @@ const launchSuccessorWorkers = (
         expandHere &&
           ((state, level) => expandHere(state, level, seen.slots, startup.isRepeatSkipped)),
         actionCount,
+        stateTime,
       );
     },
     stop,
@@ -412,7 +425,7 @@ interface LaunchedWorkers {
   ports: import("node:worker_threads").MessagePort[];
   receive: WorkerThreads["receiveMessageOnPort"];
   stop: () => void;
-  leastSplitActions: number;
+  splitLimits: SplitLimits;
 }
 
 export const startSuccessorWorkers = (
@@ -425,6 +438,7 @@ export const startSuccessorWorkers = (
   reportedEvents: ReadonlySet<string>,
   expandHere: ((state: Value[], level: number) => StateExpansion | undefined) | undefined,
   actionCount: number,
+  stateTime: number,
 ): SuccessorWorkers => {
   const control = launched.control;
   const window = launched.window;
@@ -580,7 +594,7 @@ export const startSuccessorWorkers = (
       const waitingStates = states.length - index;
       const isSplit =
         index >= publishedStates &&
-        isStateSplit(actionCount, waitingStates, count, launched.leastSplitActions);
+        isStateSplit(actionCount, stateTime, waitingStates, count, launched.splitLimits);
       const parts = isSplit ? Math.min(window, actionCount) : 1;
       const first = getTask(index);
       nextTaken = first;

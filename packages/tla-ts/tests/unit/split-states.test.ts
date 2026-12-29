@@ -39,7 +39,13 @@ import { getCheckerConfigStrings } from "../../src/tlc/tlc-operators";
 import { createStateDecoder, createStateEncoder } from "../../src/transfer";
 import { encodeWorkerModules } from "../../src/typescript/spec/worker-program";
 import { encodeWorkerValues, getWorkerReach } from "../../src/typescript/spec/worker-values";
-import { formatValue, getModelValueCount, getValueFlags, thawStringOrder, type Value } from "../../src/values";
+import {
+  formatValue,
+  getModelValueCount,
+  getValueFlags,
+  thawStringOrder,
+  type Value,
+} from "../../src/values";
 
 const directory = mkdtempSync(join(tmpdir(), "tla-ts-split-"));
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
@@ -118,7 +124,18 @@ const expandRange = (
 
 const createLaunch =
   (order: Order, leastSplitActions: number, checked: Checked) => (): SuccessorLaunch => ({
-    start: (startup, seeds, states, levels, first, leastWaiting, reportedEvents, _here, count) => {
+    start: (
+      startup,
+      seeds,
+      states,
+      levels,
+      first,
+      leastWaiting,
+      reportedEvents,
+      _here,
+      count,
+      time,
+    ) => {
       const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(WORKER_COUNT)));
       for (let worker = 0; worker < WORKER_COUNT; worker++) control[getClaimWord(worker)] = -1;
       for (const word of [CLAIM, PUBLISHED, LIMIT]) control[word] = first;
@@ -220,7 +237,7 @@ const createLaunch =
           stop: () => {
             for (const channel of channels) channel.port1.close();
           },
-          leastSplitActions,
+          splitLimits: { leastActions: leastSplitActions, leastActionTime: 0 },
         },
         seeds,
         states,
@@ -230,6 +247,7 @@ const createLaunch =
         reportedEvents,
         undefined,
         count,
+        time,
       );
     },
     stop: () => {},
@@ -271,7 +289,9 @@ const run = async (order: Order, leastSplitActions: number, options: Options) =>
       },
     },
   });
-  return { counts: checked.counts, outcome: { shown: checked.shown, result, left: [getValueFlags(), getModelValueCount()] },
+  return {
+    counts: checked.counts,
+    outcome: { shown: checked.shown, result, left: [getValueFlags(), getModelValueCount()] },
   };
 };
 
@@ -324,12 +344,14 @@ const ERROR = 'Assert(FALSE, "stopped")';
 
 describe("the decision to split a state", () => {
   it.each([
-    [15, 0, false],
-    [16, 0, true],
-    [16, WORKER_COUNT, true],
-    [16, WORKER_COUNT + 1, false],
-  ])("%i calls and %i waiting states", (actions, waiting, isSplit) => {
-    expect(isStateSplit(actions, waiting, WORKER_COUNT, 16)).toBe(isSplit);
+    [15, 32, 0, false],
+    [16, 31, 0, false],
+    [16, 32, 0, true],
+    [16, 32, WORKER_COUNT, true],
+    [16, 32, WORKER_COUNT + 1, false],
+  ])("%i calls that take %i ms, and %i waiting states", (actions, time, waiting, isSplit) => {
+    const limits = { leastActions: 16, leastActionTime: 2 };
+    expect(isStateSplit(actions, time, waiting, WORKER_COUNT, limits)).toBe(isSplit);
   });
 
   it("puts every action in one range, in order", () => {
@@ -374,6 +396,12 @@ describe("a state whose actions are split over the workers", () => {
     const { result } = await expectSameSplit(toSpec(stopAt(number, ERROR)));
     expect(result.status).toBe("error");
     expect(result.failure?.message).toContain("stopped");
+  });
+
+  it("reports the violation of a front range, though a worker returned one of a back range first", async () => {
+    const { result, counts } = await expectSameSplit(toSpec(ADD, "at \\notin {3, 16}"));
+    expect(JSON.stringify(result.violation?.trace.at(-1))).toContain("3");
+    expect(counts[2].kept).toBe(WINDOW / 2);
   });
 
   it("throws the error of the first of two ranges", async () => {
@@ -431,10 +459,7 @@ describe("a state whose actions are split over the workers", () => {
   it("ranks the strings of each range before the search checks its next successor", async () => {
     const step = `at < 3 /\\ at' = at + n /\\ seen' = {"n" \\o ToString(40 - n)} /\\ n # 8`;
     const { shown, counts } = await expectSameSplit(
-      toSpec(
-        step,
-        'at # 16 \\/ (PrintT({"n" \\o ToString(k) : k \\in 24..39}) /\\ FALSE)',
-      ),
+      toSpec(step, 'at # 16 \\/ (PrintT({"n" \\o ToString(k) : k \\in 24..39}) /\\ FALSE)'),
     );
     expect(shown).toEqual([
       `{${Array.from({ length: 16 }, (_value, index) => `"n${39 - index}"`).join(", ")}}`,
@@ -482,7 +507,7 @@ describe("a split state that the search leaves early", () => {
         ports: [channel.port1],
         receive: receiveMessageOnPort,
         stop: () => {},
-        leastSplitActions: 2,
+        splitLimits: { leastActions: 2, leastActionTime: 0 },
       },
       { objects: [], numbers: new Map() },
       states,
@@ -492,6 +517,7 @@ describe("a split state that the search leaves early", () => {
       new Set(),
       undefined,
       16,
+      0,
     );
     const sendResult = (index: number) => {
       const encoder = createStateEncoder();

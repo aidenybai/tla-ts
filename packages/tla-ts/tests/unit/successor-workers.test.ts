@@ -1614,7 +1614,7 @@ export const isBelowCorner = () => x + y < 2 * size;
         ports: [channel.port1],
         receive: receiveMessageOnPort,
         stop: () => {},
-        leastSplitActions: Infinity,
+        splitLimits: { leastActions: Infinity, leastActionTime: 0 },
       },
       { objects: [], numbers: new Map() },
       noted.map((_events, index) => [index]),
@@ -1623,6 +1623,7 @@ export const isBelowCorner = () => x + y < 2 * size;
       1,
       reportedEvents,
       () => undefined,
+      0,
       0,
     );
     for (const [index, events] of noted.entries()) {
@@ -1718,7 +1719,7 @@ export const isBelowCorner = () => x + y < 2 * size;
         ports: [port],
         receive: receiveMessageOnPort,
         stop: () => {},
-        leastSplitActions: Infinity,
+        splitLimits: { leastActions: Infinity, leastActionTime: 0 },
       },
       { objects: [], numbers: new Map() },
       states,
@@ -1727,6 +1728,7 @@ export const isBelowCorner = () => x + y < 2 * size;
       1,
       new Set(),
       expandHere,
+      0,
       0,
     );
 

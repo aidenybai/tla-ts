@@ -2545,12 +2545,17 @@ const searchStates = (
         thawStringOrder();
       }
     };
+  let aloneStateTime: number | undefined;
   const startWorkers = (
     index: number,
+    expandedStates: number,
     startStates: readonly Value[][],
     startLevels: readonly number[],
     leastWaiting: number,
   ) => {
+    if (expandedStates > 0) {
+      aloneStateTime ??= (clock.now() - searchStartedAt) / expandedStates;
+    }
     launched.workers = launchWorkers?.();
     const values = launcher?.encodeValues(options.preparedModules ?? [], environment, next);
     const lazySets = values && getLazySets(values.unsent);
@@ -2571,6 +2576,7 @@ const searchStates = (
         runtime.reportedEvents,
         lazySets && createExpandHere(lazySets),
         nextActions.length,
+        aloneStateTime ?? 0,
       )
     );
   };
@@ -3343,7 +3349,13 @@ const searchStates = (
         proving,
         (unknownStates, levels, position, isSeen, onSuccessor) => {
           if (isParallel && proving === environment) {
-            proofWorkers ??= startWorkers(position, unknownStates, levels, LEAST_WAITING_IN_PROOF);
+            proofWorkers ??= startWorkers(
+              position,
+              first,
+              unknownStates,
+              levels,
+              LEAST_WAITING_IN_PROOF,
+            );
           }
           const visitor: SuccessorVisitor = {
             isSeen,
@@ -3429,7 +3441,8 @@ const searchStates = (
     if (faulted === undefined) throw new TlaCounterProofError();
     return faulted;
   };
-  const workersDueAt = loadedFrom === undefined ? undefined : 2 * clock.now() - loadedFrom;
+  const searchStartedAt = clock.now();
+  const workersDueAt = loadedFrom === undefined ? undefined : 2 * searchStartedAt - loadedFrom;
   let isTierDue = isTierDeferred && isTierSearchable && !options.isContinued;
   const isTierWorthwhile = (index: number) =>
     index > 0 &&
@@ -3469,7 +3482,7 @@ const searchStates = (
         (workersDueAt === undefined || clock.now() >= workersDueAt)
       ) {
         isWorkerStartDue = false;
-        successorWorkers = startWorkers(index, states, depths, options.workers ?? 1);
+        successorWorkers = startWorkers(index, index, states, depths, options.workers ?? 1);
         if (successorWorkers !== undefined && isLookupByFingerprint) {
           if (
             storedFingerprints === undefined ||
