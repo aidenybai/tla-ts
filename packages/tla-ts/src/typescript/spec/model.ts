@@ -2986,8 +2986,10 @@ const planModel = (
     const names = bounds.map((bound) => (bound.pattern.kind === "Name" ? bound.pattern.name : ""));
     const innerConverters = today.callSites.has(name)
       ? []
-      : bounds.map((bound, index) =>
-          isRestAt(name, index) ? getSpreader(bound.set) : getConverter(bound.set).name,
+      : bounds.map(
+          (bound, index) =>
+            guardChoices.get(name)?.get(index)?.name ??
+            (isRestAt(name, index) ? getSpreader(bound.set) : getConverter(bound.set).name),
         );
     for (let index = 0; index < innerConverters.length; index++) {
       const converter = innerConverters[index];
@@ -3257,8 +3259,13 @@ const planModel = (
     defined.add(name);
     const definition = definitions.get(name);
     const body = definition?.kind === "Operator" ? definition.body : undefined;
-    const bounds = getBounds(name, body);
-    const names = boundNames(bounds);
+    const declared = getBounds(name, body);
+    const names = boundNames(declared);
+    const bounds = declared.map((bound, index) =>
+      isStateful(bound.set)
+        ? { ...bound, set: getGuardDomain({ name, args: names }, names[index]) }
+        : bound,
+    );
     const isSettled = today.unsettled.has(name);
     const isAwaited = today.awaited.has(name);
     const kind = isFree(name)
