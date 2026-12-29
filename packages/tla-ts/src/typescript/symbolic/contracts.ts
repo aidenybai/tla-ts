@@ -248,27 +248,6 @@ export const createContracts = (options: ContractsOptions) => {
     return found;
   };
 
-  const listReturnable = (given: readonly Stored[]) => {
-    const written = heap.listWritten(firstMark);
-    const found = listReachable([
-      ...given,
-      ...[...written.objects].filter((object) => object.term !== undefined || heap.isOld(object)),
-      ...[...written.bindings].map((binding) => binding.value),
-    ]);
-    for (const object of found) {
-      const closure = object.getClosure?.();
-      for (const held of listReachable([
-        ...(object.listCaptured?.() ?? []),
-        ...(closure === undefined ? [] : [closure.receiver]),
-        ...(closure?.bindings.flatMap((binding) => (heap.isOld(binding) ? [] : [binding.value])) ??
-          []),
-      ])) {
-        found.add(held);
-      }
-    }
-    return [...found].filter((object) => !values.isModuleObject(object));
-  };
-
   const evaluate = (specification: Formula, call: JsObject) =>
     heap.call(specification.holds, undefined, [call, specification.spec]);
 
@@ -297,7 +276,7 @@ export const createContracts = (options: ContractsOptions) => {
       ["post", createReader()],
     ]);
     const cells = readCells(heap.call(specification.getCells, undefined, [context]));
-    const others = listReturnable([receiver, ...args]);
+    const others = [...listReachable([receiver, ...args])];
     for (const cell of cells) havoc(cell, path, others);
     const signature = specification.subjectType?.getCallSignatures().at(-1);
     const isReturning = heap.test(heap.getUnknown(`${path} returns`, `${path}_returns`));
@@ -993,13 +972,6 @@ export const createContracts = (options: ContractsOptions) => {
     if (name === "one") {
       return args.every(isPlainObject) ? args[0] === args[1] : heap.equals(args[0], args[1]);
     }
-    if (name === "prototype") {
-      const prototypes = args.map((value) =>
-        value instanceof JsObject ? heap.readPrototype(value) : null,
-      );
-      return prototypes[0] === prototypes[1];
-    }
-    if (name === "kind") return args[0] instanceof JsObject ? args[0].className : "Object";
     if (name === "assume") return assume(args[0], args[1]);
     if (name === "try") return runQuantified(args[0], args[1]);
     if (name === "law") return runLaw(args[0]);

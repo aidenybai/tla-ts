@@ -1,5 +1,4 @@
 import ts from "@typescript/typescript6";
-import { FORALL_NAME } from "../../contracts/lowered-tags";
 import {
   getPassedParameters,
   getReturned,
@@ -213,7 +212,7 @@ const readQuantifier = (
   if (ts.isArrowFunction(called)) {
     return { callback: called, sets: node.arguments.map((value) => readListed(value, getSymbol)) };
   }
-  if (!ts.isIdentifier(called) || called.text !== FORALL_NAME) return undefined;
+  if (!ts.isIdentifier(called) || called.text !== "$tlaForall") return undefined;
   const sets = node.arguments[0];
   const holds = node.arguments[1];
   if (!ts.isArrayLiteralExpression(sets)) return undefined;
