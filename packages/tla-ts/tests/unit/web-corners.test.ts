@@ -16,6 +16,7 @@ const NOTCHES = "<<NumNeg(PosInf), NumNeg(PosInf), NumNeg(PosInf), NumNeg(PosInf
 
 const getRow = (kind: string, contours: number[][] | null, hole: number[][] | null) => ({
   kind,
+  corner: [0, 0],
   key: [0],
   quad: [0, 0, 40, 0, 40, 40, 0, 40],
   size: [40, 40],
@@ -107,6 +108,19 @@ describe("shaped corners", () => {
   });
 });
 
+describe("shaped borders", () => {
+  const square = `[pieces |-> PathPieces(RimCorners(${getList([0, 0, 20, 20])}, RimSquare)), isEvenOdd |-> FALSE]`;
+  const getRoom = (far: number) =>
+    `LET room == ShapedRoom([x |-> 0, y |-> 0, w |-> 0, h |-> 0], [shape |-> ${square}, far |-> ${getNumber(far)}], ${getList([0, 0])}) IN <<room.x \\div 64, room.y \\div 64, room.w \\div 64, room.h \\div 64>>`;
+
+  it.each([true, false])("grows with the miters of its stroke (native: %s)", async (isNative) => {
+    expect(await print([0, 5].map(getRoom), isNative)).toEqual([
+      "<<0, 0, 20, 20>>",
+      "<<-5, -5, 30, 30>>",
+    ]);
+  });
+});
+
 describe("the painter's contours", () => {
   it("fills what an edge winds around once", () => {
     const crossed = [0, 0, 40, 0, 40, 40, 0, 40, 0, 0, 0, 20, 20, 20, 20, 0, 0, 0];
@@ -118,6 +132,14 @@ describe("the painter's contours", () => {
     const hole = [10, 10, 30, 10, 30, 30, 10, 30];
     expect(isInked(getSketch(null, hole), 20, 20)).toBe(false);
     expect(isInked(getSketch(null, hole), 5, 20)).toBe(true);
+  });
+
+  it("shows a border outside of its inner path", () => {
+    const loops = [[10, 10, 30, 10, 30, 30, 10, 30]];
+    const mask = [{ isEvenOdd: false, isOutside: true, loops, masks: [] }];
+    const sketch = JSON.stringify([{ ...getRow("box", null, null), masks: [mask] }]);
+    expect(isInked(sketch, 20, 20)).toBe(false);
+    expect(isInked(sketch, 5, 20)).toBe(true);
   });
 
   it("blends the pixels that an edge crosses", () => {

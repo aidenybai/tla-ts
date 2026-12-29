@@ -337,13 +337,14 @@ TweenStill(like) ==
        [] name = N("matrix3d") -> TweenFunction(like.v, [i \in 1..16 |-> CssNumberOf(MatrixUnit[i], <<>>)])
        [] name = N("perspective") -> [like EXCEPT !.args = TweenNone]
        [] OTHER -> [like EXCEPT !.args = [i \in DOMAIN @ |-> Zeroed(@[i])]]
+TweenIsUnlike(one, other) == IF "raw" \in {one.t, other.t} THEN TRUE ELSE TweenFamily(WebLower(one.v)) # TweenFamily(WebLower(other.v))
 TweenTransforms(way, a, b) ==
   LET one == TweenItems(a)
       two == TweenItems(b)
       count == LayoutMax(Len(one), Len(two))
       first == one \o [i \in 1..(count - Len(one)) |-> TweenStill(two[Len(one) + i])]
       second == two \o [i \in 1..(count - Len(two)) |-> TweenStill(one[Len(two) + i])]
-      apart == {i \in 1..count : IF "raw" \in {first[i].t, second[i].t} THEN TRUE ELSE TweenFamily(WebLower(first[i].v)) # TweenFamily(WebLower(second[i].v))}
+      apart == {i \in 1..count : TweenIsUnlike(first[i], second[i])}
       at == IF apart = {} THEN count + 1 ELSE CHOOSE i \in apart : \A j \in apart : i <= j
       steps == [i \in 1..(at - 1) |-> TweenStep(way, first[i], second[i])] \o <<>>
       rest == IF at > count THEN <<>> ELSE <<TweenMatrixPart(way, SubSeq(first, at, count), SubSeq(second, at, count))>>
@@ -521,7 +522,9 @@ TweenIsTurning(name, given, other) ==
       shared == TweenShared(Len(one), Len(two))
   IN
   IF a = Absent \/ b = Absent THEN FALSE ELSE IF name \in CssSizeNames /\ (IF name \in CssSizeNames THEN TweenCalcSizes(TweenBetween(PosZero), a, b) \notin {Empty, Absent} ELSE FALSE) THEN TRUE ELSE IF a # given \/ (name \notin {N("transform"), N("translate")} /\ TweenIsMixing(TweenWhole(name, a), TweenWhole(name, b))) THEN TRUE ELSE IF name \in {N("box-shadow"), N("text-shadow")} THEN isMixed \/ Count(a) # Count(b)
-  ELSE IF name \in {N("transform"), N("filter"), N("backdrop-filter")} THEN Len(TweenItems(a)) # Len(TweenItems(b)) ELSE IF name \in TweenRules THEN LET start == TweenRuled(TweenBetween(PosZero), a, b) IN IF start = Absent THEN FALSE ELSE CssText(start) # CssText(a)
+  ELSE IF name \in {N("transform"), N("filter"), N("backdrop-filter")} THEN LET first == TweenItems(a)
+                                                                               second == TweenItems(b)
+                                                                           IN Len(first) # Len(second) \/ (name = N("transform") /\ \E i \in 1..LayoutMin(Len(first), Len(second)) : TweenIsUnlike(first[i], second[i])) ELSE IF name \in TweenRules THEN LET start == TweenRuled(TweenBetween(PosZero), a, b) IN IF start = Absent THEN FALSE ELSE CssText(start) # CssText(a)
   ELSE IF name = N("aspect-ratio") THEN TweenRatio(TweenBetween(PosZero), a, b) # Absent ELSE IF name = N("scale") THEN (a = TweenNone) # (b = TweenNone) ELSE IF name = N("rotate") THEN TRUE
   ELSE IF (IF name \in DOMAIN WebStyles THEN WebStyles[name].motion = "list" ELSE FALSE) THEN shared # Len(one) \/ \E i \in 1..shared : TweenIsMixing(one[((i - 1) % Len(one)) + 1], two[((i - 1) % Len(two)) + 1])
   ELSE isMixed

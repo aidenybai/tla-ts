@@ -428,14 +428,16 @@ RimBorder(g, node) ==
       Of(i) == [token |-> tokens[i], word |-> IF CssIsType(tokens, i + 1, "ident") THEN WebLower(tokens[i + 1].v) ELSE Default(i)]
   IN IF ~WebState(g.s).hasRims \/ RimIsDrawn(g.s, node) THEN <<>> ELSE IF text = N("none") THEN <<>> ELSE ConcatMap([i \in DOMAIN tokens |-> i] \o <<>>, LAMBDA i : IF i \in starts THEN <<Of(i)>> ELSE <<>>)
 RimBorderPart(g, frag, one) == RimShape(one.token, RimOut(RimEdge(frag), RimOuts(frag, one.word)), LayoutValues(g, frag.node)[N("-zoom")])
-\* The width of the stroke that a lone shape has, from the first side with a border.
-RimStroke(g, frag) ==
+\* The side of a border whose width and color its shapes have, which is the first one with a style.
+RimSide(g, frag) ==
   LET v == LayoutValues(g, frag.node)
       sides == CssSides(v[N("writing-mode")], v[N("direction")])
       order == <<sides.block[1], sides.inline[1], sides.block[2], sides.inline[2]>>
       shown == SelectSeq(order, LAMBDA side : v[N("border-") \o side \o N("-style")] # N("none"))
-      side == IF shown = <<>> THEN order[1] ELSE shown[1]
-  IN LayoutNum(frag.border[WebIndexIn(LayoutSides, side)])
+  IN IF shown = <<>> THEN order[1] ELSE shown[1]
+RimStroke(g, frag) == LayoutNum(frag.border[WebIndexIn(LayoutSides, RimSide(g, frag))])
+\* The stroke of a shape keeps its miters, however long they are (mine).
+RimPen(width) == [width |-> width, cap |-> "butt", join |-> "miter", miter |-> NumFromInt(1000000), dashes |-> <<>>, offset |-> PosZero]
 \* How far in a shape a point is, below zero for one outside.
 RimDepth(shape, p) ==
   LET edges == ConcatMap(PathSubpaths(shape.pieces), PathLoop)
@@ -444,7 +446,7 @@ RimDepth(shape, p) ==
 RimIsOnBorder(g, frag, border, p) ==
   LET shape == RimBorderPart(g, frag, border[1])
       subpaths == PathSubpaths(shape.pieces)
-      style == [width |-> RimStroke(g, frag), cap |-> "butt", join |-> "miter", miter |-> NumFromInt(4)]
+      style == RimPen(RimStroke(g, frag))
   IN PathIsFilled(shape.pieces, p, shape.isEvenOdd) \/ (Len(border) = 1 /\ NumLess(PosZero, style.width) /\ \E i \in DOMAIN subpaths : PathIsStroked(subpaths[i], p, style))
 
 \* Whether a point is in a fragment, within the curves of its border. The lines of an inline box have those at its ends only.

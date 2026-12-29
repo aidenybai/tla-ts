@@ -425,7 +425,7 @@ ShapeForeign(g, node, m, area, clip) ==
       corner == PathMapped(m, <<area[1], area[2]>>)
       w == LayoutUnits(NumSub(area[3], area[1]))
       mode == v[N("writing-mode")]
-      box == ModeSeen([k |-> "block", node |-> node, v |-> ModeValues(ModeWay(N("horizontal-tb"), mode), v), kids |-> LayoutRuns(kids, v), flow |-> "flow", display |-> N("block")], ModeOut(mode))
+      box == ModeSeen([k |-> "block", node |-> node, v |-> ModeValues(ModeWay(N("horizontal-tb"), mode), v), kids |-> LayoutRuns(kids, v), flow |-> "flow", display |-> N("flow-root")], ModeOut(mode))
       placed == LayoutPlace(g, box, LayoutUnits(corner[1]), LayoutUnits(corner[2]), w, LayoutUnits(NumSub(area[4], area[2])), <<>>, w)
       turn == ShapeLinear(m)
       Clipped(frag) == [frag EXCEPT !.clip = @ \o clip]

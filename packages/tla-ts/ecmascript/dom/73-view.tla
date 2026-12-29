@@ -222,7 +222,8 @@ ViewOffsetParent(s, got, element) ==
       isFixed == v[N("position")] = N("fixed")
       Fits(node) ==
         LET up == LayoutValues(got, node) IN
-        IF isFixed THEN LayoutHoldsAll(up)
+        IF ShapeLocal(s, node) = N("foreignObject") THEN TRUE
+        ELSE IF isFixed THEN LayoutHoldsAll(up)
         ELSE LayoutHolds(up) \/ node = WebBody(s, got.doc) \/ (v[N("position")] = N("static") /\ WebIsHtml(s, node, {N("td"), N("th"), N("table")})) \/ up[N("-zoom")] # v[N("-zoom")]
       found == ViewFirst(s, element, LAMBDA node : IF ViewIsShut(s, node, element) THEN ViewIsPinned(s, got, node) ELSE Fits(node))
   IN IF got.own = <<>> \/ element = WebDocumentElement(s, got.doc) \/ WebIsHtml(s, element, {N("body")}) THEN Null ELSE IF ViewIsPinned(s, got, element) \/ found = Null THEN Null ELSE IF ViewIsShut(s, found, element) THEN Null ELSE found

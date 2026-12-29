@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vite-plus/test";
+import { print } from "./web-harness";
+
+const getHint = (words: string) => `(N("will-change") :> N("${words}"))`;
+
+describe("stacking", () => {
+  it.each([true, false])("keeps orders within 32 bits (native: %s)", async (isNative) => {
+    expect(
+      await print(
+        ["7", "-1", "2147483647", "-2147483648", "99999999999"].map(
+          (text) => `LayoutWhole(N("${text}"))`,
+        ),
+        isNative,
+      ),
+    ).toEqual(["7", "-1", "2147483647", "-2147483647", "2147483647"]);
+  });
+
+  it.each([true, false])("reads what a style announces (native: %s)", async (isNative) => {
+    expect(
+      await print(
+        ["auto", "opacity, transform", "-webkit-transform", "color"].map(
+          (words) => `LayoutWillChange(${getHint(words)}, {N("transform")})`,
+        ),
+        isNative,
+      ),
+    ).toEqual(["FALSE", "TRUE", "TRUE", "FALSE"]);
+  });
+
+  it.each([true, false])("tells unlike transforms apart (native: %s)", async (isNative) => {
+    const getMix = (first: string, second: string) =>
+      `CssText(TweenTransforms(TweenBetween(PosZero), CssPartsOfText(N("transform"), N("${first}")), CssPartsOfText(N("transform"), N("${second}")))) = N("${first}")`;
+    expect(
+      await print(
+        [getMix("rotate(90deg)", "rotate(0deg)"), getMix("rotate(360deg)", "scale(1)")],
+        isNative,
+      ),
+    ).toEqual(["TRUE", "FALSE"]);
+  });
+});

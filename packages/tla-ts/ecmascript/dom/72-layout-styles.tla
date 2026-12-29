@@ -6,7 +6,7 @@ LayoutNames ==
    N("max-width"), N("max-height"), N("top"), N("right"), N("bottom"), N("left"), N("margin-top"), N("margin-right"), N("margin-bottom"), N("margin-left"), N("margin-trim"), N("padding-top"), N("padding-right"),
    N("padding-bottom"), N("padding-left"), N("border-top-style"), N("border-right-style"), N("border-bottom-style"), N("border-left-style"), N("border-top-width"), N("border-right-width"), N("border-bottom-width"), N("border-left-width"),
    N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("transform-origin"), N("perspective"), N("perspective-origin"), N("filter"), N("backdrop-filter"), N("contain"), N("will-change"), N("opacity"), N("zoom"), N("content"),
-   N("isolation"), N("mix-blend-mode"), N("clip-path"), N("list-style-type"), N("list-style-image"), N("list-style-position"), N("aspect-ratio"), N("scroll-behavior"), N("transform-style"), N("backface-visibility"), N("text-transform"),
+   N("isolation"), N("mix-blend-mode"), N("clip-path"), N("mask-image"), N("mask-border-source"), N("view-transition-name"), N("list-style-type"), N("list-style-image"), N("list-style-position"), N("aspect-ratio"), N("scroll-behavior"), N("transform-style"), N("backface-visibility"), N("text-transform"),
    N("scroll-margin-top"), N("scroll-margin-right"), N("scroll-margin-bottom"), N("scroll-margin-left"), N("scroll-padding-top"), N("scroll-padding-right"), N("scroll-padding-bottom"), N("scroll-padding-left"),
    N("scroll-snap-type"), N("scroll-snap-align"), N("scroll-snap-stop"), N("scroll-initial-target"), N("container-type"), N("content-visibility"), N("contain-intrinsic-width"), N("contain-intrinsic-height"), N("grid-template-columns"), N("grid-template-rows"), N("grid-template-areas"), N("grid-auto-columns"),
    N("grid-auto-rows"), N("grid-auto-flow"), N("grid-column-start"), N("grid-column-end"), N("grid-row-start"), N("grid-row-end"), N("justify-items"), N("justify-self"), N("fit-tolerance"),
@@ -81,11 +81,18 @@ LayoutKnown(s, cx, target) ==
       modes == (IF isPart /\ above # Absent THEN N("writing-mode") :> above.used[N("writing-mode")] ELSE <<>>)
                @@ (IF values[N("text-orientation")] = N("upright") /\ values[N("writing-mode")] \in {N("vertical-rl"), N("vertical-lr")} THEN N("direction") :> N("ltr") ELSE <<>>)
       used == IF zoom = OneNum THEN values ELSE [name \in DOMAIN values |-> IF FetchFind(values[name], N("px"), 1) = 0 THEN values[name] ELSE LayoutZoomed(values[name], zoom)]
+      \* An animation of a property acts as if will-change named it (Web Animations 1 §5.6).
+      moved == IF cx.moves = Absent THEN {} ELSE MotionAimed(cx.moves.from, target)
+      announced == IF moved = {} THEN <<>> ELSE N("will-change") :> (IF values[N("will-change")] = N("auto") THEN <<>> ELSE values[N("will-change")] \o <<44>>) \o SvgJoin(SetToSeqFrom(moved, <<>>), <<44>>)
+      \* A filter of the root doesn't contain fixed boxes (Filter Effects 1 §5).
+      Unfiltered(style) ==
+        LET words == SelectSeq(WebSplit(CssCommaless(style[N("will-change")]), 1, 1, <<>>), LAMBDA word : word \notin {N("filter"), N("backdrop-filter"), N("-webkit-filter")})
+        IN (N("filter") :> N("none")) @@ (N("backdrop-filter") :> N("none")) @@ (N("will-change") :> IF words = <<>> THEN N("auto") ELSE SvgJoin(words, <<44>>)) @@ style
       fonts == IF cx.hasFonts THEN N("-faces") :> FontFacesFor(s, matched, target, FontFamilies(values[N("font-family")])) ELSE <<>>
       shown == LayoutShownAs(s, cx, target, values)
       \* What a positioned box would have been, which gives its static position.
       place == IF values[N("position")] \in {N("absolute"), N("fixed")} THEN (N("-display") :> CssSpecifiedWord(s, matched, target, N("display"))) @@ (N("-anchored") :> AnchorIsAsked(values, declared)) ELSE IF values[N("position")] = N("relative") /\ above # Absent THEN N("-ahead") :> above.used[N("direction")] ELSE <<>>
-  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> shown) @@ LayoutContained(s, target.node, target.pseudo # <<>>, values[N("contain")], shown) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
+  IN [matched EXCEPT !.known = (target :> (recalled @@ [matches |-> matches, moves |-> moves, values |-> values, used |-> (IF parent = Absent THEN Unfiltered(announced @@ values) ELSE announced) @@ SkipUsed(s, target, values, above) @@ (N("-zoom") :> zoom) @@ (N("display") :> shown) @@ LayoutContained(s, target.node, target.pseudo # <<>>, values[N("contain")], shown) @@ LayoutCalcs(used) @@ place @@ fonts @@ modes @@ LegacyStyles(s, matched, target, values, above) @@ used, order |-> cx.count])) @@ @, !.count = @ + 1,
          !.anchors = IF N("anchor-name") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-name"))) @@ @ ELSE @,
          !.confines = IF N("anchor-scope") \in declared THEN (target :> AnchorNoted(s, matched, target, N("anchor-scope"))) @@ @ ELSE @]
 \* The legacy boxes, which are flex containers whose properties have other names (Compatibility §3.1.2). A clamp that needs one has no effect elsewhere.
@@ -196,18 +203,22 @@ LayoutReady(s, root, sizes, found) ==
   IN [s |-> ready.s, cx |-> [LayoutStyles(ready.s, cx, root) EXCEPT !.former = <<>>]]
 
 \* Transforms (CSS Transforms 1 §6 and 2 §4), which move fragments after the layout.
-LayoutWillChange(v, names) == Range(WebSplit(CssCommaless(v[N("will-change")]), 1, 1, <<>>)) \cap names # {}
+LayoutWillChange(v, names) ==
+  LET Plain(word) == IF FetchStarts(word, N("-webkit-")) THEN SubSeq(word, 9, Len(word)) ELSE word
+  IN v[N("will-change")] # N("auto") /\ {Plain(word) : word \in Range(WebSplit(CssCommaless(v[N("will-change")]), 1, 1, <<>>))} \cap names # {}
 CssCommaless(units) == [i \in DOMAIN units |-> IF units[i] = 44 THEN 32 ELSE units[i]] \o <<>>
 LayoutIsTurned(v) == v[N("transform")] # N("none") \/ v[N("translate")] # N("none") \/ v[N("rotate")] # N("none") \/ v[N("scale")] # N("none") \/ v[N("offset-path")] # N("none")
 \* Whether a box is the containing block of the fixed boxes in it too.
 LayoutHoldsAll(v) ==
   \/ LayoutIsTurned(v) \/ v[N("transform-style")] = N("preserve-3d") \/ v[N("perspective")] # N("none") \/ v[N("filter")] # N("none") \/ v[N("backdrop-filter")] # N("none")
-  \/ LayoutWillChange(v, {N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("perspective"), N("filter"), N("backdrop-filter"), N("contain")})
+  \/ LayoutWillChange(v, {N("transform"), N("translate"), N("rotate"), N("scale"), N("offset-path"), N("perspective"), N("filter"), N("backdrop-filter"), N("contain"), N("transform-style")})
   \/ Range(WebSplit(v[N("contain")], 1, 1, <<>>)) \cap {N("paint"), N("layout"), N("strict"), N("content")} # {}
-LayoutHolds(v) == v[N("position")] # N("static") \/ LayoutHoldsAll(v)
+LayoutHolds(v) == v[N("position")] # N("static") \/ LayoutHoldsAll(v) \/ LayoutWillChange(v, {N("position")})
 LayoutIsStacked(v) ==
   \/ v[N("position")] \in {N("fixed"), N("sticky")} \/ (v[N("position")] # N("static") /\ v[N("z-index")] # N("auto")) \/ LayoutHoldsAll(v) \/ v[N("opacity")] # <<49>>
-  \/ v[N("isolation")] = N("isolate") \/ v[N("mix-blend-mode")] # N("normal") \/ v[N("clip-path")] # N("none") \/ LayoutWillChange(v, {N("opacity"), N("z-index"), N("position"), N("clip-path")})
+  \/ v[N("isolation")] = N("isolate") \/ v[N("mix-blend-mode")] # N("normal") \/ v[N("clip-path")] # N("none") \/ v[N("mask-image")] # N("none") \/ v[N("mask-border-source")] # N("none") \/ v[N("view-transition-name")] # N("none")
+  \/ LayoutWillChange(v, {N("opacity"), N("position"), N("isolation"), N("mix-blend-mode"), N("clip-path"), N("mask"), N("mask-image"), N("mask-border"), N("mask-border-source"), N("view-transition-name")})
+  \/ (v[N("position")] # N("static") /\ LayoutWillChange(v, {N("z-index")}))
 \* The matrix of a value of the property transform, whose percentages are of a box.
 LayoutMatrix(text, w, h) ==
   LET Side(name, i) == IF name = N("translatey") \/ (name \in {N("translate"), N("translate3d")} /\ i = 2) THEN h ELSE w

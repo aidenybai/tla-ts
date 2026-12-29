@@ -26,7 +26,10 @@ InkPaint(paint) ==
       inverse == <<N("inverse"), SketchNumbers(paint.inverse.m)>>
       Stop(stop) == SketchNumbers(<<stop.at>> \o [i \in 1..3 |-> NumMul(stop.c[i], CanvasByte)] \o <<stop.alpha>>)
       size == <<NumFromInt(paint.image.width), NumFromInt(paint.image.height)>>
-  IN CASE paint.k = "color" -> SketchObject(<<Kind(N("color")), <<N("color"), InkColor(paint.c)>>>>)
+      \* A paint whose space is squeezed flat has no color anywhere.
+      isFlat == paint.k \notin {"color", "unknown"} /\ (IF paint.k \in {"color", "unknown"} THEN FALSE ELSE \E i \in DOMAIN paint.inverse.m : ~NumIsFinite(paint.inverse.m[i]))
+  IN CASE isFlat -> SketchObject(<<Kind(N("color")), <<N("color"), N("[0,0,0,0]")>>>>)
+       [] paint.k = "color" -> SketchObject(<<Kind(N("color")), <<N("color"), InkColor(paint.c)>>>>)
        [] paint.k = "unknown" -> SketchObject(<<Kind(N("unknown")), <<N("what"), QuoteJSONString(paint.what)>>>>)
        [] paint.k = "image" -> SketchObject(<<Kind(N("image")), inverse, <<N("isRepeated"), SketchTruth(paint.repeats[1])>>, <<N("drawing"), InkDrawing(paint.image.ops, size, size)>>>>)
        [] OTHER -> SketchObject(<<Kind(IF paint.k = "linear" THEN N("linear") ELSE N("radial")), inverse, <<N("from"), SketchNumbers(paint.from)>>, <<N("to"), SketchNumbers(paint.to)>>, <<N("start"), CssNumberText(paint.start)>>, <<N("end"), CssNumberText(paint.end)>>,
@@ -74,7 +77,9 @@ InkRows(got, node, common, alpha, Own(_)) ==
   IN ConcatMap(VectorOrder(got, node), LAMBDA part : IF part = N("fill") THEN fill ELSE IF part = N("stroke") THEN stroke ELSE markers)
 
 \* Outlines are loops of points in the viewport, with the masks that cut them.
-InkOutline(isEvenOdd, loops, masks) == SketchObject(<<<<N("isEvenOdd"), SketchTruth(isEvenOdd)>>, <<N("loops"), SketchList(loops)>>, <<N("masks"), SketchList(masks)>>>>)
+InkOutline(isEvenOdd, loops, masks) == InkArea(isEvenOdd, FALSE, loops, masks)
+\* An outline that holds the points in its loops, or the ones outside of them.
+InkArea(isEvenOdd, isOutside, loops, masks) == SketchObject(<<<<N("isEvenOdd"), SketchTruth(isEvenOdd)>>, <<N("isOutside"), SketchTruth(isOutside)>>, <<N("loops"), SketchList(loops)>>, <<N("masks"), SketchList(masks)>>>>)
 \* What the clipPath element of an element leaves of it, as masks. Each is a list of outlines, of which one must hold a point. Within has the
 \* elements that the reference is in.
 InkClips(got, node, clip, view, m, within) ==

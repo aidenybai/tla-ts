@@ -18,6 +18,13 @@ MotionMovesOn(s, target) ==
       Is(anim) == O(s, O(s, anim).slots.effect).slots.pseudo = target.pseudo /\ MotionIsIn(s, O(s, target.node).slots.doc, anim)
       list == IF all = <<>> THEN <<>> ELSE MotionSorted(s, SelectSeq(all, Is))
   IN [i \in DOMAIN list |-> MotionMoveOf(s, list[i], FALSE)] \o <<>>
+\* The properties that the relevant animations of a target set.
+MotionAimed(s, target) ==
+  LET Told(anim) ==
+        LET effect == O(s, O(s, anim).slots.effect).slots IN
+        IF effect.pseudo # target.pseudo \/ ~MotionIsRelevant(s, anim) THEN {}
+        ELSE UNION {UNION {{one.name : one \in Range(effect.frames[i].values[k].list)} : k \in DOMAIN effect.frames[i].values} : i \in DOMAIN effect.frames}
+  IN UNION {Told(anim) : anim \in Range(WebSlotOr(s, target.node, "movers", <<>>))}
 MotionAllOn(cx, target) ==
   LET moves == cx.moves
       isKept == target \in DOMAIN cx.known

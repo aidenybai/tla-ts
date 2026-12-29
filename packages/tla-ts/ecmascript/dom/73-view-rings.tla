@@ -4,7 +4,7 @@ SketchBare(got, node, common, own, fields) ==
   LET size == <<LayoutNum(own.w), LayoutNum(own.h)>>
       Placed(field) ==
         CASE field[1] \in DOMAIN fields -> <<field[1], fields[field[1]]>> [] field[1] = N("quad") -> <<field[1], SketchPlace(got, node, own)>> [] field[1] = N("size") -> <<field[1], SketchNumbers(size)>>
-          [] field[1] = N("clips") -> <<field[1], SketchList([i \in DOMAIN own.clip |-> SketchClip(got, own.clip[i])] \o <<>>)>> [] OTHER -> field
+          [] field[1] = N("clips") -> <<field[1], SketchClips(got, own.clip)>> [] OTHER -> field
       clear == <<<<N("kind"), N("\"box\"")>>, <<N("fill"), N("\"transparent\"")>>, <<N("area"), N("\"border-box\"")>>, <<N("ground"), N("null")>>, <<N("contours"), N("null")>>, <<N("hole"), N("null")>>, <<N("radii"), N("[0,0,0,0,0,0,0,0]")>>, <<N("borders"), N("[0,0,0,0]")>>, <<N("paddings"), N("[0,0,0,0]")>>,
                  <<N("styles"), N("[\"\",\"\",\"\",\"\"]")>>, <<N("colors"), N("[\"\",\"\",\"\",\"\"]")>>, <<N("backdrop"), N("null")>>, <<N("frame"), N("null")>>, <<N("content"), N("null")>>, <<N("rest"), N("\"\"")>>>>
       all == common \o clear
@@ -28,7 +28,8 @@ SketchOutline(got, frag, at, common, Value(_)) ==
       key == ViewStand(got, node) \o <<0, -1, LayoutLimit>> \o ViewPlace(s, got, node) \o <<at>>
       fields == (N("key") :> SketchNumbers([i \in DOMAIN key |-> NumFromInt(key[i])] \o <<>>)) @@ (N("borders") :> SketchFour(CssNumberText(LayoutNum(wide)))) @@ (N("contours") :> contours) @@ (N("radii") :> SketchRadii(got, node, RimEdge(frag), Outs(0)))
                 @@ (N("styles") :> SketchFour(QuoteJSONString(IF style = N("auto") THEN N("solid") ELSE style))) @@ (N("colors") :> SketchFour(QuoteJSONString(IF color = N("auto") THEN N("currentcolor") ELSE color)))
-  IN IF style = N("none") \/ wide = 0 THEN <<>> ELSE <<SketchBare(got, node, common, own, fields)>>
+      drawn == (N("key") :> fields[N("key")]) @@ (N("fill") :> QuoteJSONString(IF color = N("auto") THEN N("currentcolor") ELSE color))
+  IN IF style = N("none") \/ wide = 0 THEN <<>> ELSE IF ShapedIs(got, frag) THEN ShapedOutline(got, frag, common, SketchMasks(got, frag), style, LayoutNum(wide), LayoutNum(offset), drawn) ELSE <<SketchBare(got, node, common, own, fields)>>
 \* A box's shadows inside or outside of it, the last one first, since the first one is on top.
 SketchShadows(got, frag, common, Value(_), isInner) ==
   LET node == frag.node
@@ -56,7 +57,11 @@ SketchShadows(got, frag, common, Value(_), isInner) ==
             hole == IF ~isInner THEN SketchHole(got, node, edge, RimFlat, corner) ELSE IF blur # 0 \/ cast.w <= 0 \/ cast.h <= 0 THEN N("null") ELSE SketchHole(got, node, moved, outs, corner)
             fields == (N("contours") :> SketchLoops(contours)) @@ (N("hole") :> hole) @@ (N("fill") :> QuoteJSONString(IF ink = <<>> THEN N("currentcolor") ELSE CssRawText(ink))) @@ (N("rest") :> QuoteJSONString(IF blur = 0 THEN <<>> ELSE N("box-shadow:") \o CssRawText(parts)))
                       @@ (N("radii") :> SketchRadii(got, node, edge, IF isInner THEN within ELSE outs))
-        IN IF (\E k \in DOMAIN parts : IsWord(parts[k])) # isInner \/ shown.w <= 0 \/ shown.h <= 0 THEN <<>> ELSE <<SketchBare(got, node, common, shown, fields)>>
+            isShaped == ShapedIs(got, frag)
+            paint == (N("fill") :> fields[N("fill")]) @@ (N("rest") :> fields[N("rest")])
+        IN IF (\E k \in DOMAIN parts : IsWord(parts[k])) # isInner THEN <<>>
+           ELSE IF isShaped THEN ShapedShadow(got, frag, common, SketchMasks(got, frag), isInner, <<LayoutNum(Length(1)), LayoutNum(Length(2))>>, LayoutNum(Length(4)), LayoutNum(blur), paint)
+           ELSE IF shown.w <= 0 \/ shown.h <= 0 THEN <<>> ELSE <<SketchBare(got, node, common, shown, fields)>>
   IN IF Value(N("box-shadow")) = N("none") THEN <<>> ELSE ConcatMap([i \in DOMAIN list |-> i] \o <<>>, Of)
 
 \* An image of a style as [text, request], where the text is for the painter and only a file that has arrived has a request.
@@ -89,7 +94,12 @@ SketchMooring(got, frag, element, word, origin) ==
       \* What announces a transform is painted as if it had one (CSS Will Change 1 §2).
       IsTurned(up) == LayoutTarget(up) \in got.turners \/ (LayoutTarget(up) \in DOMAIN got.cx.known /\ LayoutWillChange(LayoutValues(got, up), {N("transform")}))
       isTurned == element # root /\ \E up \in Range(LayoutUps(got.s, frag.node)) : IsTurned(up)
-  IN IF word = N("fixed") /\ ~isTurned THEN <<0 - frag.x, 0 - frag.y, got.view[1], got.view[2]>> ELSE IF ~SketchIsLocal(got, frag, word) THEN Absent ELSE SketchScrolled(frag, origin)
+      own == RimOuts(frag, origin)
+      area == IF word = N("fixed") /\ ~isTurned THEN <<0 - frag.x, 0 - frag.y, got.view[1], got.view[2]>> ELSE IF SketchIsLocal(got, frag, word) THEN SketchScrolled(frag, origin)
+              ELSE IF "past" \notin DOMAIN frag THEN Absent ELSE LET Inset(i) == LayoutUnits(NumNeg(own[i])) IN <<Inset(4), Inset(1), LayoutMax(frag.w - Inset(2) - Inset(4), 0), LayoutMax(frag.h - Inset(1) - Inset(3), 0)>>
+      \* Where the row of a shaped border starts before the box.
+      past == IF "past" \in DOMAIN frag THEN frag.past ELSE <<0, 0>>
+  IN IF area = Absent THEN Absent ELSE <<area[1] + past[1], area[2] + past[2], area[3], area[4]>>
 \* The area that a box scrolls, or that area without its padding or with its border, from the corner of the border box.
 SketchScrolled(frag, origin) ==
   LET Inset(k) == CASE origin = N("content-box") -> frag.padding[k] [] origin = N("border-box") -> 0 - frag.border[k] [] OTHER -> 0 IN

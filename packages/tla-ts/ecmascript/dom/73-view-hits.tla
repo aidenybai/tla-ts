@@ -2,6 +2,8 @@
 \* A stacking context's own box comes before all that is in it. The parts of a context are its contexts with a negative z-index, its
 \* blocks, its floats, its lines, its positioned boxes and its contexts with a positive z-index.
 MaxOrder == 2147483647
+\* An integer of a style as one that fits (CSS Values 4 §5.1).
+LayoutWhole(text) == LET whole == WebParseInteger(text) IN IF NumLess(NumFromInt(MaxOrder), NumAbs(whole)) THEN IF NumLess(whole, PosZero) THEN 0 - MaxOrder ELSE MaxOrder ELSE NumToInt(whole)
 \* Whether a node's box is an item of a flex or grid container, which paints as an inline block does.
 ViewIsItem(s, got, node) ==
   LET up == LayoutUp(s, node)
@@ -15,17 +17,16 @@ ViewPlaces(s, got, node) ==
       own == got.cx.known[LayoutTarget(node)]
       \* A positioned child counts as one with the order 0 (§4.1).
       isApart == own.used[N("position")] \in {N("absolute"), N("fixed")}
-  IN IF LayoutTarget(node) \notin DOMAIN got.cx.known THEN above ELSE above \o <<IF ~isApart /\ ViewIsItem(s, got, node) THEN WebParseInteger(own.used[N("order")]).i ELSE 0, own.order>>
+  IN IF LayoutTarget(node) \notin DOMAIN got.cx.known THEN above ELSE above \o <<IF ~isApart /\ ViewIsItem(s, got, node) THEN LayoutWhole(own.used[N("order")]) ELSE 0, own.order>>
 ViewPlace(s, got, node) == IF got.isReordered THEN ViewPlaces(s, got, node) \o <<0 - MaxOrder - 1>> ELSE <<got.cx.known[LayoutTarget(node)].order>>
 ViewKey(s, got, node) ==
   LET order == ViewPlace(s, got, node)
       v == LayoutValues(got, node)
       up == LayoutUp(s, node)
       above == IF up = Null THEN [context |-> <<>>, own |-> <<>>] ELSE ViewKey(s, got, up)
-      index == WebParseInteger(v[N("z-index")])
       isPlaced == v[N("position")] # N("static")
       isItem == ~isPlaced /\ ViewIsItem(s, got, node)
-      z == IF v[N("z-index")] = N("auto") \/ ~(isPlaced \/ isItem) THEN 0 ELSE index.i
+      z == IF v[N("z-index")] = N("auto") \/ ~(isPlaced \/ isItem) THEN 0 ELSE LayoutWhole(v[N("z-index")])
       isAtom == isItem \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid"), N("inline-grid-lanes")}
   IN IF node.type # "pseudo" /\ (IF node.type = "pseudo" THEN FALSE ELSE ~WebIs(s, node, "Element")) THEN above
      ELSE IF LayoutIsTop(s, node) THEN
@@ -33,10 +34,15 @@ ViewKey(s, got, node) ==
            inner == <<MaxOrder, 2, 2 * WebIndexIn(list, LayoutElement(node)) + (IF node.type = "pseudo" THEN 0 ELSE 1)>>
        IN [context |-> inner, own |-> inner]
      ELSE IF up = Null \/ LayoutTarget(node) \notin DOMAIN got.cx.known THEN above ELSE IF v[N("display")] = N("contents") THEN above
-     ELSE IF LayoutIsStacked(v) \/ (isItem /\ v[N("z-index")] # N("auto")) THEN LET inner == above.context \o <<z, 1>> \o order IN [context |-> inner, own |-> inner]
+     \* SVG elements paint in document order, and what's in a foreignObject paints at its place (SVG 2 §3.4.1).
+     ELSE IF RimIsDrawn(s, node) THEN above
+     ELSE IF ShapeLocal(s, node) = N("foreignObject") THEN
+       LET inner == above.own \o <<0, -3>> \o (IF \E i \in DOMAIN got.frags : got.frags[i].node = node THEN <<CHOOSE i \in DOMAIN got.frags : got.frags[i].node = node /\ \A k \in 1..(i - 1) : got.frags[k].node # node>> ELSE <<0>>)
+       IN [context |-> inner, own |-> inner]
+     ELSE IF LayoutIsStacked(v) \/ (isItem /\ (v[N("z-index")] # N("auto") \/ LayoutWillChange(v, {N("z-index")}))) THEN LET inner == above.context \o <<z, 1>> \o order IN [context |-> inner, own |-> inner]
      ELSE IF isPlaced THEN [above EXCEPT !.own = above.context \o <<0, 1>> \o order]
      ELSE IF v[N("float")] # N("none") /\ ~isItem THEN [above EXCEPT !.own = @ \o <<0, -2>> \o order] ELSE IF isAtom THEN [above EXCEPT !.own = @ \o <<0, -1>> \o order] ELSE above
-ViewStartsLayer(got, node) == LET v == LayoutValues(got, node) IN LayoutIsStacked(v) \/ v[N("position")] # N("static") \/ v[N("float")] # N("none") \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid"), N("inline-grid-lanes")} \/ ViewIsItem(got.s, got, node)
+ViewStartsLayer(got, node) == LET v == LayoutValues(got, node) IN IF RimIsDrawn(got.s, node) THEN FALSE ELSE LayoutIsStacked(v) \/ v[N("position")] # N("static") \/ v[N("float")] # N("none") \/ v[N("display")] \in {N("inline-block"), N("inline-flex"), N("inline-table"), N("inline-grid"), N("inline-grid-lanes")} \/ ViewIsItem(got.s, got, node)
 \* The element that takes a hit on a fragment.
 ViewTaker(s, frag) == IF frag.node.type = "pseudo" THEN frag.node.of ELSE IF frag.k = "text" THEN LET up == WebFlatParent(s, frag.node) IN IF WebIsShadowRoot(s, up) THEN O(s, up).slots.host ELSE up ELSE frag.node
 \* The last element before a node in its parent, with the last one in it, whose box paints before the node's text.
@@ -57,7 +63,8 @@ ViewOrder(got, frag, at, Stand(_)) ==
         IN IF (IF frag.node.type = "pseudo" THEN frag.node.name = <<>> ELSE FALSE) THEN <<LayoutLimit>> ELSE IF isAfter THEN ViewPlace(s, got, before) ELSE own
       \* The box of a first line is under all of the text in it.
       isLine == IF frag.node.type = "pseudo" THEN PseudoLast(frag.node.name) = N("first-line") ELSE FALSE
-  IN Stand(IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node) \o (IF frag.k = "text" THEN <<0, -1>> \o TextPlace \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o ViewPlace(s, got, IF isLine THEN frag.node.of ELSE frag.node) \o <<0, at>> ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
+      taker == IF frag.k = "text" /\ frag.node.type # "pseudo" THEN ViewTaker(s, frag) ELSE frag.node
+  IN Stand(taker) \o (IF RimIsDrawn(s, taker) THEN <<0, -3, at>> ELSE IF frag.k = "text" THEN <<0, -1>> \o TextPlace \o <<1, at>> ELSE IF frag.k # "box" THEN <<0, -1>> \o ViewPlace(s, got, IF isLine THEN frag.node.of ELSE frag.node) \o <<0, at>> ELSE IF ViewStartsLayer(got, frag.node) THEN <<0 - LayoutLimit>> ELSE <<0, -3, at>>)
 \* The fragments at a point of a viewport, the topmost first.
 ViewHitFrags(got, x, y) ==
   LET s == got.s

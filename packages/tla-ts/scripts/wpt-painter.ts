@@ -18,6 +18,8 @@ interface Clip {
 
 interface Outline {
   isEvenOdd: boolean;
+  /** Whether the points outside of the loops are the ones that it holds. */
+  isOutside: boolean;
   loops: number[][];
   masks: Mask[];
 }
@@ -56,6 +58,7 @@ interface Content {
 
 interface BoxRow extends SketchRow {
   kind: "root" | "body" | "box";
+  corner: readonly number[];
   fill: string;
   area: string;
   /** Where a background shows that moves with scrolled contents, as left, top, width and height. */
@@ -183,7 +186,7 @@ const getWinding = (loop: readonly number[], pointX: number, pointY: number) => 
 
 const isInOutline = (outline: Outline, pointX: number, pointY: number) => {
   const winding = outline.loops.reduce((sum, loop) => sum + getWinding(loop, pointX, pointY), 0);
-  return outline.isEvenOdd ? winding % 2 !== 0 : winding !== 0;
+  return (outline.isEvenOdd ? winding % 2 !== 0 : winding !== 0) !== outline.isOutside;
 };
 
 const isInMask = (mask: Mask, pointX: number, pointY: number): boolean =>
@@ -669,8 +672,8 @@ export const paintSketch = (
     for (const layer of typeof images === "string" ? [] : images) {
       const ground = layer.mooring === null ? (root ?? holder) : holder;
       for (let spot = 0; spot < canvas.pixels.length; spot += 1) {
-        const across = (spot % WIDTH) + canvas.sample.across - ground.quad[0];
-        const down = Math.floor(spot / WIDTH) + canvas.sample.down - ground.quad[1];
+        const across = (spot % WIDTH) + canvas.sample.across - ground.corner[0];
+        const down = Math.floor(spot / WIDTH) + canvas.sample.down - ground.corner[1];
         paintLayer(canvas, ground, layer, spot, across, down, 1);
       }
     }
