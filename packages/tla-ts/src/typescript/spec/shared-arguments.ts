@@ -38,18 +38,18 @@ export const findSharedArguments = (
         return ts.forEachChild(node, findOtherUse);
       }
       const path = getReadPath(node);
-      return path === node || isWritten(path) || mayBeObject(checker.getTypeAtLocation(path))
-        ? node
-        : undefined;
+      return isWritten(path) || mayBeObject(checker.getTypeAtLocation(path)) ? node : undefined;
     };
     return findOtherUse(body) === undefined;
   };
-  const taken = parameters.flatMap((parameter, index) =>
+  const objects = parameters.flatMap((parameter, index) =>
     parameter.node.dotDotDotToken === undefined &&
     (parameter.type.isUnion() ? parameter.type.types : [parameter.type]).some(isObjectType)
-      ? [{ parameter, index, isOnlyRead: isOnlyRead(parameter) }]
+      ? [{ parameter, index }]
       : [],
   );
+  if (objects.length < 2) return [];
+  const taken = objects.map((taking) => ({ ...taking, isOnlyRead: isOnlyRead(taking.parameter) }));
   return taken.flatMap((left, position) =>
     taken.slice(position + 1).flatMap((right) => {
       if (left.isOnlyRead && right.isOnlyRead) return [];

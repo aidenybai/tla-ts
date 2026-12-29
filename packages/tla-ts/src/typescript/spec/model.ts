@@ -1532,33 +1532,33 @@ const planModel = (
       node: imported.node,
     });
   }
-  const sharedCallCode = [...today.sharedCalls].map(([name, shared]) => {
-    const found = exported.get(bindings.get(shared.action) ?? shared.action);
+  const sharedCallCode: string[] = [];
+  for (const [name, shared] of today.sharedCalls) {
+    const action = exported.get(bindings.get(shared.action) ?? shared.action);
     const checked = exported.get(bindings.get(shared.called) ?? shared.called);
-    if (found === undefined || checked === undefined) {
+    if (action === undefined || checked === undefined) {
       throw new TlaTypeScriptError(`tla-ts can't find the exported function ${shared.action}`);
     }
-    const count = today.keptCounts.get(shared.action) ?? found.parameters.length;
-    const isTaken = (_value: unknown, index: number) => index < count && index !== shared.dropped;
-    const parameters = found.parameters.filter(isTaken);
+    const restIndex =
+      action.node.parameters.at(-1)?.dotDotDotToken === undefined
+        ? -1
+        : action.parameters.length - 1;
+    const passed = action.parameters
+      .slice(0, today.keptCounts.get(shared.action))
+      .map((_name, index) => `${index === restIndex ? "..." : ""}taken${index}`);
+    const isTaken = (_value: unknown, index: number) =>
+      index < passed.length && index !== shared.dropped;
     const wrapper = getBoundText(name);
     exported.set(wrapper, {
       ...checked,
-      node: found.node,
-      parameters,
-      types: found.types.filter(isTaken),
+      node: action.node,
+      parameters: action.parameters.filter(isTaken),
+      types: action.types.filter(isTaken),
     });
-    const isSpread = found.node.parameters.at(-1)?.dotDotDotToken !== undefined;
-    const getTakenText = (index: number) =>
-      `${isSpread && index === found.parameters.length - 1 ? "..." : ""}taken${index}`;
-    const indexes = Array.from({ length: count }, (_value, index) => index);
-    return `const ${wrapper} = (${indexes
-      .filter((index) => index !== shared.dropped)
-      .map(getTakenText)
-      .join(
-        ", ",
-      )}) => ${getBoundText(shared.called)}(${indexes.map((index) => getTakenText(index === shared.dropped ? shared.kept : index)).join(", ")});`;
-  });
+    sharedCallCode.push(
+      `const ${wrapper} = (${passed.filter(isTaken).join(", ")}) => ${getBoundText(shared.called)}(${passed.with(shared.dropped, passed[shared.kept]).join(", ")});`,
+    );
+  }
   for (const [name, binding] of bindings) {
     if (today.variables.some((stateVariable) => stateVariable.name === name)) continue;
     if (today.properties.has(name)) continue;
