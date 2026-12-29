@@ -34,14 +34,25 @@ SketchClipUrl(got, node) ==
   LET clip == InkClipOf(got, node) IN IF ShapeLocal(got.s, clip) # N("clipPath") \/ InkIsClip(got, clip) THEN <<>> ELSE N("clip-path:") \o LayoutValues(got, node)[N("clip-path")] \o <<59>>
 \* The radii of the corners of a node's box whose edges lie outside its border edges by some amounts.
 SketchRadii(got, node, edge, outs) == LET pairs == IF WebState(got.s).hasRims THEN RimRadii(got, node, RimSize(edge)) ELSE RimSquare IN SketchNumbers(ConcatMap(IF pairs = RimSquare THEN pairs ELSE RimGrown(pairs, RimSize(edge), outs), LAMBDA pair : pair))
-SketchCurves(got, node) == IF ~WebState(got.s).hasRims THEN <<>> ELSE (IF RimIsRound(RimSquare, RimCurves(got, node)) /\ \A i \in 1..4 : RimCurves(got, node)[i] = OneNum THEN <<>> ELSE N("corner-shape;")) \o (IF RimBorder(got, node) = <<>> THEN <<>> ELSE N("border-shape;"))
+SketchCurves(got, node) == IF ~WebState(got.s).hasRims THEN <<>> ELSE IF RimBorder(got, node) = <<>> THEN <<>> ELSE N("border-shape;")
+\* The points of a border's contours at edges outside of it by some amounts, from a corner, or Absent where the radii tell them.
+SketchContours(got, node, edge, outs, corner) ==
+  LET pairs == RimRadii(got, node, RimSize(edge))
+      curves == RimCurves(got, node)
+  IN IF ~WebState(got.s).hasRims THEN Absent ELSE IF pairs = RimSquare \/ RimIsRound(pairs, curves) THEN Absent
+     ELSE [i \in DOMAIN outs |-> LET points == RimOutline(edge, pairs, curves, outs[i]) IN [k \in DOMAIN points |-> PathMinus(points[k], corner)] \o <<>>] \o <<>>
+SketchHole(got, node, edge, outs, corner) ==
+  LET loops == PathSubpaths(RimContour(got, node, edge, outs)) IN SketchList([i \in DOMAIN loops |-> SketchLoop([k \in DOMAIN loops[i].points |-> PathMinus(loops[i].points[k], corner)] \o <<>>)] \o <<>>)
+SketchLoop(points) == SketchNumbers(ConcatMap(points, LAMBDA point : point))
+SketchLoops(contours) == IF contours = Absent THEN N("null") ELSE SketchList([i \in DOMAIN contours |-> SketchLoop(contours[i])] \o <<>>)
 SketchClip(got, clip) ==
   LET box == [x |-> clip[2], y |-> clip[3], w |-> clip[4] - clip[2], h |-> clip[5] - clip[3]]
       own == IF clip[1] = Null THEN <<>> ELSE RimFrags(got, clip[1])
       edge == RimEdge(own[1])
       isRound == own # <<>> /\ clip[2] > 0 - (LayoutLimit \div 2) /\ clip[3] > 0 - (LayoutLimit \div 2) /\ (IF own = <<>> THEN FALSE ELSE ~RimIsDrawn(got.s, clip[1]))
       outs == <<NumSub(edge[2], LayoutNum(clip[3])), NumSub(LayoutNum(clip[4]), edge[3]), NumSub(LayoutNum(clip[5]), edge[4]), NumSub(edge[1], LayoutNum(clip[2]))>>
-  IN N("{\"quad\":") \o SketchPlace(got, clip[1], box) \o N(",\"size\":") \o SketchNumbers(<<LayoutNum(box.w), LayoutNum(box.h)>>) \o N(",\"radii\":") \o (IF isRound THEN SketchRadii(got, clip[1], edge, outs) ELSE N("[0,0,0,0,0,0,0,0]")) \o <<125>>
+      contours == IF isRound THEN SketchContours(got, clip[1], edge, <<outs>>, <<LayoutNum(clip[2]), LayoutNum(clip[3])>>) ELSE Absent
+  IN N("{\"contour\":") \o (IF contours = Absent THEN N("null") ELSE SketchLoop(contours[1])) \o N(",\"quad\":") \o SketchPlace(got, clip[1], box) \o N(",\"size\":") \o SketchNumbers(<<LayoutNum(box.w), LayoutNum(box.h)>>) \o N(",\"radii\":") \o (IF isRound THEN SketchRadii(got, clip[1], edge, outs) ELSE N("[0,0,0,0,0,0,0,0]")) \o <<125>>
 SketchTruth(isSo) == IF isSo THEN N("true") ELSE N("false")
 SketchFrag(got, at) ==
   LET frag == got.frags[at]
@@ -112,6 +123,7 @@ SketchPiece(got, at, frag) ==
       isAhem == FetchFind(WebLower(Value(N("font-family"))), N("ahem"), 1) # 0
       Own(p) == SketchShaped(frag, p)
       radii == IF isShape \/ frag.k = "text" THEN N("[0,0,0,0,0,0,0,0]") ELSE SketchRadii(got, node, RimEdge(frag), <<PosZero, PosZero, PosZero, PosZero>>)
+      contours == IF isShape \/ isText THEN N("null") ELSE LET corner == <<LayoutNum(frag.x), LayoutNum(frag.y)>> IN SketchLoops(SketchContours(got, node, RimEdge(frag), [i \in 1..3 |-> RimOuts(edged, <<N("border-box"), N("padding-box"), N("content-box")>>[i])] \o <<>>, corner))
       \* Containment on either element keeps the background of the body off the canvas (CSS Containment 2 §2).
       isShared == \A one \in {element, WebDocumentElement(s, got.doc)} : IF LayoutTarget(one) \in DOMAIN got.cx.known THEN LayoutValues(got, one)[N("contain")] = N("none") ELSE TRUE
       side == IF element = WebDocumentElement(s, got.doc) THEN N("root") ELSE IF element = WebBody(s, got.doc) /\ isShared THEN N("body") ELSE N("box")
@@ -121,7 +133,7 @@ SketchPiece(got, at, frag) ==
       common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN NumMul(alpha, VectorNumber(got, node, N("fill-opacity"))) ELSE alpha)>>>>
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
       told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> LayoutNum(wide[i])] \o <<>>)>>, <<N("font"), QuoteJSONString(Value(N("font-size")) \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode))>>>>
-              ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE IF isLocal THEN N("padding-box") ELSE Value(N("background-clip")))>>, <<N("ground"), IF ~isLocal \/ Value(N("background-clip")) # N("content-box") THEN N("null") ELSE LET moored == SketchScrolled(frag, N("content-box")) IN SketchNumbers([i \in 1..4 |-> LayoutNum(moored[i])] \o <<>>)>>, <<N("radii"), radii>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
+              ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE IF isLocal THEN N("padding-box") ELSE Value(N("background-clip")))>>, <<N("ground"), IF ~isLocal \/ Value(N("background-clip")) # N("content-box") THEN N("null") ELSE LET moored == SketchScrolled(frag, N("content-box")) IN SketchNumbers([i \in 1..4 |-> LayoutNum(moored[i])] \o <<>>)>>, <<N("contours"), contours>>, <<N("hole"), N("null")>>, <<N("radii"), radii>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
                 <<N("styles"), IF isShape THEN N("[\"none\",\"none\",\"none\",\"none\"]") ELSE IF isCollapsed \/ framed # <<>> THEN SketchFour(N("\"solid\"")) ELSE Sides(N("border-"), N("-style"))>>, <<N("colors"), IF isShape THEN N("[\"\",\"\",\"\",\"\"]") ELSE IF isCollapsed \/ framed # <<>> THEN SketchFour(N("\"transparent\"")) ELSE Sides(N("border-"), N("-color"))>>,
                 <<N("backdrop"), backdrop>>, <<N("frame"), N("null")>>, <<N("content"), picture>>,
                 <<N("rest"), QuoteJSONString((IF isShape THEN <<>> ELSE SketchCurves(got, node)) \o drawn)>>>>

@@ -1,0 +1,136 @@
+import { describe, expect, it } from "vite-plus/test";
+import { compareBlended, compareSketches, paintSketch, WIDTH } from "../../scripts/wpt-painter";
+import { print } from "./web-harness";
+
+const getNumber = (value: number) => `StrToNum(N("${value}"))`;
+
+const getList = (values: readonly number[]) => `<<${values.map(getNumber).join(", ")}>>`;
+
+const getPairs = (pairs: readonly (readonly number[])[]) => `<<${pairs.map(getList).join(", ")}>>`;
+
+const BOX = getList([0, 0, 100, 100]);
+
+const FLAT = getList([0, 0, 0, 0]);
+
+const NOTCHES = "<<NumNeg(PosInf), NumNeg(PosInf), NumNeg(PosInf), NumNeg(PosInf)>>";
+
+const getRow = (kind: string, contours: number[][] | null, hole: number[][] | null) => ({
+  kind,
+  key: [0],
+  quad: [0, 0, 40, 0, 40, 40, 0, 40],
+  size: [40, 40],
+  clips: [],
+  masks: [],
+  veils: [],
+  alpha: 1,
+  cover: "",
+  color: "rgb(0, 0, 0)",
+  fill: kind === "root" ? "transparent" : "rgb(0, 0, 0)",
+  area: "border-box",
+  ground: null,
+  contours,
+  hole,
+  radii: [0, 0, 0, 0, 0, 0, 0, 0],
+  borders: [0, 0, 0, 0],
+  paddings: [0, 0, 0, 0],
+  styles: ["none", "none", "none", "none"],
+  colors: ["", "", "", ""],
+  backdrop: null,
+  frame: null,
+  content: null,
+  rest: "",
+});
+
+const getSketch = (contour: number[] | null, hole: number[] | null) =>
+  JSON.stringify([
+    getRow("root", null, null),
+    getRow(
+      "box",
+      contour === null ? null : [contour, contour, contour],
+      hole === null ? null : [hole],
+    ),
+  ]);
+
+const isInked = (sketch: string, across: number, down: number) =>
+  paintSketch(sketch, () => undefined).pixels[down * WIDTH + across] === 0;
+
+describe("shaped corners", () => {
+  it.each([true, false])("keeps opposite corners apart (native: %s)", async (isNative) => {
+    const opposite = getPairs([
+      [80, 80],
+      [0, 0],
+      [80, 80],
+      [0, 0],
+    ]);
+    const getFirst = (curve: string) =>
+      `LayoutUnits(RimFitted(${opposite}, ${getList([100, 100])}, <<${curve}, ${curve}, ${curve}, ${curve}>>)[1][1])`;
+    expect(
+      await print(["NumNeg(PosInf)", "NumNeg(OneNum)", "PosZero"].map(getFirst), isNative),
+    ).toEqual([String(50 * 64), String(Math.floor(50 * Math.SQRT2 * 64)), String(80 * 64)]);
+  });
+
+  it.each([true, false])("cuts each corner out of an edge (native: %s)", async (isNative) => {
+    const pairs = getPairs([
+      [40, 40],
+      [40, 40],
+      [40, 40],
+      [40, 40],
+    ]);
+    const getWinding = (outs: string, across: number, down: number) =>
+      `PathWinding(${getList([across, down])}, PathLoop([points |-> RimOutline(${BOX}, ${pairs}, ${NOTCHES}, ${outs})])) > 0`;
+    const inner = getList([-5, -5, -5, -5]);
+    const gone = getList([-20, -20, -20, -20]);
+    expect(
+      await print(
+        [
+          getWinding(FLAT, 50, 10),
+          getWinding(FLAT, 10, 10),
+          getWinding(inner, 50, 50),
+          getWinding(inner, 44, 44),
+          getWinding(gone, 30, 50),
+          getWinding(gone, 50, 50),
+        ],
+        isNative,
+      ),
+    ).toEqual(["TRUE", "FALSE", "TRUE", "FALSE", "FALSE", "FALSE"]);
+  });
+
+  it.each([true, false])("notes corners that a style names (native: %s)", async (isNative) => {
+    expect(
+      await print(
+        ["corner: bevel 40px", "corner-top: 4px", "border-radius: 4px", "color: red"].map(
+          (style) => `RimIsInText(N("${style}"))`,
+        ),
+        isNative,
+      ),
+    ).toEqual(["TRUE", "TRUE", "TRUE", "FALSE"]);
+  });
+});
+
+describe("the painter's contours", () => {
+  it("fills what an edge winds around once", () => {
+    const crossed = [0, 0, 40, 0, 40, 40, 0, 40, 0, 0, 0, 20, 20, 20, 20, 0, 0, 0];
+    expect(isInked(getSketch(crossed, null), 10, 10)).toBe(false);
+    expect(isInked(getSketch(crossed, null), 30, 10)).toBe(true);
+  });
+
+  it("cuts a shadow by the box that casts it", () => {
+    const hole = [10, 10, 30, 10, 30, 30, 10, 30];
+    expect(isInked(getSketch(null, hole), 20, 20)).toBe(false);
+    expect(isInked(getSketch(null, hole), 5, 20)).toBe(true);
+  });
+
+  it("blends the pixels that an edge crosses", () => {
+    const getHalf = (edge: number) => getSketch([0, 0, edge, 0, edge, 40, 0, 40], null);
+    expect(compareSketches(getHalf(20.3), getHalf(20.6), () => undefined)).toMatchObject({
+      kind: "different",
+      pixels: 40,
+      difference: 255,
+    });
+    expect(compareBlended(getHalf(20.3), getHalf(20.6), () => undefined)).toMatchObject({
+      kind: "different",
+      pixels: 40,
+      difference: 64,
+    });
+  });
+});

@@ -6,7 +6,7 @@ RimRadiusNames == <<N("border-top-left-radius"), N("border-top-right-radius"), N
 RimCornerNames == <<N("corner-top-left-shape"), N("corner-top-right-shape"), N("corner-bottom-right-shape"), N("corner-bottom-left-shape")>>
 RimNames == Range(RimRadiusNames) \cup {N("border-start-start-radius"), N("border-start-end-radius"), N("border-end-start-radius"), N("border-end-end-radius"), N("border-shape")}
 RimNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasRims THEN s ELSE SetWebState(s, [hasRims |-> TRUE])
-RimIsInText(units) == FetchFind(units, N("-radius"), 1) # 0 \/ FetchFind(units, N("border-shape"), 1) # 0
+RimIsInText(units) == \E part \in {N("-radius"), N("corner"), N("border-shape")} : FetchFind(units, part, 1) # 0
 RimValue(g, node, name) ==
   LET target == LayoutTarget(node)
       raw == CssComputed(g.s, g.cx, target, name)
@@ -19,16 +19,35 @@ RimIsInside(box, p) == ~NumLess(p[1], box[1]) /\ NumLess(p[1], box[3]) /\ ~NumLe
 RimOut(box, outs) == <<NumSub(box[1], outs[4]), NumSub(box[2], outs[1]), NumAdd(box[3], outs[2]), NumAdd(box[4], outs[3])>>
 
 \* Four corners from the top left one clockwise, as <<across, down>>.
-RimFitted(pairs, size) ==
+RimFitted(pairs, size, curves) ==
   LET Ratio(side, one, other) == LET sum == NumAdd(one, other) IN IF NumLess(side, sum) THEN NumDiv(side, sum) ELSE OneNum
-      least == MathMin2(MathMin2(Ratio(size[1], pairs[1][1], pairs[2][1]), Ratio(size[1], pairs[4][1], pairs[3][1])), MathMin2(Ratio(size[2], pairs[1][2], pairs[4][2]), Ratio(size[2], pairs[2][2], pairs[3][2])))
+      Across(i) == IF NumLess(curves[i], PosZero) \/ NumLess(curves[i + 2], PosZero) THEN RimApart(size, pairs[i], pairs[i + 2], RimFlatness(curves[i]), RimFlatness(curves[i + 2])) ELSE OneNum
+      sides == MathMin2(MathMin2(Ratio(size[1], pairs[1][1], pairs[2][1]), Ratio(size[1], pairs[4][1], pairs[3][1])), MathMin2(Ratio(size[2], pairs[1][2], pairs[4][2]), Ratio(size[2], pairs[2][2], pairs[3][2])))
+      least == MathMin2(sides, MathMin2(Across(1), Across(2)))
   IN IF least = OneNum THEN pairs ELSE [i \in 1..4 |-> PathTimes(pairs[i], least)] \o <<>>
+\* How far a box reaches past another one's edge on each side, from the top one clockwise.
+RimPast(edge, box) == <<NumSub(edge[2], box[2]), NumSub(box[3], edge[3]), NumSub(box[4], edge[4]), NumSub(edge[1], box[1])>>
+\* How much of the radii keeps the corners at both ends of a diagonal apart (CSS Borders 4 §3.9.5): the largest factor for which a line along
+\* a side or a hull's slope still separates their hulls. A hull is its corner's rectangle without a triangle whose sides have the part flat.
+RimApart(size, one, other, flat, far) ==
+  LET Whole(x, y) == NumAdd(NumMul(size[1], x), NumMul(size[2], y))
+      Most(pair, part, x, y) ==
+        LET across == NumMul(pair[1], x)
+            down == NumMul(pair[2], y)
+        IN MathMax2(NumAdd(across, NumMul(down, part)), NumAdd(NumMul(across, part), down))
+      Along(x, y) == NumDiv(Whole(x, y), NumAdd(Most(one, flat, x, y), Most(other, far, x, y)))
+  IN IF \E n \in {one[1], one[2], other[1], other[2]} : NumIsZero(n) THEN OneNum
+     ELSE MathMax2(MathMax2(Along(OneNum, PosZero), Along(PosZero, OneNum)), MathMax2(Along(one[2], one[1]), Along(other[2], other[1])))
+RimFlatness(curve) ==
+  LET far == NumExponentiate(PathHalf, NumDiv(OneNum, NumExponentiate(NumFromInt(2), NumAbs(curve)))) IN
+  IF ~NumLess(curve, PosZero) THEN PosZero ELSE IF NumIsFinite(curve) THEN NumSub(NumMul(NumFromInt(2), far), OneNum) ELSE OneNum
 RimSquare == <<<<PosZero, PosZero>>, <<PosZero, PosZero>>, <<PosZero, PosZero>>, <<PosZero, PosZero>>>>
 RimRadii(g, node, size) ==
   LET Pair(name) ==
         LET parts == CssNoSpace(CssTokensOf(RimValue(g, node, name)))
         IN <<MathMax2(PosZero, RimLength(parts[1], size[1])), MathMax2(PosZero, RimLength(parts[Len(parts)], size[2]))>>
-  IN RimFitted([i \in 1..4 |-> Pair(RimRadiusNames[i])] \o <<>>, size)
+      pairs == [i \in 1..4 |-> Pair(RimRadiusNames[i])] \o <<>>
+  IN IF pairs = RimSquare THEN pairs ELSE RimFitted(pairs, size, RimCurves(g, node))
 \* The radii of an edge that's outside of a border's by outs, or inside of it by negative ones.
 RimGrown(pairs, size, outs) ==
   LET Cube(n) == NumMul(n, NumMul(n, n))
@@ -121,7 +140,10 @@ RimBend(startRadius, endRadius, startInset, endInset, curve) ==
       between == CASE met # Absent -> <<met>> [] ~NumIsFinite(curve) -> <<center>> [] NumIsZero(curve) -> <<>> [] OTHER -> [i \in 1..(count + 1) |-> Curved(i - 1)] \o <<>>
       kept == RimKept(RimKept(<<miterStart>> \o between \o <<miterEnd>>, 1), 2)
   IN IF NumIsZero(startRadius) \/ NumIsZero(endRadius) THEN <<PathOrigin>> ELSE IF curve = PosInf \/ isGone \/ kept = <<>> THEN <<PathOrigin>> ELSE kept
-\* The points of a border's contour at an edge that's outside of it by outs.
+RimFlat == <<PosZero, PosZero, PosZero, PosZero>>
+RimAllRound == <<OneNum, OneNum, OneNum, OneNum>>
+\* The points of a border's contour at an edge that's outside of it by outs, clockwise. An edge winds once around what's in it, and less often
+\* around what a corner cuts out of it, also where corners meet.
 RimOutline(border, pairs, curves, outs) ==
   LET box == RimOut(border, outs)
       grown == RimGrown(pairs, RimSize(border), outs)
@@ -136,17 +158,17 @@ RimOutline(border, pairs, curves, outs) ==
                   y == IF isLevel THEN p[1] ELSE p[2]
               IN <<IF i \in {1, 4} THEN NumAdd(box[1], x) ELSE NumSub(box[3], x), IF i <= 2 THEN NumAdd(box[2], y) ELSE NumSub(box[4], y)>>
         IN [k \in DOMAIN points |-> Place(points[k])] \o <<>>
-  IN ConcatMap(<<1, 2, 3, 4>>, Corner)
+  IN ConcatMap(<<2, 3, 4, 1>>, Corner)
 RimCurves(g, node) == [i \in 1..4 |-> RimCurve(CssComputed(g.s, g.cx, LayoutTarget(node), RimCornerNames[i]))] \o <<>>
 RimIsRound(pairs, curves) == \A i \in 1..4 : curves[i] = OneNum \/ NumIsZero(pairs[i][1]) \/ NumIsZero(pairs[i][2])
-\* The contour of a node's border at an edge, as subpaths.
+\* The contour of a node's border at an edge, from the end of the top left corner on.
 RimContour(g, node, border, outs) ==
   LET size == RimSize(border)
       pairs == RimRadii(g, node, size)
       curves == RimCurves(g, node)
-  IN IF pairs = RimSquare THEN PathSubpaths(PathPieces(RimCorners(RimOut(border, outs), RimSquare)))
-     ELSE IF RimIsRound(pairs, curves) THEN PathSubpaths(PathPieces(RimCorners(RimOut(border, outs), RimGrown(pairs, size, outs))))
-     ELSE <<[points |-> RimOutline(border, pairs, curves, outs), isClosed |-> TRUE, smooth |-> {}]>>
+      points == RimOutline(border, pairs, curves, outs)
+  IN PathPieces(IF pairs = RimSquare THEN RimCorners(RimOut(border, outs), RimSquare) ELSE IF RimIsRound(pairs, curves) THEN RimCorners(RimOut(border, outs), RimGrown(pairs, size, outs))
+                ELSE <<RimMove(points[Len(points)])>> \o [i \in DOMAIN points |-> RimLine(points[i])] \o <<RimClose>>)
 
 \* The boxes that a shape can refer to. A node's own fragments are those of its box, or of an inline box on each line.
 RimFrags(g, node) == SelectSeq(g.frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
@@ -172,7 +194,7 @@ RimIsCurved(g, node, edge, outs, p) ==
       curves == RimCurves(g, node)
       outline == PathLoop([points |-> RimOutline(edge, pairs, curves, outs)])
   IN IF ~WebState(g.s).hasRims THEN RimIsInside(RimOut(edge, outs), p) ELSE IF pairs = RimSquare THEN RimIsInside(RimOut(edge, outs), p)
-     ELSE IF RimIsRound(pairs, curves) THEN RimIsRounded(RimOut(edge, outs), RimGrown(pairs, size, outs), curves, p) ELSE PathWinding(p, outline) # 0
+     ELSE IF RimIsRound(pairs, curves) THEN RimIsRounded(RimOut(edge, outs), RimGrown(pairs, size, outs), curves, p) ELSE PathWinding(p, outline) > 0
 
 \* Basic shapes (CSS Shapes 1 §3) as [segments, pieces, isEvenOdd], whose segments are those of a path from a box's corner.
 RimAt(tokens, word) == LET found == {i \in DOMAIN tokens : CssIsWord(tokens, i, word)} IN IF found = {} THEN Len(tokens) + 1 ELSE CHOOSE i \in found : \A other \in found : i <= other
@@ -204,7 +226,7 @@ RimRectangle(tokens, box, size) ==
       across == SubSeq(tokens, 1, cut - 1)
       down == IF slash = {} THEN across ELSE SubSeq(tokens, cut + 1, Len(tokens))
       Of(list, i) == list[IF i <= Len(list) THEN i ELSE IF i = 4 /\ Len(list) >= 2 THEN 2 ELSE IF i = 3 THEN 1 ELSE 1]
-  IN RimCorners(box, IF tokens = <<>> THEN RimSquare ELSE RimFitted([i \in 1..4 |-> <<RimLength(Of(across, i), size[1]), RimLength(Of(down, i), size[2])>>] \o <<>>, RimSize(box)))
+  IN RimCorners(box, IF tokens = <<>> THEN RimSquare ELSE RimFitted([i \in 1..4 |-> <<RimLength(Of(across, i), size[1]), RimLength(Of(down, i), size[2])>>] \o <<>>, RimSize(box), RimAllRound))
 RimCorners(box, pairs) ==
   LET Point(x, y) == <<x, y>>
       Round(i, p) == RimTurn(pairs[i], FALSE, TRUE, p)
@@ -304,9 +326,7 @@ RimClipped(got, node, view, text, zoom) ==
       words == SelectSeq(tokens, LAMBDA one : one.t = "ident")
       box == RimBox(got, node, view, IF words = <<>> THEN N("border-box") ELSE WebLower(words[1].v))
       edge == RimBox(got, node, <<PosZero, PosZero>>, N("border-box"))
-      outs == <<NumSub(edge[2], box[2]), NumSub(box[3], edge[3]), NumSub(box[4], edge[4]), NumSub(edge[1], box[1])>>
-      corners == RimCorners(<<PosZero, PosZero>> \o RimSize(box), IF isDrawn THEN RimSquare ELSE RimGrown(RimRadii(got, node, RimSize(edge)), RimSize(edge), outs))
-  IN IF shapes # <<>> THEN RimShape(shapes[1], box, zoom) ELSE [pieces |-> PathMappedAll(MatrixMove(box[1], box[2], PosZero), PathPieces(corners)), isEvenOdd |-> FALSE]
+  IN IF shapes # <<>> THEN RimShape(shapes[1], box, zoom) ELSE [pieces |-> IF isDrawn THEN PathPieces(RimCorners(box, RimSquare)) ELSE RimContour(got, node, edge, RimPast(edge, box)), isEvenOdd |-> FALSE]
 RimShape(token, box, zoom) ==
   LET name == WebLower(token.v)
       size == RimSize(box)
@@ -346,7 +366,7 @@ RimIsKept(g, node, text, p, view, seen) ==
      ELSE IF box = Absent THEN TRUE
      ELSE IF shapes # <<>> THEN PathIsFilled(shape.pieces, p, shape.isEvenOdd)
      ELSE IF isDrawn THEN RimIsInside(box, p)
-     ELSE RimIsCurved(g, node, edge, <<NumSub(edge[2], box[2]), NumSub(box[3], edge[3]), NumSub(box[4], edge[4]), NumSub(edge[1], box[1])>>, p)
+     ELSE RimIsCurved(g, node, edge, RimPast(edge, box), p)
 \* The space of a clipPath element's shapes for what refers to it, whose box and viewport are given (CSS Masking 1 §6.1).
 RimSpace(g, node, clip, box, view) ==
   LET isBoxed == WebAttrOf(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")

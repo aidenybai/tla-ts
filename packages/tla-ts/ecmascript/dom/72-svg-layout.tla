@@ -143,7 +143,7 @@ ShapeOwnTurn(g, node, view) ==
       kind == ShapeValue(g, node, N("transform-box"))
       box == ShapeTurnBox(g, node, view)
       Wide(i) == LayoutUnits(NumSub(box[i + 2], box[i]))
-      Along(origin) == IF v[N("offset-path")] = N("none") THEN Absent ELSE RouteTurn(g, node, v, box, <<PosZero, PosZero, view[1], view[2]>>, origin, RimSquare, OneNum)
+      Along(origin) == IF v[N("offset-path")] = N("none") THEN Absent ELSE RouteTurn(g, node, v, box, <<PosZero, PosZero, view[1], view[2]>>, origin, PathPieces(RimCorners(<<PosZero, PosZero, view[1], view[2]>>, RimSquare)), OneNum)
       isSimple == v[N("translate")] = N("none") /\ v[N("rotate")] = N("none") /\ v[N("scale")] = N("none") /\ v[N("offset-path")] = N("none") /\ v[N("transform-origin")] \in {N("0px 0px"), N("0 0"), N("50% 50%")} /\ kind = N("view-box")
   IN IF isSimple /\ v[N("transform")] = N("none") THEN MatrixIdentity ELSE IF isSimple THEN LayoutMatrix(v[N("transform")], Wide(1), Wide(2))
      ELSE LayoutTurnAt(v, LayoutUnits(box[1]), LayoutUnits(box[2]), Wide(1), Wide(2), Along)

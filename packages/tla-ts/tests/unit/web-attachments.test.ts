@@ -21,6 +21,8 @@ const getBox = (kind: string, left: number, mooring: number[] | null, ground: nu
   fill: "rgb(0, 255, 0)",
   area: "border-box",
   ground,
+  contours: null,
+  hole: null,
   radii: [0, 0, 0, 0, 0, 0, 0, 0],
   borders: [0, 0, 0, 0],
   paddings: [0, 0, 0, 0],

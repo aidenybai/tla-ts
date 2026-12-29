@@ -5,7 +5,7 @@ SketchBare(got, node, common, own, fields) ==
       Placed(field) ==
         CASE field[1] \in DOMAIN fields -> <<field[1], fields[field[1]]>> [] field[1] = N("quad") -> <<field[1], SketchPlace(got, node, own)>> [] field[1] = N("size") -> <<field[1], SketchNumbers(size)>>
           [] field[1] = N("clips") -> <<field[1], SketchList([i \in DOMAIN own.clip |-> SketchClip(got, own.clip[i])] \o <<>>)>> [] OTHER -> field
-      clear == <<<<N("kind"), N("\"box\"")>>, <<N("fill"), N("\"transparent\"")>>, <<N("area"), N("\"border-box\"")>>, <<N("ground"), N("null")>>, <<N("radii"), N("[0,0,0,0,0,0,0,0]")>>, <<N("borders"), N("[0,0,0,0]")>>, <<N("paddings"), N("[0,0,0,0]")>>,
+      clear == <<<<N("kind"), N("\"box\"")>>, <<N("fill"), N("\"transparent\"")>>, <<N("area"), N("\"border-box\"")>>, <<N("ground"), N("null")>>, <<N("contours"), N("null")>>, <<N("hole"), N("null")>>, <<N("radii"), N("[0,0,0,0,0,0,0,0]")>>, <<N("borders"), N("[0,0,0,0]")>>, <<N("paddings"), N("[0,0,0,0]")>>,
                  <<N("styles"), N("[\"\",\"\",\"\",\"\"]")>>, <<N("colors"), N("[\"\",\"\",\"\",\"\"]")>>, <<N("backdrop"), N("null")>>, <<N("frame"), N("null")>>, <<N("content"), N("null")>>, <<N("rest"), N("\"\"")>>>>
       all == common \o clear
   IN SketchObject([i \in DOMAIN all |-> Placed(all[i])] \o <<>>)
@@ -22,23 +22,21 @@ SketchOutline(got, frag, at, common, Value(_)) ==
       Out(size) == LayoutMax(offset + wide, 0 - ((size - 2 * wide) \div 2))
       outs == <<Out(frag.h), Out(frag.w), Out(frag.h), Out(frag.w)>>
       s == got.s
+      own == SketchSpread(frag, outs)
+      Outs(less) == [i \in 1..4 |-> LayoutNum(outs[i] - less)] \o <<>>
+      contours == SketchLoops(SketchContours(got, node, RimEdge(frag), <<Outs(0), Outs(wide), Outs(wide)>>, <<LayoutNum(own.x), LayoutNum(own.y)>>))
       key == ViewStand(got, node) \o <<0, -1, LayoutLimit>> \o ViewPlace(s, got, node) \o <<at>>
-      fields == (N("key") :> SketchNumbers([i \in DOMAIN key |-> NumFromInt(key[i])] \o <<>>)) @@ (N("borders") :> SketchFour(CssNumberText(LayoutNum(wide)))) @@ (N("radii") :> SketchRadii(got, node, RimEdge(frag), [i \in 1..4 |-> LayoutNum(outs[i])] \o <<>>))
+      fields == (N("key") :> SketchNumbers([i \in DOMAIN key |-> NumFromInt(key[i])] \o <<>>)) @@ (N("borders") :> SketchFour(CssNumberText(LayoutNum(wide)))) @@ (N("contours") :> contours) @@ (N("radii") :> SketchRadii(got, node, RimEdge(frag), Outs(0)))
                 @@ (N("styles") :> SketchFour(QuoteJSONString(IF style = N("auto") THEN N("solid") ELSE style))) @@ (N("colors") :> SketchFour(QuoteJSONString(IF color = N("auto") THEN N("currentcolor") ELSE color)))
-  IN IF style = N("none") \/ wide = 0 THEN <<>> ELSE <<SketchBare(got, node, common, SketchSpread(frag, outs), fields)>>
+  IN IF style = N("none") \/ wide = 0 THEN <<>> ELSE <<SketchBare(got, node, common, own, fields)>>
 \* A box's shadows inside or outside of it, the last one first, since the first one is on top.
 SketchShadows(got, frag, common, Value(_), isInner) ==
   LET node == frag.node
       list == CssCommas(CssTokensOf(Value(N("box-shadow"))))
       edge == RimEdge(frag)
-      pairs == IF WebState(got.s).hasRims THEN RimRadii(got, node, RimSize(edge)) ELSE RimSquare
       IsWord(part) == part.t = "ident" /\ WebLower(part.v) = N("inset")
       ins == IF isInner THEN frag.border ELSE <<0, 0, 0, 0>>
       base == SketchSpread(frag, [i \in 1..4 |-> 0 - ins[i]] \o <<>>)
-      far == NumFromInt(1000000)
-      wall == <<NumNeg(far), NumNeg(far), far, far>>
-      masks == ConcatMap(LayoutUps(got.s, node), LAMBDA up : SketchMask(got, up))
-      Own(p) == p
       Of(i) ==
         LET parts == CssNoSpace(list[Len(list) + 1 - i])
             lengths == SelectSeq(parts, LAMBDA part : part.t \in {"dimension", "number"})
@@ -47,15 +45,17 @@ SketchShadows(got, frag, common, Value(_), isInner) ==
             spread == IF isInner THEN 0 - Length(4) ELSE Length(4)
             grown == SketchSpread(base, <<spread, spread, spread, spread>>)
             cast == [grown EXCEPT !.x = @ + Length(1), !.y = @ + Length(2)]
+            moved == RimEdge([frag EXCEPT !.x = @ + Length(1), !.y = @ + Length(2)])
             outs == [k \in 1..4 |-> LayoutNum(spread - ins[k])] \o <<>>
-            round == IF pairs = RimSquare THEN pairs ELSE RimGrown(pairs, RimSize(edge), outs)
             blur == Length(3)
-            \* What the shadow is cut by: the box where the shadow is outside of it, or else the shadow's own edge.
-            hole == IF isInner THEN IF cast.w <= 0 \/ cast.h <= 0 THEN <<>> ELSE RimCorners(RimEdge(cast), round) ELSE RimCorners(edge, pairs)
-            mask == SketchPath(got, node, PathPieces(RimCorners(wall, RimSquare) \o (IF blur # 0 /\ isInner THEN <<>> ELSE hole)), TRUE, Own)
             shown == IF isInner THEN base ELSE IF blur = 0 THEN cast ELSE SketchSpread(cast, <<blur, blur, blur, blur>>)
-            fields == (N("masks") :> SketchList(Append(masks, SketchList(<<mask>>)))) @@ (N("fill") :> QuoteJSONString(IF ink = <<>> THEN N("currentcolor") ELSE CssRawText(ink))) @@ (N("rest") :> QuoteJSONString(IF blur = 0 THEN <<>> ELSE N("box-shadow:") \o CssRawText(parts)))
-                      @@ (N("radii") :> SketchRadii(got, node, edge, IF isInner THEN [k \in 1..4 |-> LayoutNum(0 - ins[k])] \o <<>> ELSE outs))
+            corner == <<LayoutNum(shown.x), LayoutNum(shown.y)>>
+            within == [k \in 1..4 |-> LayoutNum(0 - ins[k])] \o <<>>
+            contours == IF blur # 0 /\ ~isInner THEN Absent ELSE IF isInner THEN SketchContours(got, node, edge, <<within, within, within>>, corner) ELSE SketchContours(got, node, moved, <<outs, outs, outs>>, corner)
+            \* What the shadow is cut by: the box where the shadow is outside of it, or else the shadow's own edge.
+            hole == IF ~isInner THEN SketchHole(got, node, edge, RimFlat, corner) ELSE IF blur # 0 \/ cast.w <= 0 \/ cast.h <= 0 THEN N("null") ELSE SketchHole(got, node, moved, outs, corner)
+            fields == (N("contours") :> SketchLoops(contours)) @@ (N("hole") :> hole) @@ (N("fill") :> QuoteJSONString(IF ink = <<>> THEN N("currentcolor") ELSE CssRawText(ink))) @@ (N("rest") :> QuoteJSONString(IF blur = 0 THEN <<>> ELSE N("box-shadow:") \o CssRawText(parts)))
+                      @@ (N("radii") :> SketchRadii(got, node, edge, IF isInner THEN within ELSE outs))
         IN IF (\E k \in DOMAIN parts : IsWord(parts[k])) # isInner \/ shown.w <= 0 \/ shown.h <= 0 THEN <<>> ELSE <<SketchBare(got, node, common, shown, fields)>>
   IN IF Value(N("box-shadow")) = N("none") THEN <<>> ELSE ConcatMap([i \in DOMAIN list |-> i] \o <<>>, Of)
 

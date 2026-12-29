@@ -96,5 +96,6 @@ CssShortest(name, parts) ==
        [] name \in {N("offset-path"), N("clip-path"), N("shape-outside")} -> CssShapeForm(name, parts)
        [] name = N("position-try-fallbacks") -> CssEachLayer(parts, LAMBDA layer : IF Len(layer) = 2 THEN IF layer[1] = layer[2] THEN <<layer[1]>> ELSE layer ELSE layer)
        [] isTwice /\ name \in CssOnce -> <<parts[1]>>
+       [] n = 3 /\ name \in CssOnce -> CssShortest(name, Without(47))
        [] OTHER -> parts
 CssUntailed(units) == IF units = <<>> THEN units ELSE IF units[Len(units)] = 32 THEN CssUntailed(SubSeq(units, 1, Len(units) - 1)) ELSE units

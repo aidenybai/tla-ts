@@ -7025,7 +7025,10 @@ RECURSIVE RimLength(_, _)
 RECURSIVE RimSize(_)
 RECURSIVE RimIsInside(_, _)
 RECURSIVE RimOut(_, _)
-RECURSIVE RimFitted(_, _)
+RECURSIVE RimFitted(_, _, _)
+RECURSIVE RimPast(_, _)
+RECURSIVE RimApart(_, _, _, _, _)
+RECURSIVE RimFlatness(_)
 RECURSIVE RimRadii(_, _, _)
 RECURSIVE RimGrown(_, _, _)
 RECURSIVE RimCurve(_)
@@ -7152,6 +7155,10 @@ RECURSIVE SketchMask(_, _)
 RECURSIVE SketchClipUrl(_, _)
 RECURSIVE SketchRadii(_, _, _, _)
 RECURSIVE SketchCurves(_, _)
+RECURSIVE SketchContours(_, _, _, _, _)
+RECURSIVE SketchHole(_, _, _, _, _)
+RECURSIVE SketchLoop(_)
+RECURSIVE SketchLoops(_)
 RECURSIVE SketchClip(_, _)
 RECURSIVE SketchTruth(_)
 RECURSIVE SketchFrag(_, _)
@@ -39400,6 +39407,8 @@ RimRadiusNames == <<N("border-top-left-radius"), N("border-top-right-radius"), N
 RimCornerNames == <<N("corner-top-left-shape"), N("corner-top-right-shape"), N("corner-bottom-right-shape"), N("corner-bottom-left-shape")>>
 RimNames == Range(RimRadiusNames) \cup {N("border-start-start-radius"), N("border-start-end-radius"), N("border-end-start-radius"), N("border-end-end-radius"), N("border-shape")}
 RimSquare == <<<<PosZero, PosZero>>, <<PosZero, PosZero>>, <<PosZero, PosZero>>, <<PosZero, PosZero>>>>
+RimFlat == <<PosZero, PosZero, PosZero, PosZero>>
+RimAllRound == <<OneNum, OneNum, OneNum, OneNum>>
 RimClose == [type |-> 90, values |-> <<>>]
 RimCommandWords == {N("with"), N("of"), N("cw"), N("ccw"), N("large"), N("small"), N("rotate")}
 SketchOutline(got, frag, at, common, Value(_)) ==
@@ -39412,22 +39421,20 @@ SketchOutline(got, frag, at, common, Value(_)) ==
       Out(size) == LayoutMax(offset + wide, 0 - ((size - 2 * wide) \div 2))
       outs == <<Out(frag.h), Out(frag.w), Out(frag.h), Out(frag.w)>>
       s == got.s
+      own == SketchSpread(frag, outs)
+      Outs(less) == [i \in 1..4 |-> LayoutNum(outs[i] - less)] \o <<>>
+      contours == SketchLoops(SketchContours(got, node, RimEdge(frag), <<Outs(0), Outs(wide), Outs(wide)>>, <<LayoutNum(own.x), LayoutNum(own.y)>>))
       key == ViewStand(got, node) \o <<0, -1, LayoutLimit>> \o ViewPlace(s, got, node) \o <<at>>
-      fields == (N("key") :> SketchNumbers([i \in DOMAIN key |-> NumFromInt(key[i])] \o <<>>)) @@ (N("borders") :> SketchFour(CssNumberText(LayoutNum(wide)))) @@ (N("radii") :> SketchRadii(got, node, RimEdge(frag), [i \in 1..4 |-> LayoutNum(outs[i])] \o <<>>))
+      fields == (N("key") :> SketchNumbers([i \in DOMAIN key |-> NumFromInt(key[i])] \o <<>>)) @@ (N("borders") :> SketchFour(CssNumberText(LayoutNum(wide)))) @@ (N("contours") :> contours) @@ (N("radii") :> SketchRadii(got, node, RimEdge(frag), Outs(0)))
                 @@ (N("styles") :> SketchFour(QuoteJSONString(IF style = N("auto") THEN N("solid") ELSE style))) @@ (N("colors") :> SketchFour(QuoteJSONString(IF color = N("auto") THEN N("currentcolor") ELSE color)))
-  IN IF style = N("none") \/ wide = 0 THEN <<>> ELSE <<SketchBare(got, node, common, SketchSpread(frag, outs), fields)>>
+  IN IF style = N("none") \/ wide = 0 THEN <<>> ELSE <<SketchBare(got, node, common, own, fields)>>
 SketchShadows(got, frag, common, Value(_), isInner) ==
   LET node == frag.node
       list == CssCommas(CssTokensOf(Value(N("box-shadow"))))
       edge == RimEdge(frag)
-      pairs == IF WebState(got.s).hasRims THEN RimRadii(got, node, RimSize(edge)) ELSE RimSquare
       IsWord(part) == part.t = "ident" /\ WebLower(part.v) = N("inset")
       ins == IF isInner THEN frag.border ELSE <<0, 0, 0, 0>>
       base == SketchSpread(frag, [i \in 1..4 |-> 0 - ins[i]] \o <<>>)
-      far == NumFromInt(1000000)
-      wall == <<NumNeg(far), NumNeg(far), far, far>>
-      masks == ConcatMap(LayoutUps(got.s, node), LAMBDA up : SketchMask(got, up))
-      Own(p) == p
       Of(i) ==
         LET parts == CssNoSpace(list[Len(list) + 1 - i])
             lengths == SelectSeq(parts, LAMBDA part : part.t \in {"dimension", "number"})
@@ -39436,15 +39443,17 @@ SketchShadows(got, frag, common, Value(_), isInner) ==
             spread == IF isInner THEN 0 - Length(4) ELSE Length(4)
             grown == SketchSpread(base, <<spread, spread, spread, spread>>)
             cast == [grown EXCEPT !.x = @ + Length(1), !.y = @ + Length(2)]
+            moved == RimEdge([frag EXCEPT !.x = @ + Length(1), !.y = @ + Length(2)])
             outs == [k \in 1..4 |-> LayoutNum(spread - ins[k])] \o <<>>
-            round == IF pairs = RimSquare THEN pairs ELSE RimGrown(pairs, RimSize(edge), outs)
             blur == Length(3)
-            \* What the shadow is cut by: the box where the shadow is outside of it, or else the shadow's own edge.
-            hole == IF isInner THEN IF cast.w <= 0 \/ cast.h <= 0 THEN <<>> ELSE RimCorners(RimEdge(cast), round) ELSE RimCorners(edge, pairs)
-            mask == SketchPath(got, node, PathPieces(RimCorners(wall, RimSquare) \o (IF blur # 0 /\ isInner THEN <<>> ELSE hole)), TRUE, Own)
             shown == IF isInner THEN base ELSE IF blur = 0 THEN cast ELSE SketchSpread(cast, <<blur, blur, blur, blur>>)
-            fields == (N("masks") :> SketchList(Append(masks, SketchList(<<mask>>)))) @@ (N("fill") :> QuoteJSONString(IF ink = <<>> THEN N("currentcolor") ELSE CssRawText(ink))) @@ (N("rest") :> QuoteJSONString(IF blur = 0 THEN <<>> ELSE N("box-shadow:") \o CssRawText(parts)))
-                      @@ (N("radii") :> SketchRadii(got, node, edge, IF isInner THEN [k \in 1..4 |-> LayoutNum(0 - ins[k])] \o <<>> ELSE outs))
+            corner == <<LayoutNum(shown.x), LayoutNum(shown.y)>>
+            within == [k \in 1..4 |-> LayoutNum(0 - ins[k])] \o <<>>
+            contours == IF blur # 0 /\ ~isInner THEN Absent ELSE IF isInner THEN SketchContours(got, node, edge, <<within, within, within>>, corner) ELSE SketchContours(got, node, moved, <<outs, outs, outs>>, corner)
+            \* What the shadow is cut by: the box where the shadow is outside of it, or else the shadow's own edge.
+            hole == IF ~isInner THEN SketchHole(got, node, edge, RimFlat, corner) ELSE IF blur # 0 \/ cast.w <= 0 \/ cast.h <= 0 THEN N("null") ELSE SketchHole(got, node, moved, outs, corner)
+            fields == (N("contours") :> SketchLoops(contours)) @@ (N("hole") :> hole) @@ (N("fill") :> QuoteJSONString(IF ink = <<>> THEN N("currentcolor") ELSE CssRawText(ink))) @@ (N("rest") :> QuoteJSONString(IF blur = 0 THEN <<>> ELSE N("box-shadow:") \o CssRawText(parts)))
+                      @@ (N("radii") :> SketchRadii(got, node, edge, IF isInner THEN within ELSE outs))
         IN IF (\E k \in DOMAIN parts : IsWord(parts[k])) # isInner \/ shown.w <= 0 \/ shown.h <= 0 THEN <<>> ELSE <<SketchBare(got, node, common, shown, fields)>>
   IN IF Value(N("box-shadow")) = N("none") THEN <<>> ELSE ConcatMap([i \in DOMAIN list |-> i] \o <<>>, Of)
 SketchFrame(got, frag, element, common, Value(_)) ==
@@ -63679,6 +63688,7 @@ CssShortest(name, parts) ==
        [] name \in {N("offset-path"), N("clip-path"), N("shape-outside")} -> CssShapeForm(name, parts)
        [] name = N("position-try-fallbacks") -> CssEachLayer(parts, LAMBDA layer : IF Len(layer) = 2 THEN IF layer[1] = layer[2] THEN <<layer[1]>> ELSE layer ELSE layer)
        [] isTwice /\ name \in CssOnce -> <<parts[1]>>
+       [] n = 3 /\ name \in CssOnce -> CssShortest(name, Without(47))
        [] OTHER -> parts
 CssUntailed(units) == IF units = <<>> THEN units ELSE IF units[Len(units)] = 32 THEN CssUntailed(SubSeq(units, 1, Len(units) - 1)) ELSE units
 CssIsWordOf(part, words) == part.t = "word" /\ part.v \in words
@@ -73725,7 +73735,7 @@ ContourOf(g, kid, w, h, base) ==
                        [] OTHER -> PosZero
         IN [i \in 1..4 |-> Of(i)] \o <<>>
       word == IF words = <<>> THEN N("margin-box") ELSE WebLower(words[1].v)
-      drawn == IF calls = <<>> THEN ContourLoops(RimContour(g, kid.node, border, Outs(word)))
+      drawn == IF calls = <<>> THEN ContourLoops(PathSubpaths(RimContour(g, kid.node, border, Outs(word))))
                ELSE IF isShape THEN ContourLoops(PathSubpaths(RimShape(calls[1], RimOut(border, Outs(word)), kid.v[N("-zoom")]).pieces))
                ELSE ContourImage(g, kid.node, calls[1], name, RimOut(border, Outs(N("content-box"))), IF way.isCrossed THEN 2 ELSE 1)
       Into(p) ==
@@ -78387,7 +78397,7 @@ ShapeOwnTurn(g, node, view) ==
       kind == ShapeValue(g, node, N("transform-box"))
       box == ShapeTurnBox(g, node, view)
       Wide(i) == LayoutUnits(NumSub(box[i + 2], box[i]))
-      Along(origin) == IF v[N("offset-path")] = N("none") THEN Absent ELSE RouteTurn(g, node, v, box, <<PosZero, PosZero, view[1], view[2]>>, origin, RimSquare, OneNum)
+      Along(origin) == IF v[N("offset-path")] = N("none") THEN Absent ELSE RouteTurn(g, node, v, box, <<PosZero, PosZero, view[1], view[2]>>, origin, PathPieces(RimCorners(<<PosZero, PosZero, view[1], view[2]>>, RimSquare)), OneNum)
       isSimple == v[N("translate")] = N("none") /\ v[N("rotate")] = N("none") /\ v[N("scale")] = N("none") /\ v[N("offset-path")] = N("none") /\ v[N("transform-origin")] \in {N("0px 0px"), N("0 0"), N("50% 50%")} /\ kind = N("view-box")
   IN IF isSimple /\ v[N("transform")] = N("none") THEN MatrixIdentity ELSE IF isSimple THEN LayoutMatrix(v[N("transform")], Wide(1), Wide(2))
      ELSE LayoutTurnAt(v, LayoutUnits(box[1]), LayoutUnits(box[2]), Wide(1), Wide(2), Along)
@@ -80628,7 +80638,7 @@ ViewLoad(s, element) == IF ImageIs(s, element) THEN ImageResume(s, element) ELSE
 ViewObserved(s) ==
   LET pages == WebUnique(ConcatMap(WebState(s).resizers, LAMBDA one : IF O(s, one).slots.targets = <<>> THEN <<>> ELSE <<WebHomeOf(s, one)>>), 1, <<>>) IN ViewIntersecting(WebFold(LAMBDA t, page : ViewResizing(t, page, 0), s, pages))
 RimNoticed(s, isNamed) == IF ~isNamed \/ WebState(s).hasRims THEN s ELSE SetWebState(s, [hasRims |-> TRUE])
-RimIsInText(units) == FetchFind(units, N("-radius"), 1) # 0 \/ FetchFind(units, N("border-shape"), 1) # 0
+RimIsInText(units) == \E part \in {N("-radius"), N("corner"), N("border-shape")} : FetchFind(units, part, 1) # 0
 RimValue(g, node, name) ==
   LET target == LayoutTarget(node)
       raw == CssComputed(g.s, g.cx, target, name)
@@ -80639,15 +80649,31 @@ RimLength(token, base) == LayoutNum(LayoutOr(LayoutLength(N("left"), CssRawText(
 RimSize(box) == <<NumSub(box[3], box[1]), NumSub(box[4], box[2])>>
 RimIsInside(box, p) == ~NumLess(p[1], box[1]) /\ NumLess(p[1], box[3]) /\ ~NumLess(p[2], box[2]) /\ NumLess(p[2], box[4])
 RimOut(box, outs) == <<NumSub(box[1], outs[4]), NumSub(box[2], outs[1]), NumAdd(box[3], outs[2]), NumAdd(box[4], outs[3])>>
-RimFitted(pairs, size) ==
+RimFitted(pairs, size, curves) ==
   LET Ratio(side, one, other) == LET sum == NumAdd(one, other) IN IF NumLess(side, sum) THEN NumDiv(side, sum) ELSE OneNum
-      least == MathMin2(MathMin2(Ratio(size[1], pairs[1][1], pairs[2][1]), Ratio(size[1], pairs[4][1], pairs[3][1])), MathMin2(Ratio(size[2], pairs[1][2], pairs[4][2]), Ratio(size[2], pairs[2][2], pairs[3][2])))
+      Across(i) == IF NumLess(curves[i], PosZero) \/ NumLess(curves[i + 2], PosZero) THEN RimApart(size, pairs[i], pairs[i + 2], RimFlatness(curves[i]), RimFlatness(curves[i + 2])) ELSE OneNum
+      sides == MathMin2(MathMin2(Ratio(size[1], pairs[1][1], pairs[2][1]), Ratio(size[1], pairs[4][1], pairs[3][1])), MathMin2(Ratio(size[2], pairs[1][2], pairs[4][2]), Ratio(size[2], pairs[2][2], pairs[3][2])))
+      least == MathMin2(sides, MathMin2(Across(1), Across(2)))
   IN IF least = OneNum THEN pairs ELSE [i \in 1..4 |-> PathTimes(pairs[i], least)] \o <<>>
+RimPast(edge, box) == <<NumSub(edge[2], box[2]), NumSub(box[3], edge[3]), NumSub(box[4], edge[4]), NumSub(edge[1], box[1])>>
+RimApart(size, one, other, flat, far) ==
+  LET Whole(x, y) == NumAdd(NumMul(size[1], x), NumMul(size[2], y))
+      Most(pair, part, x, y) ==
+        LET across == NumMul(pair[1], x)
+            down == NumMul(pair[2], y)
+        IN MathMax2(NumAdd(across, NumMul(down, part)), NumAdd(NumMul(across, part), down))
+      Along(x, y) == NumDiv(Whole(x, y), NumAdd(Most(one, flat, x, y), Most(other, far, x, y)))
+  IN IF \E n \in {one[1], one[2], other[1], other[2]} : NumIsZero(n) THEN OneNum
+     ELSE MathMax2(MathMax2(Along(OneNum, PosZero), Along(PosZero, OneNum)), MathMax2(Along(one[2], one[1]), Along(other[2], other[1])))
+RimFlatness(curve) ==
+  LET far == NumExponentiate(PathHalf, NumDiv(OneNum, NumExponentiate(NumFromInt(2), NumAbs(curve)))) IN
+  IF ~NumLess(curve, PosZero) THEN PosZero ELSE IF NumIsFinite(curve) THEN NumSub(NumMul(NumFromInt(2), far), OneNum) ELSE OneNum
 RimRadii(g, node, size) ==
   LET Pair(name) ==
         LET parts == CssNoSpace(CssTokensOf(RimValue(g, node, name)))
         IN <<MathMax2(PosZero, RimLength(parts[1], size[1])), MathMax2(PosZero, RimLength(parts[Len(parts)], size[2]))>>
-  IN RimFitted([i \in 1..4 |-> Pair(RimRadiusNames[i])] \o <<>>, size)
+      pairs == [i \in 1..4 |-> Pair(RimRadiusNames[i])] \o <<>>
+  IN IF pairs = RimSquare THEN pairs ELSE RimFitted(pairs, size, RimCurves(g, node))
 RimGrown(pairs, size, outs) ==
   LET Cube(n) == NumMul(n, NumMul(n, n))
       Side(radius, out, coverage) ==
@@ -80749,16 +80775,16 @@ RimOutline(border, pairs, curves, outs) ==
                   y == IF isLevel THEN p[1] ELSE p[2]
               IN <<IF i \in {1, 4} THEN NumAdd(box[1], x) ELSE NumSub(box[3], x), IF i <= 2 THEN NumAdd(box[2], y) ELSE NumSub(box[4], y)>>
         IN [k \in DOMAIN points |-> Place(points[k])] \o <<>>
-  IN ConcatMap(<<1, 2, 3, 4>>, Corner)
+  IN ConcatMap(<<2, 3, 4, 1>>, Corner)
 RimCurves(g, node) == [i \in 1..4 |-> RimCurve(CssComputed(g.s, g.cx, LayoutTarget(node), RimCornerNames[i]))] \o <<>>
 RimIsRound(pairs, curves) == \A i \in 1..4 : curves[i] = OneNum \/ NumIsZero(pairs[i][1]) \/ NumIsZero(pairs[i][2])
 RimContour(g, node, border, outs) ==
   LET size == RimSize(border)
       pairs == RimRadii(g, node, size)
       curves == RimCurves(g, node)
-  IN IF pairs = RimSquare THEN PathSubpaths(PathPieces(RimCorners(RimOut(border, outs), RimSquare)))
-     ELSE IF RimIsRound(pairs, curves) THEN PathSubpaths(PathPieces(RimCorners(RimOut(border, outs), RimGrown(pairs, size, outs))))
-     ELSE <<[points |-> RimOutline(border, pairs, curves, outs), isClosed |-> TRUE, smooth |-> {}]>>
+      points == RimOutline(border, pairs, curves, outs)
+  IN PathPieces(IF pairs = RimSquare THEN RimCorners(RimOut(border, outs), RimSquare) ELSE IF RimIsRound(pairs, curves) THEN RimCorners(RimOut(border, outs), RimGrown(pairs, size, outs))
+                ELSE <<RimMove(points[Len(points)])>> \o [i \in DOMAIN points |-> RimLine(points[i])] \o <<RimClose>>)
 RimFrags(g, node) == SelectSeq(g.frags, LAMBDA one : one.node = node /\ one.k \in {"box", "inline"})
 RimEdge(frag) == <<LayoutNum(frag.x), LayoutNum(frag.y), LayoutNum(frag.x + frag.w), LayoutNum(frag.y + frag.h)>>
 RimIsDrawn(s, node) == IF node.type = "pseudo" THEN FALSE ELSE ShapeLocal(s, node) \notin {<<>>, N("foreignObject")} /\ ~ShapeIsOuter(s, node)
@@ -80781,7 +80807,7 @@ RimIsCurved(g, node, edge, outs, p) ==
       curves == RimCurves(g, node)
       outline == PathLoop([points |-> RimOutline(edge, pairs, curves, outs)])
   IN IF ~WebState(g.s).hasRims THEN RimIsInside(RimOut(edge, outs), p) ELSE IF pairs = RimSquare THEN RimIsInside(RimOut(edge, outs), p)
-     ELSE IF RimIsRound(pairs, curves) THEN RimIsRounded(RimOut(edge, outs), RimGrown(pairs, size, outs), curves, p) ELSE PathWinding(p, outline) # 0
+     ELSE IF RimIsRound(pairs, curves) THEN RimIsRounded(RimOut(edge, outs), RimGrown(pairs, size, outs), curves, p) ELSE PathWinding(p, outline) > 0
 RimAt(tokens, word) == LET found == {i \in DOMAIN tokens : CssIsWord(tokens, i, word)} IN IF found = {} THEN Len(tokens) + 1 ELSE CHOOSE i \in found : \A other \in found : i <= other
 RimUntil(tokens, from, words) ==
   LET stops == {i \in from..Len(tokens) : IF tokens[i].t = "ident" THEN WebLower(tokens[i].v) \in words ELSE FALSE}
@@ -80808,7 +80834,7 @@ RimRectangle(tokens, box, size) ==
       across == SubSeq(tokens, 1, cut - 1)
       down == IF slash = {} THEN across ELSE SubSeq(tokens, cut + 1, Len(tokens))
       Of(list, i) == list[IF i <= Len(list) THEN i ELSE IF i = 4 /\ Len(list) >= 2 THEN 2 ELSE IF i = 3 THEN 1 ELSE 1]
-  IN RimCorners(box, IF tokens = <<>> THEN RimSquare ELSE RimFitted([i \in 1..4 |-> <<RimLength(Of(across, i), size[1]), RimLength(Of(down, i), size[2])>>] \o <<>>, RimSize(box)))
+  IN RimCorners(box, IF tokens = <<>> THEN RimSquare ELSE RimFitted([i \in 1..4 |-> <<RimLength(Of(across, i), size[1]), RimLength(Of(down, i), size[2])>>] \o <<>>, RimSize(box), RimAllRound))
 RimCorners(box, pairs) ==
   LET Point(x, y) == <<x, y>>
       Round(i, p) == RimTurn(pairs[i], FALSE, TRUE, p)
@@ -80903,9 +80929,7 @@ RimClipped(got, node, view, text, zoom) ==
       words == SelectSeq(tokens, LAMBDA one : one.t = "ident")
       box == RimBox(got, node, view, IF words = <<>> THEN N("border-box") ELSE WebLower(words[1].v))
       edge == RimBox(got, node, <<PosZero, PosZero>>, N("border-box"))
-      outs == <<NumSub(edge[2], box[2]), NumSub(box[3], edge[3]), NumSub(box[4], edge[4]), NumSub(edge[1], box[1])>>
-      corners == RimCorners(<<PosZero, PosZero>> \o RimSize(box), IF isDrawn THEN RimSquare ELSE RimGrown(RimRadii(got, node, RimSize(edge)), RimSize(edge), outs))
-  IN IF shapes # <<>> THEN RimShape(shapes[1], box, zoom) ELSE [pieces |-> PathMappedAll(MatrixMove(box[1], box[2], PosZero), PathPieces(corners)), isEvenOdd |-> FALSE]
+  IN IF shapes # <<>> THEN RimShape(shapes[1], box, zoom) ELSE [pieces |-> IF isDrawn THEN PathPieces(RimCorners(box, RimSquare)) ELSE RimContour(got, node, edge, RimPast(edge, box)), isEvenOdd |-> FALSE]
 RimShape(token, box, zoom) ==
   LET name == WebLower(token.v)
       size == RimSize(box)
@@ -80942,7 +80966,7 @@ RimIsKept(g, node, text, p, view, seen) ==
      ELSE IF box = Absent THEN TRUE
      ELSE IF shapes # <<>> THEN PathIsFilled(shape.pieces, p, shape.isEvenOdd)
      ELSE IF isDrawn THEN RimIsInside(box, p)
-     ELSE RimIsCurved(g, node, edge, <<NumSub(edge[2], box[2]), NumSub(box[3], edge[3]), NumSub(box[4], edge[4]), NumSub(edge[1], box[1])>>, p)
+     ELSE RimIsCurved(g, node, edge, RimPast(edge, box), p)
 RimSpace(g, node, clip, box, view) ==
   LET isBoxed == WebAttrOf(g.s, clip, N("clipPathUnits")) = N("objectBoundingBox")
       zoom == LayoutValues(g, node)[N("-zoom")]
@@ -81047,7 +81071,7 @@ SketchBare(got, node, common, own, fields) ==
       Placed(field) ==
         CASE field[1] \in DOMAIN fields -> <<field[1], fields[field[1]]>> [] field[1] = N("quad") -> <<field[1], SketchPlace(got, node, own)>> [] field[1] = N("size") -> <<field[1], SketchNumbers(size)>>
           [] field[1] = N("clips") -> <<field[1], SketchList([i \in DOMAIN own.clip |-> SketchClip(got, own.clip[i])] \o <<>>)>> [] OTHER -> field
-      clear == <<<<N("kind"), N("\"box\"")>>, <<N("fill"), N("\"transparent\"")>>, <<N("area"), N("\"border-box\"")>>, <<N("ground"), N("null")>>, <<N("radii"), N("[0,0,0,0,0,0,0,0]")>>, <<N("borders"), N("[0,0,0,0]")>>, <<N("paddings"), N("[0,0,0,0]")>>,
+      clear == <<<<N("kind"), N("\"box\"")>>, <<N("fill"), N("\"transparent\"")>>, <<N("area"), N("\"border-box\"")>>, <<N("ground"), N("null")>>, <<N("contours"), N("null")>>, <<N("hole"), N("null")>>, <<N("radii"), N("[0,0,0,0,0,0,0,0]")>>, <<N("borders"), N("[0,0,0,0]")>>, <<N("paddings"), N("[0,0,0,0]")>>,
                  <<N("styles"), N("[\"\",\"\",\"\",\"\"]")>>, <<N("colors"), N("[\"\",\"\",\"\",\"\"]")>>, <<N("backdrop"), N("null")>>, <<N("frame"), N("null")>>, <<N("content"), N("null")>>, <<N("rest"), N("\"\"")>>>>
       all == common \o clear
   IN SketchObject([i \in DOMAIN all |-> Placed(all[i])] \o <<>>)
@@ -81191,7 +81215,7 @@ RouteReach(asked, origin, way, size) ==
   LET Until(i) == IF NumIsZero(way[i]) THEN PosInf ELSE NumDiv(IF NumLess(PosZero, way[i]) THEN NumSub(size[i], origin[i]) ELSE NumNeg(origin[i]), way[i])
       isWithin == \A i \in 1..2 : NumLess(PosZero, origin[i]) /\ NumLess(origin[i], size[i])
   IN IF asked # N("sides") THEN RimReach(asked, TRUE, origin, size, 1) ELSE IF isWithin THEN MathMin2(Until(1), Until(2)) ELSE PosZero
-RouteTurn(g, node, v, own, base, origin, corners, zoom) ==
+RouteTurn(g, node, v, own, base, origin, edge, zoom) ==
   LET Tokens(name) == CssNoSpace(CssTokensOf(v[name]))
       size == RimSize(base)
       Pixels(text, whole) == LayoutNum(LayoutOr(LayoutLength(N("left"), text, LayoutUnits(whole)), 0))
@@ -81212,7 +81236,7 @@ RouteTurn(g, node, v, own, base, origin, corners, zoom) ==
       moved == MatrixMove(base[1], base[2], PosZero)
       ray == RouteOnRay(CssNoSpace(shape.args), start, own, size, Distance)
       found == IF url # <<>> THEN RouteOnPath(PathMappedAll(MatrixTimes(moved, MatrixScale(zoom, zoom, OneNum)), drawn), Distance)
-               ELSE IF shapes = <<>> THEN RouteOnPath(PathPieces(RimCorners(base, corners)), Distance)
+               ELSE IF shapes = <<>> THEN RouteOnPath(edge, Distance)
                ELSE IF name = N("ray") THEN [ray EXCEPT !.point = PathAdd(@, <<base[1], base[2]>>)] ELSE RouteOnPath(RimShape(placed, base, zoom).pieces, Distance)
       anchor == IF v[N("offset-anchor")] = N("auto") THEN origin ELSE PathAdd(<<own[1], own[2]>>, RimPlace(Tokens(N("offset-anchor")), RimSize(own)))
       turns == Tokens(N("offset-rotate"))
@@ -81235,14 +81259,16 @@ RouteOf(g, frags, node, box, origin) ==
       holder == RouteHolder(g, frags, node)
       seen == [frags |-> frags] @@ g
       held == IF holder = Null THEN Absent ELSE RimBox(seen, holder, PathOrigin, word)
+      border == RimBox(seen, holder, PathOrigin, N("border-box"))
       \* What scrolls in the containing block moves with its path.
       scrolls == SelectSeq(frags, LAMBDA one : one.node = holder /\ one.k = "box")
       scroll == IF scrolls = <<>> THEN <<0, 0>> ELSE scrolls[1].scroll
       \* No element makes the initial containing block, so a path without a size of its own starts at the box (mine).
       isLone == ShapeUrl(path) # <<>> \/ \E i \in DOMAIN CssTokensOf(path) : LET token == CssTokensOf(path)[i] IN token.t = "function" /\ WebLower(token.v) \in {N("path"), N("shape")}
       base == IF held = Absent THEN IF isLone THEN RimEdge(box) ELSE <<PosZero, PosZero, g.cx.icb[1], g.cx.icb[2]>> ELSE RimOut(held, [i \in 1..4 |-> LayoutNum(IF i = 1 THEN scroll[2] ELSE IF i = 2 THEN 0 - scroll[1] ELSE IF i = 3 THEN 0 - scroll[2] ELSE scroll[1])] \o <<>>)
-      corners == IF held = Absent THEN RimSquare ELSE RimRadii(seen, holder, RimSize(base))
-  IN IF path = N("none") THEN Absent ELSE RouteTurn(seen, node, v, RimEdge(box), base, origin, corners, LayoutValues(g, node)[N("-zoom")])
+      moved == MatrixMove(NumNeg(LayoutNum(scroll[1])), NumNeg(LayoutNum(scroll[2])), PosZero)
+      edge == IF held = Absent THEN PathPieces(RimCorners(base, RimSquare)) ELSE PathMappedAll(moved, RimContour(seen, holder, border, RimPast(border, held)))
+  IN IF path = N("none") THEN Absent ELSE RouteTurn(seen, node, v, RimEdge(box), base, origin, edge, LayoutValues(g, node)[N("-zoom")])
 RouteFramed(g, frags, node, box) ==
   LET v == LayoutValues(g, node)
       Side(kind, i) == LayoutOr(LayoutLength(N("left"), v[kind \o LayoutSides[i] \o (IF kind = N("border-") THEN N("-width") ELSE <<>>)], box[3] - box[1]), 0)
@@ -81491,14 +81517,24 @@ SketchMask(got, node) ==
 SketchClipUrl(got, node) ==
   LET clip == InkClipOf(got, node) IN IF ShapeLocal(got.s, clip) # N("clipPath") \/ InkIsClip(got, clip) THEN <<>> ELSE N("clip-path:") \o LayoutValues(got, node)[N("clip-path")] \o <<59>>
 SketchRadii(got, node, edge, outs) == LET pairs == IF WebState(got.s).hasRims THEN RimRadii(got, node, RimSize(edge)) ELSE RimSquare IN SketchNumbers(ConcatMap(IF pairs = RimSquare THEN pairs ELSE RimGrown(pairs, RimSize(edge), outs), LAMBDA pair : pair))
-SketchCurves(got, node) == IF ~WebState(got.s).hasRims THEN <<>> ELSE (IF RimIsRound(RimSquare, RimCurves(got, node)) /\ \A i \in 1..4 : RimCurves(got, node)[i] = OneNum THEN <<>> ELSE N("corner-shape;")) \o (IF RimBorder(got, node) = <<>> THEN <<>> ELSE N("border-shape;"))
+SketchCurves(got, node) == IF ~WebState(got.s).hasRims THEN <<>> ELSE IF RimBorder(got, node) = <<>> THEN <<>> ELSE N("border-shape;")
+SketchContours(got, node, edge, outs, corner) ==
+  LET pairs == RimRadii(got, node, RimSize(edge))
+      curves == RimCurves(got, node)
+  IN IF ~WebState(got.s).hasRims THEN Absent ELSE IF pairs = RimSquare \/ RimIsRound(pairs, curves) THEN Absent
+     ELSE [i \in DOMAIN outs |-> LET points == RimOutline(edge, pairs, curves, outs[i]) IN [k \in DOMAIN points |-> PathMinus(points[k], corner)] \o <<>>] \o <<>>
+SketchHole(got, node, edge, outs, corner) ==
+  LET loops == PathSubpaths(RimContour(got, node, edge, outs)) IN SketchList([i \in DOMAIN loops |-> SketchLoop([k \in DOMAIN loops[i].points |-> PathMinus(loops[i].points[k], corner)] \o <<>>)] \o <<>>)
+SketchLoop(points) == SketchNumbers(ConcatMap(points, LAMBDA point : point))
+SketchLoops(contours) == IF contours = Absent THEN N("null") ELSE SketchList([i \in DOMAIN contours |-> SketchLoop(contours[i])] \o <<>>)
 SketchClip(got, clip) ==
   LET box == [x |-> clip[2], y |-> clip[3], w |-> clip[4] - clip[2], h |-> clip[5] - clip[3]]
       own == IF clip[1] = Null THEN <<>> ELSE RimFrags(got, clip[1])
       edge == RimEdge(own[1])
       isRound == own # <<>> /\ clip[2] > 0 - (LayoutLimit \div 2) /\ clip[3] > 0 - (LayoutLimit \div 2) /\ (IF own = <<>> THEN FALSE ELSE ~RimIsDrawn(got.s, clip[1]))
       outs == <<NumSub(edge[2], LayoutNum(clip[3])), NumSub(LayoutNum(clip[4]), edge[3]), NumSub(LayoutNum(clip[5]), edge[4]), NumSub(edge[1], LayoutNum(clip[2]))>>
-  IN N("{\"quad\":") \o SketchPlace(got, clip[1], box) \o N(",\"size\":") \o SketchNumbers(<<LayoutNum(box.w), LayoutNum(box.h)>>) \o N(",\"radii\":") \o (IF isRound THEN SketchRadii(got, clip[1], edge, outs) ELSE N("[0,0,0,0,0,0,0,0]")) \o <<125>>
+      contours == IF isRound THEN SketchContours(got, clip[1], edge, <<outs>>, <<LayoutNum(clip[2]), LayoutNum(clip[3])>>) ELSE Absent
+  IN N("{\"contour\":") \o (IF contours = Absent THEN N("null") ELSE SketchLoop(contours[1])) \o N(",\"quad\":") \o SketchPlace(got, clip[1], box) \o N(",\"size\":") \o SketchNumbers(<<LayoutNum(box.w), LayoutNum(box.h)>>) \o N(",\"radii\":") \o (IF isRound THEN SketchRadii(got, clip[1], edge, outs) ELSE N("[0,0,0,0,0,0,0,0]")) \o <<125>>
 SketchTruth(isSo) == IF isSo THEN N("true") ELSE N("false")
 SketchFrag(got, at) ==
   LET frag == got.frags[at]
@@ -81569,6 +81605,7 @@ SketchPiece(got, at, frag) ==
       isAhem == FetchFind(WebLower(Value(N("font-family"))), N("ahem"), 1) # 0
       Own(p) == SketchShaped(frag, p)
       radii == IF isShape \/ frag.k = "text" THEN N("[0,0,0,0,0,0,0,0]") ELSE SketchRadii(got, node, RimEdge(frag), <<PosZero, PosZero, PosZero, PosZero>>)
+      contours == IF isShape \/ isText THEN N("null") ELSE LET corner == <<LayoutNum(frag.x), LayoutNum(frag.y)>> IN SketchLoops(SketchContours(got, node, RimEdge(frag), [i \in 1..3 |-> RimOuts(edged, <<N("border-box"), N("padding-box"), N("content-box")>>[i])] \o <<>>, corner))
       \* Containment on either element keeps the background of the body off the canvas (CSS Containment 2 §2).
       isShared == \A one \in {element, WebDocumentElement(s, got.doc)} : IF LayoutTarget(one) \in DOMAIN got.cx.known THEN LayoutValues(got, one)[N("contain")] = N("none") ELSE TRUE
       side == IF element = WebDocumentElement(s, got.doc) THEN N("root") ELSE IF element = WebBody(s, got.doc) /\ isShared THEN N("body") ELSE N("box")
@@ -81578,7 +81615,7 @@ SketchPiece(got, at, frag) ==
       common == bare \o <<<<N("alpha"), CssNumberText(IF isInk THEN NumMul(alpha, VectorNumber(got, node, N("fill-opacity"))) ELSE alpha)>>>>
       framed == IF isShape \/ frag.k = "text" \/ isCollapsed THEN <<>> ELSE SketchFrame(got, edged, element, common, Value)
       told == IF isText THEN <<<<N("kind"), N("\"text\"")>>, <<N("letters"), QuoteJSONString(letters)>>, <<N("advances"), IF frag.font.faces = <<>> /\ ~\E i \in DOMAIN letters : LayoutIsWide(letters[i]) \/ LayoutIsWidePair(letters, i) THEN N("[]") ELSE LET wide == BidiAdvances(frag.font, letters) IN SketchNumbers([i \in DOMAIN wide |-> LayoutNum(wide[i])] \o <<>>)>>, <<N("font"), QuoteJSONString(Value(N("font-size")) \o <<32>> \o Value(N("font-weight")) \o <<32>> \o Value(N("font-style")))>>, <<N("isAhem"), SketchTruth(isAhem)>>, <<N("isTall"), SketchTruth(ModeIsTall(frag.mode))>>>>
-              ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE IF isLocal THEN N("padding-box") ELSE Value(N("background-clip")))>>, <<N("ground"), IF ~isLocal \/ Value(N("background-clip")) # N("content-box") THEN N("null") ELSE LET moored == SketchScrolled(frag, N("content-box")) IN SketchNumbers([i \in 1..4 |-> LayoutNum(moored[i])] \o <<>>)>>, <<N("radii"), radii>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
+              ELSE <<<<N("kind"), QuoteJSONString(IF node.type = "pseudo" THEN N("box") ELSE side)>>, <<N("fill"), QuoteJSONString(fill)>>, <<N("area"), QuoteJSONString(IF isShape THEN N("border-box") ELSE IF isLocal THEN N("padding-box") ELSE Value(N("background-clip")))>>, <<N("ground"), IF ~isLocal \/ Value(N("background-clip")) # N("content-box") THEN N("null") ELSE LET moored == SketchScrolled(frag, N("content-box")) IN SketchNumbers([i \in 1..4 |-> LayoutNum(moored[i])] \o <<>>)>>, <<N("contours"), contours>>, <<N("hole"), N("null")>>, <<N("radii"), radii>>, <<N("borders"), place[1]>>, <<N("paddings"), place[2]>>,
                 <<N("styles"), IF isShape THEN N("[\"none\",\"none\",\"none\",\"none\"]") ELSE IF isCollapsed \/ framed # <<>> THEN SketchFour(N("\"solid\"")) ELSE Sides(N("border-"), N("-style"))>>, <<N("colors"), IF isShape THEN N("[\"\",\"\",\"\",\"\"]") ELSE IF isCollapsed \/ framed # <<>> THEN SketchFour(N("\"transparent\"")) ELSE Sides(N("border-"), N("-color"))>>,
                 <<N("backdrop"), backdrop>>, <<N("frame"), N("null")>>, <<N("content"), picture>>,
                 <<N("rest"), QuoteJSONString((IF isShape THEN <<>> ELSE SketchCurves(got, node)) \o drawn)>>>>

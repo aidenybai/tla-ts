@@ -54,8 +54,8 @@ RouteOnRay(tokens, start, own, size, Distance(_)) ==
       at == IF isHeld THEN RouteUsed(Distance(length), length, FALSE) ELSE Distance(length)
   IN [point |-> PathAdd(origin, PathTimes(way, at)), way |-> way]
 \* The offset transform of a node (§3). own is its reference box, base the one that its path is in, and origin its transform's.
-\* v has the values of RouteNames, and corners the radii of the base.
-RouteTurn(g, node, v, own, base, origin, corners, zoom) ==
+\* v has the values of RouteNames, and edge the contour of the base.
+RouteTurn(g, node, v, own, base, origin, edge, zoom) ==
   LET Tokens(name) == CssNoSpace(CssTokensOf(v[name]))
       size == RimSize(base)
       Pixels(text, whole) == LayoutNum(LayoutOr(LayoutLength(N("left"), text, LayoutUnits(whole)), 0))
@@ -76,7 +76,7 @@ RouteTurn(g, node, v, own, base, origin, corners, zoom) ==
       moved == MatrixMove(base[1], base[2], PosZero)
       ray == RouteOnRay(CssNoSpace(shape.args), start, own, size, Distance)
       found == IF url # <<>> THEN RouteOnPath(PathMappedAll(MatrixTimes(moved, MatrixScale(zoom, zoom, OneNum)), drawn), Distance)
-               ELSE IF shapes = <<>> THEN RouteOnPath(PathPieces(RimCorners(base, corners)), Distance)
+               ELSE IF shapes = <<>> THEN RouteOnPath(edge, Distance)
                ELSE IF name = N("ray") THEN [ray EXCEPT !.point = PathAdd(@, <<base[1], base[2]>>)] ELSE RouteOnPath(RimShape(placed, base, zoom).pieces, Distance)
       anchor == IF v[N("offset-anchor")] = N("auto") THEN origin ELSE PathAdd(<<own[1], own[2]>>, RimPlace(Tokens(N("offset-anchor")), RimSize(own)))
       turns == Tokens(N("offset-rotate"))
@@ -101,14 +101,16 @@ RouteOf(g, frags, node, box, origin) ==
       holder == RouteHolder(g, frags, node)
       seen == [frags |-> frags] @@ g
       held == IF holder = Null THEN Absent ELSE RimBox(seen, holder, PathOrigin, word)
+      border == RimBox(seen, holder, PathOrigin, N("border-box"))
       \* What scrolls in the containing block moves with its path.
       scrolls == SelectSeq(frags, LAMBDA one : one.node = holder /\ one.k = "box")
       scroll == IF scrolls = <<>> THEN <<0, 0>> ELSE scrolls[1].scroll
       \* No element makes the initial containing block, so a path without a size of its own starts at the box (mine).
       isLone == ShapeUrl(path) # <<>> \/ \E i \in DOMAIN CssTokensOf(path) : LET token == CssTokensOf(path)[i] IN token.t = "function" /\ WebLower(token.v) \in {N("path"), N("shape")}
       base == IF held = Absent THEN IF isLone THEN RimEdge(box) ELSE <<PosZero, PosZero, g.cx.icb[1], g.cx.icb[2]>> ELSE RimOut(held, [i \in 1..4 |-> LayoutNum(IF i = 1 THEN scroll[2] ELSE IF i = 2 THEN 0 - scroll[1] ELSE IF i = 3 THEN 0 - scroll[2] ELSE scroll[1])] \o <<>>)
-      corners == IF held = Absent THEN RimSquare ELSE RimRadii(seen, holder, RimSize(base))
-  IN IF path = N("none") THEN Absent ELSE RouteTurn(seen, node, v, RimEdge(box), base, origin, corners, LayoutValues(g, node)[N("-zoom")])
+      moved == MatrixMove(NumNeg(LayoutNum(scroll[1])), NumNeg(LayoutNum(scroll[2])), PosZero)
+      edge == IF held = Absent THEN PathPieces(RimCorners(base, RimSquare)) ELSE PathMappedAll(moved, RimContour(seen, holder, border, RimPast(border, held)))
+  IN IF path = N("none") THEN Absent ELSE RouteTurn(seen, node, v, RimEdge(box), base, origin, edge, LayoutValues(g, node)[N("-zoom")])
 \* The fragments in a box with one for the box itself, whose padding box is given, for the paths that are in it.
 RouteFramed(g, frags, node, box) ==
   LET v == LayoutValues(g, node)
