@@ -1273,7 +1273,7 @@ const expandGridState = async (
     next: Expression,
   ) => ReadonlySet<Definition> = getWorkerReach,
   file = "grid.ts",
-  awaited = -1,
+  awaited: readonly number[] = [-1],
 ) => {
   const compiled = await compileTypeScriptFile(join(WORKERS, file));
   const config = parseConfig(compiled.config);
@@ -1317,7 +1317,6 @@ const expandGridState = async (
   );
   const control = new Int32Array(new SharedArrayBuffer(4 * getControlLength(1)));
   control[getClaimWord(0)] = -1;
-  control[AWAITED] = awaited + 1;
   const channel = new MessageChannel();
   const supervisor = new Worker(join(DIST_CLI, "../successor-supervisor.js"), {
     workerData: {
@@ -1348,25 +1347,32 @@ const expandGridState = async (
     flags: getValueFlags(),
   } satisfies WorkerStartup);
   const table = createObjectTable(0, values.seeds);
-  const encoder = createStateEncoder();
-  if (encoder.encode(state, table)) addTableObjects(table, encoder.getObjects());
-  channel.port1.postMessage({
-    first: 0,
-    epoch: 0,
-    states: [encoder.finish()],
-    levels: [1],
-    strings: [],
-    flags: getValueFlags(),
-    seen: undefined,
-  } satisfies WorkerUpdate);
-  control[PUBLISHED] = 1;
-  control[LIMIT] = 1;
   notify(control, STARTED);
-  notify(control, SIGNAL);
-  const message = await Promise.race([
-    once(channel.port1, "message").then((event): WorkerMessage => event[0]),
-    once(supervisor, "exit").then(() => undefined),
-  ]);
+  const messages: (WorkerMessage | undefined)[] = [];
+  for (const [index, awaitedIndex] of awaited.entries()) {
+    const encoder = createStateEncoder();
+    if (encoder.encode(state, table)) addTableObjects(table, encoder.getObjects());
+    channel.port1.postMessage({
+      first: index,
+      epoch: 0,
+      states: [encoder.finish()],
+      levels: [1],
+      strings: [],
+      flags: getValueFlags(),
+      seen: undefined,
+    } satisfies WorkerUpdate);
+    control[AWAITED] = awaitedIndex + 1;
+    control[PUBLISHED] = index + 1;
+    control[LIMIT] = index + 1;
+    notify(control, SIGNAL);
+    messages.push(
+      await Promise.race([
+        once(channel.port1, "message").then((event): WorkerMessage => event[0]),
+        once(supervisor, "exit").then(() => undefined),
+      ]),
+    );
+  }
+  const message = messages[0];
   const result = message?.kind === "expanded" ? message : undefined;
   const status = Atomics.load(control, getStatusWord(0));
   Atomics.store(control, STOPPED, 1);
@@ -1391,6 +1397,9 @@ const expandGridState = async (
     withheld: message?.kind === "withheld" ? message.definition : undefined,
     index: result?.index,
     events: result?.events,
+    isExpanded: messages.map(
+      (received) => received?.kind === "expanded" && received.successors !== undefined,
+    ),
     successors: result?.successors?.map(
       (encoded, position) =>
         encoded !== undefined &&
@@ -1465,6 +1474,29 @@ export const step = (by: 1 | 2 | 3) => {
   trail = \`\${trail}\${by}:\${spin(depth * 3 + by, 600)};\`;
 };
 `;
+    const REPEATED = `let depth = 0;
+let place = 0;
+let rounds = 0;
+const mix = (seed: number) => {
+  let sum = 0;
+  for (let round = 0; round < 600; round++) sum = (sum * 31 + seed + round) % 1009;
+  return sum;
+};
+const count = (least: number) => {
+  let round = 0;
+  while (round < least) round++;
+  return round;
+};
+export const step = (by: 0 | 1 | 2) => {
+  if (depth === 7) return;
+  depth += 1;
+  place = place * 3 + by + (mix(place) > 1009 ? 1 : 0);
+};
+export const wait = () => {
+  if (depth === 7 && place % 300 === 299) rounds = count(2_200_000);
+};
+export const isEarly = () => depth !== 7 || place !== 1000;
+`;
     const NUMBERS = Array.from({ length: 130 }, (_value, index) => index + 1).join(" | ");
     const getCalls = (broken: string, long: string) => `${SPIN}let total = 0;
 export const add = (left: ${NUMBERS}, right: ${NUMBERS}) => {
@@ -1479,10 +1511,12 @@ export const isSmall = () => total < 50;
 `;
     const MODELS = {
       "an invariant, where another action of the state loops": {
+        workers: ["2", "4"],
         text: `${WALK}export const isIntact = () => !isBroken;\n`,
         error: "Error: Invariant isIntact is violated.",
       },
       "a law, where another action of the state loops": {
+        workers: ["2", "4"],
         text: `import { TLA } from "tla";
 ${WALK}interface Shape {
   isBroken: boolean;
@@ -1492,18 +1526,25 @@ export const staysIntact = TLA.always((before: Shape) => before.isBroken || !isB
         error: "Error: Action property staysIntact is violated.",
       },
       "an invariant, where a later call with the same first argument loops": {
+        workers: ["2", "4"],
         text: getCalls("left === 70 && right === 70", "left === 70 && right === 130"),
         error: "Error: Invariant isSmall is violated.",
       },
       "an invariant, where a call with a later first argument loops": {
+        workers: ["2", "4"],
         text: getCalls("left === 70 && right === 129", "left === 80 && right === 129"),
         error: "Error: Invariant isSmall is violated.",
+      },
+      "an invariant, where three earlier states loop and a worker gives up two of them": {
+        workers: ["2"],
+        text: REPEATED,
+        error: "Error: Invariant isEarly is violated.",
       },
     };
 
     it.each(
       Object.entries(MODELS).flatMap(([title, model]) =>
-        ["2", "4"].map((workers) => ({ title, workers, model })),
+        model.workers.map((workers) => ({ title, workers, model })),
       ),
     )("$title, with $workers workers", (row) => {
       const file = join(directory, "long-loop.ts");
@@ -1713,6 +1754,7 @@ export const isIntact = () => !isBroken;
       status: WORKER_READY,
       index: 0,
       events: undefined,
+      isExpanded: [true],
       successors: [true, true, true, true],
       expected: 4,
     });
@@ -1725,15 +1767,15 @@ export const isIntact = () => !isBroken;
   });
 
   it.each([
-    ["give up a long loop in the state that the search waits for", 0, undefined],
-    ["finish a long loop in a state that the search doesn't wait for", 1, [true]],
-  ])("%s", async (_title, awaited, successors) => {
+    ["finish a long loop in a state that the search doesn't wait for", [1], [true]],
+    [
+      "give up a long loop twice where the search waits for it, after twice the rounds the second time",
+      [0, 1, 2],
+      [false, false, true],
+    ],
+  ])("%s", async (_title, awaited, isExpanded) => {
     const expanded = await expandGridState(true, getWorkerReach, "long-loop.ts", awaited);
-    expect([expanded.index, expanded.status, expanded.successors]).toEqual([
-      0,
-      WORKER_READY,
-      successors,
-    ]);
+    expect([expanded.status, expanded.isExpanded]).toEqual([WORKER_READY, isExpanded]);
   });
 
   it("have a state expanded again only where the search hasn't reported one of its notes", () => {
